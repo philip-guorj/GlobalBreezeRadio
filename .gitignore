@@ -1,0 +1,39 @@
+# Node modules
+node_modules/
+package-lock.json
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test files
+audio-diagnostic.html
+index.html
+index-proxy.html
+server.js
+start.bat
+start.ps1
+*.md
+
+# Keep only proxy files
+!proxy-server.js
+!package.json
+!.gitignore
