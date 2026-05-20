@@ -34,6 +34,7 @@ android/local.properties
 
 # ============ 归档（旧版文件） ============
 _archive/
+www/_old/
 
 # ============ 旧版 APK（仅保留 releases/） ============
 *.apk
