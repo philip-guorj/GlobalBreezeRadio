@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">寰宇听风</string>
+    <string name="title_activity_main">寰宇听风</string>
+    <string name="package_name">com.globalbreeze.radio</string>
+    <string name="custom_url_scheme">com.globalbreeze.radio</string>
+    <string name="notification_channel_name">电台播放</string>
+</resources>

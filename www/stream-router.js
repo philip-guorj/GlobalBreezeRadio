@@ -1,0 +1,185 @@
+/**
+ * BR Stream Router — 模块化流媒体路由
+ * 
+ * 根据电台的 streamType 选择对应的 Handler，输出统一的 playableUrl
+ * 替换原来散落在 PWA 里的 getAudioUrl() 硬编码逻辑
+ * 
+ * 用法:
+ *   const router = new StreamRouter(config);
+ *   const { url, platform } = router.resolve(station);
+ *   player.play(url);
+ */
+
+// ============================================================
+// Handler 接口: { name, canHandle(station), resolve(station, config) }
+// 返回 { url, platform }   platform: 'web' | 'native'
+// ============================================================
+
+const HlsHandler = {
+  name: 'hls',
+  canHandle(station) {
+    const type = station.stream_type || '';
+    return type === 'hls' || (station.url || '').endsWith('.m3u8');
+  },
+  resolve(station, config) {
+    const url = station.url_resolved || station.url;
+    // Native: ExoPlayer 原生支持 HLS，直连即可
+    if (config.isNative) {
+      return { url, platform: 'native', prefix: 'direct://' };
+    }
+    // Web: 走 proxy, proxy 会自动重写 m3u8 里的 TS 相对路径
+    if (config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: 'web',
+        proxy: true,
+      };
+    }
+    return { url, platform: 'web', proxy: false };
+  },
+};
+
+const DirectHandler = {
+  name: 'direct',
+  canHandle(station) {
+    const type = station.stream_type || '';
+    return ['mp3_direct', 'aac_direct', 'ogg'].includes(type);
+  },
+  resolve(station, config) {
+    const url = station.url_resolved || station.url;
+    const isHttps = url.startsWith('https://');
+
+    // Native: HTTPS 直连, HTTP 走代理
+    if (config.isNative) {
+      if (isHttps) {
+        return { url, platform: 'native', prefix: 'direct://' };
+      }
+      // ExoPlayer 可能限制 HTTP cleartext, 保守走代理
+      if (config.proxyUrl) {
+        return {
+          url: config.proxyUrl + encodeURIComponent(url),
+          platform: 'native',
+        };
+      }
+      return { url, platform: 'native', prefix: 'direct://' };
+    }
+
+    // Web: HTTPS 可直连(无跨域问题的 CDN), HTTP 走代理
+    if (isHttps) {
+      return { url, platform: 'web', proxy: false };
+    }
+    if (config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: 'web',
+        proxy: true,
+      };
+    }
+    return { url, platform: 'web', proxy: false };
+  },
+};
+
+const IcecastHandler = {
+  name: 'icecast',
+  canHandle(station) {
+    const type = station.stream_type || '';
+    if (type === 'icecast') return true;
+    const url = station.url || '';
+    return /:\d{4,5}\//.test(url) && !url.endsWith('.m3u8');
+  },
+  resolve(station, config) {
+    const url = station.url_resolved || station.url;
+    // ICEcast 通常用非标准端口(8000+), 且常为 HTTP
+    // ExoPlayer 可能拒绝 cleartext, 统一走代理
+    if (config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: config.isNative ? 'native' : 'web',
+        proxy: true,
+      };
+    }
+    if (config.isNative) {
+      return { url, platform: 'native', prefix: 'direct://' };
+    }
+    return { url, platform: 'web', proxy: false };
+  },
+};
+
+const ProxyHandler = {
+  name: 'proxy',
+  canHandle() {
+    return true; // 兜底
+  },
+  resolve(station, config) {
+    const url = station.url_resolved || station.url;
+    if (config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: config.isNative ? 'native' : 'web',
+        proxy: true,
+      };
+    }
+    if (config.isNative) {
+      return { url, platform: 'native', prefix: 'direct://' };
+    }
+    return { url, platform: 'web', proxy: false };
+  },
+};
+
+// ============================================================
+// StreamRouter
+// ============================================================
+
+const handlers = [HlsHandler, DirectHandler, IcecastHandler, ProxyHandler];
+
+function createRouter(config) {
+  const cfg = {
+    isNative: !!(window.Capacitor && window.RadioPlayer),
+    // Web 端用同源相对路径（避免 HTTPS→HTTP 混合内容拦截）
+    // Native 端用云服务器绝对路径
+    proxyUrl: (window.Capacitor && window.RadioPlayer)
+      ? ((window.RadioConfig && window.RadioConfig.cloudProxyUrl) || '')
+      : '/proxy/audio?url=',
+    ...config,
+  };
+
+  function resolve(station) {
+    for (const handler of handlers) {
+      if (handler.canHandle(station)) {
+        const result = handler.resolve(station, cfg);
+
+        // ExoPlayer URL 编码
+        if (cfg.isNative && result.prefix) {
+          result.url = 'exoplayer://' + result.prefix + result.url;
+        }
+
+        if (cfg.debug) {
+          console.log(
+            `[Router] ${station.name} → ${handler.name} → ${result.url.substring(0, 80)}...`
+          );
+        }
+
+        return result;
+      }
+    }
+    // 不应该到这里，但兜底
+    const url = station.url_resolved || station.url || '';
+    return { url, platform: 'web', proxy: false };
+  }
+
+  function detectType(url) {
+    if (!url) return 'generic';
+    if (url.includes('.m3u8')) return 'hls';
+    if (url.includes('.mp3') && !url.includes('.m3u8')) return 'mp3_direct';
+    if (url.includes('.aac')) return 'aac_direct';
+    if (/:\d{4,5}\//.test(url)) return 'icecast';
+    if (url.includes('.ogg') || url.includes('.opus')) return 'ogg';
+    return 'generic';
+  }
+
+  return { resolve, detectType, handlers, config: cfg };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { createRouter, HlsHandler, DirectHandler, IcecastHandler, ProxyHandler };
+}

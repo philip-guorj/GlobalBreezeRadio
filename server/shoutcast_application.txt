@@ -1,0 +1,44 @@
+Subject: SHOUTcast API Developer Key Application — BreezeRadio (Global Radio Platform)
+
+Dear SHOUTcast API Team,
+
+I am writing to apply for a SHOUTcast API Developer Key for our project, BreezeRadio (寰宇听风).
+
+## About BreezeRadio
+BreezeRadio is a global internet radio discovery platform, currently serving users through a Progressive Web App (PWA) and Android application (built with Capacitor/ExoPlayer). Our mission is to help listeners worldwide discover and enjoy radio stations from any country, in any language.
+
+The app is live at: https://www.breezeradio.com.cn/
+
+## Current Status
+- Database: 37,000+ radio stations indexed (sourced from radio-browser.info and Icecast YP)
+- Coverage: 238 countries, 1,028 languages
+- Monthly API calls: growing user base
+
+## Why SHOUTcast?
+SHOUTcast is one of the oldest and most respected internet radio directories, with 50,000+ stations and rich metadata (genre, bitrate, listener counts) that complements our existing data sources. Adding SHOUTcast data would significantly improve our coverage and help us provide a more complete global radio listening experience.
+
+## Technical Details
+- Backend: Python/FastAPI, PostgreSQL 14
+- Frontend: PWA with Capacitor Android wrapper
+- Server: Tencent Cloud (Hong Kong)
+- We will cache SHOUTcast data with reasonable refresh intervals
+- All API calls will respect rate limits
+
+## Our Commitment
+- Proper attribution of SHOUTcast as a data source
+- Compliance with SHOUTcast API Terms of Service
+- Responsible usage with appropriate caching and rate limiting
+- No redistribution of raw SHOUTcast data to third parties
+
+Thank you for considering our application. We would be honored to join the SHOUTcast developer community.
+
+Best regards,
+Philip Guo
+Developer, BreezeRadio
+GitHub: @philip-guorj
+Email: [your email]
+
+发送方式: https://directory.shoutcast.com/Developer （页面上的联系表单）
+如果页面有邮箱，直接发送至该地址。
+
+--- 以下是邮件正文，可复制粘贴到表单或邮件客户端 ---

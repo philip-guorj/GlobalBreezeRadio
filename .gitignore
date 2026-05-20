@@ -1,39 +1,142 @@
-# Node modules
+# ============ 依赖 ============
 node_modules/
 package-lock.json
 
-# Logs
+# ============ 日志 ============
 logs/
 *.log
 npm-debug.log*
 
-# Environment
+# ============ 环境变量 ============
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# OS files
+# ============ OS 文件 ============
 .DS_Store
 Thumbs.db
 
-# IDE
+# ============ IDE ============
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# Test files
+# ============ 构建产物 ============
+android/app/build/
+android/.gradle/
+android/.gradle_cache/
+android/build/
+android/captures/
+android/local.properties
+
+# ============ 归档（旧版文件） ============
+_archive/
+
+# ============ 旧版 APK（仅保留 releases/） ============
+*.apk
+!releases/*.apk
+
+# ============ 测试和临时文件 ============
+test*.html
+diagnose.html
 audio-diagnostic.html
-index.html
-index-proxy.html
-server.js
+*-backup*.html
+*.bak
+*.bak2
+*.temp
+__test*.js
+_check*.js
+temp*.js
+temp*.txt
+
+# ============ 开发脚本 ============
+fix_*.py
+check_*.py
+extract_*.py
+analyze_*.py
+merge_*.py
+verify_*.py
+debug_*.py
+find_*.py
+clean_*.py
+cleanup_*.py
+modify_*.py
+rebuild_*.py
+remove_*.py
+resize_*.py
+gen_*.py
+add_*.py
+compare_*.py
+patch*.py
+# 保留的脚本
+!server/*.py
+
+# ============ 旧版 HTML ============
+index-merged-*.html
+index-*.html
+!index.html
+!www/index.html
+!index-proxy.html
+!index-chinese.html
+index_fixed_temp.html
+index_ftfy_fixed.html
+index_temp.html
+radio-*.html
+
+# ============ Markdown 文档 ============
+*.md
+!README*.md
+
+# ============ 旧版 JS/CSS ============
+station_test_report.json
+test_report.html
+old_*.txt
+playStation_broken.txt
+v1.14-css.txt
+v13-vs-v7-diff.txt
+v7-new-css-rules.css
+stations_data_new.js
+stations_inline_temp.js
+
+# ============ 图片附件 ============
+微信图片_*.jpg
+
+# ============ 根目录冗余（已在 www/ 中） ============
+/proxy-config.js
+/stations_data.js
+/service-worker.js
+/manifest.json
+/stream-router.js
+
+# ============ 旧版启动脚本 ============
 start.bat
 start.ps1
-*.md
+run.bat
+server.js
+proxy.js
+worker.js
+wrangler.toml
 
-# Keep only proxy files
-!proxy-server.js
-!package.json
-!.gitignore
+# ============ 部署包 ============
+deploy-package/
+vercel/
+netlify/
+
+# ============ 文档 ============
+BR系统构想.docx
+软著材料/
+
+# ============ 图标（www/ 中有） ============
+/app-icon.png
+/icon-*.png
+/favicon.ico
+br-fixed.png
+
+# ============ Android 密钥 ============
+android.keystore
+android/*.keystore
+!android/globalbreeze-radio-key.keystore
+bubblewrap.json
