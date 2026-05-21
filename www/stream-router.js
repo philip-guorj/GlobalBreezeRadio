@@ -52,9 +52,13 @@ const DirectHandler = {
     const url = station.url_resolved || station.url;
     const isHttps = url.startsWith('https://');
 
+    // 强制走代理的域名（频率限制严重，直连会被拒）
+    const forceProxyDomains = ['lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com'];
+    const shouldForceProxy = forceProxyDomains.some(d => url.includes(d));
+
     // Native: HTTPS 直连, HTTP 走代理
     if (config.isNative) {
-      if (isHttps) {
+      if (isHttps && !shouldForceProxy) {
         return { url, platform: 'native', prefix: 'direct://' };
       }
       // ExoPlayer 可能限制 HTTP cleartext, 保守走代理
@@ -67,17 +71,17 @@ const DirectHandler = {
       return { url, platform: 'native', prefix: 'direct://' };
     }
 
-    // Web: HTTPS 可直连(无跨域问题的 CDN), HTTP 走代理
-    if (isHttps) {
-      return { url, platform: 'web', proxy: false };
+    // Web: 强制代理域名 or HTTP → 走代理
+    if (shouldForceProxy || !isHttps) {
+        if (config.proxyUrl) {
+            return {
+                url: config.proxyUrl + encodeURIComponent(url),
+                platform: 'web',
+                proxy: true,
+            };
+        }
     }
-    if (config.proxyUrl) {
-      return {
-        url: config.proxyUrl + encodeURIComponent(url),
-        platform: 'web',
-        proxy: true,
-      };
-    }
+    // HTTPS 且非强制代理 → 直连
     return { url, platform: 'web', proxy: false };
   },
 };

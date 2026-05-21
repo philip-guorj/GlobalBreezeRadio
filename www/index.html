@@ -2818,7 +2818,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             if (url.endsWith('.m3u8')) {
                 return url.replace(/^http:\/\//, 'https://');
             }
-            if (/radio\.cn|china|cnr\.|aisafm/i.test(url)) {
+            if (/radio\.cn|china/i.test(url)) {
                 return url;
             }
             const proxyUrl = window.RadioConfig && window.RadioConfig.cloudProxyUrl;
