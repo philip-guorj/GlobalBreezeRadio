@@ -7,14 +7,16 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 触摸世界的声音">
-    <meta name="version" content="3.1.2">
+    <meta name="version" content="3.1.4">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <link rel="manifest" href="manifest.json?v=20260515073502">
     <script src="stations_data.js"></script>
-    <script src="proxy-config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script src="proxy-config.js?v=3.1.4"></script>
+    <script src="stream-router.js?v=3.1.4"></script>
     <script>
 // ============ i18n 双语支持 ============
 var translations = {
@@ -22,33 +24,60 @@ var translations = {
         appTitle: '寰宇听风', appDesc: 'Hear the World', nowPlaying: '：：：倾听世界的声音：：：', noStation: '未选择电台',
         searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '✕',
         filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '更多 ▾',
-        loadMore: '更多电台 ▾', moreLanguages: '更多语言',
+        filterMore: '更多 ▾', moreLanguages: '更多语言',
         langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
         langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
         langDutch: '荷兰语', langArabic: '阿拉伯语', langHindi: '印地语', langThai: '泰语', langVietnamese: '越南语',
         loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
-        favoritesTitle: '我的收藏', langSwitch: 'EN'
+        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的',
+        cached: '📦 已下载', cachedManage: '已下载，点击管理', downloadStation: '下载此电台'
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: '***HEAR THE WORLD*** ',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
         searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
-        filterMore: 'More ▾', loadMore: 'More Stations ▾', moreLanguages: 'More Languages',
+        filterMore: 'More ▾', moreLanguages: 'More Languages',
         langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
         langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
         langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese',
         loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
-        favoritesTitle: 'My Favorites', langSwitch: '中文'
+        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My',
+        cached: '📦 Cached', cachedManage: 'Cached, click to manage', downloadStation: 'Download this station'
     }
 };
 
 function getLanguage() { return localStorage.getItem('radioLanguage') || 'zh'; }
 function setLanguage(lang) { localStorage.setItem('radioLanguage', lang); applyTranslations(lang); if (window.RadioPlayer) { window.RadioPlayer.setAppName(t('appTitle')); } }
 function t(key) { var lang = getLanguage(); return (translations[lang] && translations[lang][key]) || translations['zh'][key] || key; }
+
+// ============ 语言名称双语映射 ============
+var langDisplayNameMap = {
+    zh: {
+        'english': '英语', 'chinese': '中文', 'japanese': '日语', 'korean': '韩语',
+        'french': '法语', 'german': '德语', 'russian': '俄语', 'spanish': '西班牙语',
+        'portuguese': '葡萄牙语', 'italian': '意大利语', 'dutch': '荷兰语',
+        'arabic': '阿拉伯语', 'hindi': '印地语', 'thai': '泰语', 'vietnamese': '越南语'
+    },
+    en: {
+        'english': 'English', 'chinese': 'Chinese', 'japanese': 'Japanese', 'korean': 'Korean',
+        'french': 'French', 'german': 'German', 'russian': 'Russian', 'spanish': 'Spanish',
+        'portuguese': 'Portuguese', 'italian': 'Italian', 'dutch': 'Dutch',
+        'arabic': 'Arabic', 'hindi': 'Hindi', 'thai': 'Thai', 'vietnamese': 'Vietnamese'
+    }
+};
+
+function getLangDisplayName(lang) {
+    if (!lang) return '';
+    var langKey = getLanguage();
+    var map = langDisplayNameMap[langKey] || langDisplayNameMap['zh'];
+    return lang.split(',').map(function(l) {
+        return map[l.trim().toLowerCase()] || l.trim();
+    }).join(', ');
+}
 
 function applyTranslations(lang) {
     var t = translations[lang] || translations['zh'];
@@ -60,12 +89,12 @@ function applyTranslations(lang) {
     el = document.querySelector('.filter-btn[data-lang="chinese"]'); if (el) el.textContent = t.filterChinese;
     el = document.querySelector('.filter-btn[data-lang="english"]'); if (el) el.textContent = t.filterEnglish;
     el = document.getElementById('filterOverflowBtn'); if (el) el.textContent = t.filterMore;
-    el = document.getElementById('loadMoreBtn'); if (el) { var d = el.disabled; el.textContent = t.loadMore; el.disabled = d; }
     el = document.querySelector('.filter-overflow-header'); if (el) el.textContent = t.moreLanguages;
     var langs = ['japanese','korean','french','german','russian','spanish','portuguese','italian','dutch','arabic','hindi','thai','vietnamese'];
     var langMap = { japanese: t.langJapanese, korean: t.langKorean, french: t.langFrench, german: t.langGerman, russian: t.langRussian, spanish: t.langSpanish, portuguese: t.langPortuguese, italian: t.langItalian, dutch: t.langDutch, arabic: t.langArabic, hindi: t.langHindi, thai: t.langThai, vietnamese: t.langVietnamese };
     for (var i = 0; i < langs.length; i++) { el = document.querySelector('.filter-overflow-menu .filter-btn[data-lang="' + langs[i] + '"]'); if (el) el.textContent = langMap[langs[i]]; }
     el = document.getElementById('langSwitchBtn'); if (el) el.textContent = t.langSwitch;
+    el = document.getElementById('favFilterBtn'); if (el) el.textContent = t.myFilter;
     el = document.getElementById('stationMarquee');
     if (el) {
         if (el.classList.contains('stopped')) {
@@ -75,9 +104,11 @@ function applyTranslations(lang) {
         }
     }
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    // 语言切换时重绘电台列表，刷新语言名称显示
+    if (typeof stations !== 'undefined' && stations.length > 0) displayStations(stations);
 }
 
-function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en' : 'zh'); }
+function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en' : 'zh'); currentStationIndex = -1; updateStationHighlight(); }
     </script>
     <style>
         * {
@@ -596,23 +627,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             color: white;
             box-shadow: 0 2px 8px rgba(13, 48, 96, 0.4);
         }
+        .filter-lang-slot { display: contents; }
 
-        /* 更多电台按钮 - 连通状态 */
-        #loadMoreBtn:disabled {
-            background: var(--gray-400);
-            color: var(--gray-600);
-            cursor: not-allowed;
-            opacity: 0.6;
-            box-shadow: none;
-        }
-        #loadMoreBtn:not(:disabled) {
-            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
-            color: white;
-            box-shadow: 0 2px 8px rgba(13, 48, 96, 0.4);
-        }
-        #loadMoreBtn:not(:disabled):hover {
-            filter: brightness(1.1);
-        }
 
         /* ============ 电台列表 ============ */
         .station-list {
@@ -672,6 +688,111 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             color: #0d3060;
         }
 
+        /* 卡片视图 */
+        .station-list.card-view {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 10px;
+        }
+
+        .station-list.card-view .station-item {
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            padding: 14px 10px;
+            gap: 6px;
+            min-height: 180px;
+        }
+
+        .station-list.card-view .station-icon {
+            width: 56px;
+            height: 56px;
+            margin-right: 0;
+            border-radius: 12px;
+        }
+
+        .station-list.card-view .station-info {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .station-list.card-view .station-name-row {
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .station-list.card-view .station-name {
+            font-size: 13px;
+            text-align: center;
+            white-space: normal;
+            line-height: 1.3;
+            max-width: 100%;
+        }
+
+        .station-list.card-view .station-meta {
+            justify-content: center;
+            font-size: 10px;
+        }
+
+        .station-list.card-view .favorite-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            font-size: 16px;
+        }
+
+        .station-list.card-view .cache-btn {
+            position: absolute;
+            top: 32px;
+            right: 6px;
+            font-size: 12px;
+            width: 24px;
+            height: 24px;
+        }
+
+        .station-item .station-name-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .station-item .station-heat {
+            font-size: 11px;
+            color: #dc2626;
+            font-weight: 500;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .station-item .station-tags {
+            font-size: 11px;
+            color: var(--gray-500);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 120px;
+        }
+
+        .station-item .station-codec {
+            font-size: 11px;
+            color: var(--gray-500);
+            padding: 1px 4px;
+            border-radius: 3px;
+            background: var(--gray-100);
+            white-space: nowrap;
+        }
+
+        .station-item .station-status {
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .station-item .station-status.online {
+            color: #16a34a;
+        }
+
         .station-item.connected::after {
             content: '';
             position: absolute;
@@ -721,7 +842,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            margin-bottom: 2px;
+            flex-shrink: 1;
+            min-width: 0;
         }
 
         .station-meta {
@@ -730,6 +852,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             display: flex;
             align-items: center;
             gap: 6px;
+            flex-wrap: wrap;
         }
 
         .station-country {
@@ -885,24 +1008,436 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             flex: 1;
             margin-bottom: 0;
         }
-        .apk-download-link {
+        .manage-cache-btn {
             flex-shrink: 0;
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            color: #fff;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
             display: flex;
             align-items: center;
-            gap: 4px;
-            padding: 10px 12px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            color: #fff;
-            text-decoration: none;
-            border-radius: 24px;
-            font-size: 12px;
-            font-weight: 600;
-            white-space: nowrap;
-            transition: transform 0.2s, box-shadow 0.2s;
+            justify-content: center;
         }
-        .apk-download-link:hover {
-            transform: scale(1.05);
-            box-shadow: 0 2px 8px rgba(102,126,234,0.4);
+        .manage-cache-btn:hover {
+            background: rgba(255,255,255,0.25);
+            transform: scale(1.1);
+        }
+        .manage-cache-btn.has-cache {
+            background: rgba(34,197,94,0.3);
+            border-color: #22c55e;
+            box-shadow: 0 0 8px rgba(34,197,94,0.4);
+        }
+
+        /* ============ 缓存功能 ============ */
+        .cache-btn {
+            flex-shrink: 0;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 50%;
+            color: #999;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 4px;
+        }
+        .cache-btn:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(255,255,255,0.4);
+            color: #fff;
+        }
+        .cache-btn.is-cached {
+            background: rgba(34,197,94,0.2);
+            border-color: #22c55e;
+            color: #22c55e;
+        }
+        .cache-btn.is-caching {
+            background: rgba(234,179,8,0.2);
+            border-color: #eab308;
+            color: #eab308;
+            animation: cachePulse 1s ease-in-out infinite;
+        }
+        @keyframes cachePulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .station-item.cached {
+            border-color: rgba(34,197,94,0.4) !important;
+            background: rgba(34,197,94,0.03) !important;
+        }
+        .station-item.cached .station-name::after {
+            content: ' 💾';
+            font-size: 12px;
+        }
+
+        /* 缓存持续时间选择弹窗 */
+        .cache-picker-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .cache-picker {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 20px 24px;
+            min-width: 260px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .cache-picker h3 {
+            margin: 0 0 12px 0;
+            font-size: 16px;
+            color: #fff;
+            text-align: center;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .cache-picker .cache-options {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .cache-picker .cache-option {
+            padding: 10px 16px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+        .cache-picker .cache-option:hover {
+            background: rgba(102,126,234,0.2);
+            border-color: #667eea;
+        }
+        .cache-picker .cache-option .desc {
+            font-size: 11px;
+            color: #999;
+            margin-top: 2px;
+        }
+        .cache-picker .cache-cancel-btn {
+            display: block;
+            width: 100%;
+            margin-top: 8px;
+            padding: 8px;
+            background: transparent;
+            border: none;
+            color: #999;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+        }
+        .cache-picker .cache-cancel-btn:hover {
+            color: #fff;
+        }
+        .cache-picker .cache-stop-btn {
+            display: block;
+            width: 100%;
+            margin-top: 4px;
+            padding: 8px;
+            background: transparent;
+            border: 1px solid rgba(239,68,68,0.3);
+            border-radius: 8px;
+            color: #ef4444;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .cache-picker .cache-stop-btn:hover {
+            background: rgba(239,68,68,0.1);
+            border-color: #ef4444;
+        }
+        .cache-picker .cache-option.selected {
+            border-color: var(--primary);
+            background: rgba(13, 48, 96, 0.08);
+        }
+        .cache-picker .cache-delay-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .cache-picker .cache-delay-option {
+            padding: 6px 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            color: #aaa;
+            transition: all 0.2s;
+            background: rgba(255,255,255,0.03);
+        }
+        .cache-picker .cache-delay-option:hover {
+            border-color: var(--primary);
+            color: #fff;
+        }
+        .cache-picker .cache-delay-option.selected {
+            border-color: var(--primary);
+            color: #fff;
+            background: rgba(13, 48, 96, 0.2);
+        }
+        .cache-picker .cache-confirm-btn {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            background: var(--primary);
+            border: none;
+            border-radius: 8px;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 4px;
+            transition: all 0.2s;
+        }
+        .cache-picker .cache-confirm-btn:hover {
+            background: var(--primary-light);
+        }
+
+        /* 缓存管理器面板 */
+        .cache-manager {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 10000;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .cache-manager-panel {
+            background: #1e293b;
+            border-radius: 20px 20px 0 0;
+            padding: 20px 24px 32px;
+            width: 100%;
+            max-width: 500px;
+            max-height: 70vh;
+            overflow-y: auto;
+            box-shadow: 0 -4px 24px rgba(0,0,0,0.4);
+        }
+        .cache-manager-panel .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .cache-manager-panel .panel-header h3 {
+            margin: 0;
+            font-size: 18px;
+            color: #fff;
+        }
+        .cache-manager-panel .panel-header .close-btn {
+            background: none;
+            border: none;
+            color: #999;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+        .cache-manager-panel .panel-header .close-btn:hover {
+            color: #fff;
+        }
+        .cache-manager-panel .cache-info {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 12px;
+        }
+        .cache-manager-panel .cached-item {
+            display: flex;
+            align-items: center;
+            padding: 10px 12px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            margin-bottom: 8px;
+            gap: 10px;
+        }
+        .cache-manager-panel .cached-item .cached-name {
+            flex: 1;
+            font-size: 14px;
+            color: #fff;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .cache-manager-panel .cached-item .cached-expiry {
+            font-size: 11px;
+            color: #999;
+            white-space: nowrap;
+        }
+        .cache-manager-panel .cached-item .cached-play-btn,
+        .cache-manager-panel .cached-item .cached-save-btn,
+        .cache-manager-panel .cached-item .cached-delete-btn {
+            background: none;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .cache-manager-panel .cached-item .cached-play-btn {
+            color: #22c55e;
+        }
+        .cache-manager-panel .cached-item .cached-play-btn:hover {
+            background: rgba(34,197,94,0.1);
+        }
+        .cache-manager-panel .cached-item .cached-save-btn {
+            color: #93c5fd;
+        }
+        .cache-manager-panel .cached-item .cached-save-btn:hover {
+            background: rgba(147,197,253,0.1);
+        }
+        .cache-manager-panel .cached-item .cached-delete-btn {
+            color: #ef4444;
+        }
+        .cache-manager-panel .cached-item .cached-delete-btn:hover {
+            background: rgba(239,68,68,0.1);
+        }
+        .cache-manager-panel .empty-msg {
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            padding: 24px 0;
+        }
+
+        /* 缓存进度条（正在缓存中的电台显示） */
+        .cache-progress {
+            height: 3px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+        .cache-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #22c55e, #eab308);
+            border-radius: 2px;
+            transition: width 1s linear;
+        }
+
+        /* ============ 提示弹窗 ============ */
+        .br-toast-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.4);
+            z-index: 20000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: toastFadeIn 0.2s ease;
+        }
+        @keyframes toastFadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .br-toast-overlay.fading {
+            animation: toastFadeOut 0.3s ease forwards;
+        }
+        @keyframes toastFadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        .br-toast {
+            background: #1e293b;
+            border-radius: 14px;
+            padding: 20px 28px;
+            max-width: 320px;
+            text-align: center;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            font-size: 15px;
+            line-height: 1.5;
+        }
+        .br-toast.success { color: #22c55e; }
+        .br-toast.warning { color: #eab308; }
+        .br-toast.error   { color: #ef4444; }
+        .br-toast.info    { color: #93c5fd; }
+        .br-toast .toast-close {
+            display: inline-block;
+            margin-top: 12px;
+            padding: 6px 20px;
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 8px;
+            color: #999;
+            font-size: 13px;
+            cursor: pointer;
+            background: transparent;
+            transition: all 0.2s;
+        }
+        .br-toast .toast-close:hover {
+            border-color: rgba(255,255,255,0.4);
+            color: #fff;
+        }
+
+        /* ============ 确认弹窗 ============ */
+        .br-confirm-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 20000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: toastFadeIn 0.2s ease;
+        }
+        .br-confirm {
+            background: #1e293b;
+            border-radius: 14px;
+            padding: 20px 24px;
+            max-width: 280px;
+            text-align: center;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            font-size: 15px;
+            color: #fff;
+        }
+        .br-confirm .confirm-btns {
+            display: flex;
+            gap: 16px;
+            margin-top: 20px;
+        }
+        .br-confirm .confirm-btns button {
+            flex: 1;
+            padding: 10px 0;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+        .br-confirm .confirm-yes {
+            background: #ef4444;
+            color: #fff;
+        }
+        .br-confirm .confirm-yes:hover {
+            background: #dc2626;
+        }
+        .br-confirm .confirm-no {
+            background: rgba(255,255,255,0.08);
+            color: #999;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .br-confirm .confirm-no:hover {
+            background: rgba(255,255,255,0.15);
+            color: #fff;
         }
     </style>
 </head>
@@ -958,15 +1493,17 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     >
                     <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none;">✕</button>
                 </div>
-                <a href="/BreezeRadio.apk" class="apk-download-link" download title="下载 Android 客户端">📱 下载安卓版</a>
+                <button class="manage-cache-btn" id="manageCacheBtn" onclick="toggleCacheManager()" title="管理缓存电台">💾</button>
             </div>
 
             <div class="filters" id="filtersBar">
+                <button class="filter-btn" data-lang="favorites" id="favFilterBtn" onclick="filterByLanguage('favorites', this)">我的</button>
                 <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
-                <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this)">中文</button>
-                <button class="filter-btn" data-lang="english" onclick="filterByLanguage('english', this)">英文</button>
+                <span class="filter-lang-slot" id="langSlot1"></span>
+                <span class="filter-lang-slot" id="langSlot2"></span>
                 <button class="filter-btn" id="filterOverflowBtn" onclick="toggleFilterOverflow()">更多 ▾</button>
-                <button class="filter-btn" id="loadMoreBtn" onclick="loadMoreStations()" disabled>更多电台 ▾</button>
+                <button class="filter-btn active" id="viewListBtn" onclick="setViewMode('list')" style="margin-left:auto;">📋 列表</button>
+                <button class="filter-btn" id="viewCardBtn" onclick="setViewMode('card')">🪟 卡片</button>
             </div>
 
             <!-- 筛选溢出菜单 -->
@@ -1028,10 +1565,55 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             }
         }
 
+        // ============ 语言按钮自动排序 ============
+        let visibleLanguages = ['chinese', 'english'];  // 默认显示中文和英文
+
+        function initLanguageButtons() {
+            var saved = localStorage.getItem('visibleLanguages');
+            if (saved) {
+                try { visibleLanguages = JSON.parse(saved); } catch(e) {}
+            }
+            renderLanguageSlots();
+        }
+
+        function renderLanguageSlots() {
+            var slot1 = document.getElementById('langSlot1');
+            var slot2 = document.getElementById('langSlot2');
+            var allLangNames = {
+                chinese:'中文', english:'英文', japanese:'日语', korean:'韩语', french:'法语',
+                german:'德语', russian:'俄语', spanish:'西班牙语', portuguese:'葡萄牙语',
+                italian:'意大利语', dutch:'荷兰语', arabic:'阿拉伯语', hindi:'印地语',
+                thai:'泰语', vietnamese:'越南语'
+            };
+            var isActive = function(lang) {
+                var btn = document.querySelector('.filter-btn[data-lang="'+lang+'"]');
+                return btn && btn.classList.contains('active');
+            };
+            if (slot1) {
+                var l1 = visibleLanguages[0] || 'chinese';
+                slot1.innerHTML = '<button class="filter-btn'+(isActive(l1)?' active':'')+'" data-lang="'+l1+'" onclick="filterByLanguage(\''+l1+'\', this)">'+allLangNames[l1]+'</button>';
+            }
+            if (slot2) {
+                var l2 = visibleLanguages[1] || 'english';
+                slot2.innerHTML = '<button class="filter-btn'+(isActive(l2)?' active':'')+'" data-lang="'+l2+'" onclick="filterByLanguage(\''+l2+'\', this)">'+allLangNames[l2]+'</button>';
+            }
+        }
+
+        function promoteLanguage(lang) {
+            if (lang === 'all' || lang === 'favorites') return;
+            visibleLanguages = visibleLanguages.filter(function(l) { return l !== lang; });
+            visibleLanguages.unshift(lang);
+            visibleLanguages = visibleLanguages.slice(0, 2);
+            localStorage.setItem('visibleLanguages', JSON.stringify(visibleLanguages));
+            renderLanguageSlots();
+        }
+
         // ============ 全局变量 ============
         let stations = [];
         let currentStationIndex = -1;
         let currentStationName = "";
+        let playbackStartTime = 0;  // 开始播放时间戳（计算延迟）
+        let _currentPlayingStation = null;  // 当前正在播放的 station 对象（避免索引过期）      
         let favorites = [];
         let invalidStations = [];
         let showInvalid = false;
@@ -1039,12 +1621,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         let currentLanguage = 'all';
         let currentSearchQuery = '';
         let currentExoPlayerUrl = '';  // 记录当前 ExoPlayer 播放的 URL，用于 resume
-        let currentOffset = 0;
         let hasShownError = false;
-        let isLoadingMore = false;
-        let pageSize = 10;
         let totalStations = 0;
-        let bufferStations = [];
         let isUsingExoPlayer = false;
 
         // Radio Browser API 服务器列表
@@ -1280,6 +1858,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             loadInvalidStations();
             loadFavorites();
             loadVolumeSettings();
+            initViewMode();
+            initLanguageButtons();
             
             const audio = document.getElementById('audioPlayer');
             audio.crossOrigin = "anonymous";
@@ -1293,7 +1873,14 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 updatePlayerFavoriteBtn();
                 displayStations(stations);
                 displayFavorites();
-                if (currentStationIndex >= 0) markStationConnected(currentStationIndex);
+                if (_currentPlayingStation) {
+                    markStationConnected(_currentPlayingStation);
+                    var now = Date.now();
+                    if (playbackStartTime > 0) {
+                        reportPlayback(_currentPlayingStation, now - playbackStartTime);
+                        playbackStartTime = 0;
+                    }
+                }
 
                 // 音量稳定：重置平滑增益并启动循环
                 smoothedGain = 1.0;
@@ -1312,6 +1899,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 displayStations(stations);
                 displayFavorites();
                 stopStabilization();
+                // 停止 stall 监控
+                if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
             };
             
             audio.onended = () => {
@@ -1328,19 +1917,12 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 displayStations(stations);
                 displayFavorites();
                 stopStabilization();
+                // 停止 stall 监控
+                if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
             };
             
             setActiveLangBtn('all');
             loadStations();
-            
-            const loadMoreBtn = document.getElementById('loadMoreBtn');
-            if (loadMoreBtn) {
-                loadMoreBtn.addEventListener('click', () => {
-                    if (!loadMoreBtn.disabled) {
-                        loadMoreStations();
-                    }
-                });
-            }
             
             detectProxy();
             applyTranslations(getLanguage());
@@ -1350,10 +1932,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     window.RadioPlayer.setAppName(t('appTitle'));
                 }
             }, 800);
-            window.addEventListener('scroll', () => {
-                if (scrollTimer) clearTimeout(scrollTimer);
-                scrollTimer = setTimeout(checkScroll, 200);
-            }, { passive: true });
+
         });
 
         // ============ 主功能函数 ============
@@ -1367,15 +1946,12 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             currentSearchQuery = '';
             const searchInput = document.getElementById('searchInput');
             if (searchInput) searchInput.value = '';
-            currentOffset = 0;
-            bufferStations = [];
             
-            // 先显示内置电台列表（~100个），API 成功后再覆盖
+            // 先显示内置电台列表，API 成功后再覆盖
             try {
                 if (typeof BUILTIN_STATIONS !== 'undefined' && BUILTIN_STATIONS.length > 0) {
-                    stations = BUILTIN_STATIONS.slice(0, pageSize);
-                    bufferStations = BUILTIN_STATIONS.slice(pageSize);
-                    displayStations(stations, bufferStations.length > 0);
+                    stations = BUILTIN_STATIONS;
+                    displayStations(stations, false);
                     console.log('已显示内置电台（' + stations.length + '个），后台尝试连接 API...');
                 } else {
                     // 降级：使用备份的5个电台
@@ -1453,7 +2029,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         
         async function loadStationsFromAPI() {
             try {
-                const url = `${getApiUrl()}/stations/search?limit=30&offset=${currentOffset}&order=clickcount&reverse=true&hidebroken=true`;
+                const url = `${getApiUrl()}/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true`;
                 const response = await apiFetch(url, {}, 8000);
                 
                 if (!response.ok) {
@@ -1464,12 +2040,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 const validStations = apiStations;
                 
                 if (validStations.length > 0) {
-                    stations = validStations.slice(0, pageSize);
-                    bufferStations = validStations.slice(pageSize);
-                    displayStations(stations, bufferStations.length > 0);
-                    // API 加载成功，启用"更多电台"按钮
-                    const moreBtn = document.getElementById('loadMoreBtn');
-                    if (moreBtn) moreBtn.disabled = false;
+                    stations = validStations;
+                    displayStations(stations, false);
                     console.log('✅ API 电台加载成功');
                 }
             } catch (error) {
@@ -1537,13 +2109,30 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 if (clicks >= 10000) return '🔥';
                 return '';
             }
+
+            // 播放量格式化
+            function formatClicks(n) {
+                if (!n || n === 0) return '';
+                if (n >= 10000) return (n / 10000).toFixed(1) + '万';
+                if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+                return n.toString();
+            }
+
+            // 延迟等级
+            function delayClass(ms) {
+                if (!ms || ms === 0) return '';
+                if (ms < 300) return 'delay-good';
+                if (ms < 800) return 'delay-warn';
+                return 'delay-bad';
+            }
             
             let html = validStations.map((station, index) => {
                 if (!station) return '';
                 
                 const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
                 const sCountry = (station.country || '').replace(/'/g, '&#39;');
-                const sLanguage = (station.language || '').replace(/'/g, '&#39;');
+                const sLanguageRaw = (station.language || '').toLowerCase();
+                const sLanguage = getLangDisplayName(station.language).replace(/'/g, '&#39;');
                 const flag = countryToFlag(station.countrycode || '');
                 const heat = heatLevel(station.clickcount);
                 
@@ -1563,18 +2152,66 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 );
                 
                 const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
+                const delayMs = station.delay_ms || 0;
+                const lastcheck = station.lastchecktime || '';
                 
+                // 只有我们自己的检测器测过的才算数（24小时内）
+                const now = Date.now();
+                const checkAge = lastcheck ? (now - new Date(lastcheck + 'Z').getTime()) : Infinity;
+                const isCheckedToday = checkAge < 24 * 3600 * 1000;
+                const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
+                const isOffline = isCheckedToday && !isOnline;
+                
+                // 延迟着色圆点: green(<300) / yellow(300-800) / red(>800)
+                let dotColor = '#aaa';  // 灰色默认
+                let dotLabel = '';
+                if (isCheckedToday && isOnline) {
+                    if (delayMs > 0 && delayMs < 300) dotColor = '#22c55e';
+                    else if (delayMs >= 300 && delayMs < 800) dotColor = '#ef9f27';
+                    else dotColor = '#dc2626';
+                    dotLabel = '●';
+                } else if (isOffline) {
+                    dotLabel = '○';
+                }
+                
+                const clicksFormatted = formatClicks(station.clickcount);
+                const tagsText = (station.tags || '').replace(/,/g, ', ');
+                const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
+                const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
+                const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
+                
+                const cacheInfo = getCacheInfo(station);
+                const isCached = cacheInfo !== null;
+                const cacheClass = isCached ? 'is-cached' : '';
+
+                const cacheRange = isCached ? formatCacheRange(cacheInfo) : '';
+
                 return `
-                <div class="station-item${isPlaying ? ' playing' : ''}${isTested ? ' connected' : ''}" id="station-item-${realIndex}"${isTested ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
+                <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-${realIndex}"${isCheckedToday ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
                     <div class="station-icon">
                         <img src="${station.favicon || 'app-icon.png'}" onerror="this.src='app-icon.png'">
                     </div>
                     <div class="station-info">
-                        <div class="station-name">${sName}</div>
+                        <div class="station-name-row">
+                            <span class="station-name">${sName}</span>
+                            ${clicksFormatted ? `<span class="station-heat">${heat}${clicksFormatted}</span>` : ''}
+                            ${tagsText ? `<span class="station-tags">${tagsText}</span>` : ''}
+                        </div>
                         <div class="station-meta">
-                            ${flag ? '<span class="country-tag">' + flag + '</span> ' : ''} ${sLanguage ? '🌐 ' + sLanguage : ''} ${heat ? heat : ''}
+                            ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
+                            ${sLanguage ? '<span>🌐 ' + sLanguage + '</span>' : ''}
+                            ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
+                            ${delayMs > 0 ? '<span class="station-status">⏱ ' + delayMs + 'ms</span>' : ''}
+                            ${dotLabel ? '<span class="station-status" style="color:' + dotColor + '">' + dotLabel + '</span>' : ''}
+                            ${isCached ? '<span class="station-status" style="color:#22c55e;font-size:11px;">📦 ' + t('cached') + '</span>' : ''}
+                            ${cacheRange ? '<span class="station-status" style="color:#888;font-size:10px;">' + cacheRange + '</span>' : ''}
                         </div>
                     </div>
+                    <button class="cache-btn ${cacheClass}"
+                            onclick="event.stopPropagation(); showCachePicker(event, ${realIndex})"
+                            title="${isCached ? t('cachedManage') : t('downloadStation')}">
+                        💾
+                    </button>
                     <button class="favorite-btn ${isFavorited ? 'is-favorite' : ''}"
                             onclick="event.stopPropagation(); toggleFavorite(${realIndex})">
                         ★
@@ -1586,7 +2223,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             listEl.innerHTML = html;
         }
         
-        function playStation(index) {
+        async function playStation(index) {
             hasShownError = false;
             if (index < 0 || index >= stations.length) return;
 
@@ -1648,6 +2285,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             // 同步设置当前电台索引（避免UI高亮慢一拍）
             // 如果播放失败，会在 .catch() 里还原
             currentStationIndex = index;
+            playbackStartTime = Date.now();  // 记录开始时间，用于计算延迟
+            _currentPlayingStation = station;  // 捕获 station 避免索引过期
             // 立即同步高亮，不等 audio.play() 回调，让用户感觉响应迅速
             updateStationHighlight();
             stopVisualization();
@@ -1668,7 +2307,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 }
             }
             
-            const audioUrl = getAudioUrl(station);
+            // 优先使用缓存版本
+            const audioUrl = await getPlaybackUrl(station);
             if (!audioUrl) {
                 console.warn('该电台没有有效的播放地址:', station.name);
                 return;
@@ -1692,14 +2332,31 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 updatePlayerFavoriteBtn();
                 updateStationHighlight();
                 displayFavorites();
-                markStationConnected(index);
+                markStationConnected(station);
                 return;
             }
             
             isUsingExoPlayer = false;
             const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
             initAudioContext();
-            audio.src = actualUrl;
+            
+            // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
+            const isHls = actualUrl.endsWith('.m3u8');
+            if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
+                if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
+                const hls = new Hls();
+                hls.loadSource(actualUrl);
+                hls.attachMedia(audio);
+                audio._hls = hls;
+                hls.on(Hls.Events.ERROR, function(event, data) {
+                    if (data.fatal) {
+                        console.error('HLS 播放致命错误:', data.type, data.details);
+                        markStationInvalidIcon(index);
+                    }
+                });
+            } else {
+                audio.src = actualUrl;
+            }
             audio.load();
 
             audio.play().then(() => {
@@ -1709,7 +2366,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 playIcon.classList.remove('paused');
                 playIcon.classList.add('playing');
                 updatePlayerFavoriteBtn();
-                markStationConnected(index);
+                markStationConnected(station);
                 updateStationHighlight();
                 startVisualization();
             }).catch(err => {
@@ -1718,6 +2375,35 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 updateStationHighlight();
                 markStationInvalidIcon(index);
             });
+
+            // ----- stall 检测：缓存播完卡住时自动重连 -----
+            // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
+            if (audio._stallMonitor) clearInterval(audio._stallMonitor);
+            let lastTime = audio.currentTime;
+            let stallCount = 0;
+            audio._stallMonitor = setInterval(() => {
+                if (audio.paused || audio.ended || !audio.src) {
+                    stallCount = 0;
+                    return;
+                }
+                const ct = audio.currentTime;
+                if (Math.abs(ct - lastTime) < 0.1) {
+                    stallCount++;
+                    if (stallCount >= 3) {  // 15+ 秒没变化
+                        console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
+                        stallCount = 0;
+                        const curUrl = (stations[currentStationIndex] && getAudioUrl(stations[currentStationIndex])) || audio.src;
+                        if (curUrl && !curUrl.startsWith('exoplayer://')) {
+                            audio.src = curUrl;
+                            audio.load();
+                            audio.play().catch(e => console.error('stall 重播失败:', e));
+                        }
+                    }
+                } else {
+                    stallCount = 0;
+                }
+                lastTime = ct;
+            }, 5000);
         }
         
         function togglePlay() {
@@ -1942,6 +2628,49 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             }
         }
         
+        // 播放成功后上报延迟到数据库
+        function reportPlayback(station, delayMs) {
+            const sid = station && (station.stationuuid || station.id);
+            if (!sid) return;
+            try {
+                var body = JSON.stringify({station_id: sid, delay_ms: Math.round(delayMs), success: true});
+                fetch('https://breezeradio.com.cn/api/v1/checkin', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: body
+                }).catch(function(){});
+            } catch(e) {}
+        }
+
+        // ============ 视图切换 ============
+        function initViewMode() {
+            const saved = localStorage.getItem('viewMode') || 'list';
+            setViewMode(saved, true);
+        }
+
+        function setViewMode(mode, silent) {
+            const listEl = document.getElementById('stationList');
+            const listBtn = document.getElementById('viewListBtn');
+            const cardBtn = document.getElementById('viewCardBtn');
+
+            if (!listEl) return;
+
+            if (mode === 'card') {
+                listEl.classList.add('card-view');
+                if (listBtn) listBtn.classList.remove('active');
+                if (cardBtn) cardBtn.classList.add('active');
+            } else {
+                listEl.classList.remove('card-view');
+                if (listBtn) listBtn.classList.add('active');
+                if (cardBtn) cardBtn.classList.remove('active');
+            }
+
+            if (!silent) {
+                localStorage.setItem('viewMode', mode);
+                displayStations(stations, false);
+            }
+        }
+
         // ============ 工具函数 ============
         function startMarquee(name) {
             currentStationName = name || '未知电台';
@@ -1955,16 +2684,17 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             mq.style.animation = '';
         }
         
-        function markStationConnected(idx) {
-            const el = document.getElementById(`station-item-${idx}`);
-            if (el) {
-                el.classList.add('connected');
-                el.setAttribute('data-tested', 'true');
-            }
+        function markStationConnected(station) {
             // 记录到 Set，确保 displayStations 重绘后绿点不丢失
-            const station = stations[idx];
             if (station) {
                 testedStationUrls.add(station.url || station.url_resolved);
+            }
+            // 播放成功，上报延迟到数据库（需要有有效标识）
+            var sid = station && (station.stationuuid || station.id);
+            if (sid && playbackStartTime > 0) {
+                var now = Date.now();
+                reportPlayback(station, now - playbackStartTime);
+                playbackStartTime = 0;
             }
         }
         
@@ -2059,7 +2789,12 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 return prefix + url;
             }
             
-            // Web 端：国内电台直连，境外走腾讯云代理
+            // Web 端：
+            // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
+            if (url.endsWith('.m3u8')) {
+                return url.replace(/^http:\/\//, 'https://');
+            }
+            // 国内电台直连，境外走腾讯云代理
             if (/radio\.cn|china|cn\./i.test(url)) {
                 return url;
             }
@@ -2068,9 +2803,6 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         }
         
         async function detectProxy() {
-            const btn = document.getElementById('loadMoreBtn');
-            if (!btn) return;
-
             // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
             function fetchWithTimeout(url, ms) {
                 if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
@@ -2081,9 +2813,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             
             // 尝试连接云端代理
             try {
-                const resp = await fetchWithTimeout('http://43.156.131.60:3000/health', 3000);
+                const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
                 if (resp.ok) {
-                    btn.disabled = false;
                     console.log('✅ 代理服务器连通');
                     return;
                 }
@@ -2093,25 +2824,51 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             try {
                 const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
                 if (resp.ok) {
-                    btn.disabled = false;
                     console.log('✅ Radio Browser API 连通');
                     return;
                 }
             } catch (e) {}
             
             // 都失败
-            btn.disabled = true;
             showStatusMsg('⚠️ 无法连接到电台服务，请检查网络');
         }
         
         function showStatusMsg(msg) {
-            const el = document.getElementById('statusMessage');
-            if (!el) return;
-            el.textContent = msg;
-            el.style.display = 'block';
-            setTimeout(() => { el.style.display = 'none'; }, 6000);
+            // 保留旧接口，内部转调新弹窗
+            showToast(msg);
         }
 
+        // 居中弹窗提示，10 秒自动消失
+        function showToast(msg, type) {
+            if (!type) {
+                if (msg.startsWith('✅')) type = 'success';
+                else if (msg.startsWith('⚠️')) type = 'warning';
+                else if (msg.startsWith('❌')) type = 'error';
+                else if (msg.includes('⏹')) type = 'info';
+                else type = 'info';
+            }
+            // 移除旧弹窗
+            const old = document.querySelector('.br-toast-overlay');
+            if (old) old.remove();
+
+            const overlay = document.createElement('div');
+            overlay.className = 'br-toast-overlay';
+            overlay.innerHTML = `<div class="br-toast ${type}">${msg}<br><button class="toast-close">关闭</button></div>`;
+            document.body.appendChild(overlay);
+
+            const closeBtn = overlay.querySelector('.toast-close');
+            const doClose = () => {
+                overlay.classList.add('fading');
+                setTimeout(() => overlay.remove(), 300);
+            };
+            closeBtn.onclick = doClose;
+            overlay.onclick = (e) => { if (e.target === overlay) doClose(); };
+
+            // 10 秒自动消失
+            setTimeout(doClose, 10000);
+        }
+
+        // 停止缓存确认弹窗
         function setActiveLangBtn(lang) {
             document.querySelectorAll('.filter-btn[data-lang]').forEach(b => b.classList.remove('active'));
             const sel = `.filter-btn[data-lang="${lang}"]`;
@@ -2126,23 +2883,33 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             currentSearchQuery = '';
             document.getElementById('searchInput').value = '';
             
+            // 「我的」：显示收藏列表
+            if (lang === 'favorites') {
+                currentLanguage = 'favorites';
+                if (favorites.length > 0) {
+                    stations = favorites.slice();
+                    displayStations(stations, false);
+                } else {
+                    displayStations([], false);
+                }
+                return;
+            }
+            
             if (lang === 'all') {
                 currentLanguage = 'all';
-                currentOffset = 0;
-                bufferStations = [];
                 loadStations();
+                promoteLanguage('all');  // 不排序，但刷新槽位
                 return;
             }
             
             currentLanguage = lang;
-            currentOffset = 0;
-            bufferStations = [];
+            promoteLanguage(lang);  // 自动排到前面
             
             const listEl = document.getElementById('stationList');
             listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>加载中...</p></div>';
             
             try {
-                const url = `${getApiUrl()}/stations/search?language=${encodeURIComponent(lang)}&limit=30&offset=${currentOffset}&order=clickcount&reverse=true&hidebroken=true`;
+                const url = `${getApiUrl()}/stations/search?language=${encodeURIComponent(lang)}&limit=200&order=clickcount&reverse=true&hidebroken=true`;
                 const response = await apiFetch(url);
                 
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -2150,15 +2917,8 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 const apiStations = await response.json();
                 const validStations = apiStations;
                 
-                if (validStations.length <= pageSize) {
-                    stations = validStations;
-                    bufferStations = [];
-                    displayStations(stations, validStations.length > 0);
-                } else {
-                    stations = validStations.slice(0, pageSize);
-                    bufferStations = validStations.slice(pageSize);
-                    displayStations(stations, bufferStations.length > 0);
-                }
+                stations = validStations;
+                displayStations(stations, false);
             } catch (error) {
                 console.error('筛选失败:', error);
                 listEl.innerHTML = `<div class="error">筛选失败: ${error.message}</div>`;
@@ -2210,52 +2970,12 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             loadStations();
         }
         
-        async function loadMoreStations() {
-            if (isLoadingMore) return;
-            isLoadingMore = true;
-            
-            try {
-                if (bufferStations.length > 0) {
-                    const nextBatch = bufferStations.slice(0, pageSize);
-                    bufferStations = bufferStations.slice(pageSize);
-                    stations = stations.concat(nextBatch);
-                    displayStations(stations, bufferStations.length > 0);
-                } else {
-                    currentOffset += 30;
-                    let url;
-                    if (currentLanguage === 'all') {
-                        url = `${getApiUrl()}/stations/search?limit=30&offset=${currentOffset}&order=clickcount&reverse=true&hidebroken=true`;
-                    } else {
-                        url = `${getApiUrl()}/stations/search?language=${encodeURIComponent(currentLanguage)}&limit=30&offset=${currentOffset}&order=clickcount&reverse=true&hidebroken=true`;
-                    }
-                    
-                    const response = await apiFetch(url);
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const apiStations = await response.json();
-                    const validStations = apiStations;
-                    
-                    stations = stations.concat(validStations);
-                    displayStations(stations, true);
-                }
-            } catch (error) {
-                console.error('加载更多失败:', error);
-            } finally {
-                isLoadingMore = false;
-            }
-        }
-        
-        let scrollTimer = null;
-        function checkScroll() {
-            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-            const windowHeight = window.innerHeight;
-            const docHeight = document.documentElement.scrollHeight;
-            const threshold = 200;
-            
-            if (scrollTop + windowHeight >= docHeight - threshold) {
-                loadMoreStations();
-            }
-        }
+
+
+
     </script>
+    <script src="cache-system.js?v=3.1.4"></script>
+<script>
 <script>
 // ============ 触摸手势：双击回顶 + 滑动切换语言 ============
 (function() {
@@ -2528,5 +3248,6 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
     }
 })();
 </script>
+    <script src="double-click-top.js"></script>
 </body>
 </html>
