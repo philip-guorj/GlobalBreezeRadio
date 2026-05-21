@@ -36,9 +36,8 @@ android/local.properties
 _archive/
 www/_old/
 
-# ============ 旧版 APK（仅保留 releases/） ============
+# ============ APK（不追踪） ============
 *.apk
-!releases/*.apk
 
 # ============ 测试和临时文件 ============
 test*.html
