@@ -19,7 +19,8 @@ const HlsHandler = {
   name: 'hls',
   canHandle(station) {
     const type = station.stream_type || '';
-    return type === 'hls' || (station.url || '').endsWith('.m3u8');
+    const url = (station.url || '') + '|' + (station.url_resolved || '');
+    return type === 'hls' || /\.m3u8(\?|$)/i.test(url);
   },
   resolve(station, config) {
     const url = station.url_resolved || station.url;
@@ -43,7 +44,9 @@ const DirectHandler = {
   name: 'direct',
   canHandle(station) {
     const type = station.stream_type || '';
-    return ['mp3_direct', 'aac_direct', 'ogg'].includes(type);
+    const url = (station.url || '') + '|' + (station.url_resolved || '');
+    if (['mp3_direct', 'aac_direct', 'ogg'].includes(type)) return true;
+    return /\.(mp3|aac|ogg)(\?|$)/i.test(url);
   },
   resolve(station, config) {
     const url = station.url_resolved || station.url;
