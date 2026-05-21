@@ -1852,6 +1852,11 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         }
 
         document.addEventListener('DOMContentLoaded', function() {
+            // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
+            if (location.protocol === 'file:') {
+                alert('⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8088）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。\n\n启动命令：cd ' + location.pathname.split('/').slice(0,-1).join('/') + ' && python -m http.server 8088');
+            }
+
             console.log('🔵 应用开始加载...');
             
             // 固定头部占位高度计算
@@ -3000,8 +3005,6 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
 
 
     </script>
-    <script src="cache-system.js?v=3.1.4"></script>
-<script>
 <script>
 // ============ 触摸手势：双击回顶 + 滑动切换语言 ============
 (function() {
