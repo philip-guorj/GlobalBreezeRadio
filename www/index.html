@@ -2105,7 +2105,16 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 if (s && s.url) stationIndexMap.set(s.url, idx);
                 if (s && s.url_resolved) stationIndexMap.set(s.url_resolved, idx);
             });
-            
+
+            // 过滤无效 favicon（API 可能返回字符串 "null" 或 "undefined"）
+            function isValidFavicon(url) {
+                return url
+                    && url !== 'null'
+                    && url !== 'undefined'
+                    && url !== ''
+                    && /^https?:\/\//.test(url);
+            }
+
             // 国家转国旗标识（文本代码，兼容 Android WebView）
             function countryToFlag(code) {
                 if (!code || code.length !== 2) return '';
@@ -2196,7 +2205,10 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 return `
                 <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-${realIndex}"${isCheckedToday ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
                     <div class="station-icon">
-                        <img src="${station.favicon || 'app-icon.png'}" onerror="this.src='app-icon.png'">
+                        ${isValidFavicon(station.favicon)
+                            ? `<img src="${station.favicon}" onerror="this.style.display='none'">`
+                            : `<img src="app-icon.png" onerror="this.style.display='none'">`
+                        }
                     </div>
                     <div class="station-info">
                         <div class="station-name-row">
@@ -2777,32 +2789,36 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         function getAudioUrl(station) {
             const url = station.url_resolved || station.url || '';
             if (!url) return '';
-            
-            const isNative = !!(window.Capacitor && window.RadioPlayer);
-            
-            if (isNative) {
-                // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
-                let proxy = station.proxy || 'auto';
-                
-                // HLS m3u8 流含相对路径索引，走代理会路径断裂，强制直连
-                if (url.endsWith('.m3u8')) {
-                    proxy = 'direct';
+
+            // 使用 stream-router 统一路由逻辑
+            if (typeof createRouter === 'function') {
+                try {
+                    const router = createRouter();
+                    const result = router.resolve(station);
+                    return result.url || url;
+                } catch(e) {
+                    console.warn('[getAudioUrl] StreamRouter 失败，降级到硬编码逻辑:', e);
                 }
-                
+            }
+
+            // 兜底：硬编码逻辑（仅当 stream-router 未加载时）
+            const isNative = !!(window.Capacitor && window.RadioPlayer);
+
+            if (isNative) {
+                let proxy = station.proxy || 'auto';
+                if (url.endsWith('.m3u8')) proxy = 'direct';
                 let prefix = 'exoplayer://';
                 if (proxy === 'direct')   prefix += 'direct://';
                 else if (proxy === 'tencent') prefix += 'tencent://';
                 else if (proxy === 'render')  prefix += 'render://';
                 return prefix + url;
             }
-            
+
             // Web 端：
-            // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
             if (url.endsWith('.m3u8')) {
                 return url.replace(/^http:\/\//, 'https://');
             }
-            // 国内电台直连，境外走腾讯云代理
-            if (/radio\.cn|china|cn\./i.test(url)) {
+            if (/radio\.cn|china|cnr\.|aisafm/i.test(url)) {
                 return url;
             }
             const proxyUrl = window.RadioConfig && window.RadioConfig.cloudProxyUrl;
@@ -2810,14 +2826,17 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         }
         
         async function detectProxy() {
-            // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
+            // 用 Promise.race 实现超时，兼容不支持 AbortController/AbortSignal 的环境
             function fetchWithTimeout(url, ms) {
-                if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
-                    return fetch(url, { signal: AbortSignal.timeout(ms) });
-                }
-                return fetch(url);
+                return new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+                    fetch(url)
+                        .then(resolve)
+                        .catch(reject)
+                        .finally(() => clearTimeout(timer));
+                });
             }
-            
+
             // 尝试连接云端代理
             try {
                 const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
@@ -2826,7 +2845,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     return;
                 }
             } catch (e) {}
-            
+
             // 尝试连接 Radio Browser API
             try {
                 const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
@@ -2835,7 +2854,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     return;
                 }
             } catch (e) {}
-            
+
             // 都失败
             showStatusMsg('⚠️ 无法连接到电台服务，请检查网络');
         }

@@ -183,3 +183,7 @@ function createRouter(config) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { createRouter, HlsHandler, DirectHandler, IcecastHandler, ProxyHandler };
 }
+
+// 暴露到全局，供 index.html 的 getAudioUrl() 使用
+window.createRouter = createRouter;
+window.StreamRouter = { createRouter, HlsHandler, DirectHandler, IcecastHandler, ProxyHandler };
