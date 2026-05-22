@@ -1,11 +1,10 @@
 /**
  * station-manager.js - 电台管理：加载、显示、播放
- * 从 index.html 提取
+ * 从 index.html 提取，全局作用域
  */
-(function() {
-    'use strict';
+'use strict';
 
-    // ============ 模块变量 ============
+// ============ 全局变量（与 index.html 共享）============
     let stations = [];
     let currentStationIndex = -1;
     let currentStationName = "";
@@ -1014,5 +1013,4 @@
     window.clearSearch = clearSearch;
     window.updateHeaderPlaceholder = updateHeaderPlaceholder;
 
-    console.log('[station-manager.js] 已加载');
-})();
+
