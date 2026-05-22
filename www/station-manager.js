@@ -121,8 +121,7 @@
     async function loadStationsFromAPI() {
         try {
             const apiBase = getApiUrl();
-            // 代理模式：走腾讯云代理 /api/radio-browser/stations/search
-            const url = apiBase + '/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true';
+            const url = apiBase + '?limit=200&sort=clickcount&order=desc';
             console.log('[loadStationsFromAPI] 请求 API:', url);
             const response = await apiFetch(url, {}, 15000);
             
@@ -130,8 +129,32 @@
                 throw new Error(`HTTP ${response.status}`);
             }
             
-            const apiStations = await response.json();
-            const validStations = apiStations;
+            const result = await response.json();
+            const apiStations = result.data || [];
+            
+            // 字段映射：腾讯云 API -> 前端期望的格式
+            const validStations = apiStations.map(s => ({
+                stationuuid: s.station_uuid || s.id,
+                name: s.name,
+                url: s.url,
+                url_resolved: s.url_resolved,
+                homepage: s.homepage,
+                favicon: s.favicon,
+                country: s.country,
+                countrycode: s.countrycode,
+                state: s.state,
+                language: s.language,
+                languagecodes: s.languagecodes,
+                tags: s.tags,
+                codec: s.codec,
+                bitrate: s.bitrate,
+                hls: s.hls,
+                votes: s.votes,
+                clickcount: s.clickcount,
+                delay_ms: s.delay_ms,
+                lastcheckok: s.lastcheckok === true ? 1 : 0,
+                lastchecktime: s.lastchecktime
+            }));
             
             if (validStations.length > 0) {
                 stations = validStations;
@@ -957,22 +980,11 @@
     }
 
     async function detectProxy() {
-        // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
-        
-        // 尝试连接云端代理
+        // 检测腾讯云 API 是否可访问
         try {
-            const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
+            const resp = await fetchWithTimeout('https://breezeradio.com.cn/health', 3000);
             if (resp.ok) {
-                console.log('✅ 代理服务器连通');
-                return;
-            }
-        } catch (e) {}
-        
-        // 尝试连接 Radio Browser API
-        try {
-            const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
-            if (resp.ok) {
-                console.log('✅ Radio Browser API 连通');
+                console.log('✅ 腾讯云 API 连通');
                 return;
             }
         } catch (e) {}
@@ -1009,9 +1021,28 @@
                 stations = filteredStations;
                 displayStations(stations);
             } else {
-                const response = await apiFetch(`${getApiUrl()}/stations/search?name=${encodeURIComponent(query)}&limit=20`);
+                // 使用腾讯云 API 的搜索功能
+                const response = await apiFetch(`${getApiUrl()}?search=${encodeURIComponent(query)}&limit=20`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                stations = await response.json();
+                const result = await response.json();
+                const apiStations = result.data || [];
+                
+                // 字段映射
+                stations = apiStations.map(s => ({
+                    stationuuid: s.station_uuid || s.id,
+                    name: s.name,
+                    url: s.url,
+                    url_resolved: s.url_resolved,
+                    favicon: s.favicon,
+                    country: s.country,
+                    countrycode: s.countrycode,
+                    language: s.language,
+                    tags: s.tags,
+                    codec: s.codec,
+                    bitrate: s.bitrate,
+                    clickcount: s.clickcount,
+                    lastcheckok: s.lastcheckok === true ? 1 : 0
+                }));
                 displayStations(stations);
             }
         } catch (error) {
