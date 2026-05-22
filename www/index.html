@@ -31,8 +31,7 @@ var translations = {
         loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
-        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的',
-        cached: '📦 已下载', cachedManage: '已下载，点击管理', downloadStation: '下载此电台'
+        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的'
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: '***HEAR THE WORLD*** ',
@@ -45,39 +44,13 @@ var translations = {
         loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
-        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My',
-        cached: '📦 Cached', cachedManage: 'Cached, click to manage', downloadStation: 'Download this station'
+        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My'
     }
 };
 
 function getLanguage() { return localStorage.getItem('radioLanguage') || 'zh'; }
 function setLanguage(lang) { localStorage.setItem('radioLanguage', lang); applyTranslations(lang); if (window.RadioPlayer) { window.RadioPlayer.setAppName(t('appTitle')); } }
 function t(key) { var lang = getLanguage(); return (translations[lang] && translations[lang][key]) || translations['zh'][key] || key; }
-
-// ============ 语言名称双语映射 ============
-var langDisplayNameMap = {
-    zh: {
-        'english': '英语', 'chinese': '中文', 'japanese': '日语', 'korean': '韩语',
-        'french': '法语', 'german': '德语', 'russian': '俄语', 'spanish': '西班牙语',
-        'portuguese': '葡萄牙语', 'italian': '意大利语', 'dutch': '荷兰语',
-        'arabic': '阿拉伯语', 'hindi': '印地语', 'thai': '泰语', 'vietnamese': '越南语'
-    },
-    en: {
-        'english': 'English', 'chinese': 'Chinese', 'japanese': 'Japanese', 'korean': 'Korean',
-        'french': 'French', 'german': 'German', 'russian': 'Russian', 'spanish': 'Spanish',
-        'portuguese': 'Portuguese', 'italian': 'Italian', 'dutch': 'Dutch',
-        'arabic': 'Arabic', 'hindi': 'Hindi', 'thai': 'Thai', 'vietnamese': 'Vietnamese'
-    }
-};
-
-function getLangDisplayName(lang) {
-    if (!lang) return '';
-    var langKey = getLanguage();
-    var map = langDisplayNameMap[langKey] || langDisplayNameMap['zh'];
-    return lang.split(',').map(function(l) {
-        return map[l.trim().toLowerCase()] || l.trim();
-    }).join(', ');
-}
 
 function applyTranslations(lang) {
     var t = translations[lang] || translations['zh'];
@@ -104,8 +77,6 @@ function applyTranslations(lang) {
         }
     }
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-    // 语言切换时重绘电台列表，刷新语言名称显示
-    if (typeof stations !== 'undefined' && stations.length > 0) displayStations(stations);
 }
 
 function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en' : 'zh'); currentStationIndex = -1; updateStationHighlight(); }
@@ -767,8 +738,11 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         }
 
         .station-item .station-tags {
-            font-size: 11px;
-            color: var(--gray-500);
+            font-size: 10px;
+            color: #1d4ed8;
+            background: #e0f0ff;
+            padding: 1px 6px;
+            border-radius: 3px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -786,6 +760,38 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
 
         .station-item .station-status {
             font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .station-item .station-delay {
+            font-size: 11px;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        .station-item .delay-good { color: #22c55e; }
+        .station-item .delay-warn { color: #ef9f27; }
+        .station-item .delay-bad  { color: #dc2626; }
+
+        .station-item .station-dot {
+            font-size: 13px;
+            line-height: 1;
+        }
+
+        .station-item .meta-lang {
+            font-size: 11px;
+            color: var(--gray-500);
+            white-space: nowrap;
+        }
+
+        .station-item .station-cached {
+            font-size: 11px;
+            color: #22c55e;
+            white-space: nowrap;
+        }
+
+        .station-item .station-cache-range {
+            font-size: 10px;
+            color: var(--gray-400);
             white-space: nowrap;
         }
 
@@ -1647,41 +1653,38 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
 
         // ============ API 请求封装 ============
         async function apiFetch(url, options = {}, timeout = 8000, retryCount = 0) {
-            // 用 Promise.race 实现超时，兼容不支持 AbortController 的环境（Android WebView < 8.0）
-            async function doFetchWithTimeout(url, options, timeout) {
-                return new Promise((resolve, reject) => {
-                    const timer = setTimeout(() => {
-                        const err = new Error('请求超时，请检查网络连接');
-                        err.name = 'AbortError';
-                        reject(err);
-                    }, timeout);
-
-                    fetch(url, options)
-                        .then(resolve)
-                        .catch(reject)
-                        .finally(() => clearTimeout(timer));
-                });
+            // 兼容旧版 WebView（Android < 8.0），AbortController 可能不存在
+            let controller, timeoutId;
+            let canAbort = typeof AbortController !== 'undefined';
+            
+            if (canAbort) {
+                controller = new AbortController();
+                timeoutId = setTimeout(() => controller.abort(), timeout);
+                options.signal = controller.signal;
             }
-
+            
             try {
-                const response = await doFetchWithTimeout(url, options, timeout);
-
+                const response = await fetch(url, options);
+                if (timeoutId) clearTimeout(timeoutId);
+                
                 if (!response.ok && response.status >= 500 && retryCount < API_SERVERS.length) {
                     const newBaseUrl = switchToNextServer();
                     const pathAfterJson = url.replace(/^https?:\/\/[^/]+\/json/, '');
                     const newUrl = newBaseUrl + pathAfterJson;
                     return await apiFetch(newUrl, options, timeout, retryCount + 1);
                 }
-
+                
                 return response;
             } catch (error) {
+                clearTimeout(timeoutId);
+                
                 if (retryCount < API_SERVERS.length) {
                     const newBaseUrl = switchToNextServer();
                     const pathAfterJson = url.replace(/^https?:\/\/[^/]+\/json/, '');
                     const newUrl = newBaseUrl + pathAfterJson;
                     return await apiFetch(newUrl, options, timeout, retryCount + 1);
                 }
-
+                
                 if (error.name === 'AbortError') {
                     throw new Error('请求超时，请检查网络连接');
                 }
@@ -1854,7 +1857,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         document.addEventListener('DOMContentLoaded', function() {
             // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
             if (location.protocol === 'file:') {
-                alert('⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8088）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。\n\n启动命令：cd ' + location.pathname.split('/').slice(0,-1).join('/') + ' && python -m http.server 8088');
+                alert('⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。');
             }
 
             console.log('🔵 应用开始加载...');
@@ -2085,6 +2088,15 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             }
         }
 
+        // 验证 favicon URL 是否有效（过滤无效 external 图片，避免控制台 402/403/404 报错）
+        function isValidFavicon(url) {
+            return url
+                && url !== 'null'
+                && url !== 'undefined'
+                && url !== ''
+                && /^https?:\/\//.test(url);
+        }
+
         function displayStations(stationList, showMoreButton = true, forceShow = false) {
             const listEl = document.getElementById('stationList');
             if (!listEl) return;
@@ -2103,23 +2115,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
             }
             
             const validStations = stationList;
-
-            // 预建 URL→索引 Map，避免 O(n²)
-            const stationIndexMap = new Map();
-            stations.forEach((s, idx) => {
-                if (s && s.url) stationIndexMap.set(s.url, idx);
-                if (s && s.url_resolved) stationIndexMap.set(s.url_resolved, idx);
-            });
-
-            // 过滤无效 favicon（API 可能返回字符串 "null" 或 "undefined"）
-            function isValidFavicon(url) {
-                return url
-                    && url !== 'null'
-                    && url !== 'undefined'
-                    && url !== ''
-                    && /^https?:\/\//.test(url);
-            }
-
+            
             // 国家转国旗标识（文本代码，兼容 Android WebView）
             function countryToFlag(code) {
                 if (!code || code.length !== 2) return '';
@@ -2155,8 +2151,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                 
                 const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
                 const sCountry = (station.country || '').replace(/'/g, '&#39;');
-                const sLanguageRaw = (station.language || '').toLowerCase();
-                const sLanguage = getLangDisplayName(station.language).replace(/'/g, '&#39;');
+                const sLanguage = (station.language || '').replace(/'/g, '&#39;');
                 const flag = countryToFlag(station.countrycode || '');
                 const heat = heatLevel(station.clickcount);
                 
@@ -2164,7 +2159,10 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     f.url === station.url || f.url_resolved === station.url_resolved
                 );
                 
-                const realIndex = stationIndexMap.get(station.url) ?? stationIndexMap.get(station.url_resolved) ?? -1;
+                const realIndex = stations.findIndex(s => 
+                    (s && s.url && station.url && s.url === station.url) || 
+                    (s && s.url_resolved && station.url_resolved && s.url_resolved === station.url_resolved)
+                );
                 
                 const isPlaying = isAudioPlaying && currentStation && (
                     station === currentStation ||
@@ -2223,17 +2221,17 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                         </div>
                         <div class="station-meta">
                             ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
-                            ${sLanguage ? '<span>🌐 ' + sLanguage + '</span>' : ''}
+                            ${sLanguage ? '<span class="meta-lang">🌐 ' + sLanguage + '</span>' : ''}
                             ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
-                            ${delayMs > 0 ? '<span class="station-status">⏱ ' + delayMs + 'ms</span>' : ''}
-                            ${dotLabel ? '<span class="station-status" style="color:' + dotColor + '">' + dotLabel + '</span>' : ''}
-                            ${isCached ? '<span class="station-status" style="color:#22c55e;font-size:11px;">📦 ' + t('cached') + '</span>' : ''}
-                            ${cacheRange ? '<span class="station-status" style="color:#888;font-size:10px;">' + cacheRange + '</span>' : ''}
+                            <span class="station-delay ${delayClass(delayMs)}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
+                            <span class="station-dot" style="color:${dotColor}">${dotLabel || '○'}</span>
+                            ${isCached ? '<span class="station-cached">📦 已下载</span>' : ''}
+                            ${cacheRange ? '<span class="station-cache-range">' + cacheRange + '</span>' : ''}
                         </div>
                     </div>
                     <button class="cache-btn ${cacheClass}"
                             onclick="event.stopPropagation(); showCachePicker(event, ${realIndex})"
-                            title="${isCached ? t('cachedManage') : t('downloadStation')}">
+                            title="${isCached ? '已下载，点击管理' : '下载此电台'}">
                         💾
                     </button>
                     <button class="favorite-btn ${isFavorited ? 'is-favorite' : ''}"
@@ -2794,35 +2792,31 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         function getAudioUrl(station) {
             const url = station.url_resolved || station.url || '';
             if (!url) return '';
-
-            // 使用 stream-router 统一路由逻辑
-            if (typeof createRouter === 'function') {
-                try {
-                    const router = createRouter();
-                    const result = router.resolve(station);
-                    return result.url || url;
-                } catch(e) {
-                    console.warn('[getAudioUrl] StreamRouter 失败，降级到硬编码逻辑:', e);
-                }
-            }
-
-            // 兜底：硬编码逻辑（仅当 stream-router 未加载时）
+            
             const isNative = !!(window.Capacitor && window.RadioPlayer);
-
+            
             if (isNative) {
+                // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
                 let proxy = station.proxy || 'auto';
-                if (url.endsWith('.m3u8')) proxy = 'direct';
+                
+                // HLS m3u8 流含相对路径索引，走代理会路径断裂，强制直连
+                if (url.endsWith('.m3u8')) {
+                    proxy = 'direct';
+                }
+                
                 let prefix = 'exoplayer://';
                 if (proxy === 'direct')   prefix += 'direct://';
                 else if (proxy === 'tencent') prefix += 'tencent://';
                 else if (proxy === 'render')  prefix += 'render://';
                 return prefix + url;
             }
-
+            
             // Web 端：
+            // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
             if (url.endsWith('.m3u8')) {
                 return url.replace(/^http:\/\//, 'https://');
             }
+            // 国内电台直连，境外走腾讯云代理
             if (/radio\.cn|china/i.test(url)) {
                 return url;
             }
@@ -2831,17 +2825,14 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
         }
         
         async function detectProxy() {
-            // 用 Promise.race 实现超时，兼容不支持 AbortController/AbortSignal 的环境
+            // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
             function fetchWithTimeout(url, ms) {
-                return new Promise((resolve, reject) => {
-                    const timer = setTimeout(() => reject(new Error('timeout')), ms);
-                    fetch(url)
-                        .then(resolve)
-                        .catch(reject)
-                        .finally(() => clearTimeout(timer));
-                });
+                if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+                    return fetch(url, { signal: AbortSignal.timeout(ms) });
+                }
+                return fetch(url);
             }
-
+            
             // 尝试连接云端代理
             try {
                 const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
@@ -2850,7 +2841,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     return;
                 }
             } catch (e) {}
-
+            
             // 尝试连接 Radio Browser API
             try {
                 const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
@@ -2859,7 +2850,7 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
                     return;
                 }
             } catch (e) {}
-
+            
             // 都失败
             showStatusMsg('⚠️ 无法连接到电台服务，请检查网络');
         }
@@ -3005,9 +2996,10 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
 
 
     </script>
-<script>
-// ============ 触摸手势：双击回顶 + 滑动切换语言 ============
-(function() {
+    <script src="cache-system.js?v=3.1.4"></script>
+    <script>
+    // ============ 触摸手势：双击回顶 + 滑动切换语言 ============
+    (function() {
     // --- 双击顶部回顶 ---
     const stickyHeader = document.getElementById('stickyHeader');
     if (stickyHeader) {
@@ -3277,6 +3269,5 @@ function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en'
     }
 })();
 </script>
-    <script src="double-click-top.js"></script>
 </body>
 </html>
