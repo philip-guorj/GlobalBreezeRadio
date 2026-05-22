@@ -19,6 +19,7 @@
     <script src="stream-router.js?v=3.1.4"></script>
     <script src="event-bus.js?v=3.1.4"></script>
     <script src="i18n-manager.js?v=3.1.4"></script>
+    <script src="api-manager.js?v=3.1.4"></script>
     <script>
     </script>
     <style>
@@ -1572,27 +1573,21 @@
         let isUsingExoPlayer = false;
 
         // Radio Browser API 服务器列表
-        const API_SERVERS = [
-            'https://all.api.radio-browser.info/json',
-            'https://de1.api.radio-browser.info/json',
-            'https://fi1.api.radio-browser.info/json',
-            'https://nl1.api.radio-browser.info/json'
-        ];
         
-        let currentApiServer = 0;
+;
         
-        function getApiUrl() {
-            return API_SERVERS[currentApiServer];
-        }
         
-        function switchToNextServer() {
-            currentApiServer = (currentApiServer + 1) % API_SERVERS.length;
-            console.log('切换到备用服务器:', API_SERVERS[currentApiServer]);
-            return API_SERVERS[currentApiServer];
-        }
+
+        
+        
+
+        
+        
+
 
         // ============ API 请求封装 ============
-        async function apiFetch(url, options = {}, timeout = 8000, retryCount = 0) {
+        async 
+, timeout = 8000, retryCount = 0) {
             // 兼容旧版 WebView（Android < 8.0），AbortController 可能不存在
             let controller, timeoutId;
             let canAbort = typeof AbortController !== 'undefined';
@@ -2766,12 +2761,8 @@
         
         async function detectProxy() {
             // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
-            function fetchWithTimeout(url, ms) {
-                if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
-                    return fetch(url, { signal: AbortSignal.timeout(ms) });
-                }
-                return fetch(url);
-            }
+            
+
             
             // 尝试连接云端代理
             try {
