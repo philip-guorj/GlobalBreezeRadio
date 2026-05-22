@@ -28,15 +28,14 @@ const HlsHandler = {
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
     }
-    // Web: 走 /proxy/hls，由 dev-server 重写 m3u8 里的 TS 相对路径
-    if (config.proxyUrl) {
-      return {
-        url: '/proxy/hls?url=' + encodeURIComponent(url),
-        platform: 'web',
-        proxy: true,
-      };
-    }
-    return { url, platform: 'web', proxy: false };
+    // Web: HLS.js 直接处理 m3u8，走代理会导致 TS 分段路径断裂
+    // HTTP → HTTPS 自动升级
+    return { 
+      url: url.replace(/^http:\/\//, 'https://'), 
+      platform: 'web', 
+      proxy: false,
+      hls: true,
+    };
   },
 };
 

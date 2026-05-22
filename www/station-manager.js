@@ -499,7 +499,7 @@
         
         // 使用 StreamRouter 解析播放 URL（debug 模式：控制台可见 handler 匹配日志）
         const router = window.StreamRouter.createRouter({ debug: true });
-        const { url, platform, proxy } = router.resolve(station);
+        const { url, platform, proxy, hls } = router.resolve(station);
         console.log(`[Play] ${station.name} | handler=${router.handlers.find(h => h.canHandle(station))?.name || '?'}| platform=${platform} | proxy=${proxy} | url=${url.substring(0,80)}`);
         let audioUrl = url;
         
@@ -540,7 +540,7 @@
         initAudioContext();
         
         // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
-        const isHls = actualUrl.endsWith('.m3u8');
+        const isHls = hls || actualUrl.endsWith('.m3u8');
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
             if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
             const hls = new Hls();
