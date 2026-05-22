@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#4b7fb3">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="description" content="寰宇听风 - 触摸世界的声�?>
+    <meta name="description" content="寰宇听风 - 触摸世界的声音">
     <meta name="version" content="3.1.4">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -196,7 +196,7 @@
                 0 4px 8px rgba(0,0,0,0.2);
         }
 
-        /* 3D按钮按下弹起：月光阴影从里到外变�?*/
+        /* 3D按钮按下弹起：月光阴影从里到外变化 */
         @keyframes buttonPress {
             0%, 100% {
                 /* 弹起：月光阴影大幅扩散（从里到外，按钮凸起） */
@@ -219,13 +219,13 @@
             }
         }
 
-        /* 月光呼吸：冷色调一明一�?*/
+        /* 月光呼吸：冷色调一明一暗 */
         @keyframes moonBreath {
             0%, 100% { filter: brightness(1) drop-shadow(0 0 6px rgba(180,200,255,0.4)); }
             50% { filter: brightness(1.5) drop-shadow(0 0 14px rgba(200,220,255,0.8)); }
         }
 
-        /* 太阳光呼吸：暖色调一明一�?*/
+        /* 太阳光呼吸：暖色调一明一暗 */
         @keyframes sunBreath {
             0%, 100% { filter: brightness(1.3) drop-shadow(0 0 12px rgba(255,220,100,0.7)); }
             50% { filter: brightness(1.6) drop-shadow(0 0 24px rgba(255,200,60,1)); }
@@ -276,7 +276,7 @@
             background: rgba(255,255,255,0.25);
         }
 
-        /* ============ 播放器区�?============ */
+        /* ============ 播放器区域 ============ */
         .player-section {
             padding: 8px 16px 12px 16px;
             color: white;
@@ -284,7 +284,7 @@
             overflow: hidden;
         }
 
-        /* ============ 播放器区�?============ */
+        /* ============ 播放器区域 ============ */
         .player-section {
             padding: 4px 16px 8px 16px;
             color: white;
@@ -334,7 +334,7 @@
             100% { transform: translateX(-100%); }
         }
 
-        /* ============ 收藏区域（sticky header 内部�?============ */
+        /* ============ 收藏区域（sticky header 内部） ============ */
         .favorites-section {
             background: rgba(255,255,255,0.12);
             padding: 4px 16px;
@@ -443,7 +443,7 @@
             outline: 1px dashed var(--primary);
         }
 
-        /* ============ 搜索和筛�?============ */
+        /* ============ 搜索和筛选 ============ */
         .search-filter-section {
             padding: 16px;
             background: white;
@@ -847,7 +847,7 @@
             text-shadow: 0 0 8px rgba(255, 215, 0, 0.5);
         }
 
-        /* ============ 加载状�?============ */
+        /* ============ 加载状态 ============ */
         .loading {
             text-align: center;
             padding: 60px 20px;
@@ -869,7 +869,7 @@
             to { transform: rotate(360deg); }
         }
 
-        /* ============ 错误状�?============ */
+        /* ============ 错误状态 ============ */
         .error {
             padding: 20px;
             background: #fee;
@@ -879,7 +879,7 @@
             text-align: center;
         }
 
-        /* ============ 响应式设�?============ */
+        /* ============ 响应式设计 ============ */
         @media (max-width: 380px) {
             .header-title {
                 font-size: 20px;
@@ -924,7 +924,7 @@
             }
         }
 
-        /* ============ 筛选溢出菜�?============ */
+        /* ============ 筛选溢出菜单 ============ */
         .filter-overflow-menu {
             display: none;
             position: fixed;
@@ -950,7 +950,7 @@
             margin-bottom: 4px;
         }
 
-        /* APK 下载按钮 - 搜索框右�?*/
+        /* APK 下载按钮 - 搜索框右侧 */
         .search-row {
             display: flex;
             align-items: center;
@@ -1166,7 +1166,7 @@
             background: var(--primary-light);
         }
 
-        /* 缓存管理器面�?*/
+        /* 缓存管理器面板 */
         .cache-manager {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -1271,7 +1271,7 @@
             padding: 24px 0;
         }
 
-        /* 缓存进度条（正在缓存中的电台显示�?*/
+        /* 缓存进度条（正在缓存中的电台显示） */
         .cache-progress {
             height: 3px;
             background: rgba(255,255,255,0.1);
@@ -1412,7 +1412,7 @@
                 </div>
             </div>
 
-            <!-- 播放器区�?-->
+            <!-- 播放器区域 -->
             <div class="player-section">
                 <div class="marquee-wrapper">
                     <div class="marquee-text stopped" id="stationMarquee"></div>
@@ -1423,7 +1423,7 @@
                 <audio id="audioPlayer"></audio>
             </div>
 
-            <!-- 收藏区域（移�?sticky header�?-->
+            <!-- 收藏区域（移入 sticky header） -->
             <div class="favorites-section" id="favoritesSection" style="display: none;">
                 <div class="favorites-list" id="favoritesList"></div>
             </div>
@@ -1432,7 +1432,7 @@
         <!-- 固定头部占位 -->
         <div id="headerPlaceholder"></div>
 
-        <!-- 搜索和筛选区�?-->
+        <!-- 搜索和筛选区域 -->
         <div class="search-filter-section">
             <div class="search-row">
                 <div class="search-box">
@@ -1444,7 +1444,7 @@
                         placeholder="搜索电台名称、国家或语言..."
                         onkeypress="if(event.key==='Enter') searchStations()"
                     >
-                    <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none;">�?/button>
+                    <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none;">✕</button>
                 </div>
                 <button class="manage-cache-btn" id="manageCacheBtn" onclick="toggleCacheManager()" title="管理缓存电台">💾</button>
             </div>
@@ -1454,12 +1454,12 @@
                 <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
                 <span class="filter-lang-slot" id="langSlot1"></span>
                 <span class="filter-lang-slot" id="langSlot2"></span>
-                <button class="filter-btn" id="filterOverflowBtn" onclick="toggleFilterOverflow()">更多 �?/button>
+                <button class="filter-btn" id="filterOverflowBtn" onclick="toggleFilterOverflow()">更多 ▾</button>
                 <button class="filter-btn active" id="viewListBtn" onclick="setViewMode('list')" style="margin-left:auto;">📋 列表</button>
                 <button class="filter-btn" id="viewCardBtn" onclick="setViewMode('card')">🪟 卡片</button>
             </div>
 
-            <!-- 筛选溢出菜�?-->
+            <!-- 筛选溢出菜单 -->
             <div class="filter-overflow-menu" id="filterOverflowMenu">
                 <div class="filter-overflow-header">更多语言</div>
                 <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this); closeFilterOverflow();">中文</button>
@@ -1471,11 +1471,11 @@
                 <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this); closeFilterOverflow();">西班牙语</button>
                 <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this); closeFilterOverflow();">葡萄牙语</button>
                 <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this); closeFilterOverflow();">意大利语</button>
-                <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeFilterOverflow();">荷兰�?/button>
+                <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeFilterOverflow();">荷兰语</button>
                 <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this); closeFilterOverflow();">阿拉伯语</button>
-                <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeFilterOverflow();">印地�?/button>
+                <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeFilterOverflow();">印地语</button>
                 <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this); closeFilterOverflow();">泰语</button>
-                <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeFilterOverflow();">越南�?/button>
+                <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeFilterOverflow();">越南语</button>
             </div>
         </div>
 
@@ -1494,12 +1494,12 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // file:// 协议检测：直接双击 HTML 会导�?CORS 错误
+            // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
             if (location.protocol === 'file:') {
-                alert('⚠️ 请用 HTTP 服务器打开此应用（�?http://localhost:8080）\n\n直接双击 HTML 文件会导�?CORS 错误和功能异常�?);
+                alert('⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。');
             }
 
-            console.log('🔵 应用开始加�?..');
+            console.log('🔵 应用开始加载...');
             
             // 固定头部占位高度计算
             updateHeaderPlaceholder();
@@ -1575,7 +1575,8 @@
             
             detectProxy();
             applyTranslations(getLanguage());
-            // 首次加载后通知原生层当前语言的应用名（等待桥接初始化�?            setTimeout(function() {
+            // 首次加载后通知原生层当前语言的应用名（等待桥接初始化）
+            setTimeout(function() {
                 if (window.RadioPlayer) {
                     window.RadioPlayer.setAppName(t('appTitle'));
                 }
