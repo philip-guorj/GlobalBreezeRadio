@@ -212,7 +212,15 @@
         // 语言筛选（模糊匹配，兼容 API 返回的大小写变体）
         if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
             const langLower = currentLanguage.toLowerCase();
-            validStations = validStations.filter(s => s && s.language && s.language.toLowerCase().includes(langLower));
+            console.log('[displayStations] 语言筛选开始, currentLanguage:', currentLanguage, '| langLower:', langLower);
+            console.log('[displayStations] 筛选前数量:', validStations.length);
+            validStations = validStations.filter(s => {
+                if (!s || !s.language) return false;
+                const langMatch = s.language.toLowerCase().includes(langLower);
+                if (langMatch) console.log('[displayStations] 匹配到电台:', s.name, '| language:', s.language);
+                return langMatch;
+            });
+            console.log('[displayStations] 筛选后数量:', validStations.length);
         }
 
         // 收藏筛选
@@ -1066,15 +1074,17 @@
 
     // ============ 语言筛选 ============
     function filterByLanguage(lang, btn) {
+        console.log('[filterByLanguage] 被调用, lang:', lang, '| stations.length:', stations.length);
         currentLanguage = lang;
         // 更新所有筛选按钮的 active 状态
         document.querySelectorAll('.filter-btn').forEach(function(b) {
             b.classList.remove('active');
         });
         if (btn) btn.classList.add('active');
+        console.log('[filterByLanguage] 调用 displayStations(), currentLanguage:', currentLanguage);
         displayStations(stations);
         // 提升语言到 UI 显示位（排除全部/收藏）
-    if (lang !== 'all' && lang !== 'favorites' && typeof promoteLanguage === 'function') {
+        if (lang !== 'all' && lang !== 'favorites' && typeof promoteLanguage === 'function') {
             promoteLanguage(lang);
         }
     }
