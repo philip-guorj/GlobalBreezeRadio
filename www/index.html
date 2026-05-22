@@ -24,6 +24,7 @@
     <script src="visualization.js?v=3.1.6"></script>
     <script src="volume-stabilizer.js?v=3.1.6"></script>
     <script src="station-manager.js?v=3.1.6"></script>
+    <script src="cache-system.js?v=3.1.6"></script>
     <script src="ui-manager.js?v=3.1.6"></script>
     <script>
     </script>
@@ -1569,8 +1570,7 @@
                 if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
             };
             
-            setActiveLangBtn('all');
-            loadStations();
+                        loadStations();
             
             detectProxy();
             applyTranslations(getLanguage());

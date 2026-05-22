@@ -6,7 +6,7 @@
 'use strict';
 
 // ============ 模块变量 ============
-let isStabilized = true;
+// isStabilized 由 station-manager.js 声明并挂载到 window，这里不重复声明
 let stabilizeInterval = null;
 let smoothedGain = 1.0;
 
@@ -56,7 +56,7 @@ function calculateRMS() {
  * 更新音量稳定（定时调用）
  */
 function updateStabilization() {
-    if (!isStabilized) return;
+    if (!window.isStabilized) return;
 
     const rms = calculateRMS();
     if (rms < 0 || rms < SILENCE_THRESHOLD) return;
@@ -106,7 +106,7 @@ function stopStabilization() {
  * @param {boolean} value - 是否启用音量稳定
  */
 function setIsStabilized(value) {
-    isStabilized = value;
+    window.isStabilized = value;
 }
 
 /**
@@ -114,7 +114,7 @@ function setIsStabilized(value) {
  * @returns {boolean} 是否启用音量稳定
  */
 function getIsStabilized() {
-    return isStabilized;
+    return window.isStabilized;
 }
 
 console.log('[volume-stabilizer.js] 已加载');

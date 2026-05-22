@@ -20,7 +20,7 @@
     let currentSearchQuery = '';
     let favorites = [];
     let savedVolume = 1.0;
-    let isStabilized = true;
+    window.isStabilized = true;
     let longPressTimer = null;
     let longPressIndex = -1;
     const testedStationUrls = new Set();
@@ -848,7 +848,7 @@
             }
         }
         // 音量稳定默认开启，不受历史设置影响
-        isStabilized = true;
+        window.isStabilized = true;
     }
 
     function loadInvalidStations() {

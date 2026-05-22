@@ -922,3 +922,16 @@ function toggleCacheManager() {
     window._brCacheMap = {};
     loadCacheMap().catch(e => console.error('下载系统初始化失败:', e));
 })();
+
+// ============ 暴露到全局 ============
+window.getCacheInfo = getCacheInfo;
+window.formatCacheRange = formatCacheRange;
+window.loadCacheMap = loadCacheMap;
+window.toggleCacheManager = toggleCacheManager;
+window.showCachePicker = showCachePicker;
+window.getPlaybackUrl = getPlaybackUrl;
+window.getCachedAudioUrl = getCachedAudioUrl;
+window.deleteCache = deleteCache;
+window.saveAudioToCache = saveAudioToCache;
+
+console.log('[cache-system.js] 已加载');
