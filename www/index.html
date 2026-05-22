@@ -20,6 +20,7 @@
     <script src="event-bus.js?v=3.1.4"></script>
     <script src="i18n-manager.js?v=3.1.4"></script>
     <script src="api-manager.js?v=3.1.4"></script>
+    <script src="audio-manager.js?v=3.1.4"></script>
     <script>
     </script>
     <style>
@@ -1628,21 +1629,9 @@
         }
 
         // ============ 音量控制 ============
-        let audioContext = null;
-        let gainNode = null;
-        let compressor = null;
-        let analyserNode = null;
-        let dataArray = null;
-        let bufferLength = 0;
-        let visualizationRunning = false;
-        let savedVolume = 0.5;
         let testedStationUrls = new Set();  // 已验证可播放的电台 URL（绿点保持）
         
         // ============ 音量稳定相关变量 ============
-        let isStabilized = true;
-        let stabilizeInterval = null;
-        let smoothedGain = 1.0;
-        let timeDataArray = null;
         const TARGET_RMS = 0.3;       // 目标 RMS 线性值（≈ -10.5 dBFS）
         const SMOOTH_FACTOR = 0.05;   // 指数平滑系数（越小越平滑）
         const GAIN_MIN = 0.1;          // 最小增益（-20dB）
