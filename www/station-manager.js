@@ -1076,6 +1076,14 @@
     window.clearSearch = clearSearch;
     window.updateHeaderPlaceholder = updateHeaderPlaceholder;
 
+    // 导出 stations 数组（使用 getter 保持引用同步）
+    // 必须用 getter：stations 会被 reassign（如 = apiStations），
+    // 如果直接 window.stations = stations，reassign 后 window.stations 还是旧引用。
+    Object.defineProperty(window, 'stations', {
+        get() { return stations; },
+        configurable: true
+    });
+
 
 
     // ============ 语言筛选 ============

@@ -28,17 +28,9 @@ const HlsHandler = {
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
     }
-    // Web: HLS.js 需要跨域代理，走通用 /proxy/audio 转发 m3u8
-    // 不用 /proxy/hls（需要在服务器端能访问到源站，而服务器可能没 VPN）
-    if (config.proxyUrl) {
-      return {
-        url: config.proxyUrl + encodeURIComponent(url),
-        platform: 'web',
-        proxy: true,
-        hls: true,
-      };
-    }
-    // 兜底：无代理时直连
+    // Web: HLS.js 直连 + HTTP→HTTPS 自动升级
+    // ⚠️ 绝对不能走代理！代理会把 .ts 分段的相对路径搞坏，
+    //   导致 HLS.js 请求 http://proxy-domain/xxx.ts 而不是源站。
     return {
       url: url.replace(/^http:\/\//, 'https://'),
       platform: 'web',
