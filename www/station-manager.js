@@ -414,19 +414,8 @@
     }
 
     async function playStation(index) {
-        // 防止重复调用：同一电台正在加载中则跳过
-        if (playStation.isLoading && playStation.pendingIndex === index) {
-            console.log('[Play] 跳过重复调用，正在加载中:', index);
-            return;
-        }
-        playStation.isLoading = true;
-        playStation.pendingIndex = index;
-
         hasShownError = false;
-        if (index < 0 || index >= stations.length) {
-            playStation.isLoading = false;
-            return;
-        }
+        if (index < 0 || index >= stations.length) return;
 
         const station = stations[index];
         const audio = document.getElementById('audioPlayer');
@@ -546,18 +535,19 @@
             return;
         }
         
-        // 先停掉当前播放，防止 AbortError（连续点击时前一个 play() 被中断）
-        if (!audio.paused) {
-            audio.pause();
-        }
-        if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
-        audio.src = '';
-
         isUsingExoPlayer = false;
         const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
+        if (!actualUrl) {
+            console.error('[Play] audioUrl 为空，无法播放');
+            playStation.isLoading = false;
+            return;
+        }
         initAudioContext();
-        
-        // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
+
+        // 清理旧 HLS 实例
+        if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
+
+        // HLS (.m3u8) 流：使用 HLS.js 加载
         const isHls = actualUrl.includes('.m3u8');
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
             const hls = new Hls();
@@ -570,35 +560,55 @@
                     markStationInvalidIcon(index);
                 }
             });
+            // HLS.js 会自动触发 play()，不需要手动调用
         } else {
             audio.src = actualUrl;
+            audio.load();
         }
-        audio.load();
 
-        audio.play().then(() => {
-            // currentStationIndex 已在前面同步设置
-            startMarquee(station.name);
-            const playIcon = document.getElementById('playIcon');
-            playIcon.classList.remove('paused');
-            playIcon.classList.add('playing');
-            updatePlayerFavoriteBtn();
-            markStationConnected(station);
-            updateStationHighlight();
-            startVisualization();
-        }).catch(err => {
-            console.error('播放失败:', err);
-            currentStationIndex = -1;
-            updateStationHighlight();
-            markStationInvalidIcon(index);
-            playStation.isLoading = false;
-        });
-
-        // 播放成功也重置 flag（audio.play() 是异步的，用 then 捕获）
-        audio.play().then(() => {
-            playStation.isLoading = false;
-        }).catch(() => {
-            playStation.isLoading = false;
-        });
+        // 非 HLS 需要手动 play()
+        if (!isHls || typeof Hls === 'undefined' || !Hls.isSupported()) {
+            audio.play().then(() => {
+                // 同步设置 UI 状态
+                startMarquee(station.name);
+                const playIcon = document.getElementById('playIcon');
+                playIcon.classList.remove('paused');
+                playIcon.classList.add('playing');
+                updatePlayerFavoriteBtn();
+                markStationConnected(station);
+                updateStationHighlight();
+                startVisualization();
+                playStation.isLoading = false;
+            }).catch(err => {
+                console.error('播放失败:', err);
+                currentStationIndex = -1;
+                updateStationHighlight();
+                markStationInvalidIcon(index);
+                playStation.isLoading = false;
+            });
+        } else {
+            // HLS：监听 playing 事件来设置 UI
+            audio.addEventListener('playing', function onPlaying() {
+                audio.removeEventListener('playing', onPlaying);
+                startMarquee(station.name);
+                const playIcon = document.getElementById('playIcon');
+                playIcon.classList.remove('paused');
+                playIcon.classList.add('playing');
+                updatePlayerFavoriteBtn();
+                markStationConnected(station);
+                updateStationHighlight();
+                startVisualization();
+                playStation.isLoading = false;
+            });
+            audio.addEventListener('error', function onError() {
+                audio.removeEventListener('error', onError);
+                console.error('HLS 播放失败');
+                currentStationIndex = -1;
+                updateStationHighlight();
+                markStationInvalidIcon(index);
+                playStation.isLoading = false;
+            });
+        }
 
         // ----- stall 检测：缓存播完卡住时自动重连 -----
         // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
