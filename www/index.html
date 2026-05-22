@@ -1462,6 +1462,7 @@
             <!-- 筛选溢出菜单 -->
             <div class="filter-overflow-menu" id="filterOverflowMenu">
                 <div class="filter-overflow-header">更多语言</div>
+                <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this); closeFilterOverflow();">中文</button>
                 <button class="filter-btn" data-lang="japanese" onclick="filterByLanguage('japanese', this); closeFilterOverflow();">日语</button>
                 <button class="filter-btn" data-lang="korean" onclick="filterByLanguage('korean', this); closeFilterOverflow();">韩语</button>
                 <button class="filter-btn" data-lang="french" onclick="filterByLanguage('french', this); closeFilterOverflow();">法语</button>
@@ -1583,7 +1584,10 @@
 
         });
 
-        
+        // 初始化语言按钮
+        if (typeof initLanguageButtons === 'function') {
+            initLanguageButtons();
+        }
         
         
 
