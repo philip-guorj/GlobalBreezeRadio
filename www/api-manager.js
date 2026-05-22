@@ -45,19 +45,34 @@
      * @returns {Promise<Response>} fetch 响应
      */
     async function apiFetch(url, options = {}, timeout = 8000, retryCount = 0) {
-        // 兼容旧版 WebView（Android < 8.0），AbortController 可能不存在
-        let controller, timeoutId;
+        // 统一超时机制：Promise.race() 兼容所有环境
+        let controller;
         let canAbort = typeof AbortController !== 'undefined';
 
+        // AbortController 可用时挂到 signal（真正中止请求）
         if (canAbort) {
             controller = new AbortController();
-            timeoutId = setTimeout(() => controller.abort(), timeout);
             options.signal = controller.signal;
         }
 
+        // 超时 Promise：无论 AbortController 是否可用，都保证不卡死
+        let timeoutId;
+        const timeoutPromise = new Promise((_, reject) => {
+            timeoutId = setTimeout(() => {
+                if (controller) {
+                    try { controller.abort(); } catch(e) {}
+                }
+                reject(new Error('Timeout'));
+            }, timeout);
+        });
+
         try {
-            const response = await fetch(url, options);
-            if (timeoutId) clearTimeout(timeoutId);
+            const response = await Promise.race([
+                fetch(url, options),
+                timeoutPromise
+            ]);
+
+            clearTimeout(timeoutId);
 
             if (!response.ok && response.status >= 500 && retryCount < API_SERVERS.length) {
                 const newBaseUrl = switchToNextServer();
@@ -68,7 +83,7 @@
 
             return response;
         } catch (error) {
-            if (timeoutId) clearTimeout(timeoutId);
+            clearTimeout(timeoutId);
 
             if (retryCount < API_SERVERS.length) {
                 const newBaseUrl = switchToNextServer();
@@ -77,7 +92,7 @@
                 return await apiFetch(newUrl, options, timeout, retryCount + 1);
             }
 
-            if (error.name === 'AbortError') {
+            if (error.message === 'Timeout' || error.name === 'AbortError') {
                 throw new Error('请求超时，请检查网络连接');
             }
             throw error;
@@ -91,10 +106,11 @@
      * @returns {Promise<Response>} fetch 响应
      */
     function fetchWithTimeout(url, ms) {
-        if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
-            return fetch(url, { signal: AbortSignal.timeout(ms) });
-        }
-        return fetch(url);
+        // 通用超时：Promise.race() 兼容所有环境
+        const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => reject(new Error('Timeout')), ms);
+        });
+        return Promise.race([fetch(url), timeoutPromise]);
     }
 
     // ============ 暴露到全局 ============
