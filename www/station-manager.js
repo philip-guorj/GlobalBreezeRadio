@@ -194,7 +194,36 @@
         }
         
         const validStations = stationList;
-        
+
+        // ============ 筛选逻辑 ============
+        // 语言筛选
+        if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
+            validStations = validStations.filter(s => s && s.language === currentLanguage);
+        }
+
+        // 收藏筛选
+        if (currentLanguage === 'favorites') {
+            const favUrls = new Set();
+            favorites.forEach(f => {
+                if (f.url) favUrls.add(f.url);
+                if (f.url_resolved) favUrls.add(f.url_resolved);
+            });
+            validStations = validStations.filter(s => s && (favUrls.has(s.url) || favUrls.has(s.url_resolved)));
+        }
+
+        // 搜索筛选
+        if (currentSearchQuery) {
+            const q = currentSearchQuery.toLowerCase();
+            validStations = validStations.filter(s =>
+                s && (
+                    (s.name && s.name.toLowerCase().includes(q)) ||
+                    (s.country && s.country.toLowerCase().includes(q)) ||
+                    (s.language && s.language.toLowerCase().includes(q)) ||
+                    (s.tags && s.tags.toLowerCase().includes(q))
+                )
+            );
+        }
+
         // 国家转国旗标识（文本代码，兼容 Android WebView）
         function countryToFlag(code) {
             if (!code || code.length !== 2) return '';
