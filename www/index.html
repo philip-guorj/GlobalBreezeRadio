@@ -14,72 +14,12 @@
     <meta http-equiv="Expires" content="0">
     <link rel="manifest" href="manifest.json?v=20260515073502">
     <script src="stations_data.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script src="hls.js?v=3.1.4"></script>
     <script src="proxy-config.js?v=3.1.4"></script>
     <script src="stream-router.js?v=3.1.4"></script>
+    <script src="event-bus.js?v=3.1.4"></script>
+    <script src="i18n-manager.js?v=3.1.4"></script>
     <script>
-// ============ i18n 双语支持 ============
-var translations = {
-    zh: {
-        appTitle: '寰宇听风', appDesc: 'Hear the World', nowPlaying: '：：：倾听世界的声音：：：', noStation: '未选择电台',
-        searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '✕',
-        filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '更多 ▾',
-        filterMore: '更多 ▾', moreLanguages: '更多语言',
-        langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
-        langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
-        langDutch: '荷兰语', langArabic: '阿拉伯语', langHindi: '印地语', langThai: '泰语', langVietnamese: '越南语',
-        loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
-        noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
-        timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
-        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的'
-    },
-    en: {
-        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: '***HEAR THE WORLD*** ',
-        noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
-        searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
-        filterMore: 'More ▾', moreLanguages: 'More Languages',
-        langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
-        langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
-        langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese',
-        loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
-        noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
-        timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
-        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My'
-    }
-};
-
-function getLanguage() { return localStorage.getItem('radioLanguage') || 'zh'; }
-function setLanguage(lang) { localStorage.setItem('radioLanguage', lang); applyTranslations(lang); if (window.RadioPlayer) { window.RadioPlayer.setAppName(t('appTitle')); } }
-function t(key) { var lang = getLanguage(); return (translations[lang] && translations[lang][key]) || translations['zh'][key] || key; }
-
-function applyTranslations(lang) {
-    var t = translations[lang] || translations['zh'];
-    var el;
-    el = document.querySelector('.header-title'); if (el) { el.textContent = t.appTitle; el.style.fontSize = lang === 'en' ? '21px' : ''; }
-    document.title = t.appTitle;
-    el = document.getElementById('searchInput'); if (el) el.placeholder = t.searchPlaceholder;
-    el = document.querySelector('.filter-btn[data-lang="all"]'); if (el) el.textContent = t.filterAll;
-    el = document.querySelector('.filter-btn[data-lang="chinese"]'); if (el) el.textContent = t.filterChinese;
-    el = document.querySelector('.filter-btn[data-lang="english"]'); if (el) el.textContent = t.filterEnglish;
-    el = document.getElementById('filterOverflowBtn'); if (el) el.textContent = t.filterMore;
-    el = document.querySelector('.filter-overflow-header'); if (el) el.textContent = t.moreLanguages;
-    var langs = ['japanese','korean','french','german','russian','spanish','portuguese','italian','dutch','arabic','hindi','thai','vietnamese'];
-    var langMap = { japanese: t.langJapanese, korean: t.langKorean, french: t.langFrench, german: t.langGerman, russian: t.langRussian, spanish: t.langSpanish, portuguese: t.langPortuguese, italian: t.langItalian, dutch: t.langDutch, arabic: t.langArabic, hindi: t.langHindi, thai: t.langThai, vietnamese: t.langVietnamese };
-    for (var i = 0; i < langs.length; i++) { el = document.querySelector('.filter-overflow-menu .filter-btn[data-lang="' + langs[i] + '"]'); if (el) el.textContent = langMap[langs[i]]; }
-    el = document.getElementById('langSwitchBtn'); if (el) el.textContent = t.langSwitch;
-    el = document.getElementById('favFilterBtn'); if (el) el.textContent = t.myFilter;
-    el = document.getElementById('stationMarquee');
-    if (el) {
-        if (el.classList.contains('stopped')) {
-            el.textContent = t.nowPlaying + t.noStation;
-        } else if (currentStationIndex >= 0 && stations[currentStationIndex]) {
-            el.textContent = t.nowPlaying + stations[currentStationIndex].name;
-        }
-    }
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-}
-
-function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en' : 'zh'); currentStationIndex = -1; updateStationHighlight(); }
     </script>
     <style>
         * {
