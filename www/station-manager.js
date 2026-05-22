@@ -1014,3 +1014,21 @@
     window.updateHeaderPlaceholder = updateHeaderPlaceholder;
 
 
+
+    // ============ 语言筛选 ============
+    function filterByLanguage(lang, btn) {
+        currentLanguage = lang;
+        // 更新所有筛选按钮的 active 状态
+        document.querySelectorAll('.filter-btn').forEach(function(b) {
+            b.classList.remove('active');
+        });
+        if (btn) btn.classList.add('active');
+        displayStations(stations);
+        // 提升语言到 UI 显示位（排除全部/收藏）
+    if (lang !== 'all' && lang !== 'favorites' && typeof promoteLanguage === 'function') {
+            promoteLanguage(lang);
+        }
+    }
+
+    window.filterByLanguage = filterByLanguage;
+    console.log('[station-manager.js] filterByLanguage 已注册');

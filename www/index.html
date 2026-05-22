@@ -24,6 +24,7 @@
     <script src="visualization.js?v=3.1.6"></script>
     <script src="volume-stabilizer.js?v=3.1.6"></script>
     <script src="station-manager.js?v=3.1.6"></script>
+    <script src="ui-manager.js?v=3.1.6"></script>
     <script>
     </script>
     <style>
@@ -1491,77 +1492,8 @@
 
     <script>
         // ============ 切换筛选按钮溢出菜单 ============
-        function toggleFilterOverflow() {
-            const menu = document.getElementById('filterOverflowMenu');
-            const btn = document.getElementById('filterOverflowBtn');
-            if (!menu || !btn) return;
-            
-            if (menu.classList.contains('show')) {
-                menu.classList.remove('show');
-            } else {
-                const rect = btn.getBoundingClientRect();
-                let left = rect.left;
-                let top = rect.bottom + 5;
-                
-                menu.style.left = left + 'px';
-                menu.style.top = top + 'px';
-                menu.classList.add('show');
-            }
-        }
-        
-        function closeFilterOverflow() {
-            const menu = document.getElementById('filterOverflowMenu');
-            if (menu) {
-                menu.classList.remove('show');
-            }
-        }
-
-        // ============ 语言按钮自动排序 ============
-        let visibleLanguages = ['chinese', 'english'];  // 默认显示中文和英文
-
-        function initLanguageButtons() {
-            var saved = localStorage.getItem('visibleLanguages');
-            if (saved) {
-                try { visibleLanguages = JSON.parse(saved); } catch(e) {}
-            }
-            renderLanguageSlots();
-        }
-
-        function renderLanguageSlots() {
-            var slot1 = document.getElementById('langSlot1');
-            var slot2 = document.getElementById('langSlot2');
-            var allLangNames = {
-                chinese:'中文', english:'英文', japanese:'日语', korean:'韩语', french:'法语',
-                german:'德语', russian:'俄语', spanish:'西班牙语', portuguese:'葡萄牙语',
-                italian:'意大利语', dutch:'荷兰语', arabic:'阿拉伯语', hindi:'印地语',
-                thai:'泰语', vietnamese:'越南语'
-            };
-            var isActive = function(lang) {
-                var btn = document.querySelector('.filter-btn[data-lang="'+lang+'"]');
-                return btn && btn.classList.contains('active');
-            };
-            if (slot1) {
-                var l1 = visibleLanguages[0] || 'chinese';
-                slot1.innerHTML = '<button class="filter-btn'+(isActive(l1)?' active':'')+'" data-lang="'+l1+'" onclick="filterByLanguage(\''+l1+'\', this)">'+allLangNames[l1]+'</button>';
-            }
-            if (slot2) {
-                var l2 = visibleLanguages[1] || 'english';
-                slot2.innerHTML = '<button class="filter-btn'+(isActive(l2)?' active':'')+'" data-lang="'+l2+'" onclick="filterByLanguage(\''+l2+'\', this)">'+allLangNames[l2]+'</button>';
-            }
-        }
-
-        function promoteLanguage(lang) {
-            if (lang === 'all' || lang === 'favorites') return;
-            visibleLanguages = visibleLanguages.filter(function(l) { return l !== lang; });
-            visibleLanguages.unshift(lang);
-            visibleLanguages = visibleLanguages.slice(0, 2);
-            localStorage.setItem('visibleLanguages', JSON.stringify(visibleLanguages));
-            renderLanguageSlots();
-        }
-
         // ============ API 请求封装 ============
-        async 
-, timeout = 8000, retryCount = 0) {
+        async function apiFetch(url, options = {}, timeout = 8000, retryCount = 0) {
             // 兼容旧版 WebView（Android < 8.0），AbortController 可能不存在
             let controller, timeoutId;
             let canAbort = typeof AbortController !== 'undefined';
@@ -1602,49 +1534,6 @@
         }
 
         // ============ 音量控制 ============
-        let testedStationUrls = new Set();  // 已验证可播放的电台 URL（绿点保持）
-        
-        // ============ 音量稳定相关变量 ============
-        const TARGET_RMS = 0.3;       // 目标 RMS 线性值（≈ -10.5 dBFS）
-        const SMOOTH_FACTOR = 0.05;   // 指数平滑系数（越小越平滑）
-        const GAIN_MIN = 0.1;          // 最小增益（-20dB）
-        const GAIN_MAX = 5.0;          // 最大增益（+14dB）
-        const MEASURE_INTERVAL = 100;  // 测量间隔 ms
-        const SILENCE_THRESHOLD = 0.001; // 静默阈值（RMS）
-        
-        function initAudioContext() {
-            const audio = document.getElementById('audioPlayer');
-
-            if (!audioContext) {
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                gainNode = audioContext.createGain();
-                compressor = audioContext.createDynamicsCompressor();
-                analyserNode = audioContext.createAnalyser();
-                analyserNode.fftSize = 256;
-                analyserNode.smoothingTimeConstant = 0.8;
-
-                compressor.threshold.setValueAtTime(-50, audioContext.currentTime);
-                compressor.knee.setValueAtTime(0, audioContext.currentTime);
-                compressor.ratio.setValueAtTime(20, audioContext.currentTime);
-                compressor.attack.setValueAtTime(0.003, audioContext.currentTime);
-                compressor.release.setValueAtTime(0.25, audioContext.currentTime);
-
-                const source = audioContext.createMediaElementSource(audio);
-                source.connect(compressor);
-                compressor.connect(analyserNode);
-                analyserNode.connect(gainNode);
-                gainNode.connect(audioContext.destination);
-
-                bufferLength = analyserNode.frequencyBinCount;
-                dataArray = new Uint8Array(bufferLength);
-                timeDataArray = new Float32Array(bufferLength);
-            }
-
-            if (audioContext.state === 'suspended') {
-                audioContext.resume();
-            }
-        }
-
         document.addEventListener('DOMContentLoaded', function() {
             // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
             if (location.protocol === 'file:') {
