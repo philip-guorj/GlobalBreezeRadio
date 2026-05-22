@@ -140,3 +140,6 @@ android.keystore
 android/*.keystore
 !android/globalbreeze-radio-key.keystore
 bubblewrap.json
+
+# ============ www 备份目录 ============
+www.bak.*/
