@@ -27,6 +27,40 @@
     <script src="cache-system.js?v=3.1.8"></script>
     <script src="ui-manager.js?v=3.1.8"></script>
     <script>
+        // ============ Toast 通知函数 ============
+        window.showToast = function(message, type, duration) {
+            type = type || 'info';
+            duration = duration || 3000;
+            // 移除已有 toast
+            var existing = document.querySelector('.br-toast-overlay');
+            if (existing) existing.remove();
+            var overlay = document.createElement('div');
+            overlay.className = 'br-toast-overlay';
+            var toast = document.createElement('div');
+            toast.className = 'br-toast ' + type;
+            var text = document.createElement('div');
+            text.textContent = message;
+            text.style.marginBottom = '12px';
+            toast.appendChild(text);
+            var btn = document.createElement('button');
+            btn.className = 'toast-close';
+            btn.textContent = '知道了';
+            btn.onclick = function() {
+                overlay.classList.add('fading');
+                setTimeout(function() { overlay.remove(); }, 300);
+            };
+            toast.appendChild(btn);
+            overlay.appendChild(toast);
+            document.body.appendChild(overlay);
+            if (duration > 0) {
+                setTimeout(function() {
+                    if (overlay.parentNode) {
+                        overlay.classList.add('fading');
+                        setTimeout(function() { overlay.remove(); }, 300);
+                    }
+                }, duration);
+            }
+        };
     </script>
     <style>
         * {
@@ -1420,7 +1454,7 @@
 
                 <div class="now-playing-name" id="nowPlayingName"></div>
 
-                <audio id="audioPlayer"></audio>
+                <audio id="audioPlayer" crossorigin="anonymous"></audio>
             </div>
 
             <!-- 收藏区域（移入 sticky header） -->

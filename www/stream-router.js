@@ -28,11 +28,20 @@ const HlsHandler = {
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
     }
-    // Web: HLS.js 直接处理 m3u8，走代理会导致 TS 分段路径断裂
-    // HTTP → HTTPS 自动升级
-    return { 
-      url: url.replace(/^http:\/\//, 'https://'), 
-      platform: 'web', 
+    // Web: HLS.js 需要跨域代理，走通用 /proxy/audio 转发 m3u8
+    // 不用 /proxy/hls（需要在服务器端能访问到源站，而服务器可能没 VPN）
+    if (config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: 'web',
+        proxy: true,
+        hls: true,
+      };
+    }
+    // 兜底：无代理时直连
+    return {
+      url: url.replace(/^http:\/\//, 'https://'),
+      platform: 'web',
       proxy: false,
       hls: true,
     };
@@ -136,16 +145,21 @@ const ProxyHandler = {
 // StreamRouter
 // ============================================================
 
+// 云端代理配置（与备份版 getAudioUrl() 行为一致）
+// 放在文件顶部，确保 createRouter 执行前已定义
+window.RadioConfig = window.RadioConfig || {
+  cloudProxyUrl: 'https://breezeradio.com.cn/proxy/audio?url=',
+};
+
 const handlers = [HlsHandler, DirectHandler, IcecastHandler, ProxyHandler];
 
 function createRouter(config) {
   const cfg = {
     isNative: !!(window.Capacitor && window.RadioPlayer),
-    // Web 端用同源相对路径（避免 HTTPS→HTTP 混合内容拦截）
-    // Native 端用云服务器绝对路径
+    // Web 和 Native 统一使用云端代理（避免本地服务器无法访问境外流）
     proxyUrl: (window.Capacitor && window.RadioPlayer)
-      ? ((window.RadioConfig && window.RadioConfig.cloudProxyUrl) || '')
-      : '/proxy/audio?url=',
+      ? (window.RadioConfig.cloudProxyUrl || '')
+      : (window.RadioConfig.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url='),
     ...config,
   };
 

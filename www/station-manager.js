@@ -24,6 +24,7 @@
     let longPressTimer = null;
     let longPressIndex = -1;
     const testedStationUrls = new Set();
+    let playStationLock = false;  // 防止 playStation 并发执行
 
     // ============ 模块函数 ============
 
@@ -121,7 +122,8 @@
     async function loadStationsFromAPI() {
         try {
             const apiBase = getApiUrl();
-            const url = apiBase + '?limit=200&sort=clickcount&order=desc';
+            // 代理模式：走腾讯云代理 /api/radio-browser/stations/search
+            const url = apiBase + '/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true';
             console.log('[loadStationsFromAPI] 请求 API:', url);
             const response = await apiFetch(url, {}, 15000);
             
@@ -129,45 +131,8 @@
                 throw new Error(`HTTP ${response.status}`);
             }
             
-            const result = await response.json();
-            const apiStations = result.data || [];
-            
-            // 字段映射：腾讯云 API -> 前端期望的格式
-            const validStations = apiStations.map(s => ({
-                stationuuid: s.station_uuid || s.id,
-                name: s.name,
-                url: s.url,
-                url_resolved: s.url_resolved,
-                homepage: s.homepage,
-                favicon: s.favicon,
-                country: s.country,
-                countrycode: s.countrycode,
-                state: s.state,
-                language: s.language,
-                languagecodes: s.languagecodes,
-                tags: s.tags,
-                codec: s.codec,
-                bitrate: s.bitrate,
-                hls: s.hls,
-                stream_type: (() => {
-                    // 优先用 API 已有字段，实在没有再猜
-                    if (s.stream_type) return s.stream_type;
-                    if (s.hls) return 'hls';
-                    const codec = (s.codec || '').toUpperCase();
-                    const url = (s.url || '') + '|' + (s.url_resolved || '');
-                    if (/\.m3u8(\?|$)/i.test(url)) return 'hls';
-                    if (codec === 'MP3' || /\.mp3(\?|$)/i.test(url)) return 'mp3_direct';
-                    if (codec === 'AAC' || codec === 'AAC+' || /\.aac(\?|$)/i.test(url)) return 'aac_direct';
-                    if (codec === 'OGG' || codec === 'OPUS' || /\.(ogg|opus)(\?|$)/i.test(url)) return 'ogg';
-                    if (/:\d{4,5}\//.test(s.url || '')) return 'icecast';
-                    return 'generic';
-                })(),
-                votes: s.votes,
-                clickcount: s.clickcount,
-                delay_ms: s.delay_ms,
-                lastcheckok: s.lastcheckok === true ? 1 : 0,
-                lastchecktime: s.lastchecktime
-            }));
+            const apiStations = await response.json();
+            const validStations = apiStations;
             
             if (validStations.length > 0) {
                 stations = validStations;
@@ -497,17 +462,8 @@
             }
         }
         
-        // 使用 StreamRouter 解析播放 URL（debug 模式：控制台可见 handler 匹配日志）
-        const router = window.StreamRouter.createRouter({ debug: true });
-        const { url, platform, proxy, hls } = router.resolve(station);
-        console.log(`[Play] ${station.name} | handler=${router.handlers.find(h => h.canHandle(station))?.name || '?'}| platform=${platform} | proxy=${proxy} | url=${url.substring(0,80)}`);
-        let audioUrl = url;
-        
-        // Web 端：优先使用缓存版本
-        if (window.getCachedUrl) {
-            const cachedUrl = await window.getCachedUrl(station);
-            if (cachedUrl) audioUrl = cachedUrl;
-        }
+        // 优先使用缓存版本
+        const audioUrl = await getPlaybackUrl(station);
         if (!audioUrl) {
             console.warn('该电台没有有效的播放地址:', station.name);
             return;
@@ -540,16 +496,14 @@
         initAudioContext();
         
         // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
-        const isHls = hls || actualUrl.endsWith('.m3u8');
+        const isHls = actualUrl.endsWith('.m3u8');
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
             if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
             const hls = new Hls();
             hls.loadSource(actualUrl);
             hls.attachMedia(audio);
             audio._hls = hls;
-            hls.on(Hls.Events.ERROR, function onHlsError(event, data) {
-                // 防护：只处理当前 HLS 实例的错误，避免旧实例泄漏
-                if (audio._hls !== hls) return;
+            hls.on(Hls.Events.ERROR, function(event, data) {
                 if (data.fatal) {
                     console.error('HLS 播放致命错误:', data.type, data.details);
                     markStationInvalidIcon(index);
@@ -571,46 +525,42 @@
             updateStationHighlight();
             startVisualization();
         }).catch(err => {
-            // AbortError 是切换电台时的正常行为（前一个 play() 被 abort），不报错、不标红
-            if (err.name === 'AbortError') {
-                playStation.isLoading = false;
-                return;
-            }
             console.error('播放失败:', err);
             currentStationIndex = -1;
             updateStationHighlight();
             markStationInvalidIcon(index);
         });
 
-        // ----- stall 检测：音频卡住时自动重连 -----
-        // 每 10 秒检查 currentTime 是否推进，30 秒不动则重播当前电台
-        // 注意：不使用 audio.src 重播（HLS 模式下 audio.src 为空），直接调用 playStation()
+        // ----- stall 检测：缓存播完卡住时自动重连 -----
+        // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
         if (audio._stallMonitor) clearInterval(audio._stallMonitor);
         let lastTime = audio.currentTime;
         let stallCount = 0;
-        const stallIntervalMs = 10000;
-        const stallThreshold = 3;
         audio._stallMonitor = setInterval(() => {
-            if (audio.paused || audio.ended) {
+            // 保护：还没拿到任何数据时（readyState<2），不判定为 stall，避免无限重置
+            if (audio.readyState < 2) { stallCount = 0; return; }
+            if (audio.paused || audio.ended || !audio.src) {
                 stallCount = 0;
                 return;
             }
             const ct = audio.currentTime;
-            if (Math.abs(ct - lastTime) < 0.5) {
+            if (Math.abs(ct - lastTime) < 0.1) {
                 stallCount++;
-                if (stallCount >= stallThreshold) {
-                    const curIdx = currentStationIndex;
-                    if (curIdx >= 0 && curIdx < stations.length) {
-                        console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重播', stations[curIdx].name);
-                        stallCount = 0;
-                        playStation(curIdx);
+                if (stallCount >= 3) {  // 15+ 秒没变化
+                    console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
+                    stallCount = 0;
+                    const curUrl = (stations[currentStationIndex] && getAudioUrl(stations[currentStationIndex])) || audio.src;
+                    if (curUrl && !curUrl.startsWith('exoplayer://')) {
+                        audio.src = curUrl;
+                        audio.load();
+                        audio.play().catch(e => console.error('stall 重播失败:', e));
                     }
                 }
             } else {
                 stallCount = 0;
             }
             lastTime = ct;
-        }, stallIntervalMs);
+        }, 5000);
     }
 
     function togglePlay() {
@@ -973,12 +923,59 @@
         localStorage.setItem('invalidStations', JSON.stringify(invalidStations));
     }
 
+    function getAudioUrl(station) {
+        const url = station.url_resolved || station.url || '';
+        if (!url) return '';
+        
+        const isNative = !!(window.Capacitor && window.RadioPlayer);
+        
+        if (isNative) {
+            // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
+            let proxy = station.proxy || 'auto';
+            
+            // HLS m3u8 流含相对路径索引，走代理会路径断裂，强制直连
+            if (url.endsWith('.m3u8')) {
+                proxy = 'direct';
+            }
+            
+            let prefix = 'exoplayer://';
+            if (proxy === 'direct')   prefix += 'direct://';
+            else if (proxy === 'tencent') prefix += 'tencent://';
+            else if (proxy === 'render')  prefix += 'render://';
+            return prefix + url;
+        }
+        
+        // Web 端：统一走腾讯云代理
+        // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
+        if (url.endsWith('.m3u8')) {
+            return url.replace(/^http:\/\//, 'https://');
+        }
+        // 国内电台直连，境外走腾讯云代理
+        if (/radio\.cn|china/i.test(url)) {
+            return url;
+        }
+        // 走腾讯云代理
+        const proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=';
+        return proxyUrl + encodeURIComponent(url);
+    }
+
     async function detectProxy() {
-        // 检测腾讯云 API 是否可访问
+        // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
+        
+        // 尝试连接云端代理
         try {
-            const resp = await fetchWithTimeout('https://breezeradio.com.cn/health', 3000);
+            const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
             if (resp.ok) {
-                console.log('✅ 腾讯云 API 连通');
+                console.log('✅ 代理服务器连通');
+                return;
+            }
+        } catch (e) {}
+        
+        // 尝试连接 Radio Browser API
+        try {
+            const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
+            if (resp.ok) {
+                console.log('✅ Radio Browser API 连通');
                 return;
             }
         } catch (e) {}
@@ -1015,28 +1012,9 @@
                 stations = filteredStations;
                 displayStations(stations);
             } else {
-                // 使用腾讯云 API 的搜索功能
-                const response = await apiFetch(`${getApiUrl()}?search=${encodeURIComponent(query)}&limit=20`);
+                const response = await apiFetch(`${getApiUrl()}/stations/search?name=${encodeURIComponent(query)}&limit=20`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const result = await response.json();
-                const apiStations = result.data || [];
-                
-                // 字段映射
-                stations = apiStations.map(s => ({
-                    stationuuid: s.station_uuid || s.id,
-                    name: s.name,
-                    url: s.url,
-                    url_resolved: s.url_resolved,
-                    favicon: s.favicon,
-                    country: s.country,
-                    countrycode: s.countrycode,
-                    language: s.language,
-                    tags: s.tags,
-                    codec: s.codec,
-                    bitrate: s.bitrate,
-                    clickcount: s.clickcount,
-                    lastcheckok: s.lastcheckok === true ? 1 : 0
-                }));
+                stations = await response.json();
                 displayStations(stations);
             }
         } catch (error) {
@@ -1092,6 +1070,7 @@
     window.loadVolumeSettings = loadVolumeSettings;
     window.loadInvalidStations = loadInvalidStations;
     window.saveInvalidStations = saveInvalidStations;
+    window.getAudioUrl = getAudioUrl;
     window.detectProxy = detectProxy;
     window.searchStations = searchStations;
     window.clearSearch = clearSearch;
