@@ -28,10 +28,10 @@ const HlsHandler = {
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
     }
-    // Web: 走 proxy, proxy 会自动重写 m3u8 里的 TS 相对路径
+    // Web: 走 /proxy/hls，由 dev-server 重写 m3u8 里的 TS 相对路径
     if (config.proxyUrl) {
       return {
-        url: config.proxyUrl + encodeURIComponent(url),
+        url: '/proxy/hls?url=' + encodeURIComponent(url),
         platform: 'web',
         proxy: true,
       };

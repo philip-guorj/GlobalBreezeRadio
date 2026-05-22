@@ -414,8 +414,19 @@
     }
 
     async function playStation(index) {
+        // 防止重复调用：同一电台正在加载中则跳过
+        if (playStation.isLoading && playStation.pendingIndex === index) {
+            console.log('[Play] 跳过重复调用，正在加载中:', index);
+            return;
+        }
+        playStation.isLoading = true;
+        playStation.pendingIndex = index;
+
         hasShownError = false;
-        if (index < 0 || index >= stations.length) return;
+        if (index < 0 || index >= stations.length) {
+            playStation.isLoading = false;
+            return;
+        }
 
         const station = stations[index];
         const audio = document.getElementById('audioPlayer');
@@ -535,14 +546,20 @@
             return;
         }
         
+        // 先停掉当前播放，防止 AbortError（连续点击时前一个 play() 被中断）
+        if (!audio.paused) {
+            audio.pause();
+        }
+        if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
+        audio.src = '';
+
         isUsingExoPlayer = false;
         const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
         initAudioContext();
         
         // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
-        const isHls = actualUrl.endsWith('.m3u8');
+        const isHls = actualUrl.includes('.m3u8');
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
-            if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
             const hls = new Hls();
             hls.loadSource(actualUrl);
             hls.attachMedia(audio);
@@ -573,6 +590,14 @@
             currentStationIndex = -1;
             updateStationHighlight();
             markStationInvalidIcon(index);
+            playStation.isLoading = false;
+        });
+
+        // 播放成功也重置 flag（audio.play() 是异步的，用 then 捕获）
+        audio.play().then(() => {
+            playStation.isLoading = false;
+        }).catch(() => {
+            playStation.isLoading = false;
         });
 
         // ----- stall 检测：缓存播完卡住时自动重连 -----
