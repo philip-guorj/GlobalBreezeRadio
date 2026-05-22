@@ -544,6 +544,15 @@
         }
         initAudioContext();
 
+        // 关键：在设置新 src 前，先 abort 前一个 play request
+        // 否则浏览器会在设置新 src 时抛出 AbortError
+        // 参考：https://goo.gl/LdLk22
+        if (!audio.paused || audio.src) {
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();  // 完全重置 media element，abort 任何 pending 的 play promise
+        }
+
         // 清理旧 HLS 实例
         if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
 
