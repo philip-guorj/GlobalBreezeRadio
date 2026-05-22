@@ -56,6 +56,15 @@ function setLanguage(lang) {
     }
 }
 
+function toggleLanguage() {
+    const current = getLanguage();
+    const next = current === 'zh' ? 'en' : 'zh';
+    setLanguage(next);
+    // 更新按钮文字为"切换到某语言"
+    const btn = document.getElementById('langSwitchBtn');
+    if (btn) btn.textContent = t('langSwitch');
+}
+
 function t(key) {
     const lang = getLanguage();
     return (translations[lang] && translations[lang][key]) || translations['zh'][key] || key;
@@ -136,6 +145,7 @@ window.t = t;
 window.getLanguage = getLanguage;
 window.setLanguage = setLanguage;
 window.applyTranslations = applyTranslations;
+window.toggleLanguage = toggleLanguage;
 
 // 同时暴露为 window._i18n（供其他模块通过事件总线调用）
 window._i18n = {
