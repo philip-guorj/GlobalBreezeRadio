@@ -19,7 +19,7 @@
     <script src="stream-router.js?v=3.1.4"></script>
     <script src="event-bus.js?v=3.1.4"></script>
     <script src="i18n-manager.js?v=3.1.4"></script>
-    <script src="api-manager.js?v=3.1.4"></script>
+    <script src="api-manager.js?v=3.1.6"></script>
     <script src="audio-context.js?v=3.1.6"></script>
     <script src="visualization.js?v=3.1.6"></script>
     <script src="volume-stabilizer.js?v=3.1.6"></script>
@@ -1493,47 +1493,6 @@
     <script>
         // ============ 切换筛选按钮溢出菜单 ============
         // ============ API 请求封装 ============
-        async function apiFetch(url, options = {}, timeout = 8000, retryCount = 0) {
-            // 兼容旧版 WebView（Android < 8.0），AbortController 可能不存在
-            let controller, timeoutId;
-            let canAbort = typeof AbortController !== 'undefined';
-            
-            if (canAbort) {
-                controller = new AbortController();
-                timeoutId = setTimeout(() => controller.abort(), timeout);
-                options.signal = controller.signal;
-            }
-            
-            try {
-                const response = await fetch(url, options);
-                if (timeoutId) clearTimeout(timeoutId);
-                
-                if (!response.ok && response.status >= 500 && retryCount < API_SERVERS.length) {
-                    const newBaseUrl = switchToNextServer();
-                    const pathAfterJson = url.replace(/^https?:\/\/[^/]+\/json/, '');
-                    const newUrl = newBaseUrl + pathAfterJson;
-                    return await apiFetch(newUrl, options, timeout, retryCount + 1);
-                }
-                
-                return response;
-            } catch (error) {
-                clearTimeout(timeoutId);
-                
-                if (retryCount < API_SERVERS.length) {
-                    const newBaseUrl = switchToNextServer();
-                    const pathAfterJson = url.replace(/^https?:\/\/[^/]+\/json/, '');
-                    const newUrl = newBaseUrl + pathAfterJson;
-                    return await apiFetch(newUrl, options, timeout, retryCount + 1);
-                }
-                
-                if (error.name === 'AbortError') {
-                    throw new Error('请求超时，请检查网络连接');
-                }
-                throw error;
-            }
-        }
-
-        // ============ 音量控制 ============
         document.addEventListener('DOMContentLoaded', function() {
             // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
             if (location.protocol === 'file:') {
@@ -1627,66 +1586,6 @@
         });
 
         
-        function getBackupStations() {
-            // 从 Radio Browser API 获取的有效电台（2026-05-14 更新）
-            return [
-                {
-                    name: 'Classic Vinyl HD',
-                    url: 'https://icecast.walmradio.com:8443/classic',
-                    url_resolved: 'https://icecast.walmradio.com:8443/classic',
-                    country: 'USA',
-                    countrycode: 'US',
-                    language: 'english',
-                    favicon: '',
-                    clickcount: 100000,
-                    tags: 'classic rock'
-                },
-                {
-                    name: 'BBC World Service',
-                    url: 'http://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
-                    url_resolved: 'http://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
-                    country: 'UK',
-                    countrycode: 'GB',
-                    language: 'english',
-                    favicon: 'https://www.bbc.com/favicon.ico',
-                    clickcount: 95000,
-                    tags: 'news,world'
-                },
-                {
-                    name: 'SWR3',
-                    url: 'https://livestream.swr.de/sw282p3/swr3/play.mp3',
-                    url_resolved: 'https://livestream.swr.de/sw282p3/swr3/play.mp3',
-                    country: 'Germany',
-                    countrycode: 'DE',
-                    language: 'german',
-                    favicon: '',
-                    clickcount: 90000,
-                    tags: 'pop,entertainment'
-                },
-                {
-                    name: 'Radio Paradise',
-                    url: 'http://stream-uk1.radioparadise.com/aac-320',
-                    url_resolved: 'http://stream-uk1.radioparadise.com/aac-320',
-                    country: 'USA',
-                    countrycode: 'US',
-                    language: 'english',
-                    favicon: 'https://www.radioparadise.com/favicon.ico',
-                    clickcount: 85000,
-                    tags: 'eclectic'
-                },
-                {
-                    name: 'KEXP 90.3 FM',
-                    url: 'http://live-mp3-128.kexp.org/kexp128.mp3',
-                    url_resolved: 'http://live-mp3-128.kexp.org/kexp128.mp3',
-                    country: 'USA',
-                    countrycode: 'US',
-                    language: 'english',
-                    favicon: 'https://www.kexp.org/favicon.ico',
-                    clickcount: 80000,
-                    tags: 'indie,alternative'
-                }
-            ];
-        }
         
         
 
