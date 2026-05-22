@@ -730,11 +730,17 @@
         if (!sid) return;
         try {
             var body = JSON.stringify({station_id: sid, delay_ms: Math.round(delayMs), success: true});
-            fetch('https://breezeradio.com.cn/api/v1/checkin', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: body
-            }).catch(function(){});
+            const checkinTimeout = new Promise((_, reject) => {
+                setTimeout(() => reject(new Error('Timeout')), 5000);
+            });
+            Promise.race([
+                fetch('https://breezeradio.com.cn/api/v1/checkin', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: body
+                }),
+                checkinTimeout
+            ]).catch(function(){});
         } catch(e) {}
     }
 

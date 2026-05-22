@@ -33,10 +33,13 @@
         
         try {
             // 检测本地代理
-            const localResponse = await fetch('http://localhost:3000/health', {
-                mode: 'cors',
-                timeout: 2000
+            const localHealthTimeout = new Promise((_, reject) => {
+                setTimeout(() => reject(new Error('LocalProxyTimeout')), 2000);
             });
+            const localResponse = await Promise.race([
+                fetch('http://localhost:3000/health', { mode: 'cors' }),
+                localHealthTimeout
+            ]);
             if (localResponse.ok) {
                 console.log('检测到本地代理服务器');
                 return CONFIG.localProxyUrl;
@@ -48,9 +51,13 @@
         // 检测云端代理
         if (CONFIG.cloudProxyUrl && CONFIG.cloudProxyUrl !== 'https://your-proxy-server.onrender.com/proxy/audio?url=') {
             try {
-                const cloudResponse = await fetch(CONFIG.cloudProxyUrl.replace('/proxy/audio?url=', '/health'), {
-                    timeout: 3000
+                const cloudHealthTimeout = new Promise((_, reject) => {
+                    setTimeout(() => reject(new Error('CloudProxyTimeout')), 3000);
                 });
+                const cloudResponse = await Promise.race([
+                    fetch(CONFIG.cloudProxyUrl.replace('/proxy/audio?url=', '/health'), {}),
+                    cloudHealthTimeout
+                ]);
                 if (cloudResponse.ok) {
                     console.log('使用云端代理服务器');
                     return CONFIG.cloudProxyUrl;

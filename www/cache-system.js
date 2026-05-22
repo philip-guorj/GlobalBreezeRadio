@@ -19,6 +19,23 @@ window._brCachingStations = cachingStations;  // 暴露供外部检查
 
 // ============ 辅助函数 ============
 
+// fetch 网络超时包装：防止页面卡死（兼容无 AbortController 的旧 WebView）
+async function fetchWithNetworkTimeout(url, options = {}, timeoutMs = 10000) {
+    const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('NetworkTimeout')), timeoutMs);
+    });
+    try {
+        const resp = await Promise.race([fetch(url, options), timeoutPromise]);
+        return resp;
+    } catch (e) {
+        if (e.message === 'NetworkTimeout') {
+            console.warn('[cache-system] 网络超时:', url.substring(0, 80));
+        }
+        throw e;
+    }
+}
+
+
 // 从 getAudioUrl 结果中剥离 exoplayer:// 路由前缀，提取真实 HTTP URL
 function getRealAudioUrl(station) {
     const url = getAudioUrl(station);
@@ -393,7 +410,7 @@ async function startCaching(station, index, durationMs) {
     displayStations(stations, false);
 
     try {
-        const response = await fetch(audioUrl, { signal: controller.signal });
+        const response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
         if (!response.ok) throw new Error('HTTP ' + response.status);
 
         const contentType = (response.headers.get('content-type') || '').toLowerCase();
@@ -463,6 +480,11 @@ async function startCaching(station, index, durationMs) {
         deleteCache(station).catch(() => {});
         delete cachingStations[id];
         displayStations(stations, false);
+        if (e.message === 'NetworkTimeout') {
+            showStatusMsg('⚠️ 网络超时，请检查连接');
+            return;
+        }
+
         if (e.name === 'AbortError') {
             console.log(`⏰ 缓存连接中断: ${station.name}`);
         } else if (e.message && e.message.includes('HLS')) {
@@ -515,7 +537,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (isMasterPlaylist && segments.length > 0) {
         console.log(`🔄 HLS 主列表，递归解析子列表: ${segments[0].url}`);
         try {
-            const subResp = await fetch(segments[0].url);
+            const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
             return startCachingHLS(station, index, durationMs, subText, segments[0].url);
         } catch (e) {
@@ -530,7 +552,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (validSegments.length === 0 && segments.length > 0) {
         console.log(`🔄 HLS 分段均为子列表，递归: ${segments[0].url}`);
         try {
-            const subResp = await fetch(segments[0].url);
+            const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
             return startCachingHLS(station, index, durationMs, subText, segments[0].url);
         } catch (e) {
@@ -577,7 +599,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             let currentUrl = playlistUrl;
             if (accumulatedDuration > 0) {
                 try {
-                    const resp = await fetch(playlistUrl, { signal: controller.signal });
+                    const resp = await fetchWithNetworkTimeout(playlistUrl, { signal: controller.signal }, 10000);
                     currentPlaylist = await resp.text();
                 } catch (e) {
                     if (e.name === 'AbortError') break;
@@ -609,7 +631,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
                 seenUrls.add(seg.url);
 
                 try {
-                    const segResp = await fetch(seg.url, { signal: controller.signal });
+                    const segResp = await fetchWithNetworkTimeout(seg.url, { signal: controller.signal }, 10000);
                     if (!segResp.ok) continue;
                     const segBlob = await segResp.blob();
                     chunks.push(segBlob);
