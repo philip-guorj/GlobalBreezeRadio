@@ -193,12 +193,13 @@
             return;
         }
         
-        const validStations = stationList;
+        let validStations = stationList;
 
         // ============ 筛选逻辑 ============
-        // 语言筛选
+        // 语言筛选（模糊匹配，兼容 API 返回的大小写变体）
         if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
-            validStations = validStations.filter(s => s && s.language === currentLanguage);
+            const langLower = currentLanguage.toLowerCase();
+            validStations = validStations.filter(s => s && s.language && s.language.toLowerCase().includes(langLower));
         }
 
         // 收藏筛选
