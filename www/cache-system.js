@@ -36,9 +36,10 @@ async function fetchWithNetworkTimeout(url, options = {}, timeoutMs = 10000) {
 }
 
 
-// 从 getAudioUrl 结果中剥离 exoplayer:// 路由前缀，提取真实 HTTP URL
+// 从 StreamRouter 解析结果中剥离 exoplayer:// 路由前缀，提取真实 HTTP URL
 function getRealAudioUrl(station) {
-    const url = getAudioUrl(station);
+    const router = window.StreamRouter.createRouter();
+    const { url } = router.resolve(station);
     if (!url) return '';
     // APK 中格式：exoplayer://[direct://|tencent://|render://]http://...
     // Web 中格式：http://... 或 https://...
@@ -785,14 +786,20 @@ async function getCachedAudioUrl(station) {
     return url;
 }
 
-// getPlaybackUrl: Web 优先使用缓存，APK 跳过缓存（ExoPlayer 无法读取 Blob）
+// getPlaybackUrl: 使用 StreamRouter 解析，Web 端优先使用缓存
 async function getPlaybackUrl(station) {
-    const isNative = !!(window.Capacitor && window.RadioPlayer);
-    if (!isNative) {
-        const cachedUrl = await getCachedAudioUrl(station);
+    const router = window.StreamRouter.createRouter();
+    const { url, platform } = router.resolve(station);
+    
+    if (!url) return '';
+    
+    // Web 端：优先使用缓存版本
+    if (platform === 'web' && window.getCachedUrl) {
+        const cachedUrl = await window.getCachedUrl(station);
         if (cachedUrl) return cachedUrl;
     }
-    return getAudioUrl(station);
+    
+    return url;
 }
 
 // ============ 下载管理器面板 ============

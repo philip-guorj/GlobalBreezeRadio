@@ -149,6 +149,7 @@
                 codec: s.codec,
                 bitrate: s.bitrate,
                 hls: s.hls,
+                stream_type: s.stream_type || (s.hls ? 'hls' : 'generic'),
                 votes: s.votes,
                 clickcount: s.clickcount,
                 delay_ms: s.delay_ms,
@@ -484,8 +485,16 @@
             }
         }
         
-        // 优先使用缓存版本
-        const audioUrl = await getPlaybackUrl(station);
+        // 使用 StreamRouter 解析播放 URL
+        const router = window.StreamRouter.createRouter();
+        const { url } = router.resolve(station);
+        let audioUrl = url;
+        
+        // Web 端：优先使用缓存版本
+        if (window.getCachedUrl) {
+            const cachedUrl = await window.getCachedUrl(station);
+            if (cachedUrl) audioUrl = cachedUrl;
+        }
         if (!audioUrl) {
             console.warn('该电台没有有效的播放地址:', station.name);
             return;
@@ -569,7 +578,12 @@
                 if (stallCount >= 3) {  // 15+ 秒没变化
                     console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
                     stallCount = 0;
-                    const curUrl = (stations[currentStationIndex] && getAudioUrl(stations[currentStationIndex])) || audio.src;
+                    const curStation = stations[currentStationIndex];
+                    let curUrl = audio.src;
+                    if (curStation) {
+                        const { url } = window.StreamRouter.createRouter().resolve(curStation);
+                        curUrl = url;
+                    }
                     if (curUrl && !curUrl.startsWith('exoplayer://')) {
                         audio.src = curUrl;
                         audio.load();
@@ -943,42 +957,6 @@
         localStorage.setItem('invalidStations', JSON.stringify(invalidStations));
     }
 
-    function getAudioUrl(station) {
-        const url = station.url_resolved || station.url || '';
-        if (!url) return '';
-        
-        const isNative = !!(window.Capacitor && window.RadioPlayer);
-        
-        if (isNative) {
-            // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
-            let proxy = station.proxy || 'auto';
-            
-            // HLS m3u8 流含相对路径索引，走代理会路径断裂，强制直连
-            if (url.endsWith('.m3u8')) {
-                proxy = 'direct';
-            }
-            
-            let prefix = 'exoplayer://';
-            if (proxy === 'direct')   prefix += 'direct://';
-            else if (proxy === 'tencent') prefix += 'tencent://';
-            else if (proxy === 'render')  prefix += 'render://';
-            return prefix + url;
-        }
-        
-        // Web 端：统一走腾讯云代理
-        // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
-        if (url.endsWith('.m3u8')) {
-            return url.replace(/^http:\/\//, 'https://');
-        }
-        // 国内电台直连，境外走腾讯云代理
-        if (/radio\.cn|china/i.test(url)) {
-            return url;
-        }
-        // 走腾讯云代理
-        const proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=';
-        return proxyUrl + encodeURIComponent(url);
-    }
-
     async function detectProxy() {
         // 检测腾讯云 API 是否可访问
         try {
@@ -1098,7 +1076,6 @@
     window.loadVolumeSettings = loadVolumeSettings;
     window.loadInvalidStations = loadInvalidStations;
     window.saveInvalidStations = saveInvalidStations;
-    window.getAudioUrl = getAudioUrl;
     window.detectProxy = detectProxy;
     window.searchStations = searchStations;
     window.clearSearch = clearSearch;
