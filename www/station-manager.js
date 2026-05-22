@@ -120,9 +120,10 @@
 
     async function loadStationsFromAPI() {
         try {
-            const apiUrl = getApiUrl();
-            console.log('[loadStationsFromAPI] 使用 API 服务器:', apiUrl);
-            const url = `${apiUrl}/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true`;
+            const apiBase = getApiUrl();
+            // 代理模式：走腾讯云代理 /api/radio-browser/stations/search
+            const url = apiBase + '/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true';
+            console.log('[loadStationsFromAPI] 请求 API:', url);
             const response = await apiFetch(url, {}, 15000);
             
             if (!response.ok) {
@@ -137,7 +138,6 @@
                 displayStations(stations, false);
                 console.log('✅ API 电台加载成功（' + validStations.length + '个）');
                 
-                // 清除之前的状态消息
                 const statusEl = document.getElementById('statusMessage');
                 if (statusEl) {
                     statusEl.style.display = 'none';
@@ -942,7 +942,7 @@
             return prefix + url;
         }
         
-        // Web 端：
+        // Web 端：统一走腾讯云代理
         // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
         if (url.endsWith('.m3u8')) {
             return url.replace(/^http:\/\//, 'https://');
@@ -951,8 +951,9 @@
         if (/radio\.cn|china/i.test(url)) {
             return url;
         }
-        const proxyUrl = window.RadioConfig && window.RadioConfig.cloudProxyUrl;
-        return proxyUrl ? proxyUrl + encodeURIComponent(url) : url;
+        // 走腾讯云代理
+        const proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=';
+        return proxyUrl + encodeURIComponent(url);
     }
 
     async function detectProxy() {
