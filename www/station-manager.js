@@ -547,7 +547,9 @@
             hls.loadSource(actualUrl);
             hls.attachMedia(audio);
             audio._hls = hls;
-            hls.on(Hls.Events.ERROR, function(event, data) {
+            hls.on(Hls.Events.ERROR, function onHlsError(event, data) {
+                // 防护：只处理当前 HLS 实例的错误，避免旧实例泄漏
+                if (audio._hls !== hls) return;
                 if (data.fatal) {
                     console.error('HLS 播放致命错误:', data.type, data.details);
                     markStationInvalidIcon(index);
