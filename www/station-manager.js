@@ -624,42 +624,36 @@
             });
         }
 
-        // ----- stall 检测：缓存播完卡住时自动重连 -----
-        // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
+        // ----- stall 检测：音频卡住时自动重连 -----
+        // 每 10 秒检查 currentTime 是否推进，30 秒不动则重播当前电台
+        // 注意：不使用 audio.src 重播（HLS 模式下 audio.src 为空），直接调用 playStation()
         if (audio._stallMonitor) clearInterval(audio._stallMonitor);
         let lastTime = audio.currentTime;
         let stallCount = 0;
+        const stallIntervalMs = 10000;  // 每 10 秒检查一次
+        const stallThreshold = 3;        // 3 次 = 30 秒不动则重播
         audio._stallMonitor = setInterval(() => {
-            if (audio.paused || audio.ended || !audio.src) {
+            if (audio.paused || audio.ended) {
                 stallCount = 0;
                 return;
             }
             const ct = audio.currentTime;
-            if (Math.abs(ct - lastTime) < 0.1) {
+            if (Math.abs(ct - lastTime) < 0.5) {
                 stallCount++;
-                if (stallCount >= 3) {  // 15+ 秒没变化
-                    console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
-                    stallCount = 0;
-                    const curStation = stations[currentStationIndex];
-                    let curUrl = audio.src;
-                    if (curStation) {
-                        const { url } = window.StreamRouter.createRouter({ debug: true }).resolve(curStation);
-                        curUrl = url;
-                    }
-                    if (curUrl && !curUrl.startsWith('exoplayer://')) {
-                        audio.src = curUrl;
-                        audio.load();
-                        audio.play().catch(e => {
-                            // AbortError 是预期行为（切换电台时 play() 被 abort），不需要报错
-                            if (e.name !== 'AbortError') console.error('stall 重播失败:', e);
-                        });
+                if (stallCount >= stallThreshold) {
+                    // 确认当前电台索引仍然有效，避免切换到其他电台后误触发
+                    const curIdx = currentStationIndex;
+                    if (curIdx >= 0 && curIdx < stations.length) {
+                        console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重播', stations[curIdx].name);
+                        stallCount = 0;
+                        playStation(curIdx);
                     }
                 }
             } else {
                 stallCount = 0;
             }
             lastTime = ct;
-        }, 5000);
+        }, stallIntervalMs);
     }
 
     function togglePlay() {
