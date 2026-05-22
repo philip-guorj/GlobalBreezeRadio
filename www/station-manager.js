@@ -121,7 +121,7 @@
     async function loadStationsFromAPI() {
         try {
             const url = `${getApiUrl()}/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true`;
-            const response = await apiFetch(url, {}, 8000);
+            const response = await apiFetch(url, {}, 15000);
             
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
@@ -133,10 +133,23 @@
             if (validStations.length > 0) {
                 stations = validStations;
                 displayStations(stations, false);
-                console.log('✅ API 电台加载成功');
+                console.log('✅ API 电台加载成功（' + validStations.length + '个）');
+                
+                // 清除之前的状态消息
+                const statusEl = document.getElementById('statusMessage');
+                if (statusEl) {
+                    statusEl.style.display = 'none';
+                }
             }
         } catch (error) {
             console.error('❌ API 加载失败:', error.message);
+            const statusEl = document.getElementById('statusMessage');
+            if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.style.background = '#fff3e0';
+                statusEl.style.color = '#e65100';
+                statusEl.innerHTML = '⚠️ 无法连接电台服务器（' + error.message + '），当前显示备用电台。<button onclick="loadStationsFromAPI()" style="margin-left:8px;padding:4px 12px;border:none;border-radius:6px;background:#e65100;color:white;cursor:pointer;">重试</button>';
+            }
         }
     }
 
