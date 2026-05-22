@@ -149,7 +149,19 @@
                 codec: s.codec,
                 bitrate: s.bitrate,
                 hls: s.hls,
-                stream_type: s.stream_type || (s.hls ? 'hls' : 'generic'),
+                stream_type: (() => {
+                    // 优先用 API 已有字段，实在没有再猜
+                    if (s.stream_type) return s.stream_type;
+                    if (s.hls) return 'hls';
+                    const codec = (s.codec || '').toUpperCase();
+                    const url = (s.url || '') + '|' + (s.url_resolved || '');
+                    if (/\.m3u8(\?|$)/i.test(url)) return 'hls';
+                    if (codec === 'MP3' || /\.mp3(\?|$)/i.test(url)) return 'mp3_direct';
+                    if (codec === 'AAC' || codec === 'AAC+' || /\.aac(\?|$)/i.test(url)) return 'aac_direct';
+                    if (codec === 'OGG' || codec === 'OPUS' || /\.(ogg|opus)(\?|$)/i.test(url)) return 'ogg';
+                    if (/:\d{4,5}\//.test(s.url || '')) return 'icecast';
+                    return 'generic';
+                })(),
                 votes: s.votes,
                 clickcount: s.clickcount,
                 delay_ms: s.delay_ms,
@@ -485,9 +497,10 @@
             }
         }
         
-        // 使用 StreamRouter 解析播放 URL
-        const router = window.StreamRouter.createRouter();
-        const { url } = router.resolve(station);
+        // 使用 StreamRouter 解析播放 URL（debug 模式：控制台可见 handler 匹配日志）
+        const router = window.StreamRouter.createRouter({ debug: true });
+        const { url, platform, proxy } = router.resolve(station);
+        console.log(`[Play] ${station.name} | handler=${router.handlers.find(h => h.canHandle(station))?.name || '?'}| platform=${platform} | proxy=${proxy} | url=${url.substring(0,80)}`);
         let audioUrl = url;
         
         // Web 端：优先使用缓存版本
@@ -581,7 +594,7 @@
                     const curStation = stations[currentStationIndex];
                     let curUrl = audio.src;
                     if (curStation) {
-                        const { url } = window.StreamRouter.createRouter().resolve(curStation);
+                        const { url } = window.StreamRouter.createRouter({ debug: true }).resolve(curStation);
                         curUrl = url;
                     }
                     if (curUrl && !curUrl.startsWith('exoplayer://')) {

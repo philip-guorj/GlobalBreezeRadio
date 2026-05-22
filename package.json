@@ -4,6 +4,7 @@
   "description": "寰宇听风 - 全球网络电台 PWA",
   "main": "proxy-server/proxy-server.js",
   "scripts": {
+    "dev": "node dev-server.js 8080",
     "start": "node proxy-server/proxy-server.js",
     "test": "curl http://localhost:3000/health",
     "bump": "cd android && node bump-version.js",
