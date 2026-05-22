@@ -537,28 +537,12 @@
         
         isUsingExoPlayer = false;
         const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
-        if (!actualUrl) {
-            console.error('[Play] audioUrl 为空，无法播放');
-            playStation.isLoading = false;
-            return;
-        }
         initAudioContext();
-
-        // 关键：在设置新 src 前，先重置 audio 元素
-        // 用 removeAttribute('src') + load() 来 abort 前一个 pending 的 play()
-        // 注意：不能调用 audio.pause()，因为会打断正在进行中的 play() 并抛出 AbortError
-        // 参考：https://goo.gl/LdLk22
-        if (!audio.paused || audio.src) {
-            audio.removeAttribute('src');
-            audio.load();  // 完全重置 media element，abort 任何 pending 的 play promise
-        }
-
-        // 清理旧 HLS 实例
-        if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
-
-        // HLS (.m3u8) 流：使用 HLS.js 加载
-        const isHls = actualUrl.includes('.m3u8');
+        
+        // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
+        const isHls = actualUrl.endsWith('.m3u8');
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
+            if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
             const hls = new Hls();
             hls.loadSource(actualUrl);
             hls.attachMedia(audio);
@@ -569,91 +553,61 @@
                     markStationInvalidIcon(index);
                 }
             });
-            // HLS.js 会自动触发 play()，不需要手动调用
         } else {
             audio.src = actualUrl;
-            audio.load();
         }
+        audio.load();
 
-        // 非 HLS 需要手动 play()
-        if (!isHls || typeof Hls === 'undefined' || !Hls.isSupported()) {
-            audio.play().then(() => {
-                // 同步设置 UI 状态
-                startMarquee(station.name);
-                const playIcon = document.getElementById('playIcon');
-                playIcon.classList.remove('paused');
-                playIcon.classList.add('playing');
-                updatePlayerFavoriteBtn();
-                markStationConnected(station);
-                updateStationHighlight();
-                startVisualization();
-                playStation.isLoading = false;
-            }).catch(err => {
-                // AbortError 是预期行为（切换电台时 play() 被 abort），不报错
-                if (err.name === 'AbortError') {
-                    playStation.isLoading = false;
-                    return;
-                }
-                console.error('播放失败:', err);
-                currentStationIndex = -1;
-                updateStationHighlight();
-                markStationInvalidIcon(index);
-                playStation.isLoading = false;
-            });
-        } else {
-            // HLS：监听 playing 事件来设置 UI
-            audio.addEventListener('playing', function onPlaying() {
-                audio.removeEventListener('playing', onPlaying);
-                startMarquee(station.name);
-                const playIcon = document.getElementById('playIcon');
-                playIcon.classList.remove('paused');
-                playIcon.classList.add('playing');
-                updatePlayerFavoriteBtn();
-                markStationConnected(station);
-                updateStationHighlight();
-                startVisualization();
-                playStation.isLoading = false;
-            });
-            audio.addEventListener('error', function onError() {
-                audio.removeEventListener('error', onError);
-                console.error('HLS 播放失败');
-                currentStationIndex = -1;
-                updateStationHighlight();
-                markStationInvalidIcon(index);
-                playStation.isLoading = false;
-            });
-        }
+        audio.play().then(() => {
+            // currentStationIndex 已在前面同步设置
+            startMarquee(station.name);
+            const playIcon = document.getElementById('playIcon');
+            playIcon.classList.remove('paused');
+            playIcon.classList.add('playing');
+            updatePlayerFavoriteBtn();
+            markStationConnected(station);
+            updateStationHighlight();
+            startVisualization();
+        }).catch(err => {
+            console.error('播放失败:', err);
+            currentStationIndex = -1;
+            updateStationHighlight();
+            markStationInvalidIcon(index);
+        });
 
-        // ----- stall 检测：音频卡住时自动重连 -----
-        // 每 10 秒检查 currentTime 是否推进，30 秒不动则重播当前电台
-        // 注意：不使用 audio.src 重播（HLS 模式下 audio.src 为空），直接调用 playStation()
+        // ----- stall 检测：缓存播完卡住时自动重连 -----
+        // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
         if (audio._stallMonitor) clearInterval(audio._stallMonitor);
         let lastTime = audio.currentTime;
         let stallCount = 0;
-        const stallIntervalMs = 10000;  // 每 10 秒检查一次
-        const stallThreshold = 3;        // 3 次 = 30 秒不动则重播
         audio._stallMonitor = setInterval(() => {
-            if (audio.paused || audio.ended) {
+            if (audio.paused || audio.ended || !audio.src) {
                 stallCount = 0;
                 return;
             }
             const ct = audio.currentTime;
-            if (Math.abs(ct - lastTime) < 0.5) {
+            if (Math.abs(ct - lastTime) < 0.1) {
                 stallCount++;
-                if (stallCount >= stallThreshold) {
-                    // 确认当前电台索引仍然有效，避免切换到其他电台后误触发
-                    const curIdx = currentStationIndex;
-                    if (curIdx >= 0 && curIdx < stations.length) {
-                        console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重播', stations[curIdx].name);
-                        stallCount = 0;
-                        playStation(curIdx);
+                if (stallCount >= 3) {  // 15+ 秒没变化
+                    console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
+                    stallCount = 0;
+                    const curStation = stations[currentStationIndex];
+                    let curUrl = audio.src;
+                    if (curStation) {
+                        const { url } = window.StreamRouter.createRouter({ debug: true }).resolve(curStation);
+                        curUrl = url;
+                    }
+                    if (curUrl && !curUrl.startsWith('exoplayer://')) {
+                        audio.src = curUrl;
+                        audio.load();
+                        audio.play().catch(e => console.error('stall 重播失败:', e));
                     }
                 }
             } else {
                 stallCount = 0;
             }
             lastTime = ct;
-        }, stallIntervalMs);
+        }, 5000);
     }
 
     function togglePlay() {
