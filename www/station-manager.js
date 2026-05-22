@@ -544,11 +544,11 @@
         }
         initAudioContext();
 
-        // 关键：在设置新 src 前，先 abort 前一个 play request
-        // 否则浏览器会在设置新 src 时抛出 AbortError
+        // 关键：在设置新 src 前，先重置 audio 元素
+        // 用 removeAttribute('src') + load() 来 abort 前一个 pending 的 play()
+        // 注意：不能调用 audio.pause()，因为会打断正在进行中的 play() 并抛出 AbortError
         // 参考：https://goo.gl/LdLk22
         if (!audio.paused || audio.src) {
-            audio.pause();
             audio.removeAttribute('src');
             audio.load();  // 完全重置 media element，abort 任何 pending 的 play promise
         }
@@ -644,7 +644,10 @@
                     if (curUrl && !curUrl.startsWith('exoplayer://')) {
                         audio.src = curUrl;
                         audio.load();
-                        audio.play().catch(e => console.error('stall 重播失败:', e));
+                        audio.play().catch(e => {
+                            // AbortError 是预期行为（切换电台时 play() 被 abort），不需要报错
+                            if (e.name !== 'AbortError') console.error('stall 重播失败:', e);
+                        });
                     }
                 }
             } else {
