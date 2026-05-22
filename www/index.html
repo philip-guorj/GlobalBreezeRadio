@@ -20,7 +20,9 @@
     <script src="event-bus.js?v=3.1.4"></script>
     <script src="i18n-manager.js?v=3.1.4"></script>
     <script src="api-manager.js?v=3.1.4"></script>
-    <script src="audio-manager.js?v=3.1.6"></script>
+    <script src="audio-context.js?v=3.1.6"></script>
+    <script src="visualization.js?v=3.1.6"></script>
+    <script src="volume-stabilizer.js?v=3.1.6"></script>
     <script src="station-manager.js?v=3.1.6"></script>
     <script>
     </script>
@@ -1642,101 +1644,6 @@
                 audioContext.resume();
             }
         }
-
-        function startVisualization() {
-            if (visualizationRunning) return;
-            visualizationRunning = true;
-            updateGlow();
-        }
-
-        function stopVisualization() {
-            visualizationRunning = false;
-        }
-
-        function updateGlow() {
-            if (!visualizationRunning) return;
-
-            if (analyserNode && dataArray) {
-                analyserNode.getByteFrequencyData(dataArray);
-
-                let sum = 0;
-                for (let i = 0; i < bufferLength; i++) {
-                    sum += dataArray[i];
-                }
-                let average = sum / bufferLength;
-                let normalized = average / 255;
-
-                const icon = document.getElementById('playIcon');
-                if (icon) {
-                    icon.style.setProperty('--glow-size', (normalized * 40) + 'px');
-                    icon.style.setProperty('--glow-alpha-1', (0.5 + normalized * 0.5).toString());
-                    icon.style.setProperty('--glow-alpha-2', (0.3 + normalized * 0.7).toString());
-                    icon.style.setProperty('--glow-alpha-3', (0.1 + normalized * 0.4).toString());
-                }
-            }
-
-            requestAnimationFrame(updateGlow);
-        }
-        
-        // ============ 音量稳定功能 ============
-        function calculateRMS() {
-            if (!analyserNode || !timeDataArray) return -1;
-            
-            analyserNode.getFloatTimeDomainData(timeDataArray);
-            
-            let sum = 0;
-            let validSamples = 0;
-            for (let i = 0; i < bufferLength; i++) {
-                const sample = timeDataArray[i];
-                if (isNaN(sample)) continue;
-                sum += sample * sample;
-                validSamples++;
-            }
-            
-            if (validSamples === 0) return -1;
-            return Math.sqrt(sum / validSamples);
-        }
-        
-        function updateStabilization() {
-            if (!isStabilized) return;
-
-            const rms = calculateRMS();
-            if (rms < 0 || rms < SILENCE_THRESHOLD) return;
-
-            let targetGain = TARGET_RMS / (rms + 1e-10);
-            targetGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, targetGain));
-
-            smoothedGain += SMOOTH_FACTOR * (targetGain - smoothedGain);
-
-            // ExoPlayer 模式：只能用 setVolume()，只支持衰减（≤1.0）
-            if (isUsingExoPlayer && window.RadioPlayer) {
-                if (smoothedGain <= 1.0) {
-                    window.RadioPlayer.setVolume(smoothedGain * savedVolume);
-                } else {
-                    // 放大（>1.0）ExoPlayer 不支持，保持最大音量
-                    window.RadioPlayer.setVolume(savedVolume);
-                }
-                return;
-            }
-
-            // Web Audio 模式：使用 gainNode，支持放大和衰减
-            if (!analyserNode || !gainNode || !audioContext) return;
-            const finalGain = smoothedGain * savedVolume;
-            gainNode.gain.setTargetAtTime(finalGain, audioContext.currentTime, 0.1);
-        }
-        
-        function startStabilization() {
-            if (stabilizeInterval) clearInterval(stabilizeInterval);
-            stabilizeInterval = setInterval(updateStabilization, MEASURE_INTERVAL);
-        }
-        
-        function stopStabilization() {
-            if (stabilizeInterval) {
-                clearInterval(stabilizeInterval);
-                stabilizeInterval = null;
-            }
-        }
-        
 
         document.addEventListener('DOMContentLoaded', function() {
             // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
