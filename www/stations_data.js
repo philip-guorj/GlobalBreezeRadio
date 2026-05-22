@@ -23,8 +23,9 @@ const BUILTIN_STATIONS = [
     },
     {
         "name": "BBC World Service",
-        "url": "http://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
-        "url_resolved": "http://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+        "url": "http://a.files.bbci.co.uk/media/live/manifesto/audio/simulcast/hls/nonuk/sbr_low/ak/bbc_world_service.m3u8",
+        "url_resolved": "http://a.files.bbci.co.uk/media/live/manifesto/audio/simulcast/hls/nonuk/sbr_low/ak/bbc_world_service.m3u8",
+        "stream_type": "hls",
         "country": "The United Kingdom Of Great Britain And Northern Ireland",
         "countrycode": "GB",
         "language": "english",
