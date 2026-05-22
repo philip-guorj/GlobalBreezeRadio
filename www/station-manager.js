@@ -120,7 +120,9 @@
 
     async function loadStationsFromAPI() {
         try {
-            const url = `${getApiUrl()}/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true`;
+            const apiUrl = getApiUrl();
+            console.log('[loadStationsFromAPI] 使用 API 服务器:', apiUrl);
+            const url = `${apiUrl}/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true`;
             const response = await apiFetch(url, {}, 15000);
             
             if (!response.ok) {
