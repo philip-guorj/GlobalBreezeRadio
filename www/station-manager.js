@@ -569,6 +569,11 @@
             updateStationHighlight();
             startVisualization();
         }).catch(err => {
+            // AbortError 是切换电台时的正常行为（前一个 play() 被 abort），不报错、不标红
+            if (err.name === 'AbortError') {
+                playStation.isLoading = false;
+                return;
+            }
             console.error('播放失败:', err);
             currentStationIndex = -1;
             updateStationHighlight();
