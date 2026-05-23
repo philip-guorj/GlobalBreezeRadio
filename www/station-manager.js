@@ -397,15 +397,6 @@
         }).join('');
         
         listEl.innerHTML = html;
-        
-        // 加载更多按钮
-        if (showMoreButton) {
-            const moreBtn = document.createElement('button');
-            moreBtn.className = 'load-more-btn';
-            moreBtn.textContent = '加载更多电台';
-            moreBtn.onclick = window.loadMoreStations;
-            listEl.appendChild(moreBtn);
-        }
     }
 
     async function playStation(index) {

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -60,7 +60,26 @@
                     }
                 }, duration);
             }
-        };
+        };        <!-- 底部浮动操作栏 -->
+        <div class="bottom-action-bar" id="bottomActionBar">
+            <div class="bottom-bar-inner">
+                <div class="bottom-search-box">
+                    <span class="search-icon">🔍</span>
+                    <input 
+                        type="text" 
+                        class="bottom-search-input" 
+                        id="bottomSearchInput" 
+                        placeholder="搜索电台..."
+                        oninput="onBottomSearchInput()"
+                        onkeypress="if(event.key==='Enter') bottomSearchStations()"
+                    >
+                    <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
+                </div>
+                <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()">📻 更多</button>
+                <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
+            </div>
+        </div>
+
     </script>
     <style>
         * {
@@ -1374,7 +1393,100 @@
             color: #fff;
         }
 
-        /* ============ 确认弹窗 ============ */
+        /* ============ 底部浮动操作栏 ============ */
+        .bottom-action-bar {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 800px;
+            background: rgba(248,249,250,0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-top: 1px solid rgba(0,0,0,0.08);
+            box-shadow: 0 -2px 16px rgba(0,0,0,0.10);
+            z-index: 999;
+            padding: 7px 10px;
+            padding-bottom: max(7px, env(safe-area-inset-bottom));
+        }
+        .bottom-bar-inner {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .bottom-search-box {
+            flex: 1;
+            position: relative;
+        }
+        .bottom-search-input {
+            width: 100%;
+            height: 34px;
+            padding: 0 32px 0 34px;
+            border: 1.5px solid var(--gray-300);
+            border-radius: var(--radius-full);
+            font-size: 13px;
+            outline: none;
+            background: rgba(255,255,255,0.92);
+            transition: all 0.2s;
+        }
+        .bottom-search-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(75,127,179,0.13);
+        }
+        .bottom-search-box .search-icon {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 15px;
+            color: var(--gray-500);
+            pointer-events: none;
+        }
+        .bottom-search-box .search-clear {
+            position: absolute;
+            right: 7px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: var(--gray-300);
+            border: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--gray-700);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .bottom-search-box .search-clear:hover { background: var(--gray-400); }
+        .bottom-action-btn {
+            flex-shrink: 0;
+            height: 34px;
+            padding: 0 10px;
+            border: 1.5px solid var(--primary-light);
+            background: rgba(75,127,179,0.07);
+            color: var(--primary-dark);
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .bottom-action-btn:hover {
+            background: rgba(75,127,179,0.15);
+        }
+        .bottom-action-btn:active { transform: scale(0.95); }
+        .bottom-action-btn.hidden { display: none !important; }
+        .station-list-container {
+            padding-bottom: 62px;
+        }
         .br-confirm-overlay {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -1468,21 +1580,6 @@
 
         <!-- 搜索和筛选区域 -->
         <div class="search-filter-section">
-            <div class="search-row">
-                <div class="search-box">
-                    <span class="search-icon">🔍</span>
-                    <input 
-                        type="text" 
-                        class="search-input" 
-                        id="searchInput" 
-                        placeholder="搜索电台名称、国家或语言..."
-                        onkeypress="if(event.key==='Enter') searchStations()"
-                    >
-                    <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none;">✕</button>
-                </div>
-                <button class="manage-cache-btn" id="manageCacheBtn" onclick="toggleCacheManager()" title="管理缓存电台">💾</button>
-            </div>
-
             <div class="filters" id="filtersBar">
                 <button class="filter-btn" data-lang="favorites" id="favFilterBtn" onclick="filterByLanguage('favorites', this)">我的</button>
                 <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
@@ -1625,6 +1722,68 @@
         
         
 
-</script>
+        // ============ 底部搜索栏 JS ============
+        window.onBottomSearchInput = function() {
+            var clearBtn = document.getElementById('bottomSearchClearBtn');
+            if (clearBtn) clearBtn.style.display = (document.getElementById('bottomSearchInput').value) ? 'flex' : 'none';
+        };
+        window.bottomSearchStations = function() {
+            var q = (document.getElementById('bottomSearchInput').value || '').trim().toLowerCase();
+            currentSearchQuery = q;
+            var topInput = document.getElementById('searchInput');
+            if (topInput) topInput.value = q;
+            if (!q) { loadStations(); return; }
+            var filtered = stations.filter(function(s) {
+                return (s.name && s.name.toLowerCase().includes(q)) ||
+                       (s.country && s.country.toLowerCase().includes(q)) ||
+                       (s.language && s.language.toLowerCase().includes(q)) ||
+                       (s.tags && s.tags.toLowerCase().includes(q));
+            });
+            displayStations(filtered, false);
+            if (window.updateBottomBar) window.updateBottomBar();
+        };
+        window.bottomClearSearch = function() {
+            var input = document.getElementById('bottomSearchInput');
+            if (input) input.value = '';
+            window.onBottomSearchInput && window.onBottomSearchInput();
+            currentSearchQuery = '';
+            loadStations();
+        };
+        window.updateBottomBar = function() {
+            var btn = document.getElementById('bottomLoadMoreBtn');
+            if (!btn) return;
+            var show = (!currentSearchQuery) && (!currentLanguage || currentLanguage === 'all' || currentLanguage === '');
+            btn.classList.toggle('hidden', !show);
+        };
+        var _origDisplayStations = window.displayStations;
+        if (_origDisplayStations) {
+            window.displayStations = function() {
+                _origDisplayStations.apply(this, arguments);
+                if (window.updateBottomBar) window.updateBottomBar();
+            };
+        }
+
+    </script>
+<!-- 底部浮动操作栏 -->
+<div class="bottom-action-bar" id="bottomActionBar">
+    <div class="bottom-bar-inner">
+        <div class="bottom-search-box">
+            <span class="search-icon">🔍</span>
+            <input 
+                type="text" 
+                class="bottom-search-input" 
+                id="bottomSearchInput" 
+                placeholder="搜索电台..."
+                oninput="onBottomSearchInput()"
+                onkeypress="if(event.key==='Enter') bottomSearchStations()"
+            >
+            <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
+        </div>
+        <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()">📻 更多</button>
+        <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
+    </div>
+</div>
+
 </body>
 </html>
+
