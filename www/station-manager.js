@@ -1217,12 +1217,10 @@
             listEl.classList.add('card-view');
             if (listBtn) listBtn.classList.remove('active');
             if (cardBtn) cardBtn.classList.add('active');
-            if (toggleBtn) toggleBtn.textContent = '列表';  // 当前是卡片，点击切列表
         } else {
             listEl.classList.remove('card-view');
             if (listBtn) listBtn.classList.add('active');
             if (cardBtn) cardBtn.classList.remove('active');
-            if (toggleBtn) toggleBtn.textContent = '卡片';  // 当前是列表，点击切卡片
         }
 
         if (!silent) {
