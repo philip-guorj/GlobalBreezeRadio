@@ -925,27 +925,33 @@
     }
 
     function displayFavorites() {
+        console.log('[displayFavorites] 开始, favorites.length=', favorites.length);
         const section = document.getElementById('favoritesSection');
         const list = document.getElementById('favoritesList');
-        if (!section || !list) return;
+        console.log('[displayFavorites] section=', section, '| list=', list);
+        if (!section || !list) { console.warn('[displayFavorites] 元素缺失，退出'); return; }
 
         if (favorites.length === 0) {
             section.style.display = 'none';
             updateHeaderPlaceholder();
+            console.log('[displayFavorites] 收藏为空，隐藏');
             return;
         }
 
         section.style.display = 'block';
+        console.log('[displayFavorites] section.display=', section.style.display);
         updateHeaderPlaceholder();
 
         const playIconEl = document.getElementById('playIcon');
         const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
         const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
 
+        console.log('[displayFavorites] 开始渲染', favorites.length, '个收藏');
         list.innerHTML = favorites.map((station, i) => {
             const isPlaying = isReallyPlaying && currentStation && station &&
                 ((station.url && currentStation.url && station.url === currentStation.url) ||
                  (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
+            console.log('[displayFavorites] 渲染 #' + i, station.name);
             return '<div class="favorite-item' + (isPlaying ? ' playing' : '') + '"' +
                      ' data-fav-index="' + i + '"' +
                      ' onclick="playFavorite(' + i + ')"' +
@@ -954,10 +960,11 @@
                      ' ontouchend="cancelLongPress()"' +
                      ' ontouchmove="cancelLongPress()">' +
                     '<div class="favorite-item-content">' +
-                        '<div class="favorite-item-name" id="fav-name-' + i + '"><span>' + station.name + '</span></div>' +
+                        '<div class="favorite-item-name" id="fav-name-' + i + '"><span>' + (station.name || '未知') + '</span></div>' +
                     '</div>' +
                 '</div>';
         }).join('');
+        console.log('[displayFavorites] ✅ 渲染完成, innerHTML.length=', list.innerHTML.length);
     }
 
     // 直接显示收藏（供"我的"按钮调用，不走 filterByLanguage，避免 async 微任务延迟）
