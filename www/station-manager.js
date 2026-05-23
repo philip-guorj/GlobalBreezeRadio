@@ -348,12 +348,15 @@
     }
 
     function displayStations(stationList, showMoreButton = true, forceShow = false) {
-        // 切到主列表时，隐藏收藏区，并显示主列表
-        // 但当前是收藏模式时，不要隐藏收藏区
-        if (currentLanguage !== 'favorites') {
-            const favSection = document.getElementById('favoritesSection');
-            if (favSection) favSection.style.display = 'none';
+        // 只要收藏不为空，收藏栏始终显示；只有真正没有收藏时才允许隐藏
+        const favSection = document.getElementById('favoritesSection');
+        if (favSection && (!Array.isArray(favorites) || favorites.length === 0)) {
+            // 没有收藏，允许根据语言筛选隐藏
+            if (currentLanguage !== 'favorites') {
+                favSection.style.display = 'none';
+            }
         }
+        // 有收藏时，上面不会隐藏，下面 displayFavorites() 会确保 display:block
         const listEl = document.getElementById('stationList');
         if (listEl) listEl.style.display = '';  // 恢复显示（重置为默认 block）
         
