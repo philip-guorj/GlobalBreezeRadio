@@ -978,19 +978,96 @@
         }).join('');
     }
 
-    // 直接显示收藏（供"我的"按钮调用，不走 filterByLanguage，避免 async 微任务延迟）
+    // "我的"按钮：在主列表区域渲染完整收藏列表
     function showFavorites(btn) {
         console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
         currentLanguage = 'favorites';
-        // 切到收藏时，隐藏主列表
-        const listEl = document.getElementById('stationList');
-        if (listEl) listEl.style.display = 'none';
 
+        // 更新筛选按钮 active 状态
         document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
         if (btn) btn.classList.add('active');
-        if (typeof displayFavorites === 'function') displayFavorites();
+
+        // 在主列表区域渲染收藏列表
+        displayFavoritesList();
     }
     window.showFavorites = showFavorites;
+
+    // 在主列表区域渲染完整收藏列表（类似 displayStations 的效果）
+    function displayFavoritesList() {
+        const listEl = document.getElementById('stationList');
+        if (!listEl) return;
+
+        if (!Array.isArray(favorites) || favorites.length === 0) {
+            listEl.innerHTML = '<div class="empty-hint" style="text-align:center;padding:24px;color:#888;">还没有收藏电台，长按电台可添加收藏</div>';
+            return;
+        }
+
+        const playIconEl = document.getElementById('playIcon');
+        const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
+        let currentStation = null;
+        try {
+            if (currentStationIndex >= 0 && Array.isArray(stations) && currentStationIndex < stations.length) {
+                currentStation = stations[currentStationIndex];
+            }
+        } catch(e) {}
+
+        // 为每个收藏电台找到在 stations 数组中的索引（用于 playFavorite）
+        const html = favorites.map((station, favIndex) => {
+            const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+            const sCountry = (station.country || '').replace(/'/g, '&#39;');
+            const flag = sCountry ? (station.countrycode || '').toUpperCase() : '';
+            const sLanguage = (station.language || '').replace(/'/g, '&#39;');
+
+            const isPlaying = isReallyPlaying && currentStation && station &&
+                ((station.url && currentStation.url && station.url === currentStation.url) ||
+                 (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
+
+            const isFavorited = true;  // 当然是收藏了的
+
+            const clicksFormatted = typeof formatClicks === 'function' ? formatClicks(station.clickcount) : '';
+            const tagsText = (station.tags || '').replace(/,/g, ', ');
+            const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
+            const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
+            const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
+
+            return `
+            <div class="station-item${isPlaying ? ' playing' : ''}"
+                 data-fav-index="${favIndex}"
+                 onclick="playFavorite(${favIndex})"
+                 oncontextmenu="event.preventDefault(); removeFavorite(${favIndex})"
+                 ontouchstart="startLongPress(${favIndex}, event)"
+                 ontouchend="cancelLongPress()"
+                 ontouchmove="cancelLongPress()">
+                <div class="station-icon">
+                    ${isValidFavicon(station.favicon)
+                        ? '<img src="' + station.favicon + '" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'
+                        : '<img src="app-icon.png" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'}
+                </div>
+                <div class="station-info">
+                    <div class="station-name-row">
+                        <span class="station-name">${sName}</span>
+                        ${clicksFormatted ? '<span class="station-heat">🔥' + clicksFormatted + '</span>' : ''}
+                        ${tagsText ? '<span class="station-tags">' + tagsText + '</span>' : ''}
+                    </div>
+                    <div class="station-meta">
+                        ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
+                        ${sLanguage ? '<span class="meta-lang">🌐 ' + sLanguage + '</span>' : ''}
+                        ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
+                    </div>
+                </div>
+                <button class="favorite-btn is-favorite"
+                        onclick="event.stopPropagation(); removeFavorite(${favIndex})"
+                        title="取消收藏">
+                    ★
+                </button>
+            </div>
+            `;
+        }).join('');
+
+        listEl.innerHTML = html;
+        updateHeaderPlaceholder();
+    }
+    window.displayFavoritesList = displayFavoritesList;
 
     function playFavorite(favIndex) {
         hasShownError = false;
