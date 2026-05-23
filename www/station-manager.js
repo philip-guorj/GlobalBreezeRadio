@@ -1410,7 +1410,7 @@
     async function filterByLanguage(lang, btn) {
         console.log('[filterByLanguage] 被调用, lang:', lang, '| stations.length:', stations.length);
         currentLanguage = lang;
-        currentOffset = 0;  // 切换语言时重置分页偏移
+        currentOffset = 0;
         // 更新所有筛选按钮的 active 状态
         document.querySelectorAll('.filter-btn').forEach(function(b) {
             b.classList.remove('active');
@@ -1425,12 +1425,24 @@
                 displayStations(stations);
             }
         } else if (lang === 'favorites') {
-            // 显示收藏
+            // 显示收藏（纯本地，应即时响应）
             if (typeof displayFavorites === 'function') displayFavorites();
         } else {
-            // 调用 API 拉取该语言的电台（服务端 language 过滤已修复为 ILIKE 模糊匹配）
-            console.log('[filterByLanguage] 调用 loadStationsFromAPI(), currentLanguage:', currentLanguage);
-            await loadStationsFromAPI(false);
+            // 先本地过滤（即时显示，不等待 API）
+            const langLower = lang.toLowerCase();
+            const localMatches = stations.filter(s => {
+                const stationLang = (s.language || '').toLowerCase();
+                return stationLang.includes(langLower);
+            });
+            if (localMatches.length > 0) {
+                console.log('[filterByLanguage] 本地匹配', localMatches.length, '个，先显示');
+                displayStations(localMatches);
+            }
+            // 后台加载更多（不 await，不阻塞 UI）
+            console.log('[filterByLanguage] 后台加载语言:', lang);
+            loadStationsFromAPI(false).catch(err => {
+                console.warn('[filterByLanguage] 后台加载失败:', err);
+            });
         }
 
         // 提升语言到 UI 显示位（排除全部/收藏）
