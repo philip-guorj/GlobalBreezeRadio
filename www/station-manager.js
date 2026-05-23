@@ -60,7 +60,10 @@
         }
         
         // 后台拉取服务器 top100，失败则保留内置列表
-        fetchTop100();
+        fetchTop100().then(function() {
+            // stations 加载完成后，补全旧收藏数据
+            if (typeof enrichFavorites === 'function') enrichFavorites();
+        });
     }
 
     function getBackupStations() {
@@ -282,6 +285,8 @@
         } catch (e) {
             console.warn('[fetchTop100] 拉取失败，使用内置列表:', e.message);
         }
+        // stations 加载完成后，补全旧收藏数据（如果尚未补全）
+        if (typeof enrichFavorites === 'function') enrichFavorites();
     }
 
     // ============ 加载更多电台（分页）============
@@ -894,13 +899,9 @@
         if (existingIndex !== -1) {
             favorites.splice(existingIndex, 1);
         } else {
-            favorites.unshift({
-                name: station.name,
-                url: station.url,
-                url_resolved: station.url_resolved,
-                country: station.country,
-                language: station.language
-            });
+            // 保存完整 station 对象，确保 displayFavoritesList 能渲染所有字段
+            const stationClone = Object.assign({}, station);
+            favorites.unshift(stationClone);
         }
         
         saveFavorites();
@@ -919,13 +920,9 @@
         if (existingIndex !== -1) {
             favorites.splice(existingIndex, 1);
         } else {
-            favorites.unshift({
-                name: station.name,
-                url: station.url,
-                url_resolved: station.url_resolved,
-                country: station.country,
-                language: station.language
-            });
+            // 保存完整 station 对象，确保 displayFavoritesList 能渲染所有字段
+            const stationClone = Object.assign({}, station);
+            favorites.unshift(stationClone);
         }
         
         saveFavorites();
@@ -1286,6 +1283,8 @@
             const saved = localStorage.getItem('radioFavorites');
             if (saved) {
                 favorites = JSON.parse(saved);
+                // 旧收藏缺少字段时，从 stations 数组查找补全
+                enrichFavorites();
                 displayFavorites();
             }
         } catch (e) {
@@ -1293,6 +1292,32 @@
             try { localStorage.removeItem('radioFavorites'); } catch(ex) {}
         }
     }
+
+    // 用 stations 数组的完整数据补全旧收藏（缺少 favicon/clickcount 等字段的）
+    function enrichFavorites() {
+        if (!Array.isArray(favorites) || favorites.length === 0 || !Array.isArray(stations)) return;
+        let changed = false;
+        favorites.forEach(function(fav, i) {
+            // 检测旧格式：缺少关键字段即认为不完整
+            if (!fav.favicon && !fav.countrycode && !fav.clickcount && !fav.codec) {
+                const full = stations.find(function(s) {
+                    return s && ((s.url && s.url === fav.url) || (s.url_resolved && s.url_resolved === fav.url_resolved));
+                });
+                if (full) {
+                    // 保留旧收藏的 url/url_resolved，其余字段用完整数据覆盖
+                    const url = fav.url, url_resolved = fav.url_resolved;
+                    Object.assign(fav, full, { url: url, url_resolved: url_resolved });
+                    changed = true;
+                    console.log('[enrichFavorites] 补全收藏:', fav.name);
+                }
+            }
+        });
+        if (changed) {
+            saveFavorites();
+            console.log('[enrichFavorites] 收藏数据已补全并保存');
+        }
+    }
+    window.enrichFavorites = enrichFavorites;
 
     function saveVolumeSettings() {
         const settings = {
