@@ -521,7 +521,7 @@
         initAudioContext();
         
         // HLS (.m3u8) 流：使用 HLS.js 加载，Chrome 原生不支持
-        const isHls = actualUrl.endsWith('.m3u8');
+        const isHls = /\.m3u8(\?|$)/i.test(actualUrl);
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
             if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
             const hls = new Hls();
@@ -959,7 +959,7 @@
             let proxy = station.proxy || 'auto';
             
             // HLS m3u8 流含相对路径索引，走代理会路径断裂，强制直连
-            if (url.endsWith('.m3u8')) {
+            if (/\.m3u8(\?|$)/i.test(url)) {
                 proxy = 'direct';
             }
             
@@ -972,7 +972,7 @@
         
         // Web 端：统一走腾讯云代理
         // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
-        if (url.endsWith('.m3u8')) {
+        if (/\.m3u8(\?|$)/i.test(url)) {
             return url.replace(/^http:\/\//, 'https://');
         }
         // 国内电台直连，境外走腾讯云代理

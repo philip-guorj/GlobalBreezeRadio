@@ -92,7 +92,7 @@ const IcecastHandler = {
     const type = station.stream_type || '';
     if (type === 'icecast') return true;
     const url = station.url || '';
-    return /:\d{4,5}\//.test(url) && !url.endsWith('.m3u8');
+    return /:\d{4,5}\//.test(url) && !/\.m3u8(\?|$)/i.test(url);
   },
   resolve(station, config) {
     const url = station.url_resolved || station.url;

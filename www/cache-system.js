@@ -415,7 +415,7 @@ async function startCaching(station, index, durationMs) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
 
         const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        const isHLS = contentType.includes('mpegurl') || contentType.includes('vnd.apple') || (audioUrl || '').endsWith('.m3u8');
+        const isHLS = contentType.includes('mpegurl') || contentType.includes('vnd.apple') || /\.m3u8(\?|$)/i.test(audioUrl || '');
         if (isHLS) {
             clearTimeout(timeoutId);
             const playlistText = await response.text();
@@ -549,7 +549,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         }
     }
 
-    const validSegments = segments.filter(s => !s.url.endsWith('.m3u8'));
+    const validSegments = segments.filter(s => !/\.m3u8(\?|$)/i.test(s.url));
     if (validSegments.length === 0 && segments.length > 0) {
         console.log(`🔄 HLS 分段均为子列表，递归: ${segments[0].url}`);
         try {
