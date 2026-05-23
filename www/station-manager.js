@@ -124,6 +124,9 @@
         ];
     }
 
+    // 防并发：语言筛选和"更多"共享一个锁
+    let _isLangLoading = false;
+
     async function loadStationsFromAPI(isLoadMore = false) {
         try {
             if (!isLoadMore) currentOffset = 0;
@@ -131,16 +134,22 @@
             
             // 语言筛选模式：循环拉取，直到凑够 20 个匹配的电台
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
+                // 防并发：如果正在加载，跳过
+                if (_isLangLoading) {
+                    console.log('[loadStationsFromAPI] 语言加载中，跳过重复请求');
+                    return;
+                }
+                _isLangLoading = true;
+
                 const langLower = currentLanguage.toLowerCase();
                 const collected = [];
-                let apiOffset = 0;
+                let apiOffset = currentOffset; // 从全局偏移继续，不写死 0
                 const TARGET = 20;
                 let attempts = 0;
                 const MAX_ATTEMPTS = 10;
                 
                 while (collected.length < TARGET && attempts < MAX_ATTEMPTS && apiOffset < 2000) {
                     attempts++;
-                    // 传 language 参数给 API，让服务端先做过滤（已修复 ILIKE 模糊匹配）
                     let url = apiBase + '/stations?limit=100&offset=' + apiOffset + '&rand=1&language=' + encodeURIComponent(currentLanguage);
                     console.log('[loadStationsFromAPI] 语言筛选拉取 #' + attempts + ' offset=' + apiOffset);
                     try {
@@ -179,17 +188,16 @@
                     } else {
                         stations = collected;
                     }
-                    currentOffset = apiOffset;
+                    currentOffset = apiOffset; // 正确更新偏移
                     displayStations(stations, true);
                 }
+                _isLangLoading = false;
                 return;
             }
             
             // 非语言筛选：原有逻辑
             let url;
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
-                // 语言筛选：用随机排序，避免每次都返回相同的热门电台
-                // （热门电台已在 builtin 列表中，去重后无法新增）
                 url = apiBase + '/stations?limit=100&rand=1&language=' + encodeURIComponent(currentLanguage);
             } else {
                 url = apiBase + '/stations?limit=100&offset=' + currentOffset + '&sort=clickcount&order=desc';
@@ -1447,9 +1455,9 @@
                 console.log('[filterByLanguage] 本地匹配', localMatches.length, '个，先显示');
                 displayStations(localMatches);
             }
-            // 后台加载更多（不 await，不阻塞 UI）
+            // 后台加载更多（追加模式，不覆盖本地结果）
             console.log('[filterByLanguage] 后台加载语言:', lang);
-            loadStationsFromAPI(false).catch(err => {
+            loadStationsFromAPI(true).catch(err => {
                 console.warn('[filterByLanguage] 后台加载失败:', err);
             });
         }
