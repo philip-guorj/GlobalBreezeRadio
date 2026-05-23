@@ -673,7 +673,9 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (totalSegmentDuration * 1000 >= durationMs) break;
     }
 
-    console.log(`🎬 HLS 下载: ${station.name}, 共 ${validSegments.length} 段可用, 已有 ${(totalSegmentDuration/60).toFixed(1)} 分钟, 目标 ${(durationMs/60000).toFixed(0)} 分钟`);
+    // 安全上限：最多下载目标段数的 3 倍（防止直播流无限下载）
+    const maxSegments = Math.max(targetSegments.length * 3, Math.ceil(durationMs / 10000) * 3);
+    console.log(`🎬 HLS 下载: ${station.name}, 目标 ${targetSegments.length} 段, 安全上限 ${maxSegments} 段`);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), durationMs + 30000);
@@ -686,8 +688,12 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
 
     cachingStations[id] = { controller, index, chunks };
 
+    // 使用 targetSegments 限制最多下载段数，避免直播流无限下载
+    let downloadedCount = 0;
+    const maxTargetSegments = Math.max(targetSegments.length, Math.ceil(durationMs / 10000) * 2);
+
     try {
-        while (accumulatedDuration * 1000 < durationMs) {
+        while (accumulatedDuration * 1000 < durationMs && downloadedCount < maxTargetSegments) {
             if (controller.signal.aborted) break;
 
             let currentPlaylist = playlistText;
@@ -719,6 +725,11 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             }
 
             let newSegments = 0;
+            // 安全上限检查
+            if (chunks.length >= maxSegments) {
+                console.warn(`HLS 下载达到安全上限 ${maxSegments} 段，强制停止`);
+                break;
+            }
             for (let i = 0; i < currSegments.length; i++) {
                 if (controller.signal.aborted) break;
                 const seg = currSegments[i];
@@ -732,6 +743,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
                     chunks.push(segBlob);
                     accumulatedDuration += seg.duration;
                     newSegments++;
+                    downloadedCount++;
                 } catch (e) {
                     if (e.name === 'AbortError') break;
                     console.warn(`分段下载跳过: ${seg.url.substring(0,60)}`);
@@ -739,6 +751,11 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             }
 
             const pct = Math.min(99, Math.round((accumulatedDuration * 1000 / durationMs) * 100));
+            // 已达目标时长，强制退出
+            if (accumulatedDuration * 1000 >= durationMs) {
+                console.log(`✅ HLS 下载已达目标时长，停止`);
+                break;
+            }
             updateCacheProgressHLS(index, pct, chunks.length, Math.ceil(durationMs / 10000));
 
             if (newSegments === 0 && accumulatedDuration * 1000 < durationMs) {
