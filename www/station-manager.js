@@ -46,11 +46,13 @@
             if (typeof BUILTIN_STATIONS !== 'undefined' && BUILTIN_STATIONS.length > 0) {
                 stations = BUILTIN_STATIONS;
                 displayStations(stations, false);
+                updateHeaderPlaceholder();
                 console.log('已显示内置电台（' + stations.length + '个），后台尝试连接 API...');
             } else {
                 // 降级：使用备份的5个电台
                 stations = getBackupStations();
                 displayStations(stations, true, true);
+                updateHeaderPlaceholder();
                 console.log('已显示备用电台，后台尝试连接 API...');
             }
         } catch (e) {
@@ -433,6 +435,7 @@
         }).join('');
         
         listEl.innerHTML = html;
+        updateHeaderPlaceholder();
     }
 
     // ============================================================
