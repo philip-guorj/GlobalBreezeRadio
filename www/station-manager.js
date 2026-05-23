@@ -336,6 +336,7 @@
         /slowturk\.com\.tr/i,       // 404
         /assets\.blupoint\.io/i,     // 404
         /lxmi\.org/i,                // 经常失效
+        /_next\/image/i,             // Next.js 图片优化 API，返回 400
     ];
 
     function isValidFavicon(url) {
@@ -348,8 +349,11 @@
 
     function displayStations(stationList, showMoreButton = true, forceShow = false) {
         // 切到主列表时，隐藏收藏区，并显示主列表
-        const favSection = document.getElementById('favoritesSection');
-        if (favSection) favSection.style.display = 'none';
+        // 但当前是收藏模式时，不要隐藏收藏区
+        if (currentLanguage !== 'favorites') {
+            const favSection = document.getElementById('favoritesSection');
+            if (favSection) favSection.style.display = 'none';
+        }
         const listEl = document.getElementById('stationList');
         if (listEl) listEl.style.display = '';  // 恢复显示（重置为默认 block）
         
