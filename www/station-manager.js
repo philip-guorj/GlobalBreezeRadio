@@ -1175,7 +1175,12 @@
             favorites.splice(index, 1);
             saveFavorites();
             displayFavorites();
-            displayStations(stations);
+            // 如果当前在收藏页面，刷新收藏列表；否则刷新主列表
+            if (currentLanguage === 'favorites') {
+                displayFavoritesList();
+            } else {
+                displayStations(stations);
+            }
         }
     }
 
