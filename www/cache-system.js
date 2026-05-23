@@ -263,17 +263,6 @@ function showCachePicker(event, index) {
                     <div class="desc">约 30-60 MB</div>
                 </div>
             </div>
-            <div style="color:#999;font-size:12px;margin-bottom:8px;margin-top:12px;">开始时间</div>
-            <div class="cache-delay-options">
-                <div class="cache-delay-option selected" data-delay="0">马上开始</div>
-                <div class="cache-delay-option" data-delay="3600000">1 小时后</div>
-                <div class="cache-delay-option" data-delay="7200000">2 小时后</div>
-                <div class="cache-delay-option" data-delay="10800000">3 小时后</div>
-                <div class="cache-delay-option" data-delay="14400000">4 小时后</div>
-                <div class="cache-delay-option" data-delay="21600000">6 小时后</div>
-                <div class="cache-delay-option" data-delay="43200000">12 小时后</div>
-                <div class="cache-delay-option" data-delay="86400000">24 小时后</div>
-            </div>
             <button class="cache-confirm-btn">开始下载</button>
             <button class="cache-cancel-btn">取消</button>
         </div>
@@ -281,7 +270,6 @@ function showCachePicker(event, index) {
     document.body.appendChild(overlay);
 
     var selectedDuration = 900000;  // 默认 15 分钟
-    var selectedDelay = 0;         // 默认马上开始
 
     overlay.querySelectorAll('.cache-option').forEach(function(el) {
         el.onclick = function() {
@@ -293,17 +281,9 @@ function showCachePicker(event, index) {
     // 默认选中第一个时长
     overlay.querySelector('.cache-option').classList.add('selected');
 
-    overlay.querySelectorAll('.cache-delay-option').forEach(function(el) {
-        el.onclick = function() {
-            overlay.querySelectorAll('.cache-delay-option').forEach(function(o) { o.classList.remove('selected'); });
-            el.classList.add('selected');
-            selectedDelay = parseInt(el.dataset.delay);
-        };
-    });
-
     overlay.querySelector('.cache-confirm-btn').onclick = function() {
         overlay.remove();
-        scheduleCaching(station, index, selectedDuration, selectedDelay);
+        startCaching(station, index, selectedDuration);
     };
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
 }
@@ -357,33 +337,6 @@ function showCachedStationMenu(event, station, index) {
     };
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
 }
-
-// ============ 下载调度（支持预约） ============
-
-var _scheduledDownloads = {};  // { stationId: timeoutId }
-
-function scheduleCaching(station, index, durationMs, delayMs) {
-    var id = stationId(station);
-    if (delayMs > 0) {
-        // 预约模式
-        var delayText = formatDelay(delayMs);
-        showStatusMsg('⏰ 已预约「' + (station.name || '未知电台') + '」' + delayText + '后开始下载');
-        var tid = setTimeout(function() {
-            delete _scheduledDownloads[id];
-            startCaching(station, index, durationMs);
-        }, delayMs);
-        _scheduledDownloads[id] = tid;
-    } else {
-        startCaching(station, index, durationMs);
-    }
-}
-
-function formatDelay(ms) {
-    var h = Math.round(ms / 3600000);
-    if (h < 1) return '';
-    return h + ' 小时';
-}
-
 // ============ 下载引擎 ============
 
 async function startCaching(station, index, durationMs) {
