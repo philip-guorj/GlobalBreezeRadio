@@ -18,8 +18,8 @@ function initLanguageButtons() {
 }
 
 function renderLanguageSlots() {
-    var slot1 = document.getElementById('langSlot1');
-    var slot2 = document.getElementById('langSlot2');
+    var slot1 = document.getElementById('langSlot1') || document.getElementById('bottomLangSlot1');
+    var slot2 = document.getElementById('langSlot2') || document.getElementById('bottomLangSlot2');
     var allLangNames = {
         chinese:'中文', english:'英文', japanese:'日语', korean:'韩语', french:'法语',
         german:'德语', russian:'俄语', spanish:'西班牙语', portuguese:'葡萄牙语',
@@ -30,14 +30,13 @@ function renderLanguageSlots() {
         var btn = document.querySelector('.filter-btn[data-lang="' + lang + '"]');
         return btn && btn.classList.contains('active');
     };
-    if (slot1) {
-        var l1 = visibleLanguages[0] || 'chinese';
-        slot1.innerHTML = '<button class="filter-btn' + (isActive(l1) ? ' active' : '') + '" data-lang="' + l1 + '" onclick="filterByLanguage(\'' + l1 + '\', this)">' + allLangNames[l1] + '</button>';
-    }
-    if (slot2) {
-        var l2 = visibleLanguages[1] || 'english';
-        slot2.innerHTML = '<button class="filter-btn' + (isActive(l2) ? ' active' : '') + '" data-lang="' + l2 + '" onclick="filterByLanguage(\'' + l2 + '\', this)">' + allLangNames[l2] + '</button>';
-    }
+    var makeBtn = function(lang) {
+        var name = allLangNames[lang] || lang;
+        var cls = 'filter-btn' + (isActive(lang) ? ' active' : '');
+        return '<button class="' + cls + '" data-lang="' + lang + '" onclick="filterByLanguage(\'' + lang + '\', this)">' + name + '</button>';
+    };
+    if (slot1) slot1.innerHTML = makeBtn(visibleLanguages[0] || 'chinese');
+    if (slot2) slot2.innerHTML = makeBtn(visibleLanguages[1] || 'english');
 }
 
 function promoteLanguage(lang) {
@@ -52,28 +51,26 @@ function promoteLanguage(lang) {
 // ============ 切换筛选按钮溢出菜单 ============
 
 function toggleFilterOverflow() {
-    const menu = document.getElementById('filterOverflowMenu');
-    const btn = document.getElementById('filterOverflowBtn');
-    if (!menu || !btn) return;
+    // 同时支持顶部（已移除）和底部弹出菜单
+    var menu = document.getElementById('filterOverflowMenu') || document.getElementById('bottomFilterOverflowMenu');
+    var btn = document.getElementById('filterOverflowBtn') || document.getElementById('bottomFilterOverflowBtn');
+    if (!menu) return;
 
     if (menu.classList.contains('show')) {
         menu.classList.remove('show');
     } else {
-        const rect = btn.getBoundingClientRect();
-        let left = rect.left;
-        let top = rect.bottom + 5;
-
-        menu.style.left = left + 'px';
-        menu.style.top = top + 'px';
+        if (btn) {
+            var rect = btn.getBoundingClientRect();
+            menu.style.left = rect.left + 'px';
+            menu.style.top = (rect.bottom + 5) + 'px';
+        }
         menu.classList.add('show');
     }
 }
 
 function closeFilterOverflow() {
-    const menu = document.getElementById('filterOverflowMenu');
-    if (menu) {
-        menu.classList.remove('show');
-    }
+    var menu = document.getElementById('filterOverflowMenu') || document.getElementById('bottomFilterOverflowMenu');
+    if (menu) menu.classList.remove('show');
 }
 
 console.log('[ui-manager.js] 已加载');
