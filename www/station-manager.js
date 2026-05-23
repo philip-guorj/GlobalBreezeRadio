@@ -57,7 +57,8 @@
             console.error('加载备用电台失败:', e);
         }
         
-        loadStationsFromAPI();
+        // 后台拉取服务器 top100，失败则保留内置列表
+        fetchTop100();
     }
 
     function getBackupStations() {
@@ -174,6 +175,29 @@
                 statusEl.style.color = '#e65100';
                 statusEl.innerHTML = '⚠️ 无法连接电台服务器（' + error.message + '），当前显示备用电台。<button onclick="loadStationsFromAPI()" style="margin-left:8px;padding:4px 12px;border:none;border-radius:6px;background:#e65100;color:white;cursor:pointer;">重试</button>';
             }
+        }
+    }
+
+
+    // ============ 拉取服务器 top100（启动时调用）============
+    async function fetchTop100() {
+        try {
+            const apiBase = getApiUrl();
+            const url = apiBase + '/stations/top100';
+            console.log('[fetchTop100] 请求:', url);
+            const response = await apiFetch(url, {}, 15000);
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const json = await response.json();
+            const top100 = json.data || json;
+            if (top100.length > 0) {
+                stations = top100;
+                displayStations(stations, false);
+                console.log('[fetchTop100] ✅ 已更新本地列表（' + top100.length + '个）');
+                const statusEl = document.getElementById('statusMessage');
+                if (statusEl) statusEl.style.display = 'none';
+            }
+        } catch (e) {
+            console.warn('[fetchTop100] 拉取失败，使用内置列表:', e.message);
         }
     }
 

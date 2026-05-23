@@ -359,6 +359,29 @@ def top_stations(
         conn.close()
 
 
+@app.get("/api/v1/stations/top100")
+def top100():
+    """每日0点由 cron 更新，返回点击率前100电台（静态文件）"""
+    from pathlib import Path
+    import json
+    fp = Path(__file__).parent / "static" / "top100.json"
+    if fp.exists():
+        return json.loads(fp.read_text(encoding="utf-8"))
+    # 降级：直接查数据库
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT * FROM stations ORDER BY clickcount DESC, "
+                "CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
+                "LIMIT 100"
+            )
+            rows = cur.fetchall()
+        return {"count": len(rows), "data": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
 @app.get("/api/v1/stations/{station_id}")
 def get_station(station_id: int):
     """电台详情"""
