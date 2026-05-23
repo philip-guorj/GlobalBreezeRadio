@@ -19,6 +19,7 @@
     let invalidStations = [];
     let currentLanguage = 'all';
     let currentSearchQuery = '';
+    let searchOffset = 0;
     let favorites = [];
     let favPageSize = 20;
     let favDisplayCount = 20;
@@ -180,8 +181,13 @@
 
     // ============ 加载更多电台（分页）============
     window.loadMoreStations = async function() {
-        console.log('[loadMoreStations] 加载更多电台，offset=' + currentOffset);
-        await loadStationsFromAPI(true);
+        if (currentSearchQuery) {
+            // 搜索模式：从服务器搜索更多
+            await bottomSearchStationsAPI(currentSearchQuery);
+        } else {
+            console.log('[loadMoreStations] 加载更多电台，offset=' + currentOffset);
+            await loadStationsFromAPI(true);
+        }
     };
 
     function updateStationHighlight() {
@@ -1111,26 +1117,36 @@
 
         // 清空时恢复列表
         if (!q) {
+            searchOffset = 0;
             displayStations(stations, true);
+            // 恢复"更多"按钮为正常行为
+            const moreBtn = document.getElementById('bottomLoadMoreBtn');
+            if (moreBtn) {
+                moreBtn.textContent = '📻 更多';
+                moreBtn.classList.remove('hidden');
+            }
             return;
         }
 
-        // 防抖：300ms 后发 API 请求
-        clearTimeout(_searchDebounce);
-        _searchDebounce = setTimeout(function() {
-            bottomSearchStationsAPI(q);
-        }, 300);
+        // 输入时只做本地过滤（秒出结果）
+        searchOffset = 0;
+        displayStations(stations, true);
+
+        // 更新"更多"按钮为"搜索更多"
+        const moreBtn = document.getElementById('bottomLoadMoreBtn');
+        if (moreBtn) {
+            moreBtn.textContent = '🔍 搜索更多';
+            moreBtn.classList.remove('hidden');
+        }
     }
 
     async function bottomSearchStationsAPI(query) {
-        const listEl = document.getElementById('stationList');
-        if (listEl) listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>搜索中...</p></div>';
-
+        // 从服务器搜索，追加结果到 stations
         try {
-            // 搜索服务器完整数据库（41339 个电台）
             const params = new URLSearchParams({
                 keyword: query,
-                limit: 100,
+                limit: 50,
+                offset: searchOffset,
                 sort: 'clickcount',
                 order: 'desc'
             });
@@ -1141,19 +1157,26 @@
             const results = json.data || json;
 
             if (results && results.length > 0) {
-                stations = results;
-                currentOffset = results.length;
+                // 去重追加
+                const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+                results.forEach(s => {
+                    const key = s.url_resolved || s.url;
+                    if (!existingUrls.has(key)) {
+                        stations.push(s);
+                        existingUrls.add(key);
+                    }
+                });
+                searchOffset += results.length;
                 displayStations(stations, true);
-                // 隐藏"更多"按钮（搜索结果不需要分页加载）
-                const moreBtn = document.getElementById('bottomLoadMoreBtn');
-                if (moreBtn) moreBtn.classList.add('hidden');
-            } else {
-                if (listEl) listEl.innerHTML = '<div class="error">未找到相关电台</div>';
+            } else if (searchOffset === 0) {
+                const listEl = document.getElementById('stationList');
+                if (listEl) listEl.innerHTML = '<div class="error">未找到更多相关电台</div>';
             }
+            // 隐藏"更多"按钮（搜索结果暂不需要继续翻页）
+            const moreBtn = document.getElementById('bottomLoadMoreBtn');
+            if (moreBtn && results.length < 50) moreBtn.classList.add('hidden');
         } catch (e) {
-            console.warn('API 搜索失败，降级为本地过滤', e.message);
-            // 降级：本地模糊过滤
-            displayStations(stations, true);
+            console.warn('服务器搜索失败，已显示本地结果', e.message);
         }
     }
 
@@ -1165,13 +1188,17 @@
     function bottomClearSearch() {
         document.getElementById('bottomSearchInput').value = '';
         currentSearchQuery = '';
+        searchOffset = 0;
         // 恢复为正常列表（重新从 API 加载）
         loadStations();
         const clearBtn = document.getElementById('bottomSearchClearBtn');
         if (clearBtn) clearBtn.style.display = 'none';
-        // 显示"更多"按钮
+        // 显示"更多"按钮，恢复默认文字
         const moreBtn = document.getElementById('bottomLoadMoreBtn');
-        if (moreBtn) moreBtn.classList.remove('hidden');
+        if (moreBtn) {
+            moreBtn.textContent = '📻 更多';
+            moreBtn.classList.remove('hidden');
+        }
     }
 
     function updateHeaderPlaceholder() {
