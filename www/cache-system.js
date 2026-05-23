@@ -296,6 +296,11 @@ function showCachedStationMenu(event, station, index) {
     const cacheRange = formatCacheRange(existing);
     const sizeMb = (existing.size / 1024 / 1024).toFixed(1);
 
+    // 根据 cachePlayer 状态决定播放按钮文字和行为
+    const player = getCachePlayer();
+    const id = stationId(station);
+    let playText = '▶ 播放下载版本';
+
     const overlay = document.createElement('div');
     overlay.className = 'cache-picker-overlay';
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
@@ -305,7 +310,7 @@ function showCachedStationMenu(event, station, index) {
                 <div style="text-align:center;color:#999;font-size:12px;margin-bottom:12px;">${cacheRange} · ${sizeMb} MB</div>
                 <div class="cache-options">
                     <div class="cache-option" data-action="play" style="border-color:#22c55e;color:#22c55e;">
-                        ▶ 播放下载版本
+                        ${playText}
                     </div>
                     <div class="cache-option" data-action="refresh">
                         🔄 重新下载
@@ -320,10 +325,31 @@ function showCachedStationMenu(event, station, index) {
     `;
     document.body.appendChild(overlay);
 
-    overlay.querySelector('[data-action="play"]').onclick = () => {
-        overlay.remove();
-        playCacheStation(station);
-    };
+    // 根据播放状态动态绑定播放按钮行为
+    const playBtn = overlay.querySelector('[data-action="play"]');
+    if (player && player._currentCacheId === id) {
+        if (player.paused) {
+            playBtn.textContent = '▶ 恢复播放';
+            playBtn.onclick = () => {
+                overlay.remove();
+                player.play();
+                showStatusMsg('▶ 恢复播放: ' + (station.name || '未知'));
+            };
+        } else {
+            playBtn.textContent = '⏸ 暂停';
+            playBtn.onclick = () => {
+                overlay.remove();
+                player.pause();
+                showStatusMsg('⏸ 已暂停: ' + (station.name || '未知'));
+            };
+        }
+    } else {
+        playBtn.onclick = () => {
+            overlay.remove();
+            playCacheStation(station, true);
+        };
+    }
+
     overlay.querySelector('[data-action="refresh"]').onclick = () => {
         overlay.remove();
         startCaching(station, index, existing.durationMs || 1800000);
@@ -869,7 +895,8 @@ function getCachePlayer() {
 }
 
 // 播放缓存的电台音频（使用独立播放器，不干扰主播放器）
-async function playCacheStation(station) {
+// 始终重新播放（从头开始），暂停/恢复通过菜单按钮控制
+async function playCacheStation(station, forceRestart) {
     const player = getCachePlayer();
     if (!player) return;
     const id = stationId(station);
@@ -879,8 +906,8 @@ async function playCacheStation(station) {
         return;
     }
 
-    // 同一个电台：切换暂停/播放
-    if (player._currentCacheId === id && !player.paused) {
+    // 同一个电台正在播放，且不是强制重启 → 暂停
+    if (!forceRestart && player._currentCacheId === id && !player.paused) {
         player.pause();
         showStatusMsg('⏸ 已暂停: ' + (station.name || '未知'));
         return;
