@@ -342,7 +342,7 @@ function showCachedStationMenu(event, station, index) {
 
     overlay.querySelector('[data-action="play"]').onclick = () => {
         overlay.remove();
-        playStation(index);
+        playCacheStation(station);
     };
     overlay.querySelector('[data-action="refresh"]').onclick = () => {
         overlay.remove();
@@ -786,15 +786,15 @@ async function getCachedAudioUrl(station) {
     return url;
 }
 
-// getPlaybackUrl: 使用 StreamRouter 解析，Web 端优先使用缓存
+// getPlaybackUrl: 使用 StreamRouter 解析，Web 端返回实时流（缓存由独立播放器管理）
 async function getPlaybackUrl(station) {
     const router = window.StreamRouter.createRouter();
     const { url, platform } = router.resolve(station);
     
     if (!url) return '';
     
-    // Web 端：优先使用缓存版本
-    if (platform === 'web' && window.getCachedUrl) {
+    // 离线时才使用缓存
+    if (platform === 'web' && window.getCachedUrl && !navigator.onLine) {
         const cachedUrl = await window.getCachedUrl(station);
         if (cachedUrl) return cachedUrl;
     }
@@ -853,33 +853,15 @@ function toggleCacheManager() {
         btn.onclick = async (e) => {
             e.stopPropagation();
             const sid = btn.dataset.sid;
-            var idx = stations.findIndex(s => stationId(s) === sid);
-            if (idx < 0) {
-                // 当前列表里没有（比如切了筛选），用缓存数据构造临时 station 插入列表
-                var entry = map[sid];
-                if (entry) {
-                    var tmpStation = {
-                        name: entry.name,
-                        url: entry.url,
-                        url_resolved: entry.url_resolved,
-                        stationuuid: entry.stationId,
-                        favicon: entry.favicon,
-                        country: entry.country,
-                        language: entry.language,
-                        tags: entry.tags,
-                        codec: entry.codec,
-                        bitrate: entry.bitrate
-                    };
-                    stations.unshift(tmpStation);
-                    idx = 0;
-                }
-            }
-            if (idx >= 0) {
-                overlay.remove();
-                playStation(idx);
-            } else {
-                showStatusMsg('⚠️ 未找到该电台');
-            }
+            const entry = map[sid];
+            if (!entry) return;
+            const station = {
+                stationuuid: sid,
+                name: entry.name,
+                url: entry.url,
+                url_resolved: entry.url_resolved
+            };
+            playCacheStation(station);
         };
     });
     // 导出文件按钮
@@ -923,6 +905,91 @@ function toggleCacheManager() {
     });
 }
 
+// ============ 独立缓存播放器（不与主播放器冲突）============
+
+let _cachePlayer = null;
+function getCachePlayer() {
+    if (!_cachePlayer) {
+        _cachePlayer = document.getElementById('cachePlayer');
+    }
+    return _cachePlayer;
+}
+
+// 播放缓存的电台音频（使用独立播放器，不干扰主播放器）
+async function playCacheStation(station) {
+    const player = getCachePlayer();
+    if (!player) return;
+    const id = stationId(station);
+    const entry = getCacheInfo(station);
+    if (!entry) {
+        showStatusMsg('⚠️ 未找到缓存数据');
+        return;
+    }
+
+    // 同一个电台：切换暂停/播放
+    if (player._currentCacheId === id && !player.paused) {
+        player.pause();
+        showStatusMsg('⏸ 已暂停: ' + (station.name || '未知'));
+        return;
+    }
+
+    // 从 IndexedDB 重新读取（确保 blob 存在）
+    let blob = entry.blob;
+    if (!blob) {
+        showStatusMsg('⏳ 正在读取缓存数据...');
+        try {
+            const db = await openCacheDb();
+            const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+            const store = tx.objectStore(CACHE_STORE_NAME);
+            const req = store.get(id);
+            const result = await new Promise((resolve, reject) => {
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+            if (result && result.blob) {
+                blob = result.blob;
+                // 更新内存中的缓存
+                if (window._brCacheMap) window._brCacheMap[id].blob = blob;
+            }
+        } catch (e) {
+            console.error('读取缓存 blob 失败:', e);
+            showStatusMsg('⚠️ 读取缓存失败');
+            return;
+        }
+    }
+
+    if (!blob) {
+        showStatusMsg('⚠️ 缓存数据无效，请重新下载');
+        return;
+    }
+
+    const blobUrl = URL.createObjectURL(blob);
+    if (player._currentBlobUrl) {
+        URL.revokeObjectURL(player._currentBlobUrl);
+    }
+    player._currentBlobUrl = blobUrl;
+    player._currentCacheId = id;
+    player.src = blobUrl;
+    player.play().then(() => {
+        showStatusMsg('▶ 缓存播放: ' + (station.name || '未知'));
+    }).catch(e => {
+        console.error('缓存播放失败:', e);
+        showStatusMsg('⚠️ 播放失败: ' + e.message);
+    });
+}
+
+function stopCachePlayer() {
+    const player = getCachePlayer();
+    if (!player) return;
+    player.pause();
+    if (player._currentBlobUrl) {
+        URL.revokeObjectURL(player._currentBlobUrl);
+        player._currentBlobUrl = null;
+    }
+    player._currentCacheId = null;
+    player.src = '';
+}
+
 // ============ 初始化 ============
 
 (function initCacheSystem() {
@@ -940,5 +1007,7 @@ window.getPlaybackUrl = getPlaybackUrl;
 window.getCachedAudioUrl = getCachedAudioUrl;
 window.deleteCache = deleteCache;
 window.saveAudioToCache = saveAudioToCache;
+window.playCacheStation = playCacheStation;
+window.stopCachePlayer = stopCachePlayer;
 
 console.log('[cache-system.js] 已加载');
