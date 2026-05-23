@@ -13,19 +13,19 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <link rel="manifest" href="manifest.json?v=20260515073502">
-    <script src="stations_data.js?v=3.2.14"></script>
-    <script src="hls.js?v=3.2.14"></script>
-    <script src="proxy-config.js?v=3.2.14"></script>
-    <script src="stream-router.js?v=3.2.14"></script>
-    <script src="event-bus.js?v=3.2.14"></script>
-    <script src="i18n-manager.js?v=3.2.14"></script>
-    <script src="api-manager.js?v=3.2.14"></script>
-    <script src="audio-context.js?v=3.2.14"></script>
-    <script src="visualization.js?v=3.2.14"></script>
-    <script src="volume-stabilizer.js?v=3.2.14"></script>
-    <script src="station-manager.js?v=3.2.14"></script>
-    <script src="cache-system.js?v=3.2.14"></script>
-    <script src="ui-manager.js?v=3.2.14"></script>
+    <script src="stations_data.js?v=3.2.15"></script>
+    <script src="hls.js?v=3.2.15"></script>
+    <script src="proxy-config.js?v=3.2.15"></script>
+    <script src="stream-router.js?v=3.2.15"></script>
+    <script src="event-bus.js?v=3.2.15"></script>
+    <script src="i18n-manager.js?v=3.2.15"></script>
+    <script src="api-manager.js?v=3.2.15"></script>
+    <script src="audio-context.js?v=3.2.15"></script>
+    <script src="visualization.js?v=3.2.15"></script>
+    <script src="volume-stabilizer.js?v=3.2.15"></script>
+    <script src="station-manager.js?v=3.2.15"></script>
+    <script src="cache-system.js?v=3.2.15"></script>
+    <script src="ui-manager.js?v=3.2.15"></script>
     <script>
         // ============ Toast 通知函数 ============
         window.showToast = function(message, type, duration) {
@@ -719,7 +719,7 @@
             position: absolute;
             top: 4px;
             right: 4px;
-            font-size: 16px;
+            font-size: 11px;
         }
 
         .station-list.card-view .cache-btn {
@@ -808,19 +808,6 @@
             color: #16a34a;
         }
 
-        .station-item.connected::after {
-            content: '';
-            position: absolute;
-            top: 8px;
-            right: 8px;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: #22c55e;
-            box-shadow: 0 0 6px rgba(34, 197, 94, 0.6);
-            z-index: 2;
-        }
-
         .station-item.invalid {
             opacity: 0.5;
             border-color: var(--gray-300);
@@ -892,7 +879,7 @@
         .favorite-btn {
             background: none;
             border: none;
-            font-size: 20px;
+            font-size: 13px;
             cursor: pointer;
             padding: 2px;
             color: var(--gray-400);
