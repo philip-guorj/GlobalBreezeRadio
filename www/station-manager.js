@@ -947,6 +947,15 @@
         }).join('');
     }
 
+    // 直接显示收藏（供"我的"按钮调用，不走 filterByLanguage，避免 async 微任务延迟）
+    function showFavorites(btn) {
+        currentLanguage = 'favorites';
+        document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
+        if (btn) btn.classList.add('active');
+        if (typeof displayFavorites === 'function') displayFavorites();
+    }
+    window.showFavorites = showFavorites;
+
     function playFavorite(favIndex) {
         hasShownError = false;
         const station = favorites[favIndex];
