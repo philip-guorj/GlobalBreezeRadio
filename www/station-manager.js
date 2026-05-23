@@ -936,18 +936,20 @@
         const list = document.getElementById('favoritesList');
         if (!section || !list) return;
 
+        // 始终显示顶部收藏横幅，不隐藏
+        section.style.display = 'block';
+
         if (!Array.isArray(favorites)) {
             console.warn('[displayFavorites] favorites 不是数组', favorites);
-            return;
-        }
-        if (favorites.length === 0) {
-            section.style.display = 'none';
+            list.innerHTML = '';
             updateHeaderPlaceholder();
             return;
         }
-
-        section.style.display = 'block';
-        updateHeaderPlaceholder();
+        if (favorites.length === 0) {
+            list.innerHTML = '<span style="color:rgba(255,255,255,0.5);font-size:12px;padding:4px 8px;">暂无收藏</span>';
+            updateHeaderPlaceholder();
+            return;
+        }
 
         const playIconEl = document.getElementById('playIcon');
         const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
