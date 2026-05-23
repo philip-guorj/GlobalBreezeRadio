@@ -242,12 +242,23 @@
         }
     }
 
+    // 已知 favicon 无效域名（CORS 403 / 永远 404 / Google 图片代理垃圾 URL）
+    const INVALID_FAVICON_PATTERNS = [
+        /encrypted-tbn/i,           // Google 图片代理，永远 404
+        /gstatic\.com/i,             // 同上，非真实 favicon
+        /ibb\.co/i,                  // 外链图床，经常失效
+        /radio357\.pl/i,             // CORS 403
+        /slowturk\.com\.tr/i,       // 404
+        /assets\.blupoint\.io/i,     // 404
+        /lxmi\.org/i,                // 经常失效
+    ];
+
     function isValidFavicon(url) {
-        return url
-            && url !== 'null'
-            && url !== 'undefined'
-            && url !== ''
-            && /^https?:\/\//.test(url);
+        if (!url || url === 'null' || url === 'undefined' || url === '') return false;
+        if (!/^https?:\/\//.test(url)) return false;
+        // 屏蔽已知无效域名
+        if (INVALID_FAVICON_PATTERNS.some(p => p.test(url))) return false;
+        return true;
     }
 
     function displayStations(stationList, showMoreButton = true, forceShow = false) {
@@ -401,8 +412,8 @@
             <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-${realIndex}"${isCheckedToday ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
                 <div class="station-icon">
                     ${isValidFavicon(station.favicon)
-                        ? `<img src="${station.favicon}" onerror="this.style.display='none'">`
-                        : `<img src="app-icon.png" onerror="this.style.display='none'">`
+                        ? `<img src="${station.favicon}" onerror="this.onerror=null;this.style.display='none'">`
+                        : `<img src="app-icon.png" onerror="this.onerror=null;this.style.display='none'">`
                     }
                 </div>
                 <div class="station-info">
