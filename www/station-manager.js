@@ -1133,21 +1133,21 @@
     let _isLoadingMore = false;
     window.addEventListener('scroll', function() {
         if (_isLoadingMore) return;
-        const threshold = 400; // 距底部 400px 触发
-        const scrollHeight = Math.max(
-            document.body.scrollHeight,
-            document.documentElement.scrollHeight,
-            document.body.offsetHeight,
-            document.documentElement.offsetHeight
+        // 只在"全部"或语言筛选状态下触发，搜索/收藏不触发
+        if (currentSearchQuery) return;
+        if (currentLanguage === 'favorites') return;
+        const threshold = 400;
+        const scrollH = Math.max(
+            document.body.scrollHeight || 0,
+            document.documentElement.scrollHeight || 0
         );
-        if (window.innerHeight + window.pageYOffset >= scrollHeight - threshold) {
-            var moreBtn = document.getElementById('bottomLoadMoreBtn');
-            if (moreBtn && !moreBtn.classList.contains('hidden')) {
-                _isLoadingMore = true;
-                window.loadMoreStations()
-                    .then(function() { _isLoadingMore = false; })
-                    .catch(function() { _isLoadingMore = false; });
-            }
+        const scrolled = window.innerHeight + window.pageYOffset;
+        if (scrolled >= scrollH - threshold) {
+            _isLoadingMore = true;
+            console.log('[infinite-scroll] 触底，自动加载更多...');
+            window.loadMoreStations()
+                .then(function() { _isLoadingMore = false; })
+                .catch(function() { _isLoadingMore = false; });
         }
     });
 

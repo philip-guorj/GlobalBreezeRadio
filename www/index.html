@@ -1752,10 +1752,8 @@
         window.updateBottomBar = function() {
             var btn = document.getElementById('bottomLoadMoreBtn');
             if (!btn) return;
-            // "我的"（收藏）页面不显示"更多"按钮
-            var show = (!currentSearchQuery) &&
-                currentLanguage !== 'favorites' &&
-                (!currentLanguage || currentLanguage === 'all' || currentLanguage === '');
+            // "我的"（收藏）页面不显示"更多"按钮；语言筛选和全部都显示
+            var show = (!currentSearchQuery) && currentLanguage !== 'favorites';
             btn.classList.toggle('hidden', !show);
         };
         var _origDisplayStations = window.displayStations;
