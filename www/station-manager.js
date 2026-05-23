@@ -967,6 +967,7 @@
         }
 
         list.innerHTML = favorites.map((station, i) => {
+            if (!station) return '';
             const isPlaying = isReallyPlaying && currentStation && station &&
                 ((station.url && currentStation.url && station.url === currentStation.url) ||
                  (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
@@ -1280,7 +1281,7 @@
         try {
             const saved = localStorage.getItem('radioFavorites');
             if (saved) {
-                favorites = JSON.parse(saved);
+                favorites = JSON.parse(saved).filter(f => f && (f.url || f.url_resolved));
                 // 旧收藏缺少字段时，从 stations 数组查找补全
                 enrichFavorites();
                 displayFavorites();
@@ -1291,23 +1292,19 @@
         }
     }
 
-    // 用 stations 数组的完整数据补全旧收藏（缺少 favicon/clickcount 等字段的）
+    // 用 stations 数组的完整数据补全收藏（每次 stations 加载后都执行）
     function enrichFavorites() {
         if (!Array.isArray(favorites) || favorites.length === 0 || !Array.isArray(stations)) return;
         let changed = false;
         favorites.forEach(function(fav, i) {
-            // 检测旧格式：缺少关键字段即认为不完整
-            if (!fav.favicon && !fav.countrycode && !fav.clickcount && !fav.codec) {
-                const full = stations.find(function(s) {
-                    return s && ((s.url && s.url === fav.url) || (s.url_resolved && s.url_resolved === fav.url_resolved));
-                });
-                if (full) {
-                    // 保留旧收藏的 url/url_resolved，其余字段用完整数据覆盖
-                    const url = fav.url, url_resolved = fav.url_resolved;
-                    Object.assign(fav, full, { url: url, url_resolved: url_resolved });
-                    changed = true;
-                    console.log('[enrichFavorites] 补全收藏:', fav.name);
-                }
+            if (!fav || (!fav.url && !fav.url_resolved)) return; // 无 URL，跳过
+            const full = stations.find(function(s) {
+                return s && ((s.url && s.url === fav.url) || (s.url_resolved && s.url_resolved === fav.url_resolved));
+            });
+            if (full) {
+                const url = fav.url, url_resolved = fav.url_resolved;
+                Object.assign(fav, full, { url: url, url_resolved: url_resolved });
+                changed = true;
             }
         });
         if (changed) {
