@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#4b7fb3">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="description" content="寰宇听风 - 触摸世界的声�?>
+    <meta name="description" content="寰宇听风 - 触摸世界的声音">
     <meta name="version" content="3.1.9">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -44,7 +44,7 @@
             toast.appendChild(text);
             var btn = document.createElement('button');
             btn.className = 'toast-close';
-            btn.textContent = '知道�?;
+            btn.textContent = '知道了';
             btn.onclick = function() {
                 overlay.classList.add('fading');
                 setTimeout(function() { overlay.remove(); }, 300);
@@ -62,7 +62,7 @@
             }
         };
     </script>
-    <!-- 底部浮动操作�?-->
+    <!-- 底部浮动操作栏 -->
     <div class="bottom-action-bar" id="bottomActionBar">
             <div class="bottom-bar-inner">
                 <div class="bottom-search-box">
@@ -76,7 +76,7 @@
                         onkeypress="if(event.key==='Enter') bottomSearchStations()"
                     >
                     <button class="search-btn-icon" id="bottomSearchBtn" onclick="bottomSearchStations()" title="搜索">🔍</button>
-                    <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">�?/button>
+                    <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
                 </div>
                 <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()">📻 更多</button>
                 <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
@@ -255,7 +255,7 @@
                 0 4px 8px rgba(0,0,0,0.2);
         }
 
-        /* 3D按钮按下弹起：月光阴影从里到外变�?*/
+        /* 3D按钮按下弹起：月光阴影从里到外变化 */
         @keyframes buttonPress {
             0%, 100% {
                 /* 弹起：月光阴影大幅扩散（从里到外，按钮凸起） */
@@ -278,13 +278,13 @@
             }
         }
 
-        /* 月光呼吸：冷色调一明一�?*/
+        /* 月光呼吸：冷色调一明一暗 */
         @keyframes moonBreath {
             0%, 100% { filter: brightness(1) drop-shadow(0 0 6px rgba(180,200,255,0.4)); }
             50% { filter: brightness(1.5) drop-shadow(0 0 14px rgba(200,220,255,0.8)); }
         }
 
-        /* 太阳光呼吸：暖色调一明一�?*/
+        /* 太阳光呼吸：暖色调一明一暗 */
         @keyframes sunBreath {
             0%, 100% { filter: brightness(1.3) drop-shadow(0 0 12px rgba(255,220,100,0.7)); }
             50% { filter: brightness(1.6) drop-shadow(0 0 24px rgba(255,200,60,1)); }
@@ -335,7 +335,7 @@
             background: rgba(255,255,255,0.25);
         }
 
-        /* ============ 播放器区�?============ */
+        /* ============ 播放器区域 ============ */
         .player-section {
             padding: 8px 16px 12px 16px;
             color: white;
@@ -343,7 +343,7 @@
             overflow: hidden;
         }
 
-        /* ============ 播放器区�?============ */
+        /* ============ 播放器区域 ============ */
         .player-section {
             padding: 4px 16px 8px 16px;
             color: white;
@@ -393,7 +393,7 @@
             100% { transform: translateX(-100%); }
         }
 
-        /* ============ 收藏区域（sticky header 内部�?============ */
+        /* ============ 收藏区域（sticky header 内部） ============ */
         .favorites-section {
             background: rgba(255,255,255,0.15);
             padding: 6px 16px;
@@ -505,7 +505,7 @@
             outline: 1px dashed var(--primary);
         }
 
-        /* ============ 搜索和筛�?============ */
+        /* ============ 搜索和筛选 ============ */
         .search-filter-section {
             padding: 16px;
             background: white;
@@ -909,7 +909,7 @@
             text-shadow: 0 0 8px rgba(255, 215, 0, 0.5);
         }
 
-        /* ============ 加载状�?============ */
+        /* ============ 加载状态 ============ */
         .loading {
             text-align: center;
             padding: 60px 20px;
@@ -931,7 +931,7 @@
             to { transform: rotate(360deg); }
         }
 
-        /* ============ 错误状�?============ */
+        /* ============ 错误状态 ============ */
         .error {
             padding: 20px;
             background: #fee;
@@ -941,7 +941,7 @@
             text-align: center;
         }
 
-        /* ============ 响应式设�?============ */
+        /* ============ 响应式设计 ============ */
         @media (max-width: 380px) {
             .header-title {
                 font-size: 20px;
@@ -986,7 +986,7 @@
             }
         }
 
-        /* ============ 筛选溢出菜�?============ */
+        /* ============ 筛选溢出菜单 ============ */
         .filter-overflow-menu {
             display: none;
             position: fixed;
@@ -1012,7 +1012,7 @@
             margin-bottom: 4px;
         }
 
-        /* APK 下载按钮 - 搜索框右�?*/
+        /* APK 下载按钮 - 搜索框右侧 */
         .search-row {
             display: flex;
             align-items: center;
@@ -1228,7 +1228,7 @@
             background: var(--primary-light);
         }
 
-        /* 缓存管理器面�?*/
+        /* 缓存管理器面板 */
         .cache-manager {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -1333,7 +1333,7 @@
             padding: 24px 0;
         }
 
-        /* 缓存进度条（正在缓存中的电台显示�?*/
+        /* 缓存进度条（正在缓存中的电台显示） */
         .cache-progress {
             height: 3px;
             background: rgba(255,255,255,0.1);
@@ -1403,7 +1403,7 @@
         }
 
 
-        /* ============ 底部语言筛选栏（第二行�?============ */
+        /* ============ 底部语言筛选栏（第二行） ============ */
         .bottom-filter-row {
             display: flex;
             align-items: center;
@@ -1461,7 +1461,7 @@
             border-radius: var(--radius-sm);
             justify-content: flex-start;
         }
-        /* ============ 底部浮动操作�?============ */
+        /* ============ 底部浮动操作栏 ============ */
         .bottom-action-bar {
             position: fixed;
             bottom: 0;
@@ -1641,7 +1641,7 @@
                 </div>
             </div>
 
-            <!-- 播放器区�?-->
+            <!-- 播放器区域 -->
             <div class="player-section">
                 <div class="marquee-wrapper">
                     <div class="marquee-text stopped" id="stationMarquee"></div>
@@ -1652,7 +1652,7 @@
                 <audio id="audioPlayer" crossorigin="anonymous"></audio>
             </div>
 
-            <!-- 收藏区域（移�?sticky header�?-->
+            <!-- 收藏区域（移入 sticky header） -->
             <div class="favorites-section" id="favoritesSection">
                 <div class="favorites-list" id="favoritesList"></div>
             </div>
@@ -1677,12 +1677,12 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // file:// 协议检测：直接双击 HTML 会导�?CORS 错误
+            // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
             if (location.protocol === 'file:') {
-                alert('⚠️ 请用 HTTP 服务器打开此应用（�?http://localhost:8080）\n\n直接双击 HTML 文件会导�?CORS 错误和功能异常�?);
+                alert('⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。');
             }
 
-            console.log('🔵 应用开始加�?..');
+            console.log('🔵 应用开始加载...');
             
             // 固定头部占位高度计算
             updateHeaderPlaceholder();
@@ -1758,7 +1758,8 @@
             
             detectProxy();
             applyTranslations(getLanguage());
-            // 首次加载后通知原生层当前语言的应用名（等待桥接初始化�?            setTimeout(function() {
+            // 首次加载后通知原生层当前语言的应用名（等待桥接初始化）
+            setTimeout(function() {
                 if (window.RadioPlayer) {
                     window.RadioPlayer.setAppName(t('appTitle'));
                 }
@@ -1776,13 +1777,15 @@
 
         // ============ 底部筛选栏 JS ============
         function syncFilterButtons(lang) {
-            // 同步底部按钮 active 状�?            document.querySelectorAll('#bottomFilterRow .filter-btn[data-lang]').forEach(function(b) {
+            // 同步底部按钮 active 状态
+            document.querySelectorAll('#bottomFilterRow .filter-btn[data-lang]').forEach(function(b) {
                 b.classList.remove('active');
             });
             var activeBtn = document.querySelector('#bottomFilterRow .filter-btn[data-lang="' + lang + '"]');
             if (activeBtn) activeBtn.classList.add('active');
         }
-        // 拦截 filterByLanguage，同步底部状�?        var _origFilterByLanguage = filterByLanguage;
+        // 拦截 filterByLanguage，同步底部状态
+        var _origFilterByLanguage = filterByLanguage;
         if (typeof _origFilterByLanguage === 'function') {
             window.filterByLanguage = function(lang, btn) {
                 _origFilterByLanguage(lang, btn);
@@ -1804,9 +1807,10 @@
                 menu.classList.remove('show');
             }
         });
-        // 初始化乒乓视图键（由 station-manager.js �?setViewMode 直接同步�?
+        // 初始化乒乓视图键（由 station-manager.js 的 setViewMode 直接同步）
+
     </script>
-<!-- 底部浮动操作�?-->
+<!-- 底部浮动操作栏 -->
 <div class="bottom-action-bar" id="bottomActionBar">
     <div class="bottom-bar-inner">
         <div class="bottom-search-box">
@@ -1819,7 +1823,7 @@
                 oninput="onBottomSearchInput()"
                 onkeypress="if(event.key==='Enter') bottomSearchStations()"
             >
-            <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">�?/button>
+            <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
         </div>
         <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()">📻 更多</button>
         <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
@@ -1831,7 +1835,7 @@
                 <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
                 <span class="filter-lang-slot" id="bottomLangSlot1"></span>
                 <span class="filter-lang-slot" id="bottomLangSlot2"></span>
-                <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">更多 �?/button>
+                <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">更多 ▾</button>
                 <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">🪟</button>
                 <!-- 溢出菜单 -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
@@ -1846,11 +1850,11 @@
                     <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this); closeBottomFilterOverflow();">西班牙语</button>
                     <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this); closeBottomFilterOverflow();">葡萄牙语</button>
                     <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this); closeBottomFilterOverflow();">意大利语</button>
-                    <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeBottomFilterOverflow();">荷兰�?/button>
+                    <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeBottomFilterOverflow();">荷兰语</button>
                     <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this); closeBottomFilterOverflow();">阿拉伯语</button>
-                    <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeBottomFilterOverflow();">印地�?/button>
+                    <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeBottomFilterOverflow();">印地语</button>
                     <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this); closeBottomFilterOverflow();">泰语</button>
-                    <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeBottomFilterOverflow();">越南�?/button>
+                    <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeBottomFilterOverflow();">越南语</button>
                 </div>
             </div>
 </div>
