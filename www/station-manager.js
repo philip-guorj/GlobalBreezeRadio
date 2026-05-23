@@ -129,7 +129,7 @@
             if (!isLoadMore) currentOffset = 0;
             const apiBase = getApiUrl();
             // 支持分页：offset 从 currentOffset 开始
-            let url = apiBase + '/stations?limit=50&offset=' + currentOffset + '&sort=clickcount&order=desc';
+            let url = apiBase + '/stations?limit=100&offset=' + currentOffset + '&sort=clickcount&order=desc';
             // 语言筛选：加载更多时带上当前语言参数
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
                 url += '&language=' + encodeURIComponent(currentLanguage);
@@ -143,7 +143,20 @@
             
             const json = await response.json();
             const apiStations = json.data || json;
-            const validStations = apiStations;
+            let validStations = apiStations;
+
+            // 客户端二次过滤：确保 API 返回的电台确实匹配当前语言
+            // （防止服务器端 language 参数匹配不准确）
+            if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
+                const langLower = currentLanguage.toLowerCase();
+                const beforeCount = validStations.length;
+                validStations = validStations.filter(s =>
+                    s && s.language && s.language.toLowerCase().includes(langLower)
+                );
+                if (validStations.length < beforeCount) {
+                    console.warn('[loadStationsFromAPI] 客户端语言过滤：' + beforeCount + ' → ' + validStations.length + '（移除了' + (beforeCount - validStations.length) + '个不匹配的电台）');
+                }
+            }
             
             if (validStations.length > 0) {
                 if (isLoadMore) {
