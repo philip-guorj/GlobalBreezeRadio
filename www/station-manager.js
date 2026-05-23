@@ -125,7 +125,7 @@
             if (!isLoadMore) currentOffset = 0;
             const apiBase = getApiUrl();
             // 支持分页：offset 从 currentOffset 开始
-            let url = apiBase + '/stations/search?limit=50&offset=' + currentOffset + '&order=clickcount&reverse=true&hidebroken=true';
+            let url = apiBase + '/stations?limit=50&offset=' + currentOffset + '&sort=clickcount&order=desc';
             // 语言筛选：加载更多时带上当前语言参数
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
                 url += '&language=' + encodeURIComponent(currentLanguage);
@@ -137,7 +137,8 @@
                 throw new Error(`HTTP ${response.status}`);
             }
             
-            const apiStations = await response.json();
+            const json = await response.json();
+            const apiStations = json.data || json;
             const validStations = apiStations;
             
             if (validStations.length > 0) {
@@ -261,13 +262,14 @@
             validStations = validStations.filter(s => s && (favUrls.has(s.url) || favUrls.has(s.url_resolved)));
         }
 
-        // 搜索筛选
         if (currentSearchQuery) {
             const q = currentSearchQuery.toLowerCase();
             validStations = validStations.filter(s =>
                 s && (
                     (s.name && s.name.toLowerCase().includes(q)) ||
                     (s.country && s.country.toLowerCase().includes(q)) ||
+                    (s.countrycode && s.countrycode.toLowerCase().includes(q)) ||
+                    (s.state && s.state.toLowerCase().includes(q)) ||
                     (s.language && s.language.toLowerCase().includes(q)) ||
                     (s.tags && s.tags.toLowerCase().includes(q))
                 )
@@ -1067,46 +1069,91 @@
     async function searchStations() {
         const query = document.getElementById('searchInput').value.trim();
         currentSearchQuery = query;
-        
+
         if (!query) {
             loadStations();
             return;
         }
-        
-        const listEl = document.getElementById('stationList');
-        listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>搜索中...</p></div>';
-        
-        try {
-            const filteredStations = stations.filter(station => {
-                const name = (station.name || '').toLowerCase();
-                const country = (station.country || '').toLowerCase();
-                const language = (station.language || '').toLowerCase();
-                const queryLower = query.toLowerCase();
-                
-                return name.includes(queryLower) || 
-                       country.includes(queryLower) || 
-                       language.includes(queryLower);
-            });
-            
-            if (filteredStations.length > 0) {
-                stations = filteredStations;
-                displayStations(stations);
-            } else {
-                const response = await apiFetch(`${getApiUrl()}/stations/search?name=${encodeURIComponent(query)}&limit=20`);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                stations = await response.json();
-                displayStations(stations);
-            }
-        } catch (error) {
-            console.error('搜索失败:', error);
-            listEl.innerHTML = `<div class="error">搜索失败: ${error.message}</div>`;
-        }
+        await bottomSearchStationsAPI(query);
     }
 
     function clearSearch() {
         document.getElementById('searchInput').value = '';
         document.getElementById('searchClearBtn').style.display = 'none';
         loadStations();
+    }
+
+    // ============ 底部搜索框相关 ============
+    let _searchDebounce = null;
+    function onBottomSearchInput() {
+        const q = document.getElementById('bottomSearchInput').value.trim();
+        currentSearchQuery = q;
+        const clearBtn = document.getElementById('bottomSearchClearBtn');
+        if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+
+        // 清空时恢复列表
+        if (!q) {
+            displayStations(stations, true);
+            return;
+        }
+
+        // 防抖：300ms 后发 API 请求
+        clearTimeout(_searchDebounce);
+        _searchDebounce = setTimeout(function() {
+            bottomSearchStationsAPI(q);
+        }, 300);
+    }
+
+    async function bottomSearchStationsAPI(query) {
+        const listEl = document.getElementById('stationList');
+        if (listEl) listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>搜索中...</p></div>';
+
+        try {
+            // 搜索服务器完整数据库（41339 个电台）
+            const params = new URLSearchParams({
+                keyword: query,
+                limit: 100,
+                sort: 'clickcount',
+                order: 'desc'
+            });
+            const url = getApiUrl() + '/stations?' + params.toString();
+            const resp = await apiFetch(url, {}, 15000);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const json = await resp.json();
+            const results = json.data || json;
+
+            if (results && results.length > 0) {
+                stations = results;
+                currentOffset = results.length;
+                displayStations(stations, true);
+                // 隐藏"更多"按钮（搜索结果不需要分页加载）
+                const moreBtn = document.getElementById('bottomLoadMoreBtn');
+                if (moreBtn) moreBtn.classList.add('hidden');
+            } else {
+                if (listEl) listEl.innerHTML = '<div class="error">未找到相关电台</div>';
+            }
+        } catch (e) {
+            console.warn('API 搜索失败，降级为本地过滤', e.message);
+            // 降级：本地模糊过滤
+            displayStations(stations, true);
+        }
+    }
+
+    function bottomSearchStations() {
+        const q = document.getElementById('bottomSearchInput').value.trim();
+        if (q) bottomSearchStationsAPI(q);
+    }
+
+    function bottomClearSearch() {
+        document.getElementById('bottomSearchInput').value = '';
+        currentSearchQuery = '';
+        // 恢复为正常列表（重新从 API 加载）
+        loadStations();
+        const clearBtn = document.getElementById('bottomSearchClearBtn');
+        if (clearBtn) clearBtn.style.display = 'none';
+        // 显示"更多"按钮
+        const moreBtn = document.getElementById('bottomLoadMoreBtn');
+        if (moreBtn) moreBtn.classList.remove('hidden');
     }
 
     function updateHeaderPlaceholder() {
@@ -1155,6 +1202,9 @@
     window.searchStations = searchStations;
     window.clearSearch = clearSearch;
     window.updateHeaderPlaceholder = updateHeaderPlaceholder;
+    window.onBottomSearchInput = onBottomSearchInput;
+    window.bottomSearchStations = bottomSearchStations;
+    window.bottomClearSearch = bottomClearSearch;
 
     // 导出 stations 数组（使用 getter 保持引用同步）
     // 必须用 getter：stations 会被 reassign（如 = apiStations），
