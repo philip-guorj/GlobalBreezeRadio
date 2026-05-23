@@ -10,10 +10,10 @@
 // ============ 翻译数据 ============
 const translations = {
     zh: {
-        appTitle: '寰宇听风', appDesc: 'Hear the World', nowPlaying: '：：：倾听世界的声音：：：', noStation: '未选择电台',
+        appTitle: '寰宇听风', appDesc: '倾听世界的声音', nowPlaying: '正在播放：', noStation: '未选择电台',
         searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '✕',
         filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '更多 ▾',
-        filterMore: '更多 ▾', moreLanguages: '更多语言',
+        moreLanguages: '更多语言',
         langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
         langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
         langDutch: '荷兰语', langArabic: '阿拉伯语', langHindi: '印地语', langThai: '泰语', langVietnamese: '越南语',
@@ -23,7 +23,7 @@ const translations = {
         favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的'
     },
     en: {
-        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: '***HEAR THE WORLD*** ',
+        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'Now Playing: ',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
         searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
         filterMore: 'More ▾', moreLanguages: 'More Languages',
