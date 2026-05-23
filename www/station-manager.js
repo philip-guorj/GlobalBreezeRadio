@@ -962,6 +962,7 @@
 
     // 直接显示收藏（供"我的"按钮调用，不走 filterByLanguage，避免 async 微任务延迟）
     function showFavorites(btn) {
+        console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
         currentLanguage = 'favorites';
         document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
         if (btn) btn.classList.add('active');
