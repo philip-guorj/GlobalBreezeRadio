@@ -6,6 +6,7 @@ generate_top100.py — 每日0点生成 top100.json
 
 import json
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 
 import psycopg2
@@ -50,7 +51,12 @@ def main():
             "data": [dict(r) for r in rows],
         }
 
-        OUTPUT_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        def _json_default(obj):
+            if isinstance(obj, datetime):
+                return obj.isoformat().replace('T', ' ')[:19]
+            raise TypeError(f'Object of type {type(obj).__name__} is not JSON serializable')
+
+        OUTPUT_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=_json_default), encoding='utf-8')
         logger.info("已生成 %s，共 %d 个电台", OUTPUT_FILE, len(rows))
 
     except Exception:

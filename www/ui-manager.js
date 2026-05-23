@@ -74,3 +74,15 @@ function closeFilterOverflow() {
 }
 
 console.log('[ui-manager.js] 已加载');
+
+// 补调 promoteLanguage：防止 station-manager.js 先加载时漏调
+(function() {
+    const activeBtn = document.querySelector('.filter-btn.active');
+    if (activeBtn) {
+        const lang = activeBtn.getAttribute('data-lang');
+        if (lang && lang !== 'all' && lang !== 'favorites' && typeof promoteLanguage === 'function') {
+            console.log('[ui-manager.js] 补调 promoteLanguage:', lang);
+            promoteLanguage(lang);
+        }
+    }
+})();

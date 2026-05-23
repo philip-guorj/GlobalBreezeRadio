@@ -947,10 +947,6 @@
         }).join('');
     }
 
-
-
-;
-
     function playFavorite(favIndex) {
         hasShownError = false;
         const station = favorites[favIndex];
