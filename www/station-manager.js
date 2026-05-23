@@ -125,7 +125,7 @@
             if (!isLoadMore) currentOffset = 0;
             const apiBase = getApiUrl();
             // 支持分页：offset 从 currentOffset 开始
-            let url = apiBase + '/stations/search?limit=200&offset=' + currentOffset + '&order=clickcount&reverse=true&hidebroken=true';
+            let url = apiBase + '/stations/search?limit=50&offset=' + currentOffset + '&order=clickcount&reverse=true&hidebroken=true';
             // 语言筛选：加载更多时带上当前语言参数
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
                 url += '&language=' + encodeURIComponent(currentLanguage);
