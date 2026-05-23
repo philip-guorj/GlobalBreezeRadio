@@ -20,6 +20,8 @@
     let currentLanguage = 'all';
     let currentSearchQuery = '';
     let favorites = [];
+    let favPageSize = 20;
+    let favDisplayCount = 20;
     let savedVolume = 1.0;
     window.isStabilized = true;
     let longPressTimer = null;
@@ -750,21 +752,26 @@
         // 播放器收藏按钮已移除，此函数留空保持调用兼容
     }
 
-    function displayFavorites() {
+    function displayFavorites(isLoadMore = false) {
         const section = document.getElementById('favoritesSection');
         const list = document.getElementById('favoritesList');
+        const moreBtn = document.getElementById('favLoadMoreBtn');
         if (!section || !list) return;
-        
+
         if (favorites.length === 0) {
             section.style.display = 'none';
+            if (moreBtn) moreBtn.style.display = 'none';
             updateHeaderPlaceholder();
             return;
         }
-        
+
+        if (!isLoadMore) favDisplayCount = favPageSize;
+        const displayList = favorites.slice(0, favDisplayCount);
+
         section.style.display = 'block';
         updateHeaderPlaceholder();
-        list.innerHTML = favorites.map((station, index) => {
-            // 用 URL 判断播放状态，同时检查 playIcon 确保暂停后正确清除高亮
+        list.innerHTML = displayList.map((station, i) => {
+            // i 即原始索引（slice 从 0 开始）
             const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
             const playIconEl = document.getElementById('playIcon');
             const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
@@ -773,19 +780,30 @@
                  (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
             return `
                 <div class="favorite-item${isPlaying ? ' playing' : ''}"
-                     data-fav-index="${index}"
-                     onclick="playFavorite(${index})"
-                     oncontextmenu="event.preventDefault(); removeFavorite(${index})"
-                     ontouchstart="startLongPress(${index}, event)"
+                     data-fav-index="${i}"
+                     onclick="playFavorite(${i})"
+                     oncontextmenu="event.preventDefault(); removeFavorite(${i})"
+                     ontouchstart="startLongPress(${i}, event)"
                      ontouchend="cancelLongPress()"
                      ontouchmove="cancelLongPress()">
                     <div class="favorite-item-content">
-                        <div class="favorite-item-name" id="fav-name-${index}"><span>${station.name}</span></div>
+                        <div class="favorite-item-name" id="fav-name-${i}"><span>${station.name}</span></div>
                     </div>
                 </div>
             `;
         }).join('');
+
+        // 控制"更多"按钮显隐
+        if (moreBtn) {
+            moreBtn.style.display = favDisplayCount < favorites.length ? 'block' : 'none';
+        }
     }
+
+    // ============ 收藏列表"更多"（分页加载）============
+    window.loadMoreFavorites = function() {
+        favDisplayCount += favPageSize;
+        displayFavorites(true);
+    };
 
     function playFavorite(favIndex) {
         hasShownError = false;
