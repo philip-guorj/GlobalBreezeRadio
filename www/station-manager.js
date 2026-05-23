@@ -403,6 +403,46 @@
         listEl.innerHTML = html;
     }
 
+    // ============================================================
+    // HLS CORS 受限域名：这些服务器不发送正确 CORS 头，浏览器 XHR 会被拦
+    // 必须通过代理加载，并改写 m3u8 中的相对路径为代理绝对路径
+    // ============================================================
+    const _CORS_BAD = [
+        'ngcdn.cnr.cn', 'ngcdn001.cnr.cn', 'ngcdn002.cnr.cn',
+        'satellitepull.cnr.cn', 'lhttp.qtfm.cn'
+    ];
+    function _isCorsRestricted(url) {
+        return _CORS_BAD.some(function(d) { return url.indexOf(d) >= 0; });
+    }
+
+    async function _loadHlsViaProxy(m3u8Url, audioEl) {
+        const pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+        const proxyM3u8 = pb + encodeURIComponent(m3u8Url);
+        const resp = await fetch(proxyM3u8);
+        if (!resp.ok) throw new Error('代理获取 m3u8 失败:' + resp.status);
+        let m3u8 = await resp.text();
+        const base = m3u8Url.slice(0, m3u8Url.lastIndexOf('/') + 1);
+        const out = m3u8.split('\n').map(function(ln) {
+            const t = ln.trim();
+            if (!t || t.charAt(0) === '#') return ln;
+            try {
+                return pb + encodeURIComponent(new URL(t, base).toString());
+            } catch(e) {
+                return ln;
+            }
+        });
+        const blob = new Blob([out.join('\n')], { type: 'application/vnd.apple.mpegurl' });
+        const bUrl = URL.createObjectURL(blob);
+        const hls = new Hls();
+        hls.loadSource(bUrl);
+        hls.attachMedia(audioEl);
+        audioEl._hls = hls;
+        hls.on(Hls.Events.ERROR, function(ev, data) {
+            if (data.fatal) console.error('HLS(代理) 致命:', data.type, data.details);
+        });
+    }
+    // ============================================================
+
     async function playStation(index) {
         hasShownError = false;
         if (index < 0 || index >= stations.length) return;
@@ -524,16 +564,27 @@
         const isHls = /\.m3u8(\?|$)/i.test(actualUrl);
         if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
             if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
-            const hls = new Hls();
-            hls.loadSource(actualUrl);
-            hls.attachMedia(audio);
-            audio._hls = hls;
-            hls.on(Hls.Events.ERROR, function(event, data) {
-                if (data.fatal) {
-                    console.error('HLS 播放致命错误:', data.type, data.details);
+
+            // CORS 受限域名（如 ngcdn.cnr.cn）不发送正确 CORS 头，浏览器 XHR 会被拦
+            if (_isCorsRestricted(actualUrl)) {
+                try {
+                    await _loadHlsViaProxy(actualUrl, audio);
+                } catch(e) {
+                    console.error('HLS 代理加载失败:', e);
                     markStationInvalidIcon(index);
                 }
-            });
+            } else {
+                const hls = new Hls();
+                hls.loadSource(actualUrl);
+                hls.attachMedia(audio);
+                audio._hls = hls;
+                hls.on(Hls.Events.ERROR, function(event, data) {
+                    if (data.fatal) {
+                        console.error('HLS 播放致命错误:', data.type, data.details);
+                        markStationInvalidIcon(index);
+                    }
+                });
+            }
         } else {
             audio.src = actualUrl;
         }
