@@ -270,8 +270,12 @@ def list_stations(
         params.append(country.upper())
 
     if language:
-        conditions.append("language ILIKE %s")
-        params.append(f"%{language.lower()}%")
+        lang = language.lower()
+        # Exact match: entire field, or element in comma-separated list
+        conditions.append(
+            "(language ILIKE %s OR language ILIKE %s OR language ILIKE %s OR language ILIKE %s)"
+        )
+        params.extend([lang, f"{lang},%", f"%,{lang}", f"%,{lang},%"])
 
     if tag:
         conditions.append("tags ILIKE %s")
