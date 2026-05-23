@@ -1803,17 +1803,7 @@
                 menu.classList.remove('show');
             }
         });
-        // 同步视图按钮
-        var _origSetViewMode = window.setViewMode;
-        if (_origSetViewMode) {
-            window.setViewMode = function(mode, silent) {
-                _origSetViewMode(mode, silent);
-                var listBtn = document.getElementById('bottomViewListBtn');
-                var cardBtn = document.getElementById('bottomViewCardBtn');
-                if (listBtn) listBtn.classList.toggle('active', mode === 'list');
-                if (cardBtn) cardBtn.classList.toggle('active', mode === 'card');
-            };
-        }
+        // 初始化乒乓视图键（由 station-manager.js 的 setViewMode 直接同步）
 
     </script>
 <!-- 底部浮动操作栏 -->
@@ -1842,8 +1832,7 @@
                 <span class="filter-lang-slot" id="bottomLangSlot1"></span>
                 <span class="filter-lang-slot" id="bottomLangSlot2"></span>
                 <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">更多 ▾</button>
-                <button class="filter-btn" id="bottomViewListBtn" onclick="setViewMode('list')">📋</button>
-                <button class="filter-btn" id="bottomViewCardBtn" onclick="setViewMode('card')">🪟</button>
+                <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">🪟</button>
                 <!-- 溢出菜单 -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
                     <div class="filter-overflow-header">更多语言</div>

@@ -1057,6 +1057,7 @@
         const listEl = document.getElementById('stationList');
         const listBtn = document.getElementById('viewListBtn');
         const cardBtn = document.getElementById('viewCardBtn');
+        const toggleBtn = document.getElementById('bottomViewToggleBtn');
 
         if (!listEl) return;
 
@@ -1064,16 +1065,23 @@
             listEl.classList.add('card-view');
             if (listBtn) listBtn.classList.remove('active');
             if (cardBtn) cardBtn.classList.add('active');
+            if (toggleBtn) toggleBtn.textContent = '📋';  // 列表图标，当前是卡片
         } else {
             listEl.classList.remove('card-view');
             if (listBtn) listBtn.classList.add('active');
             if (cardBtn) cardBtn.classList.remove('active');
+            if (toggleBtn) toggleBtn.textContent = '🪟';  // 卡片图标，当前是列表
         }
 
         if (!silent) {
             localStorage.setItem('viewMode', mode);
             displayStations(stations, false);
         }
+    }
+
+    function toggleViewMode() {
+        const current = localStorage.getItem('viewMode') || 'list';
+        setViewMode(current === 'list' ? 'card' : 'list');
     }
 
     function startMarquee(name) {
@@ -1374,6 +1382,7 @@
     window.reportPlayback = reportPlayback;
     window.initViewMode = initViewMode;
     window.setViewMode = setViewMode;
+    window.toggleViewMode = toggleViewMode;
     window.startMarquee = startMarquee;
     window.markStationConnected = markStationConnected;
     window.markStationInvalidIcon = markStationInvalidIcon;
