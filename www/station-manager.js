@@ -6,6 +6,7 @@
 
 // ============ 全局变量（与 index.html 共享）============
     let stations = [];
+    let currentOffset = 0;           // 分页偏移量（每次 +200）
     let currentStationIndex = -1;
     let currentStationName = "";
     let playbackStartTime = 0;
@@ -119,11 +120,12 @@
         ];
     }
 
-    async function loadStationsFromAPI() {
+    async function loadStationsFromAPI(isLoadMore = false) {
         try {
+            if (!isLoadMore) currentOffset = 0;
             const apiBase = getApiUrl();
-            // 代理模式：走腾讯云代理 /api/radio-browser/stations/search
-            const url = apiBase + '/stations/search?limit=200&order=clickcount&reverse=true&hidebroken=true';
+            // 支持分页：offset 从 currentOffset 开始
+            const url = apiBase + '/stations/search?limit=200&offset=' + currentOffset + '&order=clickcount&reverse=true&hidebroken=true';
             console.log('[loadStationsFromAPI] 请求 API:', url);
             const response = await apiFetch(url, {}, 15000);
             
@@ -135,9 +137,22 @@
             const validStations = apiStations;
             
             if (validStations.length > 0) {
-                stations = validStations;
-                displayStations(stations, false);
-                console.log('✅ API 电台加载成功（' + validStations.length + '个）');
+                if (isLoadMore) {
+                    // 追加模式：合并去重
+                    const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+                    validStations.forEach(s => {
+                        const urlKey = s.url_resolved || s.url;
+                        if (!existingUrls.has(urlKey)) {
+                            stations.push(s);
+                            existingUrls.add(urlKey);
+                        }
+                    });
+                } else {
+                    stations = validStations;
+                }
+                currentOffset += validStations.length;
+                displayStations(stations, true);
+                console.log('✅ API 电台加载成功（' + validStations.length + '个，总计：' + stations.length + '个）');
                 
                 const statusEl = document.getElementById('statusMessage');
                 if (statusEl) {
@@ -155,6 +170,12 @@
             }
         }
     }
+
+    // ============ 加载更多电台（分页）============
+    window.loadMoreStations = async function() {
+        console.log('[loadMoreStations] 加载更多电台，offset=' + currentOffset);
+        await loadStationsFromAPI(true);
+    };
 
     function updateStationHighlight() {
         // 同步高亮和绿点状态
@@ -376,6 +397,15 @@
         }).join('');
         
         listEl.innerHTML = html;
+        
+        // 加载更多按钮
+        if (showMoreButton) {
+            const moreBtn = document.createElement('button');
+            moreBtn.className = 'load-more-btn';
+            moreBtn.textContent = '加载更多电台';
+            moreBtn.onclick = window.loadMoreStations;
+            listEl.appendChild(moreBtn);
+        }
     }
 
     async function playStation(index) {
