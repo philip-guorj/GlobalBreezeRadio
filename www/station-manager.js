@@ -566,12 +566,16 @@
             if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
 
             // CORS 受限域名（如 ngcdn.cnr.cn）不发送正确 CORS 头，浏览器 XHR 会被拦
+            // → 代理拉取 m3u8 + 改写 .ts 路径为代理绝对地址，HLS.js 从代理加载
             if (_isCorsRestricted(actualUrl)) {
                 try {
                     await _loadHlsViaProxy(actualUrl, audio);
                 } catch(e) {
                     console.error('HLS 代理加载失败:', e);
                     markStationInvalidIcon(index);
+                    currentStationIndex = -1;
+                    updateStationHighlight();
+                    return;
                 }
             } else {
                 const hls = new Hls();
@@ -587,8 +591,8 @@
             }
         } else {
             audio.src = actualUrl;
+            audio.load();
         }
-        audio.load();
 
         audio.play().then(() => {
             // currentStationIndex 已在前面同步设置
