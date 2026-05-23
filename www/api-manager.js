@@ -7,9 +7,8 @@
     'use strict';
 
     // ============ 配置 ============
-    // 直接使用 Radio Browser 公共 API（支持 CORS）
-    // 后续服务器代理修复后，可改回代理地址
-    const API_BASE_URL = 'https://de1.api.radio-browser.info/json';
+    // 使用腾讯云服务器 API（已修复语言精确匹配）
+    const API_BASE_URL = 'https://breezeradio.com.cn/api/v1';
 
     // ============ 公开接口 ============
 
