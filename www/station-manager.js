@@ -140,9 +140,8 @@
                 
                 while (collected.length < TARGET && attempts < MAX_ATTEMPTS && apiOffset < 2000) {
                     attempts++;
-                    // 语言筛选用随机排序，不传 language 参数（API 的 language 参数不工作）
-                    // 完全靠客户端 strict 过滤 language 字段
-                    let url = apiBase + '/stations?limit=100&offset=' + apiOffset + '&rand=1';
+                    // 传 language 参数给 API，让服务端先做过滤（已修复 ILIKE 模糊匹配）
+                    let url = apiBase + '/stations?limit=100&offset=' + apiOffset + '&rand=1&language=' + encodeURIComponent(currentLanguage);
                     console.log('[loadStationsFromAPI] 语言筛选拉取 #' + attempts + ' offset=' + apiOffset);
                     try {
                         const resp = await apiFetch(url, {}, 15000);
@@ -206,8 +205,7 @@
             const apiStations = json.data || json;
             let validStations = apiStations;
 
-            // 客户端二次过滤：确保 API 返回的电台确实匹配当前语言
-            // （防止服务器端 language 参数匹配不准确）
+            // 客户端二次过滤：兜底检查（服务端已用 ILIKE 模糊匹配）
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
                 const langLower = currentLanguage.toLowerCase();
                 const beforeCount = validStations.length;
@@ -1413,7 +1411,7 @@
 
 
     // ============ 语言筛选 ============
-    function filterByLanguage(lang, btn) {
+    async function filterByLanguage(lang, btn) {
         console.log('[filterByLanguage] 被调用, lang:', lang, '| stations.length:', stations.length);
         currentLanguage = lang;
         currentOffset = 0;  // 切换语言时重置分页偏移
@@ -1422,8 +1420,23 @@
             b.classList.remove('active');
         });
         if (btn) btn.classList.add('active');
-        console.log('[filterByLanguage] 调用 displayStations(), currentLanguage:', currentLanguage);
-        displayStations(stations);
+
+        if (lang === 'all') {
+            // 显示所有电台
+            if (stations.length === 0) {
+                await loadStationsFromAPI(false);
+            } else {
+                displayStations(stations);
+            }
+        } else if (lang === 'favorites') {
+            // 显示收藏
+            if (typeof displayFavorites === 'function') displayFavorites();
+        } else {
+            // 调用 API 拉取该语言的电台（服务端 language 过滤已修复为 ILIKE 模糊匹配）
+            console.log('[filterByLanguage] 调用 loadStationsFromAPI(), currentLanguage:', currentLanguage);
+            await loadStationsFromAPI(false);
+        }
+
         // 提升语言到 UI 显示位（排除全部/收藏）
         if (lang !== 'all' && lang !== 'favorites' && typeof promoteLanguage === 'function') {
             promoteLanguage(lang);
