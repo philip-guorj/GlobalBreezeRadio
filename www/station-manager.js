@@ -273,6 +273,7 @@
             const top100 = json.data || json;
             if (top100.length > 0) {
                 stations = top100;
+                currentOffset = stations.length;  // 修复：更新偏移，否则"更多"永远 offset=0
                 displayStations(stations, false);
                 console.log('[fetchTop100] ✅ 已更新本地列表（' + top100.length + '个）');
                 const statusEl = document.getElementById('statusMessage');
@@ -285,6 +286,10 @@
 
     // ============ 加载更多电台（分页）============
     window.loadMoreStations = async function() {
+        if (_isLangLoading) {
+            console.log('[loadMoreStations] 语言加载中，跳过');
+            return;
+        }
         if (currentSearchQuery) {
             // 搜索模式：从服务器搜索更多
             await bottomSearchStationsAPI(currentSearchQuery);
@@ -1472,6 +1477,7 @@
     let _isLoadingMore = false;
     window.addEventListener('scroll', function() {
         if (_isLoadingMore) return;
+        if (_isLangLoading) return;  // 语言加载中，不触发滚动加载
         // 只在"全部"或语言筛选状态下触发，搜索/收藏不触发
         if (currentSearchQuery) return;
         if (currentLanguage === 'favorites') return;
