@@ -1537,7 +1537,7 @@ const BUILTIN_STATIONS = [
         votes: 7599,
         delay_ms: 6,
         clickcount: 106,
-        stream_type: "generic",
+        stream_type: "aac_direct",
         lastcheckok: true,
         station_uuid: "510aeeac-e7a0-41c2-aea2-e572e811ffe7",
     },

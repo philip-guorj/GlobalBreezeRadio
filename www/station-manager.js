@@ -640,7 +640,52 @@
             updateStationHighlight();
             startVisualization();
         }).catch(err => {
-            console.error('播放失败:', err);
+            console.error('播放失败:', err, '| url:', (actualUrl || '').substring(0, 120));
+
+            // NotSupportedError + 当前走代理 → 降级直连重试一次
+            if (err.name === 'NotSupportedError' && actualUrl && actualUrl.includes('breezeradio.com.cn/proxy')) {
+                try {
+                    const encoded = actualUrl.split('url=')[1] || '';
+                    const directUrl = decodeURIComponent(encoded);
+                    if (directUrl && directUrl.startsWith('https://')) {
+                        console.warn('[降级] 代理播放失败，尝试直连:', directUrl.substring(0, 80));
+                        if (/\.m3u8(\?|$)/i.test(directUrl)) {
+                            // HLS 不走代理，直连用 HLS.js
+                            const hls = new Hls();
+                            hls.loadSource(directUrl);
+                            hls.attachMedia(audio);
+                            audio._hls = hls;
+                            audio.play().then(() => {
+                                markStationConnected(station);
+                                updateStationHighlight();
+                                startVisualization();
+                            }).catch(e2 => {
+                                console.error('[降级] HLS 直连也失败:', e2);
+                                currentStationIndex = -1;
+                                updateStationHighlight();
+                                markStationInvalidIcon(index);
+                            });
+                            return;
+                        }
+                        audio.src = directUrl;
+                        audio.load();
+                        audio.play().then(() => {
+                            markStationConnected(station);
+                            updateStationHighlight();
+                            startVisualization();
+                        }).catch(e2 => {
+                            console.error('[降级] 直连也失败:', e2);
+                            currentStationIndex = -1;
+                            updateStationHighlight();
+                            markStationInvalidIcon(index);
+                        });
+                        return;
+                    }
+                } catch (eDecode) {
+                    console.error('[降级] 解析直连 URL 失败:', eDecode);
+                }
+            }
+
             currentStationIndex = -1;
             updateStationHighlight();
             markStationInvalidIcon(index);

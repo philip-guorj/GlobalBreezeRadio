@@ -44,8 +44,13 @@ const DirectHandler = {
   name: 'direct',
   canHandle(station) {
     const type = station.stream_type || '';
+    const codec = (station.codec || '').toUpperCase();
     const url = (station.url || '') + '|' + (station.url_resolved || '');
     if (['mp3_direct', 'aac_direct', 'ogg'].includes(type)) return true;
+    // codec 明确且 URL 无 HLS/Icecast 特征 → 当作 direct
+    if (/AAC/.test(codec) && !/\.m3u8/i.test(url) && !/:\d{4,5}\//.test(url)) return true;
+    if (/MP3/.test(codec) && !/\.m3u8/i.test(url) && !/:\d{4,5}\//.test(url)) return true;
+    if (/OGG/.test(codec) && !/\.m3u8/i.test(url) && !/:\d{4,5}\//.test(url)) return true;
     return /\.(mp3|aac|ogg)(\?|$)/i.test(url);
   },
   resolve(station, config) {
