@@ -542,6 +542,10 @@
         
         listEl.innerHTML = html;
         updateHeaderPlaceholder();
+        // 只要收藏不为空，始终恢复收藏栏显示
+        if (Array.isArray(favorites) && favorites.length > 0) {
+            displayFavorites();
+        }
     }
 
     // ============================================================
