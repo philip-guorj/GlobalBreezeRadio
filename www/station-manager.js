@@ -1001,7 +1001,7 @@
     }
     window.showFavorites = showFavorites;
 
-    // 在主列表区域渲染完整收藏列表（类似 displayStations 的效果）
+    // 在主列表区域渲染完整收藏列表（与 displayStations 渲染格式一致）
     function displayFavoritesList() {
         const listEl = document.getElementById('stationList');
         if (!listEl) return;
@@ -1012,41 +1012,58 @@
         }
 
         const playIconEl = document.getElementById('playIcon');
-        const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
-        let currentStation = null;
-        try {
-            if (currentStationIndex >= 0 && Array.isArray(stations) && currentStationIndex < stations.length) {
-                currentStation = stations[currentStationIndex];
-            }
-        } catch(e) {}
+        const isAudioPlaying = playIconEl && playIconEl.classList.contains('playing');
+        const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
 
-        // 为每个收藏电台找到在 stations 数组中的索引（用于 playFavorite）
+        // 复用 displayStations 的渲染逻辑，只是数据源换成 favorites
         const html = favorites.map((station, favIndex) => {
+            if (!station) return '';
+
             const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
-            const sCountry = (station.country || '').replace(/'/g, '&#39;');
-            const flag = sCountry ? (station.countrycode || '').toUpperCase() : '';
+            const flag = (station.countrycode || '').toUpperCase();
             const sLanguage = (station.language || '').replace(/'/g, '&#39;');
 
-            const isPlaying = isReallyPlaying && currentStation && station &&
-                ((station.url && currentStation.url && station.url === currentStation.url) ||
-                 (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
+            // 是否正在播放
+            const isPlaying = isAudioPlaying && currentStation && (
+                (station.url && station.url === currentStation.url) ||
+                (station.url_resolved && station.url_resolved === currentStation.url_resolved)
+            );
 
-            const isFavorited = true;  // 当然是收藏了的
+            // 在线检测（复用 displayStations 的逻辑）
+            const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
+            const delayMs = station.delay_ms || 0;
+            const lastcheck = station.lastchecktime || '';
+            const now = Date.now();
+            const checkAge = lastcheck ? (now - new Date(lastcheck + 'Z').getTime()) : Infinity;
+            const isCheckedToday = checkAge < 24 * 3600 * 1000;
+            const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
+            const isOffline = isCheckedToday && !isOnline;
 
-            const clicksFormatted = typeof formatClicks === 'function' ? formatClicks(station.clickcount) : '';
+            let dotColor = '#aaa';
+            let dotLabel = '';
+            if (isCheckedToday && isOnline) {
+                if (delayMs > 0 && delayMs < 300) dotColor = '#22c55e';
+                else if (delayMs >= 300 && delayMs < 800) dotColor = '#ef9f27';
+                else dotColor = '#dc2626';
+                dotLabel = '●';
+            } else if (isOffline) {
+                dotLabel = '○';
+            }
+
+            const heat = (station.clickcount >= 50000) ? '🔥🔥' : (station.clickcount >= 10000) ? '🔥' : '';
+            const clicksFormatted = station.clickcount ? (station.clickcount >= 10000 ? (station.clickcount / 10000).toFixed(1) + '万' : (station.clickcount >= 1000 ? (station.clickcount / 1000).toFixed(1) + 'k' : station.clickcount.toString())) : '';
             const tagsText = (station.tags || '').replace(/,/g, ', ');
             const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
             const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
             const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
 
+            const cacheInfo = getCacheInfo(station);
+            const isCached = cacheInfo !== null;
+            const cacheClass = isCached ? 'is-cached' : '';
+            const cacheRange = isCached ? formatCacheRange(cacheInfo) : '';
+
             return `
-            <div class="station-item${isPlaying ? ' playing' : ''}"
-                 data-fav-index="${favIndex}"
-                 onclick="playFavorite(${favIndex})"
-                 oncontextmenu="event.preventDefault(); removeFavorite(${favIndex})"
-                 ontouchstart="startLongPress(${favIndex}, event)"
-                 ontouchend="cancelLongPress()"
-                 ontouchmove="cancelLongPress()">
+            <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-fav-${favIndex}" onclick="playFavorite(${favIndex})">
                 <div class="station-icon">
                     ${isValidFavicon(station.favicon)
                         ? '<img src="' + station.favicon + '" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'
@@ -1055,15 +1072,23 @@
                 <div class="station-info">
                     <div class="station-name-row">
                         <span class="station-name">${sName}</span>
-                        ${clicksFormatted ? '<span class="station-heat">🔥' + clicksFormatted + '</span>' : ''}
+                        ${clicksFormatted ? '<span class="station-heat">' + heat + clicksFormatted + '</span>' : ''}
                         ${tagsText ? '<span class="station-tags">' + tagsText + '</span>' : ''}
                     </div>
                     <div class="station-meta">
                         ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
                         ${sLanguage ? '<span class="meta-lang">🌐 ' + sLanguage + '</span>' : ''}
                         ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
+                        <span class="station-delay ${delayMs > 0 ? (delayMs < 300 ? 'delay-good' : (delayMs < 800 ? 'delay-warn' : 'delay-bad')) : ''}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
+                        <span class="station-dot" style="color:${dotColor}">${dotLabel || '○'}</span>
+                        ${isCached ? '<span class="station-cached">📦 已下载</span>' : ''}
+                        ${cacheRange ? '<span class="station-cache-range">' + cacheRange + '</span>' : ''}
                     </div>
                 </div>
+                <button class="cache-btn ${cacheClass}"
+                        onclick="event.stopPropagation(); showCachePicker(event, ${favIndex}, true)">
+                    💾
+                </button>
                 <button class="favorite-btn is-favorite"
                         onclick="event.stopPropagation(); removeFavorite(${favIndex})"
                         title="取消收藏">
