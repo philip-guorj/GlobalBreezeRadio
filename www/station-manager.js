@@ -140,8 +140,8 @@
                 
                 while (collected.length < TARGET && attempts < MAX_ATTEMPTS && apiOffset < 2000) {
                     attempts++;
-                    // 不再传 language 参数给 API（它不工作），
-                    // 改拉随机电台，客户端严格过滤
+                    // 语言筛选用随机排序，不传 language 参数（API 的 language 参数不工作）
+                    // 完全靠客户端 strict 过滤 language 字段
                     let url = apiBase + '/stations?limit=100&offset=' + apiOffset + '&rand=1';
                     console.log('[loadStationsFromAPI] 语言筛选拉取 #' + attempts + ' offset=' + apiOffset);
                     try {
