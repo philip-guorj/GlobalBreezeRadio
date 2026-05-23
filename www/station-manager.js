@@ -128,11 +128,72 @@
         try {
             if (!isLoadMore) currentOffset = 0;
             const apiBase = getApiUrl();
-            // 支持分页：offset 从 currentOffset 开始
-            let url = apiBase + '/stations?limit=100&offset=' + currentOffset + '&sort=clickcount&order=desc';
-            // 语言筛选：加载更多时带上当前语言参数
+            
+            // 语言筛选模式：循环拉取，直到凑够 20 个匹配的电台
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
-                url += '&language=' + encodeURIComponent(currentLanguage);
+                const langLower = currentLanguage.toLowerCase();
+                const collected = [];
+                let apiOffset = 0;
+                const TARGET = 20;
+                let attempts = 0;
+                const MAX_ATTEMPTS = 10;
+                
+                while (collected.length < TARGET && attempts < MAX_ATTEMPTS && apiOffset < 2000) {
+                    attempts++;
+                    // 不再传 language 参数给 API（它不工作），
+                    // 改拉随机电台，客户端严格过滤
+                    let url = apiBase + '/stations?limit=100&offset=' + apiOffset + '&rand=1';
+                    console.log('[loadStationsFromAPI] 语言筛选拉取 #' + attempts + ' offset=' + apiOffset);
+                    try {
+                        const resp = await apiFetch(url, {}, 15000);
+                        if (!resp.ok) break;
+                        const j = await resp.json();
+                        const batch = j.data || j;
+                        if (!batch || batch.length === 0) break;
+                        const matching = batch.filter(s =>
+                            s && s.language && s.language.toLowerCase().includes(langLower)
+                        );
+                        matching.forEach(s => {
+                            const key = s.url_resolved || s.url;
+                            const exists = collected.some(c => (c.url_resolved || c.url) === key);
+                            if (!exists) collected.push(s);
+                        });
+                        apiOffset += batch.length;
+                    } catch(e) {
+                        console.warn('[loadStationsFromAPI] 拉取失败 #' + attempts + ':', e.message);
+                        break;
+                    }
+                }
+                
+                console.log('[loadStationsFromAPI] 语言=' + currentLanguage + ' 共收集到 ' + collected.length + ' 个匹配电台（' + attempts + ' 次请求）');
+                
+                if (collected.length > 0) {
+                    if (isLoadMore) {
+                        const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+                        collected.forEach(s => {
+                            const key = s.url_resolved || s.url;
+                            if (!existingUrls.has(key)) {
+                                stations.push(s);
+                                existingUrls.add(key);
+                            }
+                        });
+                    } else {
+                        stations = collected;
+                    }
+                    currentOffset = apiOffset;
+                    displayStations(stations, true);
+                }
+                return;
+            }
+            
+            // 非语言筛选：原有逻辑
+            let url;
+            if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
+                // 语言筛选：用随机排序，避免每次都返回相同的热门电台
+                // （热门电台已在 builtin 列表中，去重后无法新增）
+                url = apiBase + '/stations?limit=100&rand=1&language=' + encodeURIComponent(currentLanguage);
+            } else {
+                url = apiBase + '/stations?limit=100&offset=' + currentOffset + '&sort=clickcount&order=desc';
             }
             console.log('[loadStationsFromAPI] 请求 API:', url);
             const response = await apiFetch(url, {}, 15000);
