@@ -946,7 +946,7 @@
             return;
         }
         if (favorites.length === 0) {
-            list.innerHTML = '<span style="color:rgba(255,255,255,0.5);font-size:12px;padding:4px 8px;">暂无收藏</span>';
+            list.innerHTML = '<div style="color:rgba(255,255,255,0.6);font-size:12px;padding:4px 0;white-space:nowrap;">暂无收藏</div>';
             updateHeaderPlaceholder();
             return;
         }
