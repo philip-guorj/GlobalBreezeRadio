@@ -1447,7 +1447,7 @@
             // 恢复"更多"按钮为正常行为
             const moreBtn = document.getElementById('bottomLoadMoreBtn');
             if (moreBtn) {
-                moreBtn.textContent = '📻 更多';
+                moreBtn.textContent = t('loadMore');
                 moreBtn.classList.remove('hidden');
             }
             return;
@@ -1460,7 +1460,7 @@
         // 更新"更多"按钮为"搜索更多"
         const moreBtn = document.getElementById('bottomLoadMoreBtn');
         if (moreBtn) {
-            moreBtn.textContent = '🔍 搜索更多';
+            moreBtn.textContent = t('searchMore');
             moreBtn.classList.remove('hidden');
         }
     }
@@ -1521,7 +1521,7 @@
         // 显示"更多"按钮，恢复默认文字
         const moreBtn = document.getElementById('bottomLoadMoreBtn');
         if (moreBtn) {
-            moreBtn.textContent = '📻 更多';
+            moreBtn.textContent = t('loadMore');
             moreBtn.classList.remove('hidden');
         }
     }

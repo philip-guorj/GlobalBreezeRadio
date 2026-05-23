@@ -307,7 +307,7 @@ function showCachedStationMenu(event, station, index) {
     // 根据 cachePlayer 状态决定播放按钮文字和行为
     const player = getCachePlayer();
     const id = stationId(station);
-    let playText = '▶ 播放下载版本';
+    let playText = '▶ ' + window.t('playCached')
 
     const overlay = document.createElement('div');
     overlay.className = 'cache-picker-overlay';
@@ -337,18 +337,18 @@ function showCachedStationMenu(event, station, index) {
     const playBtn = overlay.querySelector('[data-action="play"]');
     if (player && player._currentCacheId === id) {
         if (player.paused) {
-            playBtn.textContent = '▶ 恢复播放';
+            playBtn.textContent = '▶ ' + window.t('resumePlay');
             playBtn.onclick = () => {
                 overlay.remove();
                 player.play();
-                showStatusMsg('▶ 恢复播放: ' + (station.name || '未知'));
+                showStatusMsg('▶ ' + window.t('resumeMsg') + ' + (station.name || '未知'));
             };
         } else {
-            playBtn.textContent = '⏸ 暂停';
+            playBtn.textContent = '⏸ ' + window.t('pause');
             playBtn.onclick = () => {
                 overlay.remove();
                 player.pause();
-                showStatusMsg('⏸ 已暂停: ' + (station.name || '未知'));
+                showStatusMsg('⏸ ' + window.t('pausedMsg') + ' + (station.name || '未知'));
             };
         }
     } else {
@@ -1041,7 +1041,7 @@ async function playCacheStation(station, forceRestart) {
     // 同一个电台正在播放，且不是强制重启 → 暂停
     if (!forceRestart && player._currentCacheId === id && !player.paused) {
         player.pause();
-        showStatusMsg('⏸ 已暂停: ' + (station.name || '未知'));
+        showStatusMsg('⏸ ' + window.t('pausedMsg') + ' + (station.name || '未知'));
         return;
     }
 

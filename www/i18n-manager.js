@@ -20,7 +20,15 @@ const translations = {
         loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
-        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的'
+        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的',
+        resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
+        loadMore: '📻 更多', searchMore: '🔍 搜索更多',
+        download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
+        playCached: '▶ 播放下载版本', refreshCache: '🔄 重新下载', deleteCache: '🗑 删除下载',
+        noCache: '📭 暂无下载的音频片段', noCacheHint: '点击电台卡片上的 💾 按钮开始下载',
+        segments: '段', cached: '已下载'
+        dur15: '15 分钟', dur30: '30 分钟', dur1h: '1 小时',
+        mb: 'MB'
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'Now Playing: ',
@@ -33,7 +41,13 @@ const translations = {
         loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
-        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My'
+        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My',
+        resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
+        loadMore: '📻 More', searchMore: '🔍 Search More',
+        download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
+        playCached: '▶ Play Cached', refreshCache: '🔄 Refresh', deleteCache: '🗑 Delete',
+        noCache: '📭 No cached audio', noCacheHint: 'Click 💾 on station card to download',
+        segments: 'seg', cached: 'Cached',
     }
 };
 
