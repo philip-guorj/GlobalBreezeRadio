@@ -7,25 +7,25 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 触摸世界的声音">
-    <meta name="version" content="3.1.9">
+    <meta name="version" content="3.2.21">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <link rel="manifest" href="manifest.json?v=20260515073502">
-    <script src="stations_data.js?v=3.2.20"></script>
-    <script src="hls.js?v=3.2.20"></script>
-    <script src="proxy-config.js?v=3.2.20"></script>
-    <script src="stream-router.js?v=3.2.20"></script>
-    <script src="event-bus.js?v=3.2.20"></script>
-    <script src="i18n-manager.js?v=3.2.20"></script>
-    <script src="api-manager.js?v=3.2.20"></script>
-    <script src="audio-context.js?v=3.2.20"></script>
-    <script src="visualization.js?v=3.2.20"></script>
-    <script src="volume-stabilizer.js?v=3.2.20"></script>
-    <script src="station-manager.js?v=3.2.20"></script>
-    <script src="cache-system.js?v=3.2.20"></script>
-    <script src="ui-manager.js?v=3.2.20"></script>
+    <script src="stations_data.js?v=3.2.21"></script>
+    <script src="hls.js?v=3.2.21"></script>
+    <script src="proxy-config.js?v=3.2.21"></script>
+    <script src="stream-router.js?v=3.2.21"></script>
+    <script src="event-bus.js?v=3.2.21"></script>
+    <script src="i18n-manager.js?v=3.2.21"></script>
+    <script src="api-manager.js?v=3.2.21"></script>
+    <script src="audio-context.js?v=3.2.21"></script>
+    <script src="visualization.js?v=3.2.21"></script>
+    <script src="volume-stabilizer.js?v=3.2.21"></script>
+    <script src="station-manager.js?v=3.2.21"></script>
+    <script src="cache-system.js?v=3.2.21"></script>
+    <script src="ui-manager.js?v=3.2.21"></script>
     <script>
         // ============ Toast 通知函数 ============
         window.showToast = function(message, type, duration) {
@@ -1420,6 +1420,10 @@
             border-color: var(--primary);
         }
         .bottom-filter-row .filter-btn:hover { background: var(--primary-lightest); }
+        .bottom-filter-row .filter-btn.has-cache {
+            border-color: #22c55e;
+            color: #22c55e;
+        }
         .bottom-filter-row .filter-overflow-menu {
             position: absolute;
             bottom: 100%;
@@ -1605,6 +1609,125 @@
             border: 1px solid rgba(255,255,255,0.1);
         }
         .br-confirm .confirm-no:hover {
+            background: rgba(255,255,255,0.15);
+            color: #fff;
+        }
+        /* ============ 缓存管理面板 ============ */
+        .cache-manager-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.55);
+            z-index: 20000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: toastFadeIn 0.2s ease;
+        }
+        .cache-manager-panel {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 20px;
+            max-width: 440px;
+            width: 92%;
+            max-height: 75vh;
+            overflow-y: auto;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #fff;
+            font-size: 14px;
+        }
+        .cache-manager-panel h3 {
+            margin: 0 0 4px;
+            font-size: 16px;
+            text-align: center;
+        }
+        .cache-manager-panel .cm-sub {
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+            margin-bottom: 14px;
+        }
+        .cache-manager-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .cache-manager-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 10px;
+            transition: background 0.15s;
+        }
+        .cache-manager-item .cm-icon {
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+        .cache-manager-item .cm-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .cache-manager-item .cm-name {
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .cache-manager-item .cm-meta {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+        .cache-manager-item .cm-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .cache-manager-item .cm-action-btn {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.15);
+            color: #cbd5e1;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .cache-manager-item .cm-action-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+        .cache-manager-item .cm-action-btn.danger {
+            border-color: rgba(239,68,68,0.4);
+            color: #ef4444;
+        }
+        .cache-manager-item .cm-action-btn.danger:hover {
+            background: rgba(239,68,68,0.15);
+        }
+        .cache-manager-empty {
+            text-align: center;
+            color: #64748b;
+            padding: 32px 0;
+            font-size: 13px;
+        }
+        .cache-manager-footer {
+            margin-top: 14px;
+            display: flex;
+            justify-content: flex-end;
+        }
+        .cache-manager-footer .cache-cancel-btn {
+            padding: 8px 18px;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+            border: none;
+            background: rgba(255,255,255,0.08);
+            color: #999;
+            transition: all 0.2s;
+        }
+        .cache-manager-footer .cache-cancel-btn:hover {
             background: rgba(255,255,255,0.15);
             color: #fff;
         }
@@ -1825,6 +1948,7 @@
                 <span class="filter-lang-slot" id="bottomLangSlot2"></span>
                 <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">更多语言 ▾</button>
                 <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">列表/卡片</button>
+                <button class="filter-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()">💾 下载管理</button>
                 <!-- 溢出菜单 -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
                     <div class="filter-overflow-header">更多语言</div>

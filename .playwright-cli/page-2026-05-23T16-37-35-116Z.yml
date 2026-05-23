@@ -1,0 +1,27 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - generic [ref=e4]:
+      - generic: 🔍
+      - textbox "搜索电台..." [ref=e5]
+      - button "🔍" [ref=e6] [cursor=pointer]
+    - button "📻 更多" [ref=e7] [cursor=pointer]
+    - button "🔝" [ref=e8] [cursor=pointer]
+  - generic [ref=e9]:
+    - generic [ref=e12]:
+      - button "EN" [ref=e14] [cursor=pointer]
+      - generic [ref=e15]:
+        - img "寰宇听风图标" [ref=e16] [cursor=pointer]
+        - heading "寰宇听风" [level=1] [ref=e17]
+    - paragraph [ref=e27]: 正在加载电台列表...
+  - generic [ref=e28]:
+    - generic [ref=e29]:
+      - generic [ref=e30]:
+        - generic: 🔍
+        - textbox "搜索电台..." [ref=e31]
+      - button "📻 更多" [ref=e32] [cursor=pointer]
+      - button "🔝" [ref=e33] [cursor=pointer]
+    - generic [ref=e34]:
+      - button "我的" [ref=e35] [cursor=pointer]
+      - button "全部" [ref=e36] [cursor=pointer]
+      - button "更多 �?/button>" [ref=e37] [cursor=pointer]
+      - button "🪟" [ref=e38] [cursor=pointer]

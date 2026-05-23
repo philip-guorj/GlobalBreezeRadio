@@ -123,10 +123,18 @@ async function loadCacheMap() {
 
 function updateCacheBtnIndicator() {
     const btn = document.getElementById('manageCacheBtn');
-    if (!btn) return;
-    const map = window._brCacheMap || {};
-    const count = Object.keys(map).length;
-    btn.classList.toggle('has-cache', count > 0);
+    if (btn) {
+        const map = window._brCacheMap || {};
+        const count = Object.keys(map).length;
+        btn.classList.toggle('has-cache', count > 0);
+    }
+    // 同时更新底部语言栏的下载管理按钮
+    const bottomBtn = document.getElementById('bottomCacheManagerBtn');
+    if (bottomBtn) {
+        const map = window._brCacheMap || {};
+        const count = Object.keys(map).length;
+        bottomBtn.classList.toggle('has-cache', count > 0);
+    }
 }
 
 // ============ 保存/删除 ============
@@ -363,6 +371,113 @@ function showCachedStationMenu(event, station, index) {
     };
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
 }
+
+// ============ 缓存管理面板 ============
+
+function showCacheManager() {
+    const map = window._brCacheMap || {};
+    const entries = Object.values(map).sort(function(a, b) { return (b.cachedAt || 0) - (a.cachedAt || 0); });
+    window._brCacheManagerEntries = entries;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'cache-manager-overlay';
+    overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+
+    let listHtml = '';
+    if (entries.length === 0) {
+        listHtml = '<div class="cache-manager-empty">📭 暂无下载的音频片段<br><span style="font-size:11px;">点击电台卡片上的 💾 按钮开始下载</span></div>';
+    } else {
+        entries.forEach(function(entry, idx) {
+            const name = (entry.name || '未知电台').replace(/"/g, '&quot;');
+            const sizeMb = ((entry.size || 0) / 1024 / 1024).toFixed(1);
+            const cacheDate = new Date(entry.cachedAt || 0);
+            const dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0') + ' ' + String(cacheDate.getHours()).padStart(2,'0') + ':' + String(cacheDate.getMinutes()).padStart(2,'0');
+            const range = formatCacheRange(entry);
+            const meta = dateStr + ' · ' + sizeMb + ' MB' + (range ? ' · ' + range : '');
+            listHtml += '<div class="cache-manager-item">'
+                + '<div class="cm-icon">💾</div>'
+                + '<div class="cm-info">'
+                + '<div class="cm-name">' + name + '</div>'
+                + '<div class="cm-meta">' + meta + '</div>'
+                + '</div>'
+                + '<div class="cm-actions">'
+                + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">▶ 播放</button>'
+                + '<button class="cm-action-btn" data-action="refresh" data-idx="' + idx + '">🔄 刷新</button>'
+                + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">🗑 删除</button>'
+                + '</div>'
+                + '</div>';
+        });
+    }
+
+    overlay.innerHTML = ''
+        + '<div class="cache-manager-panel">'
+        + '<h3>💾 下载管理</h3>'
+        + '<div class="cm-sub">共 ' + entries.length + ' 个已下载音频</div>'
+        + '<div class="cache-manager-list">' + listHtml + '</div>'
+        + '<div class="cache-manager-footer">'
+        + '<button class="cache-cancel-btn" onclick="this.closest(\'.cache-manager-overlay\').remove()">关闭</button>'
+        + '</div>'
+        + '</div>';
+
+    document.body.appendChild(overlay);
+
+    // 绑定按钮事件
+    overlay.querySelectorAll('.cm-action-btn').forEach(function(btn) {
+        btn.onclick = function(e) {
+            e.stopPropagation();
+            const action = this.dataset.action;
+            const idx = parseInt(this.dataset.idx);
+            handleCacheManagerAction(action, idx, overlay);
+        };
+    });
+}
+
+function handleCacheManagerAction(action, idx, overlay) {
+    const entries = window._brCacheManagerEntries || [];
+    const entry = entries[idx];
+    if (!entry) {
+        showStatusMsg('⚠️ 未找到该缓存');
+        return;
+    }
+    // 构造 minimal station 对象
+    const station = {
+        stationuuid: entry.stationId,
+        name: entry.name,
+        url: entry.url,
+        url_resolved: entry.url_resolved,
+        favicon: entry.favicon,
+        country: entry.country,
+        language: entry.language,
+        tags: entry.tags,
+        codec: entry.codec,
+        bitrate: entry.bitrate
+    };
+
+    if (action === 'play') {
+        overlay.remove();
+        playCacheStation(station, true);
+    } else if (action === 'delete') {
+        confirmDeleteCache(station, async function() {
+            await deleteCache(station);
+            overlay.remove();
+            setTimeout(function() { showCacheManager(); }, 300);
+        });
+    } else if (action === 'refresh') {
+        overlay.remove();
+        // 在 stations 数组中查找该电台的真实索引
+        let stationIndex = -1;
+        if (window.stations) {
+            for (let i = 0; i < window.stations.length; i++) {
+                if (stationId(window.stations[i]) === entry.stationId) {
+                    stationIndex = i;
+                    break;
+                }
+            }
+        }
+        startCaching(station, stationIndex, entry.durationMs || 1800000);
+    }
+}
+
 // ============ 下载引擎 ============
 
 async function startCaching(station, index, durationMs) {
