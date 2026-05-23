@@ -125,7 +125,11 @@
             if (!isLoadMore) currentOffset = 0;
             const apiBase = getApiUrl();
             // 支持分页：offset 从 currentOffset 开始
-            const url = apiBase + '/stations/search?limit=200&offset=' + currentOffset + '&order=clickcount&reverse=true&hidebroken=true';
+            let url = apiBase + '/stations/search?limit=200&offset=' + currentOffset + '&order=clickcount&reverse=true&hidebroken=true';
+            // 语言筛选：加载更多时带上当前语言参数
+            if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
+                url += '&language=' + encodeURIComponent(currentLanguage);
+            }
             console.log('[loadStationsFromAPI] 请求 API:', url);
             const response = await apiFetch(url, {}, 15000);
             
@@ -1111,6 +1115,7 @@
     function filterByLanguage(lang, btn) {
         console.log('[filterByLanguage] 被调用, lang:', lang, '| stations.length:', stations.length);
         currentLanguage = lang;
+        currentOffset = 0;  // 切换语言时重置分页偏移
         // 更新所有筛选按钮的 active 状态
         document.querySelectorAll('.filter-btn').forEach(function(b) {
             b.classList.remove('active');
@@ -1123,6 +1128,28 @@
             promoteLanguage(lang);
         }
     }
+
+    // ============ 无限滚动：滑到底部自动加载更多 ============
+    let _isLoadingMore = false;
+    window.addEventListener('scroll', function() {
+        if (_isLoadingMore) return;
+        const threshold = 400; // 距底部 400px 触发
+        const scrollHeight = Math.max(
+            document.body.scrollHeight,
+            document.documentElement.scrollHeight,
+            document.body.offsetHeight,
+            document.documentElement.offsetHeight
+        );
+        if (window.innerHeight + window.pageYOffset >= scrollHeight - threshold) {
+            var moreBtn = document.getElementById('bottomLoadMoreBtn');
+            if (moreBtn && !moreBtn.classList.contains('hidden')) {
+                _isLoadingMore = true;
+                window.loadMoreStations()
+                    .then(function() { _isLoadingMore = false; })
+                    .catch(function() { _isLoadingMore = false; });
+            }
+        }
+    });
 
     window.filterByLanguage = filterByLanguage;
     console.log('[station-manager.js] filterByLanguage 已注册');
