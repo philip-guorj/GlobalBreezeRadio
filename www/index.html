@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -1578,37 +1578,6 @@
         <!-- 固定头部占位 -->
         <div id="headerPlaceholder"></div>
 
-        <!-- 搜索和筛选区域 -->
-        <div class="search-filter-section">
-            <div class="filters" id="filtersBar">
-                <button class="filter-btn" data-lang="favorites" id="favFilterBtn" onclick="filterByLanguage('favorites', this)">我的</button>
-                <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
-                <span class="filter-lang-slot" id="langSlot1"></span>
-                <span class="filter-lang-slot" id="langSlot2"></span>
-                <button class="filter-btn" id="filterOverflowBtn" onclick="toggleFilterOverflow()">更多 ▾</button>
-                <button class="filter-btn active" id="viewListBtn" onclick="setViewMode('list')" style="margin-left:auto;">📋 列表</button>
-                <button class="filter-btn" id="viewCardBtn" onclick="setViewMode('card')">🪟 卡片</button>
-            </div>
-
-            <!-- 筛选溢出菜单 -->
-            <div class="filter-overflow-menu" id="filterOverflowMenu">
-                <div class="filter-overflow-header">更多语言</div>
-                <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this); closeFilterOverflow();">中文</button>
-                <button class="filter-btn" data-lang="japanese" onclick="filterByLanguage('japanese', this); closeFilterOverflow();">日语</button>
-                <button class="filter-btn" data-lang="korean" onclick="filterByLanguage('korean', this); closeFilterOverflow();">韩语</button>
-                <button class="filter-btn" data-lang="french" onclick="filterByLanguage('french', this); closeFilterOverflow();">法语</button>
-                <button class="filter-btn" data-lang="german" onclick="filterByLanguage('german', this); closeFilterOverflow();">德语</button>
-                <button class="filter-btn" data-lang="russian" onclick="filterByLanguage('russian', this); closeFilterOverflow();">俄语</button>
-                <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this); closeFilterOverflow();">西班牙语</button>
-                <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this); closeFilterOverflow();">葡萄牙语</button>
-                <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this); closeFilterOverflow();">意大利语</button>
-                <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeFilterOverflow();">荷兰语</button>
-                <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this); closeFilterOverflow();">阿拉伯语</button>
-                <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeFilterOverflow();">印地语</button>
-                <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this); closeFilterOverflow();">泰语</button>
-                <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeFilterOverflow();">越南语</button>
-            </div>
-        </div>
 
         <!-- 电台列表 -->
         <div class="station-list-container" id="stationsSection">
@@ -1722,49 +1691,7 @@
         
         
 
-        // ============ 底部搜索栏 JS ============
-        window.onBottomSearchInput = function() {
-            var clearBtn = document.getElementById('bottomSearchClearBtn');
-            if (clearBtn) clearBtn.style.display = (document.getElementById('bottomSearchInput').value) ? 'flex' : 'none';
-        };
-        window.bottomSearchStations = function() {
-            var q = (document.getElementById('bottomSearchInput').value || '').trim().toLowerCase();
-            currentSearchQuery = q;
-            var topInput = document.getElementById('searchInput');
-            if (topInput) topInput.value = q;
-            if (!q) { loadStations(); return; }
-            var filtered = stations.filter(function(s) {
-                return (s.name && s.name.toLowerCase().includes(q)) ||
-                       (s.country && s.country.toLowerCase().includes(q)) ||
-                       (s.language && s.language.toLowerCase().includes(q)) ||
-                       (s.tags && s.tags.toLowerCase().includes(q));
-            });
-            displayStations(filtered, false);
-            if (window.updateBottomBar) window.updateBottomBar();
-        };
-        window.bottomClearSearch = function() {
-            var input = document.getElementById('bottomSearchInput');
-            if (input) input.value = '';
-            window.onBottomSearchInput && window.onBottomSearchInput();
-            currentSearchQuery = '';
-            loadStations();
-        };
-        window.updateBottomBar = function() {
-            var btn = document.getElementById('bottomLoadMoreBtn');
-            if (!btn) return;
-            // "我的"（收藏）页面不显示"更多"按钮；语言筛选和全部都显示
-            var show = (!currentSearchQuery) && currentLanguage !== 'favorites';
-            btn.classList.toggle('hidden', !show);
-        };
-        var _origDisplayStations = window.displayStations;
-        if (_origDisplayStations) {
-            window.displayStations = function() {
-                _origDisplayStations.apply(this, arguments);
-                if (window.updateBottomBar) window.updateBottomBar();
-            };
-        }
-
-    </script>
+</script>
 <!-- 底部浮动操作栏 -->
 <div class="bottom-action-bar" id="bottomActionBar">
     <div class="bottom-bar-inner">
@@ -1785,6 +1712,39 @@
     </div>
 </div>
 
+
+        <!-- 搜索和筛选区域 -->
+        <div class="search-filter-section">
+            <div class="filters" id="filtersBar">
+                <button class="filter-btn" data-lang="favorites" id="favFilterBtn" onclick="filterByLanguage('favorites', this)">我的</button>
+                <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
+                <span class="filter-lang-slot" id="langSlot1"></span>
+                <span class="filter-lang-slot" id="langSlot2"></span>
+                <button class="filter-btn" id="filterOverflowBtn" onclick="toggleFilterOverflow()">更多 ▾</button>
+                <button class="filter-btn active" id="viewListBtn" onclick="setViewMode('list')" style="margin-left:auto;">📋 列表</button>
+                <button class="filter-btn" id="viewCardBtn" onclick="setViewMode('card')">🪟 卡片</button>
+            </div>
+
+            <!-- 筛选溢出菜单 -->
+            <div class="filter-overflow-menu" id="filterOverflowMenu">
+                <div class="filter-overflow-header">更多语言</div>
+                <button class="filter-btn" data-lang="english" onclick="filterByLanguage('english', this); closeFilterOverflow();">English</button>
+                <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this); closeFilterOverflow();">中文</button>
+                <button class="filter-btn" data-lang="japanese" onclick="filterByLanguage('japanese', this); closeFilterOverflow();">日语</button>
+                <button class="filter-btn" data-lang="korean" onclick="filterByLanguage('korean', this); closeFilterOverflow();">韩语</button>
+                <button class="filter-btn" data-lang="french" onclick="filterByLanguage('french', this); closeFilterOverflow();">法语</button>
+                <button class="filter-btn" data-lang="german" onclick="filterByLanguage('german', this); closeFilterOverflow();">德语</button>
+                <button class="filter-btn" data-lang="russian" onclick="filterByLanguage('russian', this); closeFilterOverflow();">俄语</button>
+                <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this); closeFilterOverflow();">西班牙语</button>
+                <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this); closeFilterOverflow();">葡萄牙语</button>
+                <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this); closeFilterOverflow();">意大利语</button>
+                <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeFilterOverflow();">荷兰语</button>
+                <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this); closeFilterOverflow();">阿拉伯语</button>
+                <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeFilterOverflow();">印地语</button>
+                <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this); closeFilterOverflow();">泰语</button>
+                <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeFilterOverflow();">越南语</button>
+            </div>
+        </div>
+
 </body>
 </html>
-
