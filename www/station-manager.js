@@ -347,8 +347,11 @@
     }
 
     function displayStations(stationList, showMoreButton = true, forceShow = false) {
+        // 切到主列表时，隐藏收藏区，并显示主列表
+        const favSection = document.getElementById('favoritesSection');
+        if (favSection) favSection.style.display = 'none';
         const listEl = document.getElementById('stationList');
-        if (!listEl) return;
+        if (listEl) listEl.style.display = '';  // 恢复显示（重置为默认 block）
         
         const audio = document.getElementById('audioPlayer');
         const playIcon = document.getElementById('playIcon');
@@ -925,33 +928,38 @@
     }
 
     function displayFavorites() {
-        console.log('[displayFavorites] 开始, favorites.length=', favorites.length);
         const section = document.getElementById('favoritesSection');
         const list = document.getElementById('favoritesList');
-        console.log('[displayFavorites] section=', section, '| list=', list);
-        if (!section || !list) { console.warn('[displayFavorites] 元素缺失，退出'); return; }
+        if (!section || !list) return;
 
+        if (!Array.isArray(favorites)) {
+            console.warn('[displayFavorites] favorites 不是数组', favorites);
+            return;
+        }
         if (favorites.length === 0) {
             section.style.display = 'none';
             updateHeaderPlaceholder();
-            console.log('[displayFavorites] 收藏为空，隐藏');
             return;
         }
 
         section.style.display = 'block';
-        console.log('[displayFavorites] section.display=', section.style.display);
         updateHeaderPlaceholder();
 
         const playIconEl = document.getElementById('playIcon');
         const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
-        const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+        let currentStation = null;
+        try {
+            if (currentStationIndex >= 0 && Array.isArray(stations) && currentStationIndex < stations.length) {
+                currentStation = stations[currentStationIndex];
+            }
+        } catch(e) {
+            console.warn('[displayFavorites] 读取 currentStation 失败', e);
+        }
 
-        console.log('[displayFavorites] 开始渲染', favorites.length, '个收藏');
         list.innerHTML = favorites.map((station, i) => {
             const isPlaying = isReallyPlaying && currentStation && station &&
                 ((station.url && currentStation.url && station.url === currentStation.url) ||
                  (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
-            console.log('[displayFavorites] 渲染 #' + i, station.name);
             return '<div class="favorite-item' + (isPlaying ? ' playing' : '') + '"' +
                      ' data-fav-index="' + i + '"' +
                      ' onclick="playFavorite(' + i + ')"' +
@@ -964,13 +972,16 @@
                     '</div>' +
                 '</div>';
         }).join('');
-        console.log('[displayFavorites] ✅ 渲染完成, innerHTML.length=', list.innerHTML.length);
     }
 
     // 直接显示收藏（供"我的"按钮调用，不走 filterByLanguage，避免 async 微任务延迟）
     function showFavorites(btn) {
         console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
         currentLanguage = 'favorites';
+        // 切到收藏时，隐藏主列表
+        const listEl = document.getElementById('stationList');
+        if (listEl) listEl.style.display = 'none';
+
         document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
         if (btn) btn.classList.add('active');
         if (typeof displayFavorites === 'function') displayFavorites();
