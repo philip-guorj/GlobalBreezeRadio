@@ -26,7 +26,7 @@ const translations = {
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
         playCached: '▶ 播放下载版本', refreshCache: '🔄 重新下载', deleteCache: '🗑 删除下载',
         noCache: '📭 暂无下载的音频片段', noCacheHint: '点击电台卡片上的 💾 按钮开始下载',
-        segments: '段', cached: '已下载'
+        segments: '段', cached: '已下载',
         dur15: '15 分钟', dur30: '30 分钟', dur1h: '1 小时',
         mb: 'MB'
     },
