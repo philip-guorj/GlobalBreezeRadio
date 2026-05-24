@@ -53,7 +53,7 @@
         } catch (error) {
             clearTimeout(timeoutId);
             if (error.message === 'Timeout' || error.name === 'AbortError') {
-                throw new Error('请求超时，请检查网络连接');
+                throw new Error(window.t('timeout'));
             }
             throw error;
         }

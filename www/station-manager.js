@@ -34,7 +34,7 @@
         const listEl = document.getElementById('stationList');
         if (!listEl) return;
         
-        listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>正在加载电台列表...</p></div>';
+        listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>' + window.t('loading') + '</p></div>';
         
         currentLanguage = 'all';
         currentSearchQuery = '';
@@ -258,7 +258,7 @@
                 statusEl.style.display = 'block';
                 statusEl.style.background = '#fff3e0';
                 statusEl.style.color = '#e65100';
-                statusEl.innerHTML = '⚠️ 无法连接电台服务器（' + error.message + '），当前显示备用电台。<button onclick="loadStationsFromAPI()" style="margin-left:8px;padding:4px 12px;border:none;border-radius:6px;background:#e65100;color:white;cursor:pointer;">重试</button>';
+                statusEl.innerHTML = window.t('networkErrorWithRetry', error.message) + '<button onclick="loadStationsFromAPI()" style="margin-left:8px;padding:4px 12px;border:none;border-radius:6px;background:#e65100;color:white;cursor:pointer;">' + window.t('retry') + '</button>';
             }
         }
     }
@@ -374,7 +374,7 @@
         const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
         
         if (!stationList || stationList.length === 0) {
-            listEl.innerHTML = '<div class="error">未找到电台</div>';
+            listEl.innerHTML = '<div class="error">' + window.t('noStations') + '</div>';
             return;
         }
         
@@ -436,7 +436,7 @@
         // 播放量格式化
         function formatClicks(n) {
             if (!n || n === 0) return '';
-            if (n >= 10000) return (n / 10000).toFixed(1) + '万';
+            if (n >= 10000) return (n / 10000).toFixed(1) + window.t('tenThousand');
             if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
             return n.toString();
         }
@@ -452,7 +452,7 @@
         let html = validStations.map((station, index) => {
             if (!station) return '';
             
-            const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+            const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
             const sCountry = (station.country || '').replace(/'/g, '&#39;');
             const sLanguage = (station.language || '').replace(/'/g, '&#39;');
             const flag = countryToFlag(station.countrycode || '');
@@ -528,13 +528,13 @@
                         ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
                         <span class="station-delay ${delayClass(delayMs)}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
                         <span class="station-dot" style="color:${dotColor}">${dotLabel || '○'}</span>
-                        ${isCached ? '<span class="station-cached">📦 已下载</span>' : ''}
+                        ${isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : ''}
                         ${cacheRange ? '<span class="station-cache-range">' + cacheRange + '</span>' : ''}
                     </div>
                 </div>
                 <button class="cache-btn ${cacheClass}"
                         onclick="event.stopPropagation(); showCachePicker(event, ${realIndex})"
-                        title="${isCached ? '已下载，点击管理' : '下载此电台'}">
+                        title="${isCached ? window.t('cachedManage') : window.t('downloadStationTitle')}">
                     💾
                 </button>
                 <button class="favorite-btn ${isFavorited ? 'is-favorite' : ''}"
@@ -569,7 +569,7 @@
         const pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
         const proxyM3u8 = pb + encodeURIComponent(m3u8Url);
         const resp = await fetch(proxyM3u8);
-        if (!resp.ok) throw new Error('代理获取 m3u8 失败:' + resp.status);
+        if (!resp.ok) throw new Error('Proxy fetch m3u8 failed:' + resp.status);
         let m3u8 = await resp.text();
         const base = m3u8Url.slice(0, m3u8Url.lastIndexOf('/') + 1);
         const out = m3u8.split('\n').map(function(ln) {
@@ -950,7 +950,7 @@
             return;
         }
         if (favorites.length === 0) {
-            list.innerHTML = '<div style="color:rgba(255,255,255,0.6);font-size:12px;padding:4px 0;white-space:nowrap;">暂无收藏</div>';
+            list.innerHTML = '<div style="color:rgba(255,255,255,0.6);font-size:12px;padding:4px 0;white-space:nowrap;">' + window.t('noFavorites') + '</div>';
             updateHeaderPlaceholder();
             return;
         }
@@ -979,7 +979,7 @@
                      ' ontouchend="cancelLongPress()"' +
                      ' ontouchmove="cancelLongPress()">' +
                     '<div class="favorite-item-content">' +
-                        '<div class="favorite-item-name" id="fav-name-' + i + '"><span>' + (station.name || '未知') + '</span></div>' +
+                        '<div class="favorite-item-name" id="fav-name-' + i + '"><span>' + (station.name || window.t('unknownStation')) + '</span></div>' +
                     '</div>' +
                 '</div>';
         }).join('');
@@ -1005,7 +1005,7 @@
         if (!listEl) return;
 
         if (!Array.isArray(favorites) || favorites.length === 0) {
-            listEl.innerHTML = '<div class="empty-hint" style="text-align:center;padding:24px;color:#888;">还没有收藏电台，长按电台可添加收藏</div>';
+            listEl.innerHTML = '<div class="empty-hint" style="text-align:center;padding:24px;color:#888;">' + window.t('noFavoritesHint') + '</div>';
             return;
         }
 
@@ -1017,7 +1017,7 @@
         const html = favorites.map((station, favIndex) => {
             if (!station) return '';
 
-            const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+            const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
             const flag = (station.countrycode || '').toUpperCase();
             const sLanguage = (station.language || '').replace(/'/g, '&#39;');
 
@@ -1049,7 +1049,7 @@
             }
 
             const heat = (station.clickcount >= 50000) ? '🔥🔥' : (station.clickcount >= 10000) ? '🔥' : '';
-            const clicksFormatted = station.clickcount ? (station.clickcount >= 10000 ? (station.clickcount / 10000).toFixed(1) + '万' : (station.clickcount >= 1000 ? (station.clickcount / 1000).toFixed(1) + 'k' : station.clickcount.toString())) : '';
+            const clicksFormatted = station.clickcount ? (station.clickcount >= 10000 ? (station.clickcount / 10000).toFixed(1) + window.t('tenThousand') : (station.clickcount >= 1000 ? (station.clickcount / 1000).toFixed(1) + 'k' : station.clickcount.toString())) : '';
             const tagsText = (station.tags || '').replace(/,/g, ', ');
             const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
             const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
@@ -1079,7 +1079,7 @@
                         ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
                         <span class="station-delay ${delayMs > 0 ? (delayMs < 300 ? 'delay-good' : (delayMs < 800 ? 'delay-warn' : 'delay-bad')) : ''}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
                         <span class="station-dot" style="color:${dotColor}">${dotLabel || '○'}</span>
-                        ${isCached ? '<span class="station-cached">📦 已下载</span>' : ''}
+                        ${isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : ''}
                         ${cacheRange ? '<span class="station-cache-range">' + cacheRange + '</span>' : ''}
                     </div>
                 </div>
@@ -1089,7 +1089,7 @@
                 </button>
                 <button class="favorite-btn is-favorite"
                         onclick="event.stopPropagation(); removeFavorite(${favIndex})"
-                        title="取消收藏">
+                        title="${window.t('unfavorite')}">
                     ★
                 </button>
             </div>
@@ -1236,7 +1236,7 @@
     }
 
     function startMarquee(name) {
-        currentStationName = name || '未知电台';
+        currentStationName = name || window.t('unknownStation');
         const mq = document.getElementById('stationMarquee');
         if (!mq) return;
         mq.textContent = t('nowPlaying') + currentStationName;
@@ -1412,7 +1412,7 @@
         } catch (e) {}
         
         // 都失败
-        showStatusMsg('⚠️ 无法连接到电台服务，请检查网络');
+        showStatusMsg(window.t('cannotConnectRadio'));
     }
 
     async function searchStations() {
@@ -1495,7 +1495,7 @@
                 displayStations(stations, true);
             } else if (searchOffset === 0) {
                 const listEl = document.getElementById('stationList');
-                if (listEl) listEl.innerHTML = '<div class="error">未找到更多相关电台</div>';
+                if (listEl) listEl.innerHTML = '<div class="error">' + window.t('noMoreStations') + '</div>';
             }
             // 隐藏"更多"按钮（搜索结果暂不需要继续翻页）
             const moreBtn = document.getElementById('bottomLoadMoreBtn');

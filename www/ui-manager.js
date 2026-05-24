@@ -21,10 +21,14 @@ function renderLanguageSlots() {
     var slot1 = document.getElementById('langSlot1') || document.getElementById('bottomLangSlot1');
     var slot2 = document.getElementById('langSlot2') || document.getElementById('bottomLangSlot2');
     var allLangNames = {
-        chinese:'中文', english:'英文', japanese:'日语', korean:'韩语', french:'法语',
-        german:'德语', russian:'俄语', spanish:'西班牙语', portuguese:'葡萄牙语',
-        italian:'意大利语', dutch:'荷兰语', arabic:'阿拉伯语', hindi:'印地语',
-        thai:'泰语', vietnamese:'越南语'
+        chinese: window.t('filterChinese'), english: window.t('filterEnglish'),
+        japanese: window.t('langJapanese'), korean: window.t('langKorean'),
+        french: window.t('langFrench'), german: window.t('langGerman'),
+        russian: window.t('langRussian'), spanish: window.t('langSpanish'),
+        portuguese: window.t('langPortuguese'), italian: window.t('langItalian'),
+        dutch: window.t('langDutch'), arabic: window.t('langArabic'),
+        hindi: window.t('langHindi'), thai: window.t('langThai'),
+        vietnamese: window.t('langVietnamese')
     };
     var isActive = function(lang) {
         var btn = document.querySelector('.filter-btn[data-lang="' + lang + '"]');

@@ -205,16 +205,16 @@ async function deleteCache(station) {
 }
 
 function confirmDeleteCache(station, callback) {
-    const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
     const overlay = document.createElement('div');
     overlay.className = 'br-confirm-overlay';
     overlay.innerHTML = `
         <div class="br-confirm">
-            <div>确定要删除「${sName}」的下载吗？</div>
-            <div style="color:#999;font-size:12px;margin-top:6px;">删除后需重新下载，无法恢复。</div>
+            <div>${window.t('confirmDeletePrefix')}${sName}${window.t('confirmDeleteSuffix')}</div>
+            <div style="color:#999;font-size:12px;margin-top:6px;">${window.t('deleteWarning')}</div>
             <div class="confirm-btns">
-                <button class="confirm-no">取消</button>
-                <button class="confirm-yes">删除</button>
+                <button class="confirm-no">${window.t('cancel')}</button>
+                <button class="confirm-yes">${window.t('deleteBtn')}</button>
             </div>
         </div>
     `;
@@ -236,7 +236,7 @@ function showCachePicker(event, index) {
 
     const audioUrl = getRealAudioUrl(station);
     if (!audioUrl) {
-        showStatusMsg('此电台无法下载（无可用播放地址）');
+        showStatusMsg(window.t('cannotDownload'));
         return;
     }
 
@@ -246,7 +246,7 @@ function showCachePicker(event, index) {
         return;
     }
 
-    const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
     const oldOverlay = document.querySelector('.cache-picker-overlay');
     if (oldOverlay) oldOverlay.remove();
 
@@ -255,8 +255,8 @@ function showCachePicker(event, index) {
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
     overlay.innerHTML = `
         <div class="cache-picker">
-            <h3>💾 下载「${sName}」</h3>
-            <div style="color:#999;font-size:12px;margin-bottom:8px;">选择下载时长</div>
+            <h3>${window.t('downloadingPrefix')}${sName}${window.t('downloadingSuffix')}</h3>
+            <div style="color:#999;font-size:12px;margin-bottom:8px;">${window.t('selectDuration')}</div>
             <div class="cache-options">
                 <div class="cache-option" data-duration="900000">
                     15 分钟
@@ -271,8 +271,8 @@ function showCachePicker(event, index) {
                     <div class="desc">约 30-60 MB</div>
                 </div>
             </div>
-            <button class="cache-confirm-btn">开始下载</button>
-            <button class="cache-cancel-btn">取消</button>
+            <button class="cache-confirm-btn">${window.t('startDownload')}</button>
+            <button class="cache-cancel-btn">${window.t('cancel')}</button>
         </div>
     `;
     document.body.appendChild(overlay);
@@ -300,7 +300,7 @@ function showCachedStationMenu(event, station, index) {
     const existing = getCacheInfo(station);
     if (!existing) return;
 
-    const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
     const cacheRange = formatCacheRange(existing);
     const sizeMb = (existing.size / 1024 / 1024).toFixed(1);
 
@@ -314,21 +314,21 @@ function showCachedStationMenu(event, station, index) {
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
     overlay.innerHTML = `
         <div class="cache-picker">
-                <h3>💾 已下载「${sName}」</h3>
+                <h3>${window.t('downloadedPrefix')}${sName}${window.t('downloadedSuffix')}</h3>
                 <div style="text-align:center;color:#999;font-size:12px;margin-bottom:12px;">${cacheRange} · ${sizeMb} MB</div>
                 <div class="cache-options">
                     <div class="cache-option" data-action="play" style="border-color:#22c55e;color:#22c55e;">
                         ${playText}
                     </div>
                     <div class="cache-option" data-action="refresh">
-                        🔄 重新下载
-                        <div class="desc">重新下载此电台</div>
+                        ${window.t('reDownload')}
+                        <div class="desc">${window.t('reDownloadDesc')}</div>
                     </div>
                     <div class="cache-option" data-action="delete" style="border-color:rgba(239,68,68,0.5);color:#ef4444;">
-                        🗑 删除下载
+                        ${window.t('deleteDownload')}
                 </div>
             </div>
-            <button class="cache-cancel-btn">关闭</button>
+            <button class="cache-cancel-btn">${window.t('close')}</button>
         </div>
     `;
     document.body.appendChild(overlay);
@@ -341,14 +341,14 @@ function showCachedStationMenu(event, station, index) {
             playBtn.onclick = () => {
                 overlay.remove();
                 player.play();
-                showStatusMsg('▶ ' + window.t('resumeMsg') + (station.name || '未知'));
+                showStatusMsg('▶ ' + window.t('resumeMsg') + (station.name || window.t('unknownStation')));
             };
         } else {
             playBtn.textContent = '⏸ ' + window.t('pause');
             playBtn.onclick = () => {
                 overlay.remove();
                 player.pause();
-                showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || '未知'));
+                showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || window.t('unknownStation')));
             };
         }
     } else {
@@ -385,10 +385,10 @@ function showCacheManager() {
 
     let listHtml = '';
     if (entries.length === 0) {
-        listHtml = '<div class="cache-manager-empty">📭 暂无下载的音频片段<br><span style="font-size:11px;">点击电台卡片上的 💾 按钮开始下载</span></div>';
+        listHtml = '<div class="cache-manager-empty">' + window.t('noCache') + '<br><span style="font-size:11px;">' + window.t('noCacheHint') + '</span></div>';
     } else {
         entries.forEach(function(entry, idx) {
-            const name = (entry.name || '未知电台').replace(/"/g, '&quot;');
+            const name = (entry.name || window.t('unknownStation')).replace(/"/g, '&quot;');
             const sizeMb = ((entry.size || 0) / 1024 / 1024).toFixed(1);
             const cacheDate = new Date(entry.cachedAt || 0);
             const dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0') + ' ' + String(cacheDate.getHours()).padStart(2,'0') + ':' + String(cacheDate.getMinutes()).padStart(2,'0');
@@ -401,9 +401,9 @@ function showCacheManager() {
                 + '<div class="cm-meta">' + meta + '</div>'
                 + '</div>'
                 + '<div class="cm-actions">'
-                + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">▶ 播放</button>'
-                + '<button class="cm-action-btn" data-action="refresh" data-idx="' + idx + '">🔄 刷新</button>'
-                + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">🗑 删除</button>'
+                + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">' + window.t('playBtn') + '</button>'
+                + '<button class="cm-action-btn" data-action="refresh" data-idx="' + idx + '">' + window.t('refreshCache') + '</button>'
+                + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">' + window.t('deleteCache') + '</button>'
                 + '</div>'
                 + '</div>';
         });
@@ -411,11 +411,11 @@ function showCacheManager() {
 
     overlay.innerHTML = ''
         + '<div class="cache-manager-panel">'
-        + '<h3>💾 下载管理</h3>'
-        + '<div class="cm-sub">共 ' + entries.length + ' 个已下载音频</div>'
+        + '<h3>' + window.t('cacheManager') + '</h3>'
+        + '<div class="cm-sub">' + window.t('cacheManagerSub', entries.length) + '</div>'
         + '<div class="cache-manager-list">' + listHtml + '</div>'
         + '<div class="cache-manager-footer">'
-        + '<button class="cache-cancel-btn" onclick="this.closest(\'.cache-manager-overlay\').remove()">关闭</button>'
+        + '<button class="cache-cancel-btn" onclick="this.closest(\'.cache-manager-overlay\').remove()">' + window.t('close') + '</button>'
         + '</div>'
         + '</div>';
 
@@ -436,7 +436,7 @@ function handleCacheManagerAction(action, idx, overlay) {
     const entries = window._brCacheManagerEntries || [];
     const entry = entries[idx];
     if (!entry) {
-        showStatusMsg('⚠️ 未找到该缓存');
+        showStatusMsg(window.t('cacheNotFound'));
         return;
     }
     // 构造 minimal station 对象
@@ -489,7 +489,7 @@ async function startCaching(station, index, durationMs) {
 
     const audioUrl = getRealAudioUrl(station);
     if (!audioUrl) {
-        showStatusMsg('此电台无法下载（无可用播放地址）');
+        showStatusMsg(window.t('cannotDownload'));
         return;
     }
 
@@ -558,17 +558,17 @@ async function startCaching(station, index, durationMs) {
             console.log(`✅ 缓存${abortedByTimer ? '完成(到时)' : '完成'}: ${station.name}, ${sizeMB.toFixed(1)}MB, 耗时${elapsedSec.toFixed(1)}s`);
 
             if (!abortedByTimer && elapsedSec < 3 && sizeMB < 0.1) {
-                throw new Error('下载过快或数据量异常，可能不是音频流');
+                throw new Error(window.t('downloadTooFast'));
             }
 
             const saved = await saveAudioToCache(station, blob, durationMs);
-            if (!saved) throw new Error('保存到 IndexedDB 失败');
+            if (!saved) throw new Error(window.t('saveFailed'));
         }
 
         clearTimeout(timeoutId);
         delete cachingStations[id];
         displayStations(stations, false);
-        showStatusMsg('✅ 已下载: ' + station.name);
+        showStatusMsg(window.t('downloadComplete') + station.name);
 
     } catch (e) {
         clearTimeout(timeoutId);
@@ -576,19 +576,19 @@ async function startCaching(station, index, durationMs) {
         delete cachingStations[id];
         displayStations(stations, false);
         if (e.message === 'NetworkTimeout') {
-            showStatusMsg('⚠️ 网络超时，请检查连接');
+            showStatusMsg(window.t('networkTimeout'));
             return;
         }
 
         if (e.name === 'AbortError') {
             console.log(`⏰ 缓存连接中断: ${station.name}`);
         } else if (e.message && e.message.includes('HLS')) {
-            showStatusMsg('此电台为 HLS 流，无法直接下载');
-        } else if (e.message && e.message.includes('数据量异常')) {
-            showStatusMsg('⚠️ 下载数据异常，可能不是音频流');
+            showStatusMsg(window.t('hlsCannotDownload'));
+        } else if (e.message && (e.message.includes('数据量异常') || e.message.includes('data abnormal'))) {
+            showStatusMsg(window.t('downloadDataError'));
         } else {
             console.error('下载失败:', station.name, e);
-            showStatusMsg('下载失败: ' + (e.message || '').substring(0, 50));
+            showStatusMsg(window.t('downloadFailed') + (e.message || '').substring(0, 50));
         }
     }
 }
@@ -603,7 +603,7 @@ function stopCaching(index) {
     entry.controller._stoppedByUser = true;
     entry.controller.abort();
     if (entry.chunks) entry.chunks.length = 0;
-    showStatusMsg('⏹ 已停止下载');
+    showStatusMsg(window.t('downloadStopped'));
 }
 
 // ============ HLS 分段下载 ============
@@ -636,7 +636,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             const subText = await subResp.text();
             return startCachingHLS(station, index, durationMs, subText, segments[0].url);
         } catch (e) {
-            showStatusMsg('⚠️ HLS 子列表获取失败');
+            showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
             displayStations(stations, false);
             return;
@@ -651,7 +651,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             const subText = await subResp.text();
             return startCachingHLS(station, index, durationMs, subText, segments[0].url);
         } catch (e) {
-            showStatusMsg('⚠️ HLS 子列表获取失败');
+            showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
             displayStations(stations, false);
             return;
@@ -659,7 +659,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     }
 
     if (validSegments.length === 0) {
-        showStatusMsg('⚠️ HLS 播放列表为空');
+        showStatusMsg(window.t('hlsPlaylistEmpty'));
         delete cachingStations[id];
         displayStations(stations, false);
         return;
@@ -792,7 +792,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         console.log(`✅ HLS下载完成: ${station.name}, ${segmentCount}段/${(accumulatedDuration/60).toFixed(1)}分钟 → ${sizeMB.toFixed(1)}MB, 耗时${elapsedSec.toFixed(1)}s`);
 
         if (sizeMB < 0.1) {
-            showStatusMsg('下载数据量异常，下载失败');
+            showStatusMsg(window.t('downloadDataError'));
             delete cachingStations[id];
             displayStations(stations, false);
             return;
@@ -800,7 +800,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
 
         const saved = await saveAudioToCache(station, blob, durationMs);
         if (!saved) {
-            showStatusMsg('保存下载失败');
+            showStatusMsg(window.t('saveDownloadFailed'));
             delete cachingStations[id];
             displayStations(stations, false);
             return;
@@ -809,7 +809,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
 
     delete cachingStations[id];
     displayStations(stations, false);
-    showStatusMsg('✅ 已下载: ' + station.name);
+    showStatusMsg(window.t('downloadComplete') + station.name);
 }
 
 // ============ 停止下载确认 ============
@@ -817,7 +817,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
 function confirmStopCache(index) {
     const station = stations[index];
     if (!station) return;
-    const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
 
     const overlay = document.createElement('div');
     overlay.className = 'br-confirm-overlay';
@@ -851,9 +851,9 @@ function updateCacheProgressHLS(index, pct, current, total) {
         const id = station ? stationId(station) : null;
         const isCaching = id && cachingStations[id];
         if (isCaching) {
-            cacheBtn.textContent = '段' + current + '/' + total;
+            cacheBtn.textContent = window.t('segments') + current + '/' + total;
             cacheBtn.classList.add('is-caching');
-            cacheBtn.title = '点击停止下载';
+            cacheBtn.title = window.t('clickToStop');
             cacheBtn.onclick = function(e) {
                 e.stopPropagation();
                 confirmStopCache(index);
@@ -873,7 +873,7 @@ function updateCacheProgress(index, pct) {
         if (isCaching) {
             cacheBtn.textContent = Math.round(pct) + '%';
             cacheBtn.classList.add('is-caching');
-            cacheBtn.title = '点击停止下载';
+            cacheBtn.title = window.t('clickToStop');
             cacheBtn.onclick = function(e) {
                 e.stopPropagation();
                 confirmStopCache(index);
@@ -929,7 +929,7 @@ function toggleCacheManager() {
 
     let itemsHtml = '';
     if (entries.length === 0) {
-        itemsHtml = '<div class="empty-msg">暂无下载</div>';
+        itemsHtml = '<div class="empty-msg">' + window.t('noCacheShort') + '</div>';
     } else {
         for (const entry of entries) {
             const range = formatCacheRange(entry);
@@ -937,12 +937,12 @@ function toggleCacheManager() {
             itemsHtml += `
                 <div class="cached-item">
                     <span class="cached-name">${entry.name}</span>
-                    <span class="cached-expiry" title="下载时间范围">
+                    <span class="cached-expiry" title="${window.t('downloadingTimeRange')}">
                         ${range} · ${sizeMb}MB
                     </span>
-                    <button class="cached-play-btn" data-sid="${entry.stationId}" title="播放">▶</button>
-                    <button class="cached-save-btn" data-sid="${entry.stationId}" title="导出文件">⬇</button>
-                    <button class="cached-delete-btn" data-sid="${entry.stationId}" title="删除">✕</button>
+                    <button class="cached-play-btn" data-sid="${entry.stationId}" title="${window.t('playBtn')}">▶</button>
+                    <button class="cached-save-btn" data-sid="${entry.stationId}" title="${window.t('exportFile')}">⬇</button>
+                    <button class="cached-delete-btn" data-sid="${entry.stationId}" title="${window.t('deleteBtn')}">✕</button>
                 </div>
             `;
         }
@@ -983,7 +983,7 @@ function toggleCacheManager() {
             const entry = map[sid];
             if (!entry || !entry.blob) return;
             var range = formatCacheRange(entry);
-            var filename = (entry.name || '电台').replace(/[\/\\:*?"<>|]/g, '') + '_' + range + '.mp3';
+            var filename = (entry.name || window.t('stationDefaultName')).replace(/[\/\\:*?"<>|]/g, '') + '_' + range + '.mp3';
             var url = URL.createObjectURL(entry.blob);
             var a = document.createElement('a');
             a.href = url;
@@ -1034,21 +1034,21 @@ async function playCacheStation(station, forceRestart) {
     const id = stationId(station);
     const entry = getCacheInfo(station);
     if (!entry) {
-        showStatusMsg('⚠️ 未找到缓存数据');
+        showStatusMsg(window.t('cacheNotFound'));
         return;
     }
 
     // 同一个电台正在播放，且不是强制重启 → 暂停
     if (!forceRestart && player._currentCacheId === id && !player.paused) {
         player.pause();
-        showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || '未知'));
+        showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || window.t('unknownStation')));
         return;
     }
 
     // 从 IndexedDB 重新读取（确保 blob 存在）
     let blob = entry.blob;
     if (!blob) {
-        showStatusMsg('⏳ 正在读取缓存数据...');
+        showStatusMsg(window.t('readingCache'));
         try {
             const db = await openCacheDb();
             const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
@@ -1065,13 +1065,13 @@ async function playCacheStation(station, forceRestart) {
             }
         } catch (e) {
             console.error('读取缓存 blob 失败:', e);
-            showStatusMsg('⚠️ 读取缓存失败');
+            showStatusMsg(window.t('readCacheFailed'));
             return;
         }
     }
 
     if (!blob) {
-        showStatusMsg('⚠️ 缓存数据无效，请重新下载');
+        showStatusMsg(window.t('cacheInvalid'));
         return;
     }
 
@@ -1083,10 +1083,10 @@ async function playCacheStation(station, forceRestart) {
     player._currentCacheId = id;
     player.src = blobUrl;
     player.play().then(() => {
-        showStatusMsg('▶ 缓存播放: ' + (station.name || '未知'));
+        showStatusMsg(window.t('cachePlaying') + (station.name || window.t('unknownStation')));
     }).catch(e => {
         console.error('缓存播放失败:', e);
-        showStatusMsg('⚠️ 播放失败: ' + e.message);
+        showStatusMsg(window.t('playFailed') + e.message);
     });
 }
 
