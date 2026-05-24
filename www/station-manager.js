@@ -297,6 +297,8 @@
 
     // ============ 加载更多电台（分页）============
     window.loadMoreStations = async function() {
+        // 收藏页面不触发"更多"（主列表区域显示的是收藏列表，不能被覆盖）
+        if (currentLanguage === 'favorites') return;
         if (_isLangLoading) {
             console.log('[loadMoreStations] 语言加载中，跳过');
             return;
@@ -931,7 +933,12 @@
         }
         
         saveFavorites();
-        displayStations(stations);
+        // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
+        if (currentLanguage === 'favorites') {
+            displayFavoritesList();
+        } else {
+            displayStations(stations);
+        }
         displayFavorites();
     }
 
@@ -953,7 +960,12 @@
         
         saveFavorites();
         displayFavorites();
-        displayStations(stations);
+        // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
+        if (currentLanguage === 'favorites') {
+            displayFavoritesList();
+        } else {
+            displayStations(stations);
+        }
         updatePlayerFavoriteBtn();
     }
 
