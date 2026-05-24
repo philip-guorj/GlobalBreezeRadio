@@ -361,6 +361,8 @@
     }
 
     function displayStations(stationList, showMoreButton = true, forceShow = false) {
+        // 🔴 收藏页面（我的）不渲染主列表，防止 stations 不完整导致列表缩短
+        if (currentLanguage === 'favorites') return;
         // 只要收藏不为空，收藏栏始终显示；只有真正没有收藏时才允许隐藏
         const favSection = document.getElementById('favoritesSection');
         if (favSection && (!Array.isArray(favorites) || favorites.length === 0)) {
@@ -1336,7 +1338,12 @@
 
         if (!silent) {
             localStorage.setItem('viewMode', mode);
-            displayStations(stations, false);
+            // 收藏页面必须渲染收藏列表，不能调 displayStations（stations 可能不完整）
+            if (currentLanguage === 'favorites') {
+                displayFavoritesList();
+            } else {
+                displayStations(stations, false);
+            }
         }
     }
 
