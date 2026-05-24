@@ -599,6 +599,31 @@
             if (data.fatal) console.error('HLS(代理) 致命:', data.type, data.details);
         });
     }
+    // ============ 刷新电台 URL（HLS 网络错误时获取新 token）============
+    async function _getFreshStationUrl(station) {
+        const uuid = station.stationuuid || station.id;
+        if (!uuid) return null;
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
+            const resp = await fetch(
+                'https://de1.api.radio-browser.info/json/stations/byuuid/' + encodeURIComponent(uuid),
+                { signal: controller.signal }
+            );
+            clearTimeout(timer);
+            if (!resp.ok) return null;
+            const data = await resp.json();
+            if (data && data.length > 0) {
+                const newUrl = data[0].url_resolved || data[0].url;
+                if (newUrl && typeof newUrl === 'string' && newUrl.length > 10) {
+                    return newUrl;
+                }
+            }
+        } catch(e) {
+            console.warn('[_getFreshStationUrl] 获取失败:', e.message);
+        }
+        return null;
+    }
     // ============================================================
 
     async function playStation(index) {
@@ -746,24 +771,63 @@
                     return;
                 }
             } else {
-                const hls = new Hls();
+                // HLS.js 直连：改进配置，增强弱网容错
+                const hls = new Hls({
+                    maxRetry: 6,               // 每个 segment 最多重试 6 次
+                    retryDelay: 1000,            // 初始重试延迟 1s
+                    maxRetryDelay: 15000,         // 最大重试延迟 15s
+                    enableWorker: true,
+                    lowLatencyMode: false,
+                    manifestLoadingTimeOut: 20000,  // manifest 加载超时 20s
+                    levelLoadingTimeOut: 20000,    // level 加载超时 20s
+                    fragLoadingTimeOut: 20000,     // fragment 加载超时 20s
+                });
                 hls.loadSource(actualUrl);
                 hls.attachMedia(audio);
                 audio._hls = hls;
+
+                let _hlsRetryCount = 0;
+                const _maxHlsRetries = 8;
+
                 hls.on(Hls.Events.ERROR, function(event, data) {
-                    if (data.fatal) {
-                        console.error('HLS 播放致命错误:', data.type, data.details);
-                        if (data.type === 'mediaError') {
-                            console.warn('[HLS] 尝试恢复 mediaError...');
+                    if (!data.fatal) {
+                        // 非致命错误：记录但不中断（如单个 segment 失败，HLS 内部会自动重试）
+                        console.warn('[HLS] 非致命:', data.type, data.details);
+                        return;
+                    }
+                    console.error('[HLS] 致命错误:', data.type, data.details, '|', station.name);
+                    if (data.type === 'mediaError') {
+                        _hlsRetryCount++;
+                        if (_hlsRetryCount <= _maxHlsRetries) {
+                            console.warn('[HLS] mediaError 恢复，第', _hlsRetryCount, '次');
                             hls.recoverMediaError();
-                        } else if (data.type === 'networkError') {
-                            console.warn('[HLS] 网络错误，3秒后重试...');
-                            setTimeout(() => {
-                                if (audio._hls === hls) hls.loadSource(actualUrl);
-                            }, 3000);
                         } else {
+                            console.error('[HLS] mediaError 重试次数耗尽');
                             markStationInvalidIcon(index);
                         }
+                    } else if (data.type === 'networkError') {
+                        _hlsRetryCount++;
+                        if (_hlsRetryCount <= _maxHlsRetries) {
+                            const delay = Math.min(2000 * Math.pow(1.6, _hlsRetryCount - 1), 30000);
+                            console.warn('[HLS] 网络错误，' + (delay / 1000) + 's 后重试 (第' + _hlsRetryCount + '次)...');
+                            setTimeout(async function() {
+                                if (audio._hls !== hls) return;   // HLS 实例已更换
+                                try {
+                                    const freshUrl = await _getFreshStationUrl(station);
+                                    if (freshUrl && freshUrl !== actualUrl) {
+                                        console.warn('[HLS] 获取到新 URL，使用新地址重试...');
+                                        hls.loadSource(freshUrl);
+                                        return;
+                                    }
+                                } catch (e) {}
+                                hls.loadSource(actualUrl);
+                            }, delay);
+                        } else {
+                            console.error('[HLS] 网络错误重试次数耗尽');
+                            markStationInvalidIcon(index);
+                        }
+                    } else {
+                        markStationInvalidIcon(index);
                     }
                 });
             }
