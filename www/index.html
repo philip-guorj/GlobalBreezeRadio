@@ -12,20 +12,27 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link rel="manifest" href="manifest.json?v=20260515073502">
-    <script src="stations_data.js?v=3.2.28"></script>
-    <script src="hls.js?v=3.2.28"></script>
-    <script src="proxy-config.js?v=3.2.28"></script>
-    <script src="stream-router.js?v=3.2.28"></script>
-    <script src="event-bus.js?v=3.2.28"></script>
-    <script src="i18n-manager.js?v=3.2.28"></script>
-    <script src="api-manager.js?v=3.2.28"></script>
-    <script src="audio-context.js?v=3.2.28"></script>
-    <script src="visualization.js?v=3.2.28"></script>
-    <script src="volume-stabilizer.js?v=3.2.28"></script>
-    <script src="station-manager.js?v=3.2.28"></script>
-    <script src="cache-system.js?v=3.2.28"></script>
-    <script src="ui-manager.js?v=3.2.28"></script>
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260515073502">
+    <script>
+        // file:// 协议打开时移除 manifest，避免 CORS 报错
+        if (location.protocol === 'file:') {
+            var link = document.getElementById('manifestLink');
+            if (link) link.remove();
+        }
+    </script>
+    <script src="stations_data.js?v=3.2.29"></script>
+    <script src="hls.js?v=3.2.29"></script>
+    <script src="proxy-config.js?v=3.2.29"></script>
+    <script src="stream-router.js?v=3.2.29"></script>
+    <script src="event-bus.js?v=3.2.29"></script>
+    <script src="i18n-manager.js?v=3.2.29"></script>
+    <script src="api-manager.js?v=3.2.29"></script>
+    <script src="audio-context.js?v=3.2.29"></script>
+    <script src="visualization.js?v=3.2.29"></script>
+    <script src="volume-stabilizer.js?v=3.2.29"></script>
+    <script src="station-manager.js?v=3.2.29"></script>
+    <script src="cache-system.js?v=3.2.29"></script>
+    <script src="ui-manager.js?v=3.2.29"></script>
     <script>
         // ============ Toast 通知函数 ============
         window.showToast = function(message, type, duration) {

@@ -265,7 +265,8 @@
 
 
     // ============ 拉取服务器 top100（启动时调用）============
-    async function fetchTop100() {
+    async function fetchTop100(retryCount) {
+        if (retryCount === undefined) retryCount = 0;
         try {
             const apiBase = getApiUrl();
             const url = apiBase + '/stations/top100';
@@ -276,16 +277,21 @@
             const top100 = json.data || json;
             if (top100.length > 0) {
                 stations = top100;
-                currentOffset = stations.length;  // 修复：更新偏移，否则"更多"永远 offset=0
+                currentOffset = stations.length;
                 displayStations(stations, false);
                 console.log('[fetchTop100] ✅ 已更新本地列表（' + top100.length + '个）');
                 const statusEl = document.getElementById('statusMessage');
                 if (statusEl) statusEl.style.display = 'none';
             }
         } catch (e) {
-            console.warn('[fetchTop100] 拉取失败，使用内置列表:', e.message);
+            console.warn('[fetchTop100] 拉取失败 (重试' + retryCount + '):', e.message);
+            if (retryCount < 1 && (e.message.includes('500') || e.message.includes('Failed to fetch'))) {
+                console.log('[fetchTop100] 3秒后重试...');
+                await new Promise(r => setTimeout(r, 3000));
+                return fetchTop100(retryCount + 1);
+            }
+            console.warn('[fetchTop100] 使用内置列表');
         }
-        // stations 加载完成后，补全旧收藏数据（如果尚未补全）
         if (typeof enrichFavorites === 'function') enrichFavorites();
     }
 
@@ -652,6 +658,16 @@
             }
         }
 
+        // 切换电台前，先彻底停止上一个播放，防止 AbortError
+        // 必须在任何 audio.src / hls.loadSource 之前执行
+        if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+        if (audio._hls) { try { audio._hls.stopLoad(); audio._hls.detachMedia(); } catch(e) {} }
+        if (!audio.paused) {
+            try { audio.pause(); } catch(e) {}
+        }
+        // 给浏览器一个微任务的时间释放资源
+        await new Promise(r => setTimeout(r, 50));
+
         // 同步设置当前电台索引（避免UI高亮慢一拍）
         // 如果播放失败，会在 .catch() 里还原
         currentStationIndex = index;
@@ -735,7 +751,17 @@
                 hls.on(Hls.Events.ERROR, function(event, data) {
                     if (data.fatal) {
                         console.error('HLS 播放致命错误:', data.type, data.details);
-                        markStationInvalidIcon(index);
+                        if (data.type === 'mediaError') {
+                            console.warn('[HLS] 尝试恢复 mediaError...');
+                            hls.recoverMediaError();
+                        } else if (data.type === 'networkError') {
+                            console.warn('[HLS] 网络错误，3秒后重试...');
+                            setTimeout(() => {
+                                if (audio._hls === hls) hls.loadSource(actualUrl);
+                            }, 3000);
+                        } else {
+                            markStationInvalidIcon(index);
+                        }
                     }
                 });
             }
