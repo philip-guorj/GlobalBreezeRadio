@@ -36,7 +36,13 @@ function initAudioContext() {
         compressor.attack.setValueAtTime(0.003, audioContext.currentTime);
         compressor.release.setValueAtTime(0.25, audioContext.currentTime);
 
-        const source = audioContext.createMediaElementSource(audio);
+        let source;
+        try {
+            source = audioContext.createMediaElementSource(audio);
+        } catch (e) {
+            console.warn('[audio-context] createMediaElementSource 失败 (音频链已连接或 AudioContext 已关闭):', e);
+            return;
+        }
         source.connect(compressor);
         compressor.connect(analyserNode);
         analyserNode.connect(gainNode);

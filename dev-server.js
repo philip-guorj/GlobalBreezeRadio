@@ -9,7 +9,13 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const url = require('url');
+const dns = require('dns');
 const cors = require('cors');
+
+// ============================================================
+// DNS 配置：使用 Google DNS 和 Cloudflare DNS 避免 Tencent DNS 封锁
+// ============================================================
+dns.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4']);
 
 const app = express();
 const PORT = process.env.PORT || 8080;
@@ -48,10 +54,11 @@ app.get('/proxy/hls', (req, res) => {
   const options = {
     method: 'GET',
     headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; RadioProxy/1.0)',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
       'Accept': '*/*',
+      'Referer': parsedUrl.origin + '/',
     },
-    timeout: 15000,
+    timeout: 30000,
   };
 
   const protocol = parsedUrl.protocol === 'https:' ? https : http;
@@ -117,6 +124,243 @@ app.get('/proxy/hls', (req, res) => {
 // ============================================================
 // 通用音频代理端点：/proxy/audio?url=ENCODED_URL
 // ============================================================
+/**
+ * 代理请求函数：向 upstream 发送 HTTP GET 请求，处理结果并 pipe 到 res
+ * 支持重试（遇到 502/504 可重试一次），HTTPS→HTTP fallback
+ *
+ * @param {string} resolvedUrl - 当前尝试的 URL（可能是 HTTPS 升级后的）
+ * @param {string|null} fallbackUrl - 原始 HTTP URL（HTTPS 失败时回退）
+ * @param {object} res - Express 响应对象
+ * @param {number} retryCount - 当前重试次数
+ * @param {number} maxRetries - 最大重试次数
+ * @param {boolean} isFallbackAttempt - 是否已经是 fallback 尝试
+ */
+function proxyRequest(resolvedUrl, fallbackUrl, res, retryCount, maxRetries, isFallbackAttempt) {
+  let parsedUrl;
+  try { parsedUrl = new url.URL(resolvedUrl); } catch (e) {
+    if (fallbackUrl && !isFallbackAttempt) {
+      console.log('[Proxy] URL 解析失败，尝试 HTTP fallback: ' + fallbackUrl.substring(0, 80));
+      proxyRequest(fallbackUrl, null, res, 0, maxRetries, true);
+      return;
+    }
+    if (!res.headersSent) res.status(502).json({ error: 'Invalid URL' });
+    return;
+  }
+
+  // HTTPS 升级尝试用较短超时（避免非 TLS 端口卡住），普通请求用 30s
+  const isHttpsUpgrade = !!fallbackUrl && !isFallbackAttempt;
+  const connectTimeout = isHttpsUpgrade ? 8000 : 30000;
+
+  const options = {
+    method: 'GET',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+      'Accept': 'audio/webm,audio/ogg,audio/wav,audio/mpeg,*/*;q=0.8',
+      'Icy-Metadata': '1',
+      'Referer': parsedUrl.origin + '/',
+    },
+    timeout: connectTimeout,
+    rejectUnauthorized: false, // 允许自签名/IP 证书
+  };
+
+  const protocol = parsedUrl.protocol === 'https:' ? https : http;
+
+  const proxyReq = protocol.get(resolvedUrl, options, (proxyRes) => {
+    // 502/504 → 如果是 HTTPS 升级场景，直接 HTTP fallback（不浪费重试）
+    if ((proxyRes.statusCode === 502 || proxyRes.statusCode === 504) && fallbackUrl && !isFallbackAttempt) {
+      console.log('[Proxy] HTTPS 返回 ' + proxyRes.statusCode + '，直接 HTTP fallback: ' + fallbackUrl.substring(0, 80));
+      proxyReq.destroy();
+      proxyRequest(fallbackUrl, null, res, 0, maxRetries, true);
+      return;
+    }
+    // 502/504 非升级场景 → 可重试
+    if ((proxyRes.statusCode === 502 || proxyRes.statusCode === 504) && retryCount < maxRetries) {
+      console.log('[Proxy] 遇到 ' + proxyRes.statusCode + '，第 ' + (retryCount + 1) + ' 次重试...');
+      proxyReq.destroy();
+      proxyRequest(resolvedUrl, fallbackUrl, res, retryCount + 1, maxRetries, isFallbackAttempt);
+      return;
+    }
+
+    // 其他 4xx/5xx → 仍然转发流数据（部分服务器虽然返回非 200，但仍有音频数据）
+    if (proxyRes.statusCode >= 400 && !(proxyRes.statusCode === 502 || proxyRes.statusCode === 504)) {
+      let firstChunk = false;
+      proxyRes.once('data', (chunk) => {
+        firstChunk = true;
+        if (!res.headersSent) {
+          res.writeHead(proxyRes.statusCode, {
+            'Content-Type': proxyRes.headers['content-type'] || 'audio/mpeg',
+            'Cache-Control': 'no-cache',
+          });
+          res.write(chunk);
+        }
+      });
+      proxyRes.on('end', () => {
+        if (!firstChunk && !res.headersSent) {
+          if (fallbackUrl && !isFallbackAttempt) {
+            console.log('[Proxy] 非 502 错误但无数据，尝试 HTTP fallback: ' + fallbackUrl.substring(0, 80));
+            proxyRequest(fallbackUrl, null, res, 0, maxRetries, true);
+            return;
+          }
+          res.status(502).json({ error: 'Upstream error', status: proxyRes.statusCode });
+        } else if (!res.headersSent) {
+          res.end();
+        }
+      });
+      proxyRes.on('error', () => {});
+      res.on('close', () => { proxyReq.destroy(); });
+      return;
+    }
+
+    // 正常响应 2xx/3xx
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', proxyRes.headers['content-type'] || 'audio/mpeg');
+      res.setHeader('Cache-Control', 'no-cache');
+      if (proxyRes.headers['icy-metaint']) {
+        res.setHeader('Icy-Metaint', proxyRes.headers['icy-metaint']);
+      }
+    }
+
+    proxyRes.pipe(res);
+    proxyRes.on('error', (err) => {
+      console.error('[Proxy] Stream error: ' + err.message);
+    });
+    res.on('close', () => { proxyReq.destroy(); });
+  });
+
+  proxyReq.on('error', (err) => {
+    console.error('[Proxy] Request error [' + resolvedUrl.substring(0, 60) + ']: ' + err.message);
+    // HTTPS 升级的请求 fail 了 → 跳过重试直接 HTTP fallback（避免 TLS 重试浪费）
+    if (fallbackUrl && !isFallbackAttempt) {
+      console.log('[Proxy] HTTPS 失败 (' + err.code + ')，直接 HTTP fallback: ' + fallbackUrl.substring(0, 80));
+      proxyRequest(fallbackUrl, null, res, 0, maxRetries, true);
+      return;
+    }
+    // 非 fallback 场景的重试
+    if (retryCount < maxRetries && (err.code === 'ETIMEDOUT' || err.code === 'ECONNRESET' || err.code === 'ECONNREFUSED')) {
+      console.log('[Proxy] 连接错误，第 ' + (retryCount + 1) + ' 次重试...');
+      proxyRequest(resolvedUrl, fallbackUrl, res, retryCount + 1, maxRetries, isFallbackAttempt);
+      return;
+    }
+    if (!res.headersSent) {
+      if (err.code === 'ETIMEDOUT' || err.code === 'ESOCKETTIMEDOUT') {
+        res.status(504).json({ error: 'Timeout fetching stream' });
+      } else {
+        res.status(502).json({ error: 'Proxy error', message: err.message });
+      }
+    }
+  });
+
+  proxyReq.on('timeout', () => {
+    proxyReq.destroy();
+    // HTTPS 升级的请求超时 → 直接 HTTP fallback（避免超时重试浪费时间）
+    if (fallbackUrl && !isFallbackAttempt) {
+      console.log('[Proxy] HTTPS 超时，直接 HTTP fallback: ' + fallbackUrl.substring(0, 80));
+      proxyRequest(fallbackUrl, null, res, 0, maxRetries, true);
+      return;
+    }
+    if (retryCount < maxRetries) {
+      console.log('[Proxy] 超时，第 ' + (retryCount + 1) + ' 次重试...');
+      proxyRequest(resolvedUrl, fallbackUrl, res, retryCount + 1, maxRetries, isFallbackAttempt);
+      return;
+    }
+    if (!res.headersSent) {
+      res.status(504).json({ error: 'Timeout fetching stream' });
+    }
+  });
+}
+
+// ============================================================
+// 并行竞争代理：同时发起 HTTPS 和 HTTP 请求，谁先返回 2xx/3xx 用谁
+// ============================================================
+function raceRequest(httpsUrl, httpUrl, res) {
+  let settled = false;
+  let pending = 2;
+
+  const fire = (targetUrl) => {
+    let parsedUrl;
+    try { parsedUrl = new url.URL(targetUrl); } catch (e) {
+      if (!settled && --pending <= 0) {
+        settled = true;
+        if (!res.headersSent) res.status(502).json({ error: 'Invalid URL' });
+      }
+      return;
+    }
+
+    const options = {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept': 'audio/webm,audio/ogg,audio/wav,audio/mpeg,*/*;q=0.8',
+        'Icy-Metadata': '1',
+        'Referer': parsedUrl.origin + '/',
+      },
+      timeout: 30000,
+      rejectUnauthorized: false,
+    };
+
+    const protocol = parsedUrl.protocol === 'https:' ? https : http;
+    const req = protocol.get(targetUrl, options, (proxyRes) => {
+      if (settled) {
+        req.destroy();
+        proxyRes.destroy();
+        return;
+      }
+
+      // 2xx/3xx → 胜出
+      if (proxyRes.statusCode >= 200 && proxyRes.statusCode < 400) {
+        settled = true;
+        console.log('[Race] ' + targetUrl.substring(0, 80) + ' 胜出 (' + proxyRes.statusCode + ')');
+
+        if (!res.headersSent) {
+          res.writeHead(proxyRes.statusCode, Object.assign({
+            'Content-Type': proxyRes.headers['content-type'] || 'audio/mpeg',
+            'Cache-Control': 'no-cache',
+          }, proxyRes.headers['icy-metaint'] ? { 'Icy-Metaint': proxyRes.headers['icy-metaint'] } : {}));
+        }
+
+        proxyRes.pipe(res);
+        proxyRes.on('error', () => {});
+        res.on('close', () => { req.destroy(); });
+        return;
+      }
+
+      // 非成功 → 消耗数据释放 socket，检查是否全部失败
+      proxyRes.resume();
+      checkDone();
+    });
+
+    req.on('error', (err) => {
+      if (settled) return;
+      console.log('[Race] ' + targetUrl.substring(0, 60) + ' 错误: ' + (err.code || err.message));
+      checkDone();
+    });
+
+    req.on('timeout', () => {
+      req.destroy();
+      if (settled) return;
+      console.log('[Race] ' + targetUrl.substring(0, 60) + ' 超时');
+      checkDone();
+    });
+  };
+
+  const checkDone = () => {
+    pending--;
+    if (pending <= 0 && !settled) {
+      settled = true;
+      console.log('[Race] HTTPS 和 HTTP 全部失败');
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Both HTTPS and HTTP failed' });
+      }
+    }
+  };
+
+  fire(httpsUrl);
+  fire(httpUrl);
+}
+
+// ============================================================
+// 通用音频代理端点：/proxy/audio?url=ENCODED_URL
+// ============================================================
 app.get('/proxy/audio', (req, res) => {
   const targetUrl = req.query.url;
   if (!targetUrl) return res.status(400).json({ error: 'Missing url parameter' });
@@ -133,57 +377,22 @@ app.get('/proxy/audio', (req, res) => {
 
   console.log('[Proxy] ' + decodedUrl.substring(0, 100));
 
-  const options = {
-    method: 'GET',
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; RadioProxy/1.0)',
-      'Icy-Metadata': '1',
-      'Connection': 'close',
-    },
-    timeout: 10000,
-  };
+  // HTTP→HTTPS 并行竞争：同时发起 HTTPS 和 HTTP 请求，谁快用谁
+  let httpsUrl = decodedUrl;
+  let httpUrl = null;
+  if (decodedUrl.startsWith('http://')) {
+    httpsUrl = 'https://' + decodedUrl.substring(7);
+    httpUrl = decodedUrl;
+    console.log('[Proxy] 并行竞争: ' + httpsUrl.substring(0, 100) + ' vs ' + httpUrl.substring(0, 100));
+  }
 
-  const protocol = parsedUrl.protocol === 'https:' ? https : http;
-
-  const proxyReq = protocol.get(decodedUrl, options, (proxyRes) => {
-    if (proxyRes.statusCode >= 400) {
-      res.status(502).json({ error: 'Upstream error', status: proxyRes.statusCode });
-      return;
-    }
-
-    res.setHeader('Content-Type', proxyRes.headers['content-type'] || 'audio/mpeg');
-    res.setHeader('Cache-Control', 'no-cache');
-
-    if (proxyRes.headers['icy-metaint']) {
-      res.setHeader('Icy-Metaint', proxyRes.headers['icy-metaint']);
-    }
-
-    proxyRes.pipe(res);
-
-    proxyRes.on('error', (err) => {
-      console.error('[Proxy] Stream error: ' + err.message);
-    });
-
-    res.on('close', () => { proxyReq.destroy(); });
-  });
-
-  proxyReq.on('error', (err) => {
-    console.error('[Proxy] Request error: ' + err.message);
-    if (!res.headersSent) {
-      if (err.code === 'ETIMEDOUT' || err.code === 'ESOCKETTIMEDOUT') {
-        res.status(504).json({ error: 'Timeout fetching stream' });
-      } else {
-        res.status(502).json({ error: 'Proxy error', message: err.message });
-      }
-    }
-  });
-
-  proxyReq.on('timeout', () => {
-    proxyReq.destroy();
-    if (!res.headersSent) {
-      res.status(504).json({ error: 'Timeout fetching stream' });
-    }
-  });
+  if (httpUrl) {
+    // 有 HTTPS+HTTP 两个候选 → 并行竞争
+    raceRequest(httpsUrl, httpUrl, res);
+  } else {
+    // 原本就是 HTTPS（无 HTTP fallback）→ 串行代理
+    proxyRequest(httpsUrl, null, res, 0, 1, false);
+  }
 });
 
 // 404

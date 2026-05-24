@@ -19,6 +19,11 @@ window._brCachingStations = cachingStations;  // 暴露供外部检查
 
 // ============ 辅助函数 ============
 
+// 获取云端代理基础 URL
+function _getProxyBase() {
+    return (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+}
+
 // fetch 网络超时包装：防止页面卡死（兼容无 AbortController 的旧 WebView）
 async function fetchWithNetworkTimeout(url, options = {}, timeoutMs = 10000) {
     const timeoutPromise = new Promise((_, reject) => {
@@ -155,7 +160,8 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
         blob: audioBlob,
         cachedAt: Date.now(),
         durationMs: durationMs,
-        size: audioBlob.size
+        size: audioBlob.size,
+        type: 'direct'
     };
     try {
         const db = await openCacheDb();
@@ -172,6 +178,47 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
         return true;
     } catch (e) {
         console.error('保存下载失败:', e);
+        return false;
+    }
+}
+
+// HLS 专用保存：存分段数组（而非拼接 blob），播放时生成 m3u8
+async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
+    const id = stationId(station);
+    const totalSize = segments.reduce(function(s, b) { return s + b.size; }, 0);
+    const entry = {
+        stationId: id,
+        name: station.name,
+        url: station.url,
+        url_resolved: station.url_resolved,
+        favicon: station.favicon || '',
+        country: station.country || '',
+        language: station.language || '',
+        tags: station.tags || '',
+        codec: station.codec || '',
+        bitrate: station.bitrate || 0,
+        segments: segments,           // .ts 分段数组
+        playlistUrl: playlistUrl,     // 原始 m3u8 URL
+        cachedAt: Date.now(),
+        durationMs: durationMs,
+        size: totalSize,
+        type: 'hls'
+    };
+    try {
+        const db = await openCacheDb();
+        const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(CACHE_STORE_NAME);
+        await new Promise((resolve, reject) => {
+            const req = store.put(entry);
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+        });
+        if (!window._brCacheMap) window._brCacheMap = {};
+        window._brCacheMap[id] = entry;
+        updateCacheBtnIndicator();
+        return true;
+    } catch (e) {
+        console.error('保存 HLS 下载失败:', e);
         return false;
     }
 }
@@ -296,6 +343,21 @@ function showCachePicker(event, index, fromFavorites) {
     overlay.querySelector('.cache-option').classList.add('selected');
 
     overlay.querySelector('.cache-confirm-btn').onclick = function() {
+        // 立即显示下载标识，不等 startCaching 初始化
+        var cacheElId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+        var cardEl = document.getElementById(cacheElId);
+        if (cardEl) {
+            var cacheBtn = cardEl.querySelector('.cache-btn');
+            if (cacheBtn) {
+                cacheBtn.textContent = '0%';
+                cacheBtn.classList.add('is-caching');
+                cacheBtn.title = window.t('clickToStop');
+                cacheBtn.onclick = function(e) {
+                    e.stopPropagation();
+                    confirmStopCache(index, fromFavorites);
+                };
+            }
+        }
         overlay.remove();
         startCaching(station, index, selectedDuration, fromFavorites);
     };
@@ -391,58 +453,138 @@ function showCacheManager() {
     const entries = Object.values(map).sort(function(a, b) { return (b.cachedAt || 0) - (a.cachedAt || 0); });
     window._brCacheManagerEntries = entries;
 
+    const activeDownloads = Object.values(cachingStations || {});
+
     const overlay = document.createElement('div');
     overlay.className = 'cache-manager-overlay';
     overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
 
-    let listHtml = '';
-    if (entries.length === 0) {
-        listHtml = '<div class="cache-manager-empty">' + window.t('noCache') + '<br><span style="font-size:11px;">' + window.t('noCacheHint') + '</span></div>';
-    } else {
-        entries.forEach(function(entry, idx) {
-            const name = (entry.name || window.t('unknownStation')).replace(/"/g, '&quot;');
-            const sizeMb = ((entry.size || 0) / 1024 / 1024).toFixed(1);
-            const cacheDate = new Date(entry.cachedAt || 0);
-            const dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0') + ' ' + String(cacheDate.getHours()).padStart(2,'0') + ':' + String(cacheDate.getMinutes()).padStart(2,'0');
-            const range = formatCacheRange(entry);
-            const meta = dateStr + ' · ' + sizeMb + ' MB' + (range ? ' · ' + range : '');
-            listHtml += '<div class="cache-manager-item">'
-                + '<div class="cm-icon">💾</div>'
-                + '<div class="cm-info">'
-                + '<div class="cm-name">' + name + '</div>'
-                + '<div class="cm-meta">' + meta + '</div>'
-                + '</div>'
-                + '<div class="cm-actions">'
-                + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">' + window.t('playBtn') + '</button>'
-                + '<button class="cm-action-btn" data-action="refresh" data-idx="' + idx + '">' + window.t('refreshCache') + '</button>'
-                + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">' + window.t('deleteCache') + '</button>'
+    var refreshId;
+    function buildHTML() {
+        var totalSize = entries.reduce(function(s, e) { return s + (e.size || 0); }, 0);
+
+        // --- 下载中 ---
+        var activeHtml = '';
+        if (activeDownloads.length > 0) {
+            activeDownloads.forEach(function(dl) {
+                var name = (dl.name || '?').replace(/"/g, '&quot;');
+                var elapsed = ((Date.now() - dl.startTime) / 1000).toFixed(0);
+                var pct = Math.min(99, Math.round((Date.now() - dl.startTime) / dl.durationMs * 100));
+                var durMin = Math.round(dl.durationMs / 60000);
+                activeHtml += '<div class="cm-active-item">'
+                    + '<div class="cm-active-name">' + name + '</div>'
+                    + '<div class="cm-progress"><div class="cm-progress-bar" style="width:' + pct + '%"></div></div>'
+                    + '<div class="cm-active-meta">' + pct + '% · ' + durMin + '分钟 · 已用' + elapsed + '秒</div>'
+                    + '<div class="cm-active-actions">'
+                    + '<button class="cm-active-stop" onclick="event.stopPropagation(); confirmStopDownload(\'' + name + '\')">⏹ 停止</button>'
+                    + '</div>'
+                    + '</div>';
+            });
+        }
+
+        // --- 已完成 ---
+        var completedHtml = '';
+        if (entries.length === 0) {
+            completedHtml = '<div class="cache-manager-empty">' + (window.t('noCacheShort') || '暂无下载') + '</div>';
+        } else {
+            entries.forEach(function(entry, idx) {
+                var name = (entry.name || (window.t('unknownStation') || '未知电台')).replace(/"/g, '&quot;');
+                var sizeMb = ((entry.size || 0) / 1024 / 1024).toFixed(1);
+                var cacheDate = new Date(entry.cachedAt || 0);
+                var dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0');
+                var range = formatCacheRange(entry);
+                completedHtml += '<div class="cache-manager-item">'
+                    + '<div class="cm-icon">📦</div>'
+                    + '<div class="cm-info">'
+                    + '<div class="cm-name">' + name + '</div>'
+                    + '<div class="cm-meta">' + dateStr + ' · ' + sizeMb + ' MB' + (range ? ' · ' + range : '') + '</div>'
+                    + '</div>'
+                    + '<div class="cm-actions">'
+                    + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">▶</button>'
+                    + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">🗑</button>'
+                    + '</div>'
+                    + '</div>';
+            });
+        }
+
+        overlay.innerHTML = '<div class="cache-manager-panel">'
+            + '<h3>💾 ' + (window.t('cacheManagerTitle') || '下载管理') + '</h3>'
+            + (activeDownloads.length > 0 ? '<div class="cm-section-title">⚡ 下载中 (' + activeDownloads.length + ')</div>' + activeHtml : '')
+            + '<div class="cm-section-title">📦 已完成 (' + entries.length + ')</div>'
+            + '<div class="cm-section-meta">共 ' + (totalSize / 1024 / 1024).toFixed(1) + ' MB</div>'
+            + '<div class="cache-manager-list">' + completedHtml + '</div>'
+            + '<div class="cache-manager-footer">'
+            + '<button class="cache-cancel-btn" onclick="clearInterval(' + refreshId + '); this.closest(\'.cache-manager-overlay\').remove()">' + (window.t('close') || '关闭') + '</button>'
+            + '</div>'
+            + '</div>';
+
+        // 绑定完成区按钮
+        overlay.querySelectorAll('.cm-action-btn').forEach(function(btn) {
+            btn.onclick = function(e) {
+                e.stopPropagation();
+                var action = this.dataset.action;
+                var idx = parseInt(this.dataset.idx);
+                handleCacheManagerAction(action, idx, overlay);
+            };
+        });
+
+        // 如果所有下载完成且没有完成项，关闭面板
+        if (activeDownloads.length === 0 && entries.length === 0) {
+            clearInterval(refreshId);
+            overlay.innerHTML = '<div class="cache-manager-panel">'
+                + '<h3>💾 ' + (window.t('cacheManagerTitle') || '下载管理') + '</h3>'
+                + '<div class="cache-manager-empty">' + (window.t('noCacheShort') || '暂无下载') + '</div>'
+                + '<div class="cache-manager-footer">'
+                + '<button class="cache-cancel-btn" onclick="this.closest(\'.cache-manager-overlay\').remove()">' + (window.t('close') || '关闭') + '</button>'
                 + '</div>'
                 + '</div>';
-        });
+        }
     }
 
-    overlay.innerHTML = ''
-        + '<div class="cache-manager-panel">'
-        + '<h3>' + window.t('cacheManager') + '</h3>'
-        + '<div class="cm-sub">' + window.t('cacheManagerSub', entries.length) + '</div>'
-        + '<div class="cache-manager-list">' + listHtml + '</div>'
-        + '<div class="cache-manager-footer">'
-        + '<button class="cache-cancel-btn" onclick="this.closest(\'.cache-manager-overlay\').remove()">' + window.t('close') + '</button>'
-        + '</div>'
-        + '</div>';
-
+    buildHTML();
     document.body.appendChild(overlay);
 
-    // 绑定按钮事件
-    overlay.querySelectorAll('.cm-action-btn').forEach(function(btn) {
-        btn.onclick = function(e) {
-            e.stopPropagation();
-            const action = this.dataset.action;
-            const idx = parseInt(this.dataset.idx);
-            handleCacheManagerAction(action, idx, overlay);
-        };
-    });
+    // 自动刷新
+    refreshId = setInterval(function() {
+        if (!document.contains(overlay)) { clearInterval(refreshId); return; }
+        // 检查进行中的下载是否已完成
+        var newActives = Object.values(cachingStations || {});
+        if (newActives.length !== activeDownloads.length) {
+            // 有变化，重新渲染
+            buildHTML();
+        } else if (newActives.length > 0) {
+            // 只更新进度条
+            var bars = overlay.querySelectorAll('.cm-progress-bar');
+            var metas = overlay.querySelectorAll('.cm-active-meta');
+            newActives.forEach(function(dl, i) {
+                var pct = Math.min(99, Math.round((Date.now() - dl.startTime) / dl.durationMs * 100));
+                var elapsed = ((Date.now() - dl.startTime) / 1000).toFixed(0);
+                if (bars[i]) bars[i].style.width = pct + '%';
+                if (metas[i]) metas[i].textContent = pct + '% · ' + Math.round(dl.durationMs / 60000) + '分钟 · 已用' + elapsed + '秒';
+            });
+        }
+    }, 1000);
 }
+
+// 停止下载确认（从管理面板调用）
+window.confirmStopDownload = function(name) {
+    var id = null;
+    for (var k in cachingStations) {
+        if (cachingStations[k].name === name) { id = k; break; }
+    }
+    if (!id) return;
+    var dl = cachingStations[id];
+    var station = { name: name, url: '', url_resolved: id };
+    confirmDeleteCache(station, function() {
+        if (dl.controller) {
+            dl.controller._stoppedByUser = true;
+            dl.controller.abort();
+        }
+        if (dl.chunks) dl.chunks.length = 0;
+        delete cachingStations[id];
+        displayStations(stations, false);
+    });
+};
 
 function handleCacheManagerAction(action, idx, overlay) {
     const entries = window._brCacheManagerEntries || [];
@@ -514,7 +656,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
     let stoppedByUser = false;
     const startTime = Date.now();
 
-    cachingStations[id] = { controller, index, chunks };
+    cachingStations[id] = { controller, index, chunks, name: station.name, durationMs, startTime, streamType: 'http', fromFavorites };
     // 根据来源刷新正确的列表
     if (fromFavorites && window.displayFavorites) {
         window.displayFavorites();
@@ -523,7 +665,16 @@ async function startCaching(station, index, durationMs, fromFavorites) {
     }
 
     try {
-        const response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
+        // CORS 受限域名（如 playtv-live.ifeng.com）需通过云端代理拉取 m3u8
+        const _corsBad = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(audioUrl);
+        const _pb = _getProxyBase();
+        let response;
+        if (_corsBad) {
+            console.log('[cache] CORS 受限，通过代理获取 m3u8:', audioUrl.substring(0, 60));
+            response = await fetchWithNetworkTimeout(_pb + encodeURIComponent(audioUrl), { signal: controller.signal }, 10000);
+        } else {
+            response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
+        }
         if (!response.ok) throw new Error('HTTP ' + response.status);
 
         const contentType = (response.headers.get('content-type') || '').toLowerCase();
@@ -531,7 +682,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
         if (isHLS) {
             clearTimeout(timeoutId);
             const playlistText = await response.text();
-            return startCachingHLS(station, index, durationMs, playlistText, audioUrl, fromFavorites);
+            return startCachingHLS(station, index, durationMs, playlistText, audioUrl, fromFavorites, _corsBad);
         }
 
         const reader = response.body.getReader();
@@ -643,7 +794,7 @@ function stopCaching(index, fromFavorites) {
 // ============ HLS 分段下载 ============
 
 // fromFavorites: 可选，true 表示调用来源是收藏列表
-async function startCachingHLS(station, index, durationMs, playlistText, playlistUrl, fromFavorites) {
+async function startCachingHLS(station, index, durationMs, playlistText, playlistUrl, fromFavorites, corsRestricted) {
     const id = stationId(station);
 
     const lines = playlistText.split('\n');
@@ -669,7 +820,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         try {
             const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
-            return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites);
+            return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites, corsRestricted);
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
@@ -694,7 +845,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         try {
             const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
-            return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites);
+            return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites, corsRestricted);
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
@@ -751,7 +902,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     let accumulatedDuration = 0;
     const startTime = Date.now();
 
-    cachingStations[id] = { controller, index, chunks };
+    cachingStations[id] = { controller, index, chunks, name: station.name, durationMs, startTime, streamType: 'hls', fromFavorites };
 
     // 使用 targetSegments 限制最多下载段数，避免直播流无限下载
     let downloadedCount = 0;
@@ -765,7 +916,9 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             let currentUrl = playlistUrl;
             if (accumulatedDuration > 0) {
                 try {
-                    const resp = await fetchWithNetworkTimeout(playlistUrl, { signal: controller.signal }, 10000);
+                    const resp = corsRestricted
+                        ? await fetchWithNetworkTimeout(_getProxyBase() + encodeURIComponent(playlistUrl), { signal: controller.signal }, 10000)
+                        : await fetchWithNetworkTimeout(playlistUrl, { signal: controller.signal }, 10000);
                     currentPlaylist = await resp.text();
                 } catch (e) {
                     if (e.name === 'AbortError') break;
@@ -802,7 +955,9 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
                 seenUrls.add(seg.url);
 
                 try {
-                    const segResp = await fetchWithNetworkTimeout(seg.url, { signal: controller.signal }, 10000);
+                    const segResp = corsRestricted
+                        ? await fetchWithNetworkTimeout(_getProxyBase() + encodeURIComponent(seg.url), { signal: controller.signal }, 10000)
+                        : await fetchWithNetworkTimeout(seg.url, { signal: controller.signal }, 10000);
                     if (!segResp.ok) continue;
                     const segBlob = await segResp.blob();
                     chunks.push(segBlob);
@@ -858,32 +1013,24 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
 
     if (chunks.length > 0) {
         const segmentCount = chunks.length;
-        const mimeType = 'audio/mpeg';
-        const blob = new Blob(chunks, { type: mimeType });
-        chunks.length = 0;
-
+        const sizeMB = chunks.reduce(function(s, b) { return s + b.size; }, 0) / 1024 / 1024;
         const elapsedSec = (Date.now() - startTime) / 1000;
-        const sizeMB = blob.size / 1024 / 1024;
         console.log(`✅ HLS下载完成: ${station.name}, ${segmentCount}段/${(accumulatedDuration/60).toFixed(1)}分钟 → ${sizeMB.toFixed(1)}MB, 耗时${elapsedSec.toFixed(1)}s`);
 
         if (sizeMB < 0.1) {
             showStatusMsg(window.t('downloadDataError'));
             delete cachingStations[id];
-            // 根据来源刷新正确的列表
-
             if (fromFavorites && window.displayFavorites) {
-
                 window.displayFavorites();
-
             } else {
-
                 displayStations(stations, false);
-
             }
             return;
         }
 
-        const saved = await saveAudioToCache(station, blob, durationMs);
+        // HLS: 保存分段数组 + playlist URL，不拼接（拼接的 TS 无法播放）
+        const saved = await saveAudioToCacheHLS(station, chunks.slice(), durationMs, playlistUrl);
+        chunks.length = 0;
         if (!saved) {
             showStatusMsg(window.t('saveDownloadFailed'));
             delete cachingStations[id];
@@ -1000,11 +1147,31 @@ async function getCachedAudioUrl(station) {
     if (window[urlKey]) return window[urlKey];
 
     const info = getCacheInfo(station);
-    if (!info || !info.blob) return null;
+    if (!info) return null;
 
-    const url = URL.createObjectURL(info.blob);
-    window[urlKey] = url;
-    return url;
+    // HLS 缓存：用分段生成 m3u8
+    if (info.type === 'hls' && info.segments && info.segments.length > 0) {
+        var lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:10'];
+        info.segments.forEach(function(seg, i) {
+            var segUrl = URL.createObjectURL(seg);
+            lines.push('#EXTINF:3.0,');
+            lines.push(segUrl);
+        });
+        lines.push('#EXT-X-ENDLIST');
+        var m3u8Blob = new Blob([lines.join('\n')], { type: 'application/vnd.apple.mpegurl' });
+        var url = URL.createObjectURL(m3u8Blob);
+        window[urlKey] = url;
+        window[urlKey + '_hls'] = true;
+        return url;
+    }
+
+    // 普通缓存：直接 Blob URL
+    if (info.blob) {
+        const url = URL.createObjectURL(info.blob);
+        window[urlKey] = url;
+        return url;
+    }
+    return null;
 }
 
 // getPlaybackUrl: 使用 StreamRouter 解析，Web 端返回实时流（缓存由独立播放器管理）
@@ -1091,10 +1258,16 @@ function toggleCacheManager() {
             e.stopPropagation();
             const sid = btn.dataset.sid;
             const entry = map[sid];
-            if (!entry || !entry.blob) return;
+            if (!entry) return;
+            // HLS: 拼接分段为单文件导出（仅用于保存，不保证直接播放）
+            var blob = entry.blob;
+            if (!blob && entry.segments && entry.segments.length > 0) {
+                blob = new Blob(entry.segments, { type: 'audio/mp2t' });
+            }
+            if (!blob) return;
             var range = formatCacheRange(entry);
             var filename = (entry.name || window.t('stationDefaultName')).replace(/[\/\\:*?"<>|]/g, '') + '_' + range + '.mp3';
-            var url = URL.createObjectURL(entry.blob);
+            var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
             a.href = url;
             a.download = filename;
@@ -1155,7 +1328,59 @@ async function playCacheStation(station, forceRestart) {
         return;
     }
 
-    // 从 IndexedDB 重新读取（确保 blob 存在）
+    // HLS 缓存：从 segments 数组生成 m3u8 + 用 HLS.js 播放
+    if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
+        // 清理旧的 HLS 实例
+        if (player._hls) {
+            player._hls.destroy();
+            player._hls = null;
+        }
+        if (player._currentBlobUrl) {
+            URL.revokeObjectURL(player._currentBlobUrl);
+        }
+        player._currentCacheId = id;
+
+        // 用 getCachedAudioUrl 生成 m3u8（内部为每个 segment 创建 blob URL）
+        const m3u8Url = await getCachedAudioUrl(station);
+        if (!m3u8Url) {
+            showStatusMsg(window.t('cacheInvalid'));
+            return;
+        }
+        player._currentBlobUrl = m3u8Url;
+
+        if (window.Hls && window.Hls.isSupported()) {
+            var hls = new window.Hls({ enableWorker: false, lowLatencyMode: false });
+            hls.loadSource(m3u8Url);
+            hls.attachMedia(player);
+            hls.on(window.Hls.Events.MANIFEST_PARSED, function() {
+                player.play().then(function() {
+                    showStatusMsg(window.t('cachePlaying') + (station.name || ''));
+                }).catch(function(e) {
+                    console.error('HLS 缓存播放失败:', e);
+                    showStatusMsg(window.t('playFailed') + e.message);
+                });
+            });
+            hls.on(window.Hls.Events.ERROR, function(event, data) {
+                if (data.fatal) {
+                    console.error('HLS 缓存播放致命错误:', data);
+                    showStatusMsg(window.t('playFailed') + ' HLS error');
+                }
+            });
+            player._hls = hls;
+        } else {
+            // 降级：尝试原生 HLS 播放（Safari）
+            player.src = m3u8Url;
+            player.play().then(function() {
+                showStatusMsg(window.t('cachePlaying') + (station.name || ''));
+            }).catch(function(e) {
+                console.error('缓存播放失败:', e);
+                showStatusMsg(window.t('playFailed') + e.message);
+            });
+        }
+        return;
+    }
+
+    // 普通缓存：直接 Blob URL
     let blob = entry.blob;
     if (!blob) {
         showStatusMsg(window.t('readingCache'));

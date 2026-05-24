@@ -20,13 +20,7 @@ import requests
 # 配置
 # ============================================================
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "dbname": "radiobreeze",
-    "user": "br_admin",
-    "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 YP_XML_URL = "https://dir.xiph.org/yp.xml"
 REQUEST_TIMEOUT = 30
@@ -178,7 +172,7 @@ def main():
         return 0
 
     # 入库
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = get_conn()
     try:
         inserted = 0
         updated = 0

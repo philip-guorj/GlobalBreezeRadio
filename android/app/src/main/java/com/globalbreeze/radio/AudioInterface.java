@@ -29,15 +29,17 @@ public class AudioInterface {
     }
 
     // ====== 判断是否走代理 ======
+    // 国内可直连的域名不需要代理，其余一律走代理
+    // 代理服务器本身也是免代理的（避免双重代理）
+    // 避免因 GFW 限速/阻断导致 ExoPlayer 无声播放
     private boolean needProxy(String url) {
         if (url == null) return false;
         return !url.contains("neusoft.com")
                 && !url.contains("radio.cn")
                 && !url.contains("cri.cn")
                 && !url.contains("rthk.hk")
-                && !url.contains("bbc.co.uk")
-                && !url.contains("bbcmedia.co.uk")
-                && !url.contains("ifeng.com");
+                && !url.contains("ifeng.com")
+                && !url.contains("breezeradio.com.cn");
     }
 
     // 从带路由前缀的 URL 中提取真实 URL
@@ -49,7 +51,9 @@ public class AudioInterface {
         return url;
     }
 
-    // ====== 三通道路由（构建最终播放地址） ======
+    // ====== 四通道路由（构建最终播放地址） ======
+    // 路由优先级：代理 > 直连 > Render 备用
+    // 即使 stream-router.js 标记为 direct://，也先走代理（避免 HTTPS 流被墙导致无声）
     private String buildUrl(String url) {
         if (url == null) return url;
 
@@ -58,10 +62,31 @@ public class AudioInterface {
             url = url.substring("exoplayer://".length());
         }
 
-        // 强制直连
+        // 强制直连（needProxy=false 时直接返回直连 URL）
         if (url.startsWith("direct://")) {
             String realUrl = url.substring("direct://".length());
-            Log.d(TAG, "🔗 直连URL: " + realUrl);
+
+            // 🔍 检测是否已经是代理 URL（JS 侧 StreamRouter 可能已嵌入代理地址）
+            // 避免双重代理：已经走代理的 URL 直接返回，不再次包装
+            if (realUrl.contains("breezeradio.com.cn/proxy")
+                    || realUrl.contains("43.156.131.60:3000/proxy")
+                    || realUrl.contains("radio-proxy-oozf.onrender.com/proxy")) {
+                Log.d(TAG, "⚠️ 已是代理URL(direct包装)，直接使用: " + realUrl);
+                return realUrl;
+            }
+
+            if (needProxy(realUrl)) {
+                // 需要代理 → 返回代理 URL（直连 URL 已存入 EXTRA_ORIGINAL_URL 作为容灾）
+                try {
+                    String encoded = java.net.URLEncoder.encode(realUrl, "UTF-8");
+                    String proxyUrl = PROXY_URL + encoded;
+                    Log.d(TAG, "☁️ direct→代理: " + proxyUrl);
+                    return proxyUrl;
+                } catch (Exception e) {
+                    Log.e(TAG, "URL编码失败，降级直连: " + e.getMessage());
+                }
+            }
+            Log.d(TAG, "🔗 直连(no proxy): " + realUrl);
             return realUrl;
         }
         // 强制腾讯云代理
@@ -163,6 +188,20 @@ public class AudioInterface {
         intent.putExtra(RadioService.EXTRA_URL, finalUrl);
         intent.putExtra(RadioService.EXTRA_STATION_NAME, currentStationName);
         intent.putExtra(RadioService.EXTRA_STATION_ICON, currentStationIcon);
+
+        // 容灾 URL：当主 URL 播放失败时，自动降级到原始直连或 Render 代理
+        intent.putExtra(RadioService.EXTRA_ORIGINAL_URL, currentOriginalUrl);
+        if (currentOriginalUrl != null) {
+            try {
+                String encodedOrig = java.net.URLEncoder.encode(currentOriginalUrl, "UTF-8");
+                String renderFallbackUrl = RENDER_PROXY_URL + encodedOrig;
+                intent.putExtra(RadioService.EXTRA_RENDER_URL, renderFallbackUrl);
+                Log.d(TAG, "☁️ Render 容灾URL: " + renderFallbackUrl);
+            } catch (Exception e) {
+                Log.e(TAG, "Render 容灾URL编码失败: " + e.getMessage());
+            }
+        }
+
         context.startForegroundService(intent);
     }
 
@@ -206,5 +245,71 @@ public class AudioInterface {
         intent.setAction(RadioService.ACTION_SET_VOLUME);
         intent.putExtra(RadioService.EXTRA_VOLUME, volume);
         context.startForegroundService(intent);
+    }
+
+    // ====== 应用内诊断接口（用户无需 Logcat 即可查看错误） ======
+
+    /** 获取文件日志内容（最后 50 行） */
+    @android.webkit.JavascriptInterface
+    public String getLog() {
+        String fullLog = RadioService.getLogContent();
+        if (fullLog == null || fullLog.isEmpty()) return "日志为空";
+        // 截取最后 8192 字节
+        if (fullLog.length() > 8192) {
+            fullLog = fullLog.substring(fullLog.length() - 8192);
+        }
+        return fullLog;
+    }
+
+    /** 清空日志 */
+    @android.webkit.JavascriptInterface
+    public void clearLog() {
+        RadioService.clearLog();
+    }
+
+    /**
+     * 获取诊断信息（JSON 格式，供 JS 解析显示）
+     * 包含：播放器状态、播放代数、容灾索引、当前 URL、重试次数
+     */
+    @android.webkit.JavascriptInterface
+    public String getDiagnostics() {
+        RadioService svc = RadioService.getInstance();
+        if (svc == null) return "{\"error\":\"RadioService 未初始化\"}";
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("{");
+        sb.append("\"isPlaying\":").append(svc.isPlaying()).append(",");
+        sb.append("\"playerState\":\"").append(escapeJson(svc.getPlayerState())).append("\",");
+        sb.append("\"stationName\":\"").append(escapeJson(currentStationName)).append("\",");
+        sb.append("\"currentUrl\":\"").append(escapeJson(RadioService.getCurrentUrlForDiagnostics())).append("\",");
+        sb.append("\"fallbackUrlIndex\":").append(RadioService.getFallbackUrlIndex()).append(",");
+        sb.append("\"playbackRetryCount\":").append(RadioService.getPlaybackRetryCount()).append(",");
+        sb.append("\"hasOriginalUrl\":").append(currentOriginalUrl != null).append(",");
+        sb.append("\"isNative\":true");
+        sb.append("}");
+        return sb.toString();
+    }
+
+    /** JS 侧轮询调用的简化状态（轻量级，减少线程切换开销） */
+    @android.webkit.JavascriptInterface
+    public String getPlayerStateString() {
+        RadioService svc = RadioService.getInstance();
+        if (svc == null) return "no_service";
+        return svc.getPlayerState();
+    }
+
+    /** 获取当前播放的原始 URL（未编码，供 JS 显示） */
+    @android.webkit.JavascriptInterface
+    public String getCurrentOriginalUrl() {
+        return currentOriginalUrl != null ? currentOriginalUrl : "";
+    }
+
+    private String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 }

@@ -2,19 +2,35 @@
 """
 deploy.py - 通过 SSH 密码认证部署 www/ 到服务器
 用法: python deploy.py
+
+环境变量 (可配 .env):
+  BR_SSH_SERVER     默认 43.156.131.60
+  BR_SSH_USER       默认 ubuntu
+  BR_SSH_PASSWORD   必须设置
+  BR_SSH_REMOTE_DIR 默认 /var/www/breezeradio
 """
 import paramiko
 import os
 import sys
 from stat import S_ISDIR, S_ISREG
 
-SERVER = "43.156.131.60"
-USER = "ubuntu"
-PASSWORD = "gRj!0@0711"
-REMOTE_DIR = "/var/www/breezeradio"
+# 加载 .env 文件（本地开发用）
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+SERVER = os.getenv("BR_SSH_SERVER", "43.156.131.60")
+USER = os.getenv("BR_SSH_USER", "ubuntu")
+PASSWORD = os.getenv("BR_SSH_PASSWORD", "")
+REMOTE_DIR = os.getenv("BR_SSH_REMOTE_DIR", "/var/www/breezeradio")
 LOCAL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
 
 def connect():
+    if not PASSWORD:
+        print("❌ 错误: 未设置 BR_SSH_PASSWORD 环境变量。请配置 .env 文件。")
+        sys.exit(1)
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print(f"🔌 连接 {USER}@{SERVER} ...")

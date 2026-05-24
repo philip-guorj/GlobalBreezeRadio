@@ -15,20 +15,13 @@ import psycopg2.extras
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 logger = logging.getLogger(__name__)
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "dbname": "radiobreeze",
-    "user": "br_admin",
-    "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 STATIC_DIR = Path(__file__).parent / "static"
 OUTPUT_FILE = STATIC_DIR / "top100.json"
 
 
-def get_conn():
-    return psycopg2.connect(**DB_CONFIG)
+# get_conn() 从 db_config 导入
 
 
 def main():

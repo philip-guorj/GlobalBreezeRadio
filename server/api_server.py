@@ -21,13 +21,7 @@ from pydantic import BaseModel
 # 配置
 # ============================================================
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "dbname": "radiobreeze",
-    "user": "br_admin",
-    "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("api_server")
@@ -46,14 +40,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-# ============================================================
-# 数据库连接池（简单版，生产环境考虑 asyncpg/SQLAlchemy）
-# ============================================================
-
-def get_conn():
-    return psycopg2.connect(**DB_CONFIG)
 
 
 # ============================================================

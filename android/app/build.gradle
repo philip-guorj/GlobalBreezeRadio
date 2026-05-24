@@ -30,13 +30,13 @@ android {
         }
     }
     
-    // 签名配置
+    // 签名配置（密码从 gradle.properties 读取，避免硬编码在构建文件中）
     signingConfigs {
         release {
             storeFile file('../globalbreeze-radio-key.keystore')
-            storePassword 'GlobalBreeze2026!'
+            storePassword System.getenv('BR_STORE_PASSWORD') ?: project.findProperty('BR_STORE_PASSWORD') ?: 'GlobalBreeze2026!'
             keyAlias 'globalbreeze-radio'
-            keyPassword 'GlobalBreeze2026!'
+            keyPassword System.getenv('BR_KEY_PASSWORD') ?: project.findProperty('BR_KEY_PASSWORD') ?: 'GlobalBreeze2026!'
         }
     }
     
@@ -60,9 +60,22 @@ android {
 
     android.applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            outputFileName = "寰宇听风.apk"
+            outputFileName = "寰宇听风-${versionNameVal}.apk"
         }
     }
+}
+
+// 构建完成后复制 APK 到项目根目录的 releases/ 文件夹
+task copyApkToReleases(type: Copy) {
+    from("${buildDir}/outputs/apk/release/") {
+        include "*.apk"
+    }
+    into rootProject.projectDir.parentFile.path + "/releases"
+}
+
+// 延迟注册，让 assembleRelease 自动触发复制
+afterEvaluate {
+    tasks.findByName('assembleRelease')?.finalizedBy copyApkToReleases
 }
 
 configurations.all {

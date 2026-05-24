@@ -27,13 +27,7 @@ import psycopg2.extras
 # 配置
 # ============================================================
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "dbname": "radiobreeze",
-    "user": "br_admin",
-    "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 DEFAULT_CONCURRENCY = 20
 DEFAULT_TIMEOUT = 8  # 秒
@@ -53,7 +47,7 @@ logger = logging.getLogger("check")
 
 def get_stations(limit=None, country=None, skip_checked=False):
     """从数据库获取待检测的电台列表"""
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = get_conn()
     try:
         conditions = ["url IS NOT NULL", "url != ''"]
         params = []
@@ -147,7 +141,7 @@ async def run_checks(stations, concurrency, timeout, dry_run=False):
     fail_count = 0
     results = []
 
-    conn = None if dry_run else psycopg2.connect(**DB_CONFIG)
+    conn = None if dry_run else get_conn()
 
     semaphore = asyncio.Semaphore(concurrency)
     batch_results = []
@@ -228,7 +222,7 @@ def main():
 
     # 统计汇总
     if not args.dry_run:
-        conn = psycopg2.connect(**DB_CONFIG)
+        conn = get_conn()
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT count(*) FROM stations WHERE lastcheckok = true")

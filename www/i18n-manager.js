@@ -12,8 +12,8 @@ const translations = {
     zh: {
         appTitle: '寰宇听风', appDesc: '倾听世界的声音', nowPlaying: '倾听世界：', noStation: '未选择电台',
         searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '✕',
-        filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '更多 ▾',
-        moreLanguages: '更多语言',
+        filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '语言 ▾',
+        moreLanguages: '语言',
         langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
         langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
         langDutch: '荷兰语', langArabic: '阿拉伯语', langHindi: '印地语', langThai: '泰语', langVietnamese: '越南语',
@@ -91,13 +91,20 @@ const translations = {
         gotIt: '知道了',
         searchTitle: '搜索',
         appIconAlt: '寰宇听风图标',
-        fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。'
+        fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。',
+        cacheManagerActive: '正在下载',
+        cacheManagerCompleted: '已下载',
+        cancelBtn: '取消',
+        pauseBtn: '暂停',
+        resumeBtn: '恢复播放',
+        progressPct: '{0}%',
+        noActiveDownloads: '暂无正在下载的任务'
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'HEAR THE WORLD: ',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
         searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
-        filterMore: 'More ▾', moreLanguages: 'More Languages',
+        filterMore: 'Language ▾', moreLanguages: 'Language',
         langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
         langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
         langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese',
@@ -175,7 +182,14 @@ const translations = {
         gotIt: 'Got it',
         searchTitle: 'Search',
         appIconAlt: 'BreezeRadio icon',
-        fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.'
+        fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.',
+        cacheManagerActive: 'Active Downloads',
+        cacheManagerCompleted: 'Completed',
+        cancelBtn: 'Cancel',
+        pauseBtn: 'Pause',
+        resumeBtn: 'Resume',
+        progressPct: '{0}%',
+        noActiveDownloads: 'No active downloads'
     }
 };
 
@@ -238,42 +252,9 @@ function applyTranslations(lang) {
     el = document.getElementById('searchInput');
     if (el) el.placeholder = t.searchPlaceholder;
     
-    // 筛选按钮
-    el = document.querySelector('.filter-btn[data-lang="all"]');
+    // 底部语言溢出菜单"全部"按钮（随界面语言翻译）
+    el = document.querySelector('#bottomFilterOverflowMenu .filter-btn[data-lang="all"]');
     if (el) el.textContent = t.filterAll;
-    
-    el = document.querySelector('.filter-btn[data-lang="chinese"]');
-    if (el) el.textContent = t.filterChinese;
-    
-    el = document.querySelector('.filter-btn[data-lang="english"]');
-    if (el) el.textContent = t.filterEnglish;
-    
-    // 更多语言按钮
-    el = document.getElementById('filterOverflowBtn');
-    if (el) el.textContent = t.filterMore;
-    
-    el = document.querySelector('.filter-overflow-header');
-    if (el) el.textContent = t.moreLanguages;
-    
-    // 更多语言菜单
-    const langs = ['japanese','korean','french','german','russian','spanish','portuguese','italian','dutch','arabic','hindi','thai','vietnamese'];
-    const langMap = {
-        japanese: t.langJapanese, korean: t.langKorean, french: t.langFrench, german: t.langGerman,
-        russian: t.langRussian, spanish: t.langSpanish, portuguese: t.langPortuguese, italian: t.langItalian,
-        dutch: t.langDutch, arabic: t.langArabic, hindi: t.langHindi, thai: t.langThai, vietnamese: t.langVietnamese
-    };
-    for (let i = 0; i < langs.length; i++) {
-        el = document.querySelector('.filter-overflow-menu .filter-btn[data-lang="' + langs[i] + '"]');
-        if (el) el.textContent = langMap[langs[i]];
-    }
-    
-    // 语言切换按钮
-    el = document.getElementById('langSwitchBtn');
-    if (el) el.textContent = t.langSwitch;
-    
-    // 我的收藏筛选按钮
-    el = document.getElementById('favFilterBtn');
-    if (el) el.textContent = t.myFilter;
     
     // 底部滚动文字
     el = document.getElementById('stationMarquee');
@@ -298,8 +279,13 @@ function applyTranslations(lang) {
     el = document.getElementById('bottomLoadMoreBtn');
     if (el) el.textContent = t.loadMore;
 
-    el = document.getElementById('bottomFilterOverflowBtn');
-    if (el) el.textContent = t.moreLanguages + ' ▾';
+    // 底部语言按钮：由 updateLangFilterButton 根据当前筛选状态动态更新
+    if (typeof window.updateLangFilterButton === 'function') {
+        window.updateLangFilterButton();
+    } else {
+        el = document.getElementById('bottomFilterOverflowBtn');
+        if (el) el.textContent = t.moreLanguages + ' ▾';
+    }
 
     el = document.getElementById('bottomViewToggleBtn');
     if (el) el.textContent = t.viewToggle;
@@ -323,9 +309,6 @@ function applyTranslations(lang) {
 
     // HTML lang 属性
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-
-    // 刷新语言按钮名称
-    if (typeof renderLanguageSlots === 'function') renderLanguageSlots();
 }
 
 // ============ 导出接口 ============

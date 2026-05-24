@@ -61,23 +61,29 @@ const DirectHandler = {
     const forceProxyDomains = ['lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com'];
     const shouldForceProxy = forceProxyDomains.some(d => url.includes(d));
 
-    // Native: HTTPS 直连, HTTP 走代理
+    // 尝试 HTTPS 升级：将 http:// 改为 https://，使更多的流可以直连
+    let httpsUrl = url;
+    if (!isHttps) {
+      httpsUrl = 'https://' + url.substring(7);
+    }
+
+    // Native: 优先 HTTPS 直连（包括升级后的），失败再走代理
     if (config.isNative) {
       if (isHttps && !shouldForceProxy) {
         return { url, platform: 'native', prefix: 'direct://' };
       }
-      // ExoPlayer 可能限制 HTTP cleartext, 保守走代理
-      if (config.proxyUrl) {
-        return {
-          url: config.proxyUrl + encodeURIComponent(url),
-          platform: 'native',
-        };
+      // HTTP → 先尝试 HTTPS 升级直连，再走代理
+      if (!isHttps && !shouldForceProxy) {
+        // 返回 HTTPS 升级版 URL，标记为 direct-with-https
+        return { url: httpsUrl, platform: 'native', prefix: 'direct://', httpsUpgraded: true };
       }
+      // Native 模式：不在这里嵌入代理 URL，交给 Java AudioInterface.buildUrl()
+      // 统一处理代理/直连/容灾，避免 JS 和 Java 双重代理导致异常
       return { url, platform: 'native', prefix: 'direct://' };
     }
 
-    // Web: 强制代理域名 or HTTP → 走代理
-    if (shouldForceProxy || !isHttps) {
+    // Web: 强制代理域名 or HTTP → 优先 HTTPS 升级再走代理
+    if (shouldForceProxy) {
         if (config.proxyUrl) {
             return {
                 url: config.proxyUrl + encodeURIComponent(url),
@@ -85,6 +91,10 @@ const DirectHandler = {
                 proxy: true,
             };
         }
+    }
+    // Web HTTP → 尝试 HTTPS 升级直连
+    if (!isHttps) {
+      return { url: httpsUrl, platform: 'web', proxy: false, httpsUpgraded: true };
     }
     // HTTPS 且非强制代理 → 直连
     return { url, platform: 'web', proxy: false };
@@ -101,17 +111,37 @@ const IcecastHandler = {
   },
   resolve(station, config) {
     const url = station.url_resolved || station.url;
+    const isHttps = url.startsWith('https://');
+
+    // HTTPS 升级：将 http:// 改为 https://
+    let httpsUrl = url;
+    if (!isHttps) {
+      httpsUrl = 'https://' + url.substring(7);
+    }
+
     // ICEcast 通常用非标准端口(8000+), 且常为 HTTP
-    // ExoPlayer 可能拒绝 cleartext, 统一走代理
-    if (config.proxyUrl) {
+    // Native 模式：不嵌入代理 URL，交给 Java AudioInterface.buildUrl() 统一处理
+    if (config.isNative) {
+      // HTTP → 尝试 HTTPS 升级，让 Java 决定是否代理
+      return { url: isHttps ? url : httpsUrl, platform: 'native', prefix: 'direct://' };
+    }
+    // Web 模式：HTTP → 走代理，HTTPS → 直连
+    if (!isHttps && config.proxyUrl) {
       return {
         url: config.proxyUrl + encodeURIComponent(url),
-        platform: config.isNative ? 'native' : 'web',
+        platform: 'web',
         proxy: true,
       };
     }
-    if (config.isNative) {
-      return { url, platform: 'native', prefix: 'direct://' };
+    if (isHttps) {
+      return { url, platform: 'web', proxy: false };
+    }
+    if (config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: 'web',
+        proxy: true,
+      };
     }
     return { url, platform: 'web', proxy: false };
   },
@@ -124,15 +154,17 @@ const ProxyHandler = {
   },
   resolve(station, config) {
     const url = station.url_resolved || station.url;
+    // Native 模式：不嵌入代理 URL，交给 Java AudioInterface.buildUrl() 统一处理
+    if (config.isNative) {
+      return { url, platform: 'native', prefix: 'direct://' };
+    }
+    // Web 模式
     if (config.proxyUrl) {
       return {
         url: config.proxyUrl + encodeURIComponent(url),
-        platform: config.isNative ? 'native' : 'web',
+        platform: 'web',
         proxy: true,
       };
-    }
-    if (config.isNative) {
-      return { url, platform: 'native', prefix: 'direct://' };
     }
     return { url, platform: 'web', proxy: false };
   },
@@ -165,9 +197,10 @@ function createRouter(config) {
       if (handler.canHandle(station)) {
         const result = handler.resolve(station, cfg);
 
-        // ExoPlayer URL 编码
-        if (cfg.isNative && result.prefix) {
-          result.url = 'exoplayer://' + result.prefix + result.url;
+        // ExoPlayer URL 编码 — 始终添加 exoplayer:// 前缀（即使 prefix 为空）
+        // 确保所有 native 模式播放都经过 ExoPlayer 而非 WebView <audio>
+        if (cfg.isNative) {
+          result.url = 'exoplayer://' + (result.prefix || '') + result.url;
         }
 
         if (cfg.debug) {

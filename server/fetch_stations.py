@@ -24,13 +24,7 @@ import requests
 # 配置
 # ============================================================
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "dbname": "radiobreeze",
-    "user": "br_admin",
-    "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 # radio-browser API 服务器列表（自动轮询）
 API_SERVERS = [
@@ -226,8 +220,9 @@ def main():
     # 连接数据库（dry-run 模式跳过）
     conn = None
     if not args.dry_run:
-        conn = psycopg2.connect(**DB_CONFIG)
-        logger.info(f"  DB:   {DB_CONFIG['host']}:{DB_CONFIG['port']}/{DB_CONFIG['dbname']}")
+        conn = get_conn()
+        cfg = get_db_config()
+        logger.info(f"  DB:   {cfg['host']}:{cfg['port']}/{cfg['dbname']}")
 
     total_collected = 0
 

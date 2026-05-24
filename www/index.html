@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 触摸世界的声音">
-    <meta name="version" content="3.2.38">
+    <meta name="version" content="3.2.51">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -20,20 +20,38 @@
             if (link) link.remove();
         }
     </script>
-    <script src="stations_data.js?v=3.2.38"></script>
-    <script src="hls.js?v=3.2.38"></script>
-    <script src="proxy-config.js?v=3.2.38"></script>
-    <script src="stream-router.js?v=3.2.38"></script>
-    <script src="event-bus.js?v=3.2.38"></script>
-    <script src="i18n-manager.js?v=3.2.38"></script>
-    <script src="api-manager.js?v=3.2.38"></script>
-    <script src="audio-context.js?v=3.2.38"></script>
-    <script src="visualization.js?v=3.2.38"></script>
-    <script src="volume-stabilizer.js?v=3.2.38"></script>
-    <script src="station-manager.js?v=3.2.38"></script>
-    <script src="cache-system.js?v=3.2.38"></script>
-    <script src="ui-manager.js?v=3.2.38"></script>
+    <script src="stations_data.js?v=3.2.40"></script>
+    <script src="hls.js?v=3.2.40"></script>
+    <script src="proxy-config.js?v=3.2.40"></script>
+    <script src="stream-router.js?v=3.2.40"></script>
+    <script src="event-bus.js?v=3.2.40"></script>
+    <script src="i18n-manager.js?v=3.2.40"></script>
+    <script src="api-manager.js?v=3.2.40"></script>
+    <script src="audio-context.js?v=3.2.40"></script>
+    <script src="visualization.js?v=3.2.40"></script>
+    <script src="volume-stabilizer.js?v=3.2.40"></script>
+    <script src="station-manager.js?v=3.2.39"></script>
+    <script src="cache-system.js?v=3.2.40"></script>
+    <script src="ui-manager.js?v=3.2.40"></script>
     <script>
+        // ============ showStatusMsg - 状态栏消息（被 station-manager.js、cache-system.js 广泛调用）============
+        window.showStatusMsg = function(msg, timeout) {
+            timeout = timeout || 3000;
+            var el = document.getElementById('statusMessage');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'statusMessage';
+                el.style.cssText = 'display:none;text-align:center;padding:12px 16px;background:#e8f5e9;color:#2e7d32;font-size:14px;border-radius:8px;margin:16px;';
+                var section = document.getElementById('stationsSection');
+                if (section) section.insertBefore(el, section.firstChild);
+            }
+            el.textContent = msg;
+            el.style.display = 'block';
+            clearTimeout(el._hideTimer);
+            el._hideTimer = setTimeout(function() {
+                if (el) el.style.display = 'none';
+            }, timeout);
+        };
         // ============ Toast 通知函数 ============
         window.showToast = function(message, type, duration) {
             type = type || 'info';
@@ -304,21 +322,6 @@
             letter-spacing: 4px;
             font-family: "YouYuan", "幼圆", sans-serif;
             text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
-        }
-
-        .lang-switch-btn {
-            font-size: 7px;
-            padding: 4px 10px;
-            background: rgba(255,255,255,0.15);
-            border: 1px solid rgba(255,255,255,0.3);
-            border-radius: 12px;
-            color: white;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .lang-switch-btn:hover {
-            background: rgba(255,255,255,0.25);
         }
 
         /* ============ 播放器区域 ============ */
@@ -654,27 +657,28 @@
             color: #0d3060;
         }
 
-        /* 卡片视图 */
+        /* 卡片视图（减半尺寸） */
         .station-list.card-view {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-            gap: 10px;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 8px;
         }
 
         .station-list.card-view .station-item {
             flex-direction: column;
             align-items: center;
             text-align: center;
-            padding: 14px 10px;
-            gap: 6px;
-            min-height: 180px;
+            padding: 10px 8px;
+            gap: 4px;
+            aspect-ratio: 1;
+            min-height: auto;
         }
 
         .station-list.card-view .station-icon {
-            width: 56px;
-            height: 56px;
+            width: 40px;
+            height: 40px;
             margin-right: 0;
-            border-radius: 12px;
+            border-radius: 10px;
         }
 
         .station-list.card-view .station-info {
@@ -689,16 +693,16 @@
         }
 
         .station-list.card-view .station-name {
-            font-size: 13px;
+            font-size: 11px;
             text-align: center;
             white-space: normal;
-            line-height: 1.3;
+            line-height: 1.2;
             max-width: 100%;
         }
 
         .station-list.card-view .station-meta {
             justify-content: center;
-            font-size: 10px;
+            font-size: 9px;
         }
 
         .station-list.card-view .favorite-btn {
@@ -821,6 +825,16 @@
         .station-info {
             flex: 1;
             overflow: hidden;
+        }
+
+        /* 列表模式：station-info 限制最大 3 行文本高度 */
+        .station-list:not(.card-view) .station-info {
+            max-height: 58px;
+        }
+
+        /* 卡片模式：station-info 限制最大 3 行文本高度 */
+        .station-list.card-view .station-info {
+            max-height: 48px;
         }
 
         .station-name {
@@ -1413,7 +1427,7 @@
         .bottom-filter-row .filter-overflow-menu {
             position: absolute;
             bottom: 100%;
-            right: 0;
+            left: 0;
             margin-bottom: 6px;
             background: #fff;
             border: 1px solid var(--gray-200);
@@ -1470,7 +1484,7 @@
         .bottom-search-input {
             width: 100%;
             height: 34px;
-            padding: 0 32px 0 34px;
+            padding: 0 56px 0 34px;
             border: 1.5px solid var(--gray-300);
             border-radius: var(--radius-full);
             font-size: 13px;
@@ -1510,6 +1524,7 @@
             transition: all 0.2s;
         }
         .bottom-search-box .search-clear:hover { background: var(--gray-400); }
+
         .search-btn-icon {
             background: none;
             border: none;
@@ -1692,6 +1707,37 @@
         .cache-manager-item .cm-action-btn.danger:hover {
             background: rgba(239,68,68,0.15);
         }
+        /* 下载管理 — 区域标题 & 进行中 */
+        .cm-section-title {
+            font-size: 13px; font-weight: 600; color: #94a3b8;
+            margin-top: 14px; margin-bottom: 6px;
+        }
+        .cm-section-meta {
+            font-size: 11px; color: #64748b; margin-bottom: 8px;
+        }
+        .cm-active-item {
+            display: flex; flex-direction: column; gap: 4px;
+            padding: 10px 12px; margin-bottom: 8px;
+            background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.2);
+            border-radius: 10px;
+        }
+        .cm-active-name { font-size: 13px; color: #e2e8f0; font-weight: 500; }
+        .cm-progress {
+            width: 100%; height: 6px; background: rgba(255,255,255,0.06);
+            border-radius: 3px; overflow: hidden;
+        }
+        .cm-progress-bar {
+            height: 100%; background: linear-gradient(90deg, #3b82f6, #60a5fa);
+            border-radius: 3px; transition: width 0.3s ease;
+        }
+        .cm-active-meta { font-size: 11px; color: #64748b; }
+        .cm-active-actions { text-align: right; }
+        .cm-active-stop {
+            background: none; border: 1px solid rgba(239,68,68,0.4);
+            color: #ef4444; border-radius: 6px; padding: 3px 10px;
+            font-size: 12px; cursor: pointer; transition: all 0.15s;
+        }
+        .cm-active-stop:hover { background: rgba(239,68,68,0.15); }
         .cache-manager-empty {
             text-align: center;
             color: #64748b;
@@ -1717,6 +1763,8 @@
             background: rgba(255,255,255,0.15);
             color: #fff;
         }
+
+
     </style>
 </head>
 <body>
@@ -1727,7 +1775,6 @@
 
                 <div class="header-content">
                     <div class="header-left">
-                        <button class="lang-switch-btn" id="langSwitchBtn" onclick="toggleLanguage()">EN</button>
                     </div>
                     <div class="header-center">
                         <img src="app-icon.png" class="header-icon paused" id="playIcon" onclick="togglePlay()" alt="寰宇听风图标">
@@ -1851,6 +1898,19 @@
                 if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
             };
             
+            audio.onerror = () => {
+                var errMsg = '音频播放错误';
+                if (audio.error) {
+                    var codes = {1:'MEDIA_ERR_ABORTED',2:'MEDIA_ERR_NETWORK',3:'MEDIA_ERR_DECODE',4:'MEDIA_ERR_SRC_NOT_SUPPORTED'};
+                    errMsg += ' [' + (codes[audio.error.code] || audio.error.code) + ']';
+                    if (audio.error.message) errMsg += ': ' + audio.error.message.substring(0, 80);
+                }
+                console.error('❌ audio.onerror:', errMsg);
+                if (window.showStatusMsg && typeof window.showStatusMsg === 'function') {
+                    window.showStatusMsg(errMsg, 5000);
+                }
+            };
+            
                         loadStations();
             
             detectProxy();
@@ -1881,12 +1941,36 @@
             var activeBtn = document.querySelector('#bottomFilterRow .filter-btn[data-lang="' + lang + '"]');
             if (activeBtn) activeBtn.classList.add('active');
         }
-        // 拦截 filterByLanguage，同步底部状态
+        // 当前选中的语言筛选状态
+        window.currentFilterLang = 'all';
+        // 更新底部语言按钮为当前选中的语种名称
+        window.updateLangFilterButton = function() {
+            var btn = document.getElementById('bottomFilterOverflowBtn');
+            if (!btn) return;
+            var lang = window.currentFilterLang || 'all';
+            if (lang === 'all' || lang === 'favorites') {
+                btn.textContent = (typeof t === 'function' ? t('moreLanguages') : '语言') + ' ▾';
+            } else {
+                var menuBtn = document.querySelector('#bottomFilterOverflowMenu .filter-btn[data-lang="' + lang + '"]');
+                btn.textContent = (menuBtn ? menuBtn.textContent : lang) + ' ▾';
+            }
+        };
+        // 拦截 filterByLanguage，同步底部状态 + 翻译界面 + 按钮文字
         var _origFilterByLanguage = filterByLanguage;
         if (typeof _origFilterByLanguage === 'function') {
             window.filterByLanguage = function(lang, btn) {
                 _origFilterByLanguage(lang, btn);
+                window.currentFilterLang = lang;
                 syncFilterButtons(lang);
+                window.updateLangFilterButton();
+                // 选中语言时自动翻译界面（chinese → 中文，其他 → English）
+                if (lang === 'chinese') {
+                    if (typeof setLanguage === 'function') setLanguage('zh');
+                } else if (lang !== 'all' && lang !== 'favorites') {
+                    if (typeof setLanguage === 'function') setLanguage('en');
+                }
+                // 保存筛选语言偏好
+                try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
             };
         }
         window.toggleBottomFilterOverflow = function() {
@@ -1905,6 +1989,27 @@
             }
         });
         // 初始化乒乓视图键（由 station-manager.js 的 setViewMode 直接同步）
+
+        // 自动检测用户区域，启动时选择当地语种（仅首次或无偏好时）
+        (function() {
+            try {
+                var savedFilter = localStorage.getItem('radioFilterLang');
+                if (!savedFilter || savedFilter === 'all') {
+                    var browserLang = (navigator.language || navigator.userLanguage || '').toLowerCase().split('-')[0];
+                    var langMap = {
+                        'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean',
+                        'fr': 'french', 'de': 'german', 'ru': 'russian',
+                        'es': 'spanish', 'pt': 'portuguese', 'it': 'italian',
+                        'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi',
+                        'th': 'thai', 'vi': 'vietnamese'
+                    };
+                    var stationLang = langMap[browserLang];
+                    if (stationLang && typeof filterByLanguage === 'function') {
+                        setTimeout(function() { filterByLanguage(stationLang, null); }, 100);
+                    }
+                }
+            } catch(e) {}
+        })();
 
     </script>
 <!-- 底部浮动操作栏 -->
@@ -1929,32 +2034,32 @@
             <!-- 底部语言筛选行 -->
             <div class="bottom-filter-row" id="bottomFilterRow">
                 <button class="filter-btn" data-lang="favorites" id="bottomFavFilterBtn" onclick="showFavorites(this)">我的</button>
-                <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
-                <span class="filter-lang-slot" id="bottomLangSlot1"></span>
-                <span class="filter-lang-slot" id="bottomLangSlot2"></span>
-                <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">更多语言 ▾</button>
+                <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">语言 ▾</button>
                 <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">列表/卡片</button>
                 <button class="filter-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()">💾 下载管理</button>
-                <!-- 溢出菜单 -->
+                <!-- 溢出菜单（所有语言选项统一在此） -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
-                    <div class="filter-overflow-header">更多语言</div>
+                    <div class="filter-overflow-header">语言</div>
+                    <button class="filter-btn" data-lang="all" onclick="filterByLanguage('all', this); closeBottomFilterOverflow();">全部</button>
                     <button class="filter-btn" data-lang="english" onclick="filterByLanguage('english', this); closeBottomFilterOverflow();">English</button>
                     <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this); closeBottomFilterOverflow();">中文</button>
-                    <button class="filter-btn" data-lang="japanese" onclick="filterByLanguage('japanese', this); closeBottomFilterOverflow();">日语</button>
-                    <button class="filter-btn" data-lang="korean" onclick="filterByLanguage('korean', this); closeBottomFilterOverflow();">韩语</button>
-                    <button class="filter-btn" data-lang="french" onclick="filterByLanguage('french', this); closeBottomFilterOverflow();">法语</button>
-                    <button class="filter-btn" data-lang="german" onclick="filterByLanguage('german', this); closeBottomFilterOverflow();">德语</button>
-                    <button class="filter-btn" data-lang="russian" onclick="filterByLanguage('russian', this); closeBottomFilterOverflow();">俄语</button>
-                    <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this); closeBottomFilterOverflow();">西班牙语</button>
-                    <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this); closeBottomFilterOverflow();">葡萄牙语</button>
-                    <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this); closeBottomFilterOverflow();">意大利语</button>
-                    <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeBottomFilterOverflow();">荷兰语</button>
-                    <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this); closeBottomFilterOverflow();">阿拉伯语</button>
-                    <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeBottomFilterOverflow();">印地语</button>
-                    <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this); closeBottomFilterOverflow();">泰语</button>
-                    <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeBottomFilterOverflow();">越南语</button>
+                    <button class="filter-btn" data-lang="japanese" onclick="filterByLanguage('japanese', this); closeBottomFilterOverflow();">日本語</button>
+                    <button class="filter-btn" data-lang="korean" onclick="filterByLanguage('korean', this); closeBottomFilterOverflow();">한국어</button>
+                    <button class="filter-btn" data-lang="french" onclick="filterByLanguage('french', this); closeBottomFilterOverflow();">Français</button>
+                    <button class="filter-btn" data-lang="german" onclick="filterByLanguage('german', this); closeBottomFilterOverflow();">Deutsch</button>
+                    <button class="filter-btn" data-lang="russian" onclick="filterByLanguage('russian', this); closeBottomFilterOverflow();">Русский</button>
+                    <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this); closeBottomFilterOverflow();">Español</button>
+                    <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this); closeBottomFilterOverflow();">Português</button>
+                    <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this); closeBottomFilterOverflow();">Italiano</button>
+                    <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this); closeBottomFilterOverflow();">Nederlands</button>
+                    <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this); closeBottomFilterOverflow();">العربية</button>
+                    <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this); closeBottomFilterOverflow();">हिन्दी</button>
+                    <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this); closeBottomFilterOverflow();">ไทย</button>
+                    <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this); closeBottomFilterOverflow();">Tiếng Việt</button>
                 </div>
             </div>
 </div>
+
+
 </body>
 </html>

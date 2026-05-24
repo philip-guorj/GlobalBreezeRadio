@@ -23,6 +23,7 @@ import android.widget.RemoteViews;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.media.app.NotificationCompat.MediaStyle;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
@@ -32,14 +33,28 @@ import androidx.media3.datasource.cache.Cache;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.Renderer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 寰宇听风 - 前台播放服务
@@ -69,6 +84,8 @@ public class RadioService extends Service {
     public static final String EXTRA_VOLUME      = "extra_volume";
     public static final String EXTRA_APP_NAME    = "extra_app_name";
     public static final String EXTRA_STATION_ICON = "extra_station_icon";
+    public static final String EXTRA_ORIGINAL_URL = "extra_original_url";
+    public static final String EXTRA_RENDER_URL   = "extra_render_url";
 
     // ====== Singleton（供 AudioInterface 查询 isPlaying） ======
     private static RadioService instance;
@@ -84,14 +101,130 @@ public class RadioService extends Service {
     private String currentUrl = null;
     private String currentStationIcon = null;
 
+    // 播放重试计数器（最多重试 2 次）
+    private int playbackRetryCount = 0;
+    private static final int MAX_PLAYBACK_RETRIES = 2;
+
+    // 播放代数计数器（每次 startPlayback 递增，用于废弃旧重试回调）
+    private volatile int playbackGeneration = 0;
+
+    // ====== 多 URL 容灾链 ======
+    private String fallbackOriginalUrl = null;   // 原始电台直连 URL
+    private String fallbackRenderUrl = null;     // Render 代理 URL
+    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=直连, 2=Render）
+
     // 图标旋转
     private Handler iconRotationHandler;
     private Runnable iconRotationRunnable;
     private int rotationAngle = 0;
     private Bitmap currentRotatedIcon = null;
 
+    // 图标加载使用单线程池，避免重复 new Thread 导致线程爆炸
+    private final ExecutorService iconLoadExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "icon-loader");
+        t.setDaemon(true);
+        return t;
+    });
+
+    // 标记是否已调用 startForeground（防止首次播放时误调用 stopForeground）
+    private boolean foregroundStarted = false;
+
     // WakeLock：防止休眠时 CPU 睡眠导致播放停止
     private PowerManager.WakeLock wakeLock;
+
+    // ====== 应用内文件日志（解决用户无法查看 Logcat 的问题） ======
+    private static RadioLogFile radioLogFile;
+
+    /**
+     * 应用内日志写入器 — 同时写入 Logcat 和文件
+     * 文件位于 getCacheDir()/radio_log.txt，可通过 JS 读取
+     */
+    public static class RadioLogFile {
+        private File logFile;
+        private final SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
+
+        public RadioLogFile(File cacheDir) {
+            logFile = new File(cacheDir, "radio_log.txt");
+            // 限制 500KB，超过则清空
+            if (logFile.exists() && logFile.length() > 500 * 1024) {
+                logFile.delete();
+            }
+            writeLine("=== RadioService 日志开始 ===");
+        }
+
+        public void writeLine(String msg) {
+            try {
+                String timestamp = sdf.format(new Date());
+                String line = "[" + timestamp + "] " + msg + "\n";
+                FileOutputStream fos = new FileOutputStream(logFile, true);
+                OutputStreamWriter writer = new OutputStreamWriter(fos, "UTF-8");
+                writer.write(line);
+                writer.close();
+                fos.close();
+            } catch (Exception e) {
+                // 文件写入失败则忽略
+            }
+        }
+
+        public String readLog() {
+            try {
+                byte[] bytes = new byte[(int) Math.min(logFile.length(), 32 * 1024)];
+                java.io.FileInputStream fis = new java.io.FileInputStream(logFile);
+                int read = fis.read(bytes);
+                fis.close();
+                if (read > 0) {
+                    return new String(bytes, 0, read, "UTF-8");
+                }
+            } catch (Exception e) {
+                return "读取日志失败: " + e.getMessage();
+            }
+            return "";
+        }
+
+        public void clearLog() {
+            try {
+                logFile.delete();
+                logFile.createNewFile();
+                writeLine("=== 日志已清空 ===");
+            } catch (Exception e) {
+                // ignore
+            }
+        }
+    }
+
+    /** 获取日志内容（供 AudioInterface JS 桥调用） */
+    public static String getLogContent() {
+        if (radioLogFile != null) return radioLogFile.readLog();
+        return "日志未初始化";
+    }
+
+    /** 清空日志 */
+    public static void clearLog() {
+        if (radioLogFile != null) radioLogFile.clearLog();
+    }
+
+    /** 写入一行日志 */
+    public static void logToFile(String msg) {
+        if (radioLogFile != null) radioLogFile.writeLine(msg);
+    }
+
+    /** 获取当前播放 URL（供诊断） */
+    public static String getCurrentUrlForDiagnostics() {
+        RadioService inst = instance;
+        return inst != null && inst.currentUrl != null ? inst.currentUrl : "";
+    }
+
+    /** 获取当前容灾索引 */
+    public static int getFallbackUrlIndex() {
+        RadioService inst = instance;
+        return inst != null ? inst.fallbackUrlIndex : 0;
+    }
+
+    /** 获取当前重试计数 */
+    public static int getPlaybackRetryCount() {
+        RadioService inst = instance;
+        return inst != null ? inst.playbackRetryCount : 0;
+    }
 
     // ================================================================
 
@@ -108,12 +241,58 @@ public class RadioService extends Service {
         setupMediaSession();
         setupCache();
 
+        // 初始化应用内文件日志（无 Logcat 时也可查看）
+        radioLogFile = new RadioLogFile(getCacheDir());
+        logToFile("RadioService 已创建 (v3.2.51)");
+
         // 初始化 WakeLock（防止休眠时 CPU 停止导致播放中断）
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioService:WakeLock");
         wakeLock.setReferenceCounted(false);
 
         Log.d(TAG, "RadioService 已创建");
+
+        // 后台检测代理服务器连通性（不影响启动）
+        checkProxyConnectivity();
+    }
+
+    /**
+     * 检测腾讯云代理服务器是否可达
+     * 结果写入文件日志，供 in-app 诊断查看
+     */
+    private void checkProxyConnectivity() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    logToFile("🔄 检测代理服务器连通性...");
+                    java.net.URL url = new java.net.URL("http://43.156.131.60:3000/proxy/ping");
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+                    conn.setRequestMethod("GET");
+                    int code = conn.getResponseCode();
+                    logToFile("📡 代理服务器响应码: " + code);
+                    conn.disconnect();
+                } catch (Exception e) {
+                    logToFile("❌ 代理服务器不可达: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+
+                try {
+                    logToFile("🔄 检测 Render 代理服务器连通性...");
+                    java.net.URL url2 = new java.net.URL("https://radio-proxy-oozf.onrender.com/proxy/ping");
+                    java.net.HttpURLConnection conn2 = (java.net.HttpURLConnection) url2.openConnection();
+                    conn2.setConnectTimeout(10000);
+                    conn2.setReadTimeout(5000);
+                    conn2.setRequestMethod("GET");
+                    int code2 = conn2.getResponseCode();
+                    logToFile("📡 Render代理响应码: " + code2);
+                    conn2.disconnect();
+                } catch (Exception e) {
+                    logToFile("❌ Render代理不可达: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+            }
+        }, "proxy-check").start();
     }
 
     @Override
@@ -133,6 +312,15 @@ public class RadioService extends Service {
                 String url = intent.getStringExtra(EXTRA_URL);
                 String name = intent.getStringExtra(EXTRA_STATION_NAME);
                 String icon = intent.getStringExtra(EXTRA_STATION_ICON);
+                // 容灾 URL
+                fallbackOriginalUrl = intent.getStringExtra(EXTRA_ORIGINAL_URL);
+                fallbackRenderUrl = intent.getStringExtra(EXTRA_RENDER_URL);
+                if (fallbackOriginalUrl != null) {
+                    Log.d(TAG, "📦 原始直连URL: " + fallbackOriginalUrl);
+                }
+                if (fallbackRenderUrl != null) {
+                    Log.d(TAG, "📦 Render容灾URL: " + fallbackRenderUrl);
+                }
                 play(url, name, icon);
                 break;
             case ACTION_PAUSE:
@@ -235,29 +423,66 @@ public class RadioService extends Service {
     // ====== 播放控制 ======
     public void play(String url, String stationName, String iconUrl) {
         Log.d(TAG, "▶️ 播放: " + (stationName != null ? stationName : "未知") + " | " + url);
+        logToFile("▶️ 播放: " + (stationName != null ? stationName : "未知"));
 
-        stop();
+        // 每次新播放（无论切台还是首次）都重置容灾链
+        // 避免前一次播放失败后 fallbackUrlIndex 卡在 1/2 导致后续播放跳过主 URL
+        fallbackUrlIndex = 0;
+        Log.d(TAG, "🔄 重置容灾链至索引 0");
+
+        // 切台时有旧播放器 → 停止播放器但保留前台通知和 WakeLock
+        // 首次播放时 player == null → 不做任何清理，
+        // 避免因 stopForeground() 在 startForeground() 之前调用导致 Android 12+ IllegalStateException
+        if (player != null) {
+            stopPlayer();
+        }
 
         this.currentUrl = url;
         this.currentStationName = stationName != null ? stationName : "寰宇听风";
         this.currentStationIcon = iconUrl;
+        this.playbackRetryCount = 0;
 
         // 获取 WakeLock（防止休眠时播放停止）
         if (wakeLock != null && !wakeLock.isHeld()) {
             wakeLock.acquire();
             Log.d(TAG, "✅ WakeLock 已获取");
+            logToFile("✅ WakeLock 已获取");
         }
+
+        logToFile("🎯 准备播放 URL: " + (url != null ? url.substring(0, Math.min(url.length(), 150)) : "null"));
 
         startPlayback(url);
     }
 
     private void startPlayback(String finalUrl) {
+        // 递增代数计数器，废弃旧的重试回调
+        playbackGeneration++;
+        final int currentGen = playbackGeneration;
+
+        String urlDisplay = (finalUrl != null ? finalUrl.substring(0, Math.min(finalUrl.length(), 150)) : "null");
+        Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/2] URL=" + urlDisplay);
+        logToFile("🎯 startPlayback [" + fallbackUrlIndex + "/2]: " + urlDisplay);
+
+        // 释放旧播放器（容灾降级时 player 可能未释放）
+        if (player != null) {
+            try {
+                player.stop();
+                player.release();
+            } catch (Exception e) {
+                Log.w(TAG, "释放旧播放器时出错: " + e.getMessage());
+            }
+            player = null;
+        }
+
         try {
             // 配置数据源（带缓存，缓存可用时使用缓存）
-            DataSource.Factory upstreamFactory =
+            DefaultHttpDataSource.Factory upstreamFactory =
                     new DefaultHttpDataSource.Factory();
-            ((DefaultHttpDataSource.Factory) upstreamFactory)
+            upstreamFactory
                     .setUserAgent("GlobalBreezeRadio/2.0 (Linux; Android) ExoPlayer");
+            // 连接超时 15s，读取超时 30s（应对慢速电台流）
+            upstreamFactory.setConnectTimeoutMs(15000);
+            upstreamFactory.setReadTimeoutMs(30000);
 
             DataSource.Factory finalDataSourceFactory;
             if (simpleCache != null) {
@@ -273,9 +498,34 @@ public class RadioService extends Service {
             DefaultMediaSourceFactory mediaSourceFactory =
                     new DefaultMediaSourceFactory(finalDataSourceFactory);
 
+            // 自定义 LoadControl：播放前缓冲 5s 快速开始，播放中保持至少 15s 缓冲
+            // 注意 ExoPlayer 约束：minBufferMs >= bufferForPlaybackMs
+            LoadControl loadControl = new DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                            15000,   // minBufferMs: 播放中最小缓冲 15s
+                            30000,   // maxBufferMs: 最大缓冲 30s
+                            5000,    // bufferForPlaybackMs: 播放前缓冲 5s（快速开始）
+                            5000     // bufferForPlaybackAfterRebufferMs: 重缓冲 5s
+                    )
+                    .setTargetBufferBytes(512 * 1024)  // 目标缓冲 512KB
+                    .build();
+
             player = new ExoPlayer.Builder(this)
                     .setMediaSourceFactory(mediaSourceFactory)
+                    .setLoadControl(loadControl)
                     .build();
+
+            // 显式设置音频属性：媒体用途 + 音乐内容类型 + 自动音频焦点管理
+            // 确保音频输出到正确的媒体通道（扬声器/耳机），不路由到听筒
+            player.setAudioAttributes(
+                    new androidx.media3.common.AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                            .build(),
+                    true  // handleAudioFocus = true：自动请求和释放音频焦点
+            );
+            // 确保音量不为 0（防止默认静音状态）
+            player.setVolume(1.0f);
 
             player.setMediaSource(
                     mediaSourceFactory.createMediaSource(MediaItem.fromUri(finalUrl)));
@@ -293,10 +543,60 @@ public class RadioService extends Service {
 
                 @Override
                 public void onPlayerError(PlaybackException error) {
-                    Log.e(TAG, "播放错误 code=" + error.errorCode
-                            + " msg=" + error.getMessage());
-                    stopIconRotation();
-                    updateNotificationAndSession(false);
+                    String errDetail = "播放错误 code=" + error.errorCode
+                            + " msg=" + (error.getMessage() != null ? error.getMessage().substring(0, Math.min(error.getMessage().length(), 200)) : "null")
+                            + " cause=" + (error.getCause() != null ? error.getCause().getClass().getSimpleName() + ": " + error.getCause().getMessage() : "null")
+                            + " url=" + (currentUrl != null ? currentUrl.substring(0, Math.min(currentUrl.length(), 120)) : "null")
+                            + " retry=" + playbackRetryCount
+                            + " fallbackIdx=" + fallbackUrlIndex;
+                    Log.e(TAG, errDetail);
+                    logToFile("❌ " + errDetail);
+
+                    // 对可重试错误（连接超时、IO错误、网络错误）自动重试
+                    boolean isRetryable = (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                            || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                            || error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                            || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT);
+
+                    if (isRetryable && playbackRetryCount < MAX_PLAYBACK_RETRIES && player != null) {
+                        playbackRetryCount++;
+                        long delayMs = playbackRetryCount * 3000L;  // 3s, 6s
+                        Log.d(TAG, "⏳ " + delayMs + "ms 后重试播放 (第 " + playbackRetryCount + " 次)...");
+                        final int gen = currentGen;
+                        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                // 如果播放代数已变（容灾降级或用户切台），废弃本次重试
+                                if (player != null && playbackGeneration == gen) {
+                                    player.prepare();
+                                    player.play();
+                                }
+                            }
+                        }, delayMs);
+                        return;
+                    }
+
+                    // ====== 同 URL 重试耗尽 → 尝试容灾 URL ======
+                    // 使用 Handler.post 避免在 ExoPlayer 回调中直接修改播放器状态
+                    final int gen = currentGen;
+                    new Handler(Looper.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
+                            // 如果播放代数已变（用户切台），废弃本次降级
+                            if (playbackGeneration != gen) return;
+                            String nextUrl = getNextFallbackUrl();
+                            if (nextUrl != null) {
+                                Log.w(TAG, "🔄 降级到容灾URL: " + nextUrl);
+                                logToFile("🔄 降级到容灾URL[" + fallbackUrlIndex + "]: " + (nextUrl != null ? nextUrl.substring(0, Math.min(nextUrl.length(), 120)) : "null"));
+                                startPlayback(nextUrl);
+                            } else {
+                                Log.e(TAG, "❌ 所有播放尝试均失败，无可用容灾URL");
+                                logToFile("❌ 所有播放尝试均失败，无可用容灾URL");
+                                stopIconRotation();
+                                updateNotificationAndSession(false);
+                            }
+                        }
+                    });
                 }
 
                 @Override
@@ -317,10 +617,34 @@ public class RadioService extends Service {
             player.prepare();
             player.play();
             Log.d(TAG, "✅ 播放开始");
+            logToFile("✅ player.prepare() + play() 调用完成");
         } catch (Exception e) {
             Log.e(TAG, "❌ 播放失败: " + e.getMessage());
+            logToFile("❌ 播放异常: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             stopIconRotation();
         }
+    }
+
+    // ====== 多 URL 容灾降级 ======
+    /**
+     * 获取下一个可用的容灾 URL
+     * 降级链：主URL（index=0）→ 原始直连（index=1）→ Render 代理（index=2）
+     * @return 下一个 URL，若无可用容灾则返回 null
+     */
+    @Nullable
+    private String getNextFallbackUrl() {
+        fallbackUrlIndex++;
+        Log.d(TAG, "🔍 尝试容灾降级，当前索引: " + fallbackUrlIndex);
+
+        if (fallbackUrlIndex == 1 && fallbackOriginalUrl != null) {
+            return fallbackOriginalUrl;
+        }
+        if (fallbackUrlIndex == 2 && fallbackRenderUrl != null) {
+            return fallbackRenderUrl;
+        }
+        // 无更多容灾
+        fallbackUrlIndex = 0; // 重置供下次播放使用
+        return null;
     }
 
     public void pause() {
@@ -342,27 +666,37 @@ public class RadioService extends Service {
         }
     }
 
-    public void stop() {
+    /**
+     * 停止播放器但不释放前台通知 / WakeLock。
+     * 用于切台场景：保留 foreground 状态避免 Android 12+ IllegalStateException。
+     */
+    private void stopPlayer() {
         stopIconRotation();
         currentRotatedIcon = null;
-
-        // 释放 WakeLock
-        if (wakeLock != null && wakeLock.isHeld()) {
-            wakeLock.release();
-            Log.d(TAG, "✅ WakeLock 已释放");
-        }
 
         if (player != null) {
             try {
                 player.stop();
                 player.release();
             } catch (Exception e) {
-                Log.e(TAG, "stop error: " + e.getMessage());
+                Log.e(TAG, "stopPlayer error: " + e.getMessage());
             }
             player = null;
         }
-
         currentUrl = null;
+        Log.d(TAG, "⏹️ 播放器已停止（保留前台通知）");
+    }
+
+    public void stop() {
+        logToFile("⏹️ stop() 调用");
+        stopPlayer();
+
+        // 释放 WakeLock
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
+            Log.d(TAG, "✅ WakeLock 已释放");
+            logToFile("✅ WakeLock 已释放");
+        }
 
         // Android 12+ 在 Service 已停止后调用 stopForeground 会抛 IllegalStateException
         try {
@@ -379,11 +713,82 @@ public class RadioService extends Service {
         } catch (Exception e) {
             Log.w(TAG, "cancel 通知失败: " + e.getMessage());
         }
-        Log.d(TAG, "⏹️ 停止并释放");
+        Log.d(TAG, "⏹️ 完全停止并释放");
     }
 
+    /**
+     * 线程安全的 isPlaying() — 确保从主线程访问 ExoPlayer
+     * 因为 @JavascriptInterface 可能从 WebView 线程调用
+     */
     public boolean isPlaying() {
-        return player != null && player.isPlaying();
+        if (player == null) return false;
+        // 如果已在主线程，直接查询
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return player.isPlaying();
+        }
+        // 从其他线程访问：用 CountDownLatch 同步到主线程
+        final AtomicBoolean result = new AtomicBoolean(false);
+        final CountDownLatch latch = new CountDownLatch(1);
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    result.set(player != null && player.isPlaying());
+                } catch (Exception e) {
+                    Log.w(TAG, "isPlaying 查询异常: " + e.getMessage());
+                } finally {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            latch.await(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            // 超时则返回 false
+        }
+        return result.get();
+    }
+
+    /**
+     * 线程安全的 getPlayerState — 返回 "playing"/"paused"/"idle"/"buffering"
+     */
+    public String getPlayerState() {
+        if (player == null) return "idle";
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return getPlayerStateInternal();
+        }
+        final String[] result = new String[]{"unknown"};
+        final CountDownLatch latch = new CountDownLatch(1);
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    result[0] = getPlayerStateInternal();
+                } catch (Exception e) {
+                    result[0] = "error:" + e.getMessage();
+                } finally {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            latch.await(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            return "timeout";
+        }
+        return result[0];
+    }
+
+    private String getPlayerStateInternal() {
+        if (player == null) return "no_player";
+        int state = player.getPlaybackState();
+        switch (state) {
+            case Player.STATE_IDLE: return "idle";
+            case Player.STATE_BUFFERING: return "buffering";
+            case Player.STATE_READY: return player.isPlaying() ? "playing" : "paused";
+            case Player.STATE_ENDED: return "ended";
+            default: return "state_" + state;
+        }
     }
 
     public void setVolume(float volume) {
@@ -547,7 +952,7 @@ public class RadioService extends Service {
         notificationManager.notify(NOTIFICATION_ID, notification);
     }
 
-    // ====== 图标旋转（每 200ms +18°） ======
+    // ====== 图标旋转（每 1000ms +18°，降低 IPC 压力避免 Native Crash） ======
     private void startIconRotation() {
         stopIconRotation();
         rotationAngle = 0;
@@ -557,7 +962,7 @@ public class RadioService extends Service {
             public void run() {
                 rotationAngle = (rotationAngle + 18) % 360;
                 updateRotatingIcon();
-                iconRotationHandler.postDelayed(this, 200);
+                iconRotationHandler.postDelayed(this, 1000);
             }
         };
         iconRotationHandler.post(iconRotationRunnable);
@@ -573,6 +978,12 @@ public class RadioService extends Service {
 
     private void updateRotatingIcon() {
         try {
+            // 回收上一个旋转图标 Bitmap，避免内存泄漏
+            if (currentRotatedIcon != null && !currentRotatedIcon.isRecycled()) {
+                currentRotatedIcon.recycle();
+                currentRotatedIcon = null;
+            }
+
             // 注意：R.mipmap.ic_launcher 在 Android 8+ 是自适应图标 XML，
             // BitmapFactory.decodeResource() 会返回 null，必须用 _foreground
             Bitmap original = BitmapFactory.decodeResource(
@@ -591,9 +1002,22 @@ public class RadioService extends Service {
                     original, 0, 0,
                     original.getWidth(), original.getHeight(), matrix, true);
 
-            // 使用完整通知（包含 MediaStyle、操作按钮、大图标）
-            Notification notification = buildNotificationWithIcon(currentRotatedIcon);
-            notificationManager.notify(NOTIFICATION_ID, notification);
+            // 轻量通知更新：只更新图标 Bitmap，不重建完整通知（避免 IPC 溢出）
+            RemoteViews rv = new RemoteViews(getPackageName(), R.layout.notification_radio);
+            rv.setImageViewBitmap(R.id.notification_icon, currentRotatedIcon);
+            // 保留电台名称和应用名
+            rv.setTextViewText(R.id.station_name,
+                    currentStationName != null ? currentStationName : "正在播放...");
+            rv.setTextViewText(R.id.app_name, currentAppName);
+
+            Notification lightweightNotif = new NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_radio)
+                    .setCustomContentView(rv)
+                    .setOngoing(true)
+                    .setShowWhen(false)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .build();
+            notificationManager.notify(NOTIFICATION_ID, lightweightNotif);
         } catch (Exception e) {
             Log.e(TAG, "旋转图标更新失败: " + e.getMessage());
         }
@@ -624,6 +1048,10 @@ public class RadioService extends Service {
             } catch (Exception e) {
                 Log.e(TAG, "❌ 缓存释放失败: " + e.getMessage());
             }
+        }
+        // 关闭图标加载线程池
+        if (iconLoadExecutor != null && !iconLoadExecutor.isShutdown()) {
+            iconLoadExecutor.shutdownNow();
         }
         instance = null;
         super.onDestroy();
@@ -658,16 +1086,22 @@ public class RadioService extends Service {
         // 在主线程上禁止网络请求，直接返回 null → 使用默认图标
         if (Looper.myLooper() == Looper.getMainLooper()) {
             Log.w(TAG, "主线程跳过网络图标加载，使用默认图标");
-            // 异步后台加载图标，加载成功后再更新通知栏
-            new Thread(() -> {
-                Bitmap bmp = loadIconSync(urlString);
-                if (bmp != null) {
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        currentStationIconBitmap = bmp;
-                        notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(bmp));
-                    });
+            // 使用单线程池加载图标，避免重复 new Thread 导致线程爆炸
+            iconLoadExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final Bitmap bmp = loadIconSync(urlString);
+                    if (bmp != null) {
+                        new Handler(Looper.getMainLooper()).post(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentStationIconBitmap = bmp;
+                                notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(bmp));
+                            }
+                        });
+                    }
                 }
-            }).start();
+            });
             return null;
         }
         return loadIconSync(urlString);

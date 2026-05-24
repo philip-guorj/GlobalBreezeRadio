@@ -25,13 +25,7 @@ import requests
 # 配置
 # ============================================================
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 5432,
-    "dbname": "radiobreeze",
-    "user": "br_admin",
-    "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 RG_BASE = "https://radio.garden"
 RG_API = f"{RG_BASE}/api/ara/content"
@@ -139,7 +133,7 @@ def main():
         places = places[: args.limit]
     logger.info(f"  城市: {len(places)}")
 
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = get_conn()
 
     total_stations = 0
     total_matched = 0

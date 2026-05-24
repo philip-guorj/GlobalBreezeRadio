@@ -17,7 +17,7 @@
     let isUsingExoPlayer = false;
     let showInvalid = false;
     let invalidStations = [];
-    let currentLanguage = 'all';
+    let currentLanguage = 'english';
     let currentSearchQuery = '';
     let searchOffset = 0;
     let favorites = [];
@@ -36,7 +36,7 @@
         
         listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>' + window.t('loading') + '</p></div>';
         
-        currentLanguage = 'all';
+        currentLanguage = 'english';
         currentSearchQuery = '';
         const searchInput = document.getElementById('searchInput');
         if (searchInput) searchInput.value = '';
@@ -569,11 +569,13 @@
     // ============================================================
     const _CORS_BAD = [
         'ngcdn.cnr.cn', 'ngcdn001.cnr.cn', 'ngcdn002.cnr.cn',
-        'satellitepull.cnr.cn', 'lhttp.qtfm.cn'
+        'satellitepull.cnr.cn', 'lhttp.qtfm.cn',
+        'playtv-live.ifeng.com'
     ];
     function _isCorsRestricted(url) {
         return _CORS_BAD.some(function(d) { return url.indexOf(d) >= 0; });
     }
+    window._isCorsRestricted = _isCorsRestricted;
 
     async function _loadHlsViaProxy(m3u8Url, audioEl) {
         const pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
@@ -629,8 +631,14 @@
     // ============================================================
 
     async function playStation(index) {
+        if (playStationLock) {
+            console.log('[playStation] 锁定中，跳过并发调用');
+            return;
+        }
+        playStationLock = true;
         hasShownError = false;
-        if (index < 0 || index >= stations.length) return;
+        try {
+            if (index < 0 || index >= stations.length) return;
 
         const station = stations[index];
         const audio = document.getElementById('audioPlayer');
@@ -690,7 +698,7 @@
         // 切换电台前，先彻底停止上一个播放，防止 AbortError
         // 必须在任何 audio.src / hls.loadSource 之前执行
         if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
-        if (audio._hls) { try { audio._hls.stopLoad(); audio._hls.detachMedia(); } catch(e) {} }
+        if (audio._hls) { try { audio._hls.stopLoad(); audio._hls.detachMedia(); audio._hls.destroy(); } catch(e) {} audio._hls = null; }
         if (!audio.paused) {
             try { audio.pause(); } catch(e) {}
         }
@@ -732,6 +740,12 @@
         if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
             isUsingExoPlayer = true;
             currentExoPlayerUrl = audioUrl.replace('exoplayer://', '');
+            // 清理 WebView <audio> 资源，避免音频会话冲突（两个音频输出导致无声）
+            try {
+                if (audio._hls) { audio._hls.stopLoad(); audio._hls.detachMedia(); audio._hls.destroy(); audio._hls = null; }
+                audio.removeAttribute('src');
+                audio.load();
+            } catch(e) { /* ignore */ }
             try {
                 window.RadioPlayer.setStationName(station.name);
                 window.RadioPlayer.play(currentExoPlayerUrl);
@@ -930,6 +944,12 @@
                     stallCount = 0;
                     const curUrl = (stations[currentStationIndex] && getAudioUrl(stations[currentStationIndex])) || audio.src;
                     if (curUrl && !curUrl.startsWith('exoplayer://')) {
+                        if (typeof Hls !== 'undefined' && Hls.isSupported() && audio._hls) {
+                            // HLS 直播流：不设置 audio.src，通过 hls.js 恢复
+                            console.warn('stall 检测: HLS 流卡顿，通过 hls.js 恢复');
+                            stallCount = 0;
+                            return;
+                        }
                         audio.src = curUrl;
                         audio.load();
                         audio.play().catch(e => console.error('stall 重播失败:', e));
@@ -940,6 +960,9 @@
             }
             lastTime = ct;
         }, 5000);
+        } finally {
+            playStationLock = false;
+        }
     }
 
     function togglePlay() {
@@ -1653,6 +1676,10 @@
         }
     }
 
+
+
+
+
     function updateHeaderPlaceholder() {
         const header = document.querySelector('.sticky-header');
         const placeholder = document.getElementById('headerPlaceholder');
@@ -1774,7 +1801,7 @@
             });
         }
 
-        // 提升语言到 UI 显示位（排除全部/收藏）
+        // 语言提升（已无动态语言槽，保留兼容调用）
         if (lang !== 'all' && lang !== 'favorites' && typeof promoteLanguage === 'function') {
             promoteLanguage(lang);
         }

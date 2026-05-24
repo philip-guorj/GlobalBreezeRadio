@@ -17,10 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-DB_CONFIG = {
-    "host": "127.0.0.1", "port": 5432,
-    "dbname": "radiobreeze", "user": "br_admin", "password": "Br@dio2026!",
-}
+from db_config import get_db_config, get_conn
 
 app = FastAPI(title="BR Auth API", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -52,7 +49,7 @@ def login(req: LoginRequest):
     if not email or "@" not in email:
         raise HTTPException(400, "请输入有效的邮箱地址")
 
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT * FROM users WHERE email = %s", (email,))
@@ -83,7 +80,7 @@ def login(req: LoginRequest):
 
 @app.post("/auth/check")
 def check(req: TokenCheck):
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -100,7 +97,7 @@ def check(req: TokenCheck):
 
 @app.post("/auth/logout")
 def logout(req: TokenCheck):
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("UPDATE users SET token=NULL, token_exp=NULL WHERE token=%s", (req.token,))
