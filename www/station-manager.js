@@ -848,6 +848,10 @@
             markStationConnected(station);
             updateStationHighlight();
             startVisualization();
+            // "我的"页面：播放状态变化后刷新收藏列表高亮
+            if (currentLanguage === 'favorites') {
+                displayFavoritesList();
+            }
         }).catch(err => {
             console.error('播放失败:', err, '| url:', (actualUrl || '').substring(0, 120));
 
@@ -899,6 +903,12 @@
             updateStationHighlight();
             markStationInvalidIcon(index);
         });
+
+        // ----- "我的"页面：播放状态变化后刷新收藏列表高亮 -----
+        if (currentLanguage === 'favorites') {
+            // 延迟 500ms 确保 playIcon 状态已更新
+            setTimeout(() => displayFavoritesList(), 500);
+        }
 
         // ----- stall 检测：缓存播完卡住时自动重连 -----
         // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
