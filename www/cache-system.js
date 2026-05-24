@@ -259,16 +259,16 @@ function showCachePicker(event, index) {
             <div style="color:#999;font-size:12px;margin-bottom:8px;">${window.t('selectDuration')}</div>
             <div class="cache-options">
                 <div class="cache-option" data-duration="900000">
-                    15 分钟
-                    <div class="desc">约 8-15 MB</div>
+                    ${window.t('dur15')}
+                    <div class="desc">${window.t('dur15Desc')}</div>
                 </div>
                 <div class="cache-option" data-duration="1800000">
-                    30 分钟
-                    <div class="desc">约 15-30 MB</div>
+                    ${window.t('dur30')}
+                    <div class="desc">${window.t('dur30Desc')}</div>
                 </div>
                 <div class="cache-option" data-duration="3600000">
-                    1 小时
-                    <div class="desc">约 30-60 MB</div>
+                    ${window.t('dur1h')}
+                    <div class="desc">${window.t('dur1hDesc')}</div>
                 </div>
             </div>
             <button class="cache-confirm-btn">${window.t('startDownload')}</button>
@@ -823,10 +823,10 @@ function confirmStopCache(index) {
     overlay.className = 'br-confirm-overlay';
     overlay.innerHTML = `
         <div class="br-confirm">
-            确定要停止下载「${sName}」吗？<br>已下载的数据将被删除。
+            ${window.t('confirmStopPrefix')}${sName}${window.t('confirmStopSuffix')}<br>${window.t('deleteDownloadedData')}
             <div class="confirm-btns">
-                <button class="confirm-no">取消</button>
-                <button class="confirm-yes">停止</button>
+                <button class="confirm-no">${window.t('cancel')}</button>
+                <button class="confirm-yes">${window.t('stopBtn')}</button>
             </div>
         </div>
     `;
@@ -951,10 +951,10 @@ function toggleCacheManager() {
     overlay.innerHTML = `
         <div class="cache-manager-panel">
             <div class="panel-header">
-                <h3>💾 下载管理</h3>
+                <h3>${window.t('cacheManagerTitle')}</h3>
                 <button class="close-btn" onclick="this.closest('.cache-manager').remove()">✕</button>
             </div>
-            <div class="cache-info">${entries.length} 个电台 · 共 ${(totalSize / 1024 / 1024).toFixed(1)} MB</div>
+            <div class="cache-info">${window.t('stationCount', entries.length)} · ${window.t('totalSize', (totalSize / 1024 / 1024).toFixed(1))}</div>
             ${itemsHtml}
         </div>
     `;
