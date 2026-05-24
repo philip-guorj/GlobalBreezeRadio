@@ -780,9 +780,9 @@
                     maxRetryDelay: 15000,         // 最大重试延迟 15s
                     enableWorker: true,
                     lowLatencyMode: false,
-                    manifestLoadingTimeOut: 20000,  // manifest 加载超时 20s
-                    levelLoadingTimeOut: 20000,    // level 加载超时 20s
-                    fragLoadingTimeOut: 20000,     // fragment 加载超时 20s
+                    manifestLoadingTimeOut: 10000,  // manifest 加载超时 10s
+                    levelLoadingTimeOut: 10000,    // level 加载超时 10s
+                    fragLoadingTimeOut: 5000,     // fragment 加载超时 5s（弱网快速跳过）
                 });
                 hls.loadSource(actualUrl);
                 hls.attachMedia(audio);
