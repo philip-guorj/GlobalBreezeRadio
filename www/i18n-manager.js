@@ -10,7 +10,7 @@
 // ============ 翻译数据 ============
 const translations = {
     zh: {
-        appTitle: '寰宇听风', appDesc: '倾听世界的声音', nowPlaying: '正在播放：', noStation: '未选择电台',
+        appTitle: '寰宇听风', appDesc: '倾听世界的声音', nowPlaying: '倾听世界：', noStation: '未选择电台',
         searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '✕',
         filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '更多 ▾',
         moreLanguages: '更多语言',
@@ -94,7 +94,7 @@ const translations = {
         fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。'
     },
     en: {
-        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'Now Playing: ',
+        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'HEAR THE WORLD: ',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
         searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
         filterMore: 'More ▾', moreLanguages: 'More Languages',
