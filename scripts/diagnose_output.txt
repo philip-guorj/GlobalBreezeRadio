@@ -1,0 +1,227 @@
+[DIAG] 连接服务器...
+[OK] 连接成功
+
+--- nginx -t 2>&1; echo '==='; ls /etc/nginx/sites-enabled/ 2>/dev/null; echo '==='; for f in /etc/nginx/sites-enabled/*; do echo '---'; echo "FILE: $f"; cat "$f"; done ---
+nginx: [alert] could not open error log file: open() "/var/log/nginx/error.log" failed (13: Permission denied)
+2026/05/24 18:00:00 [warn] 395296#395296: the "user" directive makes sense only if the master process runs with super-user privileges, ignored in /etc/nginx/nginx.conf:1
+2026/05/24 18:00:00 [emerg] 395296#395296: cannot load certificate key "/etc/letsencrypt/live/www.stattools.com.cn/privkey.pem": BIO_new_file() failed (SSL: error:8000000D:system library::Permission denied:calling fopen(/etc/letsencrypt/live/www.stattools.com.cn/privkey.pem, r) error:10080002:BIO routines::system lib)
+nginx: configuration file /etc/nginx/nginx.conf test failed
+===
+breezeradio
+stattools
+===
+---
+FILE: /etc/nginx/sites-enabled/breezeradio
+server {
+    listen 80;
+    server_name www.breezeradio.com.cn breezeradio.com.cn;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    access_log /var/log/nginx/breezeradio_access.log;
+    server_name www.breezeradio.com.cn breezeradio.com.cn;
+
+    ssl_certificate /etc/letsencrypt/live/www.breezeradio.com.cn/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/www.breezeradio.com.cn/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    root /var/www/breezeradio;
+    index index.html;
+
+    location = /service-worker.js {
+        add_header Cache-Control "no-cache";
+        add_header Service-Worker-Allowed "/";
+    }
+
+    # 隐私政策 —— 独立于 SPA，直接返回文件
+    location = /privacy/ {
+        root /var/www;
+        try_files /privacy/index.html =404;
+    }
+    location = /privacy {
+        return 301 /privacy/;
+    }
+
+    location /files/ {
+        proxy_pass http://127.0.0.1:8080/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Destination $http_destination;
+        proxy_pass_request_headers on;
+        client_max_body_size 500M;
+        proxy_read_timeout 3600s;
+    }
+
+    location /proxy/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # IPTV HLS 代理（寰宇视界）
+    # IPTV HLS 代理（寰宇视界）
+    location /iptv-proxy/ {
+        proxy_pass http://127.0.0.1:3001/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        # CORS 由 Node.js 应用处理，此处不设置（避免重复）
+        if ($request
+
+--- 端口监听状态 ---
+LISTEN 0      2048         0.0.0.0:8100       0.0.0.0:*    users:(("python3",pid=326867,fd=6))
+LISTEN 0      5          127.0.0.1:8080       0.0.0.0:*    users:(("wsgidav",pid=874,fd=3))   
+LISTEN 0      511          0.0.0.0:443        0.0.0.0:*                                       
+LISTEN 0      511          0.0.0.0:80         0.0.0.0:*
+
+--- 运行进程 ---
+ubuntu    343088  0.0  3.8 1315040 76532 ?       Sl   14:29   0:08 node server.js 3001
+
+--- 检查项目文件 ---
+total 5468
+drwxr-xr-x 4 ubuntu ubuntu    4096 May 24 10:29 .
+drwxr-xr-x 5 root   root      4096 May 17 21:52 ..
+-rw-r--r-- 1 ubuntu ubuntu    2761 May 24 11:34 api-manager.js
+-rw-r--r-- 1 ubuntu ubuntu   45625 May 24 11:34 app-icon.png
+-rw-rw-r-- 1 ubuntu ubuntu    2118 May 24 11:34 audio-context.js
+-rwxr-xr-x 1 ubuntu ubuntu 3668927 May 19 13:00 BreezeRadio.apk
+-rw-r--r-- 1 ubuntu ubuntu   54789 May 24 14:05 cache-system.js
+-rw-rw-r-- 1 ubuntu ubuntu    1705 May 24 11:34 double-click-top.js
+-rw-rw-r-- 1 ubuntu ubuntu    2205 May 24 11:34 event-bus.js
+-rw-rw-r-- 1 ubuntu ubuntu    5254 May 24 11:34 extract_station_functions.py
+-rw-r--r-- 1 ubuntu ubuntu  125115 May 24 11:34 favicon.ico
+-rw-rw-r-- 1 ubuntu ubuntu  543002 May 24 11:35 hls.js
+-rw-r--r-- 1 ubuntu ubuntu   16936 May 24 11:35 i18n-manager.js
+-rw-r--r-- 1 ubuntu ubuntu   28706 May 24 11:35 icon-144.png
+-rw-r--r-- 1 ubuntu ubuntu   44789 May 24 11:35 icon-192.png
+-rw-r--r-- 1 ubuntu ubuntu    5075 May 24 11:35 icon-48.png
+-rw-r--r-- 1 ubuntu ubuntu  197014 May 24 11:35 icon-512.png
+-rw-r--r-- 1 ubuntu ubuntu    9679 May 24 11:35 icon-72.png
+-rw-r--r-- 1 ubuntu ubuntu   15338 May 24 11:35 icon-96.png
+-rw-r--r-- 1 ubuntu ubuntu   67005 May 24 13:59 index.html
+-rw-rw-r-- 1 ubuntu ubuntu   59288 May 24 11:35 index.html.bak
+-rw-rw-r-- 1 ubuntu ubuntu   59848 May 24 11:35 index.html.bak2
+-rwxr-xr-x 1 ubuntu ubuntu  125134 May 19 17:04 index.html.bak-20260519
+-rw-r--r-- 1 ubuntu ubuntu  123362 May 22 00:25 index.html.bak-20260522
+-rw-r--r-- 1 ubuntu ubuntu  101457 May 21 00:30 index.html.bak-v313
+-rw-r--r-- 1 ubuntu ubuntu     821 May 24 11:35 manifest.json
+drwxr-xr-x 2 ubuntu ubuntu    4096 May 20 12:50 _old
+-rw-r--r-- 1 ubuntu ubuntu     570 May 24 11:35 package.json
+drwxrwxr-x 2 ubuntu ubuntu    4096 May 24 10:29 .playwright-cli
+-rw-r--r-- 1 ubuntu ubuntu    3472 May 24 11:35 proxy-config.js
+-rw-r--r-- 1 ubuntu ubuntu    1642 May 24 11:35 proxy-server.js
+-rw-rw-r-- 1 ubuntu ubuntu    3134 May 24 11:35 remove_api_code.py
+-rw-rw-r-- 1 ubuntu ubuntu    4424 May 24 11:35 remove_audio_code.py
+-rwxr-xr-x 1 ubuntu ubuntu     415 May 17 21:53 service-worker.js
+-rw-r--r-- 1 ubuntu ubuntu   85262 May 24 13:38 station-manager.js
+-rw-r--r-- 1 ubuntu ubuntu   76321 May 24 11:35 stations_data.js
+-rw-r--r-- 1 ubuntu ubuntu    7255 May 24 11:35 stream-router.js
+-rw-rw-r-- 1 ubuntu ubuntu    1930 May 24 11:35 test-play.html
+-rw-rw-r-- 1 ubuntu ubuntu    1694 May 24 11:35 test-router.html
+-rw-r--r-- 1 ubuntu ubuntu    3816 May 24 11:35 ui-manager.js
+-rw-rw-r-- 1 ubuntu ubuntu    1463 May 24 11:35 visualization.js
+-rw-rw-r-- 1 ubuntu ubuntu    3193 May 24 11:35 volume-stabilizer.js
+===
+/var/www/breezeradio/proxy-server.js
+
+--- PM2 进程管理 ---
+PM2 not found
+
+--- Systemd 服务 ---
+nginx.service               loaded active running A high performance web server and a reverse proxy server
+
+--- 本地 curl 测试根路径 ---
+HTTP/1.1 401 Not Authorized
+WWW-Authenticate: Basic realm="/"
+Content-Type: text/html; charset=utf-8
+Content-Length: 139
+Date: Sun, 24 May 2026 10:00:03 GMT
+Server: WsgiDAV/4.3.3 Cheroot/11.1.2 Python/3.10.12
+
+--- 本地 curl 测试代理 ---
+HTTP/1.1 401 Not Authorized
+WWW-Authenticate: Basic realm="/"
+Content-Type: text/html; charset=utf-8
+Content-Length: 139
+Date: Sun, 24 May 2026 10:00:04 GMT
+Server: WsgiDAV/4.3.3 Cheroot/11.1.2 Python/3.10.12
+
+--- 直接访问流媒体 URL ---
+
+--- DNS 配置 ---
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .
+
+--- 防火墙规则 ---
+Chain INPUT (policy DROP)
+target     prot opt source               destination         
+ufw-before-logging-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-logging-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-reject-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-track-input  all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain FORWARD (policy DROP)
+target     prot opt source               destination         
+DOCKER-USER  all  --  0.0.0.0/0            0.0.0.0/0           
+DOCKER-FORWARD  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-logging-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-logging-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-reject-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-track-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain OUTPUT (policy ACCEPT)
+target     prot opt source               destination         
+ufw-before-logging-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-logging-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-reject-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-track-output  all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain DOCKER (1 references)
+
+--- Node 版本 ---
+v20.20.2
+10.8.2
+
+[DONE] 诊断完成

@@ -27,11 +27,21 @@
     "@capacitor/core": "^6.2.1",
     "@capacitor/ios": "^6.2.1",
     "cors": "^2.8.5",
+    "docx": "^9.6.1",
     "express": "^4.18.2",
     "playwright": "^1.60.0",
     "playwright-core": "^1.60.0"
   },
   "engines": {
     "node": ">=18.0.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://philip-guorj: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@github.com/philip-guorj/radio-pwa.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/philip-guorj/radio-pwa/issues"
+  },
+  "homepage": "https://github.com/philip-guorj/radio-pwa#readme"
 }

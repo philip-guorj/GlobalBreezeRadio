@@ -1,0 +1,84 @@
+=== shadowsocks ≈‰÷√ ===
+{
+    "server": "0.0.0.0",
+    "server_port": 40663,
+    "password": "cHlzGdrmL0HRHmx4xJl0SA",
+    "timeout": 300,
+    "method": "chacha20-ietf-poly1305",
+    "fast_open": true,
+    "no_delay": true,
+    "reuse_port": true,
+    "nameserver": "8.8.8.8",
+    "mode": "tcp_and_udp"
+}
+LISTEN 0      1024         0.0.0.0:40663      0.0.0.0:*
+(no output)
+
+=== ”√ 8.8.8.8 ≤‚ ‘ DNS ===
+Server:		8.8.8.8
+Address:	8.8.8.8#53
+
+** server can't find stream-113.zeno.fm: NXDOMAIN
+Server:		8.8.8.8
+Address:	8.8.8.8#53
+
+Non-authoritative answer:
+Name:	icecast.walmradio.com
+Address: 132.243.161.51
+Name:	icecast.walmradio.com
+Address: 93.185.167.24
+Name:	icecast.walmradio.com
+Address: 185.231.223.50
+; <<>> DiG 9.18.39-0ubuntu0.22.04.3-Ubuntu <<>> @8.8.8.8 stream-113.zeno.fm
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 2405
+;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512
+;; QUESTION SECTION:
+;stream-113.zeno.fm.		IN	A
+
+;; AUTHORITY SECTION:
+zeno.fm.		900	IN	SOA	ns-156.awsdns-19.com. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400
+
+=== ”√ 1.1.1.1 ≤‚ ‘ DNS ===
+Server:		1.1.1.1
+Address:	1.1.1.1#53
+
+** server can't find stream-113.zeno.fm: NXDOMAIN
+
+=== resolvectl ◊¥Ã¨ ===
+Global
+       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+resolv.conf mode: stub
+
+Link 2 (eth0)
+    Current Scopes: DNS
+         Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+Current DNS Server: 183.60.83.19
+       DNS Servers: 183.60.83.19 183.60.82.98
+
+Link 3 (docker0)
+Current Scopes: none
+     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+
+Link 4 (veth938fd14)
+Current Scopes: none
+     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+stream-113.zeno.fm: resolve call failed: 'stream-113.zeno.fm' not found
+
+=== proxychains / redsocks ===
+no proxychains4
+no redsocks
+
+=== Python DNS ≤‚ ‘ ===
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.10/socket.py", line 955, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+socket.gaierror: [Errno -2] Name or service not known
+
+[DONE]

@@ -1,0 +1,205 @@
+17:57:34 [INFO] ============================================================
+17:57:34 [INFO] BR 播放算法成功率测试 v2
+17:57:34 [INFO]   并发: 15  超时: 10s
+17:57:34 [INFO] 正在从 https://breezeradio.com.cn 获取数据...
+17:57:34 [INFO]   从 API 获取 english 电台: https://breezeradio.com.cn/api/v1/stations?language=english&limit=100
+17:57:35 [INFO]   API 返回 100 条 (总 5902 条)
+17:57:35 [INFO]   从 API 获取 chinese 电台: https://breezeradio.com.cn/api/v1/stations?language=chinese&limit=100
+17:57:35 [INFO]   API 返回 100 条 (总 1218 条)
+17:57:35 [INFO] 从 API 获取到 100 英文 + 100 中文 = 200 个
+17:57:35 [INFO] 
+============================================================
+17:57:35 [INFO] 开始测试 english 电台...
+17:57:35 [INFO] 语言 'english': 共 100 个, 取前 100 个测试
+17:57:35 [INFO]   Warming up...
+17:57:43 [INFO]   [13] Deep House Lounge... HTTPS直连失败，尝试代理 fallback
+17:57:43 [INFO]   [1] 101 SMOOTH JAZZ... HTTPS直连失败，尝试代理 fallback
+17:57:45 [ERROR] Exception in callback _ProactorBasePipeTransport._call_connection_lost(ConnectionResetError())
+handle: <Handle _ProactorBasePipeTransport._call_connection_lost(ConnectionResetError())>
+Traceback (most recent call last):
+  File "C:\Program Files\Python311\Lib\asyncio\events.py", line 80, in _run
+    self._context.run(self._callback, *self._args)
+  File "C:\Program Files\Python311\Lib\asyncio\proactor_events.py", line 165, in _call_connection_lost
+    self._sock.shutdown(socket.SHUT_RDWR)
+ConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。
+17:57:45 [INFO]   [49] The Big 80s Station... HTTPS直连失败，尝试代理 fallback
+17:57:46 [INFO]   [26] 181.FM - Old School HipHop/RnB... HTTPS直连失败，尝试代理 fallback
+17:57:47 [INFO]   [32] Deep House Sunset Mix\U0001f1fa\U0001f1e6... HTTPS直连失败，尝试代理 fallback
+17:57:47 [INFO]   [34] .977 The Mix... HTTPS直连失败，尝试代理 fallback
+17:57:52 [INFO]   [88] Radio Caroline... HTTPS直连失败，尝试代理 fallback
+17:57:53 [INFO]   [93] Soft Classic Rock Radio... HTTPS直连失败，尝试代理 fallback
+17:57:54 [INFO]   [70] RTE1... HTTPS直连失败，尝试代理 fallback
+17:57:59 [INFO]   [97] Chilltrax... HTTPS直连失败，尝试代理 fallback
+17:58:00 [INFO]   [98] Cryosleep... HTTPS直连失败，尝试代理 fallback
+
+======================================================================
+  【ENGLISH】测试结果
+  总测试数: 100
+  播放成功: 84 / 100  (84.0%)
+  播放失败: 16 / 100  (16.0%)
+======================================================================
+
+  成功电台延迟:  avg=2268ms  min=625ms  max=10219ms
+
+  【按路由 Handler 分类】
+    direct      :  65 个 → 成功  59/65  (90%)
+    icecast     :  23 个 → 成功  15/23  (65%)
+    hls         :  12 个 → 成功  10/12  (83%)
+
+  【按 Codec 分类】
+    MP3     :  58/71  (81%)
+    AAC     :   9/10  (90%)
+    UNKNOWN :  10/10  (100%)
+    AAC+    :   5/7   (71%)
+    OGG     :   2/2   (100%)
+
+  【按路由模式分类】
+    直连       :  84/89   (94%)
+    云端代理   :   0/11   ( 0%)
+
+  【按国家 Top 10】
+    US   :  30/40  (75%)
+    GB   :  28/32  (87%)
+    CA   :   7/7   (100%)
+    ZA   :   4/4   (100%)
+    CH   :   4/4   (100%)
+    HU   :   2/2   (100%)
+    IT   :   2/2   (100%)
+    GR   :   2/2   (100%)
+    DE   :   1/1   (100%)
+    UA   :   0/1   ( 0%)
+
+  【失败原因分布】
+    https_fail_timeout_proxy_fail_server_error_502:   8
+    timeout                  :   5
+    https_fail_connection_refused_proxy_fail_server_error_502:   3
+
+  【失败电台列表 (前 20)】
+    [  1] 101 SMOOTH JAZZ                     handler=direct  reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 13] Deep House Lounge                   handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 20] BBC Radio 1                         handler=hls     reason=timeout
+    [ 26] 181.FM - Old School HipHop/RnB      handler=direct  reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 32] Deep House Sunset Mix??             handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 34] .977 The Mix                        handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 49] The Big 80s Station                 handler=icecast reason=https_fail_connection_refused_proxy_fail_server_error_502
+    [ 69] Chillout Ibiza FM                   handler=direct  reason=timeout
+    [ 70] RTE1                                handler=direct  reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 72] SomaFM Heavyweight Reggae (256k MP3 handler=direct  reason=timeout
+    [ 80] BBC RADIO 1 - The biggest new pop a handler=hls     reason=timeout
+    [ 86] SomaFM Indie Pop Rocks! (128k AAC)  handler=direct  reason=timeout
+    [ 88] Radio Caroline                      handler=icecast reason=https_fail_connection_refused_proxy_fail_server_error_502
+    [ 93] Soft Classic Rock Radio             handler=icecast reason=https_fail_connection_refused_proxy_fail_server_error_502
+    [ 97] Chilltrax                           handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 98] Cryosleep                           handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+17:58:00 [INFO] 
+============================================================
+17:58:00 [INFO] 开始测试 chinese 电台...
+17:58:00 [INFO] 语言 'chinese': 共 100 个, 取前 100 个测试
+17:58:00 [INFO]   Warming up...
+17:58:01 [INFO]   [23] 80后音悦台... HTTPS直连失败，尝试代理 fallback
+17:58:05 [ERROR] Exception in callback _ProactorBasePipeTransport._call_connection_lost(ConnectionResetError())
+handle: <Handle _ProactorBasePipeTransport._call_connection_lost(ConnectionResetError())>
+Traceback (most recent call last):
+  File "C:\Program Files\Python311\Lib\asyncio\events.py", line 80, in _run
+    self._context.run(self._callback, *self._args)
+  File "C:\Program Files\Python311\Lib\asyncio\proactor_events.py", line 165, in _call_connection_lost
+    self._sock.shutdown(socket.SHUT_RDWR)
+ConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。
+17:58:05 [INFO]   [62] 美国中文电台-旧金山... HTTPS直连失败，尝试代理 fallback
+17:58:05 [ERROR] Exception in callback _ProactorBasePipeTransport._call_connection_lost(ConnectionResetError())
+handle: <Handle _ProactorBasePipeTransport._call_connection_lost(ConnectionResetError())>
+Traceback (most recent call last):
+  File "C:\Program Files\Python311\Lib\asyncio\events.py", line 80, in _run
+    self._context.run(self._callback, *self._args)
+  File "C:\Program Files\Python311\Lib\asyncio\proactor_events.py", line 165, in _call_connection_lost
+    self._sock.shutdown(socket.SHUT_RDWR)
+ConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。
+17:58:05 [INFO]   [66] 星岛中文电台国语广播... HTTPS直连失败，尝试代理 fallback
+17:58:07 [INFO]   [79] 台中歡喜之聲FM105.5... HTTPS直连失败，尝试代理 fallback
+17:58:07 [INFO]   [15] AsiaFM高清音乐台... HTTPS直连失败，尝试代理 fallback
+17:58:07 [INFO]   [22] AsiaFM亚洲经典台... HTTPS直连失败，尝试代理 fallback
+17:58:08 [INFO]   [38] 台北健康電台... HTTPS直连失败，尝试代理 fallback
+17:58:13 [INFO]   [75] AsiaFM HD音樂臺... HTTPS直连失败，尝试代理 fallback
+
+======================================================================
+  【CHINESE】测试结果
+  总测试数: 100
+  播放成功: 71 / 100  (71.0%)
+  播放失败: 29 / 100  (29.0%)
+======================================================================
+
+  成功电台延迟:  avg=1117ms  min=47ms  max=3984ms
+
+  【按路由 Handler 分类】
+    direct      :  48 个 → 成功  28/48  (58%)
+    hls         :  46 个 → 成功  43/46  (93%)
+    icecast     :   6 个 → 成功   0/6   ( 0%)
+
+  【按 Codec 分类】
+    UNKNOWN :  38/41  (92%)
+    MP3     :  16/37  (43%)
+    AAC+    :   9/12  (75%)
+    AAC     :   8/10  (80%)
+
+  【按路由模式分类】
+    直连       :  71/77   (92%)
+    云端代理   :   0/23   ( 0%)
+
+  【按国家 Top 10】
+    CN   :  47/64  (73%)
+    TW   :  12/19  (63%)
+    SG   :   8/8   (100%)
+    US   :   2/7   (28%)
+    HK   :   1/1   (100%)
+    IN   :   1/1   (100%)
+
+  【失败原因分布】
+    server_error_502         :  15
+    timeout                  :   4
+    https_fail_timeout_proxy_fail_server_error_502:   4
+    https_fail_connection_refused_proxy_fail_server_error_502:   3
+    server_error_503         :   2
+    https_fail_not_found_404_proxy_fail_server_error_502:   1
+
+  【失败电台列表 (前 20)】
+    [  2] ????                                handler=direct  reason=server_error_502
+    [  7] CNR-1 ????                          handler=direct  reason=server_error_502
+    [ 11] Hit FM??????                        handler=hls     reason=timeout
+    [ 12] ?????                               handler=direct  reason=server_error_503
+    [ 15] AsiaFM?????                         handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 22] AsiaFM?????                         handler=icecast reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 23] 80????                              handler=direct  reason=https_fail_not_found_404_proxy_fail_server_error_502
+    [ 26] AsiaFM ?????                        handler=direct  reason=server_error_502
+    [ 27] ?????                               handler=direct  reason=server_error_503
+    [ 33] ??????                              handler=direct  reason=server_error_502
+    [ 38] ??????                              handler=direct  reason=https_fail_timeout_proxy_fail_server_error_502
+    [ 40] ?????                               handler=direct  reason=server_error_502
+    [ 41] ??????                              handler=direct  reason=server_error_502
+    [ 46] ????                                handler=direct  reason=server_error_502
+    [ 52] 50???????                           handler=direct  reason=server_error_502
+    [ 53] ????????                            handler=direct  reason=server_error_502
+    [ 59] ???????? FM103.7                    handler=direct  reason=server_error_502
+    [ 62] ??????-???                          handler=icecast reason=https_fail_connection_refused_proxy_fail_server_error_502
+    [ 66] ??????????                          handler=icecast reason=https_fail_connection_refused_proxy_fail_server_error_502
+    [ 74] WKDM ?????????                      handler=direct  reason=timeout
+
+======================================================================
+  综合分析报告
+======================================================================
+  English Top100: 84.0%
+  Chinese Top100: 71.0%
+  综合成功率:     77.5%
+
+  【合并路由分布】
+    direct      : 113 个  成功  87/113 (76%)
+    hls         :  58 个  成功  53/58  (91%)
+    icecast     :  29 个  成功  15/29  (51%)
+
+  【合并失败原因】
+    server_error_502         :  15
+    https_fail_timeout_proxy_fail_server_error_502:  12
+    timeout                  :   9
+    https_fail_connection_refused_proxy_fail_server_error_502:   6
+    server_error_503         :   2
+    https_fail_not_found_404_proxy_fail_server_error_502:   1
+17:58:19 [INFO] 结果已保存到 d:\Working\Claw\radio-pwa\scripts\br_test_results_20260524_175819.json

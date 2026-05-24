@@ -1,0 +1,78 @@
+[INFO] 本地 dev-server.js: 9622 bytes
+[SSH] 连接服务器...
+[OK] 连接成功
+
+[UPLOAD] dev-server.js -> /var/www/breezeradio/dev-server.js
+[OK] 9622 bytes
+
+--- 安装 pm2（本地） ---
+npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: '@capacitor/cli@8.3.4',
+npm warn EBADENGINE   required: { node: '>=22.0.0' },
+npm warn EBADENGINE   current: { node: 'v20.20.2', npm: '10.8.2' }
+npm warn EBADENGINE }
+
+added 83 packages, and audited 249 packages in 4s
+
+32 packages are looking for funding
+  run `npm fund` for details
+
+2 moderate severity vulnerabilities
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+--- 当前进程 ---
+
+--- 清理旧进程 ---
+-------------
+
+__/\\\\\\\\\\\\\____/\\\\____________/\\\\____/\\\\\\\\\_____
+ _\/\\\/////////\\\_\/\\\\\\________/\\\\\\__/\\\///////\\\___
+  _\/\\\_______\/\\\_\/\\\//\\\____/\\\//\\\_\///______\//\\\__
+   _\/\\\\\\\\\\\\\/__\/\\\\///\\\/\\\/_\/\\\___________/\\\/___
+    _\/\\\/////////____\/\\\__\///\\\/___\/\\\________/\\\//_____
+     _\/\\\_____________\/\\\____\///_____\/\\\_____/\\\//________
+      _\/\\\_____________\/\\\_____________\/\\\___/\\\/___________
+       _\/\\\_____________\/\\\_____________\/\\\__/\\\\\\\\\\\\\\\_
+        _\///______________\///______________\///__\///////////////__
+
+
+                          Runtime Edition
+
+        PM2 is a Production Process Manager for Node.js applications
+                     with a built-in Load Balancer.
+
+                Start and Daemonize any application:
+                $ pm2 start app.js
+
+                Load Balance 4 instances of api.js:
+                $ pm2 start api.js -i 4
+
+                Monitor in production:
+                $ pm2 monitor
+
+                Make pm2 auto-boot at server restart:
+                $ pm2 startup
+
+                To go further checkout:
+                http://pm2.io/
+
+
+                        -------------
+
+[PM2] Spawning PM2 daemon with pm2_home=/home/ubuntu/.pm2
+[PM2] PM2 Successfully daemonized
+cleaned
+
+--- 启动 dev-server (port 3000) ---
+Traceback (most recent call last):
+  File "d:\Working\Claw\radio-pwa\scripts\fix_proxy.py", line 115, in <module>
+    main()
+  File "d:\Working\Claw\radio-pwa\scripts\fix_proxy.py", line 62, in main
+    run_cmd(client, f"cd {APP_DIR} && PORT=3000 npx pm2 start dev-server.js --name dev-server 2>&1", "启动 dev-server (port 3000)", timeout=30)
+  File "d:\Working\Claw\radio-pwa\scripts\fix_proxy.py", line 26, in run_cmd
+    print(out.strip()[:3000])
+UnicodeEncodeError: 'gbk' codec can't encode character '\u21ba' in position 308: illegal multibyte sequence
