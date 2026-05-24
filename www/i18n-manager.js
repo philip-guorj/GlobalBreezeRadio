@@ -281,7 +281,10 @@ function applyTranslations(lang) {
         if (el.classList.contains('stopped')) {
             el.textContent = t.nowPlaying + t.noStation;
         } else if (window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex]) {
-            el.textContent = t.nowPlaying + window.stations[window.currentStationIndex].name;
+            // 重启滚动字幕，立即更新翻译并重新开始滚动动画
+            if (window.startMarquee) {
+                window.startMarquee(window.stations[window.currentStationIndex].name);
+            }
         }
     }
 

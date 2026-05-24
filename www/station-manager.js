@@ -1712,6 +1712,19 @@
         configurable: true
     });
 
+    // 导出当前电台索引和名称（使用 getter 保持引用同步）
+    Object.defineProperty(window, 'currentStationIndex', {
+        get() { return currentStationIndex; },
+        set(val) { currentStationIndex = val; },
+        configurable: true
+    });
+
+    Object.defineProperty(window, 'currentStationName', {
+        get() { return currentStationName; },
+        set(val) { currentStationName = val; },
+        configurable: true
+    });
+
 
 
     // ============ 语言筛选 ============
