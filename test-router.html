@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>Router Test</title></head>
+<body>
+<h2>StreamRouter 测试</h2>
+<div id="result"></div>
+<script src="stream-router.js?v=3.1.8"></script>
+<script>
+const router = window.createRouter({ debug: true });
+
+const testStations = [
+  {
+    name: "BBC World Service",
+    url: "http://a.files.bbci.co.uk/media/live/manifesto/audio/simulcast/hls/nonuk/sbr_low/ak/bbc_world_service.m3u8",
+    url_resolved: "http://a.files.bbci.co.uk/media/live/manifesto/audio/simulcast/hls/nonuk/sbr_low/ak/bbc_world_service.m3u8",
+    stream_type: "hls",
+  },
+  {
+    name: "SWR3",
+    url: "https://liveradio.swr.de/sw282p3/swr3/play.mp3",
+    url_resolved: "https://liveradio.swr.de/sw282p3/swr3/play.mp3",
+    stream_type: "mp3_direct",
+  },
+];
+
+const div = document.getElementById('result');
+let html = '<table border="1" cellpadding="5" style="border-collapse:collapse;">';
+html += '<tr><th>电台</th><th>Handler</th><th>proxy</th><th>hls</th><th>URL</th></tr>';
+
+testStations.forEach(s => {
+  const result = router.resolve(s);
+  const handlerName = router.handlers.find(h => h.canHandle(s))?.name || "?";
+  const color = handlerName === "hls" ? "green" : "black";
+  html += "<tr>" +
+    "<td>" + s.name + "</td>" +
+    "<td style='color:" + color + "'>" + handlerName + "</td>" +
+    "<td>" + result.proxy + "</td>" +
+    "<td>" + (result.hls || "false") + "</td>" +
+    "<td>" + result.url.substring(0,60) + "...</td>" +
+    "</tr>";
+  console.log("[Test]", s.name, "-> handler=" + handlerName, "proxy=" + result.proxy, "hls=" + result.hls);
+});
+html += "</table>";
+div.innerHTML = html;
+</script>
+</body></html>
