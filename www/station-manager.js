@@ -1712,6 +1712,14 @@
         configurable: true
     });
 
+    // 导出 favorites 数组（使用 getter 保持引用同步）
+    // 供 cache-system.js 中 showCachePicker 按正确索引取收藏电台
+    Object.defineProperty(window, 'favorites', {
+        get() { return favorites; },
+        set(val) { favorites = val; },
+        configurable: true
+    });
+
     // 导出当前电台索引和名称（使用 getter 保持引用同步）
     Object.defineProperty(window, 'currentStationIndex', {
         get() { return currentStationIndex; },

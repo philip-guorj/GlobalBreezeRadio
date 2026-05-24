@@ -228,10 +228,16 @@ function confirmDeleteCache(station, callback) {
 }
 
 // ============ 下载选择弹窗 ============
+// 参数：
+//   event  - 点击事件
+//   index  - 电台在列表数组中的索引
+//   fromFavorites - 可选，true 表示从收藏列表调用，index 对应 window.favorites[]
 
-function showCachePicker(event, index) {
+function showCachePicker(event, index, fromFavorites) {
     event.stopPropagation();
-    const station = stations[index];
+    // 根据调用来源取正确的数组
+    const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+    const station = list[index];
     if (!station) return;
 
     const audioUrl = getRealAudioUrl(station);
@@ -242,7 +248,7 @@ function showCachePicker(event, index) {
 
     const existing = getCacheInfo(station);
     if (existing) {
-        showCachedStationMenu(event, station, index);
+        showCachedStationMenu(event, station, index, fromFavorites);
         return;
     }
 
@@ -291,12 +297,13 @@ function showCachePicker(event, index) {
 
     overlay.querySelector('.cache-confirm-btn').onclick = function() {
         overlay.remove();
-        startCaching(station, index, selectedDuration);
+        startCaching(station, index, selectedDuration, fromFavorites);
     };
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
 }
 
-function showCachedStationMenu(event, station, index) {
+// fromFavorites: 可选，true 表示从收藏列表调用，删除/刷新后需刷新收藏列表而非主列表
+function showCachedStationMenu(event, station, index, fromFavorites) {
     const existing = getCacheInfo(station);
     if (!existing) return;
 
@@ -360,13 +367,18 @@ function showCachedStationMenu(event, station, index) {
 
     overlay.querySelector('[data-action="refresh"]').onclick = () => {
         overlay.remove();
-        startCaching(station, index, existing.durationMs || 1800000);
+        startCaching(station, index, existing.durationMs || 1800000, fromFavorites);
     };
     overlay.querySelector('[data-action="delete"]').onclick = () => {
         confirmDeleteCache(station, async () => {
             overlay.remove();
             await deleteCache(station);
-            displayStations(stations, false);
+            // 根据来源刷新正确的列表
+            if (fromFavorites && window.displayFavorites) {
+                window.displayFavorites();
+            } else {
+                displayStations(stations, false);
+            }
         });
     };
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
@@ -480,7 +492,8 @@ function handleCacheManagerAction(action, idx, overlay) {
 
 // ============ 下载引擎 ============
 
-async function startCaching(station, index, durationMs) {
+// fromFavorites: 可选，true 表示调用来源是收藏列表，刷新 UI 时需调 displayFavorites 而非 displayStations
+async function startCaching(station, index, durationMs, fromFavorites) {
     const id = stationId(station);
     if (cachingStations[id]) {
         console.warn('正在下载中...');
@@ -502,7 +515,12 @@ async function startCaching(station, index, durationMs) {
     const startTime = Date.now();
 
     cachingStations[id] = { controller, index, chunks };
-    displayStations(stations, false);
+    // 根据来源刷新正确的列表
+    if (fromFavorites && window.displayFavorites) {
+        window.displayFavorites();
+    } else {
+        displayStations(stations, false);
+    }
 
     try {
         const response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
@@ -513,7 +531,7 @@ async function startCaching(station, index, durationMs) {
         if (isHLS) {
             clearTimeout(timeoutId);
             const playlistText = await response.text();
-            return startCachingHLS(station, index, durationMs, playlistText, audioUrl);
+            return startCachingHLS(station, index, durationMs, playlistText, audioUrl, fromFavorites);
         }
 
         const reader = response.body.getReader();
@@ -526,7 +544,7 @@ async function startCaching(station, index, durationMs) {
 
                 const elapsed = Date.now() - startTime;
                 const pct = Math.min(99, Math.round((elapsed / durationMs) * 100));
-                updateCacheProgress(index, pct);
+                updateCacheProgress(index, pct, fromFavorites);
             }
         } catch (readErr) {
             if (readErr.name === 'AbortError') {
@@ -544,7 +562,12 @@ async function startCaching(station, index, durationMs) {
             chunks.length = 0;
             clearTimeout(timeoutId);
             delete cachingStations[id];
-            displayStations(stations, false);
+            // 根据来源刷新正确的列表
+            if (fromFavorites && window.displayFavorites) {
+                window.displayFavorites();
+            } else {
+                displayStations(stations, false);
+            }
             return;
         }
 
@@ -567,14 +590,24 @@ async function startCaching(station, index, durationMs) {
 
         clearTimeout(timeoutId);
         delete cachingStations[id];
-        displayStations(stations, false);
+        // 根据来源刷新正确的列表
+        if (fromFavorites && window.displayFavorites) {
+            window.displayFavorites();
+        } else {
+            displayStations(stations, false);
+        }
         showStatusMsg(window.t('downloadComplete') + station.name);
 
     } catch (e) {
         clearTimeout(timeoutId);
         deleteCache(station).catch(() => {});
         delete cachingStations[id];
-        displayStations(stations, false);
+        // 根据来源刷新正确的列表
+        if (fromFavorites && window.displayFavorites) {
+            window.displayFavorites();
+        } else {
+            displayStations(stations, false);
+        }
         if (e.message === 'NetworkTimeout') {
             showStatusMsg(window.t('networkTimeout'));
             return;
@@ -593,8 +626,9 @@ async function startCaching(station, index, durationMs) {
     }
 }
 
-function stopCaching(index) {
-    const station = stations[index];
+function stopCaching(index, fromFavorites) {
+    const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+    const station = list[index];
     if (!station) return;
     const id = stationId(station);
     const entry = cachingStations[id];
@@ -608,7 +642,8 @@ function stopCaching(index) {
 
 // ============ HLS 分段下载 ============
 
-async function startCachingHLS(station, index, durationMs, playlistText, playlistUrl) {
+// fromFavorites: 可选，true 表示调用来源是收藏列表
+async function startCachingHLS(station, index, durationMs, playlistText, playlistUrl, fromFavorites) {
     const id = stationId(station);
 
     const lines = playlistText.split('\n');
@@ -634,11 +669,21 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         try {
             const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
-            return startCachingHLS(station, index, durationMs, subText, segments[0].url);
+            return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites);
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
-            displayStations(stations, false);
+            // 根据来源刷新正确的列表
+
+            if (fromFavorites && window.displayFavorites) {
+
+                window.displayFavorites();
+
+            } else {
+
+                displayStations(stations, false);
+
+            }
             return;
         }
     }
@@ -649,11 +694,21 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         try {
             const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
-            return startCachingHLS(station, index, durationMs, subText, segments[0].url);
+            return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites);
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
-            displayStations(stations, false);
+            // 根据来源刷新正确的列表
+
+            if (fromFavorites && window.displayFavorites) {
+
+                window.displayFavorites();
+
+            } else {
+
+                displayStations(stations, false);
+
+            }
             return;
         }
     }
@@ -661,7 +716,17 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (validSegments.length === 0) {
         showStatusMsg(window.t('hlsPlaylistEmpty'));
         delete cachingStations[id];
-        displayStations(stations, false);
+        // 根据来源刷新正确的列表
+
+        if (fromFavorites && window.displayFavorites) {
+
+            window.displayFavorites();
+
+        } else {
+
+            displayStations(stations, false);
+
+        }
         return;
     }
 
@@ -756,7 +821,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
                 console.log(`✅ HLS 下载已达目标时长，停止`);
                 break;
             }
-            updateCacheProgressHLS(index, pct, chunks.length, Math.ceil(durationMs / 10000));
+            updateCacheProgressHLS(index, pct, chunks.length, Math.ceil(durationMs / 10000), fromFavorites);
 
             if (newSegments === 0 && accumulatedDuration * 1000 < durationMs) {
                 await new Promise(r => setTimeout(r, 5000));
@@ -777,7 +842,17 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (stoppedByUser) {
         chunks.length = 0;
         delete cachingStations[id];
-        displayStations(stations, false);
+        // 根据来源刷新正确的列表
+
+        if (fromFavorites && window.displayFavorites) {
+
+            window.displayFavorites();
+
+        } else {
+
+            displayStations(stations, false);
+
+        }
         return;
     }
 
@@ -794,7 +869,17 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (sizeMB < 0.1) {
             showStatusMsg(window.t('downloadDataError'));
             delete cachingStations[id];
-            displayStations(stations, false);
+            // 根据来源刷新正确的列表
+
+            if (fromFavorites && window.displayFavorites) {
+
+                window.displayFavorites();
+
+            } else {
+
+                displayStations(stations, false);
+
+            }
             return;
         }
 
@@ -802,20 +887,41 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (!saved) {
             showStatusMsg(window.t('saveDownloadFailed'));
             delete cachingStations[id];
-            displayStations(stations, false);
+            // 根据来源刷新正确的列表
+
+            if (fromFavorites && window.displayFavorites) {
+
+                window.displayFavorites();
+
+            } else {
+
+                displayStations(stations, false);
+
+            }
             return;
         }
     }
 
     delete cachingStations[id];
-    displayStations(stations, false);
+    // 根据来源刷新正确的列表
+
+    if (fromFavorites && window.displayFavorites) {
+
+        window.displayFavorites();
+
+    } else {
+
+        displayStations(stations, false);
+
+    }
     showStatusMsg(window.t('downloadComplete') + station.name);
 }
 
 // ============ 停止下载确认 ============
 
-function confirmStopCache(index) {
-    const station = stations[index];
+function confirmStopCache(index, fromFavorites) {
+    const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+    const station = list[index];
     if (!station) return;
     const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
 
@@ -835,19 +941,21 @@ function confirmStopCache(index) {
     overlay.querySelector('.confirm-no').onclick = () => overlay.remove();
     overlay.querySelector('.confirm-yes').onclick = () => {
         overlay.remove();
-        stopCaching(index);
+        stopCaching(index, fromFavorites);
     };
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
 }
 
 // ============ 进度显示 ============
 
-function updateCacheProgressHLS(index, pct, current, total) {
-    const el = document.getElementById('station-item-' + index);
+function updateCacheProgressHLS(index, pct, current, total, fromFavorites) {
+    const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+    const el = document.getElementById(elId);
     if (!el) return;
     const cacheBtn = el.querySelector('.cache-btn');
     if (cacheBtn) {
-        const station = stations[index];
+        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+        const station = list[index];
         const id = station ? stationId(station) : null;
         const isCaching = id && cachingStations[id];
         if (isCaching) {
@@ -856,18 +964,20 @@ function updateCacheProgressHLS(index, pct, current, total) {
             cacheBtn.title = window.t('clickToStop');
             cacheBtn.onclick = function(e) {
                 e.stopPropagation();
-                confirmStopCache(index);
+            confirmStopCache(index, fromFavorites);
             };
         }
     }
 }
 
-function updateCacheProgress(index, pct) {
-    const el = document.getElementById('station-item-' + index);
+function updateCacheProgress(index, pct, fromFavorites) {
+    const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+    const el = document.getElementById(elId);
     if (!el) return;
     const cacheBtn = el.querySelector('.cache-btn');
     if (cacheBtn) {
-        const station = stations[index];
+        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+        const station = list[index];
         const id = station ? stationId(station) : null;
         const isCaching = id && cachingStations[id];
         if (isCaching) {
@@ -876,7 +986,7 @@ function updateCacheProgress(index, pct) {
             cacheBtn.title = window.t('clickToStop');
             cacheBtn.onclick = function(e) {
                 e.stopPropagation();
-                confirmStopCache(index);
+            confirmStopCache(index, fromFavorites);
             };
         }
     }
