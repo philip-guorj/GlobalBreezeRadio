@@ -503,8 +503,8 @@
             }
             
             const clicksFormatted = formatClicks(station.clickcount);
-            const tagsText = (station.tags || '').replace(/,/g, ', ');
-            const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
+            const tagsText = String(station.tags || '').replace(/,/g, ', ');
+            const codecText = (station.codec && String(station.codec) !== 'UNKNOWN') ? String(station.codec) : '';
             const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
             const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
             
@@ -1027,8 +1027,16 @@
 
     // 在主列表区域渲染完整收藏列表（与 displayStations 渲染格式一致）
     function displayFavoritesList() {
+        // 先用 stations 数据补全收藏，防止 stations 加载后未同步
+        if (typeof enrichFavorites === 'function') {
+            try { enrichFavorites(); } catch(e) { console.warn('[displayFavoritesList] enrichFavorites 失败:', e); }
+        }
+
         const listEl = document.getElementById('stationList');
-        if (!listEl) return;
+        if (!listEl) {
+            console.warn('[displayFavoritesList] stationList 元素未找到');
+            return;
+        }
 
         if (!Array.isArray(favorites) || favorites.length === 0) {
             listEl.innerHTML = '<div class="empty-hint" style="text-align:center;padding:24px;color:#888;">' + window.t('noFavoritesHint') + '</div>';
@@ -1043,9 +1051,9 @@
         const html = favorites.map((station, favIndex) => {
             if (!station) return '';
 
-            const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
-            const flag = (station.countrycode || '').toUpperCase();
-            const sLanguage = (station.language || '').replace(/'/g, '&#39;');
+            const sName = String(station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+            const flag = String(station.countrycode || '').toUpperCase();
+            const sLanguage = String(station.language || '').replace(/'/g, '&#39;');
 
             // 是否正在播放
             const isPlaying = isAudioPlaying && currentStation && (
@@ -1076,8 +1084,8 @@
 
             const heat = (station.clickcount >= 50000) ? '🔥🔥' : (station.clickcount >= 10000) ? '🔥' : '';
             const clicksFormatted = station.clickcount ? (station.clickcount >= 10000 ? (station.clickcount / 10000).toFixed(1) + window.t('tenThousand') : (station.clickcount >= 1000 ? (station.clickcount / 1000).toFixed(1) + 'k' : station.clickcount.toString())) : '';
-            const tagsText = (station.tags || '').replace(/,/g, ', ');
-            const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
+            const tagsText = String(station.tags || '').replace(/,/g, ', ');
+            const codecText = (station.codec && String(station.codec) !== 'UNKNOWN') ? String(station.codec) : '';
             const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
             const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
 

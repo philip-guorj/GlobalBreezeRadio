@@ -30,7 +30,7 @@
     <script src="audio-context.js?v=3.2.29"></script>
     <script src="visualization.js?v=3.2.29"></script>
     <script src="volume-stabilizer.js?v=3.2.29"></script>
-    <script src="station-manager.js?v=3.2.29"></script>
+    <script src="station-manager.js?v=3.2.30"></script>
     <script src="cache-system.js?v=3.2.29"></script>
     <script src="ui-manager.js?v=3.2.29"></script>
     <script>
@@ -69,27 +69,6 @@
             }
         };
     </script>
-    <!-- 底部浮动操作栏 -->
-    <div class="bottom-action-bar" id="bottomActionBar">
-            <div class="bottom-bar-inner">
-                <div class="bottom-search-box">
-                    <span class="search-icon">🔍</span>
-                    <input 
-                        type="text" 
-                        class="bottom-search-input" 
-                        id="bottomSearchInput" 
-                        placeholder="搜索电台..."
-                        oninput="onBottomSearchInput()"
-                        onkeypress="if(event.key==='Enter') bottomSearchStations()"
-                    >
-                    <button class="search-btn-icon" id="bottomSearchBtn" onclick="bottomSearchStations()" title="搜索">🔍</button>
-                    <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
-                </div>
-                <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()">📻 更多</button>
-                <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
-            </div>
-        </div>
-
     <style>
         * {
             margin: 0;
@@ -1943,7 +1922,7 @@
             >
             <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
         </div>
-        <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()">📻 更多</button>
+        <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()" data-i18n="loadMore">📻 更多</button>
         <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
     </div>
 
