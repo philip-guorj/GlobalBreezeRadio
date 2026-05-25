@@ -26,6 +26,8 @@
     let longPressTimer = null;
     let longPressIndex = -1;
     const testedStationUrls = new Set();
+    // 动态延迟分位数（每次 stations 更新后重新计算）
+    let delayStats = { p33: 300, p66: 800, mean: 0, mode: 0, count: 0 };
     let playStationLock = false;  // 防止 playStation 并发执行
 
     // ============ 模块函数 ============
@@ -274,6 +276,11 @@
             const response = await apiFetch(url, {}, 15000);
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const json = await response.json();
+            // 从服务端获取延迟统计阈值
+            if (json.delay_stats) {
+                delayStats = json.delay_stats;
+                console.log('[delayStats] 服务端阈值: p33=' + delayStats.p33 + 'ms, p66=' + delayStats.p66 + 'ms, 均值=' + delayStats.mean + 'ms, 众数=' + delayStats.mode + 'ms, 样本=' + delayStats.count);
+            }
             const top100 = json.data || json;
             if (top100.length > 0) {
                 stations = top100;
@@ -360,6 +367,14 @@
         return true;
     }
 
+    // 延迟等级（基于服务端下发的动态百分位阈值）—— 单独声明，供 displayStations 和 displayFavoritesList 共用
+    function delayClass(ms) {
+        if (!ms || ms === 0) return '';
+        if (ms < delayStats.p33) return 'delay-good';
+        if (ms < delayStats.p66) return 'delay-warn';
+        return 'delay-bad';
+    }
+
     function displayStations(stationList, showMoreButton = true, forceShow = false) {
         // 🔴 收藏页面（我的）不渲染主列表，防止 stations 不完整导致列表缩短
         if (currentLanguage === 'favorites') return;
@@ -404,6 +419,9 @@
             });
             console.log('[displayStations] 筛选后数量:', validStations.length);
         }
+
+        // 过滤服务端标记为不可用的电台（is_active = false）
+        validStations = validStations.filter(s => s && s.is_active !== false);
 
         // 收藏筛选
         if (currentLanguage === 'favorites') {
@@ -451,13 +469,7 @@
             return n.toString();
         }
 
-        // 延迟等级
-        function delayClass(ms) {
-            if (!ms || ms === 0) return '';
-            if (ms < 300) return 'delay-good';
-            if (ms < 800) return 'delay-warn';
-            return 'delay-bad';
-        }
+
         
         let html = validStations.map((station, index) => {
             if (!station) return '';
@@ -494,12 +506,12 @@
             const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
             const isOffline = isCheckedToday && !isOnline;
             
-            // 延迟着色圆点: green(<300) / yellow(300-800) / red(>800)
+            // 延迟着色圆点: green(<p33) / yellow(p33~p66) / red(>p66)
             let dotColor = '#aaa';  // 灰色默认
             let dotLabel = '';
             if (isCheckedToday && isOnline) {
-                if (delayMs > 0 && delayMs < 300) dotColor = '#22c55e';
-                else if (delayMs >= 300 && delayMs < 800) dotColor = '#ef9f27';
+                if (delayMs > 0 && delayMs < delayStats.p33) dotColor = '#22c55e';
+                else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) dotColor = '#ef9f27';
                 else dotColor = '#dc2626';
                 dotLabel = '●';
             } else if (isOffline) {
@@ -719,7 +731,10 @@
         );
         
         // 已收藏电台播放时，移到收藏列表第一位
-        if (isFavorited) {
+        // 注意：playFavorite() 已先处理了排序，此处检测避免重复 saveFavorites()
+        if (isFavorited && favorites[0] &&
+            station.url !== favorites[0].url &&
+            station.url_resolved !== favorites[0].url_resolved) {
             const favIndex = favorites.findIndex(f =>
                 f.url === station.url || f.url_resolved === station.url_resolved
             );
@@ -761,6 +776,10 @@
             updatePlayerFavoriteBtn();
             updateStationHighlight();
             displayFavorites();
+            // "我的"页面：播放状态变化后刷新收藏列表高亮（与 Web 路径一致）
+            if (currentLanguage === 'favorites') {
+                displayFavoritesList();
+            }
             markStationConnected(station);
             return;
         }
@@ -913,17 +932,15 @@
                 }
             }
 
+            // 完全播放失败，给用户一个友好提示（不要显示技术细节）
+            showStatusMsg(window.t('stationNotPlayable'));
+
             currentStationIndex = -1;
             updateStationHighlight();
             markStationInvalidIcon(index);
         });
 
-        // ----- "我的"页面：播放状态变化后刷新收藏列表高亮 -----
-        if (currentLanguage === 'favorites') {
-            // 延迟 500ms 确保 playIcon 状态已更新
-            setTimeout(() => displayFavoritesList(), 500);
-        }
-
+        // (displayFavoritesList 已在 audio.play().then() 中处理，无需额外 setTimeout)
         // ----- stall 检测：缓存播完卡住时自动重连 -----
         // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
         if (audio._stallMonitor) clearInterval(audio._stallMonitor);
@@ -1185,8 +1202,8 @@
             let dotColor = '#aaa';
             let dotLabel = '';
             if (isCheckedToday && isOnline) {
-                if (delayMs > 0 && delayMs < 300) dotColor = '#22c55e';
-                else if (delayMs >= 300 && delayMs < 800) dotColor = '#ef9f27';
+                if (delayMs > 0 && delayMs < delayStats.p33) dotColor = '#22c55e';
+                else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) dotColor = '#ef9f27';
                 else dotColor = '#dc2626';
                 dotLabel = '●';
             } else if (isOffline) {
@@ -1222,7 +1239,7 @@
                         ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
                         ${sLanguage ? '<span class="meta-lang">🌐 ' + sLanguage + '</span>' : ''}
                         ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
-                        <span class="station-delay ${delayMs > 0 ? (delayMs < 300 ? 'delay-good' : (delayMs < 800 ? 'delay-warn' : 'delay-bad')) : ''}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
+                        <span class="station-delay ${delayClass(delayMs)}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
                         <span class="station-dot" style="color:${dotColor}">${dotLabel || '○'}</span>
                         ${isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : ''}
                         ${cacheRange ? '<span class="station-cache-range">' + cacheRange + '</span>' : ''}

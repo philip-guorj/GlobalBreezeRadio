@@ -14,6 +14,10 @@ import os
 import sys
 from stat import S_ISDIR, S_ISREG
 
+# Fix GBK console encoding issue on Windows
+if sys.stdout.encoding and sys.stdout.encoding.upper() in ('GBK', 'GB2312', 'CP936'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
 # 加载 .env 文件（本地开发用）
 try:
     from dotenv import load_dotenv

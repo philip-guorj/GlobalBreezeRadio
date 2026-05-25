@@ -27,18 +27,9 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
-import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
-import androidx.media3.datasource.cache.Cache;
-import androidx.media3.datasource.cache.CacheDataSource;
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
-import androidx.media3.datasource.cache.SimpleCache;
-import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
-import androidx.media3.exoplayer.Renderer;
-import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -93,8 +84,6 @@ public class RadioService extends Service {
     private ExoPlayer player;
     private MediaSessionCompat mediaSession;
     private NotificationManager notificationManager;
-    private static final long CACHE_SIZE = 100 * 1024 * 1024; // 100MB
-    private SimpleCache simpleCache;
 
     private String currentStationName = "寰宇听风";
     private String currentAppName = "寰宇听风";
@@ -239,7 +228,6 @@ public class RadioService extends Service {
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         createNotificationChannel();
         setupMediaSession();
-        setupCache();
 
         // 初始化应用内文件日志（无 Logcat 时也可查看）
         radioLogFile = new RadioLogFile(getCacheDir());
@@ -366,20 +354,6 @@ public class RadioService extends Service {
         }
     }
 
-    // ====== 缓存初始化 ======
-    private void setupCache() {
-        if (simpleCache != null) return;
-        try {
-            LeastRecentlyUsedCacheEvictor evictor =
-                    new LeastRecentlyUsedCacheEvictor(CACHE_SIZE);
-            File cacheDir = new File(getCacheDir(), "exoplayer-cache");
-            simpleCache = new SimpleCache(cacheDir, evictor);
-            Log.d(TAG, "✅ ExoPlayer 缓存初始化完成，大小: " + CACHE_SIZE / 1024 / 1024 + "MB");
-        } catch (Exception e) {
-            Log.e(TAG, "❌ 缓存初始化失败: " + e.getMessage());
-        }
-    }
-
     // ====== MediaSession（锁屏 + 蓝牙/耳机控制） ======
     private void setupMediaSession() {
         mediaSession = new MediaSessionCompat(this, TAG);
@@ -475,44 +449,20 @@ public class RadioService extends Service {
         }
 
         try {
-            // 配置数据源（带缓存，缓存可用时使用缓存）
-            DefaultHttpDataSource.Factory upstreamFactory =
+            // 直播流不需要缓存（HLS segment 缓存会导致重复播放），直接使用 HTTP 数据源
+            DefaultHttpDataSource.Factory finalDataSourceFactory =
                     new DefaultHttpDataSource.Factory();
-            upstreamFactory
+            finalDataSourceFactory
                     .setUserAgent("GlobalBreezeRadio/2.0 (Linux; Android) ExoPlayer");
             // 连接超时 15s，读取超时 30s（应对慢速电台流）
-            upstreamFactory.setConnectTimeoutMs(15000);
-            upstreamFactory.setReadTimeoutMs(30000);
-
-            DataSource.Factory finalDataSourceFactory;
-            if (simpleCache != null) {
-                finalDataSourceFactory = new CacheDataSource.Factory()
-                        .setCache(simpleCache)
-                        .setUpstreamDataSourceFactory(upstreamFactory);
-                Log.d(TAG, "✅ 使用缓存数据源");
-            } else {
-                Log.w(TAG, "⚠️ 缓存不可用，使用无缓存直连");
-                finalDataSourceFactory = upstreamFactory;
-            }
+            finalDataSourceFactory.setConnectTimeoutMs(15000);
+            finalDataSourceFactory.setReadTimeoutMs(30000);
 
             DefaultMediaSourceFactory mediaSourceFactory =
                     new DefaultMediaSourceFactory(finalDataSourceFactory);
 
-            // 自定义 LoadControl：播放前缓冲 5s 快速开始，播放中保持至少 15s 缓冲
-            // 注意 ExoPlayer 约束：minBufferMs >= bufferForPlaybackMs
-            LoadControl loadControl = new DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
-                            15000,   // minBufferMs: 播放中最小缓冲 15s
-                            30000,   // maxBufferMs: 最大缓冲 30s
-                            5000,    // bufferForPlaybackMs: 播放前缓冲 5s（快速开始）
-                            5000     // bufferForPlaybackAfterRebufferMs: 重缓冲 5s
-                    )
-                    .setTargetBufferBytes(512 * 1024)  // 目标缓冲 512KB
-                    .build();
-
             player = new ExoPlayer.Builder(this)
                     .setMediaSourceFactory(mediaSourceFactory)
-                    .setLoadControl(loadControl)
                     .build();
 
             // 显式设置音频属性：媒体用途 + 音乐内容类型 + 自动音频焦点管理
@@ -1038,16 +988,6 @@ public class RadioService extends Service {
             mediaSession.setActive(false);
             mediaSession.release();
             mediaSession = null;
-        }
-        // 释放缓存
-        if (simpleCache != null) {
-            try {
-                simpleCache.release();
-                simpleCache = null;
-                Log.d(TAG, "✅ ExoPlayer 缓存已释放");
-            } catch (Exception e) {
-                Log.e(TAG, "❌ 缓存释放失败: " + e.getMessage());
-            }
         }
         // 关闭图标加载线程池
         if (iconLoadExecutor != null && !iconLoadExecutor.isShutdown()) {

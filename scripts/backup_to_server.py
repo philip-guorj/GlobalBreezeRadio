@@ -12,6 +12,7 @@ import tarfile
 import io
 import datetime
 from pathlib import Path
+import fnmatch
 
 # 加载 .env
 try:
@@ -36,6 +37,7 @@ EXCLUDE_PATTERNS = [
     "android/captures",
     "releases",
     ".codebuddy",
+    "www.bak",
     "__pycache__",
     "*.pyc",
     ".DS_Store",
@@ -47,28 +49,33 @@ def should_exclude(rel_path: str) -> bool:
     """检查相对路径是否应排除"""
     parts = rel_path.replace("\\", "/").split("/")
     for p in parts:
-        if p in EXCLUDE_PATTERNS or p.startswith("."):
+        if p.startswith("."):
             return True
-    for pattern in EXCLUDE_PATTERNS:
-        if pattern.startswith("*") and rel_path.endswith(pattern[1:]):
-            return True
+        for pattern in EXCLUDE_PATTERNS:
+            if fnmatch.fnmatch(p, pattern):
+                return True
     return False
 
 
-def create_backup_tar() -> bytes:
-    """创建项目 tar.gz 并返回字节数据"""
+def create_backup_tar() -> tuple:
+    """使用 os.walk 创建项目 tar.gz（规避 rglob 在损坏链接上抛异常）"""
     buf = io.BytesIO()
     project_path = Path(PROJECT_DIR)
     date_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     arcname_prefix = f"radio-pwa-{date_str}"
 
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for file_path in project_path.rglob("*"):
-            rel = file_path.relative_to(project_path).as_posix()
-            if should_exclude(rel):
-                continue
-            if file_path.is_file():
-                tar.add(str(file_path), arcname=f"{arcname_prefix}/{rel}")
+        for root, dirs, files in os.walk(str(project_path), topdown=True):
+            # 原地修改 dirs 以跳过排除的目录
+            dirs[:] = [d for d in dirs if not should_exclude(
+                os.path.relpath(os.path.join(root, d), str(project_path)).replace("\\", "/")
+            )]
+            for fname in files:
+                full_path = os.path.join(root, fname)
+                rel = os.path.relpath(full_path, str(project_path)).replace("\\", "/")
+                if should_exclude(rel):
+                    continue
+                tar.add(full_path, arcname=f"{arcname_prefix}/{rel}")
     buf.seek(0)
     return buf.getvalue(), date_str
 

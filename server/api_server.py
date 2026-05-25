@@ -7,6 +7,7 @@ FastAPI + PostgreSQL，部署在腾讯云服务器
 """
 
 import logging
+from collections import Counter
 from datetime import datetime
 from typing import Optional
 
@@ -136,7 +137,8 @@ def get_my_favorites(request: Request):
             cur.execute(
                 """SELECT s.* FROM stations s
                    JOIN user_favorites uf ON s.id = uf.station_id
-                   WHERE uf.user_id = %s ORDER BY uf.added_at DESC""",
+                   WHERE uf.user_id = %s AND s.is_active = true
+                   ORDER BY uf.added_at DESC""",
                 (uid,),
             )
             rows = cur.fetchall()
@@ -204,7 +206,7 @@ def get_recommendations(request: Request, limit: int = 10):
 
             if not tags:
                 cur.execute(
-                    "SELECT * FROM stations WHERE delay_ms > 0 ORDER BY clickcount DESC, delay_ms ASC LIMIT %s",
+                    "SELECT * FROM stations WHERE is_active = true AND delay_ms > 0 ORDER BY clickcount DESC, delay_ms ASC LIMIT %s",
                     (limit,),
                 )
             else:
@@ -214,6 +216,7 @@ def get_recommendations(request: Request, limit: int = 10):
                     f"""SELECT DISTINCT s.* FROM stations s
                         WHERE ({like_clauses})
                         AND s.id NOT IN (SELECT station_id FROM user_favorites WHERE user_id=%s)
+                        AND s.is_active = true
                         AND delay_ms > 0
                         ORDER BY clickcount DESC, delay_ms ASC LIMIT %s""",
                     params,
@@ -248,7 +251,7 @@ def list_stations(
     if order not in ("asc", "desc"):
         raise HTTPException(400, "order 只能是 asc 或 desc")
 
-    conditions = []
+    conditions = ["is_active = true"]
     params = []
 
     if country:
@@ -335,12 +338,12 @@ def top_stations(
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             if country:
                 cur.execute(
-                    "SELECT * FROM stations WHERE countrycode = %s ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC LIMIT %s",
+                    "SELECT * FROM stations WHERE countrycode = %s AND is_active = true ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC LIMIT %s",
                     (country.upper(), limit),
                 )
             else:
                 cur.execute(
-                    "SELECT * FROM stations ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC LIMIT %s",
+                    "SELECT * FROM stations WHERE is_active = true ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC LIMIT %s",
                     (limit,),
                 )
             rows = cur.fetchall()
@@ -351,7 +354,7 @@ def top_stations(
 
 @app.get("/api/v1/stations/top100")
 def top100():
-    """每日0点由 cron 更新，返回点击率前100电台（静态文件）"""
+    """每日0点由 cron 更新，返回点击率前100电台（静态文件），含延迟统计"""
     from pathlib import Path
     import json
     fp = Path(__file__).parent / "static" / "top100.json"
@@ -362,12 +365,22 @@ def top100():
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT * FROM stations ORDER BY clickcount DESC, "
+                "SELECT * FROM stations WHERE is_active = true ORDER BY clickcount DESC, "
                 "CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
                 "LIMIT 100"
             )
             rows = cur.fetchall()
-        return {"count": len(rows), "data": [dict(r) for r in rows]}
+        # 计算延迟统计
+        delays = sorted([r['delay_ms'] for r in rows if r.get('delay_ms') and r['delay_ms'] > 0])
+        dc = len(delays)
+        delay_stats = {"p33": 300, "p66": 800, "mean": 0, "mode": 0, "count": 0}
+        if dc > 0:
+            delay_stats["mean"] = round(sum(delays) / dc)
+            delay_stats["mode"] = Counter(delays).most_common(1)[0][0]
+            delay_stats["p33"] = delays[int(dc * 0.33)]
+            delay_stats["p66"] = delays[int(dc * 0.66)]
+            delay_stats["count"] = dc
+        return {"count": len(rows), "data": [dict(r) for r in rows], "delay_stats": delay_stats}
     finally:
         conn.close()
 
@@ -406,12 +419,13 @@ def stats():
             cur.execute("SELECT count(DISTINCT language) as total_languages FROM stations")
             languages = cur.fetchone()["total_languages"]
 
-            cur.execute("SELECT count(*) as online FROM stations WHERE lastcheckok = true")
+            cur.execute("SELECT count(*) as online FROM stations WHERE lastcheckok = true AND is_active = true")
             online = cur.fetchone()["online"]
 
             cur.execute("""
                 SELECT countrycode, country, count(*) as cnt
-                FROM stations GROUP BY countrycode, country
+                FROM stations WHERE is_active = true
+                GROUP BY countrycode, country
                 ORDER BY cnt DESC LIMIT 10
             """)
             top_countries = [dict(r) for r in cur.fetchall()]

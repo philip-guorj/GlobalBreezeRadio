@@ -1,0 +1,14 @@
+# BR server cron tasks - deployed from deploy/crontab.txt
+# =========================================
+
+# Daily 00:00 - Generate top100 delay stats
+0 0 * * * /usr/bin/python3 /home/ubuntu/radio/backend/generate_top100.py >> /var/log/br-top100.log 2>&1
+
+# Every 6h - Connectivity check (skip checked within 24h)
+0 */6 * * * /usr/bin/python3 /home/ubuntu/radio/backend/check_connectivity.py --skip-checked --workers 20 >> /var/log/br-connectivity.log 2>&1
+
+# Weekly Sun 03:00 - Fetch stations
+0 3 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py >> /var/log/br-fetch.log 2>&1
+
+# Daily 02:00 - Backup project (keep 14 days)
+0 2 * * * /usr/bin/python3 /var/www/breezeradio/scripts/backup_to_server.py >> /var/log/br-backup.log 2>&1
