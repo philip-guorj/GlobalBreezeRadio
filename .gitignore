@@ -138,7 +138,6 @@ br-fixed.png
 # ============ Android 密钥 ============
 android.keystore
 android/*.keystore
-!android/globalbreeze-radio-key.keystore
 bubblewrap.json
 
 # ============ www 备份目录 ============
