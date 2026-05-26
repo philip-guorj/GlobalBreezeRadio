@@ -22,13 +22,13 @@ const translations = {
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
         favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
-        loadMore: '📻 更多', searchMore: '🔍 搜索更多', viewToggle: '列表/卡片', noMoreStations: '未找到更多相关电台',
+        viewToggle: '视图', noMoreStations: '未找到更多相关电台',
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
         playCached: '▶ 播放下载版本', refreshCache: '🔄 重新下载', deleteCache: '🗑 删除下载',
         noCache: '📭 暂无下载的音频片段', noCacheHint: '点击电台卡片上的 💾 按钮开始下载',
         segments: '段', cached: '已下载',
-        dur15: '15 分钟', dur30: '30 分钟', dur1h: '1 小时',
-        dur15Desc: '约 8-15 MB', dur30Desc: '约 15-30 MB', dur1hDesc: '约 30-60 MB',
+        dur1: '1 分钟', dur15: '15 分钟', dur30: '30 分钟', dur1h: '1 小时',
+        dur1Desc: '约 <1 MB', dur15Desc: '约 8-15 MB', dur30Desc: '约 15-30 MB', dur1hDesc: '约 30-60 MB',
         mb: 'MB',
         unknownStation: '未知电台',
         confirmDeletePrefix: '确定要删除「',
@@ -39,7 +39,7 @@ const translations = {
         confirmStopPrefix: '确定要停止下载「',
         confirmStopSuffix: '」吗？',
         deleteDownloadedData: '已下载的数据将被删除。',
-        cacheManagerTitle: '💾 下载管理',
+        cacheManagerTitle: '音频管理',
         stationCount: '{0} 个电台',
         totalSize: '共 {0} MB',
         cannotDownload: '此电台无法下载（无可用播放地址）',
@@ -53,7 +53,7 @@ const translations = {
         reDownload: '🔄 重新下载',
         reDownloadDesc: '重新下载此电台',
         deleteDownload: '🗑 删除下载',
-        cacheManager: '💾 下载管理',
+        cacheManager: '音频 💾',
         cacheManagerSub: '共 {0} 个已下载音频',
         playBtn: '▶ 播放',
         cacheNotFound: '⚠️ 未找到该缓存',
@@ -80,6 +80,10 @@ const translations = {
         networkErrorWithRetry: '⚠️ 无法连接电台服务器（{0}），当前显示备用电台。',
         retry: '重试',
         noCacheShort: '暂无下载',
+        subtitleBtn: '字幕',
+        subtitleReady: '字幕就绪',
+        translated: '已翻译',
+        noSubtitle: '无字幕',
         tenThousand: '万',
         cachedManage: '已下载，点击管理',
         downloadStationTitle: '下载此电台',
@@ -91,6 +95,9 @@ const translations = {
         stationNotPlayable: '⚠️ 该电台暂时无法播放，可能是服务器连接问题',
         gotIt: '知道了',
         searchTitle: '搜索',
+        fuzzySearch: '🔍 模糊搜索',
+        aiSearch: 'AI搜索',
+        aiSearching: 'AI搜索中...',
         appIconAlt: '寰宇听风图标',
         fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。',
         cacheManagerActive: '正在下载',
@@ -99,7 +106,41 @@ const translations = {
         pauseBtn: '暂停',
         resumeBtn: '恢复播放',
         progressPct: '{0}%',
-        noActiveDownloads: '暂无正在下载的任务'
+        noActiveDownloads: '暂无正在下载的任务',
+        helpTitle: '使用帮助',
+        helpPlay: '点击电台即可播放，再次点击暂停；双击顶部页面回到顶端',
+        helpFavorite: '点击⭐可收藏和取消收藏；长按收藏栏上的电台可取消收藏',
+        helpSearch: '支持按名称、国家、语言、类型等模糊搜索电台',
+        helpCache: '点击 💾 可将电台缓存到本地离线收听',
+        helpViewToggle: '切换列表视图与卡片视图',
+        helpLanguage: '按语言筛选电台，同时切换界面中英文',
+        helpApk: '📲 下载安卓 App，随时随地收听',
+        helpClose: '关闭',
+        settingsTitle: '设置',
+        settingsSubtitle: '字幕翻译',
+        settingsSubtitleDesc: '将电台语音转文字（免费3次）',
+        settingsSubtitleFree: '剩余 {0} 次免费',
+        settingsSubtitleVip: '需要 VIP 会员',
+        settingsVolStab: '音量稳定',
+        settingsVolStabDesc: '自动平衡不同电台音量差异',
+        settingsAISearch: 'AI 搜索',
+        settingsAISearchDesc: 'AI智能搜索电台（免费10次）',
+        settingsAISearchFree: '剩余 {0} 次免费',
+        settingsAISearchOff: '已切换为模糊搜索',
+        settingsClose: '关闭',
+        vipRequired: '需要 VIP 会员',
+        buyVip: '开通会员',
+        aiSearchNoCredits: 'AI 搜索免费次数已用完，已切换为模糊搜索',
+        settingsAbout: '关于',
+        settingsHelpDesc: '功能介绍和使用说明',
+        settingsApkDesc: '下载 Android App，随时随地收听',
+        aboutTitle: '关于寰宇听风',
+        aboutDesc: '寰宇听风 (BreezeRadio) 是一款全球网络电台收听工具，让你随时随地聆听世界的声音。',
+        aboutVersion: '版本 {0}',
+        aboutDownloadApk: '📲 下载安卓 App',
+        aboutFeedback: '意见反馈',
+        aboutFeedbackDesc: '如有问题或建议，欢迎联系我们',
+        aboutEmail: '📧 philip.guorj@gmail.com'
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'HEAR THE WORLD: ',
@@ -114,13 +155,13 @@ const translations = {
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
         favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My',
         resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
-        loadMore: '📻 More', searchMore: '🔍 Search More', viewToggle: 'List/Card', noMoreStations: 'No more related stations found',
+        viewToggle: 'View', noMoreStations: 'No more related stations found',
         download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
         playCached: '▶ Play Cached', refreshCache: '🔄 Refresh', deleteCache: '🗑 Delete',
         noCache: '📭 No cached audio', noCacheHint: 'Click 💾 on station card to download',
         segments: 'seg', cached: 'Cached',
-        dur15: '15 min', dur30: '30 min', dur1h: '1 hour',
-        dur15Desc: '~8-15 MB', dur30Desc: '~15-30 MB', dur1hDesc: '~30-60 MB',
+        dur1: '1 min', dur15: '15 min', dur30: '30 min', dur1h: '1 hour',
+        dur1Desc: '<1 MB', dur15Desc: '~8-15 MB', dur30Desc: '~15-30 MB', dur1hDesc: '~30-60 MB',
         mb: 'MB',
         unknownStation: 'Unknown Station',
         confirmDeletePrefix: 'Confirm delete download for "',
@@ -131,7 +172,7 @@ const translations = {
         confirmStopPrefix: 'Stop downloading "',
         confirmStopSuffix: '"?',
         deleteDownloadedData: 'Downloaded data will be deleted.',
-        cacheManagerTitle: '💾 Download Manager',
+        cacheManagerTitle: 'Audio Manager',
         stationCount: '{0} stations',
         totalSize: '{0} MB total',
         cannotDownload: 'This station cannot be downloaded (no available playback address)',
@@ -145,7 +186,7 @@ const translations = {
         reDownload: '🔄 Re-download',
         reDownloadDesc: 'Re-download this station',
         deleteDownload: '🗑 Delete Download',
-        cacheManager: '💾 Download Manager',
+        cacheManager: 'Audio 💾',
         cacheManagerSub: '{0} downloaded audio(s) in total',
         playBtn: '▶ Play',
         cacheNotFound: '⚠️ Cache not found',
@@ -168,6 +209,10 @@ const translations = {
         readCacheFailed: '⚠️ Read cache failed',
         cacheInvalid: '⚠️ Cache data invalid, please re-download',
         cachePlaying: '▶ Cache playing: ',
+        subtitleBtn: 'Subtitle',
+        subtitleReady: 'Subtitle Ready',
+        translated: 'Translated',
+        noSubtitle: 'No Subtitle',
         playFailed: '⚠️ Play failed: ',
         networkErrorWithRetry: '⚠️ Cannot connect to radio server ({0}), showing fallback stations.',
         retry: 'Retry',
@@ -183,6 +228,9 @@ const translations = {
         stationNotPlayable: '⚠️ Station unavailable, likely a server connection issue',
         gotIt: 'Got it',
         searchTitle: 'Search',
+        fuzzySearch: '🔍 Fuzzy Search',
+        aiSearch: 'AI Search',
+        aiSearching: 'AI Searching...',
         appIconAlt: 'BreezeRadio icon',
         fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.',
         cacheManagerActive: 'Active Downloads',
@@ -191,7 +239,41 @@ const translations = {
         pauseBtn: 'Pause',
         resumeBtn: 'Resume',
         progressPct: '{0}%',
-        noActiveDownloads: 'No active downloads'
+        noActiveDownloads: 'No active downloads',
+        helpTitle: 'Help',
+        helpPlay: 'Click a station to play, click again to pause; double-tap header to scroll top',
+        helpFavorite: 'Click ⭐ to add/remove favorites; long press favorites bar to unfavorite',
+        helpSearch: 'Search by name, country, language or genre',
+        helpCache: 'Click 💾 to cache a station for offline listening',
+        helpViewToggle: 'Toggle between list and card views',
+        helpLanguage: 'Filter by language, also switches the UI language',
+        helpApk: '📲 Download Android app to listen anytime',
+        helpClose: 'Close',
+        settingsTitle: 'Settings',
+        settingsSubtitle: 'Subtitle Translation',
+        settingsSubtitleDesc: 'Transcribe station audio (3 free uses)',
+        settingsSubtitleFree: '{0} free uses remaining',
+        settingsSubtitleVip: 'VIP membership required',
+        settingsVolStab: 'Volume Stabilization',
+        settingsVolStabDesc: 'Auto-balance volume across stations',
+        settingsAISearch: 'AI Search',
+        settingsAISearchDesc: 'AI-powered station search (10 free uses)',
+        settingsAISearchFree: '{0} free uses remaining',
+        settingsAISearchOff: 'Switched to fuzzy search',
+        settingsClose: 'Close',
+        vipRequired: 'VIP membership required',
+        buyVip: 'Upgrade to VIP',
+        aiSearchNoCredits: 'AI search free uses exhausted, switched to fuzzy search',
+        settingsAbout: 'About',
+        settingsHelpDesc: 'Features and usage guide',
+        settingsApkDesc: 'Download Android App, listen anytime',
+        aboutTitle: 'About BreezeRadio',
+        aboutDesc: 'BreezeRadio is a global internet radio app that lets you hear the world anytime, anywhere.',
+        aboutVersion: 'Version {0}',
+        aboutDownloadApk: '📲 Download Android App',
+        aboutFeedback: 'Feedback',
+        aboutFeedbackDesc: 'Questions or suggestions? Feel free to contact us',
+        aboutEmail: '📧 globalbreeze@qq.com'
     }
 };
 
@@ -278,8 +360,7 @@ function applyTranslations(lang) {
     el = document.getElementById('bottomSearchBtn');
     if (el) el.title = t.searchTitle;
 
-    el = document.getElementById('bottomLoadMoreBtn');
-    if (el) el.textContent = t.loadMore;
+
 
     // 底部语言按钮：由 updateLangFilterButton 根据当前筛选状态动态更新
     if (typeof window.updateLangFilterButton === 'function') {
@@ -295,6 +376,14 @@ function applyTranslations(lang) {
     el = document.getElementById('bottomCacheManagerBtn');
     if (el) el.textContent = t.cacheManager;
 
+    // 模糊搜索按钮
+    el = document.getElementById('bottomFuzzySearchBtn');
+    if (el) el.textContent = t.fuzzySearch;
+
+    // AI 搜索按钮
+    el = document.getElementById('bottomAISearchBtn');
+    if (el) { el.textContent = t.aiSearch; el.title = t.aiSearch; }
+
     el = document.getElementById('bottomFavFilterBtn');
     if (el) el.textContent = t.myFilter;
 
@@ -304,6 +393,14 @@ function applyTranslations(lang) {
     // 加载状态文字
     el = document.querySelector('#stationList .loading p');
     if (el) el.textContent = t.loading;
+
+    // 帮助按钮 title
+    el = document.getElementById('helpBtn');
+    if (el) el.title = t.helpTitle;
+
+    // 设置按钮 title
+    el = document.getElementById('settingsBtn');
+    if (el) el.title = t.settingsTitle;
 
     // 图标 alt 文字
     el = document.getElementById('playIcon');

@@ -18,6 +18,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
+import android.webkit.WebView;
 import android.widget.RemoteViews;
 
 import androidx.annotation.Nullable;
@@ -38,6 +39,8 @@ import android.support.v4.media.session.PlaybackStateCompat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -69,6 +72,8 @@ public class RadioService extends Service {
     public static final String ACTION_PLAY_PAUSE = "com.globalbreeze.radio.PLAY_PAUSE";
     public static final String ACTION_SET_VOLUME = "com.globalbreeze.radio.SET_VOLUME";
     public static final String ACTION_UPDATE_APP_NAME = "com.globalbreeze.radio.UPDATE_APP_NAME";
+    public static final String ACTION_SKIP_NEXT     = "com.globalbreeze.radio.SKIP_NEXT";
+    public static final String ACTION_SKIP_PREVIOUS = "com.globalbreeze.radio.SKIP_PREVIOUS";
 
     public static final String EXTRA_URL         = "extra_url";
     public static final String EXTRA_STATION_NAME = "extra_station_name";
@@ -338,6 +343,12 @@ public class RadioService extends Service {
                     updateAppName();
                 }
                 break;
+            case ACTION_SKIP_NEXT:
+                skipNext();
+                break;
+            case ACTION_SKIP_PREVIOUS:
+                skipPrevious();
+                break;
         }
 
         return START_STICKY;
@@ -374,6 +385,16 @@ public class RadioService extends Service {
             @Override
             public void onStop() {
                 stop();
+            }
+
+            @Override
+            public void onSkipToNext() {
+                skipNext();
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                skipPrevious();
             }
         });
         mediaSession.setActive(true);
@@ -666,6 +687,25 @@ public class RadioService extends Service {
         Log.d(TAG, "⏹️ 完全停止并释放");
     }
 
+    // ====== 上一首 / 下一首（通知栏 & 耳机控制） ======
+    private void skipNext() {
+        Log.d(TAG, "⏭️ 下一首");
+        logToFile("⏭️ 下一首");
+        WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+        if (wv != null) {
+            wv.evaluateJavascript("javascript:window.playNextStation()", null);
+        }
+    }
+
+    private void skipPrevious() {
+        Log.d(TAG, "⏮️ 上一首");
+        logToFile("⏮️ 上一首");
+        WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+        if (wv != null) {
+            wv.evaluateJavascript("javascript:window.playPreviousStation()", null);
+        }
+    }
+
     /**
      * 线程安全的 isPlaying() — 确保从主线程访问 ExoPlayer
      * 因为 @JavascriptInterface 可能从 WebView 线程调用
@@ -742,10 +782,26 @@ public class RadioService extends Service {
     }
 
     public void setVolume(float volume) {
-        if (player != null) {
-            player.setVolume(volume);
-            Log.d(TAG, "音量: " + volume);
+        if (player == null) return;
+
+        try {
+            // 反射获取 ExoPlayerImpl 的 audioSink 字段，绕过 0~1 clamp
+            Field sinkField = player.getClass().getDeclaredField("audioSink");
+            sinkField.setAccessible(true);
+            Object audioSink = sinkField.get(player);
+            if (audioSink != null) {
+                Method setVolMethod = audioSink.getClass()
+                    .getMethod("setVolume", float.class);
+                setVolMethod.invoke(audioSink, volume);
+                Log.d(TAG, "音量(amplified): " + volume);
+                return;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "反射audioSink失败，降级clamp版: " + e.getMessage());
         }
+
+        // 回退：ExoPlayer 标准 setVolume（clamp 到 0~1）
+        player.setVolume(Math.max(0f, Math.min(1.0f, volume)));
     }
 
     // ====== 更新应用名（通知栏 + 锁屏） ======
@@ -759,7 +815,9 @@ public class RadioService extends Service {
     // ====== MediaSession 元数据 & 状态 ======
     private void updatePlaybackState(int state) {
         long actions = PlaybackStateCompat.ACTION_PLAY_PAUSE
-                | PlaybackStateCompat.ACTION_STOP;
+                | PlaybackStateCompat.ACTION_STOP
+                | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
         if (state == PlaybackStateCompat.STATE_PLAYING) {
             actions |= PlaybackStateCompat.ACTION_PAUSE;
         } else {
@@ -833,11 +891,27 @@ public class RadioService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT
                         | PendingIntent.FLAG_IMMUTABLE);
 
+        // 上一首按钮
+        Intent prevIntent = new Intent(this, RadioService.class);
+        prevIntent.setAction(ACTION_SKIP_PREVIOUS);
+        PendingIntent prevPendingIntent = PendingIntent.getService(
+                this, 4, prevIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
+
         // 播放/暂停按钮
         Intent ppIntent = new Intent(this, RadioService.class);
         ppIntent.setAction(ACTION_PLAY_PAUSE);
         PendingIntent ppPendingIntent = PendingIntent.getService(
                 this, 1, ppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
+
+        // 下一首按钮
+        Intent nextIntent = new Intent(this, RadioService.class);
+        nextIntent.setAction(ACTION_SKIP_NEXT);
+        PendingIntent nextPendingIntent = PendingIntent.getService(
+                this, 5, nextIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT
                         | PendingIntent.FLAG_IMMUTABLE);
 
@@ -862,7 +936,7 @@ public class RadioService extends Service {
                 .setCustomContentView(remoteViews)
                 .setStyle(new MediaStyle()
                         .setMediaSession(mediaSession.getSessionToken())
-                        .setShowActionsInCompactView(0, 1) // 紧凑模式显示播放/暂停 + 停止
+                        .setShowActionsInCompactView(0, 1, 2) // 紧凑模式显示: 上一首、播放/暂停、下一首
                         .setShowCancelButton(true)
                         .setCancelButtonIntent(stopPendingIntent))
                 .setContentIntent(openPendingIntent)
@@ -870,11 +944,19 @@ public class RadioService extends Service {
                 .setShowWhen(false)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .addAction(new NotificationCompat.Action(
+                        android.R.drawable.ic_media_previous,
+                        "上一首",
+                        prevPendingIntent))
+                .addAction(new NotificationCompat.Action(
                         playing
                                 ? android.R.drawable.ic_media_pause
                                 : android.R.drawable.ic_media_play,
                         playing ? "暂停" : "播放",
                         ppPendingIntent))
+                .addAction(new NotificationCompat.Action(
+                        android.R.drawable.ic_media_next,
+                        "下一首",
+                        nextPendingIntent))
                 .addAction(new NotificationCompat.Action(
                         android.R.drawable.ic_media_ff,
                         "停止",

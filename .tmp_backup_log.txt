@@ -1,0 +1,43 @@
+﻿创建项目备份包...
+大小: 333043.9 KB
+连接 ubuntu@43.156.131.60 ...
+SSH 连接成功
+上传到 /home/ubuntu/radio-pwa-backups/radio-pwa-20260526_033842.tar.gz ...
+python : Socket exception: 远程主机强迫关闭了一个现有的连接。 (10054)
+所在位置 行:1 字符: 225
++ ... ONIOENCODING='utf-8'; python scripts/backup_to_server.py 2>&1 | Out-F ...
++                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Socket exceptio...个现有的连接。 (10054):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Traceback (most recent call last):
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\sftp_client.py", line 887, in _read_resp
+onse
+    t, data = self._read_packet()
+              ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\sftp.py", line 212, in _read_packet
+    x = self._read_all(4)
+        ^^^^^^^^^^^^^^^^^
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\sftp.py", line 199, in _read_all
+    raise EOFError()
+EOFError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\Working\Claw\radio-pwa\scripts\backup_to_server.py", line 151, in <module>
+    main()
+  File "D:\Working\Claw\radio-pwa\scripts\backup_to_server.py", line 138, in main
+    f.write(tar_data)
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\file.py", line 389, in write
+    self._write_all(data)
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\file.py", line 507, in _write_all
+    count = self._write(data)
+            ^^^^^^^^^^^^^^^^^
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\sftp_file.py", line 208, in _write
+    t, msg = self.sftp._read_response(req)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\phili\AppData\Roaming\Python\Python311\site-packages\paramiko\sftp_client.py", line 889, in _read_resp
+onse
+    raise SSHException("Server connection dropped: {}".format(e))
+paramiko.ssh_exception.SSHException: Server connection dropped: 

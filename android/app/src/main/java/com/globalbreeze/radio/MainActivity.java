@@ -9,8 +9,15 @@ import android.os.Build;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "RadioApp";
+    private static WebView mainWebView = null;
+
+    /** RadioService 通过此方法获取 WebView 以 evaluateJavascript */
+    public static WebView getMainWebView() { return mainWebView; }
+
     private AudioInterface audioInterface;
+    private SubtitleBridge subtitleBridge;
     private boolean audioInterfaceSetup = false;
+    private boolean subtitleBridgeSetup = false;
     private boolean webViewConfigured = false;
 
     @Override
@@ -35,6 +42,11 @@ public class MainActivity extends BridgeActivity {
             audioInterfaceSetup = true;
         }
         
+        if (!subtitleBridgeSetup) {
+            setupSubtitleBridge();
+            subtitleBridgeSetup = true;
+        }
+        
         if (!webViewConfigured) {
             configureWebView();
         }
@@ -44,6 +56,7 @@ public class MainActivity extends BridgeActivity {
         try {
             WebView webView = getBridge().getWebView();
             if (webView != null) {
+                mainWebView = webView;
                 WebSettings settings = webView.getSettings();
                 settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
                 settings.setMediaPlaybackRequiresUserGesture(false);
@@ -76,6 +89,22 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception e) {
             Log.e(TAG, "❌ AudioInterface 设置失败: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    private void setupSubtitleBridge() {
+        try {
+            WebView webView = getBridge().getWebView();
+            if (webView != null) {
+                subtitleBridge = new SubtitleBridge(this, webView);
+                webView.addJavascriptInterface(subtitleBridge, "SubtitleBridge");
+                Log.d(TAG, "✅ SubtitleBridge 设置成功");
+            } else {
+                Log.e(TAG, "❌ WebView 为空，无法设置 SubtitleBridge");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "❌ SubtitleBridge 设置失败: " + e.getMessage());
             e.printStackTrace();
         }
     }

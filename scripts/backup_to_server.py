@@ -94,7 +94,7 @@ def clean_old_backups(sftp):
                     if file_date < cutoff:
                         remote_path = f"{REMOTE_BACKUP_DIR}/{f.filename}"
                         sftp.remove(remote_path)
-                        print(f"  🗑️  删除过期备份: {f.filename}")
+                        print(f"  删除过期备份: {f.filename}")
                 except (ValueError, IndexError):
                     pass
     except FileNotFoundError:
@@ -103,24 +103,24 @@ def clean_old_backups(sftp):
 
 def main():
     if not PASSWORD:
-        print("❌ 错误: 未设置 BR_SSH_PASSWORD")
+        print("错误: 未设置 BR_SSH_PASSWORD")
         sys.exit(1)
 
-    print("📦 创建项目备份包...")
+    print("创建项目备份包...")
     tar_data, date_str = create_backup_tar()
     backup_name = f"radio-pwa-{date_str}.tar.gz"
-    print(f"  大小: {len(tar_data) / 1024:.1f} KB")
+    print(f"大小: {len(tar_data) / 1024:.1f} KB")
 
-    print(f"🔌 连接 {USER}@{SERVER} ...")
+    print(f"连接 {USER}@{SERVER} ...")
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
         client.connect(SERVER, username=USER, password=PASSWORD,
                        timeout=15, allow_agent=False, look_for_keys=False)
     except Exception as e:
-        print(f"❌ SSH 连接失败: {e}")
+        print(f"SSH 连接失败: {e}")
         sys.exit(1)
-    print("✅ SSH 连接成功")
+    print("SSH 连接成功")
 
     sftp = client.open_sftp()
 
@@ -128,23 +128,23 @@ def main():
     try:
         sftp.stat(REMOTE_BACKUP_DIR)
     except FileNotFoundError:
-        print(f"📁 创建远程目录: {REMOTE_BACKUP_DIR}")
+        print(f"创建远程目录: {REMOTE_BACKUP_DIR}")
         sftp.mkdir(REMOTE_BACKUP_DIR)
 
     # 上传
     remote_path = f"{REMOTE_BACKUP_DIR}/{backup_name}"
-    print(f"📤 上传到 {remote_path} ...")
+    print(f"上传到 {remote_path} ...")
     with sftp.open(remote_path, "wb") as f:
         f.write(tar_data)
-    print(f"✅ 上传完成: {backup_name}")
+    print(f"上传完成: {backup_name}")
 
     # 清理旧备份
-    print(f"🧹 清理 {KEEP_DAYS} 天前的旧备份...")
+    print(f"清理 {KEEP_DAYS} 天前的旧备份...")
     clean_old_backups(sftp)
 
     sftp.close()
     client.close()
-    print("🎉 备份完毕")
+    print("备份完毕")
 
 
 if __name__ == "__main__":

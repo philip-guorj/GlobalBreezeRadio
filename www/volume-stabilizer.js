@@ -9,10 +9,11 @@
 // isStabilized 由 station-manager.js 声明并挂载到 window，这里不重复声明
 let stabilizeInterval = null;
 let smoothedGain = 1.0;
+let _gainInitialized = false;  // 是否由 initializeWithPresetGain 设置过
 
 // 音量稳定参数（常量）
 const TARGET_RMS = 0.3;
-const SMOOTH_FACTOR = 0.05;
+const SMOOTH_FACTOR = 0.3;
 const GAIN_MIN = 0.1;
 const GAIN_MAX = 5.0;
 const MEASURE_INTERVAL = 100;
@@ -58,26 +59,34 @@ function calculateRMS() {
 function updateStabilization() {
     if (!window.isStabilized) return;
 
+    const vars = getSharedVars();
+
+    // ExoPlayer 模式：无法通过 Web Audio 测 RMS，保留预设增益不变
+    if (vars.isUsingExoPlayer && window.RadioPlayer) {
+        // 若服务器没有 loudness_db 数据，用默认 2.0x 增益，至少让偏静电台可听
+        if (!_gainInitialized && smoothedGain === 1.0) {
+            smoothedGain = 2.0;
+        }
+        window.RadioPlayer.setVolume(smoothedGain * vars.savedVolume);
+        return;
+    }
+
+    // Web Audio 模式：通过 analyserNode 测 RMS 并动态调节
     const rms = calculateRMS();
     if (rms < 0 || rms < SILENCE_THRESHOLD) return;
 
-    const vars = getSharedVars();
-    let targetGain = TARGET_RMS / (rms + 1e-10);
+    // 静音电台单独抬升，不影响中等/响亮电台
+    let adjustedTarget = TARGET_RMS;
+    if (rms < 0.12) {
+        adjustedTarget = 0.5;    // RMS<0.12 → 目标抬到 0.5
+    } else if (rms < 0.2) {
+        adjustedTarget = 0.4;   // RMS 0.12~0.2 → 目标抬到 0.4
+    }
+    let targetGain = adjustedTarget / (rms + 1e-10);
     targetGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, targetGain));
 
     smoothedGain += SMOOTH_FACTOR * (targetGain - smoothedGain);
 
-    // ExoPlayer 模式：只能用 setVolume()，只支持衰减（≤1.0）
-    if (vars.isUsingExoPlayer && window.RadioPlayer) {
-        if (smoothedGain <= 1.0) {
-            window.RadioPlayer.setVolume(smoothedGain * vars.savedVolume);
-        } else {
-            window.RadioPlayer.setVolume(vars.savedVolume);
-        }
-        return;
-    }
-
-    // Web Audio 模式：使用 gainNode，支持放大和衰减
     if (!analyserNode || !gainNode || !audioContext) return;
     const finalGain = smoothedGain * vars.savedVolume;
     gainNode.gain.setTargetAtTime(finalGain, audioContext.currentTime, 0.1);
@@ -116,5 +125,48 @@ function setIsStabilized(value) {
 function getIsStabilized() {
     return window.isStabilized;
 }
+
+/**
+ * 使用服务器预测量响度直接初始化增益，跳过收敛期
+ * @param {number} estimatedRms - 服务器测量的 RMS 值（与 TARGET_RMS 同一量纲）
+ */
+function initializeWithPresetGain(estimatedRms) {
+    if (estimatedRms == null || estimatedRms <= 0) return;
+
+    // 静音电台单独抬升
+    let adjustedTarget = TARGET_RMS;
+    if (estimatedRms < 0.12) {
+        adjustedTarget = 0.5;
+    } else if (estimatedRms < 0.2) {
+        adjustedTarget = 0.4;
+    }
+    const targetGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, adjustedTarget / (estimatedRms + 1e-10)));
+    smoothedGain = targetGain;
+    _gainInitialized = true;
+
+    // 立即应用增益，不等 100ms 定时器
+    const vars = getSharedVars();
+
+    if (vars.isUsingExoPlayer && window.RadioPlayer) {
+        window.RadioPlayer.setVolume(smoothedGain * vars.savedVolume);
+    } else if (analyserNode && gainNode && audioContext) {
+        const finalGain = smoothedGain * vars.savedVolume;
+        gainNode.gain.setValueAtTime(finalGain, audioContext.currentTime);
+    }
+
+    console.log('[volume-stabilizer] 预置增益: targetGain=' + targetGain.toFixed(2) + ' (RMS=' + estimatedRms.toFixed(4) + ')');
+}
+
+/**
+ * 切换电台时重置增益状态，让新电台从默认值重新开始
+ */
+function resetVolumeGain() {
+    smoothedGain = 1.0;
+    _gainInitialized = false;
+}
+
+// 暴露到全局，供 station-manager.js 调用
+window.initializeWithPresetGain = initializeWithPresetGain;
+window.resetVolumeGain = resetVolumeGain;
 
 console.log('[volume-stabilizer.js] 已加载');

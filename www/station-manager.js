@@ -29,6 +29,7 @@
     // 动态延迟分位数（每次 stations 更新后重新计算）
     let delayStats = { p33: 300, p66: 800, mean: 0, mode: 0, count: 0 };
     let playStationLock = false;  // 防止 playStation 并发执行
+    let _currentDisplayList = []; // 当前筛选后显示的电台列表（用于上下首切换）
 
     // ============ 模块函数 ============
 
@@ -307,8 +308,15 @@
         // 收藏页面不触发"更多"（主列表区域显示的是收藏列表，不能被覆盖）
         if (currentLanguage === 'favorites') return;
         if (_isLangLoading) {
-            console.log('[loadMoreStations] 语言加载中，跳过');
-            return;
+            // 等待锁释放，最多等 3 秒
+            console.log('[loadMoreStations] 语言加载中，等待...');
+            for (var w = 0; w < 30; w++) {
+                await new Promise(function(r) { setTimeout(r, 100); });
+                if (!_isLangLoading) break;
+            }
+            if (_isLangLoading) {
+                console.log('[loadMoreStations] 等待超时，继续执行');
+            }
         }
         if (currentSearchQuery) {
             // 搜索模式：从服务器搜索更多
@@ -357,6 +365,7 @@
         /assets\.blupoint\.io/i,     // 404
         /lxmi\.org/i,                // 经常失效
         /_next\/image/i,             // Next.js 图片优化 API，返回 400
+        /img\.nrj\.fr/i,             // HTTPS 下 CORS 403
     ];
 
     function isValidFavicon(url) {
@@ -365,6 +374,12 @@
         // 屏蔽已知无效域名
         if (INVALID_FAVICON_PATTERNS.some(p => p.test(url))) return false;
         return true;
+    }
+
+    // 将 favicon URL 转为 HTTPS（HTTPS 页面加载 HTTP 图片会被浏览器拦截）
+    function safeFaviconUrl(url) {
+        if (!url) return '';
+        return url.replace(/^http:\/\//i, 'https://');
     }
 
     // 延迟等级（基于服务端下发的动态百分位阈值）—— 单独声明，供 displayStations 和 displayFavoritesList 共用
@@ -386,7 +401,7 @@
                 favSection.style.display = 'none';
             }
         }
-        // 有收藏时，上面不会隐藏，下面 displayFavorites() 会确保 display:block
+        // 有收藏时，上面不会隐藏，下面 displayFavorites() 会确保 display:flex
         const listEl = document.getElementById('stationList');
         if (listEl) listEl.style.display = '';  // 恢复显示（重置为默认 block）
         
@@ -446,6 +461,9 @@
                 )
             );
         }
+
+        // 保存当前筛选后的列表（供上一首/下一首在显示范围内切换）
+        _currentDisplayList = validStations;
 
         // 国家转国旗标识（文本代码，兼容 Android WebView）
         function countryToFlag(code) {
@@ -534,7 +552,7 @@
             <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-${realIndex}"${isCheckedToday ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
                 <div class="station-icon">
                     ${isValidFavicon(station.favicon)
-                        ? `<img src="${station.favicon}" onerror="this.onerror=null;this.style.display='none'">`
+                        ? `<img src="${safeFaviconUrl(station.favicon)}" onerror="this.onerror=null;this.style.display='none'">`
                         : `<img src="app-icon.png" onerror="this.onerror=null;this.style.display='none'">`
                     }
                 </div>
@@ -547,6 +565,7 @@
                     <div class="station-meta">
                         ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
                         ${sLanguage ? '<span class="meta-lang">🌐 ' + sLanguage + '</span>' : ''}
+                        ${station.ai_reason ? '<span class="meta-ai-reason">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : ''}
                         ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
                         <span class="station-delay ${delayClass(delayMs)}">⏱ ${delayMs > 0 ? delayMs + 'ms' : '--ms'}</span>
                         <span class="station-dot" style="color:${dotColor}">${dotLabel || '○'}</span>
@@ -752,6 +771,11 @@
             return;
         }
         
+        // 切换电台，重置增益状态（让新电台从默认值或 loudness_db 重新计算）
+        if (typeof window.resetVolumeGain === 'function') {
+            window.resetVolumeGain();
+        }
+
         if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
             isUsingExoPlayer = true;
             currentExoPlayerUrl = audioUrl.replace('exoplayer://', '');
@@ -765,6 +789,10 @@
                 window.RadioPlayer.setStationName(station.name);
                 window.RadioPlayer.play(currentExoPlayerUrl);
                 startMarquee(station.name);
+                // 使用服务器预测响度预置增益，跳过收敛期
+                if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
+                    initializeWithPresetGain(Math.pow(10, station.loudness_db / 20));
+                }
             } catch (e) {
                 console.error('❌ ExoPlayer.play() 调用失败:', e);
                 markStationInvalidIcon(index);
@@ -881,6 +909,10 @@
             markStationConnected(station);
             updateStationHighlight();
             startVisualization();
+            // 使用服务器预测响度预置增益，跳过收敛期
+            if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
+                initializeWithPresetGain(Math.pow(10, station.loudness_db / 20));
+            }
             // "我的"页面：播放状态变化后刷新收藏列表高亮
             if (currentLanguage === 'favorites') {
                 displayFavoritesList();
@@ -980,6 +1012,65 @@
         } finally {
             playStationLock = false;
         }
+    }
+
+    // ============ 通知栏 & 耳机控制：上一首 / 下一首 ============
+    // 在当前筛选显示的列表中切换
+    function _findCurrentInDisplayList() {
+        if (!_currentDisplayList || _currentDisplayList.length === 0) return -1;
+        if (currentStationIndex < 0 || currentStationIndex >= stations.length) return -1;
+        const current = stations[currentStationIndex];
+        if (!current) return -1;
+        return _currentDisplayList.findIndex(s =>
+            s && current && (
+                (s.url && current.url && s.url === current.url) ||
+                (s.url_resolved && current.url_resolved && s.url_resolved === current.url_resolved)
+            )
+        );
+    }
+    function _findInStationsByDisplayIdx(displayIdx) {
+        if (!_currentDisplayList || displayIdx < 0 || displayIdx >= _currentDisplayList.length) return -1;
+        const target = _currentDisplayList[displayIdx];
+        if (!target) return -1;
+        return stations.findIndex(s =>
+            s && target && (
+                (s.url && target.url && s.url === target.url) ||
+                (s.url_resolved && target.url_resolved && s.url_resolved === target.url_resolved)
+            )
+        );
+    }
+    function playNextStation() {
+        const displayIdx = _findCurrentInDisplayList();
+        if (displayIdx < 0) {
+            // 当前电台不在显示列表 → 从头播放
+            if (_currentDisplayList.length > 0) {
+                const si = _findInStationsByDisplayIdx(0);
+                if (si >= 0) playStation(si);
+            } else if (stations.length > 0) {
+                playStation(0);
+            }
+            return;
+        }
+        const nextDisplayIdx = (displayIdx + 1) % _currentDisplayList.length;
+        const si = _findInStationsByDisplayIdx(nextDisplayIdx);
+        if (si >= 0) playStation(si);
+    }
+    function playPreviousStation() {
+        const displayIdx = _findCurrentInDisplayList();
+        if (displayIdx < 0) {
+            // 当前电台不在显示列表 → 从末尾播放
+            if (_currentDisplayList.length > 0) {
+                const last = _currentDisplayList.length - 1;
+                const si = _findInStationsByDisplayIdx(last);
+                if (si >= 0) playStation(si);
+            } else if (stations.length > 0) {
+                playStation(stations.length - 1);
+            }
+            return;
+        }
+        const prevDisplayIdx = (displayIdx - 1 + _currentDisplayList.length) % _currentDisplayList.length;
+        const si = _findInStationsByDisplayIdx(prevDisplayIdx);
+        if (si >= 0) playStation(si);
     }
 
     function togglePlay() {
@@ -1086,7 +1177,15 @@
     }
 
     function updatePlayerFavoriteBtn() {
-        // 播放器收藏按钮已移除，此函数留空保持调用兼容
+        const btn = document.getElementById('favStarBtn');
+        if (!btn) return;
+        if (currentStationIndex < 0 || currentStationIndex >= stations.length) return;
+        const station = stations[currentStationIndex];
+        const isFav = favorites.some(f =>
+            f.url === station.url || f.url_resolved === station.url_resolved
+        );
+        btn.textContent = isFav ? '★' : '☆';
+        btn.classList.toggle('is-favorite', isFav);
     }
 
     function displayFavorites() {
@@ -1094,8 +1193,8 @@
         const list = document.getElementById('favoritesList');
         if (!section || !list) return;
 
-        // 始终显示顶部收藏横幅，不隐藏
-        section.style.display = 'block';
+        // 始终显示顶部收藏横幅，不隐藏；flex 布局让星星固定在左端
+        section.style.display = 'flex';
 
         if (!Array.isArray(favorites)) {
             console.warn('[displayFavorites] favorites 不是数组', favorites);
@@ -1226,7 +1325,7 @@
             <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-fav-${favIndex}" onclick="playFavorite(${favIndex})">
                 <div class="station-icon">
                     ${isValidFavicon(station.favicon)
-                        ? '<img src="' + station.favicon + '" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'
+                        ? '<img src="' + safeFaviconUrl(station.favicon) + '" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'
                         : '<img src="app-icon.png" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'}
                 </div>
                 <div class="station-info">
@@ -1436,9 +1535,7 @@
         }
     }
 
-    function scrollToTop() {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+
 
     function saveFavorites() {
         localStorage.setItem('radioFavorites', JSON.stringify(favorites));
@@ -1501,8 +1598,9 @@
                 console.error('加载音量设置失败:', e);
             }
         }
-        // 音量稳定默认开启，不受历史设置影响
-        window.isStabilized = true;
+        // 音量稳定从设置中读取，默认开启
+        window.isStabilized = typeof window.isVolumeStabilized === 'function'
+            ? window.isVolumeStabilized() : true;
     }
 
     function loadInvalidStations() {
@@ -1611,12 +1709,6 @@
         if (!q) {
             searchOffset = 0;
             displayStations(stations, true);
-            // 恢复"更多"按钮为正常行为
-            const moreBtn = document.getElementById('bottomLoadMoreBtn');
-            if (moreBtn) {
-                moreBtn.textContent = t('loadMore');
-                moreBtn.classList.remove('hidden');
-            }
             return;
         }
 
@@ -1624,12 +1716,6 @@
         searchOffset = 0;
         displayStations(stations, true);
 
-        // 更新"更多"按钮为"搜索更多"
-        const moreBtn = document.getElementById('bottomLoadMoreBtn');
-        if (moreBtn) {
-            moreBtn.textContent = t('searchMore');
-            moreBtn.classList.remove('hidden');
-        }
     }
 
     async function bottomSearchStationsAPI(query) {
@@ -1664,17 +1750,68 @@
                 const listEl = document.getElementById('stationList');
                 if (listEl) listEl.innerHTML = '<div class="error">' + window.t('noMoreStations') + '</div>';
             }
-            // 隐藏"更多"按钮（搜索结果暂不需要继续翻页）
-            const moreBtn = document.getElementById('bottomLoadMoreBtn');
-            if (moreBtn && results.length < 50) moreBtn.classList.add('hidden');
         } catch (e) {
             console.warn('服务器搜索失败，已显示本地结果', e.message);
         }
     }
 
+    async function aiSearchStations(query) {
+        /** AI 语义搜索 -- 调用 /api/v1/ai/search，降级到 ILIKE */
+        try {
+            const url = getApiUrl() + '/ai/search?q=' + encodeURIComponent(query) + '&limit=8';
+            const resp = await apiFetch(url, {}, 20000);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const json = await resp.json();
+            const results = json.data || [];
+            const source = json.source || 'ai';
+
+            if (results.length > 0) {
+                // 清除文字搜索条件，避免 AI 结果被二次过滤掉导致列表消失
+                currentSearchQuery = '';
+                // 用 AI 结果替换当前列表
+                stations.length = 0;
+                results.forEach(s => stations.push(s));
+                searchOffset = results.length;
+                displayStations(stations, true);
+            } else {
+                console.warn('AI 搜索无结果，降级到普通搜索');
+                await bottomSearchStationsAPI(query);
+                return;
+            }
+        } catch (e) {
+            console.warn('AI 搜索失败，降级到普通搜索', e.message);
+            // 降级到 ILIKE
+            await bottomSearchStationsAPI(query);
+        }
+    }
+
     function bottomSearchStations() {
+        // Enter 键：始终触发模糊搜索（非 AI 搜索）
         const q = document.getElementById('bottomSearchInput').value.trim();
-        if (q) bottomSearchStationsAPI(q);
+        if (!q) return;
+        bottomSearchStationsAPI(q);
+    }
+
+    function bottomAISearch() {
+        // 🤖 按钮点击：强制 AI 搜索，检查次数
+        const q = document.getElementById('bottomSearchInput').value.trim();
+        if (!q) return;
+        // 检查是否有剩余次数
+        var remaining = typeof window.getAISearchRemaining === 'function'
+            ? window.getAISearchRemaining() : 0;
+        if (remaining <= 0) {
+            var msg = window.t ? window.t('aiSearchNoCredits') : 'AI search credits exhausted, using fuzzy search';
+            if (window.showStatusMsg) window.showStatusMsg(msg, 3000);
+            bottomSearchStationsAPI(q);
+            return;
+        }
+        // 扣减次数
+        if (typeof window.checkAndUseAISearch === 'function') window.checkAndUseAISearch();
+        const btn = document.getElementById('bottomAISearchBtn');
+        if (btn) btn.textContent = window.t('aiSearching');
+        aiSearchStations(q).finally(() => {
+            if (btn) btn.textContent = window.t('aiSearch');
+        });
     }
 
     function bottomClearSearch() {
@@ -1685,12 +1822,6 @@
         loadStations();
         const clearBtn = document.getElementById('bottomSearchClearBtn');
         if (clearBtn) clearBtn.style.display = 'none';
-        // 显示"更多"按钮，恢复默认文字
-        const moreBtn = document.getElementById('bottomLoadMoreBtn');
-        if (moreBtn) {
-            moreBtn.textContent = t('loadMore');
-            moreBtn.classList.remove('hidden');
-        }
     }
 
 
@@ -1714,9 +1845,12 @@
     window.loadStationsFromAPI = loadStationsFromAPI;
     window.updateStationHighlight = updateStationHighlight;
     window.isValidFavicon = isValidFavicon;
+    window.safeFaviconUrl = safeFaviconUrl;
     window.displayStations = displayStations;
     window.playStation = playStation;
     window.togglePlay = togglePlay;
+    window.playNextStation = playNextStation;
+    window.playPreviousStation = playPreviousStation;
     window.toggleFavorite = toggleFavorite;
     window.toggleCurrentFavorite = toggleCurrentFavorite;
     window.updatePlayerFavoriteBtn = updatePlayerFavoriteBtn;
@@ -1732,7 +1866,7 @@
     window.startMarquee = startMarquee;
     window.markStationConnected = markStationConnected;
     window.markStationInvalidIcon = markStationInvalidIcon;
-    window.scrollToTop = scrollToTop;
+
     window.saveFavorites = saveFavorites;
     window.loadFavorites = loadFavorites;
     window.saveVolumeSettings = saveVolumeSettings;
@@ -1746,6 +1880,8 @@
     window.updateHeaderPlaceholder = updateHeaderPlaceholder;
     window.onBottomSearchInput = onBottomSearchInput;
     window.bottomSearchStations = bottomSearchStations;
+    window.bottomAISearch = bottomAISearch;
+    window.aiSearchStations = aiSearchStations;
     window.bottomClearSearch = bottomClearSearch;
 
     // 导出 stations 数组（使用 getter 保持引用同步）

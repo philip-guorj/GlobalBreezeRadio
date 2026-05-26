@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 触摸世界的声音">
-    <meta name="version" content="3.2.51">
+    <meta name="version" content="3.2.56">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -30,9 +30,10 @@
     <script src="audio-context.js?v=3.2.40"></script>
     <script src="visualization.js?v=3.2.40"></script>
     <script src="volume-stabilizer.js?v=3.2.40"></script>
-    <script src="station-manager.js?v=3.2.54"></script>
+    <script src="station-manager.js?v=3.2.56"></script>
     <script src="cache-system.js?v=3.2.40"></script>
     <script src="ui-manager.js?v=3.2.40"></script>
+    <script src="settings.js?v=3.2.56"></script>
     <script>
         // ============ showStatusMsg - 状态栏消息（被 station-manager.js、cache-system.js 广泛调用）============
         window.showStatusMsg = function(msg, timeout) {
@@ -748,6 +749,15 @@
             max-width: 120px;
         }
 
+        .station-item .meta-ai-reason {
+            background: rgba(75,127,179,0.12);
+            color: var(--primary);
+            padding: 1px 6px;
+            border-radius: 10px;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
         .station-item .station-codec {
             font-size: 11px;
             color: var(--gray-500);
@@ -894,6 +904,28 @@
         .favorite-btn.is-favorite {
             color: var(--warning);
             text-shadow: 0 0 8px rgba(255, 215, 0, 0.5);
+        }
+
+        .fav-star-btn {
+            flex-shrink: 0;
+            background: none;
+            border: none;
+            font-size: 22px;
+            cursor: pointer;
+            padding: 2px 8px 2px 0;
+            color: var(--gray-400);
+            transition: all 0.2s;
+            user-select: none;
+        }
+
+        .fav-star-btn:hover {
+            color: var(--warning);
+            transform: scale(1.15);
+        }
+
+        .fav-star-btn.is-favorite {
+            color: var(--warning);
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
         }
 
         /* ============ 加载状态 ============ */
@@ -1424,6 +1456,17 @@
             border-color: #22c55e;
             color: #22c55e;
         }
+        .bottom-filter-row .bottom-action-btn {
+            flex-shrink: 0;
+            height: 28px;
+            padding: 0 10px;
+            font-size: 12px;
+            border-radius: var(--radius-full);
+            background: rgba(255,255,255,0.85);
+            color: var(--gray-700);
+            border: 1.5px solid var(--gray-300);
+        }
+        .bottom-filter-row .bottom-action-btn:hover { background: var(--primary-lightest); }
         .bottom-filter-row .filter-overflow-menu {
             position: absolute;
             bottom: 100%;
@@ -1484,7 +1527,7 @@
         .bottom-search-input {
             width: 100%;
             height: 34px;
-            padding: 0 56px 0 34px;
+            padding: 0 36px 0 34px;
             border: 1.5px solid var(--gray-300);
             border-radius: var(--radius-full);
             font-size: 13px;
@@ -1524,6 +1567,28 @@
             transition: all 0.2s;
         }
         .bottom-search-box .search-clear:hover { background: var(--gray-400); }
+
+        /* 搜索按钮（模糊搜索 / AI 搜索）— 位于搜索框右侧 */
+        .ai-search-btn {
+            background: rgba(75,127,179,0.10);
+            border: 1px solid rgba(75,127,179,0.25);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 0 8px;
+            height: 26px;
+            line-height: 26px;
+            text-align: center;
+            color: var(--primary);
+            transition: all 0.2s;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .ai-search-btn:hover {
+            background: rgba(75,127,179,0.20);
+            border-color: var(--primary);
+        }
 
         .search-btn-icon {
             background: none;
@@ -1566,10 +1631,132 @@
             color: #16a34a;
             text-decoration: none;
             font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            height: 36px;
+            padding: 0 12px;
+            margin-left: auto;
+        }
+        /* 帮助按钮 */
+        .help-btn {
+            cursor: pointer;
+            font-size: 22px;
+            padding: 4px;
+            border-radius: 50%;
+            transition: transform 0.2s ease, filter 0.2s ease;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            user-select: none;
+        }
+        .help-btn:hover {
+            transform: scale(1.15);
+            filter: brightness(1.4);
+        }
+        .help-btn:active {
+            transform: scale(0.95);
         }
         .download-apk-btn:hover {
             background: rgba(34,197,94,0.22);
             border-color: rgba(34,197,94,0.55);
+        }
+        /* 设置按钮（齿轮）稍微右间距 */
+        .settings-btn {
+            margin-right: 4px;
+        }
+        /* ============ 设置面板：开关 & 选项行 ============ */
+        .settings-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            gap: 12px;
+        }
+        .settings-item:last-child {
+            border-bottom: none;
+        }
+        .settings-item-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            flex: 1;
+            min-width: 0;
+        }
+        .settings-item-icon {
+            flex-shrink: 0;
+            font-size: 18px;
+            width: 24px;
+            text-align: center;
+            margin-top: 2px;
+        }
+        .settings-item-text {
+            flex: 1;
+            min-width: 0;
+        }
+        .settings-item-label {
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .settings-item-desc {
+            color: #94a3b8;
+            font-size: 12px;
+            margin-top: 2px;
+            line-height: 1.4;
+        }
+        .settings-item-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .settings-item-hint {
+            color: #64748b;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+        /* 开关（Toggle Switch） */
+        .br-toggle {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 22px;
+            flex-shrink: 0;
+        }
+        .br-toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .br-toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #475569;
+            border-radius: 22px;
+            transition: background 0.25s ease;
+        }
+        .br-toggle-slider::before {
+            content: '';
+            position: absolute;
+            height: 18px;
+            width: 18px;
+            left: 2px;
+            bottom: 2px;
+            background: #fff;
+            border-radius: 50%;
+            transition: transform 0.25s ease;
+        }
+        .br-toggle input:checked + .br-toggle-slider {
+            background: var(--primary, #4b7fb3);
+        }
+        .br-toggle input:checked + .br-toggle-slider::before {
+            transform: translateX(18px);
         }
         .station-list-container {
             padding-bottom: 62px;
@@ -1693,6 +1880,19 @@
             color: #94a3b8;
             margin-top: 2px;
         }
+        .cache-manager-item .cm-subtitle-status {
+            font-size: 10px;
+            margin-top: 1px;
+        }
+        .cache-manager-item .cm-subtitle-ok {
+            color: #22c55e;
+        }
+        .cache-manager-item .cm-subtitle-text {
+            color: #fbbf24;
+        }
+        .cache-manager-item .cm-subtitle-none {
+            color: #94a3b8;
+        }
         .cache-manager-item .cm-actions {
             display: flex;
             gap: 6px;
@@ -1718,6 +1918,21 @@
         }
         .cache-manager-item .cm-action-btn.danger:hover {
             background: rgba(239,68,68,0.15);
+        }
+        .cache-manager-item .cm-action-btn.subtitle-btn.has-subtitle {
+            border-color: rgba(34,197,94,0.5);
+            color: #22c55e;
+        }
+        .cache-manager-item .cm-action-btn.subtitle-btn.has-subtitle:hover {
+            background: rgba(34,197,94,0.15);
+        }
+        .cache-manager-item .cm-action-btn.subtitle-btn.no-subtitle {
+            border-color: rgba(148,163,184,0.3);
+            color: #64748b;
+        }
+        .cache-manager-item .cm-action-btn.subtitle-btn.no-subtitle:hover {
+            background: rgba(148,163,184,0.1);
+            color: #94a3b8;
         }
         /* 下载管理 — 区域标题 & 进行中 */
         .cm-section-title {
@@ -1771,13 +1986,135 @@
             color: #999;
             transition: all 0.2s;
         }
-        .cache-manager-footer .cache-cancel-btn:hover {
-            background: rgba(255,255,255,0.15);
+            .cache-manager-footer .cache-cancel-btn:hover {
+                background: rgba(255,255,255,0.15);
+                color: #fff;
+            }
+
+        /* ============ 帮助面板 ============ */
+        .help-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.55);
+            z-index: 20000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: toastFadeIn 0.2s ease;
+        }
+        .help-panel {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 20px;
+            max-width: 360px;
+            width: 88%;
+            max-height: 70vh;
+            overflow-y: auto;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            position: relative;
+        }
+        .help-close-btn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: none;
+            border: none;
+            color: #999;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 6px;
+            transition: all 0.2s;
+        }
+        .help-close-btn:hover {
             color: #fff;
+            background: rgba(255,255,255,0.1);
+        }
+        .help-title {
+            text-align: center;
+            color: #fff;
+            font-size: 18px;
+            font-weight: bold;
+            margin: 0 0 16px 0;
+        }
+        .help-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .help-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            color: #cbd5e1;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .help-item-icon {
+            flex-shrink: 0;
+            font-size: 16px;
+            width: 24px;
+            text-align: center;
+            margin-top: 2px;
+        }
+        .help-item-text {
+            flex: 1;
         }
 
-
-    </style>
+        /* ============ 离线字幕显示 ============ */
+        .subtitle-display {
+            position: fixed;
+            bottom: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            max-width: 760px;
+            width: 92%;
+            background: rgba(0,0,0,0.72);
+            color: #fff;
+            padding: 10px 16px;
+            border-radius: 12px;
+            text-align: center;
+            font-size: 14px;
+            line-height: 1.6;
+            z-index: 10001;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+            word-break: break-word;
+            box-shadow: 0 2px 16px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .subtitle-display.show {
+            opacity: 1;
+        }
+        .subtitle-display.hide {
+            opacity: 0;
+        }
+        .subtitle-display .subtitle-text {
+            margin: 0;
+        }
+        .subtitle-display .subtitle-label {
+            font-size: 10px;
+            color: rgba(255,255,255,0.5);
+            margin-bottom: 2px;
+        }
+        .subtitle-display .subtitle-time {
+            font-size: 9px;
+            color: rgba(255,255,255,0.35);
+            margin-top: 4px;
+            letter-spacing: 0.5px;
+        }
+        .subtitle-display .subtitle-translation {
+            font-size: 13px;
+            color: rgba(255,240,200,0.72);
+            margin-top: 3px;
+            padding-top: 3px;
+            border-top: 1px solid rgba(255,255,255,0.10);
+            line-height: 1.5;
+        }
+            </style>
 </head>
 <body>
     <div class="app-container">
@@ -1792,7 +2129,9 @@
                         <img src="app-icon.png" class="header-icon paused" id="playIcon" onclick="togglePlay()" alt="寰宇听风图标">
                         <h1 class="header-title" id="appTitle">寰宇听风</h1>
                     </div>
-                    <div class="header-right"></div>
+                    <div class="header-right">
+                        <span class="help-btn settings-btn" id="settingsBtn" onclick="showSettings()" title="设置">⚙️</span>
+                    </div>
                 </div>
             </div>
 
@@ -1806,10 +2145,13 @@
 
                 <audio id="audioPlayer" crossorigin="anonymous"></audio>
                 <audio id="cachePlayer" style="display:none;"></audio>
+                <!-- 离线字幕显示 -->
+                <div id="subtitleDisplay" class="subtitle-display" style="display:none;"></div>
             </div>
 
             <!-- 收藏区域（移入 sticky header） -->
             <div class="favorites-section" id="favoritesSection">
+                <div class="fav-star-btn" id="favStarBtn" onclick="toggleCurrentFavorite()" title="收藏/取消收藏">☆</div>
                 <div class="favorites-list" id="favoritesList"></div>
             </div>
         </div>
@@ -1843,6 +2185,11 @@
             // 固定头部占位高度计算
             updateHeaderPlaceholder();
             window.addEventListener('resize', updateHeaderPlaceholder);
+
+            // 双击顶部固定区域回到顶部
+            document.getElementById('stickyHeader').addEventListener('dblclick', function() {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
             
             loadInvalidStations();
             loadFavorites();
@@ -1948,8 +2295,98 @@
         if (typeof initLanguageButtons === 'function') {
             initLanguageButtons();
         }
-        
-        
+
+        // ============ 离线字幕回调 & 播放同步 ============
+        window._onTranscriptionResult = window._onTranscriptionResult || function(stationId, success, text) {
+            // 由 cache-system.js 中的同名函数覆盖处理
+        };
+        window._onSubtitleReady = window._onSubtitleReady || function(ready) {};
+
+        // cachePlayer 播放时同步显示字幕（支持按时间轴逐句追踪）
+        var _subtitleDisplayTimer = null;
+        (function() {
+            var cp = document.getElementById('cachePlayer');
+            var sd = document.getElementById('subtitleDisplay');
+            if (!cp || !sd) return;
+
+            cp.addEventListener('play', function() {
+                if (_subtitleDisplayTimer) { clearTimeout(_subtitleDisplayTimer); _subtitleDisplayTimer = null; }
+                var cacheId = cp._currentCacheId;
+                if (!cacheId) return;
+                var map = window._brCacheMap || {};
+                var entry = map[cacheId];
+                if (!entry) return;
+
+                // 优先逐句模式（transcriptSegments），fallback 旧版单文本
+                if (entry.transcriptSegments && entry.transcriptSegments.length > 0) {
+                    sd.className = 'subtitle-display show';
+                    sd.style.display = 'block';
+                    updateSubtitleByTime(sd, cp, entry.transcriptSegments);
+                } else if (entry.transcript) {
+                    sd.innerHTML = '<div class="subtitle-label">📝 离线转录</div><div class="subtitle-text">' + _escapeHtml(entry.transcript) + '</div>';
+                    sd.className = 'subtitle-display show';
+                    sd.style.display = 'block';
+                }
+            });
+
+            cp.addEventListener('timeupdate', function() {
+                var cacheId = cp._currentCacheId;
+                if (!cacheId) return;
+                var entry = (window._brCacheMap || {})[cacheId];
+                if (entry && entry.transcriptSegments && entry.transcriptSegments.length > 0) {
+                    updateSubtitleByTime(sd, cp, entry.transcriptSegments);
+                }
+            });
+
+            cp.addEventListener('pause', function() {
+                sd.className = 'subtitle-display hide';
+                _subtitleDisplayTimer = setTimeout(function() { sd.style.display = 'none'; }, 400);
+            });
+
+            cp.addEventListener('ended', function() {
+                sd.className = 'subtitle-display hide';
+                _subtitleDisplayTimer = setTimeout(function() { sd.style.display = 'none'; }, 400);
+            });
+        })();
+
+        // 按当前播放时间查找并显示对应的字幕段（支持双语）
+        function updateSubtitleByTime(sd, player, segments) {
+            var t = player.currentTime;
+            var active = null;
+            for (var i = 0; i < segments.length; i++) {
+                var seg = segments[i];
+                if (t >= seg.s && t < seg.e) {
+                    active = seg;
+                    break;
+                }
+            }
+            if (active) {
+                var timeStr = _formatTime(active.s) + ' - ' + _formatTime(active.e);
+                var html = '<div class="subtitle-label">📝 离线转录</div>'
+                         + '<div class="subtitle-text">' + _escapeHtml(active.t) + '</div>';
+                if (active.d) {
+                    html += '<div class="subtitle-translation">' + _escapeHtml(active.d) + '</div>';
+                }
+                html += '<div class="subtitle-time">' + timeStr + '</div>';
+                sd.innerHTML = html;
+                sd.className = 'subtitle-display show';
+                sd.style.display = 'block';
+            } else {
+                sd.className = 'subtitle-display hide';
+            }
+        }
+
+        // 秒数 → mm:ss 格式
+        function _formatTime(sec) {
+            sec = Math.floor(sec);
+            var m = Math.floor(sec / 60);
+            var s = sec % 60;
+            return m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        function _escapeHtml(str) {
+            return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
 
 
         // ============ 底部筛选栏 JS ============
@@ -2047,17 +2484,16 @@
             >
             <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;">✕</button>
         </div>
-        <button class="bottom-action-btn load-more-btn" id="bottomLoadMoreBtn" onclick="window.loadMoreStations()" data-i18n="loadMore">📻 更多</button>
-        <button class="bottom-action-btn" id="bottomScrollTopBtn" onclick="scrollToTop()">🔝</button>
+        <button class="ai-search-btn" id="bottomFuzzySearchBtn" onclick="bottomSearchStations()" title="模糊搜索">🔍 模糊搜索</button>
+        <button class="ai-search-btn" id="bottomAISearchBtn" onclick="bottomAISearch()" title="AI 搜索">AI搜索</button>
     </div>
 
             <!-- 底部语言筛选行 -->
             <div class="bottom-filter-row" id="bottomFilterRow">
                 <button class="filter-btn" data-lang="favorites" id="bottomFavFilterBtn" onclick="showFavorites(this)">我的</button>
                 <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">语言 ▾</button>
-                <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">列表/卡片</button>
-                <button class="filter-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()">💾 下载管理</button>
-                <a class="filter-btn download-apk-btn" href="寰宇听风.apk" download title="下载安卓 App (v3.2.50)">📲 下载安卓 App</a>
+                <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">视图</button>
+                <button class="filter-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()">音频 💾</button>
                 <!-- 溢出菜单（所有语言选项统一在此） -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
                     <div class="filter-overflow-header">语言</div>

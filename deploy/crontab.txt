@@ -11,4 +11,4 @@
 0 3 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py >> /var/log/br-fetch.log 2>&1
 
 # Daily 02:00 - Backup project (keep 14 days)
-0 2 * * * /usr/bin/python3 /var/www/breezeradio/scripts/backup_to_server.py >> /var/log/br-backup.log 2>&1
+0 2 * * * /bin/bash -c 'mkdir -p /home/ubuntu/radio-pwa-backups && tar czf /home/ubuntu/radio-pwa-backups/radio-pwa-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=.git --exclude=__pycache__ --exclude="*.pyc" --exclude=.codebuddy -C /home/ubuntu radio 2>/dev/null && tar czf /home/ubuntu/radio-pwa-backups/www-breezeradio-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz -C /var/www breezeradio 2>/dev/null && find /home/ubuntu/radio-pwa-backups -name "*.tar.gz" -mtime +14 -delete' >> /var/log/br-backup.log 2>&1
