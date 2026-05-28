@@ -247,6 +247,48 @@ public class AudioInterface {
         context.startForegroundService(intent);
     }
 
+    // ====== GainAudioProcessor 增益控制（替代反射 hack） ======
+
+    /**
+     * 设置 GainAudioProcessor 的增益值 (dB)。
+     * JS 侧在切台时基于服务器测量的 gain_db 调用。
+     * GainAudioProcessor 直接在 PCM 数据层面施加增益，绕过 ExoPlayer 0~1 音量限制。
+     *
+     * @param gainDb 增益分贝值，例如 +2.4 放大，-4.1 衰减
+     */
+    @android.webkit.JavascriptInterface
+    public void setGainDb(float gainDb) {
+        RadioService service = RadioService.getInstance();
+        if (service != null) {
+            service.setGainDb(gainDb);
+        }
+    }
+
+    /**
+     * 重置 GainAudioProcessor 增益为 1.0（无增益）。
+     */
+    @android.webkit.JavascriptInterface
+    public void resetGain() {
+        RadioService service = RadioService.getInstance();
+        if (service != null) {
+            service.resetGain();
+        }
+    }
+
+    /**
+     * 启用/禁用 GainAudioProcessor 的 AGC 自动增益控制。
+     * JS 侧在电台无预置响度数据时调用此方法。
+     *
+     * @param enable true 启用 AGC，false 禁用
+     */
+    @android.webkit.JavascriptInterface
+    public void enableAGC(boolean enable) {
+        RadioService service = RadioService.getInstance();
+        if (service != null) {
+            service.enableAGC(enable);
+        }
+    }
+
     // ====== 应用内诊断接口（用户无需 Logcat 即可查看错误） ======
 
     /** 获取文件日志内容（最后 50 行） */

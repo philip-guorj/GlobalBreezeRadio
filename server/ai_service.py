@@ -51,10 +51,6 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://api.together.xyz/v1",
         "model": "google/gemma-4-31B-it",
     },
-    "openai": {
-        "base_url": "https://api.openai.com/v1",
-        "model": "whisper-1",
-    },
 }
 
 

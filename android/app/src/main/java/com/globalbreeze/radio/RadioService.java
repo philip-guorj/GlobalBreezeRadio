@@ -28,8 +28,12 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import android.support.v4.media.MediaMetadataCompat;
@@ -39,8 +43,6 @@ import android.support.v4.media.session.PlaybackStateCompat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -87,6 +89,7 @@ public class RadioService extends Service {
     private static RadioService instance;
 
     private ExoPlayer player;
+    private GainAudioProcessor gainAudioProcessor;
     private MediaSessionCompat mediaSession;
     private NotificationManager notificationManager;
 
@@ -482,7 +485,35 @@ public class RadioService extends Service {
             DefaultMediaSourceFactory mediaSourceFactory =
                     new DefaultMediaSourceFactory(finalDataSourceFactory);
 
-            player = new ExoPlayer.Builder(this)
+            // 创建 GainAudioProcessor 并注入到 DefaultAudioSink
+            if (gainAudioProcessor == null) {
+                gainAudioProcessor = new GainAudioProcessor();
+            } else {
+                gainAudioProcessor.resetGain();
+            }
+
+            // 自定义 DefaultRenderersFactory，覆盖 buildAudioSink 注入 GainAudioProcessor
+            DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this) {
+                @Override
+                @Nullable
+                protected AudioSink buildAudioSink(
+                        Context context,
+                        boolean enableFloatOutput,
+                        boolean enableAudioTrackPlaybackParams,
+                        boolean enableOffload) {
+                    return new DefaultAudioSink.Builder(context)
+                            .setAudioProcessors(new AudioProcessor[]{gainAudioProcessor})
+                            .setEnableFloatOutput(enableFloatOutput)
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                            .setOffloadMode(
+                                    enableOffload
+                                            ? DefaultAudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_REQUIRED
+                                            : DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+                            .build();
+                }
+            };
+
+            player = new ExoPlayer.Builder(this, renderersFactory)
                     .setMediaSourceFactory(mediaSourceFactory)
                     .build();
 
@@ -784,24 +815,53 @@ public class RadioService extends Service {
     public void setVolume(float volume) {
         if (player == null) return;
 
-        try {
-            // 反射获取 ExoPlayerImpl 的 audioSink 字段，绕过 0~1 clamp
-            Field sinkField = player.getClass().getDeclaredField("audioSink");
-            sinkField.setAccessible(true);
-            Object audioSink = sinkField.get(player);
-            if (audioSink != null) {
-                Method setVolMethod = audioSink.getClass()
-                    .getMethod("setVolume", float.class);
-                setVolMethod.invoke(audioSink, volume);
-                Log.d(TAG, "音量(amplified): " + volume);
-                return;
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "反射audioSink失败，降级clamp版: " + e.getMessage());
-        }
-
-        // 回退：ExoPlayer 标准 setVolume（clamp 到 0~1）
+        // ExoPlayer 标准 setVolume（clamp 到 0~1）
+        // 增益补偿已由 GainAudioProcessor 处理，此处只控制用户音量（0~1 范围）
         player.setVolume(Math.max(0f, Math.min(1.0f, volume)));
+    }
+
+    /**
+     * 设置 GainAudioProcessor 的增益值 (dB)。
+     * 由 JS 侧在切台时调用，基于服务器测量的 gain_db。
+     *
+     * @param gainDb 增益分贝值，例如 +2.4 放大，-4.1 衰减
+     */
+    public void setGainDb(float gainDb) {
+        if (gainAudioProcessor != null) {
+            gainAudioProcessor.setGainDb(gainDb);
+            logToFile("🎚️ GainAudioProcessor setGainDb=" + gainDb + "dB");
+        } else {
+            Log.w(TAG, "gainAudioProcessor 未初始化，忽略 setGainDb(" + gainDb + ")");
+            logToFile("⚠️ gainAudioProcessor 未初始化，忽略 setGainDb(" + gainDb + ")");
+        }
+    }
+
+    /**
+     * 启用/禁用 GainAudioProcessor 的 AGC 自动增益控制。
+     * 当电台无预置响度数据时，JS 侧可调用此方法启用 AGC，
+     * 让处理器在 PCM 层面自动测量 RMS 并动态调节增益。
+     *
+     * @param enable true 启用 AGC，false 禁用（恢复增益 1.0）
+     */
+    public void enableAGC(boolean enable) {
+        if (gainAudioProcessor != null) {
+            gainAudioProcessor.enableAGC(enable);
+            logToFile("🎚️ GainAudioProcessor enableAGC=" + enable);
+        } else {
+            Log.w(TAG, "gainAudioProcessor 未初始化，忽略 enableAGC(" + enable + ")");
+            logToFile("⚠️ gainAudioProcessor 未初始化，忽略 enableAGC(" + enable + ")");
+        }
+    }
+
+    /**
+     * 重置 GainAudioProcessor 增益为 1.0（无增益）。
+     * 由 JS 侧在切台时调用。
+     */
+    public void resetGain() {
+        if (gainAudioProcessor != null) {
+            gainAudioProcessor.resetGain();
+            logToFile("🎚️ GainAudioProcessor resetGain");
+        }
     }
 
     // ====== 更新应用名（通知栏 + 锁屏） ======

@@ -255,6 +255,7 @@
                 }
             }
         } catch (error) {
+            _isLangLoading = false;  // 🔥 修复：错误时也释放锁，防止无限滚动卡死
             console.error('❌ API 加载失败:', error.message);
             const statusEl = document.getElementById('statusMessage');
             if (statusEl) {
@@ -578,6 +579,7 @@
                         title="${isCached ? window.t('cachedManage') : window.t('downloadStationTitle')}">
                     💾
                 </button>
+                ${station.homepage ? '<button class="homepage-btn" onclick="event.stopPropagation(); window.open(stations[' + realIndex + '].homepage)" title="主页">🏠</button>' : ''}
                 <button class="favorite-btn ${isFavorited ? 'is-favorite' : ''}"
                         onclick="event.stopPropagation(); toggleFavorite(${realIndex})">
                     ★
@@ -608,30 +610,69 @@
     }
     window._isCorsRestricted = _isCorsRestricted;
 
+    // 自定义 Hls.js loader — 拦截 playlist 加载，通过代理拉取并重写 .ts URL
+    // 解决 Blob URL 快照无法刷新直播 playlist 的问题
+    function _createHlsProxyLoader(proxyBase) {
+        var DefaultLoader = Hls && Hls.DefaultConfig && Hls.DefaultConfig.loader;
+        return function HlsProxyLoader(config) {
+            var _loader = DefaultLoader ? new DefaultLoader(config) : null;
+            return {
+                load: function(context, loadConfig, callbacks) {
+                    var lType = context.type;
+                    if (_loader && (lType === 'manifest' || lType === 'level')) {
+                        // 首次加载未走代理 → 路由到代理
+                        if (context.url.indexOf(proxyBase) !== 0) {
+                            context.url = proxyBase + encodeURIComponent(context.url);
+                        }
+                        // 首次 + 后续刷新 playlist 时都重写 .ts 分段 URL
+                        var origSuccess = callbacks.onSuccess;
+                        callbacks.onSuccess = function(response, stats, ctx, details) {
+                            if (response && typeof response.data === 'string') {
+                                // 从 ctx.url（可能是代理 URL）提取原始 URL 作为 base
+                                var fetchUrl = (ctx ? ctx.url : '') || '';
+                                var origUrl = fetchUrl;
+                                if (origUrl.indexOf(proxyBase) === 0) {
+                                    origUrl = decodeURIComponent(origUrl.substring(proxyBase.length));
+                                }
+                                var base = origUrl.slice(0, origUrl.lastIndexOf('/') + 1);
+                                response.data = response.data.split('\n').map(function(ln) {
+                                    var t = ln.trim();
+                                    if (!t || t.charAt(0) === '#') return ln;
+                                    try {
+                                        return proxyBase + encodeURIComponent(new URL(t, base).toString());
+                                    } catch(e) { return ln; }
+                                }).join('\n');
+                            }
+                            origSuccess(response, stats, ctx, details);
+                        };
+                    }
+                    if (_loader) _loader.load(context, loadConfig, callbacks);
+                },
+                abort: function() { if (_loader) _loader.abort(); },
+                destroy: function() { if (_loader) _loader.destroy(); },
+                get stats() { return _loader ? _loader.stats : { aborted: false, loaded: 0, total: 0 }; },
+            };
+        };
+    }
+
     async function _loadHlsViaProxy(m3u8Url, audioEl) {
-        const pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
-        const proxyM3u8 = pb + encodeURIComponent(m3u8Url);
-        const resp = await fetch(proxyM3u8);
-        if (!resp.ok) throw new Error('Proxy fetch m3u8 failed:' + resp.status);
-        let m3u8 = await resp.text();
-        const base = m3u8Url.slice(0, m3u8Url.lastIndexOf('/') + 1);
-        const out = m3u8.split('\n').map(function(ln) {
-            const t = ln.trim();
-            if (!t || t.charAt(0) === '#') return ln;
-            try {
-                return pb + encodeURIComponent(new URL(t, base).toString());
-            } catch(e) {
-                return ln;
-            }
+        var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+        var hls = new Hls({
+            loader: _createHlsProxyLoader(pb),
+            maxRetry: 6,
+            retryDelay: 1000,
+            maxRetryDelay: 15000,
+            enableWorker: true,
+            lowLatencyMode: false,
+            manifestLoadingTimeOut: 10000,
+            levelLoadingTimeOut: 10000,
+            fragLoadingTimeOut: 5000,
         });
-        const blob = new Blob([out.join('\n')], { type: 'application/vnd.apple.mpegurl' });
-        const bUrl = URL.createObjectURL(blob);
-        const hls = new Hls();
-        hls.loadSource(bUrl);
+        hls.loadSource(m3u8Url);   // 原始 m3u8 URL，自定义 loader 拦截后自动走代理
         hls.attachMedia(audioEl);
         audioEl._hls = hls;
         hls.on(Hls.Events.ERROR, function(ev, data) {
-            if (data.fatal) console.error('HLS(代理) 致命:', data.type, data.details);
+            if (data.fatal) console.error('[HLS] 代理加载 致命:', data.type, data.details);
         });
     }
     // ============ 刷新电台 URL（HLS 网络错误时获取新 token）============
@@ -743,6 +784,7 @@
         _currentPlayingStation = station;  // 捕获 station 避免索引过期
         // 立即同步高亮，不等 audio.play() 回调，让用户感觉响应迅速
         updateStationHighlight();
+
         stopVisualization();
         
         const isFavorited = favorites.some(f => 
@@ -778,6 +820,7 @@
 
         if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
             isUsingExoPlayer = true;
+            window.isUsingExoPlayer = true;
             currentExoPlayerUrl = audioUrl.replace('exoplayer://', '');
             // 清理 WebView <audio> 资源，避免音频会话冲突（两个音频输出导致无声）
             try {
@@ -789,8 +832,10 @@
                 window.RadioPlayer.setStationName(station.name);
                 window.RadioPlayer.play(currentExoPlayerUrl);
                 startMarquee(station.name);
-                // 使用服务器预测响度预置增益，跳过收敛期
-                if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
+                // 使用服务器测量的响度预置增益：有 gain_db 走固定增益，否则用 loudness_db 降级
+                if (station.gain_db != null && typeof setFixedGain === 'function') {
+                    setFixedGain(station.gain_db);
+                } else if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
                     initializeWithPresetGain(Math.pow(10, station.loudness_db / 20));
                 }
             } catch (e) {
@@ -813,6 +858,7 @@
         }
         
         isUsingExoPlayer = false;
+        window.isUsingExoPlayer = false;
         const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
         initAudioContext();
         
@@ -909,8 +955,10 @@
             markStationConnected(station);
             updateStationHighlight();
             startVisualization();
-            // 使用服务器预测响度预置增益，跳过收敛期
-            if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
+            // 使用服务器测量的响度预置增益：有 gain_db 走固定增益，否则用 loudness_db 降级
+            if (station.gain_db != null && typeof setFixedGain === 'function') {
+                setFixedGain(station.gain_db);
+            } else if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
                 initializeWithPresetGain(Math.pow(10, station.loudness_db / 20));
             }
             // "我的"页面：播放状态变化后刷新收藏列表高亮
@@ -1249,8 +1297,24 @@
 
         // 在主列表区域渲染收藏列表
         displayFavoritesList();
+
+        // 构建收藏列表的显示列表供上一首/下一首使用
+        _currentDisplayList = buildFavoritesDisplayList();
     }
     window.showFavorites = showFavorites;
+
+    // 构建收藏电台的显示列表（仅保留在全局 stations 中能找到的收藏）
+    function buildFavoritesDisplayList() {
+        if (!Array.isArray(favorites) || favorites.length === 0) return [];
+        return favorites.filter(function(fav) {
+            return stations.some(function(s) {
+                return s && fav && (
+                    (s.url && fav.url && s.url === fav.url) ||
+                    (s.url_resolved && fav.url_resolved && s.url_resolved === fav.url_resolved)
+                );
+            });
+        });
+    }
 
     // 在主列表区域渲染完整收藏列表（与 displayStations 渲染格式一致）
     function displayFavoritesList() {
@@ -1348,6 +1412,7 @@
                         onclick="event.stopPropagation(); showCachePicker(event, ${favIndex}, true)">
                     💾
                 </button>
+                ${station.homepage ? '<button class="homepage-btn" onclick="event.stopPropagation(); window.open(favorites[' + favIndex + '].homepage)" title="主页">🏠</button>' : ''}
                 <button class="favorite-btn is-favorite"
                         onclick="event.stopPropagation(); removeFavorite(${favIndex})"
                         title="${window.t('unfavorite')}">
@@ -1598,6 +1663,8 @@
                 console.error('加载音量设置失败:', e);
             }
         }
+        // 导出到 window，供 volume-stabilizer.js 和 settings.js 读取
+        window.savedVolume = savedVolume;
         // 音量稳定从设置中读取，默认开启
         window.isStabilized = typeof window.isVolumeStabilized === 'function'
             ? window.isVolumeStabilized() : true;
@@ -1793,9 +1860,16 @@
     }
 
     function bottomAISearch() {
-        // 🤖 按钮点击：强制 AI 搜索，检查次数
+        // 🤖 按钮点击：强制 AI 搜索，检查开关和次数
         const q = document.getElementById('bottomSearchInput').value.trim();
         if (!q) return;
+        // 先检查 AI 搜索是否被关闭
+        if (typeof window.isAISearchEnabled === 'function' && !window.isAISearchEnabled()) {
+            var msgOff = window.t ? window.t('settingsAISearchOff') : 'AI search disabled, using fuzzy search';
+            if (window.showStatusMsg) window.showStatusMsg(msgOff, 3000);
+            bottomSearchStationsAPI(q);
+            return;
+        }
         // 检查是否有剩余次数
         var remaining = typeof window.getAISearchRemaining === 'function'
             ? window.getAISearchRemaining() : 0;
@@ -1810,7 +1884,7 @@
         const btn = document.getElementById('bottomAISearchBtn');
         if (btn) btn.textContent = window.t('aiSearching');
         aiSearchStations(q).finally(() => {
-            if (btn) btn.textContent = window.t('aiSearch');
+            updateAISearchButtonState();
         });
     }
 
@@ -1822,6 +1896,26 @@
         loadStations();
         const clearBtn = document.getElementById('bottomSearchClearBtn');
         if (clearBtn) clearBtn.style.display = 'none';
+    }
+
+    /**
+     * 更新 AI 搜索按钮的禁用状态和文字
+     * 当设置关闭或次数用尽时，按钮变灰禁用
+     */
+    function updateAISearchButtonState() {
+        const btn = document.getElementById('bottomAISearchBtn');
+        if (!btn) return;
+
+        var enabled = typeof window.isAISearchEnabled === 'function' ? window.isAISearchEnabled() : true;
+        var remaining = typeof window.getAISearchRemaining === 'function' ? window.getAISearchRemaining() : 10;
+        var canUse = enabled && remaining > 0;
+
+        btn.disabled = !canUse;
+        btn.title = canUse
+            ? (window.t ? window.t('aiSearch') : 'AI 搜索')
+            : !enabled
+                ? (window.t ? window.t('settingsAISearchDesc') : 'AI搜索已关闭')
+                : (window.t ? window.t('aiSearchNoCredits') : '免费次数已用完');
     }
 
 
@@ -1883,6 +1977,7 @@
     window.bottomAISearch = bottomAISearch;
     window.aiSearchStations = aiSearchStations;
     window.bottomClearSearch = bottomClearSearch;
+    window.updateAISearchButtonState = updateAISearchButtonState;
 
     // 导出 stations 数组（使用 getter 保持引用同步）
     // 必须用 getter：stations 会被 reassign（如 = apiStations），
@@ -1959,6 +2054,12 @@
             promoteLanguage(lang);
         }
     }
+
+    // ============ 信息栏空函数（保留兼容） ============
+    window.updateStationInfoBar = function() {};
+    window.hideStationInfoBar = function() {};
+    window.openStationHomepage = function() {};
+    window.closeHomepageViewer = function() {};
 
     // ============ 无限滚动：滑到底部自动加载更多 ============
     let _isLoadingMore = false;

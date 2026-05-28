@@ -9,15 +9,19 @@
 // isStabilized 由 station-manager.js 声明并挂载到 window，这里不重复声明
 let stabilizeInterval = null;
 let smoothedGain = 1.0;
-let _gainInitialized = false;  // 是否由 initializeWithPresetGain 设置过
+let _gainInitialized = false;  // 是否由 initializeWithPresetGain / setFixedGain 设置过
+let _useFixedGain = false;     // 是否处于固定增益模式（跳过 RMS 分析）
 
 // 音量稳定参数（常量）
-const TARGET_RMS = 0.3;
+const TARGET_RMS = 0.25;
 const SMOOTH_FACTOR = 0.3;
 const GAIN_MIN = 0.1;
-const GAIN_MAX = 5.0;
+const GAIN_MAX = 4.0;       // 最大增益上限
 const MEASURE_INTERVAL = 100;
 const SILENCE_THRESHOLD = 0.001;
+
+// 保存/恢复增益状态（用于稳定化开关 OFF→ON 时恢复电台的 gain_db）
+let _savedGainState = null;
 
 /**
  * 从 window 读取共享变量（由其他模块设置）
@@ -25,7 +29,7 @@ const SILENCE_THRESHOLD = 0.001;
  */
 function getSharedVars() {
     return {
-        savedVolume: window.savedVolume || 0.5,
+        savedVolume: window.savedVolume != null ? window.savedVolume : 1.0,
         isUsingExoPlayer: window.isUsingExoPlayer || false,
         testedStationUrls: window.testedStationUrls || new Set()
     };
@@ -61,17 +65,21 @@ function updateStabilization() {
 
     const vars = getSharedVars();
 
-    // ExoPlayer 模式：无法通过 Web Audio 测 RMS，保留预设增益不变
+    // ExoPlayer 模式：增益已由 GainAudioProcessor 在 PCM 层面处理，此处只设置用户音量
     if (vars.isUsingExoPlayer && window.RadioPlayer) {
-        // 若服务器没有 loudness_db 数据，用默认 2.0x 增益，至少让偏静电台可听
-        if (!_gainInitialized && smoothedGain === 1.0) {
-            smoothedGain = 2.0;
-        }
-        window.RadioPlayer.setVolume(smoothedGain * vars.savedVolume);
+        window.RadioPlayer.setVolume(vars.savedVolume);
         return;
     }
 
-    // Web Audio 模式：通过 analyserNode 测 RMS 并动态调节
+    // 固定增益模式：跳过 RMS 分析，直接应用增益（省 CPU）
+    if (_useFixedGain) {
+        if (!analyserNode || !gainNode || !audioContext) return;
+        const finalGain = smoothedGain * vars.savedVolume;
+        gainNode.gain.setTargetAtTime(finalGain, audioContext.currentTime, 0.1);
+        return;
+    }
+
+    // 动态稳定模式：通过 analyserNode 测 RMS 并动态调节
     const rms = calculateRMS();
     if (rms < 0 || rms < SILENCE_THRESHOLD) return;
 
@@ -148,7 +156,12 @@ function initializeWithPresetGain(estimatedRms) {
     const vars = getSharedVars();
 
     if (vars.isUsingExoPlayer && window.RadioPlayer) {
-        window.RadioPlayer.setVolume(smoothedGain * vars.savedVolume);
+        // ExoPlayer: 将目标增益转为 dB 后交给 GainAudioProcessor
+        const gainDb = 20 * Math.log10(targetGain);
+        if (window.RadioPlayer.setGainDb) {
+            window.RadioPlayer.setGainDb(gainDb);
+        }
+        window.RadioPlayer.setVolume(vars.savedVolume);
     } else if (analyserNode && gainNode && audioContext) {
         const finalGain = smoothedGain * vars.savedVolume;
         gainNode.gain.setValueAtTime(finalGain, audioContext.currentTime);
@@ -158,15 +171,92 @@ function initializeWithPresetGain(estimatedRms) {
 }
 
 /**
+ * 设置固定增益（基于服务器测量的 loudness_db 计算 gain_db）
+ * 停用实时 RMS 分析，直接使用预计算增益值，省 CPU
+ * @param {number} gainDb - 增益量 (dB)，如 +2.4 表示放大，-4.1 表示衰减
+ */
+function setFixedGain(gainDb) {
+    if (gainDb == null) return;
+
+    const linearGain = Math.pow(10, gainDb / 20);
+    smoothedGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, linearGain));
+    _useFixedGain = true;
+    _gainInitialized = true;
+
+    // 立即应用增益
+    const vars = getSharedVars();
+
+    if (vars.isUsingExoPlayer && window.RadioPlayer) {
+        // ExoPlayer: gain_db 由 GainAudioProcessor 处理，volume 只传递用户音量
+        if (window.RadioPlayer.setGainDb) {
+            window.RadioPlayer.setGainDb(gainDb);
+        }
+        window.RadioPlayer.setVolume(vars.savedVolume);
+    } else if (analyserNode && gainNode && audioContext) {
+        const finalGain = smoothedGain * vars.savedVolume;
+        gainNode.gain.setValueAtTime(finalGain, audioContext.currentTime);
+    }
+
+    console.log('[volume-stabilizer] 固定增益: gainDb=' + gainDb.toFixed(1) + 'dB → linear=' + linearGain.toFixed(3) + 'x');
+}
+
+/**
  * 切换电台时重置增益状态，让新电台从默认值重新开始
  */
 function resetVolumeGain() {
     smoothedGain = 1.0;
     _gainInitialized = false;
+    _useFixedGain = false;
+
+    // ExoPlayer: 重置 GainAudioProcessor 增益
+    if (window.RadioPlayer && window.RadioPlayer.resetGain) {
+        window.RadioPlayer.resetGain();
+    }
 }
 
-// 暴露到全局，供 station-manager.js 调用
+/**
+ * 保存当前增益状态（在稳定化开关 OFF 前调用，以便恢复）
+ */
+function saveGainState() {
+    _savedGainState = {
+        smoothedGain: smoothedGain,
+        _useFixedGain: _useFixedGain,
+        _gainInitialized: _gainInitialized
+    };
+}
+
+/**
+ * 恢复之前保存的增益状态（在稳定化开关 ON 时调用）
+ * @returns {boolean} 是否成功恢复
+ */
+function restoreStationGain() {
+    if (!_savedGainState) return false;
+    smoothedGain = _savedGainState.smoothedGain;
+    _useFixedGain = _savedGainState._useFixedGain;
+    _gainInitialized = _savedGainState._gainInitialized;
+    _savedGainState = null;
+
+    // 立即应用恢复后的增益
+    const vars = getSharedVars();
+    if (vars.isUsingExoPlayer && window.RadioPlayer) {
+        // ExoPlayer: 恢复 GainAudioProcessor 增益
+        if (_gainInitialized && window.RadioPlayer.setGainDb) {
+            const gainDb = 20 * Math.log10(smoothedGain);
+            window.RadioPlayer.setGainDb(gainDb);
+        }
+        window.RadioPlayer.setVolume(vars.savedVolume);
+    } else if (analyserNode && gainNode && audioContext) {
+        const finalGain = smoothedGain * vars.savedVolume;
+        gainNode.gain.setValueAtTime(finalGain, audioContext.currentTime);
+    }
+    return true;
+}
+
+// 暴露到全局，供 station-manager.js 和 settings.js 调用
 window.initializeWithPresetGain = initializeWithPresetGain;
+window.setFixedGain = setFixedGain;
 window.resetVolumeGain = resetVolumeGain;
+window.saveGainState = saveGainState;
+window.restoreStationGain = restoreStationGain;
 
 console.log('[volume-stabilizer.js] 已加载');

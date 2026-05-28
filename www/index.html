@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 触摸世界的声音">
-    <meta name="version" content="3.2.56">
+    <meta name="version" content="3.5.2">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -706,6 +706,13 @@
             font-size: 9px;
         }
 
+        .station-list.card-view .homepage-btn {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            font-size: 11px;
+            padding: 3px;
+        }
         .station-list.card-view .favorite-btn {
             position: absolute;
             top: 4px;
@@ -884,6 +891,21 @@
             border-radius: 3px;
             line-height: 1.4;
             letter-spacing: 0.5px;
+        }
+
+        .homepage-btn {
+            background: none;
+            border: none;
+            font-size: 13px;
+            cursor: pointer;
+            padding: 2px;
+            color: var(--gray-400);
+            transition: all 0.2s;
+            text-decoration: none;
+        }
+        .homepage-btn:hover {
+            color: var(--primary);
+            transform: scale(1.1);
         }
 
         .favorite-btn {
@@ -1589,6 +1611,17 @@
             background: rgba(75,127,179,0.20);
             border-color: var(--primary);
         }
+        .ai-search-btn:disabled {
+            background: rgba(100,100,100,0.08);
+            border-color: rgba(100,100,100,0.15);
+            color: #94a3b8;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .ai-search-btn:disabled:hover {
+            background: rgba(100,100,100,0.08);
+            border-color: rgba(100,100,100,0.15);
+        }
 
         .search-btn-icon {
             background: none;
@@ -1880,19 +1913,6 @@
             color: #94a3b8;
             margin-top: 2px;
         }
-        .cache-manager-item .cm-subtitle-status {
-            font-size: 10px;
-            margin-top: 1px;
-        }
-        .cache-manager-item .cm-subtitle-ok {
-            color: #22c55e;
-        }
-        .cache-manager-item .cm-subtitle-text {
-            color: #fbbf24;
-        }
-        .cache-manager-item .cm-subtitle-none {
-            color: #94a3b8;
-        }
         .cache-manager-item .cm-actions {
             display: flex;
             gap: 6px;
@@ -1918,21 +1938,6 @@
         }
         .cache-manager-item .cm-action-btn.danger:hover {
             background: rgba(239,68,68,0.15);
-        }
-        .cache-manager-item .cm-action-btn.subtitle-btn.has-subtitle {
-            border-color: rgba(34,197,94,0.5);
-            color: #22c55e;
-        }
-        .cache-manager-item .cm-action-btn.subtitle-btn.has-subtitle:hover {
-            background: rgba(34,197,94,0.15);
-        }
-        .cache-manager-item .cm-action-btn.subtitle-btn.no-subtitle {
-            border-color: rgba(148,163,184,0.3);
-            color: #64748b;
-        }
-        .cache-manager-item .cm-action-btn.subtitle-btn.no-subtitle:hover {
-            background: rgba(148,163,184,0.1);
-            color: #94a3b8;
         }
         /* 下载管理 — 区域标题 & 进行中 */
         .cm-section-title {
@@ -2062,58 +2067,8 @@
             flex: 1;
         }
 
-        /* ============ 离线字幕显示 ============ */
-        .subtitle-display {
-            position: fixed;
-            bottom: 70px;
-            left: 50%;
-            transform: translateX(-50%);
-            max-width: 760px;
-            width: 92%;
-            background: rgba(0,0,0,0.72);
-            color: #fff;
-            padding: 10px 16px;
-            border-radius: 12px;
-            text-align: center;
-            font-size: 14px;
-            line-height: 1.6;
-            z-index: 10001;
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            pointer-events: none;
-            transition: opacity 0.35s ease;
-            word-break: break-word;
-            box-shadow: 0 2px 16px rgba(0,0,0,0.3);
-            border: 1px solid rgba(255,255,255,0.08);
-        }
-        .subtitle-display.show {
-            opacity: 1;
-        }
-        .subtitle-display.hide {
-            opacity: 0;
-        }
-        .subtitle-display .subtitle-text {
-            margin: 0;
-        }
-        .subtitle-display .subtitle-label {
-            font-size: 10px;
-            color: rgba(255,255,255,0.5);
-            margin-bottom: 2px;
-        }
-        .subtitle-display .subtitle-time {
-            font-size: 9px;
-            color: rgba(255,255,255,0.35);
-            margin-top: 4px;
-            letter-spacing: 0.5px;
-        }
-        .subtitle-display .subtitle-translation {
-            font-size: 13px;
-            color: rgba(255,240,200,0.72);
-            margin-top: 3px;
-            padding-top: 3px;
-            border-top: 1px solid rgba(255,255,255,0.10);
-            line-height: 1.5;
-        }
+
+
             </style>
 </head>
 <body>
@@ -2145,8 +2100,6 @@
 
                 <audio id="audioPlayer" crossorigin="anonymous"></audio>
                 <audio id="cachePlayer" style="display:none;"></audio>
-                <!-- 离线字幕显示 -->
-                <div id="subtitleDisplay" class="subtitle-display" style="display:none;"></div>
             </div>
 
             <!-- 收藏区域（移入 sticky header） -->
@@ -2158,6 +2111,7 @@
 
         <!-- 固定头部占位 -->
         <div id="headerPlaceholder"></div>
+
 
 
         <!-- 电台列表 -->
@@ -2237,6 +2191,7 @@
                 stopStabilization();
                 // 停止 stall 监控
                 if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+
             };
             
             audio.onended = () => {
@@ -2255,6 +2210,7 @@
                 stopStabilization();
                 // 停止 stall 监控
                 if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+
             };
             
             audio.onerror = () => {
@@ -2278,8 +2234,13 @@
                 }
             };
             
+
+            
                         loadStations();
             
+            // 初始化 AI 搜索按钮状态（根据开关和剩余次数）
+            if (typeof updateAISearchButtonState === 'function') updateAISearchButtonState();
+
             detectProxy();
             applyTranslations(getLanguage());
             // 首次加载后通知原生层当前语言的应用名（等待桥接初始化）
@@ -2294,94 +2255,6 @@
         // 初始化语言按钮
         if (typeof initLanguageButtons === 'function') {
             initLanguageButtons();
-        }
-
-        // ============ 离线字幕回调 & 播放同步 ============
-        window._onTranscriptionResult = window._onTranscriptionResult || function(stationId, success, text) {
-            // 由 cache-system.js 中的同名函数覆盖处理
-        };
-        window._onSubtitleReady = window._onSubtitleReady || function(ready) {};
-
-        // cachePlayer 播放时同步显示字幕（支持按时间轴逐句追踪）
-        var _subtitleDisplayTimer = null;
-        (function() {
-            var cp = document.getElementById('cachePlayer');
-            var sd = document.getElementById('subtitleDisplay');
-            if (!cp || !sd) return;
-
-            cp.addEventListener('play', function() {
-                if (_subtitleDisplayTimer) { clearTimeout(_subtitleDisplayTimer); _subtitleDisplayTimer = null; }
-                var cacheId = cp._currentCacheId;
-                if (!cacheId) return;
-                var map = window._brCacheMap || {};
-                var entry = map[cacheId];
-                if (!entry) return;
-
-                // 优先逐句模式（transcriptSegments），fallback 旧版单文本
-                if (entry.transcriptSegments && entry.transcriptSegments.length > 0) {
-                    sd.className = 'subtitle-display show';
-                    sd.style.display = 'block';
-                    updateSubtitleByTime(sd, cp, entry.transcriptSegments);
-                } else if (entry.transcript) {
-                    sd.innerHTML = '<div class="subtitle-label">📝 离线转录</div><div class="subtitle-text">' + _escapeHtml(entry.transcript) + '</div>';
-                    sd.className = 'subtitle-display show';
-                    sd.style.display = 'block';
-                }
-            });
-
-            cp.addEventListener('timeupdate', function() {
-                var cacheId = cp._currentCacheId;
-                if (!cacheId) return;
-                var entry = (window._brCacheMap || {})[cacheId];
-                if (entry && entry.transcriptSegments && entry.transcriptSegments.length > 0) {
-                    updateSubtitleByTime(sd, cp, entry.transcriptSegments);
-                }
-            });
-
-            cp.addEventListener('pause', function() {
-                sd.className = 'subtitle-display hide';
-                _subtitleDisplayTimer = setTimeout(function() { sd.style.display = 'none'; }, 400);
-            });
-
-            cp.addEventListener('ended', function() {
-                sd.className = 'subtitle-display hide';
-                _subtitleDisplayTimer = setTimeout(function() { sd.style.display = 'none'; }, 400);
-            });
-        })();
-
-        // 按当前播放时间查找并显示对应的字幕段（支持双语）
-        function updateSubtitleByTime(sd, player, segments) {
-            var t = player.currentTime;
-            var active = null;
-            for (var i = 0; i < segments.length; i++) {
-                var seg = segments[i];
-                if (t >= seg.s && t < seg.e) {
-                    active = seg;
-                    break;
-                }
-            }
-            if (active) {
-                var timeStr = _formatTime(active.s) + ' - ' + _formatTime(active.e);
-                var html = '<div class="subtitle-label">📝 离线转录</div>'
-                         + '<div class="subtitle-text">' + _escapeHtml(active.t) + '</div>';
-                if (active.d) {
-                    html += '<div class="subtitle-translation">' + _escapeHtml(active.d) + '</div>';
-                }
-                html += '<div class="subtitle-time">' + timeStr + '</div>';
-                sd.innerHTML = html;
-                sd.className = 'subtitle-display show';
-                sd.style.display = 'block';
-            } else {
-                sd.className = 'subtitle-display hide';
-            }
-        }
-
-        // 秒数 → mm:ss 格式
-        function _formatTime(sec) {
-            sec = Math.floor(sec);
-            var m = Math.floor(sec / 60);
-            var s = sec % 60;
-            return m + ':' + (s < 10 ? '0' : '') + s;
         }
 
         function _escapeHtml(str) {

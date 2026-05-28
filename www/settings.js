@@ -1,7 +1,7 @@
 /**
  * BR Settings Panel — 设置面板模块
  * 动态创建/销毁 overlay DOM，所有文本通过 window.t() 获取翻译
- * 功能：字幕翻译、音量稳定、AI 搜索的开关及免费次数管理
+ * 功能：音量稳定、AI 搜索的开关及免费次数管理
  */
 (function() {
     'use strict';
@@ -16,12 +16,6 @@
     function setCount(key, val) {
         try { localStorage.setItem(key, val); } catch(e) {}
     }
-
-    // 字幕翻译：免费 3 次
-    var SUBTITLE_KEY = 'radioSubtitleCount';
-    var SUBTITLE_FREE = 3;
-    function getSubtitleRemaining() { return Math.max(0, SUBTITLE_FREE - getCount(SUBTITLE_KEY)); }
-    function useSubtitle() { setCount(SUBTITLE_KEY, getCount(SUBTITLE_KEY) + 1); }
 
     // AI 搜索：免费 10 次
     var AI_KEY = 'radioAISearchCount';
@@ -39,8 +33,6 @@
         localStorage.setItem(key, val ? 'true' : 'false');
     }
 
-    // 字幕翻译开关
-    window.isSubtitleEnabled = function() { return getSetting('radioSubtitleTranslation', false); };
     // 音量稳定开关
     window.isVolumeStabilized = function() { return getSetting('radioVolumeStabilization', true); };
     // AI 搜索开关
@@ -67,20 +59,6 @@
      */
     window.getAISearchRemaining = function() {
         return getAIRemaining();
-    };
-
-    /**
-     * 获取字幕翻译剩余次数
-     */
-    window.getSubtitleRemaining = function() {
-        return getSubtitleRemaining();
-    };
-
-    /**
-     * 使用一次字幕翻译（扣减免费次数）
-     */
-    window.useSubtitle = function() {
-        return useSubtitle();
     };
 
     // ============ 面板构建 ============
@@ -115,29 +93,42 @@
         var list = document.createElement('div');
         list.className = 'help-list';
 
-        // 1. 字幕翻译
-        list.appendChild(buildToggleItem(_t, 'settingsSubtitle', '📝', 'settingsSubtitleDesc',
-            'radioSubtitleTranslation', false, function() {
-                var remaining = getSubtitleRemaining();
-                var el = document.getElementById('settingsSubtitleHint');
-                if (el) el.textContent = remaining > 0
-                    ? _t('settingsSubtitleFree').replace('{0}', remaining)
-                    : _t('settingsSubtitleVip');
-            }));
-
-        // 2. 音量稳定
-        list.appendChild(buildToggleItem(_t, 'settingsVolStab', '🔊', 'settingsVolStabDesc',
+        // 1. 音量稳定 // 原第2项，已移除字幕翻译
+          list.appendChild(buildToggleItem(_t, 'settingsVolStab', '🔊', 'settingsVolStabDesc',
             'radioVolumeStabilization', true, function(checked) {
                 window.isStabilized = checked;
                 if (!checked) {
+                    // 关闭：保存 JS 增益状态，停止定时器（注意：不调用 resetVolumeGain，因为它会重新启用 AGC）
+                    if (typeof saveGainState === 'function') saveGainState();
                     if (typeof stopStabilization === 'function') stopStabilization();
-                } else {
+                    // 手动重置 JS 侧变量
                     if (typeof smoothedGain !== 'undefined') smoothedGain = 1.0;
+                    if (typeof _gainInitialized !== 'undefined') _gainInitialized = false;
+                    if (typeof _useFixedGain !== 'undefined') _useFixedGain = false;
+                    // 关键：关闭 GainAudioProcessor 的 AGC，让音频原始透传
+                    var vol = window.savedVolume != null ? window.savedVolume : 1.0;
+                    var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
+                    if (_vars.isUsingExoPlayer && window.RadioPlayer) {
+                        if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(false);
+                        window.RadioPlayer.setVolume(vol);
+                    } else if (typeof gainNode !== 'undefined' && gainNode && typeof audioContext !== 'undefined' && audioContext) {
+                        gainNode.gain.setValueAtTime(vol, audioContext.currentTime);
+                    }
+                } else {
+                    // 开启：恢复 AGC（有 gain_db 时 restoreStationGain 通过 setGainDb 自动切回固定增益模式）
+                    var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
+                    if (_vars.isUsingExoPlayer && window.RadioPlayer) {
+                        if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(true);
+                    }
+                    var restored = typeof restoreStationGain === 'function' && restoreStationGain();
+                    if (!restored && typeof smoothedGain !== 'undefined') {
+                        smoothedGain = 1.0;
+                    }
                     if (typeof startStabilization === 'function') startStabilization();
                 }
             }));
 
-        // 3. AI 搜索
+        // 2. AI 搜索
         list.appendChild(buildToggleItem(_t, 'settingsAISearch', '🤖', 'settingsAISearchDesc',
             'radioAISearch', true, function() {
                 var remaining = getAIRemaining();
@@ -145,6 +136,10 @@
                 if (el) el.textContent = remaining > 0
                     ? _t('settingsAISearchFree').replace('{0}', remaining)
                     : _t('settingsAISearchOff');
+                // 同步更新页面底部 AI 搜索按钮状态
+                if (typeof window.updateAISearchButtonState === 'function') {
+                    window.updateAISearchButtonState();
+                }
             }));
 
         // 4. 使用帮助（点击打开子面板）
@@ -369,7 +364,7 @@
         var item = document.createElement('a');
         item.className = 'settings-item';
         item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
-        item.href = '\u5b87\u5b99\u542c\u98ce.apk';
+        item.href = '\u5bf0\u5b87\u542c\u98ce.apk';
         item.download = '';
 
         var left = document.createElement('div');
@@ -486,12 +481,7 @@
         hintSpan.className = 'settings-item-hint';
         hintSpan.id = 'settings' + storageKey.replace('radio', '') + 'Hint';
         // 初始提示内容
-        if (storageKey === 'radioSubtitleTranslation') {
-            var r = getSubtitleRemaining();
-            hintSpan.textContent = r > 0
-                ? _t('settingsSubtitleFree').replace('{0}', r)
-                : _t('settingsSubtitleVip');
-        } else if (storageKey === 'radioAISearch') {
+        if (storageKey === 'radioAISearch') {
             var r2 = getAIRemaining();
             hintSpan.textContent = r2 > 0
                 ? _t('settingsAISearchFree').replace('{0}', r2)

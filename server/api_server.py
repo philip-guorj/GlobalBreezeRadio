@@ -10,12 +10,15 @@ import json
 import logging
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlparse
 
+import httpx
 import psycopg2
 import psycopg2.extras
+from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
@@ -304,7 +307,8 @@ def list_stations(
                        tags, codec, bitrate, hls, votes, delay_ms,
                        clickcount, clicktrend, stream_type,
                        lastcheckok, lastchecktime,
-                       loudness_db, loudness_measured_at,
+                       loudness_db, loudness_measured_at, gain_db,
+                       geo_lat, geo_long,
                        created_at, updated_at
                 FROM stations
                 {where_clause}
@@ -641,134 +645,6 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID")):
         conn.close()
 
 
-class TranslateRequest(BaseModel):
-    texts: list[str]
-    target_lang: str = "zh"  # 目标语言代码（zh/en），跟随 UI 语言
-
-
-_LANG_MAP = {"zh": "中文", "en": "英文"}
-
-
-@app.post("/api/v1/ai/translate")
-def ai_translate(req: TranslateRequest):
-    """AI 翻译：英文 → 目标语言（批量），支持多句同时翻译"""
-    if not req.texts:
-        return {"translations": []}
-
-    if not ai_service.available():
-        logger.warning("AI 服务不可用，翻译降级为原文")
-        return {"translations": req.texts, "source": "fallback"}
-
-    target = _LANG_MAP.get(req.target_lang, "中文")
-
-    # 合并所有文本逐句翻译（一次 API 调用）
-    joined = "\n".join(req.texts)
-    result, provider = ai_service.chat([
-        {"role": "system", "content": f"你是一个翻译助手。将以下英文句子逐句翻译成{target}。按原顺序输出{target}译文，每行一句。只输出译文，不要编号，不要额外解释。"},
-        {"role": "user", "content": joined},
-    ], temperature=0.1, max_tokens=len(joined) * 4)
-
-    if not result:
-        return {"translations": req.texts, "source": "fallback"}
-
-    # 按行拆分
-    lines = [line.strip() for line in result.strip().split("\n") if line.strip()]
-    if len(lines) == len(req.texts):
-        return {"translations": lines, "source": provider}
-    else:
-        # 行数不匹配时降级为逐句翻译
-        logger.warning(f"批量翻译行数不匹配 ({len(lines)} vs {len(req.texts)})，逐句翻译降级")
-        translations = []
-        for t in req.texts:
-            r, _ = ai_service.chat([
-                {"role": "system", "content": f"翻译成{target}，只输出译文"},
-                {"role": "user", "content": t},
-            ], temperature=0.1, max_tokens=len(t) * 4, provider=provider)
-            translations.append(r or t)
-        return {"translations": translations, "source": provider}
-
-
-class TranscribeRequest(BaseModel):
-    station_id: str
-    audio_base64: str
-    sample_rate: int = 16000
-
-
-@app.post("/api/v1/ai/transcribe")
-async def ai_transcribe(req: TranscribeRequest):
-    """AI 语音转文字：接受 base64 PCM 音频，返回带时间戳的文本段"""
-    import io
-    import wave
-    import struct
-    import base64
-
-    if not ai_service.available():
-        return {"segments": [], "source": "unavailable"}
-
-    try:
-        pcm_bytes = base64.b64decode(req.audio_base64)
-    except Exception as e:
-        raise HTTPException(400, f"base64 解码失败: {e}")
-
-    if not pcm_bytes or len(pcm_bytes) < 32:
-        return {"segments": [], "source": "too_short"}
-
-    # float32 PCM → int16 WAV 文件
-    try:
-        count = len(pcm_bytes) // 4
-        floats = struct.unpack(f"<{count}f", pcm_bytes[:count*4])
-        # 裁剪并转 int16
-        int16s = []
-        for f in floats:
-            f = max(-1.0, min(1.0, f))
-            int16s.append(int(f * 32767))
-        wav_data = struct.pack(f"<{count}h", *int16s)
-
-        wav_buffer = io.BytesIO()
-        with wave.open(wav_buffer, "wb") as wav:
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(req.sample_rate)
-            wav.writeframes(wav_data)
-        wav_buffer.seek(0)
-        wav_buffer.name = "audio.wav"
-    except Exception as e:
-        logger.error(f"PCM 转 WAV 失败: {e}")
-        return {"segments": [], "source": "convert_error"}
-
-    # 尝试各 Provider 的 Whisper 转录
-    for name in ai_service._ordered_names:
-        p = ai_service.providers.get(name)
-        if not p or not p.client:
-            continue
-        try:
-            wav_buffer.seek(0)
-            resp = p.client.audio.transcriptions.create(
-                model="whisper-1",
-                file=("audio.wav", wav_buffer, "audio/wav"),
-                response_format="verbose_json",
-                timestamp_granularities=["segment"],
-            )
-            segments = []
-            if hasattr(resp, "segments") and resp.segments:
-                for seg in resp.segments:
-                    segments.append({
-                        "s": round(seg.start, 2),
-                        "e": round(seg.end, 2),
-                        "t": seg.text.strip(),
-                    })
-            elif hasattr(resp, "text") and resp.text:
-                # 无时间戳回退
-                segments.append({"s": 0, "e": 0, "t": resp.text.strip()})
-            logger.info(f"转录成功: station={req.station_id}, segments={len(segments)}, provider={name}")
-            return {"segments": segments, "source": name}
-        except Exception as e:
-            logger.warning(f"Provider [{name}] 转录失败: {e}")
-            wav_buffer.seek(0)
-
-    return {"segments": [], "source": "all_failed"}
-
-
 @app.get("/api/v2/ai/recommendations")
 def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lang: str = Query(None)):
     """AI 智能推荐 -- 基于用户行为自动推断偏好并推荐"""
@@ -873,6 +749,194 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lan
         "source": "ai",
         "tags": user_tags,
     }
+
+
+# ============================================================
+# 页面代理：解决 iframe 内嵌浏览 X-Frame-Options/CSP 限制
+# ============================================================
+
+BLOCKED_HEADERS = {
+    "x-frame-options",
+    "content-security-policy",
+    "content-security-policy-report-only",
+}
+
+@app.get("/proxy/page")
+async def proxy_page(url: str = Query(..., description="要代理的目标页面 URL"), request: Request = None):
+    """
+    页面代理端点。
+    获取目标页面，剥离阻止 iframe 内嵌的 HTTP 响应头，重写相对 URL 为绝对 URL。
+    前端 iframe 加载此端点返回的 HTML，即可绕过 X-Frame-Options 限制。
+    """
+    # 1. 验证 URL
+    decoded_url = url
+    try:
+        parsed = urlparse(decoded_url)
+        if not parsed.scheme or not parsed.netloc:
+            raise ValueError("Invalid URL")
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError("Only http/https schemes allowed")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"无效的 URL: {e}")
+
+    # 2. 使用 httpx 获取目标页面
+    try:
+        async with httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=15.0,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            },
+        ) as client:
+            resp = await client.get(decoded_url)
+
+        if resp.status_code >= 400:
+            return Response(
+                content=f"<html><body><h3>代理错误</h3><p>目标服务器返回状态码: {resp.status_code}</p></body></html>",
+                media_type="text/html; charset=utf-8",
+                status_code=502,
+            )
+
+        content_type = resp.headers.get("content-type", "")
+
+        # 3. 如果是 HTML，重写相对 URL + 注入 base 标签
+        if "text/html" in content_type:
+            soup = BeautifulSoup(resp.text, "html.parser")
+
+            # 构建 base URL（用于相对路径解析）
+            base_url = f"{parsed.scheme}://{parsed.netloc}/"
+
+            # 已有 base 标签则更新，否则新建
+            base_tag = soup.find("base")
+            if base_tag:
+                base_tag["href"] = base_url
+            else:
+                base = soup.new_tag("base", href=base_url)
+                if soup.head:
+                    soup.head.insert(0, base)
+
+            # 重写所有标签的 URL 属性（href, src, action, srcset, data-* 等）
+            _rewrite_urls(soup, base_url)
+
+            # 剥离 target="_blank"/"_top"/"_parent"，防止新标签页或顶部导航跳出 iframe
+            for tag in soup.find_all(target=True):
+                if tag.get("target", "").lower() in ("_blank", "_top", "_parent"):
+                    del tag["target"]
+
+            # 注入导航代理脚本（拦截 window.open 和链接点击，使所有导航走代理）
+            nav_script = soup.new_tag("script")
+            nav_script.string = """
+(function(){
+  var PREFIX = '/proxy/page?url=';
+  function toProxy(u){
+    if(!u||u.indexOf('data:')===0||u.indexOf('javascript:')===0||u.indexOf('mailto:')===0) return u;
+    if(u.indexOf(PREFIX)>=0) return u;
+    var a=document.createElement('a'); a.href=u;
+    return PREFIX+encodeURIComponent(a.href);
+  }
+  window.open=function(u){if(u)window.location.href=toProxy(u);return window;};
+  document.addEventListener('click',function(e){
+    var el=e.target; while(el&&el.tagName!=='A') el=el.parentNode;
+    if(el&&el.tagName==='A'&&el.href&&!e.defaultPrevented){
+      var h=el.getAttribute('href');
+      if(h&&h.charAt(0)!=='#'&&h.indexOf('javascript:')!==0&&h.indexOf('mailto:')!==0){
+        e.preventDefault(); window.location.href=toProxy(el.href);
+      }
+    }
+  },true);
+  document.addEventListener('submit',function(e){
+    var f=e.target;
+    if(f&&f.tagName==='FORM'){
+      var a=f.getAttribute('action');
+      if(a&&a.charAt(0)!=='#'&&a.indexOf('javascript:')!==0){
+        e.preventDefault();
+        var el=document.createElement('a'); el.href=a;
+        window.location.href=toProxy(el.href);
+      }
+    }
+  },true);
+})();
+"""
+            if soup.body:
+                soup.body.append(nav_script)
+            else:
+                soup.append(nav_script)
+
+            # 提取 HTML 字符串
+            body = str(soup)
+
+            return Response(
+                content=body,
+                media_type="text/html; charset=utf-8",
+                headers={
+                    "Access-Control-Allow-Origin": "*",
+                    "X-Proxy-By": "BR-PageProxy",
+                },
+            )
+
+        else:
+            # 非 HTML（图片、CSS、JS 等）→ 透传代理
+            return Response(
+                content=resp.content,
+                media_type=content_type or "application/octet-stream",
+                headers={
+                    "Cache-Control": "public, max-age=3600",
+                    "Access-Control-Allow-Origin": "*",
+                    "X-Proxy-By": "BR-PageProxy",
+                },
+            )
+
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="请求目标页面超时")
+    except httpx.RequestError as e:
+        raise HTTPException(status_code=502, detail=f"代理请求失败: {e}")
+
+
+def _rewrite_urls(soup: BeautifulSoup, base_url: str):
+    """重写 HTML 中所有相对 URL 为绝对 URL"""
+    # 确保 base_url 末尾有 /
+    if not base_url.endswith("/"):
+        base_url += "/"
+
+    def make_abs(url_str: str) -> str:
+        if not url_str or url_str.startswith("data:") or url_str.startswith("javascript:") or url_str.startswith("mailto:"):
+            return url_str
+        if url_str.startswith("//"):
+            return "https:" + url_str
+        if url_str.startswith("http://") or url_str.startswith("https://"):
+            return url_str
+        # 绝对路径 /path 或相对路径
+        if url_str.startswith("/"):
+            parsed = urlparse(base_url)
+            return f"{parsed.scheme}://{parsed.netloc}{url_str}"
+        else:
+            return base_url.rstrip("/") + "/" + url_str.lstrip("/")
+
+    # href 属性
+    for tag in soup.find_all(href=True):
+        tag["href"] = make_abs(tag["href"])
+
+    # src 属性
+    for tag in soup.find_all(src=True):
+        tag["src"] = make_abs(tag["src"])
+
+    # action 属性
+    for tag in soup.find_all(action=True):
+        tag["action"] = make_abs(tag["action"])
+
+    # srcset 属性（逗号分隔的多分辨率图片）
+    for tag in soup.find_all(srcset=True):
+        parts = tag["srcset"].split(",")
+        rewritten = []
+        for part in parts:
+            part = part.strip()
+            if part:
+                url_part = part.split()[0]
+                rest = part[len(url_part):]
+                rewritten.append(make_abs(url_part) + rest)
+        tag["srcset"] = ", ".join(rewritten)
 
 
 # ============================================================

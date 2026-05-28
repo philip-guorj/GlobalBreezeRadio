@@ -175,16 +175,6 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
         if (!window._brCacheMap) window._brCacheMap = {};
         window._brCacheMap[id] = entry;
         updateCacheBtnIndicator();
-        // 自动转录（APK 通过 SubtitleBridge，PWA 通过服务端 API）
-        if (audioBlob && audioBlob.size > 0) {
-            var shouldTranscribe = typeof window.SubtitleBridge !== 'undefined';
-            if (!shouldTranscribe && typeof window.isSubtitleEnabled === 'function' && window.isSubtitleEnabled()) {
-                shouldTranscribe = true;
-            }
-            if (shouldTranscribe) {
-                triggerTranscription(id, audioBlob);
-            }
-        }
         return true;
     } catch (e) {
         console.error('保存下载失败:', e);
@@ -507,31 +497,15 @@ function showCacheManager() {
                 var cacheDate = new Date(entry.cachedAt || 0);
                 var dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0');
                 var range = formatCacheRange(entry);
-                var subtitleStatus = '';
-                if (entry.transcriptSegments && entry.transcriptSegments.length > 0) {
-                    var hasTranslation = entry.transcriptSegments.some(function(s) { return s && s.d; });
-                    if (hasTranslation) {
-                        subtitleStatus = '<span class="cm-subtitle-status cm-subtitle-ok">✅ ' + (window.t('subtitleReady') || '字幕就绪') + ' + ' + (window.t('translated') || '已翻译') + '</span>';
-                    } else {
-                        subtitleStatus = '<span class="cm-subtitle-status cm-subtitle-ok">✅ ' + (window.t('subtitleReady') || '字幕就绪') + '</span>';
-                    }
-                } else if (entry.transcript) {
-                    subtitleStatus = '<span class="cm-subtitle-status cm-subtitle-text">📝 ' + (window.t('subtitleReady') || '字幕就绪') + '</span>';
-                } else {
-                    subtitleStatus = '<span class="cm-subtitle-status cm-subtitle-none">❌ ' + (window.t('noSubtitle') || '无字幕') + '</span>';
-                }
-                var hasSubtitle = entry.transcriptSegments && entry.transcriptSegments.length > 0;
                 completedHtml += '<div class="cache-manager-item">'
                     + '<div class="cm-icon">📦</div>'
                     + '<div class="cm-info">'
                     + '<div class="cm-name">' + name + '</div>'
                     + '<div class="cm-meta">' + dateStr + ' · ' + sizeMb + ' MB' + (range ? ' · ' + range : '') + '</div>'
-                    + '<div class="cm-meta">' + subtitleStatus + '</div>'
                     + '</div>'
                     + '<div class="cm-actions">'
                     + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">▶</button>'
                     + '<button class="cm-action-btn" data-action="pause" data-idx="' + idx + '">⏸</button>'
-                    + '<button class="cm-action-btn subtitle-btn ' + (hasSubtitle ? 'has-subtitle' : 'no-subtitle') + '" data-action="subtitle" data-idx="' + idx + '" title="' + (hasSubtitle ? (window.t('subtitleBtn') || '字幕') : (window.t('noSubtitle') || '无字幕')) + '">' + (window.t('subtitleBtn') || '字幕') + '</button>'
                     + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">🗑</button>'
                     + '</div>'
                     + '</div>';
@@ -646,34 +620,6 @@ function handleCacheManagerAction(action, idx, overlay) {
         if (cp && cp._currentCacheId === entry.stationId && !cp.paused) {
             cp.pause();
             showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || ''));
-        }
-    } else if (action === 'subtitle') {
-        overlay.remove();
-        if (entry.transcriptSegments && entry.transcriptSegments.length > 0) {
-            // 有字幕：播放缓存音频（自动显示字幕）
-            playCacheStation(station, true);
-        } else {
-            // 无字幕：尝试转录
-            showStatusMsg(window.t('noSubtitle') || '无字幕');
-            if (entry.blob) {
-                triggerTranscription(entry.stationId, entry.blob, true);
-                showStatusMsg('⏳ ' + (window.t('subtitleBtn') || '字幕') + '...');
-            } else {
-                // 尝试从 IndexedDB 读取 blob
-                showStatusMsg('⏳ ' + (window.t('readingCache') || '读取中...'));
-                openCacheDb().then(function(db) {
-                    var tx = db.transaction(CACHE_STORE_NAME, 'readonly');
-                    var store = tx.objectStore(CACHE_STORE_NAME);
-                    var req = store.get(entry.stationId);
-                    req.onsuccess = function() {
-                        var fullEntry = req.result;
-                        if (fullEntry && fullEntry.blob) {
-                            triggerTranscription(entry.stationId, fullEntry.blob, true);
-                            showStatusMsg('⏳ ' + (window.t('subtitleBtn') || '字幕') + '...');
-                        }
-                    };
-                });
-            }
         }
     } else if (action === 'delete') {
         confirmDeleteCache(station, async function() {
@@ -1506,186 +1452,6 @@ function stopCachePlayer() {
     player._currentCacheId = null;
     player.src = '';
 }
-
-// ============ 离线转录（APK 专用）============
-
-let _pendingTranscriptions = {};
-
-// 触发转录：从 blob 解码 PCM，传给 native ASR
-async function triggerTranscription(stationId, blob, force) {
-    if (_pendingTranscriptions[stationId]) return;
-    _pendingTranscriptions[stationId] = true;
-    try {
-        const ab = await blob.arrayBuffer();
-        const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 16000);
-        let audioBuffer;
-        try {
-            audioBuffer = await ctx.decodeAudioData(ab.slice(0));
-        } catch (e) {
-            // 可能是已经解码过的 PCM 数据，跳过转录
-            console.warn('[cache] 音频解码失败，跳过转录:', e.message);
-            return;
-        }
-        // 取第一个声道，重采样到 16kHz
-        const srcData = audioBuffer.getChannelData(0);
-        const srcRate = audioBuffer.sampleRate;
-        const targetRate = 16000;
-        let resampled;
-        if (Math.abs(srcRate - targetRate) < 1) {
-            resampled = srcData;
-        } else {
-            const ratio = srcRate / targetRate;
-            const outLen = Math.ceil(srcData.length / ratio);
-            resampled = new Float32Array(outLen);
-            for (let i = 0; i < outLen; i++) {
-                resampled[i] = srcData[Math.min(Math.floor(i * ratio), srcData.length - 1)];
-            }
-        }
-        // 截取前 60 秒
-        const maxSamples = targetRate * 60;
-        const pcm = resampled.length > maxSamples ? resampled.slice(0, maxSamples) : resampled;
-        // float32 → base64
-        const view = new Uint8Array(pcm.buffer);
-        let bin = '';
-        for (let i = 0; i < view.length; i++) bin += String.fromCharCode(view[i]);
-        const base64 = btoa(bin);
-        console.log('[cache] 转录: ' + stationId + ', PCM=' + (pcm.length / targetRate).toFixed(1) + 's');
-        if (window.SubtitleBridge && window.SubtitleBridge.isReady()) {
-            window.SubtitleBridge.transcribeAudio(stationId, base64, targetRate);
-        } else if (window.SubtitleBridge) {
-            window.SubtitleBridge.ensureReady();
-            setTimeout(() => {
-                if (window.SubtitleBridge && window.SubtitleBridge.isReady()) {
-                    window.SubtitleBridge.transcribeAudio(stationId, base64, targetRate);
-                }
-            }, 3000);
-        } else if (force || (typeof window.isSubtitleEnabled === 'function' && window.isSubtitleEnabled())) {
-            // PWA 模式：通过服务端 API 转录（force=true 时忽略开关检查）
-            transcribeViaServer(stationId, base64, targetRate);
-        }
-    } catch (e) {
-        console.error('[cache] 转录失败:', e);
-    } finally {
-        delete _pendingTranscriptions[stationId];
-    }
-}
-
-// PWA 服务端转录：将 base64 PCM 发送到 /api/v1/ai/transcribe
-async function transcribeViaServer(stationId, base64, sampleRate) {
-    try {
-        var url = (window.getApiUrl ? window.getApiUrl() : '') + '/ai/transcribe';
-        var resp = await window.apiFetch(url, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                station_id: stationId,
-                audio_base64: base64,
-                sample_rate: sampleRate
-            })
-        }, 120000);
-        if (!resp.ok) {
-            console.warn('[cache] 服务端转录失败: HTTP', resp.status);
-            return;
-        }
-        var data = await resp.json();
-        if (data && data.segments && data.segments.length > 0) {
-            // 用已有的回调处理结果（格式相同：{s, e, t}）
-            window._onTranscriptionResult(stationId, true, data.segments);
-            // 扣减字幕使用次数
-            if (typeof window.useSubtitle === 'function') window.useSubtitle();
-            console.log('[cache] 服务端转录成功: ' + stationId + ', ' + data.segments.length + ' 段, source=' + (data.source || ''));
-        } else {
-            console.warn('[cache] 服务端转录无结果');
-        }
-    } catch (e) {
-        console.error('[cache] 服务端转录异常:', e.message);
-    }
-}
-
-// 转录结果回调（由 Java SubtitleBridge 调用）
-// 第三参数 result: 成功时为 JS 数组对象（带时间戳的段），失败时为字符串
-window._onTranscriptionResult = function(stationId, success, result) {
-    console.log('[cache] 转录回调: id=' + stationId + ' ok=' + success);
-    if (!success || !result) return;
-    if (!window._brCacheMap || !window._brCacheMap[stationId]) return;
-
-    // 解析 segments（可能已是 JS 数组，也可能兼容旧版纯文本）
-    var segments;
-    if (Array.isArray(result)) {
-        segments = result;
-    } else if (typeof result === 'string') {
-        segments = [{s:0, e:0, t:result}];
-        console.log('[cache] 旧版单文本格式');
-    } else {
-        return;
-    }
-    if (segments.length === 0) return;
-
-    // 立即写入内存（播放时先显示原文）
-    // 注意：用 transcriptSegments 避免覆盖 HLS 缓存的 segments（TS 分段 Blob）
-    window._brCacheMap[stationId].transcriptSegments = segments;
-    window._brCacheMap[stationId].transcript = segments.map(function(s){return s.t;}).join(' ');
-
-    // 异步翻译 → 保存到 IndexedDB
-    (async function() {
-        try {
-            var texts = segments.map(function(s){return s.t;});
-            if (texts.length > 0 && texts.some(function(t){return t.length > 0;})) {
-                var url = window.getApiUrl() + '/ai/translate';
-                var resp = await window.apiFetch(url, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({texts: texts, target_lang: window.getLanguage()})
-                }, 30000);
-                if (resp.ok) {
-                    var data = await resp.json();
-                    if (data.translations && data.translations.length === texts.length) {
-                        for (var i = 0; i < segments.length; i++) {
-                            if (data.translations[i] && data.translations[i] !== segments[i].t) {
-                                segments[i].d = data.translations[i];
-                            }
-                        }
-                        console.log('[cache] 翻译完成: ' + segments.filter(function(s){return s.d;}).length + '/' + segments.length + ' 段');
-                    }
-                }
-            }
-        } catch(e) {
-            console.warn('[cache] 翻译失败:', e);
-        }
-
-        // 保存（含翻译结果）到 IndexedDB
-        try {
-            var fullText = segments.map(function(s){return s.t;}).join(' ');
-            var translatedCount = segments.filter(function(s){return s.d;}).length;
-            if (translatedCount > 0) {
-                fullText += ' （' + segments.map(function(s){return s.d || '';}).join(' ') + '）';
-            }
-            window._brCacheMap[stationId].transcript = fullText;
-
-            const db = await openCacheDb();
-            const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
-            const store = tx.objectStore(CACHE_STORE_NAME);
-            const existing = await new Promise(function(res, rej) {
-                var r = store.get(stationId);
-                r.onsuccess = function() { res(r.result); };
-                r.onerror = function() { rej(r.error); };
-            });
-            if (existing) {
-                existing.transcriptSegments = segments;
-                existing.transcript = fullText;
-                await new Promise(function(res, rej) {
-                    var r = store.put(existing);
-                    r.onsuccess = function() { res(); };
-                    r.onerror = function() { rej(r.error); };
-                });
-            }
-        } catch(e) { console.warn('[cache] 保存转录到 DB 失败:', e); }
-    })();
-};
-
-window._onSubtitleReady = function(ready) {
-    console.log('[cache] SubtitleBridge 就绪: ' + ready);
-};
 
 // ============ 初始化 ============
 

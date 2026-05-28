@@ -11,6 +11,7 @@ const https = require('https');
 const url = require('url');
 const dns = require('dns');
 const cors = require('cors');
+const iconv = require('iconv-lite');
 
 // ============================================================
 // DNS 配置：使用 Google DNS 和 Cloudflare DNS 避免 Tencent DNS 封锁
@@ -18,7 +19,7 @@ const cors = require('cors');
 dns.setServers(['8.8.8.8', '1.1.1.1', '8.8.4.4']);
 
 const app = express();
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || parseInt(process.argv[2], 10) || 8080;
 
 app.use(cors());
 
@@ -119,6 +120,13 @@ app.get('/proxy/hls', (req, res) => {
       res.status(504).json({ error: 'Timeout fetching stream' });
     }
   });
+});
+
+// ============================================================
+// 健康检查端点
+// ============================================================
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
 });
 
 // ============================================================
@@ -395,6 +403,189 @@ app.get('/proxy/audio', (req, res) => {
   }
 });
 
+// ============================================================
+// 编码检测函数：从 Content-Type 或 HTML <meta> 中提取 charset
+// ============================================================
+function detectCharset(contentType, htmlBuffer) {
+  // 1. Content-Type 响应头
+  var m = contentType.match(/charset\s*=\s*([^\s;]+)/i);
+  if (m) return m[1].toLowerCase();
+  // 2. <meta charset="xxx">（只扫描前 4096 字节提速）
+  var head = htmlBuffer.slice(0, 4096).toString('ascii');
+  m = head.match(/<meta[^>]+charset\s*=\s*["']?\s*([^\s"';>]+)/i);
+  if (m) return m[1].toLowerCase();
+  // 3. <meta http-equiv="Content-Type" content="text/html; charset=xxx">
+  m = head.match(/<meta[^>]+http-equiv\s*=\s*["']?\s*content-type["']?[^>]+content\s*=\s*["'][^"']*charset\s*=\s*([^\s"';>]+)/i);
+  if (m) return m[1].toLowerCase();
+  // 默认 UTF-8
+  return 'utf-8';
+}
+
+// ============================================================
+// 页面代理端点：/proxy/page?url=ENCODED_URL
+// 同 Python 端的实现，用于 iframe 内嵌浏览
+// ============================================================
+app.get('/proxy/page', (req, res) => {
+  const targetUrl = req.query.url;
+  if (!targetUrl) return res.status(400).json({ error: 'Missing url parameter' });
+
+  let decodedUrl;
+  try { decodedUrl = decodeURIComponent(targetUrl); } catch (e) {
+    return res.status(400).json({ error: 'Invalid URL encoding' });
+  }
+
+  let parsedUrl;
+  try { parsedUrl = new url.URL(decodedUrl); } catch (e) {
+    return res.status(400).json({ error: 'Invalid URL' });
+  }
+
+  console.log('[PageProxy] ' + decodedUrl.substring(0, 100));
+
+  const options = {
+    method: 'GET',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    },
+    timeout: 15000,
+  };
+
+  const protocol = parsedUrl.protocol === 'https:' ? https : http;
+
+  const proxyReq = protocol.get(decodedUrl, options, (proxyRes) => {
+    const contentType = proxyRes.headers['content-type'] || '';
+
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('X-Proxy-By', 'BR-PageProxy');
+
+    // 剥离阻止 iframe 的响应头
+    delete proxyRes.headers['x-frame-options'];
+    delete proxyRes.headers['content-security-policy'];
+    delete proxyRes.headers['content-security-policy-report-only'];
+
+    if (contentType.includes('text/html')) {
+      // 收集 HTML 二进制块
+      const chunks = [];
+      proxyRes.on('data', chunk => chunks.push(chunk));
+      proxyRes.on('end', () => {
+        const rawBuffer = Buffer.concat(chunks);
+
+        // ---- 编码检测 ----
+        const charset = detectCharset(contentType, rawBuffer);
+        const html = iconv.decode(rawBuffer, charset);
+
+        const baseUrl = parsedUrl.origin + '/';
+
+        // ---- 编码转换：注入导航脚本（拦截 window.open 和链接点击，使所有导航走代理） ----
+        const navScript = `<script>
+(function(){
+  var PREFIX = '/proxy/page?url=';
+  function toProxy(u){
+    if(!u||u.indexOf('data:')===0||u.indexOf('javascript:')===0||u.indexOf('mailto:')===0) return u;
+    if(u.indexOf(PREFIX)>=0) return u;
+    var a=document.createElement('a'); a.href=u;
+    return PREFIX+encodeURIComponent(a.href);
+  }
+  window.open=function(u){if(u)window.location.href=toProxy(u);return window;};
+  document.addEventListener('click',function(e){
+    var el=e.target; while(el&&el.tagName!=='A') el=el.parentNode;
+    if(el&&el.tagName==='A'&&el.href&&!e.defaultPrevented){
+      var h=el.getAttribute('href');
+      if(h&&h.charAt(0)!=='#'&&h.indexOf('javascript:')!==0&&h.indexOf('mailto:')!==0){
+        e.preventDefault(); window.location.href=toProxy(el.href);
+      }
+    }
+  },true);
+  document.addEventListener('submit',function(e){
+    var f=e.target;
+    if(f&&f.tagName==='FORM'){
+      var a=f.getAttribute('action');
+      if(a&&a.charAt(0)!=='#'&&a.indexOf('javascript:')!==0){
+        e.preventDefault();
+        var el=document.createElement('a'); el.href=a;
+        window.location.href=toProxy(el.href);
+      }
+    }
+  },true);
+})();
+<` + `/script>`;
+
+        // 用正则简单重写 href="/..." 和 src="/..." 等相对路径
+        let rewritten = html
+          // <base> 标签
+          .replace(/<base\s[^>]*href=["'][^"']*["']/i, `<base href="${baseUrl}"`)
+          // href="/path" → href="https://domain/path"
+          .replace(/\s(href|src|action)=["']\/([^"']*)["']/gi, (match, attr, path) => {
+            return ` ${attr}="${parsedUrl.origin}/${path}"`;
+          })
+          // srcset="/path" 多分辨率
+          .replace(/\ssrcset=["']([^"']*)["']/gi, (match, srcset) => {
+            const rewrittenParts = srcset.split(',').map(part => {
+              part = part.trim();
+              if (!part) return '';
+              const urlPart = part.split(/\s+/)[0];
+              const rest = part.substring(urlPart.length);
+              if (urlPart.startsWith('/')) {
+                return parsedUrl.origin + urlPart + rest;
+              }
+              if (!urlPart.startsWith('http://') && !urlPart.startsWith('https://') && !urlPart.startsWith('data:') && !urlPart.startsWith('//')) {
+                return baseUrl + urlPart + rest;
+              }
+              return part;
+            });
+            return ` srcset="${rewrittenParts.join(', ')}"`;
+          });
+
+        // 去除 target="_blank"/"_top"/"_parent"，防止新标签页或顶部导航跳出 iframe
+        rewritten = rewritten.replace(/\s+target=["']_(?:blank|top|parent)["']/gi, '');
+
+        // 确保有 base 标签在 head 中
+        if (!/<base\s/i.test(rewritten)) {
+          rewritten = rewritten.replace('<head>', `<head><base href="${baseUrl}">`);
+        }
+
+        // 注入导航脚本（在 </body> 前或末尾）
+        const bodyEnd = rewritten.lastIndexOf('</body>');
+        if (bodyEnd !== -1) {
+          rewritten = rewritten.slice(0, bodyEnd) + navScript + rewritten.slice(bodyEnd);
+        } else {
+          rewritten += navScript;
+        }
+
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(Buffer.from(rewritten, 'utf8'));
+      });
+    } else {
+      // 非 HTML 透传
+      res.setHeader('Content-Type', contentType);
+      proxyRes.pipe(res);
+    }
+
+    proxyRes.on('error', (err) => {
+      console.error('[PageProxy] Stream error: ' + err.message);
+    });
+
+    res.on('close', () => { proxyReq.destroy(); });
+  });
+
+  proxyReq.on('error', (err) => {
+    console.error('[PageProxy] Request error: ' + err.message);
+    if (!res.headersSent) {
+      const errHtml = `<html><body><h3>代理错误</h3><p>${err.message}</p></body></html>`;
+      res.status(502).type('html').send(errHtml);
+    }
+  });
+
+  proxyReq.on('timeout', () => {
+    proxyReq.destroy();
+    if (!res.headersSent) {
+      const errHtml = `<html><body><h3>代理错误</h3><p>请求超时</p></body></html>`;
+      res.status(504).type('html').send(errHtml);
+    }
+  });
+});
+
 // 404
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found', path: req.path });
@@ -412,6 +603,7 @@ app.listen(PORT, () => {
   console.log('  PWA:    http://localhost:' + PORT);
   console.log('  代理:   http://localhost:' + PORT + '/proxy/audio?url=...');
   console.log('  HLS:    http://localhost:' + PORT + '/proxy/hls?url=... (自动重写 m3u8 相对路径)');
+  console.log('  页面:   http://localhost:' + PORT + '/proxy/page?url=... (iframe 内嵌代理)');
   console.log('');
   console.log('按 Ctrl+C 停止');
   console.log('');

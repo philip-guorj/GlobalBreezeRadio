@@ -98,6 +98,7 @@ INSERT INTO stations (
     tags, codec, bitrate, hls, votes,
     clickcount, clicktrend,
     lastcheckok, lastchecktime, lastlocalchecktime,
+    geo_lat, geo_long,
     updated_at
 ) VALUES (
     %(station_uuid)s, %(name)s, %(url)s, %(url_resolved)s, %(homepage)s, %(favicon)s,
@@ -105,6 +106,7 @@ INSERT INTO stations (
     %(tags)s, %(codec)s, %(bitrate)s, %(hls)s, %(votes)s,
     %(clickcount)s, %(clicktrend)s,
     %(lastcheckok)s, %(lastchecktime)s, %(lastlocalchecktime)s,
+    %(geo_lat)s, %(geo_long)s,
     NOW()
 )
 ON CONFLICT (station_uuid) DO UPDATE SET
@@ -128,6 +130,8 @@ ON CONFLICT (station_uuid) DO UPDATE SET
     lastcheckok = EXCLUDED.lastcheckok,
     lastchecktime = EXCLUDED.lastchecktime,
     lastlocalchecktime = EXCLUDED.lastlocalchecktime,
+    geo_lat = EXCLUDED.geo_lat,
+    geo_long = EXCLUDED.geo_long,
     updated_at = NOW()
 """
 
@@ -146,6 +150,8 @@ def parse_api_datetime(value):
 
 def map_station(api_data):
     """将 API 返回的 JSON 映射为数据库行"""
+    raw_lat = api_data.get("geo_lat")
+    raw_lng = api_data.get("geo_long")
     return {
         "station_uuid": api_data.get("stationuuid", ""),
         "name": (api_data.get("name", "") or "").strip(),
@@ -168,6 +174,8 @@ def map_station(api_data):
         "lastcheckok": bool(api_data.get("lastcheckok", 0)),
         "lastchecktime": parse_api_datetime(api_data.get("lastchecktime_iso8601")),
         "lastlocalchecktime": parse_api_datetime(api_data.get("lastlocalchecktime_iso8601")),
+        "geo_lat": float(raw_lat) if raw_lat is not None else None,
+        "geo_long": float(raw_lng) if raw_lng is not None else None,
     }
 
 

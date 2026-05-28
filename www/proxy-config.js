@@ -13,16 +13,30 @@
         // 本地代理服务器地址
         localProxyUrl: 'http://localhost:3000/proxy/audio?url=',
         
+        // 云端页面代理地址
+        cloudPageProxyUrl: 'https://breezeradio.com.cn/proxy/page?url=',
+        
+        // 本地页面代理地址
+        localPageProxyUrl: 'http://localhost:3000/proxy/page?url=',
+        
         // 是否自动检测代理
         autoDetect: true
     };
     
-    // 获取当前代理URL
+    // 获取当前代理URL（音频流）
     function getProxyUrl() {
         if (CONFIG.useCloudProxy) {
             return CONFIG.cloudProxyUrl;
         }
         return CONFIG.localProxyUrl;
+    }
+    
+    // 获取当前页面代理URL
+    function getPageProxyUrl() {
+        if (CONFIG.useCloudProxy) {
+            return CONFIG.cloudPageProxyUrl;
+        }
+        return CONFIG.localPageProxyUrl;
     }
     
     // 自动检测代理服务器
@@ -94,6 +108,14 @@
         }
         
         return proxyUrl + encodeURIComponent(url);
+    };
+    
+    // 获取页面代理 URL（用于 iframe 内嵌浏览）
+    window.getPageProxyUrl = function() {
+        if (CONFIG.useCloudProxy) {
+            return CONFIG.cloudPageProxyUrl;
+        }
+        return CONFIG.localPageProxyUrl;
     };
     
     // 暴露配置

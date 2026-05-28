@@ -15,9 +15,7 @@ public class MainActivity extends BridgeActivity {
     public static WebView getMainWebView() { return mainWebView; }
 
     private AudioInterface audioInterface;
-    private SubtitleBridge subtitleBridge;
     private boolean audioInterfaceSetup = false;
-    private boolean subtitleBridgeSetup = false;
     private boolean webViewConfigured = false;
 
     @Override
@@ -40,11 +38,6 @@ public class MainActivity extends BridgeActivity {
         if (!audioInterfaceSetup) {
             setupAudioInterface();
             audioInterfaceSetup = true;
-        }
-        
-        if (!subtitleBridgeSetup) {
-            setupSubtitleBridge();
-            subtitleBridgeSetup = true;
         }
         
         if (!webViewConfigured) {
@@ -89,22 +82,6 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception e) {
             Log.e(TAG, "❌ AudioInterface 设置失败: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
-
-    private void setupSubtitleBridge() {
-        try {
-            WebView webView = getBridge().getWebView();
-            if (webView != null) {
-                subtitleBridge = new SubtitleBridge(this, webView);
-                webView.addJavascriptInterface(subtitleBridge, "SubtitleBridge");
-                Log.d(TAG, "✅ SubtitleBridge 设置成功");
-            } else {
-                Log.e(TAG, "❌ WebView 为空，无法设置 SubtitleBridge");
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "❌ SubtitleBridge 设置失败: " + e.getMessage());
             e.printStackTrace();
         }
     }

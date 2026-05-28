@@ -130,16 +130,20 @@ def get_stations(limit=None, skip_measured=False, smart=False):
 
 
 def update_loudness(conn, results):
-    """批量更新响度检测结果"""
+    """批量更新响度检测结果，同步计算 gain_db = -13 - loudness_db"""
     now = datetime.now()
     with conn.cursor() as cur:
         for r in results:
             if r["loudness_db"] is not None:
+                gain_db = round(-13.0 - r["loudness_db"], 1)
                 cur.execute(
                     """UPDATE stations
-                       SET loudness_db = %s, loudness_measured_at = %s, updated_at = NOW()
+                       SET loudness_db = %s,
+                           loudness_measured_at = %s,
+                           gain_db = %s,
+                           updated_at = NOW()
                        WHERE id = %s""",
-                    (r["loudness_db"], now, r["id"]),
+                    (r["loudness_db"], now, gain_db, r["id"]),
                 )
     conn.commit()
 
