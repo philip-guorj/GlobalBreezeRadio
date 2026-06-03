@@ -38,7 +38,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://philip-guorj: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@github.com/philip-guorj/radio-pwa.git"
+    "url": "git+https://github.com/philip-guorj/breezeradio.git"
   },
   "type": "commonjs",
   "bugs": {
