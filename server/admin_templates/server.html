@@ -1,0 +1,134 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">🖥️ 服务器管理</div>
+
+{% if msg %}
+<div class="{{ 'success-box' if msg_type=='ok' else 'error-box' }}">{{ msg }}</div>
+{% endif %}
+
+<!-- 服务器信息 -->
+<div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="card">
+    <h3>系统信息</h3>
+    <table style="font-size:13px">
+      <tr><td style="color:#666;width:100px">主机名</td><td>{{ info.hostname }}</td></tr>
+      <tr><td style="color:#666">系统</td><td>{{ info.os }}</td></tr>
+      <tr><td style="color:#666">内核</td><td>{{ info.kernel }}</td></tr>
+      <tr><td style="color:#666">运行时间</td><td>{{ info.uptime }}</td></tr>
+      <tr><td style="color:#666">负载</td><td>{{ info.load }}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>资源使用</h3>
+    <table style="font-size:13px">
+      <tr><td style="color:#666;width:100px">CPU</td><td>{{ info.cpu_usage }}%</td></tr>
+      <tr><td style="color:#666">内存</td><td>{{ info.mem_used_fmt }} / {{ info.mem_total_fmt }} ({{ info.mem_pct }}%)</td></tr>
+      <tr><td style="color:#666">磁盘</td><td>{{ info.disk_used_fmt }} / {{ info.disk_total_fmt }} ({{ info.disk_pct }}%)</td></tr>
+      <tr><td style="color:#666">进程数</td><td>{{ info.process_count }}</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- 服务状态 -->
+<div class="card">
+  <h3 style="margin-bottom:12px">服务状态</h3>
+  <table>
+    <thead><tr><th>服务</th><th>状态</th><th>PID</th><th>内存</th><th>运行时间</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for svc in services %}
+    <tr>
+      <td><strong>{{ svc.name }}</strong></td>
+      <td>
+        {% if svc.active %}
+        <span class="badge badge-green">运行中</span>
+        {% else %}
+        <span class="badge badge-red">已停止</span>
+        {% endif %}
+      </td>
+      <td>{{ svc.pid or '-' }}</td>
+      <td>{{ svc.mem or '-' }}</td>
+      <td>{{ svc.uptime or '-' }}</td>
+      <td>
+        <form method="post" style="display:inline">
+          <input type="hidden" name="action" value="restart_service">
+          <input type="hidden" name="service" value="{{ svc.name }}">
+          <button type="submit" class="btn btn-sm btn-primary" onclick="return confirm('确定重启 {{ svc.name }}？')">重启</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- 操作区 -->
+<div class="grid" style="grid-template-columns:1fr 1fr 1fr">
+  <!-- 清理操作 -->
+  <div class="card">
+    <h3 style="margin-bottom:12px">🧹 清理</h3>
+    <form method="post" onsubmit="return confirm('确定执行清理操作？')">
+      <input type="hidden" name="action" value="cleanup_logs">
+      <button type="submit" class="btn btn-sm" style="border:1px solid #ddd;width:100%;margin-bottom:8px">清理旧日志</button>
+    </form>
+    <form method="post" onsubmit="return confirm('确定清理临时文件？')">
+      <input type="hidden" name="action" value="cleanup_tmp">
+      <button type="submit" class="btn btn-sm" style="border:1px solid #ddd;width:100%;margin-bottom:8px">清理临时文件</button>
+    </form>
+    <form method="post" onsubmit="return confirm('确定清理 APT 缓存？')">
+      <input type="hidden" name="action" value="cleanup_apt">
+      <button type="submit" class="btn btn-sm" style="border:1px solid #ddd;width:100%">清理 APT 缓存</button>
+    </form>
+  </div>
+
+  <!-- 服务操作 -->
+  <div class="card">
+    <h3 style="margin-bottom:12px">⚙️ 服务操作</h3>
+    <form method="post" onsubmit="return confirm('确定重启 Nginx？')">
+      <input type="hidden" name="action" value="restart_nginx">
+      <button type="submit" class="btn btn-sm btn-primary" style="width:100%;margin-bottom:8px">重启 Nginx</button>
+    </form>
+    <form method="post" onsubmit="return confirm('确定重启 PostgreSQL？')">
+      <input type="hidden" name="action" value="restart_postgres">
+      <button type="submit" class="btn btn-sm btn-primary" style="width:100%;margin-bottom:8px">重启 PostgreSQL</button>
+    </form>
+    <form method="post" onsubmit="return confirm('确定重启所有 BR 服务？')">
+      <input type="hidden" name="action" value="restart_all_br">
+      <button type="submit" class="btn btn-sm btn-primary" style="width:100%">重启所有 BR 服务</button>
+    </form>
+  </div>
+
+  <!-- 危险操作 -->
+  <div class="card" style="border:2px solid #d93025">
+    <h3 style="margin-bottom:12px;color:#d93025">⚠️ 危险操作</h3>
+    <form method="post" onsubmit="return confirm('确定重启服务器？服务器将短暂不可用。')">
+      <input type="hidden" name="action" value="reboot">
+      <button type="submit" class="btn btn-sm btn-danger" style="width:100%;margin-bottom:8px">重启服务器</button>
+    </form>
+    <form method="post" onsubmit="return confirm('⚠️ 警告：确定关机？服务器将完全停止，需要手动开机！')">
+      <input type="hidden" name="action" value="shutdown">
+      <button type="submit" class="btn btn-sm btn-danger" style="width:100%">关机</button>
+    </form>
+  </div>
+</div>
+
+<!-- 工作日志 -->
+<div class="card" style="margin-top:20px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <h3>📋 工作日志</h3>
+    <form method="get" style="display:flex;gap:8px">
+      <select name="log" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px">
+        {% for log in log_files %}
+        <option value="{{ log }}" {% if log == current_log %}selected{% endif %}>{{ log }}</option>
+        {% endfor %}
+      </select>
+      <select name="lines" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px">
+        <option value="50" {% if lines==50 %}selected{% endif %}>50行</option>
+        <option value="100" {% if lines==100 %}selected{% endif %}>100行</option>
+        <option value="200" {% if lines==200 %}selected{% endif %}>200行</option>
+      </select>
+      <button type="submit" class="btn btn-sm btn-primary">查看</button>
+    </form>
+  </div>
+  <pre style="background:#1e1e1e;color:#d4d4d4;padding:16px;border-radius:8px;font-size:12px;max-height:400px;overflow:auto;font-family:Consolas,'Courier New',monospace">{{ log_content }}</pre>
+</div>
+{% endblock %}

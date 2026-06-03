@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#4b7fb3">
+    <title>电台登记 - 寰宇听风</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            padding-bottom: 40px;
+        }
+
+        /* 顶部导航 */
+        .top-bar {
+            position: sticky; top: 0; z-index: 100;
+            background: rgba(26, 26, 46, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            padding: 12px 16px;
+            display: flex; align-items: center; gap: 12px;
+        }
+        .top-bar a {
+            color: #7eb8e0; text-decoration: none; font-size: 16px;
+            display: flex; align-items: center; gap: 4px;
+        }
+        .top-bar h1 { font-size: 18px; font-weight: 600; color: #fff; }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px 16px;
+        }
+
+        /* 表单卡片 */
+        .form-card {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        .form-card h2 {
+            font-size: 16px;
+            color: #7eb8e0;
+            margin-bottom: 16px;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .form-card h2 .icon { font-size: 20px; }
+
+        /* 表单元素 */
+        .field { margin-bottom: 16px; }
+        .field label {
+            display: block;
+            font-size: 13px;
+            color: #a0b4c8;
+            margin-bottom: 6px;
+        }
+        .field label .required { color: #ff6b6b; margin-left: 2px; }
+        .field label .optional { color: #666; font-size: 11px; }
+
+        .field input, .field select, .field textarea {
+            width: 100%;
+            padding: 10px 14px;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            color: #e0e0e0;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .field input:focus, .field select:focus, .field textarea:focus {
+            border-color: #7eb8e0;
+            background: rgba(255,255,255,0.1);
+        }
+        .field input::placeholder, .field textarea::placeholder {
+            color: rgba(255,255,255,0.3);
+        }
+        .field textarea { resize: vertical; min-height: 80px; }
+        .field select { cursor: pointer; }
+        .field select option { background: #1a1a2e; color: #e0e0e0; }
+
+        .field-hint {
+            font-size: 11px;
+            color: rgba(255,255,255,0.4);
+            margin-top: 4px;
+        }
+
+        .row { display: flex; gap: 12px; }
+        .row .field { flex: 1; }
+
+        /* 按钮 */
+        .btn-submit {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #4b7fb3, #2d6a9f);
+            border: none;
+            border-radius: 12px;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 8px;
+        }
+        .btn-submit:hover { background: linear-gradient(135deg, #5a8fc3, #3a7ab0); transform: translateY(-1px); }
+        .btn-submit:active { transform: translateY(0); }
+        .btn-submit:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* 提示 */
+        .info-box {
+            background: rgba(126, 184, 224, 0.1);
+            border: 1px solid rgba(126, 184, 224, 0.2);
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: #a0c4e0;
+            line-height: 1.6;
+        }
+
+        /* 结果页 */
+        .result-box {
+            display: none;
+            text-align: center;
+            padding: 40px 20px;
+        }
+        .result-box .icon { font-size: 64px; margin-bottom: 16px; }
+        .result-box h2 { font-size: 22px; color: #fff; margin-bottom: 12px; }
+        .result-box p { color: #a0b4c8; line-height: 1.8; margin-bottom: 8px; }
+        .result-box .submission-id {
+            display: inline-block;
+            background: rgba(126, 184, 224, 0.15);
+            border: 1px solid rgba(126, 184, 224, 0.3);
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-family: monospace;
+            font-size: 16px;
+            color: #7eb8e0;
+            margin: 12px 0;
+        }
+        .btn-back {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 12px 32px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            color: #e0e0e0;
+            text-decoration: none;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .btn-back:hover { background: rgba(255,255,255,0.15); }
+
+        /* 错误提示 */
+        .error-msg {
+            display: none;
+            background: rgba(255, 107, 107, 0.1);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            color: #ff8a8a;
+            font-size: 13px;
+        }
+
+        /* URL 验证指示 */
+        .url-status {
+            font-size: 12px;
+            margin-top: 4px;
+            min-height: 18px;
+        }
+        .url-status.checking { color: #ffd700; }
+        .url-status.ok { color: #4caf50; }
+        .url-status.error { color: #ff6b6b; }
+    </style>
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<div class="top-bar">
+    <a href="#" onclick="event.preventDefault(); window.history.back();" style="color:#ff6b6b;">&#8592; 取消</a>
+    <h1>📻 电台登记</h1>
+</div>
+
+<div class="container">
+    <!-- 说明 -->
+    <div class="info-box">
+        感谢您为寰宇听风推荐电台！请填写电台信息，我们将核实后录入数据库。带 <span style="color:#ff6b6b">*</span> 的为必填项。
+    </div>
+
+    <!-- 错误提示 -->
+    <div class="error-msg" id="errorMsg"></div>
+
+    <!-- 登记表单 -->
+    <div id="formSection">
+        <div class="form-card">
+            <h2><span class="icon">📡</span> 电台信息</h2>
+
+            <div class="field">
+                <label>电台名称 <span class="required">*</span></label>
+                <input type="text" id="name" placeholder="例: BBC World Service" maxlength="200" required>
+            </div>
+
+            <div class="field">
+                <label>直播流地址 <span class="required">*</span></label>
+                <input type="url" id="url" placeholder="https://stream.example.com/live.mp3" maxlength="500" required>
+                <div class="url-status" id="urlStatus"></div>
+                <div class="field-hint">可直接播放的音频流 URL（MP3/AAC/OGG 等）</div>
+            </div>
+
+            <div class="field">
+                <label>电台官网 <span class="optional">(选填)</span></label>
+                <input type="url" id="homepage" placeholder="https://www.example.com" maxlength="500">
+            </div>
+
+            <div class="field">
+                <label>电台图标 URL <span class="optional">(选填)</span></label>
+                <input type="url" id="favicon" placeholder="https://www.example.com/logo.png" maxlength="500">
+            </div>
+
+            <div class="row">
+                <div class="field">
+                    <label>国家/地区 <span class="optional">(选填)</span></label>
+                    <select id="countrycode">
+                        <option value="">-- 请选择 --</option>
+                        <option value="CN">中国</option>
+                        <option value="TW">台湾</option>
+                        <option value="HK">香港</option>
+                        <option value="JP">日本</option>
+                        <option value="KR">韩国</option>
+                        <option value="US">美国</option>
+                        <option value="GB">英国</option>
+                        <option value="DE">德国</option>
+                        <option value="FR">法国</option>
+                        <option value="RU">俄罗斯</option>
+                        <option value="ES">西班牙</option>
+                        <option value="PT">葡萄牙</option>
+                        <option value="IT">意大利</option>
+                        <option value="NL">荷兰</option>
+                        <option value="SE">瑞典</option>
+                        <option value="NO">挪威</option>
+                        <option value="DK">丹麦</option>
+                        <option value="FI">芬兰</option>
+                        <option value="PL">波兰</option>
+                        <option value="CZ">捷克</option>
+                        <option value="AT">奥地利</option>
+                        <option value="CH">瑞士</option>
+                        <option value="BE">比利时</option>
+                        <option value="AU">澳大利亚</option>
+                        <option value="NZ">新西兰</option>
+                        <option value="CA">加拿大</option>
+                        <option value="MX">墨西哥</option>
+                        <option value="BR">巴西</option>
+                        <option value="AR">阿根廷</option>
+                        <option value="IN">印度</option>
+                        <option value="TH">泰国</option>
+                        <option value="VN">越南</option>
+                        <option value="ID">印度尼西亚</option>
+                        <option value="MY">马来西亚</option>
+                        <option value="SG">新加坡</option>
+                        <option value="PH">菲律宾</option>
+                        <option value="TR">土耳其</option>
+                        <option value="SA">沙特阿拉伯</option>
+                        <option value="AE">阿联酋</option>
+                        <option value="IL">以色列</option>
+                        <option value="EG">埃及</option>
+                        <option value="ZA">南非</option>
+                        <option value="NG">尼日利亚</option>
+                        <option value="KE">肯尼亚</option>
+                        <option value="OTHER">其他</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>语言 <span class="optional">(选填)</span></label>
+                    <select id="language">
+                        <option value="">-- 请选择 --</option>
+                        <option value="chinese">中文</option>
+                        <option value="english">English</option>
+                        <option value="japanese">日本語</option>
+                        <option value="korean">한국어</option>
+                        <option value="french">Français</option>
+                        <option value="german">Deutsch</option>
+                        <option value="russian">Русский</option>
+                        <option value="spanish">Español</option>
+                        <option value="portuguese">Português</option>
+                        <option value="italian">Italiano</option>
+                        <option value="dutch">Nederlands</option>
+                        <option value="arabic">العربية</option>
+                        <option value="hindi">हिन्दी</option>
+                        <option value="thai">ไทย</option>
+                        <option value="vietnamese">Tiếng Việt</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="field">
+                    <label>编码格式 <span class="optional">(选填)</span></label>
+                    <select id="codec">
+                        <option value="">-- 自动检测 --</option>
+                        <option value="MP3">MP3</option>
+                        <option value="AAC">AAC</option>
+                        <option value="AAC+">AAC+</option>
+                        <option value="OGG">OGG</option>
+                        <option value="FLAC">FLAC</option>
+                        <option value="OPUS">OPUS</option>
+                        <option value="WMA">WMA</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>码率 (kbps) <span class="optional">(选填)</span></label>
+                    <input type="number" id="bitrate" placeholder="128" min="0" max="9999">
+                </div>
+            </div>
+
+            <div class="field">
+                <label>标签 <span class="optional">(选填)</span></label>
+                <input type="text" id="tags" placeholder="news, talk, music, rock, jazz" maxlength="300">
+                <div class="field-hint">多个标签用英文逗号分隔</div>
+            </div>
+        </div>
+
+        <div class="form-card">
+            <h2><span class="icon">🕐</span> 播出时间</h2>
+
+            <div class="field">
+                <label>时区 <span class="optional">(选填)</span></label>
+                <select id="timezone">
+                    <option value="">-- 请选择 --</option>
+                    <option value="Asia/Shanghai">中国标准时间 (UTC+8)</option>
+                    <option value="Asia/Tokyo">日本标准时间 (UTC+9)</option>
+                    <option value="Asia/Seoul">韩国标准时间 (UTC+9)</option>
+                    <option value="Asia/Singapore">新加坡时间 (UTC+8)</option>
+                    <option value="Asia/Kolkata">印度标准时间 (UTC+5:30)</option>
+                    <option value="Asia/Dubai">海湾标准时间 (UTC+4)</option>
+                    <option value="Europe/London">格林威治标准时间 (UTC+0)</option>
+                    <option value="Europe/Paris">中欧时间 (UTC+1)</option>
+                    <option value="Europe/Berlin">中欧时间 (UTC+1)</option>
+                    <option value="Europe/Moscow">莫斯科时间 (UTC+3)</option>
+                    <option value="America/New_York">美国东部时间 (UTC-5)</option>
+                    <option value="America/Chicago">美国中部时间 (UTC-6)</option>
+                    <option value="America/Denver">美国山地时间 (UTC-7)</option>
+                    <option value="America/Los_Angeles">美国太平洋时间 (UTC-8)</option>
+                    <option value="America/Sao_Paulo">巴西时间 (UTC-3)</option>
+                    <option value="Australia/Sydney">澳大利亚东部时间 (UTC+10)</option>
+                    <option value="Pacific/Auckland">新西兰标准时间 (UTC+12)</option>
+                </select>
+                <div class="field-hint">电台所在地的时区，用于计算播出时间</div>
+            </div>
+
+            <div class="row">
+                <div class="field">
+                    <label>开播时间 <span class="optional">(选填)</span></label>
+                    <input type="time" id="broadcastStart">
+                    <div class="field-hint">每日开播时间（当地时区）</div>
+                </div>
+                <div class="field">
+                    <label>下播时间 <span class="optional">(选填)</span></label>
+                    <input type="time" id="broadcastEnd">
+                    <div class="field-hint">每日下播时间（当地时区）</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-card">
+            <h2><span class="icon">📝</span> 补充信息</h2>
+
+            <div class="field">
+                <label>电台简介 <span class="optional">(选填)</span></label>
+                <textarea id="description" placeholder="简单描述一下这个电台的特色、节目内容等..." maxlength="1000"></textarea>
+            </div>
+
+            <div class="row">
+                <div class="field">
+                    <label>您的称呼 <span class="optional">(选填)</span></label>
+                    <input type="text" id="submitterName" placeholder="匿名" maxlength="100">
+                </div>
+                <div class="field">
+                    <label>联系邮箱 <span class="optional">(选填)</span></label>
+                    <input type="email" id="submitterEmail" placeholder="you@example.com" maxlength="200">
+                    <div class="field-hint">仅用于通知审核结果</div>
+                </div>
+            </div>
+        </div>
+
+        <button class="btn-submit" id="submitBtn" onclick="submitForm()">提交登记</button>
+    </div>
+
+    <!-- 成功结果 -->
+    <div class="result-box" id="resultSection">
+        <div class="icon">🎉</div>
+        <h2>提交成功！</h2>
+        <p>感谢您的贡献，电台信息已提交审核。</p>
+        <p>提交编号:</p>
+        <div class="submission-id" id="resultId"></div>
+        <p style="margin-top: 12px; font-size: 13px;">审核通过后将正式收录到寰宇听风数据库中。</p>
+        <a class="btn-back" href="#" onclick="event.preventDefault(); window.history.back();">返回首页</a>
+        <a class="btn-back" href="station-register.html" style="margin-left: 12px;">继续登记</a>
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'https://breezeradio.com.cn/api/v1';
+
+    // URL 输入后自动尝试检测流可用性
+    let urlCheckTimer = null;
+    document.getElementById('url').addEventListener('input', function() {
+        clearTimeout(urlCheckTimer);
+        const url = this.value.trim();
+        const status = document.getElementById('urlStatus');
+        if (!url) { status.textContent = ''; status.className = 'url-status'; return; }
+        if (!url.startsWith('http')) return;
+
+        status.textContent = '⏳ 检测中...';
+        status.className = 'url-status checking';
+        urlCheckTimer = setTimeout(async () => {
+            try {
+                const resp = await fetch(API_BASE + '/stations/check-url?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(8000) });
+                const data = await resp.json();
+                if (data.ok) {
+                    status.textContent = '✅ 流地址可用' + (data.codec ? ' (' + data.codec + (data.bitrate ? ' ' + data.bitrate + 'kbps' : '') + ')' : '');
+                    status.className = 'url-status ok';
+                    // 自动填充 codec 和 bitrate
+                    if (data.codec && !document.getElementById('codec').value) {
+                        document.getElementById('codec').value = data.codec.toUpperCase();
+                    }
+                    if (data.bitrate && !document.getElementById('bitrate').value) {
+                        document.getElementById('bitrate').value = data.bitrate;
+                    }
+                } else {
+                    status.textContent = '⚠️ ' + (data.detail || '无法连接此流地址，请确认 URL 正确');
+                    status.className = 'url-status error';
+                }
+            } catch (e) {
+                status.textContent = '⚠️ 检测超时，请确认 URL 正确后仍可提交';
+                status.className = 'url-status error';
+            }
+        }, 1500);
+    });
+
+    async function submitForm() {
+        const name = document.getElementById('name').value.trim();
+        const url = document.getElementById('url').value.trim();
+
+        if (!name) { showError('请填写电台名称'); return; }
+        if (!url) { showError('请填写直播流地址'); return; }
+        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+            showError('直播流地址必须以 http:// 或 https:// 开头'); return;
+        }
+
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.textContent = '提交中...';
+        hideError();
+
+        const payload = {
+            name: name,
+            url: url,
+            homepage: document.getElementById('homepage').value.trim(),
+            favicon: document.getElementById('favicon').value.trim(),
+            countrycode: document.getElementById('countrycode').value,
+            language: document.getElementById('language').value,
+            codec: document.getElementById('codec').value,
+            bitrate: parseInt(document.getElementById('bitrate').value) || 0,
+            tags: document.getElementById('tags').value.trim(),
+            description: document.getElementById('description').value.trim(),
+            submitter_name: document.getElementById('submitterName').value.trim(),
+            submitter_email: document.getElementById('submitterEmail').value.trim(),
+            timezone: document.getElementById('timezone').value,
+            broadcast_start: document.getElementById('broadcastStart').value,
+            broadcast_end: document.getElementById('broadcastEnd').value,
+        };
+
+        try {
+            const resp = await fetch(API_BASE + '/stations/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await resp.json();
+            if (resp.ok && data.status === 'ok') {
+                // 显示成功
+                document.getElementById('formSection').style.display = 'none';
+                document.getElementById('resultId').textContent = '#' + data.submission_id;
+                document.getElementById('resultSection').style.display = 'block';
+            } else {
+                showError(data.detail || '提交失败，请稍后重试');
+                btn.disabled = false;
+                btn.textContent = '提交登记';
+            }
+        } catch (e) {
+            showError('网络错误: ' + e.message);
+            btn.disabled = false;
+            btn.textContent = '提交登记';
+        }
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('errorMsg');
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+    function hideError() {
+        document.getElementById('errorMsg').style.display = 'none';
+    }
+</script>
+</body>
+</html>

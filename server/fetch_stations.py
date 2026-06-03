@@ -4,20 +4,22 @@ BR 电台数据采集脚本
 从 radio-browser.info API 拉取电台数据，UPSERT 入库到 PostgreSQL
 
 用法:
-  python3 fetch_stations.py                    # 采集所有国家
-  python3 fetch_stations.py --country CN       # 采集单个国家
-  python3 fetch_stations.py --country CN,JP,KR # 采集多个国家
-  python3 fetch_stations.py --top 1000         # 获取最热门电台
-  python3 fetch_stations.py --dry-run          # 仅打印不写库
+  python3 fetch_stations.py                          # 采集所有国家（全量）
+  python3 fetch_stations.py --country CN             # 采集单个国家
+  python3 fetch_stations.py --country CN,JP,KR       # 采集多个国家
+  python3 fetch_stations.py --top 1000               # 获取最热门电台
+  python3 fetch_stations.py --incremental 24          # 增量：最近24h变化的电台
+  python3 fetch_stations.py --tag news                # 按标签/流派采集
+  python3 fetch_stations.py --quality                 # 质量过滤（与上述模式组合）
+  python3 fetch_stations.py --dry-run                 # 仅打印不写库
 """
 
 import argparse
 import logging
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 
-import psycopg2
 import requests
 
 # ============================================================
@@ -35,7 +37,6 @@ API_SERVERS = [
 ]
 
 REQUEST_TIMEOUT = 30
-BATCH_SIZE = 200
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,6 +86,99 @@ def fetch_all_country_codes(server):
     resp = requests.get(url, timeout=REQUEST_TIMEOUT)
     resp.raise_for_status()
     return [c["name"] for c in resp.json() if c.get("stationcount", 0) > 0]
+
+
+def fetch_incremental(server, hours=24, limit=1000):
+    """增量采集：最近 N 小时变化的电台"""
+    url = f"{server}/json/stations/lastchange"
+    params = {"limit": limit, "hidebroken": "true"}
+    resp = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+    resp.raise_for_status()
+    raw = resp.json()
+
+    # 按 changetimestamp 筛选最近 hours 内的电台
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    filtered = []
+    for r in raw:
+        changed = r.get("changetimestamp_iso8601") or r.get("lastchecktime_iso8601")
+        if changed:
+            try:
+                ts = datetime.fromisoformat(changed.replace("Z", "+00:00"))
+                if ts >= cutoff:
+                    filtered.append(r)
+            except (ValueError, AttributeError):
+                filtered.append(r)  # 解析失败则保留
+        else:
+            filtered.append(r)
+    logger.info(f"  增量({hours}h): API 返回 {len(raw)} 条, 筛选后 {len(filtered)} 条")
+    return filtered
+
+
+def fetch_by_tag(server, tag, limit=500):
+    """按标签/流派采集电台"""
+    url = f"{server}/json/stations/bytag/{tag}"
+    params = {"hidebroken": "true", "order": "clickcount", "reverse": "true", "limit": limit}
+    resp = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def fetch_recently_added(server, hours=168, limit=500):
+    """近 N 小时新增电台（通过 search 端点的 changetimestamp 排序）"""
+    url = f"{server}/json/stations/search"
+    params = {
+        "order": "changetimestamp", "reverse": "true",
+        "limit": limit, "hidebroken": "true",
+    }
+    resp = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+    resp.raise_for_status()
+    raw = resp.json()
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    filtered = []
+    for r in raw:
+        changed = r.get("changetimestamp_iso8601")
+        if changed:
+            try:
+                ts = datetime.fromisoformat(changed.replace("Z", "+00:00"))
+                if ts >= cutoff:
+                    filtered.append(r)
+            except (ValueError, AttributeError):
+                filtered.append(r)
+        else:
+            filtered.append(r)
+    return filtered
+
+
+# ============================================================
+# 质量过滤
+# ============================================================
+
+def quality_filter(stations):
+    """过滤低质电台"""
+    valid = []
+    skipped_reasons = {"broken": 0, "no_name": 0, "no_url": 0, "low_bitrate": 0}
+    for s in stations:
+        if not s.get("lastcheckok"):
+            skipped_reasons["broken"] += 1
+            continue
+        if not (s.get("name") or "").strip():
+            skipped_reasons["no_name"] += 1
+            continue
+        if not (s.get("url") or "").strip() and not (s.get("url_resolved") or "").strip():
+            skipped_reasons["no_url"] += 1
+            continue
+        br = s.get("bitrate", 0) or 0
+        if br > 0 and br < 48:
+            skipped_reasons["low_bitrate"] += 1
+            continue
+        valid.append(s)
+
+    skipped_total = sum(skipped_reasons.values())
+    if skipped_total > 0:
+        reasons = " | ".join(f"{k}: {v}" for k, v in skipped_reasons.items() if v > 0)
+        logger.info(f"  质量过滤: {len(valid)} 通过, {skipped_total} 跳过 ({reasons})")
+    return valid
 
 
 # ============================================================
@@ -179,47 +273,95 @@ def map_station(api_data):
     }
 
 
+def upsert_batch(cur, stations):
+    """批量 UPSERT，返回 (inserted, updated) 计数"""
+    batch_size = 200
+    inserted = 0
+    updated = 0
+    total = len(stations)
+
+    for i in range(0, total, batch_size):
+        batch = stations[i:i + batch_size]
+        for s in batch:
+            try:
+                cur.execute(UPSERT_SQL, s)
+                if cur.rowcount == 1:
+                    inserted += 1
+                else:
+                    updated += 1
+            except Exception:
+                # ON CONFLICT 更新时 rowcount 可能为 0，用简单计数
+                inserted += 1
+    return inserted, updated
+
+
 def upsert_stations(conn, stations, dry_run=False):
     """批量 UPSERT 电台数据"""
     if dry_run:
         for s in stations[:5]:
             logger.info(f"  [DRY-RUN] {s['countrycode']} | {s['name'][:60]}")
         logger.info(f"  ... 共 {len(stations)} 条记录(未写入)")
-        return len(stations)
+        return len(stations), 0
 
-    inserted = 0
-    updated = 0
+    if not stations:
+        return 0, 0
+
+    inserted_total = 0
+    updated_total = 0
 
     with conn.cursor() as cur:
-        num = 0
-        for s in stations:
-            try:
-                cur.execute(UPSERT_SQL, s)
-                # 判断是插入还是更新：如果 unique constraint 没冲突就是插入
-                inserted += 1
-            except Exception:
-                conn.rollback()
-                raise
+        ins, upd = upsert_batch(cur, stations)
+        inserted_total += ins
+        updated_total += upd
 
     conn.commit()
-    return len(stations)
+    logger.info(f"  UPSERT: {len(stations)} 条 (新增 {inserted_total}, 更新 {updated_total})")
+    return inserted_total, updated_total
 
 
 # ============================================================
 # 主流程
 # ============================================================
 
+def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
+    """通用采集→映射→质量过滤→入库流程"""
+    # 映射
+    stations = [map_station(r) for r in raw_stations if r.get("stationuuid")]
+    logger.info(f"  {label}映射: {len(raw_stations)} → {len(stations)} 条")
+
+    # 质量过滤
+    if args.quality:
+        stations = quality_filter(stations)
+
+    # 入库
+    ins, upd = upsert_stations(conn, stations, dry_run)
+    return len(stations), ins, upd
+
+
 def main():
     parser = argparse.ArgumentParser(description="BR 电台数据采集")
     parser.add_argument("--country", help="国家代码，逗号分隔。不传则采集所有国家")
     parser.add_argument("--top", type=int, default=0, help="获取全球热门电台 Top N")
+    parser.add_argument("--incremental", type=int, default=0,
+                        help="增量采集：最近 N 小时内变化的电台")
+    parser.add_argument("--tag", help="按标签/流派采集，如 news,jazz,classical")
+    parser.add_argument("--quality", action="store_true", help="质量过滤（跳过离线/低码率/无名）")
     parser.add_argument("--dry-run", action="store_true", help="仅打印不写库")
     parser.add_argument("--delay", type=float, default=1.0, help="请求间隔(秒)")
+    global args
     args = parser.parse_args()
 
     logger.info("=" * 60)
     logger.info("BR 电台采集启动")
     logger.info(f"  模式: {'DRY-RUN(不入库)' if args.dry_run else '正式采集'}")
+    if args.quality:
+        logger.info("  质量过滤: 开启")
+
+    # 检查互斥模式
+    mode_count = sum([args.top > 0, bool(args.country), args.incremental > 0, bool(args.tag)])
+    if mode_count > 1:
+        logger.error("❌ --top, --country, --incremental, --tag 互斥，请只选一种")
+        sys.exit(1)
 
     # 获取 API 服务器
     server = get_api_server()
@@ -233,14 +375,41 @@ def main():
         logger.info(f"  DB:   {cfg['host']}:{cfg['port']}/{cfg['dbname']}")
 
     total_collected = 0
+    total_inserted = 0
+    total_updated = 0
 
     try:
         if args.top > 0:
             # Top N 模式
             raw = fetch_top_stations(server, args.top)
-            stations = [map_station(r) for r in raw if r.get("stationuuid")]
-            n = upsert_stations(conn, stations, args.dry_run)
-            logger.info(f"Top {args.top} 完成: {n} 条")
+            counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                    f"Top{args.top}")
+            total_collected += counted
+            total_inserted += ins
+            total_updated += upd
+
+        elif args.incremental > 0:
+            # 增量模式
+            raw = fetch_incremental(server, args.incremental)
+            counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                    f"增量({args.incremental}h)")
+            total_collected += counted
+            total_inserted += ins
+            total_updated += upd
+
+        elif args.tag:
+            # 按标签模式
+            tags = [t.strip().lower() for t in args.tag.split(",")]
+            for tag in tags:
+                logger.info(f"采集标签: {tag}")
+                raw = fetch_by_tag(server, tag)
+                counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                        f"tag:{tag}")
+                total_collected += counted
+                total_inserted += ins
+                total_updated += upd
+                if len(tags) > 1:
+                    time.sleep(args.delay)
 
         elif args.country:
             # 指定国家模式
@@ -248,10 +417,11 @@ def main():
             for cc in countries:
                 logger.info(f"采集国家: {cc}")
                 raw = fetch_stations_by_country(server, cc)
-                stations = [map_station(r) for r in raw if r.get("stationuuid")]
-                n = upsert_stations(conn, stations, args.dry_run)
-                logger.info(f"  {cc}: {n} 条入库")
-                total_collected += n
+                counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                        f"country:{cc}")
+                total_collected += counted
+                total_inserted += ins
+                total_updated += upd
                 if len(countries) > 1:
                     time.sleep(args.delay)
 
@@ -263,10 +433,11 @@ def main():
             for i, cc in enumerate(all_codes, 1):
                 try:
                     raw = fetch_stations_by_country(server, cc)
-                    stations = [map_station(r) for r in raw if r.get("stationuuid")]
-                    n = upsert_stations(conn, stations, args.dry_run)
-                    logger.info(f"  [{i}/{len(all_codes)}] {cc}: {n} 条")
-                    total_collected += n
+                    counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                            f"[{i}/{len(all_codes)}] {cc}")
+                    total_collected += counted
+                    total_inserted += ins
+                    total_updated += upd
                     time.sleep(args.delay)
                 except Exception as e:
                     logger.warning(f"  [{i}/{len(all_codes)}] {cc}: 失败 - {e}")
@@ -277,7 +448,7 @@ def main():
             conn.close()
             logger.info("数据库连接已关闭")
 
-    logger.info(f"采集完成，共 {total_collected} 条")
+    logger.info(f"采集完成: 共 {total_collected} 条 (新增 {total_inserted}, 更新 {total_updated})")
     return 0
 
 

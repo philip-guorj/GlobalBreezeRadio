@@ -303,48 +303,134 @@ function showCachePicker(event, index, fromFavorites) {
     const oldOverlay = document.querySelector('.cache-picker-overlay');
     if (oldOverlay) oldOverlay.remove();
 
+    // 时长选项数据
+    const durOpts = [
+        { ms: 60000,  key: 'dur1',  dk: 'dur1Desc' },
+        { ms: 300000, key: 'dur5',  dk: 'dur5Desc' },
+        { ms: 600000, key: 'dur10', dk: 'dur10Desc' },
+        { ms: 1800000,key: 'dur30', dk: 'dur30Desc' },
+        { ms: 3600000,key: 'dur60', dk: 'dur60Desc' },
+    ];
+    var selectedDuration = durOpts[0].ms; // 默认 1 分钟
+
+    const t = window.t || function(k) { return k; };
+
     const overlay = document.createElement('div');
     overlay.className = 'cache-picker-overlay';
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
-    overlay.innerHTML = `
-        <div class="cache-picker">
-            <h3>${window.t('downloadingPrefix')}${sName}${window.t('downloadingSuffix')}</h3>
-            <div style="color:#999;font-size:12px;margin-bottom:8px;">${window.t('selectDuration')}</div>
-            <div class="cache-options">
-                <div class="cache-option" data-duration="60000">
-                    ${window.t('dur1')}
-                    <div class="desc">${window.t('dur1Desc')}</div>
-                </div>
-                <div class="cache-option" data-duration="900000">
-                    ${window.t('dur15')}
-                    <div class="desc">${window.t('dur15Desc')}</div>
-                </div>
-                <div class="cache-option" data-duration="1800000">
-                    ${window.t('dur30')}
-                    <div class="desc">${window.t('dur30Desc')}</div>
-                </div>
-                <div class="cache-option" data-duration="3600000">
-                    ${window.t('dur1h')}
-                    <div class="desc">${window.t('dur1hDesc')}</div>
-                </div>
-            </div>
-            <button class="cache-confirm-btn">${window.t('startDownload')}</button>
-            <button class="cache-cancel-btn">${window.t('cancel')}</button>
-        </div>
-    `;
+
+    // 构建轮盘选项 HTML（机械翻转数字风格）
+    var itemsHtml = '';
+    durOpts.forEach(function(o, i) {
+        var label = t(o.key);                      // "1 分钟" / "5 分钟" / "1 小时"
+        var num = label.match(/\d+/)[0] || label;  // 提取纯数字
+        var unit = label.replace(num, '').trim();   // 剩余单位
+        itemsHtml += '<div class="wheel-item" data-duration="' + o.ms + '">'
+            + '<span class="wheel-number">' + num + '</span>'
+            + '<span class="wheel-unit">' + unit + '</span>'
+            + '</div>';
+    });
+
+    overlay.innerHTML = '\
+        <div class="cache-picker">\
+            <h3>' + t('selectDuration') + '</h3>\
+            <button class="wheel-arrow wheel-arrow-up">▲</button>\
+            <div class="wheel-viewport">\
+                <div class="wheel-overlay-top"></div>\
+                <div class="wheel-overlay-bottom"></div>\
+                <div class="wheel-track">' + itemsHtml + '</div>\
+            </div>\
+            <button class="wheel-arrow wheel-arrow-down">▼</button>\
+            <button class="cache-confirm-btn">' + t('startDownload') + '</button>\
+            <button class="cache-cancel-btn">' + t('cancel') + '</button>\
+        </div>\
+    ';
     document.body.appendChild(overlay);
 
-    var selectedDuration = 900000;  // 默认 15 分钟
+    // === 滚轮选择逻辑 ===
+    var viewport = overlay.querySelector('.wheel-viewport');
+    var track = overlay.querySelector('.wheel-track');
+    var items = overlay.querySelectorAll('.wheel-item');
 
-    overlay.querySelectorAll('.cache-option').forEach(function(el) {
-        el.onclick = function() {
-            overlay.querySelectorAll('.cache-option').forEach(function(o) { o.classList.remove('selected'); });
-            el.classList.add('selected');
-            selectedDuration = parseInt(el.dataset.duration);
-        };
+    function getItemCenter(el) {
+        return el.offsetTop + el.offsetHeight / 2;
+    }
+
+    function selectFromScroll(forceCenter) {
+        var vpCenter = viewport.scrollTop + viewport.clientHeight / 2;
+        var best = items[0];
+        var bestDist = Infinity;
+        items.forEach(function(el) {
+            var d = Math.abs(getItemCenter(el) - vpCenter);
+            if (d < bestDist) { bestDist = d; best = el; }
+        });
+        items.forEach(function(el) { el.classList.remove('center'); });
+        best.classList.add('center');
+        selectedDuration = parseInt(best.dataset.duration);
+
+        // 如果指定 forceCenter，平滑滚动到选中项居中
+        if (forceCenter) {
+            var targetScroll = best.offsetTop + best.offsetHeight/2 - viewport.clientHeight/2;
+            // 限制不超出边界
+            targetScroll = Math.max(0, Math.min(targetScroll, viewport.scrollHeight - viewport.clientHeight));
+            viewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
+        }
+    }
+
+    // 点击选项 = 滚动居中并选中
+    items.forEach(function(el) {
+        el.onclick = function() { selectFromScroll(true); };
     });
-    // 默认选中第一个时长
-    overlay.querySelector('.cache-option').classList.add('selected');
+
+    // 滚动时实时更新选中
+    var scrollTimer = null;
+    viewport.addEventListener('scroll', function() {
+        if (scrollTimer) clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(function() { selectFromScroll(false); }, 30);
+    });
+
+    // 初始选中 5 分钟（索引 1）
+    setTimeout(function() {
+        items.forEach(function(el) { el.classList.remove('center'); });
+        items[1].classList.add('center');
+        selectedDuration = parseInt(items[1].dataset.duration);
+        scrollToIdx(1);
+    }, 50);
+
+    // === 上下箭头切换 ===
+    function getCurrentIdx() {
+        var vpCenter = viewport.scrollTop + viewport.clientHeight / 2;
+        var bestIdx = 0, bestDist = Infinity;
+        items.forEach(function(el, i) {
+            var d = Math.abs((el.offsetTop + el.offsetHeight / 2) - vpCenter);
+            if (d < bestDist) { bestDist = d; bestIdx = i; }
+        });
+        return bestIdx;
+    }
+    function scrollToIdx(idx) {
+        if (idx < 0 || idx >= items.length) return;
+        var el = items[idx];
+        var target = el.offsetTop + el.offsetHeight / 2 - viewport.clientHeight / 2;
+        target = Math.max(0, Math.min(target, viewport.scrollHeight - viewport.clientHeight));
+        viewport.scrollTo({ top: target, behavior: 'smooth' });
+    }
+    overlay.querySelector('.wheel-arrow-up').onclick = function(e) {
+        e.stopPropagation();
+        var cur = getCurrentIdx();
+        if (cur > 0) scrollToIdx(cur - 1);
+    };
+    overlay.querySelector('.wheel-arrow-down').onclick = function(e) {
+        e.stopPropagation();
+        var cur = getCurrentIdx();
+        if (cur < items.length - 1) scrollToIdx(cur + 1);
+    };
+    // 键盘方向键支持
+    viewport.addEventListener('keydown', function(e) {
+        var cur = getCurrentIdx();
+        if (e.key === 'ArrowUp' && cur > 0) { e.preventDefault(); scrollToIdx(cur - 1); }
+        else if (e.key === 'ArrowDown' && cur < items.length - 1) { e.preventDefault(); scrollToIdx(cur + 1); }
+    });
+    viewport.setAttribute('tabindex', '0');
 
     overlay.querySelector('.cache-confirm-btn').onclick = function() {
         // 立即显示下载标识，不等 startCaching 初始化
@@ -365,7 +451,7 @@ function showCachePicker(event, index, fromFavorites) {
         overlay.remove();
         startCaching(station, index, selectedDuration, fromFavorites);
     };
-    overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
+    overlay.querySelector('.cache-cancel-btn').onclick = function() { overlay.remove(); };
 }
 
 // fromFavorites: 可选，true 表示从收藏列表调用，删除/刷新后需刷新收藏列表而非主列表
@@ -497,6 +583,9 @@ function showCacheManager() {
                 var cacheDate = new Date(entry.cachedAt || 0);
                 var dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0');
                 var range = formatCacheRange(entry);
+                var _cp = getCachePlayer();
+                var _isPlaying = _cp && _cp._currentCacheId === entry.stationId && !_cp.paused;
+                var playIcon = _isPlaying ? '⏸' : '▶';
                 completedHtml += '<div class="cache-manager-item">'
                     + '<div class="cm-icon">📦</div>'
                     + '<div class="cm-info">'
@@ -504,8 +593,7 @@ function showCacheManager() {
                     + '<div class="cm-meta">' + dateStr + ' · ' + sizeMb + ' MB' + (range ? ' · ' + range : '') + '</div>'
                     + '</div>'
                     + '<div class="cm-actions">'
-                    + '<button class="cm-action-btn" data-action="play" data-idx="' + idx + '">▶</button>'
-                    + '<button class="cm-action-btn" data-action="pause" data-idx="' + idx + '">⏸</button>'
+                    + '<button class="cm-action-btn" data-action="toggle" data-idx="' + idx + '">' + playIcon + '</button>'
                     + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">🗑</button>'
                     + '</div>'
                     + '</div>';
@@ -612,14 +700,22 @@ function handleCacheManagerAction(action, idx, overlay) {
         bitrate: entry.bitrate
     };
 
-    if (action === 'play') {
-        overlay.remove();
-        playCacheStation(station, true);
-    } else if (action === 'pause') {
+    if (action === 'toggle') {
         var cp = getCachePlayer();
         if (cp && cp._currentCacheId === entry.stationId && !cp.paused) {
+            // 正在播放 → 暂停，更新按钮图标
             cp.pause();
             showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || ''));
+            var btns = overlay.querySelectorAll('.cm-action-btn[data-action="toggle"]');
+            btns.forEach(function(b) {
+                if (parseInt(b.dataset.idx) === idx) {
+                    b.textContent = '▶';
+                }
+            });
+        } else {
+            // 未播放或不同电台 → 关闭面板开始播放
+            overlay.remove();
+            playCacheStation(station, true);
         }
     } else if (action === 'delete') {
         confirmDeleteCache(station, async function() {
@@ -749,6 +845,9 @@ async function startCaching(station, index, durationMs, fromFavorites) {
             const saved = await saveAudioToCache(station, blob, durationMs);
             if (!saved) throw new Error(window.t('saveFailed'));
         }
+
+        // 下载完成，进度设为 100
+        updateCacheProgress(index, 100, fromFavorites);
 
         clearTimeout(timeoutId);
         delete cachingStations[id];
@@ -1058,6 +1157,8 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             }
             return;
         }
+        // HLS 下载完成，进度设为 100
+        updateCacheProgressHLS(index, 100, chunks.length, Math.ceil(durationMs / 10000), fromFavorites);
     }
 
     delete cachingStations[id];
@@ -1168,11 +1269,14 @@ async function getCachedAudioUrl(station) {
             return null;
         }
         var lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:10'];
+        var segUrls = [];
         info.segments.forEach(function(seg, i) {
             var segUrl = URL.createObjectURL(seg);
+            segUrls.push(segUrl);
             lines.push('#EXTINF:3.0,');
             lines.push(segUrl);
         });
+        window[urlKey + '_segs'] = segUrls;
         lines.push('#EXT-X-ENDLIST');
         var m3u8Blob = new Blob([lines.join('\n')], { type: 'application/vnd.apple.mpegurl' });
         var url = URL.createObjectURL(m3u8Blob);
@@ -1198,8 +1302,8 @@ async function getPlaybackUrl(station) {
     if (!url) return '';
     
     // 离线时才使用缓存
-    if (platform === 'web' && window.getCachedUrl && !navigator.onLine) {
-        const cachedUrl = await window.getCachedUrl(station);
+    if (platform === 'web' && window.getCachedAudioUrl && !navigator.onLine) {
+        const cachedUrl = await window.getCachedAudioUrl(station);
         if (cachedUrl) return cachedUrl;
     }
     
@@ -1227,13 +1331,16 @@ function toggleCacheManager() {
         for (const entry of entries) {
             const range = formatCacheRange(entry);
             const sizeMb = (entry.size / 1024 / 1024).toFixed(1);
+            const _cp = getCachePlayer();
+            const _isPlaying = _cp && _cp._currentCacheId === entry.stationId && !_cp.paused;
+            const playIcon = _isPlaying ? '⏸' : '▶';
             itemsHtml += `
                 <div class="cached-item">
                     <span class="cached-name">${entry.name}</span>
                     <span class="cached-expiry" title="${window.t('downloadingTimeRange')}">
                         ${range} · ${sizeMb}MB
                     </span>
-                    <button class="cached-play-btn" data-sid="${entry.stationId}" title="${window.t('playBtn')}">▶</button>
+                    <button class="cached-play-btn" data-sid="${entry.stationId}" title="${window.t('playBtn')}">${playIcon}</button>
                     <button class="cached-save-btn" data-sid="${entry.stationId}" title="${window.t('exportFile')}">⬇</button>
                     <button class="cached-delete-btn" data-sid="${entry.stationId}" title="${window.t('deleteBtn')}">✕</button>
                 </div>
@@ -1265,7 +1372,10 @@ function toggleCacheManager() {
                 url: entry.url,
                 url_resolved: entry.url_resolved
             };
-            playCacheStation(station);
+            await playCacheStation(station);
+            // 更新按钮图标
+            var _cp = getCachePlayer();
+            btn.textContent = (_cp && _cp._currentCacheId === sid && !_cp.paused) ? '⏸' : '▶';
         };
     });
     // 导出文件按钮
@@ -1353,6 +1463,17 @@ async function playCacheStation(station, forceRestart) {
         }
         if (player._currentBlobUrl) {
             URL.revokeObjectURL(player._currentBlobUrl);
+        }
+        // 清除缓存的 Blob URL key，强制 getCachedAudioUrl 重建全新 URL
+        const hlsOldId = player._currentCacheId;
+        if (hlsOldId) {
+            const hlsOldKey = '_br_blob_' + hlsOldId;
+            if (window[hlsOldKey + '_segs']) {
+                window[hlsOldKey + '_segs'].forEach(function(u) { URL.revokeObjectURL(u); });
+                delete window[hlsOldKey + '_segs'];
+            }
+            delete window[hlsOldKey];
+            delete window[hlsOldKey + '_hls'];
         }
         player._currentCacheId = id;
 
@@ -1449,6 +1570,11 @@ function stopCachePlayer() {
         URL.revokeObjectURL(player._currentBlobUrl);
         player._currentBlobUrl = null;
     }
+    // 清除 blob URL 缓存，防止下次播放返回已 revoke 的 URL
+    if (player._currentCacheId) {
+        delete window['_br_blob_' + player._currentCacheId];
+        delete window['_br_blob_' + player._currentCacheId + '_hls'];
+    }
     player._currentCacheId = null;
     player.src = '';
 }
@@ -1472,6 +1598,6 @@ window.deleteCache = deleteCache;
 window.saveAudioToCache = saveAudioToCache;
 window.playCacheStation = playCacheStation;
 window.stopCachePlayer = stopCachePlayer;
-window.triggerTranscription = triggerTranscription;
+// window.triggerTranscription = triggerTranscription;  // 已移除 (v3.3.0 sherpa-onnx)
 
 console.log('[cache-system.js] 已加载');

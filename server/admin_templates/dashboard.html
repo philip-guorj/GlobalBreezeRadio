@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">📊 仪表盘</div>
+
+<div class="grid">
+  <div class="card"><h3>用户总数</h3><div class="value">{{ db.user_count|default('-') }}</div></div>
+  <div class="card"><h3>电台总数</h3><div class="value">{{ db.station_count|default('-') }}</div></div>
+  <div class="card"><h3>收听记录</h3><div class="value">{{ db.history_count|default('-') }}</div></div>
+  <div class="card"><h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d|default('-') }}</div></div>
+  <div class="card"><h3>收藏数</h3><div class="value">{{ db.fav_count|default('-') }}</div></div>
+  <div class="card"><h3>数据库大小</h3><div class="value" style="font-size:20px">{{ db.db_size|fmt_bytes }}</div></div>
+</div>
+
+<h3 style="margin-bottom:12px;color:#555">🖥️ 服务器</h3>
+<div class="grid">
+  <div class="card">
+    <h3>CPU 使用率</h3>
+    <div class="value" style="font-size:22px">{{ svr.cpu_usage|default('-') }}%</div>
+    <div class="progress-bar"><div class="fill {{ svr.cpu_usage|pct_color }}" style="width:{{ svr.cpu_usage|default(0) }}%"></div></div>
+  </div>
+  <div class="card">
+    <h3>内存</h3>
+    <div class="value" style="font-size:14px">{{ svr.mem_used|fmt_bytes }} / {{ svr.mem_total|fmt_bytes }}</div>
+    <div class="value" style="font-size:22px">{{ svr.mem_pct|default('-') }}%</div>
+    <div class="progress-bar"><div class="fill {{ svr.mem_pct|pct_color }}" style="width:{{ svr.mem_pct|default(0) }}%"></div></div>
+  </div>
+  <div class="card">
+    <h3>磁盘</h3>
+    <div class="value" style="font-size:14px">{{ svr.disk_used|fmt_bytes }} / {{ svr.disk_total|fmt_bytes }}</div>
+    <div class="value" style="font-size:22px">{{ svr.disk_pct|default('-') }}%</div>
+    <div class="progress-bar"><div class="fill {{ svr.disk_pct|pct_color }}" style="width:{{ svr.disk_pct|default(0) }}%"></div></div>
+  </div>
+  <div class="card">
+    <h3>运行时间</h3>
+    <div class="value" style="font-size:18px">{{ svr.uptime|default('-') }}</div>
+  </div>
+  <div class="card">
+    <h3>负载</h3>
+    <div class="value" style="font-size:16px">{{ svr.load_avg|default(['-']) | join(' / ') }}</div>
+  </div>
+</div>
+{% endblock %}

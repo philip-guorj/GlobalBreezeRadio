@@ -13,7 +13,7 @@ import android.util.Log;
  */
 public class AudioInterface {
     private static final String TAG = "AudioInterface";
-    private static final String PROXY_URL = "http://43.156.131.60:3000/proxy/audio?url=";
+    private static final String PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url=";
     private static final String RENDER_PROXY_URL = "https://radio-proxy-oozf.onrender.com/proxy/audio?url=";
 
     private final Context context;
@@ -69,7 +69,6 @@ public class AudioInterface {
             // 🔍 检测是否已经是代理 URL（JS 侧 StreamRouter 可能已嵌入代理地址）
             // 避免双重代理：已经走代理的 URL 直接返回，不再次包装
             if (realUrl.contains("breezeradio.com.cn/proxy")
-                    || realUrl.contains("43.156.131.60:3000/proxy")
                     || realUrl.contains("radio-proxy-oozf.onrender.com/proxy")) {
                 Log.d(TAG, "⚠️ 已是代理URL(direct包装)，直接使用: " + realUrl);
                 return realUrl;
@@ -117,11 +116,6 @@ public class AudioInterface {
         }
 
         // ====== 自动路由（向后兼容） ======
-        if (url.contains("43.156.131.60:3000/proxy")) {
-            Log.d(TAG, "已是代理URL，直接使用: " + url);
-            return url;
-        }
-
         if (needProxy(url)) {
             try {
                 String encoded = java.net.URLEncoder.encode(url, "UTF-8");

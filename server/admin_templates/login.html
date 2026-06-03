@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BR Admin 登录</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;background:linear-gradient(135deg,#1a237e,#3949ab)}
+.login-card{background:#fff;padding:40px;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.2);width:360px}
+.login-card h2{text-align:center;margin-bottom:8px;color:#1a237e}
+.login-card p.sub{text-align:center;color:#888;font-size:13px;margin-bottom:24px}
+.login-card label{display:block;font-size:13px;color:#666;margin-bottom:4px;margin-top:16px}
+.login-card input{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px}
+.login-card input:focus{outline:none;border-color:#1a73e8;box-shadow:0 0 0 3px rgba(26,115,232,.1)}
+.login-card button{width:100%;margin-top:24px;padding:12px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:15px;cursor:pointer}
+.login-card button:hover{background:#1557b0}
+.login-card .error{color:#d93025;font-size:13px;text-align:center;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="login-card">
+  <h2>BR 管理后台</h2>
+  <p class="sub">admin.globalbreezeradio.com</p>
+  <form method="post" action="/admin/login">
+    <label>用户名</label>
+    <input type="text" name="username" required autofocus>
+    <label>密码</label>
+    <input type="password" name="password" required>
+    <button type="submit">登录</button>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  </form>
+</div>
+</body>
+</html>

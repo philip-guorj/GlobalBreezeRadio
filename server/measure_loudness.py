@@ -66,6 +66,39 @@ def check_ffmpeg():
 # 数据库操作
 # ============================================================
 
+def get_rotate_stations(pct=5):
+    """获取已测量活跃电台的随机样本用于轮换检测
+
+    Args:
+        pct: 百分比 (0-100)，如 5 表示取 5%
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 先获取总数
+            cur.execute("""
+                SELECT COUNT(*) FROM stations
+                WHERE loudness_db IS NOT NULL
+                  AND is_active = TRUE
+            """)
+            total = cur.fetchone()["count"]
+            if total == 0:
+                return [], 0
+
+            count = max(1, round(total * pct / 100))
+            cur.execute("""
+                SELECT id, url, url_resolved FROM stations
+                WHERE loudness_db IS NOT NULL
+                  AND is_active = TRUE
+                ORDER BY RANDOM()
+                LIMIT %s
+            """, (count,))
+            rows = cur.fetchall()
+            return rows, total
+    finally:
+        conn.close()
+
+
 def get_stations(limit=None, skip_measured=False, smart=False):
     """获取待检测的电台列表
 
@@ -264,6 +297,8 @@ def main():
     parser.add_argument("--skip-measured", action="store_true", help="跳过已有响度数据的")
     parser.add_argument("--smart", action="store_true",
                         help="智能筛选：英语点击量前500 + 其它语种前100")
+    parser.add_argument("--rotate-pct", type=float, default=0,
+                        help="对已有数据的活跃电台按百分比随机轮换检测 (0-100)")
     parser.add_argument("--dry-run", action="store_true", help="仅测试不写库")
     args = parser.parse_args()
 
@@ -282,7 +317,20 @@ def main():
         skip_measured=args.skip_measured,
         smart=args.smart,
     )
-    logger.info(f"  待检测: {len(stations)} 条")
+
+    # 如果有 --rotate-pct，额外获取已测量电台的随机样本
+    rotate_stations = []
+    rotate_total = 0
+    if args.rotate_pct > 0:
+        rotate_stations, rotate_total = get_rotate_stations(pct=args.rotate_pct)
+        if rotate_stations:
+            existing_ids = {s["id"] for s in stations}
+            for s in rotate_stations:
+                if s["id"] not in existing_ids:
+                    stations.append(s)
+            logger.info(f"  轮换检测: {len(rotate_stations)}/{rotate_total} ({args.rotate_pct}%)")
+
+    logger.info(f"  待检测总计: {len(stations)} 条")
 
     if not stations:
         logger.info("无数据，退出")

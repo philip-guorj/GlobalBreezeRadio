@@ -20,15 +20,15 @@ const translations = {
         loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
-        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '我的',
+        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '收藏', prefSort: '推荐',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
         viewToggle: '视图', noMoreStations: '未找到更多相关电台',
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
         playCached: '▶ 播放下载版本', refreshCache: '🔄 重新下载', deleteCache: '🗑 删除下载',
         noCache: '📭 暂无下载的音频片段', noCacheHint: '点击电台卡片上的 💾 按钮开始下载',
         segments: '段', cached: '已下载',
-        dur1: '1 分钟', dur15: '15 分钟', dur30: '30 分钟', dur1h: '1 小时',
-        dur1Desc: '约 <1 MB', dur15Desc: '约 8-15 MB', dur30Desc: '约 15-30 MB', dur1hDesc: '约 30-60 MB',
+        dur1: '1 分钟', dur5: '5 分钟', dur10: '10 分钟', dur30: '30 分钟', dur60: '60 分钟',
+        dur1Desc: '<1 MB', dur5Desc: '~3 MB', dur10Desc: '~6 MB', dur30Desc: '~15 MB', dur60Desc: '~30 MB',
         mb: 'MB',
         unknownStation: '未知电台',
         confirmDeletePrefix: '确定要删除「',
@@ -53,7 +53,7 @@ const translations = {
         reDownload: '🔄 重新下载',
         reDownloadDesc: '重新下载此电台',
         deleteDownload: '🗑 删除下载',
-        cacheManager: '音频 💾',
+        cacheManager: '下载',
         cacheManagerSub: '共 {0} 个已下载音频',
         playBtn: '▶ 播放',
         cacheNotFound: '⚠️ 未找到该缓存',
@@ -103,8 +103,9 @@ const translations = {
         resumeBtn: '恢复播放',
         progressPct: '{0}%',
         noActiveDownloads: '暂无正在下载的任务',
-        helpTitle: '使用帮助',
-        helpPlay: '点击电台即可播放，再次点击暂停；双击顶部页面回到顶端',
+        helpTitle: '帮助',
+        helpPlay: '点击电台即可播放，再次点击暂停',
+        helpDoubleTap: '双击页面顶部，列表滚动回到顶端',
         helpFavorite: '点击⭐可收藏和取消收藏；长按收藏栏上的电台可取消收藏',
         helpSearch: '支持按名称、国家、语言、类型等模糊搜索电台',
         helpCache: '点击 💾 可将电台缓存到本地离线收听',
@@ -119,6 +120,8 @@ const translations = {
         settingsAISearchDesc: 'AI智能搜索电台（免费10次）',
         settingsAISearchFree: '剩余 {0} 次免费',
         settingsAISearchOff: '已切换为模糊搜索',
+        settingsAutoPlay: '自动播放',
+        settingsAutoPlayDesc: '启动时自动播放电台（老用户播最常听的）',
         settingsClose: '关闭',
         vipRequired: '需要 VIP 会员',
         buyVip: '开通会员',
@@ -126,13 +129,121 @@ const translations = {
         settingsAbout: '关于',
         settingsHelpDesc: '功能介绍和使用说明',
         settingsApkDesc: '下载 Android App，随时随地收听',
-        aboutTitle: '关于寰宇听风',
+        aboutTitle: '关于',
         aboutDesc: '寰宇听风 (BreezeRadio) 是一款全球网络电台收听工具，让你随时随地聆听世界的声音。',
         aboutVersion: '版本 {0}',
         aboutDownloadApk: '📲 下载安卓 App',
         aboutFeedback: '意见反馈',
         aboutFeedbackDesc: '如有问题或建议，欢迎联系我们',
-        aboutEmail: '📧 philip.guorj@gmail.com'
+        aboutEmail: '📧 feedback@globalbreezeradio.com',
+        // === Login / Auth ===
+        authSubtitle: '倾听世界',
+        authFeatGlobal: '全球电台',
+        authFeatGlobalDesc: '覆盖 30+ 国家、50+ 语种，4万多个电台',
+        authFeatOffline: '离线缓存',
+        authFeatOfflineDesc: '下载电台到本地，无网也能畅听',
+        authFeatVolStab: '音量稳定',
+        authFeatVolStabDesc: '自动平衡不同电台音量差异，听感更舒适',
+        authFeatRecommend: '智能推荐',
+        authFeatRecommendDesc: '根据收听习惯，发现你喜欢的电台',
+        authHowTo: '如何开始',
+        authStepName: '填写昵称',
+        authStepEmail: '输入邮箱',
+        authStepDone: '开始畅听',
+        authNameLabel: '你的昵称',
+        authNamePlaceholder: '给自己取一个喜欢的名字',
+        authEmailLabel: '邮箱地址',
+        authEmailPlaceholder: '用于同步收藏夹',
+        authStart: '开始畅听',
+        authSkip: '跳过，先听听看',
+        authLoggingIn: '登录中...',
+        authSuccess: '登录成功！',
+        authSuccessMsg: '欢迎 {0}！收藏夹已同步',
+        settingsError: '错误',
+        // === Settings Account ===
+        settingsAccount: '账号',
+        settingsAccountLogin: '登录',
+        settingsAccountDesc: '登录后可同步收藏夹',
+        settingsAccountLoggedIn: '已登录',
+        settingsAccountLogout: '退出登录',
+        settingsAccountDelete: '删除账号',
+        settingsAccountDeleteConfirm: '确定删除账号？所有数据将被清除',
+        settingsNoAccount: '无账号登录',
+        settingsAccountEmail: '邮箱',
+        settingsAccountNickname: '昵称',
+        settingsAccountFirstLogin: '首次登录',
+        settingsAccountLastLogin: '上次登录',
+        settingsNicknameEdit: '修改',
+        settingsNicknameSave: '保存',
+        settingsNicknameCancel: '取消',
+        settingsNicknamePlaceholder: '输入新昵称',
+        settingsNicknameSaved: '昵称已更新',
+        settingsNicknameSaveError: '更新失败',
+        settingsAILocalModel: '本地模型',
+        settingsAILocalModelDesc: '使用自有 API 进行 AI 搜索',
+        settingsAILocalEndpoint: 'API 地址',
+        settingsAILocalEndpointPlaceholder: 'https://api.openai.com/v1',
+        settingsAILocalKey: 'API Key',
+        settingsAILocalKeyPlaceholder: 'sk-...',
+        settingsAILocalVerify: '验证',
+        settingsAILocalVerifying: '验证中...',
+        settingsAILocalVerified: '验证通过 ✓',
+        settingsAILocalFailed: '验证失败，请检查配置',
+        settingsLoginRequired: '请先登录',
+        authLoggedInAs: '当前登录账号',
+        authSyncDesc: '收藏列表已同步至云端，更换设备登录后自动恢复',
+        // === Sync Mode ===
+        settingsSyncModeTitle: '同步模式',
+        settingsSyncModeUpload: '☁️ 上传至云端',
+        settingsSyncModeUploadDesc: '本地收藏覆盖云端',
+        settingsSyncModeDownload: '💻 下载至本地',
+        settingsSyncModeDownloadDesc: '云端收藏合并到本地',
+        settingsSyncModeBoth: '🔄 双向合并',
+        settingsSyncModeBothDesc: '上传本地后下载合并，双向同步',
+        settingsSyncFav: '同步收藏',
+        settingsSyncFavProgress: '同步中...',
+        settingsSyncFavUpload: '正在上传收藏夹...',
+        settingsSyncFavUploaded: '已上传 {0} 个',
+        settingsSyncFavMerged: '合并了 {0} 个',
+        settingsSyncFavUpToDate: '已是最新',
+        settingsSyncFavError: '同步失败，请稍后重试',
+        // === Welcome Page ===
+        welcomeBack: '欢迎回来，{0}',
+        welcomeAutoEnter: '自动进入',
+        // === My Listening ===
+        historyTitle: '常听电台',
+        historySubtitle: '累计收听最多的电台',
+        historyNoData: '暂无收听记录',
+        historyLoading: '加载中...',
+        historyLoadError: '加载失败',
+        historyTotalDuration: '累计收听 {0}',
+        // === Recommend ===
+        recommendTitle: '为你推荐',
+        recommendNearby: '附近热门',
+        recommendPersonal: '猜你喜欢',
+        // === Station Register ===
+        stationRegister: '电台登记',
+        stationRegisterTitle: '电台登记',
+        // === About Description ===
+        aboutDescFull: '寰宇听风是一款简单易用的全球网络广播收听应用，让您随时随地聆听世界的声音。',
+        aboutFeaturesTitle: '🌍 主要功能',
+        aboutFeature1: '全球电台：收录全球50+国家、15+种语言，4万多个在线电台',
+        aboutFeature2: '高清音质：支持 HLS 和 MP3 流媒体协议',
+        aboutFeature3: '后台播放：支持锁屏播放和通知栏控制',
+        aboutFeature4: '收藏管理：一键收藏喜爱的电台',
+        aboutFeature5: '音量稳定：智能音量均衡技术',
+        aboutFeature6: '自动增益控制（AGC）：智能调节音量，保护听力',
+        aboutFeature7: '多语言搜索：按语言/地区筛选电台',
+        aboutUITitle: '🎨 界面特点',
+        aboutUI1: 'Material Design 风格界面，简洁直观',
+        aboutUI2: '深蓝色主题，夜间使用更舒适',
+        aboutUI3: '支持中英文双语界面',
+        aboutUI4: '离线缓存：服务器失联时自动使用内置电台',
+        aboutReliabilityTitle: '🛡 可靠性',
+        aboutReliability1: '服务器健康监测：自动检测服务器状态',
+        aboutReliability2: '离线壳缓存：Service Worker 缓存应用界面',
+        aboutReliability3: '智能降级：服务器不可用时自动切换至浏览器语言检测',
+        // 以下为已移除的 Schedule / EPG 相关键值
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'HEAR THE WORLD: ',
@@ -145,15 +256,15 @@ const translations = {
         loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
-        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'My',
+        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'Fav', prefSort: 'Suggestion',
         resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
         viewToggle: 'View', noMoreStations: 'No more related stations found',
         download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
         playCached: '▶ Play Cached', refreshCache: '🔄 Refresh', deleteCache: '🗑 Delete',
         noCache: '📭 No cached audio', noCacheHint: 'Click 💾 on station card to download',
         segments: 'seg', cached: 'Cached',
-        dur1: '1 min', dur15: '15 min', dur30: '30 min', dur1h: '1 hour',
-        dur1Desc: '<1 MB', dur15Desc: '~8-15 MB', dur30Desc: '~15-30 MB', dur1hDesc: '~30-60 MB',
+        dur1: '1 min', dur5: '5 min', dur10: '10 min', dur30: '30 min', dur60: '60 min',
+        dur1Desc: '<1 MB', dur5Desc: '~3 MB', dur10Desc: '~6 MB', dur30Desc: '~15 MB', dur60Desc: '~30 MB',
         mb: 'MB',
         unknownStation: 'Unknown Station',
         confirmDeletePrefix: 'Confirm delete download for "',
@@ -178,7 +289,7 @@ const translations = {
         reDownload: '🔄 Re-download',
         reDownloadDesc: 'Re-download this station',
         deleteDownload: '🗑 Delete Download',
-        cacheManager: 'Audio 💾',
+        cacheManager: 'Download',
         cacheManagerSub: '{0} downloaded audio(s) in total',
         playBtn: '▶ Play',
         cacheNotFound: '⚠️ Cache not found',
@@ -229,7 +340,8 @@ const translations = {
         progressPct: '{0}%',
         noActiveDownloads: 'No active downloads',
         helpTitle: 'Help',
-        helpPlay: 'Click a station to play, click again to pause; double-tap header to scroll top',
+        helpPlay: 'Click a station to play, click again to pause',
+        helpDoubleTap: 'Double-tap the page top to scroll back to top',
         helpFavorite: 'Click ⭐ to add/remove favorites; long press favorites bar to unfavorite',
         helpSearch: 'Search by name, country, language or genre',
         helpCache: 'Click 💾 to cache a station for offline listening',
@@ -244,6 +356,8 @@ const translations = {
         settingsAISearchDesc: 'AI-powered station search (10 free uses)',
         settingsAISearchFree: '{0} free uses remaining',
         settingsAISearchOff: 'Switched to fuzzy search',
+        settingsAutoPlay: 'Auto Play',
+        settingsAutoPlayDesc: 'Auto-play on launch (returning users: most listened)',
         settingsClose: 'Close',
         vipRequired: 'VIP membership required',
         buyVip: 'Upgrade to VIP',
@@ -251,20 +365,160 @@ const translations = {
         settingsAbout: 'About',
         settingsHelpDesc: 'Features and usage guide',
         settingsApkDesc: 'Download Android App, listen anytime',
-        aboutTitle: 'About BreezeRadio',
+        aboutTitle: 'About',
         aboutDesc: 'BreezeRadio is a global internet radio app that lets you hear the world anytime, anywhere.',
         aboutVersion: 'Version {0}',
         aboutDownloadApk: '📲 Download Android App',
         aboutFeedback: 'Feedback',
         aboutFeedbackDesc: 'Questions or suggestions? Feel free to contact us',
-        aboutEmail: '📧 globalbreeze@qq.com'
+        aboutEmail: '📧 feedback@globalbreezeradio.com',
+        // === Login / Auth ===
+        authSubtitle: 'HEAR THE WORLD',
+        authFeatGlobal: 'Global Radio',
+        authFeatGlobalDesc: '30+ countries, 50+ languages — 40,000+ stations',
+        authFeatOffline: 'Offline Cache',
+        authFeatOfflineDesc: 'Download stations for offline listening',
+        authFeatVolStab: 'Volume Stabilization',
+        authFeatVolStabDesc: 'Auto-balance volume across stations for a smoother listen',
+        authFeatRecommend: 'Smart Recommendations',
+        authFeatRecommendDesc: 'Discover stations you love based on your taste',
+        authHowTo: 'Get Started',
+        authStepName: 'Enter Name',
+        authStepEmail: 'Enter Email',
+        authStepDone: 'Start Listening',
+        authNameLabel: 'Your Name',
+        authNamePlaceholder: 'Choose a name you like',
+        authEmailLabel: 'Email',
+        authEmailPlaceholder: 'For syncing your favorites',
+        authStart: 'Start Listening',
+        authSkip: 'Skip, let me listen first',
+        authLoggingIn: 'Logging in...',
+        authSuccess: 'Logged in!',
+        authSuccessMsg: 'Welcome {0}! Favorites synced',
+        settingsAccount: 'Account',
+        settingsAccountLogin: 'Login',
+        settingsAccountDesc: 'Sync favorites across devices',
+        settingsAccountLoggedIn: 'Logged in',
+        settingsAccountLogout: 'Logout',
+        settingsAccountDelete: 'Delete Account',
+        settingsAccountDeleteConfirm: 'Delete account? All data will be removed',
+        settingsNoAccount: 'Not logged in',
+        settingsAccountEmail: 'Email',
+        settingsAccountNickname: 'Nickname',
+        settingsAccountFirstLogin: 'First login',
+        settingsAccountLastLogin: 'Last login',
+        settingsNicknameEdit: 'Edit',
+        settingsNicknameSave: 'Save',
+        settingsNicknameCancel: 'Cancel',
+        settingsNicknamePlaceholder: 'Enter new nickname',
+        settingsNicknameSaved: 'Nickname updated',
+        settingsNicknameSaveError: 'Update failed',
+        settingsAILocalModel: 'Local Model',
+        settingsAILocalModelDesc: 'Use your own API for AI search',
+        settingsAILocalEndpoint: 'API Endpoint',
+        settingsAILocalEndpointPlaceholder: 'https://api.openai.com/v1',
+        settingsAILocalKey: 'API Key',
+        settingsAILocalKeyPlaceholder: 'sk-...',
+        settingsAILocalVerify: 'Verify',
+        settingsAILocalVerifying: 'Verifying...',
+        settingsAILocalVerified: 'Verified ✓',
+        settingsAILocalFailed: 'Verification failed, check config',
+        settingsLoginRequired: 'Please login first',
+        authLoggedInAs: 'Logged in as',
+        authSyncDesc: 'Favorites are synced to the cloud — restored when logging in on another device',
+        settingsSyncModeTitle: 'Sync Mode',
+        settingsSyncModeUpload: '☁️ Upload to Cloud',
+        settingsSyncModeUploadDesc: 'Replace cloud favorites with local',
+        settingsSyncModeDownload: '💻 Download to Local',
+        settingsSyncModeDownloadDesc: 'Merge cloud favorites into local',
+        settingsSyncModeBoth: '🔄 Bidirectional Merge',
+        settingsSyncModeBothDesc: 'Upload then download & merge',
+        settingsSyncFav: 'Sync Favorites',
+        settingsSyncFavProgress: 'Syncing...',
+        settingsSyncFavUpload: 'Uploading favorites...',
+        settingsSyncFavUploaded: 'Uploaded {0}',
+        settingsSyncFavMerged: 'Merged {0}',
+        settingsSyncFavUpToDate: 'Up to date',
+        settingsSyncFavError: 'Sync failed, please retry later',
+        welcomeBack: 'Welcome back, {0}',
+        welcomeAutoEnter: 'Entering',
+        historyTitle: 'My Listening',
+        historySubtitle: 'Most listened stations',
+        historyNoData: 'No listening history yet',
+        historyLoading: 'Loading...',
+        historyLoadError: 'Load failed',
+        historyTotalDuration: 'Total {0}',
+        recommendTitle: 'Recommended',
+        recommendNearby: 'Popular Nearby',
+        recommendPersonal: 'For You',
+        // === Station Register ===
+        stationRegister: 'Register',
+        stationRegisterTitle: 'Register',
+        // === About Description ===
+        aboutDescFull: 'BreezeRadio is an easy-to-use global internet radio app that lets you listen to the world anytime, anywhere.',
+        aboutFeaturesTitle: '🌍 Key Features',
+        aboutFeature1: 'Global Radio: 40,000+ stations from 50+ countries, 15+ languages',
+        aboutFeature2: 'High Quality Audio: Supports HLS and MP3 streaming',
+        aboutFeature3: 'Background Playback: Lock screen and notification controls',
+        aboutFeature4: 'Favorites: One-click to save your favorite stations',
+        aboutFeature5: 'Volume Stabilization: Smart volume equalization',
+        aboutFeature6: 'Auto Gain Control (AGC): Smart volume adjustment, protects hearing',
+        aboutFeature7: 'Multi-language Search: Filter by language/region',
+        aboutUITitle: '🎨 Interface',
+        aboutUI1: 'Material Design style, clean and intuitive',
+        aboutUI2: 'Dark blue theme, comfortable for night use',
+        aboutUI3: 'Bilingual UI (Chinese & English)',
+        aboutUI4: 'Offline Cache: Auto-use built-in stations when server is down',
+        aboutReliabilityTitle: '🛡 Reliability',
+        aboutReliability1: 'Server Health Monitoring: Auto-detect server status',
+        aboutReliability2: 'Offline Shell Cache: Service Worker caches app interface',
+        aboutReliability3: 'Smart Fallback: Auto-switch to browser language detection when server unavailable',
+        // 以下为已移除的 Schedule / EPG 相关键值
     }
 };
 
 // ============ 语言管理 ============
 
 function getLanguage() {
-    return localStorage.getItem('radioLanguage') || 'zh';
+    var stored = localStorage.getItem('radioLanguage');
+    if (stored) return stored;
+    // 首次访问 → 自动检测浏览器语言
+    var lang = navigator.language || navigator.userLanguage || 'zh';
+    lang = lang.toLowerCase().replace(/-.+$/, '');
+    if (lang === 'zh' || lang === 'zh-cn' || lang === 'zh-hans') return 'zh';
+    return 'en';
+}
+
+/**
+ * 使用服务端 Geo 推荐语言（异步）
+ * 仅在没有用户保存的语言偏好时调用
+ * @param {function} callback - 回调函数，传入 'zh' 或 'en'
+ */
+function getGeoUiLanguage(callback) {
+    if (typeof callback !== 'function') return;
+    // 如果有本地保存的偏好，直接用
+    var stored = localStorage.getItem('radioLanguage');
+    if (stored) { callback(stored); return; }
+
+    var apiBase = (typeof window.API_BASE_URL !== 'undefined' ? window.API_BASE_URL : '') + '/api/v1/geo/language';
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', apiBase, true);
+    xhr.timeout = 3000;
+    xhr.onload = function() {
+        try {
+            var data = JSON.parse(xhr.responseText);
+            if (data && data.language_code) {
+                // language_code 是电台字段（如 'zh', 'ja'），映射到 UI 语言
+                var uiLang = (data.language_code === 'zh') ? 'zh' : 'en';
+                callback(uiLang);
+                return;
+            }
+        } catch(e) {}
+        callback('en');
+    };
+    xhr.onerror = function() { callback('en'); };
+    xhr.ontimeout = function() { callback('en'); };
+    xhr.send();
 }
 
 function setLanguage(lang) {
@@ -323,7 +577,7 @@ function applyTranslations(lang) {
     // 底部语言溢出菜单"全部"按钮（随界面语言翻译）
     el = document.querySelector('#bottomFilterOverflowMenu .filter-btn[data-lang="all"]');
     if (el) el.textContent = t.filterAll;
-    
+
     // 底部滚动文字
     el = document.getElementById('stationMarquee');
     if (el) {
@@ -360,6 +614,9 @@ function applyTranslations(lang) {
     el = document.getElementById('bottomCacheManagerBtn');
     if (el) el.textContent = t.cacheManager;
 
+    el = document.getElementById('bottomStationRegisterBtn');
+    if (el) el.textContent = t.stationRegister;
+
     // 模糊搜索按钮
     el = document.getElementById('bottomFuzzySearchBtn');
     if (el) el.textContent = t.fuzzySearch;
@@ -370,6 +627,9 @@ function applyTranslations(lang) {
 
     el = document.getElementById('bottomFavFilterBtn');
     if (el) el.textContent = t.myFilter;
+
+    el = document.getElementById('bottomPrefSortBtn');
+    if (el) el.textContent = t.prefSort;
 
     el = document.querySelector('#bottomFilterOverflowMenu .filter-overflow-header');
     if (el) el.textContent = t.moreLanguages;

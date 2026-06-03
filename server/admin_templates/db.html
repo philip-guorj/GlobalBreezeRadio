@@ -1,0 +1,28 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">🗄️ SQL 查询</div>
+
+<div class="card">
+  <form method="get" action="/admin/db">
+    <textarea name="sql" placeholder="输入 SQL 查询语句...&#10;&#10;示例: SELECT * FROM users LIMIT 20&#10;      SELECT COUNT(*) FROM stations&#10;      SELECT s.name, COUNT(*) FROM user_history uh JOIN stations s ON s.id=uh.station_id GROUP BY s.id,s.name ORDER BY COUNT(*) DESC LIMIT 10">{{ sql }}</textarea>
+    <div style="margin-top:8px">
+      <button type="submit" class="btn btn-primary">执行查询</button>
+      <span style="color:#888;font-size:12px;margin-left:12px">仅 SELECT / WITH / EXPLAIN 返回结果行</span>
+    </div>
+  </form>
+</div>
+
+{% if error %}<div class="error-box">{{ error }}</div>{% endif %}
+
+{% if success %}<div class="success-box">{{ success }}</div>{% endif %}
+
+{% if columns %}
+<div class="card">
+  <h3 style="margin-bottom:8px">结果 ({{ rows|length }} 行)</h3>
+  <div class="sql-result"><table>
+    <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for v in row %}<td title="{{ v }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

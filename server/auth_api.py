@@ -27,6 +27,7 @@ logger = logging.getLogger("auth_api")
 
 
 class LoginRequest(BaseModel):
+    name: str = ""
     email: str
     device_id: str = ""
 
@@ -46,6 +47,7 @@ def hash_email(email):
 @app.post("/auth/login")
 def login(req: LoginRequest):
     email = req.email.lower().strip()
+    name = req.name.strip() if req.name else ""
     if not email or "@" not in email:
         raise HTTPException(400, "请输入有效的邮箱地址")
 
@@ -56,24 +58,47 @@ def login(req: LoginRequest):
             user = cur.fetchone()
 
             if user:
-                # 已有用户 → 更新 token + device
+                # 已有用户 → 更新 token + device + name（如果提供了名字）
                 token = make_token()
-                cur.execute(
-                    "UPDATE users SET token=%s, token_exp=%s, device_id=%s, last_login=NOW() WHERE id=%s",
-                    (token, datetime.now() + timedelta(days=TOKEN_DAYS), req.device_id, user["id"]),
-                )
+                if name:
+                    cur.execute(
+                        "UPDATE users SET token=%s, token_exp=%s, device_id=%s, name=%s, last_login=NOW() WHERE id=%s",
+                        (token, datetime.now() + timedelta(days=TOKEN_DAYS), req.device_id, name, user["id"]),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE users SET token=%s, token_exp=%s, device_id=%s, last_login=NOW() WHERE id=%s",
+                        (token, datetime.now() + timedelta(days=TOKEN_DAYS), req.device_id, user["id"]),
+                    )
                 user_id = user["id"]
+                # 取数据库中的名字（优先新名字，fallback 旧名字）
+                final_name = name or user.get("name", "")
             else:
                 # 新用户 → 自动注册
                 token = make_token()
                 cur.execute(
-                    "INSERT INTO users (email, device_id, token, token_exp, last_login) VALUES (%s,%s,%s,%s,NOW()) RETURNING id",
-                    (email, req.device_id, token, datetime.now() + timedelta(days=TOKEN_DAYS)),
+                    "INSERT INTO users (name, email, device_id, token, token_exp, created_at, last_login) VALUES (%s,%s,%s,%s,%s,NOW(),NOW()) RETURNING id",
+                    (name, email, req.device_id, token, datetime.now() + timedelta(days=TOKEN_DAYS)),
                 )
                 user_id = cur.fetchone()["id"]
+                final_name = name
 
         conn.commit()
-        return {"status": "ok", "token": token, "user_id": user_id, "is_new": not user}
+
+        # 查询 created_at 和 last_login（新用户 created_at 由数据库 DEFAULT 生成）
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur2:
+            cur2.execute("SELECT created_at, last_login FROM users WHERE id=%s", (user_id,))
+            dates = cur2.fetchone() or {}
+
+        return {
+            "status": "ok",
+            "token": token,
+            "user_id": user_id,
+            "name": final_name,
+            "is_new": not user,
+            "created_at": dates.get("created_at").isoformat() if dates.get("created_at") else None,
+            "last_login": dates.get("last_login").isoformat() if dates.get("last_login") else None,
+        }
     finally:
         conn.close()
 
@@ -84,13 +109,20 @@ def check(req: TokenCheck):
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, email, device_id FROM users WHERE token=%s AND token_exp > NOW()",
+                "SELECT id, email, device_id, name, created_at, last_login FROM users WHERE token=%s AND token_exp > NOW()",
                 (req.token,),
             )
             user = cur.fetchone()
             if not user:
                 return {"status": "invalid"}
-            return {"status": "ok", "user_id": user["id"], "email": user["email"]}
+            return {
+                "status": "ok",
+                "user_id": user["id"],
+                "email": user["email"],
+                "name": user.get("name", ""),
+                "created_at": user["created_at"].isoformat() if user.get("created_at") else None,
+                "last_login": user["last_login"].isoformat() if user.get("last_login") else None,
+            }
     finally:
         conn.close()
 

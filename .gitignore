@@ -142,3 +142,18 @@ bubblewrap.json
 
 # ============ www 备份目录 ============
 www.bak.*/
+
+# ============ Python 缓存 ============
+__pycache__/
+*.pyc
+
+# ============ Playwright 截图缓存 ============
+.playwright-cli/
+
+# ============ 项目缓存 ============
+.codebuddy/
+.deploy_cache.json
+
+# ============ 带下划线前缀的临时脚本 ============
+_*.py
+_*.js

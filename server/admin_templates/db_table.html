@@ -1,0 +1,108 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">
+  {{ title }}
+  <span style="font-size:14px;color:#888;margin-left:8px">共 {{ total }} 条</span>
+  <a href="/admin/db/{{ table }}" class="btn btn-sm" style="margin-left:16px;border:1px solid #ddd">刷新</a>
+  {% if can_add %}<a href="/admin/db/{{ table }}/add" class="btn btn-sm btn-primary" style="margin-left:8px">+ 新增</a>{% endif %}
+</div>
+
+{% if msg %}
+<div class="{{ 'success-box' if msg_type=='ok' else 'error-box' }}">{{ msg }}</div>
+{% endif %}
+
+<!-- 搜索 -->
+{% if searchable %}
+<div class="card" style="padding:12px 16px">
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    <input type="text" name="q" value="{{ q }}" placeholder="搜索..." style="flex:1;padding:8px 12px">
+    <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+    {% if q %}<a href="/admin/db/{{ table }}" class="btn btn-sm" style="border:1px solid #ddd">清除</a>{% endif %}
+  </form>
+</div>
+{% endif %}
+
+<!-- 数据表格 -->
+<div class="card">
+  <div class="sql-result">
+  <table>
+    <thead><tr>
+      {% for col in list_cols %}<th>{{ col }}</th>{% endfor %}
+      <th>操作</th>
+    </tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      {% for col in list_cols %}
+      <td title="{{ row.get(col, '') }}">{{ row.get(col, '')|string|truncate(50) }}</td>
+      {% endfor %}
+      <td style="white-space:nowrap">
+        {% if can_edit %}
+        <a href="/admin/db/{{ table }}/{{ row[pk] }}/edit" class="btn btn-sm btn-primary">编辑</a>
+        {% endif %}
+        {% if can_delete %}
+        <form method="post" action="/admin/db/{{ table }}/{{ row[pk] }}/delete" style="display:inline" onsubmit="return confirm('确定删除这条记录？')">
+          <button type="submit" class="btn btn-sm btn-danger">删除</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- 分页 -->
+{% if total > limit %}
+<div class="pagination">
+  {% if offset > 0 %}
+  <a href="/admin/db/{{ table }}?offset={{ offset - limit }}&q={{ q }}">&laquo; 上一页</a>
+  {% endif %}
+  <span>{{ offset + 1 }} - {{ offset + rows|length }} / {{ total }}</span>
+  {% if offset + limit < total %}
+  <a href="/admin/db/{{ table }}?offset={{ offset + limit }}&q={{ q }}">下一页 &raquo;</a>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- 新增/编辑表单 -->
+{% if show_form %}
+<div class="card" style="margin-top:20px;border:2px solid #1a73e8">
+  <h3 style="margin-bottom:12px;color:#1a237e">{{ '编辑记录' if edit_id else '新增记录' }}</h3>
+  <form method="post" action="{{ form_action }}">
+    {% for col in form_cols %}
+    <div style="margin-bottom:12px">
+      <label style="display:block;font-size:13px;color:#666;margin-bottom:4px">
+        {{ col.name }}
+        {% if col.notnull %}<span style="color:#d93025">*</span>{% endif %}
+        <span style="color:#aaa;font-size:11px">({{ col.type }})</span>
+      </label>
+      {% if col.type == 'boolean' %}
+        <select name="{{ col.name }}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px">
+          <option value="true" {% if col.value == true or col.value == 'true' %}selected{% endif %}>true</option>
+          <option value="false" {% if col.value == false or col.value == 'false' %}selected{% endif %}>false</option>
+        </select>
+      {% elif col.type == 'text' or col.type == 'jsonb' %}
+        <textarea name="{{ col.name }}" style="min-height:80px" {% if col.notnull and not col.value %}required{% endif %}>{{ col.value or '' }}</textarea>
+      {% elif 'timestamp' in col.type %}
+        <input type="text" name="{{ col.name }}" value="{{ col.value or '' }}" placeholder="YYYY-MM-DD HH:MM:SS">
+      {% elif 'int' in col.type or 'serial' in col.type %}
+        <input type="number" name="{{ col.name }}" value="{{ col.value or '' }}" {% if col.notnull and not col.value %}required{% endif %}>
+      {% elif 'real' in col.type or 'double' in col.type or 'numeric' in col.type %}
+        <input type="number" step="any" name="{{ col.name }}" value="{{ col.value or '' }}" {% if col.notnull and not col.value %}required{% endif %}>
+      {% elif 'uuid' in col.type %}
+        <input type="text" name="{{ col.name }}" value="{{ col.value or '' }}" placeholder="UUID">
+      {% else %}
+        <input type="text" name="{{ col.name }}" value="{{ col.value or '' }}" {% if col.notnull and not col.value %}required{% endif %}>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button type="submit" class="btn btn-primary">{{ '保存修改' if edit_id else '创建记录' }}</button>
+      <a href="/admin/db/{{ table }}" class="btn" style="border:1px solid #ddd">取消</a>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

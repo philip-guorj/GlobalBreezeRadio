@@ -10,5 +10,6 @@
     "CapacitorCookies": {
       "enabled": true
     }
-  }
+  },
+  "version": "3.12.0"
 }

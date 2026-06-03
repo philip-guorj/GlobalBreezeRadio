@@ -8,6 +8,9 @@ FastAPI + PostgreSQL + AI 语义搜索/推荐，部署在腾讯云服务器
 
 import json
 import logging
+import re
+import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 from urllib.parse import urlparse
@@ -18,11 +21,14 @@ import psycopg2.extras
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
-from ai_service import ai_service
+from ai_service import ai_service, _robust_json_loads
+
+# Geo 语言推荐
+from country_lang_map import recommend_language
 
 # ============================================================
 # 配置
@@ -140,6 +146,18 @@ class FavoriteAction(BaseModel):
     action: str = "add"
 
 
+class FavoriteSyncItem(BaseModel):
+    station_id: str
+    name: str = ""
+    country: str = ""
+    language: str = ""
+    url: str = ""
+
+
+class FavoriteSyncRequest(BaseModel):
+    favorites: list[FavoriteSyncItem]
+
+
 class HistoryRecord(BaseModel):
     station_id: str
     duration: int = 0
@@ -186,6 +204,55 @@ def sync_favorite(req: FavoriteAction, request: Request):
         conn.close()
 
 
+@app.post("/api/v2/me/favorites/sync")
+def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
+    """全量替换收藏：先清空该用户所有收藏，再批量插入客户端上传的列表"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    synced = 0
+    not_found = []
+    try:
+        with conn.cursor() as cur:
+            # 先清空该用户所有收藏（客户端是权威来源）
+            cur.execute("DELETE FROM user_favorites WHERE user_id = %s", (uid,))
+            for fav in req.favorites:
+                sid = fav.station_id.strip()
+                if not sid:
+                    continue
+                # 尝试匹配：1) 数字 id  2) station_uuid  3) 名称
+                matched_id = None
+                if sid.isdigit():
+                    cur.execute("SELECT id FROM stations WHERE id = %s", (int(sid),))
+                    row = cur.fetchone()
+                    if row:
+                        matched_id = row[0]
+                if matched_id is None:
+                    cur.execute("SELECT id FROM stations WHERE station_uuid = %s", (sid,))
+                    row = cur.fetchone()
+                    if row:
+                        matched_id = row[0]
+                if matched_id is None and fav.name:
+                    cur.execute(
+                        "SELECT id FROM stations WHERE name = %s LIMIT 1", (fav.name,)
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        matched_id = row[0]
+                if matched_id is not None:
+                    # 已清空过，直接 INSERT 即可
+                    cur.execute(
+                        "INSERT INTO user_favorites (user_id, station_id) VALUES (%s,%s)",
+                        (uid, matched_id),
+                    )
+                    synced += 1
+                else:
+                    not_found.append(sid)
+            conn.commit()
+        return {"status": "ok", "synced_count": synced, "not_found": not_found}
+    finally:
+        conn.close()
+
+
 @app.post("/api/v2/me/history")
 def record_history(req: HistoryRecord, request: Request):
     uid = get_user_id(request)
@@ -198,6 +265,80 @@ def record_history(req: HistoryRecord, request: Request):
             )
         conn.commit()
         return {"status": "ok"}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v2/me/history")
+def get_history(request: Request, limit: int = 50, offset: int = 0):
+    """获取用户收听历史，包含电台名称等信息"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 先获取总数
+            cur.execute(
+                "SELECT count(*) as total FROM user_history WHERE user_id=%s",
+                (uid,),
+            )
+            total = cur.fetchone()["total"]
+
+            # 获取历史记录并关联电台信息
+            cur.execute(
+                """SELECT uh.id, uh.station_id, uh.duration, uh.source, uh.played_at,
+                          s.name as station_name, s.favicon, s.country, s.url_resolved
+                   FROM user_history uh
+                   LEFT JOIN stations s ON uh.station_id = s.id
+                   WHERE uh.user_id = %s
+                   ORDER BY uh.played_at DESC
+                   LIMIT %s OFFSET %s""",
+                (uid, limit, offset),
+            )
+            rows = cur.fetchall()
+        return {
+            "total": total,
+            "count": len(rows),
+            "limit": limit,
+            "offset": offset,
+            "data": [dict(r) for r in rows],
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/api/v2/me/history/top-stations")
+def get_top_stations(request: Request, limit: int = 5):
+    """获取用户常听电台（累计收听时长最多的 TOP N）"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT uh.station_id,
+                          s.name AS station_name,
+                          s.url_resolved,
+                          s.favicon,
+                          s.country,
+                          s.language,
+                          SUM(uh.duration) AS total_duration,
+                          COUNT(*) AS play_count
+                   FROM user_history uh
+                   LEFT JOIN stations s ON uh.station_id = s.id
+                   WHERE uh.user_id = %s AND uh.duration >= 30
+                   GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, s.language
+                   ORDER BY total_duration DESC
+                   LIMIT %s""",
+                (uid, limit),
+            )
+            rows = cur.fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            d["station_id"] = str(d["station_id"])
+            d["total_duration"] = d["total_duration"] or 0
+            d["play_count"] = d["play_count"] or 0
+            result.append(d)
+        return {"count": len(result), "data": result}
     finally:
         conn.close()
 
@@ -250,17 +391,19 @@ def get_recommendations(request: Request, limit: int = 10):
 
 @app.get("/api/v1/stations")
 def list_stations(
+    request: Request,
     country: Optional[str] = Query(None, description="国家代码，如 CN, JP"),
     language: Optional[str] = Query(None, description="语言，如 chinese, english"),
     tag: Optional[str] = Query(None, description="标签关键词"),
     keyword: Optional[str] = Query(None, description="名称关键词搜索"),
     codec: Optional[str] = Query(None, description="编码格式，如 MP3, AAC"),
+    status: Optional[str] = Query(None, description="状态过滤: online(在线), offline(离线), all(全部)"),
     limit: int = Query(50, ge=1, le=200, description="每页条数"),
     offset: int = Query(0, ge=0, description="偏移量"),
-    sort: str = Query("clickcount", description="排序字段: clickcount, bitrate, votes"),
+    sort: str = Query("clickcount", description="排序字段: clickcount, bitrate, votes, name, created_at, preference_match"),
     order: str = Query("desc", description="排序方向: asc, desc"),
 ):
-    allowed_sort = {"clickcount", "bitrate", "votes", "name", "created_at"}
+    allowed_sort = {"clickcount", "bitrate", "votes", "name", "created_at", "preference_match"}
     if sort not in allowed_sort:
         raise HTTPException(400, f"不支持的排序字段: {sort}")
     if order not in ("asc", "desc"):
@@ -288,14 +431,100 @@ def list_stations(
     if codec:
         conditions.append("codec = %s")
         params.append(codec.upper())
+    if status:
+        if status == "online":
+            conditions.append("lastcheckok = true AND delay_ms > 0")
+        elif status == "offline":
+            conditions.append("(lastcheckok = false OR delay_ms = 0)")
 
     where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
-    order_clause = "clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC"
-    if sort != "clickcount":
-        order_clause = f"{sort} {'DESC' if order == 'desc' else 'ASC'}"
 
     conn = get_conn()
     try:
+        # ============ 按用户喜好排序 ============
+        if sort == "preference_match":
+            token = request.headers.get("Authorization", "").replace("Bearer ", "")
+            user_email = None
+            if token:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT email FROM users WHERE token=%s AND token_exp > NOW()",
+                        (token,),
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        user_email = row[0]
+            if user_email:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT * FROM user_preferences WHERE user_email = %s",
+                        (user_email,),
+                    )
+                    prefs = cur.fetchone()
+                if prefs:
+                    # 偏好存在 → 用匹配分数排序
+                    pt, pe, pp, ps = (prefs["preferred_audio_type"],
+                                      prefs["preferred_energy"],
+                                      prefs["preferred_pitch"],
+                                      prefs["preferred_speech_ratio"])
+                    audio_cond = "s.audio_type IS NOT NULL AND s.audio_energy IS NOT NULL"
+                    if where_clause:
+                        audio_where = where_clause + " AND " + audio_cond
+                    else:
+                        audio_where = "WHERE " + audio_cond
+
+                    # 匹配分数：类型30 + 能量30 + 音调20 + 人声比例20 = 100
+                    score_expr = """
+                        (CASE WHEN s.audio_type = %s THEN 30 ELSE 0 END
+                         + GREATEST(0, 30 - ABS(COALESCE(s.audio_energy, 0.5) - %s) * 100)
+                         + GREATEST(0, 20 - ABS(COALESCE(s.audio_pitch, 2000) - %s) / 100)
+                         + GREATEST(0, 20 - ABS(COALESCE(s.audio_speech_ratio, 0.3) - %s) * 100)
+                        ) AS preference_score
+                    """
+                    score_params = [pt, pe, pp, ps]
+
+                    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                        cur.execute(
+                            f"SELECT count(*) as total FROM stations s {audio_where}",
+                            params,
+                        )
+                        total = cur.fetchone()["total"]
+
+                        query_sql = f"""
+                            SELECT s.id, s.station_uuid, s.name, s.url, s.url_resolved,
+                                   s.homepage, s.favicon, s.country, s.countrycode, s.state,
+                                   s.language, s.languagecodes, s.tags, s.codec, s.bitrate,
+                                   s.hls, s.votes, s.delay_ms, s.clickcount, s.clicktrend,
+                                   s.stream_type, s.lastcheckok, s.lastchecktime,
+                                   s.loudness_db, s.loudness_measured_at, s.gain_db,
+                                   s.geo_lat, s.geo_long, s.created_at, s.updated_at,
+                                   {score_expr}
+                            FROM stations s
+                            {audio_where}
+                            ORDER BY preference_score DESC, s.clickcount DESC,
+                                     CASE WHEN s.delay_ms > 0 THEN s.delay_ms ELSE 999999 END ASC
+                            LIMIT %s OFFSET %s
+                        """
+                        cur.execute(query_sql, params + score_params + [limit, offset])
+                        rows = cur.fetchall()
+
+                    data = [dict(r) for r in rows]
+                    return {
+                        "total": total,
+                        "limit": limit,
+                        "offset": offset,
+                        "count": len(data),
+                        "data": data,
+                        "sorted_by": "preference_match",
+                    }
+
+            # 无偏好 / 未登录 → 降级到默认点击量排序
+            sort = "clickcount"
+
+        order_clause = "clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC"
+        if sort != "clickcount":
+            order_clause = f"{sort} {'DESC' if order == 'desc' else 'ASC'}"
+
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             count_sql = f"SELECT count(*) as total FROM stations {where_clause}"
             cur.execute(count_sql, params)
@@ -584,10 +813,14 @@ def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索�
     stations_json = json.dumps(candidates, ensure_ascii=False)
     result = ai_service.search_query(q, stations_json)
 
-    try:
-        matched = json.loads(result or "[]")
-    except (json.JSONDecodeError, TypeError):
-        matched = []
+    if result:
+        logger.info(f"[ai_search] search_query result raw[:300]: {result[:300]}")
+    matched = _robust_json_loads(result) or []
+    if matched:
+        logger.info(f"[ai_search] search_query parsed: {len(matched)} stations")
+    else:
+        logger.info(f"[ai_search] search_query parsed: 0 stations, fallback to ILIKE")
+        return _fallback_ilike_search(q, limit)
 
     data = []
     reasons = {}
@@ -613,8 +846,9 @@ def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索�
 
 
 @app.get("/api/v1/ai/describe")
-def ai_describe(station_uuid: str = Query(..., description="电台 UUID")):
-    """AI 生成电台中文简介"""
+def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
+                lang: str = Query("zh", description="语言: zh=中文, en=English")):
+    """AI 生成电台简介（支持多语言）"""
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -625,20 +859,40 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID")):
             station = dict(row)
 
         if not ai_service.available():
+            if lang == "en":
+                desc = f"{station['name']}, a {station.get('language','')} radio station from {station.get('country','unknown')}. Tags: {station.get('tags','')}"
+            else:
+                desc = f"{station['name']}，来自{station.get('country','未知')}的{station.get('language','')}电台，标签: {station.get('tags','')}"
             return {
                 "station_uuid": station_uuid,
                 "name": station["name"],
-                "description": f"{station['name']}，来自{station.get('country','未知')}的{station.get('language','')}电台，标签: {station.get('tags','')}",
+                "description": desc,
                 "source": "fallback",
             }
 
-        info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps"
-        desc = ai_service.describe(info)
+        if lang == "en":
+            info = f"Name: {station['name']}\nCountry: {station.get('country','')}\nLanguage: {station.get('language','')}\nTags: {station.get('tags','')}\nCodec: {station.get('codec','')} {station.get('bitrate','')}kbps"
+        else:
+            info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps"
+        raw = ai_service.describe(info, lang=lang)
+
+        err_msg = "AI generation failed" if lang == "en" else "AI 生成失败"
+        description = err_msg
+        subtitle = ""
+
+        if raw:
+            parts = raw.split("---sep---", 1)
+            if len(parts) == 2:
+                subtitle = parts[0].strip()
+                description = parts[1].strip()
+            else:
+                description = raw.strip()
 
         return {
             "station_uuid": station_uuid,
             "name": station["name"],
-            "description": desc or "AI 生成失败",
+            "description": description,
+            "subtitle": subtitle,
             "source": "ai",
         }
     finally:
@@ -937,6 +1191,541 @@ def _rewrite_urls(soup: BeautifulSoup, base_url: str):
                 rest = part[len(url_part):]
                 rewritten.append(make_abs(url_part) + rest)
         tag["srcset"] = ", ".join(rewritten)
+
+
+# ============================================================
+# Geo 语言推荐 — 根据 IP 地址推荐电台语言
+# ============================================================
+
+@app.get("/api/v1/geo/language")
+def geo_language(request: Request):
+    """
+    根据用户 IP 和 Accept-Language 头推荐对应语言的电台列表。
+    返回: { "language": "chinese", "language_code": "zh", "country": "CN", ... }
+    """
+    # 获取客户端真实 IP（优先 X-Forwarded-For，其次 X-Real-IP，最后直连 IP）
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    real_ip = request.headers.get("X-Real-IP", "")
+    client_ip = (
+        forwarded.split(",")[0].strip()
+        or real_ip
+        or request.client.host
+        or ""
+    )
+
+    accept_lang = request.headers.get("Accept-Language", "")
+    result = recommend_language(client_ip, accept_lang)
+    return result
+
+
+# ============================================================
+# 电台登记 — 用户提交新电台
+# ============================================================
+
+class StationSubmission(BaseModel):
+    name: str
+    url: str
+    homepage: str = ""
+    favicon: str = ""
+    countrycode: str = ""
+    language: str = ""
+    codec: str = ""
+    bitrate: int = 0
+    tags: str = ""
+    description: str = ""
+    submitter_name: str = ""
+    submitter_email: str = ""
+
+
+def validate_station_url(url: str) -> dict:
+    """验证电台URL是否可访问"""
+    try:
+        with httpx.Client(follow_redirects=True, timeout=8.0) as client:
+            resp = client.head(url, headers={"User-Agent": "BreezeRadio/1.0"})
+            ct = resp.headers.get("content-type", "").lower()
+            if resp.status_code >= 400:
+                resp = client.get(url, headers={"User-Agent": "BreezeRadio/1.0", "Range": "bytes=0-1023"})
+            
+            ok = resp.status_code in (200, 206)
+            codec = ""
+            bitrate = 0
+            
+            if "audio" in ct or "mpeg" in ct:
+                codec = "MP3" if "mpeg" in ct else ct.split("/")[-1].upper()
+            elif "ogg" in ct:
+                codec = "OGG"
+            elif "aac" in ct:
+                codec = "AAC"
+            
+            icy_br = resp.headers.get("icy-br", "")
+            if icy_br and icy_br.isdigit():
+                bitrate = int(icy_br)
+            
+            return {"ok": ok, "codec": codec, "bitrate": bitrate, "content_type": ct}
+    except httpx.TimeoutException:
+        return {"ok": False, "detail": "连接超时"}
+    except Exception as e:
+        return {"ok": False, "detail": str(e)[:100]}
+
+
+def filter_content(text: str) -> dict:
+    """内容筛选：检查垃圾关键词、有害内容"""
+    if not text:
+        return {"ok": True, "reason": ""}
+    
+    text_lower = text.lower()
+    
+    # 垃圾关键词（中英文）
+    spam_keywords = [
+        "赌博", "博彩", "彩票", "赌球", "赌马", "六合彩", "时时彩",
+        "成人", "色情", "裸聊", "约炮", "一夜情", "援交",
+        "枪支", "毒品", "冰毒", "大麻", "海洛因",
+        "代办证件", "假证", "发票", "洗钱",
+        "代开发票", "信用卡套现", "网贷", "高利贷",
+        "刷单", "兼职日赚", "日入过万", "躺赚",
+        "vpn", "翻墙", "科学上网", "梯子",
+        "hack", "crack", "keygen", "serial",
+        "casino", "gambling", "porn", "xxx", "adult",
+        "drug", "gun", "weapon", "counterfeit",
+        "money laundering", "fake id",
+    ]
+    
+    for keyword in spam_keywords:
+        if keyword in text_lower:
+            return {"ok": False, "reason": f"包含违规内容: {keyword}"}
+    
+    # 检查是否全是数字或无意义字符
+    if len(text.strip()) < 2:
+        return {"ok": False, "reason": "名称过短"}
+    
+    # 检查是否包含过多特殊字符
+    special_count = sum(1 for c in text if not c.isalnum() and not c.isspace() and c not in "-_.&()+/':,")
+    if special_count > len(text) * 0.3:
+        return {"ok": False, "reason": "包含过多特殊字符"}
+    
+    return {"ok": True, "reason": ""}
+
+
+@app.post("/api/v1/stations/register")
+def register_station(sub: StationSubmission):
+    """用户提交新电台登记 - 自动审核"""
+    name = sub.name.strip()
+    url = sub.url.strip()
+    if not name or not url:
+        raise HTTPException(400, "电台名称和直播流地址为必填项")
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "直播流地址必须以 http:// 或 https:// 开头")
+
+    # 1. 内容筛选
+    name_check = filter_content(name)
+    if not name_check["ok"]:
+        raise HTTPException(400, f"电台名称不符合要求: {name_check['reason']}")
+    
+    desc_check = filter_content(sub.description)
+    if not desc_check["ok"]:
+        raise HTTPException(400, f"电台描述不符合要求: {desc_check['reason']}")
+    
+    tags_check = filter_content(sub.tags)
+    if not tags_check["ok"]:
+        raise HTTPException(400, f"电台标签不符合要求: {tags_check['reason']}")
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 2. 重复检查
+            cur.execute("SELECT id, name FROM stations WHERE url = %s OR url_resolved = %s LIMIT 1", (url, url))
+            existing = cur.fetchone()
+            if existing:
+                raise HTTPException(409, f"该电台已收录（ID: {existing[0]}, 名称: {existing[1]}）")
+
+            cur.execute(
+                "SELECT id FROM station_submissions WHERE url = %s AND status = 'approved' LIMIT 1",
+                (url,),
+            )
+            dup = cur.fetchone()
+            if dup:
+                raise HTTPException(409, f"该电台已通过审核（提交编号: {dup[0]}）")
+
+            # 3. URL 验证
+            url_check = validate_station_url(url)
+            if not url_check["ok"]:
+                # URL 验证失败，记录到 station_submissions 但标记为 rejected
+                country_names = {
+                    "CN": "China", "TW": "Taiwan", "HK": "Hong Kong", "JP": "Japan",
+                    "KR": "South Korea", "US": "United States", "GB": "United Kingdom",
+                    "DE": "Germany", "FR": "France", "RU": "Russia", "ES": "Spain",
+                    "PT": "Portugal", "IT": "Italy", "NL": "Netherlands", "SE": "Sweden",
+                    "NO": "Norway", "DK": "Denmark", "FI": "Finland", "PL": "Poland",
+                    "CZ": "Czech Republic", "AT": "Austria", "CH": "Switzerland",
+                    "BE": "Belgium", "AU": "Australia", "NZ": "New Zealand",
+                    "CA": "Canada", "MX": "Mexico", "BR": "Brazil", "AR": "Argentina",
+                    "IN": "India", "TH": "Thailand", "VN": "Vietnam", "ID": "Indonesia",
+                    "MY": "Malaysia", "SG": "Singapore", "PH": "Philippines",
+                    "TR": "Turkey", "SA": "Saudi Arabia", "AE": "United Arab Emirates",
+                    "IL": "Israel", "EG": "Egypt", "ZA": "South Africa", "NG": "Nigeria",
+                    "KE": "Kenya",
+                }
+                country = country_names.get(sub.countrycode, "")
+                
+                cur.execute(
+                    """INSERT INTO station_submissions
+                       (name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, description, submitter_name, submitter_email, timezone, broadcast_start, broadcast_end, status, admin_notes)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'rejected', %s)
+                       RETURNING id""",
+                    (name, url, sub.homepage, sub.favicon, country, sub.countrycode, sub.language, sub.codec, sub.bitrate, sub.tags, sub.description, sub.submitter_name, sub.submitter_email, sub.timezone, sub.broadcast_start or None, sub.broadcast_end or None, f"URL验证失败: {url_check.get('detail', '无法访问')}"),
+                )
+                sid = cur.fetchone()[0]
+                conn.commit()
+                
+                raise HTTPException(400, f"电台URL验证失败: {url_check.get('detail', '无法访问')}。提交已记录（#{sid}），请检查URL后重试。")
+
+            # 4. 审核通过，直接插入 stations 表
+            country_names = {
+                "CN": "China", "TW": "Taiwan", "HK": "Hong Kong", "JP": "Japan",
+                "KR": "South Korea", "US": "United States", "GB": "United Kingdom",
+                "DE": "Germany", "FR": "France", "RU": "Russia", "ES": "Spain",
+                "PT": "Portugal", "IT": "Italy", "NL": "Netherlands", "SE": "Sweden",
+                "NO": "Norway", "DK": "Denmark", "FI": "Finland", "PL": "Poland",
+                "CZ": "Czech Republic", "AT": "Austria", "CH": "Switzerland",
+                "BE": "Belgium", "AU": "Australia", "NZ": "New Zealand",
+                "CA": "Canada", "MX": "Mexico", "BR": "Brazil", "AR": "Argentina",
+                "IN": "India", "TH": "Thailand", "VN": "Vietnam", "ID": "Indonesia",
+                "MY": "Malaysia", "SG": "Singapore", "PH": "Philippines",
+                "TR": "Turkey", "SA": "Saudi Arabia", "AE": "United Arab Emirates",
+                "IL": "Israel", "EG": "Egypt", "ZA": "South Africa", "NG": "Nigeria",
+                "KE": "Kenya",
+            }
+            country = country_names.get(sub.countrycode, "")
+            
+            # 使用验证到的 codec 和 bitrate（如果用户没提供）
+            codec = sub.codec or url_check.get("codec", "")
+            bitrate = sub.bitrate or url_check.get("bitrate", 0)
+            
+            # 插入到 stations 表
+            new_station_uuid = str(uuid.uuid4())
+            cur.execute(
+                """INSERT INTO stations
+                   (station_uuid, name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, is_active, lastcheckok, lastchecktime)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, true, NOW())
+                   RETURNING id""",
+                (new_station_uuid, name, url, sub.homepage, sub.favicon, country, sub.countrycode, sub.language, codec, bitrate, sub.tags),
+            )
+            station_id = cur.fetchone()[0]
+            
+            # 同时记录到 station_submissions 作为审核日志
+            cur.execute(
+                """INSERT INTO station_submissions
+                   (name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, description, submitter_name, submitter_email, timezone, broadcast_start, broadcast_end, status, station_id, reviewed_at, admin_notes)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'approved', %s, NOW(), '自动审核通过')
+                   RETURNING id""",
+                (name, url, sub.homepage, sub.favicon, country, sub.countrycode, sub.language, codec, bitrate, sub.tags, sub.description, sub.submitter_name, sub.submitter_email, sub.timezone, sub.broadcast_start or None, sub.broadcast_end or None, station_id),
+            )
+            submission_id = cur.fetchone()[0]
+            
+            conn.commit()
+
+        logger.info(f"[station_register] 自动审核通过 #{submission_id}: {name} ({url}) -> station_id={station_id}")
+        return {
+            "status": "ok",
+            "submission_id": submission_id,
+            "station_id": station_id,
+            "message": "提交成功，电台已自动加入数据库",
+            "auto_approved": True
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"[station_register] 错误: {e}")
+        raise HTTPException(500, f"服务器内部错误: {e}")
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/stations/check-url")
+async def check_station_url(url: str = Query(..., description="音频流 URL")):
+    """检测音频流 URL 是否可访问，并尝试提取编码和码率"""
+    if not url.startswith(("http://", "https://")):
+        return {"ok": False, "detail": "无效的 URL"}
+
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=8.0) as client:
+            resp = await client.head(url, headers={"User-Agent": "BreezeRadio/1.0"})
+            ct = resp.headers.get("content-type", "").lower()
+            if resp.status_code >= 400:
+                # 有些流不支持 HEAD，尝试 GET 前几字节
+                resp = await client.get(url, headers={"User-Agent": "BreezeRadio/1.0", "Range": "bytes=0-1023"})
+
+            ok = resp.status_code in (200, 206)
+            codec = ""
+            bitrate = 0
+            if "audio" in ct or "mpeg" in ct:
+                codec = "MP3" if "mpeg" in ct else ct.split("/")[-1].upper()
+            elif "ogg" in ct:
+                codec = "OGG"
+            elif "aac" in ct:
+                codec = "AAC"
+
+            # 尝试从 Icy 响应头提取码率
+            icy_br = resp.headers.get("icy-br", "")
+            if icy_br and icy_br.isdigit():
+                bitrate = int(icy_br)
+
+            return {"ok": ok, "codec": codec, "bitrate": bitrate, "content_type": ct}
+    except httpx.TimeoutException:
+        return {"ok": False, "detail": "连接超时"}
+    except Exception as e:
+        return {"ok": False, "detail": str(e)[:100]}
+
+
+# ============================================================
+# 电台分享 — 独立迷你播放页
+# ============================================================
+
+LIVE_PLAYER_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Breeze Radio 寰宇听风</title>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}}
+.card{{background:rgba(255,255,255,0.08);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-radius:20px;padding:40px 30px;max-width:400px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,0.3)}}
+.favicon{{width:96px;height:96px;border-radius:16px;object-fit:cover;margin:0 auto 16px;display:block;background:rgba(255,255,255,0.1);box-shadow:0 4px 16px rgba(0,0,0,0.2)}}
+h1{{font-size:20px;font-weight:600;margin:8px 0 4px;line-height:1.3}}
+.meta{{font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:24px}}
+.meta span{{margin:0 8px}}
+
+.station-name{{font-size:20px;font-weight:600;margin:0 0 4px;line-height:1.3}}
+.btn-play{{width:64px;height:64px;border-radius:50%;border:none;background:linear-gradient(135deg,#e94560,#ff6b6b);color:#fff;font-size:28px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin:8px 0;transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 4px 20px rgba(233,69,96,0.4)}}
+.btn-play:hover{{transform:scale(1.08);box-shadow:0 6px 28px rgba(233,69,96,0.6)}}
+.btn-play:active{{transform:scale(0.95)}}
+.btn-play.playing{{background:linear-gradient(135deg,#555,#777)}}
+.status{{font-size:12px;color:rgba(255,255,255,0.5);margin-top:16px}}
+.error{{color:#ff6b6b;font-size:13px;margin-top:12px;display:none}}
+.footer{{font-size:11px;color:rgba(255,255,255,0.3);margin-top:24px}}
+.footer a{{color:rgba(255,255,255,0.5);text-decoration:none;transition:color 0.2s}}
+.footer a:hover{{color:#e94560;text-decoration:underline}}
+.powered-by{{font-size:12px;font-weight:600;color:rgba(255,255,255,0.7);margin-top:20px;text-align:center;letter-spacing:0.3px}}
+audio{{display:none}}
+.spinner{{width:20px;height:20px;border:2px solid rgba(255,255,255,0.2);border-top-color:#e94560;border-radius:50%;animation:spin 0.8s linear infinite;display:none;margin:8px auto}}
+@keyframes spin{{to{{transform:rotate(360deg)}}}}
+</style>
+</head>
+<body>
+<div class="card">
+<img class="favicon" id="faviconImg" src="{favicon}" alt="" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect fill=%22%23333%22 width=%22100%22 height=%22100%22/><text x=%2250%%22 y=%2255%%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-size=%2240%22>📻</text></svg>'">
+<div class="station-name" id="stationName">{name}</div>
+<div class="meta"><span id="country">{country}</span></div>
+<button class="btn-play" id="playBtn" onclick="togglePlay()">▶</button>
+<div class="spinner" id="spinner"></div>
+<div class="status" id="statusMsg">Tap to play</div>
+<div class="error" id="errorMsg"></div>
+<div class="footer"><a href="https://globalbreezeradio.com" target="_blank" rel="noopener">Hear more exciting stations</a></div>
+<div class="powered-by">Shared by Breeze Radio (寰宇听风)</div>
+</div>
+<audio id="audioPlayer" crossorigin="anonymous"></audio>
+<script>
+var stationData = {station_json};
+var audio = document.getElementById('audioPlayer');
+var playBtn = document.getElementById('playBtn');
+var spinner = document.getElementById('spinner');
+var statusMsg = document.getElementById('statusMsg');
+var errorMsg = document.getElementById('errorMsg');
+var isPlaying = false;
+var hlsInstance = null;
+
+function togglePlay() {{
+    if (isPlaying) {{ stop(); }} else {{ play(); }}
+}}
+
+function play() {{
+    spinner.style.display = 'block';
+    statusMsg.textContent = 'Connecting...';
+    errorMsg.style.display = 'none';
+    var url = stationData.url_resolved || stationData.url || '';
+    if (!url) {{ showError('No playable URL'); return; }}
+    if (url.match(/\\.m3u8/i)) {{
+        loadHlsAndPlay(url);
+    }} else {{
+        audio.src = url;
+        audio.load();
+        audio.play().then(onPlay).catch(function(e) {{ showError('Playback failed: ' + e.message); }});
+    }}
+}}
+
+function loadHlsAndPlay(url) {{
+    if (typeof Hls !== 'undefined') {{
+        initHls(url);
+        return;
+    }}
+    var script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/hls.js@latest';
+    script.onload = function() {{ initHls(url); }};
+    script.onerror = function() {{ showError('Failed to load HLS player'); }};
+    document.head.appendChild(script);
+}}
+
+// 自定义 HLS Proxy Loader — 解决 CORS 限制
+function _createHlsProxyLoader(proxyBase) {{
+    var DefaultLoader = Hls && Hls.DefaultConfig && Hls.DefaultConfig.loader;
+    return function HlsProxyLoader(config) {{
+        var _loader = DefaultLoader ? new DefaultLoader(config) : null;
+        return {{
+            load: function(context, loadConfig, callbacks) {{
+                var lType = context.type;
+                if (_loader && (lType === 'manifest' || lType === 'level')) {{
+                    if (context.url.indexOf(proxyBase) !== 0) {{
+                        context.url = proxyBase + encodeURIComponent(context.url);
+                    }}
+                    var origSuccess = callbacks.onSuccess;
+                    callbacks.onSuccess = function(response, stats, ctx, details) {{
+                        if (response && typeof response.data === 'string') {{
+                            var fetchUrl = (ctx ? ctx.url : '') || '';
+                            var origUrl = fetchUrl;
+                            if (origUrl.indexOf(proxyBase) === 0) {{
+                                origUrl = decodeURIComponent(origUrl.substring(proxyBase.length));
+                            }}
+                            var base = origUrl.slice(0, origUrl.lastIndexOf('/') + 1);
+                            response.data = response.data.split('\\n').map(function(ln) {{
+                                var t = ln.trim();
+                                if (!t || t.charAt(0) === '#') return ln;
+                                try {{
+                                    return proxyBase + encodeURIComponent(new URL(t, base).toString());
+                                }} catch(e) {{ return ln; }}
+                            }}).join('\\n');
+                        }}
+                        origSuccess(response, stats, ctx, details);
+                    }};
+                }}
+                if (_loader) _loader.load(context, loadConfig, callbacks);
+            }},
+            abort: function() {{ if (_loader) _loader.abort(); }},
+            destroy: function() {{ if (_loader) _loader.destroy(); }},
+            get stats() {{ return _loader ? _loader.stats : {{ aborted: false, loaded: 0, total: 0 }}; }},
+        }};
+    }};
+}}
+
+function initHls(url) {{
+    if (hlsInstance) {{ hlsInstance.destroy(); }}
+    if (!Hls.isSupported()) {{ showError('HLS not supported in this browser'); return; }}
+    var proxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
+    hlsInstance = new Hls({{
+        loader: _createHlsProxyLoader(proxyBase),
+        maxRetry: 6,
+        retryDelay: 1000,
+        maxRetryDelay: 15000,
+        enableWorker: true,
+        lowLatencyMode: false,
+        manifestLoadingTimeOut: 10000,
+        levelLoadingTimeOut: 10000,
+        fragLoadingTimeOut: 5000,
+    }});
+    hlsInstance.loadSource(url);
+    hlsInstance.attachMedia(audio);
+    hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {{
+        audio.play().then(onPlay).catch(function(e) {{ showError('Playback failed: ' + e.message); }});
+    }});
+    hlsInstance.on(Hls.Events.ERROR, function(event, data) {{
+        if (data.fatal) {{ showError('HLS playback error'); }}
+    }});
+}}
+
+function onPlay() {{
+    isPlaying = true;
+    playBtn.textContent = '⏸';
+    playBtn.classList.add('playing');
+    spinner.style.display = 'none';
+    statusMsg.textContent = 'Now Playing';
+}}
+
+function stop() {{
+    isPlaying = false;
+    audio.pause();
+    audio.src = '';
+    if (hlsInstance) {{ hlsInstance.destroy(); hlsInstance = null; }}
+    playBtn.textContent = '▶';
+    playBtn.classList.remove('playing');
+    spinner.style.display = 'none';
+    statusMsg.textContent = 'Paused';
+}}
+
+function showError(msg) {{
+    spinner.style.display = 'none';
+    errorMsg.textContent = msg;
+    errorMsg.style.display = 'block';
+    statusMsg.textContent = 'Playback failed';
+}}
+</script>
+</body>
+</html>"""
+
+
+@app.get("/live/{station_uuid}")
+def live_player(station_uuid: str, 
+                name: Optional[str] = Query(None),
+                url: Optional[str] = Query(None),
+                favicon: Optional[str] = Query(None)):
+    """返回独立迷你播放页，通过 UUID 或 URL 参数播放电台"""
+    station = None
+    
+    # 1. 尝试从数据库查找
+    if station_uuid:
+        try:
+            conn = get_conn()
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                station = cur.fetchone()
+            conn.close()
+        except Exception:
+            pass
+    
+    # 2. 从 URL 参数构建（降级）
+    if not station and name and url:
+        station = {
+            "name": name,
+            "url": url,
+            "url_resolved": url,
+            "favicon": favicon or "",
+            "country": "",
+            "bitrate": 0,
+            "codec": "",
+        }
+    
+    if not station:
+        return HTMLResponse(
+            "<html><body style='font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#1a1a2e;color:#fff;text-align:center;padding:20px'>"
+            "<div><h2>😕 电台未找到</h2><p style='color:rgba(255,255,255,0.6);margin-top:8px'>该分享链接可能已失效</p></div></body></html>",
+            status_code=404,
+        )
+    
+    safe = {
+        "name": (station.get("name") or "Unknown").replace("\\", "\\\\").replace("'", "\\'"),
+        "url_resolved": (station.get("url_resolved") or station.get("url") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "url": (station.get("url") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "favicon": (station.get("favicon") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "country": (station.get("country") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "bitrate": station.get("bitrate") or 0,
+        "codec": (station.get("codec") or "").replace("\\", "\\\\").replace("'", "\\'"),
+    }
+    
+    html = LIVE_PLAYER_HTML.format(
+        name=safe["name"],
+        favicon=safe["favicon"],
+        country=safe["country"],
+        bitrate=safe["bitrate"],
+        codec=safe["codec"],
+        station_json=json.dumps(safe, ensure_ascii=False),
+    )
+    return HTMLResponse(content=html)
+
+
+# ============================================================
+# ============================================================
+# 启动入口
+# ============================================================
 
 
 # ============================================================

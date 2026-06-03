@@ -262,7 +262,7 @@ public class RadioService extends Service {
             public void run() {
                 try {
                     logToFile("🔄 检测代理服务器连通性...");
-                    java.net.URL url = new java.net.URL("http://43.156.131.60:3000/proxy/ping");
+                    java.net.URL url = new java.net.URL("https://breezeradio.com.cn/proxy/health");
                     java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(5000);
                     conn.setReadTimeout(5000);
@@ -293,10 +293,16 @@ public class RadioService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // Android 12+ 要求：Service 启动后 5 秒内必须调用 startForeground()
-        if (intent == null || intent.getAction() == null) {
-            Log.w(TAG, "空 Intent 或无 Action，显示占位通知");
+        // Android 12+ 要求：通过 startForegroundService() 启动后 5 秒内必须调用 startForeground()
+        // 无论收到什么 Action，都立即确保前台通知已发布，防止 ForegroundServiceDidNotStartInTimeException
+        if (!foregroundStarted) {
             startForeground(NOTIFICATION_ID, buildPlaceholderNotification());
+            foregroundStarted = true;
+            Log.d(TAG, "✅ startForeground() 已调用（占位通知）");
+        }
+
+        if (intent == null || intent.getAction() == null) {
+            Log.w(TAG, "空 Intent 或无 Action");
             return START_STICKY;
         }
 

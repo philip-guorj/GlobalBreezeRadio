@@ -24,11 +24,75 @@ DeepSeek 示例:
 """
 import json
 import os
+import re
 import logging
 from dataclasses import dataclass
 from typing import Optional
 
 logger = logging.getLogger("ai_service")
+
+
+def _robust_json_loads(t: str | None):
+    """尝试修复并解析可能被截断的 JSON 字符串"""
+    if not t:
+        return None
+    cleaned = t.strip()
+    # 清理 markdown 代码块包裹
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        cleaned = cleaned.rsplit("```", 1)[0].strip()
+    # 先尝试直接解析
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        pass
+    # 确定内容类型
+    starts_with_brace = cleaned.startswith("{")
+    starts_with_bracket = cleaned.startswith("[")
+    # 对象或数组截断：优先使用后缀修复（避免 regex 提前匹配内部数组）
+    if starts_with_brace:
+        suffixes = [
+            '}',
+            '":null}',
+            '":[]}',
+            '"}',
+            '"]}',
+            '":"}',
+            '"]}]',
+        ]
+        for suffix in suffixes:
+            try:
+                return json.loads(cleaned + suffix)
+            except json.JSONDecodeError:
+                continue
+    elif starts_with_bracket:
+        suffixes = [
+            ']',
+            '"]',
+            '}]',
+            '"]}',
+            ']}]',
+            '"]}]',
+            '":"}]',
+            '":null}]',
+        ]
+        for suffix in suffixes:
+            try:
+                return json.loads(cleaned + suffix)
+            except json.JSONDecodeError:
+                continue
+    # 纯文本（不以 { 或 [ 开头）兜底：尝试用 regex 提取 JSON 数组
+    if not starts_with_brace and not starts_with_bracket:
+        # 先贪心匹配（完整 JSON 数组），不匹配再试懒惰匹配
+        array_match = re.search(r'\[[\s\S]*\]', cleaned)
+        if not array_match:
+            array_match = re.search(r'\[[\s\S]*?\]', cleaned)
+        if array_match:
+            try:
+                return json.loads(array_match.group())
+            except json.JSONDecodeError:
+                pass
+    return None
 
 
 # ============================================================
@@ -45,7 +109,7 @@ BUILTIN_PROVIDERS = {
     },
     "google": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "model": "gemini-2.0-flash",
+        "model": "gemini-3.5-flash",
     },
     "togetherai": {
         "base_url": "https://api.together.xyz/v1",
@@ -124,10 +188,13 @@ class AiService:
     def provider_names(self) -> list[str]:
         return list(self._ordered_names)
 
-    def chat(self, messages, temperature=0.3, max_tokens=500, provider: str = ""):
+    def chat(self, messages, temperature=0.3, max_tokens=500, provider: str = "",
+             validator=None):
         """
         发送聊天请求，失败时自动切换到下一个可用 Provider
         provider 可选: 'default', 'groq', 'deepseek' 等，为空则按注册顺序尝试
+        validator: 可选回调函数，接收 (content, provider_name) 返回 True/False，
+                   False 时触发 Provider 切换（用于检测截断/无效响应）
         返回: (content, provider_name) 或 (None, "")
         """
         candidates = [provider] if provider else self._ordered_names[:]
@@ -135,16 +202,42 @@ class AiService:
             p = self.providers.get(name)
             if not p or not p.client:
                 continue
-            try:
-                resp = p.client.chat.completions.create(
-                    model=p.model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                return resp.choices[0].message.content, name
-            except Exception as e:
-                logger.warning(f"Provider [{name}] 调用失败: {e}，尝试下一个...")
+            # 每个 Provider 最多尝试 2 次：第一次用 max_tokens，第二次翻倍（应对 Gemini 截断）
+            for attempt in range(2):
+                tokens = max_tokens if attempt == 0 else max_tokens * 2
+                try:
+                    resp = p.client.chat.completions.create(
+                        model=p.model,
+                        messages=messages,
+                        temperature=temperature,
+                        max_tokens=tokens,
+                    )
+                    content = resp.choices[0].message.content
+                    if not validator:
+                        return content, name
+                    if validator(content, name):
+                        return content, name
+                    # 验证失败：第一次重试，第二次放弃该 Provider
+                    if attempt == 0:
+                        logger.warning(
+                            f"Provider [{name}] 验证失败（max_tokens={tokens})，"
+                            f"重试（max_tokens={tokens * 2})..."
+                        )
+                    else:
+                        logger.warning(
+                            f"Provider [{name}] 重试后仍然验证失败，放弃"
+                        )
+                    # 验证失败 or 异常 → continue 到下一次 attempt 或结束内层循环
+                except Exception as e:
+                    if attempt == 0:
+                        logger.warning(
+                            f"Provider [{name}] 调用失败: {e}，重试一次..."
+                        )
+                    else:
+                        logger.warning(
+                            f"Provider [{name}] 重试后仍然失败: {e}，放弃"
+                        )
+                # 内层循环继续：attempt 0 失败→重试；attempt 1 失败→退出，外层换下一个 Provider
         return None, ""
 
     # ----------------------------------------------------------
@@ -154,6 +247,21 @@ class AiService:
         """语义搜索，返回 JSON 字符串或 None"""
         if not self.available():
             return None
+
+        def _validate(content: str, pname: str) -> bool:
+            """验证返回内容能否解析为 JSON 数组"""
+            if not content or not content.strip():
+                logger.warning(f"Provider [{pname}] search_query 返回空内容")
+                return False
+            result = _robust_json_loads(content)
+            if result is None:
+                logger.warning(f"Provider [{pname}] search_query 结果无法解析（可能被截断）: {content[:150]}")
+                return False
+            if isinstance(result, list) and len(result) == 0:
+                # 空数组是有效结果，不需要回退
+                pass
+            return True
+
         prompt = f"""你是一个电台搜索助手。用户说："{user_query}"。
 
 以下是候选电台列表（JSON 格式），每个电台有 name（名称）、tags（标签）、country（国家）、language（语言）等字段：
@@ -173,10 +281,10 @@ class AiService:
 - station_id: 电台的 id
 - name: 电台名称
 - reason: 推荐理由（中文，10字以内）"""
-        content, _ = self.chat([
-            {"role": "system", "content": "你是一个精确、简洁的电台搜索引擎。只返回 JSON，不返回其他内容。"},
+        content, pname = self.chat([
+            {"role": "system", "content": "你是一个精确、简洁的电台搜索引擎。只返回 JSON 数组，不返回其他内容。紧凑 JSON 格式，不要换行和缩进。"},
             {"role": "user", "content": prompt},
-        ], temperature=0.1, max_tokens=600, provider=provider)
+        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate)
         return content
 
     def parse_search_intent(self, user_query: str, provider: str = "") -> dict | None:
@@ -186,6 +294,15 @@ class AiService:
         """
         if not self.available():
             return None
+
+        def _validate(content: str, pname: str) -> bool:
+            """验证返回内容能否解析为有效的搜索意图 JSON"""
+            result = _robust_json_loads(content)
+            if result is None:
+                logger.warning(f"Provider [{pname}] parse_search_intent 结果无法解析（可能被截断）: {content[:150]}")
+                return False
+            return True
+
         prompt = f"""用户想搜索电台，以下是他的查询：
 "{user_query}"
 
@@ -206,22 +323,17 @@ class AiService:
 输入："放松的轻音乐" → {{"tags":["ambient","chill","easy listening"],"country":[],"language":[],"name":[]}}
 
 只返回 JSON 对象，不要其他文字。"""
-        content, _ = self.chat([
-            {"role": "system", "content": "你是一个精确的搜索意图解析器，将自然语言翻译为结构化的搜索关键词。只返回 JSON。"},
+        content, pname = self.chat([
+            {"role": "system", "content": "你是一个精确的搜索意图解析器，将自然语言翻译为结构化的搜索关键词。只返回 JSON，紧凑格式，不要换行和缩进。"},
             {"role": "user", "content": prompt},
-        ], temperature=0.1, max_tokens=300, provider=provider)
+        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate)
         if not content:
             return None
-        try:
-            # 清理可能的 markdown 代码块包裹
-            cleaned = content.strip()
-            if cleaned.startswith("```"):
-                cleaned = cleaned.split("\n", 1)[-1]
-                cleaned = cleaned.rsplit("```", 1)[0].strip()
-            return json.loads(cleaned)
-        except (json.JSONDecodeError, TypeError):
-            logger.warning(f"parse_search_intent 解析失败: {content[:100]}")
+        result = _robust_json_loads(content)
+        if result is None:
+            logger.warning(f"parse_search_intent 全部 Provider 均失败")
             return None
+        return result
 
     def recommend(self, user_tags: list[str], stations_json: str, user_likes: str = "", provider: str = "") -> str | None:
         """AI 推荐，返回 JSON 字符串或 None"""
@@ -249,20 +361,42 @@ class AiService:
         ], temperature=0.3, max_tokens=600, provider=provider)
         return content
 
-    def describe(self, station_info: str, provider: str = "") -> str | None:
-        """生成电台中文简介，返回简介文本或 None"""
+    def describe(self, station_info: str, lang: str = "zh", provider: str = "") -> str | None:
+        """生成电台简介和字幕，lang='zh' 输出中文，'en' 输出英文
+        AI 返回纯文本格式：
+        第一行：字幕（标语）
+        第二行：分隔符 ---sep---
+        第三行起：详细简介
+        返回完整文本或 None
+        """
         if not self.available():
             return None
-        prompt = f"""请为以下电台写一段简洁的中文简介（50-80字），介绍其内容风格、目标受众和特色：
+        if lang == "en":
+            system_prompt = "You are a radio editor."
+            user_prompt = f"""Describe this radio station:
 
 {station_info}
 
-只返回简介文本，不要其他内容。"""
+First line: a short catchy subtitle (8-15 words), like a tagline.
+Then a line with exactly: ---sep---
+Then a concise description (50-80 words) about content style, audience and highlights."""
+        else:
+            system_prompt = "你是一个电台编辑。"
+            user_prompt = f"""为以下电台生成简介和字幕：
+
+{station_info}
+
+第一行：一句简短字幕（8-15字），像标语或格言。
+第二行：只写 ---sep---
+第三行开始：一段详细简介（50-80字），介绍内容风格、受众和特色。"""
         content, _ = self.chat([
-            {"role": "system", "content": "你是一个电台编辑。用简洁优雅的中文描述电台。"},
-            {"role": "user", "content": prompt},
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
         ], temperature=0.5, max_tokens=200, provider=provider)
         return content
+
+
+
 
 
 # 模块级单例

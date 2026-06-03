@@ -6,53 +6,75 @@
     <meta name="theme-color" content="#4b7fb3">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="description" content="寰宇听风 - 触摸世界的声音">
-    <meta name="version" content="3.5.2">
+    <meta name="description" content="寰宇听风 - 倾听世界">
+    <meta name="version" content="3.12.0">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260515073502">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260602">
     <script>
+        // 全局 JS 错误捕获（用于诊断闪退）
+        window.onerror = function(msg, url, line, col, err) {
+            try {
+                var errors = JSON.parse(localStorage.getItem('br_errors') || '[]');
+                errors.push({msg: String(msg), url: url, line: line, col: col, stack: err && err.stack ? err.stack : '', time: Date.now()});
+                if (errors.length > 50) errors = errors.slice(-50);
+                localStorage.setItem('br_errors', JSON.stringify(errors));
+            } catch(e) {}
+        };
+        window.addEventListener('unhandledrejection', function(e) {
+            try {
+                var errors = JSON.parse(localStorage.getItem('br_errors') || '[]');
+                errors.push({msg: 'Unhandled Rejection: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason)), stack: e.reason && e.reason.stack ? e.reason.stack : '', time: Date.now()});
+                if (errors.length > 50) errors = errors.slice(-50);
+                localStorage.setItem('br_errors', JSON.stringify(errors));
+            } catch(e2) {}
+        });
         // file:// 协议打开时移除 manifest，避免 CORS 报错
         if (location.protocol === 'file:') {
             var link = document.getElementById('manifestLink');
             if (link) link.remove();
         }
-    </script>
-    <script src="stations_data.js?v=3.2.40"></script>
-    <script src="hls.js?v=3.2.40"></script>
-    <script src="proxy-config.js?v=3.2.40"></script>
-    <script src="stream-router.js?v=3.2.40"></script>
-    <script src="event-bus.js?v=3.2.40"></script>
-    <script src="i18n-manager.js?v=3.2.40"></script>
-    <script src="api-manager.js?v=3.2.40"></script>
-    <script src="audio-context.js?v=3.2.40"></script>
-    <script src="visualization.js?v=3.2.40"></script>
-    <script src="volume-stabilizer.js?v=3.2.40"></script>
-    <script src="station-manager.js?v=3.2.56"></script>
-    <script src="cache-system.js?v=3.2.40"></script>
-    <script src="ui-manager.js?v=3.2.40"></script>
-    <script src="settings.js?v=3.2.56"></script>
-    <script>
-        // ============ showStatusMsg - 状态栏消息（被 station-manager.js、cache-system.js 广泛调用）============
-        window.showStatusMsg = function(msg, timeout) {
-            timeout = timeout || 3000;
-            var el = document.getElementById('statusMessage');
-            if (!el) {
-                el = document.createElement('div');
-                el.id = 'statusMessage';
-                el.style.cssText = 'display:none;text-align:center;padding:12px 16px;background:#e8f5e9;color:#2e7d32;font-size:14px;border-radius:8px;margin:16px;';
-                var section = document.getElementById('stationsSection');
-                if (section) section.insertBefore(el, section.firstChild);
+        // 设备唯一标识 UUID cookie — 用于 Nginx 日志分辨不同设备
+        (function() {
+            var key = 'br_device_id';
+            var id = localStorage.getItem(key);
+            if (!id) {
+                // 生成 UUID v4
+                id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                    var r = Math.random() * 16 | 0;
+                    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+                });
+                try { localStorage.setItem(key, id); } catch(e) {}
             }
-            el.textContent = msg;
-            el.style.display = 'block';
-            clearTimeout(el._hideTimer);
-            el._hideTimer = setTimeout(function() {
-                if (el) el.style.display = 'none';
-            }, timeout);
-        };
+            // 设置 cookie（有效期 10 年），供 Nginx 记录
+            document.cookie = key + '=' + id + '; path=/; max-age=' + (365 * 10 * 86400) + '; SameSite=Lax';
+        })();
+    </script>
+    <script defer src="stations_data.js?v=3.2.40"></script>
+    <script defer src="hls.js?v=3.2.40"></script>
+    <script defer src="proxy-config.js?v=3.2.40"></script>
+    <script defer src="stream-router.js?v=3.2.40"></script>
+    <script defer src="event-bus.js?v=3.2.40"></script>
+    <script defer src="server-status.js?v=3.11.0"></script>
+    <script defer src="i18n-manager.js?v=3.2.70"></script>
+    <script defer src="api-manager.js?v=3.2.40"></script>
+    <script defer src="audio-context.js?v=3.2.40"></script>
+    <script defer src="visualization.js?v=3.2.40"></script>
+    <script defer src="volume-stabilizer.js?v=3.2.40"></script>
+    <script defer src="station-hls.js?v=3.8.2"></script>
+    <script defer src="station-manager.js?v=3.8.5"></script>
+    <script defer src="station-renderer.js?v=3.8.3"></script>
+    <script defer src="station-search.js?v=3.8.2"></script>
+    <script defer src="station-favorites.js?v=3.8.2"></script>
+    <script defer src="cache-system.js?v=3.2.40"></script>
+    <script defer src="ui-manager.js?v=3.2.40"></script>
+    <script defer src="settings.js?v=3.2.70"></script>
+    <script defer src="user-auth.js?v=3.6.3"></script>
+    <script>
+        // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
+        window.showStatusMsg = function() {};
         // ============ Toast 通知函数 ============
         window.showToast = function(message, type, duration) {
             type = type || 'info';
@@ -377,6 +399,8 @@
             display: block;
             text-align: center;
         }
+
+
 
         @keyframes marquee {
             0% { transform: translateX(100%); }
@@ -706,12 +730,7 @@
             font-size: 9px;
         }
 
-        .station-list.card-view .homepage-btn {
-            position: absolute;
-            top: 4px;
-            left: 4px;
-            font-size: 11px;
-            padding: 3px;
+        /* homepage-btn removed */
         }
         .station-list.card-view .favorite-btn {
             position: absolute;
@@ -891,21 +910,6 @@
             border-radius: 3px;
             line-height: 1.4;
             letter-spacing: 0.5px;
-        }
-
-        .homepage-btn {
-            background: none;
-            border: none;
-            font-size: 13px;
-            cursor: pointer;
-            padding: 2px;
-            color: var(--gray-400);
-            transition: all 0.2s;
-            text-decoration: none;
-        }
-        .homepage-btn:hover {
-            color: var(--primary);
-            transform: scale(1.1);
         }
 
         .favorite-btn {
@@ -1150,59 +1154,136 @@
         .cache-picker {
             background: #1e293b;
             border-radius: 16px;
-            padding: 20px 24px;
-            min-width: 260px;
+            padding: 16px 18px 14px;
+            min-width: 210px;
             box-shadow: 0 8px 32px rgba(0,0,0,0.5);
             border: 1px solid rgba(255,255,255,0.1);
+            text-align: center;
         }
         .cache-picker h3 {
-            margin: 0 0 12px 0;
-            font-size: 16px;
-            color: #fff;
+            margin: 0 0 10px 0;
+            font-size: 15px;
+            font-weight: 600;
+            color: #e2e8f0;
             text-align: center;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
         }
-        .cache-picker .cache-options {
+        /* === 滚轮选择器（机械翻转风格） === */
+        .cache-picker .wheel-viewport {
+            position: relative;
+            width: 130px;
+            height: 100px;
+            margin: 0 auto;
+            overflow-y: auto;
+            scroll-snap-type: y mandatory;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            background: rgba(0,0,0,0.3);
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        .cache-picker .wheel-viewport::-webkit-scrollbar { display: none; }
+        /* 机械窗口顶/底部渐变遮罩 - 立即淡出，不吞内容 */
+        .cache-picker .wheel-viewport .wheel-overlay-top,
+        .cache-picker .wheel-viewport .wheel-overlay-bottom {
+            position: absolute;
+            left: 0; right: 0;
+            height: 18px;
+            pointer-events: none;
+            z-index: 3;
+        }
+        .cache-picker .wheel-viewport .wheel-overlay-top {
+            top: 0;
+            background: linear-gradient(to bottom, #1e293b 0%, transparent 100%);
+        }
+        .cache-picker .wheel-viewport .wheel-overlay-bottom {
+            bottom: 0;
+            background: linear-gradient(to top, #1e293b 0%, transparent 100%);
+        }
+        .cache-picker .wheel-track {
+            padding: 28px 0;
+        }
+        .cache-picker .wheel-item {
+            height: 36px;
             display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-        .cache-picker .cache-option {
-            padding: 10px 16px;
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 10px;
-            color: #fff;
-            font-size: 14px;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            scroll-snap-align: center;
             cursor: pointer;
-            transition: all 0.2s;
-            text-align: center;
+            user-select: none;
+            -webkit-user-select: none;
+            border-top: 1px solid rgba(255,255,255,0.04);
         }
-        .cache-picker .cache-option:hover {
-            background: rgba(102,126,234,0.2);
-            border-color: #667eea;
+        .cache-picker .wheel-item:first-child {
+            border-top: none;
         }
-        .cache-picker .cache-option .desc {
+        .cache-picker .wheel-item .wheel-number {
+            font-family: 'Courier New', 'Consolas', monospace;
+            font-size: 18px;
+            font-weight: 600;
+            color: #475569;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            line-height: 36px;
+            min-width: 28px;
+            text-align: right;
+        }
+        .cache-picker .wheel-item .wheel-unit {
             font-size: 11px;
-            color: #999;
-            margin-top: 2px;
+            color: #475569;
+            transition: color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            line-height: 36px;
         }
+        /* 居中项 - 放大加亮（无边框/阴影，所有数字统一） */
+        .cache-picker .wheel-item.center .wheel-number {
+            font-size: 28px;
+            font-weight: 700;
+            color: #f1f5f9;
+        }
+        .cache-picker .wheel-item.center .wheel-unit {
+            font-size: 13px;
+            color: #94a3b8;
+        }
+        /* 上下箭头按钮 */
+        .cache-picker .wheel-arrow {
+            display: block;
+            width: 36px;
+            height: 22px;
+            margin: 3px auto;
+            padding: 0;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 5px;
+            color: #64748b;
+            font-size: 11px;
+            line-height: 22px;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: all 0.15s;
+        }
+        .cache-picker .wheel-arrow:hover {
+            background: rgba(255,255,255,0.1);
+            color: #94a3b8;
+        }
+        .cache-picker .wheel-arrow:active {
+            transform: scale(0.9);
+            background: rgba(255,255,255,0.06);
+        }
+        /* === 按钮 === */
         .cache-picker .cache-cancel-btn {
             display: block;
             width: 100%;
-            margin-top: 8px;
-            padding: 8px;
+            margin-top: 6px;
+            padding: 6px;
             background: transparent;
             border: none;
-            color: #999;
-            font-size: 13px;
+            color: #64748b;
+            font-size: 12px;
             cursor: pointer;
             text-align: center;
         }
         .cache-picker .cache-cancel-btn:hover {
-            color: #fff;
+            color: #94a3b8;
         }
         .cache-picker .cache-stop-btn {
             display: block;
@@ -1545,17 +1626,31 @@
         .bottom-search-box {
             flex: 1;
             position: relative;
+            border-radius: var(--radius-full);
+            transition: background-color 0.4s ease;
         }
         .bottom-search-input {
             width: 100%;
             height: 34px;
             padding: 0 36px 0 34px;
-            border: 1.5px solid var(--gray-300);
+            border: 0.75px solid var(--gray-300);
             border-radius: var(--radius-full);
             font-size: 13px;
             outline: none;
             background: rgba(255,255,255,0.92);
             transition: all 0.2s;
+        }
+        .bottom-search-box[data-status="online"] .bottom-search-input {
+            border-color: rgba(67,233,123,0.80);
+            box-shadow: inset 0 0 0 0.75px rgba(67,233,123,0.25);
+        }
+        .bottom-search-box[data-status="server-offline"] .bottom-search-input {
+            border-color: rgba(255,200,0,0.80);
+            box-shadow: inset 0 0 0 0.75px rgba(255,200,0,0.25);
+        }
+        .bottom-search-box[data-status="no-internet"] .bottom-search-input {
+            border-color: rgba(231,76,60,0.80);
+            box-shadow: inset 0 0 0 0.75px rgba(231,76,60,0.25);
         }
         .bottom-search-input:focus {
             border-color: var(--primary);
@@ -2067,11 +2162,389 @@
             flex: 1;
         }
 
+        /* ============ 登录弹窗样式 ============ */
+        .br-auth-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 30000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(4, 10, 28, 0.97);
+            min-height: 100vh;
+            opacity: 0; transition: opacity 0.5s ease;
+            padding: 0;
+            overflow-y: auto;
+        }
+        .br-auth-overlay.br-auth-visible .auth-card {
+            margin: 20px 16px;
+        }
+        .br-auth-overlay.br-auth-visible { opacity: 1; }
+        .br-auth-overlay.br-auth-fadeout { opacity: 0; transition: opacity 0.4s ease; }
 
+        .auth-particles {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            overflow: hidden; pointer-events: none; z-index: 0;
+        }
+        .auth-particle {
+            position: absolute;
+            background: rgba(100, 180, 255, 0.6);
+            border-radius: 50%;
+            animation: authFloat linear infinite;
+        }
+        @keyframes authFloat {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-100vh) scale(0.3); opacity: 0; }
+        }
+
+        .auth-card {
+            position: relative; z-index: 1;
+            width: 100%; max-width: 473px;
+            background: linear-gradient(145deg, rgba(15, 30, 55, 0.95), rgba(8, 20, 45, 0.98));
+            border: 1px solid rgba(75, 127, 179, 0.25);
+            border-radius: 24px; padding: 27px 27px 20px;
+            box-shadow: 0 0 60px rgba(75, 127, 179, 0.08), 0 20px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            transform: translateY(30px) scale(0.95);
+            opacity: 0;
+            transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-height: calc(100vh - 40px); overflow-y: auto;
+        }
+        .auth-card::-webkit-scrollbar { width: 4px; }
+        .auth-card::-webkit-scrollbar-track { background: transparent; }
+        .auth-card::-webkit-scrollbar-thumb { background: rgba(75,127,179,0.3); border-radius: 2px; }
+        .auth-card-visible { transform: translateY(0) scale(1); opacity: 1; }
+
+        .auth-hero { text-align: center; margin-bottom: 16px; }
+        .auth-logo-wrapper {
+            position: relative; width: 76px; height: 76px;
+            margin: 0 auto 12px;
+        }
+        .auth-logo {
+            width: 76px; height: 76px; border-radius: 50%; position: relative; z-index: 2;
+            box-shadow: inset 0 3px 6px rgba(200,220,255,0.6), inset 0 -3px 6px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.5), 0 0 30px rgba(75,127,179,0.3);
+            animation: authLogoPulse 3s ease-in-out infinite;
+        }
+        .auth-logo-ring {
+            position: absolute; top: -5px; left: -5px; right: -5px; bottom: -5px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            background: linear-gradient(135deg, rgba(75,127,179,0.6), rgba(100,200,255,0.3), rgba(75,127,179,0.6)) border-box;
+            -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor; mask-composite: exclude;
+            animation: authRingSpin 4s linear infinite; z-index: 1;
+        }
+        @keyframes authLogoPulse {
+            0%, 100% { filter: brightness(1) drop-shadow(0 0 8px rgba(75,127,179,0.4)); }
+            50% { filter: brightness(1.3) drop-shadow(0 0 20px rgba(75,127,179,0.8)); }
+        }
+        @keyframes authRingSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .auth-title {
+            font-size: 24px; font-weight: 800; color: #fff;
+            letter-spacing: 5px; text-shadow: 0 2px 12px rgba(75,127,179,0.4);
+            font-family: "YouYuan", "幼圆", "PingFang SC", sans-serif; margin-bottom: 4px;
+        }
+        .auth-subtitle {
+            font-size: 13px; color: rgba(144, 176, 208, 0.8);
+            letter-spacing: 3px; font-weight: 300;
+        }
+
+        .auth-features { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+        .auth-feature {
+            display: flex; align-items: flex-start; gap: 10px;
+            padding: 8px 12px; background: rgba(255,255,255,0.03);
+            border-radius: 10px; border: 1px solid rgba(255,255,255,0.04);
+            transition: all 0.3s ease; cursor: default;
+        }
+        .auth-feature:hover {
+            background: rgba(75,127,179,0.08);
+            border-color: rgba(75,127,179,0.2); transform: translateX(4px);
+        }
+        .auth-feature-icon { font-size: 20px; flex-shrink: 0; width: 28px; text-align: center; margin-top: 1px; }
+        .auth-feature-title { font-size: 13px; font-weight: 600; color: #e2e8f0; margin-bottom: 1px; }
+        .auth-feature-desc { font-size: 11px; color: rgba(148,163,184,0.8); line-height: 1.3; }
+
+        .auth-divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(75,127,179,0.3), transparent);
+            margin: 10px 0;
+        }
+
+        .auth-howto { margin-bottom: 12px; }
+        .auth-howto-title {
+            font-size: 12px; font-weight: 600; color: rgba(148,163,184,0.7);
+            text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; text-align: center;
+        }
+        .auth-howto-steps { display: flex; justify-content: center; gap: 16px; }
+        .auth-step { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .auth-step-num {
+            width: 30px; height: 30px; border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, rgba(120,180,255,0.55), rgba(75,127,179,0.35) 60%, rgba(60,120,200,0.2));
+            color: rgba(255,255,255,0.9); font-size: 15px; font-weight: 700;
+            display: flex; align-items: center; justify-content: center;
+            backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+            border: 1.5px solid rgba(100,180,255,0.35);
+            position: relative;
+            box-shadow:
+                0 0 20px rgba(100,180,255,0.25),
+                inset 0 2px 4px rgba(255,255,255,0.3),
+                inset 0 -2px 4px rgba(0,0,0,0.08);
+        }
+        .auth-step-num::after {
+            content: '';
+            position: absolute;
+            top: 4px; left: 8px;
+            width: 10px; height: 6px;
+            background: radial-gradient(ellipse, rgba(255,255,255,0.35), transparent);
+            border-radius: 50%;
+            transform: rotate(-20deg);
+        }
+        .auth-step-text { font-size: 11px; color: rgba(148,163,184,0.7); text-align: center; white-space: nowrap; }
+
+        .auth-form { margin-bottom: 10px; }
+        .auth-form-group { margin-bottom: 10px; }
+        .auth-label {
+            display: block; font-size: 13px; font-weight: 500;
+            color: rgba(200,215,235,0.7); margin-bottom: 6px;
+        }
+        .auth-input-wrapper { position: relative; display: flex; align-items: center; }
+        .auth-input-icon {
+            position: absolute; left: 12px; font-size: 15px; z-index: 1; pointer-events: none;
+        }
+        .auth-input {
+            width: 100%; height: 42px; padding: 0 14px 0 38px;
+            background: rgba(255,255,255,0.04);
+            border: 1.5px solid rgba(75,127,179,0.2); border-radius: 10px;
+            color: #e2e8f0; font-size: 14px; outline: none; transition: all 0.3s ease;
+        }
+        .auth-input::placeholder { color: rgba(148,163,184,0.4); }
+        .auth-input:focus {
+            border-color: var(--primary);
+            background: rgba(75,127,179,0.06);
+            box-shadow: 0 0 0 3px rgba(75,127,179,0.15), 0 0 20px rgba(75,127,179,0.05);
+        }
+        .auth-error {
+            display: none;
+            background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2);
+            border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #f87171;
+            margin-bottom: 12px;
+        }
+        .auth-submit-btn {
+            width: 100%; height: 44px;
+            background: linear-gradient(135deg, #3b82f6, #4f7dff, #6c8cff, #5b7de8, #4f7dff, #3b82f6);
+            background-size: 500% 500%;
+            border: none; border-radius: 10px;
+            color: #fff; font-size: 15px; font-weight: 800; letter-spacing: 2px;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            transition: all 0.3s ease;
+            position: relative; overflow: hidden;
+            box-shadow: 0 4px 24px rgba(79,125,255,0.4), 0 0 60px rgba(124,58,237,0.15);
+            animation: authBtnShift 8s ease infinite;
+        }
+        .auth-submit-btn::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 200%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.6s ease;
+        }
+        .auth-submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 32px rgba(79,125,255,0.5), 0 0 80px rgba(124,58,237,0.25);
+        }
+        .auth-submit-btn:hover::before { left: 100%; }
+        .auth-submit-btn:active { transform: translateY(0) scale(0.97); }
+        .auth-submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        @keyframes authBtnShift {
+            0% { background-position: 0% 50%; filter: hue-rotate(0deg); }
+            25% { background-position: 100% 50%; filter: hue-rotate(10deg); }
+            50% { background-position: 100% 0%; filter: hue-rotate(20deg); }
+            75% { background-position: 0% 100%; filter: hue-rotate(10deg); }
+            100% { background-position: 0% 50%; filter: hue-rotate(0deg); }
+        }
+        .auth-submit-spinner {
+            width: 20px; height: 20px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff; border-radius: 50%;
+            animation: authSpin 0.7s linear infinite;
+        }
+        @keyframes authSpin { to { transform: rotate(360deg); } }
+
+        .auth-skip { text-align: center; }
+        .auth-skip-btn {
+            background: none; border: none;
+            color: rgba(148,163,184,0.5); font-size: 12px;
+            cursor: pointer; padding: 6px 16px;
+            transition: color 0.2s;
+        }
+        .auth-skip-btn:hover { color: rgba(148,163,184,0.9); }
+
+        /* ===== 账户项在设置中的样式 ===== */
+        .auth-account-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .auth-account-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; }
+        .auth-account-icon { flex-shrink: 0; font-size: 18px; width: 24px; text-align: center; margin-top: 2px; }
+        .auth-account-text { flex: 1; min-width: 0; }
+        .auth-account-label { color: #fff; font-size: 14px; font-weight: 600; }
+        .auth-account-desc { color: #94a3b8; font-size: 12px; margin-top: 2px; }
+        .auth-account-btn {
+            flex-shrink: 0; padding: 6px 14px; border-radius: 8px;
+            font-size: 12px; font-weight: 600; cursor: pointer;
+            border: none; transition: all 0.2s;
+        }
+        .auth-account-btn.login { background: var(--primary); color: #fff; }
+        .auth-account-btn.login:hover { background: var(--primary-light); }
+        .auth-account-btn.logout { background: rgba(239,68,68,0.15); color: #ef4444; }
+        .auth-account-btn.logout:hover { background: rgba(239,68,68,0.25); }
+        .auth-account-btn.delete { background: transparent; color: #64748b; font-size: 11px; padding: 4px 10px; border: 1px solid rgba(239,68,68,0.2); }
+        .auth-account-btn.delete:hover { border-color: #ef4444; color: #ef4444; }
+
+        @media (max-width: 420px) {
+            .auth-card { padding: 18px 16px 14px; }
+            .auth-title { font-size: 20px; letter-spacing: 4px; }
+            .auth-logo-wrapper { width: 64px; height: 64px; }
+            .auth-logo { width: 64px; height: 64px; }
+            .auth-logo-ring { top: -5px; left: -5px; right: -5px; bottom: -5px; }
+            .auth-hero { margin-bottom: 12px; }
+            .auth-features { gap: 4px; margin-bottom: 10px; }
+            .auth-feature { padding: 6px 10px; border-radius: 8px; }
+            .auth-feature-icon { font-size: 17px; width: 24px; }
+            .auth-feature-title { font-size: 12px; }
+            .auth-feature-desc { font-size: 10px; }
+            .auth-divider { margin: 8px 0; }
+            .auth-howto { margin-bottom: 10px; }
+            .auth-howto-title { font-size: 11px; margin-bottom: 6px; }
+            .auth-howto-steps { gap: 12px; }
+            .auth-step-num { width: 26px; height: 26px; font-size: 13px; }
+            .auth-form-group { margin-bottom: 8px; }
+            .auth-input { height: 38px; font-size: 13px; padding: 0 12px 0 34px; border-radius: 8px; }
+            .auth-input-icon { left: 10px; font-size: 13px; }
+            .auth-submit-btn { height: 40px; font-size: 14px; border-radius: 8px; }
+            .auth-skip-btn { font-size: 11px; padding: 4px 12px; }
+        }
+        @media (max-width: 360px) {
+            .auth-card { padding: 14px 12px 12px; }
+            .auth-logo-wrapper { width: 52px; height: 52px; margin-bottom: 8px; }
+            .auth-logo { width: 52px; height: 52px; }
+            .auth-logo-ring { top: -4px; left: -4px; right: -4px; bottom: -4px; }
+            .auth-title { font-size: 18px; letter-spacing: 3px; }
+            .auth-subtitle { font-size: 12px; }
+            .auth-features { gap: 3px; }
+            .auth-feature { padding: 5px 8px; gap: 8px; }
+            .auth-step-num { width: 22px; height: 22px; font-size: 11px; }
+            .auth-input { height: 34px; font-size: 12px; padding: 0 10px 0 30px; }
+            .auth-input-icon { left: 8px; font-size: 12px; }
+            .auth-submit-btn { height: 36px; font-size: 13px; }
+            .auth-skip-btn { font-size: 10px; }
+        }
+
+        /* 未登录时隐藏主页面，只显示登录弹窗 */
+        body:not(.br-authenticated) .app-container { display: none !important; }
+        body.br-authenticated .app-container { display: flex; flex-direction: column; min-height: 100vh; }
+
+        /* ============ 初始静态登录页（无需 JS，页面解析后立即可见） ============ */
+        #initialAuthSkeleton {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 20000;
+            display: flex; align-items: flex-start; justify-content: center;
+            background: rgba(4, 10, 28, 0.97);
+            min-height: 100vh; overflow-y: auto;
+        }
+        body.br-authenticated #initialAuthSkeleton { display: none; }
+        #initialAuthSkeleton .auth-card {
+            transform: translateY(0) scale(1) !important;
+            opacity: 1 !important;
+        }
+        #initialAuthSkeleton .auth-submit-btn,
+        #initialAuthSkeleton .auth-skip-btn {
+            pointer-events: none;
+        }
 
             </style>
 </head>
 <body>
+    <!-- ===== 完整登录页面（静态 HTML，无需 JS 即时可见） ===== -->
+    <div id="initialAuthSkeleton">
+        <div class="auth-card" id="skAuthCard" style="opacity:1;transform:translateY(0)scale(1);margin:40px 16px;">
+            <!-- Logo + 名称 -->
+            <div class="auth-hero">
+                <div class="auth-logo-wrapper">
+                    <img src="app-icon.png" class="auth-logo" alt="寰宇听风">
+                    <div class="auth-logo-ring"></div>
+                </div>
+                <h1 class="auth-title">寰宇听风</h1>
+                <p class="auth-subtitle">倾听世界</p>
+            </div>
+            <!-- 特色卡片 -->
+            <div class="auth-features">
+                <div class="auth-feature">
+                    <span class="auth-feature-icon">🌍</span>
+                    <div class="auth-feature-text">
+                        <div class="auth-feature-title">全球电台</div>
+                        <div class="auth-feature-desc">覆盖 30+ 国家、50+ 语种，4万多个电台</div>
+                    </div>
+                </div>
+                <div class="auth-feature">
+                    <span class="auth-feature-icon">💾</span>
+                    <div class="auth-feature-text">
+                        <div class="auth-feature-title">离线缓存</div>
+                        <div class="auth-feature-desc">下载电台到本地，无网也能畅听</div>
+                    </div>
+                </div>
+                <div class="auth-feature">
+                    <span class="auth-feature-icon">🔊</span>
+                    <div class="auth-feature-text">
+                        <div class="auth-feature-title">音量稳定</div>
+                        <div class="auth-feature-desc">自动平衡不同电台音量差异，听感更舒适</div>
+                    </div>
+                </div>
+                <div class="auth-feature">
+                    <span class="auth-feature-icon">🎯</span>
+                    <div class="auth-feature-text">
+                        <div class="auth-feature-title">智能推荐</div>
+                        <div class="auth-feature-desc">根据收听习惯，发现你喜欢的电台</div>
+                    </div>
+                </div>
+            </div>
+            <!-- 分隔线 -->
+            <div class="auth-divider"></div>
+            <!-- 如何开始 -->
+            <div class="auth-howto">
+                <div class="auth-howto-title">如何开始</div>
+                <div class="auth-howto-steps">
+                    <div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">填写昵称</span></div>
+                    <div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">输入邮箱</span></div>
+                    <div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">开始畅听</span></div>
+                </div>
+            </div>
+            <!-- 表单 -->
+            <div class="auth-form">
+                <div class="auth-form-group">
+                    <label class="auth-label">你的昵称</label>
+                    <div class="auth-input-wrapper">
+                        <span class="auth-input-icon">👤</span>
+                        <input type="text" class="auth-input" placeholder="给自己取一个喜欢的名字" maxlength="30" autocomplete="name">
+                    </div>
+                </div>
+                <div class="auth-form-group">
+                    <label class="auth-label">邮箱地址</label>
+                    <div class="auth-input-wrapper">
+                        <span class="auth-input-icon">✉️</span>
+                        <input type="email" class="auth-input" placeholder="用于同步收藏夹" autocomplete="email">
+                    </div>
+                </div>
+                <div class="auth-error"></div>
+                <button class="auth-submit-btn" style="cursor:default;">
+                    <span class="auth-submit-text">开始旅程</span>
+                    <span class="auth-submit-spinner" style="display:none;"></span>
+                </button>
+                <div class="auth-skip"><button class="auth-skip-btn" style="cursor:default;">跳过，先听听看</button></div>
+            </div>
+        </div>
+    </div>
+    <!-- ===== 主应用程序容器（隐藏直到认证完成） ===== -->
     <div class="app-container">
         <!-- 头部区域 -->
         <div class="sticky-header" id="stickyHeader">
@@ -2085,6 +2558,7 @@
                         <h1 class="header-title" id="appTitle">寰宇听风</h1>
                     </div>
                     <div class="header-right">
+                        <span class="help-btn share-btn" id="shareBtn" onclick="shareCurrentStation()" title="分享当前电台"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
                         <span class="help-btn settings-btn" id="settingsBtn" onclick="showSettings()" title="设置">⚙️</span>
                     </div>
                 </div>
@@ -2112,11 +2586,9 @@
         <!-- 固定头部占位 -->
         <div id="headerPlaceholder"></div>
 
-
-
         <!-- 电台列表 -->
         <div class="station-list-container" id="stationsSection">
-            <div id="statusMessage" style="display:none; text-align:center; padding:12px 16px; background:#e8f5e9; color:#2e7d32; font-size:14px; border-radius:8px; margin:16px;">
+            <div id="statusMessage" style="display:none;">
             </div>
             <div class="station-list" id="stationList">
                 <div class="loading">
@@ -2151,11 +2623,11 @@
             initViewMode();
             initLanguageButtons();
             
-            const audio = document.getElementById('audioPlayer');
+            var audio = document.getElementById('audioPlayer');
             audio.crossOrigin = "anonymous";
             
-            audio.onplaying = () => {
-                const playIcon = document.getElementById('playIcon');
+            audio.onplaying = function() {
+                var playIcon = document.getElementById('playIcon');
                 if (playIcon) {
                     playIcon.classList.remove('paused');
                     playIcon.classList.add('playing');
@@ -2177,10 +2649,12 @@
                 if (isStabilized && !stabilizeInterval) {
                     startStabilization();
                 }
+
+
             };
             
-            audio.onpause = () => {
-                const playIcon = document.getElementById('playIcon');
+            audio.onpause = function() {
+                var playIcon = document.getElementById('playIcon');
                 if (playIcon) {
                     playIcon.classList.remove('playing');
                     playIcon.classList.add('paused');
@@ -2194,13 +2668,13 @@
 
             };
             
-            audio.onended = () => {
-                const playIcon = document.getElementById('playIcon');
+            audio.onended = function() {
+                var playIcon = document.getElementById('playIcon');
                 if (playIcon) {
                     playIcon.classList.remove('playing');
                     playIcon.classList.add('paused');
                 }
-                const marquee = document.getElementById('stationMarquee');
+                var marquee = document.getElementById('stationMarquee');
                 if (marquee) {
                     marquee.textContent = t('nowPlaying') + t('noStation');
                     marquee.classList.add('stopped');
@@ -2241,14 +2715,174 @@
             // 初始化 AI 搜索按钮状态（根据开关和剩余次数）
             if (typeof updateAISearchButtonState === 'function') updateAISearchButtonState();
 
+            // 自动播放（由 user-auth.js setAuthenticated(true) 或登录成功后触发）
+            // 此时用户已跨过登录/欢迎页，可以正确判断新老用户
+            window.triggerAutoPlay = function(isNewUser) {
+                try {
+                    if (isNewUser) {
+                        console.log('[AutoPlay] 新注册用户，跳过自动播放');
+                        return;
+                    }
+                    // 开关关闭则跳过
+                    if (typeof isAutoPlayEnabled === 'function' && !isAutoPlayEnabled()) return;
+                    // 已在播放则跳过
+                    if (typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0) return;
+                    // 电台列表为空则跳过
+                    if (typeof stations === 'undefined' || !stations || stations.length === 0) return;
+
+                    var loggedIn = typeof isLoggedIn === 'function' && isLoggedIn();
+                    if (loggedIn && typeof fetchTopStations === 'function') {
+                        // 老用户：播放收听次数最多的电台
+                        fetchTopStations(1).then(function(resp) {
+                            var data = resp && resp.data ? resp.data : [];
+                            if (data.length > 0) {
+                                var top = data[0];
+                                var topId = String(top.station_id);
+                                var topName = (top.station_name || '').toLowerCase();
+                                var found = false;
+                                // 优先用 station_id 匹配
+                                for (var i = 0; i < stations.length; i++) {
+                                    var sId = String(stations[i].id || stations[i].station_uuid || '');
+                                    if (sId && topId && sId === topId) {
+                                        console.log('[AutoPlay] 播放最常听电台(ID): ' + stations[i].name);
+                                        playStation(i);
+                                        found = true;
+                                        return;
+                                    }
+                                }
+                                // ID 匹配失败，尝试名称匹配
+                                if (!found) {
+                                    for (var j = 0; j < stations.length; j++) {
+                                        if (topName && stations[j].name && stations[j].name.toLowerCase() === topName) {
+                                            console.log('[AutoPlay] 播放最常听电台(名称): ' + stations[j].name);
+                                            playStation(j);
+                                            found = true;
+                                            return;
+                                        }
+                                    }
+                                }
+                                // 都不匹配：直接用 API 数据播放（playDirectUrl 会添加到列表）
+                                if (!found && top.url_resolved) {
+                                    console.log('[AutoPlay] 最常听电台不在当前列表，直接播放: ' + top.station_name);
+                                    if (typeof window.playStationByUrl === 'function') {
+                                        window.playStationByUrl(top.url_resolved, top.station_name, top.favicon || '', top.station_id);
+                                    } else {
+                                        playStation(0);
+                                    }
+                                    return;
+                                }
+                                console.log('[AutoPlay] 无法获取电台信息，播放第一个');
+                                playStation(0);
+                            } else {
+                                console.log('[AutoPlay] 无收听记录，播放第一个电台');
+                                playStation(0);
+                            }
+                        }).catch(function() {
+                            console.warn('[AutoPlay] 拉取最常听电台失败，降级播放第一个');
+                            console.log('[AutoPlay] 获取收听记录失败，播放第一个电台');
+                            playStation(0);
+                        });
+                    } else {
+                        // 未登录用户：播放列表第一个
+                        console.log('[AutoPlay] 未登录用户，播放第一个电台');
+                        playStation(0);
+                    }
+                } catch(e) {
+                    console.warn('[AutoPlay] 自动播放异常:', e);
+                }
+            };
+
             detectProxy();
             applyTranslations(getLanguage());
+
+            // 包装 filterByLanguage（此时 deferred 脚本已执行完毕）
+            var _origFilterByLanguage = filterByLanguage;
+            if (typeof _origFilterByLanguage === 'function') {
+                window.filterByLanguage = function(lang, btn) {
+                    _origFilterByLanguage(lang, btn);
+                    window.currentFilterLang = lang;
+                    syncFilterButtons(lang);
+                    window.updateLangFilterButton();
+                    // 选中语言时自动翻译界面（chinese → 中文，其他 → English）
+                    if (lang === 'chinese') {
+                        if (typeof setLanguage === 'function') setLanguage('zh');
+                    } else if (lang !== 'all' && lang !== 'favorites') {
+                        if (typeof setLanguage === 'function') setLanguage('en');
+                    }
+                    // 保存筛选语言偏好
+                    try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
+                };
+            }
+            // 自动检测用户区域，启动时选择当地语种（仅首次或无偏好时）
+            (function() {
+                try {
+                    var savedFilter = localStorage.getItem('radioFilterLang');
+                    if (!savedFilter || savedFilter === 'all') {
+                        // 优先使用服务端 Geo 推荐，兜底浏览器语言
+                        if (typeof getGeoStationLang === 'function') {
+                            getGeoStationLang(function(stationLang) {
+                                if (stationLang && typeof filterByLanguage === 'function') {
+                                    filterByLanguage(stationLang, null);
+                                }
+                            });
+                        } else {
+                            // 兜底：直接浏览器语言
+                            var browserLang = (navigator.language || navigator.userLanguage || '').toLowerCase().split('-')[0];
+                            var langMap = {
+                                'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean',
+                                'fr': 'french', 'de': 'german', 'ru': 'russian',
+                                'es': 'spanish', 'pt': 'portuguese', 'it': 'italian',
+                                'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi',
+                                'th': 'thai', 'vi': 'vietnamese'
+                            };
+                            var stationLang = langMap[browserLang];
+                            if (stationLang && typeof filterByLanguage === 'function') {
+                                setTimeout(function() { filterByLanguage(stationLang, null); }, 100);
+                            }
+                        }
+                    }
+                } catch(e) {}
+            })();
+
             // 首次加载后通知原生层当前语言的应用名（等待桥接初始化）
             setTimeout(function() {
                 if (window.RadioPlayer) {
                     window.RadioPlayer.setAppName(t('appTitle'));
                 }
             }, 800);
+
+            // ============ 问题报告：打开邮件客户端 ============
+            window.reportServerIssue = function() {
+                var info = [];
+                info.push('时间: ' + new Date().toLocaleString('zh-CN'));
+                info.push('页面: ' + location.href);
+                info.push('UA: ' + navigator.userAgent);
+                info.push('在线: ' + navigator.onLine);
+                info.push('服务器状态: ' + (window._brServerStatus ? window._brServerStatus.get() : 'unknown'));
+                if (typeof window.isLoggedIn === 'function') {
+                    info.push('已登录: ' + window.isLoggedIn());
+                }
+                var body = encodeURIComponent(info.join('\n'));
+                location.href = 'mailto:feedback@globalbreezeradio.com?subject=' + encodeURIComponent('BR服务器异常报告') + '&body=' + body;
+            };
+
+            // ============ Service Worker 注册 ============
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('sw.js?v=20260602', { scope: '/', updateViaCache: 'none' })
+                    .then(function(reg) {
+                        console.log('[SW] 注册成功, scope:', reg.scope);
+                    })
+                    .catch(function(err) {
+                        console.warn('[SW] 注册失败:', err);
+                    });
+            }
+
+            // ============ 服务器状态监测 ============
+            if (window._brServerStatus) {
+                window._brServerStatus.start();
+
+
+            }
 
         });
 
@@ -2285,24 +2919,8 @@
                 btn.textContent = (menuBtn ? menuBtn.textContent : lang) + ' ▾';
             }
         };
-        // 拦截 filterByLanguage，同步底部状态 + 翻译界面 + 按钮文字
-        var _origFilterByLanguage = filterByLanguage;
-        if (typeof _origFilterByLanguage === 'function') {
-            window.filterByLanguage = function(lang, btn) {
-                _origFilterByLanguage(lang, btn);
-                window.currentFilterLang = lang;
-                syncFilterButtons(lang);
-                window.updateLangFilterButton();
-                // 选中语言时自动翻译界面（chinese → 中文，其他 → English）
-                if (lang === 'chinese') {
-                    if (typeof setLanguage === 'function') setLanguage('zh');
-                } else if (lang !== 'all' && lang !== 'favorites') {
-                    if (typeof setLanguage === 'function') setLanguage('en');
-                }
-                // 保存筛选语言偏好
-                try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
-            };
-        }
+        // 拦截 filterByLanguage（移入 DOMContentLoaded 确保 defer 脚本已执行）
+        // 实际逻辑见 DOMContentLoaded 中的 body.filterByLanguage 包装
         window.toggleBottomFilterOverflow = function() {
             var menu = document.getElementById('bottomFilterOverflowMenu');
             if (menu) menu.classList.toggle('show');
@@ -2320,26 +2938,24 @@
         });
         // 初始化乒乓视图键（由 station-manager.js 的 setViewMode 直接同步）
 
-        // 自动检测用户区域，启动时选择当地语种（仅首次或无偏好时）
-        (function() {
-            try {
-                var savedFilter = localStorage.getItem('radioFilterLang');
-                if (!savedFilter || savedFilter === 'all') {
-                    var browserLang = (navigator.language || navigator.userLanguage || '').toLowerCase().split('-')[0];
-                    var langMap = {
-                        'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean',
-                        'fr': 'french', 'de': 'german', 'ru': 'russian',
-                        'es': 'spanish', 'pt': 'portuguese', 'it': 'italian',
-                        'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi',
-                        'th': 'thai', 'vi': 'vietnamese'
-                    };
-                    var stationLang = langMap[browserLang];
-                    if (stationLang && typeof filterByLanguage === 'function') {
-                        setTimeout(function() { filterByLanguage(stationLang, null); }, 100);
-                    }
-                }
-            } catch(e) {}
-        })();
+        // showAudioMenu 已移除，直接使用 showCacheManager（延迟绑定，等 cache-system.js 加载）
+        Object.defineProperty(window, 'showAudioMenu', {
+            get() { return window.showCacheManager; },
+            configurable: true
+        });
+
+        // 搜索栏连接状态指示器 — 轮询 _brServerStatus 实时变色
+        document.addEventListener('DOMContentLoaded', function() {
+            var searchBox = document.querySelector('.bottom-search-box');
+            if (!searchBox) return;
+            function syncStatus() {
+                var s = window._brServerStatus;
+                if (!s) return;
+                searchBox.dataset.status = s.get();
+            }
+            syncStatus();
+            setInterval(syncStatus, 2000);
+        });
 
     </script>
 <!-- 底部浮动操作栏 -->
@@ -2363,10 +2979,12 @@
 
             <!-- 底部语言筛选行 -->
             <div class="bottom-filter-row" id="bottomFilterRow">
-                <button class="filter-btn" data-lang="favorites" id="bottomFavFilterBtn" onclick="showFavorites(this)">我的</button>
+                <button class="filter-btn" data-lang="favorites" id="bottomFavFilterBtn" onclick="showFavorites(this)">收藏</button>
+                <button class="filter-btn" id="bottomPrefSortBtn" onclick="sortByPreference(this)">推荐</button>
                 <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">语言 ▾</button>
                 <button class="filter-btn" id="bottomViewToggleBtn" onclick="toggleViewMode()">视图</button>
-                <button class="filter-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()">音频 💾</button>
+                <button class="filter-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()">录音</button>
+                <button class="filter-btn" id="bottomStationRegisterBtn" onclick="window.location.href='station-register.html'" style="color:#7eb8e0;margin-left:auto;">电台登记</button>
                 <!-- 溢出菜单（所有语言选项统一在此） -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
                     <div class="filter-overflow-header">语言</div>

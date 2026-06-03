@@ -1,0 +1,87 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">🗄️ 数据库管理</div>
+
+<div class="grid">
+  <div class="card"><h3>用户</h3><div class="value">{{ counts.users }}</div><a href="/admin/db/users" class="btn btn-sm btn-primary" style="margin-top:8px">查看</a></div>
+  <div class="card"><h3>电台</h3><div class="value">{{ counts.stations }}</div><a href="/admin/db/stations" class="btn btn-sm btn-primary" style="margin-top:8px">查看</a></div>
+  <div class="card"><h3>收听记录</h3><div class="value">{{ counts.history }}</div><a href="/admin/db/history" class="btn btn-sm btn-primary" style="margin-top:8px">查看</a></div>
+  <div class="card"><h3>收藏</h3><div class="value">{{ counts.favorites }}</div><a href="/admin/db/favorites" class="btn btn-sm btn-primary" style="margin-top:8px">查看</a></div>
+  <div class="card"><h3>用户偏好</h3><div class="value">{{ counts.preferences }}</div><a href="/admin/db/preferences" class="btn btn-sm btn-primary" style="margin-top:8px">查看</a></div>
+</div>
+
+<h3 style="margin-bottom:12px;color:#555">最近变化</h3>
+<div class="card">
+  <div class="grid" style="grid-template-columns:1fr 1fr 1fr">
+    <div>
+      <h3>今日新增用户</h3>
+      <div class="value" style="font-size:24px;color:#188038">+{{ changes.today_users }}</div>
+    </div>
+    <div>
+      <h3>今日收听</h3>
+      <div class="value" style="font-size:24px;color:#1a73e8">{{ changes.today_history }}</div>
+    </div>
+    <div>
+      <h3>今日收藏</h3>
+      <div class="value" style="font-size:24px;color:#e37400">+{{ changes.today_favs }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:12px">最近注册用户</h3>
+  <table>
+    <thead><tr><th>ID</th><th>邮箱</th><th>名称</th><th>注册时间</th></tr></thead>
+    <tbody>
+    {% for u in recent_users %}
+    <tr>
+      <td>{{ u.id }}</td>
+      <td><a href="/admin/db/users?edit={{ u.id }}">{{ u.email }}</a></td>
+      <td>{{ u.name or '-' }}</td>
+      <td>{{ u.created_at.strftime('%Y-%m-%d %H:%M') if u.created_at else '-' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:12px">最近收听记录</h3>
+  <table>
+    <thead><tr><th>用户</th><th>电台</th><th>时间</th><th>时长(秒)</th><th>来源</th></tr></thead>
+    <tbody>
+    {% for h in recent_history %}
+    <tr>
+      <td>{{ h.user_email }}</td>
+      <td>{{ h.station_name }}</td>
+      <td>{{ h.played_at.strftime('%m-%d %H:%M') if h.played_at else '-' }}</td>
+      <td>{{ h.duration or 0 }}</td>
+      <td>{{ h.source or '-' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<hr style="margin:24px 0;border:none;border-top:1px solid #e0e0e0">
+<h3 style="margin-bottom:12px;color:#555">SQL 查询 (高级)</h3>
+<div class="card">
+  <form method="get" action="/admin/db/sql">
+    <textarea name="sql" placeholder="输入 SQL 查询语句...&#10;&#10;示例: SELECT * FROM users LIMIT 20&#10;      SELECT COUNT(*) FROM stations">{{ sql }}</textarea>
+    <div style="margin-top:8px">
+      <button type="submit" class="btn btn-primary">执行查询</button>
+    </div>
+  </form>
+</div>
+{% if error %}<div class="error-box">{{ error }}</div>{% endif %}
+{% if success %}<div class="success-box">{{ success }}</div>{% endif %}
+{% if columns %}
+<div class="card">
+  <h3 style="margin-bottom:8px">结果 ({{ rows|length }} 行)</h3>
+  <div class="sql-result"><table>
+    <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for v in row %}<td title="{{ v }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

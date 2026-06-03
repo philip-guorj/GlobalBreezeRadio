@@ -1,0 +1,1046 @@
+#!/usr/bin/env python3
+"""
+BR Admin 管理后台 — admin.globalbreezeradio.com
+FastAPI + Jinja2，端口 8300
+
+启动: uvicorn admin_server:app --host 0.0.0.0 --port 8300
+"""
+import json
+import logging
+import os
+import platform
+import secrets
+import socket
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import psycopg2
+import psycopg2.extras
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from jinja2 import Environment, FileSystemLoader
+
+from db_config import get_conn
+
+# ========== 表配置 ==========
+TABLE_CONFIG = {
+    "users": {
+        "title": "👥 用户",
+        "pk": "id",
+        "list_cols": ["id", "email", "name", "device_id", "created_at", "last_login"],
+        "edit_cols": ["email", "name"],
+        "readonly_cols": ["id", "token", "token_exp", "created_at", "last_login"],
+        "search_cols": ["email", "name", "device_id"],
+        "display": "users",
+        "count_sql": "SELECT COUNT(*) FROM users",
+    },
+    "stations": {
+        "title": "📻 电台",
+        "pk": "id",
+        "list_cols": ["id", "name", "country", "language", "clickcount", "lastcheckok", "is_active"],
+        "edit_cols": ["name", "country", "countrycode", "language", "tags", "url", "url_resolved", "homepage", "content_type", "stream_type", "codec", "bitrate", "is_active", "loudness_db", "gain_db", "geo_lat", "geo_long", "audio_type"],
+        "readonly_cols": ["id", "station_uuid", "created_at", "updated_at", "search_vector"],
+        "search_cols": ["name", "country", "language", "tags", "station_uuid"],
+        "display": "电台",
+        "count_sql": "SELECT COUNT(*) FROM stations",
+    },
+    "history": {
+        "title": "📜 收听记录",
+        "pk": "id",
+        "table": "user_history",
+        "list_cols": ["id", "user_id", "station_id", "played_at", "duration", "source"],
+        "edit_cols": ["duration", "source"],
+        "readonly_cols": ["id", "played_at", "user_id", "station_id"],
+        "search_cols": [],
+        "display": "收听记录",
+        "count_sql": "SELECT COUNT(*) FROM user_history",
+        "join_list": """SELECT uh.id, uh.user_id, u.email as user_email, uh.station_id,
+          s.name as station_name, uh.played_at, uh.duration, uh.source
+          FROM user_history uh
+          LEFT JOIN users u ON u.id=uh.user_id
+          LEFT JOIN stations s ON s.id=uh.station_id
+          ORDER BY uh.id DESC""",
+        "list_display_cols": ["id", "user_email", "station_name", "played_at", "duration", "source"],
+    },
+    "favorites": {
+        "title": "⭐ 收藏",
+        "pk": "id",
+        "table": "user_favorites",
+        "list_cols": ["id", "user_id", "station_id", "added_at"],
+        "edit_cols": ["user_id", "station_id"],
+        "readonly_cols": ["id", "added_at"],
+        "search_cols": [],
+        "display": "收藏",
+        "count_sql": "SELECT COUNT(*) FROM user_favorites",
+        "join_list": """SELECT uf.id, uf.user_id, u.email as user_email,
+          uf.station_id, s.name as station_name, uf.added_at
+          FROM user_favorites uf
+          LEFT JOIN users u ON u.id=uf.user_id
+          LEFT JOIN stations s ON s.id=uf.station_id
+          ORDER BY uf.id DESC""",
+        "list_display_cols": ["id", "user_email", "station_name", "added_at"],
+    },
+    "preferences": {
+        "title": "⚙️ 用户偏好",
+        "pk": "user_email",
+        "table": "user_preferences",
+        "list_cols": ["user_email", "preferred_audio_type", "preferred_energy", "preferred_pitch", "preferred_speech_ratio", "preferred_character", "analyzed_stations_count", "last_updated"],
+        "edit_cols": ["preferred_audio_type", "preferred_energy", "preferred_pitch", "preferred_speech_ratio", "preferred_character"],
+        "readonly_cols": ["user_email", "analyzed_stations_count", "last_updated"],
+        "search_cols": ["user_email"],
+        "display": "用户偏好",
+        "count_sql": "SELECT COUNT(*) FROM user_preferences",
+    },
+}
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("admin_server")
+
+# ========== 配置 ==========
+ADMIN_USER = os.getenv("BR_ADMIN_USER", "admin")
+ADMIN_PASS = os.getenv("BR_ADMIN_PASSWORD", "br@dmin2026")
+SESSION_HOURS = 12
+REMOTE_DIR = "/var/www/breezeradio"
+
+# ========== FastAPI ==========
+app = FastAPI(title="BR Admin Panel", version="1.0")
+
+# ========== Jinja2 ==========
+_tpl_dir = Path(__file__).parent / "admin_templates"
+_env = Environment(loader=FileSystemLoader(str(_tpl_dir)), autoescape=True)
+
+# 自定义过滤器
+def fmt_bytes(n):
+    if not n:
+        return "-"
+    for u in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024:
+            return f"{n:.1f} {u}"
+        n /= 1024
+    return f"{n:.1f} PB"
+
+def pct_color(n):
+    if not n:
+        return "green"
+    n = float(n)
+    return "red" if n >= 80 else "orange" if n >= 50 else "green"
+
+_env.filters["fmt_bytes"] = fmt_bytes
+_env.filters["pct_color"] = pct_color
+
+# ========== 会话 ==========
+SESSION_SECRET = os.getenv("BR_ADMIN_SECRET", "br-admin-secret-2026-change-me")
+
+def make_session() -> str:
+    """创建签名 token（无需服务器端存储，多 worker 兼容）"""
+    import hmac, hashlib, base64
+    expiry = datetime.utcnow() + timedelta(hours=SESSION_HOURS)
+    payload = f"{ADMIN_USER}:{int(expiry.timestamp())}"
+    sig = hmac.new(SESSION_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()[:16]
+    token = base64.urlsafe_b64encode(f"{payload}:{sig}".encode()).decode()
+    return token
+
+def check_session(token: str | None) -> bool:
+    """验证签名 token"""
+    if not token:
+        return False
+    try:
+        import hmac, hashlib, base64
+        decoded = base64.urlsafe_b64decode(token.encode()).decode()
+        parts = decoded.rsplit(":", 2)
+        if len(parts) != 3:
+            return False
+        user, ts_str, sig = parts
+        payload = f"{user}:{ts_str}"
+        expected_sig = hmac.new(SESSION_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()[:16]
+        if not hmac.compare_digest(sig, expected_sig):
+            return False
+        expiry = datetime.utcfromtimestamp(int(ts_str))
+        if datetime.utcnow() > expiry:
+            return False
+        return True
+    except Exception:
+        return False
+
+def require_admin(request: Request):
+    token = request.cookies.get("admin_token")
+    if not check_session(token):
+        return RedirectResponse(url="/admin/login")
+    return None
+
+
+# ========== 辅助函数 ==========
+
+def get_server_stats() -> dict:
+    s = {}
+    try:
+        out = subprocess.run(["top", "-bn1"], capture_output=True, text=True, timeout=5).stdout
+        for line in out.split("\n"):
+            if "%Cpu" in line or "Cpu(s)" in line:
+                parts = line.split(",")
+                idle = [p for p in parts if "id" in p]
+                if idle:
+                    s["cpu_usage"] = round(100 - float(idle[0].strip().split()[0]), 1)
+                break
+        out = subprocess.run(["free", "-b"], capture_output=True, text=True, timeout=5).stdout
+        for line in out.split("\n"):
+            if line.startswith("Mem:"):
+                p = line.split()
+                s.update(mem_total=int(p[1]), mem_used=int(p[2]), mem_avail=int(p[6]))
+                s["mem_pct"] = round((int(p[1]) - int(p[6])) / int(p[1]) * 100, 1)
+                break
+        out = subprocess.run(["df", "-B1", REMOTE_DIR], capture_output=True, text=True, timeout=5).stdout
+        for line in out.split("\n")[1:]:
+            if line.strip():
+                p = line.split()
+                s.update(disk_total=int(p[1]), disk_used=int(p[2]), disk_avail=int(p[3]), disk_pct=float(p[4].replace("%","")))
+                break
+        out = subprocess.run(["uptime", "-p"], capture_output=True, text=True, timeout=5).stdout.strip()
+        s["uptime"] = out.replace("up ", "")
+        out = subprocess.run(["cat", "/proc/loadavg"], capture_output=True, text=True, timeout=5).stdout.strip()
+        s["load_avg"] = out.split()[:3]
+    except Exception as e:
+        logger.warning(f"获取服务器状态失败: {e}")
+    return s
+
+def get_db_stats() -> dict:
+    d = {}
+    try:
+        conn = get_conn()
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM users"); d["user_count"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM stations"); d["station_count"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM user_history"); d["history_count"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM user_favorites"); d["fav_count"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_history WHERE played_at > NOW() - INTERVAL '7 days'"); d["active_users_7d"] = cur.fetchone()[0]
+            cur.execute("SELECT pg_database_size('radiobreeze')"); d["db_size"] = cur.fetchone()[0]
+        conn.close()
+    except Exception as e:
+        logger.warning(f"获取数据库统计失败: {e}")
+    return d
+
+def run_sql(sql: str, limit=200):
+    sql = sql.strip()
+    if not sql:
+        return [], [], None, None
+    try:
+        conn = get_conn()
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(sql)
+            if sql.upper().lstrip().startswith(("SELECT", "WITH", "EXPLAIN", "SHOW")):
+                rows = cur.fetchmany(limit)
+                conn.close()
+                if not rows:
+                    return [], [], None, None
+                cols = list(rows[0].keys())
+                data = [[str(r.get(c, ""))[:200] for c in cols] for r in rows]
+                return cols, data, None, None
+            conn.commit()
+            aff = cur.rowcount
+            conn.close()
+            return [], [], None, f"✅ 执行成功，影响 {aff} 行"
+    except Exception as e:
+        return [], [], str(e), None
+
+def get_users(offset=0, limit=50):
+    conn = get_conn()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("SELECT COUNT(*) FROM users"); total = cur.fetchone()["count"]
+        cur.execute("""
+            SELECT u.*,
+              (SELECT COUNT(*) FROM user_history WHERE user_id=u.id) as listen_count,
+              (SELECT COUNT(*) FROM user_favorites WHERE user_id=u.id) as fav_count
+            FROM users u ORDER BY u.id DESC LIMIT %s OFFSET %s
+        """, (limit, offset))
+        rows = cur.fetchall()
+    conn.close()
+    return rows, total
+
+def get_analytics(period="7d"):
+    interval = {"1d": "1 day", "7d": "7 days", "30d": "30 days", "90d": "90 days"}.get(period, "7 days")
+    data = {}
+    conn = get_conn()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute(f"SELECT DATE(played_at) as day, COUNT(*) as listens, COUNT(DISTINCT user_id) as users FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        data["daily_listens"] = cur.fetchall()
+        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens FROM user_history uh JOIN stations s ON s.id=uh.station_id WHERE uh.played_at > NOW() - INTERVAL '{interval}' GROUP BY s.id,s.name,s.country ORDER BY listens DESC LIMIT 10")
+        data["top_stations"] = cur.fetchall()
+        cur.execute(f"SELECT s.country, COUNT(*) as listens FROM user_history uh JOIN stations s ON s.id=uh.station_id WHERE uh.played_at > NOW() - INTERVAL '{interval}' AND s.country!='' GROUP BY s.country ORDER BY listens DESC LIMIT 15")
+        data["country_dist"] = cur.fetchall()
+        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at)::int as hour, COUNT(*) as listens FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
+        data["hourly_dist"] = cur.fetchall()
+        cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT user_id) as unique_users, COUNT(DISTINCT station_id) as unique_stations FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}'")
+        data["summary"] = cur.fetchone()
+    conn.close()
+    return data
+
+def test_ai(q: str) -> dict:
+    r = {"query": q, "status": "unknown"}
+    try:
+        # 延迟导入，避免模块级崩溃
+        try:
+            from ai_service import ai_service as _ai
+        except Exception as e:
+            r["status"] = "error"
+            r["error"] = f"AI 服务加载失败: {e}"
+            logger.error(f"AI 服务导入失败: {e}")
+            return r
+
+        # 检查 AI 是否可用
+        if not _ai.available():
+            r["status"] = "error"
+            r["error"] = "未配置 AI API Key（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等环境变量）"
+            return r
+
+        # 带超时的 AI 调用
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(
+                _ai.chat,
+                messages=[
+                    {"role": "system", "content": "你是一个全球网络电台搜索助手。根据用户需求，返回 3-5 个电台的关键词建议。每行一个关键词或短语，例如:\nChinese pop music\nMandarin songs\nCantopop"},
+                    {"role": "user", "content": f"用户想听: {q}，推荐搜索关键词"},
+                ],
+                temperature=0.3,
+                max_tokens=200,
+            )
+            try:
+                content, provider = future.result(timeout=30)
+            except concurrent.futures.TimeoutError:
+                r["status"] = "error"
+                r["error"] = "AI 请求超时（30秒）"
+                return r
+
+        r["ai_keywords"] = (content or "").strip()
+        r["provider"] = provider
+
+        # 数据库查询
+        try:
+            conn = get_conn()
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT id, name, country, language, tags, stream_type, clickcount, lastcheckok
+                    FROM stations WHERE is_active=true AND
+                    (name ILIKE %s OR tags ILIKE %s OR country ILIKE %s OR language ILIKE %s OR tags_enriched ILIKE %s)
+                    ORDER BY clickcount DESC LIMIT 20
+                """, (f"%{q}%",) * 5)
+                r["db_results"] = cur.fetchall()
+            conn.close()
+        except Exception as db_err:
+            logger.warning(f"AI 查询数据库失败: {db_err}")
+            r["db_results"] = []
+
+        r["status"] = "ok"
+    except Exception as e:
+        import traceback
+        tb = traceback.format_exc()
+        r["status"] = "error"
+        r["error"] = str(e)
+        logger.error(f"AI 查询异常:\n{tb}")
+    return r
+
+
+# ========== 数据库管理 CRUD ==========
+
+def get_table_name(table_key: str) -> str:
+    """获取实际表名（有些用别名）"""
+    cfg = TABLE_CONFIG.get(table_key, {})
+    return cfg.get("table", table_key)
+
+def get_column_info(table_name: str) -> list[dict]:
+    """获取表的列信息"""
+    conn = get_conn()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("""
+            SELECT column_name, data_type, is_nullable, column_default
+            FROM information_schema.columns
+            WHERE table_name = %s AND table_schema = 'public'
+            ORDER BY ordinal_position
+        """, (table_name,))
+        cols = cur.fetchall()
+    conn.close()
+    return cols
+
+def fetch_rows(table_key: str, offset=0, limit=50, q=""):
+    """获取表数据（支持搜索和分页）"""
+    cfg = TABLE_CONFIG[table_key]
+    real_table = get_table_name(table_key)
+    pk = cfg["pk"]
+    
+    conn = get_conn()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        # 计数
+        count_sql = cfg.get("count_sql", f"SELECT COUNT(*) FROM {real_table}")
+        cur.execute(count_sql)
+        total = cur.fetchone()[cur.description[0][0]]
+        
+        # 查询数据
+        if "join_list" in cfg:
+            base_sql = cfg["join_list"]
+            list_cols = cfg.get("list_display_cols", cfg["list_cols"])
+        else:
+            list_cols = cfg["list_cols"]
+            base_sql = f"SELECT {', '.join(list_cols)} FROM {real_table}"
+        
+        # 搜索
+        search_cols = cfg.get("search_cols", [])
+        if q and search_cols:
+            like_parts = [f"CAST({c} AS TEXT) ILIKE %s" for c in search_cols]
+            search_condition = " OR ".join(like_parts)
+            if "WHERE" in base_sql.upper():
+                base_sql += f" AND ({search_condition})"
+            else:
+                base_sql += f" WHERE ({search_condition})"
+            like_params = [f"%{q}%"] * len(search_cols)
+        else:
+            like_params = []
+        
+        # 排序和分页
+        if "ORDER BY" not in base_sql.upper():
+            base_sql += f" ORDER BY {pk} DESC"
+        base_sql += " LIMIT %s OFFSET %s"
+        
+        cur.execute(base_sql, like_params + [limit, offset])
+        rows = cur.fetchall()
+    conn.close()
+    return rows, total, list_cols
+
+def fetch_one(table_key: str, record_id):
+    """获取单条记录"""
+    cfg = TABLE_CONFIG[table_key]
+    real_table = get_table_name(table_key)
+    pk = cfg["pk"]
+    conn = get_conn()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute(f"SELECT * FROM {real_table} WHERE {pk} = %s", (record_id,))
+        row = cur.fetchone()
+    conn.close()
+    return row
+
+def insert_record(table_key: str, data: dict):
+    """插入记录"""
+    cfg = TABLE_CONFIG[table_key]
+    real_table = get_table_name(table_key)
+    cols = []
+    vals = []
+    for k, v in data.items():
+        if k in cfg.get("readonly_cols", []):
+            continue
+        cols.append(k)
+        vals.append(v)
+    if not cols:
+        return None, "没有可插入的字段"
+    placeholders = ", ".join(["%s"] * len(cols))
+    col_str = ", ".join(cols)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(f"INSERT INTO {real_table} ({col_str}) VALUES ({placeholders}) RETURNING {cfg['pk']}", vals)
+            new_id = cur.fetchone()[cfg['pk']]
+            conn.commit()
+        conn.close()
+        return new_id, None
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return None, str(e)
+
+def update_record(table_key: str, record_id, data: dict):
+    """更新记录"""
+    cfg = TABLE_CONFIG[table_key]
+    real_table = get_table_name(table_key)
+    pk = cfg["pk"]
+    sets = []
+    vals = []
+    for k, v in data.items():
+        if k in cfg.get("readonly_cols", []) or k == pk:
+            continue
+        sets.append(f"{k} = %s")
+        vals.append(v)
+    if not sets:
+        return False, "没有可修改的字段"
+    vals.append(record_id)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"UPDATE {real_table} SET {', '.join(sets)} WHERE {pk} = %s", vals)
+            conn.commit()
+        conn.close()
+        return True, None
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return False, str(e)
+
+def delete_record(table_key: str, record_id):
+    """删除记录"""
+    cfg = TABLE_CONFIG[table_key]
+    real_table = get_table_name(table_key)
+    pk = cfg["pk"]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"DELETE FROM {real_table} WHERE {pk} = %s", (record_id,))
+            conn.commit()
+        conn.close()
+        return True, None
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return False, str(e)
+
+
+# ========== 路由 ==========
+
+@app.get("/admin/login")
+def login_page(error: str = ""):
+    tpl = _env.get_template("login.html")
+    return HTMLResponse(tpl.render(error=error))
+
+@app.post("/admin/login")
+def login_post(username: str = Form(...), password: str = Form(...)):
+    if username == ADMIN_USER and password == ADMIN_PASS:
+        tok = make_session()
+        resp = RedirectResponse(url="/admin/", status_code=302)
+        resp.set_cookie("admin_token", tok, httponly=True, max_age=SESSION_HOURS * 3600, secure=True, samesite="lax")
+        return resp
+    tpl = _env.get_template("login.html")
+    return HTMLResponse(tpl.render(error="用户名或密码错误"))
+
+@app.get("/admin/logout")
+def logout():
+    resp = RedirectResponse(url="/admin/login", status_code=302)
+    resp.delete_cookie("admin_token")
+    return resp
+
+@app.get("/admin/", response_class=HTMLResponse)
+def dashboard(request: Request):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    svr = get_server_stats()
+    db = get_db_stats()
+    tpl = _env.get_template("dashboard.html")
+    return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db))
+
+@app.get("/admin/db", response_class=HTMLResponse)
+def db_dashboard(request: Request, sql: str = "", error: str = "", success: str = ""):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    conn = get_conn()
+    counts = {}
+    changes = {}
+    recent_users = []
+    recent_history = []
+    columns, sql_rows = [], []
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT COUNT(*) FROM users"); counts["users"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM stations"); counts["stations"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_history"); counts["history"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_favorites"); counts["favorites"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_preferences"); counts["preferences"] = cur.fetchone()["count"]
+            # 今日变化
+            cur.execute("SELECT COUNT(*) FROM users WHERE created_at::date = CURRENT_DATE"); changes["today_users"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_history WHERE played_at::date = CURRENT_DATE"); changes["today_history"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_favorites WHERE added_at::date = CURRENT_DATE"); changes["today_favs"] = cur.fetchone()["count"]
+            # 最近用户
+            cur.execute("SELECT id, email, name, created_at FROM users ORDER BY id DESC LIMIT 5")
+            recent_users = cur.fetchall()
+            # 最近收听
+            cur.execute("""SELECT u.email as user_email, s.name as station_name, uh.played_at, uh.duration, uh.source
+                FROM user_history uh LEFT JOIN users u ON u.id=uh.user_id LEFT JOIN stations s ON s.id=uh.station_id
+                ORDER BY uh.id DESC LIMIT 10""")
+            recent_history = cur.fetchall()
+        # SQL 查询
+        if sql.strip():
+            columns, sql_rows, error, success = run_sql(sql)
+    except Exception as e:
+        error = str(e)
+    finally:
+        conn.close()
+    tpl = _env.get_template("db_dashboard.html")
+    return HTMLResponse(tpl.render(section="db", counts=counts, changes=changes,
+                                   recent_users=recent_users, recent_history=recent_history,
+                                   sql=sql, columns=columns, rows=sql_rows, error=error, success=success))
+
+@app.get("/admin/db/sql", response_class=HTMLResponse)
+def db_sql(request: Request, sql: str = ""):
+    """SQL 查询页面（从 dashboard 跳转）"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    cols, rows, err, success = [], [], None, None
+    if sql.strip():
+        cols, rows, err, success = run_sql(sql)
+    # 重用 dashboard 模板，但只显示 SQL 部分
+    conn = get_conn()
+    counts = {}
+    changes = {}
+    recent_users = []
+    recent_history = []
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT COUNT(*) FROM users"); counts["users"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM stations"); counts["stations"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_history"); counts["history"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_favorites"); counts["favorites"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_preferences"); counts["preferences"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM users WHERE created_at::date = CURRENT_DATE"); changes["today_users"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_history WHERE played_at::date = CURRENT_DATE"); changes["today_history"] = cur.fetchone()["count"]
+            cur.execute("SELECT COUNT(*) FROM user_favorites WHERE added_at::date = CURRENT_DATE"); changes["today_favs"] = cur.fetchone()["count"]
+            cur.execute("SELECT id, email, name, created_at FROM users ORDER BY id DESC LIMIT 5")
+            recent_users = cur.fetchall()
+            cur.execute("""SELECT u.email as user_email, s.name as station_name, uh.played_at, uh.duration, uh.source
+                FROM user_history uh LEFT JOIN users u ON u.id=uh.user_id LEFT JOIN stations s ON s.id=uh.station_id
+                ORDER BY uh.id DESC LIMIT 10""")
+            recent_history = cur.fetchall()
+    except:
+        pass
+    finally:
+        conn.close()
+    tpl = _env.get_template("db_dashboard.html")
+    return HTMLResponse(tpl.render(section="db", counts=counts, changes=changes,
+                                   recent_users=recent_users, recent_history=recent_history,
+                                   sql=sql, columns=cols, rows=rows, error=err, success=success))
+
+@app.get("/admin/users", response_class=HTMLResponse)
+def users_page(request: Request, offset: int = 0, limit: int = 50):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    users, total = get_users(offset, limit)
+    tpl = _env.get_template("users.html")
+    return HTMLResponse(tpl.render(section="users", users=users, total=total, offset=offset, limit=limit))
+
+
+# ========== 数据库表 CRUD 路由 ==========
+
+@app.get("/admin/db/{table_key}", response_class=HTMLResponse)
+def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
+             q: str = "", edit: str = "", msg: str = "", msg_type: str = "ok"):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    if table_key not in TABLE_CONFIG:
+        return HTMLResponse("<div class='error-box'>未知表: " + table_key + "</div>", status_code=404)
+    cfg = TABLE_CONFIG[table_key]
+    rows, total, list_cols = fetch_rows(table_key, offset, limit, q)
+    
+    # 编辑表单
+    show_form = False
+    edit_id = None
+    form_cols = []
+    form_action = f"/admin/db/{table_key}/add"
+    if edit:
+        show_form = True
+        edit_id = edit
+        record = fetch_one(table_key, edit)
+        if record:
+            form_action = f"/admin/db/{table_key}/{edit}/edit"
+            col_info = get_column_info(get_table_name(table_key))
+            for ci in col_info:
+                cname = ci["column_name"]
+                if cname in cfg["readonly_cols"] and cname != cfg["pk"]:
+                    continue
+                form_cols.append({
+                    "name": cname,
+                    "type": ci["data_type"],
+                    "notnull": ci["is_nullable"] == "NO" and cname not in cfg["readonly_cols"],
+                    "value": record.get(cname),
+                })
+    
+    tpl = _env.get_template("db_table.html")
+    return HTMLResponse(tpl.render(
+        section="db", title=cfg["title"], table=table_key,
+        pk=cfg["pk"], list_cols=list_cols, rows=rows,
+        total=total, offset=offset, limit=limit, q=q,
+        searchable=bool(cfg.get("search_cols")),
+        can_add=True, can_edit=True, can_delete=True,
+        show_form=show_form, edit_id=edit_id, form_cols=form_cols, form_action=form_action,
+        msg=msg, msg_type=msg_type,
+    ))
+
+
+@app.get("/admin/db/{table_key}/add", response_class=HTMLResponse)
+def db_table_add_form(request: Request, table_key: str):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    if table_key not in TABLE_CONFIG:
+        return HTMLResponse("未知表", status_code=404)
+    cfg = TABLE_CONFIG[table_key]
+    col_info = get_column_info(get_table_name(table_key))
+    form_cols = []
+    for ci in col_info:
+        cname = ci["column_name"]
+        if cname in cfg["readonly_cols"]:
+            continue
+        form_cols.append({
+            "name": cname,
+            "type": ci["data_type"],
+            "notnull": ci["is_nullable"] == "NO",
+            "value": ci["column_default"] or "",
+        })
+    tpl = _env.get_template("db_table.html")
+    return HTMLResponse(tpl.render(
+        section="db", title=cfg["title"], table=table_key,
+        pk=cfg["pk"], list_cols=[], rows=[],
+        total=0, offset=0, limit=50, q="",
+        searchable=False, can_add=False, can_edit=False, can_delete=False,
+        show_form=True, edit_id=None, form_cols=form_cols,
+        form_action=f"/admin/db/{table_key}/add", msg="", msg_type="ok",
+    ))
+
+
+@app.post("/admin/db/{table_key}/add")
+async def db_table_add(request: Request, table_key: str):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    form = await request.form()
+    data = {k: v for k, v in form.items() if v != ""}
+    new_id, err = insert_record(table_key, data)
+    if err:
+        return RedirectResponse(url=f"/admin/db/{table_key}/add?msg={err}&msg_type=err", status_code=302)
+    return RedirectResponse(url=f"/admin/db/{table_key}?msg=记录已创建 (ID: {new_id})", status_code=302)
+
+
+@app.get("/admin/db/{table_key}/{record_id}/edit", response_class=HTMLResponse)
+def db_table_edit_form(request: Request, table_key: str, record_id: str):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    return RedirectResponse(url=f"/admin/db/{table_key}?edit={record_id}", status_code=302)
+
+
+@app.post("/admin/db/{table_key}/{record_id}/edit")
+async def db_table_edit(request: Request, table_key: str, record_id: str):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    form = await request.form()
+    data = {k: v for k, v in form.items()}
+    ok, err = update_record(table_key, record_id, data)
+    if err:
+        return RedirectResponse(url=f"/admin/db/{table_key}?edit={record_id}&msg={err}&msg_type=err", status_code=302)
+    return RedirectResponse(url=f"/admin/db/{table_key}?msg=记录已更新", status_code=302)
+
+
+@app.post("/admin/db/{table_key}/{record_id}/delete")
+async def db_table_delete(request: Request, table_key: str, record_id: str):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    ok, err = delete_record(table_key, record_id)
+    if err:
+        return RedirectResponse(url=f"/admin/db/{table_key}?msg={err}&msg_type=err", status_code=302)
+    return RedirectResponse(url=f"/admin/db/{table_key}?msg=记录已删除", status_code=302)
+
+@app.get("/admin/analytics", response_class=HTMLResponse)
+def analytics_page(request: Request, period: str = "7d"):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    data = get_analytics(period)
+    hourly_map = {r["hour"]: r["listens"] for r in data.get("hourly_dist", [])}
+    tpl = _env.get_template("analytics.html")
+    return HTMLResponse(tpl.render(
+        section="analytics", period=period, hourly_map=hourly_map, **data))
+
+@app.get("/admin/ai", response_class=HTMLResponse)
+def ai_page(request: Request, q: str = ""):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    result = None
+    if q.strip():
+        result = test_ai(q)
+    tpl = _env.get_template("ai.html")
+    return HTMLResponse(tpl.render(section="ai", query=q, result=result))
+
+
+# ========== 服务器管理 ==========
+
+SERVICES = ["br-api", "br-auth", "br-admin", "nginx", "postgresql"]
+LOG_FILES = {
+    "syslog": "/var/log/syslog",
+    "auth.log": "/var/log/auth.log",
+    "nginx/error.log": "/var/log/nginx/error.log",
+    "nginx/access.log": "/var/log/nginx/access.log",
+    "br-api.log": "/var/log/br-api.log",
+    "br-auth.log": "/var/log/br-auth.log",
+    "br-admin.log": "/var/log/br-admin.log",
+    "journalctl-br-api": "journalctl -u br-api -n 200 --no-pager",
+    "journalctl-br-auth": "journalctl -u br-auth -n 200 --no-pager",
+    "journalctl-br-admin": "journalctl -u br-admin -n 200 --no-pager",
+}
+
+
+def get_server_info() -> dict:
+    """获取服务器详细信息"""
+    info = {}
+    try:
+        info["hostname"] = socket.gethostname()
+        info["os"] = f"{platform.system()} {platform.release()}"
+        info["kernel"] = platform.release()
+
+        # uptime
+        try:
+            out = subprocess.check_output(["uptime", "-p"], text=True, timeout=5).strip()
+            info["uptime"] = out.replace("up ", "")
+        except Exception:
+            info["uptime"] = "-"
+
+        # load
+        try:
+            out = subprocess.check_output(["cat", "/proc/loadavg"], text=True, timeout=5).strip()
+            info["load"] = " ".join(out.split()[:3])
+        except Exception:
+            info["load"] = "-"
+
+        # CPU usage
+        try:
+            out = subprocess.check_output(["top", "-bn1"], text=True, timeout=5)
+            for line in out.split("\n"):
+                if "%Cpu" in line or "Cpu(s)" in line:
+                    parts = line.split(",")
+                    idle = [p for p in parts if "id" in p]
+                    if idle:
+                        info["cpu_usage"] = round(100 - float(idle[0].strip().split()[0]), 1)
+                    break
+        except Exception:
+            info["cpu_usage"] = 0
+
+        # Memory
+        try:
+            out = subprocess.check_output(["free", "-b"], text=True, timeout=5)
+            for line in out.split("\n"):
+                if line.startswith("Mem:"):
+                    p = line.split()
+                    total = int(p[1])
+                    used = int(p[2])
+                    avail = int(p[6])
+                    info["mem_total"] = total
+                    info["mem_used"] = used
+                    info["mem_total_fmt"] = fmt_bytes(total)
+                    info["mem_used_fmt"] = f"{fmt_bytes(used)} / {fmt_bytes(avail)}"
+                    info["mem_pct"] = round((total - avail) / total * 100, 1)
+                    break
+        except Exception:
+            info["mem_total_fmt"] = "-"
+            info["mem_used_fmt"] = "-"
+            info["mem_pct"] = 0
+
+        # Disk
+        try:
+            out = subprocess.check_output(["df", "-B1", "/"], text=True, timeout=5)
+            for line in out.split("\n")[1:]:
+                if line.strip():
+                    p = line.split()
+                    total = int(p[1])
+                    used = int(p[2])
+                    info["disk_total_fmt"] = fmt_bytes(total)
+                    info["disk_used_fmt"] = f"{fmt_bytes(used)} / {fmt_bytes(int(p[3]))}"
+                    info["disk_pct"] = float(p[4].replace("%", ""))
+                    break
+        except Exception:
+            info["disk_total_fmt"] = "-"
+            info["disk_used_fmt"] = "-"
+            info["disk_pct"] = 0
+
+        # Process count
+        try:
+            out = subprocess.check_output(["ps", "aux"], text=True, timeout=5)
+            info["process_count"] = len(out.strip().split("\n")) - 1
+        except Exception:
+            info["process_count"] = "-"
+
+    except Exception as e:
+        logger.warning(f"获取服务器信息失败: {e}")
+    return info
+
+
+def get_services_status() -> list[dict]:
+    """获取所有服务的状态"""
+    result = []
+    for svc in SERVICES:
+        s = {"name": svc, "active": False, "pid": None, "mem": None, "uptime": None}
+        try:
+            out = subprocess.check_output(
+                ["systemctl", "is-active", svc], text=True, timeout=5, stderr=subprocess.DEVNULL
+            ).strip()
+            s["active"] = out == "active"
+        except Exception:
+            s["active"] = False
+
+        if s["active"]:
+            try:
+                # 获取 PID
+                out = subprocess.check_output(
+                    ["systemctl", "show", svc, "--property=MainPID"], text=True, timeout=5
+                ).strip()
+                pid = out.split("=")[1] if "=" in out else ""
+                s["pid"] = pid if pid and pid != "0" else None
+
+                # 获取内存
+                out = subprocess.check_output(
+                    ["systemctl", "show", svc, "--property=MemoryCurrent"], text=True, timeout=5
+                ).strip()
+                mem_str = out.split("=")[1] if "=" in out else ""
+                if mem_str and mem_str != "[not set]":
+                    s["mem"] = fmt_bytes(int(mem_str))
+
+                # 获取运行时间
+                out = subprocess.check_output(
+                    ["systemctl", "show", svc, "--property=ActiveEnterTimestamp"], text=True, timeout=5
+                ).strip()
+                ts = out.split("=", 1)[1] if "=" in out else ""
+                if ts:
+                    from datetime import datetime as _dt
+                    try:
+                        # 格式: "Mon 2026-05-31 10:30:00 CST"
+                        parts = ts.split(" ", 1)
+                        if len(parts) > 1:
+                            enter = _dt.strptime(parts[1].rsplit(" ", 1)[0], "%Y-%m-%d %H:%M:%S")
+                            delta = datetime.now() - enter
+                            days = delta.days
+                            hours = delta.seconds // 3600
+                            mins = (delta.seconds % 3600) // 60
+                            if days > 0:
+                                s["uptime"] = f"{days}天{hours}小时"
+                            elif hours > 0:
+                                s["uptime"] = f"{hours}小时{mins}分"
+                            else:
+                                s["uptime"] = f"{mins}分钟"
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        result.append(s)
+    return result
+
+
+def read_log_file(log_key: str, lines: int = 50) -> str:
+    """读取日志文件内容"""
+    target = LOG_FILES.get(log_key)
+    if not target:
+        return "未知日志文件"
+
+    try:
+        if target.startswith("journalctl"):
+            # journalctl 命令
+            cmd = target.split()
+            out = subprocess.check_output(cmd, text=True, timeout=10, stderr=subprocess.STDOUT)
+            return out.strip()
+        else:
+            # 普通文件，用 tail 读取最后 N 行
+            if not os.path.exists(target):
+                return f"文件不存在: {target}"
+            out = subprocess.check_output(
+                ["tail", f"-n{lines}", target], text=True, timeout=10, stderr=subprocess.STDOUT
+            )
+            return out.strip()
+    except subprocess.CalledProcessError as e:
+        return f"读取失败: {e.output if e.output else str(e)}"
+    except Exception as e:
+        return f"读取失败: {e}"
+
+
+def run_server_action(action: str, service: str = "") -> tuple[bool, str]:
+    """执行服务器操作，返回 (success, message)"""
+    try:
+        if action == "restart_service" and service:
+            subprocess.run(["systemctl", "restart", service], check=True, timeout=30)
+            return True, f"服务 {service} 已重启"
+
+        elif action == "restart_nginx":
+            subprocess.run(["systemctl", "restart", "nginx"], check=True, timeout=30)
+            return True, "Nginx 已重启"
+
+        elif action == "restart_postgres":
+            subprocess.run(["systemctl", "restart", "postgresql"], check=True, timeout=30)
+            return True, "PostgreSQL 已重启"
+
+        elif action == "restart_all_br":
+            results = []
+            for svc in ["br-api", "br-auth", "br-admin"]:
+                try:
+                    subprocess.run(["systemctl", "restart", svc], check=True, timeout=30)
+                    results.append(f"{svc}: OK")
+                except Exception as e:
+                    results.append(f"{svc}: {e}")
+            return True, "BR 服务重启结果: " + ", ".join(results)
+
+        elif action == "reboot":
+            subprocess.Popen(["shutdown", "-r", "+1", "Admin panel scheduled reboot"])
+            return True, "服务器将在 1 分钟后重启"
+
+        elif action == "shutdown":
+            subprocess.Popen(["shutdown", "-h", "+1", "Admin panel scheduled shutdown"])
+            return True, "服务器将在 1 分钟后关机"
+
+        elif action == "cleanup_logs":
+            out = subprocess.check_output(
+                ["journalctl", "--vacuum-time=7d"], text=True, timeout=30, stderr=subprocess.STDOUT
+            )
+            # 清理旧 nginx 日志
+            for f in Path("/var/log/nginx").glob("*.gz"):
+                f.unlink(missing_ok=True)
+            return True, "已清理 7 天前的日志: " + out.strip()[-100:]
+
+        elif action == "cleanup_tmp":
+            out = subprocess.check_output(
+                ["find", "/tmp", "-type", "f", "-atime", "+3", "-delete", "-print"],
+                text=True, timeout=30, stderr=subprocess.STDOUT
+            )
+            count = len([l for l in out.strip().split("\n") if l.strip()])
+            return True, f"已清理 /tmp 目录中 3 天前的文件，共 {count} 个"
+
+        elif action == "cleanup_apt":
+            out = subprocess.check_output(
+                ["apt-get", "clean"], text=True, timeout=30, stderr=subprocess.STDOUT
+            )
+            subprocess.run(["apt-get", "autoremove", "-y"], capture_output=True, timeout=60)
+            return True, "APT 缓存已清理"
+
+        else:
+            return False, f"未知操作: {action}"
+
+    except subprocess.CalledProcessError as e:
+        return False, f"操作失败: {e.output if hasattr(e, 'output') and e.output else str(e)}"
+    except Exception as e:
+        return False, f"操作失败: {e}"
+
+
+@app.get("/admin/server", response_class=HTMLResponse)
+def server_page(request: Request, log: str = "syslog", lines: int = 50, msg: str = "", msg_type: str = "ok"):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    info = get_server_info()
+    services = get_services_status()
+    log_content = read_log_file(log, lines)
+    tpl = _env.get_template("server.html")
+    return HTMLResponse(tpl.render(
+        section="server", info=info, services=services,
+        log_files=list(LOG_FILES.keys()), current_log=log,
+        lines=lines, log_content=log_content,
+        msg=msg, msg_type=msg_type,
+    ))
+
+
+@app.post("/admin/server", response_class=HTMLResponse)
+async def server_action(request: Request):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    form = await request.form()
+    action = form.get("action", "")
+    service = form.get("service", "")
+    ok, msg = run_server_action(action, service)
+    msg_type = "ok" if ok else "err"
+    return RedirectResponse(url=f"/admin/server?msg={msg}&msg_type={msg_type}", status_code=302)

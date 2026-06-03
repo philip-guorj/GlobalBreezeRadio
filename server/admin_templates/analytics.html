@@ -1,0 +1,82 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">📈 收听分析</div>
+
+<div style="margin-bottom:16px">
+{% for p in ['1d','7d','30d','90d'] %}
+<a href="/admin/analytics?period={{ p }}" class="btn btn-sm {% if period==p %}btn-primary{% else %}" style="border:1px solid #ddd{% endif %}">{{ {'1d':'24小时','7d':'7天','30d':'30天','90d':'90天'}[p] }}</a>
+{% endfor %}
+</div>
+
+<div class="grid">
+  <div class="card"><h3>总收听</h3><div class="value">{{ summary.total_listens }}</div></div>
+  <div class="card"><h3>独立用户</h3><div class="value">{{ summary.unique_users }}</div></div>
+  <div class="card"><h3>独立电台</h3><div class="value">{{ summary.unique_stations }}</div></div>
+</div>
+
+<div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="card">
+    <h3>每日收听趋势</h3>
+    <div class="chart-box"><canvas id="dailyChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>时段分布</h3>
+    <div class="chart-box"><canvas id="hourlyChart"></canvas></div>
+  </div>
+</div>
+
+<div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="card">
+    <h3>热门电台 TOP10</h3>
+    <table>
+      <thead><tr><th>#</th><th>电台</th><th>国家</th><th>收听</th></tr></thead>
+      <tbody>
+      {% for s in top_stations %}
+      <tr><td>{{ loop.index }}</td><td>{{ s.name }}</td><td>{{ s.country }}</td><td>{{ s.listens }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>国家分布 TOP15</h3>
+    <table>
+      <thead><tr><th>国家</th><th>收听</th></tr></thead>
+      <tbody>
+      {% for c in country_dist %}
+      <tr><td>{{ c.country }}</td><td>{{ c.listens }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+new Chart(document.getElementById('dailyChart'),{
+  type:'bar',
+  data:{
+    labels:[{% for d in daily_listens %}'{{ d.day.strftime('%m-%d') if d.day else '' }}',{% endfor %}],
+    datasets:[
+      {label:'收听数',data:[{% for d in daily_listens %}{{ d.listens }},{% endfor %}],backgroundColor:'rgba(26,115,232,0.6)',borderColor:'#1a73e8',borderWidth:1},
+      {label:'用户数',data:[{% for d in daily_listens %}{{ d.users }},{% endfor %}],backgroundColor:'rgba(24,128,56,0.6)',borderColor:'#188038',borderWidth:1}
+    ]
+  },
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}}}
+});
+
+new Chart(document.getElementById('hourlyChart'),{
+  type:'line',
+  data:{
+    labels:[{% for i in range(24) %}'{{ i }}:00',{% endfor %}],
+    datasets:[{
+      label:'收听数',
+      data:[{% for h in range(24) %}{{ hourly_map.get(h,0) }},{% endfor %}],
+      borderColor:'#1a73e8',
+      backgroundColor:'rgba(26,115,232,0.1)',
+      fill:true,
+      tension:0.3
+    }]
+  },
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}
+});
+</script>
+{% endblock %}

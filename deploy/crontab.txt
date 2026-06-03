@@ -7,11 +7,44 @@
 # Every 6h - Connectivity check (skip checked within 24h)
 0 */6 * * * /usr/bin/python3 /home/ubuntu/radio/backend/check_connectivity.py --skip-checked --workers 20 >> /var/log/br-connectivity.log 2>&1
 
-# Weekly Sun 03:00 - Fetch stations
+# Every 8h - Incremental fetch (recent changes)
+0 */8 * * * /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py --incremental 16 --quality >> /var/log/br-fetch.log 2>&1
+
+# Weekly Mon 03:30 - Tag-based fetch (news, jazz, classical, talk)
+30 3 * * 1 /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py --tag news,jazz,classical,talk --quality >> /var/log/br-fetch.log 2>&1
+
+# Weekly Wed 03:30 - Tag-based fetch (pop, rock, electronic, ambient)
+30 3 * * 3 /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py --tag pop,rock,electronic,ambient --quality >> /var/log/br-fetch.log 2>&1
+
+# Weekly Sun 03:00 - Full scan (all countries)
 0 3 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py >> /var/log/br-fetch.log 2>&1
 
 # Daily 02:00 - Backup project (keep 14 days)
-0 2 * * * /bin/bash -c 'mkdir -p /home/ubuntu/radio-pwa-backups && tar czf /home/ubuntu/radio-pwa-backups/radio-pwa-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=.git --exclude=__pycache__ --exclude="*.pyc" --exclude=.codebuddy -C /home/ubuntu radio 2>/dev/null && tar czf /home/ubuntu/radio-pwa-backups/www-breezeradio-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz -C /var/www breezeradio 2>/dev/null && find /home/ubuntu/radio-pwa-backups -name "*.tar.gz" -mtime +14 -delete' >> /var/log/br-backup.log 2>&1
+0 2 * * * /bin/bash -c 'mkdir -p /home/ubuntu/radio-pwa-backups && tar czf /home/ubuntu/radio-pwa-backups/radio-pwa-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=.git --exclude=__pycache__ --exclude="*.pyc" --exclude=.codebuddy -C /home/ubuntu radio 2>/dev/null && tar czf /home/ubuntu/radio-pwa-backups/www-breezeradio-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=Xenova --exclude=.playwright-cli --exclude="*.apk" -C /var/www breezeradio 2>/dev/null && find /home/ubuntu/radio-pwa-backups -name "*.tar.gz" -mtime +7 -delete' >> /var/log/br-backup.log 2>&1
 
-# Daily 04:00 - Loudness measurement (skip already measured)
-0 4 * * * /usr/bin/python3 /home/ubuntu/radio/backend/measure_loudness.py --skip-measured --workers 10 >> /var/log/br-loudness.log 2>&1
+# Daily 01:00 - Generate daily user visit report + email
+0 1 * * * /usr/bin/python3 /home/ubuntu/run_daily_report_server.py >> /var/log/br-daily-report.log 2>&1
+
+# Daily 04:00 - Loudness measurement (new stations + 5% rotation)
+0 4 * * * /usr/bin/python3 /home/ubuntu/radio/backend/measure_loudness.py --skip-measured --rotate-pct 5 --workers 10 >> /var/log/br-loudness.log 2>&1
+
+# Every 6h - Audio content analysis (优先高人气 + 跳过已分析 + 跳过无效)
+0 */6 * * * /usr/bin/python3 /home/ubuntu/radio/backend/analyze_audio_content.py --priority --skip-analyzed --max-workers 30 >> /var/log/br-audio-analysis.log 2>&1
+
+# Daily 09:09 CST - Scan ~15% of China region stations (对应中国时区上午活跃时段)
+9 9 * * * /usr/bin/python3 /home/ubuntu/radio/backend/analyze_audio_content.py --daily-pct 15 --region china --max-workers 30 >> /var/log/br-audio-analysis.log 2>&1
+
+# Daily 16:09 CST - Scan ~15% of UK region stations (对应英国时区上午活跃时段)
+9 16 * * * /usr/bin/python3 /home/ubuntu/radio/backend/analyze_audio_content.py --daily-pct 15 --region uk --max-workers 30 >> /var/log/br-audio-analysis.log 2>&1
+
+# Daily 21:09 CST - Scan ~15% of US region stations (对应美国时区上午活跃时段)
+9 21 * * * /usr/bin/python3 /home/ubuntu/radio/backend/analyze_audio_content.py --daily-pct 15 --region us --max-workers 30 >> /var/log/br-audio-analysis.log 2>&1
+
+# Every 12h - Compute user audio preferences (incremental)
+0 */12 * * * /usr/bin/python3 /home/ubuntu/radio/backend/compute_user_preferences.py --min-stations 1 >> /var/log/br-user-prefs.log 2>&1
+
+# Every 5min - Server self-monitoring (email alert on failure)
+*/5 * * * * /usr/bin/python3 /var/www/breezeradio/scripts/server_monitor.py >> /var/log/br-monitor.log 2>&1
+
+# Every 6h (at :30) - Visit report + disk cleanup + email
+30 */6 * * * /usr/bin/python3 /home/ubuntu/report_6h_server.py 6 >> /var/log/br-visit-report.log 2>&1

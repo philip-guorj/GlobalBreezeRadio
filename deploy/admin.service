@@ -1,0 +1,21 @@
+[Unit]
+Description=BR Admin Panel
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/var/www/breezeradio/server
+ExecStart=/usr/bin/python3 -m uvicorn admin_server:app --host 0.0.0.0 --port 8300 --workers 2
+Restart=always
+RestartSec=5
+Environment=BR_DB_HOST=127.0.0.1
+Environment=BR_DB_PORT=5432
+Environment=BR_DB_NAME=radiobreeze
+Environment=BR_DB_USER=br_admin
+Environment=BR_DB_PASSWORD=Br@dio2026!
+Environment=BR_ADMIN_USER=admin
+Environment=BR_ADMIN_PASSWORD=br@dmin2026
+
+[Install]
+WantedBy=multi-user.target
