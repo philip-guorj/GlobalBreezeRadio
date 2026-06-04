@@ -1,0 +1,154 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-29 13:43 ~ 2026-05-29 19:43
+  生成时间: 19:43:14
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 10
+    总会话数:   13
+    总请求数:   215
+
+  #1  📱 Android  223.104.41.112
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 17:56:42 ~ 18:42:54  (46.2 分钟)
+    请求: 22 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/auth/check
+      ⏱ +00:26  /api/v2/me/history
+      ⏱ +00:26  /api/v1/checkin
+      ⏱ +09:48  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +17:00  /api/v2/me/favorites/sync
+      ⏱ +17:01  /api/v2/me/favorites
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #2  📱 Android  223.104.41.112
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 13:46:23 ~ 14:22:44  (36.4 分钟)
+    请求: 40 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +11:31  /api/v2/me/favorites/sync
+      ⏱ +11:31  /api/v2/me/favorites
+      ⏱ +11:33  /api/v2/me/history
+      ⏱ +11:33  /api/v1/checkin
+      ⏱ +24:18  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +29:41  /api/v1/stations (keyword=%E4%BA%AC&limit=50&offset=0&sort=clickcount)
+      ⏱ +30:21  /api/v1/stations (keyword=%E4%BA%AC%E5%91%B3&limit=50&offset=0&sort=clickcount)
+      ⏱ +30:24  /api/v1/stations/top100
+      ⏱ +30:28  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +30:37  /api/v1/stations (keyword=%E5%9B%BD%E9%A3%8E&limit=50&offset=0&sort=clickcount)
+      ⏱ +30:52  /api/v1/ai/search
+      ⏱ +31:25  /api/v1/stations (keyword=%E8%88%92%E7%BC%93&limit=50&offset=0&sort=clickcount)
+      ⏱ +34:56  /api/v1/stations (keyword=%E4%BC%91%E9%97%B2&limit=50&offset=0&sort=clickcount)
+      ⏱ +35:02  /api/v1/stations (keyword=%E4%BC%91%E9%97%B2&limit=50&offset=1&sort=clickcount)
+      ⏱ +35:20  /api/v1/stations (keyword=%E6%94%BE%E6%9D%BE&limit=50&offset=0&sort=clickcount)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #3  📱 Android  223.104.41.112
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 17:09:38 ~ 17:19:51  (10.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +10:08  /api/v1/auth/check
+      ⏱ +10:13  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #4  📱 Android  223.101.11.185
+  ────────────────────────────────────────────────────────
+    📍 Shenyang, Liaoning, China
+    时间: 17:28:33 ~ 17:33:55  (5.4 分钟)
+    请求: 122 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:34  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:56  /proxy/audio (音频流)
+    UA: Mozilla/5.0 (Linux; Android 16; V2509A Build/BP2A.250605.031
+
+  #5  🌐 浏览器  66.132.172.132
+  ────────────────────────────────────────────────────────
+    📍 Ann Arbor, Michigan, United States
+    时间: 13:46:56 ~ 13:47:43  (0.8 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:43  /login
+      ⏱ +00:47  /tsn1uz66xsidd
+    UA: Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.c
+
+  #6  📱 Android  223.101.11.185
+  ────────────────────────────────────────────────────────
+    📍 Shenyang, Liaoning, China
+    时间: 15:33:06 ~ 15:33:44  (0.6 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:38  /api/v1/stations (limit=100&offset=100&language=english)
+    UA: Mozilla/5.0 (Linux; Android 16; V2509A Build/BP2A.250605.031
+
+  #7  💻 Windows  180.101.245.250
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 14:38:02 ~ 14:38:28  (0.4 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:26  /api/v1/stations/top100
+      ⏱ +00:26  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #8  🌐 浏览器  45.130.151.88
+  ────────────────────────────────────────────────────────
+    📍 Moscow, Moscow, Russia
+    时间: 15:28:17 ~ 15:28:22  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /index.php?s=/index/\x5Cthink\x5Capp/invokefunction&function=call_user_func_array&vars[0]=md5&vars[1][]=Hello
+      ⏱ +00:01  /public/index.php?s=/index/\x5Cthink\x5Capp/invokefunction&function=call_user_func_array&vars[0]=md5&vars[1][]=Hello
+      ⏱ +00:04  /index.php?lang=../../../../../../../../tmp/index1
+      ⏱ +00:05  /containers/json
+    UA: libredtail-http
+
+  #9  💻 Windows  54.191.54.68
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 13:57:50 ~ 13:57:54  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #10  📱 Android  42.194.240.188
+  ────────────────────────────────────────────────────────
+    📍 Guangzhou, Guangdong, China
+    时间: 17:17:46 ~ 17:17:48  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) Apple
+
+  #11  🤖 扫描器  171.22.181.189
+  ────────────────────────────────────────────────────────
+    📍 Canary Wharf, England, United Kingdom
+    时间: 14:06:53 ~ 14:06:54  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1
+
+  #12  🤖 扫描器  37.60.230.103
+  ────────────────────────────────────────────────────────
+    📍 Lauterbourg, Grand Est, France
+    时间: 14:16:33 ~ 14:16:34  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1
+
+  #13  🤖 扫描器  48.214.4.16
+  ────────────────────────────────────────────────────────
+    📍 Boydton, Virginia, United States
+    时间: 15:01:04 ~ 15:01:05  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1

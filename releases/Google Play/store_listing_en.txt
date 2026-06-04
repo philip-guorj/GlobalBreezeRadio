@@ -1,0 +1,83 @@
+========================================================
+  Google Play Store Listing - Breeze Radio (寰宇听风)
+  Version: 3.15.0 | Package: com.globalbreeze.radio
+========================================================
+
+【App Name】
+  English: Breeze Radio - Global Radio Live
+
+【Short Description】(max 80 chars)
+  Listen to thousands of global radio stations, anytime, anywhere.
+
+【Full Description】(max 4000 chars)
+  Breeze Radio brings the world's radio stations to your fingertips. Tune into thousands of live stations from over 50 countries in 15+ languages — Chinese, English, Japanese, Korean, and more.
+
+  🌍 Global Radio Collection:
+  • Thousands of stations across China, Hong Kong, Taiwan, Southeast Asia, Europe, and the Americas
+  • Chinese & international radio all in one app
+  • Top 100 popular stations curated for you
+  • 🆕 Station registration: Can't find your favorite station? Submit it and we'll add it!
+  • 🆕 Share stations with friends via beautiful share cards with station info & live player
+
+  🧠 Smart Features:
+  • 🆕 Personalized recommendations: Discover new stations based on your listening habits
+  • Smart volume leveling — no more sudden loudness changes
+  • Multi-language search: filter stations by language or region
+
+  🎵 Audio Features:
+  • High-quality streaming: HLS & MP3 support for crisp, clear audio
+  • Background playback: Keep listening even with the screen off
+  • Notification controls: Play, pause, skip from your notification bar
+  • Auto Gain Control (AGC): Smart volume leveling protects your ears
+  • Dynamic compressor: Richer, fuller sound
+
+  🎨 Beautiful Interface:
+  • Clean Material Design with card & list view modes
+  • Deep blue theme — easy on the eyes at night
+  • Bilingual UI: English & Chinese supported
+  • Smooth infinite scroll through hundreds of stations
+
+  📱 Perfect For:
+  • Commuting — catch up on news & podcasts on the go
+  • Relaxation — unwind with music before bed
+  • Chinese expats — stay connected with home radio
+  • Language learners — practice listening to foreign broadcasts
+  • Low-bandwidth areas — optimized for unstable connections
+
+  🛡 Reliable & Offline-Ready:
+  • Server health monitoring: auto-detects outages, falls back to local cache
+  • Offline shell caching: app interface loads even without network
+  • Smart degradation: seamlessly switches to browser-language detection when server is unreachable
+
+  Breeze Radio — the world's voices, always with you.
+
+【Category】
+  App → Music & Audio
+
+【Content Rating】
+  Everyone
+
+【Tags】
+  Radio, Internet Radio, Music, News, Podcast, Live Streaming, Chinese Radio
+
+【Contact Email】
+  philip.guorj@qq.com
+
+【Privacy Policy URL】
+  https://breezeradio.com.cn/privacy/
+
+【Pricing】
+  Free
+
+【Supported Countries】
+  All countries worldwide
+
+【Features】
+  - Foreground service for background playback
+  - Notification playback controls
+  - Lock screen controls (MediaSession)
+  - Adaptive icon (Android 8+)
+  - Offline cached playback
+  - Automatic fallback on server outage
+  - Service Worker offline shell caching
+  - Supports Android 5.1 (API 22) and above

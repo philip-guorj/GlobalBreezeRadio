@@ -1,0 +1,294 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  域名: breezeradio.com.cn + stattools.com.cn
+  时间窗口: 2026-05-30 10:25 ~ 2026-05-30 16:25
+  生成时间: 16:25:01
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 13
+    总会话数:   16
+    总请求数:   1433
+
+  🔍 热门搜索词
+  ────────────────────────────────────────────────────────
+    共 3 个不同搜索词，21 次搜索
+    喝咖啡时听的音乐             × 12  ██████████████████████████████
+    休闲音乐                 ×  7  ████████████████████████████░░
+    催眠音乐                 ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 14:29:34 ~ 16:19:35  (110.0 分钟)
+    请求: 1115 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:08  /api/v1/stations/top100
+      ⏱ +00:53  /proxy/audio (音频流)
+      ⏱ +00:59  /api/v1/ai/describe
+      ⏱ +02:08  /api/v1/stations (limit=100&offset=0&language=japanese)
+      ⏱ +64:05  /api/v1/checkin
+      ⏱ +97:21  /api/v1/stations (limit=100&offset=100&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 10:25:23 ~ 11:51:15  (85.9 分钟)
+    请求: 32 次
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:40  /api/v2/me/favorites/sync
+      ⏱ +00:40  /api/v1/auth/logout
+      ⏱ +00:53  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +18:11  /
+      ⏱ +22:46  /api/v1/stations/top100
+      ⏱ +39:39  /api/v1/auth/login
+      ⏱ +39:40  /api/v2/me/favorites
+      ⏱ +51:28  /health
+      ⏱ +55:11  /api/v1/auth/check
+      ⏱ +55:35  /api/v1/stations (limit=100&offset=100&language=english)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #3  💻 Windows  43.156.131.60  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+  ────────────────────────────────────────────────────────
+    📍 Singapore, North West, Singapore
+    时间: 11:32:35 ~ 12:30:20  (57.8 分钟)
+    请求: 71 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/auth/check
+      ⏱ +00:07  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +15:05  /api/v2/me/favorites
+      ⏱ +30:06  /api/v1/stations (keyword=%E5%82%AC%E7%9C%A0%E9%9F%B3%E4%B9%90&limit=50&offset=0&sort=clickcount)
+      ⏱ +30:12  /api/v1/ai/search
+      ⏱ +30:44  /api/v1/stations (keyword=%E5%96%9D%E5%92%96%E5%95%A1%E6%97%B6%E5%90%AC%E7%9A%84%E9%9F%B3%E4%B9%90&limit=50&offset=0&sort=clickcount)
+      ⏱ +31:07  /api/v1/stations (limit=100&offset=200&language=english)
+      ⏱ +31:19  /api/v1/stations (keyword=%E5%96%9D%E5%92%96%E5%95%A1%E6%97%B6%E5%90%AC%E7%9A%84%E9%9F%B3%E4%B9%90&limit=50&offset=5&sort=clickcount)
+      ⏱ +31:28  /api/v1/stations (limit=100&offset=300&language=english)
+      ⏱ +34:24  /api/v1/stations (limit=100&offset=400&language=english)
+      ⏱ +34:39  /api/v1/stations (keyword=%E4%BC%91%E9%97%B2%E9%9F%B3%E4%B9%90&limit=50&offset=0&sort=clickcount)
+      ⏱ +38:50  /api/v1/auth/login
+      ⏱ +56:13  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +56:17  /auth/login
+      ⏱ +57:12  /auth/check
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #4  💻 Windows  43.156.131.60  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+  ────────────────────────────────────────────────────────
+    📍 Singapore, North West, Singapore
+    时间: 13:29:57 ~ 14:22:35  (52.6 分钟)
+    请求: 129 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /
+      ⏱ +00:37  /auth/login
+      ⏱ +00:38  /api/v2/me/favorites/sync
+      ⏱ +00:38  /api/v2/me/favorites
+      ⏱ +00:41  /api/v2/me/history/top-stations
+      ⏱ +01:01  /api/v2/me/profile
+      ⏱ +01:24  /api/v1/ai/describe
+      ⏱ +02:07  /api/v2/me/history
+      ⏱ +02:08  /proxy/audio (音频流)
+      ⏱ +02:33  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +21:24  /auth/check
+      ⏱ +34:37  /auth/logout
+      ⏱ +34:43  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #5  🍎 Mac  64.62.156.202
+  ────────────────────────────────────────────────────────
+    📍 Minneapolis, Minnesota, United States
+    时间: 10:41:31 ~ 11:12:09  (30.6 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +05:02  /webui/
+      ⏱ +25:54  /geoserver/web/
+      ⏱ +30:38  /.git/config
+    UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_2) AppleWebKit/
+
+  #6  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 11:59:04 ~ 12:18:38  (19.6 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #7  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 12:26:03 ~ 12:36:57  (10.9 分钟)
+    请求: 6 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/auth/check
+      ⏱ +00:28  /api/v1/auth/login
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #8  💻 Windows  45.148.10.5
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 11:29:09 ~ 11:35:17  (6.1 分钟)
+    请求: 8 次
+      ⏱ +00:00  /
+      ⏱ +00:10  /asdkjh2k3h4_nonexistent_path
+      ⏱ +00:22  /.git/config
+      ⏱ +00:49  /env
+      ⏱ +01:33  /wp-json/gravitysmtp/v1/tests/mock-data?page=gravitysmtp-settings
+      ⏱ +01:55  /api/.env
+      ⏱ +03:39  /Dockerfile
+      ⏱ +06:08  /Jenkinsfile
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #9  📱 Android  111.172.6.166
+  ────────────────────────────────────────────────────────
+    📍 Shizishan, Hubei, China
+    时间: 13:04:05 ~ 13:04:30  (0.4 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:25  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 
+
+  #10  💻 Windows  46.101.164.72
+  ────────────────────────────────────────────────────────
+    📍 Frankfurt am Main, Hesse, Germany
+    时间: 15:17:35 ~ 15:17:42  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:07  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #11  📱 Android  35.90.203.246
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 13:03:17 ~ 13:03:22  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) App
+
+  #12  🌐 浏览器  34.89.55.111
+  ────────────────────────────────────────────────────────
+    📍 London, England, United Kingdom
+    时间: 10:58:34 ~ 10:58:38  (0.1 分钟)
+    请求: 51 次
+      ⏱ +00:00  /actuator/heapdump
+      ⏱ +00:00  /actuator/configprops
+      ⏱ +00:00  /actuator/env
+      ⏱ +00:00  /actuator/logfile
+      ⏱ +00:00  /actuator/threaddump
+      ⏱ +00:00  /actuator/dump
+      ⏱ +00:00  /actuator/auditevents
+      ⏱ +00:00  /actuator/trace
+      ⏱ +00:00  /actuator/httptrace
+      ⏱ +00:00  /heapdump
+      ⏱ +00:00  /actuator/sessions
+      ⏱ +00:00  /env
+      ⏱ +00:00  /configprops
+      ⏱ +00:00  /dump
+      ⏱ +00:00  /trace
+      ⏱ +00:00  /logfile
+      ⏱ +00:00  /threaddump
+      ⏱ +00:00  /app/actuator/heapdump
+      ⏱ +00:00  /app/actuator/env
+      ⏱ +00:00  /app/actuator/configprops
+      ⏱ +00:00  /app/actuator/logfile
+      ⏱ +00:00  /app/heapdump
+      ⏱ +00:00  /v1/actuator/heapdump
+      ⏱ +00:00  /v1/actuator/env
+      ⏱ +00:00  /v1/actuator/configprops
+      ⏱ +00:00  /v2/actuator/env
+      ⏱ +00:00  /backend/actuator/env
+      ⏱ +00:00  /v2/actuator/heapdump
+      ⏱ +00:00  /v2/actuator/configprops
+      ⏱ +00:00  /backend/actuator/configprops
+      ⏱ +00:00  /backend/actuator/heapdump
+      ⏱ +00:00  /server/actuator/env
+      ⏱ +00:00  /server/actuator/heapdump
+      ⏱ +00:00  /internal/actuator/heapdump
+      ⏱ +00:00  /internal/actuator/env
+      ⏱ +00:00  /.aws/config
+      ⏱ +00:00  /.aws/credentials
+      ⏱ +00:00  /.azure/credentials
+      ⏱ +00:00  /credentials
+      ⏱ +00:00  /config/.aws/credentials
+      ⏱ +00:01  /_profiler/phpinfo
+      ⏱ +00:01  /_profiler
+      ⏱ +00:01  /_profiler/open
+      ⏱ +00:01  /Dockerfile
+      ⏱ +00:01  /profiler
+      ⏱ +00:01  /profiler/phpinfo
+      ⏱ +00:03  /Jenkinsfile
+      ⏱ +00:03  /jenkins/Jenkinsfile
+      ⏱ +00:04  /.ssh/id_rsa
+      ⏱ +00:04  /id_rsa
+      ⏱ +00:04  /.ssh/authorized_keys
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #13  🌐 浏览器  118.193.40.131
+  ────────────────────────────────────────────────────────
+    📍 Hong Kong, Kowloon, Hong Kong
+    时间: 12:04:18 ~ 12:04:22  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: -
+
+  #14  📱 iOS  52.32.6.139
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 13:05:27 ~ 13:05:31  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) Apple
+
+  #15  📱 iOS  52.35.125.45
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 13:09:18 ~ 13:09:21  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) Apple
+
+  #16  📱 Android  52.11.135.6
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 13:10:53 ~ 13:10:55  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) App
+============================================================
+  🧹 服务器磁盘清理报告
+============================================================
+  清理前磁盘使用率: 84%
+  ✅ apt 缓存已清理
+  ✅ systemd 日志已清理 (保留3天)
+  ✅ /tmp 临时文件已清理
+  ✅ 旧日志文件已清理 (>3天)
+  ✅ Docker 悬空镜像/已停止容器已清理
+  清理后磁盘使用率: 84%
+  大目录占用:
+    820M	/var/log
+    69M	/home/ubuntu/radio-pwa-backups
+    92K	/tmp
+    4.0K	/var/lib/docker
+============================================================
+
+============================================================
+  📡 测量进度报告
+============================================================
+  🔊 响度测量
+  ────────────────────────────────────────────────────────
+    已测量:  20040 / 44937  (44%)
+    LUFS:    avg=-16.1  min=-49.900001525878906  max=-2.799999952316284
+    后台无活跃测量任务
+
+  📡 连通性 & 延迟
+  ────────────────────────────────────────────────────────
+    在线率:  41558 / 44937 (92%)
+    延迟:    avg=1153ms  min=3ms  max=302559ms
+    无延迟:  3379 个
+    1h内检测: 0 个
+============================================================

@@ -1,0 +1,223 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-29 07:37 ~ 2026-05-29 13:37
+  生成时间: 13:37:01
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 13
+    总会话数:   14
+    总请求数:   348
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 11:01:22 ~ 12:36:44  (95.4 分钟)
+    请求: 134 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/auth/check
+      ⏱ +00:10  /api/v1/auth/login
+      ⏱ +00:10  /api/v2/me/favorites/sync
+      ⏱ +00:10  /api/v2/me/favorites
+      ⏱ +00:21  /api/v2/me/history
+      ⏱ +00:47  /api/v1/checkin
+      ⏱ +01:00  /proxy/audio (音频流)
+      ⏱ +01:28  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  📱 Android  39.144.78.98
+  ────────────────────────────────────────────────────────
+    📍 Xibeiwang, Beijing, China
+    时间: 12:17:02 ~ 12:52:13  (35.2 分钟)
+    请求: 71 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:25  /api/v1/auth/login
+      ⏱ +00:26  /api/v2/me/favorites
+      ⏱ +00:30  /api/v1/auth/check
+      ⏱ +00:35  /api/v1/checkin
+      ⏱ +01:14  /api/v2/me/history
+      ⏱ +01:41  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +14:33  /api/v2/me/history/299
+      ⏱ +14:35  /api/v2/me/history/298
+      ⏱ +14:38  /api/v2/me/history/297
+      ⏱ +14:40  /api/v2/me/history/296
+      ⏱ +14:42  /api/v2/me/history/295
+      ⏱ +21:15  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +33:37  /api/v2/me/favorites/sync
+      ⏱ +34:02  /api/v1/stations (keyword=BBC&limit=50&offset=0&sort=clickcount)
+      ⏱ +34:21  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +34:25  /api/v1/stations (keyword=FOX&limit=50&offset=0&sort=clickcount)
+      ⏱ +34:38  /api/v1/stations (keyword=CNN&limit=50&offset=0&sort=clickcount)
+      ⏱ +35:00  /api/v1/stations (keyword=country&limit=50&offset=0&sort=clickcount)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #3  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 07:55:25 ~ 08:24:18  (28.9 分钟)
+    请求: 44 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:33  /api/v1/checkin
+      ⏱ +00:33  /api/v2/me/history
+      ⏱ +04:06  /api/v2/me/favorites/sync
+      ⏱ +04:07  /api/v2/me/favorites
+      ⏱ +27:15  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +27:31  /api/v1/stations (limit=100&offset=200&language=chinese)
+      ⏱ +28:53  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #4  📱 Android  223.104.40.106
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 08:44:07 ~ 08:48:50  (4.7 分钟)
+    请求: 14 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:00  /api/v1/checkin
+      ⏱ +00:01  /api/v2/me/favorites
+      ⏱ +00:09  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #5  📱 Android  223.104.41.112
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 12:57:56 ~ 13:01:10  (3.2 分钟)
+    请求: 11 次
+      ⏱ +00:00  /api/v1/stations (keyword=noise&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:06  /api/v1/stations (keyword=noise&limit=50&offset=94&sort=clickcount)
+      ⏱ +00:16  /api/v2/me/history
+      ⏱ +01:12  /api/v1/stations/top100
+      ⏱ +01:13  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +01:18  /api/v1/stations (keyword=ambient&limit=50&offset=0&sort=clickcount)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #6  🌐 浏览器  39.100.64.99
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 09:15:14 ~ 09:15:42  (0.5 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:08  /nmaplowercheck1780017320
+      ⏱ +00:12  /NmapUpperCheck1780017320
+      ⏱ +00:15  /evox/about
+    UA: -
+
+  #7  📱 Android  111.172.6.166
+  ────────────────────────────────────────────────────────
+    📍 Shizishan, Hubei, China
+    时间: 10:40:41 ~ 10:40:57  (0.3 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 
+
+  #8  🌐 浏览器  152.32.235.85
+  ────────────────────────────────────────────────────────
+    📍 Los Angeles, California, United States
+    时间: 08:16:26 ~ 08:16:32  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: -
+
+  #9  📱 Android  112.37.155.96
+  ────────────────────────────────────────────────────────
+    📍 Jinan, Shandong, China
+    时间: 09:17:53 ~ 09:17:57  (0.1 分钟)
+    请求: 5 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 8.0.0; HDL-W09 Build/HUAWEIHDL-W
+
+  #10  🌐 浏览器  35.228.127.123
+  ────────────────────────────────────────────────────────
+    📍 Lappeenranta, South Karelia, Finland
+    时间: 09:55:31 ~ 09:55:34  (0.1 分钟)
+    请求: 51 次
+      ⏱ +00:00  /actuator/heapdump
+      ⏱ +00:00  /actuator/env
+      ⏱ +00:00  /actuator/configprops
+      ⏱ +00:00  /actuator/logfile
+      ⏱ +00:00  /actuator/threaddump
+      ⏱ +00:00  /actuator/trace
+      ⏱ +00:00  /actuator/dump
+      ⏱ +00:00  /actuator/httptrace
+      ⏱ +00:00  /actuator/auditevents
+      ⏱ +00:00  /actuator/sessions
+      ⏱ +00:00  /heapdump
+      ⏱ +00:00  /configprops
+      ⏱ +00:00  /dump
+      ⏱ +00:00  /env
+      ⏱ +00:00  /trace
+      ⏱ +00:00  /logfile
+      ⏱ +00:00  /threaddump
+      ⏱ +00:00  /app/actuator/heapdump
+      ⏱ +00:00  /app/actuator/env
+      ⏱ +00:00  /app/actuator/configprops
+      ⏱ +00:00  /app/actuator/logfile
+      ⏱ +00:00  /v1/actuator/heapdump
+      ⏱ +00:00  /app/heapdump
+      ⏱ +00:00  /v1/actuator/env
+      ⏱ +00:00  /v2/actuator/heapdump
+      ⏱ +00:00  /v1/actuator/configprops
+      ⏱ +00:00  /v2/actuator/env
+      ⏱ +00:00  /v2/actuator/configprops
+      ⏱ +00:00  /backend/actuator/heapdump
+      ⏱ +00:00  /backend/actuator/env
+      ⏱ +00:00  /backend/actuator/configprops
+      ⏱ +00:00  /server/actuator/heapdump
+      ⏱ +00:00  /internal/actuator/heapdump
+      ⏱ +00:00  /server/actuator/env
+      ⏱ +00:00  /internal/actuator/env
+      ⏱ +00:00  /.aws/credentials
+      ⏱ +00:00  /.aws/config
+      ⏱ +00:00  /.azure/credentials
+      ⏱ +00:00  /credentials
+      ⏱ +00:00  /config/.aws/credentials
+      ⏱ +00:00  /_profiler/phpinfo
+      ⏱ +00:00  /_profiler
+      ⏱ +00:00  /_profiler/open
+      ⏱ +00:00  /profiler
+      ⏱ +00:00  /profiler/phpinfo
+      ⏱ +00:00  /Dockerfile
+      ⏱ +00:02  /Jenkinsfile
+      ⏱ +00:02  /.ssh/id_rsa
+      ⏱ +00:02  /.ssh/authorized_keys
+      ⏱ +00:03  /jenkins/Jenkinsfile
+      ⏱ +00:03  /id_rsa
+    UA: facebookexternalhit/1.1
+
+  #11  💻 Windows  44.197.205.132
+  ────────────────────────────────────────────────────────
+    📍 Ashburn, Virginia, United States
+    时间: 12:46:06 ~ 12:46:08  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /config
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #12  🤖 扫描器  123.160.221.137
+  ────────────────────────────────────────────────────────
+    📍 Guancheng, Henan, China
+    时间: 09:52:58 ~ 09:52:59  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: curl/7.64.1
+
+  #13  🤖 扫描器  147.45.133.132
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 12:06:17 ~ 12:06:18  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1
+
+  #14  🤖 扫描器  47.245.137.147
+  ────────────────────────────────────────────────────────
+    📍 Frankfurt am Main, Hesse, Germany
+    时间: 13:02:43 ~ 13:02:44  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: curl/7.64.1

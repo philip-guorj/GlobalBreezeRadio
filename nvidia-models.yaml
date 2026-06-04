@@ -1,0 +1,927 @@
+- generic [ref=e1]:
+  - main [ref=e2]:
+    - link "Skip to main content" [ref=e3] [cursor=pointer]:
+      - /url: "#main-content"
+    - region "Notifications alt+T"
+    - generic [ref=e9]:
+      - link "NVIDIA" [ref=e11] [cursor=pointer]:
+        - /url: /
+        - img "NVIDIA" [ref=e12]
+      - navigation [ref=e13]:
+        - generic [ref=e14]:
+          - link "Explore" [ref=e15] [cursor=pointer]:
+            - /url: /explore/discover
+            - generic [ref=e16]: Explore
+          - link "Models" [ref=e18] [cursor=pointer]:
+            - /url: /models
+            - generic [ref=e19]: Models
+          - link "Skills" [ref=e21] [cursor=pointer]:
+            - /url: /skills
+            - generic [ref=e22]: Skills
+          - link "Blueprints" [ref=e24] [cursor=pointer]:
+            - /url: /blueprints
+            - generic [ref=e25]: Blueprints
+          - link "GPUs" [ref=e27] [cursor=pointer]:
+            - /url: https://brev.nvidia.com/environment/new/public
+            - generic [ref=e28]: GPUs
+          - link "Docs" [ref=e30] [cursor=pointer]:
+            - /url: https://docs.api.nvidia.com/
+            - generic [ref=e31]:
+              - text: Docs
+              - img [ref=e32]
+      - generic [ref=e36]:
+        - generic [ref=e37]:
+          - generic [ref=e38]:
+            - textbox [disabled] [ref=e40] [cursor=pointer]:
+              - /placeholder: Search
+            - generic [ref=e41]: Ctrl+K
+          - button "Search" [ref=e42] [cursor=pointer]
+        - generic [ref=e43]:
+          - button "Help" [ref=e44] [cursor=pointer]: "?"
+          - button "Login" [ref=e46] [cursor=pointer]
+    - generic [ref=e47]:
+      - main [ref=e48]:
+        - generic [ref=e49]:
+          - generic [ref=e50]:
+            - img [ref=e51]
+            - generic [ref=e55]:
+              - heading "Models" [level=1] [ref=e56]
+              - paragraph [ref=e57]: Deploy and scale models on your GPU infrastructure of choice with NVIDIA NIM inference microservices
+          - tablist [ref=e58]:
+            - tab "Optimized by NVIDIA" [selected] [ref=e59] [cursor=pointer]
+            - tab "Launch from Hugging Face Beta" [ref=e60] [cursor=pointer]:
+              - text: Launch from Hugging Face
+              - generic [ref=e61]: Beta
+          - progressbar [ref=e62]
+          - generic [ref=e64]:
+            - complementary [ref=e65]:
+              - generic [ref=e66]:
+                - generic [ref=e67]:
+                  - heading "Filters" [level=2] [ref=e68]:
+                    - img [ref=e69]
+                    - text: Filters
+                  - button "Close" [ref=e71] [cursor=pointer]:
+                    - img [ref=e72]
+                - generic [ref=e74]:
+                  - menuitemcheckbox "Free Endpoint 78" [ref=e75] [cursor=pointer]:
+                    - switch [ref=e78]
+                    - generic [ref=e80]: Free Endpoint
+                    - generic [ref=e82]: "78"
+                  - menuitemcheckbox "Partner Endpoint 51" [ref=e83] [cursor=pointer]:
+                    - switch [ref=e86]
+                    - generic [ref=e88]: Partner Endpoint
+                    - generic [ref=e90]: "51"
+                  - menuitemcheckbox "Download Available 112" [ref=e91] [cursor=pointer]:
+                    - switch [ref=e94]
+                    - generic [ref=e96]: Download Available
+                    - generic [ref=e98]: "112"
+                - generic [ref=e99]:
+                  - generic [ref=e100]:
+                    - button "Use Case" [expanded] [ref=e101] [cursor=pointer]:
+                      - generic [ref=e102]: Use Case
+                      - img
+                    - region "Use Case" [ref=e103]:
+                      - generic [ref=e104]:
+                        - menu [ref=e105]:
+                          - menuitemcheckbox "Drug Discovery" [ref=e106] [cursor=pointer]:
+                            - img [ref=e109]
+                            - generic [ref=e111]: Drug Discovery
+                            - generic [ref=e113]: "13"
+                          - menuitemcheckbox "Image-to-Text" [ref=e114] [cursor=pointer]:
+                            - img [ref=e117]
+                            - generic [ref=e119]: Image-to-Text
+                            - generic [ref=e121]: "11"
+                          - menuitemcheckbox "Code Generation" [ref=e122] [cursor=pointer]:
+                            - img [ref=e125]
+                            - generic [ref=e127]: Code Generation
+                            - generic [ref=e129]: "10"
+                          - menuitemcheckbox "Retrieval Augmented Generation" [ref=e130] [cursor=pointer]:
+                            - img [ref=e133]
+                            - generic [ref=e135]: Retrieval Augmented Generation
+                            - generic [ref=e137]: "9"
+                          - menuitemcheckbox "Speech-to-Text" [ref=e138] [cursor=pointer]:
+                            - img [ref=e141]
+                            - generic [ref=e143]: Speech-to-Text
+                            - generic [ref=e145]: "9"
+                        - button "Show more" [ref=e146] [cursor=pointer]:
+                          - img [ref=e147]
+                          - text: Show more
+                  - generic [ref=e149]:
+                    - button "Inference Providers" [expanded] [ref=e150] [cursor=pointer]:
+                      - generic [ref=e151]: Inference Providers
+                      - img
+                    - region "Inference Providers" [ref=e152]:
+                      - generic [ref=e153]:
+                        - menu [ref=e154]:
+                          - menuitemcheckbox "Deep Infra" [ref=e155] [cursor=pointer]:
+                            - img [ref=e158]
+                            - generic [ref=e160]:
+                              - img "deepinfra" [ref=e161]
+                              - text: Deep Infra
+                            - generic [ref=e163]: "39"
+                          - menuitemcheckbox "Together AI" [ref=e164] [cursor=pointer]:
+                            - img [ref=e167]
+                            - generic [ref=e169]:
+                              - img "together" [ref=e170]
+                              - text: Together AI
+                            - generic [ref=e172]: "16"
+                          - menuitemcheckbox "Bitdeer AI" [ref=e173] [cursor=pointer]:
+                            - img [ref=e176]
+                            - generic [ref=e178]:
+                              - img "bitdeer" [ref=e179]
+                              - text: Bitdeer AI
+                            - generic [ref=e181]: "15"
+                          - menuitemcheckbox "GMI Cloud" [ref=e182] [cursor=pointer]:
+                            - img [ref=e185]
+                            - generic [ref=e187]:
+                              - img "gmicloud" [ref=e188]
+                              - text: GMI Cloud
+                            - generic [ref=e190]: "15"
+                          - menuitemcheckbox "CoreWeave" [ref=e191] [cursor=pointer]:
+                            - img [ref=e194]
+                            - generic [ref=e196]:
+                              - img "wandb" [ref=e197]
+                              - text: CoreWeave
+                            - generic [ref=e199]: "9"
+                        - button "Show more" [ref=e200] [cursor=pointer]:
+                          - img [ref=e201]
+                          - text: Show more
+                  - generic [ref=e203]:
+                    - button "Publisher" [expanded] [ref=e204] [cursor=pointer]:
+                      - generic [ref=e205]: Publisher
+                      - img
+                    - region "Publisher" [ref=e206]:
+                      - generic [ref=e207]:
+                        - menu [ref=e208]:
+                          - menuitemcheckbox "NVIDIA" [ref=e209] [cursor=pointer]:
+                            - img [ref=e212]
+                            - generic [ref=e214]:
+                              - img "nvidia" [ref=e215]
+                              - text: NVIDIA
+                            - generic [ref=e217]: "79"
+                          - menuitemcheckbox "Meta" [ref=e218] [cursor=pointer]:
+                            - img [ref=e221]
+                            - generic [ref=e223]:
+                              - img "meta" [ref=e224]
+                              - text: Meta
+                            - generic [ref=e226]: "11"
+                          - menuitemcheckbox "Mistral AI" [ref=e227] [cursor=pointer]:
+                            - img [ref=e230]
+                            - generic [ref=e232]:
+                              - img "mistralai" [ref=e233]
+                              - text: Mistral AI
+                            - generic [ref=e235]: "10"
+                          - menuitemcheckbox "Qwen" [ref=e236] [cursor=pointer]:
+                            - img [ref=e239]
+                            - generic [ref=e241]:
+                              - img "qwen" [ref=e242]
+                              - text: Qwen
+                            - generic [ref=e244]: "8"
+                          - menuitemcheckbox "Google" [ref=e245] [cursor=pointer]:
+                            - img [ref=e248]
+                            - generic [ref=e250]:
+                              - img "google" [ref=e251]
+                              - text: Google
+                            - generic [ref=e253]: "5"
+                        - button "Show more" [ref=e254] [cursor=pointer]:
+                          - img [ref=e255]
+                          - text: Show more
+                  - generic [ref=e257]:
+                    - button "NIM Container GPUs" [expanded] [ref=e258] [cursor=pointer]:
+                      - generic [ref=e259]: NIM Container GPUs
+                      - img
+                    - region "NIM Container GPUs" [ref=e260]:
+                      - generic [ref=e261]:
+                        - menu [ref=e262]:
+                          - menuitemcheckbox "H100 80GB HBM3" [ref=e263] [cursor=pointer]:
+                            - img [ref=e266]
+                            - generic [ref=e268]: H100 80GB HBM3
+                            - generic [ref=e270]: "38"
+                          - menuitemcheckbox "B200" [ref=e271] [cursor=pointer]:
+                            - img [ref=e274]
+                            - generic [ref=e276]: B200
+                            - generic [ref=e278]: "32"
+                          - menuitemcheckbox "L40S" [ref=e279] [cursor=pointer]:
+                            - img [ref=e282]
+                            - generic [ref=e284]: L40S
+                            - generic [ref=e286]: "32"
+                          - menuitemcheckbox "A100 SXM4 80GB" [ref=e287] [cursor=pointer]:
+                            - img [ref=e290]
+                            - generic [ref=e292]: A100 SXM4 80GB
+                            - generic [ref=e294]: "30"
+                          - menuitemcheckbox "H200" [ref=e295] [cursor=pointer]:
+                            - img [ref=e298]
+                            - generic [ref=e300]: H200
+                            - generic [ref=e302]: "27"
+                        - button "Show more" [ref=e303] [cursor=pointer]:
+                          - img [ref=e304]
+                          - text: Show more
+                - generic [ref=e306]:
+                  - button "Reset" [disabled] [ref=e307]
+                  - button "Apply" [disabled] [ref=e308]
+            - generic [ref=e309]:
+              - generic [ref=e310]:
+                - generic [ref=e311]:
+                  - generic [ref=e312]: 150 models
+                  - generic [ref=e313]:
+                    - img [ref=e314]
+                    - textbox "Refine models" [ref=e317]
+                    - button "Search" [ref=e318] [cursor=pointer]:
+                      - img [ref=e319]
+                - generic [ref=e322]:
+                  - generic [ref=e324]: Sort By
+                  - combobox [ref=e325]
+                  - combobox "Sort By" [ref=e326] [cursor=pointer]:
+                    - generic [ref=e327]: Most Recent
+                    - img
+              - generic [ref=e328]:
+                - generic [ref=e331] [cursor=pointer]:
+                  - generic [ref=e334]:
+                    - generic [ref=e335]:
+                      - generic [ref=e336]:
+                        - img [ref=e337]
+                        - link "Resemble.AI" [ref=e339]:
+                          - /url: /resembleai
+                      - generic [ref=e341]: Downloadable
+                    - heading "chatterbox-multilingual-tts" [level=3] [ref=e342]:
+                      - link "chatterbox-multilingual-tts" [ref=e343]:
+                        - /url: /resembleai/chatterbox-multilingual-tts
+                  - generic [ref=e344]: Natural and expressive voices in 23 languages. For voice agents and brand ambassadors.
+                  - generic [ref=e345]:
+                    - generic [ref=e347]:
+                      - link "DGX Spark" [ref=e349]:
+                        - /url: /models?filters=gpuType%3Agpu_type_dgx_spark
+                        - generic [ref=e350]: DGX Spark
+                      - button "+8" [ref=e351]
+                    - generic [ref=e354]:
+                      - img [ref=e355]
+                      - generic "June 3, 2026" [ref=e357]: Today
+                - generic [ref=e360] [cursor=pointer]:
+                  - generic [ref=e363]:
+                    - generic [ref=e364]:
+                      - generic [ref=e365]:
+                        - img "nvidia" [ref=e366]
+                        - link "NVIDIA" [ref=e367]:
+                          - /url: /nvidia
+                      - generic [ref=e369]: Free Endpoint
+                    - heading "nemotron-3.5-content-safety" [level=3] [ref=e370]:
+                      - link "nemotron-3.5-content-safety" [ref=e371]:
+                        - /url: /nvidia/nemotron-3.5-content-safety
+                  - generic [ref=e372]: Multilingual, multimodal model for detecting unsafe and toxic content.
+                  - generic [ref=e373]:
+                    - generic [ref=e375]:
+                      - link "llm safety" [ref=e377]:
+                        - /url: /models?label=llm+safety
+                        - generic [ref=e378]: llm safety
+                      - button "+3" [ref=e379]
+                    - generic [ref=e381]:
+                      - generic [ref=e383]:
+                        - img [ref=e384]
+                        - generic "248 API calls in the last 30 days" [ref=e386]: "248"
+                      - separator [ref=e388]
+                      - generic [ref=e389]:
+                        - img [ref=e390]
+                        - generic "June 2, 2026" [ref=e392]: 1d
+                - generic [ref=e395] [cursor=pointer]:
+                  - generic [ref=e398]:
+                    - generic [ref=e399]:
+                      - generic [ref=e400]:
+                        - img "nvidia" [ref=e401]
+                        - link "NVIDIA" [ref=e402]:
+                          - /url: /nvidia
+                      - generic [ref=e404]: Free Endpoint
+                    - heading "cosmos3-nano" [level=3] [ref=e405]:
+                      - link "cosmos3-nano" [ref=e406]:
+                        - /url: /nvidia/cosmos3-nano
+                  - generic [ref=e407]: Generates physics-aware videos from text prompts or an image prompt for physical AI development.
+                  - generic [ref=e408]:
+                    - generic [ref=e410]:
+                      - link "autonomous vehicles" [ref=e412]:
+                        - /url: /models?label=autonomous+vehicles
+                        - generic [ref=e413]: autonomous vehicles
+                      - button "+5" [ref=e414]
+                    - generic [ref=e416]:
+                      - generic [ref=e418]:
+                        - img [ref=e419]
+                        - generic "762 API calls in the last 30 days" [ref=e421]: "762"
+                      - separator [ref=e423]
+                      - generic [ref=e424]:
+                        - img [ref=e425]
+                        - generic "June 1, 2026" [ref=e427]: 2d
+                - generic [ref=e430] [cursor=pointer]:
+                  - generic [ref=e433]:
+                    - generic [ref=e434]:
+                      - generic [ref=e435]:
+                        - img "nvidia" [ref=e436]
+                        - link "NVIDIA" [ref=e437]:
+                          - /url: /nvidia
+                      - generic [ref=e438]:
+                        - generic [ref=e439]: Downloadable
+                        - generic [ref=e440]: Free Endpoint
+                    - heading "cosmos3-nano-reasoner" [level=3] [ref=e441]:
+                      - link "cosmos3-nano-reasoner" [ref=e442]:
+                        - /url: /nvidia/cosmos3-nano-reasoner
+                  - generic [ref=e443]: Vision language model that excels in understanding the physical world using structured reasoning on videos or images.
+                  - generic [ref=e444]:
+                    - generic [ref=e446]:
+                      - link "B200" [ref=e448]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e449]: B200
+                      - button "+21" [ref=e450]
+                    - generic [ref=e452]:
+                      - generic [ref=e454]:
+                        - img [ref=e455]
+                        - generic "719 API calls in the last 30 days" [ref=e457]: "719"
+                      - separator [ref=e459]
+                      - generic [ref=e460]:
+                        - img [ref=e461]
+                        - generic "June 1, 2026" [ref=e463]: 2d
+                - generic [ref=e466] [cursor=pointer]:
+                  - generic [ref=e469]:
+                    - generic [ref=e470]:
+                      - generic [ref=e471]:
+                        - img "stepfun-ai" [ref=e472]
+                        - link "Stepfun-ai" [ref=e473]:
+                          - /url: /stepfun-ai
+                      - generic [ref=e474]:
+                        - generic [ref=e475]: Downloadable
+                        - generic [ref=e476]: Free Endpoint
+                    - heading "step-3.7-flash" [level=3] [ref=e477]:
+                      - link "step-3.7-flash" [ref=e478]:
+                        - /url: /stepfun-ai/step-3.7-flash
+                  - generic [ref=e479]: A sparse MoE multimodal reasoning model good for enterprise, agentic and coding tasks.
+                  - generic [ref=e480]:
+                    - generic [ref=e482]:
+                      - link "B200" [ref=e484]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e485]: B200
+                      - button "+5" [ref=e486]
+                    - generic [ref=e488]:
+                      - generic [ref=e490]:
+                        - img [ref=e491]
+                        - generic "1.65M API calls in the last 30 days" [ref=e493]: 1.65M
+                      - separator [ref=e495]
+                      - generic [ref=e496]:
+                        - img [ref=e497]
+                        - generic "May 29, 2026" [ref=e499]: 6d
+                - generic [ref=e502] [cursor=pointer]:
+                  - generic [ref=e505]:
+                    - generic [ref=e506]:
+                      - generic [ref=e507]:
+                        - img "moonshotai" [ref=e508]
+                        - link "Moonshotai" [ref=e509]:
+                          - /url: /moonshotai
+                      - generic [ref=e510]:
+                        - generic [ref=e511]: Downloadable
+                        - generic [ref=e512]: Free Endpoint
+                    - heading "kimi-k2.6" [level=3] [ref=e513]:
+                      - link "kimi-k2.6" [ref=e514]:
+                        - /url: /moonshotai/kimi-k2.6
+                  - generic [ref=e515]: 1T multimodal MoE for long-horizon coding, agentic tool use, and image/video understanding.
+                  - generic [ref=e516]:
+                    - generic [ref=e518]:
+                      - link "B200" [ref=e520]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e521]: B200
+                      - button "+6" [ref=e522]
+                    - generic [ref=e524]:
+                      - generic [ref=e526]:
+                        - img [ref=e527]
+                        - generic "5.92M API calls in the last 30 days" [ref=e529]: 5.92M
+                      - separator [ref=e531]
+                      - generic [ref=e532]:
+                        - img [ref=e533]
+                        - generic "May 1, 2026" [ref=e535]: 1mo
+                - generic [ref=e538] [cursor=pointer]:
+                  - generic [ref=e541]:
+                    - generic [ref=e542]:
+                      - generic [ref=e543]:
+                        - img "qwen" [ref=e544]
+                        - link "Qwen" [ref=e545]:
+                          - /url: /qwen
+                      - generic [ref=e547]: Downloadable
+                    - heading "qwen-image" [level=3] [ref=e548]:
+                      - link "qwen-image" [ref=e549]:
+                        - /url: /qwen/qwen-image
+                  - generic [ref=e550]: Qwen-Image is a text-to-image foundation model with advanced multilingual text rendering.
+                  - generic [ref=e551]:
+                    - generic [ref=e553]:
+                      - link "Text-to-Image" [ref=e555]:
+                        - /url: /models?filters=usecase%3Ausecase_text_to_image
+                        - generic [ref=e556]: Text-to-Image
+                      - button "+1" [ref=e557]
+                    - generic [ref=e560]:
+                      - img [ref=e561]
+                      - generic "May 1, 2026" [ref=e563]: 1mo
+                - generic [ref=e566] [cursor=pointer]:
+                  - generic [ref=e569]:
+                    - generic [ref=e570]:
+                      - generic [ref=e571]:
+                        - img "qwen" [ref=e572]
+                        - link "Qwen" [ref=e573]:
+                          - /url: /qwen
+                      - generic [ref=e575]: Downloadable
+                    - heading "qwen-image-edit" [level=3] [ref=e576]:
+                      - link "qwen-image-edit" [ref=e577]:
+                        - /url: /qwen/qwen-image-edit
+                  - generic [ref=e578]: Qwen-Image-Edit is an image editing model with multilingual text editing and strong subject consistency.
+                  - generic [ref=e579]:
+                    - generic [ref=e581]:
+                      - link "Text-to-Image" [ref=e583]:
+                        - /url: /models?filters=usecase%3Ausecase_text_to_image
+                        - generic [ref=e584]: Text-to-Image
+                      - button "+1" [ref=e585]
+                    - generic [ref=e588]:
+                      - img [ref=e589]
+                      - generic "May 1, 2026" [ref=e591]: 1mo
+                - generic [ref=e594] [cursor=pointer]:
+                  - generic [ref=e597]:
+                    - generic [ref=e598]:
+                      - generic [ref=e599]:
+                        - img "mistralai" [ref=e600]
+                        - link "Mistral AI" [ref=e601]:
+                          - /url: /mistralai
+                      - generic [ref=e602]:
+                        - generic [ref=e603]: Downloadable
+                        - generic [ref=e604]: Free Endpoint
+                    - heading "mistral-medium-3.5-128b" [level=3] [ref=e605]:
+                      - link "mistral-medium-3.5-128b" [ref=e606]:
+                        - /url: /mistralai/mistral-medium-3.5-128b
+                  - generic [ref=e607]: A high performing model for text generation, coding and agentic use cases
+                  - generic [ref=e608]:
+                    - generic [ref=e610]:
+                      - link "coding" [ref=e612]:
+                        - /url: /models?label=coding
+                        - generic [ref=e613]: coding
+                      - button "+3" [ref=e614]
+                    - generic [ref=e616]:
+                      - generic [ref=e618]:
+                        - img [ref=e619]
+                        - generic "3.14M API calls in the last 30 days" [ref=e621]: 3.14M
+                      - separator [ref=e623]
+                      - generic [ref=e624]:
+                        - img [ref=e625]
+                        - generic "April 29, 2026" [ref=e627]: 1mo
+                - generic [ref=e630] [cursor=pointer]:
+                  - generic [ref=e633]:
+                    - generic [ref=e634]:
+                      - generic [ref=e635]:
+                        - img "nvidia" [ref=e636]
+                        - link "NVIDIA" [ref=e637]:
+                          - /url: /nvidia
+                      - generic [ref=e638]:
+                        - generic [ref=e639]: Downloadable
+                        - generic [ref=e640]: Free Endpoint
+                    - heading "nemotron-3-nano-omni-30b-a3b-reasoning" [level=3] [ref=e641]:
+                      - link "nemotron-3-nano-omni-30b-a3b-reasoning" [ref=e642]:
+                        - /url: /nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+                  - generic [ref=e643]: Nemotron 3 Nano Omni is an omni-modal reasoning model that understands images, video, speech, text.
+                  - generic [ref=e644]:
+                    - generic [ref=e646]:
+                      - link "Image-to-Text" [ref=e648]:
+                        - /url: /models?filters=usecase%3Ausecase_image_to_text
+                        - generic [ref=e649]: Image-to-Text
+                      - button "+4" [ref=e650]
+                    - generic [ref=e652]:
+                      - generic [ref=e654]:
+                        - img [ref=e655]
+                        - generic "8.91M API calls in the last 30 days" [ref=e657]: 8.91M
+                      - separator [ref=e659]
+                      - generic [ref=e660]:
+                        - img [ref=e661]
+                        - generic "April 28, 2026" [ref=e663]: 1mo
+                - generic [ref=e666] [cursor=pointer]:
+                  - generic [ref=e669]:
+                    - generic [ref=e670]:
+                      - generic [ref=e671]:
+                        - img "deepseek-ai" [ref=e672]
+                        - link "DeepSeek AI" [ref=e673]:
+                          - /url: /deepseek-ai
+                      - generic [ref=e674]:
+                        - generic [ref=e675]: Downloadable
+                        - generic [ref=e676]: Free Endpoint
+                    - heading "deepseek-v4-flash" [level=3] [ref=e677]:
+                      - link "deepseek-v4-flash" [ref=e678]:
+                        - /url: /deepseek-ai/deepseek-v4-flash
+                  - generic [ref=e679]: DeepSeek V4 Flash is a 284B MoE model with 1M-token context optimized for fast coding and agents.
+                  - generic [ref=e680]:
+                    - generic [ref=e682]:
+                      - link "B200" [ref=e684]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e685]: B200
+                      - button "+6" [ref=e686]
+                    - generic [ref=e688]:
+                      - generic [ref=e690]:
+                        - img [ref=e691]
+                        - generic "13.22M API calls in the last 30 days" [ref=e693]: 13.22M
+                      - separator [ref=e695]
+                      - generic [ref=e696]:
+                        - img [ref=e697]
+                        - generic "April 24, 2026" [ref=e699]: 1mo
+                - generic [ref=e702] [cursor=pointer]:
+                  - generic [ref=e705]:
+                    - generic [ref=e706]:
+                      - generic [ref=e707]:
+                        - img "deepseek-ai" [ref=e708]
+                        - link "DeepSeek AI" [ref=e709]:
+                          - /url: /deepseek-ai
+                      - generic [ref=e711]: Downloadable
+                    - heading "deepseek-v4-pro" [level=3] [ref=e712]:
+                      - link "deepseek-v4-pro" [ref=e713]:
+                        - /url: /deepseek-ai/deepseek-v4-pro
+                  - generic [ref=e714]: DeepSeek V4 scales to 1M-token context windows with efficient MoE architecture for coding tasks.
+                  - generic [ref=e715]:
+                    - generic [ref=e717]:
+                      - link "B200" [ref=e719]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e720]: B200
+                      - button "+4" [ref=e721]
+                    - generic [ref=e723]:
+                      - generic [ref=e725]:
+                        - img [ref=e726]
+                        - generic "8.11M API calls in the last 30 days" [ref=e728]: 8.11M
+                      - separator [ref=e730]
+                      - generic [ref=e731]:
+                        - img [ref=e732]
+                        - generic "April 24, 2026" [ref=e734]: 1mo
+                - generic [ref=e737] [cursor=pointer]:
+                  - generic [ref=e740]:
+                    - generic [ref=e741]:
+                      - generic [ref=e742]:
+                        - img "z-ai" [ref=e743]
+                        - link "Z.ai" [ref=e744]:
+                          - /url: /z-ai
+                      - generic [ref=e745]:
+                        - generic [ref=e746]: Downloadable
+                        - generic [ref=e747]: Free Endpoint
+                    - heading "glm-5.1" [level=3] [ref=e748]:
+                      - link "glm-5.1" [ref=e749]:
+                        - /url: /z-ai/glm-5.1
+                  - generic [ref=e750]: GLM-5.1 is a flagship LLM for agentic workflows, coding, and long-horizon reasoning tasks.
+                  - generic [ref=e751]:
+                    - generic [ref=e753]:
+                      - link "B200" [ref=e755]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e756]: B200
+                      - button "+5" [ref=e757]
+                    - generic [ref=e759]:
+                      - generic [ref=e761]:
+                        - img [ref=e762]
+                        - generic "25.15M API calls in the last 30 days" [ref=e764]: 25.15M
+                      - separator [ref=e766]
+                      - generic [ref=e767]:
+                        - img [ref=e768]
+                        - generic "April 18, 2026" [ref=e770]: 1mo
+                - generic [ref=e773] [cursor=pointer]:
+                  - generic [ref=e776]:
+                    - generic [ref=e777]:
+                      - generic [ref=e778]:
+                        - img "nvidia" [ref=e779]
+                        - link "NVIDIA" [ref=e780]:
+                          - /url: /nvidia
+                      - generic [ref=e782]: Downloadable
+                    - heading "Relighting" [level=3] [ref=e783]:
+                      - link "Relighting" [ref=e784]:
+                        - /url: /nvidia/relighting
+                  - generic [ref=e785]: Re-illuminate people in video to match target lighting from a 360 HDRI environment map.
+                  - generic [ref=e786]:
+                    - generic [ref=e788]:
+                      - link "HDRI" [ref=e790]:
+                        - /url: /models?label=HDRI
+                        - generic [ref=e791]: HDRI
+                      - button "+3" [ref=e792]
+                    - generic [ref=e794]:
+                      - generic [ref=e796]:
+                        - img [ref=e797]
+                        - generic "304 API calls in the last 30 days" [ref=e799]: "304"
+                      - separator [ref=e801]
+                      - generic [ref=e802]:
+                        - img [ref=e803]
+                        - generic "April 17, 2026" [ref=e805]: 1mo
+                - generic [ref=e808] [cursor=pointer]:
+                  - generic [ref=e811]:
+                    - generic [ref=e812]:
+                      - generic [ref=e813]:
+                        - img "nvidia" [ref=e814]
+                        - link "NVIDIA" [ref=e815]:
+                          - /url: /nvidia
+                      - generic [ref=e817]: Free Endpoint
+                    - heading "nemotron-3-content-safety" [level=3] [ref=e818]:
+                      - link "nemotron-3-content-safety" [ref=e819]:
+                        - /url: /nvidia/nemotron-3-content-safety
+                  - generic [ref=e820]: Multilingual, multimodal model for detecting unsafe and toxic content.
+                  - generic [ref=e821]:
+                    - generic [ref=e823]:
+                      - link "llm safety" [ref=e825]:
+                        - /url: /models?label=llm+safety
+                        - generic [ref=e826]: llm safety
+                      - button "+3" [ref=e827]
+                    - generic [ref=e829]:
+                      - generic [ref=e831]:
+                        - img [ref=e832]
+                        - generic "218K API calls in the last 30 days" [ref=e834]: 218K
+                      - separator [ref=e836]
+                      - generic [ref=e837]:
+                        - img [ref=e838]
+                        - generic "April 16, 2026" [ref=e840]: 1mo
+                - generic [ref=e843] [cursor=pointer]:
+                  - generic [ref=e846]:
+                    - generic [ref=e847]:
+                      - generic [ref=e848]:
+                        - img "nvidia" [ref=e849]
+                        - link "NVIDIA" [ref=e850]:
+                          - /url: /nvidia
+                      - generic [ref=e851]:
+                        - generic [ref=e852]: Downloadable
+                        - generic [ref=e853]: Free Endpoint
+                    - heading "synthetic-video-detector" [level=3] [ref=e854]:
+                      - link "synthetic-video-detector" [ref=e855]:
+                        - /url: /nvidia/synthetic-video-detector
+                  - generic [ref=e856]: NVIDIA Synthetic Video Detector is an AI-powered micro-service for detecting AI‑generated (synthetic) videos.
+                  - generic [ref=e857]:
+                    - generic [ref=e859]:
+                      - link "broadcast" [ref=e861]:
+                        - /url: /models?label=broadcast
+                        - generic [ref=e862]: broadcast
+                      - button "+4" [ref=e863]
+                    - generic [ref=e865]:
+                      - generic [ref=e867]:
+                        - img [ref=e868]
+                        - generic "91.52K API calls in the last 30 days" [ref=e870]: 91.52K
+                      - separator [ref=e872]
+                      - generic [ref=e873]:
+                        - img [ref=e874]
+                        - generic "April 16, 2026" [ref=e876]: 1mo
+                - generic [ref=e879] [cursor=pointer]:
+                  - generic [ref=e882]:
+                    - generic [ref=e883]:
+                      - generic [ref=e884]:
+                        - img "nvidia" [ref=e885]
+                        - link "NVIDIA" [ref=e886]:
+                          - /url: /nvidia
+                      - generic [ref=e887]:
+                        - generic [ref=e888]: Downloadable
+                        - generic [ref=e889]: Free Endpoint
+                    - heading "Active Speaker Detection" [level=3] [ref=e890]:
+                      - link "Active Speaker Detection" [ref=e891]:
+                        - /url: /nvidia/active-speaker-detection
+                  - generic [ref=e892]: Detect and track speaker identities across video frames.
+                  - generic [ref=e893]:
+                    - generic [ref=e895]:
+                      - link "broadcast" [ref=e897]:
+                        - /url: /models?label=broadcast
+                        - generic [ref=e898]: broadcast
+                      - button "+7" [ref=e899]
+                    - generic [ref=e901]:
+                      - generic [ref=e903]:
+                        - img [ref=e904]
+                        - generic "337 API calls in the last 30 days" [ref=e906]: "337"
+                      - separator [ref=e908]
+                      - generic [ref=e909]:
+                        - img [ref=e910]
+                        - generic "April 16, 2026" [ref=e912]: 1mo
+                - generic [ref=e915] [cursor=pointer]:
+                  - generic [ref=e918]:
+                    - generic [ref=e919]:
+                      - generic [ref=e920]:
+                        - img "nvidia" [ref=e921]
+                        - link "NVIDIA" [ref=e922]:
+                          - /url: /nvidia
+                      - generic [ref=e924]: Downloadable
+                    - heading "LipSync" [level=3] [ref=e925]:
+                      - link "LipSync" [ref=e926]:
+                        - /url: /nvidia/lipsync
+                  - generic [ref=e927]: Generative lip dubbing that syncs lips in a video to input audio.
+                  - generic [ref=e928]:
+                    - generic [ref=e930]:
+                      - link "broadcast" [ref=e932]:
+                        - /url: /models?label=broadcast
+                        - generic [ref=e933]: broadcast
+                      - button "+9" [ref=e934]
+                    - generic [ref=e937]:
+                      - img [ref=e938]
+                      - generic "April 16, 2026" [ref=e940]: 1mo
+                - generic [ref=e943] [cursor=pointer]:
+                  - generic [ref=e946]:
+                    - generic [ref=e947]:
+                      - generic [ref=e948]:
+                        - img "nvidia" [ref=e949]
+                        - link "NVIDIA" [ref=e950]:
+                          - /url: /nvidia
+                      - generic [ref=e951]:
+                        - generic [ref=e952]: Downloadable
+                        - generic [ref=e953]: Free Endpoint
+                    - heading "ising-calibration-1-35b-a3b" [level=3] [ref=e954]:
+                      - link "ising-calibration-1-35b-a3b" [ref=e955]:
+                        - /url: /nvidia/ising-calibration-1-35b-a3b
+                  - generic [ref=e956]: Open VLM for quantum computer calibration chart understanding across a range of qubit modalities.
+                  - generic [ref=e957]:
+                    - generic [ref=e959]:
+                      - link "Quantum" [ref=e961]:
+                        - /url: /models?label=Quantum
+                        - generic [ref=e962]: Quantum
+                      - button "+3" [ref=e963]
+                    - generic [ref=e965]:
+                      - generic [ref=e967]:
+                        - img [ref=e968]
+                        - generic "328K API calls in the last 30 days" [ref=e970]: 328K
+                      - separator [ref=e972]
+                      - generic [ref=e973]:
+                        - img [ref=e974]
+                        - generic "April 14, 2026" [ref=e976]: 1mo
+                - generic [ref=e979] [cursor=pointer]:
+                  - generic [ref=e982]:
+                    - generic [ref=e983]:
+                      - generic [ref=e984]:
+                        - img "minimaxai" [ref=e985]
+                        - link "Minimaxai" [ref=e986]:
+                          - /url: /minimaxai
+                      - generic [ref=e987]:
+                        - generic [ref=e988]: Downloadable
+                        - generic [ref=e989]: Free Endpoint
+                    - heading "minimax-m2.7" [level=3] [ref=e990]:
+                      - link "minimax-m2.7" [ref=e991]:
+                        - /url: /minimaxai/minimax-m2.7
+                  - generic [ref=e992]: MiniMax M2.7 is a 230B-parameter text-to-text AI model excelling in coding, reasoning, and office tasks.
+                  - generic [ref=e993]:
+                    - generic [ref=e995]:
+                      - link "B200" [ref=e997]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e998]: B200
+                      - button "+5" [ref=e999]
+                    - generic [ref=e1001]:
+                      - generic [ref=e1003]:
+                        - img [ref=e1004]
+                        - generic "13.49M API calls in the last 30 days" [ref=e1006]: 13.49M
+                      - separator [ref=e1008]
+                      - generic [ref=e1009]:
+                        - img [ref=e1010]
+                        - generic "April 12, 2026" [ref=e1012]: 1mo
+                - generic [ref=e1015] [cursor=pointer]:
+                  - generic [ref=e1018]:
+                    - generic [ref=e1019]:
+                      - generic [ref=e1020]:
+                        - img "google" [ref=e1021]
+                        - link "Google" [ref=e1022]:
+                          - /url: /google
+                      - generic [ref=e1023]:
+                        - generic [ref=e1024]: Downloadable
+                        - generic [ref=e1025]: Free Endpoint
+                    - heading "gemma-4-31b-it" [level=3] [ref=e1026]:
+                      - link "gemma-4-31b-it" [ref=e1027]:
+                        - /url: /google/gemma-4-31b-it
+                  - generic [ref=e1028]: Dense 31B model delivering frontier reasoning for coding, agentic workflows, and fine-tuning.
+                  - generic [ref=e1029]:
+                    - generic [ref=e1031]:
+                      - link "B200" [ref=e1033]:
+                        - /url: /models?filters=gpuType%3Agpu_type_b200
+                        - generic [ref=e1034]: B200
+                      - button "+6" [ref=e1035]
+                    - generic [ref=e1037]:
+                      - generic [ref=e1039]:
+                        - img [ref=e1040]
+                        - generic "5.64M API calls in the last 30 days" [ref=e1042]: 5.64M
+                      - separator [ref=e1044]
+                      - generic [ref=e1045]:
+                        - img [ref=e1046]
+                        - generic "April 2, 2026" [ref=e1048]: 2mo
+                - generic [ref=e1051] [cursor=pointer]:
+                  - generic [ref=e1054]:
+                    - generic [ref=e1055]:
+                      - generic [ref=e1056]:
+                        - img "nvidia" [ref=e1057]
+                        - link "NVIDIA" [ref=e1058]:
+                          - /url: /nvidia
+                      - generic [ref=e1060]: Downloadable
+                    - heading "llama-nemotron-rerank-vl-1b-v2" [level=3] [ref=e1061]:
+                      - link "llama-nemotron-rerank-vl-1b-v2" [ref=e1062]:
+                        - /url: /nvidia/llama-nemotron-rerank-vl-1b-v2
+                  - generic [ref=e1063]: GPU-accelerated model optimized for providing a probability score that a given passage contains the information to answer a question.
+                  - generic [ref=e1064]:
+                    - generic [ref=e1066]:
+                      - link "nemo retriever" [ref=e1068]:
+                        - /url: /models?label=nemo+retriever
+                        - generic [ref=e1069]: nemo retriever
+                      - button "+2" [ref=e1070]
+                    - generic [ref=e1072]:
+                      - generic [ref=e1074]:
+                        - img [ref=e1075]
+                        - generic "73.2K API calls in the last 30 days" [ref=e1077]: 73.2K
+                      - separator [ref=e1079]
+                      - generic [ref=e1080]:
+                        - img [ref=e1081]
+                        - generic "March 31, 2026" [ref=e1083]: 2mo
+                - generic [ref=e1086] [cursor=pointer]:
+                  - generic [ref=e1089]:
+                    - generic [ref=e1090]:
+                      - generic [ref=e1091]:
+                        - img "mistralai" [ref=e1092]
+                        - link "Mistral AI" [ref=e1093]:
+                          - /url: /mistralai
+                      - generic [ref=e1094]:
+                        - generic [ref=e1095]: Downloadable
+                        - generic [ref=e1096]: Free Endpoint
+                    - heading "mistral-small-4-119b-2603" [level=3] [ref=e1097]:
+                      - link "mistral-small-4-119b-2603" [ref=e1098]:
+                        - /url: /mistralai/mistral-small-4-119b-2603
+                  - generic [ref=e1099]: Hybrid MoE model unifying instruct, reasoning, and coding with multimodal input and 256k context
+                  - generic [ref=e1100]:
+                    - generic [ref=e1102]:
+                      - link "code generation" [ref=e1104]:
+                        - /url: /models?label=code+generation
+                        - generic [ref=e1105]: code generation
+                      - button "+2" [ref=e1106]
+                    - generic [ref=e1108]:
+                      - generic [ref=e1110]:
+                        - img [ref=e1111]
+                        - generic "18.38M API calls in the last 30 days" [ref=e1113]: 18.38M
+                      - separator [ref=e1115]
+                      - generic [ref=e1116]:
+                        - img [ref=e1117]
+                        - generic "March 16, 2026" [ref=e1119]: 2mo
+                - generic [ref=e1122] [cursor=pointer]:
+                  - generic [ref=e1125]:
+                    - generic [ref=e1126]:
+                      - generic [ref=e1127]:
+                        - img "nvidia" [ref=e1128]
+                        - link "NVIDIA" [ref=e1129]:
+                          - /url: /nvidia
+                      - generic [ref=e1131]: Free Endpoint
+                    - heading "nemotron-voicechat" [level=3] [ref=e1132]:
+                      - link "nemotron-voicechat" [ref=e1133]:
+                        - /url: /nvidia/nemotron-voicechat
+                  - generic [ref=e1134]: Nemotron 3 Voicechat
+                  - generic [ref=e1135]:
+                    - generic [ref=e1137]:
+                      - link "English" [ref=e1139]:
+                        - /url: /models?label=English
+                        - generic [ref=e1140]: English
+                      - button "+2" [ref=e1141]
+                    - generic [ref=e1143]:
+                      - generic [ref=e1145]:
+                        - img [ref=e1146]
+                        - generic "2.13K API calls in the last 30 days" [ref=e1148]: 2.13K
+                      - separator [ref=e1150]
+                      - generic [ref=e1151]:
+                        - img [ref=e1152]
+                        - generic "March 16, 2026" [ref=e1154]: 2mo
+              - generic [ref=e1155]:
+                - generic [ref=e1156]:
+                  - text: Items per page
+                  - combobox "Page size" [ref=e1157] [cursor=pointer]:
+                    - generic [ref=e1158]: "24"
+                    - img
+                  - separator [ref=e1160]
+                - generic [ref=e1161]:
+                  - button "Go to first page" [disabled] [ref=e1162]:
+                    - img [ref=e1163]
+                  - button "Go to previous page" [disabled] [ref=e1164]:
+                    - img [ref=e1165]
+                  - tablist [ref=e1167]:
+                    - generic [ref=e1168]:
+                      - tab "1" [selected] [ref=e1169] [cursor=pointer]
+                      - tab "2" [ref=e1170] [cursor=pointer]
+                      - tab "3" [ref=e1171] [cursor=pointer]
+                      - tab "4" [ref=e1172] [cursor=pointer]
+                      - tab "5" [ref=e1173] [cursor=pointer]
+                      - tab "6" [ref=e1174] [cursor=pointer]
+                      - tab "7" [ref=e1175] [cursor=pointer]
+                  - button "Go to next page" [ref=e1176] [cursor=pointer]:
+                    - img [ref=e1177]
+                  - button "Go to last page" [ref=e1178] [cursor=pointer]:
+                    - img [ref=e1179]
+                - generic [ref=e1180]:
+                  - separator [ref=e1182]
+                  - spinbutton "Page number" [ref=e1185]: "1"
+                  - generic [ref=e1186]: of 7 pages
+      - generic [ref=e1187]:
+        - generic [ref=e1188]:
+          - link "Terms of Use" [ref=e1189] [cursor=pointer]:
+            - /url: https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA_Technology_Access_TOU.pdf
+          - separator [ref=e1190]
+          - link "Privacy Policy" [ref=e1191] [cursor=pointer]:
+            - /url: https://www.nvidia.com/en-us/about-nvidia/privacy-policy/
+          - separator [ref=e1192]
+          - link "Your Privacy Choices" [ref=e1193] [cursor=pointer]:
+            - /url: https://www.nvidia.com/en-us/about-nvidia/privacy-center/
+          - separator [ref=e1194]
+          - link "Contact" [ref=e1195] [cursor=pointer]:
+            - /url: https://developer.nvidia.com/contact
+        - paragraph [ref=e1196]: Copyright © 2026 NVIDIA Corporation
+  - alert [ref=e1197]
+  - region "Cookie banner" [active] [ref=e1199]:
+    - dialog "Privacy" [ref=e1200]:
+      - generic [ref=e1201]:
+        - paragraph [ref=e1204]:
+          - text: NVIDIA and our third-party partners use cookies and other tools to collect and record information you provide as well as information about your interactions with our websites for performance improvement, analytics, and to assist in our marketing efforts. By clicking "Accept All", you consent to our use of cookies and other tools as described in our
+          - link "Cookie Policy" [ref=e1205] [cursor=pointer]:
+            - /url: https://www.nvidia.com/en-us/about-nvidia/cookie-policy/
+          - text: . You can manage your cookie settings by clicking on "Manage Settings". Please see our
+          - link "Privacy Policy" [ref=e1206] [cursor=pointer]:
+            - /url: https://www.nvidia.com/en-us/about-nvidia/privacy-policy/
+          - text: for more information on our privacy practices.
+        - generic [ref=e1208]:
+          - button "Manage Settings, Opens the preference center dialog" [ref=e1209] [cursor=pointer]: Manage Settings
+          - generic [ref=e1210]:
+            - button "Reject Optional" [ref=e1211] [cursor=pointer]
+            - button "Accept All" [ref=e1212] [cursor=pointer]

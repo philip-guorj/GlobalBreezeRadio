@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""
+deploy_all.py - 完整部署：www 前端 + server 后端 + api_server_v2 + scripts + crontab
+支持增量部署：只上传有变化的文件（基于 MD5 哈希缓存）
+"""
+import hashlib
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from scripts.ssh_client import get_ssh_client, run_print
+
+LOCAL_DIR = os.path.dirname(os.path.abspath(__file__))
+REMOTE_DIR = "/var/www/breezeradio"
+HASH_CACHE_FILE = os.path.join(LOCAL_DIR, ".deploy_cache.json")
+
+# 跳过这些后缀/目录，不追踪哈希
+SKIP_EXT = {".pyc", ".apk"}
+SKIP_DIRS = {"__pycache__"}
+
+DEPLOY_ITEMS = {
+    "www": {
+        "local": "www",
+        "remote": f"{REMOTE_DIR}",
+        "desc": "🌐 前端 www/",
+    },
+    "server": {
+        "local": "server",
+        "remote": f"{REMOTE_DIR}/server",
+        "desc": "🔧 后端 server/",
+    },
+    "scripts": {
+        "local": "scripts",
+        "remote": f"{REMOTE_DIR}/scripts",
+        "desc": "📜 脚本 scripts/",
+    },
+    "deploy": {
+        "local": "deploy",
+        "remote": f"{REMOTE_DIR}/deploy",
+        "desc": "📋 部署配置 deploy/",
+    },
+    "api_server_v2": {
+        "local": "api_server_v2.py",
+        "remote": f"{REMOTE_DIR}/api_server_v2.py",
+        "desc": "🚀 API 服务器 api_server_v2.py",
+    },
+}
+
+
+def _load_hash_cache():
+    """加载本地哈希缓存"""
+    if os.path.exists(HASH_CACHE_FILE):
+        try:
+            with open(HASH_CACHE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {}
+
+
+def _save_hash_cache(cache):
+    """保存哈希缓存到本地"""
+    with open(HASH_CACHE_FILE, "w", encoding="utf-8") as f:
+        json.dump(cache, f, indent=2, sort_keys=True)
+    print(f"  💾 已更新哈希缓存 ({len(cache)} 个文件)")
+
+
+def _should_skip(filename, rel_path):
+    """判断文件是否应该跳过哈希追踪"""
+    ext = os.path.splitext(filename)[1].lower()
+    if ext in SKIP_EXT:
+        return True
+    for part in rel_path.replace("\\", "/").split("/"):
+        if part in SKIP_DIRS:
+            return True
+    return False
+
+
+def _file_md5(local_path):
+    """计算本地文件 MD5"""
+    h = hashlib.md5()
+    with open(local_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _collect_files(local_dir, remote_dir):
+    """递归收集目录中所有文件信息，返回 [(local_path, remote_path, rel_path), ...]"""
+    files = []
+    for root, dirs, fnames in os.walk(local_dir):
+        # 跳过 __pycache__
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        rel_root = os.path.relpath(root, local_dir)
+        for fname in fnames:
+            rel_path = os.path.join(rel_root, fname) if rel_root != "." else fname
+            if _should_skip(fname, rel_path):
+                continue
+            local_path = os.path.join(root, fname)
+            remote_path = remote_dir + "/" + rel_path.replace("\\", "/")
+            files.append((local_path, remote_path, rel_path))
+    return files
+
+
+def upload_file(sftp, local_path, remote_path, rel_path, hash_cache, changed):
+    """上传单个文件（检查哈希变化）"""
+    file_md5 = _file_md5(local_path)
+    cached_md5 = hash_cache.get(remote_path)
+
+    if cached_md5 == file_md5:
+        # 无变化，跳过
+        return False
+
+    print(f"  ↑ {rel_path}")
+    sftp.put(local_path, remote_path)
+    hash_cache[remote_path] = file_md5
+    changed[0] = True
+    return True
+
+
+def upload_dir(sftp, local_dir, remote_dir, hash_cache, changed):
+    """递归上传目录（增量模式）"""
+    all_files = _collect_files(local_dir, remote_dir)
+
+    for local_path, remote_path, rel_path in all_files:
+        # 确保远程目录存在
+        remote_parent = os.path.dirname(remote_path).replace("\\", "/")
+        try:
+            sftp.stat(remote_parent)
+        except FileNotFoundError:
+            print(f"  📁 创建目录 {remote_parent}")
+            parts = remote_parent.replace(REMOTE_DIR, "").strip("/").split("/")
+            cur = REMOTE_DIR
+            for part in parts:
+                cur += "/" + part
+                try:
+                    sftp.stat(cur)
+                except FileNotFoundError:
+                    sftp.mkdir(cur)
+
+        upload_file(sftp, local_path, remote_path, rel_path, hash_cache, changed)
+
+
+def main():
+    client = get_ssh_client()
+    sftp = client.open_sftp()
+
+    # 加载哈希缓存
+    hash_cache = _load_hash_cache()
+    changed = [False]  # 用列表包装以便在闭包中修改
+
+    try:
+        # 确保远程目录存在
+        run_print(client, f"sudo mkdir -p {REMOTE_DIR} && sudo chown -R ubuntu:ubuntu {REMOTE_DIR}", "确保远程目录存在")
+        run_print(client, f"sudo mkdir -p {REMOTE_DIR}/server {REMOTE_DIR}/scripts {REMOTE_DIR}/deploy", "创建子目录")
+
+        # 上传各个模块
+        for key, item in DEPLOY_ITEMS.items():
+            print(f"\n{'='*60}")
+            print(f"{item['desc']}")
+            print(f"{'='*60}")
+
+            local_path = os.path.join(LOCAL_DIR, item["local"])
+            remote_path = item["remote"]
+
+            if os.path.isfile(local_path):
+                # 单文件
+                rel = os.path.basename(local_path)
+                upload_file(sftp, local_path, remote_path, rel, hash_cache, changed)
+            elif os.path.isdir(local_path):
+                # 目录（增量模式）
+                upload_dir(sftp, local_path, remote_path, hash_cache, changed)
+
+        # 安装 crontab
+        print(f"\n{'='*60}")
+        print("📋 安装 crontab")
+        print(f"{'='*60}")
+        crontab_file = os.path.join(LOCAL_DIR, "deploy", "crontab.txt")
+        if os.path.exists(crontab_file):
+            with open(crontab_file, "r", encoding="utf-8") as f:
+                content = f.read()
+            content = content.replace("\r\n", "\n").replace("\r", "\n")
+
+            tmp_path = "/tmp/br-crontab.txt"
+            escaped = content.replace("'", "'\\''")
+            stdin, stdout, stderr = client.exec_command(
+                f"cat > {tmp_path} << 'CRONEOF'\n{content}\nCRONEOF"
+            )
+            (stdout.read() + stderr.read()).decode()
+
+            stdin, stdout, stderr = client.exec_command(f"crontab {tmp_path} 2>&1")
+            result = (stdout.read() + stderr.read()).decode()
+            if result.strip():
+                print(f"  ⚠️  {result.strip()}")
+            else:
+                print("  ✅ Crontab 安装成功")
+
+            run_print(client, "crontab -l", "当前 crontab 列表")
+
+        # 复制 api_server_v2.py 到备份目录（不再覆盖 /home/ubuntu/api_server.py，
+        # 因为远程文件已包含 schedule/description 等新端点，本地版本较旧）
+        print(f"\n{'='*60}")
+        print("📤 同步 api_server_v2.py → /home/ubuntu/api_server_v2_backup.py")
+        print(f"{'='*60}")
+        local_api = os.path.join(LOCAL_DIR, "api_server_v2.py")
+        if os.path.exists(local_api):
+            upload_file(sftp, local_api, "/home/ubuntu/api_server_v2_backup.py", "api_server_v2.py", hash_cache, changed)
+            print("  ✅ 已备份 /home/ubuntu/api_server_v2_backup.py")
+        else:
+            print("  ⚠️  找不到 api_server_v2.py，跳过")
+
+        # 复制 server/auth_api.py 到 br-auth 运行目录（WorkingDirectory=/home/ubuntu）
+        print(f"\n{'='*60}")
+        print("📤 同步 server/auth_api.py → /home/ubuntu/auth_api.py")
+        print(f"{'='*60}")
+        local_auth = os.path.join(LOCAL_DIR, "server", "auth_api.py")
+        if os.path.exists(local_auth):
+            upload_file(sftp, local_auth, "/home/ubuntu/auth_api.py", "server/auth_api.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/auth_api.py")
+        else:
+            print("  ⚠️  找不到 server/auth_api.py，跳过")
+
+        # 复制 server/api_server.py 到 br-api 运行目录（WorkingDirectory=/home/ubuntu）
+        print(f"\n{'='*60}")
+        print("📤 同步 server/api_server.py → /home/ubuntu/api_server.py")
+        print(f"{'='*60}")
+        local_api_srv = os.path.join(LOCAL_DIR, "server", "api_server.py")
+        if os.path.exists(local_api_srv):
+            upload_file(sftp, local_api_srv, "/home/ubuntu/api_server.py", "server/api_server.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/api_server.py")
+        else:
+            print("  ⚠️  找不到 server/api_server.py，跳过")
+
+        # 复制 server/ai_service.py 到 br-api 运行目录（WorkingDirectory=/home/ubuntu）
+        print(f"\n{'='*60}")
+        print("📤 同步 server/ai_service.py → /home/ubuntu/ai_service.py")
+        print(f"{'='*60}")
+        local_ai = os.path.join(LOCAL_DIR, "server", "ai_service.py")
+        if os.path.exists(local_ai):
+            upload_file(sftp, local_ai, "/home/ubuntu/ai_service.py", "server/ai_service.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/ai_service.py")
+        else:
+            print("  ⚠️  找不到 server/ai_service.py，跳过")
+
+        # 复制 server/fetch_stations.py 到 crontab 运行目录
+        print(f"\n{'='*60}")
+        print("📤 同步 server/fetch_stations.py → /home/ubuntu/radio/backend/fetch_stations.py")
+        print(f"{'='*60}")
+        local_fetch = os.path.join(LOCAL_DIR, "server", "fetch_stations.py")
+        if os.path.exists(local_fetch):
+            upload_file(sftp, local_fetch, "/home/ubuntu/radio/backend/fetch_stations.py", "server/fetch_stations.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/radio/backend/fetch_stations.py")
+        else:
+            print("  ⚠️  找不到 server/fetch_stations.py，跳过")
+
+        # 重启 API 服务
+        print(f"\n{'='*60}")
+        print("♻️  重启后端服务")
+        print(f"{'='*60}")
+        run_print(client, "sudo systemctl restart br-api 2>&1 || echo 'br-api 服务未找到'", "重启 br-api")
+        run_print(client, "sudo systemctl restart br-auth 2>&1 || echo 'br-auth 服务未找到'", "重启 br-auth")
+
+
+        print(f"\n{'='*60}")
+        print("✅ 部署完成！")
+        if changed[0]:
+            _save_hash_cache(hash_cache)
+        else:
+            print("  📭 所有文件无变化，无需更新哈希缓存")
+        print(f"   前端: https://breezeradio.com.cn")
+        print(f"{'='*60}")
+
+    finally:
+        sftp.close()
+        client.close()
+
+
+if __name__ == "__main__":
+    main()

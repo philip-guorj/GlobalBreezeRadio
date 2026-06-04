@@ -1,0 +1,175 @@
+[log] [api-manager.js] 已加载 | API地址: https://breezeradio.com.cn/api/v1
+[log] [audio-context.js] 已加载
+[log] [visualization.js] 已加载
+[log] [volume-stabilizer.js] 已加载
+[PAGE_ERROR] Unexpected token '<'
+[log] [station-manager.js] filterByLanguage 已注册
+[PAGE_ERROR] Unexpected token '<'
+[PAGE_ERROR] Unexpected token '<'
+[PAGE_ERROR] Unexpected token '<'
+[log] [cache-system.js] 已加载
+[log] [ui-manager.js] 已加载
+[log] [audio-transcriber.js] 已加载
+[log] [filterByLanguage] 被调用, lang: chinese | stations.length: 0
+[log] [filterByLanguage] 后台加载语言: chinese
+[log] [loadStationsFromAPI] 语言筛选拉取 #1 offset=0
+[log] 🔵 应用开始加载...
+[log] [displayStations] 语言筛选开始, currentLanguage: english | langLower: english
+[log] [displayStations] 筛选前数量: 100
+[log] [displayStations] 匹配到电台: Classic Vinyl HD | language: english
+[log] [displayStations] 匹配到电台: 101 SMOOTH JAZZ | language: english
+[log] [displayStations] 匹配到电台: BBC World Service | language: english
+[log] [displayStations] 匹配到电台: Radio Paradise Main Mix (EU) 320k AAC | language: english
+[log] [displayStations] 匹配到电台: Dance Wave! | language: english
+[log] [displayStations] 匹配到电台: Adroit Jazz Underground | language: english
+[log] [displayStations] 匹配到电台: BBC Radio 4 (128k) | language: english
+[log] [displayStations] 匹配到电台: Christmas Vinyl HD | language: english
+[log] [displayStations] 匹配到电台: WALM HD | language: english
+[log] [displayStations] 匹配到电台: .977 80s | language: english
+[log] [displayStations] 匹配到电台: Heart 80s | language: english
+[log] [displayStations] 匹配到电台: Classic FM UK | language: english
+[log] [displayStations] 匹配到电台: BBC Radio 2 (128k) | language: english
+[log] [displayStations] 匹配到电台: Jacaranda FM | language: english
+[log] [displayStations] 匹配到电台: Deep House Lounge | language: english
+[log] [displayStations] 匹配到电台: WALM 2 HD Opus | language: english
+[log] [displayStations] 匹配到电台: Fox News Radio | language: american english
+[log] [displayStations] 匹配到电台: CLASSIC HITS RADIO 70 80 DiscoFunk ModernSoul Boogie | language: english
+[log] [displayStations] 匹配到电台: Ambient Sleeping Pill | language: english
+[log] [displayStations] 筛选后数量: 19
+[log] 已显示内置电台（100个），后台尝试连接 API...
+[log] [fetchTop100] 请求: https://breezeradio.com.cn/api/v1/stations/top100
+[error] Failed to load resource: the server responded with a status of 404 (Not Found)
+[log] [delayStats] 服务端阈值: p33=762ms, p66=1339ms, 均值=1112ms, 众数=671ms, 样本=100
+[log] [displayStations] 语言筛选开始, currentLanguage: english | langLower: english
+[log] [displayStations] 筛选前数量: 100
+[log] [displayStations] 匹配到电台: 101 SMOOTH JAZZ | language: english
+[log] [displayStations] 匹配到电台: Radio Paradise Main Mix (EU) 320k AAC | language: english
+[log] [displayStations] 匹配到电台: BBC Radio 4 (128k) | language: english
+[log] [displayStations] 匹配到电台: Deep House Lounge | language: english
+[log] [displayStations] 匹配到电台: Heart 80s | language: english
+[log] [displayStations] 匹配到电台: Adroit Jazz Underground | language: english
+[log] [displayStations] 匹配到电台: Classic FM UK | language: english
+[log] [displayStations] 匹配到电台: .977 Country | language: english
+[log] [displayStations] 匹配到电台: # RdMix Classic Rock 70s 80s 90s | language: english
+[log] [displayStations] 匹配到电台: Fox News Radio | language: american english
+[log] [displayStations] 匹配到电台: Ambient Sleeping Pill | language: english
+[log] [displayStations] 筛选后数量: 11
+[log] [fetchTop100] ✅ 已更新本地列表（100个）
+[log] ✅ Radio Browser API 连通
+[log] [filterByLanguage] 被调用, lang: chinese | stations.length: 100
+[log] [filterByLanguage] 本地匹配 3 个，先显示
+[log] [displayStations] 语言筛选开始, currentLanguage: chinese | langLower: chinese
+[log] [displayStations] 筛选前数量: 3
+[log] [displayStations] 匹配到电台: 凤凰卫视资讯台 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-13新闻伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 国际新闻 | language: chinese
+[log] [displayStations] 筛选后数量: 3
+[log] [filterByLanguage] 后台加载语言: chinese
+[log] [loadStationsFromAPI] 语言加载中，跳过重复请求
+[log] [loadStationsFromAPI] 语言=chinese 共收集到 96 个匹配电台（1 次请求）
+[log] [displayStations] 语言筛选开始, currentLanguage: chinese | langLower: chinese
+[log] [displayStations] 筛选前数量: 193
+[log] [displayStations] 匹配到电台: 凤凰卫视资讯台 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-13新闻伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 国际新闻 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-1 中国之声 | language: chinese
+[log] [displayStations] 匹配到电台: 怀集音乐之声 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-2 经济之声 | language: chinese
+[log] [displayStations] 匹配到电台: 新闻联播 | language: chinese
+[log] [displayStations] 匹配到电台: CRI环球资迅广播 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-4中文国际伴音 | language: chinese
+[log] [displayStations] 匹配到电台: Hit FM台北之音廣播 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-1 中国之声 | language: chinese
+[log] [displayStations] 匹配到电台: AsiaFM高清音乐台 | language: chinese
+[log] [displayStations] 匹配到电台: 清晨音乐台 | language: chinese
+[log] [displayStations] 匹配到电台: 云梦音乐台 | language: chinese
+[log] [displayStations] 匹配到电台: 德云社相声合集 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-3 音乐之声 | language: chinese
+[log] [displayStations] 匹配到电台: AsiaFM亚洲经典台 | language: chinese
+[log] [displayStations] 匹配到电台: 凤凰卫视中文台 | language: chinese
+[log] [displayStations] 匹配到电台: CRI中文环球广播·CRI chinese service | language: chinese
+[log] [displayStations] 匹配到电台: BBN 中文 | language: chinese
+[log] [displayStations] 匹配到电台: 50首经典古典音乐 | language: chinese
+[log] [displayStations] 匹配到电台: AsiaFM 亚洲粤语台 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-4 经典音乐广播 | language: chinese
+[log] [displayStations] 匹配到电台: 天籁之音 - 经典正流行 | language: chinese
+[log] [displayStations] 匹配到电台: 华语金曲500首 | language: chinese
+[log] [displayStations] 匹配到电台: 中廣新聞網 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-1 中国之声 | language: chinese
+[log] [displayStations] 匹配到电台: Love 972 Radio | language: chinese
+[log] [displayStations] 匹配到电台: 环球资讯 | language: chinese
+[log] [displayStations] 匹配到电台: 北京新闻广播 | language: chinese
+[log] [displayStations] 匹配到电台: YES 933 | language: chinese
+[log] [displayStations] 匹配到电台: 广东新闻广播 | language: chinese
+[log] [displayStations] 匹配到电台: 80后音悦台 | language: chinese
+[log] [displayStations] 匹配到电台: 东方卫视伴音 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-2财经伴音 | language: chinese
+[log] [displayStations] 匹配到电台: REPLAY NEWS - 中文 每5分钟播报一次新闻的电台 | language: chinese
+[log] [displayStations] 匹配到电台: 安徽小说评书广播 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-15音乐伴音 | language: chinese
+[log] [displayStations] 匹配到电台: AsiaFM亚洲音乐台(新) | language: chinese
+[log] [displayStations] 匹配到电台: KBS韩国国际广播电台 | language: chinese
+[log] [displayStations] 匹配到电台: 人人電台 好事聯播網FM98.9 | language: chinese
+[log] [displayStations] 匹配到电台: 臺北電台 | language: chinese
+[log] [displayStations] 匹配到电台: 中国之声 | language: chinese
+[log] [displayStations] 匹配到电台: CityFM城市音乐台 | language: chinese
+[log] [displayStations] 匹配到电台: 500首华语经典 | language: chinese
+[log] [displayStations] 匹配到电台: 复兴电台（测试） | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-4中文国际美洲伴音 | language: chinese
+[log] [displayStations] 匹配到电台: YES 933 Radio | language: chinese
+[log] [displayStations] 匹配到电台: SPH 963 Radio | language: chinese
+[log] [displayStations] 匹配到电台: LOVE 972 | language: chinese
+[log] [displayStations] 匹配到电台: 台北流行音樂廣播 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-1综合伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 北京古典音乐广播 | language: chinese
+[log] [displayStations] 匹配到电台: 星岛中文电台国语广播 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-8电视剧伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 江苏新闻广播 | language: chinese
+[log] [displayStations] 匹配到电台: 怀旧音乐广播 | language: chinese
+[log] [displayStations] 匹配到电台: Jia 883 Radio | language: chinese
+[log] [displayStations] 匹配到电台: 上海经典金曲广播 FM103.7 | language: chinese
+[log] [displayStations] 匹配到电台: 台北健康電台 | language: chinese
+[log] [displayStations] 匹配到电台: 179白陽經典 | language: chinese
+[log] [displayStations] 匹配到电台: TAIWAN LOUNGE RADIO | language: chinese
+[log] [displayStations] 匹配到电台: UFM 100.3 Radio | language: chinese
+[log] [displayStations] 匹配到电台: 中廣音樂網 | language: chinese
+[log] [displayStations] 匹配到电台: 九八新聞台 | language: chinese
+[log] [displayStations] 匹配到电台: AsiaFM亚洲音乐台 | language: chinese
+[log] [displayStations] 匹配到电台: 济南故事广播 | language: chinese
+[log] [displayStations] 匹配到电台: 漢聲調頻 | language: chinese
+[log] [displayStations] 匹配到电台: Needs Radio 全球華語廣播網 | language: chinese
+[log] [displayStations] 匹配到电台: 雨声轻音乐 | language: chinese
+[log] [displayStations] 匹配到电台: 中文课程朗读 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-5体育伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 河南戏曲广播 | language: chinese
+[log] [displayStations] 匹配到电台: 广东音乐之声 | language: chinese
+[log] [displayStations] 匹配到电台: M Radio 全國廣播 | language: chinese
+[log] [displayStations] 匹配到电台: 北京文艺广播 | language: chinese
+[log] [displayStations] 匹配到电台: BTV文艺伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 自由亚洲 | language: chinese
+[log] [displayStations] 匹配到电台: 周杰伦音乐台 | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-10科教伴音 | language: chinese
+[log] [displayStations] 匹配到电台: 179music | language: chinese
+[log] [displayStations] 匹配到电台: CCTV-5+体育赛事伴音 | language: chinese
+[log] [displayStations] 匹配到电台: Big B Radio - Cpop | language: chinese
+[log] [displayStations] 匹配到电台: CAPITAL 958 | language: chinese
+[log] [displayStations] 匹配到电台: 第一财经 | language: chinese
+[log] [displayStations] 匹配到电台: 哈尔滨古典音乐广播 | language: chinese
+[log] [displayStations] 匹配到电台: 中廣流行網 | language: chinese
+[log] [displayStations] 匹配到电台: 上海新闻广播 | language: chinese
+[log] [displayStations] 匹配到电台: 故事广播-阿基米德故事会 | language: chinese
+[log] [displayStations] 匹配到电台: CNR-10 老年之声 | language: chinese
+[log] [displayStations] 匹配到电台: 新竹好聽廣播電台 | language: chinese
+[log] [displayStations] 匹配到电台: A-Line Radio | language: chinese
+[log] [displayStations] 匹配到电台: 好事聯播網 高雄港都 | language: chinese
+[log] [displayStations] 匹配到电台: 漢聲中波 | language: chinese
+[log] [displayStations] 匹配到电台: 臺北電台AM | language: chinese
+[log] [displayStations] 匹配到电台: 北京卫视伴音 | language: chinese
+[log] [displayStations] 筛选后数量: 96
+[error] Failed to load resource: the server responded with a status of 403 ()
+[error] Failed to load resource: the server responded with a status of 403 ()
+[error] Failed to load resource: the server responded with a status of 403 ()
+[error] Failed to load resource: the server responded with a status of 403 ()
+[error] Failed to load resource: the server responded with a status of 403 ()
+[error] Failed to load resource: net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin
+[error] Failed to load resource: net::ERR_CONNECTION_TIMED_OUT

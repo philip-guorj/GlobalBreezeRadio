@@ -1,0 +1,84 @@
+=== 音频转录测试 2026-05-30T12:20:45.803Z ===
+Test file: D:\Working\Claw\radio-pwa\test_audio.wav (93.8 KB)
+
+=== 1. Opening page ===
+=== 2. Skip onboarding ===
+Clicked skip
+=== 3. Open audio transcriber via JS ===
+openAudioTranscriber result: true
+Overlay visible: true
+=== 4. Upload test file ===
+File inputs found: 1
+File uploaded
+File info: N/A
+=== 5. Click start button ===
+Clicked play
+=== 6. Monitoring progress for 60s ===
+[5s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[7s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[9s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[11s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[13s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[15s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[17s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[19s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[21s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[23s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[25s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[27s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[29s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[31s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[33s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[35s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[37s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[39s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[41s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[43s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[45s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[47s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[49s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[51s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[53s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[55s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[57s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[59s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[61s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+[63s] {"progress":"","progressW":"0%","status":"\n            ","captions":0,"btnText":"⏹ 停止"}
+>>> PLAYING / MODEL READY <<<
+
+Screenshot saved: D:\Working\Claw\radio-pwa\test_snapshot.png
+Browser logs saved (175 lines): D:\Working\Claw\radio-pwa\test_browser_logs.txt
+
+=== FINAL RESULT ===
+Captions count: 0
+
+=== TEST COMPLETE 2026-05-30T12:22:01.546Z ===

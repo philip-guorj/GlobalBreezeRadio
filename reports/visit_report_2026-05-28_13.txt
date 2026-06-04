@@ -1,0 +1,106 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-28 07:12 ~ 2026-05-28 13:12
+  生成时间: 13:12:40
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 8
+    总会话数:   9
+    总请求数:   141
+
+  #1  📱 Android  223.104.41.180
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 07:48:51 ~ 08:09:57  (21.1 分钟)
+    请求: 87 次
+      ⏱ +00:00  /api/v1/checkin
+      ⏱ +00:08  /proxy/audio (音频流)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #2  🍎 Mac  121.29.51.28
+  ────────────────────────────────────────────────────────
+    📍 Chengde, Hebei, China
+    时间: 11:10:33 ~ 11:15:47  (5.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11) AppleWebKit/60
+
+  #3  📱 Android  183.134.40.83
+  ────────────────────────────────────────────────────────
+    📍 Jiaxing, Zhejiang, China
+    时间: 11:17:07 ~ 11:20:34  (3.5 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+    UA: Dalvik/2.1.0 (Linux; U; Android 9.0; ZTE BA520 Build/MRA58K)
+
+  #4  🌐 浏览器  66.132.224.234
+  ────────────────────────────────────────────────────────
+    📍 Ann Arbor, Michigan, United States
+    时间: 07:42:51 ~ 07:44:11  (1.3 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +01:20  /b29lzfih8
+    UA: Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.c
+
+  #5  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 12:40:48 ~ 12:41:58  (1.2 分钟)
+    请求: 25 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /proxy/health
+      ⏱ +00:04  /proxy/audio (音频流)
+      ⏱ +00:20  /api/v1/stations (limit=100&offset=0&sort=clickcount)
+      ⏱ +00:20  /api/v1/stations (limit=100&offset=100&sort=clickcount)
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=200&sort=clickcount)
+      ⏱ +00:57  /api/v1/stations (limit=100&offset=0&language=japanese)
+      ⏱ +00:57  /api/v1/stations (limit=100&offset=100&language=japanese)
+      ⏱ +00:57  /api/v1/stations (limit=100&offset=122&language=japanese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #6  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 11:08:43 ~ 11:09:24  (0.7 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:16  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +00:31  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:41  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #7  📱 iOS  180.101.244.13
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 09:54:17 ~ 09:54:39  (0.4 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:22  /proxy/health
+      ⏱ +00:22  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:22  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #8  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 09:44:22 ~ 09:44:32  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #9  💻 Windows  59.83.208.108
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 10:57:11 ~ 10:57:19  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:06  /proxy/health
+      ⏱ +00:06  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:08  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like

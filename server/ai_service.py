@@ -10,6 +10,8 @@ BR AI Service -- AI 模型调用封装
 
   BR_AI_GROQ_API_KEY              Groq API Key
   BR_AI_DEEPSEEK_API_KEY          DeepSeek API Key
+  BR_AI_NVIDIA_API_KEY            NVIDIA (build.nvidia.com) API Key
+  BR_AI_AGNES_API_KEY             Agnes (apihub.agnes-ai.com) API Key
   BR_AI_{NAME}_API_KEY            任意自定义 Provider 的 API Key
   BR_AI_{NAME}_BASE_URL           任意自定义 Provider 的 Base URL（可选）
   BR_AI_{NAME}_MODEL              任意自定义 Provider 的模型（可选）
@@ -21,6 +23,13 @@ BR AI Service -- AI 模型调用封装
 DeepSeek 示例:
   BR_AI_DEEPSEEK_API_KEY=sk-xxx
   # 默认 base_url=https://api.deepseek.com/v1, model=deepseek-chat
+
+NVIDIA 场景模型（可按需覆盖）:
+  BR_AI_NVIDIA_API_KEY=nvapi-xxx
+  BR_AI_NVIDIA_SEARCH_MODEL=deepseek-ai/deepseek-v4-flash     # 语义搜索
+  BR_AI_NVIDIA_RECOMMEND_MODEL=deepseek-ai/deepseek-v4-pro    # 智能推荐
+  BR_AI_NVIDIA_DESCRIBE_MODEL=deepseek-ai/deepseek-v4-flash   # 电台简介
+  BR_AI_NVIDIA_INTENT_MODEL=qwen/qwen3-coder-480b-a35b-instruct  # 意图解析
 """
 import json
 import os
@@ -99,13 +108,17 @@ def _robust_json_loads(t: str | None):
 # 内置 Provider 默认配置
 # ============================================================
 BUILTIN_PROVIDERS = {
+    "agnes": {
+        "base_url": "https://apihub.agnes-ai.com/v1",
+        "model": "agnes-2.0-flash",
+    },
+    "nvidia": {
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "model": "deepseek-ai/deepseek-v4-flash",
+    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "gemma2-9b-it",
-    },
-    "deepseek": {
-        "base_url": "https://api.deepseek.com/v1",
-        "model": "deepseek-chat",
     },
     "google": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -125,6 +138,8 @@ class Provider:
     base_url: str
     model: str
     client: Optional[object] = None
+    # 按场景使用的模型映射（仅 NVIDIA 等支持多模型的 Provider 使用）
+    scene_models: Optional[dict[str, str]] = None
 
 
 class AiService:
@@ -169,10 +184,25 @@ class AiService:
         """创建并注册一个 Provider"""
         try:
             client = OpenAI_cls(api_key=api_key, base_url=base_url)
-            p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url, model=model, client=client)
+            scene_models = None
+            if name == "nvidia":
+                scene_models = {
+                    "search": "deepseek-ai/deepseek-v4-flash",
+                    "recommend": "deepseek-ai/deepseek-v4-pro",
+                    "describe": "deepseek-ai/deepseek-v4-flash",
+                    "intent": "qwen/qwen3-coder-480b-a35b-instruct",
+                }
+                # 支持通过环境变量覆盖 NVIDIA 场景模型
+                for scene in ("search", "recommend", "describe", "intent"):
+                    env_model = os.getenv(f"BR_AI_NVIDIA_{scene.upper()}_MODEL", "")
+                    if env_model:
+                        scene_models[scene] = env_model
+            p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
+                         model=model, client=client, scene_models=scene_models)
             self.providers[name] = p
             self._ordered_names.append(name)
-            logger.info(f"  Provider [{name}]: model={model}, base_url={base_url}")
+            model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")
+            logger.info(f"  Provider [{name}]: model={model_info}, base_url={base_url}")
         except Exception as e:
             logger.error(f"  Provider [{name}] 初始化失败: {e}")
 
@@ -189,10 +219,12 @@ class AiService:
         return list(self._ordered_names)
 
     def chat(self, messages, temperature=0.3, max_tokens=500, provider: str = "",
-             validator=None):
+             validator=None, scene: str = ""):
         """
         发送聊天请求，失败时自动切换到下一个可用 Provider
-        provider 可选: 'default', 'groq', 'deepseek' 等，为空则按注册顺序尝试
+        provider 可选: 'default', 'groq', 'deepseek', 'nvidia' 等，为空则按注册顺序尝试
+        scene: 业务场景，如 'search', 'recommend', 'describe', 'intent'，
+               支持场景模型的 Provider（如 NVIDIA）会使用对应场景的专用模型
         validator: 可选回调函数，接收 (content, provider_name) 返回 True/False，
                    False 时触发 Provider 切换（用于检测截断/无效响应）
         返回: (content, provider_name) 或 (None, "")
@@ -202,12 +234,16 @@ class AiService:
             p = self.providers.get(name)
             if not p or not p.client:
                 continue
+            # 选择模型：有 scene_models 且 scene 匹配时使用场景专用模型
+            model = p.model
+            if scene and p.scene_models and scene in p.scene_models:
+                model = p.scene_models[scene]
             # 每个 Provider 最多尝试 2 次：第一次用 max_tokens，第二次翻倍（应对 Gemini 截断）
             for attempt in range(2):
                 tokens = max_tokens if attempt == 0 else max_tokens * 2
                 try:
                     resp = p.client.chat.completions.create(
-                        model=p.model,
+                        model=model,
                         messages=messages,
                         temperature=temperature,
                         max_tokens=tokens,
@@ -220,24 +256,22 @@ class AiService:
                     # 验证失败：第一次重试，第二次放弃该 Provider
                     if attempt == 0:
                         logger.warning(
-                            f"Provider [{name}] 验证失败（max_tokens={tokens})，"
+                            f"Provider [{name}] 验证失败（model={model}, max_tokens={tokens})，"
                             f"重试（max_tokens={tokens * 2})..."
                         )
                     else:
                         logger.warning(
                             f"Provider [{name}] 重试后仍然验证失败，放弃"
                         )
-                    # 验证失败 or 异常 → continue 到下一次 attempt 或结束内层循环
                 except Exception as e:
                     if attempt == 0:
                         logger.warning(
-                            f"Provider [{name}] 调用失败: {e}，重试一次..."
+                            f"Provider [{name}] 调用失败（model={model}）: {e}，重试一次..."
                         )
                     else:
                         logger.warning(
                             f"Provider [{name}] 重试后仍然失败: {e}，放弃"
                         )
-                # 内层循环继续：attempt 0 失败→重试；attempt 1 失败→退出，外层换下一个 Provider
         return None, ""
 
     # ----------------------------------------------------------
@@ -284,7 +318,7 @@ class AiService:
         content, pname = self.chat([
             {"role": "system", "content": "你是一个精确、简洁的电台搜索引擎。只返回 JSON 数组，不返回其他内容。紧凑 JSON 格式，不要换行和缩进。"},
             {"role": "user", "content": prompt},
-        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate)
+        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate, scene="search")
         return content
 
     def parse_search_intent(self, user_query: str, provider: str = "") -> dict | None:
@@ -326,7 +360,7 @@ class AiService:
         content, pname = self.chat([
             {"role": "system", "content": "你是一个精确的搜索意图解析器，将自然语言翻译为结构化的搜索关键词。只返回 JSON，紧凑格式，不要换行和缩进。"},
             {"role": "user", "content": prompt},
-        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate)
+        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate, scene="intent")
         if not content:
             return None
         result = _robust_json_loads(content)
@@ -358,7 +392,7 @@ class AiService:
         content, _ = self.chat([
             {"role": "system", "content": "你是一个精准的电台推荐引擎。只返回 JSON。"},
             {"role": "user", "content": prompt},
-        ], temperature=0.3, max_tokens=600, provider=provider)
+        ], temperature=0.3, max_tokens=600, provider=provider, scene="recommend")
         return content
 
     def describe(self, station_info: str, lang: str = "zh", provider: str = "") -> str | None:
@@ -392,7 +426,7 @@ Then a concise description (50-80 words) about content style, audience and highl
         content, _ = self.chat([
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
-        ], temperature=0.5, max_tokens=200, provider=provider)
+        ], temperature=0.5, max_tokens=200, provider=provider, scene="describe")
         return content
 
 

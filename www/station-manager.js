@@ -123,7 +123,10 @@
         const listEl = document.getElementById('stationList');
         if (!listEl) return;
         
-        listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>' + window.t('loading') + '</p></div>';
+        // 骨架屏：6 个 shimmer 卡片
+        listEl.innerHTML = '<div class="skeleton-container">' +
+            Array(6).fill('<div class="skeleton-item skeleton-shimmer"><div class="skeleton-icon"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>').join('') +
+            '</div>';
         
         currentLanguage = 'english';
         currentSearchQuery = '';
@@ -1432,5 +1435,106 @@
         document.body.removeChild(ta);
     }
 
+    // 暴露给虚拟滚动等其他模块（使用 getter/setter 保持同步）
+    Object.defineProperty(window, 'currentLanguage', {
+        get() { return currentLanguage; },
+        set(val) { currentLanguage = val; },
+        configurable: true
+    });
+    Object.defineProperty(window, 'currentSearchQuery', {
+        get() { return currentSearchQuery; },
+        set(val) { currentSearchQuery = val; },
+        configurable: true
+    });
+    Object.defineProperty(window, '_isAISearchMode', {
+        get() { return _isAISearchMode; },
+        set(val) { _isAISearchMode = val; },
+        configurable: true
+    });
+    Object.defineProperty(window, '_currentDisplayList', {
+        get() { return _currentDisplayList; },
+        set(val) { _currentDisplayList = val; },
+        configurable: true
+    });
+
     window.filterByLanguage = filterByLanguage;
     console.log('[station-manager.js] filterByLanguage 已注册');
+
+    // ============ MediaSession API: 锁屏/通知栏/耳机媒体控制 ============
+    function initMediaSession() {
+        if (!('mediaSession' in navigator)) {
+            console.log('[MediaSession] 不支持 MediaSession API');
+            return;
+        }
+        console.log('[MediaSession] 初始化媒体会话控制');
+
+        // 获取当前播放电台信息
+        function getStationInfo() {
+            if (currentStationIndex < 0 || currentStationIndex >= stations.length) return null;
+            return stations[currentStationIndex];
+        }
+
+        // 更新 MediaSession 元数据
+        function updateMediaSessionMetadata() {
+            const station = getStationInfo();
+            if (!station) return;
+
+            navigator.mediaSession.metadata = new MediaMetadata({
+                title: station.name || '电台',
+                artist: station.country || '',
+                album: 'BreezeRadio',
+                artwork: station.favicon ? [
+                    { src: station.favicon, sizes: '96x96', type: 'image/png' }
+                ] : undefined
+            });
+        }
+
+        // 注册动作处理器
+        navigator.mediaSession.setActionHandler('play', function() {
+            console.log('[MediaSession] play 动作');
+            togglePlay();
+        });
+
+        navigator.mediaSession.setActionHandler('pause', function() {
+            console.log('[MediaSession] pause 动作');
+            togglePlay();
+        });
+
+        navigator.mediaSession.setActionHandler('previoustrack', function() {
+            console.log('[MediaSession] previoustrack 动作');
+            playPreviousStation();
+        });
+
+        navigator.mediaSession.setActionHandler('nexttrack', function() {
+            console.log('[MediaSession] nexttrack 动作');
+            playNextStation();
+        });
+
+        // 监听播放状态变化，更新元数据
+        const origPlayStation = playStation;
+        const origTogglePlay = togglePlay;
+
+        // 包装 playStation 以更新元数据
+        window.playStation = function(index) {
+            const result = origPlayStation(index);
+            setTimeout(updateMediaSessionMetadata, 100);
+            return result;
+        };
+
+        // 包装 togglePlay 以更新元数据
+        window.togglePlay = function() {
+            const result = origTogglePlay();
+            setTimeout(updateMediaSessionMetadata, 100);
+            return result;
+        };
+
+        // 初始更新元数据
+        updateMediaSessionMetadata();
+    }
+
+    // 页面加载后初始化 MediaSession
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initMediaSession);
+    } else {
+        initMediaSession();
+    }

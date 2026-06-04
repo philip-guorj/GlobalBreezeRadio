@@ -1,0 +1,213 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  域名: breezeradio.com.cn + stattools.com.cn
+  时间窗口: 2026-06-01 13:34 ~ 2026-06-01 19:34
+  生成时间: 19:34:33
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 15
+    总会话数:   15
+    总请求数:   164
+
+  🔍 热门搜索词
+  ────────────────────────────────────────────────────────
+    共 2 个不同搜索词，6 次搜索
+    talk                 ×  5  ████████████████████░░░░░░░░░░
+    tal                  ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+  #1  📱 Android  223.104.42.171
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 16:34:53 ~ 18:52:30  (137.6 分钟)
+    请求: 63 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:04  /api/v2/me/history
+      ⏱ +33:18  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +33:22  /api/v1/checkin
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #2  📱 Android  39.144.79.131
+  ────────────────────────────────────────────────────────
+    📍 Chaowai, Beijing, China
+    时间: 14:59:12 ~ 15:59:04  (59.9 分钟)
+    请求: 22 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:00  /api/v1/checkin
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:23  /proxy/health
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #3  📱 Android  45.148.10.120
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 15:08:24 ~ 15:30:34  (22.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /wp-json/gravitysmtp/v1/tests/mock-data?page=gravitysmtp-settings
+    UA: Mozilla/5.0 (Linux; Android 8.1.0; Redmi 6 Pro Build/OPM1.17
+
+  #4  📱 Android  106.39.213.6
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 13:50:19 ~ 14:00:33  (10.2 分钟)
+    请求: 28 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:05  /proxy/health
+      ⏱ +00:07  /api/v1/stations/top100
+      ⏱ +00:11  /api/v2/me/history
+      ⏱ +00:12  /api/v1/checkin
+      ⏱ +06:06  /api/v1/stations (keyword=tal&limit=50&offset=0&sort=clickcount)
+      ⏱ +06:08  /api/v1/stations (keyword=talk&limit=50&offset=0&sort=clickcount)
+      ⏱ +06:21  /api/v1/stations (keyword=talk&limit=50&offset=100&sort=clickcount)
+      ⏱ +06:33  /api/v1/stations (keyword=talk&limit=50&offset=150&sort=clickcount)
+      ⏱ +06:40  /api/v1/stations (keyword=talk&limit=50&offset=200&sort=clickcount)
+      ⏱ +07:22  /api/v1/stations (keyword=talk&limit=50&offset=250&sort=clickcount)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #5  📱 Android  119.123.101.118
+  ────────────────────────────────────────────────────────
+    📍 Guangzhou, Guangdong, China
+    时间: 17:42:26 ~ 17:50:42  (8.3 分钟)
+    请求: 9 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:24  /api/v1/checkin
+      ⏱ +01:54  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +08:16  /api/v1/stations (limit=100&offset=100&language=english)
+    UA: Mozilla/5.0 (Linux; Android 7.1.2; SM-G9810 Build/QP1A.19071
+
+  #6  💻 Windows  165.227.227.95
+  ────────────────────────────────────────────────────────
+    📍 Slough, England, United Kingdom
+    时间: 13:41:18 ~ 13:41:52  (0.6 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /proxy/health
+      ⏱ +00:05  /api/v1/stations/top100
+      ⏱ +00:06  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #7  📱 Android  172.68.164.16
+  ────────────────────────────────────────────────────────
+    📍 Singapore, North West, Singapore
+    时间: 17:44:07 ~ 17:44:31  (0.4 分钟)
+    请求: 5 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:05  /admin/
+      ⏱ +00:10  /admin/users
+      ⏱ +00:22  /admin/db
+      ⏱ +00:24  /admin/db/stations
+    UA: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #8  🌐 浏览器  185.243.218.229
+  ────────────────────────────────────────────────────────
+    📍 Sandefjord, Vestfold, Norway
+    时间: 14:27:42 ~ 14:28:01  (0.3 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #9  📱 Android  59.14.17.48
+  ────────────────────────────────────────────────────────
+    📍 Anyang-si, Gyeonggi-do, South Korea
+    时间: 15:19:43 ~ 15:19:54  (0.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:10  /proxy/health
+      ⏱ +00:10  /api/v1/stations/top100
+      ⏱ +00:11  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Linux; Android 9; Mi A2 Lite) AppleWebKit/537.3
+
+  #10  🌐 浏览器  170.246.52.235
+  ────────────────────────────────────────────────────────
+    📍 New York, New York, United States
+    时间: 14:59:55 ~ 15:00:01  (0.1 分钟)
+    请求: 5 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /proxy/health
+      ⏱ +00:06  /api/v1/stations/top100
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #11  🌐 浏览器  185.220.101.37
+  ────────────────────────────────────────────────────────
+    📍 Brandenburg, Brandenburg, Germany
+    时间: 14:27:53 ~ 14:27:57  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #12  🍎 Mac  17.246.23.137
+  ────────────────────────────────────────────────────────
+    📍 Cupertino, California, United States
+    时间: 19:17:03 ~ 19:17:06  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #13  💻 Windows  52.2.130.179
+  ────────────────────────────────────────────────────────
+    📍 Ashburn, Virginia, United States
+    时间: 15:38:31 ~ 15:38:32  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #14  🌐 浏览器  45.45.237.206
+  ────────────────────────────────────────────────────────
+    📍 Chicago, Illinois, United States
+    时间: 18:56:35 ~ 18:56:36  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /.git/config
+      ⏱ +00:01  /.git/HEAD
+    UA: Mozilla/5.0 (compatible; DeepSeekBot/1.0; +https://www.deeps
+
+  #15  💻 Windows  45.92.1.243
+  ────────────────────────────────────────────────────────
+    📍 Lelystad, Flevoland, Netherlands
+    时间: 19:22:00 ~ 19:22:01  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+============================================================
+  🧹 服务器磁盘清理报告
+============================================================
+  清理前磁盘使用率: 84%
+  ✅ apt 缓存已清理
+  ✅ systemd 日志已清理 (保留3天)
+  ✅ /tmp 临时文件已清理
+  ✅ 旧日志文件已清理 (>3天)
+  ✅ Docker 悬空镜像/已停止容器已清理
+  清理后磁盘使用率: 83% (释放 1% 空间)
+  大目录占用:
+    560M	/var/log
+    241M	/home/ubuntu/radio-pwa-backups
+    104K	/tmp
+    4.0K	/var/lib/docker
+============================================================
+
+============================================================
+  📡 测量进度报告
+============================================================
+  🔊 响度测量
+  ────────────────────────────────────────────────────────
+    已测量:  42360 / 45923  (92%)
+    LUFS:    avg=-16.0  min=-49.900001525878906  max=-1.5
+    后台无活跃测量任务
+
+  📡 连通性 & 延迟
+  ────────────────────────────────────────────────────────
+    在线率:  42210 / 45923 (91%)
+    延迟:    avg=1092ms  min=3ms  max=8557ms
+    无延迟:  3714 个
+    1h内检测: 0 个
+============================================================

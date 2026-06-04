@@ -1,0 +1,106 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-29 01:31 ~ 2026-05-29 07:31
+  生成时间: 07:31:00
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 9
+    总会话数:   9
+    总请求数:   461
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 01:31:05 ~ 04:52:21  (201.3 分钟)
+    请求: 430 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:03  /api/v1/auth/logout
+      ⏱ +00:25  /api/v1/auth/login
+      ⏱ +00:25  /api/v2/me/favorites
+      ⏱ +02:48  /
+      ⏱ +02:50  /api/v1/stations/top100
+      ⏱ +10:20  /api/v2/me/favorites/sync
+      ⏱ +39:43  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +46:42  /api/v1/checkin
+      ⏱ +48:30  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +52:30  /api/v1/stations (limit=100&offset=200&language=english)
+      ⏱ +113:02  /api/v1/auth/check
+      ⏱ +124:35  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +151:19  /api/v1/stations (keyword=music&limit=50&offset=0&sort=clickcount)
+      ⏱ +151:24  /api/v1/stations (keyword=lounge&limit=50&offset=0&sort=clickcount)
+      ⏱ +153:26  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +153:33  /api/v1/stations (keyword=noise&limit=50&offset=0&sort=clickcount)
+      ⏱ +160:41  /api/v2/me/history/180
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  🌐 浏览器  127.0.0.1
+  ────────────────────────────────────────────────────────
+    时间: 03:04:49 ~ 04:01:35  (56.8 分钟)
+    请求: 5 次
+      ⏱ +00:00  /icy/kangimmel_mp3
+    UA: Lavf/58.76.100
+
+  #3  📱 iOS  61.156.89.99
+  ────────────────────────────────────────────────────────
+    📍 Jinan, Shandong, China
+    时间: 06:52:46 ~ 06:54:07  (1.4 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:47  /api/v1/stations/top100
+      ⏱ +00:48  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) Apple
+
+  #4  📱 Android  223.104.40.8
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 04:00:34 ~ 04:01:47  (1.2 分钟)
+    请求: 5 次
+      ⏱ +00:00  /api/v2/me/history
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #5  📱 Android  39.144.59.155
+  ────────────────────────────────────────────────────────
+    📍 Shenyang, Liaoning, China
+    时间: 06:48:03 ~ 06:49:15  (1.2 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 16; V2509A Build/BP2A.250605.031
+
+  #6  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 04:12:57 ~ 04:13:10  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #7  🍎 Mac  220.196.160.61
+  ────────────────────────────────────────────────────────
+    📍 Shanghai, Shanghai, China
+    时间: 06:33:01 ~ 06:33:07  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /api/v1/stations/top100
+      ⏱ +00:06  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: visionheight.com/scan Mozilla/5.0 (Macintosh; Intel Mac OS X
+
+  #8  📱 iOS  220.196.160.125
+  ────────────────────────────────────────────────────────
+    📍 Shanghai, Shanghai, China
+    时间: 04:48:57 ~ 04:49:01  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:04  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) App
+
+  #9  🤖 扫描器  198.177.125.186
+  ────────────────────────────────────────────────────────
+    📍 Phoenix, Arizona, United States
+    时间: 05:00:02 ~ 05:00:03  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1

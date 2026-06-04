@@ -8,21 +8,6 @@
 
     var overlay = null;
 
-    // ============ 次数管理（localStorage） ============
-
-    function getCount(key) {
-        try { return parseInt(localStorage.getItem(key)) || 0; } catch(e) { return 0; }
-    }
-    function setCount(key, val) {
-        try { localStorage.setItem(key, val); } catch(e) {}
-    }
-
-    // AI 搜索：免费 10 次
-    var AI_KEY = 'radioAISearchCount';
-    var AI_FREE = 10;
-    function getAIRemaining() { return Math.max(0, AI_FREE - getCount(AI_KEY)); }
-    function useAI() { setCount(AI_KEY, getCount(AI_KEY) + 1); }
-
     // ============ 开关状态 ============
 
     function getSetting(key, def) {
@@ -35,40 +20,25 @@
 
     // 音量稳定开关
     window.isVolumeStabilized = function() { return getSetting('radioVolumeStabilization', true); };
-    // AI 搜索开关
+    // AI 搜索开关（无次数限制）
     window.isAISearchEnabled = function() { return getSetting('radioAISearch', true); };
     // 自动播放开关
     window.isAutoPlayEnabled = function() { return getSetting('radioAutoPlay', true); };
 
-    // ============ 外部接口：AI 搜索次数校验 ============
+    // ============ 外部接口：AI 搜索（无限制） ============
 
     /**
-     * 检查能否使用 AI 搜索，能则扣减次数返回 true
-     * 不能则返回 false（此时调用方应降级到模糊搜索）
+     * 检查能否使用 AI 搜索（仅检查开关状态，无次数限制）
      */
     window.checkAndUseAISearch = function() {
-        if (!getSetting('radioAISearch', true)) return false;
-        // 如果本地模型已配置并验证，不计入免费次数
-        var localEndpoint = '';
-        var localVerified = '';
-        try { localEndpoint = localStorage.getItem('radioAILocalEndpoint') || ''; } catch(e) {}
-        try { localVerified = localStorage.getItem('radioAILocalVerified') || ''; } catch(e) {}
-        if (localEndpoint && localVerified === 'true') {
-            return true; // 使用本地 API，不扣免费次数
-        }
-        var remaining = getAIRemaining();
-        if (remaining > 0) {
-            useAI();
-            return true;
-        }
-        return false;
+        return getSetting('radioAISearch', true);
     };
 
     /**
-     * 获取 AI 搜索剩余次数
+     * 获取 AI 搜索剩余次数（已取消限制，始终返回 99）
      */
     window.getAISearchRemaining = function() {
-        return getAIRemaining();
+        return 99;
     };
 
     // ============ 面板构建 ============
@@ -143,42 +113,18 @@
                 }
             }));
 
-        // 5. AI 搜索开关
-        var aiRemaining = getAIRemaining();
+        // 5. AI 搜索开关（无次数限制）
         var aiToggleItem = buildToggleItem(_t, 'settingsAISearch', '🤖', 'settingsAISearchDesc',
             'radioAISearch', true, function(checked) {
                 // 开关状态变化时更新底部按钮状态
                 if (typeof window.updateAISearchButtonState === 'function') {
                     window.updateAISearchButtonState();
                 }
-                // 如果剩余次数为0，强制关闭开关
-                if (checked && getAIRemaining() <= 0) {
-                    setSetting('radioAISearch', false);
-                    // 更新开关UI
-                    var checkbox = aiToggleItem.querySelector('input[type="checkbox"]');
-                    if (checkbox) checkbox.checked = false;
-                    if (window.showToast) {
-                        window.showToast(_t('aiSearchNoCredits'), 'warning', 3000);
-                    }
-                }
             });
-        // 更新提示文字，显示剩余次数
+        // 更新提示文字
         var aiHint = aiToggleItem.querySelector('#settingsAISearchHint');
         if (aiHint) {
-            aiHint.textContent = aiRemaining > 0
-                ? _t('settingsAISearchFree').replace('{0}', aiRemaining)
-                : _t('settingsAISearchOff');
-        }
-        // 如果剩余次数为0，自动关闭开关并禁用
-        if (aiRemaining <= 0) {
-            setSetting('radioAISearch', false);
-            var checkbox = aiToggleItem.querySelector('input[type="checkbox"]');
-            if (checkbox) {
-                checkbox.checked = false;
-                checkbox.disabled = true;
-            }
-            var slider = aiToggleItem.querySelector('.br-toggle-slider');
-            if (slider) slider.style.opacity = '0.5';
+            aiHint.textContent = '';
         }
         list.appendChild(aiToggleItem);
 
@@ -1152,10 +1098,7 @@
         hintSpan.id = 'settings' + storageKey.replace('radio', '') + 'Hint';
         // 初始提示内容
         if (storageKey === 'radioAISearch') {
-            var r2 = getAIRemaining();
-            hintSpan.textContent = r2 > 0
-                ? _t('settingsAISearchFree').replace('{0}', r2)
-                : _t('settingsAISearchOff');
+            hintSpan.textContent = '';
         }
 
         right.appendChild(hintSpan);

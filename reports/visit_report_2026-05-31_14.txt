@@ -1,0 +1,223 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  域名: breezeradio.com.cn + stattools.com.cn
+  时间窗口: 2026-05-31 08:30 ~ 2026-05-31 14:30
+  生成时间: 14:30:56
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 9
+    总会话数:   12
+    总请求数:   373
+
+  🔍 热门搜索词
+  ────────────────────────────────────────────────────────
+    共 18 个不同搜索词，46 次搜索
+    relax                × 11  ██████████████████████████████
+    news                 ×  9  ██████████████████████████████
+    news+english         ×  4  ████████████████░░░░░░░░░░░░░░
+    咖啡                   ×  3  ████████████░░░░░░░░░░░░░░░░░░
+    咖啡音乐                 ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    休闲音乐                 ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    放松                   ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    news english         ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    news+us              ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    jrelax               ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+  #1  💻 Windows  117.128.36.38  📧 test@debug.com  🆔 web-test
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 10:18:43 ~ 11:56:17  (97.6 分钟)
+    请求: 282 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:15  /auth/login
+      ⏱ +00:15  /api/v2/me/favorites/sync
+      ⏱ +00:15  /api/v2/me/favorites
+      ⏱ +00:56  /api/v1/stations (keyword=relax&limit=50&offset=0&sort=clickcount)
+      ⏱ +01:03  /api/v1/stations (keyword=relax&limit=50&offset=50&sort=clickcount)
+      ⏱ +01:08  /api/v1/stations (keyword=relax&limit=50&offset=100&sort=clickcount)
+      ⏱ +01:11  /api/v1/stations (keyword=relax&limit=50&offset=150&sort=clickcount)
+      ⏱ +01:13  /api/v1/stations (keyword=relax&limit=50&offset=200&sort=clickcount)
+      ⏱ +01:17  /api/v1/stations (keyword=relax&limit=50&offset=250&sort=clickcount)
+      ⏱ +01:21  /api/v1/stations (keyword=relax&limit=50&offset=300&sort=clickcount)
+      ⏱ +01:23  /api/v1/stations (keyword=relax&limit=50&offset=350&sort=clickcount)
+      ⏱ +01:27  /api/v1/stations (keyword=relax&limit=50&offset=400&sort=clickcount)
+      ⏱ +01:29  /api/v1/stations (keyword=relax&limit=50&offset=440&sort=clickcount)
+      ⏱ +01:49  /api/v1/stations (keyword=jrelax&limit=50&offset=0&sort=clickcount)
+      ⏱ +02:12  /api/v1/ai/search
+      ⏱ +03:35  /auth/check
+      ⏱ +04:53  /api/v1/stations (keyword=ka&limit=50&offset=0&sort=clickcount)
+      ⏱ +04:55  /api/v1/stations (keyword=%E5%92%96%E5%95%A1&limit=50&offset=0&sort=clickcount)
+      ⏱ +05:15  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +32:55  /api/v1/checkin
+      ⏱ +33:32  /api/v2/me/history/top-stations
+      ⏱ +54:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +56:41  /api/v1/stations (keyword=%E5%92%96%E5%95%A1%E9%9F%B3%E4%B9%90&limit=50&offset=0&sort=clickcount)
+      ⏱ +57:16  /api/v1/stations (keyword=%E4%BC%91%E9%97%B2+%E9%9F%B3%E4%B9%90&limit=50&offset=0&sort=clickcount)
+      ⏱ +58:51  /api/v1/stations (keyword=news+English&limit=50&offset=0&sort=clickcount)
+      ⏱ +58:59  /api/v1/stations (keyword=news&limit=50&offset=0&sort=clickcount)
+      ⏱ +59:54  /api/v1/stations (keyword=news+us&limit=50&offset=0&sort=clickcount)
+      ⏱ +60:11  /auth/logout
+      ⏱ +85:25  /api/v2/me/history
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  💻 Windows  64.62.156.10
+  ────────────────────────────────────────────────────────
+    📍 Minneapolis, Minnesota, United States
+    时间: 10:37:24 ~ 11:10:37  (33.2 分钟)
+    请求: 5 次
+      ⏱ +00:00  /
+      ⏱ +06:10  /webui/
+      ⏱ +27:23  /geoserver/web/
+      ⏱ +33:13  /.git/config
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #3  📱 Android  117.128.36.38  📧 test@debug.com  🆔 web-test
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 13:06:28 ~ 13:30:07  (23.6 分钟)
+    请求: 36 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:00  /auth/check
+      ⏱ +00:03  /api/v2/me/favorites/sync
+      ⏱ +00:03  /api/v2/me/history/top-stations
+      ⏱ +00:03  /api/v2/me/favorites
+      ⏱ +00:03  /api/v1/checkin
+      ⏱ +12:50  /auth/login
+      ⏱ +13:13  /auth/logout
+      ⏱ +18:27  /
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #4  📱 Android  223.104.40.109  📧 philip.guo@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 12:28:15 ~ 12:39:09  (10.9 分钟)
+    请求: 14 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:14  /auth/login
+      ⏱ +00:15  /api/v2/me/favorites
+      ⏱ +00:49  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:49  /api/v1/checkin
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #5  💻 Windows  117.128.36.38  📧 test@debug.com  🆔 web-test
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 14:28:43 ~ 14:30:54  (2.2 分钟)
+    请求: 17 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /_stcore/health
+      ⏱ +00:04  /_stcore/host-config
+      ⏱ +00:10  /api/v1/stations/top100
+      ⏱ +00:49  /api/v1/stations (keyword=ne&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:51  /api/v1/stations (keyword=news&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:54  /api/v1/stations (keyword=news&limit=50&offset=50&sort=clickcount)
+      ⏱ +00:55  /api/v1/stations (keyword=news&limit=50&offset=100&sort=clickcount)
+      ⏱ +00:58  /api/v1/stations (keyword=news&limit=50&offset=150&sort=clickcount)
+      ⏱ +01:01  /api/v1/stations (keyword=news&limit=50&offset=200&sort=clickcount)
+      ⏱ +01:04  /api/v1/stations (keyword=news&limit=50&offset=250&sort=clickcount)
+      ⏱ +01:09  /api/v1/stations (keyword=news&limit=50&offset=300&sort=clickcount)
+      ⏱ +02:05  /proxy/health
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #6  📱 Android  117.128.36.38  📧 test@debug.com  🆔 web-test
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 09:47:33 ~ 09:47:37  (0.1 分钟)
+    请求: 5 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:01  /api/v2/me/history
+      ⏱ +00:04  /api/v1/checkin
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #7  💻 Windows  16.145.46.81
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 12:38:35 ~ 12:38:39  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #8  💻 Windows  54.187.147.242
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 12:10:02 ~ 12:10:05  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #9  🍎 Mac  54.187.216.20
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 12:13:26 ~ 12:13:29  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #10  🌐 浏览器  45.66.153.50
+  ────────────────────────────────────────────────────────
+    📍 Jakarta, Jakarta, Indonesia
+    时间: 10:19:21 ~ 10:19:23  (0.0 分钟)
+    请求: 4 次
+      ⏱ +00:00  /index.php?s=/index/\x5Cthink\x5Capp/invokefunction&function=call_user_func_array&vars[0]=md5&vars[1][]=Hello
+      ⏱ +00:01  /public/index.php?s=/index/\x5Cthink\x5Capp/invokefunction&function=call_user_func_array&vars[0]=md5&vars[1][]=Hello
+      ⏱ +00:02  /index.php?lang=../../../../../../../../tmp/index1
+      ⏱ +00:02  /containers/json
+    UA: libredtail-http
+
+  #11  💻 Windows  34.215.117.8
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 12:13:29 ~ 12:13:31  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #12  🤖 扫描器  41.220.139.168
+  ────────────────────────────────────────────────────────
+    📍 Arusha, Arusha, Tanzania
+    时间: 09:05:01 ~ 09:05:02  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1
+============================================================
+  🧹 服务器磁盘清理报告
+============================================================
+  清理前磁盘使用率: 84%
+  ✅ apt 缓存已清理
+  ✅ systemd 日志已清理 (保留3天)
+  ✅ /tmp 临时文件已清理
+  ✅ 旧日志文件已清理 (>3天)
+  ✅ Docker 悬空镜像/已停止容器已清理
+  清理后磁盘使用率: 84%
+  大目录占用:
+    746M	/var/log
+    160M	/home/ubuntu/radio-pwa-backups
+    1.1M	/tmp
+    4.0K	/var/lib/docker
+============================================================
+
+============================================================
+  📡 测量进度报告
+============================================================
+  🔊 响度测量
+  ────────────────────────────────────────────────────────
+    已测量:  42116 / 45922  (91%)
+    LUFS:    avg=-16.0  min=-49.900001525878906  max=-1.5
+    后台无活跃测量任务
+
+  📡 连通性 & 延迟
+  ────────────────────────────────────────────────────────
+    在线率:  42361 / 45922 (92%)
+    延迟:    avg=1082ms  min=2ms  max=8285ms
+    无延迟:  3581 个
+    1h内检测: 0 个
+============================================================

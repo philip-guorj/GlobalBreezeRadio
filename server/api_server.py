@@ -709,7 +709,7 @@ def _fallback_ilike_search(q: str, limit: int) -> dict:
 
 
 @app.get("/api/v1/ai/search")
-def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索词"), limit: int = Query(5, ge=1, le=10)):
+def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索词"), limit: int = Query(50, ge=1, le=200)):
     """
     AI 语义搜索 -- 用自然语言描述想听的电台类型
     例: /api/v1/ai/search?q=适合开车听的摇滚电台

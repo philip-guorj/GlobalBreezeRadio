@@ -1,0 +1,263 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  域名: breezeradio.com.cn + stattools.com.cn
+  时间窗口: 2026-05-31 02:24 ~ 2026-05-31 08:24
+  生成时间: 08:24:13
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 16
+    总会话数:   19
+    总请求数:   490
+
+  🔍 热门搜索词
+  ────────────────────────────────────────────────────────
+    共 11 个不同搜索词，12 次搜索
+    english, news        ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    wn                   ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    english，             ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    english,             ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    english,+news        ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    news                 ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    relax                ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    x                    ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    cr                   ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    cri                  ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+  #1  🌐 浏览器  117.128.36.38  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 02:33:58 ~ 03:44:47  (70.8 分钟)
+    请求: 414 次
+      ⏱ +00:00  /
+      ⏱ +04:52  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +04:52  /api/v1/stations/top100
+      ⏱ +04:52  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +05:27  /proxy/audio (音频流)
+      ⏱ +06:37  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +08:35  /api/v1/stations (keyword=wn&limit=50&offset=0&sort=clickcount)
+      ⏱ +08:39  /api/v1/stations (keyword=English%EF%BC%8C&limit=50&offset=0&sort=clickcount)
+      ⏱ +08:41  /api/v1/stations (keyword=English%2C&limit=50&offset=0&sort=clickcount)
+      ⏱ +08:42  /api/v1/stations (keyword=English%2C+news&limit=50&offset=0&sort=clickcount)
+      ⏱ +08:48  /api/v1/ai/search
+      ⏱ +09:12  /api/v1/stations (limit=100&offset=0&sort=clickcount)
+      ⏱ +09:20  /api/v1/stations (keyword=news&limit=50&offset=0&sort=clickcount)
+      ⏱ +09:34  /api/v1/stations (keyword=relax&limit=50&offset=0&sort=clickcount)
+      ⏱ +10:37  /auth/login
+      ⏱ +10:38  /api/v2/me/favorites
+      ⏱ +12:58  /auth/check
+      ⏱ +13:00  /api/v2/me/favorites/sync
+      ⏱ +13:08  /api/v2/me/history/top-stations
+      ⏱ +13:17  /auth/logout
+      ⏱ +14:40  /api/v1/stations (keyword=x&limit=50&offset=0&sort=clickcount)
+      ⏱ +14:42  /api/v1/stations (keyword=cr&limit=50&offset=0&sort=clickcount)
+      ⏱ +14:44  /api/v1/stations (keyword=cri&limit=50&offset=0&sort=clickcount)
+      ⏱ +24:42  /api/v1/stations (limit=100&offset=100&sort=clickcount)
+      ⏱ +24:57  /api/v1/stations (keyword=cn&limit=50&offset=0&sort=clickcount)
+      ⏱ +36:22  /api/v1/checkin
+      ⏱ +46:03  /api/v2/me/history
+    UA: Python-urllib/3.11
+
+  #2  🌐 浏览器  127.0.0.1
+  ────────────────────────────────────────────────────────
+    时间: 04:01:36 ~ 04:38:12  (36.6 分钟)
+    请求: 31 次
+      ⏱ +00:00  /icy/kangimmel_mp3
+      ⏱ +23:55  /icy/makan_mp3
+      ⏱ +23:55  /icy/kan88_mp3
+      ⏱ +24:14  /icy/kankolhamusica_mp3
+      ⏱ +24:14  /icy/749623_mp3?providername=tunein
+      ⏱ +24:22  /icy/kanmoreshet_mp3
+      ⏱ +24:42  /icy/749625_mp3
+      ⏱ +24:50  /icy/749629_mp3
+      ⏱ +24:55  /icy/kantarbut_mp3
+      ⏱ +25:29  /icy/kanbet_mp3
+      ⏱ +25:57  /icy/kanreka_mp3
+    UA: Lavf/58.76.100
+
+  #3  🌐 浏览器  127.0.0.1
+  ────────────────────────────────────────────────────────
+    时间: 03:02:51 ~ 03:19:17  (16.4 分钟)
+    请求: 2 次
+      ⏱ +00:00  /icy/kangimmel_mp3
+    UA: Lavf/58.76.100
+
+  #4  📱 Android  74.125.213.41
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 03:46:01 ~ 03:47:34  (1.6 分钟)
+    请求: 2 次
+      ⏱ +00:00  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #5  💻 Windows  36.99.136.139
+  ────────────────────────────────────────────────────────
+    📍 Guancheng, Henan, China
+    时间: 07:57:38 ~ 07:58:56  (1.3 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +01:06  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #6  📱 Android  117.128.36.38  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 07:23:53 ~ 07:25:08  (1.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:06  /api/v2/me/history
+      ⏱ +00:06  /api/v1/checkin
+      ⏱ +01:15  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #7  🌐 浏览器  204.101.161.15
+  ────────────────────────────────────────────────────────
+    📍 Burnaby, British Columbia, Canada
+    时间: 07:23:17 ~ 07:23:48  (0.5 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:30  /_stcore/health
+      ⏱ +00:31  /_stcore/host-config
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #8  💻 Windows  45.148.10.174
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 05:14:28 ~ 05:14:43  (0.2 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /_ignition/health-check
+      ⏱ +00:13  /.git/config
+      ⏱ +00:15  /actuator/env
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20
+
+  #9  💻 Windows  45.148.10.62
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 05:53:03 ~ 05:53:13  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:10  /.git/config
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20
+
+  #10  🍎 Mac  47.251.188.16
+  ────────────────────────────────────────────────────────
+    📍 Minkler, California, United States
+    时间: 07:23:13 ~ 07:23:21  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:08  /_stcore/host-config
+      ⏱ +00:08  /_stcore/health
+    UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #11  💻 Windows  36.99.136.141
+  ────────────────────────────────────────────────────────
+    📍 Guancheng, Henan, China
+    时间: 07:58:43 ~ 07:58:50  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #12  💻 Windows  45.148.10.62
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 04:06:24 ~ 04:06:31  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:07  /.git/config
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20
+
+  #13  🍎 Mac  47.77.227.227
+  ────────────────────────────────────────────────────────
+    📍 Minkler, California, United States
+    时间: 07:23:30 ~ 07:23:36  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:06  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #14  📱 iOS  119.147.3.77
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 04:41:58 ~ 04:42:04  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:06  /_stcore/health
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) Apple
+
+  #15  🌐 浏览器  74.125.212.203
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 04:14:58 ~ 04:15:02  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /privacy/
+      ⏱ +00:04  /
+    UA: PlayStore-Google
+
+  #16  📱 iOS  220.196.160.65
+  ────────────────────────────────────────────────────────
+    📍 Shanghai, Shanghai, China
+    时间: 07:17:10 ~ 07:17:14  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:04  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #17  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 04:23:08 ~ 04:23:11  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #18  🤖 扫描器  111.7.96.151
+  ────────────────────────────────────────────────────────
+    📍 Guangzhou, Guangdong, China
+    时间: 07:22:56 ~ 07:22:57  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: curl/7.64.1
+
+  #19  💻 Windows  45.92.1.242
+  ────────────────────────────────────────────────────────
+    📍 Lelystad, Flevoland, Netherlands
+    时间: 04:24:53 ~ 04:24:54  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+============================================================
+  🧹 服务器磁盘清理报告
+============================================================
+  清理前磁盘使用率: 84%
+  ✅ apt 缓存已清理
+  ✅ systemd 日志已清理 (保留3天)
+  ✅ /tmp 临时文件已清理
+  ✅ 旧日志文件已清理 (>3天)
+  ✅ Docker 悬空镜像/已停止容器已清理
+  清理后磁盘使用率: 83% (释放 1% 空间)
+  大目录占用:
+    718M	/var/log
+    160M	/home/ubuntu/radio-pwa-backups
+    988K	/tmp
+    4.0K	/var/lib/docker
+============================================================
+
+============================================================
+  📡 测量进度报告
+============================================================
+  🔊 响度测量
+  ────────────────────────────────────────────────────────
+    已测量:  32825 / 45922  (71%)
+    LUFS:    avg=-16.0  min=-49.900001525878906  max=-1.7000000476837158
+    后台无活跃测量任务
+
+  📡 连通性 & 延迟
+  ────────────────────────────────────────────────────────
+    在线率:  42382 / 45922 (92%)
+    延迟:    avg=1083ms  min=2ms  max=8285ms
+    无延迟:  3570 个
+    1h内检测: 0 个
+============================================================

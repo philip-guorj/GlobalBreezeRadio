@@ -13,6 +13,7 @@
     var FIRST_SYNC_KEY = 'brFirstSyncDone';
     var _autoSyncInterval = null;
     var AUTO_SYNC_MS = 15 * 60 * 1000; // 15 分钟
+    var LOGIN_HISTORY_KEY = 'brLoginHistory'; // 登录历史
 
     // 清除所有类型的遮罩弹出层（登录/设置/帮助/关于/用户信息/缓存管理等）
     function _removeAllOverlays() {
@@ -654,6 +655,7 @@
                             '<input type="email" class="auth-input" id="authEmailInput" placeholder="', _t('authEmailPlaceholder'), '" autocomplete="email">',
                         '</div>',
                     '</div>',
+                    '<div class="auth-history" id="authHistory"></div>',
                     '<div class="auth-error" id="authError"></div>',
                     '<button class="auth-submit-btn" id="authSubmitBtn" onclick="_handleAuthSubmit()">',
                         '<span class="auth-submit-text">', _t('authStart'), '</span>',
@@ -684,6 +686,9 @@
             }
         }
 
+        // 渲染登录历史
+        _renderLoginHistory();
+
         // 聚焦
         setTimeout(function() {
             var inp = document.getElementById('authNameInput');
@@ -699,6 +704,62 @@
         };
         document.addEventListener('keydown', document._authKeyHandler);
     }
+
+    // ============ 登录历史 ============
+    function _getLoginHistory() {
+        try {
+            var raw = localStorage.getItem(LOGIN_HISTORY_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch(e) { return []; }
+    }
+
+    function _saveLoginHistory(name, email) {
+        try {
+            var history = _getLoginHistory();
+            // 去重：同名同邮箱的不重复添加
+            history = history.filter(function(h) {
+                return !(h.name === name && h.email === email);
+            });
+            history.unshift({ name: name, email: email, time: Date.now() });
+            // 最多保留 5 条
+            if (history.length > 5) history = history.slice(0, 5);
+            localStorage.setItem(LOGIN_HISTORY_KEY, JSON.stringify(history));
+        } catch(e) {}
+    }
+
+    function _renderLoginHistory() {
+        var container = document.getElementById('authHistory');
+        if (!container) return;
+        var history = _getLoginHistory();
+        if (history.length === 0) { container.style.display = 'none'; return; }
+        container.style.display = 'block';
+        var _t = window.t || function(k) { return k; };
+        var html = '<div class="auth-history-title">' + (_t('quickLogin') || '快速登录') + '</div>';
+        history.forEach(function(h) {
+            html += '<div class="auth-history-item" onclick="_fillLogin(\'' + h.name.replace(/'/g, "\\'") + '\', \'' + h.email.replace(/'/g, "\\'") + '\')">' +
+                '<span class="auth-history-name">' + h.name + '</span>' +
+                '<span class="auth-history-email">' + h.email + '</span>' +
+                '</div>';
+        });
+        html += '<div class="auth-history-clear" onclick="_clearLoginHistory(event)">' + (_t('clearHistory') || '清除历史') + '</div>';
+        container.innerHTML = html;
+    }
+
+    window._fillLogin = function(name, email) {
+        var nameInput = document.getElementById('authNameInput');
+        var emailInput = document.getElementById('authEmailInput');
+        if (nameInput) nameInput.value = name;
+        if (emailInput) emailInput.value = email;
+        // 自动提交
+        _handleAuthSubmit();
+    };
+
+    window._clearLoginHistory = function(e) {
+        if (e) e.stopPropagation();
+        try { localStorage.removeItem(LOGIN_HISTORY_KEY); } catch(ex) {}
+        var container = document.getElementById('authHistory');
+        if (container) { container.style.display = 'none'; container.innerHTML = ''; }
+    };
 
     function showAuthError(msg) {
         var el = document.getElementById('authError');
@@ -733,6 +794,8 @@
 
         doLogin(name, email).then(function(resp) {
             if (resp.status === 'ok' && resp.token) {
+                // 保存登录历史
+                _saveLoginHistory(name, email);
                 // 存储日期（优先使用服务器返回的真实日期）
                 var now = new Date().toISOString();
                 var serverCreated = resp.created_at || null;
@@ -878,7 +941,6 @@
                         if (overlay) { overlay.remove(); overlay = null; }
                     }, 400);
                 }
-                setAuthenticated(true);
                 _syncOnWelcomeClose();
                 startAutoSync();
             }
@@ -894,7 +956,6 @@
                         if (overlay) { overlay.remove(); overlay = null; }
                     }, 400);
                 }
-                setAuthenticated(true);
                 _syncOnWelcomeClose();
                 startAutoSync();
             }
@@ -905,18 +966,13 @@
 
     /**
      * 自动登录：检测本地 token，并向服务器验证有效性
-     * 有效 → 保持主界面；过期 → 清除 token 并弹登录
+     * 有效 → 显示欢迎页；过期 → 清除 token 并弹登录
      * @returns {Promise<boolean>} 是否成功登录
      */
     window.checkAutoLogin = function() {
         return new Promise(function(resolve) {
             try {
                 if (!window.isLoggedIn()) {
-                    // 如果之前跳过登录，不再弹出
-                    try {
-                        if (localStorage.getItem(SKIP_KEY) === '1') { resolve(false); return; }
-                    } catch(e) {}
-                    window.showLogin();
                     resolve(false);
                     return;
                 }
@@ -931,72 +987,87 @@
                             if (resp.last_login) info.lastLoginAt = resp.last_login;
                             try { localStorage.setItem(USER_KEY, JSON.stringify(info)); } catch(e) {}
                         }
-                        // 不再 setAuthenticated，由 DOMContentLoaded 展示欢迎页
                         var info = getUserInfo();
                         if (info && window.eventBus) window.eventBus.emit('user-login', info);
                         resolve(true);
                     } else {
                         // token 已过期或无效，清除并弹出登录
                         clearUserInfo();
-                        setAuthenticated(false);
                         try { localStorage.removeItem(SKIP_KEY); } catch(e) {}
                         window.showLogin();
                         resolve(false);
                     }
                 }).catch(function() {
-                    // 网络异常：无法验证 token，清除并弹登录（安全优先）
-                    console.warn('[BR] Token validation failed (network?), clearing token');
-                    clearUserInfo();
-                    setAuthenticated(false);
-                    try { localStorage.removeItem(SKIP_KEY); } catch(e) {}
-                    window.showLogin();
-                    resolve(false);
+                    // 网络异常：保留 token，允许离线使用
+                    console.warn('[BR] Token validation failed (network?), keeping token for offline use');
+                    resolve(true);
                 });
             } catch(e) {
                 console.warn('[BR] checkAutoLogin fatal error:', e);
-                setAuthenticated(true);
                 resolve(true);
             }
         });
     };
 
-    // 页面加载 → 初始隐藏主界面，auth 检查通过后才显示
+    // 页面加载 → 先验证 token，验证通过才显示主界面
     document.addEventListener('DOMContentLoaded', function() {
-        // 先隐藏主界面，等登录确认后再显示
+        // 立即检查：有 token 还是没 token
+        var hasToken = window.isLoggedIn();
+        var hasSkipFlag = false;
+        try { hasSkipFlag = localStorage.getItem(SKIP_KEY) === '1'; } catch(e) {}
+
+        if (!hasToken && !hasSkipFlag) {
+            // 没 token 且没跳过 → 立即弹登录页
+            window.showLogin();
+            return;
+        }
+
+        // 有 token 或跳过登录 → 先隐藏主界面，验证后再显示
         setAuthenticated(false);
 
-        // 延迟执行 auth 检查，给 JS 引擎和 WebView 充分初始化时间
-        setTimeout(function() {
-            try {
-                window.checkAutoLogin().then(function(loggedIn) {
-                    if (loggedIn) {
-                        // 已登录，token 有效 → 展示欢迎页，自动关闭后进入主界面
-                        showWelcomePage();
-                    } else {
-                        // 未登录：检查是否曾跳过登录（skip flag）
-                        try {
-                            if (localStorage.getItem(SKIP_KEY) === '1') {
-                                // 之前跳过登录 → 显示主界面
-                                setAuthenticated(true);
-                                _autoFilterByLocale(false);
-                            }
-                        } catch(e) {
-                            // localStorage 不可用时也显示主界面
-                            setAuthenticated(true);
+        // 验证 token 有效性
+        var verifyAndShow = function() {
+            setTimeout(function() {
+                window.checkAuthStatus().then(function(resp) {
+                    // token 有效 → 显示主界面
+                    if (resp && (resp.status === 'ok' || resp.valid === true)) {
+                        // 更新缓存信息
+                        if (resp.created_at || resp.last_login) {
+                            var info = getUserInfo() || {};
+                            if (resp.created_at) info.createdAt = resp.created_at;
+                            if (resp.last_login) info.lastLoginAt = resp.last_login;
+                            try { localStorage.setItem(USER_KEY, JSON.stringify(info)); } catch(e) {}
                         }
-                        // 其他情况（无 skip flag）：checkAutoLogin 内部已调用 showLogin()，主界面保持隐藏
+                        setAuthenticated(true);
+                        // 跳过登录的用户，直接自动筛选
+                        if (!hasToken) {
+                            _autoFilterByLocale(false);
+                        }
+                    } else {
+                        // token 已过期 → 清除 token 并弹登录
+                        console.warn('[BR] Token expired, showing login');
+                        clearUserInfo();
+                        try { localStorage.removeItem(SKIP_KEY); } catch(e) {}
+                        window.showLogin();
                     }
-                }).catch(function(err) {
-                    console.warn('[BR] Auto login promise failed:', err);
-                    // 网络异常时 checkAutoLogin 内部已 catch 并 setAuthenticated(true)
+                }).catch(function() {
+                    // 网络异常：保留 token，显示主界面（离线模式）
+                    console.warn('[BR] Token validation failed (network), keeping logged in');
                     setAuthenticated(true);
-                    _autoFilterByLocale(false);
+                    if (!hasToken) {
+                        _autoFilterByLocale(false);
+                    }
                 });
-            } catch(e) {
-                console.warn('[BR] Auto login setup error:', e);
-                setAuthenticated(true);
-            }
-        }, 100);
+            }, 100);
+        };
+
+        if (hasToken) {
+            verifyAndShow();
+        } else {
+            // 跳过登录的用户，直接显示主界面
+            setAuthenticated(true);
+            _autoFilterByLocale(false);
+        }
     });
 
 })();

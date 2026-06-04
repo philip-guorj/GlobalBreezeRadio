@@ -1,0 +1,107 @@
+============================================================
+  寰宇听风 · 用户访问日报
+  日期: 2026-06-04
+  生成时间: 01:00:22
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     46215
+      ├ 活跃:     1
+      └ 不活跃:   46214
+
+  📈 今日数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          13
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       7
+    新做响度测量:       60
+    活跃用户:           0
+    收听记录:           0 条, 合计 0 小时
+    新增收藏:           25
+      ⭐ 00:30  Bloomberg Radio Boston  (by Guo Philip)
+      ⭐ 00:30  Radio Populair - Soft radio  (by Guo Philip)
+      ⭐ 00:30  凤凰卫视资讯台  (by Guo Philip)
+      ⭐ 00:30  NPR 24 Hour Program Stream  (by Guo Philip)
+      ⭐ 00:30  Fox News Radio  (by Guo Philip)
+      ⭐ 00:30  AsiaFM亚洲音乐台  (by Guo Philip)
+      ⭐ 00:30  天籁之音 - Hi-Fi Radio  (by Guo Philip)
+      ⭐ 00:30  CNR-2 经济之声  (by Guo Philip)
+      ⭐ 00:30  101 SMOOTH JAZZ  (by Guo Philip)
+      ⭐ 00:30  91.5 WBEZ Chicago Public Radio  (by Guo Philip)
+      ⭐ 00:30  NATURE RADIO SLEEP  (by Guo Philip)
+      ⭐ 00:30  CNN  (by Guo Philip)
+      ⭐ 00:30  Positively Spa -om  (by Guo Philip)
+      ⭐ 00:30  Positively Meditation -om  (by Guo Philip)
+      ⭐ 00:30  DEEP IN SPACE  (by Guo Philip)
+      ... 还有 10 条收藏记录
+
+============================================================
+
+  📊 今日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 5
+    总会话数:   5
+    总请求数:   101
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    时间: 08:00:02 ~ 08:32:28  (32.4 分钟)
+    请求: 74 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:57  /proxy/health
+      ⏱ +25:31  /
+      ⏱ +25:32  /api/v1/stations/top100
+      ⏱ +25:32  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +25:32  /proxy/audio (音频流)
+      ⏱ +26:07  /auth/check
+      ⏱ +26:07  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  🍎 Mac  162.221.197.227
+  ────────────────────────────────────────────────────────
+    时间: 08:54:05 ~ 08:54:51  (0.8 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /test_404_page/
+      ⏱ +00:14  /issmall/
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_9_4) AppleWebKit/5
+
+  #3  🍎 Mac  16.54.226.244
+  ────────────────────────────────────────────────────────
+    时间: 08:26:48 ~ 08:27:31  (0.7 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /.git/config
+      ⏱ +00:38  /phpinfo
+      ⏱ +00:41  /info
+      ⏱ +00:42  /_profiler/phpinfo
+      ⏱ +00:43  /_environment
+      ⏱ +00:43  /webroot/index.php/_environment
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #4  💻 Windows  195.178.110.31
+  ────────────────────────────────────────────────────────
+    时间: 08:53:33 ~ 08:54:16  (0.7 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /asdkjh2k3h4_nonexistent_path
+      ⏱ +00:02  /.git/config
+      ⏱ +00:05  /env
+      ⏱ +00:08  /wp-json/gravitysmtp/v1/tests/mock-data?page=gravitysmtp-settings
+      ⏱ +00:21  /Dockerfile
+      ⏱ +00:43  /Jenkinsfile
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #5  🌐 浏览器  35.78.93.50
+  ────────────────────────────────────────────────────────
+    时间: 08:55:39 ~ 08:55:52  (0.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:00  /.git/config
+      ⏱ +00:12  /phpinfo
+      ⏱ +00:12  /info
+      ⏱ +00:13  /_profiler/phpinfo
+      ⏱ +00:13  /_environment
+      ⏱ +00:13  /webroot/index.php/_environment
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l

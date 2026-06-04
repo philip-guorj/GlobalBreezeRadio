@@ -1,0 +1,1010 @@
+
+======================================================================
+www/station-manager.js (2329 lines, 108519 bytes)
+======================================================================
+  L    7 [section   ] // ============ 全局变量（与 index.html 共享）============
+  L   29 [const     ]     const testedStationUrls = new Set();
+  L   41 [function  ]     function finalizeListenSession() {
+  L   43 [var       ]             var duration = Math.round((Date.now() - _currentListenStartTime) / 1000);
+  L   55 [function  ]     function startListenSession(station) {
+  L   57 [var       ]         var sid = station.id || station.station_uuid || station.name || '';
+  L   66 [function  ]     function stopPlayback() {
+  L   67 [var       ]         var audio = document.getElementById('audioPlayer');
+  L   68 [var       ]         var playIcon = document.getElementById('playIcon');
+  L  108 [section   ]     // ============ 模块函数 ============
+  L  110 [function  ]     function loadStations() {
+  L  111 [const     ]         const listEl = document.getElementById('stationList');
+  L  118 [const     ]         const searchInput = document.getElementById('searchInput');
+  L  146 [function  ]     function getBackupStations() {
+  L  210 [async_func]     async function loadStationsFromAPI(isLoadMore = false) {
+  L  213 [const     ]             const apiBase = getApiUrl();
+  L  224 [const     ]                 const langLower = currentLanguage.toLowerCase();
+  L  225 [const     ]                 const collected = [];
+  L  227 [const     ]                 const TARGET = 20;
+  L  229 [const     ]                 const MAX_ATTEMPTS = 10;
+  L  236 [const     ]                         const resp = await apiFetch(url, {}, 15000);
+  L  238 [const     ]                         const j = await resp.json();
+  L  239 [const     ]                         const batch = j.data || j;
+  L  241 [const     ]                         const matching = batch.filter(s =>
+  L  245 [const     ]                             const key = s.url_resolved || s.url;
+  L  246 [const     ]                             const exists = collected.some(c => (c.url_resolved || c.url) === key);
+  L  260 [const     ]                         const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+  L  262 [const     ]                             const key = s.url_resolved || s.url;
+  L  286 [const     ]             const response = await apiFetch(url, {}, 15000);
+  L  292 [const     ]             const json = await response.json();
+  L  293 [const     ]             const apiStations = json.data || json;
+  L  298 [const     ]                 const langLower = currentLanguage.toLowerCase();
+  L  299 [const     ]                 const beforeCount = validStations.length;
+  L  311 [const     ]                     const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+  L  313 [const     ]                         const urlKey = s.url_resolved || s.url;
+  L  326 [const     ]                 const statusEl = document.getElementById('statusMessage');
+  L  334 [const     ]             const statusEl = document.getElementById('statusMessage');
+  L  345 [section   ]     // ============ 拉取服务器 top100（启动时调用）============
+  L  346 [async_func]     async function fetchTop100(retryCount) {
+  L  349 [const     ]             const apiBase = getApiUrl();
+  L  350 [const     ]             const url = apiBase + '/stations/top100';
+  L  352 [const     ]             const response = await apiFetch(url, {}, 15000);
+  L  354 [const     ]             const json = await response.json();
+  L  360 [const     ]             const top100 = json.data || json;
+  L  366 [const     ]                 const statusEl = document.getElementById('statusMessage');
+  L  381 [section   ]     // ============ 加载更多电台（分页）============
+  L  405 [function  ]     function updateStationHighlight() {
+  L  407 [const     ]         const playIcon = document.getElementById('playIcon');
+  L  408 [const     ]         const isReallyPlaying = playIcon && playIcon.classList.contains('playing');
+  L  426 [const     ]             const el = document.getElementById(`station-item-${currentStationIndex}`);
+  L  434 [const     ]     const INVALID_FAVICON_PATTERNS = [
+  L  446 [function  ]     function isValidFavicon(url) {
+  L  455 [function  ]     function safeFaviconUrl(url) {
+  L  461 [function  ]     function delayClass(ms) {
+  L  468 [function  ]     function displayStations(stationList, showMoreButton = true, forceShow = false) {
+  L  472 [const     ]         const favSection = document.getElementById('favoritesSection');
+  L  480 [const     ]         const listEl = document.getElementById('stationList');
+  L  483 [const     ]         const audio = document.getElementById('audioPlayer');
+  L  484 [const     ]         const playIcon = document.getElementById('playIcon');
+  L  487 [const     ]         const isAudioPlaying = (audio && !audio.paused && !audio.ended) ||
+  L  489 [const     ]         const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+  L  498 [section   ]         // ============ 筛选逻辑 ============
+  L  501 [const     ]             const langLower = currentLanguage.toLowerCase();
+  L  506 [const     ]                 const langMatch = s.language.toLowerCase().includes(langLower);
+  L  518 [const     ]             const favUrls = new Set();
+  L  528 [const     ]             const q = currentSearchQuery.toLowerCase();
+  L  545 [function  ]         function countryToFlag(code) {
+  L  551 [function  ]         function heatLevel(clicks) {
+  L  559 [function  ]         function formatClicks(n) {
+  L  571 [const     ]             const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  L  572 [const     ]             const sCountry = (station.country || '').replace(/'/g, '&#39;');
+  L  573 [const     ]             const sLanguage = (station.language || '').replace(/'/g, '&#39;');
+  L  574 [const     ]             const flag = countryToFlag(station.countrycode || '');
+  L  575 [const     ]             const heat = heatLevel(station.clickcount);
+  L  577 [const     ]             const isFavorited = favorites.some(f =>
+  L  581 [const     ]             const realIndex = stations.findIndex(s =>
+  L  586 [const     ]             const isPlaying = isAudioPlaying && currentStation && (
+  L  592 [const     ]             const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
+  L  593 [const     ]             const delayMs = station.delay_ms || 0;
+  L  594 [const     ]             const lastcheck = station.lastchecktime || '';
+  L  597 [const     ]             const now = Date.now();
+  L  598 [const     ]             const checkAge = lastcheck ? (now - new Date(lastcheck + 'Z').getTime()) : Infinity;
+  L  599 [const     ]             const isCheckedToday = checkAge < 24 * 3600 * 1000;
+  L  600 [const     ]             const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
+  L  601 [const     ]             const isOffline = isCheckedToday && !isOnline;
+  L  615 [const     ]             const clicksFormatted = formatClicks(station.clickcount);
+  L  616 [const     ]             const tagsText = String(station.tags || '').replace(/,/g, ', ');
+  L  617 [const     ]             const codecText = (station.codec && String(station.codec) !== 'UNKNOWN') ? String(station.codec) : '';
+  L  618 [const     ]             const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
+  L  619 [const     ]             const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
+  L  621 [const     ]             const cacheInfo = getCacheInfo(station);
+  L  622 [const     ]             const isCached = cacheInfo !== null;
+  L  623 [const     ]             const cacheClass = isCached ? 'is-cached' : '';
+  L  625 [const     ]             const cacheRange = isCached ? formatCacheRange(cacheInfo) : '';
+  L  674 [section   ]     // ============================================================
+  L  677 [section   ]     // ============================================================
+  L  678 [const     ]     const _CORS_BAD = [
+  L  683 [function  ]     function _isCorsRestricted(url) {
+  L  690 [function  ]     function _createHlsProxyLoader(proxyBase) {
+  L  691 [var       ]         var DefaultLoader = Hls && Hls.DefaultConfig && Hls.DefaultConfig.loader;
+  L  693 [var       ]             var _loader = DefaultLoader ? new DefaultLoader(config) : null;
+  L  696 [var       ]                     var lType = context.type;
+  L  703 [var       ]                         var origSuccess = callbacks.onSuccess;
+  L  707 [var       ]                                 var fetchUrl = (ctx ? ctx.url : '') || '';
+  L  708 [var       ]                                 var origUrl = fetchUrl;
+  L  712 [var       ]                                 var base = origUrl.slice(0, origUrl.lastIndexOf('/') + 1);
+  L  714 [var       ]                                     var t = ln.trim();
+  L  733 [async_func]     async function _loadHlsViaProxy(m3u8Url, audioEl) {
+  L  734 [var       ]         var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+  L  735 [var       ]         var hls = new Hls({
+  L  753 [section   ]     // ============ 刷新电台 URL（HLS 网络错误时获取新 token）============
+  L  754 [async_func]     async function _getFreshStationUrl(station) {
+  L  755 [const     ]         const uuid = station.stationuuid || station.id;
+  L  758 [const     ]             const controller = new AbortController();
+  L  759 [const     ]             const timer = setTimeout(() => controller.abort(), 8000);
+  L  760 [const     ]             const resp = await fetch(
+  L  766 [const     ]             const data = await resp.json();
+  L  768 [const     ]                 const newUrl = data[0].url_resolved || data[0].url;
+  L  778 [section   ]     // ============================================================
+  L  780 [async_func]     async function playStation(index) {
+  L  790 [const     ]         const station = stations[index];
+  L  791 [const     ]         const audio = document.getElementById('audioPlayer');
+  L  792 [const     ]         const playIcon = document.getElementById('playIcon');
+  L  795 [const     ]         const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length)
+  L  797 [const     ]         const isSameStation = currentStation && station &&
+  L  803 [const     ]             const isPlaying = playIcon.classList.contains('playing');
+  L  869 [const     ]         const isFavorited = favorites.some(f =>
+  L  878 [const     ]             const favIndex = favorites.findIndex(f =>
+  L  882 [const     ]                 const favStation = favorites.splice(favIndex, 1)[0];
+  L  889 [const     ]         const audioUrl = await getPlaybackUrl(station);
+  L  927 [const     ]             const playIcon = document.getElementById('playIcon');
+  L  943 [const     ]         const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
+  L  947 [const     ]         const isHls = /\.m3u8(\?|$)/i.test(actualUrl);
+  L  965 [const     ]                 const hls = new Hls({
+  L  980 [const     ]                 const _maxHlsRetries = 8;
+  L 1001 [const     ]                             const delay = Math.min(2000 * Math.pow(1.6, _hlsRetryCount - 1), 30000);
+  L 1006 [const     ]                                     const freshUrl = await _getFreshStationUrl(station);
+  L 1034 [const     ]             const playIcon = document.getElementById('playIcon');
+  L 1057 [const     ]                     const encoded = actualUrl.split('url=')[1] || '';
+  L 1058 [const     ]                     const directUrl = decodeURIComponent(encoded);
+  L 1063 [const     ]                             const hls = new Hls();
+  L 1119 [const     ]             const ct = audio.currentTime;
+  L 1125 [const     ]                     const curUrl = (stations[currentStationIndex] && getAudioUrl(stations[currentStationIndex])) || audio.src;
+  L 1151 [export    ]     window.playStationByUrl = function(url, name, favicon, stationId) {
+  L 1154 [var       ]             var s = stations[i];
+  L 1169 [export    ]     window.playDirectUrl = function(url, name, favicon, stationId) {
+  L 1174 [var       ]         var station = {
+  L 1188 [var       ]         var idx = stations.length;
+  L 1201 [section   ]     // ============ 通知栏 & 耳机控制：上一首 / 下一首 ============
+  L 1203 [function  ]     function _findCurrentInDisplayList() {
+  L 1206 [const     ]         const current = stations[currentStationIndex];
+  L 1215 [function  ]     function _findInStationsByDisplayIdx(displayIdx) {
+  L 1217 [const     ]         const target = _currentDisplayList[displayIdx];
+  L 1226 [function  ]     function playNextStation() {
+  L 1227 [const     ]         const displayIdx = _findCurrentInDisplayList();
+  L 1231 [const     ]                 const si = _findInStationsByDisplayIdx(0);
+  L 1238 [const     ]         const nextDisplayIdx = (displayIdx + 1) % _currentDisplayList.length;
+  L 1239 [const     ]         const si = _findInStationsByDisplayIdx(nextDisplayIdx);
+  L 1242 [function  ]     function playPreviousStation() {
+  L 1243 [const     ]         const displayIdx = _findCurrentInDisplayList();
+  L 1247 [const     ]                 const last = _currentDisplayList.length - 1;
+  L 1248 [const     ]                 const si = _findInStationsByDisplayIdx(last);
+  L 1255 [const     ]         const prevDisplayIdx = (displayIdx - 1 + _currentDisplayList.length) % _currentDisplayList.length;
+  L 1256 [const     ]         const si = _findInStationsByDisplayIdx(prevDisplayIdx);
+  L 1260 [function  ]     function togglePlay() {
+  L 1261 [const     ]         const audio = document.getElementById('audioPlayer');
+  L 1262 [const     ]         const playIcon = document.getElementById('playIcon');
+  L 1323 [function  ]     function toggleFavorite(index) {
+  L 1324 [const     ]         const station = stations[index];
+  L 1325 [const     ]         const existingIndex = favorites.findIndex(f =>
+  L 1333 [const     ]             const stationClone = Object.assign({}, station);
+  L 1347 [function  ]     function toggleCurrentFavorite() {
+  L 1350 [const     ]         const station = stations[currentStationIndex];
+  L 1351 [const     ]         const existingIndex = favorites.findIndex(f =>
+  L 1359 [const     ]             const stationClone = Object.assign({}, station);
+  L 1374 [function  ]     function updatePlayerFavoriteBtn() {
+  L 1375 [const     ]         const btn = document.getElementById('favStarBtn');
+  L 1378 [const     ]         const station = stations[currentStationIndex];
+  L 1379 [const     ]         const isFav = favorites.some(f =>
+  L 1386 [function  ]     function displayFavorites() {
+  L 1387 [const     ]         const section = document.getElementById('favoritesSection');
+  L 1388 [const     ]         const list = document.getElementById('favoritesList');
+  L 1406 [const     ]         const playIconEl = document.getElementById('playIcon');
+  L 1407 [const     ]         const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
+  L 1419 [const     ]             const isPlaying = isReallyPlaying && currentStation && station &&
+  L 1437 [function  ]     function showFavorites(btn) {
+  L 1454 [function  ]     function buildFavoritesDisplayList() {
+  L 1467 [function  ]     function displayFavoritesList() {
+  L 1473 [const     ]         const listEl = document.getElementById('stationList');
+  L 1484 [const     ]         const playIconEl = document.getElementById('playIcon');
+  L 1485 [const     ]         const isAudioPlaying = playIconEl && playIconEl.classList.contains('playing');
+  L 1486 [const     ]         const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+  L 1489 [const     ]         const html = favorites.map((station, favIndex) => {
+  L 1492 [const     ]             const sName = String(station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  L 1493 [const     ]             const flag = String(station.countrycode || '').toUpperCase();
+  L 1494 [const     ]             const sLanguage = String(station.language || '').replace(/'/g, '&#39;');
+  L 1497 [const     ]             const isPlaying = isAudioPlaying && currentStation && (
+  L 1503 [const     ]             const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
+  L 1504 [const     ]             const delayMs = station.delay_ms || 0;
+  L 1505 [const     ]             const lastcheck = station.lastchecktime || '';
+  L 1506 [const     ]             const now = Date.now();
+  L 1507 [const     ]             const checkAge = lastcheck ? (now - new Date(lastcheck + 'Z').getTime()) : Infinity;
+  L 1508 [const     ]             const isCheckedToday = checkAge < 24 * 3600 * 1000;
+  L 1509 [const     ]             const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
+  L 1510 [const     ]             const isOffline = isCheckedToday && !isOnline;
+  L 1523 [const     ]             const heat = (station.clickcount >= 50000) ? '🔥🔥' : (station.clickcount >= 10000) ? '🔥' : '';
+  L 1524 [const     ]             const clicksFormatted = station.clickcount ? (station.clickcount >= 10000 ? (station.clickcount / 10000).toFixed(1) + window.t('tenThousand') : (station.clickcount >= 1000 ? (station.clickcount / 1000).toFixed(1) + 'k' : station.clickcount.toString())) : '';
+  L 1525 [const     ]             const tagsText = String(station.tags || '').replace(/,/g, ', ');
+  L 1526 [const     ]             const codecText = (station.codec && String(station.codec) !== 'UNKNOWN') ? String(station.codec) : '';
+  L 1527 [const     ]             const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
+  L 1528 [const     ]             const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
+  L 1530 [const     ]             const cacheInfo = getCacheInfo(station);
+  L 1531 [const     ]             const isCached = cacheInfo !== null;
+  L 1532 [const     ]             const cacheClass = isCached ? 'is-cached' : '';
+  L 1533 [const     ]             const cacheRange = isCached ? formatCacheRange(cacheInfo) : '';
+  L 1577 [function  ]     function playFavorite(favIndex) {
+  L 1579 [const     ]         const station = favorites[favIndex];
+  L 1604 [function  ]     function startLongPress(index, e) {
+  L 1606 [var       ]         var el = e.currentTarget;
+  L 1624 [function  ]     function cancelLongPress() {
+  L 1629 [var       ]         var el = document.querySelector('.favorite-item.long-pressing');
+  L 1634 [function  ]     function removeFavorite(index) {
+  L 1637 [const     ]             const station = favorites[index];
+  L 1638 [const     ]             const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+  L 1639 [const     ]             const playIconEl = document.getElementById('playIcon');
+  L 1640 [const     ]             const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
+  L 1658 [function  ]     function reportPlayback(station, delayMs) {
+  L 1659 [const     ]         const sid = station && (station.stationuuid || station.id);
+  L 1662 [var       ]             var body = JSON.stringify({station_id: sid, delay_ms: Math.round(delayMs), success: true});
+  L 1663 [const     ]             const checkinTimeout = new Promise((_, reject) => {
+  L 1677 [function  ]     function initViewMode() {
+  L 1678 [const     ]         const saved = localStorage.getItem('viewMode') || 'list';
+  L 1682 [function  ]     function setViewMode(mode, silent) {
+  L 1683 [const     ]         const listEl = document.getElementById('stationList');
+  L 1684 [const     ]         const listBtn = document.getElementById('viewListBtn');
+  L 1685 [const     ]         const cardBtn = document.getElementById('viewCardBtn');
+  L 1686 [const     ]         const toggleBtn = document.getElementById('bottomViewToggleBtn');
+  L 1711 [function  ]     function toggleViewMode() {
+  L 1712 [const     ]         const current = localStorage.getItem('viewMode') || 'list';
+  L 1716 [function  ]     function startMarquee(name) {
+  L 1718 [const     ]         const mq = document.getElementById('stationMarquee');
+  L 1729 [function  ]     function markStationConnected(station) {
+  L 1735 [var       ]         var sid = station && (station.stationuuid || station.id);
+  L 1737 [var       ]             var now = Date.now();
+  L 1743 [function  ]     function markStationInvalidIcon(idx) {
+  L 1744 [const     ]         const el = document.getElementById(`station-item-${idx}`);
+  L 1753 [function  ]     function saveFavorites() {
+  L 1757 [function  ]     function loadFavorites() {
+  L 1759 [const     ]             const saved = localStorage.getItem('radioFavorites');
+  L 1773 [function  ]     function enrichFavorites() {
+  L 1778 [const     ]             const full = stations.find(function(s) {
+  L 1782 [const     ]                 const url = fav.url, url_resolved = fav.url_resolved;
+  L 1794 [function  ]     function saveVolumeSettings() {
+  L 1795 [const     ]         const settings = {
+  L 1801 [function  ]     function loadVolumeSettings() {
+  L 1802 [const     ]         const saved = localStorage.getItem('radioVolumeSettings');
+  L 1805 [const     ]                 const settings = JSON.parse(saved);
+  L 1821 [function  ]     function loadInvalidStations() {
+  L 1823 [const     ]             const saved = localStorage.getItem('invalidStations');
+  L 1833 [function  ]     function saveInvalidStations() {
+  L 1837 [function  ]     function getAudioUrl(station) {
+  L 1838 [const     ]         const url = station.url_resolved || station.url || '';
+  L 1841 [const     ]         const isNative = !!(window.Capacitor && window.RadioPlayer);
+  L 1869 [const     ]         const proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=';
+  L 1873 [async_func]     async function detectProxy() {
+  L 1878 [const     ]             const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
+  L 1887 [const     ]             const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
+  L 1898 [async_func]     async function searchStations() {
+  L 1899 [const     ]         const query = document.getElementById('searchInput').value.trim();
+  L 1909 [function  ]     function clearSearch() {
+  L 1915 [section   ]     // ============ 底部搜索框相关 ============
+  L 1917 [function  ]     function onBottomSearchInput() {
+  L 1918 [const     ]         const q = document.getElementById('bottomSearchInput').value.trim();
+  L 1920 [const     ]         const clearBtn = document.getElementById('bottomSearchClearBtn');
+  L 1936 [async_func]     async function bottomSearchStationsAPI(query) {
+  L 1939 [const     ]             const params = new URLSearchParams({
+  L 1946 [const     ]             const url = getApiUrl() + '/stations?' + params.toString();
+  L 1947 [const     ]             const resp = await apiFetch(url, {}, 15000);
+  L 1949 [const     ]             const json = await resp.json();
+  L 1950 [const     ]             const results = json.data || json;
+  L 1954 [const     ]                 const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+  L 1956 [const     ]                     const key = s.url_resolved || s.url;
+  L 1965 [const     ]                 const listEl = document.getElementById('stationList');
+  L 1973 [async_func]     async function aiSearchStations(query) {
+  L 1976 [const     ]         const localEndpoint = (function() {
+  L 1979 [const     ]         const localVerified = (function() {
+  L 1986 [var       ]                 var apiKey = (function() {
+  L 1989 [var       ]                 var chatUrl = localEndpoint.replace(/\/+$/, '') + '/chat/completions';
+  L 1990 [var       ]                 var headers = { 'Content-Type': 'application/json' };
+  L 1992 [var       ]                 var prompt = 'You are a radio station search engine. Based on the user query "' + query
+  L 1997 [var       ]                 var resp = await apiFetch(chatUrl, {
+  L 2008 [var       ]                 var json = await resp.json();
+  L 2009 [var       ]                 var content = json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+  L 2012 [var       ]                 var suggestions = JSON.parse(content);
+  L 2015 [var       ]                 var keywords = [];
+  L 2021 [var       ]                 var matchedStations = stations.filter(function(s) {
+  L 2022 [var       ]                     var name = (s.name || '').toLowerCase();
+  L 2023 [var       ]                     var tags = (s.tags || '').toLowerCase();
+  L 2024 [var       ]                     var lang = (s.language || '').toLowerCase();
+  L 2025 [var       ]                     var country = (s.country || '').toLowerCase();
+  L 2055 [const     ]             const url = getApiUrl() + '/ai/search?q=' + encodeURIComponent(query) + '&limit=8';
+  L 2056 [const     ]             const resp = await apiFetch(url, {}, 20000);
+  L 2058 [const     ]             const json = await resp.json();
+  L 2059 [const     ]             const results = json.data || [];
+  L 2060 [const     ]             const source = json.source || 'ai';
+  L 2089 [function  ]     function bottomSearchStations() {
+  L 2091 [const     ]         const q = document.getElementById('bottomSearchInput').value.trim();
+  L 2101 [function  ]     function bottomAISearch() {
+  L 2103 [const     ]         const q = document.getElementById('bottomSearchInput').value.trim();
+  L 2107 [var       ]             var msgOff = window.t ? window.t('settingsAISearchOff') : 'AI search disabled, using fuzzy search';
+  L 2113 [var       ]         var remaining = typeof window.getAISearchRemaining === 'function'
+  L 2116 [var       ]             var msg = window.t ? window.t('aiSearchNoCredits') : 'AI search credits exhausted, using fuzzy search';
+  L 2123 [const     ]         const btn = document.getElementById('bottomAISearchBtn');
+  L 2130 [function  ]     function bottomClearSearch() {
+  L 2137 [const     ]         const clearBtn = document.getElementById('bottomSearchClearBtn');
+  L 2145 [function  ]     function updateAISearchButtonState() {
+  L 2146 [const     ]         const btn = document.getElementById('bottomAISearchBtn');
+  L 2149 [var       ]         var enabled = typeof window.isAISearchEnabled === 'function' ? window.isAISearchEnabled() : true;
+  L 2150 [var       ]         var remaining = typeof window.getAISearchRemaining === 'function' ? window.getAISearchRemaining() : 10;
+  L 2151 [var       ]         var canUse = enabled && remaining > 0;
+  L 2166 [function  ]     function updateHeaderPlaceholder() {
+  L 2167 [const     ]         const header = document.querySelector('.sticky-header');
+  L 2168 [const     ]         const placeholder = document.getElementById('headerPlaceholder');
+  L 2170 [const     ]             const h = header.offsetHeight;
+  L 2177 [section   ]     // ============ 暴露到全局 ============
+  L 2255 [section   ]     // ============ 语言筛选 ============
+  L 2256 [async_func]     async function filterByLanguage(lang, btn) {
+  L 2278 [const     ]             const langLower = lang.toLowerCase();
+  L 2279 [const     ]             const localMatches = stations.filter(s => {
+  L 2280 [const     ]                 const stationLang = (s.language || '').toLowerCase();
+  L 2300 [section   ]     // ============ 信息栏空函数（保留兼容） ============
+  L 2301 [export    ]     window.updateStationInfoBar = function() {};
+  L 2302 [export    ]     window.hideStationInfoBar = function() {};
+  L 2303 [export    ]     window.openStationHomepage = function() {};
+  L 2304 [export    ]     window.closeHomepageViewer = function() {};
+  L 2306 [section   ]     // ============ 无限滚动：滑到底部自动加载更多 ============
+  L 2313 [const     ]         const threshold = 400;
+  L 2314 [const     ]         const scrollH = Math.max(
+  L 2318 [const     ]         const scrolled = window.innerHeight + window.pageYOffset;
+
+======================================================================
+www/cache-system.js (1477 lines, 57569 bytes)
+======================================================================
+  L   10 [section   ] // ============ 常量 ============
+  L   11 [const     ] const CACHE_DB_NAME = 'BreezeRadioCache';
+  L   12 [const     ] const CACHE_DB_VERSION = 1;
+  L   13 [const     ] const CACHE_STORE_NAME = 'audioCache';
+  L   20 [section   ] // ============ 辅助函数 ============
+  L   23 [function  ] function _getProxyBase() {
+  L   28 [async_func] async function fetchWithNetworkTimeout(url, options = {}, timeoutMs = 10000) {
+  L   29 [const     ]     const timeoutPromise = new Promise((_, reject) => {
+  L   33 [const     ]         const resp = await Promise.race([fetch(url, options), timeoutPromise]);
+  L   45 [function  ] function getRealAudioUrl(station) {
+  L   46 [const     ]     const router = window.StreamRouter.createRouter();
+  L   47 [const     ]     const { url } = router.resolve(station);
+  L   54 [section   ] // ============ IndexedDB 操作 ============
+  L   56 [function  ] function openCacheDb() {
+  L   59 [const     ]         const req = indexedDB.open(CACHE_DB_NAME, CACHE_DB_VERSION);
+  L   61 [const     ]             const db = e.target.result;
+  L   63 [const     ]                 const store = db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'stationId' });
+  L   78 [function  ] function stationId(station) {
+  L   82 [section   ] // ============ 缓存信息 ============
+  L   84 [function  ] function getCacheInfo(station) {
+  L   85 [const     ]     const id = stationId(station);
+  L   86 [const     ]     const cacheData = window._brCacheMap;
+  L   91 [function  ] function formatCacheRange(entry) {
+  L   93 [var       ]     var start = new Date(entry.cachedAt);
+  L   94 [var       ]     var end = new Date(entry.cachedAt + (entry.durationMs || 0));
+  L   95 [var       ]     var fmt = function(d) {
+  L  101 [section   ] // ============ 缓存映射表 ============
+  L  103 [async_func] async function loadCacheMap() {
+  L  105 [const     ]         const db = await openCacheDb();
+  L  106 [const     ]         const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+  L  107 [const     ]         const store = tx.objectStore(CACHE_STORE_NAME);
+  L  108 [const     ]         const allEntries = await new Promise((resolve, reject) => {
+  L  109 [const     ]             const req = store.getAll();
+  L  113 [const     ]         const map = {};
+  L  129 [function  ] function updateCacheBtnIndicator() {
+  L  130 [const     ]     const btn = document.getElementById('manageCacheBtn');
+  L  132 [const     ]         const map = window._brCacheMap || {};
+  L  133 [const     ]         const count = Object.keys(map).length;
+  L  137 [const     ]     const bottomBtn = document.getElementById('bottomCacheManagerBtn');
+  L  139 [const     ]         const map = window._brCacheMap || {};
+  L  140 [const     ]         const count = Object.keys(map).length;
+  L  145 [section   ] // ============ 保存/删除 ============
+  L  147 [async_func] async function saveAudioToCache(station, audioBlob, durationMs) {
+  L  148 [const     ]     const id = stationId(station);
+  L  149 [const     ]     const entry = {
+  L  167 [const     ]         const db = await openCacheDb();
+  L  168 [const     ]         const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+  L  169 [const     ]         const store = tx.objectStore(CACHE_STORE_NAME);
+  L  171 [const     ]             const req = store.put(entry);
+  L  186 [async_func] async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
+  L  187 [const     ]     const id = stationId(station);
+  L  188 [const     ]     const totalSize = segments.reduce(function(s, b) { return s + b.size; }, 0);
+  L  189 [const     ]     const entry = {
+  L  208 [const     ]         const db = await openCacheDb();
+  L  209 [const     ]         const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+  L  210 [const     ]         const store = tx.objectStore(CACHE_STORE_NAME);
+  L  212 [const     ]             const req = store.put(entry);
+  L  226 [async_func] async function deleteCache(station) {
+  L  227 [const     ]     const id = stationId(station);
+  L  229 [const     ]         const db = await openCacheDb();
+  L  230 [const     ]         const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+  L  231 [const     ]         const store = tx.objectStore(CACHE_STORE_NAME);
+  L  233 [const     ]             const req = store.delete(id);
+  L  240 [const     ]         const urlKey = '_br_blob_' + id;
+  L  254 [function  ] function confirmDeleteCache(station, callback) {
+  L  255 [const     ]     const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  L  256 [const     ]     const overlay = document.createElement('div');
+  L  277 [section   ] // ============ 下载选择弹窗 ============
+  L  283 [function  ] function showCachePicker(event, index, fromFavorites) {
+  L  286 [const     ]     const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+  L  287 [const     ]     const station = list[index];
+  L  290 [const     ]     const audioUrl = getRealAudioUrl(station);
+  L  296 [const     ]     const existing = getCacheInfo(station);
+  L  302 [const     ]     const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  L  303 [const     ]     const oldOverlay = document.querySelector('.cache-picker-overlay');
+  L  306 [const     ]     const overlay = document.createElement('div');
+  L  337 [var       ]     var selectedDuration = 900000;  // 默认 15 分钟
+  L  351 [var       ]         var cacheElId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+  L  352 [var       ]         var cardEl = document.getElementById(cacheElId);
+  L  354 [var       ]             var cacheBtn = cardEl.querySelector('.cache-btn');
+  L  372 [function  ] function showCachedStationMenu(event, station, index, fromFavorites) {
+  L  373 [const     ]     const existing = getCacheInfo(station);
+  L  376 [const     ]     const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  L  377 [const     ]     const cacheRange = formatCacheRange(existing);
+  L  378 [const     ]     const sizeMb = (existing.size / 1024 / 1024).toFixed(1);
+  L  381 [const     ]     const player = getCachePlayer();
+  L  382 [const     ]     const id = stationId(station);
+  L  385 [const     ]     const overlay = document.createElement('div');
+  L  410 [const     ]     const playBtn = overlay.querySelector('[data-action="play"]');
+  L  453 [section   ] // ============ 缓存管理面板 ============
+  L  455 [function  ] function showCacheManager() {
+  L  456 [const     ]     const map = window._brCacheMap || {};
+  L  457 [const     ]     const entries = Object.values(map).sort(function(a, b) { return (b.cachedAt || 0) - (a.cachedAt || 0); });
+  L  460 [const     ]     const activeDownloads = Object.values(cachingStations || {});
+  L  462 [const     ]     const overlay = document.createElement('div');
+  L  466 [var       ]     var refreshId;
+  L  467 [function  ]     function buildHTML() {
+  L  468 [var       ]         var totalSize = entries.reduce(function(s, e) { return s + (e.size || 0); }, 0);
+  L  471 [var       ]         var activeHtml = '';
+  L  474 [var       ]                 var name = (dl.name || '?').replace(/"/g, '&quot;');
+  L  475 [var       ]                 var elapsed = ((Date.now() - dl.startTime) / 1000).toFixed(0);
+  L  476 [var       ]                 var pct = Math.min(99, Math.round((Date.now() - dl.startTime) / dl.durationMs * 100));
+  L  477 [var       ]                 var durMin = Math.round(dl.durationMs / 60000);
+  L  490 [var       ]         var completedHtml = '';
+  L  495 [var       ]                 var name = (entry.name || (window.t('unknownStation') || '未知电台')).replace(/"/g, '&quot;');
+  L  496 [var       ]                 var sizeMb = ((entry.size || 0) / 1024 / 1024).toFixed(1);
+  L  497 [var       ]                 var cacheDate = new Date(entry.cachedAt || 0);
+  L  498 [var       ]                 var dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0');
+  L  499 [var       ]                 var range = formatCacheRange(entry);
+  L  530 [var       ]                 var action = this.dataset.action;
+  L  531 [var       ]                 var idx = parseInt(this.dataset.idx);
+  L  556 [var       ]         var newActives = Object.values(cachingStations || {});
+  L  562 [var       ]             var bars = overlay.querySelectorAll('.cm-progress-bar');
+  L  563 [var       ]             var metas = overlay.querySelectorAll('.cm-active-meta');
+  L  565 [var       ]                 var pct = Math.min(99, Math.round((Date.now() - dl.startTime) / dl.durationMs * 100));
+  L  566 [var       ]                 var elapsed = ((Date.now() - dl.startTime) / 1000).toFixed(0);
+  L  575 [export    ] window.confirmStopDownload = function(name) {
+  L  576 [var       ]     var id = null;
+  L  581 [var       ]     var dl = cachingStations[id];
+  L  582 [var       ]     var station = { name: name, url: '', url_resolved: id };
+  L  594 [function  ] function handleCacheManagerAction(action, idx, overlay) {
+  L  595 [const     ]     const entries = window._brCacheManagerEntries || [];
+  L  596 [const     ]     const entry = entries[idx];
+  L  602 [const     ]     const station = {
+  L  619 [var       ]         var cp = getCachePlayer();
+  L  646 [section   ] // ============ 下载引擎 ============
+  L  649 [async_func] async function startCaching(station, index, durationMs, fromFavorites) {
+  L  650 [const     ]     const id = stationId(station);
+  L  656 [const     ]     const audioUrl = getRealAudioUrl(station);
+  L  662 [const     ]     const controller = new AbortController();
+  L  663 [const     ]     const timeoutId = setTimeout(() => controller.abort(), durationMs);
+  L  665 [const     ]     const chunks = [];
+  L  668 [const     ]     const startTime = Date.now();
+  L  680 [const     ]         const _corsBad = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(audioUrl);
+  L  681 [const     ]         const _pb = _getProxyBase();
+  L  691 [const     ]         const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  L  692 [const     ]         const isHLS = contentType.includes('mpegurl') || contentType.includes('vnd.apple') || /\.m3u8(\?|$)/i.test(audioUrl || '');
+  L  695 [const     ]             const playlistText = await response.text();
+  L  699 [const     ]         const reader = response.body.getReader();
+  L  703 [const     ]                 const { done, value } = await reader.read();
+  L  707 [const     ]                 const elapsed = Date.now() - startTime;
+  L  708 [const     ]                 const pct = Math.min(99, Math.round((elapsed / durationMs) * 100));
+  L  737 [const     ]             const mimeType = response.headers.get('content-type') || 'audio/mpeg';
+  L  738 [const     ]             const blob = new Blob(chunks, { type: mimeType });
+  L  741 [const     ]             const elapsedSec = (Date.now() - startTime) / 1000;
+  L  742 [const     ]             const sizeMB = blob.size / 1024 / 1024;
+  L  749 [const     ]             const saved = await saveAudioToCache(station, blob, durationMs);
+  L  791 [function  ] function stopCaching(index, fromFavorites) {
+  L  792 [const     ]     const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+  L  793 [const     ]     const station = list[index];
+  L  795 [const     ]     const id = stationId(station);
+  L  796 [const     ]     const entry = cachingStations[id];
+  L  805 [section   ] // ============ HLS 分段下载 ============
+  L  808 [async_func] async function startCachingHLS(station, index, durationMs, playlistText, playlistUrl, fromFavorites, corsRestricted) {
+  L  809 [const     ]     const id = stationId(station);
+  L  811 [const     ]     const lines = playlistText.split('\n');
+  L  812 [const     ]     const segments = [];
+  L  816 [const     ]         const trimmed = line.trim();
+  L  832 [const     ]             const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
+  L  833 [const     ]             const subText = await subResp.text();
+  L  853 [const     ]     const validSegments = segments.filter(s => !/\.m3u8(\?|$)/i.test(s.url));
+  L  857 [const     ]             const subResp = await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
+  L  858 [const     ]             const subText = await subResp.text();
+  L  896 [const     ]     const targetSegments = [];
+  L  904 [const     ]     const maxSegments = Math.max(targetSegments.length * 3, Math.ceil(durationMs / 10000) * 3);
+  L  907 [const     ]     const controller = new AbortController();
+  L  908 [const     ]     const timeoutId = setTimeout(() => controller.abort(), durationMs + 30000);
+  L  910 [const     ]     const chunks = [];
+  L  911 [const     ]     const seenUrls = new Set();
+  L  914 [const     ]     const startTime = Date.now();
+  L  920 [const     ]     const maxTargetSegments = Math.max(targetSegments.length, Math.ceil(durationMs / 10000) * 2);
+  L  930 [const     ]                     const resp = corsRestricted
+  L  941 [const     ]             const currSegments = [];
+  L  942 [const     ]             const currLines = currentPlaylist.split('\n');
+  L  945 [const     ]                 const trimmed = line.trim();
+  L  964 [const     ]                 const seg = currSegments[i];
+  L  969 [const     ]                     const segResp = corsRestricted
+  L  973 [const     ]                     const segBlob = await segResp.blob();
+  L  984 [const     ]             const pct = Math.min(99, Math.round((accumulatedDuration * 1000 / durationMs) * 100));
+  L 1026 [const     ]         const segmentCount = chunks.length;
+  L 1027 [const     ]         const sizeMB = chunks.reduce(function(s, b) { return s + b.size; }, 0) / 1024 / 1024;
+  L 1028 [const     ]         const elapsedSec = (Date.now() - startTime) / 1000;
+  L 1043 [const     ]         const saved = await saveAudioToCacheHLS(station, chunks.slice(), durationMs, playlistUrl);
+  L 1078 [section   ] // ============ 停止下载确认 ============
+  L 1080 [function  ] function confirmStopCache(index, fromFavorites) {
+  L 1081 [const     ]     const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+  L 1082 [const     ]     const station = list[index];
+  L 1084 [const     ]     const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+  L 1086 [const     ]     const overlay = document.createElement('div');
+  L 1107 [section   ] // ============ 进度显示 ============
+  L 1109 [function  ] function updateCacheProgressHLS(index, pct, current, total, fromFavorites) {
+  L 1110 [const     ]     const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+  L 1111 [const     ]     const el = document.getElementById(elId);
+  L 1113 [const     ]     const cacheBtn = el.querySelector('.cache-btn');
+  L 1115 [const     ]         const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+  L 1116 [const     ]         const station = list[index];
+  L 1117 [const     ]         const id = station ? stationId(station) : null;
+  L 1118 [const     ]         const isCaching = id && cachingStations[id];
+  L 1131 [function  ] function updateCacheProgress(index, pct, fromFavorites) {
+  L 1132 [const     ]     const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+  L 1133 [const     ]     const el = document.getElementById(elId);
+  L 1135 [const     ]     const cacheBtn = el.querySelector('.cache-btn');
+  L 1137 [const     ]         const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+  L 1138 [const     ]         const station = list[index];
+  L 1139 [const     ]         const id = station ? stationId(station) : null;
+  L 1140 [const     ]         const isCaching = id && cachingStations[id];
+  L 1153 [section   ] // ============ 播放集成 ============
+  L 1155 [async_func] async function getCachedAudioUrl(station) {
+  L 1156 [const     ]     const id = stationId(station);
+  L 1157 [const     ]     const urlKey = '_br_blob_' + id;
+  L 1160 [const     ]     const info = getCacheInfo(station);
+  L 1170 [var       ]         var lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:10'];
+  L 1172 [var       ]             var segUrl = URL.createObjectURL(seg);
+  L 1177 [var       ]         var m3u8Blob = new Blob([lines.join('\n')], { type: 'application/vnd.apple.mpegurl' });
+  L 1178 [var       ]         var url = URL.createObjectURL(m3u8Blob);
+  L 1186 [const     ]         const url = URL.createObjectURL(info.blob);
+  L 1194 [async_func] async function getPlaybackUrl(station) {
+  L 1195 [const     ]     const router = window.StreamRouter.createRouter();
+  L 1196 [const     ]     const { url, platform } = router.resolve(station);
+  L 1202 [const     ]         const cachedUrl = await window.getCachedUrl(station);
+  L 1209 [section   ] // ============ 下载管理器面板 ============
+  L 1211 [function  ] function toggleCacheManager() {
+  L 1212 [const     ]     const existing = document.querySelector('.cache-manager');
+  L 1215 [const     ]     const overlay = document.createElement('div');
+  L 1219 [const     ]     const map = window._brCacheMap || {};
+  L 1220 [const     ]     const entries = Object.values(map).sort((a, b) => b.cachedAt - a.cachedAt);
+  L 1221 [const     ]     const totalSize = entries.reduce((s, e) => s + (e.size || 0), 0);
+  L 1228 [const     ]             const range = formatCacheRange(entry);
+  L 1229 [const     ]             const sizeMb = (entry.size / 1024 / 1024).toFixed(1);
+  L 1259 [const     ]             const sid = btn.dataset.sid;
+  L 1260 [const     ]             const entry = map[sid];
+  L 1262 [const     ]             const station = {
+  L 1275 [const     ]             const sid = btn.dataset.sid;
+  L 1276 [const     ]             const entry = map[sid];
+  L 1279 [var       ]             var blob = entry.blob;
+  L 1284 [var       ]             var range = formatCacheRange(entry);
+  L 1285 [var       ]             var filename = (entry.name || window.t('stationDefaultName')).replace(/[\/\\:*?"<>|]/g, '') + '_' + range + '.mp3';
+  L 1286 [var       ]             var url = URL.createObjectURL(blob);
+  L 1287 [var       ]             var a = document.createElement('a');
+  L 1299 [const     ]             const sid = btn.dataset.sid;
+  L 1300 [const     ]             const entry = map[sid];
+  L 1302 [const     ]             const station = {
+  L 1318 [section   ] // ============ 独立缓存播放器（不与主播放器冲突）============
+  L 1321 [function  ] function getCachePlayer() {
+  L 1330 [async_func] async function playCacheStation(station, forceRestart) {
+  L 1331 [const     ]     const player = getCachePlayer();
+  L 1333 [const     ]     const id = stationId(station);
+  L 1334 [const     ]     const entry = getCacheInfo(station);
+  L 1360 [const     ]         const m3u8Url = await getCachedAudioUrl(station);
+  L 1368 [var       ]             var hls = new window.Hls({ enableWorker: false, lowLatencyMode: false });
+  L 1404 [const     ]             const db = await openCacheDb();
+  L 1405 [const     ]             const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+  L 1406 [const     ]             const store = tx.objectStore(CACHE_STORE_NAME);
+  L 1407 [const     ]             const req = store.get(id);
+  L 1408 [const     ]             const result = await new Promise((resolve, reject) => {
+  L 1429 [const     ]     const blobUrl = URL.createObjectURL(blob);
+  L 1444 [function  ] function stopCachePlayer() {
+  L 1445 [const     ]     const player = getCachePlayer();
+  L 1456 [section   ] // ============ 初始化 ============
+  L 1463 [section   ] // ============ 暴露到全局 ============
+
+======================================================================
+www/settings.js (1084 lines, 48140 bytes)
+======================================================================
+  L    9 [var       ]     var overlay = null;
+  L   11 [section   ]     // ============ 次数管理（localStorage） ============
+  L   13 [function  ]     function getCount(key) {
+  L   16 [function  ]     function setCount(key, val) {
+  L   21 [var       ]     var AI_KEY = 'radioAISearchCount';
+  L   22 [var       ]     var AI_FREE = 10;
+  L   23 [function  ]     function getAIRemaining() { return Math.max(0, AI_FREE - getCount(AI_KEY)); }
+  L   24 [function  ]     function useAI() { setCount(AI_KEY, getCount(AI_KEY) + 1); }
+  L   26 [section   ]     // ============ 开关状态 ============
+  L   28 [function  ]     function getSetting(key, def) {
+  L   29 [var       ]         var v = localStorage.getItem(key);
+  L   32 [function  ]     function setSetting(key, val) {
+  L   37 [export    ]     window.isVolumeStabilized = function() { return getSetting('radioVolumeStabilization', true); };
+  L   39 [export    ]     window.isAISearchEnabled = function() { return getSetting('radioAISearch', true); };
+  L   41 [section   ]     // ============ 外部接口：AI 搜索次数校验 ============
+  L   47 [export    ]     window.checkAndUseAISearch = function() {
+  L   50 [var       ]         var localEndpoint = '';
+  L   51 [var       ]         var localVerified = '';
+  L   57 [var       ]         var remaining = getAIRemaining();
+  L   68 [export    ]     window.getAISearchRemaining = function() {
+  L   72 [section   ]     // ============ 面板构建 ============
+  L   74 [export    ]     window.showSettings = function() {
+  L   84 [var       ]         var _t = window.t || function(k) { return k; };
+  L   85 [var       ]         var panel = document.createElement('div');
+  L   89 [var       ]         var closeBtn = document.createElement('button');
+  L   96 [var       ]         var title = document.createElement('h2');
+  L  101 [var       ]         var list = document.createElement('div');
+  L  123 [var       ]                     var vol = window.savedVolume != null ? window.savedVolume : 1.0;
+  L  124 [var       ]                     var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
+  L  132 [var       ]                     var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
+  L  136 [var       ]                     var restored = typeof restoreStationGain === 'function' && restoreStationGain();
+  L  147 [var       ]                 var self = this; // this = checkbox
+  L  148 [var       ]                 var hintEl = document.getElementById('settingsCaptionsEnabledHint');
+  L  149 [var       ]                 var _isAndroid = typeof window.RadioPlayer !== 'undefined';
+  L  153 [var       ]                     var proceed = true;
+  L  183 [var       ]         var captionsHint = document.getElementById('settingsCaptionsEnabledHint');
+  L  204 [export    ]     window.closeSettings = function() {
+  L  212 [section   ]     // ============ 使用帮助面板 ============
+  L  214 [var       ]     var helpOverlay = null;
+  L  216 [export    ]     window.showHelpPanel = function() {
+  L  226 [var       ]         var _t = window.t || function(k) { return k; };
+  L  227 [var       ]         var panel = document.createElement('div');
+  L  231 [var       ]         var closeBtn = document.createElement('button');
+  L  238 [var       ]         var title = document.createElement('h2');
+  L  243 [var       ]         var list = document.createElement('div');
+  L  246 [var       ]         var items = [
+  L  257 [var       ]             var item = document.createElement('div');
+  L  259 [var       ]             var iconSpan = document.createElement('span');
+  L  262 [var       ]             var textSpan = document.createElement('span');
+  L  277 [export    ]     window.closeHelpPanel = function() {
+  L  284 [section   ]     // ============ 关于面板 ============
+  L  286 [var       ]     var aboutOverlay = null;
+  L  288 [export    ]     window.showAboutPanel = function() {
+  L  298 [var       ]         var _t = window.t || function(k) { return k; };
+  L  299 [var       ]         var panel = document.createElement('div');
+  L  303 [var       ]         var closeBtn = document.createElement('button');
+  L  309 [var       ]         var title = document.createElement('h2');
+  L  314 [var       ]         var content = document.createElement('div');
+  L  318 [var       ]         var descItem = document.createElement('div');
+  L  326 [var       ]         var verItem = document.createElement('div');
+  L  328 [var       ]         var version = document.querySelector('meta[name="version"]');
+  L  329 [var       ]         var verStr = version ? version.getAttribute('content') : '3.2.55';
+  L  336 [var       ]         var fbItem = document.createElement('div');
+  L  353 [export    ]     window.closeAboutPanel = function() {
+  L  360 [section   ]     // ============ 工具函数 ============
+  L  365 [function  ]     function buildHelpSection(list, _t) {
+  L  366 [var       ]         var helpExpanded = false;
+  L  369 [var       ]         var header = document.createElement('div');
+  L  373 [var       ]         var left = document.createElement('div');
+  L  376 [var       ]         var iconSpan = document.createElement('span');
+  L  380 [var       ]         var textGroup = document.createElement('div');
+  L  383 [var       ]         var labelSpan = document.createElement('div');
+  L  387 [var       ]         var descSpan = document.createElement('div');
+  L  397 [var       ]         var arrow = document.createElement('span');
+  L  404 [var       ]         var body = document.createElement('div');
+  L  406 [var       ]         var bodyContent = document.createElement('div');
+  L  409 [var       ]         var helpItems = [
+  L  419 [var       ]             var row = document.createElement('div');
+  L  438 [function  ]     function buildDownloadApkItem(_t) {
+  L  439 [var       ]         var item = document.createElement('a');
+  L  445 [var       ]         var left = document.createElement('div');
+  L  448 [var       ]         var textGroup = document.createElement('div');
+  L  451 [var       ]         var labelSpan = document.createElement('div');
+  L  456 [var       ]         var descSpan = document.createElement('div');
+  L  466 [var       ]         var arrow = document.createElement('span');
+  L  477 [function  ]     function buildAccountCard(list, _t) {
+  L  478 [var       ]         var card = document.createElement('div');
+  L  482 [var       ]         var loggedIn = window.isLoggedIn && window.isLoggedIn();
+  L  484 [var       ]             var info = window.getUserInfo ? window.getUserInfo() : null;
+  L  485 [var       ]             var name = info ? info.name : '';
+  L  486 [var       ]             var email = info ? info.email : '';
+  L  489 [var       ]             var avatarRow = document.createElement('div');
+  L  493 [var       ]             var logoutBtn = document.createElement('button');
+  L  501 [var       ]             var emailRow = document.createElement('div');
+  L  507 [var       ]             var nickRow = document.createElement('div');
+  L  516 [var       ]             var createdStr = _formatDate(info ? info.createdAt : null, _t);
+  L  517 [var       ]             var lastStr = _formatDate(info ? info.lastLoginAt : null, _t);
+  L  518 [var       ]             var dateRow = document.createElement('div');
+  L  525 [var       ]             var isEditing = false;
+  L  526 [var       ]             var nickText = document.getElementById.bind(null, 'settingsNicknameText');
+  L  527 [var       ]             var editBtn = card.querySelector('#settingsNicknameEditBtn');
+  L  532 [var       ]                     var currentName = info ? info.name : '';
+  L  533 [var       ]                     var input = document.createElement('input');
+  L  541 [var       ]                     var nt = document.getElementById('settingsNicknameText');
+  L  547 [var       ]                     var doneEditing = function(save) {
+  L  549 [var       ]                             var val = input.value.trim();
+  L  555 [var       ]                                     var nt = document.getElementById('settingsNicknameText');
+  L  568 [var       ]                     var _cleanup = function() {
+  L  570 [var       ]                         var nt = document.getElementById('settingsNicknameText');
+  L  572 [var       ]                         var inp = document.getElementById('settingsNicknameInput');
+  L  605 [function  ]     function _formatDate(dateStr, _t) {
+  L  608 [var       ]             var d = new Date(dateStr);
+  L  610 [var       ]             var y = d.getFullYear();
+  L  611 [var       ]             var m = String(d.getMonth() + 1).padStart(2, '0');
+  L  612 [var       ]             var day = String(d.getDate()).padStart(2, '0');
+  L  622 [function  ]     function updateAccountCardUI(_t) {
+  L  625 [var       ]         var card = document.getElementById('settingsAccountCard');
+  L  631 [section   ]     // ============ 用户信息卡片 ============
+  L  633 [var       ]     var profileOverlay = null;
+  L  635 [export    ]     window.showUserProfile = function() {
+  L  638 [var       ]         var _t = window.t || function(k) { return k; };
+  L  639 [var       ]         var userInfo = window.getUserInfo ? window.getUserInfo() : null;
+  L  647 [var       ]         var panel = document.createElement('div');
+  L  651 [var       ]         var closeBtn = document.createElement('button');
+  L  657 [var       ]         var title = document.createElement('h2');
+  L  662 [var       ]         var content = document.createElement('div');
+  L  666 [var       ]         var avatarItem = document.createElement('div');
+  L  676 [var       ]         var infoItem = document.createElement('div');
+  L  686 [var       ]         var logoutItem = document.createElement('div');
+  L  688 [var       ]         var logoutBtn = document.createElement('button');
+  L  706 [export    ]     window.closeUserProfile = function() {
+  L  724 [export    ]     window.updateAccountUI = function() { /* 设置面板下次打开时自动刷新 */ };
+  L  726 [section   ]     // ============ 我的收听加载 ============
+  L  728 [function  ]     function loadTopStationsView(container, _t) {
+  L  730 [var       ]         var loggedIn = window.isLoggedIn && window.isLoggedIn();
+  L  741 [var       ]             var data = resp && resp.data ? resp.data : [];
+  L  746 [var       ]             var maxDuration = data[0].total_duration || 1;
+  L  747 [var       ]             var html = '<div style="max-height:330px;overflow-y:auto;">';
+  L  750 [var       ]                 var stationName = s.station_name || _t('unknownStation');
+  L  751 [var       ]                 var duration = s.total_duration || 0;
+  L  754 [var       ]                 var durationStr = '';
+  L  763 [var       ]                 var favicon = s.favicon
+  L  767 [var       ]                 var barPct = Math.round((duration / maxDuration) * 100);
+  L  768 [var       ]                 var rankBadge = ['🥇','🥈','🥉','4️⃣','5️⃣'][idx] || (idx + 1);
+  L  771 [var       ]                 var encUrl = s.url_resolved ? encodeURIComponent(s.url_resolved) : '';
+  L  772 [var       ]                 var encName = encodeURIComponent(stationName);
+  L  773 [var       ]                 var encFavicon = s.favicon ? encodeURIComponent(s.favicon) : '';
+  L  774 [var       ]                 var stationId = s.station_id || '';
+  L  775 [var       ]                 var onClick = encUrl
+  L  797 [var       ]             var errMsg = (e && (e.detail || e.message || e.error)) || _t('historyLoadError');
+  L  802 [section   ]     // ============ 同步收藏夹（设置面板内置，展开式） ============
+  L  804 [function  ]     function buildSyncSection(list, _t) {
+  L  805 [var       ]         var syncExpanded = false;
+  L  806 [var       ]         var syncModeKey = 'brSyncMode';
+  L  807 [var       ]         var getSyncMode = function() {
+  L  811 [var       ]         var saveSyncMode = function(mode) {
+  L  814 [var       ]         var currentSyncMode = getSyncMode();
+  L  817 [var       ]         var header = document.createElement('div');
+  L  821 [var       ]         var left = document.createElement('div');
+  L  824 [var       ]         var iconSpan = document.createElement('span');
+  L  828 [var       ]         var textGroup = document.createElement('div');
+  L  831 [var       ]         var labelSpan = document.createElement('div');
+  L  835 [var       ]         var descSpan = document.createElement('div');
+  L  845 [var       ]         var arrow = document.createElement('span');
+  L  852 [var       ]         var body = document.createElement('div');
+  L  854 [var       ]         var bodyContent = document.createElement('div');
+  L  858 [var       ]         var modeLabel = document.createElement('div');
+  L  864 [var       ]         var modes = [
+  L  869 [var       ]         var modeTabs = {};
+  L  870 [var       ]         var tabContainer = document.createElement('div');
+  L  873 [var       ]             var active = m.key === currentSyncMode;
+  L  874 [var       ]             var tab = document.createElement('button');
+  L  882 [var       ]                     var t = modeTabs[m2.key];
+  L  884 [var       ]                         var act = m2.key === currentSyncMode;
+  L  896 [var       ]         var syncStatus = document.createElement('div');
+  L  907 [var       ]             var loggedIn = window.isLoggedIn && window.isLoggedIn();
+  L  909 [var       ]                 var status = document.getElementById('settingsSyncStatus');
+  L  914 [var       ]             var status = document.getElementById('settingsSyncStatus');
+  L  917 [var       ]                 var parts = [];
+  L  936 [section   ]     // ============ 我的收听（设置面板内置，展开式） ============
+  L  938 [function  ]     function buildMyListeningSection(list, _t) {
+  L  939 [var       ]         var sectionCollapsed = true;
+  L  940 [var       ]         var sectionLoaded = false;
+  L  942 [var       ]         var header = document.createElement('div');
+  L  946 [var       ]         var left = document.createElement('div');
+  L  949 [var       ]         var iconSpan = document.createElement('span');
+  L  953 [var       ]         var textGroup = document.createElement('div');
+  L  956 [var       ]         var labelSpan = document.createElement('div');
+  L  960 [var       ]         var descSpan = document.createElement('div');
+  L  970 [var       ]         var arrow = document.createElement('span');
+  L  976 [var       ]         var body = document.createElement('div');
+  L  978 [var       ]         var contentDiv = document.createElement('div');
+  L  998 [function  ]     function buildToggleItem(_t, labelKey, icon, descKey, storageKey, defaultValue, onChange) {
+  L  999 [var       ]         var item = document.createElement('div');
+  L 1003 [var       ]         var left = document.createElement('div');
+  L 1006 [var       ]         var iconSpan = document.createElement('span');
+  L 1010 [var       ]         var textGroup = document.createElement('div');
+  L 1013 [var       ]         var labelSpan = document.createElement('div');
+  L 1017 [var       ]         var descSpan = document.createElement('div');
+  L 1028 [var       ]         var right = document.createElement('div');
+  L 1031 [var       ]         var hintSpan = document.createElement('div');
+  L 1036 [var       ]             var r2 = getAIRemaining();
+  L 1045 [var       ]         var toggleLabel = document.createElement('label');
+  L 1048 [var       ]         var checkbox = document.createElement('input');
+  L 1056 [var       ]         var slider = document.createElement('span');
+  L 1070 [function  ]     function escapeHtml(str) {
+  L 1078 [var       ]     var AILOCAL_STORAGE = {
+
+======================================================================
+www/i18n-manager.js (611 lines, 30826 bytes)
+======================================================================
+  L   10 [section   ] // ============ 翻译数据 ============
+  L   11 [const     ] const translations = {
+  L  124 [section   ]         // === Live Captions ===
+  L  149 [section   ]         // === Login / Auth ===
+  L  173 [section   ]         // === Settings Account ===
+  L  205 [section   ]         // === Sync Mode ===
+  L  220 [section   ]         // === Welcome Page ===
+  L  223 [section   ]         // === My Listening ===
+  L  230 [section   ]         // === Recommend ===
+  L  347 [section   ]         // === Live Captions ===
+  L  372 [section   ]         // === Login / Auth ===
+  L  454 [section   ] // ============ 语言管理 ============
+  L  456 [function  ] function getLanguage() {
+  L  457 [var       ]     var stored = localStorage.getItem('radioLanguage');
+  L  460 [var       ]     var lang = navigator.language || navigator.userLanguage || 'zh';
+  L  466 [function  ] function setLanguage(lang) {
+  L  479 [function  ] function toggleLanguage() {
+  L  480 [const     ]     const current = getLanguage();
+  L  481 [const     ]     const next = current === 'zh' ? 'en' : 'zh';
+  L  484 [const     ]     const btn = document.getElementById('langSwitchBtn');
+  L  488 [function  ] function t(key) {
+  L  489 [const     ]     const lang = getLanguage();
+  L  498 [section   ] // ============ 应用翻译到 UI ============
+  L  500 [function  ] function applyTranslations(lang) {
+  L  501 [const     ]     const t = translations[lang] || translations['zh'];
+  L  512 [var       ]     var metaDesc = document.querySelector('meta[name="description"]');
+  L  593 [section   ] // ============ 导出接口 ============
+
+======================================================================
+api_server_v2.py (1369 lines, 49695 bytes)
+======================================================================
+  L   26 [section   ] # ============================================================
+  L   28 [section   ] # ============================================================
+  L   51 [section   ] # ============================================================
+  L   53 [section   ] # ============================================================
+  L   55 [route     ] @app.get("/")
+  L   56 [def       ] def root():
+  L   65 [route     ] @app.get("/health")
+  L   66 [def       ] def health():
+  L   86 [section   ] # ============================================================
+  L   88 [section   ] # ============================================================
+  L   93 [class     ] class LoginRequest(BaseModel):
+  L   99 [class     ] class TokenCheck(BaseModel):
+  L  103 [def       ] def make_token():
+  L  107 [def       ] def hash_email(email):
+  L  111 [route     ] @app.post("/api/v1/auth/login")
+  L  112 [def       ] def auth_login(req: LoginRequest):
+  L  153 [route     ] @app.post("/api/v1/auth/check")
+  L  154 [def       ] def auth_check(req: TokenCheck):
+  L  177 [route     ] @app.post("/api/v1/auth/logout")
+  L  178 [def       ] def auth_logout(req: TokenCheck):
+  L  189 [section   ] # ============================================================
+  L  191 [section   ] # ============================================================
+  L  193 [class     ] class CheckIn(BaseModel):
+  L  199 [route     ] @app.post("/api/v1/checkin")
+  L  200 [def       ] def checkin(data: CheckIn):
+  L  216 [section   ] # ============================================================
+  L  218 [section   ] # ============================================================
+  L  220 [def       ] def get_user_id(request):
+  L  238 [class     ] class FavoriteAction(BaseModel):
+  L  243 [class     ] class HistoryRecord(BaseModel):
+  L  249 [class     ] class SyncFavoritesBatch(BaseModel):
+  L  253 [class     ] class ProfileUpdate(BaseModel):
+  L  257 [route     ] @app.get("/api/v2/me/profile")
+  L  258 [def       ] def get_my_profile(request: Request):
+  L  285 [route     ] @app.put("/api/v2/me/profile")
+  L  286 [def       ] def update_my_profile(req: ProfileUpdate, request: Request):
+  L  302 [route     ] @app.get("/api/v2/me/favorites")
+  L  303 [def       ] def get_my_favorites(request: Request):
+  L  320 [route     ] @app.post("/api/v2/me/favorites")
+  L  321 [def       ] def sync_favorite(req: FavoriteAction, request: Request):
+  L  342 [route     ] @app.post("/api/v2/me/favorites/sync")
+  L  343 [def       ] def sync_favorites_batch(req: SyncFavoritesBatch, request: Request):
+  L  388 [route     ] @app.delete("/api/v2/me/history/{record_id}")
+  L  389 [def       ] def delete_history_record(record_id: int, request: Request):
+  L  408 [route     ] @app.post("/api/v2/me/history")
+  L  409 [def       ] def record_history(req: HistoryRecord, request: Request):
+  L  424 [route     ] @app.get("/api/v2/me/history")
+  L  425 [def       ] def get_history(request: Request, limit: int = 50, offset: int = 0):
+  L  461 [route     ] @app.get("/api/v2/me/history/top-stations")
+  L  462 [def       ] def get_top_stations(request: Request, limit: int = 5):
+  L  491 [section   ] # ============================================================
+  L  493 [section   ] # ============================================================
+  L  495 [route     ] @app.get("/api/v2/recommendations")
+  L  496 [def       ] def get_recommendations(request: Request, limit: int = 10):
+  L  537 [route     ] @app.get("/api/v1/stations")
+  L  538 [def       ] def list_stations(
+  L  616 [route     ] @app.get("/api/v1/stations/top")
+  L  617 [def       ] def top_stations(
+  L  640 [route     ] @app.get("/api/v1/stations/top100")
+  L  641 [def       ] def top100():
+  L  660 [route     ] @app.get("/api/v1/stations/{station_id}")
+  L  661 [def       ] def get_station(station_id: str):
+  L  674 [route     ] @app.get("/api/v1/stats")
+  L  675 [def       ] def stats():
+  L  705 [section   ] # ============================================================
+  L  707 [section   ] # ============================================================
+  L  709 [def       ] def _fetch_candidates(limit: int = 30, lang: str = None) -> list[dict]:
+  L  739 [route     ] @app.get("/api/v1/ai/search")
+  L  740 [def       ] def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索词"), limit: int = Query(5, ge=1, le=10)):
+  L  812 [route     ] @app.get("/api/v1/ai/describe")
+  L  813 [def       ] def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
+  L  864 [route     ] @app.get("/api/v2/ai/recommendations")
+  L  865 [def       ] def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lang: str = Query(None)):
+  L  970 [section   ] # ============================================================
+  L  972 [section   ] # ============================================================
+  L  974 [def       ] def get_user_audio_prefs(request):
+  L  999 [def       ] def get_audio_similar_stations(email: str = None, audio_type: str = None,
+  L 1067 [route     ] @app.get("/api/v2/audio/recommendations")
+  L 1068 [def       ] def audio_recommendations(
+  L 1189 [def       ] def _build_audio_pref_description(prefs: dict) -> str:
+  L 1221 [def       ] def get_fallback_recommendations(request: Request, limit: int, lang: str = None):
+  L 1363 [section   ] # ============================================================
+  L 1365 [section   ] # ============================================================
+
+======================================================================
+server/api_server.py (1065 lines, 39726 bytes)
+======================================================================
+  L   27 [section   ] # ============================================================
+  L   29 [section   ] # ============================================================
+  L   52 [section   ] # ============================================================
+  L   54 [section   ] # ============================================================
+  L   56 [route     ] @app.get("/")
+  L   57 [def       ] def root():
+  L   67 [route     ] @app.get("/health")
+  L   68 [def       ] def health():
+  L   89 [section   ] # ============================================================
+  L   91 [section   ] # ============================================================
+  L   93 [class     ] class CheckIn(BaseModel):
+  L   99 [route     ] @app.post("/api/v1/checkin")
+  L  100 [def       ] def checkin(data: CheckIn):
+  L  116 [section   ] # ============================================================
+  L  118 [section   ] # ============================================================
+  L  120 [def       ] def get_user_id(request):
+  L  138 [class     ] class FavoriteAction(BaseModel):
+  L  143 [class     ] class FavoriteSyncItem(BaseModel):
+  L  151 [class     ] class FavoriteSyncRequest(BaseModel):
+  L  155 [class     ] class HistoryRecord(BaseModel):
+  L  161 [route     ] @app.get("/api/v2/me/favorites")
+  L  162 [def       ] def get_my_favorites(request: Request):
+  L  179 [route     ] @app.post("/api/v2/me/favorites")
+  L  180 [def       ] def sync_favorite(req: FavoriteAction, request: Request):
+  L  201 [route     ] @app.post("/api/v2/me/favorites/sync")
+  L  202 [def       ] def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
+  L  248 [route     ] @app.post("/api/v2/me/history")
+  L  249 [def       ] def record_history(req: HistoryRecord, request: Request):
+  L  264 [route     ] @app.get("/api/v2/me/history")
+  L  265 [def       ] def get_history(request: Request, limit: int = 50, offset: int = 0):
+  L  301 [section   ] # ============================================================
+  L  303 [section   ] # ============================================================
+  L  305 [route     ] @app.get("/api/v2/recommendations")
+  L  306 [def       ] def get_recommendations(request: Request, limit: int = 10):
+  L  347 [route     ] @app.get("/api/v1/stations")
+  L  348 [def       ] def list_stations(
+  L  428 [route     ] @app.get("/api/v1/stations/top")
+  L  429 [def       ] def top_stations(
+  L  452 [route     ] @app.get("/api/v1/stations/top100")
+  L  453 [def       ] def top100():
+  L  472 [route     ] @app.get("/api/v1/stations/{station_id}")
+  L  473 [def       ] def get_station(station_id: str):
+  L  486 [route     ] @app.get("/api/v1/stats")
+  L  487 [def       ] def stats():
+  L  518 [section   ] # ============================================================
+  L  520 [section   ] # ============================================================
+  L  522 [def       ] def _fetch_candidates(limit: int = 30, lang: str = None) -> list[dict]:
+  L  552 [def       ] def _fallback_ilike_search(q: str, limit: int) -> dict:
+  L  578 [route     ] @app.get("/api/v1/ai/search")
+  L  579 [def       ] def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索词"), limit: int = Query(5, ge=1, le=10)):
+  L  711 [route     ] @app.get("/api/v1/ai/describe")
+  L  712 [def       ] def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
+  L  765 [route     ] @app.get("/api/v2/ai/recommendations")
+  L  766 [def       ] def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lang: str = Query(None)):
+  L  871 [section   ] # ============================================================
+  L  873 [section   ] # ============================================================
+  L  881 [route     ] @app.get("/proxy/page")
+  L  949 [var       ]   var PREFIX = '/proxy/page?url=';
+  L  950 [function  ]   function toProxy(u){
+  L  953 [var       ]     var a=document.createElement('a'); a.href=u;
+  L  956 [export    ]   window.open=function(u){if(u)window.location.href=toProxy(u);return window;};
+  L  958 [var       ]     var el=e.target; while(el&&el.tagName!=='A') el=el.parentNode;
+  L  960 [var       ]       var h=el.getAttribute('href');
+  L  967 [var       ]     var f=e.target;
+  L  969 [var       ]       var a=f.getAttribute('action');
+  L  972 [var       ]         var el=document.createElement('a'); el.href=a;
+  L 1014 [def       ] def _rewrite_urls(soup: BeautifulSoup, base_url: str):
+  L 1020 [def       ]     def make_abs(url_str: str) -> str:
+  L 1059 [section   ] # ============================================================
+  L 1061 [section   ] # ============================================================

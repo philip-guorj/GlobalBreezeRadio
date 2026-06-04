@@ -1,0 +1,1323 @@
+/**
+ * BR Settings Panel — 设置面板模块
+ * 动态创建/销毁 overlay DOM，所有文本通过 window.t() 获取翻译
+ * 功能：音量稳定、AI 搜索的开关及免费次数管理
+ */
+(function() {
+    'use strict';
+
+    var overlay = null;
+
+    // ============ 次数管理（localStorage） ============
+
+    function getCount(key) {
+        try { return parseInt(localStorage.getItem(key)) || 0; } catch(e) { return 0; }
+    }
+    function setCount(key, val) {
+        try { localStorage.setItem(key, val); } catch(e) {}
+    }
+
+    // AI 搜索：免费 10 次
+    var AI_KEY = 'radioAISearchCount';
+    var AI_FREE = 10;
+    function getAIRemaining() { return Math.max(0, AI_FREE - getCount(AI_KEY)); }
+    function useAI() { setCount(AI_KEY, getCount(AI_KEY) + 1); }
+
+    // ============ 开关状态 ============
+
+    function getSetting(key, def) {
+        var v = localStorage.getItem(key);
+        return v !== null ? v === 'true' : def;
+    }
+    function setSetting(key, val) {
+        localStorage.setItem(key, val ? 'true' : 'false');
+    }
+
+    // 音量稳定开关
+    window.isVolumeStabilized = function() { return getSetting('radioVolumeStabilization', true); };
+    // AI 搜索开关
+    window.isAISearchEnabled = function() { return getSetting('radioAISearch', true); };
+
+    // ============ 外部接口：AI 搜索次数校验 ============
+
+    /**
+     * 检查能否使用 AI 搜索，能则扣减次数返回 true
+     * 不能则返回 false（此时调用方应降级到模糊搜索）
+     */
+    window.checkAndUseAISearch = function() {
+        if (!getSetting('radioAISearch', true)) return false;
+        // 如果本地模型已配置并验证，不计入免费次数
+        var localEndpoint = '';
+        var localVerified = '';
+        try { localEndpoint = localStorage.getItem('radioAILocalEndpoint') || ''; } catch(e) {}
+        try { localVerified = localStorage.getItem('radioAILocalVerified') || ''; } catch(e) {}
+        if (localEndpoint && localVerified === 'true') {
+            return true; // 使用本地 API，不扣免费次数
+        }
+        var remaining = getAIRemaining();
+        if (remaining > 0) {
+            useAI();
+            return true;
+        }
+        return false;
+    };
+
+    /**
+     * 获取 AI 搜索剩余次数
+     */
+    window.getAISearchRemaining = function() {
+        return getAIRemaining();
+    };
+
+    // ============ 面板构建 ============
+
+    window.showSettings = function() {
+        if (overlay) { closeSettings(); return; }
+        console.log('[BR] Settings panel opened');
+
+        overlay = document.createElement('div');
+        overlay.className = 'help-overlay';
+        overlay.onclick = function(e) {
+            if (e.target === overlay) closeSettings();
+        };
+
+        var _t = window.t || function(k) { return k; };
+        var panel = document.createElement('div');
+        panel.className = 'help-panel';
+
+        // 关闭按钮
+        var closeBtn = document.createElement('button');
+        closeBtn.className = 'help-close-btn';
+        closeBtn.textContent = '\u2715';
+        closeBtn.setAttribute('aria-label', _t('settingsClose'));
+        closeBtn.onclick = closeSettings;
+
+        // 标题
+        var title = document.createElement('h2');
+        title.className = 'help-title';
+        title.textContent = _t('settingsTitle');
+
+        // 设置条目列表
+        var list = document.createElement('div');
+        list.className = 'help-list';
+
+        // 1. 账号信息卡片（最顶端）
+        buildAccountCard(list, _t);
+
+        // 2. 我的收听
+        buildMyListeningSection(list, _t);
+
+        // 3. 同步收藏夹
+        buildSyncSection(list, _t);
+
+        // 4. 音量稳定
+        list.appendChild(buildToggleItem(_t, 'settingsVolStab', '🔊', 'settingsVolStabDesc',
+            'radioVolumeStabilization', true, function(checked) {
+                window.isStabilized = checked;
+                if (!checked) {
+                    if (typeof saveGainState === 'function') saveGainState();
+                    if (typeof stopStabilization === 'function') stopStabilization();
+                    if (typeof smoothedGain !== 'undefined') smoothedGain = 1.0;
+                    if (typeof _gainInitialized !== 'undefined') _gainInitialized = false;
+                    if (typeof _useFixedGain !== 'undefined') _useFixedGain = false;
+                    var vol = window.savedVolume != null ? window.savedVolume : 1.0;
+                    var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
+                    if (_vars.isUsingExoPlayer && window.RadioPlayer) {
+                        if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(false);
+                        window.RadioPlayer.setVolume(vol);
+                    } else if (typeof gainNode !== 'undefined' && gainNode && typeof audioContext !== 'undefined' && audioContext) {
+                        gainNode.gain.setValueAtTime(vol, audioContext.currentTime);
+                    }
+                } else {
+                    var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
+                    if (_vars.isUsingExoPlayer && window.RadioPlayer) {
+                        if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(true);
+                    }
+                    var restored = typeof restoreStationGain === 'function' && restoreStationGain();
+                    if (!restored && typeof smoothedGain !== 'undefined') {
+                        smoothedGain = 1.0;
+                    }
+                    if (typeof startStabilization === 'function') startStabilization();
+                }
+            }));
+
+        // 5. 下载音频转文字工具包
+        list.appendChild(buildModelDownloadItem(_t));
+
+        // 6. 使用帮助（展开式）
+        buildHelpSection(list, _t);
+
+        // 7. 下载安卓 App（直接下载）
+        list.appendChild(buildDownloadApkItem(_t));
+
+        // 8. 关于（展开式）
+        buildAboutSection(list, _t);
+
+        panel.appendChild(closeBtn);
+        panel.appendChild(title);
+        panel.appendChild(list);
+        overlay.appendChild(panel);
+        document.body.appendChild(overlay);
+        // 更新账号卡片
+        updateAccountCardUI(_t);
+    };
+
+    window.closeSettings = function() {
+        if (overlay) {
+            console.log('[BR] Settings panel closed');
+            overlay.remove();
+            overlay = null;
+        }
+    };
+
+    // ============ 使用帮助面板 ============
+
+    var helpOverlay = null;
+
+    window.showHelpPanel = function() {
+        if (helpOverlay) { closeHelpPanel(); return; }
+        console.log('[BR] Help panel opened from settings');
+
+        helpOverlay = document.createElement('div');
+        helpOverlay.className = 'help-overlay';
+        helpOverlay.onclick = function(e) {
+            if (e.target === helpOverlay) closeHelpPanel();
+        };
+
+        var _t = window.t || function(k) { return k; };
+        var panel = document.createElement('div');
+        panel.className = 'help-panel';
+
+        // 关闭按钮
+        var closeBtn = document.createElement('button');
+        closeBtn.className = 'help-close-btn';
+        closeBtn.textContent = '\u2715';
+        closeBtn.setAttribute('aria-label', _t('helpClose'));
+        closeBtn.onclick = closeHelpPanel;
+
+        // 标题
+        var title = document.createElement('h2');
+        title.className = 'help-title';
+        title.textContent = _t('helpTitle');
+
+        // 帮助条目列表
+        var list = document.createElement('div');
+        list.className = 'help-list';
+
+        var items = [
+            { icon: '▶️', text: _t('helpPlay') },
+            { icon: '👆', text: _t('helpDoubleTap') },
+            { icon: '⭐', text: _t('helpFavorite') },
+            { icon: '🔍', text: _t('helpSearch') },
+            { icon: '💾', text: _t('helpCache') },
+            { icon: '📋', text: _t('helpViewToggle') },
+            { icon: '🌐', text: _t('helpLanguage') }
+        ];
+
+        for (var i = 0; i < items.length; i++) {
+            var item = document.createElement('div');
+            item.className = 'help-item';
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'help-item-icon';
+            iconSpan.textContent = items[i].icon;
+            var textSpan = document.createElement('span');
+            textSpan.className = 'help-item-text';
+            textSpan.textContent = items[i].text;
+            item.appendChild(iconSpan);
+            item.appendChild(textSpan);
+            list.appendChild(item);
+        }
+
+        panel.appendChild(closeBtn);
+        panel.appendChild(title);
+        panel.appendChild(list);
+        helpOverlay.appendChild(panel);
+        document.body.appendChild(helpOverlay);
+    };
+
+    window.closeHelpPanel = function() {
+        if (helpOverlay) {
+            helpOverlay.remove();
+            helpOverlay = null;
+        }
+    };
+
+    // ============ 关于面板 ============
+
+    var aboutOverlay = null;
+
+    window.showAboutPanel = function() {
+        if (aboutOverlay) { closeAboutPanel(); return; }
+        console.log('[BR] About panel opened');
+
+        aboutOverlay = document.createElement('div');
+        aboutOverlay.className = 'help-overlay';
+        aboutOverlay.onclick = function(e) {
+            if (e.target === aboutOverlay) closeAboutPanel();
+        };
+
+        var _t = window.t || function(k) { return k; };
+        var panel = document.createElement('div');
+        panel.className = 'help-panel';
+
+        // 关闭按钮
+        var closeBtn = document.createElement('button');
+        closeBtn.className = 'help-close-btn';
+        closeBtn.textContent = '\u2715';
+        closeBtn.onclick = closeAboutPanel;
+
+        // 标题
+        var title = document.createElement('h2');
+        title.className = 'help-title';
+        title.textContent = _t('aboutTitle');
+
+        // 内容区域
+        var content = document.createElement('div');
+        content.className = 'help-list';
+
+        // 描述
+        var descItem = document.createElement('div');
+        descItem.className = 'help-item';
+        descItem.innerHTML = '<span class="help-item-icon">📻</span>'
+            + '<span class="help-item-text" style="color:#94a3b8;font-size:13px;">'
+            + _t('aboutDesc') + '</span>';
+        content.appendChild(descItem);
+
+        // 版本
+        var verItem = document.createElement('div');
+        verItem.className = 'help-item';
+        var version = document.querySelector('meta[name="version"]');
+        var verStr = version ? version.getAttribute('content') : '3.9.0';
+        verItem.innerHTML = '<span class="help-item-icon">🏷️</span>'
+            + '<span class="help-item-text">'
+            + _t('aboutVersion').replace('{0}', verStr) + '</span>';
+        content.appendChild(verItem);
+
+        // 反馈
+        var fbItem = document.createElement('div');
+        fbItem.className = 'help-item';
+        fbItem.innerHTML = '<span class="help-item-icon">💬</span>'
+            + '<span class="help-item-text">'
+            + '<div style="color:#cbd5e1;font-size:14px;font-weight:600;">' + _t('aboutFeedback') + '</div>'
+            + '<div style="color:#94a3b8;font-size:12px;margin-top:2px;">' + _t('aboutFeedbackDesc') + '</div>'
+            + '<div style="color:#60a5fa;font-size:13px;margin-top:4px;">' + _t('aboutEmail') + '</div>'
+            + '</span>';
+        content.appendChild(fbItem);
+
+        panel.appendChild(closeBtn);
+        panel.appendChild(title);
+        panel.appendChild(content);
+        aboutOverlay.appendChild(panel);
+        document.body.appendChild(aboutOverlay);
+    };
+
+    window.closeAboutPanel = function() {
+        if (aboutOverlay) {
+            aboutOverlay.remove();
+            aboutOverlay = null;
+        }
+    };
+
+    // ============ 工具函数 ============
+
+    /**
+     * 构建"使用帮助"展开式（inline，不再弹子面板）
+     */
+    function buildHelpSection(list, _t) {
+        var helpExpanded = false;
+
+        // 可点击的标题行
+        var header = document.createElement('div');
+        header.className = 'settings-item';
+        header.style.cursor = 'pointer';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = '❓';
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('helpTitle');
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('settingsHelpDesc');
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        header.appendChild(left);
+
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;transition:transform 0.2s;';
+        arrow.textContent = '\u25b8';
+        header.appendChild(arrow);
+        list.appendChild(header);
+
+        // 可展开内容
+        var body = document.createElement('div');
+        body.style.cssText = 'max-height:0;overflow:hidden;transition:max-height 0.3s ease;';
+        var bodyContent = document.createElement('div');
+        bodyContent.style.cssText = 'padding:8px 0 12px;';
+
+        var helpItems = [
+            { icon: '▶️', text: _t('helpPlay') },
+            { icon: '☝️', text: _t('helpDoubleTap') },
+            { icon: '⭐', text: _t('helpFavorite') },
+            { icon: '🔍', text: _t('helpSearch') },
+            { icon: '💾', text: _t('helpCache') },
+            { icon: '📋', text: _t('helpViewToggle') },
+            { icon: '🌐', text: _t('helpLanguage') }
+        ];
+        helpItems.forEach(function(item) {
+            var row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px;color:#cbd5e1;';
+            row.innerHTML = '<span style="font-size:16px;">' + item.icon + '</span><span>' + item.text + '</span>';
+            bodyContent.appendChild(row);
+        });
+
+        body.appendChild(bodyContent);
+        list.appendChild(body);
+
+        header.onclick = function() {
+            helpExpanded = !helpExpanded;
+            arrow.textContent = helpExpanded ? '\u25be' : '\u25b8';
+            body.style.maxHeight = helpExpanded ? '260px' : '0';
+        };
+    }
+
+    /**
+     * 构建"下载安卓 App"选项行
+     */
+    function buildDownloadApkItem(_t) {
+        var item = document.createElement('a');
+        item.className = 'settings-item';
+        item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
+        item.href = '\u5bf0\u5b87\u542c\u98ce.apk';
+        item.download = '';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('aboutDownloadApk');
+        labelSpan.style.color = '#22c55e';
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('settingsApkDesc');
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(textGroup);
+        item.appendChild(left);
+
+        // 右侧箭头
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+        arrow.textContent = '\u203A';
+        item.appendChild(arrow);
+
+        return item;
+    }
+
+    /**
+     * 构建"关于"展开式（inline 下拉，不再弹子面板）
+     */
+    function buildAboutSection(list, _t) {
+        var aboutExpanded = false;
+
+        // 可点击的标题行
+        var header = document.createElement('div');
+        header.className = 'settings-item';
+        header.style.cursor = 'pointer';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = '\u2139\uFE0F';  // ℹ️
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('aboutTitle');
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('aboutDesc');
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        header.appendChild(left);
+
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;transition:transform 0.2s;';
+        arrow.textContent = '\u25b8';
+        header.appendChild(arrow);
+        list.appendChild(header);
+
+        // 可展开内容
+        var body = document.createElement('div');
+        body.style.cssText = 'max-height:0;overflow:hidden;transition:max-height 0.3s ease;';
+        var bodyContent = document.createElement('div');
+        bodyContent.style.cssText = 'padding:8px 0 12px;';
+
+        // 版本
+        var version = document.querySelector('meta[name="version"]');
+        var verStr = version ? version.getAttribute('content') : '3.9.0';
+        var verRow = document.createElement('div');
+        verRow.style.cssText = 'display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px;color:#cbd5e1;';
+        verRow.innerHTML = '<span style="font-size:16px;">🏷️</span><span>' + _t('aboutVersion').replace('{0}', verStr) + '</span>';
+        bodyContent.appendChild(verRow);
+
+        // 反馈
+        var fbRow = document.createElement('div');
+        fbRow.style.cssText = 'display:flex;align-items:flex-start;gap:10px;padding:6px 0;font-size:13px;color:#cbd5e1;';
+        fbRow.innerHTML = '<span style="font-size:16px;flex-shrink:0;">💬</span>'
+            + '<span><div style="font-weight:600;">' + _t('aboutFeedback') + '</div>'
+            + '<div style="color:#94a3b8;font-size:12px;margin-top:2px;">' + _t('aboutFeedbackDesc') + '</div>'
+            + '<div style="color:#60a5fa;font-size:13px;margin-top:4px;">' + _t('aboutEmail') + '</div></span>';
+        bodyContent.appendChild(fbRow);
+
+        body.appendChild(bodyContent);
+        list.appendChild(body);
+
+        // 点击标题切换展开/收起
+        header.onclick = function() {
+            aboutExpanded = !aboutExpanded;
+            arrow.textContent = aboutExpanded ? '\u25be' : '\u25b8';
+            body.style.maxHeight = aboutExpanded ? '200px' : '0';
+        };
+    }
+
+    /**
+     * 构建"下载音频转文字工具包"选项行（需用户确认后后台下载）
+     */
+    function buildModelDownloadItem(_t) {
+        var item = document.createElement('div');
+        item.className = 'settings-item';
+        item.style.cssText = 'display:block;cursor:pointer;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);';
+
+        var topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = '\u{1F50A}';  // 🔊
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('audioTranscriberToolkitTitle');
+
+        // 状态文字
+        var statusSpan = document.createElement('div');
+        statusSpan.id = 'atModelStatus';
+        statusSpan.style.cssText = 'font-size:11px;color:#64748b;margin-top:2px;';
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(statusSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        topRow.appendChild(left);
+
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+        arrow.textContent = '\u203A';
+        topRow.appendChild(arrow);
+
+        item.appendChild(topRow);
+
+        // 模型下载进度条（隐藏）
+        var progressRow = document.createElement('div');
+        progressRow.id = 'atModelProgressRow';
+        progressRow.style.cssText = 'display:none;margin-top:8px;';
+        progressRow.innerHTML = '<div style="width:100%;height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;">'
+            + '<div id="atModelProgressBar" style="width:0%;height:100%;background:linear-gradient(90deg,#3b82f6,#a78bfa);border-radius:3px;transition:width 0.3s ease;"></div>'
+            + '</div>'
+            + '<div id="atModelProgressLabel" style="font-size:11px;color:#64748b;margin-top:3px;"></div>';
+        item.appendChild(progressRow);
+
+        // 更新状态显示
+        function refreshStatus() {
+            var s = (typeof window.getAudioTranscriberStatus === 'function')
+                ? window.getAudioTranscriberStatus() : null;
+            if (!s) {
+                statusSpan.textContent = _t('audioTranscriberClickInit');
+                progressRow.style.display = 'none';
+                return;
+            }
+            switch (s.state) {
+                case 'idle':
+                    statusSpan.textContent = _t('audioTranscriberClickInit');
+                    statusSpan.style.color = '#64748b';
+                    progressRow.style.display = 'none';
+                    break;
+                case 'downloading':
+                    statusSpan.textContent = _t('audioTranscriberDownloading') + ' ' + s.progress.toFixed(0) + '%';
+                    progressRow.style.display = 'block';
+                    var bar = document.getElementById('atModelProgressBar');
+                    if (bar) bar.style.width = s.progress + '%';
+                    var label = document.getElementById('atModelProgressLabel');
+                    if (label) label.textContent = _t('audioTranscriberDownloading');
+                    break;
+                case 'ready':
+                    statusSpan.textContent = _t('audioTranscriberToolkitAlready');
+                    statusSpan.style.color = '#22c55e';
+                    progressRow.style.display = 'none';
+                    break;
+                case 'error':
+                    var errMsg = s.error || '';
+                    statusSpan.textContent = errMsg ? '\u26A0\uFE0F ' + errMsg : _t('audioTranscriberClickRetry');
+                    statusSpan.style.color = '#ef4444';
+                    progressRow.style.display = 'none';
+                    break;
+            }
+        }
+
+        // 开始下载（内部函数）
+        var downloading = false;
+        function startDownload() {
+            downloading = true;
+            refreshStatus();
+
+            // 真正的下载逻辑
+            function doDownload() {
+                var initFn = window.initAudioTranscriberModel;
+                if (typeof initFn !== 'function') {
+                    downloading = false;
+                    return;
+                }
+                var pollTimer = setInterval(function() {
+                    refreshStatus();
+                    var s = (typeof window.getAudioTranscriberStatus === 'function')
+                        ? window.getAudioTranscriberStatus() : null;
+                    if (s && (s.state === 'ready' || s.state === 'error')) {
+                        clearInterval(pollTimer);
+                        downloading = false;
+                        if (s.state === 'ready' && window.showToast) {
+                            window.showToast(_t('audioTranscriberToolkitDone'), 'success', 3000);
+                        } else if (s.state === 'error' && window.showToast) {
+                            var errMsg = s.error || _t('audioTranscriberInitFailed');
+                            window.showToast(errMsg, 'error', 5000);
+                        }
+                    }
+                }, 500);
+                initFn().then(function() {
+                    refreshStatus();
+                    downloading = false;
+                    if (window.showToast) {
+                        window.showToast(_t('audioTranscriberToolkitDone'), 'success', 3000);
+                    }
+                }).catch(function(err) {
+                    refreshStatus();
+                    downloading = false;
+                    if (window.showToast) {
+                        var errMsg = (err && err.message) || _t('audioTranscriberInitFailed');
+                        window.showToast(errMsg, 'error', 5000);
+                    }
+                });
+            }
+
+            // 确保 audio-transcriber.js 已加载
+            if (typeof window.initAudioTranscriberModel !== 'function') {
+                var loadScript = document.createElement('script');
+                loadScript.src = 'audio-transcriber.js?v=1.1.0';
+                loadScript.onload = function() {
+                    // 等待 IIFE 执行完毕
+                    var wait = setInterval(function() {
+                        if (typeof window.initAudioTranscriberModel === 'function') {
+                            clearInterval(wait);
+                            doDownload();
+                        }
+                    }, 50);
+                    setTimeout(function() { clearInterval(wait); doDownload(); }, 3000);
+                };
+                loadScript.onerror = function() {
+                    downloading = false;
+                    if (window.showToast) {
+                        window.showToast('加载音频转文字模块失败', 'error', 3000);
+                    }
+                };
+                document.head.appendChild(loadScript);
+                return;
+            }
+
+            doDownload();
+        }
+
+        // 点击处理：需用户确认后后台下载
+        item.onclick = function() {
+            if (downloading) return;
+            var s = (typeof window.getAudioTranscriberStatus === 'function')
+                ? window.getAudioTranscriberStatus() : null;
+            if (s && s.state === 'ready') {
+                if (window.showToast) {
+                    window.showToast(_t('audioTranscriberToolkitAlready'), 'success', 2000);
+                }
+                return;
+            }
+            if (s && s.state === 'downloading') return;
+            // 弹出确认对话框
+            if (confirm(_t('audioTranscriberToolkitConfirm'))) {
+                startDownload();
+            }
+        };
+
+        // 初始刷新一次状态
+        setTimeout(refreshStatus, 100);
+
+        return item;
+    }
+
+    /**
+     * 构建账号信息卡片（邮箱、昵称可修改、最早登录/上次登录日期、退出登录）
+     */
+    function buildAccountCard(list, _t) {
+        var card = document.createElement('div');
+        card.id = 'settingsAccountCard';
+        card.style.cssText = 'background:rgba(255,255,255,0.04);border-radius:12px;padding:14px;margin:0 0 8px;';
+
+        var loggedIn = window.isLoggedIn && window.isLoggedIn();
+        if (loggedIn) {
+            var info = window.getUserInfo ? window.getUserInfo() : null;
+            var name = info ? info.name : '';
+            var email = info ? info.email : '';
+
+            // 头像行
+            var avatarRow = document.createElement('div');
+            avatarRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;';
+            avatarRow.innerHTML = '<span style="font-size:32px;">👤</span>';
+            // 退出按钮
+            var logoutBtn = document.createElement('button');
+            logoutBtn.textContent = _t('settingsAccountLogout');
+            logoutBtn.style.cssText = 'padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.2);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;';
+            logoutBtn.onclick = function() { if (window.logout) window.logout(); };
+            avatarRow.appendChild(logoutBtn);
+            card.appendChild(avatarRow);
+
+            // 邮箱行
+            var emailRow = document.createElement('div');
+            emailRow.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:#cbd5e1;';
+            emailRow.innerHTML = '<span style="flex-shrink:0;">✉️</span><span id="settingsAccountEmail" style="word-break:break-all;">' + escapeHtml(email) + '</span>';
+            card.appendChild(emailRow);
+
+            // 昵称行（可编辑）
+            var nickRow = document.createElement('div');
+            nickRow.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:#cbd5e1;';
+            nickRow.innerHTML = '<span style="flex-shrink:0;">👤</span>'
+                + '<span style="color:#94a3b8;flex-shrink:0;">' + _t('settingsAccountNickname') + ':</span>'
+                + '<span id="settingsNicknameText" style="color:#e2e8f0;">' + escapeHtml(name) + '</span>'
+                + '<button id="settingsNicknameEditBtn" style="padding:2px 8px;font-size:11px;border-radius:6px;background:rgba(96,165,250,0.15);color:#60a5fa;border:none;cursor:pointer;margin-left:auto;">' + _t('settingsNicknameEdit') + '</button>';
+            card.appendChild(nickRow);
+
+            // 日期行
+            var createdStr = _formatDate(info ? info.createdAt : null, _t);
+            var lastStr = _formatDate(info ? info.lastLoginAt : null, _t);
+            var dateRow = document.createElement('div');
+            dateRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:#94a3b8;';
+            dateRow.innerHTML = '<span>📅 ' + _t('settingsAccountFirstLogin') + ': ' + createdStr + '</span>'
+                + '<span>📅 ' + _t('settingsAccountLastLogin') + ': ' + lastStr + '</span>';
+            card.appendChild(dateRow);
+
+            // 昵称编辑逻辑
+            var isEditing = false;
+            var nickText = document.getElementById.bind(null, 'settingsNicknameText');
+            var editBtn = card.querySelector('#settingsNicknameEditBtn');
+            if (editBtn) {
+                editBtn.onclick = function() {
+                    if (isEditing) return;
+                    isEditing = true;
+                    var currentName = info ? info.name : '';
+                    var input = document.createElement('input');
+                    input.type = 'text';
+                    input.id = 'settingsNicknameInput';
+                    input.value = currentName;
+                    input.maxLength = 30;
+                    input.style.cssText = 'width:120px;padding:2px 6px;font-size:13px;border-radius:6px;background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(96,165,250,0.4);outline:none;';
+                    input.placeholder = _t('settingsNicknamePlaceholder');
+                    // 替换昵称文本
+                    var nt = document.getElementById('settingsNicknameText');
+                    if (nt) { nt.style.display = 'none'; nt.parentNode.insertBefore(input, nt.nextSibling); }
+                    editBtn.textContent = _t('settingsNicknameSave');
+                    editBtn.style.background = 'rgba(34,197,94,0.15)';
+                    editBtn.style.color = '#22c55e';
+
+                    var doneEditing = function(save) {
+                        if (save && window.updateNickname) {
+                            var val = input.value.trim();
+                            if (val && val !== currentName) {
+                                editBtn.disabled = true;
+                                editBtn.textContent = '...';
+                                window.updateNickname(val).then(function() {
+                                    if (info) info.name = val;
+                                    var nt = document.getElementById('settingsNicknameText');
+                                    if (nt) nt.textContent = escapeHtml(val);
+                                    _cleanup();
+                                    window.showToast(_t('settingsNicknameSaved'), 'success', 2000);
+                                }).catch(function() {
+                                    _cleanup();
+                                    window.showToast(_t('settingsNicknameSaveError'), 'error', 2000);
+                                });
+                                return;
+                            }
+                        }
+                        _cleanup();
+                    };
+                    var _cleanup = function() {
+                        isEditing = false;
+                        var nt = document.getElementById('settingsNicknameText');
+                        if (nt) nt.style.display = '';
+                        var inp = document.getElementById('settingsNicknameInput');
+                        if (inp) inp.remove();
+                        editBtn.textContent = _t('settingsNicknameEdit');
+                        editBtn.style.background = 'rgba(96,165,250,0.15)';
+                        editBtn.style.color = '#60a5fa';
+                        editBtn.disabled = false;
+                    };
+                    editBtn.onclick = function() { doneEditing(true); };
+                    input.onkeydown = function(e) {
+                        if (e.key === 'Enter') doneEditing(true);
+                        if (e.key === 'Escape') doneEditing(false);
+                    };
+                    setTimeout(function() { input.focus(); input.select(); }, 50);
+                };
+            }
+        } else {
+            // 未登录 — 显示简洁登录提示
+            card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
+                + '<span style="font-size:28px;">👤</span>'
+                + '<span style="flex:1;font-size:13px;color:#94a3b8;">' + _t('settingsNoAccount') + '</span>'
+                + '<button id="settingsLoginBtnCard" style="padding:6px 14px;font-size:13px;font-weight:600;border-radius:8px;background:#4b7fb3;color:#fff;border:none;cursor:pointer;">'
+                + _t('settingsAccountLogin') + '</button></div>';
+            card.querySelector('#settingsLoginBtnCard').onclick = function() {
+                if (window.showLogin) window.showLogin();
+            };
+        }
+
+        list.appendChild(card);
+    }
+
+    /**
+     * 格式化日期显示
+     */
+    function _formatDate(dateStr, _t) {
+        if (!dateStr) return _t('settingsNoAccount');
+        try {
+            var d = new Date(dateStr);
+            if (isNaN(d.getTime())) return dateStr;
+            var y = d.getFullYear();
+            var m = String(d.getMonth() + 1).padStart(2, '0');
+            var day = String(d.getDate()).padStart(2, '0');
+            return y + '-' + m + '-' + day;
+        } catch(e) {
+            return dateStr;
+        }
+    }
+
+    /**
+     * 更新账号卡片 UI（外部调用，如登录/退出后）
+     */
+    function updateAccountCardUI(_t) {
+        // 卡片本身是动态构建的，重新打开设置即可刷新
+        // 但更新内联文本元素
+        var card = document.getElementById('settingsAccountCard');
+        if (!card) return;
+        // 最简单的刷新方式：关闭再打开（但不实际做，等下次 open）
+        // 实际场景：用户点击设置时重新构建
+    }
+
+    // ============ 用户信息卡片 ============
+
+    var profileOverlay = null;
+
+    window.showUserProfile = function() {
+        if (profileOverlay) { closeUserProfile(); return; }
+
+        var _t = window.t || function(k) { return k; };
+        var userInfo = window.getUserInfo ? window.getUserInfo() : null;
+
+        profileOverlay = document.createElement('div');
+        profileOverlay.className = 'help-overlay';
+        profileOverlay.onclick = function(e) {
+            if (e.target === profileOverlay) closeUserProfile();
+        };
+
+        var panel = document.createElement('div');
+        panel.className = 'help-panel';
+
+        // 关闭按钮
+        var closeBtn = document.createElement('button');
+        closeBtn.className = 'help-close-btn';
+        closeBtn.textContent = '\u2715';
+        closeBtn.onclick = closeUserProfile;
+
+        // 标题
+        var title = document.createElement('h2');
+        title.className = 'help-title';
+        title.textContent = _t('settingsAccount');
+
+        // 内容
+        var content = document.createElement('div');
+        content.className = 'help-list';
+
+        // 头像占位 + 名称
+        var avatarItem = document.createElement('div');
+        avatarItem.style.cssText = 'text-align:center;padding:8px 0 16px;';
+        avatarItem.innerHTML = '<div style="font-size:48px;margin-bottom:8px;">👤</div>'
+            + '<div style="font-size:16px;font-weight:600;color:#fff;">'
+            + (userInfo ? userInfo.name : '') + '</div>'
+            + '<div style="font-size:12px;color:#94a3b8;margin-top:4px;">'
+            + (userInfo ? userInfo.email : '') + '</div>';
+        content.appendChild(avatarItem);
+
+        // 登录信息
+        var infoItem = document.createElement('div');
+        infoItem.className = 'help-item';
+        infoItem.innerHTML = '<span class="help-item-icon">🆔</span>'
+            + '<span class="help-item-text" style="color:#cbd5e1;font-size:13px;">'
+            + _t('authLoggedInAs') + '</span>';
+        content.appendChild(infoItem);
+
+        // （同步收藏夹已移至设置面板主页面）
+
+        // 退出登录按钮
+        var logoutItem = document.createElement('div');
+        logoutItem.style.cssText = 'margin-top:12px;';
+        var logoutBtn = document.createElement('button');
+        logoutBtn.className = 'auth-account-btn logout';
+        logoutBtn.style.cssText = 'width:100%;padding:10px;font-size:14px;';
+        logoutBtn.textContent = _t('settingsAccountLogout');
+        logoutBtn.onclick = function() {
+            closeUserProfile();
+            if (window.logout) window.logout();
+        };
+        logoutItem.appendChild(logoutBtn);
+        content.appendChild(logoutItem);
+
+        panel.appendChild(closeBtn);
+        panel.appendChild(title);
+        panel.appendChild(content);
+        profileOverlay.appendChild(panel);
+        document.body.appendChild(profileOverlay);
+    };
+
+    window.closeUserProfile = function() {
+        if (profileOverlay) {
+            profileOverlay.remove();
+            profileOverlay = null;
+        }
+    };
+
+    // 监听登录/退出事件以通知设置面板刷新（打开时重建）
+    document.addEventListener('DOMContentLoaded', function() {
+        if (window.eventBus) {
+            window.eventBus.on('user-login', function() {
+                // 设置面板打开时自动在下次打开重建
+            });
+            window.eventBus.on('user-skip-login', function() {});
+        }
+    });
+
+    // 暴露外部刷新接口
+    window.updateAccountUI = function() { /* 设置面板下次打开时自动刷新 */ };
+
+    // ============ 我的收听加载 ============
+
+    function loadTopStationsView(container, _t) {
+        // 检查登录状态
+        var loggedIn = window.isLoggedIn && window.isLoggedIn();
+        if (!loggedIn) {
+            container.innerHTML = '<div style="text-align:center;font-size:12px;color:#94a3b8;padding:12px 0;">' + _t('settingsLoginRequired') + '</div>';
+            return;
+        }
+        container.innerHTML = '<div style="text-align:center;font-size:12px;color:#64748b;padding:12px 0;">' + _t('historyLoading') + '</div>';
+        if (!window.fetchTopStations) {
+            container.innerHTML = '<div style="text-align:center;font-size:12px;color:#ef4444;padding:12px 0;">' + _t('historyLoadError') + '</div>';
+            return;
+        }
+        window.fetchTopStations(5).then(function(resp) {
+            var data = resp && resp.data ? resp.data : [];
+            if (!data.length) {
+                container.innerHTML = '<div style="text-align:center;font-size:12px;color:#64748b;padding:24px 0;">' + _t('historyNoData') + '</div>';
+                return;
+            }
+            var maxDuration = data[0].total_duration || 1;
+            var html = '<div style="max-height:330px;overflow-y:auto;">';
+
+            data.forEach(function(s, idx) {
+                var stationName = s.station_name || _t('unknownStation');
+                var duration = s.total_duration || 0;
+
+                // 格式化累计时长
+                var durationStr = '';
+                if (duration >= 3600) {
+                    durationStr = Math.floor(duration / 3600) + 'h ' + Math.floor((duration % 3600) / 60) + 'm';
+                } else if (duration >= 60) {
+                    durationStr = Math.floor(duration / 60) + 'm ' + (duration % 60) + 's';
+                } else {
+                    durationStr = duration + 's';
+                }
+
+                var favicon = s.favicon
+                    ? '<img src="' + s.favicon + '" style="width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.style.display=\'none\'">'
+                    : '📻';
+
+                var barPct = Math.round((duration / maxDuration) * 100);
+                var rankBadge = ['🥇','🥈','🥉','4️⃣','5️⃣'][idx] || (idx + 1);
+
+                // 用 encodeURIComponent 安全转义，避免 HTML 属性注入
+                var encUrl = s.url_resolved ? encodeURIComponent(s.url_resolved) : '';
+                var encName = encodeURIComponent(stationName);
+                var encFavicon = s.favicon ? encodeURIComponent(s.favicon) : '';
+                var stationId = s.station_id || '';
+                var onClick = encUrl
+                    ? 'window.playStationByUrl(decodeURIComponent(\'' + encUrl + '\'),decodeURIComponent(\'' + encName + '\'),decodeURIComponent(\'' + encFavicon + '\'),\'' + (String(stationId).replace(/'/g,"\\'")) + '\')'
+                    : '';
+
+                html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.06);cursor:pointer;" onclick="' + onClick + '">'
+                    + '<div style="font-size:16px;flex-shrink:0;width:30px;text-align:center;">' + rankBadge + '</div>'
+                    + '<div style="font-size:18px;flex-shrink:0;width:28px;text-align:center;">' + favicon + '</div>'
+                    + '<div style="flex:1;min-width:0;">'
+                    + '<div style="font-size:13px;font-weight:500;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + stationName + '</div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;margin-top:3px;">'
+                    + '<div style="flex:1;height:6px;background:rgba(255,255,255,0.1);border-radius:3px;overflow:hidden;">'
+                    + '<div style="height:100%;width:' + barPct + '%;background:linear-gradient(90deg,#4b7fb3,#60a5fa);border-radius:3px;transition:width 0.5s ease;"></div>'
+                    + '</div>'
+                    + '<div style="font-size:10px;color:#94a3b8;white-space:nowrap;flex-shrink:0;">' + _t('historyTotalDuration').replace('{0}', durationStr) + '</div>'
+                    + '</div>'
+                    + '</div>'
+                    + '</div>';
+            });
+
+            html += '</div>';
+            container.innerHTML = html;
+        }).catch(function(e) {
+            var errMsg = (e && (e.detail || e.message || e.error)) || _t('historyLoadError');
+            container.innerHTML = '<div style="text-align:center;font-size:12px;color:#ef4444;padding:12px 0;">' + errMsg + '</div>';
+        });
+    }
+
+    // ============ 同步收藏夹（设置面板内置，展开式） ============
+
+    function buildSyncSection(list, _t) {
+        var syncExpanded = false;
+        var syncModeKey = 'brSyncMode';
+        var getSyncMode = function() {
+            try { var m = localStorage.getItem(syncModeKey); if (m) return m; } catch(e) {}
+            return 'both';
+        };
+        var saveSyncMode = function(mode) {
+            try { localStorage.setItem(syncModeKey, mode); } catch(e) {}
+        };
+        var currentSyncMode = getSyncMode();
+
+        // 可点击的标题行
+        var header = document.createElement('div');
+        header.className = 'settings-item';
+        header.style.cursor = 'pointer';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = '☁️';
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('settingsSyncFav');
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('authSyncDesc');
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        header.appendChild(left);
+
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;transition:transform 0.2s;';
+        arrow.textContent = '\u25b8';
+        header.appendChild(arrow);
+        list.appendChild(header);
+
+        // 可展开内容（默认折叠）
+        var body = document.createElement('div');
+        body.style.cssText = 'max-height:0;overflow:hidden;transition:max-height 0.3s ease;';
+        var bodyContent = document.createElement('div');
+        bodyContent.style.cssText = 'padding:8px 0 12px;';
+
+        // 模式选择标题
+        var modeLabel = document.createElement('div');
+        modeLabel.style.cssText = 'font-size:12px;color:#94a3b8;margin-bottom:6px;';
+        modeLabel.textContent = _t('settingsSyncModeTitle');
+        bodyContent.appendChild(modeLabel);
+
+        // 三个模式选项卡（同排，只能选一个）
+        var modes = [
+            { key: 'upload', label: _t('settingsSyncModeUpload'), desc: _t('settingsSyncModeUploadDesc') },
+            { key: 'download', label: _t('settingsSyncModeDownload'), desc: _t('settingsSyncModeDownloadDesc') },
+            { key: 'both', label: _t('settingsSyncModeBoth'), desc: _t('settingsSyncModeBothDesc') },
+        ];
+        var modeTabs = {};
+        var tabContainer = document.createElement('div');
+        tabContainer.style.cssText = 'display:flex;border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:8px;';
+        modes.forEach(function(m) {
+            var active = m.key === currentSyncMode;
+            var tab = document.createElement('button');
+            tab.style.cssText = 'flex:1;padding:8px 4px;font-size:12px;border:none;border-bottom:2px solid ' + (active ? '#60a5fa' : 'transparent') + ';background:transparent;color:' + (active ? '#60a5fa' : '#64748b') + ';cursor:pointer;text-align:center;line-height:1.3;transition:color 0.15s,border-color 0.15s;';
+            tab.textContent = m.label;
+            tab.title = m.desc;
+            tab.onclick = function() {
+                currentSyncMode = m.key;
+                saveSyncMode(m.key);
+                modes.forEach(function(m2) {
+                    var t = modeTabs[m2.key];
+                    if (t) {
+                        var act = m2.key === currentSyncMode;
+                        t.style.borderBottomColor = act ? '#60a5fa' : 'transparent';
+                        t.style.color = act ? '#60a5fa' : '#64748b';
+                    }
+                });
+            };
+            modeTabs[m.key] = tab;
+            tabContainer.appendChild(tab);
+        });
+        bodyContent.appendChild(tabContainer);
+
+        // 同步状态文字
+        var syncStatus = document.createElement('div');
+        syncStatus.id = 'settingsSyncStatus';
+        syncStatus.style.cssText = 'text-align:center;font-size:12px;color:#64748b;margin-bottom:4px;min-height:18px;';
+        syncStatus.textContent = '';
+        bodyContent.appendChild(syncStatus);
+
+        body.appendChild(bodyContent);
+        list.appendChild(body);
+
+        // 点击标题 = 执行同步
+        header.onclick = function() {
+            // 检查登录状态
+            var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
+            if (!loggedIn) {
+                if (window.showToast) {
+                    window.showToast(_t('settingsLoginRequired'), 'warning', 3000);
+                }
+                return;
+            }
+            // 检查同步函数是否存在
+            if (typeof window.syncFavorites !== 'function') {
+                if (window.showToast) {
+                    window.showToast('同步功能暂不可用，请刷新页面重试', 'error', 3000);
+                }
+                return;
+            }
+            var status = document.getElementById('settingsSyncStatus');
+            if (status) status.textContent = _t('settingsSyncFavProgress');
+            if (window.showToast) {
+                window.showToast(_t('settingsSyncFavProgress'), 'info', 2000);
+            }
+            window.syncFavorites(currentSyncMode).then(function(result) {
+                var parts = [];
+                if (result.uploaded > 0) parts.push(_t('settingsSyncFavUploaded').replace('{0}', result.uploaded));
+                if (result.merged > 0) parts.push(_t('settingsSyncFavMerged').replace('{0}', result.merged));
+                if (result.downloaded > 0 && result.merged === 0) parts.push(_t('settingsSyncFavUpToDate'));
+                if (parts.length === 0) parts.push(_t('settingsSyncFavUpToDate'));
+                var summary = parts.join('\u3001');
+                if (status) status.textContent = summary;
+                if (window.showToast) {
+                    window.showToast(summary, 'success', 3000);
+                }
+            }).catch(function() {
+                if (status) status.textContent = _t('settingsSyncFavError');
+                if (window.showToast) {
+                    window.showToast(_t('settingsSyncFavError'), 'error', 3000);
+                }
+            });
+        };
+        // 点击箭头 = 展开/收起选项卡
+        arrow.onclick = function(e) {
+            e.stopPropagation();
+            syncExpanded = !syncExpanded;
+            arrow.textContent = syncExpanded ? '\u25be' : '\u25b8';
+            body.style.maxHeight = syncExpanded ? '280px' : '0';
+        };
+    }
+
+    // ============ 我的收听（设置面板内置，展开式） ============
+
+    function buildMyListeningSection(list, _t) {
+        var sectionCollapsed = true;
+        var sectionLoaded = false;
+
+        var header = document.createElement('div');
+        header.className = 'settings-item';
+        header.style.cursor = 'pointer';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = '📋';
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('historyTitle');
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('historySubtitle');
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        header.appendChild(left);
+
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;transition:transform 0.2s;';
+        arrow.textContent = '\u25b8';
+        header.appendChild(arrow);
+        list.appendChild(header);
+
+        var body = document.createElement('div');
+        body.style.cssText = 'max-height:0;overflow-y:auto;transition:max-height 0.3s ease;';
+        var contentDiv = document.createElement('div');
+        contentDiv.id = 'settingsMyListeningContent';
+        contentDiv.style.cssText = 'padding-top:8px;';
+        body.appendChild(contentDiv);
+        list.appendChild(body);
+
+        header.onclick = function() {
+            sectionCollapsed = !sectionCollapsed;
+            arrow.textContent = sectionCollapsed ? '\u25b8' : '\u25be';
+            body.style.maxHeight = sectionCollapsed ? '0' : '400px';
+            if (!sectionCollapsed && !sectionLoaded) {
+                sectionLoaded = true;
+                loadTopStationsView(contentDiv, _t);
+            }
+        };
+    }
+
+    /**
+     * 构建一个带开关的选项行
+     */
+    function buildToggleItem(_t, labelKey, icon, descKey, storageKey, defaultValue, onChange) {
+        var item = document.createElement('div');
+        item.className = 'settings-item';
+
+        // 左侧：图标 + 文本
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = icon;
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t(labelKey);
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t(descKey);
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        item.appendChild(left);
+
+        // 右侧：开关 + 提示
+        var right = document.createElement('div');
+        right.className = 'settings-item-right';
+
+        var hintSpan = document.createElement('div');
+        hintSpan.className = 'settings-item-hint';
+        hintSpan.id = 'settings' + storageKey.replace('radio', '') + 'Hint';
+        // 初始提示内容
+        if (storageKey === 'radioAISearch') {
+            var r2 = getAIRemaining();
+            hintSpan.textContent = r2 > 0
+                ? _t('settingsAISearchFree').replace('{0}', r2)
+                : _t('settingsAISearchOff');
+        }
+
+        right.appendChild(hintSpan);
+
+        // 开关
+        var toggleLabel = document.createElement('label');
+        toggleLabel.className = 'br-toggle';
+
+        var checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = getSetting(storageKey, defaultValue);
+        checkbox.onchange = function() {
+            setSetting(storageKey, this.checked);
+            if (onChange) onChange(this.checked);
+        };
+
+        var slider = document.createElement('span');
+        slider.className = 'br-toggle-slider';
+
+        toggleLabel.appendChild(checkbox);
+        toggleLabel.appendChild(slider);
+        right.appendChild(toggleLabel);
+
+        item.appendChild(right);
+        return item;
+    }
+
+    /**
+     * 简单 HTML 转义
+     */
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+
+    /**
+     * 构建 AI 本地模型配置子面板（展开式，位于 AI 搜索开关下方）
+     */
+    var AILOCAL_STORAGE = {
+        endpoint: 'radioAILocalEndpoint',
+        key: 'radioAILocalKey',
+        verified: 'radioAILocalVerified',
+    };
+
+})();

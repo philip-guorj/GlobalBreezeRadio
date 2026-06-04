@@ -1,0 +1,205 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-28 13:26 ~ 2026-05-28 19:26
+  生成时间: 19:26:48
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 13
+    总会话数:   17
+    总请求数:   4639
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 17:45:33 ~ 19:26:46  (101.2 分钟)
+    请求: 3855 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +03:45  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +03:46  /proxy/audio (音频流)
+      ⏱ +03:46  /api/v1/checkin
+      ⏱ +04:56  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +05:09  /api/v1/stations (limit=100&offset=200&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 14:22:07 ~ 15:36:46  (74.7 分钟)
+    请求: 345 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +02:00  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +25:03  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +25:18  /proxy/audio (音频流)
+      ⏱ +25:19  /api/v1/checkin
+      ⏱ +32:54  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +32:55  /api/v1/stations (limit=100&offset=200&language=chinese)
+      ⏱ +32:55  /api/v1/stations (limit=100&offset=300&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #3  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 16:29:26 ~ 17:15:04  (45.6 分钟)
+    请求: 364 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:06  /api/v1/checkin
+      ⏱ +07:58  /proxy/audio (音频流)
+      ⏱ +08:41  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +18:39  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +36:21  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +39:24  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #4  📱 Android  117.136.0.71
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 18:37:22 ~ 19:08:22  (31.0 分钟)
+    请求: 13 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:08  /api/v1/checkin
+      ⏱ +02:48  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +03:15  /api/v1/stations (keyword=bloombuigr&limit=50&offset=0&sort=clickcount)
+      ⏱ +03:17  /api/v1/stations/top100
+      ⏱ +03:23  /api/v1/stations (keyword=bloom&limit=50&offset=0&sort=clickcount)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #5  💻 Windows  65.49.1.172
+  ────────────────────────────────────────────────────────
+    📍 Pleasanton, California, United States
+    时间: 15:21:14 ~ 15:51:36  (30.4 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +05:20  /webui/
+      ⏱ +25:12  /geoserver/web/
+      ⏱ +30:22  /.git/config
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:95.0) Gecko/201
+
+  #6  📱 Android  117.136.0.71
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 16:36:27 ~ 16:53:31  (17.1 分钟)
+    请求: 8 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +16:49  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +16:58  /api/v1/checkin
+      ⏱ +17:04  /api/v1/stations (limit=100&offset=100&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #7  🌐 浏览器  66.132.186.181
+  ────────────────────────────────────────────────────────
+    📍 Ann Arbor, Michigan, United States
+    时间: 13:34:13 ~ 13:34:50  (0.6 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:37  /wwdigj4lmb
+    UA: Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.c
+
+  #8  🌐 浏览器  1.204.166.3
+  ────────────────────────────────────────────────────────
+    📍 Guiyang, Guizhou, China
+    时间: 18:04:06 ~ 18:04:31  (0.4 分钟)
+    请求: 8 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /nmaplowercheck1779961276
+      ⏱ +00:04  /NmapUpperCheck1779961276
+      ⏱ +00:07  /Nmap/folder/check1779961276
+    UA: -
+
+  #9  📱 iOS  180.101.244.15
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 15:53:16 ~ 15:53:27  (0.2 分钟)
+    请求: 8 次
+      ⏱ +00:00  /
+      ⏱ +00:08  /proxy/health
+      ⏱ +00:08  /api/v1/stations/top100
+      ⏱ +00:09  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #10  📱 Android  117.136.0.71
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 14:13:31 ~ 14:13:36  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=100&language=english)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #11  📱 iOS  16.144.65.253
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 14:58:37 ~ 14:58:42  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /proxy/health
+      ⏱ +00:05  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) Apple
+
+  #12  📱 Android  34.147.146.157
+  ────────────────────────────────────────────────────────
+    📍 London, England, United Kingdom
+    时间: 13:56:06 ~ 13:56:10  (0.1 分钟)
+    请求: 10 次
+      ⏱ +00:00  /wp-json/gravitysmtp/v1/settings
+      ⏱ +00:00  /wp-json/gravitysmtp/v1/tests/mock-data?page=gravitysmtp-settings
+      ⏱ +00:00  /wp-json/gravitysmtp/v1/config
+      ⏱ +00:00  /wp-json/gravitysmtp/v1/tests/mock-data
+      ⏱ +00:00  /wp-json/wp/v2/settings
+    UA: Mozilla/5.0 (Linux; Android 9; SAMSUNG SM-G950F Build/PPR1.1
+
+  #13  📱 Android  34.210.127.112
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 14:58:40 ~ 14:58:44  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /proxy/health
+      ⏱ +00:04  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) App
+
+  #14  📱 iOS  129.211.167.166
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 15:53:17 ~ 15:53:21  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /proxy/health
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #15  📱 Android  34.221.26.47
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 14:13:21 ~ 14:13:24  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:03  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) App
+
+  #16  📱 iOS  44.251.101.171
+  ────────────────────────────────────────────────────────
+    📍 Portland, Oregon, United States
+    时间: 15:02:01 ~ 15:02:04  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:03  /api/v1/stations/top100
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) Apple
+
+  #17  💻 Windows  180.163.28.143
+  ────────────────────────────────────────────────────────
+    📍 Shanghai, Shanghai, China
+    时间: 14:13:31 ~ 14:13:32  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36

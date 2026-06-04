@@ -209,40 +209,45 @@ function renderStationItemHTML(station, opts) {
     }
     const cacheClass = isCached ? 'is-cached' : '';
 
+    var escapedName = sName.replace(/"/g, '&quot;');
     return '\n' +
         '<div class="station-item' + (isPlaying ? ' playing' : '') + (isCached ? ' cached' : '') + '" ' +
             'id="' + opts.idPrefix + opts.idSuffix + '"' +
             (isCheckedToday ? ' data-tested="true"' : '') +
-            ' onclick="' + opts.onclick + '(' + opts.idSuffix + ')">' +
-            '<div class="station-icon">' +
+            ' role="button" tabindex="0" ' +
+            'aria-label="' + window.t('playStation') + ': ' + escapedName + '" ' +
+            'onclick="' + opts.onclick + '(' + opts.idSuffix + ')">' +
+            '<div class="station-icon" aria-hidden="true">' +
                 (isValidFavicon(station.favicon)
-                    ? '<img src="' + safeFaviconUrl(station.favicon) + '" onerror="this.onerror=null;this.style.display=\'none\'">'
-                    : '<img src="app-icon.png" onerror="this.onerror=null;this.style.display=\'none\'">') +
+                    ? '<img src="' + safeFaviconUrl(station.favicon) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'app-icon.png\'">'
+                    : '<img src="app-icon.png" alt="" loading="lazy">') +
             '</div>' +
             '<div class="station-info">' +
                 '<div class="station-name-row">' +
                     '<span class="station-name">' + sName + '</span>' +
-                    (clicksFormatted ? '<span class="station-heat">' + heat + clicksFormatted + '</span>' : '') +
-                    (tagsText ? '<span class="station-tags">' + tagsText + '</span>' : '') +
+                    (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
+                    (tagsText ? '<span class="station-tags" title="' + window.t('tags') + ': ' + tagsText.replace(/"/g, '&quot;') + '">' + tagsText + '</span>' : '') +
                 '</div>' +
                 '<div class="station-meta">' +
                     (flag ? '<span class="country-tag">' + flag + '</span>' : '') +
-                    (sLanguage ? '<span class="meta-lang">🌐 ' + sLanguage + '</span>' : '') +
-                    (station.ai_reason ? '<span class="meta-ai-reason">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : '') +
-                    (techInfo ? '<span class="station-codec">' + techInfo + '</span>' : '') +
-                    '<span class="station-delay ' + delayClass(delayMs) + '">⏱ ' + (delayMs > 0 ? delayMs + 'ms' : '--ms') + '</span>' +
-                    '<span class="station-dot" style="color:' + dotColor + '">' + (dotLabel || '○') + '</span>' +
+                    (sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '') +
+                    (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : '') +
+                    (techInfo ? '<span class="station-codec" title="' + techInfo + '">' + techInfo + '</span>' : '') +
+                    '<span class="station-delay ' + delayClass(delayMs) + '" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">⏱ ' + (delayMs > 0 ? delayMs + 'ms' : '--ms') + '</span>' +
+                    '<span class="station-dot" style="color:' + dotColor + '" aria-hidden="true">' + (dotLabel || '○') + '</span>' +
                     (isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : '') +
-                    (cacheRange ? '<span class="station-cache-range">' + cacheRange + '</span>' : '') +
+                    (cacheRange ? '<span class="station-cache-range" title="' + cacheRange.replace(/"/g, '&quot;') + '">' + cacheRange + '</span>' : '') +
                 '</div>' +
             '</div>' +
             '<button class="cache-btn ' + cacheClass + '" ' +
                 'onclick="event.stopPropagation(); ' + opts.cacheBtnOnclick + '" ' +
-                'title="' + (isCached ? window.t('cachedManage') : window.t('downloadStationTitle')) + '">' +
-                '💾' +
+                'title="' + (isCached ? window.t('cachedManage') : window.t('downloadStationTitle')) + '" ' +
+                'aria-label="' + (isCached ? window.t('cachedManage') : window.t('downloadStationTitle')) + '">' +
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l-1 1v11.5L5.2 12.7l-1 1L12 18.5l7.8-7.8-1-1L13 15.5V4l-1-1z"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>' +
             '</button>' +
             '<button class="favorite-btn' + (opts.isAlreadyFav ? ' is-favorite' : '') + '" ' +
-                'onclick="event.stopPropagation(); ' + opts.favBtnHandler + '">' +
+                'onclick="event.stopPropagation(); ' + opts.favBtnHandler + '" ' +
+                'aria-label="' + (opts.isAlreadyFav ? window.t('removeFavorite') : window.t('addFavorite')) + '">' +
                 (opts.isAlreadyFav ? '★' : '☆') +
             '</button>' +
         '</div>';
@@ -319,7 +324,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
     }
 
     // 保存当前显示列表供上下首切换
-    _currentDisplayList = validStations;
+    window._currentDisplayList = validStations;
 
     var html = validStations.map(function(station, index) {
         // 在 stations 数组中找到真实索引
@@ -354,5 +359,189 @@ function displayStations(stationList, showMoreButton, forceShow) {
     }
 }
 window.displayStations = displayStations;
+
+// ============ 虚拟滚动 ============
+const VIRTUAL_SCROLL_THRESHOLD = 50;
+let _virtualScrollState = null;
+// 缓存每个 station 的 realIndex 和 isFavorited，避免每次滚动都遍历查找
+let _stationIndexCache = new Map();
+
+function _buildIndexCache(stationList) {
+    _stationIndexCache.clear();
+    for (var i = 0; i < stationList.length; i++) {
+        var s = stationList[i];
+        var key = s.url_resolved || s.url || s.name || i;
+        var realIdx = window.stations.findIndex(function(ws) {
+            return ws && s && (
+                (ws.url && s.url && ws.url === s.url) ||
+                (ws.url_resolved && s.url_resolved && ws.url_resolved === s.url_resolved)
+            );
+        });
+        var isFav = window.favorites.some(function(f) {
+            return f.url === s.url || f.url_resolved === s.url_resolved;
+        });
+        _stationIndexCache.set(key, { realIndex: realIdx >= 0 ? realIdx : -1, isFavorited: isFav });
+    }
+}
+
+function _getCachedInfo(station) {
+    var key = station.url_resolved || station.url || station.name || '';
+    return _stationIndexCache.get(key) || { realIndex: -1, isFavorited: false };
+}
+
+function _createSkeletonItems(count) {
+    return '<div class="skeleton-container">' +
+        Array(count).fill('<div class="skeleton-item skeleton-shimmer"><div class="skeleton-icon"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>').join('') +
+        '</div>';
+}
+
+function _renderStationRange(stationList, start, end) {
+    var html = '';
+    for (var i = start; i < end && i < stationList.length; i++) {
+        var station = stationList[i];
+        var info = _getCachedInfo(station);
+        html += renderStationItemHTML(station, {
+            idPrefix: 'station-item-',
+            idSuffix: info.realIndex,
+            onclick: 'playStation',
+            cacheBtnOnclick: 'showCachePicker(event, ' + info.realIndex + ')',
+            homepageArray: 'stations',
+            isFav: false,
+            favBtnHandler: 'toggleFavorite(' + info.realIndex + ')',
+            isAlreadyFav: info.isFavorited
+        });
+    }
+    return html;
+}
+
+function _initVirtualScroll(stationList) {
+    // 预构建索引缓存
+    _buildIndexCache(stationList);
+
+    if (_virtualScrollState) {
+        _virtualScrollState.stationList = stationList;
+        _virtualScrollState.visibleStart = -1;
+        _virtualScrollState.visibleEnd = -1;
+        _virtualScrollState.container.scrollTop = 0;
+        _renderVirtualScroll();
+        return;
+    }
+
+    var listEl = document.getElementById('stationList');
+    if (!listEl) return;
+
+    // 用 wrapper 包裹，固定高度实现滚动
+    var wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:relative;overflow-y:auto;-webkit-overflow-scrolling:touch;';
+    wrapper.id = 'virtualScrollWrapper';
+    wrapper.style.height = Math.min(window.innerHeight * 0.7 + 160, 760) + 'px';
+
+    var parent = listEl.parentNode;
+    parent.insertBefore(wrapper, listEl);
+    wrapper.appendChild(listEl);
+
+    _virtualScrollState = {
+        container: wrapper,
+        listEl: listEl,
+        stationList: stationList,
+        itemHeight: 80, // 实际 station-item 高度约 80px（含 padding 和 gap）
+        bufferSize: 15,
+        visibleStart: -1,
+        visibleEnd: -1
+    };
+
+    // 用 passive 监听提升滚动性能
+    wrapper.addEventListener('scroll', _onVirtualScroll, { passive: true });
+    window.addEventListener('resize', _onVirtualScroll, { passive: true });
+
+    _renderVirtualScroll();
+}
+
+// 防抖：滚动停止后再渲染
+let _scrollTimer = null;
+function _onVirtualScroll() {
+    if (_scrollTimer) clearTimeout(_scrollTimer);
+    _scrollTimer = setTimeout(function() {
+        _renderVirtualScroll();
+        _scrollTimer = null;
+    }, 16); // ~60fps
+}
+
+function _renderVirtualScroll() {
+    var vs = _virtualScrollState;
+    if (!vs) return;
+    var list = vs.stationList;
+    if (!list || list.length === 0) return;
+
+    var scrollTop = vs.container.scrollTop;
+    var viewportHeight = vs.container.clientHeight;
+    if (viewportHeight <= 0) return;
+
+    var startIdx = Math.max(0, Math.floor(scrollTop / vs.itemHeight) - vs.bufferSize);
+    var endIdx = Math.min(list.length, Math.ceil((scrollTop + viewportHeight) / vs.itemHeight) + vs.bufferSize);
+
+    if (startIdx === vs.visibleStart && endIdx === vs.visibleEnd) return;
+
+    vs.visibleStart = startIdx;
+    vs.visibleEnd = endIdx;
+
+    var html = _renderStationRange(list, startIdx, endIdx);
+    vs.listEl.innerHTML = html;
+
+    // 用 padding 模拟滚动空间
+    var paddingTop = startIdx * vs.itemHeight;
+    var paddingBottom = (list.length - endIdx) * vs.itemHeight;
+    vs.listEl.style.paddingTop = paddingTop + 'px';
+    vs.listEl.style.paddingBottom = paddingBottom + 'px';
+}
+
+function _destroyVirtualScroll() {
+    if (_virtualScrollState) {
+        if (_scrollTimer) { clearTimeout(_scrollTimer); _scrollTimer = null; }
+        var wrapper = _virtualScrollState.container;
+        var listEl = _virtualScrollState.listEl;
+        if (wrapper && listEl && wrapper.parentNode) {
+            wrapper.parentNode.insertBefore(listEl, wrapper);
+            wrapper.remove();
+        }
+        _virtualScrollState = null;
+    }
+    _stationIndexCache.clear();
+}
+
+// 拦截 displayStations，超过阈值时启用虚拟滚动
+var _origDisplayStations = window.displayStations;
+window.displayStations = function(stationList, showMoreButton, forceShow) {
+    var cl = window.currentLanguage;
+
+    if (cl === 'favorites') {
+        _destroyVirtualScroll();
+        return _origDisplayStations(stationList, showMoreButton, forceShow);
+    }
+
+    // 对传入的 stationList 做语言筛选（因为 loadStationsFromAPI 追加后传的是全部 stations）
+    var filteredList = stationList;
+    if (cl && cl !== 'all' && cl !== 'favorites' && stationList) {
+        var langLower = cl.toLowerCase();
+        filteredList = stationList.filter(function(s) {
+            return s && s.language && s.language.toLowerCase().includes(langLower);
+        });
+    }
+
+    if (!filteredList || filteredList.length < VIRTUAL_SCROLL_THRESHOLD) {
+        _destroyVirtualScroll();
+        return _origDisplayStations(filteredList || stationList, showMoreButton, forceShow);
+    }
+
+    // 先销毁旧虚拟滚动
+    _destroyVirtualScroll();
+    // 走原始渲染确保状态同步
+    _origDisplayStations(filteredList, showMoreButton, forceShow);
+
+    setTimeout(function() {
+        _initVirtualScroll(filteredList);
+        updateHeaderPlaceholder();
+    }, 50);
+};
 
 console.log('[station-renderer.js] 已加载');

@@ -1,0 +1,415 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  域名: breezeradio.com.cn + stattools.com.cn
+  时间窗口: 2026-05-31 14:37 ~ 2026-05-31 20:37
+  生成时间: 20:37:31
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 24
+    总会话数:   31
+    总请求数:   598
+
+  🔍 热门搜索词
+  ────────────────────────────────────────────────────────
+    共 1 个不同搜索词，1 次搜索
+    relax                ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+  #1  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 14:42:17 ~ 16:04:45  (82.5 分钟)
+    请求: 196 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:31  /api/v1/stations (limit=100&offset=0&language=japanese)
+      ⏱ +17:44  /api/v1/stations (limit=100&offset=100&sort=clickcount)
+      ⏱ +17:55  /api/v1/stations (limit=100&offset=200&sort=clickcount)
+      ⏱ +18:49  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +19:01  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +19:05  /api/v1/stations (limit=100&offset=200&language=chinese)
+      ⏱ +28:47  /
+      ⏱ +29:00  /proxy/audio (音频流)
+      ⏱ +29:30  /api/v1/stations (limit=100&offset=100&language=japanese)
+      ⏱ +29:34  /api/v1/checkin
+      ⏱ +40:22  /auth/login
+      ⏱ +40:22  /api/v2/me/favorites
+      ⏱ +40:23  /api/v2/me/history/top-stations
+      ⏱ +42:25  /api/v2/me/history
+      ⏱ +42:25  /api/v2/me/favorites/sync
+      ⏱ +42:26  /auth/logout
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #2  📱 iOS  50.82.88.157  📧 zhanshan.dong@gmail.com  🆔 web-Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+  ────────────────────────────────────────────────────────
+    📍 Urbandale, Iowa, United States
+    时间: 19:14:28 ~ 20:09:06  (54.6 分钟)
+    请求: 131 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=200&language=english)
+      ⏱ +07:38  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +09:36  /proxy/audio (音频流)
+      ⏱ +42:47  /api/v1/stations (limit=100&offset=300&language=english)
+      ⏱ +43:01  /auth/login
+      ⏱ +43:02  /api/v1/stations (limit=100&offset=400&language=english)
+      ⏱ +46:54  /api/v2/me/history/top-stations
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) Apple
+
+  #3  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 18:27:24 ~ 19:03:26  (36.0 分钟)
+    请求: 38 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +10:46  /auth/check
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #4  📱 iOS  113.84.168.229
+  ────────────────────────────────────────────────────────
+    📍 Shenzhen, Guangdong, China
+    时间: 19:55:18 ~ 20:28:52  (33.6 分钟)
+    请求: 23 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /proxy/health
+      ⏱ +00:06  /api/v1/stations/top100
+      ⏱ +00:07  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:10  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=200&language=chinese)
+      ⏱ +00:25  /proxy/audio (音频流)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) Apple
+
+  #5  💻 Windows  223.70.251.30  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 19:03:42 ~ 19:30:28  (26.8 分钟)
+    请求: 8 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +26:46  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #6  📱 Android  74.125.212.201
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 15:49:16 ~ 16:16:00  (26.7 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +05:09  /api/v1/stations/top100
+      ⏱ +26:44  /
+    UA: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #7  📱 Android  223.70.251.30  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 17:00:08 ~ 17:16:00  (15.9 分钟)
+    请求: 30 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:45  /api/v1/stations (keyword=relax&limit=50&offset=0&sort=clickcount)
+      ⏱ +01:43  /api/v1/stations/top100
+      ⏱ +01:44  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +03:35  /proxy/health
+      ⏱ +11:55  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +14:01  /auth/login
+      ⏱ +14:02  /api/v2/me/favorites
+      ⏱ +14:05  /api/v1/checkin
+      ⏱ +14:25  /api/v2/me/history/top-stations
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #8  📱 Android  74.125.212.203
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 15:49:40 ~ 15:57:55  (8.2 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:52  /
+    UA: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #9  📱 Android  74.125.212.202
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 15:49:43 ~ 15:54:55  (5.2 分钟)
+    请求: 6 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:27  /proxy/health
+      ⏱ +04:44  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #10  📱 Android  223.70.251.30  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 18:20:40 ~ 18:25:06  (4.4 分钟)
+    请求: 38 次
+      ⏱ +00:00  /?fbclid=IwY2xjawSI6rdleHRuA2FlbQIxMQBzcnRjBmFwcF9pZAwzNTA2ODU1MzE3MjgAAR4qiBmlSBzlpcNDJdFa6nyD1LBPYD7Nh1FvzCzeqW3CabmZKHkVSrGjQOPqiw_aem_JsaN60rwQ1puEgulX2qbBA
+      ⏱ +00:11  /proxy/health
+      ⏱ +00:11  /
+      ⏱ +00:11  /api/v1/stations/top100
+      ⏱ +00:11  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +01:04  /proxy/audio (音频流)
+      ⏱ +01:10  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +03:34  /api/v1/stations (limit=100&offset=100&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #11  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 17:48:37 ~ 17:52:01  (3.4 分钟)
+    请求: 15 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:00  /api/v1/checkin
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v2/me/favorites
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #12  📱 Android  61.178.123.97  📧 2710824120@qq.com  🆔 web-Mozilla/5.0 (Linux; Android 12; HBN-AL00 Build/HUAWEIHBN-AL0
+  ────────────────────────────────────────────────────────
+    📍 Lanzhou, Gansu, China
+    时间: 19:57:37 ~ 19:59:18  (1.7 分钟)
+    请求: 19 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /proxy/health
+      ⏱ +00:05  /api/v1/stations/top100
+      ⏱ +00:08  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:48  /auth/login
+      ⏱ +00:49  /proxy/audio (音频流)
+    UA: Mozilla/5.0 (Linux; Android 12; HBN-AL00 Build/HUAWEIHBN-AL0
+
+  #13  📱 Android  223.70.251.30  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 20:05:02 ~ 20:06:12  (1.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:28  /auth/login
+      ⏱ +00:28  /api/v2/me/favorites/sync
+      ⏱ +00:28  /api/v2/me/favorites
+      ⏱ +00:30  /api/v2/me/history/top-stations
+      ⏱ +00:40  /proxy/health
+    UA: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #14  📱 Android  66.249.84.229
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 15:49:40 ~ 15:50:33  (0.9 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:25  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #15  🌐 浏览器  3.235.165.178
+  ────────────────────────────────────────────────────────
+    📍 Ashburn, Virginia, United States
+    时间: 17:40:12 ~ 17:41:02  (0.8 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:49  /proxy/health
+      ⏱ +00:49  /api/v1/stations/top100
+      ⏱ +00:50  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: okhttp/5.3.0
+
+  #16  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 16:58:44 ~ 16:59:22  (0.6 分钟)
+    请求: 5 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:26  /api/v1/checkin
+      ⏱ +00:38  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #17  📱 iOS  59.83.208.103
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 20:32:00 ~ 20:32:37  (0.6 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:07  /proxy/health
+      ⏱ +00:08  /api/v1/stations/top100
+      ⏱ +00:09  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #18  📱 iOS  223.104.250.44
+  ────────────────────────────────────────────────────────
+    📍 Guangzhou, Guangdong, China
+    时间: 20:02:54 ~ 20:03:18  (0.4 分钟)
+    请求: 12 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:09  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +00:10  /api/v1/stations (limit=100&offset=200&language=chinese)
+      ⏱ +00:10  /api/v1/stations (limit=100&offset=300&language=chinese)
+      ⏱ +00:10  /api/v1/stations (limit=100&offset=400&language=chinese)
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=500&language=chinese)
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=600&language=chinese)
+      ⏱ +00:24  /api/v1/stations (limit=100&offset=700&language=chinese)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) Apple
+
+  #19  🌐 浏览器  59.83.208.104
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 16:30:24 ~ 16:30:45  (0.3 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:16  /proxy/health
+      ⏱ +00:19  /api/v1/stations/top100
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Hello from Palo Alto Networks, find out more about our scans
+
+  #20  🌐 浏览器  173.252.95.13
+  ────────────────────────────────────────────────────────
+    📍 Altoona, Iowa, United States
+    时间: 18:11:22 ~ 18:11:38  (0.3 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:16  /api/v1/stations (limit=100&offset=100&language=english)
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #21  📱 iOS  39.157.82.15
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 17:38:53 ~ 17:39:01  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /null
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #22  🌐 浏览器  220.196.160.95
+  ────────────────────────────────────────────────────────
+    📍 Shanghai, Shanghai, China
+    时间: 18:27:22 ~ 18:27:28  (0.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /proxy/health
+      ⏱ +00:05  /api/v1/stations/top100
+      ⏱ +00:06  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: GoogleOther
+
+  #23  📱 iOS  39.157.82.15
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 16:42:56 ~ 16:43:00  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /null
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #24  📱 Android  117.177.6.209
+  ────────────────────────────────────────────────────────
+    📍 Guangzhou, Guangdong, China
+    时间: 20:16:13 ~ 20:16:17  (0.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (Linux; Android 15; AMP-AN10 Build/HONORAMP-AN10
+
+  #25  🌐 浏览器  173.252.82.20
+  ────────────────────────────────────────────────────────
+    📍 Springfield, Nebraska, United States
+    时间: 18:11:24 ~ 18:11:26  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=english)
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #26  🤖 扫描器  23.254.185.107
+  ────────────────────────────────────────────────────────
+    📍 Seattle, Washington, United States
+    时间: 15:08:55 ~ 15:08:56  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1
+
+  #27  🌐 浏览器  74.125.217.75
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 15:47:24 ~ 15:47:25  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /privacy/
+    UA: PlayStore-Google
+
+  #28  📱 Android  66.249.84.227
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 15:50:03 ~ 15:50:04  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #29  🤖 扫描器  47.77.230.166
+  ────────────────────────────────────────────────────────
+    📍 Minkler, California, United States
+    时间: 16:21:24 ~ 16:21:25  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: curl/7.64.1
+
+  #30  🌐 浏览器  74.125.217.73
+  ────────────────────────────────────────────────────────
+    📍 Mountain View, California, United States
+    时间: 19:28:21 ~ 19:28:22  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /privacy/
+    UA: PlayStore-Google
+
+  #31  📱 iOS  117.128.37.146
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 19:30:56 ~ 19:30:57  (0.0 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+============================================================
+  🧹 服务器磁盘清理报告
+============================================================
+  清理前磁盘使用率: 84%
+  ✅ apt 缓存已清理
+  ✅ systemd 日志已清理 (保留3天)
+  ✅ /tmp 临时文件已清理
+  ✅ 旧日志文件已清理 (>3天)
+  ✅ Docker 悬空镜像/已停止容器已清理
+  清理后磁盘使用率: 84%
+  大目录占用:
+    774M	/var/log
+    160M	/home/ubuntu/radio-pwa-backups
+    1.1M	/tmp
+    4.0K	/var/lib/docker
+============================================================
+
+============================================================
+  📡 测量进度报告
+============================================================
+  🔊 响度测量
+  ────────────────────────────────────────────────────────
+    已测量:  42116 / 45922  (91%)
+    LUFS:    avg=-16.0  min=-49.900001525878906  max=-1.5
+    后台无活跃测量任务
+
+  📡 连通性 & 延迟
+  ────────────────────────────────────────────────────────
+    在线率:  42359 / 45922 (92%)
+    延迟:    avg=1083ms  min=2ms  max=8285ms
+    无延迟:  3566 个
+    1h内检测: 0 个
+============================================================

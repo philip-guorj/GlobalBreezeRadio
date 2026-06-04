@@ -1,0 +1,149 @@
+13:    let _currentPlayingStation = null;
+14:    let currentExoPlayerUrl = '';
+32:    let playStationLock = false;  // 防止 playStation 并发执行
+45:                window.recordListeningHistory(_currentListenStation.id, duration, 'play');
+64:     * 完全停止播放：停止历史上报 → 停止 HLS → 暂停 Audio → 停止 ExoPlayer → 重置 UI
+67:        var audio = document.getElementById('audioPlayer');
+--- line 92 (captions) ---
+90:        stopVisualization();
+91:        // 停止字幕
+92:        if (window.captions) window.captions.stop();
+93:        // 重置播放图标状态
+94:        if (playIcon) {
+95:            playIcon.classList.remove('playing', 'paused', 'pulse-simulated');
+96:        }
+99:        _currentPlayingStation = null;
+100:        currentExoPlayerUrl = '';
+125:                displayStations(stations, false);
+131:                displayStations(stations, true, true);
+173:                url: 'https://livestream.swr.de/sw282p3/swr3/play.mp3',
+174:                url_resolved: 'https://livestream.swr.de/sw282p3/swr3/play.mp3',
+272:                    displayStations(stations, true);
+323:                displayStations(stations, true);
+364:                displayStations(stations, false);
+425:        if (currentStationIndex >= 0 && isReallyPlaying) {
+460:    // 延迟等级（基于服务端下发的动态百分位阈值）—— 单独声明，供 displayStations 和 displayFavoritesList 共用
+468:    function displayStations(stationList, showMoreButton = true, forceShow = false) {
+483:        const audio = document.getElementById('audioPlayer');
+487:        const isAudioPlaying = (audio && !audio.paused && !audio.ended) || 
+502:            console.log('[displayStations] 语言筛选开始, currentLanguage:', currentLanguage, '| langLower:', langLower);
+503:            console.log('[displayStations] 筛选前数量:', validStations.length);
+507:                if (langMatch) console.log('[displayStations] 匹配到电台:', s.name, '| language:', s.language);
+510:            console.log('[displayStations] 筛选后数量:', validStations.length);
+542:        _currentDisplayList = validStations;
+586:            const isPlaying = isAudioPlaying && currentStation && (
+628:            <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-${realIndex}"${isCheckedToday ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
+631:                        ? `<img src="${safeFaviconUrl(station.favicon)}" onerror="this.onerror=null;this.style.display='none'">`
+688:    // 自定义 Hls.js loader — 拦截 playlist 加载，通过代理拉取并重写 .ts URL
+689:    // 解决 Blob URL 快照无法刷新直播 playlist 的问题
+702:                        // 首次 + 后续刷新 playlist 时都重写 .ts 分段 URL
+780:    async function playStation(index) {
+781:        if (playStationLock) {
+782:            console.log('[playStation] 锁定中，跳过并发调用');
+785:        playStationLock = true;
+791:        const audio = document.getElementById('audioPlayer');
+--- line 816 (captions) ---
+814:                }
+815:                stopVisualization();
+816:                if (window.captions) window.captions.stop();
+817:                updateStationHighlight();
+818:                displayFavorites();
+819:                return;
+820:            } else {
+823:                // 改用 play(url) 重新开始播放（支持断点续播）
+824:                if (isUsingExoPlayer && window.RadioPlayer && currentExoPlayerUrl) {
+826:                        window.RadioPlayer.play(currentExoPlayerUrl);
+837:                    audio.play().then(() => {
+863:        _currentPlayingStation = station;  // 捕获 station 避免索引过期
+864:        // 立即同步高亮，不等 audio.play() 回调，让用户感觉响应迅速
+889:        const audioUrl = await getPlaybackUrl(station);
+900:        if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
+903:            currentExoPlayerUrl = audioUrl.replace('exoplayer://', '');
+911:                window.RadioPlayer.setStationName(station.name);
+912:                window.RadioPlayer.play(currentExoPlayerUrl);
+--- line 915 (captions) ---
+913:                startListenSession(station);  // 新收听会话
+914:                startMarquee(station.name);
+915:                if (window.captions) window.captions.start(station);
+916:                // 使用服务器测量的响度预置增益：有 gain_db 走固定增益，否则用 loudness_db 降级
+917:                if (station.gain_db != null && typeof setFixedGain === 'function') {
+918:                    setFixedGain(station.gain_db);
+919:                } else if (station.loudness_db != null && typeof initializeWithPresetGain === 'function') {
+943:        const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
+1029:        audio.play().then(() => {
+--- line 1033 (captions) ---
+1031:            startListenSession(station);  // 新收听会话
+1032:            startMarquee(station.name);
+1033:            if (window.captions) window.captions.start(station);
+1034:            const playIcon = document.getElementById('playIcon');
+1035:            playIcon.classList.remove('paused');
+1036:            playIcon.classList.add('playing');
+1037:            updatePlayerFavoriteBtn();
+1067:                            audio.play().then(() => {
+1081:                        audio.play().then(() => {
+1099:            showStatusMsg(window.t('stationNotPlayable'));
+1106:        // (displayFavoritesList 已在 audio.play().then() 中处理，无需额外 setTimeout)
+1126:                    if (curUrl && !curUrl.startsWith('exoplayer://')) {
+1135:                        audio.play().catch(e => console.error('stall 重播失败:', e));
+1144:            playStationLock = false;
+1151:    window.playStationByUrl = function(url, name, favicon, stationId) {
+1156:                playStation(i);
+1161:        console.warn('[playStationByUrl] 电台不在列表中，直接播放:', (url || '').substring(0, 80));
+1162:        window.playDirectUrl(url, name, favicon, stationId);
+1169:    window.playDirectUrl = function(url, name, favicon, stationId) {
+1190:        playStation(idx).then(function() {
+1194:            console.warn('[playDirectUrl] 播放失败, 回滚:', err);
+1215:    function _findInStationsByDisplayIdx(displayIdx) {
+1226:    function playNextStation() {
+1231:                const si = _findInStationsByDisplayIdx(0);
+1232:                if (si >= 0) playStation(si);
+1234:                playStation(0);
+1239:        const si = _findInStationsByDisplayIdx(nextDisplayIdx);
+1240:        if (si >= 0) playStation(si);
+1242:    function playPreviousStation() {
+1248:                const si = _findInStationsByDisplayIdx(last);
+1249:                if (si >= 0) playStation(si);
+1251:                playStation(stations.length - 1);
+1256:        const si = _findInStationsByDisplayIdx(prevDisplayIdx);
+1257:        if (si >= 0) playStation(si);
+1261:        const audio = document.getElementById('audioPlayer');
+1276:                if (window.RadioPlayer && currentExoPlayerUrl) {
+1278:                        window.RadioPlayer.play(currentExoPlayerUrl);
+1295:            if (stations.length > 0) playStation(0);
+1302:            audio.play().then(() => {
+1332:            // 保存完整 station 对象，确保 displayFavoritesList 能渲染所有字段
+1342:            displayStations(stations);
+1358:            // 保存完整 station 对象，确保 displayFavoritesList 能渲染所有字段
+1369:            displayStations(stations);
+1414:            console.warn('[displayFavorites] 读取 currentStation 失败', e);
+1419:            const isPlaying = isReallyPlaying && currentStation && station &&
+1466:    // 在主列表区域渲染完整收藏列表（与 displayStations 渲染格式一致）
+1475:            console.warn('[displayFavoritesList] stationList 元素未找到');
+1485:        const isAudioPlaying = playIconEl && playIconEl.classList.contains('playing');
+1488:        // 复用 displayStations 的渲染逻辑，只是数据源换成 favorites
+1497:            const isPlaying = isAudioPlaying && currentStation && (
+1502:            // 在线检测（复用 displayStations 的逻辑）
+1536:            <div class="station-item${isPlaying ? ' playing' : ''}${isCached ? ' cached' : ''}" id="station-item-fav-${favIndex}" onclick="playFavorite(${favIndex})">
+1539:                        ? '<img src="' + safeFaviconUrl(station.favicon) + '" onerror="this.onerror=null;this.style.display=&quot;none&quot;">'
+1591:        // 委托给 playStation，它会自动处理播放/暂停切换
+1599:        // 不要在这里设置 currentStationIndex，让 playStation() 自己处理
+1600:        playStation(stationIndex);
+1641:            if (isReallyPlaying && currentStation && station &&
+1653:                displayStations(stations);
+1658:    function reportPlayback(station, delayMs) {
+1702:            // 收藏页面必须渲染收藏列表，不能调 displayStations（stations 可能不完整）
+1706:                displayStations(stations, false);
+1720:        mq.textContent = t('nowPlaying') + currentStationName;
+1730:        // 记录到 Set，确保 displayStations 重绘后绿点不丢失
+1738:            reportPlayback(station, now - playbackStartTime);
+1926:            displayStations(stations, true);
+1932:        displayStations(stations, true);
+1963:                displayStations(stations, true);
+2037:                    displayStations(stations, true);
+2070:                displayStations(stations, true);
+2184:    window.displayStations = displayStations;
+2185:    window.playStation = playStation;
+2187:    window.playNextStation = playNextStation;
+2188:    window.playPreviousStation = playPreviousStation;
+2271:                displayStations(stations);
+2285:                displayStations(localMatches);

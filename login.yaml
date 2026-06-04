@@ -1,0 +1,120 @@
+- generic [ref=e3]:
+  - generic [ref=e5]:
+    - img "Google" [ref=e8]
+    - generic [ref=e9]:
+      - generic [ref=e11]:
+        - heading "登录" [level=1] [ref=e12]
+        - paragraph [ref=e13]: 使用您的 Google 账号
+      - generic [ref=e14]:
+        - generic [ref=e17]:
+          - generic [ref=e22]:
+            - textbox "邮箱或电话号码" [active] [ref=e23]
+            - generic:
+              - generic: 邮箱或电话号码
+          - paragraph [ref=e24]:
+            - link "忘记了邮箱？" [ref=e25] [cursor=pointer]:
+              - /url: /signin/usernamerecovery?continue=https://aistudio.google.com/api-keys&dsh=S-1676890562:1780109048424779&flowEntry=ServiceLogin&flowName=WebLiteSignIn&followup=https://aistudio.google.com/api-keys&ifkv=AWa2Pat5Km_EtRNM7tfUAqH7yieGXxFosbl3cfEwNk6z3Ai1iwwbPbvnaMeMopj-Y9b-sIydJXFkVw
+        - paragraph [ref=e28]:
+          - text: 不是您自己的计算机？请使用无痕浏览窗口进行登录。
+          - link "详细了解如何使用访客模式（外部链接，在新窗口中打开）" [ref=e29] [cursor=pointer]:
+            - /url: https://support.google.com/accounts?p=signin_privatebrowsing&hl=zh-CN
+            - text: 详细了解如何使用访客模式
+        - generic [ref=e31]:
+          - button "下一步" [ref=e33]
+          - link "创建账号" [ref=e35] [cursor=pointer]:
+            - /url: /lifecycle/flows/signup?continue=https://aistudio.google.com/api-keys&dsh=S-1676890562:1780109048424779&flowEntry=SignUp&flowName=GlifWebSignIn&followup=https://aistudio.google.com/api-keys&ifkv=AWa2Pat5Km_EtRNM7tfUAqH7yieGXxFosbl3cfEwNk6z3Ai1iwwbPbvnaMeMopj-Y9b-sIydJXFkVw
+  - contentinfo [ref=e36]:
+    - combobox [ref=e39] [cursor=pointer]:
+      - option "繁體中文"
+      - option "简体中文" [selected]
+      - option "日本語"
+      - option "中文（香港）"
+      - option "Afrikaans"
+      - option "azərbaycan"
+      - option "bosanski"
+      - option "català"
+      - option "Čeština"
+      - option "Cymraeg"
+      - option "Dansk"
+      - option "Deutsch"
+      - option "eesti"
+      - option "English (United Kingdom)"
+      - option "English (United States)"
+      - option "Español (España)"
+      - option "Español (Latinoamérica)"
+      - option "euskara"
+      - option "Filipino"
+      - option "Français (Canada)"
+      - option "Français (France)"
+      - option "Gaeilge"
+      - option "galego"
+      - option "Hrvatski"
+      - option "Indonesia"
+      - option "isiZulu"
+      - option "íslenska"
+      - option "Italiano"
+      - option "Kiswahili"
+      - option "latviešu"
+      - option "lietuvių"
+      - option "magyar"
+      - option "Melayu"
+      - option "Nederlands"
+      - option "norsk"
+      - option "o‘zbek"
+      - option "polski"
+      - option "Português (Brasil)"
+      - option "Português (Portugal)"
+      - option "română"
+      - option "shqip"
+      - option "Slovenčina"
+      - option "slovenščina"
+      - option "srpski (latinica)"
+      - option "Suomi"
+      - option "Svenska"
+      - option "Tiếng Việt"
+      - option "Türkçe"
+      - option "Ελληνικά"
+      - option "беларуская"
+      - option "български"
+      - option "кыргызча"
+      - option "қазақ тілі"
+      - option "македонски"
+      - option "монгол"
+      - option "Русский"
+      - option "српски (ћирилица)"
+      - option "Українська"
+      - option "ქართული"
+      - option "հայերեն"
+      - option "‫עברית‬‎"
+      - option "‫اردو‬‎"
+      - option "‫العربية‬‎"
+      - option "‫فارسی‬‎"
+      - option "አማርኛ"
+      - option "नेपाली"
+      - option "मराठी"
+      - option "हिन्दी"
+      - option "অসমীয়া"
+      - option "বাংলা"
+      - option "ਪੰਜਾਬੀ"
+      - option "ગુજરાતી"
+      - option "ଓଡ଼ିଆ"
+      - option "தமிழ்"
+      - option "తెలుగు"
+      - option "ಕನ್ನಡ"
+      - option "മലയാളം"
+      - option "සිංහල"
+      - option "ไทย"
+      - option "ລາວ"
+      - option "မြန်မာ"
+      - option "ខ្មែរ"
+      - option "한국어"
+    - list [ref=e40]:
+      - listitem [ref=e41]:
+        - link "帮助" [ref=e42] [cursor=pointer]:
+          - /url: https://support.google.com/accounts?hl=zh-CN&p=account_iph
+      - listitem [ref=e43]:
+        - link "隐私权" [ref=e44] [cursor=pointer]:
+          - /url: https://accounts.google.com/TOS?loc=SG&hl=zh-CN&privacy=true
+      - listitem [ref=e45]:
+        - link "条款" [ref=e46] [cursor=pointer]:
+          - /url: https://accounts.google.com/TOS?loc=SG&hl=zh-CN

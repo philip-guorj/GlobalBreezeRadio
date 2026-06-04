@@ -126,6 +126,19 @@
         console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
         currentLanguage = 'favorites';
 
+        // 销毁虚拟滚动，避免覆盖 displayFavoritesList 渲染的内容
+        if (typeof window._destroyVirtualScroll === 'function') {
+            window._destroyVirtualScroll();
+        }
+
+        // 确保 wrapper 被完全移除（防止 _destroyVirtualScroll 遗漏）
+        var wrapper = document.getElementById('virtualScrollWrapper');
+        var listEl = document.getElementById('stationList');
+        if (wrapper && listEl && wrapper.parentNode) {
+            wrapper.parentNode.insertBefore(listEl, wrapper);
+            wrapper.remove();
+        }
+
         // 更新筛选按钮 active 状态
         document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
         if (btn) btn.classList.add('active');
@@ -149,6 +162,7 @@
         });
     }
     function displayFavoritesList() {
+        console.log('[displayFavoritesList] favorites.length =', favorites.length, 'favorites =', JSON.stringify(favorites.map(f => ({name: f.name, url: f.url, url_resolved: f.url_resolved}))));
         // 先用 stations 数据补全收藏，防止 stations 加载后未同步
         if (typeof enrichFavorites === 'function') {
             try { enrichFavorites(); } catch(e) { console.warn('[displayFavoritesList] enrichFavorites 失败:', e); }
@@ -181,6 +195,9 @@
         }).join('');
 
         listEl.innerHTML = html;
+        // 清除虚拟滚动残留的 padding
+        listEl.style.paddingTop = '';
+        listEl.style.paddingBottom = '';
         window.updateHeaderPlaceholder();
     }
     window.displayFavoritesList = displayFavoritesList;

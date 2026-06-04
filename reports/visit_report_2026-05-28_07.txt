@@ -1,0 +1,109 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-28 01:06 ~ 2026-05-28 07:06
+  生成时间: 07:06:35
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 7
+    总会话数:   10
+    总请求数:   201
+
+  #1  🌐 浏览器  127.0.0.1
+  ────────────────────────────────────────────────────────
+    时间: 03:03:50 ~ 03:33:41  (29.9 分钟)
+    请求: 2 次
+      ⏱ +00:00  /icy/kangimmel_mp3
+    UA: Lavf/58.76.100
+
+  #2  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 06:01:45 ~ 06:23:39  (21.9 分钟)
+    请求: 46 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /api/v1/stations/top100
+      ⏱ +00:05  /proxy/health
+      ⏱ +00:13  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:15  /proxy/audio (音频流)
+      ⏱ +21:50  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +21:54  /api/v1/checkin
+    UA: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #3  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 01:06:38 ~ 01:17:13  (10.6 分钟)
+    请求: 132 次
+      ⏱ +00:00  /proxy/audio (音频流)
+      ⏱ +04:21  /api/v1/stations/top100
+      ⏱ +04:21  /proxy/health
+      ⏱ +04:21  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +05:36  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +09:33  /api/v1/checkin
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #4  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 06:57:20 ~ 07:05:13  (7.9 分钟)
+    请求: 7 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:00  /api/v1/checkin
+      ⏱ +07:34  /api/v1/ai/search
+      ⏱ +07:47  /api/v1/stations (keyword=%E4%B8%AD%E4%B8%9C&limit=50&offset=0&sort=clickcount)
+    UA: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #5  🌐 浏览器  23.27.145.47
+  ────────────────────────────────────────────────────────
+    📍 San Jose, California, United States
+    时间: 04:13:44 ~ 04:14:01  (0.3 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:16  /api/v1/stations/top100
+      ⏱ +00:17  /proxy/health
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #6  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 06:52:06 ~ 06:52:19  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #7  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 01:59:00 ~ 01:59:03  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #8  💻 Windows  23.27.145.251
+  ────────────────────────────────────────────────────────
+    📍 San Jose, California, United States
+    时间: 04:09:10 ~ 04:09:13  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:03  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #9  💻 Windows  34.95.196.154
+  ────────────────────────────────────────────────────────
+    📍 Sao Paulo, São Paulo, Brazil
+    时间: 05:58:46 ~ 05:58:48  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHT
+
+  #10  🤖 扫描器  68.183.71.68
+  ────────────────────────────────────────────────────────
+    📍 Frankfurt am Main, Hesse, Germany
+    时间: 01:19:14 ~ 01:19:15  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /solr/admin/info/system
+      ⏱ +00:01  /solr/admin/cores?action=STATUS&wt=json
+    UA: Go-http-client/1.1

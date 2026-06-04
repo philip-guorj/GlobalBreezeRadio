@@ -1,0 +1,362 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  域名: breezeradio.com.cn + stattools.com.cn
+  时间窗口: 2026-05-30 14:17 ~ 2026-05-30 20:17
+  生成时间: 20:17:07
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 11
+    总会话数:   13
+    总请求数:   1727
+
+  🔍 热门搜索词
+  ────────────────────────────────────────────────────────
+    共 6 个不同搜索词，12 次搜索
+    news                 ×  6  ████████████████████████░░░░░░
+    english+news         ×  2  ████████░░░░░░░░░░░░░░░░░░░░░░
+    ne                   ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    news+e               ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    news+english         ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+    news+in+english      ×  1  ████░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+  #1  💻 Windows  117.128.36.38  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 14:29:34 ~ 18:53:17  (263.7 分钟)
+    请求: 1452 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:08  /api/v1/stations/top100
+      ⏱ +00:53  /proxy/audio (音频流)
+      ⏱ +00:59  /api/v1/ai/describe
+      ⏱ +02:08  /api/v1/stations (limit=100&offset=0&language=japanese)
+      ⏱ +64:05  /api/v1/checkin
+      ⏱ +97:21  /api/v1/stations (limit=100&offset=100&language=chinese)
+      ⏱ +161:29  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +198:15  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +198:27  /api/v1/stations (limit=100&offset=200&language=english)
+      ⏱ +199:04  /api/v1/auth/login
+      ⏱ +199:05  /api/v2/me/favorites/sync
+      ⏱ +199:06  /api/v2/me/favorites
+      ⏱ +221:23  /api/v2/me/history
+      ⏱ +248:14  /_stcore/host-config
+      ⏱ +248:14  /_stcore/health
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  💻 Windows  117.128.37.146
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 18:55:24 ~ 19:45:11  (49.8 分钟)
+    请求: 11 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +04:11  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +40:15  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +49:46  /_stcore/health
+      ⏱ +49:47  /_stcore/host-config
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #3  💻 Windows  223.70.251.30
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 19:38:15 ~ 20:17:07  (38.9 分钟)
+    请求: 56 次
+      ⏱ +00:00  /
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:26  /api/v1/stations/top100
+      ⏱ +09:27  /_stcore/health
+      ⏱ +09:27  /_stcore/host-config
+      ⏱ +37:37  /proxy/audio (音频流)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #4  📱 Android  117.128.36.38  📧 philip.guorj@gmail.com  🆔 web-Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 19:43:29 ~ 20:09:16  (25.8 分钟)
+    请求: 7 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +25:03  /
+    UA: Mozilla/5.0 (Linux; Android 12; V2284A Build/V417IR; wv) App
+
+  #5  🌐 浏览器  2.57.122.189
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, The Netherlands
+    时间: 17:27:23 ~ 17:33:41  (6.3 分钟)
+    请求: 157 次
+      ⏱ +00:00  /var/task/vercel%2ejson
+      ⏱ +00:06  /docker/registry/config%2eyml
+      ⏱ +00:09  /vercel%2ejson
+      ⏱ +00:13  /package-updates/perform%2ecgi
+      ⏱ +00:14  /app/%2eenv%2elocal
+      ⏱ +00:15  /app/%2eenv
+      ⏱ +00:18  /%2egit/%63onfig
+      ⏱ +00:18  /%62ackend/%2eenv
+      ⏱ +00:22  /info%2ephp
+      ⏱ +00:26  /config/storage%2eyml
+      ⏱ +00:28  /config/aws%2eyml
+      ⏱ +00:28  /%2ewell-known/jwks%2ejson
+      ⏱ +00:31  /%2es3cfg
+      ⏱ +00:32  /template%2eyaml
+      ⏱ +00:35  /wp-json/wc/v2/payment_gateways
+      ⏱ +00:35  /wp-json/wc/v3/payment_gateways
+      ⏱ +00:36  /_debugbar
+      ⏱ +00:36  /rest/oauth1-credential/auth
+      ⏱ +00:38  /rest/oauth2-credential/auth
+      ⏱ +00:38  /web%2econfig
+      ⏱ +00:42  /rest/workflows
+      ⏱ +00:44  /rest/variables
+      ⏱ +00:46  /software/update%2ecgi
+      ⏱ +00:51  /%2efirebaserc
+      ⏱ +00:54  /stripe/config%2ejson
+      ⏱ +00:54  /src/config/stripe%2ets
+      ⏱ +00:54  /client/stripe%2econfig%2ejs
+      ⏱ +00:59  /webhooks/incoming/stripe%2ejson
+      ⏱ +01:01  /src/config/stripe%2ejs
+      ⏱ +01:06  /plugins/payments/stripe%2ejson
+      ⏱ +01:08  /var/task/serverless%2eyaml
+      ⏱ +01:08  /var/task/serverless%2ejson
+      ⏱ +01:08  /app/serverless%2eyml
+      ⏱ +01:10  /helm/values%2eyaml
+      ⏱ +01:15  /stripe-keys%2ejson
+      ⏱ +01:15  /aws/config/s3%2ejson
+      ⏱ +01:21  /s3%2eyml
+      ⏱ +01:24  /s3%2eyaml
+      ⏱ +01:25  /app/serverless%2eyaml
+      ⏱ +01:26  /s3%2ekey
+      ⏱ +01:26  /s3%2eproperties
+      ⏱ +01:28  /%2eboto
+      ⏱ +01:30  /%2eterraform%2etfstate
+      ⏱ +01:39  /aws/s3/env%2eenv
+      ⏱ +01:45  /%2eenv%2eaws
+      ⏱ +01:47  /aws/ses/smtp%2eenv
+      ⏱ +01:47  /srv/%2eenv
+      ⏱ +01:47  /s3/%2eenv%2ebak
+      ⏱ +01:48  /s3/bucket%2eenv
+      ⏱ +01:49  /%2eenv%2eexample
+      ⏱ +01:52  /%2eenv%2etesting
+      ⏱ +01:52  /%2egit/HEAD
+      ⏱ +01:54  /%2eenv%2eproduction
+      ⏱ +01:55  /%2eenv%2elocal
+      ⏱ +01:55  /stripe%2eenv
+      ⏱ +01:59  /stripe/%2eenv
+      ⏱ +01:59  /%2edocker/secrets%2ejson
+      ⏱ +01:59  /aws/bucket
+      ⏱ +02:01  /aws_s3_bucket
+      ⏱ +02:02  /old/aws_config
+      ⏱ +02:03  /aws/metadata
+      ⏱ +02:10  /root/%2es3cfg
+      ⏱ +02:10  /%2eterraform/credentials%2etfrc%2ejson
+      ⏱ +02:12  /_profiler
+      ⏱ +02:12  /actuator/env
+      ⏱ +02:23  /%2eaws/credentials
+      ⏱ +02:30  /var/www/html/%2eenv
+      ⏱ +02:32  /%2egit-credentials
+      ⏱ +02:33  /%2egit-secret
+      ⏱ +02:34  /root/%2egit-credentials
+      ⏱ +02:37  /wp-config%2ephp
+      ⏱ +02:38  /stripe/webhook_secret%2eenv
+      ⏱ +02:39  /stripe-credentials%2ejson
+      ⏱ +02:39  /root/%2enetrc
+      ⏱ +02:42  /aws/s3/credentials
+      ⏱ +02:42  /s3/credentials
+      ⏱ +02:43  /api/v1/secrets
+      ⏱ +02:44  /_profiler/phpinfo
+      ⏱ +02:44  /rest/credentials-for-node
+      ⏱ +02:45  /api/credentials
+      ⏱ +02:47  /api/v1/namespaces/default/secrets
+      ⏱ +02:47  /v1.24/secrets
+      ⏱ +02:48  /root/%2egitconfig
+      ⏱ +02:54  /.git/config
+      ⏱ +03:00  /api/.env
+      ⏱ +03:02  /api/v2/.env
+      ⏱ +03:09  /api/.environment
+      ⏱ +03:13  /config/env
+      ⏱ +03:23  /backup/env
+      ⏱ +03:31  /api/config/.env
+      ⏱ +03:35  /api/core/.env
+      ⏱ +03:35  /api/beta/.env
+      ⏱ +03:36  /api/dev/.env
+      ⏱ +04:18  /_profiler/info
+      ⏱ +04:24  /wp-json/gravitysmtp/v1/connector/mailgun
+      ⏱ +04:36  /actions/assets/generate-transform
+      ⏱ +04:42  /api/v1/variables
+      ⏱ +04:44  /api/v1/pools
+      ⏱ +04:46  /airflow/api/v1/config
+      ⏱ +04:47  /airflow/api/v1/connections
+      ⏱ +04:47  /api/v1/configmaps
+      ⏱ +04:50  /api/v1/namespaces/kubernetes-dashboard
+      ⏱ +04:51  /api/v1/pods
+      ⏱ +04:52  /api/v1/namespaces/kube-system/secrets
+      ⏱ +04:53  /rest/credentials
+      ⏱ +04:54  /rest/owner-setup
+      ⏱ +04:55  /rest/login
+      ⏱ +04:55  /api/w/default/jobs_u/get_log_file/..%2f..%2f..%2f
+      ⏱ +04:56  /rest/users
+      ⏱ +04:57  /api/w/default/scripts/list
+      ⏱ +05:03  /api/w/admins/variables/list
+      ⏱ +05:07  /api/v4/projects/2/variables
+      ⏱ +05:07  /api/v4/projects/1/triggers
+      ⏱ +05:09  /api/v4/projects/3/triggers
+      ⏱ +05:09  /api/v4/admin/ci/variables
+      ⏱ +05:09  /api/v4/admin/runners
+      ⏱ +05:09  /rest/settings
+      ⏱ +05:15  /api/v4/projects
+      ⏱ +05:18  /api/v4/version
+      ⏱ +05:18  /api/v4/hooks
+      ⏱ +05:19  /api/v4/deploy_keys
+      ⏱ +05:19  /api/v4/projects/1/jobs
+      ⏱ +05:20  /api/v4/projects/1/pipelines
+      ⏱ +05:24  /api/endpoints
+      ⏱ +05:24  /api/stacks
+      ⏱ +05:27  /api/registries
+      ⏱ +05:32  /grafana/api/admin/settings
+      ⏱ +05:33  /grafana/api/dashboards/home
+      ⏱ +05:35  /grafana/api/org
+      ⏱ +05:37  /api/v1/repos/search
+      ⏱ +05:41  /api/v1/admin/users
+      ⏱ +05:42  /api/v1/admin/runners
+      ⏱ +05:43  /api/v1/orgs
+      ⏱ +05:44  /api/v1/users/search
+      ⏱ +05:49  /api/v3/repositories
+      ⏱ +05:51  /api/v3/users
+      ⏱ +05:51  /api/v3/gists/public
+      ⏱ +05:57  /info
+      ⏱ +06:00  /prometheus/api/v1/status/config
+      ⏱ +06:03  /alertmanager/api/v2/status
+      ⏱ +06:06  /wp-json/bricks/v1/render_element
+      ⏱ +06:10  /wp-json/elementor/v1
+      ⏱ +06:10  /kafka-ui/api/clusters
+      ⏱ +06:11  /api/overview
+      ⏱ +06:13  /prometheus/api/v1/rules
+      ⏱ +06:13  /harbor/api/v2.0/users
+      ⏱ +06:13  /harbor/api/v2.0/systeminfo
+      ⏱ +06:13  /argocd/api/v1/applications
+      ⏱ +06:13  /argocd/api/v1/clusters
+      ⏱ +06:18  /openai/v1/models
+    UA: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #6  💻 Windows  45.148.10.5
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 18:55:12 ~ 19:00:48  (5.6 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:30  /.git/config
+      ⏱ +00:46  /env
+      ⏱ +01:07  /wp-json/gravitysmtp/v1/tests/mock-data?page=gravitysmtp-settings
+      ⏱ +01:29  /api/.env
+      ⏱ +02:42  /Dockerfile
+      ⏱ +05:36  /Jenkinsfile
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #7  💻 Windows  43.156.131.60
+  ────────────────────────────────────────────────────────
+    📍 Singapore, North West, Singapore
+    时间: 14:17:17 ~ 14:22:35  (5.3 分钟)
+    请求: 3 次
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +02:28  /api/v1/ai/describe
+      ⏱ +05:18  /proxy/audio (音频流)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #8  📱 iOS  129.211.167.182
+  ────────────────────────────────────────────────────────
+    📍 Nanjing, Jiangsu, China
+    时间: 17:01:33 ~ 17:04:03  (2.5 分钟)
+    请求: 9 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /_stcore/health
+      ⏱ +00:04  /_stcore/host-config
+    UA: Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) Apple
+
+  #9  💻 Windows  223.70.251.30
+  ────────────────────────────────────────────────────────
+    📍 Beijing, Beijing, China
+    时间: 19:06:16 ~ 19:07:20  (1.1 分钟)
+    请求: 15 次
+      ⏱ +00:00  /api/v1/stations (keyword=ne&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:01  /api/v1/stations (keyword=news&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:01  /api/v1/stations (keyword=news&limit=50&offset=50&sort=clickcount)
+      ⏱ +00:02  /api/v1/stations (keyword=news&limit=50&offset=100&sort=clickcount)
+      ⏱ +00:04  /api/v1/stations (keyword=news&limit=50&offset=200&sort=clickcount)
+      ⏱ +00:05  /api/v1/stations (keyword=news&limit=50&offset=250&sort=clickcount)
+      ⏱ +00:06  /api/v1/stations (keyword=news&limit=50&offset=300&sort=clickcount)
+      ⏱ +00:34  /api/v1/stations (keyword=news+e&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:35  /api/v1/stations (keyword=news+english&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:44  /api/v1/stations (keyword=news+in+english&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:53  /api/v1/stations (keyword=English+News&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:59  /
+      ⏱ +01:00  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #10  💻 Windows  45.148.10.67
+  ────────────────────────────────────────────────────────
+    📍 Amsterdam, North Holland, Netherlands
+    时间: 18:16:18 ~ 18:16:30  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #11  🌐 浏览器  35.216.144.195
+  ────────────────────────────────────────────────────────
+    📍 Zurich, Zurich, Switzerland
+    时间: 16:39:29 ~ 16:39:38  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:06  /telescope/requests
+      ⏱ +00:08  /.git/config
+      ⏱ +00:09  /server-status
+    UA: abuse.xmco.fr
+
+  #12  💻 Windows  46.101.164.72
+  ────────────────────────────────────────────────────────
+    📍 Frankfurt am Main, Hesse, Germany
+    时间: 15:17:35 ~ 15:17:42  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:07  /api/v1/stations/top100
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #13  🤖 扫描器  49.212.137.14
+  ────────────────────────────────────────────────────────
+    📍 Osaka, Osaka, Japan
+    时间: 16:33:57 ~ 16:33:58  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    UA: Go-http-client/1.1
+============================================================
+  🧹 服务器磁盘清理报告
+============================================================
+  清理前磁盘使用率: 84%
+  ✅ apt 缓存已清理
+  ✅ systemd 日志已清理 (保留3天)
+  ✅ /tmp 临时文件已清理
+  ✅ 旧日志文件已清理 (>3天)
+  ✅ Docker 悬空镜像/已停止容器已清理
+  清理后磁盘使用率: 84%
+  大目录占用:
+    839M	/var/log
+    69M	/home/ubuntu/radio-pwa-backups
+    972K	/tmp
+    4.0K	/var/lib/docker
+============================================================
+
+============================================================
+  📡 测量进度报告
+============================================================
+  🔊 响度测量
+  ────────────────────────────────────────────────────────
+    已测量:  20040 / 44937  (44%)
+    LUFS:    avg=-16.1  min=-49.900001525878906  max=-2.799999952316284
+    后台无活跃测量任务
+
+  📡 连通性 & 延迟
+  ────────────────────────────────────────────────────────
+    在线率:  41558 / 44937 (92%)
+    延迟:    avg=1153ms  min=3ms  max=302559ms
+    无延迟:  3379 个
+    1h内检测: 0 个
+============================================================

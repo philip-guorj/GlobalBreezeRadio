@@ -1,0 +1,40 @@
+============================================================
+  寰宇听风 · 6小时访问报告
+  时间窗口: 2026-05-28 19:24 ~ 2026-05-29 01:24
+  生成时间: 01:24:53
+============================================================
+
+  📊 时段概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 2
+    总会话数:   2
+    总请求数:   327
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    📍 Jinrongjie, Beijing, China
+    时间: 00:00:37 ~ 01:24:42  (84.1 分钟)
+    请求: 323 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:47  /api/v1/checkin
+      ⏱ +02:02  /proxy/audio (音频流)
+      ⏱ +03:49  /api/v1/stations/top100
+      ⏱ +04:50  /api/v1/auth/logout
+      ⏱ +04:54  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +05:15  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +05:19  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +10:08  /api/v1/auth/login
+      ⏱ +10:09  /api/v2/me/favorites/sync
+      ⏱ +10:09  /api/v2/me/favorites
+      ⏱ +34:06  /
+      ⏱ +52:17  /api/v1/stations (limit=100&offset=200&language=english)
+    UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  🤖 扫描器  43.156.131.60
+  ────────────────────────────────────────────────────────
+    📍 Singapore, North West, Singapore
+    时间: 00:36:03 ~ 00:51:28  (15.4 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +15:24  /health
+    UA: curl/7.81.0
