@@ -22,7 +22,13 @@
 
     // 滚动到顶部
     function scrollToTop() {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // 优先滚动虚拟滚动容器（如果存在）
+        var vsWrapper = document.getElementById('virtualScrollWrapper');
+        if (vsWrapper) {
+            vsWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
 
         // 视觉反馈：图标轻微动画
         var icon = document.getElementById('playIcon');

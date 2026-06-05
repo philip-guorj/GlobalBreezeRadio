@@ -10,10 +10,15 @@ import json
 import logging
 import re
 import uuid
+import hashlib
+import string
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 from urllib.parse import urlparse
+
+# 短链接存储 {short_code: {url, created_at, clicks}}
+short_url_store = {}
 
 import httpx
 import psycopg2
@@ -53,6 +58,77 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ============================================================
+# 短链接服务
+# ============================================================
+
+BASE62 = string.ascii_lowercase + string.ascii_uppercase + string.digits
+SHORT_URL_PREFIX = 'https://breezeradio.com.cn/s/'
+
+def _to_base62(num):
+    """将数字编码为 Base62 字符串"""
+    if num == 0:
+        return BASE62[0]
+    result = []
+    while num > 0:
+        result.append(BASE62[num % 62])
+        num //= 62
+    return ''.join(reversed(result))
+
+def _get_or_create_short_code(url):
+    """获取或创建短链接码"""
+    # 检查是否已存在
+    for code, data in short_url_store.items():
+        if data['url'] == url:
+            return code
+    
+    # 生成新短码
+    hash_obj = hashlib.sha256(url.encode('utf-8'))
+    hash_int = int(hash_obj.hexdigest()[:8], 16)
+    short_code = _to_base62(hash_int)
+    
+    # 处理碰撞
+    attempts = 0
+    while short_code in short_url_store and attempts < 100:
+        short_code = _to_base62(int(datetime.now().timestamp() * 1000) % (len(BASE62) ** 8))
+        attempts += 1
+    
+    short_url_store[short_code] = {
+        'url': url,
+        'created_at': datetime.now().isoformat(),
+        'clicks': 0
+    }
+    
+    return short_code
+
+class ShortUrlRequest(BaseModel):
+    url: str
+
+@app.post("/api/shorten")
+def shorten_url(req: ShortUrlRequest):
+    """创建短链接"""
+    if not req.url:
+        raise HTTPException(status_code=400, detail='Missing url parameter')
+    
+    short_code = _get_or_create_short_code(req.url)
+    short_url = SHORT_URL_PREFIX + short_code
+    
+    return JSONResponse({
+        'short_url': short_url,
+        'short_code': short_code,
+        'original_url': req.url
+    })
+
+@app.get("/s/{short_code}")
+def redirect_short_url(short_code: str, request: Request):
+    """重定向到原始 URL"""
+    if short_code in short_url_store:
+        data = short_url_store[short_code]
+        data['clicks'] += 1
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url=data['url'])
+    raise HTTPException(status_code=404, detail='Short URL not found')
 
 
 # ============================================================

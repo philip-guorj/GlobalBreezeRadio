@@ -156,6 +156,49 @@
             // stations 加载完成后，补全旧收藏数据
             if (typeof enrichFavorites === 'function') enrichFavorites();
         });
+        
+        // 检查 URL 参数（分享链接打开时自动播放）
+        _checkShareUrlParams();
+    }
+    
+    /**
+     * 检查 URL 参数，如果是分享链接则自动播放
+     */
+    function _checkShareUrlParams() {
+        try {
+            var params = new URLSearchParams(location.search);
+            var shareUuid = params.get('uuid');
+            var shareUrl = params.get('url');
+            var shareName = params.get('name');
+            var shareFavicon = params.get('favicon');
+            
+            if (!shareUuid && !shareUrl) return;
+            
+            console.log('[Share] 检测到分享链接参数:', { uuid: shareUuid, name: shareName });
+            
+            // 先尝试 ID 匹配
+            if (shareUuid && stations && stations.length > 0) {
+                for (var i = 0; i < stations.length; i++) {
+                    var sUuid = stations[i].station_uuid || stations[i].stationuuid || stations[i].id || '';
+                    if (sUuid === shareUuid) {
+                        console.log('[Share] ID 匹配成功: ' + stations[i].name);
+                        if (typeof playStation === 'function') playStation(i);
+                        return;
+                    }
+                }
+            }
+            
+            // 直接播放
+            if (shareUrl && typeof window.playDirectUrl === 'function') {
+                console.log('[Share] URL 直连播放: ' + (shareName || shareUrl));
+                window.playDirectUrl(shareUrl, shareName || '电台', shareFavicon || '', shareUuid || '');
+                return;
+            }
+            
+            console.log('[Share] 无法播放：未找到匹配电台');
+        } catch(e) {
+            console.warn('[Share] 检查分享链接参数失败:', e);
+        }
     }
 
     function getBackupStations() {
@@ -1374,7 +1417,7 @@
 
     /**
      * 分享当前正在播放的电台
-     * 生成分享链接，自动复制到剪贴板，提示用户去聊天粘贴
+     * 生成短链接，直接复制到剪贴板
      */
     window.shareCurrentStation = function() {
         var station = null;
@@ -1393,19 +1436,262 @@
         var streamUrl = station.url_resolved || station.url || '';
         var favicon = station.favicon || '';
 
-        // 构建分享 URL（含备用参数）
+        // 构建原始分享 URL
         var params = new URLSearchParams();
         if (uuid) params.set('uuid', uuid);
         if (streamUrl) params.set('url', streamUrl);
         if (stationName) params.set('name', stationName);
         if (favicon) params.set('favicon', favicon);
 
-        var shareUrl = 'https://breezeradio.com.cn/live/' + (uuid || 'unknown');
-        shareUrl += '?' + params.toString();
+        var originalUrl = 'https://breezeradio.com.cn/live/' + (uuid || 'unknown');
+        if (params.toString()) {
+            originalUrl += '?' + params.toString();
+        }
 
-        // 复制到剪贴板
-        _copyToClipboard(shareUrl);
+        // 生成短链接
+        _getShortUrl(originalUrl, function(shortUrl) {
+            // 构建分享文本：文字 + 电台名称 + 短链接
+            var shareText = 'Share a great station with you: ' + stationName + '\n' + shortUrl;
+            
+            // 直接复制到剪贴板
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(shareText).then(function() {
+                    if (window.showToast) {
+                        window.showToast('分享链接已复制', 'info', 2000);
+                    }
+                }).catch(function() {
+                    // 降级方案
+                    _copyToClipboard(shareText);
+                    if (window.showToast) window.showToast('分享链接已复制', 'info', 2000);
+                });
+            } else {
+                _copyToClipboard(shareText);
+                if (window.showToast) window.showToast('分享链接已复制', 'info', 2000);
+            }
+        });
     };
+
+    /**
+     * 获取短链接
+     */
+    function _getShortUrl(originalUrl, callback) {
+        // 优先使用后端 API
+        fetch('/api/shorten', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: originalUrl })
+        })
+        .then(function(response) { return response.json(); })
+        .then(function(data) {
+            callback(data.short_url);
+        })
+        .catch(function() {
+            // 如果后端 API 失败，使用前端 Base62 编码缩短
+            var shortUrl = _encodeShortUrl(originalUrl);
+            callback(shortUrl);
+        });
+    }
+
+    /**
+     * 前端 Base62 编码缩短 URL（降级方案）
+     */
+    function _encodeShortUrl(url) {
+        // 使用 SHA256 生成短码
+        var encoder = new TextEncoder();
+        var data = encoder.encode(url);
+        
+        // 使用 Web Crypto API 计算 SHA256
+        return crypto.subtle.digest('SHA-256', data).then(function(hashBuffer) {
+            var hashArray = new Uint8Array(hashBuffer);
+            // 取前 6 字节，转为 Base62
+            var hashInt = parseInt(hashArray.slice(0, 6).toString(), ',');
+            var base62 = _toBase62(hashInt);
+            
+            // 生成短链接（使用域名 + 短码）
+            return 'https://breezeradio.com.cn/s/' + base62;
+        });
+    }
+
+    function _toBase62(num) {
+        var BASE62 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        if (num === 0) return BASE62[0];
+        var result = [];
+        while (num > 0) {
+            result.push(BASE62[num % 62]);
+            num = Math.floor(num / 62);
+        }
+        return result.reverse().join('');
+    }
+
+    /**
+     * 显示社交分享选择器
+     */
+    function _showShareDialog(shortUrl, stationName) {
+        // 创建分享弹窗
+        var overlay = document.createElement('div');
+        overlay.className = 'share-overlay';
+        overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:10000;display:flex;align-items:flex-end;justify-content:center;';
+        overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+
+        var dialog = document.createElement('div');
+        dialog.style.cssText = 'background:#fff;border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;max-height:70vh;overflow-y:auto;';
+
+        var title = document.createElement('h3');
+        title.textContent = '分享 ' + (stationName || '电台');
+        title.style.cssText = 'margin:0 0 16px 0;font-size:18px;color:#333;';
+        dialog.appendChild(title);
+
+        // 短链接展示
+        var linkBox = document.createElement('div');
+        linkBox.style.cssText = 'display:flex;gap:8px;margin-bottom:16px;';
+
+        var linkInput = document.createElement('input');
+        linkInput.value = shortUrl;
+        linkInput.style.cssText = 'flex:1;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:14px;';
+        linkInput.readOnly = true;
+        linkBox.appendChild(linkInput);
+
+        var copyBtn = document.createElement('button');
+        copyBtn.textContent = '复制';
+        copyBtn.style.cssText = 'padding:10px 16px;background:#007AFF;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;';
+        copyBtn.onclick = function() {
+            navigator.clipboard.writeText(shortUrl).then(function() {
+                copyBtn.textContent = '✓ 已复制';
+                setTimeout(function() { copyBtn.textContent = '复制'; }, 2000);
+            });
+        };
+        linkBox.appendChild(copyBtn);
+        dialog.appendChild(linkBox);
+
+        // 社交分享按钮区域
+        var sectionTitle = document.createElement('div');
+        sectionTitle.textContent = '分享到';
+        sectionTitle.style.cssText = 'font-size:14px;color:#666;margin-bottom:12px;';
+        dialog.appendChild(sectionTitle);
+
+        var shareButtons = document.createElement('div');
+        shareButtons.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:12px;';
+
+        // 微信
+        var wechatBtn = _createShareBtn('💬', '微信', function() {
+            _shareToWeChat(shortUrl);
+        });
+        shareButtons.appendChild(wechatBtn);
+
+        // 微信收藏
+        var collectBtn = _createShareBtn('⭐', '收藏', function() {
+            _shareToWeChat(shortUrl);
+        });
+        shareButtons.appendChild(collectBtn);
+
+        // QQ
+        var qqBtn = _createShareBtn('🐧', 'QQ', function() {
+            _shareToQQ(shortUrl);
+        });
+        shareButtons.appendChild(qqBtn);
+
+        // 微博
+        var weiboBtn = _createShareBtn('🔴', '微博', function() {
+            _shareToWeibo(shortUrl, stationName);
+        });
+        shareButtons.appendChild(weiboBtn);
+
+        // 浏览器分享（Web Share API）
+        var browserBtn = _createShareBtn('🔗', '更多', function() {
+            _nativeShare(shortUrl, stationName);
+        });
+        shareButtons.appendChild(browserBtn);
+
+        // 复制链接
+        var linkBtn = _createShareBtn('📋', '链接', function() {
+            navigator.clipboard.writeText(shortUrl).then(function() {
+                if (window.showToast) window.showToast('链接已复制', 'info', 2000);
+                overlay.remove();
+            });
+        });
+        shareButtons.appendChild(linkBtn);
+
+        // 短信
+        var smsBtn = _createShareBtn('📱', '短信', function() {
+            window.open('sms:?body=' + encodeURIComponent(shortUrl));
+        });
+        shareButtons.appendChild(smsBtn);
+
+        // 邮件
+        var emailBtn = _createShareBtn('📧', '邮件', function() {
+            window.open('mailto:?subject=' + encodeURIComponent('分享电台：' + (stationName || '')) + '&body=' + encodeURIComponent(shortUrl));
+        });
+        shareButtons.appendChild(emailBtn);
+
+        dialog.appendChild(shareButtons);
+
+        // 关闭按钮
+        var closeBtn = document.createElement('button');
+        closeBtn.textContent = '取消';
+        closeBtn.style.cssText = 'width:100%;margin-top:16px;padding:12px;background:#f5f5f5;color:#666;border:none;border-radius:8px;font-size:16px;cursor:pointer;';
+        closeBtn.onclick = function() { overlay.remove(); };
+        dialog.appendChild(closeBtn);
+
+        overlay.appendChild(dialog);
+        document.body.appendChild(overlay);
+    }
+
+    function _createShareBtn(icon, label, onclick) {
+        var btn = document.createElement('button');
+        btn.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;border:1px solid #eee;border-radius:8px;background:#fff;cursor:pointer;font-size:12px;color:#666;';
+        btn.innerHTML = '<span style="font-size:24px;">' + icon + '</span>' + label;
+        btn.onclick = onclick;
+        return btn;
+    }
+
+    /**
+     * 分享到微信（复制链接提示扫码）
+     */
+    function _shareToWeChat(shortUrl) {
+        // 尝试使用 Web Share API
+        if (navigator.share) {
+            navigator.share({ title: '分享电台', url: shortUrl }).catch(function() {});
+        } else {
+            // 复制链接，提示用户在微信中粘贴
+            navigator.clipboard.writeText(shortUrl).then(function() {
+                if (window.showToast) window.showToast('已复制，打开微信粘贴分享', 'info', 3000);
+                document.querySelector('.share-overlay')?.remove();
+            });
+        }
+    }
+
+    /**
+     * 分享到 QQ
+     */
+    function _shareToQQ(shortUrl) {
+        var qqUrl = 'https://connect.qq.com/widget/shareqq/index.html?url=' + encodeURIComponent(shortUrl) + '&title=' + encodeURIComponent('分享电台');
+        window.open(qqUrl, '_blank', 'width=600,height=400');
+    }
+
+    /**
+     * 分享到微博
+     */
+    function _shareToWeibo(shortUrl, stationName) {
+        var weiboUrl = 'https://service.weibo.com/share/share.php?url=' + encodeURIComponent(shortUrl) + '&title=' + encodeURIComponent(stationName || '分享电台');
+        window.open(weiboUrl, '_blank', 'width=600,height=400');
+    }
+
+    /**
+     * 使用原生分享（Web Share API）
+     */
+    function _nativeShare(shortUrl, stationName) {
+        if (navigator.share) {
+            navigator.share({
+                title: stationName || '分享电台',
+                url: shortUrl
+            }).catch(function() {});
+        } else {
+            // 不支持 Web Share API，降级为复制链接
+            navigator.clipboard.writeText(shortUrl).then(function() {
+                if (window.showToast) window.showToast('已复制链接', 'info', 2000);
+            });
+        }
+    }
 
     function _copyToClipboard(text) {
         if (navigator.clipboard && navigator.clipboard.writeText) {

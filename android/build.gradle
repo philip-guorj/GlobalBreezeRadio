@@ -14,7 +14,7 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.1'
+        classpath 'com.android.tools.build:gradle:8.5.0'
         classpath 'com.google.gms:google-services:4.4.0'
         // Force older bcprov to avoid Java 21 class file error
         classpath 'org.bouncycastle:bcprov-jdk18on:1.76'

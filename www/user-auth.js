@@ -431,6 +431,38 @@
      */
     function _triggerAutoPlay(mode) {
         try {
+            // 优先检查 URL 参数（分享链接打开）
+            try {
+                var params = new URLSearchParams(location.search);
+                var shareUuid = params.get('uuid');
+                var shareUrl = params.get('url');
+                var shareName = params.get('name');
+                var shareFavicon = params.get('favicon');
+                
+                if (shareUuid || shareUrl) {
+                    console.log('[AutoPlay] 检测到分享链接参数，优先处理');
+                    // 如果 stations 已加载，先尝试 ID 匹配
+                    if (shareUuid && typeof playStation === 'function' && stations && stations.length > 0) {
+                        for (var i = 0; i < stations.length; i++) {
+                            var sUuid = stations[i].station_uuid || stations[i].stationuuid || stations[i].id || '';
+                            if (sUuid === shareUuid) {
+                                console.log('[AutoPlay] 分享链接 ID 匹配: ' + stations[i].name);
+                                playStation(i);
+                                return;
+                            }
+                        }
+                    }
+                    // 直接播放（不依赖 stations）
+                    if (shareUrl && typeof window.playDirectUrl === 'function') {
+                        console.log('[AutoPlay] 分享链接 URL 直连: ' + (shareName || shareUrl));
+                        window.playDirectUrl(shareUrl, shareName || '电台', shareFavicon || '', shareUuid || '');
+                        return;
+                    }
+                }
+            } catch(e) {
+                console.warn('[AutoPlay] 检查分享链接参数失败:', e);
+            }
+            
             if (typeof window.isAutoPlayEnabled === 'function' && !window.isAutoPlayEnabled()) return;
             if (typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0) return;
             if (typeof stations === 'undefined' || !stations || stations.length === 0) return;
@@ -520,6 +552,12 @@
         window.closeLogin();
         // 非登录用户：按浏览器语言筛选并自动播放
         setTimeout(function() { _autoFilterByLocale(false); }, 300);
+        // 额外检查：如果是分享链接打开，跳过登录后立即自动播放
+        setTimeout(function() {
+            if (typeof window._checkShareUrlParams === 'function') {
+                window._checkShareUrlParams();
+            }
+        }, 800);
     };
     window.logout = function() {
         // 立即清除所有遮罩，防止设置面板残留

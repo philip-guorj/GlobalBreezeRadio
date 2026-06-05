@@ -2871,7 +2871,12 @@
 
             // 双击顶部固定区域回到顶部
             document.getElementById('stickyHeader').addEventListener('dblclick', function() {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                var vsWrapper = document.getElementById('virtualScrollWrapper');
+                if (vsWrapper) {
+                    vsWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
             });
             
             loadInvalidStations();

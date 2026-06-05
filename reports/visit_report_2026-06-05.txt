@@ -1,0 +1,210 @@
+============================================================
+  寰宇听风 · 用户访问日报
+  日期: 2026-06-05
+  生成时间: 06:27:58
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     46261
+      ├ 活跃:     1
+      └ 不活跃:   46260
+
+  📈 今日数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          20
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       1061
+    新做响度测量:       4741
+    活跃用户:           2
+    收听记录:           4 条, 合计 0.2 小时
+    新增收藏:           25
+      ⭐ 06:23  Positively Spa -om  (by Philip)
+      ⭐ 06:23  Positively Meditation -om  (by Philip)
+      ⭐ 06:23  AsiaFM亚洲音乐台  (by Philip)
+      ⭐ 06:23  MyNoise Space Odyssey  (by Philip)
+      ⭐ 06:23  101 SMOOTH JAZZ  (by Philip)
+      ⭐ 06:23  Radio Populair - Soft radio  (by Philip)
+      ⭐ 06:23  Radio Paradise Main Mix (EU) 320k A...  (by Philip)
+      ⭐ 06:23  BBC Radio 4 (128k)  (by Philip)
+      ⭐ 06:23  环球资讯  (by Philip)
+      ⭐ 06:23  凤凰卫视资讯台  (by Philip)
+      ⭐ 06:23  Fox News Radio  (by Philip)
+      ⭐ 06:23  Bloomberg Radio Boston  (by Philip)
+      ⭐ 06:23  NPR 24 Hour Program Stream  (by Philip)
+      ⭐ 06:23  天籁之音 - Hi-Fi Radio  (by Philip)
+      ⭐ 06:23  CNR-2 经济之声  (by Philip)
+      ... 还有 10 条收藏记录
+
+  🔥 今日最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  Positively Meditation -om  (6.4 分钟)
+    #2  Positively Spa -om  (4.1 分钟)
+    #3  国际新闻  (1.0 分钟)
+
+============================================================
+
+  📊 今日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 16
+    总会话数:   18
+    总请求数:   136
+
+  #1  💻 Windows  167.71.200.156
+  ────────────────────────────────────────────────────────
+    时间: 11:08:22 ~ 11:37:34  (29.2 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    时间: 08:00:20 ~ 08:13:20  (13.0 分钟)
+    请求: 36 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /proxy/audio (音频流)
+      ⏱ +03:36  /api/v2/me/history
+      ⏱ +03:36  /api/v2/me/favorites/sync
+      ⏱ +03:36  /auth/logout
+      ⏱ +03:42  /auth/login
+      ⏱ +03:42  /api/v2/me/favorites
+      ⏱ +03:44  /api/v2/me/history/top-stations
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #3  📱 Android  64.233.172.234
+  ────────────────────────────────────────────────────────
+    时间: 08:08:48 ~ 08:20:38  (11.8 分钟)
+    请求: 11 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:22  /api/v1/stations/top100
+      ⏱ +07:19  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +10:20  /auth/login
+      ⏱ +10:24  /api/v1/checkin
+      ⏱ +11:49  /proxy/audio (音频流)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; OnePlus8Pro Build/QKR1.1
+
+  #4  📱 Android  64.233.172.233
+  ────────────────────────────────────────────────────────
+    时间: 08:08:49 ~ 08:19:10  (10.3 分钟)
+    请求: 9 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:22  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +07:17  /api/v1/stations/top100
+      ⏱ +10:20  /auth/login
+      ⏱ +10:21  /api/v2/me/favorites/sync
+    浏览器: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #5  📱 Android  64.233.172.235
+  ────────────────────────────────────────────────────────
+    时间: 08:10:40 ~ 08:20:39  (10.0 分钟)
+    请求: 8 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:22  /api/v1/stations/top100
+      ⏱ +08:30  /api/v2/me/favorites/sync
+      ⏱ +09:59  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #6  🌐 浏览器  61.148.74.134
+  ────────────────────────────────────────────────────────
+    时间: 10:00:17 ~ 10:09:25  (9.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0
+
+  #7  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    时间: 14:23:15 ~ 14:27:32  (4.3 分钟)
+    请求: 19 次
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:17  /proxy/health
+      ⏱ +00:17  /api/v1/stations/top100
+      ⏱ +00:18  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:43  /api/v1/checkin
+      ⏱ +01:42  /api/v2/me/history
+      ⏱ +01:44  /proxy/audio (音频流)
+      ⏱ +02:21  /api/v2/me/history/top-stations
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #8  💻 Windows  157.15.40.6
+  ────────────────────────────────────────────────────────
+    时间: 08:40:38 ~ 08:44:09  (3.5 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #9  📱 Android  74.125.210.105
+  ────────────────────────────────────────────────────────
+    时间: 08:11:10 ~ 08:13:45  (2.6 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +02:35  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; OnePlus8Pro Build/QKR1.1
+
+  #10  📱 Android  74.125.210.106
+  ────────────────────────────────────────────────────────
+    时间: 08:11:12 ~ 08:13:41  (2.5 分钟)
+    请求: 2 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +02:29  /api/v1/stations/top100
+    浏览器: Mozilla/5.0 (Linux; Android 11; OnePlus8Pro Build/QKR1.19124
+
+  #11  💻 Windows  44.204.123.103
+  ────────────────────────────────────────────────────────
+    时间: 10:38:32 ~ 10:39:46  (1.2 分钟)
+    请求: 21 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #12  💻 Windows  50.7.158.116
+  ────────────────────────────────────────────────────────
+    时间: 11:34:55 ~ 11:35:48  (0.9 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #13  💻 Windows  85.237.206.10
+  ────────────────────────────────────────────────────────
+    时间: 11:35:45 ~ 11:36:12  (0.5 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #14  📱 Android  119.73.98.212
+  ────────────────────────────────────────────────────────
+    时间: 08:10:06 ~ 08:10:09  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:03  /api/v1/stations/top100
+    浏览器: Mozilla/5.0 (Linux; Android 11; CPH2239 Build/RP1A.200720.01
+
+  #15  🌐 浏览器  144.217.135.212
+  ────────────────────────────────────────────────────────
+    时间: 11:03:29 ~ 11:03:32  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (compatible; Dataprovider.com)
+
+  #16  📱 Android  119.73.98.212
+  ────────────────────────────────────────────────────────
+    时间: 09:34:17 ~ 09:34:18  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+    浏览器: Mozilla/5.0 (Linux; Android 11; CPH2239 Build/RP1A.200720.01
+
+  #17  🍎 Mac  152.32.247.22
+  ────────────────────────────────────────────────────────
+    时间: 09:55:20 ~ 09:55:21  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 8_1_1) AppleWebKit/53
+
+  #18  💻 Windows  46.101.127.96
+  ────────────────────────────────────────────────────────
+    时间: 11:58:31 ~ 11:58:32  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
