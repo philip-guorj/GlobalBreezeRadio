@@ -24,6 +24,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- App Links: 拦截 breezeradio.com.cn 的 URL 点击 -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="breezeradio.com.cn" />
+                <data android:scheme="https" android:host="www.breezeradio.com.cn" />
+            </intent-filter>
+
         </activity>
 
         <provider
