@@ -1487,8 +1487,9 @@
         })
         .catch(function() {
             // 如果后端 API 失败，使用前端 Base62 编码缩短
-            var shortUrl = _encodeShortUrl(originalUrl);
-            callback(shortUrl);
+            _encodeShortUrl(originalUrl).then(function(shortUrl) {
+                callback(shortUrl);
+            });
         });
     }
 
