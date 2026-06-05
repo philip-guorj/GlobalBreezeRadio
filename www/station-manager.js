@@ -5,6 +5,9 @@
 // 注意：不使用 'use strict' —— 本文件在全局作用域与其它脚本共享变量，
 // 且部分变量通过隐式赋值创建（如 _currentListenStation），严格模式会抛 ReferenceError。
 
+// ============ 全局配置 ============
+var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
+
 // ============ 全局变量（与 index.html 共享）============
     let stations = [];
     let currentOffset = 0;           // 分页偏移量（每次 +200）
@@ -1475,8 +1478,11 @@
      * 获取短链接
      */
     function _getShortUrl(originalUrl, callback) {
+        // 使用完整 API URL（兼容 App 内 WebView）
+        var apiUrl = API_BASE_URL + '/api/shorten';
+        
         // 优先使用后端 API
-        fetch('/api/shorten', {
+        fetch(apiUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: originalUrl })

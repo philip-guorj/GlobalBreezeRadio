@@ -8,6 +8,7 @@ FastAPI + PostgreSQL + AI 语义搜索/推荐，部署在腾讯云服务器
 
 import json
 import logging
+import os
 import re
 import uuid
 import hashlib
@@ -17,8 +18,31 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import urlparse
 
+# ============================================================
+# 短链接持久化存储（JSON 文件）
+# ============================================================
+SHORT_URL_DB_PATH = os.path.join(os.path.dirname(__file__), 'short_urls.json')
+
+def _load_short_urls():
+    """从 JSON 文件加载短链接数据"""
+    if os.path.exists(SHORT_URL_DB_PATH):
+        try:
+            with open(SHORT_URL_DB_PATH, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except (json.JSONDecodeError, IOError):
+            return {}
+    return {}
+
+def _save_short_urls(store):
+    """将短链接数据保存到 JSON 文件"""
+    try:
+        with open(SHORT_URL_DB_PATH, 'w', encoding='utf-8') as f:
+            json.dump(store, f, ensure_ascii=False, indent=2)
+    except IOError as e:
+        logging.error(f"Failed to save short URLs: {e}")
+
 # 短链接存储 {short_code: {url, created_at, clicks}}
-short_url_store = {}
+short_url_store = _load_short_urls()
 
 import httpx
 import psycopg2
@@ -100,6 +124,9 @@ def _get_or_create_short_code(url):
         'clicks': 0
     }
     
+    # 保存
+    _save_short_urls(short_url_store)
+    
     return short_code
 
 class ShortUrlRequest(BaseModel):
@@ -126,6 +153,8 @@ def redirect_short_url(short_code: str, request: Request):
     if short_code in short_url_store:
         data = short_url_store[short_code]
         data['clicks'] += 1
+        # 保存点击数
+        _save_short_urls(short_url_store)
         from fastapi.responses import RedirectResponse
         return RedirectResponse(url=data['url'])
     raise HTTPException(status_code=404, detail='Short URL not found')
