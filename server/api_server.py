@@ -15,6 +15,7 @@ import hashlib
 import string
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -728,7 +729,6 @@ def top_stations(
 
 @app.get("/api/v1/stations/top100")
 def top100():
-    from pathlib import Path
     fp = Path(__file__).parent / "static" / "top100.json"
     if fp.exists():
         return json.loads(fp.read_text(encoding="utf-8"))
@@ -738,6 +738,28 @@ def top100():
             cur.execute(
                 "SELECT * FROM stations ORDER BY clickcount DESC, "
                 "CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
+                "LIMIT 100"
+            )
+            rows = cur.fetchall()
+        return {"count": len(rows), "data": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/stations/builtin")
+def builtin_stations():
+    """返回按语种分类的备用电台列表（英语40+热门语种各20）"""
+    builtin_fp = Path("/var/www/breezeradio/www/builtin_stations.json")
+    if builtin_fp.exists():
+        return json.loads(builtin_fp.read_text(encoding="utf-8"))
+    # 文件不存在时实时查询
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT * FROM stations "
+                "WHERE is_active = true AND lastcheckok = true AND clickcount > 0 "
+                "ORDER BY clickcount DESC, delay_ms ASC NULLS LAST "
                 "LIMIT 100"
             )
             rows = cur.fetchall()

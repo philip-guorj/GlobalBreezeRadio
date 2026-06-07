@@ -134,9 +134,15 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         const searchInput = document.getElementById('searchInput');
         if (searchInput) searchInput.value = '';
         
-        // 先显示内置电台列表，API 成功后再覆盖
+        // 加载策略：localStorage 缓存 > BUILTIN_STATIONS > 兜底5个
         try {
-            if (typeof BUILTIN_STATIONS !== 'undefined' && BUILTIN_STATIONS.length > 0) {
+            var cached = _loadCachedBuiltinStations();
+            if (cached && cached.length > 0) {
+                stations = cached;
+                displayStations(stations, false);
+                updateHeaderPlaceholder();
+                console.log('已显示缓存的备用电台（' + stations.length + '个），后台尝试连接 API...');
+            } else if (typeof BUILTIN_STATIONS !== 'undefined' && BUILTIN_STATIONS.length > 0) {
                 stations = BUILTIN_STATIONS;
                 displayStations(stations, false);
                 updateHeaderPlaceholder();
@@ -152,11 +158,14 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             console.error('加载备用电台失败:', e);
         }
         
-        // 后台拉取服务器 top100，失败则保留内置列表
+        // 后台拉取服务器 top100，失败则保留当前列表
         fetchTop100().then(function() {
             // stations 加载完成后，补全旧收藏数据
             if (typeof enrichFavorites === 'function') enrichFavorites();
         });
+        
+        // 启动后第 8 分钟（480 秒）拉取新的备用电台列表并缓存到 localStorage
+        _scheduleBuiltinStationsUpdate();
         
         // 检查 URL 参数（分享链接打开时自动播放）
         _checkShareUrlParams();
@@ -1177,6 +1186,64 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
 
 
+
+    // ============ 备用电台缓存管理 ============
+
+    var BUILTIN_CACHE_KEY = 'br_builtin_stations';
+    var BUILTIN_CACHE_TIME_KEY = 'br_builtin_stations_updated';
+
+    function _loadCachedBuiltinStations() {
+        try {
+            var raw = localStorage.getItem(BUILTIN_CACHE_KEY);
+            if (!raw) return null;
+            var data = JSON.parse(raw);
+            if (!Array.isArray(data) || data.length === 0) return null;
+            console.log('[BuiltinCache] 从 localStorage 加载 ' + data.length + ' 个备用电台');
+            return data;
+        } catch (e) {
+            console.warn('[BuiltinCache] 读取缓存失败:', e);
+            return null;
+        }
+    }
+
+    function _saveBuiltinStationsCache(stations) {
+        try {
+            localStorage.setItem(BUILTIN_CACHE_KEY, JSON.stringify(stations));
+            localStorage.setItem(BUILTIN_CACHE_TIME_KEY, new Date().toISOString());
+            console.log('[BuiltinCache] 已缓存 ' + stations.length + ' 个备用电台到 localStorage');
+        } catch (e) {
+            console.warn('[BuiltinCache] 缓存写入失败:', e);
+        }
+    }
+
+    function _scheduleBuiltinStationsUpdate() {
+        // 启动后第 8 分钟（480 秒）拉取新列表
+        var delayMs = 8 * 60 * 1000; // 480000ms
+        console.log('[BuiltinCache] 计划 ' + (delayMs / 1000) + ' 秒后更新备用电台列表');
+        setTimeout(function() {
+            _fetchAndCacheBuiltinStations();
+        }, delayMs);
+    }
+
+    async function _fetchAndCacheBuiltinStations() {
+        try {
+            var apiBase = getApiUrl();
+            var url = apiBase + '/stations/builtin';
+            console.log('[BuiltinCache] 请求:', url);
+            var response = await apiFetch(url, {}, 15000);
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            var json = await response.json();
+            var list = json.data || json;
+            if (Array.isArray(list) && list.length > 0) {
+                _saveBuiltinStationsCache(list);
+                console.log('[BuiltinCache] ✅ 已更新备用电台缓存（' + list.length + '个）');
+            } else {
+                console.warn('[BuiltinCache] 返回数据为空');
+            }
+        } catch (e) {
+            console.warn('[BuiltinCache] 拉取失败:', e.message);
+        }
+    }
 
     // updateHeaderPlaceholder 已移至 station-renderer.js
 

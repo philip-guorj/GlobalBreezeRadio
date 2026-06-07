@@ -254,6 +254,17 @@ def main():
         else:
             print("  ⚠️  找不到 server/fetch_stations.py，跳过")
 
+        # 复制 server/generate_builtin_stations.py 到 crontab 运行目录
+        print(f"\n{'='*60}")
+        print("📤 同步 server/generate_builtin_stations.py → /home/ubuntu/radio/backend/generate_builtin_stations.py")
+        print(f"{'='*60}")
+        local_builtin = os.path.join(LOCAL_DIR, "server", "generate_builtin_stations.py")
+        if os.path.exists(local_builtin):
+            upload_file(sftp, local_builtin, "/home/ubuntu/radio/backend/generate_builtin_stations.py", "server/generate_builtin_stations.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/radio/backend/generate_builtin_stations.py")
+        else:
+            print("  ⚠️  找不到 server/generate_builtin_stations.py，跳过")
+
         # 重启 API 服务
         print(f"\n{'='*60}")
         print("♻️  重启后端服务")
