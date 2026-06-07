@@ -48,3 +48,6 @@
 
 # Every 6h (at :30) - Visit report + disk cleanup + email
 30 */6 * * * /usr/bin/python3 /home/ubuntu/report_6h_server.py 6 >> /var/log/br-visit-report.log 2>&1
+
+# Daily 05:00 - Update built-in stations list (stations_data.js) with fresh delay/uptime data
+0 5 * * * /usr/bin/python3 /home/ubuntu/update_builtin_stations.py --deploy >> /var/log/br-stations-update.log 2>&1

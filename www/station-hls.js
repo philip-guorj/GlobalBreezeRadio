@@ -4,6 +4,21 @@
  */
 // 注意：不使用 'use strict' —— 全局作用域下存在隐式变量赋值（如 origUrl）。
 
+// ============ HLS.js 动态加载 ============
+var _hlsPromise = null;
+async function _ensureHlsLoaded() {
+    if (typeof Hls !== 'undefined') return Promise.resolve();
+    if (_hlsPromise) return _hlsPromise;
+    _hlsPromise = new Promise(function(resolve, reject) {
+        var script = document.createElement('script');
+        script.src = 'hls.js?v=3.2.40';
+        script.onload = function() { resolve(); };
+        script.onerror = function() { reject(new Error('Failed to load hls.js')); };
+        document.head.appendChild(script);
+    });
+    return _hlsPromise;
+}
+
 // ============ HLS CORS 受限域名 ============
 // 这些服务器不发送正确 CORS 头，浏览器 XHR 会被拦
 // 必须通过代理加载，并改写 m3u8 中的相对路径为代理绝对路径
@@ -120,6 +135,12 @@ window._getFreshStationUrl = _getFreshStationUrl;
  * @returns {string|boolean} 'hls'=HLS已就绪, 'aborted'=代理失败已处理（调用方应返回）, false=非HLS需降级audio.src
  */
 async function initHlsPlayback(audio, url, station, index) {
+    // 确保 hls.js 已加载
+    try { await _ensureHlsLoaded(); } catch(e) {
+        console.warn('HLS.js 加载失败，降级到原生 audio:', e.message);
+        return false;
+    }
+
     // 检查是否是 HLS 流
     const isHls = /\.m3u8(\?|$)/i.test(url);
     if (!isHls || typeof Hls === 'undefined' || !Hls.isSupported()) {

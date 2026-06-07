@@ -354,7 +354,13 @@
     window.closeLogin = function() {
         if (overlay) {
             overlay.classList.add('br-auth-fadeout');
-            setTimeout(function() { if (overlay) { overlay.remove(); overlay = null; } }, 400);
+            setTimeout(function() {
+                if (overlay) {
+                    overlay.style.display = 'none';
+                    overlay.classList.remove('br-auth-visible', 'br-auth-fadeout');
+                }
+                overlay = null;
+            }, 400);
         }
         setAuthenticated(true);
     };
@@ -390,6 +396,12 @@
      */
     function _autoFilterByLocale(isReturning) {
         try {
+            // 如果 stations 尚未加载（内联脚本阶段已登录），立即调用 loadStations 显示备用电台
+            if (typeof stations === 'undefined' || !stations || stations.length === 0) {
+                if (typeof window.loadStations === 'function') {
+                    window.loadStations();
+                }
+            }
             var favs = [];
             try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch(e) {}
             var loggedIn = window.isLoggedIn && window.isLoggedIn();
@@ -614,97 +626,101 @@
     function buildLoginUI() {
         var _t = window.t || function(k) { return k; };
 
-        overlay = document.createElement('div');
-        overlay.className = 'br-auth-overlay';
-        overlay.id = 'brAuthOverlay';
-        overlay.onclick = function(e) {
-            if (e.target === overlay && window.isLoggedIn()) {
-                window.closeLogin();
-            }
-        };
+        // 使用已内联的静态 DOM（index.html 中的 #brAuthOverlay）
+        overlay = document.getElementById('brAuthOverlay');
+        if (!overlay) {
+            // 兜底：如果静态 DOM 不存在，回退到动态创建
+            overlay = document.createElement('div');
+            overlay.className = 'br-auth-overlay';
+            overlay.id = 'brAuthOverlay';
+            document.body.appendChild(overlay);
+        }
 
-        overlay.innerHTML = [
-            '<div class="auth-particles" id="authParticles"></div>',
-            '<div class="auth-card" id="authCard">',
-                // Logo + 名称
-                '<div class="auth-hero">',
-                    '<div class="auth-logo-wrapper">',
-                        '<img src="app-icon.png" class="auth-logo" alt="', _t('appTitle'), '">',
-                        '<div class="auth-logo-ring"></div>',
+        // 确保覆盖层可见
+        overlay.style.display = 'flex';
+        overlay.classList.remove('br-auth-fadeout');
+        overlay.classList.add('br-auth-visible');
+
+        // 如果静态 DOM 已经有 authCard，跳过 innerHTML 重建
+        var existingCard = document.getElementById('authCard');
+        if (!existingCard) {
+            overlay.innerHTML = [
+                '<div class="auth-particles" id="authParticles"></div>',
+                '<div class="auth-card" id="authCard">',
+                    '<div class="auth-hero">',
+                        '<div class="auth-logo-wrapper">',
+                            '<img src="app-icon.png" class="auth-logo" alt="', _t('appTitle'), '">',
+                            '<div class="auth-logo-ring"></div>',
+                        '</div>',
+                        '<h1 class="auth-title">', _t('appTitle'), '</h1>',
+                        '<p class="auth-subtitle">', _t('authSubtitle'), '</p>',
                     '</div>',
-                    '<h1 class="auth-title">', _t('appTitle'), '</h1>',
-                    '<p class="auth-subtitle">', _t('authSubtitle'), '</p>',
-                '</div>',
-                // 特色卡片
-                '<div class="auth-features">',
-                    '<div class="auth-feature">',
-                        '<span class="auth-feature-icon">🌍</span>',
-                        '<div class="auth-feature-text">',
-                            '<div class="auth-feature-title">', _t('authFeatGlobal'), '</div>',
-                            '<div class="auth-feature-desc">', _t('authFeatGlobalDesc'), '</div>',
+                    '<div class="auth-features">',
+                        '<div class="auth-feature">',
+                            '<span class="auth-feature-icon">🌍</span>',
+                            '<div class="auth-feature-text">',
+                                '<div class="auth-feature-title">', _t('authFeatGlobal'), '</div>',
+                                '<div class="auth-feature-desc">', _t('authFeatGlobalDesc'), '</div>',
+                            '</div>',
+                        '</div>',
+                        '<div class="auth-feature">',
+                            '<span class="auth-feature-icon">🔊</span>',
+                            '<div class="auth-feature-text">',
+                                '<div class="auth-feature-title">', _t('authFeatVolStab'), '</div>',
+                                '<div class="auth-feature-desc">', _t('authFeatVolStabDesc'), '</div>',
+                            '</div>',
+                        '</div>',
+                        '<div class="auth-feature">',
+                            '<span class="auth-feature-icon">🎯</span>',
+                            '<div class="auth-feature-text">',
+                                '<div class="auth-feature-title">', _t('authFeatRecommend'), '</div>',
+                                '<div class="auth-feature-desc">', _t('authFeatRecommendDesc'), '</div>',
+                            '</div>',
+                        '</div>',
+                        '<div class="auth-feature">',
+                            '<span class="auth-feature-icon">💾</span>',
+                            '<div class="auth-feature-text">',
+                                '<div class="auth-feature-title">', _t('authFeatOffline'), '</div>',
+                                '<div class="auth-feature-desc">', _t('authFeatOfflineDesc'), '</div>',
+                            '</div>',
                         '</div>',
                     '</div>',
-                    '<div class="auth-feature">',
-                        '<span class="auth-feature-icon">💾</span>',
-                        '<div class="auth-feature-text">',
-                            '<div class="auth-feature-title">', _t('authFeatOffline'), '</div>',
-                            '<div class="auth-feature-desc">', _t('authFeatOfflineDesc'), '</div>',
+                    '<div class="auth-divider"></div>',
+                    '<div class="auth-howto">',
+                        '<div class="auth-howto-title">', _t('authHowTo'), '</div>',
+                        '<div class="auth-howto-steps">',
+                            '<div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">', _t('authStepName'), '</span></div>',
+                            '<div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">', _t('authStepEmail'), '</span></div>',
+                            '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">', _t('authStepDone'), '</span></div>',
                         '</div>',
                     '</div>',
-                    '<div class="auth-feature">',
-                        '<span class="auth-feature-icon">🔊</span>',
-                        '<div class="auth-feature-text">',
-                            '<div class="auth-feature-title">', _t('authFeatVolStab'), '</div>',
-                            '<div class="auth-feature-desc">', _t('authFeatVolStabDesc'), '</div>',
-                        '</div>',
-                    '</div>',
-                    '<div class="auth-feature">',
-                        '<span class="auth-feature-icon">🎯</span>',
-                        '<div class="auth-feature-text">',
-                            '<div class="auth-feature-title">', _t('authFeatRecommend'), '</div>',
-                            '<div class="auth-feature-desc">', _t('authFeatRecommendDesc'), '</div>',
-                        '</div>',
-                    '</div>',
-                '</div>',
-                // 分隔线
-                '<div class="auth-divider"></div>',
-                // 如何开始
-                '<div class="auth-howto">',
-                    '<div class="auth-howto-title">', _t('authHowTo'), '</div>',
-                    '<div class="auth-howto-steps">',
-                        '<div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">', _t('authStepName'), '</span></div>',
-                        '<div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">', _t('authStepEmail'), '</span></div>',
-                        '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">', _t('authStepDone'), '</span></div>',
-                    '</div>',
-                '</div>',
-                // 表单
-                '<div class="auth-form" id="authForm">',
-                    '<div class="auth-form-group">',
-                        '<label class="auth-label">', _t('authNameLabel'), '</label>',
-                        '<div class="auth-input-wrapper">',
-                            '<span class="auth-input-icon">👤</span>',
-                            '<input type="text" class="auth-input" id="authNameInput" placeholder="', _t('authNamePlaceholder'), '" maxlength="30" autocomplete="name">',
-                        '</div>',
-                    '</div>',
-                    '<div class="auth-form-group">',
-                        '<label class="auth-label">', _t('authEmailLabel'), '</label>',
-                        '<div class="auth-input-wrapper">',
-                            '<span class="auth-input-icon">✉️</span>',
-                            '<input type="email" class="auth-input" id="authEmailInput" placeholder="', _t('authEmailPlaceholder'), '" autocomplete="email">',
-                        '</div>',
-                    '</div>',
-                    '<div class="auth-history" id="authHistory"></div>',
-                    '<div class="auth-error" id="authError"></div>',
-                    '<button class="auth-submit-btn" id="authSubmitBtn" onclick="_handleAuthSubmit()">',
-                        '<span class="auth-submit-text">', _t('authStart'), '</span>',
-                        '<span class="auth-submit-spinner" style="display:none;"></span>',
-                    '</button>',
                     '<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',
-                '</div>',
-            '</div>'
-        ].join('');
+                    '<div class="auth-form" id="authForm">',
+                        '<div class="auth-form-group">',
+                            '<label class="auth-label">', _t('authNameLabel'), '</label>',
+                            '<div class="auth-input-wrapper">',
+                                '<span class="auth-input-icon">👤</span>',
+                                '<input type="text" class="auth-input" id="authNameInput" placeholder="', _t('authNamePlaceholder'), '" maxlength="30" autocomplete="name">',
+                            '</div>',
+                        '</div>',
+                        '<div class="auth-form-group">',
+                            '<label class="auth-label">', _t('authEmailLabel'), '</label>',
+                            '<div class="auth-input-wrapper">',
+                                '<span class="auth-input-icon">✉️</span>',
+                                '<input type="email" class="auth-input" id="authEmailInput" placeholder="', _t('authEmailPlaceholder'), '" autocomplete="email">',
+                            '</div>',
+                        '</div>',
+                        '<div class="auth-history" id="authHistory"></div>',
+                        '<div class="auth-error" id="authError"></div>',
+                        '<button class="auth-submit-btn" id="authSubmitBtn" onclick="_handleAuthSubmit()">',
+                            '<span class="auth-submit-text">', _t('authStart'), '</span>',
+                            '<span class="auth-submit-spinner" style="display:none;"></span>',
+                        '</button>',
+                    '</div>',
+                '</div>'
+            ].join('');
+        }
 
-        document.body.appendChild(overlay);
         requestAnimationFrame(function() {
             overlay.classList.add('br-auth-visible');
             var card = document.getElementById('authCard');
@@ -713,7 +729,7 @@
 
         // 粒子
         var container = document.getElementById('authParticles');
-        if (container) {
+        if (container && container.children.length === 0) {
             var count = Math.min(40, Math.floor(window.innerWidth / 20));
             for (var i = 0; i < count; i++) {
                 var dot = document.createElement('div');
@@ -731,8 +747,27 @@
         setTimeout(function() {
             var inp = document.getElementById('authNameInput');
             if (inp) inp.focus();
-        }, 600);
+        }, 100);
 
+        // 检查是否有待提交数据（用户在内联脚本阶段已填写）
+        if (window.__pendingAuth) {
+            var nameInput = document.getElementById('authNameInput');
+            var emailInput = document.getElementById('authEmailInput');
+            if (nameInput && emailInput) {
+                nameInput.value = window.__pendingAuth.name;
+                emailInput.value = window.__pendingAuth.email;
+                // 自动提交
+                _handleAuthSubmit();
+                window.__pendingAuth = null;
+            }
+        }
+
+        // 移除内联脚本添加的早期键盘监听器（如果有）
+        var earlyHandler = document.__earlyKeyHandler;
+        if (earlyHandler) {
+            document.removeEventListener('keydown', earlyHandler);
+            delete document.__earlyKeyHandler;
+        }
         // 键盘
         document._authKeyHandler = function(e) {
             if (e.key === 'Enter') _handleAuthSubmit();
@@ -917,10 +952,17 @@
         var userInfo = getUserInfo();
         var userName = (userInfo && userInfo.name) || '';
 
-        overlay = document.createElement('div');
-        overlay.className = 'br-auth-overlay';
-        overlay.id = 'brAuthOverlay';
+        // 复用已存在的 #brAuthOverlay（index.html 中的静态 DOM）
+        overlay = document.getElementById('brAuthOverlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.className = 'br-auth-overlay';
+            overlay.id = 'brAuthOverlay';
+            document.body.appendChild(overlay);
+        }
 
+        overlay.style.display = 'flex';
+        overlay.classList.remove('br-auth-fadeout');
         overlay.innerHTML = [
             '<div class="auth-particles" id="authParticles"></div>',
             '<div class="auth-card" id="authCard">',
@@ -943,8 +985,6 @@
                 '</div>',
             '</div>'
         ].join('');
-
-        document.body.appendChild(overlay);
         requestAnimationFrame(function() {
             overlay.classList.add('br-auth-visible');
             var card = document.getElementById('authCard');
@@ -976,7 +1016,7 @@
                 if (overlay) {
                     overlay.classList.add('br-auth-fadeout');
                     setTimeout(function() {
-                        if (overlay) { overlay.remove(); overlay = null; }
+                        if (overlay) { overlay.style.display = 'none'; overlay.classList.remove('br-auth-visible', 'br-auth-fadeout'); overlay = null; }
                     }, 400);
                 }
                 _syncOnWelcomeClose();
@@ -991,7 +1031,7 @@
                 if (overlay) {
                     overlay.classList.add('br-auth-fadeout');
                     setTimeout(function() {
-                        if (overlay) { overlay.remove(); overlay = null; }
+                        if (overlay) { overlay.style.display = 'none'; overlay.classList.remove('br-auth-visible', 'br-auth-fadeout'); overlay = null; }
                     }, 400);
                 }
                 _syncOnWelcomeClose();
@@ -1045,6 +1085,50 @@
                 resolve(true);
             }
         });
+    };
+
+    // ============ 退出 APP ============
+
+    /**
+     * 退出 APP（调用 Android/iOS 原生退出）
+     */
+    window.exitApp = function() {
+        console.log('[BR-Auth] 用户确认退出 APP');
+        
+        // 停止播放
+        if (typeof window.stopPlayback === 'function') {
+            window.stopPlayback();
+        }
+        
+        // 尝试调用 Android WebView 退出（通过 RadioPlayer 桥接接口）
+        if (window.RadioPlayer && window.RadioPlayer.exitApp) {
+            try {
+                window.RadioPlayer.exitApp();
+                return;
+            } catch(e) {}
+        }
+        if (window.Android && window.Android.exitApp) {
+            try {
+                window.Android.exitApp();
+                return;
+            } catch(e) {}
+        }
+        
+        // 尝试调用 iOS WebView 退出
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.exitApp) {
+            try {
+                window.webkit.messageHandlers.exitApp.postMessage('');
+                return;
+            } catch(e) {}
+        }
+        
+        // 兜底：尝试关闭页面（对 Web 有效）
+        window.close();
+        
+        // 如果 close() 不生效（某些 WebView 中），延迟跳转空白页
+        setTimeout(function() {
+            window.location.href = 'about:blank';
+        }, 100);
     };
 
     // 页面加载 → 先验证 token，验证通过才显示主界面

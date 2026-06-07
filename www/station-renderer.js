@@ -177,15 +177,22 @@ function renderStationItemHTML(station, opts) {
     const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
     const isOffline = isCheckedToday && !isOnline;
 
-    let dotColor = '#aaa';
+    let dotColorClass = 'dot-gray';
     let dotLabel = '';
     if (isCheckedToday && isOnline) {
-        if (delayMs > 0 && delayMs < delayStats.p33) dotColor = '#22c55e';
-        else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) dotColor = '#ef9f27';
-        else dotColor = '#dc2626';
+        // 今天检测在线 → 按延迟着色
+        if (delayMs > 0 && delayMs < delayStats.p33) { dotColorClass = 'dot-green'; }
+        else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) { dotColorClass = 'dot-orange'; }
+        else { dotColorClass = 'dot-red'; }
+        dotLabel = '●';
+    } else if (delayMs > 0 && station.lastcheckok === true) {
+        // 有历史有效检测数据（超过24h但仍有延迟），与延迟文字同步着色
+        if (delayMs < delayStats.p33) { dotColorClass = 'dot-green'; }
+        else if (delayMs < delayStats.p66) { dotColorClass = 'dot-orange'; }
+        else { dotColorClass = 'dot-red'; }
         dotLabel = '●';
     } else if (isOffline) {
-        dotLabel = '○';
+        dotLabel = '●';
     }
 
     // 播放状态
@@ -226,7 +233,7 @@ function renderStationItemHTML(station, opts) {
                 '<div class="station-name-row">' +
                     '<span class="station-name">' + sName + '</span>' +
                     (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
-                    (tagsText ? '<span class="station-tags" title="' + window.t('tags') + ': ' + tagsText.replace(/"/g, '&quot;') + '">' + tagsText + '</span>' : '') +
+                    (tagsText ? '<span class="station-tags" title="' + window.t('tags') + ': ' + tagsText.replace(/"/g, ', ') + '">' + tagsText + '</span>' : '') +
                 '</div>' +
                 '<div class="station-meta">' +
                     (flag ? '<span class="country-tag">' + flag + '</span>' : '') +
@@ -234,7 +241,7 @@ function renderStationItemHTML(station, opts) {
                     (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : '') +
                     (techInfo ? '<span class="station-codec" title="' + techInfo + '">' + techInfo + '</span>' : '') +
                     '<span class="station-delay ' + delayClass(delayMs) + '" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">⏱ ' + (delayMs > 0 ? delayMs + 'ms' : '--ms') + '</span>' +
-                    '<span class="station-dot" style="color:' + dotColor + '" aria-hidden="true">' + (dotLabel || '○') + '</span>' +
+                    '<span class="station-dot ' + dotColorClass + '" aria-hidden="true">' + (dotLabel || '●') + '</span>' +
                     (isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : '') +
                     (cacheRange ? '<span class="station-cache-range" title="' + cacheRange.replace(/"/g, '&quot;') + '">' + cacheRange + '</span>' : '') +
                 '</div>' +
@@ -508,40 +515,5 @@ function _destroyVirtualScroll() {
     }
     _stationIndexCache.clear();
 }
-
-// 拦截 displayStations，超过阈值时启用虚拟滚动
-var _origDisplayStations = window.displayStations;
-window.displayStations = function(stationList, showMoreButton, forceShow) {
-    var cl = window.currentLanguage;
-
-    if (cl === 'favorites') {
-        _destroyVirtualScroll();
-        return _origDisplayStations(stationList, showMoreButton, forceShow);
-    }
-
-    // 对传入的 stationList 做语言筛选（因为 loadStationsFromAPI 追加后传的是全部 stations）
-    var filteredList = stationList;
-    if (cl && cl !== 'all' && cl !== 'favorites' && stationList) {
-        var langLower = cl.toLowerCase();
-        filteredList = stationList.filter(function(s) {
-            return s && s.language && s.language.toLowerCase().includes(langLower);
-        });
-    }
-
-    if (!filteredList || filteredList.length < VIRTUAL_SCROLL_THRESHOLD) {
-        _destroyVirtualScroll();
-        return _origDisplayStations(filteredList || stationList, showMoreButton, forceShow);
-    }
-
-    // 先销毁旧虚拟滚动
-    _destroyVirtualScroll();
-    // 走原始渲染确保状态同步
-    _origDisplayStations(filteredList, showMoreButton, forceShow);
-
-    setTimeout(function() {
-        _initVirtualScroll(filteredList);
-        updateHeaderPlaceholder();
-    }, 50);
-};
 
 console.log('[station-renderer.js] 已加载');

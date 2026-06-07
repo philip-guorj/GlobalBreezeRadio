@@ -1,0 +1,74 @@
+============================================================
+  寰宇听风 · 用户访问日报
+  日期: 2026-06-07
+  生成时间: 01:00:17
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     46367
+      ├ 活跃:     1
+      └ 不活跃:   46366
+
+  📈 今日数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          36
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       1018
+    新做响度测量:       0
+    活跃用户:           1
+    收听记录:           3 条, 合计 0.1 小时
+    新增收藏:           25
+      ⭐ 00:33  MyNoise Space Odyssey  (by Philip)
+      ⭐ 00:33  环球资讯  (by Philip)
+      ⭐ 00:33  怀集音乐之声  (by Philip)
+      ⭐ 00:33  CNR-4 经典音乐广播  (by Philip)
+      ⭐ 00:33  NATURE RADIO SLEEP  (by Philip)
+      ⭐ 00:33  AsiaFM亚洲音乐台  (by Philip)
+      ⭐ 00:33  凤凰卫视资讯台  (by Philip)
+      ⭐ 00:33  CLASSIC HITS RADIO 70 80 DiscoFunk ...  (by Philip)
+      ⭐ 00:33  Radio Populair - Soft radio  (by Philip)
+      ⭐ 00:33  BBC Radio 4 (128k)  (by Philip)
+      ⭐ 00:33  Radio Paradise Main Mix (EU) 320k A...  (by Philip)
+      ⭐ 00:33  Fox News Radio  (by Philip)
+      ⭐ 00:33  NPR 24 Hour Program Stream  (by Philip)
+      ⭐ 00:33  ABC Lounge Radio  (by Philip)
+      ⭐ 00:33  Bloomberg Radio Boston  (by Philip)
+      ... 还有 10 条收藏记录
+
+  🔥 今日最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  AsiaFM亚洲音乐台  (3.0 分钟)
+    #2  MyNoise Space Odyssey  (2.1 分钟)
+    #3  环球资讯  (1.2 分钟)
+
+============================================================
+
+  📊 今日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 2
+    总会话数:   2
+    总请求数:   234
+
+  #1  💻 Windows  117.128.37.146
+  ────────────────────────────────────────────────────────
+    时间: 08:00:20 ~ 08:59:50  (59.5 分钟)
+    请求: 120 次
+      ⏱ +00:00  /proxy/health
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  📱 Android  117.128.36.38
+  ────────────────────────────────────────────────────────
+    时间: 08:00:21 ~ 08:54:44  (54.4 分钟)
+    请求: 114 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +01:13  /api/v2/me/history
+      ⏱ +01:13  /api/v1/checkin
+      ⏱ +01:15  /proxy/audio (音频流)
+      ⏱ +32:45  /auth/check
+      ⏱ +32:45  /auth/login
+      ⏱ +32:45  /api/v2/me/favorites/sync
+      ⏱ +32:46  /api/v2/me/history/top-stations
+      ⏱ +33:06  /api/v1/stations/top100
+      ⏱ +40:51  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015

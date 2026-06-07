@@ -20,7 +20,7 @@ const translations = {
         loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
-        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '收藏', prefSort: '推荐',
+        favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '收藏', prefSort: '推荐', quickLogin: '快速登录',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
         viewToggle: '视图', noMoreStations: '未找到更多相关电台',
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
@@ -137,14 +137,14 @@ const translations = {
         aboutEmail: '📧 feedback@globalbreezeradio.com',
         // === Login / Auth ===
         authSubtitle: '倾听世界',
-        authFeatGlobal: '全球电台',
-        authFeatGlobalDesc: '覆盖 30+ 国家、50+ 语种，4万多个电台',
-        authFeatOffline: '离线缓存',
+        authFeatGlobal: '畅听保证',
+        authFeatGlobalDesc: '全球4万多个电台，每日进行连通性检测',
+        authFeatOffline: '边听边录',
         authFeatOfflineDesc: '下载电台到本地，无网也能畅听',
         authFeatVolStab: '音量稳定',
         authFeatVolStabDesc: '自动平衡不同电台音量差异，听感更舒适',
         authFeatRecommend: '智能推荐',
-        authFeatRecommendDesc: '根据收听习惯，发现你喜欢的电台',
+        authFeatRecommendDesc: 'AI接入，研究收听习惯，推荐喜欢的电台',
         authHowTo: '如何开始',
         authStepName: '填写昵称',
         authStepEmail: '输入邮箱',
@@ -152,7 +152,7 @@ const translations = {
         authNameLabel: '你的昵称',
         authNamePlaceholder: '给自己取一个喜欢的名字',
         authEmailLabel: '邮箱地址',
-        authEmailPlaceholder: '用于同步收藏夹',
+        authEmailPlaceholder: '用于多端同步收藏电台和个性化推荐',
         authStart: '开始畅听',
         authSkip: '跳过，先听听看',
         authLoggingIn: '登录中...',
@@ -223,6 +223,23 @@ const translations = {
         // === Station Register ===
         stationRegister: '电台登记',
         stationRegisterTitle: '电台登记',
+        stationRegisterDesc: '提交你想添加的电台信息',
+        // === Timer ===
+        timer1: '1 分钟',
+        timer15: '15 分钟',
+        timer30: '30 分钟',
+        timer45: '45 分钟',
+        timer60: '60 分钟',
+        selectTimer: '延时关闭',
+        startTimer: '设定时长',
+        timerStarted: '已设置 {0} 分钟后自动停止播放',
+        timerComplete: 'mm:ss后停止',
+        timerTriggered: '定时关闭已触发，播放已停止',
+        settingsTimer: '定时',
+        settingsTimerDesc: '定时后自动停止播放',
+        // === View Toggle ===
+        settingsViewToggle: '卡片视图',
+        settingsViewToggleDesc: '切换卡片/列表视图',
         // === About Description ===
         aboutDescFull: '寰宇听风是一款简单易用的全球网络广播收听应用，让您随时随地聆听世界的声音。',
         aboutFeaturesTitle: '🌍 主要功能',
@@ -242,20 +259,28 @@ const translations = {
         aboutReliability1: '服务器健康监测：自动检测服务器状态',
         aboutReliability2: '离线壳缓存：Service Worker 缓存应用界面',
         aboutReliability3: '智能降级：服务器不可用时自动切换至浏览器语言检测',
-        // 以下为已移除的 Schedule / EPG 相关键值
+        // === Exit Confirm ===
+        exitConfirmTitle: '不听了？',
+        exitConfirmDesc: '再次滑动退出寰宇听风',
+        exitConfirmHint: '滑动确认退出',
+        // === Share ===
+        shareTextZh: '分享一个很棒的电台给你：【',
+        shareTextEn: 'Share a great station with you: 【',
+        shareLinkCopied: '电台链接已复制，赶快去粘贴分享吧',
+        shareNoStation: '没有正在播放的电台',
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'HEAR THE WORLD: ',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
         searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
-        filterMore: 'Language ▾', moreLanguages: 'Language',
+        filterMore: 'Lang ▾', moreLanguages: 'Lang',
         langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
         langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
         langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese',
         loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
-        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'Fav', prefSort: 'Suggestion',
+        favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'Fav', prefSort: 'Sug', quickLogin: 'Quick Login',
         resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
         viewToggle: 'View', noMoreStations: 'No more related stations found',
         download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
@@ -288,7 +313,7 @@ const translations = {
         reDownload: '🔄 Re-download',
         reDownloadDesc: 'Re-download this station',
         deleteDownload: '🗑 Delete Download',
-        cacheManager: 'Download',
+        cacheManager: 'DL',
         cacheManagerSub: '{0} downloaded audio(s) in total',
         playBtn: '▶ Play',
         cacheNotFound: '⚠️ Cache not found',
@@ -372,14 +397,14 @@ const translations = {
         aboutEmail: '📧 feedback@globalbreezeradio.com',
         // === Login / Auth ===
         authSubtitle: 'HEAR THE WORLD',
-        authFeatGlobal: 'Global Radio',
-        authFeatGlobalDesc: '30+ countries, 50+ languages — 40,000+ stations',
-        authFeatOffline: 'Offline Cache',
+        authFeatGlobal: 'Smooth Listening',
+        authFeatGlobalDesc: '40,000+ stations, daily connectivity checks',
+        authFeatOffline: 'Record & Play',
         authFeatOfflineDesc: 'Download stations for offline listening',
         authFeatVolStab: 'Volume Stabilization',
         authFeatVolStabDesc: 'Auto-balance volume across stations for a smoother listen',
         authFeatRecommend: 'Smart Recommendations',
-        authFeatRecommendDesc: 'Discover stations you love based on your taste',
+        authFeatRecommendDesc: 'AI learns your habits, recommends stations you\'ll love',
         authHowTo: 'Get Started',
         authStepName: 'Enter Name',
         authStepEmail: 'Enter Email',
@@ -387,7 +412,7 @@ const translations = {
         authNameLabel: 'Your Name',
         authNamePlaceholder: 'Choose a name you like',
         authEmailLabel: 'Email',
-        authEmailPlaceholder: 'For syncing your favorites',
+        authEmailPlaceholder: 'Sync favorites & personalized recommendations across devices',
         authStart: 'Start Listening',
         authSkip: 'Skip, let me listen first',
         authLoggingIn: 'Logging in...',
@@ -452,6 +477,23 @@ const translations = {
         // === Station Register ===
         stationRegister: 'Register',
         stationRegisterTitle: 'Register',
+        stationRegisterDesc: 'Submit info for stations you want to add',
+        // === Timer ===
+        timer1: '1 min',
+        timer15: '15 min',
+        timer30: '30 min',
+        timer45: '45 min',
+        timer60: '60 min',
+        selectTimer: 'Delay Stop',
+        startTimer: 'Set Duration',
+        timerStarted: 'Auto stop after {0} minutes',
+        timerComplete: 'mm:ss to stop',
+        timerTriggered: 'Sleep timer ended, playback stopped',
+        settingsTimer: 'Timer',
+        settingsTimerDesc: 'Auto stop playback on timer',
+        // === View Toggle ===
+        settingsViewToggle: 'Card View',
+        settingsViewToggleDesc: 'Toggle card/list view',
         // === About Description ===
         aboutDescFull: 'BreezeRadio is an easy-to-use global internet radio app that lets you listen to the world anytime, anywhere.',
         aboutFeaturesTitle: '🌍 Key Features',
@@ -471,7 +513,15 @@ const translations = {
         aboutReliability1: 'Server Health Monitoring: Auto-detect server status',
         aboutReliability2: 'Offline Shell Cache: Service Worker caches app interface',
         aboutReliability3: 'Smart Fallback: Auto-switch to browser language detection when server unavailable',
-        // 以下为已移除的 Schedule / EPG 相关键值
+        // === Share ===
+        shareTextZh: '分享一个很棒的电台给你：【',
+        shareTextEn: 'Share a great station with you: 【',
+        shareLinkCopied: 'Link copied, share it with your friends!',
+        shareNoStation: 'No station playing',
+        // === Exit Confirm ===
+        exitConfirmTitle: 'Stop Listening?',
+        exitConfirmDesc: 'Swipe again to exit BreezeRadio',
+        exitConfirmHint: 'Swipe to confirm exit',
     }
 };
 
@@ -610,7 +660,7 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.viewToggle;
 
     el = document.getElementById('bottomCacheManagerBtn');
-    if (el) el.textContent = t.cacheManager;
+    if (el) el.title = t.cacheManager;
 
     el = document.getElementById('bottomStationRegisterBtn');
     if (el) el.textContent = t.stationRegister;
@@ -647,6 +697,10 @@ function applyTranslations(lang) {
     // 图标 alt 文字
     el = document.getElementById('playIcon');
     if (el) el.alt = t.appIconAlt;
+
+    // 定时按钮文字
+    el = document.getElementById('bottomTimerBtn');
+    if (el) el.title = (typeof window.t === 'function' ? window.t('settingsTimer') : '定时');
 
     // HTML lang 属性
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';

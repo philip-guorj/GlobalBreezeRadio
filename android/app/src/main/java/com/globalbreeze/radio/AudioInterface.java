@@ -334,10 +334,52 @@ public class AudioInterface {
         return svc.getPlayerState();
     }
 
+    // ====== 退出 APP ======
+    @android.webkit.JavascriptInterface
+    public void exitApp() {
+        Log.d(TAG, "exitApp: 退出应用");
+        // 停止播放
+        android.content.Intent stopIntent = new android.content.Intent(context, RadioService.class);
+        stopIntent.setAction(RadioService.ACTION_STOP);
+        context.startService(stopIntent);
+        // 关闭 Activity（退出 APP）
+        if (context instanceof android.app.Activity) {
+            ((android.app.Activity) context).finish();
+        }
+    }
+
     /** 获取当前播放的原始 URL（未编码，供 JS 显示） */
     @android.webkit.JavascriptInterface
     public String getCurrentOriginalUrl() {
         return currentOriginalUrl != null ? currentOriginalUrl : "";
+    }
+
+    // ====== 后台媒体命令队列（熄屏时耳机按键的可靠后备机制） ======
+    // RadioService.skipNext()/skipPrevious() 在 evaluateJavascript 之外，
+    // 还会通过 setPendingMediaCommand 存储命令到静态变量。
+    // JS 侧通过 setInterval 轮询 getPendingMediaCommand() 获取并执行。
+    // 即使 WebView JS timers 在后台冻结，App 回到前台后也能立刻执行。
+    private static volatile String pendingMediaCommand = null;
+
+    /**
+     * 设置待处理的媒体命令（RadioService 调用）。
+     * 存储的命令会在 JS 下一次轮询时被读取并清除。
+     */
+    public static void setPendingMediaCommand(String cmd) {
+        pendingMediaCommand = cmd;
+    }
+
+    /**
+     * 获取并清除待处理的媒体命令（JS 轮询调用）。
+     * @return 命令字符串："skip_next" / "skip_prev" / null
+     */
+    @android.webkit.JavascriptInterface
+    public String getPendingMediaCommand() {
+        String cmd = pendingMediaCommand;
+        if (cmd != null) {
+            pendingMediaCommand = null; // 原子消费
+        }
+        return cmd;
     }
 
     private String escapeJson(String s) {

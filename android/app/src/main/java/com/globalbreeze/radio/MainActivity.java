@@ -6,10 +6,50 @@ import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.util.Log;
 import android.os.Build;
+import java.util.List;
+import java.util.ArrayList;
+import android.graphics.Rect;
+import android.view.View;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "RadioApp";
     private static WebView mainWebView = null;
+
+    // ============ 拦截系统返回键 ============
+    // 配合系统手势排除：排除区域内边缘滑动→JS 触摸处理；区域外/硬件返回键→这里处理
+    @Override
+    public void onBackPressed() {
+        WebView wv = getBridge().getWebView();
+        if (wv != null) {
+            wv.evaluateJavascript(
+                "(function() { " +
+                "  if (typeof window.handleBackButton === 'function') { " +
+                "    window.handleBackButton(); " +
+                "  } else { " +
+                "    window.history.back(); " +
+                "  } " +
+                "})();",
+                null
+            );
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    // ============ 排除边缘区域系统手势（Android 10+/API 29+）============
+    // 左右边缘各 50px 内的滑动不会被系统拦截，触摸事件到达 WebView
+    // 同时阻止系统返回手势动画（页面变暗滑走）
+    private void excludeSystemGestureEdges() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            int width = getResources().getDisplayMetrics().widthPixels;
+            int height = getResources().getDisplayMetrics().heightPixels;
+            List<Rect> exclusionRects = new ArrayList<>();
+            exclusionRects.add(new Rect(0, 0, 50, height));                         // 左侧边缘
+            exclusionRects.add(new Rect(width - 50, 0, width, height));             // 右侧边缘
+            getWindow().setSystemGestureExclusionRects(exclusionRects);
+            Log.d(TAG, "✅ 系统手势排除区域已设置（左右边缘各 50px）");
+        }
+    }
 
     /** RadioService 通过此方法获取 WebView 以 evaluateJavascript */
     public static WebView getMainWebView() { return mainWebView; }
@@ -44,6 +84,20 @@ public class MainActivity extends BridgeActivity {
             configureWebView();
         }
     }
+
+    // ============ 保持 WebView JS 在后台存活（耳机/蓝牙按键需要） ============
+    // 默认 WebView.onPause() 会暂停 JS timers，导致 evaluateJavascript 被排队不执行，
+    // 熄屏时耳机上一首/下一首命令无法即时响应。
+    // 重写 onPause：父类暂停后立即恢复 WebView timers，确保 JS 始终可执行。
+    @Override
+    public void onPause() {
+        super.onPause();
+        Log.d(TAG, "onPause: Activity 暂停，恢复 WebView timers（后台媒体控制需要）");
+        WebView wv = getBridge().getWebView();
+        if (wv != null) {
+            wv.resumeTimers();
+        }
+    }
     
     private void configureWebView() {
         try {
@@ -64,6 +118,14 @@ public class MainActivity extends BridgeActivity {
                 
                 Log.d(TAG, "✅ WebView 配置完成（混合内容+媒体播放+缓存）");
                 webViewConfigured = true;
+
+                // 在布局完成后设置手势排除区域
+                webView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        excludeSystemGestureEdges();
+                    }
+                });
             }
         } catch (Exception e) {
             Log.e(TAG, "❌ WebView 配置失败: " + e.getMessage());

@@ -728,6 +728,9 @@ public class RadioService extends Service {
     private void skipNext() {
         Log.d(TAG, "⏭️ 下一首");
         logToFile("⏭️ 下一首");
+        // 先写入命令队列（JS 轮询后备机制，熄屏时 evaluateJavascript 可能被挂起）
+        com.globalbreeze.radio.AudioInterface.setPendingMediaCommand("skip_next");
+        // 再尝试直接 evaluateJavascript（Activity 在前台时立即执行）
         WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
         if (wv != null) {
             wv.evaluateJavascript("javascript:window.playNextStation()", null);
@@ -737,6 +740,9 @@ public class RadioService extends Service {
     private void skipPrevious() {
         Log.d(TAG, "⏮️ 上一首");
         logToFile("⏮️ 上一首");
+        // 先写入命令队列（JS 轮询后备机制）
+        com.globalbreeze.radio.AudioInterface.setPendingMediaCommand("skip_prev");
+        // 再尝试直接 evaluateJavascript（Activity 在前台时立即执行）
         WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
         if (wv != null) {
             wv.evaluateJavascript("javascript:window.playPreviousStation()", null);

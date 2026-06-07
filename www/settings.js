@@ -82,6 +82,70 @@
         // 3. 同步收藏夹
         buildSyncSection(list, _t);
 
+        // 3.5. 视图切换（放在收藏同步下方）
+        (function() {
+            var viewModeKey = 'radioViewMode';
+            var getViewMode = function() {
+                var v = localStorage.getItem(viewModeKey);
+                return v || 'card';  // 默认卡片视图
+            };
+            var currentMode = getViewMode();
+            
+            var item = document.createElement('div');
+            item.className = 'settings-item';
+            
+            var left = document.createElement('div');
+            left.className = 'settings-item-left';
+            
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'settings-item-icon';
+            iconSpan.textContent = '📋';
+            
+            var textGroup = document.createElement('div');
+            textGroup.className = 'settings-item-text';
+            
+            var labelSpan = document.createElement('div');
+            labelSpan.className = 'settings-item-label';
+            labelSpan.textContent = _t('settingsViewToggle');
+            
+            var descSpan = document.createElement('div');
+            descSpan.className = 'settings-item-desc';
+            descSpan.textContent = _t('settingsViewToggleDesc');
+            
+            textGroup.appendChild(labelSpan);
+            textGroup.appendChild(descSpan);
+            left.appendChild(iconSpan);
+            left.appendChild(textGroup);
+            item.appendChild(left);
+            
+            var right = document.createElement('div');
+            right.className = 'settings-item-right';
+            
+            var toggleLabel = document.createElement('label');
+            toggleLabel.className = 'br-toggle';
+            
+            var checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = (currentMode === 'card');
+            
+            checkbox.onchange = function() {
+                localStorage.setItem(viewModeKey, this.checked ? 'card' : 'list');
+                if (typeof window.setViewMode === 'function') {
+                    window.setViewMode(this.checked ? 'card' : 'list');
+                }
+            };
+            
+            var slider = document.createElement('span');
+            slider.className = 'br-toggle-slider';
+            
+            toggleLabel.appendChild(checkbox);
+            toggleLabel.appendChild(slider);
+            right.appendChild(toggleLabel);
+            
+            item.appendChild(right);
+            list.appendChild(item);
+        })();
+
         // 4. 音量稳定
         list.appendChild(buildToggleItem(_t, 'settingsVolStab', '🔊', 'settingsVolStabDesc',
             'radioVolumeStabilization', true, function(checked) {
@@ -137,6 +201,41 @@
 
         // 6. 下载安卓 App（直接下载）
         list.appendChild(buildDownloadApkItem(_t));
+
+        // 6.5. 电台登记（放在关于上方）
+        var registerItem = document.createElement('div');
+        registerItem.className = 'settings-item';
+        registerItem.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';
+        registerItem.onclick = function() {
+            window.closeSettings();
+            setTimeout(function() {
+                window.location.href = 'station-register.html';
+            }, 200);
+        };
+        var regLeft = document.createElement('div');
+        regLeft.className = 'settings-item-left';
+        var regIconSpan = document.createElement('span');
+        regIconSpan.className = 'settings-item-icon';
+        regIconSpan.textContent = '📝';
+        var regTextGroup = document.createElement('div');
+        regTextGroup.className = 'settings-item-text';
+        var regLabelSpan = document.createElement('div');
+        regLabelSpan.className = 'settings-item-label';
+        regLabelSpan.textContent = _t('stationRegister');
+        var regDescSpan = document.createElement('div');
+        regDescSpan.className = 'settings-item-desc';
+        regDescSpan.textContent = _t('stationRegisterDesc');
+        regTextGroup.appendChild(regLabelSpan);
+        regTextGroup.appendChild(regDescSpan);
+        regLeft.appendChild(regIconSpan);
+        regLeft.appendChild(regTextGroup);
+        registerItem.appendChild(regLeft);
+        var regArrow = document.createElement('span');
+        regArrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+        regArrow.textContent = '\u203A';
+        registerItem.appendChild(regArrow);
+        list.appendChild(registerItem);
+
 
         // 7. 关于（展开式）
         buildAboutSection(list, _t);
@@ -1143,4 +1242,279 @@
         verified: 'radioAILocalVerified',
     };
 
+    // ============ 定时关闭功能 ============
+
+    var timerOverlay = null;
+    var timerCountdown = null;  // 倒计时计时器
+    var timerRemaining = 0;     // 剩余秒数
+    var timerSelectedDuration = 0;
+
+    /**
+     * 显示定时关闭选择面板（参考 showCachePicker 样式）
+     */
+    window.showTimerPicker = function() {
+        if (timerOverlay) timerOverlay.remove();
+
+        var t = window.t || function(k) { return k; };
+
+        // 定时选项数据
+        var timerOpts = [
+            { ms: 15 * 60 * 1000,  key: 'timer15' },   // 15 分钟
+            { ms: 30 * 60 * 1000,  key: 'timer30' },   // 30 分钟
+            { ms: 45 * 60 * 1000,  key: 'timer45' },   // 45 分钟
+            { ms: 60 * 60 * 1000,  key: 'timer60' },   // 60 分钟
+        ];
+        var selectedDuration = timerOpts[1].ms;
+
+        // 构建轮盘选项 HTML
+        var itemsHtml = '';
+        timerOpts.forEach(function(o, i) {
+            var label = t(o.key);
+            var num = label.match(/\d+/)[0] || label;
+            var unit = label.replace(num, '').trim();
+            itemsHtml += '<div class="wheel-item" data-duration="' + o.ms + '">'
+                + '<span class="wheel-number">' + num + '</span>'
+                + '<span class="wheel-unit">' + unit + '</span>'
+                + '</div>';
+        });
+
+        timerOverlay = document.createElement('div');
+        timerOverlay.className = 'cache-picker-overlay';
+        timerOverlay.onclick = (e) => { if (e.target === timerOverlay) timerOverlay.remove(); };
+
+        timerOverlay.innerHTML = '\
+            <div class="cache-picker">\
+                <h3>' + t('selectTimer') + '</h3>\
+                <button class="wheel-arrow wheel-arrow-up">▲</button>\
+                <div class="wheel-viewport">\
+                    <div class="wheel-overlay-top"></div>\
+                    <div class="wheel-overlay-bottom"></div>\
+                    <div class="wheel-track">' + itemsHtml + '</div>\
+                </div>\
+                <button class="wheel-arrow wheel-arrow-down">▼</button>\
+                <button class="cache-confirm-btn">' + t('startTimer') + '</button>\
+                <button class="cache-cancel-btn">' + t('cancel') + '</button>\
+            </div>\
+        ';
+        document.body.appendChild(timerOverlay);
+
+        // 滚轮选择逻辑
+        var viewport = timerOverlay.querySelector('.wheel-viewport');
+        var track = timerOverlay.querySelector('.wheel-track');
+        var items = timerOverlay.querySelectorAll('.wheel-item');
+
+        function getItemCenter(el) {
+            return el.offsetTop + el.offsetHeight / 2;
+        }
+
+        function selectFromScroll(forceCenter) {
+            var vpCenter = viewport.scrollTop + viewport.clientHeight / 2;
+            var best = items[0];
+            var bestDist = Infinity;
+            items.forEach(function(el) {
+                var d = Math.abs(getItemCenter(el) - vpCenter);
+                if (d < bestDist) { bestDist = d; best = el; }
+            });
+            items.forEach(function(el) { el.classList.remove('center'); });
+            best.classList.add('center');
+            selectedDuration = parseInt(best.dataset.duration);
+
+            if (forceCenter) {
+                var targetScroll = best.offsetTop + best.offsetHeight/2 - viewport.clientHeight/2;
+                targetScroll = Math.max(0, Math.min(targetScroll, viewport.scrollHeight - viewport.clientHeight));
+                viewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
+            }
+        }
+
+        items.forEach(function(el) {
+            el.onclick = function() { selectFromScroll(true); };
+        });
+
+        var scrollTimer = null;
+        viewport.addEventListener('scroll', function() {
+            if (scrollTimer) clearTimeout(scrollTimer);
+            scrollTimer = setTimeout(function() { selectFromScroll(false); }, 30);
+        });
+
+        // 默认选中 30 分钟（索引 1）
+        setTimeout(function() {
+            items.forEach(function(el) { el.classList.remove('center'); });
+            items[1].classList.add('center');
+            selectedDuration = parseInt(items[1].dataset.duration);
+            var targetScroll = items[1].offsetTop + items[1].offsetHeight / 2 - viewport.clientHeight / 2;
+            targetScroll = Math.max(0, Math.min(targetScroll, viewport.scrollHeight - viewport.clientHeight));
+            viewport.scrollTo({ top: targetScroll, behavior: 'smooth' });
+        }, 50);
+
+        // 上下箭头切换
+        function getCurrentIdx() {
+            var vpCenter = viewport.scrollTop + viewport.clientHeight / 2;
+            var bestIdx = 0, bestDist = Infinity;
+            items.forEach(function(el, i) {
+                var d = Math.abs((el.offsetTop + el.offsetHeight / 2) - vpCenter);
+                if (d < bestDist) { bestDist = d; bestIdx = i; }
+            });
+            return bestIdx;
+        }
+        function scrollToIdx(idx) {
+            if (idx < 0 || idx >= items.length) return;
+            var el = items[idx];
+            var target = el.offsetTop + el.offsetHeight / 2 - viewport.clientHeight / 2;
+            target = Math.max(0, Math.min(target, viewport.scrollHeight - viewport.clientHeight));
+            viewport.scrollTo({ top: target, behavior: 'smooth' });
+        }
+        timerOverlay.querySelector('.wheel-arrow-up').onclick = function(e) {
+            e.stopPropagation();
+            var cur = getCurrentIdx();
+            if (cur > 0) scrollToIdx(cur - 1);
+        };
+        timerOverlay.querySelector('.wheel-arrow-down').onclick = function(e) {
+            e.stopPropagation();
+            var cur = getCurrentIdx();
+            if (cur < items.length - 1) scrollToIdx(cur + 1);
+        };
+
+        // 确认按钮
+        timerOverlay.querySelector('.cache-confirm-btn').onclick = function() {
+            timerOverlay.remove();
+            startTimer(selectedDuration);
+        };
+        timerOverlay.querySelector('.cache-cancel-btn').onclick = function() {
+            timerOverlay.remove();
+        };
+    };
+
+    /**
+     * 开始倒计时
+     */
+    window.startTimer = function(durationMs) {
+        // 清除之前的计时器
+        if (timerCountdown) {
+            clearInterval(timerCountdown);
+            timerCountdown = null;
+        }
+
+        timerRemaining = durationMs;
+        timerSelectedDuration = durationMs;
+
+        // 更新底部按钮显示倒计时
+        updateTimerButtonDisplay();
+
+        // 每秒更新
+        timerCountdown = setInterval(function() {
+            timerRemaining -= 1000;
+            updateTimerButtonDisplay();
+            
+            if (timerRemaining <= 0) {
+                clearInterval(timerCountdown);
+                timerCountdown = null;
+                onTimerComplete();
+            }
+        }, 1000);
+    };
+
+    /**
+     * 更新底部按钮的倒计时显示
+     */
+    function updateTimerButtonDisplay() {
+        var btn = document.getElementById('bottomTimerBtn');
+        var timerDisplay = document.getElementById('timerDisplay');
+        var t = window.t || function(k) { return k; };
+        
+        if (timerRemaining <= 0) {
+            // 恢复按钮title - 根据语言显示
+            if (btn) btn.title = t('settingsTimer') || '定时';
+            // 隐藏顶部倒计时显示
+            if (timerDisplay) timerDisplay.style.display = 'none';
+            return;
+        }
+        
+        var seconds = Math.ceil(timerRemaining / 1000);
+        var minutes = Math.floor(seconds / 60);
+        var secs = seconds % 60;
+        
+        // 格式: mm:ss后停止 / mm:ss to stop
+        var isZh = document.documentElement.lang === 'zh-CN';
+        var display = minutes + ':' + (secs < 10 ? '0' : '') + secs + (isZh ? '后停止' : ' to stop');
+        
+        // 只更新顶部显示，底部按钮保持"定时"/"Timer"文字
+        if (timerDisplay) {
+            timerDisplay.textContent = display;
+            timerDisplay.style.display = 'block';
+        }
+    }
+
+    /**
+     * 清除倒计时
+     */
+    window.clearTimer = function() {
+        if (timerCountdown) {
+            clearInterval(timerCountdown);
+            timerCountdown = null;
+        }
+        timerRemaining = 0;
+        timerSelectedDuration = 0;
+        
+        // 恢复按钮title和隐藏顶部显示
+        var btn = document.getElementById('bottomTimerBtn');
+        if (btn) btn.title = '定时';
+        var timerDisplay = document.getElementById('timerDisplay');
+        if (timerDisplay) timerDisplay.style.display = 'none';
+    };
+
+    /**
+     * 定时完成，停止播放
+     */
+    function onTimerComplete() {
+        var t = window.t || function(k) { return k; };
+        
+        // 显示提示
+        if (typeof window.showToast === 'function') {
+            window.showToast(t('timerTriggered') || '定时关闭已触发，播放已停止', 'info', 4000);
+        }
+        
+        // 恢复按钮title
+        var btn = document.getElementById('bottomTimerBtn');
+        if (btn) btn.title = t('settingsTimer') || '定时';
+        
+        // 隐藏顶部倒计时显示
+        var timerDisplay = document.getElementById('timerDisplay');
+        if (timerDisplay) timerDisplay.style.display = 'none';
+
+        // 停止播放
+        if (typeof window.stopPlayback === 'function') {
+            window.stopPlayback();
+        } else if (typeof window.RadioPlayer !== 'undefined' && window.RadioPlayer) {
+            if (window.RadioPlayer.stop) {
+                window.RadioPlayer.stop();
+            }
+        }
+        
+        // 退出 APP
+        setTimeout(function() {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+                window.Capacitor.Plugins.App.closeApp();
+            } else {
+                // Web 环境下关闭当前标签页
+                window.close();
+            }
+        }, 500);
+    }
+
+    /**
+     * 处理底部定时按钮点击
+     * 如果在倒计时中，点击取消定时；否则打开选择面板
+     */
+    window.handleTimerBtnClick = function() {
+        if (timerRemaining > 0) {
+            // 正在倒计时，点击取消
+            window.clearTimer();
+        } else {
+            // 没有倒计时，打开选择面板
+            window.showTimerPicker();
+        }
+    };
+
 })();
+
+

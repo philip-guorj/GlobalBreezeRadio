@@ -114,8 +114,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             mq.style.animation = 'none';
         }
         window.currentStationName = '';
-        var np = document.getElementById('nowPlayingName');
-        if (np) np.textContent = '';
     }
 
 
@@ -1421,6 +1419,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     /**
      * 分享当前正在播放的电台
      * 生成短链接，直接复制到剪贴板
+     * 分享文字根据当前界面语言显示对应翻译
      */
     window.shareCurrentStation = function() {
         var station = null;
@@ -1430,7 +1429,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             station = stations[currentStationIndex];
         }
         if (!station) {
-            if (window.showToast) window.showToast('没有正在播放的电台', 'info', 2000);
+            if (window.showToast) window.showToast(window.t ? window.t('shareNoStation') : '没有正在播放的电台', 'info', 2000);
             return;
         }
 
@@ -1439,12 +1438,15 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         var streamUrl = station.url_resolved || station.url || '';
         var favicon = station.favicon || '';
 
-        // 构建原始分享 URL
+        // 构建原始分享 URL（带上当前语言，供独立播放器使用）
         var params = new URLSearchParams();
         if (uuid) params.set('uuid', uuid);
         if (streamUrl) params.set('url', streamUrl);
         if (stationName) params.set('name', stationName);
         if (favicon) params.set('favicon', favicon);
+        if (typeof window.getLanguage === 'function') {
+            params.set('lang', window.getLanguage());
+        }
 
         var originalUrl = 'https://breezeradio.com.cn/live/' + (uuid || 'unknown');
         if (params.toString()) {
@@ -1453,23 +1455,30 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
         // 生成短链接
         _getShortUrl(originalUrl, function(shortUrl) {
-            // 构建分享文本：文字 + 电台名称 + 短链接
-            var shareText = 'Share a great station with you: ' + stationName + '\n' + shortUrl;
+            // 根据当前界面语言获取翻译后的分享文字
+            var sharePrefix = '';
+            if (typeof window.getLanguage === 'function' && typeof window.t === 'function') {
+                var lang = window.getLanguage();
+                sharePrefix = window.t('shareText' + (lang === 'en' ? 'En' : 'Zh'));
+            }
+            
+            // 构建分享文本：翻译后的文字 + 电台名称 + 短链接
+            var shareText = sharePrefix + stationName + '】\n' + shortUrl;
             
             // 直接复制到剪贴板
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(shareText).then(function() {
                     if (window.showToast) {
-                        window.showToast('分享链接已复制', 'info', 2000);
+                        window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                     }
                 }).catch(function() {
                     // 降级方案
                     _copyToClipboard(shareText);
-                    if (window.showToast) window.showToast('分享链接已复制', 'info', 2000);
+                    if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                 });
             } else {
                 _copyToClipboard(shareText);
-                if (window.showToast) window.showToast('分享链接已复制', 'info', 2000);
+                if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
             }
         });
     };
@@ -1612,7 +1621,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         // 复制链接
         var linkBtn = _createShareBtn('📋', '链接', function() {
             navigator.clipboard.writeText(shortUrl).then(function() {
-                if (window.showToast) window.showToast('链接已复制', 'info', 2000);
+                if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                 overlay.remove();
             });
         });
@@ -1661,7 +1670,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         } else {
             // 复制链接，提示用户在微信中粘贴
             navigator.clipboard.writeText(shortUrl).then(function() {
-                if (window.showToast) window.showToast('已复制，打开微信粘贴分享', 'info', 3000);
+                if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                 document.querySelector('.share-overlay')?.remove();
             });
         }
@@ -1695,7 +1704,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         } else {
             // 不支持 Web Share API，降级为复制链接
             navigator.clipboard.writeText(shortUrl).then(function() {
-                if (window.showToast) window.showToast('已复制链接', 'info', 2000);
+                if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
             });
         }
     }
@@ -1703,7 +1712,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     function _copyToClipboard(text) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function() {
-                if (window.showToast) window.showToast('🔗 链接已复制，去聊天粘贴分享吧', 'info', 2000);
+                if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
             }).catch(function() {
                 _fallbackCopy(text);
             });
@@ -1721,7 +1730,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         ta.select();
         try {
             document.execCommand('copy');
-            if (window.showToast) window.showToast('🔗 链接已复制，去聊天粘贴分享吧', 'info', 2000);
+            if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
         } catch (e) {
             if (window.showToast) window.showToast('复制失败，请手动复制链接', 'error', 2000);
         }
@@ -1802,6 +1811,30 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             console.log('[MediaSession] nexttrack 动作');
             playNextStation();
         });
+
+        // ============ 后台媒体命令轮询（熄屏耳机按键后备机制） ============
+        // 熄屏时 WebView JS timers 可能被暂停，evaluateJavascript 不执行。
+        // onResume 后 JS 恢复运行，setInterval 立即消费积压的命令。
+        // 同时 MainActivity.onPause() 已通过 resumeTimers() 尽量保持 JS 存活。
+        _pollPendingMediaCommand();
+        function _pollPendingMediaCommand() {
+            try {
+                var rp = window.RadioPlayer;
+                if (rp && typeof rp.getPendingMediaCommand === 'function') {
+                    var cmd = rp.getPendingMediaCommand();
+                    if (cmd === 'skip_next') {
+                        console.log('[MediaCmd] 轮询到 skip_next');
+                        playNextStation();
+                    } else if (cmd === 'skip_prev') {
+                        console.log('[MediaCmd] 轮询到 skip_prev');
+                        playPreviousStation();
+                    }
+                }
+            } catch (e) {
+                // 忽略轮询错误（RadioPlayer 未就绪时可能抛异常）
+            }
+            setTimeout(_pollPendingMediaCommand, 200);
+        }
 
         // 监听播放状态变化，更新元数据
         const origPlayStation = playStation;

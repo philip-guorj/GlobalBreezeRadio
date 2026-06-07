@@ -1,0 +1,65 @@
+============================================================
+  寰宇听风 · 用户访问日报
+  日期: 2026-06-06
+  生成时间: 01:00:29
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     46302
+      ├ 活跃:     1
+      └ 不活跃:   46301
+
+  📈 今日数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          41
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       1709
+    新做响度测量:       0
+    活跃用户:           0
+    收听记录:           0 条, 合计 0 小时
+    新增收藏:           25
+      ⭐ 00:01  凤凰卫视资讯台  (by Guo Philip)
+      ⭐ 00:01  环球资讯  (by Guo Philip)
+      ⭐ 00:01  AsiaFM亚洲音乐台  (by Guo Philip)
+      ⭐ 00:01  Radio Populair - Soft radio  (by Guo Philip)
+      ⭐ 00:01  CNR-2 经济之声  (by Guo Philip)
+      ⭐ 00:01  101 SMOOTH JAZZ  (by Guo Philip)
+      ⭐ 00:01  Radio Paradise Main Mix (EU) 320k A...  (by Guo Philip)
+      ⭐ 00:01  Fox News Radio  (by Guo Philip)
+      ⭐ 00:01  Bloomberg Radio Boston  (by Guo Philip)
+      ⭐ 00:01  NPR 24 Hour Program Stream  (by Guo Philip)
+      ⭐ 00:01  天籁之音 - Hi-Fi Radio  (by Guo Philip)
+      ⭐ 00:01  91.5 WBEZ Chicago Public Radio  (by Guo Philip)
+      ⭐ 00:01  NATURE RADIO SLEEP  (by Guo Philip)
+      ⭐ 00:01  CNN  (by Guo Philip)
+      ⭐ 00:01  Positively Spa -om  (by Guo Philip)
+      ... 还有 10 条收藏记录
+
+============================================================
+
+  📊 今日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 2
+    总会话数:   2
+    总请求数:   390
+
+  #1  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    时间: 08:00:04 ~ 08:09:58  (9.9 分钟)
+    请求: 385 次
+      ⏱ +00:00  /proxy/audio (音频流)
+      ⏱ +00:21  /proxy/health
+      ⏱ +01:00  /api/v2/me/favorites/sync
+      ⏱ +09:54  /api/v2/me/history
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #2  🍎 Mac  5.175.220.196
+  ────────────────────────────────────────────────────────
+    时间: 08:34:33 ~ 08:34:34  (0.0 分钟)
+    请求: 5 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/

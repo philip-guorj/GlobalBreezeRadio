@@ -19,30 +19,53 @@ from typing import Optional
 from urllib.parse import urlparse
 
 # ============================================================
-# 短链接持久化存储（JSON 文件）
+# 短链接持久化存储（SQLite 数据库，7 天过期清理）
 # ============================================================
-SHORT_URL_DB_PATH = os.path.join(os.path.dirname(__file__), 'short_urls.json')
+import sqlite3
 
-def _load_short_urls():
-    """从 JSON 文件加载短链接数据"""
-    if os.path.exists(SHORT_URL_DB_PATH):
-        try:
-            with open(SHORT_URL_DB_PATH, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except (json.JSONDecodeError, IOError):
-            return {}
-    return {}
+SHORT_URL_DB_PATH = os.path.join(os.path.dirname(__file__), 'short_urls.db')
 
-def _save_short_urls(store):
-    """将短链接数据保存到 JSON 文件"""
+def _get_short_url_db():
+    """获取短链接数据库连接，自动建表"""
+    conn = sqlite3.connect(SHORT_URL_DB_PATH, check_same_thread=False)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS short_urls (
+            short_code TEXT PRIMARY KEY,
+            url TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            clicks INTEGER DEFAULT 0
+        )
+    """)
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_created_at 
+        ON short_urls(created_at)
+    """)
+    conn.commit()
+    return conn
+
+def _cleanup_expired_urls(conn):
+    """清理超过 7 天的短链接记录"""
     try:
-        with open(SHORT_URL_DB_PATH, 'w', encoding='utf-8') as f:
-            json.dump(store, f, ensure_ascii=False, indent=2)
-    except IOError as e:
-        logging.error(f"Failed to save short URLs: {e}")
+        cursor = conn.execute(
+            "DELETE FROM short_urls WHERE created_at < datetime('now', '-7 days')"
+        )
+        if cursor.rowcount > 0:
+            conn.commit()
+            logger.info(f"清理了 {cursor.rowcount} 条过期的短链接记录")
+    except Exception as e:
+        logger.error(f"清理过期短链接失败: {e}")
 
-# 短链接存储 {short_code: {url, created_at, clicks}}
-short_url_store = _load_short_urls()
+# 全局数据库连接（模块级别）
+_short_url_db = None
+
+def _get_short_db():
+    """获取全局数据库连接（单例模式）"""
+    global _short_url_db
+    if _short_url_db is None:
+        _short_url_db = _get_short_url_db()
+        _cleanup_expired_urls(_short_url_db)
+    return _short_url_db
 
 import httpx
 import psycopg2
@@ -101,11 +124,14 @@ def _to_base62(num):
     return ''.join(reversed(result))
 
 def _get_or_create_short_code(url):
-    """获取或创建短链接码"""
+    """获取或创建短链接码（使用 SQLite 存储）"""
+    db = _get_short_db()
+    
     # 检查是否已存在
-    for code, data in short_url_store.items():
-        if data['url'] == url:
-            return code
+    cursor = db.execute("SELECT short_code FROM short_urls WHERE url = ?", (url,))
+    row = cursor.fetchone()
+    if row:
+        return row[0]
     
     # 生成新短码
     hash_obj = hashlib.sha256(url.encode('utf-8'))
@@ -114,18 +140,22 @@ def _get_or_create_short_code(url):
     
     # 处理碰撞
     attempts = 0
-    while short_code in short_url_store and attempts < 100:
+    while True:
+        cursor = db.execute("SELECT 1 FROM short_urls WHERE short_code = ?", (short_code,))
+        if not cursor.fetchone():
+            break
         short_code = _to_base62(int(datetime.now().timestamp() * 1000) % (len(BASE62) ** 8))
         attempts += 1
+        if attempts > 100:
+            raise RuntimeError("Too many collisions in short URL generation")
     
-    short_url_store[short_code] = {
-        'url': url,
-        'created_at': datetime.now().isoformat(),
-        'clicks': 0
-    }
-    
-    # 保存
-    _save_short_urls(short_url_store)
+    # 插入新记录
+    now = datetime.now().isoformat()
+    db.execute(
+        "INSERT INTO short_urls (short_code, url, created_at, clicks) VALUES (?, ?, ?, 0)",
+        (short_code, url, now)
+    )
+    db.commit()
     
     return short_code
 
@@ -150,13 +180,22 @@ def shorten_url(req: ShortUrlRequest):
 @app.get("/s/{short_code}")
 def redirect_short_url(short_code: str, request: Request):
     """重定向到原始 URL"""
-    if short_code in short_url_store:
-        data = short_url_store[short_code]
-        data['clicks'] += 1
-        # 保存点击数
-        _save_short_urls(short_url_store)
+    db = _get_short_db()
+    cursor = db.execute(
+        "SELECT url, clicks FROM short_urls WHERE short_code = ?",
+        (short_code,)
+    )
+    row = cursor.fetchone()
+    if row:
+        url, clicks = row
+        # 更新点击数
+        db.execute(
+            "UPDATE short_urls SET clicks = clicks + 1 WHERE short_code = ?",
+            (short_code,)
+        )
+        db.commit()
         from fastapi.responses import RedirectResponse
-        return RedirectResponse(url=data['url'])
+        return RedirectResponse(url=url)
     raise HTTPException(status_code=404, detail='Short URL not found')
 
 
@@ -1587,27 +1626,62 @@ async def check_station_url(url: str = Query(..., description="音频流 URL")):
 # 电台分享 — 独立迷你播放页
 # ============================================================
 
+# 多语言文字表
+LIVE_PLAYER_TEXTS = {
+    'en': {
+        'title': 'Breeze Radio',
+        'tap_to_play': 'Tap to play',
+        'connecting': 'Connecting...',
+        'no_url': 'No playable URL',
+        'playback_failed_prefix': 'Playback failed: ',
+        'hls_load_failed': 'Failed to load HLS player',
+        'hls_not_supported': 'HLS not supported in this browser',
+        'hls_error': 'HLS playback error',
+        'now_playing': 'Now Playing',
+        'paused': 'Paused',
+        'playback_failed': 'Playback failed',
+        'more_stations': 'More exciting radios',
+        'powered_by': 'Shared by Breeze Radio',
+        'station_not_found': 'Station not found',
+        'link_expired': 'This shared link may have expired',
+    },
+    'zh': {
+        'title': '寰宇听风',
+        'tap_to_play': '点击播放',
+        'connecting': '连接中...',
+        'no_url': '无可用播放地址',
+        'playback_failed_prefix': '播放失败：',
+        'hls_load_failed': 'HLS 播放器加载失败',
+        'hls_not_supported': '浏览器不支持 HLS 播放',
+        'hls_error': 'HLS 播放错误',
+        'now_playing': '正在播放',
+        'paused': '已暂停',
+        'playback_failed': '播放失败',
+        'more_stations': '更多精彩电台',
+        'powered_by': '由寰宇听风 (Breeze Radio) 分享',
+        'station_not_found': '电台未找到',
+        'link_expired': '该分享链接可能已失效',
+    }
+}
+
 LIVE_PLAYER_HTML = """<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Breeze Radio 寰宇听风</title>
+<title>{text_title}</title>
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 body{{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}}
 .card{{background:rgba(255,255,255,0.08);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-radius:20px;padding:40px 30px;max-width:400px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,0.3)}}
 .favicon{{width:96px;height:96px;border-radius:16px;object-fit:cover;margin:0 auto 16px;display:block;background:rgba(255,255,255,0.1);box-shadow:0 4px 16px rgba(0,0,0,0.2)}}
 h1{{font-size:20px;font-weight:600;margin:8px 0 4px;line-height:1.3}}
-.meta{{font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:24px}}
-.meta span{{margin:0 8px}}
 
 .station-name{{font-size:20px;font-weight:600;margin:0 0 4px;line-height:1.3}}
 .btn-play{{width:64px;height:64px;border-radius:50%;border:none;background:linear-gradient(135deg,#e94560,#ff6b6b);color:#fff;font-size:28px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin:8px 0;transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 4px 20px rgba(233,69,96,0.4)}}
 .btn-play:hover{{transform:scale(1.08);box-shadow:0 6px 28px rgba(233,69,96,0.6)}}
 .btn-play:active{{transform:scale(0.95)}}
 .btn-play.playing{{background:linear-gradient(135deg,#555,#777)}}
-.status{{font-size:12px;color:rgba(255,255,255,0.5);margin-top:16px}}
 .error{{color:#ff6b6b;font-size:13px;margin-top:12px;display:none}}
 .footer{{font-size:11px;color:rgba(255,255,255,0.3);margin-top:24px}}
 .footer a{{color:rgba(255,255,255,0.5);text-decoration:none;transition:color 0.2s}}
@@ -1622,13 +1696,11 @@ audio{{display:none}}
 <div class="card">
 <img class="favicon" id="faviconImg" src="{favicon}" alt="" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect fill=%22%23333%22 width=%22100%22 height=%22100%22/><text x=%2250%%22 y=%2255%%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-size=%2240%22>📻</text></svg>'">
 <div class="station-name" id="stationName">{name}</div>
-<div class="meta"><span id="country">{country}</span></div>
 <button class="btn-play" id="playBtn" onclick="togglePlay()">▶</button>
 <div class="spinner" id="spinner"></div>
-<div class="status" id="statusMsg">Tap to play</div>
 <div class="error" id="errorMsg"></div>
-<div class="footer"><a href="https://globalbreezeradio.com" target="_blank" rel="noopener">Hear more exciting stations</a></div>
-<div class="powered-by">Shared by Breeze Radio (寰宇听风)</div>
+<div class="footer"><a href="https://globalbreezeradio.com" target="_blank" rel="noopener">{text_more_stations}</a></div>
+<div class="powered-by">{text_powered_by}</div>
 </div>
 <audio id="audioPlayer" crossorigin="anonymous"></audio>
 <script>
@@ -1636,10 +1708,14 @@ var stationData = {station_json};
 var audio = document.getElementById('audioPlayer');
 var playBtn = document.getElementById('playBtn');
 var spinner = document.getElementById('spinner');
-var statusMsg = document.getElementById('statusMsg');
 var errorMsg = document.getElementById('errorMsg');
 var isPlaying = false;
 var hlsInstance = null;
+var textNoUrl = '{text_no_url}';
+var textPlaybackFailedPrefix = '{text_playback_failed_prefix}';
+var textHlsLoadFailed = '{text_hls_load_failed}';
+var textHlsNotSupported = '{text_hls_not_supported}';
+var textHlsError = '{text_hls_error}';
 
 function togglePlay() {{
     if (isPlaying) {{ stop(); }} else {{ play(); }}
@@ -1647,16 +1723,15 @@ function togglePlay() {{
 
 function play() {{
     spinner.style.display = 'block';
-    statusMsg.textContent = 'Connecting...';
     errorMsg.style.display = 'none';
     var url = stationData.url_resolved || stationData.url || '';
-    if (!url) {{ showError('No playable URL'); return; }}
+    if (!url) {{ showError(textNoUrl); return; }}
     if (url.match(/\\.m3u8/i)) {{
         loadHlsAndPlay(url);
     }} else {{
         audio.src = url;
         audio.load();
-        audio.play().then(onPlay).catch(function(e) {{ showError('Playback failed: ' + e.message); }});
+        audio.play().then(onPlay).catch(function(e) {{ showError(textPlaybackFailedPrefix + e.message); }});
     }}
 }}
 
@@ -1668,7 +1743,7 @@ function loadHlsAndPlay(url) {{
     var script = document.createElement('script');
     script.src = 'https://cdn.jsdelivr.net/npm/hls.js@latest';
     script.onload = function() {{ initHls(url); }};
-    script.onerror = function() {{ showError('Failed to load HLS player'); }};
+    script.onerror = function() {{ showError(textHlsLoadFailed); }};
     document.head.appendChild(script);
 }}
 
@@ -1715,7 +1790,7 @@ function _createHlsProxyLoader(proxyBase) {{
 
 function initHls(url) {{
     if (hlsInstance) {{ hlsInstance.destroy(); }}
-    if (!Hls.isSupported()) {{ showError('HLS not supported in this browser'); return; }}
+    if (!Hls.isSupported()) {{ showError(textHlsNotSupported); return; }}
     var proxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
     hlsInstance = new Hls({{
         loader: _createHlsProxyLoader(proxyBase),
@@ -1731,10 +1806,10 @@ function initHls(url) {{
     hlsInstance.loadSource(url);
     hlsInstance.attachMedia(audio);
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {{
-        audio.play().then(onPlay).catch(function(e) {{ showError('Playback failed: ' + e.message); }});
+        audio.play().then(onPlay).catch(function(e) {{ showError(textPlaybackFailedPrefix + e.message); }});
     }});
     hlsInstance.on(Hls.Events.ERROR, function(event, data) {{
-        if (data.fatal) {{ showError('HLS playback error'); }}
+        if (data.fatal) {{ showError(textHlsError); }}
     }});
 }}
 
@@ -1743,7 +1818,6 @@ function onPlay() {{
     playBtn.textContent = '⏸';
     playBtn.classList.add('playing');
     spinner.style.display = 'none';
-    statusMsg.textContent = 'Now Playing';
 }}
 
 function stop() {{
@@ -1754,14 +1828,12 @@ function stop() {{
     playBtn.textContent = '▶';
     playBtn.classList.remove('playing');
     spinner.style.display = 'none';
-    statusMsg.textContent = 'Paused';
 }}
 
 function showError(msg) {{
     spinner.style.display = 'none';
     errorMsg.textContent = msg;
     errorMsg.style.display = 'block';
-    statusMsg.textContent = 'Playback failed';
 }}
 </script>
 </body>
@@ -1772,8 +1844,14 @@ function showError(msg) {{
 def live_player(station_uuid: str, 
                 name: Optional[str] = Query(None),
                 url: Optional[str] = Query(None),
-                favicon: Optional[str] = Query(None)):
+                favicon: Optional[str] = Query(None),
+                lang: Optional[str] = Query('zh')):
     """返回独立迷你播放页，通过 UUID 或 URL 参数播放电台"""
+    # 根据 lang 参数选择多语言文字
+    if lang not in ('zh', 'en'):
+        lang = 'zh'
+    texts = LIVE_PLAYER_TEXTS[lang]
+    
     station = None
     
     # 1. 尝试从数据库查找
@@ -1801,8 +1879,10 @@ def live_player(station_uuid: str,
     
     if not station:
         return HTMLResponse(
-            "<html><body style='font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#1a1a2e;color:#fff;text-align:center;padding:20px'>"
-            "<div><h2>😕 电台未找到</h2><p style='color:rgba(255,255,255,0.6);margin-top:8px'>该分享链接可能已失效</p></div></body></html>",
+            "<html lang=\"{lang}\"><body style='font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#1a1a2e;color:#fff;text-align:center;padding:20px'>"
+            "<div><h2>😕 {not_found}</h2><p style='color:rgba(255,255,255,0.6);margin-top:8px'>{expired}</p></div></body></html>".format(
+                lang=lang, not_found=texts['station_not_found'], expired=texts['link_expired']
+            ),
             status_code=404,
         )
     
@@ -1819,10 +1899,18 @@ def live_player(station_uuid: str,
     html = LIVE_PLAYER_HTML.format(
         name=safe["name"],
         favicon=safe["favicon"],
-        country=safe["country"],
         bitrate=safe["bitrate"],
         codec=safe["codec"],
         station_json=json.dumps(safe, ensure_ascii=False),
+        lang=lang,
+        text_title=texts['title'],
+        text_no_url=texts['no_url'],
+        text_playback_failed_prefix=texts['playback_failed_prefix'],
+        text_hls_load_failed=texts['hls_load_failed'],
+        text_hls_not_supported=texts['hls_not_supported'],
+        text_hls_error=texts['hls_error'],
+        text_more_stations=texts['more_stations'],
+        text_powered_by=texts['powered_by'],
     )
     return HTMLResponse(content=html)
 

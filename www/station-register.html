@@ -21,7 +21,8 @@
             background: rgba(26, 26, 46, 0.95);
             backdrop-filter: blur(10px);
             border-bottom: 1px solid rgba(255,255,255,0.08);
-            padding: 12px 16px;
+            padding: 12px 16px 12px 16px;
+            padding-top: 40px;
             display: flex; align-items: center; gap: 12px;
         }
         .top-bar a {
@@ -189,7 +190,7 @@
 
 <!-- 顶部导航 -->
 <div class="top-bar">
-    <a href="#" onclick="event.preventDefault(); window.history.back();" style="color:#ff6b6b;">&#8592; 取消</a>
+    <a href="#" onclick="event.preventDefault(); savePlaybackStateAndGoBack();" style="color:#ff6b6b;">&#8592; 取消</a>
     <h1>📻 电台登记</h1>
 </div>
 
@@ -406,13 +407,28 @@
         <p>提交编号:</p>
         <div class="submission-id" id="resultId"></div>
         <p style="margin-top: 12px; font-size: 13px;">审核通过后将正式收录到寰宇听风数据库中。</p>
-        <a class="btn-back" href="#" onclick="event.preventDefault(); window.history.back();">返回首页</a>
+        <a class="btn-back" href="#" onclick="event.preventDefault(); savePlaybackStateAndGoBack();">返回首页</a>
         <a class="btn-back" href="station-register.html" style="margin-left: 12px;">继续登记</a>
     </div>
 </div>
 
+
 <script>
     const API_BASE = 'https://breezeradio.com.cn/api/v1';
+
+    // 页面加载时保存主页面的播放状态
+    (function() {
+        try {
+            var openerWin = window.opener || window.parent;
+            if (openerWin && openerWin.currentStationIndex != null && openerWin.currentStationName) {
+                sessionStorage.setItem('br_playback_index', String(openerWin.currentStationIndex));
+                sessionStorage.setItem('br_playback_name', openerWin.currentStationName);
+                console.log('[Register] 保存播放状态: index=' + openerWin.currentStationIndex + ', name=' + openerWin.currentStationName);
+            }
+        } catch(e) {
+            // 跨域访问失败，忽略
+        }
+    })();
 
     // URL 输入后自动尝试检测流可用性
     let urlCheckTimer = null;
@@ -514,6 +530,21 @@
     }
     function hideError() {
         document.getElementById('errorMsg').style.display = 'none';
+    }
+
+    // 返回前保存播放状态，恢复 UI（图标旋转、滚动字幕）
+    function savePlaybackStateAndGoBack() {
+        try {
+            // 再次保存最新状态
+            var openerWin = window.opener || window.parent;
+            if (openerWin && openerWin.currentStationIndex != null && openerWin.currentStationName) {
+                sessionStorage.setItem('br_playback_index', String(openerWin.currentStationIndex));
+                sessionStorage.setItem('br_playback_name', openerWin.currentStationName);
+            }
+        } catch(e) {
+            // 跨域访问失败，忽略
+        }
+        window.history.back();
     }
 </script>
 </body>
