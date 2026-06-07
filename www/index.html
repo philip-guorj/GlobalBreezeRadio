@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="3.32.3">
+    <meta name="version" content="3.32.8">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -101,7 +101,7 @@
     <script defer src="ui-manager.js?v=3.2.40"></script>
     <script defer src="settings.js?v=3.2.70"></script>
     <script defer src="user-auth.js?v=3.6.3"></script>
-    <script defer src="gesture-handler.js?v=3.1.0"></script>
+    <script defer src="gesture-handler.js?v=3.33.0"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -1452,6 +1452,11 @@
             background: rgba(239,68,68,0.1);
             border-color: #ef4444;
         }
+        .cache-options {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
         .cache-picker .cache-option.selected {
             border-color: var(--primary);
             background: rgba(13, 48, 96, 0.08);
@@ -1707,6 +1712,12 @@
         .bottom-filter-row .filter-btn.has-cache {
             border-color: #22c55e;
             color: #22c55e;
+        }
+        .bottom-filter-row .filter-btn.disabled {
+            opacity: 0.4;
+            pointer-events: none;
+            cursor: not-allowed;
+            color: var(--gray-400);
         }
         .bottom-filter-row .bottom-action-btn {
             flex-shrink: 0;

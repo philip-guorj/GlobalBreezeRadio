@@ -2,95 +2,19 @@
  * BR Gesture Handler — 手势操作模块
  * 
  * 功能：
- * 1. 左右滑动切换页面（收藏/推荐/语言）
- * 2. 左滑显示下载按钮
- * 3. 上滑刷新电台列表
- * 4. 双指缩放切换视图
- * 5. 边缘滑动返回（关闭 overlay → 退出确认）
- * 6. Web Share API 支持
+ * 1. 边缘滑动返回（关闭 overlay → 退出确认）
+ * 2. Web Share API 支持
  */
 
 // ============ 全局状态 ============
-let currentPage = 'recommend'; // 'favorites' | 'recommend' | 'language'
 let touchStartX = 0;
 let touchStartY = 0;
-let touchStartTime = 0;
 let isSwiping = false;
-let pinchStartDistance = 0;
-let pinchStartScale = 1;
-let currentViewMode = 'list'; // 'list' | 'card'
-let viewScale = 1;
-let lastPinchTime = 0;
 let isEdgeSwipe = false;
-let edgeSwipeDirection = 0; // -1: 从左侧向右, 1: 从右侧向左
-let overlayCloseCount = 0; // 已关闭的 overlay 数量
-let showExitConfirm = false; // 是否显示退出确认框
-let exitConfirmTimer = null; // 退出确认框定时器
-let edgeSwipeInProgress = false; // 边缘滑动进行中，防止 handleBackButton 重复处理
-
-// ============ 页面切换 ============
-
-/**
- * 切换到指定页面
- * @param {'favorites'|'recommend'|'language'} page
- */
-function switchToPage(page) {
-    const validPages = ['favorites', 'recommend', 'language'];
-    if (!validPages.includes(page)) return;
-    
-    const prevPage = currentPage;
-    currentPage = page;
-    
-    // 触发页面切换事件
-    if (window.eventBus) {
-        window.eventBus.emit('page-switched', { from: prevPage, to: page });
-    }
-    
-    // 获取页面元素
-    const favoritesSection = document.getElementById('favoritesSection');
-    const stationList = document.getElementById('stationList');
-    
-    // 隐藏所有页面
-    if (favoritesSection) favoritesSection.style.display = 'none';
-    if (stationList) stationList.style.display = 'none';
-    
-    // 显示目标页面
-    switch(page) {
-        case 'favorites':
-            if (favoritesSection) {
-                favoritesSection.style.display = '';
-                if (typeof window.displayFavorites === 'function') {
-                    window.displayFavorites();
-                }
-            }
-            break;
-        case 'recommend':
-            if (stationList) {
-                stationList.style.display = '';
-            }
-            break;
-        case 'language':
-            // 语言筛选复用 stationList，通过 filterByLanguage 显示
-            if (stationList) {
-                stationList.style.display = '';
-                if (typeof window.filterByLanguage === 'function') {
-                    window.filterByLanguage('all');
-                }
-            }
-            break;
-    }
-}
+let showExitConfirm = false;
+let edgeSwipeInProgress = false;
 
 // ============ 触摸事件处理 ============
-
-/**
- * 计算两点之间的距离
- */
-function getDistance(touch1, touch2) {
-    const dx = touch1.clientX - touch2.clientX;
-    const dy = touch1.clientY - touch2.clientY;
-    return Math.sqrt(dx * dx + dy * dy);
-}
 
 /**
  * 检测元素是否在 DOM 中且可见（不依赖 offsetParent，因为 position:fixed 元素 offsetParent 为 null）
@@ -162,8 +86,6 @@ function closeTopmostOverlay() {
     }
     
     if (topOverlay) {
-        console.log('[gesture-handler] 关闭顶层 overlay:', topOverlay.className, 'z-index:', maxZIndex);
-        
         // 如果有专门的关闭函数，优先调用
         if (topOverlay.classList.contains('br-auth-overlay')) {
             if (typeof window.closeLogin === 'function') {
@@ -193,7 +115,6 @@ function closeTopmostOverlay() {
             topOverlay.remove();
         }
         
-        overlayCloseCount++;
         return true;
     }
     
@@ -268,40 +189,6 @@ function showExitConfirmDialog() {
 }
 
 /**
- * 退出确认框触摸开始
- */
-function handleExitConfirmStart(e) {
-    if (e.touches.length === 1) {
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-        touchStartTime = Date.now();
-    }
-}
-
-/**
- * 退出确认框触摸移动
- */
-function handleExitConfirmMove(e) {
-    if (!showExitConfirm || e.touches.length !== 1) return;
-    
-    const touchX = e.touches[0].clientX;
-    const deltaX = Math.abs(touchX - touchStartX);
-    
-    // 横向滑动 > 50px 确认退出
-    if (deltaX > 50) {
-        e.preventDefault();
-        confirmExitApp();
-    }
-}
-
-/**
- * 退出确认框触摸结束
- */
-function handleExitConfirmEnd() {
-    // 重置状态
-}
-
-/**
  * 取消退出确认
  */
 function dismissExitConfirm() {
@@ -343,35 +230,20 @@ function confirmExitApp() {
  * 触摸开始事件
  */
 function handleTouchStart(e) {
-    console.log('[gesture-handler] touchstart 触发, x:', e.touches[0]?.clientX, 'y:', e.touches[0]?.clientY, 'target:', e.target?.tagName);
     if (e.touches.length === 1) {
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
-        touchStartTime = Date.now();
         isSwiping = true;
         
         // 检测边缘滑动（从屏幕左右两侧边缘开始）
         const screenWidth = window.innerWidth;
-        const edgeThreshold = 50; // 放宽边缘检测范围
+        const edgeThreshold = 30;
         
-        if (touchStartX < edgeThreshold) {
-            // 从左侧边缘向内滑动
+        if (touchStartX < edgeThreshold || touchStartX > screenWidth - edgeThreshold) {
             isEdgeSwipe = true;
-            edgeSwipeDirection = 1; // 向右
-            console.log('[gesture-handler] 检测到左侧边缘滑动起始:', touchStartX, screenWidth);
-        } else if (touchStartX > screenWidth - edgeThreshold) {
-            // 从右侧边缘向内滑动
-            isEdgeSwipe = true;
-            edgeSwipeDirection = -1; // 向左
-            console.log('[gesture-handler] 检测到右侧边缘滑动起始:', touchStartX, screenWidth);
         } else {
             isEdgeSwipe = false;
-            edgeSwipeDirection = 0;
         }
-    } else if (e.touches.length === 2) {
-        // 双指缩放
-        pinchStartDistance = getDistance(e.touches[0], e.touches[1]);
-        pinchStartScale = viewScale || 1;
     }
 }
 
@@ -379,113 +251,45 @@ function handleTouchStart(e) {
  * 触摸移动事件
  */
 function handleTouchMove(e) {
-    console.log('[gesture-handler] touchmove 触发, x:', e.touches[0]?.clientX, 'isEdgeSwipe:', isEdgeSwipe, 'isSwiping:', isSwiping);
     if (!isSwiping || e.touches.length !== 1) return;
     
     const touchX = e.touches[0].clientX;
     const touchY = e.touches[0].clientY;
     const deltaX = touchX - touchStartX;
     const deltaY = touchY - touchStartY;
-    const deltaTime = Date.now() - touchStartTime;
     
     // 处理退出确认框的滑动检测
     if (showExitConfirm) {
-        const absDeltaX = Math.abs(deltaX);
-        
-        // 横向滑动 > 50px 确认退出
-        if (absDeltaX > 50) {
+        if (Math.abs(deltaX) > 50) {
             e.preventDefault();
             confirmExitApp();
         }
         return;
     }
     
-    // 处理边缘滑动返回（从左右两侧边缘向内滑动）
-    // 必须在页面切换逻辑之前检测，优先级更高
+    // 处理边缘滑动返回（从左右两侧边缘向内滑动，仅关闭 overlay）
     if (isEdgeSwipe) {
         const absDeltaX = Math.abs(deltaX);
         
-        console.log('[gesture-handler] 边缘滑动检测:', {
-            deltaX,
-            deltaY,
-            absDeltaX,
-            isEdgeSwipe,
-            touchStartX,
-            touchX
-        });
-        
         // 从边缘向内滑动 > 30px，且横向滑动大于纵向滑动
         if (absDeltaX > 30 && absDeltaX > Math.abs(deltaY)) {
-            console.log('[gesture-handler] 触发边缘滑动！');
-            if (e.preventDefault) {
-                e.preventDefault();
-            }
+            if (e.preventDefault) e.preventDefault();
             
             // 标记边缘滑动进行中，防止 onBackPressed→handleBackButton 重复处理
             edgeSwipeInProgress = true;
             setTimeout(function() { edgeSwipeInProgress = false; }, 500);
             
-            // 检查是否有可见的 overlay
+            // 仅关闭 overlay，不弹出退出确认（退出确认由系统返回键触发）
             if (hasVisibleOverlay()) {
-                console.log('[gesture-handler] 检测到可见 overlay，关闭它');
-                // 关闭最顶层的 overlay
-                if (!closeTopmostOverlay()) {
-                    // 如果关闭失败，显示退出确认框
-                    console.log('[gesture-handler] 关闭 overlay 失败，显示退出确认框');
-                    showExitConfirmDialog();
-                }
-            } else {
-                // 没有 overlay，显示退出确认框
-                console.log('[gesture-handler] 没有可见 overlay，显示退出确认框');
-                showExitConfirmDialog();
+                closeTopmostOverlay();
             }
             
-            // 重置触摸起点到当前位置，防止同一次手势的后续 touchmove 立即触发退出确认
+            // 重置触摸起点
             touchStartX = touchX;
             touchStartY = touchY;
-            
             isEdgeSwipe = false;
-            return; // 立即返回，不再执行页面切换逻辑
+            return;
         }
-    }
-    
-    // 处理页面切换（水平滑动）- 仅在非边缘滑动时触发
-    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50 && !isEdgeSwipe) {
-        if (e.preventDefault) {
-            e.preventDefault();
-        }
-        
-        // 根据滑动方向切换页面
-        if (deltaX < 0 && currentPage !== 'language') {
-            // 左滑 - 切换到下一页
-            if (currentPage === 'favorites') {
-                switchToPage('recommend');
-            } else if (currentPage === 'recommend') {
-                switchToPage('language');
-            }
-        } else if (deltaX > 0 && currentPage !== 'favorites') {
-            // 右滑 - 切换到上一页
-            if (currentPage === 'language') {
-                switchToPage('recommend');
-            } else if (currentPage === 'recommend') {
-                switchToPage('favorites');
-            }
-        }
-        
-        // 重置起始位置
-        touchStartX = touchX;
-    }
-    
-    // 处理下拉刷新（垂直滑动）
-    if (deltaY > 100 && touchStartY < 100 && currentPage === 'recommend') {
-        if (e.preventDefault) {
-            e.preventDefault();
-        }
-        // 触发刷新
-        if (typeof window.loadStations === 'function') {
-            window.loadStations();
-        }
-        touchStartY = touchY;
     }
 }
 
@@ -495,45 +299,6 @@ function handleTouchMove(e) {
 function handleTouchEnd(e) {
     isSwiping = false;
     isEdgeSwipe = false;
-    edgeSwipeDirection = 0;
-}
-
-// ============ 电台卡片手势 ============
-
-/**
- * 为电台卡片添加手势支持
- */
-function addCardGestures(card, index, isFav = false) {
-    let cardStartX = 0;
-    let cardStartY = 0;
-    let isCardSwiping = false;
-    
-    card.addEventListener('touchstart', function(e) {
-        if (e.touches.length === 1) {
-            cardStartX = e.touches[0].clientX;
-            cardStartY = e.touches[0].clientY;
-            isCardSwiping = true;
-        }
-    });
-    
-    card.addEventListener('touchmove', function(e) {
-        if (!isCardSwiping || e.touches.length !== 1) return;
-        
-        const touchX = e.touches[0].clientX;
-        const touchY = e.touches[0].clientY;
-        const deltaX = touchX - cardStartX;
-        const deltaY = touchY - cardStartY;
-        
-        // 左滑显示下载按钮
-        if (deltaX < -30 && Math.abs(deltaX) > Math.abs(deltaY)) {
-            e.preventDefault();
-            card.classList.add('swiped');
-        }
-    });
-    
-    card.addEventListener('touchend', function(e) {
-        isCardSwiping = false;
-    });
 }
 
 // ============ Web Share API 支持 ============
@@ -570,23 +335,11 @@ function shareStation(station) {
 // ============ 初始化 ============
 
 function initGestures() {
-    console.log('[gesture-handler] initGestures() 被调用');
     try {
-        // 添加触摸事件监听
-        document.addEventListener('touchstart', handleTouchStart, { passive: false });
-        document.addEventListener('touchmove', handleTouchMove, { passive: false });
-        document.addEventListener('touchend', handleTouchEnd);
-        
-        // 初始化显示推荐页面
-        switchToPage('recommend');
-        
-        // 为电台卡片添加手势支持
-        const stationItems = document.querySelectorAll('.station-item');
-        stationItems.forEach(function(card, index) {
-            addCardGestures(card, index);
-        });
-        
-        console.log('[gesture-handler] 已初始化');
+        // 使用 passive: true 不干扰浏览器原生滚动
+        document.addEventListener('touchstart', handleTouchStart, { passive: true });
+        document.addEventListener('touchmove', handleTouchMove, { passive: true });
+        document.addEventListener('touchend', handleTouchEnd, { passive: true });
     } catch(e) {
         console.error('[gesture-handler] initGestures error:', e.message);
     }
@@ -599,34 +352,26 @@ function initGestures() {
  * - 无 overlay → 显示退出确认框
  */
 window.handleBackButton = function() {
-    console.log('[gesture-handler] handleBackButton 被触发');
-    
     // 跳过：边缘滑动正在进行中（由 handleTouchMove 处理）
     if (edgeSwipeInProgress) {
-        console.log('[gesture-handler] handleBackButton 跳过（边缘滑动进行中）');
         edgeSwipeInProgress = false;
         return;
     }
     
     if (showExitConfirm) {
-        // 已显示退出确认框，再次返回 → 直接退出
         confirmExitApp();
         return;
     }
     
     if (hasVisibleOverlay()) {
-        // 有 overlay → 关闭最顶层
         closeTopmostOverlay();
         return;
     }
     
-    // 无 overlay → 显示退出确认框
-    console.log('[gesture-handler] 无 overlay，显示退出确认框');
     showExitConfirmDialog();
 };
 
 // ============ 导出接口 ============
-window.switchToPage = switchToPage;
 window.initGestures = initGestures;
 window.shareStation = shareStation;
 window.handleBackButton = window.handleBackButton;

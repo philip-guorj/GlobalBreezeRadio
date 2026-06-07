@@ -209,12 +209,28 @@ function renderStationItemHTML(station, opts) {
     let cacheInfo = null;
     let isCached = false;
     let cacheRange = '';
+    let isCaching = false;
+    let cacheBtnInitialText = '';
     if (typeof window.getCacheInfo === 'function') {
         cacheInfo = window.getCacheInfo(station);
         isCached = cacheInfo !== null;
         cacheRange = isCached && typeof window.formatCacheRange === 'function' ? window.formatCacheRange(cacheInfo) : '';
     }
-    const cacheClass = isCached ? 'is-cached' : '';
+    // 检查是否有正在下载的电台
+    if (typeof window._brCachingStations === 'object' && window._brCachingStations) {
+        const stationId = station.stationuuid || station.id || station.url_resolved || station.url || station.name;
+        if (window._brCachingStations[stationId]) {
+            isCaching = true;
+            // 计算初始进度
+            const dl = window._brCachingStations[stationId];
+            if (dl.startTime && dl.durationMs) {
+                const elapsed = Date.now() - dl.startTime;
+                const pct = Math.min(99, Math.max(5, Math.round((elapsed / dl.durationMs) * 100)));
+                cacheBtnInitialText = pct + '%';
+            }
+        }
+    }
+    const cacheClass = isCached ? 'is-cached' : (isCaching ? 'is-caching' : '');
 
     var escapedName = sName.replace(/"/g, '&quot;');
     return '\n' +
@@ -248,8 +264,9 @@ function renderStationItemHTML(station, opts) {
             '</div>' +
             '<button class="cache-btn ' + cacheClass + '" ' +
                 'onclick="event.stopPropagation(); ' + opts.cacheBtnOnclick + '" ' +
-                'title="' + (isCached ? window.t('cachedManage') : window.t('downloadStationTitle')) + '" ' +
+                'title="' + (isCached ? window.t('cachedManage') : (isCaching ? window.t('clickToStop') : window.t('downloadStationTitle'))) + '" ' +
                 'aria-label="' + (isCached ? window.t('cachedManage') : window.t('downloadStationTitle')) + '">' +
+                cacheBtnInitialText +
                 '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l-1 1v11.5L5.2 12.7l-1 1L12 18.5l7.8-7.8-1-1L13 15.5V4l-1-1z"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>' +
             '</button>' +
             '<button class="favorite-btn' + (opts.isAlreadyFav ? ' is-favorite' : '') + '" ' +

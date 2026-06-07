@@ -137,8 +137,18 @@ function updateCacheBtnIndicator() {
     const bottomBtn = document.getElementById('bottomCacheManagerBtn');
     if (bottomBtn) {
         const map = window._brCacheMap || {};
-        const count = Object.keys(map).length;
-        bottomBtn.classList.toggle('has-cache', count > 0);
+        const hasCache = Object.keys(map).length > 0;
+        const hasDownloading = Object.values(cachingStations || {}).length > 0;
+        const isEnabled = hasCache || hasDownloading;
+        bottomBtn.classList.toggle('has-cache', isEnabled);
+        bottomBtn.classList.toggle('disabled', !isEnabled);
+        bottomBtn.disabled = !isEnabled;
+        // 动态移除/恢复 onclick handler，确保禁用时无法点击
+        if (isEnabled) {
+            bottomBtn.setAttribute('onclick', 'showCacheManager()');
+        } else {
+            bottomBtn.removeAttribute('onclick');
+        }
     }
 }
 
@@ -466,7 +476,7 @@ function showCachedStationMenu(event, station, index, fromFavorites) {
     // 根据 cachePlayer 状态决定播放按钮文字和行为
     const player = getCachePlayer();
     const id = stationId(station);
-    let playText = '▶ ' + window.t('playCached');
+    let playText = window.t('playCached');
 
     const overlay = document.createElement('div');
     overlay.className = 'cache-picker-overlay';
@@ -479,13 +489,9 @@ function showCachedStationMenu(event, station, index, fromFavorites) {
                     <div class="cache-option" data-action="play" style="border-color:#22c55e;color:#22c55e;">
                         ${playText}
                     </div>
-                    <div class="cache-option" data-action="refresh">
-                        ${window.t('reDownload')}
-                        <div class="desc">${window.t('reDownloadDesc')}</div>
-                    </div>
                     <div class="cache-option" data-action="delete" style="border-color:rgba(239,68,68,0.5);color:#ef4444;">
                         ${window.t('deleteDownload')}
-                </div>
+                    </div>
             </div>
             <button class="cache-cancel-btn">${window.t('close')}</button>
         </div>
@@ -517,10 +523,6 @@ function showCachedStationMenu(event, station, index, fromFavorites) {
         };
     }
 
-    overlay.querySelector('[data-action="refresh"]').onclick = () => {
-        overlay.remove();
-        startCaching(station, index, existing.durationMs || 1800000, fromFavorites);
-    };
     overlay.querySelector('[data-action="delete"]').onclick = () => {
         confirmDeleteCache(station, async () => {
             overlay.remove();
@@ -539,7 +541,17 @@ function showCachedStationMenu(event, station, index, fromFavorites) {
 // ============ 缓存管理面板 ============
 
 function showCacheManager() {
+    // 检查是否有缓存或下载中
     const map = window._brCacheMap || {};
+    const hasCache = Object.keys(map).length > 0;
+    const hasDownloading = Object.values(cachingStations || {}).length > 0;
+    if (!hasCache && !hasDownloading) {
+        // 显示本地 toast 提示
+        const msg = window.t('cacheManagerDisabledTip') || '请点击电台列表右侧的下载箭头图标开始电台录音';
+        showToast(msg);
+        return;
+    }
+    
     const entries = Object.values(map).sort(function(a, b) { return (b.cachedAt || 0) - (a.cachedAt || 0); });
     window._brCacheManagerEntries = entries;
 
@@ -1583,8 +1595,28 @@ function stopCachePlayer() {
 
 (function initCacheSystem() {
     window._brCacheMap = {};
+    updateCacheBtnIndicator();  // 立即初始化按钮状态
     loadCacheMap().catch(e => console.error('下载系统初始化失败:', e));
 })();
+
+// ============ 本地 Toast 提示 ============
+
+function showToast(message) {
+    // 移除已有的 toast
+    const existing = document.querySelector('.br-toast');
+    if (existing) existing.remove();
+
+    const toast = document.createElement('div');
+    toast.className = 'br-toast';
+    toast.textContent = message;
+    toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.85);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:10000;pointer-events:none;animation:toastFadeIn 0.3s ease;max-width:90%;text-align:center;';
+    document.body.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s';
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
 
 // ============ 暴露到全局 ============
 window.getCacheInfo = getCacheInfo;

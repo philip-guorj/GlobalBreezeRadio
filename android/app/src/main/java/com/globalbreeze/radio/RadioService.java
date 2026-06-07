@@ -731,10 +731,13 @@ public class RadioService extends Service {
         // 先写入命令队列（JS 轮询后备机制，熄屏时 evaluateJavascript 可能被挂起）
         com.globalbreeze.radio.AudioInterface.setPendingMediaCommand("skip_next");
         // 再尝试直接 evaluateJavascript（Activity 在前台时立即执行）
-        WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
-        if (wv != null) {
-            wv.evaluateJavascript("javascript:window.playNextStation()", null);
-        }
+        // 必须在主线程执行，否则可能失败
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+            if (wv != null) {
+                wv.evaluateJavascript("javascript:window.playNextStation()", null);
+            }
+        });
     }
 
     private void skipPrevious() {
@@ -743,10 +746,13 @@ public class RadioService extends Service {
         // 先写入命令队列（JS 轮询后备机制）
         com.globalbreeze.radio.AudioInterface.setPendingMediaCommand("skip_prev");
         // 再尝试直接 evaluateJavascript（Activity 在前台时立即执行）
-        WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
-        if (wv != null) {
-            wv.evaluateJavascript("javascript:window.playPreviousStation()", null);
-        }
+        // 必须在主线程执行，否则可能失败
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+            if (wv != null) {
+                wv.evaluateJavascript("javascript:window.playPreviousStation()", null);
+            }
+        });
     }
 
     /**

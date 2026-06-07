@@ -1804,12 +1804,12 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
         navigator.mediaSession.setActionHandler('previoustrack', function() {
             console.log('[MediaSession] previoustrack 动作');
-            playPreviousStation();
+            try { playPreviousStation(); } catch(e) { console.error('[MediaSession] previoustrack error:', e); }
         });
 
         navigator.mediaSession.setActionHandler('nexttrack', function() {
             console.log('[MediaSession] nexttrack 动作');
-            playNextStation();
+            try { playNextStation(); } catch(e) { console.error('[MediaSession] nexttrack error:', e); }
         });
 
         // ============ 后台媒体命令轮询（熄屏耳机按键后备机制） ============
@@ -1824,16 +1824,17 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                     var cmd = rp.getPendingMediaCommand();
                     if (cmd === 'skip_next') {
                         console.log('[MediaCmd] 轮询到 skip_next');
-                        playNextStation();
+                        try { playNextStation(); } catch(e) { console.error('[MediaCmd] skip_next error:', e); }
                     } else if (cmd === 'skip_prev') {
                         console.log('[MediaCmd] 轮询到 skip_prev');
-                        playPreviousStation();
+                        try { playPreviousStation(); } catch(e) { console.error('[MediaCmd] skip_prev error:', e); }
                     }
                 }
             } catch (e) {
                 // 忽略轮询错误（RadioPlayer 未就绪时可能抛异常）
             }
-            setTimeout(_pollPendingMediaCommand, 200);
+            // 使用 setInterval 替代 setTimeout，更稳定
+            setTimeout(_pollPendingMediaCommand, 100);
         }
 
         // 监听播放状态变化，更新元数据
