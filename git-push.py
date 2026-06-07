@@ -48,25 +48,25 @@ def main():
     r = run(f'git commit -m "{msg}"', capture=True)
     out = r.stdout.strip() + r.stderr.strip()
     if "nothing to commit" in out or "nothing added" in out:
-        print("  📭 没有新的更改需要提交")
+        print("  [OK] 没有新的更改需要提交")
     else:
-        print(f"  ✅ {out.split(chr(10))[-1]}")
+        print(f"  [OK] {out.split(chr(10))[-1]}")
 
     # 3. 配置代理
     print("\n[3/4] 检查 Git 代理 ...")
     r = run("git config --global http.proxy", capture=True)
     if not r.stdout.strip():
-        print("  ⚙️  设置代理 ...")
+        print("  [INFO] 设置代理 ...")
         run(f'git config --global http.proxy {PROXY}')
         run(f'git config --global https.proxy {PROXY}')
     else:
-        print(f"  ✅ 代理已配置: {r.stdout.strip()}")
+        print(f"  [OK] 代理已配置: {r.stdout.strip()}")
 
     # 4. git push
     print("\n[4/4] git push origin master ...")
     r = run("git push origin master")
     print(f"\n{'=' * 50}")
-    print("✅ 推送完成！")
+    print("[OK] 推送完成！")
     print(f"{'=' * 50}")
 
 
