@@ -102,7 +102,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -352,6 +352,8 @@ def sync_favorite(req: FavoriteAction, request: Request):
 @app.post("/api/v2/me/favorites/sync")
 def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
     """全量替换收藏：先清空该用户所有收藏，再批量插入客户端上传的列表"""
+    import logging
+    logger = logging.getLogger(__name__)
     uid = get_user_id(request)
     conn = get_conn()
     synced = 0
@@ -361,21 +363,33 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
             # 先清空该用户所有收藏（客户端是权威来源）
             cur.execute("DELETE FROM user_favorites WHERE user_id = %s", (uid,))
             for fav in req.favorites:
-                sid = fav.station_id.strip()
+                sid = fav.station_id.strip().replace('\u200b', '').replace('\u200c', '')
                 if not sid:
                     continue
+                logger.info(f"sync_favorites: station_id='{sid}', name='{fav.name}'")
                 # 尝试匹配：1) 数字 id  2) station_uuid  3) 名称
                 matched_id = None
-                if sid.isdigit():
-                    cur.execute("SELECT id FROM stations WHERE id = %s", (int(sid),))
+                # 1) 尝试作为数字 id 匹配
+                try:
+                    sid_int = int(sid)
+                    cur.execute("SELECT id FROM stations WHERE id = %s", (sid_int,))
                     row = cur.fetchone()
                     if row:
                         matched_id = row[0]
+                except (ValueError, TypeError):
+                    pass
+                # 2) 尝试作为 station_uuid 匹配（先检查是否像 UUID）
                 if matched_id is None:
-                    cur.execute("SELECT id FROM stations WHERE station_uuid = %s", (sid,))
-                    row = cur.fetchone()
-                    if row:
-                        matched_id = row[0]
+                    import re
+                    if re.match(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', sid.lower()):
+                        try:
+                            cur.execute("SELECT id FROM stations WHERE station_uuid = %s", (sid,))
+                            row = cur.fetchone()
+                            if row:
+                                matched_id = row[0]
+                        except Exception:
+                            pass
+                # 3) 尝试作为名称匹配
                 if matched_id is None and fav.name:
                     cur.execute(
                         "SELECT id FROM stations WHERE name = %s LIMIT 1", (fav.name,)
@@ -384,9 +398,9 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
                     if row:
                         matched_id = row[0]
                 if matched_id is not None:
-                    # 已清空过，直接 INSERT 即可
+                    # 已清空过，直接 INSERT 即可（ON CONFLICT DO NOTHING 防御重复）
                     cur.execute(
-                        "INSERT INTO user_favorites (user_id, station_id) VALUES (%s,%s)",
+                        "INSERT INTO user_favorites (user_id, station_id) VALUES (%s,%s) ON CONFLICT (user_id, station_id) DO NOTHING",
                         (uid, matched_id),
                     )
                     synced += 1
@@ -400,14 +414,39 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
 
 @app.post("/api/v2/me/history")
 def record_history(req: HistoryRecord, request: Request):
+    """记录收听历史：同一电台的连续收听合并为一条记录（UPSERT 逻辑）"""
     uid = get_user_id(request)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 1) 查找该用户最近 10 分钟内对同一电台的活跃收听记录
             cur.execute(
-                "INSERT INTO user_history (user_id, station_id, duration, source) VALUES (%s,%s,%s,%s)",
-                (uid, req.station_id, req.duration, req.source),
+                """SELECT id, duration FROM user_history
+                   WHERE user_id = %s AND station_id = %s
+                     AND played_at > NOW() - INTERVAL '10 minutes'
+                     AND source IN ('auto', 'play')
+                   ORDER BY played_at DESC
+                   LIMIT 1""",
+                (uid, req.station_id),
             )
+            existing = cur.fetchone()
+            
+            if existing:
+                # 2) 找到活跃记录 → UPDATE 为最新上报的累计时长
+                record_id, old_duration = existing
+                cur.execute(
+                    "UPDATE user_history SET duration = %s, played_at = NOW() WHERE id = %s",
+                    (req.duration, record_id),
+                )
+                print(f"[history] UPSERT UPDATE: user={uid}, station={req.station_id}, duration={req.duration}s (was {old_duration}s)")
+            else:
+                # 3) 无活跃记录 → INSERT 新记录
+                cur.execute(
+                    "INSERT INTO user_history (user_id, station_id, duration, source, played_at) VALUES (%s,%s,%s,%s,NOW())",
+                    (uid, req.station_id, req.duration, req.source),
+                )
+                print(f"[history] INSERT new: user={uid}, station={req.station_id}, duration={req.duration}s, source={req.source}")
+        
         conn.commit()
         return {"status": "ok"}
     finally:
@@ -766,6 +805,28 @@ def builtin_stations():
         return {"count": len(rows), "data": [dict(r) for r in rows]}
     finally:
         conn.close()
+
+
+@app.get("/api/v1/admin/regenerate-builtin")
+def regenerate_builtin_stations():
+    """手动触发重新生成 builtin_stations.json（通过 API 调用）"""
+    import subprocess
+    import sys
+    
+    script_path = "/home/ubuntu/radio/backend/generate_builtin_stations.py"
+    try:
+        result = subprocess.run(
+            [sys.executable, script_path],
+            capture_output=True,
+            text=True,
+            timeout=60
+        )
+        if result.returncode == 0:
+            return {"status": "success", "message": "已重新生成", "log": result.stdout}
+        else:
+            return {"status": "error", "message": "生成失败", "log": result.stderr}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
 
 
 @app.get("/api/v1/stations/{station_id}")
@@ -1692,6 +1753,16 @@ LIVE_PLAYER_HTML = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>{text_title}</title>
+<!-- Social Media Meta Tags -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="{name} - Breeze Radio">
+<meta property="og:description" content="Listen to {name} on Breeze Radio - Global Internet Radio Player">
+<meta property="og:url" content="{canonical_url}">
+<meta property="og:image" content="{favicon}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{name} - Breeze Radio">
+<meta name="twitter:description" content="Listen to {name} on Breeze Radio - Global Internet Radio Player">
+<meta name="twitter:image" content="{favicon}">
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 body{{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}}
@@ -1748,8 +1819,20 @@ function play() {{
     errorMsg.style.display = 'none';
     var url = stationData.url_resolved || stationData.url || '';
     if (!url) {{ showError(textNoUrl); return; }}
+    
+    // 强制代理域名列表（直连会被拒或 CORS 限制）
+    var forceProxyDomains = ['sexsoundradio.com', 'lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com'];
+    var shouldProxy = forceProxyDomains.some(function(d) {{ return url.includes(d); }});
+    
+    // 如果是 HLS 流，总是通过代理
     if (url.match(/\\.m3u8/i)) {{
         loadHlsAndPlay(url);
+    }} else if (shouldProxy) {{
+        // 强制走代理
+        var proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+        audio.src = proxyUrl;
+        audio.load();
+        audio.play().then(onPlay).catch(function(e) {{ showError(textPlaybackFailedPrefix + e.message); }});
     }} else {{
         audio.src = url;
         audio.load();
@@ -1918,9 +2001,13 @@ def live_player(station_uuid: str,
         "codec": (station.get("codec") or "").replace("\\", "\\\\").replace("'", "\\'"),
     }
     
+    canonical_url = f"https://breezeradio.com.cn/live/{station_uuid}"
+    favicon_url = safe["favicon"] or "https://breezeradio.com.cn/app-icon.png"
+    
     html = LIVE_PLAYER_HTML.format(
         name=safe["name"],
-        favicon=safe["favicon"],
+        favicon=favicon_url,
+        canonical_url=canonical_url,
         bitrate=safe["bitrate"],
         codec=safe["codec"],
         station_json=json.dumps(safe, ensure_ascii=False),

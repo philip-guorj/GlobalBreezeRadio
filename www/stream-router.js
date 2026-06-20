@@ -58,7 +58,7 @@ const DirectHandler = {
     const isHttps = url.startsWith('https://');
 
     // 强制走代理的域名（频率限制严重，直连会被拒）
-    const forceProxyDomains = ['lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com'];
+    const forceProxyDomains = ['lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com', 'sexsoundradio.com'];
     const shouldForceProxy = forceProxyDomains.some(d => url.includes(d));
 
     // 尝试 HTTPS 升级：将 http:// 改为 https://，使更多的流可以直连
