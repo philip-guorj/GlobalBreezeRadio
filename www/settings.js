@@ -87,7 +87,7 @@
             var viewModeKey = 'radioViewMode';
             var getViewMode = function() {
                 var v = localStorage.getItem(viewModeKey);
-                return v || 'card';  // 默认卡片视图
+                return v || 'list';  // 默认列表视图（卡片视图关闭）
             };
             var currentMode = getViewMode();
             
@@ -236,6 +236,8 @@
         registerItem.appendChild(regArrow);
         list.appendChild(registerItem);
 
+        // 6.6. 连接测试（放在电台登记和关于之间）
+        buildConnectionTestItem(list, _t);
 
         // 7. 关于（展开式）
         buildAboutSection(list, _t);
@@ -296,7 +298,7 @@
             { icon: '👆', text: _t('helpDoubleTap') },
             { icon: '⭐', text: _t('helpFavorite') },
             { icon: '🔍', text: _t('helpSearch') },
-            { icon: '💾', text: _t('helpCache') },
+            { icon: '⬇️', text: _t('helpCache') },
             { icon: '📋', text: _t('helpViewToggle') },
             { icon: '🌐', text: _t('helpLanguage') }
         ];
@@ -459,7 +461,7 @@
             { icon: '☝️', text: _t('helpDoubleTap') },
             { icon: '⭐', text: _t('helpFavorite') },
             { icon: '🔍', text: _t('helpSearch') },
-            { icon: '💾', text: _t('helpCache') },
+            { icon: '⬇️', text: _t('helpCache') },
             { icon: '📋', text: _t('helpViewToggle') },
             { icon: '🌐', text: _t('helpLanguage') }
         ];
@@ -517,6 +519,85 @@
         item.appendChild(arrow);
 
         return item;
+    }
+
+    /**
+     * 构建"连接测试"项
+     */
+    function buildConnectionTestItem(list, _t) {
+        var item = document.createElement('div');
+        item.className = 'settings-item';
+        item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var iconSpan = document.createElement('span');
+        iconSpan.className = 'settings-item-icon';
+        iconSpan.textContent = '\u{1F4E1}';
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('connectionTest');
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('connectionTestDesc');
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(iconSpan);
+        left.appendChild(textGroup);
+        item.appendChild(left);
+
+        var statusSpan = document.createElement('span');
+        statusSpan.style.cssText = 'color:#64748b;font-size:13px;flex-shrink:0;margin-right:4px;';
+        statusSpan.textContent = '';
+        item.appendChild(statusSpan);
+
+        var arrow = document.createElement('span');
+        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+        arrow.textContent = '\u203A';
+        item.appendChild(arrow);
+
+        var testing = false;
+        item.onclick = function() {
+            if (testing) return;
+            testing = true;
+            statusSpan.textContent = _t('connectionTesting');
+            statusSpan.style.color = '#64748b';
+
+            var startTime = Date.now();
+            var controller = new AbortController();
+            var timeoutId = setTimeout(function() { controller.abort(); }, 5000);
+
+            fetch('https://breezeradio.com.cn/auth/ping', {
+                method: 'GET',
+                signal: controller.signal,
+                cache: 'no-store'
+            }).then(function() {
+                clearTimeout(timeoutId);
+                var elapsed = Date.now() - startTime;
+                if (elapsed < 500) {
+                    statusSpan.textContent = _t('connectionGood');
+                    statusSpan.style.color = '#22c55e';
+                } else {
+                    statusSpan.textContent = _t('connectionSlow');
+                    statusSpan.style.color = '#eab308';
+                }
+                testing = false;
+            }).catch(function(err) {
+                clearTimeout(timeoutId);
+                statusSpan.textContent = _t('connectionDown');
+                statusSpan.style.color = '#ef4444';
+                testing = false;
+            });
+        };
+
+        list.appendChild(item);
     }
 
     /**
@@ -1084,8 +1165,9 @@
                 if (parts.length === 0) parts.push(_t('settingsSyncFavUpToDate'));
                 var summary = parts.join('\u3001');
                 if (status) status.textContent = summary;
-            }).catch(function() {
-                if (status) status.textContent = _t('settingsSyncFavError');
+            }).catch(function(err) {
+                console.error('[settings] 同步失败:', err);
+                if (status) status.textContent = _t('settingsSyncFavError') + (err && (err.detail || err.message) ? ': ' + (err.detail || err.message) : '');
             });
         };
         // 点击箭头 = 展开/收起选项卡

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#4b7fb3">
-    <title>电台登记 - 寰宇听风</title>
+    <title>Station Registration - BreezeRadio</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -190,13 +190,13 @@
 
 <!-- 顶部导航 -->
 <div class="top-bar">
-    <a href="#" onclick="event.preventDefault(); savePlaybackStateAndGoBack();" style="color:#ff6b6b;">&#8592; 取消</a>
-    <h1>📻 电台登记</h1>
+    <a href="#" onclick="event.preventDefault(); savePlaybackStateAndGoBack();" style="color:#ff6b6b;">&#8592; <span id="cancelText">取消</span></a>
+    <h1>📻 <span id="pageTitle">电台登记</span></h1>
 </div>
 
 <div class="container">
     <!-- 说明 -->
-    <div class="info-box">
+    <div class="info-box" id="infoBox">
         感谢您为寰宇听风推荐电台！请填写电台信息，我们将核实后录入数据库。带 <span style="color:#ff6b6b">*</span> 的为必填项。
     </div>
 
@@ -206,35 +206,35 @@
     <!-- 登记表单 -->
     <div id="formSection">
         <div class="form-card">
-            <h2><span class="icon">📡</span> 电台信息</h2>
+            <h2><span class="icon">📡</span> <span id="stationInfoTitle">电台信息</span></h2>
 
             <div class="field">
-                <label>电台名称 <span class="required">*</span></label>
+                <label><span id="nameLabel">电台名称</span> <span class="required">*</span></label>
                 <input type="text" id="name" placeholder="例: BBC World Service" maxlength="200" required>
             </div>
 
             <div class="field">
-                <label>直播流地址 <span class="required">*</span></label>
+                <label><span id="urlLabel">直播流地址</span> <span class="required">*</span></label>
                 <input type="url" id="url" placeholder="https://stream.example.com/live.mp3" maxlength="500" required>
                 <div class="url-status" id="urlStatus"></div>
-                <div class="field-hint">可直接播放的音频流 URL（MP3/AAC/OGG 等）</div>
+                <div class="field-hint" id="urlHint">可直接播放的音频流 URL（MP3/AAC/OGG 等）</div>
             </div>
 
             <div class="field">
-                <label>电台官网 <span class="optional">(选填)</span></label>
+                <label><span id="homepageLabel">电台官网</span> <span class="optional" id="homepageOptional">(选填)</span></label>
                 <input type="url" id="homepage" placeholder="https://www.example.com" maxlength="500">
             </div>
 
             <div class="field">
-                <label>电台图标 URL <span class="optional">(选填)</span></label>
+                <label><span id="faviconLabel">电台图标 URL</span> <span class="optional" id="faviconOptional">(选填)</span></label>
                 <input type="url" id="favicon" placeholder="https://www.example.com/logo.png" maxlength="500">
             </div>
 
             <div class="row">
                 <div class="field">
-                    <label>国家/地区 <span class="optional">(选填)</span></label>
+                    <label><span id="countryLabel">国家/地区</span> <span class="optional" id="countryOptional">(选填)</span></span>
                     <select id="countrycode">
-                        <option value="">-- 请选择 --</option>
+                        <option id="countryPlaceholder" value="">-- 请选择 --</option>
                         <option value="CN">中国</option>
                         <option value="TW">台湾</option>
                         <option value="HK">香港</option>
@@ -283,9 +283,9 @@
                     </select>
                 </div>
                 <div class="field">
-                    <label>语言 <span class="optional">(选填)</span></label>
+                    <label><span id="languageLabel">语言</span> <span class="optional" id="languageOptional">(选填)</span></label>
                     <select id="language">
-                        <option value="">-- 请选择 --</option>
+                        <option id="languagePlaceholder" value="">-- 请选择 --</option>
                         <option value="chinese">中文</option>
                         <option value="english">English</option>
                         <option value="japanese">日本語</option>
@@ -298,7 +298,7 @@
                         <option value="italian">Italiano</option>
                         <option value="dutch">Nederlands</option>
                         <option value="arabic">العربية</option>
-                        <option value="hindi">हिन्दी</option>
+                        <option value="hindi">हिन्दী</option>
                         <option value="thai">ไทย</option>
                         <option value="vietnamese">Tiếng Việt</option>
                         <option value="other">其他</option>
@@ -308,9 +308,9 @@
 
             <div class="row">
                 <div class="field">
-                    <label>编码格式 <span class="optional">(选填)</span></label>
+                    <label><span id="codecLabel">编码格式</span> <span class="optional" id="codecOptional">(选填)</span></label>
                     <select id="codec">
-                        <option value="">-- 自动检测 --</option>
+                        <option id="codecPlaceholder" value="">-- 自动检测 --</option>
                         <option value="MP3">MP3</option>
                         <option value="AAC">AAC</option>
                         <option value="AAC+">AAC+</option>
@@ -321,77 +321,60 @@
                     </select>
                 </div>
                 <div class="field">
-                    <label>码率 (kbps) <span class="optional">(选填)</span></label>
+                    <label><span id="bitrateLabel">码率 (kbps)</span> <span class="optional" id="bitrateOptional">(选填)</span></label>
                     <input type="number" id="bitrate" placeholder="128" min="0" max="9999">
                 </div>
             </div>
 
             <div class="field">
-                <label>标签 <span class="optional">(选填)</span></label>
+                <label><span id="tagsLabel">标签</span> <span class="optional" id="tagsOptional">(选填)</span></label>
                 <input type="text" id="tags" placeholder="news, talk, music, rock, jazz" maxlength="300">
-                <div class="field-hint">多个标签用英文逗号分隔</div>
+                <div class="field-hint" id="tagsHint">多个标签用英文逗号分隔</div>
             </div>
         </div>
 
         <div class="form-card">
-            <h2><span class="icon">🕐</span> 播出时间</h2>
+            <h2><span class="icon">🕐</span> <span id="broadcastTimeTitle">播出时间</span></h2>
 
             <div class="field">
-                <label>时区 <span class="optional">(选填)</span></label>
+                <label><span id="timezoneLabel">时区</span> <span class="optional" id="timezoneOptional">(选填)</span></label>
                 <select id="timezone">
-                    <option value="">-- 请选择 --</option>
-                    <option value="Asia/Shanghai">中国标准时间 (UTC+8)</option>
-                    <option value="Asia/Tokyo">日本标准时间 (UTC+9)</option>
-                    <option value="Asia/Seoul">韩国标准时间 (UTC+9)</option>
-                    <option value="Asia/Singapore">新加坡时间 (UTC+8)</option>
-                    <option value="Asia/Kolkata">印度标准时间 (UTC+5:30)</option>
-                    <option value="Asia/Dubai">海湾标准时间 (UTC+4)</option>
-                    <option value="Europe/London">格林威治标准时间 (UTC+0)</option>
-                    <option value="Europe/Paris">中欧时间 (UTC+1)</option>
-                    <option value="Europe/Berlin">中欧时间 (UTC+1)</option>
-                    <option value="Europe/Moscow">莫斯科时间 (UTC+3)</option>
-                    <option value="America/New_York">美国东部时间 (UTC-5)</option>
-                    <option value="America/Chicago">美国中部时间 (UTC-6)</option>
-                    <option value="America/Denver">美国山地时间 (UTC-7)</option>
-                    <option value="America/Los_Angeles">美国太平洋时间 (UTC-8)</option>
-                    <option value="America/Sao_Paulo">巴西时间 (UTC-3)</option>
-                    <option value="Australia/Sydney">澳大利亚东部时间 (UTC+10)</option>
-                    <option value="Pacific/Auckland">新西兰标准时间 (UTC+12)</option>
+                    <option id="timezonePlaceholder" value="">-- 请选择 --</option>
                 </select>
-                <div class="field-hint">电台所在地的时区，用于计算播出时间</div>
+                <div class="field-hint" id="timezoneHint">电台所在地的时区，用于计算播出时间</div>
             </div>
 
             <div class="row">
                 <div class="field">
-                    <label>开播时间 <span class="optional">(选填)</span></label>
+                    <label><span id="broadcastStartLabel">开播时间</span> <span class="optional" id="broadcastStartOptional">(选填)</span></label>
                     <input type="time" id="broadcastStart">
-                    <div class="field-hint">每日开播时间（当地时区）</div>
+                    <div class="field-hint" id="broadcastStartHint">每日开播时间（当地时区）</div>
                 </div>
                 <div class="field">
-                    <label>下播时间 <span class="optional">(选填)</span></label>
+                    <label><span id="broadcastEndLabel">下播时间</span> <span class="optional" id="broadcastEndOptional">(选填)</span></label>
                     <input type="time" id="broadcastEnd">
-                    <div class="field-hint">每日下播时间（当地时区）</div>
+                    <div class="field-hint" id="broadcastEndHint">每日下播时间（当地时区）</div>
                 </div>
             </div>
         </div>
 
         <div class="form-card">
-            <h2><span class="icon">📝</span> 补充信息</h2>
+            <h2><span class="icon">📝</span> <span id="extraInfoTitle">补充信息</span></h2>
 
             <div class="field">
-                <label>电台简介 <span class="optional">(选填)</span></label>
+                <label><span id="descriptionLabel">电台简介</span> <span class="optional" id="descriptionOptional">(选填)</span></label>
                 <textarea id="description" placeholder="简单描述一下这个电台的特色、节目内容等..." maxlength="1000"></textarea>
             </div>
 
             <div class="row">
                 <div class="field">
-                    <label>您的称呼 <span class="optional">(选填)</span></label>
+                    <label><span id="submitterNameLabel">您的称呼</span> <span class="optional" id="submitterNameOptional">(选填)</span></label>
                     <input type="text" id="submitterName" placeholder="匿名" maxlength="100">
                 </div>
                 <div class="field">
-                    <label>联系邮箱 <span class="optional">(选填)</span></label>
+                    <label><span id="submitterEmailLabel">联系邮箱</span> <span class="optional" id="submitterEmailOptional">(选填)</span></label>
                     <input type="email" id="submitterEmail" placeholder="you@example.com" maxlength="200">
-                    <div class="field-hint">仅用于通知审核结果</div>
+                    <div class="field-hint" id="submitterEmailHint">仅用于通知审核结果</div>
                 </div>
             </div>
         </div>
@@ -402,19 +385,156 @@
     <!-- 成功结果 -->
     <div class="result-box" id="resultSection">
         <div class="icon">🎉</div>
-        <h2>提交成功！</h2>
-        <p>感谢您的贡献，电台信息已提交审核。</p>
-        <p>提交编号:</p>
+        <h2 id="successTitle">提交成功！</h2>
+        <p id="successMessage">感谢您的贡献，电台信息已提交审核。</p>
+        <p id="submissionIdLabel">提交编号:</p>
         <div class="submission-id" id="resultId"></div>
-        <p style="margin-top: 12px; font-size: 13px;">审核通过后将正式收录到寰宇听风数据库中。</p>
-        <a class="btn-back" href="#" onclick="event.preventDefault(); savePlaybackStateAndGoBack();">返回首页</a>
-        <a class="btn-back" href="station-register.html" style="margin-left: 12px;">继续登记</a>
+        <p id="resultHint" style="margin-top: 12px; font-size: 13px;">审核通过后将正式收录到寰宇听风数据库中。</p>
+        <a class="btn-back" href="#" onclick="event.preventDefault(); savePlaybackStateAndGoBack();" id="backHomeBtn">返回首页</a>
+        <a class="btn-back" href="station-register.html" style="margin-left: 12px;" id="continueBtn">继续登记</a>
     </div>
 </div>
 
-
+<script src="i18n-manager.js"></script>
 <script>
     const API_BASE = 'https://breezeradio.com.cn/api/v1';
+
+    // 翻译函数映射
+    function tr(key) {
+        return (typeof window.t === 'function') ? window.t(key) : key;
+    }
+
+    // 应用翻译到电台登记页面
+    function applyRegisterTranslations() {
+        // 页面标题
+        document.title = tr('stationRegisterPageTitle');
+        document.getElementById('pageTitle').textContent = tr('stationRegisterTitle');
+        document.getElementById('cancelText').textContent = tr('stationRegisterCancel');
+        document.getElementById('infoBox').innerHTML = tr('stationRegisterInfo');
+        document.getElementById('stationInfoTitle').textContent = tr('stationRegisterTitlePrefix');
+        document.getElementById('nameLabel').textContent = tr('stationRegisterName');
+        document.getElementById('urlLabel').textContent = tr('stationRegisterUrl');
+        document.getElementById('urlHint').textContent = tr('stationRegisterUrlHint');
+        document.getElementById('homepageLabel').textContent = tr('stationRegisterHomepage');
+        document.getElementById('faviconLabel').textContent = tr('stationRegisterFavicon');
+        document.getElementById('countryLabel').textContent = tr('stationRegisterCountry');
+        document.getElementById('languageLabel').textContent = tr('stationRegisterLanguage');
+        document.getElementById('codecLabel').textContent = tr('stationRegisterCodec');
+        document.getElementById('bitrateLabel').textContent = tr('stationRegisterBitrate');
+        document.getElementById('tagsLabel').textContent = tr('stationRegisterTags');
+        document.getElementById('tagsHint').textContent = tr('stationRegisterTagsPlaceholder');
+        document.getElementById('broadcastTimeTitle').textContent = tr('stationRegisterBroadcastTime');
+        document.getElementById('timezoneLabel').textContent = tr('stationRegisterTimezone');
+        document.getElementById('timezoneHint').textContent = tr('stationRegisterTimezoneHint');
+        document.getElementById('broadcastStartLabel').textContent = tr('stationRegisterBroadcastStart');
+        document.getElementById('broadcastEndLabel').textContent = tr('stationRegisterBroadcastEnd');
+        document.getElementById('extraInfoTitle').textContent = tr('stationRegisterExtraInfo');
+        document.getElementById('descriptionLabel').textContent = tr('stationRegisterDescription');
+        document.getElementById('submitterNameLabel').textContent = tr('stationRegisterSubmitter');
+        document.getElementById('submitterEmailLabel').textContent = tr('stationRegisterSubmitterEmail');
+        document.getElementById('submitterEmailHint').textContent = tr('stationRegisterSubmitterHint');
+        document.getElementById('submitBtn').textContent = tr('stationRegisterSubmitBtn');
+        document.getElementById('successTitle').textContent = tr('stationRegisterSubmitSuccessTitle');
+        document.getElementById('successMessage').textContent = tr('stationRegisterSubmitSuccess');
+        document.getElementById('submissionIdLabel').textContent = tr('stationRegisterSubmissionId');
+        document.getElementById('resultHint').textContent = tr('stationRegisterResultHint');
+        document.getElementById('backHomeBtn').textContent = tr('stationRegisterBackHome');
+        document.getElementById('continueBtn').textContent = tr('stationRegisterContinue');
+
+        // "选填" 标签翻译
+        document.getElementById('homepageOptional').textContent = tr('optional');
+        document.getElementById('faviconOptional').textContent = tr('optional');
+        document.getElementById('countryOptional').textContent = tr('optional');
+        document.getElementById('languageOptional').textContent = tr('optional');
+        document.getElementById('codecOptional').textContent = tr('optional');
+        document.getElementById('bitrateOptional').textContent = tr('optional');
+        document.getElementById('tagsOptional').textContent = tr('optional');
+        document.getElementById('timezoneOptional').textContent = tr('optional');
+        document.getElementById('broadcastStartOptional').textContent = tr('optional');
+        document.getElementById('broadcastEndOptional').textContent = tr('optional');
+        document.getElementById('descriptionOptional').textContent = tr('optional');
+        document.getElementById('submitterNameOptional').textContent = tr('optional');
+        document.getElementById('submitterEmailOptional').textContent = tr('optional');
+
+        // select placeholder 翻译
+        document.getElementById('countryPlaceholder').textContent = tr('selectPlaceholder');
+        document.getElementById('languagePlaceholder').textContent = tr('selectPlaceholder');
+        document.getElementById('codecPlaceholder').textContent = tr('selectAutoDetect');
+        document.getElementById('timezonePlaceholder').textContent = tr('selectPlaceholder');
+
+        // 时区选项动态翻译
+        populateTimezoneOptions();
+
+        // 占位符
+        document.getElementById('name').placeholder = tr('stationRegisterNamePlaceholder');
+        document.getElementById('url').placeholder = tr('stationRegisterUrlPlaceholder');
+        document.getElementById('homepage').placeholder = tr('stationRegisterHomepagePlaceholder');
+        document.getElementById('favicon').placeholder = tr('stationRegisterFaviconPlaceholder');
+        document.getElementById('tags').placeholder = tr('stationRegisterTagsPlaceholder');
+        document.getElementById('description').placeholder = tr('stationRegisterDescriptionPlaceholder');
+        document.getElementById('submitterName').placeholder = tr('stationRegisterSubmitterNamePlaceholder');
+
+        // 提示文字
+        document.getElementById('broadcastStartHint').textContent = tr('stationRegisterBroadcastStartHint');
+        document.getElementById('broadcastEndHint').textContent = tr('stationRegisterBroadcastEndHint');
+        document.getElementById('tagsHint').textContent = tr('stationRegisterTagsHint');
+
+        // HTML lang 属性
+        const lang = window.getLanguage ? window.getLanguage() : 'zh';
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    }
+
+    // 时区选项动态生成（支持中英双语）
+    const timezoneData = [
+        { value: 'Asia/Shanghai', zh: '中国标准时间 (UTC+8)', en: 'China Standard Time (UTC+8)' },
+        { value: 'Asia/Tokyo', zh: '日本标准时间 (UTC+9)', en: 'Japan Standard Time (UTC+9)' },
+        { value: 'Asia/Seoul', zh: '韩国标准时间 (UTC+9)', en: 'Korea Standard Time (UTC+9)' },
+        { value: 'Asia/Singapore', zh: '新加坡时间 (UTC+8)', en: 'Singapore Time (UTC+8)' },
+        { value: 'Asia/Kolkata', zh: '印度标准时间 (UTC+5:30)', en: 'India Standard Time (UTC+5:30)' },
+        { value: 'Asia/Dubai', zh: '海湾标准时间 (UTC+4)', en: 'Gulf Standard Time (UTC+4)' },
+        { value: 'Europe/London', zh: '格林威治标准时间 (UTC+0)', en: 'Greenwich Mean Time (UTC+0)' },
+        { value: 'Europe/Paris', zh: '中欧时间 (UTC+1)', en: 'Central European Time (UTC+1)' },
+        { value: 'Europe/Berlin', zh: '中欧时间 (UTC+1)', en: 'Central European Time (UTC+1)' },
+        { value: 'Europe/Moscow', zh: '莫斯科时间 (UTC+3)', en: 'Moscow Time (UTC+3)' },
+        { value: 'America/New_York', zh: '美国东部时间 (UTC-5)', en: 'US Eastern Time (UTC-5)' },
+        { value: 'America/Chicago', zh: '美国中部时间 (UTC-6)', en: 'US Central Time (UTC-6)' },
+        { value: 'America/Denver', zh: '美国山地时间 (UTC-7)', en: 'US Mountain Time (UTC-7)' },
+        { value: 'America/Los_Angeles', zh: '美国太平洋时间 (UTC-8)', en: 'US Pacific Time (UTC-8)' },
+        { value: 'America/Sao_Paulo', zh: '巴西时间 (UTC-3)', en: 'Brazil Time (UTC-3)' },
+        { value: 'Australia/Sydney', zh: '澳大利亚东部时间 (UTC+10)', en: 'Australian Eastern Time (UTC+10)' },
+        { value: 'Pacific/Auckland', zh: '新西兰标准时间 (UTC+12)', en: 'New Zealand Standard Time (UTC+12)' },
+    ];
+
+    function populateTimezoneOptions() {
+        const select = document.getElementById('timezone');
+        const lang = window.getLanguage ? window.getLanguage() : 'zh';
+        // 保留 placeholder 选项
+        const placeholder = document.getElementById('timezonePlaceholder');
+        // 清空所有选项
+        while (select.options.length > 0) {
+            select.remove(0);
+        }
+        // 重新添加 placeholder
+        select.add(placeholder);
+        // 动态添加时区选项
+        timezoneData.forEach(tz => {
+            const option = document.createElement('option');
+            option.value = tz.value;
+            option.textContent = lang === 'zh' ? tz.zh : tz.en;
+            select.add(option);
+        });
+    }
+
+    // 页面加载时应用翻译
+    document.addEventListener('DOMContentLoaded', function() {
+        // 确保 i18n 已加载
+        if (typeof window.t !== 'function') {
+            // 如果 i18n-manager.js 未加载，等待一下
+            setTimeout(applyRegisterTranslations, 100);
+        } else {
+            applyRegisterTranslations();
+        }
+    });
 
     // 页面加载时保存主页面的播放状态
     (function() {
@@ -439,14 +559,14 @@
         if (!url) { status.textContent = ''; status.className = 'url-status'; return; }
         if (!url.startsWith('http')) return;
 
-        status.textContent = '⏳ 检测中...';
+        status.textContent = tr('stationRegisterUrlStatusChecking');
         status.className = 'url-status checking';
         urlCheckTimer = setTimeout(async () => {
             try {
                 const resp = await fetch(API_BASE + '/stations/check-url?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(8000) });
                 const data = await resp.json();
                 if (data.ok) {
-                    status.textContent = '✅ 流地址可用' + (data.codec ? ' (' + data.codec + (data.bitrate ? ' ' + data.bitrate + 'kbps' : '') + ')' : '');
+                    status.textContent = '✅ ' + tr('stationRegisterUrlStatusOk') + (data.codec ? ' (' + data.codec + (data.bitrate ? ' ' + data.bitrate + 'kbps' : '') + ')' : '');
                     status.className = 'url-status ok';
                     // 自动填充 codec 和 bitrate
                     if (data.codec && !document.getElementById('codec').value) {
@@ -456,11 +576,11 @@
                         document.getElementById('bitrate').value = data.bitrate;
                     }
                 } else {
-                    status.textContent = '⚠️ ' + (data.detail || '无法连接此流地址，请确认 URL 正确');
+                    status.textContent = '⚠️ ' + (data.detail || tr('stationRegisterUrlStatusError'));
                     status.className = 'url-status error';
                 }
             } catch (e) {
-                status.textContent = '⚠️ 检测超时，请确认 URL 正确后仍可提交';
+                status.textContent = '⚠️ ' + tr('stationRegisterUrlStatusErrorTimeout');
                 status.className = 'url-status error';
             }
         }, 1500);
@@ -470,15 +590,15 @@
         const name = document.getElementById('name').value.trim();
         const url = document.getElementById('url').value.trim();
 
-        if (!name) { showError('请填写电台名称'); return; }
-        if (!url) { showError('请填写直播流地址'); return; }
+        if (!name) { showError(tr('stationRegisterNameRequired')); return; }
+        if (!url) { showError(tr('stationRegisterUrlRequired')); return; }
         if (!url.startsWith('http://') && !url.startsWith('https://')) {
-            showError('直播流地址必须以 http:// 或 https:// 开头'); return;
+            showError(tr('stationRegisterUrlInvalid')); return;
         }
 
         const btn = document.getElementById('submitBtn');
         btn.disabled = true;
-        btn.textContent = '提交中...';
+        btn.textContent = tr('stationRegisterSubmitBtn') + '...';
         hideError();
 
         const payload = {
@@ -512,14 +632,14 @@
                 document.getElementById('resultId').textContent = '#' + data.submission_id;
                 document.getElementById('resultSection').style.display = 'block';
             } else {
-                showError(data.detail || '提交失败，请稍后重试');
+                showError(data.detail || tr('stationRegisterSubmitError'));
                 btn.disabled = false;
-                btn.textContent = '提交登记';
+                btn.textContent = tr('stationRegisterSubmitBtn');
             }
         } catch (e) {
-            showError('网络错误: ' + e.message);
+            showError(tr('stationRegisterNetworkError') + ': ' + e.message);
             btn.disabled = false;
-            btn.textContent = '提交登记';
+            btn.textContent = tr('stationRegisterSubmitBtn');
         }
     }
 

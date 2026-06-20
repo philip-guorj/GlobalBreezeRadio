@@ -19,6 +19,11 @@ HASH_CACHE_FILE = os.path.join(LOCAL_DIR, ".deploy_cache.json")
 SKIP_EXT = {".pyc", ".apk"}
 SKIP_DIRS = {"__pycache__"}
 
+# APK 配置
+APK_SOURCE_DIR = os.path.join(LOCAL_DIR, "android", "app", "build", "outputs", "apk", "release")
+APK_REMOTE_NAME = "寰宇听风.apk"
+APK_REMOTE_PATH = f"{REMOTE_DIR}/{APK_REMOTE_NAME}"
+
 DEPLOY_ITEMS = {
     "www": {
         "local": "www",
@@ -271,6 +276,29 @@ def main():
         print(f"{'='*60}")
         run_print(client, "sudo systemctl restart br-api 2>&1 || echo 'br-api 服务未找到'", "重启 br-api")
         run_print(client, "sudo systemctl restart br-auth 2>&1 || echo 'br-auth 服务未找到'", "重启 br-auth")
+
+        # 上传最新 APK
+        print(f"\n{'='*60}")
+        print("📱 上传最新 APK")
+        print(f"{'='*60}")
+        apk_files = [f for f in os.listdir(APK_SOURCE_DIR) if f.endswith('.apk')]
+        if apk_files:
+            # 按修改时间排序，取最新的
+            apk_files.sort(key=lambda f: os.path.getmtime(os.path.join(APK_SOURCE_DIR, f)), reverse=True)
+            latest_apk = os.path.join(APK_SOURCE_DIR, apk_files[0])
+            apk_md5 = _file_md5(latest_apk)
+            cached_md5 = hash_cache.get(APK_REMOTE_PATH)
+            if cached_md5 == apk_md5:
+                print(f"  📭 APK 无变化，跳过")
+            else:
+                print(f"  ↑ {apk_files[0]} → {APK_REMOTE_NAME}")
+                sftp.put(latest_apk, APK_REMOTE_PATH)
+                hash_cache[APK_REMOTE_PATH] = apk_md5
+                changed[0] = True
+                size_mb = os.path.getsize(latest_apk) / 1024 / 1024
+                print(f"  ✅ APK 已更新 ({size_mb:.2f} MB)")
+        else:
+            print("  ⚠️  未找到 APK 文件，跳过")
 
 
         print(f"\n{'='*60}")

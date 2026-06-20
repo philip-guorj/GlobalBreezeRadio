@@ -10,7 +10,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 9;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 
 // APP 外壳 — 预缓存这些文件：启动时即可离线打开
@@ -67,10 +67,14 @@ self.addEventListener('fetch', function(event) {
     var url = new URL(event.request.url);
     if (url.origin !== location.origin) return;
 
-    // API、proxy 等动态路径不缓存（让它们走网络）
+    // API、proxy、favicon 等静态资源不拦截（让它们走网络）
     if (url.pathname.startsWith('/api/') || 
         url.pathname.startsWith('/auth/') ||
-        url.pathname.startsWith('/proxy/')) {
+        url.pathname.startsWith('/proxy/') ||
+        url.pathname === '/favicon.ico' ||
+        url.pathname === '/favicon.svg' ||
+        url.pathname.endsWith('.ico') ||
+        url.pathname.endsWith('.svg')) {
         return;
     }
 

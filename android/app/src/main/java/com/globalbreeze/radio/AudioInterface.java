@@ -19,6 +19,8 @@ public class AudioInterface {
     private final Context context;
     private String currentStationName = "";
     private String currentStationIcon = "";
+    private String currentStationId = "";
+    private String authToken = "";
 
     // 双路容灾状态（在 AudioInterface 层管理，不涉及 ExoPlayer）
     private String currentOriginalUrl = null;
@@ -141,6 +143,16 @@ public class AudioInterface {
         this.currentStationIcon = iconUrl != null ? iconUrl : "";
     }
 
+    @android.webkit.JavascriptInterface
+    public void setStationId(String stationId) {
+        this.currentStationId = stationId != null ? stationId : "";
+    }
+
+    @android.webkit.JavascriptInterface
+    public void setAuthToken(String token) {
+        this.authToken = token != null ? token : "";
+    }
+
     // ====== 设置应用名（语言切换后更新通知栏 + 锁屏） ======
     @android.webkit.JavascriptInterface
     public void setAppName(String name) {
@@ -182,6 +194,8 @@ public class AudioInterface {
         intent.putExtra(RadioService.EXTRA_URL, finalUrl);
         intent.putExtra(RadioService.EXTRA_STATION_NAME, currentStationName);
         intent.putExtra(RadioService.EXTRA_STATION_ICON, currentStationIcon);
+        intent.putExtra(RadioService.EXTRA_STATION_ID, currentStationId);
+        intent.putExtra(RadioService.EXTRA_AUTH_TOKEN, authToken);
 
         // 容灾 URL：当主 URL 播放失败时，自动降级到原始直连或 Render 代理
         intent.putExtra(RadioService.EXTRA_ORIGINAL_URL, currentOriginalUrl);
@@ -352,6 +366,29 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public String getCurrentOriginalUrl() {
         return currentOriginalUrl != null ? currentOriginalUrl : "";
+    }
+
+    // ====== 收听历史防重复上报 ======
+    // 当 Native 层（RadioService.stop）已上报收听历史后设置此标志，
+    // JS 侧 finalizeListenSession 前会检查此标志，避免重复上报超长时长。
+    private static volatile boolean nativeSessionReported = false;
+
+    /**
+     * 设置 Native 已上报标志（由 RadioService 在 reportListeningHistory 后调用）。
+     */
+    public static void setNativeReported(boolean reported) {
+        nativeSessionReported = reported;
+    }
+
+    /**
+     * 检查并消费 Native 已上报标志（由 JS 侧 finalizeListenSession 前检查）。
+     * @return true 表示 Native 层已代报，JS 不应再上报
+     */
+    @android.webkit.JavascriptInterface
+    public boolean consumeNativeReported() {
+        boolean result = nativeSessionReported;
+        nativeSessionReported = false; // 消费掉
+        return result;
     }
 
     // ====== 后台媒体命令队列（熄屏时耳机按键的可靠后备机制） ======

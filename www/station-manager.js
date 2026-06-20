@@ -39,15 +39,64 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     // 收听历史：Session 模式 — 每次播放只记 1 条
     let _currentListenStation = null;  // { id, name } 当前收听会话
     let _currentListenStartTime = 0;  // Date.now() 会话开始时间
+    let _autoReportTimer = null;  // 定时自动上报定时器（每 5 分钟）
+    const AUTO_REPORT_INTERVAL = 5 * 60 * 1000;  // 5 分钟（毫秒）
+
+    /**
+     * 自动上报当前会话时长（每 5 分钟触发一次）
+     * 上报"从开始播放到现在的累计时长"，替换上一次上报的时长
+     * 不重置起始时间，持续累加
+     */
+    function autoReportDuration() {
+        if (!_currentListenStation || !_currentListenStartTime) return;
+        if (!window.recordListeningHistory || !window.isLoggedIn()) return;
+        
+        var elapsed = Math.round((Date.now() - _currentListenStartTime) / 1000);
+        if (elapsed >= 30) {
+            // 上报从会话开始到当前的累计时长（不重置起始时间）
+            window.recordListeningHistory(_currentListenStation.id, elapsed, 'auto');
+            console.log('📡 自动上报收听时长: ' + Math.round(elapsed / 60) + ' 分钟（累计）');
+        }
+    }
+
+    /**
+     * 启动自动上报定时器
+     */
+    function startAutoReport() {
+        if (_autoReportTimer) return;  // 已启动
+        _autoReportTimer = setInterval(autoReportDuration, AUTO_REPORT_INTERVAL);
+        console.log('⏰ 自动上报定时器已启动（每 5 分钟）');
+    }
+
+    /**
+     * 停止自动上报定时器
+     */
+    function stopAutoReport() {
+        if (_autoReportTimer) {
+            clearInterval(_autoReportTimer);
+            _autoReportTimer = null;
+            console.log('⏰ 自动上报定时器已停止');
+        }
+    }
 
     /**
      * 结束当前收听会话：计算总时长，>=30s 则上报 1 条记录，<30s 丢弃
      */
     function finalizeListenSession() {
+        // 先停止自动上报
+        stopAutoReport();
+        
         if (_currentListenStation && _currentListenStartTime > 0) {
-            var duration = Math.round((Date.now() - _currentListenStartTime) / 1000);
-            if (duration >= 30 && window.recordListeningHistory && window.isLoggedIn()) {
-                window.recordListeningHistory(_currentListenStation.id, duration, 'play');
+            // 当使用 Native 播放器时，检查 Native 层是否已代为上报（如通知栏停止）。
+            // 若已上报则跳过，避免重复上报超长时长。
+            var nativeDone = isUsingExoPlayer && window.RadioPlayer
+                && typeof window.RadioPlayer.consumeNativeReported === 'function'
+                && window.RadioPlayer.consumeNativeReported();
+            if (!nativeDone) {
+                var duration = Math.round((Date.now() - _currentListenStartTime) / 1000);
+                if (duration >= 30 && window.recordListeningHistory && window.isLoggedIn()) {
+                    window.recordListeningHistory(_currentListenStation.id, duration, 'play');
+                }
             }
         }
         _currentListenStation = null;
@@ -55,7 +104,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     }
 
     /**
-     * 开始新收听会话：保存电台和起始时间
+     * 开始新收听会话：保存电台和起始时间，启动自动上报
      */
     function startListenSession(station) {
         if (!station || !window.isLoggedIn()) return;
@@ -63,6 +112,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         if (!sid) return;
         _currentListenStation = { id: sid, name: station.name || '' };
         _currentListenStartTime = Date.now();
+        // 启动自动上报定时器
+        startAutoReport();
     }
 
     /**
@@ -134,7 +185,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         const searchInput = document.getElementById('searchInput');
         if (searchInput) searchInput.value = '';
         
-        // 加载策略：localStorage 缓存 > BUILTIN_STATIONS > 兜底5个
+        // 加载策略：优先使用 API 的 builtin_stations（240个），失败则降级到 BUILTIN_STATIONS（100个）
         try {
             var cached = _loadCachedBuiltinStations();
             if (cached && cached.length > 0) {
@@ -157,6 +208,9 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         } catch (e) {
             console.error('加载备用电台失败:', e);
         }
+        
+        // 立即拉取服务器 builtin_stations（240个），替换 top100
+        _fetchAndCacheBuiltinStations(true);
         
         // 后台拉取服务器 top100，失败则保留当前列表
         fetchTop100().then(function() {
@@ -662,6 +716,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 audio.load();
             } catch(e) { /* ignore */ }
             try {
+                if (window.RadioPlayer.setStationId) window.RadioPlayer.setStationId(station.id);
+                if (window.RadioPlayer.setAuthToken && window.getAuthToken) window.RadioPlayer.setAuthToken(window.getAuthToken());
                 window.RadioPlayer.setStationName(station.name);
                 window.RadioPlayer.play(currentExoPlayerUrl);
                 startListenSession(station);  // 新收听会话
@@ -1225,7 +1281,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         }, delayMs);
     }
 
-    async function _fetchAndCacheBuiltinStations() {
+    async function _fetchAndCacheBuiltinStations(immediateReplace = false) {
         try {
             var apiBase = getApiUrl();
             var url = apiBase + '/stations/builtin';
@@ -1237,6 +1293,13 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             if (Array.isArray(list) && list.length > 0) {
                 _saveBuiltinStationsCache(list);
                 console.log('[BuiltinCache] ✅ 已更新备用电台缓存（' + list.length + '个）');
+                
+                // 如果立即替换，更新当前显示的列表
+                if (immediateReplace && typeof displayStations === 'function') {
+                    displayStations(list, false);
+                    updateHeaderPlaceholder();
+                    console.log('[BuiltinCache] 🔄 已替换为服务器备用电台（' + list.length + '个）');
+                }
             } else {
                 console.warn('[BuiltinCache] 返回数据为空');
             }

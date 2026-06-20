@@ -23,6 +23,14 @@ from jinja2 import Environment, FileSystemLoader
 
 from db_config import get_conn
 
+# 导入 AI 服务（可选）
+try:
+    from ai_service import ai_service
+    AI_AVAILABLE = True
+except ImportError:
+    AI_AVAILABLE = False
+    ai_service = None
+
 # ========== 表配置 ==========
 TABLE_CONFIG = {
     "users": {
@@ -614,6 +622,307 @@ def users_page(request: Request, offset: int = 0, limit: int = 50):
     users, total = get_users(offset, limit)
     tpl = _env.get_template("users.html")
     return HTMLResponse(tpl.render(section="users", users=users, total=total, offset=offset, limit=limit))
+
+
+@app.get("/admin/api/user/{user_id}/detail")
+def user_detail(user_id: int):
+    """获取用户详细信息（登录记录、收听记录、收藏列表）"""
+    conn = get_conn()
+    detail = {}
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 用户基本信息
+            cur.execute("""
+                SELECT id, email, name, device_id, created_at, last_login,
+                       (SELECT COUNT(*) FROM user_history WHERE user_id=%s) as listen_count,
+                       (SELECT COUNT(*) FROM user_favorites WHERE user_id=%s) as fav_count
+                FROM users WHERE id = %s
+            """, (user_id, user_id, user_id))
+            row = cur.fetchone()
+            if not row:
+                return {"error": "用户不存在"}
+            detail["user"] = {k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in row.items()}
+
+            # 最近登录记录（从 user_history 中的收听行为推断）
+            cur.execute("""
+                SELECT DATE(played_at) as time, COUNT(*) as listens, COUNT(DISTINCT station_id) as stations
+                FROM user_history WHERE user_id = %s
+                GROUP BY DATE(played_at)
+                ORDER BY DATE(played_at) DESC LIMIT 30
+            """, (user_id,))
+            detail["login_history"] = [{k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in r.items()} for r in cur.fetchall()]
+
+            # 最近收听记录
+            cur.execute("""
+                SELECT uh.id, uh.station_id, s.name as station_name, uh.played_at, uh.duration, uh.source
+                FROM user_history uh
+                LEFT JOIN stations s ON s.id = uh.station_id
+                WHERE uh.user_id = %s
+                ORDER BY uh.id DESC LIMIT 50
+            """, (user_id,))
+            detail["recent_history"] = [{k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in r.items()} for r in cur.fetchall()]
+
+            # 收藏列表
+            cur.execute("""
+                SELECT uf.id, uf.station_id, s.name as station_name, uf.added_at
+                FROM user_favorites uf
+                LEFT JOIN stations s ON s.id = uf.station_id
+                WHERE uf.user_id = %s
+                ORDER BY uf.id DESC LIMIT 50
+            """, (user_id,))
+            detail["favorites"] = [{k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in r.items()} for r in cur.fetchall()]
+    except Exception as e:
+        detail["error"] = str(e)
+    finally:
+        conn.close()
+    return detail
+
+
+@app.get("/admin/api/user/{user_id}/profile")
+def user_profile(user_id: int):
+    """获取用户画像：常听 Top 10、收藏统计、AI 分析报告"""
+    conn = get_conn()
+    profile = {}
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 用户基本信息
+            cur.execute("""
+                SELECT id, email, name, device_id, created_at, last_login,
+                       (SELECT COUNT(*) FROM user_history WHERE user_id=%s) as listen_count,
+                       (SELECT COUNT(*) FROM user_favorites WHERE user_id=%s) as fav_count
+                FROM users WHERE id = %s
+            """, (user_id, user_id, user_id))
+            row = cur.fetchone()
+            if not row:
+                return {"error": "用户不存在"}
+            profile["user"] = {k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in row.items()}
+            
+            # 常听电台 Top 10
+            cur.execute("""
+                SELECT s.id, s.name, s.country, s.countrycode, s.language, s.tags,
+                       COUNT(*) as listen_count,
+                       SUM(COALESCE(uh.duration, 0)) as total_duration,
+                       MIN(played_at) as first_listen, 
+                       MAX(played_at) as last_listen
+                FROM user_history uh
+                LEFT JOIN stations s ON s.id = uh.station_id
+                WHERE uh.user_id = %s
+                GROUP BY s.id, s.name, s.country, s.countrycode, s.language, s.tags
+                ORDER BY listen_count DESC
+                LIMIT 10
+            """, (user_id,))
+            top10 = []
+            for r in cur.fetchall():
+                top10.append({
+                    "id": r["id"],
+                    "name": r["name"],
+                    "country": r["country"],
+                    "countrycode": r["countrycode"],
+                    "language": r["language"],
+                    "tags": r["tags"],
+                    "listen_count": int(r["listen_count"]),
+                    "total_duration_sec": int(r["total_duration"] or 0),
+                    "first_listen": r["first_listen"].isoformat() if r["first_listen"] else None,
+                    "last_listen": r["last_listen"].isoformat() if r["last_listen"] else None,
+                })
+            profile["top_stations"] = top10
+            
+            # 收藏电台统计
+            cur.execute("""
+                SELECT s.country, s.language, COUNT(*) as fav_count
+                FROM user_favorites uf
+                LEFT JOIN stations s ON s.id = uf.station_id
+                WHERE uf.user_id = %s
+                GROUP BY s.country, s.language
+                ORDER BY fav_count DESC
+                LIMIT 10
+            """, (user_id,))
+            profile["fav_by_country_lang"] = [
+                {"country": r["country"], "language": r["language"], "count": int(r["fav_count"])}
+                for r in cur.fetchall()
+            ]
+            
+            # 收听时间分布（UTC 小时）
+            cur.execute("""
+                SELECT EXTRACT(HOUR FROM played_at) as hour, COUNT(*) as count
+                FROM user_history
+                WHERE user_id = %s
+                GROUP BY EXTRACT(HOUR FROM played_at)
+                ORDER BY hour
+            """, (user_id,))
+            hour_dist = {}
+            for r in cur.fetchall():
+                hour_dist[int(r["hour"])] = int(r["count"])
+            profile["utc_hour_distribution"] = hour_dist
+            
+            # 总收听时长
+            cur.execute("""
+                SELECT SUM(COALESCE(duration, 0)) as total_seconds
+                FROM user_history WHERE user_id = %s
+            """, (user_id,))
+            total_secs = int((cur.fetchone()["total_seconds"] or 0))
+            profile["total_listen_seconds"] = total_secs
+            profile["total_listen_hours"] = round(total_secs / 3600, 1)
+            
+            # 收听天数
+            cur.execute("""
+                SELECT COUNT(DISTINCT DATE(played_at)) as days
+                FROM user_history WHERE user_id = %s
+            """, (user_id,))
+            profile["active_days"] = int(cur.fetchone()["days"])
+            
+    except Exception as e:
+        import traceback
+        profile["error"] = str(e) + ": " + traceback.format_exc()
+    finally:
+        conn.close()
+    
+    # AI 分析（如果有 AI 服务，带超时保护）
+    print(f"[DEBUG] AI_AVAILABLE={AI_AVAILABLE}, ai_service={ai_service}, available={ai_service.available() if ai_service else 'N/A'}")
+    if AI_AVAILABLE and ai_service and ai_service.available():
+        try:
+            import threading
+            result_container = {}
+            
+            def _do_ai_analysis():
+                try:
+                    result_container['analysis'] = _analyze_user_profile(profile)
+                except Exception as e:
+                    result_container['error'] = str(e)
+            
+            thread = threading.Thread(target=_do_ai_analysis)
+            thread.daemon = True
+            thread.start()
+            thread.join(timeout=60)  # 60 秒超时
+            
+            if thread.is_alive():
+                profile["ai_analysis_error"] = "AI 分析超时（30s）"
+            elif 'analysis' in result_container:
+                profile["ai_analysis"] = result_container['analysis']
+            elif 'error' in result_container:
+                profile["ai_analysis_error"] = result_container['error']
+        except Exception as e:
+            profile["ai_analysis_error"] = str(e)
+    
+    return profile
+
+
+def _analyze_user_profile(profile: dict) -> dict:
+    """AI 分析用户收听画像"""
+    user = profile["user"]
+    top10 = profile.get("top_stations", [])
+    fav_stats = profile.get("fav_by_country_lang", [])
+    hour_dist = profile.get("utc_hour_distribution", {})
+    total_hours = profile.get("total_listen_hours", 0)
+    active_days = profile.get("active_days", 0)
+    
+    # 构建电台特征列表
+    station_features = []
+    for s in top10:
+        parts = [s.get("name", "")]
+        if s.get("country"):
+            parts.append(s["country"])
+        if s.get("language"):
+            parts.append(s["language"])
+        if s.get("tags"):
+            parts.append(s["tags"])
+        station_features.append(" | ".join(parts))
+    
+    # 构建收藏统计字符串
+    fav_summary = []
+    for f in fav_stats:
+        country = f.get("country", "Unknown") or "Unknown"
+        lang = f.get("language", "Unknown") or "Unknown"
+        fav_summary.append(f"{country} ({lang}): {f['count']}")
+    
+    # 时区推断（基于收听高峰）
+    if hour_dist:
+        peak_hour = max(hour_dist, key=hour_dist.get)
+        # 假设用户在中国（UTC+8）
+        local_peak = (peak_hour + 8) % 24
+        profile["inferred_timezone"] = "Asia/Shanghai (UTC+8)"
+        profile["peak_listen_hour_utc"] = peak_hour
+        profile["peak_listen_hour_local"] = f"{local_peak:02d}:00"
+    
+    # 构建 prompt
+    prompt = f"""你是一位专业的用户行为分析师。请分析以下电台收听数据，生成用户画像报告。
+
+用户基本信息：
+- 名称：{user.get('name', 'Unknown')}
+- 注册日期：{user.get('created_at', 'Unknown')}
+- 最后活跃：{user.get('last_login', 'Unknown')}
+
+收听统计：
+- 总收听时长：{total_hours} 小时
+- 活跃天数：{active_days} 天
+- 总收听次数：{profile.get('user', {}).get('listen_count', 0)} 次
+- 收藏电台数：{profile.get('user', {}).get('fav_count', 0)} 个
+
+常听电台 Top 10：
+{chr(10).join(f"{i+1}. {s['name']} ({s.get('country', '')} / {s.get('language', '')}) - 收听{s['listen_count']}次" for i, s in enumerate(top10))}
+
+收藏电台分布：
+{chr(10).join(f"- {f}" for f in fav_summary)}
+
+UTC 收听时间分布（小时）：
+{dict(sorted(hour_dist.items()))}
+
+请从以下维度分析：
+1. **收听偏好**：偏好的语言、国家、内容类型（新闻/音乐/谈话等）
+2. **收听场景**：根据收听时间推断（早起/通勤/工作背景/睡前等）
+3. **用户类型**：例如"新闻爱好者"、"音乐探索者"、"背景音用户"等
+4. **活跃模式**：每日收听时长、频率、规律性
+
+输出格式为 JSON：
+{{
+  "preference": "偏好描述（中文，50字以内）",
+  "scene": "推测的收听场景（中文，50字以内）",
+  "user_type": "用户类型标签",
+  "activity_pattern": "活跃模式描述（中文，50字以内）",
+  "highlights": ["亮点 1", "亮点 2", "亮点 3"]
+}}
+
+只返回 JSON，不要其他文字。"""
+
+    content, provider_name = ai_service.chat([
+        {"role": "system", "content": "你是一位专业的用户行为分析师，擅长从收听数据中提炼用户画像。只返回 JSON。"},
+        {"role": "user", "content": prompt},
+    ], temperature=0.3, max_tokens=1024, provider="agnes")
+    
+    if content:
+        from ai_service import _robust_json_loads
+        analysis = _robust_json_loads(content)
+        if analysis:
+            return analysis
+        logger.warning(f"AI 分析结果无法解析: {content[:200]}")
+        return {"raw": content[:500]}
+    
+    return {"error": "AI 服务不可用"}
+
+
+@app.get("/admin/api/user/{user_id}/toggle-fav", response_class=HTMLResponse)
+def toggle_favorite(user_id: int, station_id: int, action: str = "add"):
+    """切换用户收藏状态"""
+    redir = require_admin(getattr(request, 'request', request))
+    if redir:
+        return redir
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if action == "add":
+                cur.execute("""
+                    INSERT INTO user_favorites (user_id, station_id) VALUES (%s, %s)
+                    ON CONFLICT (user_id, station_id) DO NOTHING
+                """, (user_id, station_id))
+            else:
+                cur.execute("DELETE FROM user_favorites WHERE user_id=%s AND station_id=%s", (user_id, station_id))
+            conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        conn.rollback()
+        return {"error": str(e)}
+    finally:
+        conn.close()
 
 
 # ========== 数据库表 CRUD 路由 ==========

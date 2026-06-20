@@ -1,0 +1,86 @@
+============================================================
+  寰宇听风 · 用户访问日报
+  日期: 2026-06-08
+  生成时间: 01:00:10
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     47559
+      ├ 活跃:     1
+      └ 不活跃:   47558
+
+  📈 今日数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          43
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       45
+    新做响度测量:       0
+    活跃用户:           1
+    收听记录:           3 条, 合计 0.1 小时
+    新增收藏:           26
+      ⭐ 00:13  101 SMOOTH JAZZ  (by Guo Philip)
+      ⭐ 00:13  Positively Meditation -om  (by Guo Philip)
+      ⭐ 00:13  The Breez, The World&#39;s Easy Lis...  (by Guo Philip)
+      ⭐ 00:13  CLASSIC HITS RADIO 70 80 DiscoFunk ...  (by Guo Philip)
+      ⭐ 00:13  CCTV-4中文国际伴音  (by Guo Philip)
+      ⭐ 00:13  凤凰卫视资讯台  (by Guo Philip)
+      ⭐ 00:13  CNR-2 经济之声  (by Guo Philip)
+      ⭐ 00:13  怀集音乐之声  (by Guo Philip)
+      ⭐ 00:13  BBC Radio 4 (128k)  (by Guo Philip)
+      ⭐ 00:13  Radio Paradise Main Mix (EU) 320k A...  (by Guo Philip)
+      ⭐ 00:13  AsiaFM亚洲音乐台  (by Guo Philip)
+      ⭐ 00:13  Fox News Radio  (by Guo Philip)
+      ⭐ 00:13  CNN  (by Guo Philip)
+      ⭐ 00:13  Positively Spa -om  (by Guo Philip)
+      ⭐ 00:13  NPR 24 Hour Program Stream  (by Guo Philip)
+      ... 还有 11 条收藏记录
+
+  🔥 今日最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  ABC Lounge Radio  (3.5 分钟)
+    #2  凤凰卫视资讯台  (3.0 分钟)
+
+============================================================
+
+  📊 今日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 3
+    总会话数:   3
+    总请求数:   71
+
+  #1  📱 Android  223.70.251.30
+  ────────────────────────────────────────────────────────
+    时间: 08:01:09 ~ 08:18:28  (17.3 分钟)
+    请求: 53 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:26  /proxy/audio (音频流)
+      ⏱ +00:35  /auth/check
+      ⏱ +00:35  /proxy/health
+      ⏱ +00:35  /api/v1/stations/top100
+      ⏱ +00:36  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:39  /api/v1/checkin
+      ⏱ +13:49  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #2  💻 Windows  117.128.36.38
+  ────────────────────────────────────────────────────────
+    时间: 08:12:50 ~ 08:13:50  (1.0 分钟)
+    请求: 16 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:14  /auth/login
+      ⏱ +00:14  /api/v2/me/favorites
+      ⏱ +00:14  /api/v2/me/favorites/sync
+      ⏱ +00:15  /api/v2/me/history/top-stations
+      ⏱ +00:24  /api/v1/checkin
+      ⏱ +00:24  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #3  💻 Windows  172.69.166.82
+  ────────────────────────────────────────────────────────
+    时间: 08:12:45 ~ 08:12:51  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36

@@ -18,6 +18,7 @@
         const existingIndex = favorites.findIndex(f =>
             f.url === station.url || f.url_resolved === station.url_resolved
         );
+        const isAdding = existingIndex === -1;
         
         if (existingIndex !== -1) {
             favorites.splice(existingIndex, 1);
@@ -28,6 +29,14 @@
         }
         
         saveFavorites();
+        // 立即同步到服务器（如果已登录）
+        if (window.isLoggedIn && window.isLoggedIn() && station && station.id) {
+            const action = isAdding ? 'add' : 'remove';
+            authPostV2('/me/favorites', {
+                station_id: String(station.id),
+                action: action
+            }).catch(e => console.warn('[toggleFavorite] 服务器同步失败:', e));
+        }
         // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
         if (currentLanguage === 'favorites') {
             displayFavoritesList();
@@ -43,6 +52,7 @@
         const existingIndex = favorites.findIndex(f => 
             f.url === station.url || f.url_resolved === station.url_resolved
         );
+        const isAdding = existingIndex === -1;
         
         if (existingIndex !== -1) {
             favorites.splice(existingIndex, 1);
@@ -53,6 +63,14 @@
         }
         
         saveFavorites();
+        // 立即同步到服务器（如果已登录）
+        if (window.isLoggedIn && window.isLoggedIn() && station && station.id) {
+            const action = isAdding ? 'add' : 'remove';
+            authPostV2('/me/favorites', {
+                station_id: String(station.id),
+                action: action
+            }).catch(e => console.warn('[toggleCurrentFavorite] 服务器同步失败:', e));
+        }
         displayFavorites();
         // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
         if (currentLanguage === 'favorites') {

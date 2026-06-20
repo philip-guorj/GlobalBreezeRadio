@@ -367,22 +367,28 @@ def sync_favorites_batch(req: SyncFavoritesBatch, request: Request):
             # 先清空该用户所有收藏（客户端是权威来源）
             cur.execute("DELETE FROM user_favorites WHERE user_id = %s", (uid,))
             for fav in req.favorites:
-                station_id = (fav.get("station_id") or fav.get("id") or "").strip()
+                station_id = (fav.get("station_id") or fav.get("id") or "").strip().replace('\u200b', '').replace('\u200c', '')
                 name = fav.get("name", "")
                 if not station_id and not name:
                     continue
                 # 尝试匹配：1) 数字 id  2) station_uuid  3) 名称
                 matched_id = None
-                if station_id and station_id.isdigit():
-                    cur.execute("SELECT id FROM stations WHERE id = %s", (int(station_id),))
+                # 1) 尝试作为数字 id 匹配
+                try:
+                    sid_int = int(station_id)
+                    cur.execute("SELECT id FROM stations WHERE id = %s", (sid_int,))
                     row = cur.fetchone()
                     if row:
                         matched_id = row[0]
-                if matched_id is None and station_id:
+                except (ValueError, TypeError):
+                    pass
+                # 2) 尝试作为 station_uuid 匹配
+                if matched_id is None:
                     cur.execute("SELECT id FROM stations WHERE station_uuid = %s", (station_id,))
                     row = cur.fetchone()
                     if row:
                         matched_id = row[0]
+                # 3) 尝试作为名称匹配
                 if matched_id is None and name:
                     cur.execute("SELECT id FROM stations WHERE name = %s LIMIT 1", (name,))
                     row = cur.fetchone()

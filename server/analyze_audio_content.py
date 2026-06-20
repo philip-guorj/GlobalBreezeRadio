@@ -29,7 +29,13 @@ v2.1 改进（累计统计模式）:
 
 默认启用自适应并发 (--adaptive)：
   - 根据服务器 CPU 负载自动调整并发数
-  - 目标负载 ~95%，确保充分利用服务器但不过载
+  - 目标负载 ~70%，确保留足资源给 API 服务
+  - 最大并发 12（避免资源抢占）
+
+运行时间限制：
+  - 默认最长运行 1 小时（可自定义 --max-run-time）
+  - 超时自动停止，下次运行继续
+  - 避免长时间占用服务器资源
 
 仅依赖: ffmpeg + numpy (已安装)
 
@@ -40,7 +46,9 @@ v2.1 改进（累计统计模式）:
   python3 analyze_audio_content.py --daily-pct 15           # 每日扫 15% 最久未分析的电台
   python3 analyze_audio_content.py --skip-analyzed          # 跳过 7 天内已分析的数据
   python3 analyze_audio_content.py --no-skip-invalid        # 不过滤无效电台
-  python3 analyze_audio_content.py --workers 10             # 固定 10 并发
+  python3 analyze_audio_content.py --workers 5              # 初始并发数
+  python3 analyze_audio_content.py --max-workers 12         # 最大并发数
+  python3 analyze_audio_content.py --max-run-time 1800      # 最长30分钟
   python3 analyze_audio_content.py --no-adaptive            # 关闭自动调整
   python3 analyze_audio_content.py --timeout 25             # 25 秒超时
   python3 analyze_audio_content.py --dry-run                # 仅测试不写库
@@ -65,12 +73,13 @@ from db_config import get_conn
 # 配置
 # ============================================================
 
-DEFAULT_CONCURRENCY = 5
+DEFAULT_CONCURRENCY = 3          # 初始并发数（降低：避免影响正常服务）
 DEFAULT_MIN_WORKERS = 1
-DEFAULT_MAX_WORKERS = 50
-DEFAULT_TIMEOUT = 25          # 首次连接可能较慢，给多一点时间
-SAMPLE_DURATION = 15          # 采样秒数
-TARGET_LOAD = 0.95            # 目标 CPU 负载
+DEFAULT_MAX_WORKERS = 12         # 最大并发数（从50降到12，防止资源抢占）
+DEFAULT_TIMEOUT = 25             # 首次连接可能较慢，给多一点时间
+SAMPLE_DURATION = 15             # 采样秒数
+TARGET_LOAD = 0.70               # 目标 CPU 负载（从0.95降到0.70，保留更多资源给API）
+MAX_RUN_TIME = 3600              # 最大运行时间（1小时，避免长时间占用资源）
 
 # 人声频段 (Hz) — 覆盖主要共振峰 F1~F3 范围
 _VOICE_FREQ_LOW = 300
@@ -638,8 +647,13 @@ async def analyze_one(station, timeout):
 async def run_analysis(stations, concurrency, timeout, dry_run=False,
                        adaptive=False, target_load=TARGET_LOAD,
                        min_workers=DEFAULT_MIN_WORKERS,
-                       max_workers=DEFAULT_MAX_WORKERS):
-    """并发分析所有电台，adaptive 模式下动态调整并发数"""
+                       max_workers=DEFAULT_MAX_WORKERS,
+                       max_run_time=MAX_RUN_TIME):
+    """并发分析所有电台，adaptive 模式下动态调整并发数
+    
+    Args:
+        max_run_time: 最大运行时间(秒)，超时自动停止
+    """
     total = len(stations)
     ok_count = 0
     fail_count = 0
@@ -655,6 +669,18 @@ async def run_analysis(stations, concurrency, timeout, dry_run=False,
     i = 0
 
     while i < total:
+        # === 检查运行时间限制 ===
+        elapsed = time.monotonic() - start_time
+        if elapsed >= max_run_time:
+            logger.info(
+                f"\n⏰ 已达到最大运行时间 ({max_run_time}s = {max_run_time//60}分钟)"
+                f"，已处理 {i}/{total} 条，成功 {ok_count} 条"
+            )
+            logger.info(
+                f"💡 提示: 下次运行将继续分析剩余 {total - i} 条电台"
+            )
+            break
+        
         # === 自适应调整：每批前检查负载 ===
         if adaptive:
             new_workers = _adjust_workers(current_workers, target_load,
@@ -727,9 +753,11 @@ def main():
     parser.add_argument("--min-workers", type=int, default=DEFAULT_MIN_WORKERS,
                         help="最小并发数（默认1）")
     parser.add_argument("--max-workers", type=int, default=DEFAULT_MAX_WORKERS,
-                        help="最大并发数（默认50）")
+                        help="最大并发数（默认12）")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
                         help="单次超时秒数")
+    parser.add_argument("--max-run-time", type=int, default=MAX_RUN_TIME,
+                        help="最大运行时间秒数（默认3600=1小时）")
     parser.add_argument("--skip-analyzed", action="store_true",
                         help="跳过 7 天内已分析的电台")
     parser.add_argument("--skip-invalid", dest="skip_invalid", action="store_true",
@@ -763,6 +791,7 @@ def main():
                     f"范围: {args.min_workers}~{args.max_workers}")
     else:
         logger.info(f"  自适应: OFF (固定 {args.workers} 并发)")
+    logger.info(f"  ⏰ 运行限制: {args.max_run_time}s = {args.max_run_time//60}分钟")
     if args.dry_run:
         logger.info("  [DRY-RUN — 不写入数据库]")
     if args.daily_pct > 0:
@@ -804,6 +833,7 @@ def main():
         target_load=args.target_load,
         min_workers=args.min_workers,
         max_workers=args.max_workers,
+        max_run_time=args.max_run_time,
     ))
     return 0
 

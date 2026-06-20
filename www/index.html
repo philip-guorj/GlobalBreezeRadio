@@ -2,14 +2,14 @@
 <html lang="zh-CN">
 <head>
     <!-- ===== 关键 CSS：在巨大样式表之前，确保登录页面立即可渲染 ===== -->
-    <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}#brAuthOverlay{position:fixed;top:0;left:0;right:0;bottom:0;z-index:30000;display:flex;align-items:flex-start;justify-content:center;background:rgba(4,10,28,0.97);min-height:100vh;overflow-y:auto}body.br-authenticated #brAuthOverlay{display:none}#brAuthOverlay .auth-card{opacity:1!important;transform:translateY(0)scale(1)!important}#brAuthOverlay .auth-submit-btn,#brAuthOverlay .auth-skip-btn{pointer-events:auto}</style>
+    <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#4b7fb3">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="3.33.0">
+    <meta name="version" content="3.35.3">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -79,6 +79,25 @@
                     });
                 }
                 console.log('[app] 版本变更 ' + storedVer + ' → ' + CURRENT_APP_VER + '，已清除旧 SW 缓存');
+            }
+        })();
+    </script>
+    <!-- ===== 同步检查登录状态：不等 defer 脚本，立即显示登录界面 ===== -->
+    <script>
+        (function() {
+            // 快速检查：有 token 还是没 token
+            var hasToken = false;
+            try { hasToken = !!localStorage.getItem('brUserToken'); } catch(e) {}
+            var hasSkipFlag = false;
+            try { hasSkipFlag = localStorage.getItem('brLoginSkipped') === '1'; } catch(e) {}
+
+            if (!hasToken && !hasSkipFlag) {
+                // 没 token → 立即显示登录覆盖层（CSS 已确保可见）
+                var overlay = document.getElementById('brAuthOverlay');
+                if (overlay) {
+                    overlay.style.display = 'flex';
+                    overlay.classList.add('br-auth-visible');
+                }
             }
         })();
     </script>
@@ -1282,7 +1301,7 @@
             background: rgba(34,197,94,0.03) !important;
         }
         .station-item.cached .station-name::after {
-            content: ' 💾';
+            content: ' ⬇️';
             font-size: 12px;
         }
 
@@ -2817,138 +2836,7 @@
             </style>
 </head>
 <body>
-    <!-- ===== 完整登录页面（静态 HTML，无需 JS 即时可见） ===== -->
-    <div id="brAuthOverlay" class="br-auth-overlay" style="display:flex;opacity:1;">
-        <div class="auth-particles" id="authParticles"></div>
-        <div class="auth-card" id="authCard" style="opacity:1;transform:translateY(0)scale(1);margin:20px 16px;">
-            <!-- Logo + 名称 -->
-            <div class="auth-hero">
-                <div class="auth-logo-wrapper">
-                    <img src="app-icon.png" class="auth-logo" alt="寰宇听风" width="120" height="120" decoding="async">
-                    <div class="auth-logo-ring"></div>
-                </div>
-                <h1 class="auth-title">寰宇听风</h1>
-                <p class="auth-subtitle">倾听世界</p>
-            </div>
-            <!-- 特色卡片 -->
-            <div class="auth-features">
-                <div class="auth-feature">
-                    <span class="auth-feature-icon">🌍</span>
-                    <div class="auth-feature-text">
-                        <div class="auth-feature-title">全球电台</div>
-                        <div class="auth-feature-desc">覆盖 30+ 国家、50+ 语种，4万多个电台</div>
-                    </div>
-                </div>
-                <div class="auth-feature">
-                    <span class="auth-feature-icon">💾</span>
-                    <div class="auth-feature-text">
-                        <div class="auth-feature-title">离线缓存</div>
-                        <div class="auth-feature-desc">下载电台到本地，无网也能畅听</div>
-                    </div>
-                </div>
-                <div class="auth-feature">
-                    <span class="auth-feature-icon">🔊</span>
-                    <div class="auth-feature-text">
-                        <div class="auth-feature-title">音量稳定</div>
-                        <div class="auth-feature-desc">自动平衡不同电台音量差异，听感更舒适</div>
-                    </div>
-                </div>
-                <div class="auth-feature">
-                    <span class="auth-feature-icon">🎯</span>
-                    <div class="auth-feature-text">
-                        <div class="auth-feature-title">智能推荐</div>
-                        <div class="auth-feature-desc">根据收听习惯，发现你喜欢的电台</div>
-                    </div>
-                </div>
-            </div>
-            <!-- 分隔线 -->
-            <div class="auth-divider"></div>
-            <!-- 如何开始 -->
-            <div class="auth-howto">
-                <div class="auth-howto-title">如何开始</div>
-                <div class="auth-howto-steps">
-                    <div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">填写昵称</span></div>
-                    <div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">输入邮箱</span></div>
-                    <div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">开始畅听</span></div>
-                </div>
-            </div>
-            <!-- 表单 -->
-            <div class="auth-form" id="authForm">
-                <div class="auth-form-group">
-                    <label class="auth-label">你的昵称</label>
-                    <div class="auth-input-wrapper">
-                        <span class="auth-input-icon">👤</span>
-                        <input type="text" class="auth-input" id="authNameInput" placeholder="给自己取一个喜欢的名字" maxlength="30" autocomplete="name">
-                    </div>
-                </div>
-                <div class="auth-form-group">
-                    <label class="auth-label">邮箱地址</label>
-                    <div class="auth-input-wrapper">
-                        <span class="auth-input-icon">✉️</span>
-                        <input type="email" class="auth-input" id="authEmailInput" placeholder="用于同步收藏夹" autocomplete="email">
-                    </div>
-                </div>
-                <div class="auth-history" id="authHistory" style="display:none;"></div>
-                <div class="auth-error" id="authError" style="display:none;"></div>
-                <button class="auth-submit-btn" id="authSubmitBtn" onclick="_handleAuthSubmit()">
-                    <span class="auth-submit-text">开始旅程</span>
-                    <span class="auth-submit-spinner" style="display:none;"></span>
-                </button>
-                <div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">跳过，先听听看</button></div>
-            </div>
-        </div>
-    </div>
-    <script>
-        // ============ 零延迟登录控制（非 defer，页面解析后立即执行） ============
-        (function() {
-            var TOKEN_KEY = 'brUserToken';
-            var SKIP_KEY = 'brLoginSkipped';
-            var overlay = document.getElementById('brAuthOverlay');
-            if (!overlay) return;
 
-            var hasToken = false, hasSkip = false;
-            try { hasToken = localStorage.getItem(TOKEN_KEY) && localStorage.getItem(TOKEN_KEY).length > 0; } catch(e) {}
-            try { hasSkip = localStorage.getItem(SKIP_KEY) === '1'; } catch(e) {}
-
-            if (hasToken || hasSkip) {
-                overlay.style.display = 'none';
-                document.body.classList.add('br-authenticated');
-            } else {
-                overlay.style.display = 'flex';
-                window.__pendingAuth = null;
-                window._handleAuthSubmit = function() {
-                    var nameInput = document.getElementById('authNameInput');
-                    var emailInput = document.getElementById('authEmailInput');
-                    if (!nameInput || !emailInput) return;
-                    var name = nameInput.value.trim();
-                    var email = emailInput.value.trim();
-                    if (!name || !email || email.indexOf('@') < 0) {
-                        var errorEl = document.getElementById('authError');
-                        if (errorEl) {
-                            if (!name) errorEl.textContent = '请输入您的昵称';
-                            else errorEl.textContent = '请输入有效的邮箱地址';
-                            errorEl.style.display = 'block';
-                        }
-                        if (!name) nameInput.focus();
-                        else emailInput.focus();
-                        return;
-                    }
-                    // 保存待提交数据，user-auth.js 加载后 buildLoginUI() 会自动提交
-                    window.__pendingAuth = { name: name, email: email };
-                };
-                window.dismissAuth = function() {
-                    try { localStorage.setItem(SKIP_KEY, '1'); } catch(e) {}
-                    overlay.style.display = 'none';
-                    document.body.classList.add('br-authenticated');
-                };
-                document.__earlyKeyHandler = function __earlyKeyHandler(e) {
-                    if (e.key === 'Enter') window._handleAuthSubmit();
-                    if (e.key === 'Escape') window.dismissAuth();
-                };
-                document.addEventListener('keydown', document.__earlyKeyHandler);
-            }
-        })();
-    </script>
     <!-- ===== 主应用程序容器（隐藏直到认证完成） ===== -->
     <div class="app-container">
         <!-- 头部区域 -->
@@ -3347,8 +3235,8 @@
                 location.href = 'mailto:feedback@globalbreezeradio.com?subject=' + encodeURIComponent('BR服务器异常报告') + '&body=' + body;
             };
 
-            // ============ Service Worker 注册 ============
-            if ('serviceWorker' in navigator) {
+            // ============ Service Worker 注册（本地预览时跳过）============
+            if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
                 navigator.serviceWorker.register('sw.js?v=20260602', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
@@ -3455,6 +3343,10 @@
         // ============ 保存播放状态（页面离开时） ============
         window.addEventListener('pagehide', function() {
             try {
+                // 页面离开前，先触发一次自动上报
+                if (typeof finalizeListenSession === 'function') {
+                    finalizeListenSession();
+                }
                 var idx = window.currentStationIndex;
                 var name = window.currentStationName || '';
                 if (idx != null && idx >= 0 && name) {

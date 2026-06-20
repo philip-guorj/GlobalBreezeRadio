@@ -9,6 +9,7 @@ POST /auth/logout   — 退出登录
 import hashlib
 import logging
 import secrets
+import time
 from datetime import datetime, timedelta
 
 import psycopg2
@@ -42,6 +43,11 @@ def make_token():
 
 def hash_email(email):
     return hashlib.sha256(email.lower().strip().encode()).hexdigest()[:16]
+
+
+@app.get("/auth/ping")
+def ping():
+    return {"status": "ok", "timestamp": int(time.time())}
 
 
 @app.post("/auth/login")

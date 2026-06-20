@@ -118,8 +118,10 @@
             method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token ? 'Bearer ' + token : '' },
             body: JSON.stringify(data)
         }).then(function(r) {
-            if (!r.ok) return r.json().then(function(e) { return Promise.reject(e); });
-            return r.json();
+            if (!r.ok) return r.text().then(function(text) {
+                try { return JSON.parse(text); } catch(e) { return text; }
+            }).then(function(e) { return Promise.reject(e); });
+            return r.json().catch(function() { return {}; });
         });
     }
     function authGetV2(endpoint) {
@@ -144,7 +146,17 @@
         if (!token) return Promise.reject(new Error('未登录'));
         var favs = [];
         try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch(e) {}
-        var syncData = favs.map(function(s) {
+        // 按 station_id 去重（同一电台可能被多次添加）
+        var seen = {};
+        var deduped = [];
+        for (var i = 0; i < favs.length; i++) {
+            var sid = String(favs[i].id || favs[i].code || favs[i].name || '');
+            if (!seen[sid]) {
+                seen[sid] = true;
+                deduped.push(favs[i]);
+            }
+        }
+        var syncData = deduped.map(function(s) {
             return {
                 station_id: String(s.id || s.code || s.name || ''),
                 name: s.name || '',
@@ -200,10 +212,13 @@
         });
         if (added > 0) {
             localStorage.setItem('radioFavorites', JSON.stringify(localFavs));
-            // 同步到 window.favorites（模块级变量）
-            if (typeof window.favorites !== 'undefined') {
-                window.favorites = localFavs;
-            }
+            // 同步到全局 favorites 变量（station-manager.js 模块级变量）
+            try {
+                if (typeof favorites !== 'undefined') {
+                    favorites.length = 0;
+                    favorites.push.apply(favorites, localFavs);
+                }
+            } catch(e) {}
             // 通知刷新 UI
             if (window.eventBus) {
                 window.eventBus.emit('favorites-synced', { count: added });
@@ -226,18 +241,23 @@
 
         if (mode === 'upload') {
             // 后续同步：本地覆盖云端（全量替换）
+            console.log('[sync] upload mode, starting...');
             return syncFavoritesToCloud().then(function(resp) {
+                console.log('[sync] upload response:', resp);
                 result.uploaded = (resp && resp.synced_count) || 0;
                 return result;
             });
         }
 
         // 'both' 模式：下载云端 → 合并到本地 → 上传合并结果（首次同步）
+        console.log('[sync] both mode, starting...');
         return downloadFavoritesFromCloud().then(function(serverFavs) {
+            console.log('[sync] download response:', serverFavs);
             result.downloaded = (serverFavs && serverFavs.length) || 0;
             result.merged = mergeFavoritesFromCloud(serverFavs) || 0;
             // 上传合并后的本地收藏（全量替换云端）
             return syncFavoritesToCloud().then(function(resp) {
+                console.log('[sync] upload response:', resp);
                 result.uploaded = (resp && resp.synced_count) || 0;
                 // 标记首次同步完成
                 try { localStorage.setItem(FIRST_SYNC_KEY, '1'); } catch(e) {}
@@ -616,8 +636,8 @@
         }).catch(function(err) {
             clearTimeout(timeoutId);
             if (err.name === 'AbortError') {
-                console.warn('[BR] Auth check timed out (5s), treating as invalid');
-                return { status: 'invalid' };
+                console.warn('[BR] Auth check timed out (5s), treating as network timeout');
+                return { status: 'timeout' };
             }
             throw err;
         });
@@ -626,14 +646,14 @@
     function buildLoginUI() {
         var _t = window.t || function(k) { return k; };
 
-        // 使用已内联的静态 DOM（index.html 中的 #brAuthOverlay）
+        // 动态创建登录页面（index.html 中已无静态 HTML）
         overlay = document.getElementById('brAuthOverlay');
         if (!overlay) {
-            // 兜底：如果静态 DOM 不存在，回退到动态创建
-            overlay = document.createElement('div');
-            overlay.className = 'br-auth-overlay';
-            overlay.id = 'brAuthOverlay';
-            document.body.appendChild(overlay);
+        // 动态创建登录页面 DOM
+        overlay = document.createElement('div');
+        overlay.className = 'br-auth-overlay';
+        overlay.id = 'brAuthOverlay';
+        document.body.appendChild(overlay);
         }
 
         // 确保覆盖层可见
@@ -641,9 +661,44 @@
         overlay.classList.remove('br-auth-fadeout');
         overlay.classList.add('br-auth-visible');
 
-        // 如果静态 DOM 已经有 authCard，跳过 innerHTML 重建
+        // 如果已有 authCard（动态创建或外部注入），更新文字为当前语言
         var existingCard = document.getElementById('authCard');
-        if (!existingCard) {
+        if (existingCard) {
+            // 更新已有 DOM 中的文字为当前语言版本
+            var titleEl = existingCard.querySelector('.auth-title');
+            var subtitleEl = existingCard.querySelector('.auth-subtitle');
+            var featTitles = existingCard.querySelectorAll('.auth-feature-title');
+            var featDescs = existingCard.querySelectorAll('.auth-feature-desc');
+            var howToTitle = existingCard.querySelector('.auth-howto-title');
+            var stepTexts = existingCard.querySelectorAll('.auth-step-text');
+            var nameLabel = existingCard.querySelector('.auth-label');
+            var emailLabel = existingCard.querySelectorAll('.auth-label')[1];
+            var namePlaceholder = document.getElementById('authNameInput');
+            var emailPlaceholder = document.getElementById('authEmailInput');
+            var submitText = existingCard.querySelector('.auth-submit-text');
+            var skipBtn = existingCard.querySelector('.auth-skip-btn');
+
+            if (titleEl) titleEl.textContent = _t('appTitle');
+            if (subtitleEl) subtitleEl.textContent = _t('authSubtitle');
+            if (featTitles[0]) featTitles[0].textContent = _t('authFeatGlobal');
+            if (featDescs[0]) featDescs[0].textContent = _t('authFeatGlobalDesc');
+            if (featTitles[1]) featTitles[1].textContent = _t('authFeatOffline');
+            if (featDescs[1]) featDescs[1].textContent = _t('authFeatOfflineDesc');
+            if (featTitles[2]) featTitles[2].textContent = _t('authFeatVolStab');
+            if (featDescs[2]) featDescs[2].textContent = _t('authFeatVolStabDesc');
+            if (featTitles[3]) featTitles[3].textContent = _t('authFeatRecommend');
+            if (featDescs[3]) featDescs[3].textContent = _t('authFeatRecommendDesc');
+            if (howToTitle) howToTitle.textContent = _t('authHowTo');
+            if (stepTexts[0]) stepTexts[0].textContent = _t('authStepName');
+            if (stepTexts[1]) stepTexts[1].textContent = _t('authStepEmail');
+            if (stepTexts[2]) stepTexts[2].textContent = _t('authStepDone');
+            if (nameLabel) nameLabel.textContent = _t('authNameLabel');
+            if (emailLabel) emailLabel.textContent = _t('authEmailLabel');
+            if (namePlaceholder) namePlaceholder.placeholder = _t('authNamePlaceholder');
+            if (emailPlaceholder) emailPlaceholder.placeholder = _t('authEmailPlaceholder');
+            if (submitText) submitText.textContent = _t('authStart');
+            if (skipBtn) skipBtn.textContent = _t('authSkip');
+        } else {
             overlay.innerHTML = [
                 '<div class="auth-particles" id="authParticles"></div>',
                 '<div class="auth-card" id="authCard">',
@@ -678,7 +733,7 @@
                             '</div>',
                         '</div>',
                         '<div class="auth-feature">',
-                            '<span class="auth-feature-icon">💾</span>',
+                            '<span class="auth-feature-icon">⬇️</span>',
                             '<div class="auth-feature-text">',
                                 '<div class="auth-feature-title">', _t('authFeatOffline'), '</div>',
                                 '<div class="auth-feature-desc">', _t('authFeatOfflineDesc'), '</div>',
@@ -724,7 +779,11 @@
         requestAnimationFrame(function() {
             overlay.classList.add('br-auth-visible');
             var card = document.getElementById('authCard');
-            if (card) card.classList.add('auth-card-visible');
+            if (card) {
+                // 移除静态 HTML 中的 transition:none，恢复 CSS 过渡动画
+                card.style.transition = '';
+                card.classList.add('auth-card-visible');
+            }
         });
 
         // 粒子
@@ -749,25 +808,6 @@
             if (inp) inp.focus();
         }, 100);
 
-        // 检查是否有待提交数据（用户在内联脚本阶段已填写）
-        if (window.__pendingAuth) {
-            var nameInput = document.getElementById('authNameInput');
-            var emailInput = document.getElementById('authEmailInput');
-            if (nameInput && emailInput) {
-                nameInput.value = window.__pendingAuth.name;
-                emailInput.value = window.__pendingAuth.email;
-                // 自动提交
-                _handleAuthSubmit();
-                window.__pendingAuth = null;
-            }
-        }
-
-        // 移除内联脚本添加的早期键盘监听器（如果有）
-        var earlyHandler = document.__earlyKeyHandler;
-        if (earlyHandler) {
-            document.removeEventListener('keydown', earlyHandler);
-            delete document.__earlyKeyHandler;
-        }
         // 键盘
         document._authKeyHandler = function(e) {
             if (e.key === 'Enter') _handleAuthSubmit();
@@ -880,6 +920,10 @@
                     var created = serverCreated || (existingInfo && existingInfo.createdAt) || now;
                     storeUserInfo(name, email, resp.token, resp.user_id, created, serverLastLogin || now);
                 }
+                // 将 token 同步给 Native 播放器（收听历史上报用）
+                if (window.RadioPlayer && window.RadioPlayer.setAuthToken) {
+                    window.RadioPlayer.setAuthToken(resp.token);
+                }
                 // 立即显示主界面，彻底清除所有遮罩弹出层
                 document.body.classList.add('br-authenticated');
                 _removeAllOverlays();
@@ -952,7 +996,7 @@
         var userInfo = getUserInfo();
         var userName = (userInfo && userInfo.name) || '';
 
-        // 复用已存在的 #brAuthOverlay（index.html 中的静态 DOM）
+        // 复用已存在的 #brAuthOverlay（动态创建）
         overlay = document.getElementById('brAuthOverlay');
         if (!overlay) {
             overlay = document.createElement('div');
@@ -988,7 +1032,10 @@
         requestAnimationFrame(function() {
             overlay.classList.add('br-auth-visible');
             var card = document.getElementById('authCard');
-            if (card) card.classList.add('auth-card-visible');
+            if (card) {
+                card.style.transition = '';
+                card.classList.add('auth-card-visible');
+            }
         });
 
         // 粒子
@@ -1068,6 +1115,10 @@
                         var info = getUserInfo();
                         if (info && window.eventBus) window.eventBus.emit('user-login', info);
                         resolve(true);
+                    } else if (resp && resp.status === 'timeout') {
+                        // 网络超时：保留 token，允许离线使用
+                        console.warn('[BR] Auth check timed out (network), keeping token for offline use');
+                        resolve(true);
                     } else {
                         // token 已过期或无效，清除并弹出登录
                         clearUserInfo();
@@ -1133,6 +1184,25 @@
 
     // 页面加载 → 先验证 token，验证通过才显示主界面
     document.addEventListener('DOMContentLoaded', function() {
+        // 等待 i18n 就绪（defer 脚本可能还未解析完成），最多等 1 秒
+        var _i18nWaitStart = Date.now();
+        function waitForI18n(callback) {
+            if (typeof window.t === 'function') {
+                callback();
+            } else if (Date.now() - _i18nWaitStart > 1000) {
+                // 超时兜底：不阻塞启动
+                console.warn('[BR] i18n not ready after 1s, proceeding without translations');
+                callback();
+            } else {
+                setTimeout(function() { waitForI18n(callback); }, 10);
+            }
+        }
+        waitForI18n(function() {
+            _authDOMContentLoaded();
+        });
+    });
+
+    function _authDOMContentLoaded() {
         // 立即检查：有 token 还是没 token
         var hasToken = window.isLoggedIn();
         var hasSkipFlag = false;
@@ -1149,8 +1219,7 @@
 
         // 验证 token 有效性
         var verifyAndShow = function() {
-            setTimeout(function() {
-                window.checkAuthStatus().then(function(resp) {
+            window.checkAuthStatus().then(function(resp) {
                     // token 有效 → 显示主界面
                     if (resp && (resp.status === 'ok' || resp.valid === true)) {
                         // 更新缓存信息
@@ -1161,7 +1230,19 @@
                             try { localStorage.setItem(USER_KEY, JSON.stringify(info)); } catch(e) {}
                         }
                         setAuthenticated(true);
+                        // token 有效 → 同步到 Native 播放器（收听历史上报用）
+                        var curToken = window.getAuthToken && window.getAuthToken();
+                        if (curToken && window.RadioPlayer && window.RadioPlayer.setAuthToken) {
+                            window.RadioPlayer.setAuthToken(curToken);
+                        }
                         // 跳过登录的用户，直接自动筛选
+                        if (!hasToken) {
+                            _autoFilterByLocale(false);
+                        }
+                    } else if (resp && resp.status === 'timeout') {
+                        // 网络超时：保留 token，以访客身份进入（不弹登录页）
+                        console.warn('[BR] Auth check timed out (network), entering as guest');
+                        setAuthenticated(true);
                         if (!hasToken) {
                             _autoFilterByLocale(false);
                         }
@@ -1176,11 +1257,15 @@
                     // 网络异常：保留 token，显示主界面（离线模式）
                     console.warn('[BR] Token validation failed (network), keeping logged in');
                     setAuthenticated(true);
+                    // 网络异常也尝试同步 token 到 Native（防止播放后 token 未设置）
+                    var curToken = window.getAuthToken && window.getAuthToken();
+                    if (curToken && window.RadioPlayer && window.RadioPlayer.setAuthToken) {
+                        window.RadioPlayer.setAuthToken(curToken);
+                    }
                     if (!hasToken) {
                         _autoFilterByLocale(false);
                     }
                 });
-            }, 100);
         };
 
         if (hasToken) {
@@ -1190,6 +1275,6 @@
             setAuthenticated(true);
             _autoFilterByLocale(false);
         }
-    });
+    }
 
 })();

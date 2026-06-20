@@ -1,0 +1,648 @@
+#!/usr/bin/env python3
+"""
+每小时 BR 系统健康检测脚本
+部署到服务器 /home/ubuntu/hourly_health.py，通过 crontab 每小时执行
+
+功能：服务检测 + 自动修复 + Render远程代理检测 + AI连通性 + 日志分析 + 邮件通知
+
+crontab: 55 * * * * /usr/bin/python3 /home/ubuntu/hourly_health.py >> /var/log/br-hourly-health.log 2>&1
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+import urllib.error
+from collections import defaultdict
+from datetime import datetime, timezone, timedelta
+import calendar
+
+# ============ 配置 ============
+MAIL_TO = "feedback@globalbreezeradio.com"
+MAIL_CC = "philip.guo@foxmail.com"
+SEND_MAIL_SCRIPT = "/home/ubuntu/send_mail.py"
+STATE_FILE = "/tmp/br-hourly-state.json"
+NGINX_LOG = "/var/log/nginx/access.log"
+BJ = timezone(timedelta(hours=8))
+
+# Render 远程代理
+RENDER_URL = "https://radio-proxy-oozf.onrender.com"
+RENDER_TIMEOUT = 35  # Render 免费版 15 分钟休眠，冷启动需要时间
+
+# AI 配置（从环境变量读取，crontab 需在 crontab 文件或 .env 中设置）
+AI_API_KEY = os.getenv("BR_AI_API_KEY", "")
+AI_BASE_URL = os.getenv("BR_AI_BASE_URL", "https://api.groq.com/openai/v1")
+AI_MODEL = os.getenv("BR_AI_MODEL", "gemma2-9b-it")
+
+CHECK_TIMEOUT = 10
+
+# ============ 工具函数 ============
+
+def run_cmd(cmd, timeout=10):
+    """执行命令，返回 (ok, stdout)"""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode == 0, r.stdout.strip()
+    except subprocess.TimeoutExpired:
+        return False, "timeout"
+    except Exception as e:
+        return False, str(e)
+
+
+def check_url(url, timeout=CHECK_TIMEOUT, headers=None):
+    """curl 检测 URL，返回 (ok, status_info)
+    headers: dict 如 {"Host": "example.com"}"""
+    args = ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+            "--connect-timeout", str(timeout), "--max-time", str(timeout)]
+    if headers:
+        for k, v in headers.items():
+            args.extend(["-H", f"{k}: {v}"])
+    if url.startswith("https://127.0.0.1"):
+        args.append("-k")  # 本机回环跳过证书验证
+    args.append(url)
+    ok, out = run_cmd(args, timeout + 5)
+    if ok and out and out.startswith("2"):
+        return True, out
+    return False, f"HTTP {out}" if out else "no_response"
+
+
+def check_nginx():
+    """检测 Nginx，通过域名 Host header 正确访问"""
+    return check_url("https://127.0.0.1/", timeout=8,
+                     headers={"Host": "breezeradio.com.cn"})
+
+
+def check_process(name):
+    """pgrep 检测进程是否存在"""
+    ok, _ = run_cmd(["pgrep", "-f", name], 5)
+    return ok
+
+
+def check_disk():
+    """返回磁盘使用率百分比"""
+    ok, out = run_cmd(["df", "-h", "/"], 5)
+    if ok:
+        for line in out.split("\n")[1:]:
+            parts = line.split()
+            if len(parts) >= 5:
+                try:
+                    return int(parts[4].replace("%", ""))
+                except ValueError:
+                    pass
+    return 0
+
+
+def check_memory():
+    """返回内存使用率百分比"""
+    ok, out = run_cmd(["free", "-m"], 5)
+    if ok:
+        for line in out.split("\n"):
+            if line.startswith("Mem:"):
+                parts = line.split()
+                try:
+                    total = int(parts[1])
+                    used = int(parts[2])
+                    return round(used / total * 100)
+                except (IndexError, ValueError):
+                    pass
+    return 0
+
+
+# ============ 专项检测 ============
+
+def check_ai():
+    """检测 AI API 真实连通性"""
+    if not AI_API_KEY:
+        return True, "未配置（跳过）"
+    try:
+        req = urllib.request.Request(
+            f"{AI_BASE_URL}/chat/completions",
+            data=json.dumps({
+                "model": AI_MODEL,
+                "messages": [{"role": "user", "content": "ping"}],
+                "max_tokens": 1,
+            }).encode(),
+            headers={
+                "Authorization": f"Bearer {AI_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+            if "choices" in data and len(data["choices"]) > 0:
+                return True, f"✅ {AI_MODEL}"
+            return False, "无 choices"
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}"
+    except Exception as e:
+        return False, str(e)[:60]
+
+
+def check_render_proxy():
+    """检测 Render 远程代理连通性"""
+    ok, out = check_url(f"{RENDER_URL}/health", timeout=RENDER_TIMEOUT)
+    return ok, out
+
+
+def check_proxy_function():
+    """通过本地代理转发请求验证其端到端功能正常"""
+    test_url = ("http://127.0.0.1:3000/proxy/page?url="
+                "http%3A%2F%2F127.0.0.1%3A8100%2Fhealth")
+    try:
+        ok, out = run_cmd([
+            "curl", "-s", "--connect-timeout", "10", "--max-time", "15",
+            "-o", "/dev/null", "-w", "%{http_code}", test_url,
+        ], 20)
+        if ok and out and out.startswith("2"):
+            return True, out
+        return False, f"HTTP {out}" if out else "no_response"
+    except Exception as e:
+        return False, str(e)[:60]
+
+
+# ============ 自动修复 ============
+
+def auto_fix(service_name, systemd_name):
+    """尝试 systemctl restart 一个服务，成功后验证"""
+    print(f"    🔧 尝试修复 {service_name}...")
+    ok, _ = run_cmd(["sudo", "systemctl", "restart", systemd_name], 15)
+    if not ok:
+        print(f"    ❌ sudo systemctl restart {systemd_name} 失败")
+        return False
+    time.sleep(3)
+    # 按服务类型分别验证
+    verifiers = {
+        "br-api":   lambda: check_url("http://127.0.0.1:8100/health")[0],
+        "br-proxy": lambda: check_url("http://127.0.0.1:3000/health")[0],
+        "nginx":    lambda: check_nginx()[0],
+    }
+    verify = verifiers.get(systemd_name)
+    if verify and verify():
+        print(f"    ✅ {service_name} 修复成功")
+        return True
+    print(f"    ❌ {service_name} 修复后验证失败")
+    return False
+
+
+# ============ 日志解析 ============
+
+def parse_hourly_log(log_path):
+    """解析过去 1 小时 nginx 日志，返回 (unique_ips, total_requests, total_duration_seconds)"""
+    if not os.path.exists(log_path):
+        return 0, 0, 0
+
+    now_bj = datetime.now(BJ)
+    window_start = now_bj - timedelta(hours=1)
+    window_start_ts = window_start.timestamp()
+    now_ts = now_bj.timestamp()
+
+    # 只读最后 50000 行
+    try:
+        ok, out = run_cmd(["tail", "-n", "50000", log_path], 5)
+        if not ok:
+            return 0, 0, 0
+        lines = out.split("\n")
+    except Exception:
+        return 0, 0, 0
+
+    pat = re.compile(
+        r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d+) (\d+) "[^"]*" "([^"]*)"'
+    )
+    ip_requests = defaultdict(list)
+
+    for line in lines:
+        m = pat.match(line)
+        if not m:
+            continue
+        ip, time_str, request, status, _, ua = m.groups()
+        try:
+            ts = calendar.timegm(
+                datetime.strptime(
+                    time_str.split()[0], '%d/%b/%Y:%H:%M:%S'
+                ).timetuple()
+            )
+        except (ValueError, IndexError):
+            continue
+        if ts < window_start_ts or ts > now_ts:
+            continue
+        if status not in ('200', '304', '206'):
+            continue
+        try:
+            method, uri = request.split(' ')[:2]
+        except ValueError:
+            continue
+        # 只统计有意义的页面/API/代理请求
+        if any(uri.startswith(p) for p in ['/api/', '/health', '/proxy/', '/']) \
+                and not uri.startswith('/static/'):
+            ext = uri.split('/')[-1].split('?')[0]
+            if '.' not in ext:
+                ip_requests[ip].append(ts)
+
+    if not ip_requests:
+        return 0, 0, 0
+
+    unique_ips = len(ip_requests)
+    total_requests = sum(len(v) for v in ip_requests.values())
+
+    # 会话分析（30 分钟超时切割）
+    sessions = []
+    for ip, timestamps in ip_requests.items():
+        timestamps.sort()
+        session_start = timestamps[0]
+        last_ts = timestamps[0]
+        for ts in timestamps[1:]:
+            if ts - last_ts > 1800:
+                dur = last_ts - session_start
+                if dur > 0:
+                    sessions.append(dur)
+                session_start = ts
+            last_ts = ts
+        dur = last_ts - session_start
+        if dur > 0:
+            sessions.append(dur)
+
+    total_duration = sum(sessions)
+    return unique_ips, total_requests, total_duration
+
+
+# ============ 邮件发送 ============
+
+def send_notification(subject, body):
+    """通过服务器端 send_mail.py 发送邮件"""
+    try:
+        cmd = [
+            sys.executable, SEND_MAIL_SCRIPT, subject, body,
+            "--to", MAIL_TO,
+            "--cc", MAIL_CC,
+        ]
+        result = subprocess.run(
+            cmd,
+            capture_output=True, text=True, timeout=60,
+        )
+        out = result.stdout.strip()
+        print(f"    📧 {out}")
+        return result.returncode == 0
+    except Exception as e:
+        print(f"    ❌ 邮件发送异常: {e}")
+        return False
+
+
+# ============ 播放时长统计 ============
+
+def query_play_duration(since_ts=0):
+    """通过 psql 查询 PostgreSQL 获取播放时长统计
+    since_ts: 上次发送邮件的时间戳（UTC秒），统计该时间以来的阶段播放时长
+    """
+    cfg = {
+        "host": os.getenv("BR_DB_HOST", "127.0.0.1"),
+        "port": os.getenv("BR_DB_PORT", "5432"),
+        "dbname": os.getenv("BR_DB_NAME", "radiobreeze"),
+        "user": os.getenv("BR_DB_USER", "br_admin"),
+        "password": os.getenv("BR_DB_PASSWORD", "Br@dio2026!"),
+    }
+
+    now_bj = datetime.now(BJ)
+    now_str = now_bj.strftime('%Y-%m-%d %H:%M:%S')
+
+    # "阶段" = 从上次邮件发送以来的播放时长
+    # 兜底（since_ts == 0）：过去 24 小时
+    if since_ts > 0:
+        since_dt = datetime.fromtimestamp(since_ts, BJ)
+        stage_start_str = since_dt.strftime('%Y-%m-%d %H:%M:%S')
+    else:
+        stage_start_bj = now_bj - timedelta(hours=24)
+        stage_start_str = stage_start_bj.strftime('%Y-%m-%d %H:%M:%S')
+
+    psql_cmd = [
+        "psql",
+        f"host={cfg['host']} port={cfg['port']} dbname={cfg['dbname']} "
+        f"user={cfg['user']} password={cfg['password']}",
+        "-t", "-A",
+    ]
+
+    # 阶段播放总时长（秒）
+    sql_stage = (
+        f"SELECT COALESCE(SUM(duration), 0) FROM user_history "
+        f"WHERE played_at >= '{stage_start_str}' "
+        f"AND played_at < '{now_str}'"
+    )
+    print(f"    🔍 SQL: {sql_stage[:120]}...")
+
+    # 数据库最新记录时间
+    sql_recent = "SELECT played_at FROM user_history ORDER BY played_at DESC LIMIT 1"
+    ok2, out2 = run_cmd(psql_cmd + ["-c", sql_recent], 10)
+    if ok2 and out2:
+        print(f"    📊 数据库最新 played_at: {out2}")
+        print(f"    📊 查询时间范围: {stage_start_str} -> {now_str}")
+
+    ok, out = run_cmd(psql_cmd + ["-c", sql_stage], 10)
+    stage_sec = int(out) if ok and out else 0
+
+    # 阶段播放记录数
+    sql_count = (
+        f"SELECT COUNT(*) FROM user_history "
+        f"WHERE played_at >= '{stage_start_str}' "
+        f"AND played_at < '{now_str}'"
+    )
+    ok, out = run_cmd(psql_cmd + ["-c", sql_count], 10)
+    stage_count = int(out) if ok and out else 0
+
+    # 累计播放总时长（秒）
+    sql_total = "SELECT COALESCE(SUM(duration), 0) FROM user_history"
+    ok, out = run_cmd(psql_cmd + ["-c", sql_total], 10)
+    total_sec = int(out) if ok and out else 0
+
+    stage_min = round(stage_sec / 60)
+    total_hours = round(total_sec / 3600, 1)
+
+    return {
+        "stage_min": stage_min,
+        "stage_count": stage_count,
+        "total_hours": total_hours,
+        "total_sec": total_sec,
+    }
+
+
+# ============ 状态管理 ============
+
+def load_state():
+    try:
+        if os.path.exists(STATE_FILE):
+            with open(STATE_FILE, "r") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {"last_send_time": 0, "last_status": "ok", "consecutive_failures": 0, "last_ok_send_time": 0}
+
+
+def save_state(state):
+    try:
+        with open(STATE_FILE, "w") as f:
+            json.dump(state, f)
+    except Exception as e:
+        print(f"    ⚠️ 状态写入失败: {e}")
+
+
+# ============ 主流程 ============
+
+def main():
+    now = time.time()
+    now_bj = datetime.now(BJ)
+    now_str = now_bj.strftime("%Y-%m-%d %H:%M:%S")
+    hour_str = now_bj.strftime("%Y-%m-%d %H:00")
+
+    state = load_state()
+    last_send = state.get("last_send_time", 0)
+    time_since_last_send = now - last_send
+    last_ok_send = state.get("last_ok_send_time", 0)
+    time_since_last_ok = now - last_ok_send
+
+    print(f"\n{'='*55}")
+    print(f"🔍 BR 系统健康检测 — {now_str}")
+    print(f"{'='*55}")
+
+    # ====== 1. 服务检测 ======
+    checks = []
+
+    # br-api (8100)
+    ok, st = check_url("http://127.0.0.1:8100/health")
+    checks.append(("br-api (8100)", ok, st))
+    print(f"  {'✅' if ok else '❌'} br-api: {st}")
+
+    # br-auth (8200) — FastAPI 自带 /docs，替代不存在的 /health
+    ok, st = check_url("http://127.0.0.1:8200/docs")
+    checks.append(("br-auth (8200)", ok, st))
+    print(f"  {'✅' if ok else '❌'} br-auth: {st}")
+
+    # 本地代理 health
+    proxy_ok, proxy_st = check_url("http://127.0.0.1:3000/health")
+    checks.append(("本地代理 (3000)", proxy_ok, proxy_st))
+    print(f"  {'✅' if proxy_ok else '❌'} 本地代理: {proxy_st}")
+
+    # 代理转发功能（只在代理健康时检测）
+    if proxy_ok:
+        fn_ok, fn_st = check_proxy_function()
+        checks.append(("代理转发功能", fn_ok, fn_st))
+        print(f"  {'✅' if fn_ok else '❌'} 代理转发: {fn_st}")
+
+    # Render 远程代理
+    try:
+        r_ok, r_st = check_render_proxy()
+    except Exception as e:
+        r_ok, r_st = False, str(e)[:40]
+    checks.append(("Render远程代理", r_ok, r_st))
+    r_icon = "✅" if r_ok else "⏳"
+    print(f"  {r_icon} Render代理: {r_st}")
+
+    # Nginx（通过域名 Host header，否则 127.0.0.1 不匹配 server_name
+    ok, st = check_nginx()
+    checks.append(("Nginx (443)", ok, st))
+    print(f"  {'✅' if ok else '❌'} Nginx: {st}")
+
+    # PostgreSQL
+    ok = check_process("postgres")
+    checks.append(("PostgreSQL", ok, "running" if ok else "not found"))
+    print(f"  {'✅' if ok else '❌'} PostgreSQL: {'running' if ok else 'not found'}")
+
+    # AI API
+    ai_ok, ai_st = check_ai()
+    checks.append(("AI API", ai_ok, ai_st))
+    ai_icon = "✅" if ai_ok else ("⚠️" if not AI_API_KEY else "❌")
+    print(f"  {ai_icon} AI: {ai_st}")
+
+    # 磁盘 & 内存
+    disk_pct = check_disk()
+    mem_pct = check_memory()
+    disk_warn = disk_pct >= 90
+    mem_warn = mem_pct >= 90
+    print(f"  {'⚠️' if disk_warn else '✅'} 磁盘: {disk_pct}%")
+    print(f"  {'⚠️' if mem_warn else '✅'} 内存: {mem_pct}%")
+
+    # ====== 2. 用户访问统计 ======
+    unique_ips, total_reqs, total_dur = parse_hourly_log(NGINX_LOG)
+    dur_min = round(total_dur / 60)
+    print(f"\n  👥 过去1小时: {unique_ips} 独立IP, {total_reqs} 请求"
+          f"{f', {dur_min}分钟收听' if dur_min > 0 else ''}")
+
+    # ====== 3. 播放时长统计 ======
+    print(f"\n  📊 播放时长统计...")
+    pd = query_play_duration(since_ts=last_send)
+    print(f"  🎵 阶段: {pd['stage_min']}分钟 ({pd['stage_count']}次播放)")
+    print(f"  🏆 累计: {pd['total_hours']}小时")
+
+    # ====== 3. 状态判定 ======
+    # Render 和 AI 不计入致命故障
+    critical_checks = [
+        (n, ok, s) for n, ok, s in checks
+        if not n.startswith("Render") and n != "AI API"
+    ]
+    all_critical_ok = all(ok for _, ok, _ in critical_checks) \
+                      and not disk_warn and not mem_warn
+
+    failed_items = [n for n, ok, _ in critical_checks if not ok]
+    warn_items = []
+    if disk_warn:
+        warn_items.append(f"磁盘 {disk_pct}%")
+    if mem_warn:
+        warn_items.append(f"内存 {mem_pct}%")
+    if not r_ok:
+        warn_items.append(f"Render {r_st}")
+    if not ai_ok:
+        warn_items.append(f"AI {ai_st}")
+
+    # ====== 4. 自动修复 ======
+    fixed_items = []
+    # 修复映射：检测项名 → systemd 服务名
+    repair_map = {
+        "br-api (8100)":  "br-api",
+        "Nginx (443)":    "nginx",
+        "本地代理 (3000)": "br-proxy",
+        "代理转发功能":    "br-proxy",
+    }
+    for f_name in failed_items[:]:
+        sd_name = repair_map.get(f_name)
+        if sd_name and auto_fix(f_name, sd_name):
+            fixed_items.append(f_name)
+            # 从待修列表中移除
+            # (failed_items 会在后面重建)
+
+    # 修复后重新检查关键服务
+    if fixed_items:
+        time.sleep(2)
+        still_failed = []
+        for n, _, _ in critical_checks:
+            if n in fixed_items:
+                # 对已修复的重新验证
+                if "br-api" in n:
+                    ok, _ = check_url("http://127.0.0.1:8100/health")
+                elif "Nginx" in n:
+                    ok, _ = check_nginx()
+                elif "本地代理" in n or "代理转发" in n:
+                    ok, _ = check_url("http://127.0.0.1:3000/health")
+                else:
+                    ok = True
+                if not ok:
+                    still_failed.append(n)
+            else:
+                if not n[1]:  # 原检测失败
+                    still_failed.append(n)
+        failed_items = still_failed
+    else:
+        # 没有修复，保留原始故障列表
+        pass
+
+    # ====== 5. 构建邮件正文 ======
+    lines = [
+        f"🕐 {now_str}",
+        "",
+        "── 服务状态 ──",
+    ]
+    for n, ok, s in checks:
+        if n.startswith("Render"):
+            icon = "✅" if ok else "⏳"
+        elif n == "AI API" and not ok and not AI_API_KEY:
+            icon = "⏭️"
+        elif n == "AI API" and not ok:
+            icon = "⚠️"
+        else:
+            icon = "✅" if ok else "❌"
+        lines.append(f"  {icon} {n}: {s}")
+    lines.append(f"  {'✅' if not disk_warn else '⚠️'} 磁盘: {disk_pct}%")
+    lines.append(f"  {'✅' if not mem_warn else '⚠️'} 内存: {mem_pct}%")
+    lines.append("")
+    lines.append(f"── 过去1小时访问 ──")
+    lines.append(f"  独立 IP: {unique_ips}")
+    lines.append(f"  总请求:  {total_reqs}")
+    if dur_min > 0:
+        lines.append(f"  收听时长: {dur_min} 分钟")
+    lines.append("")
+    lines.append(f"── 播放时长 ──")
+    lines.append(f"  阶段: {pd['stage_min']}分钟 ({pd['stage_count']}次播放)")
+    lines.append(f"  累计: {pd['total_hours']}小时")
+    lines.append("")
+    lines.append("=" * 40)
+    lines.append("寰宇听风 · 每小时健康检测")
+
+    body = "\n".join(lines)
+
+    # ====== 6. 邮件决策 ======
+    should_send = False
+    subject = ""
+
+    if failed_items:
+        # 无法修复 → 红色报警（至少间隔 30 分钟，防止连续刷屏）
+        if time_since_last_send > 1800 or last_send == 0:
+            subject = f"🔴 BR系统异常 - {hour_str}"
+            detail = f"❌ 无法恢复: {', '.join(failed_items)}"
+            if fixed_items:
+                detail += f"\n✅ 已自动修复: {', '.join(fixed_items)}"
+            body = detail + "\n" + body
+            should_send = True
+            state["consecutive_failures"] = state.get("consecutive_failures", 0) + 1
+        state["last_status"] = "offline"
+
+    elif fixed_items:
+        # 修复成功 → 黄色通知（至少间隔 30 分钟）
+        if time_since_last_send > 1800 or last_send == 0:
+            subject = f"🟡 BR系统已自动修复 - {hour_str}"
+            body = f"✅ 已自动修复: {', '.join(fixed_items)}\n" + body
+            should_send = True
+            state["last_status"] = "online"
+            state["consecutive_failures"] = 0
+
+    elif warn_items and not all_critical_ok:
+        # 有告警但无致命故障（至少间隔 2 小时）
+        if time_since_last_send > 7200 or last_send == 0:
+            subject = f"🟡 BR系统有告警 - {hour_str}"
+            body = f"⚠️ {', '.join(warn_items)}\n" + body
+            should_send = True
+            state["last_status"] = "warning"
+
+    elif warn_items:
+        # Render/AI 冷启动等轻微告警（至少间隔 2 小时）
+        if time_since_last_send > 7200 or last_send == 0:
+            subject = f"🟢 BR系统正常（有提示） - {hour_str}"
+            body = f"ℹ️ {', '.join(warn_items)}\n" + body
+            should_send = True
+            state["last_status"] = "ok"
+
+    else:
+        # 一切正常 → 每 6 小时发一次汇总邮件
+        if time_since_last_ok > 21600 or last_ok_send == 0:
+            subject = f"🟢 BR系统一切正常 - {hour_str}"
+            should_send = True
+            state["last_ok_send_time"] = now
+        state["last_status"] = "ok"
+        state["consecutive_failures"] = 0
+
+    if should_send:
+        print(f"\n  📧 发送邮件: {subject[:50]}...")
+        send_notification(subject, body)
+        state["last_send_time"] = now
+    else:
+        print(f"\n  📭 距上次发送仅 {time_since_last_send/60:.0f} 分钟，跳过")
+
+    # 保存状态
+    state["last_check_time"] = now
+    save_state(state)
+
+    # 输出摘要
+    print(f"\n{'='*55}")
+    if failed_items:
+        print(f"状态: 🔴 异常 ({', '.join(failed_items)})")
+    elif warn_items:
+        print(f"状态: 🟡 有告警 ({', '.join(warn_items)})")
+    else:
+        print(f"状态: 🟢 一切正常")
+    print(f"邮件: {'已发送' if should_send else '已跳过'}")
+    print(f"下次: 整点 (crontab)")
+    print()
+
+    return 0 if not failed_items else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

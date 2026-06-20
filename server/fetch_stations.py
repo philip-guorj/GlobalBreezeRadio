@@ -319,6 +319,96 @@ def upsert_stations(conn, stations, dry_run=False):
     return inserted_total, updated_total
 
 
+def filter_duplicate_names(conn, stations):
+    """
+    导入前去重：检查 name+country 是否已存在更高质电台
+    避免因 radio-browser 返回不同 station_uuid 导致的重复导入
+    
+    对有匹配的已存在广播，保留质量分数更高的那个：
+    - 已存在广播质量更高 → 跳过新导入
+    - 新导入数据质量更高 → 仍导入（后续定期的 dedup 会清理旧重复项）
+    
+    返回过滤后的 stations 列表
+    """
+    if not stations:
+        return stations
+    
+    skipped = 0
+    filtered = []
+    with conn.cursor() as cur:
+        for s in stations:
+            name = s.get('name', '').strip()
+            country = s.get('country', '').strip()
+            countrycode = s.get('countrycode', '').strip()
+            
+            if not name:
+                filtered.append(s)
+                continue
+            
+            # 用 name + country 或 name + countrycode 查找已有电台
+            if country:
+                cur.execute("""
+                    SELECT clickcount, country, language, homepage, lastcheckok, bitrate
+                    FROM stations 
+                    WHERE name = %s AND (country = %s OR countrycode = %s)
+                    AND clickcount > 0
+                    LIMIT 1
+                """, (name, country, countrycode or ''))
+            else:
+                cur.execute("""
+                    SELECT clickcount, country, language, homepage, lastcheckok, bitrate
+                    FROM stations 
+                    WHERE name = %s AND clickcount > 0
+                    LIMIT 1
+                """, (name,))
+            
+            existing = cur.fetchone()
+            if not existing:
+                filtered.append(s)
+                continue
+            
+            # 已存在电台的质量评分
+            existing_score = 0
+            if existing[0] and existing[0] > 0:  # clickcount
+                existing_score += 10
+            if existing[1] and existing[1].strip():  # country
+                existing_score += 5
+            if existing[2] and existing[2].strip():  # language
+                existing_score += 5
+            if existing[3] and existing[3].strip():  # homepage
+                existing_score += 5
+            if existing[4]:  # lastcheckok
+                existing_score += 3
+            if existing[5] and existing[5] > 64:  # bitrate
+                existing_score += 2
+            
+            # 新电台的质量评分
+            new_score = 0
+            if s.get('clickcount', 0) > 0:
+                new_score += 10
+            if s.get('country', '').strip():
+                new_score += 5
+            if s.get('language', '').strip():
+                new_score += 5
+            if s.get('homepage', '').strip():
+                new_score += 5
+            if s.get('lastcheckok', False):
+                new_score += 3
+            if s.get('bitrate', 0) > 64:
+                new_score += 2
+            
+            # 已有电台质量更高，跳过
+            if existing_score >= new_score:
+                skipped += 1
+            else:
+                # 新数据质量更高，保留
+                filtered.append(s)
+    
+    if skipped > 0:
+        logger.info(f"  导入前去重: 跳过 {skipped} 条重复 (已有更高质电台)")
+    return filtered
+
+
 # ============================================================
 # 主流程
 # ============================================================
@@ -332,6 +422,10 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
     # 质量过滤
     if args.quality:
         stations = quality_filter(stations)
+
+    # 导入前去重（避免同名不同 station_uuid 的重复导入）
+    if not dry_run and conn:
+        stations = filter_duplicate_names(conn, stations)
 
     # 入库
     ins, upd = upsert_stations(conn, stations, dry_run)

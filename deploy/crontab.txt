@@ -19,6 +19,9 @@
 # Weekly Sun 03:00 - Full scan (all countries)
 0 3 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/fetch_stations.py >> /var/log/br-fetch.log 2>&1
 
+# Weekly Sun 04:00 - Dedup cleanup (after full scan, remove name+country duplicates)
+0 4 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/dedup_stations.py --force >> /var/log/br-dedup.log 2>&1
+
 # Daily 02:00 - Backup project (keep 14 days)
 0 2 * * * /bin/bash -c 'mkdir -p /home/ubuntu/radio-pwa-backups && tar czf /home/ubuntu/radio-pwa-backups/radio-pwa-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=.git --exclude=__pycache__ --exclude="*.pyc" --exclude=.codebuddy -C /home/ubuntu radio 2>/dev/null && tar czf /home/ubuntu/radio-pwa-backups/www-breezeradio-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=Xenova --exclude=.playwright-cli --exclude="*.apk" -C /var/www breezeradio 2>/dev/null && find /home/ubuntu/radio-pwa-backups -name "*.tar.gz" -mtime +7 -delete' >> /var/log/br-backup.log 2>&1
 
@@ -45,6 +48,9 @@
 
 # Every 5min - Server self-monitoring (email alert on failure)
 */5 * * * * /usr/bin/python3 /var/www/breezeradio/scripts/server_monitor.py >> /var/log/br-monitor.log 2>&1
+
+# Hourly :55 - System health check + email report
+55 * * * * /usr/bin/python3 /home/ubuntu/hourly_health.py >> /var/log/br-hourly-health.log 2>&1
 
 # Every 6h (at :30) - Visit report + disk cleanup + email
 30 */6 * * * /usr/bin/python3 /home/ubuntu/report_6h_server.py 6 >> /var/log/br-visit-report.log 2>&1

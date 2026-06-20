@@ -1,0 +1,117 @@
+============================================================
+  寰宇听风 · 昨日用户访问分析
+  日期: 2026-06-18
+  生成时间: 01:00:24
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     41685
+      ├ 活跃:     38168
+      └ 不活跃:   3517
+
+  📈 过去24小时数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          85
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       1104
+    新做响度测量:       7684
+    活跃用户:           3
+    收听记录:           25 条, 合计 5.3 小时
+    新增收藏:           33
+      ⭐ 10:27  The Breez, The World&#39;s Easy Lis...  (by Philip)
+      ⭐ 10:27  凤凰卫视资讯台  (by Philip)
+      ⭐ 10:27  Gold  (by Philip)
+      ⭐ 10:27  环球资讯  (by Philip)
+      ⭐ 10:27  BBC News HD (720P)  (by Philip)
+      ⭐ 10:27  CLASSIC HITS RADIO 70 80 DiscoFunk ...  (by Philip)
+      ⭐ 10:27  Nostalgie HQ  (by Philip)
+      ⭐ 10:27  CNN  (by Philip)
+      ⭐ 10:27  NPR 24 Hour Program Stream  (by Philip)
+      ⭐ 10:27  Fox News Radio  (by Philip)
+      ⭐ 10:27  Revive FM  (by Philip)
+      ⭐ 10:27  BBC Radio 4 (128k)  (by Philip)
+      ⭐ 10:27  怀集音乐之声  (by Philip)
+      ⭐ 10:27  Positively Spa -om  (by Philip)
+      ⭐ 10:27  CNR-3 音乐之声  (by Philip)
+      ... 还有 18 条收藏记录
+
+  🔥 过去24小时最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  BBC Radio 4 (128k)  (123.4 分钟)
+    #2  清晨音乐台  (119.8 分钟)
+    #3  Rádio Clube de Sintra  (34.4 分钟)
+    #4  CCTV-13新闻伴音  (34.1 分钟)
+    #5  RFM  (3.0 分钟)
+    #6  Rádio Nacional Rio de Janeiro  (0.5 分钟)
+
+  📊 各端访问统计
+  ────────────────────────────────────────────────────────
+    🌐 Web 端
+      独立用户: 3
+      收听记录: 25 条, 合计 5.3 小时
+
+  🔥 最受欢迎电台（各端）
+  ────────────────────────────────────────────────────────
+    🌐 Web:
+      #1  BBC Radio 4 (128k)  (123.4 分钟)
+      #2  清晨音乐台  (119.8 分钟)
+      #3  Rádio Clube de Sintra  (34.4 分钟)
+      #4  CCTV-13新闻伴音  (34.1 分钟)
+      #5  RFM  (3.0 分钟)
+
+
+============================================================
+
+  📊 昨日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 4
+    总会话数:   4
+    总请求数:   139
+
+  #1  📱 Android  119.73.98.180  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:20:08 ~ 00:54:01  (33.9 分钟)
+    请求: 18 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:13  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +14:56  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 12; TECNO BF7 Build/SP1A.210812.
+
+  #2  📱 Android  45.180.107.224  🇧🇷 巴西 Itapipoca
+  ────────────────────────────────────────────────────────
+    时间: 00:14:58 ~ 00:48:00  (33.0 分钟)
+    请求: 50 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=portuguese)
+      ⏱ +01:09  /auth/login
+      ⏱ +01:10  /api/v2/me/favorites/sync
+      ⏱ +01:12  /api/v1/checkin
+      ⏱ +01:14  /proxy/audio (音频流)
+      ⏱ +04:13  /api/v2/me/history
+      ⏱ +06:09  /api/v1/stations (limit=100&offset=100&language=portuguese)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 14; Infinix X6532C Build/UP1
+
+  #3  📱 Android  119.73.102.17  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:04:41 ~ 00:11:59  (7.3 分钟)
+    请求: 56 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 11; CPH2239 Build/RP1A.200720.01
+
+  #4  📱 Android  104.132.16.4  🇮🇳 印度
+  ────────────────────────────────────────────────────────
+    时间: 00:44:53 ~ 00:48:53  (4.0 分钟)
+    请求: 15 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +02:29  /api/v1/stations (limit=100&offset=100&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 16; SM-A336E Build/BP2A.250605.0

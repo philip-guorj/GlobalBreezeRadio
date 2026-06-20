@@ -1,0 +1,198 @@
+============================================================
+  寰宇听风 · 昨日用户访问分析
+  日期: 2026-06-16
+  生成时间: 01:00:37
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     41528
+      ├ 活跃:     38011
+      └ 不活跃:   3517
+
+  📈 过去24小时数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          46
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       1188
+    新做响度测量:       2919
+    活跃用户:           2
+    收听记录:           79 条, 合计 46.3 小时
+    新增收藏:           30
+      ⭐ 21:37  Bloomberg Radio Boston  (by Guo Philip)
+      ⭐ 21:37  America's Country  (by Guo Philip)
+      ⭐ 21:37  Positively Spa -om  (by Guo Philip)
+      ⭐ 21:37  Positively Meditation -om  (by Guo Philip)
+      ⭐ 21:37  凤凰卫视资讯台  (by Guo Philip)
+      ⭐ 21:37  CRI环球资迅广播  (by Guo Philip)
+      ⭐ 21:37  AsiaFM亚洲音乐台  (by Guo Philip)
+      ⭐ 21:37  BBC World Service  (by Guo Philip)
+      ⭐ 21:37  Fox News Radio  (by Guo Philip)
+      ⭐ 21:37  怀集音乐之声  (by Guo Philip)
+      ⭐ 21:37  TAIWAN LOUNGE RADIO  (by Guo Philip)
+      ⭐ 21:37  天籁之音 - 经典正流行  (by Guo Philip)
+      ⭐ 21:37  101 SMOOTH JAZZ  (by Guo Philip)
+      ⭐ 21:37  BBC Radio 4 (128k)  (by Guo Philip)
+      ⭐ 21:37  天籁之音 - Hi-Fi Radio  (by Guo Philip)
+      ... 还有 15 条收藏记录
+
+  🔥 过去24小时最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  BBC News HD (720P)  (1724.7 分钟)
+    #2  101 SMOOTH JAZZ  (390.2 分钟)
+    #3  CLASSIC HITS RADIO 70 80 DiscoFunk Moder...  (386.2 分钟)
+    #4  The Breez, The World&#39;s Easy Listenin...  (172.8 分钟)
+    #5  新闻联播  (50.0 分钟)
+    #6  凤凰卫视资讯台  (19.5 分钟)
+    #7  怀集音乐之声  (15.4 分钟)
+    #8  BBC Radio 4 (128k)  (15.0 分钟)
+    #9  Revive FM  (2.0 分钟)
+    #10  凤凰卫视中文台  (0.8 分钟)
+    #11  BBC World Service News Internet  (0.6 分钟)
+    #12  CNN  (0.6 分钟)
+    #13  BBC World Service  (0.5 分钟)
+
+  📊 各端访问统计
+  ────────────────────────────────────────────────────────
+    🌐 Web 端
+      独立用户: 3
+      收听记录: 79 条, 合计 46.3 小时
+
+  🔥 最受欢迎电台（各端）
+  ────────────────────────────────────────────────────────
+    🌐 Web:
+      #1  BBC News HD (720P)  (1724.7 分钟)
+      #2  101 SMOOTH JAZZ  (390.2 分钟)
+      #3  CLASSIC HITS RADIO 70 80 DiscoFunk Moder...  (386.2 分钟)
+      #4  The Breez, The World&#39;s Easy Listenin...  (172.8 分钟)
+      #5  新闻联播  (50.0 分钟)
+
+
+============================================================
+
+  📊 昨日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 13
+    总会话数:   13
+    总请求数:   209
+
+  #1  📱 Android  66.249.90.192  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:14:33 ~ 00:38:34  (24.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /apple-app-site-association
+      ⏱ +24:01  /.well-known/apple-app-site-association
+    浏览器: Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) Ap
+
+  #2  📱 Android  119.73.102.29  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:09:01 ~ 00:25:30  (16.5 分钟)
+    请求: 74 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +07:30  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.
+
+  #3  🌐 浏览器  74.125.217.75  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:14:51 ~ 00:22:02  (7.2 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +07:11  /.well-known/apple-app-site-association
+    浏览器: AdsBot-Google (+http://www.google.com/adsbot.html)
+
+  #4  📱 Android  119.73.98.146  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:00:30 ~ 00:06:00  (5.5 分钟)
+    请求: 14 次
+      ⏱ +00:00  /proxy/health
+    浏览器: Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.
+
+  #5  📱 Android  119.73.102.179  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:37:07 ~ 00:42:00  (4.9 分钟)
+    请求: 23 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 11; CPH2421 Build/RP1A.200720.01
+
+  #6  📱 Android  119.73.103.236  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:56:30 ~ 01:00:30  (4.0 分钟)
+    请求: 12 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.
+
+  #7  📱 Android  119.73.103.155  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:45:02 ~ 00:47:30  (2.5 分钟)
+    请求: 22 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.
+
+  #8  📱 Android  119.73.102.145  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:28:56 ~ 00:30:43  (1.8 分钟)
+    请求: 22 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 12; vivo 1920 Build/SP1A.210812.
+
+  #9  📱 Android  119.73.102.167  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:33:49 ~ 00:35:09  (1.3 分钟)
+    请求: 16 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +01:19  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 12; CPH2127 Build/RKQ1.211119.00
+
+  #10  📱 Android  119.73.103.210  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:53:27 ~ 00:54:30  (1.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.
+
+  #11  📱 Android  74.125.217.73  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:29:34 ~ 00:29:54  (0.3 分钟)
+    请求: 6 次
+      ⏱ +00:00  /apple-app-site-association
+      ⏱ +00:17  /api/v1/stations/builtin
+      ⏱ +00:18  /proxy/health
+      ⏱ +00:19  /api/v1/stations/top100
+      ⏱ +00:20  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) Ap
+
+  #12  🌐 浏览器  74.125.217.74  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:14:51 ~ 00:14:54  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:01  /proxy/health
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: AdsBot-Google (+http://www.google.com/adsbot.html)
+
+  #13  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:08:57 ~ 00:08:59  (0.0 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple

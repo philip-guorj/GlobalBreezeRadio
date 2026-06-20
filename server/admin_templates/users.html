@@ -1,5 +1,103 @@
 {% extends "layout.html" %}
 {% block content %}
+<style>
+.user-name-link {
+  color: #1a73e8;
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: none;
+}
+.user-name-link:hover {
+  text-decoration: underline;
+}
+.user-detail-row {
+  display: none;
+  background: #f8f9fa;
+}
+.user-detail-row.expanded {
+  display: table-row;
+}
+.user-detail-cell {
+  padding: 20px;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  gap: 20px;
+}
+.detail-section {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.detail-section h4 {
+  font-size: 14px;
+  color: #1a237e;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #e8eaf6;
+}
+.detail-section h4::before {
+  margin-right: 6px;
+}
+.detail-table {
+  width: 100%;
+  font-size: 12px;
+}
+.detail-table th {
+  background: #f5f5f5;
+  padding: 6px 8px;
+  font-weight: 600;
+  color: #555;
+  border-bottom: 1px solid #e0e0e0;
+}
+.detail-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.detail-table tr:hover td {
+  background: #fafbff;
+}
+.loading-indicator {
+  text-align: center;
+  color: #888;
+  padding: 20px;
+  font-size: 14px;
+}
+.user-info-bar {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.user-info-bar .info-item {
+  display: flex;
+  gap: 6px;
+}
+.user-info-bar .info-label {
+  color: #888;
+}
+.user-info-bar .info-value {
+  color: #333;
+  font-weight: 500;
+}
+.toggle-fav-btn {
+  background: #fff;
+  border: 1px solid #ddd;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  margin-left: 6px;
+}
+.toggle-fav-btn:hover {
+  background: #fce8e6;
+  border-color: #d93025;
+}
+</style>
+
 <div class="page-title">👥 用户管理</div>
 
 <div class="card">
@@ -13,15 +111,22 @@
     </tr></thead>
     <tbody>
     {% for u in users %}
-    <tr>
+    <tr class="user-row">
       <td>{{ u.id }}</td>
       <td>{{ u.email }}</td>
-      <td>{{ u.name or '-' }}</td>
+      <td><span class="user-name-link" onclick="toggleUserDetail({{ u.id }})">👤 {{ u.name or '-' }}</span></td>
       <td style="font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis">{{ (u.device_id or '')[:16] }}{% if u.device_id and u.device_id|length > 16 %}...{% endif %}</td>
       <td>{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '-' }}</td>
       <td>{{ u.last_login.strftime('%Y-%m-%d %H:%M') if u.last_login else '-' }}</td>
       <td>{{ u.listen_count }}</td>
       <td>{{ u.fav_count }}</td>
+    </tr>
+    <tr class="user-detail-row" id="detail-{{ u.id }}">
+      <td colspan="8">
+        <div class="user-detail-cell">
+          <div id="detail-content-{{ u.id }}" class="loading-indicator">加载中...</div>
+        </div>
+      </td>
     </tr>
     {% endfor %}
     </tbody>
@@ -34,4 +139,172 @@
   </div>
   {% endif %}
 </div>
+
+<script>
+var expandedUsers = {};
+
+function toggleUserDetail(userId) {
+  var row = document.getElementById('detail-' + userId);
+  var content = document.getElementById('detail-content-' + userId);
+  
+  if (expandedUsers[userId]) {
+    // 折叠
+    row.classList.remove('expanded');
+    expandedUsers[userId] = false;
+    return;
+  }
+  
+  // 展开
+  row.classList.add('expanded');
+  expandedUsers[userId] = true;
+  
+  // 如果已经加载过，直接显示
+  if (content.dataset.loaded) {
+    return;
+  }
+  
+  // 加载详情（新 API）
+  fetch('/admin/api/user/' + userId + '/profile')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.error) {
+        content.innerHTML = '<div style="color:#d93025">加载失败: ' + data.error + '</div>';
+        return;
+      }
+      content.innerHTML = renderUserProfile(data);
+      content.dataset.loaded = '1';
+    })
+    .catch(function(err) {
+      content.innerHTML = '<div style="color:#d93025">请求失败: ' + err.message + '</div>';
+    });
+}
+
+function renderUserProfile(data) {
+  var u = data.user;
+  var html = '<div class="user-info-bar">';
+  html += '<div class="info-item"><span class="info-label">邮箱:</span><span class="info-value">' + (u.email || '-') + '</span></div>';
+  html += '<div class="info-item"><span class="info-label">名称:</span><span class="info-value">' + (u.name || '-') + '</span></div>';
+  html += '<div class="info-item"><span class="info-label">设备:</span><span class="info-value">' + (u.device_id || '-') + '</span></div>';
+  html += '<div class="info-item"><span class="info-label">注册时间:</span><span class="info-value">' + (u.created_at || '-') + '</span></div>';
+  html += '<div class="info-item"><span class="info-label">最后登录:</span><span class="info-value">' + (u.last_login || '-') + '</span></div>';
+  html += '<div class="info-item"><span class="info-label">总收听:</span><span class="info-value">' + (data.total_listen_hours || 0) + ' 小时</span></div>';
+  html += '<div class="info-item"><span class="info-label">活跃天数:</span><span class="info-value">' + (data.active_days || 0) + ' 天</span></div>';
+  html += '<div class="info-item"><span class="info-label">收藏数:</span><span class="info-value">' + (u.fav_count || 0) + '</span></div>';
+  html += '</div>';
+  
+  html += '<div class="detail-grid">';
+  
+  // AI 分析报告
+  if (data.ai_analysis) {
+    html += '<div class="detail-section" style="grid-column: span 2; background: linear-gradient(135deg, #e8eaf6 0%, #f5f5f5 100%);">';
+    html += '<h4>🤖 AI 用户画像分析</h4>';
+    var ai = data.ai_analysis;
+    if (ai.preference) {
+      html += '<div style="margin-bottom:10px"><strong>🎯 收听偏好：</strong>' + ai.preference + '</div>';
+    }
+    if (ai.scene) {
+      html += '<div style="margin-bottom:10px"><strong>🎧 收听场景：</strong>' + ai.scene + '</div>';
+    }
+    if (ai.user_type) {
+      html += '<div style="margin-bottom:10px"><strong>👤 用户类型：</strong><span style="background:#1a237e;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px">' + ai.user_type + '</span></div>';
+    }
+    if (ai.activity_pattern) {
+      html += '<div style="margin-bottom:10px"><strong>📊 活跃模式：</strong>' + ai.activity_pattern + '</div>';
+    }
+    if (ai.highlights && ai.highlights.length > 0) {
+      html += '<div style="margin-bottom:10px"><strong>✨ 亮点：</strong><ul style="margin:5px 0;padding-left:20px">';
+      ai.highlights.forEach(function(h) { html += '<li>' + h + '</li>'; });
+      html += '</ul></div>';
+    }
+    html += '</div>';
+  }
+  
+  // 时区与收听时间
+  if (data.inferred_timezone) {
+    html += '<div class="detail-section">';
+    html += '<h4>🕐 收听时间分析</h4>';
+    html += '<div style="margin-bottom:8px"><strong>推断时区：</strong>' + (data.inferred_timezone || '-') + '</div>';
+    html += '<div style="margin-bottom:8px"><strong>收听高峰：</strong>UTC ' + (data.peak_listen_hour_utc || '?') + ':00 → 当地 ' + (data.peak_listen_hour_local || '?') + '</div>';
+    
+    // 时间分布图
+    var hourDist = data.utc_hour_distribution || {};
+    if (Object.keys(hourDist).length > 0) {
+      html += '<div style="margin-top:12px"><strong>UTC 小时分布：</strong></div>';
+      html += '<div style="display:flex;align-items:flex-end;gap:2px;height:60px;margin-top:8px">';
+      var maxCount = Math.max.apply(null, Object.values(hourDist));
+      for (var h = 0; h < 24; h++) {
+        var count = hourDist[h] || 0;
+        var height = maxCount > 0 ? (count / maxCount * 100) : 0;
+        var isPeak = data.peak_listen_hour_utc !== undefined && h == data.peak_listen_hour_utc;
+        html += '<div style="flex:1;height:' + height + '%;background:' + (isPeak ? '#d32f2f' : '#3f51b5') + ';min-width:4px;position:relative" title="' + h + ':00 - ' + count + '次"></div>';
+      }
+      html += '</div>';
+      html += '<div style="display:flex;justify-content:space-between;font-size:10px;color:#888;margin-top:4px"><span>00:00</span><span>23:00</span></div>';
+    }
+    html += '</div>';
+  }
+  
+  // 常听电台 Top 10
+  if (data.top_stations && data.top_stations.length > 0) {
+    html += '<div class="detail-section" style="grid-column: span 2">';
+    html += '<h4>🏆 常听电台 Top 10</h4>';
+    html += '<table class="detail-table"><thead><tr><th style="width:30px">#</th><th>电台</th><th>国家/语言</th><th>收听次数</th><th>总时长</th><th>首次</th><th>最近</th></tr></thead><tbody>';
+    data.top_stations.forEach(function(s, idx) {
+      var durationMin = Math.round((s.total_duration_sec || 0) / 60);
+      html += '<tr>';
+      html += '<td style="font-weight:bold;color:' + (idx < 3 ? '#ff6f00' : '#666') + '">' + (idx + 1) + '</td>';
+      html += '<td><strong>' + (s.name || '未知') + '</strong></td>';
+      html += '<td style="font-size:11px">' + (s.country || '-') + ' / ' + (s.language || '-') + '</td>';
+      html += '<td><strong>' + s.listen_count + '</strong></td>';
+      html += '<td>' + durationMin + ' 分钟</td>';
+      html += '<td style="font-size:11px">' + (s.first_listen ? s.first_listen.substring(0, 10) : '-') + '</td>';
+      html += '<td style="font-size:11px">' + (s.last_listen ? s.last_listen.substring(0, 10) : '-') + '</td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    html += '</div>';
+  }
+  
+  // 收藏电台分布
+  if (data.fav_by_country_lang && data.fav_by_country_lang.length > 0) {
+    html += '<div class="detail-section">';
+    html += '<h4>⭐ 收藏电台分布</h4>';
+    html += '<table class="detail-table"><thead><tr><th>国家</th><th>语言</th><th>数量</th></tr></thead><tbody>';
+    data.fav_by_country_lang.forEach(function(f) {
+      html += '<tr>';
+      html += '<td>' + (f.country || '-') + '</td>';
+      html += '<td>' + (f.language || '-') + '</td>';
+      html += '<td><strong>' + f.count + '</strong></td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    html += '</div>';
+  }
+  
+  html += '</div>'; // detail-grid
+  
+  return html;
+}
+
+function removeFavorite(userId, stationId, btn) {
+  if (!confirm('确定要移除这个收藏吗？')) return;
+  
+  fetch('/admin/api/user/' + userId + '/toggle-fav?station_id=' + stationId + '&action=remove')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.status === 'ok') {
+        // 移除当前行
+        var row = btn.closest('tr');
+        if (row) row.remove();
+        // 更新收藏数
+        alert('已移除收藏');
+      } else {
+        alert('移除失败: ' + (data.error || '未知错误'));
+      }
+    })
+    .catch(function(err) {
+      alert('请求失败: ' + err.message);
+    });
+}
+</script>
 {% endblock %}

@@ -56,6 +56,26 @@ def main():
         print("\n[ERROR] 未找到 APK 文件")
         sys.exit(1)
 
+    # 4. 构建 AAB
+    print("\n[4/4] Gradle 构建 Release AAB...")
+    run(f"{gradle} bundleRelease", cwd=ANDROID_DIR)
+
+    # 显示 AAB 结果
+    aab_dir = ANDROID_DIR / "app" / "build" / "outputs" / "bundle" / "release"
+    aab_files = list(aab_dir.glob("*.aab"))
+
+    if aab_files:
+        aab = aab_files[0]
+        size_mb = aab.stat().st_size / 1024 / 1024
+        print(f"\n{'=' * 60}")
+        print(f"AAB 构建成功!")
+        print(f"AAB: {aab.name}")
+        print(f"大小: {size_mb:.2f} MB")
+        print(f"路径: {aab}")
+        print(f"{'=' * 60}")
+    else:
+        print("\n[ERROR] 未找到 AAB 文件")
+
 
 if __name__ == "__main__":
     main()

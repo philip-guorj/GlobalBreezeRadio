@@ -84,6 +84,8 @@ public class RadioService extends Service {
     public static final String EXTRA_STATION_ICON = "extra_station_icon";
     public static final String EXTRA_ORIGINAL_URL = "extra_original_url";
     public static final String EXTRA_RENDER_URL   = "extra_render_url";
+    public static final String EXTRA_STATION_ID   = "extra_station_id";
+    public static final String EXTRA_AUTH_TOKEN   = "extra_auth_token";
 
     // ====== Singleton（供 AudioInterface 查询 isPlaying） ======
     private static RadioService instance;
@@ -122,6 +124,52 @@ public class RadioService extends Service {
         t.setDaemon(true);
         return t;
     });
+
+    // ====== 收听历史上报 ======
+    private String currentStationId = null;
+    private String authToken = null;
+    private long playStartTime = 0;
+    private Handler autoReportHandler = null;  // 自动上报定时器（每 5 分钟）
+    private static final long AUTO_REPORT_INTERVAL_MS = 5 * 60 * 1000L;  // 5 分钟
+    private final ExecutorService reportExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "history-reporter");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /**
+     * 启动自动上报定时器（每 5 分钟上报一次累计时长）
+     */
+    private void startAutoReportTimer() {
+        if (autoReportHandler != null) {
+            return;  // 已启动
+        }
+        autoReportHandler = new Handler(Looper.getMainLooper());
+        Runnable reportRunnable = new Runnable() {
+            @Override
+            public void run() {
+                // 上报但不重置 playStartTime（持续累加）
+                reportListeningHistory(false);
+                // 5 分钟后再次调度
+                autoReportHandler.postDelayed(this, AUTO_REPORT_INTERVAL_MS);
+            }
+        };
+        autoReportHandler.post(reportRunnable);
+        Log.d(TAG, "⏰ 自动上报定时器已启动（每 5 分钟）");
+        logToFile("⏰ 自动上报定时器已启动（每 5 分钟）");
+    }
+
+    /**
+     * 停止自动上报定时器
+     */
+    private void stopAutoReportTimer() {
+        if (autoReportHandler != null) {
+            autoReportHandler.removeCallbacksAndMessages(null);
+            autoReportHandler = null;
+            Log.d(TAG, "⏰ 自动上报定时器已停止");
+            logToFile("⏰ 自动上报定时器已停止");
+        }
+    }
 
     // 标记是否已调用 startForeground（防止首次播放时误调用 stopForeground）
     private boolean foregroundStarted = false;
@@ -314,6 +362,8 @@ public class RadioService extends Service {
                 String url = intent.getStringExtra(EXTRA_URL);
                 String name = intent.getStringExtra(EXTRA_STATION_NAME);
                 String icon = intent.getStringExtra(EXTRA_STATION_ICON);
+                String stationId = intent.getStringExtra(EXTRA_STATION_ID);
+                String token = intent.getStringExtra(EXTRA_AUTH_TOKEN);
                 // 容灾 URL
                 fallbackOriginalUrl = intent.getStringExtra(EXTRA_ORIGINAL_URL);
                 fallbackRenderUrl = intent.getStringExtra(EXTRA_RENDER_URL);
@@ -322,6 +372,13 @@ public class RadioService extends Service {
                 }
                 if (fallbackRenderUrl != null) {
                     Log.d(TAG, "📦 Render容灾URL: " + fallbackRenderUrl);
+                }
+                // 保存收听会话（JS 侧负责切台上报，Native 只在 stop() 时兜底上报）
+                if (stationId != null) {
+                    currentStationId = stationId;
+                    authToken = token;
+                    playStartTime = System.currentTimeMillis();
+                    logToFile("📊 新收听会话: " + stationId);
                 }
                 play(url, name, icon);
                 break;
@@ -626,6 +683,9 @@ public class RadioService extends Service {
             player.play();
             Log.d(TAG, "✅ 播放开始");
             logToFile("✅ player.prepare() + play() 调用完成");
+            
+            // 启动自动上报定时器（每 5 分钟上报一次累计时长）
+            startAutoReportTimer();
         } catch (Exception e) {
             Log.e(TAG, "❌ 播放失败: " + e.getMessage());
             logToFile("❌ 播放异常: " + e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -671,6 +731,10 @@ public class RadioService extends Service {
             startIconRotation();
             updateNotificationAndSession(true);
             Log.d(TAG, "▶️ 恢复播放");
+            // 确保定时器已启动（防止暂停期间定时器被意外清除）
+            if (playStartTime > 0 && autoReportHandler == null) {
+                startAutoReportTimer();
+            }
         }
     }
 
@@ -697,6 +761,9 @@ public class RadioService extends Service {
 
     public void stop() {
         logToFile("⏹️ stop() 调用");
+        // 先停止自动上报定时器
+        stopAutoReportTimer();
+        reportListeningHistory(); // 上报收听记录
         stopPlayer();
 
         // 释放 WakeLock
@@ -1153,9 +1220,87 @@ public class RadioService extends Service {
         if (iconLoadExecutor != null && !iconLoadExecutor.isShutdown()) {
             iconLoadExecutor.shutdownNow();
         }
+        // 等待历史上报完成
+        if (reportExecutor != null && !reportExecutor.isShutdown()) {
+            reportExecutor.shutdown();
+            try {
+                reportExecutor.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                reportExecutor.shutdownNow();
+            }
+        }
         instance = null;
         super.onDestroy();
         Log.d(TAG, "RadioService 已销毁");
+    }
+
+    // ====== 收听历史上报 /api/v2/me/history ======
+    /**
+     * 上报当前收听会话到服务器（仅当时长 >= 30s 且有有效 token 时上报）。
+     * 
+     * @param resetSession true=上报后重置会话（用于最终上报），false=上报但不重置（用于定时上报）
+     */
+    private void reportListeningHistory(boolean resetSession) {
+        if (currentStationId == null || playStartTime <= 0) return;
+        if (authToken == null || authToken.isEmpty()) return;
+
+        final long duration = (System.currentTimeMillis() - playStartTime) / 1000;
+        if (duration < 30) {
+            logToFile("📊 收听太短(" + duration + "s)，跳过上报");
+            if (resetSession) {
+                playStartTime = 0;
+            }
+            return;
+        }
+
+        final String sid = currentStationId;
+        final String token = authToken;
+        final long dur = duration;
+
+        // 仅最终上报时重置会话，定时上报不重置
+        if (resetSession) {
+            playStartTime = 0;
+        }
+
+        reportExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String json = "{\"station_id\":\"" + sid + "\",\"duration\":" + dur + ",\"source\":\"app\"}";
+                    logToFile("📊 上报收听历史: " + sid + " " + dur + "s");
+
+                    java.net.URL url = new java.net.URL("https://breezeradio.com.cn/api/v2/me/history");
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setRequestProperty("Content-Type", "application/json");
+                    conn.setRequestProperty("Authorization", "Bearer " + token);
+                    conn.setDoOutput(true);
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+
+                    java.io.OutputStream os = conn.getOutputStream();
+                    os.write(json.getBytes("UTF-8"));
+                    os.close();
+
+                    int code = conn.getResponseCode();
+                    logToFile("📊 历史上报完成: code=" + code);
+                    conn.disconnect();
+
+                    // 通知 AudioInterface 已上报，JS 侧不再重复上报
+                    com.globalbreeze.radio.AudioInterface.setNativeReported(true);
+                } catch (Exception e) {
+                    logToFile("⚠️ 历史上报失败: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+            }
+        });
+    }
+
+    /**
+     * 上报当前收听会话到服务器（仅当时长 >= 30s 且有有效 token 时上报）。
+     * 上报后重置会话状态，避免重复上报。
+     */
+    private void reportListeningHistory() {
+        reportListeningHistory(true);  // 默认行为：上报后重置会话
     }
 
     // 从 URL 加载图标（同步，不可在主线程调用 → NetworkOnMainThreadException）

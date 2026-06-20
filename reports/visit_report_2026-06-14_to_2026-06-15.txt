@@ -1,0 +1,265 @@
+============================================================
+  寰宇听风 · 昨日用户访问分析
+  日期: 2026-06-14
+  生成时间: 01:00:17
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     41360
+      ├ 活跃:     37843
+      └ 不活跃:   3517
+
+  📈 过去24小时数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          68
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       10589
+    新做响度测量:       1952
+    活跃用户:           3
+    收听记录:           79 条, 合计 42.7 小时
+    新增收藏:           52
+      ⭐ 00:37  Gold  (by zhanshan)
+      ⭐ 00:37  Ambient Sleeping Pill  (by zhanshan)
+      ⭐ 00:37  Deep House Lounge  (by zhanshan)
+      ⭐ 00:37  Ambient Modern  (by zhanshan)
+      ⭐ 00:37  101 SMOOTH JAZZ  (by zhanshan)
+      ⭐ 00:37  Heart 80s  (by zhanshan)
+      ⭐ 08:37  DEEP IN SPACE  (by Philip)
+      ⭐ 08:37  CCTV-4中文国际伴音  (by Philip)
+      ⭐ 08:37  Gold  (by Philip)
+      ⭐ 08:37  CNR-3 音乐之声  (by Philip)
+      ⭐ 08:37  AsiaFM亚洲音乐台  (by Philip)
+      ⭐ 08:37  CNR-2 经济之声  (by Philip)
+      ⭐ 08:37  Fox News Radio  (by Philip)
+      ⭐ 08:37  Radio Paradise Main Mix (EU) 320k A...  (by Philip)
+      ⭐ 08:37  MyNoise Space Odyssey  (by Philip)
+      ... 还有 37 条收藏记录
+
+  🔥 过去24小时最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  CCTV-15音乐伴音  (1154.8 分钟)
+    #2  怀集音乐之声  (456.5 分钟)
+    #3  The Breez, The World&#39;s Easy Listenin...  (406.8 分钟)
+    #4  环球资讯  (156.1 分钟)
+    #5  101 SMOOTH JAZZ  (132.2 分钟)
+    #6  500首华语经典  (117.7 分钟)
+    #7  50首经典古典音乐  (75.0 分钟)
+    #8  凤凰卫视资讯台  (28.9 分钟)
+    #9  BBC Radio 4 (128k)  (16.7 分钟)
+    #10  ABC Lounge Radio  (12.1 分钟)
+    #11  BBC World Service News Internet  (3.5 分钟)
+    #12  中国之声  (2.5 分钟)
+    #13  BBC RADIO 1 - The biggest new pop and al...  (0.8 分钟)
+    #14  America's Country  (0.8 分钟)
+    #15  BBC Radio 3 (128k)  (0.5 分钟)
+
+  📊 各端访问统计
+  ────────────────────────────────────────────────────────
+    🌐 Web 端
+      独立用户: 5
+      收听记录: 79 条, 合计 42.7 小时
+
+  🔥 最受欢迎电台（各端）
+  ────────────────────────────────────────────────────────
+    🌐 Web:
+      #1  CCTV-15音乐伴音  (1154.8 分钟)
+      #2  怀集音乐之声  (456.5 分钟)
+      #3  The Breez, The World&#39;s Easy Listenin...  (406.8 分钟)
+      #4  环球资讯  (156.1 分钟)
+      #5  101 SMOOTH JAZZ  (132.2 分钟)
+
+
+============================================================
+
+  📊 昨日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 18
+    总会话数:   18
+    总请求数:   156
+
+  #1  📱 Android  119.73.102.140  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:00:26 ~ 00:55:50  (55.4 分钟)
+    请求: 7 次
+      ⏱ +00:00  /proxy/health
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; CPH2061 Build/RKQ1.20090
+
+  #2  📱 Android  74.125.217.73  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:07:54 ~ 00:34:12  (26.3 分钟)
+    请求: 6 次
+      ⏱ +00:00  /apple-app-site-association
+      ⏱ +26:15  /api/v1/stations/builtin
+      ⏱ +26:16  /proxy/health
+      ⏱ +26:17  /api/v1/stations/top100
+      ⏱ +26:18  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) Ap
+
+  #3  💻 Windows  43.159.51.5  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 00:40:32 ~ 00:56:59  (16.4 分钟)
+    请求: 20 次
+      ⏱ +00:00  /
+      ⏱ +00:10  /tv-api/api/tv/channels?limit=500
+      ⏱ +00:24  /tv-api/api/tv/channels?search=v&limit=500
+      ⏱ +00:33  /tv-api/api/tv/channels?status=online&search=%E4%B8%AD%E5%9B%BD&limit=500
+      ⏱ +00:39  /tv-api/api/tv/channels?status=online&limit=500
+      ⏱ +01:30  /tv-api/api/tv/channels?search=U&limit=500
+      ⏱ +02:59  /tv-api/api/tv/channels?search=US&limit=500
+      ⏱ +04:17  /tv-api/api/tv/favorites/1705
+      ⏱ +04:40  /tv-api/api/tv/channels?search=movie&limit=500
+      ⏱ +07:06  /tv-api/api/tv/favorites/1659
+      ⏱ +12:02  /tv-api/api/tv/favorites
+      ⏱ +12:36  /tv-api/api/tv/channels?search=japan&limit=500
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #4  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:32:40 ~ 00:43:32  (10.9 分钟)
+    请求: 55 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +04:26  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +04:33  /api/v1/stations (limit=100&offset=200&language=english)
+      ⏱ +04:48  /auth/login
+      ⏱ +04:48  /api/v2/me/favorites
+      ⏱ +04:48  /api/v2/me/favorites/sync
+      ⏱ +04:49  /api/v2/me/history/top-stations
+      ⏱ +04:57  /api/v1/stations (limit=100&offset=0&sort=preference_match)
+      ⏱ +05:06  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +07:15  /api/v1/stations (limit=100&offset=0&language=korean)
+      ⏱ +07:16  /api/v2/me/history
+      ⏱ +08:57  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) Apple
+
+  #5  📱 iOS  104.22.14.184  🇺🇸 美国 波士顿
+  ────────────────────────────────────────────────────────
+    时间: 00:32:35 ~ 00:35:03  (2.5 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) Apple
+
+  #6  🌐 浏览器  34.72.176.129  🇺🇸 美国 康瑟尔布拉夫斯
+  ────────────────────────────────────────────────────────
+    时间: 00:45:10 ~ 00:46:24  (1.2 分钟)
+    请求: 12 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #7  🌐 浏览器  104.22.64.72  🇺🇸 美国 芝加哥
+  ────────────────────────────────────────────────────────
+    时间: 00:44:15 ~ 00:45:08  (0.9 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #8  🌐 浏览器  104.197.69.115  🇺🇸 美国 康瑟尔布拉夫斯
+  ────────────────────────────────────────────────────────
+    时间: 00:44:27 ~ 00:44:56  (0.5 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #9  🌐 浏览器  34.122.147.229  🇺🇸 美国 康瑟尔布拉夫斯
+  ────────────────────────────────────────────────────────
+    时间: 00:44:20 ~ 00:44:48  (0.5 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #10  🌐 浏览器  46.101.111.185  🇩🇪 德国 法兰克福
+  ────────────────────────────────────────────────────────
+    时间: 00:55:32 ~ 00:56:00  (0.5 分钟)
+    请求: 15 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /console/
+      ⏱ +00:02  /server
+      ⏱ +00:03  /server-status
+      ⏱ +00:04  /about
+      ⏱ +00:06  /___proxy_subdomain_whm/login
+      ⏱ +00:07  /___proxy_subdomain_cpanel
+      ⏱ +00:07  /v2/_catalog
+      ⏱ +00:13  /.git/config
+      ⏱ +00:19  /telescope/requests
+      ⏱ +00:22  /actuator/env
+      ⏱ +00:24  /@vite/env
+      ⏱ +00:27  /?rest_route=/wp/v2/users/
+      ⏱ +00:28  /debug/default/view?panel=config
+    浏览器: Mozilla/5.0 (l9scan/2.0.53e21353e2935313e23343; +https://lea
+
+  #11  📱 Android  172.69.176.127  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 00:36:40 ~ 00:36:54  (0.2 分钟)
+    请求: 3 次
+      ⏱ +00:00  /admin/db/preferences
+      ⏱ +00:03  /admin/db
+      ⏱ +00:14  /admin/db/history
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #12  🌐 浏览器  172.69.17.58  🇺🇸 美国 芝加哥
+  ────────────────────────────────────────────────────────
+    时间: 00:45:51 ~ 00:45:55  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #13  📱 Android  44.255.45.213  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 00:18:31 ~ 00:18:33  (0.0 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) App
+
+  #14  📱 iOS  162.159.99.33  🇺🇸 美国 波士顿
+  ────────────────────────────────────────────────────────
+    时间: 00:36:00 ~ 00:36:02  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #15  🌐 浏览器  172.70.127.155  🇺🇸 美国 芝加哥
+  ────────────────────────────────────────────────────────
+    时间: 00:44:25 ~ 00:44:27  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #16  💻 Windows  205.169.39.189  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:46:23 ~ 00:46:25  (0.0 分钟)
+    请求: 4 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations/top100
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #17  🌐 浏览器  176.65.148.30  🇳🇱 荷兰 Eygelshoven
+  ────────────────────────────────────────────────────────
+    时间: 00:54:22 ~ 00:54:23  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /wp-json/
+    浏览器: Mozilla/5.0 (compatible; CT-WP-Scanner/1.0; +https://example
+
+  #18  📱 iOS  180.101.245.246  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 00:54:36 ~ 00:54:37  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /tv-api/api/tv/channels?limit=500
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple

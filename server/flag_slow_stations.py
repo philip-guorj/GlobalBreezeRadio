@@ -143,6 +143,64 @@ def flag_slow_stations(conn, percentile=95, dry_run=False):
     conn.commit()
 
 
+def flag_stopped_stations(conn, dry_run=False):
+    """
+    标记名称中含有"停播"及相关关键词的电台为不可用 (is_active = false)
+
+    支持多语言关键词：
+    - 中文：停播、已停播、停止播出、停运
+    - 英文：off air、off-air、closed、defunct、ceased、shutdown、no longer
+    - 其他常见：stopped、terminated
+    """
+    keywords = [
+        "停播", "已停播", "停止播出", "停运",
+        "off air", "off-air",
+        "closed", "defunct", "ceased", "shutdown",
+        "no longer", "stopped", "terminated",
+    ]
+
+    conditions = " OR ".join(f"name ILIKE '%{kw}%'" for kw in keywords)
+
+    with conn.cursor() as cur:
+        cur.execute(f"""
+            SELECT id, station_uuid, name, is_active
+            FROM stations
+            WHERE ({conditions})
+            ORDER BY name
+        """)
+        rows = cur.fetchall()
+
+    if not rows:
+        print("\n📭 没有找到名称含停播关键词的电台")
+        return
+
+    print(f"\n📋 找到 {len(rows)} 个名称含停播关键词的电台:")
+    for r in rows:
+        status = "✅ 可用" if r[3] else "❌ 已标记"
+        print(f"   {r[1][:8]}... | {status} | {r[2][:50]}")
+
+    # 只处理当前 is_active = true 的
+    to_flag = [r[0] for r in rows if r[3]]
+    if not to_flag:
+        print("\n✓ 所有含停播关键词的电台已被标记为不可用")
+        return
+
+    print(f"\n🔴 需标记为不可用: {len(to_flag)} 个")
+
+    if dry_run:
+        print("\n🔍 预览模式（未实际修改）")
+        return
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE stations SET is_active = false, updated_at = NOW() WHERE id = ANY(%s)",
+            (to_flag,),
+        )
+        flagged = cur.rowcount
+    conn.commit()
+    print(f"✅ 已标记 {flagged} 个电台为不可用")
+
+
 def print_summary(conn):
     """打印最终状态摘要"""
     with conn.cursor() as cur:
@@ -166,6 +224,7 @@ def main():
     parser.add_argument("--p95", action="store_true", default=True, help="使用 P95 阈值 (默认)")
     parser.add_argument("--p99", action="store_true", help="使用 P99 阈值（更严格）")
     parser.add_argument("--p90", action="store_true", help="使用 P90 阈值（更宽松）")
+    parser.add_argument("--stopped-only", action="store_true", help="仅基于名称标记停播电台，不执行延迟标记")
     parser.add_argument("--dry-run", action="store_true", help="预览模式，不实际修改")
     args = parser.parse_args()
 
@@ -178,7 +237,11 @@ def main():
     conn = get_conn()
     try:
         ensure_column(conn)
-        flag_slow_stations(conn, percentile, dry_run=args.dry_run)
+        if args.stopped_only:
+            flag_stopped_stations(conn, dry_run=args.dry_run)
+        else:
+            flag_slow_stations(conn, percentile, dry_run=args.dry_run)
+            flag_stopped_stations(conn, dry_run=args.dry_run)
         print_summary(conn)
     finally:
         conn.close()
