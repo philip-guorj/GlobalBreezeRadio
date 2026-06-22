@@ -1217,6 +1217,22 @@
         // 有 token 或跳过登录 → 先隐藏主界面，验证后再显示
         setAuthenticated(false);
 
+        // 断网时直接跳过认证，无需等待超时
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            console.warn('[BR] Offline detected (navigator.onLine), skipping auth check');
+            setAuthenticated(true);
+            if (!hasToken) {
+                _autoFilterByLocale(false);
+            }
+            setTimeout(function() {
+                if (window.showToast) {
+                    var msg = (typeof window.t === 'function') ? (window.t('networkOffline') || '网络已断开，连接恢复后可再次登录') : '网络已断开，连接恢复后可再次登录';
+                    window.showToast(msg, 'warning', 4000);
+                }
+            }, 500);
+            return;
+        }
+
         // 验证 token 有效性
         var verifyAndShow = function() {
             window.checkAuthStatus().then(function(resp) {
@@ -1246,6 +1262,12 @@
                         if (!hasToken) {
                             _autoFilterByLocale(false);
                         }
+                        setTimeout(function() {
+                            if (window.showToast) {
+                                var msg = (typeof window.t === 'function') ? (window.t('networkSlow') || '网络连接不稳定，已离线进入') : '网络连接不稳定，已离线进入';
+                                window.showToast(msg, 'warning', 4000);
+                            }
+                        }, 500);
                     } else {
                         // token 已过期 → 清除 token 并弹登录
                         console.warn('[BR] Token expired, showing login');

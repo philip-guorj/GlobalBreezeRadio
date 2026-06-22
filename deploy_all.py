@@ -160,6 +160,39 @@ def main():
         run_print(client, f"sudo mkdir -p {REMOTE_DIR} && sudo chown -R ubuntu:ubuntu {REMOTE_DIR}", "确保远程目录存在")
         run_print(client, f"sudo mkdir -p {REMOTE_DIR}/server {REMOTE_DIR}/scripts {REMOTE_DIR}/deploy", "创建子目录")
 
+        # 部署前刷新备用电台静态数据（从生产服务器拉取最新 200 个备用电台）
+        print(f"\n{'='*60}")
+        print("🔄 刷新备用电台 static data (fetch-builtin.py)")
+        print(f"{'='*60}")
+        _fetch_builtin_cmd = [
+            sys.executable, "-c",
+            "import urllib.request,ssl,json; "
+            "ctx=ssl.create_default_context(); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE; "
+            "req=urllib.request.Request('https://globalbreezeradio.com/api/v1/stations/builtin',"
+            "headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36','Accept':'application/json'}); "
+            "d=json.loads(urllib.request.urlopen(req,context=ctx,timeout=15).read()); "
+            "print(json.dumps({'count':len(d.get('data',d) if isinstance(d,dict) and 'data' in d else d)}))"
+        ]
+        import subprocess
+        _r = subprocess.run(_fetch_builtin_cmd, capture_output=True, text=True, timeout=30)
+        if _r.returncode == 0:
+            try:
+                _info = json.loads(_r.stdout.strip())
+                print(f"  ✅ 生产服务器备用电台: {_info.get('count', '?')} 个")
+                # 执行 fetch-builtin.py 生成 stations_data.js
+                _gen_cmd = [sys.executable, os.path.join(LOCAL_DIR, "scripts", "fetch-builtin.py")]
+                _r2 = subprocess.run(_gen_cmd, capture_output=True, text=True, timeout=60)
+                if _r2.returncode == 0:
+                    for line in _r2.stdout.strip().split('\n'):
+                        print(f"     {line}")
+                else:
+                    print(f"  ⚠️  stations_data.js 生成失败: {_r2.stderr.strip()}")
+            except Exception as _e:
+                print(f"  ⚠️  解析备用电台信息失败: {_e}")
+        else:
+            print(f"  ⚠️  无法连接生产服务器获取备用电台: {_r.stderr.strip()}")
+            print("  ℹ️  跳过 stations_data.js 更新，使用现有文件")
+
         # 上传各个模块
         for key, item in DEPLOY_ITEMS.items():
             print(f"\n{'='*60}")
