@@ -400,7 +400,7 @@ class AiService:
         AI 返回纯文本格式：
         第一行：字幕（标语）
         第二行：分隔符 ---sep---
-        第三行起：详细简介
+        第三行起：详细简介（涵盖内容特色、音频质量、连通性三个方面）
         返回完整文本或 None
         """
         if not self.available():
@@ -413,7 +413,18 @@ class AiService:
 
 First line: a short catchy subtitle (8-15 words), like a tagline.
 Then a line with exactly: ---sep---
-Then a concise description (50-80 words) about content style, audience and highlights."""
+Then a concise description (80-120 words) covering three aspects:
+
+1. Content Features: What kind of programs, music genres, or talk shows does it offer? Who is the target audience?
+2. Audio Quality: Based on the codec and bitrate info, describe the sound quality (e.g., "MP3 128kbps provides clear stereo sound").
+3. Connectivity: Based on the delay info, describe how reliable the stream is (e.g., "Low latency, stable connection").
+
+Format as three short paragraphs with emojis:
+🎵 Content: ...
+🎧 Quality: ...
+📡 Connectivity: ...
+
+Keep each paragraph 1-2 sentences. Do not add any other text."""
         else:
             system_prompt = "你是一个电台编辑。"
             user_prompt = f"""为以下电台生成简介和字幕：
@@ -422,11 +433,22 @@ Then a concise description (50-80 words) about content style, audience and highl
 
 第一行：一句简短字幕（8-15字），像标语或格言。
 第二行：只写 ---sep---
-第三行开始：一段详细简介（50-80字），介绍内容风格、受众和特色。"""
+第三行开始：一段详细简介（80-120字），涵盖三个方面：
+
+1. 内容特色：播放什么类型的节目、音乐或谈话内容？面向什么受众？
+2. 音频质量：根据编码和码率信息，描述音质（如"MP3 128kbps 提供清晰立体声"）。
+3. 连通性：根据延迟信息，描述流媒体连接的稳定性（如"低延迟，连接稳定"）。
+
+请用三个简短段落回复，每段以 emoji 开头：
+🎵 内容：...
+🎧 音质：...
+📡 连通：...
+
+每段 1-2 句话。不要添加其他文字。"""
         content, _ = self.chat([
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
-        ], temperature=0.5, max_tokens=200, provider=provider, scene="describe")
+        ], temperature=0.5, max_tokens=300, provider=provider, scene="describe")
         return content
 
 

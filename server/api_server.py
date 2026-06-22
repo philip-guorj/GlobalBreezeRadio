@@ -112,7 +112,7 @@ app.add_middleware(
 # ============================================================
 
 BASE62 = string.ascii_lowercase + string.ascii_uppercase + string.digits
-SHORT_URL_PREFIX = 'https://breezeradio.com.cn/s/'
+SHORT_URL_PREFIX = 'https://s.breezeradio.com.cn/'
 
 def _to_base62(num):
     """将数字编码为 Base62 字符串"""
@@ -178,26 +178,200 @@ def shorten_url(req: ShortUrlRequest):
         'original_url': req.url
     })
 
+@app.get("/api/resolve/{short_code}")
+def resolve_short_code(short_code: str):
+    """解析短代码，返回电台信息 JSON（供 SPA 前端使用）"""
+    from urllib.parse import urlparse, parse_qs
+    db = _get_short_db()
+    cursor = db.execute("SELECT url FROM short_urls WHERE short_code = ?", (short_code,))
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail='Short URL not found')
+    
+    stored_url = row[0]
+    parsed = urlparse(stored_url)
+    path_parts = parsed.path.rstrip('/').split('/')
+    station_uuid = path_parts[-1] if len(path_parts) >= 2 and path_parts[-2] == 'live' else ''
+    params = parse_qs(parsed.query)
+    
+    result = {
+        "station_uuid": station_uuid,
+        "name": (params.get('name') or [""])[0],
+        "url": (params.get('url') or [""])[0],
+        "favicon": (params.get('favicon') or [""])[0],
+        "lang": (params.get('lang') or ['zh'])[0],
+    }
+    
+    # 尝试从数据库获取更完整信息
+    if station_uuid:
+        try:
+            from db_config import get_conn
+            import psycopg2.extras
+            conn = get_conn()
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                station = cur.fetchone()
+            conn.close()
+            if station:
+                result["name"] = station.get("name") or result["name"]
+                result["url"] = station.get("url_resolved") or station.get("url") or result["url"]
+                result["favicon"] = station.get("favicon") or result["favicon"]
+                result["country"] = station.get("country", "")
+                result["bitrate"] = station.get("bitrate", 0)
+                result["codec"] = station.get("codec", "")
+        except Exception:
+            pass
+    
+    return JSONResponse(result)
+
 @app.get("/s/{short_code}")
 def redirect_short_url(short_code: str, request: Request):
-    """重定向到原始 URL"""
+    """短链接直接渲染迷你播放器（不重定向，兼容 X/Twitter 内嵌浏览器）"""
+    from urllib.parse import urlparse, parse_qs
+    from fastapi.responses import HTMLResponse
+    
     db = _get_short_db()
     cursor = db.execute(
         "SELECT url, clicks FROM short_urls WHERE short_code = ?",
         (short_code,)
     )
     row = cursor.fetchone()
-    if row:
-        url, clicks = row
-        # 更新点击数
-        db.execute(
-            "UPDATE short_urls SET clicks = clicks + 1 WHERE short_code = ?",
-            (short_code,)
-        )
-        db.commit()
-        from fastapi.responses import RedirectResponse
-        return RedirectResponse(url=url)
-    raise HTTPException(status_code=404, detail='Short URL not found')
+    if not row:
+        raise HTTPException(status_code=404, detail='Short URL not found')
+    
+    stored_url, clicks = row
+    # 更新点击数
+    db.execute(
+        "UPDATE short_urls SET clicks = clicks + 1 WHERE short_code = ?",
+        (short_code,)
+    )
+    db.commit()
+    
+    # 从存储的 /live/{uuid}?name=...&url=... URL 中解析参数
+    parsed = urlparse(stored_url)
+    path_parts = parsed.path.rstrip('/').split('/')
+    station_uuid = path_parts[-1] if len(path_parts) >= 2 and path_parts[-2] == 'live' else ''
+    params = parse_qs(parsed.query)
+    
+    name = (params.get('name') or [None])[0]
+    station_url = (params.get('url') or [None])[0]
+    favicon = (params.get('favicon') or [None])[0]
+    lang = (params.get('lang') or ['zh'])[0]
+    if lang not in ('zh', 'en'):
+        lang = 'zh'
+    texts = LIVE_PLAYER_TEXTS[lang]
+    
+    # 查找电台（同 live_player 逻辑）
+    station = None
+    if station_uuid:
+        try:
+            conn = get_conn()
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                station = cur.fetchone()
+            conn.close()
+        except Exception:
+            pass
+    
+    if not station and name and station_url:
+        station = {
+            "name": name,
+            "url": station_url,
+            "url_resolved": station_url,
+            "favicon": favicon or "",
+            "country": "",
+            "bitrate": 0,
+            "codec": "",
+        }
+    
+    if not station:
+        # 降级：meta refresh 重定向（极少数无法解析的情况）
+        redirect_html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{texts['title']}</title>
+<meta http-equiv="refresh" content="0;url={stored_url}">
+<script>window.location.href = '{stored_url}';</script>
+</head>
+<body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f0f2f5;">
+<div style="text-align:center;padding:20px;">
+<h2>Opening Breeze Radio...</h2>
+<p>If nothing happens, <a href="{stored_url}" style="color:#007aff;">click here</a>.</p>
+</div>
+</body>
+</html>"""
+        return HTMLResponse(content=redirect_html)
+    
+    # 直接渲染迷你播放器
+    safe = {
+        "name": (station.get("name") or "Unknown").replace("\\", "\\\\").replace("'", "\\'"),
+        "url_resolved": (station.get("url_resolved") or station.get("url") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "url": (station.get("url") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "favicon": (station.get("favicon") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "country": (station.get("country") or "").replace("\\", "\\\\").replace("'", "\\'"),
+        "bitrate": station.get("bitrate") or 0,
+        "codec": (station.get("codec") or "").replace("\\", "\\\\").replace("'", "\\'"),
+    }
+    
+    # og:url 指向短链接自身（子域名），避免 X 缓存 /live/ 地址作为目标
+    canonical_url = f"https://s.breezeradio.com.cn/{short_code}"
+    favicon_url = safe["favicon"] or "https://breezeradio.com.cn/app-icon.png"
+    
+    # AI 生成电台简介（内容特色、音频质量、连通性）
+    ai_description = ""
+    try:
+        if ai_service.available():
+            delay_ms = station.get("delay_ms", 0) if isinstance(station, dict) else 0
+            homepage = station.get("homepage", "") if isinstance(station, dict) else ""
+            tags = station.get("tags", "") if isinstance(station, dict) else ""
+            country = station.get("country", "") if isinstance(station, dict) else ""
+            language = station.get("language", "") if isinstance(station, dict) else ""
+            
+            if lang == "en":
+                info = f"Name: {safe['name']}\nCountry: {country}\nLanguage: {language}\nTags: {tags}\nCodec: {safe['codec']} {safe['bitrate']}kbps\nDelay: {delay_ms}ms\nHomepage: {homepage}"
+            else:
+                info = f"名称: {safe['name']}\n国家: {country}\n语言: {language}\n标签: {tags}\n编码: {safe['codec']} {safe['bitrate']}kbps\n延迟: {delay_ms}ms\n主页: {homepage}"
+            
+            raw = ai_service.describe(info, lang=lang)
+            if raw:
+                # server/ai_service.describe 返回格式: subtitle\n---sep---\ndescription
+                # 只需要 description 部分
+                parts = raw.split("---sep---", 1)
+                description = parts[-1].strip() if len(parts) == 2 else raw.strip()
+                # 包装成带样式的 div
+                ai_description = '<div class="ai-description">' + description + '</div>'
+    except Exception:
+        pass  # AI 生成失败不阻塞页面渲染
+    
+    html = LIVE_PLAYER_HTML.format(
+        name=safe["name"],
+        favicon=favicon_url,
+        canonical_url=canonical_url,
+        bitrate=safe["bitrate"],
+        codec=safe["codec"],
+        station_json=json.dumps(safe, ensure_ascii=False),
+        lang=lang,
+        ai_description=ai_description,
+        text_title=texts['title'],
+        text_no_url=texts['no_url'],
+        text_playback_failed_prefix=texts['playback_failed_prefix'],
+        text_hls_load_failed=texts['hls_load_failed'],
+        text_hls_not_supported=texts['hls_not_supported'],
+        text_hls_error=texts['hls_error'],
+        text_more_stations=texts['more_stations'],
+        text_powered_by=texts['powered_by'],
+    )
+    return HTMLResponse(
+        content=html,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "X-Robots-Tag": "noindex, noarchive",
+        }
+    )
 
 
 # ============================================================
@@ -1097,10 +1271,11 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
                 "source": "fallback",
             }
 
+        delay_ms = station.get('delay_ms', 0) or 0
         if lang == "en":
-            info = f"Name: {station['name']}\nCountry: {station.get('country','')}\nLanguage: {station.get('language','')}\nTags: {station.get('tags','')}\nCodec: {station.get('codec','')} {station.get('bitrate','')}kbps"
+            info = f"Name: {station['name']}\nCountry: {station.get('country','')}\nLanguage: {station.get('language','')}\nTags: {station.get('tags','')}\nCodec: {station.get('codec','')} {station.get('bitrate','')}kbps\nDelay: {delay_ms}ms"
         else:
-            info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps"
+            info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps\n延迟: {delay_ms}ms"
         raw = ai_service.describe(info, lang=lang)
 
         err_msg = "AI generation failed" if lang == "en" else "AI 生成失败"
@@ -1770,7 +1945,8 @@ body{{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
 .favicon{{width:96px;height:96px;border-radius:16px;object-fit:cover;margin:0 auto 16px;display:block;background:rgba(255,255,255,0.1);box-shadow:0 4px 16px rgba(0,0,0,0.2)}}
 h1{{font-size:20px;font-weight:600;margin:8px 0 4px;line-height:1.3}}
 
-.station-name{{font-size:20px;font-weight:600;margin:0 0 4px;line-height:1.3}}
+.station-name{{font-size:20px;font-weight:600;margin:0 0 8px;line-height:1.3}}
+.ai-description{{font-size:13px;line-height:1.6;color:rgba(255,255,255,0.75);margin:0 0 12px;text-align:left;padding:12px 14px;background:rgba(255,255,255,0.06);border-radius:10px;border:1px solid rgba(255,255,255,0.08)}}
 .btn-play{{width:64px;height:64px;border-radius:50%;border:none;background:linear-gradient(135deg,#e94560,#ff6b6b);color:#fff;font-size:28px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin:8px 0;transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 4px 20px rgba(233,69,96,0.4)}}
 .btn-play:hover{{transform:scale(1.08);box-shadow:0 6px 28px rgba(233,69,96,0.6)}}
 .btn-play:active{{transform:scale(0.95)}}
@@ -1789,15 +1965,44 @@ audio{{display:none}}
 <div class="card">
 <img class="favicon" id="faviconImg" src="{favicon}" alt="" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect fill=%22%23333%22 width=%22100%22 height=%22100%22/><text x=%2250%%22 y=%2255%%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-size=%2240%22>📻</text></svg>'">
 <div class="station-name" id="stationName">{name}</div>
+{ai_description}
 <button class="btn-play" id="playBtn" onclick="togglePlay()">▶</button>
 <div class="spinner" id="spinner"></div>
 <div class="error" id="errorMsg"></div>
 <div class="footer"><a href="https://globalbreezeradio.com" target="_blank" rel="noopener">{text_more_stations}</a></div>
 <div class="powered-by">{text_powered_by}</div>
 </div>
-<audio id="audioPlayer" crossorigin="anonymous"></audio>
+<audio id="audioPlayer"></audio>
 <script>
-var stationData = {station_json};
+// 错误处理器：捕获所有 JavaScript 执行错误
+window.addEventListener('error', function(e) {{
+    console.error('[LivePlayer] JS Error:', e.message);
+    var errDiv = document.createElement('div');
+    errDiv.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);color:#ff6b6b;z-index:9999;padding:30px;font-family:sans-serif;font-size:14px;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;';
+    errDiv.innerHTML = '<h2 style="color:#ff6b6b;margin-bottom:20px">⚠️ Page Error</h2><pre style="background:rgba(255,255,255,0.1);padding:15px;border-radius:8px;max-width:600px;text-align:left">' + escapeHtml(e.message + '\\n at ' + (e.filename || '') + ':' + (e.lineno || '')) + '</pre><p style="margin-top:20px;color:rgba(255,255,255,0.7)">Please open in Safari/Chrome to see console logs</p>';
+    document.body.appendChild(errDiv);
+}});
+
+function escapeHtml(text) {{
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}}
+
+// Safe station data parsing
+var stationData = (function() {{
+    try {{
+        var raw = '{station_json}';
+        if (typeof raw === 'string' && raw.length > 0) {{
+            return JSON.parse(raw);
+        }}
+        return {{}};
+    }} catch(e) {{
+        console.error('[LivePlayer] Failed to parse station data:', e.message);
+        return {{name: 'Unknown', url: '', url_resolved: ''}};
+    }}
+}})();
+
 var audio = document.getElementById('audioPlayer');
 var playBtn = document.getElementById('playBtn');
 var spinner = document.getElementById('spinner');
@@ -1810,6 +2015,20 @@ var textHlsLoadFailed = '{text_hls_load_failed}';
 var textHlsNotSupported = '{text_hls_not_supported}';
 var textHlsError = '{text_hls_error}';
 
+// 统一的全局配置：强制代理域名列表
+window.FORCE_PROXY_DOMAINS = ['sexsoundradio.com', 'lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com'];
+
+// CORS 受限域名列表（浏览器端 HLS 必须走代理）
+window.CORS_RESTRICTED_DOMAINS = ['ifeng.com', 'ifengimg.com'];
+
+// 云端代理基础 URL
+var CLOUD_PROXY_BASE = 'https://breezeradio.com.cn/proxy/audio?url=';
+
+// 检查是否为 CORS 受限域名
+window._isCorsRestricted = function(url) {{
+    return window.CORS_RESTRICTED_DOMAINS.some(function(d) {{ return url.includes(d); }});
+}};
+
 function togglePlay() {{
     if (isPlaying) {{ stop(); }} else {{ play(); }}
 }}
@@ -1820,23 +2039,55 @@ function play() {{
     var url = stationData.url_resolved || stationData.url || '';
     if (!url) {{ showError(textNoUrl); return; }}
     
-    // 强制代理域名列表（直连会被拒或 CORS 限制）
-    var forceProxyDomains = ['sexsoundradio.com', 'lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com'];
-    var shouldProxy = forceProxyDomains.some(function(d) {{ return url.includes(d); }});
+    // 检查是否需要强制代理
+    var shouldProxy = FORCE_PROXY_DOMAINS.some(function(d) {{ return url.includes(d); }});
     
-    // 如果是 HLS 流，总是通过代理
+    // HLS 流处理
     if (url.match(/\\.m3u8/i)) {{
-        loadHlsAndPlay(url);
+        // 检查 CORS 受限域名（如 ifeng.com）
+        var isCorsRestricted = typeof window._isCorsRestricted === 'function' 
+            && window._isCorsRestricted(url);
+        if (isCorsRestricted) {{
+            console.log('[LivePlayer] HLS CORS 受限，通过代理播放:', url.substring(0, 80));
+            var proxyUrl = CLOUD_PROXY_BASE + encodeURIComponent(url);
+            loadHlsAndPlay(proxyUrl);
+        }} else {{
+            loadHlsAndPlay(url);
+        }}
     }} else if (shouldProxy) {{
-        // 强制走代理
-        var proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
-        audio.src = proxyUrl;
+        // 强制代理域名 → 先尝试 HTTPS 升级，失败再走代理
+        var httpsUrl = url;
+        if (url.startsWith('http://')) {{
+            httpsUrl = 'https://' + url.substring(7);
+        }}
+        
+        // 先尝试 HTTPS 直连
+        audio.src = httpsUrl;
+        _lastSrcChange = Date.now();  // 标记 src 变更时间
         audio.load();
-        audio.play().then(onPlay).catch(function(e) {{ showError(textPlaybackFailedPrefix + e.message); }});
+        audio.play().then(onPlay).catch(function(e) {{
+            console.log('[LivePlayer] HTTPS 直连失败，降级走代理:', e.message);
+            // 直连失败，走代理
+            var proxyUrl = CLOUD_PROXY_BASE + encodeURIComponent(url);
+            audio.src = proxyUrl;
+            _lastSrcChange = Date.now();  // 标记 src 变更时间
+            audio.load();
+            audio.play().then(onPlay).catch(function(e2) {{
+                showError(textPlaybackFailedPrefix + e2.message);
+            }});
+        }});
     }} else {{
-        audio.src = url;
+        // 非强制代理 → 尝试 HTTPS 升级
+        var httpsUrl = url;
+        if (url.startsWith('http://')) {{
+            httpsUrl = 'https://' + url.substring(7);
+        }}
+        audio.src = httpsUrl;
+        _lastSrcChange = Date.now();  // 标记 src 变更时间
         audio.load();
-        audio.play().then(onPlay).catch(function(e) {{ showError(textPlaybackFailedPrefix + e.message); }});
+        audio.play().then(onPlay).catch(function(e) {{
+            showError(textPlaybackFailedPrefix + e.message);
+        }});
     }}
 }}
 
@@ -1896,9 +2147,15 @@ function _createHlsProxyLoader(proxyBase) {{
 function initHls(url) {{
     if (hlsInstance) {{ hlsInstance.destroy(); }}
     if (!Hls.isSupported()) {{ showError(textHlsNotSupported); return; }}
-    var proxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
+    
+    // 检查 URL 是否已经通过代理
+    var isProxied = url.indexOf(CLOUD_PROXY_BASE) === 0;
+    var proxyBase = isProxied ? CLOUD_PROXY_BASE : '';
+    
+    console.log('[LivePlayer] HLS init:', isProxied ? 'proxied' : 'direct', url.substring(0, 80));
+    
     hlsInstance = new Hls({{
-        loader: _createHlsProxyLoader(proxyBase),
+        loader: proxyBase ? _createHlsProxyLoader(proxyBase) : undefined,
         maxRetry: 6,
         retryDelay: 1000,
         maxRetryDelay: 15000,
@@ -1908,13 +2165,33 @@ function initHls(url) {{
         levelLoadingTimeOut: 10000,
         fragLoadingTimeOut: 5000,
     }});
+    
     hlsInstance.loadSource(url);
     hlsInstance.attachMedia(audio);
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {{
-        audio.play().then(onPlay).catch(function(e) {{ showError(textPlaybackFailedPrefix + e.message); }});
+        console.log('[LivePlayer] HLS manifest parsed, playing...');
+        audio.play().then(onPlay).catch(function(e) {{ 
+            console.error('[LivePlayer] HLS play failed:', e);
+            showError(textPlaybackFailedPrefix + e.message); 
+        }});
     }});
     hlsInstance.on(Hls.Events.ERROR, function(event, data) {{
-        if (data.fatal) {{ showError(textHlsError); }}
+        console.log('[LivePlayer] HLS error:', data.type, data.details);
+        if (data.fatal) {{
+            switch (data.details) {{
+                case 'manifestLoadTimedout':
+                case 'levelLoadTimedout':
+                    console.warn('[LivePlayer] Timeout, retrying...');
+                    hlsInstance.startLoad();
+                    break;
+                case 'manifestParseError':
+                    showError(textHlsLoadFailed);
+                    break;
+                default:
+                    showError(textHlsError);
+                    break;
+            }}
+        }}
     }});
 }}
 
@@ -1928,11 +2205,18 @@ function onPlay() {{
 function stop() {{
     isPlaying = false;
     audio.pause();
+    // 清理 HLS 实例
+    if (hlsInstance) {{
+        hlsInstance.destroy();
+        hlsInstance = null;
+    }}
+    // 清除 audio.error 状态，避免 stop() 后触发 error 事件显示错误
+    _lastSrcChange = Date.now();  // 标记 src 变更时间，忽略随后的 error 事件
     audio.src = '';
-    if (hlsInstance) {{ hlsInstance.destroy(); hlsInstance = null; }}
     playBtn.textContent = '▶';
     playBtn.classList.remove('playing');
     spinner.style.display = 'none';
+    errorMsg.style.display = 'none';
 }}
 
 function showError(msg) {{
@@ -1940,6 +2224,43 @@ function showError(msg) {{
     errorMsg.textContent = msg;
     errorMsg.style.display = 'block';
 }}
+
+// 全局错误处理器：捕获音频播放失败时的详细信息
+// 注意：stop() 清空 src 时会触发 error 事件，需要忽略
+var _isStopping = false;
+var _lastSrcChange = 0;
+
+audio.addEventListener('error', function(e) {{
+    // 如果最近刚改变过 src（stop() 清空），忽略此错误
+    if (Date.now() - _lastSrcChange < 500) {{
+        console.log('[LivePlayer] Ignoring error after src change (stop)');
+        return;
+    }}
+    
+    if (!audio.error) return;
+    
+    var errorMsg = 'Unknown error';
+    switch (audio.error.code) {{
+        case MediaError.MEDIA_ERR_ABORTED:
+            errorMsg = 'Playback aborted by user';
+            break;
+        case MediaError.MEDIA_ERR_NETWORK:
+            errorMsg = 'Network error: ' + textPlaybackFailedPrefix + 'checking connection...';
+            break;
+        case MediaError.MEDIA_ERR_DECODE:
+            errorMsg = 'Decode error: ' + textPlaybackFailedPrefix + 'trying alternative...';
+            break;
+        case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+            errorMsg = 'Source not supported';
+            break;
+    }}
+    
+    console.error('[LivePlayer] Audio error:', audio.error, errorMsg);
+    // 只在非中止错误时显示
+    if (audio.error.code !== MediaError.MEDIA_ERR_ABORTED) {{
+        showError(errorMsg);
+    }}
+}});
 </script>
 </body>
 </html>"""
@@ -2021,7 +2342,15 @@ def live_player(station_uuid: str,
         text_more_stations=texts['more_stations'],
         text_powered_by=texts['powered_by'],
     )
-    return HTMLResponse(content=html)
+    return HTMLResponse(
+        content=html,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "X-Robots-Tag": "noindex, noarchive",
+        }
+    )
 
 
 # ============================================================
