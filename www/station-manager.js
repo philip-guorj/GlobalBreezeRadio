@@ -40,10 +40,11 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let _currentListenStation = null;  // { id, name } 当前收听会话
     let _currentListenStartTime = 0;  // Date.now() 会话开始时间
     let _autoReportTimer = null;  // 定时自动上报定时器（每 5 分钟）
+    let _autoDelayTimer = null;  // 定时自动延迟检测定时器（每 5 分钟）
     const AUTO_REPORT_INTERVAL = 5 * 60 * 1000;  // 5 分钟（毫秒）
 
     /**
-     * 自动上报当前会话时长（每 5 分钟触发一次）
+     * 自动上报收听时长（每 5 分钟触发一次）
      * 上报"从开始播放到现在的累计时长"，替换上一次上报的时长
      * 不重置起始时间，持续累加
      */
@@ -60,12 +61,128 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     }
 
     /**
+     * 自动检测并上报当前播放电台的延迟（每 5 分钟触发一次）
+     * 检测当前电台的流延迟，上报到服务器，并更新 UI 显示
+     */
+    function autoReportDelay() {
+        if (!_currentPlayingStation) return;
+        
+        var station = _currentPlayingStation;
+        var stationUrl = station.url_resolved || station.url;
+        if (!stationUrl) return;
+        
+        console.log('🔄 开始检测延迟: ' + (station.name || stationUrl));
+        
+        var startTime = Date.now();
+        var timeoutId = setTimeout(function() {
+            console.log('⏰ 延迟检测超时');
+        }, 10000);  // 10 秒超时
+        
+        // 创建一个短暂的音频连接来检测延迟
+        var audioTest = new Audio();
+        audioTest.preload = 'none';
+        
+        var handleResult = function(actualDelayMs, corsIssue) {
+            clearTimeout(timeoutId);
+            try { audioTest.pause(); } catch(e) {}
+            try { audioTest.src = ''; } catch(e) {}
+            
+            // 上报延迟数据到服务器
+            var sid = station.stationuuid || station.id;
+            if (sid) {
+                var body = JSON.stringify({
+                    station_id: String(sid),
+                    delay_ms: Math.round(actualDelayMs),
+                    success: !corsIssue
+                });
+                
+                fetch('https://breezeradio.com.cn/api/v1/checkin', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: body
+                }).catch(function() {
+                    console.log('⚠️ 延迟上报失败');
+                });
+                
+                console.log('📡 自动上报延迟: ' + Math.round(actualDelayMs) + 'ms' + (corsIssue ? ' (CORS 限制)' : ''));
+                
+                // 更新当前电台对象的延迟数据，触发 UI 更新
+                station.delay_ms = Math.round(actualDelayMs);
+                station.lastcheckok = !corsIssue;
+                station.lastchecktime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+                
+                // 刷新 UI 显示
+                if (typeof window.updateStationDelayDisplay === 'function') {
+                    window.updateStationDelayDisplay(station);
+                }
+            }
+        };
+        
+        // 尝试加载流头部来检测延迟
+        audioTest.addEventListener('loadedmetadata', function() {
+            var delayMs = Date.now() - startTime;
+            handleResult(delayMs, false);
+        }, { once: true });
+        
+        audioTest.addEventListener('error', function(e) {
+            // 即使出错也尝试估算延迟（从发起请求到报错的时间）
+            var elapsed = Date.now() - startTime;
+            var isCors = e.target.error && e.target.error.code === e.target.error.ABORT_ERR;
+            
+            // 如果是 CORS 错误，用之前的延迟数据或标记为不可测
+            if (elapsed < 2000) {
+                // 连接很快失败，可能是 CORS 或网络问题
+                handleResult(0, isCors);
+            } else {
+                // 有一定延迟，说明部分连通
+                handleResult(elapsed, false);
+            }
+        }, { once: true });
+        
+        // 设置超时保护
+        setTimeout(function() {
+            if (!audioTest._done) {
+                audioTest._done = true;
+                handleResult(0, true);  // 超时，标记为 CORS 或网络问题
+            }
+        }, 10000);
+        
+        // 尝试播放（只加载头部，不真正播放）
+        try {
+            audioTest.src = stationUrl;
+            audioTest.load();
+        } catch(e) {
+            handleResult(0, true);
+        }
+    }
+
+    /**
      * 启动自动上报定时器
      */
     function startAutoReport() {
         if (_autoReportTimer) return;  // 已启动
         _autoReportTimer = setInterval(autoReportDuration, AUTO_REPORT_INTERVAL);
         console.log('⏰ 自动上报定时器已启动（每 5 分钟）');
+    }
+    
+    /**
+     * 启动自动延迟检测定时器（每 5 分钟）
+     */
+    function startAutoDelayCheck() {
+        if (_autoDelayTimer) return;  // 已启动
+        _autoDelayTimer = setInterval(autoReportDelay, AUTO_REPORT_INTERVAL);
+        console.log('🔄 自动延迟检测定时器已启动（每 5 分钟）');
+    }
+    
+    /**
+     * 停止自动延迟检测定时器
+     */
+    function stopAutoDelayCheck() {
+        if (_autoDelayTimer) {
+            clearInterval(_autoDelayTimer);
+            _autoDelayTimer = null;
+            console.log('🔄 自动延迟检测定时器已停止');
+        }
     }
 
     /**
@@ -83,8 +200,9 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
      * 结束当前收听会话：计算总时长，>=30s 则上报 1 条记录，<30s 丢弃
      */
     function finalizeListenSession() {
-        // 先停止自动上报
+        // 先停止自动上报和延迟检测
         stopAutoReport();
+        stopAutoDelayCheck();
         
         if (_currentListenStation && _currentListenStartTime > 0) {
             // 当使用 Native 播放器时，检查 Native 层是否已代为上报（如通知栏停止）。
@@ -101,6 +219,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         }
         _currentListenStation = null;
         _currentListenStartTime = 0;
+        _currentPlayingStation = null;  // 清空当前播放电台
     }
 
     /**
@@ -114,6 +233,10 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         _currentListenStartTime = Date.now();
         // 启动自动上报定时器
         startAutoReport();
+        // 立即检测一次延迟
+        autoReportDelay();
+        // 启动自动延迟检测定时器
+        startAutoDelayCheck();
     }
 
     /**
@@ -235,6 +358,40 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             var shareUrl = params.get('url');
             var shareName = params.get('name');
             var shareFavicon = params.get('favicon');
+            
+            // ----- 新增：检测短链接 ?s={code} 或 /s/{code} 路径 -----
+            var shortCode = params.get('s');
+            if (!shortCode) {
+                // 检查路径是否包含 /s/{code}
+                var pathMatch = location.pathname.match(/^\/s\/([a-zA-Z0-9]+)/);
+                if (pathMatch) shortCode = pathMatch[1];
+            }
+            
+            if (shortCode) {
+                console.log('[Share] 检测到短链接代码: ' + shortCode);
+                // 通过 API 解析短代码
+                var resolveUrl = API_BASE_URL + '/api/resolve/' + encodeURIComponent(shortCode);
+                fetch(resolveUrl)
+                    .then(function(r) {
+                        if (!r.ok) throw new Error('HTTP ' + r.status);
+                        return r.json();
+                    })
+                    .then(function(data) {
+                        if (data.station_uuid) {
+                            console.log('[Share] 解析成功，跳转到 /live/' + data.station_uuid);
+                            window.location.href = '/live/' + data.station_uuid + '?uuid=' + encodeURIComponent(data.station_uuid) + '&url=' + encodeURIComponent(data.url) + '&name=' + encodeURIComponent(data.name) + '&favicon=' + encodeURIComponent(data.favicon || '') + '&lang=' + (data.lang || 'zh');
+                        } else if (data.url) {
+                            // 降级：直接跳转
+                            window.location.href = data.url;
+                        } else {
+                            console.warn('[Share] 无法解析短代码: ' + shortCode + '，无可用数据');
+                        }
+                    })
+                    .catch(function(err) {
+                        console.warn('[Share] 解析短代码 ' + shortCode + ' 失败:', err.message || err);
+                    });
+                return;
+            }
             
             if (!shareUuid && !shareUrl) return;
             
@@ -1595,14 +1752,22 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             // 构建分享文本：翻译后的文字 + 电台名称 + 短链接
             var shareText = sharePrefix + stationName + '】\n' + shortUrl;
             
-            // 直接复制到剪贴板
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(shareText).then(function() {
-                    if (window.showToast) {
-                        window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
+            // 如果有 UUID，获取 AI 简介并追加到分享文本
+            if (uuid) {
+                var aiLang = lang || 'zh';
+                fetch(API_BASE_URL + '/api/v1/ai/describe?station_uuid=' + uuid + '&lang=' + aiLang)
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.description) {
+                        var fullShareText = sharePrefix + stationName + '】\n' + data.description + '\n' + shortUrl;
+                        _copyToClipboard(fullShareText);
+                        if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
+                    } else {
+                        _copyToClipboard(shareText);
+                        if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                     }
-                }).catch(function() {
-                    // 降级方案
+                })
+                .catch(function() {
                     _copyToClipboard(shareText);
                     if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                 });
@@ -1653,8 +1818,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             var hashInt = parseInt(hashArray.slice(0, 6).toString(), ',');
             var base62 = _toBase62(hashInt);
             
-            // 生成短链接（使用域名 + 短码）
-            return 'https://breezeradio.com.cn/s/' + base62;
+            // 生成短链接（使用独立子域名，避免 X 缓存问题）
+            return 'https://s.breezeradio.com.cn/' + base62;
         });
     }
 

@@ -1,0 +1,116 @@
+============================================================
+  寰宇听风 · 昨日用户访问分析
+  日期: 2026-06-20
+  生成时间: 01:00:43
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     41777
+      ├ 活跃:     38260
+      └ 不活跃:   3517
+
+  📈 过去24小时数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          39
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       10416
+    新做响度测量:       3090
+    活跃用户:           1
+    收听记录:           83 条, 合计 64.4 小时
+    新增收藏:           30
+      ⭐ 23:27  凤凰卫视资讯台  (by Philip)
+      ⭐ 23:27  Gold  (by Philip)
+      ⭐ 23:27  The Breez, The World&#39;s Easy Lis...  (by Philip)
+      ⭐ 23:27  环球资讯  (by Philip)
+      ⭐ 23:27  BBC News HD (720P)  (by Philip)
+      ⭐ 23:27  CLASSIC HITS RADIO 70 80 DiscoFunk ...  (by Philip)
+      ⭐ 23:27  Nostalgie HQ  (by Philip)
+      ⭐ 23:27  CNN  (by Philip)
+      ⭐ 23:27  NPR 24 Hour Program Stream  (by Philip)
+      ⭐ 23:27  Fox News Radio  (by Philip)
+      ⭐ 23:27  Revive FM  (by Philip)
+      ⭐ 23:27  BBC Radio 4 (128k)  (by Philip)
+      ⭐ 23:27  怀集音乐之声  (by Philip)
+      ⭐ 23:27  Positively Spa -om  (by Philip)
+      ⭐ 23:27  CNR-3 音乐之声  (by Philip)
+      ... 还有 15 条收藏记录
+
+  🔥 过去24小时最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  The Breez, The World&#39;s Easy Listenin...  (2811.3 分钟)
+    #2  101 SMOOTH JAZZ  (598.8 分钟)
+    #3  Heart 80s  (139.1 分钟)
+    #4  Gold  (72.1 分钟)
+    #5  凤凰卫视资讯台  (67.7 分钟)
+    #6  CAPITAL - The UK's No.1 Hit Music Statio...  (48.4 分钟)
+    #7  Smooth Radio  (43.2 分钟)
+    #8  Sex Sound Radio  (35.6 分钟)
+    #9  1000 HITS 80s  (14.4 分钟)
+    #10  BBC Radio 4 (128k)  (13.5 分钟)
+    #11  CCTV-13新闻伴音  (11.4 分钟)
+    #12  BBC News HD (720P)  (5.4 分钟)
+    #13  Joy Fm  (2.8 分钟)
+    #14  BBC Radio 5 Live (128k)  (0.5 分钟)
+
+  📊 各端访问统计
+  ────────────────────────────────────────────────────────
+    🌐 Web 端
+      独立用户: 3
+      收听记录: 83 条, 合计 64.4 小时
+
+  🔥 最受欢迎电台（各端）
+  ────────────────────────────────────────────────────────
+    🌐 Web:
+      #1  The Breez, The World&#39;s Easy Listenin...  (2811.3 分钟)
+      #2  101 SMOOTH JAZZ  (598.8 分钟)
+      #3  Heart 80s  (139.1 分钟)
+      #4  Gold  (72.1 分钟)
+      #5  凤凰卫视资讯台  (67.7 分钟)
+
+
+============================================================
+
+  📊 昨日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 4
+    总会话数:   4
+    总请求数:   110
+
+  #1  📱 Android  119.73.98.173  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 00:24:15 ~ 00:58:50  (34.6 分钟)
+    请求: 96 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +11:28  /api/v1/stations/builtin
+      ⏱ +11:28  /api/v1/stations/top100
+      ⏱ +11:28  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; CPH2061 Build/RKQ1.20090
+
+  #2  🌐 浏览器  172.71.167.75  🇺🇸 美国 Dallas
+  ────────────────────────────────────────────────────────
+    时间: 00:22:51 ~ 00:22:58  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #3  🍎 Mac  17.246.23.140  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:04:43 ~ 00:04:48  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:02  /api/v1/stations/builtin
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #4  📱 iOS  44.242.193.99  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 00:56:09 ~ 00:56:13  (0.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:02  /api/v1/stations/builtin
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) Apple

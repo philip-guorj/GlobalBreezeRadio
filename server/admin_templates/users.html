@@ -105,9 +105,16 @@
     <h3>用户列表</h3>
     <span style="color:#888;font-size:13px">共 {{ total }} 人</span>
   </div>
-  <table>
+  <table id="users-table">
     <thead><tr>
-      <th>ID</th><th>邮箱</th><th>名称</th><th>设备</th><th>注册时间</th><th>最后登录</th><th>收听</th><th>收藏</th>
+      <th onclick="sortTable(0, 'numeric')" style="cursor:pointer">ID ↕</th>
+      <th onclick="sortTable(1, 'string')" style="cursor:pointer">邮箱 ↕</th>
+      <th onclick="sortTable(2, 'string')" style="cursor:pointer">名称 ↕</th>
+      <th onclick="sortTable(3, 'string')" style="cursor:pointer">设备 ↕</th>
+      <th onclick="sortTable(4, 'date')" style="cursor:pointer">注册时间 ↕</th>
+      <th onclick="sortTable(5, 'date')" style="cursor:pointer">最后登录 ↕</th>
+      <th onclick="sortTable(6, 'numeric')" style="cursor:pointer">收听 ↕</th>
+      <th onclick="sortTable(7, 'numeric')" style="cursor:pointer">收藏 ↕</th>
     </tr></thead>
     <tbody>
     {% for u in users %}
@@ -142,6 +149,58 @@
 
 <script>
 var expandedUsers = {};
+var currentSort = { col: 5, asc: false }; // 默认按最后登录列（索引5）从新到旧排序
+
+function sortTable(colIndex, type) {
+  var table = document.getElementById('users-table');
+  var tbody = table.querySelector('tbody');
+  var rows = Array.from(tbody.querySelectorAll('tr.user-row'));
+  
+  // 切换排序方向
+  if (currentSort.col === colIndex) {
+    currentSort.asc = !currentSort.asc;
+  } else {
+    currentSort.col = colIndex;
+    currentSort.asc = true; // 新列默认升序
+  }
+  
+  // 排序
+  rows.sort(function(a, b) {
+    var cellsA = a.querySelectorAll('td')[colIndex];
+    var cellsB = b.querySelectorAll('td')[colIndex];
+    
+    if (!cellsA || !cellsB) return 0;
+    
+    var valA = cellsA.textContent.trim();
+    var valB = cellsB.textContent.trim();
+    
+    if (type === 'numeric') {
+      var numA = parseFloat(valA) || 0;
+      var numB = parseFloat(valB) || 0;
+      return currentSort.asc ? numA - numB : numB - numA;
+    } else if (type === 'date') {
+      // 解析日期格式 YYYY-MM-DD 或 YYYY-MM-DD HH:MM
+      var dateA = valA === '-' ? '' : valA;
+      var dateB = valB === '-' ? '' : valB;
+      if (!dateA && !dateB) return 0;
+      if (!dateA) return currentSort.asc ? -1 : 1;
+      if (!dateB) return currentSort.asc ? 1 : -1;
+      return currentSort.asc ? dateA.localeCompare(dateB) : dateB.localeCompare(dateA);
+    } else {
+      return currentSort.asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+  });
+  
+  // 重新插入排序后的行
+  rows.forEach(function(row) {
+    tbody.appendChild(row);
+    // 同时追加对应的详情行
+    var detailRow = row.nextElementSibling;
+    if (detailRow && detailRow.classList.contains('user-detail-row')) {
+      tbody.appendChild(detailRow);
+    }
+  });
+}
 
 function toggleUserDetail(userId) {
   var row = document.getElementById('detail-' + userId);

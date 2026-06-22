@@ -115,6 +115,42 @@ function markStationInvalidIcon(idx) {
 }
 window.markStationInvalidIcon = markStationInvalidIcon;
 
+/**
+ * 更新当前播放电台的延迟数据显示
+ * @param {object} station - 包含最新延迟数据的电台对象
+ */
+function updateStationDelayDisplay(station) {
+    if (!station) return;
+    
+    var delayMs = station.delay_ms || 0;
+    var delayEl = document.querySelector('.station-item.playing .station-delay');
+    var dotEl = document.querySelector('.station-item.playing .station-dot');
+    
+    if (delayEl) {
+        // 更新延迟文字
+        var delayText = delayMs > 0 ? delayMs + 'ms' : '--ms';
+        delayEl.textContent = '⏱ ' + delayText;
+        delayEl.className = 'station-delay ' + delayClass(delayMs);
+        delayEl.title = window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--');
+    }
+    
+    if (dotEl) {
+        // 更新圆点颜色
+        var dotColorClass = 'dot-gray';
+        if (delayMs > 0 && delayMs < delayStats.p33) {
+            dotColorClass = 'dot-green';
+        } else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) {
+            dotColorClass = 'dot-orange';
+        } else if (delayMs > 0) {
+            dotColorClass = 'dot-red';
+        }
+        dotEl.className = 'station-dot ' + dotColorClass;
+    }
+    
+    console.log('🎨 UI 延迟数据已更新: ' + (delayMs > 0 ? delayMs + 'ms' : '--'));
+}
+window.updateStationDelayDisplay = updateStationDelayDisplay;
+
 // ============ 辅助函数 ============
 
 function countryToFlag(code) {

@@ -363,6 +363,79 @@ def analyze_database(window_start):
                     if len(client_top_stations[client_type]) < 5:
                         client_top_stations[client_type].append((name, dur))
 
+        # 11. 用户行为详细分析（登录用户 + 收听详情）
+        user_behaviors = []
+        cur.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_name='user_history'")
+        if cur.fetchone()[0]:
+            # 检查是否有 user_id 字段
+            cur.execute("SELECT COUNT(*) FROM information_schema.columns WHERE table_name='user_history' AND column_name='user_id'")
+            has_user_id = cur.fetchone()[0] > 0
+            
+            if has_user_id:
+                # 查询过去24小时有收听记录的用户及其行为
+                cur.execute("""
+                    SELECT 
+                        u.id as user_id,
+                        COALESCE(u.name, u.email, '匿名用户') as user_name,
+                        uh.station_id,
+                        s.name as station_name,
+                        SUM(uh.duration) as total_duration,
+                        COUNT(*) as listen_count,
+                        MIN(uh.played_at) as first_listen,
+                        MAX(uh.played_at) as last_listen
+                    FROM user_history uh
+                    LEFT JOIN users u ON u.id = uh.user_id
+                    LEFT JOIN stations s ON s.id = uh.station_id
+                    WHERE uh.played_at >= %s AND uh.duration > 0
+                    GROUP BY u.id, u.name, u.email, uh.station_id, s.name
+                    ORDER BY total_duration DESC
+                """, (window_start,))
+                user_behavior_rows = cur.fetchall()
+                
+                # 按用户分组
+                user_groups = defaultdict(list)
+                total_duration_by_user = {}
+                for row in user_behavior_rows:
+                    user_id, user_name, station_id, station_name, dur, count, first, last = row
+                    user_groups[user_name].append({
+                        'station': station_name or '未知电台',
+                        'duration': dur,
+                        'count': count,
+                        'first': first,
+                        'last': last,
+                    })
+                    total_duration_by_user[user_name] = total_duration_by_user.get(user_name, 0) + dur
+                
+                # 按总时长排序
+                sorted_users = sorted(total_duration_by_user.items(), key=lambda x: -x[1])
+                
+                for user_name, total_dur in sorted_users[:20]:  # 最多展示 20 个用户
+                    total_min = round(total_dur / 60, 1)
+                    behaviors = user_groups[user_name]
+                    
+                    # 生成通俗描述
+                    desc_parts = []
+                    if len(behaviors) == 1:
+                        b = behaviors[0]
+                        desc_parts.append(f"收听了 {b['station']}，共 {b['count']} 次，累计 {round(b['duration']/60, 1)} 分钟")
+                    else:
+                        # 多电台用户
+                        top_3 = sorted(behaviors, key=lambda x: -x['duration'])[:3]
+                        stations_list = ', '.join([f"'{b['station'][:20]}'" for b in top_3])
+                        desc_parts.append(f"收听了 {len(behaviors)} 个电台，包括 {stations_list} 等")
+                        total_records = sum(b['count'] for b in behaviors)
+                        desc_parts.append(f"共 {total_records} 条收听记录")
+                    
+                    first_time = behaviors[0]['first'].strftime('%H:%M') if hasattr(behaviors[0]['first'], 'strftime') else str(behaviors[0]['first'])[:5]
+                    last_time = behaviors[-1]['last'].strftime('%H:%M') if hasattr(behaviors[-1]['last'], 'strftime') else str(behaviors[-1]['last'])[:5]
+                    desc_parts.append(f"活跃时段 {first_time} ~ {last_time}")
+                    
+                    user_behaviors.append({
+                        'name': user_name,
+                        'total_minutes': total_min,
+                        'description': '；'.join(desc_parts),
+                    })
+        
         cur.close()
         conn.close()
 
@@ -438,6 +511,16 @@ def analyze_database(window_start):
                             name_short = name[:40] + '...' if len(name) > 40 else name
                             db_report.append(f"      #{i}  {name_short}  ({dur_min} 分钟)")
                         db_report.append("")
+
+        # 新增：用户行为详细分析
+        if user_behaviors:
+            db_report.append("")
+            db_report.append(f"  👤 用户收听行为详情")
+            db_report.append(f"  {'─'*56}")
+            for i, ub in enumerate(user_behaviors, 1):
+                db_report.append(f"    #{i}  {ub['name']}  （累计 {ub['total_minutes']} 分钟）")
+                db_report.append(f"       {ub['description']}")
+                db_report.append("")
 
     except Exception as e:
         db_report.append(f"  ⚠️ 数据库分析失败: {e}")
@@ -528,10 +611,20 @@ def generate_report(sessions, window_start, db_report=None):
     return "\n".join(report)
 
 def main():
-    log_path = sys.argv[1] if len(sys.argv) > 1 else "/var/log/nginx/access.log"
-
-    with open(log_path) as f:
-        lines = f.readlines()
+    log_base = sys.argv[1] if len(sys.argv) > 1 else "/var/log/nginx/access.log"
+    
+    # 读取当前日志和前一天轮转的日志，覆盖完整 24 小时
+    log_files = [log_base]
+    rotated = log_base + ".1"
+    if rotated != log_base and os.path.exists(rotated):
+        log_files.append(rotated)
+    
+    all_lines = []
+    for lf in log_files:
+        with open(lf) as f:
+            all_lines.extend(f.readlines())
+    
+    lines = all_lines
 
     ip_requests, window_start = parse_log(lines)
     sessions = analyze_sessions(ip_requests)
