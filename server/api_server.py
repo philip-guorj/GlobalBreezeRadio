@@ -319,32 +319,6 @@ def redirect_short_url(short_code: str, request: Request):
     canonical_url = f"https://s.breezeradio.com.cn/{short_code}"
     favicon_url = safe["favicon"] or "https://breezeradio.com.cn/app-icon.png"
     
-    # AI 生成电台简介（内容特色、音频质量、连通性）
-    ai_description = ""
-    try:
-        if ai_service.available():
-            delay_ms = station.get("delay_ms", 0) if isinstance(station, dict) else 0
-            homepage = station.get("homepage", "") if isinstance(station, dict) else ""
-            tags = station.get("tags", "") if isinstance(station, dict) else ""
-            country = station.get("country", "") if isinstance(station, dict) else ""
-            language = station.get("language", "") if isinstance(station, dict) else ""
-            
-            if lang == "en":
-                info = f"Name: {safe['name']}\nCountry: {country}\nLanguage: {language}\nTags: {tags}\nCodec: {safe['codec']} {safe['bitrate']}kbps\nDelay: {delay_ms}ms\nHomepage: {homepage}"
-            else:
-                info = f"名称: {safe['name']}\n国家: {country}\n语言: {language}\n标签: {tags}\n编码: {safe['codec']} {safe['bitrate']}kbps\n延迟: {delay_ms}ms\n主页: {homepage}"
-            
-            raw = ai_service.describe(info, lang=lang)
-            if raw:
-                # server/ai_service.describe 返回格式: subtitle\n---sep---\ndescription
-                # 只需要 description 部分
-                parts = raw.split("---sep---", 1)
-                description = parts[-1].strip() if len(parts) == 2 else raw.strip()
-                # 包装成带样式的 div
-                ai_description = '<div class="ai-description">' + description + '</div>'
-    except Exception:
-        pass  # AI 生成失败不阻塞页面渲染
-    
     html = LIVE_PLAYER_HTML.format(
         name=safe["name"],
         favicon=favicon_url,
@@ -353,7 +327,7 @@ def redirect_short_url(short_code: str, request: Request):
         codec=safe["codec"],
         station_json=json.dumps(safe, ensure_ascii=False),
         lang=lang,
-        ai_description=ai_description,
+        ai_description="",
         text_title=texts['title'],
         text_no_url=texts['no_url'],
         text_playback_failed_prefix=texts['playback_failed_prefix'],
@@ -1946,7 +1920,6 @@ body{{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
 h1{{font-size:20px;font-weight:600;margin:8px 0 4px;line-height:1.3}}
 
 .station-name{{font-size:20px;font-weight:600;margin:0 0 8px;line-height:1.3}}
-.ai-description{{font-size:13px;line-height:1.6;color:rgba(255,255,255,0.75);margin:0 0 12px;text-align:left;padding:12px 14px;background:rgba(255,255,255,0.06);border-radius:10px;border:1px solid rgba(255,255,255,0.08)}}
 .btn-play{{width:64px;height:64px;border-radius:50%;border:none;background:linear-gradient(135deg,#e94560,#ff6b6b);color:#fff;font-size:28px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin:8px 0;transition:transform 0.2s,box-shadow 0.2s;box-shadow:0 4px 20px rgba(233,69,96,0.4)}}
 .btn-play:hover{{transform:scale(1.08);box-shadow:0 6px 28px rgba(233,69,96,0.6)}}
 .btn-play:active{{transform:scale(0.95)}}
@@ -1965,7 +1938,6 @@ audio{{display:none}}
 <div class="card">
 <img class="favicon" id="faviconImg" src="{favicon}" alt="" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect fill=%22%23333%22 width=%22100%22 height=%22100%22/><text x=%2250%%22 y=%2255%%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-size=%2240%22>📻</text></svg>'">
 <div class="station-name" id="stationName">{name}</div>
-{ai_description}
 <button class="btn-play" id="playBtn" onclick="togglePlay()">▶</button>
 <div class="spinner" id="spinner"></div>
 <div class="error" id="errorMsg"></div>
