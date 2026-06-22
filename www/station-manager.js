@@ -1704,79 +1704,154 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     // ============ 电台分享 ============
 
     /**
+     * 弹出分享弹窗，显示进度和结果
+     */
+    var _shareModal = null;
+    var _shareModalContent = null;
+
+    function _showShareModal(html) {
+        // 移除已有的弹窗
+        if (_shareModal) _closeShareModal();
+        
+        var overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;animation:fadeIn 0.2s ease';
+        overlay.id = '_shareOverlay';
+        
+        var box = document.createElement('div');
+        box.style.cssText = 'background:#fff;border-radius:16px;padding:28px 24px;max-width:340px;width:90%;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,0.3);position:relative';
+        
+        box.innerHTML = html;
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+        
+        _shareModal = overlay;
+        _shareModalContent = box;
+        
+        // 点击遮罩不关闭，只有点击按钮才能关闭
+        return box;
+    }
+
+    function _closeShareModal() {
+        if (_shareModal) {
+            _shareModal.remove();
+            _shareModal = null;
+            _shareModalContent = null;
+        }
+    }
+
+    /**
      * 分享当前正在播放的电台
-     * 生成短链接，直接复制到剪贴板
-     * 分享文字根据当前界面语言显示对应翻译
+     * 弹出弹窗 → 显示进度 → 完成后显示内容 → 用户确认关闭
      */
     window.shareCurrentStation = function() {
-        var station = null;
-        if (_currentPlayingStation) {
-            station = _currentPlayingStation;
-        } else if (currentStationIndex >= 0 && stations[currentStationIndex]) {
-            station = stations[currentStationIndex];
-        }
+        // 1. 在点击瞬间锁定当前电台信息（避免异步回调时数据被覆盖）
+        var station = _currentPlayingStation || (currentStationIndex >= 0 && stations[currentStationIndex] ? stations[currentStationIndex] : null);
         if (!station) {
             if (window.showToast) window.showToast(window.t ? window.t('shareNoStation') : '没有正在播放的电台', 'info', 2000);
             return;
         }
-
-        var uuid = station.station_uuid || station.stationuuid || station.id || '';
-        var stationName = station.name || '电台';
-        var streamUrl = station.url_resolved || station.url || '';
-        var favicon = station.favicon || '';
-
-        // 构建原始分享 URL（带上当前语言，供独立播放器使用）
+        
+        // 逐一捕获当前值——不引用 station 对象，避免后续 station 被修改
+        var uuid = String(station.station_uuid || station.stationuuid || station.id || '');
+        var stationName = String(station.name || '电台');
+        var streamUrl = String(station.url_resolved || station.url || '');
+        var favicon = String(station.favicon || '');
+        var lang = typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh';
+        var sharePrefix = typeof window.t === 'function' ? window.t('shareText' + (lang === 'en' ? 'En' : 'Zh')) : '';
+        
+        // 2. 显示加载弹窗
+        var loadingHtml;
+        if (lang === 'en') {
+            loadingHtml = '<div style="font-size:40px;margin-bottom:12px">⏳</div><div style="font-size:16px;font-weight:600;color:#333;margin-bottom:6px">Generating Share Link...</div><div style="font-size:13px;color:#888">Creating share link and paste it to clipboard</div><div style="margin:16px auto 0;width:24px;height:24px;border:3px solid #e0e0e0;border-top-color:#e94560;border-radius:50%;animation:shareSpin 0.8s linear infinite"></div>';
+        } else {
+            loadingHtml = '<div style="font-size:40px;margin-bottom:12px">⏳</div><div style="font-size:16px;font-weight:600;color:#333;margin-bottom:6px">生成分享链接...</div><div style="font-size:13px;color:#888">正在创建分享链接并复制到剪贴板</div><div style="margin:16px auto 0;width:24px;height:24px;border:3px solid #e0e0e0;border-top-color:#e94560;border-radius:50%;animation:shareSpin 0.8s linear infinite"></div>';
+        }
+        _showShareModal(loadingHtml);
+        
+        // 添加旋转动画（只加一次）
+        if (!document.getElementById('_shareSpinStyle')) {
+            var styleEl = document.createElement('style');
+            styleEl.id = '_shareSpinStyle';
+            styleEl.textContent = '@keyframes shareSpin{to{transform:rotate(360deg)}}';
+            document.head.appendChild(styleEl);
+        }
+        
+        // 3. 构建原始分享 URL
         var params = new URLSearchParams();
         if (uuid) params.set('uuid', uuid);
         if (streamUrl) params.set('url', streamUrl);
         if (stationName) params.set('name', stationName);
         if (favicon) params.set('favicon', favicon);
-        if (typeof window.getLanguage === 'function') {
-            params.set('lang', window.getLanguage());
-        }
-
+        params.set('lang', lang);
+        
         var originalUrl = 'https://breezeradio.com.cn/live/' + (uuid || 'unknown');
         if (params.toString()) {
             originalUrl += '?' + params.toString();
         }
-
-        // 生成短链接
-        _getShortUrl(originalUrl, function(shortUrl) {
-            // 根据当前界面语言获取翻译后的分享文字
-            var sharePrefix = '';
-            if (typeof window.getLanguage === 'function' && typeof window.t === 'function') {
-                var lang = window.getLanguage();
-                sharePrefix = window.t('shareText' + (lang === 'en' ? 'En' : 'Zh'));
+        
+        // 4. 生成短链接 + 获取 AI 描述（并行执行）
+        var shortUrlPromise = new Promise(function(resolve) {
+            _getShortUrl(originalUrl, function(shortUrl) {
+                resolve(shortUrl);
+            });
+        });
+        
+        var aiPromise;
+        if (uuid) {
+            var aiLang = lang || 'zh';
+            aiPromise = fetch(API_BASE_URL + '/api/v1/ai/describe?station_uuid=' + uuid + '&lang=' + aiLang)
+                .then(function(r) { return r.json(); })
+                .then(function(data) { return data.description || ''; })
+                .catch(function() { return ''; });
+        } else {
+            aiPromise = Promise.resolve('');
+        }
+        
+        // 5. 所有并行任务完成后，更新弹窗内容
+        Promise.all([shortUrlPromise, aiPromise]).then(function(results) {
+            var shortUrl = results[0];
+            var aiDesc = results[1];
+            
+            // 构建完整的分享文本
+            var fullText;
+            if (aiDesc) {
+                fullText = sharePrefix + stationName + '】\n' + aiDesc + '\n' + shortUrl;
+            } else {
+                fullText = sharePrefix + stationName + '】\n' + shortUrl;
             }
             
-            // 构建分享文本：翻译后的文字 + 电台名称 + 短链接
-            var shareText = sharePrefix + stationName + '】\n' + shortUrl;
+            // 复制到剪贴板
+            _copyToClipboard(fullText);
             
-            // 如果有 UUID，获取 AI 简介并追加到分享文本
-            if (uuid) {
-                var aiLang = lang || 'zh';
-                fetch(API_BASE_URL + '/api/v1/ai/describe?station_uuid=' + uuid + '&lang=' + aiLang)
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data.description) {
-                        var fullShareText = sharePrefix + stationName + '】\n' + data.description + '\n' + shortUrl;
-                        _copyToClipboard(fullShareText);
-                        if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
-                    } else {
-                        _copyToClipboard(shareText);
-                        if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
-                    }
-                })
-                .catch(function() {
-                    _copyToClipboard(shareText);
-                    if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
-                });
+            // 更新弹窗为完成状态
+            var doneHtml;
+            if (lang === 'en') {
+                doneHtml = '<div style="font-size:40px;margin-bottom:12px">✅</div>'
+                    + '<div style="font-size:16px;font-weight:600;color:#333;margin-bottom:8px">Link Copied!</div>'
+                    + '<div style="font-size:13px;color:#666;margin-bottom:14px;line-height:1.5">You can now share this station with your friends:</div>'
+                    + '<div style="background:#f5f5f5;border-radius:8px;padding:10px 12px;font-size:12px;color:#555;text-align:left;word-break:break-all;line-height:1.5;margin-bottom:6px;max-height:120px;overflow-y:auto">' + _escapeHtml(fullText) + '</div>'
+                    + '<div style="font-size:12px;color:#999;margin-bottom:16px">' + stationName + '</div>'
+                    + '<button onclick="_closeShareModal()" style="background:#e94560;color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:14px;cursor:pointer;font-weight:500">OK</button>';
             } else {
-                _copyToClipboard(shareText);
-                if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
+                doneHtml = '<div style="font-size:40px;margin-bottom:12px">✅</div>'
+                    + '<div style="font-size:16px;font-weight:600;color:#333;margin-bottom:8px">已复制到剪贴板!</div>'
+                    + '<div style="font-size:13px;color:#666;margin-bottom:14px;line-height:1.5">可以分享给朋友啦，链接内容如下：</div>'
+                    + '<div style="background:#f5f5f5;border-radius:8px;padding:10px 12px;font-size:12px;color:#555;text-align:left;word-break:break-all;line-height:1.5;margin-bottom:6px;max-height:120px;overflow-y:auto">' + _escapeHtml(fullText) + '</div>'
+                    + '<div style="font-size:12px;color:#999;margin-bottom:16px">' + stationName + '</div>'
+                    + '<button onclick="_closeShareModal()" style="background:#e94560;color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:14px;cursor:pointer;font-weight:500">确定</button>';
+            }
+            
+            if (_shareModalContent) {
+                _shareModalContent.innerHTML = doneHtml;
             }
         });
     };
+    
+    function _escapeHtml(text) {
+        var div = document.createElement('div');
+        div.appendChild(document.createTextNode(text));
+        return div.innerHTML;
+    }
 
     /**
      * 获取短链接
