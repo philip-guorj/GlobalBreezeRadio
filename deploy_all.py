@@ -315,6 +315,17 @@ def main():
         else:
             print("  ⚠️  找不到 server/hourly_health.py，跳过")
 
+        # 复制 server/disk_cleanup.py 到 crontab 运行目录（每日磁盘清理）
+        print(f"\n{'='*60}")
+        print("📤 同步 server/disk_cleanup.py → /home/ubuntu/disk_cleanup.py")
+        print(f"{'='*60}")
+        local_disk = os.path.join(LOCAL_DIR, "server", "disk_cleanup.py")
+        if os.path.exists(local_disk):
+            upload_file(sftp, local_disk, "/home/ubuntu/disk_cleanup.py", "server/disk_cleanup.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/disk_cleanup.py")
+        else:
+            print("  ⚠️  找不到 server/disk_cleanup.py，跳过")
+
         # 复制 server/fetch_stations.py 到 crontab 运行目录
         print(f"\n{'='*60}")
         print("📤 同步 server/fetch_stations.py → /home/ubuntu/radio/backend/fetch_stations.py")

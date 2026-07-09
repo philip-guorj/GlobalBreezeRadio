@@ -1187,7 +1187,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         });
     }
 
-    // 兜底简介：后端 AI 不可用 / uuid 查询失败时，用前端已知字段拼一段，绝不显示"加载失败"
+    // 基础简介：用前端已知字段拼接，AI 不可用时即显示，AI 成功后替换
     function _buildFallbackDesc(station, lang) {
         // 优先复用预生成的中文简介（即使英文界面，也比空白/失败好）
         if (station && station.ai_description) return station.ai_description;
@@ -1205,51 +1205,71 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             return parts.length ? parts.join(' ') : 'No description';
         }
         const zh = [];
-        if (name) zh.push(name + ' 是一个电台。');
-        if (language) zh.push('语言：' + language + '。');
-        if (country) zh.push('国家/地区：' + country + '。');
-        if (tags) zh.push('标签：' + tags + '。');
+        if (name) {
+            if (country) zh.push('您现在收听的【' + name + '】来自' + country);
+            else zh.push('您现在收听的是' + name);
+        } else if (country) {
+            zh.push('来自' + country + '的电台');
+        }
+        if (language) zh.push('，使用' + language + '等语言');
+        if (tags) zh.push('，主要播放' + tags + '等类型的内容；');
+        else if (zh.length) zh.push('；');
         return zh.length ? zh.join('') : '暂无简介';
     }
 
     function _loadDescription(station) {
         const descEl = document.getElementById('sppDesc');
         if (!descEl) return;
-        // 取当前界面语言（getLanguage 才是真正的语言源，currentLang 从未被赋值）
         const lang = (typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh') || 'zh';
-        const loadingText = lang === 'en' ? 'Loading description…' : '加载简介中…';
-        // 中文界面：有预生成简介直接显示，无需请求（正常路径，非降级）
-        if (station.ai_description && lang === 'zh') { descEl.textContent = station.ai_description; return; }
         const uuid = station.station_uuid || station.stationuuid || station.id;
-        // 无 uuid 的前端电台无法走 AI，仅本台降级（各自独立，不影响其它电台）
-        if (!uuid) { descEl.textContent = _buildFallbackDesc(station, lang); return; }
-        // 缓存 key 带语言，避免切换语言后命中旧语种缓存；同时保证每个电台各自独立、互不继承
-        const cacheKey = uuid + '_' + lang;
-        if (_sppState.descCache[cacheKey]) { descEl.textContent = _sppState.descCache[cacheKey]; return; }
-        // 每个电台都从头尝试 AI 生成：先显示加载中，绝不预填中文简介（避免"继承/默认降级"观感）
-        descEl.innerHTML = '<span class="spp-loading">' + loadingText + '</span>';
+        const cacheKey = uuid ? (uuid + '_' + lang) : null;
+
+        // 1) 有缓存直接返回
+        if (cacheKey && _sppState.descCache[cacheKey]) { descEl.textContent = _sppState.descCache[cacheKey]; return; }
+
+        // 2) 先显示基础简介（模板拼接文本，AI 不可用时兜底）
+        const fallbackText = _buildFallbackDesc(station, lang);
+        descEl.textContent = fallbackText;
+
+        // 3) 无 uuid 无法请求 AI，到此为止（保持基础简介）
+        if (!uuid) return;
+
+        // 4) 后台请求 AI 简介，成功则替换基础简介
+        var _reqUuid = uuid;
         fetch('/api/v1/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang)
             .then(function(resp){ if(!resp.ok) throw new Error('http '+resp.status); return resp.json(); })
             .then(function(data){
+                var curStation = _sppState.station;
+                var curUuid = curStation ? String(curStation.station_uuid || curStation.stationuuid || curStation.id) : '';
+                if (curUuid !== String(_reqUuid)) return;
                 const text = data.description || data.ai_description || data.text || '';
-                if (text) {
-                    // 本台 AI 成功：缓存 AI 文本，下次直接命中
+                if (text && text !== fallbackText) {
                     descEl.textContent = text;
-                    _sppState.descCache[cacheKey] = text;
-                } else {
-                    // 本台 AI 返回空：仅本台降级（不缓存，下次还从头尝试）
-                    descEl.textContent = _buildFallbackDesc(station, lang);
+                    if (cacheKey) _sppState.descCache[cacheKey] = text;
                 }
+                // AI 返回空或与基础简介相同：保持基础简介
             })
             .catch(function(){
-                // 本台请求失败：仅本台降级（不缓存，下次还从头尝试），绝不波及其它电台
-                descEl.textContent = _buildFallbackDesc(station, lang);
+                // AI 请求失败：保持基础简介
             });
     }
 
     // 浮动页电台信息表已移除（用户需求），保留签名以免改动调用点
     function _fillMeta(station) {
         return;
+    }
+
+    function _updateSppFavBtn() {
+        const btn = document.getElementById('sppFavBtn');
+        if (!btn) return;
+        const st = _sppState.station;
+        if (!st) return;
+        const isFav = window.favorites && window.favorites.some(function(f){ return f.url === st.url || f.url_resolved === st.url_resolved; });
+        const icon = btn.querySelector('.spp-fav-icon');
+        if (icon) icon.textContent = isFav ? '★' : '☆';
+        const label = document.getElementById('sppFavLabel');
+        if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppFav') : '收藏');
+        btn.classList.toggle('is-favorite', isFav);
     }
 
     function _updateSppPlayBtn() {
@@ -1285,6 +1305,12 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         page._sppBound = true;
 
         document.getElementById('sppClose').addEventListener('click', function(){ window.closeStationPlayerPage(); });
+        document.getElementById('sppFavBtn').addEventListener('click', function(){
+            if (_sppState.station && typeof window._toggleStationFavorite === 'function') {
+                window._toggleStationFavorite(_sppState.station, null);
+                _updateSppFavBtn();
+            }
+        });
         document.getElementById('sppPlayBtn').addEventListener('click', function(){
             if (typeof window.togglePlay === 'function') window.togglePlay();
             setTimeout(_updateSppPlayBtn, 250);
@@ -1391,6 +1417,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         _renderRecommendations(document.getElementById('sppRecommend'), station);
         _updateSppRecordBtn(station);
         _updateSppPlayBtn();
+        _updateSppFavBtn();
 
         page.classList.remove('hidden');
         page.setAttribute('aria-hidden', 'false');
@@ -1771,18 +1798,16 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     }
 
     async function detectProxy() {
-        // 兼容旧版 WebView：AbortSignal.timeout 可能不存在
-        
-        // 尝试连接云端代理
+        // 复用 proxy-config.js 的统一代理探测（含云端/本地健康检查）
         try {
-            const resp = await fetchWithTimeout('https://breezeradio.com.cn/proxy/health', 3000);
-            if (resp.ok) {
+            const proxy = await window.autoDetectProxy();
+            if (proxy) {
                 console.log('✅ 代理服务器连通');
                 return;
             }
         } catch (e) {}
-        
-        // 尝试连接 Radio Browser API
+
+        // 回退：探测 Radio Browser API 是否可达（验证基础网络）
         try {
             const resp = await fetchWithTimeout('https://all.api.radio-browser.info/json/servers', 3000);
             if (resp.ok) {
@@ -1790,7 +1815,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 return;
             }
         } catch (e) {}
-        
+
         // 都失败
         showStatusMsg(window.t('cannotConnectRadio'));
     }
@@ -2408,9 +2433,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     };
     
     function _escapeHtml(text) {
-        var div = document.createElement('div');
-        div.appendChild(document.createTextNode(text));
-        return div.innerHTML;
+        return window._escapeHtml(text);
     }
 
     /**

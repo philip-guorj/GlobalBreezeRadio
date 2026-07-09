@@ -121,7 +121,8 @@ def main():
         ("6. pip 缓存", "pip cache purge 2>/dev/null || pip3 cache purge 2>/dev/null"),
         ("7. Python __pycache__", "sudo find /home/ubuntu -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null"),
         ("8. 大日志截断", "find /home/ubuntu -name '*.py.log' -size +50M -exec truncate -s 0 {} + 2>/dev/null"),
-        ("9. 清理旧 Docker 镜像", "docker image prune -a -f"),
+        ("9. br-dev-server.log 截断", "find /var/log -name 'br-dev-server.log' -size +50M -exec truncate -s 0 {} + 2>/dev/null"),
+        ("10. 清理旧 Docker 镜像", "docker image prune -a -f"),
     ]
 
     results = []

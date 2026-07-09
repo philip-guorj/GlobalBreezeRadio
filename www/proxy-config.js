@@ -118,6 +118,7 @@
         return CONFIG.localPageProxyUrl;
     };
     
-    // 暴露配置
+    // 暴露配置与代理检测（供 station-manager 等复用，避免重复探测）
     window.RadioConfig = CONFIG;
+    window.autoDetectProxy = autoDetectProxy;
 })();

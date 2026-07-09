@@ -24,17 +24,16 @@ function _getProxyBase() {
     return (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
 }
 
-// fetch 网络超时包装：防止页面卡死（兼容无 AbortController 的旧 WebView）
+// fetch 网络超时包装（薄包装，委托统一的 apiFetch）
+// 对外契约保持不变：超时抛 message='NetworkTimeout'；主动中止透传 AbortError
 async function fetchWithNetworkTimeout(url, options = {}, timeoutMs = 10000) {
-    const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('NetworkTimeout')), timeoutMs);
-    });
     try {
-        const resp = await Promise.race([fetch(url, options), timeoutPromise]);
-        return resp;
+        return await apiFetch(url, options, timeoutMs);
     } catch (e) {
-        if (e.message === 'NetworkTimeout') {
-            console.warn('[cache-system] 网络超时:', url.substring(0, 80));
+        if (e && e.name === 'TimeoutError') {
+            const err = new Error('NetworkTimeout');
+            err.name = 'NetworkTimeout';
+            throw err;
         }
         throw e;
     }

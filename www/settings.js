@@ -1527,11 +1527,10 @@
     }
 
     /**
-     * 简单 HTML 转义
+     * HTML 转义（委托全局 window._escapeHtml，全项目唯一实现）
      */
     function escapeHtml(str) {
-        if (!str) return '';
-        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        return window._escapeHtml(str);
     }
 
     /**
