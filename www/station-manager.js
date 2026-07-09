@@ -2381,9 +2381,9 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             // 异步尝试自动复制（可能在 App WebView 中失败，不影响弹窗展示）
             _copyToClipboard(fullText);
             
-            var escapedText = _escapeHtml(fullText);
-            var escapedName = _escapeHtml(stationName);
-            var textForAttr = _escapeHtml(fullText).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+            var escapedText = window._escapeHtml(fullText);
+            var escapedName = window._escapeHtml(stationName);
+            var textForAttr = window._escapeHtml(fullText).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
             
             // 更新弹窗为完成状态（始终显示手动复制按钮作为保险）
             var doneHtml;
@@ -2432,10 +2432,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         });
     };
     
-    function _escapeHtml(text) {
-        return window._escapeHtml(text);
-    }
-
     /**
      * 弹窗内手动复制按钮点击处理（按钮点击 = 用户手势，clipboard API 保证可用）
      */
