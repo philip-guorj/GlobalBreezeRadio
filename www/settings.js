@@ -53,6 +53,8 @@
             if (e.target === overlay) closeSettings();
         };
 
+        try {
+
         var _t = window.t || function(k) { return k; };
         var panel = document.createElement('div');
         panel.className = 'help-panel';
@@ -423,6 +425,22 @@
 
         // 8. 关于（展开式）
         buildAboutSection(list, _t);
+    } catch(e) {
+        console.error('[BR] Settings build error:', e);
+        try {
+            var _errs = JSON.parse(localStorage.getItem('br_errors') || '[]');
+            _errs.push({msg: 'SettingsError: ' + (e.message || String(e)), stack: e.stack || '', time: Date.now()});
+            if (_errs.length > 50) _errs = _errs.slice(-50);
+            localStorage.setItem('br_errors', JSON.stringify(_errs));
+        } catch(e2) {}
+        // 即使构建出错也附加 overlay，确保能关闭
+        if (list) {
+            var errorMsg = document.createElement('div');
+            errorMsg.style.cssText = 'padding:20px;text-align:center;color:#ef4444;font-size:14px;';
+            errorMsg.textContent = 'Settings error, please try again.';
+            list.appendChild(errorMsg);
+        }
+    }
 
         panel.appendChild(closeBtn);
         panel.appendChild(title);
@@ -1527,10 +1545,20 @@
     }
 
     /**
-     * HTML 转义（委托全局 window._escapeHtml，全项目唯一实现）
+     * HTML 转义（优先委托全局 window._escapeHtml，兜底自包含正则实现）
+     * 兜底防止 api-manager.js 加载异常导致 window._escapeHtml 未定义
      */
     function escapeHtml(str) {
-        return window._escapeHtml(str);
+        if (typeof window._escapeHtml === 'function') {
+            return window._escapeHtml(str);
+        }
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     /**
