@@ -1,0 +1,62 @@
+ERR_STDERR=
+
+UUID=a23c9edb-a2f1-41b1-9619-b2dbf7a219ed
+ERR=TimeoutError('timed out')
+Traceback (most recent call last):
+  File "/home/ubuntu/_d.py", line 19, in <module>
+    with urllib.request.urlopen(req, timeout=90) as r:
+  File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+  File "/usr/lib/python3.10/urllib/request.py", line 519, in open
+    response = self._open(req, data)
+  File "/usr/lib/python3.10/urllib/request.py", line 536, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+  File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+  File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+  File "/usr/lib/python3.10/urllib/request.py", line 1352, in do_open
+    r = h.getresponse()
+  File "/usr/lib/python3.10/http/client.py", line 1395, in getresponse
+    response.begin()
+  File "/usr/lib/python3.10/http/client.py", line 323, in begin
+    version, status, reason = self._read_status()
+  File "/usr/lib/python3.10/http/client.py", line 284, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+  File "/usr/lib/python3.10/socket.py", line 705, in readinto
+    return self._sock.recv_into(b)
+TimeoutError: timed out
+
+
+----
+UUID=5a968d9e-8c1d-4904-a31e-8a2806fe235c
+STATUS=200
+BODY={"station_uuid":"5a968d9e-8c1d-4904-a31e-8a2806fe235c","name":"Vision Radio","description":"🎵 内容，🎧 音质，📡 连通。每段1-2句话。注意：国家是Australia，语言english，标签christian music，编码AAC+ 128kbps，延迟217ms。\n\n字幕：简短，比如\"澳洲基督教音乐之声\"或类似，但需要8-15字。考虑： \"聆听澳洲的基督福音\" 但可能不够。更标语化：\"基督音乐，澳洲之声\" 但字数。最好8-15字。例如：\"澳洲基督教音乐电台\" 8字。或者 \"来自澳洲的基督音乐\" 8字。或者 \"基督信仰，音乐同行\" 8字。但需要体现名称Vision Radio。可能：\"Vision Radio 澳洲基督音乐\" 10字。或者 \"照亮心灵的基督音乐\" 8字。我选择：\"澳洲Vision Radio 基督音乐\" 11字。\n\n然后简介：\n🎵 内容：播放基督教音乐，面向英语听众，可能包括赞美诗、当代基督教音乐等。\n🎧 音质：AAC+ 128kbps提供清晰、高效的音频，音质优良。\n📡 连通：217ms延迟，属于中等延迟","subtitle":"","source":"ai"}
+
+----
+UUID=962041b9-0601-11e8-ae97-52543be04c81
+ERR=TimeoutError('timed out')
+Traceback (most recent call last):
+  File "/home/ubuntu/_d.py", line 19, in <module>
+    with urllib.request.urlopen(req, timeout=90) as r:
+  File "/usr/lib/python3.10/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+  File "/usr/lib/python3.10/urllib/request.py", line 519, in open
+    response = self._open(req, data)
+  File "/usr/lib/python3.10/urllib/request.py", line 536, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+  File "/usr/lib/python3.10/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+  File "/usr/lib/python3.10/urllib/request.py", line 1377, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+  File "/usr/lib/python3.10/urllib/request.py", line 1352, in do_open
+    r = h.getresponse()
+  File "/usr/lib/python3.10/http/client.py", line 1395, in getresponse
+    response.begin()
+  File "/usr/lib/python3.10/http/client.py", line 323, in begin
+    version, status, reason = self._read_status()
+  File "/usr/lib/python3.10/http/client.py", line 284, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+  File "/usr/lib/python3.10/socket.py", line 705, in readinto
+    return self._sock.recv_into(b)
+TimeoutError: timed out

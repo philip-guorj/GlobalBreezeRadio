@@ -92,10 +92,11 @@ const translations = {
         unfavorite: '取消收藏',
         cannotConnectRadio: '⚠️ 无法连接到电台服务，请检查网络',
         stationNotPlayable: '⚠️ 该电台暂时无法播放，可能是服务器连接问题',
+        connRestrictedBackup: '⚠️ 连接受限，已启用备用播放方案',
         gotIt: '知道了',
         searchTitle: '搜索',
-        fuzzySearch: '🔍 模糊搜索',
-        aiSearch: 'AI搜索',
+        fuzzySearch: '🔍模糊',
+        aiSearch: '🔍AI',
         aiSearching: 'AI搜索中...',
         appIconAlt: '寰宇听风图标',
         fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。',
@@ -131,6 +132,12 @@ const translations = {
         settingsAbout: '关于',
         settingsHelpDesc: '功能介绍和使用说明',
         settingsApkDesc: '下载 Android App，随时随地收听',
+        settingsCheckUpdate: '检查更新',
+        settingsCheckUpdateDesc: '检测新版本',
+        settingsCheckUpdateChecking: '正在检查...',
+        settingsCheckUpdateUpToDate: '已是最新版本',
+        settingsCheckUpdateAvailable: '发现新版本 v{0}',
+        settingsCheckUpdateError: '检查失败',
         connectionTest: '连接测试',
         connectionTestDesc: '测试与服务器的连接状态',
         connectionTesting: '测试中...',
@@ -225,6 +232,12 @@ const translations = {
         historyLoading: '加载中...',
         historyLoadError: '加载失败',
         historyTotalDuration: '累计收听 {0}',
+        listeningRanking: '收听排行',
+        bottomRanking: '热门',
+        bottomRecommend: '推荐',
+        bottomFavorites: '收藏',
+        noRecommendData: '暂无推荐，请先收听更多电台',
+        noStationPlaying: '请先播放一个电台，获取相似推荐',
         // === Recommend ===
         recommendTitle: '为你推荐',
         recommendNearby: '附近热门',
@@ -328,6 +341,19 @@ const translations = {
         exitConfirmTitle: '不听了？',
         exitConfirmDesc: '再次滑动退出寰宇听风',
         exitConfirmHint: '滑动确认退出',
+        // === Station Player Page (浮动播放详情页) ===
+        sppInfo: '信息',
+        sppDesc: '简介',
+        sppSimilar: '相似电台推荐',
+        sppPlay: '播放',
+        sppPause: '暂停',
+        sppRecord: '录音',
+        sppRecording: '录音中',
+        sppRecorded: '已录',
+        sppShare: '分享',
+        sppLoading: '加载中…',
+        sppNoSimilar: '暂无相似电台',
+        sppUnknown: '电台',
         // === Share ===
         shareTextZh: '分享一个很棒的电台给你：【',
         shareTextEn: 'Share a great station with you: 【',
@@ -417,10 +443,11 @@ const translations = {
         unfavorite: 'Unfavorite',
         cannotConnectRadio: '⚠️ Cannot connect to radio service, please check network',
         stationNotPlayable: '⚠️ Station unavailable, likely a server connection issue',
+        connRestrictedBackup: '⚠️ Connection restricted, backup playback activated',
         gotIt: 'Got it',
         searchTitle: 'Search',
-        fuzzySearch: '🔍 Fuzzy Search',
-        aiSearch: 'AI Search',
+        fuzzySearch: '🔍Fuzzy',
+        aiSearch: '🔍AI',
         aiSearching: 'AI Searching...',
         appIconAlt: 'BreezeRadio icon',
         fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.',
@@ -456,6 +483,12 @@ const translations = {
         settingsAbout: 'About',
         settingsHelpDesc: 'Features and usage guide',
         settingsApkDesc: 'Download Android App, listen anytime',
+        settingsCheckUpdate: 'Check for Updates',
+        settingsCheckUpdateDesc: 'Check for new version',
+        settingsCheckUpdateChecking: 'Checking...',
+        settingsCheckUpdateUpToDate: 'You\'re up to date',
+        settingsCheckUpdateAvailable: 'New version v{0} available',
+        settingsCheckUpdateError: 'Check failed',
         connectionTest: 'Connection Test',
         connectionTestDesc: 'Test server connection status',
         connectionTesting: 'Testing...',
@@ -545,6 +578,12 @@ const translations = {
         historyLoading: 'Loading...',
         historyLoadError: 'Load failed',
         historyTotalDuration: 'Total {0}',
+        listeningRanking: 'Most Listened',
+        bottomRanking: 'Hot',
+        bottomRecommend: 'Sug',
+        bottomFavorites: 'Fav',
+        noRecommendData: 'No recommendations yet, listen to more stations',
+        noStationPlaying: 'Play a station first to get similar recommendations',
         recommendTitle: 'Recommended',
         recommendNearby: 'Popular Nearby',
         recommendPersonal: 'For You',
@@ -652,6 +691,19 @@ const translations = {
         exitConfirmTitle: 'Stop Listening?',
         exitConfirmDesc: 'Swipe again to exit BreezeRadio',
         exitConfirmHint: 'Swipe to confirm exit',
+        // === Station Player Page (浮动播放详情页) ===
+        sppInfo: 'Info',
+        sppDesc: 'Description',
+        sppSimilar: 'Similar Stations',
+        sppPlay: 'Play',
+        sppPause: 'Pause',
+        sppRecord: 'Record',
+        sppRecording: 'Recording',
+        sppRecorded: 'Recorded',
+        sppShare: 'Share',
+        sppLoading: 'Loading…',
+        sppNoSimilar: 'No similar stations',
+        sppUnknown: 'Station',
     }
 };
 
@@ -769,8 +821,8 @@ function applyTranslations(lang) {
         }
     }
 
-    // 底部栏元素
-    el = document.getElementById('bottomSearchInput');
+    // 顶部搜索框占位文字
+    el = document.getElementById('topSearchInput');
     if (el) el.placeholder = t.searchPlaceholder;
 
     el = document.getElementById('bottomSearchBtn');
@@ -795,12 +847,12 @@ function applyTranslations(lang) {
     el = document.getElementById('bottomStationRegisterBtn');
     if (el) el.textContent = t.stationRegister;
 
-    // 模糊搜索按钮
-    el = document.getElementById('bottomFuzzySearchBtn');
+    // 模糊搜索按钮（顶部）
+    el = document.getElementById('topFuzzySearchBtn');
     if (el) el.textContent = t.fuzzySearch;
 
-    // AI 搜索按钮
-    el = document.getElementById('bottomAISearchBtn');
+    // AI 搜索按钮（顶部）
+    el = document.getElementById('topAISearchBtn');
     if (el) { el.textContent = t.aiSearch; el.title = t.aiSearch; }
 
     el = document.getElementById('bottomFavFilterBtn');
@@ -820,17 +872,45 @@ function applyTranslations(lang) {
     el = document.getElementById('helpBtn');
     if (el) el.title = t.helpTitle;
 
-    // 设置按钮 title
+    // 设置按钮
     el = document.getElementById('settingsBtn');
-    if (el) el.title = t.settingsTitle;
+    if (el) { el.textContent = (t.settingsTitle || '设置'); el.title = t.settingsTitle; }
+
+    // 排行按钮
+    el = document.getElementById('bottomRankingBtn');
+    if (el) el.textContent = t.bottomRanking || '热门';
+
+    // 推荐按钮
+    el = document.getElementById('bottomRecommendBtn');
+    if (el) el.textContent = t.bottomRecommend || '推荐';
+
+    // 收藏按钮
+    el = document.getElementById('bottomFavBtn');
+    if (el) el.textContent = t.bottomFavorites || '收藏';
 
     // 图标 alt 文字
     el = document.getElementById('playIcon');
     if (el) el.alt = t.appIconAlt;
 
-    // 定时按钮文字
-    el = document.getElementById('bottomTimerBtn');
-    if (el) el.title = (typeof window.t === 'function' ? window.t('settingsTimer') : '定时');
+    // ===== 浮动播放详情页（SPP）标签 =====
+    el = document.getElementById('sppMetaLabel');
+    if (el) el.textContent = t.sppInfo;
+    el = document.getElementById('sppDescLabel');
+    if (el) el.textContent = t.sppDesc;
+    el = document.getElementById('sppRecLabel');
+    if (el) el.textContent = t.sppSimilar;
+    el = document.getElementById('sppShareLabel');
+    if (el) el.textContent = t.sppShare;
+    el = document.getElementById('sppLoadingText');
+    if (el) el.textContent = t.sppLoading;
+    el = document.getElementById('sppMiniText');
+    if (el && (!el.textContent || el.textContent === '—' || el.textContent === '电台' || el.textContent === 'Station')) {
+        el.textContent = t.sppUnknown;
+    }
+    // 动态按钮（播放/录音）随语言刷新
+    if (typeof window._refreshSppLabels === 'function') window._refreshSppLabels();
+    // 浮动页简介随语言重新拉取对应语种
+    if (typeof window._refreshSppDesc === 'function') window._refreshSppDesc();
 
     // HTML lang 属性
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';

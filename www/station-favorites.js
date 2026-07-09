@@ -13,13 +13,24 @@
  * 以及 station-manager.js 中的函数：displayStations, playStation 等
  */
 
-    function toggleFavorite(index) {
-        const station = stations[index];
+    // 通用收藏切换：适用于任何数据源（主列表、推荐、排行榜）
+    function _toggleStationFavorite(station, elementId) {
         const existingIndex = favorites.findIndex(f =>
             f.url === station.url || f.url_resolved === station.url_resolved
         );
         const isAdding = existingIndex === -1;
-        
+
+        // 即时反馈：立即切换按钮视觉状态（不等全量重绘）
+        var itemEl = document.getElementById(elementId);
+        var favBtn = itemEl ? itemEl.querySelector('.favorite-btn') : null;
+        if (favBtn) {
+            favBtn.textContent = isAdding ? '★' : '☆';
+            favBtn.classList.toggle('is-favorite', isAdding);
+            favBtn.classList.remove('fav-pop', 'fav-unpop');
+            void favBtn.offsetWidth; // force reflow
+            favBtn.classList.add(isAdding ? 'fav-pop' : 'fav-unpop');
+        }
+
         if (existingIndex !== -1) {
             favorites.splice(existingIndex, 1);
         } else {
@@ -27,13 +38,14 @@
             const stationClone = Object.assign({}, station);
             favorites.unshift(stationClone);
         }
-        
+
         saveFavorites();
         // 立即同步到服务器（如果已登录）
-        if (window.isLoggedIn && window.isLoggedIn() && station && station.id) {
+        var stationId = station.station_id || station.id;
+        if (window.isLoggedIn && window.isLoggedIn() && station && stationId) {
             const action = isAdding ? 'add' : 'remove';
             authPostV2('/me/favorites', {
-                station_id: String(station.id),
+                station_id: String(stationId),
                 action: action
             }).catch(e => console.warn('[toggleFavorite] 服务器同步失败:', e));
         }
@@ -43,7 +55,24 @@
         } else {
             displayStations(stations);
         }
-        displayFavorites();
+    }
+
+    function toggleFavorite(index) {
+        const station = stations[index];
+        if (!station) return;
+        _toggleStationFavorite(station, 'station-item-' + index);
+    }
+
+    function toggleRecommendFavorite(idx) {
+        var list = window._recommendData;
+        if (!list || !list[idx]) return;
+        _toggleStationFavorite(list[idx], 'station-item-rec-' + idx);
+    }
+
+    function toggleRankingFavorite(idx) {
+        var list = window._rankingData;
+        if (!list || !list[idx]) return;
+        _toggleStationFavorite(list[idx], 'station-item-rank-' + idx);
     }
     function toggleCurrentFavorite() {
         if (currentStationIndex < 0 || currentStationIndex >= stations.length) return;
@@ -53,6 +82,16 @@
             f.url === station.url || f.url_resolved === station.url_resolved
         );
         const isAdding = existingIndex === -1;
+        
+        // 即时反馈：播放器收藏按钮
+        var playerBtn = document.getElementById('favStarBtn');
+        if (playerBtn) {
+            playerBtn.textContent = isAdding ? '★' : '☆';
+            playerBtn.classList.toggle('is-favorite', isAdding);
+            playerBtn.classList.remove('fav-pop', 'fav-unpop');
+            void playerBtn.offsetWidth;
+            playerBtn.classList.add(isAdding ? 'fav-pop' : 'fav-unpop');
+        }
         
         if (existingIndex !== -1) {
             favorites.splice(existingIndex, 1);
@@ -71,7 +110,6 @@
                 action: action
             }).catch(e => console.warn('[toggleCurrentFavorite] 服务器同步失败:', e));
         }
-        displayFavorites();
         // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
         if (currentLanguage === 'favorites') {
             displayFavoritesList();
@@ -90,55 +128,6 @@
         );
         btn.textContent = isFav ? '★' : '☆';
         btn.classList.toggle('is-favorite', isFav);
-    }
-    function displayFavorites() {
-        const section = document.getElementById('favoritesSection');
-        const list = document.getElementById('favoritesList');
-        if (!section || !list) return;
-
-        // 始终显示顶部收藏横幅，不隐藏；flex 布局让星星固定在左端
-        section.style.display = 'flex';
-
-        if (!Array.isArray(favorites)) {
-            console.warn('[displayFavorites] favorites 不是数组', favorites);
-            list.innerHTML = '';
-            updateHeaderPlaceholder();
-            return;
-        }
-        if (favorites.length === 0) {
-            list.innerHTML = '<div style="color:rgba(255,255,255,0.6);font-size:12px;padding:4px 0;white-space:nowrap;">' + window.t('noFavorites') + '</div>';
-            updateHeaderPlaceholder();
-            return;
-        }
-
-        const playIconEl = document.getElementById('playIcon');
-        const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
-        let currentStation = null;
-        try {
-            if (currentStationIndex >= 0 && Array.isArray(stations) && currentStationIndex < stations.length) {
-                currentStation = stations[currentStationIndex];
-            }
-        } catch(e) {
-            console.warn('[displayFavorites] 读取 currentStation 失败', e);
-        }
-
-        list.innerHTML = favorites.map((station, i) => {
-            if (!station) return '';
-            const isPlaying = isReallyPlaying && currentStation && station &&
-                ((station.url && currentStation.url && station.url === currentStation.url) ||
-                 (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
-            return '<div class="favorite-item' + (isPlaying ? ' playing' : '') + '"' +
-                     ' data-fav-index="' + i + '"' +
-                     ' onclick="playFavorite(' + i + ')"' +
-                     ' oncontextmenu="event.preventDefault(); removeFavorite(' + i + ')"' +
-                     ' ontouchstart="startLongPress(' + i + ', event)"' +
-                     ' ontouchend="cancelLongPress()"' +
-                     ' ontouchmove="cancelLongPress()">' +
-                    '<div class="favorite-item-content">' +
-                        '<div class="favorite-item-name" id="fav-name-' + i + '"><span>' + (station.name || window.t('unknownStation')) + '</span></div>' +
-                    '</div>' +
-                '</div>';
-        }).join('');
     }
     function showFavorites(btn) {
         console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
@@ -239,11 +228,26 @@
             favorites.splice(favIndex, 1);
             favorites.unshift(station);
             saveFavorites();
+            // 收藏排序后，favIndex 变为 0，需要重新获取 station
+            favIndex = 0;
         }
 
-        // 不要在这里设置 currentStationIndex，让 playStation() 自己处理
+        // 注意：不要在此处设置 currentStationIndex！playStation() 内部会设置，
+        // 如果提前设置会导致 playStation() 的 isSameStation 判断为 true，
+        // 从而进入 toggle（播放/暂停）路径而非切换路径，导致新电台不会开始播放。
+
+        // 先渲染收藏列表（但 playIcon 还未标记 playing，列表不会自动高亮）
+        displayFavoritesList();
+
+        // 收藏列表重建后滚动到顶部，因为被播放的电台已移到首位
+        window.scrollTo(0, 0);
+
+        // 立即手动高亮收藏列表项，不等 playStation 异步完成
+        var favItem = document.getElementById('station-item-fav-0');
+        if (favItem) favItem.classList.add('playing');
+
+        // playStation 内部会更新播放状态，后续调用 updateStationHighlight() 同步高亮
         playStation(stationIndex);
-        displayFavorites();
     }
     function startLongPress(index, e) {
         // 正在播放的收藏不能删除
@@ -287,7 +291,6 @@
             }
             favorites.splice(index, 1);
             saveFavorites();
-            displayFavorites();
             // 如果当前在收藏页面，刷新收藏列表；否则刷新主列表
             if (currentLanguage === 'favorites') {
                 displayFavoritesList();
@@ -306,7 +309,6 @@
                 favorites = JSON.parse(saved).filter(f => f && (f.url || f.url_resolved));
                 // 旧收藏缺少字段时，从 stations 数组查找补全
                 enrichFavorites();
-                displayFavorites();
             }
         } catch (e) {
             console.error('加载收藏数据失败:', e);
@@ -323,7 +325,12 @@
             });
             if (full) {
                 const url = fav.url, url_resolved = fav.url_resolved;
-                Object.assign(fav, full, { url: url, url_resolved: url_resolved });
+                // 只复制非 null/undefined 字段，避免用 stations 的 null 覆盖已有数据
+                Object.keys(full).forEach(function(k) {
+                    if (full[k] != null) fav[k] = full[k];
+                });
+                fav.url = url;
+                fav.url_resolved = url_resolved;
                 changed = true;
             }
         });
@@ -334,9 +341,10 @@
     }
     window.enrichFavorites = enrichFavorites;
     window.toggleFavorite = toggleFavorite;
+    window.toggleRecommendFavorite = toggleRecommendFavorite;
+    window.toggleRankingFavorite = toggleRankingFavorite;
     window.toggleCurrentFavorite = toggleCurrentFavorite;
     window.updatePlayerFavoriteBtn = updatePlayerFavoriteBtn;
-    window.displayFavorites = displayFavorites;
     window.playFavorite = playFavorite;
     window.startLongPress = startLongPress;
     window.cancelLongPress = cancelLongPress;

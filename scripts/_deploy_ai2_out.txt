@@ -1,0 +1,9 @@
+UUID=961cc115-0601-11e8-ae97-52543be04c81 STATUS=200 COST=34.6s THINK=False SRC=ai BODY={"station_uuid":"961cc115-0601-11e8-ae97-52543be04c81","name":"Cadena SER Radio Murcia","description":"🎵 内容：提供穆尔西亚本地新闻、体育、文化及音乐节目，以西班牙语服务当地","subtitle":"穆尔西亚之声，与你同行","source":"ai"}
+----
+UUID=89cf48cc-719a-4807-ac86-963196fc0107 STATUS=200 COST=22.6s THINK=False SRC=fallback BODY={"station_uuid":"89cf48cc-719a-4807-ac86-963196fc0107","name":"80ies dot radio","description":"80ies dot radio，来自Switzerland的电台，标签: ","subtitle":"","source":"fallback"}
+----
+UUID=afe72684-9641-4b91-9734-96094f57eec3 STATUS=200 COST=5.4s THINK=False SRC=fallback BODY={"station_uuid":"afe72684-9641-4b91-9734-96094f57eec3","name":"Frequence3","description":"Frequence3，来自France的french电台，标签: ","subtitle":"","source":"fallback"}
+----
+UUID=a4fd271b-d2db-49fe-b51b-4d8690af5f8b STATUS=200 COST=16.4s THINK=False SRC=fallback BODY={"station_uuid":"a4fd271b-d2db-49fe-b51b-4d8690af5f8b","name":"Sunny Radio","description":"Sunny Radio，来自The United States Of America的english电台，标签: 80s,classic hits,classic rock,oldies","subtitle":"","source":"fallback"}
+----
+UUID=0302802f-2125-4b88-9ff7-83755f1fdd82 STATUS=200 COST=17.3s THINK=False SRC=fallback BODY={"station_uuid":"0302802f-2125-4b88-9ff7-83755f1fdd82","name":"Limeira FM","description":"Limeira FM，来自Brazil的brazilian portuguese,portuguese电台，标签: rock","subtitle":"","source":"fallback"}

@@ -1,0 +1,1213 @@
+============================================================
+  寰宇听风 · 昨日用户访问分析
+  日期: 2026-06-25
+  生成时间: 01:00:28
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     42119
+      ├ 活跃:     38602
+      └ 不活跃:   3517
+
+  📈 过去24小时数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          80
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       1215
+    新做响度测量:       3777
+    活跃用户:           1
+    收听记录:           31 条, 合计 13.9 小时
+    新增收藏:           29
+      ⭐ 17:45  凤凰卫视资讯台  (by Philip)
+      ⭐ 17:45  BBC Radio 4 (128k)  (by Philip)
+      ⭐ 17:45  Bloomberg Radio Boston  (by Philip)
+      ⭐ 17:45  NATURE RADIO SLEEP  (by Philip)
+      ⭐ 17:45  The Breez, The World&#39;s Easy Lis...  (by Philip)
+      ⭐ 17:45  环球资讯  (by Philip)
+      ⭐ 17:45  America's Country  (by Philip)
+      ⭐ 17:45  Revive FM  (by Philip)
+      ⭐ 17:45  91.5 WBEZ Chicago Public Radio  (by Philip)
+      ⭐ 17:45  CLASSIC HITS RADIO 70 80 DiscoFunk ...  (by Philip)
+      ⭐ 17:45  BBC News HD (720P)  (by Philip)
+      ⭐ 17:45  Gold  (by Philip)
+      ⭐ 17:45  怀集音乐之声  (by Philip)
+      ⭐ 17:45  talkSPORT  (by Philip)
+      ⭐ 17:45  CNN  (by Philip)
+      ... 还有 14 条收藏记录
+
+  🔥 过去24小时最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  CRI环球资迅广播  (230.3 分钟)
+    #2  BBC Radio 4 (128k)  (181.3 分钟)
+    #3  Ambient Modern  (166.8 分钟)
+    #4  凤凰卫视资讯台  (134.8 分钟)
+    #5  MyNoise Pure Nature  (74.9 分钟)
+    #6  CCTV-13新闻伴音  (21.6 分钟)
+    #7  Nature Radio Rain  (17.2 分钟)
+    #8  华语金曲500首  (4.9 分钟)
+    #9  AisaFM亚洲粤语台  (1.8 分钟)
+    #10  星岛中文电台粤语广播  (0.6 分钟)
+    #11  Ambient Sleeping Pill  (0.5 分钟)
+
+  📊 各端访问统计
+  ────────────────────────────────────────────────────────
+    🌐 Web 端
+      独立用户: 3
+      收听记录: 31 条, 合计 13.9 小时
+
+  🔥 最受欢迎电台（各端）
+  ────────────────────────────────────────────────────────
+    🌐 Web:
+      #1  CRI环球资迅广播  (230.3 分钟)
+      #2  BBC Radio 4 (128k)  (181.3 分钟)
+      #3  Ambient Modern  (166.8 分钟)
+      #4  凤凰卫视资讯台  (134.8 分钟)
+      #5  MyNoise Pure Nature  (74.9 分钟)
+
+
+  👤 用户收听行为详情
+  ────────────────────────────────────────────────────────
+    #1  Philip  （累计 483.9 分钟）
+       收听了 9 个电台，包括 'CRI环球资迅广播', '凤凰卫视资讯台', 'MyNoise Pure Nature' 等；共 20 条收听记录；活跃时段 11:42 ~ 05:34
+
+    #2  zhanshan  （累计 188.3 分钟）
+       收听了 2 个电台，包括 'Ambient Modern', 'CCTV-13新闻伴音' 等；共 5 条收听记录；活跃时段 04:06 ~ 07:19
+
+    #3  lw  （累计 162.5 分钟）
+       收听了 BBC Radio 4 (128k)，共 6 次，累计 162.5 分钟；活跃时段 08:49 ~ 17:55
+
+
+============================================================
+
+  📊 昨日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 91
+    总会话数:   116
+    总请求数:   3020
+
+  #1  📱 Android  119.73.103.159  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 11:25:15 ~ 14:46:59  (201.7 分钟)
+    请求: 288 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:06  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 14; RMX3830 Build/UP1A.231005.00
+
+  #2  📱 iOS  117.136.90.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:42:48 ~ 08:45:28  (122.7 分钟)
+    请求: 243 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +20:31  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #3  📱 Android  119.73.103.235  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 07:27:40 ~ 09:05:06  (97.4 分钟)
+    请求: 111 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +44:11  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.
+
+  #4  📱 Android  119.73.103.159  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 16:53:30 ~ 18:06:38  (73.1 分钟)
+    请求: 80 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:19  /api/v1/stations/builtin
+      ⏱ +00:19  /api/v1/stations/top100
+      ⏱ +00:21  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 14; RMX3830 Build/UP1A.231005.00
+
+  #5  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 20:57:05 ~ 22:09:16  (72.2 分钟)
+    请求: 161 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +05:09  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #6  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 06:57:15 ~ 08:08:16  (71.0 分钟)
+    请求: 160 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +05:13  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #7  📱 iOS  117.136.90.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 18:28:56 ~ 19:31:37  (62.7 分钟)
+    请求: 32 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +16:30  /api/v1/stations/builtin
+      ⏱ +16:30  /auth/check
+      ⏱ +16:33  /api/v1/stations/top100
+      ⏱ +16:34  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #8  📱 Android  119.73.103.159  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 15:20:18 ~ 16:16:43  (56.4 分钟)
+    请求: 83 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +11:26  /api/v1/stations/builtin
+      ⏱ +11:27  /api/v1/stations/top100
+      ⏱ +11:28  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; CPH2421 Build/RP1A.20072
+
+  #9  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 07:09:47 ~ 08:04:39  (54.9 分钟)
+    请求: 102 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +28:55  /api/v2/me/history
+      ⏱ +28:55  /api/v2/me/favorites/sync
+      ⏱ +28:55  /api/v1/checkin
+      ⏱ +29:03  /proxy/audio (音频流)
+      ⏱ +38:57  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +38:59  /api/v1/stations/builtin
+      ⏱ +39:03  /api/v1/stations (keyword=%E7%B2%A4%E8%AF%AD&limit=50&offset=0&sort=clickcount)
+      ⏱ +39:28  /api/v1/ai/search
+      ⏱ +40:16  /api/shorten
+      ⏱ +40:24  /api/v1/ai/describe
+      ⏱ +43:18  /api/v1/stations (keyword=%E7%B2%A4&limit=50&offset=0&sort=clickcount)
+      ⏱ +46:52  /yA9RL
+      ⏱ +49:43  /auth/check
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #10  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 03:44:11 ~ 04:29:35  (45.4 分钟)
+    请求: 56 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /auth/check
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +05:20  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #11  📱 Android  223.104.41.121  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:22:16 ~ 07:05:17  (43.0 分钟)
+    请求: 17 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:06  /api/v1/checkin
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #12  📱 Android  223.104.41.157  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:42:28 ~ 12:23:38  (41.2 分钟)
+    请求: 327 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +16:41  /proxy/health
+      ⏱ +16:41  /api/v1/stations/builtin
+      ⏱ +16:41  /api/v1/stations/top100
+      ⏱ +16:42  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +16:47  /proxy/audio (音频流)
+      ⏱ +16:47  /api/v1/checkin
+      ⏱ +35:39  /
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 16; PLP110 Build/BP2A.250605
+
+  #13  📱 Android  119.73.103.237  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 04:32:26 ~ 05:12:58  (40.5 分钟)
+    请求: 132 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +02:32  /api/v1/stations/top100
+      ⏱ +02:32  /api/v1/stations/builtin
+      ⏱ +02:32  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 12; CPH2127 Build/RKQ1.21111
+
+  #14  📱 Android  119.73.103.237  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 05:57:01 ~ 06:34:13  (37.2 分钟)
+    请求: 109 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:05  /api/v1/stations/builtin
+      ⏱ +00:06  /api/v1/stations/top100
+      ⏱ +00:07  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 14; RMX3830 Build/UP1A.231005.00
+
+  #15  📱 iOS  117.136.90.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 20:31:13 ~ 21:04:00  (32.8 分钟)
+    请求: 16 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /auth/check
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #16  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 05:33:00 ~ 06:02:54  (29.9 分钟)
+    请求: 48 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=japanese)
+      ⏱ +00:06  /auth/login
+      ⏱ +00:06  /api/v2/me/favorites/sync
+      ⏱ +00:07  /api/v2/me/history/top-stations
+      ⏱ +00:07  /api/v1/checkin
+      ⏱ +00:18  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +00:30  /api/v1/stations (keyword=ambient&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:34  /proxy/audio (音频流)
+      ⏱ +01:32  /api/v2/me/history
+      ⏱ +01:48  /api/v1/stations (keyword=ambient&limit=50&offset=50&sort=clickcount)
+      ⏱ +02:00  /api/v1/stations (keyword=ambient&limit=50&offset=100&sort=clickcount)
+      ⏱ +02:07  /api/shorten
+      ⏱ +02:09  /api/v1/ai/describe
+      ⏱ +29:54  /mZWIs
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #17  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 23:18:59 ~ 23:48:45  (29.8 分钟)
+    请求: 70 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +05:07  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #18  📱 Android  119.73.103.159  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 10:22:56 ~ 10:52:42  (29.8 分钟)
+    请求: 14 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +01:40  /api/v1/stations/top100
+      ⏱ +01:41  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; CPH2239 Build/RP1A.20072
+
+  #19  📱 Android  223.104.39.215  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 17:44:19 ~ 18:13:00  (28.7 分钟)
+    请求: 94 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:03  /api/v1/stations/builtin
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:06  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +01:22  /auth/check
+      ⏱ +01:32  /api/v2/me/favorites/sync
+      ⏱ +01:32  /auth/logout
+      ⏱ +01:34  /api/v1/checkin
+      ⏱ +01:52  /proxy/audio (音频流)
+      ⏱ +11:48  /api/v2/listen/log
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #20  📱 Android  119.73.103.235  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 09:46:29 ~ 10:14:08  (27.6 分钟)
+    请求: 74 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 12; CPH2127 Build/RKQ1.211119.00
+
+  #21  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 05:34:29 ~ 06:01:19  (26.8 分钟)
+    请求: 22 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /auth/check
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:08  /api/v1/stations (keyword=Rai&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:11  /api/v1/stations (keyword=Rain&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:15  /api/v1/stations (keyword=Rain&limit=50&offset=50&sort=clickcount)
+      ⏱ +00:24  /api/v1/stations (keyword=Rain&limit=50&offset=100&sort=clickcount)
+      ⏱ +00:39  /api/v1/stations (keyword=%E9%9B%A8%E5%A3%B0+%E8%87%AA%E7%84%B6&limit=50&offset=0&sort=clickcount)
+      ⏱ +00:46  /api/v1/stations (keyword=%E8%87%AA%E7%84%B6&limit=50&offset=0&sort=clickcount)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #22  📱 Android  119.73.103.159  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 18:36:39 ~ 19:03:08  (26.5 分钟)
+    请求: 13 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +09:23  /api/v1/stations/builtin
+      ⏱ +09:23  /api/v1/stations/top100
+      ⏱ +09:24  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 10; CPH1911 Build/QP1A.19071
+
+  #23  🍎 Mac  106.38.226.54  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 13:08:13 ~ 13:33:47  (25.6 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_4) AppleWebKit/
+
+  #24  🌐 浏览器  173.252.69.15  🇺🇸 美国 迪卡尔布
+  ────────────────────────────────────────────────────────
+    时间: 05:38:21 ~ 06:03:36  (25.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +25:15  /mZWIs
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #25  📱 Android  119.73.103.131  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 06:59:39 ~ 07:24:03  (24.4 分钟)
+    请求: 73 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +19:26  /api/v1/stations/top100
+      ⏱ +19:27  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +19:35  /api/v1/stations/builtin
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 12; CPH2127 Build/RKQ1.21111
+
+  #26  🍎 Mac  35.165.170.235  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 11:41:58 ~ 12:05:56  (24.0 分钟)
+    请求: 11 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:03  /api/v1/stations/builtin
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +23:58  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #27  📱 Android  39.144.78.208  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 18:14:30 ~ 18:37:32  (23.0 分钟)
+    请求: 58 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +03:16  /api/v2/listen/log
+      ⏱ +05:00  /api/v1/stations/builtin
+      ⏱ +05:39  /api/shorten
+      ⏱ +05:48  /api/v1/ai/describe
+      ⏱ +05:48  /api/v2/share/log
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #28  📱 iOS  218.26.184.116  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 16:54:39 ~ 17:11:40  (17.0 分钟)
+    请求: 13 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:03  /api/v1/stations/builtin
+      ⏱ +00:06  /api/v1/stations/top100
+      ⏱ +00:06  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #29  💻 Windows  44.251.151.56  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 05:37:39 ~ 05:53:29  (15.8 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeHnbeRVRA6niMcUxfB4NhUVzi5VW-PT3cTYMiGZhs77y3DH_4x50cUaxFC94_aem_2BWW8Z_sxo6fUUre7p4AWQ
+      ⏱ +15:50  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeMJYJi-CgFVDvRbj2PjA_MnMKXBhHKVYhATBPgOsUsEgbFKmUyHxZdBIyFEA_aem_MtoqpHEuhav4QjjbJ73ufw
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #30  🌐 浏览器  173.252.95.12  🇺🇸 美国 阿尔图纳
+  ────────────────────────────────────────────────────────
+    时间: 05:37:34 ~ 05:52:46  (15.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #31  🌐 浏览器  173.252.87.9  🇺🇸 美国 沃思堡
+  ────────────────────────────────────────────────────────
+    时间: 05:37:45 ~ 05:52:46  (15.0 分钟)
+    请求: 3 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +11:20  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEe0cSO7RZWfYH4xvdroPeD30lhUPD8-dv0-7xan3fl2E_q1NIo5yVqNquJ8Vc_aem_9BeLpRKGyxyT1RGadRXipg
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #32  📱 Android  183.134.40.85  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 12:36:48 ~ 12:51:38  (14.8 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 9.0; ZTE BA520 Build/MRA58K)
+
+  #33  📱 iOS  117.136.90.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 17:45:40 ~ 17:57:57  (12.3 分钟)
+    请求: 33 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +05:10  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #34  📱 iOS  117.136.90.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 14:26:34 ~ 14:38:50  (12.3 分钟)
+    请求: 33 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +05:10  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #35  🌐 浏览器  192.133.77.18  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 05:39:02 ~ 05:50:06  (11.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +11:04  /mZWIs
+    浏览器: Twitterbot/1.0
+
+  #36  💻 Windows  34.217.27.114  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 05:37:40 ~ 05:48:30  (10.8 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEejhWZvDrKdgjBDWsy0O81qhxAdOLiDWJZkPITc4abac-5Zs95L_tVJ4XB1C0_aem_6ShIC4CAQtGoMFfyCeeYWA
+      ⏱ +10:50  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEe1eOWBWituwmcyr19zKo1kOQ3Isskhfobh0M_ufvgFDXmFM9-VS_oy869zIA_aem_w_k5hNXPxBLFbwN3xEfdCg
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #37  🌐 浏览器  69.171.234.33  🇺🇸 美国 希尔斯伯勒
+  ────────────────────────────────────────────────────────
+    时间: 05:38:22 ~ 05:49:11  (10.8 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +10:49  /mZWIs
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #38  🌐 浏览器  69.63.184.113  🇺🇸 美国 Social Circle
+  ────────────────────────────────────────────────────────
+    时间: 05:38:15 ~ 05:49:01  (10.8 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEez5tOt3SakPZBQR7GPqu34fF6w4_uhE80rsEwOCMvtqYnlWuDaGAzQ8nKndY_aem_uo4s0c8fqi-Vm10mpWUsJg
+      ⏱ +10:46  /mZWIs
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #39  🌐 浏览器  54.39.177.48  🇨🇦 加拿大 Beauharnois
+  ────────────────────────────────────────────────────────
+    时间: 05:40:02 ~ 05:50:46  (10.7 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +10:44  /mZWIs
+    浏览器: Mozilla/5.0 (compatible; YaK/1.0; http://linkfluence.com/; b
+
+  #40  📱 iOS  117.136.90.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 12:31:56 ~ 12:42:39  (10.7 分钟)
+    请求: 30 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +05:11  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #41  🌐 浏览器  173.252.105.67  🇺🇸 美国 West Jordan
+  ────────────────────────────────────────────────────────
+    时间: 05:38:32 ~ 05:49:07  (10.6 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeVkm5zU47AwrOt_iK4nHLpRRhMgozn1c2ZCtlxRCq4aGr8T2s0S8SB80q0Vk_aem_tMTdtXXMWy_JPRI4LVVKbQ
+      ⏱ +10:35  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeyMXxEQ73gj7jygT1IE0QDzjDz7eBrFf-HnesMb29wszOYeDn2q-entW6Gs4_aem_hPL2fknyYEvLtp9HNSZv5A
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #42  🌐 浏览器  173.252.87.5  🇺🇸 美国 沃思堡
+  ────────────────────────────────────────────────────────
+    时间: 05:37:45 ~ 05:48:18  (10.6 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +10:33  /mZWIs
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #43  📱 Android  108.162.245.194  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 17:55:37 ~ 18:06:09  (10.5 分钟)
+    请求: 4 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:08  /admin/db/listening_anon_log
+      ⏱ +10:27  /admin/
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #44  📱 Android  223.104.43.32  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 10:51:53 ~ 11:02:15  (10.4 分钟)
+    请求: 38 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +01:04  /proxy/audio (音频流)
+      ⏱ +01:06  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +01:07  /api/v1/stations/top100
+      ⏱ +02:05  /api/v2/me/history
+      ⏱ +02:05  /api/v1/checkin
+      ⏱ +02:46  /api/shorten
+      ⏱ +03:02  /api/v1/ai/describe
+      ⏱ +04:41  /dMHXg2
+      ⏱ +08:56  /Oos6U
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #45  🌐 浏览器  69.171.234.23  🇺🇸 美国 希尔斯伯勒
+  ────────────────────────────────────────────────────────
+    时间: 05:38:17 ~ 05:48:28  (10.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEejVVHhUQI0yUgjeEglg2Djlw8ByhTbtk4xlkJ29V8ksGlomMjEbsaBC3fbDg_aem_-VJqUp9Dqxo12RUy3wdlKg
+      ⏱ +10:11  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEe6T-vFc6mqBoJY_EjaTJR2eW-QN2kbJ2wpRjJVJsenA9ay14YoGrgDHxxH9M_aem_nKwKQ9RFNb9ZhKDPFayQbw
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #46  🌐 浏览器  69.171.234.8  🇺🇸 美国 希尔斯伯勒
+  ────────────────────────────────────────────────────────
+    时间: 05:38:23 ~ 05:48:29  (10.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +10:06  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEe0cSO7RZWfYH4xvdroPeD30lhUPD8-dv0-7xan3fl2E_q1NIo5yVqNquJ8Vc_aem_9BeLpRKGyxyT1RGadRXipg
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #47  📱 iOS  218.26.184.116  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 14:39:50 ~ 14:48:47  (8.9 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +08:57  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #48  💻 Windows  121.28.166.25  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:36:02 ~ 11:44:35  (8.6 分钟)
+    请求: 3 次
+      ⏱ +00:00  /dMHXg2
+      ⏱ +08:33  /Oos6U
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #49  🤖 扫描器  121.30.179.43  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:04:16 ~ 11:11:54  (7.6 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+      ⏱ +07:38  /Oos6U
+    浏览器: Go-http-client/2.0
+
+  #50  🌐 浏览器  69.63.184.17  🇺🇸 美国 Social Circle
+  ────────────────────────────────────────────────────────
+    时间: 05:48:18 ~ 05:55:19  (7.0 分钟)
+    请求: 3 次
+      ⏱ +00:00  /mZWIs
+      ⏱ +00:11  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeDdiG6GJuV3SNGSP0Lx8EuBz5zVhb5fWwTpARqLL8leGjJHQSb9GhCozufJI_aem_Y2MH2nXZUIPxYNUgjCiSJA
+      ⏱ +07:01  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeXMiAQzJa3FtQLxm0SSouOR_I_QNjIEdxc8587nIbVFZeWbsbV3HVqL2ODiY_aem_r1-yJLIi4KfbiWIXFf_rog
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #51  🤖 扫描器  183.201.126.83  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:04:40 ~ 11:11:39  (7.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+      ⏱ +06:59  /Oos6U
+    浏览器: Go-http-client/2.0
+
+  #52  💻 Windows  172.71.124.37  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 17:04:28 ~ 17:10:54  (6.4 分钟)
+    请求: 8 次
+      ⏱ +00:00  /admin/
+      ⏱ +00:49  /admin/users
+      ⏱ +01:10  /admin/analytics
+      ⏱ +01:17  /admin/analytics?period=30d
+      ⏱ +03:27  /admin/server
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #53  💻 Windows  124.236.100.56  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 20:54:23 ~ 21:00:11  (5.8 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +05:47  /proxy/health
+      ⏱ +05:48  /api/v1/stations/builtin
+      ⏱ +05:48  /api/v1/stations/top100
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #54  📱 Android  119.73.103.170  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 03:12:54 ~ 03:18:34  (5.7 分钟)
+    请求: 140 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:09  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 11; CPH2239 Build/RP1A.200720.01
+
+  #55  📱 Android  135.136.43.2  🇹🇼 台湾 台北市
+  ────────────────────────────────────────────────────────
+    时间: 15:40:44 ~ 15:46:06  (5.4 分钟)
+    请求: 27 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+      ⏱ +02:49  /api/v1/checkin
+      ⏱ +03:00  /api/v1/stations/builtin
+      ⏱ +03:33  /proxy/audio (音频流)
+      ⏱ +04:08  /api/v1/stations (limit=100&offset=100&language=english)
+      ⏱ +04:15  /auth/ping
+    浏览器: Mozilla/5.0 (Linux; Android 13; SM-A326B Build/TP1A.220624.0
+
+  #56  💻 Windows  173.252.82.114  🇺🇸 美国 Springfield
+  ────────────────────────────────────────────────────────
+    时间: 05:48:19 ~ 05:52:46  (4.5 分钟)
+    请求: 2 次
+      ⏱ +00:00  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeBnJ-W0C8JoqXfOkzw6eFkvldbfURKrx_7Ulm-LaAh11JCMkPJeNfgh9BjKE_aem_mHN4Qrin52jyPkGvD1hDoQ
+      ⏱ +04:27  /dOklzm
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #57  🤖 扫描器  106.38.226.40  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 10:57:27 ~ 11:00:48  (3.4 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+      ⏱ +03:21  /Oos6U
+    浏览器: Go-http-client/2.0
+
+  #58  📱 Android  172.68.22.178  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 05:28:37 ~ 05:31:46  (3.1 分钟)
+    请求: 10 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:06  /admin/
+      ⏱ +00:15  /admin/db
+      ⏱ +00:17  /admin/db/history
+      ⏱ +01:59  /admin/analytics
+      ⏱ +02:01  /admin/analytics?period=30d
+      ⏱ +02:18  /admin/analytics?period=90d
+      ⏱ +02:47  /admin/db/preferences
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #59  🍎 Mac  106.38.226.90  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 10:57:36 ~ 11:00:44  (3.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+      ⏱ +03:08  /Oos6U
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_4) AppleWebKit/
+
+  #60  💻 Windows  104.23.209.146  🇺🇸 美国 阿什本
+  ────────────────────────────────────────────────────────
+    时间: 21:27:13 ~ 21:30:07  (2.9 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #61  📱 Android  119.73.102.173  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 06:46:46 ~ 06:49:34  (2.8 分钟)
+    请求: 9 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 10; CPH1911 Build/QP1A.190711.02
+
+  #62  🤖 扫描器  36.110.214.42  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 10:57:38 ~ 10:59:06  (1.5 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Go-http-client/2.0
+
+  #63  📱 Android  172.68.22.178  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 11:38:54 ~ 11:40:20  (1.4 分钟)
+    请求: 5 次
+      ⏱ +00:00  /admin/login
+      ⏱ +01:10  /admin/users
+      ⏱ +01:16  /admin/analytics
+      ⏱ +01:26  /admin/
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #64  📱 Android  172.68.22.179  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 11:53:59 ~ 11:55:09  (1.2 分钟)
+    请求: 10 次
+      ⏱ +00:00  /admin/
+      ⏱ +00:27  /admin/db/history
+      ⏱ +00:41  /admin/db/users
+      ⏱ +00:50  /admin/db/favorites
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #65  📱 Android  172.64.192.97  🇬🇧 英国 伦敦
+  ────────────────────────────────────────────────────────
+    时间: 19:38:45 ~ 19:39:52  (1.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:07  /admin/db/listening_anon_log
+      ⏱ +00:28  /admin/
+      ⏱ +00:36  /admin/db/history
+      ⏱ +00:57  /admin/users
+      ⏱ +01:07  /admin/analytics
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #66  📱 iOS  218.26.184.116  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 08:49:42 ~ 08:50:34  (0.9 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #67  📱 iOS  220.196.160.75  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 13:34:40 ~ 13:35:22  (0.7 分钟)
+    请求: 12 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:03  /api/v1/stations/builtin
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #68  📱 Android  119.73.103.228  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 01:32:06 ~ 01:32:38  (0.5 分钟)
+    请求: 3 次
+      ⏱ +00:00  /proxy/health
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 12; CPH2127 Build/RKQ1.21111
+
+  #69  🌐 浏览器  34.72.176.129  🇺🇸 美国 康瑟尔布拉夫斯
+  ────────────────────────────────────────────────────────
+    时间: 15:33:01 ~ 15:33:30  (0.5 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #70  📱 Android  104.132.17.62  🇵🇭 菲律宾
+  ────────────────────────────────────────────────────────
+    时间: 15:39:14 ~ 15:39:43  (0.5 分钟)
+    请求: 7 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 13; SM-A326B Build/TP1A.220624.0
+
+  #71  📱 iOS  34.116.242.163  🇵🇱 波兰 华沙
+  ────────────────────────────────────────────────────────
+    时间: 15:33:50 ~ 15:34:17  (0.5 分钟)
+    请求: 6 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (iPhone13,2; U; CPU iPhone OS 14_0 like Mac OS X
+
+  #72  🌐 浏览器  180.101.245.248  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 04:59:01 ~ 04:59:25  (0.4 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:23  /proxy/health
+      ⏱ +00:24  /api/v1/stations/builtin
+      ⏱ +00:24  /api/v1/stations/top100
+      ⏱ +00:24  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: http://globalbreezeradio.com/wp-admin/install.php?step=1
+
+  #73  💻 Windows  54.38.152.15  🇫🇷 法国
+  ────────────────────────────────────────────────────────
+    时间: 06:37:04 ~ 06:37:25  (0.3 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+      ⏱ +00:09  /tv-api/api/tv/channels?limit=500
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #74  📱 Android  162.158.42.40  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 11:39:02 ~ 11:39:20  (0.3 分钟)
+    请求: 2 次
+      ⏱ +00:00  /admin/
+      ⏱ +00:18  /admin/db/history
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #75  📱 Android  172.68.22.178  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 12:16:54 ~ 12:17:10  (0.3 分钟)
+    请求: 6 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:04  /admin/
+      ⏱ +00:08  /admin/db/history
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #76  🌐 浏览器  173.252.82.26  🇺🇸 美国 Springfield
+  ────────────────────────────────────────────────────────
+    时间: 05:37:36 ~ 05:37:52  (0.3 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+      ⏱ +00:16  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeVkm5zU47AwrOt_iK4nHLpRRhMgozn1c2ZCtlxRCq4aGr8T2s0S8SB80q0Vk_aem_tMTdtXXMWy_JPRI4LVVKbQ
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #77  💻 Windows  121.28.166.24  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:38:10 ~ 11:38:25  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /Oos6U
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #78  📱 Android  162.158.42.39  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 05:29:40 ~ 05:29:53  (0.2 分钟)
+    请求: 2 次
+      ⏱ +00:00  /admin/users
+      ⏱ +00:13  /admin/analytics
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #79  🌐 浏览器  162.159.104.108  🇺🇸 美国 Dallas
+  ────────────────────────────────────────────────────────
+    时间: 05:37:35 ~ 05:37:48  (0.2 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #80  🌐 浏览器  172.71.167.75  🇺🇸 美国 Dallas
+  ────────────────────────────────────────────────────────
+    时间: 05:48:18 ~ 05:48:30  (0.2 分钟)
+    请求: 3 次
+      ⏱ +00:00  /
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #81  📱 Android  108.162.245.194  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 12:20:15 ~ 12:20:25  (0.2 分钟)
+    请求: 3 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:04  /admin/
+      ⏱ +00:10  /admin/db/history
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #82  🌐 浏览器  46.151.182.5  🇳🇱 荷兰
+  ────────────────────────────────────────────────────────
+    时间: 18:59:43 ~ 18:59:52  (0.1 分钟)
+    请求: 19 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /wordpress
+      ⏱ +00:02  /wp
+      ⏱ +00:03  /blog
+      ⏱ +00:03  /new
+      ⏱ +00:04  /old
+      ⏱ +00:04  /newsite
+      ⏱ +00:04  /test
+      ⏱ +00:05  /main
+      ⏱ +00:05  /testing
+      ⏱ +00:06  /site
+      ⏱ +00:06  /backup
+      ⏱ +00:07  /demo
+      ⏱ +00:07  /home
+      ⏱ +00:08  /tmp
+      ⏱ +00:08  /dev
+      ⏱ +00:09  /cms
+      ⏱ +00:09  /portal
+      ⏱ +00:09  /web
+    浏览器: -
+
+  #83  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 19:20:46 ~ 19:20:53  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #84  🌐 浏览器  172.70.175.35  🇺🇸 美国 阿什本
+  ────────────────────────────────────────────────────────
+    时间: 16:57:50 ~ 16:57:56  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #85  📱 Android  162.158.162.94  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 18:37:51 ~ 18:37:57  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:05  /admin/
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #86  📱 Android  119.73.103.237  巴基斯坦
+  ────────────────────────────────────────────────────────
+    时间: 03:36:32 ~ 03:36:37  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /proxy/health
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 11; CPH2421 Build/RP1A.20072
+
+  #87  🍎 Mac  47.77.227.227  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 08:26:44 ~ 08:26:49  (0.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /
+      ⏱ +00:04  /proxy/health
+      ⏱ +00:05  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 11_0_0) AppleWebKit/5
+
+  #88  🌐 浏览器  37.19.220.47  🇺🇸 美国 阿什本
+  ────────────────────────────────────────────────────────
+    时间: 16:57:56 ~ 16:58:01  (0.1 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:05  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #89  🌐 浏览器  66.249.74.74  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 15:38:25 ~ 15:38:29  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatibl
+
+  #90  📱 iOS  220.196.160.61  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:59:08 ~ 06:59:12  (0.1 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /proxy/health
+      ⏱ +00:03  /api/v1/stations/builtin
+      ⏱ +00:04  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) Apple
+
+  #91  📱 Android  162.158.42.40  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 18:11:06 ~ 18:11:10  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /admin/db/listening_anon_log
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #92  🌐 浏览器  172.69.17.59  🇺🇸 美国 芝加哥
+  ────────────────────────────────────────────────────────
+    时间: 15:32:56 ~ 15:33:00  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
+
+  #93  📱 iOS  162.158.103.189  🇵🇱 波兰 华沙
+  ────────────────────────────────────────────────────────
+    时间: 15:33:43 ~ 15:33:47  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+    浏览器: Mozilla/5.0 (iPhone13,2; U; CPU iPhone OS 14_0 like Mac OS X
+
+  #94  💻 Windows  172.71.124.21  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 17:03:54 ~ 17:03:58  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /admin/
+      ⏱ +00:04  /admin/db/history
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #95  🍎 Mac  16.148.111.65  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 19:54:53 ~ 19:54:57  (0.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:03  /api/v1/stations/builtin
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #96  🌐 浏览器  74.125.217.73  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 04:02:13 ~ 04:02:16  (0.1 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: AdsBot-Google (+http://www.google.com/adsbot.html)
+
+  #97  📱 iOS  59.83.208.104  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:59:05 ~ 06:59:08  (0.1 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:02  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=chinese)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) App
+
+  #98  📱 iOS  218.26.184.116  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 15:38:31 ~ 15:38:34  (0.1 分钟)
+    请求: 2 次
+      ⏱ +00:00  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #99  💻 Windows  35.88.94.151  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 12:10:11 ~ 12:10:14  (0.1 分钟)
+    请求: 6 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:02  /api/v1/stations/builtin
+      ⏱ +00:03  /api/v1/stations/top100
+      ⏱ +00:03  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #100  💻 Windows  52.12.98.104  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 05:37:39 ~ 05:37:41  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEex-TzbGMhgwt9vemWzsH2lQ6HBixy56gg5Jz1jbJBpzOXuTaOeYhP3-V95fw_aem_2Vra0DzvOVt5BcWE0z7Lug
+      ⏱ +00:02  /dOklzm?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeZnlLCVglCaqT7tVsBPjEawYsoSdc_-T6JvO346UHHn4HvtbB_MH6m3xLltI_aem_6nZB5s5yBUdQyHEWXG_vMQ
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #101  🤖 扫描器  121.30.179.46  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:36:44 ~ 11:36:46  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Go-http-client/2.0
+
+  #102  🍎 Mac  106.38.226.104  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:36:46 ~ 11:36:48  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_4) AppleWebKit/
+
+  #103  🌐 浏览器  66.249.74.73  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 15:38:27 ~ 15:38:29  (0.0 分钟)
+    请求: 4 次
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatibl
+
+  #104  🌐 浏览器  104.135.194.63  🇵🇭 菲律宾
+  ────────────────────────────────────────────────────────
+    时间: 15:38:45 ~ 15:38:47  (0.0 分钟)
+    请求: 8 次
+      ⏱ +00:00  /privacy/
+      ⏱ +00:00  /
+      ⏱ +00:01  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:02  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 
+
+  #105  🌐 浏览器  173.252.87.34  🇺🇸 美国 沃思堡
+  ────────────────────────────────────────────────────────
+    时间: 05:48:18 ~ 05:48:19  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /mZWIs
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #106  💻 Windows  52.12.182.123  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 05:48:29 ~ 05:48:30  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeYIqZEEW4GfQ-YwXkv57fsmI8PLObXtPfFpsM_1O1qp6kp4U1nfYf--4pJrM_aem_T9YySoi80mYuSs07kSVSQA
+      ⏱ +00:01  /mZWIs?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEe3qg8SLi-t8lmXMj2k2NXmIrCNxp14N1aajGuvGSEn0igCZWRnHUtwJ1w-0M_aem_x5jgayu1kI2TiS_LZvk6Fg
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #107  💻 Windows  104.22.42.137  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 18:09:07 ~ 18:09:08  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #108  💻 Windows  108.162.246.91  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 18:59:52 ~ 18:59:53  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #109  🌐 浏览器  173.252.95.3  🇺🇸 美国 阿尔图纳
+  ────────────────────────────────────────────────────────
+    时间: 05:52:46 ~ 05:52:47  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dOklzm
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi
+
+  #110  🌐 浏览器  180.101.245.252  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:38:46 ~ 06:38:47  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /tv-api/api/tv/channels?limit=500
+    浏览器: Mozilla/5.0 (compatible; SecurityResearch/1.0; )
+
+  #111  🤖 扫描器  106.38.226.44  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 10:57:35 ~ 10:57:36  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Go-http-client/2.0
+
+  #112  📱 Android  49.81.100.41  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 11:02:13 ~ 11:02:14  (0.0 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 10; HD1900 Build/QKQ1.190716.003
+
+  #113  📱 Android  71.131.231.117  🇨🇳 中国 北京
+  ────────────────────────────────────────────────────────
+    时间: 11:02:22 ~ 11:02:23  (0.0 分钟)
+    请求: 5 次
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:01  /api/v1/stations/builtin
+      ⏱ +00:01  /api/v1/stations/top100
+      ⏱ +00:01  /api/v1/stations (limit=100&offset=0&language=english)
+    浏览器: Mozilla/5.0 (Linux; Android 10; HD1900 Build/QKQ1.190716.003
+
+  #114  🤖 扫描器  106.38.226.201  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 12:57:45 ~ 12:57:46  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /dMHXg2
+    浏览器: Go-http-client/2.0
+
+  #115  📱 Android  108.162.245.13  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 17:55:40 ~ 17:55:41  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /admin/
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #116  🌐 浏览器  173.252.87.29  🇺🇸 美国 沃思堡
+  ────────────────────────────────────────────────────────
+    时间: 18:21:09 ~ 18:21:10  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /bX0lre
+      ⏱ +00:01  /bX0lre?fbclid=IwZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQMMjU2MjgxMDQwNTU4AAEeiVWunCeQtkdwDxfhtmsQCFv_GZN0NKv5zDPjkIcar3BqlXl2F4CBJgAvk0A_aem_36ojFLAdhQmeZOQbKIgZdA
+    浏览器: facebookexternalhit/1.1 (+http://www.facebook.com/externalhi

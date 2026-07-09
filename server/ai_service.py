@@ -34,11 +34,29 @@ NVIDIA 场景模型（可按需覆盖）:
 import json
 import os
 import re
+import time
 import logging
 from dataclasses import dataclass
 from typing import Optional
+from concurrent.futures import ThreadPoolExecutor
 
 logger = logging.getLogger("ai_service")
+
+# 从 .env 文件加载 AI 配置。
+# 原因：服务器 br-api 由 systemd 启动，实测 systemd 的 Environment= 与
+# ExecStart 内 bash export 均未注入到真正 bind 端口的进程（/proc/<pid>/environ 为空），
+# 导致 ai_service.available() 恒为 False、AI 简介永远失败。
+# 改为由 Python 直接读取 .env 文件，确保无论 systemd 环境如何都能拿到 key。
+try:
+    from dotenv import load_dotenv
+
+    for _dotenv_path in ("/home/ubuntu/.env", ".env"):
+        try:
+            load_dotenv(_dotenv_path, override=False)
+        except Exception:
+            pass
+except Exception:
+    pass
 
 
 def _robust_json_loads(t: str | None):
@@ -104,6 +122,107 @@ def _robust_json_loads(t: str | None):
     return None
 
 
+# 线程池：为模型调用提供“与 SDK 无关的硬超时”兜底，
+# 避免个别 Provider 不响应 timeout 参数时请求无限挂起（导致网关 504 → 前端“加载失败”）。
+_HARD_TIMEOUT_EXECUTOR = ThreadPoolExecutor(max_workers=8)
+
+
+# 熔断器（仅作用于 describe 实时场景）：
+# 当 AI Provider 连续失败（如 NVIDIA 免费接口 503 限流）时，短时间内直接降级为基础简介，
+# 避免每次打开浮动播放页都要干等几十秒才拿到兜底结果。
+_DESCRIBE_CB_UNTIL = 0.0   # epoch 秒；在此之前直接降级，不调用 AI
+_DESCRIBE_CB_FAILS = 0       # 连续失败计数
+
+
+def _with_hard_timeout(func, timeout: float, default=None):
+    """在线程中执行 func，超过 timeout 秒则返回 default（不等 SDK 自身的 timeout）。"""
+    fut = _HARD_TIMEOUT_EXECUTOR.submit(func)
+    try:
+        return fut.result(timeout=timeout)
+    except Exception:
+        # 超时或任何异常都视为失败，交由调用方降级
+        return default
+
+
+# 思考/推理过程常见特征词（用于识别模型“自言自语”的废话）
+_THINK_KEYWORDS = (
+    "我们", "要求", "注意", "首先", "分析", "我需要", "可以", "用户", "任务",
+    "输出格式", "根据", "思考", "推理", "让我想", "第一行", "第二行", "第三行",
+    "字幕", "格式", "例如", "比如", "如下", "好的，", "好的。", "当然，", "作为",
+    "接下来", "下面", "现在", "避免", "不要", "需要", "确保",
+)
+
+
+def _clean_describe(raw: str | None) -> str | None:
+    """清洗电台简介，剔除模型偶发输出的“思考/推理过程”。
+
+    现象：deepseek-v4-flash 等模型在 describe 场景下，偶尔会把内心独白
+    （“我们要求为XX生成简介…注意每段1-2句话…我可以用中文写…”）或
+    把格式模板带着 emoji 复读一遍（
+    “🎵 内容，🎧 音质，📡 连通。每段1-2句话…然后简介：🎵 内容：…”）
+    当作字幕/正文返回，导致前端把思考过程显示给用户。
+
+    清洗策略（简介格式固定为：字幕\\n---sep---\\n🎵内容…🎧音质…📡连通…）：
+    1. 去掉 <think>…</think> 块；
+    2. 真正的简介必以“最后一组 🎵🎧📡”开头——模型若把模板带 emoji 复读，
+       真实内容总是最后一组，故定位最后一个满足“其后同时存在 🎧 与 📡”的 🎵；
+    3. 该位置起到文末作为“正文”；
+    4. 字幕只保留“最后一个 ---sep--- 之前、且为单行短句、不含思考特征词”的内容，
+       其余（多行推理、含特征词）一律丢弃，避免把思考当字幕。
+    若完全找不到有效标记，视为整段都是思考 → 返回 None（交由上层降级）。
+    """
+    if not raw:
+        return None
+    # 1. 去掉 <think>…</think>（多行、大小写不敏感）
+    raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.S | re.I)
+    raw = raw.strip()
+    if not raw:
+        return None
+
+    emojis = "🎵🎧📡"
+    # 2. 定位“最后一组 🎵🎧📡”的起点：
+    #    遍历所有 🎵，取最后一个“其后仍存在 🎧 与 📡”的位置；找不到则退化为首个 emoji
+    last_start = -1
+    for mm in re.finditer(r"[🎵]", raw):
+        i = mm.start()
+        if "🎧" in raw[i:] and "📡" in raw[i:]:
+            last_start = i
+    if last_start < 0:
+        fm = re.search(r"[" + emojis + "]", raw)
+        if not fm:
+            return None
+        last_start = fm.start()
+
+    # 3. 正文：从定位点取到文末
+    description = raw[last_start:].strip()
+    if not description:
+        return None
+
+    # 守卫：若正文去掉 emoji 与“内容/音质/连通”标签后所剩实质内容过短，
+    # 说明模型只输出了格式骨架/思考碎片（如“🎵 内容…”）而非真实简介 → 视为思考，降级
+    body = re.sub(r"[" + emojis + "]\s*", "", description)
+    body = re.sub(r"(内容|音质|连通)[：:]\s*", "", body)
+    if len(body) < 15:
+        return None
+
+    # 4. 字幕：取最后一个 ---sep--- 之前的那个片段；若该片段只有一行、
+    #    且不含思考特征词与 emoji，则采用为字幕，否则丢弃（避免把思考当字幕）
+    segs = raw.split("---sep---")
+    subtitle = ""
+    if len(segs) >= 2:
+        head = segs[-2].strip()
+        head_lines = [ln.strip() for ln in re.split(r"[\n\r]+", head) if ln.strip()]
+        if len(head_lines) == 1:
+            ls = head_lines[0]
+            if (
+                len(ls) <= 50
+                and not any(kw in ls for kw in _THINK_KEYWORDS)
+                and not re.search(r"[" + emojis + "]", ls)
+            ):
+                subtitle = ls
+    return (subtitle + "\n---sep---\n" + description) if subtitle else ("---sep---\n" + description)
+
+
 # ============================================================
 # 内置 Provider 默认配置
 # ============================================================
@@ -128,6 +247,11 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://api.together.xyz/v1",
         "model": "google/gemma-4-31B-it",
     },
+    # GLM-4.7-Flash（智谱）：免费 + 不限量，中文友好，作为最终兜底（链尾）
+    "glm": {
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
+        "model": "glm-4.7-flash",
+    },
 }
 
 
@@ -140,6 +264,9 @@ class Provider:
     client: Optional[object] = None
     # 按场景使用的模型映射（仅 NVIDIA 等支持多模型的 Provider 使用）
     scene_models: Optional[dict[str, str]] = None
+    # 是否关闭思考（推理模型如 GLM-4.7-Flash 默认开思考，会把回答塞进
+    # reasoning_content 而 content 为空，导致 chat() 误判为空响应并跳过）
+    disable_thinking: bool = False
 
 
 class AiService:
@@ -183,14 +310,19 @@ class AiService:
     def _add_provider(self, OpenAI_cls, name: str, api_key: str, base_url: str, model: str):
         """创建并注册一个 Provider"""
         try:
-            client = OpenAI_cls(api_key=api_key, base_url=base_url)
+            # max_retries=0：关闭 OpenAI SDK 自带的退避重试。
+            # 否则 nvidia 503 会触发 SDK 内部重试（0.46s→0.9s→…），
+            # 把 describe() 等实时场景的超时预算全吃掉，导致链尾的
+            # 兜底 Provider（如 glm）永远轮不到，最终降级成拼凑文案。
+            # 我们自己的 chat() 已按 Provider 顺序做切换与重试，不需要 SDK 再重试。
+            client = OpenAI_cls(api_key=api_key, base_url=base_url, max_retries=0)
             scene_models = None
             if name == "nvidia":
                 scene_models = {
                     "search": "deepseek-ai/deepseek-v4-flash",
                     "recommend": "deepseek-ai/deepseek-v4-pro",
                     "describe": "deepseek-ai/deepseek-v4-flash",
-                    "intent": "qwen/qwen3-coder-480b-a35b-instruct",
+                    "intent": "deepseek-ai/deepseek-v4-flash",
                 }
                 # 支持通过环境变量覆盖 NVIDIA 场景模型
                 for scene in ("search", "recommend", "describe", "intent"):
@@ -198,7 +330,8 @@ class AiService:
                     if env_model:
                         scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
-                         model=model, client=client, scene_models=scene_models)
+                         model=model, client=client, scene_models=scene_models,
+                         disable_thinking=(name == "glm"))
             self.providers[name] = p
             self._ordered_names.append(name)
             model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")
@@ -219,7 +352,7 @@ class AiService:
         return list(self._ordered_names)
 
     def chat(self, messages, temperature=0.3, max_tokens=500, provider: str = "",
-             validator=None, scene: str = ""):
+             validator=None, scene: str = "", timeout: int = 45, retries: int = 1):
         """
         发送聊天请求，失败时自动切换到下一个可用 Provider
         provider 可选: 'default', 'groq', 'deepseek', 'nvidia' 等，为空则按注册顺序尝试
@@ -238,17 +371,39 @@ class AiService:
             model = p.model
             if scene and p.scene_models and scene in p.scene_models:
                 model = p.scene_models[scene]
-            # 每个 Provider 最多尝试 2 次：第一次用 max_tokens，第二次翻倍（应对 Gemini 截断）
-            for attempt in range(2):
+            # 每个 Provider 最多尝试 retries+1 次：第一次用 max_tokens，第二次翻倍（应对 Gemini 截断）。
+            # describe 等实时场景传 retries=0，避免重试把延迟翻倍。
+            for attempt in range(retries + 1):
                 tokens = max_tokens if attempt == 0 else max_tokens * 2
                 try:
-                    resp = p.client.chat.completions.create(
+                    create_kwargs = dict(
                         model=model,
                         messages=messages,
                         temperature=temperature,
                         max_tokens=tokens,
+                        timeout=timeout,
                     )
+                    # 推理/思考模型（GLM-4.7-Flash 等）默认开启思考，
+                    # 会把回答塞进 reasoning_content 而 content 为空，
+                    # 导致 chat() 误判为“空响应”而跳过该 Provider。
+                    # 关闭思考后 content 正常产出且延迟更低，适合做兜底。
+                    if p.disable_thinking:
+                        create_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+                    resp = p.client.chat.completions.create(**create_kwargs)
                     content = resp.choices[0].message.content
+                    # 空内容视为失败（某些 Provider 偶发返回空串，如 agnes），
+                    # 不能当成“成功”返回，否则调用方拿到 '' 会误判。
+                    # 这里直接跳出 attempt 循环，让外层继续尝试下一个 Provider。
+                    if not content or not content.strip():
+                        if attempt == 0:
+                            logger.warning(
+                                f"Provider [{name}] 返回空内容（model={model}），重试一次..."
+                            )
+                        else:
+                            logger.warning(
+                                f"Provider [{name}] 重试后仍返回空内容，放弃"
+                            )
+                        break
                     if not validator:
                         return content, name
                     if validator(content, name):
@@ -403,10 +558,14 @@ class AiService:
         第三行起：详细简介（涵盖内容特色、音频质量、连通性三个方面）
         返回完整文本或 None
         """
+        global _DESCRIBE_CB_UNTIL, _DESCRIBE_CB_FAILS
+        # 熔断：Provider 连续失败期间直接降级，避免每次打开浮动页都干等几十秒
+        if time.time() < _DESCRIBE_CB_UNTIL:
+            return None
         if not self.available():
             return None
         if lang == "en":
-            system_prompt = "You are a radio editor."
+            system_prompt = "You are a radio editor. Output only the final result, never output any thinking, analysis, reasoning, or explanation process."
             user_prompt = f"""Describe this radio station:
 
 {station_info}
@@ -424,9 +583,9 @@ Format as three short paragraphs with emojis:
 🎧 Quality: ...
 📡 Connectivity: ...
 
-Keep each paragraph 1-2 sentences. Do not add any other text."""
+Keep each paragraph 1-2 sentences. Do not add any other text. Do not output any thinking, analysis, or reasoning process."""
         else:
-            system_prompt = "你是一个电台编辑。"
+            system_prompt = "你是一个电台编辑。只输出最终结果，绝对不要输出任何思考、分析或推理过程。"
             user_prompt = f"""为以下电台生成简介和字幕：
 
 {station_info}
@@ -444,12 +603,25 @@ Keep each paragraph 1-2 sentences. Do not add any other text."""
 🎧 音质：...
 📡 连通：...
 
-每段 1-2 句话。不要添加其他文字。"""
-        content, _ = self.chat([
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ], temperature=0.5, max_tokens=300, provider=provider, scene="describe")
-        return content
+每段 1-2 句话。不要添加其他文字，也不要输出任何思考、分析或推理过程。"""
+        content, _ = _with_hard_timeout(
+            lambda: self.chat([
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ], temperature=0.5, max_tokens=300, provider=provider, scene="describe", timeout=15, retries=0),
+            timeout=35,
+            default=(None, ""),
+        )
+        result = _clean_describe(content)
+        # 更新熔断状态：成功则清零，失败达到阈值则进入冷却
+        if result:
+            _DESCRIBE_CB_FAILS = 0
+            _DESCRIBE_CB_UNTIL = 0.0
+        else:
+            _DESCRIBE_CB_FAILS += 1
+            if _DESCRIBE_CB_FAILS >= 2:
+                _DESCRIBE_CB_UNTIL = time.time() + 120  # 2 分钟内直接降级
+        return result
 
 
 

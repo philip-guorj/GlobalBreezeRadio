@@ -31,10 +31,16 @@ BJ = timezone(timedelta(hours=8))
 RENDER_URL = "https://radio-proxy-oozf.onrender.com"
 RENDER_TIMEOUT = 35  # Render 免费版 15 分钟休眠，冷启动需要时间
 
-# AI 配置（从环境变量读取，crontab 需在 crontab 文件或 .env 中设置）
-AI_API_KEY = os.getenv("BR_AI_API_KEY", "")
-AI_BASE_URL = os.getenv("BR_AI_BASE_URL", "https://api.groq.com/openai/v1")
-AI_MODEL = os.getenv("BR_AI_MODEL", "gemma2-9b-it")
+# AI 多 Provider 配置（crontab 需在 crontab 文件或 .env 中设置环境变量）
+AI_PROVIDER_CONFIGS = [
+    # (显示名, API_KEY环境变量, 默认BaseURL, 模型环境变量, 默认模型)
+    ("Agnes",  "BR_AI_AGNES_API_KEY",    "https://apihub.agnes-ai.com/v1",      "BR_AI_AGNES_MODEL",     "agnes-2.0-flash"),
+    ("NVIDIA", "BR_AI_NVIDIA_API_KEY",   "https://integrate.api.nvidia.com/v1", "BR_AI_NVIDIA_MODEL",    "deepseek-ai/deepseek-v4-flash"),
+    ("Groq",   "BR_AI_GROQ_API_KEY",     "https://api.groq.com/openai/v1",      "BR_AI_GROQ_MODEL",      "gemma2-9b-it"),
+    ("Google", "BR_AI_GOOGLE_API_KEY",   "https://generativelanguage.googleapis.com/v1beta/openai/", "BR_AI_GOOGLE_MODEL", "gemini-3.5-flash"),
+    ("Together","BR_AI_TOGETHERAI_API_KEY","https://api.together.xyz/v1",        "BR_AI_TOGETHERAI_MODEL","google/gemma-4-31B-it"),
+    ("GLM",    "BR_AI_GLM_API_KEY",       "https://open.bigmodel.cn/api/paas/v4", "BR_AI_GLM_MODEL",       "glm-4.7-flash"),
+]
 
 CHECK_TIMEOUT = 10
 
@@ -112,20 +118,18 @@ def check_memory():
 
 # ============ 专项检测 ============
 
-def check_ai():
-    """检测 AI API 真实连通性"""
-    if not AI_API_KEY:
-        return True, "未配置（跳过）"
+def _check_one_provider(api_key, base_url, model):
+    """检测单个 AI Provider 连通性"""
     try:
         req = urllib.request.Request(
-            f"{AI_BASE_URL}/chat/completions",
+            f"{base_url}/chat/completions",
             data=json.dumps({
-                "model": AI_MODEL,
+                "model": model,
                 "messages": [{"role": "user", "content": "ping"}],
                 "max_tokens": 1,
             }).encode(),
             headers={
-                "Authorization": f"Bearer {AI_API_KEY}",
+                "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             },
             method="POST",
@@ -133,18 +137,85 @@ def check_ai():
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read())
             if "choices" in data and len(data["choices"]) > 0:
-                return True, f"✅ {AI_MODEL}"
-            return False, "无 choices"
+                return True, "ok"
+            return False, "no choices"
     except urllib.error.HTTPError as e:
         return False, f"HTTP {e.code}"
     except Exception as e:
-        return False, str(e)[:60]
+        return False, str(e)[:40]
+
+
+def check_ai():
+    """
+    检测所有已配置的 AI Provider 连通性
+    返回 (overall_ok, details_str)
+    """
+    results = []
+    any_ok = False
+
+    # 检测 named providers
+    for name, key_var, default_url, model_var, default_model in AI_PROVIDER_CONFIGS:
+        api_key = os.getenv(key_var, "")
+        if not api_key:
+            continue
+        base_url = os.getenv(f"BR_AI_{name.upper()}_BASE_URL", "") or default_url
+        model = os.getenv(model_var, "") or default_model
+
+        ok, st = _check_one_provider(api_key, base_url, model)
+        if ok:
+            any_ok = True
+        results.append((name, ok, model, st))
+
+        # NVIDIA 额外检测意图场景模型
+        if name == "NVIDIA" and ok:
+            intent_model = os.getenv("BR_AI_NVIDIA_INTENT_MODEL", "deepseek-ai/deepseek-v4-flash")
+            if intent_model != model:
+                ok2, st2 = _check_one_provider(api_key, base_url, intent_model)
+                results.append(("NVIDIA-intent", ok2, intent_model, st2))
+
+    # 兜底：无 named provider 时，尝试旧版 BR_AI_API_KEY
+    if not any(os.getenv(k, "") for _, k, _, _, _ in AI_PROVIDER_CONFIGS):
+        old_key = os.getenv("BR_AI_API_KEY", "")
+        if old_key:
+            base_url = os.getenv("BR_AI_BASE_URL", "https://api.groq.com/openai/v1")
+            model = os.getenv("BR_AI_MODEL", "gemma2-9b-it")
+            ok, st = _check_one_provider(old_key, base_url, model)
+            if ok:
+                any_ok = True
+            results.append(("默认", ok, model, st))
+
+    # 构建显示字符串
+    parts = []
+    for name, ok, model, st in results:
+        icon = "✅" if ok else "❌"
+        parts.append(f"{icon}{name}({model}):{st}")
+    details = " | ".join(parts) if parts else "未配置"
+    return any_ok, details
 
 
 def check_render_proxy():
     """检测 Render 远程代理连通性"""
     ok, out = check_url(f"{RENDER_URL}/health", timeout=RENDER_TIMEOUT)
     return ok, out
+
+
+def check_vpn():
+    """检测 VPN (ShadowSocks) 服务状态"""
+    # 检查 ss-server 进程
+    ok, out = run_cmd(["pgrep", "-f", "ss-server"], 5)
+    process_ok = ok
+    # 检查端口 40663
+    ok, out = run_cmd(["ss", "-tlnp"], 5)
+    port_ok = "40663" in out
+    # 组合结果
+    if process_ok and port_ok:
+        return True, "ss-server running, port 40663 open"
+    detail = []
+    if not process_ok:
+        detail.append("ss-server process not found")
+    if not port_ok:
+        detail.append("port 40663 not listening")
+    return False, "; ".join(detail)
 
 
 def check_proxy_function():
@@ -175,9 +246,10 @@ def auto_fix(service_name, systemd_name):
     time.sleep(3)
     # 按服务类型分别验证
     verifiers = {
-        "br-api":   lambda: check_url("http://127.0.0.1:8100/health")[0],
-        "br-proxy": lambda: check_url("http://127.0.0.1:3000/health")[0],
-        "nginx":    lambda: check_nginx()[0],
+        "br-api":          lambda: check_url("http://127.0.0.1:8100/health")[0],
+        "br-proxy":        lambda: check_url("http://127.0.0.1:3000/health")[0],
+        "nginx":           lambda: check_nginx()[0],
+        "shadowsocks-libev": lambda: check_vpn()[0],
     }
     verify = verifiers.get(systemd_name)
     if verify and verify():
@@ -447,11 +519,18 @@ def main():
     checks.append(("PostgreSQL", ok, "running" if ok else "not found"))
     print(f"  {'✅' if ok else '❌'} PostgreSQL: {'running' if ok else 'not found'}")
 
-    # AI API
+    # AI API — 检测所有已配置的 Provider
+    ai_configured = any(os.getenv(k, "") for _, k, _, _, _ in AI_PROVIDER_CONFIGS) \
+                    or bool(os.getenv("BR_AI_API_KEY", ""))
     ai_ok, ai_st = check_ai()
     checks.append(("AI API", ai_ok, ai_st))
-    ai_icon = "✅" if ai_ok else ("⚠️" if not AI_API_KEY else "❌")
+    ai_icon = "✅" if ai_ok else ("⏭️" if not ai_configured else "❌")
     print(f"  {ai_icon} AI: {ai_st}")
+
+    # VPN (ShadowSocks)
+    vpn_ok, vpn_st = check_vpn()
+    checks.append(("VPN (ShadowSocks)", vpn_ok, vpn_st))
+    print(f"  {'✅' if vpn_ok else '❌'} VPN: {vpn_st}")
 
     # 磁盘 & 内存
     disk_pct = check_disk()
@@ -497,10 +576,11 @@ def main():
     fixed_items = []
     # 修复映射：检测项名 → systemd 服务名
     repair_map = {
-        "br-api (8100)":  "br-api",
-        "Nginx (443)":    "nginx",
-        "本地代理 (3000)": "br-proxy",
-        "代理转发功能":    "br-proxy",
+        "br-api (8100)":    "br-api",
+        "Nginx (443)":      "nginx",
+        "本地代理 (3000)":   "br-proxy",
+        "代理转发功能":      "br-proxy",
+        "VPN (ShadowSocks)": "shadowsocks-libev",
     }
     for f_name in failed_items[:]:
         sd_name = repair_map.get(f_name)
@@ -543,7 +623,7 @@ def main():
     for n, ok, s in checks:
         if n.startswith("Render"):
             icon = "✅" if ok else "⏳"
-        elif n == "AI API" and not ok and not AI_API_KEY:
+        elif n == "AI API" and not ok and not ai_configured:
             icon = "⏭️"
         elif n == "AI API" and not ok:
             icon = "⚠️"
@@ -640,6 +720,20 @@ def main():
     print(f"邮件: {'已发送' if should_send else '已跳过'}")
     print(f"下次: 整点 (crontab)")
     print()
+
+    # ====== 7. 生成收听排行 TOP 10 ======
+    try:
+        ranking_script = "/var/www/breezeradio/server/generate_ranking.py"
+        if os.path.exists(ranking_script):
+            ok, out = run_cmd([sys.executable, ranking_script], 120)
+            if ok:
+                print(f"  📊 排行已更新")
+            else:
+                print(f"  ⚠️ 排行生成异常: {out[:60]}")
+        else:
+            print(f"  ⚠️ 排行脚本不存在: {ranking_script}")
+    except Exception as e:
+        print(f"  ⚠️ 排行生成异常: {e}")
 
     return 0 if not failed_items else 1
 

@@ -82,6 +82,56 @@
         // 3. 同步收藏夹
         buildSyncSection(list, _t);
 
+        // 3.2. 定时关闭（入口移入设置面板）
+        (function() {
+            var timerItem = document.createElement('div');
+            timerItem.className = 'settings-item';
+            timerItem.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';
+
+            var left = document.createElement('div');
+            left.className = 'settings-item-left';
+
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'settings-item-icon';
+            iconSpan.textContent = '\u23F1';
+
+            var textGroup = document.createElement('div');
+            textGroup.className = 'settings-item-text';
+
+            var labelSpan = document.createElement('div');
+            labelSpan.className = 'settings-item-label';
+            labelSpan.textContent = _t('settingsTimer');
+
+            var descSpan = document.createElement('div');
+            descSpan.className = 'settings-item-desc';
+            descSpan.textContent = _t('settingsTimerDesc');
+
+            textGroup.appendChild(labelSpan);
+            textGroup.appendChild(descSpan);
+            left.appendChild(iconSpan);
+            left.appendChild(textGroup);
+            timerItem.appendChild(left);
+
+            var statusSpan = document.createElement('span');
+            statusSpan.id = 'settingsTimerStatus';
+            statusSpan.style.cssText = 'color:#ff6b35;font-size:13px;flex-shrink:0;margin-right:6px;font-weight:600;';
+            statusSpan.textContent = '';
+            timerItem.appendChild(statusSpan);
+
+            var arrow = document.createElement('span');
+            arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+            arrow.textContent = '\u203A';
+            timerItem.appendChild(arrow);
+
+            timerItem.onclick = function() {
+                if (typeof window.handleTimerBtnClick === 'function') window.handleTimerBtnClick();
+                updateTimerButtonDisplay();
+            };
+
+            list.appendChild(timerItem);
+            updateTimerButtonDisplay();
+        });
+
         // 3.5. 视图切换（放在收藏同步下方）
         (function() {
             var viewModeKey = 'radioViewMode';
@@ -196,8 +246,137 @@
         list.appendChild(buildToggleItem(_t, 'settingsAutoPlay', '▶️', 'settingsAutoPlayDesc',
             'radioAutoPlay', true, null));
 
-        // 7. 使用帮助（展开式）
-        buildHelpSection(list, _t);
+        // 7. 缓存管理（移到设置面板）
+        (function() {
+            var cacheItem = document.createElement('div');
+            cacheItem.className = 'settings-item';
+            cacheItem.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';
+            cacheItem.onclick = function() {
+                window.closeSettings();
+                setTimeout(function() {
+                    if (typeof window.showCacheManager === 'function') window.showCacheManager();
+                }, 200);
+            };
+
+            var left = document.createElement('div');
+            left.className = 'settings-item-left';
+
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'settings-item-icon';
+            iconSpan.textContent = '⬇️';
+
+            var textGroup = document.createElement('div');
+            textGroup.className = 'settings-item-text';
+
+            var labelSpan = document.createElement('div');
+            labelSpan.className = 'settings-item-label';
+            labelSpan.textContent = _t('cacheManager') || '缓存管理';
+
+            var descSpan = document.createElement('div');
+            descSpan.className = 'settings-item-desc';
+            descSpan.textContent = _t('cacheManagerSub') ? _t('cacheManagerSub').replace('{0}', '') : '管理已下载的电台音频';
+
+            textGroup.appendChild(labelSpan);
+            textGroup.appendChild(descSpan);
+            left.appendChild(iconSpan);
+            left.appendChild(textGroup);
+            cacheItem.appendChild(left);
+
+            var arrow = document.createElement('span');
+            arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+            arrow.textContent = '\u203A';
+            cacheItem.appendChild(arrow);
+
+            list.appendChild(cacheItem);
+        })();
+
+        // 5.5. 检查更新（放在缓存和下载之间）
+        (function() {
+            var checkItem = document.createElement('div');
+            checkItem.className = 'settings-item';
+            checkItem.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';
+
+            var left = document.createElement('div');
+            left.className = 'settings-item-left';
+
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'settings-item-icon';
+            iconSpan.textContent = '🔄';
+
+            var textGroup = document.createElement('div');
+            textGroup.className = 'settings-item-text';
+
+            var labelSpan = document.createElement('div');
+            labelSpan.className = 'settings-item-label';
+            labelSpan.textContent = _t('settingsCheckUpdate');
+
+            var descSpan = document.createElement('div');
+            descSpan.className = 'settings-item-desc';
+            // 显示当前版本号
+            var _metaVer = document.querySelector('meta[name="version"]');
+            var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
+            descSpan.id = 'settingsCheckUpdateDesc';
+            descSpan.textContent = _t('settingsCheckUpdateDesc') + ' (' + (_t('aboutVersion') || 'v{0}').replace('{0}', _curVer) + ')';
+
+            textGroup.appendChild(labelSpan);
+            textGroup.appendChild(descSpan);
+            left.appendChild(iconSpan);
+            left.appendChild(textGroup);
+            checkItem.appendChild(left);
+
+            var rightSpan = document.createElement('span');
+            rightSpan.id = 'settingsCheckUpdateStatus';
+            rightSpan.style.cssText = 'color:#64748b;font-size:13px;flex-shrink:0;margin-right:4px;';
+            rightSpan.textContent = '';
+            checkItem.appendChild(rightSpan);
+
+            var arrow = document.createElement('span');
+            arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+            arrow.textContent = '\u203A';
+            checkItem.appendChild(arrow);
+
+            var checking = false;
+            checkItem.onclick = function() {
+                if (checking) return;
+                checking = true;
+                var statusEl = document.getElementById('settingsCheckUpdateStatus');
+                var descEl = document.getElementById('settingsCheckUpdateDesc');
+                if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateChecking'); statusEl.style.color = '#60a5fa'; }
+                if (descEl) descEl.style.opacity = '0.5';
+
+                window.checkForAppUpdate().then(function(result) {
+                    checking = false;
+                    if (descEl) descEl.style.opacity = '';
+                    if (result.error) {
+                        if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateError'); statusEl.style.color = '#ef4444'; }
+                        return;
+                    }
+                    if (result.hasUpdate) {
+                        if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateAvailable').replace('{0}', result.data.versionName); statusEl.style.color = '#22c55e'; }
+                        // 更新下载按钮的版本提示
+                        window._appUpdate = result.data;
+                        var dlDesc = document.getElementById('settingsDownloadApkDesc');
+                        if (dlDesc) {
+                            var _metaVer = document.querySelector('meta[name="version"]');
+                            var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
+                            dlDesc.textContent = '\u2728 ' + (_t('aboutVersion') || 'Version {0}').replace('{0}', _curVer) + ' \u2192 v' + result.data.versionName;
+                        }
+                        // 更新下载按钮的链接
+                        var dlBtn = document.querySelector('a[download]');
+                        if (dlBtn && result.data.apkUrl) dlBtn.href = result.data.apkUrl;
+                    } else {
+                        if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateUpToDate'); statusEl.style.color = '#22c55e'; }
+                    }
+                }).catch(function() {
+                    checking = false;
+                    if (descEl) descEl.style.opacity = '';
+                    var statusEl = document.getElementById('settingsCheckUpdateStatus');
+                    if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateError'); statusEl.style.color = '#ef4444'; }
+                });
+            };
+
+            list.appendChild(checkItem);
+        })();
 
         // 6. 下载安卓 App（直接下载）
         list.appendChild(buildDownloadApkItem(_t));
@@ -239,7 +418,10 @@
         // 6.6. 连接测试（放在电台登记和关于之间）
         buildConnectionTestItem(list, _t);
 
-        // 7. 关于（展开式）
+        // 7. 使用帮助（展开式）
+        buildHelpSection(list, _t);
+
+        // 8. 关于（展开式）
         buildAboutSection(list, _t);
 
         panel.appendChild(closeBtn);
@@ -482,6 +664,32 @@
         };
     }
 
+    // ============ APP 更新检查 ============
+
+    /**
+     * 手动检查 APP 更新（对比 app-version.json），并更新 window._appUpdate
+     * 返回 Promise<{hasUpdate: boolean, data: object|null}>
+     */
+    window.checkForAppUpdate = function() {
+        var _vcMeta = document.querySelector('meta[name="app-version-code"]');
+        var _localCode = _vcMeta ? parseInt(_vcMeta.getAttribute('content'), 10) || 0 : 0;
+        if (!_localCode) {
+            return Promise.resolve({ hasUpdate: false, data: null });
+        }
+        return fetch('/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(data) {
+                if (data && data.versionCode && data.versionCode > _localCode) {
+                    window._appUpdate = data;
+                    return { hasUpdate: true, data: data };
+                }
+                return { hasUpdate: false, data: null };
+            })
+            .catch(function() {
+                return { hasUpdate: false, data: null, error: true };
+            });
+    };
+
     /**
      * 构建"下载安卓 App"选项行
      */
@@ -489,7 +697,7 @@
         var item = document.createElement('a');
         item.className = 'settings-item';
         item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
-        item.href = '\u5bf0\u5b87\u542c\u98ce.apk';
+        item.href = (window._appUpdate && window._appUpdate.apkUrl) || '/\u5bf0\u5b87\u542c\u98ce.apk';
         item.download = '';
 
         var left = document.createElement('div');
@@ -503,9 +711,20 @@
         labelSpan.textContent = _t('aboutDownloadApk');
         labelSpan.style.color = '#22c55e';
 
+        var update = window._appUpdate;
+        var descText;
+        if (update && update.versionName) {
+            var _metaVer = document.querySelector('meta[name="version"]');
+            var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
+            descText = '\u2728 ' + (_t('aboutVersion') || 'Version {0}').replace('{0}', _curVer) + ' \u2192 v' + update.versionName;
+        } else {
+            descText = _t('settingsApkDesc');
+        }
+
         var descSpan = document.createElement('div');
         descSpan.className = 'settings-item-desc';
-        descSpan.textContent = _t('settingsApkDesc');
+        descSpan.id = 'settingsDownloadApkDesc';
+        descSpan.textContent = descText;
 
         textGroup.appendChild(labelSpan);
         textGroup.appendChild(descSpan);
@@ -1496,34 +1715,34 @@
     };
 
     /**
-     * 更新底部按钮的倒计时显示
+     * 更新倒计时显示（浮动徽标 + 设置面板状态）
      */
     function updateTimerButtonDisplay() {
-        var btn = document.getElementById('bottomTimerBtn');
-        var timerDisplay = document.getElementById('timerDisplay');
-        var t = window.t || function(k) { return k; };
+        var badge = document.getElementById('timerBadge');
+        var badgeTime = document.getElementById('timerBadgeTime');
+        var statusEl = document.getElementById('settingsTimerStatus');
+        var isZh = document.documentElement.lang === 'zh-CN';
         
         if (timerRemaining <= 0) {
-            // 恢复按钮title - 根据语言显示
-            if (btn) btn.title = t('settingsTimer') || '定时';
-            // 隐藏顶部倒计时显示
-            if (timerDisplay) timerDisplay.style.display = 'none';
+            if (badge) badge.classList.add('hidden');
+            if (statusEl) statusEl.textContent = '';
             return;
         }
         
         var seconds = Math.ceil(timerRemaining / 1000);
         var minutes = Math.floor(seconds / 60);
         var secs = seconds % 60;
+        var timeStr = minutes + ':' + (secs < 10 ? '0' : '') + secs;
+        var suffix = isZh ? ' 后停止' : ' to stop';
         
-        // 格式: mm:ss后停止 / mm:ss to stop
-        var isZh = document.documentElement.lang === 'zh-CN';
-        var display = minutes + ':' + (secs < 10 ? '0' : '') + secs + (isZh ? '后停止' : ' to stop');
-        
-        // 只更新顶部显示，底部按钮保持"定时"/"Timer"文字
-        if (timerDisplay) {
-            timerDisplay.textContent = display;
-            timerDisplay.style.display = 'block';
+        // 浮动徽标
+        if (badge) {
+            if (badgeTime) badgeTime.textContent = timeStr;
+            badge.classList.remove('hidden');
+            badge.title = (window.t ? window.t('settingsTimer') : '定时') + ': ' + timeStr + suffix;
         }
+        // 设置面板状态
+        if (statusEl) statusEl.textContent = timeStr + suffix;
     }
 
     /**
@@ -1536,12 +1755,7 @@
         }
         timerRemaining = 0;
         timerSelectedDuration = 0;
-        
-        // 恢复按钮title和隐藏顶部显示
-        var btn = document.getElementById('bottomTimerBtn');
-        if (btn) btn.title = '定时';
-        var timerDisplay = document.getElementById('timerDisplay');
-        if (timerDisplay) timerDisplay.style.display = 'none';
+        updateTimerButtonDisplay();
     };
 
     /**
@@ -1555,13 +1769,8 @@
             window.showToast(t('timerTriggered') || '定时关闭已触发，播放已停止', 'info', 4000);
         }
         
-        // 恢复按钮title
-        var btn = document.getElementById('bottomTimerBtn');
-        if (btn) btn.title = t('settingsTimer') || '定时';
-        
-        // 隐藏顶部倒计时显示
-        var timerDisplay = document.getElementById('timerDisplay');
-        if (timerDisplay) timerDisplay.style.display = 'none';
+        // 隐藏浮动徽标与状态
+        updateTimerButtonDisplay();
 
         // 停止播放
         if (typeof window.stopPlayback === 'function') {

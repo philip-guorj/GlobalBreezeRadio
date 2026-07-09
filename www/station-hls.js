@@ -79,13 +79,19 @@ window._createHlsProxyLoader = _createHlsProxyLoader;
 
 async function _loadHlsViaProxy(m3u8Url, audioEl) {
     var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+    var _isMobile = /Mobi|Android/i.test(navigator.userAgent);
     var hls = new Hls({
         loader: _createHlsProxyLoader(pb),
         maxRetry: 6,
         retryDelay: 1000,
         maxRetryDelay: 15000,
         enableWorker: true,
-        lowLatencyMode: false,
+        lowLatencyMode: true,          // B4：直播低延迟
+        capLevelToPlayerSize: true,    // B4：按播放器尺寸限制清晰度，省带宽
+        maxBufferLength: 30,           // B4：最大缓冲 30s
+        maxMaxBufferLength: 60,
+        backBufferLength: 30,          // B4：直播清理旧分片，省内存
+        startLevel: _isMobile ? 0 : -1,// B4：移动端起播最低码率，降首屏
         manifestLoadingTimeOut: 10000,
         levelLoadingTimeOut: 10000,
         fragLoadingTimeOut: 5000,
@@ -168,12 +174,18 @@ async function initHlsPlayback(audio, url, station, index) {
     }
 
     // 直连 HLS.js
+    var _isMobile = /Mobi|Android/i.test(navigator.userAgent);
     const hls = new Hls({
         maxRetry: 6,
         retryDelay: 1000,
         maxRetryDelay: 15000,
         enableWorker: true,
-        lowLatencyMode: false,
+        lowLatencyMode: true,          // B4：直播低延迟
+        capLevelToPlayerSize: true,    // B4：按播放器尺寸限制清晰度，省带宽
+        maxBufferLength: 30,           // B4：最大缓冲 30s
+        maxMaxBufferLength: 60,
+        backBufferLength: 30,          // B4：直播清理旧分片，省内存
+        startLevel: _isMobile ? 0 : -1,// B4：移动端起播最低码率，降首屏
         manifestLoadingTimeOut: 10000,
         levelLoadingTimeOut: 10000,
         fragLoadingTimeOut: 5000,

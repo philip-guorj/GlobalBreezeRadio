@@ -12,9 +12,11 @@ import platform
 import secrets
 import socket
 import subprocess
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import httpx
 import psycopg2
 import psycopg2.extras
 from fastapi import FastAPI, Form, Request
@@ -57,19 +59,19 @@ TABLE_CONFIG = {
         "title": "📜 收听记录",
         "pk": "id",
         "table": "user_history",
-        "list_cols": ["id", "user_id", "station_id", "played_at", "duration", "source"],
+        "list_cols": ["id", "user_id", "station_id", "ip_address", "played_at", "duration", "source"],
         "edit_cols": ["duration", "source"],
-        "readonly_cols": ["id", "played_at", "user_id", "station_id"],
+        "readonly_cols": ["id", "played_at", "user_id", "station_id", "ip_address"],
         "search_cols": [],
         "display": "收听记录",
         "count_sql": "SELECT COUNT(*) FROM user_history",
         "join_list": """SELECT uh.id, uh.user_id, u.email as user_email, uh.station_id,
-          s.name as station_name, uh.played_at, uh.duration, uh.source
+          s.name as station_name, uh.ip_address, uh.played_at, uh.duration, uh.source
           FROM user_history uh
           LEFT JOIN users u ON u.id=uh.user_id
           LEFT JOIN stations s ON s.id=uh.station_id
           ORDER BY uh.id DESC""",
-        "list_display_cols": ["id", "user_email", "station_name", "played_at", "duration", "source"],
+        "list_display_cols": ["id", "user_email", "station_name", "ip_address", "ip_region", "played_at", "duration", "source"],
     },
     "favorites": {
         "title": "⭐ 收藏",
@@ -99,6 +101,32 @@ TABLE_CONFIG = {
         "search_cols": ["user_email"],
         "display": "用户偏好",
         "count_sql": "SELECT COUNT(*) FROM user_preferences",
+    },
+    "listening_anon_log": {
+        "title": "🎧 匿名收听",
+        "pk": "id",
+        "list_cols": ["id", "ip_address", "station_id", "played_at", "duration", "source"],
+        "edit_cols": [],
+        "readonly_cols": ["id", "ip_address", "station_id", "duration", "source", "played_at"],
+        "search_cols": ["ip_address", "source"],
+        "display": "匿名收听",
+        "count_sql": "SELECT COUNT(*) FROM listening_anon_log",
+        "join_list": """SELECT lal.id, lal.ip_address, lal.station_id,
+          s.name as station_name, lal.played_at, lal.duration, lal.source
+          FROM listening_anon_log lal
+          LEFT JOIN stations s ON s.id=lal.station_id
+          ORDER BY lal.id DESC""",
+        "list_display_cols": ["id", "ip_address", "ip_region", "station_name", "played_at", "duration", "source"],
+    },
+    "station_share_log": {
+        "title": "🔗 分享记录",
+        "pk": "id",
+        "list_cols": ["id", "ip_address", "user_id", "station_uuid", "shared_at"],
+        "edit_cols": [],
+        "readonly_cols": ["id", "ip_address", "user_id", "station_uuid", "short_code", "shared_at"],
+        "search_cols": ["ip_address", "station_uuid"],
+        "display": "分享记录",
+        "count_sql": "SELECT COUNT(*) FROM station_share_log",
     },
 }
 
@@ -136,6 +164,44 @@ def pct_color(n):
 
 _env.filters["fmt_bytes"] = fmt_bytes
 _env.filters["pct_color"] = pct_color
+
+# ========== IP 地理查询 ==========
+_ip_region_cache: dict[str, tuple[str, float]] = {}
+_IP_CACHE_TTL = 3600  # 1 小时缓存
+
+def lookup_ip_region(ip: str) -> str:
+    """根据 IP 查询地理位置（国家+地区+城市），返回如 '中国 广东省 深圳市'，失败返回空字符串"""
+    if not ip or ip.startswith(("127.", "10.", "172.16.", "192.168.", "::1", "0.")):
+        return ""
+    now = time.time()
+    if ip in _ip_region_cache:
+        region, ts = _ip_region_cache[ip]
+        if now - ts < _IP_CACHE_TTL:
+            return region
+    try:
+        resp = httpx.get(f"http://ip-api.com/json/{ip}?lang=zh-CN", timeout=3.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get("status") == "success":
+                parts = [p for p in [data.get("country", ""), data.get("regionName", ""), data.get("city", "")] if p]
+                region = " ".join(parts)
+                _ip_region_cache[ip] = (region, now)
+                return region
+    except Exception:
+        pass
+    _ip_region_cache[ip] = ("", now)
+    return ""
+
+
+def enrich_ip_regions(rows: list) -> None:
+    """批量富化行中的 ip_address 字段，添加 ip_region"""
+    for row in rows:
+        ip = row.get("ip_address", "") or ""
+        if ip:
+            row["ip_region"] = lookup_ip_region(ip)
+        else:
+            row["ip_region"] = ""
+
 
 # ========== 会话 ==========
 SESSION_SECRET = os.getenv("BR_ADMIN_SECRET", "br-admin-secret-2026-change-me")
@@ -220,6 +286,8 @@ def get_db_stats() -> dict:
             cur.execute("SELECT COUNT(*) FROM users"); d["user_count"] = cur.fetchone()[0]
             cur.execute("SELECT COUNT(*) FROM stations"); d["station_count"] = cur.fetchone()[0]
             cur.execute("SELECT COUNT(*) FROM user_history"); d["history_count"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM listening_anon_log"); d["anon_history_count"] = cur.fetchone()[0]
+            d["total_history_count"] = d["history_count"] + d["anon_history_count"]
             cur.execute("SELECT COUNT(*) FROM user_favorites"); d["fav_count"] = cur.fetchone()[0]
             cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_history WHERE played_at > NOW() - INTERVAL '7 days'"); d["active_users_7d"] = cur.fetchone()[0]
             cur.execute("SELECT pg_database_size('radiobreeze')"); d["db_size"] = cur.fetchone()[0]
@@ -280,6 +348,41 @@ def get_analytics(period="7d"):
         data["hourly_dist"] = cur.fetchall()
         cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT user_id) as unique_users, COUNT(DISTINCT station_id) as unique_stations FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}'")
         data["summary"] = cur.fetchone()
+        # 匿名收听数据
+        cur.execute(f"SELECT DATE(played_at) as day, COUNT(*) as listens, COUNT(DISTINCT ip_address) as anon_users FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        data["anon_daily_listens"] = cur.fetchall()
+        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at)::int as hour, COUNT(*) as listens FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
+        data["anon_hourly_dist"] = cur.fetchall()
+        cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT ip_address) as unique_ips, COUNT(DISTINCT station_id) as unique_stations FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}'")
+        data["anon_summary"] = cur.fetchone()
+        # 匿名热门电台 Top 10
+        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.played_at > NOW() - INTERVAL '{interval}' GROUP BY s.id,s.name,s.country ORDER BY listens DESC LIMIT 10")
+        data["anon_top_stations"] = cur.fetchall()
+
+        # ============ 收听时长统计 ============
+        # 登录用户时长汇总
+        cur.execute(f"SELECT COALESCE(SUM(duration), 0) as total_seconds, COALESCE(AVG(duration), 0)::int as avg_seconds, COUNT(*) as listen_count FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}'")
+        data["duration_summary"] = cur.fetchone()
+
+        # 匿名用户时长汇总
+        cur.execute(f"SELECT COALESCE(SUM(duration), 0) as total_seconds, COALESCE(AVG(duration), 0)::int as avg_seconds, COUNT(*) as listen_count FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}'")
+        data["anon_duration_summary"] = cur.fetchone()
+
+        # 每日时长趋势（登录）
+        cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        data["daily_duration"] = cur.fetchall()
+
+        # 每日时长趋势（匿名）
+        cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        data["anon_daily_duration"] = cur.fetchall()
+
+        # 按总时长排序的电台 TOP 10（登录）
+        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(uh.duration), 0) as total_seconds, COALESCE(AVG(uh.duration), 0)::int as avg_seconds FROM user_history uh JOIN stations s ON s.id=uh.station_id WHERE uh.played_at > NOW() - INTERVAL '{interval}' AND uh.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
+        data["top_stations_by_duration"] = cur.fetchall()
+
+        # 按总时长排序的电台 TOP 10（匿名）
+        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(lal.duration), 0) as total_seconds, COALESCE(AVG(lal.duration), 0)::int as avg_seconds FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.played_at > NOW() - INTERVAL '{interval}' AND lal.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
+        data["anon_top_stations_by_duration"] = cur.fetchall()
     conn.close()
     return data
 
@@ -532,88 +635,6 @@ def dashboard(request: Request):
     tpl = _env.get_template("dashboard.html")
     return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db))
 
-@app.get("/admin/db", response_class=HTMLResponse)
-def db_dashboard(request: Request, sql: str = "", error: str = "", success: str = ""):
-    redir = require_admin(request)
-    if redir:
-        return redir
-    conn = get_conn()
-    counts = {}
-    changes = {}
-    recent_users = []
-    recent_history = []
-    columns, sql_rows = [], []
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT COUNT(*) FROM users"); counts["users"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM stations"); counts["stations"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_history"); counts["history"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_favorites"); counts["favorites"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_preferences"); counts["preferences"] = cur.fetchone()["count"]
-            # 今日变化
-            cur.execute("SELECT COUNT(*) FROM users WHERE created_at::date = CURRENT_DATE"); changes["today_users"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_history WHERE played_at::date = CURRENT_DATE"); changes["today_history"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_favorites WHERE added_at::date = CURRENT_DATE"); changes["today_favs"] = cur.fetchone()["count"]
-            # 最近用户
-            cur.execute("SELECT id, email, name, created_at FROM users ORDER BY id DESC LIMIT 5")
-            recent_users = cur.fetchall()
-            # 最近收听
-            cur.execute("""SELECT u.email as user_email, s.name as station_name, uh.played_at, uh.duration, uh.source
-                FROM user_history uh LEFT JOIN users u ON u.id=uh.user_id LEFT JOIN stations s ON s.id=uh.station_id
-                ORDER BY uh.id DESC LIMIT 10""")
-            recent_history = cur.fetchall()
-        # SQL 查询
-        if sql.strip():
-            columns, sql_rows, error, success = run_sql(sql)
-    except Exception as e:
-        error = str(e)
-    finally:
-        conn.close()
-    tpl = _env.get_template("db_dashboard.html")
-    return HTMLResponse(tpl.render(section="db", counts=counts, changes=changes,
-                                   recent_users=recent_users, recent_history=recent_history,
-                                   sql=sql, columns=columns, rows=sql_rows, error=error, success=success))
-
-@app.get("/admin/db/sql", response_class=HTMLResponse)
-def db_sql(request: Request, sql: str = ""):
-    """SQL 查询页面（从 dashboard 跳转）"""
-    redir = require_admin(request)
-    if redir:
-        return redir
-    cols, rows, err, success = [], [], None, None
-    if sql.strip():
-        cols, rows, err, success = run_sql(sql)
-    # 重用 dashboard 模板，但只显示 SQL 部分
-    conn = get_conn()
-    counts = {}
-    changes = {}
-    recent_users = []
-    recent_history = []
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT COUNT(*) FROM users"); counts["users"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM stations"); counts["stations"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_history"); counts["history"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_favorites"); counts["favorites"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_preferences"); counts["preferences"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM users WHERE created_at::date = CURRENT_DATE"); changes["today_users"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_history WHERE played_at::date = CURRENT_DATE"); changes["today_history"] = cur.fetchone()["count"]
-            cur.execute("SELECT COUNT(*) FROM user_favorites WHERE added_at::date = CURRENT_DATE"); changes["today_favs"] = cur.fetchone()["count"]
-            cur.execute("SELECT id, email, name, created_at FROM users ORDER BY id DESC LIMIT 5")
-            recent_users = cur.fetchall()
-            cur.execute("""SELECT u.email as user_email, s.name as station_name, uh.played_at, uh.duration, uh.source
-                FROM user_history uh LEFT JOIN users u ON u.id=uh.user_id LEFT JOIN stations s ON s.id=uh.station_id
-                ORDER BY uh.id DESC LIMIT 10""")
-            recent_history = cur.fetchall()
-    except:
-        pass
-    finally:
-        conn.close()
-    tpl = _env.get_template("db_dashboard.html")
-    return HTMLResponse(tpl.render(section="db", counts=counts, changes=changes,
-                                   recent_users=recent_users, recent_history=recent_history,
-                                   sql=sql, columns=cols, rows=rows, error=err, success=success))
-
 @app.get("/admin/users", response_class=HTMLResponse)
 def users_page(request: Request, offset: int = 0, limit: int = 50):
     redir = require_admin(request)
@@ -654,13 +675,20 @@ def user_detail(user_id: int):
 
             # 最近收听记录
             cur.execute("""
-                SELECT uh.id, uh.station_id, s.name as station_name, uh.played_at, uh.duration, uh.source
+                SELECT uh.id, uh.station_id, s.name as station_name, uh.played_at, uh.duration, uh.source, uh.ip_address
                 FROM user_history uh
                 LEFT JOIN stations s ON s.id = uh.station_id
                 WHERE uh.user_id = %s
                 ORDER BY uh.id DESC LIMIT 50
             """, (user_id,))
-            detail["recent_history"] = [{k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in r.items()} for r in cur.fetchall()]
+            recent = cur.fetchall()
+            for r in recent:
+                ip = r.get("ip_address") or ""
+                if ip:
+                    r["ip_region"] = lookup_ip_region(ip)
+                else:
+                    r["ip_region"] = ""
+            detail["recent_history"] = [{k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in r.items()} for r in recent]
 
             # 收藏列表
             cur.execute("""
@@ -938,6 +966,14 @@ def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
     cfg = TABLE_CONFIG[table_key]
     rows, total, list_cols = fetch_rows(table_key, offset, limit, q)
     
+    # 富化 IP 地理区域（对有 ip_address 的表）
+    if rows and "ip_address" in list_cols:
+        enrich_ip_regions(rows)
+        if "ip_region" not in list_cols:
+            # 在 ip_address 后插入 ip_region 列
+            idx = list_cols.index("ip_address") + 1
+            list_cols.insert(idx, "ip_region")
+    
     # 编辑表单
     show_form = False
     edit_id = None
@@ -1055,9 +1091,16 @@ def analytics_page(request: Request, period: str = "7d"):
         return redir
     data = get_analytics(period)
     hourly_map = {r["hour"]: r["listens"] for r in data.get("hourly_dist", [])}
+    hourly_map_anon = {r["hour"]: r["listens"] for r in data.get("anon_hourly_dist", [])}
+    # 每日匿名数据按日期建立映射（与 daily_listens 对齐）
+    daily_map_anon = {r["day"]: r["listens"] for r in data.get("anon_daily_listens", []) if r.get("day")}
+    # 每日匿名时长数据映射（与 daily_duration 对齐）
+    daily_duration_map_anon = {r["day"]: r["total_seconds"] for r in data.get("anon_daily_duration", []) if r.get("day")}
     tpl = _env.get_template("analytics.html")
     return HTMLResponse(tpl.render(
-        section="analytics", period=period, hourly_map=hourly_map, **data))
+        section="analytics", period=period, hourly_map=hourly_map,
+        hourly_map_anon=hourly_map_anon, daily_map_anon=daily_map_anon,
+        daily_duration_map_anon=daily_duration_map_anon, **data))
 
 @app.get("/admin/ai", response_class=HTMLResponse)
 def ai_page(request: Request, q: str = ""):

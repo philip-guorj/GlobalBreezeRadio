@@ -1,0 +1,8 @@
+connected
+PUT OK /home/ubuntu/ai_service.py
+PUT OK /var/www/breezeradio/server/ai_service.py
+sftp closed
+cache_clear out= err=
+restart out= err=
+active=active
+newcode_count=2

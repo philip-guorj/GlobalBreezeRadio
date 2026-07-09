@@ -543,6 +543,37 @@ def main():
             logger.info("数据库连接已关闭")
 
     logger.info(f"采集完成: 共 {total_collected} 条 (新增 {total_inserted}, 更新 {total_updated})")
+
+    # 采集后自动清理播放地址重复的电台
+    if not args.dry_run and total_collected > 0:
+        logger.info("=" * 60)
+        logger.info("🧹 采集后自动清理重复电台（按播放地址）")
+        logger.info("=" * 60)
+        try:
+            import subprocess
+            _dedup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                          '..', 'scripts', 'dedup_by_url.py')
+            if not os.path.exists(_dedup_script):
+                _dedup_script = '/home/ubuntu/radio/backend/dedup_by_url.py'
+            if os.path.exists(_dedup_script):
+                _r = subprocess.run(
+                    [sys.executable, _dedup_script, '--force'],
+                    capture_output=True, text=True, timeout=180
+                )
+                for line in (_r.stdout or '').strip().split('\n'):
+                    if line.strip():
+                        logger.info(f"  {line.strip()}")
+                if _r.returncode != 0:
+                    logger.warning(f"  去重脚本返回非零: {_r.returncode}, stderr: {(_r.stderr or '').strip()[:200]}")
+                else:
+                    logger.info("  重复电台清理完成")
+            else:
+                logger.warning(f"  去重脚本不存在: {_dedup_script}")
+        except subprocess.TimeoutExpired:
+            logger.warning("  去重执行超时（180s），已跳过")
+        except Exception as e:
+            logger.warning(f"  去重执行失败: {e}")
+
     return 0
 
 

@@ -36,9 +36,9 @@ let _searchDebounce = null;
 
     // ============ 底部搜索框相关 ============
     function onBottomSearchInput() {
-        const q = document.getElementById('bottomSearchInput').value.trim();
+        const q = document.getElementById('topSearchInput').value.trim();
         currentSearchQuery = q;
-        const clearBtn = document.getElementById('bottomSearchClearBtn');
+        const clearBtn = document.getElementById('topSearchClearBtn');
         if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
 
         // 清空时恢复列表
@@ -209,7 +209,7 @@ let _searchDebounce = null;
 
     function bottomSearchStations() {
         // Enter 键：始终触发模糊搜索（非 AI 搜索）
-        const q = document.getElementById('bottomSearchInput').value.trim();
+        const q = document.getElementById('topSearchInput').value.trim();
         if (!q) return;
         // 新搜索：清空 stations 和 offset，只保留搜索结果
         stations = [];
@@ -221,7 +221,7 @@ let _searchDebounce = null;
 
     function bottomAISearch() {
         // 🤖 按钮点击：强制 AI 搜索，检查开关和次数
-        const q = document.getElementById('bottomSearchInput').value.trim();
+        const q = document.getElementById('topSearchInput').value.trim();
         if (!q) return;
         // 先检查 AI 搜索是否被关闭
         if (typeof window.isAISearchEnabled === 'function' && !window.isAISearchEnabled()) {
@@ -241,7 +241,7 @@ let _searchDebounce = null;
         }
         // 扣减次数
         if (typeof window.checkAndUseAISearch === 'function') window.checkAndUseAISearch();
-        const btn = document.getElementById('bottomAISearchBtn');
+        const btn = document.getElementById('topAISearchBtn');
         if (btn) btn.textContent = window.t('aiSearching');
         aiSearchStations(q).finally(() => {
             updateAISearchButtonState();
@@ -249,13 +249,13 @@ let _searchDebounce = null;
     }
 
     function bottomClearSearch() {
-        document.getElementById('bottomSearchInput').value = '';
+        document.getElementById('topSearchInput').value = '';
         currentSearchQuery = '';
         searchOffset = 0;
         _isAISearchMode = false;
         // 恢复为正常列表（重新从 API 加载）
         loadStations();
-        const clearBtn = document.getElementById('bottomSearchClearBtn');
+        const clearBtn = document.getElementById('topSearchClearBtn');
         if (clearBtn) clearBtn.style.display = 'none';
     }
 
@@ -264,7 +264,7 @@ let _searchDebounce = null;
      * 当设置关闭或次数用尽时，按钮变灰禁用
      */
     function updateAISearchButtonState() {
-        const btn = document.getElementById('bottomAISearchBtn');
+        const btn = document.getElementById('topAISearchBtn');
         if (!btn) return;
 
         var enabled = typeof window.isAISearchEnabled === 'function' ? window.isAISearchEnabled() : true;
@@ -281,6 +281,7 @@ let _searchDebounce = null;
     }
 
 
+
     // ============ 暴露到全局 ============
     window.searchStations = searchStations;
     window.clearSearch = clearSearch;
@@ -291,4 +292,10 @@ let _searchDebounce = null;
     window.aiSearchStations = aiSearchStations;
     window.bottomClearSearch = bottomClearSearch;
     window.updateAISearchButtonState = updateAISearchButtonState;
+
+    // ============ 顶部搜索代理 ============
+    window.topSearchStations = function() { bottomSearchStations(); };
+    window.topAISearch = function() { bottomAISearch(); };
+    window.onTopSearchInput = function() { onBottomSearchInput(); };
+    window.topClearSearch = function() { bottomClearSearch(); };
 

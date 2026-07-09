@@ -10,7 +10,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 9;
+const CACHE_VERSION = 16;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 
 // APP 外壳 — 预缓存这些文件：启动时即可离线打开

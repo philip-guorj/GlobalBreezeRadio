@@ -9,7 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="3.35.4">
+    <meta name="version" content="3.37.0">
+    <meta name="app-version-code" content="203">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -52,6 +53,8 @@
             }
             // 设置 cookie（有效期 10 年），供 Nginx 记录
             document.cookie = key + '=' + id + '; path=/; max-age=' + (365 * 10 * 86400) + '; SameSite=Lax';
+            // 暴露给全局，供 user-auth.js 等模块使用
+            window.getDeviceId = function() { return id; };
         })();
 
         // ============ SW 版本缓存清除：旧版 APK 升级时重置 SW 缓存 ============
@@ -101,26 +104,26 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=3.2.40"></script>
-    <script defer src="proxy-config.js?v=3.2.40"></script>
-    <script defer src="stream-router.js?v=3.2.40"></script>
-    <script defer src="event-bus.js?v=3.2.40"></script>
-    <script defer src="server-status.js?v=3.11.0"></script>
-    <script defer src="i18n-manager.js?v=3.2.70"></script>
-    <script defer src="api-manager.js?v=3.2.40"></script>
-    <script defer src="audio-context.js?v=3.2.40"></script>
-    <script defer src="visualization.js?v=3.2.40"></script>
-    <script defer src="volume-stabilizer.js?v=3.2.40"></script>
-    <script defer src="station-hls.js?v=3.8.2"></script>
-    <script defer src="station-manager.js?v=3.8.5"></script>
-    <script defer src="station-renderer.js?v=3.8.3"></script>
-    <script defer src="station-search.js?v=3.8.2"></script>
-    <script defer src="station-favorites.js?v=3.8.2"></script>
-    <script defer src="cache-system.js?v=3.2.40"></script>
-    <script defer src="ui-manager.js?v=3.2.40"></script>
-    <script defer src="settings.js?v=3.2.70"></script>
-    <script defer src="user-auth.js?v=3.6.3"></script>
-    <script defer src="gesture-handler.js?v=3.33.0"></script>
+    <script defer src="stations_data.js?v=3.37.0"></script>
+    <script defer src="proxy-config.js?v=3.37.0"></script>
+    <script defer src="stream-router.js?v=3.37.0"></script>
+    <script defer src="event-bus.js?v=3.37.0"></script>
+    <script defer src="server-status.js?v=3.37.0"></script>
+    <script defer src="i18n-manager.js?v=3.37.0"></script>
+    <script defer src="api-manager.js?v=3.37.0"></script>
+    <script defer src="audio-context.js?v=3.37.0"></script>
+    <script defer src="visualization.js?v=3.37.0"></script>
+    <script defer src="volume-stabilizer.js?v=3.37.0"></script>
+    <script defer src="station-hls.js?v=3.37.0"></script>
+    <script defer src="station-manager.js?v=3.37.0"></script>
+    <script defer src="station-renderer.js?v=3.37.0"></script>
+    <script defer src="station-search.js?v=3.37.0"></script>
+    <script defer src="station-favorites.js?v=3.37.0"></script>
+    <script defer src="cache-system.js?v=3.37.0"></script>
+    <script defer src="ui-manager.js?v=3.37.0"></script>
+    <script defer src="settings.js?v=3.37.0"></script>
+    <script defer src="user-auth.js?v=3.37.0"></script>
+    <script defer src="gesture-handler.js?v=3.37.0"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -291,6 +294,7 @@
                 0 4px 8px rgba(0,0,0,0.2),
                 0 8px 16px rgba(0,0,0,0.15);
             transform: perspective(300px) translateZ(0);
+            animation: moonPulse 4s ease-in-out infinite;
         }
 
         .header-icon.playing {
@@ -330,6 +334,24 @@
             }
         }
 
+        @keyframes moonPulse {
+            0%, 100% {
+                transform: perspective(300px) translateZ(0) scale(1);
+                filter: brightness(1.25) drop-shadow(0 0 22px rgba(100,150,220,0.7));
+                box-shadow:
+                    0 4px 8px rgba(0,0,0,0.2),
+                    0 0 30px rgba(100,150,220,0.35),
+                    0 0 50px rgba(100,150,220,0.15);
+            }
+            50% {
+                transform: perspective(300px) translateZ(0) scale(0.88);
+                filter: brightness(0.85) drop-shadow(0 0 4px rgba(100,150,220,0.2));
+                box-shadow:
+                    0 4px 8px rgba(0,0,0,0.2),
+                    0 8px 16px rgba(0,0,0,0.15);
+            }
+        }
+
         .header-title {
             font-size: 26px;
             font-weight: bold;
@@ -338,177 +360,68 @@
             text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
         }
 
-        /* ============ 播放器区域 ============ */
-        .player-section {
-            padding: 8px 16px 12px 16px;
-            color: white;
-            position: relative;
-            overflow: hidden;
-        }
-
-        /* ============ 播放器区域 ============ */
-        .player-section {
-            padding: 4px 16px 8px 16px;
-            color: white;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .now-playing-name {
-            font-size: 15px;
-            font-weight: 600;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            padding: 0 10px;
-            min-height: 20px;
-            margin-bottom: 2px;
-            text-align: center;
-        }
-
-        .marquee-wrapper {
-            background: rgba(0, 0, 0, 0.3);
-            border-radius: var(--radius-full);
-            padding: 4px 12px;
-            margin-bottom: 4px;
-            backdrop-filter: blur(10px);
-            overflow: hidden;
-            text-align: center;
-        }
-
-        .marquee-text {
-            display: inline-block;
-            animation: marquee 15s linear infinite;
-            color: var(--primary-lightest);
-            font-weight: 500;
-            white-space: nowrap;
-        }
-
-        .marquee-text.stopped {
-            animation: none;
-            padding-left: 0;
-            display: block;
-            text-align: center;
-        }
-
-
-
-        @keyframes marquee {
-            0% { transform: translateX(100%); }
-            100% { transform: translateX(-100%); }
-        }
-
-        /* ============ 收藏区域（sticky header 内部） ============ */
-        .favorites-section {
-            background: rgba(255,255,255,0.15);
-            padding: 6px 16px;
+        /* ============ 顶部搜索栏（替换收藏区域） ============ */
+        .top-search-section {
+            background: rgba(255,255,255,0.12);
+            padding: 5px 16px;
             backdrop-filter: blur(6px);
-            min-height: 36px;
+            min-height: 38px;
             display: flex;
             align-items: center;
+            gap: 6px;
         }
-
-        .favorites-list {
-            display: flex;
-            gap: 8px;
-            overflow-x: auto;
-            padding: 2px 0;
-            scrollbar-width: none;
-            -webkit-overflow-scrolling: touch;
+        .top-search-section .bottom-search-box {
+            flex: 1;
+            margin-bottom: 0;
         }
-
-        .favorites-list::-webkit-scrollbar {
-            display: none;
-        }
-
-        .favorite-item {
-            flex-shrink: 0;
-            background: linear-gradient(135deg, var(--primary-lightest) 0%, #e8f0fa 100%);
-            color: var(--primary-dark);
-            padding: 0 16px;
+        .top-search-section .bottom-search-box .bottom-search-input {
             height: 30px;
-            border-radius: var(--radius-md);
-            cursor: pointer;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            min-width: 60px;
-            max-width: 80px;
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            align-items: center;
+            font-size: 12px;
+            padding: 0 30px 0 30px;
+            background: rgba(255,255,255,0.20);
+            border-color: rgba(255,255,255,0.15);
+            color: #fff;
         }
-
-        .favorite-item::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
-            opacity: 0;
-            transition: opacity 0.3s;
+        .top-search-section .bottom-search-box .bottom-search-input::placeholder {
+            color: rgba(255,255,255,0.5);
         }
-
-        .favorite-item.playing::before {
-            opacity: 1;
-        }
-
-        .favorite-item:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-md);
-        }
-
-        .favorite-item:active {
-            transform: translateY(0);
-        }
-
-        .favorite-item.long-pressing {
-            opacity: 0.6;
-            transform: scale(0.95);
-            transition: all 0.15s;
-        }
-
-        .favorite-item-content {
-            position: relative;
-            z-index: 1;
-        }
-
-        .favorite-item-name {
+        .top-search-section .bottom-search-box .search-icon {
             font-size: 13px;
-            font-weight: 500;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            transition: background 0.2s;
+            color: rgba(255,255,255,0.6);
+        }
+        .top-search-section .bottom-search-box .search-clear {
+            width: 18px;
+            height: 18px;
+            font-size: 11px;
+            background: rgba(255,255,255,0.2);
+            color: rgba(255,255,255,0.7);
+        }
+        .top-search-section .ai-search-btn {
+            height: 24px;
+            font-size: 11px;
+            padding: 0 7px;
+            background: rgba(255,255,255,0.12);
+            border-color: rgba(255,255,255,0.20);
+            color: rgba(255,255,255,0.85);
+        }
+        .top-search-section .ai-search-btn:hover {
+            background: rgba(255,255,255,0.22);
+            border-color: rgba(255,255,255,0.35);
+        }
+        /* 顶部搜索框状态颜色（覆盖白色主题） */
+        .top-search-section .bottom-search-box[data-status="online"] .bottom-search-input {
+            border-color: rgba(67,233,123,0.60);
+            box-shadow: inset 0 0 0 0.75px rgba(67,233,123,0.20);
+        }
+        .top-search-section .bottom-search-box[data-status="server-offline"] .bottom-search-input {
+            border-color: rgba(255,200,0,0.60);
+            box-shadow: inset 0 0 0 0.75px rgba(255,200,0,0.20);
+        }
+        .top-search-section .bottom-search-box[data-status="no-internet"] .bottom-search-input {
+            border-color: rgba(231,76,60,0.60);
+            box-shadow: inset 0 0 0 0.75px rgba(231,76,60,0.20);
         }
 
-        .favorite-item-name span {
-            display: inline-block;
-            white-space: nowrap;
-            transition: transform 0.3s ease;
-        }
-
-        .favorite-item:hover .favorite-item-name span {
-            animation: marquee-name 3s ease-in-out infinite;
-        }
-
-        @keyframes marquee-name {
-            0%, 15%   { transform: translateX(0); }
-            45%, 55%  { transform: translateX(calc(50px - 100%)); }
-            85%, 100% { transform: translateX(0); }
-        }
-
-        .favorite-item-name.editing {
-            display: block;
-            -webkit-line-clamp: unset;
-            -webkit-box-orient: unset;
-            max-height: none;
-            background: rgba(255,255,255,0.8);
-            border-radius: 4px;
-            padding: 2px 4px;
-            outline: 1px dashed var(--primary);
-        }
 
         /* ============ 搜索和筛选 ============ */
         .search-filter-section {
@@ -795,6 +708,8 @@
         }
         .station-list.card-view .favorite-btn.is-favorite {
             color: #f59e0b;
+            background: rgba(245, 158, 11, 0.25);
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
         }
 
         .station-list.card-view .cache-btn {
@@ -912,6 +827,21 @@
             border-color: var(--gray-300);
         }
 
+        .station-rank {
+            min-width: 24px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--gray-500);
+            text-align: right;
+            flex-shrink: 0;
+        }
+        .station-item.playing .station-rank {
+            color: var(--primary);
+        }
+        .station-list.card-view .station-rank {
+            display: none;
+        }
+
         .station-icon {
             width: 32px;
             height: 32px;
@@ -988,50 +918,50 @@
         .favorite-btn {
             background: none;
             border: none;
-            font-size: 13px;
+            font-size: 14px;
             cursor: pointer;
-            padding: 2px;
+            padding: 2px 4px;
             color: var(--gray-400);
             transition: all 0.2s;
+            border-radius: 4px;
+            line-height: 1;
         }
 
         .favorite-btn:hover {
             color: var(--warning);
-            transform: scale(1.1);
+            transform: scale(1.15);
         }
         .favorite-btn:active {
-            transform: scale(1.2);
+            transform: scale(1.25);
         }
 
         .favorite-btn.is-favorite {
-            color: var(--warning);
-            text-shadow: 0 0 8px rgba(255, 215, 0, 0.5);
+            color: #f59e0b;
+            text-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
+            background: rgba(245, 158, 11, 0.12);
         }
 
-        .fav-star-btn {
-            flex-shrink: 0;
-            background: none;
-            border: none;
-            font-size: 22px;
-            cursor: pointer;
-            padding: 2px 8px 2px 0;
-            color: var(--gray-400);
-            transition: all 0.2s;
-            user-select: none;
+        /* 收藏状态弹跳动画 */
+        .favorite-btn.fav-pop {
+            animation: favPop 0.35s ease-out;
+        }
+        @keyframes favPop {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.5); }
+            70% { transform: scale(0.9); }
+            100% { transform: scale(1); }
+        }
+        /* 取消收藏弹跳动画 */
+        .favorite-btn.fav-unpop {
+            animation: favUnpop 0.3s ease-out;
+        }
+        @keyframes favUnpop {
+            0% { transform: scale(1); }
+            50% { transform: scale(0.6); }
+            100% { transform: scale(1); }
         }
 
-        .fav-star-btn:hover {
-            color: var(--warning);
-            transform: scale(1.15);
-        }
-        .fav-star-btn:active {
-            transform: scale(1.3);
-        }
 
-        .fav-star-btn.is-favorite {
-            color: var(--warning);
-            text-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
-        }
 
         /* ============ 加载状态 ============ */
         .loading {
@@ -1703,16 +1633,12 @@
             display: flex;
             align-items: center;
             gap: 5px;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: none;
             padding: 2px 0;
         }
-        .bottom-filter-row::-webkit-scrollbar { display: none; }
         .bottom-filter-row .filter-btn {
-            flex-shrink: 0;
+            flex: 1;
             height: 28px;
-            padding: 0 10px;
+            padding: 0 4px;
             font-size: 12px;
             border: 1.5px solid var(--gray-300);
             border-radius: var(--radius-full);
@@ -1776,6 +1702,7 @@
             border: none;
             border-radius: var(--radius-sm);
             justify-content: flex-start;
+            flex: none;
         }
         /* ============ 底部浮动操作栏 ============ */
         .bottom-action-bar {
@@ -2766,19 +2693,32 @@
             .bottom-filter-row .bottom-action-btn:hover {
                 background: var(--gray-300);
             }
-            .fav-star-btn {
-                color: var(--gray-500);
-            }
             .favorite-btn {
                 color: var(--gray-500);
             }
-            .favorite-item {
-                background: linear-gradient(135deg, rgba(75,127,179,0.3), rgba(75,127,179,0.15));
+            .favorite-btn.is-favorite {
+                background: rgba(245, 158, 11, 0.18);
+                text-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+            }
+            .top-search-section {
+                background: rgba(0,0,0,0.25);
+            }
+            .top-search-section .bottom-search-box .bottom-search-input {
+                background: rgba(255,255,255,0.08);
                 color: var(--gray-800);
             }
-            .favorites-section {
-                background: rgba(0,0,0,0.3);
+            .top-search-section .bottom-search-box .bottom-search-input::placeholder {
+                color: var(--gray-600);
             }
+            .top-search-section .bottom-search-box .search-icon {
+                color: var(--gray-600);
+            }
+            .top-search-section .ai-search-btn {
+                background: rgba(75,127,179,0.20);
+                border-color: rgba(75,127,179,0.35);
+                color: var(--gray-700);
+            }
+            /* 收藏栏暗色模式 CSS 已移除 */
             .bottom-action-bar {
                 background: rgba(26,26,46,0.92);
                 border-top-color: rgba(255,255,255,0.08);
@@ -2833,6 +2773,184 @@
             }
         }
 
+        /* ============ D1 浮动播放详情页 ============ */
+        .spp {
+            position: fixed;
+            left: 0; right: 0; bottom: 0;
+            top: 8%;
+            background: #ffffff;
+            color: #1a1a1a;
+            border-radius: 20px 20px 0 0;
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.3);
+            z-index: 9000;
+            transform: translateY(100%);
+            transition: transform 0.32s cubic-bezier(.22,.61,.36,1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            -webkit-overflow-scrolling: touch;
+        }
+        .spp.hidden { display: none; }
+        .spp.open { transform: translateY(0); }
+        .spp-grabber {
+            height: 26px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            cursor: grab; touch-action: none;
+        }
+        .spp-grabber-bar { width: 42px; height: 5px; border-radius: 3px; background: rgba(0,0,0,0.15); }
+        .spp-body { flex: 1; overflow-y: auto; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); }
+        .spp-hero { display: flex; align-items: center; gap: 14px; padding: 6px 0 16px; }
+        .spp-logo-wrap { position: relative; width: 74px; height: 74px; flex-shrink: 0; }
+        .spp-logo { width: 74px; height: 74px; border-radius: 50%; object-fit: cover; background: #eee; }
+        .spp.open .spp-logo.spinning { animation: spp-spin 6s linear infinite; }
+        @keyframes spp-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+        .spp-equalizer {
+            position: absolute; inset: 0; display: none;
+            align-items: flex-end; justify-content: center; gap: 3px;
+            background: rgba(0,0,0,0.4); border-radius: 50%; padding-bottom: 16px;
+        }
+        .spp.open.playing .spp-equalizer { display: flex; }
+        .spp-equalizer span { width: 4px; height: 8px; background: #fff; border-radius: 2px; animation: spp-eq 0.9s ease-in-out infinite; }
+        .spp-equalizer span:nth-child(2) { animation-delay: .15s; }
+        .spp-equalizer span:nth-child(3) { animation-delay: .3s; }
+        .spp-equalizer span:nth-child(4) { animation-delay: .45s; }
+        @keyframes spp-eq { 0%,100% { height: 8px; } 50% { height: 22px; } }
+        .spp-hero-text { flex: 1; min-width: 0; }
+        .spp-name { font-size: 19px; font-weight: 700; line-height: 1.25; }
+        .spp-loc { font-size: 13px; color: #888; margin-top: 5px; }
+        .spp-close {
+            flex-shrink: 0; width: 38px; height: 38px; border: none;
+            background: rgba(0,0,0,0.06); border-radius: 50%;
+            font-size: 22px; line-height: 1; color: #666; cursor: pointer;
+        }
+        .spp-section { margin-top: 18px; }
+        .spp-section-label { font-size: 12px; font-weight: 700; color: #999; letter-spacing: .5px; margin-bottom: 8px; }
+        .spp-desc { font-size: 14px; line-height: 1.65; color: #444; }
+        .spp-loading { color: #aaa; }
+        .spp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .spp-meta-item { background: #f4f5f7; border-radius: 10px; padding: 10px 12px; }
+        .spp-meta-k { font-size: 11px; color: #999; margin-bottom: 4px; }
+        .spp-meta-v { font-size: 14px; font-weight: 600; color: #222; word-break: break-word; }
+        .spp-actions { display: flex; gap: 10px; margin-top: 18px; }
+        .spp-action {
+            flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px;
+            padding: 12px 0; border: none; border-radius: 14px;
+            background: #eafaf0; color: #16a34a; cursor: pointer;
+        }
+        .spp-action:active { transform: scale(0.97); }
+        .spp-action.recording { background: #fdecec; color: #ef4444; }
+        .spp-action-icon { font-size: 22px; }
+        .spp-action-label { font-size: 12px; font-weight: 600; }
+        .spp-recommend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .spp-rec-empty { font-size: 13px; color: #aaa; text-align: center; padding: 12px 0; grid-column: 1 / -1; }
+        .spp-rec-item { position: relative; }
+        .spp-rec-dot {
+            position: absolute; top: 6px; right: 6px;
+            width: 9px; height: 9px; border-radius: 50%;
+            box-shadow: 0 0 0 1.5px rgba(255,255,255,0.85);
+        }
+        .spp-rec-dot.dot-green { background: #34c759; }
+        .spp-rec-dot.dot-orange { background: #ff9500; }
+        .spp-rec-dot.dot-red { background: #ff3b30; }
+        .spp-rec-dot.dot-gray { background: #c7c7cc; }
+        @media (prefers-color-scheme: dark) {
+            .spp { background: #1c1c1e; color: #f2f2f2; }
+            .spp-name { color: #fff; }
+            .spp-loc { color: #aaa; }
+            .spp-section-label, .spp-meta-k { color: #888; }
+            .spp-desc { color: #ccc; }
+            .spp-meta-item { background: #2a2a2c; }
+            .spp-meta-v { color: #eee; }
+            .spp-action { background: rgba(34,197,94,0.15); }
+            .spp-action.recording { background: rgba(239,68,68,0.18); }
+            .spp-close { background: rgba(255,255,255,0.1); color: #ccc; }
+            .spp-grabber-bar { background: rgba(255,255,255,0.25); }
+            .spp-rec-item { background: #2a2a2c; color: #eee; }
+            .spp-rec-item:active { background: #343436; }
+        }
+
+        /* 相似电台推荐（小卡片模式：固定大小、更紧凑） */
+        .spp-rec-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+            gap: 5px; width: 100%; height: 80px; box-sizing: border-box;
+            padding: 10px 4px; border: none; border-radius: 12px;
+            background: #f4f5f7; color: #222;
+            font-size: 12px; font-weight: 600; cursor: pointer;
+            text-align: center; overflow: hidden;
+        }
+        .spp-rec-item:active { background: #e9ebee; }
+        .spp-rec-logo { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #e0e2e6; flex-shrink: 0; }
+        .spp-rec-name-wrap { width: 100%; height: 2.6em; line-height: 1.3; overflow: hidden; position: relative; }
+        .spp-rec-name { display: inline-block; white-space: nowrap; padding-right: 0; }
+        .spp-rec-name.scroll { animation: spp-rec-scroll 6s linear infinite; }
+        @keyframes spp-rec-scroll {
+            0%   { transform: translateX(0); }
+            15%  { transform: translateX(0); }
+            85%  { transform: translateX(calc(-100% + var(--rec-wrap-w, 100%))); }
+            100% { transform: translateX(calc(-100% + var(--rec-wrap-w, 100%))); }
+        }
+
+        /* ===== 浮动页收起后的迷你滚动字幕 ===== */
+        .spp-mini {
+            position: fixed;
+            left: 0; right: 0; bottom: 64px;
+            margin: 0 auto;
+            max-width: 800px;
+            z-index: 8000;
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 14px;
+            /* 品牌蓝渐变：与白色电台列表明显区分，一眼识别为播放器条 */
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 55%, var(--primary-light) 100%);
+            border-radius: 14px 14px 6px 6px;
+            box-shadow: 0 -4px 20px rgba(13,48,96,0.35);
+            cursor: pointer;
+            transform: translateY(22px);
+            opacity: 0;
+            transition: transform .3s cubic-bezier(.22,.61,.36,1), opacity .3s ease;
+        }
+        .spp-mini.show { transform: translateY(0); opacity: 1; }
+        .spp-mini.hidden { display: none; }
+        .spp-mini-logo { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: #eee; box-shadow: 0 0 0 1.5px rgba(255,255,255,0.5); }
+        .spp-mini-marquee { flex: 1; overflow: hidden; }
+        .spp-mini-text {
+            display: inline-block; white-space: nowrap;
+            font-size: 14px; font-weight: 600; color: #fff;
+            padding-left: 100%;
+            animation: spp-mini-scroll 12s linear infinite;
+        }
+        @keyframes spp-mini-scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+        .spp-mini-expand { color: rgba(255,255,255,0.85); font-size: 18px; flex-shrink: 0; line-height: 1; }
+        @media (prefers-color-scheme: dark) {
+            .spp-rec-item { background: #2a2a2c; color: #eee; }
+            .spp-rec-item:active { background: #343436; }
+            .spp-mini { background: linear-gradient(135deg, #0a2748 0%, var(--primary-dark) 60%, var(--primary) 100%); box-shadow: 0 -4px 20px rgba(0,0,0,0.6); }
+            .spp-rec-dot { box-shadow: 0 0 0 1.5px rgba(0,0,0,0.35); }
+            .spp-mini-text { color: #f2f2f2; }
+            .spp-mini-expand { color: rgba(255,255,255,0.75); }
+        }
+
+        /* ===== 定时关闭倒计时徽标（浮动） ===== */
+        .timer-badge {
+            position: fixed;
+            left: 50%; transform: translateX(-50%);
+            bottom: 72px;
+            z-index: 8500;
+            display: flex; align-items: center; gap: 6px;
+            padding: 7px 14px; border-radius: 999px;
+            background: #ff6b35; color: #fff;
+            font-size: 14px; font-weight: 700;
+            box-shadow: 0 4px 16px rgba(255,107,53,0.4);
+            cursor: pointer;
+            transition: opacity .25s ease, transform .25s ease;
+        }
+        .timer-badge.hidden { display: none; }
+        .timer-badge:active { transform: translateX(-50%) scale(0.94); }
+        .timer-badge-icon { font-size: 14px; }
+        @media (prefers-color-scheme: dark) {
+            .timer-badge { background: #ff7a45; box-shadow: 0 4px 16px rgba(255,107,53,0.5); }
+        }
+
+
             </style>
 </head>
 <body>
@@ -2851,30 +2969,26 @@
                         <h1 class="header-title" id="appTitle">寰宇听风</h1>
                     </div>
                     <div class="header-right">
-                        <span class="help-btn share-btn" id="shareBtn" onclick="shareCurrentStation()" title="分享当前电台"><svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><circle cx="18" cy="5" r="3.5"/><circle cx="6" cy="12" r="3.5"/><circle cx="18" cy="19" r="3.5"/><line x1="18" y1="5" x2="6" y2="12" stroke="#ffffff" stroke-width="3.5"/><line x1="6" y1="12" x2="18" y2="19" stroke="#ffffff" stroke-width="3.5"/></svg></span>
-                        <span class="help-btn settings-btn" id="settingsBtn" onclick="showSettings()" title="设置">⚙️</span>
                     </div>
                 </div>
             </div>
 
-            <!-- 播放器区域 -->
-            <div class="player-section">
-                <div class="marquee-wrapper">
-                    <div class="marquee-text stopped" id="stationMarquee"></div>
+            <!-- 播放器音频元素（隐藏，仅用于播放） -->
+            <audio id="audioPlayer" crossorigin="anonymous"></audio>
+            <audio id="cachePlayer" style="display:none;"></audio>
+
+            <!-- 顶部搜索栏 -->
+            <div class="top-search-section" id="topSearchSection">
+                <div class="bottom-search-box" id="topSearchBox">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" class="bottom-search-input" id="topSearchInput" placeholder="搜索电台..." aria-label="搜索电台" oninput="onTopSearchInput()" onkeypress="if(event.key==='Enter') topSearchStations()">
+                    <span class="search-clear" id="topSearchClearBtn" onclick="topClearSearch()" style="display:none;" aria-label="清除搜索">✕</span>
                 </div>
-
-                <!-- 定时倒计时显示 -->
-                <div id="timerDisplay" style="display:none;text-align:center;padding:6px 0;font-size:16px;color:#ff6b35;font-weight:700;text-shadow:0 1px 3px rgba(255,107,53,0.3);"></div>
-
-                <audio id="audioPlayer" crossorigin="anonymous"></audio>
-                <audio id="cachePlayer" style="display:none;"></audio>
+                <button class="ai-search-btn" id="topFuzzySearchBtn" onclick="topSearchStations()" title="模糊搜索" aria-label="模糊搜索">🔍模糊</button>
+                <button class="ai-search-btn" id="topAISearchBtn" onclick="topAISearch()" title="AI 搜索" aria-label="AI 搜索">🔍AI</button>
             </div>
 
-            <!-- 收藏区域（移入 sticky header） -->
-            <div class="favorites-section" id="favoritesSection">
-                <div class="fav-star-btn" id="favStarBtn" onclick="toggleCurrentFavorite()" title="收藏/取消收藏">☆</div>
-                <div class="favorites-list" id="favoritesList"></div>
-            </div>
+
         </div>
 
         <!-- 固定头部占位 -->
@@ -2935,8 +3049,6 @@
                     playIcon.classList.add('playing');
                 }
                 updatePlayerFavoriteBtn();
-                displayStations(stations);
-                displayFavorites();
                 if (_currentPlayingStation) {
                     markStationConnected(_currentPlayingStation);
                     var now = Date.now();
@@ -2962,8 +3074,6 @@
                     playIcon.classList.add('paused');
                 }
                 updatePlayerFavoriteBtn();
-                displayStations(stations);
-                displayFavorites();
                 stopStabilization();
                 // 停止 stall 监控
                 if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
@@ -2976,13 +3086,7 @@
                     playIcon.classList.remove('playing');
                     playIcon.classList.add('paused');
                 }
-                var marquee = document.getElementById('stationMarquee');
-                if (marquee) {
-                    marquee.textContent = t('nowPlaying') + t('noStation');
-                    marquee.classList.add('stopped');
-                }
-                displayStations(stations);
-                displayFavorites();
+
                 stopStabilization();
                 // 停止 stall 监控
                 if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
@@ -2992,15 +3096,64 @@
             audio.onerror = () => {
                 var errMsg = '音频播放错误';
                 var isSslRelated = false;
+                var errCode = 0;
                 if (audio.error) {
                     var codes = {1:'MEDIA_ERR_ABORTED',2:'MEDIA_ERR_NETWORK',3:'MEDIA_ERR_DECODE',4:'MEDIA_ERR_SRC_NOT_SUPPORTED'};
-                    errMsg += ' [' + (codes[audio.error.code] || audio.error.code) + ']';
+                    errCode = audio.error.code;
+                    errMsg += ' [' + (codes[errCode] || errCode) + ']';
                     if (audio.error.message) errMsg += ': ' + audio.error.message.substring(0, 120);
                     // 检测 SSL/加密套件相关错误
                     var m = (audio.error.message || '') + (audio.src || '');
                     if (/SSL|CIPHER|cipher|handshake|TLS/i.test(m)) isSslRelated = true;
                 }
                 console.error('[BR] audio.onerror:', errMsg, '| url:', (audio.src || '').substring(0, 120));
+
+                // MEDIA_ERR_NETWORK：网络错误，自动重试（最多 3 次，指数退避）
+                if (errCode === 2 && !isSslRelated) {
+                    if (!audio._networkRetryCount) audio._networkRetryCount = 0;
+                    audio._networkRetryCount++;
+                    if (audio._networkRetryCount <= 3) {
+                        var delay = 2000 * Math.pow(2, audio._networkRetryCount - 1);
+                        console.log('[BR] audio.onerror MEDIA_ERR_NETWORK 第' + audio._networkRetryCount + '次重试，延时' + delay + 'ms');
+                        // 标记断网前正在播放（供 station-manager.js 自动续播）
+                        if (typeof _wasPlayingBeforeOffline !== 'undefined' &&
+                            typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0 &&
+                            typeof _currentPlayingStation !== 'undefined' && _currentPlayingStation) {
+                            _wasPlayingBeforeOffline = true;
+                            if (typeof _wasPlayingStationUrl !== 'undefined' && !_wasPlayingStationUrl) {
+                                _wasPlayingStationUrl = _currentPlayingStation.url || _currentPlayingStation.url_resolved || '';
+                            }
+                        }
+                        // 清除 stall 监控避免冲突
+                        if (audio._stallMonitor) {
+                            clearInterval(audio._stallMonitor);
+                            audio._stallMonitor = null;
+                        }
+                        // 保存定时器 ID，供 _tryAutoResume 取消（避免与自动续播竞争）
+                        if (!audio._retryTimers) audio._retryTimers = [];
+                        var retryTimerId = setTimeout(function() {
+                            // 从数组中移除自己
+                            var rIdx = (audio._retryTimers || []).indexOf(retryTimerId);
+                            if (rIdx >= 0) audio._retryTimers.splice(rIdx, 1);
+                            // 如果 _tryAutoResume 已清除重试状态（续播已处理），跳过本次重试
+                            if (audio._networkRetryCount === 0) {
+                                console.log('[BR] audio.onerror 重试跳过：续播已处理');
+                                return;
+                            }
+                            try {
+                                audio.src = audio._lastSrc || audio.src;
+                                audio.load();
+                                audio.play();
+                            } catch(e) {
+                                console.error('[BR] 重试播放失败:', e);
+                            }
+                        }, delay);
+                        audio._retryTimers.push(retryTimerId);
+                        return;
+                    }
+                    audio._networkRetryCount = 0;
+                }
+
                 // 用户看到友好提示，技术细节只留在控制台
                 if (window.showStatusMsg && typeof window.showStatusMsg === 'function') {
                     var friendlyMsg = isSslRelated
@@ -3137,6 +3290,196 @@
             });
             // 初始化乒乓视图键（由 station-manager.js 的 setViewMode 直接同步）
 
+            // 排行列表点击处理（从全局存储的数据中查找）
+            window.playRankingStation = function(idx) {
+                var list = window._rankingData;
+                if (!list || !list[idx]) return;
+                var st = list[idx];
+                window.playDirectUrl(st.url || st.url_resolved, st.station_name, st.favicon, st.station_id);
+            };
+
+            // 推荐列表点击处理
+            window.playRecommendStation = function(idx) {
+                var list = window._recommendData;
+                if (!list || !list[idx]) return;
+                var st = list[idx];
+                window.playDirectUrl(st.url || st.url_resolved, st.name || st.station_name, st.favicon, st.station_id || st.id);
+            };
+
+            // 收听排行
+            window.showListeningRanking = function(btn) {
+                var _t = window.t || function(k) { return k; };
+                window.currentLanguage = 'ranking';
+
+                // 销毁虚拟滚动
+                if (typeof window._destroyVirtualScroll === 'function') {
+                    window._destroyVirtualScroll();
+                }
+                var wrapper = document.getElementById('virtualScrollWrapper');
+                var listEl = document.getElementById('stationList');
+                if (wrapper && listEl && wrapper.parentNode) {
+                    wrapper.parentNode.insertBefore(listEl, wrapper);
+                    wrapper.remove();
+                }
+
+                // 更新筛选按钮 active 状态
+                document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
+                if (btn) btn.classList.add('active');
+
+                if (!listEl) {
+                    listEl = document.getElementById('stationList');
+                    if (!listEl) return;
+                }
+
+                listEl.innerHTML = '<div class="loading" style="text-align:center;padding:40px 0;"><div class="spinner"></div><p style="margin-top:12px;font-size:13px;color:#94a3b8;">' + _t('historyLoading') + '</p></div>';
+                listEl.style.paddingTop = '';
+                listEl.style.paddingBottom = '';
+                if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+
+                var apiUrl = (typeof getApiUrl === 'function' ? getApiUrl() : '');
+                var fetchFn = typeof apiFetch === 'function' ? apiFetch : fetch;
+                fetchFn(apiUrl.replace('/api/v1', '') + '/api/v2/ranking', {}, 15000)
+                    .then(function(resp) {
+                        if (resp.ok) return resp.json();
+                        return resp.json().then(function(body) {
+                            var detail = body && (body.detail || body.error || body.message || '');
+                            throw new Error(detail || ('HTTP ' + resp.status));
+                        }, function() {
+                            throw new Error('HTTP ' + resp.status);
+                        });
+                    })
+                    .then(function(json) {
+                        var data = json && json.data ? json.data : [];
+                        if (!data.length) {
+                            listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#94a3b8;padding:40px 0;">' + _t('historyNoData') + '</div>';
+                            return;
+                        }
+                        window._rankingData = data;
+                        var html = data.map(function(st, idx) {
+                            if (!st) return '';
+                            var name = st.station_name || _t('unknownStation');
+                            // 构造 station 对象供 renderStationItemHTML 使用
+                            var stationObj = {
+                                name: name,
+                                url: st.url || st.url_resolved || '',
+                                url_resolved: st.url_resolved || st.url || '',
+                                favicon: st.favicon || '',
+                                country: st.country || '',
+                                codec: st.codec || '',
+                                bitrate: st.bitrate || 0,
+                                tags: st.tags || '',
+                                language: st.language || '',
+                                delay_ms: st.delay_ms || 0,
+                                lastcheckok: st.lastcheckok
+                            };
+                            return window.renderStationItemHTML(stationObj, {
+                                idPrefix: 'station-item-rank-',
+                                idSuffix: idx,
+                                onclick: 'playRankingStation',
+                                rankPrefix: (idx + 1) + '. ',
+                                favBtnHandler: 'toggleRankingFavorite(' + idx + ')'
+                            });
+                        }).join('');
+                        listEl.innerHTML = html;
+                        listEl.style.paddingTop = '';
+                        listEl.style.paddingBottom = '';
+                        if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+                    })
+                    .catch(function(err) {
+                        var errMsg = (err && (err.detail || err.message || err.error)) || _t('historyLoadError');
+                        listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#ef4444;padding:40px 0;">' + errMsg + '</div>';
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(errMsg, 'error', 4000);
+                        }
+                    });
+            };
+
+            // 推荐（基于当前播放电台的相似推荐，所有用户可用）
+            window.showRecommend = function(btn) {
+                var _t = window.t || function(k) { return k; };
+                window.currentLanguage = 'recommend';
+
+                // 获取当前正在播放的电台
+                var srcStation = null;
+                if (typeof window.currentStationIndex !== 'undefined' && window.currentStationIndex >= 0 &&
+                    window.stations && window.stations[window.currentStationIndex]) {
+                    srcStation = window.stations[window.currentStationIndex];
+                }
+
+                // 销毁虚拟滚动
+                if (typeof window._destroyVirtualScroll === 'function') {
+                    window._destroyVirtualScroll();
+                }
+                var wrapper = document.getElementById('virtualScrollWrapper');
+                var listEl = document.getElementById('stationList');
+                if (wrapper && listEl && wrapper.parentNode) {
+                    wrapper.parentNode.insertBefore(listEl, wrapper);
+                    wrapper.remove();
+                }
+
+                // 更新筛选按钮 active 状态
+                document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
+                if (btn) btn.classList.add('active');
+
+                if (!listEl) {
+                    listEl = document.getElementById('stationList');
+                    if (!listEl) return;
+                }
+
+                if (!srcStation) {
+                    listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#94a3b8;padding:40px 0;">' + _t('noStationPlaying') + '</div>';
+                    listEl.style.paddingTop = '';
+                    listEl.style.paddingBottom = '';
+                    if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+                    return;
+                }
+
+                listEl.innerHTML = '<div class="loading" style="text-align:center;padding:40px 0;"><div class="spinner"></div><p style="margin-top:12px;font-size:13px;color:#94a3b8;">' + _t('loading') + '</p></div>';
+                listEl.style.paddingTop = '';
+                listEl.style.paddingBottom = '';
+                if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+
+                // 延迟执行，让 spinner 有机会渲染
+                setTimeout(function() {
+                    var similar = [];
+                    if (typeof window.getSimilarStations === 'function') {
+                        similar = window.getSimilarStations(srcStation, 30);
+                    }
+                    if (!similar || similar.length === 0) {
+                        listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#94a3b8;padding:40px 0;">' + _t('noRecommendData') + '</div>';
+                        if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+                        return;
+                    }
+                    window._recommendData = similar;
+                    var html = similar.map(function(st, idx) {
+                        if (!st) return '';
+                        var stationObj = {
+                            name: st.name || _t('unknownStation'),
+                            url: st.url || st.url_resolved || '',
+                            url_resolved: st.url_resolved || st.url || '',
+                            favicon: st.favicon || '',
+                            country: st.country || '',
+                            codec: st.codec || '',
+                            bitrate: st.bitrate || 0,
+                            tags: st.tags || '',
+                            language: st.language || '',
+                            delay_ms: st.delay_ms || 0,
+                            lastcheckok: st.lastcheckok
+                        };
+                        return window.renderStationItemHTML(stationObj, {
+                            idPrefix: 'station-item-rec-',
+                            idSuffix: idx,
+                            onclick: 'playRecommendStation',
+                            favBtnHandler: 'toggleRecommendFavorite(' + idx + ')'
+                        });
+                    }).join('');
+                    listEl.innerHTML = html;
+                    listEl.style.paddingTop = '';
+                    listEl.style.paddingBottom = '';
+                    if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+                }, 100);
+            };
+
             // showAudioMenu 已移除，直接使用 showCacheManager（延迟绑定，等 cache-system.js 加载）
             Object.defineProperty(window, 'showAudioMenu', {
                 get() { return window.showCacheManager; },
@@ -3145,11 +3488,13 @@
 
             // 搜索栏连接状态指示器 — 轮询 _brServerStatus 实时变色
             var searchBox = document.querySelector('.bottom-search-box');
+            var topSearchBox = document.getElementById('topSearchBox');
             if (searchBox) {
                 function syncStatus() {
                     var s = window._brServerStatus;
                     if (!s) return;
                     searchBox.dataset.status = s.get();
+                    if (topSearchBox) topSearchBox.dataset.status = s.get();
                 }
                 syncStatus();
                 setInterval(syncStatus, 2000);
@@ -3173,15 +3518,17 @@
                     } else if (lang !== 'all' && lang !== 'favorites') {
                         if (typeof setLanguage === 'function') setLanguage('en');
                     }
-                    // 保存筛选语言偏好
-                    try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
+                    // 保存筛选语言偏好（仅保存真正的语言筛选值，不保存 ranking/recommend）
+                    if (lang !== 'ranking' && lang !== 'recommend') {
+                        try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
+                    }
                 };
             }
             // 自动检测用户区域，启动时选择当地语种
             (function() {
                 try {
                     var savedFilter = localStorage.getItem('radioFilterLang');
-                    if (savedFilter && savedFilter !== 'all') {
+                    if (savedFilter && savedFilter !== 'all' && savedFilter !== 'ranking' && savedFilter !== 'recommend') {
                         // 有保存的筛选语言偏好，恢复
                         if (typeof filterByLanguage === 'function') {
                             setTimeout(function() { filterByLanguage(savedFilter, null); }, 100);
@@ -3220,6 +3567,27 @@
                 }
             }, 800);
 
+            // 检查 APP 更新（对比 app-version.json 版本号），每 30 分钟轮询
+            (function() {
+                var _vcMeta = document.querySelector('meta[name="app-version-code"]');
+                if (!_vcMeta) return;
+                var _localCode = parseInt(_vcMeta.getAttribute('content'), 10) || 0;
+                if (!_localCode) return;
+                function _checkUpdate() {
+                    fetch('/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+                        .then(function(r) { return r.ok ? r.json() : null; })
+                        .then(function(data) {
+                            if (!data || !data.versionCode) return;
+                            if (data.versionCode > _localCode) {
+                                window._appUpdate = data;
+                            }
+                        })
+                        .catch(function() {});
+                }
+                _checkUpdate();
+                setInterval(_checkUpdate, 30 * 60 * 1000); // 每 30 分钟检查一次
+            })();
+
             // ============ 问题报告：打开邮件客户端 ============
             window.reportServerIssue = function() {
                 var info = [];
@@ -3237,7 +3605,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260602', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260630d', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -3303,35 +3671,33 @@
                     window.currentStationName = savedName || '';
                 }
 
-                // 更新播放图标
-                var playIcon = document.getElementById('playIcon');
-                if (playIcon) {
-                    playIcon.classList.remove('paused');
-                    playIcon.classList.add('playing');
+                // 不立即设置播放视觉效果——先确认播放是否真的在进行
+                if (window.RadioPlayer && typeof window._startExoPlaybackCheck === 'function') {
+                    // Android ExoPlayer 路径：通过轮询检查实际播放状态
+                    var station = null;
+                    if (typeof stations !== 'undefined' && idx >= 0 && idx < stations.length) {
+                        station = stations[idx];
+                    }
+                    if (!station) station = { name: savedName || '' };
+                    window._startExoPlaybackCheck(station, idx);
+                } else if (typeof window._startExoPlaybackCheck !== 'function') {
+                    // 降级：_startExoPlaybackCheck 不可用时直接恢复 UI（旧行为）
+                    var playIcon = document.getElementById('playIcon');
+                    if (playIcon) {
+                        playIcon.classList.remove('paused');
+                        playIcon.classList.add('playing');
+                    }
+                    if (typeof startMarquee === 'function' && savedName) {
+                        startMarquee(savedName);
+                    }
+                    if (typeof updateStationHighlight === 'function') {
+                        updateStationHighlight();
+                    }
+                    if (typeof updatePlayerFavoriteBtn === 'function') {
+                        updatePlayerFavoriteBtn();
+                    }
                 }
-
-                // 更新滚动字幕
-                if (typeof startMarquee === 'function' && savedName) {
-                    startMarquee(savedName);
-                }
-
-                // 更新高亮
-                if (typeof updateStationHighlight === 'function') {
-                    updateStationHighlight();
-                }
-
-                // 刷新列表高亮
-                if (typeof displayStations === 'function' && window.stations) {
-                    displayStations(window.stations);
-                }
-                if (typeof displayFavorites === 'function') {
-                    displayFavorites();
-                }
-
-                // 更新收藏按钮
-                if (typeof updatePlayerFavoriteBtn === 'function') {
-                    updatePlayerFavoriteBtn();
-                }
+                // Web Audio 路径：浏览器端页面导航后 <audio> 资源已丢失，不显示播放状态
 
                 console.log('[Playback] 播放状态恢复完成');
             } catch(e) {
@@ -3365,32 +3731,14 @@
     </script>
 <!-- 底部浮动操作栏 -->
 <div class="bottom-action-bar" id="bottomActionBar">
-    <div class="bottom-bar-inner">
-        <div class="bottom-search-box">
-            <span class="search-icon">🔍</span>
-            <input 
-                type="text" 
-                class="bottom-search-input" 
-                id="bottomSearchInput" 
-                placeholder="搜索电台..."
-                aria-label="搜索电台"
-                oninput="onBottomSearchInput()"
-                onkeypress="if(event.key==='Enter') bottomSearchStations()"
-            >
-            <button class="search-clear" id="bottomSearchClearBtn" onclick="bottomClearSearch()" style="display:none;" aria-label="清除搜索">✕</button>
-        </div>
-        <button class="ai-search-btn" id="bottomFuzzySearchBtn" onclick="bottomSearchStations()" title="模糊搜索" aria-label="模糊搜索">🔍 模糊搜索</button>
-        <button class="ai-search-btn" id="bottomAISearchBtn" onclick="bottomAISearch()" title="AI 搜索" aria-label="AI 搜索">AI搜索</button>
-    </div>
 
-            <!-- 底部语言筛选行 -->
+            <!-- 底部筛选行 -->
             <div class="bottom-filter-row" id="bottomFilterRow">
                 <button class="filter-btn" id="bottomFilterOverflowBtn" onclick="toggleBottomFilterOverflow()">语言 ▾</button>
-                <button class="filter-btn" id="bottomPrefSortBtn" onclick="sortByPreference(this)">推荐</button>
-                <button class="filter-btn" data-lang="favorites" id="bottomFavFilterBtn" onclick="showFavorites(this)">收藏</button>
-                <button class="filter-btn icon-only-btn" id="bottomCacheManagerBtn" onclick="showCacheManager()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>
-                <!-- 定时关闭按钮 -->
-                <button class="filter-btn icon-only-btn" id="bottomTimerBtn" onclick="handleTimerBtnClick()" style="color:#f59e0b;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></button>
+                <button class="filter-btn" id="bottomRankingBtn" onclick="showListeningRanking()">排行</button>
+                <button class="filter-btn" id="bottomRecommendBtn" onclick="showRecommend(this)">推荐</button>
+                <button class="filter-btn" id="bottomFavBtn" onclick="showFavorites()">收藏</button>
+                <button class="filter-btn" id="settingsBtn" onclick="showSettings()">设置</button>
                 <!-- 溢出菜单（所有语言选项统一在此） -->
                 <div class="filter-overflow-menu" id="bottomFilterOverflowMenu">
                     <div class="filter-overflow-header">语言</div>
@@ -3413,6 +3761,54 @@
                 </div>
             </div>
 </div>
+
+    <!-- ===== D1 浮动播放详情页 ===== -->
+    <div id="stationPlayerPage" class="spp hidden" aria-hidden="true">
+        <div class="spp-grabber" id="sppGrabber"><div class="spp-grabber-bar"></div></div>
+        <div class="spp-body" id="sppBody">
+            <div class="spp-hero">
+                <div class="spp-logo-wrap">
+                    <img class="spp-logo" id="sppLogo" src="app-icon.png" alt="">
+                    <div class="spp-equalizer" id="sppEq"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="spp-hero-text">
+                    <div class="spp-name" id="sppName">电台</div>
+                    <div class="spp-loc" id="sppLoc">—</div>
+                </div>
+                <button class="spp-close" id="sppClose" aria-label="收起">⌄</button>
+            </div>
+            <div class="spp-actions">
+                <button class="spp-action" id="sppPlayBtn"><span class="spp-action-icon">⏸</span><span class="spp-action-label">暂停</span></button>
+                <button class="spp-action" id="sppRecordBtn"><span class="spp-action-icon">📼</span><span class="spp-action-label" id="sppRecordLabel">录音</span></button>
+                <button class="spp-action" id="sppShareBtn"><span class="spp-action-icon">🔗</span><span class="spp-action-label" id="sppShareLabel">分享</span></button>
+            </div>
+            <div class="spp-section">
+                <div class="spp-section-label" id="sppMetaLabel">信息</div>
+                <div class="spp-meta" id="sppMeta"></div>
+            </div>
+            <div class="spp-section">
+                <div class="spp-section-label" id="sppDescLabel">简介</div>
+                <div class="spp-desc" id="sppDesc"><span class="spp-loading" id="sppLoadingText">加载中…</span></div>
+            </div>
+            <div class="spp-section">
+                <div class="spp-section-label" id="sppRecLabel">相似电台推荐</div>
+                <div class="spp-recommend" id="sppRecommend"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 浮动页收起后的迷你滚动字幕 ===== -->
+    <div id="sppMini" class="spp-mini hidden" aria-hidden="true">
+        <img class="spp-mini-logo" id="sppMiniLogo" src="app-icon.png" alt="">
+        <div class="spp-mini-marquee"><span class="spp-mini-text" id="sppMiniText">—</span></div>
+        <span class="spp-mini-expand">▴</span>
+    </div>
+
+    <!-- ===== 定时关闭倒计时徽标（浮动显示） ===== -->
+    <div id="timerBadge" class="timer-badge hidden" onclick="handleTimerBtnClick()" title="点击取消定时">
+        <span class="timer-badge-icon">⏱</span>
+        <span class="timer-badge-time" id="timerBadgeTime">--:--</span>
+    </div>
 
 
 </body>

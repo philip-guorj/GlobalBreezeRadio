@@ -27,14 +27,20 @@
   <div class="sql-result">
   <table>
     <thead><tr>
-      {% for col in list_cols %}<th>{{ col }}</th>{% endfor %}
+      {% for col in list_cols %}<th>{{ {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'时长(秒)','source':'来源','user_id':'用户ID'}.get(col, col) }}</th>{% endfor %}
       <th>操作</th>
     </tr></thead>
     <tbody>
     {% for row in rows %}
     <tr>
       {% for col in list_cols %}
+      {% if col == 'ip_region' %}
+      <td style="font-size:12px;color:#555">{{ row.get('ip_region', '') }}</td>
+      {% elif col == 'ip_address' %}
+      <td><code>{{ row.get('ip_address', '') }}</code></td>
+      {% else %}
       <td title="{{ row.get(col, '') }}">{{ row.get(col, '')|string|truncate(50) }}</td>
+      {% endif %}
       {% endfor %}
       <td style="white-space:nowrap">
         {% if can_edit %}

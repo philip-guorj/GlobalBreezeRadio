@@ -24,20 +24,26 @@ def get_version():
 
 
 def update_index_html(version_name):
-    """更新 index.html 中的版本号"""
+    """更新 index.html 中的版本号，并刷新所有 <script src> 的 ?v= 缓存参数"""
     content = INDEX_HTML.read_text(encoding="utf-8")
     
     # 替换 <meta name="version" content="x.x.x">
     pattern = r'(<meta\s+name="version"\s+content=")[^"]*(")'
-    replacement = rf'\g<1>{version_name}\g<2>'
-    
-    new_content, count = re.subn(pattern, replacement, content)
+    content, count = re.subn(pattern, rf'\g<1>{version_name}\g<2>', content)
     
     if count == 0:
         print(f"[WARN] index.html 中未找到 version meta 标签")
         return False
     
-    INDEX_HTML.write_text(new_content, encoding="utf-8")
+    # 刷新所有 <script ... src="xxx.js?v=OLD"> 的缓存版本参数，
+    # 否则浏览器会按旧 ?v= URL 命中缓存，导致服务端已更新的 JS 不生效
+    def _bump(m):
+        return f'{m.group(1)}?v={version_name}{m.group(2)}'
+    script_pattern = r'(<script[^>]*\ssrc="[^"]+?)\?v=[^"]*(")'
+    content, scount = re.subn(script_pattern, _bump, content)
+    print(f"[OK] 刷新 {scount} 个 script 标签的 ?v= 缓存参数 -> {version_name}")
+    
+    INDEX_HTML.write_text(content, encoding="utf-8")
     print(f"[OK] index.html 版本号已更新为 {version_name}")
     return True
 

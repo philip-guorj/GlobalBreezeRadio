@@ -8,26 +8,79 @@
 {% endfor %}
 </div>
 
+{# === 摘要卡片：收听次数 === #}
 <div class="grid">
-  <div class="card"><h3>总收听</h3><div class="value">{{ summary.total_listens }}</div></div>
-  <div class="card"><h3>独立用户</h3><div class="value">{{ summary.unique_users }}</div></div>
-  <div class="card"><h3>独立电台</h3><div class="value">{{ summary.unique_stations }}</div></div>
+  <div class="card"><h3>登录-收听</h3><div class="value">{{ summary.total_listens }}</div></div>
+  <div class="card"><h3>登录-独立用户</h3><div class="value">{{ summary.unique_users }}</div></div>
+  <div class="card"><h3>登录-独立电台</h3><div class="value">{{ summary.unique_stations }}</div></div>
+  <div class="card"><h3>匿名-收听</h3><div class="value">{{ anon_summary.total_listens }}</div></div>
+  <div class="card"><h3>匿名-独立IP</h3><div class="value">{{ anon_summary.unique_ips }}</div></div>
+  <div class="card"><h3>匿名-独立电台</h3><div class="value">{{ anon_summary.unique_stations }}</div></div>
+</div>
+
+{# === 摘要卡片：收听时长 === #}
+<div class="grid">
+  <div class="card" style="border-left:4px solid #1a73e8">
+    <h3>登录-总时长</h3>
+    <div class="value">{{ "%.1f" % (duration_summary.total_seconds / 3600) }} <small>小时</small></div>
+  </div>
+  <div class="card" style="border-left:4px solid #1a73e8">
+    <h3>登录-均时长/次</h3>
+    {% set avg_m = (duration_summary.avg_seconds / 60)|int %}
+    {% set avg_s = duration_summary.avg_seconds % 60 %}
+    <div class="value">{{ avg_m }}<small> 分 {{ avg_s }}秒</small></div>
+  </div>
+  <div class="card" style="border-left:4px solid #eaa000">
+    <h3>匿名-总时长</h3>
+    <div class="value">{{ "%.1f" % (anon_duration_summary.total_seconds / 3600) }} <small>小时</small></div>
+  </div>
+  <div class="card" style="border-left:4px solid #eaa000">
+    <h3>匿名-均时长/次</h3>
+    {% set avg_m = (anon_duration_summary.avg_seconds / 60)|int %}
+    {% set avg_s = anon_duration_summary.avg_seconds % 60 %}
+    <div class="value">{{ avg_m }}<small> 分 {{ avg_s }}秒</small></div>
+  </div>
+  <div class="card" style="border-left:4px solid #188038">
+    <h3>全平台-总时长</h3>
+    {% set all_seconds = duration_summary.total_seconds + anon_duration_summary.total_seconds %}
+    <div class="value">{{ "%.1f" % (all_seconds / 3600) }} <small>小时</small></div>
+  </div>
+  <div class="card" style="border-left:4px solid #188038">
+    <h3>全平台-人均/次</h3>
+    {% set tl = duration_summary.listen_count + anon_duration_summary.listen_count %}
+    {% set ts = duration_summary.total_seconds + anon_duration_summary.total_seconds %}
+    {% if tl > 0 %}
+    {% set avg_all = (ts / tl)|int %}
+    <div class="value">{{ (avg_all / 60)|int }}<small> 分 {{ avg_all % 60 }}秒</small></div>
+    {% else %}
+    <div class="value">-</div>
+    {% endif %}
+  </div>
+</div>
+
+{# === 图表 === #}
+<div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="card">
+    <h3>每日收听次数趋势</h3>
+    <div class="chart-box"><canvas id="dailyChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>每日收听时长趋势（小时）</h3>
+    <div class="chart-box"><canvas id="dailyDurationChart"></canvas></div>
+  </div>
 </div>
 
 <div class="grid" style="grid-template-columns:1fr 1fr">
-  <div class="card">
-    <h3>每日收听趋势</h3>
-    <div class="chart-box"><canvas id="dailyChart"></canvas></div>
-  </div>
   <div class="card">
     <h3>时段分布</h3>
     <div class="chart-box"><canvas id="hourlyChart"></canvas></div>
   </div>
 </div>
 
+{# === 表格：热门电台（按收听次数）=== #}
 <div class="grid" style="grid-template-columns:1fr 1fr">
   <div class="card">
-    <h3>热门电台 TOP10</h3>
+    <h3>登录-热门电台 TOP10（按次数）</h3>
     <table>
       <thead><tr><th>#</th><th>电台</th><th>国家</th><th>收听</th></tr></thead>
       <tbody>
@@ -37,6 +90,60 @@
       </tbody>
     </table>
   </div>
+  <div class="card">
+    <h3>匿名-热门电台 TOP10（按次数）</h3>
+    <table>
+      <thead><tr><th>#</th><th>电台</th><th>国家</th><th>收听</th></tr></thead>
+      <tbody>
+      {% for s in anon_top_stations %}
+      <tr><td>{{ loop.index }}</td><td>{{ s.name }}</td><td>{{ s.country }}</td><td>{{ s.listens }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# === 表格：热门电台（按收听时长）=== #}
+<div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="card">
+    <h3>登录-热门电台 TOP10（按时长）</h3>
+    <table>
+      <thead><tr><th>#</th><th>电台</th><th>国家</th><th>次数</th><th>总时长</th><th>均时长</th></tr></thead>
+      <tbody>
+      {% for s in top_stations_by_duration %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ s.name }}</td>
+        <td>{{ s.country }}</td>
+        <td>{{ s.listens }}</td>
+        <td>{{ "%.1f" % (s.total_seconds / 3600) }}h</td>
+        <td>{{ (s.avg_seconds / 60)|int }}分</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>匿名-热门电台 TOP10（按时长）</h3>
+    <table>
+      <thead><tr><th>#</th><th>电台</th><th>国家</th><th>次数</th><th>总时长</th><th>均时长</th></tr></thead>
+      <tbody>
+      {% for s in anon_top_stations_by_duration %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ s.name }}</td>
+        <td>{{ s.country }}</td>
+        <td>{{ s.listens }}</td>
+        <td>{{ "%.1f" % (s.total_seconds / 3600) }}h</td>
+        <td>{{ (s.avg_seconds / 60)|int }}分</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid" style="grid-template-columns:1fr 1fr">
   <div class="card">
     <h3>国家分布 TOP15</h3>
     <table>
@@ -51,32 +158,44 @@
 </div>
 
 <script>
+// === 每日收听次数趋势 ===
 new Chart(document.getElementById('dailyChart'),{
   type:'bar',
   data:{
     labels:[{% for d in daily_listens %}'{{ d.day.strftime('%m-%d') if d.day else '' }}',{% endfor %}],
     datasets:[
-      {label:'收听数',data:[{% for d in daily_listens %}{{ d.listens }},{% endfor %}],backgroundColor:'rgba(26,115,232,0.6)',borderColor:'#1a73e8',borderWidth:1},
-      {label:'用户数',data:[{% for d in daily_listens %}{{ d.users }},{% endfor %}],backgroundColor:'rgba(24,128,56,0.6)',borderColor:'#188038',borderWidth:1}
+      {label:'登录-收听',data:[{% for d in daily_listens %}{{ d.listens }},{% endfor %}],backgroundColor:'rgba(26,115,232,0.6)',borderColor:'#1a73e8',borderWidth:1},
+      {label:'登录-用户数',data:[{% for d in daily_listens %}{{ d.users }},{% endfor %}],backgroundColor:'rgba(24,128,56,0.6)',borderColor:'#188038',borderWidth:1},
+      {label:'匿名-收听',data:[{% for d in daily_listens %}{{ daily_map_anon.get(d.day, 0) }},{% endfor %}],backgroundColor:'rgba(234,160,0,0.6)',borderColor:'#eaa000',borderWidth:1}
     ]
   },
   options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}}}
 });
 
+// === 每日收听时长趋势 ===
+new Chart(document.getElementById('dailyDurationChart'),{
+  type:'bar',
+  data:{
+    labels:[{% for d in daily_duration %}'{{ d.day.strftime('%m-%d') if d.day else '' }}',{% endfor %}],
+    datasets:[
+      {label:'登录-时长(小时)',data:[{% for d in daily_duration %}{{ "%.1f" % (d.total_seconds / 3600) }},{% endfor %}],backgroundColor:'rgba(26,115,232,0.6)',borderColor:'#1a73e8',borderWidth:1},
+      {label:'匿名-时长(小时)',data:[{% for d in daily_duration %}{{ "%.1f" % (daily_duration_map_anon.get(d.day, 0) / 3600) }},{% endfor %}],backgroundColor:'rgba(234,160,0,0.6)',borderColor:'#eaa000',borderWidth:1}
+    ]
+  },
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}}}
+});
+
+// === 时段分布 ===
 new Chart(document.getElementById('hourlyChart'),{
   type:'line',
   data:{
     labels:[{% for i in range(24) %}'{{ i }}:00',{% endfor %}],
-    datasets:[{
-      label:'收听数',
-      data:[{% for h in range(24) %}{{ hourly_map.get(h,0) }},{% endfor %}],
-      borderColor:'#1a73e8',
-      backgroundColor:'rgba(26,115,232,0.1)',
-      fill:true,
-      tension:0.3
-    }]
+    datasets:[
+      {label:'登录-收听',data:[{% for h in range(24) %}{{ hourly_map.get(h,0) }},{% endfor %}],borderColor:'#1a73e8',backgroundColor:'rgba(26,115,232,0.1)',fill:true,tension:0.3},
+      {label:'匿名-收听',data:[{% for h in range(24) %}{{ hourly_map_anon.get(h,0) }},{% endfor %}],borderColor:'#eaa000',backgroundColor:'rgba(234,160,0,0.1)',fill:true,tension:0.3}
+    ]
   },
-  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}}}
 });
 </script>
 {% endblock %}

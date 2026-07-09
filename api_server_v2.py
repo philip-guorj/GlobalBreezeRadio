@@ -409,6 +409,13 @@ def sync_favorites_batch(req: SyncFavoritesBatch, request: Request):
         conn.close()
 
 
+def _extract_client_ip(request: Request) -> str:
+    """从请求中提取客户端真实 IP"""
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    real_ip = request.headers.get("X-Real-IP", "")
+    return (forwarded.split(",")[0].strip() or real_ip or request.client.host or "0.0.0.0")
+
+
 @app.delete("/api/v2/me/history/{record_id}")
 def delete_history_record(record_id: int, request: Request):
     """删除单条收听历史记录"""
@@ -432,15 +439,16 @@ def delete_history_record(record_id: int, request: Request):
 @app.post("/api/v2/me/history")
 def record_history(req: HistoryRecord, request: Request):
     uid = get_user_id(request)
+    ip = _extract_client_ip(request)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO user_history (user_id, station_id, duration, source) VALUES (%s,%s,%s,%s)",
-                (uid, req.station_id, req.duration, req.source),
+                "INSERT INTO user_history (user_id, station_id, duration, source, ip_address) VALUES (%s,%s,%s,%s,%s)",
+                (uid, req.station_id, req.duration, req.source, ip),
             )
         conn.commit()
-        return {"status": "ok"}
+        return {"status": "ok", "ip": ip}
     finally:
         conn.close()
 

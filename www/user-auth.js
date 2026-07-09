@@ -1,6 +1,6 @@
 /**
- * BR User Auth v3.6.0 — 用户登录模块
- * 功能：登录弹窗UI（首次自动弹出）、token管理、收听上报
+ * BR User Auth v3.7.0 — 用户登录模块
+ * 功能：登录弹窗UI（首次自动弹出）、token管理、收听上报、设备UUID匿名识别
  */
 (function() {
     'use strict';
@@ -14,6 +14,101 @@
     var _autoSyncInterval = null;
     var AUTO_SYNC_MS = 15 * 60 * 1000; // 15 分钟
     var LOGIN_HISTORY_KEY = 'brLoginHistory'; // 登录历史
+    var DEVICE_ID_KEY = 'br_device_id'; // 设备标识（与 index.html 内联脚本一致）
+    var LOCAL_HISTORY_KEY = 'brListeningHistory'; // 本地历史回退
+    var LOCAL_HISTORY_MAX = 200; // 本地历史最大条数
+
+    // ============ 设备 UUID ============
+
+    function getOrCreateDeviceId() {
+        try {
+            var id = localStorage.getItem(DEVICE_ID_KEY);
+            if (!id) {
+                id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                    var r = Math.random() * 16 | 0;
+                    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+                });
+                localStorage.setItem(DEVICE_ID_KEY, id);
+                document.cookie = DEVICE_ID_KEY + '=' + id + '; path=/; max-age=' + (365 * 10 * 86400) + '; SameSite=Lax';
+            }
+            return id;
+        } catch(e) { return ''; }
+    }
+    window.getDeviceId = getOrCreateDeviceId;
+
+    // ============ 本地历史回退 ============
+
+    function _saveLocalHistory(record) {
+        try {
+            var history = JSON.parse(localStorage.getItem(LOCAL_HISTORY_KEY) || '[]');
+            var now = Date.now();
+            var tenMinAgo = now - 10 * 60 * 1000;
+            var existing = -1;
+            for (var i = 0; i < history.length; i++) {
+                if (history[i].station_id === record.station_id && history[i]._t > tenMinAgo) {
+                    existing = i;
+                    break;
+                }
+            }
+            if (existing >= 0) {
+                history[existing].duration = record.duration;
+                history[existing]._t = now;
+            } else {
+                history.unshift({
+                    station_id: record.station_id,
+                    duration: record.duration,
+                    source: record.source || 'play',
+                    _t: now
+                });
+                if (history.length > LOCAL_HISTORY_MAX) history = history.slice(0, LOCAL_HISTORY_MAX);
+            }
+            localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(history));
+        } catch(e) {}
+    }
+
+    function _getLocalHistory(limit, offset) {
+        try {
+            var all = JSON.parse(localStorage.getItem(LOCAL_HISTORY_KEY) || '[]');
+            return all.slice(offset || 0, (offset || 0) + (limit || 50));
+        } catch(e) { return []; }
+    }
+
+    function _mergeHistories(server, local) {
+        var seen = {};
+        var merged = [];
+        server.forEach(function(r) {
+            var key = r.station_id || r.stationId || '';
+            if (key && !seen[key]) { seen[key] = true; merged.push(r); }
+        });
+        local.forEach(function(r) {
+            var key = r.station_id || '';
+            if (key && !seen[key]) { seen[key] = true; merged.push(r); }
+        });
+        return merged;
+    }
+
+    function _fetchDeviceAndLocalHistory(limit, offset) {
+        var deviceId = getOrCreateDeviceId();
+        var localHistory = _getLocalHistory(limit, offset);
+
+        if (!deviceId) {
+            return Promise.resolve({ data: localHistory, count: localHistory.length, source: 'local' });
+        }
+
+        // 尝试从服务端获取设备历史
+        return fetch(getV2ApiBase() + '/device/history?device_id=' + encodeURIComponent(deviceId) + '&limit=' + limit + '&offset=' + offset)
+            .then(function(r) { return r.json(); })
+            .then(function(resp) {
+                if (resp && resp.data && resp.data.length > 0) {
+                    var merged = _mergeHistories(resp.data, localHistory);
+                    return { data: merged, count: merged.length, source: 'device' };
+                }
+                return { data: localHistory, count: localHistory.length, source: 'local' };
+            })
+            .catch(function() {
+                return { data: localHistory, count: localHistory.length, source: 'local' };
+            });
+    }
 
     // 清除所有类型的遮罩弹出层（登录/设置/帮助/关于/用户信息/缓存管理等）
     function _removeAllOverlays() {
@@ -131,6 +226,18 @@
         }).then(function(r) {
             if (!r.ok) return r.json().then(function(e) { return Promise.reject(e); });
             return r.json();
+        });
+    }
+    /** 匿名 POST（无需登录，用于匿名收听上报） */
+    function anonPostV2(endpoint, data) {
+        return fetch(getV2ApiBase() + endpoint, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        }).then(function(r) {
+            if (!r.ok) return r.text().then(function(text) {
+                try { return JSON.parse(text); } catch(e) { return text; }
+            }).then(function(e) { return Promise.reject(e); });
+            return r.json().catch(function() { return {}; });
         });
     }
 
@@ -276,13 +383,21 @@
     window.recordListeningHistory = function(stationId, duration, source) {
         source = source || 'click';
         duration = duration || 0;
-        if (!window.isLoggedIn()) return Promise.resolve(null);
         if (!stationId) return Promise.resolve(null);
-        return authPostV2('/me/history', {
+        var payload = {
             station_id: String(stationId),
             duration: Math.round(duration || 0),
             source: source
-        }).catch(function() {});
+        };
+        if (window.isLoggedIn()) {
+            return authPostV2('/me/history', payload).catch(function() {});
+        } else {
+            // 匿名用户：附加 device_id 并写本地回退
+            var deviceId = getOrCreateDeviceId();
+            if (deviceId) payload.device_id = deviceId;
+            _saveLocalHistory(payload);
+            return anonPostV2('/listen/log', payload).catch(function() {});
+        }
     };
 
     /**
@@ -294,8 +409,12 @@
     window.fetchListeningHistory = function(limit, offset) {
         limit = limit || 50;
         offset = offset || 0;
-        if (!window.isLoggedIn()) return Promise.reject(new Error('未登录'));
-        return authGetV2('/me/history?limit=' + limit + '&offset=' + offset);
+        if (window.isLoggedIn()) {
+            return authGetV2('/me/history?limit=' + limit + '&offset=' + offset);
+        } else {
+            // 匿名用户：返回本地历史 + 尝试拉取服务端设备历史
+            return _fetchDeviceAndLocalHistory(limit, offset);
+        }
     };
 
     /**
@@ -348,10 +467,7 @@
     // 同步收藏夹后刷新事件
     if (window.eventBus) {
         window.eventBus.on('favorites-synced', function(data) {
-            // 触发收藏 UI 刷新（由 station-manager 监听）
-            if (typeof window.displayFavorites === 'function') {
-                window.displayFavorites();
-            }
+            // 触发收藏 UI 刷新
             if (typeof window.displayFavoritesList === 'function') {
                 window.displayFavoritesList();
             }
@@ -607,7 +723,6 @@
             }
             try { localStorage.removeItem('radioFavorites'); } catch(e) {}
             try { localStorage.removeItem(FIRST_SYNC_KEY); } catch(e) {}
-            if (typeof window.displayFavorites === 'function') window.displayFavorites();
             if (typeof window.displayFavoritesList === 'function') window.displayFavoritesList();
             if (token) authPost('/auth/logout', { token: token }).catch(function() {});
             setAuthenticated(false);

@@ -1,7 +1,7 @@
 /**
  * stations_data.js - 内置备用电台（按语种分类，英语前40+热门语种各前20）
  * 由 scripts/fetch-builtin.py 自动生成，请勿手动编辑
- * 生成时间: 2026-06-22 10:25:05
+ * 生成时间: 2026-06-28 22:26:26
  * 字段已压缩：n=name, u=url, r=url_resolved, h=homepage, f=favicon,
  * c=country, cc=countrycode, s=state, l=language, lc=languagecodes,
  * t=tags, co=codec, b=bitrate, hl=hls, v=votes, d=delay_ms,

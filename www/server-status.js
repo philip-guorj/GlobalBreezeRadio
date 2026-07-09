@@ -1,10 +1,11 @@
 /**
- * BR Server Status — 服务器心跳检测模块
+ * BR Server Status — 服务器心跳检测模块 v3.12.0
  * 
  * 功能：
- *   1. 每 30s 探测服务器健康状态
+ *   1. 每 10s 探测服务器健康状态（页面可见时），切回前台立即检测
  *   2. 记录服务器失联状态于 window._brServerStatus
  *   3. 区分"网络不通 (no-internet)"和"服务器失联 (server-offline)"
+ *   4. v3.12.0: 双层降级检测（jsDelivr + 百度），解决中国移动网络误判断网
  * 
  * 全局状态：
  *   window._brServerStatus.get() → 'online' | 'server-offline' | 'no-internet' | 'unknown'
@@ -15,9 +16,9 @@
 (function() {
     'use strict';
 
-    const CHECK_INTERVAL = 30000; // 30s
+    const CHECK_INTERVAL = 10000; // 10s（缩短间隔，更快感知网络恢复）
     const SERVER_TIMEOUT = 5000;  // 5s
-    const CDN_TIMEOUT = 3000;     // 3s
+    const CDN_TIMEOUT = 5000;     // 5s（弱网下避免误判）
     const CONSECUTIVE_FAILS = 10;  // 连续失败 N 次才弹横幅
 
     const STATUS = {
@@ -98,10 +99,28 @@
                     fail(STATUS.SERVER_OFFLINE);
                 }
             } catch (e) {
+                // 第一层降级：尝试国际 CDN (jsDelivr) — 国际用户正常，中国可能被墙
+                var cdnOk = false;
                 try {
                     const controller = new AbortController();
                     const timeoutId = setTimeout(function() { controller.abort(); }, CDN_TIMEOUT);
                     await fetch('https://cdn.jsdelivr.net/npm/hls.js@latest/dist/hls.min.js', {
+                        method: 'HEAD',
+                        cache: 'no-cache',
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+                    cdnOk = true;
+                } catch (_) {}
+                if (cdnOk) {
+                    fail(STATUS.SERVER_OFFLINE);
+                    return;
+                }
+                // 第二层降级：尝试国内可达的 URL (百度) — 解决中国移动网络误判问题
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(function() { controller.abort(); }, CDN_TIMEOUT);
+                    await fetch('https://www.baidu.com/', {
                         method: 'HEAD',
                         cache: 'no-cache',
                         signal: controller.signal
@@ -147,6 +166,13 @@
         window.addEventListener('offline', function() {
             console.log('[server-status] Browser offline event');
             setStatus(STATUS.NO_INTERNET);
+        });
+        // 页面从后台切回前台时立即检测（用户可能刚从 WiFi 切回）
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'visible') {
+                console.log('[server-status] 页面回到前台，立即检测');
+                checkServer();
+            }
         });
     }
 

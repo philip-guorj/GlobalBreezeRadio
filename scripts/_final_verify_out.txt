@@ -1,0 +1,11 @@
+UUID=9614a33b-0601-11e8-ae97-52543be04c81 STATUS=200 COST=20.0s THINK=False SRC=fallback DESC=Comète FM，来自France的french电台，标签: 
+----
+UUID=bcfbe59b-b48f-490d-bc21-eac602f880bb STATUS=200 COST=20.0s THINK=False SRC=fallback DESC=Preveza Dee Jay 93.4，来自Greece的greek电台，标签: hiphop,pop,rap,rnb
+----
+UUID=f4d567eb-e542-495c-998e-98979e250bb5 STATUS=200 COST=0.0s THINK=False SRC=fallback DESC=Radyo Banko Fm，来自Türkiye的turkish电台，标签: 
+----
+UUID=aeb04771-683e-41df-91de-4e424bf018e9 STATUS=200 COST=0.0s THINK=False SRC=fallback DESC=90.7 FM KWMU-2，来自The United States Of America的english电台，标签: jazz
+----
+UUID=9633e52a-0601-11e8-ae97-52543be04c81 STATUS=200 COST=0.0s THINK=False SRC=fallback DESC=Radio Onda Libera 103，来自Italy的italian电台，标签: adult contemporary,entertainment,leonforte
+----
+UUID=e6fafec8-08c8-4cb5-909c-14a7ccddc46e STATUS=200 COST=0.0s THINK=False SRC=fallback DESC=CHWC-FM "Country 104.9" Goderich, ON (AAC Stream)，来自Canada的english电台，标签: country,new format rebranding

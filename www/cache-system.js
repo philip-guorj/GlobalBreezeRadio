@@ -527,12 +527,7 @@ function showCachedStationMenu(event, station, index, fromFavorites) {
         confirmDeleteCache(station, async () => {
             overlay.remove();
             await deleteCache(station);
-            // 根据来源刷新正确的列表
-            if (fromFavorites && window.displayFavorites) {
-                window.displayFavorites();
-            } else {
-                displayStations(stations, false);
-            }
+            displayStations(stations, false);
         });
     };
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
@@ -753,7 +748,7 @@ function handleCacheManagerAction(action, idx, overlay) {
 
 // ============ 下载引擎 ============
 
-// fromFavorites: 可选，true 表示调用来源是收藏列表，刷新 UI 时需调 displayFavorites 而非 displayStations
+// fromFavorites: 可选，true 表示调用来源是收藏列表
 async function startCaching(station, index, durationMs, fromFavorites) {
     const id = stationId(station);
     if (cachingStations[id]) {
@@ -776,12 +771,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
     const startTime = Date.now();
 
     cachingStations[id] = { controller, index, chunks, name: station.name, durationMs, startTime, streamType: 'http', fromFavorites };
-    // 根据来源刷新正确的列表
-    if (fromFavorites && window.displayFavorites) {
-        window.displayFavorites();
-    } else {
-        displayStations(stations, false);
-    }
+    displayStations(stations, false);
 
     try {
         // CORS 受限域名（如 playtv-live.ifeng.com）需通过云端代理拉取 m3u8
@@ -832,12 +822,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
             chunks.length = 0;
             clearTimeout(timeoutId);
             delete cachingStations[id];
-            // 根据来源刷新正确的列表
-            if (fromFavorites && window.displayFavorites) {
-                window.displayFavorites();
-            } else {
-                displayStations(stations, false);
-            }
+            displayStations(stations, false);
             return;
         }
 
@@ -863,24 +848,14 @@ async function startCaching(station, index, durationMs, fromFavorites) {
 
         clearTimeout(timeoutId);
         delete cachingStations[id];
-        // 根据来源刷新正确的列表
-        if (fromFavorites && window.displayFavorites) {
-            window.displayFavorites();
-        } else {
-            displayStations(stations, false);
-        }
+        displayStations(stations, false);
         showStatusMsg(window.t('downloadComplete') + station.name);
 
     } catch (e) {
         clearTimeout(timeoutId);
         deleteCache(station).catch(() => {});
         delete cachingStations[id];
-        // 根据来源刷新正确的列表
-        if (fromFavorites && window.displayFavorites) {
-            window.displayFavorites();
-        } else {
-            displayStations(stations, false);
-        }
+        displayStations(stations, false);
         if (e.message === 'NetworkTimeout') {
             showStatusMsg(window.t('networkTimeout'));
             return;
@@ -946,17 +921,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
-            // 根据来源刷新正确的列表
-
-            if (fromFavorites && window.displayFavorites) {
-
-                window.displayFavorites();
-
-            } else {
-
-                displayStations(stations, false);
-
-            }
+            displayStations(stations, false);
             return;
         }
     }
@@ -971,17 +936,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
-            // 根据来源刷新正确的列表
-
-            if (fromFavorites && window.displayFavorites) {
-
-                window.displayFavorites();
-
-            } else {
-
-                displayStations(stations, false);
-
-            }
+            displayStations(stations, false);
             return;
         }
     }
@@ -989,17 +944,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (validSegments.length === 0) {
         showStatusMsg(window.t('hlsPlaylistEmpty'));
         delete cachingStations[id];
-        // 根据来源刷新正确的列表
-
-        if (fromFavorites && window.displayFavorites) {
-
-            window.displayFavorites();
-
-        } else {
-
-            displayStations(stations, false);
-
-        }
+        displayStations(stations, false);
         return;
     }
 
@@ -1119,17 +1064,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (stoppedByUser) {
         chunks.length = 0;
         delete cachingStations[id];
-        // 根据来源刷新正确的列表
-
-        if (fromFavorites && window.displayFavorites) {
-
-            window.displayFavorites();
-
-        } else {
-
-            displayStations(stations, false);
-
-        }
+        displayStations(stations, false);
         return;
     }
 
@@ -1142,11 +1077,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (sizeMB < 0.1) {
             showStatusMsg(window.t('downloadDataError'));
             delete cachingStations[id];
-            if (fromFavorites && window.displayFavorites) {
-                window.displayFavorites();
-            } else {
-                displayStations(stations, false);
-            }
+            displayStations(stations, false);
             return;
         }
 
@@ -1156,17 +1087,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (!saved) {
             showStatusMsg(window.t('saveDownloadFailed'));
             delete cachingStations[id];
-            // 根据来源刷新正确的列表
-
-            if (fromFavorites && window.displayFavorites) {
-
-                window.displayFavorites();
-
-            } else {
-
-                displayStations(stations, false);
-
-            }
+            displayStations(stations, false);
             return;
         }
         // HLS 下载完成，进度设为 100
@@ -1174,17 +1095,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     }
 
     delete cachingStations[id];
-    // 根据来源刷新正确的列表
-
-    if (fromFavorites && window.displayFavorites) {
-
-        window.displayFavorites();
-
-    } else {
-
-        displayStations(stations, false);
-
-    }
+    displayStations(stations, false);
     showStatusMsg(window.t('downloadComplete') + station.name);
 }
 

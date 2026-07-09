@@ -45,7 +45,14 @@ function updateStationHighlight() {
     const playIcon = document.getElementById('playIcon');
     const isReallyPlaying = playIcon && playIcon.classList.contains('playing');
 
+    // 清除所有列表的高亮状态
     document.querySelectorAll('.station-item').forEach(el => {
+        el.classList.remove('playing');
+    });
+    document.querySelectorAll('[id^="station-item-fav-"]').forEach(el => {
+        el.classList.remove('playing');
+    });
+    document.querySelectorAll('.favorite-item').forEach(el => {
         el.classList.remove('playing');
     });
 
@@ -57,10 +64,65 @@ function updateStationHighlight() {
         }
     });
 
+    // 主列表高亮：station-item-{index}
     if (window.currentStationIndex >= 0 && isReallyPlaying) {
         const el = document.getElementById('station-item-' + window.currentStationIndex);
         if (el) {
             el.classList.add('playing');
+        }
+    }
+
+    if (!isReallyPlaying) return;
+
+    const currentStation = (window.currentStationIndex >= 0 && window.currentStationIndex < (window.stations || []).length)
+        ? window.stations[window.currentStationIndex] : null;
+    if (!currentStation) return;
+
+    // 收藏列表高亮：station-item-fav-{favIndex}
+    if (Array.isArray(favorites) && favorites.length > 0) {
+        for (let i = 0; i < favorites.length; i++) {
+            const fav = favorites[i];
+            if (fav && (
+                (fav.url && currentStation.url && fav.url === currentStation.url) ||
+                (fav.url_resolved && currentStation.url_resolved && fav.url_resolved === currentStation.url_resolved)
+            )) {
+                const el = document.getElementById('station-item-fav-' + i);
+                if (el) el.classList.add('playing');
+                break;
+            }
+        }
+    }
+
+    // 排行榜高亮：station-item-rank-{idx}
+    if (window._rankingData && window._rankingData.length > 0) {
+        for (let i = 0; i < window._rankingData.length; i++) {
+            const st = window._rankingData[i];
+            if (st && (
+                (st.url && currentStation.url && st.url === currentStation.url) ||
+                (st.url_resolved && currentStation.url_resolved && st.url_resolved === currentStation.url_resolved) ||
+                (st.station_id && currentStation.station_uuid && String(st.station_id) === String(currentStation.station_uuid))
+            )) {
+                const el = document.getElementById('station-item-rank-' + i);
+                if (el) el.classList.add('playing');
+                break;
+            }
+        }
+    }
+
+    // 推荐列表高亮：station-item-rec-{idx}
+    if (window._recommendData && window._recommendData.length > 0) {
+        for (let i = 0; i < window._recommendData.length; i++) {
+            const st = window._recommendData[i];
+            if (st && (
+                (st.url && currentStation.url && st.url === currentStation.url) ||
+                (st.url_resolved && currentStation.url_resolved && st.url_resolved === currentStation.url_resolved) ||
+                (st.station_id && currentStation.station_uuid && String(st.station_id) === String(currentStation.station_uuid)) ||
+                (st.id && currentStation.id && st.id === currentStation.id)
+            )) {
+                const el = document.getElementById('station-item-rec-' + i);
+                if (el) el.classList.add('playing');
+                break;
+            }
         }
     }
 }
@@ -97,6 +159,15 @@ function markStationConnected(station) {
     if (station) {
         testedStationUrls.add(station.url || station.url_resolved);
     }
+    // D1：用户主动点击播放（非页面恢复）时，弹出浮动播放详情页
+    if (window._sppUserInitiated && typeof window.openStationPlayerPage === 'function') {
+        var idx = (typeof window.currentStationIndex === 'number' && window.currentStationIndex >= 0) ? window.currentStationIndex : -1;
+        window.openStationPlayerPage(station, idx);
+    }
+    // A1：成功连接 → 实时回写延迟/成败到后端（纠正"绿点只增不减"）
+    if (typeof window.reportPlayback === 'function') {
+        window.reportPlayback(station, (station && station.delay_ms) || 0, true);
+    }
     var sid = station && (station.stationuuid || station.id);
     if (sid && playbackStartTime > 0) {
         var now = Date.now();
@@ -112,6 +183,11 @@ function markStationInvalidIcon(idx) {
         el.classList.add('invalid');
         el.setAttribute('data-invalid', 'true');
     }
+    // A1：播放失败 → 回写 lastcheckok=false，让绿点实时反映真实不可达
+    if (typeof window.reportPlayback === 'function') {
+        const st = (window.stations && window.stations[idx]) || (window.favorites && window.favorites[idx]) || null;
+        if (st) window.reportPlayback(st, 0, false);
+    }
 }
 window.markStationInvalidIcon = markStationInvalidIcon;
 
@@ -125,7 +201,19 @@ function updateStationDelayDisplay(station) {
     var delayMs = station.delay_ms || 0;
     var delayEl = document.querySelector('.station-item.playing .station-delay');
     var dotEl = document.querySelector('.station-item.playing .station-dot');
-    
+
+    // A3：若检测数据已陈旧（>6h），圆点降级为灰，避免"假绿"
+    var _isFresh = true;
+    if (station.lastchecktime) {
+        var _age = Date.now() - new Date(station.lastchecktime + 'Z').getTime();
+        _isFresh = _age < 36 * 3600 * 1000;
+    }
+    var _dotClass = 'dot-gray';
+    if (_isFresh && delayMs > 0 && delayMs < delayStats.p33) _dotClass = 'dot-green';
+    else if (_isFresh && delayMs >= delayStats.p33 && delayMs < delayStats.p66) _dotClass = 'dot-orange';
+    else if (_isFresh && delayMs > 0) _dotClass = 'dot-red';
+    else _dotClass = 'dot-gray';
+
     if (delayEl) {
         // 更新延迟文字
         var delayText = delayMs > 0 ? delayMs + 'ms' : '--ms';
@@ -133,18 +221,9 @@ function updateStationDelayDisplay(station) {
         delayEl.className = 'station-delay ' + delayClass(delayMs);
         delayEl.title = window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--');
     }
-    
+
     if (dotEl) {
-        // 更新圆点颜色
-        var dotColorClass = 'dot-gray';
-        if (delayMs > 0 && delayMs < delayStats.p33) {
-            dotColorClass = 'dot-green';
-        } else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) {
-            dotColorClass = 'dot-orange';
-        } else if (delayMs > 0) {
-            dotColorClass = 'dot-red';
-        }
-        dotEl.className = 'station-dot ' + dotColorClass;
+        dotEl.className = 'station-dot ' + _dotClass;
     }
     
     console.log('🎨 UI 延迟数据已更新: ' + (delayMs > 0 ? delayMs + 'ms' : '--'));
@@ -185,6 +264,7 @@ function formatClicks(n) {
  * @param {string} opts.homepageArray - 主页按钮使用的数组名（如 'stations', 'favorites'）
  * @param {boolean} opts.isFav - 是否为收藏视图（影响收藏按钮行为）
  * @param {string} opts.favBtnHandler - 收藏按钮 onclick 函数名
+ * @param {string} opts.rankPrefix - 排行序号前缀（如 '1.'），渲染在图标左侧
  * @param {string} opts.favBtnTitle - 收藏按钮 title
  * @param {boolean} opts.isAlreadyFav - 是否已收藏
  * @returns {string} - HTML 字符串
@@ -210,25 +290,25 @@ function renderStationItemHTML(station, opts) {
     const now = Date.now();
     const checkAge = lastcheck ? (now - new Date(lastcheck + 'Z').getTime()) : Infinity;
     const isCheckedToday = checkAge < 24 * 3600 * 1000;
-    const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
-    const isOffline = isCheckedToday && !isOnline;
+    // A3：在线判定窗口放宽至 36h（原为 6h），覆盖更久的实测数据，避免频繁掉灰
+    const FRESH_MS = 36 * 3600 * 1000;
+    const isFresh = checkAge < FRESH_MS;
+    const isOnline = isFresh && (station.lastcheckok === true || station.lastcheckok === 1);
+    const isOffline = isFresh && !isOnline;
 
     let dotColorClass = 'dot-gray';
     let dotLabel = '';
-    if (isCheckedToday && isOnline) {
-        // 今天检测在线 → 按延迟着色
+    if (isOnline) {
+        // 近 6h 实测在线 → 按延迟着色
         if (delayMs > 0 && delayMs < delayStats.p33) { dotColorClass = 'dot-green'; }
         else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) { dotColorClass = 'dot-orange'; }
         else { dotColorClass = 'dot-red'; }
         dotLabel = '●';
-    } else if (delayMs > 0 && station.lastcheckok === true) {
-        // 有历史有效检测数据（超过24h但仍有延迟），与延迟文字同步着色
-        if (delayMs < delayStats.p33) { dotColorClass = 'dot-green'; }
-        else if (delayMs < delayStats.p66) { dotColorClass = 'dot-orange'; }
-        else { dotColorClass = 'dot-red'; }
-        dotLabel = '●';
     } else if (isOffline) {
-        dotLabel = '●';
+        dotLabel = '●';  // 近6h测过但离线
+    } else if (delayMs > 0 && station.lastcheckok === true) {
+        // 历史在线但已陈旧（>6h）→ 灰圈，提示"可能可用"而非假绿
+        dotColorClass = 'dot-gray'; dotLabel = '○';
     }
 
     // 播放状态
@@ -276,6 +356,7 @@ function renderStationItemHTML(station, opts) {
             ' role="button" tabindex="0" ' +
             'aria-label="' + window.t('playStation') + ': ' + escapedName + '" ' +
             'onclick="' + opts.onclick + '(' + opts.idSuffix + ')">' +
+            (opts.rankPrefix ? '<span class="station-rank">' + opts.rankPrefix + '</span>' : '') +
             '<div class="station-icon" aria-hidden="true">' +
                 (isValidFavicon(station.favicon)
                     ? '<img src="' + safeFaviconUrl(station.favicon) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'app-icon.png\'">'
@@ -317,15 +398,8 @@ window.renderStationItemHTML = renderStationItemHTML;
 // ============ 主列表显示 ============
 
 function displayStations(stationList, showMoreButton, forceShow) {
-    // 收藏页面不渲染主列表
-    if (currentLanguage === 'favorites') return;
-
-    const favSection = document.getElementById('favoritesSection');
-    if (favSection && (!Array.isArray(window.favorites) || window.favorites.length === 0)) {
-        if (currentLanguage !== 'favorites') {
-            favSection.style.display = 'none';
-        }
-    }
+    // 收藏/排行/推荐页面不渲染主列表
+    if (currentLanguage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
 
     const listEl = document.getElementById('stationList');
     if (listEl) listEl.style.display = '';
@@ -356,7 +430,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
     // 过滤服务端标记不可用的
     validStations = validStations.filter(function(s) { return s && s.is_active !== false; });
 
-    // 收藏筛选
+    // 收藏筛选（ranking 已在上面早返回）
     if (currentLanguage === 'favorites') {
         var favUrls = new Set();
         window.favorites.forEach(function(f) {
@@ -414,9 +488,6 @@ function displayStations(stationList, showMoreButton, forceShow) {
 
     listEl.innerHTML = html;
     updateHeaderPlaceholder();
-    if (Array.isArray(window.favorites) && window.favorites.length > 0) {
-        if (typeof window.displayFavorites === 'function') window.displayFavorites();
-    }
 }
 window.displayStations = displayStations;
 

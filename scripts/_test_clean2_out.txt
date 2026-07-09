@@ -1,0 +1,15 @@
+== BROKEN_REPEAT ==
+'---sep---\n🎵 内容：播放基督教音乐，面向英语听众，可能包括赞美诗、当代基督教音乐等。\n🎧 音质：AAC+ 128kbps提供清晰、高效的音频，音质优良。\n📡 连通：217ms延迟，属于中等延迟'
+
+== CLEAN_EN ==
+'---sep---\n🎵 Content: KEXP 90.3 is a renowned Seattle community radio...\n🎧 Quality: MP3 128kbps clear stereo...\n📡 Connectivity: Low latency...'
+
+== CLEAN_ZH ==
+'独立音乐之声，西雅图之魂\n---sep---\n🎵 内容：KEXP 90.3 是西雅图著名的大学电台…\n🎧 音质：MP3 128kbps 提供清晰立体声…\n📡 连通：低延迟，连接稳定…'
+
+== THINK_ONLY ==
+None
+
+== NONE ==
+None
+

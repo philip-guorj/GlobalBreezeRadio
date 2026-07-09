@@ -4,6 +4,9 @@
 # Daily 00:00 - Generate top100 delay stats
 0 0 * * * /usr/bin/python3 /home/ubuntu/radio/backend/generate_top100.py >> /var/log/br-top100.log 2>&1
 
+# Every 1h - Generate listening ranking TOP 10
+0 * * * * /usr/bin/python3 /var/www/breezeradio/server/generate_ranking.py >> /home/ubuntu/logs/br-ranking.log 2>&1
+
 # Every 6h - Connectivity check (skip checked within 24h)
 0 */6 * * * /usr/bin/python3 /home/ubuntu/radio/backend/check_connectivity.py --skip-checked --workers 20 >> /var/log/br-connectivity.log 2>&1
 
@@ -21,12 +24,17 @@
 
 # Weekly Sun 04:00 - Dedup cleanup (after full scan, remove name+country duplicates)
 0 4 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/dedup_stations.py --force >> /var/log/br-dedup.log 2>&1
+# Weekly Sun 04:30 - Dedup by playback URL (remove stations sharing same stream address)
+30 4 * * 0 /usr/bin/python3 /home/ubuntu/radio/backend/dedup_by_url.py --force >> /var/log/br-dedup-url.log 2>&1
 
 # Daily 02:00 - Backup project (keep 14 days)
 0 2 * * * /bin/bash -c 'mkdir -p /home/ubuntu/radio-pwa-backups && tar czf /home/ubuntu/radio-pwa-backups/radio-pwa-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=.git --exclude=__pycache__ --exclude="*.pyc" --exclude=.codebuddy -C /home/ubuntu radio 2>/dev/null && tar czf /home/ubuntu/radio-pwa-backups/www-breezeradio-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=Xenova --exclude=.playwright-cli --exclude="*.apk" -C /var/www breezeradio 2>/dev/null && find /home/ubuntu/radio-pwa-backups -name "*.tar.gz" -mtime +7 -delete' >> /var/log/br-backup.log 2>&1
 
 # Daily 01:00 - Generate daily user visit report + email
 0 1 * * * /usr/bin/python3 /home/ubuntu/run_daily_report_server.py >> /var/log/br-daily-report.log 2>&1
+
+# Daily 03:00 - Disk cleanup + email report
+0 3 * * * /usr/bin/python3 /home/ubuntu/disk_cleanup.py >> /var/log/br-disk-cleanup.log 2>&1
 
 # Daily 04:00 - Loudness measurement (new stations + 5% rotation)
 0 4 * * * /usr/bin/python3 /home/ubuntu/radio/backend/measure_loudness.py --skip-measured --rotate-pct 5 --workers 10 >> /var/log/br-loudness.log 2>&1
@@ -52,7 +60,7 @@
 # Hourly :55 - System health check + email report
 55 * * * * /usr/bin/python3 /home/ubuntu/hourly_health.py >> /var/log/br-hourly-health.log 2>&1
 
-# Every 6h (at :30) - Visit report + disk cleanup + email
+# Every 6h (at :30) - Disk cleanup + measurement check + email report
 30 */6 * * * /usr/bin/python3 /home/ubuntu/report_6h_server.py 6 >> /var/log/br-visit-report.log 2>&1
 
 # Monthly 1st 03:00 - Generate built-in stations list by language (en 40 + top langs 20 each)

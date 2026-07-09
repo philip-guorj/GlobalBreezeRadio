@@ -3,12 +3,35 @@
 <div class="page-title">📊 仪表盘</div>
 
 <div class="grid">
-  <div class="card"><h3>用户总数</h3><div class="value">{{ db.user_count|default('-') }}</div></div>
-  <div class="card"><h3>电台总数</h3><div class="value">{{ db.station_count|default('-') }}</div></div>
-  <div class="card"><h3>收听记录</h3><div class="value">{{ db.history_count|default('-') }}</div></div>
-  <div class="card"><h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d|default('-') }}</div></div>
-  <div class="card"><h3>收藏数</h3><div class="value">{{ db.fav_count|default('-') }}</div></div>
-  <div class="card"><h3>数据库大小</h3><div class="value" style="font-size:20px">{{ db.db_size|fmt_bytes }}</div></div>
+  <a href="/admin/db/users" class="card" style="display:block;text-decoration:none;color:inherit">
+    <h3>用户总数</h3><div class="value">{{ db.user_count|default('-') }}</div>
+    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+  </a>
+  <a href="/admin/db/stations" class="card" style="display:block;text-decoration:none;color:inherit">
+    <h3>电台总数</h3><div class="value">{{ db.station_count|default('-') }}</div>
+    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+  </a>
+  <a href="/admin/db/history" class="card" style="display:block;text-decoration:none;color:inherit">
+    <h3>登录用户收听</h3><div class="value">{{ db.history_count|default('-') }}</div>
+    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+  </a>
+  <a href="/admin/db/listening_anon_log" class="card" style="display:block;text-decoration:none;color:inherit">
+    <h3>匿名收听</h3><div class="value">{{ db.anon_history_count|default('-') }}</div>
+    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+  </a>
+  <div class="card">
+    <h3>总收听 (含匿名)</h3><div class="value">{{ db.total_history_count|default('-') }}</div>
+  </div>
+  <div class="card">
+    <h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d|default('-') }}</div>
+  </div>
+  <a href="/admin/db/favorites" class="card" style="display:block;text-decoration:none;color:inherit">
+    <h3>收藏数</h3><div class="value">{{ db.fav_count|default('-') }}</div>
+    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+  </a>
+  <div class="card">
+    <h3>数据库大小</h3><div class="value" style="font-size:20px">{{ db.db_size|fmt_bytes }}</div>
+  </div>
 </div>
 
 <h3 style="margin-bottom:12px;color:#555">🖥️ 服务器</h3>

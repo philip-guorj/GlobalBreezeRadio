@@ -457,6 +457,13 @@ class HistoryRecord(BaseModel):
     source: str = "click"
 
 
+class ListenRecord(BaseModel):
+    station_id: int
+    duration: int = 0
+    source: str = "play"
+    device_id: str = ""
+
+
 @app.get("/api/v2/me/favorites")
 def get_my_favorites(request: Request):
     uid = get_user_id(request)
@@ -564,6 +571,7 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
 def record_history(req: HistoryRecord, request: Request):
     """记录收听历史：同一电台的连续收听合并为一条记录（UPSERT 逻辑）"""
     uid = get_user_id(request)
+    ip = _extract_client_ip(request)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -583,20 +591,111 @@ def record_history(req: HistoryRecord, request: Request):
                 # 2) 找到活跃记录 → UPDATE 为最新上报的累计时长
                 record_id, old_duration = existing
                 cur.execute(
-                    "UPDATE user_history SET duration = %s, played_at = NOW() WHERE id = %s",
-                    (req.duration, record_id),
+                    "UPDATE user_history SET duration = %s, played_at = NOW(), ip_address = %s WHERE id = %s",
+                    (req.duration, ip, record_id),
                 )
-                print(f"[history] UPSERT UPDATE: user={uid}, station={req.station_id}, duration={req.duration}s (was {old_duration}s)")
+                print(f"[history] UPSERT UPDATE: user={uid}, station={req.station_id}, duration={req.duration}s (was {old_duration}s), ip={ip}")
             else:
                 # 3) 无活跃记录 → INSERT 新记录
                 cur.execute(
-                    "INSERT INTO user_history (user_id, station_id, duration, source, played_at) VALUES (%s,%s,%s,%s,NOW())",
-                    (uid, req.station_id, req.duration, req.source),
+                    "INSERT INTO user_history (user_id, station_id, duration, source, played_at, ip_address) VALUES (%s,%s,%s,%s,NOW(),%s)",
+                    (uid, req.station_id, req.duration, req.source, ip),
                 )
-                print(f"[history] INSERT new: user={uid}, station={req.station_id}, duration={req.duration}s, source={req.source}")
+                print(f"[history] INSERT new: user={uid}, station={req.station_id}, duration={req.duration}s, source={req.source}, ip={ip}")
         
         conn.commit()
         return {"status": "ok"}
+    finally:
+        conn.close()
+
+
+def _extract_client_ip(request: Request) -> str:
+    """从请求中提取客户端真实 IP"""
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    real_ip = request.headers.get("X-Real-IP", "")
+    return (forwarded.split(",")[0].strip() or real_ip or request.client.host or "0.0.0.0")
+
+
+@app.post("/api/v2/listen/log")
+def log_anonymous_listen(req: ListenRecord, request: Request):
+    """记录匿名用户的收听记录（无需登录，按 IP 追踪）"""
+    ip = _extract_client_ip(request)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at) "
+                "VALUES (%s, %s, %s, %s, %s, NOW())",
+                (ip, req.device_id, req.station_id, req.duration, req.source),
+            )
+        conn.commit()
+        return {"status": "ok", "ip": ip}
+    except Exception as e:
+        conn.rollback()
+        # 自动建表（首次运行时）
+        try:
+            with conn.cursor() as cur:
+                cur.execute(open(Path(__file__).parent / "migrate_listening_anon_log.sql").read())
+            conn.commit()
+        except:
+            conn.rollback()
+        return {"status": "error", "detail": str(e)}, 500
+    finally:
+        conn.close()
+
+
+@app.get("/api/v2/device/history")
+def get_device_history(device_id: str = "", limit: int = 50, offset: int = 0):
+    """按设备 UUID 查询匿名收听历史"""
+    if not device_id:
+        return {"data": [], "count": 0}
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, station_id, duration, source, played_at FROM listening_anon_log "
+                "WHERE device_id = %s ORDER BY played_at DESC LIMIT %s OFFSET %s",
+                (device_id, limit, offset),
+            )
+            rows = cur.fetchall()
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM listening_anon_log WHERE device_id = %s", (device_id,))
+            total = cur.fetchone()[0]
+        return {"data": [dict(r) for r in rows], "count": total}
+    finally:
+        conn.close()
+
+
+@app.post("/api/v2/share/log")
+def log_share_event(req: HistoryRecord, request: Request):
+    """记录电台分享事件（登录用户和匿名用户均适用）"""
+    ip = _extract_client_ip(request)
+    conn = get_conn()
+    try:
+        # 尝试解析 user_id（可选登录）
+        uid = None
+        try:
+            uid = get_user_id(request)
+        except Exception:
+            pass
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO station_share_log (ip_address, user_id, station_uuid, short_code, shared_at) "
+                "VALUES (%s, %s, %s, %s, NOW())",
+                (ip, uid, req.station_id, req.source),  # source 字段复用为 short_code
+            )
+        conn.commit()
+        return {"status": "ok", "ip": ip, "user_id": uid}
+    except Exception as e:
+        conn.rollback()
+        # 自动建表（首次运行时）
+        try:
+            with conn.cursor() as cur:
+                cur.execute(open(Path(__file__).parent / "migrate_station_share_log.sql").read())
+            conn.commit()
+        except:
+            conn.rollback()
+        return {"status": "error", "detail": str(e)}, 500
     finally:
         conn.close()
 
@@ -673,6 +772,18 @@ def get_top_stations(request: Request, limit: int = 5):
         return {"count": len(result), "data": result}
     finally:
         conn.close()
+
+
+@app.get("/api/v2/ranking")
+def get_ranking():
+    """全平台收听排行：读取每6小时预计算的缓存 JSON"""
+    fp = Path(__file__).parent / "static" / "ranking.json"
+    if fp.exists():
+        try:
+            return json.loads(fp.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {"count": 0, "data": []}
 
 
 # ============================================================
@@ -1252,9 +1363,9 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps\n延迟: {delay_ms}ms"
         raw = ai_service.describe(info, lang=lang)
 
-        err_msg = "AI generation failed" if lang == "en" else "AI 生成失败"
-        description = err_msg
         subtitle = ""
+        description = ""
+        source = "ai"
 
         if raw:
             parts = raw.split("---sep---", 1)
@@ -1264,12 +1375,21 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             else:
                 description = raw.strip()
 
+        # AI 调用失败/超时 → 降级为基于字段的基础简介，保证分享/详情始终有内容
+        if not description:
+            if lang == "en":
+                description = f"{station['name']}, a {station.get('language','')} radio station from {station.get('country','unknown')}. Tags: {station.get('tags','')}"
+            else:
+                description = f"{station['name']}，来自{station.get('country','未知')}的{station.get('language','')}电台，标签: {station.get('tags','')}"
+            subtitle = ""
+            source = "fallback"
+
         return {
             "station_uuid": station_uuid,
             "name": station["name"],
             "description": description,
             "subtitle": subtitle,
-            "source": "ai",
+            "source": source,
         }
     finally:
         conn.close()
