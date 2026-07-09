@@ -23,13 +23,21 @@ def get_version():
     return props.get("versionName", "0.0.0"), props.get("versionCode", "1")
 
 
-def update_index_html(version_name):
+def update_index_html(version_name, version_code):
     """更新 index.html 中的版本号，并刷新所有 <script src> 的 ?v= 缓存参数"""
     content = INDEX_HTML.read_text(encoding="utf-8")
     
     # 替换 <meta name="version" content="x.x.x">
     pattern = r'(<meta\s+name="version"\s+content=")[^"]*(")'
     content, count = re.subn(pattern, rf'\g<1>{version_name}\g<2>', content)
+    
+    # 替换 <meta name="app-version-code" content="xxx">
+    code_pattern = r'(<meta\s+name="app-version-code"\s+content=")\d+(")'
+    content, code_count = re.subn(code_pattern, rf'\g<1>{version_code}\g<2>', content)
+    if code_count == 0:
+        print(f"[WARN] index.html 中未找到 app-version-code meta 标签")
+    else:
+        print(f"[OK] app-version-code meta 标签已更新为 {version_code}")
     
     if count == 0:
         print(f"[WARN] index.html 中未找到 version meta 标签")
@@ -52,8 +60,8 @@ def main():
     version_name, version_code = get_version()
     print(f"[INFO] version.properties: {version_name} (code={version_code})")
     
-    # 更新 index.html
-    update_index_html(version_name)
+    # 更新 index.html（传入 version_code 用于更新 app-version-code meta）
+    update_index_html(version_name, version_code)
     
     # 同时更新 capacitor.config.json（如果需要）
     cap_config = ROOT / "capacitor.config.json"

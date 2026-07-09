@@ -676,7 +676,7 @@
         if (!_localCode) {
             return Promise.resolve({ hasUpdate: false, data: null });
         }
-        return fetch('/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+        return fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(data) {
                 if (data && data.versionCode && data.versionCode > _localCode) {
