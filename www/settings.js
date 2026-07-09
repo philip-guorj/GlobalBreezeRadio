@@ -433,12 +433,20 @@
             if (_errs.length > 50) _errs = _errs.slice(-50);
             localStorage.setItem('br_errors', JSON.stringify(_errs));
         } catch(e2) {}
-        // 即使构建出错也附加 overlay，确保能关闭
+        // 即使构建出错也附加 overlay，确保能关闭，同时显示错误详情供诊断
         if (list) {
+            var _errMsg = (e && e.message) || String(e);
             var errorMsg = document.createElement('div');
-            errorMsg.style.cssText = 'padding:20px;text-align:center;color:#ef4444;font-size:14px;';
-            errorMsg.textContent = 'Settings error, please try again.';
+            errorMsg.style.cssText = 'padding:20px;text-align:center;color:#ef4444;font-size:14px;line-height:1.6;';
+            errorMsg.textContent = 'Setting error: ' + _errMsg;
             list.appendChild(errorMsg);
+            // 显示完整堆栈（折叠）
+            if (e && e.stack) {
+                var stackMsg = document.createElement('div');
+                stackMsg.style.cssText = 'margin-top:8px;padding:8px;background:rgba(239,68,68,0.1);border-radius:6px;color:#fca5a5;font-size:11px;font-family:monospace;word-break:break-all;text-align:left;max-height:200px;overflow-y:auto;';
+                stackMsg.textContent = e.stack;
+                list.appendChild(stackMsg);
+            }
         }
     }
 
