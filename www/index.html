@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="3.37.0">
+    <meta name="version" content="3.38.0">
     <meta name="app-version-code" content="203">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -104,26 +104,26 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=3.37.0"></script>
-    <script defer src="proxy-config.js?v=3.37.0"></script>
-    <script defer src="stream-router.js?v=3.37.0"></script>
-    <script defer src="event-bus.js?v=3.37.0"></script>
-    <script defer src="server-status.js?v=3.37.0"></script>
-    <script defer src="i18n-manager.js?v=3.37.0"></script>
-    <script defer src="api-manager.js?v=3.37.0"></script>
-    <script defer src="audio-context.js?v=3.37.0"></script>
-    <script defer src="visualization.js?v=3.37.0"></script>
-    <script defer src="volume-stabilizer.js?v=3.37.0"></script>
-    <script defer src="station-hls.js?v=3.37.0"></script>
-    <script defer src="station-manager.js?v=3.37.0"></script>
-    <script defer src="station-renderer.js?v=3.37.0"></script>
-    <script defer src="station-search.js?v=3.37.0"></script>
-    <script defer src="station-favorites.js?v=3.37.0"></script>
-    <script defer src="cache-system.js?v=3.37.0"></script>
-    <script defer src="ui-manager.js?v=3.37.0"></script>
-    <script defer src="settings.js?v=3.37.0"></script>
-    <script defer src="user-auth.js?v=3.37.0"></script>
-    <script defer src="gesture-handler.js?v=3.37.0"></script>
+    <script defer src="stations_data.js?v=3.38.0"></script>
+    <script defer src="proxy-config.js?v=3.38.0"></script>
+    <script defer src="stream-router.js?v=3.38.0"></script>
+    <script defer src="event-bus.js?v=3.38.0"></script>
+    <script defer src="server-status.js?v=3.38.0"></script>
+    <script defer src="i18n-manager.js?v=3.38.0"></script>
+    <script defer src="api-manager.js?v=3.38.0"></script>
+    <script defer src="audio-context.js?v=3.38.0"></script>
+    <script defer src="visualization.js?v=3.38.0"></script>
+    <script defer src="volume-stabilizer.js?v=3.38.0"></script>
+    <script defer src="station-hls.js?v=3.38.0"></script>
+    <script defer src="station-manager.js?v=3.38.0"></script>
+    <script defer src="station-renderer.js?v=3.38.0"></script>
+    <script defer src="station-search.js?v=3.38.0"></script>
+    <script defer src="station-favorites.js?v=3.38.0"></script>
+    <script defer src="cache-system.js?v=3.38.0"></script>
+    <script defer src="ui-manager.js?v=3.38.0"></script>
+    <script defer src="settings.js?v=3.38.0"></script>
+    <script defer src="user-auth.js?v=3.38.0"></script>
+    <script defer src="gesture-handler.js?v=3.38.0"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -2827,10 +2827,6 @@
         .spp-section-label { font-size: 12px; font-weight: 700; color: #999; letter-spacing: .5px; margin-bottom: 8px; }
         .spp-desc { font-size: 14px; line-height: 1.65; color: #444; }
         .spp-loading { color: #aaa; }
-        .spp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .spp-meta-item { background: #f4f5f7; border-radius: 10px; padding: 10px 12px; }
-        .spp-meta-k { font-size: 11px; color: #999; margin-bottom: 4px; }
-        .spp-meta-v { font-size: 14px; font-weight: 600; color: #222; word-break: break-word; }
         .spp-actions { display: flex; gap: 10px; margin-top: 18px; }
         .spp-action {
             flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px;
@@ -2857,10 +2853,8 @@
             .spp { background: #1c1c1e; color: #f2f2f2; }
             .spp-name { color: #fff; }
             .spp-loc { color: #aaa; }
-            .spp-section-label, .spp-meta-k { color: #888; }
+            .spp-section-label { color: #888; }
             .spp-desc { color: #ccc; }
-            .spp-meta-item { background: #2a2a2c; }
-            .spp-meta-v { color: #eee; }
             .spp-action { background: rgba(34,197,94,0.15); }
             .spp-action.recording { background: rgba(239,68,68,0.18); }
             .spp-close { background: rgba(255,255,255,0.1); color: #ccc; }
@@ -3781,10 +3775,6 @@
                 <button class="spp-action" id="sppPlayBtn"><span class="spp-action-icon">⏸</span><span class="spp-action-label">暂停</span></button>
                 <button class="spp-action" id="sppRecordBtn"><span class="spp-action-icon">📼</span><span class="spp-action-label" id="sppRecordLabel">录音</span></button>
                 <button class="spp-action" id="sppShareBtn"><span class="spp-action-icon">🔗</span><span class="spp-action-label" id="sppShareLabel">分享</span></button>
-            </div>
-            <div class="spp-section">
-                <div class="spp-section-label" id="sppMetaLabel">信息</div>
-                <div class="spp-meta" id="sppMeta"></div>
             </div>
             <div class="spp-section">
                 <div class="spp-section-label" id="sppDescLabel">简介</div>

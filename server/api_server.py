@@ -1337,12 +1337,24 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
     """AI 生成电台简介（支持多语言）"""
     conn = get_conn()
     try:
+        station = None
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
-            row = cur.fetchone()
-            if not row:
-                raise HTTPException(404, "电台不存在")
-            station = dict(row)
+            try:
+                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                row = cur.fetchone()
+                if not row:
+                    # 传入值可能不是合法 uuid（如前端 fallback 到数值 id），改按 id 重试
+                    try:
+                        cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
+                        row = cur.fetchone()
+                    except (ValueError, TypeError):
+                        row = None
+                station = dict(row) if row else None
+            except Exception:
+                # 任何查询异常（uuid/类型错误等）都视为电台不存在，避免 500
+                station = None
+        if not station:
+            raise HTTPException(404, "电台不存在")
 
         if not ai_service.available():
             if lang == "en":
@@ -1361,7 +1373,11 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             info = f"Name: {station['name']}\nCountry: {station.get('country','')}\nLanguage: {station.get('language','')}\nTags: {station.get('tags','')}\nCodec: {station.get('codec','')} {station.get('bitrate','')}kbps\nDelay: {delay_ms}ms"
         else:
             info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps\n延迟: {delay_ms}ms"
-        raw = ai_service.describe(info, lang=lang)
+        try:
+            raw = ai_service.describe(info, lang=lang)
+        except Exception:
+            # AI 调用异常不影响主流程，降级到字段简介（下方 if not description 处理）
+            raw = ""
 
         subtitle = ""
         description = ""

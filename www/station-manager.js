@@ -1187,54 +1187,64 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         });
     }
 
+    // 兜底简介：后端 AI 不可用 / uuid 查询失败时，用前端已知字段拼一段，绝不显示"加载失败"
+    function _buildFallbackDesc(station, lang) {
+        // 优先复用预生成的中文简介（即使英文界面，也比空白/失败好）
+        if (station && station.ai_description) return station.ai_description;
+        if (!station) return lang === 'en' ? 'No description' : '暂无简介';
+        const name = station.name || station.station_name || '';
+        const country = station.country || '';
+        const language = station.language || '';
+        const tags = station.tags || '';
+        if (lang === 'en') {
+            const parts = [];
+            if (name) parts.push(name + ' is a radio station.');
+            if (language) parts.push('Language: ' + language + '.');
+            if (country) parts.push('Country: ' + country + '.');
+            if (tags) parts.push('Tags: ' + tags + '.');
+            return parts.length ? parts.join(' ') : 'No description';
+        }
+        const zh = [];
+        if (name) zh.push(name + ' 是一个电台。');
+        if (language) zh.push('语言：' + language + '。');
+        if (country) zh.push('国家/地区：' + country + '。');
+        if (tags) zh.push('标签：' + tags + '。');
+        return zh.length ? zh.join('') : '暂无简介';
+    }
+
     function _loadDescription(station) {
         const descEl = document.getElementById('sppDesc');
         if (!descEl) return;
         // 取当前界面语言（getLanguage 才是真正的语言源，currentLang 从未被赋值）
         const lang = (typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh') || 'zh';
         const loadingText = lang === 'en' ? 'Loading description…' : '加载简介中…';
-        const emptyText = lang === 'en' ? 'No description' : '暂无简介';
-        const failText = lang === 'en' ? 'Failed to load description' : '简介加载失败';
-        // 预生成的 ai_description 是中文，仅在中文界面下直接复用；英文界面走 API 生成对应语种
+        // 中文界面：有预生成简介直接显示，无需请求
         if (station.ai_description && lang === 'zh') { descEl.textContent = station.ai_description; return; }
         const uuid = station.station_uuid || station.stationuuid || station.id;
-        if (!uuid) { descEl.textContent = emptyText; return; }
+        if (!uuid) { descEl.textContent = _buildFallbackDesc(station, lang); return; }
         // 缓存 key 带语言，避免切换语言后命中旧语种缓存
         const cacheKey = uuid + '_' + lang;
         if (_sppState.descCache[cacheKey]) { descEl.textContent = _sppState.descCache[cacheKey]; return; }
-        descEl.innerHTML = '<span class="spp-loading">' + loadingText + '</span>';
+        // 英文界面：先用中文预生成简介兜底显示，异步尝试拉取对应语种；无预生成则显示加载中
+        if (station.ai_description) {
+            descEl.textContent = station.ai_description;
+        } else {
+            descEl.innerHTML = '<span class="spp-loading">' + loadingText + '</span>';
+        }
         fetch('/api/v1/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang)
             .then(function(resp){ if(!resp.ok) throw new Error('http '+resp.status); return resp.json(); })
             .then(function(data){
                 const text = data.description || data.ai_description || data.text || '';
-                const finalText = text || emptyText;
+                const finalText = text || _buildFallbackDesc(station, lang);
                 descEl.textContent = finalText;
                 _sppState.descCache[cacheKey] = finalText;
             })
-            .catch(function(){ descEl.textContent = failText; });
+            .catch(function(){ descEl.textContent = _buildFallbackDesc(station, lang); });
     }
 
+    // 浮动页电台信息表已移除（用户需求），保留签名以免改动调用点
     function _fillMeta(station) {
-        const metaEl = document.getElementById('sppMeta');
-        if (!metaEl) return;
-        const fmt = function(v, d){ return (v === undefined || v === null || v === '' || v === 'UNKNOWN') ? d : v; };
-        const lang = fmt(station.language, '—');
-        const tags = String(station.tags || '').replace(/,/g, ', ');
-        const codec = fmt(station.codec, '—');
-        const bitrate = (station.bitrate && station.bitrate > 0) ? station.bitrate + ' kbps' : '—';
-        const delay = (station.delay_ms && station.delay_ms > 0) ? station.delay_ms + ' ms' : '—';
-        const clicks = window.formatClicks ? window.formatClicks(station.clickcount) : (station.clickcount || 0);
-        const items = [
-            ['语言', lang],
-            ['内容特色', tags ? tags : '—'],
-            ['音频格式', codec],
-            ['音频质量', bitrate],
-            ['延迟', delay],
-            ['收听次数', clicks]
-        ];
-        metaEl.innerHTML = items.map(function(it){
-            return '<div class="spp-meta-item"><div class="spp-meta-k">' + it[0] + '</div><div class="spp-meta-v">' + String(it[1]).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div></div>';
-        }).join('');
+        return;
     }
 
     function _updateSppPlayBtn() {
