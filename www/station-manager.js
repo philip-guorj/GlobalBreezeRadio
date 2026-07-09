@@ -1218,28 +1218,33 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         // 取当前界面语言（getLanguage 才是真正的语言源，currentLang 从未被赋值）
         const lang = (typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh') || 'zh';
         const loadingText = lang === 'en' ? 'Loading description…' : '加载简介中…';
-        // 中文界面：有预生成简介直接显示，无需请求
+        // 中文界面：有预生成简介直接显示，无需请求（正常路径，非降级）
         if (station.ai_description && lang === 'zh') { descEl.textContent = station.ai_description; return; }
         const uuid = station.station_uuid || station.stationuuid || station.id;
+        // 无 uuid 的前端电台无法走 AI，仅本台降级（各自独立，不影响其它电台）
         if (!uuid) { descEl.textContent = _buildFallbackDesc(station, lang); return; }
-        // 缓存 key 带语言，避免切换语言后命中旧语种缓存
+        // 缓存 key 带语言，避免切换语言后命中旧语种缓存；同时保证每个电台各自独立、互不继承
         const cacheKey = uuid + '_' + lang;
         if (_sppState.descCache[cacheKey]) { descEl.textContent = _sppState.descCache[cacheKey]; return; }
-        // 英文界面：先用中文预生成简介兜底显示，异步尝试拉取对应语种；无预生成则显示加载中
-        if (station.ai_description) {
-            descEl.textContent = station.ai_description;
-        } else {
-            descEl.innerHTML = '<span class="spp-loading">' + loadingText + '</span>';
-        }
+        // 每个电台都从头尝试 AI 生成：先显示加载中，绝不预填中文简介（避免"继承/默认降级"观感）
+        descEl.innerHTML = '<span class="spp-loading">' + loadingText + '</span>';
         fetch('/api/v1/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang)
             .then(function(resp){ if(!resp.ok) throw new Error('http '+resp.status); return resp.json(); })
             .then(function(data){
                 const text = data.description || data.ai_description || data.text || '';
-                const finalText = text || _buildFallbackDesc(station, lang);
-                descEl.textContent = finalText;
-                _sppState.descCache[cacheKey] = finalText;
+                if (text) {
+                    // 本台 AI 成功：缓存 AI 文本，下次直接命中
+                    descEl.textContent = text;
+                    _sppState.descCache[cacheKey] = text;
+                } else {
+                    // 本台 AI 返回空：仅本台降级（不缓存，下次还从头尝试）
+                    descEl.textContent = _buildFallbackDesc(station, lang);
+                }
             })
-            .catch(function(){ descEl.textContent = _buildFallbackDesc(station, lang); });
+            .catch(function(){
+                // 本台请求失败：仅本台降级（不缓存，下次还从头尝试），绝不波及其它电台
+                descEl.textContent = _buildFallbackDesc(station, lang);
+            });
     }
 
     // 浮动页电台信息表已移除（用户需求），保留签名以免改动调用点
