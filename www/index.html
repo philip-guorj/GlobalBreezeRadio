@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="3.39.5">
-    <meta name="app-version-code" content="213">
+    <meta name="version" content="3.42.0">
+    <meta name="app-version-code" content="221">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -104,26 +104,26 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=3.39.5"></script>
-    <script defer src="proxy-config.js?v=3.39.5"></script>
-    <script defer src="stream-router.js?v=3.39.5"></script>
-    <script defer src="event-bus.js?v=3.39.5"></script>
-    <script defer src="server-status.js?v=3.39.5"></script>
-    <script defer src="i18n-manager.js?v=3.39.5"></script>
-    <script defer src="api-manager.js?v=3.39.5"></script>
-    <script defer src="audio-context.js?v=3.39.5"></script>
-    <script defer src="visualization.js?v=3.39.5"></script>
-    <script defer src="volume-stabilizer.js?v=3.39.5"></script>
-    <script defer src="station-hls.js?v=3.39.5"></script>
-    <script defer src="station-manager.js?v=3.39.5"></script>
-    <script defer src="station-renderer.js?v=3.39.5"></script>
-    <script defer src="station-search.js?v=3.39.5"></script>
-    <script defer src="station-favorites.js?v=3.39.5"></script>
-    <script defer src="cache-system.js?v=3.39.5"></script>
-    <script defer src="ui-manager.js?v=3.39.5"></script>
-    <script defer src="settings.js?v=3.39.5"></script>
-    <script defer src="user-auth.js?v=3.39.5"></script>
-    <script defer src="gesture-handler.js?v=3.39.5"></script>
+    <script defer src="stations_data.js?v=3.42.0"></script>
+    <script defer src="proxy-config.js?v=3.42.0"></script>
+    <script defer src="stream-router.js?v=3.42.0"></script>
+    <script defer src="event-bus.js?v=3.42.0"></script>
+    <script defer src="server-status.js?v=3.42.0"></script>
+    <script defer src="i18n-manager.js?v=3.42.0"></script>
+    <script defer src="api-manager.js?v=3.42.0"></script>
+    <script defer src="audio-context.js?v=3.42.0"></script>
+    <script defer src="visualization.js?v=3.42.0"></script>
+    <script defer src="volume-stabilizer.js?v=3.42.0"></script>
+    <script defer src="station-hls.js?v=3.42.0"></script>
+    <script defer src="station-manager.js?v=3.42.0"></script>
+    <script defer src="station-renderer.js?v=3.42.0"></script>
+    <script defer src="station-search.js?v=3.42.0"></script>
+    <script defer src="station-favorites.js?v=3.42.0"></script>
+    <script defer src="cache-system.js?v=3.42.0"></script>
+    <script defer src="ui-manager.js?v=3.42.0"></script>
+    <script defer src="settings.js?v=3.42.0"></script>
+    <script defer src="user-auth.js?v=3.42.0"></script>
+    <script defer src="gesture-handler.js?v=3.42.0"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -781,12 +781,25 @@
                 }
             }, 800);
 
-            // 检查 APP 更新（对比 app-version.json 版本号），每 30 分钟轮询
+            // 检查 APP 更新（对比 app-version.json 版本号），LocalStorage 防重复
             (function() {
                 var _vcMeta = document.querySelector('meta[name="app-version-code"]');
                 if (!_vcMeta) return;
                 var _localCode = parseInt(_vcMeta.getAttribute('content'), 10) || 0;
                 if (!_localCode) return;
+                var _lsKey = 'appUpdateChecked_' + _localCode;
+                var _lastCheck = parseInt(localStorage.getItem(_lsKey) || '0', 10);
+                // 同版本 24h 内跳过自动检查
+                if (_lastCheck > 0 && (Date.now() - _lastCheck) < 86400000) {
+                    // 但有历史检测结果仍恢复
+                    try {
+                        var _cached = JSON.parse(localStorage.getItem('_appUpdateCached'));
+                        if (_cached && _cached.versionCode > _localCode) {
+                            window._appUpdate = _cached;
+                        }
+                    } catch(e) {}
+                    return;
+                }
                 function _checkUpdate() {
                     fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
                         .then(function(r) { return r.ok ? r.json() : null; })
@@ -794,12 +807,13 @@
                             if (!data || !data.versionCode) return;
                             if (data.versionCode > _localCode) {
                                 window._appUpdate = data;
+                                try { localStorage.setItem('_appUpdateCached', JSON.stringify(data)); } catch(e) {}
                             }
                         })
                         .catch(function() {});
                 }
                 _checkUpdate();
-                setInterval(_checkUpdate, 30 * 60 * 1000); // 每 30 分钟检查一次
+                try { localStorage.setItem(_lsKey, String(Date.now())); } catch(e) {}
             })();
 
             // ============ 问题报告：打开邮件客户端 ============
@@ -1000,6 +1014,12 @@
             <div class="spp-section">
                 <div class="spp-section-label" id="sppDescLabel">简介</div>
                 <div class="spp-desc" id="sppDesc"><span class="spp-loading" id="sppLoadingText">加载中…</span></div>
+            </div>
+            <div class="spp-section spp-schedule-section hidden" id="sppScheduleSection">
+                <div class="spp-section-label" id="sppScheduleLabel">节目表</div>
+                <div class="spp-schedule-list" id="sppScheduleList">
+                    <span class="spp-loading">加载中…</span>
+                </div>
             </div>
             <div class="spp-section">
                 <div class="spp-section-label" id="sppRecLabel">相似电台推荐</div>

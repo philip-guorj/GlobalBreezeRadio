@@ -363,9 +363,6 @@
                             var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
                             dlDesc.textContent = '\u2728 ' + (_t('aboutVersion') || 'Version {0}').replace('{0}', _curVer) + ' \u2192 v' + result.data.versionName;
                         }
-                        // 更新下载按钮的链接
-                        var dlBtn = document.querySelector('a[download]');
-                        if (dlBtn && result.data.apkUrl) dlBtn.href = result.data.apkUrl;
                     } else {
                         if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateUpToDate'); statusEl.style.color = '#22c55e'; }
                     }
@@ -720,11 +717,15 @@
      * 构建"下载安卓 App"选项行
      */
     function buildDownloadApkItem(_t) {
-        var item = document.createElement('a');
+        var item = document.createElement('div');
         item.className = 'settings-item';
         item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
-        item.href = (window._appUpdate && window._appUpdate.apkUrl) || '/\u5bf0\u5b87\u542c\u98ce.apk';
-        item.download = '';
+        item.onclick = function() {
+            var _url = (window._appUpdate && window._appUpdate.apkUrl) || '/' + '\u5bf0\u5b87\u542c\u98ce.apk';
+            var _fullUrl = 'https://breezeradio.com.cn' + _url;
+            // Android WebView 不支持 <a download>，用系统浏览器打开下载
+            window.open(_fullUrl, '_system');
+        };
 
         var left = document.createElement('div');
         left.className = 'settings-item-left';

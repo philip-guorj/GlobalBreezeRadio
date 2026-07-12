@@ -344,6 +344,7 @@ const translations = {
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: '信息',
         sppDesc: '简介',
+        sppSchedule: '节目表',
         sppSimilar: '相似电台推荐',
         sppPlay: '播放',
         sppPause: '暂停',
@@ -695,6 +696,7 @@ const translations = {
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: 'Info',
         sppDesc: 'Description',
+        sppSchedule: 'Schedule',
         sppSimilar: 'Similar Stations',
         sppPlay: 'Play',
         sppPause: 'Pause',
@@ -901,6 +903,8 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppDesc;
     el = document.getElementById('sppRecLabel');
     if (el) el.textContent = t.sppSimilar;
+    el = document.getElementById('sppFavLabel');
+    if (el) el.textContent = t.sppFav;
     el = document.getElementById('sppShareLabel');
     if (el) el.textContent = t.sppShare;
     el = document.getElementById('sppLoadingText');

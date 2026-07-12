@@ -2338,14 +2338,24 @@
         }
         @keyframes authSpin { to { transform: rotate(360deg); } }
 
-        .auth-skip { text-align: center; }
+        .auth-skip { text-align: center; margin-top: 4px; }
         .auth-skip-btn {
-            background: none; border: none;
-            color: rgba(148,163,184,0.5); font-size: 12px;
-            cursor: pointer; padding: 6px 16px;
-            transition: color 0.2s;
+            background: rgba(255,255,255,0.08); border: 1px solid rgba(100,200,255,0.35);
+            color: rgba(130,200,255,0.95); font-size: 13px; font-weight: 600;
+            cursor: pointer; padding: 8px 20px; border-radius: 20px;
+            transition: all 0.25s ease;
+            animation: skipPulse 2.5s ease-in-out infinite;
         }
-        .auth-skip-btn:hover { color: rgba(148,163,184,0.9); }
+        .auth-skip-btn:hover {
+            color: #fff; background: rgba(100,200,255,0.18);
+            border-color: rgba(100,200,255,0.6);
+            box-shadow: 0 0 12px rgba(100,200,255,0.3);
+        }
+        .auth-skip-btn:active { transform: scale(0.96); }
+        @keyframes skipPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(100,200,255,0.25); }
+            50%       { box-shadow: 0 0 0 6px rgba(100,200,255,0); }
+        }
 
         /* ===== 账户项在设置中的样式 ===== */
         .auth-account-row {
@@ -2390,7 +2400,7 @@
             .auth-input { height: 38px; font-size: 13px; padding: 0 12px 0 34px; border-radius: 8px; }
             .auth-input-icon { left: 10px; font-size: 13px; }
             .auth-submit-btn { height: 40px; font-size: 14px; border-radius: 8px; }
-            .auth-skip-btn { font-size: 11px; padding: 4px 12px; }
+            .auth-skip-btn { font-size: 12px; padding: 6px 16px; }
         }
         @media (max-width: 360px) {
             .auth-card { padding: 14px 12px 12px; }
@@ -2405,7 +2415,7 @@
             .auth-input { height: 34px; font-size: 12px; padding: 0 10px 0 30px; }
             .auth-input-icon { left: 8px; font-size: 12px; }
             .auth-submit-btn { height: 36px; font-size: 13px; }
-            .auth-skip-btn { font-size: 10px; }
+            .auth-skip-btn { font-size: 11px; padding: 6px 14px; }
         }
 
         /* 未登录时隐藏主页面和底部栏，只显示登录弹窗 */
@@ -2631,11 +2641,18 @@
         }
         .spp-grabber-bar { width: 42px; height: 5px; border-radius: 3px; background: rgba(0,0,0,0.15); }
         .spp-body { flex: 1; overflow-y: auto; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); }
-        .spp-hero { display: flex; align-items: center; gap: 14px; padding: 6px 0 16px; }
+        .spp-hero {
+            display: flex; align-items: center; gap: 14px; padding: 6px 0 16px;
+            position: sticky; top: 0; z-index: 10;
+            background: #ffffff;
+        }
         .spp-logo-wrap { position: relative; width: 74px; height: 74px; flex-shrink: 0; }
-        .spp-logo { width: 74px; height: 74px; border-radius: 50%; object-fit: cover; background: #eee; }
-        .spp.open .spp-logo.spinning { animation: spp-spin 6s linear infinite; }
-        @keyframes spp-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+        .spp-logo { width: 74px; height: 74px; border-radius: 50%; object-fit: cover; background: #eee; transition: filter 0.4s ease, box-shadow 0.4s ease; }
+        .spp.open.playing .spp-logo { animation: spp-pulse 2s ease-in-out infinite; box-shadow: 0 0 0 0 rgba(22,163,74,0.4); }
+        @keyframes spp-pulse {
+            0%, 100% { filter: brightness(1) drop-shadow(0 0 4px rgba(22,163,74,0.3)); box-shadow: 0 0 0 0 rgba(22,163,74,0.35); }
+            50%       { filter: brightness(1.15) drop-shadow(0 0 12px rgba(22,163,74,0.6)); box-shadow: 0 0 0 8px rgba(22,163,74,0); }
+        }
         .spp-equalizer {
             position: absolute; inset: 0; display: none;
             align-items: flex-end; justify-content: center; gap: 3px;
@@ -2657,8 +2674,62 @@
         }
         .spp-section { margin-top: 18px; }
         .spp-section-label { font-size: 12px; font-weight: 700; color: #999; letter-spacing: .5px; margin-bottom: 8px; }
-        .spp-desc { font-size: 14px; line-height: 1.65; color: #444; }
+        .spp-desc { font-size: 14px; line-height: 1.65; color: #444; max-height: 8.25em; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 4px; }
         .spp-loading { color: #aaa; }
+        /* === 节目表 === */
+        .spp-schedule-section { max-height: 45vh; display: flex; flex-direction: column; }
+        .spp-schedule-list { 
+            max-height: 300px; 
+            overflow-y: auto; 
+            -webkit-overflow-scrolling: touch; 
+            padding-right: 4px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 0;
+        }
+        .spp-schedule-item {
+            display: flex; 
+            align-items: flex-start; 
+            gap: 10px; 
+            padding: 10px 0; 
+            border-bottom: 1px solid #f0f0f0;
+            transition: background-color 0.2s ease;
+        }
+        .spp-schedule-item:last-child { border-bottom: none; }
+        .spp-schedule-time {
+            flex-shrink: 0;
+            font-size: 12px; 
+            font-weight: 600; 
+            color: #888; 
+            min-width: 48px;
+            padding-top: 1px;
+        }
+        .spp-schedule-program {
+            flex: 1;
+            font-size: 14px; 
+            line-height: 1.5; 
+            color: #333;
+        }
+        .spp-schedule-item.spp-now {
+            background: #eafaf0;
+            margin: 0 -8px;
+            padding: 10px 8px;
+            border-radius: 8px;
+        }
+        .spp-schedule-item.spp-now .spp-schedule-time {
+            color: #16a34a;
+            font-weight: 700;
+        }
+        .spp-schedule-item.spp-now .spp-schedule-program::before {
+            content: '▶ ';
+            color: #16a34a;
+        }
+        .spp-schedule-empty {
+            font-size: 13px; 
+            color: #aaa; 
+            text-align: center; 
+            padding: 16px 0;
+        }
         .spp-actions { display: flex; gap: 10px; margin-top: 18px; }
         .spp-action {
             flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px;
@@ -2687,10 +2758,19 @@
             .spp-name { color: #fff; }
             .spp-loc { color: #aaa; }
             .spp-section-label { color: #888; }
-            .spp-desc { color: #ccc; }
+            .spp-desc { color: #ccc; max-height: 8.25em; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 4px; }
+            .spp-schedule-list { color: #ccc; }
+            .spp-schedule-item { border-bottom-color: rgba(255,255,255,0.1); }
+            .spp-schedule-time { color: #999; }
+            .spp-schedule-program { color: #ddd; }
+            .spp-schedule-item.spp-now { background: rgba(34,197,94,0.15); }
+            .spp-schedule-item.spp-now .spp-schedule-time { color: #34c759; }
+            .spp-schedule-item.spp-now .spp-schedule-program::before { color: #34c759; }
+            .spp-schedule-empty { color: #888; }
             .spp-action { background: rgba(34,197,94,0.15); }
             .spp-action.recording { background: rgba(239,68,68,0.18); }
             .spp-action.is-favorite { background: rgba(245,158,11,0.18); }
+            .spp-hero { background: #1c1c1e; }
             .spp-close { background: rgba(255,255,255,0.1); color: #ccc; }
             .spp-grabber-bar { background: rgba(255,255,255,0.25); }
             .spp-rec-item { background: #2a2a2c; color: #eee; }

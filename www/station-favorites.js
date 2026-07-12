@@ -340,6 +340,7 @@
         }
     }
     window.enrichFavorites = enrichFavorites;
+    window._toggleStationFavorite = _toggleStationFavorite;
     window.toggleFavorite = toggleFavorite;
     window.toggleRecommendFavorite = toggleRecommendFavorite;
     window.toggleRankingFavorite = toggleRankingFavorite;

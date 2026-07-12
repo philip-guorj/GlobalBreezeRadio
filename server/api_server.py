@@ -1357,10 +1357,155 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             raise HTTPException(404, "电台不存在")
 
         if not ai_service.available():
+            raise HTTPException(503, "AI 服务不可用，无法提取节目表")
+
+
+@app.get("/api/v1/station/{station_uuid}/schedule")
+def get_station_schedule(station_uuid: str):
+    """获取电台节目表（EPG）"""
+    conn = get_conn()
+    try:
+        # 1) 查询数据库缓存
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT programs, timezone, source, updated_at FROM station_schedules WHERE station_uuid = %s",
+                (station_uuid,)
+            )
+            row = cur.fetchone()
+
+        if row:
+            # 有缓存，直接返回
+            return {
+                "station_uuid": station_uuid,
+                "programs": row["programs"] or [],
+                "timezone": row["timezone"] or "",
+                "source": row["source"] or "cached",
+                "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+                "cached": True
+            }
+
+        # 2) 无缓存，尝试从官网抓取 + AI 提取
+        # 先获取电台基本信息
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            try:
+                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                row = cur.fetchone()
+                if not row:
+                    try:
+                        cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
+                        row = cur.fetchone()
+                    except (ValueError, TypeError):
+                        row = None
+                station = dict(row) if row else None
+            except Exception:
+                station = None
+
+        if not station:
+            raise HTTPException(404, "电台不存在")
+
+        homepage = station.get("homepage") or station.get("url_resolved") or ""
+        if not homepage:
+            raise HTTPException(404, "电台无官网链接，无法获取节目表")
+
+        # 抓取官网 HTML
+        import httpx
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.get(homepage, headers={"User-Agent": "Mozilla/5.0"})
+                html_content = resp.text
+        except Exception as e:
+            logger.warning(f"[schedule] 抓取 {homepage} 失败: {e}")
+            raise HTTPException(502, "无法抓取电台官网")
+
+        # AI 提取节目表
+        if not ai_service.available():
+            raise HTTPException(503, "AI 服务不可用，无法提取节目表")
+
+        prompt = f"""从以下电台官网 HTML 中提取节目时间表。
+
+电台名称: {station.get('name', '')}
+官网 URL: {homepage}
+
+请提取节目表，格式为 JSON 数组：
+[
+  {{"time": "HH:MM", "program": "节目名称"}},
+  {{"time": "HH:MM", "program": "节目名称"}}
+]
+
+只返回 JSON 数组，不要其他文字。如果找不到节目表，返回空数组 []。"""
+
+        try:
+            result = ai_service.chat([
+                {"role": "system", "content": "你是一个节目表提取助手。只返回 JSON 数组，不要其他文字。"},
+                {"role": "user", "content": prompt},
+            ], temperature=0.1, max_tokens=1024, provider="", scene="schedule")
+        except Exception as e:
+            logger.warning(f"[schedule] AI 提取失败: {e}")
+            raise HTTPException(503, "AI 提取节目表失败")
+
+        # 解析 AI 返回的 JSON
+        try:
+            programs = json.loads(result) if result else []
+        except json.JSONDecodeError:
+            logger.warning(f"[schedule] AI 返回的 JSON 无效: {result[:200]}")
+            programs = []
+
+        # 存入数据库
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO station_schedules (station_uuid, programs, timezone, source, created_at, updated_at)
+                   VALUES (%s, %s, %s, 'ai_extracted', NOW(), NOW())
+                   ON CONFLICT (station_uuid) DO UPDATE SET
+                     programs = EXCLUDED.programs,
+                     timezone = EXCLUDED.timezone,
+                     source = EXCLUDED.source,
+                     updated_at = NOW()""",
+                (station_uuid, json.dumps(programs, ensure_ascii=False), "")
+            )
+        conn.commit()
+
+        return {
+            "station_uuid": station_uuid,
+            "programs": programs,
+            "timezone": "",
+            "source": "ai_extracted",
+            "updated_at": datetime.now().isoformat(),
+            "cached": False
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[schedule] 获取节目表失败: {e}")
+        raise HTTPException(500, "获取节目表失败")
+    finally:
+        conn.close()
             if lang == "en":
-                desc = f"{station['name']}, a {station.get('language','')} radio station from {station.get('country','unknown')}. Tags: {station.get('tags','')}"
+                _sn = station['name']
+                _sc = station.get('country','') or 'unknown'
+                _sl = station.get('language','') or ''
+                _st = station.get('tags','') or ''
+                if _sl and _st:
+                    desc = f"Tune in to {_sn}, broadcasting from {_sc} in {_sl}. Featuring {_st} and more."
+                elif _sl:
+                    desc = f"Tune in to {_sn}, broadcasting from {_sc} in {_sl}."
+                elif _st:
+                    desc = f"Tune in to {_sn} from {_sc}. Featuring {_st} and more."
+                else:
+                    desc = f"Tune in to {_sn} from {_sc}."
             else:
-                desc = f"{station['name']}，来自{station.get('country','未知')}的{station.get('language','')}电台，标签: {station.get('tags','')}"
+                _sn = station['name']
+                _sc = station.get('country','') or '未知'
+                _sl = station.get('language','') or ''
+                _st = station.get('tags','') or ''
+                if _sl and _st:
+                    desc = f"您现在收听的是《{_sn}》，来自{_sc}，使用{_sl}等语言，主要播放{_st}等内容。"
+                elif _sl:
+                    desc = f"您现在收听的是《{_sn}》，来自{_sc}，使用{_sl}等语言。"
+                elif _st:
+                    desc = f"您现在收听的是《{_sn}》，来自{_sc}，主要播放{_st}等内容。"
+                else:
+                    desc = f"您现在收听的是《{_sn}》，来自{_sc}。"
             return {
                 "station_uuid": station_uuid,
                 "name": station["name"],
@@ -1407,6 +1552,128 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             "subtitle": subtitle,
             "source": source,
         }
+
+
+@app.get("/api/v1/station/{station_uuid}/schedule")
+def get_station_schedule(station_uuid: str):
+    """获取电台节目表（EPG）"""
+    conn = get_conn()
+    try:
+        # 1) 查询数据库缓存
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT programs, timezone, source, updated_at FROM station_schedules WHERE station_uuid = %s",
+                (station_uuid,)
+            )
+            row = cur.fetchone()
+
+        if row:
+            # 有缓存，直接返回
+            return {
+                "station_uuid": station_uuid,
+                "programs": row["programs"] or [],
+                "timezone": row["timezone"] or "",
+                "source": row["source"] or "cached",
+                "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+                "cached": True
+            }
+
+        # 2) 无缓存，尝试从官网抓取 + AI 提取
+        # 先获取电台基本信息
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            try:
+                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                row = cur.fetchone()
+                if not row:
+                    try:
+                        cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
+                        row = cur.fetchone()
+                    except (ValueError, TypeError):
+                        row = None
+                station = dict(row) if row else None
+            except Exception:
+                station = None
+
+        if not station:
+            raise HTTPException(404, "电台不存在")
+
+        homepage = station.get("homepage") or station.get("url_resolved") or ""
+        if not homepage:
+            raise HTTPException(404, "电台无官网链接，无法获取节目表")
+
+        # 抓取官网 HTML
+        import httpx
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.get(homepage, headers={"User-Agent": "Mozilla/5.0"})
+                html_content = resp.text
+        except Exception as e:
+            logger.warning(f"[schedule] 抓取 {homepage} 失败: {e}")
+            raise HTTPException(502, "无法抓取电台官网")
+
+        # AI 提取节目表
+        if not ai_service.available():
+            raise HTTPException(503, "AI 服务不可用，无法提取节目表")
+
+        prompt = f"""从以下电台官网 HTML 中提取节目时间表。
+
+电台名称: {station.get('name', '')}
+官网 URL: {homepage}
+
+请提取节目表，格式为 JSON 数组：
+[
+  {{"time": "HH:MM", "program": "节目名称"}},
+  {{"time": "HH:MM", "program": "节目名称"}}
+]
+
+只返回 JSON 数组，不要其他文字。如果找不到节目表，返回空数组 []。"""
+
+        try:
+            result = ai_service.chat([
+                {"role": "system", "content": "你是一个节目表提取助手。只返回 JSON 数组，不要其他文字。"},
+                {"role": "user", "content": prompt},
+            ], temperature=0.1, max_tokens=1024, provider="", scene="schedule")
+        except Exception as e:
+            logger.warning(f"[schedule] AI 提取失败: {e}")
+            raise HTTPException(503, "AI 提取节目表失败")
+
+        # 解析 AI 返回的 JSON
+        try:
+            programs = json.loads(result) if result else []
+        except json.JSONDecodeError:
+            logger.warning(f"[schedule] AI 返回的 JSON 无效: {result[:200]}")
+            programs = []
+
+        # 存入数据库
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO station_schedules (station_uuid, programs, timezone, source, created_at, updated_at)
+                   VALUES (%s, %s, %s, 'ai_extracted', NOW(), NOW())
+                   ON CONFLICT (station_uuid) DO UPDATE SET
+                     programs = EXCLUDED.programs,
+                     timezone = EXCLUDED.timezone,
+                     source = EXCLUDED.source,
+                     updated_at = NOW()""",
+                (station_uuid, json.dumps(programs, ensure_ascii=False), "")
+            )
+        conn.commit()
+
+        return {
+            "station_uuid": station_uuid,
+            "programs": programs,
+            "timezone": "",
+            "source": "ai_extracted",
+            "updated_at": datetime.now().isoformat(),
+            "cached": False
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[schedule] 获取节目表失败: {e}")
+        raise HTTPException(500, "获取节目表失败")
+    finally:
+        conn.close()
     finally:
         conn.close()
 

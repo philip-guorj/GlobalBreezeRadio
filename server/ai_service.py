@@ -619,8 +619,8 @@ Keep each paragraph 1-2 sentences. Do not add any other text. Do not output any 
             _DESCRIBE_CB_UNTIL = 0.0
         else:
             _DESCRIBE_CB_FAILS += 1
-            if _DESCRIBE_CB_FAILS >= 2:
-                _DESCRIBE_CB_UNTIL = time.time() + 120  # 2 分钟内直接降级
+            if _DESCRIBE_CB_FAILS >= 3:
+                _DESCRIBE_CB_UNTIL = time.time() + 30  # 3 次连续失败后冷却 30 秒
         return result
 
 

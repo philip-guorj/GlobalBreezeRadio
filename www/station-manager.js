@@ -1104,7 +1104,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     const _sppState = { station: null, index: -1, opened: false, descCache: {}, recordTimer: null, observer: null };
 
     function _computeRecommendations(station, limit) {
-        limit = limit || 8;
+        limit = limit || 9;
         if (!window.stations || !station) return [];
         const myTags = String(station.tags || '').split(',').map(function(t){return t.trim().toLowerCase();}).filter(Boolean);
         const myLang = (station.language || '').toLowerCase();
@@ -1129,7 +1129,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
     function _renderRecommendations(container, station) {
         if (!container) return;
-        const recs = _computeRecommendations(station, 8);
+        const recs = _computeRecommendations(station, 9);
         if (!recs.length) { container.innerHTML = '<div class="spp-rec-empty">' + (window.t ? window.t('sppNoSimilar') : '暂无相似电台') + '</div>'; return; }
         let html = '';
         recs.forEach(function(r) {
@@ -1189,7 +1189,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
     // 基础简介：用前端已知字段拼接，AI 不可用时即显示，AI 成功后替换
     function _buildFallbackDesc(station, lang) {
-        // 优先复用预生成的中文简介（即使英文界面，也比空白/失败好）
+        // 优先复用预生成的 AI 简介
         if (station && station.ai_description) return station.ai_description;
         if (!station) return lang === 'en' ? 'No description' : '暂无简介';
         const name = station.name || station.station_name || '';
@@ -1197,24 +1197,49 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         const language = station.language || '';
         const tags = station.tags || '';
         if (lang === 'en') {
-            const parts = [];
-            if (name) parts.push(name + ' is a radio station.');
-            if (language) parts.push('Language: ' + language + '.');
-            if (country) parts.push('Country: ' + country + '.');
-            if (tags) parts.push('Tags: ' + tags + '.');
-            return parts.length ? parts.join(' ') : 'No description';
+            var enParts = [];
+            if (name && country) {
+                enParts.push('Tune in to ' + name + ', broadcasting live from ' + country + '.');
+            } else if (name) {
+                enParts.push('Tune in to ' + name + '.');
+            } else if (country) {
+                enParts.push('A live broadcast from ' + country + '.');
+            }
+            if (language) {
+                var langArr = language.split(/[,，\s]+/).filter(Boolean);
+                if (langArr.length === 1) {
+                    enParts.push('Programming in ' + langArr[0] + '.');
+                } else if (langArr.length > 1) {
+                    enParts.push('Multilingual programming in ' + langArr.join(', ') + '.');
+                }
+            }
+            if (tags) {
+                var tagArr = tags.split(/[,，\s]+/).filter(Boolean);
+                if (tagArr.length <= 3) {
+                    enParts.push('Featuring ' + tagArr.join(', ') + '.');
+                } else {
+                    enParts.push('Featuring ' + tagArr.slice(0, 3).join(', ') + ' and more.');
+                }
+            }
+            return enParts.length ? enParts.join(' ') : 'No description.';
         }
-        const zh = [];
+        var zh = [];
         if (name) {
-            if (country) zh.push('您现在收听的【' + name + '】来自' + country);
+            if (country) zh.push('您现在收听的《' + name + '》来自' + country);
             else zh.push('您现在收听的是' + name);
         } else if (country) {
             zh.push('来自' + country + '的电台');
         }
-        if (language) zh.push('，使用' + language + '等语言');
-        if (tags) zh.push('，主要播放' + tags + '等类型的内容；');
-        else if (zh.length) zh.push('；');
-        return zh.length ? zh.join('') : '暂无简介';
+        if (language) {
+            if (zh.length) zh.push('，使用' + language + '等语言');
+            else zh.push('使用' + language + '等语言');
+        }
+        if (tags) {
+            if (zh.length) zh.push('，主要播放' + tags + '等内容');
+        }
+        if (zh.length) zh.push('。');
+        else zh.push('暂无简介。');
+        return zh.join('');
     }
 
     function _loadDescription(station) {
@@ -1227,16 +1252,18 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         // 1) 有缓存直接返回
         if (cacheKey && _sppState.descCache[cacheKey]) { descEl.textContent = _sppState.descCache[cacheKey]; return; }
 
-        // 2) 先显示基础简介（模板拼接文本，AI 不可用时兜底）
+        // 2) 先显示基础简介（自然语言模板，AI 不可用时兜底）
         const fallbackText = _buildFallbackDesc(station, lang);
         descEl.textContent = fallbackText;
 
-        // 3) 无 uuid 无法请求 AI，到此为止（保持基础简介）
+        // 3) 无 uuid 无法请求 AI，到此为止
         if (!uuid) return;
 
         // 4) 后台请求 AI 简介，成功则替换基础简介
         var _reqUuid = uuid;
-        fetch('/api/v1/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang)
+        var _fetchFn = (typeof window.fetchWithTimeout === 'function') ? window.fetchWithTimeout : window.fetch;
+        var _apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : '';
+        _fetchFn(_apiBase + '/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang, 35000)
             .then(function(resp){ if(!resp.ok) throw new Error('http '+resp.status); return resp.json(); })
             .then(function(data){
                 var curStation = _sppState.station;
@@ -1247,11 +1274,80 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                     descEl.textContent = text;
                     if (cacheKey) _sppState.descCache[cacheKey] = text;
                 }
-                // AI 返回空或与基础简介相同：保持基础简介
             })
-            .catch(function(){
-                // AI 请求失败：保持基础简介
+            .catch(function(){});
+    }
+
+    // 加载节目表
+    function _loadSchedule(station) {
+        const section = document.getElementById('sppScheduleSection');
+        const list = document.getElementById('sppScheduleList');
+        if (!section || !list) return;
+
+        const uuid = station.station_uuid || station.stationuuid || station.id;
+        if (!uuid) {
+            section.classList.add('hidden');
+            return;
+        }
+
+        section.classList.remove('hidden');
+        list.innerHTML = '<span class="spp-loading">加载中…</span>';
+
+        var _reqUuid = uuid;
+        var _fetchFn = (typeof window.fetchWithTimeout === 'function') ? window.fetchWithTimeout : window.fetch;
+        var _apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : '';
+        _fetchFn(_apiBase + '/api/v1/station/' + encodeURIComponent(uuid) + '/schedule', 35000)
+            .then(function(resp){
+                if(!resp.ok) throw new Error('http '+resp.status);
+                return resp.json();
+            })
+            .then(function(data){
+                var curStation = _sppState.station;
+                var curUuid = curStation ? String(curStation.station_uuid || curStation.stationuuid || curStation.id) : '';
+                if (curUuid !== String(_reqUuid)) return;
+                _renderSchedule(data);
+            })
+            .catch(function(err){
+                console.warn('[_loadSchedule] 失败:', err);
+                list.innerHTML = '<span class="spp-schedule-empty">暂无节目表</span>';
             });
+    }
+
+    // 渲染节目表
+    function _renderSchedule(data) {
+        const list = document.getElementById('sppScheduleList');
+        if (!list) return;
+
+        const programs = data.programs || [];
+        if (!programs || programs.length === 0) {
+            list.innerHTML = '<span class="spp-schedule-empty">暂无节目表</span>';
+            return;
+        }
+
+        // 获取当前时间（用于高亮当前节目）
+        var now = new Date();
+        var currentHour = now.getHours();
+        var currentMinute = now.getMinutes();
+        var currentTimeStr = String(currentHour).padStart(2, '0') + ':' + String(currentMinute).padStart(2, '0');
+
+        var html = '';
+        for (var i = 0; i < programs.length; i++) {
+            var prog = programs[i];
+            var time = prog.time || '';
+            var programName = prog.program || '未知节目';
+            var isNow = (time === currentTimeStr);
+
+            if (isNow) {
+                html += '<div class="spp-schedule-item spp-now">';
+            } else {
+                html += '<div class="spp-schedule-item">';
+            }
+            html += '<div class="spp-schedule-time">' + time + '</div>';
+            html += '<div class="spp-schedule-program">' + programName + '</div>';
+            html += '</div>';
+        }
+
+        list.innerHTML = html;
     }
 
     // 浮动页电台信息表已移除（用户需求），保留签名以免改动调用点
@@ -1334,12 +1430,69 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             _sppState.observer.observe(playIcon, { attributes: true, attributeFilter: ['class'] });
         }
 
-        // 下滑手势收起
+        // 下滑手势收起（grabber 区域）
         const grabber = document.getElementById('sppGrabber');
         let startY = 0, dy = 0, dragging = false;
         grabber.addEventListener('touchstart', function(e){ startY = e.touches[0].clientY; dy = 0; dragging = true; page.style.transition = 'none'; }, { passive: true });
         grabber.addEventListener('touchmove', function(e){ if (!dragging) return; dy = e.touches[0].clientY - startY; if (dy < 0) dy = 0; page.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
         grabber.addEventListener('touchend', function(){ if (!dragging) return; dragging = false; page.style.transition = ''; page.style.transform = ''; if (dy > 120) { window.closeStationPlayerPage(); } else { page.classList.add('open'); } });
+
+        // body 区域下滑手势收起（滚动条到顶时触发）
+        const sppBody = document.getElementById('sppBody');
+        let bStartY = 0, bDy = 0, bDragging = false;
+        sppBody.addEventListener('touchstart', function(e){
+            if (sppBody.scrollTop <= 0) { bStartY = e.touches[0].clientY; bDy = 0; bDragging = true; page.style.transition = 'none'; }
+        }, { passive: true });
+        sppBody.addEventListener('touchmove', function(e){
+            if (!bDragging) return;
+            bDy = e.touches[0].clientY - bStartY;
+            if (bDy < 0) { bDragging = false; return; }
+            e.preventDefault();
+            page.style.transform = 'translateY(' + bDy + 'px)';
+        }, { passive: false });
+        sppBody.addEventListener('touchend', function(){
+            if (!bDragging) return;
+            bDragging = false;
+            page.style.transition = '';
+            page.style.transform = '';
+            if (bDy > 120) { window.closeStationPlayerPage(); } else { page.classList.add('open'); }
+        });
+
+        // 屏幕边缘向内滑动收起（左边缘→右滑 / 右边缘→左滑）
+        const EDGE = 30; // 边缘检测宽度 px
+        let eStartX = 0, eStartY = 0, eDx = 0, eEdge = null, eDragging = false;
+        page.addEventListener('touchstart', function(e){
+            if (e.touches.length !== 1) return;
+            const x = e.touches[0].clientX;
+            const sw = window.innerWidth;
+            if (x < EDGE) { eEdge = 'left'; }
+            else if (x > sw - EDGE) { eEdge = 'right'; }
+            else { eEdge = null; return; }
+            eStartX = x; eStartY = e.touches[0].clientY; eDx = 0; eDragging = true;
+            page.style.transition = 'none';
+        }, { passive: true });
+        page.addEventListener('touchmove', function(e){
+            if (!eDragging || !eEdge) return;
+            const dx = e.touches[0].clientX - eStartX;
+            const dy = e.touches[0].clientY - eStartY;
+            // 如果垂直滑动大于水平，说明用户在滚动页面，不拦截
+            if (Math.abs(dy) > Math.abs(dx) * 1.2) { eDragging = false; return; }
+            // 左边缘必须向右滑，右边缘必须向左滑
+            if ((eEdge === 'left' && dx < 0) || (eEdge === 'right' && dx > 0)) { eDragging = false; return; }
+            eDx = dx;
+            e.preventDefault();
+            const shift = Math.abs(dx);
+            page.style.transform = 'translateX(' + dx + 'px)';
+            page.style.opacity = String(1 - shift / 300);
+        }, { passive: false });
+        page.addEventListener('touchend', function(){
+            if (!eDragging) return;
+            eDragging = false;
+            page.style.transition = '';
+            page.style.transform = '';
+            page.style.opacity = '';
+            if (Math.abs(eDx) > 100) { window.closeStationPlayerPage(); } else { page.classList.add('open'); }
+        });
 
         // 点击收起后的迷你滚动字幕 → 重新展开浮动页
         const mini = document.getElementById('sppMini');
@@ -1369,6 +1522,9 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         mini.classList.add('show');
     }
 
+    // 对外暴露 showSppMini，供 station-renderer.js 的 markStationConnected 调用
+    window.showSppMini = _showSppMini;
+
     function _hideSppMini() {
         const mini = document.getElementById('sppMini');
         if (!mini) return;
@@ -1377,9 +1533,10 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         setTimeout(function(){ mini.classList.add('hidden'); }, 300);
     }
 
-    // 供 i18n 模块在语言切换时刷新浮动页动态按钮（播放/录音）文案
+    // 供 i18n 模块在语言切换时刷新浮动页动态按钮（播放/录音/收藏）文案
     window._refreshSppLabels = function() {
         _updateSppPlayBtn();
+        _updateSppFavBtn();
         if (_sppState && _sppState.station) _updateSppRecordBtn(_sppState.station);
     };
     // 供 i18n 模块在语言切换时重新拉取对应语种的简介（descCache 按 lang 分键，不会命中旧语种）
@@ -1399,7 +1556,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
         const logo = document.getElementById('sppLogo');
         if (logo) {
-            logo.classList.add('spinning');
+            logo.classList.remove('spinning');
             const fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
             logo.src = fav || 'app-icon.png';
             logo.onerror = function(){ logo.onerror = null; logo.src = 'app-icon.png'; };
@@ -1414,6 +1571,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
         _fillMeta(station);
         _loadDescription(station);
+        _loadSchedule(station);
         _renderRecommendations(document.getElementById('sppRecommend'), station);
         _updateSppRecordBtn(station);
         _updateSppPlayBtn();
