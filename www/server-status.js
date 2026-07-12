@@ -86,7 +86,7 @@
             try {
                 const controller = new AbortController();
                 const timeoutId = setTimeout(function() { controller.abort(); }, SERVER_TIMEOUT);
-                const resp = await fetch('https://breezeradio.com.cn/proxy/health', {
+                const resp = await fetch('https://breezeradio.com.cn/api/v1/stats', {
                     method: 'GET',
                     cache: 'no-store',
                     signal: controller.signal

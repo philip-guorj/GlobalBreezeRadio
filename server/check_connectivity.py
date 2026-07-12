@@ -60,7 +60,7 @@ def get_stations(limit=None, country=None, skip_checked=False):
             conditions.append("(lastchecktime IS NULL OR lastchecktime < NOW() - INTERVAL '24 hours')")
 
         where = "WHERE " + " AND ".join(conditions)
-        sql = f"SELECT id, url, url_resolved FROM stations {where} ORDER BY id"
+        sql = f"SELECT id, station_uuid, url, url_resolved FROM stations {where} ORDER BY id"
         if limit:
             sql += f" LIMIT {limit}"
 
@@ -73,9 +73,17 @@ def get_stations(limit=None, country=None, skip_checked=False):
 
 
 def update_stations(conn, results):
-    """批量更新检测结果"""
+    """批量更新检测结果，同时写入 user_delay_reports 纳入用户聚合"""
     with conn.cursor() as cur:
         for r in results:
+            # server_check 的结果也写入 user_delay_reports，作为中位数计算的一份子
+            suid = r.get("station_uuid")
+            if suid:
+                cur.execute(
+                    """INSERT INTO user_delay_reports (station_uuid, delay_ms, success, source, client_ip, reported_at)
+                       VALUES (%s, %s, %s, 'server_check', '127.0.0.1', NOW())""",
+                    (suid, r["delay_ms"], r["ok"]),
+                )
             cur.execute(
                 """UPDATE stations 
                    SET lastcheckok = %s, delay_ms = %s, lastchecktime = NOW(), updated_at = NOW()
@@ -94,7 +102,7 @@ async def check_one(session, station, timeout):
     url = station.get("url_resolved") or station.get("url") or ""
     sid = station["id"]
 
-    result = {"id": sid, "ok": False, "delay_ms": 0}
+    result = {"id": sid, "station_uuid": station.get("station_uuid"), "ok": False, "delay_ms": 0}
 
     if not url:
         return result

@@ -27,6 +27,8 @@ ENGLISH_PATTERNS = ('en', 'en-us', 'en-gb', 'english')
 
 # 热门语种数量（除英语外）
 TOP_LANG_COUNT = 8
+# 强制加入的额外语种（即使不在热门 Top N）
+FORCED_LANGUAGES = ['zh']
 # 英语电台数量
 EN_COUNT = 40
 # 其他语种各取数量
@@ -34,7 +36,7 @@ OTHER_COUNT = 20
 
 
 def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
-    """获取点击率总和最高的 N 个非英语语种"""
+    """获取点击率总和最高的 N 个非英语语种（仅筛选单语言电台，排除多语言混标）"""
     cur.execute("""
         SELECT
             languagecodes,
@@ -42,10 +44,10 @@ def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
             COUNT(*) as station_count
         FROM stations
         WHERE is_active = true
-          AND lastcheckok = true
           AND clickcount > 0
           AND languagecodes != ''
           AND languagecodes IS NOT NULL
+          AND languagecodes NOT LIKE '%%,%%'
         GROUP BY languagecodes
         ORDER BY total_clicks DESC
         LIMIT 50
@@ -59,8 +61,6 @@ def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
         # 跳过英语
         if lc in ('en', 'en-us', 'en-gb', 'english'):
             continue
-        if lc.startswith('en,') or lc.endswith(',en') or ',en,' in lc:
-            continue
         non_en.append(r)
 
     # 取前 N 个
@@ -71,7 +71,7 @@ def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
 
 
 def fetch_stations_by_language(cur, languagecodes, limit):
-    """按 languagecodes 查询点击率最高的电台"""
+    """按 languagecodes 查询点击率最高的电台（仅筛选单语言电台）"""
     cur.execute("""
         SELECT station_uuid, name, url, url_resolved, homepage, favicon,
                country, countrycode, state, language, languagecodes,
@@ -79,19 +79,17 @@ def fetch_stations_by_language(cur, languagecodes, limit):
                clickcount, delay_ms, stream_type, lastcheckok, lastchecktime
         FROM stations
         WHERE is_active = true
-          AND lastcheckok = true
           AND clickcount > 0
-          AND languagecodes ILIKE %s
-        ORDER BY clickcount DESC, delay_ms ASC NULLS LAST
+          AND languagecodes NOT LIKE '%%,%%'
+          AND languagecodes = %s
+        ORDER BY clickcount DESC
         LIMIT %s
-    """, (f'%{languagecodes}%', limit))
+    """, (languagecodes, limit))
     return cur.fetchall()
 
 
 def fetch_english_stations(cur):
-    """获取英语点击率前 EN_COUNT 的电台"""
-    # 使用参数化查询避免 ILIKE 中的 % 与 psycopg2 参数冲突
-    pattern = 'en'
+    """获取英语点击率前 EN_COUNT 的电台（仅筛选纯英语电台，排除多语言混标）"""
     cur.execute("""
         SELECT station_uuid, name, url, url_resolved, homepage, favicon,
                country, countrycode, state, language, languagecodes,
@@ -99,29 +97,17 @@ def fetch_english_stations(cur):
                clickcount, delay_ms, stream_type, lastcheckok, lastchecktime
         FROM stations
         WHERE is_active = true
-          AND lastcheckok = true
           AND clickcount > 0
+          AND languagecodes NOT LIKE '%%,%%'
           AND (
-              languagecodes = %(p)s
-              OR languagecodes ILIKE %(p1)s
-              OR languagecodes ILIKE %(p2)s
-              OR languagecodes ILIKE %(p3)s
-              OR languagecodes LIKE %(p4)s
-              OR languagecodes LIKE %(p5)s
-              OR languagecodes LIKE %(p6)s
+              languagecodes = 'en'
+              OR languagecodes ILIKE 'en-us'
+              OR languagecodes ILIKE 'en-gb'
+              OR languagecodes ILIKE 'english'
           )
-        ORDER BY clickcount DESC, delay_ms ASC NULLS LAST
-        LIMIT %(lim)s
-    """, {
-        "p": pattern,
-        "p1": pattern + "-us",
-        "p2": pattern + "-gb",
-        "p3": "english",
-        "p4": pattern + ",%",
-        "p5": "%," + pattern,
-        "p6": "%," + pattern + ",%",
-        "lim": EN_COUNT,
-    })
+        ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC
+        LIMIT %s
+    """, (EN_COUNT,))
     return cur.fetchall()
 
 
@@ -150,12 +136,17 @@ def main():
             en_stations = fetch_english_stations(cur)
             logger.info("英语电台: 获取 %d 个", len(en_stations))
 
-            # 2. 热门语种
+            # 2. 热门语种 + 强制加入的固定语种
             top_langs = get_top_languages(cur)
+            # 收集已有语种集合
+            existing = {lang['languagecodes'] for lang in top_langs}
+            # 将强制语种加入（如有重复自动跳过）
+            all_lang_codes = [lang['languagecodes'] for lang in top_langs] + [
+                lc for lc in FORCED_LANGUAGES if lc not in existing
+            ]
             other_stations = []
             lang_info = []
-            for lang in top_langs:
-                lc = lang['languagecodes']
+            for lc in all_lang_codes:
                 stations = fetch_stations_by_language(cur, lc, OTHER_COUNT)
                 if stations:
                     other_stations.extend(stations)

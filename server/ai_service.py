@@ -122,8 +122,8 @@ def _robust_json_loads(t: str | None):
     return None
 
 
-# 线程池：为模型调用提供“与 SDK 无关的硬超时”兜底，
-# 避免个别 Provider 不响应 timeout 参数时请求无限挂起（导致网关 504 → 前端“加载失败”）。
+# 线程池：为模型调用提供"与 SDK 无关的硬超时"兜底，
+# 避免个别 Provider 不响应 timeout 参数时请求无限挂起（导致网关 504 → 前端"加载失败"）。
 _HARD_TIMEOUT_EXECUTOR = ThreadPoolExecutor(max_workers=8)
 
 
@@ -144,7 +144,7 @@ def _with_hard_timeout(func, timeout: float, default=None):
         return default
 
 
-# 思考/推理过程常见特征词（用于识别模型“自言自语”的废话）
+# 思考/推理过程常见特征词（用于识别模型"自言自语"的废话）
 _THINK_KEYWORDS = (
     "我们", "要求", "注意", "首先", "分析", "我需要", "可以", "用户", "任务",
     "输出格式", "根据", "思考", "推理", "让我想", "第一行", "第二行", "第三行",
@@ -152,22 +152,31 @@ _THINK_KEYWORDS = (
     "接下来", "下面", "现在", "避免", "不要", "需要", "确保",
 )
 
+# Prompt 残留特征（AI 把 prompt 指令本身当作输出返回）
+_PROMPT_LEAK_MARKERS = (
+    "Each paragraph", "Output ONLY", "Deconstruct Constraints", "Plan Content",
+    "Cover three aspects", "Content features", "Audio quality",
+    "Connectivity/Stability", "based on encoding", "based on delay",
+    "No thinking, analysis", "final result", "1-2 sentences",
+    "8-15 chars", "8-15 words", "tagline",
+)
+
 
 def _clean_describe(raw: str | None) -> str | None:
-    """清洗电台简介，剔除模型偶发输出的“思考/推理过程”。
+    """清洗电台简介，剔除模型偶发输出的"思考/推理过程"。
 
     现象：deepseek-v4-flash 等模型在 describe 场景下，偶尔会把内心独白
-    （“我们要求为XX生成简介…注意每段1-2句话…我可以用中文写…”）或
+    （"我们要求为XX生成简介…注意每段1-2句话…我可以用中文写…"）或
     把格式模板带着 emoji 复读一遍（
-    “🎵 内容，🎧 音质，📡 连通。每段1-2句话…然后简介：🎵 内容：…”）
+    "🎵 内容，🎧 音质，📡 连通。每段1-2句话…然后简介：🎵 内容：…"）
     当作字幕/正文返回，导致前端把思考过程显示给用户。
 
     清洗策略（简介格式固定为：字幕\\n---sep---\\n🎵内容…🎧音质…📡连通…）：
     1. 去掉 <think>…</think> 块；
-    2. 真正的简介必以“最后一组 🎵🎧📡”开头——模型若把模板带 emoji 复读，
-       真实内容总是最后一组，故定位最后一个满足“其后同时存在 🎧 与 📡”的 🎵；
-    3. 该位置起到文末作为“正文”；
-    4. 字幕只保留“最后一个 ---sep--- 之前、且为单行短句、不含思考特征词”的内容，
+    2. 真正的简介必以"最后一组 🎵🎧📡"开头——模型若把模板带 emoji 复读，
+       真实内容总是最后一组，故定位最后一个满足"其后同时存在 🎧 与 📡"的 🎵；
+    3. 该位置起到文末作为"正文"；
+    4. 字幕只保留"最后一个 ---sep--- 之前、且为单行短句、不含思考特征词"的内容，
        其余（多行推理、含特征词）一律丢弃，避免把思考当字幕。
     若完全找不到有效标记，视为整段都是思考 → 返回 None（交由上层降级）。
     """
@@ -180,8 +189,8 @@ def _clean_describe(raw: str | None) -> str | None:
         return None
 
     emojis = "🎵🎧📡"
-    # 2. 定位“最后一组 🎵🎧📡”的起点：
-    #    遍历所有 🎵，取最后一个“其后仍存在 🎧 与 📡”的位置；找不到则退化为首个 emoji
+    # 2. 定位"最后一组 🎵🎧📡"的起点：
+    #    遍历所有 🎵，取最后一个"其后仍存在 🎧 与 📡"的位置；找不到则退化为首个 emoji
     last_start = -1
     for mm in re.finditer(r"[🎵]", raw):
         i = mm.start()
@@ -198,11 +207,18 @@ def _clean_describe(raw: str | None) -> str | None:
     if not description:
         return None
 
-    # 守卫：若正文去掉 emoji 与“内容/音质/连通”标签后所剩实质内容过短，
-    # 说明模型只输出了格式骨架/思考碎片（如“🎵 内容…”）而非真实简介 → 视为思考，降级
+    # 守卫：若正文去掉 emoji 与"内容/音质/连通"标签后所剩实质内容过短，
+    # 说明模型只输出了格式骨架/思考碎片（如"🎵 内容…"）而非真实简介 → 视为思考，降级
     body = re.sub(r"[" + emojis + "]\s*", "", description)
     body = re.sub(r"(内容|音质|连通)[：:]\s*", "", body)
     if len(body) < 15:
+        return None
+
+    # 守卫2：检测 prompt 残留——AI 把 prompt 指令本身当作输出返回
+    # 特征：正文包含 prompt 中的英文指令片段（如 "Each paragraph"、"Output ONLY" 等）
+    body_lower = body.lower()
+    prompt_leak_count = sum(1 for marker in _PROMPT_LEAK_MARKERS if marker.lower() in body_lower)
+    if prompt_leak_count >= 2:
         return None
 
     # 4. 字幕：取最后一个 ---sep--- 之前的那个片段；若该片段只有一行、
@@ -221,6 +237,186 @@ def _clean_describe(raw: str | None) -> str | None:
             ):
                 subtitle = ls
     return (subtitle + "\n---sep---\n" + description) if subtitle else ("---sep---\n" + description)
+
+
+def _clean_reasoning_output(raw: str) -> str | None:
+    """清洗思考模型（如 stepfun-ai/step-3.7-flash）reasoning_output 中的草稿痕迹。
+
+    思考模型的 reasoning_content 常包含多轮自我对话修订：
+    - 英文："Wait, that's good.", "Hmm let me check...", "Actually the codec...", "OK that works"
+    - 中文："等一下检查字数", "哦不对", "让我调整一下", "对了还要..."
+
+    策略：
+    1. 从最后一个完整的 🎵 开始，截取到最后一个 📡 段落结尾；
+    2. 按 🎵/🎧/📡 表情分割成三个段落；
+    3. 每个段落内识别并移除思考痕迹句子/短语；
+    4. 重新组合为干净的简介。
+    """
+    import re
+
+    if not raw:
+        return None
+
+    # ---------- 思考痕迹特征词（用于识别草稿句子） ----------
+    _EN_DRAFT_MARKERS = [
+        r'(?i)\bwait\b',
+        r'(?i)\bh+m+\b',   # hmm, hmmm, hmmmm
+        r"(?i)\blet'?s?\s+(?:me\s+)?(?:see|check|think|try|look)",
+        r'(?i)\bi\s+think\b',
+        r'(?i)\bactually\b',
+        r'(?i)\bperhaps\b',
+        r'(?i)\bmaybe\b',
+        r'(?i)\b(?:oh|ok|okay)\b',
+        r'(?i)\bso\b',
+        r'(?i)\bthen\b',
+        r'(?i)\bhere\s+(?:we|is|are)\b',
+        r'(?i)\bperfect\b',
+        r'(?i)\bgreat\b',
+        r'(?i)\blooks?\s+good\b',
+        r'(?i)\bsounds?\s+good\b',
+        r'(?i)\b(?:yep|yeah|yup)\b',
+        r"(?i)\bthat'?s?\s+(?:right|it|all|good|fine|correct)\b",
+        r"(?i)\bthere\s+(?:you\s+go|we\s+go|it\s+is)\b",
+        r'(?i)\b(?:nice|good|right)\s*(?:,|!)?\s*(?:that|this|now)\b',
+    ]
+    # ZH: 直接匹配关键词（这些词出现在简介正文中一定是草稿痕迹）
+    _ZH_DRAFT_KEYWORDS = {
+        '等下', '让我', '我想', '也许', '哦', '对了', '嗯', '调整', '检查',
+        '字数', '刚好', '不错', '可以', '这样', '重新', '修改', '更正',
+        '看看', '注意', '要求', '考虑', '尝试', '试试', '先',
+    }
+
+    # ---------- 辅助：判断一段文字是否为草稿 ----------
+    def _is_draft_sentence(text: str) -> bool:
+        """判断一句/一行文字是否为思考模型的草稿痕迹"""
+        t = text.strip().lstrip('•-*#,， \t')
+        if not t:
+            return True
+        # 单/双字符的纯语气词
+        if t.lower() in ('wait', 'hmm', 'oh', 'ok', 'okay', 'so', 'then', '嗯', '哦', '哎'):
+            return True
+        # 英文特征词匹配（句子级）
+        for pat in _EN_DRAFT_MARKERS:
+            if re.match(pat + r'\b', t.strip()):
+                return True
+        # 中文特征词匹配（开头或独立出现）
+        for kw in _ZH_DRAFT_KEYWORDS:
+            if t.startswith(kw) or t == kw:
+                return True
+        return False
+
+    # ---------- 行内草稿痕迹特征词（谨慎添加，截断位置之前的文本会被保留） ----------
+    _INLINE_DRAFT_MARKERS = [
+        r'(?i)\bwait\b',
+        r'(?i)\bh+m+\b',
+        r"(?i)\blet'?s?",
+        r'(?i)\bi\s+think\b',
+        r'(?i)\bactually\b',
+        r'(?i)\b(?:ok|okay)\b',
+        r'(?i)\b(?:perfect|great)\b',
+        r'(?i)\bhere\s+(?:we|is|are)\b',
+        r'(?i)\blooks?\s+good\b',
+        r'(?i)\bsounds?\s+good\b',
+        r'(?i)\b(?:yep|yeah|yup)\b',
+        r"(?i)\bthat'?s?\s+(?:right|it|all)\b",
+        r"(?i)\bthere\s+(?:you\s+go|we\s+go)\b",
+        '等下', '让我', '我想', '对了', '调整', '检查', '字数', '刚好',
+    ]
+
+    def _trim_at_inline_draft(text: str) -> str:
+        """行内草稿截断：找到第一个嵌入的草稿标记位置，截断之前的文本。
+
+        如 "Codec is AAC, wait wait the user wrote AAC 0kbps"
+        → 找到 ", wait" → 截断为 "Codec is AAC"
+        """
+        earliest = len(text)
+        for pat in _INLINE_DRAFT_MARKERS:
+            m = re.search(pat, text)
+            if m and m.start() < earliest:
+                earliest = m.start()
+        if earliest < len(text):
+            # 截断到草稿标记之前，但保留前置标点前的内容
+            head = text[:earliest].strip()
+            # 去掉末尾的逗号/顿号/空格
+            head = head.rstrip(' ,，、;；')
+            if head:
+                head += '.'
+            return head
+        return text
+
+    # ---------- 辅助：按句号拆分并过滤草稿句子 ----------
+    def _filter_draft(text: str) -> str:
+        """拆句子，过滤草稿句，对残留句子进行行内草稿截断"""
+        # 按中英文句号/感叹号/问号/换行分句
+        sentences = re.split(r'(?<=[。.！!？?])\s*', text)
+        clean = []
+        for s in sentences:
+            s = s.strip()
+            if not s:
+                continue
+            if _is_draft_sentence(s):
+                continue
+            # 对残留句子做行内草稿截断
+            s = _trim_at_inline_draft(s)
+            if s.strip():
+                clean.append(s.strip())
+        return ' '.join(clean).strip()
+
+    # ---------- 1. 定位最后一个 🎵 ----------
+    last_music = raw.rfind('🎵')
+    if last_music < 0:
+        # 完全没有表情结构 → 说明模型只输出了推理草稿，没有有效简介
+        return None
+
+    tail = raw[last_music:]
+
+    # ---------- 2. 定位最后一个 📡 段落结尾 ----------
+    ends = [m.end() for m in re.finditer(r'📡[^🎵🎧。.！!？?\n]{5,200}[。.！!？?\n]', tail)]
+    if ends:
+        tail = tail[:ends[-1]]
+    else:
+        # 没有找到 📡 段落结尾，尝试简单截断到最后一个句号
+        last_dot = max(tail.rfind('。'), tail.rfind('.'), tail.rfind('!'), tail.rfind('！'))
+        if last_dot > tail.rfind('🎧'):  # 确保在 🎧 之后
+            tail = tail[:last_dot + 1]
+
+    # ---------- 3. 按 🎵/🎧/📡 分割成段落 ----------
+    sections = re.split(r'(🎵|🎧|📡)', tail)
+
+    result = {}
+    current_key = None
+    for part in sections:
+        if part in ('🎵', '🎧', '📡'):
+            current_key = part
+            result[current_key] = ''
+        elif current_key:
+            result[current_key] += part
+
+    # ---------- 4. 逐段落清洗 ----------
+    for emoji in result:
+        text = result[emoji]
+        # 4a. 过滤草稿句子
+        text = _filter_draft(text)
+        # 4b. 清理多余空白
+        text = re.sub(r'\s+', ' ', text).strip()
+        # 4c. 清理连续重复标点
+        text = re.sub(r'[，,]{2,}', '，', text)
+        text = re.sub(r'[。.]{2,}', '。', text)
+        text = text.strip(' ,.。！!？?\t\n')
+        result[emoji] = text
+
+    # ---------- 5. 重组 ----------
+    # 如果丢失了某个段落但前后段落完整，仍保持完整性
+    clean_parts = []
+    for emoji in ('🎵', '🎧', '📡'):
+        if emoji in result and result[emoji]:
+            clean_parts.append(f"{emoji} {result[emoji]}")
+
+    if clean_parts:
+        return '\n'.join(clean_parts)
+
+    # 降级：返回原始截断后的内容
+    return tail.strip() if tail.strip() else None
 
 
 # ============================================================
@@ -385,14 +581,24 @@ class AiService:
                     )
                     # 推理/思考模型（GLM-4.7-Flash 等）默认开启思考，
                     # 会把回答塞进 reasoning_content 而 content 为空，
-                    # 导致 chat() 误判为“空响应”而跳过该 Provider。
+                    # 导致 chat() 误判为"空响应"而跳过该 Provider。
                     # 关闭思考后 content 正常产出且延迟更低，适合做兜底。
                     if p.disable_thinking:
                         create_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
                     resp = p.client.chat.completions.create(**create_kwargs)
                     content = resp.choices[0].message.content
+                    # 思考模型（如 stepfun-ai/step-3.7-flash）可能把回答放在
+                    # reasoning_content 或 reasoning 中而 content 为 null
+                    if not content:
+                        msg = resp.choices[0].message
+                        content = getattr(msg, 'reasoning_content', None) or getattr(msg, 'reasoning', None)
+                        # 思考模型的 reasoning 常掺杂多轮修订草稿和自我对话
+                        # （如 "Wait", "Hmm", "Actually", "等下", "让我检查" 等），
+                        # 策略：取最后一个 🎵 → 📡 结构后，逐段清洗草稿痕迹
+                        if content:
+                            content = _clean_reasoning_output(content)
                     # 空内容视为失败（某些 Provider 偶发返回空串，如 agnes），
-                    # 不能当成“成功”返回，否则调用方拿到 '' 会误判。
+                    # 不能当成"成功"返回，否则调用方拿到 '' 会误判。
                     # 这里直接跳出 attempt 循环，让外层继续尝试下一个 Provider。
                     if not content or not content.strip():
                         if attempt == 0:

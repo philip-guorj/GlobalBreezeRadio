@@ -253,8 +253,9 @@ def map_station(api_data):
         "url_resolved": api_data.get("url_resolved", ""),
         "homepage": api_data.get("homepage", ""),
         "favicon": api_data.get("favicon", ""),
-        "country": api_data.get("country", ""),
         "countrycode": api_data.get("countrycode", ""),
+        # 所有台湾电台统一使用规范名称
+        "country": "Taiwan, Province of China" if api_data.get("countrycode") == "TW" else api_data.get("country", ""),
         "state": api_data.get("state", ""),
         "language": api_data.get("language", ""),
         "languagecodes": api_data.get("languagecodes", ""),

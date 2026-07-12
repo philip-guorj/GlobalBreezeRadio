@@ -119,23 +119,16 @@ def score_station(station):
 
 
 def pick_best_station(conn, ids):
-    """从一组电台中选出最好的一个"""
+    """从一组电台中选出最好的一个（保留点击量最高的记录）"""
     stations = []
     for sid in ids:
         station = get_station_details(conn, sid)
-        stations.append((station, score_station(station)))
+        score = score_station(station)
+        stations.append((station, score))
 
-    stations.sort(key=lambda x: x[1], reverse=True)
-
-    best_score = stations[0][1]
+    # 按 clickcount DESC → 综合得分 DESC → id ASC（更早入库优先）
+    stations.sort(key=lambda x: (-(x[0][16] or 0), -x[1], x[0][0]))
     best = stations[0][0]
-
-    # 并列取 id 小的
-    ties = [(s, sc) for s, sc in stations if sc == best_score]
-    if len(ties) > 1:
-        ties.sort(key=lambda x: x[0][0])
-        best = ties[0][0]
-
     return best
 
 

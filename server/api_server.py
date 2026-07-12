@@ -396,18 +396,51 @@ class CheckIn(BaseModel):
 
 
 @app.post("/api/v1/checkin")
-def checkin(data: CheckIn):
+def checkin(data: CheckIn, request: Request):
+    """用户播放延迟上报 → 写入 user_delay_reports 表，聚合中位数后更新 stations"""
     conn = get_conn()
     try:
+        ip = _extract_client_ip(request)
         with conn.cursor() as cur:
+            # 1. 写入用户延迟上报表（原始数据永不覆盖）
+            cur.execute(
+                "INSERT INTO user_delay_reports (station_uuid, delay_ms, success, source, client_ip, reported_at) "
+                "VALUES (%s, %s, %s, 'playback', %s, NOW())",
+                (data.station_id, data.delay_ms, data.success, ip),
+            )
+
+            # 2. 聚合最近 7 天所有用户上报：中位数延迟 + 多数表决在线状态
+            cur.execute("""
+                WITH stats AS (
+                    SELECT
+                        percentile_disc(0.5) WITHIN GROUP (ORDER BY delay_ms) AS median_delay,
+                        COUNT(*) FILTER (WHERE success = true) AS ok_count,
+                        COUNT(*) FILTER (WHERE success = false) AS fail_count
+                    FROM user_delay_reports
+                    WHERE station_uuid = %s
+                      AND reported_at > NOW() - INTERVAL '7 days'
+                      AND delay_ms > 0
+                )
+                SELECT median_delay, ok_count, fail_count FROM stats
+            """, (data.station_id,))
+            row = cur.fetchone()
+
+            # 有聚合数据才覆盖，否则保留本次上报值
+            agg_delay = data.delay_ms
+            agg_ok = data.success
+            if row and row[0] is not None:
+                agg_delay = row[0]  # 中位数
+                agg_ok = (row[1] or 0) > (row[2] or 0)  # 多数表决通过才标记在线
+
+            # 3. 更新 stations 表（用聚合后的值）
             cur.execute(
                 "UPDATE stations SET lastcheckok = %s, delay_ms = %s, lastchecktime = NOW(), updated_at = NOW() WHERE station_uuid = %s",
-                (data.success, data.delay_ms, data.station_id),
+                (agg_ok, agg_delay, data.station_id),
             )
             if cur.rowcount == 0:
                 return {"status": "not_found", "id": data.station_id}
         conn.commit()
-        return {"status": "ok", "id": data.station_id, "delay_ms": data.delay_ms}
+        return {"status": "ok", "id": data.station_id, "delay_ms": agg_delay, "source": "aggregated"}
     finally:
         conn.close()
 
@@ -618,18 +651,36 @@ def _extract_client_ip(request: Request) -> str:
 
 @app.post("/api/v2/listen/log")
 def log_anonymous_listen(req: ListenRecord, request: Request):
-    """记录匿名用户的收听记录（无需登录，按 IP 追踪）"""
+    """记录匿名用户的收听记录，同一 IP + 同一电台在 30 分钟内合并（取最大时长）"""
     ip = _extract_client_ip(request)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 查找该 IP 最近一条记录，只有连续收听的同一电台才合并
             cur.execute(
-                "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at) "
-                "VALUES (%s, %s, %s, %s, %s, NOW())",
-                (ip, req.device_id, req.station_id, req.duration, req.source),
+                "SELECT id, station_id, duration FROM listening_anon_log "
+                "WHERE ip_address = %s "
+                "AND played_at > NOW() - INTERVAL '30 minutes' "
+                "ORDER BY played_at DESC LIMIT 1",
+                (ip,),
             )
+            row = cur.fetchone()
+            if row and row[1] == req.station_id:
+                # 合并：取新老时长的最大值（前端上报的是累计值）
+                new_duration = row[2] if row[2] > req.duration else req.duration
+                cur.execute(
+                    "UPDATE listening_anon_log SET duration = %s, played_at = NOW() WHERE id = %s",
+                    (new_duration, row[0]),
+                )
+            else:
+                # 无合并记录，插入新行
+                cur.execute(
+                    "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at) "
+                    "VALUES (%s, %s, %s, %s, %s, NOW())",
+                    (ip, req.device_id, req.station_id, req.duration, req.source),
+                )
         conn.commit()
-        return {"status": "ok", "ip": ip}
+        return {"status": "ok", "ip": ip, "merged": bool(row)}
     except Exception as e:
         conn.rollback()
         # 自动建表（首次运行时）
@@ -944,8 +995,7 @@ def list_stations(
                                    {score_expr}
                             FROM stations s
                             {audio_where}
-                            ORDER BY preference_score DESC, s.clickcount DESC,
-                                     CASE WHEN s.delay_ms > 0 THEN s.delay_ms ELSE 999999 END ASC
+                            ORDER BY preference_score DESC, s.clickcount DESC
                             LIMIT %s OFFSET %s
                         """
                         cur.execute(query_sql, params + score_params + [limit, offset])
@@ -964,7 +1014,7 @@ def list_stations(
             # 无偏好 / 未登录 → 降级到默认点击量排序
             sort = "clickcount"
 
-        order_clause = "clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC"
+        order_clause = "clickcount DESC"
         if sort != "clickcount":
             order_clause = f"{sort} {'DESC' if order == 'desc' else 'ASC'}"
 
@@ -1025,25 +1075,6 @@ def top_stations(
         conn.close()
 
 
-@app.get("/api/v1/stations/top100")
-def top100():
-    fp = Path(__file__).parent / "static" / "top100.json"
-    if fp.exists():
-        return json.loads(fp.read_text(encoding="utf-8"))
-    conn = get_conn()
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT * FROM stations ORDER BY clickcount DESC, "
-                "CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
-                "LIMIT 100"
-            )
-            rows = cur.fetchall()
-        return {"count": len(rows), "data": [dict(r) for r in rows]}
-    finally:
-        conn.close()
-
-
 @app.get("/api/v1/stations/builtin")
 def builtin_stations():
     """返回按语种分类的备用电台列表（英语40+热门语种各20）"""
@@ -1057,8 +1088,8 @@ def builtin_stations():
             cur.execute(
                 "SELECT * FROM stations "
                 "WHERE is_active = true AND lastcheckok = true AND clickcount > 0 "
-                "ORDER BY clickcount DESC, delay_ms ASC NULLS LAST "
-                "LIMIT 100"
+                "ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
+                "LIMIT 200"
             )
             rows = cur.fetchall()
         return {"count": len(rows), "data": [dict(r) for r in rows]}
@@ -1332,227 +1363,132 @@ def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索�
 
 
 @app.get("/api/v1/ai/describe")
+
 def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
+
                 lang: str = Query("zh", description="语言: zh=中文, en=English")):
+
     """AI 生成电台简介（支持多语言）"""
+
     conn = get_conn()
+
     try:
+
         station = None
+
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+
             try:
+
                 cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+
                 row = cur.fetchone()
+
                 if not row:
+
                     # 传入值可能不是合法 uuid（如前端 fallback 到数值 id），改按 id 重试
+
                     try:
+
                         cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
+
                         row = cur.fetchone()
+
                     except (ValueError, TypeError):
+
                         row = None
+
                 station = dict(row) if row else None
+
             except Exception:
+
                 # 任何查询异常（uuid/类型错误等）都视为电台不存在，避免 500
-                station = None
-        if not station:
-            raise HTTPException(404, "电台不存在")
 
-        if not ai_service.available():
-            raise HTTPException(503, "AI 服务不可用，无法提取节目表")
-
-
-@app.get("/api/v1/station/{station_uuid}/schedule")
-def get_station_schedule(station_uuid: str):
-    """获取电台节目表（EPG）"""
-    conn = get_conn()
-    try:
-        # 1) 查询数据库缓存
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT programs, timezone, source, updated_at FROM station_schedules WHERE station_uuid = %s",
-                (station_uuid,)
-            )
-            row = cur.fetchone()
-
-        if row:
-            # 有缓存，直接返回
-            return {
-                "station_uuid": station_uuid,
-                "programs": row["programs"] or [],
-                "timezone": row["timezone"] or "",
-                "source": row["source"] or "cached",
-                "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
-                "cached": True
-            }
-
-        # 2) 无缓存，尝试从官网抓取 + AI 提取
-        # 先获取电台基本信息
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            try:
-                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
-                row = cur.fetchone()
-                if not row:
-                    try:
-                        cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
-                        row = cur.fetchone()
-                    except (ValueError, TypeError):
-                        row = None
-                station = dict(row) if row else None
-            except Exception:
                 station = None
 
         if not station:
+
             raise HTTPException(404, "电台不存在")
 
-        homepage = station.get("homepage") or station.get("url_resolved") or ""
-        if not homepage:
-            raise HTTPException(404, "电台无官网链接，无法获取节目表")
 
-        # 抓取官网 HTML
-        import httpx
-        try:
-            with httpx.Client(timeout=15.0) as client:
-                resp = client.get(homepage, headers={"User-Agent": "Mozilla/5.0"})
-                html_content = resp.text
-        except Exception as e:
-            logger.warning(f"[schedule] 抓取 {homepage} 失败: {e}")
-            raise HTTPException(502, "无法抓取电台官网")
 
-        # AI 提取节目表
-        if not ai_service.available():
-            raise HTTPException(503, "AI 服务不可用，无法提取节目表")
 
-        prompt = f"""从以下电台官网 HTML 中提取节目时间表。
 
-电台名称: {station.get('name', '')}
-官网 URL: {homepage}
 
-请提取节目表，格式为 JSON 数组：
-[
-  {{"time": "HH:MM", "program": "节目名称"}},
-  {{"time": "HH:MM", "program": "节目名称"}}
-]
 
-只返回 JSON 数组，不要其他文字。如果找不到节目表，返回空数组 []。"""
-
-        try:
-            result = ai_service.chat([
-                {"role": "system", "content": "你是一个节目表提取助手。只返回 JSON 数组，不要其他文字。"},
-                {"role": "user", "content": prompt},
-            ], temperature=0.1, max_tokens=1024, provider="", scene="schedule")
-        except Exception as e:
-            logger.warning(f"[schedule] AI 提取失败: {e}")
-            raise HTTPException(503, "AI 提取节目表失败")
-
-        # 解析 AI 返回的 JSON
-        try:
-            programs = json.loads(result) if result else []
-        except json.JSONDecodeError:
-            logger.warning(f"[schedule] AI 返回的 JSON 无效: {result[:200]}")
-            programs = []
-
-        # 存入数据库
-        with conn.cursor() as cur:
-            cur.execute(
-                """INSERT INTO station_schedules (station_uuid, programs, timezone, source, created_at, updated_at)
-                   VALUES (%s, %s, %s, 'ai_extracted', NOW(), NOW())
-                   ON CONFLICT (station_uuid) DO UPDATE SET
-                     programs = EXCLUDED.programs,
-                     timezone = EXCLUDED.timezone,
-                     source = EXCLUDED.source,
-                     updated_at = NOW()""",
-                (station_uuid, json.dumps(programs, ensure_ascii=False), "")
-            )
-        conn.commit()
-
-        return {
-            "station_uuid": station_uuid,
-            "programs": programs,
-            "timezone": "",
-            "source": "ai_extracted",
-            "updated_at": datetime.now().isoformat(),
-            "cached": False
-        }
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"[schedule] 获取节目表失败: {e}")
-        raise HTTPException(500, "获取节目表失败")
-    finally:
-        conn.close()
-            if lang == "en":
-                _sn = station['name']
-                _sc = station.get('country','') or 'unknown'
-                _sl = station.get('language','') or ''
-                _st = station.get('tags','') or ''
-                if _sl and _st:
-                    desc = f"Tune in to {_sn}, broadcasting from {_sc} in {_sl}. Featuring {_st} and more."
-                elif _sl:
-                    desc = f"Tune in to {_sn}, broadcasting from {_sc} in {_sl}."
-                elif _st:
-                    desc = f"Tune in to {_sn} from {_sc}. Featuring {_st} and more."
-                else:
-                    desc = f"Tune in to {_sn} from {_sc}."
-            else:
-                _sn = station['name']
-                _sc = station.get('country','') or '未知'
-                _sl = station.get('language','') or ''
-                _st = station.get('tags','') or ''
-                if _sl and _st:
-                    desc = f"您现在收听的是《{_sn}》，来自{_sc}，使用{_sl}等语言，主要播放{_st}等内容。"
-                elif _sl:
-                    desc = f"您现在收听的是《{_sn}》，来自{_sc}，使用{_sl}等语言。"
-                elif _st:
-                    desc = f"您现在收听的是《{_sn}》，来自{_sc}，主要播放{_st}等内容。"
-                else:
-                    desc = f"您现在收听的是《{_sn}》，来自{_sc}。"
-            return {
-                "station_uuid": station_uuid,
-                "name": station["name"],
-                "description": desc,
-                "source": "fallback",
-            }
 
         delay_ms = station.get('delay_ms', 0) or 0
+
         if lang == "en":
+
             info = f"Name: {station['name']}\nCountry: {station.get('country','')}\nLanguage: {station.get('language','')}\nTags: {station.get('tags','')}\nCodec: {station.get('codec','')} {station.get('bitrate','')}kbps\nDelay: {delay_ms}ms"
+
         else:
+
             info = f"名称: {station['name']}\n国家: {station.get('country','')}\n语言: {station.get('language','')}\n标签: {station.get('tags','')}\n编码: {station.get('codec','')} {station.get('bitrate','')}kbps\n延迟: {delay_ms}ms"
+
         try:
+
             raw = ai_service.describe(info, lang=lang)
+
         except Exception:
-            # AI 调用异常不影响主流程，降级到字段简介（下方 if not description 处理）
+
+            # AI 调用异常不影响主流程，description 保持空字符串，前端使用模板简介兜底
+
             raw = ""
 
+
+
         subtitle = ""
+
         description = ""
+
         source = "ai"
 
+
+
         if raw:
+
             parts = raw.split("---sep---", 1)
+
             if len(parts) == 2:
+
                 subtitle = parts[0].strip()
+
                 description = parts[1].strip()
+
             else:
+
                 description = raw.strip()
 
-        # AI 调用失败/超时 → 降级为基于字段的基础简介，保证分享/详情始终有内容
-        if not description:
-            if lang == "en":
-                description = f"{station['name']}, a {station.get('language','')} radio station from {station.get('country','unknown')}. Tags: {station.get('tags','')}"
-            else:
-                description = f"{station['name']}，来自{station.get('country','未知')}的{station.get('language','')}电台，标签: {station.get('tags','')}"
-            subtitle = ""
-            source = "fallback"
+
+
+
+
+
+
 
         return {
-            "station_uuid": station_uuid,
-            "name": station["name"],
-            "description": description,
-            "subtitle": subtitle,
-            "source": source,
-        }
 
+            "station_uuid": station_uuid,
+
+            "name": station["name"],
+
+            "description": description,
+
+            "subtitle": subtitle,
+
+            "source": source,
+
+        }
+    except Exception as e:
+        # 捕获所有异常并记录，避免 500 错误
+        import logging
+        logging.error(f"ai_describe error: {e}")
+        raise HTTPException(500, "AI 描述服务暂时不可用")
+    finally:
+
+        conn.close()
 
 @app.get("/api/v1/station/{station_uuid}/schedule")
 def get_station_schedule(station_uuid: str):
@@ -1672,8 +1608,6 @@ def get_station_schedule(station_uuid: str):
     except Exception as e:
         logger.error(f"[schedule] 获取节目表失败: {e}")
         raise HTTPException(500, "获取节目表失败")
-    finally:
-        conn.close()
     finally:
         conn.close()
 
@@ -2130,7 +2064,7 @@ def register_station(sub: StationSubmission):
             if not url_check["ok"]:
                 # URL 验证失败，记录到 station_submissions 但标记为 rejected
                 country_names = {
-                    "CN": "China", "TW": "Taiwan", "HK": "Hong Kong", "JP": "Japan",
+                    "CN": "China", "TW": "Taiwan, Province of China", "HK": "Hong Kong", "JP": "Japan",
                     "KR": "South Korea", "US": "United States", "GB": "United Kingdom",
                     "DE": "Germany", "FR": "France", "RU": "Russia", "ES": "Spain",
                     "PT": "Portugal", "IT": "Italy", "NL": "Netherlands", "SE": "Sweden",
@@ -2160,7 +2094,7 @@ def register_station(sub: StationSubmission):
 
             # 4. 审核通过，直接插入 stations 表
             country_names = {
-                "CN": "China", "TW": "Taiwan", "HK": "Hong Kong", "JP": "Japan",
+                "CN": "China", "TW": "Taiwan, Province of China", "HK": "Hong Kong", "JP": "Japan",
                 "KR": "South Korea", "US": "United States", "GB": "United Kingdom",
                 "DE": "Germany", "FR": "France", "RU": "Russia", "ES": "Spain",
                 "PT": "Portugal", "IT": "Italy", "NL": "Netherlands", "SE": "Sweden",

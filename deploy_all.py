@@ -337,6 +337,17 @@ def main():
         else:
             print("  ⚠️  找不到 server/fetch_stations.py，跳过")
 
+        # 复制 scripts/run_dedup_report.py 到 crontab 运行目录
+        print(f"\n{'='*60}")
+        print("📤 同步 scripts/run_dedup_report.py → /home/ubuntu/radio/backend/run_dedup_report.py")
+        print(f"{'='*60}")
+        local_dedup_report = os.path.join(LOCAL_DIR, "scripts", "run_dedup_report.py")
+        if os.path.exists(local_dedup_report):
+            upload_file(sftp, local_dedup_report, "/home/ubuntu/radio/backend/run_dedup_report.py", "scripts/run_dedup_report.py", hash_cache, changed)
+            print("  ✅ 已上传 /home/ubuntu/radio/backend/run_dedup_report.py")
+        else:
+            print("  ⚠️  找不到 scripts/run_dedup_report.py，跳过")
+
         # 复制 server/generate_builtin_stations.py 到 crontab 运行目录
         print(f"\n{'='*60}")
         print("📤 同步 server/generate_builtin_stations.py → /home/ubuntu/radio/backend/generate_builtin_stations.py")

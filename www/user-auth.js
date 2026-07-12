@@ -673,10 +673,21 @@
             if (typeof stations === 'undefined' || !stations || stations.length === 0) return;
             getGeoStationLang(function(stationLang) {
                 try {
-                    for (var i = 0; i < stations.length; i++) {
+                    // 第一遍：优先找纯目标语言电台（language 字段不含逗号，即非多语言混标）
+                    var i;
+                    for (i = 0; i < stations.length; i++) {
                         var sLang = (stations[i].language || '').toLowerCase();
+                        if (sLang.indexOf(',') === -1 && sLang.indexOf(stationLang) !== -1) {
+                            console.log('[AutoPlay] 播放纯语言匹配: ' + stations[i].name);
+                            playStation(i);
+                            return;
+                        }
+                    }
+                    // 第二遍：无纯语言匹配，再找多语言电台
+                    for (i = 0; i < stations.length; i++) {
+                        sLang = (stations[i].language || '').toLowerCase();
                         if (sLang.indexOf(stationLang) !== -1) {
-                            console.log('[AutoPlay] 播放语言匹配: ' + stations[i].name);
+                            console.log('[AutoPlay] 播放多语言匹配: ' + stations[i].name);
                             playStation(i);
                             return;
                         }
