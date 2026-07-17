@@ -48,10 +48,10 @@ TABLE_CONFIG = {
     "stations": {
         "title": "📻 电台",
         "pk": "id",
-        "list_cols": ["id", "name", "country", "language", "clickcount", "lastcheckok", "is_active"],
-        "edit_cols": ["name", "country", "countrycode", "language", "tags", "url", "url_resolved", "homepage", "content_type", "stream_type", "codec", "bitrate", "is_active", "loudness_db", "gain_db", "geo_lat", "geo_long", "audio_type"],
+        "list_cols": ["id", "name", "country", "state", "language", "clickcount", "lastcheckok", "is_active"],
+        "edit_cols": ["name", "country", "countrycode", "state", "language", "tags", "url", "url_resolved", "homepage", "content_type", "stream_type", "codec", "bitrate", "is_active", "loudness_db", "gain_db", "geo_lat", "geo_long", "audio_type"],
         "readonly_cols": ["id", "station_uuid", "created_at", "updated_at", "search_vector"],
-        "search_cols": ["name", "country", "language", "tags", "station_uuid"],
+        "search_cols": ["name", "country", "state", "language", "tags", "station_uuid"],
         "display": "电台",
         "count_sql": "SELECT COUNT(*) FROM stations",
     },
@@ -66,12 +66,12 @@ TABLE_CONFIG = {
         "display": "收听记录",
         "count_sql": "SELECT COUNT(*) FROM user_history",
         "join_list": """SELECT uh.id, uh.user_id, u.email as user_email, uh.station_id,
-          s.name as station_name, uh.ip_address, uh.played_at, uh.duration, uh.source
+          s.name as station_name, uh.nickname, uh.ip_address, uh.played_at, uh.duration, uh.source
           FROM user_history uh
           LEFT JOIN users u ON u.id=uh.user_id
-          LEFT JOIN stations s ON s.id=uh.station_id
+          LEFT JOIN stations s ON uh.station_id::text = s.station_uuid::text OR uh.station_id::text = s.id::text
           ORDER BY uh.id DESC""",
-        "list_display_cols": ["id", "user_email", "station_name", "ip_address", "ip_region", "played_at", "duration", "source"],
+        "list_display_cols": ["id", "user_email", "station_name", "nickname", "ip_address", "ip_region", "played_at", "duration", "source"],
     },
     "favorites": {
         "title": "⭐ 收藏",
@@ -383,6 +383,194 @@ def get_analytics(period="7d"):
         # 按总时长排序的电台 TOP 10（匿名）
         cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(lal.duration), 0) as total_seconds, COALESCE(AVG(lal.duration), 0)::int as avg_seconds FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.played_at > NOW() - INTERVAL '{interval}' AND lal.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
         data["anon_top_stations_by_duration"] = cur.fetchall()
+    conn.close()
+    return data
+
+def init_ip_geo_cache():
+    """创建 IP 地理缓存表，并批量解析未缓存的 IP"""
+    import geoip2.database
+    import requests
+    import json
+    import time
+    db_path = "/home/ubuntu/GeoLite2-City.mmdb"
+    reader = geoip2.database.Reader(db_path) if os.path.exists(db_path) else None
+
+    conn = get_conn()
+    with conn.cursor() as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS ip_geo_cache (
+                ip_address VARCHAR(45) PRIMARY KEY,
+                country VARCHAR(64),
+                state VARCHAR(64),
+                country_code VARCHAR(8),
+                updated_at TIMESTAMP DEFAULT NOW()
+            )
+        """)
+        conn.commit()
+
+        # 批量取未缓存的 IP，或已有但 state 为空的
+        cur.execute("""
+            SELECT DISTINCT lal.ip_address FROM listening_anon_log lal
+            WHERE lal.ip_address IS NOT NULL
+            AND (
+                NOT EXISTS (SELECT 1 FROM ip_geo_cache WHERE ip_address=lal.ip_address)
+                OR EXISTS (SELECT 1 FROM ip_geo_cache WHERE ip_address=lal.ip_address AND (state IS NULL OR state=''))
+            )
+            LIMIT 5000
+        """)
+        rows = cur.fetchall()
+
+        if not rows:
+            if reader: reader.close()
+            conn.close()
+            return
+
+        logger.info(f"[geo] Resolving {len(rows)} IPs...")
+        from psycopg2.extras import execute_values
+        inserts = []
+        ipapi_count = 0
+
+        for (ip,) in rows:
+            country = state = cc = ""
+
+            # 尝试 GeoLite2 先
+            if reader:
+                try:
+                    resp = reader.city(ip)
+                    country = resp.country.name or ""
+                    state = resp.subdivisions.most_specific.name if resp.subdivisions else ""
+                    cc = resp.country.iso_code or ""
+                except Exception:
+                    pass
+
+            # 如果 GeoLite2 没有 state，用 ip-api.com 查询
+            if not state and country:
+                try:
+                    ipapi_count += 1
+                    r = requests.get(f"http://ip-api.com/json/{ip}?fields=country,regionName,countryCode", timeout=3)
+                    if r.ok:
+                        data = r.json()
+                        if data.get("country"):
+                            country = data.get("country", country)
+                            state = data.get("regionName", "")
+                            cc = data.get("countryCode", cc)
+                    time.sleep(0.1)  # 限速 ~600/min
+                except Exception:
+                    pass
+
+            if country:
+                inserts.append((ip, country[:64], state[:64], cc[:8]))
+
+        if inserts:
+            execute_values(cur,
+                "INSERT INTO ip_geo_cache (ip_address, country, state, country_code) VALUES %s ON CONFLICT (ip_address) DO NOTHING",
+                inserts, page_size=100
+            )
+            conn.commit()
+            logger.info(f"[geo] Cached {len(inserts)} IPs (ip-api: {ipapi_count})")
+
+    if reader: reader.close()
+    conn.close()
+
+def get_ip_stats():
+    # 先缓存新 IP
+    init_ip_geo_cache()
+    data = {}
+    conn = get_conn()
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        # 累计独立 IP 总数（全量）
+        cur.execute("""
+            SELECT COUNT(*) as total FROM (
+                SELECT ip_address FROM listening_anon_log WHERE ip_address IS NOT NULL
+                UNION
+                SELECT ip_address FROM user_history WHERE ip_address IS NOT NULL
+            ) all_ips
+        """)
+        data["cumulative_total"] = cur.fetchone()
+
+        # 当月独立 IP
+        cur.execute("""
+            SELECT COUNT(*) as total FROM (
+                SELECT lal.ip_address FROM listening_anon_log lal
+                WHERE lal.played_at > DATE_TRUNC('month', NOW()) AND lal.ip_address IS NOT NULL
+                UNION
+                SELECT uh.ip_address FROM user_history uh
+                WHERE uh.played_at > DATE_TRUNC('month', NOW()) AND uh.ip_address IS NOT NULL
+            ) month_ips
+        """)
+        data["monthly_total"] = cur.fetchone()
+
+        # ===== 按国家统计 =====
+        cur.execute("""
+            SELECT COALESCE(c.country, 'Unknown') as country,
+                   COUNT(DISTINCT lal.ip_address) as ips,
+                   COUNT(*) as hits
+            FROM listening_anon_log lal
+            LEFT JOIN ip_geo_cache c ON c.ip_address = lal.ip_address
+            WHERE lal.played_at > NOW() - INTERVAL '30 days'
+            GROUP BY c.country ORDER BY ips DESC
+        """)
+        data["country_stats"] = cur.fetchall()
+        data["country_labels"] = [r["country"][:15] for r in data["country_stats"]]
+        data["country_values"] = [r["ips"] for r in data["country_stats"]]
+
+        # ===== 按国家+州（省）统计 =====
+        cur.execute("""
+            SELECT COALESCE(c.country, 'Unknown') as country,
+                   COALESCE(c.state, '-') as state,
+                   COUNT(DISTINCT lal.ip_address) as ips,
+                   COUNT(*) as hits
+            FROM listening_anon_log lal
+            LEFT JOIN ip_geo_cache c ON c.ip_address = lal.ip_address
+            WHERE lal.played_at > NOW() - INTERVAL '30 days'
+            GROUP BY c.country, c.state ORDER BY ips DESC
+        """)
+        data["country_state_stats"] = cur.fetchall()
+
+        # ===== 每日独立 IP（近 30 天） =====
+        cur.execute("""
+            WITH daily_union AS (
+                SELECT DATE(played_at) as day, ip_address FROM listening_anon_log
+                WHERE played_at > NOW() - INTERVAL '30 days' AND ip_address IS NOT NULL
+                UNION ALL
+                SELECT DATE(played_at) as day, ip_address FROM user_history
+                WHERE played_at > NOW() - INTERVAL '30 days' AND ip_address IS NOT NULL
+            )
+            SELECT day, COUNT(DISTINCT ip_address) as ips
+            FROM daily_union GROUP BY day ORDER BY day
+        """)
+        rows = cur.fetchall()
+        data["daily_labels"] = [r["day"].strftime("%m/%d") for r in rows] if rows else []
+        data["daily_values"] = [r["ips"] for r in rows] if rows else []
+
+        # ===== 按月统计（今年） =====
+        cur.execute("""
+            WITH monthly AS (
+                SELECT DATE_TRUNC('month', played_at) as month, ip_address FROM listening_anon_log
+                WHERE played_at > DATE_TRUNC('year', NOW()) AND ip_address IS NOT NULL
+                UNION ALL
+                SELECT DATE_TRUNC('month', played_at) as month, ip_address FROM user_history
+                WHERE played_at > DATE_TRUNC('year', NOW()) AND ip_address IS NOT NULL
+            )
+            SELECT to_char(month, 'YYYY-MM') as month_label, COUNT(DISTINCT ip_address) as ips
+            FROM monthly GROUP BY month ORDER BY month
+        """)
+        data["monthly_breakdown"] = cur.fetchall()
+
+        # ===== 近日活跃 IP 排行 =====
+        cur.execute("""
+            SELECT lal.ip_address,
+                   COALESCE(c.country, '?') as country,
+                   COALESCE(c.state, '') as state,
+                   COUNT(*) as hits,
+                   COUNT(DISTINCT DATE(lal.played_at)) as days_active
+            FROM listening_anon_log lal
+            LEFT JOIN ip_geo_cache c ON c.ip_address = lal.ip_address
+            WHERE lal.played_at > NOW() - INTERVAL '7 days' AND lal.ip_address IS NOT NULL
+            GROUP BY lal.ip_address, c.country, c.state ORDER BY hits DESC LIMIT 30
+        """)
+        data["top_ips_7d"] = cur.fetchall()
+
     conn.close()
     return data
 
@@ -1101,6 +1289,15 @@ def analytics_page(request: Request, period: str = "7d"):
         section="analytics", period=period, hourly_map=hourly_map,
         hourly_map_anon=hourly_map_anon, daily_map_anon=daily_map_anon,
         daily_duration_map_anon=daily_duration_map_anon, **data))
+
+@app.get("/admin/ipstats", response_class=HTMLResponse)
+def ipstats_page(request: Request):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    data = get_ip_stats()
+    tpl = _env.get_template("ipstats.html")
+    return HTMLResponse(tpl.render(section="ipstats", **data))
 
 @app.get("/admin/ai", response_class=HTMLResponse)
 def ai_page(request: Request, q: str = ""):

@@ -10,7 +10,7 @@
 // ============ 翻译数据 ============
 const translations = {
     zh: {
-        appTitle: '寰宇听风', appDesc: '倾听世界的声音', nowPlaying: '倾听世界：', noStation: '未选择电台',
+        appTitle: '寰宇听风', appDesc: '倾听世界的声音', brandLeft: '', brandRight: '', miniBrand: '寰宇听风，畅听世界', nowPlaying: '倾听世界：', noStation: '未选择电台',
         searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '✕',
         filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '语言 ▾',
         moreLanguages: '语言',
@@ -21,6 +21,7 @@ const translations = {
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
         favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '收藏', prefSort: '推荐', quickLogin: '快速登录',
+        navHome: '主页', navSearch: '搜索', navRecording: '录音', navMine: '我的', navMineIcon: '👤',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
         viewToggle: '视图', noMoreStations: '未找到更多相关电台',
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
@@ -73,6 +74,9 @@ const translations = {
         clickToStop: '点击停止下载',
         downloadingTimeRange: '下载时间范围',
         exportFile: '导出文件',
+        recLoopNone: '顺序播放',
+        recLoopSingle: '单曲循环',
+        recLoopList: '列表循环',
         stationDefaultName: '电台',
         readingCache: '⏳ 正在读取缓存数据...',
         readCacheFailed: '⚠️ 读取缓存失败',
@@ -149,8 +153,8 @@ const translations = {
         aboutVersion: '版本 {0}',
         aboutDownloadApk: '📲 下载安卓 App',
         aboutFeedback: '意见反馈',
-        aboutFeedbackDesc: '如有问题或建议，欢迎联系我们',
-        aboutEmail: '📧 feedback@globalbreezeradio.com',
+        aboutFeedbackDesc: '如果您有意见或建议，请发邮件到：',
+        aboutEmail: 'philip.guorj@gmail.com',
         // === Login / Auth ===
         authSubtitle: '倾听世界',
         authFeatGlobal: '畅听保证',
@@ -236,7 +240,7 @@ const translations = {
         bottomRanking: '热门',
         bottomRecommend: '推荐',
         bottomFavorites: '收藏',
-        noRecommendData: '暂无推荐，请先收听更多电台',
+        noRecommendData: '暂无推荐，请先收听和收藏更多电台',
         noStationPlaying: '请先播放一个电台，获取相似推荐',
         // === Recommend ===
         recommendTitle: '为你推荐',
@@ -360,9 +364,134 @@ const translations = {
         shareTextEn: 'Share a great station with you: 【',
         shareLinkCopied: '电台链接已复制，赶快去粘贴分享吧',
         shareNoStation: '没有正在播放的电台',
+        // === New UI: Tab & Category Labels ===
+        tabRecommend: '推荐',
+        tabFavorites: '收藏',
+        tabNews: '新闻',
+        tabMusic: '音乐',
+        catHot: '全球热点',
+        catLocalHot: '本地热点',
+        catNews: '新闻资讯',
+        catPop: '流行音乐',
+        catClassical: '古典音乐',
+        catJazz: '爵士蓝调',
+        catRock: '摇滚音乐',
+        catElectronic: '电子舞曲',
+        catAmbient: '轻松氛围',
+        catOldies: '经典怀旧',
+        genrePop: '流行',
+        genreRock: '摇滚',
+        genreJazz: '爵士',
+        genreClassical: '古典',
+        genreElectronic: '电子',
+        genreAmbient: '氛围',
+        genreCountry: '乡村',
+        genreLatin: '拉丁',
+        genreHiphop: '嘻哈',
+        viewAll: '查看全部 ›',
+        noFavStation: '暂无收藏电台',
+        favMusic: '音乐',
+        favNews: '新闻',
+        favOther: '其他',
+        noNewsStation: '暂无新闻电台',
+        noLocalStation: '暂无本地电台',
+        recTitle: '录音文件',
+        recCount: '{0} 个文件',
+        recEmpty: '暂无录音文件',
+        minePgTitle: '我的',
+        mineAccount: '账号信息',
+        mineLang: '语言选择',
+        mineSync: '☁️ 同步收藏夹',
+        mineHistory: '📋 收听历史',
+        mineTimer: '⏱ 定时关闭',
+        mineTheme: '🎨 配色方案',
+        mineUpdate: '🔄 版本更新',
+        mineDownload: '📲 下载安卓App',
+        mineAbout: 'ℹ️ 关于',
+        checkUpdate: '检查更新',
+        checkUpdateHint: '点击检查新版本',
+        downloadAppName: '下载寰宇听风',
+        downloadAppDesc: '下载 Android App，随时随地收听',
+        aboutVersionStr: '寰宇听风 v{0}',
+        syncNow: '立即同步',
+        localSearching: '本地搜索中...',
+        aiSearching: 'AI 智能搜索中...',
+        allLocalTitle: '全部本地电台',
+        noSearchResults: '没有搜索到匹配电台，请试试其它词组',
+        searchLocalNoMatch: '本地没有匹配电台，请点击"搜索"按钮启动查询服务器数据库',
+        searchServerSearching: '正在联网搜索，请稍候......',
+        searchBtn: '全库搜索',
+        searchHotTags: '热门搜索',
+        searchCategories: '分类浏览',
+        searchStationCount: '{0}个电台',
+        searchEmptyHint: '尝试其他关键词或浏览分类',
+        searchResults: '搜索结果',
+        countryNames: {
+            CN: '中国', US: '美国', GB: '英国', JP: '日本', KR: '韩国', FR: '法国',
+            DE: '德国', RU: '俄罗斯', ES: '西班牙', PT: '葡萄牙', IT: '意大利',
+            NL: '荷兰', AR: '阿根廷', BR: '巴西', MX: '墨西哥', CA: '加拿大',
+            AU: '澳大利亚', NZ: '新西兰', IN: '印度', TH: '泰国', VN: '越南',
+            ID: '印度尼西亚', PH: '菲律宾', MY: '马来西亚', SG: '新加坡',
+            TW: '台湾', HK: '香港', MO: '澳门', SE: '瑞典', NO: '挪威',
+            DK: '丹麦', FI: '芬兰', PL: '波兰', CZ: '捷克', AT: '奥地利',
+            CH: '瑞士', BE: '比利时', IE: '爱尔兰', IL: '以色列', TR: '土耳其',
+            GR: '希腊', ZA: '南非', EG: '埃及', NG: '尼日利亚', KE: '肯尼亚',
+            UA: '乌克兰', RO: '罗马尼亚', HU: '匈牙利', CL: '智利', CO: '哥伦比亚',
+            PE: '秘鲁', VE: '委内瑞拉', AE: '阿联酋', SA: '沙特阿拉伯',
+            PK: '巴基斯坦', BD: '孟加拉国', LK: '斯里兰卡', MM: '缅甸',
+            KH: '柬埔寨', LA: '老挝', MN: '蒙古', NP: '尼泊尔', KZ: '哈萨克斯坦',
+            UZ: '乌兹别克斯坦', IR: '伊朗', IQ: '伊拉克', JO: '约旦',
+            LB: '黎巴嫩', MA: '摩洛哥', TN: '突尼斯', DZ: '阿尔及利亚',
+            HR: '克罗地亚', RS: '塞尔维亚', BG: '保加利亚', SK: '斯洛伐克',
+            SI: '斯洛文尼亚', LT: '立陶宛', LV: '拉脱维亚', EE: '爱沙尼亚',
+            IS: '冰岛', LU: '卢森堡', MT: '马耳他', CY: '塞浦路斯',
+            XX: '其他'
+        },
+        stateNames: {
+            'Alabama': '阿拉巴马', 'Alaska': '阿拉斯加', 'Arizona': '亚利桑那',
+            'Arkansas': '阿肯色', 'California': '加利福尼亚', 'Colorado': '科罗拉多',
+            'Connecticut': '康涅狄格', 'Delaware': '特拉华', 'Florida': '佛罗里达',
+            'Georgia': '佐治亚', 'Hawaii': '夏威夷', 'Idaho': '爱达荷',
+            'Illinois': '伊利诺伊', 'Indiana': '印第安纳', 'Iowa': '爱荷华',
+            'Kansas': '堪萨斯', 'Kentucky': '肯塔基', 'Louisiana': '路易斯安那',
+            'Maine': '缅因', 'Maryland': '马里兰', 'Massachusetts': '马萨诸塞',
+            'Michigan': '密歇根', 'Minnesota': '明尼苏达', 'Mississippi': '密西西比',
+            'Missouri': '密苏里', 'Montana': '蒙大拿', 'Nebraska': '内布拉斯加',
+            'Nevada': '内华达', 'New Hampshire': '新罕布什尔', 'New Jersey': '新泽西',
+            'New Mexico': '新墨西哥', 'New York': '纽约', 'North Carolina': '北卡罗来纳',
+            'North Dakota': '北达科他', 'Ohio': '俄亥俄', 'Oklahoma': '俄克拉荷马',
+            'Oregon': '俄勒冈', 'Pennsylvania': '宾夕法尼亚', 'Rhode Island': '罗德岛',
+            'South Carolina': '南卡罗来纳', 'South Dakota': '南达科他',
+            'Tennessee': '田纳西', 'Texas': '得克萨斯', 'Utah': '犹他',
+            'Vermont': '佛蒙特', 'Virginia': '弗吉尼亚', 'Washington': '华盛顿',
+            'West Virginia': '西弗吉尼亚', 'Wisconsin': '威斯康星', 'Wyoming': '怀俄明',
+            'Ontario': '安大略', 'Quebec': '魁北克', 'British Columbia': '不列颠哥伦比亚',
+            'Alberta': '艾伯塔', 'Manitoba': '马尼托巴', 'Saskatchewan': '萨斯喀彻温',
+            'Nova Scotia': '新斯科舍', 'New Brunswick': '新不伦瑞克',
+            'England': '英格兰', 'Scotland': '苏格兰', 'Wales': '威尔士',
+            'Northern Ireland': '北爱尔兰', 'Tokyo': '东京', 'Osaka': '大阪',
+            'Beijing': '北京', 'Shanghai': '上海', 'Guangdong': '广东',
+            'Sichuan': '四川', 'Jiangsu': '江苏', 'Zhejiang': '浙江',
+            'Tianjin': '天津', 'Chongqing': '重庆', 'Hebei': '河北',
+            'Shanxi': '山西', 'Liaoning': '辽宁', 'Jilin': '吉林',
+            'Heilongjiang': '黑龙江', 'Anhui': '安徽', 'Fujian': '福建',
+            'Jiangxi': '江西', 'Shandong': '山东', 'Henan': '河南',
+            'Hubei': '湖北', 'Hunan': '湖南', 'Hainan': '海南',
+            'Guizhou': '贵州', 'Yunnan': '云南', 'Shaanxi': '陕西',
+            'Gansu': '甘肃', 'Qinghai': '青海', 'Taiwan': '台湾',
+            'Inner Mongolia': '内蒙古', 'Guangxi': '广西', 'Tibet': '西藏',
+            'Ningxia': '宁夏', 'Xinjiang': '新疆', 'Hong Kong': '香港',
+            'Macau': '澳门',
+            'National': '国家级',
+            'CCTV': 'CCTV',
+            'CETV': 'CETV',
+            'Others': '其他',
+            'Victoria': '维多利亚', 'New South Wales': '新南威尔士',
+            'Queensland': '昆士兰', 'Bavaria': '巴伐利亚', 'Berlin': '柏林'
+        },
     },
     en: {
-        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: 'HEAR THE WORLD: ',
+        appTitle: 'BreezeRadio', appDesc: 'Hear the World', brandLeft: '', brandRight: '', miniBrand: 'Breeze Radio Hear the World', nowPlaying: 'HEAR THE WORLD: ',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
         searchClear: '✕', filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
         filterMore: 'Lang ▾', moreLanguages: 'Lang',
@@ -373,6 +502,7 @@ const translations = {
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
         favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'Fav', prefSort: 'Sug', quickLogin: 'Quick Login',
+        navHome: 'Home', navSearch: 'Search', navRecording: 'Record', navMine: 'Profile', navMineIcon: '👤',
         resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
         viewToggle: 'View', noMoreStations: 'No more related stations found',
         download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
@@ -425,6 +555,9 @@ const translations = {
         clickToStop: 'Click to stop download',
         downloadingTimeRange: 'Download time range',
         exportFile: 'Export file',
+        recLoopNone: 'Play in order',
+        recLoopSingle: 'Loop single',
+        recLoopList: 'Loop list',
         stationDefaultName: 'Station',
         readingCache: '⏳ Reading cache data...',
         readCacheFailed: '⚠️ Read cache failed',
@@ -501,8 +634,8 @@ const translations = {
         aboutVersion: 'Version {0}',
         aboutDownloadApk: '📲 Download Android App',
         aboutFeedback: 'Feedback',
-        aboutFeedbackDesc: 'Questions or suggestions? Feel free to contact us',
-        aboutEmail: '📧 feedback@globalbreezeradio.com',
+        aboutFeedbackDesc: 'If you have any feedback, email us at:',
+        aboutEmail: 'philip.guorj@gmail.com',
         // === Login / Auth ===
         authSubtitle: 'HEAR THE WORLD',
         authFeatGlobal: 'Smooth Listening',
@@ -583,7 +716,7 @@ const translations = {
         bottomRanking: 'Hot',
         bottomRecommend: 'Sug',
         bottomFavorites: 'Fav',
-        noRecommendData: 'No recommendations yet, listen to more stations',
+        noRecommendData: 'No recommendations yet, listen and favorite more stations',
         noStationPlaying: 'Play a station first to get similar recommendations',
         recommendTitle: 'Recommended',
         recommendNearby: 'Popular Nearby',
@@ -706,6 +839,89 @@ const translations = {
         sppLoading: 'Loading…',
         sppNoSimilar: 'No similar stations',
         sppUnknown: 'Station',
+        // === New UI: Tab & Category Labels ===
+        tabRecommend: 'Recomm',
+        tabFavorites: 'Favor',
+        tabNews: 'News',
+        tabMusic: 'Music',
+        catHot: 'Global Hot',
+        catLocalHot: 'Local Hot',
+        catNews: 'News',
+        catPop: 'Pop',
+        catClassical: 'Classical',
+        catJazz: 'Jazz & Blues',
+        catRock: 'Rock',
+        catElectronic: 'Electronic',
+        catAmbient: 'Ambient',
+        catOldies: 'Oldies',
+        genrePop: 'Pop',
+        genreRock: 'Rock',
+        genreJazz: 'Jazz',
+        genreClassical: 'Classical',
+        genreElectronic: 'Electronic',
+        genreAmbient: 'Ambient',
+        genreCountry: 'Country',
+        genreLatin: 'Latin',
+        genreHiphop: 'Hip Hop',
+        viewAll: 'View All ›',
+        noFavStation: 'No favorite stations yet',
+        favMusic: 'Music',
+        favNews: 'News',
+        favOther: 'Other',
+        noNewsStation: 'No news stations found',
+        noLocalStation: 'No local stations found',
+        recTitle: 'Recordings',
+        recCount: '{0} files',
+        recEmpty: 'No recordings yet',
+        minePgTitle: 'My Profile',
+        mineAccount: 'Account',
+        mineLang: 'Language',
+        mineSync: '☁️ Sync Favorites',
+        mineHistory: '📋 Listening History',
+        mineTimer: '⏱ Sleep Timer',
+        mineTheme: '🎨 Theme',
+        mineUpdate: '🔄 Update',
+        mineDownload: '📲 Download Android App',
+        mineAbout: 'ℹ️ About',
+        checkUpdate: 'Check for Updates',
+        checkUpdateHint: 'Click to check for new version',
+        downloadAppName: 'Download BreezeRadio',
+        downloadAppDesc: 'Download the Android app to listen anytime',
+        aboutVersionStr: 'BreezeRadio v{0}',
+        syncNow: 'Sync Now',
+        localSearching: 'Local search in progress...',
+        aiSearching: 'AI smart search in progress...',
+        allLocalTitle: 'All Local Stations',
+        noSearchResults: 'No matching stations found, try different keywords',
+        searchLocalNoMatch: 'No local matches, click the "Search" button to search server database',
+        searchServerSearching: 'Searching online, please wait......',
+        searchBtn: 'Full DB Search',
+        searchHotTags: 'Hot Tags',
+        searchCategories: 'Browse Categories',
+        searchStationCount: '{0} stations',
+        searchEmptyHint: 'Try different keywords or browse categories',
+        searchResults: 'Search Results',
+        countryNames: {
+            CN: 'China', US: 'United States', GB: 'United Kingdom', JP: 'Japan', KR: 'South Korea',
+            FR: 'France', DE: 'Germany', RU: 'Russia', ES: 'Spain', PT: 'Portugal',
+            IT: 'Italy', NL: 'Netherlands', AR: 'Argentina', BR: 'Brazil', MX: 'Mexico',
+            CA: 'Canada', AU: 'Australia', NZ: 'New Zealand', IN: 'India', TH: 'Thailand',
+            VN: 'Vietnam', ID: 'Indonesia', PH: 'Philippines', MY: 'Malaysia', SG: 'Singapore',
+            TW: 'Taiwan', HK: 'Hong Kong', MO: 'Macau', SE: 'Sweden', NO: 'Norway',
+            DK: 'Denmark', FI: 'Finland', PL: 'Poland', CZ: 'Czech Republic', AT: 'Austria',
+            CH: 'Switzerland', BE: 'Belgium', IE: 'Ireland', IL: 'Israel', TR: 'Turkey',
+            GR: 'Greece', ZA: 'South Africa', EG: 'Egypt', NG: 'Nigeria', KE: 'Kenya',
+            UA: 'Ukraine', RO: 'Romania', HU: 'Hungary', CL: 'Chile', CO: 'Colombia',
+            PE: 'Peru', VE: 'Venezuela', AE: 'UAE', SA: 'Saudi Arabia',
+            PK: 'Pakistan', BD: 'Bangladesh', LK: 'Sri Lanka', MM: 'Myanmar',
+            KH: 'Cambodia', LA: 'Laos', MN: 'Mongolia', NP: 'Nepal', KZ: 'Kazakhstan',
+            UZ: 'Uzbekistan', IR: 'Iran', IQ: 'Iraq', JO: 'Jordan',
+            LB: 'Lebanon', MA: 'Morocco', TN: 'Tunisia', DZ: 'Algeria',
+            HR: 'Croatia', RS: 'Serbia', BG: 'Bulgaria', SK: 'Slovakia',
+            SI: 'Slovenia', LT: 'Lithuania', LV: 'Latvia', EE: 'Estonia',
+            IS: 'Iceland', LU: 'Luxembourg', MT: 'Malta', CY: 'Cyprus',
+            XX: 'Other'
+        },
     }
 };
 
@@ -827,6 +1043,21 @@ function applyTranslations(lang) {
     el = document.getElementById('topSearchInput');
     if (el) el.placeholder = t.searchPlaceholder;
 
+    // 品牌横幅
+    el = document.getElementById('brandBanner');
+    if (el) {
+        var leftEl = el.querySelector('.brand-left');
+        var rightEl = el.querySelector('.brand-right');
+        if (leftEl) leftEl.textContent = t.brandLeft;
+        if (rightEl) rightEl.textContent = t.brandRight;
+    }
+
+    // 迷你播放条空闲文案（未播放时）
+    el = document.getElementById('sppMiniText');
+    if (el && !document.getElementById('playIcon').classList.contains('playing')) {
+        el.textContent = t.miniBrand || (lang === 'en' ? 'Breeze Radio Hear the World' : '寰宇听风，畅听世界');
+    }
+
     el = document.getElementById('bottomSearchBtn');
     if (el) el.title = t.searchTitle;
 
@@ -848,14 +1079,6 @@ function applyTranslations(lang) {
 
     el = document.getElementById('bottomStationRegisterBtn');
     if (el) el.textContent = t.stationRegister;
-
-    // 模糊搜索按钮（顶部）
-    el = document.getElementById('topFuzzySearchBtn');
-    if (el) el.textContent = t.fuzzySearch;
-
-    // AI 搜索按钮（顶部）
-    el = document.getElementById('topAISearchBtn');
-    if (el) { el.textContent = t.aiSearch; el.title = t.aiSearch; }
 
     el = document.getElementById('bottomFavFilterBtn');
     if (el) el.textContent = t.myFilter;
@@ -889,6 +1112,69 @@ function applyTranslations(lang) {
     // 收藏按钮
     el = document.getElementById('bottomFavBtn');
     if (el) el.textContent = t.bottomFavorites || '收藏';
+
+    // 底部导航栏按钮
+    el = document.getElementById('navHome');
+    if (el) el.querySelector('.nav-label').textContent = t.navHome || '主页';
+    el = document.getElementById('navSearch');
+    if (el) el.querySelector('.nav-label').textContent = t.navSearch || '搜索';
+    el = document.getElementById('navRecording');
+    if (el) el.querySelector('.nav-label').textContent = t.navRecording || '录音';
+    el = document.getElementById('navMine');
+    if (el) el.querySelector('.nav-label').textContent = t.navMine || '设置';
+    el = document.getElementById('navMine');
+    if (el) el.querySelector('.nav-icon').textContent = t.navMineIcon || '⚙️';
+
+    // ===== 分类标签栏 =====
+    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music'};
+    Object.keys(tabKeys).forEach(function(key) {
+        var cat = tabKeys[key];
+        el = document.querySelector('.category-tab[data-category="' + cat + '"]');
+        if (el) el.textContent = t[key] || el.textContent;
+    });
+
+    // ===== 搜索页 =====
+    el = document.getElementById('searchPageInput');
+    if (el) el.placeholder = t.searchPlaceholder;
+    el = document.getElementById('searchFullDbBtn');
+    if (el) el.textContent = t.searchBtn || '全库搜索';
+
+    // ===== 录音页 =====
+    el = document.getElementById('recordingPageTitle');
+    if (el) el.textContent = t.recTitle || '录音文件';
+
+    // ===== 我的页 =====
+    el = document.getElementById('minePageTitle');
+    if (el) el.textContent = t.minePgTitle || '我的';
+    el = document.getElementById('mineThemeTitle');
+    if (el) el.textContent = t.mineTheme || '🎨 配色方案';
+    el = document.getElementById('mineAccountTitle');
+    if (el) el.textContent = t.mineAccount || '账号信息';
+    el = document.getElementById('mineLangTitle');
+    if (el) el.textContent = t.mineLang || '语言选择';
+    el = document.getElementById('mineSyncTitle');
+    if (el) el.textContent = t.mineSync || '☁️ 同步收藏夹';
+    el = document.getElementById('mineHistoryTitle');
+    if (el) el.textContent = t.mineHistory || '📋 收听历史';
+    el = document.getElementById('mineTimerTitle');
+    if (el) el.textContent = t.mineTimer || '⏱ 定时关闭';
+    el = document.getElementById('mineUpdateTitle');
+    if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
+    el = document.getElementById('mineDownloadName');
+    if (el) el.textContent = t.downloadAppName || '下载寰宇听风';
+    el = document.getElementById('mineDownloadDesc');
+    if (el) el.textContent = t.downloadAppDesc || '下载 Android App，随时随地收听';
+    el = document.getElementById('mineUpdateRowDesc');
+    if (el) el.textContent = t.checkUpdateHint || '点击检查新版本';
+    el = document.getElementById('mineAboutVersion');
+    if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
+    el = document.getElementById('mineAboutEmail');
+    if (el) el.textContent = t.aboutEmail || '';
+    el = document.getElementById('mineAboutTitle');
+    if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
+    // "检查更新"文字（在版本更新 card 中）
+    var updateCheckEl = document.querySelector('#mineUpdateCard .mine-card-body > div > div > div:first-child');
+    if (updateCheckEl) updateCheckEl.textContent = t.checkUpdate || '检查更新';
 
     // 图标 alt 文字
     el = document.getElementById('playIcon');

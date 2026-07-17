@@ -36,7 +36,9 @@ let _searchDebounce = null;
 
     // ============ 底部搜索框相关 ============
     function onBottomSearchInput() {
-        const q = document.getElementById('topSearchInput').value.trim();
+        const input = document.getElementById('topSearchInput');
+        if (!input) return; // 顶部搜索栏已移除
+        const q = input.value.trim();
         currentSearchQuery = q;
         const clearBtn = document.getElementById('topSearchClearBtn');
         if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
@@ -209,7 +211,9 @@ let _searchDebounce = null;
 
     function bottomSearchStations() {
         // Enter 键：始终触发模糊搜索（非 AI 搜索）
-        const q = document.getElementById('topSearchInput').value.trim();
+        const input = document.getElementById('topSearchInput');
+        if (!input) return; // 顶部搜索栏已移除
+        const q = input.value.trim();
         if (!q) return;
         // 新搜索：清空 stations 和 offset，只保留搜索结果
         stations = [];
@@ -221,7 +225,9 @@ let _searchDebounce = null;
 
     function bottomAISearch() {
         // 🤖 按钮点击：强制 AI 搜索，检查开关和次数
-        const q = document.getElementById('topSearchInput').value.trim();
+        const input = document.getElementById('topSearchInput');
+        if (!input) return; // 顶部搜索栏已移除
+        const q = input.value.trim();
         if (!q) return;
         // 先检查 AI 搜索是否被关闭
         if (typeof window.isAISearchEnabled === 'function' && !window.isAISearchEnabled()) {
@@ -249,7 +255,8 @@ let _searchDebounce = null;
     }
 
     function bottomClearSearch() {
-        document.getElementById('topSearchInput').value = '';
+        const input = document.getElementById('topSearchInput');
+        if (input) input.value = '';
         currentSearchQuery = '';
         searchOffset = 0;
         _isAISearchMode = false;
@@ -293,9 +300,167 @@ let _searchDebounce = null;
     window.bottomClearSearch = bottomClearSearch;
     window.updateAISearchButtonState = updateAISearchButtonState;
 
-    // ============ 顶部搜索代理 ============
-    window.topSearchStations = function() { bottomSearchStations(); };
-    window.topAISearch = function() { bottomAISearch(); };
-    window.onTopSearchInput = function() { onBottomSearchInput(); };
-    window.topClearSearch = function() { bottomClearSearch(); };
+    // ============ 顶部搜索栏 ============
+
+    /** 输入时：显示/隐藏清除按钮，清空时恢复列表 */
+    window.onTopSearchInput = function() {
+        var input = document.getElementById('topSearchInput');
+        if (!input) return;
+        var q = input.value.trim();
+        var clearBtn = document.getElementById('topSearchClearBtn');
+        if (clearBtn) clearBtn.style.display = q ? 'inline-block' : 'none';
+
+        if (!q) {
+            window.topClearSearch();
+            return;
+        }
+    };
+
+    /** 清除搜索：恢复 stationList 为正常电台列表 */
+    window.topClearSearch = function() {
+        var input = document.getElementById('topSearchInput');
+        if (input) input.value = '';
+        var clearBtn = document.getElementById('topSearchClearBtn');
+        if (clearBtn) clearBtn.style.display = 'none';
+        currentSearchQuery = '';
+        searchOffset = 0;
+        _isAISearchMode = false;
+        window._savedStations = null;  // 清除备份，下次搜索重新快照
+        if (typeof loadStations === 'function') loadStations();
+    };
+
+    /** Enter 键：数据库搜索为主，本地 stations 为兜底，AI 搜索补强 */
+    window.topSearchStations = function() {
+        var input = document.getElementById('topSearchInput');
+        if (!input) return;
+        var query = input.value.trim();
+        if (!query) return;
+
+        if (!window._savedStations) {
+            window._savedStations = (window.stations || []).slice();
+        }
+
+        currentSearchQuery = query;
+        searchOffset = 0;
+        _isAISearchMode = false;
+
+        // === 1. 本地兜底搜索（立即显示） ===
+        var queryLower = query.toLowerCase();
+        var localResults = (_baseAllStations()).filter(function(s) {
+            var name = (s.name || '').toLowerCase();
+            var country = (s.country || '').toLowerCase();
+            var language = (s.language || '').toLowerCase();
+            var tags = (s.tags || '').toLowerCase();
+            var state = (s.state || '').toLowerCase();
+            return name.indexOf(queryLower) >= 0 || country.indexOf(queryLower) >= 0
+                || language.indexOf(queryLower) >= 0 || tags.indexOf(queryLower) >= 0
+                || state.indexOf(queryLower) >= 0;
+        }).sort(function(a, b) {
+            var aNm = (a.name || '').toLowerCase().indexOf(queryLower) >= 0;
+            var bNm = (b.name || '').toLowerCase().indexOf(queryLower) >= 0;
+            if (aNm && !bNm) return -1;
+            if (!aNm && bNm) return 1;
+            return (b.clickcount || 0) - (a.clickcount || 0);
+        }).slice(0, 50);
+
+        var seen = new Set();
+        function _addToSeen(arr) {
+            (arr || []).forEach(function(s) {
+                var key = s.url_resolved || s.url || '';
+                if (!seen.has(key)) { seen.add(key); }
+            });
+        }
+        _addToSeen(localResults);
+
+        _showResults(localResults);
+
+        // === 2. DB 搜索 → 到达即刷新 ===
+        _tryDBSearch(query).then(function(dbResults) {
+            if (!dbResults || !dbResults.length) return;
+            var merged = _mergeInto(localResults, dbResults, seen);
+            _showResults(merged);
+            // 更新 localResults 引用供 AI 合并用
+            localResults = merged;
+            _addToSeen(dbResults);
+        }).catch(function() {});
+
+        // === 3. AI 搜索 → 到达即刷新 ===
+        var aiEnabled = (typeof window.isAISearchEnabled === 'function') ? window.isAISearchEnabled() : true;
+        if (aiEnabled) {
+            _tryAISearch(query).then(function(aiResults) {
+                if (!aiResults || !aiResults.length) return;
+                var merged = _mergeInto(localResults, aiResults, seen);
+                _isAISearchMode = true;
+                _showResults(merged);
+            }).catch(function() {});
+        }
+    };
+
+    /** 获取所有可用电台（搜索基准） */
+    function _baseAllStations() {
+        return (window._savedStations && window._savedStations.length > 0)
+            ? window._savedStations
+            : (window.stations || []);
+    }
+
+    /** 将结果写入 stations 并刷新列表 */
+    function _showResults(results) {
+        stations.length = 0;
+        (results || []).forEach(function(s) { stations.push(s); });
+        searchOffset = stations.length;
+        if (typeof displayStations === 'function') displayStations(stations, true);
+        else if (typeof window.loadStations === 'function') window.loadStations();
+    }
+
+    /** 将 newItems 合并到 existing 前面（去重），返回新数组 */
+    function _mergeInto(existing, newItems, seen) {
+        var out = [];
+        var s = seen || new Set();
+        (newItems || []).forEach(function(item) {
+            var key = item.url_resolved || item.url || '';
+            if (!s.has(key)) { out.push(item); s.add(key); }
+        });
+        (existing || []).forEach(function(item) {
+            var key = item.url_resolved || item.url || '';
+            if (!s.has(key)) { out.push(item); s.add(key); }
+        });
+        return out;
+    }
+
+    /** AI 搜索：调用服务端 AI API */
+    async function _tryAISearch(query) {
+        try {
+            var url = getApiUrl() + '/ai/search?q=' + encodeURIComponent(query) + '&limit=15';
+            var resp = await apiFetch(url, {}, 15000);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            var json = await resp.json();
+            var data = json.data || [];
+            if (data.length > 0) return data;
+        } catch (e) {
+            console.warn('[topSearch] 服务端 AI 搜索失败:', e.message);
+        }
+        return [];
+    }
+
+    /** 数据库搜索：调用 /stations API 全库模糊搜索 */
+    async function _tryDBSearch(query) {
+        try {
+            var params = new URLSearchParams({
+                keyword: query,
+                limit: 50,
+                offset: 0,
+                sort: 'clickcount',
+                order: 'desc'
+            });
+            var url = getApiUrl() + '/stations?' + params.toString();
+            var resp = await apiFetch(url, {}, 15000);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            var json = await resp.json();
+            var data = json.data || json;
+            return Array.isArray(data) ? data : [];
+        } catch (e) {
+            console.warn('[topSearch] 数据库搜索失败:', e.message);
+        }
+        return [];
+    }
 

@@ -11,8 +11,18 @@ let touchStartX = 0;
 let touchStartY = 0;
 let isSwiping = false;
 let isEdgeSwipe = false;
-let showExitConfirm = false;
 let edgeSwipeInProgress = false;
+let _lastBackPressTime = 0;  // 上次按返回的时间戳（双击退出用）
+
+// ============ 分类标签滑动切换 ============
+const CATEGORY_ORDER = ['recommend', 'favorites', 'news', 'music', 'local'];
+const SWIPE_THRESHOLD = 40; // 最小滑动距离（px）
+
+// ============ 下拉刷新状态 ============
+let ptrActive = false;
+let ptrDistance = 0;
+let ptrThreshold = 80; // 触发刷新所需下拉距离
+let ptrRefreshing = false;
 
 // ============ 触摸事件处理 ============
 
@@ -258,16 +268,24 @@ function handleTouchMove(e) {
     const deltaX = touchX - touchStartX;
     const deltaY = touchY - touchStartY;
     
-    // 处理退出确认框的滑动检测
-    if (showExitConfirm) {
-        if (Math.abs(deltaX) > 50) {
-            e.preventDefault();
-            confirmExitApp();
-        }
+    // ===== 下拉刷新（仅在页面顶部 + 主页） =====
+    var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
+    if (!ptrRefreshing && isHome && scrollTop === 0 && deltaY > 10 && Math.abs(deltaY) > Math.abs(deltaX)) {
+        e.preventDefault();
+        ptrActive = true;
+        ptrDistance = deltaY;
+        updatePtrUI();
         return;
     }
-    
-    // 处理边缘滑动返回（从左右两侧边缘向内滑动，仅关闭 overlay）
+    if (ptrActive && deltaY > 0) {
+        e.preventDefault();
+        ptrDistance = deltaY;
+        updatePtrUI();
+        return;
+    }
+
+    // 处理边缘滑动返回（关闭 overlay → 关闭浮动页）
     if (isEdgeSwipe) {
         const absDeltaX = Math.abs(deltaX);
         
@@ -275,16 +293,17 @@ function handleTouchMove(e) {
         if (absDeltaX > 30 && absDeltaX > Math.abs(deltaY)) {
             if (e.preventDefault) e.preventDefault();
             
-            // 标记边缘滑动进行中，防止 onBackPressed→handleBackButton 重复处理
             edgeSwipeInProgress = true;
             setTimeout(function() { edgeSwipeInProgress = false; }, 500);
             
-            // 仅关闭 overlay，不弹出退出确认（退出确认由系统返回键触发）
+            // 关闭最顶层 overlay
             if (hasVisibleOverlay()) {
                 closeTopmostOverlay();
+            } else if (window.isStationPlayerOpen && window.isStationPlayerOpen()) {
+                if (typeof window.closeStationPlayerPage === 'function')
+                    window.closeStationPlayerPage();
             }
             
-            // 重置触摸起点
             touchStartX = touchX;
             touchStartY = touchY;
             isEdgeSwipe = false;
@@ -294,11 +313,119 @@ function handleTouchMove(e) {
 }
 
 /**
+ * 判断触摸是否在横向滚动容器内
+ */
+function isInsideHorizontalScroll(el) {
+    while (el && el !== document.body) {
+        if (el.classList && el.classList.contains('category-row-scroll')) {
+            return true;
+        }
+        el = el.parentElement;
+    }
+    return false;
+}
+
+/**
  * 触摸结束事件
  */
 function handleTouchEnd(e) {
+    if (!isSwiping) { isEdgeSwipe = false; return; }
     isSwiping = false;
     isEdgeSwipe = false;
+
+    // ===== 下拉刷新：松手触发 =====
+    if (ptrActive) {
+        ptrActive = false;
+        if (ptrDistance >= ptrThreshold) {
+            triggerPtrRefresh();
+        } else {
+            resetPtrUI();
+        }
+        return;
+    }
+
+    // 检测分类标签切换滑动（仅在主页）
+    var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
+    if (!isHome) return;
+
+    var touch = e.changedTouches[0];
+    if (!touch) return;
+
+    var deltaX = touch.clientX - touchStartX;
+    var deltaY = touch.clientY - touchStartY;
+
+    // 只处理水平滑动（横向距离 > 纵向距离 * 1.5）
+    if (Math.abs(deltaX) < SWIPE_THRESHOLD || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
+
+    // 跳过横向滚动容器内的滑动
+    if (isInsideHorizontalScroll(e.target)) return;
+
+    // 获取当前分类
+    var currentCat = 'recommend';
+    var activeTab = document.querySelector('.category-tab.active');
+    if (activeTab) {
+        currentCat = activeTab.getAttribute('data-category') || 'recommend';
+    }
+
+    var currentIdx = CATEGORY_ORDER.indexOf(currentCat);
+    if (currentIdx === -1) return;
+
+    var nextIdx;
+    if (deltaX < 0) {
+        nextIdx = Math.min(currentIdx + 1, CATEGORY_ORDER.length - 1);
+    } else {
+        nextIdx = Math.max(currentIdx - 1, 0);
+    }
+
+    if (nextIdx !== currentIdx) {
+        var nextCat = CATEGORY_ORDER[nextIdx];
+        var nextTab = document.querySelector('.category-tab[data-category="' + nextCat + '"]');
+        if (nextTab && typeof window.switchCategory === 'function') {
+            window.switchCategory(nextCat, nextTab);
+        }
+    }
+}
+
+// ============ 下拉刷新 UI ============
+
+function updatePtrUI() {
+    var el = document.getElementById('ptrIndicator');
+    if (!el) return;
+    var text = '';
+    if (ptrDistance >= ptrThreshold) {
+        el.className = 'ptr-indicator release';
+        text = '释放刷新';
+    } else if (ptrDistance > 10) {
+        el.className = 'ptr-indicator pulling';
+        text = '下拉刷新';
+    }
+    var textEl = el.querySelector('.ptr-text');
+    if (textEl && text) textEl.textContent = text;
+}
+
+function resetPtrUI() {
+    ptrDistance = 0;
+    var el = document.getElementById('ptrIndicator');
+    if (el) el.className = 'ptr-indicator';
+}
+
+function triggerPtrRefresh() {
+    ptrRefreshing = true;
+    var el = document.getElementById('ptrIndicator');
+    if (el) { el.className = 'ptr-indicator refreshing'; var t = el.querySelector('.ptr-text'); if (t) t.textContent = '刷新中...'; }
+
+    // 重新渲染当前分类内容
+    if (typeof window.switchCategory === 'function') {
+        var activeTab = document.querySelector('.category-tab.active');
+        var cat = activeTab ? activeTab.getAttribute('data-category') || 'recommend' : 'recommend';
+        window.switchCategory(cat, activeTab);
+    }
+
+    // 延迟重置状态
+    setTimeout(function() {
+        ptrRefreshing = false;
+        resetPtrUI();
+    }, 600);
 }
 
 // ============ Web Share API 支持 ============
@@ -347,9 +474,7 @@ function initGestures() {
 
 /**
  * 处理系统返回键/手势（由 MainActivity.onBackPressed 调用）
- * - 已显示退出确认框 → 直接退出
- * - 有可见 overlay → 关闭最顶层
- * - 无 overlay → 显示退出确认框
+ * 优先级：overlay → 浮动页 → 非主页回主页 → 主页双击退出
  */
 window.handleBackButton = function() {
     // 跳过：边缘滑动正在进行中（由 handleTouchMove 处理）
@@ -358,17 +483,44 @@ window.handleBackButton = function() {
         return;
     }
     
-    if (showExitConfirm) {
-        confirmExitApp();
-        return;
-    }
-    
+    // 1. 有可见 overlay → 关闭最顶层
     if (hasVisibleOverlay()) {
         closeTopmostOverlay();
         return;
     }
     
-    showExitConfirmDialog();
+    // 2. 浮动播放页打开 → 关闭
+    if (window.isStationPlayerOpen && window.isStationPlayerOpen()) {
+        if (typeof window.closeStationPlayerPage === 'function') {
+            window.closeStationPlayerPage();
+            return;
+        }
+    }
+    
+    // 3. 非主页 → 回到主页
+    var curPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
+    if (curPage !== 'home') {
+        if (typeof window.switchPage === 'function') {
+            window.switchPage('home');
+        }
+        return;
+    }
+    
+    // 4. 主页 → 双击退出（2 秒内按两次）
+    var now = Date.now();
+    if (now - _lastBackPressTime < 2000) {
+        // 第二次按 → 退出
+        if (typeof window.exitApp === 'function') {
+            window.exitApp();
+        } else {
+            window.close();
+        }
+    } else {
+        _lastBackPressTime = now;
+        if (typeof window.showToast === 'function') {
+            window.showToast('再按一次退出', 'info', 2000);
+        }
+    }
 };
 
 // ============ 导出接口 ============

@@ -21,14 +21,16 @@
         const isAdding = existingIndex === -1;
 
         // 即时反馈：立即切换按钮视觉状态（不等全量重绘）
-        var itemEl = document.getElementById(elementId);
-        var favBtn = itemEl ? itemEl.querySelector('.favorite-btn') : null;
-        if (favBtn) {
-            favBtn.textContent = isAdding ? '★' : '☆';
-            favBtn.classList.toggle('is-favorite', isAdding);
-            favBtn.classList.remove('fav-pop', 'fav-unpop');
-            void favBtn.offsetWidth; // force reflow
-            favBtn.classList.add(isAdding ? 'fav-pop' : 'fav-unpop');
+        if (elementId) {
+            var itemEl = document.getElementById(elementId);
+            var favBtn = itemEl ? itemEl.querySelector('.favorite-btn') : null;
+            if (favBtn) {
+                favBtn.textContent = isAdding ? '★' : '☆';
+                favBtn.classList.toggle('is-favorite', isAdding);
+                favBtn.classList.remove('fav-pop', 'fav-unpop');
+                void favBtn.offsetWidth; // force reflow
+                favBtn.classList.add(isAdding ? 'fav-pop' : 'fav-unpop');
+            }
         }
 
         if (existingIndex !== -1) {
@@ -44,17 +46,24 @@
         var stationId = station.station_id || station.id;
         if (window.isLoggedIn && window.isLoggedIn() && station && stationId) {
             const action = isAdding ? 'add' : 'remove';
-            authPostV2('/me/favorites', {
-                station_id: String(stationId),
-                action: action
-            }).catch(e => console.warn('[toggleFavorite] 服务器同步失败:', e));
+            try {
+                authPostV2('/me/favorites', {
+                    station_id: String(stationId),
+                    action: action
+                }).catch(e => console.warn('[toggleFavorite] 服务器同步失败:', e));
+            } catch(e) {
+                console.warn('[toggleFavorite] authPostV2 不可用:', e);
+            }
         }
-        // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
         if (currentLanguage === 'favorites') {
-            displayFavoritesList();
-        } else {
-            displayStations(stations);
-        }
+                displayFavoritesList();
+            } else {
+                // 非收藏页：只翻转 favorited class，不重新渲染整个列表
+                if (elementId) {
+                    var itemEl = document.getElementById(elementId);
+                    if (itemEl) itemEl.classList.toggle('favorited', isAdding);
+                }
+            }
     }
 
     function toggleFavorite(index) {
@@ -119,15 +128,10 @@
         updatePlayerFavoriteBtn();
     }
     function updatePlayerFavoriteBtn() {
-        const btn = document.getElementById('favStarBtn');
-        if (!btn) return;
-        if (currentStationIndex < 0 || currentStationIndex >= stations.length) return;
-        const station = stations[currentStationIndex];
-        const isFav = favorites.some(f =>
-            f.url === station.url || f.url_resolved === station.url_resolved
-        );
-        btn.textContent = isFav ? '★' : '☆';
-        btn.classList.toggle('is-favorite', isFav);
+        // 委托给 station-manager 的统一同步函数
+        if (typeof window._syncAllFavButtons === 'function') {
+            window._syncAllFavButtons();
+        }
     }
     function showFavorites(btn) {
         console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
@@ -325,12 +329,17 @@
             });
             if (full) {
                 const url = fav.url, url_resolved = fav.url_resolved;
-                // 只复制非 null/undefined 字段，避免用 stations 的 null 覆盖已有数据
+                const proxy = fav.proxy, port = fav.port;
+                // 只复制非 null/undefined/空字符串 字段，避免用 stations 的空值覆盖已有数据
+                // 保护关键字段不被清空
                 Object.keys(full).forEach(function(k) {
-                    if (full[k] != null) fav[k] = full[k];
+                    if ((k === 'url' || k === 'url_resolved' || k === 'proxy' || k === 'port') && fav[k]) return;  // 不覆盖已有值
+                    if (full[k] != null && full[k] !== '') fav[k] = full[k];
                 });
-                fav.url = url;
-                fav.url_resolved = url_resolved;
+                fav.url = url || fav.url;
+                fav.url_resolved = url_resolved || fav.url_resolved;
+                fav.proxy = proxy || fav.proxy;
+                fav.port = port || fav.port;
                 changed = true;
             }
         });

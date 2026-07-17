@@ -721,7 +721,7 @@
         item.className = 'settings-item';
         item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
         item.onclick = function() {
-            var _url = (window._appUpdate && window._appUpdate.apkUrl) || '/' + '\u5bf0\u5b87\u542c\u98ce.apk';
+            var _url = (window._appUpdate && window._appUpdate.apkUrl) || '/breezeradio.apk';
             var _fullUrl = 'https://breezeradio.com.cn' + _url;
             // Android WebView 不支持 <a download>，用系统浏览器打开下载
             window.open(_fullUrl, '_system');
@@ -1241,7 +1241,7 @@
                 }
 
                 var favicon = s.favicon
-                    ? '<img src="' + s.favicon + '" style="width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.style.display=\'none\'">'
+                    ? '<img src="' + s.favicon + '" referrerpolicy="no-referrer" style="width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.style.display=\'none\'">'
                     : '📻';
 
                 var barPct = Math.round((duration / maxDuration) * 100);
@@ -1582,8 +1582,9 @@
     // ============ 定时关闭功能 ============
 
     var timerOverlay = null;
-    var timerCountdown = null;  // 倒计时计时器
+    var timerCountdown = null;  // 倒计时定时器
     var timerRemaining = 0;     // 剩余秒数
+    var timerStartTime = 0;     // 倒计时开始时间戳
     var timerSelectedDuration = 0;
 
     /**
@@ -1733,22 +1734,69 @@
 
         timerRemaining = durationMs;
         timerSelectedDuration = durationMs;
+        timerStartTime = Date.now();
 
         // 更新底部按钮显示倒计时
         updateTimerButtonDisplay();
 
-        // 每秒更新
+        // 监听音频 timeupdate 事件（熄屏时也生效）
+        _startTimerAudioCheck();
+
+        // 每 3 秒检查一次实际经过的时间（比每秒更省电）
         timerCountdown = setInterval(function() {
-            timerRemaining -= 1000;
+            var elapsed = Date.now() - timerStartTime;
+            timerRemaining = Math.max(0, durationMs - elapsed);
             updateTimerButtonDisplay();
             
             if (timerRemaining <= 0) {
                 clearInterval(timerCountdown);
                 timerCountdown = null;
+                _stopTimerAudioCheck();
                 onTimerComplete();
             }
-        }, 1000);
+        }, 3000);
     };
+
+    // 页面恢复可见时立即检查倒计时（解决熄屏/后台后定时器暂停的问题）
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && timerCountdown && timerRemaining > 0) {
+            _checkTimerElapsed();
+        }
+    });
+
+    // 利用 audio timeupdate 事件在熄屏时保持倒计时（浏览器为维持音频流会定期触发）
+    var _timerAudioCheck = null;
+    function _startTimerAudioCheck() {
+        _stopTimerAudioCheck();
+        var audio = document.getElementById('audioPlayer');
+        if (!audio) return;
+        _timerAudioCheck = function() {
+            if (timerCountdown && timerRemaining > 0) {
+                _checkTimerElapsed();
+            }
+        };
+        audio.addEventListener('timeupdate', _timerAudioCheck);
+    }
+    function _stopTimerAudioCheck() {
+        if (_timerAudioCheck) {
+            var audio = document.getElementById('audioPlayer');
+            if (audio) audio.removeEventListener('timeupdate', _timerAudioCheck);
+            _timerAudioCheck = null;
+        }
+    }
+
+    function _checkTimerElapsed() {
+        var elapsed = Date.now() - timerStartTime;
+        if (elapsed >= timerSelectedDuration) {
+            if (timerCountdown) { clearInterval(timerCountdown); timerCountdown = null; }
+            timerRemaining = 0;
+            _stopTimerAudioCheck();
+            onTimerComplete();
+        } else {
+            timerRemaining = timerSelectedDuration - elapsed;
+            updateTimerButtonDisplay();
+        }
+    }
 
     /**
      * 更新倒计时显示（浮动徽标 + 设置面板状态）
@@ -1789,6 +1837,7 @@
             clearInterval(timerCountdown);
             timerCountdown = null;
         }
+        _stopTimerAudioCheck();
         timerRemaining = 0;
         timerSelectedDuration = 0;
         updateTimerButtonDisplay();

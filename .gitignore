@@ -143,6 +143,10 @@ bubblewrap.json
 # ============ www 备份目录 ============
 www.bak.*/
 
+# ============ JS Vendor 目录（WASM 文件从 CDN 加载，不本地存储） ============
+www/js/vendor/
+!www/js/vendor/.gitkeep
+
 # ============ Python 缓存 ============
 __pycache__/
 *.pyc

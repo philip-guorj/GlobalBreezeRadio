@@ -1,26 +1,22 @@
-#!/usr/bin/env python3
-"""测试 SSH 连接"""
-import sys, os, getpass
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from scripts.ssh_client import get_ssh_client, run
+# -*- coding: utf-8 -*-
+import paramiko
+import time
 
-os.environ["BR_SSH_SERVER"] = "43.159.51.5"
-if not os.getenv("BR_SSH_PASSWORD"):
-    os.environ["BR_SSH_PASSWORD"] = getpass.getpass("Enter SSH password: ")
+SERVER = '43.156.131.60'
+USER = 'ubuntu'
+KEY_PATH = r'C:\Users\phili\.ssh\tencent-vpn'
 
-client = get_ssh_client()
-
-# 简单测试
-with open('C:/Users/phili/AppData/Local/Temp/breez_result.txt', 'w', encoding='utf-8') as f:
-    f.write("测试命令:\n")
-    out, err = run(client, "echo 'Hello World'")
-    f.write(f"out: {out}\n")
-    f.write(f"err: {err}\n")
+try:
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    print("连接中...")
+    ssh.connect(SERVER, port=22, username=USER, pkey=paramiko.RSAKey.from_private_key_file(KEY_PATH), timeout=10)
+    print("连接成功")
     
-    f.write("\nls /tmp:\n")
-    out2, err2 = run(client, "ls /tmp")
-    f.write(f"out: {out2}\n")
-    f.write(f"err: {err2}\n")
-
-client.close()
-print("done")
+    # 测试简单命令
+    stdin, stdout, stderr = ssh.exec_command('echo test')
+    print(stdout.read().decode().strip())
+    
+    ssh.close()
+except Exception as e:
+    print(f"错误: {e}")

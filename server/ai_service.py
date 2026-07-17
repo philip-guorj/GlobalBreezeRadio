@@ -154,31 +154,23 @@ _THINK_KEYWORDS = (
 
 # Prompt 残留特征（AI 把 prompt 指令本身当作输出返回）
 _PROMPT_LEAK_MARKERS = (
-    "Each paragraph", "Output ONLY", "Deconstruct Constraints", "Plan Content",
-    "Cover three aspects", "Content features", "Audio quality",
-    "Connectivity/Stability", "based on encoding", "based on delay",
-    "No thinking, analysis", "final result", "1-2 sentences",
-    "8-15 chars", "8-15 words", "tagline",
+    "no sections", "no bullet points", "no emojis", "flowing paragraph",
+    "tune in", "enthusiast", "natural description",
+    "一段连贯", "不要分段", "不要用序号", "不要用emoji",
+    "不要出现", "标题词汇", "广播爱好者",
 )
 
 
 def _clean_describe(raw: str | None) -> str | None:
     """清洗电台简介，剔除模型偶发输出的"思考/推理过程"。
 
-    现象：deepseek-v4-flash 等模型在 describe 场景下，偶尔会把内心独白
-    （"我们要求为XX生成简介…注意每段1-2句话…我可以用中文写…"）或
-    把格式模板带着 emoji 复读一遍（
-    "🎵 内容，🎧 音质，📡 连通。每段1-2句话…然后简介：🎵 内容：…"）
-    当作字幕/正文返回，导致前端把思考过程显示给用户。
+    简介格式：字幕（可选）\n---sep---\n自然段落描述
 
-    清洗策略（简介格式固定为：字幕\\n---sep---\\n🎵内容…🎧音质…📡连通…）：
+    清洗策略：
     1. 去掉 <think>…</think> 块；
-    2. 真正的简介必以"最后一组 🎵🎧📡"开头——模型若把模板带 emoji 复读，
-       真实内容总是最后一组，故定位最后一个满足"其后同时存在 🎧 与 📡"的 🎵；
-    3. 该位置起到文末作为"正文"；
-    4. 字幕只保留"最后一个 ---sep--- 之前、且为单行短句、不含思考特征词"的内容，
-       其余（多行推理、含特征词）一律丢弃，避免把思考当字幕。
-    若完全找不到有效标记，视为整段都是思考 → 返回 None（交由上层降级）。
+    2. 以最后一个 ---sep--- 为界，前面取字幕，后面取正文；
+    3. 字幕必须是单行短句、不含思考特征词，否则丢弃；
+    4. 正文校验长度（>=15字）和 prompt 残留，不合格则丢弃。
     """
     if not raw:
         return None
@@ -188,54 +180,41 @@ def _clean_describe(raw: str | None) -> str | None:
     if not raw:
         return None
 
-    emojis = "🎵🎧📡"
-    # 2. 定位"最后一组 🎵🎧📡"的起点：
-    #    遍历所有 🎵，取最后一个"其后仍存在 🎧 与 📡"的位置；找不到则退化为首个 emoji
-    last_start = -1
-    for mm in re.finditer(r"[🎵]", raw):
-        i = mm.start()
-        if "🎧" in raw[i:] and "📡" in raw[i:]:
-            last_start = i
-    if last_start < 0:
-        fm = re.search(r"[" + emojis + "]", raw)
-        if not fm:
-            return None
-        last_start = fm.start()
-
-    # 3. 正文：从定位点取到文末
-    description = raw[last_start:].strip()
-    if not description:
-        return None
-
-    # 守卫：若正文去掉 emoji 与"内容/音质/连通"标签后所剩实质内容过短，
-    # 说明模型只输出了格式骨架/思考碎片（如"🎵 内容…"）而非真实简介 → 视为思考，降级
-    body = re.sub(r"[" + emojis + "]\s*", "", description)
-    body = re.sub(r"(内容|音质|连通)[：:]\s*", "", body)
-    if len(body) < 15:
-        return None
-
-    # 守卫2：检测 prompt 残留——AI 把 prompt 指令本身当作输出返回
-    # 特征：正文包含 prompt 中的英文指令片段（如 "Each paragraph"、"Output ONLY" 等）
-    body_lower = body.lower()
-    prompt_leak_count = sum(1 for marker in _PROMPT_LEAK_MARKERS if marker.lower() in body_lower)
-    if prompt_leak_count >= 2:
-        return None
-
-    # 4. 字幕：取最后一个 ---sep--- 之前的那个片段；若该片段只有一行、
-    #    且不含思考特征词与 emoji，则采用为字幕，否则丢弃（避免把思考当字幕）
+    # 2. 取最后一个 ---sep--- 分割字幕与正文
     segs = raw.split("---sep---")
+    description = None
     subtitle = ""
+
     if len(segs) >= 2:
+        # 有分隔符 → 正文取最后一段之后的内容
+        description = segs[-1].strip()
+        # 字幕取最后一段分隔符之前的内容的最后一行
         head = segs[-2].strip()
         head_lines = [ln.strip() for ln in re.split(r"[\n\r]+", head) if ln.strip()]
-        if len(head_lines) == 1:
-            ls = head_lines[0]
+        if head_lines:
+            ls = head_lines[-1]
             if (
                 len(ls) <= 50
                 and not any(kw in ls for kw in _THINK_KEYWORDS)
-                and not re.search(r"[" + emojis + "]", ls)
             ):
                 subtitle = ls
+    else:
+        # 无分隔符 → 整段视为正文
+        description = raw
+
+    if not description:
+        return None
+
+    # 3. 简单校验：长度不小于 15 字
+    if len(description) < 15:
+        return None
+
+    # 4. 检测 prompt 残留
+    desc_lower = description.lower()
+    prompt_leak_count = sum(1 for marker in _PROMPT_LEAK_MARKERS if marker.lower() in desc_lower)
+    if prompt_leak_count >= 2:
+        return None
+
     return (subtitle + "\n---sep---\n" + description) if subtitle else ("---sep---\n" + description)
 
 
@@ -778,18 +757,14 @@ class AiService:
 
 First line: a short catchy subtitle (8-15 words), like a tagline.
 Then a line with exactly: ---sep---
-Then a concise description (80-120 words) covering three aspects:
+Then a natural paragraph describing the station (80-120 words).
 
-1. Content Features: What kind of programs, music genres, or talk shows does it offer? Who is the target audience?
-2. Audio Quality: Based on the codec and bitrate info, describe the sound quality (e.g., "MP3 128kbps provides clear stereo sound").
-3. Connectivity: Based on the delay info, describe how reliable the stream is (e.g., "Low latency, stable connection").
-
-Format as three short paragraphs with emojis:
-🎵 Content: ...
-🎧 Quality: ...
-📡 Connectivity: ...
-
-Keep each paragraph 1-2 sentences. Do not add any other text. Do not output any thinking, analysis, or reasoning process."""
+Requirements:
+- Write like a radio enthusiast who knows this station well
+- Capture its character and vibe - make people want to tune in
+- Naturally incorporate its name, location, language, and tags
+- One flowing paragraph only - no section headers, no bullet points, no emojis
+- Do NOT use headers like "Content", "Quality", "Connectivity\""""
         else:
             system_prompt = "你是一个电台编辑。只输出最终结果，绝对不要输出任何思考、分析或推理过程。"
             user_prompt = f"""为以下电台生成简介和字幕：
@@ -798,23 +773,18 @@ Keep each paragraph 1-2 sentences. Do not add any other text. Do not output any 
 
 第一行：一句简短字幕（8-15字），像标语或格言。
 第二行：只写 ---sep---
-第三行开始：一段详细简介（80-120字），涵盖三个方面：
+第三行开始：一段电台简介（80-120字）。
 
-1. 内容特色：播放什么类型的节目、音乐或谈话内容？面向什么受众？
-2. 音频质量：根据编码和码率信息，描述音质（如"MP3 128kbps 提供清晰立体声"）。
-3. 连通性：根据延迟信息，描述流媒体连接的稳定性（如"低延迟，连接稳定"）。
-
-请用三个简短段落回复，每段以 emoji 开头：
-🎵 内容：...
-🎧 音质：...
-📡 连通：...
-
-每段 1-2 句话。不要添加其他文字，也不要输出任何思考、分析或推理过程。"""
+要求：
+- 写得像电台爱好者自然地介绍这家电台，让人听了想打开听听
+- 自然地融入电台名称、所在地、语言、标签等信息
+- 只写一段连贯文字，不要分段、不要用序号、不要用emoji
+- 不要出现"内容特色""音频质量""连通性"这类标题词汇"""
         content, _ = _with_hard_timeout(
             lambda: self.chat([
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
-            ], temperature=0.5, max_tokens=300, provider=provider, scene="describe", timeout=15, retries=0),
+            ], temperature=0.7, max_tokens=300, provider=provider, scene="describe", timeout=15, retries=0),
             timeout=35,
             default=(None, ""),
         )

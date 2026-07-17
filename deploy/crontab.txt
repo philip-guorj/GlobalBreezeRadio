@@ -25,6 +25,9 @@
 # Daily 02:00 - Backup project (keep 14 days)
 0 2 * * * /bin/bash -c 'mkdir -p /home/ubuntu/radio-pwa-backups && tar czf /home/ubuntu/radio-pwa-backups/radio-pwa-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=.git --exclude=__pycache__ --exclude="*.pyc" --exclude=.codebuddy -C /home/ubuntu radio 2>/dev/null && tar czf /home/ubuntu/radio-pwa-backups/www-breezeradio-$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz --exclude=node_modules --exclude=Xenova --exclude=.playwright-cli --exclude="*.apk" -C /var/www breezeradio 2>/dev/null && find /home/ubuntu/radio-pwa-backups -name "*.tar.gz" -mtime +7 -delete' >> /var/log/br-backup.log 2>&1
 
+# Daily 00:30 - Generate stations_top.js (TOP 50 by duration)
+30 0 * * * cd /var/www/breezeradio/server && PYTHONPATH=/var/www/breezeradio/server /usr/bin/python3 generate_stations_top.py /var/www/breezeradio >> /home/ubuntu/logs/br-stations-top.log 2>&1
+
 # Daily 01:00 - Generate daily user visit report + email
 0 1 * * * /usr/bin/python3 /home/ubuntu/run_daily_report_server.py >> /var/log/br-daily-report.log 2>&1
 

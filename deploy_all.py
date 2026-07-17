@@ -6,6 +6,7 @@ deploy_all.py - 完整部署：www 前端 + server 后端 + api_server_v2 + scri
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -22,7 +23,7 @@ SKIP_DIRS = {"__pycache__"}
 
 # APK 配置
 APK_SOURCE_DIR = os.path.join(LOCAL_DIR, "android", "app", "build", "outputs", "apk", "release")
-APK_REMOTE_NAME = "寰宇听风.apk"
+APK_REMOTE_NAME = "breezeradio.apk"
 APK_REMOTE_PATH = f"{REMOTE_DIR}/{APK_REMOTE_NAME}"
 
 DEPLOY_ITEMS = {
@@ -155,6 +156,61 @@ def main():
     parser.add_argument("--with-builtin", action="store_true", help="刷新备用电台 static data（默认跳过）")
     args = parser.parse_args()
 
+    # ============ 预部署检查 ============
+    print(f"\n{'='*60}")
+    print("🔍 预部署检查")
+    print(f"{'='*60}")
+
+    # 1. JS 语法检查
+    www_js = os.path.join(LOCAL_DIR, "www")
+    js_ok = True
+    for root, dirs, files in os.walk(www_js):
+        for f in files:
+            if f.endswith('.js'):
+                fp = os.path.join(root, f)
+                r = subprocess.run(["node", "--check", fp], capture_output=True, text=True, timeout=30)
+                if r.returncode != 0:
+                    print(f"  ❌ JS 语法错误: {os.path.relpath(fp, LOCAL_DIR)}")
+                    print(f"     {r.stderr.strip()}")
+                    js_ok = False
+    if js_ok:
+        print("  ✅ JS 语法检查通过")
+
+    # 2. 版本号一致性检查
+    ver_meta = ""
+    ver_props_vn = ""
+    index_html_path = os.path.join(www_js, "index.html")
+    if os.path.exists(index_html_path):
+        with open(index_html_path, "r", encoding="utf-8") as f:
+            m = re.search(r'<meta name="version" content="([^"]+)"', f.read())
+            if m: ver_meta = m.group(1)
+    ver_props_path = os.path.join(LOCAL_DIR, "android", "version.properties")
+    if os.path.exists(ver_props_path):
+        with open(ver_props_path, "r") as f:
+            for line in f:
+                if line.startswith("versionName="):
+                    ver_props_vn = line.split("=", 1)[1].strip()
+    if ver_meta and ver_meta != ver_props_vn:
+        print(f"  ⚠️  版本不一致: index.html={ver_meta}, version.properties={ver_props_vn}")
+    else:
+        print(f"  ✅ 版本号一致: {ver_meta}")
+
+    # 3. 自动更新 Service Worker 版本（sw.js?v=参数）
+    if os.path.exists(index_html_path):
+        with open(index_html_path, "r", encoding="utf-8") as f:
+            html_content = f.read()
+        sw_match = re.search(r"sw\.js\?v=([\w.]+)", html_content)
+        if sw_match:
+            import datetime
+            old_sw = sw_match.group(1)
+            new_sw = datetime.datetime.now().strftime("%Y%m%d") + chr(97 + (int(datetime.datetime.now().timestamp()) % 26))
+            html_content = html_content.replace(f'sw.js?v={old_sw}', f'sw.js?v={new_sw}')
+            with open(index_html_path, "w", encoding="utf-8") as f:
+                f.write(html_content)
+            print(f"  ✅ Service Worker 版本: {old_sw} → {new_sw}")
+        else:
+            print("  ⚠️  未找到 sw.js?v= 参数，跳过")
+
     client = get_ssh_client()
     sftp = client.open_sftp()
 
@@ -202,19 +258,22 @@ def main():
         else:
             print("  ⏭️  跳过刷新备用电台 (使用 --with-builtin 启用)")
 
-        # 同步版本号（从 version.properties → index.html + capacitor.config.json）
-        print(f"\n{'='*60}")
-        print("🏷️  同步版本号")
-        print(f"{'='*60}")
-        _sync_ver = subprocess.run(
-            [sys.executable, os.path.join(LOCAL_DIR, "scripts", "sync_version.py")],
-            capture_output=True, text=True, timeout=15
-        )
-        for line in (_sync_ver.stdout or '').strip().split('\n'):
-            if line.strip():
-                print(f"  {line.strip()}")
-        if _sync_ver.returncode != 0:
-            print(f"  ⚠️  版本同步失败: {(_sync_ver.stderr or '').strip()}")
+        # 自动升级版本号（patch 升级，versionCode +1）
+        # 注意：只有正式发布新版本时才应该升级版本号
+        # 日常部署（如 bug fix、功能更新）不应自动升级版本号
+        # 如需升级版本号，请手动运行: python scripts/bump_version.py [--minor]
+        # print(f"\n{'='*60}")
+        # print("🏷️  自动升级版本号")
+        # print(f"{'='*60}")
+        # _bump = subprocess.run(
+        #     [sys.executable, os.path.join(LOCAL_DIR, "scripts", "bump_version.py"), "--deploy"],
+        #     capture_output=True, text=True, timeout=15
+        # )
+        # for line in (_bump.stdout or '').strip().split('\n'):
+        #     if line.strip():
+        #         print(f"  {line.strip()}")
+        # if _bump.returncode != 0:
+        #     print(f"  ⚠️  版本升级失败: {(_bump.stderr or '').strip()}")
 
         # 上传各个模块
         for key, item in DEPLOY_ITEMS.items():
@@ -417,26 +476,87 @@ def main():
         print(f"\n{'='*60}")
         print("🏷️  写入 app-version.json（自动更新检测）")
         print(f"{'='*60}")
-        _ver_props = os.path.join(LOCAL_DIR, "android", "version.properties")
-        if os.path.exists(_ver_props):
-            _vc, _vn = 0, "0.0.0"
-            with open(_ver_props, "r") as _f:
-                for _line in _f:
-                    _line = _line.strip()
-                    if _line.startswith("versionCode="):
-                        _vc = int(_line.split("=", 1)[1])
-                    elif _line.startswith("versionName="):
-                        _vn = _line.split("=", 1)[1]
-            _apk_sz = os.path.getsize(latest_apk) if latest_apk and os.path.exists(latest_apk) else 0
-            _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": "/" + APK_REMOTE_NAME, "apkSize": _apk_sz}
-            import tempfile
-            _tmp_ver = os.path.join(tempfile.gettempdir(), "br-app-version.json")
-            with open(_tmp_ver, "w", encoding="utf-8") as _f:
-                json.dump(_vinfo, _f, ensure_ascii=False, separators=(",", ":"))
-            sftp.put(_tmp_ver, REMOTE_DIR + "/app-version.json")
-            print(f"  ✅ v{_vn} (code={_vc})")
+        
+        # 从 APK 文件名提取真实版本号（确保与上传的 APK 一致）
+        _vc, _vn = 0, "0.0.0"
+        if latest_apk and os.path.exists(latest_apk):
+            _apk_name = os.path.basename(latest_apk).replace('.apk', '')
+            _match = re.search(r'(\d+\.\d+\.\d+)', _apk_name)
+            if _match:
+                _vn = _match.group(1)
+                # 计算 versionCode: major*100 + minor*10 + patch
+                _parts = _vn.split('.')
+                _vc = int(_parts[0]) * 100 + int(_parts[1]) * 10 + int(_parts[2])
+                print(f"  📦 APK 版本: {_vn} (code={_vc})")
+            else:
+                print(f"  ⚠️  无法从 APK 文件名提取版本: {_apk_name}")
+        
+        _apk_sz = os.path.getsize(latest_apk) if latest_apk and os.path.exists(latest_apk) else 0
+        _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": "/" + APK_REMOTE_NAME + "?v=" + str(_vc), "apkSize": _apk_sz}
+        import tempfile
+        _tmp_ver = os.path.join(tempfile.gettempdir(), "br-app-version.json")
+        with open(_tmp_ver, "w", encoding="utf-8") as _f:
+            json.dump(_vinfo, _f, ensure_ascii=False, separators=(",", ":"))
+        sftp.put(_tmp_ver, REMOTE_DIR + "/app-version.json")
+        print(f"  ✅ v{_vn} (code={_vc})")
+
+        # ============ 部署后健康检查 ============
+        print(f"\n{'='*60}")
+        print("🩺 部署后健康检查")
+        print(f"{'='*60}")
+        health_ok = True
+        # 1. 前端首页检查
+        try:
+            import urllib.request
+            req = urllib.request.Request("https://breezeradio.com.cn", headers={"User-Agent": "Mozilla/5.0"})
+            resp = urllib.request.urlopen(req, timeout=15)
+            body = resp.read().decode("utf-8", errors="ignore")
+            if resp.status == 200 and "寰宇听风" in body:
+                print(f"  ✅ 前端首页: {resp.status} OK")
+            else:
+                print(f"  ⚠️  前端首页状态码={resp.status}，内容可能异常")
+                health_ok = False
+        except Exception as e:
+            print(f"  ❌ 前端首页无法访问: {e}")
+            health_ok = False
+        # 2. API 检查
+        try:
+            resp2 = urllib.request.urlopen("https://breezeradio.com.cn/api/v1/stations?limit=1", timeout=15)
+            data2 = json.loads(resp2.read().decode("utf-8"))
+            count = len(data2.get("data", data2 if isinstance(data2, list) else []))
+            if count > 0:
+                print(f"  ✅ API 可用: 返回 {count} 个电台")
+            else:
+                print(f"  ⚠️  API 返回空数据")
+                health_ok = False
+        except Exception as e:
+            print(f"  ❌ API 不可用: {e}")
+            health_ok = False
+        # 3. APK 文件大小检查
+        if latest_apk and os.path.exists(latest_apk):
+            apk_mb = os.path.getsize(latest_apk) / 1024 / 1024
+            if apk_mb >= 3:
+                print(f"  ✅ APK 文件大小: {apk_mb:.2f} MB ✓")
+            else:
+                print(f"  ⚠️  APK 文件偏小: {apk_mb:.2f} MB (预期 ≥3MB)")
+                health_ok = False
+        # 4. 服务状态检查
+        for svc in ["br-api", "br-auth"]:
+            try:
+                stdin, stdout, stderr = client.exec_command(f"sudo systemctl is-active {svc} 2>&1")
+                status = (stdout.read() + stderr.read()).decode().strip()
+                if status == "active":
+                    print(f"  ✅ {svc}: active")
+                else:
+                    print(f"  ⚠️  {svc}: {status}")
+                    health_ok = False
+            except Exception as e:
+                print(f"  ⚠️  无法检查 {svc}: {e}")
+
+        if health_ok:
+            print(f"\n  ✅ 所有健康检查通过！")
         else:
-            print(f"  ⚠️  找不到 version.properties，跳过")
+            print(f"\n  ⚠️  部分检查未通过，请手动排查")
 
         print(f"\n{'='*60}")
         print("✅ 部署完成！")

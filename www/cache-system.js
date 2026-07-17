@@ -166,6 +166,7 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
         tags: station.tags || '',
         codec: station.codec || '',
         bitrate: station.bitrate || 0,
+        gain_db: station.gain_db || null,
         blob: audioBlob,
         cachedAt: Date.now(),
         durationMs: durationMs,
@@ -206,6 +207,7 @@ async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
         tags: station.tags || '',
         codec: station.codec || '',
         bitrate: station.bitrate || 0,
+        gain_db: station.gain_db || null,
         segments: segments,           // .ts 分段数组
         playlistUrl: playlistUrl,     // 原始 m3u8 URL
         cachedAt: Date.now(),
@@ -1476,6 +1478,16 @@ async function playCacheStation(station, forceRestart) {
     player._currentBlobUrl = blobUrl;
     player._currentCacheId = id;
     player.src = blobUrl;
+
+    // 应用响度补偿（gain_db）：把响度拉到 -13 LUFS
+    const savedVol = window.savedVolume != null ? window.savedVolume : 1.0;
+    if (entry.gain_db != null) {
+        const linearGain = Math.pow(10, entry.gain_db / 20);
+        player.volume = Math.min(linearGain, 1.0) * savedVol;
+    } else {
+        player.volume = savedVol;
+    }
+
     player.play().then(() => {
         showStatusMsg(window.t('cachePlaying') + (station.name || window.t('unknownStation')));
     }).catch(e => {

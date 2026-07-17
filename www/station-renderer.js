@@ -34,7 +34,7 @@ window.safeFaviconUrl = safeFaviconUrl;
 
 // 延迟等级（基于服务端下发的动态百分位阈值）
 function delayClass(ms) {
-    if (!ms || ms === 0) return '';
+    if (!ms || ms === 0) return 'delay-unknown';
     if (ms < delayStats.p33) return 'delay-good';
     if (ms < delayStats.p66) return 'delay-warn';
     return 'delay-bad';
@@ -53,6 +53,9 @@ function updateStationHighlight() {
         el.classList.remove('playing');
     });
     document.querySelectorAll('.favorite-item').forEach(el => {
+        el.classList.remove('playing');
+    });
+    document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item').forEach(el => {
         el.classList.remove('playing');
     });
 
@@ -159,6 +162,18 @@ function markStationConnected(station) {
     if (station) {
         testedStationUrls.add(station.url || station.url_resolved);
     }
+
+    // 更新所有卡片类型（category-card / recommend-card / station-card / search-result-item）的 playing 状态
+    var playingUrl = station ? (station.url_resolved || station.url || '') : '';
+    document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item').forEach(function(card) {
+        var cardUrl = card.getAttribute('data-url') || '';
+        if (cardUrl && playingUrl && (cardUrl === playingUrl || cardUrl === station.url || cardUrl === station.url_resolved)) {
+            card.classList.add('playing');
+        } else {
+            card.classList.remove('playing');
+        }
+    });
+
     // D1：播放成功后不再自动展开浮动页，改为显示底部迷你滚动条
     // 用户点击 sppMini 可重新展开浮动播放详情页
     if (typeof window.showSppMini === 'function') {
@@ -350,7 +365,7 @@ function renderStationItemHTML(station, opts) {
 
     var escapedName = sName.replace(/"/g, '&quot;');
     return '\n' +
-        '<div class="station-item' + (isPlaying ? ' playing' : '') + (isCached ? ' cached' : '') + '" ' +
+        '<div class="station-item' + (isPlaying ? ' playing' : '') + (isCached ? ' cached' : '') + (opts.isAlreadyFav ? ' favorited' : '') + '" ' +
             'id="' + opts.idPrefix + opts.idSuffix + '"' +
             (isCheckedToday ? ' data-tested="true"' : '') +
             ' role="button" tabindex="0" ' +
@@ -359,7 +374,7 @@ function renderStationItemHTML(station, opts) {
             (opts.rankPrefix ? '<span class="station-rank">' + opts.rankPrefix + '</span>' : '') +
             '<div class="station-icon" aria-hidden="true">' +
                 (isValidFavicon(station.favicon)
-                    ? '<img src="' + safeFaviconUrl(station.favicon) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'app-icon.png\'">'
+                    ? '<img src="' + safeFaviconUrl(station.favicon) + '" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;this.src=\'app-icon.png\'">'
                     : '<img src="app-icon.png" alt="" loading="lazy">') +
             '</div>' +
             '<div class="station-info">' +
@@ -373,8 +388,7 @@ function renderStationItemHTML(station, opts) {
                     (sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '') +
                     (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : '') +
                     (techInfo ? '<span class="station-codec" title="' + techInfo + '">' + techInfo + '</span>' : '') +
-                    '<span class="station-delay ' + delayClass(delayMs) + '" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">⏱ ' + (delayMs > 0 ? delayMs + 'ms' : '--ms') + '</span>' +
-                    '<span class="station-dot ' + dotColorClass + '" aria-hidden="true">' + (dotLabel || '●') + '</span>' +
+                    '<span class="station-dot ' + dotColorClass + '" aria-hidden="true" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (dotLabel || '●') + '</span>' +
                     (isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : '') +
                     (cacheRange ? '<span class="station-cache-range" title="' + cacheRange.replace(/"/g, '&quot;') + '">' + cacheRange + '</span>' : '') +
                 '</div>' +
@@ -639,5 +653,63 @@ function _destroyVirtualScroll() {
     }
     _stationIndexCache.clear();
 }
+
+// ============ 全局长按/双击收藏（委托到 .station-item） ============
+(function() {
+    var _longTimer = null;
+    var _longTarget = null;
+    var _clickBlocked = false;
+
+    function _getStationIdx(el) {
+        var id = el.id || '';
+        var m = id.match(/^station-item-(\d+)$/);
+        return m ? parseInt(m[1]) : -1;
+    }
+
+    document.addEventListener('dblclick', function(e) {
+        var item = e.target.closest('.station-item');
+        if (!item) return;
+        var idx = _getStationIdx(item);
+        if (idx >= 0 && typeof window.toggleFavorite === 'function') {
+            _clickBlocked = true;
+            window.toggleFavorite(idx);
+        }
+    }, true);
+
+    document.addEventListener('click', function(e) {
+        if (!_clickBlocked) return;
+        _clickBlocked = false;
+        // Don't stop propagation or preventDefault — we just reset the flag.
+        // The click should continue to bubble normally so station cards
+        // can handle their own play-on-click listeners.
+    }, true);
+
+    document.addEventListener('touchstart', function(e) {
+        var item = e.target.closest('.station-item');
+        if (!item) return;
+        _longTarget = item;
+        _longTimer = setTimeout(function() {
+            if (_longTarget === item) {
+                if (navigator.vibrate) navigator.vibrate(15);
+                _clickBlocked = true;
+                var idx = _getStationIdx(item);
+                if (idx >= 0 && typeof window.toggleFavorite === 'function') {
+                    window.toggleFavorite(idx);
+                }
+            }
+            _longTimer = null;
+            _longTarget = null;
+        }, 500);
+    }, { passive: true, capture: true });
+
+    document.addEventListener('touchend', function() {
+        if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
+        _longTarget = null;
+    }, true);
+    document.addEventListener('touchmove', function() {
+        if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
+        _longTarget = null;
+    }, true);
+})();
 
 console.log('[station-renderer.js] 已加载');

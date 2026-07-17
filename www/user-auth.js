@@ -380,7 +380,7 @@
      * @param {string} [source='click'] - 来源
      * @returns {Promise}
      */
-    window.recordListeningHistory = function(stationId, duration, source) {
+    window.recordListeningHistory = function(stationId, duration, source, sessionId, stationName) {
         source = source || 'click';
         duration = duration || 0;
         if (!stationId) return Promise.resolve(null);
@@ -389,6 +389,8 @@
             duration: Math.round(duration || 0),
             source: source
         };
+        if (stationName) payload.name = String(stationName).substring(0, 100);
+        if (sessionId) payload.session_id = sessionId;
         if (window.isLoggedIn()) {
             return authPostV2('/me/history', payload).catch(function() {});
         } else {
@@ -499,6 +501,10 @@
             }, 400);
         }
         setAuthenticated(true);
+        // 登录完成后重新加载推荐数据（之前可能因未登录而返回空）
+        if (typeof window._refreshRecommendations === 'function') {
+            setTimeout(window._refreshRecommendations, 500);
+        }
     };
 
     /**
@@ -1087,6 +1093,10 @@
                     window.showToast(_t('authSuccessMsg').replace('{0}', name), 'success', 3000);
                 }
                 if (window.eventBus) window.eventBus.emit('user-login', { name: name, email: email });
+                // 登录完成后刷新推荐数据
+                if (typeof window._refreshRecommendations === 'function') {
+                    setTimeout(window._refreshRecommendations, 300);
+                }
             } else {
                 showAuthError(resp.detail || '登录失败，请重试');
                 resetSubmitBtn(submitBtn, spinner, textEl);

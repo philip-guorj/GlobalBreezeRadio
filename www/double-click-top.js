@@ -17,6 +17,9 @@
         // 检查是否在 filter-overflow-menu 内（避免与菜单冲突）
         if (target.closest('.filter-overflow-menu')) return true;
 
+        // 检查是否在电台列表内（避免干扰双击切换收藏）
+        if (target.closest('.station-item, #stationListContainer, #favoritesList')) return true;
+
         return false;
     }
 

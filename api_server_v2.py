@@ -504,7 +504,7 @@ def get_top_stations(request: Request, limit: int = 5):
                           SUM(uh.duration) as total_duration
                    FROM user_history uh
                    LEFT JOIN stations s ON uh.station_id = s.id
-                   WHERE uh.user_id = %s
+                   WHERE uh.user_id = %s AND uh.duration >= 30
                    GROUP BY uh.station_id, s.name, s.favicon, s.url_resolved
                    ORDER BY total_duration DESC
                    LIMIT %s""",
@@ -516,6 +516,9 @@ def get_top_stations(request: Request, limit: int = 5):
             "limit": limit,
             "data": [dict(r) for r in rows],
         }
+    except Exception as e:
+        logger.error(f"[top-stations] error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
     finally:
         conn.close()
 

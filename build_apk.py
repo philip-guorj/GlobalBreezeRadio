@@ -34,7 +34,7 @@ def main():
     print("\n[2/3] Capacitor 同步...")
     run("npx cap sync android")
 
-    # 3. Gradle 构建
+    # 3. Gradle 构建 Release APK...
     print("\n[3/3] Gradle 构建 Release APK...")
     gradle = "gradlew.bat" if sys.platform == "win32" else "./gradlew"
     run(f"{gradle} assembleRelease", cwd=ANDROID_DIR)
