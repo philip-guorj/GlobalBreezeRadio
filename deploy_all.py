@@ -476,20 +476,35 @@ def main():
         print(f"\n{'='*60}")
         print("🏷️  写入 app-version.json（自动更新检测）")
         print(f"{'='*60}")
-        
-        # 从 APK 文件名提取真实版本号（确保与上传的 APK 一致）
+
+        # 从 version.properties 读取版本号（源数据），不从 APK 文件名
         _vc, _vn = 0, "0.0.0"
-        if latest_apk and os.path.exists(latest_apk):
-            _apk_name = os.path.basename(latest_apk).replace('.apk', '')
-            _match = re.search(r'(\d+\.\d+\.\d+)', _apk_name)
-            if _match:
-                _vn = _match.group(1)
-                # 计算 versionCode: major*100 + minor*10 + patch
-                _parts = _vn.split('.')
-                _vc = int(_parts[0]) * 100 + int(_parts[1]) * 10 + int(_parts[2])
-                print(f"  📦 APK 版本: {_vn} (code={_vc})")
+        _ver_props = os.path.join(LOCAL_DIR, "android", "version.properties")
+        if os.path.exists(_ver_props):
+            with open(_ver_props, "r") as _f:
+                for _line in _f:
+                    if _line.startswith("versionCode="):
+                        _vc = int(_line.split("=", 1)[1].strip())
+                    elif _line.startswith("versionName="):
+                        _vn = _line.split("=", 1)[1].strip()
+            if _vc and _vn:
+                # 也尝试从 index.html 的 version meta 同步
+                _idx = os.path.join(www_js, "index.html")
+                if os.path.exists(_idx):
+                    with open(_idx, "r", encoding="utf-8") as _f:
+                        _m = re.search(r'<meta name="version" content="([^"]+)"', _f.read())
+                        if _m and _m.group(1) != _vn:
+                            print(f"  ⚠️  version.properties 与 index.html 版本不一致: {_vn} vs {_m.group(1)}")
+                print(f"  📦 当前版本: {_vn} (code={_vc})")
             else:
-                print(f"  ⚠️  无法从 APK 文件名提取版本: {_apk_name}")
+                # 降级：从 APK 文件名提取
+                _apk_name = os.path.basename(latest_apk).replace('.apk', '') if latest_apk and os.path.exists(latest_apk) else ""
+                _match = re.search(r'(\d+\.\d+\.\d+)', _apk_name) if _apk_name else None
+                if _match:
+                    _vn = _match.group(1)
+                    _parts = _vn.split('.')
+                    _vc = int(_parts[0]) * 100 + int(_parts[1]) * 10 + int(_parts[2])
+                    print(f"  📦 APK 版本: {_vn} (code={_vc})")
         
         _apk_sz = os.path.getsize(latest_apk) if latest_apk and os.path.exists(latest_apk) else 0
         _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": "/" + APK_REMOTE_NAME + "?v=" + str(_vc), "apkSize": _apk_sz}

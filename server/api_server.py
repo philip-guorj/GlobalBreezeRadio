@@ -692,58 +692,24 @@ def record_history(req: HistoryRecord, request: Request):
             if r and r[0]:
                 nickname = str(r[0])
 
-            row = None
-
-            if req.session_id:
-                # 第1层：按 session_id 精确合并
-                cur.execute(
-                    """SELECT id, station_id, duration FROM user_history
-                       WHERE user_id = %s AND station_id = %s AND session_id = %s
-                       ORDER BY played_at DESC LIMIT 1""",
-                    (uid, resolved_sid, req.session_id),
-                )
-                row = cur.fetchone()
-
-            if not row and req.device_id:
-                # 第2层：按 device_id + station_id 合并
-                cur.execute(
-                    """SELECT id, station_id, duration FROM user_history
-                       WHERE user_id = %s AND station_id = %s
-                         AND played_at > NOW() - INTERVAL '2 hours'
-                         AND device_id = %s
-                       ORDER BY played_at DESC LIMIT 1""",
-                    (uid, resolved_sid, req.device_id),
-                )
-                row = cur.fetchone()
-
-            if not row:
-                # 第3层：同一用户 + 同一电台 + 6小时窗口合并
-                cur.execute(
-                    """SELECT id, station_id, duration FROM user_history
-                       WHERE user_id = %s AND station_id = %s
-                         AND played_at > NOW() - INTERVAL '6 hours'
-                       ORDER BY played_at DESC LIMIT 1""",
-                    (uid, resolved_sid),
-                )
-                row = cur.fetchone()
+            # 合并策略：同一用户 + 同一电台 + 最近记录在 6 分钟内
+            # 6分钟 = 自动上报间隔(5min) + 1分钟余量
+            cur.execute(
+                """SELECT id, station_id, duration FROM user_history
+                   WHERE user_id = %s AND station_id = %s
+                     AND played_at > NOW() - INTERVAL '6 minutes'
+                   ORDER BY played_at DESC LIMIT 1""",
+                (uid, resolved_sid),
+            )
+            row = cur.fetchone()
 
             if row:
                 # 合并：取新老时长的最大值
                 new_duration = row[2] if row[2] > req.duration else req.duration
-                update_sql = "UPDATE user_history SET duration = %s, played_at = NOW()"
-                update_params = [new_duration]
-                if req.session_id:
-                    update_sql += ", session_id = %s"
-                    update_params.append(req.session_id)
-                if req.device_id:
-                    update_sql += ", device_id = %s"
-                    update_params.append(req.device_id)
-                if nickname:
-                    update_sql += ", nickname = %s"
-                    update_params.append(nickname)
-                update_sql += " WHERE id = %s"
-                update_params.append(row[0])
-                cur.execute(update_sql, update_params)
+                cur.execute(
+                    "UPDATE user_history SET duration = %s, played_at = NOW(), ip_address = %s, session_id = %s, device_id = %s, nickname = %s WHERE id = %s",
+                    (new_duration, ip, req.session_id or None, req.device_id or None, nickname or None, row[0]),
+                )
                 print(f"[history] MERGE: user={uid}, station={resolved_sid}, duration={new_duration}s (was {row[2]}s, reported {req.duration}s)")
             else:
                 # 无合并记录，插入新行
@@ -769,58 +735,29 @@ def _extract_client_ip(request: Request) -> str:
 
 @app.post("/api/v2/listen/log")
 def log_anonymous_listen(req: ListenRecord, request: Request):
-    """记录匿名用户的收听记录：按 session_id 合并（无 session_id 时按 30 分钟窗口合并）"""
+    """记录匿名用户的收听记录：按6分钟窗口合并，取最大时长"""
     ip = _extract_client_ip(request)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             row = None
-            if req.session_id:
-                # 优先按 session_id 精确合并（同一播放会话只保留一条）
-                cur.execute(
-                    "SELECT id, station_id, duration FROM listening_anon_log "
-                    "WHERE ip_address = %s AND station_id = %s AND session_id = %s "
-                    "ORDER BY played_at DESC LIMIT 1",
-                    (ip, str(req.station_id), req.session_id),
-                )
-                row = cur.fetchone()
-
-            if not row and req.device_id:
-                # 降级：按 device_id + station_id 合并（同一设备同一电台合并）
-                cur.execute(
-                    "SELECT id, station_id, duration FROM listening_anon_log "
-                    "WHERE device_id = %s AND station_id = %s "
-                      "AND played_at > NOW() - INTERVAL '2 hours' "
-                    "ORDER BY played_at DESC LIMIT 1",
-                    (req.device_id, str(req.station_id)),
-                )
-                row = cur.fetchone()
-
-            if not row and not req.session_id:
-                # 降级：按 30 分钟窗口合并（兼容旧版客户端）
-                cur.execute(
-                    "SELECT id, station_id, duration FROM listening_anon_log "
-                    "WHERE ip_address = %s "
-                    "AND played_at > NOW() - INTERVAL '30 minutes' "
-                    "AND (session_id IS NULL OR session_id = '') "
-                    "ORDER BY played_at DESC LIMIT 1",
-                    (ip,),
-                )
-                row = cur.fetchone()
-                if row and row[1] != req.station_id:
-                    row = None  # 不同电台不合并
+            # 按 IP + station_id + 6分钟窗口合并
+            cur.execute(
+                "SELECT id, station_id, duration FROM listening_anon_log "
+                "WHERE ip_address = %s AND station_id = %s "
+                  "AND played_at > NOW() - INTERVAL '6 minutes' "
+                "ORDER BY played_at DESC LIMIT 1",
+                (ip, str(req.station_id)),
+            )
+            row = cur.fetchone()
 
             if row:
                 # 合并：取新老时长的最大值
                 new_duration = row[2] if row[2] > req.duration else req.duration
-                update_sql = "UPDATE listening_anon_log SET duration = %s, played_at = NOW()"
-                update_params = [new_duration]
-                if req.session_id:
-                    update_sql += ", session_id = %s"
-                    update_params.append(req.session_id)
-                update_sql += " WHERE id = %s"
-                update_params.append(row[0])
-                cur.execute(update_sql, update_params)
+                cur.execute(
+                    "UPDATE listening_anon_log SET duration = %s, played_at = NOW(), session_id = %s, device_id = %s WHERE id = %s",
+                    (new_duration, req.session_id or None, req.device_id or None, row[0]),
+                )
             else:
                 # 无合并记录，插入新行
                 cur.execute(
@@ -1184,7 +1121,7 @@ def list_stations(
     if order not in ("asc", "desc"):
         raise HTTPException(400, "order 只能是 asc 或 desc")
 
-    conditions = []
+    conditions = ["is_active = true"]
     params = []
 
     if country:
@@ -1641,6 +1578,18 @@ def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索�
             seen.add(cid)
 
     return {"query": q, "count": len(data), "data": data, "source": "ai"}
+
+
+@app.get("/api/v1/discovery")
+def get_discovery_data():
+    """返回全球/World 页面的话题分类数据（由 cron 预生成）"""
+    import json, os
+    data_path = '/var/www/breezeradio/discovery_data.json'
+    if not os.path.exists(data_path):
+        return {"error": "discovery data not ready"}
+    with open(data_path, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    return data
 
 
 @app.get("/api/v1/ai/describe")

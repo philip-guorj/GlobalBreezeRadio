@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BR 暗色模式方案对比</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #111; color: #eee; padding: 20px; }
+h1 { font-size: 22px; margin-bottom: 8px; text-align: center; }
+h2 { font-size: 14px; font-weight: 500; color: #888; text-align: center; margin-bottom: 24px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; max-width: 1400px; margin: 0 auto; }
+.card { border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+.card-header { padding: 12px 16px; font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; }
+.card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.phone-frame { border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); }
+.status-bar { padding: 8px 14px 4px; font-size: 11px; display: flex; justify-content: space-between; opacity: 0.7; }
+.header-bar { padding: 10px 14px; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+.mini-player { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px; }
+.mini-avatar { width: 26px; height: 26px; border-radius: 50%; background: #4a6fa5; flex-shrink: 0; }
+.mini-text { flex: 1; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.mini-btn { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.tabs { display: flex; gap: 0; padding: 4px 14px; }
+.tab { flex: 1; text-align: center; font-size: 12px; font-weight: 600; padding: 6px 0; position: relative; }
+.tab.active::after { content: ''; position: absolute; bottom: 0; left: 25%; width: 50%; height: 2px; border-radius: 1px; }
+.list { padding: 6px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.station-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; }
+.station-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.station-info { flex: 1; min-width: 0; }
+.station-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.station-meta { font-size: 11px; margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+.station-dot { font-size: 10px; }
+.tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; }
+.bottom-nav { display: flex; padding: 6px 14px 10px; }
+.nav-item { flex: 1; text-align: center; font-size: 10px; padding: 4px 0; }
+.nav-item .nav-icon { font-size: 16px; display: block; margin-bottom: 2px; }
+.nav-item.active .nav-label { border-bottom: 2px solid #fff; padding-bottom: 2px; font-weight: 600; }
+
+/* ===== 当前方案 (original) ===== */
+.scheme-orig .card-header { background: #040a1c; color: #e0eef5; }
+.scheme-orig .card-body { background: #040a1c; }
+.scheme-orig .phone-frame { background: #040a1c; }
+.scheme-orig .status-bar { background: #040a1c; color: #7a9bc5; }
+.scheme-orig .header-bar { background: linear-gradient(135deg, #0d3060, #4b7fb3); color: #fff; }
+.scheme-orig .mini-player { background: #16213e; }
+.scheme-orig .mini-text { color: #a8c5e0; }
+.scheme-orig .mini-btn { background: transparent; color: #a8c5e0; }
+.scheme-orig .tabs { background: #16213e; }
+.scheme-orig .tab { color: #4a6fa5; }
+.scheme-orig .tab.active { color: #e0eef5; }
+.scheme-orig .tab.active::after { background: #fff; }
+.scheme-orig .list { background: #040a1c; }
+.scheme-orig .station-item { background: #1a1a2e; }
+.scheme-orig .station-name { color: #a8c5e0; }
+.scheme-orig .station-meta { color: #4a6fa5; }
+.scheme-orig .station-dot { color: #22c55e; }
+.scheme-orig .tag { background: #0f3460; color: #7a9bc5; }
+.scheme-orig .bottom-nav { background: #16213e; border-top: 1px solid #0f3460; }
+.scheme-orig .nav-item { color: #4a6fa5; }
+.scheme-orig .nav-item.active .nav-label { color: #e0eef5; border-bottom-color: #fff; }
+
+/* ===== 方案 A ===== */
+.scheme-a .card-header { background: #0a1628; color: #d0e0f0; }
+.scheme-a .card-body { background: #0a1628; }
+.scheme-a .phone-frame { background: #0a1628; }
+.scheme-a .status-bar { background: #0a1628; color: #7a9bc5; }
+.scheme-a .header-bar { background: linear-gradient(135deg, #0f3460, #4b7fb3); color: #fff; }
+.scheme-a .mini-player { background: #1e2d50; }
+.scheme-a .mini-text { color: #a8c5e0; }
+.scheme-a .mini-btn { background: transparent; color: #a8c5e0; }
+.scheme-a .tabs { background: #1e2d50; }
+.scheme-a .tab { color: #4a6fa5; }
+.scheme-a .tab.active { color: #d0e0f0; }
+.scheme-a .tab.active::after { background: #fff; }
+.scheme-a .list { background: #0a1628; }
+.scheme-a .station-item { background: #1e2040; }
+.scheme-a .station-name { color: #a8c5e0; }
+.scheme-a .station-meta { color: #4a6fa5; }
+.scheme-a .station-dot { color: #22c55e; }
+.scheme-a .tag { background: #1a4070; color: #7a9bc5; }
+.scheme-a .bottom-nav { background: #1e2d50; border-top: 1px solid #1a4070; }
+.scheme-a .nav-item { color: #4a6fa5; }
+.scheme-a .nav-item.active .nav-label { color: #d0e0f0; border-bottom-color: #fff; }
+
+/* ===== 方案 B ===== */
+.scheme-b .card-header { background: #0d1117; color: #c9d1d9; }
+.scheme-b .card-body { background: #0d1117; }
+.scheme-b .phone-frame { background: #0d1117; }
+.scheme-b .status-bar { background: #0d1117; color: #8b949e; }
+.scheme-b .header-bar { background: linear-gradient(135deg, #1f3a5f, #3b6ba0); color: #fff; }
+.scheme-b .mini-player { background: #21262d; }
+.scheme-b .mini-text { color: #c9d1d9; }
+.scheme-b .mini-btn { background: transparent; color: #c9d1d9; }
+.scheme-b .tabs { background: #21262d; }
+.scheme-b .tab { color: #8b949e; }
+.scheme-b .tab.active { color: #c9d1d9; }
+.scheme-b .tab.active::after { background: #fff; }
+.scheme-b .list { background: #0d1117; }
+.scheme-b .station-item { background: #161b22; }
+.scheme-b .station-name { color: #c9d1d9; }
+.scheme-b .station-meta { color: #8b949e; }
+.scheme-b .station-dot { color: #22c55e; }
+.scheme-b .tag { background: #30363d; color: #8b949e; }
+.scheme-b .bottom-nav { background: #21262d; border-top: 1px solid #30363d; }
+.scheme-b .nav-item { color: #8b949e; }
+.scheme-b .nav-item.active .nav-label { color: #c9d1d9; border-bottom-color: #fff; }
+
+/* ===== 方案 C ===== */
+.scheme-c .card-header { background: #171717; color: #d4d4d4; }
+.scheme-c .card-body { background: #171717; }
+.scheme-c .phone-frame { background: #171717; }
+.scheme-c .status-bar { background: #171717; color: #a3a3a3; }
+.scheme-c .header-bar { background: linear-gradient(135deg, #1e3a5f, #3b6ba0); color: #fff; }
+.scheme-c .mini-player { background: #272727; }
+.scheme-c .mini-text { color: #d4d4d4; }
+.scheme-c .mini-btn { background: transparent; color: #d4d4d4; }
+.scheme-c .tabs { background: #272727; }
+.scheme-c .tab { color: #a3a3a3; }
+.scheme-c .tab.active { color: #d4d4d4; }
+.scheme-c .tab.active::after { background: #fff; }
+.scheme-c .list { background: #171717; }
+.scheme-c .station-item { background: #1f1f1f; }
+.scheme-c .station-name { color: #d4d4d4; }
+.scheme-c .station-meta { color: #a3a3a3; }
+.scheme-c .station-dot { color: #22c55e; }
+.scheme-c .tag { background: #333; color: #a3a3a3; }
+.scheme-c .bottom-nav { background: #272727; border-top: 1px solid #333; }
+.scheme-c .nav-item { color: #a3a3a3; }
+.scheme-c .nav-item.active .nav-label { color: #d4d4d4; border-bottom-color: #fff; }
+
+/* Label */
+.scheme-label { font-size: 13px; font-weight: 700; padding: 2px 0 0; }
+.scheme-desc { font-size: 11px; opacity: 0.6; margin-top: 1px; }
+.current-badge { font-size: 10px; background: rgba(255,255,255,0.15); padding: 1px 8px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>🌙 BR 暗色模式方案对比</h1>
+<h2>当前 vs 4 种可选方案</h2>
+
+<div class="grid">
+
+<!-- 当前 -->
+<div class="card scheme-orig">
+  <div class="card-header"><span>🔵 当前</span><span class="current-badge">现用</span></div>
+  <div class="card-body">
+    <div class="phone-frame">
+      <div class="status-bar"><span>9:41</span><span>🔋 ████ 87%</span></div>
+      <div class="header-bar">🔍 寰宇听风</div>
+      <div class="mini-player"><div class="mini-avatar"></div><div class="mini-text">BBC World Service</div><div class="mini-btn">⏸</div><div class="mini-btn" style="font-size:16px;">☆</div><div class="mini-btn" style="font-size:18px;">▾</div></div>
+      <div class="tabs"><div class="tab active">推荐</div><div class="tab">收藏</div><div class="tab">新闻</div><div class="tab">音乐</div></div>
+      <div class="list">
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#0d3060,#4b7fb3);">📻</div><div class="station-info"><div class="station-name">BBC World Service</div><div class="station-meta"><span class="station-dot" style="color:#3b82f6;">●</span> GB · English</div></div><span class="tag">播放中</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#0d3060,#4b7fb3);">🎵</div><div class="station-info"><div class="station-name">NPR News Now</div><div class="station-meta"><span class="station-dot">●</span> US · English</div></div><span class="tag">★★</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#0d3060,#4b7fb3);">🎤</div><div class="station-info"><div class="station-name">中国之声</div><div class="station-meta"><span class="station-dot" style="color:#22c55e;">★</span> CN · 中文</div></div><span class="tag">★★</span></div>
+      </div>
+      <div class="bottom-nav"><div class="nav-item active"><span class="nav-icon">🏠</span><span class="nav-label">首页</span></div><div class="nav-item"><span class="nav-icon">🔍</span><span class="nav-label">搜索</span></div><div class="nav-item"><span class="nav-icon">🎙️</span><span class="nav-label">录音</span></div><div class="nav-item"><span class="nav-icon">👤</span><span class="nav-label">我的</span></div></div>
+    </div>
+    <div class="scheme-label">body: #040a1c &nbsp;|&nbsp; card: #1a1a2e &nbsp;|&nbsp; nav: #16213e</div>
+    <div class="scheme-desc">深海军蓝基调，对比度高，较有沉浸感，但偏暗。</div>
+  </div>
+</div>
+
+<!-- 方案 A -->
+<div class="card scheme-a">
+  <div class="card-header"><span>🔵 方案 A · 轻提亮</span></div>
+  <div class="card-body">
+    <div class="phone-frame">
+      <div class="status-bar"><span>9:41</span><span>🔋 ████ 87%</span></div>
+      <div class="header-bar">🔍 寰宇听风</div>
+      <div class="mini-player"><div class="mini-avatar"></div><div class="mini-text">BBC World Service</div><div class="mini-btn">⏸</div><div class="mini-btn" style="font-size:16px;">☆</div><div class="mini-btn" style="font-size:18px;">▾</div></div>
+      <div class="tabs"><div class="tab active">推荐</div><div class="tab">收藏</div><div class="tab">新闻</div><div class="tab">音乐</div></div>
+      <div class="list">
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#0d3060,#4b7fb3);">📻</div><div class="station-info"><div class="station-name">BBC World Service</div><div class="station-meta"><span class="station-dot" style="color:#3b82f6;">●</span> GB · English</div></div><span class="tag">播放中</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#0d3060,#4b7fb3);">🎵</div><div class="station-info"><div class="station-name">NPR News Now</div><div class="station-meta"><span class="station-dot">●</span> US · English</div></div><span class="tag">★★</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#0d3060,#4b7fb3);">🎤</div><div class="station-info"><div class="station-name">中国之声</div><div class="station-meta"><span class="station-dot" style="color:#22c55e;">★</span> CN · 中文</div></div><span class="tag">★★</span></div>
+      </div>
+      <div class="bottom-nav"><div class="nav-item active"><span class="nav-icon">🏠</span><span class="nav-label">首页</span></div><div class="nav-item"><span class="nav-icon">🔍</span><span class="nav-label">搜索</span></div><div class="nav-item"><span class="nav-icon">🎙️</span><span class="nav-label">录音</span></div><div class="nav-item"><span class="nav-icon">👤</span><span class="nav-label">我的</span></div></div>
+    </div>
+    <div class="scheme-label">body: #0a1628 &nbsp;|&nbsp; card: #1e2040 &nbsp;|&nbsp; nav: #1e2d50</div>
+    <div class="scheme-desc">保持蓝色调，整体提亮约 30%，减少压抑感，改动最小。</div>
+  </div>
+</div>
+
+<!-- 方案 B -->
+<div class="card scheme-b">
+  <div class="card-header"><span>⚪ 方案 B · GitHub 风格</span></div>
+  <div class="card-body">
+    <div class="phone-frame">
+      <div class="status-bar"><span>9:41</span><span>🔋 ████ 87%</span></div>
+      <div class="header-bar">🔍 寰宇听风</div>
+      <div class="mini-player"><div class="mini-avatar"></div><div class="mini-text">BBC World Service</div><div class="mini-btn">⏸</div><div class="mini-btn" style="font-size:16px;">☆</div><div class="mini-btn" style="font-size:18px;">▾</div></div>
+      <div class="tabs"><div class="tab active">推荐</div><div class="tab">收藏</div><div class="tab">新闻</div><div class="tab">音乐</div></div>
+      <div class="list">
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#1f3a5f,#3b6ba0);">📻</div><div class="station-info"><div class="station-name">BBC World Service</div><div class="station-meta"><span class="station-dot" style="color:#3b82f6;">●</span> GB · English</div></div><span class="tag">播放中</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#1f3a5f,#3b6ba0);">🎵</div><div class="station-info"><div class="station-name">NPR News Now</div><div class="station-meta"><span class="station-dot">●</span> US · English</div></div><span class="tag">★★</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#1f3a5f,#3b6ba0);">🎤</div><div class="station-info"><div class="station-name">中国之声</div><div class="station-meta"><span class="station-dot" style="color:#22c55e;">★</span> CN · 中文</div></div><span class="tag">★★</span></div>
+      </div>
+      <div class="bottom-nav"><div class="nav-item active"><span class="nav-icon">🏠</span><span class="nav-label">首页</span></div><div class="nav-item"><span class="nav-icon">🔍</span><span class="nav-label">搜索</span></div><div class="nav-item"><span class="nav-icon">🎙️</span><span class="nav-label">录音</span></div><div class="nav-item"><span class="nav-icon">👤</span><span class="nav-label">我的</span></div></div>
+    </div>
+    <div class="scheme-label">body: #0d1117 &nbsp;|&nbsp; card: #161b22 &nbsp;|&nbsp; nav: #21262d</div>
+    <div class="scheme-desc">中性深灰蓝，类似 GitHub 暗色，暖调舒适，主流审美。</div>
+  </div>
+</div>
+
+<!-- 方案 C -->
+<div class="card scheme-c">
+  <div class="card-header"><span>⚪ 方案 C · 纯暖灰</span></div>
+  <div class="card-body">
+    <div class="phone-frame">
+      <div class="status-bar"><span>9:41</span><span>🔋 ████ 87%</span></div>
+      <div class="header-bar">🔍 寰宇听风</div>
+      <div class="mini-player"><div class="mini-avatar"></div><div class="mini-text">BBC World Service</div><div class="mini-btn">⏸</div><div class="mini-btn" style="font-size:16px;">☆</div><div class="mini-btn" style="font-size:18px;">▾</div></div>
+      <div class="tabs"><div class="tab active">推荐</div><div class="tab">收藏</div><div class="tab">新闻</div><div class="tab">音乐</div></div>
+      <div class="list">
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#1e3a5f,#3b6ba0);">📻</div><div class="station-info"><div class="station-name">BBC World Service</div><div class="station-meta"><span class="station-dot" style="color:#3b82f6;">●</span> GB · English</div></div><span class="tag">播放中</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#1e3a5f,#3b6ba0);">🎵</div><div class="station-info"><div class="station-name">NPR News Now</div><div class="station-meta"><span class="station-dot">●</span> US · English</div></div><span class="tag">★★</span></div>
+        <div class="station-item"><div class="station-icon" style="background:linear-gradient(135deg,#1e3a5f,#3b6ba0);">🎤</div><div class="station-info"><div class="station-name">中国之声</div><div class="station-meta"><span class="station-dot" style="color:#22c55e;">★</span> CN · 中文</div></div><span class="tag">★★</span></div>
+      </div>
+      <div class="bottom-nav"><div class="nav-item active"><span class="nav-icon">🏠</span><span class="nav-label">首页</span></div><div class="nav-item"><span class="nav-icon">🔍</span><span class="nav-label">搜索</span></div><div class="nav-item"><span class="nav-icon">🎙️</span><span class="nav-label">录音</span></div><div class="nav-item"><span class="nav-icon">👤</span><span class="nav-label">我的</span></div></div>
+    </div>
+    <div class="scheme-label">body: #171717 &nbsp;|&nbsp; card: #1f1f1f &nbsp;|&nbsp; nav: #272727</div>
+    <div class="scheme-desc">纯中性灰，无蓝色调，阅读舒适度最高，类似 Tailwind gray-900。</div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

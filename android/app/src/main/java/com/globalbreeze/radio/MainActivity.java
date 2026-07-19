@@ -119,6 +119,11 @@ public class MainActivity extends BridgeActivity {
                 Log.d(TAG, "✅ WebView 配置完成（混合内容+媒体播放+缓存）");
                 webViewConfigured = true;
 
+                // 禁止 Android 自动暗化（我们自己用 CSS @media 处理暗色模式）
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    webView.getSettings().setForceDark(WebSettings.FORCE_DARK_OFF);
+                }
+
                 // 在布局完成后设置手势排除区域
                 webView.post(new Runnable() {
                     @Override

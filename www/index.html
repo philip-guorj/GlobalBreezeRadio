@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="4.4.10">
-    <meta name="app-version-code" content="435">
+    <meta name="version" content="4.4.32">
+    <meta name="app-version-code" content="457">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -104,30 +104,30 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=4.4.10"></script>
-    <script defer src="stations_top.js?v=4.4.10"></script>
-    <script defer src="proxy-config.js?v=4.4.10"></script>
-    <script defer src="stream-router.js?v=4.4.10"></script>
-    <script defer src="event-bus.js?v=4.4.10"></script>
-    <script defer src="server-status.js?v=4.4.10"></script>
-    <script defer src="i18n-manager.js?v=4.4.10"></script>
-    <script defer src="api-manager.js?v=4.4.10"></script>
-    <script defer src="audio-context.js?v=4.4.10"></script>
-    <script defer src="visualization.js?v=4.4.10"></script>
-    <script defer src="volume-stabilizer.js?v=4.4.10"></script>
-    <script defer src="station-hls.js?v=4.4.10"></script>
-    <script defer src="station-manager.js?v=4.4.10"></script>
-    <script defer src="station-renderer.js?v=4.4.10"></script>
-    <script defer src="station-search.js?v=4.4.10"></script>
-    <script defer src="station-favorites.js?v=4.4.10"></script>
-    <script defer src="cache-system.js?v=4.4.10"></script>
-    <script defer src="ui-manager.js?v=4.4.10"></script>
-    <script defer src="settings.js?v=4.4.10"></script>
-    <script defer src="user-auth.js?v=4.4.10"></script>
-    <script defer src="gesture-handler.js?v=4.4.10"></script>
-    <script defer src="page-router.js?v=4.4.10"></script>
-    <script defer src="recording-manager.js?v=4.4.10"></script>
-    <script defer src="export-data.js?v=4.4.10"></script>
+    <script defer src="stations_data.js?v=4.4.32"></script>
+    <script defer src="stations_top.js?v=4.4.32"></script>
+    <script defer src="proxy-config.js?v=4.4.32"></script>
+    <script defer src="stream-router.js?v=4.4.32"></script>
+    <script defer src="event-bus.js?v=4.4.32"></script>
+    <script defer src="server-status.js?v=4.4.32"></script>
+    <script defer src="i18n-manager.js?v=4.4.32"></script>
+    <script defer src="api-manager.js?v=4.4.32"></script>
+    <script defer src="audio-context.js?v=4.4.32"></script>
+    <script defer src="visualization.js?v=4.4.32"></script>
+    <script defer src="volume-stabilizer.js?v=4.4.32"></script>
+    <script defer src="station-hls.js?v=4.4.32"></script>
+    <script defer src="station-manager.js?v=4.4.32"></script>
+    <script defer src="station-renderer.js?v=4.4.32"></script>
+    <script defer src="station-search.js?v=4.4.32"></script>
+    <script defer src="station-favorites.js?v=4.4.32"></script>
+    <script defer src="cache-system.js?v=4.4.32"></script>
+    <script defer src="ui-manager.js?v=4.4.32"></script>
+    <script defer src="settings.js?v=4.4.32"></script>
+    <script defer src="user-auth.js?v=4.4.32"></script>
+    <script defer src="gesture-handler.js?v=4.4.32"></script>
+    <script defer src="page-router.js?v=4.4.32"></script>
+    <script defer src="recording-manager.js?v=4.4.32"></script>
+    <script defer src="export-data.js?v=4.4.32"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -169,7 +169,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=4.4.10">
+    <link rel="stylesheet" href="styles.css?v=4.4.32">
 </head>
 <body>
 
@@ -208,6 +208,8 @@
                 <button class="category-tab" data-category="favorites" onclick="switchCategory('favorites', this)">收藏</button>
                 <button class="category-tab" data-category="news" onclick="switchCategory('news', this)">新闻</button>
                 <button class="category-tab" data-category="music" onclick="switchCategory('music', this)">音乐</button>
+                <button class="category-tab" data-category="others" onclick="switchCategory('others', this)">其他</button>
+                <button class="category-tab" data-category="discover" onclick="switchCategory('discover', this)">全球</button>
             </div>
         </div>
 
@@ -263,7 +265,7 @@
                     <!-- 录音文件列表将动态注入 -->
                 </div>
                 <div class="recording-empty" id="recordingEmpty" style="display:none;">
-                    <p>暂无录音文件</p>
+                    <p id="recordingEmptyText">暂无录音文件</p>
                 </div>
             </div>
         </div>
@@ -303,7 +305,7 @@
                     <div class="mine-card-body" id="mineSyncBody" style="max-height:0;overflow:hidden;transition:max-height 0.3s ease;">
                         <div id="mineSyncModeTabs"></div>
                         <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
-                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
+                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>'
                     </div>
                 </div>
                 <!-- 收听历史 -->
@@ -328,9 +330,9 @@
                     <div class="mine-card-title" id="mineThemeTitle">🎨 配色方案</div>
                     <div class="mine-card-body" id="mineThemeBody">
                         <div class="mine-theme-options" id="mineThemeOptions">
-                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="light" onchange="setDarkModePreference('light')"><span class="radio-label">浅色方案</span></label>
-                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="dark" onchange="setDarkModePreference('dark')"><span class="radio-label">深色方案</span></label>
-                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="system" onchange="setDarkModePreference('system')"><span class="radio-label">跟随系统</span></label>
+                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="light" onchange="setDarkModePreference('light')"><span class="radio-label" style="color:var(--gray-700);">浅色方案</span></label>
+                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="dark" onchange="setDarkModePreference('dark')"><span class="radio-label" style="color:var(--gray-300);">深色方案</span></label>
+                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="system" onchange="setDarkModePreference('system')"><span class="radio-label" style="color:var(--gray-600);">跟随系统</span></label>
                         </div>
                     </div>
                 </div>
@@ -357,18 +359,14 @@
                         </div>
                     </div>
                 </div>
-                <!-- 下载安卓App -->
-                <div class="mine-card" id="mineDownloadCard">
-                    <div class="mine-card-title" id="mineDownloadTitle">📲 下载安卓App</div>
-                    <div class="mine-card-body">
-                        <div class="mine-download-row" id="mineDownloadRow" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
-                            <div>
-                                <div id="mineDownloadName" style="font-size:14px;color:#22c55e;font-weight:500;">下载寰宇听风</div>
-                                <div id="mineDownloadDesc" style="font-size:12px;color:var(--gray-500);margin-top:2px;">下载 Android App，随时随地收听</div>
-                            </div>
-                            <span style="color:var(--gray-400);font-size:16px;">›</span>
-                        </div>
-                    </div>
+                </div>
+                <!-- 连接测试 -->
+                <div class="mine-card" id="mineNetCard">
+                <div class="mine-card-title" id="mineNetTitle">📶 连接测试</div>
+                <div class="mine-card-body">
+                    <div id="mineNetStatus" style="font-size:14px;color:var(--gray-700);">检测中...</div>
+                    <div id="mineNetDesc" style="font-size:12px;color:var(--gray-500);margin-top:2px;">测试与服务器的连接状态</div>
+                </div>
                 </div>
                 <!-- 关于 -->
                 <div class="mine-card" onclick="if(window.openAboutPanel)window.openAboutPanel()" style="cursor:pointer;">
@@ -998,7 +996,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260717g', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260719w', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })

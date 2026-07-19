@@ -28,6 +28,9 @@
 # Daily 00:30 - Generate stations_top.js (TOP 50 by duration)
 30 0 * * * cd /var/www/breezeradio/server && PYTHONPATH=/var/www/breezeradio/server /usr/bin/python3 generate_stations_top.py /var/www/breezeradio >> /home/ubuntu/logs/br-stations-top.log 2>&1
 
+# Daily 01:15 - Generate discovery_data.js (发现频道话题分类)
+15 1 * * * cd /var/www/breezeradio/server && PYTHONPATH=/var/www/breezeradio/server /usr/bin/python3 generate_discovery.py /var/www/breezeradio >> /home/ubuntu/logs/br-discovery.log 2>&1
+
 # Daily 01:00 - Generate daily user visit report + email
 0 1 * * * /usr/bin/python3 /home/ubuntu/run_daily_report_server.py >> /var/log/br-daily-report.log 2>&1
 

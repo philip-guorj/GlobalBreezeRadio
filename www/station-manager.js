@@ -127,7 +127,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             return { station: s, score: score };
         }).filter(function(o) { return o.score > 0; }).sort(function(a, b) {
             return b.score - a.score;
-        }).slice(0, 20).map(function(o) { return o.station; });
+        }).slice(0, 12).map(function(o) { return o.station; });
         return scored;
     }
 
@@ -848,6 +848,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 currentOffset += validStations.length;
                 displayStations(stations, true);
                 _recalcDelayStats();
+                _refreshCategoryPages();
                 console.log('✅ API 电台加载成功（' + validStations.length + '个，总计：' + stations.length + '个）');
                 
                 const statusEl = document.getElementById('statusMessage');
@@ -884,6 +885,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 stations = newStations;
                 currentOffset = 0;
                 displayStations(stations, true);
+                _refreshCategoryPages();
                 // 更新延迟统计
                 _recalcDelayStats();
                 console.log('[loadNewStationsFromAPI] ✅ 加载了 ' + newStations.length + ' 个新电台');
@@ -1096,6 +1098,34 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 if (window.RadioPlayer.setStationId) window.RadioPlayer.setStationId(station.id);
                 if (window.RadioPlayer.setAuthToken && window.getAuthToken) window.RadioPlayer.setAuthToken(window.getAuthToken());
                 window.RadioPlayer.setStationName(station.name);
+                // 传递音频编码类型，ExoPlayer 跳过流探测直接初始化解码器
+                if (window.RadioPlayer.setCodec) {
+                    window.RadioPlayer.setCodec(station.codec || station.stream_type || '');
+                }
+                // 传递电台图标（先传递 URL 做兜底，再异步传 base64）
+                var iconUrl = station.favicon || station.icon || '';
+                if (window.RadioPlayer.setStationIcon) {
+                    try { window.RadioPlayer.setStationIcon(iconUrl); } catch(e) {}
+                }
+                // 异步预加载图标为 base64（绕过 Java 端网络请求的不确定性）
+                if (iconUrl && window.RadioPlayer.setStationIconBitmap) {
+                    (function(url) {
+                        var img = new Image();
+                        img.crossOrigin = 'Anonymous';
+                        img.onload = function() {
+                            var c = document.createElement('canvas');
+                            c.width = 128; c.height = 128;
+                            var ctx = c.getContext('2d');
+                            ctx.drawImage(img, 0, 0, 128, 128);
+                            try {
+                                window.RadioPlayer.setStationIconBitmap(c.toDataURL('image/png'));
+                            } catch(e) {}
+                            c = null;
+                        };
+                        img.onerror = function() {};
+                        img.src = url;
+                    })(iconUrl);
+                }
                 window.RadioPlayer.play(currentExoPlayerUrl);
                 startListenSession(station);  // 新收听会话
                 // 不立即设置播放视觉效果——等待 ExoPlayer 真正开始播放后再更新
@@ -2203,8 +2233,8 @@ window.sppMiniToggleFav = function() {
     }
 
     function _scheduleBuiltinStationsUpdate() {
-        // 启动后第 8 分钟（480 秒）从服务器拉取最新内置电台列表
-        var delayMs = 8 * 60 * 1000; // 480000ms
+        // 启动后第 1 分钟（60 秒）从服务器拉取最新内置电台列表
+        var delayMs = 60 * 1000; // 60000ms
         console.log('[BuiltinCache] 计划 ' + (delayMs / 1000) + ' 秒后从服务器更新内置电台列表');
         setTimeout(function() {
             _fetchAndCacheBuiltinStations(true);
@@ -2227,8 +2257,10 @@ window.sppMiniToggleFav = function() {
                 // 替换当前显示的列表
                 if (replaceDisplay && typeof displayStations === 'function') {
                     displayStations(list, false);
+                    stations = list;  // 同步更新 stations，确保分类页（新闻/音乐/其他）使用最新数据
                     updateHeaderPlaceholder();
                     console.log('[BuiltinCache] 🔄 已替换为服务器内置电台（' + list.length + '个）');
+                    _refreshCategoryPages();
                 }
             } else {
                 console.warn('[BuiltinCache] 服务器返回数据为空，保持当前内置电台不变');
@@ -2331,6 +2363,22 @@ window.sppMiniToggleFav = function() {
     window.loadStations = loadStations;
     window.getBackupStations = getBackupStations;
     window.loadStationsFromAPI = loadStationsFromAPI;
+
+    /**
+     * 刷新分类页面：数据更新（stations 被替换）后重新渲染当前分类
+     */
+    function _refreshCategoryPages() {
+        if (typeof window.getCurrentCategory === 'function') {
+            var curCat = window.getCurrentCategory();
+            if (curCat && curCat !== 'recommend' && curCat !== 'favorites') {
+                var tab = document.querySelector('.category-tab[data-category="' + curCat + '"]');
+                if (typeof window.switchCategory === 'function') {
+                    window.switchCategory(curCat, tab || null);
+                }
+            }
+        }
+    }
+
     window.playStation = playStation;
     window.togglePlay = togglePlay;
     window.playNextStation = playNextStation;
@@ -3213,13 +3261,27 @@ window.sppMiniToggleFav = function() {
             const station = getStationInfo();
             if (!station) return;
 
+            var artwork = undefined;
+            if (station.favicon && isValidFavicon(station.favicon)) {
+                var src = safeFaviconUrl(station.favicon);
+                artwork = [
+                    { src: src, sizes: '96x96', type: 'image/png' },
+                    { src: src, sizes: '192x192', type: 'image/png' },
+                    { src: src, sizes: '512x512', type: 'image/png' }
+                ];
+                var ext = src.split('.').pop().toLowerCase();
+                if (ext === 'svg') {
+                    artwork = [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
+                } else if (ext === 'ico') {
+                    artwork = [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
+                }
+            }
+
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: station.name || '电台',
                 artist: station.country || '',
                 album: 'BreezeRadio',
-                artwork: station.favicon ? [
-                    { src: station.favicon, sizes: '96x96', type: 'image/png' }
-                ] : undefined
+                artwork: artwork
             });
         }
 
@@ -3300,11 +3362,13 @@ window.sppMiniToggleFav = function() {
 
     // ============ 分类切换（推荐/收藏/新闻/音乐） ============
     var _currentCategory = 'recommend';
+    window.getCurrentCategory = function() { return _currentCategory; };
     var _categoryData = {
         recommend: null,
         favorites: null,
         news: null,
-        music: null
+        music: null,
+        discover: null
     };
 
     /**
@@ -3321,11 +3385,16 @@ window.sppMiniToggleFav = function() {
 
         _currentCategory = category;
 
-        // 隐藏主电台列表，显示分类内容区
+        // 隐藏主电台列表，显示分类内容区，同时确保其他页面被隐藏
         var stationsSection = document.getElementById('stationsSection');
         var pageHome = document.getElementById('pageHome');
         if (stationsSection) stationsSection.style.display = 'none';
         if (pageHome) pageHome.style.display = 'block';
+        // 切换分类时确保其他页面容器关闭（防止从"我的"页切换分类后残留）
+        ['pageMine', 'pageSearch', 'pageRecording'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.classList.remove('active');
+        });
 
         // 渲染分类内容
         _renderCategoryContent(category);
@@ -3351,6 +3420,12 @@ window.sppMiniToggleFav = function() {
                 break;
             case 'music':
                 _renderMusicPage(pageHome);
+                break;
+            case 'others':
+                _renderOthersPage(pageHome);
+                break;
+            case 'discover':
+                _renderDiscoveryPage(pageHome);
                 break;
         }
     }
@@ -3388,24 +3463,24 @@ window.sppMiniToggleFav = function() {
         var topDuration = window.TOP_DURATION_STATIONS || [];
         var localHot = topDuration.filter(function(s) {
             return s && (s.language || '').toLowerCase() === stationLang;
-        }).slice(0, 10);
+        }).slice(0, 12);
         if (!localHot.length) {
             localHot = (window.stations || [])
                 .filter(function(s) { return s && (s.language || '').toLowerCase() === stationLang; })
                 .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); })
-                .slice(0, 10);
+                .slice(0, 12);
         }
         if (localHot.length > 0) {
             html += _buildRecommendSection('📍', _t('catLocalHot'), localHot);
         }
 
         // 3. 全球热播
-        var globalHot = topDuration.slice(0, 10);
+        var globalHot = topDuration.slice(0, 12);
         if (!globalHot.length) {
             globalHot = (window.stations || [])
                 .filter(function(s) { return s && s.clickcount > 0; })
                 .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); })
-                .slice(0, 10);
+                .slice(0, 12);
         }
         if (globalHot.length > 0) {
             html += _buildRecommendSection('🔥', _t('catHot'), globalHot);
@@ -3504,8 +3579,8 @@ window.sppMiniToggleFav = function() {
         try { token = localStorage.getItem('brUserToken') || ''; } catch(e) {}
         var headers = token ? { 'Authorization': 'Bearer ' + token } : {};
         Promise.allSettled([
-            fetch(apiBase + '/recommendations?limit=15', { headers: headers }).then(function(r) { return r.json(); }).then(function(d) { return d.data || []; }).catch(function() { return []; }),
-            fetch(apiBase + '/ai/recommendations?limit=15', { headers: headers }).then(function(r) { return r.json(); }).then(function(d) { return d.data || []; }).catch(function() { return []; })
+            fetch(apiBase + '/recommendations?limit=12', { headers: headers }).then(function(r) { return r.json(); }).then(function(d) { return d.data || []; }).catch(function() { return []; }),
+            fetch(apiBase + '/ai/recommendations?limit=12', { headers: headers }).then(function(r) { return r.json(); }).then(function(d) { return d.data || []; }).catch(function() { return []; })
         ]).then(function(results) {
             var seen = {};
             var merged = [];
@@ -3574,7 +3649,8 @@ window.sppMiniToggleFav = function() {
     function _buildGroupSection(title, icon, stationsList, groupKey) {
         if (!stationsList || stationsList.length === 0) return '';
         var html = '<div class="recommend-section">';
-        html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span></div>';
+        html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span>';
+        html += '<span class="category-row-count">' + stationsList.length + ((window.t||function(k){return k;})('stationUnit')||'台') + '</span></div>';
         html += '<div class="category-grid">';
         stationsList.forEach(function(station, idx) {
             html += _buildStationCard(station, idx, groupKey);
@@ -3660,16 +3736,12 @@ window.sppMiniToggleFav = function() {
      * 渲染新闻页（按国家/地域分组；本地新闻按 state 分组）
      */
     function _renderNewsPage(container) {
-        // 使用 i18n 当前语言，而不是 browserLang
-        var currentLang = (typeof window.getLanguage === 'function') ? window.getLanguage() : 'en';
-
         var newsStations = (window.stations || [])
             .filter(function(s) {
                 var tags = (s.tags || '').toLowerCase();
                 var hasNewsTag = /news|talk|information|current/i.test(tags);
-                // 中文界面筛选中文电台；英文界面显示所有语言的电台
-                var matchLang = (currentLang === 'zh') ? (s.language || '').toLowerCase() === 'chinese' : true;
-                return hasNewsTag && matchLang;
+                // 注意：不再重复过滤语言——window.stations 已在 loadStationsFromAPI 层筛选过
+                return hasNewsTag;
             })
             .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); });
 
@@ -3679,27 +3751,16 @@ window.sppMiniToggleFav = function() {
             return;
         }
 
-        // 按国家+州分组：有 state 的按 state 分，没有的按 countrycode 分
+        // 按国家分组（不细分到省级）
         var grouped = {};
         newsStations.forEach(function(station) {
-            var state = station.state || '';
             var countrycode = station.countrycode || '';
-            var country = station.country || '';
-            
-            // 如果有 state，按 "country - state" 分组
-            var groupKey;
-            if (state) {
-                groupKey = countrycode + '|' + state;
-            } else {
-                groupKey = countrycode + '|__';
-            }
-            
+            var groupKey = countrycode || '__unknown';
             if (!grouped[groupKey]) {
                 grouped[groupKey] = {
                     key: groupKey,
                     countrycode: countrycode,
-                    state: state,
-                    country: country,
+                    country: station.country || '',
                     stations: []
                 };
             }
@@ -3707,34 +3768,23 @@ window.sppMiniToggleFav = function() {
         });
 
         var html = '<div class="category-content">';
-        function _sortState(a, b) {
-            if (a === 'National') return -1;
-            if (b === 'National') return 1;
-            return (a || 'zzz').localeCompare(b || 'zzz');
-        }
         var groups = Object.values(grouped).sort(function(a, b) {
-            // 先按国家字母排序，同国家内按 state 字母排序
-            if (a.countrycode !== b.countrycode) {
-                return a.countrycode.localeCompare(b.countrycode);
-            }
-            return _sortState(a.state, b.state);
+            return b.stations.length - a.stations.length;
         });
 
         groups.forEach(function(g) {
             var _t = window.t || function(k) { return k; };
             var cNames = _t('countryNames') || {};
-            var sNames = _t('stateNames') || {};
             var title = cNames[g.countrycode] || g.countrycode;
-            if (g.state) {
-                title += ' — ' + (sNames[g.state] || g.state);
-            } else {
-                title += ' — ' + (_t('favOther') || '其他');
-            }
-            html += _buildGroupSection(title, '🌍', g.stations, 'news-' + g.key.replace(/\|/g, '-'));
+            var sectionKey = 'news-' + g.key.replace(/\|/g, '-');
+            var s = _buildGroupSection(title, '🌍', g.stations, sectionKey);
+            html += s.replace('class="recommend-section"', 'class="recommend-section collapsible" data-section-key="' + sectionKey + '"');
         });
 
         html += '</div>';
         container.innerHTML = html;
+        // 使用手风琴折叠（同其他页）
+        _enableAccordion(container, 'brNewsCollapsed');
         _bindCategoryItemEvents(container);
     }
 
@@ -3756,23 +3806,317 @@ window.sppMiniToggleFav = function() {
         ];
 
         var html = '<div class="category-content">';
+        // 按电台数从多到少排序
+        var genreResults = [];
         genres.forEach(function(genre) {
             var genreStations = (window.stations || [])
                 .filter(function(s) {
                     var tags = (s.tags || '').toLowerCase();
+                    // 不再重复过滤语言——window.stations 已在 loadStationsFromAPI 层筛选过
                     return genre.pattern.test(tags);
                 })
                 .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); })
                 .slice(0, 20);
             if (genreStations.length > 0) {
-                html += _buildGroupSection(genre.name, genre.icon, genreStations, genre.key);
+                genreResults.push({ genre: genre, stations: genreStations, count: genreStations.length });
             }
+        });
+        genreResults.sort(function(a, b) { return b.count - a.count; });
+        genreResults.forEach(function(result) {
+            var genre = result.genre;
+            var secKey = 'music-' + genre.key;
+            var s = _buildGroupSection(genre.name, genre.icon, result.stations, genre.key);
+            html += s.replace('class="recommend-section"', 'class="recommend-section collapsible" data-section-key="' + secKey + '"');
         });
 
         html += '</div>';
         container.innerHTML = html || '<div class="category-empty">' + (window.t('noMusicStation') || '暂无音乐电台') + '</div>';
+        _enableAccordion(container, 'brMusicCollapsed');
         _bindCategoryItemEvents(container);
     }
+
+    /**
+     * 启用手风琴折叠：所有分组一次只展开一个，状态保存到 localStorage
+     * @param {HTMLElement} container - 包含 .recommend-section 的容器
+     * @param {string} storageKey - localStorage 键名
+     */
+    function _enableAccordion(container, storageKey) {
+        // 统计页面电台总数
+        var totalStations = 0;
+        container.querySelectorAll('.category-grid').forEach(function(grid) {
+            totalStations += grid.children.length;
+        });
+
+        // ≤ 40 台 → 全部展开，不启用折叠
+        if (totalStations <= 40) {
+            container.querySelectorAll('.recommend-section').forEach(function(s) {
+                s.classList.remove('collapsed', 'collapsible');
+            });
+            return;
+        }
+
+        // > 40 台 → 手风琴折叠
+        // 给所有分组加上 collapsible 类
+        container.querySelectorAll('.recommend-section').forEach(function(s) {
+            if (!s.classList.contains('collapsible')) {
+                s.classList.add('collapsible');
+            }
+        });
+        // 从 localStorage 恢复折叠状态
+        var saved = (function() { try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch(e) { return []; } })();
+        // 如果 saved 包含了所有分组键，视为首次加载（防止上次全折叠导致全部折叠）
+        var allKeys = [];
+        container.querySelectorAll('.recommend-section.collapsible').forEach(function(s) {
+            var k = s.getAttribute('data-section-key') || '';
+            if (k) allKeys.push(k);
+        });
+        if (saved.length >= allKeys.length) { saved = []; }
+
+        container.querySelectorAll('.recommend-section.collapsible').forEach(function(s) {
+            var key = s.getAttribute('data-section-key') || '';
+            // 初访时仅第一个展开，有保存状态时按保存的来
+            var isCollapsed = saved.indexOf(key) >= 0 || (saved.length === 0 && s !== container.querySelector('.recommend-section.collapsible'));
+            if (isCollapsed) s.classList.add('collapsed');
+        });
+        // 点击标题：手风琴切换，并保存状态
+        container.querySelectorAll('.recommend-section.collapsible .recommend-header').forEach(function(hdr) {
+            hdr.addEventListener('click', function() {
+                var section = hdr.parentNode;
+                var willExpand = section.classList.contains('collapsed');
+                // 先收拢所有
+                container.querySelectorAll('.recommend-section.collapsible').forEach(function(s) {
+                    s.classList.add('collapsed');
+                });
+                if (willExpand) section.classList.remove('collapsed');
+                // 保存状态
+                var collapsed = [];
+                container.querySelectorAll('.recommend-section.collapsible').forEach(function(s) {
+                    if (s.classList.contains('collapsed')) {
+                        var key = s.getAttribute('data-section-key') || '';
+                        if (key) collapsed.push(key);
+                    }
+                });
+                try { localStorage.setItem(storageKey, JSON.stringify(collapsed)); } catch(e) {}
+            });
+        });
+    }
+
+    // ============ 其他（非新闻非音乐） ============
+
+    function _renderOthersPage(container) {
+        var _t = window.t || function(k) { return k; };
+        var cNames = _t('countryNames') || {};
+        var sNames = _t('stateNames') || {};
+
+        // 等待电台数据加载完成
+        if (!window.stations || window.stations.length === 0) {
+            container.innerHTML = '<div class="category-empty">' + (_t('loading') || '加载中...') + '</div>';
+            if (!container._retryOthers) {
+                container._retryOthers = true;
+                var self = container;
+                setTimeout(function() { _renderOthersPage(self); }, 500);
+            }
+            return;
+        }
+        // 检查数据是否完整（内置 200 个备用电台无标签/语种，需等 API 数据）
+        var hasUsefulData = window.stations.some(function(s) { return s.tags || s.language; });
+        if (!hasUsefulData) {
+            container.innerHTML = '<div class="category-empty">' + (_t('loading') || '加载中...') + '</div>';
+            if (!container._retryOthersFull) {
+                container._retryOthersFull = true;
+                var self = container;
+                setTimeout(function() { _renderOthersPage(self); }, 2000);
+            }
+            return;
+        }
+
+        // 非新闻、非音乐电台（语言由 window.stations 数据层筛选，不再重复过滤）
+        var others = (window.stations || [])
+            .filter(function(s) {
+                var tags = (s.tags || '').toLowerCase();
+                var isNews = /news|talk|information|current/i.test(tags);
+                var isMusic = /pop|top.?40|hit|contemporary|rock|metal|punk|alternative|indie|jazz|swing|blues|soul|classical|classic|symphony|orchestra|opera|electronic|edm|dance|house|techno|trance|ambient|chill|relax|lounge|meditation|country|folk|americana|latin|salsa|bachata|reggaeton|cumbia|hip.?hop|rap|trap|rnb|r&b/i.test(tags);
+                return !isNews && !isMusic;
+            });
+
+        if (others.length === 0) {
+            container.innerHTML = '<div class="category-empty">' + (_t('noOthersStation') || '暂无其他电台') + '</div>';
+            return;
+        }
+
+        // 按国家+州分组（同新闻页）
+        var grouped = {};
+        others.forEach(function(station) {
+            var state = station.state || '';
+            var countrycode = station.countrycode || '';
+            var country = station.country || '';
+            var groupKey = state ? countrycode + '|' + state : countrycode + '|__';
+            if (!grouped[groupKey]) {
+                grouped[groupKey] = { key: groupKey, countrycode: countrycode, state: state, country: country, stations: [] };
+            }
+            grouped[groupKey].stations.push(station);
+        });
+
+        // 各组内按延迟低优先排序
+        Object.keys(grouped).forEach(function(k) {
+            grouped[k].stations.sort(function(a, b) {
+                var da = (a.delay_ms > 0) ? a.delay_ms : Infinity;
+                var db = (b.delay_ms > 0) ? b.delay_ms : Infinity;
+                if (da !== db) return da - db;
+                return (b.clickcount || 0) - (a.clickcount || 0);
+            });
+        });
+
+        var html = '<div class="category-content">';
+        function _sortState(a, b) {
+            if (a === 'National') return -1;
+            if (b === 'National') return 1;
+            return (a || 'zzz').localeCompare(b || 'zzz');
+        }
+        // 统计各国电台总数
+        var countryTotals = {};
+        Object.values(grouped).forEach(function(g) {
+            countryTotals[g.countrycode] = (countryTotals[g.countrycode] || 0) + g.stations.length;
+        });
+
+        var groups = Object.values(grouped).sort(function(a, b) {
+            // 第一顺序：国家电台总数（降序）
+            var totalA = countryTotals[a.countrycode] || 0;
+            var totalB = countryTotals[b.countrycode] || 0;
+            if (totalA !== totalB) return totalB - totalA;
+            // 第二顺序：组内电台数（降序），国家级优先，其他排最后
+            // 判断是否是"国家级"
+            var aNational = a.state === 'National' || a.state === '';
+            var bNational = b.state === 'National' || b.state === '';
+            if (aNational !== bNational) return aNational ? -1 : 1;
+            // "其他"排最后
+            var aOther = a.state === 'Others' || (a.country || '').indexOf('其他') >= 0;
+            var bOther = b.state === 'Others' || (b.country || '').indexOf('其他') >= 0;
+            if (aOther !== bOther) return aOther ? 1 : -1;
+            return b.stations.length - a.stations.length;
+        });
+
+        groups.forEach(function(g, idx) {
+            var title = cNames[g.countrycode] || g.countrycode;
+            if (g.state) {
+                title += ' — ' + (sNames[g.state] || g.state);
+            } else {
+                title += ' — ' + (_t('favOther') || '其他');
+            }
+            var sectionKey = 'other-' + g.key.replace(/\|/g, '-');
+            var s = _buildGroupSection(title, '📡', g.stations, sectionKey);
+            html += s.replace('class="recommend-section"', 'class="recommend-section collapsible" data-section-key="' + sectionKey + '"');
+        });
+
+        html += '</div>';
+        container.innerHTML = html;
+        _enableAccordion(container, 'brOthersCollapsed');
+        _bindCategoryItemEvents(container);
+    }
+
+    // ============ 发现频道 ============
+
+    function _renderDiscoveryPage(container) {
+        var _t = window.t || function(k) { return k; };
+        var data = window.DISCOVERY_DATA;
+        if (!data || typeof data !== 'object') {
+            // 如果静态数据未加载，从 API 获取
+            container.innerHTML = '<div class="category-empty">' + (_t('loading') || '加载中...') + '</div>';
+            var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1');
+            (typeof window.apiFetch === 'function' ? window.apiFetch(apiBase + '/discovery', {}, 10000) : fetch(apiBase + '/discovery', typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : {}))
+                .then(function(r) { return r.json(); })
+                .then(function(d) { if (d && !d.error) { window.DISCOVERY_DATA = d; _renderDiscoveryPage(container); } })
+                .catch(function() { container.innerHTML = '<div class="category-empty">' + (_t('noStations') || '暂无数据') + '</div>'; });
+            return;
+        }
+        var savedGroup = '';
+        try { savedGroup = localStorage.getItem('brDiscoveryGroup') || ''; } catch(e) {}
+        var groupOrder = ['news', 'talk', 'music_all', 'economy', 'technology', 'culture', 'sports', 'entertainment', 'religious', 'general'];
+        var html = '<div class="category-content"><div class="discovery-container">';
+        groupOrder.forEach(function(gid, idx) {
+            var group = data[gid];
+            if (!group || !group.stations || !group.stations.length) return;
+            var isFirst = (idx === 0);
+            var isExpanded = savedGroup ? (savedGroup === gid) : isFirst;
+            var stations = group.stations;
+            var total = group.count || stations.length;
+            html += '<div class="discovery-group' + (isExpanded ? ' expanded' : '') + '" data-group="' + gid + '">';
+            html += '<div class="discovery-group-header" onclick="toggleDiscoveryGroup(\'' + gid + '\', this)">';
+            html += '<span class="discovery-group-toggle">' + (isExpanded ? '▾' : '▸') + '</span>';
+            var tKey = 'grp' + gid.replace(/_([a-z])/g, function(m, c) { return c.toUpperCase(); }).replace(/^[a-z]/, function(c) { return c.toUpperCase(); });
+            html += '<span class="discovery-group-name">' + ((window.t || function(k){return k;})(tKey) || group.name || gid) + '</span>';
+            html += '<span class="discovery-group-count">' + total + (_t('stationUnit') || '台') + '</span></div>';
+            html += '<div class="discovery-group-body"' + (isExpanded ? '' : ' style="display:none"') + '>';
+            html += '<div class="discovery-grid">';
+            // 展开时显示全部24个，收起时不显示（只等用户点开）
+            stations.forEach(function(s) { html += _buildDiscoveryCard(s); });
+            html += '</div>';
+            // 搜索发现更多（每个栏目底部都有）
+            html += '<button type="button" class="discovery-more-btn" onclick="goDiscoveryToSearch(\'' + gid + '\')">'
+                 + '🔍 搜索发现更多' + (_t('showMore') || '') + '</button>';
+            html += '</div></div>';
+        });
+        html += '</div></div>';
+        container.innerHTML = html;
+        _bindCategoryItemEvents(container);
+    }
+
+    function _buildDiscoveryCard(station) {
+        var name = (station.name || '').substring(0, 22) || '电台';
+        var flag = typeof countryToFlag === 'function' ? countryToFlag(station.countrycode || '') : '';
+        var delayMs = station.delay_ms || 0;
+        var delayCls = typeof delayClass === 'function' ? delayClass(delayMs) : '';
+        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
+        var url = station.url_resolved || station.url || '';
+        var sid = station.id || station.uuid || '';
+        var lang = (station.language || '').substring(0, 8);
+        return '<button type="button" class="recommend-card" data-url="' + url + '" data-station-id="' + sid + '" data-favicon="' + (station.favicon || '') + '">'
+            + '<img class="recommend-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + '<div class="recommend-card-name">' + name + '</div>'
+            + '<div class="recommend-card-meta">'
+            + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
+            + (lang ? '<span class="discovery-card-lang">' + lang + '</span>' : '')
+            + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
+            + '</div></button>';
+    }
+
+    window.toggleDiscoveryGroup = function(gid, header) {
+        var group = header ? header.closest('.discovery-group') : null;
+        if (!group) return;
+        var exp = group.classList.contains('expanded');
+        var body = group.querySelector('.discovery-group-body');
+        var tog = group.querySelector('.discovery-group-toggle');
+        if (exp) {
+            group.classList.remove('expanded');
+            if (body) body.style.display = 'none';
+            if (tog) tog.textContent = '▸';
+            try { localStorage.removeItem('brDiscoveryGroup'); } catch(e) {}
+        } else {
+            document.querySelectorAll('.discovery-group').forEach(function(g) {
+                g.classList.remove('expanded');
+                var b = g.querySelector('.discovery-group-body');
+                var t = g.querySelector('.discovery-group-toggle');
+                if (b) b.style.display = 'none';
+                if (t) t.textContent = '▸';
+            });
+            group.classList.add('expanded');
+            if (body) body.style.display = '';
+            if (tog) tog.textContent = '▾';
+            try { localStorage.setItem('brDiscoveryGroup', gid); } catch(e) {}
+        }
+    };
+
+    /** 从发现频道跳转到搜索（预填搜索词） */
+    window.goDiscoveryToSearch = function(gid) {
+        var data = window.DISCOVERY_DATA;
+        if (!data || !data[gid]) return;
+        window._pendingSearchQuery = data[gid].search || gid;
+        // 备用关键词：中英文OR合并搜索
+        window._pendingSearchAltKeywords = data[gid].search_alt || [];
+        if (typeof window.switchPage === 'function') {
+            window.switchPage('search');
+        }
+    };
 
     /**
      * 显示分类全部电台（弹窗或页面）
@@ -4213,17 +4557,31 @@ window.sppMiniToggleFav = function() {
      */
     function _performLocalSearch(query, container) {
         var queryLower = query.toLowerCase();
+        var altKeywords = window._pendingSearchAltKeywords || [];
+        var allTerms = [queryLower];
+        altKeywords.forEach(function(kw) {
+            if (kw && kw.toLowerCase().indexOf(allTerms[0]) < 0) {
+                allTerms.push(kw.toLowerCase());
+            }
+        });
         var localResults = (window.stations || []).filter(function(s) {
             var name = (s.name || '').toLowerCase();
             var country = (s.country || '').toLowerCase();
             var language = (s.language || '').toLowerCase();
             var tags = (s.tags || '').toLowerCase();
             var state = (s.state || '').toLowerCase();
-            return name.indexOf(queryLower) >= 0 ||
-                   country.indexOf(queryLower) >= 0 ||
-                   language.indexOf(queryLower) >= 0 ||
-                   tags.indexOf(queryLower) >= 0 ||
-                   state.indexOf(queryLower) >= 0;
+            var queryLower = allTerms[0]; // 主查询词
+            // OR 匹配：任一 alt 术语匹配即可
+            for (var i = 0; i < allTerms.length; i++) {
+                if (name.indexOf(allTerms[i]) >= 0 ||
+                    country.indexOf(allTerms[i]) >= 0 ||
+                    language.indexOf(allTerms[i]) >= 0 ||
+                    tags.indexOf(allTerms[i]) >= 0 ||
+                    state.indexOf(allTerms[i]) >= 0) {
+                    return true;
+                }
+            }
+            return false;
         }).sort(function(a, b) {
             // 名称匹配优先
             var aName = (a.name || '').toLowerCase().indexOf(queryLower) >= 0;
@@ -4300,26 +4658,48 @@ window.sppMiniToggleFav = function() {
     async function _fetchMoreFromDB(query, container, replace) {
         try {
             var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
-            var params = new URLSearchParams({
-                keyword: query,
-                limit: 50,
-                offset: replace ? 0 : _searchPageOffset,
-                sort: 'clickcount',
-                order: 'desc'
+            // 多关键词 OR 搜索：中文 + 英文备用关键词
+            var keywords = [query];
+            var altKeywords = window._pendingSearchAltKeywords || [];
+            altKeywords.forEach(function(kw) {
+                if (kw && keywords.indexOf(kw) < 0) {
+                    keywords.push(kw);
+                }
             });
-            var resp = await (typeof window.apiFetch === 'function' ? window.apiFetch(apiBase + '/stations?' + params.toString(), {}, 30000) : fetch(apiBase + '/stations?' + params.toString(), { signal: AbortSignal.timeout(30000) }));
-            if (!resp.ok) { _showFinalEmpty(container); return; }
-            var json = await resp.json();
-            var apiResults = json.data || json || [];
-            if (!Array.isArray(apiResults) || apiResults.length === 0) { _showFinalEmpty(container); return; }
-
+            // 并行搜索每一个关键词
+            var results = await Promise.all(keywords.map(function(kw) {
+                var params = new URLSearchParams({
+                    keyword: kw,
+                    limit: 50,
+                    offset: replace ? 0 : _searchPageOffset,
+                    sort: 'clickcount',
+                    order: 'desc'
+                });
+                return (typeof window.apiFetch === 'function' ? window.apiFetch(apiBase + '/stations?' + params.toString(), {}, 30000) : fetch(apiBase + '/stations?' + params.toString(), { signal: AbortSignal.timeout(30000) }))
+                    .then(function(r) { return r.ok ? r.json() : { data: [] }; })
+                    .then(function(j) { return j.data || j || []; })
+                    .catch(function() { return []; });
+            }));
+            // 合并去重
+            var merged = [];
+            var seen = {};
+            results.forEach(function(arr) {
+                (arr || []).forEach(function(s) {
+                    var k = s.url_resolved || s.url || s.name || '';
+                    if (k && !seen[k]) {
+                        seen[k] = true;
+                        merged.push(s);
+                    }
+                });
+            });
+            if (merged.length === 0) { _showFinalEmpty(container); return; }
             var existingUrls = {};
             _searchPageResults.forEach(function(s) {
                 var k = s.url_resolved || s.url || s.name;
                 if (k) existingUrls[k] = true;
             });
             var added = 0;
-            apiResults.forEach(function(s) {
+            merged.forEach(function(s) {
                 var k = s.url_resolved || s.url || s.name;
                 if (k && !existingUrls[k]) {
                     _searchPageResults.push(s);
@@ -4327,14 +4707,11 @@ window.sppMiniToggleFav = function() {
                     added++;
                 }
             });
-
-            _searchPageOffset += apiResults.length;
-
+            _searchPageOffset += merged.length;
             if (added > 0) {
                 _renderSearchResults(container, _searchPageResults, false);
             }
-
-            if (apiResults.length >= 50) {
+            if (merged.length >= 50) {
                 _appendLoadMoreBtn(container, query);
             }
         } catch (e) { _showFinalEmpty(container); }
@@ -4793,71 +5170,122 @@ window.sppMiniToggleFav = function() {
         // ======== 5. 定时关闭 ========
         var timerInfo = document.getElementById('mineTimerInfo');
         if (timerInfo) {
-            timerInfo.innerHTML = '<div style="display:flex;gap:8px;">'
-                + '<button onclick="window.startTimer(15*60*1000)" style="padding:8px 12px;background:var(--gray-200);border:1px solid var(--gray-300);border-radius:8px;cursor:pointer;">15分钟</button>'
-                + '<button onclick="window.startTimer(30*60*1000)" style="padding:8px 12px;background:var(--gray-200);border:1px solid var(--gray-300);border-radius:8px;cursor:pointer;">30分钟</button>'
-                + '<button onclick="window.startTimer(45*60*1000)" style="padding:8px 12px;background:var(--gray-200);border:1px solid var(--gray-300);border-radius:8px;cursor:pointer;">45分钟</button>'
-                + '<button onclick="window.startTimer(60*60*1000)" style="padding:8px 12px;background:var(--gray-200);border:1px solid var(--gray-300);border-radius:8px;cursor:pointer;">60分钟</button>'
+            timerInfo.innerHTML = '<div style="display:flex;gap:6px;">'
+                + '<button onclick="window.startTimer(15*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer15') + '</button>'
+                + '<button onclick="window.startTimer(30*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer30') + '</button>'
+                + '<button onclick="window.startTimer(45*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer45') + '</button>'
+                + '<button onclick="window.startTimer(60*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer60') + '</button>'
                 + '</div>';
         }
 
-        // ======== 6. 版本更新 ========
+        // ======== 6. 版本更新（查更新 + 自动下载 + 安装/下载APK） ========
         (function() {
             var row = document.getElementById('mineUpdateRow');
             var statusEl = document.getElementById('mineUpdateStatus');
             var descEl = document.getElementById('mineUpdateRowDesc');
             if (!row) return;
 
+            var _t = window.t || function(k) { return k; };
             var checking = false;
+            var _apkUrl = '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || '4.4.17');
+
+            function _getFullApkUrl() {
+                if (window._appUpdate && window._appUpdate.apkUrl) {
+                    return 'https://breezeradio.com.cn' + window._appUpdate.apkUrl;
+                }
+                return 'https://breezeradio.com.cn' + _apkUrl;
+            }
+
+            // 切页回来后恢复更新状态
+            if (window._appUpdate && statusEl) {
+                statusEl.textContent = (_t('mineInstallNewVer') || '📲 安装新版本 v{0}').replace('{0}', window._appUpdate.versionName);
+                statusEl.style.color = '#22c55e';
+                if (descEl) descEl.textContent = _t('mineInstallClick') || '点击安装最新版本';
+            }
+
             row.onclick = function() {
+                // 有更新待安装 → 直接打开APK
+                if (window._appUpdate) {
+                    window.open(_getFullApkUrl(), '_system');
+                    return;
+                }
                 if (checking) return;
                 checking = true;
-                if (statusEl) { statusEl.textContent = '正在检查...'; statusEl.style.color = '#60a5fa'; }
+                if (statusEl) { statusEl.textContent = _t('mineUpdateChecking') || '正在检查...'; statusEl.style.color = '#60a5fa'; }
                 if (descEl) descEl.style.opacity = '0.5';
 
                 if (typeof window.checkForAppUpdate === 'function') {
                     window.checkForAppUpdate().then(function(result) {
-                        checking = false;
-                        if (descEl) descEl.style.opacity = '';
                         if (result.error) {
-                            if (statusEl) { statusEl.textContent = '检查失败'; statusEl.style.color = '#ef4444'; }
+                            checking = false;
+                            if (descEl) descEl.style.opacity = '';
+                            if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                             return;
                         }
                         if (result.hasUpdate) {
-                            if (statusEl) { statusEl.textContent = '发现新版本 v' + result.data.versionName; statusEl.style.color = '#22c55e'; }
                             window._appUpdate = result.data;
-                            var dlDesc = document.getElementById('mineDownloadDesc');
-                            if (dlDesc) {
-                                var _metaVer = document.querySelector('meta[name="version"]');
-                                var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
-                                dlDesc.textContent = '✨ ' + (_t('aboutVersion') || 'Version {0}').replace('{0}', _curVer) + ' → v' + result.data.versionName;
-                            }
+                            if (statusEl) { statusEl.textContent = (_t('mineUpdateDownloading') || '正在下载 v{0}...').replace('{0}', result.data.versionName); statusEl.style.color = '#22c55e'; }
+                            if (descEl) descEl.textContent = (_t('mineInstallNewVer') || '📲 安装新版本 v{0}').replace('{0}', result.data.versionName);
+                            // 自动触发下载
+                            window.open(_getFullApkUrl(), '_system');
+                            // 点击行直接安装
+                            row.onclick = function() { window.open(_getFullApkUrl(), '_system'); };
                         } else {
-                            if (statusEl) { statusEl.textContent = '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                            checking = false;
+                            if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                            if (descEl) descEl.style.opacity = '';
+                            // 无更新时点击直接下载当前APK
+                            row.onclick = function() { window.open(_getFullApkUrl(), '_system'); };
                         }
                     }).catch(function() {
                         checking = false;
                         if (descEl) descEl.style.opacity = '';
-                        if (statusEl) { statusEl.textContent = '检查失败'; statusEl.style.color = '#ef4444'; }
+                        if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                     });
                 } else {
                     checking = false;
                     if (descEl) descEl.style.opacity = '';
-                    if (statusEl) { statusEl.textContent = '检查失败'; statusEl.style.color = '#ef4444'; }
+                    if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                 }
             };
         })();
 
-        // ======== 7. 下载安卓App ========
+        // ======== 7. 连接测试 ========
         (function() {
-            var row = document.getElementById('mineDownloadRow');
-            if (!row) return;
-            row.onclick = function() {
-                var ver = window.CURRENT_APP_VER || '3.90.0';
-                var _url = (window._appUpdate && window._appUpdate.apkUrl) || '/breezeradio.apk?v=' + ver;
-                var _fullUrl = 'https://breezeradio.com.cn' + _url;
-                window.open(_fullUrl, '_system');
-            };
+            var statusEl = document.getElementById('mineNetStatus');
+            var descEl = document.getElementById('mineNetDesc');
+            if (!statusEl) return;
+
+            function _updateNetUI() {
+                var s = window._brServerStatus && window._brServerStatus.get ? window._brServerStatus.get() : 'unknown';
+                var _t2 = window.t || function(k) { return k; };
+                if (s === 'online') {
+                    statusEl.textContent = _t2('connectionGood') || '通畅';
+                    statusEl.style.color = '#22c55e';
+                    if (descEl) descEl.textContent = _t2('connectionTestDesc') || '测试与服务器的连接状态';
+                } else if (s === 'no-internet') {
+                    statusEl.textContent = _t2('connectionDown') || '断联';
+                    statusEl.style.color = '#ef4444';
+                    if (descEl) descEl.textContent = '网络连接已断开';
+                } else if (s === 'server-offline') {
+                    statusEl.textContent = _t2('connectionSlow') || '缓慢';
+                    statusEl.style.color = '#f59e0b';
+                    if (descEl) descEl.textContent = '服务器响应异常';
+                } else {
+                    statusEl.textContent = _t2('connectionTesting') || '检测中...';
+                    statusEl.style.color = 'var(--gray-500)';
+                    if (descEl) descEl.textContent = _t2('connectionTestDesc') || '测试与服务器的连接状态';
+                }
+            }
+
+            _updateNetUI();
+
+            // 监听 server-status 变化（每 10s 自动更新）
+            if (window.eventBus && typeof window.eventBus.on === 'function') {
+                window.eventBus.on('server-status-change', _updateNetUI);
+            }
+            // 兜底：每 5 分钟强制刷新 UI（与用户要求的周期一致）
+            setInterval(_updateNetUI, 300000);
         })();
     };
 
@@ -4868,27 +5296,26 @@ window.sppMiniToggleFav = function() {
         var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
         var statusEl = document.getElementById('mineSyncStatus');
         if (!loggedIn) {
-            if (statusEl) statusEl.textContent = '请先登录';
+            if (statusEl) statusEl.textContent = _t('mineSyncLoginFirst') || '请先登录';
             return;
         }
         if (typeof window.syncFavorites !== 'function') {
-            if (statusEl) statusEl.textContent = '同步功能暂不可用';
+            if (statusEl) statusEl.textContent = _t('mineSyncUnavailable') || '同步功能暂不可用';
             return;
         }
         var syncModeKey = 'brSyncMode';
         var mode = 'both';
         try { var m = localStorage.getItem(syncModeKey); if (m) mode = m; } catch(e) {}
-        if (statusEl) statusEl.textContent = '同步中...';
+        if (statusEl) statusEl.textContent = _t('mineSyncInProgress') || '同步中...';
         window.syncFavorites(mode).then(function(result) {
             var parts = [];
-            if (result.uploaded > 0) parts.push('上传 ' + result.uploaded + ' 个');
-            if (result.merged > 0) parts.push('合并 ' + result.merged + ' 个');
-            if (result.downloaded > 0 && result.merged === 0) parts.push('已是最新');
-            if (parts.length === 0) parts.push('已是最新');
+            if (result.uploaded > 0) parts.push((_t('mineSyncUploaded') || '上传 {0} 个').replace('{0}', result.uploaded));
+            if (result.merged > 0) parts.push((_t('mineSyncMerged') || '合并 {0} 个').replace('{0}', result.merged));
+            if (result.downloaded > 0 && result.merged === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
+            if (parts.length === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
             if (statusEl) statusEl.textContent = parts.join('、');
         }).catch(function(err) {
-            console.error('[mine] 同步失败:', err);
-            if (statusEl) statusEl.textContent = '同步失败';
+            if (statusEl) statusEl.textContent = _t('mineSyncFailed') || '同步失败';
         });
     };
 
@@ -4938,54 +5365,79 @@ window.sppMiniToggleFav = function() {
 
     // ============ 帮助指南 ============
     window.showHelpGuide = function() {
+        // 如果已有弹窗，移除重建（确保语言最新）
         var existing = document.getElementById('helpGuideOverlay');
-        if (existing) { existing.style.display = 'flex'; return; }
+        if (existing) { existing.remove(); }
+
+        var _t = window.t || function(k) { return k; };
         var overlay = document.createElement('div');
         overlay.id = 'helpGuideOverlay';
+        overlay.className = 'help-overlay';
         overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;';
         overlay.onclick = function(e) { if (e.target === overlay) overlay.style.display = 'none'; };
         var box = document.createElement('div');
-        box.style.cssText = 'background:#fff;border-radius:12px;width:88%;max-width:520px;max-height:85vh;overflow-y:auto;padding:20px 24px;position:relative;';
+        box.style.cssText = 'background:var(--gray-100);border-radius:12px;width:88%;max-width:520px;max-height:85vh;overflow-y:auto;padding:20px 24px;position:relative;';
+        // 左右边缘滑动关闭（附着在 box 上，检测触摸起始位置在边缘）
+        (function() {
+            var startX = 0, startY = 0, scrollTop = 0;
+            box.addEventListener('touchstart', function(e) {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+                scrollTop = box.scrollTop;
+            }, {passive: true});
+            box.addEventListener('touchend', function(e) {
+                var dx = e.changedTouches[0].clientX - startX;
+                var dy = e.changedTouches[0].clientY - startY;
+                // 仅在触摸起点在边缘 50px 内且横向滑动为主时触发
+                if (startX < 50 || startX > window.innerWidth - 50) {
+                    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                        overlay.style.display = 'none';
+                    }
+                }
+            }, {passive: true});
+        })();
         var close = document.createElement('button');
         close.textContent = '✕';
-        close.style.cssText = 'position:sticky;top:0;float:right;border:none;background:none;font-size:20px;cursor:pointer;color:#999;';
+        close.style.cssText = 'position:sticky;top:0;float:right;border:none;background:none;font-size:20px;cursor:pointer;color:var(--gray-500);';
         close.onclick = function() { overlay.style.display = 'none'; };
         var content = document.createElement('div');
-        content.style.cssText = 'font-size:14px;line-height:1.7;color:#333;';
-        content.innerHTML = '<h2 style="margin-top:0;font-size:18px;">使用指南</h2>'
-            + '<p style="font-size:13px;color:#666;margin-bottom:16px;">全球电台聚合收听工具，完全免费无广告</p>'
-            + '<hr style="border:none;border-top:1px solid #eee;">'
-            + '<h3>一、基础操作</h3>'
-            + '<p><b>1. 如何注册/登录？</b><br>输入邮箱和昵称，点击"开始畅听"。</p>'
-            + '<p><b>2. 如何跳过登录直接听？</b><br>点击"跳过，先听听看"。</p>'
-            + '<p><b>3. 如何切换语言？</b><br>在"我的"页面点击语言开关。</p>'
-            + '<h3>二、电台播放</h3>'
-            + '<p><b>4. 如何搜索电台？</b><br>点击底部"搜索"，输入关键词。</p>'
-            + '<p><b>5. 如何播放电台？</b><br>点击任意电台卡片。</p>'
-            + '<p><b>6. 如何暂停/继续？</b><br>点击顶部播放条上的暂停/播放按钮。</p>'
-            + '<p><b>7. 如何查看电台详情？</b><br>点击播放条底部箭头展开浮动页。</p>'
-            + '<p><b>8. 圆点颜色代表什么？</b><br>🟢低延迟  🟠中延迟  🔴高延迟  ⚪无数据</p>'
-            + '<h3>三、收藏管理</h3>'
-            + '<p><b>9. 如何收藏/取消？</b><br>播放时点击播放条上的 ☆/★ 按钮。</p>'
-            + '<p><b>10. 如何查看收藏？</b><br>首页顶部切换至"收藏"标签页。</p>'
-            + '<h3>四、录音与文件</h3>'
-            + '<p><b>11. 如何录制？</b><br>电台详情页点击下载按钮选时长。</p>'
-            + '<p><b>12. 如何播放？</b><br>进入"录音"页，点击 ▶。</p>'
-            + '<p><b>13. 如何导出？</b><br>点击 💾，系统自动下载。</p>'
-            + '<p><b>14. 如何删除？</b><br>点击 🗑 确认删除。</p>'
-            + '<h3>五、推荐与历史</h3>'
-            + '<p><b>15. 如何获取推荐？</b><br>多收听收藏，"猜你喜欢"逐步匹配。</p>'
-            + '<p><b>16. 如何查看排行？</b><br>首页"推荐"页查看热播榜。</p>'
-            + '<p><b>17. 如何查看历史？</b><br>"我的"页向下滚动查看。</p>'
-            + '<h3>六、界面操作</h3>'
-            + '<p><b>18. 边缘滑动效果？</b><br>左右边缘滑动可关闭浮动页或返回。</p>'
-            + '<p><b>19. 如何关闭浮动页？</b><br>向上滑动或点击关闭按钮。</p>'
-            + '<p><b>20. 如何返回？</b><br>系统返回键或边缘滑动。</p>'
-            + '<h3>七、设置</h3>'
-            + '<p><b>21. 如何退出登录？</b><br>"我的"页顶部点击退出。</p>'
-            + '<p><b>22. 如何检查更新？</b><br>"我的"页点击"版本更新"。</p>'
-            + '<p><b>23. 如何下载 APK？</b><br>"我的"页点击"下载安卓 App"。</p>'
-            + '<p style="font-size:11px;color:#999;text-align:center;margin-top:20px;">更新日期：2026-07-17</p>';
+        content.style.cssText = 'font-size:14px;line-height:1.7;color:var(--gray-700);';
+        // 使用 i18n 翻译构建内容
+        function q(n) { return '<b>' + (_t('helpQ' + n) || 'Q' + n) + '</b><br>' + (_t('helpA' + n) || ''); }
+        content.innerHTML = '<h2 style="margin-top:0;font-size:18px;color:var(--gray-700);">' + (_t('helpGuideTitle') || '使用指南') + '</h2>'
+            + '<p style="font-size:13px;color:var(--gray-600);margin-bottom:16px;">' + (_t('helpGuideSubtitle') || '全球电台聚合收听工具，完全免费无广告') + '</p>'
+            + '<hr style="border:none;border-top:1px solid var(--gray-300);">'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec1') || '一、基础操作') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(1) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(2) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(3) + '</p>'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec2') || '二、电台播放') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(4) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(5) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(6) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(7) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(8) + '</p>'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec3') || '三、收藏管理') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(9) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(10) + '</p>'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec4') || '四、录音与文件') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(11) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(12) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(13) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(14) + '</p>'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec5') || '五、推荐与历史') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(15) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(16) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(17) + '</p>'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec6') || '六、界面操作') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(18) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(19) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(20) + '</p>'
+            + '<h3 style="color:var(--gray-700);">' + (_t('helpSec7') || '七、设置') + '</h3>'
+            + '<p style="color:var(--gray-700);">' + q(21) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(22) + '</p>'
+            + '<p style="color:var(--gray-700);">' + q(23) + '</p>'
+            + '<p style="font-size:11px;color:var(--gray-500);text-align:center;margin-top:20px;">' + (_t('helpUpdated') || '更新日期：2026-07-17') + '</p>';
         box.appendChild(close);
         box.appendChild(content);
         overlay.appendChild(box);

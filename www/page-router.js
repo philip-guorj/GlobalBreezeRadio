@@ -94,8 +94,20 @@
                 // 搜索页：聚焦搜索框
                 setTimeout(function() {
                     var input = document.getElementById('searchPageInput');
-                    if (input) input.focus();
-                }, 100);
+                    if (input) {
+                        // 预填搜索词（从发现频道跳转过来时）
+                        if (window._pendingSearchQuery) {
+                            input.value = window._pendingSearchQuery;
+                            window._pendingSearchQuery = null;
+                            // 触发搜索
+                            if (typeof window.searchPageStations === 'function') {
+                                window.searchPageStations(true);
+                            }
+                        }
+                        input.focus();
+                        input.setSelectionRange(input.value.length, input.value.length);
+                    }
+                }, 150);
                 break;
             case 'recording':
                 // 录音页：刷新录音列表

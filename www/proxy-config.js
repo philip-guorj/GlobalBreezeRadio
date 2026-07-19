@@ -91,11 +91,11 @@
         const url = station.url_resolved || station.url || '';
         if (!url) return '';
         
-        // 国内电台直连
-        if (url.includes('neusoft.com') || 
-            url.includes('china') || 
-            url.includes('cn.') ||
-            url.includes('radio.cn')) {
+        // 国内电台直连：识别所有中国电台，跳过新加坡代理
+        var _isCN = station.countrycode === 'CN' || station.country === 'China';
+        var _urlHasCn = /\.(cn|ifeng\.com|qtfm\.cn|goldfm\.cn|cri\.cn|cnr\.cn|radio\.cn|neusoft\.com)$/i.test(url)
+            || /china|taiwan|hongkong/i.test(url);
+        if (_isCN || _urlHasCn) {
             return url;
         }
         

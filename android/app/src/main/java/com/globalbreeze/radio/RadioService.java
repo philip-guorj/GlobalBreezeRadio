@@ -19,7 +19,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 import android.webkit.WebView;
-import android.widget.RemoteViews;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -70,9 +69,11 @@ public class RadioService extends Service {
     public static final String ACTION_PAUSE      = "com.globalbreeze.radio.PAUSE";
     public static final String ACTION_RESUME     = "com.globalbreeze.radio.RESUME";
     public static final String ACTION_STOP       = "com.globalbreeze.radio.STOP";
-    public static final String ACTION_EXIT       = "com.globalbreeze.radio.EXIT";
-    public static final String ACTION_PLAY_PAUSE = "com.globalbreeze.radio.PLAY_PAUSE";
-    public static final String ACTION_SET_VOLUME = "com.globalbreeze.radio.SET_VOLUME";
+    public static final String ACTION_EXIT          = "com.globalbreeze.radio.EXIT";
+    public static final String ACTION_PLAY_PAUSE    = "com.globalbreeze.radio.PLAY_PAUSE";
+    public static final String ACTION_PRELOAD_ICON  = "com.globalbreeze.radio.PRELOAD_ICON";
+    public static final String ACTION_SET_VOLUME    = "com.globalbreeze.radio.SET_VOLUME";
+    public static final String ACTION_SET_STATION_ICON_BITMAP = "com.globalbreeze.radio.SET_STATION_ICON_BITMAP";
     public static final String ACTION_UPDATE_APP_NAME = "com.globalbreeze.radio.UPDATE_APP_NAME";
     public static final String ACTION_SKIP_NEXT     = "com.globalbreeze.radio.SKIP_NEXT";
     public static final String ACTION_SKIP_PREVIOUS = "com.globalbreeze.radio.SKIP_PREVIOUS";
@@ -86,6 +87,9 @@ public class RadioService extends Service {
     public static final String EXTRA_RENDER_URL   = "extra_render_url";
     public static final String EXTRA_STATION_ID   = "extra_station_id";
     public static final String EXTRA_AUTH_TOKEN   = "extra_auth_token";
+    public static final String EXTRA_MIME_TYPE    = "extra_mime_type";
+    public static final String EXTRA_ICON_URL     = "extra_icon_url";
+    public static final String EXTRA_STATION_ICON_BITMAP = "extra_station_icon_bitmap";
 
     // ====== Singleton（供 AudioInterface 查询 isPlaying） ======
     private static RadioService instance;
@@ -99,10 +103,15 @@ public class RadioService extends Service {
     private String currentAppName = "寰宇听风";
     private String currentUrl = null;
     private String currentStationIcon = null;
+    // 音频编码 MIME type（跳过 ExoPlayer 流探测）
+    private String currentMimeType = "";
 
     // 播放重试计数器（最多重试 2 次）
     private int playbackRetryCount = 0;
     private static final int MAX_PLAYBACK_RETRIES = 2;
+
+    // 上次播放是否出错（用于 ExoPlayer 复用判断）
+    private volatile boolean lastPlaybackHadError = false;
 
     // 播放代数计数器（每次 startPlayback 递增，用于废弃旧重试回调）
     private volatile int playbackGeneration = 0;
@@ -381,6 +390,9 @@ public class RadioService extends Service {
                     logToFile("📊 新收听会话: " + stationId);
                 }
                 play(url, name, icon);
+                // 读取 MIME type（跳过 ExoPlayer 流探测）
+                currentMimeType = intent.getStringExtra(EXTRA_MIME_TYPE);
+                if (currentMimeType == null) currentMimeType = "";
                 break;
             case ACTION_PAUSE:
                 pause();
@@ -414,6 +426,21 @@ public class RadioService extends Service {
                 break;
             case ACTION_SKIP_PREVIOUS:
                 skipPrevious();
+                break;
+            case ACTION_PRELOAD_ICON:
+                String iconUrl2 = intent.getStringExtra(EXTRA_ICON_URL);
+                if (iconUrl2 != null && !iconUrl2.isEmpty()) {
+                    loadIconFromUrlSafe(iconUrl2);
+                }
+                break;
+            case ACTION_SET_STATION_ICON_BITMAP:
+                Bitmap iconBmp = (Bitmap) intent.getParcelableExtra(EXTRA_STATION_ICON_BITMAP);
+                if (iconBmp != null) {
+                    currentStationIconBitmap = iconBmp;
+                    // 立即更新通知 + 锁屏
+                    notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(iconBmp));
+                    updateMediaMetadata();
+                }
                 break;
         }
 
@@ -472,13 +499,20 @@ public class RadioService extends Service {
 
     // 更新锁屏显示的电台信息
     private void updateMediaMetadata() {
-        MediaMetadataCompat metadata = new MediaMetadataCompat.Builder()
+        MediaMetadataCompat.Builder metaBuilder = new MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE,
                         currentStationName != null ? currentStationName : "寰宇听风")
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentAppName)
-                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1)
-                .build();
-        mediaSession.setMetadata(metadata);
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1);
+        // 锁屏封面：优先使用电台图标（缩放至 128x128 避免 Binder 事务超限）
+        if (currentStationIconBitmap != null) {
+            Bitmap art = currentStationIconBitmap;
+            if (art.getWidth() > 128 || art.getHeight() > 128) {
+                art = Bitmap.createScaledBitmap(art, 128, 128, true);
+            }
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
+        }
+        mediaSession.setMetadata(metaBuilder.build());
     }
 
     // ====== 播放控制 ======
@@ -491,10 +525,17 @@ public class RadioService extends Service {
         fallbackUrlIndex = 0;
         Log.d(TAG, "🔄 重置容灾链至索引 0");
 
-        // 切台时有旧播放器 → 停止播放器但保留前台通知和 WakeLock
-        // 首次播放时 player == null → 不做任何清理，
-        // 避免因 stopForeground() 在 startForeground() 之前调用导致 Android 12+ IllegalStateException
-        if (player != null) {
+        // 切台时有旧播放器 → 尝试复用（避免销毁重建，减少 1-3s 启动延迟）
+        // 首次播放或上次播放出错 → 走正常销毁重建路径
+        if (player != null && !lastPlaybackHadError) {
+            if (reusePlayer(url)) {
+                return; // 复用成功
+            }
+            // 复用失败 → 降级销毁重建
+            Log.w(TAG, "⚠️ ExoPlayer 复用失败，降级重建");
+            logToFile("⚠️ ExoPlayer 复用失败，降级重建");
+            stopPlayer();
+        } else if (player != null) {
             stopPlayer();
         }
 
@@ -592,8 +633,18 @@ public class RadioService extends Service {
             // 确保音量不为 0（防止默认静音状态）
             player.setVolume(1.0f);
 
+            // 构建 MediaItem，若有 MIME type 则传入以跳过 ExoPlayer 流探测
+            MediaItem mediaItem;
+            if (currentMimeType != null && !currentMimeType.isEmpty()) {
+                mediaItem = new MediaItem.Builder()
+                        .setUri(finalUrl)
+                        .setMimeType(currentMimeType)
+                        .build();
+            } else {
+                mediaItem = MediaItem.fromUri(finalUrl);
+            }
             player.setMediaSource(
-                    mediaSourceFactory.createMediaSource(MediaItem.fromUri(finalUrl)));
+                    mediaSourceFactory.createMediaSource(mediaItem));
 
             // 先设置 Listener，再 prepare/play，避免错过回调
             player.addListener(new Player.Listener() {
@@ -608,6 +659,7 @@ public class RadioService extends Service {
 
                 @Override
                 public void onPlayerError(PlaybackException error) {
+                    lastPlaybackHadError = true;
                     String errDetail = "播放错误 code=" + error.errorCode
                             + " msg=" + (error.getMessage() != null ? error.getMessage().substring(0, Math.min(error.getMessage().length(), 200)) : "null")
                             + " cause=" + (error.getCause() != null ? error.getCause().getClass().getSimpleName() + ": " + error.getCause().getMessage() : "null")
@@ -690,6 +742,47 @@ public class RadioService extends Service {
             Log.e(TAG, "❌ 播放失败: " + e.getMessage());
             logToFile("❌ 播放异常: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             stopIconRotation();
+        }
+    }
+
+    /**
+     * 复用 ExoPlayer 实例切换电台（避免销毁重建，减少 1-3s 启动延迟）。
+     * 原理：stop() 清解码器缓冲区 → clearMediaItems() 移除旧源 → setMediaItem() 挂新源。
+     * 如果复用失败（如解码器不可恢复），返回 false 让调用方降级重建。
+     */
+    private boolean reusePlayer(String finalUrl) {
+        try {
+            lastPlaybackHadError = false;
+            player.stop();
+            player.clearMediaItems();
+
+            // 构建带 MIME type 的 MediaItem（跳过流探测）
+            MediaItem mediaItem;
+            if (currentMimeType != null && !currentMimeType.isEmpty()) {
+                mediaItem = new MediaItem.Builder()
+                        .setUri(finalUrl)
+                        .setMimeType(currentMimeType)
+                        .build();
+            } else {
+                mediaItem = MediaItem.fromUri(finalUrl);
+            }
+            player.setMediaItem(mediaItem);
+
+            // 更新通知 + 启动旋转图标
+            updateMediaMetadata();
+            startIconRotation();
+            startAutoReportTimer();
+
+            player.prepare();
+            player.play();
+
+            Log.d(TAG, "✅ ExoPlayer 复用成功");
+            logToFile("✅ ExoPlayer 复用成功");
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "⚠️ ExoPlayer 复用异常: " + e.getMessage());
+            logToFile("⚠️ ExoPlayer 复用异常: " + e.getMessage());
+            return false;
         }
     }
 
@@ -977,24 +1070,19 @@ public class RadioService extends Service {
     // ====== 通知 ======
     // 占位通知（Service 启动但未播放时显示，防止 Android 12+ 杀掉 Service）
     private Notification buildPlaceholderNotification() {
-        RemoteViews remoteViews = new RemoteViews(getPackageName(), R.layout.notification_radio);
-        remoteViews.setTextViewText(R.id.app_name, currentAppName);
-        remoteViews.setTextViewText(R.id.station_name, "准备播放...");
-        remoteViews.setImageViewResource(R.id.notification_icon, R.mipmap.ic_launcher);
-
-        Intent openIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        PendingIntent openPendingIntent = PendingIntent.getActivity(
-                this, 0, openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        Bitmap icon = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher_foreground);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_radio)
-                .setCustomContentView(remoteViews)
-                .setContentIntent(openPendingIntent)
+                .setContentTitle(currentAppName)
+                .setContentText("准备播放...")
+                .setContentIntent(PendingIntent.getActivity(this, 0,
+                        getPackageManager().getLaunchIntentForPackage(getPackageName()),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
                 .setOngoing(true)
                 .setShowWhen(false)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build();
+                .setPriority(NotificationCompat.PRIORITY_LOW);
+        if (icon != null) builder.setLargeIcon(icon);
+        return builder.build();
     }
 
     private Notification buildNotification() {
@@ -1007,116 +1095,84 @@ public class RadioService extends Service {
                 ? PlaybackStateCompat.STATE_PLAYING
                 : PlaybackStateCompat.STATE_PAUSED);
 
-        // 自定义布局
-        RemoteViews remoteViews = new RemoteViews(getPackageName(),
-                R.layout.notification_radio);
-        remoteViews.setTextViewText(R.id.app_name, currentAppName);
-        remoteViews.setTextViewText(R.id.station_name,
-                currentStationName != null ? currentStationName : "正在播放...");
-        if (customIcon != null) {
-            remoteViews.setImageViewBitmap(R.id.notification_icon, customIcon);
-        } else if (currentStationIcon != null && !currentStationIcon.isEmpty()) {
-            // 尝试加载电台图标（异步加载到缓存后通知栏刷新）
-            Bitmap icon = loadIconFromUrlSafe(currentStationIcon);
-            if (icon != null) {
-                remoteViews.setImageViewBitmap(R.id.notification_icon, icon);
-            } else {
-                remoteViews.setImageViewResource(R.id.notification_icon, R.mipmap.ic_launcher_foreground);
+        // 使用标准通知布局（避免自定义 RemoteViews 在 Android 12+ 渲染不稳定）
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_radio)
+                .setContentTitle(currentStationName != null ? currentStationName : "寰宇听风")
+                .setContentText(currentAppName)
+                .setStyle(new MediaStyle()
+                        .setMediaSession(mediaSession.getSessionToken())
+                        .setShowActionsInCompactView(0, 1, 2)
+                        .setShowCancelButton(true)
+                        .setCancelButtonIntent(
+                                PendingIntent.getService(this, 2,
+                                        new Intent(this, RadioService.class).setAction(ACTION_STOP),
+                                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)))
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setPriority(NotificationCompat.PRIORITY_LOW);
+
+        // 大图标（通知栏展开 + 锁屏）— 优先电台图标，降级 App 图标
+        Bitmap icon = customIcon;
+        if (icon == null && currentStationIconBitmap != null) {
+            icon = currentStationIconBitmap;
+        }
+        if (icon == null && currentStationIcon != null && !currentStationIcon.isEmpty()) {
+            // 未缓存 → 触发异步加载（加载完成后自动刷新通知）
+            loadIconFromUrlSafe(currentStationIcon);
+        }
+        if (icon == null) {
+            icon = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher_foreground);
+        }
+        if (icon != null) {
+            // 缩放至 128x128 避免 Binder 事务超限（1MB 限制）
+            if (icon.getWidth() > 128 || icon.getHeight() > 128) {
+                icon = Bitmap.createScaledBitmap(icon, 128, 128, true);
             }
-        } else {
-            // 必须用 _foreground，不能用 ic_launcher（自适应图标 XML 无法解码为 Bitmap）
-            remoteViews.setImageViewResource(R.id.notification_icon, R.mipmap.ic_launcher_foreground);
+            builder.setLargeIcon(icon);
         }
 
+        // 操作按钮
         // 点击通知 → 回到 App
         Intent openIntent = getPackageManager()
                 .getLaunchIntentForPackage(getPackageName());
         PendingIntent openPendingIntent = PendingIntent.getActivity(
                 this, 0, openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        builder.setContentIntent(openPendingIntent);
 
-        // 上一首按钮
-        Intent prevIntent = new Intent(this, RadioService.class);
-        prevIntent.setAction(ACTION_SKIP_PREVIOUS);
-        PendingIntent prevPendingIntent = PendingIntent.getService(
-                this, 4, prevIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-
-        // 播放/暂停按钮
-        Intent ppIntent = new Intent(this, RadioService.class);
-        ppIntent.setAction(ACTION_PLAY_PAUSE);
-        PendingIntent ppPendingIntent = PendingIntent.getService(
-                this, 1, ppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-
-        // 下一首按钮
-        Intent nextIntent = new Intent(this, RadioService.class);
-        nextIntent.setAction(ACTION_SKIP_NEXT);
-        PendingIntent nextPendingIntent = PendingIntent.getService(
-                this, 5, nextIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-
-        // 停止按钮
-        Intent stopIntent = new Intent(this, RadioService.class);
-        stopIntent.setAction(ACTION_STOP);
-        PendingIntent stopPendingIntent = PendingIntent.getService(
-                this, 2, stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-
-        // 退出按钮 → 启动确认对话框 Activity
-        Intent exitIntent = new Intent(this, ExitConfirmActivity.class);
-        PendingIntent exitPendingIntent = PendingIntent.getActivity(
-                this, 3, exitIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(
-                this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_radio)
-                .setCustomContentView(remoteViews)
-                .setStyle(new MediaStyle()
-                        .setMediaSession(mediaSession.getSessionToken())
-                        .setShowActionsInCompactView(0, 1, 2) // 紧凑模式显示: 上一首、播放/暂停、下一首
-                        .setShowCancelButton(true)
-                        .setCancelButtonIntent(stopPendingIntent))
-                .setContentIntent(openPendingIntent)
-                .setOngoing(true)
-                .setShowWhen(false)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .addAction(new NotificationCompat.Action(
-                        android.R.drawable.ic_media_previous,
-                        "上一首",
-                        prevPendingIntent))
-                .addAction(new NotificationCompat.Action(
-                        playing
-                                ? android.R.drawable.ic_media_pause
-                                : android.R.drawable.ic_media_play,
-                        playing ? "暂停" : "播放",
-                        ppPendingIntent))
-                .addAction(new NotificationCompat.Action(
-                        android.R.drawable.ic_media_next,
-                        "下一首",
-                        nextPendingIntent))
-                .addAction(new NotificationCompat.Action(
-                        android.R.drawable.ic_media_ff,
-                        "停止",
-                        stopPendingIntent))
-                .addAction(new NotificationCompat.Action(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        "退出",
-                        exitPendingIntent));
-
-        // 大图标（锁屏显示）
-        Bitmap largeIcon = BitmapFactory.decodeResource(
-                getResources(), R.mipmap.ic_launcher);
-        if (largeIcon != null) {
-            builder.setLargeIcon(largeIcon);
-        }
+        // 上一首
+        builder.addAction(new NotificationCompat.Action(
+                android.R.drawable.ic_media_previous, "上一首",
+                PendingIntent.getService(this, 4,
+                        new Intent(this, RadioService.class).setAction(ACTION_SKIP_PREVIOUS),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        // 播放/暂停
+        builder.addAction(new NotificationCompat.Action(
+                playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                playing ? "暂停" : "播放",
+                PendingIntent.getService(this, 1,
+                        new Intent(this, RadioService.class).setAction(ACTION_PLAY_PAUSE),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        // 下一首
+        builder.addAction(new NotificationCompat.Action(
+                android.R.drawable.ic_media_next, "下一首",
+                PendingIntent.getService(this, 5,
+                        new Intent(this, RadioService.class).setAction(ACTION_SKIP_NEXT),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        // 停止
+        builder.addAction(new NotificationCompat.Action(
+                android.R.drawable.ic_media_ff, "停止",
+                PendingIntent.getService(this, 2,
+                        new Intent(this, RadioService.class).setAction(ACTION_STOP),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        // 退出
+        builder.addAction(new NotificationCompat.Action(
+                android.R.drawable.ic_menu_close_clear_cancel, "退出",
+                PendingIntent.getActivity(this, 3,
+                        new Intent(this, ExitConfirmActivity.class),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
 
         return builder.build();
     }
@@ -1179,17 +1235,12 @@ public class RadioService extends Service {
                     original, 0, 0,
                     original.getWidth(), original.getHeight(), matrix, true);
 
-            // 轻量通知更新：只更新图标 Bitmap，不重建完整通知（避免 IPC 溢出）
-            RemoteViews rv = new RemoteViews(getPackageName(), R.layout.notification_radio);
-            rv.setImageViewBitmap(R.id.notification_icon, currentRotatedIcon);
-            // 保留电台名称和应用名
-            rv.setTextViewText(R.id.station_name,
-                    currentStationName != null ? currentStationName : "正在播放...");
-            rv.setTextViewText(R.id.app_name, currentAppName);
-
+            // 轻量通知更新：使用 setLargeIcon 替代自定义布局（Android 12+ 兼容）
             Notification lightweightNotif = new NotificationCompat.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_radio)
-                    .setCustomContentView(rv)
+                    .setContentTitle(currentStationName != null ? currentStationName : "寰宇听风")
+                    .setContentText(currentAppName)
+                    .setLargeIcon(currentRotatedIcon)
                     .setOngoing(true)
                     .setShowWhen(false)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -1256,6 +1307,8 @@ public class RadioService extends Service {
         final String sid = currentStationId;
         final String token = authToken;
         final long dur = duration;
+        // 生成会话 ID（UUID 短格式），确保每条上报都带 session_id，防重叠
+        final String sessionId = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 10);
 
         // 仅最终上报时重置会话，定时上报不重置
         if (resetSession) {
@@ -1266,7 +1319,7 @@ public class RadioService extends Service {
             @Override
             public void run() {
                 try {
-                    String json = "{\"station_id\":\"" + sid + "\",\"duration\":" + dur + ",\"source\":\"app\"}";
+                    String json = "{\\\"station_id\\\":\\\"\" + sid + \"\\\",\\\"duration\\\":\" + dur + \",\\\"source\\\":\\\"app\\\",\\\"session_id\\\":\\\"" + sessionId + "\\\"}";
                     logToFile("📊 上报收听历史: " + sid + " " + dur + "s");
 
                     java.net.URL url = new java.net.URL("https://breezeradio.com.cn/api/v2/me/history");
@@ -1342,6 +1395,8 @@ public class RadioService extends Service {
                             public void run() {
                                 currentStationIconBitmap = bmp;
                                 notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(bmp));
+                                // 更新锁屏封面（MediaSession）
+                                updateMediaMetadata();
                             }
                         });
                     }

@@ -2,6 +2,8 @@ package com.globalbreeze.radio;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.util.Log;
 
 /**
@@ -25,6 +27,8 @@ public class AudioInterface {
     // 双路容灾状态（在 AudioInterface 层管理，不涉及 ExoPlayer）
     private String currentOriginalUrl = null;
     private boolean retriedWithRender = false;
+    // 音频编码类型（传给 ExoPlayer 跳过流探测，减少 3-5s 启动延迟）
+    private String currentMimeType = "";
 
     public AudioInterface(Context context) {
         this.context = context;
@@ -36,12 +40,18 @@ public class AudioInterface {
     // 避免因 GFW 限速/阻断导致 ExoPlayer 无声播放
     private boolean needProxy(String url) {
         if (url == null) return false;
+        // 国内可直连的域名不需要代理，其余一律走代理
+        // 与 Web 端 getAudioUrl() / proxy-config.js 同步更新
         return !url.contains("neusoft.com")
                 && !url.contains("radio.cn")
                 && !url.contains("cri.cn")
                 && !url.contains("rthk.hk")
                 && !url.contains("ifeng.com")
-                && !url.contains("breezeradio.com.cn");
+                && !url.contains("breezeradio.com.cn")
+                && !url.contains("qtfm.cn")
+                && !url.contains("goldfm.cn")
+                && !url.contains("cnr.cn")
+                && !url.contains("ximalaya.com");
     }
 
     // 从带路由前缀的 URL 中提取真实 URL
@@ -141,6 +151,22 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void setStationIcon(String iconUrl) {
         this.currentStationIcon = iconUrl != null ? iconUrl : "";
+        // 提前开始加载电台图标，让通知构建时图标可能已就绪
+        if (iconUrl != null && !iconUrl.isEmpty()) {
+            triggerIconLoad(iconUrl);
+        }
+    }
+
+    // 提前触发电台图标加载（通知构建时可能已就绪）
+    private void triggerIconLoad(String iconUrl) {
+        try {
+            Intent intent = new Intent(context, RadioService.class);
+            intent.setAction(RadioService.ACTION_PRELOAD_ICON);
+            intent.putExtra(RadioService.EXTRA_ICON_URL, iconUrl);
+            context.startService(intent);
+        } catch (Exception e) {
+            Log.e(TAG, "triggerIconLoad 失败: " + e.getMessage());
+        }
     }
 
     @android.webkit.JavascriptInterface
@@ -151,6 +177,66 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void setAuthToken(String token) {
         this.authToken = token != null ? token : "";
+    }
+
+    /**
+     * 设置电台音频编码类型（由 JS 层在播放前调用）。
+     * ExoPlayer 通过 MIME type 跳过流探测（probing），直接初始化解码器，
+     * 可减少非 HLS 电台 3-5 秒启动延迟。
+     * 映射: MP3→audio/mpeg, AAC→audio/mp4, OGG→audio/ogg
+     */
+    @android.webkit.JavascriptInterface
+    public void setCodec(String codec) {
+        if (codec == null || codec.isEmpty()) {
+            currentMimeType = "";
+            return;
+        }
+        String upper = codec.toUpperCase();
+        if (upper.contains("MP3")) {
+            currentMimeType = "audio/mpeg";
+        } else if (upper.contains("AAC")) {
+            currentMimeType = "audio/mp4";
+        } else if (upper.contains("OGG") || upper.contains("OPUS")) {
+            currentMimeType = "audio/ogg";
+        } else {
+            currentMimeType = "";
+        }
+        Log.d(TAG, "setCodec: " + codec + " → " + currentMimeType);
+    }
+
+    /**
+     * 设置电台图标 base64 数据（由 JS 层渲染 canvas 后生成，绕过 Java 端网络加载的不确定性）。
+     * 格式：data:image/png;base64,...
+     */
+    @android.webkit.JavascriptInterface
+    public void setStationIconBitmap(String base64Data) {
+        if (base64Data == null || !base64Data.startsWith("data:image")) {
+            Log.w(TAG, "setStationIconBitmap: 无效的 base64 数据");
+            return;
+        }
+        try {
+            // 解码 base64
+            String base64 = base64Data.substring(base64Data.indexOf(',') + 1);
+            byte[] decoded = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            final Bitmap bmp = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+            if (bmp == null) {
+                Log.w(TAG, "setStationIconBitmap: decodeByteArray 返回 null");
+                return;
+            }
+            // 缩放至 128x128
+            final Bitmap scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true);
+            bmp.recycle();
+
+            // 通知 RadioService 更新图标
+            Intent intent = new Intent(context, RadioService.class);
+            intent.setAction(RadioService.ACTION_SET_STATION_ICON_BITMAP);
+            intent.putExtra(RadioService.EXTRA_STATION_ICON_BITMAP, scaled);
+            context.startService(intent);
+
+            Log.d(TAG, "setStationIconBitmap: ✅ 图标已设置 (" + decoded.length + " bytes)");
+        } catch (Exception e) {
+            Log.e(TAG, "setStationIconBitmap 失败: " + e.getMessage());
+        }
     }
 
     // ====== 设置应用名（语言切换后更新通知栏 + 锁屏） ======
@@ -196,6 +282,8 @@ public class AudioInterface {
         intent.putExtra(RadioService.EXTRA_STATION_ICON, currentStationIcon);
         intent.putExtra(RadioService.EXTRA_STATION_ID, currentStationId);
         intent.putExtra(RadioService.EXTRA_AUTH_TOKEN, authToken);
+        // 音频编码 MIME type（跳过 ExoPlayer 流探测）
+        intent.putExtra(RadioService.EXTRA_MIME_TYPE, currentMimeType);
 
         // 容灾 URL：当主 URL 播放失败时，自动降级到原始直连或 Render 代理
         intent.putExtra(RadioService.EXTRA_ORIGINAL_URL, currentOriginalUrl);

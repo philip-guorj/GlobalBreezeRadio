@@ -10,7 +10,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 21;
+const CACHE_VERSION = 23;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 
 // APP 外壳 — 预缓存这些文件：启动时即可离线打开
@@ -117,4 +117,66 @@ self.addEventListener('fetch', function(event) {
             });
         })
     );
+});
+
+// ============ 推送通知 ============
+self.addEventListener('push', function(event) {
+    var data = {};
+    if (event.data) {
+        try { data = event.data.json(); } catch(e) {
+            try { data = { title: event.data.text(), body: '', icon: '/icon-192.png' }; } catch(e2) {}
+        }
+    }
+    var title = data.title || '寰宇听风';
+    var options = {
+        body: data.body || '正在播放电台...',
+        icon: data.icon || '/icon-192.png',
+        badge: '/icon-96.png',
+        tag: 'breezeradio-' + (data.stationId || 'default'),
+        renotify: true,
+        actions: [
+            { action: 'play', title: '▶ 播放' },
+            { action: 'pause', title: '⏸ 暂停' },
+            { action: 'close', title: '✕ 关闭' }
+        ]
+    };
+    event.waitUntil(
+        self.registration.showNotification(title, options)
+    );
+});
+
+// ============ 通知点击 ============
+self.addEventListener('notificationclick', function(event) {
+    event.notification.close();
+    var action = event.action || 'close';
+    var stationId = event.notification.tag ? event.notification.tag.replace('breezeradio-', '') : '';
+
+    // 聚焦已打开的窗口或打开新窗口
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window' }).then(function(clients) {
+            // 找到 breezeradio 页面
+            for (var i = 0; i < clients.length; i++) {
+                if (clients[i].url.includes('breezeradio.com.cn') || clients[i].url.includes('localhost')) {
+                    return clients[i].focus();
+                }
+            }
+            // 没有打开的窗口就创建新的
+            return self.clients.openWindow('/');
+        }).then(function(client) {
+            // 发送操作指令给页面
+            if (client && client.postMessage) {
+                client.postMessage({
+                    type: 'notification_action',
+                    action: action,
+                    stationId: stationId
+                });
+            }
+        })
+    );
+});
+
+// ============ 通知关闭 ============
+self.addEventListener('notificationclose', function(event) {
+    // 可选：记录关闭事件用于分析
+    console.log('[SW] 通知已关闭:', event.notification.tag);
 });

@@ -2891,7 +2891,7 @@
             display: flex;
             gap: 0;
             padding: 6px 0;
-            background: transparent;
+            background: var(--gray-100);
             border-bottom: none;
         }
 
@@ -2928,39 +2928,24 @@
             border: none;
             border-radius: 0;
             background: transparent;
-            color: var(--gray-200);
+            color: var(--gray-700);
             font-size: 12px;
             font-weight: 500;
             cursor: pointer;
             white-space: nowrap;
             position: relative;
             text-align: center;
-            transition: color 0.15s;
+            transition: all 0.15s;
         }
         .category-tab.active {
             color: var(--primary);
             font-weight: 600;
         }
         .category-tab:hover {
-            color: var(--gray-700);
+            color: var(--primary);
         }
         .category-tab:active {
             transform: scale(0.95);
-        }
-        .category-tab.active {
-            color: var(--primary);
-            font-weight: 600;
-            background: transparent;
-        }
-        .category-tab.active::after {
-            content: '';
-            position: absolute;
-            bottom: 0;
-            left: 25%;
-            width: 50%;
-            height: 2px;
-            background: #fff;
-            border-radius: 1px;
         }
 
         /* ============ 页面容器 ============ */
@@ -3018,16 +3003,17 @@
             color: var(--gray-500);
         }
         .search-page-btn {
-            padding: 0 20px;
+            padding: 0 28px;
             height: 44px;
             border: none;
             border-radius: 12px;
             background: var(--primary);
             color: #fff;
-            font-size: 14px;
+            font-size: 12px;
             font-weight: 600;
             cursor: pointer;
             transition: all 0.2s ease;
+            white-space: nowrap;
         }
         .search-page-btn:active {
             transform: scale(0.95);
@@ -3395,21 +3381,26 @@
             padding: 10px 8px;
             border: 1.5px solid var(--gray-300);
             border-radius: 10px;
-            background: var(--gray-100);
-            color: var(--gray-700);
+            background: transparent;
+            color: var(--gray-800);
             font-size: 12px;
             font-weight: 500;
             cursor: pointer;
             transition: all 0.2s ease;
             text-align: center;
         }
+        .mine-lang-btn:hover {
+            color: var(--primary);
+            border-color: var(--primary);
+        }
         .mine-lang-btn:active {
             transform: scale(0.95);
         }
         .mine-lang-btn.active {
-            background: var(--primary);
-            color: #fff;
+            color: var(--primary);
+            font-weight: 600;
             border-color: var(--primary);
+            background: rgba(75,127,179,0.08);
         }
         .mine-about {
             font-size: 14px;
@@ -3472,8 +3463,7 @@
             user-select: none;
             white-space: nowrap;
         }
-        .mine-update-row:active,
-        .mine-download-row:active {
+        .mine-update-row:active {
             opacity: 0.7;
         }
 
@@ -3487,16 +3477,18 @@
                 color: var(--gray-500);
             }
             .category-tabs {
-                background: transparent;
+                background: #171717;
             }
             .category-tab {
-                color: var(--gray-400);
+                color: #999;
             }
             .category-tab:hover {
-                color: #eee;
+                color: #ddd;
             }
             .category-tab.active {
-                color: var(--primary-light);
+                color: #fff;
+                font-weight: 700;
+                background: rgba(255,255,255,0.1);
             }
             .category-tab.active::after {
                 background: #fff;
@@ -3608,6 +3600,92 @@
             padding: 4px 8px;
             border-radius: 6px;
             transition: background 0.2s;
+        }
+        .category-empty {
+            padding: 40px 16px;
+            text-align: center;
+            color: var(--gray-500);
+            font-size: 14px;
+        }
+
+        /* ============ 发现频道样式 ============ */
+        .discovery-container {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .discovery-group {
+            border-radius: 10px;
+            overflow: hidden;
+            background: var(--card-bg);
+        }
+        .discovery-group-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 14px;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .discovery-group-header:active {
+            opacity: 0.7;
+        }
+        .discovery-group-toggle {
+            font-size: 12px;
+            color: var(--gray-500);
+            width: 16px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .discovery-group-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--gray-700);
+        }
+        .discovery-group-count {
+            font-size: 12px;
+            color: var(--gray-500);
+            margin-left: auto;
+        }
+        .discovery-group-body {
+            padding: 0 10px 12px;
+        }
+        .discovery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+            gap: 10px;
+            justify-content: center;
+        }
+        .discovery-more-btn {
+            display: block;
+            width: 100%;
+            margin-top: 10px;
+            padding: 8px;
+            border: 1px solid var(--gray-300);
+            border-radius: 8px;
+            background: transparent;
+            color: var(--gray-600);
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+        }
+        .discovery-more-btn:hover {
+            background: var(--gray-100);
+        }
+        .discovery-card-lang {
+            font-size: 10px;
+            color: var(--gray-500);
+            padding: 1px 5px;
+            border: 1px solid var(--gray-300);
+            border-radius: 4px;
+            line-height: 1.4;
+        }
+        @media (prefers-color-scheme: dark) {
+            .discovery-group-header:active { opacity: 0.8; }
+            .discovery-more-btn { border-color: var(--gray-400); }
+            .discovery-more-btn:hover { background: rgba(255,255,255,0.05); }
+            .discovery-card-lang { border-color: var(--gray-400); color: var(--gray-400); }
         }
         .category-row-more:hover {
             background: rgba(75, 127, 179, 0.1);
@@ -3760,6 +3838,23 @@
             font-size: 14px;
             font-weight: 700;
             color: var(--gray-600);
+        }
+        .recommend-section.collapsible .recommend-header {
+            cursor: pointer;
+            user-select: none;
+        }
+        .recommend-section.collapsible .recommend-header::before {
+            content: '▼';
+            font-size: 10px;
+            color: var(--gray-500);
+            margin-right: 4px;
+            transition: transform 0.2s;
+        }
+        .recommend-section.collapsible.collapsed .recommend-header::before {
+            content: '▶';
+        }
+        .recommend-section.collapsible.collapsed .category-grid {
+            display: none;
         }
         .recommend-grid {
             display: grid;
@@ -4075,6 +4170,11 @@
         html.br-dark-mode .mine-lang-btn {
             background: var(--gray-200);
             border-color: var(--gray-400);
+        }
+        html.br-dark-mode .mine-lang-btn.active {
+            color: var(--primary-light);
+            border-color: var(--primary-light);
+            background: rgba(75,127,179,0.15);
         }
         html.br-dark-mode .mine-theme-btn {
             background: var(--gray-200);

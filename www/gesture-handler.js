@@ -15,7 +15,7 @@ let edgeSwipeInProgress = false;
 let _lastBackPressTime = 0;  // 上次按返回的时间戳（双击退出用）
 
 // ============ 分类标签滑动切换 ============
-const CATEGORY_ORDER = ['recommend', 'favorites', 'news', 'music', 'local'];
+const CATEGORY_ORDER = ['recommend', 'favorites', 'news', 'music', 'others', 'discover'];
 const SWIPE_THRESHOLD = 40; // 最小滑动距离（px）
 
 // ============ 下拉刷新状态 ============
@@ -414,11 +414,11 @@ function triggerPtrRefresh() {
     var el = document.getElementById('ptrIndicator');
     if (el) { el.className = 'ptr-indicator refreshing'; var t = el.querySelector('.ptr-text'); if (t) t.textContent = '刷新中...'; }
 
-    // 重新渲染当前分类内容
+    // 重新渲染当前分类内容（使用 getCurrentCategory 而非查询 DOM，更可靠）
     if (typeof window.switchCategory === 'function') {
-        var activeTab = document.querySelector('.category-tab.active');
-        var cat = activeTab ? activeTab.getAttribute('data-category') || 'recommend' : 'recommend';
-        window.switchCategory(cat, activeTab);
+        var cat = (typeof window.getCurrentCategory === 'function' ? window.getCurrentCategory() : null) || 'recommend';
+        var tab = document.querySelector('.category-tab[data-category="' + cat + '"]');
+        window.switchCategory(cat, tab || null);
     }
 
     // 延迟重置状态

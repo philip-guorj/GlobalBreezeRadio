@@ -516,7 +516,7 @@
                     getReq.onsuccess = function() {
                         var entry = getReq.result;
                         if (!entry) {
-                            if (window.showToast) window.showToast('缓存数据不可用', 'error', 3000);
+                            if (window.showToast) window.showToast(_t('recCacheDataUnavailable') || '缓存数据不可用', 'error', 3000);
                             return;
                         }
                         if (entry.blob) {
@@ -531,18 +531,18 @@
                             });
                             _downloadBlob(new Blob([merged], { type: 'audio/webm' }), (entry.name || 'audio') + '.webm');
                         } else {
-                            if (window.showToast) window.showToast('该缓存暂不支持导出', 'warning', 3000);
+                            if (window.showToast) window.showToast(_t('recExportNotSupported') || '该缓存暂不支持导出', 'warning', 3000);
                         }
                     };
                     getReq.onerror = function() {
-                        if (window.showToast) window.showToast('读取缓存失败', 'error', 3000);
+                        if (window.showToast) window.showToast(_t('recReadCacheFailed') || '读取缓存失败', 'error', 3000);
                     };
                 } catch(e) {
-                    if (window.showToast) window.showToast('无法读取缓存', 'error', 3000);
+                    if (window.showToast) window.showToast(_t('recReadCacheError') || '无法读取缓存', 'error', 3000);
                 }
             };
             req.onerror = function() {
-                if (window.showToast) window.showToast('打开数据库失败', 'error', 3000);
+                if (window.showToast) window.showToast(_t('recDbOpenFailed') || '打开数据库失败', 'error', 3000);
             };
             return;
         }
@@ -589,18 +589,18 @@
     // ============ 删除确认 ============
 
     window.deleteRecordingConfirm = function(id, isCache) {
-        var msg = isCache ? '确定删除此下载缓存？' : '确定删除此录音？';
+        var msg = isCache ? (_t('recConfirmDeleteCache') || '确定删除此下载缓存？') : (_t('recConfirmDelete') || '确定删除此录音？');
         if (confirm(msg)) {
             if (String(id) === String(_currentRecId)) _stopCurrentRec();
             window.deleteRecording(id, isCache).then(function() {
                 window.refreshRecordings();
                 if (window.loadCacheMap) window.loadCacheMap();
                 if (window.showToast) {
-                    window.showToast(isCache ? '缓存已删除' : '录音已删除', 'info', 2000);
+                    window.showToast(isCache ? (_t('recCacheDeleted') || '缓存已删除') : (_t('recDeleted') || '录音已删除'), 'info', 2000);
                 }
             }).catch(function(err) {
                 console.error('[recording-manager] delete confirm fail:', err);
-                if (window.showToast) window.showToast('删除失败', 'error', 3000);
+                if (window.showToast) window.showToast(_t('recDeleteFailed') || '删除失败', 'error', 3000);
             });
         }
     };
@@ -651,13 +651,13 @@
                     var exportFn = isCache
                         ? "exportRecording('" + rec.id + "',true)"
                         : "exportRecording('" + rec.id + "')";
-                    var label = isCache ? (_escapeHtml(rec.stationName || '未知电台') + ' <span class="rec-badge">缓存</span>') : _escapeHtml(rec.stationName || '未知电台');
+                    var label = isCache ? (_escapeHtml(rec.stationName || _t('recUnknownStation') || '未知电台') + ' <span class="rec-badge">' + (_t('recBadgeCache') || '缓存') + '</span>') : _escapeHtml(rec.stationName || _t('recUnknownStation') || '未知电台');
 
                     // Build onclick attributes cleanly
                     var playOnclick = "playRecording('" + rec.id + "')";
-                    var exportTitle = isCache ? '保存到文件' : '导出文件';
-                    var delTitle = '删除';
-                    var playBtnTitle = '播放/暂停';
+                    var exportTitle = isCache ? (_t('recSaveToFile') || '保存到文件') : (_t('recExportFile') || '导出文件');
+                    var delTitle = _t('recDeleteBtn') || '删除';
+                    var playBtnTitle = _t('recPlayPauseBtn') || '播放/暂停';
 
                     html += '<div class="' + itemClass + '" data-id="' + rec.id + '">'
                         + '<div class="recording-icon">' + iconText + '</div>'

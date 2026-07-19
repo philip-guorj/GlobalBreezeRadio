@@ -1,0 +1,29 @@
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from scripts.ssh_client import get_ssh_client, run
+
+client = get_ssh_client()
+cmd = """
+python3 -c "
+import geoip2.database, json
+reader = geoip2.database.Reader('/home/ubuntu/GeoLite2-City.mmdb')
+# Test a few Chinese IPs
+for ip in ['111.181.60.98', '101.231.104.1', '114.114.114.114', '61.135.169.121']:
+    try:
+        resp = reader.city(ip)
+        d = {
+            'ip': ip,
+            'country': resp.country.name,
+            'country_iso': resp.country.iso_code,
+            'subdivisions': [(s.name, s.iso_code, s.names) for s in resp.subdivisions],
+            'city': resp.city.name if resp.city else None,
+        }
+        print(json.dumps(d, ensure_ascii=False, indent=2))
+    except Exception as e:
+        print(f'{ip}: {e}')
+reader.close()
+" 2>&1
+"""
+out, _ = run(client, cmd)
+print(out)
+client.close()
