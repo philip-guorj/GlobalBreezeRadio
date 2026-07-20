@@ -143,6 +143,24 @@ function updateHeaderPlaceholder() {
         }
     }
 }
+// 用 ResizeObserver 实时监听头部高度变化，不再依赖单次计算
+if (typeof ResizeObserver !== 'undefined') {
+    var _headerObserved = false;
+    var _startPlaceholderObserver = function() {
+        if (_headerObserved) return;
+        var header = document.querySelector('.sticky-header');
+        if (header) {
+            _headerObserved = true;
+            new ResizeObserver(function() { updateHeaderPlaceholder(); }).observe(header);
+        }
+    };
+    // 立即启动，同时兜底延迟启动（确保 DOM 就绪）
+    _startPlaceholderObserver();
+    setTimeout(_startPlaceholderObserver, 500);
+} else {
+    // 兜底：定时轮询（旧浏览器）
+    setInterval(updateHeaderPlaceholder, 2000);
+}
 window.updateHeaderPlaceholder = updateHeaderPlaceholder;
 
 function startMarquee(name) {

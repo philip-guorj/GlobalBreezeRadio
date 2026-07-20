@@ -383,7 +383,7 @@
     window.recordListeningHistory = function(stationId, duration, source, sessionId, stationName) {
         source = source || 'click';
         duration = duration || 0;
-        if (!stationId) return Promise.resolve(null);
+        if (!stationId || stationId === 'undefined' || stationId === 'null') return Promise.resolve(null);
         var payload = {
             station_id: String(stationId),
             duration: Math.round(duration || 0),

@@ -405,6 +405,7 @@ const translations = {
         exitConfirmHint: '滑动确认退出',
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: '信息',
+        sppNow: '正在播放',
         sppDesc: '简介',
         sppSimilar: '相似电台推荐',
         sppPlay: '播放',
@@ -1021,6 +1022,7 @@ const translations = {
         exitConfirmHint: 'Swipe to confirm exit',
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: 'Info',
+        sppNow: 'Now Playing',
         sppDesc: 'Description',
         sppSimilar: 'Similar Stations',
         sppPlay: 'Play',
@@ -1462,6 +1464,8 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppInfo;
     el = document.getElementById('sppDescLabel');
     if (el) el.textContent = t.sppDesc;
+    el = document.getElementById('sppNowLabel');
+    if (el) el.textContent = t.sppNow || '正在播放';
     el = document.getElementById('sppRecLabel');
     if (el) el.textContent = t.sppSimilar;
     el = document.getElementById('sppFavLabel');

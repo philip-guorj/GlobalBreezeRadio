@@ -81,6 +81,7 @@ def main():
 
     if args.dry_run:
         print("  [DRY-RUN] 未写入文件")
+        _changelog_reminder(old_name, vn2, bump_type)
         return
 
     # 写入 version.properties
@@ -94,7 +95,24 @@ def main():
     # 同时更新 server/version.py（如果存在）
     _update_server_version(vn2, vc2)
 
+    # 提醒追加 CHANGELOG
+    _changelog_reminder(old_name, vn2, bump_type)
+
     print(f"  [OK] 版本升级完成: {old_name} → {vn2}")
+
+
+def _changelog_reminder(old_ver: str, new_ver: str, bump_type: str):
+    """升版后提醒用户追加更新记录"""
+    changelog = ROOT / "CHANGELOG.md"
+    if not changelog.exists():
+        return
+    print()
+    print(f"  ╔═══════════════════════════════════════════╗")
+    print(f"  ║  请记得在 CHANGELOG.md 追加更新记录       ║")
+    print(f"  ║  {old_ver} → {new_ver} ({bump_type})              ║")
+    print(f"  ║  路径: CHANGELOG.md                       ║")
+    print(f"  ╚═══════════════════════════════════════════╝")
+    print()
 
 
 def _detect_bump_type() -> str:

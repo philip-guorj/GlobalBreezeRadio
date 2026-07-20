@@ -2620,6 +2620,115 @@
         }
         .spp-action-icon { font-size: 24px; line-height: 1; position: relative; z-index: 1; }
         .spp-action-label { font-size: 11px; font-weight: 600; opacity: 0.85; position: relative; z-index: 1; }
+
+        /* ===== Now Playing（EPG 元数据） ===== */
+        .spp-now-playing {
+            margin: 16px 0 0;
+            padding: 10px 14px;
+            background: rgba(34,197,94,0.06);
+            border-radius: 12px;
+            border: 0.5px solid rgba(34,197,94,0.15);
+            transition: all 0.3s ease;
+        }
+        .spp-now-playing.spp-now-empty {
+            opacity: 0.35;
+            padding: 6px 14px;
+        }
+        .spp-now-header {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 4px;
+        }
+        .spp-now-icon { font-size: 12px; }
+        .spp-now-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #16a34a;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+        .spp-now-text {
+            font-size: 15px;
+            font-weight: 600;
+            color: #1a1a1a;
+            line-height: 1.4;
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+        .spp-now-empty .spp-now-text {
+            font-size: 13px;
+            font-weight: 400;
+            color: #999;
+        }
+
+        /* ===== Upcoming（接下来1小时） ===== */
+        .spp-upcoming {
+            margin: 8px 0 0;
+            padding: 10px 14px;
+            background: rgba(59,130,246,0.05);
+            border-radius: 12px;
+            border: 0.5px solid rgba(59,130,246,0.12);
+            transition: all 0.3s ease;
+        }
+        .spp-upcoming.hidden { display: none; }
+        .spp-upcoming .spp-section-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #3b82f6;
+            margin-bottom: 8px;
+        }
+        .spp-upcoming-list { display: flex; flex-direction: column; gap: 6px; }
+        .spp-upcoming-item {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            font-size: 14px;
+            line-height: 1.3;
+        }
+        .spp-upcoming-time {
+            flex-shrink: 0;
+            font-size: 12px;
+            font-weight: 600;
+            color: #3b82f6;
+            background: rgba(59,130,246,0.1);
+            padding: 1px 6px;
+            border-radius: 4px;
+            min-width: 36px;
+            text-align: center;
+        }
+        .spp-upcoming-title {
+            color: #1a1a1a;
+            font-weight: 500;
+            flex: 1;
+        }
+        .spp-upcoming-desc {
+            display: none;
+            font-size: 11px;
+            color: #888;
+        }
+
+        .spp-now-meta {
+            font-size: 12px;
+            color: #888;
+            margin-top: 2px;
+        }
+
+        /* 迷你条 Now Playing */
+        .spp-mini-now {
+            font-size: 10px;
+            color: var(--gray-500);
+            max-width: 80px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            flex-shrink: 0;
+            margin: 0 2px;
+            transition: opacity 0.3s;
+        }
+        .spp-mini-now.hidden { display: none; }
         .spp-action.recording::before {
             background: linear-gradient(180deg, rgba(255,255,255,0.4) 0%, transparent 40%);
         }
@@ -2672,6 +2781,12 @@
             .spp-close { background: linear-gradient(145deg, #3a3a3c 0%, #2c2c2e 100%); box-shadow: 0 4px 14px rgba(0,0,0,0.5), 0 1px 3px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 0 rgba(0,0,0,0.2); }
             .spp-close-arrow { color: #ff8844; text-shadow: 0 1px 0 #d46a2a, 0 2px 0 #c05e20, 0 3px 6px rgba(0,0,0,0.4); }
             .spp-close:active { transform: scale(0.92); box-shadow: 0 1px 4px rgba(0,0,0,0.3), inset 0 2px 6px rgba(0,0,0,0.2); background: linear-gradient(145deg, #252527 0%, #333 100%); }
+            .spp-now-text { color: #e5e5e5; }
+            .spp-now-empty .spp-now-text { color: #666; }
+            .spp-now-meta { color: #888; }
+            .spp-now-playing { background: rgba(34,197,94,0.08); border-color: rgba(34,197,94,0.2); }
+            .spp-upcoming { background: rgba(59,130,246,0.08); border-color: rgba(59,130,246,0.15); }
+            .spp-upcoming-title { color: #e5e5e5; }
             .spp-close:active .spp-close-arrow { text-shadow: 0 1px 0 #d46a2a, 0 2px 3px rgba(0,0,0,0.3); }
             .spp-grabber-bar { background: rgba(255,255,255,0.25); }
             .spp-rec-item { background: #2a2a2c; color: #eee; }
@@ -2969,6 +3084,7 @@
         }
         .search-page-box {
             flex: 1;
+            min-width: 0;
             display: flex;
             align-items: center;
             background: var(--gray-100);
@@ -3003,7 +3119,8 @@
             color: var(--gray-500);
         }
         .search-page-btn {
-            padding: 0 28px;
+            padding: 0 20px;
+            flex-shrink: 1;
             height: 44px;
             border: none;
             border-radius: 12px;

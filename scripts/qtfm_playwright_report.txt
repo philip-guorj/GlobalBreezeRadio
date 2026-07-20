@@ -1,0 +1,125 @@
+蜻蜓FM Playwright 请求拦截 Demo
+开始时间: 2026-07-20 23:53:44
+======================================================================
+
+启动浏览器...
+
+导航到: https://www.qtfm.cn/radios/20500149
+
+[请求] 200 https://webapi.qtfm.cn/api/pc/radio/20500149
+  响应: {
+  "album": {
+    "id": 20500149,
+    "title": "两广之声音乐台",
+    "cover": "http://pic.qtfm.cn/2022/0619/20220619063631.jpeg",
+    "description": "在两广，听两广，爱两广！将音乐融入工作、让生活充满阳光！\n无论你离家多远、身处何方，【两广之声音乐台】为你打造了一个通过音乐寄托思念、诉说情怀、见证梦想的平台，让每一位在外打拼的游子感受到家的温暖！\n来一起为生活、为梦想加油！！",
+    "cms_category_id": 5,
+    "content_type": "channel",
+    "channel_type": 1,
+    "nowplaying": {
+      "id": 15028325,
+      "duration": 7140,
+      "start_time": "22:00:00",
+      "end_time": "23:59:00",
+      "name": "都市夜眠人",
+      "title": "都市夜眠人",
+      "playbill_rid": 2643975,
+      "playbill_id": 2640922,
+      "broadcasters": []
+    },
+    "audience_count": 7272359,
+    "top_category_id": 442,
+    "top_category_title": "音乐台",
+    "top_category_play_w_rank": 1,
+    "programs_count": 0,
+    "liveshow_id": "1682172fcff347c18
+
+[请求] 404 https://rapi.qtfm.cn/channels/386
+  响应: {
+  "Error": "channel not found",
+  "ErrorCode": 102000
+}
+页面加载完成 (networkidle)
+
+页面文本长度: 1111 字符
+页面包含「节目」关键词
+  上下文: 国内外数千家网络广播，并与全国各大地方电台合作，将传统电台整合到网络电台中，为用户呈现前沿丰富的广播节目和电台内容，涵盖了有声小说、相声小品、新闻、音乐、脱口秀、历史、情感、财经、儿童、评书、健康、教育、文化、科技、电台等三十余个大分类。蜻蜓FM是多年来用户喜爱的音频应用，手机必装的应用！
+
+关于蜻
+
+未找到「节目表」按钮，尝试其他选择器...
+  找到元素: text=节目 -> 蜻蜓FM网络收音机，囊括了国内外数千家网络广播，并与全国各大地方电台合作，将传统电台整合到网络电台中，为用户呈现前沿丰富的广播节目和电台内容，涵盖了有声小说、相声小品、新闻、音乐、脱口秀、历史、情感、
+    class: seo-desc
+  找到元素: [class*="tab"] -> 昨天今天明天
+    class: tableTitle
+  找到元素: [class*="program"] -> 两广之声音乐台电台列表
+昨天今天明天
+音乐归宿感00:00 - 02:00主播：
+心里话夜里说02:00 - 04:00主播：
+星语心愿04:00 - 06:00主播：
+早点旋律06:00 - 08:
+    class: programs
+  找到元素: div:has-text("节目") -> 精选
+分类
+电台
+社区
+我的
+主播入驻
+APP下载
+HOT
+联系我们
+登录
+两广之声音乐台
+热度：16665
+播放听高清版分享下载
+介绍：在两广，听两广，爱两广！将音乐融入工作、让生活充满阳光！ 无论
+    class: None
+
+======================================================================
+发现的 API 请求:
+  https://appcommon.qtfm.cn/common/v1/sms/international_area_code
+  https://hm.baidu.com/hm.gif?hca=8F1AF35AEB5C49F9&cc=1&ck=1&cl=24-bit&ds=1280x800&vl=800&et=0&ja=0&ln=zh-cn&lo=0&rnd=1437883022&si=bbe853b61e20780bcb59a7ea2d051559&v=1.3.2&lv=1&sn=44782&r=0&ww=1280&u=https%3A%2F%2Fwww.qtfm.cn%2Fradios%2F20500149%2F&tt=%E5%B4%82%E5%B1%B1921_%E7%9B%B4%E6%92%AD%E7%94%B5%E5%8F%B0_%E5%9C%A8%E7%BA%BF%E6%94%B6%E5%90%AC_%E5%9B%9E%E5%90%AC%E8%8A%82%E7%9B%AE_%E8%9C%BB%E8%9C%93FM
+  https://ip.qtfm.cn/ip
+  https://pay.qtfm.cn/qr/https%3A%2F%2Fm.qtfm.cn%2Fdownload%2F%3Ffrom%3Ddibu
+  https://pay.qtfm.cn/qr/https%3A%2F%2Fm.qtfm.cn%2Fdownload%2F%3Frid%3D20500149&from=radios_big
+  https://pay.qtfm.cn/qr/https%3A%2F%2Fm.qtfm.cn%2Fdownload%2F%3Frid%3D20500149&from=radios_small
+  https://pic.qtfm.cn/2020/0405/20200405120329.jpeg!200
+  https://pic.qtfm.cn/2022/0619/20220619063631.jpeg!200
+  https://pic.qtfm.cn/qingting-pic/new-year-banner.png
+  https://rapi.qtfm.cn/channels/386
+  https://sp0.baidu.com/9_Q4simg2RQJ8t7jm9iCKT-xh_/s.gif?l=https://www.qtfm.cn/radios/20500149/
+  https://sss.qtfm.cn/neo/home_banner.png
+  https://sss.qtfm.cn/neo/jubao-icon.png
+  https://sss.qtfm.cn/neo/login/login.png
+  https://sss.qtfm.cn/neo/sprite.png
+  https://sss.qtfm.cn/neo/sprite@2x.png
+  https://sss.qtfm.cn/neo/wechat.jpg
+  https://sss.qtfm.cn/qingting_jubao2.png
+  https://sss.qtfm.cn/qt-web/qt-jssdk/dist/js/qt-jssdk-1.4.69.js
+  https://sss.qtfm.cn/www/icon/play-lg-pc.png
+  https://sss.qtfm.cn/www/images/download@2x.png
+  https://sss.qtfm.cn/www/images/history@2x.png
+  https://sss.qtfm.cn/www/images/locker-bg@2x.png
+  https://sss.qtfm.cn/www/images/locker-locked@2x.png
+  https://sss.qtfm.cn/www/images/next@2x.png
+  https://sss.qtfm.cn/www/images/play@2x.png
+  https://sss.qtfm.cn/www/images/playlist@2x.png
+  https://sss.qtfm.cn/www/images/prev@2x.png
+  https://sss.qtfm.cn/www/images/red-qtbg-big.png
+  https://sss.qtfm.cn/www/images/red-qtbg-small.png
+  https://sss.qtfm.cn/www/images/share@2x.png
+  https://sss.qtfm.cn/www/images/volume@2x.png
+  https://webapi.qtfm.cn/api/pc/radio/20500149
+  https://www.qtfm.cn/main.78bf84af80ebb767cea4.css
+  https://www.qtfm.cn/main.78bf84af80ebb767cea4.js
+  https://www.qtfm.cn/radios/20500149
+  https://www.qtfm.cn/radios/20500149/
+  https://www.qtfm.cn/radios/20500149/2.78bf84af80ebb767cea4.js
+  https://www.qtfm.cn/radios/20500149/3.78bf84af80ebb767cea4.js
+
+
+【结论】
+API 请求总数: 39
+JSON 响应数: 2
+
+完成时间: 2026-07-20 23:53:57

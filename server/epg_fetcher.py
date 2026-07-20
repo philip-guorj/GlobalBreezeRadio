@@ -1,0 +1,368 @@
+"""
+epg_fetcher.py — EPG 节目表获取模块
+
+从多个来源获取电台节目时间表，存入 station_schedules 表。
+
+来源：
+  - Layer AC: AzuraCast 原生 API（/api/station/{id}/schedule）
+  - Layer QT: 蜻蜓FM API（webapi.qtfm.cn）
+  - Layer BBC: BBC 节目表（已有，在 epg_adapters.py）
+"""
+import asyncio
+import json
+import logging
+import re
+import subprocess
+from datetime import datetime, timezone, timedelta
+from typing import Optional
+from urllib.parse import urlparse
+
+logger = logging.getLogger("epg_fetcher")
+
+
+# ============================================================
+# DB 工具
+# ============================================================
+
+def _upsert_schedule(station_uuid: str, programs: list, timezone_str: str,
+                     source: str, source_url: str = ""):
+    """写入/更新 station_schedules"""
+    from db_config import get_conn
+    import psycopg2
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO station_schedules
+                    (station_uuid, programs, timezone, source, source_url, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, NOW(), NOW())
+                ON CONFLICT (station_uuid) DO UPDATE SET
+                    programs = EXCLUDED.programs,
+                    timezone = COALESCE(NULLIF(EXCLUDED.timezone, ''), station_schedules.timezone),
+                    source = EXCLUDED.source,
+                    source_url = EXCLUDED.source_url,
+                    updated_at = NOW()
+            """, (station_uuid, json.dumps(programs, ensure_ascii=False),
+                  timezone_str, source, source_url))
+        conn.commit()
+        return True
+    except Exception as e:
+        logger.error(f"[epg] upsert 失败 {station_uuid}: {e}")
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+
+
+# ============================================================
+# 工具：subprocess curl 请求 JSON
+# ============================================================
+
+async def _curl_json(url: str, timeout: int = 8) -> Optional[dict | list]:
+    """异步 curl 获取 JSON 响应"""
+    proc = await asyncio.create_subprocess_exec(
+        "curl", "-s", "--max-time", str(timeout), url, "-k",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout + 2)
+        if proc.returncode == 0 and out:
+            return json.loads(out.decode())
+    except: pass
+    return None
+
+
+# ============================================================
+# Layer AC: AzuraCast 节目表
+# ============================================================
+
+async def fetch_azuracast_schedules(host_port: str, web_url: str) -> list[dict]:
+    """
+    从 AzuraCast 实例获取所有电台的节目表
+
+    返回: [{station_name, station_uuid, programs: [{start, end, title}], timezone}]
+    """
+    # 1) 获取 nowplaying 列表（包含各电台的 ID 和短码）
+    np_url = f"{web_url}/api/nowplaying"
+    np_data = await _curl_json(np_url, 10)
+    if not np_data or not isinstance(np_data, list):
+        logger.warning(f"[ac] {host_port} /api/nowplaying 无数据")
+        return []
+
+    results = []
+    for entry in np_data:
+        station_info = entry.get("station", {})
+        az_id = station_info.get("id")
+        shortcode = station_info.get("shortcode", "")
+        station_name = station_info.get("name", "")
+
+        if not az_id:
+            continue
+
+        # 2) 获取该电台的节目表
+        sched_url = f"{web_url}/api/station/{az_id}/schedule"
+        sched_data = await _curl_json(sched_url, 8)
+
+        if not sched_data or not isinstance(sched_data, list):
+            continue
+
+        # 解析节目
+        programs = []
+        detected_tz = ""
+        for item in sched_data:
+            start_ts = item.get("start_timestamp", "")
+            end_ts = item.get("end_timestamp", "")
+            title = item.get("title", "").strip()
+            if not title:
+                continue
+
+            # 提取时区
+            if start_ts and not detected_tz:
+                tz_match = re.search(r'[+-]\d{2}:\d{2}$', start_ts)
+                if tz_match:
+                    detected_tz = start_ts  # 包含时区的完整 ISO
+                else:
+                    detected_tz = "UTC"
+
+            programs.append({
+                "start": start_ts,
+                "end": end_ts,
+                "title": title,
+                "description": item.get("description", "").strip(),
+                "type": item.get("type", ""),
+            })
+
+        if programs:
+            # 排序
+            programs.sort(key=lambda p: p["start"])
+
+            # 时区推断
+            timezone_str = detected_tz if detected_tz else "UTC"
+
+            results.append({
+                "station_name": station_name,
+                "shortcode": shortcode,
+                "programs": programs,
+                "timezone": timezone_str,
+                "az_id": az_id,
+            })
+
+    logger.info(f"[ac] {host_port}: {len(results)} 个电台有节目表")
+    return results
+
+
+# ============================================================
+# Layer QT: 蜻蜓FM 节目表
+# ============================================================
+
+# 蜻蜓FM API 基础
+_QT_API_PC = "https://webapi.qtfm.cn/api/pc/radio"
+_QT_API_CHANNELS = "https://rapi.qtfm.cn/channels"
+_QT_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Referer": "https://www.qtfm.cn/",
+    "Origin": "https://www.qtfm.cn",
+}
+
+# 已知蜻蜓FM频道 ID（从之前的探索中获取）
+_QT_KNOWN_IDS: dict[str, int] = {}
+
+
+async def search_qtfm_channel(name: str) -> Optional[int]:
+    """通过频道名称搜索蜻蜓FM频道 ID"""
+    if name in _QT_KNOWN_IDS:
+        return _QT_KNOWN_IDS[name]
+
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "curl", "-s", "--max-time", "8",
+            f"{_QT_API_CHANNELS}?keyword={name}",
+            "-H", f"Referer: {_QT_HEADERS['Referer']}",
+            "-H", f"User-Agent: {_QT_HEADERS['User-Agent']}",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), 10)
+        if proc.returncode == 0 and out:
+            data = json.loads(out.decode())
+            channels = data.get("data", {}).get("list", []) if isinstance(data, dict) else []
+            if not channels and isinstance(data, list):
+                channels = data
+            if channels:
+                cid = channels[0].get("id")
+                if cid:
+                    _QT_KNOWN_IDS[name] = int(cid)
+                    return int(cid)
+    except: pass
+    return None
+
+
+async def fetch_qtfm_schedule(channel_id: int) -> Optional[dict]:
+    """
+    获取蜻蜓FM频道节目表
+
+    返回: {nowplaying: {name, start_time, end_time},
+           schedule: {1: [...], 2: [...], ...},  (1=周日...7=周六)
+           title: 频道名称}
+    """
+    url = f"{_QT_API_PC}/{channel_id}"
+    proc = await asyncio.create_subprocess_exec(
+        "curl", "-s", "--max-time", "8", url,
+        "-H", f"Referer: {_QT_HEADERS['Referer']}",
+        "-H", f"User-Agent: {_QT_HEADERS['User-Agent']}",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 10)
+        if proc.returncode == 0 and out:
+            data = json.loads(out.decode())
+            album = data.get("album", {}) or data.get("data", {}).get("album", {})
+            pList = data.get("pList", {}) or data.get("data", {}).get("pList", {})
+
+            nowplaying = album.get("nowplaying", {})
+            title = album.get("title", "")
+
+            # 转换为统一格式
+            weekly = {}
+            for day_str, programs in pList.items():
+                day_progs = []
+                for p in programs:
+                    day_progs.append({
+                        "start": p.get("start_time", ""),
+                        "end": p.get("end_time", ""),
+                        "title": p.get("title", ""),
+                        "broadcaster": p.get("broadcasters", [{}])[0].get("username", "")
+                        if p.get("broadcasters") else "",
+                    })
+                weekly[day_str] = day_progs
+
+            return {
+                "nowplaying": {
+                    "name": nowplaying.get("name", ""),
+                    "start_time": nowplaying.get("start_time", ""),
+                    "end_time": nowplaying.get("end_time", ""),
+                } if nowplaying else None,
+                "weekly_schedule": weekly,
+                "title": title,
+            }
+    except: pass
+    return None
+
+
+def _qtfm_weekly_to_programs(weekly: dict) -> list[dict]:
+    """
+    将蜻蜓FM 7天节目表转换为统一 programs 格式
+
+    输出: [{start: "HH:MM", end: "HH:MM", title, day_of_week}]
+    """
+    programs = []
+    day_map = {"1": "周日", "2": "周一", "3": "周二", "4": "周三",
+               "5": "周四", "6": "周五", "7": "周六"}
+    for day_str, day_progs in weekly.items():
+        for p in day_progs:
+            programs.append({
+                "day_of_week": int(day_str),
+                "day_label": day_map.get(day_str, f"Day{day_str}"),
+                "start": p["start"],
+                "end": p["end"],
+                "title": p["title"],
+                "broadcaster": p.get("broadcaster", ""),
+            })
+    return programs
+
+
+# ============================================================
+# 统一入口：更新某电台的 EPG
+# ============================================================
+
+async def update_station_epg(station_uuid: str, station_name: str,
+                             url_resolved: str, homepage: str,
+                             force_azuracast_host: str = "") -> bool:
+    """
+    尝试各种来源获取电台 EPG 并写入数据库
+    返回是否成功
+    """
+    programs = []
+    timezone_str = ""
+    source = ""
+    source_url = ""
+
+    # --- 尝试 AzuraCast ---
+    if force_azuracast_host:
+        # 已知 AzuraCast host，直接查 nowplaying 找到本电台的 schedule
+        pass  # 由批量更新统一处理
+
+    # 从 url 中提取 host:port 查缓存
+    host_port = _url_to_host_port(url_resolved)
+    if host_port:
+        # 检查 AzuraCast 缓存
+        cache = _load_azuracast_cache()
+        ac_info = cache.get(host_port, {})
+        if ac_info.get("web_url"):
+            web_url = ac_info["web_url"]
+            schedules = await fetch_azuracast_schedules(host_port, web_url)
+            for sched in schedules:
+                if station_name.lower() in sched["station_name"].lower() \
+                        or sched["station_name"].lower() in station_name.lower():
+                    programs = sched["programs"]
+                    timezone_str = sched["timezone"]
+                    source = "azuracast_api"
+                    source_url = f"{web_url}/api/station/{sched['az_id']}/schedule"
+                    break
+
+    # --- 尝试蜻蜓FM ---
+    if not programs:
+        # 检查是否有已知的蜻蜓ID
+        qingting_id = _find_qtfm_id(station_name, homepage)
+        if qingting_id:
+            qt_data = await fetch_qtfm_schedule(qingting_id)
+            if qt_data and qt_data.get("weekly_schedule"):
+                programs = _qtfm_weekly_to_programs(qt_data["weekly_schedule"])
+                timezone_str = "Asia/Shanghai"
+                source = "qingting_api"
+                source_url = f"{_QT_API_PC}/{qingting_id}"
+
+    # --- 写入数据库 ---
+    if programs:
+        return _upsert_schedule(station_uuid, programs, timezone_str, source, source_url)
+    return False
+
+
+# ============================================================
+# 辅助函数
+# ============================================================
+
+def _url_to_host_port(url: str) -> str:
+    """解析 URL 为 host:port"""
+    try:
+        p = urlparse(url.split(";")[0].strip())
+        port = p.port or (443 if p.scheme == "https" else 80)
+        return f"{p.hostname}:{port}"
+    except:
+        return ""
+
+
+def _load_azuracast_cache() -> dict:
+    """加载 AzuraCast 缓存文件"""
+    try:
+        with open("/home/ubuntu/azuracast_hosts_cache.json") as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+_QT_STATION_MAP: dict[str, int] = {}
+def _find_qtfm_id(station_name: str, homepage: str) -> Optional[int]:
+    """查找已知的蜻蜓FM频道 ID"""
+    # 从 homepage 检查
+    if homepage and "qtfm.cn" in homepage:
+        m = re.search(r'/radio/(\d+)', homepage)
+        if m:
+            return int(m.group(1))
+
+    # 从已知映射检查
+    name_lower = station_name.lower().strip()
+    if name_lower in _QT_STATION_MAP:
+        return _QT_STATION_MAP[name_lower]
+
+    return None

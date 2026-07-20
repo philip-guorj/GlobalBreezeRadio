@@ -14,7 +14,7 @@ import uuid
 import hashlib
 import string
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -478,6 +478,197 @@ def checkin(data: CheckIn, request: Request):
         return {"status": "ok", "id": data.station_id, "delay_ms": agg_delay, "source": "aggregated"}
     finally:
         conn.close()
+
+
+# -----------------------------------------------------------
+# AzuraCast 检测缓存
+# key: "host:port" → {"web_url": "https://..."}
+# -----------------------------------------------------------
+_AZURACAST_CACHE: dict[str, dict] = {}
+
+
+async def _try_azura_cast(url: str) -> dict | None:
+    """尝试通过 AzuraCast 原生 API 获取"正在播放"数据
+
+    策略：
+    1. 从流 URL 解析 host:port
+    2. 尝试 GET /status-json.xsl，检测 icestats.location == "AzuraCast"
+    3. 从 icestats.host 推断 Web API 地址，缓存
+    4. 用 /api/nowplaying 获取所有电台实时数据，按 listen_url 匹配
+    """
+    from urllib.parse import urlparse as _urlparse
+
+    parsed = _urlparse(url)
+    hostname = parsed.hostname or ""
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    cache_key = f"{hostname}:{port}"
+
+    # 1) 查缓存
+    cached = _AZURACAST_CACHE.get(cache_key)
+    web_url: str | None = cached.get("web_url") if cached else None
+
+    if not web_url:
+        # 2) 检测 AzuraCast
+        status_url = f"{parsed.scheme}://{hostname}:{port}/status-json.xsl"
+        try:
+            timeout = httpx.Timeout(8.0, connect=5.0)
+            async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
+                resp = await client.get(
+                    status_url,
+                    headers={"User-Agent": "BreezeRadio/4.4.32"},
+                )
+                if resp.status_code != 200:
+                    return None
+                data = resp.json()
+                icestats = data.get("icestats") or {}
+
+                # 检测 AzuraCast: icestats.location == "AzuraCast"
+                location = (icestats.get("location") or "").strip()
+                if location.lower() != "azuracast":
+                    return None
+
+                # 推断 Web API URL
+                # icestats.host 是域名（无端口），用于构建 Web API 地址
+                api_host = icestats.get("host", "").strip() or hostname
+                web_url = f"{parsed.scheme}://{api_host}"
+                _AZURACAST_CACHE[cache_key] = {"web_url": web_url}
+        except Exception:
+            return None
+
+    if not web_url:
+        return None
+
+    # 3) 取 all-stations nowplaying 数据
+    try:
+        timeout = httpx.Timeout(8.0, connect=5.0)
+        async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
+            resp = await client.get(
+                f"{web_url}/api/nowplaying",
+                headers={"User-Agent": "BreezeRadio/4.4.32"},
+            )
+            if resp.status_code != 200:
+                return None
+            stations_list = resp.json()
+
+            # 4) 按 listen_url 匹配（更可靠，mount 可能缺失）
+            for st in stations_list:
+                listen_url = (st.get("station") or {}).get("listen_url", "") or ""
+                if listen_url.rstrip("/") == url.rstrip("/"):
+                    np_data = st.get("now_playing") or {}
+                    song = np_data.get("song") or {}
+                    title = song.get("title", "") or ""
+                    artist = song.get("artist", "") or ""
+                    if title:
+                        if artist:
+                            return {
+                                "title": f"{artist} - {title}",
+                                "artist": artist,
+                                "song": title,
+                                "source": "azuracast",
+                            }
+                        return {"title": title, "source": "azuracast"}
+    except Exception:
+        return None
+
+    return None
+
+
+@app.get("/api/v1/stream-now")
+async def get_stream_now(
+    url: str = Query(..., description="Stream URL to fetch ICY metadata from"),
+    station: str = Query("", description="Station name for adapter fallback (e.g. BBC World Service)")
+):
+    """从电台流地址获取 "正在播放" 信息
+
+    策略：
+    1. ICY 元数据（Shoutcast/Icecast）
+    2. AzuraCast 原生 API
+    3. Station Adapter（已知大台如 BBC）
+    """
+    import asyncio
+    import re as re_meta
+
+    # Layer 1: ICY 元数据
+    icy_result = await _try_icy_metadata(url)
+    if icy_result and icy_result.get("title"):
+        return icy_result
+
+    # Layer 1.5: AzuraCast 原生 API
+    azura_result = await _try_azura_cast(url)
+    if azura_result and azura_result.get("title"):
+        return azura_result
+
+    # Layer 2: Station Adapter
+    if station:
+        try:
+            from server.epg_adapters import get_now_playing
+            adapter_result = await get_now_playing(url, station)
+            if adapter_result and adapter_result.get("title"):
+                return adapter_result
+        except Exception as e:
+            logger.warning(f"[stream-now] adapter error: {e}")
+
+    # 都没有 → 返回 ICY 结果（至少包含 source 提示）
+    return icy_result or {"title": None, "source": "none"}
+
+
+async def _try_icy_metadata(url: str) -> dict:
+    """尝试从 ICY 流获取元数据"""
+    import re as re_meta
+
+    try:
+        headers = {"Icy-MetaData": "1", "User-Agent": "BreezeRadio/4.4.32"}
+        timeout = httpx.Timeout(10.0, connect=5.0, read=8.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            # 先 HEAD 检测是否为 ICY 流（不消耗数据）
+            head_resp = await client.head(url, headers=headers)
+            icy_interval_str = head_resp.headers.get("icy-metaint") or head_resp.headers.get("Icy-MetaInt") or ""
+            ct = head_resp.headers.get("content-type", "")
+
+            # 非 ICY 流
+            if not icy_interval_str or not icy_interval_str.isdigit() or int(icy_interval_str) <= 0:
+                return {"title": None, "source": "not_icy", "content_type": ct}
+
+            # ICY 流 → 短连接抓取第一个元数据块
+            interval = int(icy_interval_str)
+            raw = b""
+            try:
+                async with client.stream("GET", url, headers=headers) as stream_resp:
+                    async for chunk in stream_resp.aiter_bytes():
+                        raw += chunk
+                        need = interval + 4096
+                        if len(raw) >= need:
+                            break
+            except Exception:
+                return {"title": None, "source": "read_error", "content_type": ct}
+
+            if len(raw) <= interval:
+                return {"title": None, "source": "no_metadata"}
+
+            meta_len_byte = raw[interval:interval + 1]
+            if not meta_len_byte or meta_len_byte[0] == 0:
+                return {"title": None, "source": "empty_metadata"}
+
+            meta_len = meta_len_byte[0] * 16
+            meta_start = interval + 1
+            meta_end = meta_start + meta_len
+            if len(raw) < meta_end:
+                return {"title": None, "source": "truncated"}
+
+            meta_raw = raw[meta_start:meta_end]
+            match = re_meta.search(rb"StreamTitle='([^']*)'", meta_raw)
+            if match:
+                raw_title = match.group(1).decode("utf-8", errors="replace").strip()
+                if raw_title:
+                    parts = raw_title.split(" - ", 1)
+                    if len(parts) == 2:
+                        return {"title": raw_title, "artist": parts[0].strip(), "song": parts[1].strip(), "source": "icy"}
+                    return {"title": raw_title, "source": "icy"}
+            return {"title": None, "source": "no_streamtitle"}
+    except httpx.TimeoutException:
+        return {"title": None, "error": "timeout", "source": None}
+    except Exception as e:
+        return {"title": None, "error": str(e), "source": None}
 
 
 # ============================================================
@@ -1838,6 +2029,147 @@ def get_station_schedule(station_uuid: str):
     except Exception as e:
         logger.error(f"[schedule] 获取节目表失败: {e}")
         raise HTTPException(500, "获取节目表失败")
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/station/{station_uuid}/epg-now")
+def get_station_epg_now(station_uuid: str):
+    """
+    获取电台当前正在播出的节目和未来1小时的节目
+    用于迷你播放条和浮动播放页展示
+    """
+    conn = get_conn()
+    try:
+        # 1) 查询 EPG 数据
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT programs, timezone, source, updated_at FROM station_schedules WHERE station_uuid = %s",
+                (station_uuid,)
+            )
+            row = cur.fetchone()
+
+        if not row or not row["programs"]:
+            return {"current": None, "upcoming": [], "source": "none", "has_epg": False}
+
+        programs = row["programs"]
+        tz_str = row.get("timezone", "UTC")
+        source = row.get("source", "")
+
+        # 2) 确定当前时间（根据数据来源的时区格式）
+        # AzuraCast 返回 ISO 时间戳，蜻蜓FM 返回每日循环节目
+        now = datetime.now(timezone.utc)
+
+        # 尝试解析 timezone 为 pytz 时区
+        try:
+            import pytz
+            if tz_str and tz_str != "UTC":
+                tz = pytz.timezone(tz_str)
+                now_local = datetime.now(tz)
+            else:
+                now_local = now
+        except:
+            now_local = now
+
+        current_program = None
+        upcoming_programs = []
+        now_hour_later = now_local.timestamp() + 3600
+
+        # 3) 检查 AzuraCast 格式（含 ISO 时间戳）
+        first_prog = programs[0] if programs else {}
+        if "start" in first_prog and first_prog["start"] and ("T" in str(first_prog["start"]) or ":" in str(first_prog["start"])):
+            try:
+                # 尝试解析时间戳（ISO 8601 或 HH:MM）
+                def parse_ts(ts_str: str) -> float | None:
+                    if not ts_str:
+                        return None
+                    ts_str = str(ts_str)
+                    if "T" in ts_str:
+                        dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+                        return dt.timestamp()
+                    elif ":" in ts_str and len(ts_str) <= 5:
+                        parts = ts_str.split(":")
+                        h, m = int(parts[0]), int(parts[1])
+                        base = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+                        target = base.replace(hour=h, minute=m)
+                        return target.timestamp()
+                    return None
+
+                now_ts = now_local.timestamp()
+
+                for p in programs:
+                    start = p.get("start", "")
+                    end = p.get("end", "")
+
+                    # 对蜻蜓FM每日循环格式，按今天日期补全
+                    if start and ":" in start and len(start) <= 5:
+                        base = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+                        parts = start.split(":")
+                        h, m = int(parts[0]), int(parts[1])
+                        start_dt = base.replace(hour=h, minute=m)
+                        start_ts = start_dt.timestamp()
+
+                        if end and ":" in end and len(end) <= 5:
+                            parts = end.split(":")
+                            h, m = int(parts[0]), int(parts[1])
+                            end_dt = base.replace(hour=h, minute=m)
+                            if end_dt <= start_dt:
+                                end_dt += timedelta(days=1)
+                            end_ts = end_dt.timestamp()
+                        else:
+                            end_ts = start_ts + 3600  # 默认1小时
+                    else:
+                        start_ts = parse_ts(start)
+                        end_ts = parse_ts(end) if end else None
+
+                    if start_ts is None:
+                        continue
+
+                    item = {
+                        "title": p.get("title", ""),
+                        "description": p.get("description", ""),
+                        "start": start,
+                        "end": end,
+                        "start_ts": int(start_ts),
+                        "end_ts": int(end_ts) if end_ts else 0,
+                        "type": p.get("type", ""),
+                        "broadcaster": p.get("broadcaster", ""),
+                    }
+
+                    # 当前节目
+                    if start_ts <= now_ts and (end_ts is None or end_ts > now_ts):
+                        current_program = item
+                    # 未来1小时
+                    elif start_ts > now_ts and start_ts <= now_hour_later:
+                        upcoming_programs.append(item)
+
+                upcoming_programs.sort(key=lambda x: x["start_ts"])
+
+            except Exception as e:
+                logger.warning(f"[epg-now] 时间解析失败: {e}")
+
+        # 4) 兜底：直接返回 programs 中的第一条作为 "now"
+        if not current_program and programs:
+            p = programs[0]
+            current_program = {
+                "title": p.get("title") or p.get("program") or p.get("name", ""),
+                "description": p.get("description", ""),
+                "start": p.get("time") or p.get("start", ""),
+                "end": p.get("end", ""),
+            }
+
+        return {
+            "current": current_program,
+            "upcoming": upcoming_programs[:6],  # 最多6个
+            "timezone": tz_str,
+            "source": source,
+            "has_epg": True,
+            "updated_at": row["updated_at"].isoformat() if row.get("updated_at") else None,
+        }
+
+    except Exception as e:
+        logger.error(f"[epg-now] 错误: {e}")
+        return {"current": None, "upcoming": [], "source": "error", "has_epg": False}
     finally:
         conn.close()
 

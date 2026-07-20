@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="4.4.32">
-    <meta name="app-version-code" content="457">
+    <meta name="version" content="4.5.0">
+    <meta name="app-version-code" content="465">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -104,30 +104,31 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=4.4.32"></script>
-    <script defer src="stations_top.js?v=4.4.32"></script>
-    <script defer src="proxy-config.js?v=4.4.32"></script>
-    <script defer src="stream-router.js?v=4.4.32"></script>
-    <script defer src="event-bus.js?v=4.4.32"></script>
-    <script defer src="server-status.js?v=4.4.32"></script>
-    <script defer src="i18n-manager.js?v=4.4.32"></script>
-    <script defer src="api-manager.js?v=4.4.32"></script>
-    <script defer src="audio-context.js?v=4.4.32"></script>
-    <script defer src="visualization.js?v=4.4.32"></script>
-    <script defer src="volume-stabilizer.js?v=4.4.32"></script>
-    <script defer src="station-hls.js?v=4.4.32"></script>
-    <script defer src="station-manager.js?v=4.4.32"></script>
-    <script defer src="station-renderer.js?v=4.4.32"></script>
-    <script defer src="station-search.js?v=4.4.32"></script>
-    <script defer src="station-favorites.js?v=4.4.32"></script>
-    <script defer src="cache-system.js?v=4.4.32"></script>
-    <script defer src="ui-manager.js?v=4.4.32"></script>
-    <script defer src="settings.js?v=4.4.32"></script>
-    <script defer src="user-auth.js?v=4.4.32"></script>
-    <script defer src="gesture-handler.js?v=4.4.32"></script>
-    <script defer src="page-router.js?v=4.4.32"></script>
-    <script defer src="recording-manager.js?v=4.4.32"></script>
-    <script defer src="export-data.js?v=4.4.32"></script>
+    <script defer src="stations_data.js?v=4.5.0"></script>
+    <script defer src="stations_top.js?v=4.5.0"></script>
+    <script defer src="proxy-config.js?v=4.5.0"></script>
+    <script defer src="stream-router.js?v=4.5.0"></script>
+    <script defer src="event-bus.js?v=4.5.0"></script>
+    <script defer src="server-status.js?v=4.5.0"></script>
+    <script defer src="i18n-manager.js?v=4.5.0"></script>
+    <script defer src="api-manager.js?v=4.5.0"></script>
+    <script defer src="audio-context.js?v=4.5.0"></script>
+    <script defer src="visualization.js?v=4.5.0"></script>
+    <script defer src="volume-stabilizer.js?v=4.5.0"></script>
+    <script defer src="station-hls.js?v=4.5.0"></script>
+    <script defer src="station-manager.js?v=4.5.0"></script>
+    <script defer src="station-renderer.js?v=4.5.0"></script>
+    <script defer src="station-search.js?v=4.5.0"></script>
+    <script defer src="station-favorites.js?v=4.5.0"></script>
+    <script defer src="cache-system.js?v=4.5.0"></script>
+    <script defer src="ui-manager.js?v=4.5.0"></script>
+    <script defer src="settings.js?v=4.5.0"></script>
+    <script defer src="user-auth.js?v=4.5.0"></script>
+    <script defer src="gesture-handler.js?v=4.5.0"></script>
+    <script defer src="page-router.js?v=4.5.0"></script>
+    <script defer src="recording-manager.js?v=4.5.0"></script>
+    <script defer src="epg-now.js?v=4.5.0"></script>
+    <script defer src="export-data.js?v=4.5.0"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -169,7 +170,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=4.4.32">
+    <link rel="stylesheet" href="styles.css?v=4.5.0">
 </head>
 <body>
 
@@ -196,6 +197,7 @@
                 <div id="sppMini" class="spp-mini" aria-hidden="false">
                     <img class="spp-mini-logo" id="sppMiniLogo" src="app-icon.png" alt="">
                     <div class="spp-mini-marquee"><span class="spp-mini-text" id="sppMiniText">寰宇听风，畅听世界</span></div>
+                    <span class="spp-mini-now hidden" id="sppMiniNow"></span>
                     <button class="spp-mini-playbtn" id="sppMiniPlayBtn" title="播放/暂停">▶</button>
                     <button class="spp-mini-favbtn" id="sppMiniFavBtn" title="收藏">☆</button>
                     <span class="spp-mini-expand">▾</span>
@@ -402,6 +404,25 @@
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
             });
+
+            // 底部主页按钮双击回顶（用计时器模拟，兼容移动端 WebView）
+            (function() {
+                var _homeTapCount = 0, _homeTapTimer = null;
+                document.getElementById('navHome').addEventListener('click', function(e) {
+                    _homeTapCount++;
+                    if (_homeTapCount === 2) {
+                        clearTimeout(_homeTapTimer);
+                        _homeTapCount = 0;
+                        e.stopPropagation();
+                        // 确保无论哪个滚动容器都回到顶部
+                        try { window.scrollTo(0, 0); } catch(e) {}
+                        try { document.documentElement.scrollTop = 0; } catch(e) {}
+                        try { document.body.scrollTop = 0; } catch(e) {}
+                    } else {
+                        _homeTapTimer = setTimeout(function() { _homeTapCount = 0; }, 300);
+                    }
+                });
+            })();
             
             loadInvalidStations();
             loadFavorites();
@@ -996,7 +1017,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260719w', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260721e', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -1154,6 +1175,20 @@
                     <div class="spp-loc" id="sppLoc">—</div>
                 </div>
                 <button class="spp-close" id="sppClose" aria-label="收起"><span class="spp-close-arrow">▴</span></button>
+            </div>
+            <!-- 📻 正在播放（EPG Now Playing） -->
+            <div class="spp-now-playing spp-now-empty" id="sppNowPlaying">
+                <div class="spp-now-header">
+                    <span class="spp-now-icon">📻</span>
+                    <span class="spp-now-label" id="sppNowLabel">正在播放</span>
+                </div>
+                <div class="spp-now-text" id="sppNowPlayingText"></div>
+                <div class="spp-now-meta" id="sppNowPlayingMeta"></div>
+            </div>
+            <!-- 📅 即将播出（EPG Upcoming） -->
+            <div class="spp-upcoming hidden" id="sppUpcoming">
+                <div class="spp-section-label">接下来</div>
+                <div class="spp-upcoming-list" id="sppUpcomingList"></div>
             </div>
             <div class="spp-actions">
                 <button class="spp-action" id="sppFavBtn"><span class="spp-action-icon spp-fav-icon">☆</span><span class="spp-action-label" id="sppFavLabel">收藏</span></button>

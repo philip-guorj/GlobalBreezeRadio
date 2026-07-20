@@ -1,0 +1,212 @@
+蜻蜓FM API 探测 Demo v3
+开始时间: 2026-07-20 23:52:59
+
+======================================================================
+  1. 获取全部频道列表
+======================================================================
+  第 1 页: 50 个频道
+  第 2 页: 50 个频道
+  第 3 页: 50 个频道
+  第 4 页: 50 个频道
+  第 5 页: 50 个频道
+  第 6 页: 50 个频道
+  第 7 页: 50 个频道
+  第 8 页: 50 个频道
+  第 9 页: 50 个频道
+  第 10 页: 50 个频道
+  第 11 页: 50 个频道
+  第 12 页: 50 个频道
+  第 13 页: 50 个频道
+  第 14 页: 50 个频道
+  第 15 页: 50 个频道
+  第 16 页: 50 个频道
+  第 17 页: 50 个频道
+  第 18 页: 50 个频道
+  第 19 页: 50 个频道
+  第 20 页: 50 个频道
+  第 21 页: 50 个频道
+  第 22 页: 50 个频道
+  第 23 页: 5 个频道
+
+总共获取 1105 个频道
+  [20500149] 两广之声音乐台 -> 都市夜眠人 [22:00:00-23:59:00]
+  [4804] 怀集音乐之声 -> 来自波波的声音 [22:00:00-23:59:00]
+  [1644] 河北新闻广播 -> 越听越经典 [23:00:00-23:59:00]
+  [339] 北京新闻广播 -> 新闻2026（重播） [23:00:00-23:59:00]
+  [1259] 广东珠江经济电台 -> 品质生活堂 [23:30:00-23:59:00]
+  [1649] 河北音乐广播 -> 星光慢摇吧 [22:00:00-23:59:00]
+  [4847] 投资传媒（股市广播） -> 乐享生活 [22:00:00-23:59:00]
+  [4944] 江苏新闻广播 -> 广告专题 [22:00:00-23:59:00]
+  [270] 上海新闻广播 -> 市民与社会（重播） [23:00:00-23:59:00]
+  [4915] 清晨音乐台 -> 晚安城市 [23:00:00-23:59:00]
+
+======================================================================
+  2. 探索 /capi/ 端点
+======================================================================
+使用第一个频道 ID: 20500149 (两广之声音乐台)
+playbill_id=2640922, playbill_rid=2643975
+
+[ ] https://rapi.qtfm.cn/capi/channel/20500149
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/channel/20500149?user_id=0
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/channel/20500149?user_id=20500149
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/playbill/20500149
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/playbill/20500149?user_id=0
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/program/20500149
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/schedule/20500149
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/schedule/20500149?user_id=0
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/playbill/2640922
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/playbill/2640922?user_id=0
+    HTTP 404: 404 page not found
+
+[ ] https://rapi.qtfm.cn/capi/playbill/2640922?date=2026-07-20
+    HTTP 404: 404 page not found
+
+======================================================================
+  3. 探索 playbill 节目表端点
+======================================================================
+找到 1354 个 playbill 引用:
+  playbill_rid/id: 2547721
+  playbill_rid/id: 2220044
+  playbill_rid/id: 2867214
+  playbill_rid/id: 2474009
+  playbill_rid/id: 73754
+  playbill_rid/id: 2998304
+  playbill_rid/id: 2383909
+  playbill_rid/id: 1663015
+  playbill_rid/id: 860201
+  playbill_rid/id: 3096624
+
+======================================================================
+  4. 分析 nowplaying playbill 数据
+======================================================================
+有 playbill 数据的频道: 994 / 1105
+
+  [20500149] 两广之声音乐台
+    nowplaying: 都市夜眠人 (22:00:00-23:59:00)
+    playbill_id: 2640922, playbill_rid: 2643975
+
+  [4804] 怀集音乐之声
+    nowplaying: 来自波波的声音 (22:00:00-23:59:00)
+    playbill_id: 101508, playbill_rid: 3165814
+
+  [1644] 河北新闻广播
+    nowplaying: 越听越经典 (23:00:00-23:59:00)
+    playbill_id: 1182019, playbill_rid: 1182019
+
+  [339] 北京新闻广播
+    nowplaying: 新闻2026（重播） (23:00:00-23:59:00)
+    playbill_id: 3183178, playbill_rid: 3183178
+
+  [1259] 广东珠江经济电台
+    nowplaying: 品质生活堂 (23:30:00-23:59:00)
+    playbill_id: 782537, playbill_rid: 3188707
+
+[404] https://rapi.qtfm.cn/playbill/2640922
+
+[404] https://rapi.qtfm.cn/playbill/2640922/2643975
+
+[404] https://rapi.qtfm.cn/playbill?pid=2640922
+
+[404] https://rapi.qtfm.cn/playbill/2640922?date=2026-07-20
+
+[404] https://rapi.qtfm.cn/v3/playbill/2640922
+
+[404] https://rapi.qtfm.cn/v3/playbill/2640922?date=2026-07-20
+
+[404] https://rapi.qtfm.cn/capi/playbill_date?channel_id=2643975&date=2026-07-20
+
+[404] https://rapi.qtfm.cn/capi/playbill_week?channel_id=2643975
+
+[404] https://rapi.qtfm.cn/capi/playbill_list?channel_id=2643975
+
+======================================================================
+  5. 深入 JS bundle 提取路由
+======================================================================
+下载 JS bundle 进行深度分析...
+JS bundle: 1859396 字符
+
+节目/频道相关路径 (4 个):
+  /capi/channel/{0}?user_id={1}
+  /radiopage/407/1
+  /search/channel_ondemand/
+  /search/program_ondemand/
+
+API 调用模式 (22 个):
+  capi.album_recom_list
+  capi.categories_data_545
+  capi.categories_data_v2
+  capi.channel_info
+  capi.hot_keyword
+  capi.podcaster
+  capi.program_info
+  capi.program_list
+  capi.program_list_by_pid
+  favchannels
+  meta.program_data
+  rapi.radio_banner
+  rapi.radio_categories
+  rapi.radio_channel
+  rapi.radio_channel_by_region
+  rapi.radio_playing
+  rapi.radio_replay
+  searchapi.search_keyword
+  user.channel
+  webapi.channel_attrs
+  webapi.radios_by_cid
+  wsq.program_comments
+
+======================================================================
+  6. 尝试单频道详情
+======================================================================
+
+[OK] https://rapi.qtfm.cn/channels/20500149 -> 200, 903 字符
+    {
+  "Success": "ok",
+  "Data": {
+    "id": 20500149,
+    "title": "两广之声音乐台",
+    "cover": "http://pic.qtfm.cn/2022/0619/20220619063631.jpeg",
+    "description": "在两广，听两广，爱两广！将音乐融入工作、让生活充满阳光！\n无论你离家多远、身处何方，【两广之声音乐台】为你打造了一个通过音乐寄托思念、诉说情怀、见证梦想的平台，让每一位在外打拼的游子感受到家的温暖！\n来一起为生活、为梦想加油！！",
+    "cms_category_id": 5,
+    "content_type": "channel",
+    "channel_type": 1,
+    "nowplaying": {
+      "id": 15028325,
+      "duration": 7140,
+      "start_time": "22:00:00",
+      "end_time": "23:59:00",
+      "name
+
+======================================================================
+  最终总结
+======================================================================
+发现的关键 API:
+  1. rapi.qtfm.cn/channels  -> 频道列表（含 nowplaying 当前节目）
+  2. playbill_id / playbill_rid  -> 节目表ID
+
+当前结论:
+  - rapi.qtfm.cn/channels 返回完整频道列表，含当前节目的名称和时间
+  - 频道 ID 已从旧版数字(如386)变为 content_id(如20500149)
+  - 总频道数: 1105
+  - 但完整周节目表(playbill/schedule)的 API 端点仍需进一步寻找
+  - 可能方案: 用 Playwright 渲染页面后拦截网络请求抓取真实 API 调用
+
+测试时间: 2026-07-20 23:53:23
