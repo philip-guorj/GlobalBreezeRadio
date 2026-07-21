@@ -617,13 +617,24 @@ async def _try_icy_metadata(url: str) -> dict:
     import re as re_meta
 
     try:
-        headers = {"Icy-MetaData": "1", "User-Agent": "BreezeRadio/4.4.32"}
+        headers = {"Icy-MetaData": "1", "User-Agent": "BreezeRadio/4.5.6"}
         timeout = httpx.Timeout(10.0, connect=5.0, read=8.0)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-            # 先 HEAD 检测是否为 ICY 流（不消耗数据）
+            # 先 HEAD 检测（快速，不消耗数据）
             head_resp = await client.head(url, headers=headers)
             icy_interval_str = head_resp.headers.get("icy-metaint") or head_resp.headers.get("Icy-MetaInt") or ""
             ct = head_resp.headers.get("content-type", "")
+
+            # 部分 ICY 服务器不响应 HEAD → 改用 GET+Range 重试
+            if not icy_interval_str or not icy_interval_str.isdigit() or int(icy_interval_str) <= 0:
+                try:
+                    range_headers = {"Range": "bytes=0-65536"}
+                    range_headers.update(headers)
+                    get_resp = await client.get(url, headers=range_headers)
+                    icy_interval_str = get_resp.headers.get("icy-metaint") or get_resp.headers.get("Icy-MetaInt") or ""
+                    ct = get_resp.headers.get("content-type", "")
+                except Exception:
+                    pass
 
             # 非 ICY 流
             if not icy_interval_str or not icy_interval_str.isdigit() or int(icy_interval_str) <= 0:
@@ -1296,6 +1307,7 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20)):
 def list_stations(
     request: Request,
     country: Optional[str] = Query(None, description="国家代码，如 CN, JP"),
+    state: Optional[str] = Query(None, description="州/省，如 California, 广东"),
     language: Optional[str] = Query(None, description="语言，如 chinese, english"),
     tag: Optional[str] = Query(None, description="标签关键词"),
     keyword: Optional[str] = Query(None, description="名称关键词搜索"),
@@ -1318,6 +1330,9 @@ def list_stations(
     if country:
         conditions.append("countrycode = %s")
         params.append(country.upper())
+    if state:
+        conditions.append("state ILIKE %s")
+        params.append(f"%{state}%")
     if language:
         conditions.append("language = %s")
         params.append(language.lower())
@@ -1447,6 +1462,114 @@ def list_stations(
                 LIMIT %s OFFSET %s
             """
             cur.execute(query_sql, params + [limit, offset])
+            rows = cur.fetchall()
+
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "count": len(rows),
+            "data": [dict(r) for r in rows],
+        }
+    finally:
+        conn.close()
+
+
+# ============================================================
+# 探索页 API — 国家列表、省份列表、筛选搜索
+# ============================================================
+
+@app.get("/api/v1/countries")
+def list_countries():
+    """返回有活跃电台的国家列表（含电台数）"""
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT countrycode, country, count(*) as total
+                FROM stations WHERE is_active = true
+                GROUP BY countrycode, country
+                ORDER BY count(*) DESC
+            """)
+            rows = cur.fetchall()
+        return {"data": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/states")
+def list_states(country: str = Query(..., description="国家代码，如 CN, US")):
+    """返回指定国家的州/省列表（含电台数）"""
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT state, count(*) as total
+                FROM stations
+                WHERE countrycode = %s AND is_active = true AND state IS NOT NULL AND state != ''
+                GROUP BY state
+                ORDER BY count(*) DESC
+            """, (country.upper(),))
+            rows = cur.fetchall()
+        return {"data": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/explore")
+def explore_stations(
+    country: Optional[str] = Query(None, description="国家代码"),
+    state: Optional[str] = Query(None, description="州/省"),
+    category: Optional[str] = Query(None, description="分类: news/music/other/unknown"),
+    keyword: Optional[str] = Query(None, description="关键词"),
+    limit: int = Query(30, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """探索页筛选搜索 — 支持分类+地区+关键词 组合查询"""
+    conditions = ["is_active = true"]
+    params = []
+
+    if country:
+        conditions.append("countrycode = %s")
+        params.append(country.upper())
+    if state:
+        conditions.append("state ILIKE %s")
+        params.append(f"%{state}%")
+    if keyword:
+        conditions.append("(name ILIKE %s OR COALESCE(tags,'') ILIKE %s)")
+        k = f"%{keyword}%"
+        params.extend([k, k])
+    if category:
+        if category == "news":
+            conditions.append("(COALESCE(tags,'') ILIKE '%news%' OR COALESCE(tags,'') ILIKE '%talk%' OR COALESCE(tags,'') ILIKE '%information%' OR COALESCE(tags,'') ILIKE '%current%')")
+        elif category == "music":
+            conditions.append("(COALESCE(tags,'') ILIKE '%music%' OR COALESCE(tags,'') ILIKE '%pop%' OR COALESCE(tags,'') ILIKE '%rock%' OR COALESCE(tags,'') ILIKE '%jazz%' OR COALESCE(tags,'') ILIKE '%classical%' OR COALESCE(tags,'') ILIKE '%classic%' OR COALESCE(tags,'') ILIKE '%oldies%')")
+        elif category == "other":
+            conditions.append("""
+                COALESCE(tags,'') != ''
+                AND NOT (COALESCE(tags,'') ILIKE '%news%' OR COALESCE(tags,'') ILIKE '%talk%' OR COALESCE(tags,'') ILIKE '%information%' OR COALESCE(tags,'') ILIKE '%current%')
+                AND NOT (COALESCE(tags,'') ILIKE '%music%' OR COALESCE(tags,'') ILIKE '%pop%' OR COALESCE(tags,'') ILIKE '%rock%' OR COALESCE(tags,'') ILIKE '%jazz%' OR COALESCE(tags,'') ILIKE '%classical%' OR COALESCE(tags,'') ILIKE '%classic%' OR COALESCE(tags,'') ILIKE '%oldies%')
+            """)
+        elif category == "unknown":
+            conditions.append("(COALESCE(tags,'') = '')")
+
+    where = "WHERE " + " AND ".join(conditions)
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(f"SELECT count(*) as total FROM stations {where}", params)
+            total = cur.fetchone()["total"]
+
+            cur.execute(f"""
+                SELECT id, station_uuid, name, url, url_resolved, favicon,
+                       country, countrycode, state, language, languagecodes,
+                       tags, codec, bitrate, delay_ms, clickcount,
+                       lastcheckok, lastchecktime
+                FROM stations {where}
+                ORDER BY clickcount DESC NULLS LAST
+                LIMIT %s OFFSET %s
+            """, params + [limit, offset])
             rows = cur.fetchall()
 
         return {
@@ -2057,18 +2180,27 @@ def get_station_epg_now(station_uuid: str):
         source = row.get("source", "")
 
         # 2) 确定当前时间（根据数据来源的时区格式）
-        # AzuraCast 返回 ISO 时间戳，蜻蜓FM 返回每日循环节目
         now = datetime.now(timezone.utc)
 
-        # 尝试解析 timezone 为 pytz 时区
-        try:
-            import pytz
-            if tz_str and tz_str != "UTC":
+        # 解析时区：支持 pytz 名称、UTC 偏移字符串（"+00:00"）或 UTC
+        if tz_str and tz_str != "UTC":
+            try:
+                import pytz
                 tz = pytz.timezone(tz_str)
                 now_local = datetime.now(tz)
-            else:
-                now_local = now
-        except:
+            except Exception:
+                # 尝试解析 UTC 偏移（如 "+08:00"）
+                if re.match(r'[+-]\d{2}:\d{2}$', tz_str):
+                    try:
+                        sign = 1 if tz_str[0] == "+" else -1
+                        h, m = int(tz_str[1:3]), int(tz_str[4:6])
+                        offset = timezone(timedelta(hours=sign * h, minutes=sign * m))
+                        now_local = datetime.now(offset)
+                    except Exception:
+                        now_local = now
+                else:
+                    now_local = now
+        else:
             now_local = now
 
         current_program = None
@@ -2077,17 +2209,22 @@ def get_station_epg_now(station_uuid: str):
 
         # 3) 检查 AzuraCast 格式（含 ISO 时间戳）
         first_prog = programs[0] if programs else {}
-        if "start" in first_prog and first_prog["start"] and ("T" in str(first_prog["start"]) or ":" in str(first_prog["start"])):
+        if "start" in first_prog and first_prog["start"]:
             try:
-                # 尝试解析时间戳（ISO 8601 或 HH:MM）
+                # 尝试解析时间戳（ISO 8601, Unix 秒, 或 HH:MM）
                 def parse_ts(ts_str: str) -> float | None:
                     if not ts_str:
                         return None
                     ts_str = str(ts_str)
+                    # Unix 整数时间戳
+                    if ts_str.isdigit() and len(ts_str) >= 10:
+                        return float(ts_str)
+                    # ISO 8601
                     if "T" in ts_str:
                         dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
                         return dt.timestamp()
-                    elif ":" in ts_str and len(ts_str) <= 5:
+                    # HH:MM 格式
+                    if ":" in ts_str and len(ts_str) <= 5:
                         parts = ts_str.split(":")
                         h, m = int(parts[0]), int(parts[1])
                         base = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -2097,6 +2234,8 @@ def get_station_epg_now(station_uuid: str):
 
                 now_ts = now_local.timestamp()
 
+                # 第一期：解析所有节目时间戳
+                parsed = []
                 for p in programs:
                     start = p.get("start", "")
                     end = p.get("end", "")
@@ -2125,25 +2264,40 @@ def get_station_epg_now(station_uuid: str):
                     if start_ts is None:
                         continue
 
-                    item = {
+                    parsed.append({
                         "title": p.get("title", ""),
                         "description": p.get("description", ""),
                         "start": start,
                         "end": end,
                         "start_ts": int(start_ts),
-                        "end_ts": int(end_ts) if end_ts else 0,
+                        "end_ts": int(end_ts) if end_ts else int(start_ts),
                         "type": p.get("type", ""),
                         "broadcaster": p.get("broadcaster", ""),
-                    }
+                    })
 
-                    # 当前节目
-                    if start_ts <= now_ts and (end_ts is None or end_ts > now_ts):
-                        current_program = item
-                    # 未来1小时
-                    elif start_ts > now_ts and start_ts <= now_hour_later:
+                # 对节目按开始时间排序
+                parsed.sort(key=lambda x: x["start_ts"])
+
+                # 查找当前节目：开始时间 <= now 且（结束时间 > now 或是最晚开始的节目）
+                for item in reversed(parsed):
+                    if item["start_ts"] <= now_ts:
+                        if item["end_ts"] > now_ts:
+                            current_program = item
+                        elif not current_program:
+                            current_program = item  # 最接近过去的节目
+                    else:
+                        break
+
+                # 未来节目：全部（浮动播放器显示剩余时间）
+                for item in parsed:
+                    if item["start_ts"] > now_ts and item["start_ts"] <= now_hour_later:
                         upcoming_programs.append(item)
-
-                upcoming_programs.sort(key=lambda x: x["start_ts"])
+                # 如果未来1小时不足, 补充下一个节目
+                if not upcoming_programs:
+                    for item in parsed:
+                        if item["start_ts"] > now_ts:
+                            upcoming_programs.append(item)
+                            break
 
             except Exception as e:
                 logger.warning(f"[epg-now] 时间解析失败: {e}")

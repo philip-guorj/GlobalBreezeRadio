@@ -15,7 +15,7 @@ let edgeSwipeInProgress = false;
 let _lastBackPressTime = 0;  // 上次按返回的时间戳（双击退出用）
 
 // ============ 分类标签滑动切换 ============
-const CATEGORY_ORDER = ['recommend', 'favorites', 'news', 'music', 'others', 'discover'];
+const CATEGORY_ORDER = ['recommend', 'favorites', 'news', 'music', 'explore'];
 const SWIPE_THRESHOLD = 40; // 最小滑动距离（px）
 
 // ============ 下拉刷新状态 ============

@@ -58,23 +58,79 @@ def _upsert_schedule(station_uuid: str, programs: list, timezone_str: str,
 # 工具：subprocess curl 请求 JSON
 # ============================================================
 
-async def _curl_json(url: str, timeout: int = 8) -> Optional[dict | list]:
-    """异步 curl 获取 JSON 响应"""
-    proc = await asyncio.create_subprocess_exec(
-        "curl", "-s", "--max-time", str(timeout), url, "-k",
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-    )
+def _normalize_ts(ts: str) -> str:
+    """将时间戳统一为 ISO 8601 格式"""
+    if not ts:
+        return ""
+    # 纯数字 → Unix 时间戳 → ISO
+    if ts.isdigit() and len(ts) >= 10:
+        try:
+            return datetime.fromtimestamp(int(ts), tz=timezone.utc).isoformat()
+        except: pass
+    # 已含 T → ISO 格式，规范化
+    if "T" in ts:
+        return ts
+    # HH:MM 格式 → ISO 今日
+    if ":" in ts and len(ts) <= 5:
+        parts = ts.split(":")
+        h, m = int(parts[0]), int(parts[1])
+        now = datetime.now(timezone.utc)
+        base = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        return base.isoformat()
+    return ts
+
+
+def _curl_json_sync(url: str, timeout: int = 8) -> Optional[dict | list]:
+    """同步 curl 获取 JSON 响应（服务器上 subprocess.run 稳定可用）"""
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout + 2)
-        if proc.returncode == 0 and out:
-            return json.loads(out.decode())
+        r = subprocess.run(
+            ["curl", "-s", "--max-time", str(timeout), url, "-k"],
+            capture_output=True, timeout=timeout + 2
+        )
+        if r.returncode == 0 and r.stdout:
+            return json.loads(r.stdout.decode())
     except: pass
     return None
+
+
+async def _curl_json(url: str, timeout: int = 8) -> Optional[dict | list]:
+    """异步包装 _curl_json_sync（用 run_in_executor 避免 asyncio subprocess 问题）"""
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _curl_json_sync, url, timeout)
 
 
 # ============================================================
 # Layer AC: AzuraCast 节目表
 # ============================================================
+
+async def _probe_web_url(host_port: str, cached_web_url: str) -> str:
+    """
+    探测 AzuraCast 实例的正确 web URL
+    缓存中的 web_url 可能包含错误的流端口，需要尝试多个 URL
+    """
+    candidates = [cached_web_url]
+
+    # 提取 hostname（去掉端口）
+    from urllib.parse import urlparse
+    parsed = urlparse(cached_web_url)
+    hostname = parsed.hostname
+    if hostname:
+        # 如果缓存 URL 用了流端口，添加默认端口备选
+        port = parsed.port
+        if port and port not in (80, 443):
+            candidates.insert(0, f"https://{hostname}/api/nowplaying")
+            candidates.append(f"http://{hostname}/api/nowplaying")
+        else:
+            candidates.append(f"{parsed.scheme}://{hostname}/api/nowplaying")
+
+    for url in candidates:
+        data = await _curl_json(url, 6)
+        if data and isinstance(data, list):
+            base = url[:url.rfind("/api/nowplaying")]
+            return base
+
+    return cached_web_url  # 全部失败返回原值
+
 
 async def fetch_azuracast_schedules(host_port: str, web_url: str) -> list[dict]:
     """
@@ -82,11 +138,14 @@ async def fetch_azuracast_schedules(host_port: str, web_url: str) -> list[dict]:
 
     返回: [{station_name, station_uuid, programs: [{start, end, title}], timezone}]
     """
+    # 0) 探测正确的 web URL
+    web_url = await _probe_web_url(host_port, web_url)
+
     # 1) 获取 nowplaying 列表（包含各电台的 ID 和短码）
     np_url = f"{web_url}/api/nowplaying"
     np_data = await _curl_json(np_url, 10)
     if not np_data or not isinstance(np_data, list):
-        logger.warning(f"[ac] {host_port} /api/nowplaying 无数据")
+        logger.warning(f"[ac] {host_port} /api/nowplaying 无数据 (tried {web_url})")
         return []
 
     results = []
@@ -110,17 +169,17 @@ async def fetch_azuracast_schedules(host_port: str, web_url: str) -> list[dict]:
         programs = []
         detected_tz = ""
         for item in sched_data:
-            start_ts = item.get("start_timestamp", "")
-            end_ts = item.get("end_timestamp", "")
-            title = item.get("title", "").strip()
+            start_ts = _normalize_ts(str(item.get("start_timestamp") or ""))
+            end_ts = _normalize_ts(str(item.get("end_timestamp") or ""))
+            title = str(item.get("title") or "").strip()
             if not title:
                 continue
 
-            # 提取时区
+            # 提取时区偏移
             if start_ts and not detected_tz:
-                tz_match = re.search(r'[+-]\d{2}:\d{2}$', start_ts)
+                tz_match = re.search(r'([+-]\d{2}:\d{2})$', start_ts)
                 if tz_match:
-                    detected_tz = start_ts  # 包含时区的完整 ISO
+                    detected_tz = tz_match.group(1)  # 仅保存偏移部分如 "+00:00"
                 else:
                     detected_tz = "UTC"
 
@@ -128,8 +187,8 @@ async def fetch_azuracast_schedules(host_port: str, web_url: str) -> list[dict]:
                 "start": start_ts,
                 "end": end_ts,
                 "title": title,
-                "description": item.get("description", "").strip(),
-                "type": item.get("type", ""),
+                "description": (item.get("description") or "").strip(),
+                "type": item.get("type") or "",
             })
 
         if programs:
@@ -169,60 +228,59 @@ _QT_HEADERS = {
 _QT_KNOWN_IDS: dict[str, int] = {}
 
 
-async def search_qtfm_channel(name: str) -> Optional[int]:
-    """通过频道名称搜索蜻蜓FM频道 ID"""
-    if name in _QT_KNOWN_IDS:
-        return _QT_KNOWN_IDS[name]
-
+def _search_qtfm_sync(name: str) -> Optional[int]:
+    """同步版搜索蜻蜓FM频道 ID"""
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "curl", "-s", "--max-time", "8",
-            f"{_QT_API_CHANNELS}?keyword={name}",
-            "-H", f"Referer: {_QT_HEADERS['Referer']}",
-            "-H", f"User-Agent: {_QT_HEADERS['User-Agent']}",
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        r = subprocess.run(
+            ["curl", "-s", "--max-time", "8",
+             f"{_QT_API_CHANNELS}?keyword={name}",
+             "-H", f"Referer: {_QT_HEADERS['Referer']}",
+             "-H", f"User-Agent: {_QT_HEADERS['User-Agent']}"],
+            capture_output=True, timeout=10
         )
-        out, _ = await asyncio.wait_for(proc.communicate(), 10)
-        if proc.returncode == 0 and out:
-            data = json.loads(out.decode())
+        if r.returncode == 0 and r.stdout:
+            data = json.loads(r.stdout.decode())
             channels = data.get("data", {}).get("list", []) if isinstance(data, dict) else []
             if not channels and isinstance(data, list):
                 channels = data
             if channels:
                 cid = channels[0].get("id")
                 if cid:
-                    _QT_KNOWN_IDS[name] = int(cid)
                     return int(cid)
     except: pass
     return None
 
 
-async def fetch_qtfm_schedule(channel_id: int) -> Optional[dict]:
-    """
-    获取蜻蜓FM频道节目表
+async def search_qtfm_channel(name: str) -> Optional[int]:
+    """通过频道名称搜索蜻蜓FM频道 ID"""
+    if name in _QT_KNOWN_IDS:
+        return _QT_KNOWN_IDS[name]
 
-    返回: {nowplaying: {name, start_time, end_time},
-           schedule: {1: [...], 2: [...], ...},  (1=周日...7=周六)
-           title: 频道名称}
-    """
+    loop = asyncio.get_event_loop()
+    cid = await loop.run_in_executor(None, _search_qtfm_sync, name)
+    if cid:
+        _QT_KNOWN_IDS[name] = cid
+    return cid
+
+
+def _fetch_qtfm_sync(channel_id: int) -> Optional[dict]:
+    """同步版获取蜻蜓FM频道节目表"""
     url = f"{_QT_API_PC}/{channel_id}"
-    proc = await asyncio.create_subprocess_exec(
-        "curl", "-s", "--max-time", "8", url,
-        "-H", f"Referer: {_QT_HEADERS['Referer']}",
-        "-H", f"User-Agent: {_QT_HEADERS['User-Agent']}",
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-    )
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(), 10)
-        if proc.returncode == 0 and out:
-            data = json.loads(out.decode())
+        r = subprocess.run(
+            ["curl", "-s", "--max-time", "8", url,
+             "-H", f"Referer: {_QT_HEADERS['Referer']}",
+             "-H", f"User-Agent: {_QT_HEADERS['User-Agent']}"],
+            capture_output=True, timeout=10
+        )
+        if r.returncode == 0 and r.stdout:
+            data = json.loads(r.stdout.decode())
             album = data.get("album", {}) or data.get("data", {}).get("album", {})
             pList = data.get("pList", {}) or data.get("data", {}).get("pList", {})
 
             nowplaying = album.get("nowplaying", {})
             title = album.get("title", "")
 
-            # 转换为统一格式
             weekly = {}
             for day_str, programs in pList.items():
                 day_progs = []
@@ -247,6 +305,12 @@ async def fetch_qtfm_schedule(channel_id: int) -> Optional[dict]:
             }
     except: pass
     return None
+
+
+async def fetch_qtfm_schedule(channel_id: int) -> Optional[dict]:
+    """获取蜻蜓FM频道节目表（通过同步线程）"""
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _fetch_qtfm_sync, channel_id)
 
 
 def _qtfm_weekly_to_programs(weekly: dict) -> list[dict]:

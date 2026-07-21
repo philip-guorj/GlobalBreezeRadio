@@ -828,6 +828,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                     _recalcDelayStats();
                 }
                 _isLangLoading = false;
+                _refreshCategoryPages();  // 语言数据更新后刷新分类页
                 return;
             }
             
@@ -1138,31 +1139,34 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 if (window.RadioPlayer.setCodec) {
                     window.RadioPlayer.setCodec(station.codec || station.stream_type || '');
                 }
-                // 传递电台图标（先传递 URL 做兜底，再异步传 base64）
+                // 传递电台图标（URL 快速通 + base64 精确通，base64 带生成锁防竞态）
                 var iconUrl = station.favicon || station.icon || '';
                 if (window.RadioPlayer.setStationIcon) {
                     try { window.RadioPlayer.setStationIcon(iconUrl); } catch(e) {}
                 }
-                // 异步预加载图标为 base64（绕过 Java 端网络请求的不确定性）
-                if (iconUrl && window.RadioPlayer.setStationIconBitmap) {
-                    (function(url) {
-                        var img = new Image();
-                        img.crossOrigin = 'Anonymous';
-                        img.onload = function() {
-                            var c = document.createElement('canvas');
-                            c.width = 128; c.height = 128;
-                            var ctx = c.getContext('2d');
-                            ctx.drawImage(img, 0, 0, 128, 128);
-                            try {
-                                window.RadioPlayer.setStationIconBitmap(c.toDataURL('image/png'));
-                            } catch(e) {}
-                            c = null;
-                        };
-                        img.onerror = function() {};
-                        img.src = url;
-                    })(iconUrl);
-                }
+                // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
                 window.RadioPlayer.play(currentExoPlayerUrl);
+                // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
+                window._iconGen = (window._iconGen || 0) + 1;
+                var curGen = window._iconGen;
+                if (window.RadioPlayer.setStationIconBitmap) {
+                    var loadUrl = iconUrl || 'app-icon.png';
+                    (function(url, gen) {
+                        var __img = new Image();
+                        __img.crossOrigin = 'Anonymous';
+                        __img.onload = function() {
+                            if (gen !== window._iconGen) return;
+                            var __c = document.createElement('canvas');
+                            __c.width = 128; __c.height = 128;
+                            var __ctx = __c.getContext('2d');
+                            __ctx.drawImage(__img, 0, 0, 128, 128);
+                            try { window.RadioPlayer.setStationIconBitmap(__c.toDataURL('image/png')); } catch(e) {}
+                            __c = null;
+                        };
+                        __img.onerror = function() {};
+                        __img.src = url;
+                    })(loadUrl, curGen);
+                }
                 startListenSession(station);  // 新收听会话
                 // 启动 ICY+EPG 轮询
                 if (typeof window.NowPlaying !== 'undefined' && window.NowPlaying.start) {
@@ -1369,7 +1373,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             var existing = new Set(mapped.map(function(m) { return m.index; }));
             var fallback = [];
             // 兜底1: 名称关键词匹配（提取当前电台名称中的词语，找名称中包含相同词语的电台）
-            var myNameWords = String(station.name || '').toLowerCase().split(/[\s,.\-–—/]+/).filter(function(w){return w.length > 2;});
+            var myNameWords = String(station.name || '').toLowerCase().split(/[\s,.\-–—/]+/).filter(function(w){return w.length > 1;});
             if (myNameWords.length > 0) {
                 var nameScores = [];
                 for (var i = 0; i < window.stations.length; i++) {
@@ -1408,7 +1412,16 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                     }
                 }
             }
-            // 不再使用无关联的热门兜底
+            // 最终保底：取当前数据中热度最高的电台（至少有推荐，不是空列表）
+            if (fallback.length < need - mapped.length) {
+                var remaining = [];
+                for (var i = 0; i < window.stations.length; i++) {
+                    var s = window.stations[i];
+                    if (!s || s === station || s.is_active === false || existing.has(i)) continue;
+                    fallback.push({ station: s, index: i });
+                    if (fallback.length >= need) break;
+                }
+            }
             mapped = mapped.concat(fallback);
         }
         return mapped.slice(0, need);
@@ -3591,6 +3604,9 @@ window.sppMiniToggleFav = function() {
             case 'discover':
                 _renderDiscoveryPage(pageHome);
                 break;
+            case 'explore':
+                _renderExplorePage(pageHome);
+                break;
         }
     }
 
@@ -3967,7 +3983,8 @@ window.sppMiniToggleFav = function() {
             { key: 'ambient', name: _t('genreAmbient'), icon: '🌙', pattern: /ambient|chill|relax|lounge|meditation/i },
             { key: 'country', name: _t('genreCountry'), icon: '🤠', pattern: /country|folk|americana/i },
             { key: 'latin', name: _t('genreLatin'), icon: '💃', pattern: /latin|salsa|bachata|reggaeton|cumbia/i },
-            { key: 'hiphop', name: _t('genreHiphop'), icon: '🎤', pattern: /hip.?hop|rap|trap|rnb|r&b/i }
+            { key: 'hiphop', name: _t('genreHiphop'), icon: '🎤', pattern: /hip.?hop|rap|trap|rnb|r&b/i },
+            { key: 'othermusic', name: _t('genreOtherMusic'), icon: '🎶', pattern: /reggae|funk|gospel|disco|world|new.?age|bluegrass|christian|soundtrack|instrumental|music|folk|singer|songwriter|variety/i }
         ];
 
         var html = '<div class="category-content">';
@@ -3979,8 +3996,7 @@ window.sppMiniToggleFav = function() {
                     var tags = (s.tags || '').toLowerCase();
                     return genre.pattern.test(tags);
                 })
-                .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); })
-                .slice(0, 20);
+                .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); });
             if (genreStations.length > 0) {
                 genreResults.push({ genre: genre, stations: genreStations, count: genreStations.length });
             }
@@ -4429,6 +4445,206 @@ window.sppMiniToggleFav = function() {
                 overlay.remove();
             }
         });
+    };
+
+    // ============ 探索页（更多） ============
+
+    function _renderExplorePage(container) {
+        if (!container) return;
+        var _t = window.t || function(k) { return k; };
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+
+        // 构建筛选 UI
+        var html = '<div class="explore-container">'
+            + '<div class="explore-section">'
+            + '  <div class="explore-row"><span class="explore-label">地区</span>'
+            + '    <button class="explore-btn" id="exploreCountryBtn" onclick="_openCountryPicker()">选择国家</button>'
+            + '    <button class="explore-btn explore-btn-hidden" id="exploreStateBtn" onclick="_openStatePicker()">选择省/州</button>'
+            + '  </div>'
+            + '  <div class="explore-row"><span class="explore-label">类别</span>'
+            + '    <div class="explore-cats" id="exploreCats">'
+            + '      <button class="explore-cat active" data-cat="" onclick="_setExploreCat(this, \'\')">全部</button>'
+            + '      <button class="explore-cat" data-cat="news" onclick="_setExploreCat(this, \'news\')">新闻</button>'
+            + '      <button class="explore-cat" data-cat="music" onclick="_setExploreCat(this, \'music\')">音乐</button>'
+            + '      <button class="explore-cat" data-cat="other" onclick="_setExploreCat(this, \'other\')">其他</button>'
+            + '      <button class="explore-cat" data-cat="unknown" onclick="_setExploreCat(this, \'unknown\')">未分类</button>'
+            + '    </div>'
+            + '  </div>'
+            + '  <div class="explore-row"><span class="explore-label">关键词</span>'
+            + '    <input class="explore-input" id="exploreKeyword" placeholder="电台名称或标签..." onkeypress="if(event.key===\'Enter\') _doExploreSearch()">'
+            + '  </div>'
+            + '  <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 搜索</button>'
+            + '</div>'
+            + '<div class="explore-results" id="exploreResults"></div>'
+            + '</div>';
+
+        container.innerHTML = html;
+    }
+
+    // ============ 探索页筛选状态 ============
+
+    var _exploreState = { country: null, countryName: null, state: null, category: '' };
+
+    window._setExploreCat = function(btn, cat) {
+        document.querySelectorAll('#exploreCats .explore-cat').forEach(function(b) { b.classList.remove('active'); });
+        if (btn) btn.classList.add('active');
+        _exploreState.category = cat;
+    };
+
+    window._openCountryPicker = function() {
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var overlay = document.createElement('div');
+        overlay.className = 'explore-overlay';
+        overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header">选择国家<input class="explore-picker-search" id="exploreCountrySearch" placeholder="搜索国家..." oninput="_filterCountryList(this.value)"><button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreCountryList">加载中...</div></div>';
+        overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+        document.body.appendChild(overlay);
+        // 加载国家列表
+        fetch(apiBase + '/countries')
+            .then(function(r) { return r.json(); })
+            .then(function(j) {
+                var data = j.data || [];
+                _renderCountryList(data, '');
+            })
+            .catch(function() {
+                document.getElementById('exploreCountryList').innerHTML = '<div class="explore-picker-empty">加载失败</div>';
+            });
+    };
+
+    function _renderCountryList(data, filter) {
+        var list = document.getElementById('exploreCountryList');
+        if (!list) return;
+        var f = filter.toLowerCase();
+        var filtered = data.filter(function(c) { return (c.country || '').toLowerCase().indexOf(f) >= 0 || (c.countrycode || '').toLowerCase().indexOf(f) >= 0; });
+        if (!filtered.length) {
+            list.innerHTML = '<div class="explore-picker-empty">无匹配国家</div>';
+            return;
+        }
+        list.innerHTML = filtered.map(function(c) {
+            var name = _escapeHtml(c.country || c.countrycode || '??');
+            var code = c.countrycode || '';
+            var total = c.total || 0;
+            return '<div class="explore-picker-item" onclick="_selectCountry(\'' + code + '\',\'' + name.replace(/'/g, "\\'") + '\')">'
+                + '<span class="explore-picker-name">' + name + '</span>'
+                + '<span class="explore-picker-count">' + total + '台</span></div>';
+        }).join('');
+    }
+
+    window._filterCountryList = function(val) {
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        fetch(apiBase + '/countries')
+            .then(function(r) { return r.json(); })
+            .then(function(j) { _renderCountryList(j.data || [], val); })
+            .catch(function() {});
+    };
+
+    window._selectCountry = function(code, name) {
+        _exploreState.country = code;
+        _exploreState.countryName = name;
+        _exploreState.state = null;
+        var btn = document.getElementById('exploreCountryBtn');
+        if (btn) btn.textContent = name;
+        // 关闭 picker
+        var overlay = document.querySelector('.explore-overlay');
+        if (overlay) overlay.remove();
+        // 加载省/州
+        var stateBtn = document.getElementById('exploreStateBtn');
+        if (stateBtn) {
+            stateBtn.textContent = '省/州（不限）';
+            stateBtn.classList.remove('explore-btn-hidden');
+            stateBtn.onclick = function() { _openStatePicker(); };
+        }
+    };
+
+    window._openStatePicker = function() {
+        if (!_exploreState.country) return;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var overlay = document.createElement('div');
+        overlay.className = 'explore-overlay';
+        overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header"><span>' + _escapeHtml(_exploreState.countryName || '') + ' 的省/州</span><button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreStateList">加载中...</div></div>';
+        overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+        document.body.appendChild(overlay);
+        fetch(apiBase + '/states?country=' + _exploreState.country)
+            .then(function(r) { return r.json(); })
+            .then(function(j) {
+                var data = j.data || [];
+                var list = document.getElementById('exploreStateList');
+                if (!list) return;
+                list.innerHTML = '<div class="explore-picker-item" onclick="_selectState(\'\')"><span class="explore-picker-name">不限省/州</span><span class="explore-picker-count"></span></div>'
+                    + data.map(function(s) {
+                        var name = _escapeHtml(s.state || '');
+                        var total = s.total || 0;
+                        return '<div class="explore-picker-item" onclick="_selectState(\'' + name.replace(/'/g, "\\'") + '\')">'
+                            + '<span class="explore-picker-name">' + name + '</span>'
+                            + '<span class="explore-picker-count">' + total + '台</span></div>';
+                    }).join('');
+            })
+            .catch(function() {
+                var list = document.getElementById('exploreStateList');
+                if (list) list.innerHTML = '<div class="explore-picker-empty">加载失败</div>';
+            });
+    };
+
+    window._selectState = function(name) {
+        _exploreState.state = name || null;
+        var btn = document.getElementById('exploreStateBtn');
+        if (btn) btn.textContent = name || '省/州（不限）';
+        var overlay = document.querySelector('.explore-overlay');
+        if (overlay) overlay.remove();
+    };
+
+    // ============ 探索搜索 ============
+
+    window._doExploreSearch = function() {
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var resultsEl = document.getElementById('exploreResults');
+        if (!resultsEl) return;
+
+        var keyword = document.getElementById('exploreKeyword');
+        var kw = keyword ? keyword.value.trim() : '';
+        _exploreState.keyword = kw;
+
+        // 构建 URL
+        var params = [];
+        if (_exploreState.country) params.push('country=' + _exploreState.country);
+        if (_exploreState.state) params.push('state=' + encodeURIComponent(_exploreState.state));
+        if (_exploreState.category) params.push('category=' + _exploreState.category);
+        if (kw) params.push('keyword=' + encodeURIComponent(kw));
+        params.push('limit=50');
+
+        var url = apiBase + '/explore?' + params.join('&');
+
+        resultsEl.innerHTML = '<div class="explore-loading">搜索中...</div>';
+
+        fetch(url)
+            .then(function(r) { return r.json(); })
+            .then(function(j) {
+                var data = j.data || [];
+                if (!data.length) {
+                    resultsEl.innerHTML = '<div class="explore-empty">未找到匹配的电台，试试其他条件</div>';
+                    return;
+                }
+                var html = '<div class="explore-result-header">共 ' + j.total + ' 个结果</div>'
+                    + '<div class="category-grid">';
+                data.forEach(function(st) {
+                    var name = _escapeHtml(st.name || '??');
+                    var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
+                    var country = st.countrycode || '';
+                    var tags = (st.tags || '').split(',').filter(Boolean).slice(0, 2).map(function(t) { return '<span class="category-card-tag">' + _escapeHtml(t.trim()) + '</span>'; }).join('');
+                    html += '<div class="category-card" data-url="' + (st.url_resolved || st.url || '') + '" data-station-id="' + (st.id || st.station_uuid || '') + '" onclick="window.playStationByUrl(\'' + (st.url_resolved || st.url || '').replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + (st.id || '') + '\');event.stopPropagation();">'
+                        + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                        + '<div class="category-card-name">' + name + '</div>'
+                        + '<div class="category-card-meta"><span class="category-card-country">' + country + '<span class="category-card-dot dot-green"></span></span></div>'
+                        + '</div>';
+                });
+                html += '</div>';
+                resultsEl.innerHTML = html;
+                if (typeof window._bindCategoryItemEvents === 'function') {
+                    window._bindCategoryItemEvents(resultsEl);
+                }
+            })
+            .catch(function() {
+                resultsEl.innerHTML = '<div class="explore-empty">搜索失败，请重试</div>';
+            });
     };
 
     /**

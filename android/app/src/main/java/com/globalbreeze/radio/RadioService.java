@@ -1393,6 +1393,11 @@ public class RadioService extends Service {
                         new Handler(Looper.getMainLooper()).post(new Runnable() {
                             @Override
                             public void run() {
+                                // 只在当前请求 URL 仍是本 URL 时才应用（防止异步覆盖新电台图标）
+                                if (!urlString.equals(currentIconRequestUrl)) {
+                                    Log.d(TAG, "⏭️ 跳过过期的图标加载: " + urlString);
+                                    return;
+                                }
                                 currentStationIconBitmap = bmp;
                                 notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(bmp));
                                 // 更新锁屏封面（MediaSession）
@@ -1409,4 +1414,6 @@ public class RadioService extends Service {
 
     // 后台线程加载电台图标（通知栏用）
     private volatile Bitmap currentStationIconBitmap = null;
+    // 当前请求的图标 URL（用于防止异步回调覆盖更新后的图标）
+    static volatile String currentIconRequestUrl = null;
 }

@@ -430,8 +430,10 @@ const translations = {
         tabMusic: '音乐',
         tabOthers: '其他',
         tabDiscover: '全球',
-        catHot: '全球热点',
+        tabExplore: '更多',
+        stationUnit: '台',
         catLocalHot: '本地热点',
+        catHot: '全球热点',
         catNews: '新闻资讯',
         catPop: '流行音乐',
         catClassical: '古典音乐',
@@ -449,6 +451,7 @@ const translations = {
         genreCountry: '乡村',
         genreLatin: '拉丁',
         genreHiphop: '嘻哈',
+        genreOtherMusic: '其他音乐',
         viewAll: '查看全部 ›',
         noFavStation: '暂无收藏电台',
         favMusic: '音乐',
@@ -1042,6 +1045,7 @@ const translations = {
         tabMusic: 'Music',
         tabOthers: 'Others',
         tabDiscover: 'World',
+        tabExplore: 'Explore',
         catHot: 'Global Hot',
         catLocalHot: 'Local Hot',
         catNews: 'News',
@@ -1061,6 +1065,7 @@ const translations = {
         genreCountry: 'Country',
         genreLatin: 'Latin',
         genreHiphop: 'Hip Hop',
+        genreOtherMusic: 'Other Music',
         viewAll: 'View All ›',
         noFavStation: 'No favorite stations yet',
         favMusic: 'Music',
@@ -1393,7 +1398,7 @@ function applyTranslations(lang) {
     if (el) el.querySelector('.nav-icon').textContent = t.navMineIcon || '⚙️';
 
     // ===== 分类标签栏 =====
-    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabOthers:'others',tabDiscover:'discover'};
+    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabExplore:'explore'};
     Object.keys(tabKeys).forEach(function(key) {
         var cat = tabKeys[key];
         el = document.querySelector('.category-tab[data-category="' + cat + '"]');

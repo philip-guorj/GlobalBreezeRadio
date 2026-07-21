@@ -151,6 +151,8 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void setStationIcon(String iconUrl) {
         this.currentStationIcon = iconUrl != null ? iconUrl : "";
+        // 记录当前请求的 URL，异步回调比较用
+        RadioService.currentIconRequestUrl = iconUrl;
         // 提前开始加载电台图标，让通知构建时图标可能已就绪
         if (iconUrl != null && !iconUrl.isEmpty()) {
             triggerIconLoad(iconUrl);
