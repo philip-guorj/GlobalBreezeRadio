@@ -185,7 +185,7 @@ async def update_qingting_epg(dry_run: bool = False):
                 WHERE lastcheckok=true
                   AND (country = 'CN' OR name ~ '[\u4e00-\u9fff]')
                   AND station_uuid NOT IN (
-                      SELECT station_uuid FROM station_schedules WHERE source = 'qingting_api'
+                      SELECT station_uuid::uuid FROM station_schedules WHERE source = 'qingting_api'
                   )
                 ORDER BY clickcount DESC
                 LIMIT 500

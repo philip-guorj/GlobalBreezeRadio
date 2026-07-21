@@ -1313,7 +1313,7 @@ def list_stations(
     keyword: Optional[str] = Query(None, description="名称关键词搜索"),
     codec: Optional[str] = Query(None, description="编码格式，如 MP3, AAC"),
     status: Optional[str] = Query(None, description="状态过滤: online(在线), offline(离线), all(全部)"),
-    limit: int = Query(50, ge=1, le=200, description="每页条数"),
+    limit: int = Query(50, ge=1, le=500, description="每页条数"),
     offset: int = Query(0, ge=0, description="偏移量"),
     sort: str = Query("clickcount", description="排序字段: clickcount, bitrate, votes, name, created_at, preference_match"),
     order: str = Query("desc", description="排序方向: asc, desc"),
@@ -1516,6 +1516,21 @@ def list_states(country: str = Query(..., description="国家代码，如 CN, US
         conn.close()
 
 
+# Category pattern mapping for explore endpoint
+_CAT_PATTERNS = [
+    ("news", ["news", "talk", "information", "current"]),
+    ("talk", ["talk", "discussion", "interview"]),
+    ("music_all", ["music", "pop", "rock", "jazz", "classical", "classic", "oldies", "electronic", "ambient", "country", "folk", "blues", "soul", "hip hop", "rap", "rnb"]),
+    ("economy", ["economy", "business", "finance"]),
+    ("technology", ["technology", "tech", "science"]),
+    ("culture", ["culture", "cultural", "arts"]),
+    ("sports", ["sports", "sport"]),
+    ("entertainment", ["entertainment", "variety", "comedy"]),
+    ("religious", ["religious", "religion", "christian", "gospel"]),
+    ("general", ["general", "mixed"]),
+]
+_CAT_MAP = {c[0]: c[1] for c in _CAT_PATTERNS}
+
 @app.get("/api/v1/explore")
 def explore_stations(
     country: Optional[str] = Query(None, description="国家代码"),
@@ -1539,26 +1554,27 @@ def explore_stations(
         conditions.append("(name ILIKE %s OR COALESCE(tags,'') ILIKE %s)")
         k = f"%{keyword}%"
         params.extend([k, k])
+
+
     if category:
-        if category == "news":
-            conditions.append("(COALESCE(tags,'') ILIKE '%news%' OR COALESCE(tags,'') ILIKE '%talk%' OR COALESCE(tags,'') ILIKE '%information%' OR COALESCE(tags,'') ILIKE '%current%')")
-        elif category == "music":
-            conditions.append("(COALESCE(tags,'') ILIKE '%music%' OR COALESCE(tags,'') ILIKE '%pop%' OR COALESCE(tags,'') ILIKE '%rock%' OR COALESCE(tags,'') ILIKE '%jazz%' OR COALESCE(tags,'') ILIKE '%classical%' OR COALESCE(tags,'') ILIKE '%classic%' OR COALESCE(tags,'') ILIKE '%oldies%')")
-        elif category == "other":
-            conditions.append("""
-                COALESCE(tags,'') != ''
-                AND NOT (COALESCE(tags,'') ILIKE '%news%' OR COALESCE(tags,'') ILIKE '%talk%' OR COALESCE(tags,'') ILIKE '%information%' OR COALESCE(tags,'') ILIKE '%current%')
-                AND NOT (COALESCE(tags,'') ILIKE '%music%' OR COALESCE(tags,'') ILIKE '%pop%' OR COALESCE(tags,'') ILIKE '%rock%' OR COALESCE(tags,'') ILIKE '%jazz%' OR COALESCE(tags,'') ILIKE '%classical%' OR COALESCE(tags,'') ILIKE '%classic%' OR COALESCE(tags,'') ILIKE '%oldies%')
-            """)
-        elif category == "unknown":
-            conditions.append("(COALESCE(tags,'') = '')")
+        patterns = _CAT_MAP.get(category)
+        if patterns:
+            or_clauses = []
+            for pat in patterns:
+                or_clauses.append("COALESCE(tags,'') ILIKE %s")
+                params.append(f"%{pat}%")
+            conditions.append(f"({' OR '.join(or_clauses)})")
+        else:
+            conditions.append("COALESCE(tags,'') ILIKE %s")
+            params.append(f"%{category}%")
 
     where = "WHERE " + " AND ".join(conditions)
+    p = params if params else None
 
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(f"SELECT count(*) as total FROM stations {where}", params)
+            cur.execute(f"SELECT count(*) as total FROM stations {where}", p)
             total = cur.fetchone()["total"]
 
             cur.execute(f"""
@@ -1569,7 +1585,7 @@ def explore_stations(
                 FROM stations {where}
                 ORDER BY clickcount DESC NULLS LAST
                 LIMIT %s OFFSET %s
-            """, params + [limit, offset])
+            """, (params or []) + [limit, offset])
             rows = cur.fetchall()
 
         return {

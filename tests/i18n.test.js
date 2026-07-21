@@ -114,7 +114,7 @@ describe('新增 UI 翻译键', () => {
 
   it('分类行标题翻译', () => {
     loadI18n();
-    expect(window.t('catHot')).toBe('全球热点');
+    expect(window.t('catHot')).toBe('全球热播');
     expect(window.t('catPop')).toBe('流行音乐');
     window.setLanguage('en');
     expect(window.t('catHot')).toBe('Global Hot');

@@ -4,6 +4,10 @@
 """
 import sys, os, json, time, re, asyncio
 from urllib.parse import urlparse
+try:
+    import psutil
+except ImportError:
+    psutil = None
 
 sys.path.insert(0, '/home/ubuntu')
 from db_config import get_db_config
@@ -82,8 +86,8 @@ async def test_one_host(host_port, info, sem):
                 ice_host = data['icestats'].get('host', '')
                 admin = data['icestats'].get('admin', '')
                 if ice_host:
-                    web_url = f"{scheme}://{ice_host}:{info['port']}" \
-                        if ':' not in ice_host else f"{scheme}://{ice_host}"
+                    # AzuraCast 的 API 在 Web 端口 (443/80) 上，不是 Icecast 流端口
+                    web_url = f"{scheme}://{ice_host}"
                 else:
                     web_url = f"{scheme}://{host_port}"
                 info['is_azuracast'] = True
@@ -116,7 +120,7 @@ async def test_one_host(host_port, info, sem):
         info['test_time'] = time.time() - t0
 
 
-async def batch_test(hosts_dict, concurrency=20):
+async def batch_test(hosts_dict, concurrency=10):
     """并行测试所有 host"""
     sem = asyncio.Semaphore(concurrency)
     hosts_list = sorted(hosts_dict.items(), key=lambda x: -x[1]['count'])
@@ -136,17 +140,28 @@ async def batch_test(hosts_dict, concurrency=20):
             print(f"  [OK] {hp:30s} | {info.get('web_url',''):40s} | +{info.get('np_count',0):2d} stations | {elapsed:.0f}s")
 
     tasks = [wrapped(hp, info) for hp, info in hosts_list]
-    # 分批显示进度
+    # 分批 + CPU 限流
     done = 0
+    cpu_wait = 0.0
     for i in range(0, len(tasks), concurrency):
         batch = tasks[i:i+concurrency]
         await asyncio.gather(*batch)
         done += len(batch)
-        if done % 500 == 0 or done == len(tasks):
+
+        # CPU 监控：超过 40% 则主动等待，降低负载
+        if psutil and done % (concurrency * 2) == 0:
+            cpu_pct = psutil.cpu_percent(interval=0.3)
+            if cpu_pct > 40:
+                wait = min((cpu_pct - 40) / 20.0, 3.0)
+                cpu_wait += wait
+                print(f"  [CPU] {cpu_pct:.0f}% > 40% → 等待 {wait:.1f}s")
+                await asyncio.sleep(wait)
+
+        if done % 200 == 0 or done == len(tasks):
             elapsed = time.time() - t_start
             speed = done / elapsed if elapsed > 0 else 0
             eta = (total - done) / speed if speed > 0 else 0
-            print(f"  ... 进度: {done}/{total} | 发现 {ac_count[0]} AC | 耗时 {elapsed:.0f}s | 预计剩余 {eta:.0f}s")
+            print(f"  ... 进度: {done}/{total} | 发现 {ac_count[0]} AC | 耗时 {elapsed:.0f}s | 预计剩余 {eta:.0f}s | CPU等待 {cpu_wait:.0f}s")
 
     return ac_count[0]
 
@@ -167,7 +182,7 @@ def main():
     # 阶段 2
     print(f"\n{'='*60}\n  阶段 2：并行测试\n{'='*60}")
     t0 = time.time()
-    ac_count = asyncio.run(batch_test(hosts_dict, concurrency=25))
+    ac_count = asyncio.run(batch_test(hosts_dict, concurrency=10))
     elapsed = time.time() - t0
 
     # 汇总
