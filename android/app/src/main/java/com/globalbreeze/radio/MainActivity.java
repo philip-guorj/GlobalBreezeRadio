@@ -124,6 +124,14 @@ public class MainActivity extends BridgeActivity {
                     webView.getSettings().setForceDark(WebSettings.FORCE_DARK_OFF);
                 }
 
+                // 禁用长按文本选择 — 修复长按电台卡片后触摸事件被系统选择器拦截导致页面卡死
+                webView.setOnLongClickListener(new View.OnLongClickListener() {
+                    @Override
+                    public boolean onLongClick(View v) {
+                        return true; // 消费长按事件，阻止文本选择
+                    }
+                });
+
                 // 在布局完成后设置手势排除区域
                 webView.post(new Runnable() {
                     @Override

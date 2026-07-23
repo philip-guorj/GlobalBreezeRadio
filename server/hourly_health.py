@@ -234,29 +234,141 @@ def check_proxy_function():
         return False, str(e)[:60]
 
 
-# ============ 自动修复 ============
+# ============ 自动修复（增强版） ============
+
+def _sudo(cmd_str, timeout=15):
+    """执行 sudo 命令，返回 (ok, stdout)"""
+    return run_cmd(["sudo", "sh", "-c", cmd_str], timeout)
+
+
+def _fix_nginx_cert():
+    """修复 nginx SSL 证书权限（certbot 续期后常见问题）"""
+    cert_dir = "/etc/letsencrypt/live/admin.globalbreezeradio.com"
+    archive_dir = "/etc/letsencrypt/archive/admin.globalbreezeradio.com"
+    for d in [cert_dir, archive_dir, "/etc/letsencrypt/live"]:
+        _sudo(f"chmod 755 {d}", 5)
+    for f in ["privkey.pem", "fullchain.pem", "cert.pem", "chain.pem",
+              "privkey1.pem", "fullchain1.pem", "cert1.pem", "chain1.pem"]:
+        _sudo(f"chmod 644 {archive_dir}/{f} 2>/dev/null; chmod 644 {cert_dir}/{f} 2>/dev/null", 5)
+    return True
+
+
+def _fix_proxy_file():
+    """检查 dev-server.js 是否存在，丢失则从备份恢复"""
+    ok, _ = run_cmd(["test", "-f", "/home/ubuntu/dev-server.js"], 5)
+    if ok:
+        return True
+    print("    ⚠️ dev-server.js 文件丢失！")
+    for src in ["/var/www/breezeradio/dev-server.js",
+                "/home/ubuntu/radio/dev-server.js",
+                "/home/ubuntu/radio/dev-server.js.bak"]:
+        ok, _ = run_cmd(["test", "-f", src], 5)
+        if ok:
+            run_cmd(["sudo", "cp", src, "/home/ubuntu/dev-server.js"], 10)
+            print(f"    ✅ 从 {src} 恢复")
+            return True
+    print("    ❌ dev-server.js 无法恢复（本地无备份）")
+    return False
+
 
 def auto_fix(service_name, systemd_name):
-    """尝试 systemctl restart 一个服务，成功后验证"""
-    print(f"    🔧 尝试修复 {service_name}...")
+    """
+    增强自动修复：按服务类型使用不同修复策略
+    返回 (success, detail_str)
+    """
+    print(f"    🔧 尝试修复 {service_name} ({systemd_name})...")
+    details = []
+
+    # ── nginx ──
+    if systemd_name == "nginx":
+        _fix_nginx_cert()
+        details.append("证书权限已修复")
+        ok, cfg_out = _sudo("nginx -t 2>&1", 10)
+        if "successful" in cfg_out:
+            details.append("配置验证通过")
+        else:
+            details.append(f"配置检查: {cfg_out[:50]}")
+        _sudo("systemctl restart nginx", 15)
+        time.sleep(3)
+        ok = check_nginx()[0]
+        if ok:
+            print(f"    ✅ nginx 修复成功")
+            return True, "; ".join(details) + "; nginx已重启"
+        # 兜底：强行重载
+        _sudo("nginx -s reload 2>/dev/null", 10)
+        time.sleep(2)
+        ok = check_nginx()[0]
+        print(f"    {'✅' if ok else '❌'} nginx 修复后验证: {'通过' if ok else '失败'}")
+        return ok, "; ".join(details) + "; " + ("nginx恢复" if ok else "修复失败")
+
+    # ── br-dev-server ──
+    if systemd_name in ("br-dev-server", "br-proxy"):
+        if not _fix_proxy_file():
+            return False, "dev-server.js 丢失且无法恢复"
+        details.append("dev-server.js存在")
+        # 查 3000 端口是否被其他进程占用
+        ok, port_out = run_cmd(["ss", "-tlnp"], 5)
+        if "3000" in port_out:
+            for line in port_out.split("\n"):
+                if "3000" in line:
+                    m = re.search(r'pid=(\d+)', line)
+                    if m:
+                        ok_p, pname = run_cmd(["ps", "-p", m.group(1), "-o", "cmd="], 5)
+                        if "dev-server" not in pname:
+                            print(f"    ⚠️ 端口 3000 被其他进程占用(PID {m.group(1)})，杀掉...")
+                            _sudo(f"kill {m.group(1)}", 5)
+                            time.sleep(1)
+                            details.append(f"清理端口占用")
+                        break
+        # systemd 重启
+        _sudo(f"systemctl start br-dev-server 2>/dev/null || systemctl restart br-dev-server", 15)
+        time.sleep(3)
+        if check_url("http://127.0.0.1:3000/health")[0]:
+            print(f"    ✅ br-dev-server 修复成功")
+            return True, "; ".join(details) + "; systemd已重启"
+        # 兜底：nohup
+        print(f"    ⚠️ systemd 失败，尝试 nohup 直接启动...")
+        _sudo("pkill -f 'node.*dev-server' 2>/dev/null; sleep 1; "
+              "cd /home/ubuntu && nohup node dev-server.js > /dev/null 2>&1 &", 10)
+        time.sleep(3)
+        ok = check_url("http://127.0.0.1:3000/health")[0]
+        result = "nohup启动成功" if ok else "修复失败"
+        print(f"    {'✅' if ok else '❌'} {service_name}: {result}")
+        return ok, "; ".join(details) + "; " + result
+
+    # ── br-api ──
+    if systemd_name == "br-api":
+        _sudo("systemctl restart br-api", 15)
+        time.sleep(5)
+        ok = check_url("http://127.0.0.1:8100/health")[0]
+        print(f"    {'✅' if ok else '❌'} br-api: {'已重启' if ok else '重启失败'}")
+        return ok, "br-api已重启" if ok else "br-api重启失败"
+
+    # ── shadowsocks (VPN) ──
+    if systemd_name == "shadowsocks-libev":
+        _sudo("systemctl restart shadowsocks-libev", 15)
+        time.sleep(3)
+        ok = check_vpn()[0]
+        print(f"    {'✅' if ok else '❌'} VPN: {'已重启' if ok else '重启失败'}")
+        return ok, "VPN已重启" if ok else "VPN重启失败"
+
+    # ── 通用回退 ──
     ok, _ = run_cmd(["sudo", "systemctl", "restart", systemd_name], 15)
     if not ok:
-        print(f"    ❌ sudo systemctl restart {systemd_name} 失败")
-        return False
+        return False, "systemctl restart 失败"
     time.sleep(3)
-    # 按服务类型分别验证
     verifiers = {
         "br-api":          lambda: check_url("http://127.0.0.1:8100/health")[0],
-        "br-proxy":        lambda: check_url("http://127.0.0.1:3000/health")[0],
+        "br-dev-server":   lambda: check_url("http://127.0.0.1:3000/health")[0],
         "nginx":           lambda: check_nginx()[0],
         "shadowsocks-libev": lambda: check_vpn()[0],
     }
     verify = verifiers.get(systemd_name)
     if verify and verify():
         print(f"    ✅ {service_name} 修复成功")
-        return True
+        return True, "重启成功"
     print(f"    ❌ {service_name} 修复后验证失败")
-    return False
+    return False, "重启后验证失败"
 
 
 # ============ 日志解析 ============
@@ -578,23 +690,24 @@ def main():
     repair_map = {
         "br-api (8100)":    "br-api",
         "Nginx (443)":      "nginx",
-        "本地代理 (3000)":   "br-proxy",
-        "代理转发功能":      "br-proxy",
+        "本地代理 (3000)":   "br-dev-server",
+        "代理转发功能":      "br-dev-server",
         "VPN (ShadowSocks)": "shadowsocks-libev",
     }
     for f_name in failed_items[:]:
         sd_name = repair_map.get(f_name)
-        if sd_name and auto_fix(f_name, sd_name):
-            fixed_items.append(f_name)
-            # 从待修列表中移除
-            # (failed_items 会在后面重建)
+        if sd_name:
+            fix_ok, fix_detail = auto_fix(f_name, sd_name)
+            if fix_ok:
+                fixed_items.append((f_name, fix_detail))
 
     # 修复后重新检查关键服务
+    fixed_names = [f[0] for f in fixed_items] if fixed_items else []
     if fixed_items:
         time.sleep(2)
         still_failed = []
         for n, _, _ in critical_checks:
-            if n in fixed_items:
+            if n in fixed_names:
                 # 对已修复的重新验证
                 if "br-api" in n:
                     ok, _ = check_url("http://127.0.0.1:8100/health")
@@ -653,25 +766,25 @@ def main():
     subject = ""
 
     if failed_items:
-        # 无法修复 → 红色报警（至少间隔 30 分钟，防止连续刷屏）
-        if time_since_last_send > 1800 or last_send == 0:
-            subject = f"🔴 BR系统异常 - {hour_str}"
-            detail = f"❌ 无法恢复: {', '.join(failed_items)}"
-            if fixed_items:
-                detail += f"\n✅ 已自动修复: {', '.join(fixed_items)}"
-            body = detail + "\n" + body
-            should_send = True
-            state["consecutive_failures"] = state.get("consecutive_failures", 0) + 1
+        # 无法修复 → 🔴 立即报警（不等待，赶紧通知）
+        subject = f"🔴 BR系统异常 - {hour_str}"
+        detail = f"❌ 无法恢复: {', '.join(failed_items)}"
+        if fixed_items:
+            fix_strs = [f"{n}({d})" for n, d in fixed_items]
+            detail += f"\n✅ 已自动修复: {'; '.join(fix_strs)}"
+        body = detail + "\n" + body
+        should_send = True
+        state["consecutive_failures"] = state.get("consecutive_failures", 0) + 1
         state["last_status"] = "offline"
 
     elif fixed_items:
-        # 修复成功 → 黄色通知（至少间隔 30 分钟）
-        if time_since_last_send > 1800 or last_send == 0:
-            subject = f"🟡 BR系统已自动修复 - {hour_str}"
-            body = f"✅ 已自动修复: {', '.join(fixed_items)}\n" + body
-            should_send = True
-            state["last_status"] = "online"
-            state["consecutive_failures"] = 0
+        # 修复成功 → 🟡 立即通知修复结果
+        fix_strs = [f"{n}({d})" for n, d in fixed_items]
+        subject = f"🟡 BR系统已自动修复 - {hour_str}"
+        body = f"✅ 已自动修复: {'; '.join(fix_strs)}\n" + body
+        should_send = True
+        state["last_status"] = "online"
+        state["consecutive_failures"] = 0
 
     elif warn_items and not all_critical_ok:
         # 有告警但无致命故障（至少间隔 2 小时）

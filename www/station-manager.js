@@ -59,6 +59,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     }
     window.delayStats = delayStats;
     let playStationLock = false;  // 防止 playStation 并发执行
+    let _lpSkipClick = 0;   // 长按切换收藏后跳过本次 click（playStation 入口 + capture 兜底）
     let _currentDisplayList = []; // 当前筛选后显示的电台列表（用于上下首切换）
     // 收听历史：Session 模式 — 每次播放只记 1 条
     let _currentListenStation = null;  // { id, name } 当前收听会话
@@ -983,6 +984,11 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     //   _loadHlsViaProxy, _getFreshStationUrl, initHlsPlayback
 
     async function playStation(index, isResume) {
+        // 长按已触发收藏切换，跳过本次 click 避免进入播放
+        if (_lpSkipClick) {
+            _lpSkipClick = 0;
+            return;
+        }
         if (playStationLock) {
             console.log('[playStation] 锁定中，跳过并发调用');
             return;
@@ -5987,5 +5993,64 @@ window.sppMiniToggleFav = function() {
         var opts = document.getElementById('mineThemeOptions');
         if (opts) opts.style.flexDirection = 'row';
     })();
+
+    // ============ 长按电台卡片 → 切换收藏 ============
+    const LP_THRESHOLD = 500; // ms
+    let _lpState = { item: null, time: 0 };
+
+    document.addEventListener('touchstart', function(e) {
+        // 排除星标按钮、缓存按钮等已有独立事件处理的区域
+        if (e.target.closest('.fav-btn, .favorite-btn, .cache-btn, .download-btn, .star-icon')) {
+            _lpState.item = null;
+            return;
+        }
+        var item = e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card');
+        if (!item) { _lpState.item = null; return; }
+        _lpState.item = item;
+        _lpState.time = Date.now();
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function() {
+        _lpState.item = null;
+    }, { passive: true });
+
+    document.addEventListener('touchend', function(e) {
+        var item = _lpState.item;
+        if (!item) return;
+        var elapsed = Date.now() - _lpState.time;
+        _lpState.item = null;
+
+        if (elapsed >= LP_THRESHOLD) {
+            // 标记跳过本次 click → playStation
+            _lpSkipClick = 1;
+            setTimeout(function() { _lpSkipClick = 0; }, 500);
+
+            // 从元素 id 解析索引，切换收藏
+            var id = item.id || '';
+            var match = id.match(/-(\d+)$/);
+            if (!match) return;
+            var idx = parseInt(match[1]);
+
+            if (id.startsWith('station-item-rec-') && typeof window.toggleRecommendFavorite === 'function') {
+                window.toggleRecommendFavorite(idx);
+            } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
+                window.toggleRankingFavorite(idx);
+            } else if (id.startsWith('station-item-fav-')) {
+                return; // 收藏页已有长按删除逻辑
+            } else if (typeof window.toggleFavorite === 'function') {
+                window.toggleFavorite(idx);
+            }
+            e.preventDefault();
+        }
+    }, { passive: false });
+
+    // 捕获阶段拦截 click（兜底，防止某些浏览器 touchend preventDefault 不生效）
+    document.addEventListener('click', function(e) {
+        if (_lpSkipClick) {
+            _lpSkipClick = 0;
+            e.stopPropagation();
+            e.preventDefault();
+        }
+    }, true);
 
     console.log('[station-manager.js] 分类/搜索/我的页功能已注册');
