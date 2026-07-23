@@ -4945,25 +4945,33 @@ window.sppMiniToggleFav = function() {
                 btn.dataset.lpFired = '1';
                 _toggleFavByUrl(btn);
             });
-
-            // === 长按（移动端）：收藏/取消 ===
-            var _lpTimer = null;
-            btn.addEventListener('touchstart', function(e) {
-                _lpTimer = setTimeout(function() {
-                    _lpTimer = null;
-                    if (navigator.vibrate) navigator.vibrate(15);
-                    // 标记此 button 已触发长按，后续 click 不再播放
-                    btn.dataset.lpFired = '1';
-                    _toggleFavByUrl(btn);
-                }, 500);
-            }, { passive: true });
-            btn.addEventListener('touchend', function() {
-                if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; }
-            });
-            btn.addEventListener('touchmove', function() {
-                if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; }
-            });
         });
+
+        // === 长按（文档级委托，不受元素重建影响）===
+        var _docLpTimer = null;
+        var _docLpBtn = null;
+        document.addEventListener('touchstart', function(e) {
+            var btn = e.target.closest('.category-card, .station-card, .recommend-card');
+            if (!btn) return;
+            _docLpBtn = btn;
+            _docLpTimer = setTimeout(function() {
+                if (_docLpBtn) {
+                    if (navigator.vibrate) navigator.vibrate(15);
+                    _docLpBtn.dataset.lpFired = '1';
+                    _toggleFavByUrl(_docLpBtn);
+                }
+                _docLpTimer = null;
+                _docLpBtn = null;
+            }, 500);
+        }, { passive: true, capture: true });
+        document.addEventListener('touchend', function() {
+            if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
+            _docLpBtn = null;
+        }, true);
+        document.addEventListener('touchmove', function() {
+            if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
+            _docLpBtn = null;
+        }, true);
     }
 
     /** 收藏/取消后的 toast 提示 */
