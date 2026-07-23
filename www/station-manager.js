@@ -3571,6 +3571,7 @@ window.sppMiniToggleFav = function() {
         if (btn) btn.classList.add('active');
 
         _currentCategory = category;
+        _currentPage = category;
 
         // 隐藏主电台列表，显示分类内容区，同时确保其他页面被隐藏
         var stationsSection = document.getElementById('stationsSection');
@@ -3803,32 +3804,13 @@ window.sppMiniToggleFav = function() {
             container.innerHTML = '<div class="category-empty">' + _t('noFavStation') + '</div>';
             return;
         }
-
-        var html = '<div class="category-content">';
-        // 按类型分组
-        var newsFavs = [], musicFavs = [], otherFavs = [];
-        favorites.forEach(function(station, idx) {
-            var tags = (station.tags || '').toLowerCase();
-            if (/news|talk|information|current|headline/i.test(tags)) {
-                newsFavs.push({ station: station, idx: idx });
-            } else if (/pop|rock|jazz|classical|electronic|ambient|country|latin|hiphop|top.?40|hit|swing|blues|soul|rnb|rap|trap/i.test(tags)) {
-                musicFavs.push({ station: station, idx: idx });
-            } else {
-                otherFavs.push({ station: station, idx: idx });
-            }
+        // 卡片网格样式（与其他页面一致）
+        var html = '<div class="category-content"><div class="category-grid" id="favGrid">';
+        favorites.forEach(function(station, favIndex) {
+            if (!station) return;
+            html += _buildStationCard(station, favIndex, 'fav');
         });
-
-        if (musicFavs.length > 0) {
-            html += _buildGroupSection(_t('favMusic'), '🎵', musicFavs.map(function(o) { return o.station; }), 'fav-music');
-        }
-        if (newsFavs.length > 0) {
-            html += _buildGroupSection(_t('favNews'), '📰', newsFavs.map(function(o) { return o.station; }), 'fav-news');
-        }
-        if (otherFavs.length > 0) {
-            html += _buildGroupSection(_t('favOther'), '📻', otherFavs.map(function(o) { return o.station; }), 'fav-other');
-        }
-
-        html += '</div>';
+        html += '</div></div>';
         container.innerHTML = html;
         _bindFavoritesItemEvents(container);
     }
@@ -3916,8 +3898,10 @@ window.sppMiniToggleFav = function() {
                 }
 
                 // 重绘收藏页（电台已移到首位）
-                var pageHome = document.getElementById('pageHome');
-                if (pageHome) _renderFavoritesPage(pageHome);
+                if (typeof window._renderFavoritesPage === 'function') {
+                    var pageHome = document.getElementById('pageHome');
+                    if (pageHome) window._renderFavoritesPage(pageHome);
+                }
             });
         });
     }

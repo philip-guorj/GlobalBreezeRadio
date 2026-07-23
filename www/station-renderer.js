@@ -695,6 +695,8 @@ function _destroyVirtualScroll() {
     }, true);
 
     document.addEventListener('touchstart', function(e) {
+        // 每次新触摸开始时清除长按标记（防止 WebView 长按后 click 不触发导致锁死）
+        _isLongPressed = false;
         var item = e.target.closest('.station-item');
         if (!item) return;
         _longTarget = item;
