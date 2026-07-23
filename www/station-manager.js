@@ -4925,7 +4925,8 @@ window.sppMiniToggleFav = function() {
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
             // === 单击：播放 ===
             btn.addEventListener('click', function(e) {
-                if (btn.dataset.longPress === 'done') { btn.dataset.longPress = ''; return; }
+                // 如果 button 被标记为"刚刚长按过"，跳过播放
+                if (btn.dataset.lpFired) { delete btn.dataset.lpFired; return; }
                 var url = btn.getAttribute('data-url');
                 var idx = _findStationIndex(url);
                 if (idx >= 0 && typeof window.playStation === 'function') {
@@ -4941,40 +4942,26 @@ window.sppMiniToggleFav = function() {
 
             // === 双击：收藏/取消 ===
             btn.addEventListener('dblclick', function(e) {
-                btn.dataset.lp = 'done';
+                btn.dataset.lpFired = '1';
                 _toggleFavByUrl(btn);
             });
 
             // === 长按（移动端）：收藏/取消 ===
+            var _lpTimer = null;
             btn.addEventListener('touchstart', function(e) {
-                btn.dataset.longPress = 'pending';
-                btn.dataset.lpTimer = setTimeout(function() {
-                    if (btn.dataset.longPress === 'pending') {
-                        btn.dataset.longPress = 'done';
-                        if (navigator.vibrate) navigator.vibrate(15);
-                        e.preventDefault();
-                        _toggleFavByUrl(btn);
-                    }
+                _lpTimer = setTimeout(function() {
+                    _lpTimer = null;
+                    if (navigator.vibrate) navigator.vibrate(15);
+                    // 标记此 button 已触发长按，后续 click 不再播放
+                    btn.dataset.lpFired = '1';
+                    _toggleFavByUrl(btn);
                 }, 500);
-            }, { passive: false });
+            }, { passive: true });
             btn.addEventListener('touchend', function() {
-                var t = btn.dataset.lpTimer;
-                if (t) { clearTimeout(parseInt(t)); delete btn.dataset.lpTimer; }
-                // 不清除 longPress 标记 — 留给 click 拦截器处理
+                if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; }
             });
             btn.addEventListener('touchmove', function() {
-                var t = btn.dataset.lpTimer;
-                if (t) { clearTimeout(parseInt(t)); delete btn.dataset.lpTimer; }
-                btn.dataset.longPress = '';
-            });
-            // 拦截 click：长按后不再触发播放
-            btn.addEventListener('click', function(e) {
-                if (btn.dataset.longPress === 'done') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    btn.dataset.longPress = '';
-                    return false;
-                }
+                if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; }
             });
         });
     }

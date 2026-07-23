@@ -688,7 +688,7 @@ function _destroyVirtualScroll() {
         if (!item) return;
         var idx = _getStationIdx(item);
         if (idx >= 0 && typeof window.toggleFavorite === 'function') {
-            e.preventDefault();
+            item.dataset.lpFired = '1';
             window.toggleFavorite(idx);
         }
     }, true);
@@ -697,13 +697,10 @@ function _destroyVirtualScroll() {
         var item = e.target.closest('.station-item');
         if (!item) return;
         _longTarget = item;
-        // 元素级标记（不依赖全局标志）
-        item.dataset.lp = '';
         _longTimer = setTimeout(function() {
             if (_longTarget === item) {
-                item.dataset.lp = 'done';
                 if (navigator.vibrate) navigator.vibrate(15);
-                e.preventDefault();
+                item.dataset.lpFired = '1';
                 var idx = _getStationIdx(item);
                 if (idx >= 0 && typeof window.toggleFavorite === 'function') {
                     window.toggleFavorite(idx);
@@ -712,25 +709,23 @@ function _destroyVirtualScroll() {
             _longTimer = null;
             _longTarget = null;
         }, 500);
-    }, { passive: false, capture: true });
+    }, { passive: true, capture: true });
 
-    document.addEventListener('touchend', function(e) {
+    document.addEventListener('touchend', function() {
+        if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
+        _longTarget = null;
+    }, true);
+    document.addEventListener('touchmove', function() {
         if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
         _longTarget = null;
     }, true);
 
-    document.addEventListener('touchmove', function(e) {
-        if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
-        _longTarget = null;
-    }, true);
-
-    // 长按后拦截 click（通过元素标记判断）
+    // 长按后拦截 click：检测 item 上的 lpFired 标记
     document.addEventListener('click', function(e) {
         var item = e.target.closest('.station-item');
-        if (item && item.dataset.lp === 'done') {
-            e.preventDefault();
+        if (item && item.dataset.lpFired) {
+            delete item.dataset.lpFired;
             e.stopPropagation();
-            item.dataset.lp = '';
             return false;
         }
     }, true);
