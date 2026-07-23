@@ -40,7 +40,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let longPressIndex = -1;
     const testedStationUrls = new Set();
     // 长按/双击状态追踪 — 全局共享，避免多容器闭包隔离导致标志不同步
-    var _clickBlocked = false;
 
     // 动态延迟分位数（每次 stations 更新后重新计算）
     let delayStats = { p33: 300, p66: 800, mean: 0, mode: 0, count: 0 };
@@ -4926,7 +4925,7 @@ window.sppMiniToggleFav = function() {
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
             // === 单击：播放 ===
             btn.addEventListener('click', function(e) {
-                if (_clickBlocked) { _clickBlocked = false; return; }
+                if (btn.dataset.lp === 'done') { btn.dataset.lp = ''; return; }
                 var url = btn.getAttribute('data-url');
                 var idx = _findStationIndex(url);
                 if (idx >= 0 && typeof window.playStation === 'function') {
@@ -4942,32 +4941,43 @@ window.sppMiniToggleFav = function() {
 
             // === 双击：收藏/取消 ===
             btn.addEventListener('dblclick', function(e) {
-                _clickBlocked = true;
+                btn.dataset.lp = 'done';
                 _toggleFavByUrl(btn);
             });
 
             // === 长按（移动端）：收藏/取消 ===
             btn.addEventListener('touchstart', function(e) {
-                _longPressTarget = btn;
-                _longPressTimer = setTimeout(function() {
-                    if (_longPressTarget === btn) {
+                btn.dataset.longPress = 'pending';
+                btn.dataset.lpTimer = setTimeout(function() {
+                    if (btn.dataset.longPress === 'pending') {
+                        btn.dataset.longPress = 'done';
                         if (navigator.vibrate) navigator.vibrate(15);
-                        _clickBlocked = true;
+                        e.preventDefault();
                         _toggleFavByUrl(btn);
                     }
-                    _longPressTimer = null;
-                    _longPressTarget = null;
                 }, 500);
-            }, { passive: true });
+            }, { passive: false });
             btn.addEventListener('touchend', function() {
-                if (_longPressTimer) { clearTimeout(_longPressTimer); _longPressTimer = null; }
-                _longPressTarget = null;
-                _clickBlocked = false;  // 释放时重置，确保后续点击正常
+                var t = btn.dataset.lpTimer;
+                if (t) { clearTimeout(parseInt(t)); delete btn.dataset.lpTimer; }
+                // 长按已触发 → 阻止后续 click 播放
+                if (btn.dataset.longPress === 'done') {
+                    btn.dataset.longPress = '';
+                }
             });
             btn.addEventListener('touchmove', function() {
-                if (_longPressTimer) { clearTimeout(_longPressTimer); _longPressTimer = null; }
-                _longPressTarget = null;
-                _clickBlocked = false;  // 滑动取消长按 → 允许后续点击
+                var t = btn.dataset.lpTimer;
+                if (t) { clearTimeout(parseInt(t)); delete btn.dataset.lpTimer; }
+                btn.dataset.longPress = '';
+            });
+            // 拦截 click：长按后不再触发播放
+            btn.addEventListener('click', function(e) {
+                if (btn.dataset.longPress === 'done') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    btn.dataset.longPress = '';
+                    return false;
+                }
             });
         });
     }

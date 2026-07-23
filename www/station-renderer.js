@@ -676,7 +676,6 @@ function _destroyVirtualScroll() {
 (function() {
     var _longTimer = null;
     var _longTarget = null;
-    var _isLongPressed = false;
 
     function _getStationIdx(el) {
         var id = el.id || '';
@@ -695,15 +694,16 @@ function _destroyVirtualScroll() {
     }, true);
 
     document.addEventListener('touchstart', function(e) {
-        // 每次新触摸开始时清除长按标记（防止 WebView 长按后 click 不触发导致锁死）
-        _isLongPressed = false;
         var item = e.target.closest('.station-item');
         if (!item) return;
         _longTarget = item;
+        // 元素级标记（不依赖全局标志）
+        item.dataset.lp = '';
         _longTimer = setTimeout(function() {
             if (_longTarget === item) {
-                _isLongPressed = true;
+                item.dataset.lp = 'done';
                 if (navigator.vibrate) navigator.vibrate(15);
+                e.preventDefault();
                 var idx = _getStationIdx(item);
                 if (idx >= 0 && typeof window.toggleFavorite === 'function') {
                     window.toggleFavorite(idx);
@@ -712,28 +712,25 @@ function _destroyVirtualScroll() {
             _longTimer = null;
             _longTarget = null;
         }, 500);
-    }, { passive: true, capture: true });
+    }, { passive: false, capture: true });
 
     document.addEventListener('touchend', function(e) {
         if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
         _longTarget = null;
-        // 长按期间抬起手指 → 尝试阻止浏览器合成 click（并非所有浏览器都响应）
-        if (_isLongPressed) {
-            try { e.preventDefault(); } catch(ex) {}
-        }
-    }, { capture: true });
+    }, true);
 
     document.addEventListener('touchmove', function(e) {
         if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
         _longTarget = null;
     }, true);
 
-    // 拦截 click：长按后不再响应 click 播放
+    // 长按后拦截 click（通过元素标记判断）
     document.addEventListener('click', function(e) {
-        if (_isLongPressed) {
+        var item = e.target.closest('.station-item');
+        if (item && item.dataset.lp === 'done') {
             e.preventDefault();
             e.stopPropagation();
-            _isLongPressed = false;
+            item.dataset.lp = '';
             return false;
         }
     }, true);
