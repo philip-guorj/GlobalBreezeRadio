@@ -431,7 +431,7 @@ window.renderStationItemHTML = renderStationItemHTML;
 
 function displayStations(stationList, showMoreButton, forceShow) {
     // 收藏/排行/推荐页面不渲染主列表
-    if (currentLanguage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
+    if (_currentPage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
 
     const listEl = document.getElementById('stationList');
     if (listEl) listEl.style.display = '';
@@ -451,7 +451,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
     let validStations = stationList;
 
     // 语言筛选
-    if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
+    if (currentLanguage && currentLanguage !== 'all' && _currentPage !== 'favorites') {
         const langLower = currentLanguage.toLowerCase();
         validStations = validStations.filter(function(s) {
             if (!s || !s.language) return false;
@@ -463,7 +463,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
     validStations = validStations.filter(function(s) { return s && s.is_active !== false; });
 
     // 收藏筛选（ranking 已在上面早返回）
-    if (currentLanguage === 'favorites') {
+    if (_currentPage === 'favorites') {
         var favUrls = new Set();
         window.favorites.forEach(function(f) {
             if (f.url) favUrls.add(f.url);
@@ -715,10 +715,9 @@ function _destroyVirtualScroll() {
     document.addEventListener('touchend', function(e) {
         if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
         _longTarget = null;
-        // 长按期间抬起手指 → 取消长按标记，不触发 play
+        // 长按期间抬起手指 → 尝试阻止浏览器合成 click（并非所有浏览器都响应）
         if (_isLongPressed) {
-            e.preventDefault();
-            _isLongPressed = false;
+            try { e.preventDefault(); } catch(ex) {}
         }
     }, { capture: true });
 

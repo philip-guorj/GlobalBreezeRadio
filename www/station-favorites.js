@@ -55,7 +55,7 @@
                 console.warn('[toggleFavorite] authPostV2 不可用:', e);
             }
         }
-        if (currentLanguage === 'favorites') {
+        if (_currentPage === 'favorites') {
                 displayFavoritesList();
             } else {
                 // 非收藏页：只翻转 favorited class，不重新渲染整个列表
@@ -120,7 +120,7 @@
             }).catch(e => console.warn('[toggleCurrentFavorite] 服务器同步失败:', e));
         }
         // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
-        if (currentLanguage === 'favorites') {
+        if (_currentPage === 'favorites') {
             displayFavoritesList();
         } else {
             displayStations(stations);
@@ -135,7 +135,7 @@
     }
     function showFavorites(btn) {
         console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
-        currentLanguage = 'favorites';
+        _currentPage = 'favorites';
 
         // 销毁虚拟滚动，避免覆盖 displayFavoritesList 渲染的内容
         if (typeof window._destroyVirtualScroll === 'function') {
@@ -296,7 +296,7 @@
             favorites.splice(index, 1);
             saveFavorites();
             // 如果当前在收藏页面，刷新收藏列表；否则刷新主列表
-            if (currentLanguage === 'favorites') {
+            if (_currentPage === 'favorites') {
                 displayFavoritesList();
             } else {
                 displayStations(stations);

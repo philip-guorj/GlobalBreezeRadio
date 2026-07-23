@@ -29,6 +29,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let showInvalid = false;
     let invalidStations = [];
     let currentLanguage = 'english';
+    let _currentPage = 'recommend';
     let currentSearchQuery = '';
     let searchOffset = 0;
     let _isAISearchMode = false;  // AI 语义搜索模式：跳过本地文字过滤
@@ -826,7 +827,10 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
                 console.log('[loadStationsFromAPI] 语言=' + currentLanguage + ' 共收集到 ' + collected.length + ' 个匹配电台（' + attempts + ' 次请求）');
                 currentOffset = apiOffset;
-                displayStations(stations, true);
+                // 如果用户在收藏页，不要覆写列表视图
+                if (_currentPage !== 'favorites') {
+                    displayStations(stations, true);
+                }
                 _recalcDelayStats();
                 _isLangLoading = false;
                 _refreshCategoryPages();  // 语言数据更新后刷新分类页
@@ -943,7 +947,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     // ============ 加载更多电台（分页）============
     window.loadMoreStations = async function() {
         // 收藏/排行/推荐页面不触发"更多"
-        if (currentLanguage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
+        if (_currentPage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
         // 喜好排序模式：使用偏好 API 分页
         if (_isPreferenceMode) {
             console.log('[loadMoreStations] 推荐排序加载更多，offset=' + currentOffset);
@@ -2176,7 +2180,7 @@ window.sppMiniToggleFav = function() {
         if (!silent) {
             localStorage.setItem('viewMode', mode);
             // 收藏/排行页面必须用专用渲染，不能调 displayStations（stations 可能不完整）
-            if (currentLanguage === 'favorites') {
+            if (_currentPage === 'favorites') {
                 displayFavoritesList();
             } else if (currentLanguage === 'ranking') {
                 if (typeof window.showListeningRanking === 'function') window.showListeningRanking();
@@ -2609,6 +2613,7 @@ window.sppMiniToggleFav = function() {
         console.log('[filterByLanguage] 被调用, lang:', lang, '| stations.length:', stations.length);
         _isPreferenceMode = false;  // 退出推荐排序模式
         currentLanguage = lang;
+        _currentPage = lang;
         currentOffset = 0;
         // 更新所有筛选按钮的 active 状态
         document.querySelectorAll('.filter-btn').forEach(function(b) {
@@ -2750,7 +2755,7 @@ window.sppMiniToggleFav = function() {
         if (_isLoadingMore) return;
         if (_isLangLoading) return;  // 语言加载中，不触发滚动加载
         // 收藏/排行/推荐页面不触发（主列表显示的是专用列表）
-        if (currentLanguage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
+        if (_currentPage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
         // 分类页面（新闻/音乐/探索/收藏）不触发——这些页面有自己的分组渲染和分页逻辑
         var _activeCat = '';
         try { var _act = document.querySelector('.category-tab.active'); if (_act) _activeCat = _act.getAttribute('data-category') || ''; } catch(e) {}
