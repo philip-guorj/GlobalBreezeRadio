@@ -12,7 +12,11 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
+import android.app.DownloadManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.app.DownloadManager.Request;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -77,6 +81,7 @@ public class RadioService extends Service {
     public static final String ACTION_UPDATE_APP_NAME = "com.globalbreeze.radio.UPDATE_APP_NAME";
     public static final String ACTION_SKIP_NEXT     = "com.globalbreeze.radio.SKIP_NEXT";
     public static final String ACTION_SKIP_PREVIOUS = "com.globalbreeze.radio.SKIP_PREVIOUS";
+    public static final String ACTION_DOWNLOAD     = "com.globalbreeze.radio.DOWNLOAD";
 
     public static final String EXTRA_URL         = "extra_url";
     public static final String EXTRA_STATION_NAME = "extra_station_name";
@@ -90,6 +95,7 @@ public class RadioService extends Service {
     public static final String EXTRA_MIME_TYPE    = "extra_mime_type";
     public static final String EXTRA_ICON_URL     = "extra_icon_url";
     public static final String EXTRA_STATION_ICON_BITMAP = "extra_station_icon_bitmap";
+    public static final String EXTRA_DOWNLOAD_FILENAME = "extra_download_filename";
 
     // ====== Singleton（供 AudioInterface 查询 isPlaying） ======
     private static RadioService instance;
@@ -427,6 +433,13 @@ public class RadioService extends Service {
             case ACTION_SKIP_PREVIOUS:
                 skipPrevious();
                 break;
+            case ACTION_DOWNLOAD:
+                String dlUrl = intent.getStringExtra(EXTRA_URL);
+                String dlName = intent.getStringExtra(EXTRA_DOWNLOAD_FILENAME);
+                if (dlUrl != null && !dlUrl.isEmpty()) {
+                    downloadFile(dlUrl, dlName);
+                }
+                break;
             case ACTION_PRELOAD_ICON:
                 String iconUrl2 = intent.getStringExtra(EXTRA_ICON_URL);
                 if (iconUrl2 != null && !iconUrl2.isEmpty()) {
@@ -445,6 +458,49 @@ public class RadioService extends Service {
         }
 
         return START_STICKY;
+    }
+
+    // ====== 下载文件（Android DownloadManager / 直接写入） ======
+    private void downloadFile(String url, String filename) {
+        if (url == null || url.isEmpty()) return;
+        if (filename == null || filename.isEmpty()) {
+            filename = "recording_" + System.currentTimeMillis() + ".mp3";
+        }
+        if (!filename.contains(".")) filename += ".mp3";
+
+        try {
+            // 如果是 base64 data URI，直接解码写入
+            if (url.startsWith("data:")) {
+                String base64 = url.substring(url.indexOf(',') + 1);
+                byte[] decoded = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "RadioPWA");
+                if (!dir.exists()) dir.mkdirs();
+                File outFile = new File(dir, filename);
+                FileOutputStream fos = new FileOutputStream(outFile);
+                fos.write(decoded);
+                fos.close();
+                // 通知媒体扫描
+                Intent mediaScan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                mediaScan.setData(Uri.fromFile(outFile));
+                sendBroadcast(mediaScan);
+                Log.d(TAG, "✅ 文件已保存: " + outFile.getAbsolutePath() + " (" + decoded.length + " bytes)");
+                return;
+            }
+            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            Uri uri = Uri.parse(url);
+            Request req = new Request(uri);
+            req.setNotificationVisibility(Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setTitle("寰宇听风");
+            req.setDescription("正在下载: " + filename);
+            // 存到公共 Downloads/RadioPWA/ 目录
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "RadioPWA/" + filename);
+            // 允许媒体扫描
+            req.allowScanningByMediaScanner();
+            dm.enqueue(req);
+            Log.d(TAG, "✅ DownloadManager 已入队: " + filename + " (url=" + url + ")");
+        } catch (Exception e) {
+            Log.e(TAG, "❌ 下载失败: " + e.getMessage());
+        }
     }
 
     // ====== 通知渠道 ======

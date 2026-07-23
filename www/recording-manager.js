@@ -573,6 +573,20 @@
     };
 
     function _downloadBlob(blob, filename) {
+        // Android 原生下载：blob → base64 → Java → Downloads/RadioPWA/
+        if (window.RadioPlayer && window.RadioPlayer.downloadBase64) {
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var base64 = e.target.result;
+                window.RadioPlayer.downloadBase64(base64, filename);
+            };
+            reader.readAsDataURL(blob);
+            if (window.showToast) {
+                window.showToast('开始导出: ' + filename, 'info', 2000);
+            }
+            return;
+        }
+        // fallback: Blob URL 下载
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
         a.href = url;

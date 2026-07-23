@@ -56,7 +56,8 @@
             }
         }
         if (_currentPage === 'favorites') {
-                displayFavoritesList();
+                // 推迟重绘到下一帧，避免触摸事件中销毁 DOM 破坏 WebView 触摸状态
+                requestAnimationFrame(function() { displayFavoritesList(); });
             } else {
                 // 非收藏页：只翻转 favorited class，不重新渲染整个列表
                 if (elementId) {
@@ -121,7 +122,8 @@
         }
         // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
         if (_currentPage === 'favorites') {
-            displayFavoritesList();
+                // 推迟重绘到下一帧，避免触摸事件中销毁 DOM 破坏 WebView 触摸状态
+                requestAnimationFrame(function() { displayFavoritesList(); });
         } else {
             displayStations(stations);
         }
@@ -297,7 +299,8 @@
             saveFavorites();
             // 如果当前在收藏页面，刷新收藏列表；否则刷新主列表
             if (_currentPage === 'favorites') {
-                displayFavoritesList();
+                    // 推迟重绘到下一帧，避免触摸事件中销毁 DOM 破坏 WebView 触摸状态
+                    requestAnimationFrame(function() { displayFavoritesList(); });
             } else {
                 displayStations(stations);
             }

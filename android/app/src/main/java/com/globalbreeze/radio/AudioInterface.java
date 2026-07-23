@@ -452,6 +452,27 @@ public class AudioInterface {
         }
     }
 
+    // ====== 下载文件 ======
+    @android.webkit.JavascriptInterface
+    public void download(String url, String filename) {
+        Log.d(TAG, "download: " + (filename != null ? filename : "?") + " from " + (url != null ? url.substring(0, Math.min(50, url.length())) + "..." : "null"));
+        android.content.Intent intent = new android.content.Intent(context, RadioService.class);
+        intent.setAction(RadioService.ACTION_DOWNLOAD);
+        intent.putExtra(RadioService.EXTRA_URL, url);
+        intent.putExtra(RadioService.EXTRA_DOWNLOAD_FILENAME, filename);
+        context.startForegroundService(intent);
+    }
+
+    @android.webkit.JavascriptInterface
+    public void downloadBase64(String base64Data, String filename) {
+        Log.d(TAG, "downloadBase64: " + (filename != null ? filename : "?") + " (" + (base64Data != null ? base64Data.length() + " chars" : "null") + ")");
+        android.content.Intent intent = new android.content.Intent(context, RadioService.class);
+        intent.setAction(RadioService.ACTION_DOWNLOAD);
+        intent.putExtra(RadioService.EXTRA_URL, base64Data);
+        intent.putExtra(RadioService.EXTRA_DOWNLOAD_FILENAME, filename);
+        context.startForegroundService(intent);
+    }
+
     /** 获取当前播放的原始 URL（未编码，供 JS 显示） */
     @android.webkit.JavascriptInterface
     public String getCurrentOriginalUrl() {
