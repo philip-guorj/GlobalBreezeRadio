@@ -4950,10 +4950,13 @@ window.sppMiniToggleFav = function() {
         // === 长按（文档级委托，不受元素重建影响）===
         var _docLpTimer = null;
         var _docLpBtn = null;
+        var _docLpStartX = 0, _docLpStartY = 0;
         document.addEventListener('touchstart', function(e) {
             var btn = e.target.closest('.category-card, .station-card, .recommend-card');
             if (!btn) return;
             _docLpBtn = btn;
+            _docLpStartX = e.changedTouches[0].clientX;
+            _docLpStartY = e.changedTouches[0].clientY;
             _docLpTimer = setTimeout(function() {
                 if (_docLpBtn) {
                     if (navigator.vibrate) navigator.vibrate(15);
@@ -4968,7 +4971,13 @@ window.sppMiniToggleFav = function() {
             if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
             _docLpBtn = null;
         }, true);
-        document.addEventListener('touchmove', function() {
+        document.addEventListener('touchmove', function(e) {
+            // 仅当手指移动超过 15px 才取消长按（允许微小抖动）
+            if (_docLpBtn && e.changedTouches[0]) {
+                var dx = Math.abs(e.changedTouches[0].clientX - _docLpStartX);
+                var dy = Math.abs(e.changedTouches[0].clientY - _docLpStartY);
+                if (dx <= 15 && dy <= 15) return;
+            }
             if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
             _docLpBtn = null;
         }, true);
@@ -4986,7 +4995,10 @@ window.sppMiniToggleFav = function() {
             if (favs[i].url === station.url || favs[i].url_resolved === station.url_resolved) { isFav = true; break; }
         }
         var msg = isFav ? '⭐ 已收藏「' + name + '」' : '已取消收藏「' + name + '」';
-        window.showToast(msg, isFav ? 'info' : 'warning', 1500);
+        // 推迟 toast 到触摸序列结束后，避免 showToast 的全屏遮罩破坏 WebView 触摸状态
+        setTimeout(function() {
+            window.showToast(msg, isFav ? 'info' : 'warning', 1500);
+        }, 300);
     }
 
     // ============ 搜索页功能 ============

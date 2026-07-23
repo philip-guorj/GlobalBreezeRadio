@@ -56,7 +56,12 @@
             }
         }
         if (_currentPage === 'favorites') {
-                displayFavoritesList();
+                // 不触屏全量重绘，只移除当前卡片 DOM（避免 innerHTML 在触摸中破坏 WebView）
+                var _url = station.url || station.url_resolved || '';
+                if (_url) {
+                    var _card = document.querySelector('.station-card[data-url="' + _url.replace(/'/g, "\\'") + '"]');
+                    if (_card) { _card.style.transition = 'transform 0.2s,opacity 0.2s'; _card.style.transform = 'scale(0.8)'; _card.style.opacity = '0'; setTimeout(function(){if(_card.parentNode)_card.remove();},200); }
+                }
             } else {
                 // 非收藏页：只翻转 favorited class，不重新渲染整个列表
                 if (elementId) {
@@ -121,8 +126,13 @@
         }
         // 收藏页面必须渲染 favorites 完整列表，不能用 stations（可能不完整）
         if (_currentPage === 'favorites') {
-            displayFavoritesList();
-        } else {
+                // 只移除当前卡片 DOM，不触屏全量重绘
+                var _url2 = station.url || station.url_resolved || '';
+                if (_url2) {
+                    var _card2 = document.querySelector('.station-card[data-url="' + _url2.replace(/'/g, "\\'") + '"]');
+                    if (_card2) { _card2.style.transition = 'transform 0.2s,opacity 0.2s'; _card2.style.transform = 'scale(0.8)'; _card2.style.opacity = '0'; setTimeout(function(){if(_card2.parentNode)_card2.remove();},200); }
+                }
+            } else {
             displayStations(stations);
         }
         updatePlayerFavoriteBtn();
@@ -297,8 +307,13 @@
             saveFavorites();
             // 如果当前在收藏页面，刷新收藏列表；否则刷新主列表
             if (_currentPage === 'favorites') {
-                displayFavoritesList();
-            } else {
+                    // 只移除当前卡片 DOM，不触屏全量重绘
+                    var _url3 = station.url || station.url_resolved || '';
+                    if (_url3) {
+                        var _card3 = document.querySelector('.station-card[data-url="' + _url3.replace(/'/g, "\\'") + '"]');
+                        if (_card3) { _card3.style.transition = 'transform 0.2s,opacity 0.2s'; _card3.style.transform = 'scale(0.8)'; _card3.style.opacity = '0'; setTimeout(function(){if(_card3.parentNode)_card3.remove();},200); }
+                    }
+                } else {
                 displayStations(stations);
             }
         }
