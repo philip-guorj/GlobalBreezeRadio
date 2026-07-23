@@ -207,6 +207,12 @@
             body: JSON.stringify(data)
         }).then(function(r) { return r.json(); });
     }
+    function _handleAuthError(r) {
+        if (r.status === 401) {
+            try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); } catch(e) {}
+            if (typeof window.showLogin === 'function') window.showLogin();
+        }
+    }
     function authPostV2(endpoint, data) {
         var token = getStoredToken();
         return fetch(getV2ApiBase() + endpoint, {
@@ -214,6 +220,7 @@
             body: JSON.stringify(data)
         }).then(function(r) {
             if (!r.ok) return r.text().then(function(text) {
+                _handleAuthError(r);
                 try { return JSON.parse(text); } catch(e) { return text; }
             }).then(function(e) { return Promise.reject(e); });
             return r.json().catch(function() { return {}; });
@@ -224,7 +231,7 @@
         return fetch(getV2ApiBase() + endpoint, {
             method: 'GET', headers: { 'Authorization': token ? 'Bearer ' + token : '' }
         }).then(function(r) {
-            if (!r.ok) return r.json().then(function(e) { return Promise.reject(e); });
+            if (!r.ok) { _handleAuthError(r); return r.json().then(function(e) { return Promise.reject(e); }); }
             return r.json();
         });
     }
@@ -291,8 +298,11 @@
                 'Authorization': 'Bearer ' + token,
                 'Content-Type': 'application/json'
             }
-        }).then(function(r) { return r.json(); }).then(function(resp) {
-            return resp.data || [];
+        }).then(function(r) {
+            if (!r.ok) { _handleAuthError(r); return r.text().then(function(t) { return Promise.reject(new Error('下载失败: ' + (t || r.status))); }); }
+            return r.json();
+        }).then(function(resp) {
+            return resp && resp.data || [];
         });
     }
 

@@ -5793,6 +5793,7 @@ window.sppMiniToggleFav = function() {
             if (parts.length === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
             if (statusEl) statusEl.textContent = parts.join('、');
         }).catch(function(err) {
+            console.error('[sync] 同步收藏失败:', err);
             if (statusEl) statusEl.textContent = _t('mineSyncFailed') || '同步失败';
         });
     };
