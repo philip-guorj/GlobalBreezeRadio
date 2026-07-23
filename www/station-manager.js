@@ -4921,6 +4921,7 @@ window.sppMiniToggleFav = function() {
                 btn.classList.toggle('favorited');
             }
         }
+        window._toggleFavByUrl = _toggleFavByUrl;
 
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
             // === 单击：播放 ===
@@ -4946,41 +4947,6 @@ window.sppMiniToggleFav = function() {
                 _toggleFavByUrl(btn);
             });
         });
-
-        // === 长按（文档级委托，不受元素重建影响）===
-        var _docLpTimer = null;
-        var _docLpBtn = null;
-        var _docLpStartX = 0, _docLpStartY = 0;
-        document.addEventListener('touchstart', function(e) {
-            var btn = e.target.closest('.category-card, .station-card, .recommend-card');
-            if (!btn) return;
-            _docLpBtn = btn;
-            _docLpStartX = e.changedTouches[0].clientX;
-            _docLpStartY = e.changedTouches[0].clientY;
-            _docLpTimer = setTimeout(function() {
-                if (_docLpBtn) {
-                    if (navigator.vibrate) navigator.vibrate(15);
-                    _docLpBtn.dataset.lpFired = '1';
-                    _toggleFavByUrl(_docLpBtn);
-                }
-                _docLpTimer = null;
-                _docLpBtn = null;
-            }, 500);
-        }, { passive: true, capture: true });
-        document.addEventListener('touchend', function() {
-            if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
-            _docLpBtn = null;
-        }, true);
-        document.addEventListener('touchmove', function(e) {
-            // 仅当手指移动超过 15px 才取消长按（允许微小抖动）
-            if (_docLpBtn && e.changedTouches[0]) {
-                var dx = Math.abs(e.changedTouches[0].clientX - _docLpStartX);
-                var dy = Math.abs(e.changedTouches[0].clientY - _docLpStartY);
-                if (dx <= 15 && dy <= 15) return;
-            }
-            if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
-            _docLpBtn = null;
-        }, true);
     }
 
     /** 收藏/取消后的 toast 提示 */
@@ -6066,3 +6032,39 @@ window.sppMiniToggleFav = function() {
     })();
 
     console.log('[station-manager.js] 分类/搜索/我的页功能已注册');
+
+    // === 长按（文档级委托，只注册一次）===
+    var _docLpTimer = null;
+    var _docLpBtn = null;
+    var _docLpStartX = 0, _docLpStartY = 0;
+    document.addEventListener('touchstart', function(e) {
+        var btn = e.target.closest('.category-card, .station-card, .recommend-card');
+        if (!btn) return;
+        _docLpBtn = btn;
+        _docLpStartX = e.changedTouches[0].clientX;
+        _docLpStartY = e.changedTouches[0].clientY;
+        _docLpTimer = setTimeout(function() {
+            if (_docLpBtn) {
+                if (navigator.vibrate) navigator.vibrate(15);
+                _docLpBtn.dataset.lpFired = '1';
+                if (typeof window._toggleFavByUrl === 'function') {
+                    window._toggleFavByUrl(_docLpBtn);
+                }
+            }
+            _docLpTimer = null;
+            _docLpBtn = null;
+        }, 500);
+    }, { passive: true, capture: true });
+    document.addEventListener('touchend', function() {
+        if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
+        _docLpBtn = null;
+    }, true);
+    document.addEventListener('touchmove', function(e) {
+        if (_docLpBtn && e.changedTouches[0]) {
+            var dx = Math.abs(e.changedTouches[0].clientX - _docLpStartX);
+            var dy = Math.abs(e.changedTouches[0].clientY - _docLpStartY);
+            if (dx <= 15 && dy <= 15) return;
+        }
+        if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
+        _docLpBtn = null;
+    }, true);
