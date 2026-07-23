@@ -4925,7 +4925,7 @@ window.sppMiniToggleFav = function() {
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
             // === 单击：播放 ===
             btn.addEventListener('click', function(e) {
-                if (btn.dataset.lp === 'done') { btn.dataset.lp = ''; return; }
+                if (btn.dataset.longPress === 'done') { btn.dataset.longPress = ''; return; }
                 var url = btn.getAttribute('data-url');
                 var idx = _findStationIndex(url);
                 if (idx >= 0 && typeof window.playStation === 'function') {
@@ -4960,10 +4960,7 @@ window.sppMiniToggleFav = function() {
             btn.addEventListener('touchend', function() {
                 var t = btn.dataset.lpTimer;
                 if (t) { clearTimeout(parseInt(t)); delete btn.dataset.lpTimer; }
-                // 长按已触发 → 阻止后续 click 播放
-                if (btn.dataset.longPress === 'done') {
-                    btn.dataset.longPress = '';
-                }
+                // 不清除 longPress 标记 — 留给 click 拦截器处理
             });
             btn.addEventListener('touchmove', function() {
                 var t = btn.dataset.lpTimer;
