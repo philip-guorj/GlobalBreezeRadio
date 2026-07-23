@@ -4760,6 +4760,62 @@ window.sppMiniToggleFav = function() {
 
     // ============ 探索搜索 ============
 
+    var _exploreResultsData = null;
+
+    function _renderExploreChunk(resultsEl) {
+        var data = _exploreResultsData;
+        if (!data || !data.stations || data.stations.length === 0) return;
+
+        var start = data.offset;
+        var end = Math.min(start + data.pageSize, data.stations.length);
+        var chunk = data.stations.slice(start, end);
+        if (chunk.length === 0) return;
+
+        var _t = window.t || function(k) { return k; };
+        var grid = resultsEl.querySelector('.category-grid');
+        if (!grid) return;
+
+        chunk.forEach(function(st) {
+            var name = _escapeHtml(st.name || '??');
+            var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
+            var country = st.countrycode || '';
+            var delayMs = st.delay_ms || 0;
+            var thresholds = _getDelayThresholds();
+            var delayCls = delayMs > 0 ? (delayMs <= thresholds.p33 ? 'dot-green' : delayMs <= thresholds.p66 ? 'dot-yellow' : 'dot-red') : 'dot-gray';
+            var tags = (st.tags || '').split(',').filter(Boolean).slice(0, 2).map(function(t) { return '<span class="category-card-tag">' + _escapeHtml(t.trim()) + '</span>'; }).join('');
+            var sid = st.id || st.station_uuid || '';
+            var url = st.url_resolved || st.url || '';
+            grid.innerHTML += '<div class="category-card" data-url="' + url + '" data-station-id="' + sid + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
+                + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + '<div class="category-card-name">' + name + '</div>'
+                + '<div class="category-card-meta"><span class="category-card-country">' + country + '<span class="category-card-dot ' + delayCls + '"></span></span>'
+                + (tags ? tags : '')
+                + '</div></div>';
+        });
+        if (typeof window._bindCategoryItemEvents === 'function') {
+            window._bindCategoryItemEvents(grid);
+        }
+
+        data.offset = end;
+
+        // 管理"加载更多"按钮
+        var oldBtn = resultsEl.querySelector('.explore-load-more');
+        if (end < data.stations.length) {
+            var remaining = data.stations.length - end;
+            if (oldBtn) {
+                oldBtn.textContent = '加载更多 (' + remaining + ' 台)';
+            } else {
+                var btn = document.createElement('button');
+                btn.className = 'explore-load-more paged-load-more';
+                btn.textContent = '加载更多 (' + remaining + ' 台)';
+                btn.onclick = function() { _renderExploreChunk(resultsEl); };
+                resultsEl.appendChild(btn);
+            }
+        } else if (oldBtn) {
+            oldBtn.remove();
+        }
+    }
+
     window._doExploreSearch = function() {
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         var resultsEl = document.getElementById('exploreResults');
@@ -4775,7 +4831,7 @@ window.sppMiniToggleFav = function() {
         if (_exploreState.state) params.push('state=' + encodeURIComponent(_exploreState.state));
         if (_exploreState.category) params.push('category=' + _exploreState.category);
         if (kw) params.push('keyword=' + encodeURIComponent(kw));
-        params.push('limit=50');
+        params.push('limit=200');
 
         var url = apiBase + '/explore?' + params.join('&');
 
@@ -4790,24 +4846,11 @@ window.sppMiniToggleFav = function() {
                     resultsEl.innerHTML = '<div class="explore-empty">' + _t('exploreNoResults') + '</div>';
                     return;
                 }
-                var html = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', j.total) + '</div>'
-                    + '<div class="category-grid">';
-                data.forEach(function(st) {
-                    var name = _escapeHtml(st.name || '??');
-                    var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
-                    var country = st.countrycode || '';
-                    var tags = (st.tags || '').split(',').filter(Boolean).slice(0, 2).map(function(t) { return '<span class="category-card-tag">' + _escapeHtml(t.trim()) + '</span>'; }).join('');
-                    html += '<div class="category-card" data-url="' + (st.url_resolved || st.url || '') + '" data-station-id="' + (st.id || st.station_uuid || '') + '" onclick="window.playStationByUrl(\'' + (st.url_resolved || st.url || '').replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + (st.id || '') + '\');event.stopPropagation();">'
-                        + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
-                        + '<div class="category-card-name">' + name + '</div>'
-                        + '<div class="category-card-meta"><span class="category-card-country">' + country + '<span class="category-card-dot dot-green"></span></span></div>'
-                        + '</div>';
-                });
-                html += '</div>';
-                resultsEl.innerHTML = html;
-                if (typeof window._bindCategoryItemEvents === 'function') {
-                    window._bindCategoryItemEvents(resultsEl);
-                }
+                // 保存完整数据集，初始化分页状态
+                _exploreResultsData = { stations: data, offset: 0, pageSize: 24 };
+                resultsEl.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
+                    + '<div class="category-grid"></div>';
+                _renderExploreChunk(resultsEl);
             })
             .catch(function() {
                 resultsEl.innerHTML = '<div class="explore-empty">' + _t('exploreFailed') + '</div>';
@@ -6004,7 +6047,7 @@ window.sppMiniToggleFav = function() {
             _lpState.item = null;
             return;
         }
-        var item = e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card');
+        var item = e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card, .category-card, .category-all-item');
         if (!item) { _lpState.item = null; return; }
         _lpState.item = item;
         _lpState.time = Date.now();
@@ -6021,24 +6064,67 @@ window.sppMiniToggleFav = function() {
         _lpState.item = null;
 
         if (elapsed >= LP_THRESHOLD) {
-            // 标记跳过本次 click → playStation
             _lpSkipClick = 1;
             setTimeout(function() { _lpSkipClick = 0; }, 500);
 
-            // 从元素 id 解析索引，切换收藏
             var id = item.id || '';
             var match = id.match(/-(\d+)$/);
-            if (!match) return;
-            var idx = parseInt(match[1]);
 
-            if (id.startsWith('station-item-rec-') && typeof window.toggleRecommendFavorite === 'function') {
-                window.toggleRecommendFavorite(idx);
-            } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
-                window.toggleRankingFavorite(idx);
-            } else if (id.startsWith('station-item-fav-')) {
-                return; // 收藏页已有长按删除逻辑
-            } else if (typeof window.toggleFavorite === 'function') {
-                window.toggleFavorite(idx);
+            // 方案A：有 id → 直接调用对应 toggle 函数
+            if (match) {
+                var idx = parseInt(match[1]);
+                if (id.startsWith('station-item-rec-') && typeof window.toggleRecommendFavorite === 'function') {
+                    window.toggleRecommendFavorite(idx);
+                } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
+                    window.toggleRankingFavorite(idx);
+                } else if (id.startsWith('station-item-fav-')) {
+                    return; // 收藏页已有长按删除逻辑
+                } else if (typeof window.toggleFavorite === 'function') {
+                    window.toggleFavorite(idx);
+                }
+                e.preventDefault();
+                return;
+            }
+
+            // 方案B：无 id（recommend-card / station-card 等）→ data-url 查找 station
+            var url = item.getAttribute('data-url');
+            if (!url || typeof window._toggleStationFavorite !== 'function') return;
+
+            var station = null;
+            var matchUrl = function(s) {
+                return s && (s.url === url || s.url_resolved === url);
+            };
+            // 依次在 stations / _recommendData / _rankingData 中查找
+            if (window.stations) {
+                for (var si = 0; si < window.stations.length; si++) {
+                    if (matchUrl(window.stations[si])) { station = window.stations[si]; break; }
+                }
+            }
+            if (!station && window._recommendData) {
+                for (var si = 0; si < window._recommendData.length; si++) {
+                    if (matchUrl(window._recommendData[si])) { station = window._recommendData[si]; break; }
+                }
+            }
+            if (!station && window._rankingData) {
+                for (var si = 0; si < window._rankingData.length; si++) {
+                    if (matchUrl(window._rankingData[si])) { station = window._rankingData[si]; break; }
+                }
+            }
+            // 兜底：从元素属性构造 station（探索搜索结果等不在已知数组中的电台）
+            if (!station) {
+                var nameEl = item.querySelector('.station-card-name, .recommend-card-name, .category-card-name, .category-all-name');
+                var name = nameEl ? nameEl.textContent : '';
+                var stationId = item.getAttribute('data-station-id') || '';
+                var favicon = item.getAttribute('data-favicon') || '';
+                station = { url: url, url_resolved: url, name: name, favicon: favicon, id: stationId, station_id: stationId };
+            }
+            if (station) {
+                window._toggleStationFavorite(station, null);
+                // 手动翻转 favorited class（_toggleStationFavorite 传 null 时不更新卡片样式）
+                var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) {
+                    return f.url === station.url || f.url_resolved === station.url_resolved;
+                });
+                item.classList.toggle('favorited', isFav);
             }
             e.preventDefault();
         }
