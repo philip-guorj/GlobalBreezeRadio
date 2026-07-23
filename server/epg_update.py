@@ -43,56 +43,93 @@ QT_MAP_FILE = "/home/ubuntu/qtfm_station_map.json"  # 持久化的蜻蜓 FM ID �
 # ============================================================
 
 async def update_azuracast_epg(dry_run: bool = False):
-    """遍历所有已确认的 AzuraCast 实例，获取节目表"""
+    """遍历所有已确认的 AzuraCast 实例，获取节目表（仅前500高点击量电台）"""
     cache = _load_azuracast_cache()
     if not cache:
         logger.warning("无 AzuraCast 缓存文件，跳过")
         return 0
 
-    logger.info(f"AzuraCast 缓存中有 {len(cache)} 个实例")
+    from db_config import get_conn
+    conn = get_conn()  # 复用同一连接，避免 SSL 断开
+
+    # 加载点击量前500的电台UUID集合
+    top_uuids = _get_top_click_stations(conn, 500)
+    logger.info(f"AzuraCast 缓存中有 {len(cache)} 个实例，目标电台 {len(top_uuids)} 个")
+
     total_updated = 0
     host_list = list(cache.items())
 
-    for i, (host_port, info) in enumerate(host_list, 1):
-        web_url = info.get("web_url", f"https://{host_port}")
-        logger.info(f"[{i}/{len(host_list)}] 处理 {host_port} ({web_url})")
+    try:
+        for i, (host_port, info) in enumerate(host_list, 1):
+            web_url = info.get("web_url", f"https://{host_port}")
+            logger.info(f"[{i}/{len(host_list)}] 处理 {host_port} ({web_url})")
 
-        schedules = await fetch_azuracast_schedules(host_port, web_url)
-        if not schedules:
-            logger.info(f"  {host_port}: 无节目表")
-            continue
+            schedules = await fetch_azuracast_schedules(host_port, web_url)
+            if not schedules:
+                logger.info(f"  {host_port}: 无节目表")
+                continue
 
-        # 在数据库中查找匹配的电台
-        matched = _match_azuracast_stations(host_port, schedules)
-        for station_uuid, sched in matched.items():
-            programs = sched["programs"]
-            tz = sched.get("timezone", "UTC")
-            if dry_run:
-                logger.info(f"  [DRY] {sched['station_name']}: {len(programs)} 个节目")
-                total_updated += 1
-            else:
-                ok = _upsert_schedule(station_uuid, programs, tz,
-                                      "azuracast_api", f"{web_url}/api/station/{sched['az_id']}/schedule")
-                if ok:
+            # 在数据库中查找匹配的电台（复用连接，仅匹配前500）
+            matched = _match_azuracast_stations(host_port, schedules, conn=conn, top_uuids=top_uuids)
+            for station_uuid, sched in matched.items():
+                programs = sched["programs"]
+                tz = sched.get("timezone", "UTC")
+                if dry_run:
+                    logger.info(f"  [DRY] {sched['station_name']}: {len(programs)} 个节目")
                     total_updated += 1
-                    logger.info(f"  [OK] {sched['station_name']}: {len(programs)} 个节目")
                 else:
-                    logger.warning(f"  [X] {sched['station_name']}: 写入失败")
+                    ok = _upsert_schedule(station_uuid, programs, tz,
+                                          "azuracast_api",
+                                          f"{web_url}/api/station/{sched['az_id']}/schedule",
+                                          conn=conn)
+                    if ok:
+                        total_updated += 1
+                        logger.info(f"  [OK] {sched['station_name']}: {len(programs)} 个节目")
+                    else:
+                        logger.warning(f"  [X] {sched['station_name']}: 写入失败")
+    finally:
+        conn.close()
 
     logger.info(f"AzuraCast 更新完成: {total_updated} 个电台")
     return total_updated
 
 
-def _match_azuracast_stations(host_port: str, schedules: list) -> dict:
+def _get_top_click_stations(conn, limit: int = 500) -> set[str]:
+    """获取点击量最高的 N 个已确认电台的 UUID 集合"""
+    import psycopg2.extras
+    uuids = set()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT station_uuid FROM stations
+                WHERE lastcheckok=true AND clickcount > 0
+                ORDER BY clickcount DESC NULLS LAST
+                LIMIT %s
+            """, (limit,))
+            for row in cur.fetchall():
+                uuids.add(row["station_uuid"])
+    except Exception as e:
+        logger.error(f"查询前{limit}电台失败: {e}")
+    logger.info(f"  高点击量电台: {len(uuids)} 个 (TOP {limit})")
+    return uuids
+
+
+def _match_azuracast_stations(host_port: str, schedules: list, conn=None,
+                              top_uuids: set[str] | None = None) -> dict:
     """
     将 AzuraCast 返回的节目表与数据库电台匹配
     返回 {station_uuid: {station_name, programs, az_id, timezone}}
+    top_uuids: 仅匹配此集合内的电台（点击量前N）
     """
     from db_config import get_conn
     import psycopg2.extras
 
+    own_conn = False
+    if conn is None:
+        conn = get_conn()
+        own_conn = True
+
     matched = {}
-    conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             for sched in schedules:
@@ -129,14 +166,20 @@ def _match_azuracast_stations(host_port: str, schedules: list) -> dict:
                     row = cur.fetchone()
 
                 if row:
-                    matched[row["station_uuid"]] = {
+                    suuid = row["station_uuid"]
+                    # 仅在 TOP 500 范围内才匹配
+                    if top_uuids is not None and suuid not in top_uuids:
+                        logger.debug(f"  ? 跳过非TOP电台: {az_name} (uuid={suuid})")
+                        continue
+                    matched[suuid] = {
                         **sched,
                         "db_name": row["name"],
                     }
                 else:
                     logger.debug(f"  ? 无法匹配 AzuraCast 电台: {az_name}")
     finally:
-        conn.close()
+        if own_conn:
+            conn.close()
 
     logger.info(f"  匹配到 {len(matched)}/{len(schedules)} 个电台")
     return matched
@@ -163,7 +206,12 @@ def _save_qtfm_map(mapping: dict):
 
 async def update_qingting_epg(dry_run: bool = False):
     """
-    为数据库中的中文电台匹配蜻蜓FM频道并获取节目表
+    为数据库中的中文电台匹配蜻蜓FM频道并获取节目表。
+
+    两阶段策略：
+      1) 填补新电台（尚未有 qingting_api 数据的 → 按点击量排序取前 300）
+      2) 刷新已有电台（已有 qingting_api 数据的 → 按点击量排序取前 200）
+    确保每天既有新涵蓋也有旧数据刷新。
     """
     from db_config import get_conn
     import psycopg2.extras
@@ -173,12 +221,46 @@ async def update_qingting_epg(dry_run: bool = False):
     for k, v in qt_map.items():
         _QT_STATION_MAP[k] = v
 
-    # 查找可能有蜻蜓FM数据的中国电台
+    total_updated = 0
+
+    async def _fetch_and_update(s_list: list[dict], is_refresh: bool):
+        nonlocal total_updated
+        for s in s_list:
+            name = s["name"]
+            homepage = s.get("homepage", "") or ""
+            uuid = s["station_uuid"]
+            qid = _find_qtfm_id_cached(name, homepage)
+            if not qid:
+                continue
+
+            logger.info(f"  {'[刷新]' if is_refresh else '[新]'} {name} (channel {qid})")
+
+            qt_data = await fetch_qtfm_schedule(qid)
+            if not qt_data or not qt_data.get("weekly_schedule"):
+                logger.debug(f"    {name}: 无节目表")
+                continue
+
+            programs = _qtfm_weekly_to_programs(qt_data["weekly_schedule"])
+            if not programs:
+                continue
+
+            if dry_run:
+                logger.info(f"  [DRY] {name}: {len(programs)} 个节目/周")
+                total_updated += 1
+            else:
+                ok = _upsert_schedule(uuid, programs, "Asia/Shanghai",
+                                      "qingting_api", f"https://webapi.qtfm.cn/api/pc/radio/{qid}",
+                                      conn=conn)
+                if ok:
+                    total_updated += 1
+                    logger.info(f"  [OK] {name}: {len(programs)} 个节目/周")
+                else:
+                    logger.warning(f"  [X] {name}: 写入失败")
+
     conn = get_conn()
-    candidates = []
     try:
+        # 阶段 1a: 新电台
         with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-            # 条件：中国电台 / 中文名称 / 有 homepage 或名字含中文
             cur.execute("""
                 SELECT station_uuid, name, url_resolved, homepage, language, country
                 FROM stations
@@ -188,53 +270,30 @@ async def update_qingting_epg(dry_run: bool = False):
                       SELECT station_uuid::uuid FROM station_schedules WHERE source = 'qingting_api'
                   )
                 ORDER BY clickcount DESC
-                LIMIT 500
+                LIMIT 300
             """)
-            candidates = [dict(r) for r in cur.fetchall()]
+            new_candidates = [dict(r) for r in cur.fetchall()]
+        logger.info(f"新候选中文电台: {len(new_candidates)} 个")
+
+        # 阶段 1b: 已有电台刷新（按点击量排序取前 200）
+        with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
+            cur.execute("""
+                SELECT s.station_uuid, s.name, s.url_resolved, s.homepage, s.language, s.country
+                FROM stations s
+                JOIN station_schedules ss ON s.station_uuid::text = ss.station_uuid
+                WHERE s.lastcheckok=true
+                  AND ss.source = 'qingting_api'
+                ORDER BY s.clickcount DESC
+                LIMIT 200
+            """)
+            refresh_candidates = [dict(r) for r in cur.fetchall()]
+        logger.info(f"需刷新候选中文电台: {len(refresh_candidates)} 个")
+
+        # 顺序处理（复用连接，避免频繁建连）
+        await _fetch_and_update(new_candidates, is_refresh=False)
+        await _fetch_and_update(refresh_candidates, is_refresh=True)
     finally:
         conn.close()
-
-    logger.info(f"待匹配的候选中文电台: {len(candidates)} 个")
-
-    total_updated = 0
-    for s in candidates:
-        name = s["name"]
-        homepage = s.get("homepage", "") or ""
-        uuid = s["station_uuid"]
-
-        # 查找蜻蜓FM ID
-        qid = _find_qtfm_id_cached(name, homepage)
-
-        if not qid:
-            continue
-
-        logger.info(f"  获取 {name} (channel {qid})")
-
-        qt_data = await fetch_qtfm_schedule(qid)
-        if not qt_data or not qt_data.get("weekly_schedule"):
-            logger.debug(f"    {name}: 无节目表")
-            continue
-
-        programs = _qtfm_weekly_to_programs(qt_data["weekly_schedule"])
-        if not programs:
-            continue
-
-        nowplaying = qt_data.get("nowplaying")
-        if nowplaying and nowplaying.get("name"):
-            # 加入当前节目作为第一条
-            pass
-
-        if dry_run:
-            logger.info(f"  [DRY] {name}: {len(programs)} 个节目/周")
-            total_updated += 1
-        else:
-            ok = _upsert_schedule(uuid, programs, "Asia/Shanghai",
-                                  "qingting_api", f"https://webapi.qtfm.cn/api/pc/radio/{qid}")
-            if ok:
-                total_updated += 1
-                logger.info(f"  [OK] {name}: {len(programs)} 个节目/周")
-            else:
-                logger.warning(f"  [X] {name}: 写入失败")
 
     # 保存更新后的映射
     for k, v in _QT_STATION_MAP.items():

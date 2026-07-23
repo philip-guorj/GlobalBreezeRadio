@@ -66,3 +66,10 @@
 
 # Monthly 1st 03:00 - Generate built-in stations list by language (en 40 + top langs 20 each)
 0 3 1 * * /usr/bin/python3 /home/ubuntu/radio/backend/generate_builtin_stations.py >> /var/log/br-stations-update.log 2>&1
+
+# ── EPG 定时更新 ──────────────────────────────────────
+# AzuraCast EPG：每6小时（国际电台节目表实时变化）
+30 */6 * * * cd /home/ubuntu && /usr/bin/python3 epg_update.py --type azuracast >> /home/ubuntu/logs/br-epg.log 2>&1
+
+# 蜻蜓FM EPG：每天凌晨2点（国内电台周循环节目表，一天一次足够）
+0 2 * * * cd /home/ubuntu && /usr/bin/python3 epg_update.py --type qingting >> /home/ubuntu/logs/br-epg.log 2>&1

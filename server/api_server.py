@@ -17,7 +17,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
+from collections import OrderedDict
 from urllib.parse import urlparse
+import threading
+import time
+import os
 
 # ============================================================
 # 短链接持久化存储（SQLite 数据库，7 天过期清理）
@@ -140,6 +144,60 @@ def _run_startup_migrations():
         logger.info("[startup] session_id 迁移完成")
     except Exception as e:
         logger.warning(f"[startup] 迁移跳过（可能尚未建表）: {e}")
+
+    # 启动内存监控
+    _start_memory_monitor()
+
+
+# -----------------------------------------------------------
+# 关闭时自动清理资源
+# -----------------------------------------------------------
+@app.on_event("shutdown")
+def _cleanup_resources():
+    """关闭所有全局资源，防止内存泄漏"""
+    global _short_url_db, _AZURACAST_CACHE
+    # 清理短链接数据库连接
+    if _short_url_db is not None:
+        try:
+            _short_url_db.close()
+        except Exception:
+            pass
+        _short_url_db = None
+    # 清理 AzuraCast 缓存
+    _AZURACAST_CACHE.clear()
+    logger.info("[shutdown] 全局资源清理完成")
+
+
+# -----------------------------------------------------------
+# 内存监控：超过阈值时主动退出（让 systemd 自动重启）
+# -----------------------------------------------------------
+MEMORY_MB_LIMIT = 640  # RSS 超过此值(MB)时主动退出
+
+def _start_memory_monitor():
+    """启动后台线程定期检查 RSS 内存，超限时 exit(0)"""
+    def _check():
+        MEM_FMT = "/proc/self/status"
+        while True:
+            try:
+                with open(MEM_FMT) as f:
+                    for line in f:
+                        if line.startswith("VmRSS:"):
+                            rss_kb = int(line.split()[1])
+                            rss_mb = rss_kb // 1024
+                            if rss_mb > MEMORY_MB_LIMIT:
+                                logger.warning(
+                                    f"[memmon] RSS {rss_mb}MB > {MEMORY_MB_LIMIT}MB，主动退出让 systemd 重启"
+                                )
+                                # 优雅退出，让 systemd Restart=always 拉起新进程
+                                os._exit(0)
+                            break
+            except Exception:
+                pass
+            time.sleep(60)  # 每分钟检查一次
+
+    t = threading.Thread(target=_check, daemon=True)
+    t.start()
+    logger.info(f"[memmon] 已启动，阈值 {MEMORY_MB_LIMIT}MB")
 
 
 # ============================================================
@@ -483,8 +541,26 @@ def checkin(data: CheckIn, request: Request):
 # -----------------------------------------------------------
 # AzuraCast 检测缓存
 # key: "host:port" → {"web_url": "https://..."}
+# 使用 OrderedDict + 固定容量，防止内存泄漏
 # -----------------------------------------------------------
-_AZURACAST_CACHE: dict[str, dict] = {}
+_AZURACAST_CACHE: OrderedDict = OrderedDict()
+_MAX_CACHE_SIZE = 200
+
+
+def _get_azuracast_cache(key: str) -> dict | None:
+    """获取缓存项（不调整顺序）"""
+    return _AZURACAST_CACHE.get(key)
+
+
+def _set_azuracast_cache(key: str, value: dict) -> None:
+    """写入缓存项，超出上限时丢弃最早项"""
+    # 如果 key 已存在，先删除再添加（保持最新）
+    if key in _AZURACAST_CACHE:
+        del _AZURACAST_CACHE[key]
+    # 超出容量则淘汰最旧项
+    while len(_AZURACAST_CACHE) >= _MAX_CACHE_SIZE:
+        _AZURACAST_CACHE.popitem(last=False)
+    _AZURACAST_CACHE[key] = value
 
 
 async def _try_azura_cast(url: str) -> dict | None:
@@ -504,7 +580,7 @@ async def _try_azura_cast(url: str) -> dict | None:
     cache_key = f"{hostname}:{port}"
 
     # 1) 查缓存
-    cached = _AZURACAST_CACHE.get(cache_key)
+    cached = _get_azuracast_cache(cache_key)
     web_url: str | None = cached.get("web_url") if cached else None
 
     if not web_url:
@@ -531,7 +607,7 @@ async def _try_azura_cast(url: str) -> dict | None:
                 # icestats.host 是域名（无端口），用于构建 Web API 地址
                 api_host = icestats.get("host", "").strip() or hostname
                 web_url = f"{parsed.scheme}://{api_host}"
-                _AZURACAST_CACHE[cache_key] = {"web_url": web_url}
+                _set_azuracast_cache(cache_key, {"web_url": web_url})
         except Exception:
             return None
 

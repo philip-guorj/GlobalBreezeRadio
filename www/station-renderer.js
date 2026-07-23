@@ -676,7 +676,7 @@ function _destroyVirtualScroll() {
 (function() {
     var _longTimer = null;
     var _longTarget = null;
-    var _clickBlocked = false;
+    var _isLongPressed = false;
 
     function _getStationIdx(el) {
         var id = el.id || '';
@@ -689,17 +689,9 @@ function _destroyVirtualScroll() {
         if (!item) return;
         var idx = _getStationIdx(item);
         if (idx >= 0 && typeof window.toggleFavorite === 'function') {
-            _clickBlocked = true;
+            e.preventDefault();
             window.toggleFavorite(idx);
         }
-    }, true);
-
-    document.addEventListener('click', function(e) {
-        if (!_clickBlocked) return;
-        _clickBlocked = false;
-        // Don't stop propagation or preventDefault — we just reset the flag.
-        // The click should continue to bubble normally so station cards
-        // can handle their own play-on-click listeners.
     }, true);
 
     document.addEventListener('touchstart', function(e) {
@@ -708,8 +700,8 @@ function _destroyVirtualScroll() {
         _longTarget = item;
         _longTimer = setTimeout(function() {
             if (_longTarget === item) {
+                _isLongPressed = true;
                 if (navigator.vibrate) navigator.vibrate(15);
-                _clickBlocked = true;
                 var idx = _getStationIdx(item);
                 if (idx >= 0 && typeof window.toggleFavorite === 'function') {
                     window.toggleFavorite(idx);
@@ -720,13 +712,29 @@ function _destroyVirtualScroll() {
         }, 500);
     }, { passive: true, capture: true });
 
-    document.addEventListener('touchend', function() {
+    document.addEventListener('touchend', function(e) {
+        if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
+        _longTarget = null;
+        // 长按期间抬起手指 → 取消长按标记，不触发 play
+        if (_isLongPressed) {
+            e.preventDefault();
+            _isLongPressed = false;
+        }
+    }, { capture: true });
+
+    document.addEventListener('touchmove', function(e) {
         if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
         _longTarget = null;
     }, true);
-    document.addEventListener('touchmove', function() {
-        if (_longTimer) { clearTimeout(_longTimer); _longTimer = null; }
-        _longTarget = null;
+
+    // 拦截 click：长按后不再响应 click 播放
+    document.addEventListener('click', function(e) {
+        if (_isLongPressed) {
+            e.preventDefault();
+            e.stopPropagation();
+            _isLongPressed = false;
+            return false;
+        }
     }, true);
 })();
 

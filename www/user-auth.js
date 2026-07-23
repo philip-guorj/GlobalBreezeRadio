@@ -275,6 +275,9 @@
         return authPostV2('/me/favorites/sync', { favorites: syncData });
     }
 
+    // 导出 authPostV2 供 station-favorites.js 等模块使用
+    window.authPostV2 = authPostV2;
+
     /**
      * 从云端下载收藏列表
      * @returns {Promise<Array>} 云端收藏 station 数组

@@ -220,7 +220,24 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             console.log('⏰ 延迟检测超时');
         }, 10000);  // 10 秒超时
         
-        // 创建一个短暂的音频连接来检测延迟
+        // 先用 fetch HEAD 测首字节延迟（比 Audio loadedmetadata 更可靠）
+        var _abortCtrl = new AbortController();
+        var _fetchTimeout = setTimeout(function() { try { _abortCtrl.abort(); } catch(e) {} }, 8000);
+        fetch(stationUrl, { method: 'HEAD', signal: _abortCtrl.signal, cache: 'no-cache' })
+        .then(function(_r) {
+            clearTimeout(_fetchTimeout);
+            handleResult(Date.now() - startTime, false);
+        }).catch(function() {
+            clearTimeout(_fetchTimeout);
+            // HEAD 失败，降级到 Audio loadedmetadata
+            doAudioFallback();
+        });
+        
+        var _audioFallbackDone = false;
+        function doAudioFallback() {
+            if (_audioFallbackDone) return;
+            _audioFallbackDone = true;
+            // 创建一个短暂的音频连接来检测延迟
         var audioTest = new Audio();
         audioTest.preload = 'none';
         
@@ -307,6 +324,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         } catch(e) {
             handleResult(0, true);
         }
+        }  // end doAudioFallback
     }
 
     /**

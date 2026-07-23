@@ -6,6 +6,7 @@ epg_fetcher.py — EPG 节目表获取模块
 来源：
   - Layer AC: AzuraCast 原生 API（/api/station/{id}/schedule）
   - Layer QT: 蜻蜓FM API（webapi.qtfm.cn）
+  - Layer RB: Radio-Browser API（de1.api.radio-browser.info）
   - Layer BBC: BBC 节目表（已有，在 epg_adapters.py）
 """
 import asyncio
@@ -25,11 +26,20 @@ logger = logging.getLogger("epg_fetcher")
 # ============================================================
 
 def _upsert_schedule(station_uuid: str, programs: list, timezone_str: str,
-                     source: str, source_url: str = ""):
-    """写入/更新 station_schedules"""
+                     source: str, source_url: str = "", conn=None):
+    """写入/更新 station_schedules。
+
+    可传入复用连接 conn（避免反复新建连接导致 SSL 断开），
+    不传时自动创建新连接。
+    """
     from db_config import get_conn
     import psycopg2
-    conn = get_conn()
+
+    own_conn = False
+    if conn is None:
+        conn = get_conn()
+        own_conn = True
+
     try:
         with conn.cursor() as cur:
             cur.execute("""
@@ -48,10 +58,12 @@ def _upsert_schedule(station_uuid: str, programs: list, timezone_str: str,
         return True
     except Exception as e:
         logger.error(f"[epg] upsert 失败 {station_uuid}: {e}")
-        conn.rollback()
+        if own_conn:
+            conn.rollback()
         return False
     finally:
-        conn.close()
+        if own_conn:
+            conn.close()
 
 
 # ============================================================
@@ -430,3 +442,118 @@ def _find_qtfm_id(station_name: str, homepage: str) -> Optional[int]:
         return _QT_STATION_MAP[name_lower]
 
     return None
+
+
+# ============================================================
+# Layer RB: Radio-Browser API
+# ============================================================
+# Radio-Browser 是一个免费的全球电台数据库，提供电台搜索和节目表信息。
+# API 文档: https://api.radio-browser.info/
+# 服务器列表: de1, de2, at1, nl1, us1 等
+
+_RB_SERVERS = [
+    "https://de1.api.radio-browser.info",
+    "https://de2.api.radio-browser.info",
+    "https://at1.api.radio-browser.info",
+    "https://nl1.api.radio-browser.info",
+]
+
+_RB_USER_AGENT = "BreezeRadio-EPG/1.0"
+
+
+async def _rb_get(session: aiohttp.ClientSession, path: str,
+                  server_idx: int = 0) -> Optional[dict | list]:
+    """调用 Radio-Browser API，自动重试多台服务器"""
+    for offset in range(len(_RB_SERVERS)):
+        idx = (server_idx + offset) % len(_RB_SERVERS)
+        url = f"{_RB_SERVERS[idx]}{path}"
+        try:
+            async with session.get(url, headers={"User-Agent": _RB_USER_AGENT},
+                                   timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                if resp.status == 200:
+                    return await resp.json()
+                logger.debug(f"  RB {_RB_SERVERS[idx]}: HTTP {resp.status}")
+        except Exception as e:
+            logger.debug(f"  RB {_RB_SERVERS[idx]}: {e}")
+    return None
+
+
+async def search_radiobrowser_station(session: aiohttp.ClientSession,
+                                       name: str) -> Optional[dict]:
+    """按名称搜索 Radio-Browser 电台，返回最佳匹配"""
+    import urllib.parse
+    encoded = urllib.parse.quote(name)
+    results = await _rb_get(session, f"/json/stations/byname/{encoded}?limit=5&hidebroken=true")
+    if not results or not isinstance(results, list) or len(results) == 0:
+        return None
+
+    # 精确匹配优先
+    name_lower = name.lower().strip()
+    for r in results:
+        if r.get("name", "").lower().strip() == name_lower:
+            return r
+
+    # 子串匹配
+    for r in results:
+        rb_name = r.get("name", "").lower().strip()
+        if name_lower in rb_name or rb_name in name_lower:
+            return r
+
+    # 返回第一个结果
+    return results[0]
+
+
+async def fetch_radiobrowser_schedule(station_name: str,
+                                       homepage: str = "",
+                                       country: str = "") -> Optional[list]:
+    """
+    从 Radio-Browser 获取电台节目表。
+
+    返回格式: [{"title": "节目名", "start": "HH:MM", "end": "HH:MM",
+                "day_of_week": "Monday", "description": "..."}, ...]
+    或 None（无节目表）
+    """
+    import asyncio
+
+    async with aiohttp.ClientSession() as session:
+        # 1. 搜索电台
+        station_info = await search_radiobrowser_station(session, station_name)
+        if not station_info:
+            logger.debug(f"  RB: 未找到电台 '{station_name}'")
+            return None
+
+        station_uuid = station_info.get("stationuuid")
+        if not station_uuid:
+            return None
+
+        logger.debug(f"  RB: 匹配到 {station_info.get('name')} (uuid={station_uuid})")
+
+        # 2. 获取节目表
+        schedules = await _rb_get(session,
+            f"/json/stations/byuuid/{station_uuid}")
+        if not schedules or not isinstance(schedules, list) or len(schedules) == 0:
+            return None
+
+        # Radio-Browser 的 schedule 字段在 station 详情中
+        # 有些电台有 "schedule" 数组
+        station_detail = schedules[0] if isinstance(schedules, list) else schedules
+
+        # 检查是否有节目表数据
+        # Radio-Browser 的节目表格式不统一，部分电台有 "schedule" 字段
+        raw_schedule = station_detail.get("schedule", [])
+        if not raw_schedule:
+            return None
+
+        # 3. 解析节目表
+        programs = []
+        for item in raw_schedule:
+            if isinstance(item, dict):
+                programs.append({
+                    "title": item.get("title", item.get("name", "")),
+                    "start": item.get("start_time", item.get("start", "")),
+                    "end": item.get("end_time", item.get("end", "")),
+                    "day_of_week": item.get("day", item.get("day_of_week", "")),
+                    "description": item.get("description", ""),
+                })
+
+        return programs if programs else None
