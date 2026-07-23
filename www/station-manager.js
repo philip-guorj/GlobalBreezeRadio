@@ -4895,13 +4895,6 @@ window.sppMiniToggleFav = function() {
      * 绑定分类项目点击事件
      */
     function _bindCategoryItemEvents(container) {
-        // 长按/双击状态追踪
-        var _longPressTimer = null;
-        var _longPressTarget = null;
-        var _lastClickTime = 0;
-        var _lastClickTarget = null;
-        var _clickBlocked = false;
-
         function _findStationIndex(url) {
             if (!url) return -1;
             for (var i = 0; i < (window.stations || []).length; i++) {
@@ -4911,23 +4904,9 @@ window.sppMiniToggleFav = function() {
             return -1;
         }
 
-        function _toggleFavByUrl(btn) {
-            var url = btn.getAttribute('data-url');
-            var idx = _findStationIndex(url);
-            if (idx >= 0 && typeof window.toggleFavorite === 'function') {
-                window.toggleFavorite(idx);
-                _showFavToast(idx);
-                // 实时翻转卡片 favorited 类
-                btn.classList.toggle('favorited');
-            }
-        }
-        window._toggleFavByUrl = _toggleFavByUrl;
-
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
             // === 单击：播放 ===
             btn.addEventListener('click', function(e) {
-                // 如果 button 被标记为"刚刚长按过"，跳过播放
-                if (btn.dataset.lpFired) { delete btn.dataset.lpFired; return; }
                 var url = btn.getAttribute('data-url');
                 var idx = _findStationIndex(url);
                 if (idx >= 0 && typeof window.playStation === 'function') {
@@ -4940,31 +4919,7 @@ window.sppMiniToggleFav = function() {
                     window.playStationByUrl(url, name, favicon, stationId);
                 }
             });
-
-            // === 双击：收藏/取消 ===
-            btn.addEventListener('dblclick', function(e) {
-                btn.dataset.lpFired = '1';
-                _toggleFavByUrl(btn);
-            });
         });
-    }
-
-    /** 收藏/取消后的 toast 提示 */
-    function _showFavToast(index) {
-        if (typeof window.showToast !== 'function') return;
-        var station = (window.stations || [])[index];
-        if (!station) return;
-        var name = station.name || '电台';
-        var isFav = false;
-        var favs = window.favorites || [];
-        for (var i = 0; i < favs.length; i++) {
-            if (favs[i].url === station.url || favs[i].url_resolved === station.url_resolved) { isFav = true; break; }
-        }
-        var msg = isFav ? '⭐ 已收藏「' + name + '」' : '已取消收藏「' + name + '」';
-        // 推迟 toast 到触摸序列结束后，避免 showToast 的全屏遮罩破坏 WebView 触摸状态
-        setTimeout(function() {
-            window.showToast(msg, isFav ? 'info' : 'warning', 1500);
-        }, 300);
     }
 
     // ============ 搜索页功能 ============
@@ -5815,6 +5770,7 @@ window.sppMiniToggleFav = function() {
      * 同步收藏夹（我的页面）
      */
     window.mineSyncFavorites = function() {
+        var _t = window.t || function(k) { return k; };
         var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
         var statusEl = document.getElementById('mineSyncStatus');
         if (!loggedIn) {
@@ -6032,39 +5988,3 @@ window.sppMiniToggleFav = function() {
     })();
 
     console.log('[station-manager.js] 分类/搜索/我的页功能已注册');
-
-    // === 长按（文档级委托，只注册一次）===
-    var _docLpTimer = null;
-    var _docLpBtn = null;
-    var _docLpStartX = 0, _docLpStartY = 0;
-    document.addEventListener('touchstart', function(e) {
-        var btn = e.target.closest('.category-card, .station-card, .recommend-card');
-        if (!btn) return;
-        _docLpBtn = btn;
-        _docLpStartX = e.changedTouches[0].clientX;
-        _docLpStartY = e.changedTouches[0].clientY;
-        _docLpTimer = setTimeout(function() {
-            if (_docLpBtn) {
-                if (navigator.vibrate) navigator.vibrate(15);
-                _docLpBtn.dataset.lpFired = '1';
-                if (typeof window._toggleFavByUrl === 'function') {
-                    window._toggleFavByUrl(_docLpBtn);
-                }
-            }
-            _docLpTimer = null;
-            _docLpBtn = null;
-        }, 500);
-    }, { passive: true, capture: true });
-    document.addEventListener('touchend', function() {
-        if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
-        _docLpBtn = null;
-    }, true);
-    document.addEventListener('touchmove', function(e) {
-        if (_docLpBtn && e.changedTouches[0]) {
-            var dx = Math.abs(e.changedTouches[0].clientX - _docLpStartX);
-            var dy = Math.abs(e.changedTouches[0].clientY - _docLpStartY);
-            if (dx <= 15 && dy <= 15) return;
-        }
-        if (_docLpTimer) { clearTimeout(_docLpTimer); _docLpTimer = null; }
-        _docLpBtn = null;
-    }, true);
