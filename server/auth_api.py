@@ -8,7 +8,9 @@ POST /auth/logout   — 退出登录
 
 import hashlib
 import logging
+import os
 import secrets
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -25,6 +27,34 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 TOKEN_DAYS = 365  # token 有效期
 logger = logging.getLogger("auth_api")
+
+# ========== 内存监控 ==========
+MEMORY_MB_LIMIT = 256
+
+
+def _start_memory_monitor():
+    def _check():
+        while True:
+            try:
+                with open("/proc/self/status") as f:
+                    for line in f:
+                        if line.startswith("VmRSS:"):
+                            rss_mb = int(line.split()[1]) // 1024
+                            if rss_mb > MEMORY_MB_LIMIT:
+                                logger.warning(f"[memmon] RSS {rss_mb}MB > {MEMORY_MB_LIMIT}MB，主动退出")
+                                os._exit(0)
+                            break
+            except Exception:
+                pass
+            time.sleep(60)
+    t = threading.Thread(target=_check, daemon=True)
+    t.start()
+    logger.info(f"[memmon] 已启动，阈值 {MEMORY_MB_LIMIT}MB")
+
+
+@app.on_event("startup")
+def _on_startup():
+    _start_memory_monitor()
 
 
 class LoginRequest(BaseModel):

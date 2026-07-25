@@ -16,6 +16,7 @@ let cacheDb = null;
 // 当前正在下载的电台跟踪 { stationId: { controller, index, chunks } }
 let cachingStations = {};
 window._brCachingStations = cachingStations;  // 暴露供外部检查
+window._brCacheProgress = new Map();           // 下载进度（供下载管理页读取）
 
 // ============ 辅助函数 ============
 
@@ -144,7 +145,7 @@ function updateCacheBtnIndicator() {
         bottomBtn.disabled = !isEnabled;
         // 动态移除/恢复 onclick handler，确保禁用时无法点击
         if (isEnabled) {
-            bottomBtn.setAttribute('onclick', 'showCacheManager()');
+            bottomBtn.setAttribute('onclick', "switchPage('recording')");
         } else {
             bottomBtn.removeAttribute('onclick');
         }
@@ -534,219 +535,6 @@ function showCachedStationMenu(event, station, index, fromFavorites) {
     overlay.querySelector('.cache-cancel-btn').onclick = () => overlay.remove();
 }
 
-// ============ 缓存管理面板 ============
-
-function showCacheManager() {
-    // 检查是否有缓存或下载中
-    const map = window._brCacheMap || {};
-    const hasCache = Object.keys(map).length > 0;
-    const hasDownloading = Object.values(cachingStations || {}).length > 0;
-    if (!hasCache && !hasDownloading) {
-        // 显示本地 toast 提示
-        const msg = window.t('cacheManagerDisabledTip') || '请点击电台列表右侧的下载箭头图标开始电台录音';
-        showToast(msg);
-        return;
-    }
-    
-    const entries = Object.values(map).sort(function(a, b) { return (b.cachedAt || 0) - (a.cachedAt || 0); });
-    window._brCacheManagerEntries = entries;
-
-    const activeDownloads = Object.values(cachingStations || {});
-
-    const overlay = document.createElement('div');
-    overlay.className = 'cache-manager-overlay';
-    overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
-
-    var refreshId;
-    function buildHTML() {
-        var totalSize = entries.reduce(function(s, e) { return s + (e.size || 0); }, 0);
-
-        // --- 下载中 ---
-        var activeHtml = '';
-        if (activeDownloads.length > 0) {
-            activeDownloads.forEach(function(dl) {
-                var name = (dl.name || '?').replace(/"/g, '&quot;');
-                var elapsed = ((Date.now() - dl.startTime) / 1000).toFixed(0);
-                var pct = Math.min(99, Math.round((Date.now() - dl.startTime) / dl.durationMs * 100));
-                var durMin = Math.round(dl.durationMs / 60000);
-                activeHtml += '<div class="cm-active-item">'
-                    + '<div class="cm-active-name">' + name + '</div>'
-                    + '<div class="cm-progress"><div class="cm-progress-bar" style="width:' + pct + '%"></div></div>'
-                    + '<div class="cm-active-meta">' + pct + '% · ' + durMin + '分钟 · 已用' + elapsed + '秒</div>'
-                    + '<div class="cm-active-actions">'
-                    + '<button class="cm-active-stop" onclick="event.stopPropagation(); confirmStopDownload(\'' + name + '\')">⏹ 停止</button>'
-                    + '</div>'
-                    + '</div>';
-            });
-        }
-
-        // --- 已完成 ---
-        var completedHtml = '';
-        if (entries.length === 0) {
-            completedHtml = '<div class="cache-manager-empty">' + (window.t('noCacheShort') || '暂无下载') + '</div>';
-        } else {
-            entries.forEach(function(entry, idx) {
-                var name = (entry.name || (window.t('unknownStation') || '未知电台')).replace(/"/g, '&quot;');
-                var sizeMb = ((entry.size || 0) / 1024 / 1024).toFixed(1);
-                var cacheDate = new Date(entry.cachedAt || 0);
-                var dateStr = cacheDate.getFullYear() + '/' + String(cacheDate.getMonth()+1).padStart(2,'0') + '/' + String(cacheDate.getDate()).padStart(2,'0');
-                var range = formatCacheRange(entry);
-                var _cp = getCachePlayer();
-                var _isPlaying = _cp && _cp._currentCacheId === entry.stationId && !_cp.paused;
-                var playIcon = _isPlaying ? '⏸' : '▶';
-                completedHtml += '<div class="cache-manager-item">'
-                    + '<div class="cm-icon">📦</div>'
-                    + '<div class="cm-info">'
-                    + '<div class="cm-name">' + name + '</div>'
-                    + '<div class="cm-meta">' + dateStr + ' · ' + sizeMb + ' MB' + (range ? ' · ' + range : '') + '</div>'
-                    + '</div>'
-                    + '<div class="cm-actions">'
-                    + '<button class="cm-action-btn" data-action="toggle" data-idx="' + idx + '">' + playIcon + '</button>'
-                    + '<button class="cm-action-btn danger" data-action="delete" data-idx="' + idx + '">🗑</button>'
-                    + '</div>'
-                    + '</div>';
-            });
-        }
-
-        overlay.innerHTML = '<div class="cache-manager-panel">'
-            + '<h3>' + (window.t('cacheManagerTitle') || '下载管理') + '</h3>'
-            + (activeDownloads.length > 0 ? '<div class="cm-section-title">⚡ 下载中 (' + activeDownloads.length + ')</div>' + activeHtml : '')
-            + '<div class="cm-section-title">📦 已完成 (' + entries.length + ')</div>'
-            + '<div class="cm-section-meta">共 ' + (totalSize / 1024 / 1024).toFixed(1) + ' MB</div>'
-            + '<div class="cache-manager-list">' + completedHtml + '</div>'
-            + '<div class="cache-manager-footer">'
-            + '<button class="cache-cancel-btn" onclick="clearInterval(' + refreshId + '); this.closest(\'.cache-manager-overlay\').remove()">' + (window.t('close') || '关闭') + '</button>'
-            + '</div>'
-            + '</div>';
-
-        // 绑定完成区按钮
-        overlay.querySelectorAll('.cm-action-btn').forEach(function(btn) {
-            btn.onclick = function(e) {
-                e.stopPropagation();
-                var action = this.dataset.action;
-                var idx = parseInt(this.dataset.idx);
-                handleCacheManagerAction(action, idx, overlay);
-            };
-        });
-
-        // 如果所有下载完成且没有完成项，关闭面板
-        if (activeDownloads.length === 0 && entries.length === 0) {
-            clearInterval(refreshId);
-            overlay.innerHTML = '<div class="cache-manager-panel">'
-                + '<h3>' + (window.t('cacheManagerTitle') || '下载管理') + '</h3>'
-                + '<div class="cache-manager-empty">' + (window.t('noCacheShort') || '暂无下载') + '</div>'
-                + '<div class="cache-manager-footer">'
-                + '<button class="cache-cancel-btn" onclick="this.closest(\'.cache-manager-overlay\').remove()">' + (window.t('close') || '关闭') + '</button>'
-                + '</div>'
-                + '</div>';
-        }
-    }
-
-    buildHTML();
-    document.body.appendChild(overlay);
-
-    // 自动刷新
-    refreshId = setInterval(function() {
-        if (!document.contains(overlay)) { clearInterval(refreshId); return; }
-        // 检查进行中的下载是否已完成
-        var newActives = Object.values(cachingStations || {});
-        if (newActives.length !== activeDownloads.length) {
-            // 有变化，重新渲染
-            buildHTML();
-        } else if (newActives.length > 0) {
-            // 只更新进度条
-            var bars = overlay.querySelectorAll('.cm-progress-bar');
-            var metas = overlay.querySelectorAll('.cm-active-meta');
-            newActives.forEach(function(dl, i) {
-                var pct = Math.min(99, Math.round((Date.now() - dl.startTime) / dl.durationMs * 100));
-                var elapsed = ((Date.now() - dl.startTime) / 1000).toFixed(0);
-                if (bars[i]) bars[i].style.width = pct + '%';
-                if (metas[i]) metas[i].textContent = pct + '% · ' + Math.round(dl.durationMs / 60000) + '分钟 · 已用' + elapsed + '秒';
-            });
-        }
-    }, 1000);
-}
-
-// 停止下载确认（从管理面板调用）
-window.confirmStopDownload = function(name) {
-    var id = null;
-    for (var k in cachingStations) {
-        if (cachingStations[k].name === name) { id = k; break; }
-    }
-    if (!id) return;
-    var dl = cachingStations[id];
-    var station = { name: name, url: '', url_resolved: id };
-    confirmDeleteCache(station, function() {
-        if (dl.controller) {
-            dl.controller._stoppedByUser = true;
-            dl.controller.abort();
-        }
-        if (dl.chunks) dl.chunks.length = 0;
-        delete cachingStations[id];
-        displayStations(stations, false);
-    });
-};
-
-function handleCacheManagerAction(action, idx, overlay) {
-    const entries = window._brCacheManagerEntries || [];
-    const entry = entries[idx];
-    if (!entry) {
-        showStatusMsg(window.t('cacheNotFound'));
-        return;
-    }
-    // 构造 minimal station 对象
-    const station = {
-        stationuuid: entry.stationId,
-        name: entry.name,
-        url: entry.url,
-        url_resolved: entry.url_resolved,
-        favicon: entry.favicon,
-        country: entry.country,
-        language: entry.language,
-        tags: entry.tags,
-        codec: entry.codec,
-        bitrate: entry.bitrate
-    };
-
-    if (action === 'toggle') {
-        var cp = getCachePlayer();
-        if (cp && cp._currentCacheId === entry.stationId && !cp.paused) {
-            // 正在播放 → 暂停，更新按钮图标
-            cp.pause();
-            showStatusMsg('⏸ ' + window.t('pausedMsg') + (station.name || ''));
-            var btns = overlay.querySelectorAll('.cm-action-btn[data-action="toggle"]');
-            btns.forEach(function(b) {
-                if (parseInt(b.dataset.idx) === idx) {
-                    b.textContent = '▶';
-                }
-            });
-        } else {
-            // 未播放或不同电台 → 关闭面板开始播放
-            overlay.remove();
-            playCacheStation(station, true);
-        }
-    } else if (action === 'delete') {
-        confirmDeleteCache(station, async function() {
-            await deleteCache(station);
-            overlay.remove();
-            setTimeout(function() { showCacheManager(); }, 300);
-        });
-    } else if (action === 'refresh') {
-        overlay.remove();
-        // 在 stations 数组中查找该电台的真实索引
-        let stationIndex = -1;
-        if (window.stations) {
-            for (let i = 0; i < window.stations.length; i++) {
-                if (stationId(window.stations[i]) === entry.stationId) {
-                    stationIndex = i;
-                    break;
-                }
-            }
-        }
-        startCaching(station, stationIndex, entry.durationMs || 1800000);
-    }
-}
-
 // ============ 下载引擎 ============
 
 // fromFavorites: 可选，true 表示调用来源是收藏列表
@@ -823,6 +611,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
             chunks.length = 0;
             clearTimeout(timeoutId);
             delete cachingStations[id];
+            window._brCacheProgress.delete(id);
             displayStations(stations, false);
             return;
         }
@@ -849,6 +638,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
 
         clearTimeout(timeoutId);
         delete cachingStations[id];
+            window._brCacheProgress.delete(id);
         displayStations(stations, false);
         showStatusMsg(window.t('downloadComplete') + station.name);
 
@@ -856,6 +646,7 @@ async function startCaching(station, index, durationMs, fromFavorites) {
         clearTimeout(timeoutId);
         deleteCache(station).catch(() => {});
         delete cachingStations[id];
+            window._brCacheProgress.delete(id);
         displayStations(stations, false);
         if (e.message === 'NetworkTimeout') {
             showStatusMsg(window.t('networkTimeout'));
@@ -922,6 +713,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
+            window._brCacheProgress.delete(id);
             displayStations(stations, false);
             return;
         }
@@ -937,6 +729,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         } catch (e) {
             showStatusMsg(window.t('hlsSublistFailed'));
             delete cachingStations[id];
+            window._brCacheProgress.delete(id);
             displayStations(stations, false);
             return;
         }
@@ -945,6 +738,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (validSegments.length === 0) {
         showStatusMsg(window.t('hlsPlaylistEmpty'));
         delete cachingStations[id];
+            window._brCacheProgress.delete(id);
         displayStations(stations, false);
         return;
     }
@@ -1065,6 +859,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (stoppedByUser) {
         chunks.length = 0;
         delete cachingStations[id];
+            window._brCacheProgress.delete(id);
         displayStations(stations, false);
         return;
     }
@@ -1078,6 +873,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (sizeMB < 0.1) {
             showStatusMsg(window.t('downloadDataError'));
             delete cachingStations[id];
+            window._brCacheProgress.delete(id);
             displayStations(stations, false);
             return;
         }
@@ -1088,6 +884,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         if (!saved) {
             showStatusMsg(window.t('saveDownloadFailed'));
             delete cachingStations[id];
+            window._brCacheProgress.delete(id);
             displayStations(stations, false);
             return;
         }
@@ -1096,6 +893,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     }
 
     delete cachingStations[id];
+            window._brCacheProgress.delete(id);
     displayStations(stations, false);
     showStatusMsg(window.t('downloadComplete') + station.name);
 }
@@ -1150,6 +948,19 @@ function updateCacheProgressHLS(index, pct, current, total, fromFavorites) {
             confirmStopCache(index, fromFavorites);
             };
         }
+        // 更新全局进度供下载管理页读取
+        if (id) {
+            window._brCacheProgress.set(id, {
+                downloaded: current,
+                total: total,
+                remaining: current >= total ? 0 : null,
+                stationName: station ? station.name : id
+            });
+        }
+    }
+    // 同步更新下载管理页
+    if (typeof refreshRecordings === 'function') {
+        refreshRecordings();
     }
 }
 
@@ -1172,6 +983,19 @@ function updateCacheProgress(index, pct, fromFavorites) {
             confirmStopCache(index, fromFavorites);
             };
         }
+        // 更新全局进度供下载管理页读取
+        if (id) {
+            window._brCacheProgress.set(id, {
+                downloaded: Math.round(pct),
+                total: 100,
+                remaining: pct >= 100 ? 0 : null,
+                stationName: station ? station.name : id
+            });
+        }
+    }
+    // 同步更新下载管理页
+    if (typeof refreshRecordings === 'function') {
+        refreshRecordings();
     }
 }
 
@@ -1232,121 +1056,6 @@ async function getPlaybackUrl(station) {
     }
     
     return url;
-}
-
-// ============ 下载管理器面板 ============
-
-function toggleCacheManager() {
-    const existing = document.querySelector('.cache-manager');
-    if (existing) { existing.remove(); return; }
-
-    const overlay = document.createElement('div');
-    overlay.className = 'cache-manager';
-    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
-
-    const map = window._brCacheMap || {};
-    const entries = Object.values(map).sort((a, b) => b.cachedAt - a.cachedAt);
-    const totalSize = entries.reduce((s, e) => s + (e.size || 0), 0);
-
-    let itemsHtml = '';
-    if (entries.length === 0) {
-        itemsHtml = '<div class="empty-msg">' + window.t('noCacheShort') + '</div>';
-    } else {
-        for (const entry of entries) {
-            const range = formatCacheRange(entry);
-            const sizeMb = (entry.size / 1024 / 1024).toFixed(1);
-            const _cp = getCachePlayer();
-            const _isPlaying = _cp && _cp._currentCacheId === entry.stationId && !_cp.paused;
-            const playIcon = _isPlaying ? '⏸' : '▶';
-            itemsHtml += `
-                <div class="cached-item">
-                    <span class="cached-name">${entry.name}</span>
-                    <span class="cached-expiry" title="${window.t('downloadingTimeRange')}">
-                        ${range} · ${sizeMb}MB
-                    </span>
-                    <button class="cached-play-btn" data-sid="${entry.stationId}" title="${window.t('playBtn')}">${playIcon}</button>
-                    <button class="cached-save-btn" data-sid="${entry.stationId}" title="${window.t('exportFile')}">⬇</button>
-                    <button class="cached-delete-btn" data-sid="${entry.stationId}" title="${window.t('deleteBtn')}">✕</button>
-                </div>
-            `;
-        }
-    }
-
-    overlay.innerHTML = `
-        <div class="cache-manager-panel">
-            <div class="panel-header">
-                <h3>${window.t('cacheManagerTitle')}</h3>
-                <button class="close-btn" onclick="this.closest('.cache-manager').remove()">✕</button>
-            </div>
-            <div class="cache-info">${window.t('stationCount', entries.length)} · ${window.t('totalSize', (totalSize / 1024 / 1024).toFixed(1))}</div>
-            ${itemsHtml}
-        </div>
-    `;
-    document.body.appendChild(overlay);
-
-    overlay.querySelectorAll('.cached-play-btn').forEach(btn => {
-        btn.onclick = async (e) => {
-            e.stopPropagation();
-            const sid = btn.dataset.sid;
-            const entry = map[sid];
-            if (!entry) return;
-            const station = {
-                stationuuid: sid,
-                name: entry.name,
-                url: entry.url,
-                url_resolved: entry.url_resolved
-            };
-            await playCacheStation(station);
-            // 更新按钮图标
-            var _cp = getCachePlayer();
-            btn.textContent = (_cp && _cp._currentCacheId === sid && !_cp.paused) ? '⏸' : '▶';
-        };
-    });
-    // 导出文件按钮
-    overlay.querySelectorAll('.cached-save-btn').forEach(btn => {
-        btn.onclick = (e) => {
-            e.stopPropagation();
-            const sid = btn.dataset.sid;
-            const entry = map[sid];
-            if (!entry) return;
-            // HLS: 拼接分段为单文件导出（仅用于保存，不保证直接播放）
-            var blob = entry.blob;
-            if (!blob && entry.segments && entry.segments.length > 0) {
-                blob = new Blob(entry.segments, { type: 'audio/mp2t' });
-            }
-            if (!blob) return;
-            var range = formatCacheRange(entry);
-            var filename = (entry.name || window.t('stationDefaultName')).replace(/[\/\\:*?"<>|]/g, '') + '_' + range + '.mp3';
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
-        };
-    });
-    overlay.querySelectorAll('.cached-delete-btn').forEach(btn => {
-        btn.onclick = (e) => {
-            e.stopPropagation();
-            const sid = btn.dataset.sid;
-            const entry = map[sid];
-            if (!entry) return;
-            const station = {
-                id: entry.stationId,
-                url: entry.url,
-                url_resolved: entry.url_resolved,
-                name: entry.name
-            };
-            confirmDeleteCache(station, async () => {
-                await deleteCache(station);
-                overlay.remove();
-                toggleCacheManager();
-                displayStations(stations, false);
-            });
-        };
-    });
 }
 
 // ============ 独立缓存播放器（不与主播放器冲突）============
@@ -1544,7 +1253,6 @@ function showToast(message) {
 window.getCacheInfo = getCacheInfo;
 window.formatCacheRange = formatCacheRange;
 window.loadCacheMap = loadCacheMap;
-window.toggleCacheManager = toggleCacheManager;
 window.showCachePicker = showCachePicker;
 window.getPlaybackUrl = getPlaybackUrl;
 window.getCachedAudioUrl = getCachedAudioUrl;
@@ -1552,6 +1260,7 @@ window.deleteCache = deleteCache;
 window.saveAudioToCache = saveAudioToCache;
 window.playCacheStation = playCacheStation;
 window.stopCachePlayer = stopCachePlayer;
-// window.triggerTranscription = triggerTranscription;  // 已移除 (v3.3.0 sherpa-onnx)
+window.stopCaching = stopCaching;
+window.showToast = showToast;
 
 console.log('[cache-system.js] 已加载');

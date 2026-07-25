@@ -112,6 +112,10 @@ public class RadioService extends Service {
     // 音频编码 MIME type（跳过 ExoPlayer 流探测）
     private String currentMimeType = "";
 
+    // 当前流元数据（来自 ExoPlayer ICY/HLS 元数据）
+    private String currentStreamTitle = "";
+    private String currentStreamArtist = "";
+
     // 播放重试计数器（最多重试 2 次）
     private int playbackRetryCount = 0;
     private static final int MAX_PLAYBACK_RETRIES = 2;
@@ -460,6 +464,27 @@ public class RadioService extends Service {
         return START_STICKY;
     }
 
+    // ====== 推送流元数据到 JS 侧 ======
+    private void updateNowplayingDisplay() {
+        String display = currentStreamTitle;
+        if (!currentStreamArtist.isEmpty()) {
+            display = currentStreamArtist + " - " + currentStreamTitle;
+        }
+        if (display.isEmpty() || display.equals(currentStationName)) return;
+        final String finalDisplay = display;
+        final String js = "javascript:(function(){if(window.updateNowPlaying)" 
+            + "{window.updateNowPlaying('" + finalDisplay.replace("'", "\\'").replace("\"", "\\\"") + "');}})();";
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            android.webkit.WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+            if (wv != null) {
+                wv.evaluateJavascript(js, null);
+                Log.d(TAG, "📡 JS 已通知: " + finalDisplay);
+            }
+        });
+        // 也更新通知栏
+        updateNotificationAndSession(true);
+    }
+
     // ====== 下载文件（Android DownloadManager / 直接写入） ======
     private void downloadFile(String url, String filename) {
         if (url == null || url.isEmpty()) return;
@@ -598,6 +623,13 @@ public class RadioService extends Service {
         this.currentUrl = url;
         this.currentStationName = stationName != null ? stationName : "寰宇听风";
         this.currentStationIcon = iconUrl;
+        // 无图标电台 → 清除旧图标缓存，防止通知栏显示上一电台的图标
+        if (iconUrl == null || iconUrl.isEmpty()) {
+            if (currentStationIconBitmap != null) {
+                currentStationIconBitmap.recycle();
+                currentStationIconBitmap = null;
+            }
+        }
         this.playbackRetryCount = 0;
 
         // 获取 WakeLock（防止休眠时播放停止）
@@ -710,6 +742,23 @@ public class RadioService extends Service {
                     if (isPlaying) {
                         stopIconRotation();
                         updateNotificationAndSession(true);
+                    }
+                }
+
+                @Override
+                public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata metadata) {
+                    if (metadata == null) return;
+                    String title = metadata.title != null ? metadata.title.toString().trim() : "";
+                    String artist = metadata.artist != null ? metadata.artist.toString().trim() : "";
+                    String combined = title;
+                    if (!artist.isEmpty()) combined = artist;
+                    if (!title.isEmpty()) combined = artist.isEmpty() ? title : artist + " - " + title;
+                    if (combined.isEmpty() || combined.equals(currentStationName)) return;
+                    if (!title.isEmpty() && !combined.equals(currentStreamTitle)) {
+                        currentStreamTitle = title;
+                        currentStreamArtist = artist;
+                        Log.d(TAG, "📡 流元数据: " + combined);
+                        updateNowplayingDisplay();
                     }
                 }
 

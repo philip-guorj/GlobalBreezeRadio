@@ -9,13 +9,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="4.6.0">
-    <meta name="app-version-code" content="492">
+    <meta name="version" content="5.1.0">
+    <meta name="app-version-code" content="605">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260602">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260724">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
         window.onerror = function(msg, url, line, col, err) {
@@ -104,31 +104,33 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=4.6.0"></script>
-    <script defer src="stations_top.js?v=4.6.0"></script>
-    <script defer src="proxy-config.js?v=4.6.0"></script>
-    <script defer src="stream-router.js?v=4.6.0"></script>
-    <script defer src="event-bus.js?v=4.6.0"></script>
-    <script defer src="server-status.js?v=4.6.0"></script>
-    <script defer src="i18n-manager.js?v=4.6.0"></script>
-    <script defer src="api-manager.js?v=4.6.0"></script>
-    <script defer src="audio-context.js?v=4.6.0"></script>
-    <script defer src="visualization.js?v=4.6.0"></script>
-    <script defer src="volume-stabilizer.js?v=4.6.0"></script>
-    <script defer src="station-hls.js?v=4.6.0"></script>
-    <script defer src="station-manager.js?v=4.6.0"></script>
-    <script defer src="station-renderer.js?v=4.6.0"></script>
-    <script defer src="station-search.js?v=4.6.0"></script>
-    <script defer src="station-favorites.js?v=4.6.0"></script>
-    <script defer src="cache-system.js?v=4.6.0"></script>
-    <script defer src="ui-manager.js?v=4.6.0"></script>
-    <script defer src="settings.js?v=4.6.0"></script>
-    <script defer src="user-auth.js?v=4.6.0"></script>
-    <script defer src="gesture-handler.js?v=4.6.0"></script>
-    <script defer src="page-router.js?v=4.6.0"></script>
-    <script defer src="recording-manager.js?v=4.6.0"></script>
-    <script defer src="epg-now.js?v=4.6.0"></script>
-    <script defer src="export-data.js?v=4.6.0"></script>
+    <script defer src="stations_data.js?v=5.1.0"></script>
+    <script defer src="stations_top.js?v=5.1.0"></script>
+    <script defer src="proxy-config.js?v=5.1.0"></script>
+    <script defer src="stream-router.js?v=5.1.0"></script>
+    <script defer src="event-bus.js?v=5.1.0"></script>
+    <script defer src="server-status.js?v=5.1.0"></script>
+    <script defer src="i18n-manager.js?v=5.1.0"></script>
+    <script defer src="api-manager.js?v=5.1.0"></script>
+    <script defer src="audio-context.js?v=5.1.0"></script>
+    <script defer src="visualization.js?v=5.1.0"></script>
+    <script defer src="volume-stabilizer.js?v=5.1.0"></script>
+    <script defer src="station-hls.js?v=5.1.0"></script>
+    <script defer src="station-manager.js?v=5.1.0"></script>
+    <script defer src="station-renderer.js?v=5.1.0"></script>
+    <script defer src="station-search.js?v=5.1.0"></script>
+    <script defer src="station-favorites.js?v=5.1.0"></script>
+    <script defer src="cache-system.js?v=5.1.0"></script>
+    <script defer src="ui-manager.js?v=5.1.0"></script>
+    <script defer src="settings.js?v=5.1.0"></script>
+    <script defer src="user-auth.js?v=5.1.0"></script>
+    <script defer src="gesture-handler.js?v=5.1.0"></script>
+    <script defer src="page-router.js?v=5.1.0"></script>
+    <script defer src="recording-manager.js?v=5.1.0"></script>
+    <script defer src="epg-now.js?v=5.1.0"></script>
+    <script defer src="export-data.js?v=5.1.0"></script>
+    <script defer src="playlists_data.js?v=5.1.0"></script>
+    <script defer src="station-manager.js?v=5.1.0"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -171,7 +173,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=4.6.0">
+    <link rel="stylesheet" href="styles.css?v=5.1.0">
 </head>
 <body>
 
@@ -197,7 +199,7 @@
             <div class="top-mini-wrapper">
                 <div id="sppMini" class="spp-mini" aria-hidden="false">
                     <img class="spp-mini-logo" id="sppMiniLogo" src="app-icon.png" alt="">
-                    <div class="spp-mini-marquee"><span class="spp-mini-text" id="sppMiniText">寰宇听风，畅听世界</span></div>
+                    <div class="spp-mini-marquee"><div class="spp-mini-text" id="sppMiniText">寰宇听风，畅听世界</div><div class="spp-mini-sub" id="sppMiniSub"></div></div>
                     <span class="spp-mini-now hidden" id="sppMiniNow"></span>
                     <button class="spp-mini-playbtn" id="sppMiniPlayBtn" title="播放/暂停">▶</button>
                     <button class="spp-mini-favbtn" id="sppMiniFavBtn" title="收藏">☆</button>
@@ -260,14 +262,14 @@
         <div class="page-container" id="pageRecording">
             <div class="recording-page-content">
                 <div class="recording-page-header">
-                    <h2 id="recordingPageTitle">录音文件</h2>
+                    <h2 id="recordingPageTitle">下载管理</h2>
                     <span class="recording-count" id="recordingCount">0 个文件</span>
                 </div>
                 <div class="recording-list" id="recordingList">
                     <!-- 录音文件列表将动态注入 -->
                 </div>
                 <div class="recording-empty" id="recordingEmpty" style="display:none;">
-                    <p id="recordingEmptyText">暂无录音文件</p>
+                    <p id="recordingEmptyText">暂无下载文件</p>
                 </div>
             </div>
         </div>
@@ -875,12 +877,6 @@
                 }, 100);
             };
 
-            // showAudioMenu 已移除，直接使用 showCacheManager（延迟绑定，等 cache-system.js 加载）
-            Object.defineProperty(window, 'showAudioMenu', {
-                get() { return window.showCacheManager; },
-                configurable: true
-            });
-
             // 顶部搜索框连接状态指示器 — 轮询 _brServerStatus 实时变色
             var searchBox = document.querySelector('.top-search-box');
             if (searchBox) {
@@ -1017,7 +1013,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260724q', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260725p', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -1148,8 +1144,8 @@
         <span class="nav-label">主页</span>
     </button>
     <button class="nav-item" id="navRecording" onclick="switchPage('recording')">
-        <span class="nav-icon">📼</span>
-        <span class="nav-label">录音</span>
+        <span class="nav-icon">📥</span>
+        <span class="nav-label">下载</span>
     </button>
     <button class="nav-item" id="navMine" onclick="switchPage('mine')">
         <span class="nav-icon" data-i18n="navMineIcon">⚙️</span>
@@ -1189,7 +1185,7 @@
             <div class="spp-actions">
                 <button class="spp-action" id="sppFavBtn"><span class="spp-action-icon spp-fav-icon">☆</span><span class="spp-action-label" id="sppFavLabel">收藏</span></button>
                 <button class="spp-action" id="sppPlayBtn"><span class="spp-action-icon">⏸</span><span class="spp-action-label">暂停</span></button>
-                <button class="spp-action" id="sppRecordBtn"><span class="spp-action-icon">📼</span><span class="spp-action-label" id="sppRecordLabel">录音</span></button>
+                <button class="spp-action" id="sppRecordBtn"><span class="spp-action-icon">📥</span><span class="spp-action-label" id="sppRecordLabel">下载</span></button>
                 <button class="spp-action" id="sppShareBtn"><span class="spp-action-icon">🔗</span><span class="spp-action-label" id="sppShareLabel">分享</span></button>
             </div>
             <div class="spp-section">

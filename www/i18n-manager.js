@@ -21,7 +21,7 @@ const translations = {
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
         favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '收藏', prefSort: '推荐', quickLogin: '快速登录',
-        navHome: '主页', navSearch: '搜索', navRecording: '录音', navMine: '我的', navMineIcon: '👤',
+        navHome: '主页', navSearch: '搜索', navRecording: '下载', navMine: '我的', navMineIcon: '👤',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
         viewToggle: '视图', noMoreStations: '未找到更多相关电台',
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
@@ -123,6 +123,7 @@ const translations = {
         helpClose: '关闭',
         mineHelpTitle: '📖 使用帮助',
         mineNet: '📶 连接测试',
+        showMore: '显示更多',
         helpGuideTitle: '使用指南',
         helpGuideSubtitle: '全球电台聚合收听工具，完全免费无广告',
         helpSec1: '一、基础操作',
@@ -413,6 +414,9 @@ const translations = {
         sppRecord: '录音',
         sppRecording: '录音中',
         sppRecorded: '已录',
+        sppDownload: '下载',
+        sppStopDownload: '停止下载',
+        sppCached: '已缓存',
         sppShare: '分享',
         sppFav: '收藏',
         sppLoading: '加载中…',
@@ -667,7 +671,7 @@ const translations = {
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
         favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'Fav', prefSort: 'Sug', quickLogin: 'Quick Login',
-        navHome: 'Home', navSearch: 'Search', navRecording: 'Record', navMine: 'Profile', navMineIcon: '👤',
+        navHome: 'Home', navSearch: 'Search', navRecording: 'Downloads', navMine: 'Profile', navMineIcon: '👤',
         resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
         viewToggle: 'View', noMoreStations: 'No more related stations found',
         download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
@@ -769,6 +773,7 @@ const translations = {
         helpClose: 'Close',
         mineHelpTitle: '📖 Help Guide',
         mineNet: '📶 Network',
+        showMore: 'Show More',
         helpGuideTitle: 'Help Guide',
         helpGuideSubtitle: 'Global radio aggregation tool, completely free & ad-free',
         helpSec1: '1. Getting Started',
@@ -1058,6 +1063,9 @@ const translations = {
         sppRecord: 'Record',
         sppRecording: 'Recording',
         sppRecorded: 'Recorded',
+        sppDownload: 'Download',
+        sppStopDownload: 'Stop Download',
+        sppCached: 'Cached',
         sppShare: 'Share',
         sppFav: 'Favorite',
         sppLoading: 'Loading…',
@@ -1441,7 +1449,7 @@ function applyTranslations(lang) {
     el = document.getElementById('navSearch');
     if (el) el.querySelector('.nav-label').textContent = t.navSearch || '搜索';
     el = document.getElementById('navRecording');
-    if (el) el.querySelector('.nav-label').textContent = t.navRecording || '录音';
+    if (el) el.querySelector('.nav-label').textContent = t.navRecording || '下载';
     el = document.getElementById('navMine');
     if (el) el.querySelector('.nav-label').textContent = t.navMine || '设置';
     el = document.getElementById('navMine');

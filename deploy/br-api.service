@@ -1,0 +1,18 @@
+[Unit]
+Description=BreezeRadio API Server
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+EnvironmentFile=/home/ubuntu/.env
+ExecStart=/usr/bin/python3 /home/ubuntu/api_server.py
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+StandardOutput=append:/var/log/br-api.log
+StandardError=append:/var/log/br-api.log
+
+[Install]
+WantedBy=multi-user.target

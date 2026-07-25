@@ -37,6 +37,15 @@
 # Daily 03:00 - Disk cleanup + email report
 0 3 * * * /usr/bin/python3 /home/ubuntu/disk_cleanup.py >> /var/log/br-disk-cleanup.log 2>&1
 
+
+# Daily 04:00 - Compute quality score (P0)
+0 4 * * * /usr/bin/python3 /var/www/breezeradio/server/compute_quality_score.py >> /var/log/br-quality.log 2>&1
+
+# Daily 04:15 - Generate scene playlists from DB
+15 4 * * * cd /var/www/breezeradio/server && PYTHONPATH=/var/www/breezeradio/server /usr/bin/python3 generate_playlists.py >> /var/log/br-playlists.log 2>&1
+
+# Daily 04:20 - Convert playlists.json -> playlists_data.js (for APP)
+20 4 * * * /usr/bin/python3 /var/www/breezeradio/server/generate_playlists_data.py >> /var/log/br-playlists.log 2>&1
 # Daily 04:00 - Loudness measurement (new stations + 5% rotation)
 0 4 * * * /usr/bin/python3 /home/ubuntu/radio/backend/measure_loudness.py --skip-measured --rotate-pct 5 --workers 10 >> /var/log/br-loudness.log 2>&1
 

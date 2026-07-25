@@ -12,6 +12,7 @@ import platform
 import secrets
 import socket
 import subprocess
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -24,6 +25,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader
 
 from db_config import get_conn
+
+logger = logging.getLogger("admin_server")
 
 # 导入 AI 服务（可选）
 try:
@@ -141,6 +144,34 @@ REMOTE_DIR = "/var/www/breezeradio"
 
 # ========== FastAPI ==========
 app = FastAPI(title="BR Admin Panel", version="1.0")
+
+# ========== 内存监控 ==========
+MEMORY_MB_LIMIT = 384
+
+
+def _start_memory_monitor():
+    def _check():
+        while True:
+            try:
+                with open("/proc/self/status") as f:
+                    for line in f:
+                        if line.startswith("VmRSS:"):
+                            rss_mb = int(line.split()[1]) // 1024
+                            if rss_mb > MEMORY_MB_LIMIT:
+                                logger.warning(f"[memmon] RSS {rss_mb}MB > {MEMORY_MB_LIMIT}MB，主动退出")
+                                os._exit(0)
+                            break
+            except Exception:
+                pass
+            time.sleep(60)
+    t = threading.Thread(target=_check, daemon=True)
+    t.start()
+    logger.info(f"[memmon] 已启动，阈值 {MEMORY_MB_LIMIT}MB")
+
+
+@app.on_event("startup")
+def _on_startup():
+    _start_memory_monitor()
 
 # ========== Jinja2 ==========
 _tpl_dir = Path(__file__).parent / "admin_templates"

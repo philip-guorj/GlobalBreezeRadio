@@ -171,7 +171,7 @@ def _cleanup_resources():
 # -----------------------------------------------------------
 # 内存监控：超过阈值时主动退出（让 systemd 自动重启）
 # -----------------------------------------------------------
-MEMORY_MB_LIMIT = 640  # RSS 超过此值(MB)时主动退出
+MEMORY_MB_LIMIT = 900  # RSS 超过此值(MB)时主动退出（服务器 1.9G，留 1G 给其他服务）
 
 def _start_memory_monitor():
     """启动后台线程定期检查 RSS 内存，超限时 exit(0)"""
@@ -1986,6 +1986,12 @@ def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索�
     return {"query": q, "count": len(data), "data": data, "source": "ai"}
 
 
+@app.get("/api/v1/ping")
+def ping():
+    """极轻量连通检测，仅返回 ok"""
+    return {"ok": True}
+
+
 @app.get("/api/v1/discovery")
 def get_discovery_data():
     """返回全球/World 页面的话题分类数据（由 cron 预生成）"""
@@ -1993,6 +1999,18 @@ def get_discovery_data():
     data_path = '/var/www/breezeradio/discovery_data.json'
     if not os.path.exists(data_path):
         return {"error": "discovery data not ready"}
+    with open(data_path, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    return data
+
+
+@app.get("/api/v1/playlists")
+def get_playlists_data():
+    """返回场景歌单数据（由 cron 预先生成）"""
+    import json, os
+    data_path = '/var/www/breezeradio/static/playlists.json'
+    if not os.path.exists(data_path):
+        return {"error": "playlists data not ready", "playlists": []}
     with open(data_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
     return data
@@ -3563,4 +3581,5 @@ async def translate_text(req: TranslateRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("api_server:app", host="0.0.0.0", port=8100, reload=False)
+    uvicorn.run("api_server:app", host="0.0.0.0", port=8100, reload=False,
+                limit_max_requests=20000)  # 每 20000 请求后自动重启，防止内存碎片累积

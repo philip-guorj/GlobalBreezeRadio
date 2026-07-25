@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电台卡片 · 部件说明</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+    background: #111;
+    color: #e0e0e0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 40px;
+  }
+  .container {
+    max-width: 900px;
+    width: 100%;
+  }
+  h1 {
+    text-align: center;
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #fff;
+  }
+  .subtitle {
+    text-align: center;
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 40px;
+  }
+  .card-wrapper {
+    position: relative;
+    width: 280px;
+    margin: 0 auto 60px;
+  }
+  .station-card {
+    background: #1e1e1e;
+    border-radius: 14px;
+    padding: 14px;
+    cursor: pointer;
+    border: 1px solid #333;
+    transition: background 0.15s;
+    position: relative;
+  }
+  .station-card:active {
+    background: #2a2a2a;
+  }
+  .card-row-1 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-icon {
+    width: 46px; height: 46px;
+    border-radius: 10px;
+    background: #333;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .card-icon img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    border-radius: 10px;
+  }
+  .card-info {
+    flex: 1; min-width: 0;
+  }
+  .card-name-row {
+    display: flex; align-items: center; gap: 5px;
+  }
+  .card-name {
+    font-size: 14px; font-weight: 600;
+    color: #fff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card-flag {
+    font-size: 16px; flex-shrink: 0;
+  }
+  .card-meta-row {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 3px;
+  }
+  .card-dot {
+    font-size: 10px;
+    vertical-align: middle;
+  }
+  .dot-green { color: #4caf50; }
+  .dot-yellow { color: #ff9800; }
+  .dot-red { color: #f44336; }
+  .card-tag {
+    font-size: 10px;
+    color: #aaa;
+    background: #2a2a2a;
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+  .card-row-2 {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 10px; padding-top: 8px;
+    border-top: 1px solid #2a2a2a;
+  }
+  .tz-bar {
+    display: flex; gap: 3px; flex: 1;
+  }
+  .tz-seg {
+    height: 4px; border-radius: 2px; flex: 1;
+    background: #333;
+  }
+  .tz-seg.on { background: #4caf50; }
+  .tz-seg.partial { background: linear-gradient(90deg, #4caf50 50%, #333 50%); }
+  .fav-btn {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: #2a2a2a;
+    color: #e0e0e0;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  .fav-btn:hover { background: #333; }
+  .fav-btn.favorited { color: #ff4081; }
+
+  /* Callout annotations */
+  .anno {
+    position: absolute;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .anno-num {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #4a9eff;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .anno-text {
+    font-size: 12px;
+    color: #ccc;
+    line-height: 1.4;
+    max-width: 200px;
+  }
+  .anno-text strong {
+    color: #fff;
+    display: block;
+    font-size: 13px;
+    margin-bottom: 1px;
+  }
+  .anno-line {
+    position: absolute;
+    border-left: 1.5px dashed #4a9eff;
+    opacity: 0.4;
+  }
+
+  /* Position each annotation */
+  .anno-1 { top: -50px; left: -10px; }
+  .anno-2 { top: -50px; right: -10px; }
+  .anno-3 { top: 30px; right: -200px; }
+  .anno-4 { top: 72px; right: -200px; }
+  .anno-5 { top: 110px; right: -200px; }
+  .anno-6 { top: 148px; right: -200px; }
+  .anno-7 { top: 185px; left: -10px; }
+
+  /* Legend / list view at bottom */
+  .legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 40px;
+    margin-top: 10px;
+  }
+  .legend-item {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .legend-num {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: #4a9eff;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center; justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .legend-body strong {
+    display: block;
+    font-size: 14px;
+    color: #fff;
+    margin-bottom: 2px;
+  }
+  .legend-body p {
+    font-size: 12px;
+    color: #999;
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  @media (max-width: 700px) {
+    .legend { grid-template-columns: 1fr; }
+    .anno { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📻 电台卡片 · 部件说明</h1>
+  <p class="subtitle">每个电台在列表中以卡片形式展示，以下是各部件的功能</p>
+
+  <div class="card-wrapper">
+    <!-- The station card -->
+    <div class="station-card">
+      <!-- Row 1 -->
+      <div class="card-row-1">
+        <div class="card-icon">
+          <img src="https://cdn.radio-browser.info/favicons/favicon-100.svg" alt="icon" onerror="this.style.display='none';this.parentElement.textContent='📻'">
+        </div>
+        <div class="card-info">
+          <div class="card-name-row">
+            <span class="card-name">BBC World Service</span>
+            <span class="card-flag">🇬🇧</span>
+          </div>
+          <div class="card-meta-row">
+            <span class="card-dot dot-green">●</span>
+            <span class="card-tag">🎶 音乐台</span>
+          </div>
+        </div>
+      </div>
+      <!-- Row 2 -->
+      <div class="card-row-2">
+        <div class="tz-bar">
+          <span class="tz-seg on"></span>
+          <span class="tz-seg on"></span>
+          <span class="tz-seg on"></span>
+          <span class="tz-seg"></span>
+        </div>
+        <button class="fav-btn">♡</button>
+      </div>
+    </div>
+
+    <!-- Annotations -->
+    <div class="anno anno-1">
+      <span class="anno-num">①</span>
+      <div class="anno-text">
+        <strong>电台图标</strong>
+        电台的 favicon 或默认图标
+      </div>
+    </div>
+    <div class="anno anno-2">
+      <span class="anno-num">②</span>
+      <div class="anno-text">
+        <strong>电台名称</strong>
+        电台的实际广播名称
+      </div>
+    </div>
+    <div class="anno anno-3">
+      <span class="anno-num">③</span>
+      <div class="anno-text">
+        <strong>国家旗帜</strong>
+        电台所属国家的 emoji 旗帜
+      </div>
+    </div>
+    <div class="anno anno-4">
+      <span class="anno-num">④</span>
+      <div class="anno-text">
+        <strong>延迟状态圆点</strong>
+        服务器连通延迟：<br>
+        <span style="color:#4caf50">●</span> 低延迟 &lt;300ms<br>
+        <span style="color:#ff9800">●</span> 中延迟 &lt;1500ms<br>
+        <span style="color:#f44336">●</span> 高延迟 / <span style="color:#888">●</span> 无数据
+      </div>
+    </div>
+    <div class="anno anno-5">
+      <span class="anno-num">⑤</span>
+      <div class="anno-text">
+        <strong>内容标签</strong>
+        电台的内容类型：🎶 音乐台、🎙️ 谈话台等
+      </div>
+    </div>
+    <div class="anno anno-6">
+      <span class="anno-num">⑥</span>
+      <div class="anno-text">
+        <strong>四段线时段指示器</strong>
+        24 小时划分为 4 段，亮起表示该时段电台更活跃/推荐<br>
+        🌅 🌞 🌆 🌙
+      </div>
+    </div>
+    <div class="anno anno-7">
+      <span class="anno-num">⑦</span>
+      <div class="anno-text">
+        <strong>收藏按钮</strong>
+        点击 ♡ 收藏电台，变为 ❤ 粉红色
+      </div>
+    </div>
+  </div>
+
+  <!-- Legend list -->
+  <div class="legend">
+    <div class="legend-item">
+      <span class="legend-num">①</span>
+      <div class="legend-body">
+        <strong>电台图标</strong>
+        <p>电台的 favicon 图标，从 radio-browser.info 获取。加载失败时显示默认 📻 占位符。</p>
+      </div>
+    </div>
+    <div class="legend-item">
+      <span class="legend-num">②</span>
+      <div class="legend-body">
+        <strong>电台名称</strong>
+        <p>电台的实际广播名称。超过 20 个字符时会截断并显示省略号。</p>
+      </div>
+    </div>
+    <div class="legend-item">
+      <span class="legend-num">③</span>
+      <div class="legend-body">
+        <strong>国家旗帜</strong>
+        <p>根据 <code>countrycode</code> 字段（如 GB, US, CN）自动转换为 emoji 旗帜。无数据时不显示。</p>
+      </div>
+    </div>
+    <div class="legend-item">
+      <span class="legend-num">④</span>
+      <div class="legend-body">
+        <strong>延迟状态圆点</strong>
+        <p>绿色 = 低延迟（&lt;300ms），黄色 = 中延迟（&lt;1500ms），红色 = 高延迟（≥1500ms），灰色 = 无延迟数据。鼠标悬停可看到具体延迟数值（毫秒）。</p>
+      </div>
+    </div>
+    <div class="legend-item">
+      <span class="legend-num">⑤</span>
+      <div class="legend-body">
+        <strong>内容标签</strong>
+        <p>根据电台的 <code>tags</code> / <code>audio_type</code> 自动分类：🎶 音乐台、🎙️ 谈话台、📰 新闻台、🎤 综合台等。帮助快速识别电台类型。</p>
+      </div>
+    </div>
+    <div class="legend-item">
+      <span class="legend-num">⑥</span>
+      <div class="legend-body">
+        <strong>四段线时段指示器</strong>
+        <p>将一天 24 小时分为 4 个时段（清晨/上午/下午/晚间），亮起的段表示该电台在当前时段更活跃或更值得推荐。右侧空白表示该时段不活跃。</p>
+      </div>
+    </div>
+    <div class="legend-item">
+      <span class="legend-num">⑦</span>
+      <div class="legend-body">
+        <strong>收藏按钮</strong>
+        <p>点击 ♡ 即可收藏电台，按钮变为 ❤ 粉红色并弹出提示。再次点击取消收藏。收藏的电台会同步到云端账号（需登录）。</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

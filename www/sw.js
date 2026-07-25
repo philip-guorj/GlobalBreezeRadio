@@ -180,3 +180,5 @@ self.addEventListener('notificationclose', function(event) {
     // 可选：记录关闭事件用于分析
     console.log('[SW] 通知已关闭:', event.notification.tag);
 });
+
+// 1784903893.452603

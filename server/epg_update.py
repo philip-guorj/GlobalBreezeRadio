@@ -351,7 +351,7 @@ def cleanup_stale_epg(max_age_days: int = 30):
 
 async def main():
     parser = argparse.ArgumentParser(description="EPG 定时更新")
-    parser.add_argument("--type", choices=["all", "azuracast", "qingting"], default="all")
+    parser.add_argument("--type", choices=["all", "azuracast", "qingting", "bbc"], default="all")
     parser.add_argument("--dry-run", action="store_true", help="仅预览不写入")
     args = parser.parse_args()
 
@@ -364,6 +364,10 @@ async def main():
 
     if args.type in ("all", "qingting"):
         total += await update_qingting_epg(args.dry_run)
+
+    if args.type in ("all", "bbc"):
+        from epg_bbc_update import update_bbc_epg
+        total += await update_bbc_epg()
 
     elapsed = time.time() - t0
     logger.info(f"EPG 更新完成: 共 {total} 个电台, 耗时 {elapsed:.0f}s")

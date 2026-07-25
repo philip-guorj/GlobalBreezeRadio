@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>电台卡片功能详解</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;background:#f0f2f5;padding:30px}
+.container{max-width:1100px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.1)}
+.header{background:linear-gradient(135deg,#0d3060,#79a2c4);color:#fff;padding:30px 40px;text-align:center}
+.header h1{font-size:26px;margin-bottom:6px}
+.header p{font-size:14px;opacity:.85}
+.body{display:flex;padding:40px;gap:40px}
+.left{flex:0 0 280px;display:flex;flex-direction:column;align-items:center}
+.right{flex:1}
+
+/* 模拟卡片 */
+.mock-card{width:200px;height:200px;background:#fff;border-radius:16px;box-shadow:0 2px 16px rgba(0,0,0,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:20px}
+.mock-icon{width:72px;height:72px;border-radius:16px;background:linear-gradient(135deg,#667eea,#764ba2);display:flex;align-items:center;justify-content:center;font-size:36px;margin-bottom:10px}
+.mock-name{font-size:16px;font-weight:700;color:#1a237e;margin-bottom:6px}
+.mock-country{font-size:14px;color:#666;display:flex;align-items:center;gap:6px}
+.mock-dot{width:10px;height:10px;border-radius:50%;background:#f59e0b}
+.mock-cache-bar{display:flex;gap:3px;margin-top:8px}
+.mock-cache-bar span{width:16px;height:3px;border-radius:2px;background:#ddd}
+.mock-cache-bar span.on{background:#0d78ff}
+
+/* 标注 */
+.annotation-row{display:flex;gap:14px;margin-bottom:16px;align-items:flex-start}
+.ann-num{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:#0d78ff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.ann-body{flex:1}
+.ann-title{font-size:14px;font-weight:600;color:#1a237e;margin-bottom:3px}
+.ann-desc{font-size:13px;color:#64748b;line-height:1.55}
+.ann-tag{display:inline-block;padding:1px 6px;background:#e8f0fe;color:#4285f4;border-radius:3px;font-size:11px;margin-left:4px}
+
+.footer{padding:24px 40px;background:#f8fafc;border-top:1px solid #e2e8f0}
+.footer h3{font-size:15px;color:#0d3060;margin-bottom:12px}
+.status-row{display:flex;gap:24px;flex-wrap:wrap}
+.status-item{display:flex;align-items:center;gap:8px;font-size:13px;color:#334155}
+.sdot{width:14px;height:14px;border-radius:50%}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<h1>📻 电台卡片功能详解</h1>
+<p>以 "Dance Wave!" 电台为例 · 卡片视图</p>
+</div>
+
+<div class="body">
+<div class="left">
+<div class="mock-card">
+<div class="mock-icon">🎵</div>
+<div class="mock-name">Dance Wave!</div>
+<div class="mock-country"><span>DE</span><div class="mock-dot"></div></div>
+<div class="mock-cache-bar"><span class="on"></span><span class="on"></span><span></span><span></span></div>
+</div>
+</div>
+
+<div class="right">
+<div class="annotation-row">
+<div class="ann-num">1</div>
+<div class="ann-body">
+<div class="ann-title">🖼️ 电台图标 (Icon)</div>
+<div class="ann-desc">显示电台品牌标识，圆角正方形设计。点击可播放该电台音频。</div>
+</div>
+</div>
+
+<div class="annotation-row">
+<div class="ann-num">2</div>
+<div class="ann-body">
+<div class="ann-title">📝 电台名称 (Name)</div>
+<div class="ann-desc">显示电台正式名称，如 "Dance Wave!"。点击即可播放当前电台。</div>
+</div>
+</div>
+
+<div class="annotation-row">
+<div class="ann-num">3</div>
+<div class="ann-body">
+<div class="ann-title">🌍 国家代码 (Country)</div>
+<div class="ann-desc">显示电台所属国家 ISO 代码，"DE" = 德国。支持按国家筛选电台。</div>
+</div>
+</div>
+
+<div class="annotation-row">
+<div class="ann-num">4</div>
+<div class="ann-body">
+<div class="ann-title">🟡 在线状态点 (Status Dot)</div>
+<div class="ann-desc">实时反映电台播放延迟：<b>橙色</b>表示中等延迟（33%-66% 百分位）。每6小时自动检测，数据缓存36小时。</div>
+</div>
+</div>
+
+<div class="annotation-row">
+<div class="ann-num">5</div>
+<div class="ann-body">
+<div class="ann-title">📊 缓存进度条 (Cache Progress) <span class="ann-tag">离线收听</span></div>
+<div class="ann-desc">底部四段式进度条显示已缓存的音频时间段。蓝色段表示已下载缓存，灰色段表示未缓存。点击缓存按钮开始下载，支持无网络环境收听。</div>
+</div>
+</div>
+
+<div class="annotation-row">
+<div class="ann-num">6</div>
+<div class="ann-body">
+<div class="ann-title">⭐ 收藏状态 (Favorite) <span class="ann-tag">云端同步</span></div>
+<div class="ann-desc">收藏后：①右上角显示金色★并带光晕；②电台名称橙色下划线；③卡片背景浅黄色高亮；④状态圆点变为★星星。支持本地与云端双向同步。</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="footer">
+<h3>📊 在线状态说明</h3>
+<div class="status-row">
+<div class="status-item"><div class="sdot" style="background:#22c55e"></div>绿色 - 低延迟 (&lt;33%)</div>
+<div class="status-item"><div class="sdot" style="background:#f59e0b"></div>橙色 - 中等延迟 (33%-66%)</div>
+<div class="status-item"><div class="sdot" style="background:#ef4444"></div>红色 - 高延迟 (&gt;66%)</div>
+<div class="status-item"><div class="sdot" style="background:#9ca3af"></div>灰色 - 未检测/离线</div>
+</div>
+</div>
+</div>
+</body>
+</html>

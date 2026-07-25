@@ -523,6 +523,28 @@ def get_top_stations(request: Request, limit: int = 5):
         conn.close()
 
 
+@app.get("/api/v2/me/stats")
+def get_my_stats(request: Request):
+    """获取用户统计信息（从 user_stats 表）"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM user_stats WHERE user_id = %s", (uid,))
+            row = cur.fetchone()
+        if not row:
+            return {"found": False}
+        data = dict(row)
+        data["total_listen_hours"] = data["total_listen_duration"] // 3600
+        data["total_listen_minutes"] = (data["total_listen_duration"] % 3600) // 60
+        return {"found": True, "data": data}
+    except Exception as e:
+        logger.error(f"[stats] error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+
+
 # ============================================================
 # 电台列表 & 推荐（原有）
 # ============================================================

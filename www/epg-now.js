@@ -24,6 +24,7 @@
     var _currentStation = null;
     var _currentUuid = null;
     var _currentData = null;          // {title, artist?, song?}
+    var _currentStationObj = null;    // 完整电台对象（用于规则推断 fallback）
     var _lastUpdate = 0;
     var _retryCount = 0;
 
@@ -105,10 +106,23 @@
                 _updateEpgUI(data);
                 return data;
             }
-            // 没有 EPG 数据时隐藏 upcoming 区域
+            // 没有 EPG 数据 → 用规则推断兜底
             var els = _getEls();
             if (els.sppUpcoming) {
                 els.sppUpcoming.classList.add('hidden');
+            }
+            // 显示推断的时段内容标签
+            var tag = (typeof window.getContentTag === 'function' && _currentStationObj)
+                ? window.getContentTag(_currentStationObj) : '';
+            if (tag && els.sppNow) {
+                els.sppNow.classList.remove('spp-now-empty');
+                if (els.sppNowText) els.sppNowText.textContent = '📋 ' + tag;
+                if (els.sppNowMeta) els.sppNowMeta.textContent = '';
+            }
+            // 也同步到迷你条副标题
+            var sub = document.getElementById('sppMiniSub');
+            if (sub && tag) {
+                sub.textContent = tag;
             }
             return null;
         })
@@ -219,7 +233,7 @@
     }
 
     /* ============ 公开 API ============ */
-    function start(streamUrl, stationName, stationUuid) {
+    function start(streamUrl, stationName, stationUuid, stationObj) {
         stop();
 
         if (!streamUrl) return;
@@ -227,6 +241,7 @@
         _currentUrl = streamUrl;
         _currentStation = stationName || null;
         _currentUuid = stationUuid || null;
+        _currentStationObj = stationObj || null;
         _currentData = null;
         _retryCount = 0;
 

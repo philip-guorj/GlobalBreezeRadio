@@ -411,13 +411,6 @@ function renderStationItemHTML(station, opts) {
                     (cacheRange ? '<span class="station-cache-range" title="' + cacheRange.replace(/"/g, '&quot;') + '">' + cacheRange + '</span>' : '') +
                 '</div>' +
             '</div>' +
-            '<button class="cache-btn ' + cacheClass + '" ' +
-                'onclick="event.stopPropagation(); ' + opts.cacheBtnOnclick + '" ' +
-                'title="' + (isCached ? window.t('cachedManage') : (isCaching ? window.t('clickToStop') : window.t('downloadStationTitle'))) + '" ' +
-                'aria-label="' + (isCached ? window.t('cachedManage') : window.t('downloadStationTitle')) + '">' +
-                cacheBtnInitialText +
-                '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l-1 1v11.5L5.2 12.7l-1 1L12 18.5l7.8-7.8-1-1L13 15.5V4l-1-1z"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>' +
-            '</button>' +
             '<button class="favorite-btn' + (opts.isAlreadyFav ? ' is-favorite' : '') + '" ' +
                 'onclick="event.stopPropagation(); ' + opts.favBtnHandler + '" ' +
                 'aria-label="' + (opts.isAlreadyFav ? window.t('removeFavorite') : window.t('addFavorite')) + '">' +

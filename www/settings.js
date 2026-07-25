@@ -256,7 +256,7 @@
             cacheItem.onclick = function() {
                 window.closeSettings();
                 setTimeout(function() {
-                    if (typeof window.showCacheManager === 'function') window.showCacheManager();
+                    if (typeof window.switchPage === 'function') window.switchPage('recording');
                 }, 200);
             };
 
