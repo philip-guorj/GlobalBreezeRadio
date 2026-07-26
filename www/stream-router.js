@@ -29,9 +29,8 @@ const HlsHandler = {
       return { url, platform: 'native', prefix: 'direct://' };
     }
     // Web: HLS.js 直连 + HTTP→HTTPS 自动升级
-    // ⚠️ 绝对不能走代理！代理会把 .ts 分段的相对路径搞坏
-    //   CORS 受限域名由 station-hls.js 的 _loadHlsViaProxy 处理
-    //   HTTP→HTTPS 升级确保大多数 CDN 可直连
+    // ⚠️ 绝对不能走代理！代理会把 .ts 分段的相对路径搞坏，
+    //   导致 HLS.js 请求 http://proxy-domain/xxx.ts 而不是源站。
     return {
       url: url.replace(/^http:\/\//, 'https://'),
       platform: 'web',
@@ -59,7 +58,7 @@ const DirectHandler = {
     const isHttps = url.startsWith('https://');
 
     // 强制走代理的域名（频率限制严重，直连会被拒）
-    const forceProxyDomains = ['lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com', 'sexsoundradio.com'];
+    const forceProxyDomains = ['lhttp.qtfm.cn', 'qtfm.cn', 'live.ximalaya.com', 'sexsoundradio.com', 'live.amperwave.net'];
     const shouldForceProxy = forceProxyDomains.some(d => url.includes(d));
 
     // 尝试 HTTPS 升级：将 http:// 改为 https://，使更多的流可以直连

@@ -25,8 +25,7 @@ async function _ensureHlsLoaded() {
 const _CORS_BAD = [
     'ngcdn.cnr.cn', 'ngcdn001.cnr.cn', 'ngcdn002.cnr.cn',
     'satellitepull.cnr.cn', 'lhttp.qtfm.cn',
-    'playtv-live.ifeng.com',
-    'live.amperwave.net'  // Fox News Radio 等 Amperwave 流
+    'playtv-live.ifeng.com'
 ];
 window._CORS_BAD = _CORS_BAD;
 
@@ -160,8 +159,8 @@ async function initHlsPlayback(audio, url, station, index) {
         audio._hls = null;
     }
 
-    // CORS 受限域名 或 HTTP URL (mixed content) → 代理加载
-    if (_isCorsRestricted(url) || /^http:\/\//i.test(url)) {
+    // CORS 受限域名 → 代理加载
+    if (_isCorsRestricted(url)) {
         try {
             await _loadHlsViaProxy(url, audio);
             return 'hls';

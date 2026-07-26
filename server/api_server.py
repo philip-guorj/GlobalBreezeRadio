@@ -2576,69 +2576,74 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"无效的 URL: {e}")
 
-    # 2. 构建请求头（转发 Range 等）
-    upstream_headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-        "Accept": "audio/webm,audio/ogg,audio/wav,audio/mpeg,*/*;q=0.8",
-        "Icy-Metadata": "1",
-        "Referer": f"{parsed.scheme}://{parsed.netloc}/",
-    }
+    # 2. 上游请求头
+    # 使用 minimal User-Agent 避免某些流服务器（如 streamtheworld.com）
+    # 在检测到浏览器头后截断流（如 32KB 限制）
+    # 但除了 streamtheworld 外的多数流服务器（BBC等）需要浏览器级 UA 才能正常响应，
+    # 所以为 streamtheworld 特殊处理使用 minimal UA，其他用浏览器级 UA
+    is_streamtheworld = "streamtheworld" in decoded_url.lower()
+    if is_streamtheworld:
+        upstream_headers = {"User-Agent": "BreezeRadioProxy/1.0"}
+    else:
+        upstream_headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        }
+
     # 转发客户端的 Range 头
     if request and request.headers.get("range"):
         upstream_headers["Range"] = request.headers["range"]
 
-    # 3. 流式请求目标音频
-    try:
-        client = httpx.AsyncClient(
-            follow_redirects=True,
-            timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0),
-            headers=upstream_headers,
-        )
-        # 使用 stream 上下文管理器
-        req = client.build_request("GET", decoded_url)
-        resp = await client.send(req, stream=True)
-    except Exception as e:
-        logger.error(f"[ProxyAudio] 请求失败: {decoded_url[:80]} -> {e}")
-        raise HTTPException(status_code=502, detail=f"上游请求失败: {e}")
-
-    # 4. 检查上游状态码
-    if resp.status_code >= 400:
-        await resp.aclose()
-        await client.aclose()
-        raise HTTPException(status_code=502, detail=f"上游返回 {resp.status_code}")
-
-    # 5. 构建响应头
-    content_type = resp.headers.get("content-type", "audio/mpeg")
+    # 3. 先做上游请求并校验状态（不在 generator 内部 raise HTTPException）
     response_headers = {
-        "Content-Type": content_type,
         "Cache-Control": "no-cache",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
         "Access-Control-Allow-Headers": "Range, Content-Type",
         "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type",
     }
-    # 转发 Content-Length 和 Content-Range
-    if resp.headers.get("content-length"):
-        response_headers["Content-Length"] = resp.headers["content-length"]
-    if resp.headers.get("content-range"):
-        response_headers["Content-Range"] = resp.headers["content-range"]
-    if resp.headers.get("icy-metaint"):
-        response_headers["Icy-Metaint"] = resp.headers["icy-metaint"]
 
-    # 6. 流式转发
-    async def stream_generator():
+    client = httpx.AsyncClient(
+        follow_redirects=True,
+        timeout=httpx.Timeout(connect=15.0, read=30.0, write=10.0, pool=10.0),
+    )
+    try:
+        req = client.build_request("GET", decoded_url, headers=upstream_headers)
+        resp = await client.send(req, stream=True)
+    except Exception as e:
+        await client.aclose()
+        logger.error(f"[ProxyAudio] 连接上游失败: {decoded_url[:80]} -> {e}")
+        raise HTTPException(status_code=502, detail=f"连接上游失败: {e}")
+
+    if resp.status_code >= 400:
+        await resp.aclose()
+        await client.aclose()
+        raise HTTPException(status_code=502, detail=f"上游返回 {resp.status_code}")
+
+    upstream_ct = resp.headers.get("content-type", "audio/mpeg")
+    response_headers["Content-Type"] = upstream_ct
+
+    async def stream_generator(resp=resp, client=client):
         try:
-            async for chunk in resp.aiter_bytes(chunk_size=8192):
+            CHUNK_SIZE = 65536
+            async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
                 yield chunk
+        except Exception as e:
+            logger.error(f"[ProxyAudio] 流式转发中断: {decoded_url[:80]} -> {e}")
         finally:
-            await resp.aclose()
-            await client.aclose()
+            try:
+                await resp.aclose()
+            except Exception:
+                pass
+            try:
+                await client.aclose()
+            except Exception:
+                pass
 
     return StreamingResponse(
         stream_generator(),
-        status_code=resp.status_code,
+        status_code=resp.status_code if resp.status_code >= 200 else 200,
         headers=response_headers,
-        media_type=content_type,
+        media_type=upstream_ct,
     )
 
 
