@@ -687,13 +687,14 @@ async function startCaching(station, index, durationMs, fromFavorites, segmentKe
     if (typeof window._onCachingStateChanged === 'function') window._onCachingStateChanged(true);
 
     try {
-        // CORS 受限域名（如 playtv-live.ifeng.com, live.amperwave.net）需通过云端代理
-        // 注意：audioUrl 已经是 getRealAudioUrl() 返回的，HlsHandler 已做 http→https 升级
-        const _corsBad = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(audioUrl);
+        // 下载代理策略：只对 HTTP URL 走代理（mixed content 问题）
+        // HTTPS URL（如 live.amperwave.net）直连，因为服务器通常返回 CORS 头
+        // _CORS_BAD 中的域名用于 HLS.js 播放代理，下载不需要
+        const _isHttp = /^http:\/\//i.test(audioUrl);
         const _pb = _getProxyBase();
         let response;
-        if (_corsBad) {
-            console.log('[cache] CORS 受限，通过代理获取:', audioUrl.substring(0, 60));
+        if (_isHttp) {
+            console.log('[cache] HTTP URL，通过代理获取:', audioUrl.substring(0, 60));
             response = await fetchWithNetworkTimeout(_pb + encodeURIComponent(audioUrl), { signal: controller.signal }, 10000);
         } else {
             response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
@@ -705,7 +706,7 @@ async function startCaching(station, index, durationMs, fromFavorites, segmentKe
         if (isHLS) {
             clearTimeout(timeoutId);
             const playlistText = await response.text();
-            return startCachingHLS(station, index, durationMs, playlistText, audioUrl, fromFavorites, _corsBad, segKey);
+            return startCachingHLS(station, index, durationMs, playlistText, audioUrl, fromFavorites, _isHttp, segKey);
         }
 
         const reader = response.body.getReader();
@@ -861,6 +862,7 @@ async function startSequentialCaching(station, index, durationMs, segmentCount, 
 // ============ HLS 分段下载 ============
 
 // fromFavorites: 可选，true 表示调用来源是收藏列表
+// corsRestricted: true 表示需要走代理（仅 HTTP URL，避免 mixed content）
 async function startCachingHLS(station, index, durationMs, playlistText, playlistUrl, fromFavorites, corsRestricted, cleanupKey) {
     const id = stationId(station);
     // cleanupKey: 早期返回时需要从 cachingStations 中删除的 key
