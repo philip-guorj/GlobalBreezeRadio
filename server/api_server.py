@@ -2642,6 +2642,56 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     )
 
 
+@app.options("/proxy/audio")
+async def proxy_audio_options():
+    """CORS preflight"""
+    return Response(
+        status_code=204,
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+            "Access-Control-Allow-Headers": "Range, Content-Type",
+            "Access-Control-Max-Age": "86400",
+        },
+    )
+
+
+@app.head("/proxy/audio")
+async def proxy_audio_head(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):
+    """
+    音频代理 HEAD 端点。
+    只返回响应头，不返回数据体。
+    """
+    decoded_url = url
+    try:
+        parsed = urlparse(decoded_url)
+        if not parsed.scheme or not parsed.netloc:
+            raise ValueError("Invalid URL")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"无效的 URL: {e}")
+
+    upstream_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "*/*",
+        "Referer": f"{parsed.scheme}://{parsed.netloc}/",
+    }
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(10.0)) as client:
+            resp = await client.head(decoded_url, headers=upstream_headers)
+            return Response(
+                status_code=resp.status_code,
+                headers={
+                    "Content-Type": resp.headers.get("content-type", "audio/mpeg"),
+                    "Content-Length": resp.headers.get("content-length", ""),
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+                    "Access-Control-Allow-Headers": "Range, Content-Type",
+                },
+            )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"上游请求失败: {e}")
+
+
 @app.get("/proxy/page")
 async def proxy_page(url: str = Query(..., description="要代理的目标页面 URL"), request: Request = None):
     """
