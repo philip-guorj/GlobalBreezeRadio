@@ -160,8 +160,8 @@ async function initHlsPlayback(audio, url, station, index) {
         audio._hls = null;
     }
 
-    // CORS 受限域名 → 代理加载
-    if (_isCorsRestricted(url)) {
+    // CORS 受限域名 或 HTTP(mixed content) → 代理加载
+    if (_isCorsRestricted(url) || /^http:\/\//i.test(url)) {
         try {
             await _loadHlsViaProxy(url, audio);
             return 'hls';
