@@ -268,10 +268,11 @@ function handleTouchMove(e) {
     const deltaX = touchX - touchStartX;
     const deltaY = touchY - touchStartY;
     
-    // ===== 下拉刷新（仅在页面顶部 + 主页） =====
+    // ===== 下拉刷新（仅在页面顶部 + 主页或下载管理页） =====
     var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
     var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
-    if (!ptrRefreshing && isHome && scrollTop === 0 && deltaY > 10 && Math.abs(deltaY) > Math.abs(deltaX)) {
+    var isRecording = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'recording');
+    if (!ptrRefreshing && (isHome || isRecording) && scrollTop === 0 && deltaY > 10 && Math.abs(deltaY) > Math.abs(deltaX)) {
         e.preventDefault();
         ptrActive = true;
         ptrDistance = deltaY;
@@ -414,11 +415,20 @@ function triggerPtrRefresh() {
     var el = document.getElementById('ptrIndicator');
     if (el) { el.className = 'ptr-indicator refreshing'; var t = el.querySelector('.ptr-text'); if (t) t.textContent = '刷新中...'; }
 
-    // 重新渲染当前分类内容（使用 getCurrentCategory 而非查询 DOM，更可靠）
-    if (typeof window.switchCategory === 'function') {
-        var cat = (typeof window.getCurrentCategory === 'function' ? window.getCurrentCategory() : null) || 'recommend';
-        var tab = document.querySelector('.category-tab[data-category="' + cat + '"]');
-        window.switchCategory(cat, tab || null);
+    // 根据当前页面调用不同的刷新函数
+    var currentPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
+    if (currentPage === 'recording') {
+        // 下载管理页面：刷新下载列表
+        if (typeof window.refreshRecordings === 'function') {
+            window.refreshRecordings();
+        }
+    } else {
+        // 主页：重新渲染当前分类内容（使用 getCurrentCategory 而非查询 DOM，更可靠）
+        if (typeof window.switchCategory === 'function') {
+            var cat = (typeof window.getCurrentCategory === 'function' ? window.getCurrentCategory() : null) || 'recommend';
+            var tab = document.querySelector('.category-tab[data-category="' + cat + '"]');
+            window.switchCategory(cat, tab || null);
+        }
     }
 
     // 延迟重置状态

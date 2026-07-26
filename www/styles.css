@@ -1192,6 +1192,66 @@
             background: var(--primary-light);
         }
 
+        /* === 片段数步进器 === */
+        .cache-picker .segment-stepper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin: 10px 0 4px;
+            padding: 6px 10px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        .cache-picker .segment-label {
+            font-size: 13px;
+            color: #94a3b8;
+            margin-right: 2px;
+        }
+        .cache-picker .segment-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.15);
+            background: rgba(255,255,255,0.06);
+            color: #e2e8f0;
+            font-size: 18px;
+            font-weight: 600;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            transition: all 0.15s;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .cache-picker .segment-btn:hover:not(:disabled) {
+            background: rgba(255,255,255,0.12);
+            border-color: var(--primary);
+        }
+        .cache-picker .segment-btn:active:not(:disabled) {
+            transform: scale(0.9);
+        }
+        .cache-picker .segment-btn:disabled {
+            opacity: 0.3;
+            cursor: default;
+        }
+        .cache-picker .segment-value {
+            font-family: 'Courier New', 'Consolas', monospace;
+            font-size: 20px;
+            font-weight: 700;
+            color: #f1f5f9;
+            min-width: 24px;
+            text-align: center;
+        }
+        .cache-picker .segment-unit {
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
         /* 缓存管理器面板 */
         .cache-manager {
             position: fixed;
@@ -2635,6 +2695,23 @@
         .spp-action-icon { font-size: 24px; line-height: 1; position: relative; z-index: 1; }
         .spp-action-label { font-size: 11px; font-weight: 600; opacity: 0.85; position: relative; z-index: 1; }
 
+        /* ===== 浮动播放页下载进度条 ===== */
+        .spp-download-progress {
+            margin-top: 12px; padding: 0 2px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .spp-progress-bar {
+            flex: 1; height: 6px; background: rgba(0,0,0,0.08); border-radius: 3px; overflow: hidden;
+        }
+        .spp-progress-fill {
+            height: 100%; width: 0%; border-radius: 3px;
+            background: linear-gradient(90deg, #10b981, #34d399);
+            transition: width 0.3s ease;
+        }
+        .spp-progress-text {
+            font-size: 12px; font-weight: 700; color: #10b981; min-width: 36px; text-align: right;
+        }
+
         /* ===== Now Playing（EPG 元数据） ===== */
         .spp-now-playing {
             margin: 16px 0 0;
@@ -2996,6 +3073,8 @@
             .spp-now-playing { background: rgba(34,197,94,0.08); border-color: rgba(34,197,94,0.2); }
             .spp-upcoming { background: rgba(59,130,246,0.08); border-color: rgba(59,130,246,0.15); }
             .spp-upcoming-title { color: #e5e5e5; }
+            .spp-progress-bar { background: rgba(255,255,255,0.1); }
+            .spp-progress-fill { background: linear-gradient(90deg, #10b981, #34d399); }
             .spp-close:active .spp-close-arrow { text-shadow: 0 1px 0 #d46a2a, 0 2px 3px rgba(0,0,0,0.3); }
             .spp-grabber-bar { background: rgba(255,255,255,0.25); }
             .spp-rec-item { background: #2a2a2c; color: #eee; }
@@ -3584,17 +3663,48 @@
         .recording-list {
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 6px;
         }
         .recording-item {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 14px;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
             background: var(--gray-100);
             border: 1px solid var(--gray-200);
-            border-radius: 14px;
+            border-radius: 10px;
             transition: all 0.2s ease;
+        }
+        .recording-item-content {
+            flex: 1;
+            min-width: 0;
+        }
+        .recording-item-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .recording-item-title {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary, #1e293b);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .recording-item-meta {
+            font-size: 11px;
+            color: var(--text-secondary, #64748b);
+        }
+        .recording-item-actions {
+            display: flex;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .recording-action-btn--danger:hover {
+            background: #ef4444;
+            color: white;
         }
         .recording-item.playing {
             border-color: var(--primary);
@@ -3637,13 +3747,13 @@
             gap: 8px;
         }
         .recording-action-btn {
-            width: 36px;
-            height: 36px;
+            width: 32px;
+            height: 32px;
             border: none;
             border-radius: 8px;
             background: var(--gray-200);
             color: var(--gray-700);
-            font-size: 16px;
+            font-size: 14px;
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -3690,18 +3800,23 @@
             vertical-align: middle;
         }
         /* 下载进度条 */
+        .dl-progress-wrapper {
+            display: flex; align-items: center; gap: 8px; margin-top: 6px;
+        }
         .dl-progress-bar {
-            height: 4px;
+            flex: 1; height: 6px;
             background: var(--gray-200);
-            border-radius: 2px;
-            margin-top: 6px;
+            border-radius: 3px;
             overflow: hidden;
         }
         .dl-progress-fill {
             height: 100%;
             background: linear-gradient(90deg, #10b981, #059669);
-            border-radius: 2px;
+            border-radius: 3px;
             transition: width 0.3s ease;
+        }
+        .dl-progress-pct {
+            font-size: 12px; font-weight: 700; color: #10b981; min-width: 36px; text-align: right;
         }
         /* 下载中项 */
         .recording-item[data-station-id] .dl-progress-bar {
@@ -3726,6 +3841,127 @@
         .recording-item--active {
             background: rgba(16,185,129,0.08) !important;
             border-color: rgba(16,185,129,0.3) !important;
+        }
+        /* 批量选择项 */
+        .recording-item--selected {
+            background: rgba(59,130,246,0.08) !important;
+            border-color: rgba(59,130,246,0.4) !important;
+            cursor: pointer;
+        }
+        /* 批量管理按钮 */
+        .recording-batch-toggle {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 2px 10px;
+            font-size: 12px;
+            border-radius: 10px;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            background: transparent;
+            cursor: pointer;
+            vertical-align: middle;
+        }
+        .recording-batch-toggle--active {
+            background: var(--primary);
+            color: #fff;
+        }
+        /* 复选框 */
+        .recording-batch-check {
+            flex-shrink: 0;
+            width: 22px;
+            height: 22px;
+            border-radius: 4px;
+            border: 2px solid var(--gray-400);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 8px;
+            font-size: 14px;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .recording-batch-check--on {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+        /* 筛选栏 */
+        .recording-batch-filter {
+            background: var(--card-bg);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+        }
+        .recording-batch-filter-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+        .recording-batch-filter-row:last-child {
+            margin-bottom: 0;
+        }
+        .recording-batch-filter-label {
+            font-size: 12px;
+            color: var(--gray-500);
+            flex-shrink: 0;
+            margin-right: 4px;
+        }
+        .recording-batch-chip {
+            padding: 3px 10px;
+            font-size: 12px;
+            border-radius: 12px;
+            border: 1px solid var(--gray-300);
+            background: transparent;
+            color: var(--text);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .recording-batch-chip:active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+        }
+        /* 批量操作底栏 */
+        .recording-batch-bar {
+            position: sticky;
+            bottom: 0;
+            display: flex;
+            gap: 10px;
+            padding: 12px 0 8px;
+            background: linear-gradient(transparent, var(--bg) 20%);
+        }
+        .recording-batch-bar-btn {
+            flex: 1;
+            padding: 10px 0;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 10px;
+            border: 1px solid var(--gray-300);
+            background: var(--card-bg);
+            color: var(--text);
+            cursor: pointer;
+        }
+        .recording-batch-bar-btn--del {
+            background: #ef4444;
+            color: #fff;
+            border-color: #ef4444;
+        }
+        .recording-batch-bar-btn--exp {
+            background: #3b82f6;
+            color: #fff;
+            border-color: #3b82f6;
+        }
+        .recording-batch-bar-btn--share {
+            background: #10b981;
+            color: #fff;
+            border-color: #10b981;
+        }
+
+        .recording-batch-bar-btn--disabled {
+            opacity: 0.4;
+            pointer-events: none;
         }
 
         /* ============ 我的页 ============ */
@@ -3916,15 +4152,26 @@
                 background: var(--gray-200);
                 border-color: var(--gray-300);
             }
-            .recording-item .recording-name {
+            .recording-item .recording-name,
+            .recording-item .recording-item-title {
                 color: var(--gray-700);
             }
-            .recording-item .recording-duration {
+            .recording-item .recording-duration,
+            .recording-item .recording-item-meta {
                 color: var(--gray-500);
             }
             .recording-item .recording-action-btn {
                 background: var(--gray-300);
                 color: var(--gray-600);
+            }
+            .recording-item .dl-progress-bar {
+                background: var(--gray-300);
+            }
+            .recording-item .dl-progress-fill {
+                background: linear-gradient(90deg, #10b981, #34d399);
+            }
+            .recording-item .dl-progress-pct {
+                color: #34d399;
             }
             .recording-page-header h2 {
                 color: var(--gray-600);

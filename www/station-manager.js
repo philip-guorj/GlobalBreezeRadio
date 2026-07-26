@@ -1809,27 +1809,60 @@ window.sppMiniToggleFav = function() {
         if (!btn || !station) return;
         const label = document.getElementById('sppRecordLabel');
         const icon = btn.querySelector('.spp-action-icon');
-        let isCached = false, isCaching = false;
+        let isCaching = false;
         
-        if (typeof window.getCacheInfo === 'function') isCached = !!window.getCacheInfo(station);
-        if (window._brCachingStations) {
+        if (station && window._brCachingStations) {
             const id = station.stationuuid || station.id || station.url_resolved || station.url || station.name;
             isCaching = !!window._brCachingStations[id];
+            if (!isCaching) {
+                // 检查多段下载 key（stationId_dl_N）
+                for (var ck in window._brCachingStations) {
+                    if (ck.startsWith(id + '_dl_')) { isCaching = true; break; }
+                }
+            }
         }
+        var sppProgressEl = document.getElementById('sppDownloadProgress');
+        var sppProgressFill = document.getElementById('sppProgressFill');
+        var sppProgressText = document.getElementById('sppProgressText');
+        
         if (isCaching) { 
             btn.classList.add('recording'); 
             if (icon) icon.textContent = '⏹';
-            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppStopDownload') : '停止下载'); 
-        }
-        else if (isCached) { 
-            btn.classList.remove('recording'); 
-            if (icon) icon.textContent = '📦';
-            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppCached') : '已缓存'); 
+            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppStopDownload') : '停止下载');
+            // 显示进度条
+            if (sppProgressEl) sppProgressEl.style.display = 'flex';
         }
         else { 
             btn.classList.remove('recording'); 
             if (icon) icon.textContent = '📥';
-            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppDownload') : '下载'); 
+            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppDownload') : '下载');
+            // 隐藏进度条
+            if (sppProgressEl) sppProgressEl.style.display = 'none';
+        }
+        
+        // 更新进度条数值（从 _brCacheProgress 读取，支持多段下载独立 key）
+        if (isCaching && window._brCacheProgress) {
+            var id = station.stationuuid || station.id || station.url_resolved || station.url || station.name;
+            // 查找该电台的进度（可能是 stationId 或 stationId_dl_N）
+            var prog = window._brCacheProgress.get(id);
+            if (!prog) {
+                window._brCacheProgress.forEach(function(v, k) {
+                    if (!prog && k.startsWith(id + '_dl_')) prog = v;
+                });
+            }
+            if (prog) {
+                var pct = Math.min(100, Math.max(0, Math.round((prog.downloaded / prog.total) * 100)));
+                if (sppProgressFill) sppProgressFill.style.width = pct + '%';
+                if (sppProgressText) {
+                    // 如果有 segmentInfo（连续下载多片段），显示"下载片段n/m" + 百分比
+                    var segInfo = prog.segmentInfo;
+                    if (segInfo && segInfo.total > 1) {
+                        sppProgressText.textContent = window.t('segments') + segInfo.current + '/' + segInfo.total + ' ' + pct + '%';
+                    } else {
+                        sppProgressText.textContent = pct + '%';
+                    }
+                }
+            }
         }
     }
 
@@ -1859,11 +1892,22 @@ window.sppMiniToggleFav = function() {
                 return;
             }
             
-            // 检查是否正在下载
+            // 检查是否正在下载（支持多段下载 key）
             var stationId = _sppState.station ? (_sppState.station.station_uuid || _sppState.station.uuid || _sppState.station.id || _sppState.station.name) : null;
-            if (stationId && window._brCachingStations && window._brCachingStations[stationId]) {
-                // 正在下载中，停止下载
-                if (typeof window.stopCaching === 'function') {
+            var isDownloading = false;
+            if (stationId && window._brCachingStations) {
+                isDownloading = !!window._brCachingStations[stationId];
+                if (!isDownloading) {
+                    for (var dk in window._brCachingStations) {
+                        if (dk.startsWith(stationId + '_dl_')) { isDownloading = true; break; }
+                    }
+                }
+            }
+            if (isDownloading) {
+                // 正在下载中，需要确认后停止
+                if (typeof window.confirmStopSppCache === 'function') {
+                    window.confirmStopSppCache(_sppState.station);
+                } else if (typeof window.stopCaching === 'function') {
                     window.stopCaching(_sppState.index, false);
                 }
                 return;
@@ -2087,6 +2131,8 @@ window.sppMiniToggleFav = function() {
         const page = document.getElementById('stationPlayerPage');
         if (!page) return;
 
+        _bindSppEvents();
+
         // 全屏 modal：覆盖整个视口
         page.style.top = '0';
 
@@ -2122,10 +2168,45 @@ window.sppMiniToggleFav = function() {
         const body = document.getElementById('sppBody');
         if (body) body.scrollTop = 0;
 
-        if (_sppState.recordTimer) clearInterval(_sppState.recordTimer);
-        _sppState.recordTimer = setInterval(function(){ if (_sppState.station) _updateSppRecordBtn(_sppState.station); }, 2000);
+        _startSppRecordTimer();
 
-        _bindSppEvents();
+    };
+
+    // 启动/重启浮动页录制状态定时器
+    function _startSppRecordTimer() {
+        if (_sppState.recordTimer) clearInterval(_sppState.recordTimer);
+        var fast = _isCachingActive();
+        var interval = fast ? 300 : 2000;
+        _sppState.recordTimer = setInterval(function(){
+            if (!_sppState.station) return;
+            _updateSppRecordBtn(_sppState.station);
+            // 动态调整刷新频率
+            var nowFast = _isCachingActive();
+            if (nowFast !== fast) {
+                fast = nowFast;
+                clearInterval(_sppState.recordTimer);
+                _sppState.recordTimer = setInterval(arguments.callee, nowFast ? 300 : 2000);
+            }
+        }, interval);
+    }
+    
+    // 检查是否有活跃的下载任务
+    function _isCachingActive() {
+        if (!_sppState.station) return false;
+        var id = _sppState.station.stationuuid || _sppState.station.id || _sppState.station.url_resolved || _sppState.station.url || _sppState.station.name;
+        if (!window._brCachingStations) return false;
+        if (window._brCachingStations[id]) return true;
+        for (var k in window._brCachingStations) {
+            if (k.startsWith(id + '_dl_')) return true;
+        }
+        return false;
+    }
+
+    // 供 cache-system.js 调用：下载状态变化时切换到快速刷新
+    window._onCachingStateChanged = function(active) {
+        if (active && _sppState.opened) {
+            _startSppRecordTimer();
+        }
     };
 
     window.closeStationPlayerPage = function() {
@@ -3923,12 +4004,14 @@ window.sppMiniToggleFav = function() {
             }
             if (!activePlaylist && playlistsData.playlists.length > 0) activePlaylist = playlistsData.playlists[0];
 
+            var plLabel = activePlaylist ? (typeof tPlaylist === 'function' ? tPlaylist(activePlaylist.key) : activePlaylist.label.replace(/^[^\s]+\s/, '')) : '';
+            var plDesc = activePlaylist ? (typeof tPlaylist === 'function' ? tPlaylist(activePlaylist.key, 'Desc') : activePlaylist.description) : '';
             html += '<div class="playlist-hero-section" data-slot="' + slotKey + '">';
             html += '<div class="playlist-hero-header">';
             html += '<span class="playlist-hero-icon">' + (activePlaylist ? activePlaylist.label.split(' ')[0] : '') + '</span>';
             html += '<div class="playlist-hero-info">';
-            html += '<h3 class="playlist-hero-title">' + (activePlaylist ? activePlaylist.label.replace(/^[^\s]+\s/, '') : '') + '</h3>';
-            html += '<p class="playlist-hero-desc">' + (activePlaylist ? activePlaylist.description : '') + '</p>';
+            html += '<h3 class="playlist-hero-title">' + plLabel + '</h3>';
+            html += '<p class="playlist-hero-desc">' + plDesc + '</p>';
             html += '</div></div>';
             html += '<div class="playlist-hero-grid">';
             if (activePlaylist && activePlaylist.stations) {
@@ -4670,12 +4753,14 @@ window.sppMiniToggleFav = function() {
             }
             if (!activePlaylist && playlistsData.playlists.length > 0) activePlaylist = playlistsData.playlists[0];
 
+            var plLabel = activePlaylist ? (typeof tPlaylist === 'function' ? tPlaylist(activePlaylist.key) : activePlaylist.label.replace(/^[^\s]+\s/, '')) : '';
+            var plDesc = activePlaylist ? (typeof tPlaylist === 'function' ? tPlaylist(activePlaylist.key, 'Desc') : activePlaylist.description) : '';
             html += '<div class="playlist-hero-section" data-slot="' + slotKey + '">';
             html += '<div class="playlist-hero-header">';
             html += '<span class="playlist-hero-icon">' + (activePlaylist ? activePlaylist.label.split(' ')[0] : '') + '</span>';
             html += '<div class="playlist-hero-info">';
-            html += '<h3 class="playlist-hero-title">' + (activePlaylist ? activePlaylist.label.replace(/^[^\s]+\s/, '') : '') + '</h3>';
-            html += '<p class="playlist-hero-desc">' + (activePlaylist ? activePlaylist.description : '') + '</p>';
+            html += '<h3 class="playlist-hero-title">' + plLabel + '</h3>';
+            html += '<p class="playlist-hero-desc">' + plDesc + '</p>';
             html += '</div></div>';
             html += '<div class="playlist-hero-grid">';
             if (activePlaylist && activePlaylist.stations) {
@@ -4686,7 +4771,7 @@ window.sppMiniToggleFav = function() {
             }
             html += '</div>';
             html += '<button type="button" class="playlist-hero-more-btn" onclick="showAllPlaylists()">'
-                 + '查看全部' + (_t('showMore') || '更多') + ' ▸</button>';
+                 + (_t('viewAll') || '查看全部') + ' ▸</button>';
             html += '</div>';
         }
 
@@ -4723,7 +4808,7 @@ window.sppMiniToggleFav = function() {
             stations.forEach(function(s) { html += _buildDiscoveryCard(s); });
             html += '</div>';
             html += '<button type="button" class="discovery-more-btn" onclick="goDiscoveryToSearch(\'' + gid + '\')">'
-                 + '🔍 搜索发现更多' + (_t('showMore') || '') + '</button>';
+                 + (_t('searchDiscoverMore') || '🔍 搜索发现更多') + '</button>';
             html += '</div></div>';
         });
         html += _buildConnectivityHTML() + '</div></div>';
@@ -4763,13 +4848,15 @@ window.sppMiniToggleFav = function() {
         var panel = document.createElement('div');
         panel.style.cssText = 'background:#fff;border-radius:16px;padding:20px;max-width:90vw;max-height:80vh;overflow-y:auto;width:400px;';
         var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">';
-        html += '<h3 style="margin:0;font-size:18px;">🎵 全部场景歌单</h3>';
+        html += '<h3 style="margin:0;font-size:18px;">' + (_t('allScenePlaylists') || '🎵 全部场景歌单') + '</h3>';
         html += '<button type="button" onclick="this.closest(\'.all-playlists-overlay\').remove()" style="border:none;background:none;font-size:24px;cursor:pointer;">✕</button>';
         html += '</div>';
         playlistsData.playlists.forEach(function(pl) {
+            var plLbl = (typeof tPlaylist === 'function') ? tPlaylist(pl.key) : pl.label.replace(/^[^\s]+\s/, '');
+            var plDsc = (typeof tPlaylist === 'function') ? tPlaylist(pl.key, 'Desc') : pl.description;
             html += '<div style="margin-bottom:16px;">';
-            html += '<h4 style="margin:0 0 8px 0;font-size:16px;">' + pl.label + ' <small style="color:#888;font-weight:normal;">(' + pl.slot + ')</small></h4>';
-            html += '<p style="margin:0 0 8px 0;color:#666;font-size:13px;">' + pl.description + '</p>';
+            html += '<h4 style="margin:0 0 8px 0;font-size:16px;">' + pl.label.split(' ')[0] + ' ' + plLbl + ' <small style="color:#888;font-weight:normal;">(' + pl.slot + ')</small></h4>';
+            html += '<p style="margin:0 0 8px 0;color:#666;font-size:13px;">' + plDsc + '</p>';
             html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">';
             pl.stations.forEach(function(st) {
                 html += '<button type="button" class="recommend-card playlist-card" data-url="' + (st.url_resolved || st.url) + '" data-station-id="' + (st.id || st.uuid) + '" data-favicon="' + (st.favicon || '') + '" style="padding:8px;font-size:12px;">';

@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="5.1.0">
-    <meta name="app-version-code" content="605">
+    <meta name="version" content="5.3.0">
+    <meta name="app-version-code" content="607">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -309,7 +309,7 @@
                     <div class="mine-card-body" id="mineSyncBody" style="max-height:0;overflow:hidden;transition:max-height 0.3s ease;">
                         <div id="mineSyncModeTabs"></div>
                         <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
-                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>'
+                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
                     </div>
                 </div>
                 <!-- 收听历史 -->
@@ -363,7 +363,6 @@
                         </div>
                     </div>
                 </div>
-                </div>
                 <!-- 连接测试 -->
                 <div class="mine-card" id="mineNetCard">
                 <div class="mine-card-title" id="mineNetTitle">📶 连接测试</div>
@@ -376,7 +375,7 @@
                 <div class="mine-card" onclick="if(window.openAboutPanel)window.openAboutPanel()" style="cursor:pointer;">
                     <div class="mine-card-title" id="mineAboutTitle">ℹ️ 关于</div>
                     <div class="mine-card-body">
-                        <div class="mine-about" id="mineAboutVersion">寰宇听风 v3.51.0</div>
+                        <div class="mine-about" id="mineAboutVersion">寰宇听风 v5.3.0</div>
                         <div class="mine-about-email" id="mineAboutEmail" style="font-size:12px;color:var(--gray-500);margin-top:4px;"></div>
                     </div>
                 </div>
@@ -1013,7 +1012,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260725p', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260726a', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -1186,7 +1185,11 @@
                 <button class="spp-action" id="sppFavBtn"><span class="spp-action-icon spp-fav-icon">☆</span><span class="spp-action-label" id="sppFavLabel">收藏</span></button>
                 <button class="spp-action" id="sppPlayBtn"><span class="spp-action-icon">⏸</span><span class="spp-action-label">暂停</span></button>
                 <button class="spp-action" id="sppRecordBtn"><span class="spp-action-icon">📥</span><span class="spp-action-label" id="sppRecordLabel">下载</span></button>
-                <button class="spp-action" id="sppShareBtn"><span class="spp-action-icon">🔗</span><span class="spp-action-label" id="sppShareLabel">分享</span></button>
+                <button class="spp-action" id="sppShareBtn"><span class="spp-action-icon">📡</span><span class="spp-action-label" id="sppShareLabel">分享</span></button>
+            </div>
+            <div class="spp-download-progress" id="sppDownloadProgress" style="display:none;">
+                <div class="spp-progress-bar"><div class="spp-progress-fill" id="sppProgressFill"></div></div>
+                <span class="spp-progress-text" id="sppProgressText">0%</span>
             </div>
             <div class="spp-section">
                 <div class="spp-section-label" id="sppDescLabel">简介</div>

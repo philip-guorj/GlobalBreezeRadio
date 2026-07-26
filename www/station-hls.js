@@ -25,7 +25,8 @@ async function _ensureHlsLoaded() {
 const _CORS_BAD = [
     'ngcdn.cnr.cn', 'ngcdn001.cnr.cn', 'ngcdn002.cnr.cn',
     'satellitepull.cnr.cn', 'lhttp.qtfm.cn',
-    'playtv-live.ifeng.com'
+    'playtv-live.ifeng.com',
+    'live.amperwave.net'  // Fox News Radio 等 Amperwave 流
 ];
 window._CORS_BAD = _CORS_BAD;
 

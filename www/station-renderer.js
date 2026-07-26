@@ -368,13 +368,19 @@ function renderStationItemHTML(station, opts) {
     // 检查是否有正在下载的电台
     if (typeof window._brCachingStations === 'object' && window._brCachingStations) {
         const stationId = station.stationuuid || station.id || station.url_resolved || station.url || station.name;
-        if (window._brCachingStations[stationId]) {
+        var activeDl = window._brCachingStations[stationId] || null;
+        if (!activeDl) {
+            // 检查多段下载 key（stationId_dl_N）
+            for (var ck in window._brCachingStations) {
+                if (ck.startsWith(stationId + '_dl_')) { activeDl = window._brCachingStations[ck]; break; }
+            }
+        }
+        if (activeDl) {
             isCaching = true;
             // 计算初始进度
-            const dl = window._brCachingStations[stationId];
-            if (dl.startTime && dl.durationMs) {
-                const elapsed = Date.now() - dl.startTime;
-                const pct = Math.min(99, Math.max(5, Math.round((elapsed / dl.durationMs) * 100)));
+            if (activeDl.startTime && activeDl.durationMs) {
+                const elapsed = Date.now() - activeDl.startTime;
+                const pct = Math.min(99, Math.max(5, Math.round((elapsed / activeDl.durationMs) * 100)));
                 cacheBtnInitialText = pct + '%';
             }
         }
