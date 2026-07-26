@@ -278,14 +278,25 @@ async function _playDownload(cacheId, stationId) {
     if (_ensureCacheGain()) _applyCacheGain(entry);
     _applyPlayerSpeed(_playerSpeedVal);
 
-    if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
+    // 获取 segments（兼容 segmentData ArrayBuffer[] 和旧 segments Blob[]）
+    var _hlsSegments = null;
+    if (entry.type === 'hls') {
+        if (entry.segmentData && entry.segmentData.length > 0) {
+            _hlsSegments = entry.segmentData.map(function(buf) {
+                return new Blob([buf], { type: 'video/MP2T' });
+            });
+        } else if (entry.segments && entry.segments.length > 0) {
+            _hlsSegments = entry.segments;
+        }
+    }
+    if (entry.type === 'hls' && _hlsSegments && _hlsSegments.length > 0) {
         // HLS 缓存：生成 blob URL 播放
         try {
-            const segUrls = entry.segments.map(function(seg) {
+            const segUrls = _hlsSegments.map(function(seg) {
                 return URL.createObjectURL(seg);
             });
             const m3u8Lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:5', '#EXT-X-MEDIA-SEQUENCE:0'];
-            entry.segments.forEach(function(_, i) {
+            _hlsSegments.forEach(function(_, i) {
                 m3u8Lines.push('#EXTINF:5.0,');
                 m3u8Lines.push(segUrls[i]);
             });
@@ -318,12 +329,17 @@ async function _playDownload(cacheId, stationId) {
             console.error('HLS 缓存播放失败:', e);
             showToast('播放失败');
         }
-    } else if (entry.blob) {
-        // direct: 直接用 blob
+    } else if (entry.blob || entry.audioData) {
+        // direct: 直接用 blob（兼容 audioData ArrayBuffer 和旧 blob）
+        var _playBlob = entry.audioData instanceof ArrayBuffer ? new Blob([entry.audioData], { type: 'audio/mpeg' }) : entry.blob;
+        if (!_playBlob) {
+            showToast('缓存数据为空');
+            return;
+        }
         if (player._currentBlobUrl) {
             URL.revokeObjectURL(player._currentBlobUrl);
         }
-        const blobUrl = URL.createObjectURL(entry.blob);
+        const blobUrl = URL.createObjectURL(_playBlob);
         player._currentBlobUrl = blobUrl;
         player.src = blobUrl;
         player.play().catch(function(e) {
@@ -426,19 +442,12 @@ async function _exportDownload(cacheId, stationId) {
     showToast('正在准备导出...');
 
     try {
-        let blob;
+        let blob = _blobFromCacheEntry(entry);
 
-        if (entry.type === 'hls' && entry.segments) {
-            // HLS: 分段数组直接在 entry.segments 里
-            if (entry.segments.length === 0) { showToast('缓存数据为空'); return; }
-            blob = new Blob(entry.segments, { type: 'video/mp2t' });
-        } else if (entry.blob) {
-            // direct: blob 直接在 entry.blob 里
-            blob = entry.blob;
-        } else {
-            // 兜底：从 IndexedDB 读取
+        // 兜底：如果 _getCacheEntryByCacheId 返回的条目不完整，从 IndexedDB 重读
+        if (!blob) {
             const db = await new Promise((resolve, reject) => {
-                const req = indexedDB.open('BreezeRadioCache', 1); // 与 cache-system.js 保持一致
+                const req = indexedDB.open('BreezeRadioCache', window.CACHE_DB_VERSION || 2);
                 req.onsuccess = () => resolve(req.result);
                 req.onerror = () => reject(req.error);
             });
@@ -450,14 +459,8 @@ async function _exportDownload(cacheId, stationId) {
                 req.onerror = () => reject(req.error);
             });
             db.close();
-            if (!fullEntry) { showToast('缓存数据丢失'); return; }
-            if (fullEntry.blob) {
-                blob = fullEntry.blob;
-            } else if (fullEntry.segments) {
-                blob = new Blob(fullEntry.segments, { type: 'video/mp2t' });
-            } else {
-                showToast('缓存数据为空'); return;
-            }
+            blob = _blobFromCacheEntry(fullEntry);
+            if (!blob) { showToast('缓存数据为空'); return; }
         }
 
         await _downloadBlob(blob, fileName);
@@ -479,7 +482,7 @@ function _idbGet(store, key) {
 
 async function _readCacheEntries() {
     const db = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('BreezeRadioCache', 1); // 与 cache-system.js 保持一致
+        const req = indexedDB.open('BreezeRadioCache', window.CACHE_DB_VERSION || 2); // 与 cache-system.js 保持一致
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
@@ -497,15 +500,12 @@ async function _readCacheEntries() {
     return all;
 }
 
-// 通过 cacheId 获取缓存条目
-// 优先从 _brCacheMap（内存缓存）读取，fallback 到 IndexedDB
+// 通过 cacheId 获取缓存完整条目（含二进制数据）
+// _brCacheMap 现在只存元数据，播放/导出需要从 IndexedDB 加载完整条目
 async function _getCacheEntryByCacheId(cacheId) {
-    if (window._brCacheMap && window._brCacheMap[cacheId]) {
-        return window._brCacheMap[cacheId];
-    }
     try {
         const db = await new Promise((res, rej) => {
-            const req = indexedDB.open('BreezeRadioCache', 1); // 与 cache-system.js 保持一致
+            const req = indexedDB.open('BreezeRadioCache', window.CACHE_DB_VERSION || 2); // 与 cache-system.js 保持一致
             req.onsuccess = () => res(req.result);
             req.onerror = () => rej(req.error);
         });
@@ -522,6 +522,26 @@ async function _getCacheEntryByCacheId(cacheId) {
         console.warn('[download-mgr] 读取缓存条目失败:', e);
         return null;
     }
+}
+
+// 工具：从缓存条目提取 Blob（兼容 audioData/segmentData 和旧 blob/segments 格式）
+function _blobFromCacheEntry(entry) {
+    if (!entry) return null;
+    if (entry.type === 'hls') {
+        const segs = entry.segmentData || entry.segments;
+        if (segs && segs.length > 0) {
+            if (segs[0] instanceof ArrayBuffer) {
+                return new Blob(segs.map(function(buf) { return new Blob([buf], { type: 'video/MP2T' }); }), { type: 'video/mp2t' });
+            }
+            return new Blob(segs, { type: 'video/mp2t' });
+        }
+        return null;
+    }
+    // direct
+    if (entry.audioData instanceof ArrayBuffer) {
+        return new Blob([entry.audioData], { type: 'audio/mpeg' });
+    }
+    return entry.blob || null;
 }
 
 // ============ 下载工具 ============
@@ -714,16 +734,12 @@ async function _batchExportSelected() {
             const durationStr = durationMin > 0 ? `_${durationMin}min` : '';
             const fileName = `${truncatedName}_${timeStr}${durationStr}.mp3`;
 
-            let blob;
-            if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
-                blob = new Blob(entry.segments, { type: 'video/mp2t' });
-            } else if (entry.blob) {
-                blob = entry.blob;
-            } else {
-                // 兜底：从 IndexedDB 直接重新读取（兼容 HLS 分段 Blob 丢失的情况）
+            let blob = _blobFromCacheEntry(entry);
+            // 兜底：从 IndexedDB 直接重新读取
+            if (!blob) {
                 try {
                     const db = await new Promise(function(resolve, reject) {
-                        var req = indexedDB.open('BreezeRadioCache', 1);
+                        var req = indexedDB.open('BreezeRadioCache', window.CACHE_DB_VERSION || 2);
                         req.onsuccess = function() { resolve(req.result); };
                         req.onerror = function() { reject(req.error); };
                     });
@@ -735,14 +751,8 @@ async function _batchExportSelected() {
                         req.onerror = function() { reject(req.error); };
                     });
                     db.close();
-                    if (!fullEntry) continue;
-                    if (fullEntry.type === 'hls' && fullEntry.segments && fullEntry.segments.length > 0) {
-                        blob = new Blob(fullEntry.segments, { type: 'video/mp2t' });
-                    } else if (fullEntry.blob) {
-                        blob = fullEntry.blob;
-                    } else {
-                        continue;
-                    }
+                    blob = _blobFromCacheEntry(fullEntry);
+                    if (!blob) continue;
                 } catch (e) {
                     console.warn('[batch-export] fallback read failed:', cacheId, e);
                     continue;
@@ -1038,12 +1048,22 @@ function _playerPlayIndex() {
     if (_ensureCacheGain()) _applyCacheGain(entry);
     _applyPlayerSpeed(_playerSpeedVal);
 
-    // HLS 条目：构建 m3u8 + Hls.js 播放
-    if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
+    // HLS 条目：构建 m3u8 + Hls.js 播放（兼容 segmentData ArrayBuffer[] 和旧 segments Blob[]）
+    var _playSegments = null;
+    if (entry.type === 'hls') {
+        if (entry.segmentData && entry.segmentData.length > 0) {
+            _playSegments = entry.segmentData.map(function(buf) {
+                return new Blob([buf], { type: 'video/MP2T' });
+            });
+        } else if (entry.segments && entry.segments.length > 0) {
+            _playSegments = entry.segments;
+        }
+    }
+    if (_playSegments && _playSegments.length > 0) {
         var segUrls = [];
         var m3u8Content = '#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:10\n#EXT-X-VERSION:3\n#EXT-X-MEDIA-SEQUENCE:0\n';
-        for (var si = 0; si < entry.segments.length; si++) {
-            var segUrl = URL.createObjectURL(entry.segments[si]);
+        for (var si = 0; si < _playSegments.length; si++) {
+            var segUrl = URL.createObjectURL(_playSegments[si]);
             segUrls.push(segUrl);
             m3u8Content += '#EXTINF:10.0,\n' + segUrl + '\n';
         }
@@ -1082,9 +1102,10 @@ function _playerPlayIndex() {
         return;
     }
 
-    // Direct：blob URL 播放
-    if (!entry.blob) return;
-    var url = URL.createObjectURL(entry.blob);
+    // Direct：blob URL 播放（兼容 audioData ArrayBuffer 和旧 blob）
+    var _directBlob = entry.audioData instanceof ArrayBuffer ? new Blob([entry.audioData], { type: 'audio/mpeg' }) : entry.blob;
+    if (!_directBlob) return;
+    var url = URL.createObjectURL(_directBlob);
     audio._playerBarBlobUrl = url;
     audio._currentBlobUrl = url;
     audio.src = url;

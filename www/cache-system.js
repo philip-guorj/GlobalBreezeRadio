@@ -9,7 +9,7 @@
 
 // ============ 常量 ============
 const CACHE_DB_NAME = 'BreezeRadioCache';
-const CACHE_DB_VERSION = 1;
+const CACHE_DB_VERSION = 2;
 const CACHE_STORE_NAME = 'audioCache';
 let cacheDb = null;
 
@@ -57,13 +57,58 @@ function openCacheDb() {
     return new Promise((resolve, reject) => {
         if (cacheDb) { resolve(cacheDb); return; }
         const req = indexedDB.open(CACHE_DB_NAME, CACHE_DB_VERSION);
-        req.onupgradeneeded = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains(CACHE_STORE_NAME)) {
-                const store = db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'stationId' });
-                store.createIndex('expiresAt', 'expiresAt', { unique: false });
+    req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        const oldVersion = e.oldVersion;
+        const tx = e.target.transaction;
+
+        if (oldVersion < 1) {
+            // 全新创建
+            const store = db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'cacheId' });
+            store.createIndex('stationId', 'stationId', { unique: false });
+            store.createIndex('expiresAt', 'expiresAt', { unique: false });
+            return;
+        }
+
+        // v1→v2 迁移: keyPath 从 stationId 改为 cacheId
+        const oldStore = tx.objectStore(CACHE_STORE_NAME);
+        if (oldStore.keyPath === 'stationId') {
+            // 读取旧数据
+            const readReq = oldStore.getAll();
+            readReq.onsuccess = () => {
+                const oldData = readReq.result || [];
+                // 为每条记录生成 cacheId（原 stationId 保留在字段中）
+                const migrated = oldData.map(function (entry) {
+                    var newEntry = {};
+                    for (var k in entry) {
+                        if (entry.hasOwnProperty(k)) {
+                            newEntry[k] = entry[k];
+                        }
+                    }
+                    if (!newEntry.cacheId) {
+                        newEntry.cacheId = newEntry.stationId || 'legacy_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+                    }
+                    return newEntry;
+                });
+                // 删除旧 store
+                db.deleteObjectStore(CACHE_STORE_NAME);
+                // 创建新 store（keyPath = cacheId）
+                var newStore = db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'cacheId' });
+                newStore.createIndex('stationId', 'stationId', { unique: false });
+                newStore.createIndex('expiresAt', 'expiresAt', { unique: false });
+                // 写回迁移后的数据
+                for (var i = 0; i < migrated.length; i++) {
+                    newStore.add(migrated[i]);
+                }
+                console.log('[Cache] DB v1→v2 迁移完成: ' + migrated.length + ' 条记录');
+            };
+        } else {
+            // 已是 v2 以上，确保索引存在
+            if (!oldStore.indexNames.contains('stationId')) {
+                oldStore.createIndex('stationId', 'stationId', { unique: false });
             }
-        };
+        }
+    };
         req.onsuccess = (e) => {
             cacheDb = e.target.result;
             resolve(cacheDb);
@@ -113,7 +158,14 @@ async function loadCacheMap() {
         const map = {};
         for (const entry of allEntries) {
             if (entry.stationId) {
-                map[entry.stationId] = entry;
+                // 只存元数据，不加载二进制数据（audioData/segments），显著降低内存压力
+                // 需要二进制数据时再从 IndexedDB 按需加载
+                const meta = { ...entry };
+                delete meta.audioData;
+                delete meta.blob;
+                delete meta.segmentData;
+                delete meta.segments;
+                map[entry.stationId] = meta;
             }
         }
         window._brCacheMap = map;
@@ -156,6 +208,14 @@ function updateCacheBtnIndicator() {
 
 async function saveAudioToCache(station, audioBlob, durationMs) {
     const id = stationId(station);
+    // 将 Blob 转为 ArrayBuffer 再存入 IndexedDB，
+    // Android WebView 结构化克隆对 ArrayBuffer 的支持比 Blob 更可靠
+    let audioData = null;
+    try {
+        audioData = await audioBlob.arrayBuffer();
+    } catch (e) {
+        console.error('Blob 转 ArrayBuffer 失败，尝试直接存储 Blob:', e);
+    }
     const entry = {
         stationId: id,
         cacheId: id,
@@ -169,7 +229,8 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
         codec: station.codec || '',
         bitrate: station.bitrate || 0,
         gain_db: station.gain_db || null,
-        blob: audioBlob,
+        audioData: audioData,             // ArrayBuffer（主存格式）
+        blob: audioData ? null : audioBlob, // 降级：Blob 格式（兼容旧版）
         cachedAt: Date.now(),
         durationMs: durationMs,
         size: audioBlob.size,
@@ -187,8 +248,12 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
             req.onsuccess = () => {};
             req.onerror = () => reject(req.error);
         });
+        // 内存缓存只存元数据，二进制从 IDB 按需加载
         if (!window._brCacheMap) window._brCacheMap = {};
-        window._brCacheMap[id] = entry;
+        const meta = { ...entry };
+        delete meta.audioData;
+        delete meta.blob;
+        window._brCacheMap[id] = meta;
         updateCacheBtnIndicator();
         return true;
     } catch (e) {
@@ -202,8 +267,12 @@ async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
     const id = stationId(station);
     const cacheId = id + '_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
     const totalSize = segments.reduce(function(s, b) { return s + b.size; }, 0);
+    // 将每个 Blob segment 转为 ArrayBuffer，Android WebView 结构化克隆更可靠
+    const segmentData = await Promise.all(segments.map(function(seg) {
+        return seg.arrayBuffer();
+    }));
     const entry = {
-        stationId: cacheId,
+        stationId: id,
         cacheId: cacheId,
         name: station.name,
         url: station.url,
@@ -215,8 +284,9 @@ async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
         codec: station.codec || '',
         bitrate: station.bitrate || 0,
         gain_db: station.gain_db || null,
-        segments: segments,           // .ts 分段数组
-        playlistUrl: playlistUrl,     // 原始 m3u8 URL
+        segmentData: segmentData,         // ArrayBuffer[]（主存格式）
+        segments: null,                   // 兼容旧版字段
+        playlistUrl: playlistUrl,         // 原始 m3u8 URL
         cachedAt: Date.now(),
         durationMs: durationMs,
         size: totalSize,
@@ -234,8 +304,12 @@ async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
             req.onsuccess = () => {};
             req.onerror = () => reject(req.error);
         });
+        // 内存缓存只存元数据
         if (!window._brCacheMap) window._brCacheMap = {};
-        window._brCacheMap[cacheId] = entry;
+        const meta = { ...entry };
+        delete meta.segmentData;
+        delete meta.segments;
+        window._brCacheMap[cacheId] = meta;
         updateCacheBtnIndicator();
         return true;
     } catch (e) {
@@ -250,10 +324,21 @@ async function deleteCache(station) {
         const db = await openCacheDb();
         const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
         const store = tx.objectStore(CACHE_STORE_NAME);
-        await new Promise((resolve, reject) => {
-            const req = store.delete(id);
-            req.onsuccess = () => resolve();
+        // v2: keyPath=cacheId, 通过 stationId 索引查找所有条目逐一删除
+        const index = store.index('stationId');
+        const keys = await new Promise((resolve, reject) => {
+            const req = index.getAllKeys(id);
+            req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error);
+        });
+        for (let i = 0; i < keys.length; i++) {
+            store.delete(keys[i]);
+        }
+        await new Promise((resolve, reject) => {
+            tx.oncomplete = () => {
+                resolve();
+            };
+            tx.onerror = (ev) => reject(ev.target.error);
         });
         if (window._brCacheMap) {
             delete window._brCacheMap[id];
@@ -1179,25 +1264,59 @@ function updateCacheProgress(index, pct, fromFavorites) {
 
 // ============ 播放集成 ============
 
+async function _loadFullCacheEntry(stationId) {
+    try {
+        const db = await openCacheDb();
+        const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+        const store = tx.objectStore(CACHE_STORE_NAME);
+        // v2: keyPath=cacheId, 用 stationId 索引查询该电台的所有缓存，返回最新的
+        const result = await new Promise((resolve, reject) => {
+            const req = store.index('stationId').getAll(stationId);
+            req.onsuccess = () => {
+                const entries = req.result;
+                if (entries && entries.length > 0) {
+                    entries.sort(function(a, b) {
+                        return (b.cachedAt || 0) - (a.cachedAt || 0);
+                    });
+                    resolve(entries[0]);
+                } else {
+                    resolve(null);
+                }
+            };
+            req.onerror = () => reject(req.error);
+        });
+        return result || null;
+    } catch (e) {
+        console.error('加载完整缓存条目失败:', e);
+        return null;
+    }
+}
+
 async function getCachedAudioUrl(station) {
     const id = stationId(station);
     const urlKey = '_br_blob_' + id;
     if (window[urlKey]) return window[urlKey];
 
-    const info = getCacheInfo(station);
-    if (!info) return null;
+    // 内存中的 cacheMap 只有元数据，需要从 IndexedDB 加载完整条目（含二进制数据）
+    const fullEntry = await _loadFullCacheEntry(id);
+    if (!fullEntry) return null;
 
     // HLS 缓存：用分段生成 m3u8
-    if (info.type === 'hls' && info.segments && info.segments.length > 0) {
-        // 防御性检查：验证 segments 是真正的 Blob（而非被转录覆盖的文本对象）
-        if (typeof info.segments[0].size !== 'number') {
-            console.warn('[cache] HLS 缓存已损坏（segments 被转录覆盖），请重新下载');
+    const segments = fullEntry.segmentData || fullEntry.segments;
+    if (fullEntry.type === 'hls' && segments && segments.length > 0) {
+        // 防御性检查
+        if (fullEntry.segmentData && fullEntry.segmentData[0] instanceof ArrayBuffer) {
+            // segmentData 是 ArrayBuffer[]，需转 Blob[] 用于 createObjectURL
+        } else if (fullEntry.segments && typeof fullEntry.segments[0].size !== 'number') {
+            console.warn('[cache] HLS 缓存已损坏，请重新下载');
             return null;
         }
         var lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:10'];
         var segUrls = [];
-        info.segments.forEach(function(seg, i) {
-            var segUrl = URL.createObjectURL(seg);
+        // 统一处理：ArrayBuffer[] 或 Blob[] 都转为 Blob
+        segments.forEach(function(seg, i) {
+            var blob = (seg instanceof ArrayBuffer) ? new Blob([seg], { type: 'video/MP2T' }) : seg;
+            var segUrl = URL.createObjectURL(blob);
             segUrls.push(segUrl);
             lines.push('#EXTINF:3.0,');
             lines.push(segUrl);
@@ -1211,9 +1330,15 @@ async function getCachedAudioUrl(station) {
         return url;
     }
 
-    // 普通缓存：直接 Blob URL
-    if (info.blob) {
-        const url = URL.createObjectURL(info.blob);
+    // 普通缓存：ArrayBuffer → Blob URL
+    var audioBlob = null;
+    if (fullEntry.audioData instanceof ArrayBuffer) {
+        audioBlob = new Blob([fullEntry.audioData], { type: 'audio/mpeg' });
+    } else if (fullEntry.blob) {
+        audioBlob = fullEntry.blob;
+    }
+    if (audioBlob) {
+        const url = URL.createObjectURL(audioBlob);
         window[urlKey] = url;
         return url;
     }
@@ -1265,8 +1390,17 @@ async function playCacheStation(station, forceRestart) {
         return;
     }
 
-    // HLS 缓存：从 segments 数组生成 m3u8 + 用 HLS.js 播放
-    if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
+    // HLS 缓存：从 segments/segmentData 数组生成 m3u8 + 用 HLS.js 播放
+    // 优先检查内存缓存的 metadata，若无则从 IDB 加载完整条目
+    var hlsSegments = entry.segments || entry.segmentData;
+    if (!hlsSegments || hlsSegments.length === 0) {
+        // 从 IndexedDB 加载完整条目
+        const fullEntry = await _loadFullCacheEntry(id);
+        if (fullEntry) {
+            hlsSegments = fullEntry.segmentData || fullEntry.segments;
+        }
+    }
+    if (entry.type === 'hls' && hlsSegments && hlsSegments.length > 0) {
         // 清理旧的 HLS 实例
         if (player._hls) {
             player._hls.destroy();
@@ -1328,37 +1462,37 @@ async function playCacheStation(station, forceRestart) {
         return;
     }
 
-    // 普通缓存：直接 Blob URL
-    let blob = entry.blob;
-    if (!blob) {
+    // 普通缓存：直接 Blob URL（优先 audioData，向后兼容 blob）
+    var _directBlob = null;
+    if (entry.audioData instanceof ArrayBuffer) {
+        _directBlob = new Blob([entry.audioData], { type: 'audio/mpeg' });
+    } else if (entry.blob) {
+        _directBlob = entry.blob;
+    }
+    if (!_directBlob) {
         showStatusMsg(window.t('readingCache'));
         try {
-            const db = await openCacheDb();
-            const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
-            const store = tx.objectStore(CACHE_STORE_NAME);
-            const req = store.get(id);
-            const result = await new Promise((resolve, reject) => {
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
-            });
-            if (result && result.blob) {
-                blob = result.blob;
-                // 更新内存中的缓存
-                if (window._brCacheMap) window._brCacheMap[id].blob = blob;
+            const fullEntry = await _loadFullCacheEntry(id);
+            if (fullEntry) {
+                if (fullEntry.audioData instanceof ArrayBuffer) {
+                    _directBlob = new Blob([fullEntry.audioData], { type: 'audio/mpeg' });
+                } else if (fullEntry.blob) {
+                    _directBlob = fullEntry.blob;
+                }
             }
         } catch (e) {
-            console.error('读取缓存 blob 失败:', e);
+            console.error('读取缓存二进制数据失败:', e);
             showStatusMsg(window.t('readCacheFailed'));
             return;
         }
     }
 
-    if (!blob) {
+    if (!_directBlob) {
         showStatusMsg(window.t('cacheInvalid'));
         return;
     }
 
-    const blobUrl = URL.createObjectURL(blob);
+    const blobUrl = URL.createObjectURL(_directBlob);
     if (player._currentBlobUrl) {
         URL.revokeObjectURL(player._currentBlobUrl);
     }
@@ -1444,4 +1578,5 @@ window.showToast = showToast;
 
 function _sleep(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
 
+window.CACHE_DB_VERSION = CACHE_DB_VERSION;
 console.log('[cache-system.js] 已加载');

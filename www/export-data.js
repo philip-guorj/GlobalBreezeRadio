@@ -91,29 +91,43 @@
                     size: entry.size || 0,
                 };
 
-                // 处理 blob（直连流）
-                if (entry.blob && includeBlob) {
-                    var blobSizeMB = entry.blob.size / 1024 / 1024;
+                // 处理 blob（直连流，兼容 audioData ArrayBuffer 和旧 blob）
+                var _exportBlob = null;
+                if (entry.audioData instanceof ArrayBuffer) {
+                    _exportBlob = new Blob([entry.audioData], { type: 'audio/mpeg' });
+                } else if (entry.blob) {
+                    _exportBlob = entry.blob;
+                }
+                if (_exportBlob && includeBlob) {
+                    var blobSizeMB = _exportBlob.size / 1024 / 1024;
                     if (blobSizeMB <= maxSizeMB) {
                         console.log('[export] 编码 blob: ' + entry.name + ' (' + blobSizeMB.toFixed(1) + ' MB)');
-                        exportEntry._blobBase64 = await blobToBase64(entry.blob);
-                        exportEntry._blobType = entry.blob.type;
-                        totalSize += entry.blob.size;
+                        exportEntry._blobBase64 = await blobToBase64(_exportBlob);
+                        exportEntry._blobType = _exportBlob.type;
+                        totalSize += _exportBlob.size;
                     } else {
                         console.log('[export] 跳过 blob (过大): ' + entry.name + ' (' + blobSizeMB.toFixed(1) + ' MB)');
                         exportEntry._blobSkipped = true;
-                        exportEntry._blobSize = entry.blob.size;
-                        exportEntry._blobType = entry.blob.type;
+                        exportEntry._blobSize = _exportBlob.size;
+                        exportEntry._blobType = _exportBlob.type;
                         skippedBlob++;
                     }
                 }
 
-                // 处理 segments（HLS 流）
-                if (entry.segments && entry.segments.length > 0 && includeBlob) {
-                    console.log('[export] 编码 ' + entry.segments.length + ' 个 TS 分段: ' + entry.name);
+                // 处理 segments（HLS 流，兼容 segmentData ArrayBuffer[] 和旧 segments Blob[]）
+                var _exportSegments = [];
+                if (entry.segmentData && entry.segmentData.length > 0) {
+                    _exportSegments = entry.segmentData.map(function(buf) {
+                        return new Blob([buf], { type: 'video/MP2T' });
+                    });
+                } else if (entry.segments && entry.segments.length > 0) {
+                    _exportSegments = entry.segments;
+                }
+                if (_exportSegments.length > 0 && includeBlob) {
+                    console.log('[export] 编码 ' + _exportSegments.length + ' 个 TS 分段: ' + entry.name);
                     exportEntry._segments = [];
-                    for (var j = 0; j < entry.segments.length; j++) {
-                        var seg = entry.segments[j];
+                    for (var j = 0; j < _exportSegments.length; j++) {
+                        var seg = _exportSegments[j];
                         var segSizeMB = seg.size / 1024 / 1024;
                         if (segSizeMB <= maxSizeMB) {
                             exportEntry._segments.push({
