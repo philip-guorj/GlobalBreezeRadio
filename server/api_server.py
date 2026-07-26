@@ -78,7 +78,7 @@ import psycopg2.extras
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
@@ -2553,6 +2553,94 @@ BLOCKED_HEADERS = {
     "content-security-policy",
     "content-security-policy-report-only",
 }
+
+# ============================================================
+# 音频代理端点：/proxy/audio?url=ENCODED_URL
+# 用于绕过 CORS 限制，流式转发音频数据
+# ============================================================
+@app.get("/proxy/audio")
+async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):
+    """
+    音频代理端点。
+    获取目标音频流，设置正确的 CORS 头，流式转发给前端。
+    支持 AAC/MP3/OGG 等格式，支持 Range 请求。
+    """
+    # 1. 验证 URL
+    decoded_url = url
+    try:
+        parsed = urlparse(decoded_url)
+        if not parsed.scheme or not parsed.netloc:
+            raise ValueError("Invalid URL")
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError("Only http/https schemes allowed")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"无效的 URL: {e}")
+
+    # 2. 构建请求头（转发 Range 等）
+    upstream_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+        "Accept": "audio/webm,audio/ogg,audio/wav,audio/mpeg,*/*;q=0.8",
+        "Icy-Metadata": "1",
+        "Referer": f"{parsed.scheme}://{parsed.netloc}/",
+    }
+    # 转发客户端的 Range 头
+    if request and request.headers.get("range"):
+        upstream_headers["Range"] = request.headers["range"]
+
+    # 3. 流式请求目标音频
+    try:
+        client = httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0),
+            headers=upstream_headers,
+        )
+        # 使用 stream 上下文管理器
+        req = client.build_request("GET", decoded_url)
+        resp = await client.send(req, stream=True)
+    except Exception as e:
+        logger.error(f"[ProxyAudio] 请求失败: {decoded_url[:80]} -> {e}")
+        raise HTTPException(status_code=502, detail=f"上游请求失败: {e}")
+
+    # 4. 检查上游状态码
+    if resp.status_code >= 400:
+        await resp.aclose()
+        await client.aclose()
+        raise HTTPException(status_code=502, detail=f"上游返回 {resp.status_code}")
+
+    # 5. 构建响应头
+    content_type = resp.headers.get("content-type", "audio/mpeg")
+    response_headers = {
+        "Content-Type": content_type,
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers": "Range, Content-Type",
+        "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type",
+    }
+    # 转发 Content-Length 和 Content-Range
+    if resp.headers.get("content-length"):
+        response_headers["Content-Length"] = resp.headers["content-length"]
+    if resp.headers.get("content-range"):
+        response_headers["Content-Range"] = resp.headers["content-range"]
+    if resp.headers.get("icy-metaint"):
+        response_headers["Icy-Metaint"] = resp.headers["icy-metaint"]
+
+    # 6. 流式转发
+    async def stream_generator():
+        try:
+            async for chunk in resp.aiter_bytes(chunk_size=8192):
+                yield chunk
+        finally:
+            await resp.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        stream_generator(),
+        status_code=resp.status_code,
+        headers=response_headers,
+        media_type=content_type,
+    )
+
 
 @app.get("/proxy/page")
 async def proxy_page(url: str = Query(..., description="要代理的目标页面 URL"), request: Request = None):
