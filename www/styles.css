@@ -3645,6 +3645,9 @@
         .recording-page-content {
             padding: 16px;
         }
+        .recording-page-content.with-player-bar {
+            padding-bottom: 90px;
+        }
         .recording-page-header {
             display: flex;
             justify-content: space-between;

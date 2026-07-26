@@ -1183,6 +1183,8 @@ function _renderPlayerBar(queueEntry) {
     var bar = document.getElementById('recordingPlayerBar');
     if (!bar) return;
 
+    var pageContent = document.querySelector('.recording-page-content');
+
     if (queueEntry === null || queueEntry === undefined) {
         bar.style.display = 'none';
         _playerBarVisible = false;
@@ -1196,11 +1198,13 @@ function _renderPlayerBar(queueEntry) {
         _playerBarTimeHandler = null;
         _playerBarEndedHandler = null;
         _muteCacheGain();
+        if (pageContent) pageContent.classList.remove('with-player-bar');
         return;
     }
 
     bar.style.display = 'block';
     _playerBarVisible = true;
+    if (pageContent) pageContent.classList.add('with-player-bar');
 
     // 绑定事件
     var audio = document.getElementById('cachePlayer');
