@@ -688,16 +688,12 @@ async function startCaching(station, index, durationMs, fromFavorites, segmentKe
 
     try {
         // CORS 受限域名（如 playtv-live.ifeng.com, live.amperwave.net）需通过云端代理
-        // HTTP URL 在 HTTPS 页面下是 mixed content，也需走代理（如 BBC Radio 4 akamaized.net）
-        // 注意：必须用原始电台 URL 判断，不能用 getRealAudioUrl 返回的 URL（可能已被 HTTPS 升级）
-        const _origUrl = station.url_resolved || station.url || audioUrl;
-        const _corsBad = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(_origUrl);
-        const _httpUrl = /^http:\/\//i.test(_origUrl);
-        const _needProxy = _corsBad || _httpUrl;
+        // 注意：audioUrl 已经是 getRealAudioUrl() 返回的，HlsHandler 已做 http→https 升级
+        const _corsBad = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(audioUrl);
         const _pb = _getProxyBase();
         let response;
-        if (_needProxy) {
-            console.log('[cache] 需要代理（CORS/HTTP），通过代理获取:', audioUrl.substring(0, 60));
+        if (_corsBad) {
+            console.log('[cache] CORS 受限，通过代理获取:', audioUrl.substring(0, 60));
             response = await fetchWithNetworkTimeout(_pb + encodeURIComponent(audioUrl), { signal: controller.signal }, 10000);
         } else {
             response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
@@ -709,8 +705,7 @@ async function startCaching(station, index, durationMs, fromFavorites, segmentKe
         if (isHLS) {
             clearTimeout(timeoutId);
             const playlistText = await response.text();
-            // 用原始 URL 作为 playlistUrl，确保相对路径段 URL 解析正确
-            return startCachingHLS(station, index, durationMs, playlistText, _origUrl, fromFavorites, _needProxy, segKey);
+            return startCachingHLS(station, index, durationMs, playlistText, audioUrl, fromFavorites, _corsBad, segKey);
         }
 
         const reader = response.body.getReader();

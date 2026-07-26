@@ -28,12 +28,12 @@ const HlsHandler = {
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
     }
-    // Web: 保持原始 URL
-    // ⚠️ HLS 不能走代理！代理会把 .ts 分段的相对路径搞坏
-    //   不做 http→https 盲目升级，因为部分 CDN 不支持 HTTPS
-    //   HTTP mixed content 由 station-hls.js 的 _loadHlsViaProxy 处理
+    // Web: HLS.js 直连 + HTTP→HTTPS 自动升级
+    // ⚠️ 绝对不能走代理！代理会把 .ts 分段的相对路径搞坏
+    //   CORS 受限域名由 station-hls.js 的 _loadHlsViaProxy 处理
+    //   HTTP→HTTPS 升级确保大多数 CDN 可直连
     return {
-      url: url,
+      url: url.replace(/^http:\/\//, 'https://'),
       platform: 'web',
       proxy: false,
       hls: true,
