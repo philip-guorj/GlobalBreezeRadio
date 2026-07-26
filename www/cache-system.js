@@ -690,12 +690,12 @@ async function startCaching(station, index, durationMs, fromFavorites, segmentKe
         // CORS 受限域名（如 playtv-live.ifeng.com, live.amperwave.net）需通过云端代理
         // HTTP URL 在 HTTPS 页面下是 mixed content，也需走代理（如 BBC Radio 4 akamaized.net）
         const _corsBad = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(audioUrl);
-        const _mixedContent = /^http:\/\//i.test(audioUrl);
-        const _needProxy = _corsBad || _mixedContent;
+        const _httpUrl = /^http:\/\//i.test(audioUrl);
+        const _needProxy = _corsBad || _httpUrl;
         const _pb = _getProxyBase();
         let response;
         if (_needProxy) {
-            console.log('[cache] 需要代理（CORS/mixed），通过代理获取:', audioUrl.substring(0, 60));
+            console.log('[cache] 需要代理（CORS/HTTP），通过代理获取:', audioUrl.substring(0, 60));
             response = await fetchWithNetworkTimeout(_pb + encodeURIComponent(audioUrl), { signal: controller.signal }, 10000);
         } else {
             response = await fetchWithNetworkTimeout(audioUrl, { signal: controller.signal }, 10000);
@@ -889,8 +889,9 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (isMasterPlaylist && segments.length > 0) {
         console.log(`🔄 HLS 主列表，递归解析子列表: ${segments[0].url}`);
         try {
+            const _pb = _getProxyBase();
             const subResp = corsRestricted
-                ? await fetchWithNetworkTimeout(_getProxyBase() + encodeURIComponent(segments[0].url), {}, 10000)
+                ? await fetchWithNetworkTimeout(_pb + encodeURIComponent(segments[0].url), {}, 10000)
                 : await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
             return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites, corsRestricted, cleanupKey || id);
@@ -908,8 +909,9 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
     if (validSegments.length === 0 && segments.length > 0) {
         console.log(`🔄 HLS 分段均为子列表，递归: ${segments[0].url}`);
         try {
+            const _pb = _getProxyBase();
             const subResp = corsRestricted
-                ? await fetchWithNetworkTimeout(_getProxyBase() + encodeURIComponent(segments[0].url), {}, 10000)
+                ? await fetchWithNetworkTimeout(_pb + encodeURIComponent(segments[0].url), {}, 10000)
                 : await fetchWithNetworkTimeout(segments[0].url, {}, 10000);
             const subText = await subResp.text();
             return startCachingHLS(station, index, durationMs, subText, segments[0].url, fromFavorites, corsRestricted, cleanupKey || id);

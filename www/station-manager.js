@@ -1343,10 +1343,9 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         if (hlsResult === 'aborted') {
             return;
         } else if (hlsResult !== 'hls') {
-            // 非 HLS 流：CORS 受限域名或 HTTP(mixed content) → 走代理
-            const _needProxy = (typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(actualUrl))
-                || /^http:\/\//i.test(actualUrl);
-            if (_needProxy) {
+            // 非 HLS 流：CORS 受限域名（如 live.amperwave.net）→ 走代理
+            const _corsRestricted = typeof window._isCorsRestricted === 'function' && window._isCorsRestricted(actualUrl);
+            if (_corsRestricted) {
                 const _pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
                 audio.src = _pb + encodeURIComponent(actualUrl);
             } else {
