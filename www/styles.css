@@ -4083,7 +4083,7 @@
             width: 80px;
             height: 6px;
             border-radius: 6px;
-            background: linear-gradient(to right, var(--gray-300) 0%, var(--gray-300) var(--pct, 50%), var(--accent) var(--pct, 50%), var(--accent) 100%);
+            background: linear-gradient(to right, #000 0%, #000 var(--pct, 50%), var(--accent) var(--pct, 50%), var(--accent) 100%);
             outline: none;
             cursor: pointer;
             transition: opacity 0.2s;
@@ -4119,12 +4119,12 @@
         .recording-player-speed-slider::-moz-range-track {
             height: 6px;
             border-radius: 6px;
-            background: var(--gray-300);
+            background: #000;
         }
         .recording-player-speed-label {
             font-size: 12px;
             font-weight: 700;
-            color: var(--gray-500);
+            color: #000;
             min-width: 32px;
             text-align: center;
             font-variant-numeric: tabular-nums;
@@ -4132,10 +4132,13 @@
         }
         @media (prefers-color-scheme: dark) {
             .recording-player-speed-slider {
-                background: linear-gradient(to right, var(--gray-500) 0%, var(--gray-500) var(--pct, 50%), var(--accent) var(--pct, 50%), var(--accent) 100%);
+                background: linear-gradient(to right, #fff 0%, #fff var(--pct, 50%), var(--accent) var(--pct, 50%), var(--accent) 100%);
             }
             .recording-player-speed-slider::-moz-range-track {
-                background: var(--gray-500);
+                background: #fff;
+            }
+            .recording-player-speed-label {
+                color: #fff;
             }
         }
 
