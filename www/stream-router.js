@@ -28,11 +28,12 @@ const HlsHandler = {
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
     }
-    // Web: HLS.js 直连 + HTTP→HTTPS 自动升级
-    // ⚠️ 绝对不能走代理！代理会把 .ts 分段的相对路径搞坏，
-    //   导致 HLS.js 请求 http://proxy-domain/xxx.ts 而不是源站。
+    // Web: 保持原始 URL
+    // ⚠️ HLS 不能走代理！代理会把 .ts 分段的相对路径搞坏
+    //   不做 http→https 盲目升级，因为部分 CDN 不支持 HTTPS
+    //   HTTP mixed content 由 station-hls.js 的 _loadHlsViaProxy 处理
     return {
-      url: url.replace(/^http:\/\//, 'https://'),
+      url: url,
       platform: 'web',
       proxy: false,
       hls: true,
