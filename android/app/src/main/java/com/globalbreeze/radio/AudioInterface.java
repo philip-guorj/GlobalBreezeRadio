@@ -466,11 +466,12 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void downloadBase64(String base64Data, String filename) {
         Log.d(TAG, "downloadBase64: " + (filename != null ? filename : "?") + " (" + (base64Data != null ? base64Data.length() + " chars" : "null") + ")");
-        android.content.Intent intent = new android.content.Intent(context, RadioService.class);
-        intent.setAction(RadioService.ACTION_DOWNLOAD);
-        intent.putExtra(RadioService.EXTRA_URL, base64Data);
-        intent.putExtra(RadioService.EXTRA_DOWNLOAD_FILENAME, filename);
-        context.startForegroundService(intent);
+        try {
+            byte[] decoded = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT);
+            MainActivity.saveFileWithChooser(filename, decoded);
+        } catch (Exception e) {
+            Log.e(TAG, "downloadBase64 decode failed: " + e.getMessage());
+        }
     }
 
     /** 获取当前播放的原始 URL（未编码，供 JS 显示） */

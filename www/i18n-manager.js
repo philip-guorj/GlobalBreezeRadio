@@ -151,7 +151,7 @@ const translations = {
         helpApk: '📲 下载安卓 App，随时随地收听',
         helpClose: '关闭',
         mineHelpTitle: '📖 使用帮助',
-        mineNet: '📶 连接测试',
+
         showMore: '显示更多',
         helpGuideTitle: '使用指南',
         helpGuideSubtitle: '全球电台聚合收听工具，完全免费无广告',
@@ -230,12 +230,6 @@ const translations = {
         settingsCheckUpdateUpToDate: '已是最新版本',
         settingsCheckUpdateAvailable: '发现新版本 v{0}',
         settingsCheckUpdateError: '检查失败',
-        connectionTest: '连接测试',
-        connectionTestDesc: '测试与服务器的连接状态',
-        connectionTesting: '测试中...',
-        connectionGood: '通畅',
-        connectionSlow: '缓慢',
-        connectionDown: '断联',
         aboutTitle: '关于',
         aboutDesc: '寰宇听风 (BreezeRadio) 是一款全球网络电台收听工具，让你随时随地聆听世界的声音。',
         aboutVersion: '版本 {0}',
@@ -501,6 +495,29 @@ const translations = {
         sppLoading: '加载中…',
         sppNoSimilar: '暂无相似电台',
         sppUnknown: '电台',
+        // === EPG 规则合成标签 ===
+        epgMorningNews: '晨间新闻',
+        epgNoonNews: '午间新闻',
+        epgEveningNews: '晚间新闻',
+        epgNewsStation: '新闻台',
+        epgMorningMusic: '早间音乐',
+        epgEveningMusic: '晚间音乐',
+        epgNightMusic: '深夜音乐',
+        epgMusicStation: '音乐台',
+        epgSportsStation: '体育台',
+        epgMorningReligious: '早间宗教',
+        epgReligiousStation: '宗教台',
+        epgMorningEducation: '早间教育',
+        epgEducationStation: '教育台',
+        epgTrafficStation: '交通台',
+        epgFinanceStation: '财经台',
+        epgCultureStation: '文艺台',
+        epgGeneralStation: '综合台',
+        epgMorningProgram: '上午节目',
+        epgAfternoonProgram: '下午节目',
+        epgEveningProgram: '晚间节目',
+        epgNightProgram: '深夜节目',
+        epgRadioStation: '电台',
         // === Share ===
         shareTextZh: '分享一个很棒的电台给你：【',
         shareTextEn: 'Share a great station with you: 【',
@@ -880,7 +897,7 @@ const translations = {
         helpApk: '📲 Download Android app to listen anytime',
         helpClose: 'Close',
         mineHelpTitle: '📖 Help Guide',
-        mineNet: '📶 Network',
+
         showMore: 'Show More',
         helpGuideTitle: 'Help Guide',
         helpGuideSubtitle: 'Global radio aggregation tool, completely free & ad-free',
@@ -959,12 +976,7 @@ const translations = {
         settingsCheckUpdateUpToDate: 'You\'re up to date',
         settingsCheckUpdateAvailable: 'New version v{0} available',
         settingsCheckUpdateError: 'Check failed',
-        connectionTest: 'Connection Test',
-        connectionTestDesc: 'Test server connection status',
-        connectionTesting: 'Testing...',
-        connectionGood: 'Good',
-        connectionSlow: 'Slow',
-        connectionDown: 'Disconnected',
+
         aboutTitle: 'About',
         aboutDesc: 'BreezeRadio is a global internet radio app that lets you hear the world anytime, anywhere.',
         aboutVersion: 'Version {0}',
@@ -1229,6 +1241,29 @@ const translations = {
         sppLoading: 'Loading…',
         sppNoSimilar: 'No similar stations',
         sppUnknown: 'Station',
+        // === EPG 规则合成标签 ===
+        epgMorningNews: 'Morning News',
+        epgNoonNews: 'Noon News',
+        epgEveningNews: 'Evening News',
+        epgNewsStation: 'News Station',
+        epgMorningMusic: 'Morning Music',
+        epgEveningMusic: 'Evening Music',
+        epgNightMusic: 'Night Music',
+        epgMusicStation: 'Music Station',
+        epgSportsStation: 'Sports Station',
+        epgMorningReligious: 'Morning Worship',
+        epgReligiousStation: 'Religious Station',
+        epgMorningEducation: 'Morning Learning',
+        epgEducationStation: 'Education Station',
+        epgTrafficStation: 'Traffic Station',
+        epgFinanceStation: 'Finance Station',
+        epgCultureStation: 'Culture Station',
+        epgGeneralStation: 'General Station',
+        epgMorningProgram: 'Morning Program',
+        epgAfternoonProgram: 'Afternoon Program',
+        epgEveningProgram: 'Evening Program',
+        epgNightProgram: 'Night Program',
+        epgRadioStation: 'Radio Station',
         // === New UI: Tab & Category Labels ===
         tabRecommend: 'Recomm',
         tabFavorites: 'Favor',
@@ -1678,8 +1713,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
     el = document.getElementById('mineHelpTitle');
     if (el) el.textContent = t.mineHelpTitle || '📖 使用帮助';
-    el = document.getElementById('mineNetTitle');
-    if (el) el.textContent = t.mineNet || '📶 连接测试';
     // "检查更新"文字（在版本更新 card 中）
     var updateCheckEl = document.querySelector('#mineUpdateCard .mine-card-body > div > div > div:first-child');
     if (updateCheckEl) updateCheckEl.textContent = t.checkUpdate || '检查更新';

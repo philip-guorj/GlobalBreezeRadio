@@ -974,7 +974,7 @@
             font-size: 12px;
         }
 
-        /* 缓存持续时间选择弹窗 */
+        /* 缓存持续时间选择弹窗（浅色风格） */
         .cache-picker-overlay {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -985,19 +985,19 @@
             justify-content: center;
         }
         .cache-picker {
-            background: #1e293b;
+            background: #ffffff;
             border-radius: 16px;
             padding: 16px 18px 14px;
             min-width: 210px;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+            border: 1px solid #e2e8f0;
             text-align: center;
         }
         .cache-picker h3 {
             margin: 0 0 10px 0;
             font-size: 15px;
             font-weight: 600;
-            color: #e2e8f0;
+            color: #1e293b;
             text-align: center;
         }
         /* === 滚轮选择器（机械翻转风格） === */
@@ -1010,12 +1010,12 @@
             scroll-snap-type: y mandatory;
             scrollbar-width: none;
             -ms-overflow-style: none;
-            background: rgba(0,0,0,0.3);
+            background: #f1f5f9;
             border-radius: 8px;
-            border: 1px solid rgba(255,255,255,0.06);
+            border: 1px solid #e2e8f0;
         }
         .cache-picker .wheel-viewport::-webkit-scrollbar { display: none; }
-        /* 机械窗口顶/底部渐变遮罩 - 立即淡出，不吞内容 */
+        /* 机械窗口顶/底部渐变遮罩 */
         .cache-picker .wheel-viewport .wheel-overlay-top,
         .cache-picker .wheel-viewport .wheel-overlay-bottom {
             position: absolute;
@@ -1026,11 +1026,11 @@
         }
         .cache-picker .wheel-viewport .wheel-overlay-top {
             top: 0;
-            background: linear-gradient(to bottom, #1e293b 0%, transparent 100%);
+            background: linear-gradient(to bottom, #f1f5f9 0%, transparent 100%);
         }
         .cache-picker .wheel-viewport .wheel-overlay-bottom {
             bottom: 0;
-            background: linear-gradient(to top, #1e293b 0%, transparent 100%);
+            background: linear-gradient(to top, #f1f5f9 0%, transparent 100%);
         }
         .cache-picker .wheel-track {
             padding: 28px 0;
@@ -1045,7 +1045,7 @@
             cursor: pointer;
             user-select: none;
             -webkit-user-select: none;
-            border-top: 1px solid rgba(255,255,255,0.04);
+            border-top: 1px solid #e2e8f0;
         }
         .cache-picker .wheel-item:first-child {
             border-top: none;
@@ -1054,7 +1054,7 @@
             font-family: 'Courier New', 'Consolas', monospace;
             font-size: 18px;
             font-weight: 600;
-            color: #475569;
+            color: #94a3b8;
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             line-height: 36px;
             min-width: 28px;
@@ -1062,19 +1062,19 @@
         }
         .cache-picker .wheel-item .wheel-unit {
             font-size: 11px;
-            color: #475569;
+            color: #94a3b8;
             transition: color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             line-height: 36px;
         }
-        /* 居中项 - 放大加亮（无边框/阴影，所有数字统一） */
+        /* 居中项 - 放大加亮 */
         .cache-picker .wheel-item.center .wheel-number {
             font-size: 28px;
             font-weight: 700;
-            color: #f1f5f9;
+            color: #0f172a;
         }
         .cache-picker .wheel-item.center .wheel-unit {
             font-size: 13px;
-            color: #94a3b8;
+            color: #475569;
         }
         /* 上下箭头按钮 */
         .cache-picker .wheel-arrow {
@@ -1083,8 +1083,8 @@
             height: 22px;
             margin: 3px auto;
             padding: 0;
-            background: rgba(255,255,255,0.04);
-            border: 1px solid rgba(255,255,255,0.08);
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
             border-radius: 5px;
             color: #64748b;
             font-size: 11px;
@@ -1095,12 +1095,12 @@
             transition: all 0.15s;
         }
         .cache-picker .wheel-arrow:hover {
-            background: rgba(255,255,255,0.1);
-            color: #94a3b8;
+            background: #e2e8f0;
+            color: #334155;
         }
         .cache-picker .wheel-arrow:active {
             transform: scale(0.9);
-            background: rgba(255,255,255,0.06);
+            background: #cbd5e1;
         }
         /* === 按钮 === */
         .cache-picker .cache-cancel-btn {
@@ -1109,7 +1109,7 @@
             margin-top: 10px;
             padding: 12px 16px;
             background: transparent;
-            border: 1px solid rgba(100,116,139,0.3);
+            border: 1px solid #cbd5e1;
             border-radius: 12px;
             color: #64748b;
             font-size: 15px;
@@ -1119,8 +1119,8 @@
             transition: all 0.2s;
         }
         .cache-picker .cache-cancel-btn:hover {
-            background: rgba(100,116,139,0.1);
-            color: #94a3b8;
+            background: #f1f5f9;
+            color: #334155;
         }
         .cache-picker .cache-stop-btn {
             display: block;
@@ -1128,16 +1128,16 @@
             margin-top: 4px;
             padding: 8px;
             background: transparent;
-            border: 1px solid rgba(239,68,68,0.3);
+            border: 1px solid #fca5a5;
             border-radius: 8px;
-            color: #ef4444;
+            color: #dc2626;
             font-size: 13px;
             cursor: pointer;
             text-align: center;
             transition: all 0.2s;
         }
         .cache-picker .cache-stop-btn:hover {
-            background: rgba(239,68,68,0.1);
+            background: #fef2f2;
             border-color: #ef4444;
         }
         .cache-options {
@@ -1157,22 +1157,22 @@
         }
         .cache-picker .cache-delay-option {
             padding: 6px 12px;
-            border: 1px solid rgba(255,255,255,0.1);
+            border: 1px solid #e2e8f0;
             border-radius: 8px;
             cursor: pointer;
             font-size: 13px;
-            color: #aaa;
+            color: #64748b;
             transition: all 0.2s;
-            background: rgba(255,255,255,0.03);
+            background: #f8fafc;
         }
         .cache-picker .cache-delay-option:hover {
             border-color: var(--primary);
-            color: #fff;
+            color: var(--primary);
         }
         .cache-picker .cache-delay-option.selected {
             border-color: var(--primary);
             color: #fff;
-            background: rgba(13, 48, 96, 0.2);
+            background: var(--primary);
         }
         .cache-picker .cache-confirm-btn {
             display: block;
@@ -1200,22 +1200,22 @@
             gap: 8px;
             margin: 10px 0 4px;
             padding: 6px 10px;
-            background: rgba(255,255,255,0.03);
+            background: #f8fafc;
             border-radius: 8px;
-            border: 1px solid rgba(255,255,255,0.06);
+            border: 1px solid #e2e8f0;
         }
         .cache-picker .segment-label {
             font-size: 13px;
-            color: #94a3b8;
+            color: #64748b;
             margin-right: 2px;
         }
         .cache-picker .segment-btn {
             width: 28px;
             height: 28px;
             border-radius: 6px;
-            border: 1px solid rgba(255,255,255,0.15);
-            background: rgba(255,255,255,0.06);
-            color: #e2e8f0;
+            border: 1px solid #cbd5e1;
+            background: #f1f5f9;
+            color: #334155;
             font-size: 18px;
             font-weight: 600;
             line-height: 1;
@@ -1229,7 +1229,7 @@
             -webkit-user-select: none;
         }
         .cache-picker .segment-btn:hover:not(:disabled) {
-            background: rgba(255,255,255,0.12);
+            background: #e2e8f0;
             border-color: var(--primary);
         }
         .cache-picker .segment-btn:active:not(:disabled) {
@@ -3964,6 +3964,178 @@
             pointer-events: none;
         }
 
+        /* ============ 下载页迷你播放控制栏 ============ */
+        .recording-player-bar {
+            position: fixed;
+            bottom: 60px;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            background: var(--card-bg);
+            border-top: 1px solid var(--gray-300);
+            box-shadow: 0 -4px 16px rgba(0,0,0,0.12);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: transform 0.3s, opacity 0.3s;
+        }
+        .recording-player-bar-progress {
+            height: 3px;
+            background: var(--gray-200);
+            cursor: pointer;
+            position: relative;
+        }
+        .recording-player-bar-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            border-radius: 0 2px 2px 0;
+            transition: width 0.3s linear;
+        }
+        .recording-player-bar-main {
+            display: flex;
+            align-items: center;
+            padding: 8px 12px;
+            gap: 10px;
+        }
+        .recording-player-bar-info {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .recording-player-bar-title {
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--text);
+        }
+        .recording-player-bar-time {
+            font-size: 11px;
+            color: var(--gray-500);
+            margin-top: 1px;
+        }
+        .recording-player-bar-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .recording-player-bar-btn {
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--text);
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+            line-height: 1;
+        }
+        .recording-player-bar-btn:active {
+            background: var(--gray-200);
+        }
+        .recording-player-bar-btn--play {
+            width: 42px;
+            height: 42px;
+            font-size: 20px;
+            background: var(--accent);
+            color: #000;
+        }
+        .recording-player-bar-btn--play:active {
+            opacity: 0.8;
+        }
+        .recording-player-bar-modes {
+            display: flex;
+            align-items: center;
+        }
+        .recording-player-mode-btn {
+            font-size: 16px;
+            width: 32px;
+            height: 32px;
+        }
+        .recording-player-mode-btn[data-mode="1"] {
+            color: var(--accent);
+        }
+        .recording-player-mode-btn[data-mode="2"] {
+            color: var(--accent);
+        }
+        .recording-player-mode-btn--active {
+            color: var(--accent) !important;
+        }
+
+        /* 播放速度滑条（水平嵌入主栏） */
+        .recording-player-bar-speed {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 0;
+        }
+        .recording-player-speed-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 72px;
+            height: 4px;
+            border-radius: 4px;
+            background: linear-gradient(to right, var(--gray-300) 0%, var(--gray-300) var(--pct, 50%), var(--accent) var(--pct, 50%), var(--accent) 100%);
+            outline: none;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .recording-player-speed-slider:active {
+            opacity: 0.85;
+        }
+        .recording-player-speed-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 40% 35%, #fff, var(--accent));
+            cursor: pointer;
+            border: 2px solid var(--card-bg);
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.18);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .recording-player-speed-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 3px 10px rgba(0,0,0,0.25);
+        }
+        .recording-player-speed-slider::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 40% 35%, #fff, var(--accent));
+            cursor: pointer;
+            border: 2px solid var(--card-bg);
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.18);
+        }
+        .recording-player-speed-slider::-moz-range-track {
+            height: 4px;
+            border-radius: 4px;
+            background: var(--gray-300);
+        }
+        .recording-player-speed-label {
+            font-size: 10px;
+            font-weight: 600;
+            color: var(--gray-500);
+            min-width: 28px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.2px;
+        }
+        @media (prefers-color-scheme: dark) {
+            .recording-player-speed-slider {
+                background: linear-gradient(to right, var(--gray-600) 0%, var(--gray-600) var(--pct, 50%), var(--accent) var(--pct, 50%), var(--accent) 100%);
+            }
+            .recording-player-speed-slider::-moz-range-track {
+                background: var(--gray-600);
+            }
+        }
+
         /* ============ 我的页 ============ */
         .mine-page-content {
             padding: 16px;
@@ -4091,6 +4263,9 @@
 
         /* ============ 暗色模式适配 ============ */
         @media (prefers-color-scheme: dark) {
+            .recording-player-bar-btn--play {
+                color: #fff;
+            }
             .bottom-nav {
                 background: rgba(26,26,46,0.95);
                 border-top-color: rgba(255,255,255,0.08);

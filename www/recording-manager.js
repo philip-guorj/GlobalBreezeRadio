@@ -43,8 +43,13 @@ async function _doRefreshRecordings() {
     }
 
     // 已完成 = 缓存中存在且没有在下载中（用 cacheId 匹配，支持多段下载独立显示）
+    // 兼容 legacy 无 cacheId 的 entry，回退到 stationId
     const downloadingIds = new Set(downloading.map(d => d.id));
-    const completed = entries.filter(e => e.cachedAt && !downloadingIds.has(e.cacheId));
+    const completed = entries.filter(function(e) {
+        if (!e.cachedAt) return false;
+        var matchId = e.cacheId || e.stationId;
+        return !downloadingIds.has(matchId);
+    });
 
     // 更新标题计数
     const total = downloading.length + completed.length;
@@ -69,7 +74,7 @@ async function _doRefreshRecordings() {
     for (const e of completed) totalSize += (e.size || 0);
 
     // 检查当前播放状态
-    const currentAudio = document.getElementById('audioPlayer');
+    const currentAudio = document.getElementById('cachePlayer');
     const currentPlayingCacheId = currentAudio ? currentAudio.dataset.cacheId : null;
     const isCurrentPlaying = currentAudio && !currentAudio.paused;
 
@@ -144,7 +149,7 @@ async function _doRefreshRecordings() {
         const cacheId = entry.cacheId || entry.stationId;
         const rId = entry.stationId;
         const sName = entry.name || entry.stationName || rId;
-        const mins = entry.durationSec ? Math.round(entry.durationSec / 60) : '?';
+        const mins = entry.durationMs ? Math.round(entry.durationMs / 60000) : '?';
         const sizeStr = _formatSize(entry.size || 0);
         const dateStr = entry.cachedAt ? _formatDate(new Date(entry.cachedAt).toISOString()) : '';
         const isActive = currentPlayingCacheId === cacheId && isCurrentPlaying;
@@ -163,9 +168,8 @@ async function _doRefreshRecordings() {
             </div>
             ${_batchMode ? '' : `<div class="recording-item-actions">
                 <button class="recording-action-btn" onclick="event.stopPropagation(); _playDownload('${cacheId}', '${rId}')" title="${isActive ? '暂停' : '播放'}">${isActive ? '⏸' : '▶️'}</button>
-                <button class="recording-action-btn" onclick="event.stopPropagation(); _shareDownload('${cacheId}', '${sName.replace(/'/g, "\\'")}')" title="${_t('shareMP3')}">📡</button>
                 <button class="recording-action-btn" onclick="event.stopPropagation(); _exportDownload('${cacheId}', '${rId}')" title="导出MP3">💾</button>
-                <button class="recording-action-btn recording-action-btn--danger" onclick="event.stopPropagation(); _deleteDownload('${cacheId}', '${rId}', '${sName.replace(/'/g, "\\'")}')" title="删除">🗑️</button>
+                <button class="recording-action-btn recording-action-btn--danger" onclick="event.stopPropagation(); _confirmDeleteDownload('${cacheId}', '${rId}', '${sName.replace(/'/g, "\\'")}')" title="删除">🗑️</button>
             </div>`}
         </div>`;
     }
@@ -175,15 +179,15 @@ async function _doRefreshRecordings() {
         const allSelected = _selectedIds.size === completed.length;
         const delLabel = _t('deleteSelected');
         const expLabel = _t('exportSelected');
-        const shareLabel = _t('shareSelected');
         const selAllLabel = allSelected ? _t('deselectAll') : _t('selectAll');
         const hasSel = _selectedIds.size > 0;
         const disCls = hasSel ? '' : ' recording-batch-bar-btn--disabled';
         html += `<div class="recording-batch-bar">
             <button class="recording-batch-bar-btn" onclick="_toggleSelectAll()">${selAllLabel}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--share${disCls}" onclick="_batchShareSelected()">${shareLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">${expLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_batchDeleteSelected()">${delLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
+            <button class="recording-batch-bar-btn${disCls}" onclick="_clearBatchSelection()">清除选择</button>
+            <button class="recording-batch-bar-btn${disCls}" onclick="_batchPlaySelected()">▶ 批量播放</button>
+            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">💾 ${expLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
+            <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_confirmBatchDelete()">🗑️ ${delLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
         </div>`;
     }
 
@@ -238,11 +242,10 @@ async function _playDownload(cacheId, stationId) {
     if (!cacheId) return;
     
     // 检查是否正在播放该缓存（乒乓切换）
-    const currentAudio = document.getElementById('audioPlayer');
+    var currentAudio = document.getElementById('cachePlayer');
     if (currentAudio && !currentAudio.paused) {
-        const currentPlayingCacheId = currentAudio.dataset.cacheId;
+        var currentPlayingCacheId = currentAudio.dataset.cacheId;
         if (currentPlayingCacheId === cacheId) {
-            // 暂停播放
             currentAudio.pause();
             _dlActive = null;
             showToast('已暂停');
@@ -252,13 +255,17 @@ async function _playDownload(cacheId, stationId) {
     }
     
     // 从 IndexedDB 获取指定 cacheId 的条目
-    const entry = await _getCacheEntryByCacheId(cacheId);
+    var entry = await _getCacheEntryByCacheId(cacheId);
     if (!entry) { showToast('缓存数据未找到'); return; }
     
-    const player = document.getElementById('audioPlayer');
+    // 暂停电台播放
+    var _mainAudio = document.getElementById('audioPlayer');
+    if (_mainAudio && !_mainAudio.paused) { _mainAudio.pause(); }
+    
+    var player = document.getElementById('cachePlayer');
     if (!player) return;
     
-    // 停止当前 HLS 实例
+    // 停止 cachePlayer 上旧的 HLS 实例
     if (player._hls) {
         player._hls.destroy();
         player._hls = null;
@@ -267,6 +274,10 @@ async function _playDownload(cacheId, stationId) {
     _dlActive = cacheId;
     player._currentCacheId = cacheId;
     
+    // 初始化 WebAudio gain（在 play 之前确保准确）
+    if (_ensureCacheGain()) _applyCacheGain(entry);
+    _applyPlayerSpeed(_playerSpeedVal);
+
     if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
         // HLS 缓存：生成 blob URL 播放
         try {
@@ -324,17 +335,24 @@ async function _playDownload(cacheId, stationId) {
         return;
     }
     
-    // 监听暂停事件更新 UI
+    // 设置迷你播放栏（存储完整 entry 以保留 gain_db 等信息）
+    if (entry) {
+        _playerQueue = [entry];
+        _playerCurrentIndex = 0;
+        _renderPlayerBar(entry);
+    }
+
+    // 暂停/结束事件（仅播放栏未启用时触发）
     player.dataset.cacheId = cacheId;
     player.addEventListener('pause', function onPause() {
-        if (player.dataset.cacheId === cacheId) {
+        if (player.dataset.cacheId === cacheId && !_playerBarVisible) {
             _dlActive = null;
             refreshRecordings();
         }
         player.removeEventListener('pause', onPause);
     });
     player.addEventListener('ended', function onEnd() {
-        if (player.dataset.cacheId === cacheId) {
+        if (player.dataset.cacheId === cacheId && !_playerBarVisible) {
             _dlActive = null;
             refreshRecordings();
         }
@@ -345,7 +363,31 @@ async function _playDownload(cacheId, stationId) {
     setTimeout(refreshRecordings, 100);
 }
 
-async function _deleteDownload(cacheId, stationId, name) {
+function _confirmDeleteDownload(cacheId, stationId, name) {
+    if (!cacheId) return;
+    var _t = window.t || function(k) { return k; };
+    const safeName = (name || stationId || '未知').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const overlay = document.createElement('div');
+    overlay.className = 'br-confirm-overlay';
+    overlay.innerHTML = `
+        <div class="br-confirm">
+            ${_t('confirmDeletePrefix') || '确定要删除 '}<strong>${safeName}</strong>${_t('confirmDeleteSuffix') || ' 的缓存片段吗？'}<br>${_t('deleteWarning') || '此操作不可恢复。'}
+            <div class="confirm-btns">
+                <button class="confirm-no">${_t('cancel') || '取消'}</button>
+                <button class="confirm-yes">${_t('deleteBtn') || '删除'}</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector('.confirm-no').onclick = () => overlay.remove();
+    overlay.querySelector('.confirm-yes').onclick = () => {
+        overlay.remove();
+        _doDeleteDownload(cacheId, stationId, name);
+    };
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+}
+
+async function _doDeleteDownload(cacheId, stationId, name) {
     if (!cacheId) return;
     
     // 优先使用 deleteCacheById 删除单个片段
@@ -359,7 +401,7 @@ async function _deleteDownload(cacheId, stationId, name) {
     // 如果删除的是当前播放的，停止播放
     if (_dlActive === cacheId) {
         _dlActive = null;
-        const audio = document.getElementById('audioPlayer');
+        const audio = document.getElementById('cachePlayer');
         if (audio && !audio.paused) {
             audio.pause();
         }
@@ -396,7 +438,7 @@ async function _exportDownload(cacheId, stationId) {
         } else {
             // 兜底：从 IndexedDB 读取
             const db = await new Promise((resolve, reject) => {
-                const req = indexedDB.open('BreezeRadioCache', 2); // 使用 version 2
+                const req = indexedDB.open('BreezeRadioCache', 1); // 与 cache-system.js 保持一致
                 req.onsuccess = () => resolve(req.result);
                 req.onerror = () => reject(req.error);
             });
@@ -425,55 +467,6 @@ async function _exportDownload(cacheId, stationId) {
     }
 }
 
-async function _shareDownload(cacheId, stationName) {
-    var _t = window.t || function(k) { return k; };
-    const entry = await _getCacheEntryByCacheId(cacheId);
-    if (!entry) { showToast(_t('cacheNotFound')); return; }
-
-    // 检查 Web Share API 支持
-    if (!navigator.share) {
-        showToast(_t('shareNotSupported'));
-        return;
-    }
-
-    const sName = entry.name || entry.stationName || stationName || cacheId;
-    const fileName = sName + '.mp3';
-
-    showToast(_t('preparingShare'));
-
-    try {
-        let blob;
-
-        if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
-            blob = new Blob(entry.segments, { type: 'video/mp2t' });
-        } else if (entry.blob) {
-            blob = entry.blob;
-        } else {
-            showToast(_t('cacheEmpty'));
-            return;
-        }
-
-        // 转换为 MP3 格式以便分享
-        const mp3Blob = new Blob([blob], { type: 'audio/mpeg' });
-        const file = new File([mp3Blob], fileName, { type: 'audio/mpeg' });
-
-        await navigator.share({
-            files: [file],
-            title: sName,
-            text: _t('shareText') + sName
-        });
-
-        showToast(_t('shareSuccess'));
-    } catch (e) {
-        if (e.name === 'AbortError') {
-            // 用户取消分享，不显示错误
-            return;
-        }
-        console.error('[recording-manager] 分享失败:', e);
-        showToast(_t('shareFailed') + ': ' + e.message);
-    }
-}
-
 // ============ IndexedDB 读取 ============
 
 function _idbGet(store, key) {
@@ -486,7 +479,7 @@ function _idbGet(store, key) {
 
 async function _readCacheEntries() {
     const db = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('BreezeRadioCache', 2); // 使用 version 2
+        const req = indexedDB.open('BreezeRadioCache', 1); // 与 cache-system.js 保持一致
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
@@ -505,10 +498,14 @@ async function _readCacheEntries() {
 }
 
 // 通过 cacheId 获取缓存条目
+// 优先从 _brCacheMap（内存缓存）读取，fallback 到 IndexedDB
 async function _getCacheEntryByCacheId(cacheId) {
+    if (window._brCacheMap && window._brCacheMap[cacheId]) {
+        return window._brCacheMap[cacheId];
+    }
     try {
         const db = await new Promise((res, rej) => {
-            const req = indexedDB.open('BreezeRadioCache', 2); // 使用 version 2
+            const req = indexedDB.open('BreezeRadioCache', 1); // 与 cache-system.js 保持一致
             req.onsuccess = () => res(req.result);
             req.onerror = () => rej(req.error);
         });
@@ -531,7 +528,7 @@ async function _getCacheEntryByCacheId(cacheId) {
 
 async function _downloadBlob(blob, filename) {
     const safeName = filename.replace(/[/\\?%*:|"<>]/g, '_');
-    const isAndroid = !!(window.Android && typeof window.Android.downloadBase64 === 'function');
+    const isAndroid = !!(window.RadioPlayer && typeof window.RadioPlayer.downloadBase64 === 'function');
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const isMobile = isAndroid || isIOS || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -544,7 +541,7 @@ async function _downloadBlob(blob, filename) {
                 r.onerror = () => reject(r.error);
                 r.readAsDataURL(blob);
             });
-            window.Android.downloadBase64(safeName, 'audio/mpeg', b64);
+            window.RadioPlayer.downloadBase64(b64, safeName);
             return;
         } catch (e) {
             console.warn('[download-mgr] Android downloadBase64 失败, 降级:', e.message);
@@ -659,7 +656,7 @@ function _toggleSelectAll() {
 
 async function _doToggleSelectAll() {
     const entries = await _readCacheEntries();
-    const completed = entries.filter(function(e) { return e.downloaded === true; });
+    const completed = entries.filter(function(e) { return e.cachedAt != null; });
     if (_selectedIds.size === completed.length) {
         _selectedIds.clear();
     } else {
@@ -680,7 +677,7 @@ function _selectByStation(stationName) {
 
 async function _doSelectByFilter(type, value) {
     const entries = await _readCacheEntries();
-    const completed = entries.filter(function(e) { return e.downloaded === true; });
+    const completed = entries.filter(function(e) { return e.cachedAt != null; });
     for (const entry of completed) {
         const cid = entry.cacheId || entry.stationId;
         let match = false;
@@ -698,80 +695,15 @@ async function _doSelectByFilter(type, value) {
     refreshRecordings();
 }
 
-async function _batchShareSelected() {
-    var _t = window.t || function(k) { return k; };
-    if (_selectedIds.size === 0) return;
-
-    // 检查 Web Share API 支持
-    if (!navigator.share) {
-        showToast(_t('shareNotSupported'));
-        return;
-    }
-
-    const ids = Array.from(_selectedIds);
-    const total = ids.length;
-    const files = [];
-
-    showToast(_t('preparingShare'));
-
-    for (let i = 0; i < ids.length; i++) {
-        const cacheId = ids[i];
-        try {
-            const entry = await _getCacheEntryByCacheId(cacheId);
-            if (!entry) continue;
-
-            const sName = entry.name || entry.stationName || cacheId;
-            const fileName = sName + '.mp3';
-
-            let blob;
-            if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
-                blob = new Blob(entry.segments, { type: 'video/mp2t' });
-            } else if (entry.blob) {
-                blob = entry.blob;
-            } else {
-                continue;
-            }
-
-            const mp3Blob = new Blob([blob], { type: 'audio/mpeg' });
-            const file = new File([mp3Blob], fileName, { type: 'audio/mpeg' });
-            files.push(file);
-        } catch (e) {
-            console.warn('[recording-manager] batch share prepare failed:', cacheId, e);
-        }
-    }
-
-    if (files.length === 0) {
-        showToast(_t('noShareableFiles'));
-        return;
-    }
-
-    try {
-        await navigator.share({
-            files: files,
-            title: _t('shareTitle'),
-            text: _t('batchShareText', files.length)
-        });
-        showToast(_t('shareSuccess'));
-    } catch (e) {
-        if (e.name === 'AbortError') {
-            return;
-        }
-        console.error('[recording-manager] batch share failed:', e);
-        showToast(_t('shareFailed') + ': ' + e.message);
-    }
-}
-
 async function _batchExportSelected() {
     var _t = window.t || function(k) { return k; };
     if (_selectedIds.size === 0) return;
     const ids = Array.from(_selectedIds);
-    const total = ids.length;
-    showToast(_t('exportingProgress', 0, total));
+    showToast('正在打包选中文件...');
 
-    let success = 0;
-    for (let i = 0; i < ids.length; i++) {
-        const cacheId = ids[i];
-        try {
+    try {
+        const zipFiles = [];
+        for (const cacheId of ids) {
             const entry = await _getCacheEntryByCacheId(cacheId);
             if (!entry) continue;
             const sName = entry.name || entry.stationName || cacheId;
@@ -788,24 +720,81 @@ async function _batchExportSelected() {
             } else if (entry.blob) {
                 blob = entry.blob;
             } else {
-                continue;
+                // 兜底：从 IndexedDB 直接重新读取（兼容 HLS 分段 Blob 丢失的情况）
+                try {
+                    const db = await new Promise(function(resolve, reject) {
+                        var req = indexedDB.open('BreezeRadioCache', 1);
+                        req.onsuccess = function() { resolve(req.result); };
+                        req.onerror = function() { reject(req.error); };
+                    });
+                    var tx = db.transaction(['audioCache'], 'readonly');
+                    var store = tx.objectStore('audioCache');
+                    var fullEntry = await new Promise(function(resolve, reject) {
+                        var req = store.get(cacheId);
+                        req.onsuccess = function() { resolve(req.result); };
+                        req.onerror = function() { reject(req.error); };
+                    });
+                    db.close();
+                    if (!fullEntry) continue;
+                    if (fullEntry.type === 'hls' && fullEntry.segments && fullEntry.segments.length > 0) {
+                        blob = new Blob(fullEntry.segments, { type: 'video/mp2t' });
+                    } else if (fullEntry.blob) {
+                        blob = fullEntry.blob;
+                    } else {
+                        continue;
+                    }
+                } catch (e) {
+                    console.warn('[batch-export] fallback read failed:', cacheId, e);
+                    continue;
+                }
             }
-            await _downloadBlob(blob, fileName);
-            success++;
-            showToast(_t('exportingProgress', success, total));
-        } catch (e) {
-            console.warn('[recording-manager] batch export failed:', cacheId, e);
+            const buf = await blob.arrayBuffer();
+            zipFiles.push({ name: fileName, data: buf });
         }
+
+        if (zipFiles.length === 0) {
+            showToast('没有可导出的文件');
+            return;
+        }
+
+        const zipBuf = _createZipBlob(zipFiles);
+        const zipBlob = new Blob([zipBuf], { type: 'application/zip' });
+        const zipName = `radio_downloads_${new Date().toISOString().slice(0, 10)}.zip`;
+        await _downloadBlob(zipBlob, zipName);
+        showToast(`✅ 已导出 ${zipFiles.length} 个文件为 ZIP`);
+    } catch (e) {
+        console.error('[recording-manager] batch export failed:', e);
+        showToast('导出失败: ' + e.message);
     }
-    showToast(`导出完成: ${success}/${total}`);
 }
 
-async function _batchDeleteSelected() {
+function _confirmBatchDelete() {
     var _t = window.t || function(k) { return k; };
     if (_selectedIds.size === 0) return;
     const count = _selectedIds.size;
-    const msg = _t('confirmBatchDelete', count) + '\n' + _t('batchDeleteWarning');
-    if (!confirm(msg)) return;
+    const overlay = document.createElement('div');
+    overlay.className = 'br-confirm-overlay';
+    overlay.innerHTML = `
+        <div class="br-confirm">
+            ${_t('confirmBatchDeletePrefix') || '确定要删除全部 '}<strong>${count}</strong>${_t('confirmBatchDeleteSuffix') || ' 个缓存片段吗？'}<br>${_t('batchDeleteWarning') || '此操作不可恢复。'}
+            <div class="confirm-btns">
+                <button class="confirm-no">${_t('cancel') || '取消'}</button>
+                <button class="confirm-yes">${_t('deleteBtn') || '删除'}</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector('.confirm-no').onclick = () => overlay.remove();
+    overlay.querySelector('.confirm-yes').onclick = () => {
+        overlay.remove();
+        _doBatchDelete();
+    };
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+}
+
+async function _doBatchDelete() {
+    var _t = window.t || function(k) { return k; };
+    if (_selectedIds.size === 0) return;
 
     const ids = Array.from(_selectedIds);
     _selectedIds.clear();
@@ -823,13 +812,569 @@ async function _batchDeleteSelected() {
     // 如果删除的包含当前播放的，停止播放
     if (ids.includes(_dlActive)) {
         _dlActive = null;
-        const audio = document.getElementById('audioPlayer');
+        const audio = document.getElementById('cachePlayer');
         if (audio && !audio.paused) audio.pause();
         _renderPlayerBar(null);
     }
 
     _batchMode = false;
     refreshRecordings();
+}
+
+// ============ 批量操作辅助函数 ============
+
+function _clearBatchSelection() {
+    _selectedIds.clear();
+    refreshRecordings();
+}
+
+// ============ 迷你播放控制栏 ============
+
+let _playerBarVisible = false;
+let _playerLoopMode = 0; // 0=不循环, 1=单曲循环, 2=全部循环
+let _playerQueue = [];    // [{name, cacheId, blob, type?, segments?, gain_db?}]
+let _playerCurrentIndex = -1;
+let _playerBarTimeHandler = null;
+let _playerBarEndedHandler = null;
+let _playerSpeedVal = 1.0;  // 缓存播放速度值，避免切换曲目时丢失
+
+// === WebAudio 音量稳定（mini player bar）===
+let _cacheGainNode = null;
+let _cacheGainReady = false;
+
+function _ensureCacheGain() {
+    if (_cacheGainReady) return true;
+    if (!window.audioContext || !window.isStabilized) return false;
+    var audio = document.getElementById('cachePlayer');
+    if (!audio) return false;
+    try {
+        var ac = window.audioContext;
+        var src = ac.createMediaElementSource(audio);
+        _cacheGainNode = ac.createGain();
+        src.connect(_cacheGainNode);
+        _cacheGainNode.connect(ac.destination);
+        _cacheGainReady = true;
+        console.log('[player-bar] WebAudio gain connected');
+        return true;
+    } catch (e) {
+        console.warn('[player-bar] WebAudio gain init failed:', e);
+        return false;
+    }
+}
+
+function _applyCacheGain(entry) {
+    if (!_cacheGainReady || !_cacheGainNode || !window.audioContext) return;
+
+    var userVol = window.savedVolume != null ? window.savedVolume : 1.0;
+    var gainDb = (entry && entry.gain_db) || null;
+
+    if (gainDb != null) {
+        var linearGain = Math.pow(10, gainDb / 20);
+        linearGain = Math.max(0.1, Math.min(4.0, linearGain));
+        _cacheGainNode.gain.setValueAtTime(linearGain * userVol, window.audioContext.currentTime);
+        console.log('[player-bar] gain_db=' + gainDb + ' linear=' + linearGain.toFixed(2) + ' → vol=' + (linearGain * userVol).toFixed(2));
+    } else {
+        _cacheGainNode.gain.setValueAtTime(userVol, window.audioContext.currentTime);
+    }
+}
+
+function _muteCacheGain() {
+    if (_cacheGainReady && _cacheGainNode && window.audioContext) {
+        _cacheGainNode.gain.setValueAtTime(0, window.audioContext.currentTime);
+    }
+}
+
+// 注册窗口事件监听
+function _initPlayerBarEvents() {
+    window.addEventListener('player-prev', _playerPrev);
+    window.addEventListener('player-toggle', _playerTogglePlay);
+    window.addEventListener('player-next', _playerNext);
+    window.addEventListener('player-toggle-mode', _playerToggleMode);
+    window.addEventListener('player-speed-change', _playerSpeedChange);
+}
+
+// 播放速度变化
+function _playerSpeedChange(e) {
+    var speed = e && e.detail && e.detail.value;
+    if (speed == null) return;
+    speed = Math.max(0.7, Math.min(1.3, speed));
+    speed = Math.round(speed * 20) / 20; // 四舍五入到 0.05
+    _applyPlayerSpeed(speed);
+    try { localStorage.setItem('br_player_speed', String(speed)); } catch(e) {}
+}
+
+// 恢复播放速度
+function _loadPlayerSpeed() {
+    try {
+        var saved = localStorage.getItem('br_player_speed');
+        if (saved != null) {
+            var speed = parseFloat(saved);
+            if (speed >= 0.7 && speed <= 1.3) {
+                _applyPlayerSpeed(speed);
+            }
+        }
+    } catch(e) {}
+}
+
+// 将指定速度应用到界面和 audio 元素
+function _applyPlayerSpeed(speed) {
+    _playerSpeedVal = speed;
+    var slider = document.getElementById('recordingPlayerSpeedSlider');
+    var label = document.getElementById('recordingPlayerSpeedLabel');
+    if (slider) {
+        slider.value = String(speed);
+        // 更新渐变轨道百分比 (0.7→0%, 1.0→50%, 1.3→100%)
+        var pct = ((speed - 0.7) / (1.3 - 0.7)) * 100;
+        slider.style.setProperty('--pct', pct + '%');
+    }
+    if (label) label.textContent = speed.toFixed(2).replace(/0?$/, '').replace(/\.$/, '') + 'x';
+    var audio = document.getElementById('cachePlayer');
+    if (audio) audio.playbackRate = speed;
+}
+
+// 切换循环模式
+function _playerToggleMode() {
+    _playerLoopMode = (_playerLoopMode + 1) % 3;
+    const btn = document.getElementById('recordingPlayerModeBtn');
+    if (btn) {
+        var labels = ['➡', '🔂', '🔁'];
+        var titles = ['循环模式：不循环', '循环模式：单曲循环', '循环模式：全部循环'];
+        btn.textContent = labels[_playerLoopMode];
+        btn.title = titles[_playerLoopMode];
+        btn.dataset.mode = String(_playerLoopMode);
+    }
+    if (typeof showToast === 'function') {
+        var names = ['不循环', '单曲循环', '全部循环'];
+        showToast('循环: ' + names[_playerLoopMode]);
+    }
+}
+
+// 播放/暂停
+function _playerTogglePlay() {
+    var audio = document.getElementById('cachePlayer');
+    if (!audio || !_playerBarVisible) return;
+    if (audio.paused) {
+        audio.play().then(function() {
+            _updatePlayerBarPlayBtn();
+        }).catch(function(e) {
+            console.warn('[player-bar] play failed:', e);
+            _updatePlayerBarPlayBtn();
+        });
+    } else {
+        audio.pause();
+        _updatePlayerBarPlayBtn();
+    }
+}
+
+// 更新播放按钮状态
+function _updatePlayerBarPlayBtn() {
+    var btn = document.getElementById('recordingPlayerPlayBtn');
+    if (!btn) return;
+    var audio = document.getElementById('cachePlayer');
+    if (audio && !audio.paused && _playerBarVisible) {
+        btn.textContent = '⏸';
+        btn.title = '暂停';
+    } else {
+        btn.textContent = '▶';
+        btn.title = '播放';
+    }
+}
+
+// 上一首
+function _playerPrev() {
+    if (_playerQueue.length <= 1) {
+        var audio = document.getElementById('cachePlayer');
+        if (audio) { audio.currentTime = 0; audio.play().catch(function(){}); }
+        return;
+    }
+    _playerCurrentIndex--;
+    if (_playerCurrentIndex < 0) {
+        _playerCurrentIndex = _playerLoopMode === 2 ? (_playerQueue.length - 1) : 0;
+    }
+    _playerPlayIndex();
+}
+
+// 下一首
+function _playerNext() {
+    if (_playerQueue.length <= 1) {
+        var audio = document.getElementById('cachePlayer');
+        if (audio && _playerLoopMode === 1) { audio.currentTime = 0; audio.play().catch(function(){}); }
+        return;
+    }
+    _playerCurrentIndex++;
+    if (_playerCurrentIndex >= _playerQueue.length) {
+        if (_playerLoopMode === 2) {
+            _playerCurrentIndex = 0;
+        } else {
+            _playerCurrentIndex = _playerQueue.length - 1;
+            return;
+        }
+    }
+    _playerPlayIndex();
+}
+
+// 播放当前索引
+function _playerPlayIndex() {
+    if (_playerCurrentIndex < 0 || _playerCurrentIndex >= _playerQueue.length) return;
+    var entry = _playerQueue[_playerCurrentIndex];
+    var audio = document.getElementById('cachePlayer');
+    if (!audio || !entry) return;
+
+    // 停止 HLS
+    if (audio._hls) { audio._hls.destroy(); audio._hls = null; }
+
+    // 清理旧的 blob URL / m3u8 URL / segment URLs
+    if (audio._playerBarBlobUrl) { URL.revokeObjectURL(audio._playerBarBlobUrl); audio._playerBarBlobUrl = null; }
+    if (audio._playerBarM3u8Url) { URL.revokeObjectURL(audio._playerBarM3u8Url); audio._playerBarM3u8Url = null; }
+    if (audio._playerBarSegmentUrls) {
+        audio._playerBarSegmentUrls.forEach(function(u) { URL.revokeObjectURL(u); });
+        audio._playerBarSegmentUrls = null;
+    }
+
+    audio.dataset.cacheId = entry.cacheId || '';
+    _dlActive = entry.cacheId || null;
+    
+    // 初始化 WebAudio gain 并应用音量稳定
+    if (_ensureCacheGain()) _applyCacheGain(entry);
+    _applyPlayerSpeed(_playerSpeedVal);
+
+    // HLS 条目：构建 m3u8 + Hls.js 播放
+    if (entry.type === 'hls' && entry.segments && entry.segments.length > 0) {
+        var segUrls = [];
+        var m3u8Content = '#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:10\n#EXT-X-VERSION:3\n#EXT-X-MEDIA-SEQUENCE:0\n';
+        for (var si = 0; si < entry.segments.length; si++) {
+            var segUrl = URL.createObjectURL(entry.segments[si]);
+            segUrls.push(segUrl);
+            m3u8Content += '#EXTINF:10.0,\n' + segUrl + '\n';
+        }
+        m3u8Content += '#EXT-X-ENDLIST\n';
+
+        var m3u8Blob = new Blob([m3u8Content], { type: 'application/vnd.apple.mpegurl' });
+        var m3u8Url = URL.createObjectURL(m3u8Blob);
+        audio._playerBarM3u8Url = m3u8Url;
+        audio._playerBarSegmentUrls = segUrls;
+        audio._currentBlobUrl = m3u8Url;
+
+        if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+            var hls = new Hls();
+            audio._hls = hls;
+            hls.attachMedia(audio);
+            hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                audio.play().then(function() {
+                    _updatePlayerBarPlayBtn();
+                }).catch(function(e) {
+                    console.warn('[player-bar] HLS play failed:', e);
+                });
+            });
+            hls.loadSource(m3u8Url);
+        } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+            audio.src = m3u8Url;
+            audio.play().then(function() {
+                _updatePlayerBarPlayBtn();
+            }).catch(function(e) {
+                console.warn('[player-bar] HLS direct play failed:', e);
+            });
+        }
+
+        _updatePlayerBarInfo();
+        _updatePlayerBarPlayBtn();
+        refreshRecordings();
+        return;
+    }
+
+    // Direct：blob URL 播放
+    if (!entry.blob) return;
+    var url = URL.createObjectURL(entry.blob);
+    audio._playerBarBlobUrl = url;
+    audio._currentBlobUrl = url;
+    audio.src = url;
+
+    audio.play().then(function() {
+        _updatePlayerBarPlayBtn();
+    }).catch(function(e) {
+        console.warn('[player-bar] play failed:', e);
+        showToast('播放失败: ' + entry.name);
+    });
+
+    _updatePlayerBarInfo();
+    _updatePlayerBarPlayBtn();
+    refreshRecordings();
+}
+
+// 更新播放栏曲目信息
+function _updatePlayerBarInfo() {
+    var titleEl = document.getElementById('recordingPlayerTitle');
+    if (!titleEl) return;
+    if (_playerQueue.length > 0 && _playerCurrentIndex >= 0 && _playerCurrentIndex < _playerQueue.length) {
+        var entry = _playerQueue[_playerCurrentIndex];
+        var total = _playerQueue.length;
+        titleEl.textContent = total > 1 ? '(' + (_playerCurrentIndex + 1) + '/' + total + ') ' + entry.name : entry.name;
+    } else {
+        titleEl.textContent = '未知曲目';
+    }
+    var timeEl = document.getElementById('recordingPlayerTime');
+    if (timeEl) timeEl.textContent = '0:00 / 0:00';
+}
+
+// 更新进度和时间显示
+function _updatePlayerBarDisplay() {
+    var audio = document.getElementById('cachePlayer');
+    var timeEl = document.getElementById('recordingPlayerTime');
+    var fillEl = document.getElementById('recordingPlayerProgressFill');
+    if (!audio || !timeEl || !fillEl) return;
+    if (audio.duration && audio.duration > 0) {
+        fillEl.style.width = (audio.currentTime / audio.duration * 100) + '%';
+        timeEl.textContent = _fmtTime(audio.currentTime) + ' / ' + _fmtTime(audio.duration);
+    }
+    _updatePlayerBarPlayBtn();
+}
+
+function _fmtTime(s) {
+    if (!s || isNaN(s)) return '0:00';
+    var m = Math.floor(s / 60);
+    var sec = Math.floor(s % 60);
+    return m + ':' + String(sec).padStart(2, '0');
+}
+
+// 播放结束处理
+function _onPlayerBarEnded() {
+    if (!_playerBarVisible) return;
+    if (_playerLoopMode === 1) {
+        var audio = document.getElementById('cachePlayer');
+        if (audio) { audio.currentTime = 0; audio.play().catch(function(){}); }
+    } else if (_playerLoopMode === 2) {
+        if (_playerQueue.length <= 1) {
+            var audio = document.getElementById('cachePlayer');
+            if (audio) { audio.currentTime = 0; audio.play().catch(function(){}); }
+        } else {
+            _playerCurrentIndex = (_playerCurrentIndex + 1) % _playerQueue.length;
+            _playerPlayIndex();
+        }
+    } else {
+        _updatePlayerBarPlayBtn();
+        _dlActive = null;
+        refreshRecordings();
+    }
+}
+
+// 显示/隐藏迷你播放栏
+function _renderPlayerBar(queueEntry) {
+    var bar = document.getElementById('recordingPlayerBar');
+    if (!bar) return;
+
+    if (queueEntry === null || queueEntry === undefined) {
+        bar.style.display = 'none';
+        _playerBarVisible = false;
+        _playerQueue = [];
+        _playerCurrentIndex = -1;
+        var audio = document.getElementById('cachePlayer');
+        if (audio) {
+            if (_playerBarTimeHandler) audio.removeEventListener('timeupdate', _playerBarTimeHandler);
+            if (_playerBarEndedHandler) audio.removeEventListener('ended', _playerBarEndedHandler);
+        }
+        _playerBarTimeHandler = null;
+        _playerBarEndedHandler = null;
+        _muteCacheGain();
+        return;
+    }
+
+    bar.style.display = 'block';
+    _playerBarVisible = true;
+
+    // 绑定事件
+    var audio = document.getElementById('cachePlayer');
+    if (audio) {
+        if (_playerBarTimeHandler) audio.removeEventListener('timeupdate', _playerBarTimeHandler);
+        if (_playerBarEndedHandler) audio.removeEventListener('ended', _playerBarEndedHandler);
+        _playerBarTimeHandler = _updatePlayerBarDisplay;
+        _playerBarEndedHandler = _onPlayerBarEnded;
+        audio.addEventListener('timeupdate', _playerBarTimeHandler);
+        audio.addEventListener('ended', _playerBarEndedHandler);
+        audio.dataset._playerBarActive = '1';
+    }
+
+    _updatePlayerBarInfo();
+    _updatePlayerBarPlayBtn();
+}
+
+// 进度条点击跳转
+function _initPlayerBarSeek() {
+    var progressBar = document.getElementById('recordingPlayerProgress');
+    if (!progressBar || progressBar._seekInited) return;
+    progressBar._seekInited = true;
+    progressBar.addEventListener('click', function(e) {
+        var audio = document.getElementById('cachePlayer');
+        if (!audio || !audio.duration || audio.duration <= 0) return;
+        var rect = progressBar.getBoundingClientRect();
+        var pct = (e.clientX - rect.left) / rect.width;
+        audio.currentTime = pct * audio.duration;
+    });
+}
+
+// ============ 批量播放（集成迷你播放栏）============
+
+async function _batchPlaySelected() {
+    var _t = window.t || function(k) { return k; };
+    if (_selectedIds.size === 0) return;
+    var ids = Array.from(_selectedIds);
+
+    var entries = [];
+    for (var ci = 0; ci < ids.length; ci++) {
+        var cacheId = ids[ci];
+        var entry = await _getCacheEntryByCacheId(cacheId);
+        if (!entry) continue;
+        entries.push(entry);
+    }
+
+    if (entries.length === 0) {
+        showToast('没有可播放的文件');
+        return;
+    }
+
+    _playerQueue = entries;
+    _playerCurrentIndex = 0;
+
+    // 停止当前播放（含 HLS 清理）
+    var audio = document.getElementById('cachePlayer');
+    if (audio) {
+        if (audio._hls) {
+            audio._hls.destroy();
+            audio._hls = null;
+        }
+        if (audio._playerBarBlobUrl) {
+            URL.revokeObjectURL(audio._playerBarBlobUrl);
+            audio._playerBarBlobUrl = null;
+        }
+        if (audio._playerBarM3u8Url) {
+            URL.revokeObjectURL(audio._playerBarM3u8Url);
+            audio._playerBarM3u8Url = null;
+        }
+        if (audio._playerBarSegmentUrls) {
+            audio._playerBarSegmentUrls.forEach(function(u) { URL.revokeObjectURL(u); });
+            audio._playerBarSegmentUrls = null;
+        }
+        if (!audio.paused) audio.pause();
+        audio.src = '';
+    }
+
+    _renderPlayerBar(_playerQueue[0]);
+    _playerPlayIndex();
+    showToast('▶ 批量播放: 1/' + entries.length);
+}
+
+function _createZipBlob(files) {
+    // 构建 CRC32 表
+    var crcTable = [];
+    for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        crcTable[n] = c;
+    }
+
+    function _crc32(data) {
+        var crc = 0xFFFFFFFF;
+        var u8 = new Uint8Array(data);
+        for (var i = 0; i < u8.length; i++) {
+            crc = crcTable[(crc ^ u8[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function _putU16(view, off, val) {
+        view[off] = val & 0xFF;
+        view[off + 1] = (val >>> 8) & 0xFF;
+    }
+
+    function _putU32(view, off, val) {
+        view[off] = val & 0xFF;
+        view[off + 1] = (val >>> 8) & 0xFF;
+        view[off + 2] = (val >>> 16) & 0xFF;
+        view[off + 3] = (val >>> 24) & 0xFF;
+    }
+
+    // 计算总大小
+    var entries = [];
+    var totalSize = 0;
+    for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        var encoder = new TextEncoder();
+        var nameBytes = encoder.encode(f.name);
+        var size = f.data.byteLength;
+        var crc = _crc32(f.data);
+        var headerLen = 30 + nameBytes.length;
+        entries.push({ nameBytes: nameBytes, size: size, crc: crc, headerLen: headerLen });
+        totalSize += headerLen + size;
+    }
+
+    // 计算中央目录大小
+    var cdSize = 0;
+    var cdOffsets = [];
+    for (var i = 0; i < entries.length; i++) {
+        cdSize += 46 + entries[i].nameBytes.length;
+        cdOffsets.push(0);
+    }
+
+    var buf = new ArrayBuffer(totalSize + cdSize + 22);
+    var view = new Uint8Array(buf);
+    var off = 0;
+
+    // 写入本地文件头 + 数据
+    for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        cdOffsets[i] = off;
+        _putU32(view, off, 0x04034b50); off += 4;
+        _putU16(view, off, 20); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU32(view, off, e.crc); off += 4;
+        _putU32(view, off, e.size); off += 4;
+        _putU32(view, off, e.size); off += 4;
+        _putU16(view, off, e.nameBytes.length); off += 2;
+        _putU16(view, off, 0); off += 2;
+        view.set(e.nameBytes, off); off += e.nameBytes.length;
+        view.set(new Uint8Array(files[i].data), off);
+        off += e.size;
+    }
+
+    // 中央目录
+    var cdStart = off;
+    for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        _putU32(view, off, 0x02014b50); off += 4;
+        _putU16(view, off, 20); off += 2;
+        _putU16(view, off, 20); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU32(view, off, e.crc); off += 4;
+        _putU32(view, off, e.size); off += 4;
+        _putU32(view, off, e.size); off += 4;
+        _putU16(view, off, e.nameBytes.length); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU16(view, off, 0); off += 2;
+        _putU32(view, off, 0); off += 4;
+        _putU32(view, off, cdOffsets[i]); off += 4;
+        view.set(e.nameBytes, off); off += e.nameBytes.length;
+    }
+
+    // EOCD
+    _putU32(view, off, 0x06054b50); off += 4;
+    _putU16(view, off, 0); off += 2;
+    _putU16(view, off, 0); off += 2;
+    _putU16(view, off, entries.length); off += 2;
+    _putU16(view, off, entries.length); off += 2;
+    _putU32(view, off, cdSize); off += 4;
+    _putU32(view, off, cdStart); off += 4;
+    _putU16(view, off, 0); off += 2;
+
+    return buf;
 }
 
 // ============ 全局导出 ============
@@ -842,9 +1387,20 @@ window._toggleBatchSelect = _toggleBatchSelect;
 window._toggleSelectAll = _toggleSelectAll;
 window._selectByDate = _selectByDate;
 window._selectByStation = _selectByStation;
-window._batchDeleteSelected = _batchDeleteSelected;
+window._batchDeleteSelected = _confirmBatchDelete;
+window._confirmBatchDelete = _confirmBatchDelete;
 window._batchExportSelected = _batchExportSelected;
-window._shareDownload = _shareDownload;
-window._batchShareSelected = _batchShareSelected;
+window._clearBatchSelection = _clearBatchSelection;
+window._batchPlaySelected = _batchPlaySelected;
+window._playerPrev = _playerPrev;
+window._playerNext = _playerNext;
+window._playerTogglePlay = _playerTogglePlay;
+window._playerToggleMode = _playerToggleMode;
+window._renderPlayerBar = _renderPlayerBar;
 
-console.log('[recording-manager.js] 下载管理页已加载 v2.0');
+// 初始化事件监听
+_initPlayerBarEvents();
+_initPlayerBarSeek();
+_loadPlayerSpeed();
+
+console.log('[recording-manager.js] 下载管理页已加载 v2.1');

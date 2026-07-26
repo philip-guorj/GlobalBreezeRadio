@@ -100,6 +100,22 @@ def check_disk():
     return 0
 
 
+def auto_clean_logs():
+    """磁盘 > 75% 时自动清理 /var/log/ 下 7 天前的日志"""
+    disk_pct = check_disk()
+    if disk_pct < 75:
+        return False, ""
+    # 清理 7 天前的 .log 和 .gz 文件
+    ok, out = run_cmd(
+        ["find", "/var/log", "-type", "f",
+         "(", "-name", "*.log.*", "-o", "-name", "*.gz", ")",
+         "-mtime", "+7", "-delete", "-print"], 10)
+    deleted = out.strip().split("\n") if out.strip() else []
+    if deleted:
+        return True, f"清理了 {len(deleted)} 个旧日志文件"
+    return False, ""
+
+
 def check_memory():
     """返回内存使用率百分比"""
     ok, out = run_cmd(["free", "-m"], 5)
@@ -114,6 +130,172 @@ def check_memory():
                 except (IndexError, ValueError):
                     pass
     return 0
+
+
+# ============ 新增专项检测 ============
+
+def check_br_api_restarts():
+    """检测 br-api 过去 1 小时内重启次数，返回 (count, detail)"""
+    ok, out = run_cmd(
+        ["journalctl", "-u", "br-api", "--no-pager",
+         "--since", "1 hour ago", "--no-hostname"],
+        10)
+    if not ok:
+        return 0, "无法查询"
+    count = out.count("Started BreezeRadio API Server")
+    if count > 3:
+        return count, f"1h内重启{count}次 ⚠️"
+    return count, f"1h内重启{count}次"
+
+
+def check_ssl_expiry():
+    """检测 SSL 证书剩余天数，返回 (days_left, detail)"""
+    # 尝试多个可能的证书路径
+    cert_paths = [
+        "/etc/letsencrypt/live/www.breezeradio.com.cn/fullchain.pem",
+        "/etc/letsencrypt/live/breezeradio.com.cn/fullchain.pem",
+    ]
+    cert_path = None
+    for p in cert_paths:
+        if os.path.exists(p):
+            cert_path = p
+            break
+    if not cert_path:
+        return -1, "证书文件不存在"
+    ok, out = run_cmd(
+        ["openssl", "x509", "-in", cert_path,
+         "-noout", "-enddate"], 10)
+    if not ok:
+        return -1, "无法读取证书"
+    try:
+        date_str = out.split("=")[1].strip()
+        from datetime import datetime
+        expiry = datetime.strptime(date_str, "%b %d %H:%M:%S %Y %Z")
+        days_left = (expiry - datetime.utcnow()).days
+        if days_left < 7:
+            return days_left, f"证书{days_left}天后过期 ⚠️"
+        return days_left, f"证书{days_left}天后过期"
+    except Exception as e:
+        return -1, f"解析失败: {e}"
+
+
+def check_pg_connections():
+    """检测 PostgreSQL 活跃连接数，返回 (count, detail)"""
+    pg_pass = os.getenv("BR_DB_PASSWORD", "Br@dio2026!")
+    ok, out = run_cmd(
+        ["bash", "-c",
+         f"PGPASSWORD={pg_pass} psql -h 127.0.0.1 -U br_admin -d radiobreeze "
+         "-t -A -c \"SELECT count(*) FROM pg_stat_activity WHERE state='active'\""],
+        timeout=10)
+    if not ok:
+        return -1, "无法查询"
+    try:
+        count = int(out.strip())
+    except ValueError:
+        return -1, f"解析失败: {out[:30]}"
+    if count > 50:
+        return count, f"PG连接数{count} ⚠️"
+    return count, f"PG连接数{count}"
+
+
+def check_br_api_errors():
+    """统计过去 1 小时 br-api 错误日志数，返回 (count, detail)"""
+    ok, out = run_cmd(
+        ["journalctl", "-u", "br-api", "--no-pager",
+         "--since", "1 hour ago", "--no-hostname"], timeout=10)
+    if not ok:
+        return 0, ""
+    import re
+    errors = len(re.findall(r'(?i)(error|exception|traceback|fail)', out))
+    return errors, f"1h内{errors}条错误"
+
+
+def check_system_load():
+    """检测系统负载 (load average 1min)，返回 (load, detail)"""
+    ok, out = run_cmd(["cat", "/proc/loadavg"], 5)
+    if not ok:
+        return -1, "无法读取"
+    try:
+        load_1min = float(out.split()[0])
+        # 获取 CPU 核心数
+        ok2, cpu_count = run_cmd(["nproc"], 3)
+        cores = int(cpu_count) if ok2 and cpu_count.isdigit() else 1
+        ratio = load_1min / cores
+        if ratio > 2.0:
+            return load_1min, f"负载{load_1min:.1f}(CPU{cores}核, 比率{ratio:.1f}) ⚠️"
+        return load_1min, f"负载{load_1min:.1f}(CPU{cores}核)"
+    except Exception as e:
+        return -1, f"解析失败: {e}"
+
+
+def check_port_listening(port):
+    """检测指定端口是否在监听，返回 (ok, detail)"""
+    ok, out = run_cmd(["ss", "-tlnp"], 5)
+    if f":{port} " in out or f":{port}\t" in out:
+        return True, f"端口{port}监听中"
+    return False, f"端口{port}未监听"
+
+
+def check_key_ports():
+    """检测关键端口，返回 (failed_list, detail)"""
+    ports = [80, 443, 3000, 8100, 8200]
+    failed = []
+    for p in ports:
+        ok, _ = check_port_listening(p)
+        if not ok:
+            failed.append(p)
+    if failed:
+        return failed, f"端口异常: {','.join(map(str, failed))}"
+    return [], "全部正常"
+
+
+def check_nginx_log_size():
+    """检测 Nginx 日志文件大小，返回 (size_mb, detail)"""
+    log_files = [
+        "/var/log/nginx/access.log",
+        "/var/log/nginx/error.log",
+    ]
+    total_mb = 0
+    for lf in log_files:
+        if os.path.exists(lf):
+            try:
+                total_mb += os.path.getsize(lf) / (1024 * 1024)
+            except Exception:
+                pass
+    if total_mb > 500:
+        return round(total_mb, 1), f"日志{total_mb:.0f}MB ⚠️"
+    return round(total_mb, 1), f"日志{total_mb:.0f}MB"
+
+
+def check_cron_tasks():
+    """检测关键 crontab 任务是否存在，返回 (missing, detail)"""
+    expected_tasks = [
+        "hourly_health",
+        "backup",
+    ]
+    ok, out = run_cmd(["crontab", "-l"], 5)
+    if not ok or not out.strip():
+        return ["所有cron"], "crontab 为空或不可读"
+    missing = []
+    for task in expected_tasks:
+        if task.lower() not in out.lower():
+            missing.append(task)
+    if missing:
+        return missing, f"缺失任务: {', '.join(missing)}"
+    return [], "全部存在"
+
+
+def check_pg_service_status():
+    """检测 PostgreSQL systemd 服务状态，返回 (ok, detail)"""
+    ok, out = run_cmd(["sudo", "systemctl", "is-active", "postgresql"], 5)
+    if ok and "active" in out:
+        return True, "PostgreSQL服务active"
+    # 尝试其他可能的服务名
+    for svc in ["postgresql.service", "postgresql-14", "postgresql-15"]:
+        ok2, _ = run_cmd(["sudo", "systemctl", "is-active", svc], 5)
+        if ok2 and "active" in _:
+            return True, f"PostgreSQL({svc})服务active"
+    return False, "PostgreSQL服务异常"
 
 
 # ============ 专项检测 ============
@@ -647,10 +829,64 @@ def main():
     # 磁盘 & 内存
     disk_pct = check_disk()
     mem_pct = check_memory()
-    disk_warn = disk_pct >= 90
+    disk_warn = disk_pct >= 80
     mem_warn = mem_pct >= 90
     print(f"  {'⚠️' if disk_warn else '✅'} 磁盘: {disk_pct}%")
     print(f"  {'⚠️' if mem_warn else '✅'} 内存: {mem_pct}%")
+
+    # 磁盘自动清理
+    cleaned, clean_msg = auto_clean_logs()
+    if cleaned:
+        print(f"  🧹 {clean_msg}")
+
+    # br-api 重启频率
+    restart_count, restart_detail = check_br_api_restarts()
+    restart_warn = restart_count > 3
+    print(f"  {'⚠️' if restart_warn else '✅'} br-api重启: {restart_detail}")
+
+    # SSL 证书
+    ssl_days, ssl_msg = check_ssl_expiry()
+    ssl_warn = ssl_days >= 0 and ssl_days < 7
+    print(f"  {'⚠️' if ssl_warn else '✅'} SSL: {ssl_msg}")
+
+    # PG 连接数
+    pg_conn, pg_msg = check_pg_connections()
+    pg_warn = pg_conn > 50
+    print(f"  {'⚠️' if pg_warn else '✅'} PG: {pg_msg}")
+
+    # br-api 错误统计
+    api_errors, api_err_msg = check_br_api_errors()
+    print(f"  {'⚠️' if api_errors > 10 else '✅'} br-api错误: {api_err_msg}")
+
+    # 系统负载
+    load_avg, load_detail = check_system_load()
+    if load_avg > 0:
+        print(f"  ℹ️ 系统: {load_detail}")
+
+    # 关键端口
+    failed_ports, port_detail = check_key_ports()
+    if failed_ports:
+        print(f"  ⚠️ 端口异常: {port_detail}")
+    else:
+        print(f"  ✅ 端口: {port_detail}")
+
+    # Nginx 日志大小
+    log_size, nginx_log_detail = check_nginx_log_size()
+    print(f"  ℹ️ 日志: {nginx_log_detail}")
+
+    # Crontab 任务
+    missing_cron, cron_detail = check_cron_tasks()
+    if missing_cron:
+        print(f"  ⚠️ Crontab: {cron_detail}")
+    else:
+        print(f"  ✅ Crontab: {cron_detail}")
+
+    # PostgreSQL 服务状态
+    pg_svc_ok, pg_svc_detail = check_pg_service_status()
+    if not pg_svc_ok:
+        print(f"  ❌ PostgreSQL: {pg_svc_detail}")
+    else:
+        print(f"  ✅ PostgreSQL: {pg_svc_detail}")
 
     # ====== 2. 用户访问统计 ======
     unique_ips, total_reqs, total_dur = parse_hourly_log(NGINX_LOG)
@@ -683,12 +919,25 @@ def main():
         warn_items.append(f"Render {r_st}")
     if not ai_ok:
         warn_items.append(f"AI {ai_st}")
+    if restart_warn:
+        warn_items.append(f"br-api {restart_detail}")
+    if ssl_warn:
+        warn_items.append(ssl_msg)
+    if pg_warn:
+        warn_items.append(pg_msg)
+    if failed_ports:
+        warn_items.append(f"端口异常: {port_detail}")
+    if missing_cron:
+        warn_items.append(f"Crontab: {cron_detail}")
+    if not pg_svc_ok:
+        warn_items.append(f"PostgreSQL: {pg_svc_detail}")
 
     # ====== 4. 自动修复 ======
     fixed_items = []
     # 修复映射：检测项名 → systemd 服务名
     repair_map = {
         "br-api (8100)":    "br-api",
+        "br-auth (8200)":   "br-auth",
         "Nginx (443)":      "nginx",
         "本地代理 (3000)":   "br-dev-server",
         "代理转发功能":      "br-dev-server",
@@ -745,10 +994,20 @@ def main():
         lines.append(f"  {icon} {n}: {s}")
     lines.append(f"  {'✅' if not disk_warn else '⚠️'} 磁盘: {disk_pct}%")
     lines.append(f"  {'✅' if not mem_warn else '⚠️'} 内存: {mem_pct}%")
+    lines.append(f"  {'✅' if not restart_warn else '⚠️'} br-api重启: {restart_detail}")
+    lines.append(f"  {'✅' if not ssl_warn else '⚠️'} SSL: {ssl_msg}")
+    lines.append(f"  {'✅' if not pg_warn else '⚠️'} PG: {pg_msg}")
+    if load_avg > 0:
+        lines.append(f"  ℹ️ 系统: {load_detail}")
+    lines.append(f"  {'✅' if not failed_ports else '⚠️'} 端口: {port_detail}")
+    lines.append(f"  ℹ️ 日志: {nginx_log_detail}")
+    lines.append(f"  {'✅' if not missing_cron else '⚠️'} Crontab: {cron_detail}")
+    lines.append(f"  {'✅' if pg_svc_ok else '❌'} PostgreSQL服务: {pg_svc_detail}")
     lines.append("")
     lines.append(f"── 过去1小时访问 ──")
     lines.append(f"  独立 IP: {unique_ips}")
     lines.append(f"  总请求:  {total_reqs}")
+    lines.append(f"  br-api错误: {api_errors}条")
     if dur_min > 0:
         lines.append(f"  收听时长: {dur_min} 分钟")
     lines.append("")
@@ -803,9 +1062,9 @@ def main():
             state["last_status"] = "ok"
 
     else:
-        # 一切正常 → 每 6 小时发一次汇总邮件
-        if time_since_last_ok > 21600 or last_ok_send == 0:
-            subject = f"🟢 BR系统一切正常 - {hour_str}"
+        # 一切正常 → 仅每天 05:00 发汇总邮件
+        if now_bj.hour == 5 and (time_since_last_ok > 72000 or last_ok_send == 0):
+            subject = f"🟢 BR系统每日汇总 - {now_bj.strftime('%Y-%m-%d')}"
             should_send = True
             state["last_ok_send_time"] = now
         state["last_status"] = "ok"

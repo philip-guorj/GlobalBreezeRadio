@@ -10,10 +10,19 @@ import java.util.List;
 import java.util.ArrayList;
 import android.graphics.Rect;
 import android.view.View;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import android.content.ContentResolver;
+import android.widget.Toast;
+import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "RadioApp";
     private static WebView mainWebView = null;
+    public static MainActivity instance = null;
+    private static byte[] pendingSaveBytes = null;
+    private static String pendingSaveName = null;
+    private ActivityResultLauncher<String> createDocumentLauncher;
 
     // ============ 拦截系统返回键 ============
     // 配合系统手势排除：排除区域内边缘滑动→JS 触摸处理；区域外/硬件返回键→这里处理
@@ -61,13 +70,55 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        
+        instance = this;
+
+        // 注册文件保存位置选择器（Storage Access Framework）
+        createDocumentLauncher = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("*/*"),
+            uri -> {
+                if (uri != null && pendingSaveBytes != null) {
+                    try {
+                        ContentResolver cr = getContentResolver();
+                        try (OutputStream os = cr.openOutputStream(uri)) {
+                            if (os != null) {
+                                os.write(pendingSaveBytes);
+                                os.flush();
+                            }
+                        }
+                        final String name = pendingSaveName != null ? pendingSaveName : "文件";
+                        runOnUiThread(() ->
+                            Toast.makeText(this, "✅ " + name + " 已保存", Toast.LENGTH_SHORT).show()
+                        );
+                    } catch (Exception e) {
+                        Log.e(TAG, "保存文件失败: " + e.getMessage());
+                        runOnUiThread(() ->
+                            Toast.makeText(this, "❌ 保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show()
+                        );
+                    }
+                    pendingSaveBytes = null;
+                    pendingSaveName = null;
+                }
+            }
+        );
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
             WebView.setWebContentsDebuggingEnabled(true);
             Log.d(TAG, "✅ WebView 调试已启用");
         }
-        
+
         Log.d(TAG, "onCreate: Activity 创建");
+    }
+
+    /** 从 JS 层调用：弹出系统文件选择器让用户选择保存位置 */
+    public static void saveFileWithChooser(String filename, byte[] data) {
+        pendingSaveBytes = data;
+        pendingSaveName = filename;
+        if (instance != null && instance.createDocumentLauncher != null) {
+            String safeName = filename != null ? filename.replaceAll("[/\\\\:*?\"<>|]", "_") : "download";
+            instance.runOnUiThread(() ->
+                instance.createDocumentLauncher.launch(safeName)
+            );
+        }
     }
 
     @Override

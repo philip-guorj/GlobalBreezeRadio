@@ -159,32 +159,37 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         var isReligious = /religi|gospel|sermon|christian|worship|bible|praise|church/i.test(text);
         var isEducational = /educat|learn|lecture|university|talk|documentary|science|history|culture|arts/i.test(text);
         // 时段规则
-        if (isNews && seg === 0) return '🗞️ 晨间新闻';
-        if (isNews && seg === 1) return '📰 午间新闻';
-        if (isNews && seg === 2) return '🌆 晚间新闻';
-        if (isNews) return '📻 新闻台';
-        if (isMusic && seg === 0) return '☕ 早间音乐';
-        if (isMusic && seg === 2) return '🎵 晚间音乐';
-        if (isMusic && seg === 3) return '🌙 深夜音乐';
-        if (isMusic) return '🎶 音乐台';
-        if (isSport) return '⚽ 体育台';
-        if (isReligious && seg === 0) return '⛪ 早间宗教';
-        if (isReligious) return '✝️ 宗教台';
-        if (isEducational && seg === 0) return '🎓 早间教育';
-        if (isEducational) return '📖 教育台';
+        if (isNews && seg === 0) return '🗞️ ' + (window.t('epgMorningNews') || '晨间新闻');
+        if (isNews && seg === 1) return '📰 ' + (window.t('epgNoonNews') || '午间新闻');
+        if (isNews && seg === 2) return '🌆 ' + (window.t('epgEveningNews') || '晚间新闻');
+        if (isNews) return '📻 ' + (window.t('epgNewsStation') || '新闻台');
+        if (isMusic && seg === 0) return '☕ ' + (window.t('epgMorningMusic') || '早间音乐');
+        if (isMusic && seg === 2) return '🎵 ' + (window.t('epgEveningMusic') || '晚间音乐');
+        if (isMusic && seg === 3) return '🌙 ' + (window.t('epgNightMusic') || '深夜音乐');
+        if (isMusic) return '🎶 ' + (window.t('epgMusicStation') || '音乐台');
+        if (isSport) return '⚽ ' + (window.t('epgSportsStation') || '体育台');
+        if (isReligious && seg === 0) return '⛪ ' + (window.t('epgMorningReligious') || '早间宗教');
+        if (isReligious) return '✝️ ' + (window.t('epgReligiousStation') || '宗教台');
+        if (isEducational && seg === 0) return '🎓 ' + (window.t('epgMorningEducation') || '早间教育');
+        if (isEducational) return '📖 ' + (window.t('epgEducationStation') || '教育台');
         // 中国台特殊推断
         if (cc === 'CN') {
-            if (/交通|traffic/i.test(text)) return '🚗 交通台';
-            if (/音乐|music|fm/i.test(text)) return '🎵 音乐台';
-            if (/新闻|news/i.test(text)) return '📰 新闻台';
-            if (/经济|business|finance/i.test(text)) return '💰 财经台';
-            if (/体育|sport/i.test(text)) return '⚽ 体育台';
-            if (/文艺|文化|art|culture/i.test(text)) return '🎭 文艺台';
-            if (/都市|城市|city/i.test(text)) return '🏙️ 综合台';
+            if (/交通|traffic/i.test(text)) return '🚗 ' + (window.t('epgTrafficStation') || '交通台');
+            if (/音乐|music|fm/i.test(text)) return '🎵 ' + (window.t('epgMusicStation') || '音乐台');
+            if (/新闻|news/i.test(text)) return '📰 ' + (window.t('epgNewsStation') || '新闻台');
+            if (/经济|business|finance/i.test(text)) return '💰 ' + (window.t('epgFinanceStation') || '财经台');
+            if (/体育|sport/i.test(text)) return '⚽ ' + (window.t('epgSportsStation') || '体育台');
+            if (/文艺|文化|art|culture/i.test(text)) return '🎭 ' + (window.t('epgCultureStation') || '文艺台');
+            if (/都市|城市|city/i.test(text)) return '🏙️ ' + (window.t('epgGeneralStation') || '综合台');
         }
         // 兜底：按时段返回通用标签
-        var generic = ['☕ 上午节目','🌤️ 下午节目','🌆 晚间节目','🌙 深夜节目'];
-        return generic[seg] || '📻 电台';
+        var generic = [
+            '☕ ' + (window.t('epgMorningProgram') || '上午节目'),
+            '🌤️ ' + (window.t('epgAfternoonProgram') || '下午节目'),
+            '🌆 ' + (window.t('epgEveningProgram') || '晚间节目'),
+            '🌙 ' + (window.t('epgNightProgram') || '深夜节目')
+        ];
+        return generic[seg] || '📻 ' + (window.t('epgRadioStation') || '电台');
     }
     window.getContentTag = _getContentTag;
 
@@ -1213,6 +1218,10 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
         if (audio._hls) { try { audio._hls.stopLoad(); audio._hls.detachMedia(); audio._hls.destroy(); } catch(e) {} audio._hls = null; }
 
+        // 停止下载管理器中的缓存播放
+        var _cachePlayer = document.getElementById('cachePlayer');
+        if (_cachePlayer) { _cachePlayer.pause(); _cachePlayer.src = ''; _cachePlayer._currentBlobUrl = ''; }
+
         // 先同步高亮到新电台（在 pause 之前），避免 audio.onpause 擦除后出现无高亮窗口
         currentStationIndex = index;
         playbackStartTime = Date.now();
@@ -1821,11 +1830,6 @@ window.sppMiniToggleFav = function() {
             if (icon) icon.textContent = '⏹';
             if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppStopDownload') : '停止下载'); 
         }
-        else if (isCached) { 
-            btn.classList.remove('recording'); 
-            if (icon) icon.textContent = '📦';
-            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppCached') : '已缓存'); 
-        }
         else { 
             btn.classList.remove('recording'); 
             if (icon) icon.textContent = '📥';
@@ -1869,8 +1873,8 @@ window.sppMiniToggleFav = function() {
                 return;
             }
             
-            // 开始下载 - 显示时长选择器
-            window.showCachePicker(e, _sppState.index, false);
+            // 开始下载 - 显示时长选择器（skipCachedCheck=true 不弹出菜单）
+            window.showCachePicker(e, _sppState.index, false, true);
         });
 
         // 同步播放图标状态 → 更新浮动页播放按钮 / 均衡器
@@ -3927,8 +3931,9 @@ window.sppMiniToggleFav = function() {
             html += '<div class="playlist-hero-header">';
             html += '<span class="playlist-hero-icon">' + (activePlaylist ? activePlaylist.label.split(' ')[0] : '') + '</span>';
             html += '<div class="playlist-hero-info">';
-            html += '<h3 class="playlist-hero-title">' + (activePlaylist ? activePlaylist.label.replace(/^[^\s]+\s/, '') : '') + '</h3>';
-            html += '<p class="playlist-hero-desc">' + (activePlaylist ? activePlaylist.description : '') + '</p>';
+            var _plTitle = typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey) : (activePlaylist ? (window.currentLanguage !== 'chinese' && activePlaylist.label_en ? activePlaylist.label_en : activePlaylist.label).replace(/^[^\s]+\s/, '') : '');
+            html += '<h3 class="playlist-hero-title">' + _plTitle + '</h3>';
+            html += '<p class="playlist-hero-desc">' + (typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey + 'Desc') : (activePlaylist ? activePlaylist.description : '')) + '</p>';
             html += '</div></div>';
             html += '<div class="playlist-hero-grid">';
             if (activePlaylist && activePlaylist.stations) {
@@ -4674,8 +4679,9 @@ window.sppMiniToggleFav = function() {
             html += '<div class="playlist-hero-header">';
             html += '<span class="playlist-hero-icon">' + (activePlaylist ? activePlaylist.label.split(' ')[0] : '') + '</span>';
             html += '<div class="playlist-hero-info">';
-            html += '<h3 class="playlist-hero-title">' + (activePlaylist ? activePlaylist.label.replace(/^[^\s]+\s/, '') : '') + '</h3>';
-            html += '<p class="playlist-hero-desc">' + (activePlaylist ? activePlaylist.description : '') + '</p>';
+            var _plTitle2 = typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey) : (activePlaylist ? (window.currentLanguage !== 'chinese' && activePlaylist.label_en ? activePlaylist.label_en : activePlaylist.label).replace(/^[^\s]+\s/, '') : '');
+            html += '<h3 class="playlist-hero-title">' + _plTitle2 + '</h3>';
+            html += '<p class="playlist-hero-desc">' + (typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey + 'Desc') : (activePlaylist ? activePlaylist.description : '')) + '</p>';
             html += '</div></div>';
             html += '<div class="playlist-hero-grid">';
             if (activePlaylist && activePlaylist.stations) {
@@ -4763,7 +4769,7 @@ window.sppMiniToggleFav = function() {
         var panel = document.createElement('div');
         panel.style.cssText = 'background:#fff;border-radius:16px;padding:20px;max-width:90vw;max-height:80vh;overflow-y:auto;width:400px;';
         var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">';
-        html += '<h3 style="margin:0;font-size:18px;">🎵 全部场景歌单</h3>';
+        html += '<h3 style="margin:0;font-size:18px;">' + (typeof window.t === 'function' ? window.t('allScenePlaylists') : '🎵 全部场景歌单') + '</h3>';
         html += '<button type="button" onclick="this.closest(\'.all-playlists-overlay\').remove()" style="border:none;background:none;font-size:24px;cursor:pointer;">✕</button>';
         html += '</div>';
         playlistsData.playlists.forEach(function(pl) {

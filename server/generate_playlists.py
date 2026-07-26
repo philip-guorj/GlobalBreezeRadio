@@ -108,6 +108,16 @@ SCENES = [
     }),
 ]
 
+LABELS_EN = {
+    'morning': '🌅 Morning Wake-up',
+    'afternoon': '🌤 Afternoon Time',
+    'evening': '🌆 Evening Stroll',
+    'night': '🌙 Night Listening',
+    'weekend_morning': '☕ Weekend Morning',
+    'weekend_afternoon': '🎉 Weekend Relax',
+}
+
+
 LIMIT = 50
 FETCH_MULTIPLIER = 8  # 拉取 400 候选，给语言多样性留空间
 
@@ -276,6 +286,7 @@ def main():
             playlists.append({
                 'key': key,
                 'label': label,
+                'label_en': LABELS_EN.get(key, label),
                 'slot': slot_desc,
                 'description': config['description'],
                 'count': len(stations_out),
