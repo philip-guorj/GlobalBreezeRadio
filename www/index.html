@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="5.4.4">
-    <meta name="app-version-code" content="618">
+    <meta name="version" content="5.6.4">
+    <meta name="app-version-code" content="625">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -104,33 +104,32 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=5.4.3"></script>
-    <script defer src="stations_top.js?v=5.4.3"></script>
-    <script defer src="proxy-config.js?v=5.4.3"></script>
-    <script defer src="stream-router.js?v=5.4.3"></script>
-    <script defer src="event-bus.js?v=5.4.3"></script>
-    <script defer src="server-status.js?v=5.4.3"></script>
-    <script defer src="i18n-manager.js?v=5.4.3"></script>
-    <script defer src="api-manager.js?v=5.4.3"></script>
-    <script defer src="audio-context.js?v=5.4.3"></script>
-    <script defer src="visualization.js?v=5.4.3"></script>
-    <script defer src="volume-stabilizer.js?v=5.4.3"></script>
-    <script defer src="station-hls.js?v=5.4.3"></script>
-    <script defer src="station-manager.js?v=5.4.3"></script>
-    <script defer src="station-renderer.js?v=5.4.3"></script>
-    <script defer src="station-search.js?v=5.4.3"></script>
-    <script defer src="station-favorites.js?v=5.4.3"></script>
-    <script defer src="cache-system.js?v=5.4.3"></script>
-    <script defer src="ui-manager.js?v=5.4.3"></script>
-    <script defer src="settings.js?v=5.4.3"></script>
-    <script defer src="user-auth.js?v=5.4.3"></script>
-    <script defer src="gesture-handler.js?v=5.4.3"></script>
-    <script defer src="page-router.js?v=5.4.3"></script>
-    <script defer src="recording-manager.js?v=5.4.3"></script>
-    <script defer src="epg-now.js?v=5.4.3"></script>
-    <script defer src="export-data.js?v=5.4.3"></script>
-    <script defer src="playlists_data.js?v=5.4.3"></script>
-    <script defer src="station-manager.js?v=5.4.3"></script>
+    <script defer src="stations_data.js?v=5.6.4"></script>
+    <script defer src="stations_top.js?v=5.6.4"></script>
+    <script defer src="proxy-config.js?v=5.6.4"></script>
+    <script defer src="stream-router.js?v=5.6.4"></script>
+    <script defer src="event-bus.js?v=5.6.4"></script>
+    <script defer src="server-status.js?v=5.6.4"></script>
+    <script defer src="i18n-manager.js?v=5.6.4"></script>
+    <script defer src="api-manager.js?v=5.6.4"></script>
+    <script defer src="audio-context.js?v=5.6.4"></script>
+    <script defer src="visualization.js?v=5.6.4"></script>
+    <script defer src="volume-stabilizer.js?v=5.6.4"></script>
+    <script defer src="station-hls.js?v=5.6.4"></script>
+    <script defer src="station-manager.js?v=5.6.4"></script>
+    <script defer src="station-renderer.js?v=5.6.4"></script>
+    <script defer src="station-search.js?v=5.6.4"></script>
+    <script defer src="station-favorites.js?v=5.6.4"></script>
+    <script defer src="cache-system.js?v=5.6.4"></script>
+    <script defer src="ui-manager.js?v=5.6.4"></script>
+    <script defer src="settings.js?v=5.6.4"></script>
+    <script defer src="user-auth.js?v=5.6.4"></script>
+    <script defer src="gesture-handler.js?v=5.6.4"></script>
+    <script defer src="page-router.js?v=5.6.4"></script>
+    <script defer src="recording-manager.js?v=5.6.4"></script>
+    <script defer src="epg-now.js?v=5.6.4"></script>
+    <script defer src="export-data.js?v=5.6.4"></script>
+    <script defer src="playlists_data.js?v=5.6.4"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -173,7 +172,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=5.4.3">
+    <link rel="stylesheet" href="styles.css?v=5.6.4">
 </head>
 <body>
 
@@ -265,37 +264,13 @@
                     <h2 id="recordingPageTitle">下载管理</h2>
                     <span class="recording-count" id="recordingCount">0 个文件</span>
                 </div>
+                <!-- 统一工具栏（放在标题下方） -->
+                <div id="recordingToolbar" class="recording-toolbar" style="display:none;"></div>
                 <div class="recording-list" id="recordingList">
                     <!-- 录音文件列表将动态注入 -->
                 </div>
                 <div class="recording-empty" id="recordingEmpty" style="display:none;">
                     <p id="recordingEmptyText">暂无下载文件</p>
-                </div>
-            </div>
-            <!-- 迷你播放控制栏 -->
-            <div class="recording-player-bar" id="recordingPlayerBar" style="display:none;">
-                <div class="recording-player-bar-progress" id="recordingPlayerProgress">
-                    <div class="recording-player-bar-progress-fill" id="recordingPlayerProgressFill"></div>
-                </div>
-                <div class="recording-player-bar-main">
-                    <div class="recording-player-bar-info">
-                        <div class="recording-player-bar-title" id="recordingPlayerTitle">未知曲目</div>
-                        <div class="recording-player-bar-time" id="recordingPlayerTime">0:00 / 0:00</div>
-                    </div>
-                    <div class="recording-player-bar-controls">
-                        <button class="recording-player-bar-btn" id="recordingPlayerPrev" onclick="window.dispatchEvent(new CustomEvent('player-prev'))" title="上一首" data-icon="prev">⏮</button>
-                        <button class="recording-player-bar-btn recording-player-bar-btn--play" id="recordingPlayerPlayBtn" onclick="window.dispatchEvent(new CustomEvent('player-toggle'))" title="播放/暂停" data-icon="play">▶️</button>
-                        <button class="recording-player-bar-btn" id="recordingPlayerNext" onclick="window.dispatchEvent(new CustomEvent('player-next'))" title="下一首" data-icon="next">⏭</button>
-                    </div>
-                    <div class="recording-player-bar-speed" id="recordingPlayerSpeed">
-                        <input type="range" class="recording-player-speed-slider" id="recordingPlayerSpeedSlider"
-                            min="0.7" max="1.3" step="0.05" value="1.0"
-                            oninput="window.dispatchEvent(new CustomEvent('player-speed-change', {detail: {value: parseFloat(this.value)}}))">
-                        <label class="recording-player-speed-label" id="recordingPlayerSpeedLabel">1.0x</label>
-                    </div>
-                    <div class="recording-player-bar-modes">
-                        <button class="recording-player-bar-btn recording-player-mode-btn" id="recordingPlayerModeBtn" onclick="window.dispatchEvent(new CustomEvent('player-toggle-mode'))" title="循环模式：不循环" data-mode="0">➡</button>
-                    </div>
                 </div>
             </div>
         </div>
@@ -393,7 +368,7 @@
                 <div class="mine-card" onclick="if(window.openAboutPanel)window.openAboutPanel()" style="cursor:pointer;">
                     <div class="mine-card-title" id="mineAboutTitle">ℹ️ 关于</div>
                     <div class="mine-card-body">
-                        <div class="mine-about" id="mineAboutVersion">寰宇听风 v5.4.4</div>
+                        <div class="mine-about" id="mineAboutVersion">寰宇听风 v5.6.4</div>
                         <div class="mine-about-email" id="mineAboutEmail" style="font-size:12px;color:var(--gray-500);margin-top:4px;"></div>
                     </div>
                 </div>
@@ -1030,7 +1005,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260727k', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260727f', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })

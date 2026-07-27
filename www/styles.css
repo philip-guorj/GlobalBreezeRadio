@@ -5291,3 +5291,269 @@
         html.br-light-mode .spp-mini-text {
             color: var(--gray-700);
         }
+
+        /* ============ 录音统一工具栏 ============ */
+        .recording-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: var(--card-bg);
+            border-radius: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            border: 1px solid var(--gray-200);
+        }
+        .recording-toolbar-inner {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+        .recording-toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--gray-100);
+            border-radius: 8px;
+            padding: 2px 6px;
+        }
+        .recording-toolbar-speed-btn {
+            background: transparent;
+            border: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--gray-600);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            transition: background 0.15s;
+        }
+        .recording-toolbar-speed-btn:hover {
+            background: var(--gray-200);
+        }
+        .recording-toolbar-speed-btn:active {
+            background: var(--gray-300);
+        }
+        .recording-toolbar-speed-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--gray-700);
+            min-width: 38px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+        .recording-toolbar-sep {
+            width: 1px;
+            height: 20px;
+            background: var(--gray-300);
+            flex-shrink: 0;
+        }
+        .recording-toolbar-btn {
+            background: var(--gray-100);
+            border: 1px solid var(--gray-300);
+            border-radius: 8px;
+            padding: 4px 12px;
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--gray-600);
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+            line-height: 1.4;
+        }
+        .recording-toolbar-btn:hover {
+            background: var(--gray-200);
+            color: var(--gray-700);
+        }
+        .recording-toolbar-btn:active {
+            transform: scale(0.95);
+        }
+        .recording-toolbar-btn--active {
+            background: rgba(75,127,179,0.12);
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .recording-toolbar-btn--active:hover {
+            background: rgba(75,127,179,0.2);
+        }
+        .recording-toolbar-loop-btn {
+            font-size: 15px;
+            padding: 4px 10px;
+        }
+
+        /* ============ 录音内联播放控件（列表项内） ============ */
+        .recording-inline {
+            padding: 8px 12px 6px;
+            border-top: 1px solid var(--gray-300);
+            margin-top: 6px;
+        }
+        .recording-inline-progress {
+            height: 4px;
+            background: var(--gray-300);
+            border-radius: 2px;
+            position: relative;
+            cursor: pointer;
+            margin-bottom: 6px;
+        }
+        .recording-inline-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4CAF50, #2196F3);
+            border-radius: 2px;
+            transition: width 0.15s linear;
+        }
+        .recording-inline-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .recording-inline-time {
+            font-size: 11px;
+            color: var(--gray-500);
+            font-variant-numeric: tabular-nums;
+            min-width: 80px;
+        }
+        .recording-inline-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .recording-inline-btn {
+            background: transparent;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            color: var(--gray-600);
+            transition: background 0.15s;
+        }
+        .recording-inline-btn:hover {
+            background: var(--gray-200);
+        }
+        .recording-inline-btn:active {
+            background: var(--gray-300);
+        }
+        .recording-inline-btn--play {
+            width: 36px;
+            height: 36px;
+            font-size: 18px;
+            color: var(--gray-700);
+        }
+
+        /* ============ 批量筛选下拉框 ============ */
+        .recording-batch-filter {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            background: var(--gray-100);
+            border-radius: 8px;
+            flex-wrap: wrap;
+        }
+        .recording-filter-select {
+            background: var(--card-bg);
+            border: 1px solid var(--gray-300);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 13px;
+            color: var(--gray-700);
+            cursor: pointer;
+            min-width: 120px;
+            max-width: 200px;
+            appearance: auto;
+            -webkit-appearance: auto;
+        }
+        .recording-filter-select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        .recording-filter-clear {
+            background: transparent;
+            border: none;
+            font-size: 12px;
+            color: var(--gray-500);
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 6px;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .recording-filter-clear:hover {
+            color: var(--gray-700);
+            background: var(--gray-200);
+        }
+
+        /* ============ 录音工具栏/内联暗色模式适配 ============ */
+        html.br-dark-mode .recording-toolbar {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .recording-toolbar-group {
+            background: var(--gray-100);
+        }
+        html.br-dark-mode .recording-toolbar-speed-btn:hover {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .recording-toolbar-speed-btn:active {
+            background: var(--gray-400);
+        }
+        html.br-dark-mode .recording-toolbar-btn {
+            background: var(--gray-100);
+            border-color: var(--gray-400);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .recording-toolbar-btn:hover {
+            background: var(--gray-300);
+            color: var(--gray-700);
+        }
+        html.br-dark-mode .recording-toolbar-btn--active {
+            background: rgba(75,127,179,0.2);
+            border-color: var(--primary-light);
+            color: var(--primary-light);
+        }
+        html.br-dark-mode .recording-inline {
+            border-top-color: var(--gray-400);
+        }
+        html.br-dark-mode .recording-inline-progress {
+            background: var(--gray-400);
+        }
+        html.br-dark-mode .recording-inline-btn:hover {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .recording-inline-btn:active {
+            background: var(--gray-400);
+        }
+        html.br-dark-mode .recording-toolbar-sep {
+            background: var(--gray-400);
+        }
+        html.br-dark-mode .recording-batch-filter {
+            background: var(--gray-200);
+        }
+        html.br-dark-mode .recording-filter-select {
+            background: var(--gray-200);
+            border-color: var(--gray-400);
+            color: var(--gray-700);
+        }
+        html.br-dark-mode .recording-filter-select:focus {
+            border-color: var(--primary-light);
+        }
+        html.br-dark-mode .recording-filter-clear:hover {
+            background: var(--gray-300);
+        }

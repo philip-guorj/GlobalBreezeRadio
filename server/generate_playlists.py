@@ -32,7 +32,7 @@ OUTPUT = STATIC_DIR / 'playlists.json'
 
 # 场景定义: (key, 中文名, 时段, SQL 筛选条件)
 SCENES = [
-    ('morning', '🌅 晨间唤醒', '4:01-8:00', {
+    ('morning', '🌅 晨间唤醒', '4:01-9:00', {
         'require_online': True,
         'max_delay_ms': 2000,
         'prefer_types': ['speech', 'mixed'],
@@ -44,7 +44,7 @@ SCENES = [
         'prefer_codec': ['mp3', 'aac'],
         'description': '晨间新闻、谈话类节目，帮助你精神饱满地开始新的一天',
     }),
-    ('afternoon', '🧘 专注工作', '8:01-18:00', {
+    ('afternoon', '🧘 专注工作', '9:01-18:00', {
         'require_online': True,
         'max_delay_ms': 3000,
         'prefer_types': ['music', 'mixed'],

@@ -11,7 +11,8 @@ let _dlAnimId = 0;
 let _refreshTimer = null;
 let _batchMode = false;
 let _selectedIds = new Set();
-let _batchFilter = 'date'; // 'date' | 'station'
+let _filterDate = '';
+let _filterStation = '';
 
 // ============ 页面入口（带防抖）============
 function refreshRecordings() {
@@ -56,9 +57,11 @@ async function _doRefreshRecordings() {
     if (title) title.textContent = `下载管理 · ${total}`;
     const cntEl = document.getElementById('recordingCount');
     if (cntEl) {
-        const batchLabel = _batchMode ? (typeof _t === 'function' ? _t('exitBatch') : '退出批量') : (typeof _t === 'function' ? _t('batchManage') : '批量管理');
-        cntEl.innerHTML = `${total} 个文件 <button class="recording-batch-toggle${_batchMode ? ' recording-batch-toggle--active' : ''}" onclick="_toggleBatchMode()">${batchLabel}</button>`;
+        cntEl.innerHTML = `${total} 个文件`;
     }
+
+    // 渲染统一工具栏
+    _renderToolbar(completed.length > 0);
 
     // 空态
     if (total === 0) {
@@ -113,39 +116,85 @@ async function _doRefreshRecordings() {
         }
     }
 
-    // --- 批量模式筛选栏 ---
+    // --- 批量模式操作栏 + 筛选栏 ---
     if (_batchMode && completed.length > 0) {
         const dates = new Map();
         const stations = new Map();
+        // 计算过滤后的条目
+        const _hasActiveFilter = _filterDate || _filterStation;
+        const filteredCompleted = completed.filter(function(e) {
+            const cacheId = e.cacheId || e.stationId;
+            // 如果当前播放的 cacheId 不在过滤结果中，仍然要显示（当前播放不受筛选影响）
+            if (cacheId === _dlActive) return true;
+            if (_filterDate && e.cachedAt) {
+                const d = new Date(e.cachedAt).toLocaleDateString();
+                if (d !== _filterDate) return false;
+            }
+            if (_filterStation) {
+                const n = (e.name || e.stationName || e.stationId).split('#')[0].trim();
+                if (n !== _filterStation) return false;
+            }
+            return true;
+        });
+        // 选中筛选条件下的所有条目
+        if (_hasActiveFilter) {
+            _selectedIds.clear();
+            for (const e of filteredCompleted) {
+                _selectedIds.add(e.cacheId || e.stationId);
+            }
+            // 如果正在播放，确保当前播放项始终在选中集里
+            if (_dlActive) _selectedIds.add(_dlActive);
+        }
         for (const entry of completed) {
             const d = entry.cachedAt ? new Date(entry.cachedAt).toLocaleDateString() : '';
             if (d) dates.set(d, (dates.get(d) || 0) + 1);
-            const n = entry.name || entry.stationName || entry.stationId;
+            const n = (entry.name || entry.stationName || entry.stationId).split('#')[0].trim();
             stations.set(n, (stations.get(n) || 0) + 1);
         }
+
+        // 批量操作按钮栏（放在筛选栏之上）
+        const allSelected = _selectedIds.size === completed.length;
+        const delLabel = _t('deleteSelected');
+        const expLabel = _t('exportSelected');
+        const selAllLabel = allSelected ? _t('deselectAll') : _t('selectAll');
+        const hasSel = _selectedIds.size > 0;
+        const disCls = hasSel ? '' : ' recording-batch-bar-btn--disabled';
+        html += `<div class="recording-batch-bar">
+            <button class="recording-batch-bar-btn" onclick="_toggleSelectAll()">${selAllLabel}</button>
+            <button class="recording-batch-bar-btn${disCls}" onclick="_clearBatchSelection()">${typeof _t === 'function' ? _t('clearSelection') : '清除选择'}</button>
+            <button class="recording-batch-bar-btn${disCls}" onclick="_batchPlaySelected()">${typeof _t === 'function' ? _t('batchPlay') : '▶ 批量播放'}</button>
+            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">💾 ${expLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
+            <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_confirmBatchDelete()">🗑️ ${delLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
+        </div>`;
+
+        // 筛选栏（下拉框）
         html += `<div class="recording-batch-filter">`;
-        html += `<div class="recording-batch-filter-row">`;
-        html += `<span class="recording-batch-filter-label">${typeof _t === 'function' ? _t('filterByDate') : '按日期'}</span>`;
+        html += `<select class="recording-filter-select" id="recordingFilterDate" onchange="_applyBatchFilter()">`;
+        html += `<option value="">🗓 ${typeof _t === 'function' ? _t('allDates') : '全部日期'}</option>`;
         for (const [date, cnt] of dates) {
-            const sel = _batchFilter === 'date' ? '' : '';
-            html += `<button class="recording-batch-chip" onclick="_selectByDate('${date}')">${date} (${cnt})</button>`;
+            const sel = date === _filterDate ? ' selected' : '';
+            html += `<option value="${date}"${sel}>${date} (${cnt})</option>`;
         }
-        html += `</div>`;
-        html += `<div class="recording-batch-filter-row">`;
-        html += `<span class="recording-batch-filter-label">${typeof _t === 'function' ? _t('filterByStation') : '按电台'}</span>`;
+        html += `</select>`;
+        html += `<select class="recording-filter-select" id="recordingFilterStation" onchange="_applyBatchFilter()">`;
+        html += `<option value="">📻 ${typeof _t === 'function' ? _t('allStations') : '全部电台'}</option>`;
         for (const [name, cnt] of stations) {
-            const safeN = name.replace(/'/g, "\\'");
-            html += `<button class="recording-batch-chip" onclick="_selectByStation('${safeN}')">${name} (${cnt})</button>`;
+            const safeN = name.replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+            const sel = name === _filterStation ? ' selected' : '';
+            html += `<option value="${safeN}"${sel}>${name} (${cnt})</option>`;
         }
-        html += `</div>`;
+        html += `</select>`;
+        html += `<button class="recording-filter-clear" onclick="_clearBatchFilter()">✕ ${typeof _t === 'function' ? _t('clear') : '清除'}</button>`;
         html += `</div>`;
     }
 
     // --- 已完成 ---
+    // 批量模式使用筛选后的列表
+    const itemsToRender = _batchMode ? (typeof filteredCompleted !== 'undefined' ? filteredCompleted : completed) : completed;
     const selLabel = _batchMode ? ` · ${(_selectedIds.size)} 已选` : '';
-    html += `<div class="recording-section-header">📦 已完成 (${completed.length})${totalSize > 0 ? ' · ' + _formatSize(totalSize) : ''}${selLabel}</div>`;
+    html += `<div class="recording-section-header">📦 已完成 (${itemsToRender.length})${totalSize > 0 ? ' · ' + _formatSize(totalSize) : ''}${selLabel}</div>`;
 
-    for (const entry of completed) {
+    for (const entry of itemsToRender) {
         const cacheId = entry.cacheId || entry.stationId;
         const rId = entry.stationId;
         const sName = entry.name || entry.stationName || rId;
@@ -171,23 +220,15 @@ async function _doRefreshRecordings() {
                 <button class="recording-action-btn" onclick="event.stopPropagation(); _exportDownload('${cacheId}', '${rId}')" title="导出MP3">💾</button>
                 <button class="recording-action-btn recording-action-btn--danger" onclick="event.stopPropagation(); _confirmDeleteDownload('${cacheId}', '${rId}', '${sName.replace(/'/g, "\\'")}')" title="删除">🗑️</button>
             </div>`}
-        </div>`;
-    }
-
-    // --- 批量操作底栏 ---
-    if (_batchMode && completed.length > 0) {
-        const allSelected = _selectedIds.size === completed.length;
-        const delLabel = _t('deleteSelected');
-        const expLabel = _t('exportSelected');
-        const selAllLabel = allSelected ? _t('deselectAll') : _t('selectAll');
-        const hasSel = _selectedIds.size > 0;
-        const disCls = hasSel ? '' : ' recording-batch-bar-btn--disabled';
-        html += `<div class="recording-batch-bar">
-            <button class="recording-batch-bar-btn" onclick="_toggleSelectAll()">${selAllLabel}</button>
-            <button class="recording-batch-bar-btn${disCls}" onclick="_clearBatchSelection()">清除选择</button>
-            <button class="recording-batch-bar-btn${disCls}" onclick="_batchPlaySelected()">▶ 批量播放</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">💾 ${expLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_confirmBatchDelete()">🗑️ ${delLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
+            ${isActive && !_batchMode ? `
+            <div class="recording-inline" id="recordingInline">
+                <div class="recording-inline-progress" id="recordingInlineProgress" onclick="event.stopPropagation(); _seekInline(event)">
+                    <div class="recording-inline-progress-fill" id="recordingInlineProgressFill" style="width:0%"></div>
+                </div>
+                <div class="recording-inline-info">
+                    <span class="recording-inline-time" id="recordingInlineTime">0:00 / 0:00</span>
+                </div>
+            </div>` : ''}
         </div>`;
     }
 
@@ -351,28 +392,27 @@ async function _playDownload(cacheId, stationId) {
         return;
     }
     
-    // 设置迷你播放栏（存储完整 entry 以保留 gain_db 等信息）
+    // 设置播放队列
     if (entry) {
         _playerQueue = [entry];
         _playerCurrentIndex = 0;
-        _renderPlayerBar(entry);
     }
 
-    // 暂停/结束事件（仅播放栏未启用时触发）
+    // 绑定时间更新和结束事件提供给内联显示
+    if (!player._recEventsInited) {
+        player._recEventsInited = true;
+        player.addEventListener('timeupdate', _updateInlineDisplay);
+        player.addEventListener('ended', _onPlayerEnded);
+    }
+    
+    // 暂停事件（当无后续播放时清理状态）
     player.dataset.cacheId = cacheId;
     player.addEventListener('pause', function onPause() {
-        if (player.dataset.cacheId === cacheId && !_playerBarVisible) {
+        if (player.dataset.cacheId === cacheId && !_playerHasNext()) {
             _dlActive = null;
             refreshRecordings();
         }
         player.removeEventListener('pause', onPause);
-    });
-    player.addEventListener('ended', function onEnd() {
-        if (player.dataset.cacheId === cacheId && !_playerBarVisible) {
-            _dlActive = null;
-            refreshRecordings();
-        }
-        player.removeEventListener('ended', onEnd);
     });
     
     showToast('▶ ' + (entry.name || '播放中'));
@@ -656,7 +696,11 @@ function stopDownloadPlayback() {
 
 function _toggleBatchMode() {
     _batchMode = !_batchMode;
-    if (!_batchMode) _selectedIds.clear();
+    if (!_batchMode) {
+        _selectedIds.clear();
+        _filterDate = '';
+        _filterStation = '';
+    }
     refreshRecordings();
 }
 
@@ -677,41 +721,45 @@ function _toggleSelectAll() {
 async function _doToggleSelectAll() {
     const entries = await _readCacheEntries();
     const completed = entries.filter(function(e) { return e.cachedAt != null; });
+    // 如果批量筛选激活，只对筛选后的条目做全选/取消全选
+    let targetList = completed;
+    if (_filterDate || _filterStation) {
+        targetList = completed.filter(function(e) {
+            if (_filterDate && e.cachedAt) {
+                const d = new Date(e.cachedAt).toLocaleDateString();
+                if (d !== _filterDate) return false;
+            }
+            if (_filterStation) {
+                const n = (e.name || e.stationName || e.stationId).split('#')[0].trim();
+                if (n !== _filterStation) return false;
+            }
+            return true;
+        });
+    }
     if (_selectedIds.size === completed.length) {
         _selectedIds.clear();
     } else {
-        for (const e of completed) {
+        for (const e of targetList) {
             _selectedIds.add(e.cacheId || e.stationId);
         }
     }
     refreshRecordings();
 }
 
-function _selectByDate(dateStr) {
-    _doSelectByFilter('date', dateStr);
+// 批量筛选：下拉框触发 → 渲染时自动选中符合条件的记录
+function _applyBatchFilter() {
+    const dateEl = document.getElementById('recordingFilterDate');
+    const stationEl = document.getElementById('recordingFilterStation');
+    if (dateEl) _filterDate = dateEl.value;
+    if (stationEl) _filterStation = stationEl.value;
+    refreshRecordings();
 }
 
-function _selectByStation(stationName) {
-    _doSelectByFilter('station', stationName);
-}
-
-async function _doSelectByFilter(type, value) {
-    const entries = await _readCacheEntries();
-    const completed = entries.filter(function(e) { return e.cachedAt != null; });
-    for (const entry of completed) {
-        const cid = entry.cacheId || entry.stationId;
-        let match = false;
-        if (type === 'date') {
-            const d = entry.cachedAt ? new Date(entry.cachedAt).toLocaleDateString() : '';
-            match = (d === value);
-        } else {
-            const n = entry.name || entry.stationName || entry.stationId;
-            match = (n === value);
-        }
-        if (match) {
-            if (!_selectedIds.has(cid)) _selectedIds.add(cid);
-        }
-    }
+// 批量筛选：清除
+function _clearBatchFilter() {
+    _filterDate = '';
+    _filterStation = '';
+    _selectedIds.clear();
     refreshRecordings();
 }
 
@@ -824,10 +872,11 @@ async function _doBatchDelete() {
         _dlActive = null;
         const audio = document.getElementById('cachePlayer');
         if (audio && !audio.paused) audio.pause();
-        _renderPlayerBar(null);
     }
 
     _batchMode = false;
+    _filterDate = '';
+    _filterStation = '';
     refreshRecordings();
 }
 
@@ -838,17 +887,14 @@ function _clearBatchSelection() {
     refreshRecordings();
 }
 
-// ============ 迷你播放控制栏 ============
+// ============ 播放控制（统一工具栏 + 列表内联） ============
 
-let _playerBarVisible = false;
-let _playerLoopMode = 0; // 0=不循环, 1=单曲循环, 2=全部循环
+let _playerLoopMode = 0; // 0=不循环, 1=单曲循环, 2=全部循环（仅批量时可用）
 let _playerQueue = [];    // [{name, cacheId, blob, type?, segments?, gain_db?}]
 let _playerCurrentIndex = -1;
-let _playerBarTimeHandler = null;
-let _playerBarEndedHandler = null;
 let _playerSpeedVal = 1.0;  // 缓存播放速度值，避免切换曲目时丢失
 
-// === WebAudio 音量稳定（mini player bar）===
+// === WebAudio 音量稳定 ===
 let _cacheGainNode = null;
 let _cacheGainReady = false;
 
@@ -864,10 +910,10 @@ function _ensureCacheGain() {
         src.connect(_cacheGainNode);
         _cacheGainNode.connect(ac.destination);
         _cacheGainReady = true;
-        console.log('[player-bar] WebAudio gain connected');
+        console.log('[rec-mgr] WebAudio gain connected');
         return true;
     } catch (e) {
-        console.warn('[player-bar] WebAudio gain init failed:', e);
+        console.warn('[rec-mgr] WebAudio gain init failed:', e);
         return false;
     }
 }
@@ -882,7 +928,7 @@ function _applyCacheGain(entry) {
         var linearGain = Math.pow(10, gainDb / 20);
         linearGain = Math.max(0.1, Math.min(4.0, linearGain));
         _cacheGainNode.gain.setValueAtTime(linearGain * userVol, window.audioContext.currentTime);
-        console.log('[player-bar] gain_db=' + gainDb + ' linear=' + linearGain.toFixed(2) + ' → vol=' + (linearGain * userVol).toFixed(2));
+        console.log('[rec-mgr] gain_db=' + gainDb + ' linear=' + linearGain.toFixed(2) + ' → vol=' + (linearGain * userVol).toFixed(2));
     } else {
         _cacheGainNode.gain.setValueAtTime(userVol, window.audioContext.currentTime);
     }
@@ -892,25 +938,6 @@ function _muteCacheGain() {
     if (_cacheGainReady && _cacheGainNode && window.audioContext) {
         _cacheGainNode.gain.setValueAtTime(0, window.audioContext.currentTime);
     }
-}
-
-// 注册窗口事件监听
-function _initPlayerBarEvents() {
-    window.addEventListener('player-prev', _playerPrev);
-    window.addEventListener('player-toggle', _playerTogglePlay);
-    window.addEventListener('player-next', _playerNext);
-    window.addEventListener('player-toggle-mode', _playerToggleMode);
-    window.addEventListener('player-speed-change', _playerSpeedChange);
-}
-
-// 播放速度变化
-function _playerSpeedChange(e) {
-    var speed = e && e.detail && e.detail.value;
-    if (speed == null) return;
-    speed = Math.max(0.7, Math.min(1.3, speed));
-    speed = Math.round(speed * 20) / 20; // 四舍五入到 0.05
-    _applyPlayerSpeed(speed);
-    try { localStorage.setItem('br_player_speed', String(speed)); } catch(e) {}
 }
 
 // 恢复播放速度
@@ -929,64 +956,85 @@ function _loadPlayerSpeed() {
 // 将指定速度应用到界面和 audio 元素
 function _applyPlayerSpeed(speed) {
     _playerSpeedVal = speed;
-    var slider = document.getElementById('recordingPlayerSpeedSlider');
-    var label = document.getElementById('recordingPlayerSpeedLabel');
-    if (slider) {
-        slider.value = String(speed);
-        // 更新渐变轨道百分比 (0.7→0%, 1.0→50%, 1.3→100%)
-        var pct = ((speed - 0.7) / (1.3 - 0.7)) * 100;
-        slider.style.setProperty('--pct', pct + '%');
-    }
-    if (label) label.textContent = speed.toFixed(2).replace(/0?$/, '').replace(/\.$/, '') + 'x';
+    _updateToolbarSpeedLabel();
     var audio = document.getElementById('cachePlayer');
     if (audio) audio.playbackRate = speed;
 }
 
-// 切换循环模式
+// 速度减
+function _playerSpeedDown() {
+    var speed = Math.round((_playerSpeedVal - 0.05) * 20) / 20;
+    speed = Math.max(0.7, speed);
+    _applyPlayerSpeed(speed);
+    try { localStorage.setItem('br_player_speed', String(speed)); } catch(e) {}
+}
+
+// 速度加
+function _playerSpeedUp() {
+    var speed = Math.round((_playerSpeedVal + 0.05) * 20) / 20;
+    speed = Math.min(1.3, speed);
+    _applyPlayerSpeed(speed);
+    try { localStorage.setItem('br_player_speed', String(speed)); } catch(e) {}
+}
+
+// 切换循环模式（非批量只切 0↔1，批量可切 0↔1↔2）
 function _playerToggleMode() {
-    _playerLoopMode = (_playerLoopMode + 1) % 3;
-    const btn = document.getElementById('recordingPlayerModeBtn');
-    if (btn) {
-        var labels = ['➡', '🔂', '🔁'];
-        var titles = ['循环模式：不循环', '循环模式：单曲循环', '循环模式：全部循环'];
-        btn.textContent = labels[_playerLoopMode];
-        btn.title = titles[_playerLoopMode];
-        btn.dataset.mode = String(_playerLoopMode);
+    if (_batchMode) {
+        _playerLoopMode = (_playerLoopMode + 1) % 3;
+    } else {
+        _playerLoopMode = _playerLoopMode === 0 ? 1 : 0;
     }
+    _updateToolbarLoopBtn();
     if (typeof showToast === 'function') {
         var names = ['不循环', '单曲循环', '全部循环'];
         showToast('循环: ' + names[_playerLoopMode]);
     }
 }
 
+// 是否有下一首（队列中有后续曲目）
+function _playerHasNext() {
+    return _playerQueue.length > 1 && _playerCurrentIndex < _playerQueue.length - 1;
+}
+
 // 播放/暂停
 function _playerTogglePlay() {
     var audio = document.getElementById('cachePlayer');
-    if (!audio || !_playerBarVisible) return;
+    if (!audio || !_dlActive) return;
     if (audio.paused) {
         audio.play().then(function() {
-            _updatePlayerBarPlayBtn();
+            _updateInlinePlayBtn();
         }).catch(function(e) {
-            console.warn('[player-bar] play failed:', e);
-            _updatePlayerBarPlayBtn();
+            console.warn('[rec-mgr] play failed:', e);
+            _updateInlinePlayBtn();
         });
     } else {
         audio.pause();
-        _updatePlayerBarPlayBtn();
+        _updateInlinePlayBtn();
     }
 }
 
-// 更新播放按钮状态
-function _updatePlayerBarPlayBtn() {
-    var btn = document.getElementById('recordingPlayerPlayBtn');
-    if (!btn) return;
-    var audio = document.getElementById('cachePlayer');
-    if (audio && !audio.paused && _playerBarVisible) {
-        btn.textContent = '⏸';
-        btn.title = '暂停';
-    } else {
-        btn.textContent = '▶';
-        btn.title = '播放';
+// 更新播放按钮状态（内联+工具栏）
+function _updateInlinePlayBtn() {
+    // 播放按钮已全部移除，保留空函数供外部调用兼容
+}
+
+// 更新工具栏循环按钮
+function _updateToolbarLoopBtn() {
+    const labels = ['➡', '🔂', '🔁'];
+    const titles = ['循环模式：不循环', '循环模式：单曲循环', '循环模式：全部循环'];
+    const btn = document.getElementById('recordingToolbarLoopBtn');
+    if (btn) {
+        btn.textContent = labels[_playerLoopMode];
+        btn.title = titles[_playerLoopMode];
+        btn.dataset.mode = String(_playerLoopMode);
+    }
+}
+
+// 更新工具栏速度标签
+function _updateToolbarSpeedLabel() {
+    var label = document.getElementById('recordingToolbarSpeedLabel');
+    if (label) {
+        label.textContent = _playerSpeedVal.toFixed(2).replace(/0?$/, '').replace(/\.$/, '') + 'x';
     }
 }
 
@@ -1048,6 +1096,13 @@ function _playerPlayIndex() {
     if (_ensureCacheGain()) _applyCacheGain(entry);
     _applyPlayerSpeed(_playerSpeedVal);
 
+    // 绑定时间更新和结束事件（统一管理，避免重复绑定）
+    if (!audio._recEventsInited) {
+        audio._recEventsInited = true;
+        audio.addEventListener('timeupdate', _updateInlineDisplay);
+        audio.addEventListener('ended', _onPlayerEnded);
+    }
+
     // HLS 条目：构建 m3u8 + Hls.js 播放（兼容 segmentData ArrayBuffer[] 和旧 segments Blob[]）
     var _playSegments = null;
     if (entry.type === 'hls') {
@@ -1081,23 +1136,21 @@ function _playerPlayIndex() {
             hls.attachMedia(audio);
             hls.on(Hls.Events.MANIFEST_PARSED, function() {
                 audio.play().then(function() {
-                    _updatePlayerBarPlayBtn();
+                    _updateInlinePlayBtn();
                 }).catch(function(e) {
-                    console.warn('[player-bar] HLS play failed:', e);
+                    console.warn('[rec-mgr] HLS play failed:', e);
                 });
             });
             hls.loadSource(m3u8Url);
         } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
             audio.src = m3u8Url;
             audio.play().then(function() {
-                _updatePlayerBarPlayBtn();
+                _updateInlinePlayBtn();
             }).catch(function(e) {
-                console.warn('[player-bar] HLS direct play failed:', e);
+                console.warn('[rec-mgr] HLS direct play failed:', e);
             });
         }
 
-        _updatePlayerBarInfo();
-        _updatePlayerBarPlayBtn();
         refreshRecordings();
         return;
     }
@@ -1111,45 +1164,16 @@ function _playerPlayIndex() {
     audio.src = url;
 
     audio.play().then(function() {
-        _updatePlayerBarPlayBtn();
+        _updateInlinePlayBtn();
     }).catch(function(e) {
-        console.warn('[player-bar] play failed:', e);
+        console.warn('[rec-mgr] play failed:', e);
         showToast('播放失败: ' + entry.name);
     });
 
-    _updatePlayerBarInfo();
-    _updatePlayerBarPlayBtn();
     refreshRecordings();
 }
 
-// 更新播放栏曲目信息
-function _updatePlayerBarInfo() {
-    var titleEl = document.getElementById('recordingPlayerTitle');
-    if (!titleEl) return;
-    if (_playerQueue.length > 0 && _playerCurrentIndex >= 0 && _playerCurrentIndex < _playerQueue.length) {
-        var entry = _playerQueue[_playerCurrentIndex];
-        var total = _playerQueue.length;
-        titleEl.textContent = total > 1 ? '(' + (_playerCurrentIndex + 1) + '/' + total + ') ' + entry.name : entry.name;
-    } else {
-        titleEl.textContent = '未知曲目';
-    }
-    var timeEl = document.getElementById('recordingPlayerTime');
-    if (timeEl) timeEl.textContent = '0:00 / 0:00';
-}
-
-// 更新进度和时间显示
-function _updatePlayerBarDisplay() {
-    var audio = document.getElementById('cachePlayer');
-    var timeEl = document.getElementById('recordingPlayerTime');
-    var fillEl = document.getElementById('recordingPlayerProgressFill');
-    if (!audio || !timeEl || !fillEl) return;
-    if (audio.duration && audio.duration > 0) {
-        fillEl.style.width = (audio.currentTime / audio.duration * 100) + '%';
-        timeEl.textContent = _fmtTime(audio.currentTime) + ' / ' + _fmtTime(audio.duration);
-    }
-    _updatePlayerBarPlayBtn();
-}
-
+// 格式时间
 function _fmtTime(s) {
     if (!s || isNaN(s)) return '0:00';
     var m = Math.floor(s / 60);
@@ -1157,9 +1181,21 @@ function _fmtTime(s) {
     return m + ':' + String(sec).padStart(2, '0');
 }
 
+// 更新内联进度和时间
+function _updateInlineDisplay() {
+    var audio = document.getElementById('cachePlayer');
+    var timeEl = document.getElementById('recordingInlineTime');
+    var fillEl = document.getElementById('recordingInlineProgressFill');
+    if (!audio || !timeEl || !fillEl) return;
+    if (audio.duration && audio.duration > 0) {
+        fillEl.style.width = (audio.currentTime / audio.duration * 100) + '%';
+        timeEl.textContent = _fmtTime(audio.currentTime) + ' / ' + _fmtTime(audio.duration);
+    }
+    _updateInlinePlayBtn();
+}
+
 // 播放结束处理
-function _onPlayerBarEnded() {
-    if (!_playerBarVisible) return;
+function _onPlayerEnded() {
     if (_playerLoopMode === 1) {
         var audio = document.getElementById('cachePlayer');
         if (audio) { audio.currentTime = 0; audio.play().catch(function(){}); }
@@ -1172,71 +1208,10 @@ function _onPlayerBarEnded() {
             _playerPlayIndex();
         }
     } else {
-        _updatePlayerBarPlayBtn();
         _dlActive = null;
         refreshRecordings();
     }
 }
-
-// 显示/隐藏迷你播放栏
-function _renderPlayerBar(queueEntry) {
-    var bar = document.getElementById('recordingPlayerBar');
-    if (!bar) return;
-
-    var pageContent = document.querySelector('.recording-page-content');
-
-    if (queueEntry === null || queueEntry === undefined) {
-        bar.style.display = 'none';
-        _playerBarVisible = false;
-        _playerQueue = [];
-        _playerCurrentIndex = -1;
-        var audio = document.getElementById('cachePlayer');
-        if (audio) {
-            if (_playerBarTimeHandler) audio.removeEventListener('timeupdate', _playerBarTimeHandler);
-            if (_playerBarEndedHandler) audio.removeEventListener('ended', _playerBarEndedHandler);
-        }
-        _playerBarTimeHandler = null;
-        _playerBarEndedHandler = null;
-        _muteCacheGain();
-        if (pageContent) pageContent.classList.remove('with-player-bar');
-        return;
-    }
-
-    bar.style.display = 'block';
-    _playerBarVisible = true;
-    if (pageContent) pageContent.classList.add('with-player-bar');
-
-    // 绑定事件
-    var audio = document.getElementById('cachePlayer');
-    if (audio) {
-        if (_playerBarTimeHandler) audio.removeEventListener('timeupdate', _playerBarTimeHandler);
-        if (_playerBarEndedHandler) audio.removeEventListener('ended', _playerBarEndedHandler);
-        _playerBarTimeHandler = _updatePlayerBarDisplay;
-        _playerBarEndedHandler = _onPlayerBarEnded;
-        audio.addEventListener('timeupdate', _playerBarTimeHandler);
-        audio.addEventListener('ended', _playerBarEndedHandler);
-        audio.dataset._playerBarActive = '1';
-    }
-
-    _updatePlayerBarInfo();
-    _updatePlayerBarPlayBtn();
-}
-
-// 进度条点击跳转
-function _initPlayerBarSeek() {
-    var progressBar = document.getElementById('recordingPlayerProgress');
-    if (!progressBar || progressBar._seekInited) return;
-    progressBar._seekInited = true;
-    progressBar.addEventListener('click', function(e) {
-        var audio = document.getElementById('cachePlayer');
-        if (!audio || !audio.duration || audio.duration <= 0) return;
-        var rect = progressBar.getBoundingClientRect();
-        var pct = (e.clientX - rect.left) / rect.width;
-        audio.currentTime = pct * audio.duration;
-    });
-}
-
-// ============ 批量播放（集成迷你播放栏）============
 
 async function _batchPlaySelected() {
     var _t = window.t || function(k) { return k; };
@@ -1282,8 +1257,8 @@ async function _batchPlaySelected() {
         audio.src = '';
     }
 
-    _renderPlayerBar(_playerQueue[0]);
     _playerPlayIndex();
+    refreshRecordings();
     showToast('▶ 批量播放: 1/' + entries.length);
 }
 
@@ -1421,11 +1396,48 @@ window._playerPrev = _playerPrev;
 window._playerNext = _playerNext;
 window._playerTogglePlay = _playerTogglePlay;
 window._playerToggleMode = _playerToggleMode;
-window._renderPlayerBar = _renderPlayerBar;
+window._playerSpeedDown = _playerSpeedDown;
+window._playerSpeedUp = _playerSpeedUp;
+window._playDownload = _playDownload;
+window._exportDownload = _exportDownload;
+window._applyBatchFilter = _applyBatchFilter;
+window._clearBatchFilter = _clearBatchFilter;
 
-// 初始化事件监听
-_initPlayerBarEvents();
-_initPlayerBarSeek();
+// ============ 渲染统一工具栏 ============
+function _renderToolbar(show) {
+    var tb = document.getElementById('recordingToolbar');
+    if (!tb) return;
+    if (!show) { tb.style.display = 'none'; return; }
+    var loopLabel = ['➡', '🔂', '🔁'][_playerLoopMode] || '➡';
+    var batchLabel = _batchMode ? '✕ 退出批量' : '☰ 批量管理';
+    tb.style.display = '';
+    tb.innerHTML = '<div class="recording-toolbar-inner">' +
+        // 速度控制
+        '<div class="recording-toolbar-group">' +
+            '<button class="recording-toolbar-speed-btn" onclick="_playerSpeedDown()" title="减速">−</button>' +
+            '<span class="recording-toolbar-speed-label" id="recordingToolbarSpeedLabel">' + _playerSpeedVal.toFixed(2).replace(/0?$/, '').replace(/\.$/, '') + 'x</span>' +
+            '<button class="recording-toolbar-speed-btn" onclick="_playerSpeedUp()" title="加速">+</button>' +
+        '</div>' +
+        '<div class="recording-toolbar-sep"></div>' +
+        // 循环模式
+        '<button class="recording-toolbar-btn recording-toolbar-loop-btn' + (_playerLoopMode > 0 ? ' recording-toolbar-btn--active' : '') + '" id="recordingToolbarLoopBtn" onclick="_playerToggleMode()" title="循环模式" data-mode="' + _playerLoopMode + '">' + loopLabel + '</button>' +
+        '<div class="recording-toolbar-sep"></div>' +
+        // 批量管理按钮
+        '<button class="recording-toolbar-btn' + (_batchMode ? ' recording-toolbar-btn--active' : '') + '" id="recordingToolbarBatchBtn" onclick="_toggleBatchMode()">' + batchLabel + '</button>' +
+    '</div>';
+}
+
+// ============ 内联进度条点击跳转 ============
+function _seekInline(e) {
+    var progressBar = document.getElementById('recordingInlineProgress');
+    var audio = document.getElementById('cachePlayer');
+    if (!progressBar || !audio || !audio.duration || audio.duration <= 0) return;
+    var rect = progressBar.getBoundingClientRect();
+    var pct = (e.clientX - rect.left) / rect.width;
+    audio.currentTime = pct * audio.duration;
+}
+
+// 初始化
 _loadPlayerSpeed();
 
 console.log('[recording-manager.js] 下载管理页已加载 v2.1');

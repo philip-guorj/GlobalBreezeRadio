@@ -3904,7 +3904,7 @@ window.sppMiniToggleFav = function() {
         var _t = window.t || function(k) { return k; };
         var html = '<div class="category-content">';
 
-        // 0. 场景歌单（智能推荐）——优先从服务器拉最新数据
+        // 0. 场景歌单（按时段展示）
         var playlistsData = window.PLAYLISTS_DATA;
         if (playlistsData && playlistsData.playlists && playlistsData.playlists.length) {
             var hour = new Date().getHours();
@@ -3931,9 +3931,9 @@ window.sppMiniToggleFav = function() {
             html += '<div class="playlist-hero-header">';
             html += '<span class="playlist-hero-icon">' + (activePlaylist ? activePlaylist.label.split(' ')[0] : '') + '</span>';
             html += '<div class="playlist-hero-info">';
-            var _plTitle = typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey) : (activePlaylist ? (window.currentLanguage !== 'chinese' && activePlaylist.label_en ? activePlaylist.label_en : activePlaylist.label).replace(/^[^\s]+\s/, '') : '');
+            var _plTitle = activePlaylist ? activePlaylist.label.replace(/^[^\s]+\s/, '') : '';
             html += '<h3 class="playlist-hero-title">' + _plTitle + '</h3>';
-            html += '<p class="playlist-hero-desc">' + (typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey + 'Desc') : (activePlaylist ? activePlaylist.description : '')) + '</p>';
+            html += '<p class="playlist-hero-desc">' + (activePlaylist ? activePlaylist.description : '') + '</p>';
             html += '</div></div>';
             html += '<div class="playlist-hero-grid">';
             if (activePlaylist && activePlaylist.stations) {

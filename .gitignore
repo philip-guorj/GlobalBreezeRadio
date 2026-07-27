@@ -161,3 +161,19 @@ __pycache__/
 # ============ 带下划线前缀的临时脚本 ============
 _*.py
 _*.js
+
+# ============ 一次性调试脚本 ============
+deploy_*.py
+apply_*.py
+confirm_*.py
+deep_*.py
+final_*.py
+global_*.py
+node_*.py
+quick_*.py
+repair_*.py
+restore_*.py
+simple_*.py
+sync_server_data*.py
+trace_*.py
+check_*.py

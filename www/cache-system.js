@@ -793,8 +793,8 @@ async function _doSingleCache(station, index, durationMs, fromFavorites) {
                 chunks.push(value);
 
                 const elapsed = Date.now() - startTime;
-                const pct = Math.min(99, Math.round((elapsed / durationMs) * 100));
-                updateCacheProgress(index, pct, fromFavorites);
+                const pct = Math.round((elapsed / durationMs) * 100);
+                updateCacheProgress(index, pct, fromFavorites, id);
             }
         } catch (readErr) {
             if (readErr.name === 'AbortError') {
@@ -835,7 +835,7 @@ async function _doSingleCache(station, index, durationMs, fromFavorites) {
         }
 
         // 下载完成，进度设为 100
-        updateCacheProgress(index, 100, fromFavorites);
+        updateCacheProgress(index, 100, fromFavorites, id);
 
         clearTimeout(timeoutId);
         delete cachingStations[id];
@@ -1001,6 +1001,15 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
         while (accumulatedDuration * 1000 < durationMs && downloadedCount < maxTargetSegments) {
             if (controller.signal.aborted) break;
 
+            // 每次循环先更新进度（确保下载管理页能看到进展，即使分段下载失败）
+            // 注意：current=0 时不更新，避免覆盖初始 remaining 值
+            if (chunks.length > 0 || accumulatedDuration > 0) {
+                var _tmpTotal = Math.ceil(durationMs / 10000);
+                var _tmpCurrent = chunks.length;
+                var _tmpPct = Math.min(99, Math.round((accumulatedDuration * 1000 / durationMs) * 100));
+                updateCacheProgressHLS(index, _tmpPct, _tmpCurrent, _tmpTotal, fromFavorites, id);
+            }
+
             let currentPlaylist = playlistText;
             let currentUrl = playlistUrl;
             if (accumulatedDuration > 0) {
@@ -1065,7 +1074,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
                 console.log(`✅ HLS 下载已达目标时长，停止`);
                 break;
             }
-            updateCacheProgressHLS(index, pct, chunks.length, Math.ceil(durationMs / 10000), fromFavorites);
+            updateCacheProgressHLS(index, pct, chunks.length, Math.ceil(durationMs / 10000), fromFavorites, id);
 
             if (newSegments === 0 && accumulatedDuration * 1000 < durationMs) {
                 await new Promise(r => setTimeout(r, 5000));
@@ -1116,7 +1125,7 @@ async function startCachingHLS(station, index, durationMs, playlistText, playlis
             return;
         }
         // HLS 下载完成，进度设为 100（使用保存的 segmentCount，避免 chunks 清空后为 0）
-        updateCacheProgressHLS(index, 100, segmentCount, Math.ceil(durationMs / 10000), fromFavorites);
+        updateCacheProgressHLS(index, 100, segmentCount, Math.ceil(durationMs / 10000), fromFavorites, id);
     }
 
     delete cachingStations[id];
@@ -1164,15 +1173,57 @@ function _getMultiSegPrefix(id) {
     return '';
 }
 
-function updateCacheProgressHLS(index, pct, current, total, fromFavorites) {
+function updateCacheProgressHLS(index, pct, current, total, fromFavorites, cacheId) {
+    // 优先使用传入的 cacheId，避免 stations 数组重排后 index 指向错误电台
+    var id = cacheId || null;
+    var station = null;
+    if (!id) {
+        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+        station = list[index];
+        id = station ? stationId(station) : null;
+    } else {
+        // 有 cacheId 时从 cachingStations 获取电台名
+        var _cs = window._brCachingStations && window._brCachingStations[id];
+        station = _cs ? { name: _cs.name } : null;
+    }
+
+    // 始终更新全局进度（即使电台不在当前 DOM 中）
+    if (id) {
+        var _remaining = null;
+        if (current >= total) {
+            _remaining = 0;
+        } else {
+            var _startInfo = window._brCachingStations && window._brCachingStations[id];
+            if (_startInfo && _startInfo.startTime && current > 0) {
+                var _elapsed = Date.now() - _startInfo.startTime;
+                _remaining = Math.round(_elapsed / current * (total - current) / 1000);
+                if (_remaining < 0) _remaining = 0;
+            }
+        }
+        // 当 current=0 时保留现有 remaining（避免覆盖初始值导致 --:--）
+        if (_remaining === null && current === 0) {
+            var _existingEntry = window._brCacheProgress.get(id);
+            if (_existingEntry && _existingEntry.remaining != null) {
+                _remaining = _existingEntry.remaining;
+            }
+        }
+        window._brCacheProgress.set(id, {
+            downloaded: current,
+            total: total,
+            remaining: _remaining,
+            stationName: station ? station.name : id
+        });
+    }
+
+    // DOM 元素存在时才更新按钮文字
     const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
     const el = document.getElementById(elId);
-    if (!el) return;
+    if (!el) {
+        if (typeof refreshRecordings === 'function') refreshRecordings();
+        return;
+    }
     const cacheBtn = el.querySelector('.cache-btn');
     if (cacheBtn) {
-        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
-        const station = list[index];
-        const id = station ? stationId(station) : null;
         const isCaching = id && cachingStations[id];
         if (isCaching) {
             var _mPrefix = _getMultiSegPrefix(id);
@@ -1188,26 +1239,6 @@ function updateCacheProgressHLS(index, pct, current, total, fromFavorites) {
             confirmStopCache(index, fromFavorites);
             };
         }
-        // 更新全局进度供下载管理页读取
-        if (id) {
-            var _remaining = null;
-            if (current >= total) {
-                _remaining = 0;
-            } else {
-                var _startInfo = window._brCachingStations && window._brCachingStations[id];
-                if (_startInfo && _startInfo.startTime && current > 0) {
-                    var _elapsed = Date.now() - _startInfo.startTime;
-                    _remaining = Math.round(_elapsed / current * (total - current) / 1000);
-                    if (_remaining < 0) _remaining = 0;
-                }
-            }
-            window._brCacheProgress.set(id, {
-                downloaded: current,
-                total: total,
-                remaining: _remaining,
-                stationName: station ? station.name : id
-            });
-        }
     }
     // 同步更新下载管理页
     if (typeof refreshRecordings === 'function') {
@@ -1215,15 +1246,57 @@ function updateCacheProgressHLS(index, pct, current, total, fromFavorites) {
     }
 }
 
-function updateCacheProgress(index, pct, fromFavorites) {
+function updateCacheProgress(index, pct, fromFavorites, cacheId) {
+    // 优先使用传入的 cacheId，避免 stations 数组重排后 index 指向错误电台
+    var id = cacheId || null;
+    var station = null;
+    if (!id) {
+        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+        station = list[index];
+        id = station ? stationId(station) : null;
+    } else {
+        // 有 cacheId 时从 cachingStations 获取电台名
+        var _cs = window._brCachingStations && window._brCachingStations[id];
+        station = _cs ? { name: _cs.name } : null;
+    }
+
+    // 始终更新全局进度（即使电台不在当前 DOM 中，下载管理页也能读到）
+    if (id) {
+        var _remaining = null;
+        if (pct >= 100) {
+            _remaining = 0;
+        } else {
+            var _startInfo = window._brCachingStations && window._brCachingStations[id];
+            if (_startInfo && _startInfo.startTime && pct > 0) {
+                var _elapsed = Date.now() - _startInfo.startTime;
+                _remaining = Math.round(_elapsed / pct * (100 - pct) / 1000);
+                if (_remaining < 0) _remaining = 0;
+            }
+        }
+        // 当 pct=0 时保留现有 remaining（避免覆盖初始值导致 --:--）
+        if (_remaining === null && pct === 0) {
+            var _existingEntry = window._brCacheProgress.get(id);
+            if (_existingEntry && _existingEntry.remaining != null) {
+                _remaining = _existingEntry.remaining;
+            }
+        }
+        window._brCacheProgress.set(id, {
+            downloaded: Math.round(pct),
+            total: 100,
+            remaining: _remaining,
+            stationName: station ? station.name : id
+        });
+    }
+
+    // DOM 元素存在时才更新按钮文字
     const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
     const el = document.getElementById(elId);
-    if (!el) return;
+    if (!el) {
+        if (typeof refreshRecordings === 'function') refreshRecordings();
+        return;
+    }
     const cacheBtn = el.querySelector('.cache-btn');
     if (cacheBtn) {
-        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
-        const station = list[index];
-        const id = station ? stationId(station) : null;
         const isCaching = id && cachingStations[id];
         if (isCaching) {
             var _mPrefix = _getMultiSegPrefix(id);
@@ -1234,26 +1307,6 @@ function updateCacheProgress(index, pct, fromFavorites) {
                 e.stopPropagation();
             confirmStopCache(index, fromFavorites);
             };
-        }
-        // 更新全局进度供下载管理页读取
-        if (id) {
-            var _remaining = null;
-            if (pct >= 100) {
-                _remaining = 0;
-            } else {
-                var _startInfo = window._brCachingStations && window._brCachingStations[id];
-                if (_startInfo && _startInfo.startTime && pct > 0) {
-                    var _elapsed = Date.now() - _startInfo.startTime;
-                    _remaining = Math.round(_elapsed / pct * (100 - pct) / 1000);
-                    if (_remaining < 0) _remaining = 0;
-                }
-            }
-            window._brCacheProgress.set(id, {
-                downloaded: Math.round(pct),
-                total: 100,
-                remaining: _remaining,
-                stationName: station ? station.name : id
-            });
         }
     }
     // 同步更新下载管理页
