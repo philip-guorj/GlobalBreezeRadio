@@ -121,6 +121,11 @@ function openCacheDb() {
 }
 
 function stationId(station) {
+
+// 安全获取字符串，防止 undefined/null 引用错误
+function safeGetString(val, fallback = '') {
+    return val == null ? String(fallback) : String(val);
+}
     return station.stationuuid || station.id || station.url_resolved || station.url || station.name;
 }
 
@@ -1174,90 +1179,133 @@ function _getMultiSegPrefix(id) {
 }
 
 function updateCacheProgressHLS(index, pct, current, total, fromFavorites, cacheId) {
-    // 优先使用传入的 cacheId，避免 stations 数组重排后 index 指向错误电台
-    var id = cacheId || null;
-    var station = null;
-    if (!id) {
-        const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
-        station = list[index];
-        id = station ? stationId(station) : null;
-    } else {
-        // 有 cacheId 时从 cachingStations 获取电台名
-        var _cs = window._brCachingStations && window._brCachingStations[id];
-        station = _cs ? { name: _cs.name } : null;
+    // 参数校验
+    if (typeof index !== 'number' || typeof pct !== 'number' || typeof current !== 'number' || typeof total !== 'number' || typeof fromFavorites !== 'boolean') {
+        console.error('updateCacheProgressHLS: invalid parameter types');
+        return;
     }
 
-    // 始终更新全局进度（即使电台不在当前 DOM 中）
-    if (id) {
+    var id = cacheId || null;
+    var station = null;
+    var stationName = id || '';
+
+    // 局部化常考全局对象（P1 性能优化）
+    var _cp = window._brCacheProgress;      // Map
+    var _cstab = window._brCachingStations; // Object
+    var _list = fromFavorites ? (window.favorites || []) : (window.stations || []);
+
+    // 无 cacheId 时通过 index 找电台
+    if (!id) {
+        if (!Array.isArray(_list)) {
+            console.error('updateCacheProgressHLS: no station list available');
+            return;
+        }
+        station = (index >= 0 && index < _list.length) ? _list[index] : null;
+        id = station ? stationId(station) : null;
+        stationName = station ? safeGetString(station.name) : (index != null ? ('station-' + index) : '');
+    } else {
+        // 有 cacheId 时从 cachingStations 或已有进度条目取 name
+        var _cs = _cstab && _cstab[id];
+        if (_cs && _cs.name) {
+            station = { name: _cs.name };
+            stationName = _cs.name;
+        } else {
+            var _entry = _cp && _cp.get(id);
+            stationName = _entry && _entry.stationName ? _entry.stationName : id;
+        }
+    }
+
+    // 更新进度（仅当有有效 id）
+    if (id && _cp) {
         var _remaining = null;
         if (current >= total) {
             _remaining = 0;
         } else {
-            var _startInfo = window._brCachingStations && window._brCachingStations[id];
+            var _startInfo = _cstab && _cstab[id];
             if (_startInfo && _startInfo.startTime && current > 0) {
                 var _elapsed = Date.now() - _startInfo.startTime;
                 _remaining = Math.round(_elapsed / current * (total - current) / 1000);
                 if (_remaining < 0) _remaining = 0;
             }
         }
-        // 当 current=0 时保留现有 remaining（避免覆盖初始值导致 --:--）
+        // current=0 时保留 existing remaining
         if (_remaining === null && current === 0) {
-            var _existingEntry = window._brCacheProgress.get(id);
-            if (_existingEntry && _existingEntry.remaining != null) {
-                _remaining = _existingEntry.remaining;
+            var _existing = _cp.get(id);
+            if (_existing && _existing.remaining != null) {
+                _remaining = _existing.remaining;
             }
         }
-        window._brCacheProgress.set(id, {
+        _cp.set(id, {
             downloaded: current,
             total: total,
             remaining: _remaining,
-            stationName: station ? station.name : id
+            stationName: stationName
         });
     }
 
-    // DOM 元素存在时才更新按钮文字
-    const elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
-    const el = document.getElementById(elId);
-    if (!el) {
-        if (typeof refreshRecordings === 'function') refreshRecordings();
-        return;
-    }
-    const cacheBtn = el.querySelector('.cache-btn');
-    if (cacheBtn) {
-        const isCaching = id && cachingStations[id];
-        if (isCaching) {
-            var _mPrefix = _getMultiSegPrefix(id);
-            if (cachingStations[id] && cachingStations[id]._multi) {
-                cacheBtn.textContent = _mPrefix;
-            } else {
-                cacheBtn.textContent = _mPrefix + window.t('segments') + current + '/' + total;
+    // 只有 ID 存在且 DOM 元素才更新 UI（避免多次不必要的 DOM 操作）
+    if (id) {
+        var elId = fromFavorites ? 'station-item-fav-' + index : 'station-item-' + index;
+        var el = document.getElementById(elId);
+        if (el) {
+            var cacheBtn = el.querySelector('.cache-btn');
+            if (cacheBtn) {
+                var isCaching = id && cachingStations[id];
+                if (isCaching) {
+                    var _mPrefix = _getMultiSegPrefix(id);
+                    if (cachingStations[id] && cachingStations[id]._multi) {
+                        cacheBtn.textContent = _mPrefix;
+                    } else {
+                        cacheBtn.textContent = _mPrefix + window.t('segments') + current + '/' + total;
+                    }
+                    cacheBtn.classList.add('is-caching');
+                    cacheBtn.title = window.t('clickToStop');
+                    cacheBtn.onclick = function(e) {
+                        e.stopPropagation();
+                        confirmStopCache(index, fromFavorites);
+                    };
+                }
             }
-            cacheBtn.classList.add('is-caching');
-            cacheBtn.title = window.t('clickToStop');
-            cacheBtn.onclick = function(e) {
-                e.stopPropagation();
-            confirmStopCache(index, fromFavorites);
-            };
+        } else {
+            // DOM 不存在时也刷新记录列表（确保后台状态同步）
+            if (typeof refreshRecordings === 'function') refreshRecordings();
         }
-    }
-    // 同步更新下载管理页
-    if (typeof refreshRecordings === 'function') {
+    } else if (typeof refreshRecordings === 'function') {
         refreshRecordings();
     }
 }
 
 function updateCacheProgress(index, pct, fromFavorites, cacheId) {
+    // 参数校验
+    if (typeof index !== 'number' || typeof pct !== 'number' || typeof fromFavorites !== 'boolean') {
+        console.error('updateCacheProgress: invalid parameter types');
+        return;
+    }
+
     // 优先使用传入的 cacheId，避免 stations 数组重排后 index 指向错误电台
     var id = cacheId || null;
     var station = null;
+    var stationName = id || '';
+
     if (!id) {
         const list = fromFavorites ? (window.favorites || []) : (window.stations || []);
-        station = list[index];
+        if (!Array.isArray(list)) {
+            console.error('updateCacheProgress: no station list available');
+            return;
+        }
+        station = (index >= 0 && index < list.length) ? list[index] : null;
         id = station ? stationId(station) : null;
+        stationName = station ? safeGetString(station.name) : (index != null ? ('station-' + index) : '');
     } else {
         // 有 cacheId 时从 cachingStations 获取电台名
         var _cs = window._brCachingStations && window._brCachingStations[id];
-        station = _cs ? { name: _cs.name } : null;
+        if (_cs && _cs.name) {
+            station = { name: _cs.name };
+            stationName = _cs.name;
+        } else {
+            var _existing = window._brCacheProgress && window._brCacheProgress.get(id);
+            stationName = _existing && _existing.stationName ? _existing.stationName : id;
+        }
     }
 
     // 始终更新全局进度（即使电台不在当前 DOM 中，下载管理页也能读到）
@@ -1275,16 +1323,16 @@ function updateCacheProgress(index, pct, fromFavorites, cacheId) {
         }
         // 当 pct=0 时保留现有 remaining（避免覆盖初始值导致 --:--）
         if (_remaining === null && pct === 0) {
-            var _existingEntry = window._brCacheProgress.get(id);
+            var _existingEntry = window._brCacheProgress && window._brCacheProgress.get(id);
             if (_existingEntry && _existingEntry.remaining != null) {
                 _remaining = _existingEntry.remaining;
             }
         }
-        window._brCacheProgress.set(id, {
+        window._brCacheProgress && window._brCacheProgress.set(id, {
             downloaded: Math.round(pct),
             total: 100,
             remaining: _remaining,
-            stationName: station ? station.name : id
+            stationName: stationName
         });
     }
 
@@ -1305,7 +1353,7 @@ function updateCacheProgress(index, pct, fromFavorites, cacheId) {
             cacheBtn.title = window.t('clickToStop');
             cacheBtn.onclick = function(e) {
                 e.stopPropagation();
-            confirmStopCache(index, fromFavorites);
+                confirmStopCache(index, fromFavorites);
             };
         }
     }
