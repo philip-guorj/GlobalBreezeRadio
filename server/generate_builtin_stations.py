@@ -73,10 +73,11 @@ def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
 def fetch_stations_by_language(cur, languagecodes, limit):
     """按 languagecodes 查询点击率最高的电台（仅筛选单语言电台）"""
     cur.execute("""
-        SELECT station_uuid, name, url, url_resolved, homepage, favicon,
+        SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
                country, countrycode, state, language, languagecodes,
                tags, codec, bitrate, hls, votes,
-               clickcount, delay_ms, stream_type, lastcheckok, lastchecktime
+               clickcount, delay_ms, stream_type, lastcheckok, lastchecktime,
+               audio_type, audio_speech_rate
         FROM stations
         WHERE is_active = true
           AND clickcount > 0
@@ -91,10 +92,11 @@ def fetch_stations_by_language(cur, languagecodes, limit):
 def fetch_english_stations(cur):
     """获取英语点击率前 EN_COUNT 的电台（仅筛选纯英语电台，排除多语言混标）"""
     cur.execute("""
-        SELECT station_uuid, name, url, url_resolved, homepage, favicon,
+        SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
                country, countrycode, state, language, languagecodes,
                tags, codec, bitrate, hls, votes,
-               clickcount, delay_ms, stream_type, lastcheckok, lastchecktime
+               clickcount, delay_ms, stream_type, lastcheckok, lastchecktime,
+               audio_type, audio_speech_rate
         FROM stations
         WHERE is_active = true
           AND clickcount > 0

@@ -48,6 +48,7 @@ print(f"获取到 {len(stations)} 个备用电台")
 
 # 字段映射：API 字段名 → 压缩字段名
 FIELD_MAP = {
+    'id': 'di',
     'name': 'n',
     'url': 'u',
     'url_resolved': 'r',
@@ -69,6 +70,8 @@ FIELD_MAP = {
     'lastcheckok': 'lo',
     'station_uuid': 'uid',
     'lastchecktime': 'lt',
+    'audio_type': 'at',
+    'audio_speech_rate': 'sr',
 }
 
 REVERSE_MAP = {v: k for k, v in FIELD_MAP.items()}
@@ -95,10 +98,11 @@ output.append('/**')
 output.append(' * stations_data.js - 内置备用电台（按语种分类，英语前40+热门语种各前20）')
 output.append(' * 由 scripts/fetch-builtin.py 自动生成，请勿手动编辑')
 output.append(f' * 生成时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}')
-output.append(' * 字段已压缩：n=name, u=url, r=url_resolved, h=homepage, f=favicon,')
+output.append(' * 字段已压缩：di=id, n=name, u=url, r=url_resolved, h=homepage, f=favicon,')
 output.append(' * c=country, cc=countrycode, s=state, l=language, lc=languagecodes,')
 output.append(' * t=tags, co=codec, b=bitrate, hl=hls, v=votes, d=delay_ms,')
-output.append(' * cl=clickcount, st=stream_type, lo=lastcheckok, uid=station_uuid, lt=lastchecktime')
+output.append(' * cl=clickcount, st=stream_type, lo=lastcheckok, uid=station_uuid, lt=lastchecktime,')
+output.append(' * at=audio_type, sr=audio_speech_rate')
 output.append(' */')
 output.append('')
 output.append('const BUILTIN_STATIONS = [')
@@ -122,8 +126,9 @@ output.append('    if (_s.t) _s.tags = _s.t; if (_s.co) _s.codec = _s.co;')
 output.append('    if (_s.b != null) _s.bitrate = _s.b; if (_s.hl != null) _s.hls = _s.hl;')
 output.append('    if (_s.v != null) _s.votes = _s.v; if (_s.d != null) _s.delay_ms = _s.d;')
 output.append('    if (_s.cl != null) _s.clickcount = _s.cl; if (_s.st) _s.stream_type = _s.st;')
-output.append('    if (_s.lo != null) _s.lastcheckok = _s.lo; if (_s.uid) _s.station_uuid = _s.uid;')
+output.append('    if (_s.di != null) _s.id = _s.di; if (_s.lo != null) _s.lastcheckok = _s.lo; if (_s.uid) _s.station_uuid = _s.uid;')
 output.append('    if (_s.lt) _s.lastchecktime = _s.lt;')
+output.append('    if (_s.at) _s.audio_type = _s.at; if (_s.sr != null) _s.audio_speech_rate = _s.sr;')
 output.append('}')
 output.append('')
 output.append('console.log("[stations_data.js] 已加载 ' + str(len(stations)) + ' 个备用电台（压缩格式）");')

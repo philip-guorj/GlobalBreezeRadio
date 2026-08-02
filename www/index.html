@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="app-version" content="v5.6.5 (code=626)">
-    <meta name="app-version" content="v5.6.5 (code=626)">
+    <meta name="version" content="5.11.2">
+    <meta name="app-version-code" content="646">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -104,32 +104,34 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=5.6.4"></script>
-    <script defer src="stations_top.js?v=5.6.4"></script>
-    <script defer src="proxy-config.js?v=5.6.4"></script>
-    <script defer src="stream-router.js?v=5.6.4"></script>
-    <script defer src="event-bus.js?v=5.6.4"></script>
-    <script defer src="server-status.js?v=5.6.4"></script>
-    <script defer src="i18n-manager.js?v=5.6.4"></script>
-    <script defer src="api-manager.js?v=5.6.4"></script>
-    <script defer src="audio-context.js?v=5.6.4"></script>
-    <script defer src="visualization.js?v=5.6.4"></script>
-    <script defer src="volume-stabilizer.js?v=5.6.4"></script>
-    <script defer src="station-hls.js?v=5.6.4"></script>
-    <script defer src="station-manager.js?v=5.6.4"></script>
-    <script defer src="station-renderer.js?v=5.6.4"></script>
-    <script defer src="station-search.js?v=5.6.4"></script>
-    <script defer src="station-favorites.js?v=5.6.4"></script>
-    <script defer src="cache-system.js?v=5.6.4"></script>
-    <script defer src="ui-manager.js?v=5.6.4"></script>
-    <script defer src="settings.js?v=5.6.4"></script>
-    <script defer src="user-auth.js?v=5.6.4"></script>
-    <script defer src="gesture-handler.js?v=5.6.4"></script>
-    <script defer src="page-router.js?v=5.6.4"></script>
-    <script defer src="recording-manager.js?v=5.6.4"></script>
-    <script defer src="epg-now.js?v=5.6.4"></script>
-    <script defer src="export-data.js?v=5.6.4"></script>
-    <script defer src="playlists_data.js?v=5.6.4"></script>
+    <script defer src="stations_data.js?v=5.11.2"></script>
+    <script defer src="stations_top.js?v=5.11.2"></script>
+    <script defer src="proxy-config.js?v=5.11.2"></script>
+    <script defer src="stream-router.js?v=5.11.2"></script>
+    <script defer src="event-bus.js?v=5.11.2"></script>
+    <script defer src="server-status.js?v=5.11.2"></script>
+    <script defer src="i18n-manager.js?v=5.11.2"></script>
+    <script defer src="api-manager.js?v=5.11.2"></script>
+    <script defer src="audio-context.js?v=5.11.2"></script>
+    <script defer src="visualization.js?v=5.11.2"></script>
+    <script defer src="volume-stabilizer.js?v=5.11.2"></script>
+    <script defer src="station-hls.js?v=5.11.2"></script>
+    <script defer src="modules/player-core.js?v=5.11.2"></script>
+    <script defer src="station-manager.js?v=5.11.2"></script>
+    <script defer src="station-renderer.js?v=5.11.2"></script>
+    <script defer src="station-search.js?v=5.11.2"></script>
+    <script defer src="station-favorites.js?v=5.11.2"></script>
+    <script defer src="cache-system.js?v=5.11.2"></script>
+    <script defer src="ui-manager.js?v=5.11.2"></script>
+    <script defer src="settings.js?v=5.11.2"></script>
+    <script defer src="user-auth.js?v=5.11.2"></script>
+    <script defer src="gesture-handler.js?v=5.11.2"></script>
+    <script defer src="page-router.js?v=5.11.2"></script>
+    <script defer src="recording-manager.js?v=5.11.2"></script>
+    <script defer src="epg-now.js?v=5.11.2"></script>
+    <script defer src="export-data.js?v=5.11.2"></script>
+    <script defer src="playlists_data.js?v=5.11.2"></script>
+    <script defer src="data-saver.js?v=5.11.2"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -172,7 +174,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=5.6.4">
+    <link rel="stylesheet" href="styles.css?v=5.11.2">
 </head>
 <body>
 
@@ -304,7 +306,7 @@
                 <!-- 同步收藏夹 -->
                 <div class="mine-card" id="mineSyncCard">
                     <div class="mine-card-title mine-card-clickable" id="mineSyncHeader">
-                        <span id="mineSyncTitle">☁️ 同步收藏夹</span>
+                        <span id="mineSyncTitle">☁️ 同步收藏</span>
                         <span class="mine-card-arrow" id="mineSyncArrow">▸</span>
                     </div>
                     <div class="mine-card-body" id="mineSyncBody" style="max-height:0;overflow:hidden;transition:max-height 0.3s ease;">
@@ -317,6 +319,7 @@
                 <div class="mine-card" id="mineListeningCard">
                     <div class="mine-card-title mine-card-clickable" id="mineListeningHeader">
                         <span id="mineHistoryTitle">📋 收听历史</span>
+                        <span id="mineListeningStats" style="margin-left:auto;font-size:11px;color:var(--gray-400);font-weight:400;"></span>
                         <span class="mine-card-arrow" id="mineListeningArrow">▸</span>
                     </div>
                     <div class="mine-card-body" id="mineListeningBody" style="max-height:0;overflow-y:auto;transition:max-height 0.3s ease;">
@@ -1005,7 +1008,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260727f', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260802b', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })

@@ -623,12 +623,11 @@ public class RadioService extends Service {
         this.currentUrl = url;
         this.currentStationName = stationName != null ? stationName : "寰宇听风";
         this.currentStationIcon = iconUrl;
-        // 无图标电台 → 清除旧图标缓存，防止通知栏显示上一电台的图标
-        if (iconUrl == null || iconUrl.isEmpty()) {
-            if (currentStationIconBitmap != null) {
-                currentStationIconBitmap.recycle();
-                currentStationIconBitmap = null;
-            }
+        // 切台时总是清除旧图标位图，防止通知栏立刻复用上一电台的图标，
+        // 导致图标"延迟更换"。通知栏会自动走 URL 异步加载 + JS base64 回调更新。
+        if (currentStationIconBitmap != null) {
+            currentStationIconBitmap.recycle();
+            currentStationIconBitmap = null;
         }
         this.playbackRetryCount = 0;
 

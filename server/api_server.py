@@ -6,6 +6,7 @@ FastAPI + PostgreSQL + AI 语义搜索/推荐，部署在腾讯云服务器
 启动: uvicorn api_server:app --host 0.0.0.0 --port 8100
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -82,7 +83,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
-from ai_service import ai_service, _robust_json_loads
+from ai_service import ai_service, _robust_json_loads, _with_hard_timeout
 
 # Geo 语言推荐
 from country_lang_map import recommend_language
@@ -544,6 +545,10 @@ def checkin(data: CheckIn, request: Request):
 # 使用 OrderedDict + 固定容量，防止内存泄漏
 # -----------------------------------------------------------
 _AZURACAST_CACHE: OrderedDict = OrderedDict()
+_STREAM_NOW_CACHE: OrderedDict = OrderedDict()
+_STREAM_NOW_TTL = 10.0  # stream-now 结果缓存 10 秒，与前端轮询节奏匹配
+_STREAM_NOW_SEM = asyncio.Semaphore(8)  # 并发探测外部流上限：慢流/死流不再无限堆积
+_STREAM_NOW_PROBE_TIMEOUT = 7.0  # 单次完整探测（ICY+AzuraCast+Adapter）总超时
 _MAX_CACHE_SIZE = 200
 
 
@@ -587,7 +592,7 @@ async def _try_azura_cast(url: str) -> dict | None:
         # 2) 检测 AzuraCast
         status_url = f"{parsed.scheme}://{hostname}:{port}/status-json.xsl"
         try:
-            timeout = httpx.Timeout(8.0, connect=5.0)
+            timeout = httpx.Timeout(4.0, connect=2.5)
             async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
                 resp = await client.get(
                     status_url,
@@ -616,7 +621,7 @@ async def _try_azura_cast(url: str) -> dict | None:
 
     # 3) 取 all-stations nowplaying 数据
     try:
-        timeout = httpx.Timeout(8.0, connect=5.0)
+        timeout = httpx.Timeout(4.0, connect=2.5)
         async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
             resp = await client.get(
                 f"{web_url}/api/nowplaying",
@@ -649,6 +654,15 @@ async def _try_azura_cast(url: str) -> dict | None:
     return None
 
 
+def _cache_stream_now(key: str, value: dict) -> dict:
+    """写入 stream-now 结果缓存（带时间戳），超出上限淘汰最旧项"""
+    now = time.time()
+    while len(_STREAM_NOW_CACHE) >= _MAX_CACHE_SIZE:
+        _STREAM_NOW_CACHE.popitem(last=False)
+    _STREAM_NOW_CACHE[key] = (now, value)
+    return value
+
+
 @app.get("/api/v1/stream-now")
 async def get_stream_now(
     url: str = Query(..., description="Stream URL to fetch ICY metadata from"),
@@ -657,13 +671,38 @@ async def get_stream_now(
     """从电台流地址获取 "正在播放" 信息
 
     策略：
+    0. 结果缓存 10 秒（同一电台命中缓存直接返回，不再探测外部流服务器）
     1. ICY 元数据（Shoutcast/Icecast）
     2. AzuraCast 原生 API
     3. Station Adapter（已知大台如 BBC）
     """
-    import asyncio
-    import re as re_meta
+    # Layer 0: 结果缓存（成功/失败结果都缓存，避免慢探测反复挤占并发）
+    cache_key = f"{url}|{station}"
+    cached = _STREAM_NOW_CACHE.get(cache_key)
+    if cached and time.time() - cached[0] < _STREAM_NOW_TTL:
+        return cached[1]
 
+    # 有界并发：探测槽位已满时直接返回空结果并缓存（绝不排队堆积，避免慢流拖住整个 worker）
+    try:
+        await asyncio.wait_for(_STREAM_NOW_SEM.acquire(), timeout=0.8)
+    except asyncio.TimeoutError:
+        return _cache_stream_now(cache_key, {"title": None, "source": "busy"})
+
+    try:
+        # 单次探测总超时：各层（ICY/AzuraCast/Adapter）即便全部失败也不会无限拖住事件循环
+        result = await asyncio.wait_for(
+            _probe_stream_now(url, station), timeout=_STREAM_NOW_PROBE_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        result = {"title": None, "source": "timeout"}
+    finally:
+        _STREAM_NOW_SEM.release()
+
+    return _cache_stream_now(cache_key, result)
+
+
+async def _probe_stream_now(url: str, station: str) -> dict:
+    """stream-now 的完整探测流程（仅被 _STREAM_NOW_SEM + 总超时保护）"""
     # Layer 1: ICY 元数据
     icy_result = await _try_icy_metadata(url)
     if icy_result and icy_result.get("title"):
@@ -684,7 +723,7 @@ async def get_stream_now(
         except Exception as e:
             logger.warning(f"[stream-now] adapter error: {e}")
 
-    # 都没有 → 返回 ICY 结果（至少包含 source 提示）
+    # 都没有 → 返回 ICY 结果（至少包含 source 提示），同样缓存
     return icy_result or {"title": None, "source": "none"}
 
 
@@ -694,7 +733,7 @@ async def _try_icy_metadata(url: str) -> dict:
 
     try:
         headers = {"Icy-MetaData": "1", "User-Agent": "BreezeRadio/4.5.6"}
-        timeout = httpx.Timeout(10.0, connect=5.0, read=8.0)
+        timeout = httpx.Timeout(4.0, connect=2.5, read=3.5)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             # 先 HEAD 检测（快速，不消耗数据）
             head_resp = await client.head(url, headers=headers)
@@ -702,13 +741,14 @@ async def _try_icy_metadata(url: str) -> dict:
             ct = head_resp.headers.get("content-type", "")
 
             # 部分 ICY 服务器不响应 HEAD → 改用 GET+Range 重试
+            # 注意：必须用 stream 只取响应头即退出，避免服务器忽略 Range 持续推送音频流导致卡死
             if not icy_interval_str or not icy_interval_str.isdigit() or int(icy_interval_str) <= 0:
                 try:
                     range_headers = {"Range": "bytes=0-65536"}
                     range_headers.update(headers)
-                    get_resp = await client.get(url, headers=range_headers)
-                    icy_interval_str = get_resp.headers.get("icy-metaint") or get_resp.headers.get("Icy-MetaInt") or ""
-                    ct = get_resp.headers.get("content-type", "")
+                    async with client.stream("GET", url, headers=range_headers) as get_resp:
+                        icy_interval_str = get_resp.headers.get("icy-metaint") or get_resp.headers.get("Icy-MetaInt") or ""
+                        ct = get_resp.headers.get("content-type", "")
                 except Exception:
                     pass
 
@@ -717,17 +757,22 @@ async def _try_icy_metadata(url: str) -> dict:
                 return {"title": None, "source": "not_icy", "content_type": ct}
 
             # ICY 流 → 短连接抓取第一个元数据块
+            # 注意：read 超时是"空闲超时"，慢速持续到达的数据流不会触发，
+            # 必须加总时长上限（deadline），防止慢流服务器无限占用请求
             interval = int(icy_interval_str)
             raw = b""
+            need = interval + 4096
+            deadline = time.monotonic() + 3.0
             try:
                 async with client.stream("GET", url, headers=headers) as stream_resp:
                     async for chunk in stream_resp.aiter_bytes():
                         raw += chunk
-                        need = interval + 4096
-                        if len(raw) >= need:
+                        if len(raw) >= need or time.monotonic() > deadline:
                             break
             except Exception:
                 return {"title": None, "source": "read_error", "content_type": ct}
+            if time.monotonic() > deadline:
+                return {"title": None, "source": "slow_stream", "content_type": ct}
 
             if len(raw) <= interval:
                 return {"title": None, "source": "no_metadata"}
@@ -996,7 +1041,8 @@ def record_history(req: HistoryRecord, request: Request):
                        VALUES (%s,%s,%s,%s,NOW(),%s,%s,%s,%s)""",
                     (uid, resolved_sid, req.duration, req.source, ip, req.session_id or None, req.device_id or None, nickname or None),
                 )
-                print(f"[history] INSERT: user={uid}, station={resolved_sid}, duration={req.duration}s, source={req.source}")
+                cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (resolved_sid,))
+                print(f"[history] INSERT: user={uid}, station={resolved_sid}, duration={req.duration}s, source={req.source} | clickcount+1")
 
         conn.commit()
         return {"status": "ok"}
@@ -1043,6 +1089,7 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
                     "VALUES (%s, %s, %s, %s, %s, NOW(), %s)",
                     (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None),
                 )
+                cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (str(req.station_id),))
         conn.commit()
         return {"status": "ok", "ip": ip, "merged": bool(row)}
     except Exception as e:
@@ -1166,13 +1213,15 @@ def get_top_stations(request: Request, limit: int = 5):
                           s.url_resolved,
                           s.favicon,
                           s.country,
+                          s.countrycode,
                           s.language,
+                          s.delay_ms,
                           SUM(uh.duration) AS total_duration,
                           COUNT(*) AS play_count
                    FROM user_history uh
                    LEFT JOIN stations s ON uh.station_id = s.id
                    WHERE uh.user_id = %s AND uh.duration >= 30
-                   GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, s.language
+                   GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, s.countrycode, s.language, s.delay_ms
                    ORDER BY total_duration DESC
                    LIMIT %s""",
                 (uid, limit),
@@ -1327,7 +1376,13 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20)):
     if len(candidates) >= 3 and uid and ai_service.available():
         stations_json = json.dumps(candidates, ensure_ascii=False)
         try:
-            result = ai_service.recommend(user_tags, stations_json, user_context)
+            # 硬超时 12s：AI 兜底链最坏情况（4 providers × retries）可达数十秒，
+            # 同步调用阻塞事件循环会让所有请求（含 ping）一起排队超时，必须加护栏
+            result = _with_hard_timeout(
+                lambda: ai_service.recommend(user_tags, stations_json, user_context),
+                timeout=12,
+                default=None,
+            )
             if result:
                 matched = json.loads(result) if isinstance(result, str) else result
                 if isinstance(matched, list) and len(matched) > 0:
@@ -1609,14 +1664,15 @@ _CAT_MAP = {c[0]: c[1] for c in _CAT_PATTERNS}
 
 @app.get("/api/v1/explore")
 def explore_stations(
-    country: Optional[str] = Query(None, description="国家代码"),
+    country: Optional[str] = Query(None, description="地区"),
     state: Optional[str] = Query(None, description="州/省"),
     category: Optional[str] = Query(None, description="分类: news/music/other/unknown"),
+    language: Optional[str] = Query(None, description="语种: chinese/english/japanese/korean/french/german/spanish/portuguese/italian/russian/arabic"),
     keyword: Optional[str] = Query(None, description="关键词"),
     limit: int = Query(30, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
-    """探索页筛选搜索 — 支持分类+地区+关键词 组合查询"""
+    """探索页筛选搜索 — 支持分类+地区+语种+关键词 组合查询"""
     conditions = ["is_active = true"]
     params = []
 
@@ -1631,6 +1687,30 @@ def explore_stations(
         k = f"%{keyword}%"
         params.extend([k, k])
 
+    # 语种筛选：前端传语言名称，映射到 languagecodes 字段
+    _LANG_CODE_MAP = {
+        "chinese": "zh",
+        "english": "en",
+        "japanese": "ja",
+        "korean": "ko",
+        "french": "fr",
+        "german": "de",
+        "spanish": "es",
+        "portuguese": "pt",
+        "italian": "it",
+        "russian": "ru",
+        "arabic": "ar",
+    }
+    if language:
+        lc = _LANG_CODE_MAP.get(language.lower())
+        if lc:
+            conditions.append("(LOWER(languagecodes) = %s OR LOWER(languagecodes) LIKE %s)")
+            params.extend([lc, f"{lc},%"])
+        else:
+            # 直接按传入值模糊匹配
+            conditions.append("(LOWER(languagecodes) ILIKE %s OR LOWER(language) ILIKE %s)")
+            k = f"%{language}%"
+            params.extend([k, k])
 
     if category:
         patterns = _CAT_MAP.get(category)
@@ -1717,6 +1797,38 @@ def builtin_stations():
             )
             rows = cur.fetchall()
         return {"count": len(rows), "data": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/stations/new")
+def new_stations(
+    limit: int = Query(12, ge=1, le=50, description="每页条数"),
+    offset: int = Query(0, ge=0, description="偏移量"),
+):
+    """最近24小时内入库的新电台（按创建时间倒序，分页）"""
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS total FROM stations "
+                "WHERE is_active = true AND created_at >= NOW() - INTERVAL '24 hours'"
+            )
+            total = cur.fetchone()["total"]
+            cur.execute(
+                "SELECT * FROM stations WHERE is_active = true "
+                "AND created_at >= NOW() - INTERVAL '24 hours' "
+                "ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                (limit, offset),
+            )
+            rows = cur.fetchall()
+        return {
+            "count": len(rows),
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "data": [dict(r) for r in rows],
+        }
     finally:
         conn.close()
 
@@ -2034,9 +2146,12 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
 
             try:
 
-                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
-
-                row = cur.fetchone()
+                # 先校验是否为合法 UUID，避免 Postgres 对非法字符串抛 uuid 语法错误
+                if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", station_uuid):
+                    cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                    row = cur.fetchone()
+                else:
+                    row = None
 
                 if not row:
 
@@ -2135,6 +2250,9 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             "source": source,
 
         }
+    except HTTPException:
+        # 业务异常（如 404 电台不存在）原样透传，避免被通用兜底吞掉变成 500
+        raise
     except Exception as e:
         # 捕获所有异常并记录，避免 500 错误
         import logging
@@ -2222,7 +2340,7 @@ def get_station_schedule(station_uuid: str):
             result = ai_service.chat([
                 {"role": "system", "content": "你是一个节目表提取助手。只返回 JSON 数组，不要其他文字。"},
                 {"role": "user", "content": prompt},
-            ], temperature=0.1, max_tokens=1024, provider="", scene="schedule")
+            ], temperature=0.1, max_tokens=1024, provider="", scene="schedule", timeout=30.0)
         except Exception as e:
             logger.warning(f"[schedule] AI 提取失败: {e}")
             raise HTTPException(503, "AI 提取节目表失败")
@@ -2439,7 +2557,7 @@ def get_station_epg_now(station_uuid: str):
 
 
 @app.get("/api/v2/ai/recommendations")
-def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lang: str = Query(None)):
+def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12), lang: str = Query(None)):
     """AI 智能推荐 -- 基于用户行为自动推断偏好并推荐"""
     uid = None
     try:
@@ -2477,8 +2595,9 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lan
                 like_clauses = " OR ".join(["COALESCE(NULLIF(s.tags_enriched,''), s.tags) ILIKE %s" for _ in user_tags[:5]])
                 params = [f"%{t}%" for t in user_tags[:5]] + [uid, limit * 6]
                 cur.execute(
-                    f"""SELECT DISTINCT s.id, s.station_uuid, s.name, s.country, s.language,
-                              s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms
+                    f"""SELECT DISTINCT s.id, s.station_uuid, s.name, s.country, s.countrycode,
+                              s.language, s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms,
+                              s.favicon, s.url_resolved
                        FROM stations s
                        WHERE ({like_clauses})
                          AND s.id NOT IN (SELECT station_id FROM user_favorites WHERE user_id=%s)
@@ -2489,8 +2608,9 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lan
                 )
             else:
                 cur.execute(
-                    """SELECT id, station_uuid, name, country, language,
-                              tags, codec, bitrate, clickcount, delay_ms
+                    """SELECT id, station_uuid, name, country, countrycode,
+                              language, tags, codec, bitrate, clickcount, delay_ms,
+                              favicon, url_resolved
                        FROM stations WHERE delay_ms > 0
                        ORDER BY clickcount DESC, delay_ms ASC
                        LIMIT %s""",
@@ -2509,7 +2629,13 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=10), lan
         }
 
     stations_json = json.dumps(candidates, ensure_ascii=False)
-    result = ai_service.recommend(user_tags, stations_json, user_likes)
+    # 硬超时 20s：同步 handler 中调用 AI 兜底链（agnes→nvidia→glm），
+    # 全部 Provider 超时时最坏可拖住线程池 30-90s，必须护栏降级
+    result = _with_hard_timeout(
+        lambda: ai_service.recommend(user_tags, stations_json, user_likes),
+        timeout=20,
+        default=None,
+    )
 
     try:
         matched = json.loads(result or "[]")
@@ -3673,7 +3799,8 @@ async def translate_text(req: TranslateRequest):
                 messages=[{"role": "user", "content": prompt}],
                 scene="translate",
                 temperature=0.3,
-                max_tokens=200
+                max_tokens=200,
+                timeout=30.0
             )
             # 解析 JSON 响应
             import json
@@ -3704,7 +3831,8 @@ async def translate_text(req: TranslateRequest):
                 messages=[{"role": "user", "content": prompt}],
                 scene="translate",
                 temperature=0.3,
-                max_tokens=500
+                max_tokens=500,
+                timeout=30.0
             )
             return TranslateResponse(translation=translation.strip())
     except Exception as e:
@@ -3725,4 +3853,7 @@ async def translate_text(req: TranslateRequest):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("api_server:app", host="0.0.0.0", port=8100, reload=False,
-                limit_max_requests=20000)  # 每 20000 请求后自动重启，防止内存碎片累积
+                workers=2,  # 双进程：单个 worker 事件循环/线程池被慢请求拖住时，另一个 worker 仍可响应健康检查
+                limit_max_requests=20000,  # 每 20000 请求后自动重启，防止内存碎片累积（每个 worker 独立计数）
+                timeout_keep_alive=300,  # HTTP 连接保持 5 分钟
+                limit_concurrency=300)  # 最大并发连接数（每个 worker）

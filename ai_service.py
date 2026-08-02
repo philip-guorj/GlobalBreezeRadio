@@ -36,7 +36,7 @@ class AiService:
     def available(self) -> bool:
         return self.client is not None
 
-    def chat(self, messages, temperature=0.3, max_tokens=500):
+    def chat(self, messages, temperature=0.3, max_tokens=500, timeout=30.0):
         """发送聊天请求，失败返回 None"""
         if not self.client:
             return None
@@ -46,6 +46,7 @@ class AiService:
                 messages=messages,
                 temperature=temperature,
                 max_tokens=max_tokens,
+                timeout=timeout,
             )
             return resp.choices[0].message.content
         except Exception as e:

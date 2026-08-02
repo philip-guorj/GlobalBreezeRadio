@@ -1,23 +1,55 @@
 /**
- * BR Service Worker v1 — APP 壳离线缓存
+ * BR Service Worker v2 — APP 壳离线缓存 + 弱网秒开
  * 
  * 策略：
- *   安装时预缓存 APP 外壳（HTML / JS / CSS / manifest）
- *   运行时 network-first：优先网络，失败时返回缓存
+ *   安装时预缓存 APP 外壳（HTML / JS / CSS / manifest）→ 二次打开秒开
+ *   静态资源（JS/CSS）→ stale-while-revalidate：先用缓存立即返回，后台更新
+ *   HTML → network-first：优先网络，失败时返回缓存（SPA 支持）
  *   离线时自动从缓存中提供 APP 外壳
  * 
  * 缓存名称格式：br-cache-v{version}
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 23;
+const CACHE_VERSION = 24;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 
-// APP 外壳 — 预缓存这些文件：启动时即可离线打开
+// APP 外壳 — 预缓存核心资源：首次安装后二次打开即秒开/可离线启动
+// 注意：页面脚本引用带 ?v= 版本参数，预缓存用不带参数的同名文件，
+//       运行时通过"去 query 变体匹配"命中（见 fetch 处理）
 const PRECACHE_URLS = [
     '/',
     '/index.html',
-    '/manifest.json'
+    '/manifest.json',
+    '/styles.css',
+    '/stations_data.js',
+    '/stations_top.js',
+    '/proxy-config.js',
+    '/stream-router.js',
+    '/event-bus.js',
+    '/server-status.js',
+    '/i18n-manager.js',
+    '/api-manager.js',
+    '/audio-context.js',
+    '/visualization.js',
+    '/volume-stabilizer.js',
+    '/station-hls.js',
+    '/modules/player-core.js',
+    '/station-manager.js',
+    '/station-renderer.js',
+    '/station-search.js',
+    '/station-favorites.js',
+    '/cache-system.js',
+    '/ui-manager.js',
+    '/settings.js',
+    '/data-saver.js',
+    '/user-auth.js',
+    '/gesture-handler.js',
+    '/page-router.js',
+    '/recording-manager.js',
+    '/epg-now.js',
+    '/export-data.js',
+    '/playlists_data.js'
 ];
 
 // ============ 安装 ============
@@ -79,8 +111,45 @@ self.addEventListener('fetch', function(event) {
         return;
     }
 
-    // 预缓存列表中有这些 URL 的前缀情况
-    // 策略：network-first（优先网络，失败回退缓存）
+    // 静态资源（JS/CSS/manifest）→ stale-while-revalidate
+    // 先用缓存立即返回（弱网/二次打开秒开），同时后台更新缓存；
+    // 命中不了时用"去版本号"变体匹配预缓存文件（页面脚本带 ?v= 参数）
+    if (/\.(js|css)(\?|$)/i.test(url.pathname) || url.pathname === '/manifest.json') {
+        event.respondWith(
+            caches.match(event.request).then(function(cached) {
+                var netPromise = fetch(event.request).then(function(response) {
+                    if (response && response.ok) {
+                        var responseClone = response.clone();
+                        caches.open(CACHE_NAME).then(function(cache) {
+                            cache.put(event.request, responseClone);
+                        });
+                    }
+                    return response;
+                }).catch(function() {
+                    // 网络失败：精确缓存兜底（若无则返回 503）
+                    return caches.match(event.request).then(function(r) {
+                        return r || new Response('', { status: 503 });
+                    });
+                });
+                // 命中缓存：立即返回，网络请求在后台更新缓存
+                if (cached) {
+                    netPromise;
+                    return cached;
+                }
+                // 未命中精确 URL → 尝试匹配不带版本号的预缓存文件
+                return caches.match(new URL(url.pathname, url.origin).href).then(function(bare) {
+                    if (bare) {
+                        netPromise;
+                        return bare;
+                    }
+                    return netPromise;
+                });
+            })
+        );
+        return;
+    }
+
+    // HTML / 其他 → network-first（优先网络，失败回退缓存）
     event.respondWith(
         fetch(event.request).then(function(response) {
             // 网络成功 → 更新缓存（仅缓存 HTML / JS / CSS / manifest）

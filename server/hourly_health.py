@@ -34,7 +34,7 @@ RENDER_TIMEOUT = 35  # Render 免费版 15 分钟休眠，冷启动需要时间
 # AI 多 Provider 配置（crontab 需在 crontab 文件或 .env 中设置环境变量）
 AI_PROVIDER_CONFIGS = [
     # (显示名, API_KEY环境变量, 默认BaseURL, 模型环境变量, 默认模型)
-    ("Agnes",  "BR_AI_AGNES_API_KEY",    "https://apihub.agnes-ai.com/v1",      "BR_AI_AGNES_MODEL",     "agnes-2.0-flash"),
+    ("Agnes",  "BR_AI_AGNES_API_KEY",    "https://apihub.agnes-ai.com/v1",      "BR_AI_AGNES_MODEL",     "agnes-2.5-flash"),
     ("NVIDIA", "BR_AI_NVIDIA_API_KEY",   "https://integrate.api.nvidia.com/v1", "BR_AI_NVIDIA_MODEL",    "deepseek-ai/deepseek-v4-flash"),
     ("Groq",   "BR_AI_GROQ_API_KEY",     "https://api.groq.com/openai/v1",      "BR_AI_GROQ_MODEL",      "gemma2-9b-it"),
     ("Google", "BR_AI_GOOGLE_API_KEY",   "https://generativelanguage.googleapis.com/v1beta/openai/", "BR_AI_GOOGLE_MODEL", "gemini-3.5-flash"),

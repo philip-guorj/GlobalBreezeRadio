@@ -159,12 +159,13 @@ async function _doRefreshRecordings() {
         const selAllLabel = allSelected ? _t('deselectAll') : _t('selectAll');
         const hasSel = _selectedIds.size > 0;
         const disCls = hasSel ? '' : ' recording-batch-bar-btn--disabled';
+        function _split2x2(t) { return t.replace(/^(.{2})(.{2})$/, '$1<br>$2'); }
         html += `<div class="recording-batch-bar">
-            <button class="recording-batch-bar-btn" onclick="_toggleSelectAll()">${selAllLabel}</button>
-            <button class="recording-batch-bar-btn${disCls}" onclick="_clearBatchSelection()">${typeof _t === 'function' ? _t('clearSelection') : '清除选择'}</button>
-            <button class="recording-batch-bar-btn${disCls}" onclick="_batchPlaySelected()">${typeof _t === 'function' ? _t('batchPlay') : '▶ 批量播放'}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">💾 ${expLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_confirmBatchDelete()">🗑️ ${delLabel}${hasSel ? ' (' + _selectedIds.size + ')' : ''}</button>
+            <button class="recording-batch-bar-btn" onclick="_toggleSelectAll()">${_split2x2(selAllLabel)}</button>
+            <button class="recording-batch-bar-btn${disCls}" onclick="_clearBatchSelection()">${_split2x2(typeof _t === 'function' ? _t('clearSelection') : '清除选择')}</button>
+            <button class="recording-batch-bar-btn${disCls}" onclick="_batchPlaySelected()">${_split2x2(typeof _t === 'function' ? _t('batchPlay') : '批量播放')}</button>
+            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">${_split2x2(expLabel)}</button>
+            <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_confirmBatchDelete()">${_split2x2(delLabel)}</button>
         </div>`;
 
         // 筛选栏（下拉框）
@@ -470,14 +471,14 @@ async function _exportDownload(cacheId, stationId) {
     const entry = await _getCacheEntryByCacheId(cacheId);
     if (!entry) { showToast('缓存数据未找到'); return; }
 
-    const sName = entry.name || entry.stationName || stationId;
-    // 文件名：电台名(10字截断)_开始时间_时长.mp3
-    const truncatedName = sName.length > 10 ? sName.substring(0, 10) : sName;
+    const sName = entry.name || entry.stationName || entry.stationId || stationId || 'unknown';
+    // 文件名：电台名称_开始时间_时长.mp3（电台名称存入 ID3 标签）
+    const safeName = _sanitizeFilename(sName, 40);
     const startTime = entry.cachedAt ? new Date(entry.cachedAt) : new Date();
     const timeStr = _formatTimeForFilename(startTime);
     const durationMin = entry.durationMs ? Math.round(entry.durationMs / 60000) : 0;
     const durationStr = durationMin > 0 ? `_${durationMin}min` : '';
-    const fileName = `${truncatedName}_${timeStr}${durationStr}.mp3`;
+    const fileName = `${safeName}_${timeStr}${durationStr}.mp3`;
     
     showToast('正在准备导出...');
 
@@ -503,6 +504,8 @@ async function _exportDownload(cacheId, stationId) {
             if (!blob) { showToast('缓存数据为空'); return; }
         }
 
+        // 注入 ID3 标签（电台名称写入 MP3 元数据）
+        try { blob = _injectId3Tags(blob, sName); } catch (e) { /* 标签注入失败不影响下载 */ }
         await _downloadBlob(blob, fileName);
         showToast('已开始下载: ' + fileName);
     } catch (e) {
@@ -584,6 +587,45 @@ function _blobFromCacheEntry(entry) {
     return entry.blob || null;
 }
 
+// ============ ID3 标签注入 ============
+// 将电台名称写入 MP3 文件元数据（ID3v2.3），便于在文件管理器中查看
+function _injectId3Tags(blob, stationName) {
+    var encoder = new TextEncoder();
+    var enc = 0x03; // UTF-8
+
+    function _id3Frame(frameId, data) {
+        var buf = new Uint8Array(10 + data.length);
+        for (var i = 0; i < 4; i++) buf[i] = frameId.charCodeAt(i);
+        var sz = data.length;
+        buf[4] = (sz >> 24) & 0xFF;
+        buf[5] = (sz >> 16) & 0xFF;
+        buf[6] = (sz >> 8) & 0xFF;
+        buf[7] = sz & 0xFF;
+        buf[8] = buf[9] = 0;
+        buf.set(data, 10);
+        return buf;
+    }
+
+    var frames = [];
+    // TIT2 = 标题 = 电台名称
+    frames.push(_id3Frame('TIT2', new Uint8Array([enc, ...encoder.encode(stationName)])));
+    // TPE1 = 艺术家 = 寰宇听风
+    frames.push(_id3Frame('TPE1', new Uint8Array([enc, ...encoder.encode('\u73af\u5b87\u542c\u98ce')])));
+
+    var framesSize = frames.reduce(function(s, f) { return s + f.length; }, 0);
+    var header = new Uint8Array(10);
+    header[0] = 0x49; header[1] = 0x44; header[2] = 0x33; // "ID3"
+    header[3] = 0x03; header[4] = 0x00; // v2.3
+    header[5] = 0x00; // flags
+    // Syncsafe size
+    header[6] = (framesSize >> 21) & 0x7F;
+    header[7] = (framesSize >> 14) & 0x7F;
+    header[8] = (framesSize >> 7) & 0x7F;
+    header[9] = framesSize & 0x7F;
+
+    return new Blob([header].concat(frames).concat([blob]), { type: 'audio/mpeg' });
+}
+
 // ============ 下载工具 ============
 
 async function _downloadBlob(blob, filename) {
@@ -661,6 +703,17 @@ function _formatTimeForFilename(date) {
     const h = String(date.getHours()).padStart(2, '0');
     const m = String(date.getMinutes()).padStart(2, '0');
     return `${Y}${M}${D}_${h}${m}`;
+}
+
+// 清理文件名：移除非法字符，截断到 maxLen
+function _sanitizeFilename(name, maxLen) {
+    if (!name) return 'unknown';
+    // 移除文件系统不允许的字符
+    var cleaned = String(name).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+    if (cleaned.length > maxLen) {
+        cleaned = cleaned.substring(0, maxLen).replace(/\s+$/, '');
+    }
+    return cleaned || 'unknown';
 }
 
 function _formatEta(seconds) {
@@ -774,13 +827,14 @@ async function _batchExportSelected() {
         for (const cacheId of ids) {
             const entry = await _getCacheEntryByCacheId(cacheId);
             if (!entry) continue;
-            const sName = entry.name || entry.stationName || cacheId;
-            const truncatedName = sName.length > 10 ? sName.substring(0, 10) : sName;
+            const sName = entry.name || entry.stationName || entry.stationId || cacheId || 'unknown';
+            // 文件名：电台名称_开始时间_时长.mp3
+            const safeName = _sanitizeFilename(sName, 40);
             const startTime = entry.cachedAt ? new Date(entry.cachedAt) : new Date();
             const timeStr = _formatTimeForFilename(startTime);
             const durationMin = entry.durationMs ? Math.round(entry.durationMs / 60000) : 0;
             const durationStr = durationMin > 0 ? `_${durationMin}min` : '';
-            const fileName = `${truncatedName}_${timeStr}${durationStr}.mp3`;
+            const fileName = `${safeName}_${timeStr}${durationStr}.mp3`;
 
             let blob = _blobFromCacheEntry(entry);
             // 兜底：从 IndexedDB 直接重新读取
@@ -806,6 +860,8 @@ async function _batchExportSelected() {
                     continue;
                 }
             }
+            // 注入 ID3 标签（电台名称写入 MP3 元数据）
+            try { blob = _injectId3Tags(blob, sName); } catch (e) { /* 标签注入失败不影响导出 */ }
             const buf = await blob.arrayBuffer();
             zipFiles.push({ name: fileName, data: buf });
         }
@@ -1385,8 +1441,6 @@ window._stopDownloadById = _stopDownloadById;
 window._toggleBatchMode = _toggleBatchMode;
 window._toggleBatchSelect = _toggleBatchSelect;
 window._toggleSelectAll = _toggleSelectAll;
-window._selectByDate = _selectByDate;
-window._selectByStation = _selectByStation;
 window._batchDeleteSelected = _confirmBatchDelete;
 window._confirmBatchDelete = _confirmBatchDelete;
 window._batchExportSelected = _batchExportSelected;

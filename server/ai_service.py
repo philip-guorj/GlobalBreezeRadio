@@ -404,11 +404,11 @@ def _clean_reasoning_output(raw: str) -> str | None:
 BUILTIN_PROVIDERS = {
     "agnes": {
         "base_url": "https://apihub.agnes-ai.com/v1",
-        "model": "agnes-2.0-flash",
+        "model": "agnes-2.5-flash",
     },
     "nvidia": {
         "base_url": "https://integrate.api.nvidia.com/v1",
-        "model": "deepseek-ai/deepseek-v4-flash",
+        "model": "google/gemma-4-31b-it",
     },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
@@ -495,8 +495,8 @@ class AiService:
             if name == "nvidia":
                 scene_models = {
                     "search": "deepseek-ai/deepseek-v4-flash",
-                    "recommend": "deepseek-ai/deepseek-v4-pro",
-                    "describe": "deepseek-ai/deepseek-v4-flash",
+                    "recommend": "google/gemma-4-31b-it",
+                    "describe": "google/gemma-4-31b-it",
                     "intent": "deepseek-ai/deepseek-v4-flash",
                 }
                 # 支持通过环境变量覆盖 NVIDIA 场景模型
@@ -750,7 +750,7 @@ class AiService:
         if not self.available():
             return None
         if lang == "en":
-            system_prompt = "You are a radio editor. Output only the final result, never output any thinking, analysis, reasoning, or explanation process."
+            system_prompt = "You are an English radio editor. Regardless of the language of the station's name, country, language, or tags, your subtitle and description MUST be written in English only, never in any other language. Output only the final result, never output any thinking, analysis, reasoning, or explanation process."
             user_prompt = f"""Describe this radio station:
 
 {station_info}
@@ -760,13 +760,14 @@ Then a line with exactly: ---sep---
 Then a natural paragraph describing the station (80-120 words).
 
 Requirements:
+- Output MUST be written in English only, regardless of the language of the station info
 - Write like a radio enthusiast who knows this station well
 - Capture its character and vibe - make people want to tune in
 - Naturally incorporate its name, location, language, and tags
 - One flowing paragraph only - no section headers, no bullet points, no emojis
 - Do NOT use headers like "Content", "Quality", "Connectivity\""""
         else:
-            system_prompt = "你是一个电台编辑。只输出最终结果，绝对不要输出任何思考、分析或推理过程。"
+            system_prompt = "你是一名中文电台编辑。无论电台的名称、国家、语言、标签等信息用什么语言书写，你的字幕和简介都必须使用简体中文输出，绝对不要使用英文或其他语言。只输出最终结果，绝对不要输出任何思考、分析或推理过程。"
             user_prompt = f"""为以下电台生成简介和字幕：
 
 {station_info}
@@ -776,6 +777,7 @@ Requirements:
 第三行开始：一段电台简介（80-120字）。
 
 要求：
+- 必须使用简体中文输出（电台名称等专有名词可保留原文）
 - 写得像电台爱好者自然地介绍这家电台，让人听了想打开听听
 - 自然地融入电台名称、所在地、语言、标签等信息
 - 只写一段连贯文字，不要分段、不要用序号、不要用emoji

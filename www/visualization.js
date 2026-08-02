@@ -23,6 +23,7 @@ function startVisualization() {
 function stopVisualization() {
     visualizationRunning = false;
 }
+window.stopVisualization = stopVisualization;
 
 /**
  * 更新播放图标发光效果（requestAnimationFrame 循环调用）

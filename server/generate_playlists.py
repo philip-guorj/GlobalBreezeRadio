@@ -223,7 +223,7 @@ def main():
             deduped = dedup_by_name(candidates)
             logger.info(f"[{key}] 去重前 {len(candidates)} 个，去重后 {len(deduped)} 个")
 
-            # 第二步：按排序取 top30，再从剩余候选中填充到 30
+            # Step 2: de-dup preserve quality order
             used_names = set()
             final = []
             for c in deduped:
@@ -231,38 +231,50 @@ def main():
                 if norm not in used_names:
                     final.append(c)
                     used_names.add(norm)
-                if len(final) >= LIMIT:
+                if len(final) >= LIMIT * 2:
                     break
 
-            # 如果去重后不足 30，从已去重但被同名替换掉的候选中补充（不同名的）
-            if len(final) < LIMIT:
-                for c in deduped:
-                    norm = normalize_name(c['name'])
-                    if norm not in used_names and c not in final:
-                        final.append(c)
-                        used_names.add(norm)
-                    if len(final) >= LIMIT:
-                        break
-
-            # 第三步：国家多样性（最多 40% 来自同一国家）
+            # Step 3: Country diversity (max 40% same country)
             country_count = {}
-            diversity_final = []
+            country_filtered = []
             for c in final:
                 cc = c['country'] or 'Unknown'
                 if country_count.get(cc, 0) < max(1, int(LIMIT * 0.4)):
-                    diversity_final.append(c)
+                    country_filtered.append(c)
                     country_count[cc] = country_count.get(cc, 0) + 1
-                if len(diversity_final) >= LIMIT:
-                    break
-            if len(diversity_final) < LIMIT:
-                for c in final:
-                    if c in diversity_final:
-                        continue
-                    cc = c['country'] or 'Unknown'
-                    if len(diversity_final) < LIMIT:
-                        diversity_final.append(c)
+            for c in final:
+                if c not in country_filtered and len(country_filtered) < LIMIT * 2:
+                    country_filtered.append(c)
+            final = country_filtered[:LIMIT * 2]
 
-            final = diversity_final
+            # Step 4: Language diversity EN=10 ZH=5 FR=5 ES=5 rest fill
+            matchers = [('english', 10, lambda l: 'english' in l and 'american' not in l),
+                        ('chinese', 5, lambda l: any(x in l for x in ['chinese','mandarin','cantonese'])),
+                        ('french', 5, lambda l: 'french' in l),
+                        ('spanish', 5, lambda l: any(x in l for x in ['spanish','castellano']))]
+            selected = []
+            seen_ids = set()
+            for lang_name, target, matcher in matchers:
+                count = 0
+                for c in final:
+                    if count >= target or len(selected) >= LIMIT: break
+                    cid = str(c.get('id',''))
+                    if cid in seen_ids: continue
+                    lang = (c.get('language') or '').lower()
+                    if matcher(lang):
+                        selected.append(c)
+                        seen_ids.add(cid)
+                        count += 1
+                logger.info(f'  [{key}] {lang_name}: {count}')
+            # Fill remaining with other languages
+            for c in final:
+                if len(selected) >= LIMIT: break
+                cid = str(c.get('id',''))
+                if cid not in seen_ids:
+                    selected.append(c)
+                    seen_ids.add(cid)
+            selected.sort(key=lambda x: x['_sort'], reverse=True)
+            final = selected[:LIMIT]
 
             stations_out = []
             for c in final:

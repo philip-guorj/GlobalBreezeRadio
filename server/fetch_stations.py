@@ -219,7 +219,7 @@ ON CONFLICT (station_uuid) DO UPDATE SET
     bitrate = EXCLUDED.bitrate,
     hls = EXCLUDED.hls,
     votes = EXCLUDED.votes,
-    clickcount = EXCLUDED.clickcount,
+    clickcount = stations.clickcount, -- 保留自家累计 clickcount，外部值仅用于新插入
     clicktrend = EXCLUDED.clicktrend,
     lastcheckok = EXCLUDED.lastcheckok,
     lastchecktime = EXCLUDED.lastchecktime,

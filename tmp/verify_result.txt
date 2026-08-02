@@ -1,0 +1,26 @@
+静态服务: http://127.0.0.1:8181
+
+[PASS] recording-manager 无 _selectByDate ReferenceError
+[PASS] 后续导出恢复 (_confirmBatchDelete/_batchExportSelected/_clearBatchSelection)
+[PASS] 国家下拉紧贴按钮下方 (gap≈0)  (gap=4px)
+[PASS] 国家列表渲染  (308 项)
+[PASS] 国家下拉在视口内
+[FAIL] 国家搜索过滤即时 (<300ms)  (416ms)
+[PASS] 过滤不再发起 /countries 请求  (0 次)
+[FAIL] 过滤结果匹配关键词  (全部,China,Chile,Switzerland,Czechia)
+[FAIL] Côte d'Ivoire 可点击且按钮显示正确  ({"found":false})
+[PASS] 关键词搜索返回结果  (24 卡片)
+[FAIL] 语言下拉紧贴按钮下方  (gap=nullpx, 0 项)
+
+===== 结果: 7 通过 / 4 失败 =====
+
+页面错误:
+  [CONSOLE] Failed to load resource: the server responded with a status of 400 ()
+  [CONSOLE] Failed to load resource: net::ERR_CERT_AUTHORITY_INVALID
+  [CONSOLE] Failed to load resource: net::ERR_CONNECTION_REFUSED
+  [CONSOLE] Failed to load resource: the server responded with a status of 400 ()
+  [CONSOLE] Failed to load resource: net::ERR_CERT_COMMON_NAME_INVALID
+  [CONSOLE] Failed to load resource: net::ERR_CERT_AUTHORITY_INVALID
+  [CONSOLE] Failed to load resource: the server responded with a status of 404 (Not Found)
+
+EXIT_CODE: 1

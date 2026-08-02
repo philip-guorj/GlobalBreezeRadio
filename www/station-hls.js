@@ -77,25 +77,43 @@ function _createHlsProxyLoader(proxyBase) {
 }
 window._createHlsProxyLoader = _createHlsProxyLoader;
 
-async function _loadHlsViaProxy(m3u8Url, audioEl) {
-    var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+/**
+ * HLS 播放统一配置（弱网优化 v2）：
+ *  - lowLatencyMode 关闭：低延迟模式缓冲更少，弱网反而更容易卡顿
+ *  - 加大缓冲：maxBufferLength 60s / backBuffer 60s，抗网络抖动
+ *  - 放宽超时：分片 20s / 清单 30s，弱网不再频繁误判超时
+ *  - 省流量模式联动：强制最低码率起播（_saver）
+ */
+function _hlsConfig(loader) {
     var _isMobile = /Mobi|Android/i.test(navigator.userAgent);
-    var hls = new Hls({
-        loader: _createHlsProxyLoader(pb),
+    var _saver = typeof window.isDataSaverEnabled === 'function' && window.isDataSaverEnabled();
+    var cfg = {
         maxRetry: 6,
         retryDelay: 1000,
         maxRetryDelay: 15000,
         enableWorker: true,
-        lowLatencyMode: true,          // B4：直播低延迟
-        capLevelToPlayerSize: true,    // B4：按播放器尺寸限制清晰度，省带宽
-        maxBufferLength: 30,           // B4：最大缓冲 30s
-        maxMaxBufferLength: 60,
-        backBufferLength: 30,          // B4：直播清理旧分片，省内存
-        startLevel: _isMobile ? 0 : -1,// B4：移动端起播最低码率，降首屏
-        manifestLoadingTimeOut: 10000,
-        levelLoadingTimeOut: 10000,
-        fragLoadingTimeOut: 5000,
-    });
+        lowLatencyMode: false,
+        capLevelToPlayerSize: true,
+        maxBufferLength: 60,
+        maxMaxBufferLength: 120,
+        backBufferLength: 60,
+        startLevel: (_isMobile || _saver) ? 0 : -1,
+        manifestLoadingTimeOut: 30000,
+        levelLoadingTimeOut: 30000,
+        fragLoadingTimeOut: 20000,
+        fragLoadingMaxRetry: 8,
+        manifestLoadingMaxRetry: 4,
+        levelLoadingMaxRetry: 8,
+        nudgeMaxRetry: 5
+    };
+    if (loader) cfg.loader = loader;
+    return cfg;
+}
+window._hlsConfig = _hlsConfig;
+
+async function _loadHlsViaProxy(m3u8Url, audioEl) {
+    var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
+    var hls = new Hls(_hlsConfig(_createHlsProxyLoader(pb)));
     hls.loadSource(m3u8Url);
     hls.attachMedia(audioEl);
     audioEl._hls = hls;
@@ -174,22 +192,7 @@ async function initHlsPlayback(audio, url, station, index) {
     }
 
     // 直连 HLS.js
-    var _isMobile = /Mobi|Android/i.test(navigator.userAgent);
-    const hls = new Hls({
-        maxRetry: 6,
-        retryDelay: 1000,
-        maxRetryDelay: 15000,
-        enableWorker: true,
-        lowLatencyMode: true,          // B4：直播低延迟
-        capLevelToPlayerSize: true,    // B4：按播放器尺寸限制清晰度，省带宽
-        maxBufferLength: 30,           // B4：最大缓冲 30s
-        maxMaxBufferLength: 60,
-        backBufferLength: 30,          // B4：直播清理旧分片，省内存
-        startLevel: _isMobile ? 0 : -1,// B4：移动端起播最低码率，降首屏
-        manifestLoadingTimeOut: 10000,
-        levelLoadingTimeOut: 10000,
-        fragLoadingTimeOut: 5000,
-    });
+    const hls = new Hls(_hlsConfig());
     hls.loadSource(url);
     hls.attachMedia(audio);
     audio._hls = hls;

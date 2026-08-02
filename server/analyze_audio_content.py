@@ -17,6 +17,13 @@ v2.1 改进（累计统计模式）:
   - audio_analysis_count 记录累计分析次数
   - 配合 --daily-pct 每日扫描，7 天覆盖一轮 ~4 次分析
 
+v2.2 改进（语速检测）:
+  - 新增 audio_speech_rate（SPM 音节/分钟）：能量包络音节检测法
+  - 原理：人说话每个音节对应一个能量脉冲，平滑包络后峰值计数
+  - 仅对 speech/mixed 类型计算（音乐节拍会误检）
+  - 分档参考: 慢 <180 SPM / 中 180~240 SPM / 快 >240 SPM
+  - 纯 numpy 实现，无新增依赖
+
 输出特征:
   - audio_type:          speech / music / mixed / silence（累计主导类型）
   - audio_content_stats: JSONB 累计类型计数（如 {"speech":5, "music":2, "total":7}）
@@ -266,9 +273,26 @@ def update_analysis(conn, results):
             stats[audio_type] = stats.get(audio_type, 0) + 1
             stats["total"] += 1
 
+            # 语速累计均值（多轮采样平滑，稀释单次瞬时波动/误检）
+            sr_now = r.get("audio_speech_rate")
+            sr_sum = float(stats.get("speech_rate_sum", 0.0) or 0.0)
+            sr_count = int(stats.get("speech_rate_count", 0) or 0)
+            if isinstance(sr_now, (int, float)) and 90 <= sr_now <= 500:
+                sr_sum += sr_now
+                sr_count += 1
+            stats["speech_rate_sum"] = round(sr_sum, 1)
+            stats["speech_rate_count"] = sr_count
+            audio_speech_rate = round(sr_sum / sr_count, 1) if sr_count > 0 else None
+
             # 计算主导类型（取累加次数最多的）
-            type_counts = {k: v for k, v in stats.items() if k != "total"}
+            type_counts = {k: v for k, v in stats.items()
+                           if k not in ("total", "speech_rate_sum", "speech_rate_count")}
             dominant_type = max(type_counts, key=type_counts.get)
+
+            # 语速概念只适用于语音类电台（speech/mixed）；
+            # 音乐台即使个别采样段有人声，主导类型为 music/silence 时语速置空
+            if dominant_type in ("music", "silence"):
+                audio_speech_rate = None
 
             cur.execute(
                 """UPDATE stations
@@ -278,6 +302,7 @@ def update_analysis(conn, results):
                        audio_speech_ratio = %s,
                        audio_tempo = %s,
                        audio_flux = %s,
+                       audio_speech_rate = %s,
                        audio_content_stats = %s::jsonb,
                        audio_analysis_count = %s,
                        audio_analyzed_at = %s,
@@ -290,6 +315,7 @@ def update_analysis(conn, results):
                     r.get("audio_speech_ratio"),
                     r.get("audio_tempo"),
                     r.get("audio_flux"),
+                    audio_speech_rate,
                     json.dumps(stats),
                     stats["total"],
                     now,
@@ -413,6 +439,74 @@ def _compute_spectral_flux(mags: np.ndarray) -> float:
     return float(np.mean(flux_per_frame))
 
 
+def _estimate_speech_rate(frames: np.ndarray, sample_rate: int) -> float | None:
+    """
+    基于能量包络的音节检测估算语速 (SPM = 音节/分钟)。
+
+    原理：人说话时每个音节对应一个能量脉冲（元音核）。对帧能量包络
+    平滑后检测局部峰值（音节核心），统计单位时间内的峰值数即为语速。
+
+    分档参考（供前端展示）:
+      慢速 < 180 SPM（适合初级听众/语言学习者）
+      中速 180~240 SPM（标准播音语速）
+      快速 > 240 SPM（母语/高级听众）
+
+    仅对语音类内容调用（speech/mixed）；纯音乐/静音返回 None。
+    不依赖 scipy，手工实现峰值检测（numpy-only）。
+    """
+    n_frames = frames.shape[0]
+    if n_frames < 10:
+        return None
+
+    # 帧 RMS 能量包络
+    rms = np.sqrt(np.mean(frames ** 2, axis=1) + 1e-12)
+
+    # 平滑包络（约 3 帧 ≈ 70ms 窗口，消除帧间毛刺）
+    kernel = np.ones(3) / 3.0
+    env = np.convolve(rms, kernel, mode="same")
+
+    peak_val = float(env.max())
+    if peak_val < 0.03:
+        # 能量太低（静音/极弱信号）
+        return None
+
+    # 动态阈值：均值 + 0.6×标准差，且不低于峰值的 20%
+    thr = max(float(np.mean(env) + 0.6 * np.std(env)), 0.2 * peak_val, 0.02)
+
+    # 峰间最小间隔：150ms（两个音节不可能更近）
+    min_dist = max(2, int(0.150 * sample_rate / _HOP_LENGTH))
+
+    # 局部峰值检测（上升沿→下降沿，且高度超过阈值）
+    peak_positions = []
+    for i in range(1, n_frames - 1):
+        if env[i] > thr and env[i] >= env[i - 1] and env[i] > env[i + 1]:
+            if not peak_positions or i - peak_positions[-1] >= min_dist:
+                peak_positions.append(i)
+
+    n_peaks = len(peak_positions)
+    # 峰值过少（15s 内少于 5 个音节）→ 该采样段语音内容不足（广告/间隙/静音），
+    # 语速不可靠，返回 None 不参与统计
+    if n_peaks < 5:
+        return None
+
+    # 间隔规律性校验：真实语音的音节间隔不规律（CV≈0.1~0.6），
+    # 而音乐节拍/机械音高度规律（CV<0.04，鼓机/MIDI 完全为 0）。
+    # 间隔过于规律 → 疑似节拍器/音乐节拍，跳过。
+    if n_peaks >= 3:
+        intervals = np.diff(np.asarray(peak_positions, dtype=np.float64))
+        cv = float(intervals.std() / (intervals.mean() + 1e-9))
+        if cv < 0.05:
+            return None
+
+    duration = n_frames * _HOP_LENGTH / sample_rate
+    spm = n_peaks / duration * 60.0
+    # 人类正常说话 >90 SPM；<90 说明该采样段语音比例过低（低估），不可靠。
+    # >500 SPM 明显误检。超出区间返回 None。
+    if spm < 90 or spm > 500:
+        return None
+    return round(spm, 1)
+
+
 def analyze_pcm(raw_bytes: bytes, sample_rate: int = 44100) -> dict:
     """
     对原始 PCM s16le 数据进行帧级时序 FFT 分析，返回特征字典。
@@ -435,6 +529,7 @@ def analyze_pcm(raw_bytes: bytes, sample_rate: int = 44100) -> dict:
             "audio_speech_ratio": 0.0,
             "audio_tempo": 0.0,
             "audio_flux": 0.0,
+            "audio_speech_rate": None,
         }
 
     # 全局 RMS 能量
@@ -560,6 +655,11 @@ def analyze_pcm(raw_bytes: bytes, sample_rate: int = 44100) -> dict:
 
     speech_ratio = mean_voice
 
+    # ---- 语速估算（仅语音类内容；纯音乐节拍会误检故跳过） ----
+    speech_rate = None
+    if audio_type in ("speech", "mixed"):
+        speech_rate = _estimate_speech_rate(frames, sample_rate)
+
     return {
         "audio_type": audio_type,
         "audio_energy": round(energy, 4),
@@ -567,6 +667,7 @@ def analyze_pcm(raw_bytes: bytes, sample_rate: int = 44100) -> dict:
         "audio_speech_ratio": round(speech_ratio, 4),
         "audio_tempo": round(mean_zcr, 6),
         "audio_flux": round(flux, 6),
+        "audio_speech_rate": speech_rate,
     }
 
 
@@ -588,6 +689,7 @@ async def analyze_one(station, timeout):
         "audio_speech_ratio": None,
         "audio_tempo": None,
         "audio_flux": None,
+        "audio_speech_rate": None,
     }
 
     if not url:

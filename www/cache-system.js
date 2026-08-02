@@ -223,7 +223,8 @@ async function saveAudioToCache(station, audioBlob, durationMs) {
     }
     const entry = {
         stationId: id,
-        cacheId: id,
+        cacheId: (station.id || id) + '_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        dbId: station.id || 0,
         name: station.name,
         url: station.url,
         url_resolved: station.url_resolved,
@@ -279,6 +280,7 @@ async function saveAudioToCacheHLS(station, segments, durationMs, playlistUrl) {
     const entry = {
         stationId: id,
         cacheId: cacheId,
+        dbId: station.id || 0,
         name: station.name,
         url: station.url,
         url_resolved: station.url_resolved,

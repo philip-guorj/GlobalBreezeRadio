@@ -81,5 +81,6 @@ var _getAudioContext = getAudioContext;
 
 // 导出到全局
 window.getAudioContext = getAudioContext;
+window.initAudioContext = initAudioContext;
 
 console.log('[audio-context.js] 已加载');

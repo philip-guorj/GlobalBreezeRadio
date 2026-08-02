@@ -248,6 +248,12 @@
         list.appendChild(buildToggleItem(_t, 'settingsAutoPlay', '▶️', 'settingsAutoPlayDesc',
             'radioAutoPlay', true, null));
 
+        // 7. 省流量模式开关（弱网优化）
+        list.appendChild(buildToggleItem(_t, 'settingsDataSaver', '📶', 'settingsDataSaverDesc',
+            'radioDataSaver', false, function(checked) {
+                if (typeof window.setDataSaver === 'function') window.setDataSaver(checked);
+            }));
+
         // 7. 缓存管理（移到设置面板）
         (function() {
             var cacheItem = document.createElement('div');

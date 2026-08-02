@@ -1,4 +1,4 @@
-/**
+﻿/**
  * BR i18n Manager — 多语言支持模块
  * 
  * 用法：
@@ -150,6 +150,12 @@ const translations = {
         helpLanguage: '按语言筛选电台，同时切换界面中英文',
         helpApk: '📲 下载安卓 App，随时随地收听',
         helpClose: '关闭',
+        sceneMorning: '晨间唤醒',
+        sceneAfternoon: '专注工作',
+        sceneEvening: '傍晚放松',
+        sceneNight: '睡前放松',
+        sceneWeekendMorning: '周末赖床',
+        sceneWeekendAfternoon: '周末休闲',
         mineHelpTitle: '📖 使用帮助',
 
         showMore: '显示更多',
@@ -217,6 +223,9 @@ const translations = {
         settingsAISearchOff: '已切换为模糊搜索',
         settingsAutoPlay: '自动播放',
         settingsAutoPlayDesc: '启动时自动播放电台（老用户播最常听的）',
+        settingsDataSaver: '省流量模式',
+        settingsDataSaverDesc: '弱网时降低码率、减少动画，节省流量',
+        dataSaverAutoHint: '检测到网络较慢，已开启省流量模式（可在设置中关闭）',
         settingsClose: '关闭',
         vipRequired: '需要 VIP 会员',
         buyVip: '开通会员',
@@ -264,7 +273,7 @@ const translations = {
         // === Settings Account ===
         settingsAccount: '账号',
         settingsAccountLogin: '登录',
-        settingsAccountDesc: '登录后可同步收藏夹',
+        settingsAccountDesc: '登录后可同步收藏',
         settingsAccountLoggedIn: '已登录',
         settingsAccountLogout: '退出登录',
         settingsAccountDelete: '删除账号',
@@ -533,7 +542,13 @@ const translations = {
         tabExplore: '更多',
         noNewsStation: '暂无新闻电台',
         noMusicStation: '暂无音乐电台',
+        speechRateSlow: '慢速',
+        speechRateMedium: '中速',
+        speechRateFast: '快速',
+        speechRateUnknown: '语速未知',
+        speechRateTitle: '语速（音节/分钟）',
         exploreRegion: '地区',
+        exploreLanguage: '语言',
         exploreCategory: '类别',
         exploreKeyword: '关键词',
         exploreSelectCountry: '选择国家',
@@ -559,6 +574,7 @@ const translations = {
         stationUnit: '台',
         catLocalHot: '本地热播',
         catHot: '全球热播',
+        newStations: '新增电台',
         catNews: '新闻资讯',
         catPop: '流行音乐',
         catClassical: '古典音乐',
@@ -623,7 +639,7 @@ const translations = {
         minePgTitle: '我的',
         mineAccount: '账号信息',
         mineLang: '语言选择',
-        mineSync: '☁️ 同步收藏夹',
+        mineSync: '☁️ 同步收藏',
         mineHistory: '📋 收听历史',
         mineTimer: '⏱ 定时关闭',
         mineTheme: '🎨 配色方案',
@@ -901,6 +917,12 @@ const translations = {
         helpLanguage: 'Filter by language, also switches the UI language',
         helpApk: '📲 Download Android app to listen anytime',
         helpClose: 'Close',
+        sceneMorning: 'Morning Wake-up',
+        sceneAfternoon: 'Focus Mode',
+        sceneEvening: 'Evening Relax',
+        sceneNight: 'Night Listening',
+        sceneWeekendMorning: 'Weekend Sleep-in',
+        sceneWeekendAfternoon: 'Weekend Chill',
         mineHelpTitle: '📖 Help Guide',
 
         showMore: 'Show More',
@@ -968,6 +990,9 @@ const translations = {
         settingsAISearchOff: 'Switched to fuzzy search',
         settingsAutoPlay: 'Auto Play',
         settingsAutoPlayDesc: 'Auto-play on launch (returning users: most listened)',
+        settingsDataSaver: 'Data Saver',
+        settingsDataSaverDesc: 'Lower bitrate & animations on slow networks to save data',
+        dataSaverAutoHint: 'Slow network detected. Data Saver enabled (disable in settings)',
         settingsClose: 'Close',
         vipRequired: 'VIP membership required',
         buyVip: 'Upgrade to VIP',
@@ -1279,7 +1304,13 @@ const translations = {
         tabExplore: 'Explore',
         noNewsStation: 'No news stations',
         noMusicStation: 'No music stations',
+        speechRateSlow: 'Slow',
+        speechRateMedium: 'Med.',
+        speechRateFast: 'Fast',
+        speechRateUnknown: 'Rate unknown',
+        speechRateTitle: 'Speech rate (syllables/min)',
         exploreRegion: 'Region',
+        exploreLanguage: 'Language',
         exploreCategory: 'Category',
         exploreKeyword: 'Keyword',
         exploreSelectCountry: 'Select Country',
@@ -1304,6 +1335,7 @@ const translations = {
         exploreStateUnlimited: 'All states',
         catHot: 'Global Hot',
         catLocalHot: 'Local Hot',
+        newStations: 'New Stations',
         catNews: 'News',
         catPop: 'Pop',
         catClassical: 'Classical',
@@ -1703,7 +1735,7 @@ function applyTranslations(lang) {
     el = document.getElementById('mineLangTitle');
     if (el) el.textContent = t.mineLang || '语言选择';
     el = document.getElementById('mineSyncTitle');
-    if (el) el.textContent = t.mineSync || '☁️ 同步收藏夹';
+    if (el) el.textContent = t.mineSync || '☁️ 同步收藏';
     // 立即同步按钮
     var syncBtn = document.querySelector('#mineSyncBody > button');
     if (syncBtn) syncBtn.textContent = t.mineSyncImmediately || '立即同步';

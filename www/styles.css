@@ -2835,6 +2835,7 @@
             gap: 8px;
             margin-bottom: 12px;
             flex-wrap: wrap;
+            position: relative;
         }
         .explore-label {
             font-size: 13px;
@@ -2858,27 +2859,6 @@
         }
         .explore-btn:active { transform: scale(0.97); }
         .explore-btn-hidden { display: none; }
-        .explore-cats {
-            display: flex;
-            gap: 4px;
-            flex-wrap: wrap;
-        }
-        .explore-cat {
-            padding: 6px 12px;
-            border: 1px solid var(--gray-300);
-            border-radius: 8px;
-            background: transparent;
-            color: var(--gray-700);
-            font-size: 12px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .explore-cat.active {
-            color: var(--primary);
-            border-color: var(--primary);
-            background: rgba(75,127,179,0.08);
-            font-weight: 600;
-        }
         .paged-load-more {
             display: block;
             width: calc(100% - 32px);
@@ -2908,6 +2888,22 @@
         .category-card-dot.dot-yellow { background: #f57f17; }
         .category-card-dot.dot-red { background: #c62828; }
         .category-card-dot.dot-gray { background: #9e9e9e; }
+        /* 语速徽标（慢/中/快） */
+        .speech-rate-badge {
+            display: inline-block;
+            font-size: 10px;
+            line-height: 1;
+            padding: 2px 5px;
+            border-radius: 8px;
+            margin-left: 6px;
+            vertical-align: middle;
+            font-weight: 500;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .speech-rate-badge.slow { background: rgba(46,125,50,0.12); color: #2e7d32; }
+        .speech-rate-badge.medium { background: rgba(245,127,23,0.12); color: #f57f17; }
+        .speech-rate-badge.fast { background: rgba(198,40,40,0.12); color: #c62828; }
         .explore-input {
             flex: 1;
             padding: 8px 12px;
@@ -2985,6 +2981,8 @@
             transition: background 0.15s;
         }
         .explore-picker-item:active { background: var(--gray-200); }
+        .explore-picker-item-active { background: rgba(75,127,179,0.1); }
+        .explore-picker-item-active .explore-picker-name { color: var(--primary); font-weight: 600; }
         .explore-picker-item:last-child { border-bottom: none; }
         .explore-picker-name { font-size: 13px; color: var(--gray-700); }
         .explore-picker-count { font-size: 11px; color: var(--gray-500); }
@@ -2995,8 +2993,6 @@
         @media (prefers-color-scheme: dark) {
             .explore-section { background: #1f1f1f; }
             .explore-btn { background: #272727; border-color: #333; color: #d4d4d4; }
-            .explore-cat { border-color: #333; color: #d4d4d4; }
-            .explore-cat.active { border-color: var(--primary-light); color: var(--primary-light); background: rgba(75,127,179,0.15); }
             .paged-load-more { border-color: #333; color: var(--primary-light); }
             .paged-load-more:active { background: #333; }
             .explore-picker { background: #272727; border-color: #444; }
@@ -3004,12 +3000,17 @@
             .explore-picker-search { background: #1f1f1f; border-color: #444; color: #e5e5e5; }
             .explore-picker-item { border-color: #333; }
             .explore-picker-item:active { background: #333; }
+            .explore-picker-item-active { background: rgba(75,127,179,0.2); }
+            .explore-picker-item-active .explore-picker-name { color: var(--primary-light); font-weight: 600; }
             .explore-picker-name { color: #d4d4d4; }
             .explore-picker-empty { color: #888; }
             .category-card-dot.dot-green { background: #4caf50; }
             .category-card-dot.dot-yellow { background: #ffb300; }
             .category-card-dot.dot-red { background: #ef5350; }
             .category-card-dot.dot-gray { background: #757575; }
+            .speech-rate-badge.slow { background: rgba(76,175,80,0.18); color: #81c784; }
+            .speech-rate-badge.medium { background: rgba(255,179,0,0.18); color: #ffd54f; }
+            .speech-rate-badge.fast { background: rgba(239,83,80,0.18); color: #ef9a9a; }
             .explore-input { background: #272727; border-color: #333; color: #e5e5e5; }
             .explore-picker { background: #1f1f1f; }
             .explore-picker-search { background: #272727; border-color: #333; color: #e5e5e5; }
@@ -3931,15 +3932,17 @@
             position: sticky;
             bottom: 0;
             display: flex;
-            gap: 10px;
-            padding: 12px 0 8px;
+            gap: 6px;
+            padding: 10px 0 8px;
             background: linear-gradient(transparent, var(--bg) 20%);
         }
         .recording-batch-bar-btn {
             flex: 1;
-            padding: 10px 0;
-            font-size: 14px;
+            padding: 8px 2px;
+            font-size: 11px;
             font-weight: 600;
+            line-height: 1.35;
+            text-align: center;
             border-radius: 10px;
             border: 1px solid var(--gray-300);
             background: var(--card-bg);
@@ -4638,18 +4641,20 @@
         /* 页面底部：服务器连通状态行 */
         .page-footer-status {
             text-align: center;
-            font-size: 10px;
-            color: #aaa;
+            font-size: 12px;
+            font-weight: 500;
+            color: #7a8ba3;
             padding: 0 0 6px;
-            opacity: 0.35;
-            letter-spacing: 1px;
-            line-height: 1;
+            opacity: 0.9;
+            letter-spacing: 0.5px;
+            line-height: 1.4;
         }
         .cstatus-dot {
             color: #4caf50;
-            margin-right: 2px;
-            font-size: 7px;
+            margin-right: 3px;
+            font-size: 9px;
             vertical-align: middle;
+            text-shadow: 0 0 4px currentColor;
         }
         .playlist-card {
             border: 1px solid transparent;
@@ -5556,4 +5561,12 @@
         }
         html.br-dark-mode .recording-filter-clear:hover {
             background: var(--gray-300);
+        }
+
+        /* ============ 省流量模式（弱网优化）：全局停动画/过渡，节省电量与流量 ============ */
+        body.data-saver *,
+        body.data-saver *::before,
+        body.data-saver *::after {
+            animation: none !important;
+            transition: none !important;
         }
