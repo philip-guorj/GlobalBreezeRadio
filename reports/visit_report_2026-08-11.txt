@@ -1,0 +1,1134 @@
+============================================================
+  寰宇听风 · 昨日用户访问分析
+  日期: 2026-08-10
+  生成时间: 01:00:02
+============================================================
+
+  🗄️ 数据库快照
+  ────────────────────────────────────────────────────────
+    电台总数:     42659
+      ├ 活跃:     39576
+      └ 不活跃:   3083
+
+  📈 过去24小时数据变化
+  ────────────────────────────────────────────────────────
+    新增电台:          288
+    连通性检测:        通过 1  |  失败 0
+    新做音频分析:       9931
+    新做响度测量:       5570
+    活跃用户:           1
+    收听记录:           33 条, 合计 6.9 小时
+    新增收藏:           28
+      ⭐ 00:47  Bloomberg Radio Boston  (by Philip Guo)
+      ⭐ 00:47  CNR-2 经济之声  (by Philip Guo)
+      ⭐ 00:47  The Breez, The World&#39;s Easy Lis...  (by Philip Guo)
+      ⭐ 00:47  湖南潇湘之声  (by Philip Guo)
+      ⭐ 00:47  凤凰卫视资讯台  (by Philip Guo)
+      ⭐ 00:47  BBC World Service  (by Philip Guo)
+      ⭐ 00:47  Norsk Pop  (by Philip Guo)
+      ⭐ 00:47  CNN  (by Philip Guo)
+      ⭐ 00:47  BBC Radio 4 (128k)  (by Philip Guo)
+      ⭐ 00:47  环球资讯  (by Philip Guo)
+      ⭐ 00:47  PLANET ROCK: Where Rock Lives  (by Philip Guo)
+      ⭐ 00:47  America's Country  (by Philip Guo)
+      ⭐ 00:47  清晨音乐台  (by Philip Guo)
+      ⭐ 00:47  CNR-3 音乐之声  (by Philip Guo)
+      ⭐ 00:47  Abiding Radio - Quiet Meditations  (by Philip Guo)
+      ... 还有 13 条收藏记录
+
+  🔥 过去24小时最受欢迎电台
+  ────────────────────────────────────────────────────────
+    #1  101 SMOOTH JAZZ  (84.8 分钟)
+    #2  CCTV-13新闻伴音  (81.6 分钟)
+    #3  BBC News HD (720P)  (73.3 分钟)
+    #4  ABC Country HLS  (58.3 分钟)
+    #5  Norsk Pop  (47.3 分钟)
+    #6  NBC News Radio  (15.9 分钟)
+    #7  CBS News  (14.8 分钟)
+    #8  ABC Classic FM 20220701  (7.9 分钟)
+    #9  The Breez, The World&#39;s Easy Listenin...  (5.7 分钟)
+    #10  Radio Yar Plus2  (5.0 分钟)
+    #11  CNN  (3.7 分钟)
+    #12  NBC News  (2.8 分钟)
+    #13  臺北電台  (2.6 分钟)
+    #14  湖南潇湘之声  (2.2 分钟)
+    #15  Gachi Station #1  (2.1 分钟)
+    #16  BBC Radio 4 (128k)  (1.9 分钟)
+    #17  凤凰卫视资讯台  (1.5 分钟)
+    #18  华夏之声China FM·西班牙马德里FM92.9  (1.0 分钟)
+    #19  Radio Paradise Rock Mix 320k AAC  (0.8 分钟)
+    #20  CAPITAL - The UK's No.1 Hit Music Statio...  (0.7 分钟)
+
+  📊 各端访问统计
+  ────────────────────────────────────────────────────────
+    🌐 Web 端
+      独立用户: 7
+      收听记录: 33 条, 合计 6.9 小时
+
+  🔥 最受欢迎电台（各端）
+  ────────────────────────────────────────────────────────
+    🌐 Web:
+      #1  101 SMOOTH JAZZ  (84.8 分钟)
+      #2  CCTV-13新闻伴音  (81.6 分钟)
+      #3  BBC News HD (720P)  (73.3 分钟)
+      #4  ABC Country HLS  (58.3 分钟)
+      #5  Norsk Pop  (47.3 分钟)
+
+
+  👤 用户收听行为详情
+  ────────────────────────────────────────────────────────
+    #1  Philip Guo  （累计 164.4 分钟）
+       收听了 15 个电台，包括 'ABC Country HLS', 'Norsk Pop', 'NBC News Radio' 等；共 21 条收听记录；活跃时段 07:48 ~ 00:27
+
+    #2  zhanshan dong  （累计 84.8 分钟）
+       收听了 101 SMOOTH JAZZ，共 3 次，累计 84.8 分钟；活跃时段 21:31 ~ 00:45
+
+    #3  瓜瓜  （累计 81.6 分钟）
+       收听了 CCTV-13新闻伴音，共 1 次，累计 81.6 分钟；活跃时段 07:36 ~ 07:36
+
+    #4  lw  （累计 75.2 分钟）
+       收听了 2 个电台，包括 'BBC News HD (720P)', 'BBC Radio 4 (128k)' 等；共 4 条收听记录；活跃时段 07:08 ~ 08:29
+
+    #5  大乌鸦804  （累计 5.0 分钟）
+       收听了 Radio Yar Plus2，共 1 次，累计 5.0 分钟；活跃时段 13:54 ~ 13:54
+
+    #6  波波夫  （累计 3.1 分钟）
+       收听了 2 个电台，包括 '臺北電台', '嘉義環球廣播' 等；共 2 条收听记录；活跃时段 09:59 ~ 09:59
+
+    #7  Admin  （累计 1.5 分钟）
+       收听了 凤凰卫视资讯台，共 1 次，累计 1.5 分钟；活跃时段 07:13 ~ 07:13
+
+
+============================================================
+
+  📊 昨日访问概览
+  ────────────────────────────────────────────────────────
+    独立访客IP: 42
+    总会话数:   55
+    总请求数:   5976
+
+  #1  📱 iOS  219.142.236.192  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 05:24:03 ~ 07:12:15  (108.2 分钟)
+    请求: 1256 次
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=1&sort=clickcount&language=english)
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/playlists
+      ⏱ +00:18  /api/v1/station/14376/epg-now
+      ⏱ +00:19  /api/v1/stream-now
+      ⏱ +00:58  /api/v1/stations/builtin
+      ⏱ +04:58  /api/v2/me/stats
+      ⏱ +05:19  /api/v2/me/history
+      ⏱ +14:28  /api/v1/checkin
+      ⏱ +83:23  /api/v1/stations (limit=500&offset=39&sort=clickcount&language=english)
+      ⏱ +83:24  /api/v1/ai/describe
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #2  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 23:12:01 ~ 00:54:48  (102.8 分钟)
+    请求: 1865 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /health
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v1/ping
+      ⏱ +00:01  /api/v1/stations/new
+      ⏱ +00:01  /api/v1/stats
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:02  /api/v1/ai/describe
+      ⏱ +00:04  /api/v1/playlists
+      ⏱ +00:05  /api/v2/ai/recommendations
+      ⏱ +00:43  /auth/check
+      ⏱ +00:44  /proxy/health
+      ⏱ +00:47  /auth/login
+      ⏱ +00:47  /api/v2/me/favorites/sync
+      ⏱ +00:47  /api/v2/me/history/top-stations
+      ⏱ +00:49  /api/v1/station/33966/epg-now
+      ⏱ +00:51  /api/v2/me/stats
+      ⏱ +00:52  /api/v1/stream-now
+      ⏱ +01:18  /proxy/audio (音频流)
+      ⏱ +01:20  /api/v1/station/38ee7cba-f235-4e89-ba9a-60e588af2b
+      ⏱ +01:20  /api/v1/checkin
+      ⏱ +01:23  /api/v1/station/28/epg-now
+      ⏱ +01:26  /api/v1/station/12/epg-now
+      ⏱ +01:33  /api/v1/station/050db29a-6c07-4db8-a407-5dec7b1f00
+      ⏱ +01:40  /api/v1/station/1/epg-now
+      ⏱ +01:43  /api/v1/stations/builtin
+      ⏱ +02:29  /api/v1/countries
+      ⏱ +02:57  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=japanese)
+      ⏱ +03:28  /api/v1/station/223843/epg-now
+      ⏱ +05:48  /api/v2/me/history
+      ⏱ +06:20  /api/v1/station/14351/epg-now
+      ⏱ +06:28  /api/v1/station/232342/epg-now
+      ⏱ +06:39  /api/v1/station/220374/epg-now
+      ⏱ +06:48  /api/v1/station/32190/epg-now
+      ⏱ +30:24  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=english)
+      ⏱ +30:24  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +30:34  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +31:07  /api/v1/station/2bf82625-6e78-445d-afff-e51e53c369
+      ⏱ +31:39  /api/v2/listen/log
+      ⏱ +38:04  /api/v1/station/33178054-56cd-449c-8cf7-412cc7be93
+      ⏱ +39:04  /api/v2/me/favorites
+      ⏱ +42:02  /api/v1/station/10575d99-f4a9-4408-b002-38e02eb528
+      ⏱ +43:36  /api/v1/station/9606f727-0601-11e8-ae97-52543be04c
+      ⏱ +43:52  /api/v1/station/4ad5bdc7-01e5-47c9-a1f9-751671b470
+      ⏱ +46:50  /api/v1/station/258874/epg-now
+      ⏱ +53:24  /api/v1/stations (limit=1)
+      ⏱ +55:24  /api/v1/station/216ee092-939d-43b6-8562-c646f73ad8
+      ⏱ +58:46  /api/v2/device/history
+      ⏱ +70:22  /api/v1/stations (limit=500&offset=500&sort=clickcount&language=english)
+      ⏱ +70:22  /api/v1/stations (limit=500&offset=1000&sort=clickcount&language=english)
+      ⏱ +70:23  /api/v1/stations (limit=500&offset=1500&sort=clickcount&language=english)
+      ⏱ +70:23  /api/v1/stations (limit=500&offset=2000&sort=clickcount&language=english)
+      ⏱ +70:23  /api/v1/stations (limit=500&offset=2500&sort=clickcount&language=english)
+      ⏱ +70:24  /api/v1/stations (limit=500&offset=3000&sort=clickcount&language=english)
+      ⏱ +70:24  /api/v1/stations (limit=500&offset=3500&sort=clickcount&language=english)
+      ⏱ +70:25  /api/v1/stations (limit=500&offset=4000&sort=clickcount&language=english)
+      ⏱ +70:25  /api/v1/stations (limit=500&offset=4500&sort=clickcount&language=english)
+      ⏱ +70:26  /api/v1/stations (limit=500&offset=5000&sort=clickcount&language=english)
+      ⏱ +70:26  /api/v1/stations (limit=500&offset=5500&sort=clickcount&language=english)
+      ⏱ +70:27  /api/v1/stations (limit=500&offset=6000&sort=clickcount&language=english)
+      ⏱ +70:27  /api/v1/stations (limit=500&offset=6500&sort=clickcount&language=english)
+      ⏱ +70:27  /api/v1/stations (limit=500&offset=7000&sort=clickcount&language=english)
+      ⏱ +70:28  /api/v1/stations (limit=500&offset=7500&sort=clickcount&language=english)
+      ⏱ +70:28  /api/v1/stations (limit=500&offset=7768&sort=clickcount&language=english)
+      ⏱ +70:55  /api/v1/stations (limit=500&offset=500&sort=clickcount&language=chinese)
+      ⏱ +70:55  /api/v1/stations (limit=500&offset=1000&sort=clickcount&language=chinese)
+      ⏱ +70:56  /api/v1/stations (limit=500&offset=1500&sort=clickcount&language=chinese)
+      ⏱ +70:56  /api/v1/stations (limit=500&offset=1687&sort=clickcount&language=chinese)
+      ⏱ +70:59  /null
+      ⏱ +74:35  /api/v1/station/0c7e5ad0-b89b-466c-867e-a87866eb9a
+      ⏱ +74:51  /api/v1/station/24711f7f-8ff5-4141-8e0f-ab17f3da1b
+      ⏱ +75:15  /api/v1/station/431eb0c9-c84c-11e8-a54a-52543be04c
+      ⏱ +75:54  /api/v1/station/00a9bccb-0ef6-42ea-94c2-25b0614a7f
+      ⏱ +76:02  /api/v1/station/8ca28b1f-8f5d-4039-a322-52a1363015
+      ⏱ +76:08  /api/v1/station/b8c23ab6-8287-45cb-a3e6-36c53cd122
+      ⏱ +76:16  /api/v1/station/e5ec7527-cb54-4632-b5a1-7ee080bb19
+      ⏱ +76:22  /api/v1/station/7442e515-80a7-4ac5-9e06-a5e4880ea8
+      ⏱ +76:28  /api/v1/station/6f8e0492-d632-4300-8662-197f9fec36
+      ⏱ +77:29  /api/v1/station/32298/epg-now
+      ⏱ +77:51  /api/v1/station/a7dfd0bc-c9cd-492d-aeb4-e43c8ed837
+      ⏱ +77:59  /api/v1/station/84907b87-750b-11e9-af37-52543be04c
+      ⏱ +78:17  /api/v1/station/de5a20d9-1fad-478a-8016-7301cb0216
+      ⏱ +78:39  /api/v1/station/714279f8-7e0e-4ebd-9152-215d3a6164
+      ⏱ +78:51  /api/v1/station/9bc68eed-02fd-456b-b170-b8fcc3f046
+      ⏱ +79:00  /api/v1/station/7f0d6d5c-7707-4812-bbc1-a44eb9ccc7
+      ⏱ +84:20  /api/v1/station/7adf48b1-93a1-44d7-a0a0-97863b1fd6
+      ⏱ +94:41  /api/v1/station/44/epg-now
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #3  📱 Android  223.104.101.9  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:13:45 ~ 07:36:44  (83.0 分钟)
+    请求: 42 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=0&language=chinese)
+      ⏱ +00:04  /api/v1/stations (limit=100&offset=4&language=chinese)
+      ⏱ +00:06  /api/v1/checkin
+      ⏱ +00:29  /proxy/audio (音频流)
+      ⏱ +05:07  /api/v2/me/history
+    浏览器: Mozilla/5.0 (Linux; Android 12; NOH-AN01 Build/HUAWEINOH-AN0
+
+  #4  📱 Android  27.17.152.180  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 20:34:10 ~ 21:46:01  (71.8 分钟)
+    请求: 11 次
+      ⏱ +00:00  /api/v2/me/history
+    浏览器: Dalvik/2.1.0 (Linux; U; Android 16; 24115RA8EC Build/BP2A.25
+
+  #5  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 20:54:11 ~ 21:31:24  (37.2 分钟)
+    请求: 448 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:06  /api/v1/station/32190/epg-now
+      ⏱ +00:07  /api/v1/stream-now
+      ⏱ +00:08  /api/v2/ai/recommendations
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +05:06  /api/v2/me/history
+      ⏱ +37:13  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #6  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 06:04:12 ~ 06:38:44  (34.5 分钟)
+    请求: 326 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=2&sort=clickcount&language=english)
+      ⏱ +00:02  /api/v1/stats
+      ⏱ +00:05  /api/v1/station/220374/epg-now
+      ⏱ +00:10  /api/v1/stream-now
+      ⏱ +00:51  /api/v1/stations/builtin
+      ⏱ +01:06  /api/v1/station/dc722c5e-21a0-49be-8687-474638c95c
+      ⏱ +01:07  /api/v1/checkin
+      ⏱ +01:09  /api/v1/station/33178054-56cd-449c-8cf7-412cc7be93
+      ⏱ +01:11  /proxy/audio (音频流)
+      ⏱ +01:17  /api/v1/station/d28420a4-eccf-47a2-ace1-088c7e7cb7
+      ⏱ +01:26  /api/v1/station/98adecf7-2683-4408-9be7-02d3f9098e
+      ⏱ +02:08  /api/v1/ai/describe
+      ⏱ +03:20  /api/v2/me/history
+      ⏱ +03:20  /api/v1/station/4749419a-1659-4f37-92f1-5ab145605f
+      ⏱ +04:52  /api/v2/me/stats
+      ⏱ +20:57  /api/v1/station/244830/epg-now
+      ⏱ +22:50  /api/v1/countries
+      ⏱ +23:41  /api/v2/me/favorites
+      ⏱ +23:42  /api/v2/me/favorites/sync
+      ⏱ +23:51  /api/v2/me/history/top-stations
+      ⏱ +24:55  /api/v1/station/17589/epg-now
+      ⏱ +25:05  /api/v1/station/3228/epg-now
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #7  📱 iOS  73.4.53.230  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 00:18:33 ~ 00:45:57  (27.4 分钟)
+    请求: 75 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:01  /
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:06  /api/v1/station/32190/epg-now
+      ⏱ +00:07  /api/v1/stream-now
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +03:42  /proxy/audio (音频流)
+      ⏱ +20:59  /api/v2/me/history
+      ⏱ +20:59  /api/v2/me/stats
+      ⏱ +27:23  /api/v1/checkin
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #8  📱 Android  223.70.251.30  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 18:02:45 ~ 18:23:19  (20.6 分钟)
+    请求: 25 次
+      ⏱ +00:00  /proxy/audio (音频流)
+      ⏱ +19:04  /api/v2/listen/log
+      ⏱ +19:04  /api/v1/station/223843/epg-now
+      ⏱ +19:05  /api/v1/ping
+      ⏱ +19:05  /api/v1/stats
+      ⏱ +19:06  /api/v1/stream-now
+    浏览器: GlobalBreezeRadio/2.0 (Linux; Android) ExoPlayer
+
+  #9  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 16:46:02 ~ 17:05:33  (19.5 分钟)
+    请求: 142 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v2/ai/recommendations
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:05  /api/v1/station/16640/epg-now
+      ⏱ +00:05  /api/v1/stream-now
+      ⏱ +00:30  /api/v1/station/2923/epg-now
+      ⏱ +00:31  /proxy/audio (音频流)
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +15:26  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +15:27  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +15:28  /auth/login
+      ⏱ +15:29  /api/v2/me/favorites/sync
+      ⏱ +15:30  /api/v1/station/33966/epg-now
+      ⏱ +15:31  /api/v2/me/stats
+      ⏱ +15:51  /api/v1/countries
+      ⏱ +16:02  /api/v1/explore
+      ⏱ +17:15  /api/v2/me/favorites
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #10  📱 Android  223.104.119.121  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 18:32:26 ~ 18:49:12  (16.8 分钟)
+    请求: 35 次
+      ⏱ +00:00  /api/v2/recommendations
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v2/ai/recommendations
+      ⏱ +00:00  /api/v1/stations (limit=100&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /auth/check
+      ⏱ +05:07  /api/v2/me/history
+      ⏱ +11:09  /api/v1/stations/builtin
+      ⏱ +16:46  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (Linux; Android 16; 24115RA8EC Build/BP2A.250605
+
+  #11  📱 Android  223.104.42.244  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 08:41:49 ~ 08:57:11  (15.4 分钟)
+    请求: 57 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:00  /api/v2/me/stats
+      ⏱ +00:01  /api/v1/station/3322/epg-now
+      ⏱ +00:01  /api/v1/ping
+      ⏱ +00:01  /api/v1/stats
+      ⏱ +00:03  /api/v1/stream-now
+      ⏱ +00:12  /api/v1/explore
+      ⏱ +00:22  /api/v1/station/258601/epg-now
+      ⏱ +00:23  /proxy/audio (音频流)
+      ⏱ +00:28  /api/v2/me/favorites
+      ⏱ +00:45  /api/v1/ai/describe
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #12  📱 Android  223.104.42.244  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 07:41:53 ~ 07:54:43  (12.8 分钟)
+    请求: 101 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=39&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:04  /api/v1/station/3322/epg-now
+      ⏱ +00:05  /proxy/audio (音频流)
+      ⏱ +00:05  /api/v1/stream-now
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +06:56  /api/v2/me/stats
+      ⏱ +06:56  /api/v2/me/history
+      ⏱ +07:01  /api/v2/me/favorites
+      ⏱ +07:32  /api/v1/ai/describe
+      ⏱ +07:39  /api/v1/station/31269/epg-now
+      ⏱ +08:07  /api/v1/station/125963/epg-now
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #13  📱 Android  171.106.125.208  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 13:49:12 ~ 13:58:43  (9.5 分钟)
+    请求: 80 次
+      ⏱ +00:00  /api/v2/ai/recommendations
+      ⏱ +00:00  /api/v2/recommendations
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v1/stats
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:02  /proxy/health
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:32  /api/v2/me/history/top-stations
+      ⏱ +00:34  /api/v1/station/19331/epg-now
+      ⏱ +00:38  /api/v1/stream-now
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +05:35  /api/v2/me/history
+      ⏱ +08:52  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (Linux; Android 16; PJF110 Build/UKQ1.231108.001
+
+  #14  📱 iOS  124.127.78.22  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 08:29:05 ~ 08:38:08  (9.1 分钟)
+    请求: 114 次
+      ⏱ +00:00  /api/v1/stream-now
+      ⏱ +00:04  /api/v1/ping
+      ⏱ +00:04  /api/v2/me/history
+      ⏱ +00:04  /api/v1/stats
+      ⏱ +00:04  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:04  /api/v1/stations/new
+      ⏱ +00:04  /api/v1/stations (limit=500&offset=39&sort=clickcount&language=english)
+      ⏱ +00:06  /api/v1/ai/describe
+      ⏱ +00:08  /api/v1/checkin
+      ⏱ +00:14  /api/v1/station/14376/epg-now
+      ⏱ +02:56  /api/v2/me/stats
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #15  📱 Android  58.37.78.185  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 09:56:03 ~ 10:04:01  (8.0 分钟)
+    请求: 184 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v2/ai/recommendations
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:07  /api/v1/station/33025/epg-now
+      ⏱ +00:14  /api/v1/stream-now
+      ⏱ +00:23  /api/v1/station/38ee7cba-f235-4e89-ba9a-60e588af2b
+      ⏱ +00:23  /api/v1/station/31329/epg-now
+      ⏱ +00:32  /api/v1/station/32325/epg-now
+      ⏱ +00:32  /api/v1/station/8e8f1791-1408-49f7-a4fb-b7c7e2fb36
+      ⏱ +00:33  /proxy/audio (音频流)
+      ⏱ +00:33  /api/v1/checkin
+      ⏱ +00:39  /api/v1/station/31269/epg-now
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +03:14  /api/v2/me/history
+      ⏱ +04:05  /api/v1/station/960b9e98-0601-11e8-ae97-52543be04c
+      ⏱ +04:10  /api/v1/station/c4453134-d33d-4e72-8ec9-7cae783cbe
+      ⏱ +05:02  /api/v1/station/245157/epg-now
+      ⏱ +06:46  /api/v1/station/31457/epg-now
+      ⏱ +07:13  /api/v1/station/dc722c5e-21a0-49be-8687-474638c95c
+    浏览器: Mozilla/5.0 (Linux; Android 16; MEIZU 21 Pro Build/BQ2A.2511
+
+  #16  📱 iOS  124.127.78.22  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 17:31:05 ~ 17:37:59  (6.9 分钟)
+    请求: 98 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:01  /auth/check
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:05  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:38  /api/v1/station/14376/epg-now
+      ⏱ +00:39  /api/v1/stream-now
+      ⏱ +00:59  /api/v1/stations/builtin
+      ⏱ +01:27  /api/v1/checkin
+      ⏱ +04:59  /api/v2/me/stats
+      ⏱ +05:36  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #17  📱 Android  183.197.73.162  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 21:33:22 ~ 21:39:14  (5.9 分钟)
+    请求: 123 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +02:51  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=english)
+      ⏱ +02:52  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +02:56  /api/v1/station/38ee7cba-f235-4e89-ba9a-60e588af2b
+      ⏱ +02:57  /api/v1/stream-now
+      ⏱ +02:57  /api/v1/checkin
+      ⏱ +03:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +03:11  /api/v2/ai/recommendations
+      ⏱ +03:17  /api/v1/ai/describe
+      ⏱ +03:42  /api/v1/stations/builtin
+      ⏱ +05:42  /api/v1/station/2bf82625-6e78-445d-afff-e51e53c369
+      ⏱ +05:42  /proxy/audio (音频流)
+      ⏱ +05:45  /api/v1/station/12/epg-now
+      ⏱ +05:46  /api/v1/station/050db29a-6c07-4db8-a407-5dec7b1f00
+    浏览器: Mozilla/5.0 (Linux; Android 16; 24117RK2CC Build/BP2A.250605
+
+  #18  📱 Android  183.197.73.162  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 07:11:25 ~ 07:17:05  (5.7 分钟)
+    请求: 76 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v2/ai/recommendations
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:06  /api/v1/station/1/epg-now
+      ⏱ +00:07  /api/v1/stream-now
+      ⏱ +01:00  /api/v1/stations/builtin
+      ⏱ +01:35  /api/v2/me/history
+      ⏱ +01:35  /api/v1/station/258576/epg-now
+      ⏱ +01:37  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (Linux; Android 16; 24117RK2CC Build/BP2A.250605
+
+  #19  📱 Android  111.48.114.158  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 10:12:08 ~ 10:17:24  (5.3 分钟)
+    请求: 50 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v2/ai/recommendations
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:07  /api/v2/me/stats
+      ⏱ +01:00  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 12; JAD-AL00 Build/HUAWEIJAD-AL0
+
+  #20  📱 Android  223.70.251.30  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 21:24:43 ~ 21:29:27  (4.7 分钟)
+    请求: 45 次
+      ⏱ +00:00  /api/v2/me/stats
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations/builtin
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:01  /api/v1/stats
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v2/ai/recommendations
+      ⏱ +00:04  /auth/login
+      ⏱ +00:05  /api/v2/me/favorites/sync
+      ⏱ +00:06  /api/v2/me/history/top-stations
+      ⏱ +00:08  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:08  /api/v1/stations/new
+      ⏱ +00:08  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=english)
+      ⏱ +00:15  /api/v1/station/168080/epg-now
+      ⏱ +00:16  /api/v1/stream-now
+      ⏱ +00:27  /api/v1/station/258874/epg-now
+      ⏱ +00:37  /api/v2/me/favorites
+      ⏱ +04:44  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #21  📱 Android  223.104.3.212  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 22:09:55 ~ 22:14:15  (4.3 分钟)
+    请求: 86 次
+      ⏱ +00:00  /api/v2/me/history
+      ⏱ +00:00  /api/v2/me/favorites/sync
+      ⏱ +00:00  /api/v2/me/stats
+      ⏱ +00:00  /api/v1/station/258874/epg-now
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:06  /api/v1/stream-now
+      ⏱ +01:03  /api/v1/station/258890/epg-now
+      ⏱ +01:03  /proxy/audio (音频流)
+      ⏱ +01:13  /api/v1/station/258871/epg-now
+      ⏱ +01:27  /api/v1/station/258912/epg-now
+      ⏱ +01:34  /api/v1/station/258913/epg-now
+      ⏱ +01:47  /api/v1/stations/new
+      ⏱ +01:58  /api/v1/station/258892/epg-now
+      ⏱ +02:19  /api/v1/station/258885/epg-now
+      ⏱ +02:56  /api/v1/station/258824/epg-now
+      ⏱ +03:19  /api/v1/station/1/epg-now
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #22  📱 Android  117.128.36.38  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 17:59:55 ~ 18:04:00  (4.1 分钟)
+    请求: 112 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:03  /auth/login
+      ⏱ +00:03  /api/v2/me/favorites/sync
+      ⏱ +00:04  /api/v2/me/history/top-stations
+      ⏱ +00:04  /api/v2/ai/recommendations
+      ⏱ +00:06  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:06  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=english)
+      ⏱ +00:21  /api/v2/me/stats
+      ⏱ +00:21  /api/v2/me/history
+      ⏱ +00:21  /api/v1/station/33966/epg-now
+      ⏱ +00:24  /api/v1/stream-now
+      ⏱ +00:38  /api/v1/station/98137c2d-ce68-4e33-8cb7-ddf3692ecc
+      ⏱ +00:38  /proxy/audio (音频流)
+      ⏱ +00:41  /api/v1/checkin
+      ⏱ +00:47  /api/v1/ai/describe
+      ⏱ +01:03  /api/v1/station/98adecf7-2683-4408-9be7-02d3f9098e
+      ⏱ +02:22  /api/v2/listen/log
+      ⏱ +02:22  /api/v1/station/258912/epg-now
+      ⏱ +02:49  /api/v1/station/223843/epg-now
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #23  📱 Android  223.70.251.30  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 20:35:36 ~ 20:39:32  (3.9 分钟)
+    请求: 107 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v2/ai/recommendations
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:04  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:06  /auth/login
+      ⏱ +00:07  /api/v2/me/favorites/sync
+      ⏱ +00:09  /api/v1/station/33966/epg-now
+      ⏱ +00:12  /api/v1/stream-now
+      ⏱ +00:39  /api/v1/station/3505/epg-now
+      ⏱ +00:41  /proxy/audio (音频流)
+      ⏱ +00:55  /api/v1/station/220376/epg-now
+      ⏱ +01:03  /api/v1/stations/builtin
+      ⏱ +01:46  /api/v2/me/history
+      ⏱ +01:46  /api/v1/station/206136/epg-now
+      ⏱ +02:04  /api/v1/station/258876/epg-now
+      ⏱ +02:12  /api/v1/station/258874/epg-now
+      ⏱ +02:25  /api/v1/ai/describe
+      ⏱ +02:32  /api/v2/me/favorites
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #24  📱 Android  123.131.167.207  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 18:25:00 ~ 18:28:40  (3.7 分钟)
+    请求: 161 次
+      ⏱ +00:00  /
+      ⏱ +00:06  /api/v1/ping
+      ⏱ +00:06  /health
+      ⏱ +00:06  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:06  /api/v1/stations/new
+      ⏱ +00:07  /api/v1/stats
+      ⏱ +00:07  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=english)
+      ⏱ +00:07  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:08  /api/v1/playlists
+      ⏱ +00:12  /api/v2/ai/recommendations
+      ⏱ +00:12  /null
+      ⏱ +00:13  /api/v1/checkin
+      ⏱ +00:13  /proxy/audio (音频流)
+      ⏱ +00:16  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:58  /api/v1/station/3464/epg-now
+      ⏱ +00:59  /api/v1/stream-now
+      ⏱ +01:06  /api/v1/stations/builtin
+      ⏱ +01:13  /api/v1/countries
+      ⏱ +01:24  /api/v1/explore
+      ⏱ +01:33  /api/v2/listen/log
+      ⏱ +01:35  /api/v1/ai/describe
+      ⏱ +02:49  /api/v1/station/1afa6111-382a-426e-8a70-e5c680bc48
+    浏览器: Mozilla/5.0 (Linux; Android 12; PLR-AL30 Build/HUAWEIPLR-AL3
+
+  #25  📱 iOS  223.71.145.2  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 14:38:02 ~ 14:40:50  (2.8 分钟)
+    请求: 17 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /health
+      ⏱ +00:01  /auth/check
+      ⏱ +00:01  /api/v1/ping
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:01  /api/v1/stations/new
+      ⏱ +00:01  /api/v1/stats
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:04  /api/v1/playlists
+      ⏱ +02:48  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #26  📱 iOS  39.157.82.13  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 08:26:41 ~ 08:27:50  (1.1 分钟)
+    请求: 37 次
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:01  /api/v1/playlists
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=39&sort=clickcount&language=english)
+      ⏱ +00:01  /
+      ⏱ +00:17  /api/v1/station/14376/epg-now
+      ⏱ +00:18  /api/v1/stream-now
+      ⏱ +00:22  /api/v2/ai/recommendations
+      ⏱ +00:35  /api/v1/station/14351/epg-now
+      ⏱ +00:58  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #27  📱 Android  27.128.58.52  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 08:38:59 ~ 08:40:05  (1.1 分钟)
+    请求: 37 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /api/v2/me/history/top-stations
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v2/ai/recommendations
+      ⏱ +00:01  /proxy/health
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:04  /api/v1/station/570/epg-now
+      ⏱ +00:06  /api/v1/stream-now
+      ⏱ +00:08  /proxy/audio (音频流)
+      ⏱ +00:59  /api/v1/stations/builtin
+    浏览器: Mozilla/5.0 (Linux; Android 16; 24117RK2CC Build/BP2A.250605
+
+  #28  📱 Android  172.71.151.213  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 17:04:57 ~ 17:06:01  (1.1 分钟)
+    请求: 4 次
+      ⏱ +00:00  /admin/db/history
+      ⏱ +00:52  /admin/users
+      ⏱ +01:01  /admin/
+      ⏱ +01:04  /admin/db/listening_anon_log
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #29  🌐 浏览器  167.172.232.142  🇺🇸 美国 克利夫頓
+  ────────────────────────────────────────────────────────
+    时间: 01:19:46 ~ 01:20:48  (1.0 分钟)
+    请求: 14 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /console/
+      ⏱ +00:08  /server-status
+      ⏱ +00:10  /about
+      ⏱ +00:17  /___proxy_subdomain_whm/login
+      ⏱ +00:19  /___proxy_subdomain_cpanel
+      ⏱ +00:21  /v2/_catalog
+      ⏱ +00:30  /.git/config
+      ⏱ +00:45  /telescope/requests
+      ⏱ +00:51  /actuator/env
+      ⏱ +00:55  /@vite/env
+      ⏱ +01:00  /?rest_route=/wp/v2/users/
+      ⏱ +01:02  /debug/default/view?panel=config
+    浏览器: Mozilla/5.0 (l9scan/2.0.53e21353e2935313e23343; +https://lea
+
+  #30  💻 Windows  162.158.108.156  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 23:59:27 ~ 00:00:15  (0.8 分钟)
+    请求: 7 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:15  /admin/
+      ⏱ +00:18  /admin/db/listening_anon_log
+      ⏱ +00:35  /admin/db/history
+      ⏱ +00:41  /admin/db/users
+      ⏱ +00:48  /admin/server
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #31  🍎 Mac  104.28.208.188  🇺🇸 美国 查尔斯顿
+  ────────────────────────────────────────────────────────
+    时间: 07:29:39 ~ 07:30:22  (0.7 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:43  /.git/config
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605
+
+  #32  🌐 浏览器  142.93.143.8  🇳🇱 荷兰 阿姆斯特丹
+  ────────────────────────────────────────────────────────
+    时间: 01:19:39 ~ 01:20:21  (0.7 分钟)
+    请求: 14 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /console/
+      ⏱ +00:04  /server-status
+      ⏱ +00:06  /about
+      ⏱ +00:10  /___proxy_subdomain_whm/login
+      ⏱ +00:11  /___proxy_subdomain_cpanel
+      ⏱ +00:12  /v2/_catalog
+      ⏱ +00:18  /.git/config
+      ⏱ +00:29  /telescope/requests
+      ⏱ +00:33  /actuator/env
+      ⏱ +00:36  /@vite/env
+      ⏱ +00:40  /?rest_route=/wp/v2/users/
+      ⏱ +00:42  /debug/default/view?panel=config
+    浏览器: Mozilla/5.0 (l9scan/2.0.53e21353e2935313e23343; +https://lea
+
+  #33  🌐 浏览器  104.28.240.189  🇺🇸 美国 查尔斯顿
+  ────────────────────────────────────────────────────────
+    时间: 07:29:34 ~ 07:30:13  (0.7 分钟)
+    请求: 2 次
+      ⏱ +00:00  /_rNd9xZ7kL3
+      ⏱ +00:39  /.aws/credentials
+    浏览器: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.c
+
+  #34  📱 iOS  180.101.245.250  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 01:05:23 ~ 01:06:01  (0.6 分钟)
+    请求: 19 次
+      ⏱ +00:00  /
+      ⏱ +00:15  /api/v1/ping
+      ⏱ +00:16  /api/v1/playlists
+      ⏱ +00:18  /api/v1/stats
+      ⏱ +00:18  /health
+      ⏱ +00:19  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:19  /api/v1/stations/new
+      ⏱ +00:22  /api/v2/ai/recommendations
+      ⏱ +00:28  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:35  /api/v1/checkin
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) Apple
+
+  #35  📱 Android  223.104.3.212  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 21:26:12 ~ 21:26:48  (0.6 分钟)
+    请求: 10 次
+      ⏱ +00:00  /api/v1/station/258874/epg-now
+      ⏱ +00:05  /api/v1/stats
+      ⏱ +00:05  /api/v1/stream-now
+      ⏱ +00:08  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:08  /api/v1/stations/new
+      ⏱ +00:09  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:10  /api/v1/ai/describe
+      ⏱ +00:28  /proxy/audio (音频流)
+    浏览器: Mozilla/5.0 (Linux; Android 16; PLP110 Build/BP2A.250605.015
+
+  #36  🌐 浏览器  180.101.245.252  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 01:29:36 ~ 01:30:10  (0.6 分钟)
+    请求: 14 次
+      ⏱ +00:00  /
+      ⏱ +00:17  /api/v1/ping
+      ⏱ +00:19  /api/v1/playlists
+      ⏱ +00:22  /health
+      ⏱ +00:22  /api/v1/stats
+      ⏱ +00:22  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:22  /api/v1/stations/new
+      ⏱ +00:32  /api/v2/ai/recommendations
+      ⏱ +00:32  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:34  /api/v1/checkin
+    浏览器: Mozilla/5.0 (l9scan/2.0.132323e25323e21323e2430313; +https:/
+
+  #37  🌐 浏览器  220.196.160.101  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 01:34:39 ~ 01:35:12  (0.6 分钟)
+    请求: 17 次
+      ⏱ +00:00  /
+      ⏱ +00:10  /api/v1/ping
+      ⏱ +00:11  /api/v1/stats
+      ⏱ +00:12  /health
+      ⏱ +00:12  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:12  /api/v1/stations/new
+      ⏱ +00:12  /api/v1/playlists
+      ⏱ +00:21  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:32  /api/v2/ai/recommendations
+      ⏱ +00:32  /null
+      ⏱ +00:33  /api/v1/checkin
+    浏览器: Mozilla/5.0 (l9scan/2.0.53e21353e2935313e23343; +https://lea
+
+  #38  🌐 浏览器  129.211.162.158  🇨🇳 中国 南京
+  ────────────────────────────────────────────────────────
+    时间: 00:27:50 ~ 00:28:20  (0.5 分钟)
+    请求: 19 次
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /health
+      ⏱ +00:01  /api/v1/stations/new
+      ⏱ +00:01  /api/v1/stats
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=500&sort=clickcount&language=chinese)
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=1000&sort=clickcount&language=chinese)
+      ⏱ +00:03  /api/v1/stations (limit=500&offset=1500&sort=clickcount&language=chinese)
+      ⏱ +00:03  /api/v1/stations (limit=500&offset=1687&sort=clickcount&language=chinese)
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:04  /api/v2/ai/recommendations
+    浏览器: fhms-its-research-scanner/1.0 (+https://fb02itsscan02.fh-mue
+
+  #39  📱 Android  180.101.245.248  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 21:22:35 ~ 21:23:05  (0.5 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:30  /api/v1/ping
+    浏览器: Mozilla/5.0 (Linux; Android 12; redroid12_arm64 Build/SQ1D.2
+
+  #40  📱 iOS  223.71.145.2  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 08:39:35 ~ 08:39:48  (0.2 分钟)
+    请求: 7 次
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/station/14376/epg-now
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /api/v1/stream-now
+      ⏱ +00:06  /api/v2/me/history
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Apple
+
+  #41  📱 Android  18.237.15.123  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 13:17:09 ~ 13:17:22  (0.2 分钟)
+    请求: 16 次
+      ⏱ +00:00  /
+      ⏱ +00:02  /api/v1/ping
+      ⏱ +00:02  /health
+      ⏱ +00:02  /api/v1/stats
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:02  /api/v1/stations/new
+      ⏱ +00:03  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:05  /api/v1/playlists
+      ⏱ +00:09  /api/v1/checkin
+    浏览器: Mozilla/5.0 (Linux; Android 16; SM-S931B) AppleWebKit/537.36
+
+  #42  📱 Android  34.210.253.211  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 12:50:18 ~ 12:50:30  (0.2 分钟)
+    请求: 17 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/ping
+      ⏱ +00:02  /api/v1/stats
+      ⏱ +00:02  /health
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:02  /api/v1/stations/new
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:04  /api/v1/playlists
+      ⏱ +00:09  /api/v1/checkin
+    浏览器: Mozilla/5.0 (Linux; Android 16; SM-S931B) AppleWebKit/537.36
+
+  #43  📱 iOS  18.237.15.123  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 23:48:07 ~ 23:48:19  (0.2 分钟)
+    请求: 18 次
+      ⏱ +00:00  /
+      ⏱ +00:03  /health
+      ⏱ +00:03  /api/v1/ping
+      ⏱ +00:03  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v1/stations/new
+      ⏱ +00:03  /api/v1/stats
+      ⏱ +00:03  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:05  /api/v1/playlists
+      ⏱ +00:06  /api/v2/ai/recommendations
+      ⏱ +00:06  /null
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Apple
+
+  #44  📱 iOS  35.90.198.80  🇺🇸 美国 保德曼
+  ────────────────────────────────────────────────────────
+    时间: 14:45:04 ~ 14:45:16  (0.2 分钟)
+    请求: 16 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/ping
+      ⏱ +00:02  /api/v1/stats
+      ⏱ +00:02  /health
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:02  /api/v1/stations/new
+      ⏱ +00:02  /api/v1/stations (limit=500&offset=40&sort=clickcount&language=english)
+      ⏱ +00:04  /api/v1/playlists
+      ⏱ +00:09  /api/v1/checkin
+    浏览器: Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Apple
+
+  #45  📱 Android  111.48.114.158  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 20:50:01 ~ 20:50:11  (0.2 分钟)
+    请求: 15 次
+      ⏱ +00:00  /auth/check
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=chinese)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /proxy/health
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=4&sort=clickcount&language=chinese)
+      ⏱ +00:02  /api/v1/playlists
+    浏览器: Mozilla/5.0 (Linux; Android 12; JAD-AL00 Build/HUAWEIJAD-AL0
+
+  #46  📱 Android  43.144.106.194  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 20:01:34 ~ 20:01:42  (0.1 分钟)
+    请求: 15 次
+      ⏱ +00:00  /
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:00  /health
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v1/playlists
+      ⏱ +00:05  /api/v2/ai/recommendations
+      ⏱ +00:05  /null
+    浏览器: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) Apple
+
+  #47  💻 Windows  162.158.108.117  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 23:59:27 ~ 23:59:34  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:03  /admin/
+      ⏱ +00:07  /admin/db/history
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #48  🌐 浏览器  45.45.237.77  🇺🇸 美国 芝加哥
+  ────────────────────────────────────────────────────────
+    时间: 17:19:07 ~ 17:19:13  (0.1 分钟)
+    请求: 7 次
+      ⏱ +00:00  /.git/HEAD
+      ⏱ +00:00  /
+      ⏱ +00:00  /.git/config
+      ⏱ +00:06  /actuator/env
+      ⏱ +00:06  /graphql
+      ⏱ +00:06  /.aws/config
+    浏览器: Mozilla/5.0 (compatible; DeepSeekBot/1.0; +https://www.deeps
+
+  #49  💻 Windows  40.77.177.88  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 04:18:03 ~ 04:18:08  (0.1 分钟)
+    请求: 7 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/stations (limit=500&offset=3000&sort=clickcount&language=english)
+      ⏱ +00:03  /api/v2/ai/recommendations
+      ⏱ +00:05  /null
+    浏览器: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+
+  #50  📱 Android  172.71.151.19  🇺🇸 美国 Seattle
+  ────────────────────────────────────────────────────────
+    时间: 17:04:48 ~ 17:04:52  (0.1 分钟)
+    请求: 3 次
+      ⏱ +00:00  /admin/login
+      ⏱ +00:03  /admin/
+    浏览器: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML
+
+  #51  🍎 Mac  47.251.79.205  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 18:09:38 ~ 18:09:41  (0.1 分钟)
+    请求: 10 次
+      ⏱ +00:00  /api/v1/ping
+      ⏱ +00:00  /api/v1/stations (limit=500&offset=0&sort=clickcount&language=english)
+      ⏱ +00:00  /api/v1/stations/new
+      ⏱ +00:00  /api/v1/stats
+      ⏱ +00:02  /health
+      ⏱ +00:02  /api/v1/playlists
+      ⏱ +00:03  /api/v2/ai/recommendations
+      ⏱ +00:03  /api/v1/stations (limit=500&offset=42&sort=clickcount&language=english)
+    浏览器: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
+
+  #52  🌐 浏览器  104.28.208.189  🇺🇸 美国 查尔斯顿
+  ────────────────────────────────────────────────────────
+    时间: 07:30:12 ~ 07:30:13  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /.git/HEAD
+      ⏱ +00:01  /.git/config
+    浏览器: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.c
+
+  #53  🌐 浏览器  66.249.87.107  🇺🇸 美国
+  ────────────────────────────────────────────────────────
+    时间: 21:22:46 ~ 21:22:47  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /privacy/
+    浏览器: PlayStore-Google
+
+  #54  🌐 浏览器  117.128.37.146  🇨🇳 中国
+  ────────────────────────────────────────────────────────
+    时间: 22:58:34 ~ 22:58:35  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/stations (limit=1)
+    浏览器: Mozilla/5.0
+
+  #55  🤖 扫描器  43.159.51.5  🇸🇬 新加坡 新加坡
+  ────────────────────────────────────────────────────────
+    时间: 22:58:55 ~ 22:58:56  (0.0 分钟)
+    请求: 2 次
+      ⏱ +00:00  /
+      ⏱ +00:01  /api/v1/ping
+    浏览器: curl/7.81.0

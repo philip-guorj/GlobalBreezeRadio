@@ -180,8 +180,10 @@ def _clean_describe(raw: str | None) -> str | None:
     if not raw:
         return None
 
-    # 2. 取最后一个 ---sep--- 分割字幕与正文
-    segs = raw.split("---sep---")
+    # 2. 取最后一个分隔符分割字幕与正文（兼容模型输出的变体分隔符，
+    #    如 ---sep---、——sep---、--sep--、--- SEP --- 等，避免 sep 泄漏到正文）
+    _SEP_RE = re.compile(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", re.IGNORECASE)
+    segs = _SEP_RE.split(raw)
     description = None
     subtitle = ""
 
@@ -216,6 +218,14 @@ def _clean_describe(raw: str | None) -> str | None:
         return None
 
     return (subtitle + "\n---sep---\n" + description) if subtitle else ("---sep---\n" + description)
+
+
+def _zh_ratio(s: str) -> float:
+    """计算字符串中中文字符占比（0.0~1.0），用于校验输出语言。"""
+    if not s:
+        return 0.0
+    zh = len(re.findall(r'[\u4e00-\u9fff]', s))
+    return zh / max(len(s), 1)
 
 
 def _clean_reasoning_output(raw: str) -> str | None:
@@ -403,7 +413,7 @@ def _clean_reasoning_output(raw: str) -> str | None:
 # ============================================================
 BUILTIN_PROVIDERS = {
     "agnes": {
-        "base_url": "https://apihub.agnes-ai.com/v1",
+        "base_url": "https://apihub.agnes-ai.cn/v1",
         "model": "agnes-2.5-flash",
     },
     "nvidia": {
@@ -463,8 +473,8 @@ class AiService:
         # 1) 兼容旧配置：BR_AI_API_KEY 作为默认 provider
         default_key = os.getenv("BR_AI_API_KEY", "")
         if default_key:
-            base_url = os.getenv("BR_AI_BASE_URL", "") or BUILTIN_PROVIDERS["groq"]["base_url"]
-            model = os.getenv("BR_AI_MODEL", "") or BUILTIN_PROVIDERS["groq"]["model"]
+            base_url = os.getenv("BR_AI_BASE_URL", "") or BUILTIN_PROVIDERS["agnes"]["base_url"]
+            model = os.getenv("BR_AI_MODEL", "") or BUILTIN_PROVIDERS["agnes"]["model"]
             self._add_provider(OpenAI, "default", default_key, base_url, model)
 
         # 2) 按名称扫描内置 provider：BR_AI_GROQ_API_KEY, BR_AI_DEEPSEEK_API_KEY, ...
@@ -494,10 +504,10 @@ class AiService:
             scene_models = None
             if name == "nvidia":
                 scene_models = {
-                    "search": "deepseek-ai/deepseek-v4-flash",
+                    "search": "google/gemma-4-31b-it",
                     "recommend": "google/gemma-4-31b-it",
                     "describe": "google/gemma-4-31b-it",
-                    "intent": "deepseek-ai/deepseek-v4-flash",
+                    "intent": "google/gemma-4-31b-it",
                 }
                 # 支持通过环境变量覆盖 NVIDIA 场景模型
                 for scene in ("search", "recommend", "describe", "intent"):
@@ -506,7 +516,7 @@ class AiService:
                         scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
                          model=model, client=client, scene_models=scene_models,
-                         disable_thinking=(name == "glm"))
+                         disable_thinking=(name in ("glm", "agnes")))
             self.providers[name] = p
             self._ordered_names.append(name)
             model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")
@@ -791,6 +801,11 @@ Requirements:
             default=(None, ""),
         )
         result = _clean_describe(content)
+        # 语言校验：lang='zh' 时要求中文字符占比 >= 30%。
+        # 部分 Provider（如 NVIDIA 免费接口）不服从 prompt 的中文约束直接输出英文，
+        # 若不加校验会把英文内容写入 zh 缓存，前端语言校验会静默丢弃导致"没有简介"。
+        if result and lang == "zh" and _zh_ratio(result) < 0.30:
+            result = None
         # 更新熔断状态：成功则清零，失败达到阈值则进入冷却
         if result:
             _DESCRIBE_CB_FAILS = 0

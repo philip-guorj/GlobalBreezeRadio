@@ -36,7 +36,6 @@
             _els.sppNow = document.getElementById('sppNowPlaying');
             _els.sppNowText = document.getElementById('sppNowPlayingText');
             _els.sppNowMeta = document.getElementById('sppNowPlayingMeta');
-            _els.miniNow = document.getElementById('sppMiniNow');
             _els.sppUpcoming = document.getElementById('sppUpcoming');
             _els.sppUpcomingList = document.getElementById('sppUpcomingList');
         }
@@ -119,11 +118,12 @@
                 if (els.sppNowText) els.sppNowText.textContent = '📋 ' + tag;
                 if (els.sppNowMeta) els.sppNowMeta.textContent = '';
             }
-            // 也同步到迷你条副标题
+            // 也同步到迷你条副标题 + 通知栏
             var sub = document.getElementById('sppMiniSub');
             if (sub && tag) {
                 sub.textContent = tag;
             }
+            _pushNativeSubtitle(tag);
             return null;
         })
         .catch(function() {
@@ -145,10 +145,10 @@
             if (els.sppNowMeta) {
                 els.sppNowMeta.textContent = '';
             }
-            if (els.miniNow) {
-                els.miniNow.textContent = data.title;
-                els.miniNow.classList.remove('hidden');
-            }
+            // 同步到迷你条副标题 + 通知栏
+            var sub = document.getElementById('sppMiniSub');
+            if (sub) sub.textContent = data.title;
+            _pushNativeSubtitle(data.title);
         } else {
             els.sppNow.classList.add('spp-now-empty');
         }
@@ -163,6 +163,10 @@
         var nowLabel = document.getElementById('sppNowLabel');
         if (nowLabel && data.current && data.current.title) {
             nowLabel.textContent = '正在播放';
+            // 同步到迷你条副标题 + 通知栏
+            var sub = document.getElementById('sppMiniSub');
+            if (sub) sub.textContent = data.current.title;
+            _pushNativeSubtitle(data.current.title);
         }
 
         // 渲染 upcoming 列表
@@ -216,16 +220,30 @@
         return div.innerHTML;
     }
 
+    /* ============ 推送副标题到 Android 通知栏/锁屏 ============ */
+    // 将迷你条副标题（EPG 节目/正在播放内容）同步到原生通知栏与锁屏播放器
+    function _pushNativeSubtitle(text) {
+        // 仅在播放会话进行中推送，避免误启动/误更新后台服务
+        if (!_currentUrl) return;
+        try {
+            if (window.RadioPlayer && typeof window.RadioPlayer.updateNotificationSubtitle === 'function') {
+                window.RadioPlayer.updateNotificationSubtitle(text || '');
+            }
+        } catch (e) {
+            // 静默：非原生环境或桥异常
+        }
+    }
+
     function _clearUI() {
         var els = _getEls();
         if (els.sppNow) {
             els.sppNow.classList.add('spp-now-empty');
             if (els.sppNowText) els.sppNowText.textContent = '';
         }
-        if (els.miniNow) {
-            els.miniNow.textContent = '';
-            els.miniNow.classList.add('hidden');
-        }
+        var sub = document.getElementById('sppMiniSub');
+        if (sub) sub.textContent = '';
+        // 停止时 _currentUrl 已为空，此处推送会被 _pushNativeSubtitle 跳过，不会误启服务
+        _pushNativeSubtitle('');
         if (els.sppUpcoming) {
             els.sppUpcoming.classList.add('hidden');
             if (els.sppUpcomingList) els.sppUpcomingList.innerHTML = '';

@@ -160,8 +160,8 @@ def get_recommendations_v2(request: Request, limit: int = Query(9, ge=1, le=20))
 
             elif user_langs:
                 # 无标签 → 按语言偏好
-                lang_clause = " OR ".join(["s.language = %s" for _ in user_langs[:3]])
-                params = [l for l in user_langs[:3]] + [uid, limit * 8]
+                lang_clause = " OR ".join(["s.language ILIKE %s" for _ in user_langs[:3]])
+                params = [f"%{l}%" for l in user_langs[:3]] + [uid, limit * 8]
                 cur.execute(f"""
                     SELECT id, station_uuid, name, country, countrycode, language,
                           tags, codec, bitrate, clickcount, delay_ms, url, url_resolved, favicon, homepage

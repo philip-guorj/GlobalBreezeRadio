@@ -251,6 +251,25 @@ public class AudioInterface {
         context.startForegroundService(intent);
     }
 
+    // ====== 更新通知栏副标题（EPG 节目信息 → 通知栏 + 锁屏） ======
+    @android.webkit.JavascriptInterface
+    public void updateNotificationSubtitle(String subtitle) {
+        Log.d(TAG, "updateNotificationSubtitle: " + subtitle);
+        // 服务未运行（未播放）时忽略，避免无意义拉起前台服务
+        if (RadioService.getInstance() == null) {
+            Log.d(TAG, "updateNotificationSubtitle 忽略（RadioService 未运行）");
+            return;
+        }
+        try {
+            Intent intent = new Intent(context, RadioService.class);
+            intent.setAction(RadioService.ACTION_UPDATE_SUBTITLE);
+            intent.putExtra(RadioService.EXTRA_SUBTITLE, subtitle != null ? subtitle : "");
+            context.startService(intent);
+        } catch (Exception e) {
+            Log.w(TAG, "updateNotificationSubtitle 失败: " + e.getMessage());
+        }
+    }
+
     // ====== JS 桥接口（签名不变） ======
     @android.webkit.JavascriptInterface
     public void play(String url) {

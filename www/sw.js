@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 24;
+const CACHE_VERSION = 46;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 
 // APP 外壳 — 预缓存核心资源：首次安装后二次打开即秒开/可离线启动

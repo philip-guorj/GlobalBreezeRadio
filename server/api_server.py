@@ -850,6 +850,7 @@ class HistoryRecord(BaseModel):
     device_id: str = ""
     name: str = ""
     nickname: str = ""
+    client: str = ""  # 客户端来源：web / radio-pwa / breezeradio
 
 
 class ListenRecord(BaseModel):
@@ -858,6 +859,7 @@ class ListenRecord(BaseModel):
     source: str = "play"
     device_id: str = ""
     session_id: str = ""
+    client: str = ""  # 客户端来源：web / radio-pwa / breezeradio
 
 
 @app.get("/api/v2/me/favorites")
@@ -1028,20 +1030,33 @@ def record_history(req: HistoryRecord, request: Request):
 
             if row:
                 # 合并：取新老时长的最大值
-                new_duration = row[2] if row[2] > req.duration else req.duration
+                old_duration = row[2] or 0
+                new_duration = old_duration if old_duration > req.duration else req.duration
+                duration_delta = new_duration - old_duration
                 cur.execute(
-                    "UPDATE user_history SET duration = %s, played_at = NOW(), ip_address = %s, session_id = %s, device_id = %s, nickname = %s WHERE id = %s",
-                    (new_duration, ip, req.session_id or None, req.device_id or None, nickname or None, row[0]),
+                    "UPDATE user_history SET duration = %s, played_at = NOW(), ip_address = %s, session_id = %s, device_id = %s, nickname = %s, client = %s WHERE id = %s",
+                    (new_duration, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or '', row[0]),
                 )
-                print(f"[history] MERGE: user={uid}, station={resolved_sid}, duration={new_duration}s (was {row[2]}s, reported {req.duration}s)")
+                # 实时累加收听总时长（只加增量）
+                if duration_delta > 0:
+                    cur.execute(
+                        "UPDATE users SET total_listening_duration = COALESCE(total_listening_duration, 0) + %s WHERE id = %s",
+                        (duration_delta, uid),
+                    )
+                print(f"[history] MERGE: user={uid}, station={resolved_sid}, duration={new_duration}s (was {old_duration}s, reported {req.duration}s, delta={duration_delta}s)")
             else:
                 # 无合并记录，插入新行
                 cur.execute(
-                    """INSERT INTO user_history (user_id, station_id, duration, source, played_at, ip_address, session_id, device_id, nickname)
-                       VALUES (%s,%s,%s,%s,NOW(),%s,%s,%s,%s)""",
-                    (uid, resolved_sid, req.duration, req.source, ip, req.session_id or None, req.device_id or None, nickname or None),
+                    """INSERT INTO user_history (user_id, station_id, duration, source, played_at, ip_address, session_id, device_id, nickname, client)
+                       VALUES (%s,%s,%s,%s,NOW(),%s,%s,%s,%s,%s)""",
+                    (uid, resolved_sid, req.duration, req.source, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or ''),
                 )
                 cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (resolved_sid,))
+                # 实时累加收听总时长
+                cur.execute(
+                    "UPDATE users SET total_listening_duration = COALESCE(total_listening_duration, 0) + %s WHERE id = %s",
+                    (req.duration, uid),
+                )
                 print(f"[history] INSERT: user={uid}, station={resolved_sid}, duration={req.duration}s, source={req.source} | clickcount+1")
 
         conn.commit()
@@ -1079,15 +1094,15 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
                 # 合并：取新老时长的最大值
                 new_duration = row[2] if row[2] > req.duration else req.duration
                 cur.execute(
-                    "UPDATE listening_anon_log SET duration = %s, played_at = NOW(), session_id = %s, device_id = %s WHERE id = %s",
-                    (new_duration, req.session_id or None, req.device_id or None, row[0]),
+                    "UPDATE listening_anon_log SET duration = %s, played_at = NOW(), session_id = %s, device_id = %s, client = %s WHERE id = %s",
+                    (new_duration, req.session_id or None, req.device_id or None, req.client or '', row[0]),
                 )
             else:
                 # 无合并记录，插入新行
                 cur.execute(
-                    "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at, session_id) "
-                    "VALUES (%s, %s, %s, %s, %s, NOW(), %s)",
-                    (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None),
+                    "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at, session_id, client) "
+                    "VALUES (%s, %s, %s, %s, %s, NOW(), %s, %s)",
+                    (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None, req.client or ''),
                 )
                 cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (str(req.station_id),))
         conn.commit()
@@ -1242,6 +1257,56 @@ def get_top_stations(request: Request, limit: int = 5):
         conn.close()
 
 
+@app.get("/api/v2/me/stats")
+def get_my_stats(request: Request):
+    """获取用户统计信息（优先读取 users.total_listening_duration，fallback 到 user_history SUM）"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 优先读取 users 表中的累计时长（实时累加），同时从 user_history 获取播放次数等
+            # 注：users.total_listening_duration 可能因迁移/旧数据为 0，但 user_history 有真实记录，
+            #     故取两者最大值作为最终时长（fallback 到 user_history SUM）
+            cur.execute("""
+                SELECT
+                    GREATEST(
+                        COALESCE(u.total_listening_duration, 0),
+                        COALESCE((SELECT SUM(duration) FROM user_history WHERE user_id = u.id), 0)
+                    ) AS total_duration,
+                    (SELECT COUNT(*) FROM user_history WHERE user_id = u.id) AS total_plays,
+                    (SELECT COUNT(DISTINCT station_id) FROM user_history WHERE user_id = u.id) AS unique_stations,
+                    (SELECT COUNT(*) FROM user_favorites WHERE user_id = u.id) AS current_favorites_count
+                FROM users u
+                WHERE u.id = %s
+            """, (uid,))
+            row = cur.fetchone()
+
+            if not row:
+                return {"found": False}
+            if row['total_plays'] == 0 and (row['total_duration'] or 0) == 0:
+                return {"found": False}
+
+            total_duration = row['total_duration'] or 0
+            return {
+                "found": True,
+                "data": {
+                    "user_id": uid,
+                    "total_plays": row['total_plays'],
+                    "total_listen_duration": total_duration,
+                    "total_listen_hours": total_duration // 3600,
+                    "total_listen_minutes": (total_duration % 3600) // 60,
+                    "unique_stations": row['unique_stations'],
+                    "current_favorites_count": row['current_favorites_count'] or 0,
+                    "updated_at": datetime.now().isoformat()
+                }
+            }
+    except Exception as e:
+        logger.error(f"[stats] error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+
+
 @app.get("/api/v2/ranking")
 def get_ranking():
     """全平台收听排行：读取每6小时预计算的缓存 JSON"""
@@ -1347,8 +1412,8 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20)):
             else:
                 # 无标签 → 按用户语言偏好过滤，否则热门
                 if user_langs:
-                    lang_clause = " OR ".join(["s.language = %s" for _ in user_langs[:3]])
-                    params = [l for l in user_langs[:3]] + [limit * 6]
+                    lang_clause = " OR ".join(["s.language ILIKE %s" for _ in user_langs[:3]])
+                    params = [f"%{l}%" for l in user_langs[:3]] + [limit * 6]
                     cur.execute(
                         f"""SELECT id, station_uuid, name, country, countrycode, language,
                                   tags, codec, bitrate, clickcount, delay_ms, url, url_resolved, favicon, homepage
@@ -1465,8 +1530,8 @@ def list_stations(
         conditions.append("state ILIKE %s")
         params.append(f"%{state}%")
     if language:
-        conditions.append("language = %s")
-        params.append(language.lower())
+        conditions.append("language ILIKE %s")
+        params.append(f"%{language}%")
     if tag:
         conditions.append("COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s")
         params.append(f"%{tag}%")
@@ -1915,10 +1980,10 @@ def _fetch_candidates(limit: int = 30, lang: str = None) -> list[dict]:
                     """SELECT id, station_uuid, name, country, countrycode, language,
                               tags, codec, bitrate, clickcount, delay_ms
                        FROM stations
-                       WHERE language = %s AND delay_ms > 0
+                       WHERE language ILIKE %s AND delay_ms > 0
                        ORDER BY clickcount DESC, delay_ms ASC
                        LIMIT %s""",
-                    (lang.lower(), limit),
+                    (f"%{lang.lower()}%", limit),
                 )
             else:
                 cur.execute(
@@ -2178,6 +2243,60 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
         if not station:
 
             raise HTTPException(404, "电台不存在")
+        # 检查缓存（station_schedules 表的 description 字段）
+        # description 按语言 JSON 存储: {"zh": "...", "en": "..."}，各语言独立缓存互不覆盖
+        cached_desc = None
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT description, updated_at FROM station_schedules
+                WHERE station_uuid = %s AND description != ''
+            """, (station_uuid,))
+            row = cur.fetchone()
+            if row and row['description']:
+                # 缓存未过期（24 小时内）
+                if row['updated_at'] and (datetime.now() - row['updated_at']).total_seconds() < 86400:
+                    raw = row['description']
+                    try:
+                        desc_map = json.loads(raw)
+                        if isinstance(desc_map, dict) and lang in desc_map:
+                            _v = desc_map[lang]
+                            # JSON 缓存同样校验语言：zh 请求要求中文字符占比 >= 30%。
+                            # 历史英文污染缓存视为无效（跳过走重新生成），
+                            # 否则前端语言校验会静默丢弃导致"没有 AI 简介"
+                            if lang == 'zh' and isinstance(_v, str):
+                                _zh = len(re.findall(r'[\u4e00-\u9fff]', _v))
+                                if _zh / max(len(_v), 1) < 0.30:
+                                    _v = None
+                            if _v:
+                                cached_desc = _v
+                    except (ValueError, TypeError):
+                        # 旧版纯文本缓存（未按语言 JSON 存储）：
+                        # 通过内容语言特征判断是否与请求语言匹配，避免英文缓存被中文请求误用
+                        has_zh = bool(re.search(r'[\u4e00-\u9fff]', raw))
+                        if (lang == 'zh' and has_zh) or (lang != 'zh' and not has_zh):
+                            cached_desc = raw
+
+        if cached_desc:
+            # 使用缓存，直接返回（兼容变体分隔符：---sep--- / ——sep--- / --sep-- 等）
+            parts = re.split(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", cached_desc, 1, flags=re.IGNORECASE)
+            if len(parts) == 2:
+                return {
+                    "station_uuid": station_uuid,
+                    "name": station["name"],
+                    "description": parts[1].strip(),
+                    "subtitle": parts[0].strip(),
+                    "source": "cached",
+                }
+            else:
+                return {
+                    "station_uuid": station_uuid,
+                    "name": station["name"],
+                    "description": cached_desc.strip(),
+                    "subtitle": "",
+                    "source": "cached",
+                }
+
+
 
 
 
@@ -2218,7 +2337,7 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
 
         if raw:
 
-            parts = raw.split("---sep---", 1)
+            parts = re.split(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", raw, 1, flags=re.IGNORECASE)
 
             if len(parts) == 2:
 
@@ -2229,6 +2348,36 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             else:
 
                 description = raw.strip()
+
+            # 保存到缓存表（按语言 JSON 存储，各语言独立互不覆盖）
+            try:
+                with conn.cursor() as cur:
+                    # 读取现有缓存，按语言合并
+                    desc_map = {}
+                    cur.execute("SELECT description FROM station_schedules WHERE station_uuid = %s", (station_uuid,))
+                    old_row = cur.fetchone()
+                    if old_row and old_row[0]:
+                        old_raw = old_row[0]
+                        try:
+                            parsed = json.loads(old_raw)
+                            if isinstance(parsed, dict):
+                                desc_map = parsed
+                        except (ValueError, TypeError):
+                            # 旧版纯文本缓存：按内容语言归入对应语言键
+                            has_zh = bool(re.search(r'[\u4e00-\u9fff]', old_raw))
+                            desc_map['zh' if has_zh else 'en'] = old_raw
+                    desc_map[lang] = raw
+                    cur.execute("""
+                        INSERT INTO station_schedules (station_uuid, description, programs, timezone, source, created_at, updated_at)
+                        VALUES (%s, %s, '[]'::jsonb, '', 'ai_describe', NOW(), NOW())
+                        ON CONFLICT (station_uuid) DO UPDATE SET
+                            description = EXCLUDED.description,
+                            updated_at = NOW()
+                    """, (station_uuid, json.dumps(desc_map, ensure_ascii=False)))
+                conn.commit()
+            except Exception as e:
+                logger.warning(f"[describe] 缓存保存失败: {e}")
+
 
 
 

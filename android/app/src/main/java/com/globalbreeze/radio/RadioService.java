@@ -79,6 +79,7 @@ public class RadioService extends Service {
     public static final String ACTION_SET_VOLUME    = "com.globalbreeze.radio.SET_VOLUME";
     public static final String ACTION_SET_STATION_ICON_BITMAP = "com.globalbreeze.radio.SET_STATION_ICON_BITMAP";
     public static final String ACTION_UPDATE_APP_NAME = "com.globalbreeze.radio.UPDATE_APP_NAME";
+    public static final String ACTION_UPDATE_SUBTITLE = "com.globalbreeze.radio.UPDATE_SUBTITLE";
     public static final String ACTION_SKIP_NEXT     = "com.globalbreeze.radio.SKIP_NEXT";
     public static final String ACTION_SKIP_PREVIOUS = "com.globalbreeze.radio.SKIP_PREVIOUS";
     public static final String ACTION_DOWNLOAD     = "com.globalbreeze.radio.DOWNLOAD";
@@ -95,6 +96,7 @@ public class RadioService extends Service {
     public static final String EXTRA_MIME_TYPE    = "extra_mime_type";
     public static final String EXTRA_ICON_URL     = "extra_icon_url";
     public static final String EXTRA_STATION_ICON_BITMAP = "extra_station_icon_bitmap";
+    public static final String EXTRA_SUBTITLE = "extra_subtitle";
     public static final String EXTRA_DOWNLOAD_FILENAME = "extra_download_filename";
 
     // ====== Singleton（供 AudioInterface 查询 isPlaying） ======
@@ -115,6 +117,9 @@ public class RadioService extends Service {
     // 当前流元数据（来自 ExoPlayer ICY/HLS 元数据）
     private String currentStreamTitle = "";
     private String currentStreamArtist = "";
+
+    // 通知栏/锁屏副标题（EPG 节目信息，由 JS 侧推送）
+    private String currentSubtitle = "";
 
     // 播放重试计数器（最多重试 2 次）
     private int playbackRetryCount = 0;
@@ -459,6 +464,15 @@ public class RadioService extends Service {
                     updateMediaMetadata();
                 }
                 break;
+            case ACTION_UPDATE_SUBTITLE:
+                String subtitle = intent.getStringExtra(EXTRA_SUBTITLE);
+                if (subtitle != null) {
+                    currentSubtitle = subtitle;
+                    // 同步通知栏 + 锁屏（MediaSession）
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification());
+                    updateMediaMetadata();
+                }
+                break;
         }
 
         return START_STICKY;
@@ -593,6 +607,10 @@ public class RadioService extends Service {
             }
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
         }
+        // 锁屏副标题：显示 EPG 节目信息（如有）
+        if (currentSubtitle != null && !currentSubtitle.isEmpty()) {
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, currentSubtitle);
+        }
         mediaSession.setMetadata(metaBuilder.build());
     }
 
@@ -606,10 +624,27 @@ public class RadioService extends Service {
         fallbackUrlIndex = 0;
         Log.d(TAG, "🔄 重置容灾链至索引 0");
 
+        // 提前更新电台信息：切台复用 ExoPlayer 的路径也必须同步，
+        // 否则通知栏/锁屏的电台名与 EPG 副标题会停留在上一电台。
+        this.currentUrl = url;
+        this.currentStationName = stationName != null ? stationName : "寰宇听风";
+        this.currentStationIcon = iconUrl;
+        // 切台时清空旧 EPG 副标题，等待 JS 侧推送新电台的节目信息
+        this.currentSubtitle = "";
+        // 切台时总是清除旧图标位图，防止通知栏立刻复用上一电台的图标，
+        // 导致图标"延迟更换"。通知栏会自动走 URL 异步加载 + JS base64 回调更新。
+        if (currentStationIconBitmap != null) {
+            currentStationIconBitmap.recycle();
+            currentStationIconBitmap = null;
+        }
+        this.playbackRetryCount = 0;
+
         // 切台时有旧播放器 → 尝试复用（避免销毁重建，减少 1-3s 启动延迟）
         // 首次播放或上次播放出错 → 走正常销毁重建路径
         if (player != null && !lastPlaybackHadError) {
             if (reusePlayer(url)) {
+                // 复用成功：立即用新电台信息刷新通知栏（标题/副标题/图标）
+                notificationManager.notify(NOTIFICATION_ID, buildNotification());
                 return; // 复用成功
             }
             // 复用失败 → 降级销毁重建
@@ -619,17 +654,6 @@ public class RadioService extends Service {
         } else if (player != null) {
             stopPlayer();
         }
-
-        this.currentUrl = url;
-        this.currentStationName = stationName != null ? stationName : "寰宇听风";
-        this.currentStationIcon = iconUrl;
-        // 切台时总是清除旧图标位图，防止通知栏立刻复用上一电台的图标，
-        // 导致图标"延迟更换"。通知栏会自动走 URL 异步加载 + JS base64 回调更新。
-        if (currentStationIconBitmap != null) {
-            currentStationIconBitmap.recycle();
-            currentStationIconBitmap = null;
-        }
-        this.playbackRetryCount = 0;
 
         // 获取 WakeLock（防止休眠时播放停止）
         if (wakeLock != null && !wakeLock.isHeld()) {
@@ -1154,6 +1178,16 @@ public class RadioService extends Service {
         notificationManager.notify(NOTIFICATION_ID, notification);
     }
 
+    /**
+     * 通知栏/锁屏副标题：优先显示 EPG 节目信息，无则显示 App 名。
+     */
+    private String getNotificationSubText() {
+        if (currentSubtitle != null && !currentSubtitle.isEmpty()) {
+            return currentSubtitle;
+        }
+        return currentAppName;
+    }
+
     // ====== MediaSession 元数据 & 状态 ======
     private void updatePlaybackState(int state) {
         long actions = PlaybackStateCompat.ACTION_PLAY_PAUSE
@@ -1204,7 +1238,7 @@ public class RadioService extends Service {
                 this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_radio)
                 .setContentTitle(currentStationName != null ? currentStationName : "寰宇听风")
-                .setContentText(currentAppName)
+                .setContentText(getNotificationSubText())
                 .setStyle(new MediaStyle()
                         .setMediaSession(mediaSession.getSessionToken())
                         .setShowActionsInCompactView(0, 1, 2)
@@ -1343,7 +1377,7 @@ public class RadioService extends Service {
             Notification lightweightNotif = new NotificationCompat.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_radio)
                     .setContentTitle(currentStationName != null ? currentStationName : "寰宇听风")
-                    .setContentText(currentAppName)
+                    .setContentText(getNotificationSubText())
                     .setLargeIcon(currentRotatedIcon)
                     .setOngoing(true)
                     .setShowWhen(false)

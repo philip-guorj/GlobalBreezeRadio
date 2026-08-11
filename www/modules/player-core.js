@@ -513,6 +513,7 @@
             var initialTag = (typeof window.getContentTag === 'function') ? window.getContentTag(station) : '';
             var sub = document.getElementById('sppMiniSub');
             if (sub && initialTag) sub.textContent = initialTag;
+            if (typeof window._syncMiniSubState === 'function') window._syncMiniSubState();
 
             const playIcon = document.getElementById('playIcon');
             playIcon.classList.remove('paused');

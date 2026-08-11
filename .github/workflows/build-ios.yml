@@ -1,0 +1,73 @@
+name: iOS Build & TestFlight
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:  # 允许手动触发
+
+jobs:
+  build-ios:
+    name: Build iOS App
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Add iOS platform
+        run: npx cap add ios
+
+      - name: Sync iOS
+        run: npx cap sync ios
+
+      - name: Build iOS Archive
+        run: |
+          cd ios
+          xcodebuild archive \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -archivePath build/App.xcarchive \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Export IPA
+        run: |
+          cd ios
+          xcodebuild -exportArchive \
+            -archivePath build/App.xcarchive \
+            -exportPath build/Exported \
+            -exportOptionsPlist exportOptions.plist
+
+      - name: Upload to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          xcrun altool --upload-app \
+            --type ios \
+            --file ios/build/Exported/App.ipa \
+            --apiKey ${{ secrets.APPLE_API_KEY_ID }} \
+            --apiIssuer ${{ secrets.APPLE_API_ISSUER_ID }}
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 寰宇听风-ios
+          path: ios/build/Exported/App.ipa
+          retention-days: 7
+
+      - name: Notify success
+        if: success()
+        run: |
+          echo "✅ iOS 构建成功！"
+          echo "📱 IPA 文件已上传为 artifact"
+          echo "🚀 如需上传 TestFlight，请手动触发 workflow_dispatch"

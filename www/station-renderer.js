@@ -454,7 +454,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
         const langLower = currentLanguage.toLowerCase();
         validStations = validStations.filter(function(s) {
             if (!s || !s.language) return false;
-            return s.language.toLowerCase() === langLower;
+            return s.language.toLowerCase().indexOf(langLower) !== -1;
         });
     }
 

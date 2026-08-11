@@ -332,6 +332,17 @@ def check_ai():
     检测所有已配置的 AI Provider 连通性
     返回 (overall_ok, details_str)
     """
+    # 加载 .env 文件（与 ai_service.py 保持一致）
+    try:
+        from dotenv import load_dotenv
+        for _dotenv_path in ("/home/ubuntu/.env", ".env"):
+            try:
+                load_dotenv(_dotenv_path, override=False)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
     results = []
     any_ok = False
 
@@ -350,7 +361,7 @@ def check_ai():
 
         # NVIDIA 额外检测意图场景模型
         if name == "NVIDIA" and ok:
-            intent_model = os.getenv("BR_AI_NVIDIA_INTENT_MODEL", "deepseek-ai/deepseek-v4-flash")
+            intent_model = os.getenv("BR_AI_NVIDIA_INTENT_MODEL", "google/gemma-4-31b-it")
             if intent_model != model:
                 ok2, st2 = _check_one_provider(api_key, base_url, intent_model)
                 results.append(("NVIDIA-intent", ok2, intent_model, st2))

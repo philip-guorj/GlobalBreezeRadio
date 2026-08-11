@@ -2,6 +2,7 @@
 """
 generate_ranking.py — 每6小时生成 ranking.json（全平台收听排行 TOP 10）
 由 cron 调用：0 */6 * * * /usr/bin/python3 /var/www/breezeradio/server/generate_ranking.py
+统计近7天的收听数据
 """
 
 import json

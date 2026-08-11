@@ -1695,8 +1695,6 @@ function applyTranslations(lang) {
     if (el) el.querySelector('.nav-label').textContent = t.navRecording || '下载';
     el = document.getElementById('navMine');
     if (el) el.querySelector('.nav-label').textContent = t.navMine || '设置';
-    el = document.getElementById('navMine');
-    if (el) el.querySelector('.nav-icon').textContent = t.navMineIcon || '⚙️';
 
     // ===== 分类标签栏 =====
     var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabExplore:'explore'};

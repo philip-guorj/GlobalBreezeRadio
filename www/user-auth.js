@@ -17,6 +17,8 @@
     var DEVICE_ID_KEY = 'br_device_id'; // 设备标识（与 index.html 内联脚本一致）
     var LOCAL_HISTORY_KEY = 'brListeningHistory'; // 本地历史回退
     var LOCAL_HISTORY_MAX = 200; // 本地历史最大条数
+    var LOCAL_LISTEN_TOTAL_KEY = 'brLocalListenTotalSec'; // 匿名用户本地累计收听总秒数
+    var LOCAL_LISTEN_SESSIONS_KEY = 'brListenSessions';   // session_id → 已上报秒数（用于去重累加）
 
     // ============ 设备 UUID ============
 
@@ -35,6 +37,46 @@
         } catch(e) { return ''; }
     }
     window.getDeviceId = getOrCreateDeviceId;
+
+    // ============ 本地累计收听时长（匿名用户） ============
+
+    /** 读取本地累计收听总秒数 */
+    window.getLocalListenTotalSec = function() {
+        try {
+            var v = localStorage.getItem(LOCAL_LISTEN_TOTAL_KEY);
+            return v ? (parseInt(v, 10) || 0) : 0;
+        } catch(e) { return 0; }
+    };
+
+    /**
+     * 累加本地收听时长（按 session 去重，镜像服务端"会话合并"语义）：
+     * 同一 session 的自动上报/结束上报都带累计时长，只累加增量，避免重复
+     */
+    function _addLocalListenSec(record) {
+        try {
+            var dur = Math.round(record.duration || 0);
+            if (dur <= 0) return;
+            var total = window.getLocalListenTotalSec();
+            var sid = record.session_id;
+            if (sid) {
+                var sessions = {};
+                try { sessions = JSON.parse(localStorage.getItem(LOCAL_LISTEN_SESSIONS_KEY) || '{}'); } catch(e) {}
+                var prev = sessions[sid] || 0;
+                if (dur > prev) {
+                    total += (dur - prev);
+                    sessions[sid] = dur;
+                    var keys = Object.keys(sessions);
+                    if (keys.length > 300) {
+                        keys.slice(0, keys.length - 300).forEach(function(k) { delete sessions[k]; });
+                    }
+                    try { localStorage.setItem(LOCAL_LISTEN_SESSIONS_KEY, JSON.stringify(sessions)); } catch(e) {}
+                }
+            } else {
+                total += dur;
+            }
+            try { localStorage.setItem(LOCAL_LISTEN_TOTAL_KEY, String(total)); } catch(e) {}
+        } catch(e) {}
+    }
 
     // ============ 本地历史回退 ============
 
@@ -284,6 +326,8 @@
 
     // 导出 authPostV2 供 station-favorites.js 等模块使用
     window.authPostV2 = authPostV2;
+    // 导出 authGetV2 供 station-manager.js 等模块使用（我的页面 /me/stats 统计等）
+    window.authGetV2 = authGetV2;
 
     /**
      * 从云端下载收藏列表
@@ -400,7 +444,8 @@
         var payload = {
             station_id: String(stationId),
             duration: Math.round(duration || 0),
-            source: source
+            source: source,
+            client: _getClientId()
         };
         if (stationName) payload.name = String(stationName).substring(0, 100);
         if (sessionId) payload.session_id = sessionId;
@@ -411,9 +456,22 @@
             var deviceId = getOrCreateDeviceId();
             if (deviceId) payload.device_id = deviceId;
             _saveLocalHistory(payload);
+            _addLocalListenSec(payload);
             return anonPostV2('/listen/log', payload).catch(function() {});
         }
     };
+
+    function _getClientId() {
+        // 根据 hostname 和运行环境自动识别客户端来源
+        var host = window.location.hostname || '';
+        // Capacitor/WebView 环境（APK）
+        if (window.Capacitor || navigator.userAgent.indexOf('BreezeRadio') !== -1) {
+            // 当前项目（寰宇听风）的 APK
+            return '寰宇听风';
+        }
+        // 网站端
+        return 'WEB';
+    }
 
     /**
      * 收听历史：获取收听历史列表
@@ -1109,6 +1167,10 @@
                 // 登录完成后刷新推荐数据
                 if (typeof window._refreshRecommendations === 'function') {
                     setTimeout(window._refreshRecommendations, 300);
+                }
+                // 刷新收听统计数据
+                if (typeof window._refreshListeningStats === 'function') {
+                    setTimeout(window._refreshListeningStats, 300);
                 }
             } else {
                 showAuthError(resp.detail || '登录失败，请重试');

@@ -5,17 +5,17 @@
     <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#4b7fb3">
+    <meta name="theme-color" content="#4b7fb3" id="metaThemeColor">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="5.11.2">
-    <meta name="app-version-code" content="646">
+    <meta name="version" content="5.13.1">
+    <meta name="app-version-code" content="666">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260724">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=20260822">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
         window.onerror = function(msg, url, line, col, err) {
@@ -104,34 +104,34 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=5.11.2"></script>
-    <script defer src="stations_top.js?v=5.11.2"></script>
-    <script defer src="proxy-config.js?v=5.11.2"></script>
-    <script defer src="stream-router.js?v=5.11.2"></script>
-    <script defer src="event-bus.js?v=5.11.2"></script>
-    <script defer src="server-status.js?v=5.11.2"></script>
-    <script defer src="i18n-manager.js?v=5.11.2"></script>
-    <script defer src="api-manager.js?v=5.11.2"></script>
-    <script defer src="audio-context.js?v=5.11.2"></script>
-    <script defer src="visualization.js?v=5.11.2"></script>
-    <script defer src="volume-stabilizer.js?v=5.11.2"></script>
-    <script defer src="station-hls.js?v=5.11.2"></script>
-    <script defer src="modules/player-core.js?v=5.11.2"></script>
-    <script defer src="station-manager.js?v=5.11.2"></script>
-    <script defer src="station-renderer.js?v=5.11.2"></script>
-    <script defer src="station-search.js?v=5.11.2"></script>
-    <script defer src="station-favorites.js?v=5.11.2"></script>
-    <script defer src="cache-system.js?v=5.11.2"></script>
-    <script defer src="ui-manager.js?v=5.11.2"></script>
-    <script defer src="settings.js?v=5.11.2"></script>
-    <script defer src="user-auth.js?v=5.11.2"></script>
-    <script defer src="gesture-handler.js?v=5.11.2"></script>
-    <script defer src="page-router.js?v=5.11.2"></script>
-    <script defer src="recording-manager.js?v=5.11.2"></script>
-    <script defer src="epg-now.js?v=5.11.2"></script>
-    <script defer src="export-data.js?v=5.11.2"></script>
-    <script defer src="playlists_data.js?v=5.11.2"></script>
-    <script defer src="data-saver.js?v=5.11.2"></script>
+    <script defer src="stations_data.js?v=5.13.1"></script>
+    <script defer src="stations_top.js?v=5.13.1"></script>
+    <script defer src="proxy-config.js?v=5.13.1"></script>
+    <script defer src="stream-router.js?v=5.13.1"></script>
+    <script defer src="event-bus.js?v=5.13.1"></script>
+    <script defer src="server-status.js?v=5.13.1"></script>
+    <script defer src="i18n-manager.js?v=5.13.1"></script>
+    <script defer src="api-manager.js?v=5.13.1"></script>
+    <script defer src="audio-context.js?v=5.13.1"></script>
+    <script defer src="visualization.js?v=5.13.1"></script>
+    <script defer src="volume-stabilizer.js?v=5.13.1"></script>
+    <script defer src="station-hls.js?v=5.13.1"></script>
+    <script defer src="modules/player-core.js?v=5.13.1"></script>
+    <script defer src="station-manager.js?v=5.13.1"></script>
+    <script defer src="station-renderer.js?v=5.13.1"></script>
+    <script defer src="station-search.js?v=5.13.1"></script>
+    <script defer src="station-favorites.js?v=5.13.1"></script>
+    <script defer src="cache-system.js?v=5.13.1"></script>
+    <script defer src="ui-manager.js?v=5.13.1"></script>
+    <script defer src="settings.js?v=5.13.1"></script>
+    <script defer src="user-auth.js?v=5.13.1"></script>
+    <script defer src="gesture-handler.js?v=5.13.1"></script>
+    <script defer src="page-router.js?v=5.13.1"></script>
+    <script defer src="recording-manager.js?v=5.13.1"></script>
+    <script defer src="epg-now.js?v=5.13.1"></script>
+    <script defer src="export-data.js?v=5.13.1"></script>
+    <script defer src="playlists_data.js?v=5.13.1"></script>
+    <script defer src="data-saver.js?v=5.13.1"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -174,7 +174,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=5.11.2">
+    <link rel="stylesheet" href="styles.css?v=5.13.1">
 </head>
 <body>
 
@@ -201,10 +201,15 @@
                 <div id="sppMini" class="spp-mini" aria-hidden="false">
                     <img class="spp-mini-logo" id="sppMiniLogo" src="app-icon.png" alt="">
                     <div class="spp-mini-marquee"><div class="spp-mini-text" id="sppMiniText">寰宇听风，畅听世界</div><div class="spp-mini-sub" id="sppMiniSub"></div></div>
-                    <span class="spp-mini-now hidden" id="sppMiniNow"></span>
-                    <button class="spp-mini-playbtn" id="sppMiniPlayBtn" title="播放/暂停">▶</button>
-                    <button class="spp-mini-favbtn" id="sppMiniFavBtn" title="收藏">☆</button>
-                    <span class="spp-mini-expand">▾</span>
+                    <button class="spp-mini-playbtn" id="sppMiniPlayBtn" title="播放/暂停">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                    </button>
+                    <button class="spp-mini-favbtn" id="sppMiniFavBtn" title="收藏">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                    </button>
+                    <span class="spp-mini-expand">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </span>
                 </div>
             </div>
 
@@ -1008,7 +1013,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=20260802b', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=20260811y', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -1135,15 +1140,15 @@
 <!-- 底部导航栏 -->
 <nav class="bottom-nav" id="bottomNav">
     <button class="nav-item active" id="navHome" onclick="switchPage('home')">
-        <span class="nav-icon">🏠</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
         <span class="nav-label">主页</span>
     </button>
     <button class="nav-item" id="navRecording" onclick="switchPage('recording')">
-        <span class="nav-icon">📥</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         <span class="nav-label">下载</span>
     </button>
     <button class="nav-item" id="navMine" onclick="switchPage('mine')">
-        <span class="nav-icon" data-i18n="navMineIcon">⚙️</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
         <span class="nav-label" data-i18n="navMine">设置</span>
     </button>
 </nav>
@@ -1178,10 +1183,22 @@
                 <div class="spp-upcoming-list" id="sppUpcomingList"></div>
             </div>
             <div class="spp-actions">
-                <button class="spp-action" id="sppFavBtn"><span class="spp-action-icon spp-fav-icon">☆</span><span class="spp-action-label" id="sppFavLabel">收藏</span></button>
-                <button class="spp-action" id="sppPlayBtn"><span class="spp-action-icon">⏸</span><span class="spp-action-label">暂停</span></button>
-                <button class="spp-action" id="sppRecordBtn"><span class="spp-action-icon">📥</span><span class="spp-action-label" id="sppRecordLabel">下载</span></button>
-                <button class="spp-action" id="sppShareBtn"><span class="spp-action-icon">📡</span><span class="spp-action-label" id="sppShareLabel">分享</span></button>
+                <button class="spp-action" id="sppFavBtn" title="收藏">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                    <span class="spp-action-label" id="sppFavLabel">收藏</span>
+                </button>
+                <button class="spp-action" id="sppPlayBtn" title="暂停">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                    <span class="spp-action-label">暂停</span>
+                </button>
+                <button class="spp-action" id="sppRecordBtn" title="下载">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span class="spp-action-label" id="sppRecordLabel">下载</span>
+                </button>
+                <button class="spp-action" id="sppShareBtn" title="分享">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                    <span class="spp-action-label" id="sppShareLabel">分享</span>
+                </button>
             </div>
             <div class="spp-download-progress" id="sppDownloadProgress" style="display:none;">
                 <div class="spp-progress-bar"><div class="spp-progress-fill" id="sppProgressFill"></div></div>
