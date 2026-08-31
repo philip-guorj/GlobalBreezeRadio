@@ -160,17 +160,223 @@ _PROMPT_LEAK_MARKERS = (
     "不要出现", "标题词汇", "广播爱好者",
 )
 
+# 简介正文开头的"废话前缀"特征：AI 复读提示词指令（"然后简介："）或字段罗列（"名称是X，国家Y"）
+# 交替分支按优先级排列：先匹配完整的"然后…简介…"指令句，再匹配"简介部分，要自然"引导词，
+# 再匹配"要自然/融入信息/比如/要写得像"等零散引导词，最后匹配"名称是X，国家Y"字段罗列
+#（字段罗列允许"国家德国，"这种无"是"字的简写，因此 (?:是|:：)? 可省略）。
+_DESCRIBE_NOISE_SEGMENT_RE = re.compile(
+    r"^[\s，。、,；;：:]+"  # 杂散标点/空白
+    r"|^然后(?:第三行开始是|简介部分|正文部分)?(?:简介|描述|介绍|正文)?[，：:]?"
+    r"|^第三行开始(?:是|写|的)?(?:简介|正文)?[，：:]?"
+    r"|^[，。、\s]*(?:简介|描述|介绍|电台简介|字幕|正文|内容|部分)(?:部分|内容)?[，：:]{0,2}\s*(?:要自然|自然地|尽量自然|融入信息)?[，：:]?"
+    r"|^要自然(?:地)?[，：:]?"
+    r"|^还要自然(?:地)?[，：:]?"
+    r"|^自然(?:[。．!！;；]|[，：:]\s*(?:比如|例如)?|比如|例如)[，：:.\s]*"
+    r"|^(?:要|请)?融入信息[，：:]?"
+    r"|^融入(?:名称|名字|电台名|国家|地区|语言|标签|编码)[^，。；;]+[，。；;]"
+    r"|^所在地[^，。；;]+[，。；;]"
+    r"|^不要引导词[，。；;：:]?"
+    r"|^等下[^，。；;：:]{0,24}[，。；;：:]?"
+    r"|^要写得像[^。；;]{0,40}[。；;]?"
+    r"|^(?:要像|像|模仿)爱好者(?:介绍|推荐)?的?[，。；;]?"
+    r"|^比如[，：:]?"
+    r"|^首先(?=[，：:])"
+    r"|^首先开头直接说[，：:]?"
+    r"|^首先说(?:这是|来自)[，：:]?"
+    r"|^先说这是[，：:]?"
+    r"|^这些[，。；;]?"
+    r"|^(?:名称|名字|电台名)(?:是|:：)?\s*[^，。；;]+[，。；;]"
+    r"|^(?:国家|地区|语言|编码|标签|延迟)(?:是|:：)?\s*[^，。；;]+[，。；;]"
+)
 
-def _clean_describe(raw: str | None) -> str | None:
+# 正文中间/尾部的"思考·修订尾巴"特征词：模型在写完正文后又开始自我检查
+# （"等下数下字数"）、逐字计数（"我数下：1摩2洛..."）、自言自语（"哦对"）、
+# 复述指令（"还要自然""不要引导词"）。一旦出现，其后内容均为废话。
+_MID_NOISE_RE = re.compile(
+    r"等下[^，。；;：:]{0,12}"
+    r"|(?:我)?数下(?:字数)?[，。；;：:]?"
+    r"|再润色|润色一下|组织语言|调整下|重新写|再来一遍"
+    r"|哦对|哦再|哦可以|哦第一行|哦数下|哦调整|哦改|哦超了|哦多了|哦差不多|哦这样|哦那"
+    r"|哦，要|哦：|哦。"
+    r"|要8-15字|80-120字|80到120字"
+    r"|还要自然|不要引导词|不能有引导词|避免引导词"
+    r"|(?:要)?像爱好者(?:介绍|推荐)?的?[，。；;：:]?"
+    r"|首先第一行|第一行是8|第二行|第三行|最后一行"
+)
+
+# 引号正文前的"废话引导词"：若引号前存在这些词，说明引号内才是模型最终给出的正文
+_QUOTE_LEAD_RE = re.compile(
+    r"比如|例如|如下|这样|调整后|最终|改为|改成|组织语言|重新写|再写|再来|最后写成|"
+    r"直接说|开头直接说|首先开头直接说|说这样|写成这样|我写[：:]"
+)
+
+# 引号正文块：中文引号包裹的一段 >=15 字内容
+_QUOTED_BLOCK_RE = re.compile(r"([“\"\u201c])([^”\"\u201d]{15,}?)([”\"\u201d])")
+
+
+def _extract_quoted_final(desc: str) -> str | None:
+    """从"废话引导词 + 引号正文"结构中提取引号内的最终正文。
+
+    思考模型输出常形如：
+    '…要自然，比如“来自德国的Dance Wave!是一档主打俄语播报的电子舞曲电台…千万别错过。”等下数下字数？'
+    引号内才是最终正文，引号外全是废话。仅当引号前存在引导词（比如/例如/最终/改为）时提取，
+    避免误伤正常含引号的简介（如引述台词、口号）。
+    """
+    if not desc:
+        return None
+    best = None
+    for m in _QUOTED_BLOCK_RE.finditer(desc):
+        content = m.group(2).strip()
+        # 短标语/格言（<30 字且无逗号顿号）不视为正文，避免把模型的"备选标语"当简介提取
+        if len(content) < 30 and not re.search(r"[，。、；;：:]", content):
+            continue
+        head = desc[max(0, m.start() - 60):m.start()]
+        if _QUOTE_LEAD_RE.search(head):
+            best = content
+    return best
+
+
+def _strip_describe_noise(desc: str) -> str:
+    """清洗模型输出的电台简介，剥离三类废话：
+    1. 开头的"废话前缀"（AI 复读提示词 / 字段罗列）；
+    2. 引号包裹的最终正文（"…比如“来自德国的X是…。”等下数下字数" → 取引号内）；
+    3. 正文中间/尾部的"思考·修订尾巴"（等下数下字数/哦对/还要自然…）。
+
+    例：
+    "。然后第三行开始是简介，要自然，融入信息：名称是Dance Wave!，国家德国，..." 
+      → "Dance Wave!，国家德国，..."
+    "，然后简介：来自美国的102.7 KIIS FM是..." → "来自美国的102.7 KIIS FM是..."
+    "要自然，比如“来自德国的Dance Wave!是一档…千万别错过。”等下数下字数？" → "来自德国的Dance Wave!是一档…千万别错过。"
+    """
+    if not desc:
+        return desc
+    # 0. 整段为思考链泄露（无有效正文）：模型把"用户现在需要…做简介"或"首先第一行…"的
+    #    思维过程直接输出，此时返回空串由调用方判 None 走兜底。
+    #    注：不加"首先说这是"——它也可能是"引导词+有效正文"（剥掉引导词后正文可救，
+    #    如"首先说这是来自罗马尼亚的…，主打…"），由 _DESCRIBE_NOISE_SEGMENT_RE 剥离。
+    if re.match(r"^(用户现在需要|首先第一行|第一行是8到15)", desc):
+        return ""
+    # 0.5 整段为字段罗列（无自然语言正文）：模型直接复述数据字段
+    #    （"融入名称X，所在地Y，语言Z，标签是A这些。"），剥前缀后残余仍是
+    #    字段罗列，判空走兜底重试，避免把数据表格当简介给用户。
+    if re.match(
+        r"^(?:名称|名字|电台名|融入名称|所在地|国家|地区|语言|编码|标签|延迟)"
+        r"(?:是|:：)?\s*[^，。；;]+[，、][^，。；;]*"
+        r"(?:名称|所在地|国家|地区|语言|编码|标签|延迟)",
+        desc,
+    ):
+        return ""
+    # 1. 优先提取引号内的最终正文（若存在废话引导词 + 引号正文结构）
+    quoted = _extract_quoted_final(desc)
+    if quoted:
+        return quoted.strip()
+    # 2. 循环剥离开头废话前缀
+    for _ in range(12):
+        m = _DESCRIBE_NOISE_SEGMENT_RE.match(desc)
+        if not m:
+            break
+        desc = desc[m.end():]
+        desc = desc.lstrip("，。、,；; \t\n\r\"'“”‘’〔【《〈（")
+    # 3. 剥离正文中间/尾部的"思考·修订尾巴"：从第一个信号词处截断
+    m = _MID_NOISE_RE.search(desc)
+    if m:
+        # 向前取最近一个句子结束符之后的内容，保证不把半句话切给用户
+        cut = m.start()
+        last_end = max(
+            desc.rfind("。", 0, cut), desc.rfind("！", 0, cut),
+            desc.rfind("？", 0, cut), desc.rfind("…", 0, cut),
+        )
+        desc = desc[:last_end + 1] if last_end > 0 else desc[:cut]
+    # 只清理首尾的杂散字符，保留句尾句号（。！？）
+    return desc.strip("，、,；; \t\n\r\"'“”‘’〔【《〈（").rstrip()
+
+
+def _extract_station_name(station_info: str) -> str:
+    """从 station_info 中提取电台名称，用于字幕复述检测。
+
+    station_info 格式：名称: xxx\n国家: xxx\n语言: xxx\n标签: xxx...
+    """
+    if not station_info:
+        return ""
+    m = re.search(r"名称[:：]\s*([^\n]+)", station_info)
+    return m.group(1).strip() if m else ""
+
+
+def _clean_subtitle(ls: str) -> str:
+    """清洗模型输出的字幕行，返回可展示的字幕，无效时返回空串。
+
+    模型常见毛病：
+    - 把"字幕："标题："slogan:"等前缀标签整行输出；
+    - 没想好字幕时用"—"、"-"、空串占位。
+    处理：剥前缀标签；剥完后若为空/纯破折号/纯标点，判为无效返回空串
+    （调用方据此当作"无字幕"，不再展示"字幕：—"这类占位）。
+    """
+    if not ls:
+        return ""
+    t = ls.strip()
+    # 1. 剥离前缀标签（字幕/标题/标语/slogan/subtitle/tagline + 冒号）
+    t = re.sub(
+        r"^(?:字幕|标题|标语|slogan|subtitle|tagline)\s*[：:]?\s*",
+        "", t, flags=re.IGNORECASE,
+    ).strip()
+    # 2. 无效占位：空串或纯破折号/标点/空白
+    if not t:
+        return ""
+    if re.fullmatch(r"[-—–－_—。、，,;；:：·\s.。!！?？…]+", t):
+        return ""
+    return t
+
+
+def _is_fluff_subtitle(ls: str, station_name: str = "") -> bool:
+    """废话字幕检测：超长罗列或直接复述电台名。
+
+    合格标语是对电台特色的提炼短句（prompt 要求 8-15 字，
+    如"爱琴海畔的民谣之声"），而废话字幕是模型把 station_info
+    字段直接拼成一句，例如：
+      "流行音乐的魅力尽在Pop Radio Hits，俄罗斯之声，为你带来最热的流行曲风。"
+      "ROCKTRESSRADIO，摇滚力量，金属之声"
+    这类字幕既不符合长度要求，又复述了电台名/标签，用户不应看到。
+    """
+    # 1. 超长：prompt 要求 8-15 字，超过 20 字基本是字段罗列/复读
+    if len(ls) > 20:
+        return True
+    # 2. 完整复述电台名（名称长度 >= 3 才有意义，避免误伤"音乐""电台"类短名）
+    if station_name and len(station_name) >= 3 and station_name in ls:
+        return True
+    return False
+
+
+# 允许出现在简介最末尾的闭合括号/引号：检测截断时剥掉后再看句末标点
+_CLOSING_PUNCT = "）】》」』\"'”’"
+
+
+def _is_truncated_ending(text: str) -> bool:
+    """检测正文是否以未闭合的句子结尾（provider 在句中截断）。
+
+    现象：模型输出在句子中间戛然而止（如"明快的鼓"后面本该有"点"），
+    结尾没有句末标点。完整简介的最后一句应以 。！？…!?. 收尾。
+    结尾若带闭合括号/引号（如"……（值得一听）"），先剥掉再判断。
+    """
+    if not text:
+        return True
+    t = text.rstrip(" \t\n\r")
+    while t and t[-1] in _CLOSING_PUNCT:
+        t = t[:-1]
+    return bool(t) and t[-1] not in "。！？…!?."
+
+
+def _clean_describe(raw: str | None, station_name: str = "") -> str | None:
     """清洗电台简介，剔除模型偶发输出的"思考/推理过程"。
 
     简介格式：字幕（可选）\n---sep---\n自然段落描述
+    （分隔符兼容 ---sep--- 及独立成行的 ---）
 
     清洗策略：
     1. 去掉 <think>…</think> 块；
-    2. 以最后一个 ---sep--- 为界，前面取字幕，后面取正文；
-    3. 字幕必须是单行短句、不含思考特征词，否则丢弃；
-    4. 正文校验长度（>=15字）和 prompt 残留，不合格则丢弃。
+    2. 以最后一个分隔符为界，前面取字幕，后面取正文；
+    3. 字幕必须是单行短句、不含思考特征词、不超长、不复述电台名，否则丢弃；
+    4. 正文校验长度（>=40字）、思考链疑问句、未闭合结尾句、prompt 残留，
+       不合格则丢弃走兜底重试。
     """
     if not raw:
         return None
@@ -180,35 +386,55 @@ def _clean_describe(raw: str | None) -> str | None:
     if not raw:
         return None
 
-    # 2. 取最后一个分隔符分割字幕与正文（兼容模型输出的变体分隔符，
-    #    如 ---sep---、——sep---、--sep--、--- SEP --- 等，避免 sep 泄漏到正文）
-    _SEP_RE = re.compile(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", re.IGNORECASE)
+    # 2. 取最后一个分隔符分割字幕与正文（兼容模型输出的变体分隔符：
+    #    如 ---sep---、——sep---、--sep--、--- SEP ---，以及独立成行的
+    #    markdown 分隔线 ---；避免 sep / --- 泄漏到正文）
+    _SEP_RE = re.compile(
+        r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}"
+        r"|(?:^|\n)\s*[-—–－]{3,}\s*(?=\n|$)",
+        re.IGNORECASE,
+    )
     segs = _SEP_RE.split(raw)
     description = None
     subtitle = ""
 
     if len(segs) >= 2:
         # 有分隔符 → 正文取最后一段之后的内容
-        description = segs[-1].strip()
+        description = _strip_describe_noise(segs[-1])
         # 字幕取最后一段分隔符之前的内容的最后一行
         head = segs[-2].strip()
         head_lines = [ln.strip() for ln in re.split(r"[\n\r]+", head) if ln.strip()]
         if head_lines:
-            ls = head_lines[-1]
+            ls = _clean_subtitle(head_lines[-1])
             if (
-                len(ls) <= 50
+                ls
+                and len(ls) <= 50
                 and not any(kw in ls for kw in _THINK_KEYWORDS)
+                and not _is_fluff_subtitle(ls, station_name)
             ):
                 subtitle = ls
     else:
         # 无分隔符 → 整段视为正文
-        description = raw
+        description = _strip_describe_noise(raw)
 
     if not description:
         return None
 
-    # 3. 简单校验：长度不小于 15 字
-    if len(description) < 15:
+    # 3. 简单校验：正文长度不小于 40 字（prompt 要求 80-120 字，
+    #    低于 40 基本是模型把标语/字幕当正文交了，拒绝触发兜底重试）
+    if len(description) < 40:
+        return None
+
+    # 3.5 思考链泄露检测：模型"自言自语怎么写"时输出大量疑问句
+    #    （如"标签没给，语言也没给？哦用户给的语言是空的？那可以说来自比利时…？"）。
+    #    正常口语简介几乎不会出现 >= 2 个问号，判为思考痕迹丢弃走兜底。
+    if description.count("？") >= 2:
+        return None
+
+    # 3.7 未闭合结尾句检测：provider 常在句中截断输出
+    #    （如"…专攻桑巴与pagode曲风，明快的鼓"戛然而止），结尾无句末标点
+    #    判为截断，丢弃走兜底重试，避免给用户看半句话。
+    if _is_truncated_ending(description):
         return None
 
     # 4. 检测 prompt 残留
@@ -416,10 +642,6 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://apihub.agnes-ai.cn/v1",
         "model": "agnes-2.5-flash",
     },
-    "nvidia": {
-        "base_url": "https://integrate.api.nvidia.com/v1",
-        "model": "google/gemma-4-31b-it",
-    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "gemma2-9b-it",
@@ -502,18 +724,13 @@ class AiService:
             # 我们自己的 chat() 已按 Provider 顺序做切换与重试，不需要 SDK 再重试。
             client = OpenAI_cls(api_key=api_key, base_url=base_url, max_retries=0)
             scene_models = None
-            if name == "nvidia":
-                scene_models = {
-                    "search": "google/gemma-4-31b-it",
-                    "recommend": "google/gemma-4-31b-it",
-                    "describe": "google/gemma-4-31b-it",
-                    "intent": "google/gemma-4-31b-it",
-                }
-                # 支持通过环境变量覆盖 NVIDIA 场景模型
-                for scene in ("search", "recommend", "describe", "intent"):
-                    env_model = os.getenv(f"BR_AI_NVIDIA_{scene.upper()}_MODEL", "")
-                    if env_model:
-                        scene_models[scene] = env_model
+            # 支持通过环境变量覆盖场景模型
+            for scene in ("search", "recommend", "describe", "intent"):
+                env_model = os.getenv(f"BR_AI_{name.upper()}_{scene.upper()}_MODEL", "")
+                if env_model:
+                    if scene_models is None:
+                        scene_models = {}
+                    scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
                          model=model, client=client, scene_models=scene_models,
                          disable_thinking=(name in ("glm", "agnes")))
@@ -760,7 +977,7 @@ class AiService:
         if not self.available():
             return None
         if lang == "en":
-            system_prompt = "You are an English radio editor. Regardless of the language of the station's name, country, language, or tags, your subtitle and description MUST be written in English only, never in any other language. Output only the final result, never output any thinking, analysis, reasoning, or explanation process."
+            system_prompt = "You are an English radio editor. Regardless of the language of the station's name, country, language, or tags, your subtitle and description MUST be written in English only, never in any other language. Output only the final result, never output any thinking, analysis, reasoning, or explanation process. Do NOT self-check, repeat instructions, count characters, or use filler words like \"wait\", \"hmm\", \"let me check\". Produce the final polished output directly."
             user_prompt = f"""Describe this radio station:
 
 {station_info}
@@ -771,13 +988,14 @@ Then a natural paragraph describing the station (80-120 words).
 
 Requirements:
 - Output MUST be written in English only, regardless of the language of the station info
+- The paragraph must start directly with the description of the station. Never output prefixes or repeated instructions like "Description:", "Here is", "Then", "The third line is", etc.
 - Write like a radio enthusiast who knows this station well
 - Capture its character and vibe - make people want to tune in
 - Naturally incorporate its name, location, language, and tags
 - One flowing paragraph only - no section headers, no bullet points, no emojis
 - Do NOT use headers like "Content", "Quality", "Connectivity\""""
         else:
-            system_prompt = "你是一名中文电台编辑。无论电台的名称、国家、语言、标签等信息用什么语言书写，你的字幕和简介都必须使用简体中文输出，绝对不要使用英文或其他语言。只输出最终结果，绝对不要输出任何思考、分析或推理过程。"
+            system_prompt = "你是一名中文电台编辑。无论电台的名称、国家、语言、标签等信息用什么语言书写，你的字幕和简介都必须使用简体中文输出，绝对不要使用英文或其他语言。只输出最终结果，绝对不要输出任何思考、分析或推理过程，不要有任何自我检查、复述指令、字数复核或语气词（如“哦”、“等下”、“再润色”、“我数下”）。直接一次性给出最终成品。"
             user_prompt = f"""为以下电台生成简介和字幕：
 
 {station_info}
@@ -788,19 +1006,43 @@ Requirements:
 
 要求：
 - 必须使用简体中文输出（电台名称等专有名词可保留原文）
+- 第三行直接以电台介绍开场，禁止输出"简介："、"描述："、"这是简介"、"然后"、"以下是"等任何引导前缀或指令复读
 - 写得像电台爱好者自然地介绍这家电台，让人听了想打开听听
 - 自然地融入电台名称、所在地、语言、标签等信息
 - 只写一段连贯文字，不要分段、不要用序号、不要用emoji
-- 不要出现"内容特色""音频质量""连通性"这类标题词汇"""
+- 不要出现"内容特色""音频质量""连通性"这类标题词汇
+- 直接给出最终成品，禁止任何自我检查、字数复核、逐字计数（如"我数下：1、2、3…"）、复述指令或修订过程，禁止出现"哦"、"等下"、"再润色"、"组织语言"、"调整下"这类语气词
+- 风格示例（模仿这种自然语气，不要照抄内容）："来自中国大陆的AsiaFM HD音乐台，是我常听的一家华语电台。它专注播送华语音乐，从经典老歌到流行新作都能满足你，高清音质配合稳定传输，听起来相当舒服。通勤路上、深夜加班，随手打开就能被旋律治愈，喜欢华语音乐的朋友强烈建议收藏。"""
+        _station_name = _extract_station_name(station_info)
+        def _describe_validator(content: str, pname: str) -> bool:
+            """describe 场景校验：清洗后非空 + 中文场景要求中文占比 >= 30%。
+
+            防止不合格输出提前终结兜底链：NVIDIA 免费接口常返回 493 字思考过程
+            （"用户现在需要…首先第一行是…等下数下字…"），它非空但清洗后
+            中文占比不足。若不校验，chat() 拿到"非空"就立即返回，链尾的 glm
+            兜底永远轮不到，最终 describe() 因语言校验失败返回 None。
+            """
+            cleaned = _clean_describe(content, station_name=_station_name)
+            if not cleaned:
+                logger.warning(f"Provider [{pname}] describe 输出清洗后为空，切换 Provider")
+                return False
+            if lang == "zh" and _zh_ratio(cleaned) < 0.30:
+                logger.warning(
+                    f"Provider [{pname}] describe 中文占比不足 ({_zh_ratio(cleaned):.2f})，切换 Provider"
+                )
+                return False
+            return True
+
         content, _ = _with_hard_timeout(
             lambda: self.chat([
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
-            ], temperature=0.7, max_tokens=300, provider=provider, scene="describe", timeout=15, retries=0),
+            ], temperature=0.7, max_tokens=300, provider=provider, scene="describe",
+               timeout=15, retries=0, validator=_describe_validator),
             timeout=35,
             default=(None, ""),
         )
-        result = _clean_describe(content)
+        result = _clean_describe(content, station_name=_station_name)
         # 语言校验：lang='zh' 时要求中文字符占比 >= 30%。
         # 部分 Provider（如 NVIDIA 免费接口）不服从 prompt 的中文约束直接输出英文，
         # 若不加校验会把英文内容写入 zh 缓存，前端语言校验会静默丢弃导致"没有简介"。

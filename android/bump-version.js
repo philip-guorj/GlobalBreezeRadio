@@ -86,3 +86,30 @@ if (fs.existsSync(packageJsonPath)) {
 } else {
     console.log(`⚠️  未找到 package.json，跳过同步`);
 }
+
+// 同步 www/index.html 中的 meta 版本标签（version / app-version-code）
+const indexHtmlPath = path.join(__dirname, '..', 'www', 'index.html');
+if (fs.existsSync(indexHtmlPath)) {
+    let html = fs.readFileSync(indexHtmlPath, 'utf-8');
+    let changed = false;
+    const newHtml = html
+        .replace(/<meta name="version" content="[^"]*"/, `<meta name="version" content="${newVersionName}"`)
+        .replace(/<meta name="app-version-code" content="\d+"/, `<meta name="app-version-code" content="${newVersionCode}"`);
+    if (newHtml !== html) {
+        html = newHtml;
+        changed = true;
+        console.log(`🌐 www/index.html meta 版本已同步为 ${newVersionName} (${newVersionCode})`);
+    } else {
+        console.log(`⚠️  www/index.html 中未找到 version meta 标签，请手动检查`);
+    }
+    // 同步 JS/CSS 的 ?v=x.y.z 缓存版本参数 → 强制浏览器/SW 缓存失效（只匹配版本号形式，不影响 manifest?v=20260822、sw.js?v=20260831n 等日期参数）
+    const finalHtml = html.replace(/\?v=\d+\.\d+(\.\d+)?/g, `?v=${newVersionName}`);
+    if (finalHtml !== html) {
+        html = finalHtml;
+        changed = true;
+        console.log(`🔧 www/index.html 缓存版本参数已统一为 ?v=${newVersionName}`);
+    }
+    if (changed) fs.writeFileSync(indexHtmlPath, html);
+} else {
+    console.log(`⚠️  未找到 www/index.html，跳过 meta 同步`);
+}

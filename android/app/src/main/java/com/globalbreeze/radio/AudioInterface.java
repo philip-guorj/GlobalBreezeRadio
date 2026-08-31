@@ -22,6 +22,7 @@ public class AudioInterface {
     private String currentStationName = "";
     private String currentStationIcon = "";
     private String currentStationId = "";
+    private int currentStationDelay = -1;
     private String authToken = "";
 
     // 双路容灾状态（在 AudioInterface 层管理，不涉及 ExoPlayer）
@@ -177,6 +178,12 @@ public class AudioInterface {
     }
 
     @android.webkit.JavascriptInterface
+    public void setStationDelay(int delayMs) {
+        this.currentStationDelay = delayMs;
+        Log.d(TAG, "setStationDelay: " + delayMs + "ms");
+    }
+
+    @android.webkit.JavascriptInterface
     public void setAuthToken(String token) {
         this.authToken = token != null ? token : "";
     }
@@ -302,6 +309,7 @@ public class AudioInterface {
         intent.putExtra(RadioService.EXTRA_STATION_NAME, currentStationName);
         intent.putExtra(RadioService.EXTRA_STATION_ICON, currentStationIcon);
         intent.putExtra(RadioService.EXTRA_STATION_ID, currentStationId);
+        intent.putExtra(RadioService.EXTRA_STATION_DELAY, currentStationDelay);
         intent.putExtra(RadioService.EXTRA_AUTH_TOKEN, authToken);
         // 音频编码 MIME type（跳过 ExoPlayer 流探测）
         intent.putExtra(RadioService.EXTRA_MIME_TYPE, currentMimeType);
@@ -491,6 +499,13 @@ public class AudioInterface {
         } catch (Exception e) {
             Log.e(TAG, "downloadBase64 decode failed: " + e.getMessage());
         }
+    }
+
+    // ====== 热更新（Web 资源 OTA）：下载 zip → 解压 → 确认重启生效 ======
+    @android.webkit.JavascriptInterface
+    public void downloadUpdate(String url, int versionCode, String versionName) {
+        Log.d(TAG, "downloadUpdate: v" + versionName + " (" + versionCode + ") from " + url);
+        new UpdateManager(context).downloadUpdate(url, versionCode, versionName);
     }
 
     /** 获取当前播放的原始 URL（未编码，供 JS 显示） */

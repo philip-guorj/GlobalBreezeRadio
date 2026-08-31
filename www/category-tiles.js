@@ -1,0 +1,295 @@
+/* ============================================================
+ * 分类页 (Category Tiles)
+ * 顶部 Tab：推荐 / 收藏 / 分类 / 搜索
+ * 分类页展示四类磁贴：语言类、音乐类(细分小类)、内容类、区域类(大洲)
+ * 点击磁贴 → 就地展开 12 个高质量电台（点击量高 + 延迟低）
+ * 底部「查看更多」→ 跳转搜索页并自动带筛选条件搜索
+ * ============================================================ */
+(function() {
+    'use strict';
+
+    // ============ 磁贴分组定义 ============
+    var _TILE_GROUPS = [
+        {
+            type: 'language',
+            titleKey: 'catLanguage',
+            apiParam: 'language',
+            tiles: [
+                // 语言磁贴：native=本语种文字，labelKey=本地显示文字（不显示国家/国旗标识）
+                { value: 'chinese',  native: '中文',     labelKey: 'filterChinese',  emoji: '文', grad: ['#e74c3c', '#f39c12'] },
+                { value: 'english',  native: 'English',  labelKey: 'filterEnglish',  emoji: 'A',   grad: ['#2c3e50', '#3498db'] },
+                { value: 'japanese', native: '日本語',   labelKey: 'langJapanese',   emoji: 'あ', grad: ['#c2185b', '#f06292'] },
+                { value: 'korean',   native: '한국어',   labelKey: 'langKorean',     emoji: '가', grad: ['#1565c0', '#26c6da'] },
+                { value: 'french',   native: 'Français', labelKey: 'langFrench',     emoji: 'ç',  grad: ['#283593', '#5c6bc0'] },
+                { value: 'german',   native: 'Deutsch',  labelKey: 'langGerman',     emoji: 'ß',  grad: ['#37474f', '#78909c'] },
+                { value: 'spanish',  native: 'Español',  labelKey: 'langSpanish',    emoji: 'ñ',  grad: ['#e65100', '#ffb300'] },
+                { value: 'portuguese', native: 'Português', labelKey: 'langPortuguese', emoji: 'ã', grad: ['#1b5e20', '#66bb6a'] },
+                { value: 'italian',  native: 'Italiano', labelKey: 'langItalian',    emoji: 'è',  grad: ['#b71c1c', '#43a047'] },
+                { value: 'russian',  native: 'Русский',  labelKey: 'langRussian',    emoji: 'Я',  grad: ['#880e4f', '#f44336'] },
+                { value: 'arabic',   native: 'العربية',  labelKey: 'langArabic',     emoji: 'ع',  grad: ['#004d40', '#009688'] },
+                { value: 'persian',  native: 'فارسی',    labelKey: 'langPersian',    emoji: 'پ',  grad: ['#00695c', '#26a69a'] },
+                { value: 'vietnamese', native: 'Tiếng Việt', labelKey: 'langVietnamese', emoji: 'ệ', grad: ['#b71c1c', '#ef5350'] },
+                { value: 'thai',     native: 'ไทย',      labelKey: 'langThai',        emoji: 'ท',  grad: ['#6a1b9a', '#ba68c8'] }
+            ]
+        },
+        {
+            // 音乐组：独立成组，细分为 10 个小类（点击量第一、延迟低第二）
+            type: 'category',
+            titleKey: 'catMusic',
+            apiParam: 'category',
+            tiles: [
+                { value: 'rock',         labelKey: 'genreRock',         emoji: '🎸', grad: ['#d32f2f', '#f06292'] },
+                { value: 'classical',    labelKey: 'genreClassical',    emoji: '🎻', grad: ['#4a148c', '#7e57c2'] },
+                { value: 'pop',          labelKey: 'genrePop',          emoji: '🎤', grad: ['#e91e63', '#ff80ab'] },
+                { value: 'blues',        labelKey: 'genreBlues',        emoji: '🎷', grad: ['#1565c0', '#64b5f6'] },
+                { value: 'oldies',       labelKey: 'genreOldies',       emoji: '📻', grad: ['#6d4c41', '#bcaaa4'] },
+                { value: 'instrumental', labelKey: 'genreInstrumental', emoji: '🎹', grad: ['#00897b', '#4db6ac'] },
+                { value: 'jazz',         labelKey: 'genreJazz',         emoji: '🎺', grad: ['#ef6c00', '#ffb74d'] },
+                { value: 'relax',        labelKey: 'genreRelax',        emoji: '🌿', grad: ['#2e7d32', '#81c784'] },
+                { value: 'sleep',        labelKey: 'genreSleep',        emoji: '😴', grad: ['#37474f', '#90a4ae'] },
+                { value: 'workout',      labelKey: 'genreWorkout',      emoji: '🏃', grad: ['#d84315', '#ff8a65'] }
+            ]
+        },
+        {
+            type: 'category',
+            titleKey: 'catContent',
+            apiParam: 'category',
+            tiles: [
+                { value: 'news',          labelKey: 'exploreNews',          emoji: '📰', grad: ['#c62828', '#ef5350'] },
+                { value: 'talk',          labelKey: 'exploreTalk',          emoji: '💬', grad: ['#ef6c00', '#ffb74d'] },
+                { value: 'economy',       labelKey: 'exploreEconomy',       emoji: '💰', grad: ['#b8860b', '#ffca28'] },
+                { value: 'technology',    labelKey: 'exploreTech',          emoji: '💻', grad: ['#00838f', '#4dd0e1'] },
+                { value: 'culture',       labelKey: 'exploreCulture',       emoji: '🎭', grad: ['#ad1457', '#f06292'] },
+                { value: 'sports',        labelKey: 'exploreSports',        emoji: '⚽', grad: ['#1b5e20', '#81c784'] },
+                { value: 'entertainment', labelKey: 'exploreEntertainment', emoji: '🎬', grad: ['#303f9f', '#7986cb'] },
+                { value: 'religious',     labelKey: 'exploreReligious',     emoji: '🙏', grad: ['#4a148c', '#9575cd'] },
+                { value: 'kids',          labelKey: 'exploreKids',          emoji: '🧸', grad: ['#e65100', '#ffca28'] },
+                { value: 'general',       labelKey: 'exploreGeneral',       emoji: '📡', grad: ['#263238', '#90a4ae'] }
+            ]
+        },
+        {
+            type: 'continent',
+            titleKey: 'catRegion',
+            apiParam: 'continent',
+            tiles: [
+                { value: 'asia',           labelKey: 'contAsia',         emoji: '🌏', grad: ['#00695c', '#26a69a'] },
+                { value: 'europe',         labelKey: 'contEurope',       emoji: '🏰', grad: ['#283593', '#5c6bc0'] },
+                { value: 'africa',         labelKey: 'contAfrica',       emoji: '🦁', grad: ['#bf360c', '#ff8a65'] },
+                { value: 'north_america',  labelKey: 'contNorthAmerica', emoji: '🗽', grad: ['#0d47a1', '#42a5f5'] },
+                { value: 'south_america',  labelKey: 'contSouthAmerica', emoji: '🦜', grad: ['#2e7d32', '#aed581'] },
+                { value: 'oceania',        labelKey: 'contOceania',      emoji: '🏝️', grad: ['#00838f', '#80deea'] }
+            ]
+        }
+    ];
+
+    // ============ 页面渲染 ============
+    function renderCategoryTilePage(container) {
+        if (!container) return;
+        var _t = window.t || function(k) { return k; };
+        var html = '<div class="cat-tiles-page">'
+            + '<div class="cat-tiles-header">' + _t('catPageTitle') + '</div>';
+
+        _TILE_GROUPS.forEach(function(group, gi) {
+            html += '<div class="cat-tiles-group">'
+                + '<div class="cat-tiles-group-title">' + _t(group.titleKey) + '</div>'
+                + '<div class="cat-tiles-grid" data-group="' + gi + '">';
+            group.tiles.forEach(function(tile, ti) {
+                html += '<button class="cat-tile" data-group="' + gi + '" data-index="' + ti
+                    + '" onclick="window.toggleCatTile(this)">'
+                    + '<span class="cat-tile-emoji" style="background:linear-gradient(135deg,' + tile.grad[0] + ',' + tile.grad[1] + ');">' + tile.emoji + '</span>'
+                    + _tileLabelHtml(tile, _t)
+                    + '<span class="cat-tile-arrow">›</span>'
+                    + '</button>';
+            });
+            html += '</div></div>';
+        });
+
+        html += '</div>';
+
+        // 底部：服务器连接状态 + 电台统计（与其他页面一致）
+        if (typeof window._buildConnectivityHTML === 'function') {
+            html += window._buildConnectivityHTML();
+        }
+
+        container.innerHTML = html;
+
+        // 全局唯一的展开面板（就地展开用）
+        var panel = document.getElementById('catTilePanel');
+        if (panel) panel.remove();
+    }
+
+    // ============ 磁贴点击 → 就地展开 12 个高质量电台 ============
+    function toggleCatTile(btn) {
+        var gi = btn.getAttribute('data-group');
+        var ti = btn.getAttribute('data-index');
+        var group = _TILE_GROUPS[parseInt(gi, 10)];
+        var tile = group.tiles[parseInt(ti, 10)];
+        if (!group || !tile) return;
+
+        var panel = document.getElementById('catTilePanel');
+        // 面板已存在且是同一个磁贴 → 收起
+        if (panel && panel.dataset.group === gi && panel.dataset.index === ti) {
+            btn.classList.remove('cat-tile-active');
+            panel.remove();
+            return;
+        }
+
+        // 收起之前的展开
+        var prevBtn = document.querySelector('.cat-tile.cat-tile-active');
+        if (prevBtn) prevBtn.classList.remove('cat-tile-active');
+        if (panel) panel.remove();
+
+        // 标记当前磁贴展开状态
+        btn.classList.add('cat-tile-active');
+
+        // 创建展开面板并插入到磁贴之后
+        var _t = window.t || function(k) { return k; };
+        panel = document.createElement('div');
+        panel.id = 'catTilePanel';
+        panel.className = 'cat-tile-panel';
+        panel.dataset.group = gi;
+        panel.dataset.index = ti;
+        // 语言磁贴：只展示新闻和谈话节目
+        var langNote = (group.type === 'language') ? ' · ' + _t('catNewsTalk') : '';
+        panel.innerHTML = '<div class="cat-tile-panel-title">' + tile.emoji + ' ' + _escape(tileDisplayLabel(tile, _t)) + langNote + ' — <span class="cat-tile-count">' + _t('catLoading') + '</span></div>'
+            + '<div class="cat-tile-panel-loading">' + _t('catLoading') + '</div>';
+        btn.insertAdjacentElement('afterend', panel);
+
+        loadTileStations(group, tile, panel);
+    }
+
+    function loadTileStations(group, tile, panel) {
+        var apiBase = (typeof window.getApiUrl === 'function')
+            ? window.getApiUrl('').replace(/\/+$/, '')
+            : 'https://breezeradio.com.cn/api/v1';
+        var _t = window.t || function(k) { return k; };
+
+        // 语言磁贴：只展示新闻和谈话节目（category=news + category=talk 两个请求合并去重）
+        // 其他磁贴：保持原有单分类请求
+        var cats = (group.type === 'language') ? ['news', 'talk'] : [null];
+
+        var tasks = cats.map(function(cat) {
+            // sort=quality：点击量第一，延迟低第二
+            var url = apiBase + '/explore?' + group.apiParam + '=' + encodeURIComponent(tile.value)
+                + (cat ? '&category=' + cat : '')
+                + '&sort=quality&limit=12';
+            return fetch(url).then(function(r) { return r.json(); });
+        });
+
+        Promise.all(tasks)
+            .then(function(results) {
+                // 合并去重（news/talk 的关键词有重叠，如 talk）
+                var stations = [];
+                var seen = {};
+                results.forEach(function(j) {
+                    (j.data || []).forEach(function(st) {
+                        var key = st.id || st.station_uuid || st.url || '';
+                        if (key && !seen[key]) { seen[key] = 1; stations.push(st); }
+                    });
+                });
+
+                var grid = panel.querySelector('.cat-tile-panel-loading');
+                if (!grid) return;
+
+                var countEl = panel.querySelector('.cat-tile-count');
+                if (countEl) countEl.textContent = stations.length + ' ' + _t('catStations');
+
+                if (!stations.length) {
+                    grid.innerHTML = '<div class="explore-empty">' + _t('catNoStations') + '</div>';
+                    return;
+                }
+
+                // 复用探索页的 category-card 样式渲染电台卡片
+                var cardHtml = '<div class="category-grid">';
+                stations.forEach(function(st) {
+                    cardHtml += buildTileCard(st);
+                });
+                cardHtml += '</div>';
+
+                // 查看更多 → 跳转搜索页
+                var moreLabel = _t('catViewMore');
+                cardHtml += '<button class="cat-view-more" onclick="window.catGoExplore(\'' + group.type + '\',\'' + (tile.value).replace(/'/g, "\\'") + '\')">' + moreLabel + ' →</button>';
+
+                grid.className = 'cat-tile-panel-content';
+                grid.innerHTML = cardHtml;
+            })
+            .catch(function() {
+                var grid = panel.querySelector('.cat-tile-panel-loading');
+                if (grid) grid.innerHTML = '<div class="explore-empty">' + _t('catLoadFailed') + '</div>';
+            });
+    }
+
+    // ============ 电台卡片 ============
+    function buildTileCard(st) {
+        var name = _escape(st.name || '??');
+        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
+        var country = st.countrycode || '';
+        var delayMs = st.delay_ms || 0;
+        var thresholds = (window.delayStats && window.delayStats.p33) ? window.delayStats : { p33: 300, p66: 800 };
+        var delayCls = delayMs > 0 ? (delayMs <= thresholds.p33 ? 'dot-green' : delayMs <= thresholds.p66 ? 'dot-yellow' : 'dot-red') : 'dot-gray';
+        var sid = st.id || st.station_uuid || '';
+        var url = st.url_resolved || st.url || '';
+        var tags = (st.tags || '').split(',').filter(Boolean).slice(0, 2)
+            .map(function(t) { return '<span class="category-card-tag">' + _escape(t.trim()) + '</span>'; }).join('');
+
+        // 语速徽章（复用 station-manager 的分位数动态阈值逻辑）
+        var speechBadge = (typeof window._speechRateBadge === 'function') ? window._speechRateBadge(st) : '';
+
+        return '<div class="category-card" data-url="' + url + '" data-station-id="' + sid
+            + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
+            + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + '<div class="category-card-name">' + name + '</div>'
+            + '<div class="category-card-meta"><span class="category-card-country">' + country + speechBadge + '<span class="category-card-dot ' + delayCls + '"></span></span>'
+            + (tags ? tags : '')
+            + '</div>'
+            + '</div>';
+    }
+
+    // ============ 查看更多 → 跳转搜索页 ============
+    function catGoExplore(tileType, tileValue) {
+        if (typeof window.goExploreWithFilter === 'function') {
+            window.goExploreWithFilter(tileType, tileValue);
+            return;
+        }
+        // 兜底：直接切到搜索 tab
+        if (typeof window.switchCategory === 'function') {
+            var tab = document.querySelector('.category-tab[data-category="explore"]');
+            window.switchCategory('explore', tab);
+        }
+    }
+
+    // ============ 辅助 ============
+    // 磁贴标签 HTML：语言磁贴显示两行（本语种文字 + 本地显示文字），其余磁贴单行
+    function _tileLabelHtml(tile, _t) {
+        if (tile.native) {
+            var local = _t(tile.labelKey);
+            if (!local || local === tile.native) {
+                return '<span class="cat-tile-text"><span class="cat-tile-label">' + _escape(tile.native) + '</span></span>';
+            }
+            return '<span class="cat-tile-text"><span class="cat-tile-label">' + _escape(tile.native) + '</span>'
+                + '<span class="cat-tile-sub">' + _escape(local) + '</span></span>';
+        }
+        return '<span class="cat-tile-text"><span class="cat-tile-label">' + _escape(tile.label || _t(tile.labelKey)) + '</span></span>';
+    }
+
+    // 磁贴组合显示文字（本语种 + 本地显示），用于面板标题；相同则只显示一次
+    function tileDisplayLabel(tile, _t) {
+        if (tile.native) {
+            var local = _t(tile.labelKey);
+            if (!local || local === tile.native) return tile.native;
+            return tile.native + ' · ' + local;
+        }
+        return tile.label || _t(tile.labelKey);
+    }
+
+    function _escape(s) {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // ============ 导出全局 ============
+    window.renderCategoryTilePage = renderCategoryTilePage;
+    window.toggleCatTile = toggleCatTile;
+    window.catGoExplore = catGoExplore;
+})();

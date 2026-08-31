@@ -160,8 +160,7 @@
             '.br-confirm-overlay',
             '.cache-picker-overlay',
             '.cache-manager-overlay',
-            '.cache-manager',
-            '.filter-overflow-menu.show'
+            '.cache-manager'
         ];
         selectors.forEach(function(sel) {
             document.querySelectorAll(sel).forEach(function(el) { el.remove(); });
@@ -622,8 +621,7 @@
             if (favs.length > 0 && loggedIn && isReturning) {
                 // 老用户有收藏 → 显示"我的"页面
                 if (typeof window.showFavorites === 'function') {
-                    var favBtn = document.getElementById('bottomFavFilterBtn');
-                    window.showFavorites(favBtn);
+                    window.showFavorites(null);
                 }
                 // 播放最常听电台
                 setTimeout(function() { _triggerAutoPlay('returning'); }, 400);

@@ -16,7 +16,7 @@ const translations = {
         moreLanguages: '语言',
         langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
         langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
-        langDutch: '荷兰语', langArabic: '阿拉伯语', langHindi: '印地语', langThai: '泰语', langVietnamese: '越南语',
+        langDutch: '荷兰语', langArabic: '阿拉伯语', langHindi: '印地语', langThai: '泰语', langVietnamese: '越南语', langPersian: '波斯语',
         loading: '正在加载电台列表...', loadingFilter: '加载中...', loadingSearch: '搜索中...',
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
@@ -126,6 +126,11 @@ const translations = {
         cannotConnectRadio: '⚠️ 无法连接到电台服务，请检查网络',
         stationNotPlayable: '⚠️ 该电台暂时无法播放，可能是服务器连接问题',
         connRestrictedBackup: '⚠️ 连接受限，已启用备用播放方案',
+        connChecking: '检测中',
+        connOk: '畅通',
+        connSlow: '缓慢',
+        connOffline: '断开',
+        connPrefix: '与服务器的连接：',
         gotIt: '知道了',
         searchTitle: '搜索',
         fuzzySearch: '🔍模糊',
@@ -233,6 +238,7 @@ const translations = {
         settingsAbout: '关于',
         settingsHelpDesc: '功能介绍和使用说明',
         settingsApkDesc: '下载 Android App，随时随地收听',
+        settingsHotUpdateDownloading: '后台下载中，完成后将提示重启更新...',
         settingsCheckUpdate: '检查更新',
         settingsCheckUpdateDesc: '检测新版本',
         settingsCheckUpdateChecking: '正在检查...',
@@ -539,7 +545,8 @@ const translations = {
         tabMusic: '音乐',
         tabOthers: '其他',
         tabDiscover: '全球',
-        tabExplore: '更多',
+        tabExplore: '搜索',
+        tabCategory: '分类',
         noNewsStation: '暂无新闻电台',
         noMusicStation: '暂无音乐电台',
         speechRateSlow: '慢速',
@@ -564,6 +571,7 @@ const translations = {
         exploreSports: '体育',
         exploreEntertainment: '娱乐',
         exploreReligious: '宗教',
+        exploreKids: '儿童',
         exploreGeneral: '综合',
         explorePlaceholder: '电台名称或标签...',
         exploreLoading: '搜索中...',
@@ -571,6 +579,23 @@ const translations = {
         exploreFailed: '搜索失败，请重试',
         exploreResultCount: '共 {0} 个结果',
         exploreStateUnlimited: '省/州（不限）',
+        // ===== 分类页 =====
+        catPageTitle: '分类浏览',
+        catLanguage: '语言',
+        catContent: '内容',
+        catRegion: '区域',
+        catLoading: '加载中...',
+        catStations: '个精选电台',
+        catNewsTalk: '新闻/谈话',
+        catNoStations: '该分类暂无电台',
+        catLoadFailed: '加载失败，请重试',
+        catViewMore: '查看更多',
+        contAsia: '亚洲',
+        contEurope: '欧洲',
+        contAfrica: '非洲',
+        contNorthAmerica: '北美洲',
+        contSouthAmerica: '南美洲',
+        contOceania: '大洋洲',
         stationUnit: '台',
         catLocalHot: '本地热播',
         catHot: '全球热播',
@@ -589,6 +614,13 @@ const translations = {
         genreClassical: '古典',
         genreElectronic: '电子',
         genreAmbient: '氛围',
+        genreBlues: '蓝调',
+        genreOldies: '怀旧',
+        genreInstrumental: '器乐',
+        genreRelax: '放松',
+        genreSleep: '助眠',
+        genreWorkout: '运动',
+        catMusic: '音乐',
         genreCountry: '乡村',
         genreLatin: '拉丁',
         genreHiphop: '嘻哈',
@@ -638,7 +670,6 @@ const translations = {
         recDbOpenFailed: '打开数据库失败',
         minePgTitle: '我的',
         mineAccount: '账号信息',
-        mineLang: '语言选择',
         mineSync: '☁️ 同步收藏',
         mineHistory: '📋 收听历史',
         mineTimer: '⏱ 定时关闭',
@@ -775,6 +806,8 @@ const translations = {
             'Chahar': '河北', 'Jehol': '河北', 'Suiyuan': '内蒙古',
             'Tibet': '西藏', 'Kokonor': '青海', 'Hejiang': '黑龙江'
         },
+        footerStatsAvailable: '当前可用电台{0}个，今日新增电台{1}个',
+        footerStatsChecks: '已完成{0}个电台的连通性测试、{1}个电台的响度检测、{2}个电台的内容鉴定'
     },
     en: {
         appTitle: 'BreezeRadio', appDesc: 'Hear the World', brandLeft: '', brandRight: '', miniBrand: 'Breeze Radio Hear the World', nowPlaying: 'HEAR THE WORLD: ',
@@ -783,7 +816,7 @@ const translations = {
         filterMore: 'Lang ▾', moreLanguages: 'Lang',
         langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
         langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
-        langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese',
+        langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese', langPersian: 'Persian',
         loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
@@ -893,6 +926,11 @@ const translations = {
         cannotConnectRadio: '⚠️ Cannot connect to radio service, please check network',
         stationNotPlayable: '⚠️ Station unavailable, likely a server connection issue',
         connRestrictedBackup: '⚠️ Connection restricted, backup playback activated',
+        connChecking: 'Checking',
+        connOk: 'Fast',
+        connSlow: 'Slow',
+        connOffline: 'Disconnected',
+        connPrefix: 'Server connection: ',
         gotIt: 'Got it',
         searchTitle: 'Search',
         fuzzySearch: '🔍Fuzzy',
@@ -1000,6 +1038,7 @@ const translations = {
         settingsAbout: 'About',
         settingsHelpDesc: 'Features and usage guide',
         settingsApkDesc: 'Download Android App, listen anytime',
+        settingsHotUpdateDownloading: 'Downloading in background, restart to apply...',
         settingsCheckUpdate: 'Check for Updates',
         settingsCheckUpdateDesc: 'Check for new version',
         settingsCheckUpdateChecking: 'Checking...',
@@ -1301,7 +1340,8 @@ const translations = {
         tabMusic: 'Music',
         tabOthers: 'Others',
         tabDiscover: 'World',
-        tabExplore: 'Explore',
+        tabExplore: 'Search',
+        tabCategory: 'Category',
         noNewsStation: 'No news stations',
         noMusicStation: 'No music stations',
         speechRateSlow: 'Slow',
@@ -1326,6 +1366,7 @@ const translations = {
         exploreSports: 'Sports',
         exploreEntertainment: 'Entertainment',
         exploreReligious: 'Religious',
+        exploreKids: 'Kids',
         exploreGeneral: 'General',
         explorePlaceholder: 'Station name or tag...',
         exploreLoading: 'Searching...',
@@ -1333,6 +1374,23 @@ const translations = {
         exploreFailed: 'Search failed, please retry',
         exploreResultCount: '{0} results',
         exploreStateUnlimited: 'All states',
+        // ===== Category page =====
+        catPageTitle: 'Browse by Category',
+        catLanguage: 'Language',
+        catContent: 'Content',
+        catRegion: 'Region',
+        catLoading: 'Loading...',
+        catStations: 'featured stations',
+        catNewsTalk: 'News/Talk',
+        catNoStations: 'No stations in this category',
+        catLoadFailed: 'Failed to load, please retry',
+        catViewMore: 'View more',
+        contAsia: 'Asia',
+        contEurope: 'Europe',
+        contAfrica: 'Africa',
+        contNorthAmerica: 'North America',
+        contSouthAmerica: 'South America',
+        contOceania: 'Oceania',
         catHot: 'Global Hot',
         catLocalHot: 'Local Hot',
         newStations: 'New Stations',
@@ -1350,6 +1408,13 @@ const translations = {
         genreClassical: 'Classical',
         genreElectronic: 'Electronic',
         genreAmbient: 'Ambient',
+        genreBlues: 'Blues',
+        genreOldies: 'Oldies',
+        genreInstrumental: 'Instrumental',
+        genreRelax: 'Relax',
+        genreSleep: 'Sleep',
+        genreWorkout: 'Workout',
+        catMusic: 'Music',
         genreCountry: 'Country',
         genreLatin: 'Latin',
         genreHiphop: 'Hip Hop',
@@ -1399,7 +1464,6 @@ const translations = {
         recDbOpenFailed: 'Failed to open database',
         minePgTitle: 'My Profile',
         mineAccount: 'Account',
-        mineLang: 'Language',
         mineSync: '☁️ Sync Favorites',
         mineHistory: '📋 Listening History',
         mineTimer: '⏱ Sleep Timer',
@@ -1487,6 +1551,8 @@ const translations = {
             IS: 'Iceland', LU: 'Luxembourg', MT: 'Malta', CY: 'Cyprus',
             XX: 'Other'
         },
+        footerStatsAvailable: '{0} stations available, {1} added today',
+        footerStatsChecks: 'Connectivity tested: {0} stations, Loudness measured: {1} stations, Content analyzed: {2} stations'
     }
 };
 
@@ -1595,10 +1661,6 @@ function applyTranslations(lang) {
     el = document.getElementById('searchInput');
     if (el) el.placeholder = t.searchPlaceholder;
     
-    // 底部语言溢出菜单"全部"按钮（随界面语言翻译）
-    el = document.querySelector('#bottomFilterOverflowMenu .filter-btn[data-lang="all"]');
-    if (el) el.textContent = t.filterAll;
-
     // 底部滚动文字
     el = document.getElementById('stationMarquee');
     if (el) {
@@ -1631,37 +1693,6 @@ function applyTranslations(lang) {
         el.textContent = t.miniBrand || (lang === 'en' ? 'Breeze Radio Hear the World' : '寰宇听风，畅听世界');
     }
 
-    el = document.getElementById('bottomSearchBtn');
-    if (el) el.title = t.searchTitle;
-
-
-
-    // 底部语言按钮：由 updateLangFilterButton 根据当前筛选状态动态更新
-    if (typeof window.updateLangFilterButton === 'function') {
-        window.updateLangFilterButton();
-    } else {
-        el = document.getElementById('bottomFilterOverflowBtn');
-        if (el) el.textContent = t.moreLanguages + ' ▾';
-    }
-
-    el = document.getElementById('bottomViewToggleBtn');
-    if (el) el.textContent = t.viewToggle;
-
-    el = document.getElementById('bottomCacheManagerBtn');
-    if (el) el.title = t.cacheManager;
-
-    el = document.getElementById('bottomStationRegisterBtn');
-    if (el) el.textContent = t.stationRegister;
-
-    el = document.getElementById('bottomFavFilterBtn');
-    if (el) el.textContent = t.myFilter;
-
-    el = document.getElementById('bottomPrefSortBtn');
-    if (el) el.textContent = t.prefSort;
-
-    el = document.querySelector('#bottomFilterOverflowMenu .filter-overflow-header');
-    if (el) el.textContent = t.moreLanguages;
-
     // 加载状态文字
     el = document.querySelector('#stationList .loading p');
     if (el) el.textContent = t.loading;
@@ -1674,18 +1705,6 @@ function applyTranslations(lang) {
     el = document.getElementById('settingsBtn');
     if (el) { el.textContent = (t.settingsTitle || '设置'); el.title = t.settingsTitle; }
 
-    // 排行按钮
-    el = document.getElementById('bottomRankingBtn');
-    if (el) el.textContent = t.bottomRanking || '热门';
-
-    // 推荐按钮
-    el = document.getElementById('bottomRecommendBtn');
-    if (el) el.textContent = t.bottomRecommend || '推荐';
-
-    // 收藏按钮
-    el = document.getElementById('bottomFavBtn');
-    if (el) el.textContent = t.bottomFavorites || '收藏';
-
     // 底部导航栏按钮
     el = document.getElementById('navHome');
     if (el) el.querySelector('.nav-label').textContent = t.navHome || '主页';
@@ -1697,7 +1716,7 @@ function applyTranslations(lang) {
     if (el) el.querySelector('.nav-label').textContent = t.navMine || '设置';
 
     // ===== 分类标签栏 =====
-    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabExplore:'explore'};
+    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabCategory:'category',tabExplore:'explore'};
     Object.keys(tabKeys).forEach(function(key) {
         var cat = tabKeys[key];
         el = document.querySelector('.category-tab[data-category="' + cat + '"]');
@@ -1730,8 +1749,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineTheme || '🎨 配色方案';
     el = document.getElementById('mineAccountTitle');
     if (el) el.textContent = t.mineAccount || '账号信息';
-    el = document.getElementById('mineLangTitle');
-    if (el) el.textContent = t.mineLang || '语言选择';
     el = document.getElementById('mineSyncTitle');
     if (el) el.textContent = t.mineSync || '☁️ 同步收藏';
     // 立即同步按钮

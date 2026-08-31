@@ -16,6 +16,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import psycopg2
@@ -41,12 +42,18 @@ TABLE_CONFIG = {
     "users": {
         "title": "👥 用户",
         "pk": "id",
-        "list_cols": ["id", "email", "name", "device_id", "created_at", "last_login"],
+        "list_cols": ["id", "email", "name", "listen_count", "total_duration", "created_at", "last_login"],
         "edit_cols": ["email", "name"],
         "readonly_cols": ["id", "token", "token_exp", "created_at", "last_login"],
-        "search_cols": ["email", "name", "device_id"],
+        "search_cols": ["u.email", "u.name", "u.device_id"],
         "display": "users",
         "count_sql": "SELECT COUNT(*) FROM users",
+        "join_list": """SELECT u.id, u.email, u.name,
+                  (SELECT COUNT(*) FROM user_history h WHERE h.user_id = u.id) AS listen_count,
+                  (SELECT COALESCE(SUM(h.duration), 0) FROM user_history h WHERE h.user_id = u.id) AS total_duration,
+                  u.created_at, u.last_login
+                  FROM users u""",
+        "list_display_cols": ["id", "email", "name", "listen_count", "total_duration", "created_at", "last_login"],
     },
     "stations": {
         "title": "📻 电台",
@@ -74,7 +81,7 @@ TABLE_CONFIG = {
           LEFT JOIN users u ON u.id=uh.user_id
           LEFT JOIN stations s ON uh.station_id::text = s.station_uuid::text OR uh.station_id::text = s.id::text
           ORDER BY uh.id DESC""",
-        "list_display_cols": ["id", "user_email", "station_name", "nickname", "ip_address", "ip_region", "played_at", "duration", "source"],
+        "list_display_cols": ["station_name", "played_at", "user_email", "nickname", "id", "ip_address", "ip_region", "duration", "source"],
     },
     "favorites": {
         "title": "⭐ 收藏",
@@ -119,7 +126,7 @@ TABLE_CONFIG = {
           FROM listening_anon_log lal
           LEFT JOIN stations s ON s.id=lal.station_id
           ORDER BY lal.id DESC""",
-        "list_display_cols": ["id", "ip_address", "ip_region", "station_name", "played_at", "duration", "source"],
+        "list_display_cols": ["station_name", "played_at", "ip_address", "id", "ip_region", "duration", "source"],
     },
     "station_share_log": {
         "title": "🔗 分享记录",
@@ -193,8 +200,46 @@ def pct_color(n):
     n = float(n)
     return "red" if n >= 80 else "orange" if n >= 50 else "green"
 
+def format_duration(seconds):
+    """把秒数格式化为人类可读的收听时长，如 78 -> 1分18秒"""
+    if seconds is None:
+        return "-"
+    try:
+        s = int(seconds)
+    except (TypeError, ValueError):
+        return str(seconds)
+    if s <= 0:
+        return "-"
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f"{h}小时{m}分"
+    if m:
+        return f"{m}分{sec}秒"
+    return f"{sec}秒"
+
+def format_hms(seconds):
+    """把秒数格式化为 时-分-秒，如 471327 -> 130时55分27秒"""
+    if seconds is None:
+        return "-"
+    try:
+        s = int(seconds)
+    except (TypeError, ValueError):
+        return str(seconds)
+    if s <= 0:
+        return "-"
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f"{h}时{m}分{sec}秒"
+    if m:
+        return f"{m}分{sec}秒"
+    return f"{sec}秒"
+
 _env.filters["fmt_bytes"] = fmt_bytes
 _env.filters["pct_color"] = pct_color
+_env.filters["format_duration"] = format_duration
+_env.filters["format_hms"] = format_hms
 
 # ========== IP 地理查询 ==========
 _ip_region_cache: dict[str, tuple[str, float]] = {}
@@ -350,16 +395,22 @@ def run_sql(sql: str, limit=200):
     except Exception as e:
         return [], [], str(e), None
 
-def get_users(offset=0, limit=50):
+def get_users(offset=0, limit=50, q=""):
     conn = get_conn()
+    where, params = "", []
+    if q:
+        like = f"%{q}%"
+        where = "WHERE u.email ILIKE %s OR u.name ILIKE %s OR u.device_id ILIKE %s"
+        params = [like, like, like]
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT COUNT(*) FROM users"); total = cur.fetchone()["count"]
-        cur.execute("""
+        cur.execute(f"SELECT COUNT(*) FROM users u {where}", params); total = cur.fetchone()["count"]
+        cur.execute(f"""
             SELECT u.*,
               (SELECT COUNT(*) FROM user_history WHERE user_id=u.id) as listen_count,
+              (SELECT SUM(COALESCE(duration, 0)) FROM user_history WHERE user_id=u.id) as total_duration,
               (SELECT COUNT(*) FROM user_favorites WHERE user_id=u.id) as fav_count
-            FROM users u ORDER BY u.id DESC LIMIT %s OFFSET %s
-        """, (limit, offset))
+            FROM users u {where} ORDER BY u.id DESC LIMIT %s OFFSET %s
+        """, params + [limit, offset])
         rows = cur.fetchall()
     conn.close()
     return rows, total
@@ -855,13 +906,43 @@ def dashboard(request: Request):
     return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db))
 
 @app.get("/admin/users", response_class=HTMLResponse)
-def users_page(request: Request, offset: int = 0, limit: int = 50):
+def users_page(request: Request, offset: int = 0, limit: int = 50, q: str = "",
+               msg: str = "", msg_type: str = "ok"):
     redir = require_admin(request)
     if redir:
         return redir
-    users, total = get_users(offset, limit)
+    users, total = get_users(offset, limit, q)
     tpl = _env.get_template("users.html")
-    return HTMLResponse(tpl.render(section="users", users=users, total=total, offset=offset, limit=limit))
+    return HTMLResponse(tpl.render(section="users", users=users, total=total,
+                                   offset=offset, limit=limit, q=q, msg=msg, msg_type=msg_type))
+
+
+@app.post("/admin/users/{user_id}/edit")
+async def users_edit(request: Request, user_id: int):
+    """编辑用户邮箱/名称（统一用户管理入口）"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    form = await request.form()
+    email = (form.get("email") or "").strip()
+    name = (form.get("name") or "").strip()
+    if not email:
+        return RedirectResponse(url=f"/admin/users?msg={quote('邮箱不能为空')}&msg_type=err", status_code=302)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE users SET email=%s, name=%s WHERE id=%s", (email, name, user_id))
+            if cur.rowcount == 0:
+                conn.rollback()
+                conn.close()
+                return RedirectResponse(url=f"/admin/users?msg={quote('用户不存在')}&msg_type=err", status_code=302)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return RedirectResponse(url=f"/admin/users?msg={quote(str(e))}&msg_type=err", status_code=302)
+    conn.close()
+    return RedirectResponse(url=f"/admin/users?msg={quote('用户已更新')}&msg_type=ok", status_code=302)
 
 
 @app.get("/admin/api/user/{user_id}/detail")
@@ -1174,12 +1255,22 @@ def toggle_favorite(user_id: int, station_id: int, action: str = "add"):
 
 # ========== 数据库表 CRUD 路由 ==========
 
+def _redirect_users_to_manager(table_key):
+    """统一入口：数据库浏览页的 users 表重定向到专用用户管理页"""
+    if table_key == "users":
+        return RedirectResponse(url="/admin/users", status_code=302)
+    return None
+
+
 @app.get("/admin/db/{table_key}", response_class=HTMLResponse)
 def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
              q: str = "", edit: str = "", msg: str = "", msg_type: str = "ok"):
     redir = require_admin(request)
     if redir:
         return redir
+    r2 = _redirect_users_to_manager(table_key)
+    if r2:
+        return r2
     if table_key not in TABLE_CONFIG:
         return HTMLResponse("<div class='error-box'>未知表: " + table_key + "</div>", status_code=404)
     cfg = TABLE_CONFIG[table_key]
@@ -1233,6 +1324,9 @@ def db_table_add_form(request: Request, table_key: str):
     redir = require_admin(request)
     if redir:
         return redir
+    r2 = _redirect_users_to_manager(table_key)
+    if r2:
+        return r2
     if table_key not in TABLE_CONFIG:
         return HTMLResponse("未知表", status_code=404)
     cfg = TABLE_CONFIG[table_key]
@@ -1277,6 +1371,9 @@ def db_table_edit_form(request: Request, table_key: str, record_id: str):
     redir = require_admin(request)
     if redir:
         return redir
+    r2 = _redirect_users_to_manager(table_key)
+    if r2:
+        return r2
     return RedirectResponse(url=f"/admin/db/{table_key}?edit={record_id}", status_code=302)
 
 
@@ -1285,6 +1382,9 @@ async def db_table_edit(request: Request, table_key: str, record_id: str):
     redir = require_admin(request)
     if redir:
         return redir
+    r2 = _redirect_users_to_manager(table_key)
+    if r2:
+        return r2
     form = await request.form()
     data = {k: v for k, v in form.items()}
     ok, err = update_record(table_key, record_id, data)
@@ -1298,6 +1398,9 @@ async def db_table_delete(request: Request, table_key: str, record_id: str):
     redir = require_admin(request)
     if redir:
         return redir
+    r2 = _redirect_users_to_manager(table_key)
+    if r2:
+        return r2
     ok, err = delete_record(table_key, record_id)
     if err:
         return RedirectResponse(url=f"/admin/db/{table_key}?msg={err}&msg_type=err", status_code=302)

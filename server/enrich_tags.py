@@ -12,11 +12,11 @@ import logging
 import psycopg2
 import psycopg2.extras
 
-# 加入上级路径以导入 server 模块
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 平级导入（兼容本地 server/ 目录与服务器 /home/ubuntu/radio/backend/ 平级布局）
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from server.db_config import get_conn
-from server.ai_service import ai_service
+from db_config import get_conn
+from ai_service import ai_service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("enrich_tags")
@@ -88,14 +88,14 @@ def get_stations_to_enrich(limit: int = 50) -> list[dict]:
     conn = get_conn()
     try:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        # 优先补全 tags 为空且 tags_enriched 也为空的电台
+        # 新收录优先：未测连通性的（delay_ms IS NULL）也补全，按 id DESC（新收录优先）
         cur.execute("""
             SELECT id, name, country, language, tags, tags_enriched
             FROM stations
             WHERE (tags IS NULL OR tags = '' OR length(trim(tags)) < 3 OR tags_enriched IS NULL OR tags_enriched = '')
-              AND delay_ms > 0
+              AND (delay_ms > 0 OR delay_ms IS NULL)
               AND name IS NOT NULL AND name != ''
-            ORDER BY clickcount DESC NULLS LAST
+            ORDER BY id DESC
             LIMIT %s
         """, (limit,))
         rows = [dict(r) for r in cur.fetchall()]
@@ -139,8 +139,14 @@ def enrich_stations(stations_list: list[dict]) -> tuple[int, int]:
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="BR AI 标签补全")
+    parser.add_argument("--limit", type=int, default=0,
+                        help="最多处理 N 个电台（默认 0 = 全部处理，供 cron/采集后自动调用限量）")
+    args = parser.parse_args()
+
     print("=" * 50)
-    print("BR AI 标签补全 v1.0")
+    print("BR AI 标签补全 v1.1")
     print("=" * 50)
 
     if not ai_service.available():
@@ -152,13 +158,18 @@ def main():
 
     # 2. 分批处理
     BATCH_SIZE = 50
+    max_total = args.limit if args.limit > 0 else 0
     total_ok = 0
     total_fail = 0
+    processed = 0
     batch = 0
 
     while True:
+        remaining = (max_total - processed) if max_total else BATCH_SIZE
+        if max_total and remaining <= 0:
+            break
         batch += 1
-        stations = get_stations_to_enrich(BATCH_SIZE)
+        stations = get_stations_to_enrich(min(BATCH_SIZE, remaining))
         if not stations:
             logger.info("没有更多需要补全标签的电台")
             break
@@ -167,7 +178,11 @@ def main():
         ok, fail = enrich_stations(stations)
         total_ok += ok
         total_fail += fail
+        processed += len(stations)
         logger.info(f"第 {batch} 批: {ok} 成功, {fail} 失败")
+        if max_total and processed >= max_total:
+            logger.info(f"已达到单轮上限 {max_total} 个，停止")
+            break
 
     print(f"\n{'=' * 50}")
     print(f"完成！总计: {total_ok} 成功, {total_fail} 失败")

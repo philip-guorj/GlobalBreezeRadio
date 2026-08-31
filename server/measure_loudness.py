@@ -150,7 +150,7 @@ def get_stations(limit=None, skip_measured=False, smart=False):
                 )
 
             where = "WHERE " + " AND ".join(conditions)
-            sql = f"SELECT id, url, url_resolved FROM stations {where} ORDER BY id"
+            sql = f"SELECT id, url, url_resolved FROM stations {where} ORDER BY id DESC"
             if limit:
                 sql += f" LIMIT {limit}"
 

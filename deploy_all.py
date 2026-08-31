@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scripts.ssh_client import get_ssh_client, run_print
@@ -221,7 +222,7 @@ def main():
     try:
         # 确保远程目录存在
         run_print(client, f"sudo mkdir -p {REMOTE_DIR} && sudo chown -R ubuntu:ubuntu {REMOTE_DIR}", "确保远程目录存在")
-        run_print(client, f"sudo mkdir -p {REMOTE_DIR}/server {REMOTE_DIR}/scripts {REMOTE_DIR}/deploy", "创建子目录")
+        run_print(client, f"sudo mkdir -p {REMOTE_DIR}/server {REMOTE_DIR}/scripts {REMOTE_DIR}/deploy {REMOTE_DIR}/web-updates && sudo chown -R ubuntu:ubuntu {REMOTE_DIR}/server {REMOTE_DIR}/scripts {REMOTE_DIR}/deploy {REMOTE_DIR}/web-updates", "创建子目录")
 
         # 部署前刷新备用电台静态数据（从生产服务器拉取最新 200 个备用电台）
         if args.with_builtin:
@@ -418,6 +419,30 @@ def main():
         else:
             print("  ⚠️  找不到 server/generate_builtin_stations.py，跳过")
 
+        # 批量同步 cron backend 目录脚本（本地 server/ 与 scripts/ → /home/ubuntu/radio/backend/）
+        print(f"\n{'='*60}")
+        print("📤 批量同步 cron backend 脚本 → /home/ubuntu/radio/backend/")
+        print(f"{'='*60}")
+        backend_files = [
+            ("server/check_connectivity.py", "check_connectivity.py"),
+            ("server/measure_loudness.py", "measure_loudness.py"),
+            ("server/analyze_audio_content.py", "analyze_audio_content.py"),
+            ("server/enrich_tags.py", "enrich_tags.py"),
+            ("server/add_fts_index.py", "add_fts_index.py"),
+            ("server/db_config.py", "db_config.py"),
+            ("server/ai_service.py", "ai_service.py"),
+            ("server/compute_user_preferences.py", "compute_user_preferences.py"),
+            ("scripts/dedup_stations.py", "dedup_stations.py"),
+            ("scripts/dedup_by_url.py", "dedup_by_url.py"),
+        ]
+        for local_rel, remote_name in backend_files:
+            local_p = os.path.join(LOCAL_DIR, local_rel)
+            if os.path.exists(local_p):
+                upload_file(sftp, local_p, f"/home/ubuntu/radio/backend/{remote_name}", local_rel, hash_cache, changed)
+                print(f"  ✅ 已上传 /home/ubuntu/radio/backend/{remote_name}")
+            else:
+                print(f"  ⚠️  找不到 {local_rel}，跳过")
+
         # 复制 scripts/daily_report.py 到 crontab 运行目录（每日报告核心分析脚本）
         print(f"\n{'='*60}")
         print("📤 同步 scripts/daily_report.py → /home/ubuntu/daily_report.py")
@@ -508,6 +533,36 @@ def main():
         
         _apk_sz = os.path.getsize(latest_apk) if latest_apk and os.path.exists(latest_apk) else 0
         _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": "/" + APK_REMOTE_NAME + "?v=" + str(_vc), "apkSize": _apk_sz}
+
+        # ===== 热更新 Web 包：把 www/ 打成 zip 上传，app-version.json 附带 zipUrl =====
+        _zip_url = None
+        try:
+            _zip_name = f"web-{_vc}.zip"
+            _zip_path = os.path.join(LOCAL_DIR, "releases", _zip_name)
+            os.makedirs(os.path.dirname(_zip_path), exist_ok=True)
+            with zipfile.ZipFile(_zip_path, "w", zipfile.ZIP_DEFLATED) as _zf:
+                for _root, _dirs, _files in os.walk(www_js):
+                    # 跳过隐藏文件/目录（如 .Rhistory、.gitkeep）
+                    _dirs[:] = [d for d in _dirs if not d.startswith(".")]
+                    for _f in _files:
+                        if _f.startswith("."):
+                            continue
+                        _full = os.path.join(_root, _f)
+                        _rel = os.path.relpath(_full, www_js)
+                        _zf.write(_full, _rel)
+            _zip_sz = os.path.getsize(_zip_path)
+            with open(_zip_path, "rb") as _f:
+                _zip_md5 = hashlib.md5(_f.read()).hexdigest()
+            sftp.put(_zip_path, f"{REMOTE_DIR}/web-updates/{_zip_name}")
+            _zip_url = f"/web-updates/{_zip_name}"
+            _vinfo["zipUrl"] = _zip_url
+            _vinfo["zipSize"] = _zip_sz
+            _vinfo["zipMd5"] = _zip_md5
+            print(f"  ✅ 热更新包: {_zip_name} ({_zip_sz / 1024:.0f} KB, md5={_zip_md5[:8]}…)")
+        except Exception as _e:
+            _zip_url = None
+            print(f"  ⚠️  热更新包生成失败，本次仅 APK 更新: {_e}")
+
         import tempfile
         _tmp_ver = os.path.join(tempfile.gettempdir(), "br-app-version.json")
         with open(_tmp_ver, "w", encoding="utf-8") as _f:

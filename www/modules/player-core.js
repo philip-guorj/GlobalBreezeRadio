@@ -428,6 +428,7 @@
             try {
                 if (window.RadioPlayer.setStationId) window.RadioPlayer.setStationId(station.id);
                 if (window.RadioPlayer.setAuthToken && window.getAuthToken) window.RadioPlayer.setAuthToken(window.getAuthToken());
+                if (window.RadioPlayer.setStationDelay) window.RadioPlayer.setStationDelay(station.delay_ms || -1);
                 window.RadioPlayer.setStationName(station.name);
                 // 传递音频编码类型，ExoPlayer 跳过流探测直接初始化解码器
                 if (window.RadioPlayer.setCodec) {

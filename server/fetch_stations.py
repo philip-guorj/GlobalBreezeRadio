@@ -410,6 +410,63 @@ def filter_duplicate_names(conn, stations):
     return filtered
 
 
+def _completeness_score(r):
+    """按 dedup_stations.score_station 的加分项评估字段完整度"""
+    score = 0
+    if r[4]:  # url
+        score += 2
+    if r[5] and r[5].strip():  # homepage
+        score += 5
+    if r[6] and r[6].strip():  # favicon
+        score += 3
+    if r[7] and r[7] > 64:  # bitrate
+        score += 2
+    if r[8] and r[8].strip():  # language
+        score += 5
+    if r[9] and r[9].strip():  # tags
+        score += 2
+    return score
+
+
+def inactivate_duplicate_names(conn, names):
+    """
+    导入后名称去重：按 name+countrycode 分组，
+    每组保留质量最优（clickcount DESC → 完整度 DESC → id ASC），
+    其余设置为 is_active=false（保留记录但从前端隐藏）。
+    返回被置无效的数量。
+    """
+    if not names:
+        return 0
+    clean = sorted({n.strip().lower() for n in names if n and n.strip()})
+    if not clean:
+        return 0
+    deactivated = 0
+    with conn.cursor() as cur:
+        for i in range(0, len(clean), 500):
+            chunk = clean[i:i + 500]
+            cur.execute("""
+                SELECT id, LOWER(name) AS ln, COALESCE(NULLIF(countrycode, ''), '') AS cc,
+                       clickcount, url, homepage, favicon, bitrate, language, tags
+                FROM stations
+                WHERE is_active = TRUE AND LOWER(name) = ANY(%s)
+            """, (chunk,))
+            rows = cur.fetchall()
+            groups = {}
+            for r in rows:
+                groups.setdefault((r[1], r[2]), []).append(r)
+            for group in groups.values():
+                if len(group) < 2:
+                    continue
+                best = max(group, key=lambda x: (x[3] or 0, _completeness_score(x), -x[0]))
+                for r in group:
+                    if r[0] != best[0]:
+                        cur.execute("UPDATE stations SET is_active = FALSE WHERE id = %s", (r[0],))
+                        deactivated += 1
+        if deactivated:
+            conn.commit()
+    return deactivated
+
+
 # ============================================================
 # 主流程
 # ============================================================
@@ -430,6 +487,17 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
 
     # 入库
     ins, upd = upsert_stations(conn, stations, dry_run)
+
+    # 导入后名称去重：同名同国仅保留质量最优，其余置为无效
+    if not dry_run and conn and stations:
+        touched_names = [s.get("name", "") for s in stations]
+        try:
+            deactivated = inactivate_duplicate_names(conn, touched_names)
+            if deactivated:
+                logger.info(f"  导入后名称去重: {deactivated} 条同名电台已置为无效")
+        except Exception as e:
+            logger.warning(f"  导入后名称去重失败: {e}")
+
     return len(stations), ins, upd
 
 
@@ -574,6 +642,52 @@ def main():
             logger.warning("  去重执行超时（180s），已跳过")
         except Exception as e:
             logger.warning(f"  去重执行失败: {e}")
+
+    # 采集后自动处理：FTS 索引 + AI 标签补全（新收录优先）
+    if not args.dry_run and total_collected > 0:
+        logger.info("=" * 60)
+        logger.info("🤖 采集后自动处理: FTS 索引 + AI 标签补全")
+        logger.info("=" * 60)
+        _server_dir = os.path.dirname(os.path.abspath(__file__))
+
+        # add_fts_index：幂等，确保搜索索引始终存在
+        try:
+            _fts_script = os.path.join(_server_dir, "add_fts_index.py")
+            if os.path.exists(_fts_script):
+                _r = subprocess.run(
+                    [sys.executable, _fts_script],
+                    capture_output=True, text=True, timeout=60,
+                )
+                if _r.returncode == 0:
+                    logger.info("  FTS 搜索索引已就绪")
+                else:
+                    logger.warning(f"  add_fts_index 失败: {(_r.stderr or '').strip()[:200]}")
+            else:
+                logger.warning(f"  add_fts_index 脚本不存在: {_fts_script}")
+        except subprocess.TimeoutExpired:
+            logger.warning("  add_fts_index 超时（60s）")
+        except Exception as e:
+            logger.warning(f"  add_fts_index 执行失败: {e}")
+
+        # enrich_tags：AI 标签补全（排序已改为新收录优先）
+        try:
+            _et_script = os.path.join(_server_dir, "enrich_tags.py")
+            if os.path.exists(_et_script):
+                _r = subprocess.run(
+                    [sys.executable, _et_script, "--limit", "30"],
+                    capture_output=True, text=True, timeout=300,
+                )
+                for line in (_r.stdout or "").strip().split("\n"):
+                    if line.strip():
+                        logger.info(f"  {line.strip()}")
+                if _r.returncode != 0:
+                    logger.warning(f"  enrich_tags 返回非零: {_r.returncode}, stderr: {(_r.stderr or '').strip()[:200]}")
+            else:
+                logger.warning(f"  enrich_tags 脚本不存在: {_et_script}")
+        except subprocess.TimeoutExpired:
+            logger.warning("  enrich_tags 超时（300s）")
+        except Exception as e:
+            logger.warning(f"  enrich_tags 执行失败: {e}")
 
     return 0
 

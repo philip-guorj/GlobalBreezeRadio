@@ -15,8 +15,21 @@ let edgeSwipeInProgress = false;
 let _lastBackPressTime = 0;  // 上次按返回的时间戳（双击退出用）
 
 // ============ 分类标签滑动切换 ============
-const CATEGORY_ORDER = ['recommend', 'favorites', 'news', 'music', 'explore'];
 const SWIPE_THRESHOLD = 40; // 最小滑动距离（px）
+
+/**
+ * 获取分类滑动顺序：动态跟随页面实际渲染的 tab 顺序，
+ * 避免硬编码顺序与页面 tab 不一致导致滑不到某些分类。
+ */
+function getCategoryOrder() {
+    var tabs = document.querySelectorAll('.category-tab');
+    var order = [];
+    for (var i = 0; i < tabs.length; i++) {
+        var cat = tabs[i].getAttribute('data-category');
+        if (cat) order.push(cat);
+    }
+    return order.length ? order : ['recommend', 'favorites', 'explore'];
+}
 
 // ============ 下拉刷新状态 ============
 let ptrActive = false;
@@ -52,7 +65,6 @@ function hasVisibleOverlay() {
         '.br-confirm-overlay',
         '.cache-picker-overlay',
         '.cache-manager-overlay',
-        '.filter-overflow-menu.show',
         '[style*="display: flex"][class*="overlay"]',
         '[style*="display: block"][class*="overlay"]'
     ];
@@ -368,18 +380,19 @@ function handleTouchEnd(e) {
         currentCat = activeTab.getAttribute('data-category') || 'recommend';
     }
 
-    var currentIdx = CATEGORY_ORDER.indexOf(currentCat);
+    var categoryOrder = getCategoryOrder();
+    var currentIdx = categoryOrder.indexOf(currentCat);
     if (currentIdx === -1) return;
 
     var nextIdx;
     if (deltaX < 0) {
-        nextIdx = Math.min(currentIdx + 1, CATEGORY_ORDER.length - 1);
+        nextIdx = Math.min(currentIdx + 1, categoryOrder.length - 1);
     } else {
         nextIdx = Math.max(currentIdx - 1, 0);
     }
 
     if (nextIdx !== currentIdx) {
-        var nextCat = CATEGORY_ORDER[nextIdx];
+        var nextCat = categoryOrder[nextIdx];
         var nextTab = document.querySelector('.category-tab[data-category="' + nextCat + '"]');
         if (nextTab && typeof window.switchCategory === 'function') {
             window.switchCategory(nextCat, nextTab);

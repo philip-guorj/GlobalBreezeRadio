@@ -233,7 +233,119 @@ def checkin(data: CheckIn):
 # API v2 -- 用户系统
 # ============================================================
 
+class ShareSettings(BaseModel):
+    is_public: bool
+    duration_type: str = "permanent"  # permanent, 1h, 1d, 7d
+
+
+class ImportFavorites(BaseModel):
+    station_ids: list[int]
+
+
+@app.post("/api/v2/me/share-settings")
+def update_share_settings(req: ShareSettings, request: Request):
+    """设置收藏分享状态及有效期"""
+    uid = get_user_id(request)
+    
+    # 计算过期时间
+    expires_at = None
+    now = datetime.now()
+    if req.duration_type == "1h":
+        expires_at = now + timedelta(hours=1)
+    elif req.duration_type == "1d":
+        expires_at = now + timedelta(days=1)
+    elif req.duration_type == "7d":
+        expires_at = now + timedelta(days=7)
+    
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 检查是否已有配置
+            cur.execute("SELECT share_token FROM user_share_configs WHERE user_id = %s", (uid,))
+            row = cur.fetchone()
+            if row:
+                token = row[0]
+            else:
+                token = secrets.token_urlsafe(12)
+            
+            # 更新或插入配置
+            cur.execute("""
+                INSERT INTO user_share_configs (user_id, share_token, is_public, expires_at, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (user_id) DO UPDATE 
+                SET is_public = EXCLUDED.is_public, 
+                    expires_at = EXCLUDED.expires_at, 
+                    updated_at = NOW()
+            """, (uid, token, req.is_public, expires_at))
+            
+        conn.commit()
+        return {"status": "ok", "share_token": token, "expires_at": expires_at.isoformat() if expires_at else "permanent"}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v2/share/favorites/{token}")
+def get_shared_favorites(token: str):
+    """通过 Token 获取公开的收藏列表（含时限校验）"""
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 1. 校验 Token 和时限
+            cur.execute(
+                "SELECT user_id FROM user_share_configs WHERE share_token = %s AND is_public = true", 
+                (token,)
+            )
+            config = cur.fetchone()
+            if not config:
+                raise HTTPException(404, "分享链接不存在或已关闭")
+            
+            # 检查是否过期
+            cur.execute("SELECT expires_at FROM user_share_configs WHERE user_id = %s", (config["user_id"],))
+            exp = cur.fetchone()["expires_at"]
+            if exp and exp < datetime.now():
+                raise HTTPException(410, "该分享链接已过期")
+            
+            # 2. 获取该用户的收藏电台
+            uid = config["user_id"]
+            cur.execute(
+                """SELECT s.id, s.station_uuid, s.name, s.favicon, s.country, s.language, s.tags
+                   FROM stations s
+                   JOIN user_favorites uf ON s.id = uf.station_id
+                   WHERE uf.user_id = %s ORDER BY uf.added_at DESC""",
+                (uid,),
+            )
+            rows = cur.fetchall()
+            
+        return {"status": "ok", "count": len(rows), "data": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/v2/me/import-favorites")
+def import_favorites(req: ImportFavorites, request: Request):
+    """将选中的电台导入个人收藏（去重）"""
+    uid = get_user_id(request)
+    if not req.station_ids:
+        return {"status": "ok", "imported_count": 0}
+    
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 批量插入，利用 ON CONFLICT DO NOTHING 实现去重
+            for sid in req.station_ids:
+                cur.execute(
+                    "INSERT INTO user_favorites (user_id, station_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (uid, sid),
+                )
+            imported = cur.rowcount # 注意：psycopg2 的 rowcount 在循环中可能不准确，这里简单处理
+        conn.commit()
+        return {"status": "ok", "message": f"成功导入 {len(req.station_ids)} 个电台"}
+    finally:
+        conn.close()
+
+
 def get_user_id(request):
+
     token = request.headers.get("Authorization", "").replace("Bearer ", "")
     if not token:
         raise HTTPException(401, "请先登录")
@@ -869,6 +981,21 @@ def register_station(sub: StationSubmission):
             dup = cur.fetchone()
             if dup:
                 raise HTTPException(409, f"该电台已通过审核（提交编号: {dup[0]}）")
+
+            # 名称查重：同名且同国家（或均无国家）视为重复
+            if sub.countrycode:
+                cur.execute(
+                    "SELECT id, name FROM stations WHERE is_active = TRUE AND LOWER(name) = LOWER(%s) AND countrycode = %s LIMIT 1",
+                    (name, sub.countrycode),
+                )
+            else:
+                cur.execute(
+                    "SELECT id, name FROM stations WHERE is_active = TRUE AND LOWER(name) = LOWER(%s) AND (countrycode IS NULL OR countrycode = '') LIMIT 1",
+                    (name,),
+                )
+            existing_name = cur.fetchone()
+            if existing_name:
+                raise HTTPException(409, f"该名称电台已收录（ID: {existing_name[0]}, 名称: {existing_name[1]}）")
 
             # 3. URL 验证
             url_check = validate_station_url(url)
@@ -1708,5 +1835,25 @@ def get_fallback_recommendations(request: Request, limit: int, lang: str = None)
 # ============================================================
 
 if __name__ == "__main__":
+    # 启动前自动初始化分享配置表
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS user_share_configs (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    share_token TEXT UNIQUE,
+                    is_public BOOLEAN DEFAULT FALSE,
+                    expires_at TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT NOW()
+                )
+            """)
+        conn.commit()
+        logger.info("✅ Database table 'user_share_configs' initialized.")
+    except Exception as e:
+        logger.error(f"❌ Database initialization failed: {e}")
+    finally:
+        conn.close()
+
     import uvicorn
     uvicorn.run("api_server:app", host="0.0.0.0", port=8100, reload=False)

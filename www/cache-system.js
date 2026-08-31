@@ -190,23 +190,6 @@ function updateCacheBtnIndicator() {
         const count = Object.keys(map).length;
         btn.classList.toggle('has-cache', count > 0);
     }
-    // 同时更新底部语言栏的下载管理按钮
-    const bottomBtn = document.getElementById('bottomCacheManagerBtn');
-    if (bottomBtn) {
-        const map = window._brCacheMap || {};
-        const hasCache = Object.keys(map).length > 0;
-        const hasDownloading = Object.values(cachingStations || {}).length > 0;
-        const isEnabled = hasCache || hasDownloading;
-        bottomBtn.classList.toggle('has-cache', isEnabled);
-        bottomBtn.classList.toggle('disabled', !isEnabled);
-        bottomBtn.disabled = !isEnabled;
-        // 动态移除/恢复 onclick handler，确保禁用时无法点击
-        if (isEnabled) {
-            bottomBtn.setAttribute('onclick', "switchPage('recording')");
-        } else {
-            bottomBtn.removeAttribute('onclick');
-        }
-    }
 }
 
 // ============ 保存/删除 ============

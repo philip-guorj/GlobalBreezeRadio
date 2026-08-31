@@ -4,6 +4,7 @@
   {{ title }}
   <span style="font-size:14px;color:#888;margin-left:8px">共 {{ total }} 条</span>
   <a href="/admin/db/{{ table }}" class="btn btn-sm" style="margin-left:16px;border:1px solid #ddd">刷新</a>
+  <a href="javascript:void(0)" onclick="resetColWidths()" class="btn btn-sm" style="margin-left:8px;border:1px solid #ddd">重置列宽</a>
   {% if can_add %}<a href="/admin/db/{{ table }}/add" class="btn btn-sm btn-primary" style="margin-left:8px">+ 新增</a>{% endif %}
 </div>
 
@@ -24,11 +25,11 @@
 
 <!-- 数据表格 -->
 <div class="card">
-  <div class="sql-result">
-  <table>
+  <div class="sql-result" style="padding:0">
+  <table id="data-table">
     <thead><tr>
-      {% for col in list_cols %}<th>{{ {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'时长(秒)','source':'来源','user_id':'用户ID'}.get(col, col) }}</th>{% endfor %}
-      <th>操作</th>
+      {% for col in list_cols %}<th class="resizable" data-col="{{ col }}">{{ {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'收听时长','total_duration':'累计时长','listen_count':'收听次数','source':'来源','user_id':'用户ID'}.get(col, col) }}<span class="resize-handle"></span></th>{% endfor %}
+      <th class="resizable" data-col="__actions__">操作<span class="resize-handle"></span></th>
     </tr></thead>
     <tbody>
     {% for row in rows %}
@@ -38,6 +39,10 @@
       <td style="font-size:12px;color:#555">{{ row.get('ip_region', '') }}</td>
       {% elif col == 'ip_address' %}
       <td><code>{{ row.get('ip_address', '') }}</code></td>
+      {% elif col == 'duration' %}
+      <td title="原始秒数: {{ row.get('duration') or 0 }}">{{ row.get('duration')|format_duration }}</td>
+      {% elif col == 'total_duration' %}
+      <td title="原始秒数: {{ row.get('total_duration') or 0 }}">{{ row.get('total_duration')|format_hms }}</td>
       {% else %}
       <td title="{{ row.get(col, '') }}">{{ row.get(col, '')|string|truncate(50) }}</td>
       {% endif %}
@@ -111,4 +116,72 @@
   </form>
 </div>
 {% endif %}
+<style>
+#data-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+#data-table th{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none}
+#data-table th .resize-handle{position:absolute;top:0;right:-3px;width:8px;height:100%;cursor:col-resize;z-index:5}
+#data-table th .resize-handle:hover,#data-table th.resizing .resize-handle{background:rgba(26,115,232,.35)}
+#data-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.resizing-cols{cursor:col-resize;user-select:none;-webkit-user-select:none}
+body.resizing-cols #data-table th{user-select:none;-webkit-user-select:none}
+</style>
+<script>
+(function(){
+  var table = document.getElementById('data-table');
+  if(!table) return;
+  var STORE_KEY = 'br_table_col_widths_' + '{{ table }}';
+  var MIN_W = 40;
+
+  function loadWidths(){
+    try{
+      var saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+      Object.keys(saved).forEach(function(col){
+        var th = table.querySelector('th[data-col="'+col+'"]');
+        if(th && saved[col] >= MIN_W) th.style.width = saved[col] + 'px';
+      });
+    }catch(e){}
+  }
+  function saveWidths(){
+    var map = {};
+    table.querySelectorAll('th').forEach(function(th){
+      var col = th.getAttribute('data-col');
+      if(col) map[col] = th.offsetWidth;
+    });
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(map)); }catch(e){}
+  }
+
+  table.querySelectorAll('th.resizable').forEach(function(th){
+    var handle = th.querySelector('.resize-handle');
+    if(!handle) return;
+    handle.addEventListener('mousedown', function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      var startX = e.clientX;
+      var startW = th.offsetWidth;
+      document.body.classList.add('resizing-cols');
+      th.classList.add('resizing');
+      function onMove(ev){
+        var w = startW + (ev.clientX - startX);
+        if(w >= MIN_W) th.style.width = w + 'px';
+      }
+      function onUp(){
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.body.classList.remove('resizing-cols');
+        th.classList.remove('resizing');
+        saveWidths();
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  });
+
+  window.resetColWidths = function(){
+    table.querySelectorAll('th').forEach(function(th){ th.style.width = ''; });
+    try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+  };
+
+  loadWidths();
+})();
+</script>
 {% endblock %}

@@ -82,10 +82,10 @@ from db_config import get_conn
 
 DEFAULT_CONCURRENCY = 3          # 初始并发数（降低：避免影响正常服务）
 DEFAULT_MIN_WORKERS = 1
-DEFAULT_MAX_WORKERS = 12         # 最大并发数（从50降到12，防止资源抢占）
+DEFAULT_MAX_WORKERS = 40         # 最大并发数（从12提升到40，充分利用CPU）
 DEFAULT_TIMEOUT = 25             # 首次连接可能较慢，给多一点时间
 SAMPLE_DURATION = 15             # 采样秒数
-TARGET_LOAD = 0.70               # 目标 CPU 负载（从0.95降到0.70，保留更多资源给API）
+TARGET_LOAD = 0.75               # 目标 CPU 负载（保留25%资源给API服务）
 MAX_RUN_TIME = 3600              # 最大运行时间（1小时，避免长时间占用资源）
 
 # 人声频段 (Hz) — 覆盖主要共振峰 F1~F3 范围
@@ -177,8 +177,8 @@ def get_stations(limit=None, skip_analyzed=False, skip_invalid=True,
         limit: 最多取多少条
         skip_analyzed: 跳过 7 天内已分析过的
         skip_invalid: 跳过标注无效的电台 (lastcheckok=false)
-        priority: 高优先级 — 按点击量排序，热门在前
-        stale_first: 最久未分析的排最前，覆盖 priority（用于每日滚动扫描）
+        priority: 保留参数兼容，排序统一为新收录优先（id DESC）
+        stale_first: 最久未分析的排最前（用于每日滚动扫描，防老电台饿死）
         region: 区域过滤，如 "china" / "uk" / "us"，使用 REGION_MAP
     """
     conn = get_conn()
@@ -200,10 +200,9 @@ def get_stations(limit=None, skip_analyzed=False, skip_invalid=True,
 
         if stale_first:
             order_by = "audio_analyzed_at ASC NULLS FIRST, id ASC"
-        elif priority:
-            order_by = "clickcount DESC, delay_ms ASC"
         else:
-            order_by = "id"
+            # 新收录优先（--skip-analyzed 已过滤近期分析过的，剩下的按 id DESC 新的先测）
+            order_by = "id DESC"
         sql = f"SELECT id, url, url_resolved FROM stations {where} ORDER BY {order_by}"
         if limit:
             sql += f" LIMIT {limit}"

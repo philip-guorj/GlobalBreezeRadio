@@ -36,28 +36,31 @@ logger = logging.getLogger("dedup")
 
 
 def find_duplicates(conn, name_filter=None):
-    """查找所有同名重复电台"""
+    """查找所有同名同国家（countrycode）重复电台"""
     with conn.cursor() as cur:
         if name_filter:
             cur.execute("""
-                SELECT name, count(*) as cnt, 
+                SELECT LOWER(name) as name, COALESCE(countrycode, '') as countrycode,
+                       count(*) as cnt,
                        string_agg(id::text, ',' ORDER BY id) as ids,
                        min(clickcount) as min_click,
                        max(clickcount) as max_click
-                FROM stations 
-                WHERE name = %s
-                GROUP BY name
+                FROM stations
+                WHERE name = %s AND is_active = TRUE
+                GROUP BY LOWER(name), COALESCE(countrycode, '')
                 HAVING count(*) > 1
                 ORDER BY cnt DESC
             """, (name_filter,))
         else:
             cur.execute("""
-                SELECT name, count(*) as cnt, 
+                SELECT LOWER(name) as name, COALESCE(countrycode, '') as countrycode,
+                       count(*) as cnt,
                        string_agg(id::text, ',' ORDER BY id) as ids,
                        min(clickcount) as min_click,
                        max(clickcount) as max_click
-                FROM stations 
-                GROUP BY name
+                FROM stations
+                WHERE is_active = TRUE
+                GROUP BY LOWER(name), COALESCE(countrycode, '')
                 HAVING count(*) > 1
                 ORDER BY cnt DESC
             """)
@@ -65,7 +68,7 @@ def find_duplicates(conn, name_filter=None):
 
 
 def get_station_details(conn, station_id):
-    """获取电台详细信息"""
+    """获取电台详细信息（返回 dict，按列名访问）"""
     with conn.cursor() as cur:
         cur.execute("""
             SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
@@ -74,7 +77,14 @@ def get_station_details(conn, station_id):
                    delay_ms, created_at, updated_at
             FROM stations WHERE id = %s
         """, (station_id,))
-        return cur.fetchone()
+        row = cur.fetchone()
+        if not row:
+            return None
+        cols = ["id", "station_uuid", "name", "url", "url_resolved", "homepage",
+                "favicon", "country", "countrycode", "state", "language",
+                "languagecodes", "tags", "codec", "bitrate", "hls", "clickcount",
+                "lastcheckok", "delay_ms", "created_at", "updated_at"]
+        return dict(zip(cols, row))
 
 
 def score_station(station):
@@ -82,35 +92,25 @@ def score_station(station):
     if station is None:
         return -1
     score = 0
-    # clickcount > 0 加分
-    if station[15] and station[15] > 0:  # clickcount
+    if station.get("clickcount") and station["clickcount"] > 0:
         score += 10
-    # 有 country 加分
-    if station[7] and station[7].strip():  # country
+    if station.get("country") and station["country"].strip():
         score += 5
-    # 有 language 加分
-    if station[9] and station[9].strip():  # language
+    if station.get("language") and station["language"].strip():
         score += 5
-    # 有 homepage 加分
-    if station[5] and station[5].strip():  # homepage
+    if station.get("homepage") and station["homepage"].strip():
         score += 5
-    # 有 favicon 加分
-    if station[6] and station[6].strip():  # favicon
+    if station.get("favicon") and station["favicon"].strip():
         score += 3
-    # lastcheckok 加分
-    if station[16]:  # lastcheckok
+    if station.get("lastcheckok"):
         score += 3
-    # 码率高加分
-    if station[14] and station[14] > 64:  # bitrate
+    if station.get("bitrate") and station["bitrate"] > 64:
         score += 2
-    # 有 tags 加分
-    if station[12] and station[12].strip():  # tags
+    if station.get("tags") and station["tags"].strip():
         score += 2
-    # 有 url_resolved 加分
-    if station[4] and station[4].strip():  # url_resolved
+    if station.get("url_resolved") and station["url_resolved"].strip():
         score += 2
-    # delay_ms 可用加分
-    if station[17] and station[17] > 0:  # delay_ms
+    if station.get("delay_ms") and station["delay_ms"] > 0:
         score += 1
     return score
 
@@ -124,7 +124,7 @@ def pick_best_station(conn, ids):
         stations.append((station, score))
     
     # 按 clickcount DESC → 综合得分 DESC → id ASC（更早入库优先）
-    stations.sort(key=lambda x: (-(x[0][16] or 0), -x[1], x[0][0]))
+    stations.sort(key=lambda x: (-(x[0]["clickcount"] or 0), -x[1], x[0]["id"]))
     best = stations[0][0]
     return best
 
@@ -216,8 +216,8 @@ def update_station_data(conn, keep_id, merge_ids):
                   )
             """, (del_id, keep_id))
         
-        # 4. 删除重复电台
-        cur.execute("DELETE FROM stations WHERE id = ANY(%s)", (merge_ids,))
+        # 4. 将重复电台设置为无效（保留记录但从前端隐藏，便于追溯）
+        cur.execute("UPDATE stations SET is_active = FALSE WHERE id = ANY(%s)", (merge_ids,))
 
 
 def fix_breez_station(conn):
@@ -261,8 +261,9 @@ def dedup_batch(conn, duplicates, force=False, dry_run=False):
     
     for row in duplicates:
         name = row[0]
-        cnt = row[1]
-        ids_str = row[2]
+        countrycode = row[1]
+        cnt = row[2]
+        ids_str = row[3]
         ids = [int(x) for x in ids_str.split(',') if x.strip()]
         
         if len(ids) <= 1:
@@ -273,7 +274,7 @@ def dedup_batch(conn, duplicates, force=False, dry_run=False):
         
         # 选出最好的
         best = pick_best_station(conn, ids)
-        keep_id = best[0]
+        keep_id = best["id"]
         merge_ids = [i for i in ids if i != keep_id]
         
         if not merge_ids:
@@ -281,12 +282,12 @@ def dedup_batch(conn, duplicates, force=False, dry_run=False):
         
         if dry_run:
             kept_by = []
-            if best[15] and best[15] > 0:
-                kept_by.append(f"clickcount={best[15]}")
-            if best[7] and best[7].strip():
-                kept_by.append(f"country={best[7]}")
-            if best[9] and best[9].strip():
-                kept_by.append(f"language={best[9]}")
+            if best["clickcount"] and best["clickcount"] > 0:
+                kept_by.append(f"clickcount={best['clickcount']}")
+            if best["country"] and best["country"].strip():
+                kept_by.append(f"country={best['country']}")
+            if best["language"] and best["language"].strip():
+                kept_by.append(f"language={best['language']}")
             
             fav_info = ""
             if keep_id in favs:
@@ -296,14 +297,14 @@ def dedup_batch(conn, duplicates, force=False, dry_run=False):
                     fav_info += f" [id={did}收藏数:{favs[did]}]"
             
             keep_info = ", ".join(kept_by) if kept_by else "id最小"
-            logger.info(f"  [DRY-RUN] 保留 id={keep_id} ({keep_info}){fav_info}, 删除 ids={merge_ids}")
+            logger.info(f"  [DRY-RUN] 保留 id={keep_id} ({keep_info}){fav_info}, 置无效 ids={merge_ids}")
             total_removed += len(merge_ids)
             total_kept += 1
             continue
         
         if not force:
-            logger.info(f"  [{name}] 保留 id={keep_id}, 删除 ids={merge_ids}")
-            print(f"    保留: id={keep_id} ({best[2][:50] if best[2] else 'N/A'})")
+            logger.info(f"  [{name}] 保留 id={keep_id}, 置无效 ids={merge_ids}")
+            print(f"    保留: id={keep_id} ({best['name'][:50] if best['name'] else 'N/A'})")
             ans = input("    确认执行? [Y/n]: ").strip().lower()
             if ans not in ('', 'y', 'yes'):
                 logger.info("    跳过")
@@ -313,7 +314,7 @@ def dedup_batch(conn, duplicates, force=False, dry_run=False):
             update_station_data(conn, keep_id, merge_ids)
             total_removed += len(merge_ids)
             total_kept += 1
-            logger.info(f"  已清理 {name}: 保留 id={keep_id}, 删除 {len(merge_ids)} 条")
+            logger.info(f"  已清理 {name}: 保留 id={keep_id}, 置无效 {len(merge_ids)} 条")
         except Exception as e:
             logger.error(f"  处理 {name} 失败: {e}")
             conn.rollback()
@@ -354,17 +355,17 @@ def main():
         
         # 过滤最小重复次数
         if args.min_dupes > 2:
-            duplicates = [d for d in duplicates if d[1] >= args.min_dupes]
+            duplicates = [d for d in duplicates if d[2] >= args.min_dupes]
             logger.info(f"过滤后 ({args.min_dupes}+ 次重复): {len(duplicates)} 组")
         
         # 显示统计
-        total_dup_stations = sum(d[1] - 1 for d in duplicates)
+        total_dup_stations = sum(d[2] - 1 for d in duplicates)
         logger.info(f"总共可清理 {total_dup_stations} 条重复记录")
         
         # 显示 TOP 10
         logger.info("\n重复最多的 TOP 10:")
         for d in duplicates[:10]:
-            logger.info(f"  {d[0][:60]}: 重复 {d[1]} 次 (ids: {d[2][:60]})")
+            logger.info(f"  {d[0][:60]}: 重复 {d[2]} 次 (ids: {d[3][:60]})")
         
         if not args.force and not args.dry_run:
             ans = input(f"\n将清理 {total_dup_stations} 条记录，确认执行? [y/N]: ").strip().lower()

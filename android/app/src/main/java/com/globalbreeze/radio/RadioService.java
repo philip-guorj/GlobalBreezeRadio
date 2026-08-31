@@ -38,6 +38,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.LoadControl;
+import androidx.media3.exoplayer.DefaultLoadControl;
 
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -92,6 +94,7 @@ public class RadioService extends Service {
     public static final String EXTRA_ORIGINAL_URL = "extra_original_url";
     public static final String EXTRA_RENDER_URL   = "extra_render_url";
     public static final String EXTRA_STATION_ID   = "extra_station_id";
+    public static final String EXTRA_STATION_DELAY = "extra_station_delay";
     public static final String EXTRA_AUTH_TOKEN   = "extra_auth_token";
     public static final String EXTRA_MIME_TYPE    = "extra_mime_type";
     public static final String EXTRA_ICON_URL     = "extra_icon_url";
@@ -130,6 +133,49 @@ public class RadioService extends Service {
 
     // 播放代数计数器（每次 startPlayback 递增，用于废弃旧重试回调）
     private volatile int playbackGeneration = 0;
+
+    // 当前播放器的缓冲档位（0:好, 1:中, 2:差, -1:未定义）
+    // 用于档位对比：档位不变则复用 ExoPlayer，档位变化则强制重建
+    private int currentBufferLevel = -1;
+
+    // ====== 缓冲档位常量（与 Web 端策略一致） ======
+    // 0: 好 (delay<=300ms)  min=30s max=60s 起播=2.5s 重缓冲=5s 读取超时=30s
+    // 1: 中 (300<delay<=800) min=60s max=120s 起播=3s 重缓冲=8s 读取超时=35s
+    // 2: 差 (delay>800)     min=90s max=180s 起播=3s 重缓冲=10s 读取超时=45s
+    private static final int[][] BUFFER_LEVEL_PARAMS = {
+            {30_000, 60_000, 2_500, 5_000},    // level 0
+            {60_000, 120_000, 3_000, 8_000},   // level 1
+            {90_000, 180_000, 3_000, 10_000}   // level 2
+    };
+    private static final int[] BUFFER_LEVEL_READ_TIMEOUT = {30_000, 35_000, 45_000};
+
+    /**
+     * 根据延迟计算缓冲档位
+     * 0: 好 (<=300ms)
+     * 1: 中 (300-800ms)
+     * 2: 差 (>800ms)
+     */
+    private int calculateBufferLevel(int delayMs) {
+        if (delayMs <= 0) return 0; // 默认好
+        if (delayMs <= 300) return 0;
+        if (delayMs <= 800) return 1;
+        return 2;
+    }
+
+    /**
+     * 根据缓冲档位构建 DefaultLoadControl
+     * LoadControl 只能在 ExoPlayer 构建时固定，不能热切换，
+     * 因此档位变化时必须重建播放器（见 play() 的档位对比逻辑）。
+     */
+    private LoadControl buildLoadControl(int level) {
+        int idx = Math.max(0, Math.min(level, 2));
+        int[] p = BUFFER_LEVEL_PARAMS[idx];
+        return new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(p[0], p[1], p[2], p[3])
+                .setTargetBufferBytes(DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build();
+    }
 
     // ====== 多 URL 容灾链 ======
     private String fallbackOriginalUrl = null;   // 原始电台直连 URL
@@ -388,6 +434,7 @@ public class RadioService extends Service {
                 String icon = intent.getStringExtra(EXTRA_STATION_ICON);
                 String stationId = intent.getStringExtra(EXTRA_STATION_ID);
                 String token = intent.getStringExtra(EXTRA_AUTH_TOKEN);
+                int delayMs = intent.getIntExtra(EXTRA_STATION_DELAY, -1);
                 // 容灾 URL
                 fallbackOriginalUrl = intent.getStringExtra(EXTRA_ORIGINAL_URL);
                 fallbackRenderUrl = intent.getStringExtra(EXTRA_RENDER_URL);
@@ -404,7 +451,7 @@ public class RadioService extends Service {
                     playStartTime = System.currentTimeMillis();
                     logToFile("📊 新收听会话: " + stationId);
                 }
-                play(url, name, icon);
+                play(url, name, icon, delayMs);
                 // 读取 MIME type（跳过 ExoPlayer 流探测）
                 currentMimeType = intent.getStringExtra(EXTRA_MIME_TYPE);
                 if (currentMimeType == null) currentMimeType = "";
@@ -615,9 +662,14 @@ public class RadioService extends Service {
     }
 
     // ====== 播放控制 ======
-    public void play(String url, String stationName, String iconUrl) {
+    public void play(String url, String stationName, String iconUrl, int delayMs) {
         Log.d(TAG, "▶️ 播放: " + (stationName != null ? stationName : "未知") + " | " + url);
         logToFile("▶️ 播放: " + (stationName != null ? stationName : "未知"));
+
+        // 1. 计算本次播放的缓冲档位
+        int newLevel = calculateBufferLevel(delayMs);
+        Log.d(TAG, "📊 缓冲档位判定: delay=" + delayMs + "ms -> level=" + newLevel);
+        logToFile("📊 缓冲档位判定: delay=" + delayMs + "ms -> level=" + newLevel);
 
         // 每次新播放（无论切台还是首次）都重置容灾链
         // 避免前一次播放失败后 fallbackUrlIndex 卡在 1/2 导致后续播放跳过主 URL
@@ -639,9 +691,10 @@ public class RadioService extends Service {
         }
         this.playbackRetryCount = 0;
 
-        // 切台时有旧播放器 → 尝试复用（避免销毁重建，减少 1-3s 启动延迟）
-        // 首次播放或上次播放出错 → 走正常销毁重建路径
-        if (player != null && !lastPlaybackHadError) {
+        // 2. 档位对比与播放器复用/重建判断
+        // 档位相同 → 继续走 reusePlayer() 复用（保留 1-3s 快切优势）
+        // 档位变化（如从高速网络切到弱网电台）→ 强制走重建路径，按新档位构建 LoadControl
+        if (player != null && !lastPlaybackHadError && newLevel == currentBufferLevel) {
             if (reusePlayer(url)) {
                 // 复用成功：立即用新电台信息刷新通知栏（标题/副标题/图标）
                 notificationManager.notify(NOTIFICATION_ID, buildNotification());
@@ -651,8 +704,14 @@ public class RadioService extends Service {
             Log.w(TAG, "⚠️ ExoPlayer 复用失败，降级重建");
             logToFile("⚠️ ExoPlayer 复用失败，降级重建");
             stopPlayer();
-        } else if (player != null) {
-            stopPlayer();
+        } else {
+            if (player != null) {
+                if (newLevel != currentBufferLevel) {
+                    Log.d(TAG, "🔄 缓冲档位变化 (" + currentBufferLevel + " -> " + newLevel + ")，强制重建播放器");
+                    logToFile("🔄 缓冲档位变化 (" + currentBufferLevel + " -> " + newLevel + ")，强制重建播放器");
+                }
+                stopPlayer();
+            }
         }
 
         // 获取 WakeLock（防止休眠时播放停止）
@@ -664,17 +723,17 @@ public class RadioService extends Service {
 
         logToFile("🎯 准备播放 URL: " + (url != null ? url.substring(0, Math.min(url.length(), 150)) : "null"));
 
-        startPlayback(url);
+        startPlayback(url, newLevel);
     }
 
-    private void startPlayback(String finalUrl) {
+    private void startPlayback(String finalUrl, int bufferLevel) {
         // 递增代数计数器，废弃旧的重试回调
         playbackGeneration++;
         final int currentGen = playbackGeneration;
 
         String urlDisplay = (finalUrl != null ? finalUrl.substring(0, Math.min(finalUrl.length(), 150)) : "null");
-        Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/2] URL=" + urlDisplay);
-        logToFile("🎯 startPlayback [" + fallbackUrlIndex + "/2]: " + urlDisplay);
+        Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/2] URL=" + urlDisplay + " 档位=" + bufferLevel);
+        logToFile("🎯 startPlayback [" + fallbackUrlIndex + "/2]: " + urlDisplay + " 档位=" + bufferLevel);
 
         // 释放旧播放器（容灾降级时 player 可能未释放）
         if (player != null) {
@@ -693,9 +752,9 @@ public class RadioService extends Service {
                     new DefaultHttpDataSource.Factory();
             finalDataSourceFactory
                     .setUserAgent("GlobalBreezeRadio/2.0 (Linux; Android) ExoPlayer");
-            // 连接超时 15s，读取超时 30s（应对慢速电台流）
+            // 连接超时 15s，读取超时按档位动态设置（好=30s, 中=35s, 差=45s）
             finalDataSourceFactory.setConnectTimeoutMs(15000);
-            finalDataSourceFactory.setReadTimeoutMs(30000);
+            finalDataSourceFactory.setReadTimeoutMs(BUFFER_LEVEL_READ_TIMEOUT[Math.max(0, Math.min(bufferLevel, 2))]);
 
             DefaultMediaSourceFactory mediaSourceFactory =
                     new DefaultMediaSourceFactory(finalDataSourceFactory);
@@ -730,7 +789,15 @@ public class RadioService extends Service {
 
             player = new ExoPlayer.Builder(this, renderersFactory)
                     .setMediaSourceFactory(mediaSourceFactory)
+                    .setLoadControl(buildLoadControl(bufferLevel))
                     .build();
+            // 记录本次播放器的档位，供下次切台档位对比使用
+            currentBufferLevel = bufferLevel;
+            Log.d(TAG, "📦 LoadControl 已按档位 " + bufferLevel
+                    + " 构建 (min=" + BUFFER_LEVEL_PARAMS[bufferLevel][0]
+                    + " max=" + BUFFER_LEVEL_PARAMS[bufferLevel][1]
+                    + " 起播=" + BUFFER_LEVEL_PARAMS[bufferLevel][2]
+                    + " 重缓冲=" + BUFFER_LEVEL_PARAMS[bufferLevel][3] + ")");
 
             // 显式设置音频属性：媒体用途 + 音乐内容类型 + 自动音频焦点管理
             // 确保音频输出到正确的媒体通道（扬声器/耳机），不路由到听筒
@@ -833,7 +900,7 @@ public class RadioService extends Service {
                             if (nextUrl != null) {
                                 Log.w(TAG, "🔄 降级到容灾URL: " + nextUrl);
                                 logToFile("🔄 降级到容灾URL[" + fallbackUrlIndex + "]: " + (nextUrl != null ? nextUrl.substring(0, Math.min(nextUrl.length(), 120)) : "null"));
-                                startPlayback(nextUrl);
+                                startPlayback(nextUrl, bufferLevel);
                             } else {
                                 Log.e(TAG, "❌ 所有播放尝试均失败，无可用容灾URL");
                                 logToFile("❌ 所有播放尝试均失败，无可用容灾URL");

@@ -83,7 +83,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
-from ai_service import ai_service, _robust_json_loads, _with_hard_timeout
+from ai_service import ai_service, _robust_json_loads, _with_hard_timeout, _strip_describe_noise, _clean_subtitle
 
 # Geo 语言推荐
 from country_lang_map import recommend_language
@@ -1671,6 +1671,124 @@ def list_stations(
         conn.close()
 
 
+@app.get("/api/v1/stations/similar")
+def similar_stations(
+    station_uuid: Optional[str] = Query(None, description="当前播放电台 UUID"),
+    limit: int = Query(12, ge=1, le=30, description="返回条数"),
+):
+    """根据当前电台的标签/语言/国家，从数据库搜索相似电台（供播放页推荐）"""
+    if not station_uuid:
+        raise HTTPException(400, "station_uuid 是必填参数")
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT station_uuid, tags, tags_enriched, language, languagecodes, country, countrycode "
+                "FROM stations WHERE (station_uuid::text=%s OR id::text=%s) AND is_active=true",
+                (station_uuid, station_uuid),
+            )
+            me = cur.fetchone()
+
+        if not me:
+            return {"total": 0, "limit": limit, "count": 0, "data": []}
+
+        # 解析当前电台特征
+        tags_raw = me["tags_enriched"] or me["tags"] or ""
+        my_tags = [t.strip().lower() for t in tags_raw.split(",") if t.strip()]
+
+        lang_raw = me["language"] or ""
+        my_langs = [l.strip().lower() for l in lang_raw.split(",") if l.strip()]
+        langcodes_raw = me["languagecodes"] or ""
+        my_langcodes = [c.strip().lower() for c in langcodes_raw.split(",") if c.strip()]
+
+        country = (me["country"] or "").strip().lower()
+        countrycode = (me["countrycode"] or "").strip().lower()
+
+        if not (my_tags or my_langs or my_langcodes or countrycode or country):
+            return {"total": 0, "limit": limit, "count": 0, "data": []}
+
+        # 标签交集数量（tags_enriched 优先，兼容无该字段的旧数据）
+        tag_hits_expr = """COALESCE((
+            SELECT count(*) FROM unnest(
+                string_to_array(COALESCE(NULLIF(s.tags_enriched,''), s.tags), ',')
+            ) AS t(tag)
+            WHERE lower(btrim(t.tag)) = ANY(%s)
+        ), 0)"""
+
+        # 语言/国家匹配（ILIKE ANY 传模式列表）
+        lang_patterns = [f"%{l}%" for l in my_langs]
+        code_patterns = [f"%{c}%" for c in my_langcodes]
+        cc_patterns = [f"%{countrycode}%"] if countrycode else []  # 基于当前电台 countrycode
+        country_patterns = [f"%{country}%"] if country else []
+
+        match_cond = (
+            f"{tag_hits_expr} > 0"
+            f" OR lower(s.language) ILIKE ANY(%s)"
+            f" OR lower(COALESCE(s.languagecodes,'')) ILIKE ANY(%s)"
+            f" OR lower(s.countrycode) ILIKE ANY(%s)"
+            f" OR lower(s.country) ILIKE ANY(%s)"
+        )
+
+        score_expr = (
+            f"{tag_hits_expr} * 3"
+            f" + CASE WHEN lower(s.language) ILIKE ANY(%s) THEN 2 ELSE 0 END"
+            f" + CASE WHEN lower(COALESCE(s.languagecodes,'')) ILIKE ANY(%s) THEN 2 ELSE 0 END"
+            f" + CASE WHEN lower(s.countrycode) ILIKE ANY(%s) THEN 1 ELSE 0 END"
+            f" + CASE WHEN lower(s.country) ILIKE ANY(%s) THEN 1 ELSE 0 END"
+        )
+
+        # 注意：score_expr 出现在 SELECT 子句（WHERE 之前），
+        # 参数占位符顺序必须按 SQL 中出现顺序排列：先 score 的 5 个，再 station_uuid，再 WHERE 的 5 个，最后 limit
+        score_params = [
+            my_tags,       # tag_hits (score)
+            lang_patterns, # language (score)
+            code_patterns, # languagecodes (score)
+            cc_patterns,   # countrycode (score)
+            country_patterns,  # country (score)
+        ]
+        where_params = [
+            my_tags,       # tag_hits (WHERE)
+            lang_patterns, # language (WHERE)
+            code_patterns, # languagecodes (WHERE)
+            cc_patterns,   # countrycode (WHERE)
+            country_patterns,  # country (WHERE)
+        ]
+
+        query_sql = f"""
+            SELECT s.id, s.station_uuid, s.name, s.url, s.url_resolved,
+                   s.homepage, s.favicon, s.country, s.countrycode, s.state,
+                   s.language, s.languagecodes, s.tags, s.codec, s.bitrate,
+                   s.hls, s.votes, s.delay_ms, s.clickcount, s.clicktrend,
+                   s.stream_type, s.lastcheckok, s.lastchecktime,
+                   s.loudness_db, s.loudness_measured_at, s.gain_db,
+                   s.geo_lat, s.geo_long, s.created_at, s.updated_at,
+                   {score_expr} AS sim_score
+            FROM stations s
+            WHERE s.is_active = true AND s.station_uuid <> %s
+              AND ({match_cond})
+            ORDER BY sim_score DESC, s.clickcount DESC
+            LIMIT %s
+        """
+        # 排除当前电台用真实 station_uuid（me 可能通过数字 id 匹配到），避免 uuid 类型转换错误
+        params_sql = score_params + [me["station_uuid"]] + where_params + [limit]
+
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(query_sql, params_sql)
+            rows = cur.fetchall()
+
+        data = [dict(r) for r in rows]
+        for d in data:
+            d.pop("sim_score", None)
+
+        return {"total": len(data), "limit": limit, "count": len(data), "data": data}
+    except Exception as e:
+        logger.warning("[stations/similar] 查询失败: %s", e)
+        return {"total": 0, "limit": limit, "count": 0, "data": [], "error": str(e)}
+    finally:
+        conn.close()
+
+
 # ============================================================
 # 探索页 API — 国家列表、省份列表、筛选搜索
 # ============================================================
@@ -1716,16 +1834,98 @@ def list_states(country: str = Query(..., description="国家代码，如 CN, US
 _CAT_PATTERNS = [
     ("news", ["news", "talk", "information", "current"]),
     ("talk", ["talk", "discussion", "interview"]),
-    ("music_all", ["music", "pop", "rock", "jazz", "classical", "classic", "oldies", "electronic", "ambient", "country", "folk", "blues", "soul", "hip hop", "rap", "rnb"]),
+    ("music_all", ["music", "pop", "rock", "jazz", "classical", "classic", "oldies", "electronic", "ambient", "country", "folk", "blues", "soul", "hip hop", "rap", "rnb", "dance", "house", "techno", "trance", "reggae", "metal", "punk", "latin", "reggaeton", "salsa", "merengue", "bachata", "cumbia", "tropical", "banda", "norteño", "ranchera", "mariachi", "grupera", "regional mexican", "ballads", "romantic", "hits", "top 40", "christmas", "instrumental", "piano", "opera", "world", "indie", "alternative"]),
+    # 音乐细分小类（用于分类页音乐组磁贴，点击量第一、延迟低第二）
+    ("rock", ["rock", "hard rock", "metal", "punk", "alternative", "indie"]),
+    ("classical", ["classical", "opera", "orchestra", "symphony", "baroque", "piano"]),
+    ("pop", ["pop", "top 40", "hits", "dance", "charts"]),
+    ("blues", ["blues", "soul", "rnb", "funk"]),
+    ("oldies", ["oldies", "classic hits", "retro", "golden oldies", "vintage", "nostalgia", "60s", "70s", "80s"]),
+    ("instrumental", ["instrumental", "elevator", "muzak", "lounge"]),
+    ("jazz", ["jazz", "swing", "bebop", "smooth jazz", "fusion"]),
+    ("relax", ["relax", "relaxing", "chill", "chillout", "ambient", "meditation", "new age", "calm", "easy listening", "nature"]),
+    ("sleep", ["sleep", "sleeping", "hypnosis", "lullaby", "white noise", "dream", "night"]),
     ("economy", ["economy", "business", "finance"]),
     ("technology", ["technology", "tech", "science"]),
     ("culture", ["culture", "cultural", "arts"]),
     ("sports", ["sports", "sport"]),
+    ("workout", ["workout", "fitness", "exercise", "gym", "running"]),
     ("entertainment", ["entertainment", "variety", "comedy"]),
     ("religious", ["religious", "religion", "christian", "gospel"]),
+    ("kids", ["kids", "children", "child", "kid", "childrens", "kinder", "lullaby"]),
     ("general", ["general", "mixed"]),
 ]
 _CAT_MAP = {c[0]: c[1] for c in _CAT_PATTERNS}
+
+# ===== 国家代码 → 大洲 映射 =====
+_COUNTRY_CONTINENT = {
+    # 亚洲 Asia
+    "AF": "asia", "AM": "asia", "AZ": "asia", "BH": "asia", "BD": "asia",
+    "BT": "asia", "BN": "asia", "KH": "asia", "CN": "asia", "CY": "asia",
+    "GE": "asia", "IN": "asia", "ID": "asia", "IR": "asia", "IQ": "asia",
+    "IL": "asia", "JP": "asia", "JO": "asia", "KZ": "asia", "KW": "asia",
+    "KG": "asia", "LA": "asia", "LB": "asia", "MY": "asia", "MV": "asia",
+    "MN": "asia", "MM": "asia", "NP": "asia", "KP": "asia", "OM": "asia",
+    "PK": "asia", "PS": "asia", "PH": "asia", "QA": "asia", "SA": "asia",
+    "SG": "asia", "KR": "asia", "LK": "asia", "SY": "asia", "TW": "asia",
+    "TJ": "asia", "TH": "asia", "TL": "asia", "TR": "asia", "TM": "asia",
+    "AE": "asia", "UZ": "asia", "VN": "asia", "YE": "asia",
+    # 欧洲 Europe
+    "AL": "europe", "AD": "europe", "AT": "europe", "BY": "europe",
+    "BE": "europe", "BA": "europe", "BG": "europe", "HR": "europe",
+    "CZ": "europe", "DK": "europe", "EE": "europe", "FI": "europe",
+    "FR": "europe", "DE": "europe", "GR": "europe", "HU": "europe",
+    "IS": "europe", "IE": "europe", "IT": "europe", "LV": "europe",
+    "LI": "europe", "LT": "europe", "LU": "europe", "MT": "europe",
+    "MD": "europe", "MC": "europe", "ME": "europe", "NL": "europe",
+    "MK": "europe", "NO": "europe", "PL": "europe", "PT": "europe",
+    "RO": "europe", "RU": "europe", "SM": "europe", "RS": "europe",
+    "SK": "europe", "SI": "europe", "ES": "europe", "SE": "europe",
+    "CH": "europe", "UA": "europe", "GB": "europe", "VA": "europe", "XK": "europe",
+    # 非洲 Africa
+    "DZ": "africa", "AO": "africa", "BJ": "africa", "BW": "africa",
+    "BF": "africa", "BI": "africa", "CV": "africa", "CM": "africa",
+    "CF": "africa", "TD": "africa", "KM": "africa", "CG": "africa",
+    "CD": "africa", "CI": "africa", "DJ": "africa", "EG": "africa",
+    "GQ": "africa", "ER": "africa", "SZ": "africa", "ET": "africa",
+    "GA": "africa", "GM": "africa", "GH": "africa", "GN": "africa",
+    "GW": "africa", "KE": "africa", "LS": "africa", "LR": "africa",
+    "LY": "africa", "MG": "africa", "MW": "africa", "ML": "africa",
+    "MR": "africa", "MU": "africa", "MA": "africa", "MZ": "africa",
+    "NA": "africa", "NE": "africa", "NG": "africa", "RW": "africa",
+    "ST": "africa", "SN": "africa", "SC": "africa", "SL": "africa",
+    "SO": "africa", "ZA": "africa", "SS": "africa", "SD": "africa",
+    "TZ": "africa", "TG": "africa", "TN": "africa", "UG": "africa",
+    "EH": "africa", "ZM": "africa", "ZW": "africa",
+    # 北美洲 North America
+    "AG": "north_america", "BS": "north_america", "BB": "north_america",
+    "BZ": "north_america", "CA": "north_america", "CR": "north_america",
+    "CU": "north_america", "DM": "north_america", "DO": "north_america",
+    "SV": "north_america", "GD": "north_america", "GT": "north_america",
+    "HT": "north_america", "HN": "north_america", "JM": "north_america",
+    "MX": "north_america", "NI": "north_america", "PA": "north_america",
+    "KN": "north_america", "LC": "north_america", "VC": "north_america",
+    "TT": "north_america", "US": "north_america", "GL": "north_america",
+    "BM": "north_america", "KY": "north_america", "AW": "north_america",
+    "CW": "north_america", "SX": "north_america", "PR": "north_america",
+    "VI": "north_america", "PM": "north_america",
+    # 南美洲 South America
+    "AR": "south_america", "BO": "south_america", "BR": "south_america",
+    "CL": "south_america", "CO": "south_america", "EC": "south_america",
+    "GY": "south_america", "PY": "south_america", "PE": "south_america",
+    "SR": "south_america", "UY": "south_america", "VE": "south_america",
+    # 大洋洲 Oceania
+    "AU": "oceania", "FJ": "oceania", "KI": "oceania", "MH": "oceania",
+    "FM": "oceania", "NR": "oceania", "NZ": "oceania", "PW": "oceania",
+    "PG": "oceania", "WS": "oceania", "SB": "oceania", "TO": "oceania",
+    "TV": "oceania", "VU": "oceania", "NC": "oceania", "PF": "oceania",
+    "GU": "oceania", "AS": "oceania", "MP": "oceania", "CK": "oceania",
+}
+# 大洲 → 国家代码列表（支持前端直接按大洲筛选）
+_CONTINENT_COUNTRIES = {}
+for _cc, _cont in _COUNTRY_CONTINENT.items():
+    _CONTINENT_COUNTRIES.setdefault(_cont, []).append(_cc)
+
 
 @app.get("/api/v1/explore")
 def explore_stations(
@@ -1733,14 +1933,22 @@ def explore_stations(
     state: Optional[str] = Query(None, description="州/省"),
     category: Optional[str] = Query(None, description="分类: news/music/other/unknown"),
     language: Optional[str] = Query(None, description="语种: chinese/english/japanese/korean/french/german/spanish/portuguese/italian/russian/arabic"),
+    continent: Optional[str] = Query(None, description="大洲: asia/europe/africa/north_america/south_america/oceania"),
     keyword: Optional[str] = Query(None, description="关键词"),
+    sort: Optional[str] = Query("hot", description="排序: hot=点击量 / quality=点击量高+延迟低"),
     limit: int = Query(30, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
-    """探索页筛选搜索 — 支持分类+地区+语种+关键词 组合查询"""
+    """探索页筛选搜索 — 支持分类+大洲+地区+语种+关键词 组合查询"""
     conditions = ["is_active = true"]
     params = []
 
+    if continent:
+        ccountries = _CONTINENT_COUNTRIES.get(continent.lower())
+        if ccountries:
+            placeholders = ",".join(["%s"] * len(ccountries))
+            conditions.append(f"countrycode IN ({placeholders})")
+            params.extend(ccountries)
     if country:
         conditions.append("countrycode = %s")
         params.append(country.upper())
@@ -1748,7 +1956,7 @@ def explore_stations(
         conditions.append("state ILIKE %s")
         params.append(f"%{state}%")
     if keyword:
-        conditions.append("(name ILIKE %s OR COALESCE(tags,'') ILIKE %s)")
+        conditions.append("(name ILIKE %s OR COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s)")
         k = f"%{keyword}%"
         params.extend([k, k])
 
@@ -1765,6 +1973,9 @@ def explore_stations(
         "italian": "it",
         "russian": "ru",
         "arabic": "ar",
+        "persian": "fa",
+        "vietnamese": "vi",
+        "thai": "th",
     }
     if language:
         lc = _LANG_CODE_MAP.get(language.lower())
@@ -1782,11 +1993,11 @@ def explore_stations(
         if patterns:
             or_clauses = []
             for pat in patterns:
-                or_clauses.append("COALESCE(tags,'') ILIKE %s")
+                or_clauses.append("COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s")
                 params.append(f"%{pat}%")
             conditions.append(f"({' OR '.join(or_clauses)})")
         else:
-            conditions.append("COALESCE(tags,'') ILIKE %s")
+            conditions.append("COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s")
             params.append(f"%{category}%")
 
     where = "WHERE " + " AND ".join(conditions)
@@ -1798,13 +2009,23 @@ def explore_stations(
             cur.execute(f"SELECT count(*) as total FROM stations {where}", p)
             total = cur.fetchone()["total"]
 
+            # 排序：quality=点击量高+延迟低（点击量为第一顺序，延迟低为第二顺序）
+            if sort == "quality":
+                order_clause = """
+                    ORDER BY clickcount DESC NULLS LAST,
+                             CASE WHEN delay_ms > 0 THEN delay_ms ELSE 1e9 END ASC
+                """
+            else:
+                order_clause = "ORDER BY clickcount DESC NULLS LAST"
+
             cur.execute(f"""
                 SELECT id, station_uuid, name, url, url_resolved, favicon,
                        country, countrycode, state, language, languagecodes,
                        tags, codec, bitrate, delay_ms, clickcount,
-                       lastcheckok, lastchecktime
+                       lastcheckok, lastchecktime,
+                       audio_speech_rate, audio_type
                 FROM stations {where}
-                ORDER BY clickcount DESC NULLS LAST
+                {order_clause}
                 LIMIT %s OFFSET %s
             """, (params or []) + [limit, offset])
             rows = cur.fetchall()
@@ -1823,23 +2044,59 @@ def explore_stations(
 @app.get("/api/v1/stations/top")
 def top_stations(
     country: Optional[str] = Query(None),
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(50, ge=1, le=100),
 ):
+    """全球热播 TOP：按近 7 天播放时长排序（原 generate_stations_top.py 逻辑，改为动态查询）"""
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            sql = """
+                SELECT s.id,
+                       s.name, s.url, s.url_resolved, s.favicon,
+                       s.country, s.countrycode, s.state,
+                       s.language, s.languagecodes,
+                       s.tags, s.codec, s.bitrate,
+                       s.delay_ms, s.lastcheckok, s.lastchecktime,
+                       s.clickcount,
+                       COALESCE(SUM(d.duration), 0) AS total_duration,
+                       COUNT(*) AS play_count
+                FROM (
+                    SELECT station_id, duration FROM listening_anon_log
+                    WHERE played_at > NOW() - INTERVAL '7 days'
+                    UNION ALL
+                    SELECT station_id, duration FROM user_history
+                    WHERE played_at > NOW() - INTERVAL '7 days'
+                ) d
+                JOIN stations s ON d.station_id = s.id
+                WHERE s.is_active = true
+            """
+            params = []
             if country:
-                cur.execute(
-                    "SELECT * FROM stations WHERE countrycode = %s ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC LIMIT %s",
-                    (country.upper(), limit),
-                )
-            else:
-                cur.execute(
-                    "SELECT * FROM stations ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC LIMIT %s",
-                    (limit,),
-                )
+                sql += " AND s.countrycode = %s"
+                params.append(country.upper())
+            sql += """
+                GROUP BY s.id, s.name, s.url, s.url_resolved, s.favicon,
+                         s.country, s.countrycode, s.state,
+                         s.language, s.languagecodes,
+                         s.tags, s.codec, s.bitrate,
+                         s.delay_ms, s.lastcheckok, s.lastchecktime,
+                         s.clickcount
+                ORDER BY total_duration DESC
+                LIMIT %s
+            """
+            params.append(limit)
+            cur.execute(sql, params)
             rows = cur.fetchall()
-        return {"count": len(rows), "data": [dict(r) for r in rows]}
+        stations = []
+        for r in rows:
+            d = dict(r)
+            d['id'] = str(d['id']) if d.get('id') else None
+            d['total_duration'] = d['total_duration'] or 0
+            d['play_count'] = d['play_count'] or 0
+            if isinstance(d.get('lastchecktime'), datetime):
+                d['lastchecktime'] = d['lastchecktime'].isoformat()
+            stations.append(d)
+        return {"count": len(stations), "data": stations}
     finally:
         conn.close()
 
@@ -1941,6 +2198,16 @@ def stats():
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT count(*) as total_stations FROM stations")
             total = cur.fetchone()["total_stations"]
+            cur.execute("SELECT count(*) as active_stations FROM stations WHERE is_active = true")
+            active = cur.fetchone()["active_stations"]
+            cur.execute("SELECT count(*) as new_today FROM stations WHERE is_active = true AND created_at >= CURRENT_DATE")
+            new_today = cur.fetchone()["new_today"]
+            cur.execute("SELECT count(*) as connectivity_tested FROM stations WHERE lastchecktime IS NOT NULL")
+            connectivity_tested = cur.fetchone()["connectivity_tested"]
+            cur.execute("SELECT count(*) as loudness_tested FROM stations WHERE loudness_measured_at IS NOT NULL")
+            loudness_tested = cur.fetchone()["loudness_tested"]
+            cur.execute("SELECT count(*) as content_analyzed FROM stations WHERE audio_analyzed_at IS NOT NULL")
+            content_analyzed = cur.fetchone()["content_analyzed"]
             cur.execute("SELECT count(DISTINCT countrycode) as total_countries FROM stations")
             countries = cur.fetchone()["total_countries"]
             cur.execute("SELECT count(DISTINCT language) as total_languages FROM stations")
@@ -1953,12 +2220,32 @@ def stats():
                 ORDER BY cnt DESC LIMIT 10
             """)
             top_countries = [dict(r) for r in cur.fetchall()]
+            # 语速分位数（P40/P70）：基于全量语音类电台（speech/mixed 且有语速数据）
+            # 前端据此动态分档：<P40 慢速 / P40~P70 中速 / >P70 快速
+            cur.execute("""
+                SELECT
+                    ROUND(PERCENTILE_CONT(0.40) WITHIN GROUP (ORDER BY audio_speech_rate)::numeric, 1) AS p40,
+                    ROUND(PERCENTILE_CONT(0.70) WITHIN GROUP (ORDER BY audio_speech_rate)::numeric, 1) AS p70
+                FROM stations
+                WHERE audio_type IN ('speech', 'mixed')
+                  AND audio_speech_rate IS NOT NULL
+            """)
+            p = cur.fetchone()
+            speech_rate_p40 = float(p["p40"]) if p and p["p40"] is not None else None
+            speech_rate_p70 = float(p["p70"]) if p and p["p70"] is not None else None
         return {
             "total_stations": total,
+            "active_stations": active,
+            "new_today": new_today,
+            "connectivity_tested": connectivity_tested,
+            "loudness_tested": loudness_tested,
+            "content_analyzed": content_analyzed,
             "total_countries": countries,
             "total_languages": languages,
             "online_stations": online,
             "top_countries": top_countries,
+            "speech_rate_p40": speech_rate_p40,
+            "speech_rate_p70": speech_rate_p70,
             "ai_available": ai_service.available(),
             "ai_providers": ai_service.provider_names() if ai_service.available() else [],
         }
@@ -2278,20 +2565,21 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
 
         if cached_desc:
             # 使用缓存，直接返回（兼容变体分隔符：---sep--- / ——sep--- / --sep-- 等）
+            # 历史缓存可能带"然后简介："等废话前缀，统一剥离后再返回
             parts = re.split(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", cached_desc, 1, flags=re.IGNORECASE)
             if len(parts) == 2:
                 return {
                     "station_uuid": station_uuid,
                     "name": station["name"],
-                    "description": parts[1].strip(),
-                    "subtitle": parts[0].strip(),
+                    "description": _strip_describe_noise(parts[1]),
+                    "subtitle": _clean_subtitle(parts[0]),
                     "source": "cached",
                 }
             else:
                 return {
                     "station_uuid": station_uuid,
                     "name": station["name"],
-                    "description": cached_desc.strip(),
+                    "description": _strip_describe_noise(cached_desc),
                     "subtitle": "",
                     "source": "cached",
                 }
@@ -2341,13 +2629,13 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
 
             if len(parts) == 2:
 
-                subtitle = parts[0].strip()
+                subtitle = _clean_subtitle(parts[0])
 
-                description = parts[1].strip()
+                description = _strip_describe_noise(parts[1])
 
             else:
 
-                description = raw.strip()
+                description = _strip_describe_noise(raw)
 
             # 保存到缓存表（按语言 JSON 存储，各语言独立互不覆盖）
             try:
@@ -3302,6 +3590,21 @@ def register_station(sub: StationSubmission):
             dup = cur.fetchone()
             if dup:
                 raise HTTPException(409, f"该电台已通过审核（提交编号: {dup[0]}）")
+
+            # 名称查重：同名且同国家（或均无国家）视为重复
+            if sub.countrycode:
+                cur.execute(
+                    "SELECT id, name FROM stations WHERE is_active = TRUE AND LOWER(name) = LOWER(%s) AND countrycode = %s LIMIT 1",
+                    (name, sub.countrycode),
+                )
+            else:
+                cur.execute(
+                    "SELECT id, name FROM stations WHERE is_active = TRUE AND LOWER(name) = LOWER(%s) AND (countrycode IS NULL OR countrycode = '') LIMIT 1",
+                    (name,),
+                )
+            existing_name = cur.fetchone()
+            if existing_name:
+                raise HTTPException(409, f"该名称电台已收录（ID: {existing_name[0]}, 名称: {existing_name[1]}）")
 
             # 3. URL 验证
             url_check = validate_station_url(url)

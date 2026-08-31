@@ -3,22 +3,70 @@
 构建 APK 完整流程：同步版本号 → cap sync → gradlew assembleRelease
 用法: python build_apk.py
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
 
+# Windows 控制台默认 GBK，强制 UTF-8 输出，避免日志含中文/特殊字符时 UnicodeEncodeError 崩溃
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).parent
 ANDROID_DIR = ROOT / "android"
 
+# 关键修复：CodeBuddy 通过 NODE_OPTIONS 注入 node-language-shim.cjs，
+# 它会劫持 Node 的 fs.rmdir → 转成 Windows 回收站(trash)操作，
+# 目标目录不存在时报 "系统找不到指定的文件"，导致 npx cap sync 必挂。
+# 因此运行 cap sync 前必须清空 NODE_OPTIONS。
+def _clean_env():
+    env = os.environ.copy()
+    for k in ("NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS"):
+        env.pop(k, None)
+    return env
 
-def run(cmd, cwd=None):
-    """执行命令并打印输出"""
-    print(f"\n>>> {cmd}")
-    r = subprocess.run(f"cmd /c {cmd}", shell=True, cwd=str(cwd or ROOT))
-    if r.returncode != 0:
-        print(f"[ERROR] 命令失败，退出码: {r.returncode}")
+
+import time
+
+LOG_DIR = ROOT / "tmp"
+LOG_DIR.mkdir(exist_ok=True)
+
+# 每步超时（秒）：sync_version 120s / cap sync 600s / gradle 900s
+STEP_TIMEOUTS = {
+    "sync_version": 120,
+    "cap_sync": 600,
+    "gradle": 900,
+}
+
+
+def run(cmd, cwd=None, step="", timeout=None):
+    """执行命令，实时打印输出，超时保护，输出落日志"""
+    timeout = timeout or STEP_TIMEOUTS.get(step, 600)
+    log_file = LOG_DIR / f"build_{step or 'cmd'}.log"
+    print(f"\n>>> {cmd}  (超时 {timeout}s, 日志: {log_file.name})", flush=True)
+    t0 = time.time()
+    # cap sync 必须绕过 CodeBuddy 的 NODE_OPTIONS shim（见 _clean_env 注释）
+    env = _clean_env() if step == "cap_sync" else None
+    try:
+        with open(log_file, "w", encoding="utf-8") as f:
+            r = subprocess.run(
+                f"cmd /c {cmd}", shell=True, cwd=str(cwd or ROOT), env=env,
+                stdout=f, stderr=subprocess.STDOUT, timeout=timeout,
+            )
+        dur = time.time() - t0
+        print(f"    完成 exit={r.returncode} 耗时={dur:.1f}s", flush=True)
+        # 打印日志尾部供快速查看
+        lines = log_file.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        for l in lines[-8:]:
+            print("    | " + l, flush=True)
+        if r.returncode != 0:
+            print(f"[ERROR] 命令失败，退出码: {r.returncode}，完整日志见 {log_file}")
+            sys.exit(1)
+        return r
+    except subprocess.TimeoutExpired:
+        print(f"[ERROR] 命令超时(>{timeout}s)，已终止！日志见 {log_file}")
         sys.exit(1)
-    return r
 
 
 def main():
@@ -28,16 +76,16 @@ def main():
 
     # 1. 同步版本号
     print("\n[1/3] 同步版本号...")
-    run(f'"{sys.executable}" scripts/sync_version.py')
+    run(f'"{sys.executable}" scripts/sync_version.py', step="sync_version")
 
     # 2. Capacitor 同步
     print("\n[2/3] Capacitor 同步...")
-    run("npx cap sync android")
+    run("npx cap sync android", step="cap_sync")
 
     # 3. Gradle 构建 Release APK...
     print("\n[3/3] Gradle 构建 Release APK...")
     gradle = "gradlew.bat" if sys.platform == "win32" else "./gradlew"
-    run(f"{gradle} assembleRelease", cwd=ANDROID_DIR)
+    run(f"{gradle} assembleRelease --console=plain", cwd=ANDROID_DIR, step="gradle")
 
     # 显示结果
     apk_dir = ANDROID_DIR / "app" / "build" / "outputs" / "apk" / "release"
@@ -58,7 +106,7 @@ def main():
 
     # 4. 构建 AAB
     print("\n[4/4] Gradle 构建 Release AAB...")
-    run(f"{gradle} bundleRelease", cwd=ANDROID_DIR)
+    run(f"{gradle} bundleRelease --console=plain", cwd=ANDROID_DIR, step="gradle")
 
     # 显示 AAB 结果
     aab_dir = ANDROID_DIR / "app" / "build" / "outputs" / "bundle" / "release"

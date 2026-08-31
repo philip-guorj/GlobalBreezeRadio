@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 46;
+const CACHE_VERSION = 56;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 
 // APP 外壳 — 预缓存核心资源：首次安装后二次打开即秒开/可离线启动
@@ -23,7 +23,6 @@ const PRECACHE_URLS = [
     '/manifest.json',
     '/styles.css',
     '/stations_data.js',
-    '/stations_top.js',
     '/proxy-config.js',
     '/stream-router.js',
     '/event-bus.js',
@@ -40,7 +39,6 @@ const PRECACHE_URLS = [
     '/station-search.js',
     '/station-favorites.js',
     '/cache-system.js',
-    '/ui-manager.js',
     '/settings.js',
     '/data-saver.js',
     '/user-auth.js',

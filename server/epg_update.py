@@ -43,7 +43,7 @@ QT_MAP_FILE = "/home/ubuntu/qtfm_station_map.json"  # 持久化的蜻蜓 FM ID �
 # ============================================================
 
 async def update_azuracast_epg(dry_run: bool = False):
-    """遍历所有已确认的 AzuraCast 实例，获取节目表（仅前500高点击量电台）"""
+    """并行遍历所有已确认的 AzuraCast 实例，获取节目表（仅前500高点击量电台）"""
     cache = _load_azuracast_cache()
     if not cache:
         logger.warning("无 AzuraCast 缓存文件，跳过")
@@ -56,17 +56,26 @@ async def update_azuracast_epg(dry_run: bool = False):
     top_uuids = _get_top_click_stations(conn, 500)
     logger.info(f"AzuraCast 缓存中有 {len(cache)} 个实例，目标电台 {len(top_uuids)} 个")
 
-    total_updated = 0
     host_list = list(cache.items())
 
     try:
-        for i, (host_port, info) in enumerate(host_list, 1):
+        # 第一步：并行获取所有实例的节目表
+        async def fetch_one(host_port, info):
             web_url = info.get("web_url", f"https://{host_port}")
-            logger.info(f"[{i}/{len(host_list)}] 处理 {host_port} ({web_url})")
-
             schedules = await fetch_azuracast_schedules(host_port, web_url)
+            return host_port, web_url, schedules
+
+        results = await asyncio.gather(*[fetch_one(hp, info) for hp, info in host_list], return_exceptions=True)
+
+        # 第二步：批量处理结果
+        total_updated = 0
+        for result in results:
+            if isinstance(result, Exception):
+                logger.error(f"获取失败: {result}")
+                continue
+
+            host_port, web_url, schedules = result
             if not schedules:
-                logger.info(f"  {host_port}: 无节目表")
                 continue
 
             # 在数据库中查找匹配的电台（复用连接，仅匹配前500）
@@ -87,11 +96,11 @@ async def update_azuracast_epg(dry_run: bool = False):
                         logger.info(f"  [OK] {sched['station_name']}: {len(programs)} 个节目")
                     else:
                         logger.warning(f"  [X] {sched['station_name']}: 写入失败")
+
+        logger.info(f"AzuraCast 更新完成: {total_updated} 个电台")
+        return total_updated
     finally:
         conn.close()
-
-    logger.info(f"AzuraCast 更新完成: {total_updated} 个电台")
-    return total_updated
 
 
 def _get_top_click_stations(conn, limit: int = 500) -> set[str]:
@@ -221,42 +230,6 @@ async def update_qingting_epg(dry_run: bool = False):
     for k, v in qt_map.items():
         _QT_STATION_MAP[k] = v
 
-    total_updated = 0
-
-    async def _fetch_and_update(s_list: list[dict], is_refresh: bool):
-        nonlocal total_updated
-        for s in s_list:
-            name = s["name"]
-            homepage = s.get("homepage", "") or ""
-            uuid = s["station_uuid"]
-            qid = _find_qtfm_id_cached(name, homepage)
-            if not qid:
-                continue
-
-            logger.info(f"  {'[刷新]' if is_refresh else '[新]'} {name} (channel {qid})")
-
-            qt_data = await fetch_qtfm_schedule(qid)
-            if not qt_data or not qt_data.get("weekly_schedule"):
-                logger.debug(f"    {name}: 无节目表")
-                continue
-
-            programs = _qtfm_weekly_to_programs(qt_data["weekly_schedule"])
-            if not programs:
-                continue
-
-            if dry_run:
-                logger.info(f"  [DRY] {name}: {len(programs)} 个节目/周")
-                total_updated += 1
-            else:
-                ok = _upsert_schedule(uuid, programs, "Asia/Shanghai",
-                                      "qingting_api", f"https://webapi.qtfm.cn/api/pc/radio/{qid}",
-                                      conn=conn)
-                if ok:
-                    total_updated += 1
-                    logger.info(f"  [OK] {name}: {len(programs)} 个节目/周")
-                else:
-                    logger.warning(f"  [X] {name}: 写入失败")
-
     conn = get_conn()
     try:
         # 阶段 1a: 新电台
@@ -289,9 +262,48 @@ async def update_qingting_epg(dry_run: bool = False):
             refresh_candidates = [dict(r) for r in cur.fetchall()]
         logger.info(f"需刷新候选中文电台: {len(refresh_candidates)} 个")
 
-        # 顺序处理（复用连接，避免频繁建连）
-        await _fetch_and_update(new_candidates, is_refresh=False)
-        await _fetch_and_update(refresh_candidates, is_refresh=True)
+        # 合并所有候选，并行处理
+        all_candidates = [
+            (s, False) for s in new_candidates
+        ] + [
+            (s, True) for s in refresh_candidates
+        ]
+
+        async def _process_one(item):
+            s, is_refresh = item
+            name = s["name"]
+            homepage = s.get("homepage", "") or ""
+            uuid = s["station_uuid"]
+            qid = _find_qtfm_id_cached(name, homepage)
+            if not qid:
+                return None
+
+            logger.info(f"  {'[刷新]' if is_refresh else '[新]'} {name} (channel {qid})")
+            qt_data = await fetch_qtfm_schedule(qid)
+            if not qt_data or not qt_data.get("weekly_schedule"):
+                return None
+
+            programs = _qtfm_weekly_to_programs(qt_data["weekly_schedule"])
+            if not programs:
+                return None
+
+            if dry_run:
+                logger.info(f"  [DRY] {name}: {len(programs)} 个节目/周")
+                return uuid
+            else:
+                ok = _upsert_schedule(uuid, programs, "Asia/Shanghai",
+                                      "qingting_api", f"https://webapi.qtfm.cn/api/pc/radio/{qid}",
+                                      conn=conn)
+                if ok:
+                    logger.info(f"  [OK] {name}: {len(programs)} 个节目/周")
+                    return uuid
+                else:
+                    logger.warning(f"  [X] {name}: 写入失败")
+                return None
+
+        # 并行获取所有电台的节目表
+        results = await asyncio.gather(*[_process_one(item) for item in all_candidates])
+        total_updated = sum(1 for r in results if r is not None)
     finally:
         conn.close()
 

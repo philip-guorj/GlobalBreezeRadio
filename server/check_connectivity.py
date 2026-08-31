@@ -60,7 +60,7 @@ def get_stations(limit=None, country=None, skip_checked=False):
             conditions.append("(lastchecktime IS NULL OR lastchecktime < NOW() - INTERVAL '24 hours')")
 
         where = "WHERE " + " AND ".join(conditions)
-        sql = f"SELECT id, station_uuid, url, url_resolved FROM stations {where} ORDER BY id"
+        sql = f"SELECT id, station_uuid, url, url_resolved FROM stations {where} ORDER BY id DESC"
         if limit:
             sql += f" LIMIT {limit}"
 
