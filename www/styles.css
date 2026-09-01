@@ -5461,12 +5461,33 @@
             margin-bottom: 26px;
         }
         .cat-tiles-group-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             font-size: 15px;
             font-weight: 600;
             margin: 0 2px 12px;
             padding-left: 10px;
             border-left: 4px solid var(--primary, #2563eb);
             color: var(--text-strong, #1f2937);
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .cat-tiles-group-title:active {
+            opacity: .7;
+        }
+        .cat-tiles-group-arrow {
+            font-size: 11px;
+            color: var(--text-weak, #6b7280);
+            transition: transform .2s ease;
+            margin-right: 4px;
+        }
+        .cat-tiles-group.collapsed .cat-tiles-group-arrow {
+            transform: rotate(-90deg);
+        }
+        .cat-tiles-group.collapsed .cat-tiles-grid {
+            display: none;
         }
         .cat-tiles-grid {
             display: grid;
