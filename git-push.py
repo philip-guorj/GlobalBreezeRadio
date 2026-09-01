@@ -8,6 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 PROXY = "http://127.0.0.1:1080"
+# 最新有效 GitHub PAT（Classic，含 repo 权限）
+GITHUB_TOKEN = "REVOKED_GHP"
 
 
 def run(cmd, capture=False):
@@ -62,9 +64,10 @@ def main():
     else:
         print(f"  [OK] 代理已配置: {r.stdout.strip()}")
 
-    # 4. git push
+    # 4. git push（使用 token 直接指定 remote URL）
     print("\n[4/4] git push origin master ...")
-    r = run("git push origin master")
+    remote_url = f"https://philip-guorj:{GITHUB_TOKEN}@github.com/philip-guorj/breezeradio.git"
+    r = run(f'git -c http.sslVerify=false push {remote_url} master')
     print(f"\n{'=' * 50}")
     print("[OK] 推送完成！")
     print(f"{'=' * 50}")
