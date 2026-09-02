@@ -40,11 +40,29 @@ CREATE INDEX IF NOT EXISTS idx_ufe_user_id ON user_feature_events (user_id) WHER
 
 COMMENT ON TABLE user_feature_events IS '用户功能事件记录';
 
+-- user_usage_sessions: 会话活跃心跳表（前端每 30s 上报一次）
+-- 驱动 admin 后台『当前在线』统计（近 3 分钟有心跳 = 在线）
+CREATE TABLE IF NOT EXISTS user_usage_sessions (
+    session_id      VARCHAR(64) PRIMARY KEY,
+    user_id         VARCHAR(64),
+    device_id       VARCHAR(128),
+    page_url        VARCHAR(500),
+    browser         VARCHAR(32),
+    first_seen_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_active_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_uus_active ON user_usage_sessions (last_active_at DESC);
+CREATE INDEX IF NOT EXISTS idx_uus_user ON user_usage_sessions (user_id) WHERE user_id IS NOT NULL;
+
+COMMENT ON TABLE user_usage_sessions IS '会话活跃心跳（近3分钟有心跳=在线）';
+
 -- 授予 br_admin 访问权限（表由 postgres 创建时可能需要）
 DO $$ BEGIN
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'br_admin') THEN
         GRANT ALL PRIVILEGES ON TABLE user_page_views TO br_admin;
         GRANT ALL PRIVILEGES ON TABLE user_feature_events TO br_admin;
+        GRANT ALL PRIVILEGES ON TABLE user_usage_sessions TO br_admin;
         GRANT ALL PRIVILEGES ON SEQUENCE user_page_views_id_seq TO br_admin;
         GRANT ALL PRIVILEGES ON SEQUENCE user_feature_events_id_seq TO br_admin;
     END IF;

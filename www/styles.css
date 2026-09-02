@@ -4581,12 +4581,13 @@
             background: var(--gray-200);
         }
         .category-card-icon {
+            display: block;
             width: 48px;
             height: 48px;
             border-radius: 10px;
             object-fit: cover;
             background: var(--gray-200);
-            margin-bottom: 8px;
+            margin: 0 auto 2px;
         }
         .category-card-name {
             font-size: 12px;
@@ -4647,27 +4648,38 @@
             background: var(--gray-200);
         }
         .station-card-icon {
+            display: block;
             width: 40px;
             height: 40px;
             border-radius: 8px;
             object-fit: cover;
             background: var(--gray-200);
-            margin-bottom: 4px;
+            margin: 0 auto 2px;
         }
         /* 时区 4 段条 */
         .tz-bar {
             display: flex;
-            gap: 2px;
+            gap: 1px;
             width: 100%;
-            max-width: 48px;
-            margin: 0 auto 3px;
-            padding: 0 1px;
+            max-width: 40px;
+            margin: 2px auto 0;
+            padding: 0;
         }
         .tz-seg {
             flex: 1;
             height: 2px;
-            border-radius: 1px;
+            border-radius: 0;
             transition: background 0.3s;
+        }
+        /* 所有卡片内的四段线统一短细样式（位于图标与名称之间） */
+        .recommend-card .tz-bar,
+        .category-card .tz-bar,
+        .spp-rec-item .tz-bar,
+        .search-result-item .tz-bar,
+        .station-card .tz-bar,
+        .station-item .tz-bar {
+            max-width: 40px;
+            margin: 1px auto 3px;
         }
         .station-card-name {
             font-size: 11px;
@@ -4760,12 +4772,13 @@
             background: var(--gray-200);
         }
         .recommend-card-icon {
+            display: block;
             width: 40px;
             height: 40px;
             border-radius: 8px;
             object-fit: cover;
             background: var(--gray-200);
-            margin-bottom: 6px;
+            margin: 0 auto 2px;
         }
         .recommend-card-name {
             font-size: 11px;

@@ -257,9 +257,11 @@
         // 语速徽章（复用 station-manager 的分位数动态阈值逻辑）
         var speechBadge = (typeof window._speechRateBadge === 'function') ? window._speechRateBadge(st) : '';
 
+        var tzBar = (typeof window._buildTimeSegmentBar === 'function') ? window._buildTimeSegmentBar(st) : '';
         return '<div class="category-card" data-url="' + url + '" data-station-id="' + sid
             + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
             + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + tzBar
             + '<div class="category-card-name">' + name + '</div>'
             + '<div class="category-card-meta"><span class="category-card-country">' + country + speechBadge + '<span class="category-card-dot ' + delayCls + '"></span></span>'
             + (tags ? tags : '')

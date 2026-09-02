@@ -13,6 +13,26 @@
     if (BR._playbackStartTime === undefined) BR._playbackStartTime = 0;
     if (BR._currentDisplayList === undefined) BR._currentDisplayList = [];
 
+    // ==================== 行为埋点：用户播放电台（P0）====================
+    // 每次成功开始播放新台上报一次 'play' 事件；同台 30 秒内去重（防自动恢复/重试重复计数）
+    var _lastPlaySid = '';
+    var _lastPlayTs = 0;
+    function trackPlay(station) {
+        if (!station) return;
+        try {
+            var sid = station.station_uuid || station.stationuuid || station.id || station.uuid || '';
+            if (!sid) return;
+            var now = Date.now();
+            if (sid === _lastPlaySid && now - _lastPlayTs < 30000) return;
+            _lastPlaySid = sid;
+            _lastPlayTs = now;
+            var meta = { name: String(station.name || '').substring(0, 100) };
+            if (window.trackBehavior && window.trackBehavior.event) {
+                window.trackBehavior.event('play', sid, meta);
+            }
+        } catch (e) {}
+    }
+
 
     // ==================== 自动上报收听时长 ====================
     function autoReportDuration() {
@@ -357,6 +377,10 @@
         // 保存当前电台供迷你条显示
         BR._sppState.station = station;
         BR._sppState.index = index;
+        // 电台详情页已打开时，同步刷新页面内容和相似推荐
+        if (BR._sppState.opened && typeof window._refreshStationPlayerPage === 'function') {
+            window._refreshStationPlayerPage(station);
+        }
         // 切换电台前，先结束旧收听会话，再彻底停止上一个播放
         finalizeListenSession();  // 结束上一个电台的收听会话
         if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
@@ -463,6 +487,7 @@
                     })(loadUrl, curGen);
                 }
                 startListenSession(station);  // 新收听会话
+                trackPlay(station);  // 行为埋点 P0：ExoPlayer 开始播放新台
                 // 启动 ICY+EPG 轮询
                 if (typeof window.NowPlaying !== 'undefined' && window.NowPlaying.start) {
                     var _streamUrl = station.url_resolved || station.url || '';
@@ -503,6 +528,7 @@
         audio.play().then(() => {
             // window.currentStationIndex 已在前面同步设置
             startListenSession(station);  // 新收听会话
+            trackPlay(station);  // 行为埋点 P0：audio 开始播放新台
             window.startMarquee(station.name);
             // 启动 ICY+EPG 轮询
             if (typeof window.NowPlaying !== 'undefined' && window.NowPlaying.start) {
@@ -586,10 +612,13 @@
 
         // (displayFavoritesList 已在 audio.play().then() 中处理，无需额外 setTimeout)
         // ----- stall 检测：缓存播完卡住时自动重连 -----
-        // 每 5 秒检查 currentTime 是否在推进，15 秒不动则 reload
+        // 每 5 秒检查 currentTime 是否在推进
+        // 代理流跨境延迟大，阈值放宽到 30 秒（stallCount >= 6）
         if (audio._stallMonitor) clearInterval(audio._stallMonitor);
         let lastTime = audio.currentTime;
         let stallCount = 0;
+        const _isProxied = actualUrl && actualUrl.includes('breezeradio.com.cn/proxy');
+        const _stallThreshold = _isProxied ? 6 : 3;  // 代理流 30s，直连流 15s
         audio._stallMonitor = setInterval(() => {
             // 保护：还没拿到任何数据时（readyState<2），不判定为 stall，避免无限重置
             if (audio.readyState < 2) { stallCount = 0; return; }
@@ -600,7 +629,7 @@
             const ct = audio.currentTime;
             if (Math.abs(ct - lastTime) < 0.1) {
                 stallCount++;
-                if (stallCount >= 3) {  // 15+ 秒没变化
+                if (stallCount >= _stallThreshold) {  // 代理流 30s / 直连流 15s 没变化
                     console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
                     stallCount = 0;
                     const curUrl = (window.stations[window.currentStationIndex] && window.getAudioUrl(window.stations[window.currentStationIndex])) || audio.src;

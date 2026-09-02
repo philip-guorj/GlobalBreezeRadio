@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import platform
+import re
 import secrets
 import socket
 import subprocess
@@ -22,7 +23,7 @@ import httpx
 import psycopg2
 import psycopg2.extras
 from fastapi import FastAPI, Form, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader
 
 from db_config import get_conn
@@ -1447,6 +1448,43 @@ def ai_page(request: Request, q: str = ""):
 
 # ========== 用户行为统计 ==========
 
+# 功能事件 → 中文标签（展示用，未知的保留原名）
+_FEATURE_NAMES = {
+    "play": "播放电台",
+    "enter_home": "进入首页",
+    "enter_search": "进入搜索",
+    "enter_recording": "进入录音",
+    "enter_mine": "进入我的",
+    "enter_cat_recommend": "推荐频道",
+    "enter_cat_favorites": "收藏频道",
+    "enter_cat_category": "分类频道",
+    "enter_cat_explore": "探索频道",
+}
+
+
+def _page_display_name(url, station_names):
+    """把埋点页面 URL 变成人类可读的展示名（admin usage 页）"""
+    import re
+    if not url:
+        return url
+    if url == "/":
+        return "首页"
+    m = re.search(r"/(?:station|live)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", url)
+    if m:
+        name = station_names.get(m.group(1))
+        kind = "独立播放页" if url.startswith("/live/") else "播放页"
+        return f"{kind} · {name}" if name else kind
+    if url.startswith("/search"):
+        return "搜索页"
+    if url.startswith("/recording"):
+        return "录音页"
+    if url.startswith("/mine"):
+        return "我的"
+    if url.startswith("/s/"):
+        return "分享播放页"
+    return url
+
+
 def get_usage_stats(period="7d"):
     """获取用户行为统计数据"""
     interval_map = {"1d": "1 day", "7d": "7 days", "30d": "30 days", "90d": "90 days"}
@@ -1465,6 +1503,16 @@ def get_usage_stats(period="7d"):
                 WHERE created_at > NOW() - INTERVAL '{interval}'
             """)
             summary = cur.fetchone()
+
+            # 当前在线（近 3 分钟有心跳的会话）
+            cur.execute("""
+                SELECT COUNT(*) AS online_now,
+                       COUNT(DISTINCT user_id) AS online_logged,
+                       COUNT(DISTINCT device_id) AS online_anon
+                FROM user_usage_sessions
+                WHERE last_active_at > NOW() - INTERVAL '3 minutes'
+            """)
+            online = cur.fetchone()
 
             # 近7天每日访问趋势
             cur.execute(f"""
@@ -1497,13 +1545,15 @@ def get_usage_stats(period="7d"):
             """)
             feature_stats = cur.fetchall()
 
-            # 最近功能事件列表
+            # 最近功能事件列表（LEFT JOIN stations 把目标 UUID 解析为站名）
             cur.execute(f"""
-                SELECT feature, target_id, meta, browser, ua, created_at,
-                       CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END as is_logged
-                FROM user_feature_events
-                WHERE created_at > NOW() - INTERVAL '{interval}'
-                ORDER BY created_at DESC LIMIT 50
+                SELECT e.feature, e.target_id, e.meta, e.browser, e.ua, e.created_at,
+                       CASE WHEN e.user_id IS NOT NULL THEN 1 ELSE 0 END as is_logged,
+                       s.name AS target_station_name
+                FROM user_feature_events e
+                LEFT JOIN stations s ON s.station_uuid::text = e.target_id
+                WHERE e.created_at > NOW() - INTERVAL '{interval}'
+                ORDER BY e.created_at DESC LIMIT 50
             """)
             recent_events = cur.fetchall()
 
@@ -1516,15 +1566,41 @@ def get_usage_stats(period="7d"):
             """)
             browser_dist = cur.fetchall()
 
-            # 活跃用户列表（最近有页面访问的）
+            # 活跃用户列表（LEFT JOIN users 显示可读用户名/邮箱）
             cur.execute(f"""
-                SELECT user_id, COUNT(*) as sessions,
-                       COALESCE(SUM(duration_seconds), 0) as total_sec
-                FROM user_page_views
-                WHERE user_id IS NOT NULL AND created_at > NOW() - INTERVAL '{interval}'
-                GROUP BY user_id ORDER BY total_sec DESC LIMIT 20
+                SELECT v.user_id, u.email AS user_email, u.name AS user_name,
+                       COUNT(*) as sessions,
+                       COALESCE(SUM(v.duration_seconds), 0) as total_sec
+                FROM user_page_views v
+                LEFT JOIN users u ON u.id = NULLIF(v.user_id, '')::int
+                WHERE v.user_id IS NOT NULL AND v.user_id ~ '^[0-9]+$'
+                  AND v.created_at > NOW() - INTERVAL '{interval}'
+                GROUP BY v.user_id, u.email, u.name
+                ORDER BY total_sec DESC LIMIT 20
             """)
             active_users = cur.fetchall()
+
+            # ---- 展示层翻译：UUID/URL → 电台名等可读文案 ----
+            want = set()
+            for row in recent_events:
+                if row.get("target_id"):
+                    want.add(row["target_id"])
+            for row in top_pages:
+                m = re.search(r"/(?:station|live)/([0-9a-fA-F-]{36})", row["page_url"])
+                if m:
+                    want.add(m.group(1))
+            station_names = {}
+            if want:
+                cur.execute("SELECT station_uuid, name FROM stations WHERE station_uuid::text = ANY(%s)", (list(want),))
+                station_names = {r["station_uuid"]: r["name"] for r in cur.fetchall()}
+            for row in recent_events:
+                row["feature_name"] = _FEATURE_NAMES.get(row["feature"], row["feature"])
+                sid = row.get("target_id")
+                row["target_name"] = station_names.get(sid) if sid else None
+            for row in top_pages:
+                row["display_name"] = _page_display_name(row["page_url"], station_names)
+            for row in feature_stats:
+                row["feature_name"] = _FEATURE_NAMES.get(row["feature"], row["feature"])
 
         return {
             "summary": summary,
@@ -1534,6 +1610,7 @@ def get_usage_stats(period="7d"):
             "recent_events": recent_events,
             "browser_dist": browser_dist,
             "active_users": active_users,
+            "online": online,
         }
     finally:
         conn.close()
@@ -1553,7 +1630,7 @@ def usage_page(request: Request, period: str = "7d"):
     browser_labels = [r["browser"] or "Unknown" for r in data["browser_dist"]]
     browser_values = [r["cnt"] for r in data["browser_dist"]]
     # 功能事件
-    feature_labels = [r["feature"] for r in data["feature_stats"]]
+    feature_labels = [r["feature_name"] for r in data["feature_stats"]]
     feature_values = [r["cnt"] for r in data["feature_stats"]]
     tpl = _env.get_template("usage.html")
     return HTMLResponse(tpl.render(
@@ -1564,6 +1641,28 @@ def usage_page(request: Request, period: str = "7d"):
         feature_labels=json.dumps(feature_labels), feature_values=json.dumps(feature_values),
         **data
     ))
+
+
+@app.get("/admin/api/usage/online")
+def usage_online_api(request: Request):
+    """当前在线人数 JSON（usage.html 每 30s 轮询）"""
+    redir = require_admin(request)
+    if redir:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT COUNT(*) AS online_now,
+                          COUNT(DISTINCT user_id) AS online_logged,
+                          COUNT(DISTINCT device_id) AS online_anon
+                   FROM user_usage_sessions
+                   WHERE last_active_at > NOW() - INTERVAL '3 minutes'"""
+            )
+            row = dict(cur.fetchone())
+        return row
+    finally:
+        conn.close()
 
 
 # ========== 服务器管理 ==========

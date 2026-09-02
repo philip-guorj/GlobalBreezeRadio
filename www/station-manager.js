@@ -142,6 +142,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         colors[seg] = activeColors[seg];
         return '<div class="tz-bar"><span class="tz-seg" style="background:'+colors[0]+'"></span><span class="tz-seg" style="background:'+colors[1]+'"></span><span class="tz-seg" style="background:'+colors[2]+'"></span><span class="tz-seg" style="background:'+colors[3]+'"></span></div>';
     }
+    // 暴露为全局函数，供 station-renderer.js 使用
+    window._buildTimeSegmentBar = _buildTimeSegmentBar;
     // 语速徽标：根据 audio_speech_rate (SPM 音节/分钟) 分档显示 慢/中/快
     // 分档阈值动态取服务器 /api/v1/stats 的全量语音台 P40/P70 分位数：
     //   <P40 慢速 / P40~P70 中速 / >P70 快速
@@ -928,6 +930,30 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
     // 暴露 _sppState 给 player-core.js（引用传递，保持实时同步）
     window.__BR._sppState = _sppState;
 
+    // ============ SPP 停留时长追踪（P0：浮动播放页 page_view）============
+    var _sppViewOpenedAt = 0;   // 本次 SPP 打开时刻（0=未打开）
+    function _markSppViewOpen() {
+        if (!_sppState || !_sppState.station) return;
+        _sppViewOpenedAt = Date.now();
+    }
+    // 结算并上报（关闭播放页/再次打开前调用），>=3 秒才记，避免抖动噪音
+    function _settleSppView() {
+        if (!_sppViewOpenedAt) return;
+        var openedAt = _sppViewOpenedAt;
+        _sppViewOpenedAt = 0;
+        try {
+            var sec = Math.round((Date.now() - openedAt) / 1000);
+            if (sec < 3 || !_sppState || !_sppState.station) return;
+            var st = _sppState.station;
+            var sid = st.station_uuid || st.stationuuid || st.id || st.uuid || '';
+            if (!sid) return;
+            var title = String(st.name || 'Station').substring(0, 120);
+            if (window.trackBehavior && window.trackBehavior.pageView) {
+                window.trackBehavior.pageView('/station/' + sid, title, sec);
+            }
+        } catch (e) {}
+    }
+
     function _computeRecommendations(station, limit) {
         if (!window.stations || !station) return [];
         const myTags = String(station.tags || '').split(',').map(function(t){return t.trim().toLowerCase();}).filter(Boolean);
@@ -1086,6 +1112,7 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
             var suid = st.station_uuid || st.station_id || st.id || '';
             html += '<button type="button" class="spp-rec-item" data-idx="' + r.index + '" data-uuid="' + (suid || '').replace(/"/g, '&quot;') + '">'
                 + '<img class="spp-rec-logo" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + _buildTimeSegmentBar(st)
                 + '<span class="spp-rec-name-wrap"><span class="spp-rec-name">' + name + '</span></span>'
                 + '<span class="spp-rec-meta">'
                 + (flagText ? '<span class="spp-rec-flag">' + flagText + '</span>' : '')
@@ -1144,6 +1171,36 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
         const recs = _computeRecommendations(station, 0);
         _renderRecItems(container, recs);
     }
+
+    /** 切换电台时刷新播放详情页（不重置滚动位置，不重新打开） */
+    window._refreshStationPlayerPage = function(station) {
+        if (!station) return;
+        _sppState.station = station;
+        // 更新头部信息
+        var logo = document.getElementById('sppLogo');
+        if (logo) {
+            logo.classList.remove('spinning');
+            var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
+            logo.src = fav || 'app-icon.png';
+            logo.onerror = function(){ logo.onerror = null; logo.src = 'app-icon.png'; };
+        }
+        var nameEl = document.getElementById('sppName');
+        if (nameEl) nameEl.textContent = station.name || (window.t ? window.t('unknownStation') : '电台');
+        var flag = (typeof window.countryToFlag === 'function') ? window.countryToFlag(station.countrycode || '') : '';
+        var locParts = [];
+        if (flag) locParts.push(flag);
+        if (station.country) locParts.push(station.country);
+        if (station.language) locParts.push('\ud83c\udf10 ' + station.language);
+        var locEl = document.getElementById('sppLoc');
+        if (locEl) locEl.textContent = locParts.join('  ') || '\u2014';
+        _fillMeta(station);
+        _loadDescription(station);
+        _updateSppRecordBtn(station);
+        _updateSppPlayBtn();
+        _syncAllFavButtons();
+        // 刷新相似推荐
+        _renderSppRecWithRetry(station);
+    };
 
     /** 推荐渲染入口：优先数据库搜索，失败/空则本地兜底 */
     function _renderRecommendations(container, station) {
@@ -1725,8 +1782,10 @@ window.sppMiniToggleFav = function() {
 
     window.openStationPlayerPage = function(station, index) {
         if (!station) return;
+        _settleSppView();  // P0：上次 SPP 未关闭则先结算（兜底）
         _sppState.station = station;
         _sppState.index = (typeof index === 'number') ? index : -1;
+        _markSppViewOpen();  // P0 埋点：开始计时浮动播放页停留
 
         const page = document.getElementById('stationPlayerPage');
         if (!page) return;
@@ -1775,6 +1834,7 @@ window.sppMiniToggleFav = function() {
     window.closeStationPlayerPage = function() {
         const page = document.getElementById('stationPlayerPage');
         if (!page || !_sppState.opened) return;
+        _settleSppView();  // P0 埋点：结算浮动播放页停留时长并上报
         page.classList.remove('open');
         _sppState.opened = false;
         if (_sppState.recordTimer) { clearInterval(_sppState.recordTimer); _sppState.recordTimer = null; }
@@ -3524,6 +3584,13 @@ window.sppMiniToggleFav = function() {
         _currentCategory = category;
         _currentPage = category;
 
+        // 行为埋点 P0：顶部分类视图进入（recommend/favorites/category/explore 等）
+        try {
+            if (window.trackBehavior && window.trackBehavior.event) {
+                window.trackBehavior.event('enter_cat_' + category);
+            }
+        } catch (e) {}
+
         // 隐藏主电台列表，显示分类内容区，同时确保其他页面被隐藏
         var stationsSection = document.getElementById('stationsSection');
         var pageHome = document.getElementById('pageHome');
@@ -3831,12 +3898,12 @@ function _renderRecommendPage(container) {
         var sid = station.id || station.station_uuid || station.station_id || '';
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid + '" data-favicon="' + (station.favicon || '') + '">'
             + '<img class="recommend-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + _buildTimeSegmentBar(station)
             + '<div class="recommend-card-name">' + name + '</div>'
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
-            + _buildTimeSegmentBar(station)
             + '</button>';
     }
 
@@ -4336,9 +4403,9 @@ function _renderRecommendPage(container) {
             var url = st.url_resolved || st.url || '';
             grid.innerHTML += '<div class="category-card" data-url="' + url + '" data-station-id="' + sid + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
                 + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name">' + name + '</div>'
                 + '<div class="category-card-meta"><span class="category-card-country">' + country + '</span>' + _speechRateBadge(st) + '<span class="category-card-dot ' + delayCls + '"></span></div>'
-                + _buildTimeSegmentBar(st)
                 + '</div>';
         });
         _bindCategoryItemEvents(grid);
@@ -4623,11 +4690,17 @@ function _renderRecommendPage(container) {
     }
 
     /**
-     * 场景歌单电台排序：当前语言语种优先 → 英文 → 其它
+     * 场景歌单电台排序：当前语言语种优先 → 英文 → 其它，同语言组内随机打乱
      */
     function _sortStationsByLang(stations) {
         if (!stations || stations.length < 2) return stations;
         var currentStationLang = window.currentLanguage || 'english';
+        // 先随机打乱（Fisher-Yates）
+        for (var i = stations.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var tmp = stations[i]; stations[i] = stations[j]; stations[j] = tmp;
+        }
+        // 再按语言分组排序（稳定排序，保持组内随机顺序）
         stations.sort(function(a, b) {
             var la = (a.language || '').toLowerCase();
             var lb = (b.language || '').toLowerCase();
@@ -4649,12 +4722,12 @@ function _renderRecommendPage(container) {
         var sid = station.id || station.uuid || '';
         return '<button type="button" class="recommend-card playlist-card" data-url="' + url + '" data-station-id="' + sid + '" data-favicon="' + (station.favicon || '') + '">'
             + '<img class="recommend-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + _buildTimeSegmentBar(station)
             + '<div class="recommend-card-name">' + name + '</div>'
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
             + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
-            + _buildTimeSegmentBar(station)
             + '</button>';
     }
 
@@ -5303,11 +5376,11 @@ function _renderRecommendPage(container) {
             var url = st.url_resolved || st.url || '';
             grid.innerHTML += '<div class="category-card" data-url="' + url + '" data-station-id="' + sid + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
                 + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name">' + name + '</div>'
                 + '<div class="category-card-meta"><span class="category-card-country">' + country + _speechRateBadge(st) + '<span class="category-card-dot ' + delayCls + '"></span></span>'
                 + (tags ? tags : '')
                 + '</div>'
-                + _buildTimeSegmentBar(st)
                 + '</div>';
         });
         if (typeof window._bindCategoryItemEvents === 'function') {
@@ -5391,53 +5464,50 @@ function _renderRecommendPage(container) {
     window.goExploreWithFilter = function(tileType, tileValue) {
         var _t = window.t || function(k) { return k; };
 
-        // 重置筛选状态
-        _exploreState.language = '';
-        _exploreState.category = '';
-        _exploreState.continent = '';
-        _exploreState.country = null;
-        _exploreState.countryName = null;
-        _exploreState.state = null;
-        _exploreState.keyword = '';
+        // 保存筛选参数（_renderExplorePage 会清空 _exploreState，需在 setTimeout 中重新设置）
+        var _pendingFilter = { type: tileType, value: tileValue };
 
-        // 根据磁贴类型设置对应筛选
-        if (tileType === 'language') {
-            _exploreState.language = tileValue;
-        } else if (tileType === 'category') {
-            _exploreState.category = tileValue;
-        } else if (tileType === 'continent') {
-            _exploreState.continent = tileValue;
-            // 大洲名称映射到国家按钮文本，提供视觉反馈
-            var contNames = {
-                'asia': _t('contAsia'),
-                'europe': _t('contEurope'),
-                'africa': _t('contAfrica'),
-                'north_america': _t('contNorthAmerica'),
-                'south_america': _t('contSouthAmerica'),
-                'oceania': _t('contOceania')
-            };
-            _exploreState.countryName = contNames[tileValue] || tileValue;
-        }
-
-        // 切换到搜索 tab
+        // 切换到搜索 tab（会触发 _renderExplorePage 清空 _exploreState）
         var tab = document.querySelector('.category-tab[data-category="explore"]');
         switchCategory('explore', tab);
 
-        // 渲染完成后同步按钮文本并自动搜索
+        // 渲染完成后重新设置筛选条件、同步按钮文本并自动搜索
         setTimeout(function() {
-            if (tileType === 'language') {
+            // 重置筛选状态
+            _exploreState.language = '';
+            _exploreState.category = '';
+            _exploreState.continent = '';
+            _exploreState.country = null;
+            _exploreState.countryName = null;
+            _exploreState.state = null;
+            _exploreState.keyword = '';
+
+            // 根据磁贴类型设置对应筛选
+            if (_pendingFilter.type === 'language') {
+                _exploreState.language = _pendingFilter.value;
                 var langBtn = document.getElementById('exploreLangBtn');
                 if (langBtn) {
-                    var langItem = _LANG_LIST.filter(function(l) { return l.code === tileValue; })[0];
+                    var langItem = _LANG_LIST.filter(function(l) { return l.code === _pendingFilter.value; })[0];
                     langBtn.textContent = langItem ? langItem.name : _t('exploreAll');
                 }
-            } else if (tileType === 'category') {
+            } else if (_pendingFilter.type === 'category') {
+                _exploreState.category = _pendingFilter.value;
                 var catBtn = document.getElementById('exploreCatBtn');
                 if (catBtn) {
-                    var catItem = _CAT_LIST.filter(function(c) { return c.code === tileValue; })[0];
+                    var catItem = _CAT_LIST.filter(function(c) { return c.code === _pendingFilter.value; })[0];
                     catBtn.textContent = catItem ? (catItem.icon ? catItem.icon + ' ' : '') + _t(catItem.label) : _t('exploreAll');
                 }
-            } else if (tileType === 'continent') {
+            } else if (_pendingFilter.type === 'continent') {
+                _exploreState.continent = _pendingFilter.value;
+                var contNames = {
+                    'asia': _t('contAsia'),
+                    'europe': _t('contEurope'),
+                    'africa': _t('contAfrica'),
+                    'north_america': _t('contNorthAmerica'),
+                    'south_america': _t('contSouthAmerica'),
+                    'oceania': _t('contOceania')
+                };
+                _exploreState.countryName = contNames[_pendingFilter.value] || _pendingFilter.value;
                 var countryBtn = document.getElementById('exploreCountryBtn');
                 if (countryBtn) countryBtn.textContent = _exploreState.countryName || _t('exploreAll');
             }
@@ -5491,6 +5561,7 @@ function _renderRecommendPage(container) {
 
             html += '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-station-id="' + sid + '">'
                 + '<img class="category-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + _buildTimeSegmentBar(station)
                 + '<div class="category-card-name">' + name + '</div>'
                 + '<div class="category-card-meta">'
                 + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
@@ -5521,13 +5592,13 @@ function _renderRecommendPage(container) {
 
         return '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-station-id="' + sid + '" data-favicon="' + (station.favicon || '') + '">'
             + '<img class="station-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + _buildTimeSegmentBar(station)
             + '<div class="station-card-name">' + name + '</div>'
             + '<div class="station-card-meta">'
             + (flag ? '<span>' + flag + '</span>' : '')
             + _speechRateBadge(station)
             + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
                         + '</div>'
-            + _buildTimeSegmentBar(station)
                         + '</button>';
     }
 
@@ -5987,6 +6058,7 @@ function _renderRecommendPage(container) {
                 + '<span class="search-result-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
                 + '</div>'
                 + (tagsDisplay ? '<div class="search-result-tags">' + tagsDisplay + '</div>' : '')
+                + _buildTimeSegmentBar(station)
                 + '</div>'
                 + '</div>';
         });

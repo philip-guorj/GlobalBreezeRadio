@@ -10,6 +10,11 @@
 
 {# === 摘要卡片 === #}
 <div class="grid">
+  <div class="card" style="background:linear-gradient(135deg,#0d3b1f,#14532d)">
+    <h3 style="color:#86efac">当前在线</h3>
+    <div class="value" id="onlineCount" style="color:#4ade80">{{ online.online_now|default(0) }}</div>
+    <div style="font-size:12px;color:#86efac" id="onlineMeta">近 3 分钟活跃 · 每 30s 刷新</div>
+  </div>
   <div class="card">
     <h3>总会话数</h3>
     <div class="value">{{ summary.total_sessions|default(0) }}</div>
@@ -59,7 +64,7 @@
     <tbody>
     {% for row in top_pages %}
     <tr>
-      <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ row.page_url }}">{{ row.page_url }}</td>
+      <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ row.page_url }}">{{ row.display_name or row.page_url }}</td>
       <td>{{ row.views }}</td>
       <td>{{ (row.avg_dur//60)|int }}分{{ (row.avg_dur%60)|int }}秒</td>
       <td>{{ (row.max_dur//60)|int }}分{{ (row.max_dur%60)|int }}秒</td>
@@ -76,11 +81,11 @@
 <div class="card">
   <h3>活跃用户（按总停留时长）</h3>
   <table>
-    <thead><tr><th>用户ID</th><th>会话数</th><th>总停留时长</th></tr></thead>
+    <thead><tr><th>用户</th><th>会话数</th><th>总停留时长</th></tr></thead>
     <tbody>
     {% for row in active_users %}
     <tr>
-      <td>{{ row.user_id }}</td>
+      <td title="{{ row.user_id }}">{{ row.user_name or row.user_email or row.user_id }}</td>
       <td>{{ row.sessions }}</td>
       <td>{{ (row.total_sec//3600)|int }}时{{ ((row.total_sec%3600)//60)|int }}分</td>
     </tr>
@@ -100,8 +105,8 @@
     {% for row in recent_events %}
     <tr>
       <td>{{ row.created_at.strftime('%m-%d %H:%M') if row.created_at else '-' }}</td>
-      <td><span class="badge badge-gray">{{ row.feature }}</span></td>
-      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ row.target_id or '' }}">{{ row.target_id or '-' }}</td>
+      <td><span class="badge badge-gray">{{ row.feature_name or row.feature }}</span></td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ row.target_id or '' }}">{{ row.target_name or (row.target_id or '-') }}</td>
       <td style="font-size:12px;color:#888">{{ row.browser or '-' }}</td>
       <td>{% if row.is_logged %}<span class="badge badge-green">已登录</span>{% else %}<span class="badge badge-gray">匿名</span>{% endif %}</td>
     </tr>
@@ -178,5 +183,23 @@ new Chart(document.getElementById('featureChart'), {
         plugins: { legend: { display: false } }
     }
 });
+</script>
+
+{# === 当前在线实时轮询（30s） === #}
+<script>
+function refreshOnline() {
+    fetch('/admin/api/usage/online', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (d && typeof d.online_now === 'number') {
+                document.getElementById('onlineCount').textContent = d.online_now;
+                var logged = d.online_logged || 0, anon = d.online_anon || 0;
+                document.getElementById('onlineMeta').textContent = '登录 ' + logged + ' / 匿名 ' + anon + ' · 近 3 分钟';
+            }
+        })
+        .catch(function () {});
+}
+refreshOnline();
+setInterval(refreshOnline, 30000);
 </script>
 {% endblock %}

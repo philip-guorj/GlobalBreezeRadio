@@ -56,6 +56,13 @@
 
         _currentPage = page;
 
+        // 行为埋点 P0：四大页面视图进入（home/search/recording/mine）
+        try {
+            if (window.trackBehavior && window.trackBehavior.event) {
+                window.trackBehavior.event('enter_' + page);
+            }
+        } catch (e) {}
+
         // 切换时控制页面元素的可见性
         // 仅在主页时显示分类标签和分类内容，其他页面隐藏
         var isHome = (page === 'home');

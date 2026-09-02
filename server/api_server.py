@@ -1036,8 +1036,10 @@ class ListenRecord(BaseModel):
 
 # ========== 用户行为追踪 ==========
 class PageViewRecord(BaseModel):
-    user_id: str = ""
-    device_id: str = ""
+    # 注意: 前端未登录时 user_id/device_id 可能显式传 null, 必须 Optional 兼容,
+    # 否则 Pydantic str 字段遇 null 报 422, 真实用户上报会被全部丢弃
+    user_id: Optional[str] = None
+    device_id: Optional[str] = None
     page_url: str
     page_title: str = ""
     duration_seconds: int = 0
@@ -1046,11 +1048,22 @@ class PageViewRecord(BaseModel):
 
 
 class FeatureEventRecord(BaseModel):
-    user_id: str = ""
-    device_id: str = ""
+    user_id: Optional[str] = None
+    device_id: Optional[str] = None
     feature: str
-    target_id: str = ""
-    meta: str = ""
+    # target_id/meta 无值时前端发 null, 同样必须 Optional
+    target_id: Optional[str] = None
+    meta: Optional[str] = None
+    browser: str = ""
+    ua: str = ""
+
+
+class HeartbeatRecord(BaseModel):
+    # 会话心跳（进入页面后每 30s 上报一次），匿名用户 user_id/device_id 可能为 null
+    session_id: str
+    user_id: Optional[str] = None
+    device_id: Optional[str] = None
+    page_url: str = ""
     browser: str = ""
     ua: str = ""
 
@@ -1099,6 +1112,41 @@ def log_feature_event(req: FeatureEventRecord, request: Request):
                 (uid or None, req.device_id or None, ip,
                  req.feature[:50], req.target_id[:100], req.meta[:1000],
                  req.browser[:32], req.ua[:300]),
+            )
+        conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        conn.rollback()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(open(Path(__file__).parent / "migrate_user_usage.sql").read())
+            conn.commit()
+        except Exception:
+            pass
+        return {"status": "error", "detail": str(e)}, 500
+    finally:
+        conn.close()
+
+
+@app.post("/api/v2/usage/heartbeat")
+def log_heartbeat(req: HeartbeatRecord, request: Request):
+    """记录用户会话心跳（每 30s 一次），驱动 admin『当前在线』统计"""
+    uid = req.user_id or ""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO user_usage_sessions
+                       (session_id, user_id, device_id, page_url, browser)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (session_id) DO UPDATE SET
+                       user_id = EXCLUDED.user_id,
+                       device_id = EXCLUDED.device_id,
+                       page_url = EXCLUDED.page_url,
+                       browser = EXCLUDED.browser,
+                       last_active_at = NOW()""",
+                (req.session_id[:64], uid or None, req.device_id or None,
+                 req.page_url[:500], req.browser[:32]),
             )
         conn.commit()
         return {"status": "ok"}

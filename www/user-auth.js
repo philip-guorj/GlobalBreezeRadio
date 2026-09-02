@@ -37,6 +37,7 @@
         } catch(e) { return ''; }
     }
     window.getDeviceId = getOrCreateDeviceId;
+    window.getOrCreateDeviceId = getOrCreateDeviceId; // user-behavior.js 埋点依赖此名称（此前缺失导致 device_id 全空）
 
     // ============ 本地累计收听时长（匿名用户） ============
 
