@@ -547,6 +547,10 @@ def main():
                     for _f in _files:
                         if _f.startswith("."):
                             continue
+                        # 根目录的 app-version.json 不进热更包：它由部署流程生成（含 zipUrl），
+                        # 本地文件往往是旧版本号，打进包内会误导客户端版本判断。
+                        if _root == www_js and _f == "app-version.json":
+                            continue
                         _full = os.path.join(_root, _f)
                         _rel = os.path.relpath(_full, www_js)
                         _zf.write(_full, _rel)

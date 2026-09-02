@@ -6418,20 +6418,53 @@ function _renderRecommendPage(container) {
                 return 'https://breezeradio.com.cn' + _apkUrl;
             }
 
+            // 原生热更桥是否可用（仅 APK 内存在，浏览器/旧版 APK 为 false）
+            function _bridgeOk() {
+                return !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
+            }
+            // 尝试热更新：返回 true 表示已启动后台热更下载
+            function _tryHot(_upd) {
+                if (!_upd || !_upd.zipUrl || !_bridgeOk()) return false;
+                var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
+                try {
+                    window.RadioPlayer.downloadUpdate(_zipFull, parseInt(_upd.versionCode, 10) || 0, _upd.versionName || '');
+                    return true;
+                } catch (e) { return false; }
+            }
+            function _markHot(_upd) {
+                if (statusEl) {
+                    statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _upd.versionName);
+                    statusEl.style.color = '#22c55e';
+                }
+                if (descEl) descEl.textContent = _t('settingsHotUpdateDownloading') || '后台下载中，完成后将提示重启更新...';
+            }
+            // 启动热更并临时锁定点击（防连点；8 秒后解锁允许失败重试）
+            function _startHotFlow(_upd) {
+                if (!_tryHot(_upd)) return false;
+                checking = true;
+                _markHot(_upd);
+                setTimeout(function() { checking = false; }, 8000);
+                return true;
+            }
+            function _openApk() {
+                window.open(_getFullApkUrl(), '_system');
+            }
+
             // 切页回来后恢复更新状态
             if (window._appUpdate && statusEl) {
-                statusEl.textContent = (_t('mineInstallNewVer') || '📲 安装新版本 v{0}').replace('{0}', window._appUpdate.versionName);
+                statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate.versionName);
                 statusEl.style.color = '#22c55e';
-                if (descEl) descEl.textContent = _t('mineInstallClick') || '点击安装最新版本';
+                if (descEl) descEl.textContent = _t('mineInstallClick') || '点击检查新版本';
             }
 
             row.onclick = function() {
-                // 有更新待安装 → 直接打开APK
+                if (checking) return;
+                // 已有更新信息 → 原生支持则热更，否则才下载 APK
                 if (window._appUpdate) {
-                    window.open(_getFullApkUrl(), '_system');
+                    if (_startHotFlow(window._appUpdate)) return;
+                    _openApk();
                     return;
                 }
-                if (checking) return;
                 checking = true;
                 if (statusEl) { statusEl.textContent = _t('mineUpdateChecking') || '正在检查...'; statusEl.style.color = '#60a5fa'; }
                 if (descEl) descEl.style.opacity = '0.5';
@@ -6446,18 +6479,21 @@ function _renderRecommendPage(container) {
                         }
                         if (result.hasUpdate) {
                             window._appUpdate = result.data;
+                            // 原生支持则后台热更，否则降级下载 APK
+                            if (_startHotFlow(result.data)) return;
+                            checking = false;
                             if (statusEl) { statusEl.textContent = (_t('mineUpdateDownloading') || '正在下载 v{0}...').replace('{0}', result.data.versionName); statusEl.style.color = '#22c55e'; }
                             if (descEl) descEl.textContent = (_t('mineInstallNewVer') || '📲 安装新版本 v{0}').replace('{0}', result.data.versionName);
                             // 自动触发下载
-                            window.open(_getFullApkUrl(), '_system');
+                            _openApk();
                             // 点击行直接安装
-                            row.onclick = function() { window.open(_getFullApkUrl(), '_system'); };
+                            row.onclick = function() { _openApk(); };
                         } else {
                             checking = false;
                             if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                             if (descEl) descEl.style.opacity = '';
                             // 无更新时点击直接下载当前APK
-                            row.onclick = function() { window.open(_getFullApkUrl(), '_system'); };
+                            row.onclick = function() { _openApk(); };
                         }
                     }).catch(function() {
                         checking = false;
