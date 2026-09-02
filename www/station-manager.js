@@ -1160,6 +1160,7 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
             if (dbList && dbList.length) {
                 // 数据库候选 index 标记 -1，点击时走 uuid 定位/URL 直连
                 container.setAttribute('data-rec-source', 'db');
+                container.setAttribute('data-rec-station', uuid);
                 const items = dbList.map(function(s) { return { station: s, index: -1 }; });
                 _renderRecItems(container, items);
             } else {
@@ -1178,7 +1179,14 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
         if (!attempt) attempt = 0;
         var container = document.getElementById('sppRecommend');
         if (!container) return;
-        if (container.getAttribute('data-rec-source') === 'db') return; // 数据库结果已渲染
+        // 切换电台时清除旧缓存标记，让新电台的推荐正常加载
+        var curUuid = (station && (station.station_uuid || station.station_id || station.id || '')) || '';
+        if (container.getAttribute('data-rec-source') === 'db' &&
+            container.getAttribute('data-rec-station') !== curUuid) {
+            container.removeAttribute('data-rec-source');
+            container.removeAttribute('data-rec-station');
+            container.innerHTML = '<div class="spp-rec-empty">' + (window.t ? window.t('loading') : '加载中...') + '</div>';
+        }
         _renderRecommendations(container, station);
         // 本地兜底依赖 stations：未加载完则延后重试（数据库结果先到就跳过）
         if (!(window.stations && window.stations.length > 500)) {
