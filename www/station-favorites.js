@@ -75,6 +75,7 @@
         const station = stations[index];
         if (!station) return;
         _toggleStationFavorite(station, 'station-item-' + index);
+        try { window.trackBehavior && window.trackBehavior.event('favorite_toggle', station.id || station.uuid, { action: 'toggle', index: index }); } catch(e) {}
     }
 
     function toggleRecommendFavorite(idx) {

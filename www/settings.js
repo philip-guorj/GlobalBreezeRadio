@@ -724,21 +724,39 @@
         item.className = 'settings-item';
         item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
         item.onclick = function() {
+            var _dlDesc = document.getElementById('settingsDownloadApkDesc');
+            // 原生桥可用（APK 内）时优先热更新
+            var _bridge = !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
+            var _startHot = function(_upd) {
+                if (_upd && _upd.zipUrl && _bridge) {
+                    var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
+                    try {
+                        window.RadioPlayer.downloadUpdate(_zipFull, parseInt(_upd.versionCode, 10) || 0, _upd.versionName || '');
+                        if (_dlDesc) _dlDesc.textContent = '\u2B07 ' + (_t('settingsHotUpdateDownloading') || '后台下载中，完成后将提示重启更新...');
+                        return true;
+                    } catch (e) { /* 桥调用异常则降级 APK 下载 */ }
+                }
+                return false;
+            };
+            var _openApk = function(_upd) {
+                var _url = (_upd && _upd.apkUrl) || '/breezeradio.apk';
+                var _fullUrl = 'https://breezeradio.com.cn' + _url;
+                // Android WebView 不支持 <a download>，用系统浏览器打开下载
+                window.open(_fullUrl, '_system');
+            };
             var _upd = window._appUpdate;
-            // 热更新优先：服务端提供 zipUrl 且当前原生支持 downloadUpdate 桥 → 后台下载+确认重启
-            if (_upd && _upd.zipUrl && window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function') {
-                var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
-                try {
-                    window.RadioPlayer.downloadUpdate(_zipFull, parseInt(_upd.versionCode, 10) || 0, _upd.versionName || '');
-                    var _dlDesc = document.getElementById('settingsDownloadApkDesc');
-                    if (_dlDesc) _dlDesc.textContent = '\u2B07 ' + (_t('settingsHotUpdateDownloading') || '后台下载中，完成后将提示重启更新...');
-                    return;
-                } catch (e) { /* 桥调用异常则降级 APK 下载 */ }
+            if (_startHot(_upd)) return;
+            if (_bridge) {
+                // 原生桥可用但尚无更新信息 → 自动检测，有 zipUrl 则热更新，否则下载 APK
+                window.checkForAppUpdate().then(function(result) {
+                    if (result && result.hasUpdate && _startHot(result.data)) return;
+                    _openApk(result && result.data);
+                }).catch(function() {
+                    _openApk(null);
+                });
+            } else {
+                _openApk(_upd);
             }
-            var _url = (_upd && _upd.apkUrl) || '/breezeradio.apk';
-            var _fullUrl = 'https://breezeradio.com.cn' + _url;
-            // Android WebView 不支持 <a download>，用系统浏览器打开下载
-            window.open(_fullUrl, '_system');
         };
 
         var left = document.createElement('div');

@@ -90,8 +90,8 @@
             + '<div class="cat-tiles-header">' + _t('catPageTitle') + '</div>';
 
         _TILE_GROUPS.forEach(function(group, gi) {
-            html += '<div class="cat-tiles-group" data-group="' + gi + '">'
-                + '<div class="cat-tiles-group-title" role="button" aria-expanded="true" onclick="window.toggleCatGroup(' + gi + ')">'
+            html += '<div class="cat-tiles-group collapsed" data-group="' + gi + '">'
+                + '<div class="cat-tiles-group-title" role="button" aria-expanded="false" onclick="window.toggleCatGroup(' + gi + ')">'
                 + '<span class="cat-tiles-group-label">' + _t(group.titleKey) + '</span>'
                 + '<span class="cat-tiles-group-arrow">▼</span>'
                 + '</div>'
@@ -116,39 +116,12 @@
 
         container.innerHTML = html;
 
-        // 恢复各组折叠状态（localStorage 持久化）
-        var savedGroups = _loadCollapsedGroups();
-        _TILE_GROUPS.forEach(function(group, gi) {
-            if (savedGroups[gi]) {
-                var g = container.querySelector('.cat-tiles-group[data-group="' + gi + '"]');
-                if (g) {
-                    g.classList.add('collapsed');
-                    var title = g.querySelector('.cat-tiles-group-title');
-                    if (title) title.setAttribute('aria-expanded', 'false');
-                }
-            }
-        });
-
         // 全局唯一的展开面板（就地展开用）
         var panel = document.getElementById('catTilePanel');
         if (panel) panel.remove();
     }
 
     // ============ 大类折叠/展开 ============
-    function _loadCollapsedGroups() {
-        try {
-            return JSON.parse(localStorage.getItem('br_cat_group_collapsed') || '{}') || {};
-        } catch (e) {
-            return {};
-        }
-    }
-
-    function _saveCollapsedGroups(saved) {
-        try {
-            localStorage.setItem('br_cat_group_collapsed', JSON.stringify(saved));
-        } catch (e) {}
-    }
-
     function toggleCatGroup(gi) {
         var g = document.querySelector('.cat-tiles-group[data-group="' + gi + '"]');
         if (!g) return;
@@ -165,11 +138,6 @@
                 panel.remove();
             }
         }
-
-        // 持久化折叠状态
-        var saved = _loadCollapsedGroups();
-        saved[gi] = collapsed;
-        _saveCollapsedGroups(saved);
     }
 
     // ============ 磁贴点击 → 就地展开 12 个高质量电台 ============

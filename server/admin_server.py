@@ -21,7 +21,7 @@ from urllib.parse import quote
 import httpx
 import psycopg2
 import psycopg2.extras
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader
 
@@ -1445,6 +1445,127 @@ def ai_page(request: Request, q: str = ""):
     return HTMLResponse(tpl.render(section="ai", query=q, result=result))
 
 
+# ========== 用户行为统计 ==========
+
+def get_usage_stats(period="7d"):
+    """获取用户行为统计数据"""
+    interval_map = {"1d": "1 day", "7d": "7 days", "30d": "30 days", "90d": "90 days"}
+    interval = interval_map.get(period, "7 days")
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 摘要：总会话数、活跃用户、平均停留时长
+            cur.execute(f"""
+                SELECT
+                    COUNT(*) as total_sessions,
+                    COUNT(DISTINCT user_id) as logged_users,
+                    COUNT(DISTINCT device_id) as anon_devices,
+                    COALESCE(AVG(duration_seconds), 0)::int as avg_duration
+                FROM user_page_views
+                WHERE created_at > NOW() - INTERVAL '{interval}'
+            """)
+            summary = cur.fetchone()
+
+            # 近7天每日访问趋势
+            cur.execute(f"""
+                SELECT DATE(created_at) as day, COUNT(*) as sessions,
+                       COALESCE(AVG(duration_seconds), 0)::int as avg_dur
+                FROM user_page_views
+                WHERE created_at > NOW() - INTERVAL '{interval}'
+                GROUP BY DATE(created_at) ORDER BY day
+            """)
+            daily_trend = cur.fetchall()
+
+            # 热门页面 TOP 15
+            cur.execute(f"""
+                SELECT page_url, COUNT(*) as views,
+                       COALESCE(AVG(duration_seconds), 0)::int as avg_dur,
+                       COALESCE(MIN(duration_seconds), 0) as min_dur,
+                       COALESCE(MAX(duration_seconds), 0) as max_dur
+                FROM user_page_views
+                WHERE created_at > NOW() - INTERVAL '{interval}'
+                GROUP BY page_url ORDER BY views DESC LIMIT 15
+            """)
+            top_pages = cur.fetchall()
+
+            # 功能事件统计
+            cur.execute(f"""
+                SELECT feature, COUNT(*) as cnt
+                FROM user_feature_events
+                WHERE created_at > NOW() - INTERVAL '{interval}'
+                GROUP BY feature ORDER BY cnt DESC LIMIT 20
+            """)
+            feature_stats = cur.fetchall()
+
+            # 最近功能事件列表
+            cur.execute(f"""
+                SELECT feature, target_id, meta, browser, ua, created_at,
+                       CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END as is_logged
+                FROM user_feature_events
+                WHERE created_at > NOW() - INTERVAL '{interval}'
+                ORDER BY created_at DESC LIMIT 50
+            """)
+            recent_events = cur.fetchall()
+
+            # 按浏览器分布
+            cur.execute(f"""
+                SELECT browser, COUNT(*) as cnt
+                FROM user_page_views
+                WHERE created_at > NOW() - INTERVAL '{interval}'
+                GROUP BY browser ORDER BY cnt DESC
+            """)
+            browser_dist = cur.fetchall()
+
+            # 活跃用户列表（最近有页面访问的）
+            cur.execute(f"""
+                SELECT user_id, COUNT(*) as sessions,
+                       COALESCE(SUM(duration_seconds), 0) as total_sec
+                FROM user_page_views
+                WHERE user_id IS NOT NULL AND created_at > NOW() - INTERVAL '{interval}'
+                GROUP BY user_id ORDER BY total_sec DESC LIMIT 20
+            """)
+            active_users = cur.fetchall()
+
+        return {
+            "summary": summary,
+            "daily_trend": daily_trend,
+            "top_pages": top_pages,
+            "feature_stats": feature_stats,
+            "recent_events": recent_events,
+            "browser_dist": browser_dist,
+            "active_users": active_users,
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/admin/usage", response_class=HTMLResponse)
+def usage_page(request: Request, period: str = "7d"):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    data = get_usage_stats(period)
+    # 构造每日趋势 JSON 供前端 Chart.js 使用
+    daily_labels = [r["day"].strftime("%m-%d") if hasattr(r["day"], "strftime") else str(r["day"]) for r in data["daily_trend"]]
+    daily_sessions = [r["sessions"] for r in data["daily_trend"]]
+    daily_avg_dur = [r["avg_dur"] for r in data["daily_trend"]]
+    # 浏览器分布
+    browser_labels = [r["browser"] or "Unknown" for r in data["browser_dist"]]
+    browser_values = [r["cnt"] for r in data["browser_dist"]]
+    # 功能事件
+    feature_labels = [r["feature"] for r in data["feature_stats"]]
+    feature_values = [r["cnt"] for r in data["feature_stats"]]
+    tpl = _env.get_template("usage.html")
+    return HTMLResponse(tpl.render(
+        section="usage", period=period,
+        daily_labels=json.dumps(daily_labels), daily_sessions=json.dumps(daily_sessions),
+        daily_avg_dur=json.dumps(daily_avg_dur),
+        browser_labels=json.dumps(browser_labels), browser_values=json.dumps(browser_values),
+        feature_labels=json.dumps(feature_labels), feature_values=json.dumps(feature_values),
+        **data
+    ))
+
+
 # ========== 服务器管理 ==========
 
 SERVICES = ["br-api", "br-auth", "br-admin", "nginx", "postgresql"]
@@ -1460,6 +1581,243 @@ LOG_FILES = {
     "journalctl-br-auth": "journalctl -u br-auth -n 200 --no-pager",
     "journalctl-br-admin": "journalctl -u br-admin -n 200 --no-pager",
 }
+
+
+# ========== 系统负载趋势（sysstat sa 归档） ==========
+
+SYSSTAT_DIR = "/var/log/sysstat"
+_SADF_TIMEOUT = 25
+_SA_CACHE: dict[str, tuple[float, dict]] = {}
+_SA_CACHE_TTL = 45  # 秒
+_SA_LOCK = threading.Lock()
+_SA_FIELDS = {
+    "cpu": ("%user", "%nice", "%system", "%iowait", "%steal", "%idle"),
+    "io": ("bread/s", "bwrtn/s"),
+    "mem": ("kbmemfree", "kbavail", "kbmemused", "%memused", "kbcached"),
+    "load": ("ldavg-1", "ldavg-5", "ldavg-15"),
+    "net": ("rxkB/s", "txkB/s"),
+}
+_SA_METRICS = tuple(_SA_FIELDS.keys())
+
+
+def _sysstat_files(days: int) -> list[str]:
+    """返回最近 days 天内存在的 sa 归档（含今天），按日期升序。
+    兼容 saDD(旧版 cron) 与 saYYYYMMDD(当前 systemd) 两种命名，同日双份时取更新时间新的。"""
+    if not os.path.isdir(SYSSTAT_DIR):
+        return []
+    out = []
+    today = datetime.now().date()
+    for i in range(days - 1, -1, -1):
+        d = today - timedelta(days=i)
+        cands = [f"{SYSSTAT_DIR}/sa{d:%d}", f"{SYSSTAT_DIR}/sa{d:%Y%m%d}"]
+        exist = [c for c in cands if os.path.exists(c)]
+        if exist:
+            out.append(max(exist, key=os.path.getmtime))
+    return out
+
+
+def _run_sadf(path: str) -> str:
+    """一次读出一个 sa 归档的 CPU/磁盘/内存/负载/网络全部指标节"""
+    cmd = ["sudo", "-n", "sadf", "-d", "-t", "--iface=eth0",
+           path, "--", "-u", "-q", "-r", "-b", "-n", "DEV"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=_SADF_TIMEOUT)
+        if r.returncode != 0:
+            logger.warning(f"sadf 读取失败 {path}: {r.stderr[:200]}")
+            return ""
+        return r.stdout
+    except Exception as e:
+        logger.warning(f"sadf 执行异常 {path}: {e}")
+        return ""
+
+
+def _to_float(v):
+    try:
+        if v is None or v == "":
+            return None
+        f = float(v)
+        return f if f == f else None  # NaN -> None
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_sadf_text(text: str) -> dict:
+    """解析 sadf -d -t 多节 CSV 输出 → {metric: {ts_str: {field: value}}}"""
+    data = {m: {} for m in _SA_METRICS}
+    cols: list[str] = []
+    section = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            cols = [c.strip() for c in line[1:].strip().split(";")]
+            if "timestamp" not in cols:
+                section = None
+                continue
+            if "%user" in cols and "CPU" in cols:
+                section = "cpu"
+            elif "bread/s" in cols:
+                section = "io"
+            elif "%memused" in cols:
+                section = "mem"
+            elif "ldavg-1" in cols:
+                section = "load"
+            elif "IFACE" in cols:
+                section = "net"
+            else:
+                section = None
+            continue
+        if not section:
+            continue
+        parts = line.split(";")
+        if len(parts) < len(cols):
+            continue
+        row = {cols[i]: parts[i].strip() for i in range(len(cols))}
+        if section == "cpu" and row.get("CPU") != "-1":
+            continue  # 只保留 all CPU 汇总
+        if section == "net" and row.get("IFACE") != "eth0":
+            continue  # 只保留主网卡
+        ts = row.get("timestamp", "")
+        if not ts:
+            continue
+        rec = {}
+        for k in _SA_FIELDS[section]:
+            rec[k] = _to_float(row.get(k))
+        # 非数值行（首行注释已排除，这里是保险）
+        if all(v is None for v in rec.values()):
+            continue
+        data[section][ts] = rec
+    return data
+
+
+def _merge_days(days: int) -> dict:
+    merged = {m: {} for m in _SA_METRICS}
+    for path in _sysstat_files(days):
+        part = _parse_sadf_text(_run_sadf(path))
+        for m in _SA_METRICS:
+            merged[m].update(part[m])
+    return merged
+
+
+def _bucket_mean(records: list, fields: tuple) -> list:
+    """把某时间桶内的多条采样聚合为逐字段均值（空桶返回 None 列表）"""
+    if not records:
+        return [None] * len(fields)
+    out = []
+    for k in fields:
+        vals = [r[k] for r in records if r and r.get(k) is not None]
+        out.append(round(sum(vals) / len(vals), 2) if vals else None)
+    return out
+
+
+def get_load_trend(rng: str = "24h") -> dict:
+    """
+    读取 sysstat sa 归档并聚合为趋势数据。
+    rng: 24h=10分钟原始点 | 7d=按小时均值 | 30d=按天均值
+    """
+    if rng not in ("24h", "7d", "30d"):
+        rng = "24h"
+    days = {"24h": 2, "7d": 8, "30d": 31}[rng]
+    with _SA_LOCK:
+        hit = _SA_CACHE.get(rng)
+        if hit and time.time() - hit[0] < _SA_CACHE_TTL:
+            return hit[1]
+
+    merged = _merge_days(days)
+    # 时间轴：与各指标采样点完全一致的 ts 并集
+    ts_all = sorted(set().union(*(set(v.keys()) for v in merged.values())))
+
+    # 24h 视口截断（文件取 2 天是为了覆盖跨午夜）
+    if rng == "24h":
+        since = datetime.now() - timedelta(hours=24)
+        since_s = since.strftime("%Y-%m-%d %H:%M:%S")
+        ts_all = [t for t in ts_all if t >= since_s]
+
+    if not ts_all:
+        result = {"ok": False, "reason": "no data"}
+    else:
+        # 决定时间桶边界
+        buckets: list[str] = []
+        bucket_of = {}
+        if rng == "24h":
+            buckets = ts_all
+            bucket_of = {t: t for t in ts_all}
+            label = lambda t: t[5:16]  # 09-02 14:40
+        elif rng == "7d":
+            keys = sorted({t[:13] for t in ts_all})  # 按 小时 桶
+            buckets = keys
+            bucket_of = {t: t[:13] for t in ts_all}
+            label = lambda k: f"{k[5:7]}-{k[8:10]} {k[11:13]}:00"
+        else:
+            keys = sorted({t[:10] for t in ts_all})  # 按 天 桶
+            buckets = keys
+            bucket_of = {t: t[:10] for t in ts_all}
+            label = lambda k: f"{k[5:7]}-{k[8:10]}"
+
+        labels = [label(b) for b in buckets]
+        cpu_u, cpu_s, cpu_iw = [], [], []
+        ld1, ld5, ld15 = [], [], []
+        mem_pct, io_r, io_w, net_rx, net_tx = [], [], [], [], []
+        all_cpu_vals, cpu_max = [], None
+
+        for b in buckets:
+            idxs = [i for i, t in enumerate(ts_all) if bucket_of[t] == b]
+            recs_cpu = [merged["cpu"][ts_all[i]] for i in idxs]
+            u, s, iw = _bucket_mean(recs_cpu, ("%user", "%system", "%iowait"))
+            cpu_u.append(u); cpu_s.append(s); cpu_iw.append(iw)
+            if rng == "24h":  # 原始点直接算整机使用率
+                idle = merged["cpu"].get(b, {}).get("%idle")
+                used = round(100 - idle, 2) if idle is not None else None
+                if used is not None:
+                    all_cpu_vals.append(used)
+                    cpu_max = max(cpu_max or 0, used)
+            else:
+                idle = _bucket_mean(recs_cpu, ("%idle",))[0]
+                used = round(100 - idle, 2) if idle is not None else None
+                if used is not None:
+                    all_cpu_vals.append(used)
+                    cpu_max = max(cpu_max or 0, used)
+
+            recs_load = [merged["load"][ts_all[i]] for i in idxs]
+            a, b5, b15 = _bucket_mean(recs_load, ("ldavg-1", "ldavg-5", "ldavg-15"))
+            ld1.append(a); ld5.append(b5); ld15.append(b15)
+
+            recs_mem = [merged["mem"][ts_all[i]] for i in idxs]
+            mp = _bucket_mean(recs_mem, ("%memused",))[0]
+            mem_pct.append(mp)
+
+            recs_io = [merged["io"][ts_all[i]] for i in idxs]
+            rv, wv = _bucket_mean(recs_io, ("bread/s", "bwrtn/s"))
+            io_r.append(rv); io_w.append(wv)
+
+            recs_net = [merged["net"][ts_all[i]] for i in idxs]
+            rxv, txv = _bucket_mean(recs_net, ("rxkB/s", "txkB/s"))
+            net_rx.append(rxv); net_tx.append(txv)
+
+        last_ld1 = next((x for x in reversed(ld1) if x is not None), None)
+        last_mem = next((x for x in reversed(mem_pct) if x is not None), None)
+        result = {
+            "ok": True,
+            "labels": labels,
+            "cpu_user": cpu_u, "cpu_system": cpu_s, "cpu_iowait": cpu_iw,
+            "ld1": ld1, "ld5": ld5, "ld15": ld15,
+            "mem": mem_pct, "io_r": io_r, "io_w": io_w,
+            "net_rx": net_rx, "net_tx": net_tx,
+            "summary": {
+                "cpu_avg": round(sum(all_cpu_vals) / len(all_cpu_vals), 1) if all_cpu_vals else None,
+                "cpu_max": cpu_max,
+                "load1_now": last_ld1,
+                "mem_now": last_mem,
+                "first_ts": ts_all[0],
+                "last_ts": ts_all[-1],
+                "points": len(ts_all),
+            },
+        }
+
+    with _SA_LOCK:
+        _SA_CACHE[rng] = (time.time(), result)
+    return result
 
 
 def get_server_info() -> dict:
@@ -1700,10 +2058,14 @@ def run_server_action(action: str, service: str = "") -> tuple[bool, str]:
 
 
 @app.get("/admin/server", response_class=HTMLResponse)
-def server_page(request: Request, log: str = "syslog", lines: int = 50, msg: str = "", msg_type: str = "ok"):
+def server_page(request: Request, log: str = "syslog", lines: int = 50, msg: str = "", msg_type: str = "ok",
+                rng: str = Query("24h", alias="range")):
     redir = require_admin(request)
     if redir:
         return redir
+    if rng not in ("24h", "7d", "30d"):
+        rng = "24h"
+    trend = get_load_trend(rng)
     info = get_server_info()
     services = get_services_status()
     log_content = read_log_file(log, lines)
@@ -1713,6 +2075,8 @@ def server_page(request: Request, log: str = "syslog", lines: int = 50, msg: str
         log_files=list(LOG_FILES.keys()), current_log=log,
         lines=lines, log_content=log_content,
         msg=msg, msg_type=msg_type,
+        trend=trend, trend_range=rng,
+        trend_json=json.dumps(trend, ensure_ascii=False),
     ))
 
 

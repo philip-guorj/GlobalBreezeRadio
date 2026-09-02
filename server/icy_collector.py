@@ -17,6 +17,12 @@ from urllib.parse import urlparse
 
 import httpx
 
+# 统一清洗模块（兼容以包方式运行 / 直接脚本运行两种方式）
+try:
+    from server.stream_title_cleaner import parse_stream_title, smart_decode
+except ImportError:
+    from stream_title_cleaner import parse_stream_title, smart_decode
+
 logger = logging.getLogger("icy_collector")
 
 TIMEOUT_MS = 8000
@@ -102,24 +108,35 @@ def _try_icy_http(url: str) -> str:
 
 
 def _try_hls_metadata(url: str) -> str:
-    """对 HLS m3u8 流，用 httpx 读playlist 看有没有元数据"""
+    """对 HLS m3u8 流，用 httpx 读 playlist，仅信任 #EXTINF 内嵌的标题。
+
+    注意：m3u8 里的非注释行是分片 URL（index.m3u8 / xxx.ts），
+    绝不能当节目名——那正是历史脏数据（'index.m3u8'/'chunklist.m3u8'）的来源。
+    """
     try:
         resp = httpx.get(url, timeout=TIMEOUT_MS/1000,
             headers={"User-Agent": "BreezeRadio/4.7.3"},
             follow_redirects=True)
         if resp.status_code != 200: return ""
         text = resp.text
-        # 有些 HLS 流会在 EXTINF 或注释中带电台名/节目名
-        lines = text.split("\n")
-        for l in lines[:30]:
-            l = l.strip()
-            if l and not l.startswith("#"):
-                return l.split("/")[-1].split("?")[0][:80]
-        # 看有没有 #EXTINF 的 title
+        # 只从 #EXTINF 的 title 字段取（形如 '#EXTINF:10.0,Artist - Song'）
         for m in re.finditer(r'#EXTINF:[^,]*,([^\r\n]+)', text):
-            return m.group(1).strip()[:80]
+            cand = m.group(1).strip()
+            if not cand or cand.startswith("#"):
+                continue
+            clean = _clean_title(cand)
+            if clean:
+                return clean
     except: pass
     return ""
+
+
+def _clean_title(raw: str) -> str:
+    """统一清洗入口：过 parse_stream_title，脏数据/无法解析返回空串"""
+    if not raw:
+        return ""
+    parsed = parse_stream_title(raw)
+    return parsed["title"] if parsed else ""
 
 
 def _try_icecast_status(url: str) -> str:
@@ -133,17 +150,22 @@ def _try_icecast_status(url: str) -> str:
             if isinstance(source, list) and source:
                 st = source[0]
                 title = st.get("title", "") or st.get("artist", "") or ""
-                if title: return title
+                if title:
+                    return _clean_title(title)
     except: pass
     return ""
 
 
 def _extract_title(data: bytes) -> str:
     try:
-        t = data.decode("utf-8", errors="replace")
-        m = re.search(r"StreamTitle=['\"]([^'\"]+)['\"]", t)
-        return m.group(1).strip() if m else ""
+        t = smart_decode(data)
+        # 按 ICY 规范 'StreamTitle=值;StreamUrl=值;' 提取，兼容值内单引号（如法语 L'été）
+        m = re.search(r"StreamTitle=([^;\x00]*)", t)
+        if m:
+            val = m.group(1).strip().strip("'\"")
+            return _clean_title(val)
     except: return ""
+    return ""
 
 
 def collect(dry_run: bool = False, limit: int = 500) -> list:
@@ -165,6 +187,10 @@ def collect(dry_run: bool = False, limit: int = 500) -> list:
         # 策略 3: Icecast status JSON
         if not title and "icecast" in url.lower():
             title = _try_icecast_status(url)
+
+        # 统一清洗兜底：任何策略的原始 title 都要过一遍脏数据过滤
+        if title:
+            title = _clean_title(title)
 
         if title:
             logger.info(f"  [{i+1}/{len(stations)}] ✅ {st['name']}: {title}")

@@ -4932,6 +4932,9 @@ function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
 
+        // 进入探索页：清空所有预设筛选条件（语言/地区/分类/关键词）
+        _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '' };
+
         // 构建筛选 UI
         var html = '<div class="explore-container">'
             + '<div class="explore-section">'
@@ -4948,13 +4951,40 @@ function _renderRecommendPage(container) {
             + '  <div class="explore-row"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
             + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearch()">'
             + '  </div>'
-            + '  <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
+            + '  <div class="explore-btn-row">'
+            + '    <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
+            + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
+            + '  </div>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>'
             + '</div>';
 
         container.innerHTML = html + _buildConnectivityHTML();
     }
+
+    // 重置所有探索筛选条件（语言/地区/分类/关键词），并清空结果
+    window._resetExploreFilters = function() {
+        _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '' };
+        var _t = window.t || function(k) { return k; };
+        var langBtn = document.getElementById('exploreLangBtn');
+        if (langBtn) langBtn.textContent = _t('exploreAll');
+        var countryBtn = document.getElementById('exploreCountryBtn');
+        if (countryBtn) countryBtn.textContent = _t('exploreAll');
+        var stateBtn = document.getElementById('exploreStateBtn');
+        if (stateBtn) {
+            stateBtn.textContent = _t('exploreSelectState');
+            stateBtn.classList.add('explore-btn-hidden');
+        }
+        var catBtn = document.getElementById('exploreCatBtn');
+        if (catBtn) catBtn.textContent = _t('exploreAll');
+        var kw = document.getElementById('exploreKeyword');
+        if (kw) kw.value = '';
+        var results = document.getElementById('exploreResults');
+        if (results) results.innerHTML = '';
+        var overlay = document.querySelector('.explore-overlay');
+        if (overlay) overlay.remove();
+        document.removeEventListener('click', _closeExplorePicker);
+    };
 
     // ============ 探索页筛选状态 ============
 

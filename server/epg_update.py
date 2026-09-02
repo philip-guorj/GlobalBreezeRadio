@@ -9,6 +9,7 @@ epg_update.py — EPG 定时更新脚本
   python3 epg_update.py                          # 全量更新
   python3 epg_update.py --type azuracast          # 仅 AzuraCast
   python3 epg_update.py --type qingting           # 仅蜻蜓FM
+  python3 epg_update.py --type sr                 # 仅 Sveriges Radio
   python3 epg_update.py --dry-run                 # 预览不写入
 """
 import argparse
@@ -31,7 +32,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from epg_fetcher import (
     fetch_azuracast_schedules, _upsert_schedule, _load_azuracast_cache,
     search_qtfm_channel, fetch_qtfm_schedule, _qtfm_weekly_to_programs,
-    _QT_STATION_MAP
+    _QT_STATION_MAP, fetch_sr_channels, fetch_sr_channel_schedule,
+    sr_match_channel, sr_next_dates
 )
 
 CACHE_FILE = "/home/ubuntu/azuracast_hosts_cache.json"
@@ -52,9 +54,10 @@ async def update_azuracast_epg(dry_run: bool = False):
     from db_config import get_conn
     conn = get_conn()  # 复用同一连接，避免 SSL 断开
 
-    # 加载点击量前500的电台UUID集合
-    top_uuids = _get_top_click_stations(conn, 500)
-    logger.info(f"AzuraCast 缓存中有 {len(cache)} 个实例，目标电台 {len(top_uuids)} 个")
+    # 不再限制"前500点击量"：AzuraCast 实例内的多为小众台，点击量低，
+    # 此前 top_uuids 过滤导致全部匹配结果被丢弃（"更新完成: 0 个电台"）。
+    # 匹配本身有 host_port + 名字 + 短码三重精确校验，能匹配上即真实对应，直接写入。
+    logger.info(f"AzuraCast 缓存中有 {len(cache)} 个实例，不限制目标电台")
 
     host_list = list(cache.items())
 
@@ -78,8 +81,8 @@ async def update_azuracast_epg(dry_run: bool = False):
             if not schedules:
                 continue
 
-            # 在数据库中查找匹配的电台（复用连接，仅匹配前500）
-            matched = _match_azuracast_stations(host_port, schedules, conn=conn, top_uuids=top_uuids)
+            # 在数据库中查找匹配的电台（复用连接）
+            matched = _match_azuracast_stations(host_port, schedules, conn=conn)
             for station_uuid, sched in matched.items():
                 programs = sched["programs"]
                 tz = sched.get("timezone", "UTC")
@@ -334,6 +337,118 @@ def _find_qtfm_id_cached(name: str, homepage: str) -> int | None:
 
 
 # ============================================================
+# Sveriges Radio 更新
+# ============================================================
+
+async def update_sr_epg(dry_run: bool = False):
+    """
+    Sveriges Radio 节目表更新。
+
+    SR 官方 API 免费无 key（官方声明"不再积极维护但仍可用"）。
+    两阶段策略（与蜻蜓FM 一致）：
+      1) 填补新台：尚无 sr_api 数据的瑞典台（country='SE'），按点击量取前 100
+      2) 刷新已有台：已有 sr_api 数据的瑞典台，按点击量取前 50
+    每台拉当天 + 次日 2 天节目，写入 source='sr_api'。
+    """
+    from db_config import get_conn
+    import psycopg2.extras
+
+    # 1) 拉 SR 频道列表 → 名称映射
+    channel_map = await fetch_sr_channels()
+    if not channel_map:
+        logger.warning("SR 频道列表获取失败，跳过")
+        return 0
+    logger.info(f"SR 频道数: {len(channel_map)}")
+
+    conn = get_conn()
+    total_updated = 0
+    try:
+        # 2) 候选电台（新 + 刷新）
+        # 注意：数据库 country 存完整国家名（如 'Sweden'），不是 ISO 码 'SE'，
+        # 需同时兼容两种写法。
+        country_cond = "(country = 'SE' OR country ILIKE '%sweden%' OR country ILIKE '%sverige%')"
+        with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
+            cur.execute(f"""
+                SELECT station_uuid, name FROM stations
+                WHERE lastcheckok = true AND {country_cond}
+                  AND station_uuid NOT IN (
+                      SELECT station_uuid::uuid FROM station_schedules WHERE source = 'sr_api'
+                  )
+                ORDER BY clickcount DESC NULLS LAST
+                LIMIT 100
+            """)
+            new_candidates = [dict(r) for r in cur.fetchall()]
+
+        country_cond_s = "((s.country = 'SE' OR s.country ILIKE '%sweden%' OR s.country ILIKE '%sverige%'))"
+        with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
+            cur.execute(f"""
+                SELECT s.station_uuid, s.name FROM stations s
+                JOIN station_schedules ss ON s.station_uuid::text = ss.station_uuid
+                WHERE s.lastcheckok = true AND {country_cond_s}
+                  AND ss.source = 'sr_api'
+                ORDER BY s.clickcount DESC NULLS LAST
+                LIMIT 50
+            """)
+            refresh_candidates = [dict(r) for r in cur.fetchall()]
+
+        candidates = new_candidates + refresh_candidates
+        logger.info(f"SR 候选电台: {len(candidates)} 个 (新 {len(new_candidates)} / 刷新 {len(refresh_candidates)})")
+
+        # 3) 逐台匹配频道并拉取节目表（并行）
+        dates = sr_next_dates(2)
+        logger.info(f"SR 日期范围: {dates[0]} ~ {dates[-1]} (Europe/Stockholm)")
+
+        async def _process_one(st):
+            uuid = st["station_uuid"]
+            name = st["name"]
+            cid = sr_match_channel(name, channel_map)
+            if not cid:
+                return None
+
+            all_progs = []
+            for ds in dates:
+                progs = await fetch_sr_channel_schedule(cid, ds)
+                if progs:
+                    all_progs.extend(progs)
+            if not all_progs:
+                logger.debug(f"  ? {name} (channel {cid}) 无节目")
+                return None
+
+            # 按 (start, title) 去重并排序
+            seen = set()
+            uniq = []
+            for p in all_progs:
+                key = (p.get("start"), p.get("title"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                uniq.append(p)
+            uniq.sort(key=lambda p: p["start"])
+
+            if dry_run:
+                logger.info(f"  [DRY] {name} (channel {cid}): {len(uniq)} 个节目")
+                return uuid
+
+            ok = _upsert_schedule(
+                uuid, uniq, "Europe/Stockholm", "sr_api",
+                f"https://api.sr.se/api/v2/scheduledepisodes?channelid={cid}&date={dates[0]}",
+                conn=conn)
+            if ok:
+                logger.info(f"  [OK] {name} (channel {cid}): {len(uniq)} 个节目")
+                return uuid
+            logger.warning(f"  [X] {name}: 写入失败")
+            return None
+
+        results = await asyncio.gather(*[_process_one(s) for s in candidates])
+        total_updated = sum(1 for r in results if r is not None)
+    finally:
+        conn.close()
+
+    logger.info(f"Sveriges Radio 更新完成: {total_updated} 个电台")
+    return total_updated
+
+
+# ============================================================
 # EPG 清理
 # ============================================================
 
@@ -363,7 +478,7 @@ def cleanup_stale_epg(max_age_days: int = 30):
 
 async def main():
     parser = argparse.ArgumentParser(description="EPG 定时更新")
-    parser.add_argument("--type", choices=["all", "azuracast", "qingting", "bbc"], default="all")
+    parser.add_argument("--type", choices=["all", "azuracast", "qingting", "sr", "bbc"], default="all")
     parser.add_argument("--dry-run", action="store_true", help="仅预览不写入")
     args = parser.parse_args()
 
@@ -376,6 +491,9 @@ async def main():
 
     if args.type in ("all", "qingting"):
         total += await update_qingting_epg(args.dry_run)
+
+    if args.type in ("all", "sr"):
+        total += await update_sr_epg(args.dry_run)
 
     if args.type in ("all", "bbc"):
         from epg_bbc_update import update_bbc_epg

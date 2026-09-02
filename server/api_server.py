@@ -22,6 +22,8 @@ from collections import OrderedDict
 from urllib.parse import urlparse
 import threading
 import time
+import functools
+import inspect
 import os
 
 # ============================================================
@@ -140,14 +142,25 @@ def _run_startup_migrations():
                 ON listening_anon_log(ip_address, station_id, session_id)
                 WHERE session_id IS NOT NULL AND session_id != ''
             """)
+            # 用户行为追踪表
+            cur.execute(open(Path(__file__).parent / "migrate_user_usage.sql").read())
         conn.commit()
         conn.close()
-        logger.info("[startup] session_id 迁移完成")
+        logger.info("[startup] 用户行为追踪表迁移完成")
     except Exception as e:
         logger.warning(f"[startup] 迁移跳过（可能尚未建表）: {e}")
 
     # 启动内存监控
     _start_memory_monitor()
+
+    # 延迟预热热点接口缓存
+    _start_cache_warmup()
+
+
+@app.on_event("startup")
+async def _start_proxy_warmup():
+    """启动后延迟预热音频代理连接池（必须在主事件循环内执行，连接才能被请求复用）"""
+    asyncio.create_task(_warm_proxy_connections())
 
 
 # -----------------------------------------------------------
@@ -167,6 +180,12 @@ def _cleanup_resources():
     # 清理 AzuraCast 缓存
     _AZURACAST_CACHE.clear()
     logger.info("[shutdown] 全局资源清理完成")
+
+
+@app.on_event("shutdown")
+async def _shutdown_proxy():
+    """关闭时释放音频代理连接池"""
+    await _close_proxy_client()
 
 
 # -----------------------------------------------------------
@@ -546,10 +565,133 @@ def checkin(data: CheckIn, request: Request):
 # -----------------------------------------------------------
 _AZURACAST_CACHE: OrderedDict = OrderedDict()
 _STREAM_NOW_CACHE: OrderedDict = OrderedDict()
-_STREAM_NOW_TTL = 10.0  # stream-now 结果缓存 10 秒，与前端轮询节奏匹配
+_STREAM_NOW_TTL = 20.0  # 有可信结果时的缓存时长（降低慢流反复探测）
 _STREAM_NOW_SEM = asyncio.Semaphore(8)  # 并发探测外部流上限：慢流/死流不再无限堆积
 _STREAM_NOW_PROBE_TIMEOUT = 7.0  # 单次完整探测（ICY+AzuraCast+Adapter）总超时
 _MAX_CACHE_SIZE = 200
+
+
+# -----------------------------------------------------------
+# 通用 TTL 缓存（进程内，线程安全，LRU 淘汰）
+# 用于热门只读接口：把重复的 DB 聚合/列表查询换成缓存命中，
+# 显著降低响应延迟与 DB 压力（对 2 核小服务器最友好）
+# -----------------------------------------------------------
+class _TTLCache:
+    def __init__(self, max_size=300):
+        self._data = OrderedDict()
+        self._expires = {}
+        self._max_size = max_size
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            exp = self._expires.get(key)
+            if exp is None:
+                return None
+            if time.time() > exp:
+                self._data.pop(key, None)
+                self._expires.pop(key, None)
+                return None
+            self._data.move_to_end(key)
+            return self._data[key]
+
+    def set(self, key, value, ttl):
+        with self._lock:
+            if key in self._data:
+                del self._data[key]
+            while len(self._data) >= self._max_size:
+                oldest = next(iter(self._data))
+                del self._data[oldest]
+                self._expires.pop(oldest, None)
+            self._data[key] = value
+            self._expires[key] = time.time() + ttl
+
+
+API_CACHE = _TTLCache(max_size=300)
+
+
+def _api_ttl_cache(ttl: int, skip_auth: bool = False):
+    """TTL 结果缓存装饰器：key = 函数名 + 全部标量参数。
+
+    skip_auth=True 时：若请求携带 Authorization 头则跳过缓存，
+    直接走原始逻辑（用户个性化响应，如偏好排序）。
+    Request 对象不参与 key 构造。
+    """
+    def decorator(func):
+        sig = inspect.signature(func)  # 用于 key 规范化（跳过默认值参数）
+
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            req = None
+            parts = []
+            for a in args:
+                if isinstance(a, Request):
+                    req = a
+                elif isinstance(a, (str, int, float, bool)) or a is None:
+                    parts.append(repr(a))
+            for k in sorted(kwargs):
+                v = kwargs[k]
+                if isinstance(v, Request):
+                    req = v
+                elif isinstance(v, (str, int, float, bool)) or v is None:
+                    # 跳过等于默认值的参数：保证"HTTP 请求（全参数）"与
+                    # "内部直接调用（只传显式参数）"生成相同的缓存 key
+                    p = sig.parameters.get(k)
+                    if p is not None and p.default is not inspect.Parameter.empty and v == p.default:
+                        continue
+                    parts.append(f"{k}={v!r}")
+
+            if skip_auth and req and req.headers.get("authorization"):
+                return func(*args, **kwargs)
+
+            key = f"{func.__name__}:{'|'.join(parts)}"
+            cached = API_CACHE.get(key)
+            if cached is not None:
+                return cached
+            result = func(*args, **kwargs)
+            if result is not None:
+                API_CACHE.set(key, result, ttl)
+            return result
+        return wrapper
+    return decorator
+
+
+def _start_cache_warmup():
+    """启动后延迟预热热点接口，让首批用户访问即命中缓存（利用空闲 CPU）"""
+    def _run():
+        time.sleep(30)
+        warmed = 0
+        # 注意：必须显式传入全部参数——FastAPI 端点函数参数默认值是 Query 对象，
+        # 直接调用若不传参，Query 对象会被当成真实值（如 country.lower() 会报错）
+        try:
+            top_stations(country=None, limit=50)
+            warmed += 1
+        except Exception as e:
+            logger.warning(f"[warmup] top_stations: {e}")
+        try:
+            stats()
+            warmed += 1
+        except Exception as e:
+            logger.warning(f"[warmup] stats: {e}")
+        try:
+            new_stations(limit=12, offset=0)
+            warmed += 1
+        except Exception as e:
+            logger.warning(f"[warmup] new_stations: {e}")
+        try:
+            explore_stations(country=None, state=None, category=None, language=None,
+                             continent=None, keyword=None, sort="hot", limit=30, offset=0)
+            warmed += 1
+        except Exception as e:
+            logger.warning(f"[warmup] explore: {e}")
+        try:
+            list_countries()
+            warmed += 1
+        except Exception as e:
+            logger.warning(f"[warmup] countries: {e}")
+        if warmed:
+            logger.info(f"[warmup] 热点接口预热完成（{warmed} 项）")
+    threading.Thread(target=_run, daemon=True).start()
 
 
 def _get_azuracast_cache(key: str) -> dict | None:
@@ -603,10 +745,15 @@ async def _try_azura_cast(url: str) -> dict | None:
                 data = resp.json()
                 icestats = data.get("icestats") or {}
 
-                # 检测 AzuraCast: icestats.location == "AzuraCast"
-                location = (icestats.get("location") or "").strip()
-                if location.lower() != "azuracast":
-                    return None
+                # 检测 AzuraCast: icestats.location 含 "azuracast"（兼容 "AzuraCast (x)" 等变体）
+                location = (icestats.get("location") or "").strip().lower()
+                if "azuracast" in location:
+                    pass
+                else:
+                    # 兜底：server_software 字段也可能标注 AzuraCast
+                    server = (icestats.get("server_software") or "").lower()
+                    if "azuracast" not in server:
+                        return None
 
                 # 推断 Web API URL
                 # icestats.host 是域名（无端口），用于构建 Web API 地址
@@ -663,6 +810,20 @@ def _cache_stream_now(key: str, value: dict) -> dict:
     return value
 
 
+def _stream_now_ttl(result: dict) -> float:
+    """缓存分层：
+    - 有可信标题 → 长缓存（20s），避免慢流反复探测
+    - busy/timeout → 短缓存（3s），尽快恢复探测
+    - 无数据/脏数据 → 中缓存（5s），兼顾快速重试与限流
+    """
+    if result.get("title"):
+        return _STREAM_NOW_TTL
+    src = result.get("source", "")
+    if src in ("busy", "timeout"):
+        return 3.0
+    return 5.0
+
+
 @app.get("/api/v1/stream-now")
 async def get_stream_now(
     url: str = Query(..., description="Stream URL to fetch ICY metadata from"),
@@ -679,7 +840,7 @@ async def get_stream_now(
     # Layer 0: 结果缓存（成功/失败结果都缓存，避免慢探测反复挤占并发）
     cache_key = f"{url}|{station}"
     cached = _STREAM_NOW_CACHE.get(cache_key)
-    if cached and time.time() - cached[0] < _STREAM_NOW_TTL:
+    if cached and time.time() - cached[0] < _stream_now_ttl(cached[1]):
         return cached[1]
 
     # 有界并发：探测槽位已满时直接返回空结果并缓存（绝不排队堆积，避免慢流拖住整个 worker）
@@ -788,14 +949,25 @@ async def _try_icy_metadata(url: str) -> dict:
                 return {"title": None, "source": "truncated"}
 
             meta_raw = raw[meta_start:meta_end]
-            match = re_meta.search(rb"StreamTitle='([^']*)'", meta_raw)
+            # 按 ICY 规范 'StreamTitle=值;StreamUrl=值;' 提取，兼容值内单引号（如法语 L'été）
+            match = re_meta.search(rb"StreamTitle=([^;\x00]*)", meta_raw)
             if match:
-                raw_title = match.group(1).decode("utf-8", errors="replace").strip()
+                from server.stream_title_cleaner import parse_stream_title, smart_decode
+                title_bytes = match.group(1).strip().strip(b"'\"")
+                raw_title = smart_decode(title_bytes).strip()
                 if raw_title:
-                    parts = raw_title.split(" - ", 1)
-                    if len(parts) == 2:
-                        return {"title": raw_title, "artist": parts[0].strip(), "song": parts[1].strip(), "source": "icy"}
-                    return {"title": raw_title, "source": "icy"}
+                    parsed = parse_stream_title(raw_title)
+                    if parsed:
+                        return {
+                            "title": parsed["title"],
+                            "artist": parsed["artist"],
+                            "song": parsed["song"],
+                            "source": "icy",
+                            "confidence": parsed["confidence"],
+                            "source_note": parsed["source_note"],
+                        }
+                    # 判定为脏数据 → 不展示、不写入
+                    return {"title": None, "source": "icy_dirty"}
             return {"title": None, "source": "no_streamtitle"}
     except httpx.TimeoutException:
         return {"title": None, "error": "timeout", "source": None}
@@ -860,6 +1032,87 @@ class ListenRecord(BaseModel):
     device_id: str = ""
     session_id: str = ""
     client: str = ""  # 客户端来源：web / radio-pwa / breezeradio
+
+
+# ========== 用户行为追踪 ==========
+class PageViewRecord(BaseModel):
+    user_id: str = ""
+    device_id: str = ""
+    page_url: str
+    page_title: str = ""
+    duration_seconds: int = 0
+    browser: str = ""
+    ua: str = ""
+
+
+class FeatureEventRecord(BaseModel):
+    user_id: str = ""
+    device_id: str = ""
+    feature: str
+    target_id: str = ""
+    meta: str = ""
+    browser: str = ""
+    ua: str = ""
+
+
+@app.post("/api/v2/usage/page-view")
+def log_page_view(req: PageViewRecord, request: Request):
+    """记录用户页面访问（登录/匿名均可）"""
+    ip = _extract_client_ip(request)
+    uid = req.user_id or ""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO user_page_views (user_id, device_id, ip_address, page_url, page_title,"
+                " duration_seconds, browser, ua) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (uid or None, req.device_id or None, ip,
+                 req.page_url[:500], req.page_title[:200],
+                 req.duration_seconds, req.browser[:32], req.ua[:300]),
+            )
+        conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        conn.rollback()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(open(Path(__file__).parent / "migrate_user_usage.sql").read())
+            conn.commit()
+        except Exception:
+            pass
+        return {"status": "error", "detail": str(e)}, 500
+    finally:
+        conn.close()
+
+
+@app.post("/api/v2/usage/event")
+def log_feature_event(req: FeatureEventRecord, request: Request):
+    """记录用户功能事件（登录/匿名均可）"""
+    ip = _extract_client_ip(request)
+    uid = req.user_id or ""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO user_feature_events (user_id, device_id, ip_address, feature,"
+                " target_id, meta, browser, ua) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (uid or None, req.device_id or None, ip,
+                 req.feature[:50], req.target_id[:100], req.meta[:1000],
+                 req.browser[:32], req.ua[:300]),
+            )
+        conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        conn.rollback()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(open(Path(__file__).parent / "migrate_user_usage.sql").read())
+            conn.commit()
+        except Exception:
+            pass
+        return {"status": "error", "detail": str(e)}, 500
+    finally:
+        conn.close()
 
 
 @app.get("/api/v2/me/favorites")
@@ -1500,6 +1753,7 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20)):
 
 
 @app.get("/api/v1/stations")
+@_api_ttl_cache(ttl=60, skip_auth=True)
 def list_stations(
     request: Request,
     country: Optional[str] = Query(None, description="国家代码，如 CN, JP"),
@@ -1672,6 +1926,7 @@ def list_stations(
 
 
 @app.get("/api/v1/stations/similar")
+@_api_ttl_cache(ttl=600)
 def similar_stations(
     station_uuid: Optional[str] = Query(None, description="当前播放电台 UUID"),
     limit: int = Query(12, ge=1, le=30, description="返回条数"),
@@ -1794,6 +2049,7 @@ def similar_stations(
 # ============================================================
 
 @app.get("/api/v1/countries")
+@_api_ttl_cache(ttl=3600)
 def list_countries():
     """返回有活跃电台的国家列表（含电台数）"""
     conn = get_conn()
@@ -1812,6 +2068,7 @@ def list_countries():
 
 
 @app.get("/api/v1/states")
+@_api_ttl_cache(ttl=3600)
 def list_states(country: str = Query(..., description="国家代码，如 CN, US")):
     """返回指定国家的州/省列表（含电台数）"""
     conn = get_conn()
@@ -1928,6 +2185,7 @@ for _cc, _cont in _COUNTRY_CONTINENT.items():
 
 
 @app.get("/api/v1/explore")
+@_api_ttl_cache(ttl=120)
 def explore_stations(
     country: Optional[str] = Query(None, description="地区"),
     state: Optional[str] = Query(None, description="州/省"),
@@ -2042,6 +2300,7 @@ def explore_stations(
 
 
 @app.get("/api/v1/stations/top")
+@_api_ttl_cache(ttl=300)
 def top_stations(
     country: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
@@ -2124,6 +2383,7 @@ def builtin_stations():
 
 
 @app.get("/api/v1/stations/new")
+@_api_ttl_cache(ttl=300)
 def new_stations(
     limit: int = Query(12, ge=1, le=50, description="每页条数"),
     offset: int = Query(0, ge=0, description="偏移量"),
@@ -2192,6 +2452,7 @@ def get_station(station_id: str):
 
 
 @app.get("/api/v1/stats")
+@_api_ttl_cache(ttl=60)
 def stats():
     conn = get_conn()
     try:
@@ -2742,6 +3003,39 @@ def get_station_schedule(station_uuid: str):
         if not station:
             raise HTTPException(404, "电台不存在")
 
+        # 2a) 先尝试结构化数据源（AzuraCast → SR），命中即写库返回，点到即有
+        try:
+            from epg_fetcher import fetch_station_epg_on_demand
+            on_demand = asyncio.run(fetch_station_epg_on_demand(station, _AZURACAST_CACHE))
+            if on_demand and on_demand.get("programs"):
+                programs = on_demand["programs"]
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO station_schedules
+                               (station_uuid, programs, timezone, source, source_url, created_at, updated_at)
+                           VALUES (%s, %s, %s, %s, %s, NOW(), NOW())
+                           ON CONFLICT (station_uuid) DO UPDATE SET
+                             programs = EXCLUDED.programs,
+                             timezone = EXCLUDED.timezone,
+                             source = EXCLUDED.source,
+                             source_url = EXCLUDED.source_url,
+                             updated_at = NOW()""",
+                        (station_uuid, json.dumps(programs, ensure_ascii=False),
+                         on_demand.get("timezone", ""), on_demand.get("source", "structured"),
+                         on_demand.get("source_url", "")))
+                conn.commit()
+                logger.info(f"[schedule] 按需命中 {on_demand.get('source')}: {station.get('name')} ({len(programs)} 个节目)")
+                return {
+                    "station_uuid": station_uuid,
+                    "programs": programs,
+                    "timezone": on_demand.get("timezone", ""),
+                    "source": on_demand.get("source", "structured"),
+                    "updated_at": datetime.now().isoformat(),
+                    "cached": False
+                }
+        except Exception as e:
+            logger.warning(f"[schedule] 按需结构化源失败: {e}")
+
         homepage = station.get("homepage") or station.get("url_resolved") or ""
         if not homepage:
             raise HTTPException(404, "电台无官网链接，无法获取节目表")
@@ -3118,6 +3412,105 @@ BLOCKED_HEADERS = {
 }
 
 # ============================================================
+# 音频代理连接池（全局共享，避免每次请求重新 TCP+TLS 握手）
+# 播放秒开的关键：热门源站连接复用于下一次请求
+# ============================================================
+_PROXY_LIMITS = httpx.Limits(max_keepalive_connections=20, max_connections=50)
+_proxy_client: httpx.AsyncClient | None = None
+
+_PROXY_WARMUP_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
+
+
+def _get_proxy_client() -> httpx.AsyncClient:
+    """获取全局共享的异步连接池（懒初始化）。"""
+    global _proxy_client
+    if _proxy_client is None or _proxy_client.is_closed:
+        _proxy_client = httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=httpx.Timeout(connect=15.0, read=30.0, write=10.0, pool=10.0),
+            limits=_PROXY_LIMITS,
+        )
+    return _proxy_client
+
+
+async def _close_proxy_client():
+    """服务关闭时释放连接池。"""
+    global _proxy_client
+    if _proxy_client is not None and not _proxy_client.is_closed:
+        await _proxy_client.aclose()
+    _proxy_client = None
+
+
+async def _warm_proxy_connections():
+    """预热热门电台源站连接（利用空闲 CPU + 低峰带宽）。
+
+    对热门源站做 HEAD（直连流）或完整读取 playlist（HLS），
+    让 TCP/TLS 连接进入全局连接池，用户首次播放即可复用，
+    消除跨洲源站的首次握手延迟。
+    """
+    await asyncio.sleep(50)  # 等服务与 DB 完全就绪
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute(
+                    "SELECT url, url_resolved FROM stations "
+                    "WHERE is_active=true AND lastcheckok=true AND url IS NOT NULL "
+                    "ORDER BY clickcount DESC LIMIT 60"
+                )
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning(f"[proxy-warmup] 查询热门电台失败: {e}")
+        return
+
+    # host 去重，每个源站只预热一次
+    seen, urls = set(), []
+    for r in rows:
+        for u in (r.get("url") or "", r.get("url_resolved") or ""):
+            if not u:
+                continue
+            try:
+                host = urlparse(u).netloc.split(":")[0]
+            except Exception:
+                continue
+            if host and host not in seen:
+                seen.add(host)
+                urls.append(u)
+            if len(urls) >= 20:
+                break
+        if len(urls) >= 20:
+            break
+    if not urls:
+        logger.info("[proxy-warmup] 无热门源站可预热")
+        return
+
+    client = _get_proxy_client()
+    sem = asyncio.Semaphore(3)  # 低并发，避免压到源站
+
+    async def _warm_one(u: str) -> bool:
+        try:
+            async with sem:
+                if ".m3u8" in u.lower():
+                    resp = await client.get(u, headers=_PROXY_WARMUP_HEADERS)
+                    await resp.aread()
+                    await resp.aclose()
+                else:
+                    resp = await client.head(u, headers=_PROXY_WARMUP_HEADERS)
+                    await resp.aclose()
+            return True
+        except Exception:
+            return False
+
+    results = await asyncio.gather(*[_warm_one(u) for u in urls])
+    ok = sum(1 for x in results if x)
+    logger.info(f"[proxy-warmup] 预热完成：{ok}/{len(urls)} 源站连接已建立（{len(seen)} 个去重 host）")
+
+
+# ============================================================
 # 音频代理端点：/proxy/audio?url=ENCODED_URL
 # 用于绕过 CORS 限制，流式转发音频数据
 # ============================================================
@@ -3165,21 +3558,16 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
         "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type",
     }
 
-    client = httpx.AsyncClient(
-        follow_redirects=True,
-        timeout=httpx.Timeout(connect=15.0, read=30.0, write=10.0, pool=10.0),
-    )
+    client = _get_proxy_client()
     try:
         req = client.build_request("GET", decoded_url, headers=upstream_headers)
         resp = await client.send(req, stream=True)
     except Exception as e:
-        await client.aclose()
         logger.error(f"[ProxyAudio] 连接上游失败: {decoded_url[:80]} -> {e}")
         raise HTTPException(status_code=502, detail=f"连接上游失败: {e}")
 
     if resp.status_code >= 400:
         await resp.aclose()
-        await client.aclose()
         raise HTTPException(status_code=502, detail=f"上游返回 {resp.status_code}")
 
     upstream_ct = resp.headers.get("content-type", "audio/mpeg")
@@ -3195,10 +3583,6 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
         finally:
             try:
                 await resp.aclose()
-            except Exception:
-                pass
-            try:
-                await client.aclose()
             except Exception:
                 pass
 
@@ -4305,7 +4689,8 @@ async def translate_text(req: TranslateRequest):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("api_server:app", host="0.0.0.0", port=8100, reload=False,
-                workers=2,  # 双进程：单个 worker 事件循环/线程池被慢请求拖住时，另一个 worker 仍可响应健康检查
-                limit_max_requests=20000,  # 每 20000 请求后自动重启，防止内存碎片累积（每个 worker 独立计数）
+                workers=1,  # 单 worker：进程内 TTL 缓存 100% 命中（双 worker 轮询会拆散命中），
+                # 且省 ~80MB 内存；sync 端点走线程池不阻塞事件循环，并发能力不受影响
+                limit_max_requests=20000,  # 每 20000 请求后自动重启，防止内存碎片累积
                 timeout_keep_alive=300,  # HTTP 连接保持 5 分钟
-                limit_concurrency=300)  # 最大并发连接数（每个 worker）
+                limit_concurrency=300)  # 最大并发连接数

@@ -6,6 +6,95 @@
 <div class="{{ 'success-box' if msg_type=='ok' else 'error-box' }}">{{ msg }}</div>
 {% endif %}
 
+<!-- 系统负载趋势 -->
+<div class="card" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h3 style="margin:0;font-size:17px">📈 系统负载趋势 <span style="font-weight:400;font-size:12px;color:#9aa0a6">基于 sysstat 每 10 分钟采样</span></h3>
+    <div style="display:flex;gap:6px">
+      {% for r, lbl in [('24h','24 小时'),('7d','7 天'),('30d','30 天')] %}
+        {% if trend_range == r %}
+        <a class="btn btn-sm btn-primary" href="/admin/server?range={{ r }}">{{ lbl }}</a>
+        {% else %}
+        <a class="btn btn-sm" style="border:1px solid #ddd" href="/admin/server?range={{ r }}">{{ lbl }}</a>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div id="trendMeta" style="font-size:12px;color:#5f6368;margin:8px 0 0"></div>
+  {% if trend.ok %}
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px">
+    <div style="background:#f8f9fa;border-radius:8px;padding:10px 14px">
+      <div style="font-size:12px;color:#666">平均 CPU 使用率</div>
+      <div style="font-size:22px;font-weight:700;color:#1a237e" id="sCpuAvg">-</div>
+    </div>
+    <div style="background:#f8f9fa;border-radius:8px;padding:10px 14px">
+      <div style="font-size:12px;color:#666">峰值 CPU 使用率</div>
+      <div style="font-size:22px;font-weight:700;color:#1a237e" id="sCpuMax">-</div>
+    </div>
+    <div style="background:#f8f9fa;border-radius:8px;padding:10px 14px">
+      <div style="font-size:12px;color:#666">当前负载 Load1</div>
+      <div style="font-size:22px;font-weight:700;color:#1a237e" id="sLoad">-</div>
+    </div>
+    <div style="background:#f8f9fa;border-radius:8px;padding:10px 14px">
+      <div style="font-size:12px;color:#666">当前内存使用率</div>
+      <div style="font-size:22px;font-weight:700;color:#1a237e" id="sMem">-</div>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr 1fr;margin:14px 0 0">
+    <div class="card" style="margin:0"><h3>CPU 使用率（%）</h3><div class="chart-box"><canvas id="cpuChart"></canvas></div></div>
+    <div class="card" style="margin:0"><h3>Load Average</h3><div class="chart-box"><canvas id="loadChart"></canvas></div></div>
+    <div class="card" style="margin:0"><h3>内存使用率（%）</h3><div class="chart-box"><canvas id="memChart"></canvas></div></div>
+    <div class="card" style="margin:0"><h3>磁盘 IO（KB/s，全盘汇总）</h3><div class="chart-box"><canvas id="ioChart"></canvas></div></div>
+    <div class="card" style="margin:0;grid-column:1/-1"><h3>网络流量 eth0（KB/s）</h3><div class="chart-box"><canvas id="netChart"></canvas></div></div>
+  </div>
+  {% else %}
+  <div style="background:#fff8e1;border:1px solid #ffe082;color:#8a6d00;padding:12px 16px;border-radius:6px;font-size:13px;margin-top:10px">
+    系统负载历史数据采集中：所选时间范围暂无可展示的 sysstat 归档数据。
+    服务器已启用每 10 分钟自动采样（sysstat），数据将随时间积累 —— 约 10 分钟后可查看「24 小时」，一天后「7 天 / 30 天」视图开始成形。
+  </div>
+  {% endif %}
+</div>
+<script>
+var TREND = {{ trend_json|safe }};
+(function () {
+  var T = TREND;
+  function lastNum(arr) {
+    for (var i = arr.length - 1; i >= 0; i--) {
+      if (arr[i] !== null && arr[i] !== undefined) return arr[i];
+    }
+    return null;
+  }
+  if (T && T.ok) {
+    var s = T.summary;
+    function fmt(v, d) { return v === null || v === undefined ? '-' : Number(v).toFixed(d); }
+    document.getElementById('sCpuAvg').textContent = fmt(s.cpu_avg, 1) + '%';
+    document.getElementById('sCpuMax').textContent = fmt(s.cpu_max, 1) + '%';
+    document.getElementById('sLoad').textContent = fmt(lastNum(T.ld1), 2);
+    document.getElementById('sMem').textContent = fmt(lastNum(T.mem), 1) + '%';
+    document.getElementById('trendMeta').textContent =
+      '采样时段 ' + s.first_ts + ' ~ ' + s.last_ts + '，共 ' + s.points + ' 个采样点。sysstat 自启用采集起积累，归档保留 30 天，时间越久趋势越完整。';
+    Chart.defaults.color = '#666';
+    var lineOpts = {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: { callbacks: { label: function (c) { return c.dataset.label + ': ' + (c.parsed.y === null ? '无数据' : Number(c.parsed.y).toFixed(2)); } } }
+      },
+      scales: { x: { ticks: { maxTicksLimit: 10, maxRotation: 0 } }, y: { beginAtZero: true } }
+    };
+    function ds(label, data, color) {
+      return { label: label, data: data, borderColor: color, backgroundColor: color + '22', borderWidth: 1.5, pointRadius: 0, pointHitRadius: 6, tension: 0.3, spanGaps: false };
+    }
+    new Chart(document.getElementById('cpuChart'), { type: 'line', data: { labels: T.labels, datasets: [ds('%user', T.cpu_user, '#1a73e8'), ds('%system', T.cpu_system, '#eaa000'), ds('%iowait', T.cpu_iowait, '#d93025')] }, options: lineOpts });
+    new Chart(document.getElementById('loadChart'), { type: 'line', data: { labels: T.labels, datasets: [ds('load1', T.ld1, '#1a73e8'), ds('load5', T.ld5, '#eaa000'), ds('load15', T.ld15, '#188038')] }, options: lineOpts });
+    new Chart(document.getElementById('memChart'), { type: 'line', data: { labels: T.labels, datasets: [ds('%memused', T.mem, '#188038')] }, options: lineOpts });
+    new Chart(document.getElementById('ioChart'), { type: 'line', data: { labels: T.labels, datasets: [ds('读 KB/s', T.io_r, '#1a73e8'), ds('写 KB/s', T.io_w, '#e37400')] }, options: lineOpts });
+    new Chart(document.getElementById('netChart'), { type: 'line', data: { labels: T.labels, datasets: [ds('接收 KB/s', T.net_rx, '#1a73e8'), ds('发送 KB/s', T.net_tx, '#eaa000')] }, options: lineOpts });
+  }
+})();
+</script>
+
 <!-- 服务器信息 -->
 <div class="grid" style="grid-template-columns:1fr 1fr">
   <div class="card">
@@ -116,6 +205,7 @@
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
     <h3>📋 工作日志</h3>
     <form method="get" style="display:flex;gap:8px">
+      <input type="hidden" name="range" value="{{ trend_range }}">
       <select name="log" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px">
         {% for log in log_files %}
         <option value="{{ log }}" {% if log == current_log %}selected{% endif %}>{{ log }}</option>

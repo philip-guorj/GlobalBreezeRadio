@@ -459,7 +459,9 @@ function triggerPtrRefresh() {
  */
 function shareStation(station) {
     if (!station) return;
-    
+
+    try { window.trackBehavior && window.trackBehavior.event('share', station.id || station.uuid, { channel: 'native' }); } catch(e) {}
+
     const shareData = {
         title: station.name || 'BreezeRadio',
         text: '分享一个很棒的电台给你：【' + (station.name || '未知电台') + '】',

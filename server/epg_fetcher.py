@@ -7,6 +7,7 @@ epg_fetcher.py — EPG 节目表获取模块
   - Layer AC: AzuraCast 原生 API（/api/station/{id}/schedule）
   - Layer QT: 蜻蜓FM API（webapi.qtfm.cn）
   - Layer RB: Radio-Browser API（de1.api.radio-browser.info）
+  - Layer SR: Sveriges Radio 官方 API（api.sr.se，单日节目表）
   - Layer BBC: BBC 节目表（已有，在 epg_adapters.py）
 """
 import asyncio
@@ -17,6 +18,8 @@ import subprocess
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 from urllib.parse import urlparse
+
+import aiohttp
 
 logger = logging.getLogger("epg_fetcher")
 
@@ -557,3 +560,247 @@ async def fetch_radiobrowser_schedule(station_name: str,
                 })
 
         return programs if programs else None
+
+
+# ============================================================
+# Layer SR: Sveriges Radio 节目表
+# ============================================================
+# SR 官方 API: https://api.sr.se/api/v2
+# 注意：SR 官方声明该 API "不再积极维护但仍可用"。
+# 特点：免费、无需 key、无鉴权；节目表为单日查询（按频道+日期）。
+# 参考文档: https://api.sr.se/api/documentation
+
+_SR_API_BASE = "https://api.sr.se/api/v2"
+_SR_TZ = "Europe/Stockholm"
+_SR_CHANNEL_MAP_CACHE: dict[str, int] = {}  # {名称小写: channel_id} 进程内缓存
+
+
+def _sr_fetch_json(url: str, timeout: int = 12) -> Optional[dict]:
+    """SR API 请求（subprocess curl，服务器上稳定）"""
+    return _curl_json_sync(url, timeout)
+
+
+async def fetch_sr_channels() -> dict[str, int]:
+    """获取 SR 全部频道 → {名称小写: channel_id}（带进程内缓存）"""
+    if _SR_CHANNEL_MAP_CACHE:
+        return _SR_CHANNEL_MAP_CACHE
+
+    data = _sr_fetch_json(f"{_SR_API_BASE}/channels?format=json&size=500")
+    if not data or not isinstance(data, dict):
+        return {}
+    mapping = {}
+    for ch in data.get("channels", []) or []:
+        name = (ch.get("name") or "").strip()
+        if name and ch.get("id"):
+            mapping[name.lower()] = int(ch["id"])
+    if mapping:
+        _SR_CHANNEL_MAP_CACHE.update(mapping)
+    return mapping
+
+
+def _sr_ts_to_iso(ts: str) -> str:
+    """SR 时间戳 → ISO 8601 UTC
+
+    实测 SR 返回 .NET 格式 "/Date(1788300000000)/"（内部为 Unix 毫秒），
+    其它格式（ISO 8601 / HH:MM）交给 _normalize_ts。
+    """
+    if not ts:
+        return ""
+    m = re.match(r'/Date\((\d+)([+-]\d{4})?\)/', ts)
+    if m:
+        ms = int(m.group(1))
+        try:
+            return datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc).isoformat()
+        except (ValueError, OSError):
+            return ""
+    return _normalize_ts(ts)
+
+
+def _sr_schedule_sync(channel_id: int, date_str: str) -> Optional[list]:
+    """同步获取 SR 频道某日节目表 → 统一 programs 格式
+
+    注意：实测返回字段是顶层 "schedule" 数组（非文档写的 "scheduledepisodes"），
+    元素含 title/description/starttimeutc/endtimeutc（.NET 时间戳格式）。
+    """
+    url = (f"{_SR_API_BASE}/scheduledepisodes"
+           f"?channelid={channel_id}&date={date_str}&format=json&size=500")
+    data = _sr_fetch_json(url)
+    if not data or not isinstance(data, dict):
+        return None
+
+    # 失败响应形如 {"type":"error",...}，无节目数据
+    items = data.get("schedule") or data.get("scheduledepisodes")
+    if not isinstance(items, list):
+        return None
+
+    programs = []
+    for ep in items:
+        title = (ep.get("title") or "").strip()
+        if not title:
+            continue
+        start_iso = _sr_ts_to_iso(str(ep.get("starttimeutc") or ""))
+        programs.append({
+            "start": start_iso,
+            "end": _sr_ts_to_iso(str(ep.get("endtimeutc") or "")),
+            "title": title,
+            "description": (ep.get("description") or "").strip(),
+        })
+    if not programs:
+        return None
+    # 去掉 start 为空（无法排序）的项
+    programs = [p for p in programs if p["start"]]
+    if not programs:
+        return None
+    programs.sort(key=lambda p: p["start"])
+    return programs
+
+
+async def fetch_sr_channel_schedule(channel_id: int, date_str: str) -> Optional[list]:
+    """异步获取 SR 频道某日节目表"""
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _sr_schedule_sync, channel_id, date_str)
+
+
+def sr_match_channel(station_name: str, channel_map: dict[str, int]) -> Optional[int]:
+    """按名称匹配 SR 频道 ID（精确 → 去前缀 → 包含）"""
+    if not channel_map:
+        return None
+    name_lower = (station_name or "").lower().strip()
+    if not name_lower:
+        return None
+
+    # 1) 精确匹配
+    if name_lower in channel_map:
+        return channel_map[name_lower]
+
+    # 2) 去掉 "Sveriges Radio / Radio / SR" 前缀再精确匹配
+    norm = re.sub(r'^(sveriges\s+radio\s*|radio\s+|sr\s+)', '', name_lower).strip()
+    if norm and norm in channel_map:
+        return channel_map[norm]
+
+    # 3) 包含匹配（台名含频道名，或频道名含台名且台名足够长）
+    for key, cid in channel_map.items():
+        if key in norm:
+            return cid
+        if len(norm) >= 4 and norm in key:
+            return cid
+    return None
+
+
+def sr_next_dates(count: int = 2) -> list[str]:
+    """返回 SR 本地时区（Europe/Stockholm）今天起连续 N 天的日期"""
+    from zoneinfo import ZoneInfo
+    try:
+        now = datetime.now(ZoneInfo(_SR_TZ))
+    except Exception:
+        now = datetime.now(timezone.utc) + timedelta(hours=1)
+    return [(now + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(count)]
+
+
+async def fetch_sr_station_epg(station_name: str, dates: Optional[list[str]] = None) -> Optional[dict]:
+    """按名称获取 SR 电台节目表（匹配频道后拉取日期列表的节目）
+
+    返回: {"programs": [...], "timezone": "Europe/Stockholm", "channel_id": int,
+           "source_url": str} 或 None
+    """
+    channel_map = await fetch_sr_channels()
+    cid = sr_match_channel(station_name, channel_map)
+    if not cid:
+        return None
+
+    if dates is None:
+        dates = sr_next_dates(2)
+
+    all_progs = []
+    for ds in dates:
+        progs = await fetch_sr_channel_schedule(cid, ds)
+        if progs:
+            all_progs.extend(progs)
+
+    if not all_progs:
+        return None
+
+    # 按 (start, title) 去重（相邻日期可能重叠）
+    seen = set()
+    uniq = []
+    for p in all_progs:
+        key = (p.get("start"), p.get("title"))
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(p)
+    uniq.sort(key=lambda p: p["start"])
+
+    return {
+        "programs": uniq,
+        "timezone": _SR_TZ,
+        "channel_id": cid,
+        "source_url": f"{_SR_API_BASE}/scheduledepisodes?channelid={cid}&date={dates[0]}",
+    }
+
+
+# ============================================================
+# 按需 EPG：单台结构化源获取（AzuraCast → SR）
+# 供 api_server /schedule 接口无缓存时调用，避免直接回落"官网+AI"
+# ============================================================
+
+async def fetch_station_epg_on_demand(station: dict, ac_memory_cache: Optional[dict] = None) -> Optional[dict]:
+    """按需获取某电台 EPG（命中即返回结构化数据，未命中返回 None）
+
+    顺序：1) AzuraCast（host 命中缓存 → 拉实例节目表匹配本台）
+          2) SR（瑞典台名称匹配频道）
+
+    返回: {"programs", "timezone", "source", "source_url"} 或 None
+    """
+    name = station.get("name") or ""
+    url_resolved = station.get("url_resolved") or ""
+    country = (station.get("country") or "").upper()
+    # 兼容数据库完整国家名（"Sweden"）与 ISO 码（"SE"）
+    country_swedish = (
+        country in ("SE", "SWEDEN", "SVERIGE")
+        or "SWEDEN" in country or "SVERIGE" in country
+    )
+
+    # --- 1) AzuraCast ---
+    host_port = _url_to_host_port(url_resolved)
+    if host_port:
+        web_url = ""
+        cache = _load_azuracast_cache()
+        web_url = (cache.get(host_port, {}) or {}).get("web_url", "") or ""
+        # 内存缓存（api_server _try_azura_cast 检测结果）优先级更高
+        if ac_memory_cache:
+            web_url = (ac_memory_cache.get(host_port, {}) or {}).get("web_url", "") or web_url
+        if web_url:
+            schedules = await fetch_azuracast_schedules(host_port, web_url)
+            for sched in schedules:
+                az_name = sched.get("station_name") or ""
+                if not az_name:
+                    continue
+                if (name.lower() in az_name.lower()) or (az_name.lower() in name.lower()):
+                    return {
+                        "programs": sched.get("programs") or [],
+                        "timezone": sched.get("timezone") or "UTC",
+                        "source": "azuracast_api",
+                        "source_url": f"{web_url}/api/station/{sched.get('az_id')}/schedule",
+                    }
+
+    # --- 2) Sveriges Radio ---
+    if country_swedish or _looks_swedish(name):
+        try:
+            sr_data = await fetch_sr_station_epg(name)
+            if sr_data and sr_data.get("programs"):
+                return {
+                    "programs": sr_data["programs"],
+                    "timezone": sr_data["timezone"],
+                    "source": "sr_api",
+                    "source_url": sr_data["source_url"],
+                }
+        except Exception as e:
+            logger.warning(f"[ondemand] SR 获取失败 {name}: {e}")
+
+    return None
+
+
+def _looks_swedish(name: str) -> bool:
+    """启发式判断是否为瑞典电台（频道名以 P 开头数字结尾，如 P1/P4 等）"""
+    return bool(re.search(r'\bP[1-9]\d?\b', name or ""))

@@ -11,8 +11,10 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 56;
+const CACHE_VERSION = 57;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
+// 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
+const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
 
 // APP 外壳 — 预缓存核心资源：首次安装后二次打开即秒开/可离线启动
 // 注意：页面脚本引用带 ?v= 版本参数，预缓存用不带参数的同名文件，
@@ -71,11 +73,12 @@ self.addEventListener('install', function(event) {
 self.addEventListener('activate', function(event) {
     console.log('[SW] 激活 v' + CACHE_VERSION);
     var currentCache = CACHE_NAME;
+    var currentImageCache = IMAGE_CACHE_NAME;
     event.waitUntil(
         caches.keys().then(function(cacheNames) {
             return Promise.all(
                 cacheNames.map(function(cacheName) {
-                    if (cacheName !== currentCache) {
+                    if (cacheName !== currentCache && cacheName !== currentImageCache) {
                         console.log('[SW] 删除旧缓存:', cacheName);
                         return caches.delete(cacheName);
                     }
@@ -84,17 +87,65 @@ self.addEventListener('activate', function(event) {
         }).then(function() {
             // 立刻接管所有打开的页面
             return self.clients.claim();
+        }).then(function() {
+            // 激活后预取热门台标（不阻塞激活，失败静默）
+            precacheHotFavicons();
         })
     );
 });
+
+// ============ 热门台标预取 ============
+// 从热门榜取前 24 个电台台标，预缓存到图片缓存（利用空闲带宽）
+function precacheHotFavicons() {
+    fetch('/api/v1/stations/top?limit=24')
+        .then(function(resp) { return resp.ok ? resp.json() : null; })
+        .then(function(data) {
+            if (!data || !Array.isArray(data.data)) return;
+            var favs = data.data
+                .map(function(s) { return s.favicon; })
+                .filter(function(f) { return f && /^https?:\/\//.test(f); });
+            if (!favs.length) return;
+            caches.open(IMAGE_CACHE_NAME).then(function(cache) {
+                favs.forEach(function(u) {
+                    // no-cors：跨域台标多数无 CORS 头，opaque 响应同样可缓存复用
+                    fetch(u, { mode: 'no-cors' }).then(function(r) {
+                        if (r) cache.put(u, r);
+                    }).catch(function() {});
+                });
+            });
+        })
+        .catch(function() {});
+}
 
 // ============ 请求拦截 ============
 self.addEventListener('fetch', function(event) {
     // 仅拦截 GET 请求
     if (event.request.method !== 'GET') return;
 
-    // 仅拦截同源请求（不代理 CDN、API 等跨域请求）
     var url = new URL(event.request.url);
+
+    // 台标/封面图片 → cache-first：先查图片缓存，未命中走网络并回写缓存
+    // 跨域台标也处理（cache.put 支持 opaque 响应），重复浏览/弱网时秒出
+    if (/\.(png|jpe?g|gif|webp|avif|ico)(\?|$)/i.test(url.pathname)) {
+        event.respondWith(
+            caches.open(IMAGE_CACHE_NAME).then(function(cache) {
+                return cache.match(event.request).then(function(hit) {
+                    if (hit) return hit;
+                    return fetch(event.request).then(function(response) {
+                        if (response) {
+                            cache.put(event.request, response.clone());
+                        }
+                        return response;
+                    }).catch(function() {
+                        return new Response('', { status: 503 });
+                    });
+                });
+            })
+        );
+        return;
+    }
+
+    // 仅拦截同源请求（不代理 CDN、API 等跨域请求）
     if (url.origin !== location.origin) return;
 
     // API、proxy、vendor 静态资源不拦截（让它们直接走网络）

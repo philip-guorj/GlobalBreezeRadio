@@ -11,6 +11,9 @@ ExecStart=/usr/bin/python3 /home/ubuntu/api_server.py
 Restart=always
 RestartSec=5
 StartLimitIntervalSec=0
+# 内存保护：正常 ~250MB，上限 1.5G 防止异常高峰（如 Whisper 推理）OOM 拖垮整机
+MemoryHigh=1024M
+MemoryMax=1536M
 StandardOutput=append:/var/log/br-api.log
 StandardError=append:/var/log/br-api.log
 

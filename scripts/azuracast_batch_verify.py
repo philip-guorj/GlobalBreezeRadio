@@ -21,6 +21,7 @@ def get_potential_stations():
     conn = psycopg2.connect(**cfg)
     cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
 
+    # grp_a: URL/标签含 azuracast 关键字
     cur.execute("""
         SELECT station_uuid, name, url, url_resolved, tags
         FROM stations WHERE lastcheckok=true
@@ -28,6 +29,7 @@ def get_potential_stations():
     """)
     grp_a = [dict(r) for r in cur.fetchall()]
 
+    # grp_b: 80xx 流端口（AzuraCast 默认 Icecast 端口段）
     cur.execute("""
         SELECT station_uuid, name, url, url_resolved, tags
         FROM stations WHERE lastcheckok=true
@@ -35,9 +37,31 @@ def get_potential_stations():
     """)
     grp_b = [dict(r) for r in cur.fetchall()]
 
+    # grp_c: 路径指纹（AzuraCast 默认 mount /radio.mp3、HLS /hls/、
+    #         新版 public listen 路径 /listen/、/stream 等）
+    # 仅作候选，后续 status-json.xsl 的 location==AzuraCast 才确认，
+    # 误报无害；按点击量排序 + LIMIT 控制扫描量。
+    cur.execute("""
+        SELECT station_uuid, name, url, url_resolved, tags
+        FROM stations WHERE lastcheckok=true
+          AND (url_resolved ~ '/radio\.mp3(/|\?|$)'
+               OR url_resolved ~ '/listen/'
+               OR url_resolved ~ '/hls/'
+               OR url_resolved ~ '/(live|stream|radiostream)\.(mp3|aac|m4a|ogg|opus)(/|\?|$)'
+               OR url_resolved ILIKE '%/stream%')
+        ORDER BY clickcount DESC NULLS LAST
+        LIMIT 5000
+    """)
+    grp_c = [dict(r) for r in cur.fetchall()]
+
     cur.close(); conn.close()
     seen = set(r['station_uuid'] for r in grp_a)
-    return grp_a + [r for r in grp_b if r['station_uuid'] not in seen]
+    result = list(grp_a)
+    for r in grp_b + grp_c:
+        if r['station_uuid'] not in seen:
+            result.append(r)
+            seen.add(r['station_uuid'])
+    return result
 
 
 def extract_hosts(stations):

@@ -79,9 +79,15 @@
 # Monthly 1st 03:00 - Generate built-in stations list by language (en 40 + top langs 20 each)
 0 3 1 * * /usr/bin/python3 /home/ubuntu/radio/backend/generate_builtin_stations.py >> /var/log/br-stations-update.log 2>&1
 
+# Monthly 1st 04:00 - Cleanup old user behavior data (>180 days page views, >365 days events)
+0 4 1 * * /usr/bin/python3 -c "from db_config import get_conn; conn=get_conn(); cur=conn.cursor(); cur.execute(\"DELETE FROM user_page_views WHERE created_at < NOW() - INTERVAL '180 days'\"); p=cur.rowcount; cur.execute(\"DELETE FROM user_feature_events WHERE created_at < NOW() - INTERVAL '365 days'\"); e=cur.rowcount; conn.commit(); conn.close(); print(f'Cleanup: {p} page_views, {e} events removed')" >> /var/log/br-usage-cleanup.log 2>&1
+
 # ── EPG 定时更新 ──────────────────────────────────────
 # AzuraCast EPG：每6小时（国际电台节目表实时变化）
 30 */6 * * * cd /home/ubuntu && /usr/bin/python3 epg_update.py --type azuracast >> /home/ubuntu/logs/br-epg.log 2>&1
 
 # 蜻蜓FM EPG：每天凌晨2点（国内电台周循环节目表，一天一次足够）
 0 2 * * * cd /home/ubuntu && /usr/bin/python3 epg_update.py --type qingting >> /home/ubuntu/logs/br-epg.log 2>&1
+
+# Sveriges Radio EPG：每天凌晨2:30（瑞典台，官方API免费，拉当天+次日两天节目）
+30 2 * * * cd /home/ubuntu && /usr/bin/python3 epg_update.py --type sr >> /home/ubuntu/logs/br-epg.log 2>&1

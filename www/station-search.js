@@ -25,6 +25,7 @@ let _searchDebounce = null;
             loadStations();
             return;
         }
+        try { window.trackBehavior && window.trackBehavior.event('search', null, { query: query.substring(0, 100) }); } catch(e) {}
         await bottomSearchStationsAPI(query);
     }
 
