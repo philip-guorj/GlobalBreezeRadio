@@ -40,5 +40,15 @@ CREATE INDEX IF NOT EXISTS idx_ufe_user_id ON user_feature_events (user_id) WHER
 
 COMMENT ON TABLE user_feature_events IS '用户功能事件记录';
 
+-- 授予 br_admin 访问权限（表由 postgres 创建时可能需要）
+DO $$ BEGIN
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'br_admin') THEN
+        GRANT ALL PRIVILEGES ON TABLE user_page_views TO br_admin;
+        GRANT ALL PRIVILEGES ON TABLE user_feature_events TO br_admin;
+        GRANT ALL PRIVILEGES ON SEQUENCE user_page_views_id_seq TO br_admin;
+        GRANT ALL PRIVILEGES ON SEQUENCE user_feature_events_id_seq TO br_admin;
+    END IF;
+END $$;
+
 -- 自动清理：保留最近 180 天的 page_views，365 天的 feature_events
 -- 可通过 cron 每月执行：DELETE FROM user_page_views WHERE created_at < NOW() - INTERVAL '180 days';
