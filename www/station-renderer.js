@@ -32,6 +32,39 @@ function safeFaviconUrl(url) {
 }
 window.safeFaviconUrl = safeFaviconUrl;
 
+/**
+ * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
+ * 最终兜底 app-icon.png）。
+ * 背景：safeFaviconUrl 强制把 http 转 https，服务器全库里 http-only 的冷门台
+ * favicon（尤其搜索新增的电台）会永远加载失败而显示默认图标。
+ */
+window._faviconImgTag = function(favicon, cls, alt) {
+    var src = 'app-icon.png';
+    var httpSrc = '';
+    var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
+    if (ok) {
+        if (/^http:\/\//i.test(favicon)) httpSrc = favicon;
+        src = safeFaviconUrl(favicon);
+    }
+    var html = '<img class="' + (cls || '') + '" src="' + src + '"';
+    if (httpSrc) html += ' data-http-src="' + String(httpSrc).replace(/"/g, '&quot;') + '"';
+    html += ' alt="' + (alt || '') + '" loading="lazy" referrerpolicy="no-referrer"';
+    html += ' onerror="window._faviconLoadError && window._faviconLoadError(this)">';
+    return html;
+};
+window._faviconLoadError = function(img) {
+    try {
+        var http = img.getAttribute('data-http-src');
+        if (http && img.getAttribute('data-http-tried') !== '1') {
+            img.setAttribute('data-http-tried', '1');
+            img.src = http;
+            return;
+        }
+    } catch (e) { /* 忽略属性操作异常 */ }
+    try { img.onerror = null; } catch (e) { /* ignore */ }
+    if (img.src) { try { img.src = 'app-icon.png'; } catch (e) {} }
+};
+
 // 延迟等级（基于服务端下发的动态百分位阈值）
 function delayClass(ms) {
     if (!ms || ms === 0) return 'delay-unknown';
@@ -397,9 +430,7 @@ function renderStationItemHTML(station, opts) {
             'onclick="' + opts.onclick + '(' + opts.idSuffix + ')">' +
             (opts.rankPrefix ? '<span class="station-rank">' + opts.rankPrefix + '</span>' : '') +
             '<div class="station-icon" aria-hidden="true">' +
-                (isValidFavicon(station.favicon)
-                    ? '<img src="' + safeFaviconUrl(station.favicon) + '" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;this.src=\'app-icon.png\'">'
-                    : '<img src="app-icon.png" alt="" loading="lazy">') +
+                window._faviconImgTag(station.favicon, '', '') +
             '</div>' +
             '<div class="station-info">' +
                 '<div class="station-name-row">' +

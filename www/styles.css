@@ -525,6 +525,7 @@
         .search-result-item.favorited .search-result-dot::before {
             content: '★';
             font-size: 12px;
+            color: #f59e0b;
         }
 
         .station-item .meta-lang {

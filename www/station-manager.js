@@ -1092,7 +1092,6 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
         items.forEach(function(r) {
             const st = r.station || {};
             const name = String(st.name || (window.t ? window.t('sppUnknown') : '电台')).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
             // 延迟分类颜色小球（右上角）
             const delayMs = st.delay_ms || 0;
             const lastcheck = st.lastchecktime || '';
@@ -1112,7 +1111,7 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
             var flagText = st.countrycode || st.country ? (st.countrycode || st.country || '').substring(0, 2).toUpperCase() : '';
             var suid = st.station_uuid || st.station_id || st.id || '';
             html += '<button type="button" class="spp-rec-item" data-idx="' + r.index + '" data-uuid="' + (suid || '').replace(/"/g, '&quot;') + '">'
-                + '<img class="spp-rec-logo" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + window._faviconImgTag(st.favicon, 'spp-rec-logo', '')
                 + _buildTimeSegmentBar(st)
                 + '<span class="spp-rec-name-wrap"><span class="spp-rec-name">' + name + '</span></span>'
                 + '<span class="spp-rec-meta">'
@@ -1865,6 +1864,40 @@ window.sppMiniToggleFav = function() {
         // 没找到 → 用 URL 直接播放（extra 携带完整元数据时一并保存，避免收藏缺图标/延迟）
         console.warn('[playStationByUrl] 电台不在列表中，直接播放:', (url || '').substring(0, 80));
         window.playDirectUrl(url, name, favicon, stationId, extra);
+    };
+
+    /**
+     * 从卡片内嵌的 data-station JSON 还原完整电台对象并播放（播放/收藏同源）。
+     * 分类网格、探索网格、磁贴、推荐、场景歌单等卡片统一入口：
+     * - 有内嵌 JSON → 用其完整字段（含 stations 命中时现场补全残缺索引对象）
+     * - 无内嵌 JSON（老页面）→ 回退到 data-* 属性路径
+     */
+    window.playStationByEl = function(el) {
+        if (!el || !el.getAttribute) return;
+        var url = el.getAttribute('data-url');
+        if (!url) return;
+        var st = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(el) : null;
+        if (!st) {
+            var nameEl = el.querySelector('.station-card-name, .recommend-card-name, .category-card-name, .category-all-name, .search-result-name');
+            var name = nameEl ? nameEl.textContent : '';
+            var favicon = el.getAttribute('data-favicon') || '';
+            var sidLegacy = el.getAttribute('data-station-id') || '';
+            if (typeof window.playStationByUrl === 'function') {
+                window.playStationByUrl(url, name, favicon, sidLegacy, null);
+            }
+            return;
+        }
+        // 先在 stations 中定位：命中则用全量索引对象播放，并把卡片 JSON 的完整元数据补进残字段
+        for (var i = 0; i < (window.stations || []).length; i++) {
+            var s = window.stations[i];
+            if (s && (s.url_resolved === url || s.url === url)) {
+                if (typeof window._mergeStationFields === 'function') window._mergeStationFields(s, st);
+                if (typeof window.playStation === 'function') window.playStation(i);
+                return;
+            }
+        }
+        var sid = st.id || st.station_uuid || st.station_id || '';
+        window.playStationByUrl(url, st.name || '电台', st.favicon || '', sid, st);
     };
 
     // 用 source 补全 target 的空字段（只补非空，不覆盖已有值；零值如 bitrate=0 视为空一并补）
@@ -4015,15 +4048,14 @@ function _renderRecommendPage(container) {
         var flag = countryToFlag(station.countrycode || '');
         var delayMs = station.delay_ms || 0;
         var delayCls = delayClass(delayMs);
-        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
         var url = station.url_resolved || station.url || '';
         var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) { return f.url === url || f.url_resolved === url; });
         var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
         var cls = 'recommend-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
-            + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + '<img class="recommend-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
+            + window._faviconImgTag(station.favicon, 'recommend-card-icon', '')
             + _buildTimeSegmentBar(station)
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
@@ -4254,8 +4286,8 @@ function _renderRecommendPage(container) {
         var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
         var cardCls = 'station-card favorited' + (isPlaying ? ' playing' : '');
 
-        return '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-fav-index="' + favIdx + '" data-favicon="' + (station.favicon || '') + '">'
-            + '<img class="station-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+        return '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-fav-index="' + favIdx + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '">'
+            + window._faviconImgTag(station.favicon, 'station-card-icon', '')
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
             + (flag ? '<span>' + flag + '</span>' : '')
@@ -4537,8 +4569,8 @@ function _renderRecommendPage(container) {
             var sid = st.id || st.station_uuid || '';
             var url = st.url_resolved || st.url || '';
             var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) { return f.url === url || f.url_resolved === url; });
-            grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
-                + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
+                + window._faviconImgTag(st.favicon, 'category-card-icon', '')
                 + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name" title="' + escName + '">' + escName + '</div>'
                 + '<div class="category-card-meta"><span class="category-card-country">' + country + '</span>' + _speechRateBadge(st) + '<span class="category-card-dot ' + delayCls + '"></span></div>'
@@ -4852,12 +4884,11 @@ function _renderRecommendPage(container) {
         var flag = typeof countryToFlag === 'function' ? countryToFlag(station.countrycode || '') : '';
         var delayMs = station.delay_ms || 0;
         var delayCls = typeof delayClass === 'function' ? delayClass(delayMs) : '';
-        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
         var url = station.url_resolved || station.url || '';
         var sid = station.id || station.uuid || '';
         return '<button type="button" class="recommend-card playlist-card" data-url="' + url + '" data-station-id="' + sid
-            + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + '<img class="recommend-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
+            + window._faviconImgTag(station.favicon, 'recommend-card-icon', '')
             + _buildTimeSegmentBar(station)
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
@@ -4889,7 +4920,7 @@ function _renderRecommendPage(container) {
             html += '<p style="margin:0 0 8px 0;color:#666;font-size:13px;">' + pl.description + '</p>';
             html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">';
             pl.stations.forEach(function(st) {
-                html += '<button type="button" class="recommend-card playlist-card" data-url="' + (st.url_resolved || st.url) + '" data-station-id="' + (st.id || st.uuid) + '" data-favicon="' + (st.favicon || '') + '" style="padding:8px;font-size:12px;">';
+                html += '<button type="button" class="recommend-card playlist-card" data-url="' + (st.url_resolved || st.url) + '" data-station-id="' + (st.id || st.uuid) + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" style="padding:8px;font-size:12px;">';
                 html += '<div style="font-weight:bold;margin-bottom:4px;" title="' + _escapeHtml(st.name || '') + '">' + _escapeHtml(st.name || '') + '</div>';
                 html += '<div style="color:#888;">' + (st.country || '') + '</div>';
                 html += '</button>';
@@ -5086,12 +5117,11 @@ function _renderRecommendPage(container) {
                 var name = station.name || '电台';
                 var flag = countryToFlag(station.countrycode || '');
                 var language = station.language || '';
-                var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
                 var delayMs = station.delay_ms || 0;
                 var delayCls = delayClass(delayMs);
 
-                return '<div class="category-all-item" data-url="' + (station.url_resolved || station.url || '') + '" data-station-id="' + (station.id || station.station_uuid || station.station_id || '') + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-                    + '<img class="category-all-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                return '<div class="category-all-item" data-url="' + (station.url_resolved || station.url || '') + '" data-station-id="' + (station.id || station.station_uuid || station.station_id || '') + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
+                    + window._faviconImgTag(station.favicon, 'category-all-icon', '')
                     + '<div class="category-all-info">'
                     + '<div class="category-all-name">' + name + '</div>'
                     + '<div class="category-all-meta">'
@@ -5517,8 +5547,8 @@ function _renderRecommendPage(container) {
             var sid = st.id || st.station_uuid || '';
             var url = st.url_resolved || st.url || '';
             var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) { return f.url === url || f.url_resolved === url; });
-            grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" onclick="window.playStationByUrl(\'' + url.replace(/'/g, "\\'") + '\',\'' + name.replace(/'/g, "\\'") + '\',\'' + (fav || '').replace(/'/g, "\\'") + '\',\'' + sid + '\');event.stopPropagation();">'
-                + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
+                + window._faviconImgTag(st.favicon, 'category-card-icon', '')
                 + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 + '<div class="category-card-meta"><span class="category-card-country">' + country + _speechRateBadge(st) + '<span class="category-card-dot ' + delayCls + '"></span></span>'
@@ -5703,8 +5733,8 @@ function _renderRecommendPage(container) {
             var sid = station.id || station.station_uuid || station.station_id || '';
 
             html += '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-station-id="' + sid
-                + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-                + '<img class="category-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
+                + window._faviconImgTag(station.favicon, 'category-card-icon', '')
                 + _buildTimeSegmentBar(station)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 + '<div class="category-card-meta">'
@@ -5738,8 +5768,8 @@ function _renderRecommendPage(container) {
         var sid = station.id || station.station_uuid || station.station_id || '';
 
         return '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-station-id="' + sid
-            + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + '<img class="station-card-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
+            + window._faviconImgTag(faviconOk ? station.favicon : '', 'station-card-icon', '')
             + _buildTimeSegmentBar(station)
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
@@ -5765,7 +5795,14 @@ function _renderRecommendPage(container) {
 
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
             // === 单击：播放 ===
-            btn.addEventListener('click', function(e) {
+            // 统一走 playStationByEl：卡片内嵌 data-station 完整 JSON 时与收藏路径同源还原，
+            // 保证不在 stations(240) 内的站播放后仍持有完整字段（图标/语言/延迟等）
+            btn.addEventListener('click', function() {
+                if (typeof window.playStationByEl === 'function') {
+                    window.playStationByEl(btn);
+                    return;
+                }
+                // 兜底：纯 data-* 属性路径（老版本）
                 var url = btn.getAttribute('data-url');
                 var idx = _findStationIndex(url);
                 if (idx >= 0 && typeof window.playStation === 'function') {
@@ -6174,7 +6211,6 @@ function _renderRecommendPage(container) {
             var country = station.country || '';
             var language = station.language || '';
             var tags = station.tags || '';
-            var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
             var delayMs = station.delay_ms || 0;
             var delayCls = delayClass(delayMs);
             var flag = countryToFlag(station.countrycode || '');
@@ -6199,8 +6235,8 @@ function _renderRecommendPage(container) {
             }
 
             html += '<div class="' + itemCls + '" data-url="' + url + '" data-station-id="' + sid
-                + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-                + '<img class="search-result-icon" src="' + (fav || 'app-icon.png') + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+                + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
+                + window._faviconImgTag(station.favicon, 'search-result-icon', '')
                 + '<div class="search-result-info">'
                 + '<div class="search-result-name">' + name + '</div>'
                 + '<div class="search-result-meta">'
@@ -6862,6 +6898,34 @@ function _renderRecommendPage(container) {
         return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     }
 
+    /**
+     * 序列化电台对象为 data-station 属性值（内嵌完整 JSON，播放/收藏路径同源，杜绝瘦对象）。
+     * 只转义 & " < > —— 浏览器解析 HTML 属性时会自动解码实体，getAttribute 拿回原始 JSON。
+     */
+    function _stationDataAttr(st) {
+        if (!st) return '';
+        try {
+            return JSON.stringify(st)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        } catch (e) { return ''; }
+    }
+
+    /** 从卡片内嵌的 data-station JSON 还原完整电台对象；无/损坏返回 null */
+    function _stationFromDataAttr(item) {
+        if (!item || !item.getAttribute) return null;
+        var raw = item.getAttribute('data-station');
+        if (!raw) return null;
+        try {
+            var st = JSON.parse(raw);
+            return (st && typeof st === 'object' && (st.url || st.url_resolved)) ? st : null;
+        } catch (e) { return null; }
+    }
+    window._stationDataAttr = _stationDataAttr;
+    window._stationFromDataAttr = _stationFromDataAttr;
+
     // ============ 帮助指南 ============
     window.showHelpGuide = function() {
         // 如果已有弹窗，移除重建（确保语言最新）
@@ -7068,23 +7132,26 @@ function _renderRecommendPage(container) {
             var matchUrl = function(s) {
                 return s && (s.url === url || s.url_resolved === url);
             };
-            // 依次在 stations / _recommendData / _rankingData 中查找
-            if (window.stations) {
-                for (var si = 0; si < window.stations.length; si++) {
-                    if (matchUrl(window.stations[si])) { station = window.stations[si]; break; }
+            // 与播放路径同源：卡片渲染时已内嵌完整 data-station JSON，优先还原。
+            // 搜索/分类/磁贴等不在本地 stations(240) 内的电台，数组查找必然落空，
+            // 之前会走 data-* 属性兜底构造出 7 字段瘦对象收藏，导致收藏卡缺 favicon/语言/延迟等。
+            station = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
+            // 无内嵌 JSON（老页面）时，依次在 stations / 搜索结果 / _recommendData / _rankingData / favorites 中查找完整对象
+            if (!station) {
+                var _srcs = [];
+                if (Array.isArray(window.stations)) _srcs.push(window.stations);
+                if (typeof _searchPageResults !== 'undefined' && Array.isArray(_searchPageResults)) _srcs.push(_searchPageResults);
+                if (Array.isArray(window._recommendData)) _srcs.push(window._recommendData);
+                if (Array.isArray(window._rankingData)) _srcs.push(window._rankingData);
+                if (Array.isArray(favorites)) _srcs.push(favorites);
+                for (var _si2 = 0; _si2 < _srcs.length && !station; _si2++) {
+                    var _arr = _srcs[_si2];
+                    for (var si = 0; si < _arr.length; si++) {
+                        if (matchUrl(_arr[si])) { station = _arr[si]; break; }
+                    }
                 }
             }
-            if (!station && window._recommendData) {
-                for (var si = 0; si < window._recommendData.length; si++) {
-                    if (matchUrl(window._recommendData[si])) { station = window._recommendData[si]; break; }
-                }
-            }
-            if (!station && window._rankingData) {
-                for (var si = 0; si < window._rankingData.length; si++) {
-                    if (matchUrl(window._rankingData[si])) { station = window._rankingData[si]; break; }
-                }
-            }
-            // 兜底：从元素属性构造 station（分类/搜索结果等不在已知数组中的电台）
+            // 最后的兜底：仅老版本/无内嵌 JSON 时从元素属性构造 station
             if (!station) {
                 var nameEl = item.querySelector('.station-card-name, .recommend-card-name, .category-card-name, .category-all-name, .search-result-name');
                 var name = nameEl ? nameEl.textContent : '';

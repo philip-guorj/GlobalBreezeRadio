@@ -265,8 +265,8 @@
             return f.url === url || f.url_resolved === url;
         });
         return '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid
-            + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '"'
-            + ' onclick="window.playTileStation(this);event.stopPropagation();">'
+            + '" data-station="' + _escape(JSON.stringify(st)) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '"'
+            + ' onclick="window.playStationByEl(this);event.stopPropagation();">'
             + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
             + tzBar
             + '<div class="category-card-name" title="' + name + '">' + name + '</div>'

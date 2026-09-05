@@ -338,26 +338,31 @@
     function enrichFavorites() {
         if (!Array.isArray(favorites) || favorites.length === 0 || !Array.isArray(stations)) return;
         let changed = false;
-        favorites.forEach(function(fav, i) {
+        favorites.forEach(function(fav) {
             if (!fav || (!fav.url && !fav.url_resolved)) return; // 无 URL，跳过
+            // URL 精确匹配优先；再按 station_uuid/id 配对（URL 因解析差异变化时仍可补全）
             const full = stations.find(function(s) {
-                return s && ((s.url && s.url === fav.url) || (s.url_resolved && s.url_resolved === fav.url_resolved));
+                if (!s) return false;
+                if ((s.url && s.url === fav.url) || (s.url_resolved && s.url_resolved === fav.url_resolved)) return true;
+                return (fav.station_uuid && s.station_uuid && s.station_uuid === fav.station_uuid) ||
+                       (fav.station_id && s.station_id && s.station_id === fav.station_id) ||
+                       (fav.id && s.id && String(s.id) === String(fav.id));
             });
-            if (full) {
-                const url = fav.url, url_resolved = fav.url_resolved;
-                const proxy = fav.proxy, port = fav.port;
-                // 只复制非 null/undefined/空字符串 字段，避免用 stations 的空值覆盖已有数据
-                // 保护关键字段不被清空
-                Object.keys(full).forEach(function(k) {
-                    if ((k === 'url' || k === 'url_resolved' || k === 'proxy' || k === 'port') && fav[k]) return;  // 不覆盖已有值
-                    if (full[k] != null && full[k] !== '') fav[k] = full[k];
-                });
-                fav.url = url || fav.url;
-                fav.url_resolved = url_resolved || fav.url_resolved;
-                fav.proxy = proxy || fav.proxy;
-                fav.port = port || fav.port;
+            if (!full) return;
+            const isValidFav = (typeof window.isValidFavicon === 'function') ? window.isValidFavicon : null;
+            Object.keys(full).forEach(function(k) {
+                const nv = full[k];
+                if (nv === undefined || nv === null || nv === '') return; // 数据源无有效值，不写入
+                const cur = fav[k];
+                // 只补空、不覆盖（与 _mergeStationFields 语义统一）：cur 已有有效值则原样保留，
+                // 防止 stations 里的残缺/旧值污染收藏中的完整字段。
+                // favicon 特例：已存但无效（如 'null'/失效链接）视为空，允许被 stations 的有效值修复。
+                const curEmpty = cur === undefined || cur === null || cur === '' || cur === 0 ||
+                    (k === 'favicon' && isValidFav && !isValidFav(cur));
+                if (!curEmpty) return;
+                fav[k] = nv;
                 changed = true;
-            }
+            });
         });
         if (changed) {
             saveFavorites();
