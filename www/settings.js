@@ -346,6 +346,9 @@
             var checking = false;
             checkItem.onclick = function() {
                 if (checking) return;
+                // 用户主动检查更新：清除幂等标记，允许重新触发热更下载
+                // （此前自动触发若失败会残留 localStorage 标记，导致后续重试永远被拦）
+                if (window._brClearHotMark) window._brClearHotMark();
                 checking = true;
                 var statusEl = document.getElementById('settingsCheckUpdateStatus');
                 var descEl = document.getElementById('settingsCheckUpdateDesc');
@@ -760,6 +763,10 @@
     window._brMarkHot = function(code) {
         try { localStorage.setItem('_autoHotCode', String(code)); } catch (e) {}
     };
+    /** 清除热更幂等标记：用户手动触发检查/下载前调用，保证重试不被幂等拦截 */
+    window._brClearHotMark = function() {
+        try { localStorage.removeItem('_autoHotCode'); } catch (e) {}
+    };
 
     /**
      * 纯 JS 热更自动下载（热更无需用户操作）：
@@ -853,9 +860,9 @@
                 var _res = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_u) : null;
                 if (_res && _res.needApk) { _doApk(_u); return; }
                 if (_res && _res.needHot && _bridge) {
-                    if (window._brHotTriggered && window._brHotTriggered(_u.versionCode)) {
-                        if (_dlDesc) _dlDesc.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后将弹窗提示重启');
-                    } else if (!_startHot(_u)) {
+                    // 用户主动点击"下载" → 清除幂等标记并总是重新发起（自动触发失败不阻塞手动重试）
+                    if (window._brClearHotMark) window._brClearHotMark();
+                    if (!_startHot(_u)) {
                         _doApk(_u);
                     }
                     return;
