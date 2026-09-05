@@ -768,6 +768,80 @@
         try { localStorage.removeItem('_autoHotCode'); } catch (e) {}
     };
 
+    // ============ 热更下载进度全局回调（兜底注册） ============
+    // 原生 UpdateManager 下载 zip 期间经桥推送 window._onHotUpdateProgress /
+    // _onHotUpdateState。"我的"页 refreshMinePage 内也会注册同名单回调（覆盖本
+    // 兜底，逻辑等价且额外管理 mine 行状态）；本兜底保证：用户在设置面板直接
+    // 触发下载、或从未进入"我的"页时，也有实时百分比反馈。
+    if (!window._onHotUpdateProgress) {
+        // 惰性取 t：i18n-manager.js 可能在 settings.js 之后加载，避免翻译键被冻结为 raw key
+        var _ht = function(k) { return (window.t || function(x) { return x; })(k); };
+        var _hotKB = function(kb) {
+            if (kb >= 1024) return (kb / 1024).toFixed(1) + ' MB';
+            return Math.max(0, kb) + ' KB';
+        };
+        var _hotProgText = function(pct, loadedKB, totalKB) {
+            var _ver = (window._appUpdate && window._appUpdate.versionName) ? ('v' + window._appUpdate.versionName + ' ') : '';
+            var _pctNum = (typeof pct === 'number' && pct >= 0) ? pct : -1;
+            var _suffix = totalKB > 0
+                ? ((_pctNum >= 0 ? _pctNum + '%' : '') + ' (' + _hotKB(loadedKB) + '/' + _hotKB(totalKB) + ')').trim()
+                : (_pctNum >= 0 ? _pctNum + '%' : _hotKB(loadedKB));
+            return (_ht('settingsHotDlProgress') || '⬇ 热更下载中 {0}').replace('{0}', _ver + _suffix).trim();
+        };
+        var _setMineHotBar = function(pct, visible) {
+            var wrap = document.getElementById('mineHotBarWrap');
+            if (!wrap) return;
+            wrap.style.display = visible ? 'flex' : 'none';
+            if (!visible) return;
+            var fill = document.getElementById('mineHotBarFill');
+            var pctEl = document.getElementById('mineHotPct');
+            var p = Math.max(0, Math.min(100, pct));
+            if (fill) fill.style.width = p + '%';
+            if (pctEl) pctEl.textContent = p + '%';
+        };
+        var _setSettingsDlDesc = function(text) {
+            var el = document.getElementById('settingsDownloadApkDesc');
+            if (el) el.textContent = text;
+        };
+        window._onHotUpdateProgress = function(pct, loadedKB, totalKB) {
+            var txt = _hotProgText(pct, loadedKB, totalKB);
+            var descEl = document.getElementById('mineUpdateRowDesc');
+            var statusEl = document.getElementById('mineUpdateStatus');
+            if (descEl) { descEl.textContent = txt; descEl.style.opacity = ''; }
+            if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
+            _setMineHotBar((typeof pct === 'number' && pct >= 0) ? pct : 0, true);
+            _setSettingsDlDesc(txt);
+        };
+        window._onHotUpdateState = function(state) {
+            var descEl = document.getElementById('mineUpdateRowDesc');
+            var statusEl = document.getElementById('mineUpdateStatus');
+            if (state === 'unzip') {
+                var _u = (_ht('settingsHotDlUnzip') || '📦 解压中，请稍候...');
+                if (descEl) descEl.textContent = _u;
+                _setMineHotBar(100, true);
+                _setSettingsDlDesc(_u);
+            } else if (state === 'done') {
+                var _done = (_ht('settingsHotDlDone') || '✅ 下载完成，重启后生效');
+                if (descEl) descEl.textContent = _done;
+                if (statusEl) { statusEl.textContent = (_ht('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
+                _setMineHotBar(100, false);
+                _setSettingsDlDesc(_done);
+                var _chip = document.getElementById('settingsCheckUpdateStatus');
+                if (_chip) { _chip.textContent = _done; _chip.style.color = '#22c55e'; }
+            } else if (state === 'error') {
+                var _err = (_ht('settingsHotDlError') || '下载失败，点此重试');
+                if (descEl) { descEl.textContent = _err; descEl.style.opacity = ''; }
+                if (statusEl) { statusEl.textContent = (_ht('mineUpdateFailed') || '检查失败'); statusEl.style.color = '#ef4444'; }
+                _setMineHotBar(0, false);
+                _setSettingsDlDesc(_err);
+                var _chip = document.getElementById('settingsCheckUpdateStatus');
+                if (_chip) { _chip.textContent = (_ht('settingsCheckUpdateError') || '检查失败'); _chip.style.color = '#ef4444'; }
+                var _cd = document.getElementById('settingsCheckUpdateDesc');
+                if (_cd) _cd.style.opacity = '';
+            }
+        };
+    }
+
     /**
      * 纯 JS 热更自动下载（热更无需用户操作）：
      * - 仅当 needHot 且不需要下载新版 APK 时执行；

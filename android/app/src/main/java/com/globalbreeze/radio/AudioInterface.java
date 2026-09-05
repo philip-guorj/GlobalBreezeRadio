@@ -522,7 +522,48 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void downloadUpdate(String url, int versionCode, String versionName) {
         Log.d(TAG, "downloadUpdate: v" + versionName + " (" + versionCode + ") from " + url);
-        new UpdateManager(context).downloadUpdate(url, versionCode, versionName);
+
+        UpdateManager.ProgressListener listener = new UpdateManager.ProgressListener() {
+            @Override
+            public void onProgress(int pct, long loaded, long total) {
+                // 主线程推送 JS：window._onHotUpdateProgress && _onHotUpdateProgress(pct, loadedKB, totalKB)
+                final String js = "try{window._onHotUpdateProgress&&_onHotUpdateProgress("
+                        + pct + "," + loaded / 1024 + "," + (total > 0 ? total / 1024 : 0)
+                        + ");}catch(e){}";
+                runJs(js);
+            }
+
+            @Override
+            public void onPhase(String phase) {
+                // "unzip"：进入解压阶段
+                final String js = "try{window._onHotUpdateState&&_onHotUpdateState('"
+                        + phase + "');}catch(e){}";
+                runJs(js);
+            }
+
+            @Override
+            public void onResult(boolean success, String versionName) {
+                final String js = "try{window._onHotUpdateState&&_onHotUpdateState('"
+                        + (success ? "done" : "error") + "');}catch(e){}";
+                runJs(js);
+            }
+        };
+
+        new UpdateManager(context).downloadUpdate(url, versionCode, versionName, listener);
+    }
+
+    /** 将原生回调的 JS 代码切到主线程执行（evaluateJavascript 必须运行在 UI 线程） */
+    private void runJs(final String js) {
+        android.app.Activity act = MainActivity.instance;
+        if (act == null) return;
+        act.runOnUiThread(() -> {
+            try {
+                android.webkit.WebView wv = MainActivity.getMainWebView();
+                if (wv != null) wv.evaluateJavascript(js, null);
+            } catch (Exception e) {
+                Log.w(TAG, "runJs evaluateJavascript failed: " + e.getMessage());
+            }
+        });
     }
 
     /** 获取当前播放的原始 URL（未编码，供 JS 显示） */

@@ -21,7 +21,7 @@ const translations = {
         noStations: '未找到电台', filterFailed: '筛选失败：', searchFailed: '搜索失败：',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络',
         favoritesTitle: '我的收藏', langSwitch: 'EN', myFilter: '收藏', prefSort: '推荐', quickLogin: '快速登录',
-        navHome: '主页', navSearch: '搜索', navRecording: '下载', navMine: '我的', navMineIcon: '👤',
+        navHome: '主页', navSearch: '搜索', navRecording: '下载', navHistory: '历史', navMine: '我的', navMineIcon: '👤',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：',
         viewToggle: '视图', noMoreStations: '未找到更多相关电台',
         download: '下载电台', downloadDuration: '下载时长：', confirmDownload: '开始下载', cancel: '取消', close: '关闭',
@@ -243,6 +243,10 @@ const translations = {
         settingsHelpDesc: '功能介绍和使用说明',
         settingsApkDesc: '下载 Android App，随时随地收听',
         settingsHotUpdateDownloading: '后台下载中，完成后将提示重启更新...',
+        settingsHotDlProgress: '⬇ 热更下载中 {0}',
+        settingsHotDlUnzip: '📦 解压中，请稍候...',
+        settingsHotDlDone: '✅ 下载完成，重启后生效',
+        settingsHotDlError: '下载失败，点此重试',
         settingsCheckUpdate: '检查更新',
         settingsCheckUpdateDesc: '检测新版本',
         settingsCheckUpdateChecking: '正在检查...',
@@ -835,7 +839,7 @@ const translations = {
         noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
         favoritesTitle: 'My Favorites', langSwitch: '中文', myFilter: 'Fav', prefSort: 'Sug', quickLogin: 'Quick Login',
-        navHome: 'Home', navSearch: 'Search', navRecording: 'Downloads', navMine: 'Profile', navMineIcon: '👤',
+        navHome: 'Home', navSearch: 'Search', navRecording: 'Downloads', navHistory: 'History', navMine: 'Profile', navMineIcon: '👤',
         resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ',
         viewToggle: 'View', noMoreStations: 'No more related stations found',
         download: 'Download Station', downloadDuration: 'Download duration: ', confirmDownload: 'Start Download', cancel: 'Cancel', close: 'Close',
@@ -1057,6 +1061,10 @@ const translations = {
         settingsHelpDesc: 'Features and usage guide',
         settingsApkDesc: 'Download Android App, listen anytime',
         settingsHotUpdateDownloading: 'Downloading in background, restart to apply...',
+        settingsHotDlProgress: '⬇ Hot update {0}',
+        settingsHotDlUnzip: '📦 Unzipping, please wait...',
+        settingsHotDlDone: '✅ Downloaded, restart to apply',
+        settingsHotDlError: 'Download failed, tap to retry',
         settingsCheckUpdate: 'Check for Updates',
         settingsCheckUpdateDesc: 'Check for new version',
         settingsCheckUpdateChecking: 'Checking...',
@@ -1740,6 +1748,8 @@ function applyTranslations(lang) {
     if (el) el.querySelector('.nav-label').textContent = t.navSearch || '搜索';
     el = document.getElementById('navRecording');
     if (el) el.querySelector('.nav-label').textContent = t.navRecording || '下载';
+    el = document.getElementById('navHistory');
+    if (el) el.querySelector('.nav-label').textContent = t.navHistory || '历史';
     el = document.getElementById('navMine');
     if (el) el.querySelector('.nav-label').textContent = t.navMine || '设置';
 

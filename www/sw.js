@@ -46,6 +46,7 @@ const PRECACHE_URLS = [
     '/user-auth.js',
     '/gesture-handler.js',
     '/page-router.js',
+    '/station-history.js',
     '/recording-manager.js',
     '/epg-now.js',
     '/export-data.js',

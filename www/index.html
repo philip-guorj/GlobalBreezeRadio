@@ -9,8 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="5.24.21">
-    <meta name="app-version-code" content="709">
+    <meta name="version" content="5.24.22">
+    <meta name="app-version-code" content="710">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -104,34 +104,35 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=5.24.21"></script>
-    <script defer src="proxy-config.js?v=5.24.21"></script>
-    <script defer src="stream-router.js?v=5.24.21"></script>
-    <script defer src="event-bus.js?v=5.24.21"></script>
-    <script defer src="server-status.js?v=5.24.21"></script>
-    <script defer src="i18n-manager.js?v=5.24.21"></script>
-    <script defer src="api-manager.js?v=5.24.21"></script>
-    <script defer src="audio-context.js?v=5.24.21"></script>
-    <script defer src="visualization.js?v=5.24.21"></script>
-    <script defer src="volume-stabilizer.js?v=5.24.21"></script>
-    <script defer src="station-hls.js?v=5.24.21"></script>
-    <script defer src="modules/player-core.js?v=5.24.21"></script>
-    <script defer src="station-manager.js?v=5.24.21"></script>
-    <script defer src="station-renderer.js?v=5.24.21"></script>
-    <script defer src="station-search.js?v=5.24.21"></script>
-    <script defer src="category-tiles.js?v=5.24.21"></script>
-    <script defer src="station-favorites.js?v=5.24.21"></script>
-    <script defer src="cache-system.js?v=5.24.21"></script>
-    <script defer src="settings.js?v=5.24.21"></script>
-    <script defer src="user-auth.js?v=5.24.21"></script>
-    <script defer src="js/user-behavior.js?v=5.24.21"></script>
-    <script defer src="gesture-handler.js?v=5.24.21"></script>
-    <script defer src="page-router.js?v=5.24.21"></script>
-    <script defer src="recording-manager.js?v=5.24.21"></script>
-    <script defer src="epg-now.js?v=5.24.21"></script>
-    <script defer src="export-data.js?v=5.24.21"></script>
-    <script defer src="playlists_data.js?v=5.24.21"></script>
-    <script defer src="data-saver.js?v=5.24.21"></script>
+    <script defer src="stations_data.js?v=5.24.22"></script>
+    <script defer src="proxy-config.js?v=5.24.22"></script>
+    <script defer src="stream-router.js?v=5.24.22"></script>
+    <script defer src="event-bus.js?v=5.24.22"></script>
+    <script defer src="server-status.js?v=5.24.22"></script>
+    <script defer src="i18n-manager.js?v=5.24.22"></script>
+    <script defer src="api-manager.js?v=5.24.22"></script>
+    <script defer src="audio-context.js?v=5.24.22"></script>
+    <script defer src="visualization.js?v=5.24.22"></script>
+    <script defer src="volume-stabilizer.js?v=5.24.22"></script>
+    <script defer src="station-hls.js?v=5.24.22"></script>
+    <script defer src="modules/player-core.js?v=5.24.22"></script>
+    <script defer src="station-manager.js?v=5.24.22"></script>
+    <script defer src="station-renderer.js?v=5.24.22"></script>
+    <script defer src="station-search.js?v=5.24.22"></script>
+    <script defer src="category-tiles.js?v=5.24.22"></script>
+    <script defer src="station-favorites.js?v=5.24.22"></script>
+    <script defer src="cache-system.js?v=5.24.22"></script>
+    <script defer src="settings.js?v=5.24.22"></script>
+    <script defer src="user-auth.js?v=5.24.22"></script>
+    <script defer src="js/user-behavior.js?v=5.24.22"></script>
+    <script defer src="gesture-handler.js?v=5.24.22"></script>
+    <script defer src="page-router.js?v=5.24.22"></script>
+    <script defer src="station-history.js?v=5.24.22"></script>
+    <script defer src="recording-manager.js?v=5.24.22"></script>
+    <script defer src="epg-now.js?v=5.24.22"></script>
+    <script defer src="export-data.js?v=5.24.22"></script>
+    <script defer src="playlists_data.js?v=5.24.22"></script>
+    <script defer src="data-saver.js?v=5.24.22"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -174,7 +175,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=5.24.21">
+    <link rel="stylesheet" href="styles.css?v=5.24.22">
 </head>
 <body>
 
@@ -354,9 +355,16 @@
                     <div class="mine-card-title" id="mineUpdateTitle">🔄 版本更新</div>
                     <div class="mine-card-body">
                         <div class="mine-update-row" id="mineUpdateRow" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
-                            <div>
+                            <div style="flex:1;min-width:0;">
                                 <div style="font-size:14px;color:var(--gray-700);">检查更新</div>
                                 <div id="mineUpdateRowDesc" style="font-size:12px;color:var(--gray-500);margin-top:2px;">点击检查新版本</div>
+                                <!-- 热更下载进度条（原生 downloadUpdate 期间可见，JS 动态控制） -->
+                                <div id="mineHotBarWrap" style="display:none;margin-top:6px;align-items:center;gap:8px;">
+                                    <div style="flex:1;height:4px;background:rgba(96,165,250,0.18);border-radius:2px;overflow:hidden;">
+                                        <div id="mineHotBarFill" style="height:100%;width:0%;background:#60a5fa;border-radius:2px;transition:width .2s linear;"></div>
+                                    </div>
+                                    <span id="mineHotPct" style="font-size:11px;color:var(--gray-500);min-width:40px;text-align:right;">0%</span>
+                                </div>
                             </div>
                             <div style="display:flex;align-items:center;gap:8px;">
                                 <span id="mineUpdateStatus" style="font-size:12px;color:var(--gray-500);"></span>
@@ -372,6 +380,18 @@
                         <div class="mine-about" id="mineAboutVersion">寰宇听风 v5.6.4</div>
                         <div class="mine-about-email" id="mineAboutEmail" style="font-size:12px;color:var(--gray-500);margin-top:4px;"></div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 收听历史页 ===== -->
+        <div class="page-container" id="pageHistory">
+            <div class="mine-page-content">
+                <div class="mine-header">
+                    <h2 id="historyPageTitle">收听历史</h2>
+                </div>
+                <div class="history-list" id="historyList">
+                    <!-- 收听历史将动态注入 -->
                 </div>
             </div>
         </div>
@@ -1097,6 +1117,10 @@
     <button class="nav-item" id="navRecording" onclick="switchPage('recording')">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         <span class="nav-label">下载</span>
+    </button>
+    <button class="nav-item" id="navHistory" onclick="switchPage('history')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+        <span class="nav-label" data-i18n="navHistory">历史</span>
     </button>
     <button class="nav-item" id="navMine" onclick="switchPage('mine')">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>

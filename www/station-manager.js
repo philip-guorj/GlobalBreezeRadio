@@ -6744,6 +6744,67 @@ function _renderRecommendPage(container) {
                     if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                 }
             };
+
+            // ====== 热更下载进度反馈（原生 UpdateManager 经桥回调，mine 卡 + 设置面板同步） ======
+            function _fmtKB(kb) {
+                if (kb >= 1024) return (kb / 1024).toFixed(1) + ' MB';
+                return Math.max(0, kb) + ' KB';
+            }
+            function _setMineHotBar(pct, visible) {
+                var wrap = document.getElementById('mineHotBarWrap');
+                if (!wrap) return;
+                wrap.style.display = visible ? 'flex' : 'none';
+                if (!visible) return;
+                var fill = document.getElementById('mineHotBarFill');
+                var pctEl = document.getElementById('mineHotPct');
+                var p = Math.max(0, Math.min(100, pct));
+                if (fill) fill.style.width = p + '%';
+                if (pctEl) pctEl.textContent = p + '%';
+            }
+            // 设置面板若打开，同步更新其下载/检查行
+            function _syncSettingsDl(text) {
+                var el = document.getElementById('settingsDownloadApkDesc');
+                if (el) el.textContent = text;
+            }
+            window._onHotUpdateProgress = function(pct, loadedKB, totalKB) {
+                var _ver = (window._appUpdate && window._appUpdate.versionName) ? ('v' + window._appUpdate.versionName + ' ') : '';
+                var _pctNum = (typeof pct === 'number' && pct >= 0) ? pct : -1;
+                var _suffix = totalKB > 0
+                    ? ((_pctNum >= 0 ? _pctNum + '%' : '') + ' (' + _fmtKB(loadedKB) + '/' + _fmtKB(totalKB) + ')').trim()
+                    : (_pctNum >= 0 ? _pctNum + '%' : _fmtKB(loadedKB));
+                var _txt = (_t('settingsHotDlProgress') || '⬇ 热更下载中 {0}').replace('{0}', _ver + _suffix).trim();
+                if (descEl) { descEl.textContent = _txt; descEl.style.opacity = ''; }
+                if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
+                _setMineHotBar(_pctNum >= 0 ? _pctNum : 0, true);
+                _syncSettingsDl(_txt);
+            };
+            window._onHotUpdateState = function(state) {
+                if (state === 'unzip') {
+                    var _u = (_t('settingsHotDlUnzip') || '📦 解压中，请稍候...');
+                    if (descEl) descEl.textContent = _u;
+                    _setMineHotBar(100, true);
+                    _syncSettingsDl(_u);
+                } else if (state === 'done') {
+                    var _done = (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效');
+                    if (descEl) descEl.textContent = _done;
+                    if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
+                    _setMineHotBar(100, false);
+                    _syncSettingsDl(_done);
+                    var _chip = document.getElementById('settingsCheckUpdateStatus');
+                    if (_chip) { _chip.textContent = _done; _chip.style.color = '#22c55e'; }
+                } else if (state === 'error') {
+                    var _err = (_t('settingsHotDlError') || '下载失败，点此重试');
+                    if (descEl) { descEl.textContent = _err; descEl.style.opacity = ''; }
+                    if (statusEl) { statusEl.textContent = (_t('mineUpdateFailed') || '检查失败'); statusEl.style.color = '#ef4444'; }
+                    _setMineHotBar(0, false);
+                    _syncSettingsDl(_err);
+                    checking = false; // 解锁，允许用户立即重试
+                    var _chip = document.getElementById('settingsCheckUpdateStatus');
+                    if (_chip) { _chip.textContent = (_t('settingsCheckUpdateError') || '检查失败'); _chip.style.color = '#ef4444'; }
+                    var _cd = document.getElementById('settingsCheckUpdateDesc');
+                    if (_cd) _cd.style.opacity = '';
+                }
+            };
         })();
 
         // ======== 8. 加载统计信息（本地收藏数 + 收听总时长） ========

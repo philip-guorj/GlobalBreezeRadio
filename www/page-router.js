@@ -1,6 +1,6 @@
 /**
  * page-router.js - 页面路由管理器
- * 管理主页/搜索/录音/我的 四个主要页面的切换
+ * 管理主页/搜索/录音/我的/收听历史 五个主要页面的切换
  */
 (function() {
     'use strict';
@@ -13,7 +13,8 @@
         home: 'pageHome',
         search: 'pageSearch',
         recording: 'pageRecording',
-        mine: 'pageMine'
+        mine: 'pageMine',
+        history: 'pageHistory'
     };
 
     // 底部导航按钮ID映射
@@ -21,12 +22,13 @@
         home: 'navHome',
         search: 'navSearch',
         recording: 'navRecording',
-        mine: 'navMine'
+        mine: 'navMine',
+        history: 'navHistory'
     };
 
     /**
      * 切换到指定页面
-     * @param {string} page - 页面名称：home/search/recording/mine
+     * @param {string} page - 页面名称：home/search/recording/mine/history
      */
     window.switchPage = function(page) {
         if (!PAGE_IDS[page]) {
@@ -126,6 +128,12 @@
                 // 我的页：刷新用户信息
                 if (typeof window.refreshMinePage === 'function') {
                     window.refreshMinePage();
+                }
+                break;
+            case 'history':
+                // 收听历史页：刷新近一周收听记录
+                if (typeof window.refreshHistoryPage === 'function') {
+                    window.refreshHistoryPage();
                 }
                 break;
         }

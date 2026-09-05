@@ -42,7 +42,24 @@ public class UpdateManager {
 
     private static final int BUFFER_SIZE = 64 * 1024;
 
+    /** 进度回调节流：进度百分比变化不足 1 时不推送（避免刷屏 WebView JS 调用） */
+    private static final int PROGRESS_THROTTLE_PCT = 1;
+
     private final Context context;
+
+    /**
+     * 热更下载进度回调（回调发生在后台下载线程，调用方需自行切主线程后再操作 UI/WebView）。
+     */
+    public interface ProgressListener {
+        /** 下载进度：pct 0-100（服务器未返回 Content-Length 时为 -1）；loaded/total 为字节数 */
+        void onProgress(int pct, long loaded, long total);
+
+        /** 阶段变化："unzip"（下载完成开始解压） */
+        void onPhase(String phase);
+
+        /** 结果：success=true 表示下载+解压+校验通过（即将弹窗重启）；false 为失败 */
+        void onResult(boolean success, String versionName);
+    }
 
     public UpdateManager(Context context) {
         this.context = context;
@@ -56,8 +73,17 @@ public class UpdateManager {
      * @param versionName 版本名（展示用）
      */
     public void downloadUpdate(final String url, final int versionCode, final String versionName) {
+        downloadUpdate(url, versionCode, versionName, null);
+    }
+
+    /**
+     * 带进度回调的版本：下载过程中通过 listener 上报进度与阶段，JS 桥可据此刷新 UI。
+     */
+    public void downloadUpdate(final String url, final int versionCode, final String versionName,
+                               final ProgressListener listener) {
         if (url == null || url.isEmpty()) {
             toast("更新包地址无效");
+            if (listener != null) listener.onResult(false, versionName);
             return;
         }
         toast("正在后台下载更新包 v" + versionName + " ...");
@@ -65,7 +91,7 @@ public class UpdateManager {
         new Thread(() -> {
             try {
                 final File bundleDir = getBundleDir(versionCode);
-                downloadZip(url, bundleDir);
+                downloadZip(url, bundleDir, listener);
 
                 // 校验解压结果
                 if (!new File(bundleDir, "index.html").exists()) {
@@ -77,10 +103,12 @@ public class UpdateManager {
                 prefs.edit().putString(CAP_SERVER_PATH, bundleDir.getAbsolutePath()).apply();
                 Log.i(TAG, "serverBasePath -> " + bundleDir.getAbsolutePath());
 
+                if (listener != null) listener.onResult(true, versionName);
                 new Handler(Looper.getMainLooper()).post(() -> showRestartDialog(versionName));
             } catch (Exception e) {
                 Log.e(TAG, "热更新失败: " + url, e);
                 toast("更新包下载失败，请稍后重试");
+                if (listener != null) listener.onResult(false, versionName);
             }
         }, "update-download").start();
     }
@@ -129,7 +157,7 @@ public class UpdateManager {
         return new File(context.getFilesDir(), "bundles" + File.separator + versionCode);
     }
 
-    private void downloadZip(String urlStr, File targetDir) throws IOException {
+    private void downloadZip(String urlStr, File targetDir, ProgressListener listener) throws IOException {
         // 清空旧 bundle 目录
         if (targetDir.exists()) {
             deleteRecursive(targetDir);
@@ -153,21 +181,45 @@ public class UpdateManager {
                 throw new IOException("HTTP " + code);
             }
 
-            long total = 0;
+            // 服务器可能未返回 Content-Length（如 chunked），此时 percent 用 -1，UI 只显示字节数
+            final long contentLength = conn.getContentLengthLong();
+            long downloaded = 0;
+            int lastPct = -1;
+            long lastReported = 0;
             try (InputStream in = new BufferedInputStream(conn.getInputStream());
                  OutputStream out = new BufferedOutputStream(new FileOutputStream(tmpZip))) {
                 byte[] buf = new byte[BUFFER_SIZE];
                 int n;
                 while ((n = in.read(buf)) != -1) {
                     out.write(buf, 0, n);
-                    total += n;
+                    downloaded += n;
+
+                    // 进度上报（节流：有 Content-Length 按 1% 粒度；无 Content-Length 按 256KB 增量）
+                    if (listener != null) {
+                        int pct;
+                        boolean shouldReport;
+                        if (contentLength > 0) {
+                            pct = (int) (downloaded * 100 / contentLength);
+                            if (pct > 100) pct = 100;
+                            shouldReport = pct != lastPct;
+                        } else {
+                            pct = -1;
+                            shouldReport = downloaded - lastReported >= BUFFER_SIZE * 4L;
+                        }
+                        if (shouldReport) {
+                            lastPct = pct;
+                            lastReported = downloaded;
+                            listener.onProgress(pct, downloaded, contentLength);
+                        }
+                    }
                 }
             }
-            if (total == 0) {
+            if (downloaded == 0) {
                 throw new IOException("下载内容为空");
             }
-            Log.i(TAG, "zip 已下载: " + total + " bytes");
+            Log.i(TAG, "zip 已下载: " + downloaded + " bytes");
 
+            if (listener != null) listener.onPhase("unzip");
             unzip(tmpZip, targetDir);
         } finally {
             if (conn != null) conn.disconnect();
