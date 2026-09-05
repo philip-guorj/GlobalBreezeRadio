@@ -177,3 +177,7 @@ simple_*.py
 sync_server_data*.py
 trace_*.py
 check_*.py
+
+# ============ 本次提交前清理 ============
+tmp/
+*.aab

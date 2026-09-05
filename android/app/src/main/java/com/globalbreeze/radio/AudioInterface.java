@@ -501,6 +501,23 @@ public class AudioInterface {
         }
     }
 
+    // ====== APK 版本信息（供前端判断是否需要下载新版 APK） ======
+    /**
+     * 返回 APK 的原生 versionCode。
+     * 热更 zip 只会提升 Web 资源（index.html meta）的版本号，APK 的 versionCode
+     * 不变；前端以此区分"APK 更新（需下载安装，含原生修复）"与"仅 JS 热更"。
+     */
+    @android.webkit.JavascriptInterface
+    public int getAppVersionCode() {
+        try {
+            return context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0)
+                    .versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     // ====== 热更新（Web 资源 OTA）：下载 zip → 解压 → 确认重启生效 ======
     @android.webkit.JavascriptInterface
     public void downloadUpdate(String url, int versionCode, String versionName) {

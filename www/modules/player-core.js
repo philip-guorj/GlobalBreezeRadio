@@ -466,25 +466,47 @@
                 // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
                 window.RadioPlayer.play(BR.currentExoPlayerUrl);
                 // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
+                // 修复(2026-09-03)：favicon 几乎都是跨域且不带 CORS 头，canvas 被污染后
+                // toDataURL 抛 SecurityError（被吞），base64 通道实际失效，通知栏只能靠
+                // native 直连（不支持 .ico / 海外源易失败）→ 图标变成默认 App 图标。
+                // 改为通过自家服务器 /proxy/audio 代理拉取（响应带 ACAO:*，canvas 不再被污染），
+                // 并缓存 dataURL，切回同一电台时秒显。native 直连（setStationIcon）仍保留兜底。
                 window._iconGen = (window._iconGen || 0) + 1;
                 var curGen = window._iconGen;
                 if (window.RadioPlayer.setStationIconBitmap) {
-                    var loadUrl = iconUrl || 'app-icon.png';
-                    (function(url, gen) {
-                        var __img = new Image();
-                        __img.crossOrigin = 'Anonymous';
-                        __img.onload = function() {
-                            if (gen !== window._iconGen) return;
-                            var __c = document.createElement('canvas');
-                            __c.width = 128; __c.height = 128;
-                            var __ctx = __c.getContext('2d');
-                            __ctx.drawImage(__img, 0, 0, 128, 128);
-                            try { window.RadioPlayer.setStationIconBitmap(__c.toDataURL('image/png')); } catch(e) {}
-                            __c = null;
-                        };
-                        __img.onerror = function() {};
-                        __img.src = url;
-                    })(loadUrl, curGen);
+                    window._stationIconCache = window._stationIconCache || {};
+                    if (iconUrl && window._stationIconCache[iconUrl]) {
+                        // 命中缓存：直接设置（同样校验 gen，防止旧请求覆盖新电台）
+                        if (curGen === window._iconGen) {
+                            try { window.RadioPlayer.setStationIconBitmap(window._stationIconCache[iconUrl]); } catch(e) {}
+                        }
+                    } else {
+                        (function(url, gen) {
+                            // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理
+                            var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
+                                || 'https://breezeradio.com.cn/proxy/audio?url=';
+                            var src = url
+                                ? (proxyBase + encodeURIComponent(url))
+                                : 'app-icon.png';
+                            var __img = new Image();
+                            __img.crossOrigin = 'Anonymous';
+                            __img.onload = function() {
+                                if (gen !== window._iconGen) return;
+                                try {
+                                    var __c = document.createElement('canvas');
+                                    __c.width = 128; __c.height = 128;
+                                    var __ctx = __c.getContext('2d');
+                                    __ctx.drawImage(__img, 0, 0, 128, 128);
+                                    var dataUrl = __c.toDataURL('image/png');
+                                    if (url) window._stationIconCache[url] = dataUrl;
+                                    window.RadioPlayer.setStationIconBitmap(dataUrl);
+                                    __c = null;
+                                } catch(e) { /* 个别站(如 svg favicon)仍失败时由 native 直连兜底 */ }
+                            };
+                            __img.onerror = function() {};
+                            __img.src = src;
+                        })(iconUrl, curGen);
+                    }
                 }
                 startListenSession(station);  // 新收听会话
                 trackPlay(station);  // 行为埋点 P0：ExoPlayer 开始播放新台

@@ -1473,7 +1473,7 @@ def _page_display_name(url, station_names):
     if m:
         name = station_names.get(m.group(1))
         kind = "独立播放页" if url.startswith("/live/") else "播放页"
-        return f"{kind} · {name}" if name else kind
+        return f"{kind} · {name}" if name else f"{kind} · 未知电台"
     if url.startswith("/search"):
         return "搜索页"
     if url.startswith("/recording"):

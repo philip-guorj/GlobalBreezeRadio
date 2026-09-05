@@ -477,23 +477,40 @@ def main():
         print(f"\n{'='*60}")
         print("📱 上传最新 APK")
         print(f"{'='*60}")
-        apk_files = [f for f in os.listdir(APK_SOURCE_DIR) if f.endswith('.apk')]
+        _apk_uploaded = False
+        # 读取当前期望版本（version.properties），用于 APK 版本匹配校验
+        _expect_vn = ""
+        _vp = os.path.join(LOCAL_DIR, "android", "version.properties")
+        if os.path.exists(_vp):
+            with open(_vp, "r") as _f:
+                for _line in _f:
+                    if _line.startswith("versionName="):
+                        _expect_vn = _line.split("=", 1)[1].strip()
+                        break
+        apk_files = [f for f in os.listdir(APK_SOURCE_DIR) if f.endswith('.apk')] if os.path.isdir(APK_SOURCE_DIR) else []
         latest_apk = None
         if apk_files:
             # 按修改时间排序，取最新的
             apk_files.sort(key=lambda f: os.path.getmtime(os.path.join(APK_SOURCE_DIR, f)), reverse=True)
             latest_apk = os.path.join(APK_SOURCE_DIR, apk_files[0])
-            apk_md5 = _file_md5(latest_apk)
-            cached_md5 = hash_cache.get(APK_REMOTE_PATH)
-            if cached_md5 == apk_md5:
-                print(f"  📭 APK 无变化，跳过")
+            # 防残留旧 APK 误发布：文件名版本与当前 versionName 不匹配则跳过上传
+            _m_name = re.search(r"(\d+\.\d+\.\d+)", apk_files[0])
+            if _m_name and _expect_vn and _m_name.group(1) != _expect_vn:
+                print(f"  ⚠️  APK 版本 {_m_name.group(1)} ≠ 当前版本 {_expect_vn}，判定为残留旧包，跳过上传")
+                latest_apk = None
             else:
-                print(f"  ↑ {apk_files[0]} → {APK_REMOTE_NAME}")
-                sftp.put(latest_apk, APK_REMOTE_PATH)
-                hash_cache[APK_REMOTE_PATH] = apk_md5
-                changed[0] = True
-                size_mb = os.path.getsize(latest_apk) / 1024 / 1024
-                print(f"  ✅ APK 已更新 ({size_mb:.2f} MB)")
+                apk_md5 = _file_md5(latest_apk)
+                cached_md5 = hash_cache.get(APK_REMOTE_PATH)
+                if cached_md5 == apk_md5:
+                    print(f"  📭 APK 无变化，跳过")
+                else:
+                    print(f"  ↑ {apk_files[0]} → {APK_REMOTE_NAME}")
+                    sftp.put(latest_apk, APK_REMOTE_PATH)
+                    hash_cache[APK_REMOTE_PATH] = apk_md5
+                    changed[0] = True
+                    _apk_uploaded = True
+                    size_mb = os.path.getsize(latest_apk) / 1024 / 1024
+                    print(f"  ✅ APK 已更新 ({size_mb:.2f} MB)")
         else:
             print("  ⚠️  未找到 APK 文件，跳过")
 
@@ -531,8 +548,20 @@ def main():
                     _vc = int(_parts[0]) * 100 + int(_parts[1]) * 10 + int(_parts[2])
                     print(f"  📦 APK 版本: {_vn} (code={_vc})")
         
+        # 本次未上传新 APK 时，继承远程 app-version.json 的 APK 字段，
+        # 避免 apkUrl 的 v 参数虚增（文件仍为旧 APK）导致客户端误判、下载后版本倒退
         _apk_sz = os.path.getsize(latest_apk) if latest_apk and os.path.exists(latest_apk) else 0
-        _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": "/" + APK_REMOTE_NAME + "?v=" + str(_vc), "apkSize": _apk_sz}
+        _apk_url = "/" + APK_REMOTE_NAME + "?v=" + str(_vc)
+        if not _apk_uploaded:
+            try:
+                _stdin, _stdout, _stderr = client.exec_command(f"cat {REMOTE_DIR}/app-version.json")
+                _cur_vinfo = json.loads((_stdout.read() or b"").decode("utf-8", errors="replace"))
+                _apk_url = _cur_vinfo.get("apkUrl") or _apk_url
+                _apk_sz = _cur_vinfo.get("apkSize", _apk_sz)
+                print(f"  ℹ️  本次未上传新 APK，继承线上 APK 字段: {_apk_url} ({_apk_sz} bytes)")
+            except Exception as _e:
+                print(f"  ⚠️  读取线上 app-version.json 失败，使用默认 APK 字段: {_e}")
+        _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": _apk_url, "apkSize": _apk_sz}
 
         # ===== 热更新 Web 包：把 www/ 打成 zip 上传，app-version.json 附带 zipUrl =====
         _zip_url = None

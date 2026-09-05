@@ -1003,11 +1003,28 @@ public class RadioService extends Service {
         return null;
     }
 
+    /**
+     * 通知 JS 层播放状态变化（通知栏/锁屏/耳机控制后，页面迷你播放栏与浮动播放页保持同步）。
+     * 必须在主线程调用 evaluateJavascript，否则可能失败。
+     * JS 侧 window._onNativePlaybackState 内部幂等：与当前 UI 一致时直接忽略。
+     */
+    private void notifyJsPlaybackState(final boolean playing) {
+        final String js = "javascript:(function(){try{var f=window._onNativePlaybackState;" +
+                "if(typeof f==='function'){f(" + playing + ");}}catch(e){}})();";
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            android.webkit.WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+            if (wv != null) {
+                try { wv.evaluateJavascript(js, null); } catch (Exception ignored) {}
+            }
+        });
+    }
+
     public void pause() {
         if (player != null) {
             player.pause();
             stopIconRotation();
             updateNotificationAndSession(false);
+            notifyJsPlaybackState(false);
             Log.d(TAG, "⏸️ 暂停");
         }
     }
@@ -1018,6 +1035,7 @@ public class RadioService extends Service {
             // 恢复播放时启动旋转，等到 onIsPlayingChanged 再停止
             startIconRotation();
             updateNotificationAndSession(true);
+            notifyJsPlaybackState(true);
             Log.d(TAG, "▶️ 恢复播放");
             // 确保定时器已启动（防止暂停期间定时器被意外清除）
             if (playStartTime > 0 && autoReportHandler == null) {
@@ -1053,6 +1071,7 @@ public class RadioService extends Service {
         stopAutoReportTimer();
         reportListeningHistory(); // 上报收听记录
         stopPlayer();
+        notifyJsPlaybackState(false); // 通知栏/锁屏"停止"后同步页面 UI
 
         // 释放 WakeLock
         if (wakeLock != null && wakeLock.isHeld()) {

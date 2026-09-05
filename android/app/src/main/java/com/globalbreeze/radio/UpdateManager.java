@@ -3,6 +3,7 @@ package com.globalbreeze.radio;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
@@ -91,12 +92,32 @@ public class UpdateManager {
                 .setMessage("新版本 v" + versionName + " 已下载完成，重启应用即可生效。\n是否立即重启更新？")
                 .setPositiveButton("重启更新", (d, w) -> {
                     if (context instanceof Activity) {
+                        // 先停止当前播放再重建 WebView：recreate() 只重建 WebView，
+                        // RadioService（独立前台服务）不会随之销毁，若正在播放会导致
+                        // 重启后"声音在播但页面显示未播放"的状态不一致
+                        stopPlayback();
                         ((Activity) context).recreate();
                     }
                 })
                 .setNegativeButton("稍后再说", null)
                 .setCancelable(true)
                 .show();
+    }
+
+    /**
+     * 热更重启前停止当前播放（若有）。
+     * RadioService 是独立前台服务，recreate() 不会销毁它，
+     * 不主动停止会导致重启后页面 UI 与后台播放状态不一致。
+     */
+    private void stopPlayback() {
+        try {
+            Intent intent = new Intent(context, RadioService.class);
+            intent.setAction(RadioService.ACTION_STOP);
+            context.startForegroundService(intent);
+            Log.i(TAG, "已发送停止播放指令（热更重启前）");
+        } catch (Exception e) {
+            Log.w(TAG, "热更重启前停止播放失败: " + e.getMessage());
+        }
     }
 
     private void toast(final String msg) {

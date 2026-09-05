@@ -288,23 +288,6 @@
             background: rgba(245, 158, 11, 0.04);
         }
 
-        .station-item.favorited .station-name {
-            text-decoration: underline;
-            text-underline-offset: 3px;
-            text-decoration-color: #f59e0b;
-            text-decoration-thickness: 1.5px;
-        }
-
-        .category-card.favorited .category-card-name,
-        .recommend-card.favorited .recommend-card-name,
-        .station-card.favorited .station-card-name,
-        .search-result-item.favorited .search-result-name {
-            text-decoration: underline;
-            text-underline-offset: 3px;
-            text-decoration-color: #f59e0b;
-            text-decoration-thickness: 1.5px;
-        }
-
         .station-item.playing .station-name {
             color: #0d3060;
         }
@@ -367,6 +350,9 @@
             text-align: center;
             white-space: normal;
             line-height: 1.2;
+            display: -webkit-box;
+            -webkit-line-clamp: 4;
+            -webkit-box-orient: vertical;
             max-width: 100%;
             font-weight: 600;
             color: #1a1a1a;
@@ -612,18 +598,22 @@
             max-height: 58px;
         }
 
-        /* 卡片模式：station-info 限制最大 3 行文本高度 */
+        /* 卡片模式：station-info 放宽至最多 4 行，超长电台名尽量完整展示 */
         .station-list.card-view .station-info {
-            max-height: 48px;
+            max-height: 60px;
         }
 
         .station-name {
             font-size: 12px;
             font-weight: 500;
             color: var(--gray-600);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            white-space: normal;
             overflow: hidden;
             text-overflow: ellipsis;
-            white-space: nowrap;
+            word-break: break-word;
             flex-shrink: 1;
             min-width: 0;
         }
@@ -2728,6 +2718,19 @@
         .category-card-dot.dot-yellow { background: #f57f17; }
         .category-card-dot.dot-red { background: #c62828; }
         .category-card-dot.dot-gray { background: #9e9e9e; }
+        /* 收藏态：圆点必须整体替换为星标。
+           category-card 的圆点是"背景色块"（非文字 ●），font-size:0 无法隐藏背景，
+           若不把宽高/背景一并去掉，会出现"圆点残留 + 灰色星"并存的问题。 */
+        .category-card.favorited .category-card-dot {
+            width: auto;
+            height: auto;
+            border-radius: 0;
+            background: transparent !important;
+        }
+        .category-card.favorited .category-card-dot.dot-green { color: #2e7d32; }
+        .category-card.favorited .category-card-dot.dot-yellow { color: #f57f17; }
+        .category-card.favorited .category-card-dot.dot-red { color: #c62828; }
+        .category-card.favorited .category-card-dot.dot-gray { color: #9e9e9e; }
         /* 语速徽标（慢/中/快） */
         .speech-rate-badge {
             display: inline-block;
@@ -2871,6 +2874,10 @@
             .category-card-dot.dot-yellow { background: #ffb300; }
             .category-card-dot.dot-red { background: #ef5350; }
             .category-card-dot.dot-gray { background: #757575; }
+            .category-card.favorited .category-card-dot.dot-green { color: #4caf50; }
+            .category-card.favorited .category-card-dot.dot-yellow { color: #ffb300; }
+            .category-card.favorited .category-card-dot.dot-red { color: #ef5350; }
+            .category-card.favorited .category-card-dot.dot-gray { color: #757575; }
             .speech-rate-badge.slow { background: rgba(76,175,80,0.18); color: #81c784; }
             .speech-rate-badge.medium { background: rgba(255,179,0,0.18); color: #ffd54f; }
             .speech-rate-badge.fast { background: rgba(239,83,80,0.18); color: #ef9a9a; }
@@ -4593,9 +4600,13 @@
             font-size: 12px;
             font-weight: 600;
             color: var(--gray-600);
-            white-space: nowrap;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            white-space: normal;
             overflow: hidden;
             text-overflow: ellipsis;
+            word-break: break-word;
             margin-bottom: 4px;
         }
         .category-card-meta {
@@ -4685,9 +4696,13 @@
             font-size: 11px;
             font-weight: 600;
             color: var(--gray-600);
-            white-space: nowrap;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            white-space: normal;
             overflow: hidden;
             text-overflow: ellipsis;
+            word-break: break-word;
             margin-bottom: 3px;
         }
         .station-card-meta {
@@ -4784,9 +4799,13 @@
             font-size: 11px;
             font-weight: 600;
             color: var(--gray-600);
-            white-space: nowrap;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            white-space: normal;
             overflow: hidden;
             text-overflow: ellipsis;
+            word-break: break-word;
             margin-bottom: 3px;
         }
         .recommend-card-meta {

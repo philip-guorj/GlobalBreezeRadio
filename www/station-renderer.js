@@ -403,7 +403,7 @@ function renderStationItemHTML(station, opts) {
             '</div>' +
             '<div class="station-info">' +
                 '<div class="station-name-row">' +
-                    '<span class="station-name">' + sName + '</span>' +
+                    '<span class="station-name" title="' + sName + '">' + sName + '</span>' +
                     (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
                     (tagsText ? '<span class="station-tags" title="' + window.t('tags') + ': ' + tagsText.replace(/"/g, ', ') + '">' + tagsText + '</span>' : '') +
                 '</div>' +

@@ -1012,6 +1012,8 @@ class FavoriteSyncItem(BaseModel):
 
 class FavoriteSyncRequest(BaseModel):
     favorites: list[FavoriteSyncItem]
+    # force=true 时允许空列表全量清空（真正清空收藏的逃生口，正常客户端永不传）
+    force: bool = False
 
 
 class HistoryRecord(BaseModel):
@@ -1214,6 +1216,24 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
     not_found = []
     try:
         with conn.cursor() as cur:
+            # 兜底防线：空列表全量替换会清空该用户全部云端收藏。
+            # 仅当云端本身为空或客户端显式 force=true 时才允许，
+            # 防止某设备本地收藏为空时误将云端清空（历史事故根因）。
+            if not req.favorites and not req.force:
+                cur.execute("SELECT COUNT(*) FROM user_favorites WHERE user_id = %s", (uid,))
+                cloud_count = cur.fetchone()[0]
+                if cloud_count > 0:
+                    logger.warning(
+                        f"EMPTY_SYNC_GUARD: uid={uid} 试图用空列表覆盖云端 {cloud_count} 条收藏，已拒绝"
+                    )
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"拒绝用空收藏列表覆盖云端 {cloud_count} 条收藏"
+                            "(EMPTY_SYNC_GUARD)；请先在其它设备确认清空意图，"
+                            "或在请求中携带 force=true"
+                        ),
+                    )
             # 先清空该用户所有收藏（客户端是权威来源）
             cur.execute("DELETE FROM user_favorites WHERE user_id = %s", (uid,))
             for fav in req.favorites:
@@ -2787,6 +2807,82 @@ def get_playlists_data():
     with open(data_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
     return data
+
+
+# ============================================================
+# 中国法定节假日状态接口（首页场景时间表切换用）
+# 数据源: /var/www/breezeradio/holidays.json（可每年更新）
+#         缺省回退到内置 2026 年表（国务院办公厅 2025-11-04 印发）
+# 规则: 法定放假日 → weekend 时间表；调休补班的周六日 → weekday 时间表；其余按星期。
+# ============================================================
+_CN_HOLIDAY_DEFAULT = {
+    "holidays": [
+        "2026-01-01", "2026-01-02", "2026-01-03",  # 元旦
+        "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19",  # 春节
+        "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23",
+        "2026-04-04", "2026-04-05", "2026-04-06",  # 清明
+        "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05",  # 劳动节
+        "2026-06-19", "2026-06-20", "2026-06-21",  # 端午
+        "2026-09-25", "2026-09-26", "2026-09-27",  # 中秋
+        "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04",  # 国庆
+        "2026-10-05", "2026-10-06", "2026-10-07",
+    ],
+    "makeup_workdays": [
+        "2026-01-04", "2026-02-14", "2026-02-28",  # 元旦/春节补班
+        "2026-05-09",                              # 劳动节补班
+        "2026-09-20", "2026-10-10",                # 国庆补班
+    ],
+}
+
+_CN_HOLIDAY_CACHE = None  # (cache_date, cfg)
+
+
+def _get_cn_holiday_table(date_str):
+    """读取 holidays.json（存在则合并覆盖默认），每天最多重载一次"""
+    global _CN_HOLIDAY_CACHE
+    if _CN_HOLIDAY_CACHE and _CN_HOLIDAY_CACHE[0] == date_str:
+        return _CN_HOLIDAY_CACHE[1]
+    cfg = {
+        'holidays': set(_CN_HOLIDAY_DEFAULT['holidays']),
+        'makeup_workdays': set(_CN_HOLIDAY_DEFAULT['makeup_workdays']),
+    }
+    try:
+        p = '/var/www/breezeradio/holidays.json'
+        if os.path.exists(p):
+            with open(p, 'r', encoding='utf-8') as f:
+                ext = json.load(f)
+            if isinstance(ext, dict):
+                if isinstance(ext.get('holidays'), list):
+                    cfg['holidays'] = set(str(x) for x in ext['holidays'])
+                if isinstance(ext.get('makeup_workdays'), list):
+                    cfg['makeup_workdays'] = set(str(x) for x in ext['makeup_workdays'])
+    except Exception as e:
+        logger.warning(f"读取 holidays.json 失败，使用内置节假日表: {e}")
+    _CN_HOLIDAY_CACHE = (date_str, cfg)
+    return cfg
+
+
+@app.get("/api/v1/date-status")
+def get_date_status():
+    """返回“今天”的作息类型，供前端选择 工作日/周末(含法定假日) 场景时间表"""
+    cn_tz = timezone(timedelta(hours=8))
+    now = datetime.now(cn_tz)
+    date_str = now.strftime('%Y-%m-%d')
+    iso_weekday = now.weekday()               # 0=周一 .. 6=周日
+    js_day = (iso_weekday + 1) % 7            # 0=周日 .. 6=周六（同 JS Date.getDay()）
+    cfg = _get_cn_holiday_table(date_str)
+    is_holiday = date_str in cfg['holidays']
+    is_makeup = date_str in cfg['makeup_workdays']
+    is_weekend = js_day == 0 or js_day == 6
+    use_weekend = is_holiday or (is_weekend and not is_makeup)
+    return {
+        "date": date_str,
+        "day_of_week": js_day,
+        "is_weekend": is_weekend,
+        "is_holiday": is_holiday,
+        "is_makeup_workday": is_makeup,
+        "scheme": "weekend" if use_weekend else "weekday",
+    }
 
 
 @app.get("/api/v1/ai/describe")

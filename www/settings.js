@@ -360,9 +360,17 @@
                         return;
                     }
                     if (result.hasUpdate) {
-                        if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateAvailable').replace('{0}', result.data.versionName); statusEl.style.color = '#22c55e'; }
-                        // 更新下载按钮的版本提示
                         window._appUpdate = result.data;
+                        var _upRes = window.resolveAppUpdate ? window.resolveAppUpdate(result.data) : null;
+                        if (_upRes && _upRes.needApk) {
+                            // APK 有新版 → 引导用户下载安装（不自动热更）
+                            if (statusEl) { statusEl.textContent = (_t('settingsApkNeedUpdate') || '📲 发现新版 v{0}，请点下方下载安装').replace('{0}', result.data.versionName); statusEl.style.color = '#22c55e'; }
+                        } else {
+                            // 仅 JS 热更 → 自动下载，重启即生效（无需用户操作）
+                            if (statusEl) { statusEl.textContent = (_t('settingsHotAutoRestart') || '🔥 v{0} 热更下载中，重启后生效').replace('{0}', result.data.versionName); statusEl.style.color = '#22c55e'; }
+                            if (window._brAutoHotUpdate) window._brAutoHotUpdate();
+                        }
+                        // 更新下载按钮的版本提示
                         var dlDesc = document.getElementById('settingsDownloadApkDesc');
                         if (dlDesc) {
                             var _metaVer = document.querySelector('meta[name="version"]');
@@ -693,19 +701,106 @@
     // ============ APP 更新检查 ============
 
     /**
-     * 手动检查 APP 更新（对比 app-version.json），并更新 window._appUpdate
+     * 获取运行中 APK 的原生 versionCode：
+     * - 新版 APK（含 getAppVersionCode 桥）返回真实原生版本号 —— 热更 zip 只提升
+     *   index.html 的 meta 版本，不影响 APK versionCode，因此它是判断"是否需要
+     *   下载新版 APK"的可靠依据；
+     * - 老版本 APK / 浏览器无该桥时回退到 meta app-version-code（index.html 的
+     *   code 与 APK 构建版本同步，未热更时近似等于 APK 版本）。
+     */
+    window.getNativeAppVersionCode = function() {
+        try {
+            if (window.RadioPlayer && typeof window.RadioPlayer.getAppVersionCode === 'function') {
+                var c = window.RadioPlayer.getAppVersionCode();
+                if (c && c > 0) return c;
+            }
+        } catch (e) { /* 忽略桥异常 */ }
+        var m = document.querySelector('meta[name="app-version-code"]');
+        return m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
+    };
+
+    /** 从 apkUrl 提取线上 APK 的真实 code（publish_apk 写入 ?v=；纯热更发版继承旧值不更新） */
+    window.getApkCode = function(data) {
+        var sv = data && data.versionCode ? (parseInt(data.versionCode, 10) || 0) : 0;
+        if (!data || !data.apkUrl) return sv;
+        var m = String(data.apkUrl).match(/[?&]v=(\d+)/);
+        return m ? (parseInt(m[1], 10) || 0) : sv;
+    };
+
+    /**
+     * 解析服务器 app-version.json，区分两类更新：
+     *   needApk：线上 APK（apkUrl?v= 的 code）比当前安装 APK 新 → 必须下载新版 APK
+     *   needHot：服务器提供热更包且当前 JS（meta code）落后 → 可仅热更免安装
+     * 关键：以 apkUrl?v= 为准 —— 完整发版才更新该参数；仅热更发版继承旧值，
+     * 因此"纯热更"不会误判成 APK 更新。
+     * 行为约定：needApk 时不自动热更（装新版 APK 即含最新 JS）；needHot 且无需
+     * APK 时自动热更（无需用户操作，原生下载完成后弹窗提示重启）。
+     */
+    window.resolveAppUpdate = function(data) {
+        var r = { hasUpdate: false, needApk: false, needHot: false, nativeCode: 0, apkCode: 0, serverCode: 0 };
+        if (!data || !data.versionCode) return r;
+        var server = parseInt(data.versionCode, 10) || 0;
+        var native = window.getNativeAppVersionCode();
+        var apkCode = window.getApkCode(data);
+        var m = document.querySelector('meta[name="app-version-code"]');
+        var meta = m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
+        r.serverCode = server;
+        r.nativeCode = native;
+        r.apkCode = apkCode;
+        r.needApk = apkCode > native;
+        r.needHot = !!(data.zipUrl) && server > meta;
+        r.hasUpdate = r.needApk || r.needHot;
+        return r;
+    };
+
+    /** 该版本是否已触发过热更下载（幂等，避免重复下载/重复弹窗） */
+    window._brHotTriggered = function(code) {
+        try { return localStorage.getItem('_autoHotCode') === String(code); } catch (e) { return false; }
+    };
+    window._brMarkHot = function(code) {
+        try { localStorage.setItem('_autoHotCode', String(code)); } catch (e) {}
+    };
+
+    /**
+     * 纯 JS 热更自动下载（热更无需用户操作）：
+     * - 仅当 needHot 且不需要下载新版 APK 时执行；
+     * - 调用原生 downloadUpdate 后由 UpdateManager 完成下载→校验→
+     *   serverBasePath 写入→弹窗"重启更新"；
+     * - 幂等：同一版本只自动触发一次；浏览器/无桥环境自动跳过。
+     */
+    window._brAutoHotUpdate = function() {
+        try {
+            var u = window._appUpdate;
+            if (!u || !u.zipUrl) return;
+            if (!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function')) return;
+            var _res = window.resolveAppUpdate ? window.resolveAppUpdate(u) : null;
+            if (!_res || !_res.needHot || _res.needApk) return; // 需装新 APK 时不做热更
+            var code = parseInt(u.versionCode, 10) || 0;
+            if (!code || window._brHotTriggered(code)) return;
+            window._brMarkHot(code);
+            window.RadioPlayer.downloadUpdate('https://breezeradio.com.cn' + u.zipUrl, code, u.versionName || '');
+        } catch (e) { /* 忽略，失败可稍后手动触发 */ }
+    };
+
+    // 启动兜底：index.html 的自动检查是异步 fetch，稍等片刻再触发自动热更（慢网多试一次）
+    setTimeout(function() { if (window._brAutoHotUpdate) window._brAutoHotUpdate(); }, 2000);
+    setTimeout(function() { if (window._brAutoHotUpdate) window._brAutoHotUpdate(); }, 6000);
+
+    /**
+     * 手动检查 APP 更新（对比 app-version.json 与原生 APK 版本），并更新 window._appUpdate
      * 返回 Promise<{hasUpdate: boolean, data: object|null}>
      */
     window.checkForAppUpdate = function() {
-        var _vcMeta = document.querySelector('meta[name="app-version-code"]');
-        var _localCode = _vcMeta ? parseInt(_vcMeta.getAttribute('content'), 10) || 0 : 0;
-        if (!_localCode) {
+        var _nativeCode = window.getNativeAppVersionCode();
+        if (!_nativeCode) {
             return Promise.resolve({ hasUpdate: false, data: null });
         }
         return fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(data) {
-                if (data && data.versionCode && data.versionCode > _localCode) {
+                var _res = (data && data.versionCode && typeof window.resolveAppUpdate === 'function')
+                    ? window.resolveAppUpdate(data) : null;
+                if (_res && _res.hasUpdate) {
                     window._appUpdate = data;
                     return { hasUpdate: true, data: data };
                 }
@@ -716,6 +811,8 @@
             });
     };
 
+
+
     /**
      * 构建"下载安卓 App"选项行
      */
@@ -725,7 +822,6 @@
         item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
         item.onclick = function() {
             var _dlDesc = document.getElementById('settingsDownloadApkDesc');
-            // 原生桥可用（APK 内）时优先热更新
             var _bridge = !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
             var _startHot = function(_upd) {
                 if (_upd && _upd.zipUrl && _bridge) {
@@ -744,18 +840,40 @@
                 // Android WebView 不支持 <a download>，用系统浏览器打开下载
                 window.open(_fullUrl, '_system');
             };
-            var _upd = window._appUpdate;
-            if (_startHot(_upd)) return;
+            function _doApk(_u) {
+                if (_dlDesc) _dlDesc.textContent = '\u2B07 ' + (_t('settingsApkDownloading') || '正在打开下载 v{0}...').replace('{0}', _u && _u.versionName ? _u.versionName : '');
+                _openApk(_u);
+            }
+            // 先清理历史遗留的选项按钮（旧版本渲染产物）
+            var _oldChips = textGroup.querySelector('._brUpdateChips');
+            if (_oldChips) _oldChips.parentNode.removeChild(_oldChips);
+            // 分流：APK 有新版 → 只下载新版 APK（不热更）；仅 JS 热更 → 自动热更；无更新 → 下载当前 APK
+            function _go(_u) {
+                if (!_u) { _doApk(null); return; }
+                var _res = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_u) : null;
+                if (_res && _res.needApk) { _doApk(_u); return; }
+                if (_res && _res.needHot && _bridge) {
+                    if (window._brHotTriggered && window._brHotTriggered(_u.versionCode)) {
+                        if (_dlDesc) _dlDesc.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后将弹窗提示重启');
+                    } else if (!_startHot(_u)) {
+                        _doApk(_u);
+                    }
+                    return;
+                }
+                _doApk(_u);
+            }
+            // 已缓存的更新信息 → 直接分流
+            if (window._appUpdate) { _go(window._appUpdate); return; }
             if (_bridge) {
-                // 原生桥可用但尚无更新信息 → 自动检测，有 zipUrl 则热更新，否则下载 APK
+                // 原生桥可用但尚无更新信息 → 先检测一次
                 window.checkForAppUpdate().then(function(result) {
-                    if (result && result.hasUpdate && _startHot(result.data)) return;
-                    _openApk(result && result.data);
+                    if (result && result.hasUpdate) { _go(result.data); return; }
+                    _doApk(result && result.data);
                 }).catch(function() {
-                    _openApk(null);
+                    _doApk(null);
                 });
             } else {
-                _openApk(_upd);
+                _doApk(window._appUpdate);
             }
         };
 
@@ -772,9 +890,12 @@
 
         var update = window._appUpdate;
         var descText;
-        if (update && update.versionName) {
-            var _metaVer = document.querySelector('meta[name="version"]');
-            var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
+        var _metaVer = document.querySelector('meta[name="version"]');
+        var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
+        var _apkReady = !!(update && (typeof window.resolveAppUpdate === 'function') && window.resolveAppUpdate(update).needApk);
+        if (_apkReady) {
+            descText = '\uD83D\uDCF2 ' + (_t('settingsApkNewReady') || '发现新版 v{0}（含原生更新），点此下载').replace('{0}', update.versionName);
+        } else if (update && update.versionName) {
             descText = '\u2728 ' + (_t('aboutVersion') || 'Version {0}').replace('{0}', _curVer) + ' \u2192 v' + update.versionName;
         } else {
             descText = _t('settingsApkDesc');

@@ -1,6 +1,7 @@
 /**
- * BR User Auth v3.7.0 — 用户登录模块
+ * BR User Auth v3.7.1 — 用户登录模块
  * 功能：登录弹窗UI（首次自动弹出）、token管理、收听上报、设备UUID匿名识别
+ * v3.7.1: 收藏同步防线——空本地 upload 守卫（云端回灌）+ 新设备首次同步云端权威覆盖（first 模式）
  */
 (function() {
     'use strict';
@@ -297,9 +298,11 @@
         });
     }
 
-    function syncFavoritesToCloud() {
-        var token = getStoredToken();
-        if (!token) return Promise.reject(new Error('未登录'));
+    /**
+     * 读取本地收藏并去重（可同步列表；上传/守卫逻辑复用同一去重规则）
+     * @returns {Array}
+     */
+    function readDedupedLocalFavorites() {
         var favs = [];
         try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch(e) {}
         // 按 station_id 去重（同一电台可能被多次添加）
@@ -312,6 +315,17 @@
                 deduped.push(favs[i]);
             }
         }
+        return deduped;
+    }
+
+    /**
+     * 本地收藏全量上传到云端（全量替换）。
+     * @param {boolean} [force] - 传 true 允许空列表覆盖云端（真正清空用），正常流程不传。
+     */
+    function syncFavoritesToCloud(force) {
+        var token = getStoredToken();
+        if (!token) return Promise.reject(new Error('未登录'));
+        var deduped = readDedupedLocalFavorites();
         var syncData = deduped.map(function(s) {
             return {
                 station_id: String(s.id || s.code || s.name || ''),
@@ -321,7 +335,7 @@
                 url: s.url || ''
             };
         });
-        return authPostV2('/me/favorites/sync', { favorites: syncData });
+        return authPostV2('/me/favorites/sync', { favorites: syncData, force: !!force });
     }
 
     // 导出 authPostV2 供 station-favorites.js 等模块使用
@@ -391,40 +405,128 @@
         return added;
     }
 
+    /** 用云端收藏覆盖本地（首次同步 / 空本地回灌云端），同步内存 favorites 与 UI */
+    function applyFavoritesToLocal(serverFavs) {
+        var list = serverFavs || [];
+        try { localStorage.setItem('radioFavorites', JSON.stringify(list)); } catch(e) {}
+        try {
+            if (typeof favorites !== 'undefined') {
+                favorites.length = 0;
+                favorites.push.apply(favorites, list);
+            }
+        } catch(e) {}
+        if (window.eventBus) {
+            window.eventBus.emit('favorites-synced', { count: list.length, replaced: true });
+        }
+    }
+
+    /**
+     * 该账号是否已在本设备完成过首次同步。
+     * 标记按账号 email 记录；历史版本值为 '1'（登出时会清除该 key，故 '1' 可视为本设备已同步过）。
+     */
+    function isFirstSyncDoneForAccount(email) {
+        try {
+            var v = localStorage.getItem(FIRST_SYNC_KEY);
+            if (!v) return false;
+            if (v === '1') return true;
+            return v.toLowerCase() === String(email || '').toLowerCase();
+        } catch(e) { return false; }
+    }
+    function markFirstSyncDoneForAccount(email) {
+        try { localStorage.setItem(FIRST_SYNC_KEY, String(email || '1').toLowerCase()); } catch(e) {}
+    }
+
     /**
      * 同步收藏夹
-     * @param {string} mode - 'upload': 本地覆盖云端 | 'both': 下载→合并→上传合并结果（首次同步用）
+     * @param {string} mode
+     *   - 'upload': 本地覆盖云端（含空列表守卫：本地为空且云端非空时，改为云端回灌本地，绝不误清云端）
+     *   - 'first' : 新设备/新账号首次同步 —— 云端权威：下载云端覆盖本地；云端为空才允许把本地推上云端
+     *   - 'both'  : 下载→合并→上传合并结果（手动双向同步，兼容设置/我的页面 UI）
+     *   - 'download': 兼容保留（与 'both' 行为一致，历史如此）
      * @returns {Promise<{uploaded: number, downloaded: number, merged: number}>}
      */
     window.syncFavorites = function(mode) {
         mode = mode || 'upload';
         var token = getStoredToken();
         if (!token) return Promise.reject(new Error('未登录'));
+        var info = getUserInfo();
+        var email = (info && info.email) || '';
 
         var result = { uploaded: 0, downloaded: 0, merged: 0 };
 
-        if (mode === 'upload') {
-            // 后续同步：本地覆盖云端（全量替换）
-            console.log('[sync] upload mode, starting...');
-            return syncFavoritesToCloud().then(function(resp) {
-                console.log('[sync] upload response:', resp);
-                result.uploaded = (resp && resp.synced_count) || 0;
+        // ---- 'first'：新设备/新账号首次同步，云端为权威，下载覆盖本地 ----
+        if (mode === 'first') {
+            console.log('[sync] first mode: 云端权威，下载覆盖本地');
+            return downloadFavoritesFromCloud().then(function(serverFavs) {
+                var cloudList = serverFavs || [];
+                result.downloaded = cloudList.length;
+                if (cloudList.length > 0) {
+                    // 云端非空 → 本地 ← 云端（覆盖）。本地已与云端一致，无需再上传。
+                    applyFavoritesToLocal(cloudList);
+                    markFirstSyncDoneForAccount(email);
+                    return result;
+                }
+                // 云端为空 → 保留本地收藏；本地非空则将本地推给云端（本地也为空则两端一致，安全）
+                markFirstSyncDoneForAccount(email);
+                if (readDedupedLocalFavorites().length > 0) {
+                    return syncFavoritesToCloud().then(function(resp) {
+                        result.uploaded = (resp && resp.synced_count) || 0;
+                        return result;
+                    });
+                }
                 return result;
+            }).catch(function(e) {
+                console.warn('[sync] first sync failed:', e);
+                return Promise.reject(e);
             });
         }
 
-        // 'both' 模式：下载云端 → 合并到本地 → 上传合并结果（首次同步）
+        // ---- 'upload'：本地覆盖云端（自动同步/登出前），带空列表守卫 ----
+        if (mode === 'upload') {
+            if (readDedupedLocalFavorites().length > 0) {
+                // 后续同步：本地覆盖云端（全量替换）
+                console.log('[sync] upload mode, starting...');
+                return syncFavoritesToCloud().then(function(resp) {
+                    console.log('[sync] upload response:', resp);
+                    result.uploaded = (resp && resp.synced_count) || 0;
+                    return result;
+                });
+            }
+            // 本地收藏为空：先查云端。云端非空 → 云端回灌本地并结束，绝不空传清空云端
+            console.log('[sync] upload mode with empty local: guard against wiping cloud');
+            return downloadFavoritesFromCloud().then(function(serverFavs) {
+                var cloudList = serverFavs || [];
+                result.downloaded = cloudList.length;
+                if (cloudList.length > 0) {
+                    // 云端有收藏而本地为空（本地被误清/重装等）：以云端为准回灌本地
+                    applyFavoritesToLocal(cloudList);
+                    markFirstSyncDoneForAccount(email);
+                    return result; // 云端保持原样
+                }
+                // 云端也为空：空对空全量同步（服务端仅在云端非空时拒绝空列表，此路径安全）
+                return syncFavoritesToCloud().then(function(resp) {
+                    result.uploaded = (resp && resp.synced_count) || 0;
+                    return result;
+                });
+            }).catch(function(e) {
+                // 网络失败时宁可本次不同步，也绝不用空列表覆盖云端
+                console.warn('[sync] empty-local guard download failed, abort upload:', e);
+                return Promise.reject(e);
+            });
+        }
+
+        // ---- 'both' / 'download'（手动同步）：下载云端 → 合并到本地 → 上传合并结果 ----
         console.log('[sync] both mode, starting...');
         return downloadFavoritesFromCloud().then(function(serverFavs) {
             console.log('[sync] download response:', serverFavs);
             result.downloaded = (serverFavs && serverFavs.length) || 0;
             result.merged = mergeFavoritesFromCloud(serverFavs) || 0;
-            // 上传合并后的本地收藏（全量替换云端）
+            // 上传合并后的本地收藏（全量替换云端）。
+            // 合并结果为空时云端必为空（下载为空），服务端放行；若并发使云端变非空则被服务端拒空守卫拦截。
             return syncFavoritesToCloud().then(function(resp) {
                 console.log('[sync] upload response:', resp);
                 result.uploaded = (resp && resp.synced_count) || 0;
-                // 标记首次同步完成
-                try { localStorage.setItem(FIRST_SYNC_KEY, '1'); } catch(e) {}
+                markFirstSyncDoneForAccount(email);
                 return result;
             });
         });
@@ -1130,20 +1232,19 @@
                 document.body.classList.add('br-authenticated');
                 _removeAllOverlays();
                 if (resp.is_new) {
-                    // 新用户：上传本地收藏→云端，标记首次同步完成
+                    // 新用户（云端必然为空）：本地有收藏则上传本地，无则空对空；标记首次同步完成
                     window.syncFavorites('upload').then(function() {
-                        try { localStorage.setItem(FIRST_SYNC_KEY, '1'); } catch(e) {}
+                        markFirstSyncDoneForAccount(email);
                         startAutoSync();
                     }).catch(function() {
                         startAutoSync();
                     });
                     _autoFilterByLocale(false);
                 } else {
-                    // 老用户：首次同步做合并，后续仅上传
+                    // 老用户：本设备未对该账号做过首次同步 → 云端权威覆盖本地（'first'）；
+                    // 已同步过 → 本地覆盖云端（'upload'，内部含空列表守卫）
                     var _afterSync = function() { _autoFilterByLocale(true); };
-                    var firstSyncDone = false;
-                    try { firstSyncDone = localStorage.getItem(FIRST_SYNC_KEY) === '1'; } catch(e) {}
-                    if (firstSyncDone) {
+                    if (isFirstSyncDoneForAccount(email)) {
                         window.syncFavorites('upload').then(function() {
                             startAutoSync();
                             _afterSync();
@@ -1152,7 +1253,7 @@
                             _afterSync();
                         });
                     } else {
-                        window.syncFavorites('both').then(function() {
+                        window.syncFavorites('first').then(function() {
                             startAutoSync();
                             _afterSync();
                         }).catch(function() {
@@ -1184,12 +1285,12 @@
     // ============ 欢迎页（已登录用户展示） ============
 
     /**
-     * 欢迎页关闭时执行收藏同步：首次做合并，后续仅上传
+     * 欢迎页关闭时执行收藏同步：本设备首次同步用云端权威覆盖（'first'），否则本地覆盖云端（'upload'）
      */
     function _syncOnWelcomeClose() {
-        var firstSyncDone = false;
-        try { firstSyncDone = localStorage.getItem(FIRST_SYNC_KEY) === '1'; } catch(e) {}
-        var mode = firstSyncDone ? 'upload' : 'both';
+        var info = getUserInfo();
+        var email = (info && info.email) || '';
+        var mode = isFirstSyncDoneForAccount(email) ? 'upload' : 'first';
         window.syncFavorites(mode).then(function() {
             _autoFilterByLocale(true);
         }).catch(function() {

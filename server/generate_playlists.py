@@ -31,8 +31,13 @@ STATIC_DIR = Path('/var/www/breezeradio/static')
 OUTPUT = STATIC_DIR / 'playlists.json'
 
 # 场景定义: (key, 中文名, 时段, SQL 筛选条件)
+# 时间表（每日全天覆盖，含凌晨）：
+#   工作日: morning 5-9 / light 9-11 / noon 11-13 / afternoon 13-17 /
+#           commute 17-18 / evening 18-22 / night 22-4
+#   周末(法定假日同周末): weekend_morning 5-10 / weekend_noon 10-13 /
+#           weekend_afternoon 13-18 / evening 18-22 / night 22-4
 SCENES = [
-    ('morning', '🌅 晨间唤醒', '4:01-9:00', {
+    ('morning', '🌅 晨间唤醒', '5:00-9:00', {
         'require_online': True,
         'max_delay_ms': 2000,
         'prefer_types': ['speech', 'mixed'],
@@ -44,7 +49,30 @@ SCENES = [
         'prefer_codec': ['mp3', 'aac'],
         'description': '晨间新闻、谈话类节目，帮助你精神饱满地开始新的一天',
     }),
-    ('afternoon', '🧘 专注工作', '9:01-18:00', {
+    ('light', '🍃 上午轻语', '9:00-11:00', {
+        'require_online': True,
+        'max_delay_ms': 3000,
+        'prefer_types': ['music', 'mixed'],
+        'prefer_tags': ['ambient', 'classical', 'instrumental', 'lounge', 'piano',
+                        'chill', 'study', 'focus', 'guitar', 'acoustic',
+                        '纯音乐', '轻音乐', '古典', '钢琴', '氛围'],
+        'exclude_tags': ['talk', 'news', 'sports', 'metal', 'hard', 'dance'],
+        'min_bitrate': 96,
+        'prefer_codec': ['aac', 'mp3'],
+        'description': '轻音乐与钢琴，温和陪伴上午的专注时光',
+    }),
+    ('noon', '🌞 午间时光', '11:00-13:00', {
+        'require_online': True,
+        'max_delay_ms': 3000,
+        'prefer_types': ['music', 'mixed'],
+        'prefer_tags': ['pop', 'jazz', 'soul', 'funk', 'lounge', 'world', 'latin',
+                        'easy', '轻快', '流行', '爵士', '世界音乐'],
+        'exclude_tags': ['talk', 'news', 'metal', 'hard', 'death'],
+        'min_bitrate': 96,
+        'prefer_codec': ['aac', 'mp3'],
+        'description': '轻松流行与爵士，午间用餐时的愉悦背景',
+    }),
+    ('afternoon', '🛋 下午陪伴', '13:00-17:00', {
         'require_online': True,
         'max_delay_ms': 3000,
         'prefer_types': ['music', 'mixed'],
@@ -54,9 +82,20 @@ SCENES = [
         'exclude_tags': ['talk', 'news', 'sports', 'metal', 'hard'],
         'min_bitrate': 128,
         'prefer_codec': ['aac', 'mp3'],
-        'description': '轻音乐、氛围音乐，保持专注力又不分心',
+        'description': '轻音乐、氛围音乐，安静陪伴你的下午时光',
     }),
-    ('evening', '🎵 傍晚放松', '18:01-21:00', {
+    ('commute', '🚶 傍晚回家', '17:00-18:00', {
+        'require_online': True,
+        'max_delay_ms': 3000,
+        'prefer_types': ['music', 'mixed'],
+        'prefer_tags': ['pop', 'rock', 'indie', 'alternative', 'soul', 'funk',
+                        'world', '流行', '摇滚', '活力'],
+        'exclude_tags': ['talk', 'news', 'metal', 'death'],
+        'min_bitrate': 128,
+        'prefer_codec': ['aac', 'mp3'],
+        'description': '活力流行乐，归途路上赶走一天的疲惫',
+    }),
+    ('evening', '🎵 晚间放松', '18:00-22:00', {
         'require_online': True,
         'max_delay_ms': 3000,
         'prefer_types': ['music', 'mixed'],
@@ -66,9 +105,9 @@ SCENES = [
         'exclude_tags': [],
         'min_bitrate': 128,
         'prefer_codec': ['aac', 'mp3'],
-        'description': '流行、世界音乐，下班路上放松心情',
+        'description': '流行、世界音乐，放松身心享受夜晚',
     }),
-    ('night', '🌙 睡前放松', '21:01-23:00', {
+    ('night', '🌙 睡前放松', '22:00-4:00', {
         'require_online': True,
         'max_delay_ms': 3000,
         'prefer_types': ['music'],
@@ -81,8 +120,8 @@ SCENES = [
         'prefer_codec': ['aac', 'mp3', 'opus'],
         'description': '古典、氛围、自然声，助你安然入眠',
     }),
-    # 周末场景（工作日场景 4 个保持不动）
-    ('weekend_morning', '😴 周末赖床', '4:01-10:00', {
+    # 周末场景（法定假日同周末时间表）
+    ('weekend_morning', '😴 周末赖床', '5:00-10:00', {
         'require_online': True,
         'max_delay_ms': 3000,
         'prefer_types': ['music', 'mixed'],
@@ -94,7 +133,18 @@ SCENES = [
         'prefer_codec': ['aac', 'mp3'],
         'description': '睡到自然醒，用轻柔的音乐开启慵懒的周末早晨',
     }),
-    ('weekend_afternoon', '🎉 周末休闲', '10:01-18:00', {
+    ('weekend_noon', '🎈 周末午间', '10:00-13:00', {
+        'require_online': True,
+        'max_delay_ms': 3000,
+        'prefer_types': ['music', 'mixed'],
+        'prefer_tags': ['pop', 'soul', 'funk', 'jazz', 'lounge', 'world',
+                        'latin', 'easy', '轻快', '流行', '爵士', '世界音乐'],
+        'exclude_tags': ['talk', 'news', 'metal', 'hard', 'death'],
+        'min_bitrate': 96,
+        'prefer_codec': ['aac', 'mp3'],
+        'description': '轻快音乐，享受惬意的周末午间',
+    }),
+    ('weekend_afternoon', '🎉 周末休闲', '13:00-18:00', {
         'require_online': True,
         'max_delay_ms': 3000,
         'prefer_types': ['music', 'mixed'],
@@ -110,10 +160,14 @@ SCENES = [
 
 LABELS_EN = {
     'morning': '🌅 Morning Wake-up',
-    'afternoon': '🌤 Afternoon Time',
-    'evening': '🌆 Evening Stroll',
+    'light': '🍃 Morning Whisper',
+    'noon': '🌞 Noon Break',
+    'afternoon': '🛋 Afternoon Company',
+    'commute': '🚶 Commute Home',
+    'evening': '🎵 Evening Relax',
     'night': '🌙 Night Listening',
-    'weekend_morning': '☕ Weekend Morning',
+    'weekend_morning': '😴 Weekend Lie-in',
+    'weekend_noon': '🎈 Weekend Noon',
     'weekend_afternoon': '🎉 Weekend Relax',
 }
 
