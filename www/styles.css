@@ -5737,21 +5737,48 @@
         .history-list {
             padding-bottom: 8px;
         }
+        .history-date-item {
+            margin: 14px 2px 0;
+        }
         .history-date-group {
             display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            margin: 18px 2px 8px;
+            align-items: center;
+            cursor: pointer;
+            padding: 2px 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            border-radius: 8px;
+        }
+        .history-date-group:active {
+            opacity: 0.55;
         }
         .history-date-label {
+            flex: 0 0 auto;
             font-size: 13px;
             font-weight: 600;
             color: var(--gray-600);
         }
         .history-date-count {
+            flex: 1 1 auto;
+            margin-left: 12px;
             font-size: 11px;
             color: var(--gray-400);
             font-weight: 400;
+        }
+        .history-date-arrow {
+            flex: 0 0 auto;
+            font-size: 10px;
+            color: var(--gray-400);
+            transition: transform .2s ease;
+        }
+        .history-date-body {
+            display: none;
+        }
+        .history-date-item.history-open .history-date-arrow {
+            transform: rotate(180deg);
+        }
+        .history-date-item.history-open .history-date-body {
+            display: block;
         }
         .history-row {
             display: flex;

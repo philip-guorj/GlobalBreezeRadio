@@ -211,13 +211,22 @@
             return;
         }
         var h = '';
+        var opened = false;
         for (var i = 0; i < days.length; i++) {
             var g = days[i];
             if (!g.stations.length) continue;
-            h += '<div class="history-date-group">'
+            // 默认仅展开第一组（最近一天，通常为今天），其余日期折叠
+            var isOpen = !opened;
+            opened = true;
+            h += '<div class="history-date-item' + (isOpen ? ' history-open' : '') + '">'
+                + '<div class="history-date-group" role="button" tabindex="0" aria-expanded="'
+                + (isOpen ? 'true' : 'false') + '" aria-label="' + _esc(g.label)
+                + '，' + g.stations.length + ' 个电台">'
                 + '<span class="history-date-label">' + _esc(g.label) + '</span>'
                 + '<span class="history-date-count">' + g.stations.length + ' 个电台</span>'
-                + '</div>';
+                + '<span class="history-date-arrow" aria-hidden="true">▾</span>'
+                + '</div>'
+                + '<div class="history-date-body">';
             for (var j = 0; j < g.stations.length; j++) {
                 var s = g.stations[j];
                 var idx = _rows.length;
@@ -237,6 +246,7 @@
                     + (sub ? '<div class="history-row-sub">' + sub + '</div>' : '')
                     + '</div></div>';
             }
+            h += '</div></div>';
         }
         list.innerHTML = h;
     }
@@ -251,7 +261,17 @@
         }
     }
 
+    /** 切换某个日期组的展开/收起 */
+    function _toggleDay(header) {
+        var item = header && header.parentElement;
+        if (!item || !item.classList) return;
+        var open = item.classList.toggle('history-open');
+        header.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
     function _onListClick(e) {
+        var header = e.target && e.target.closest ? e.target.closest('.history-date-group') : null;
+        if (header) { _toggleDay(header); return; }
         var row = e.target && e.target.closest ? e.target.closest('.history-row') : null;
         if (!row || row.classList.contains('history-row-disabled')) return;
         var s = _rows[row.getAttribute('data-i')];
@@ -260,7 +280,13 @@
 
     function _onListKey(e) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        var row = e.target && e.target.closest ? e.target.closest('.history-row') : null;
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('history-date-group')) {
+            e.preventDefault();
+            _toggleDay(t);
+            return;
+        }
+        var row = t && t.closest ? t.closest('.history-row') : null;
         if (row) { e.preventDefault(); row.click(); }
     }
 
