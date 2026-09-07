@@ -5735,44 +5735,53 @@
 
         /* ============ 收听历史页 ============ */
         .history-list {
-            padding-bottom: 8px;
+            padding-bottom: 18px;
         }
         .history-date-item {
-            margin: 14px 2px 0;
+            margin: 0 0 24px;
         }
+        /* 日期分组头：对齐分类磁贴页的大类分组标题（左侧主色竖条 + 加粗标题） */
         .history-date-group {
             display: flex;
             align-items: center;
             cursor: pointer;
-            padding: 2px 0;
+            padding: 2px 2px 2px 10px;
+            margin: 0 2px 12px;
+            border-left: 4px solid var(--primary);
             user-select: none;
             -webkit-tap-highlight-color: transparent;
-            border-radius: 8px;
         }
         .history-date-group:active {
             opacity: 0.55;
         }
         .history-date-label {
             flex: 0 0 auto;
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--gray-600);
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--gray-800);
+            line-height: 1.4;
         }
         .history-date-count {
             flex: 1 1 auto;
-            margin-left: 12px;
-            font-size: 11px;
-            color: var(--gray-400);
+            margin-left: 10px;
+            font-size: 12px;
+            color: var(--gray-600);
             font-weight: 400;
         }
         .history-date-arrow {
             flex: 0 0 auto;
-            font-size: 10px;
-            color: var(--gray-400);
+            font-size: 11px;
+            color: var(--gray-600);
             transition: transform .2s ease;
         }
         .history-date-body {
             display: none;
+            margin: 0 2px;
+            padding: 4px 0;
+            background: var(--card-bg, #fff);
+            border-radius: 14px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
+            overflow: hidden;
         }
         .history-date-item.history-open .history-date-arrow {
             transform: rotate(180deg);
@@ -5780,27 +5789,30 @@
         .history-date-item.history-open .history-date-body {
             display: block;
         }
+        /* 电台行：面板内分隔行（整行点击播放） */
         .history-row {
             display: flex;
             align-items: center;
             gap: 12px;
-            padding: 10px 12px;
-            background: var(--gray-100);
-            border: 1px solid var(--gray-200);
-            border-radius: 12px;
-            margin-bottom: 8px;
+            padding: 11px 14px;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid var(--gray-200);
             cursor: pointer;
-            transition: opacity 0.15s ease;
+            transition: background 0.15s ease;
+        }
+        .history-row:last-child {
+            border-bottom: none;
         }
         .history-row:hover {
-            border-color: var(--gray-300);
+            background: rgba(75, 127, 179, 0.07);
         }
         .history-row:active {
-            opacity: 0.72;
+            background: rgba(75, 127, 179, 0.12);
         }
         .history-row-disabled {
             cursor: default;
-            opacity: 0.8;
+            opacity: 0.75;
         }
         .history-row-icon {
             position: relative;
@@ -5860,10 +5872,22 @@
             font-size: 12px;
             color: var(--gray-400);
         }
-        /* 深色模式（与 mine-card 一致的卡层次） */
+        /* 深色模式：面板底色 + 行分隔与 hover（对齐分类磁贴页） */
+        html.br-dark-mode .history-date-label {
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .history-date-body {
+            background: var(--card-bg, #1f2937);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+        }
         html.br-dark-mode .history-row {
-            background: var(--gray-200);
-            border-color: var(--gray-300);
+            border-bottom-color: rgba(255, 255, 255, .07);
+        }
+        html.br-dark-mode .history-row:hover {
+            background: rgba(255, 255, 255, .05);
+        }
+        html.br-dark-mode .history-row:active {
+            background: rgba(255, 255, 255, .08);
         }
         html.br-dark-mode .history-row-icon {
             background: var(--gray-300);

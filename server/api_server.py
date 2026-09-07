@@ -2160,6 +2160,19 @@ _CAT_PATTERNS = [
     ("news", ["news", "talk", "information", "current"]),
     ("talk", ["talk", "discussion", "interview"]),
     ("music_all", ["music", "pop", "rock", "jazz", "classical", "classic", "oldies", "electronic", "ambient", "country", "folk", "blues", "soul", "hip hop", "rap", "rnb", "dance", "house", "techno", "trance", "reggae", "metal", "punk", "latin", "reggaeton", "salsa", "merengue", "bachata", "cumbia", "tropical", "banda", "norteño", "ranchera", "mariachi", "grupera", "regional mexican", "ballads", "romantic", "hits", "top 40", "christmas", "instrumental", "piano", "opera", "world", "indie", "alternative"]),
+    # 场景细分（用于分类页置顶场景组磁贴 / 搜索页下拉，点击量第一、延迟低第二）
+    # 注意：场景 include 为整词匹配(见 _SCENE_WB_CATS)，词形必须给全 —— 复合词标签
+    # (chillout/chillwave/chillsynth/chillhop/psychill/lovesongs/sleepingpill/seawaves)
+    # 词边界不命中其内部子串，故需在词表显式列出。
+    ("chill", ["chill", "chillout", "chill out", "lo-fi", "lo fi", "lofi", "chillwave", "chillsynth", "chillhop", "psychill", "study", "focus", "concentration"]),
+    ("ambient", ["ambient", "atmospheric", "new age"]),
+    ("romantic", ["romantic", "romance", "love songs", "lovesongs", "ballads"]),
+    ("vacation", ["vacation", "tropical", "beach", "island", "caribbean", "summer", "travel"]),
+    ("party", ["party", "club", "disco"]),
+    ("holiday", ["christmas", "xmas", "holiday", "santa", "jingle", "seasonal"]),
+    ("soft", ["soft", "easy listening", "soft rock", "quiet storm"]),
+    ("meditation", ["meditation", "zen", "mindfulness", "yoga", "healing", "spiritual"]),
+    ("whitenoise", ["white noise", "whitenoise", "white-noise", "nature", "rain", "ocean", "waves", "seawaves", "thunderstorm", "birdsong", "fireplace"]),
     # 音乐细分小类（用于分类页音乐组磁贴，点击量第一、延迟低第二）
     ("rock", ["rock", "hard rock", "metal", "punk", "alternative", "indie"]),
     ("classical", ["classical", "opera", "orchestra", "symphony", "baroque", "piano"]),
@@ -2169,7 +2182,11 @@ _CAT_PATTERNS = [
     ("instrumental", ["instrumental", "elevator", "muzak", "lounge"]),
     ("jazz", ["jazz", "swing", "bebop", "smooth jazz", "fusion"]),
     ("relax", ["relax", "relaxing", "chill", "chillout", "ambient", "meditation", "new age", "calm", "easy listening", "nature"]),
-    ("sleep", ["sleep", "sleeping", "hypnosis", "lullaby", "white noise", "dream", "night"]),
+    # 2026-09-06 收紧：sleep 词表移除 dream/night —— %dream% 会命中 "dream theater" 等乐队/流派名，
+    # %night% 会命中 midnight/night club，导致摇滚台(DrGnu-Metallica 等)混入静夜安眠。真睡眠台
+    # 均靠 sleep/sleeping/lullaby/hypnosis/white noise 命中，删除不损失有效台。
+    # sleepingpill 是睡眠台标签常见复合词，词边界下需显式列出。
+    ("sleep", ["sleep", "sleeping", "hypnosis", "lullaby", "sleepingpill", "white noise"]),
     ("economy", ["economy", "business", "finance"]),
     ("technology", ["technology", "tech", "science"]),
     ("culture", ["culture", "cultural", "arts"]),
@@ -2181,6 +2198,35 @@ _CAT_PATTERNS = [
     ("general", ["general", "mixed"]),
 ]
 _CAT_MAP = {c[0]: c[1] for c in _CAT_PATTERNS}
+
+# ===== 场景分类（2026-09-06 新增，词边界匹配）=====
+# _SCENE_WB_CATS：场景类目，include 用 PG 词边界正则 ~* '\m词\M' 匹配标签整词，
+# 解决子串 ILIKE 的泛词误命中：rain→ukraine/bahrain、waves→airwaves、night→nightcore/midnight、
+# spiritual→espiritual(西语基督教传教台)、soft→software、focus→focuses(句子标签) 等。
+# 因词边界不命中复合词内部子串，词形已在 _CAT_PATTERNS 补齐
+# (chillout/chillwave/chillsynth/chillhop/psychill/lovesongs/sleepingpill/seawaves)。
+#
+# 反向排除（保留子串 ILIKE，宽杀保底）：命中 include 后若标签还含激烈流派词，
+# 视为不符合场景定义剔除。解决 DrGnu-Metallica 等摇滚/金属台混入静夜安眠的问题。
+# 注意：排除词不能包含 "noise"（会误杀 white noise 白噪音台）。
+# full（含 rock）用于 sleep/meditation/whitenoise —— 这些场景不允许任何摇滚；
+# common（不含 rock）用于 chill/ambient/soft/romantic —— 保留 soft rock / dreamy 等轻柔摇滚。
+# whitenoise 额外排除 hits —— 剔除 "ocean drive"/hits 这类仅靠地址词误入的主流电台。
+_SCENE_WB_CATS = {"sleep", "meditation", "whitenoise", "chill", "ambient", "soft", "romantic"}
+_SCENE_EXCLUDE_FULL = ["rock", "metal", "punk", "hardcore", "thrash", "screamo",
+                       "grind", "hardstyle", "techno", "trance", "house", "dance",
+                       "dubstep", "dnb", "jungle", "rave", "edm", "hip hop",
+                       "hip-hop", "rap", "club", "disco"]
+_SCENE_EXCLUDE_COMMON = [w for w in _SCENE_EXCLUDE_FULL if w != "rock"]
+_CAT_EXCLUDE = {
+    "sleep": _SCENE_EXCLUDE_FULL,
+    "meditation": _SCENE_EXCLUDE_FULL,
+    "whitenoise": _SCENE_EXCLUDE_FULL + ["hits"],
+    "chill": _SCENE_EXCLUDE_COMMON,
+    "ambient": _SCENE_EXCLUDE_COMMON,
+    "soft": _SCENE_EXCLUDE_COMMON,
+    "romantic": _SCENE_EXCLUDE_COMMON,
+}
 
 # ===== 国家代码 → 大洲 映射 =====
 _COUNTRY_CONTINENT = {
@@ -2318,10 +2364,25 @@ def explore_stations(
         patterns = _CAT_MAP.get(category)
         if patterns:
             or_clauses = []
+            tags_col = "COALESCE(NULLIF(tags_enriched,''), tags)"
+            # 场景类目整词边界匹配，避免 rain→ukraine / soft→software 等子串误命中；其余保持 ILIKE
+            wb = category in _SCENE_WB_CATS
             for pat in patterns:
-                or_clauses.append("COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s")
-                params.append(f"%{pat}%")
+                if wb:
+                    or_clauses.append(tags_col + " ~* %s")
+                    params.append("\\m" + pat + "\\M")
+                else:
+                    or_clauses.append(tags_col + " ILIKE %s")
+                    params.append(f"%{pat}%")
             conditions.append(f"({' OR '.join(or_clauses)})")
+            # 场景分类反向排除：命中后若还带激烈流派标签(rock/metal/dance 等)，剔除
+            excl = _CAT_EXCLUDE.get(category)
+            if excl:
+                not_clauses = []
+                for w in excl:
+                    not_clauses.append(tags_col + " ILIKE %s")
+                    params.append(f"%{w}%")
+                conditions.append(f"(NOT ({' OR '.join(not_clauses)}))")
         else:
             conditions.append("COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s")
             params.append(f"%{category}%")

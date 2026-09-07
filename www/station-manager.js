@@ -5258,7 +5258,28 @@ function _renderRecommendPage(container) {
         { code: 'portuguese', name: 'Português' },
         { code: 'italian', name: 'Italiano' },
         { code: 'russian', name: 'Русский' },
-        { code: 'arabic', name: 'العربية' }
+        { code: 'arabic', name: 'العربية' },
+        { code: 'persian', name: 'فارسی' },
+        { code: 'vietnamese', name: 'Tiếng Việt' },
+        { code: 'thai', name: 'ไทย' },
+        // 2026-09-06 扩容：电台数 >100 的语种（与分类页语言组磁贴一一对应）
+        { code: 'greek', name: 'Ελληνικά' },
+        { code: 'dutch', name: 'Nederlands' },
+        { code: 'polish', name: 'Polski' },
+        { code: 'romanian', name: 'Română' },
+        { code: 'hindi', name: 'हिन्दी' },
+        { code: 'serbian', name: 'Српски' },
+        { code: 'tamil', name: 'தமிழ்' },
+        { code: 'turkish', name: 'Türkçe' },
+        { code: 'ukrainian', name: 'Українська' },
+        { code: 'hungarian', name: 'Magyar' },
+        { code: 'indonesian', name: 'Bahasa Indonesia' },
+        { code: 'czech', name: 'Čeština' },
+        { code: 'croatian', name: 'Hrvatski' },
+        { code: 'bulgarian', name: 'Български' },
+        { code: 'bosnian', name: 'Bosanski' },
+        { code: 'akan', name: 'Akan' },
+        { code: 'swahili', name: 'Kiswahili' }
     ];
 
     // 分类列表（静态，不需要 API）
@@ -5275,8 +5296,19 @@ function _renderRecommendPage(container) {
         { code: 'oldies', icon: '📻', label: 'genreOldies' },
         { code: 'instrumental', icon: '🎹', label: 'genreInstrumental' },
         { code: 'jazz', icon: '🎺', label: 'genreJazz' },
+        // 场景细分（分类页置顶场景组 / 搜索页下拉共用）
+        { code: 'chill', icon: '🎧', label: 'sceneChill' },
+        { code: 'ambient', icon: '🌙', label: 'sceneAmbient' },
+        { code: 'romantic', icon: '💞', label: 'sceneRomance' },
+        { code: 'vacation', icon: '🏖️', label: 'sceneVacation' },
+        { code: 'party', icon: '🎉', label: 'sceneParty' },
+        { code: 'holiday', icon: '🎄', label: 'sceneHoliday' },
+        { code: 'workout', icon: '🏃', label: 'sceneWorkout' },
+        { code: 'soft', icon: '🌸', label: 'sceneSoft' },
+        { code: 'meditation', icon: '🧘', label: 'sceneMeditation' },
+        { code: 'whitenoise', icon: '🌊', label: 'sceneWhiteNoise' },
+        { code: 'sleep', icon: '😴', label: 'sceneSleep' },
         { code: 'relax', icon: '🌿', label: 'genreRelax' },
-        { code: 'sleep', icon: '😴', label: 'genreSleep' },
         { code: 'economy', icon: '💰', label: 'exploreEconomy' },
         { code: 'technology', icon: '💻', label: 'exploreTech' },
         { code: 'culture', icon: '🎭', label: 'exploreCulture' },
@@ -5543,7 +5575,6 @@ function _renderRecommendPage(container) {
             var delayMs = st.delay_ms || 0;
             var thresholds = _getDelayThresholds();
             var delayCls = delayMs > 0 ? (delayMs <= thresholds.p33 ? 'dot-green' : delayMs <= thresholds.p66 ? 'dot-yellow' : 'dot-red') : 'dot-gray';
-            var tags = (st.tags || '').split(',').filter(Boolean).slice(0, 2).map(function(t) { return '<span class="category-card-tag">' + _escapeHtml(t.trim()) + '</span>'; }).join('');
             var sid = st.id || st.station_uuid || '';
             var url = st.url_resolved || st.url || '';
             var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) { return f.url === url || f.url_resolved === url; });
@@ -5552,7 +5583,6 @@ function _renderRecommendPage(container) {
                 + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 + '<div class="category-card-meta"><span class="category-card-country">' + country + _speechRateBadge(st) + '<span class="category-card-dot ' + delayCls + '"></span></span>'
-                + (tags ? tags : '')
                 + '</div>'
                 + '</div>';
         });
@@ -6606,6 +6636,16 @@ function _renderRecommendPage(container) {
             var checking = false;
             var _apkUrl = '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || '4.4.17');
 
+            // 幂等标记是否已"陈旧"：距上次发起热更超 3 分钟仍未见结果（下载中 done/error 均会
+            // 很快回调），视为下载已失败/进程已结束，允许点击重试；无时间戳的老标记也视为陈旧。
+            function _markStale() {
+                try {
+                    var ts = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                    if (!ts) return true;
+                    return (Date.now() - ts) > 180000;
+                } catch (e) { return true; }
+            }
+
             function _getFullApkUrl() {
                 if (window._appUpdate && window._appUpdate.apkUrl) {
                     return 'https://breezeradio.com.cn' + window._appUpdate.apkUrl;
@@ -6685,12 +6725,17 @@ function _renderRecommendPage(container) {
                     return;
                 }
                 if (_updInfo.needHot) {
-                    // 已自动触发过 → 提示等待重启；否则启动热更（下载完成由原生弹窗重启）
-                    if (window._brHotTriggered && window._brHotTriggered(_data.versionCode)) {
+                    // 已自动触发过：90s 内视为下载中 → 提示等待；超时无果视为失败残留标记 → 清标重试
+                    // （此前失败残留标记会令此处永远提示"下载中"，点击无反应 = 更新死锁）
+                    var _wasTriggered = !!(window._brHotTriggered && window._brHotTriggered(_data.versionCode));
+                    if (_wasTriggered && !_markStale()) {
                         checking = false;
                         if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
                         if (descEl) descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
                         return;
+                    }
+                    if (_wasTriggered) {
+                        if (window._brClearHotMark) window._brClearHotMark(); // 陈旧失败标记 → 放行重试
                     }
                     if (_startHotFlow(_data)) {
                         if (window._brMarkHot) window._brMarkHot(_data.versionCode);
@@ -6786,6 +6831,7 @@ function _renderRecommendPage(container) {
                     _syncSettingsDl(_u);
                 } else if (state === 'done') {
                     var _done = (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效');
+                    if (window._brHotRetryReset) window._brHotRetryReset(); // 成功即重置自动补发计数
                     if (descEl) descEl.textContent = _done;
                     if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
                     _setMineHotBar(100, false);
@@ -6798,11 +6844,15 @@ function _renderRecommendPage(container) {
                     if (statusEl) { statusEl.textContent = (_t('mineUpdateFailed') || '检查失败'); statusEl.style.color = '#ef4444'; }
                     _setMineHotBar(0, false);
                     _syncSettingsDl(_err);
+                    // 清除幂等标记：失败后允许自动/手动重试（否则残留标记 → 更新永久死锁）
+                    if (window._brClearHotMark) window._brClearHotMark();
                     checking = false; // 解锁，允许用户立即重试
                     var _chip = document.getElementById('settingsCheckUpdateStatus');
                     if (_chip) { _chip.textContent = (_t('settingsCheckUpdateError') || '检查失败'); _chip.style.color = '#ef4444'; }
                     var _cd = document.getElementById('settingsCheckUpdateDesc');
                     if (_cd) _cd.style.opacity = '';
+                    // 60s 后自动补发一次（弱网自愈；有计数上限，超过后交回用户手动重试）
+                    if (window._brScheduleHotRetry) window._brScheduleHotRetry();
                 }
             };
         })();

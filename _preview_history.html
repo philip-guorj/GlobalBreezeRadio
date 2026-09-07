@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>历史页分组样式预览</title>
+<link rel="stylesheet" href="www/styles.css">
+<style>
+  body { padding: 0; }
+  .toolbar { position: fixed; top: 10px; right: 10px; z-index: 999; }
+  .toolbar button {
+    padding: 8px 14px; border-radius: 10px; border: 1px solid #ccc;
+    background: #fff; font-size: 13px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.15);
+  }
+</style>
+</head>
+<body>
+<div class="toolbar"><button onclick="document.documentElement.classList.toggle('br-dark-mode')">切换深色模式</button></div>
+<div class="app-container">
+  <div class="mine-page-content">
+    <div class="mine-header"><h2>收听历史</h2></div>
+    <div class="history-list" id="historyList">
+      <!-- 今天：默认展开 -->
+      <div class="history-date-item history-open">
+        <div class="history-date-group" role="button" tabindex="0" aria-expanded="true" aria-label="今天，3 个电台">
+          <span class="history-date-label">今天</span>
+          <span class="history-date-count">3 个电台</span>
+          <span class="history-date-arrow" aria-hidden="true">▾</span>
+        </div>
+        <div class="history-date-body">
+          <div class="history-row" role="button" tabindex="0">
+            <div class="history-row-icon"><img src="www/app-icon.png" alt=""></div>
+            <div class="history-row-info">
+              <div class="history-row-name">BBC World Service</div>
+              <div class="history-row-sub">United Kingdom</div>
+            </div>
+          </div>
+          <div class="history-row" role="button" tabindex="0">
+            <div class="history-row-icon"><img src="www/app-icon.png" alt=""></div>
+            <div class="history-row-info">
+              <div class="history-row-name">中国国际广播电台</div>
+              <div class="history-row-sub">中国</div>
+            </div>
+          </div>
+          <div class="history-row" role="button" tabindex="0">
+            <div class="history-row-icon"></div>
+            <div class="history-row-info">
+              <div class="history-row-name">Radio France Internationale</div>
+              <div class="history-row-sub">France</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 昨天：折叠 -->
+      <div class="history-date-item">
+        <div class="history-date-group" role="button" tabindex="0" aria-expanded="false" aria-label="昨天，1 个电台">
+          <span class="history-date-label">昨天</span>
+          <span class="history-date-count">1 个电台</span>
+          <span class="history-date-arrow" aria-hidden="true">▾</span>
+        </div>
+        <div class="history-date-body">
+          <div class="history-row history-row-disabled" role="button" tabindex="0">
+            <div class="history-row-icon"></div>
+            <div class="history-row-info">
+              <div class="history-row-name">NHK World Radio Japan</div>
+              <div class="history-row-sub">Japan</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 更早：折叠 -->
+      <div class="history-date-item">
+        <div class="history-date-group" role="button" tabindex="0" aria-expanded="false" aria-label="9月4日 周五，2 个电台">
+          <span class="history-date-label">9月4日 周五</span>
+          <span class="history-date-count">2 个电台</span>
+          <span class="history-date-arrow" aria-hidden="true">▾</span>
+        </div>
+        <div class="history-date-body">
+          <div class="history-row" role="button" tabindex="0">
+            <div class="history-row-icon"></div>
+            <div class="history-row-info">
+              <div class="history-row-name">Deutsche Welle</div>
+              <div class="history-row-sub">Germany</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

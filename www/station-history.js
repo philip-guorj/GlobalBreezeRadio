@@ -261,10 +261,22 @@
         }
     }
 
-    /** 切换某个日期组的展开/收起 */
+    /** 切换某个日期组的展开/收起（手风琴：同一时刻只展开一个分组，点已展开的分组则收起） */
     function _toggleDay(header) {
         var item = header && header.parentElement;
         if (!item || !item.classList) return;
+        // 先收起其它所有已展开的分组
+        var container = item.parentElement;
+        if (container && container.querySelectorAll) {
+            var others = container.querySelectorAll('.history-date-item.history-open');
+            for (var i = 0; i < others.length; i++) {
+                if (others[i] === item) continue;
+                others[i].classList.remove('history-open');
+                var hd = others[i].querySelector('.history-date-group');
+                if (hd) hd.setAttribute('aria-expanded', 'false');
+            }
+        }
+        // 再切换当前分组
         var open = item.classList.toggle('history-open');
         header.setAttribute('aria-expanded', open ? 'true' : 'false');
     }

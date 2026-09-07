@@ -762,10 +762,37 @@
     };
     window._brMarkHot = function(code) {
         try { localStorage.setItem('_autoHotCode', String(code)); } catch (e) {}
+        // 记录发起时间戳，供"陈旧标记重试"判定（_autoHotCode 仍存纯 code，兼容旧版判断）
+        try { localStorage.setItem('_autoHotTs', String(Date.now())); } catch (e) {}
     };
     /** 清除热更幂等标记：用户手动触发检查/下载前调用，保证重试不被幂等拦截 */
     window._brClearHotMark = function() {
         try { localStorage.removeItem('_autoHotCode'); } catch (e) {}
+        try { localStorage.removeItem('_autoHotTs'); } catch (e) {}
+    };
+    /**
+     * 下载失败后的自动补发（弱网自愈）：
+     * - 最多自动补发 2 次（_brHotRetryCount），超限后交由用户手动重试，避免无限刷流量；
+     * - 60s 后触发，若期间已手动重试成功（_autoHotCode 重新标记）则 _brAutoHotUpdate 幂等跳过；
+     * - 下载成功（done）时需调用 _brHotRetryReset() 清零计数，下一轮失败可再次自动补发。
+     */
+    window._brHotRetryReset = function() {
+        try { localStorage.removeItem('_brHotRetryCount'); } catch (e) {}
+    };
+    window._brScheduleHotRetry = function() {
+        try {
+            var n = parseInt(localStorage.getItem('_brHotRetryCount') || '0', 10) || 0;
+            if (n >= 2) return; // 已达自动补发上限，改由用户手动重试
+            localStorage.setItem('_brHotRetryCount', String(n + 1));
+            setTimeout(function() {
+                // 若等待期内用户已手动重试（45s 内刷新过发起时间戳），跳过补发避免并发下载
+                try {
+                    var ts = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                    if (ts && (Date.now() - ts) < 45000) return;
+                } catch (e) {}
+                if (window._brAutoHotUpdate) window._brAutoHotUpdate();
+            }, 60000);
+        } catch (e) { /* 自动补发失败不影响手动重试 */ }
     };
 
     // ============ 热更下载进度全局回调（兜底注册） ============
@@ -822,6 +849,7 @@
                 _setSettingsDlDesc(_u);
             } else if (state === 'done') {
                 var _done = (_ht('settingsHotDlDone') || '✅ 下载完成，重启后生效');
+                if (window._brHotRetryReset) window._brHotRetryReset(); // 成功即重置自动补发计数
                 if (descEl) descEl.textContent = _done;
                 if (statusEl) { statusEl.textContent = (_ht('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
                 _setMineHotBar(100, false);
@@ -834,6 +862,9 @@
                 if (statusEl) { statusEl.textContent = (_ht('mineUpdateFailed') || '检查失败'); statusEl.style.color = '#ef4444'; }
                 _setMineHotBar(0, false);
                 _setSettingsDlDesc(_err);
+                // 失败后清除幂等标记并自动补发一次：避免"失败→标记残留→永远无法再次更新"死锁
+                if (window._brClearHotMark) window._brClearHotMark();
+                if (window._brScheduleHotRetry) window._brScheduleHotRetry();
                 var _chip = document.getElementById('settingsCheckUpdateStatus');
                 if (_chip) { _chip.textContent = (_ht('settingsCheckUpdateError') || '检查失败'); _chip.style.color = '#ef4444'; }
                 var _cd = document.getElementById('settingsCheckUpdateDesc');

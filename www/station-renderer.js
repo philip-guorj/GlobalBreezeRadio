@@ -344,7 +344,6 @@ function renderStationItemHTML(station, opts) {
     const flag = countryToFlag(station.countrycode || '');
     const heat = heatLevel(station.clickcount);
     const clicksFormatted = formatClicks(station.clickcount);
-    const tagsText = String(station.tags || '').replace(/,/g, ', ');
     const codecText = (station.codec && String(station.codec) !== 'UNKNOWN') ? String(station.codec) : '';
     const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
     const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
@@ -436,7 +435,6 @@ function renderStationItemHTML(station, opts) {
                 '<div class="station-name-row">' +
                     '<span class="station-name" title="' + sName + '">' + sName + '</span>' +
                     (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
-                    (tagsText ? '<span class="station-tags" title="' + window.t('tags') + ': ' + tagsText.replace(/"/g, ', ') + '">' + tagsText + '</span>' : '') +
                 '</div>' +
                 '<div class="station-meta">' +
                     (flag ? '<span class="country-tag">' + flag + '</span>' : '') +
