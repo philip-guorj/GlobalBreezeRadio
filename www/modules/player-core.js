@@ -351,6 +351,8 @@
                     // 检查 audio.error 或 networkState 为 NETWORK_NO_SOURCE(3)
                     if (audio.error || audio.networkState === 3) {
                         console.log('[playStation] audio 处于错误状态，重新加载 src');
+                        // 恢复重播：清空上一轮出口容灾集合，允许重新从主出口尝试
+                        if (window.__brResetFailover) window.__brResetFailover();
                         const url = window.getAudioUrl ? window.getAudioUrl(station) : (station.url_resolved || station.url || '');
                         if (url) {
                             audio.src = url;
@@ -536,6 +538,8 @@
         
         BR.isUsingExoPlayer = false;
         const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
+        // 开始新电台 Web 播放：重置上一台的出口容灾状态（防出口切换串扰）
+        if (window.__brResetFailover) window.__brResetFailover();
         window.initAudioContext();
         
         // HLS (.m3u8) 流：委托给 station-hls.js 处理

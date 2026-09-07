@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音质徽章 · 视觉稿 v1</title>
+<style>
+  :root{
+    --primary:#4b7fb3; --primary-dark:#2d4c6b; --primary-light:#90b0d0;
+    --dark:#061830; --dark-light:#0d2240;
+    --g1:#f8f9fa; --g2:#e9ecef; --g3:#dee2e6; --g4:#ced4da;
+    --g6:#6c757d; --g7:#495057; --g8:#343a40;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:-apple-system, BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;
+    background:#eef1f5; color:#212529; line-height:1.5;
+  }
+  .wrap{max-width:1000px; margin:0 auto; padding:28px 20px 80px;}
+  header h1{font-size:22px; color:var(--dark-light);}
+  header p{color:var(--g6); font-size:13px; margin-top:6px;}
+  .toolbar{display:flex; gap:8px; margin:18px 0 6px; align-items:center; flex-wrap:wrap;}
+  .chip{
+    border:1px solid var(--g4); background:#fff; border-radius:999px; padding:5px 14px;
+    font-size:12px; color:var(--g7); cursor:pointer; transition:.15s;
+  }
+  .chip.on{background:var(--primary); border-color:var(--primary); color:#fff;}
+  .legend{display:flex; gap:18px; flex-wrap:wrap; font-size:12px; color:var(--g6); margin:10px 0 4px;}
+  .legend b{color:var(--g7);}
+  section{margin-top:26px;}
+  section h2{font-size:15px; color:var(--primary-dark); border-left:4px solid var(--primary); padding-left:8px; margin-bottom:4px;}
+  section .note{font-size:12px; color:var(--g6); margin:4px 0 14px;}
+  .scene{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px;}
+  .demo{background:#fff; border:1px solid var(--g3); border-radius:14px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.05);}
+  .demo .cap{font-size:11px; color:var(--g6); padding:8px 12px; background:var(--g1); border-bottom:1px solid var(--g3);}
+  .demo .cap b{color:var(--g7);}
+
+  /* ---- 应用内深蓝头部背景（真实头部/大卡封面色） ---- */
+  .app-shell{background:linear-gradient(135deg,var(--dark),var(--dark-light) 40%,var(--primary) 110%); border-radius:14px 14px 0 0; padding:14px 14px 8px;}
+  .app-shell .shell-title{color:#fff; font-size:12px; opacity:.85; display:flex; justify-content:space-between;}
+  .app-shell .shell-title .t{letter-spacing:1px;}
+
+  /* 列表卡片（station-item 仿真） */
+  .list{background:#fff; padding:0 4px;}
+  .item{display:flex; align-items:center; gap:12px; padding:10px 10px; border-bottom:1px solid #f0f1f4;}
+  .item:last-child{border-bottom:0;}
+  .ic{width:40px;height:40px;border-radius:10px; flex:0 0 40px;
+      background:linear-gradient(135deg,#dbe7f3,#b9cde2); display:flex; align-items:center; justify-content:center;
+      font-weight:700; color:#345e88; font-size:13px;}
+  .itxt{flex:1; min-width:0;}
+  .nm{font-size:14px; font-weight:600; color:#1d2a38; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .mt{font-size:12px; color:#6c757d; margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; white-space:nowrap; overflow:hidden;}
+  .dot{width:6px;height:6px;border-radius:50%;background:#43e97b;display:inline-block;margin-left:2px;}
+  .dot.y{background:#ffd700;}
+  .heat{color:#e8a33d; font-size:11px;}
+
+  /* 音质徽章 ====================================
+     · 文案只用 HQ / LOSSLESS 两个字母词，不加其它标识
+     · 全品牌蓝：HQ = 浅蓝描边（日常档），LOSSLESS = 深宝蓝实心（高级一档）
+     · 深色封面用 on-dark 变体
+  */
+  .qb{display:inline-flex; align-items:center; gap:4px; height:17px; padding:0 7px;
+      border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.5px; line-height:1;
+      flex:0 0 auto;}
+  .qb.hq{color:#1c5ea6; background:#e7f1fb; border:1px solid #c2d7ee;}
+  .qb.lossless{color:#ffffff; background:#1e3f8f; border:1px solid #1e3f8f;}
+  /* 深底（封面/播放器深色区）变体 */
+  .qb.on-dark.hq{color:#8ec4ff; background:rgba(123,179,227,.16); border:1px solid rgba(123,179,227,.55);}
+  .qb.on-dark.lossless{color:#ffffff; background:#274bd4; border:1px solid rgba(120,160,255,.55);}
+  .qb .sep{opacity:.55; font-weight:400;}
+
+  /* 大卡片 */
+  .cards{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; padding:12px;}
+  .bcard{border-radius:12px; overflow:hidden; background:#fff; border:1px solid #eef0f3; cursor:pointer;}
+  .bcard .cover{height:72px; background:linear-gradient(135deg,#4b7fb3,#2d4c6b); position:relative;}
+  .bcard .cover.diff{background:linear-gradient(135deg,#b98b4f,#6e4f22);}
+  .bcard .cover .qb{position:absolute; right:8px; bottom:8px;}
+  .bcard .t{padding:9px 10px;}
+  .bcard .t .nm{font-size:12.5px;}
+  .bcard .t .mt{font-size:11px; margin-top:2px;}
+
+  /* 播放器面板 */
+  .now{border-radius:16px; overflow:hidden; border:1px solid #eef0f3;}
+  .now .art{height:64px; background:linear-gradient(135deg,#334f6f,#152f4e); display:flex; align-items:flex-end; padding:0 14px 10px; gap:10px;}
+  .now .art .metatext{color:#fff;}
+  .now .art .n1{font-size:15px; font-weight:700;}
+  .now .art .n2{font-size:11px; opacity:.8; margin-top:2px; display:flex; align-items:center; gap:6px;}
+  .controls{padding:8px 14px; display:flex; justify-content:space-between; align-items:center; color:#9db2c6;}
+  .controls .c{display:flex; gap:18px; font-size:16px;}
+
+  /* ---- 深色主题（样式切换预览） ---- */
+  body.dark{background:#0a1424;}
+  body.dark .wrap{color:#e8edf4;}
+  body.dark header h1{color:#dfe9f5;}
+  body.dark header p{color:#93a4b8;}
+  body.dark section h2{color:#a9c6e2;}
+  body.dark section .note{color:#8ba0b5;}
+  body.dark .demo{background:#101c2f; border-color:#22334d;}
+  body.dark .demo .cap{background:#0d1829; color:#8ba0b5; border-color:#22334d;}
+  body.dark .demo .cap b{color:#c7d6e6;}
+  body.dark .list{background:#101c2f;}
+  body.dark .item{border-color:#1d2c42;}
+  body.dark .nm{color:#eef3fa;}
+  body.dark .mt{color:#8ba0b5;}
+  body.dark .bcard{background:#101c2f; border-color:#22334d;}
+  body.dark .ic{background:linear-gradient(135deg,#2c4a6e,#1c304a); color:#cfe0f0;}
+  body.dark .legend{color:#8ba0b5;} body.dark .legend b{color:#c7d6e6;}
+  body.dark .chip{background:#101c2f; border-color:#2c3f5c; color:#c7d6e6;}
+  body.dark .chip.on{background:var(--primary); border-color:var(--primary); color:#fff;}
+  .sample-code{font-family:Consolas,Menlo,monospace; font-size:12px; background:#0d1829; color:#9fd3ff; border-radius:10px; padding:12px 14px; margin-top:8px; overflow-x:auto; white-space:pre; border:1px solid #1d2c42;}
+  .divider{height:1px; background:var(--g3); margin:30px 0 0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>电台"音质档位"标识 · 视觉稿 v1</h1>
+    <p>策略：只对 <b>HQ / 无损</b> 两档打徽章（普通与未知不打）——列表干净、偶尔一亮反而有"发现好台"的惊喜感。</p>
+    <div class="toolbar">
+      <span class="chip on" id="cLight" onclick="setTheme('light')">浅色（默认界面）</span>
+      <span class="chip" id="cDark" onclick="setTheme('dark')">深色（预览）</span>
+      <span class="chip" id="cZh" onclick="setLang('zh')">中文文案</span>
+      <span class="chip on" id="cEn" onclick="setLang('en')">英文文案</span>
+    </div>
+    <div class="legend">
+      <span><b>HQ</b> — AAC/AAC+/Opus / bitrate ≥ 192</span>
+      <span><b>LOSSLESS / 无损</b> — FLAC·WAV / ≥320kbps</span>
+      <span><b>不打标</b> — 128kbps 标准档 / 低码 / 未知</span>
+    </div>
+  </header>
+
+  <!-- ============ 场景 A：列表卡片 ============ -->
+  <section>
+    <h2>场景 A · 列表卡片（station-item）</h2>
+    <div class="note">当前行内显示 "MP3 128kbps" 长文本 → 改为：仅高/无损亮徽章，编码细节放进徽章 title 悬浮提示（不占行宽）。</div>
+    <div class="scene">
+      <div class="demo">
+        <div class="app-shell"><div class="shell-title"><span class="t">现 在</span></div></div>
+        <div class="list">
+          <div class="item"><div class="ic">KL</div><div class="itxt"><div class="nm">K-Love 88.1</div>
+            <div class="mt"><span>🇺🇸</span><span>english</span><span>MP3 128kbps</span><span class="heat">🔥 1.2k</span><span class="dot"></span></div></div></div>
+          <div class="item"><div class="ic">BB</div><div class="itxt"><div class="nm">BBC World Service</div>
+            <div class="mt"><span>🇬🇧</span><span>english</span><span>MP3 56kbps</span><span class="heat">🔥 458</span><span class="dot y"></span></div></div></div>
+          <div class="item"><div class="ic">CI</div><div class="itxt"><div class="nm">Classic FM HD</div>
+            <div class="mt"><span>🇬🇧</span><span>english</span><span>MP3 320kbps</span><span class="heat">🔥 3.1k</span><span class="dot"></span></div></div></div>
+          <div class="item"><div class="ic">DW</div><div class="itxt"><div class="nm">Dance Wave! 320</div>
+            <div class="mt"><span>🇭🇺</span><span>electronic</span><span>AAC 320kbps</span><span class="heat">🔥 960</span><span class="dot"></span></div></div></div>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="app-shell"><div class="shell-title"><span class="t">改 后（仅亮高/无损）</span><span class="t">…</span></div></div>
+        <div class="list">
+          <div class="item"><div class="ic">KL</div><div class="itxt"><div class="nm">K-Love 88.1</div>
+            <div class="mt"><span>🇺🇸</span><span>english</span><span class="heat">🔥 1.2k</span><span class="dot"></span></div></div></div>
+          <div class="item"><div class="ic">BB</div><div class="itxt"><div class="nm">BBC World Service</div>
+            <div class="mt"><span>🇬🇧</span><span>english</span><span class="heat">🔥 458</span><span class="dot y"></span></div></div></div>
+          <div class="item"><div class="ic">CI</div><div class="itxt"><div class="nm">Classic FM HD</div>
+            <div class="mt"><span class="qb lossless" title="MP3 320kbps · 高音质无损">LOSSLESS</span><span>🇬🇧</span><span>english</span><span class="heat">🔥 3.1k</span><span class="dot"></span></div></div></div>
+          <div class="item"><div class="ic">DW</div><div class="itxt"><div class="nm">Dance Wave! 320</div>
+            <div class="mt"><span class="qb hq" title="AAC 192kbps · 高清音质">HQ</span><span>🇭🇺</span><span>electronic</span><span class="heat">🔥 960</span><span class="dot"></span></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 场景 B：大卡片 ============ -->
+  <section>
+    <h2>场景 B · 大卡片视图（card view）</h2>
+    <div class="note">角标放在封面右下，不与名称/延迟点抢位置；无损用琥珀金、HQ 用品牌蓝系，一眼可辨。</div>
+    <div class="scene">
+      <div class="demo"><div class="cap"><b>普通档 → 不打标</b>（封面干净）</div>
+        <div class="cards"><div class="bcard"><div class="cover"></div><div class="t"><div class="nm">NPR News</div><div class="mt"><span>🇺🇸 english</span></div></div></div>
+        <div class="bcard"><div class="cover"></div><div class="t"><div class="nm">Lofi Girl</div><div class="mt"><span>🇫🇷 lofi</span></div></div></div></div>
+      </div>
+      <div class="demo"><div class="cap"><b>HQ / 无损 → 封面角标</b></div>
+        <div class="cards"><div class="bcard"><div class="cover"><span class="qb on-dark hq" title="AAC 192kbps · 高清音质">HQ</span></div><div class="t"><div class="nm">KEXP 90.3</div><div class="mt"><span>🇺🇸 indie rock</span></div></div></div>
+        <div class="bcard"><div class="cover diff"><span class="qb on-dark lossless" title="FLAC · 无损音质">LOSSLESS</span></div><div class="t"><div class="nm">Dance Wave!</div><div class="mt"><span>🇭🇺 electronic</span></div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 场景 C：播放器 ============ -->
+  <section>
+    <h2>场景 C · 正在播放（播放器头部）</h2>
+    <div class="note">台名下增加弱化的一行：音质档 + 实际编码/码率，是"听感背书"，深色封面区用 on-dark 变体。</div>
+    <div class="scene">
+      <div class="demo">
+        <div class="now">
+          <div class="art"><div class="metatext"><div class="n1">KEXP 90.3 FM</div>
+            <div class="n2"><span class="qb on-dark hq" id="nowBadge" title="AAC 192kbps · 高清音质">HQ</span></div></div></div>
+          <div class="controls"><span class="c">◀ ▶ ⏸</span><span>──●────────</span></div>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="now">
+          <div class="art"><div class="metatext"><div class="n1">Dance Wave!</div>
+            <div class="n2"><span class="qb on-dark lossless" id="nowBadge2" title="FLAC · 无损音质">LOSSLESS</span></div></div></div>
+          <div class="controls"><span class="c">◀ ▶ ⏸</span><span>──●────────</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 规则 ============ -->
+  <section>
+    <h2>分档规则（前后端同一套常量）</h2>
+    <div class="note">数据归一化由后端统一产出 <code>quality_tier</code>，前端本地只作镜像兜底；缺失/低档不标，绝不瞎标。</div>
+    <div class="sample-code">quality_tier(bitrate, codec):
+  codec ∈ {FLAC, WAV} 或 bitrate ≥ 320     → lossless   ← 亮「LOSSLESS」
+  codec ∈ {AAC, AAC+, OPUS} 或 bitrate ≥ 192 → hq         ← 亮「HQ」
+  128 ≤ bitrate ≤ 191 且非上两档             → standard   ← 不亮
+  bitrate < 128                              → low        ← 不亮
+  两者皆缺失                                  → unknown    ← 不亮</div>
+    <div class="divider"></div>
+  </section>
+</div>
+<script>
+  function setTheme(t){
+    document.body.classList.toggle('dark', t==='dark');
+    document.getElementById('cLight').classList.toggle('on', t!=='dark');
+    document.getElementById('cDark').classList.toggle('on', t==='dark');
+  }
+  function setLang(l){
+    var zh = l==='zh';
+    document.getElementById('cZh').classList.toggle('on', zh);
+    document.getElementById('cEn').classList.toggle('on', !zh);
+    // 徽章文案恒为 HQ / LOSSLESS（国际化字母，不随语言切换）；hover title 由 i18n 提供解释
+  }
+</script>
+</body>
+</html>

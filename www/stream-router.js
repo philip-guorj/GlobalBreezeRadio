@@ -203,6 +203,16 @@ function createRouter(config) {
           result.url = 'exoplayer://' + (result.prefix || '') + result.url;
         }
 
+        // —— 方案2 分流：Web 代理类结果，若该源站近期经 Render 备用出口播放成功（20min 记忆），
+        //    直接改用 Render 出口，避免反复撞已知失败的主出口 ——
+        if (!cfg.isNative && result && result.proxy && result.url && window.__brBestProxy) {
+          const origUrl = station.url_resolved || station.url || '';
+          const betterBase = window.__brBestProxy(origUrl);
+          if (betterBase && betterBase !== cfg.proxyUrl) {
+            result.url = betterBase + encodeURIComponent(origUrl);
+          }
+        }
+
         if (cfg.debug) {
           console.log(
             `[Router] ${station.name} → ${handler.name} → ${result.url.substring(0, 80)}...`

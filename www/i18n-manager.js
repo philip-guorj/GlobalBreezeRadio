@@ -243,7 +243,8 @@ const translations = {
         aiSearchNoCredits: 'AI 搜索已关闭，已切换为模糊搜索',
         settingsAbout: '关于',
         settingsHelpDesc: '功能介绍和使用说明',
-        settingsApkDesc: '下载 Android App，随时随地收听',
+        settingsApkDesc: '安卓手机点此直接下载安装，无需登录',
+        settingsApkWebDownload: '📥 安卓手机点此下载安装包（最新 v{0}）',
         settingsHotUpdateDownloading: '后台下载中，完成后将提示重启更新...',
         settingsHotDlProgress: '⬇ 热更下载中 {0}',
         settingsHotDlUnzip: '📦 解压中，请稍候...',
@@ -514,6 +515,7 @@ const translations = {
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: '信息',
         sppNow: '正在播放',
+        sppCaptionsLabel: '实时字幕',
         sppDesc: '简介',
         sppSimilar: '相似电台推荐',
         sppPlay: '播放',
@@ -705,6 +707,27 @@ const translations = {
         mineSync: '☁️ 同步收藏',
         mineHistory: '📋 收听历史',
         mineTimer: '⏱ 定时关闭',
+        // === Live Captions (实时字幕) ===
+        mineCaptionsTitle: '💬 实时字幕',
+        mineCaptionsDesc: '电台语音实时转文字，播放时自动显示',
+        captionsWebOnly: '仅限网页端',
+        captionsAppUnavailable: '安卓 App 暂不支持实时字幕，请使用手机/电脑浏览器打开',
+        captionsOffHint: '开启后，播放电台时将实时显示 AI 字幕（需联网下载识别模型）',
+        captionsModelDownloading: '下载识别模型中 {0}%',
+        captionsModelPreparing: '准备识别模型中…',
+        captionsModelReady: '识别模型已就绪',
+        captionsListening: '聆听中…',
+        captionsStatusRunning: '实时识别中',
+        captionsWaitingPlay: '播放电台后自动开始识别',
+        captionsEnableFailed: '实时字幕开启失败：{0}',
+        captionsUnsupported: '当前浏览器不支持实时字幕',
+        captionsOn: '实时字幕已开启',
+        captionsOff: '实时字幕已关闭',
+        captionsAutoDownloaded: '实时字幕模型下载完成',
+        captionsAutoFailed: '实时字幕模型下载失败，请检查网络后重试',
+        captionsError: '字幕服务出错：{0}',
+        captionsClearModel: '清除识别模型缓存',
+        captionsClearOk: '识别模型缓存已清除',
         mineTheme: '🎨 配色方案',
         mineUpdate: '🔄 版本更新',
         mineDownload: '📲 下载安卓App',
@@ -746,6 +769,18 @@ const translations = {
         mineUpdateNewVer: '新版本 v{0}',
         mineInstallNewVer: '📲 安装新版本 v{0}',
         mineInstallClick: '点击安装最新版本',
+        // 网页访客在「版本更新」卡直接下载安卓 App（无 Capacitor = 普通浏览器）
+        mineUpdateApkDl: '📲 点击下载安卓 App 安装包',
+        mineUpdateApkDlNew: '📲 下载安卓安装包（最新 v{0}）',
+        mineUpdateApkWait: '正在获取最新版本...',
+        mineUpdateApkStart: '已开始下载，请留意浏览器下载提示',
+        mineUpdateApkIos: '该 App 仅支持安卓手机，请用安卓手机打开本页下载',
+        // App 内检测到新版 APK 时，卡内提供「下载新 APK / 热更新」两个选择
+        mineUpdateNeedChoose: '发现新版 v{0}，请选择更新方式',
+        mineUpdateOptionApk: '下载新 APK',
+        mineUpdateOptionApkDesc: '完整安装包（含原生更新），下载后安装',
+        mineUpdateOptionHot: '热更新（免安装）',
+        mineUpdateOptionHotDesc: '下载新版前端资源，完成后自动重启生效',
         mineThemeLight: '浅色方案',
         mineThemeDark: '深色方案',
         mineThemeSystem: '跟随系统',
@@ -1075,7 +1110,8 @@ const translations = {
         aiSearchNoCredits: 'AI search disabled, switched to fuzzy search',
         settingsAbout: 'About',
         settingsHelpDesc: 'Features and usage guide',
-        settingsApkDesc: 'Download Android App, listen anytime',
+        settingsApkDesc: 'Tap to download & install the Android app instantly (no login needed)',
+        settingsApkWebDownload: '📥 Tap to download the Android app (latest v{0})',
         settingsHotUpdateDownloading: 'Downloading in background, restart to apply...',
         settingsHotDlProgress: '⬇ Hot update {0}',
         settingsHotDlUnzip: '📦 Unzipping, please wait...',
@@ -1346,6 +1382,7 @@ const translations = {
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: 'Info',
         sppNow: 'Now Playing',
+        sppCaptionsLabel: 'Live Captions',
         sppDesc: 'Description',
         sppSimilar: 'Similar Stations',
         sppPlay: 'Play',
@@ -1531,6 +1568,27 @@ const translations = {
         mineSync: '☁️ Sync Favorites',
         mineHistory: '📋 Listening History',
         mineTimer: '⏱ Sleep Timer',
+        // === Live Captions (实时字幕) ===
+        mineCaptionsTitle: '💬 Live Captions',
+        mineCaptionsDesc: 'Real-time speech-to-text while playing',
+        captionsWebOnly: 'Web only',
+        captionsAppUnavailable: 'Live captions are not available in the Android app. Please use a web browser.',
+        captionsOffHint: 'When enabled, AI captions appear in real time while listening (model download required)',
+        captionsModelDownloading: 'Downloading model {0}%',
+        captionsModelPreparing: 'Preparing model…',
+        captionsModelReady: 'Model ready',
+        captionsListening: 'Listening…',
+        captionsStatusRunning: 'Captions on',
+        captionsWaitingPlay: 'Captions start when playback begins',
+        captionsEnableFailed: 'Failed to enable captions: {0}',
+        captionsUnsupported: 'Captions are not supported in this browser',
+        captionsOn: 'Live captions enabled',
+        captionsOff: 'Live captions disabled',
+        captionsAutoDownloaded: 'Caption model downloaded',
+        captionsAutoFailed: 'Failed to download caption model. Please check your network and retry later.',
+        captionsError: 'Caption service error: {0}',
+        captionsClearModel: 'Clear model cache',
+        captionsClearOk: 'Model cache cleared',
         mineTheme: '🎨 Theme',
         mineUpdate: '🔄 Update',
         mineDownload: '📲 Download Android App',
@@ -1572,6 +1630,18 @@ const translations = {
         mineUpdateNewVer: 'New version v{0}',
         mineInstallNewVer: '📲 Install v{0}',
         mineInstallClick: 'Click to install',
+        // Web visitors download the Android APK from the update row (no Capacitor = plain browser)
+        mineUpdateApkDl: '📲 Tap to download the Android APK',
+        mineUpdateApkDlNew: '📲 Download the Android APK (latest v{0})',
+        mineUpdateApkWait: 'Fetching latest version...',
+        mineUpdateApkStart: 'Download started. Check your browser download bar',
+        mineUpdateApkIos: 'This app is for Android phones. Please open this page on an Android device to download',
+        // In-app: when a newer APK is found, offer two in-card choices
+        mineUpdateNeedChoose: 'New v{0} found. Choose an update method',
+        mineUpdateOptionApk: 'Download new APK',
+        mineUpdateOptionApkDesc: 'Full package incl. native updates. Download & install',
+        mineUpdateOptionHot: 'Hot update (no reinstall)',
+        mineUpdateOptionHotDesc: 'Download web assets; restart to apply automatically',
         mineThemeLight: 'Light',
         mineThemeDark: 'Dark',
         mineThemeSystem: 'System',
@@ -1824,10 +1894,17 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineHistory || '📋 收听历史';
     el = document.getElementById('mineTimerTitle');
     if (el) el.textContent = t.mineTimer || '⏱ 定时关闭';
+    el = document.getElementById('mineCaptionsTitle');
+    if (el) el.textContent = t.mineCaptionsTitle || '💬 实时字幕';
     el = document.getElementById('mineUpdateTitle');
     if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
-    el = document.getElementById('mineUpdateRowDesc');
-    if (el) el.textContent = t.checkUpdateHint || '点击检查新版本';
+    // 网页访客（无 Capacitor 原生容器）：「版本更新」卡语义 = 下载安卓 App，
+    // 文案由 station-manager 的 guest 分支渲染（下载引导），此处跳过静态覆盖以免改回"检查更新"
+    var _noNative = !(window.Capacitor && window.RadioPlayer);
+    if (!_noNative) {
+        el = document.getElementById('mineUpdateRowDesc');
+        if (el) el.textContent = t.checkUpdateHint || '点击检查新版本';
+    }
     el = document.getElementById('mineAboutVersion');
     if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
     el = document.getElementById('mineAboutEmail');
@@ -1836,9 +1913,9 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
     el = document.getElementById('mineHelpTitle');
     if (el) el.textContent = t.mineHelpTitle || '📖 使用帮助';
-    // "检查更新"文字（在版本更新 card 中）
+    // "检查更新"文字（在版本更新 card 中，网页访客同上面跳过低覆盖）
     var updateCheckEl = document.querySelector('#mineUpdateCard .mine-card-body > div > div > div:first-child');
-    if (updateCheckEl) updateCheckEl.textContent = t.checkUpdate || '检查更新';
+    if (updateCheckEl && !_noNative) updateCheckEl.textContent = t.checkUpdate || '检查更新';
 
     // 图标 alt 文字
     el = document.getElementById('playIcon');
@@ -1851,6 +1928,8 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppDesc;
     el = document.getElementById('sppNowLabel');
     if (el) el.textContent = t.sppNow || '正在播放';
+    el = document.getElementById('sppCaptionsLabel');
+    if (el) el.textContent = t.sppCaptionsLabel || '实时字幕';
     el = document.getElementById('sppRecLabel');
     if (el) el.textContent = t.sppSimilar;
     el = document.getElementById('sppFavLabel');
@@ -1867,6 +1946,8 @@ function applyTranslations(lang) {
     if (typeof window._refreshSppLabels === 'function') window._refreshSppLabels();
     // 浮动页简介随语言重新拉取对应语种
     if (typeof window._refreshSppDesc === 'function') window._refreshSppDesc();
+    // 实时字幕模块刷新文案
+    if (window.captions && typeof window.captions.refreshTexts === 'function') window.captions.refreshTexts();
 
     // HTML lang 属性
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';

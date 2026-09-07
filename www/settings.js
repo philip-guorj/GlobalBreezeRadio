@@ -850,6 +850,10 @@
             } else if (state === 'done') {
                 var _done = (_ht('settingsHotDlDone') || '✅ 下载完成，重启后生效');
                 if (window._brHotRetryReset) window._brHotRetryReset(); // 成功即重置自动补发计数
+                // 记录完成时间戳：mine 页重进后靠它显示"完成待重启"而非误导为"下载中"
+                try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
+                var _mc = document.getElementById('mineUpdateChoices');
+                if (_mc) { _mc.style.display = 'none'; _mc.innerHTML = ''; }
                 if (descEl) descEl.textContent = _done;
                 if (statusEl) { statusEl.textContent = (_ht('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
                 _setMineHotBar(100, false);
@@ -929,12 +933,12 @@
      * 构建"下载安卓 App"选项行
      */
     function buildDownloadApkItem(_t) {
+        var _bridge = !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
         var item = document.createElement('div');
-        item.className = 'settings-item';
-        item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);gap:12px;text-decoration:none;color:inherit;';
+        item.className = 'settings-item settings-item-apk';
+        item.style.cssText = 'cursor:pointer;text-decoration:none;color:inherit;';
         item.onclick = function() {
             var _dlDesc = document.getElementById('settingsDownloadApkDesc');
-            var _bridge = !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
             var _startHot = function(_upd) {
                 if (_upd && _upd.zipUrl && _bridge) {
                     var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
@@ -999,14 +1003,19 @@
         labelSpan.className = 'settings-item-label';
         labelSpan.textContent = _t('aboutDownloadApk');
         labelSpan.style.color = '#22c55e';
+        labelSpan.style.fontSize = '15px';
 
         var update = window._appUpdate;
         var descText;
         var _metaVer = document.querySelector('meta[name="version"]');
         var _curVer = _metaVer ? _metaVer.getAttribute('content') : '';
-        var _apkReady = !!(update && (typeof window.resolveAppUpdate === 'function') && window.resolveAppUpdate(update).needApk);
+        var _updInfo = (update && typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(update) : null;
+        var _apkReady = !!(_updInfo && _updInfo.needApk);
         if (_apkReady) {
             descText = '\uD83D\uDCF2 ' + (_t('settingsApkNewReady') || '发现新版 v{0}（含原生更新），点此下载').replace('{0}', update.versionName);
+        } else if (!_bridge && update && update.versionName) {
+            // 网页浏览器用户（无原生桥）：明确引导直接下载安卓安装包
+            descText = '\uD83D\uDCE5 ' + (_t('settingsApkWebDownload') || '安卓手机点此下载安装包（最新 v{0}）').replace('{0}', update.versionName);
         } else if (update && update.versionName) {
             descText = '\u2728 ' + (_t('aboutVersion') || 'Version {0}').replace('{0}', _curVer) + ' \u2192 v' + update.versionName;
         } else {
@@ -1025,7 +1034,7 @@
 
         // 右侧箭头
         var arrow = document.createElement('span');
-        arrow.style.cssText = 'color:#64748b;font-size:16px;flex-shrink:0;';
+        arrow.style.cssText = 'color:#22c55e;font-size:18px;flex-shrink:0;font-weight:700;';
         arrow.textContent = '\u203A';
         item.appendChild(arrow);
 

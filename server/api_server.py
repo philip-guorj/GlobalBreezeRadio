@@ -90,6 +90,9 @@ from ai_service import ai_service, _robust_json_loads, _with_hard_timeout, _stri
 # Geo 语言推荐
 from country_lang_map import recommend_language
 
+# 推荐引擎（时长加权画像 + 标签/语言召回 + 相似用户协同）
+import recommendation as reco
+
 # ============================================================
 # 配置
 # ============================================================
@@ -1641,183 +1644,152 @@ def get_ranking():
 
 
 # ============================================================
+# 推荐引擎共享逻辑（时长加权画像 + 相似用户协同 + AI 重排）
+# ============================================================
+
+def _profile_context(profile) -> str:
+    """把画像摘要拼成给 AI 的上下文（语言/最近收听/常听）"""
+    parts = []
+    if profile.get("langs"):
+        parts.append("语言偏好: " + ", ".join(l for l, _ in profile["langs"][:3]))
+    if profile.get("recent_names"):
+        parts.append("最近收听: " + profile["recent_names"])
+    if profile.get("top_names"):
+        parts.append("常听: " + profile["top_names"])
+    return " | ".join(parts)
+
+
+def _build_reco_candidates(cur, uid, device_id, limit):
+    """
+    构建画像 + 候选集合。
+    返回 (profile, candidates, is_hot)：
+      - profile 为 None → 数据不足冷启动，candidates=热门，is_hot=True
+      - 有画像 → candidates=主召回(权重序) + 相似用户协同补全，is_hot=False
+    """
+    try:
+        profile = None
+        if uid or device_id:
+            profile = reco.build_profile(cur, uid=uid, device_id=device_id)
+        if not profile:
+            return None, reco.hot_candidates(cur, limit * 6), True
+        main_rows = reco.recall_main(cur, profile)
+        collab_rows = reco.recall_collab(cur, profile)
+        merged = reco.merge_candidates(main_rows, collab_rows, total_cap=40)
+        # 画像相关候选太少时用热门垫底，避免板块空白
+        if len(merged) < 3:
+            hot = reco.hot_candidates(cur, max(limit * 2, 24))
+            merged = reco.merge_candidates(merged, hot, total_cap=40)
+        return profile, merged, False
+    except Exception as e:
+        logger.exception(f"[reco] 构建候选失败: {e}")
+        return None, reco.hot_candidates(cur, limit * 6), True
+
+
+def _match_sid(c, raw_sid):
+    """候选行是否匹配 AI 返回的 station_id（兼容数字 id 与 uuid）"""
+    if not raw_sid:
+        return False
+    raw_sid = str(raw_sid)
+    return (c.get("station_uuid") and str(c.get("station_uuid")) == raw_sid) or str(c.get("id")) == raw_sid
+
+
+def _ai_rerank(profile, candidates, limit, timeout):
+    """
+    用 AI 按画像对候选重排并附推荐理由。
+    返回已排序（带 ai_reason）的行列表；失败/不可用返回 None（由调用方降级）。
+    """
+    if not candidates or len(candidates) < 3 or not ai_service.available():
+        return None
+    stations_json = json.dumps(candidates, ensure_ascii=False)
+    tags = [t for t, _ in profile.get("tags", [])][:10]
+    ctx = _profile_context(profile)
+    try:
+        result = _with_hard_timeout(
+            lambda: ai_service.recommend(tags, stations_json, ctx),
+            timeout=timeout,
+            default=None,
+        )
+        if not result:
+            return None
+        # 部分模型会输出 ```json 围栏，用 robust 解析兼容
+        matched = _robust_json_loads(result) if isinstance(result, str) else result
+        if not isinstance(matched, list) or not matched:
+            logger.warning(f"[recommendations] AI 输出解析为空: {str(result)[:120]}")
+            return None
+        reasons = {}
+        order = []
+        seen = set()
+        for m in matched:
+            sid = str(m.get("station_id") or "")
+            if not sid or sid in seen:
+                continue
+            seen.add(sid)
+            order.append(sid)
+            reasons[sid] = str(m.get("reason", "") or "")
+        cand_by = {}
+        for c in candidates:
+            key = str(c.get("station_uuid") or c.get("id") or "")
+            cand_by.setdefault(key, c)
+            cand_by.setdefault(str(c.get("id")), c)
+            cand_by.setdefault(str(c.get("station_uuid")), c)
+        out = []
+        used = set()
+        for sid in order:
+            if sid in cand_by and sid not in used:
+                c = cand_by[sid]
+                c["ai_reason"] = reasons.get(sid, "")
+                out.append(c)
+                used.add(sid)
+        # 不足用剩余候选按画像权重序补位
+        for c in candidates:
+            key = str(c.get("station_uuid") or c.get("id") or "")
+            if key not in used and str(c.get("id")) not in used and len(out) < limit:
+                out.append(c)
+                used.add(key)
+        return out if out else None
+    except Exception as e:
+        logger.warning(f"[recommendations] AI re-rank failed: {e}")
+        return None
+
+
+# ============================================================
 # 电台列表 & 推荐（原有）
 # ============================================================
 
 @app.get("/api/v2/recommendations")
-def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20)):
-    """混合推荐：SQL收集数据 + AI排序 + 推荐理由"""
+def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20),
+                        device_id: str = Query(None, max_length=64)):
+    """混合推荐：时长加权画像 + SQL候选 + 相似用户协同 + AI重排
+    登录用 user_id，未登录可用 device_id 做匿名个性化；两者皆无 → 热门"""
     uid = None
     try:
         uid = get_user_id(request)
     except HTTPException:
-        pass  # 未登录也可用，降级为热门推荐
+        pass  # 未登录：若带 device_id 则用匿名画像，否则热门
 
     conn = get_conn()
-    user_tags = []
-    recent_stations = []
-    user_langs = []
-
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            # === 1. 从收藏+历史提取标签（SQL版的强项） ===
-            cur.execute(
-                """SELECT DISTINCT trim(UNNEST(string_to_array(s.tags, ','))) as tag
-                   FROM stations s JOIN user_favorites uf ON s.id = uf.station_id
-                   WHERE uf.user_id = %s AND s.tags != ''
-                   UNION
-                   SELECT DISTINCT trim(UNNEST(string_to_array(s.tags, ',')))
-                   FROM stations s JOIN user_history uh ON s.id = uh.station_id
-                   WHERE uh.user_id = %s AND s.tags != ''
-                   LIMIT 20""",
-                (uid, uid),
-            )
-            user_tags = [r["tag"] for r in cur.fetchall() if r["tag"]]
+        with conn.cursor() as cur:
+            profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit)
+            if not candidates:
+                return {"count": 0, "data": [], "source": "empty", "tags": [], "recent": [], "lang_pref": []}
+            tags_out = [t for t, _ in profile["tags"]][:10] if profile else []
+            lang_out = [l for l, _ in profile["langs"]][:3] if profile else []
+            recent_out = profile["recent"][:3] if profile else []
 
-            # === 2. 获取最近收听的电台（给AI做上下文） ===
-            cur.execute(
-                """SELECT s.name, s.tags, s.language, s.country
-                   FROM stations s JOIN user_history uh ON s.id = uh.station_id
-                   WHERE uh.user_id = %s ORDER BY uh.played_at DESC LIMIT 5""",
-                (uid,),
-            )
-            recent_stations = [dict(r) for r in cur.fetchall()]
+            if not profile:
+                # 冷启动：纯热门（跳过 AI，无画像时 AI 无增益且慢）
+                return {"count": len(candidates[:limit]), "data": candidates[:limit],
+                        "source": "sql", "tags": [], "recent": [], "lang_pref": []}
 
-            # === 3. 分析用户语言偏好 ===
-            cur.execute(
-                """SELECT s.language, COUNT(*) as cnt
-                   FROM stations s JOIN user_history uh ON s.id = uh.station_id
-                   WHERE uh.user_id = %s AND s.language != ''
-                   GROUP BY s.language ORDER BY cnt DESC LIMIT 3""",
-                (uid,),
-            )
-            user_langs = [r["language"] for r in cur.fetchall()]
-
+            ordered = _ai_rerank(profile, candidates, limit, timeout=12)
+            if ordered:
+                return {"count": len(ordered), "data": ordered[:limit], "source": "hybrid",
+                        "tags": tags_out, "recent": recent_out, "lang_pref": lang_out}
+            return {"count": len(candidates[:limit]), "data": candidates[:limit], "source": "sql",
+                    "tags": tags_out, "recent": recent_out, "lang_pref": lang_out}
     finally:
         conn.close()
-
-    # === 4. 构建用户画像摘要（给AI） ===
-    lang_pref = ", ".join(user_langs[:3]) if user_langs else ""
-    recent_names = ", ".join([r["name"] for r in recent_stations])
-    recent_tags = set()
-    for r in recent_stations:
-        if r.get("tags"):
-            for t in r["tags"].split(","):
-                t = t.strip()
-                if t:
-                    recent_tags.add(t)
-    user_context = f"语言偏好: {lang_pref} | 最近收听: {recent_names}" if (lang_pref or recent_names) else ""
-
-    # === 5. 获取候选电台（SQL过滤 + 排除已收藏） ===
-    conn = get_conn()
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            if user_tags:
-                # 多标签OR匹配，取前5个标签
-                like_clauses = " OR ".join(
-                    ["COALESCE(NULLIF(s.tags_enriched,''), s.tags) ILIKE %s" for _ in user_tags[:5]]
-                )
-                params = [f"%{t}%" for t in user_tags[:5]] + [uid, limit * 6]
-                cur.execute(
-                    f"""SELECT DISTINCT s.id, s.station_uuid, s.name, s.country, s.countrycode,
-                              s.language, s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms,
-                              s.url, s.url_resolved, s.favicon, s.homepage
-                       FROM stations s
-                       WHERE ({like_clauses})
-                         AND s.id NOT IN (SELECT station_id FROM user_favorites WHERE user_id=%s)
-                         AND s.delay_ms > 0
-                       ORDER BY s.clickcount DESC, s.delay_ms ASC
-                       LIMIT %s""",
-                    params,
-                )
-            else:
-                # 无标签 → 按用户语言偏好过滤，否则热门
-                if user_langs:
-                    lang_clause = " OR ".join(["s.language ILIKE %s" for _ in user_langs[:3]])
-                    params = [f"%{l}%" for l in user_langs[:3]] + [limit * 6]
-                    cur.execute(
-                        f"""SELECT id, station_uuid, name, country, countrycode, language,
-                                  tags, codec, bitrate, clickcount, delay_ms, url, url_resolved, favicon, homepage
-                           FROM stations
-                           WHERE ({lang_clause}) AND delay_ms > 0
-                           ORDER BY clickcount DESC, delay_ms ASC LIMIT %s""",
-                        params,
-                    )
-                else:
-                    cur.execute(
-                        """SELECT id, station_uuid, name, country, countrycode, language,
-                                  tags, codec, bitrate, clickcount, delay_ms, url, url_resolved, favicon, homepage
-                           FROM stations WHERE delay_ms > 0
-                           ORDER BY clickcount DESC, delay_ms ASC LIMIT %s""",
-                        (limit * 6,),
-                    )
-            candidates = [dict(r) for r in cur.fetchall()]
-    finally:
-        conn.close()
-
-    if not candidates:
-        return {"count": 0, "data": [], "source": "empty"}
-
-    # === 6. 尝试AI重排（有候选就试，不阻塞） ===
-    if len(candidates) >= 3 and uid and ai_service.available():
-        stations_json = json.dumps(candidates, ensure_ascii=False)
-        try:
-            # 硬超时 12s：AI 兜底链最坏情况（4 providers × retries）可达数十秒，
-            # 同步调用阻塞事件循环会让所有请求（含 ping）一起排队超时，必须加护栏
-            result = _with_hard_timeout(
-                lambda: ai_service.recommend(user_tags, stations_json, user_context),
-                timeout=12,
-                default=None,
-            )
-            if result:
-                matched = json.loads(result) if isinstance(result, str) else result
-                if isinstance(matched, list) and len(matched) > 0:
-                    matched_ids = {str(m.get("station_id")) for m in matched if m.get("station_id")}
-                    reasons = {str(m.get("station_id")): m.get("reason", "") for m in matched}
-
-                    # 按AI排序重建列表
-                    ordered_data = []
-                    seen = set()
-                    for m in matched:
-                        sid = str(m.get("station_id"))
-                        if sid in seen:
-                            continue
-                        seen.add(sid)
-                        for c in candidates:
-                            if str(c.get("id")) == sid or str(c.get("station_uuid")) == sid:
-                                c["ai_reason"] = reasons.get(sid, "")
-                                ordered_data.append(c)
-                                break
-
-                    # 不够数用剩余候选补
-                    if len(ordered_data) < min(len(matched), limit):
-                        for c in candidates:
-                            sid = str(c.get("id"))
-                            if sid not in seen and len(ordered_data) < min(len(matched), limit):
-                                seen.add(sid)
-                                ordered_data.append(c)
-
-                    if ordered_data:
-                        return {
-                            "count": len(ordered_data),
-                            "data": ordered_data[:limit],
-                            "source": "hybrid",  # SQL+AI混合
-                            "tags": user_tags,
-                            "recent": recent_stations[:3],
-                            "lang_pref": user_langs[:3],
-                        }
-        except Exception as e:
-            logger.warning(f"[recommendations] AI re-rank failed: {e}")
-
-    # === 7. 降级：纯SQL结果 ===
-    return {
-        "count": len(candidates),
-        "data": candidates[:limit],
-        "source": "sql",
-        "tags": user_tags,
-        "recent": recent_stations[:3],
-        "lang_pref": user_langs[:3],
-    }
 
 
 @app.get("/api/v1/stations")
@@ -3493,117 +3465,38 @@ def get_station_epg_now(station_uuid: str):
 
 
 @app.get("/api/v2/ai/recommendations")
-def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12), lang: str = Query(None)):
-    """AI 智能推荐 -- 基于用户行为自动推断偏好并推荐"""
+def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
+                       lang: str = Query(None), device_id: str = Query(None, max_length=64)):
+    """AI 智能推荐 -- 时长加权画像 + 相似用户协同 + AI 推断偏好并排序
+    登录用 user_id；未登录带 device_id 时做匿名个性化；皆无 → 热门"""
     uid = None
     try:
         uid = get_user_id(request)
     except HTTPException:
-        pass  # 未登录也可用，降级为热门推荐
+        pass  # 未登录：若有 device_id 用匿名画像，否则热门
 
     conn = get_conn()
-    user_tags = []
-    user_likes = ""
-
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            if uid:
-                # 获取用户标签偏好
-                cur.execute(
-                    """SELECT DISTINCT trim(UNNEST(string_to_array(s.tags, ','))) as tag
-                       FROM stations s JOIN user_favorites uf ON s.id = uf.station_id
-                       WHERE uf.user_id = %s AND s.tags != ''
-                       LIMIT 10""",
-                    (uid,),
-                )
-                user_tags = [r["tag"] for r in cur.fetchall() if r["tag"]]
+        with conn.cursor() as cur:
+            profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit)
+            if not candidates:
+                return {"count": 0, "data": [], "source": "empty", "tags": []}
+            tags_out = [t for t, _ in profile["tags"]][:10] if profile else []
 
-                # 记录用户最近在听的电台
-                cur.execute(
-                    """SELECT s.name FROM stations s JOIN user_history uh ON s.id = uh.station_id
-                       WHERE uh.user_id = %s ORDER BY uh.played_at DESC LIMIT 3""",
-                    (uid,),
-                )
-                user_likes = ", ".join([r["name"] for r in cur.fetchall()])
+            if not profile:
+                # 冷启动/未登录且无匿名画像：纯热门（不耗 AI）
+                return {"count": len(candidates[:limit]), "data": candidates[:limit],
+                        "source": "sql", "tags": []}
 
-            # 获取候选电台（已有标签偏好就按标签查，否则查热门）
-            if user_tags and uid:
-                like_clauses = " OR ".join(["COALESCE(NULLIF(s.tags_enriched,''), s.tags) ILIKE %s" for _ in user_tags[:5]])
-                params = [f"%{t}%" for t in user_tags[:5]] + [uid, limit * 6]
-                cur.execute(
-                    f"""SELECT DISTINCT s.id, s.station_uuid, s.name, s.country, s.countrycode,
-                              s.language, s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms,
-                              s.favicon, s.url_resolved
-                       FROM stations s
-                       WHERE ({like_clauses})
-                         AND s.id NOT IN (SELECT station_id FROM user_favorites WHERE user_id=%s)
-                         AND s.delay_ms > 0
-                       ORDER BY s.clickcount DESC, s.delay_ms ASC
-                       LIMIT %s""",
-                    params,
-                )
-            else:
-                cur.execute(
-                    """SELECT id, station_uuid, name, country, countrycode,
-                              language, tags, codec, bitrate, clickcount, delay_ms,
-                              favicon, url_resolved
-                       FROM stations WHERE delay_ms > 0
-                       ORDER BY clickcount DESC, delay_ms ASC
-                       LIMIT %s""",
-                    (limit * 6,),
-                )
-            candidates = [dict(r) for r in cur.fetchall()]
+            # 硬超时 20s：同步 handler 中调用 AI 兜底链（agnes→nvidia→glm），
+            # 全部 Provider 超时时最坏可拖住线程池 30-90s，必须护栏降级
+            ordered = _ai_rerank(profile, candidates, limit, timeout=20)
+            if ordered:
+                return {"count": len(ordered), "data": ordered[:limit], "source": "ai", "tags": tags_out}
+            return {"count": len(candidates[:limit]), "data": candidates[:limit],
+                    "source": "sql", "tags": tags_out}
     finally:
         conn.close()
-
-    if not ai_service.available() or len(candidates) < 3:
-        return {
-            "count": min(len(candidates), limit),
-            "data": candidates[:limit],
-            "source": "sql",
-            "tags": user_tags,
-        }
-
-    stations_json = json.dumps(candidates, ensure_ascii=False)
-    # 硬超时 20s：同步 handler 中调用 AI 兜底链（agnes→nvidia→glm），
-    # 全部 Provider 超时时最坏可拖住线程池 30-90s，必须护栏降级
-    result = _with_hard_timeout(
-        lambda: ai_service.recommend(user_tags, stations_json, user_likes),
-        timeout=20,
-        default=None,
-    )
-
-    try:
-        matched = json.loads(result or "[]")
-    except (json.JSONDecodeError, TypeError):
-        matched = []
-
-    matched_ids = {m.get("station_id") for m in matched if m.get("station_id")}
-    reasons = {m.get("station_id"): m.get("reason", "") for m in matched}
-
-    # 用 AI 结果从 candidates 中提取完整信息
-    data = []
-    for c in candidates:
-        sid_uuid = c.get("station_uuid")
-        sid_int = str(c.get("id", ""))
-        if sid_uuid in matched_ids or sid_int in matched_ids:
-            c["ai_reason"] = reasons.get(sid_uuid, "") or reasons.get(sid_int, "")
-            data.append(c)
-
-    # 不够数用热门补
-    if len(data) < limit:
-        for c in candidates:
-            sid_uuid = c.get("station_uuid")
-            sid_int = str(c.get("id", ""))
-            if sid_uuid not in matched_ids and sid_int not in matched_ids and len(data) < limit:
-                data.append(c)
-
-    return {
-        "count": len(data),
-        "data": data[:limit],
-        "source": "ai",
-        "tags": user_tags,
-    }
 
 
 # ============================================================
@@ -3628,13 +3521,48 @@ _PROXY_WARMUP_HEADERS = {
 }
 
 
+async def _proxy_send_with_http_fallback(client, method, url, headers):
+    """发送上游请求；若 https 在连接/协议阶段失败，自动用 http 明文重试一次。
+
+    返回 (resp, used_url)。两次都失败则抛最后一次异常。
+    背景：前端 getAudioUrl 常把 http 源站升级为 https 直连/代理（httpsUpgraded），
+    而大量国际台 ICEcast 实际只监听明文 http（尤其 8000/8080/8081/9530 等非标端口），
+    导致 nginx 日志中 502 的 url 几乎全是 https、Python 层报 WRONG_VERSION_NUMBER。
+
+    降级判定注意：不能用 str(exc) 匹配错误消息 —— httpcore 会把 TLS 握手超时
+    包装成 ConnectTimeout，其 str() 为空字符串（旧实现按关键词猜 TLS 特征会漏判，
+    日志表现为 ERROR 行 "-> " 后无内容），导致 ESEENet(8000 纯明文) 等对 TLS
+    ClientHello 静默的源站不降级而直接 502。因此放宽为：只要 send(stream=True)
+    在响应头返回前抛异常（即建连/TLS/发送请求头阶段失败），https 一律降级 http
+    试一次 —— 此时流尚未建立，换明文无副作用，最多多一次连接尝试。
+    """
+    try:
+        req = client.build_request(method, url, headers=headers)
+        resp = await client.send(req, stream=(method.upper() == "GET"))
+        return resp, url
+    except Exception as e:
+        is_https = url.lower().startswith("https://")
+        if not is_https:
+            raise
+        http_url = "http://" + url[len("https://"):]
+        try:
+            req2 = client.build_request(method, http_url, headers=headers)
+            resp2 = await client.send(req2, stream=(method.upper() == "GET"))
+            logger.warning(f"[ProxyAudio] https→http 降级成功: {url[:70]} -> {http_url[:70]} ({type(e).__name__})")
+            return resp2, http_url
+        except Exception as e2:
+            logger.error(f"[ProxyAudio] 连接上游失败(https与http均失败): {url[:80]} -> {e} | {e2}")
+            raise
+
+
 def _get_proxy_client() -> httpx.AsyncClient:
     """获取全局共享的异步连接池（懒初始化）。"""
     global _proxy_client
     if _proxy_client is None or _proxy_client.is_closed:
         _proxy_client = httpx.AsyncClient(
+            verify=False,  # 大量国际源站证书过期/自签/域名不匹配(IP直连)，校验必失败；流媒体无敏感数据
             follow_redirects=True,
-            timeout=httpx.Timeout(connect=15.0, read=30.0, write=10.0, pool=10.0),
+            timeout=httpx.Timeout(connect=8.0, read=30.0, write=10.0, pool=10.0),
             limits=_PROXY_LIMITS,
         )
     return _proxy_client
@@ -3765,8 +3693,7 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
 
     client = _get_proxy_client()
     try:
-        req = client.build_request("GET", decoded_url, headers=upstream_headers)
-        resp = await client.send(req, stream=True)
+        resp, used_url = await _proxy_send_with_http_fallback(client, "GET", decoded_url, upstream_headers)
     except Exception as e:
         logger.error(f"[ProxyAudio] 连接上游失败: {decoded_url[:80]} -> {e}")
         raise HTTPException(status_code=502, detail=f"连接上游失败: {e}")
@@ -3833,18 +3760,20 @@ async def proxy_audio_head(url: str = Query(..., description="要代理的音频
         "Referer": f"{parsed.scheme}://{parsed.netloc}/",
     }
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(10.0)) as client:
-            resp = await client.head(decoded_url, headers=upstream_headers)
-            return Response(
-                status_code=resp.status_code,
-                headers={
-                    "Content-Type": resp.headers.get("content-type", "audio/mpeg"),
-                    "Content-Length": resp.headers.get("content-length", ""),
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-                    "Access-Control-Allow-Headers": "Range, Content-Type",
-                },
-            )
+        async with httpx.AsyncClient(verify=False, follow_redirects=True, timeout=httpx.Timeout(10.0)) as client:
+            resp, used_url = await _proxy_send_with_http_fallback(client, "HEAD", decoded_url, upstream_headers)
+            # 注意：Content-Length 只在有有效值时才写入，否则空串头会让 h11/uvicorn
+            # 在协议层判定非法头直接断开连接（表现为 HEAD 请求 Empty reply / nginx 502）。
+            resp_headers = {
+                "Content-Type": resp.headers.get("content-type", "audio/mpeg"),
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+                "Access-Control-Allow-Headers": "Range, Content-Type",
+            }
+            upstream_cl = resp.headers.get("content-length")
+            if upstream_cl and upstream_cl.isdigit():
+                resp_headers["Content-Length"] = upstream_cl
+            return Response(status_code=resp.status_code, headers=resp_headers)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"上游请求失败: {e}")
 

@@ -1624,6 +1624,8 @@ window.sppMiniToggleFav = function() {
         // 切台时清除副标题（防止残留上一台的流元数据）
         const sub = document.getElementById('sppMiniSub');
         if (sub) sub.textContent = '';
+        // 刷新"正在播放"面板音质徽章（HQ / LOSSLESS）
+        if (typeof window.refreshNowQualityBadge === 'function') window.refreshNowQualityBadge(st);
         _syncMiniSubState();
         _syncAllFavButtons();
         // 事件绑定：首次显示迷你条时绑定
@@ -2131,9 +2133,13 @@ window.sppMiniToggleFav = function() {
             console.log('[getAudioUrl] 服务器离线，直连电台:', url.substring(0, 60));
             return url.replace(/^http:\/\//, 'https://');
         }
-        // 走腾讯云代理
-        const proxyUrl = 'https://breezeradio.com.cn/proxy/audio?url=';
-        return proxyUrl + encodeURIComponent(url);
+        // 走代理（默认腾讯云主出口；若该源站近期经 Render 备用出口成功则直接复用，避免撞已知失败出口）
+        let proxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
+        if (window.__brBestProxy) {
+            const alt = window.__brBestProxy(url);
+            if (alt) proxyBase = alt;
+        }
+        return proxyBase + encodeURIComponent(url);
     }
 
     async function detectProxy() {
@@ -4191,8 +4197,14 @@ function _renderRecommendPage(container) {
             var token = '';
             try { token = localStorage.getItem('brUserToken') || ''; } catch(e) {}
             var headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+            // 匿名个性化：附带设备 UUID（登录用户服务端以 user_id 优先，忽略 device_id）
+            var recQuery = 'limit=' + aiLimit;
+            try {
+                var recDev = (typeof window.getDeviceId === 'function') ? window.getDeviceId() : '';
+                if (recDev) recQuery += '&device_id=' + encodeURIComponent(recDev);
+            } catch(e) {}
 
-            fetch(apiBase + '/ai/recommendations?limit=' + aiLimit, { headers: headers })
+            fetch(apiBase + '/ai/recommendations?' + recQuery, { headers: headers })
             .then(function(r) {
                 if (!r.ok) { throw new Error('HTTP ' + r.status); }
                 return r.json();
@@ -6617,6 +6629,15 @@ function _renderRecommendPage(container) {
             }
         })();
 
+        // ======== 5.6 实时字幕开关 ========
+        (function() {
+            var ccInfo = document.getElementById('mineCaptionsInfo');
+            if (!ccInfo) return;
+            if (window.captions && typeof window.captions.renderMineCard === 'function') {
+                window.captions.renderMineCard();
+            }
+        })();
+
         // 兜底：确保系统自动播放开关函数始终可用（settings.js 为隐藏入口面板）
         if (typeof window.isAutoPlayEnabled !== 'function') {
             window.isAutoPlayEnabled = function() {
@@ -6636,6 +6657,76 @@ function _renderRecommendPage(container) {
             var checking = false;
             var _apkUrl = '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || '4.4.17');
 
+            // —— 网页访客分支（无 Capacitor 原生容器 = 普通浏览器访问网站）——
+            // 网页用户没有"已安装 App"概念，这张「版本更新」卡对它们语义应为
+            // 「下载安卓 App 安装包」：整行点击直接下载最新 APK，不走 App 内的
+            // 检查/热更流程；APK（含 Capacitor）内保持原有逻辑完全不变。
+            var _isWebGuest = !(window.Capacitor && window.RadioPlayer);
+            var _guestBusy = false;
+            var _isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+
+            // 网页端下载地址：优先线上 app-version.json 的 apkUrl（确保最新正式包）
+            function _guestMetaUrl(_m) {
+                var _url = (_m && _m.apkUrl) || _apkUrl;
+                return 'https://breezeradio.com.cn' + _url;
+            }
+            // 拉取线上元信息并缓存（成功后 window._appUpdate 供后续直接复用）
+            function _guestFetchMeta() {
+                if (window._appUpdate && window._appUpdate.apkUrl) {
+                    return Promise.resolve(window._appUpdate);
+                }
+                return fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .catch(function() { return null; })
+                    .then(function(_d) {
+                        if (_d && _d.apkUrl) window._appUpdate = _d;
+                        return _d;
+                    });
+            }
+            // 触发系统下载：隐藏 <a download> 同源下载，页面不跳转、不弹窗拦截
+            function _guestStartDl(_d) {
+                var _a = document.createElement('a');
+                _a.href = _guestMetaUrl(_d);
+                _a.setAttribute('download', '');
+                _a.style.display = 'none';
+                document.body.appendChild(_a);
+                _a.click();
+                document.body.removeChild(_a);
+            }
+            // 网页端本卡渲染：主标题 + 副文案均改为下载引导（已知版本时带「最新 vX」）
+            var _mainEl = document.getElementById('mineUpdateMain');
+            function _renderWebGuestView() {
+                if (_mainEl) {
+                    _mainEl.textContent = (_t('aboutDownloadApk') || '📲 下载安卓 App');
+                    _mainEl.style.color = '#22c55e';
+                }
+                if (!descEl) return;
+                var _vn = (window._appUpdate && window._appUpdate.versionName) ? window._appUpdate.versionName : '';
+                if (_vn) {
+                    descEl.textContent = (_t('mineUpdateApkDlNew') || '📲 下载安卓安装包（最新 v{0}）').replace('{0}', _vn);
+                } else {
+                    descEl.textContent = (_t('mineUpdateApkDl') || '📲 点击下载安卓 App 安装包');
+                }
+                descEl.style.opacity = '';
+                if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
+            }
+            // 网页端点击：拉取最新版本 → 直接下载 APK
+            function _webGuestDownload() {
+                if (_guestBusy) return;
+                if (_isIOS) {
+                    if (window.showToast) window.showToast(_t('mineUpdateApkIos') || '该 App 仅支持安卓手机，请用安卓手机打开本页下载', 2500);
+                    return;
+                }
+                _guestBusy = true;
+                if (statusEl) { statusEl.textContent = (_t('mineUpdateApkWait') || '正在获取最新版本...'); statusEl.style.color = '#60a5fa'; }
+                _guestFetchMeta().then(function(_d) {
+                    _guestBusy = false;
+                    _renderWebGuestView();
+                    if (window.showToast) window.showToast((_t('mineUpdateApkStart') || '已开始下载，请留意浏览器下载提示'), 2200);
+                    _guestStartDl(_d);
+                });
+            }
+
             // 幂等标记是否已"陈旧"：距上次发起热更超 3 分钟仍未见结果（下载中 done/error 均会
             // 很快回调），视为下载已失败/进程已结束，允许点击重试；无时间戳的老标记也视为陈旧。
             function _markStale() {
@@ -6644,6 +6735,16 @@ function _renderRecommendPage(container) {
                     if (!ts) return true;
                     return (Date.now() - ts) > 180000;
                 } catch (e) { return true; }
+            }
+            // 热更是否已下载完成、仅差重启：done 回调记录完成时间戳（5 分钟内且晚于发起时间戳），
+            // 用于切页/再点卡时把"下载完成待重启"与"仍在下载中"区分开，避免误导文案。
+            function _hotDonePending(_code) {
+                try {
+                    if (!(window._brHotTriggered && window._brHotTriggered(_code))) return false;
+                    var _doneTs = parseInt(localStorage.getItem('_autoHotDoneTs') || '0', 10) || 0;
+                    var _startTs = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                    return !!_doneTs && _doneTs >= _startTs && (Date.now() - _doneTs) < 300000;
+                } catch (e) { return false; }
             }
 
             function _getFullApkUrl() {
@@ -6685,8 +6786,108 @@ function _renderRecommendPage(container) {
                 window.open(_getFullApkUrl(), '_system');
             }
 
-            // 切页回来后恢复更新状态（并补一次自动热更）
-            if (window._appUpdate && statusEl) {
+            // ===== 卡内"更新方式选择"按钮（App 内检测到新版 APK 时渲染） =====
+            function _hideChoices() {
+                var _c = document.getElementById('mineUpdateChoices');
+                if (_c) { _c.style.display = 'none'; _c.innerHTML = ''; }
+            }
+            // 组装单个选项行并绑定点击（不传播到整行 onclick，避免重复触发）
+            function _mkChoice(_emoji, _title, _desc, _color, _fn) {
+                var _r = document.createElement('div');
+                _r.style.cssText = 'display:flex;align-items:center;gap:10px;padding:9px 12px;margin-top:8px;'
+                    + 'border-radius:10px;cursor:pointer;border:1px solid ' + _color + '55;background:' + _color + '14;';
+                var _e = document.createElement('span');
+                _e.textContent = _emoji;
+                _e.style.fontSize = '16px';
+                var _m = document.createElement('div');
+                _m.style.cssText = 'flex:1;min-width:0;';
+                var _t = document.createElement('div');
+                _t.textContent = _title;
+                _t.style.cssText = 'font-size:13px;font-weight:600;color:' + _color + ';line-height:1.3;';
+                var _d = document.createElement('div');
+                _d.textContent = _desc;
+                _d.style.cssText = 'font-size:11px;color:var(--gray-500);margin-top:2px;line-height:1.35;';
+                _m.appendChild(_t);
+                _m.appendChild(_d);
+                var _ar = document.createElement('span');
+                _ar.textContent = '\u203A';
+                _ar.style.cssText = 'color:' + _color + ';font-size:18px;flex-shrink:0;font-weight:700;';
+                _r.appendChild(_e);
+                _r.appendChild(_m);
+                _r.appendChild(_ar);
+                _r.onclick = function(ev) {
+                    if (ev && ev.stopPropagation) ev.stopPropagation();
+                    if (_fn) _fn();
+                };
+                return _r;
+            }
+            // 用户点选"热更新"：清残留标记 → 发下载；若已下载中或热更不可用则引导 APK
+            function _pickHot(_data) {
+                var _code = parseInt(_data.versionCode, 10) || 0;
+                if (window._brHotTriggered && window._brHotTriggered(_code) && !_markStale()) {
+                    if (descEl) descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                    _hideChoices(); // 下载已在进行中（如设置面板刚触发过）→ 收起选择按钮，进度条接管
+                    return;
+                }
+                if (window._brClearHotMark) window._brClearHotMark();
+                if (_startHotFlow(_data)) {
+                    if (window._brMarkHot) window._brMarkHot(_code);
+                    _hideChoices(); // 下载中隐藏选项，进度条接管
+                } else {
+                    _hideChoices();
+                    _doApkChoose(_data);
+                }
+            }
+            // 用户点选"下载新 APK"：隐藏选项 → 系统浏览器下载完整安装包
+            function _doApkChoose(_data) {
+                _hideChoices();
+                if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
+                if (descEl) descEl.textContent = (_t('mineUpdateDownloading') || '正在下载 v{0}...').replace('{0}', _data.versionName);
+                _openApk();
+            }
+            /**
+             * 卡内渲染更新方式选择：
+             * - 服务器确有新版 APK（needApk）→ 必显示「下载新 APK」；
+             *   若本地 JS 同时可热更（needHot）→ 追加「热更新」第二选项，用户按需选择
+             * - 仅 JS 热更（needHot 且无新版 APK）→ 不渲染（沿用自动热更，不打扰用户）
+             */
+            function _renderChoices(_data, _updInfo) {
+                if (_isWebGuest) return; // 网页端整卡即下载 APK，不出选项
+                var _c = document.getElementById('mineUpdateChoices');
+                if (!_c || !_data) return;
+                if (!_updInfo) {
+                    _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_data) : null;
+                }
+                var _ver = _data.versionName || '';
+                var _needApk = !!(_updInfo && _updInfo.needApk);
+                // 热更作为第二选项：仅当同时需要装新版 APK、且本地 JS 落后可热更时才出现
+                var _needHot = _needApk && !!(_updInfo && _updInfo.needHot) && _bridgeOk() && !!_data.zipUrl;
+                _c.innerHTML = '';
+                if (_needApk) {
+                    _c.appendChild(_mkChoice('\uD83D\uDCF2',
+                        (_t('mineUpdateOptionApk') || '下载新 APK') + (_ver ? ' v' + _ver : ''),
+                        _t('mineUpdateOptionApkDesc') || '完整安装包（含原生更新），下载后安装',
+                        '#22c55e',
+                        function() { _doApkChoose(_data); }));
+                }
+                if (_needHot) {
+                    _c.appendChild(_mkChoice('\uD83D\uDD25',
+                        (_t('mineUpdateOptionHot') || '热更新（免安装）') + (_ver ? ' v' + _ver : ''),
+                        _t('mineUpdateOptionHotDesc') || '下载新版前端资源，完成后自动重启生效',
+                        '#f59e0b',
+                        function() { _pickHot(_data); }));
+                }
+                _c.style.display = (_needApk || _needHot) ? 'block' : 'none';
+            }
+
+            // 网页访客：本卡从启动起即呈现「下载安卓 App」引导（静默预取最新版本号）
+            if (_isWebGuest) {
+                _renderWebGuestView();
+                _guestFetchMeta().then(function(_d) {
+                    if (_d) _renderWebGuestView();
+                });
+            } else if (window._appUpdate && statusEl) {
+                // 切页回来后恢复更新状态（并补一次自动热更）
                 statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate.versionName);
                 statusEl.style.color = '#22c55e';
                 var _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(window._appUpdate) : null;
@@ -6694,14 +6895,27 @@ function _renderRecommendPage(container) {
                 var _needHot = !!(_updInfo && _updInfo.needHot);
                 if (descEl) {
                     if (_needApk) {
-                        descEl.textContent = (_t('settingsApkNewReady') || '📲 新版 v{0}（含原生更新），点此下载').replace('{0}', window._appUpdate.versionName);
+                        // 用户此前已选热更且仍在下载中 → 保持进度提示，不重复渲染选项
+                        var _hotBusy = !!(window._brHotTriggered && window._brHotTriggered(window._appUpdate.versionCode)) && !_markStale();
+                        if (_hotBusy) {
+                            // 若 done 已回调（完成待重启）→ 显示完成文案，避免误导为"下载中"
+                            var _doneCode = parseInt(window._appUpdate.versionCode, 10) || 0;
+                            descEl.textContent = _hotDonePending(_doneCode)
+                                ? (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效')
+                                : (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                            _hideChoices();
+                        } else {
+                            // 服务器确有新版 APK → 卡内给出「下载新 APK / 热更新」选择
+                            descEl.textContent = (_t('mineUpdateNeedChoose') || '发现新版 v{0}，请选择更新方式').replace('{0}', window._appUpdate.versionName);
+                            _renderChoices(window._appUpdate, _updInfo);
+                        }
                     } else if (_needHot) {
                         descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
                     } else {
                         descEl.textContent = (_t('mineInstallClick') || '点击检查新版本');
                     }
                 }
-                // 仅 JS 热更 → 自动下载（切页回来可补触发；幂等防重复）
+                // 仅 JS 热更（无新版 APK）→ 自动下载（切页回来可补触发；幂等防重复）
                 if (_needHot && !_needApk && window._brAutoHotUpdate) {
                     window._brAutoHotUpdate();
                 }
@@ -6712,26 +6926,43 @@ function _renderRecommendPage(container) {
                 var _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_data) : null;
                 if (!_updInfo) {
                     checking = false;
+                    _hideChoices();
                     if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                     if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
                     return;
                 }
                 if (_updInfo.needApk) {
-                    // 检测到 APK 更新：不自动热更，等待用户点击下载新版 APK
+                    // 服务器确有新版 APK：不再自动打开下载，改为在卡内渲染
+                    // 「下载新 APK / 热更新」选项由用户按需选择（热更可用时才显示第二项）
                     checking = false;
                     if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
-                    if (descEl) descEl.textContent = (_t('mineInstallNewVer') || '📲 安装新版本 v{0}').replace('{0}', _data.versionName);
-                    _openApk();
+                    // 用户此前已选热更且仍在下载中 → 保持进度提示，不重复渲染选项
+                    var _hotBusy = !!(window._brHotTriggered && window._brHotTriggered(_data.versionCode)) && !_markStale();
+                    if (_hotBusy) {
+                        // 若 done 已回调（完成待重启）→ 显示完成文案，避免误导为"下载中"
+                        if (descEl) descEl.textContent = _hotDonePending(parseInt(_data.versionCode, 10) || 0)
+                            ? (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效')
+                            : (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                        _hideChoices();
+                        return;
+                    }
+                    if (descEl) descEl.textContent = (_t('mineUpdateNeedChoose') || '发现新版 v{0}，请选择更新方式').replace('{0}', _data.versionName);
+                    _renderChoices(_data, _updInfo);
                     return;
                 }
                 if (_updInfo.needHot) {
+                    // 纯 JS 热更（无新版 APK）：沿用自动热更，隐藏可能残留的选项按钮
+                    _hideChoices();
                     // 已自动触发过：90s 内视为下载中 → 提示等待；超时无果视为失败残留标记 → 清标重试
                     // （此前失败残留标记会令此处永远提示"下载中"，点击无反应 = 更新死锁）
                     var _wasTriggered = !!(window._brHotTriggered && window._brHotTriggered(_data.versionCode));
                     if (_wasTriggered && !_markStale()) {
                         checking = false;
                         if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
-                        if (descEl) descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                        // 若 done 已回调（完成待重启）→ 显示完成文案，避免误导为"下载中"
+                        if (descEl) descEl.textContent = _hotDonePending(parseInt(_data.versionCode, 10) || 0)
+                            ? (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效')
+                            : (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
                         return;
                     }
                     if (_wasTriggered) {
@@ -6750,11 +6981,14 @@ function _renderRecommendPage(container) {
                 }
                 // 无可用更新
                 checking = false;
+                _hideChoices();
                 if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                 if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
             }
 
             row.onclick = function() {
+                // 网页访客：整行 = 下载安卓 App（不走 App 内检查/热更流程）
+                if (_isWebGuest) { _webGuestDownload(); return; }
                 if (checking) return;
                 // 已有更新信息 → 直接分流处理（无需重新拉取）
                 if (window._appUpdate) { _applyUpdate(window._appUpdate); return; }
@@ -6766,6 +7000,7 @@ function _renderRecommendPage(container) {
                     window.checkForAppUpdate().then(function(result) {
                         if (result.error) {
                             checking = false;
+                            _hideChoices();
                             if (descEl) descEl.style.opacity = '';
                             if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                             return;
@@ -6776,15 +7011,18 @@ function _renderRecommendPage(container) {
                             return;
                         }
                         checking = false;
+                        _hideChoices();
                         if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                         if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
                     }).catch(function() {
                         checking = false;
+                        _hideChoices();
                         if (descEl) descEl.style.opacity = '';
                         if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                     });
                 } else {
                     checking = false;
+                    _hideChoices();
                     if (descEl) descEl.style.opacity = '';
                     if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
                 }
@@ -6832,9 +7070,11 @@ function _renderRecommendPage(container) {
                 } else if (state === 'done') {
                     var _done = (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效');
                     if (window._brHotRetryReset) window._brHotRetryReset(); // 成功即重置自动补发计数
+                    try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
                     if (descEl) descEl.textContent = _done;
                     if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
                     _setMineHotBar(100, false);
+                    _hideChoices(); // 下载完成重启即生效，不再需要选择按钮
                     _syncSettingsDl(_done);
                     var _chip = document.getElementById('settingsCheckUpdateStatus');
                     if (_chip) { _chip.textContent = _done; _chip.style.color = '#22c55e'; }
@@ -6853,6 +7093,8 @@ function _renderRecommendPage(container) {
                     if (_cd) _cd.style.opacity = '';
                     // 60s 后自动补发一次（弱网自愈；有计数上限，超过后交回用户手动重试）
                     if (window._brScheduleHotRetry) window._brScheduleHotRetry();
+                    // 若服务器同时提供新版 APK，失败后恢复选项供用户改选「下载新 APK」
+                    if (window._appUpdate && !_isWebGuest) _renderChoices(window._appUpdate);
                 }
             };
         })();

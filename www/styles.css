@@ -462,14 +462,17 @@
             white-space: nowrap;
         }
 
-        .station-item .station-codec {
-            font-size: 11px;
-            color: var(--gray-600);
-            padding: 1px 4px;
-            border-radius: 3px;
-            background: var(--gray-100);
-            white-space: nowrap;
+        /* ===== 音质徽章（HQ / LOSSLESS，quality-tiers 归一化） ===== */
+        .qb {
+            display: inline-flex; align-items: center; height: 17px; padding: 0 7px;
+            border-radius: 9999px; font-size: 10px; font-weight: 700;
+            letter-spacing: .5px; line-height: 1; flex: 0 0 auto;
+            white-space: nowrap; vertical-align: middle;
         }
+        .qb.qb-hq { color: #1c5ea6; background: #e7f1fb; border: 1px solid #c2d7ee; }
+        .qb.qb-lossless { color: #fff; background: #1e3f8f; border: 1px solid #1e3f8f; }
+        .spp-now-qb { display: flex; justify-content: center; margin: 2px 0 0; min-height: 0; }
+        .spp-now-qb .qb { height: 18px; }
 
         .station-item .station-status {
             font-size: 11px;
@@ -1595,6 +1598,17 @@
             margin-top: 2px;
             line-height: 1.4;
         }
+        /* 下载安卓 App 高亮入口：让未装 App 的用户一眼可找到安装包下载 */
+        .settings-item.settings-item-apk {
+            background: linear-gradient(135deg, rgba(34,197,94,0.16), rgba(34,197,94,0.03));
+            border: 1px solid rgba(34,197,94,0.38);
+            border-radius: 12px;
+            padding: 12px;
+            margin: 2px 0 6px;
+        }
+        .settings-item.settings-item-apk .settings-item-label {
+            font-weight: 700;
+        }
         .settings-item-right {
             display: flex;
             flex-direction: column;
@@ -2328,10 +2342,8 @@
                 color: #7ab8f5;
                 background: rgba(75,127,179,0.2);
             }
-            .station-item .station-codec {
-                color: var(--gray-600);
-                background: var(--gray-300);
-            }
+            .qb.qb-hq { color: #8ec4ff; background: rgba(123, 179, 227, 0.16); border-color: rgba(123, 179, 227, 0.55); }
+            .qb.qb-lossless { color: #fff; background: #274bd4; border-color: rgba(120, 160, 255, 0.55); }
             .station-item .station-delay {
                 color: var(--gray-800);
                 }
@@ -2597,6 +2609,34 @@
             font-weight: 400;
             color: #999;
         }
+
+        /* ===== 实时字幕（Live Captions） ===== */
+        .spp-captions {
+            margin: 8px 0 0;
+            padding: 10px 14px 12px;
+            background: rgba(147,51,234,0.06);
+            border-radius: 12px;
+            border: 0.5px solid rgba(147,51,234,0.16);
+            transition: background 0.3s ease, border-color 0.3s ease;
+        }
+        .spp-captions.hidden { display: none; }
+        .spp-captions .spp-now-label { color: #9333ea; }
+        .spp-captions .spp-now-icon { animation: sppCapPulse 2.4s ease-in-out infinite; }
+        .spp-captions-text {
+            font-size: 15px;
+            font-weight: 600;
+            color: #1a1a1a;
+            line-height: 1.5;
+            word-break: break-word;
+            white-space: pre-wrap;
+            min-height: 20px;
+        }
+        .spp-captions-idle .spp-captions-text {
+            font-size: 13px;
+            font-weight: 400;
+            color: #999;
+        }
+        @keyframes sppCapPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
         /* ===== Upcoming（接下来1小时） ===== */
         .spp-upcoming {
@@ -2945,6 +2985,9 @@
             .spp-now-empty .spp-now-text { color: #666; }
             .spp-now-meta { color: #888; }
             .spp-now-playing { background: rgba(34,197,94,0.08); border-color: rgba(34,197,94,0.2); }
+            .spp-captions { background: rgba(168,85,247,0.1); border-color: rgba(168,85,247,0.24); }
+            .spp-captions-text { color: #e5e5e5; }
+            .spp-captions-idle .spp-captions-text { color: #9aa0a6; }
             .spp-upcoming { background: rgba(59,130,246,0.08); border-color: rgba(59,130,246,0.15); }
             .spp-upcoming-title { color: #e5e5e5; }
             .spp-progress-bar { background: rgba(255,255,255,0.1); }

@@ -42,6 +42,11 @@ AI_PROVIDER_CONFIGS = [
     ("GLM",    "BR_AI_GLM_API_KEY",       "https://open.bigmodel.cn/api/paas/v4", "BR_AI_GLM_MODEL",       "glm-4.7-flash"),
 ]
 
+# 健康检查中跳过的 AI Provider（模型已下线/长期不可用，避免每小时误报）。
+# NVIDIA deepseek-ai/deepseek-v4-flash 当前返回 HTTP 410 Gone → 暂停检测；
+# 模型恢复可用时，从集合中移除该项即可。
+AI_PROVIDER_DISABLED = {"NVIDIA"}
+
 CHECK_TIMEOUT = 10
 
 # ============ 工具函数 ============
@@ -346,8 +351,10 @@ def check_ai():
     results = []
     any_ok = False
 
-    # 检测 named providers
+    # 检测 named providers（AI_PROVIDER_DISABLED 中的 Provider 跳过检测）
     for name, key_var, default_url, model_var, default_model in AI_PROVIDER_CONFIGS:
+        if name in AI_PROVIDER_DISABLED:
+            continue
         api_key = os.getenv(key_var, "")
         if not api_key:
             continue

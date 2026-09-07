@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS user_page_views (
 
 CREATE INDEX IF NOT EXISTS idx_upv_created_at ON user_page_views (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_upv_user_id ON user_page_views (user_id) WHERE user_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_upv_page_url ON user_page_views (page_url(100));
+CREATE INDEX IF NOT EXISTS idx_upv_page_url ON user_page_views (page_url);
 
 COMMENT ON TABLE user_page_views IS '用户页面访问记录';
 

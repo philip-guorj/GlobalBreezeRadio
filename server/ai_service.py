@@ -944,7 +944,7 @@ class AiService:
         prompt = f"""你是一个电台推荐助手。
 
 用户常听的电台标签: {tags_str}
-用户正在播放的电台: {user_likes or "未知"}
+用户偏好上下文（语言/最近收听/常听等）: {user_likes or "未知"}
 
 候选电台（JSON）：
 {stations_json}
