@@ -78,6 +78,18 @@ afterEvaluate {
     tasks.findByName('assembleRelease')?.finalizedBy copyApkToReleases
 }
 
+// ===== APK 排除 on-device AI 离线推理大资产（与热更 zip 排除规则保持一致）=====
+// www/js/vendor_v2 内 ort-wasm*.wasm / transformers.min.js 合计约 30MB，不随 APK 内置下发，
+// 否则 APK 从 ~4.5MB 膨胀到 12MB+。cap sync 每次会把 www/ 全量拷入 src/main/assets/public，
+// 因此在 assets 打包(merge*Assets)执行前删除相关目录，源文件仍保留在 www/ 供源站/开发使用。
+tasks.configureEach { task ->
+    if (task.name == 'mergeReleaseAssets' || task.name == 'mergeDebugAssets') {
+        task.doFirst {
+            delete file("$projectDir/src/main/assets/public/js/vendor_v2")
+        }
+    }
+}
+
 configurations.all {
     exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
     exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'

@@ -72,6 +72,34 @@ def _file_md5(path):
     return h.hexdigest()
 
 
+# 热更包排除：on-device AI/离线推理大资源（ort-wasm / transformers 等）不随前端热更下发，
+# 否则热更包会膨胀到比 APK 还大（9MB+）。此类资源也不随 APK 内置（build.gradle 已排除），
+# 如需分发应走独立大资源包渠道。
+ZIP_SKIP_DIRS = {"vendor_v2", "learn"}
+
+# 排除的临时/开发文件（防止误打包）
+ZIP_SKIP_EXTS = {".bak", ".py", ".xlsx", ".txt", ".md", ".log"}
+ZIP_SKIP_NAMES = {
+    "cn_stations_check.txt",  # 临时检查结果
+    "verify_syntax.py",        # 临时验证脚本
+}
+
+
+def _zip_excluded(rel, filename):
+    r = rel.replace("\\", "/")
+    parts = r.split("/")
+    if any(p in ZIP_SKIP_DIRS for p in parts):
+        return True
+    if r.endswith(".wasm"):
+        return True
+    _, ext = os.path.splitext(filename)
+    if ext.lower() in ZIP_SKIP_EXTS:
+        return True
+    if filename in ZIP_SKIP_NAMES:
+        return True
+    return False
+
+
 def _sftp_put_verify(sftp, local, remote):
     """上传并校验远程文件大小与本地一致（sftp.put 可能静默缺字节）。"""
     sftp.put(local, remote)
@@ -87,13 +115,13 @@ def _build_zip(vc):
     zip_path = os.path.join(RELEASES_DIR, zip_name)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for root, dirs, files in os.walk(WWW_DIR):
-            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ZIP_SKIP_DIRS]
             for f in files:
                 if f.startswith("."):
                     continue
                 full = os.path.join(root, f)
                 rel = os.path.relpath(full, WWW_DIR)
-                if rel == "app-version.json":
+                if rel == "app-version.json" or _zip_excluded(rel, f):
                     continue
                 zf.write(full, rel)
     size = os.path.getsize(zip_path)

@@ -182,6 +182,16 @@ public class RadioService extends Service {
     private String fallbackRenderUrl = null;     // Render 代理 URL
     private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=直连, 2=Render）
 
+    // ====== Native stall 看门狗（缓冲假死自动降级，不必等 ExoPlayer 读超时 30-45s） ======
+    // 假死流（代理/源站"连接在但无数据"）会让 ExoPlayer 无限 BUFFERING 而无错误回调；
+    // 看门狗在缓冲停滞超过阈值后主动推进容灾链，把"无声假死"收敛到秒级自动恢复。
+    private static final long STALL_WATCHDOG_STARTUP_MS = 20_000;  // 起播缓冲（含代理 8s 降级窗口）
+    private static final long STALL_WATCHDOG_RESUME_MS = 12_000;   // 播放中二次缓冲（高于各档重缓冲 5-10s）
+    private Handler stallWatchdogHandler;
+    private Runnable stallWatchdogRunnable;
+    // 本次播放代数是否曾进入 READY（区分起播缓冲 vs 播放中重缓冲，取不同阈值）
+    private volatile boolean playbackEverReady = false;
+
     // 图标旋转
     private Handler iconRotationHandler;
     private Runnable iconRotationRunnable;
@@ -691,6 +701,9 @@ public class RadioService extends Service {
         }
         this.playbackRetryCount = 0;
 
+        // 每次新播放重置 stall 看门狗（reuse 与重建两条路径共用）
+        resetStallWatchdog();
+
         // 2. 档位对比与播放器复用/重建判断
         // 档位相同 → 继续走 reusePlayer() 复用（保留 1-3s 快切优势）
         // 档位变化（如从高速网络切到弱网电台）→ 强制走重建路径，按新档位构建 LoadControl
@@ -730,6 +743,9 @@ public class RadioService extends Service {
         // 递增代数计数器，废弃旧的重试回调
         playbackGeneration++;
         final int currentGen = playbackGeneration;
+
+        // 新 URL 起播 → 重置 stall 看门狗（重新计时，起播窗口重新计算）
+        resetStallWatchdog();
 
         String urlDisplay = (finalUrl != null ? finalUrl.substring(0, Math.min(finalUrl.length(), 150)) : "null");
         Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/2] URL=" + urlDisplay + " 档位=" + bufferLevel);
@@ -902,10 +918,8 @@ public class RadioService extends Service {
                                 logToFile("🔄 降级到容灾URL[" + fallbackUrlIndex + "]: " + (nextUrl != null ? nextUrl.substring(0, Math.min(nextUrl.length(), 120)) : "null"));
                                 startPlayback(nextUrl, bufferLevel);
                             } else {
-                                Log.e(TAG, "❌ 所有播放尝试均失败，无可用容灾URL");
-                                logToFile("❌ 所有播放尝试均失败，无可用容灾URL");
-                                stopIconRotation();
-                                updateNotificationAndSession(false);
+                                // 全链路失败 → 转停止态 + 通知 JS（避免页面停留在"假播放中"）
+                                handleAllFallbacksFailed();
                             }
                         }
                     });
@@ -913,10 +927,19 @@ public class RadioService extends Service {
 
                 @Override
                 public void onPlaybackStateChanged(int playbackState) {
-                    // 缓冲结束但仍未播放（出错或暂停）→ 停止旋转
-                    if (playbackState == Player.STATE_READY && !player.isPlaying()) {
-                        stopIconRotation();
-                        updateNotificationAndSession(false);
+                    if (playbackState == Player.STATE_READY) {
+                        playbackEverReady = true;
+                        cancelStallWatchdog();
+                        // 缓冲结束但仍未播放（出错或暂停）→ 停止旋转
+                        if (!player.isPlaying()) {
+                            stopIconRotation();
+                            updateNotificationAndSession(false);
+                        }
+                    } else if (playbackState == Player.STATE_BUFFERING) {
+                        // 进入缓冲 → 启动看门狗：停滞超时则主动降级
+                        scheduleStallWatchdog();
+                    } else {
+                        cancelStallWatchdog();
                     }
                 }
             });
@@ -992,8 +1015,13 @@ public class RadioService extends Service {
         fallbackUrlIndex++;
         Log.d(TAG, "🔍 尝试容灾降级，当前索引: " + fallbackUrlIndex);
 
-        if (fallbackUrlIndex == 1 && fallbackOriginalUrl != null) {
-            return fallbackOriginalUrl;
+        if (fallbackUrlIndex == 1) {
+            // 源站直连仅对国内可直连域有效；国外台 native 直连基本不可达
+            // （被墙/连接超时），跳过直连级直接进 Render，避免白等一轮失败。
+            if (fallbackOriginalUrl != null && isDomesticStreamUrl(fallbackOriginalUrl)) {
+                return fallbackOriginalUrl;
+            }
+            fallbackUrlIndex = 2;
         }
         if (fallbackUrlIndex == 2 && fallbackRenderUrl != null) {
             return fallbackRenderUrl;
@@ -1017,6 +1045,100 @@ public class RadioService extends Service {
                 try { wv.evaluateJavascript(js, null); } catch (Exception ignored) {}
             }
         });
+    }
+
+    // ====== Native stall 看门狗实现 ======
+
+    /** 进入缓冲时启动看门狗：停滞超时后推进容灾链，避免无限 BUFFERING 假死 */
+    private void scheduleStallWatchdog() {
+        cancelStallWatchdog();
+        if (player == null) return;
+        if (stallWatchdogHandler == null) {
+            stallWatchdogHandler = new Handler(Looper.getMainLooper());
+        }
+        final long timeout = playbackEverReady ? STALL_WATCHDOG_RESUME_MS : STALL_WATCHDOG_STARTUP_MS;
+        final int gen = playbackGeneration;
+        stallWatchdogRunnable = new Runnable() {
+            @Override
+            public void run() {
+                // 播放代数已变（用户切台/已降级）或已离开缓冲态 → 废弃本次触发
+                if (player == null || playbackGeneration != gen) return;
+                try {
+                    if (player.getPlaybackState() != Player.STATE_BUFFERING) return;
+                } catch (Exception e) { return; }
+                Log.w(TAG, "⏱️ 看门狗: 缓冲停滞 >" + timeout + "ms，主动降级/重试 (fallbackIdx=" + fallbackUrlIndex + ")");
+                logToFile("⏱️ 看门狗: 缓冲停滞 >" + timeout + "ms，主动降级/重试 (fallbackIdx=" + fallbackUrlIndex + ")");
+                playbackRetryCount = 0; // 每个 URL 独立重试预算
+                String nextUrl = getNextFallbackUrl();
+                if (nextUrl != null) {
+                    String disp = nextUrl.substring(0, Math.min(nextUrl.length(), 120));
+                    Log.w(TAG, "🔄 看门狗容灾降级: " + disp);
+                    logToFile("🔄 看门狗容灾降级[" + fallbackUrlIndex + "]: " + disp);
+                    startPlayback(nextUrl, currentBufferLevel);
+                } else {
+                    handleAllFallbacksFailed();
+                }
+            }
+        };
+        stallWatchdogHandler.postDelayed(stallWatchdogRunnable, timeout);
+    }
+
+    /** 取消看门狗计时（READY/停止/销毁时调用） */
+    private void cancelStallWatchdog() {
+        if (stallWatchdogRunnable != null) {
+            if (stallWatchdogHandler != null) {
+                stallWatchdogHandler.removeCallbacks(stallWatchdogRunnable);
+            }
+            stallWatchdogRunnable = null;
+        }
+    }
+
+    /** 完全重置看门狗（切台/新播放时调用） */
+    private void resetStallWatchdog() {
+        cancelStallWatchdog();
+        if (stallWatchdogHandler != null) {
+            stallWatchdogHandler.removeCallbacksAndMessages(null);
+        }
+        playbackEverReady = false;
+    }
+
+    /** 全链路容灾均失败：转停止态 + 通知 JS（页面不再停留在"假播放中"） */
+    private void handleAllFallbacksFailed() {
+        Log.e(TAG, "❌ 所有播放尝试均失败，无可用容灾URL");
+        logToFile("❌ 所有播放尝试均失败，无可用容灾URL");
+        cancelStallWatchdog();
+        stopIconRotation();
+        updateNotificationAndSession(false);
+        notifyJsPlaybackState(false);
+        notifyJsPlaybackFailed();
+    }
+
+    /** 通知 JS 全链路播放失败（JS 侧做最后一次 Render 出口自动重试 / UI 反馈）。 */
+    private void notifyJsPlaybackFailed() {
+        final String js = "javascript:(function(){try{var f=window._onNativePlaybackFailed;" +
+                "if(typeof f==='function'){f();}}catch(e){}})();";
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            android.webkit.WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
+            if (wv != null) {
+                try { wv.evaluateJavascript(js, null); } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    /** 国内可直连域名判定（与 AudioInterface.needProxy 白名单同步）：
+     *  native 源站直连仅对这些域名有意义；其余（国外）一律跳过直连容灾级。 */
+    private boolean isDomesticStreamUrl(String url) {
+        if (url == null) return false;
+        return url.contains("neusoft.com")
+                || url.contains("radio.cn")
+                || url.contains("cri.cn")
+                || url.contains("rthk.hk")
+                || url.contains("ifeng.com")
+                || url.contains("breezeradio.com.cn")
+                || url.contains("qtfm.cn")
+                || url.contains("goldfm.cn")
+                || url.contains("cnr.cn")
+                || url.contains("ximalaya.com");
     }
 
     public void pause() {
@@ -1049,6 +1171,8 @@ public class RadioService extends Service {
      * 用于切台场景：保留 foreground 状态避免 Android 12+ IllegalStateException。
      */
     private void stopPlayer() {
+        // 停止时清掉 stall 看门狗，避免残留计时器在停播/销毁后误触发
+        resetStallWatchdog();
         stopIconRotation();
         currentRotatedIcon = null;
 

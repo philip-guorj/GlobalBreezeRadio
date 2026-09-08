@@ -2,13 +2,11 @@
  * 电台音质归一化分级（前端镜像）
  * ============================================================
  * 口径与 server/station_quality.py 完全一致，阈值常量相同。
- * 服务端权威实现见 quality_tier()；前端任何接口/内置数据
- * 未带 quality_tier 时用本函数现算（station 需含 codec/bitrate）。
+ * 用途：station-manager._buildTimeSegmentBar 用 qualityTier 判定
+ * 是否为 HQ / LOSSLESS，从而给时间条（tz-bar）非高亮段染色。
  *
- * 档位：
- *   lossless → 徽章 LOSSLESS
- *   hq       → 徽章 HQ
- *   standard / low / unknown → 不显示徽章
+ * 档位：lossless / hq / standard / low / unknown
+ *   仅 lossless、hq 参与特殊染色；其余档保持时间条默认色。
  */
 (function() {
     'use strict';
@@ -55,7 +53,7 @@
         if (hasVideoHint(codec)) return 'unknown';
         var bitrate = (typeof st.bitrate === 'number') ? st.bitrate : parseInt(st.bitrate, 10);
         if (isNaN(bitrate)) bitrate = null;
-        // 低码语音/弱网流：< 64kbps 一律 low（即使编码是 AAC 也不标 HQ）
+        // 低码语音/弱网流：< 64kbps 一律 low（即使编码是 AAC 也不判 HQ）
         if (bitrate !== null && bitrate > 0 && bitrate < 64) return 'low';
         if (bitrate !== null && bitrate >= BITRATE_LOSSLESS) return 'lossless';
         var canon = audioCodec(codec);
@@ -67,50 +65,23 @@
         return 'unknown';
     }
 
-    /** 档位 → 徽章文本（仅 lossless/hq 有，其余为空字符串） */
-    function qualityBadgeLabel(tier) {
-        if (tier === 'lossless') return 'LOSSLESS';
-        if (tier === 'hq') return 'HQ';
-        return '';
-    }
-
-    /**
-     * 徽章 HTML（安全转义 text）。tier 非 hq/lossless 返回 ''。
-     * @param {object} st
-     * @param {object} opts { onDark:boolean } 深色底变体
-     * @returns {string}
-     */
-    function qualityBadgeHTML(st, opts) {
-        if (!st) return '';
-        var tier = qualityTier(st);
-        var label = qualityBadgeLabel(tier);
-        if (!label) return '';
-        var extra = (opts && opts.onDark) ? ' qb-on-dark' : '';
-        var info = [];
-        var codec = (st.codec && String(st.codec) !== 'UNKNOWN') ? String(st.codec) : '';
-        var bit = (st.bitrate && st.bitrate > 0) ? st.bitrate + 'kbps' : '';
-        if (codec) info.push(codec);
-        if (bit) info.push(bit);
-        var title = (info.join(' ') || label).replace(/"/g, '&quot;');
-        return '<span class="qb qb-' + tier + extra + '" title="' + title + '">' + label + '</span>';
-    }
-
-    /** 刷新"正在播放"面板音质徽章（无参数时取当前播放台） */
-    function refreshNowQualityBadge(st) {
-        var el = document.getElementById('sppNowQb');
+    /** 浮动播放页：电台名后高音质徽章（HQ / LL），仅高/无损显示 */
+    function renderHqBadge(st) {
+        var el = document.getElementById('sppHqBadge');
         if (!el) return;
-        if (!st) {
-            try {
-                if (window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex]) {
-                    st = window.stations[window.currentStationIndex];
-                }
-            } catch (e) { st = null; }
+        var tier = st ? qualityTier(st) : '';
+        var txt = tier === 'lossless' ? 'LL' : (tier === 'hq' ? 'HQ' : '');
+        if (!txt) {
+            el.hidden = true;
+            el.textContent = '';
+            el.className = 'spp-hqbadge';
+            return;
         }
-        el.innerHTML = st ? qualityBadgeHTML(st) : '';
+        el.hidden = false;
+        el.textContent = txt;
+        el.className = 'spp-hqbadge ' + (tier === 'lossless' ? 'lossless' : 'hq');
     }
 
     window.qualityTier = qualityTier;
-    window.qualityBadgeLabel = qualityBadgeLabel;
-    window.qualityBadgeHTML = qualityBadgeHTML;
-    window.refreshNowQualityBadge = refreshNowQualityBadge;
+    window.renderHqBadge = renderHqBadge;
 })();

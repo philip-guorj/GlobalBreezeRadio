@@ -1,7 +1,7 @@
 /**
- * captions-worker.js — Web Worker 推理引擎
+ * captions-worker.js — Web Worker 推理引擎（ESM module worker）
  *
- * 通过 importScripts 加载 transformers.js（同源 js/vendor 目录）
+ * 通过 import 加载 transformers.js（同源 js/vendor_v2 目录）
  * 模型文件通过 transformers.js 内置的 fetch 从远程服务器下载（remoteHost）
  *
  * 维护 30s 环形缓冲（16kHz float32）
@@ -21,8 +21,12 @@
  *   {type:'transcription', text}                               — 转录结果
  *   {type:'error',         message}                            — 错误
  */
-// 加载 transformers.js（同源加载，避免 Blob Worker 的 null origin 限制）
-importScripts('js/vendor/transformers.min.js?v=6');
+// 加载 transformers.js（同源，ESM module worker 方式）
+// 注意：本 worker 必须以 {type:'module'} 创建（见 captions-core.js）。classic worker 无法
+//       importScripts ESM —— transformers.min.js 是 webpack ESM bundle（顶层含 export），
+//       classic worker 下 importScripts 会报 Unexpected token 'export'。
+//       通过 import 语句拿到 pipeline / env 绑定，不依赖 self.transformers 全局。
+import { env, pipeline } from './js/vendor_v2/transformers.min.js?v=8';
 
 (function() {
     'use strict';
@@ -36,11 +40,11 @@ importScripts('js/vendor/transformers.min.js?v=6');
     const WHISPER_MODEL_ID = 'Xenova/whisper-tiny';
 
     // ============ 状态 ============
-    var WASM_BASE = 'js/vendor/';
+    var WASM_BASE = 'js/vendor_v2/';
     var ringBuffer = new Float32Array(RING_SIZE);
     var ringPos = 0;
     var ringFull = false;
-    var pipeline = null;         // transformers.pipeline 函数
+    // pipeline / env 由顶部 ESM import 提供（模块级绑定），勿在本作用域重复 var 遮蔽
     var transcriber = null;      // pipeline('automatic-speech-recognition', ...) 返回的 pipe
     var active = false;
     var busy = false;            // 推理进行中标记，避免重叠推理
@@ -82,25 +86,16 @@ importScripts('js/vendor/transformers.min.js?v=6');
         if (initialized) return Promise.resolve();
 
         return new Promise(function(resolve, reject) {
-            var tf = self.transformers;
-            if (!tf) {
-                self.postMessage({ type: 'error', message: 'transformers.js 未正确加载' });
-                reject(new Error('transformers.js not loaded'));
-                return;
-            }
-
-            // 配置环境
-            tf.env.cacheDir = 'radio-captions-v2';
-            tf.env.allowLocalModels = false;
-            tf.env.allowRemoteModels = true;
+            // 配置环境（env 来自顶部 ESM import）
+            env.cacheDir = 'radio-captions-v2';
+            env.allowLocalModels = false;
+            env.allowRemoteModels = true;
 
             // 模型文件和 WASM 路径均从服务器加载
-            tf.env.remoteHost = remoteHost;
-            tf.env.backends.onnx.wasm.wasmPaths = cdnPrefix || WASM_BASE;
+            env.remoteHost = remoteHost;
+            env.backends.onnx.wasm.wasmPaths = cdnPrefix || WASM_BASE;
 
-            pipeline = tf.pipeline;
-
-            // 创建语音识别流水线
+            // 创建语音识别流水线（pipeline 来自顶部 ESM import）
             var options = {
                 quantized: true,
                 progress_callback: function(progress) {

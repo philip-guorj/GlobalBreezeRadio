@@ -18,9 +18,12 @@
     var IS_NATIVE_APP = typeof window.RadioPlayer !== 'undefined';
     var AUDIO_EL_ID = 'audioPlayer';
 
-    // 服务器资源（探测确认均在线：transformers.min.js / ort-wasm-simd-threaded.wasm / Xenova/whisper-tiny 量化权重）
+    // 服务器资源（模型库文件位于 js/vendor_v2/：@xenova/transformers@2.17.2 ESM + 配套 ort-wasm，
+    // 与模型 Xenova/whisper-tiny 量化权重均需在线）
     var REMOTE_HOST = 'https://breezeradio.com.cn/';
-    var WORKER_SRC = 'captions-worker.js?v=6';
+    // captions-worker.js 为 ESM module worker（内部 import 加载 transformers.min.js），
+    // 必须用 {type:'module'} 创建；版本参数需与 worker 内 import 的 ?v= 同步递增
+    var WORKER_SRC = 'captions-worker.js?v=8';
     var PROCESSOR_SRC = 'captions-processor.js';
 
     var STORAGE = { enabled: 'radioCaptionsEnabled', cached: 'radioCaptionsReady' };
@@ -96,7 +99,8 @@
         return new Promise(function(resolve, reject) {
             var w;
             try {
-                w = new Worker(WORKER_SRC);
+                // module worker：worker 内部以 import 加载 transformers ESM bundle
+                w = new Worker(WORKER_SRC, { type: 'module' });
             } catch (e) {
                 reject(e);
                 return;
@@ -110,8 +114,14 @@
                     var r = _pending.reject;
                     _pending.resolve = null; _pending.reject = null;
                     r(new Error(e && e.message ? e.message : 'worker 加载失败'));
+                } else if (_downloading) {
+                    // 非 init 挂起阶段的加载失败：复位下载态，避免 UI 卡死在「下载 0%」
+                    _downloading = false;
+                    if (_downloadPromise) _downloadPromise = null;
                 }
-                if (_active) { _active = false; _teardownAudioNode(); _updateAllUI(); }
+                if (_active) { _active = false; _teardownAudioNode(); }
+                _clearWatchdog();
+                _updateAllUI();
             };
             _worker = w;
             resolve(w);
@@ -130,7 +140,7 @@
                 w.postMessage({
                     type: 'init',
                     remoteHost: REMOTE_HOST,
-                    cdnPrefix: REMOTE_HOST + 'js/vendor/',
+                    cdnPrefix: REMOTE_HOST + 'js/vendor_v2/',
                 });
             });
         }).then(function() {

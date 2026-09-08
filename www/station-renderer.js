@@ -206,8 +206,6 @@ function startMarquee(name) {
     mq.style.animation = 'none';
     void mq.offsetWidth;
     mq.style.animation = '';
-    // 同步刷新"正在播放"面板的音质徽章（HQ / LOSSLESS）
-    if (typeof window.refreshNowQualityBadge === 'function') window.refreshNowQualityBadge();
 }
 window.startMarquee = startMarquee;
 
@@ -346,8 +344,6 @@ function renderStationItemHTML(station, opts) {
     const flag = countryToFlag(station.countrycode || '');
     const heat = heatLevel(station.clickcount);
     const clicksFormatted = formatClicks(station.clickcount);
-    // 音质档徽章（quality-tiers.js）：仅 HQ / LOSSLESS 亮，普通/未知不打标
-    const qualityBadge = (typeof window.qualityBadgeHTML === 'function') ? window.qualityBadgeHTML(station) : '';
 
     // 在线检测
     const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
@@ -438,7 +434,6 @@ function renderStationItemHTML(station, opts) {
                     (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
                 '</div>' +
                 '<div class="station-meta">' +
-                    (qualityBadge ? qualityBadge : '') +
                     (flag ? '<span class="country-tag">' + flag + '</span>' : '') +
                     (sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '') +
                     (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : '') +

@@ -61,19 +61,50 @@ def _check_meta_consistent(vc, vn):
     return True
 
 
+# 热更包排除：on-device AI/离线推理大资源（ort-wasm / transformers 等）不随前端热更下发，
+# 否则热更包会膨胀到比 APK 还大（9MB+）。此类资源应随 APK 或独立大资源包分发。
+ZIP_SKIP_DIRS = {"vendor_v2", "learn"}
+
+# 排除的临时/开发文件（防止误打包）
+ZIP_SKIP_EXTS = {".bak", ".py", ".xlsx", ".txt", ".md", ".log"}
+ZIP_SKIP_NAMES = {
+    "cn_stations_check.txt",  # 临时检查结果
+    "verify_syntax.py",        # 临时验证脚本
+}
+
+
+def _zip_excluded(rel: str, filename: str) -> bool:
+    r = rel.replace("\\", "/")
+    # 排除目录
+    parts = r.split("/")
+    if any(p in ZIP_SKIP_DIRS for p in parts):
+        return True
+    # 排除大文件类型
+    if r.endswith(".wasm"):
+        return True
+    # 排除临时文件扩展名
+    _, ext = os.path.splitext(filename)
+    if ext.lower() in ZIP_SKIP_EXTS:
+        return True
+    # 排除特定文件名
+    if filename in ZIP_SKIP_NAMES:
+        return True
+    return False
+
+
 def _build_zip(vc):
     zip_name = f"web-{vc}.zip"
     zip_path = os.path.join(RELEASES_DIR, zip_name)
     os.makedirs(RELEASES_DIR, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for root, dirs, files in os.walk(WWW_DIR):
-            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ZIP_SKIP_DIRS]
             for f in files:
                 if f.startswith("."):
                     continue
                 full = os.path.join(root, f)
                 rel = os.path.relpath(full, WWW_DIR)
-                if rel == "app-version.json":
+                if rel == "app-version.json" or _zip_excluded(rel, f):
                     continue
                 zf.write(full, rel)
     size = os.path.getsize(zip_path)

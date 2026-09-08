@@ -1555,12 +1555,13 @@ def get_top_stations(request: Request, limit: int = 5):
                           s.countrycode,
                           s.language,
                           s.delay_ms,
+                          s.audio_speech_rate, s.audio_type,
                           SUM(uh.duration) AS total_duration,
                           COUNT(*) AS play_count
                    FROM user_history uh
                    LEFT JOIN stations s ON uh.station_id = s.id
                    WHERE uh.user_id = %s AND uh.duration >= 30
-                   GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, s.countrycode, s.language, s.delay_ms
+                   GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, s.countrycode, s.language, s.delay_ms, s.audio_speech_rate, s.audio_type
                    ORDER BY total_duration DESC
                    LIMIT %s""",
                 (uid, limit),
@@ -1904,6 +1905,7 @@ def list_stations(
                                    s.language, s.languagecodes, s.tags, s.codec, s.bitrate,
                                    s.hls, s.votes, s.delay_ms, s.clickcount, s.clicktrend,
                                    s.stream_type, s.lastcheckok, s.lastchecktime,
+                                   s.audio_speech_rate, s.audio_type,
                                    s.loudness_db, s.loudness_measured_at, s.gain_db,
                                    s.geo_lat, s.geo_long, s.created_at, s.updated_at,
                                    {score_expr}
@@ -1943,6 +1945,7 @@ def list_stations(
                        tags, codec, bitrate, hls, votes, delay_ms,
                        clickcount, clicktrend, stream_type,
                        lastcheckok, lastchecktime,
+                       audio_speech_rate, audio_type,
                        loudness_db, loudness_measured_at, gain_db,
                        geo_lat, geo_long,
                        created_at, updated_at
@@ -2417,6 +2420,7 @@ def top_stations(
                        s.language, s.languagecodes,
                        s.tags, s.codec, s.bitrate,
                        s.delay_ms, s.lastcheckok, s.lastchecktime,
+                       s.audio_speech_rate, s.audio_type,
                        s.clickcount,
                        COALESCE(SUM(d.duration), 0) AS total_duration,
                        COUNT(*) AS play_count
@@ -2440,6 +2444,7 @@ def top_stations(
                          s.language, s.languagecodes,
                          s.tags, s.codec, s.bitrate,
                          s.delay_ms, s.lastcheckok, s.lastchecktime,
+                         s.audio_speech_rate, s.audio_type,
                          s.clickcount
                 ORDER BY total_duration DESC
                 LIMIT %s

@@ -135,13 +135,36 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         } catch(e) { return 0; }
     }
     // 时段名称 & 4 段条颜色
+    function _isDarkTheme() {
+        try {
+            var d = document.documentElement;
+            if (d && (d.classList.contains('br-dark-mode') || d.classList.contains('dark'))) return true;
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return true;
+        } catch (e) {}
+        return false;
+    }
+    // 音质 → 时间条染色：仅 HQ / LOSSLESS 给特殊蓝（亮段仍保持时段色），普通/低/未知不染色
+    function _qualityTint(st, dark) {
+        var tier = (typeof window.qualityTier === 'function') ? window.qualityTier(st) : '';
+        if (tier === 'lossless') return dark ? '#2f54d0' : '#1f3f8f';
+        if (tier === 'hq') return dark ? '#7cc0ff' : '#3d86cf';
+        return '';
+    }
     function _buildTimeSegmentBar(st) {
         var cc = (st && st.countrycode) || '';
         var seg = _getStationLocalSegment(cc);
-        var colors = ['#6b7280','#6b7280','#6b7280','#6b7280'];
-        var activeColors = ['#fb923c','#60a5fa','#fbbf24','#a78bfa'];
-        colors[seg] = activeColors[seg];
-        return '<div class="tz-bar"><span class="tz-seg" style="background:'+colors[0]+'"></span><span class="tz-seg" style="background:'+colors[1]+'"></span><span class="tz-seg" style="background:'+colors[2]+'"></span><span class="tz-seg" style="background:'+colors[3]+'"></span></div>';
+        var dark = _isDarkTheme();
+        var tint = _qualityTint(st, dark);
+        var segColor = tint || '#6b7280';  // 其余三段：HQ/无损为音质蓝，否则默认灰
+        // 当前时段段：亮白（浅色主题加细深描边保证可见，深色主题纯白）
+        var activeStyle = dark
+            ? 'background:#ffffff'
+            : 'background:#ffffff;box-shadow:0 0 0 1px rgba(15,23,42,.35)';
+        var html = '';
+        for (var i = 0; i < 4; i++) {
+            html += '<span class="tz-seg" style="' + (i === seg ? activeStyle : 'background:' + segColor) + '"></span>';
+        }
+        return '<div class="tz-bar">' + html + '</div>';
     }
     // 暴露为全局函数，供 station-renderer.js 使用
     window._buildTimeSegmentBar = _buildTimeSegmentBar;
@@ -1186,6 +1209,7 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
         }
         var nameEl = document.getElementById('sppName');
         if (nameEl) nameEl.textContent = station.name || (window.t ? window.t('unknownStation') : '电台');
+        if (window.renderHqBadge) window.renderHqBadge(station);
         var flag = (typeof window.countryToFlag === 'function') ? window.countryToFlag(station.countrycode || '') : '';
         var locParts = [];
         if (flag) locParts.push(flag);
@@ -1624,8 +1648,6 @@ window.sppMiniToggleFav = function() {
         // 切台时清除副标题（防止残留上一台的流元数据）
         const sub = document.getElementById('sppMiniSub');
         if (sub) sub.textContent = '';
-        // 刷新"正在播放"面板音质徽章（HQ / LOSSLESS）
-        if (typeof window.refreshNowQualityBadge === 'function') window.refreshNowQualityBadge(st);
         _syncMiniSubState();
         _syncAllFavButtons();
         // 事件绑定：首次显示迷你条时绑定
@@ -1803,6 +1825,7 @@ window.sppMiniToggleFav = function() {
             logo.onerror = function(){ logo.onerror = null; logo.src = 'app-icon.png'; };
         }
         document.getElementById('sppName').textContent = station.name || (window.t ? window.t('unknownStation') : '电台');
+        if (window.renderHqBadge) window.renderHqBadge(station);
         const flag = (typeof window.countryToFlag === 'function') ? window.countryToFlag(station.countrycode || '') : '';
         const locParts = [];
         if (flag) locParts.push(flag);
@@ -4066,6 +4089,7 @@ function _renderRecommendPage(container) {
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
+            + _speechRateBadge(station)
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
             + '</button>';
@@ -4905,6 +4929,7 @@ function _renderRecommendPage(container) {
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
+            + _speechRateBadge(station)
             + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
             + '</button>';

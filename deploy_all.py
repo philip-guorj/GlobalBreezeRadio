@@ -572,7 +572,7 @@ def main():
             with zipfile.ZipFile(_zip_path, "w", zipfile.ZIP_DEFLATED) as _zf:
                 for _root, _dirs, _files in os.walk(www_js):
                     # 跳过隐藏文件/目录（如 .Rhistory、.gitkeep）
-                    _dirs[:] = [d for d in _dirs if not d.startswith(".")]
+                    _dirs[:] = [d for d in _dirs if not d.startswith(".") and d not in ("vendor_v2", "learn")]
                     for _f in _files:
                         if _f.startswith("."):
                             continue
@@ -582,6 +582,9 @@ def main():
                             continue
                         _full = os.path.join(_root, _f)
                         _rel = os.path.relpath(_full, www_js)
+                        # 排除 on-device AI 大资源（ort-wasm/transformers 等），避免热更包超过 APK 体积
+                        if _rel.replace("\\", "/").endswith(".wasm"):
+                            continue
                         _zf.write(_full, _rel)
             _zip_sz = os.path.getsize(_zip_path)
             with open(_zip_path, "rb") as _f:

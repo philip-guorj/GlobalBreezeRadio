@@ -202,7 +202,8 @@ def build_profile(cur, uid=None, device_id=None):
 # ============ 候选行字段（与旧 /api/v2/*/recommendations 兼容） ============
 _STATION_FIELDS = ("s.id, s.station_uuid, s.name, s.country, s.countrycode, s.language, "
                    "s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms, "
-                   "s.url, s.url_resolved, s.favicon, s.homepage")
+                   "s.url, s.url_resolved, s.favicon, s.homepage, "
+                   "s.audio_speech_rate, s.audio_type")
 
 _TAG_MATCH_SQL = (
     "COALESCE(NULLIF(s.tags_enriched, ''), s.tags) ILIKE %s")
@@ -219,7 +220,7 @@ def _rows_for_ids(cur, ids: list[int]) -> dict:
     return {int(r[0]): dict(zip(
         ["id", "station_uuid", "name", "country", "countrycode", "language",
          "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
-         "url_resolved", "favicon", "homepage"], r)) for r in cur.fetchall()}
+         "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"], r)) for r in cur.fetchall()}
 
 
 def hot_candidates(cur, limit: int) -> list[dict]:
@@ -230,7 +231,7 @@ def hot_candidates(cur, limit: int) -> list[dict]:
             LIMIT %s""", (limit,))
     cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
             "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
-            "url_resolved", "favicon", "homepage"]
+            "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"]
     return [dict(zip(cols, r)) for r in cur.fetchall()]
 
 
@@ -265,7 +266,7 @@ def recall_main(cur, profile, limit=MAIN_RECALL_LIMIT) -> list[dict]:
             LIMIT %s""", params)
     cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
             "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
-            "url_resolved", "favicon", "homepage"]
+            "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"]
     rows = []
     for r in cur.fetchall():
         d = dict(zip(cols, r))

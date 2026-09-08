@@ -1469,7 +1469,12 @@ def _page_display_name(url, station_names):
         return url
     if url == "/":
         return "首页"
-    m = re.search(r"/(?:station|live)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", url)
+    m = re.search(r"/(?:station|live)/([0-9a-fA-F\-]{36})", url)
+    if m:
+        name = station_names.get(m.group(1))
+        kind = "独立播放页" if url.startswith("/live/") else "播放页"
+        return f"{kind} · {name}" if name else f"{kind} · 未知电台"
+    m = re.search(r"/(?:station|live)/(\d+)", url)
     if m:
         name = station_names.get(m.group(1))
         kind = "独立播放页" if url.startswith("/live/") else "播放页"
@@ -1551,7 +1556,7 @@ def get_usage_stats(period="7d"):
                        CASE WHEN e.user_id IS NOT NULL THEN 1 ELSE 0 END as is_logged,
                        s.name AS target_station_name
                 FROM user_feature_events e
-                LEFT JOIN stations s ON s.station_uuid::text = e.target_id
+                LEFT JOIN stations s ON s.station_uuid::text = e.target_id OR s.id::text = e.target_id
                 WHERE e.created_at > NOW() - INTERVAL '{interval}'
                 ORDER BY e.created_at DESC LIMIT 50
             """)
@@ -1586,13 +1591,19 @@ def get_usage_stats(period="7d"):
                 if row.get("target_id"):
                     want.add(row["target_id"])
             for row in top_pages:
-                m = re.search(r"/(?:station|live)/([0-9a-fA-F-]{36})", row["page_url"])
+                m = re.search(r"/(?:station|live)/([0-9a-fA-F\-]+)", row["page_url"])
                 if m:
                     want.add(m.group(1))
             station_names = {}
             if want:
-                cur.execute("SELECT station_uuid, name FROM stations WHERE station_uuid::text = ANY(%s)", (list(want),))
-                station_names = {r["station_uuid"]: r["name"] for r in cur.fetchall()}
+                uuids = {x for x in want if re.match(r'^[0-9a-fA-F-]{36}$', x)}
+                nums  = {x for x in want if re.match(r'^\d+$', x)}
+                if uuids:
+                    cur.execute("SELECT station_uuid, name FROM stations WHERE station_uuid::text = ANY(%s)", (list(uuids),))
+                    station_names.update({r["station_uuid"]: r["name"] for r in cur.fetchall()})
+                if nums:
+                    cur.execute("SELECT id::text, name FROM stations WHERE id::text = ANY(%s)", (list(nums),))
+                    station_names.update({r["id"]: r["name"] for r in cur.fetchall()})
             for row in recent_events:
                 row["feature_name"] = _FEATURE_NAMES.get(row["feature"], row["feature"])
                 sid = row.get("target_id")
