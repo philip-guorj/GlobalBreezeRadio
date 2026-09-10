@@ -4966,7 +4966,9 @@ function _renderRecommendPage(container) {
         groups.forEach(function(g, idx) {
             var title = cNames[g.countrycode] || g.countrycode;
             if (g.state) {
-                title += ' — ' + (sNames[g.state] || g.state);
+                var _stateKey = g.state || '';
+                var _stateTranslated = sNames[_stateKey] || sNames[_stateKey.toLowerCase()] || _stateKey;
+                title += ' — ' + _stateTranslated;
             } else {
                 title += ' — ' + (_t('favOther') || '其他');
             }
@@ -5740,8 +5742,13 @@ function _renderRecommendPage(container) {
                         var name = _escapeHtml(s.state || '');
                         var total = s.total || 0;
                         var encName = encodeURIComponent(s.state || '').replace(/'/g, '%27');
+                        // 翻译省份名称
+                        var sNames = _t('stateNames') || {};
+                        var _stateKey = s.state || '';
+                        var _translated = sNames[_stateKey] || sNames[_stateKey.toLowerCase()] || _stateKey;
+                        var displayName = _translated ? _escapeHtml(_translated) : name;
                         return '<div class="explore-picker-item" onclick="_selectState(\'' + encName + '\')">'
-                            + '<span class="explore-picker-name">' + name + '</span>'
+                            + '<span class="explore-picker-name">' + displayName + '</span>'
                             + '<span class="explore-picker-count">' + total + '台</span></div>';
                     }).join('');
             })

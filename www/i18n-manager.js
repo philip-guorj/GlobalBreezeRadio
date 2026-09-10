@@ -883,8 +883,6 @@ const translations = {
             'Ningxia': '宁夏', 'Xinjiang': '新疆', 'Hong Kong': '香港',
             'Macau': '澳门',
             'National': '国家级',
-            'CCTV': 'CCTV',
-            'CETV': 'CETV',
             'Others': '其他',
             'Victoria': '维多利亚', 'New South Wales': '新南威尔士',
             'Queensland': '昆士兰', 'Bavaria': '巴伐利亚', 'Berlin': '柏林',
@@ -894,7 +892,10 @@ const translations = {
             'Kwangtung': '广东', 'Kwangsi': '广西', 'Kweichow': '贵州',
             'Sinkiang': '新疆', 'Ningsia': '宁夏', 'Tsinghai': '青海',
             'Chahar': '河北', 'Jehol': '河北', 'Suiyuan': '内蒙古',
-            'Tibet': '西藏', 'Kokonor': '青海', 'Hejiang': '黑龙江'
+            'Tibet': '西藏', 'Kokonor': '青海', 'Hejiang': '黑龙江',
+            'Honan': '河南',
+            'Chinese': '中国', 'Hong Kong, SAR of China': '香港',
+            'Macao, SAR of China': '澳门'
         },
         footerStatsAvailable: '当前可用电台{0}个，今日新增电台{1}个',
         footerStatsChecks: '已完成{0}个电台的连通性测试、{1}个电台的响度检测、{2}个电台的内容鉴定'
