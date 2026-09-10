@@ -15,6 +15,7 @@ generate_playlists.py — 智能歌单生成
 import argparse
 import json
 import logging
+import math
 import re
 import sys
 from datetime import datetime
@@ -256,20 +257,22 @@ def main():
             sql = f"""
                 SELECT s.id, s.name, s.url, s.url_resolved, s.favicon,
                        s.country, s.countrycode, s.language, s.tags, s.audio_type,
-                       s.bitrate, s.codec, s.delay_ms, s.quality_score
+                       s.bitrate, s.codec, s.delay_ms, s.quality_score, s.clickcount
                 FROM stations s
                 WHERE {where}
-                ORDER BY s.quality_score DESC
+                ORDER BY s.clickcount DESC NULLS LAST, s.quality_score DESC
                 LIMIT {LIMIT * FETCH_MULTIPLIER}
             """
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(sql, params)
                 candidates = cur.fetchall()
 
-            # 按标签匹配度 + quality_score 综合排序
+            # 按 clickcount + tag_match 综合排序（clickcount 为第一权重）
             for c in candidates:
                 tag_score = score_tag_match(c['tags'], config['prefer_tags'], config['exclude_tags'])
-                c['_sort'] = (c['quality_score'] or 0) + max(tag_score, 0)
+                # clickcount 取对数压缩范围，与 quality_score 叠加
+                click_score = math.log1p(c.get('clickcount') or 0) * 5
+                c['_sort'] = click_score + (c['quality_score'] or 0) + max(tag_score, 0)
 
             candidates.sort(key=lambda x: x['_sort'], reverse=True)
 

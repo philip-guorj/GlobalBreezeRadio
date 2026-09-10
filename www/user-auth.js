@@ -97,11 +97,13 @@
             if (existing >= 0) {
                 history[existing].duration = record.duration;
                 history[existing]._t = now;
+                if (record.name) history[existing].name = record.name;
             } else {
                 history.unshift({
                     station_id: record.station_id,
                     duration: record.duration,
                     source: record.source || 'play',
+                    name: record.name || '',
                     _t: now
                 });
                 if (history.length > LOCAL_HISTORY_MAX) history = history.slice(0, LOCAL_HISTORY_MAX);

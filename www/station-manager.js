@@ -2434,7 +2434,7 @@ window.sppMiniToggleFav = function() {
         if (typeof window.getCurrentCategory === 'function') {
             var curCat = window.getCurrentCategory();
             // 排除 explore/category：搜索页与分类磁贴页都是用户主动交互的页面，后台数据刷新不应重建（否则会清空筛选状态/收起展开的面板）
-            if (curCat && curCat !== 'recommend' && curCat !== 'favorites' && curCat !== 'explore' && curCat !== 'category') {
+            if (curCat && curCat !== 'explore' && curCat !== 'category') {
                 var tab = document.querySelector('.category-tab[data-category="' + curCat + '"]');
                 if (typeof window.switchCategory === 'function') {
                     window.switchCategory(curCat, tab || null);
@@ -2800,6 +2800,117 @@ window.sppMiniToggleFav = function() {
     setTimeout(_refreshTopStations, 3000);
     // 服务器连通检测（启动后立即测一次，后续每 60 秒自动轮询）
     setTimeout(_startConnectivityCheck, 100);
+
+    // ============ 用户位置感知（每 10 分钟更新，变化时重新拉取电台）============
+    // 定位优先级：手动选择 > 浏览器定位 > IP 兜底，解析链由 user-location.js 负责，
+    // 此处只消费结果并刷新 UI。window.USER_LOCATION 结构：
+    //   { country, country_name, language, language_code, state, state_name, source, origin }
+    window.USER_LOCATION = null;
+    window.NEARBY_STATIONS = [];   // 附近电台缓存（按定位的国家/省份查询，由 _fetchNearbyStations 填充）
+    var _userLocationTimer = null;
+
+    function _applyUserLocation(data) {
+        if (!data || !data.country) return;
+        var prev = window.USER_LOCATION;
+        window.USER_LOCATION = data;
+        // 国家或州/省变化：清空旧的附近电台缓存，避免串地区
+        if (!prev || prev.country !== data.country || (prev.state || '') !== (data.state || '')) {
+            window.NEARBY_STATIONS = [];
+        }
+        // 按国家+省份拉取附近电台（异步，完成后自动局部刷新推荐页）
+        _fetchNearbyStations(data);
+        // 位置变化或首次加载：刷新电台列表
+        if (!prev || prev.country !== data.country) {
+            console.log('[geo] location ready:', data.country + '/' + (data.state || '-')
+                + ' via ' + (data.origin || data.source || '?')
+                + (prev ? ' (' + prev.country + '→' + data.country + ')' : ' (first load)'));
+            _refreshTopStations();
+            // 若当前在 recommend / localHot 页面，立即局部刷新
+            var cat = window._currentCategory;
+            if (cat === 'recommend') {
+                var c = document.getElementById('pageHome');
+                if (c) _renderRecommendPage(c);
+            } else if (cat === 'hot' || cat === 'localHot') {
+                _renderCategoryContent(cat);
+            }
+        }
+        // 无论位置是否变化，若当前在 recommend 页且 stations 已就绪，也刷新一次（应对推荐页先于位置加载完成的时序问题）
+        if (window._currentCategory === 'recommend' && window.stations && window.stations.length > 0) {
+            var gc = document.getElementById('pageHome');
+            if (gc) _renderRecommendPage(gc);
+        }
+    }
+
+    function _fetchUserLocation() {
+        if (!window.UserLocation) return;   // 定位模块未加载时保持现状，不影响主流程
+        window.UserLocation.refresh();
+    }
+
+    // 附近电台：按定位的国家/省份查询线上电台
+    // 匹配键顺序：state_name('Shandong'/'California'，命中率最高) → state 代码('CA') → 国家级兜底
+    // 结果写入 window.NEARBY_STATIONS，完成后若在推荐页则局部刷新
+    var _nearbyReqSeq = 0;
+    function _fetchNearbyStations(loc) {
+        if (!loc || !loc.country) return;
+        var cc = (loc.country || '').toUpperCase();
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
+        var keys = [];
+        if (loc.state_name) keys.push(loc.state_name);
+        if (loc.state && loc.state !== loc.state_name) keys.push(loc.state);
+
+        var seq = ++_nearbyReqSeq;   // 请求序号：防止旧位置响应覆盖新位置结果
+        var collected = [];
+        var seen = {};
+
+        function _pull(stateKey) {
+            var url = apiBase + '/stations?country=' + encodeURIComponent(cc)
+                + '&status=online&sort=clickcount&order=desc&limit=50';
+            if (stateKey) url += '&state=' + encodeURIComponent(stateKey);
+            return fetch(url, { mode: 'cors' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(j) {
+                    var batch = (j && (j.data || j)) || [];
+                    if (Array.isArray(batch)) {
+                        batch.forEach(function(s) {
+                            if (!s) return;
+                            var k = s.station_uuid || s.url_resolved || s.url || s.id;
+                            if (k && !seen[k]) { seen[k] = 1; collected.push(s); }
+                        });
+                    }
+                })
+                .catch(function() {});
+        }
+
+        var steps = keys.slice();
+        var needFallback = keys.length > 0;
+        if (!steps.length) steps.push('');   // 无州省信息：直接国家级
+
+        var p = Promise.resolve();
+        steps.forEach(function(k) {
+            p = p.then(function() {
+                if (collected.length >= 50) return;   // 已够 50 条，无需继续
+                return _pull(k);
+            });
+        });
+        p.then(function() {
+            if (collected.length === 0 && needFallback) return _pull('');   // 州省均无结果 → 国家级兜底
+        }).then(function() {
+            if (seq !== _nearbyReqSeq) return;   // 已被更新的请求取代，丢弃
+            if (collected.length === 0) return;
+            window.NEARBY_STATIONS = collected.slice(0, 50);   // 首页取前 12，"查看全部"取全量
+            console.log('[nearby] ' + cc + (loc.state_name ? '/' + loc.state_name : '') + ' → ' + window.NEARBY_STATIONS.length + ' 个附近电台');
+            if (window._currentCategory === 'recommend') {
+                var c = document.getElementById('pageHome');
+                if (c) _renderRecommendPage(c);
+            }
+        });
+    }
+    // 启动后先解析一次，之后每 10 分钟轮询；手动切换地区时由 UserLocation 主动广播
+    if (window.UserLocation) {
+        window.UserLocation.subscribe(_applyUserLocation);
+        _fetchUserLocation();
+        _userLocationTimer = setInterval(_fetchUserLocation, 10 * 60 * 1000);
+    }
 
     // ============ 服务器连通检测（固定阈值 + 连续失败确认）============
     var _connectivityTimer = null;
@@ -3864,14 +3975,49 @@ window.sppMiniToggleFav = function() {
         return (pl.label || '').replace(/^[^\s]+\s/, '');
     }
 
+    // 附近电台本地兜底：API 结果未就绪/失败时，从已加载的 window.stations 按国家+省份过滤
+    // 电台 state 字段为英文全名或"城市 州码"（如 'California' / 'Los Angeles CA'）；
+    // ip-api 的 state 是州码（'CA'），state_name 是英文全名（'California'）
+    function _nearbyLocalFallback(geoCC, geoState, localLang) {
+        var cc = (geoCC || '').toUpperCase();
+        if (!cc) return [];
+        var pool = (window.stations || []).filter(function(s) {
+            return (s.countrycode || '').toUpperCase() === cc;
+        });
+        var stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
+        var code = (geoState || '').toUpperCase();
+        var picked = [];
+        if (stateName) {
+            picked = pool.filter(function(s) {
+                return (s.state || '').toLowerCase().indexOf(stateName.toLowerCase()) >= 0;
+            });
+        }
+        if (picked.length < 6 && code) {
+            // 州码兜底：匹配 'CA' 这类独立出现或结尾的州码（如 'Los Angeles CA'）
+            pool.forEach(function(s) {
+                var st = (s.state || '').toUpperCase();
+                if (!st || picked.indexOf(s) >= 0) return;
+                if (st === code || st.indexOf(' ' + code) >= 0 || st.indexOf(code + ' ') >= 0) picked.push(s);
+            });
+        }
+        if (!picked.length) picked = pool;   // 州省无匹配 → 国家级兜底
+        // 本地语种优先排序（沿用场景歌单的排序逻辑）
+        var _savedLang = window.currentLanguage;
+        window.currentLanguage = localLang;
+        _sortStationsByLang(picked);
+        window.currentLanguage = _savedLang;
+        return picked.slice(0, 12);
+    }
+
 function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
         var html = '<div class="category-content">';
 
-        // 1. 本地热播（按用户设备语言筛选）
+        // 0. 本地电台（按 IP 地理位置筛选当地州/省电台，场景歌单排序方式，取前 12）
+        var _geoCC = (window.USER_LOCATION && window.USER_LOCATION.country) || null;
+        var _geoState = (window.USER_LOCATION && window.USER_LOCATION.state) || null;  // 如 'CA', 'GD'
         var _deviceLang = 'en';
         try { _deviceLang = ((navigator.language || navigator.userLanguage || 'en').split('-')[0] || 'en').toLowerCase(); } catch(e) {}
-        var currentLang = _deviceLang;
         var langMap = {
             'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean',
             'fr': 'french', 'de': 'german', 'ru': 'russian',
@@ -3885,11 +4031,28 @@ function _renderRecommendPage(container) {
             'he': 'hebrew', 'fa': 'persian', 'bn': 'bengali',
             'ta': 'tamil', 'te': 'telugu', 'mr': 'marathi'
         };
-        var stationLang = langMap[currentLang] || 'english';
+        var localLang = langMap[_deviceLang] || 'english';
+        // 附近电台：主路径取 _fetchNearbyStations 的异步查询结果；未就绪时用本地已加载电台兜底过滤
+        var localStations = (window.NEARBY_STATIONS || []).slice(0, 12);
+        if (!localStations.length && _geoCC) {
+            localStations = _nearbyLocalFallback(_geoCC, _geoState, localLang);
+        }
+        if (localStations.length > 0) {
+            // 标题：有州/省名显示"附近电台 · Shandong"，否则"附近电台"
+            var _stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
+            var _sectionTitle = _stateName ? _t('catNearbyStation') + ' · ' + _stateName : _t('catNearbyStation');
+            // 总数多于首屏 12 条时提供"查看全部"入口：跳转搜索页，按国家+省份直接检索（不再是浮层）
+            var _nearbyMore = ((window.NEARBY_STATIONS || []).length > localStations.length) ? 'nearby' : null;
+            html += _buildRecommendSection('📻', _sectionTitle, localStations, 'recommend-nearby-station', _nearbyMore, 'goNearbyToSearch()');
+        }
+
+        // 1. 本地热播（按国家筛选，优先 IP 位置，回退到设备语言）
+        var stationLang = langMap[_deviceLang] || 'english';
         var topDuration = window.TOP_DURATION_STATIONS || [];
-        var localHot = topDuration.filter(function(s) {
-            return s && (s.language || '').toLowerCase() === stationLang;
-        }).slice(0, 12);
+        var localHot = [];
+        if (_geoCC) {
+            localHot = topDuration.filter(function(s) { return s && (s.countrycode || '').toUpperCase() === _geoCC.toUpperCase(); }).slice(0, 12);
+        }
         if (!localHot.length) {
             localHot = (window.stations || [])
                 .filter(function(s) { return s && (s.language || '').toLowerCase() === stationLang; })
@@ -4057,10 +4220,18 @@ function _renderRecommendPage(container) {
     /**
      * 构建推荐区块（网格布局）
      */
-    function _buildRecommendSection(icon, title, stationsList, secKey) {
+    function _buildRecommendSection(icon, title, stationsList, secKey, moreCategoryKey, moreAction) {
         if (!stationsList || stationsList.length === 0) return '';
+        var _t = window.t || function(k) { return k; };
         var html = '<div class="recommend-section' + (secKey ? ' collapsible' : '') + '"' + (secKey ? ' data-section-key="' + secKey + '"' : '') + '>';
-        html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span></div>';
+        html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span>';
+        if (moreCategoryKey) {
+            // 复用 category-row-more 样式；阻止冒泡以免触发区块折叠
+            // moreAction：自定义跳转脚本（如"附近电台"直接进搜索页并带上地区筛选）；缺省走原有浮层
+            var _moreAction = moreAction || ('showCategoryAll(\'' + moreCategoryKey + '\')');
+            html += '<button type="button" class="category-row-more" style="margin-left:auto" onclick="event.stopPropagation();' + _moreAction + '">' + _t('viewAll') + ' ▸</button>';
+        }
+        html += '</div>';
         html += '<div class="recommend-grid">';
         stationsList.forEach(function(station, idx) {
             html += _buildRecommendCard(station);
@@ -5076,7 +5247,7 @@ function _renderRecommendPage(container) {
             pop: _t('catPop'), classical: _t('catClassical'), jazz: _t('catJazz'),
             rock: _t('catRock'), electronic: _t('catElectronic'), ambient: _t('catAmbient'),
             oldies: _t('catOldies'), country: _t('genreCountry'), latin: _t('genreLatin'),
-            hiphop: _t('genreHiphop')
+            hiphop: _t('genreHiphop'), nearby: _t('catNearbyStation')
         };
         var title = titleMap[categoryKey] || categoryKey;
 
@@ -5103,26 +5274,27 @@ function _renderRecommendPage(container) {
             // 全球/本地热点：使用 TOP_DURATION_STATIONS
             var topData = window.TOP_DURATION_STATIONS || [];
             if (categoryKey === 'localHot') {
-                var currentLang = (typeof window.getLanguage === 'function') ? window.getLanguage() : 'en';
-                var langMap = { 'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean', 'fr': 'french', 'de': 'german', 'ru': 'russian', 'es': 'spanish', 'pt': 'portuguese', 'it': 'italian', 'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi', 'th': 'thai', 'vi': 'vietnamese' };
-                var stationLang = langMap[currentLang] || 'english';
-                filteredStations = topData.filter(function(s) { return s && (s.language || '').toLowerCase() === stationLang; });
+                var _geoCC2 = (window.USER_LOCATION && window.USER_LOCATION.country) || null;
+                if (_geoCC2) {
+                    filteredStations = topData.filter(function(s) { return s && (s.countrycode || '').toUpperCase() === _geoCC2.toUpperCase(); });
+                } else {
+                    filteredStations = topData;
+                }
             } else {
                 filteredStations = topData;
             }
         } else if (categoryKey === 'local') {
-            var currentLang = (typeof window.getLanguage === 'function') ? window.getLanguage() : 'en';
-            var langMap = {
-                'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean',
-                'fr': 'french', 'de': 'german', 'ru': 'russian',
-                'es': 'spanish', 'pt': 'portuguese', 'it': 'italian',
-                'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi',
-                'th': 'thai', 'vi': 'vietnamese'
-            };
-            var stationLang = langMap[currentLang] || 'english';
-            filteredStations = (window.stations || [])
-                .filter(function(s) { return s && (s.language || '').toLowerCase() === stationLang; })
-                .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); });
+            var _geoCC3 = (window.USER_LOCATION && window.USER_LOCATION.country) || null;
+            if (_geoCC3) {
+                filteredStations = (window.stations || [])
+                    .filter(function(s) { return s && (s.countrycode || '').toUpperCase() === _geoCC3.toUpperCase(); })
+                    .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); });
+            } else {
+                filteredStations = (window.stations || []);
+            }
+        } else if (categoryKey === 'nearby') {
+            // 附近电台：使用 IP 定位查询缓存的全量结果
+            filteredStations = (window.NEARBY_STATIONS || []).slice();
         } else if (patterns[categoryKey]) {
             var pattern = patterns[categoryKey];
             filteredStations = (window.stations || [])
@@ -5698,8 +5870,9 @@ function _renderRecommendPage(container) {
 
     /**
      * 分类页「查看更多」→ 跳转搜索页并自动带筛选条件搜索
-     * @param {string} tileType - 'language' | 'category' | 'continent'
-     * @param {string} tileValue - 磁贴值，如 'chinese' / 'news' / 'asia'
+     * @param {string} tileType - 'language' | 'category' | 'continent' | 'region'
+     * @param {string|object} tileValue - 磁贴值，如 'chinese' / 'news' / 'asia'；
+     *        tileType='region' 时传 { country, countryName, state }
      */
     window.goExploreWithFilter = function(tileType, tileValue) {
         var _t = window.t || function(k) { return k; };
@@ -5750,9 +5923,39 @@ function _renderRecommendPage(container) {
                 _exploreState.countryName = contNames[_pendingFilter.value] || _pendingFilter.value;
                 var countryBtn = document.getElementById('exploreCountryBtn');
                 if (countryBtn) countryBtn.textContent = _exploreState.countryName || _t('exploreAll');
+            } else if (_pendingFilter.type === 'region') {
+                var rv = _pendingFilter.value || {};
+                _exploreState.country = rv.country || null;
+                _exploreState.countryName = rv.countryName || rv.country || null;
+                _exploreState.state = rv.state || null;
+                var regionBtn = document.getElementById('exploreCountryBtn');
+                if (regionBtn) regionBtn.textContent = _exploreState.countryName || _t('exploreAll');
+                var regionStateBtn = document.getElementById('exploreStateBtn');
+                if (regionStateBtn) {
+                    regionStateBtn.textContent = _exploreState.state || _t('exploreStateUnlimited');
+                    regionStateBtn.classList.toggle('explore-btn-hidden', !_exploreState.state);
+                }
             }
             if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
         }, 60);
+    };
+
+    /**
+     * 附近电台「查看全部」→ 打开搜索页（地区已按当前定位预填并直接检索）
+     * 定位尚未就绪时退回原浮层，至少能看到已缓存的附近电台
+     */
+    window.goNearbyToSearch = function() {
+        var loc = window.USER_LOCATION || {};
+        var cc = String(loc.country || '').toUpperCase();
+        if (!cc) {
+            if (typeof window.showCategoryAll === 'function') window.showCategoryAll('nearby');
+            return;
+        }
+        window.goExploreWithFilter('region', {
+            country: cc,
+            countryName: loc.country_name || cc,
+            state: loc.state_name || loc.state || ''
+        });
     };
 
     /**

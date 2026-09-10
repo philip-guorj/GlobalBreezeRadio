@@ -6,8 +6,10 @@ publish_apk.py - 仅 APK 分发（不部署 server 代码、不重启服务）�
 2. 将最新 Release APK 复制到 releases/ 留档
 3. 上传 APK -> /var/www/breezeradio/breezeradio.apk 并校验远程大小
 4. 生成热更包 releases/web-{versionCode}.zip 并上传 web-updates/ 并校验
-5. 更新线上 app-version.json（versionCode/versionName/apkUrl/apkSize/zipUrl/zipSize/zipMd5）
-6. 线上健康检查：app-version.json 一致性 + APK/zip 可下载
+5. 按 MD5 增量同步站点根目录资源（浏览器/PWA 直接请求根目录 js/css，
+   缺失会导致线上 404；app-version.json 永不回传，防止旧清单覆盖线上）
+6. 更新线上 app-version.json（versionCode/versionName/apkUrl/apkSize/zipUrl/zipSize/zipMd5）
+7. 线上健康检查：app-version.json 一致性 + APK/zip 可下载
 
 用法: python scripts/publish_apk.py
 """
@@ -24,6 +26,7 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from scripts.deploy_common import sync_root_assets
 from scripts.ssh_client import get_ssh_client, run_print
 
 LOCAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -170,6 +173,9 @@ def main():
 
         print("\n⬆️ 上传热更包 ...")
         _sftp_put_verify(sftp, zip_path, f"{REMOTE_DIR}/web-updates/web-{vc}.zip")
+
+        print("\n🗂️ 同步站点根目录资源 ...")
+        sync_root_assets(client, sftp, WWW_DIR, REMOTE_DIR)
 
         print("\n📋 更新 app-version.json ...")
         remote_ver = f"{REMOTE_DIR}/app-version.json"

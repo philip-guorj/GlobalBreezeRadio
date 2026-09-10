@@ -82,11 +82,18 @@ afterEvaluate {
 // www/js/vendor_v2 内 ort-wasm*.wasm / transformers.min.js 合计约 30MB，不随 APK 内置下发，
 // 否则 APK 从 ~4.5MB 膨胀到 12MB+。cap sync 每次会把 www/ 全量拷入 src/main/assets/public，
 // 因此在 assets 打包(merge*Assets)执行前删除相关目录，源文件仍保留在 www/ 供源站/开发使用。
+//
+// 注意：必须用 dependsOn 保证删除发生在 merge*Assets 的"输入快照"之前。
+// 曾用 doFirst，它在输入快照之后才执行，导致快照仍含 vendor_v2 文件，
+// 随后拷贝阶段报 NoSuchFileException: .../js/vendor_v2/transformers.min.js 构建失败。
+tasks.register('stripVendorV2FromAssets') {
+    doLast {
+        delete file("$projectDir/src/main/assets/public/js/vendor_v2")
+    }
+}
 tasks.configureEach { task ->
     if (task.name == 'mergeReleaseAssets' || task.name == 'mergeDebugAssets') {
-        task.doFirst {
-            delete file("$projectDir/src/main/assets/public/js/vendor_v2")
-        }
+        task.dependsOn 'stripVendorV2FromAssets'
     }
 }
 

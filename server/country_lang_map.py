@@ -238,8 +238,12 @@ MULTI_LANG_COUNTRIES: dict[str, dict[str, tuple[str, str]]] = {
 
 # 内存缓存：{ip: (country_code, timestamp)}
 _ip_cache: dict[str, tuple[Optional[str], float]] = {}
-IP_CACHE_TTL = 3600  # 1 小时
+IP_CACHE_TTL = 3600  # 国家级缓存有效期（秒）
+# 州级缓存：{ip: (state_code, state_name, timestamp)}
+_region_cache: dict[str, tuple[Optional[str], Optional[str], float]] = {}
+REGION_CACHE_TTL = 3600
 IP_API_URL = "http://ip-api.com/json/{ip}?fields=countryCode"
+IP_API_REGION_URL = "http://ip-api.com/json/{ip}?fields=countryCode,region,regionName"
 _http_client: Optional[httpx.Client] = None
 
 
@@ -279,6 +283,36 @@ def lookup_country(ip: str) -> Optional[str]:
     return None
 
 
+def lookup_region(ip: str) -> tuple[Optional[str], Optional[str]]:
+    """根据 IP 查询州/省信息。返回 (state_code, state_name) 或 (None, None)。
+    state_code 格式如 'CA', 'NY', 'GD'（中国广东省）；state_name 如 'California'。
+    """
+    if not ip or ip.startswith(("127.", "10.", "172.16.", "192.168.", "::1", "0.")):
+        return None, None
+
+    now = time.time()
+
+    if ip in _region_cache:
+        code, name, ts = _region_cache[ip]
+        if now - ts < REGION_CACHE_TTL:
+            return code, name
+
+    try:
+        resp = _get_client().get(IP_API_REGION_URL.format(ip=ip))
+        if resp.status_code == 200:
+            data = resp.json()
+            state_code = data.get("region") or None   # e.g. 'CA', 'NY', 'GD'
+            state_name = data.get("regionName") or None  # e.g. 'California', 'New York', 'Guangdong'
+            _region_cache[ip] = (state_code, state_name, now)
+            return state_code, state_name
+        else:
+            logger.warning("Region lookup failed for %s: HTTP %d", ip, resp.status_code)
+    except Exception as e:
+        logger.warning("Region lookup error for %s: %s", ip, e)
+
+    return None, None
+
+
 # ============================================================
 # Accept-Language 解析
 # ============================================================
@@ -303,9 +337,15 @@ def parse_accept_language(header: str) -> list[str]:
 def recommend_language(
     ip: str,
     accept_language: str = "",
+    country_override: str = "",
+    state_override: tuple = ("", ""),
 ) -> dict:
     """
     根据 IP 和 Accept-Language 头推荐电台语言。
+
+    参数:
+        country_override: 已确定国家代码时传入（如 GPS 坐标反查结果），跳过 IP 查询
+        state_override:   与 country_override 配套的 (州/省代码, 州/省名)
 
     返回:
         {
@@ -313,6 +353,8 @@ def recommend_language(
             "language_code": "zh",       # 电台 languagecodes 字段值
             "country": "CN",             # 国家代码
             "country_name": "China",     # 国家名（英文）
+            "state": "GD",               # 州/省代码（如 CA, NY, GD），无则空字符串
+            "state_name": "Guangdong",   # 州/省名（英文），无则空字符串
             "source": "geo",             # 判定来源: geo / accept_lang / default
         }
     """
@@ -337,8 +379,27 @@ def recommend_language(
         "PK": "Pakistan", "BD": "Bangladesh", "MM": "Myanmar",
     }
 
-    country = lookup_country(ip)
+    if country_override:
+        # 调用方已确定地区（例如 GPS 坐标反查），跳过 IP 查询
+        country = country_override.upper()
+        state_code, state_name = state_override
+    else:
+        country = lookup_country(ip)
+        # 查询州/省（仅在 IP 定位到国家时生效）
+        state_code, state_name = (None, None) if not country else lookup_region(ip)
     accept_langs = parse_accept_language(accept_language)
+
+    # 辅助：构建含州级信息的响应
+    def _build(country_code, country_name_val, source):
+        return {
+            "language": None,
+            "language_code": None,
+            "country": country_code or "",
+            "country_name": country_name_val or "",
+            "state": state_code or "",
+            "state_name": state_name or "",
+            "source": source,
+        }
 
     # ---- 情况 1：IP 定位到国家 ----
     if country:
@@ -354,6 +415,8 @@ def recommend_language(
                         "language_code": code,
                         "country": country,
                         "country_name": _country_names.get(country, country),
+                        "state": state_code or "",
+                        "state_name": state_name or "",
                         "source": "geo+accept_lang",
                     }
             # 无匹配 → 用映射的默认值
@@ -364,6 +427,8 @@ def recommend_language(
                     "language_code": code,
                     "country": country,
                     "country_name": _country_names.get(country, country),
+                    "state": state_code or "",
+                    "state_name": state_name or "",
                     "source": "geo",
                 }
 
@@ -375,6 +440,8 @@ def recommend_language(
                 "language_code": code,
                 "country": country,
                 "country_name": _country_names.get(country, country),
+                "state": state_code or "",
+                "state_name": state_name or "",
                 "source": "geo",
             }
 
@@ -413,6 +480,8 @@ def recommend_language(
                     "language_code": code,
                     "country": "",
                     "country_name": "",
+                    "state": "",
+                    "state_name": "",
                     "source": "accept_lang",
                 }
 
@@ -422,6 +491,8 @@ def recommend_language(
         "language_code": "en",
         "country": "",
         "country_name": "",
+        "state": "",
+        "state_name": "",
         "source": "default",
     }
 

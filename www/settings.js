@@ -254,6 +254,52 @@
                 if (typeof window.setDataSaver === 'function') window.setDataSaver(checked);
             }));
 
+        // 7.1 地区设置（手动指定国家/省份，纠正代理/IP 导致的"附近电台"错判）
+        (function() {
+            var item = document.createElement('div');
+            item.className = 'settings-item';
+            item.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';
+
+            var left = document.createElement('div');
+            left.className = 'settings-item-left';
+
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'settings-item-icon';
+            iconSpan.textContent = '📍';
+
+            var textGroup = document.createElement('div');
+            textGroup.className = 'settings-item-text';
+
+            var labelSpan = document.createElement('div');
+            labelSpan.className = 'settings-item-label';
+            labelSpan.textContent = _t('settingsRegion');
+
+            var descSpan = document.createElement('div');
+            descSpan.className = 'settings-item-desc';
+            descSpan.textContent = _t('settingsRegionDesc');
+
+            textGroup.appendChild(labelSpan);
+            textGroup.appendChild(descSpan);
+            left.appendChild(iconSpan);
+            left.appendChild(textGroup);
+            item.appendChild(left);
+
+            var right = document.createElement('div');
+            right.className = 'settings-item-right';
+            var curSpan = document.createElement('span');
+            curSpan.style.cssText = 'font-size:12px;color:#9aa0a6;text-align:right;';
+            curSpan.textContent = (window.UserLocation && typeof window.UserLocation.describe === 'function')
+                ? window.UserLocation.describe()
+                : '';
+            right.appendChild(curSpan);
+            item.appendChild(right);
+
+            item.onclick = function() {
+                if (typeof window.showRegionPicker === 'function') window.showRegionPicker();
+            };
+            list.appendChild(item);
+        })();
+
         // 7. 缓存管理（移到设置面板）
         (function() {
             var cacheItem = document.createElement('div');

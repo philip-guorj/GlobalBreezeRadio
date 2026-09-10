@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 57;
+const CACHE_VERSION = 59;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -31,6 +31,7 @@ const PRECACHE_URLS = [
     '/server-status.js',
     '/i18n-manager.js',
     '/api-manager.js',
+    '/user-location.js',
     '/audio-context.js',
     '/visualization.js',
     '/volume-stabilizer.js',
@@ -42,6 +43,7 @@ const PRECACHE_URLS = [
     '/station-favorites.js',
     '/cache-system.js',
     '/settings.js',
+    '/region-picker.js',
     '/data-saver.js',
     '/user-auth.js',
     '/gesture-handler.js',
@@ -58,7 +60,12 @@ self.addEventListener('install', function(event) {
     console.log('[SW] 安装 v' + CACHE_VERSION);
     event.waitUntil(
         caches.open(CACHE_NAME).then(function(cache) {
-            return cache.addAll(PRECACHE_URLS).then(function() {
+            // 强制绕过 HTTP 强缓存（JS/CSS 响应头为 max-age=86400），
+            // 否则预缓存会把浏览器 HTTP 缓存里的旧内容写进 SW 缓存，导致更新永远不生效
+            var precacheReqs = PRECACHE_URLS.map(function(u) {
+                return new Request(u, { cache: 'reload' });
+            });
+            return cache.addAll(precacheReqs).then(function() {
                 console.log('[SW] 预缓存完成');
             }).catch(function(err) {
                 // 部分文件预缓存失败不影响 service worker 激活
@@ -167,7 +174,9 @@ self.addEventListener('fetch', function(event) {
     if (/\.(js|css)(\?|$)/i.test(url.pathname) || url.pathname === '/manifest.json') {
         event.respondWith(
             caches.match(event.request).then(function(cached) {
-                var netPromise = fetch(event.request).then(function(response) {
+                // no-cache：允许命中但强制向服务器校验（304 省流/200 取新），
+                // 避免 24h HTTP 强缓存把旧内容写回 SW 缓存导致更新失效
+                var netPromise = fetch(event.request, { cache: 'no-cache' }).then(function(response) {
                     if (response && response.ok) {
                         var responseClone = response.clone();
                         caches.open(CACHE_NAME).then(function(cache) {

@@ -89,6 +89,8 @@ from ai_service import ai_service, _robust_json_loads, _with_hard_timeout, _stri
 
 # Geo 语言推荐
 from country_lang_map import recommend_language
+# 地区名归并 / 坐标反查
+import geo_regions
 
 # 推荐引擎（时长加权画像 + 标签/语言召回 + 相似用户协同）
 import recommendation as reco
@@ -1822,8 +1824,10 @@ def list_stations(
         conditions.append("countrycode = %s")
         params.append(country.upper())
     if state:
-        conditions.append("state ILIKE %s")
-        params.append(f"%{state}%")
+        # 省份别名展开：安徽 → Anhui OR Anhwei（历史拼写），避免漏电台
+        state_condition = geo_regions.build_state_condition("state", country, state, params)
+        if state_condition:
+            conditions.append(state_condition)
     if language:
         conditions.append("language ILIKE %s")
         params.append(f"%{language}%")
@@ -2113,7 +2117,11 @@ def list_countries():
 @app.get("/api/v1/states")
 @_api_ttl_cache(ttl=3600)
 def list_states(country: str = Query(..., description="国家代码，如 CN, US")):
-    """返回指定国家的州/省列表（含电台数）"""
+    """返回指定国家的州/省列表（含电台数）
+
+    同一省份的历史拼写会归并到规范名（Anhwei 并入 Anhui），
+    非行政区取值（Others / CCTV / Music 等）会被过滤。
+    """
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -2125,7 +2133,10 @@ def list_states(country: str = Query(..., description="国家代码，如 CN, US
                 ORDER BY count(*) DESC
             """, (country.upper(),))
             rows = cur.fetchall()
-        return {"data": [dict(r) for r in rows]}
+        merged = geo_regions.merge_state_rows(
+            country, [(r["state"], r["total"]) for r in rows]
+        )
+        return {"data": [{"state": name, "total": total} for name, total in merged]}
     finally:
         conn.close()
 
@@ -2168,6 +2179,7 @@ _CAT_PATTERNS = [
     ("sports", ["sports", "sport"]),
     ("workout", ["workout", "fitness", "exercise", "gym", "running"]),
     ("entertainment", ["entertainment", "variety", "comedy"]),
+    ("drama", ["opera", "drama", "traditional", "crosstalk", "xiangsheng", "comic", "performance", "peking opera", "traditional chinese", "stand-up", "monologue", "talk show"]),
     ("religious", ["religious", "religion", "christian", "gospel"]),
     ("kids", ["kids", "children", "child", "kid", "childrens", "kinder", "lullaby"]),
     ("general", ["general", "mixed"]),
@@ -2300,8 +2312,10 @@ def explore_stations(
         conditions.append("countrycode = %s")
         params.append(country.upper())
     if state:
-        conditions.append("state ILIKE %s")
-        params.append(f"%{state}%")
+        # 与 /stations 一致：按省份别名展开查询
+        state_condition = geo_regions.build_state_condition("state", country, state, params)
+        if state_condition:
+            conditions.append(state_condition)
     if keyword:
         conditions.append("(name ILIKE %s OR COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s)")
         k = f"%{keyword}%"
@@ -3983,6 +3997,32 @@ def geo_language(request: Request):
 
     accept_lang = request.headers.get("Accept-Language", "")
     result = recommend_language(client_ip, accept_lang)
+    return result
+
+
+@app.get("/api/v1/geo/reverse")
+def geo_reverse(
+    request: Request,
+    lat: float = Query(..., description="纬度"),
+    lon: float = Query(..., description="经度"),
+):
+    """按 GPS 坐标反查地区，供浏览器定位使用。
+
+    反查失败返回 503，由前端回退到 /geo/language 的 IP 定位，
+    不会让"附近电台"功能整体失效。
+    """
+    geo = geo_regions.reverse_geocode(lat, lon)
+    if not geo or not geo.get("country"):
+        raise HTTPException(503, "坐标反查失败")
+
+    accept_lang = request.headers.get("Accept-Language", "")
+    result = recommend_language(
+        "",
+        accept_lang,
+        country_override=geo["country"],
+        state_override=("", geo.get("state") or ""),
+    )
+    result["source"] = "gps"
     return result
 
 

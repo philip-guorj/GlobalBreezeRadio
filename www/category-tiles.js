@@ -58,7 +58,8 @@
                 { value: 'entertainment', labelKey: 'exploreEntertainment', emoji: '🎬', grad: ['#303f9f', '#7986cb'] },
                 { value: 'religious',     labelKey: 'exploreReligious',     emoji: '🙏', grad: ['#4a148c', '#9575cd'] },
                 { value: 'kids',          labelKey: 'exploreKids',          emoji: '🧸', grad: ['#e65100', '#ffca28'] },
-                { value: 'general',       labelKey: 'exploreGeneral',       emoji: '📡', grad: ['#263238', '#90a4ae'] }
+                { value: 'general',       labelKey: 'exploreGeneral',       emoji: '📡', grad: ['#263238', '#90a4ae'] },
+                { value: 'drama',         labelKey: 'genreDrama',           emoji: '戏', grad: ['#6a1b9a', '#ba68c8'] }
             ]
         },
         {
