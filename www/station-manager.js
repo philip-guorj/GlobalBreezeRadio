@@ -4034,8 +4034,10 @@ function _renderRecommendPage(container) {
         var localLang = langMap[_deviceLang] || 'english';
         // 附近电台：主路径取 _fetchNearbyStations 的异步查询结果；未就绪时用本地已加载电台兜底过滤
         var localStations = (window.NEARBY_STATIONS || []).slice(0, 12);
+        var _nearbyUsingFallback = false;
         if (!localStations.length && _geoCC) {
             localStations = _nearbyLocalFallback(_geoCC, _geoState, localLang);
+            _nearbyUsingFallback = true;
         }
         if (localStations.length > 0) {
             // 标题：有州/省名显示"附近电台 · 安徽"，否则"附近电台"
@@ -4043,8 +4045,8 @@ function _renderRecommendPage(container) {
             var _sNames = _t('stateNames') || {};
             var _translatedState = _sNames[_stateName] || _sNames[_stateName.toLowerCase()] || _stateName;
             var _sectionTitle = _stateName ? _t('catNearbyStation') + ' · ' + _translatedState : _t('catNearbyStation');
-            // 总数多于首屏 12 条时提供"查看全部"入口：跳转搜索页，按国家+省份直接检索（不再是浮层）
-            var _nearbyMore = ((window.NEARBY_STATIONS || []).length > localStations.length) ? 'nearby' : null;
+            // 总数多于首屏 12 条，或正在使用兜底数据时，提供"查看全部"入口：跳转搜索页，按国家+省份直接检索
+            var _nearbyMore = ((window.NEARBY_STATIONS || []).length > localStations.length || _nearbyUsingFallback) ? 'nearby' : null;
             html += _buildRecommendSection('📻', _sectionTitle, localStations, 'recommend-nearby-station', _nearbyMore, 'goNearbyToSearch()');
         }
 
