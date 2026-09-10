@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>寰宇听风 · 找台体验重构原型</title>
+<style>
+:root{--p:#4b7fb3;--pl:#60a5fa;--c:rgba(255,255,255,.045);--c2:rgba(255,255,255,.08);--l:rgba(140,180,240,.13);
+--tx:#e6eefb;--t2:#93a6c4;--t3:#5d7292;--ok:#43e97b;--wn:#ffc93c;--bd:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:var(--tx);min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+background:radial-gradient(1100px 560px at 18% -8%,#12224a 0,transparent 62%),#05070f}
+.wrap{display:flex;gap:30px;justify-content:center;align-items:flex-start;padding:34px 26px;flex-wrap:wrap}
+/* 左栏 */
+.rail{width:272px;flex:0 0 272px}
+.rail h1{font-size:19px;margin:0 0 8px}
+.rail .sub{font-size:12.5px;color:var(--t3);line-height:1.7;margin-bottom:18px}
+.rail .sub b{color:var(--pl)}
+.navbtn{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;cursor:pointer;background:none;
+border:1px solid transparent;border-radius:11px;padding:9px 11px;color:var(--t2);font-family:inherit;font-size:13px;margin-bottom:6px}
+.navbtn:hover{background:rgba(255,255,255,.04)}
+.navbtn.on{background:rgba(75,127,179,.16);border-color:rgba(96,165,250,.35);color:#fff}
+.navbtn .num{flex:0 0 19px;height:19px;border-radius:6px;background:rgba(255,255,255,.08);font-size:11px;
+display:flex;align-items:center;justify-content:center;font-weight:600}
+.navbtn.on .num{background:var(--p)}
+.navbtn .sb-t{display:block;font-weight:500}
+.navbtn .s{font-size:11px;color:var(--t3);margin-top:2px;display:block}
+.rail .note{margin-top:20px;padding:13px;border-radius:11px;background:rgba(96,165,250,.06);
+border:1px solid rgba(96,165,250,.16);font-size:11.5px;line-height:1.8;color:var(--t2)}
+.rail .note b{color:var(--pl)}
+.rail .note u{text-decoration:none;color:#fff;border-bottom:1px dotted rgba(255,255,255,.34)}
+/* 手机 */
+.device{position:relative;width:390px;height:844px;flex:0 0 390px;border-radius:44px;background:#040814;
+border:1px solid rgba(130,175,240,.18);overflow:hidden;
+box-shadow:0 40px 90px -30px rgba(0,0,0,.9),0 0 0 9px #0a1120,0 0 0 10px rgba(130,175,240,.09)}
+.device::after{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);width:104px;height:26px;
+border-radius:14px;background:#040814;z-index:99}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;background:linear-gradient(170deg,#0a1730,#071022 45%,#050c1b)}
+.screen.on{display:flex}
+.scroll{flex:1;overflow-y:auto;padding:0 16px 96px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.sbar{height:44px;flex:0 0 44px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 22px 5px;
+font-size:12.5px;font-weight:600;color:#dfe9f8}
+.sbar .r{font-size:10.5px;color:#b9c9e0}
+.batt{width:19px;height:10px;border:1.3px solid #b9c9e0;border-radius:3px;display:inline-block;position:relative;vertical-align:-1px}
+.batt::after{content:"";position:absolute;inset:1.5px;right:6px;background:var(--ok);border-radius:1px}
+.appbar{padding:4px 16px 12px}
+.appbar .b{font-size:19px;font-weight:700}
+.appbar .b em{font-style:normal;color:var(--pl)}
+.appbar .m{font-size:11px;color:var(--t3);margin-top:3px}
+/* 卡片 */
+.now{position:relative;border-radius:18px;padding:16px;overflow:hidden;border:1px solid rgba(96,165,250,.28);
+background:linear-gradient(135deg,rgba(75,127,179,.42),rgba(45,76,107,.3) 45%,rgba(20,34,58,.55))}
+.now::before{content:"";position:absolute;right:-46px;top:-46px;width:150px;height:150px;border-radius:50%;
+background:radial-gradient(circle,rgba(96,165,250,.34),transparent 70%)}
+.now .h{display:flex;gap:7px;align-items:center;font-size:11.5px;color:#bcd3f0}
+.li{width:6px;height:6px;border-radius:50%;background:var(--ok);animation:pl 2s infinite}
+@keyframes pl{70%{box-shadow:0 0 0 7px rgba(67,233,123,0)}100%{box-shadow:0 0 0 0 rgba(67,233,123,0)}}
+.now .t{font-size:25px;font-weight:700;margin:9px 0 4px}
+.now .s{font-size:12px;color:#a9c1e0}
+.now .go{margin-top:14px;display:flex;align-items:center;justify-content:center;background:#fff;color:#0c1c34;
+font-weight:700;font-size:14px;border-radius:12px;padding:11px;cursor:pointer}
+.now .tags{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.now .tags span{font-size:10.5px;color:#c3d6ee;background:rgba(255,255,255,.09);padding:4px 9px;border-radius:20px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:22px 0 11px}
+.sec h3{font-size:14.5px;margin:0}
+.sec .more{font-size:11.5px;color:var(--t3)}
+.ask{display:flex;align-items:center;gap:13px;width:100%;text-align:left;cursor:pointer;font-family:inherit;
+background:var(--c);border:1px solid var(--l);border-radius:15px;padding:14px;color:var(--tx);margin-bottom:9px}
+.ask:hover{background:var(--c2);border-color:rgba(96,165,250,.34)}
+.ask .i{flex:0 0 38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;
+background:linear-gradient(140deg,rgba(96,165,250,.28),rgba(75,127,179,.14));border:1px solid rgba(96,165,250,.24)}
+.ask .t{font-size:14.5px;font-weight:600;display:flex;gap:7px;align-items:center}
+.ask .s{font-size:11.5px;color:var(--t3);margin-top:3px}
+.ask .ar{margin-left:auto;color:var(--t3);font-size:16px}
+.n{font-size:10px;color:var(--pl);background:rgba(96,165,250,.14);border:1px solid rgba(96,165,250,.22);
+padding:1px 6px;border-radius:20px}
+/* 电台行 */
+.st{display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:14px;background:var(--c);
+border:1px solid var(--l);margin-bottom:8px;cursor:pointer}
+.st:hover{background:var(--c2)}
+.st .lg{flex:0 0 42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+font-weight:700;font-size:16px;color:#fff}
+.st .mid{flex:1;min-width:0}
+.st .nm{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .mt{font-size:11px;color:var(--t3);margin-top:3px}
+.st .rt{text-align:right;flex:0 0 auto}
+.st .dl{font-size:10.5px;font-weight:600;display:flex;gap:4px;align-items:center;justify-content:flex-end}
+.st .ql{font-size:9.5px;color:var(--t3);margin-top:3px}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+.g{background:var(--ok);box-shadow:0 0 6px rgba(67,233,123,.75)}.y{background:var(--wn)}.rr{background:var(--bd)}.nn{background:var(--t3)}
+.bars{display:flex;gap:1.5px;align-items:flex-end;height:9px;justify-content:flex-end;margin-top:4px}
+.bars i{width:2.5px;background:rgba(255,255,255,.18);border-radius:1px;display:block}
+.bars i.a{background:var(--pl)}.bars i.a2{background:var(--ok)}
+/* 搜索 */
+.sbox{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.07);border:1px solid rgba(96,165,250,.42);
+border-radius:13px;padding:11px 13px;box-shadow:0 0 0 3.5px rgba(96,165,250,.1)}
+.sbox svg{flex:0 0 15px;opacity:.62}
+.sbox input{flex:1;background:none;border:none;outline:none;color:var(--tx);font-size:14px;font-family:inherit}
+.sbox .cu{width:1.5px;height:16px;background:var(--pl);animation:bk 1.1s step-end infinite}
+@keyframes bk{50%{opacity:0}}
+.sbox .cl{color:var(--t3);cursor:pointer}
+.sm{display:flex;gap:7px;align-items:center;font-size:10.5px;color:var(--t3);margin:9px 2px 0}
+.sm b{color:var(--ok)}
+.grp{font-size:11px;color:var(--t3);letter-spacing:.6px;margin:20px 0 9px;font-weight:600}
+.kw{display:flex;flex-wrap:wrap;gap:7px}
+.kw b{font-size:12px;font-weight:500;color:#cfe0f5;background:rgba(255,255,255,.055);border:1px solid var(--l);
+padding:6px 11px;border-radius:20px;cursor:pointer}
+/* chip */
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin:13px 0 0}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6.5px 11px;border-radius:20px;cursor:pointer;
+background:rgba(75,127,179,.2);border:1px solid rgba(96,165,250,.42);color:#dceafc;font-family:inherit}
+.chip .k{color:rgba(220,234,252,.55);font-size:10.5px}
+.chip .x{opacity:.6}
+.chip:hover .x{opacity:1}
+.chip.add{background:none;border:1px dashed rgba(140,180,240,.34);color:var(--t3)}
+.cnt{display:flex;justify-content:space-between;align-items:center;margin:15px 2px 11px}
+.cnt .a{font-size:12.5px;color:var(--t2)}
+.cnt .a b{color:#fff;font-size:15px}
+.cnt .b{font-size:10.5px;color:var(--ok);display:flex;gap:5px;align-items:center}
+.fold{margin-top:16px;border-radius:13px;border:1px dashed rgba(140,180,240,.26);background:rgba(255,255,255,.022);
+padding:13px;cursor:pointer}
+.fold:hover{background:rgba(255,255,255,.045)}
+.fold .a{font-size:12px;color:var(--t2);display:flex;gap:7px;align-items:center}
+.fold .b{font-size:10.5px;color:var(--t3);margin-top:5px;line-height:1.55}
+.fold .x{margin-left:auto;color:var(--t3);font-size:11px}
+/* 抽屉 */
+.bdk{position:absolute;inset:0;background:rgba(2,6,16,.62);z-index:60}
+.drw{position:absolute;left:0;right:0;bottom:0;z-index:61;max-height:76%;overflow-y:auto;scrollbar-width:none;
+background:linear-gradient(180deg,#0d1a31,#0a1428);border-radius:24px 24px 0 0;border-top:1px solid rgba(96,165,250,.26);
+padding:10px 16px 26px}
+.drw::-webkit-scrollbar{display:none}
+.grab{width:38px;height:4px;border-radius:3px;background:rgba(255,255,255,.18);margin:0 auto 15px}
+.drw .t{font-size:14.5px;font-weight:600;margin-bottom:3px}
+.drw .s{font-size:11px;color:var(--t3);margin-bottom:14px}
+.opt{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent}
+.opt:hover{background:rgba(255,255,255,.05)}
+.opt.on{background:rgba(75,127,179,.2);border-color:rgba(96,165,250,.4)}
+.opt .i{flex:0 0 30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+background:rgba(255,255,255,.07);font-size:14px}
+.opt .c{margin-left:auto;font-size:11px;color:var(--t3)}
+.opt.on .c{color:var(--pl)}
+/* 地图 */
+.map{position:relative;height:330px;border-radius:18px;overflow:hidden;border:1px solid rgba(96,165,250,.2);
+background:radial-gradient(circle at 1px 1px,rgba(120,170,255,.24) 1px,transparent 0) 0 0/17px 17px,
+radial-gradient(120% 90% at 50% 15%,rgba(75,127,179,.2),transparent 62%),#06101f}
+.map::after{content:"";position:absolute;inset:0;
+background:radial-gradient(60% 55% at 50% 55%,transparent 45%,rgba(4,10,22,.75))}
+.pin{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--pl);transform:translate(-50%,-50%);
+box-shadow:0 0 9px 2px rgba(96,165,250,.7);z-index:3}
+.pin.hot{width:9px;height:9px;background:#7de3ff;box-shadow:0 0 15px 3px rgba(125,227,255,.85)}
+.pin.hot::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:1px solid rgba(125,227,255,.5);
+animation:rg 2.4s ease-out infinite}
+@keyframes rg{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.7);opacity:0}}
+.lgd{display:flex;gap:14px;font-size:10.5px;color:var(--t3);margin-top:11px;align-items:center;flex-wrap:wrap}
+/* tabbar */
+.tb{position:absolute;left:0;right:0;bottom:0;height:78px;z-index:50;display:flex;padding-top:10px;backdrop-filter:blur(12px);
+background:linear-gradient(180deg,rgba(6,14,28,0),rgba(6,14,28,.94) 32%,#060e1c)}
+.tbi{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:var(--t3);font-size:10.5px;
+background:none;border:none;font-family:inherit}
+.tbi.on{color:var(--pl)}
+.tbi svg{width:21px;height:21px;stroke-width:1.8}
+.hb{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:130px;height:4px;border-radius:3px;
+background:rgba(255,255,255,.22);z-index:52}
+@media(max-width:900px){.wrap{padding:16px 10px}.rail{width:100%;flex:0 0 100%;order:2}
+.device{transform:scale(.9);transform-origin:top center;margin-bottom:-70px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="rail">
+    <h1>找台体验重构 · 原型</h1>
+    <div class="sub">真实数据：共 <b>45,181</b> 个电台，在线 <b>40,381</b>，优质池 <b>19,542</b>。点左侧切换界面。</div>
+    <div id="nav"></div>
+    <div class="note"><b>贯穿主张</b><br>4 万条的价值不在"铺开"，而在<b>立刻给出对的那一个</b>。核心三件事：<u>只听能出声的</u>、<u>搜一次就够</u>、<u>条件能叠加</u>。</div>
+  </aside>
+  <div class="device" id="device"></div>
+</div>
+<script>
+/* 真实电台数据（生产库抽样）：名称,国家,语言,内容,延迟ms,音质,主色 */
+var S=[
+["CCTV-13新闻伴音","中国","中文","新闻",1572,54.6,"#2f6fb0"],
+["CNR-1 中国之声","中国","中文","新闻",743,59.7,"#b0472f"],
+["CRI环球资迅广播","中国","中文","资讯",380,63.0,"#2f8f6f"],
+["CNR-2 经济之声","中国","中文","经济",831,55.2,"#7a4fb0"],
+["国际新闻","中国","中文","资讯",1873,52.1,"#3f6fa8"],
+["新闻联播","中国","中文","新闻",7897,59.7,"#a83f3f"],
+["CCTV-4中文国际伴音","中国","中文","新闻",704,-1,"#2f6fb0"],
+["CRI英语资讯广播","中国","英语","新闻",101,-1,"#4f8fa8"],
+["环球资讯","中国","中文","资讯",150,65.4,"#2f8f8f"],
+["REPLAY NEWS","中国","中文","新闻",4992,57.2,"#6f6f8f"],
+["BBC World Service","英国","英语","新闻",2842,56.7,"#a02f4f"],
+["BBC Radio 4","英国","英语","谈话",557,-1,"#a02f4f"],
+["France Info","法国","法语","新闻",994,75.0,"#2f4fa8"],
+["NPO Radio 1","荷兰","荷兰语","新闻",629,-1,"#c05a2a"],
+["Deutschlandfunk","德国","德语","资讯",1128,68.2,"#3f5fa0"],
+["RMC FR","法国","法语","体育",1329,65.1,"#8f3f3f"],
+["Rai Radio 1","意大利","意大利语","新闻",510,64.9,"#3f7f4f"],
+["怀集音乐之声","中国","中文","音乐",3346,52.2,"#4f8f6f"],
+["AsiaFM高清音乐台","中国","中文","音乐",3820,50.4,"#6f4f9f"],
+["AsiaFM亚洲经典台","中国","中文","音乐",9714,52.5,"#5f4fa0"],
+["河南网络经典FM","中国","中文","怀旧",1261,67.7,"#8f5f2f"],
+["80后音悦台","中国","中文","音乐",385,62.3,"#3f8f9f"],
+["华语金曲500首","中国","中文","金曲",444,49.6,"#a06f2f"],
+["102.7 KIIS FM","美国","英语","流行",2405,62.5,"#c0452f"],
+["101 SMOOTH JAZZ","美国","英语","爵士",627,73.7,"#2f6f8f"],
+["Classic Vinyl HD","美国","英语","怀旧",1357,71.1,"#7f5f3f"],
+["NPO Radio 2","荷兰","荷兰语","谈话",755,77.4,"#c05a2a"],
+["SWR3","德国","德语","流行",1227,-1,"#4f7f3f"],
+["Cadena 100","西班牙","西班牙语","流行",609,61.6,"#c02f4f"],
+["李大爷9527","中国","中文","音乐",18012,60.6,"#5f5f7f"]
+];
+var NAV=[["s-home","发现","三问入口 + 此刻该听什么"],
+["s-search","搜索","输入即搜全库 4.5 万条"],
+["s-filter","三抽屉叠加","内容 × 地点 × 语言"],
+["s-drawer","筛选抽屉","选项带真实数量"],
+["s-quality","能出声优先","坏台自动折叠"],
+["s-map","地图找台","按坐标铺开"]];
+
+function find(n){for(var i=0;i<S.length;i++)if(S[i][0]===n)return S[i];return S[0];}
+function stCard(n){
+  var s=find(n),d=s[4],q=s[5];
+  var dc=d<1000?"g":(d<3000?"y":"rr");
+  var dt=d<1000?"很快":(d<3000?"正常":(d<6000?"偏慢":"很慢"));
+  var bars=q<0?[0,0,0,0]:(q>=70?[1,1,1,1]:(q>=60?[1,1,1,0]:(q>=53?[1,1,0,0]:[1,0,0,0])));
+  var bs="";for(var k=0;k<4;k++)bs+='<i class="'+(bars[k]?(q>=70?"a2":"a")+" ":"")+'" style="height:'+(4+k*1.7).toFixed(1)+'px"></i>';
+  var ini=s[0].replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g,"").slice(0,2)||"R";
+  return '<div class="st" onclick="go(\'s-quality\')">'
+  +'<div class="lg" style="background:linear-gradient(140deg,'+s[6]+',rgba(255,255,255,.14))">'+ini+'</div>'
+  +'<div class="mid"><div class="nm">'+s[0]+'</div><div class="mt">'+s[1]+' · '+s[2]+' · '+s[3]+'</div></div>'
+  +'<div class="rt"><div class="dl"><span class="dot '+dc+'"></span>'+d+'ms</div>'
+  +'<div class="ql">'+dt+(q<0?"":" · 音质 "+q)+'</div><div class="bars">'+bs+'</div></div></div>';
+}
+function list(a){var o="";for(var i=0;i<a.length;i++)o+=stCard(a[i]);return o;}
+var ICO={home:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+sea:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>',
+mine:'<path d="M4 6h16M4 12h16M4 18h10"/>',
+mag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>'};
+function tabbar(act){
+  var d=[["s-home","发现","home"],["s-search","搜索","sea"],["s-filter","我的","mine"]],h='<nav class="tb">';
+  for(var i=0;i<3;i++)h+='<button class="tbi'+(act===d[i][0]?" on":"")+'" onclick="go(\''+d[i][0]+'\')">'
+    +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">'+ICO[d[i][2]]+'</svg>'
+    +'<span>'+d[i][1]+'</span></button>';
+  return h+'</nav><div class="hb"></div>';
+}
+function shell(id,bar,body,act){
+  return '<section class="screen" id="'+id+'">'
+  +'<div class="sbar"><span>21:03</span><span class="r">5G <span class="batt"></span></span></div>'
+  +bar+'<div class="scroll">'+body+'</div>'+tabbar(act)+'</section>';
+}
+/* ========== 1 发现 ========== */
+var HOME='<div class="appbar"><div class="b">寰宇<em>听风</em></div>'
++'<div class="m">45,181 个电台 · 40,381 个在线</div></div>'
++'<div class="now"><div class="h"><span class="li"></span>此刻 · 周五 21:03 · 晚间</div>'
++'<div class="t">晚间电台</div><div class="s">挑好的一路声音，换台不中断</div>'
++'<div class="go" onclick="go(\'s-filter\')">▶&nbsp; 开始收听</div>'
++'<div class="tags"><span>古典</span><span>爵士</span><span>轻音乐</span><span>谈话</span></div></div>'
++'<div class="sec"><h3>你想听什么？</h3><span class="more">4 万条，三步收敛</span></div>'
++'<button class="ask" onclick="go(\'s-filter\')"><div class="i">♪</div>'
++'<div style="flex:1"><div class="t">听内容<span class="n">9 类</span></div>'
++'<div class="s">新闻 · 音乐 · 谈话 · 体育</div></div><div class="ar">›</div></button>'
++'<button class="ask" onclick="go(\'s-map\')"><div class="i">◎</div>'
++'<div style="flex:1"><div class="t">听地方<span class="n">195 国</span></div>'
++'<div class="s">中国 · 英国 · 法国 · 德国 …</div></div><div class="ar">›</div></button>'
++'<button class="ask" onclick="go(\'s-search\')"><div class="i">⌕</div>'
++'<div style="flex:1"><div class="t">直接搜台</div>'
++'<div class="s">打两个字母就出结果，不用点"全库搜索"</div></div><div class="ar">›</div></button>'
++'<div class="sec"><h3>我常听的</h3><span class="more">继续收听</span></div>'
++list(["CNR-1 中国之声","BBC World Service","怀集音乐之声","France Info"]);
+
+/* ========== 2 搜索 ========== */
+var SEA='<div class="appbar"><div class="b" style="font-size:16px">搜索电台</div></div>'
++'<div class="sbox">'+ICO.mag+'<input value="bbc" readonly><span class="cu"></span><span class="cl">✕</span></div>'
++'<div class="sm"><span class="dot g"></span>已搜全部 <b>45,181</b> 条 · 命中 <b>7</b> 条 · 用时 <b>0.9ms</b></div>'
++'<div class="grp">电台 · 7</div>'
++list(["BBC World Service","BBC Radio 4"])
++'<div class="grp">你可能想找</div>'
++'<div class="kw"><b>BBC 中文</b><b>英国</b><b>英语 · 新闻</b><b>World Service</b><b>伦敦</b></div>'
++'<div class="grp">按条件收窄</div>'
++'<div class="chips"><button class="chip" onclick="go(\'s-filter\')"><span class="k">内容</span>新闻<span class="x">✕</span></button>'
++'<button class="chip add" onclick="go(\'s-drawer\')">+ 加地点</button>'
++'<button class="chip add" onclick="go(\'s-drawer\')">+ 加语言</button></div>'
++'<div class="fold" onclick="go(\'s-quality\')"><div class="a"><span class="dot y"></span>另有 2 个结果延迟偏高'
++'<span class="x">展开 ›</span></div><div class="b">BBC 相关台里 1 个超过 5 秒、1 个未测音质，已折叠到最后</div></div>';
+
+/* ========== 3 三抽屉叠加 ========== */
+var FILTER='<div class="appbar"><div class="sbox" style="padding:9px 12px">'+ICO.mag
++'<input value="" placeholder="再加一个关键词…" readonly><span class="cl">✕</span></div>'
++'<div class="chips">'
++'<button class="chip" onclick="go(\'s-drawer\')"><span class="k">内容</span>新闻<span class="x">✕</span></button>'
++'<button class="chip" onclick="go(\'s-drawer\')"><span class="k">地点</span>中国<span class="x">✕</span></button>'
++'<button class="chip" onclick="go(\'s-drawer\')"><span class="k">语言</span>中文<span class="x">✕</span></button>'
++'<button class="chip add" onclick="go(\'s-drawer\')">+ 添加</button></div>'
++'</div>'
++'<div class="cnt"><span class="a">共 <b>128</b> 个电台</span>'
++'<span class="b"><span class="dot g"></span>全部可播放 · 已排除 4 个坏台</span></div>'
++list(["CCTV-13新闻伴音","CNR-1 中国之声","CNR-2 经济之声","国际新闻","REPLAY NEWS","环球资讯"])
++'<div class="fold" onclick="go(\'s-quality\')"><div class="a"><span class="dot rr"></span>以下 4 个电台响应超时或多次失败'
++'<span class="x">展开 ›</span></div><div class="b">新闻联播 7.9s · CCTV-4 未测 · 默认不展示，点开才出现</div></div>';
+/* ========== 4 筛选抽屉 ========== */
+function opt(t,i,c,on){return '<div class="opt'+(on?" on":"")+'" onclick="go(\'s-filter\')">'
++'<div class="i">'+i+'</div><div>'+t+'</div><div class="c">'+c+'</div></div>';}
+var DRAW='<div class="bdk" onclick="go(\'s-filter\')"></div>'
++'<div class="drw"><div class="grab"></div>'
++'<div class="t">按内容筛选</div>'
++'<div class="s">共 45,181 个电台 · 数量为该口径下的真实条数</div>'
++'<div class="chips" style="margin:0 0 14px">'
++'<button class="chip">内容</button><button class="chip add">地点</button><button class="chip add">语言</button></div>'
++opt("全部内容","✳","45,181",0)
++opt("音乐为主","♪","18,586",1)
++opt("音乐+谈话混合","◐","21,759",0)
++opt("纯语音","◉","1,389",0)
++'<div class="fold" style="margin-top:14px"><div class="a">ⓘ 内容维度现在只能这么分'
++'<span class="x">原因 ›</span></div><div class="b">库里的 content_type 字段全为空，'
++'所以先按 audio_type（真实值：mixed 21,759 / music 18,586 / speech 1,389）兜底；'
++'要精确到"新闻/体育/戏曲"，需后端补一张分类计数表。</div></div></div>';
+
+/* ========== 5 能出声优先 ========== */
+var QUA='<div class="appbar"><div class="b" style="font-size:16px">能出声优先</div>'
++'<div class="m">已自动排除 <b style="color:#43e97b">4</b> 个连不上的台</div></div>'
++'<div class="cnt"><span class="a">可播放 <b>128</b> 个 · 已按延迟排序</span>'
++'<span class="b"><span class="dot g"></span>实测可连</span></div>'
++list(["CRI英语资讯广播","环球资讯","CRI环球资迅广播","Rai Radio 1","BBC Radio 4","CNR-1 中国之声","CNR-2 经济之声","河南网络经典FM"])
++'<div class="fold"><div class="a"><span class="dot rr"></span>已折叠 4 个坏台'
++'<span class="x">展开 ›</span></div><div class="b">新闻联播 7,897ms · AsiaFM亚洲经典台 9,714ms · '
++'李大爷9527 18,012ms · CCTV-4中文国际伴音（未测通）</div></div>'
++'<div class="fold"><div class="a">ⓘ 判定规则'
++'<span class="x">真实统计 ›</span></div><div class="b">延迟 &lt; 3,000ms 且有过成功记录 → 保留，'
++'实测覆盖 38,959 / 40,381 个在线台，占 96.5%；延迟中位数 972ms，p90 为 2,274ms。</div></div>';
+
+/* ========== 6 地图找台 ========== */
+var GEO=[["北京",116.4,39.9,1],["伦敦",-0.1,51.5,1],["巴黎",2.4,48.9,0],["柏林",13.4,52.5,0],
+["阿姆斯特丹",4.9,52.4,0],["罗马",12.5,41.9,0],["马德里",-3.7,40.4,0],["纽约",-74,40.7,1],
+["洛杉矶",-118.2,34.1,0],["圣保罗",-46.6,-23.5,0],["东京",139.7,35.7,1],["悉尼",151.2,-33.9,0],
+["开罗",31.2,30,0],["莫斯科",37.6,55.8,0],["多伦多",-79.4,43.7,0],["墨西哥城",-99.1,19.4,0]];
+function pins(){
+  var h="",lonMin=-180,latTop=60,latSpan=100,y0=12,yh=76;
+  for(var i=0;i<GEO.length;i++){
+    var g=GEO[i],x=(g[1]-lonMin)/360*100,y=y0+(latTop-g[2])/latSpan*yh;
+    h+='<div class="pin'+(g[3]?" hot":"")+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%"></div>';
+  }
+  return h;
+}
+var MAP='<div class="appbar"><div class="b" style="font-size:16px">地图找台</div>'
++'<div class="m">按电台真实经纬度铺开 · 点亮的为信号密集区</div></div>'
++'<div class="map">'+pins()+'</div>'
++'<div class="lgd"><span><span class="dot g"></span> 密集区</span><span><span class="dot nn"></span> 少量台'
++'</span><span style="margin-left:auto">46,200 个台带坐标</span></div>'
++'<div class="sec"><h3>这一带有什么</h3><span class="more">按距离排序</span></div>'
++list(["BBC World Service","France Info","NPO Radio 1","Deutschlandfunk","SWR3","Rai Radio 1"]);
+
+/* ========== 渲染 ========== */
+var SC=[
+ ["s-home","发现",HOME,"s-home"],
+ ["s-search","搜索",SEA,"s-search"],
+ ["s-filter","三抽屉叠加",FILTER,"s-filter"],
+ ["s-drawer","筛选抽屉",DRAW,"s-filter"],
+ ["s-quality","能出声优先",QUA,"s-filter"],
+ ["s-map","地图找台",MAP,"s-home"]];
+var html="";
+for(var i=0;i<SC.length;i++){html+=shell(SC[i][0],"",SC[i][2],SC[i][3]);}
+document.getElementById("device").innerHTML=html;
+var nav="";
+for(var j=0;j<NAV.length;j++){nav+='<button class="navbtn'+(j===0?" on":"")+'" data-i="'+j+'" onclick="go(\''+NAV[j][0]+'\')">'
++'<span class="num">'+(j+1)+'</span><span><span class="sb-t">'+NAV[j][1]+'</span>'
++'<span class="s">'+NAV[j][2]+'</span></span></button>';}
+document.getElementById("nav").innerHTML=nav;
+function go(id){
+  var sc=document.querySelectorAll(".screen");
+  for(var i=0;i<sc.length;i++)sc[i].classList.toggle("on",sc[i].id===id);
+  var nb=document.querySelectorAll(".navbtn");
+  for(var k=0;k<nb.length;k++)nb[k].classList.toggle("on",NAV[k][0]===id);
+}
+go("s-home");
+</script>
+</body>
+</html>

@@ -5963,6 +5963,7 @@ function _renderRecommendPage(container) {
             return;
         }
         // 翻译省份名（英文 → 中文）
+        var _t = window.t || function(k) { return k; };
         var _sNames = (_t('stateNames') || {});
         var _rawState = loc.state_name || loc.state || '';
         var _translatedState = _sNames[_rawState] || _sNames[_rawState.toLowerCase()] || _rawState;
