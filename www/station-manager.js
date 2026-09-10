@@ -4038,9 +4038,11 @@ function _renderRecommendPage(container) {
             localStations = _nearbyLocalFallback(_geoCC, _geoState, localLang);
         }
         if (localStations.length > 0) {
-            // 标题：有州/省名显示"附近电台 · Shandong"，否则"附近电台"
+            // 标题：有州/省名显示"附近电台 · 安徽"，否则"附近电台"
             var _stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
-            var _sectionTitle = _stateName ? _t('catNearbyStation') + ' · ' + _stateName : _t('catNearbyStation');
+            var _sNames = _t('stateNames') || {};
+            var _translatedState = _sNames[_stateName] || _sNames[_stateName.toLowerCase()] || _stateName;
+            var _sectionTitle = _stateName ? _t('catNearbyStation') + ' · ' + _translatedState : _t('catNearbyStation');
             // 总数多于首屏 12 条时提供"查看全部"入口：跳转搜索页，按国家+省份直接检索（不再是浮层）
             var _nearbyMore = ((window.NEARBY_STATIONS || []).length > localStations.length) ? 'nearby' : null;
             html += _buildRecommendSection('📻', _sectionTitle, localStations, 'recommend-nearby-station', _nearbyMore, 'goNearbyToSearch()');
@@ -5958,10 +5960,14 @@ function _renderRecommendPage(container) {
             if (typeof window.showCategoryAll === 'function') window.showCategoryAll('nearby');
             return;
         }
+        // 翻译省份名（英文 → 中文）
+        var _sNames = (_t('stateNames') || {});
+        var _rawState = loc.state_name || loc.state || '';
+        var _translatedState = _sNames[_rawState] || _sNames[_rawState.toLowerCase()] || _rawState;
         window.goExploreWithFilter('region', {
             country: cc,
             countryName: loc.country_name || cc,
-            state: loc.state_name || loc.state || ''
+            state: _translatedState
         });
     };
 

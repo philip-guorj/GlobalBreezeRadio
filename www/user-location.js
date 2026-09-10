@@ -331,9 +331,13 @@
         if (!loc || !loc.country) return _t('regionUnknown', '未定位');
         var parts = [];
         var cname = loc.country_name || loc.country;
+        // 翻译州/省名（英文→中文）
+        var _sNames = (_t('stateNames') || {});
+        var _sname = loc.state_name || '';
+        var _translatedSname = _sNames[_sname] || _sNames[_sname.toLowerCase()] || _sname;
         // 国家名与州名同为中文/英文混排时无伤大雅，仅做去重
         if (cname) parts.push(cname);
-        if (loc.state_name && loc.state_name !== cname) parts.push(loc.state_name);
+        if (_translatedSname && _translatedSname !== cname) parts.push(_translatedSname);
         return parts.join(' · ') + '（' + sourceLabel(loc.origin) + '）';
     }
 
