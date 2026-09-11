@@ -4758,6 +4758,94 @@
             color: var(--gray-600);
         }
 
+        /* 收藏页专属：单列一行卡片
+           视觉顺序（DOM 顺序由 _buildStationCard 给出，这里用 order 重排）：
+           图标 → 电台名 → 语速徽章 → 国家标识 → 时区条 → ★（星标绝对定位在行尾） */
+        #favGrid {
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            gap: 6px;
+        }
+        #favGrid .station-card {
+            position: relative;                 /* 供收藏星标绝对定位到行尾 */
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 8px;                           /* 图标与名称、名称与语速、…之间的间隔 */
+            width: 100%;
+            padding: 10px 34px 10px 14px;       /* 右侧留出星标位置 */
+            text-align: left;
+            border-radius: var(--radius-md);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+        #favGrid .station-card:active {
+            transform: scale(0.99);
+        }
+        #favGrid .station-card-icon {
+            order: 1;
+            flex: 0 0 auto;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            margin: 0;
+        }
+        #favGrid .station-card-name {
+            order: 2;
+            flex: 1 1 auto;
+            min-width: 0;
+            margin: 0;
+            font-size: 13px;
+            -webkit-line-clamp: 2;
+        }
+        #favGrid .station-card-meta {
+            order: 3;
+            flex: 0 0 auto;
+            justify-content: flex-end;
+            gap: 6px;
+            font-size: 11px;
+        }
+        /* meta 内部排序：语速徽章 → 国家标识 → 延迟点/★
+           （徽章自带 margin-left:6px，排到首位时要清零，否则会额外顶开与前一项的间距） */
+        #favGrid .station-card-meta .speech-rate-badge {
+            order: 1;
+            margin-left: 0;
+        }
+        #favGrid .station-card-meta .station-card-flag {
+            order: 2;
+        }
+        #favGrid .station-card-meta .station-card-dot {
+            order: 3;
+        }
+        #favGrid .tz-bar {
+            order: 4;
+            flex: 0 0 auto;
+            max-width: 40px;
+            margin: 0;
+        }
+        /* 收藏页：收藏星标（延迟圆点在 .favorited 下的 ★）固定到单行卡片最右侧、纵向居中。
+           注意：必须让 dot 自身绝对定位、::before 留在常规流内。
+           播放中的卡片会跑 dot-pulse 动画（含 transform: scale），若给 ::before 用绝对定位，
+           该 transform 会让 dot 成为其包含块，星标就会掉回 dot 原位（压住语速徽章）。 */
+        #favGrid .station-card.favorited .station-card-dot {
+            position: absolute;
+            right: 12px;
+            top: 0;
+            bottom: 0;
+            margin: auto;
+            display: flex;
+            align-items: center;
+            height: 16px;
+            font-size: 0;          /* 隐藏 ●，只保留 ::before 的 ★ */
+        }
+        #favGrid .station-card.favorited .station-card-dot::before {
+            position: static;
+            transform: none;
+            font-size: 15px;
+            line-height: 1;
+        }
+
         /* 空状态 */
         .category-empty {
             text-align: center;

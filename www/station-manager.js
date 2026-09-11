@@ -1436,15 +1436,14 @@ window.sppMiniToggleFav = function() {
             return f.url === st.url || f.url_resolved === st.url_resolved; 
         });
         console.log('[FavSync] isFav=' + isFav + ' st.url=' + st.url + ' totalFavs=' + (favorites ? favorites.length : 0));
-        const icon = btn ? btn.querySelector('.spp-fav-icon') : null;
-        if (icon) icon.textContent = isFav ? '★' : '☆';
         const label = document.getElementById('sppFavLabel');
         if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppFav') : '收藏');
-        if (btn) { btn.classList.toggle('is-favorite', isFav); console.log('[FavSync] sppFavBtn 已更新'); }
+        // 星形图标一律由 CSS(.is-favorite) 控制填充：
+        // 早前用 textContent 写 '★'/'☆' 会把 <svg> 整个替换成文字，图标从此再也不受控。
+        if (btn) btn.classList.toggle('is-favorite', isFav);
         if (miniBtn) {
-            miniBtn.textContent = isFav ? '★' : '☆';
             miniBtn.classList.toggle('is-favorite', isFav);
-            console.log('[FavSync] sppMiniFavBtn 已更新, text=' + miniBtn.textContent);
+            console.log('[FavSync] sppMiniFavBtn 已更新, isFav=' + isFav);
         } else {
             console.log('[FavSync] sppMiniFavBtn 未找到!');
         }
@@ -1657,23 +1656,23 @@ window.sppMiniToggleFav = function() {
             mini._sppBound = true;
             var _miniClickTimer = null;
             mini.addEventListener('click', function(e){
-                // 播放按钮点击直接切换
-                if (e.target.classList.contains('spp-mini-playbtn')) {
-                    var btn = e.target;
-                    var audio = document.getElementById('audioPlayer');
-                    if (!audio) return;
-                    if (audio.paused) {
-                        var idx = _sppState.index;
-                        if (typeof idx === 'number' && idx >= 0) {
-                            playStation(idx);
-                        }
-                    } else {
-                        audio.pause();
+                // 播放/暂停按钮：点击多半落在按钮内部的 <svg>/<polygon> 上，
+                // 旧代码用 e.target.classList.contains('spp-mini-playbtn') 判定必然落空，
+                // 于是掉进下面的"双击展开"分支——单击延迟 300ms，连点两次反而弹出浮动页。
+                // 必须用 closest 归一化到按钮本身，并阻断冒泡，不再参与双击手势。
+                if (e.target.closest && e.target.closest('.spp-mini-playbtn')) {
+                    e.stopPropagation();
+                    var idx = _sppState.index;
+                    if (typeof idx === 'number' && idx >= 0) {
+                        playStation(idx);
+                    } else if (typeof window.togglePlay === 'function') {
+                        window.togglePlay();
                     }
                     return;
                 }
-                // 收藏星星点击
-                if (e.target.classList.contains('spp-mini-favbtn')) {
+                // 收藏星星点击（同上，closest 判定，避免点到 svg 时误触发播放/暂停）
+                if (e.target.closest && e.target.closest('.spp-mini-favbtn')) {
+                    e.stopPropagation();
                     if (_sppState.station && typeof window._toggleStationFavorite === 'function') {
                         window._toggleStationFavorite(_sppState.station, null);
                         _syncAllFavButtons();
@@ -1782,8 +1781,13 @@ window.sppMiniToggleFav = function() {
             var lang = typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh';
             txt.textContent = lang === 'en' ? 'Breeze Radio Hear the World' : '寰宇听风，畅听世界';
         }
+        // 绝不能写 textContent：那会把按钮内的 <svg> 整个替换成文字，
+        // 之后 _showSppMini / MutationObserver 里的 btn.querySelector('svg') 恒为 null，图标再也无法更新。
         const btn = document.getElementById('sppMiniPlayBtn');
-        if (btn) btn.textContent = '▶';
+        if (btn) {
+            const svg = btn.querySelector('svg');
+            if (svg) svg.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
+        }
         const logo = document.getElementById('sppMiniLogo');
         if (logo) logo.src = 'app-icon.png';
         // 固定头部高度还原后更新占位
@@ -2147,8 +2151,9 @@ window.sppMiniToggleFav = function() {
         if (/\.m3u8(\?|$)/i.test(url)) {
             return url.replace(/^http:\/\//, 'https://');
         }
-        // 国内电台直连
-        if (/radio\.cn|china/i.test(url)) {
+        // 国内电台直连（与 Native AudioInterface.needProxy 白名单同步）
+        // 覆盖常见国内电台域名，避免经 Cloudflare 代理增加延迟或触发源站限制
+        if (/neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国/i.test(url)) {
             return url;
         }
         // 服务器离线 → 跳过代理，尝试直连（CORS 可能失败，但值得一试）
@@ -2380,7 +2385,11 @@ window.sppMiniToggleFav = function() {
                     d: s.delay_ms || 0,
                     lc: s.lastcheckok === true || s.lastcheckok === 1 ? 1 : 0,
                     id: s.station_id || s.id || '',
-                    su: s.station_uuid || ''
+                    su: s.station_uuid || '',
+                    // 语速(SPM)/内容类型：缓存格式 v2 新增。旧格式漏存会导致冷启动恢复后
+                    // 全站卡片（含收藏页）语速徽标消失，必须持久化。
+                    sr: (typeof s.audio_speech_rate === 'number' && s.audio_speech_rate > 0) ? s.audio_speech_rate : null,
+                    at: s.audio_type || ''
                 };
             });
             localStorage.setItem('br_' + lang + '_stations', JSON.stringify(slim));
@@ -2397,6 +2406,14 @@ window.sppMiniToggleFav = function() {
             if (!raw) return false;
             var slim = JSON.parse(raw);
             if (!Array.isArray(slim) || slim.length === 0) return false;
+            // 缓存格式 v1 未持久化 audio_speech_rate，恢复后全站卡片语速徽标都会消失，
+            // 且该缓存会一直命中导致问题长期不愈。检测到旧格式直接废弃清除，
+            // 交由后续 API 拉取 / 内置数据（已含语速）补全。
+            if (!('sr' in slim[0])) {
+                localStorage.removeItem('br_' + lang + '_stations');
+                console.warn('[StationCache] 检测到旧版缓存（无语速字段），已废弃清除，改为重新拉取');
+                return false;
+            }
             // 还原为完整 station 对象
             stations = slim.map(function(s) {
                 return {
@@ -2411,6 +2428,8 @@ window.sppMiniToggleFav = function() {
                     clickcount: s.cl,
                     delay_ms: s.d,
                     lastcheckok: s.lc === 1,
+                    audio_speech_rate: (typeof s.sr === 'number' && s.sr > 0) ? s.sr : null,
+                    audio_type: s.at || null,
                     station_id: s.id,
                     id: s.id,
                     station_uuid: s.su || (typeof s.id === 'string' && /^[0-9a-f]{8}-/i.test(s.id) ? s.id : '') || '',
@@ -6059,7 +6078,7 @@ function _renderRecommendPage(container) {
             + _buildTimeSegmentBar(station)
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
-            + (flag ? '<span>' + flag + '</span>' : '')
+            + (flag ? '<span class="station-card-flag">' + flag + '</span>' : '')
             + _speechRateBadge(station)
             + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
                         + '</div>'

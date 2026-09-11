@@ -7,11 +7,14 @@ import urllib.request
 import ssl
 
 # 从生产服务器拉取备用电台（已在服务器端按语种分类生成，英语40+热门语种各20）
-API_URL = "https://globalbreezeradio.com/api/v1/stations/builtin"
-OUTPUT = "D:/Working/Claw/radio-pwa/www/stations_data.js"
-
-# 也支持本地开发环境
-LOCAL_API = "http://127.0.0.1:8100/api/v1/stations/builtin"
+# 主域名已切到 breezeradio.com.cn，旧域名 globalbreezeradio.com 会 301 且易超时，故按序尝试
+API_URLS = [
+    "https://breezeradio.com.cn/api/v1/stations/builtin",
+    "https://globalbreezeradio.com/api/v1/stations/builtin",
+    # 本地开发环境
+    "http://127.0.0.1:8100/api/v1/stations/builtin",
+]
+OUTPUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "www", "stations_data.js")
 
 # SSL 上下文（跳过证书验证，兼容 Windows 环境）
 _ssl_ctx = ssl.create_default_context()
@@ -24,20 +27,30 @@ _headers = {
     'Accept': 'application/json',
 }
 
-print(f"从 API 拉取备用电台: {API_URL}")
-try:
-    req = urllib.request.Request(API_URL, headers=_headers)
-    resp = urllib.request.urlopen(req, context=_ssl_ctx, timeout=15)
-    data = json.loads(resp.read())
-except Exception as e:
-    print(f"生产服务器拉取失败 ({e})，尝试本地 API: {LOCAL_API}")
-    try:
-        req = urllib.request.Request(LOCAL_API, headers=_headers)
-        resp = urllib.request.urlopen(req, timeout=15)
-        data = json.loads(resp.read())
-    except Exception as e2:
-        print(f"本地 API 也失败 ({e2})，无法生成备用电台文件")
-        sys.exit(1)
+print(f"从 API 拉取备用电台，候选数据源 {len(API_URLS)} 个")
+data = None
+for _url in API_URLS:
+    for _attempt in (1, 2):
+        try:
+            req = urllib.request.Request(_url, headers=_headers)
+            resp = urllib.request.urlopen(req, context=_ssl_ctx, timeout=30)
+            data = json.loads(resp.read())
+            print(f"[OK] 拉取成功: {_url}")
+            break
+        except Exception as e:
+            print(f"[FAIL] 第{_attempt}次 拉取失败 {_url}: {type(e).__name__} {e}")
+    if data is not None:
+        break
+if data is None:
+    # 兜底：使用仓库内的 builtin_stations.json 镜像（由服务器生成后同步而来）
+    _mirror = os.path.join(os.path.dirname(OUTPUT), "builtin_stations.json")
+    if os.path.exists(_mirror):
+        with open(_mirror, encoding="utf-8") as fp:
+            data = json.load(fp)
+        print(f"[OK] 数据源均为 URL 失败，改用本地镜像: {_mirror}")
+if data is None:
+    print("全部数据源均失败，无法生成备用电台文件")
+    sys.exit(1)
 
 stations = data.get("data", data) if isinstance(data, dict) else data
 # 如果返回的是 dict 格式 {count, data} 提取 data 字段

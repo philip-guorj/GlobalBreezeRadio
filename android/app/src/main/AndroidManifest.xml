@@ -62,6 +62,14 @@
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!--
+        定位权限：WebView 页面（window.UserLocation）依赖 navigator.geolocation 取真实位置，
+        由 Capacitor 的 BridgeWebChromeClient.onGeolocationPermissionsShowPrompt 在页面请求定位时
+        自动申请运行时权限并授予 WebView。缺了这两条声明，申请必然立即被拒，
+        App 内 GPS 永远拿不到 → 只能退化为 IP 定位（会被判到运营商网关所在省，如广东）。
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />

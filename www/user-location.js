@@ -8,7 +8,9 @@
  * 所以把定位拆成三级，按可信度取用：
  *
  *   1. 手动选择   用户在设置里明确选定的国家/省份，持久化 localStorage，最可靠
- *   2. 浏览器定位 需 HTTPS + 授权；仅在权限**已授予**时静默使用，不主动弹窗打扰
+ *   2. 浏览器定位 需 HTTPS + 授权；网页端仅在权限**已授予**时静默使用，不主动弹窗打扰；
+ *                 APK 原生容器内允许自动唤起一次系统授权弹窗（定位权限由原生层申请），
+ *                 否则 App 里 GPS 永远用不上，只能退化成 IP 定位
  *   3. IP 兜底    前两者都拿不到时，调用服务端 /geo/language
  *
  * 对外接口（window.UserLocation）
@@ -32,9 +34,13 @@
     var MANUAL_KEY = 'radioRegionManual';
     var GPS_KEY = 'radioRegionGps';
     var GPS_TS_KEY = 'radioRegionGpsTs';
+    var GPS_FAIL_KEY = 'radioRegionGpsFailTs';
 
     var GPS_TTL = 6 * 60 * 60 * 1000;   // GPS 结果缓存 6 小时，避免每 10 分钟重复定位
-    var GPS_TIMEOUT = 8000;
+    var GPS_TIMEOUT = 8000;             // 权限已授予后的定位预算
+    var GPS_TIMEOUT_FIRST = 15000;      // 首次定位要等用户在系统弹窗上做决定，放宽预算
+    var GPS_DENY_BACKOFF = 24 * 60 * 60 * 1000;   // 用户明确拒绝 → 24h 内不再自动请求
+    var GPS_FAIL_BACKOFF = 30 * 60 * 1000;        // 其它失败（超时/无信号/反查失败）→ 30min 后重试
     var IP_CACHE_MS = 60 * 1000;        // IP 结果短缓存，避免手动/自动混合路径重复请求
 
     var _current = null;
@@ -42,6 +48,8 @@
     var _gpsPromise = null;             // GPS 并发去重
     var _ipPromise = null;
     var _ipCache = { ts: 0, loc: null };
+    var _permGranted = false;           // 最近一次权限查询结果，决定本次定位预算
+    var _gpsErrCode = 0;                // 最近一次失败码（GeolocationPositionError.code）
 
     // ---------------------------------------------------------------- 基础设施
 
@@ -117,6 +125,43 @@
 
     // ---------------------------------------------------------------- 浏览器定位
 
+    /**
+     * 是否运行在 APK 原生容器内。
+     * 原生容器里定位权限由 Capacitor 的 BridgeWebChromeClient 负责申请，
+     * 所以允许自动唤起一次系统授权弹窗；网页端保持"已授权才静默定位"，不打扰访客。
+     */
+    function _isNativeApp() {
+        try {
+            // Capacitor Android 默认 androidScheme=https + hostname=localhost
+            if (location.origin === 'https://localhost') return true;
+            if (location.protocol === 'capacitor:' || location.protocol === 'ionic:') return true;
+            if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+                && window.Capacitor.isNativePlatform()) return true;
+        } catch (e) { /* 环境探测失败：按普通浏览器处理 */ }
+        return !!window.RadioPlayer;   // Android 注入的原生桥，兜底判断
+    }
+
+    /** 失败退避是否生效：拒绝授权按天退避，其它失败按半小时退避，避免反复弹窗/空转 */
+    function _gpsBackoffActive() {
+        var rec = _read(GPS_FAIL_KEY);
+        var ts = 0;
+        var code = 0;
+        if (rec && typeof rec === 'object') {
+            ts = parseInt(rec.ts, 10) || 0;
+            code = parseInt(rec.code, 10) || 0;
+        } else {
+            ts = parseInt(rec, 10) || 0;   // 兼容早期只存时间戳的格式
+        }
+        if (!ts) return false;
+        var wait = (code === 1) ? GPS_DENY_BACKOFF : GPS_FAIL_BACKOFF;
+        return (Date.now() - ts) < wait;
+    }
+
+    /** 记录失败时间与失败码（跨页面刷新仍能区分"拒绝授权"与"偶发失败"） */
+    function _markGpsFail() {
+        _write(GPS_FAIL_KEY, { ts: Date.now(), code: _gpsErrCode || 0 });
+    }
+
     function _permissionGranted() {
         return new Promise(function (resolve) {
             if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
@@ -125,7 +170,8 @@
             }
             try {
                 navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
-                    resolve(!!st && st.state === 'granted');
+                    _permGranted = !!st && st.state === 'granted';
+                    resolve(_permGranted);
                 }).catch(function () { resolve(false); });
             } catch (e) {
                 resolve(false);
@@ -135,15 +181,21 @@
 
     function _getPosition() {
         return new Promise(function (resolve) {
-            if (!navigator.geolocation) { resolve(null); return; }
+            if (!navigator.geolocation) { _gpsErrCode = 1; resolve(null); return; }
+            // 未授权时首屏要等用户在系统弹窗上选择，预算放宽；已授权则用常规预算快速兜底
+            var budget = _permGranted ? GPS_TIMEOUT : GPS_TIMEOUT_FIRST;
             var done = false;
             var timer = setTimeout(function () {
-                if (!done) { done = true; resolve(null); }
-            }, GPS_TIMEOUT + 2000);
+                if (!done) { done = true; _gpsErrCode = 3; resolve(null); }
+            }, budget + 3000);
             navigator.geolocation.getCurrentPosition(
-                function (pos) { if (done) return; done = true; clearTimeout(timer); resolve(pos); },
-                function () { if (done) return; done = true; clearTimeout(timer); resolve(null); },
-                { enableHighAccuracy: false, timeout: GPS_TIMEOUT, maximumAge: 10 * 60 * 1000 }
+                function (pos) { if (done) return; done = true; clearTimeout(timer); _gpsErrCode = 0; resolve(pos); },
+                function (err) {
+                    if (done) return; done = true; clearTimeout(timer);
+                    _gpsErrCode = (err && err.code) || 2;   // 1=拒绝授权 2=无信号 3=超时
+                    resolve(null);
+                },
+                { enableHighAccuracy: false, timeout: budget, maximumAge: 10 * 60 * 1000 }
             );
         });
     }
@@ -171,15 +223,22 @@
         if (_gpsPromise) return _gpsPromise;
 
         _gpsPromise = _permissionGranted().then(function (granted) {
-            if (!granted && !force) return null;
+            // 触发条件：
+            //   force   → 用户在地区选择器里明确点了"使用我的当前位置"
+            //   granted → 权限已授予，静默定位（网页端也走这条）
+            //   native  → APK 内允许自动唤起一次系统授权弹窗（受失败退避约束）
+            var allowPrompt = force || granted || (_isNativeApp() && !_gpsBackoffActive());
+            if (!allowPrompt) return null;
             return _getPosition().then(function (pos) {
-                if (!pos || !pos.coords) return null;
+                if (!pos || !pos.coords) { _markGpsFail(); return null; }
                 return _reverse(pos.coords.latitude, pos.coords.longitude).then(function (geo) {
                     if (geo && geo.country) {
                         _write(GPS_KEY, geo);
                         _write(GPS_TS_KEY, Date.now());
+                        _write(GPS_FAIL_KEY, null);   // 成功即清退避，恢复正常定位节奏
                         return geo;
                     }
+                    _markGpsFail();   // 反查失败：按普通失败退避，不影响下次正常重试
                     return null;
                 });
             });

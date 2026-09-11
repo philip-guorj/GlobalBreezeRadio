@@ -1,0 +1,3048 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#4b7fb3">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="寰宇听风 - 触摸世界的声�?>
+    <title>寰宇听风</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="manifest" href="manifest.json?v=20260515073502">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.8/hls.min.js"></script>
+    <script src="stations_data.js"></script>
+    <script src="proxy-config.js"></script>
+    <script src="stream-router.js"></script>
+    <script>
+// ============ i18n 双语支持 ============
+var translations = {
+    zh: {
+        appTitle: '寰宇听风', appDesc: 'Hear the World', nowPlaying: '：：：倾听世界的声音：：：', noStation: '未选择电台',
+        searchPlaceholder: '搜索电台名称、国家或语言...', searchClear: '�?,
+        filterAll: '全部', filterChinese: '中文', filterEnglish: '英文', filterMore: '更多 �?,
+        loadMore: '更多电台 �?, moreLanguages: '更多语言',
+        langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
+        langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
+        langDutch: '荷兰�?, langArabic: '阿拉伯语', langHindi: '印地�?, langThai: '泰语', langVietnamese: '越南�?,
+        loading: '正在加载电台列表...', loadingFilter: '加载�?..', loadingSearch: '搜索�?..',
+        noStations: '未找到电�?, filterFailed: '筛选失败：', searchFailed: '搜索失败�?,
+        timeout: '请求超时，请检查网络连�?, networkError: '⚠️ 无法连接到电台服务，请检查网�?,
+        favoritesTitle: '我的收藏', langSwitch: 'EN'
+    },
+    en: {
+        appTitle: 'BreezeRadio', appDesc: 'Hear the World', nowPlaying: '***HEAR THE WORLD*** ',
+        noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...',
+        searchClear: '�?, filterAll: 'All', filterChinese: 'Chinese', filterEnglish: 'English',
+        filterMore: 'More �?, loadMore: 'More Stations �?, moreLanguages: 'More Languages',
+        langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
+        langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
+        langDutch: 'Dutch', langArabic: 'Arabic', langHindi: 'Hindi', langThai: 'Thai', langVietnamese: 'Vietnamese',
+        loading: 'Loading station list...', loadingFilter: 'Loading...', loadingSearch: 'Searching...',
+        noStations: 'No stations found', filterFailed: 'Filter failed: ', searchFailed: 'Search failed: ',
+        timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network',
+        favoritesTitle: 'My Favorites', langSwitch: '中文'
+    }
+};
+
+function getLanguage() { return localStorage.getItem('radioLanguage') || 'zh'; }
+function setLanguage(lang) { localStorage.setItem('radioLanguage', lang); applyTranslations(lang); if (window.RadioPlayer) { window.RadioPlayer.setAppName(t('appTitle')); } }
+function t(key) { var lang = getLanguage(); return (translations[lang] && translations[lang][key]) || translations['zh'][key] || key; }
+
+function applyTranslations(lang) {
+    var t = translations[lang] || translations['zh'];
+    var el;
+    el = document.querySelector('.header-title'); if (el) { el.textContent = t.appTitle; el.style.fontSize = lang === 'en' ? '21px' : ''; }
+    document.title = t.appTitle;
+    el = document.getElementById('searchInput'); if (el) el.placeholder = t.searchPlaceholder;
+    el = document.querySelector('.filter-btn[data-lang="all"]'); if (el) el.textContent = t.filterAll;
+    el = document.querySelector('.filter-btn[data-lang="chinese"]'); if (el) el.textContent = t.filterChinese;
+    el = document.querySelector('.filter-btn[data-lang="english"]'); if (el) el.textContent = t.filterEnglish;
+    el = document.getElementById('filterOverflowBtn'); if (el) el.textContent = t.filterMore;
+    el = document.getElementById('loadMoreBtn'); if (el) { var d = el.disabled; el.textContent = t.loadMore; el.disabled = d; }
+    el = document.querySelector('.filter-overflow-header'); if (el) el.textContent = t.moreLanguages;
+    var langs = ['japanese','korean','french','german','russian','spanish','portuguese','italian','dutch','arabic','hindi','thai','vietnamese'];
+    var langMap = { japanese: t.langJapanese, korean: t.langKorean, french: t.langFrench, german: t.langGerman, russian: t.langRussian, spanish: t.langSpanish, portuguese: t.langPortuguese, italian: t.langItalian, dutch: t.langDutch, arabic: t.langArabic, hindi: t.langHindi, thai: t.langThai, vietnamese: t.langVietnamese };
+    for (var i = 0; i < langs.length; i++) { el = document.querySelector('.filter-overflow-menu .filter-btn[data-lang="' + langs[i] + '"]'); if (el) el.textContent = langMap[langs[i]]; }
+    el = document.getElementById('langSwitchBtn'); if (el) el.textContent = t.langSwitch;
+    el = document.getElementById('stationMarquee');
+    if (el) {
+        if (el.classList.contains('stopped')) {
+            el.textContent = t.nowPlaying + t.noStation;
+        } else if (currentStationIndex >= 0 && stations[currentStationIndex]) {
+            el.textContent = t.nowPlaying + stations[currentStationIndex].name;
+        }
+    }
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+}
+
+function toggleLanguage() { var c = getLanguage(); setLanguage(c === 'zh' ? 'en' : 'zh'); }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root {
+            --primary: #4b7fb3;
+            --primary-dark: #2d4c6b;
+            --primary-light: #90b0d0;
+            --primary-lightest: #b1c7de;
+            --warning: #ffd700;
+            --warning-light: #fff3b2;
+            --success: #43e97b;
+            --success-light: #a8ff78;
+            --danger: #e74c3c;
+            --dark: #061830;
+            --dark-light: #0d2240;
+            --gray-100: #f8f9fa;
+            --gray-200: #e9ecef;
+            --gray-300: #dee2e6;
+            --gray-400: #ced4da;
+            --gray-500: #adb5bd;
+            --gray-600: #6c757d;
+            --gray-700: #495057;
+            --gray-800: #343a40;
+            --gray-900: #212529;
+            --shadow-sm: 0 2px 4px rgba(0,0,0,0.1);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.15);
+            --shadow-lg: 0 8px 24px rgba(0,0,0,0.2);
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-full: 9999px;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, var(--dark) 0%, var(--dark-light) 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            color: var(--gray-800);
+        }
+
+        .app-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: var(--gray-100);
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* ============ 头部区域 ============ */
+        .sticky-header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            padding-top: 10px;
+            max-width: 800px;
+            margin: 0 auto;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 40%, var(--primary-light) 100%);
+            box-shadow: var(--shadow-sm);
+            color: white;
+        }
+
+        .header {
+            padding: 12px 20px 6px 20px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 60%);
+            animation: headerGlow 8s ease-in-out infinite;
+        }
+
+        @keyframes headerGlow {
+            0%, 100% { transform: translate(0, 0); }
+            50% { transform: translate(10%, 10%); }
+        }
+
+        .header-content {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .header-left, .header-right {
+            flex: 1;
+            display: flex;
+            align-items: center;
+        }
+        .header-left {
+            justify-content: flex-start;
+        }
+        .header-right {
+            justify-content: flex-end;
+        }
+
+        .header-center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+
+        .header-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            cursor: pointer;
+            /* 强烈3D立体凸起按钮效果 + 月光底色 */
+            transition: transform 0.15s ease, filter 0.3s ease;
+            box-shadow:
+                inset 0 3px 6px rgba(200,220,255,0.7),
+                inset 0 -3px 6px rgba(0,0,0,0.3),
+                0 6px 12px rgba(0,0,0,0.35),
+                0 12px 24px rgba(0,0,0,0.2),
+                0 0 18px rgba(180,200,255,0.3);
+            /* 3D按下弹起 + 月光呼吸（一明一暗） */
+            animation: buttonPress 2.5s ease-in-out infinite, moonBreath 4s ease-in-out infinite;
+            transform: perspective(300px) translateZ(0);
+            --glow-size: 0px;
+            --glow-alpha-1: 0.5;
+            --glow-alpha-2: 0.3;
+            --glow-alpha-3: 0.1;
+        }
+
+        .header-icon.playing {
+            animation: iconRotate 4s linear infinite, sunBreath 3s ease-in-out infinite;
+            filter: brightness(1.4) drop-shadow(0 0 18px rgba(255,220,100,1));
+            box-shadow:
+                inset 0 2px 4px rgba(255,240,180,0.7),
+                inset 0 -2px 4px rgba(0,0,0,0.15),
+                0 0 calc(25px + var(--glow-size)) rgba(255,220,80,var(--glow-alpha-1)),
+                0 0 calc(50px + var(--glow-size) * 1.5) rgba(255,200,60,var(--glow-alpha-2)),
+                0 0 calc(80px + var(--glow-size) * 2) rgba(255,180,40,var(--glow-alpha-3));
+        }
+
+        /* ExoPlayer模式：无音频分析API，用CSS模拟脉冲 */
+        .header-icon.playing.pulse-simulated {
+            animation: iconRotate 4s linear infinite, glowPulse 1.5s ease-in-out infinite;
+        }
+
+        .header-icon:active {
+            transform: perspective(300px) translateZ(-8px);
+            box-shadow:
+                inset 0 2px 4px rgba(200,220,255,0.25),
+                inset 0 -2px 4px rgba(0,0,0,0.5),
+                0 2px 4px rgba(0,0,0,0.4),
+                0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        /* 3D按钮按下弹起：月光阴影从里到外变�?*/
+        @keyframes buttonPress {
+            0%, 100% {
+                /* 弹起：月光阴影大幅扩散（从里到外，按钮凸起） */
+                transform: perspective(300px) translateZ(0);
+                box-shadow:
+                    inset 0 4px 8px rgba(200,220,255,0.8),
+                    inset 0 -4px 8px rgba(0,0,0,0.3),
+                    0 8px 16px rgba(0,0,0,0.4),
+                    0 16px 32px rgba(0,0,0,0.25),
+                    0 0 22px rgba(180,200,255,0.4);
+            }
+            50% {
+                /* 按下：阴影大幅收缩（从外到里，按钮凹下） */
+                transform: perspective(300px) translateZ(-14px);
+                box-shadow:
+                    inset 0 2px 4px rgba(200,220,255,0.2),
+                    inset 0 -2px 4px rgba(0,0,0,0.5),
+                    0 1px 2px rgba(0,0,0,0.5),
+                    0 2px 4px rgba(0,0,0,0.3);
+            }
+        }
+
+        /* 月光呼吸：冷色调一明一�?*/
+        @keyframes moonBreath {
+            0%, 100% { filter: brightness(1) drop-shadow(0 0 6px rgba(180,200,255,0.4)); }
+            50% { filter: brightness(1.5) drop-shadow(0 0 14px rgba(200,220,255,0.8)); }
+        }
+
+        /* 太阳光呼吸：暖色调一明一�?*/
+        @keyframes sunBreath {
+            0%, 100% { filter: brightness(1.3) drop-shadow(0 0 12px rgba(255,220,100,0.7)); }
+            50% { filter: brightness(1.6) drop-shadow(0 0 24px rgba(255,200,60,1)); }
+        }
+
+        @keyframes iconRotate {
+            from { transform: perspective(300px) translateZ(0) rotate(0deg); }
+            to { transform: perspective(300px) translateZ(0) rotate(360deg); }
+        }
+
+        @keyframes glowPulse {
+            0%, 100% {
+                box-shadow:
+                    inset 0 2px 4px rgba(255,240,180,0.6),
+                    inset 0 -2px 4px rgba(0,0,0,0.15),
+                    0 0 20px rgba(255,220,80,0.5),
+                    0 0 40px rgba(255,200,60,0.3);
+            }
+            50% {
+                box-shadow:
+                    inset 0 2px 4px rgba(255,240,180,0.6),
+                    inset 0 -2px 4px rgba(0,0,0,0.15),
+                    0 0 35px rgba(255,220,80,0.9),
+                    0 0 60px rgba(255,200,60,0.7);
+            }
+        }
+
+        .header-title {
+            font-size: 26px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            font-family: "YouYuan", "幼圆", sans-serif;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .lang-switch-btn {
+            font-size: 7px;
+            padding: 4px 10px;
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 12px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .lang-switch-btn:hover {
+            background: rgba(255,255,255,0.25);
+        }
+
+        /* ============ 播放器区�?============ */
+        .player-section {
+            padding: 8px 16px 12px 16px;
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* ============ 播放器区�?============ */
+        .player-section {
+            padding: 4px 16px 8px 16px;
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .now-playing-name {
+            font-size: 15px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 0 10px;
+            min-height: 20px;
+            margin-bottom: 2px;
+            text-align: center;
+        }
+
+        .marquee-wrapper {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: var(--radius-full);
+            padding: 4px 12px;
+            margin-bottom: 4px;
+            backdrop-filter: blur(10px);
+            overflow: hidden;
+            text-align: center;
+        }
+
+        .marquee-text {
+            display: inline-block;
+            animation: marquee 15s linear infinite;
+            color: var(--primary-lightest);
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .marquee-text.stopped {
+            animation: none;
+            padding-left: 0;
+            display: block;
+            text-align: center;
+        }
+
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+
+        /* ============ 收藏区域（sticky header 内部�?============ */
+        .favorites-section {
+            background: rgba(255,255,255,0.12);
+            padding: 4px 16px;
+            backdrop-filter: blur(6px);
+        }
+
+        .favorites-list {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 2px 0;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .favorites-list::-webkit-scrollbar {
+            display: none;
+        }
+
+        .favorite-item {
+            flex-shrink: 0;
+            background: linear-gradient(135deg, var(--primary-lightest) 0%, #e8f0fa 100%);
+            color: var(--primary-dark);
+            padding: 0 16px;
+            height: 30px;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            min-width: 60px;
+            max-width: 80px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+        }
+
+        .favorite-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .favorite-item.playing::before {
+            opacity: 1;
+        }
+
+        .favorite-item:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .favorite-item:active {
+            transform: translateY(0);
+        }
+
+        .favorite-item.long-pressing {
+            opacity: 0.6;
+            transform: scale(0.95);
+            transition: all 0.15s;
+        }
+
+        .favorite-item-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        .favorite-item-name {
+            font-size: 13px;
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+
+        .favorite-item-name span {
+            display: inline-block;
+            white-space: nowrap;
+            transition: transform 0.3s ease;
+        }
+
+        .favorite-item:hover .favorite-item-name span {
+            animation: marquee-name 3s ease-in-out infinite;
+        }
+
+        @keyframes marquee-name {
+            0%, 15%   { transform: translateX(0); }
+            45%, 55%  { transform: translateX(calc(50px - 100%)); }
+            85%, 100% { transform: translateX(0); }
+        }
+
+        .favorite-item-name.editing {
+            display: block;
+            -webkit-line-clamp: unset;
+            -webkit-box-orient: unset;
+            max-height: none;
+            background: rgba(255,255,255,0.8);
+            border-radius: 4px;
+            padding: 2px 4px;
+            outline: 1px dashed var(--primary);
+        }
+
+        /* ============ 搜索和筛�?============ */
+        .search-filter-section {
+            padding: 16px;
+            background: white;
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 12px;
+        }
+
+        .search-input {
+            width: 100%;
+            height: 48px;
+            padding: 0 48px 0 48px;
+            border: 2px solid var(--gray-300);
+            border-radius: var(--radius-full);
+            font-size: 14px;
+            outline: none;
+            transition: all 0.3s;
+            background: var(--gray-100);
+        }
+
+        .search-input:focus {
+            border-color: var(--primary);
+            background: white;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 20px;
+            color: var(--gray-500);
+        }
+
+        .search-clear {
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: var(--gray-300);
+            border: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            color: var(--gray-700);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .search-clear:hover {
+            background: var(--gray-400);
+        }
+
+        .filters {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 4px 0;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .filters::-webkit-scrollbar {
+            display: none;
+        }
+
+        .filter-btn {
+            height: 36px;
+            padding: 0 16px;
+            border: none;
+            background: var(--gray-200);
+            color: var(--gray-700);
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: all 0.2s;
+        }
+
+        .filter-btn:hover {
+            background: var(--gray-300);
+        }
+
+        .filter-btn:active {
+            transform: scale(0.95);
+        }
+
+        .filter-btn.active {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            box-shadow: 0 2px 8px rgba(13, 48, 96, 0.4);
+        }
+
+        /* 更多电台按钮 - 连通状�?*/
+        #loadMoreBtn:disabled {
+            background: var(--gray-400);
+            color: var(--gray-600);
+            cursor: not-allowed;
+            opacity: 0.6;
+            box-shadow: none;
+        }
+        #loadMoreBtn:not(:disabled) {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            box-shadow: 0 2px 8px rgba(13, 48, 96, 0.4);
+        }
+        #loadMoreBtn:not(:disabled):hover {
+            filter: brightness(1.1);
+        }
+
+        /* ============ 电台列表 ============ */
+        .station-list {
+            padding: 16px;
+        }
+
+        .station-item {
+            background: white;
+            padding: 10px 14px;
+            border-radius: var(--radius-md);
+            margin-bottom: 6px;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border: 1.5px solid transparent;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .station-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 3px;
+            height: 100%;
+            background: linear-gradient(180deg, var(--primary), var(--primary-light));
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .station-item:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 10px rgba(0,0,0,0.12);
+            border-color: var(--gray-200);
+        }
+
+        .station-item:active {
+            transform: translateY(0) scale(0.99);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+
+        .station-item.playing {
+            border-color: var(--primary);
+            background: linear-gradient(135deg, rgba(13, 48, 96, 0.06), rgba(121, 162, 196, 0.03));
+            box-shadow: 0 2px 8px rgba(13, 48, 96, 0.15);
+        }
+
+        .station-item.playing::before {
+            opacity: 1;
+        }
+
+        .station-item.playing .station-name {
+            color: #0d3060;
+        }
+
+        /* 卡片视图 */
+        .station-list.card-view {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 10px;
+        }
+
+        .station-list.card-view .station-item {
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            padding: 14px 10px;
+            gap: 6px;
+            min-height: 180px;
+        }
+
+        .station-list.card-view .station-icon {
+            width: 56px;
+            height: 56px;
+            margin-right: 0;
+            border-radius: 12px;
+        }
+
+        .station-list.card-view .station-info {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .station-list.card-view .station-name-row {
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .station-list.card-view .station-name {
+            font-size: 13px;
+            text-align: center;
+            white-space: normal;
+            line-height: 1.3;
+            max-width: 100%;
+        }
+
+        .station-list.card-view .station-meta {
+            justify-content: center;
+            font-size: 10px;
+        }
+
+        .station-list.card-view .favorite-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            font-size: 16px;
+        }
+
+        .station-item .station-badges {
+            display: none;
+        }
+
+        .station-item .station-name-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .station-item .station-heat {
+            font-size: 11px;
+            color: #dc2626;
+            font-weight: 500;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .station-item .station-tags {
+            font-size: 11px;
+            color: var(--gray-500);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 120px;
+        }
+
+        .station-item .station-codec {
+            font-size: 11px;
+            color: var(--gray-500);
+            padding: 1px 4px;
+            border-radius: 3px;
+            background: var(--gray-100);
+            white-space: nowrap;
+        }
+
+        .station-item .station-status {
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .station-item .station-status.online {
+            color: #16a34a;
+        }
+
+        .station-item.invalid {
+            opacity: 0.5;
+            border-color: var(--gray-300);
+        }
+
+        .station-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--gray-200);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .station-icon img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .station-info {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .station-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--gray-800);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            flex-shrink: 1;
+            min-width: 0;
+        }
+
+        .station-meta {
+            font-size: 11px;
+            color: var(--gray-600);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .station-country {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            white-space: nowrap;
+        }
+
+        .country-tag {
+            display: inline-block;
+            background: #d8e4f0;
+            color: #0d3060;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 1px 5px;
+            border-radius: 3px;
+            line-height: 1.4;
+            letter-spacing: 0.5px;
+        }
+
+        .favorite-btn {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 2px;
+            color: var(--gray-400);
+            transition: all 0.2s;
+        }
+
+        .favorite-btn:hover {
+            color: var(--warning);
+            transform: scale(1.1);
+        }
+
+        .favorite-btn.is-favorite {
+            color: var(--warning);
+            text-shadow: 0 0 8px rgba(255, 215, 0, 0.5);
+        }
+
+        /* ============ 加载状�?============ */
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--gray-600);
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid var(--gray-300);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* ============ 错误状�?============ */
+        .error {
+            padding: 20px;
+            background: #fee;
+            color: var(--danger);
+            border-radius: var(--radius-md);
+            margin: 16px;
+            text-align: center;
+        }
+
+        /* ============ 响应式设�?============ */
+        @media (max-width: 380px) {
+            .header-title {
+                font-size: 20px;
+                letter-spacing: 3px;
+            }
+
+            .header-icon {
+                width: 34px;
+                height: 34px;
+            }
+
+            .play-btn {
+                width: 56px;
+                height: 56px;
+                font-size: 20px;
+            }
+
+            .control-btn {
+                width: 40px;
+                height: 40px;
+                font-size: 18px;
+            }
+
+            .station-item {
+                padding: 12px;
+            }
+
+            .station-icon {
+                width: 40px;
+                height: 40px;
+                font-size: 20px;
+            }
+        }
+
+        @media (min-width: 768px) {
+            .app-container {
+                margin-top: 20px;
+                margin-bottom: 20px;
+                border-radius: var(--radius-lg);
+                box-shadow: var(--shadow-lg);
+                overflow: hidden;
+            }
+        }
+
+        /* ============ 筛选溢出菜�?============ */
+        .filter-overflow-menu {
+            display: none;
+            position: fixed;
+            background: white;
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-lg);
+            padding: 8px;
+            z-index: 9999;
+            max-height: 320px;
+            overflow-y: auto;
+            min-width: 150px;
+        }
+
+        .filter-overflow-menu.show {
+            display: block;
+        }
+
+        .filter-overflow-header {
+            font-size: 12px;
+            color: var(--gray-600);
+            padding: 8px;
+            border-bottom: 1px solid var(--gray-200);
+            margin-bottom: 4px;
+        }
+
+        /* APK 下载按钮 - 搜索框右�?*/
+        .search-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .search-row .search-box {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        .apk-download-link {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 10px 12px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: #fff;
+            text-decoration: none;
+            border-radius: 24px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .apk-download-link:hover {
+            transform: scale(1.05);
+            box-shadow: 0 2px 8px rgba(102,126,234,0.4);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 头部区域 -->
+        <div class="sticky-header" id="stickyHeader">
+            <div class="header">
+
+                <div class="header-content">
+                    <div class="header-left">
+                        <button class="lang-switch-btn" id="langSwitchBtn" onclick="toggleLanguage()">EN</button>
+                    </div>
+                    <div class="header-center">
+                        <img src="app-icon.png" class="header-icon paused" id="playIcon" onclick="togglePlay()" alt="寰宇听风图标">
+                        <h1 class="header-title" id="appTitle">寰宇听风</h1>
+                    </div>
+                    <div class="header-right"></div>
+                </div>
+            </div>
+
+            <!-- 播放器区�?-->
+            <div class="player-section">
+                <div class="marquee-wrapper">
+                    <div class="marquee-text stopped" id="stationMarquee"></div>
+                </div>
+
+                <div class="now-playing-name" id="nowPlayingName"></div>
+
+                <audio id="audioPlayer"></audio>
+            </div>
+
+            <!-- 收藏区域（移�?sticky header�?-->
+            <div class="favorites-section" id="favoritesSection" style="display: none;">
+                <div class="favorites-list" id="favoritesList"></div>
+            </div>
+        </div>
+
+        <!-- 固定头部占位 -->
+        <div id="headerPlaceholder"></div>
+
+        <!-- 搜索和筛选区�?-->
+        <div class="search-filter-section">
+            <div class="search-row">
+                <div class="search-box">
+                    <span class="search-icon">🔍</span>
+                    <input 
+                        type="text" 
+                        class="search-input" 
+                        id="searchInput" 
+                        placeholder="搜索电台名称、国家或语言..."
+                        onkeypress="if(event.key==='Enter') searchStations()"
+                    >
+                    <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none;">�?/button>
+                </div>
+                <a href="/BreezeRadio.apk" class="apk-download-link" download title="下载 Android 客户�?>📱 下载安卓�?/a>
+            </div>
+
+            <div class="filters" id="filtersBar">
+                <button class="filter-btn" id="filterMyFav" data-lang="myfav" onclick="filterByLanguage('myfav', this)">�?我的</button>
+                <button class="filter-btn active" data-lang="all" onclick="filterByLanguage('all', this)">全部</button>
+                <button class="filter-btn" data-lang="recommend" onclick="filterByLanguage('recommend', this)">推荐</button>
+                <button class="filter-btn" data-lang="chinese" onclick="filterByLanguage('chinese', this)">中文</button>
+                <button class="filter-btn" data-lang="english" onclick="filterByLanguage('english', this)">英文</button>
+                <button class="filter-btn" id="filterOverflowBtn" onclick="toggleFilterOverflow()">语言 �?/button>
+                <button class="filter-btn active" id="viewListBtn" onclick="setViewMode('list')" style="margin-left:auto;">📋 列表</button>
+                <button class="filter-btn" id="viewCardBtn" onclick="setViewMode('card')">🪟 卡片</button>
+                <button class="filter-btn" id="loadMoreBtn" onclick="loadMoreStations()" disabled style="display:none;">更多电台 �?/button>
+            </div>
+
+            <!-- 语言溢出菜单 -->
+            <div class="filter-overflow-menu" id="filterOverflowMenu">
+                <button class="filter-btn" data-lang="japanese" onclick="filterByLanguage('japanese', this);closeFilterOverflow();">日语</button>
+                <button class="filter-btn" data-lang="korean" onclick="filterByLanguage('korean', this);closeFilterOverflow();">韩语</button>
+                <button class="filter-btn" data-lang="french" onclick="filterByLanguage('french', this);closeFilterOverflow();">法语</button>
+                <button class="filter-btn" data-lang="german" onclick="filterByLanguage('german', this);closeFilterOverflow();">德语</button>
+                <button class="filter-btn" data-lang="russian" onclick="filterByLanguage('russian', this);closeFilterOverflow();">俄语</button>
+                <button class="filter-btn" data-lang="spanish" onclick="filterByLanguage('spanish', this);closeFilterOverflow();">西班牙语</button>
+                <button class="filter-btn" data-lang="portuguese" onclick="filterByLanguage('portuguese', this);closeFilterOverflow();">葡萄牙语</button>
+                <button class="filter-btn" data-lang="italian" onclick="filterByLanguage('italian', this);closeFilterOverflow();">意大利语</button>
+                <button class="filter-btn" data-lang="dutch" onclick="filterByLanguage('dutch', this);closeFilterOverflow();">荷兰�?/button>
+                <button class="filter-btn" data-lang="arabic" onclick="filterByLanguage('arabic', this);closeFilterOverflow();">阿拉伯语</button>
+                <button class="filter-btn" data-lang="hindi" onclick="filterByLanguage('hindi', this);closeFilterOverflow();">印地�?/button>
+                <button class="filter-btn" data-lang="thai" onclick="filterByLanguage('thai', this);closeFilterOverflow();">泰语</button>
+                <button class="filter-btn" data-lang="vietnamese" onclick="filterByLanguage('vietnamese', this);closeFilterOverflow();">越南�?/button>
+            </div>
+        </div>
+
+                <!-- 登录弹窗 -->
+        <div id="loginModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:10000;justify-content:center;align-items:center;">
+            <div style="background:white;border-radius:16px;padding:32px 24px;max-width:360px;width:90%;text-align:center;">
+                <h3 style="margin-bottom:16px;">登录 寰宇听风</h3>
+                <p style="font-size:13px;color:#666;margin-bottom:20px;">输入邮箱即可登录，收藏和历史将云端同�?/p>
+                <input id="loginEmail" type="email" placeholder="your@email.com" style="width:100%;padding:12px;border:2px solid #ddd;border-radius:24px;font-size:14px;text-align:center;margin-bottom:16px;outline:none;">
+                <button onclick="doLogin()" style="width:100%;padding:12px;background:linear-gradient(135deg,#2d4c6b,#4b7fb3);color:white;border:none;border-radius:24px;font-size:14px;font-weight:500;cursor:pointer;">登录 / 注册</button>
+                <button onclick="closeLogin()" style="margin-top:12px;background:none;border:none;color:#999;font-size:13px;cursor:pointer;">以后再说</button>
+                <div style="margin-top:8px;font-size:11px;color:#999;">
+                    已登�? <span id="loginStatus">未登�?/span> · 
+                    <a href="#" onclick="doLogout();return false;" style="color:#999;">退�?/a>
+                </div>
+            </div>
+        </div>
+
+        <!-- 电台列表 -->
+        <div class="station-list-container" id="stationsSection">
+            <div id="statusMessage" style="display:none; text-align:center; padding:12px 16px; background:#e8f5e9; color:#2e7d32; font-size:14px; border-radius:8px; margin:16px;">
+            </div>
+            <div class="station-list" id="stationList">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p style="margin-top: 16px; font-size: 14px;">正在加载电台列表...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============ 切换筛选按钮溢出菜�?============
+        function toggleFilterOverflow() {
+            var menu = document.getElementById('filterOverflowMenu');
+            if (!menu) return;
+            
+            if (menu.style.display === 'block') {
+                menu.style.display = 'none';
+            } else {
+                var btn = document.getElementById('filterOverflowBtn');
+                var rect = btn.getBoundingClientRect();
+                menu.style.left = rect.left + 'px';
+                menu.style.top = (rect.bottom + 5) + 'px';
+                menu.style.display = 'block';
+            }
+        }
+        
+        function closeFilterOverflow() {
+            var menu = document.getElementById('filterOverflowMenu');
+            if (menu) menu.style.display = 'none';
+        }
+
+        // ============ 全局变量 ============
+        let stations = [];
+        let currentStationIndex = -1;
+        let currentStationName = "";
+        let playbackStartTime = 0;  // 开始播放时间戳（计算延迟）
+        // let favorites = []; // ��Ǩ�Ƶ� station-manager.js ͳһ����
+        let invalidStations = [];
+        let showInvalid = false;
+        
+        let currentLanguage = 'all';
+        let currentSearchQuery = '';
+        let currentExoPlayerUrl = '';  // 记录当前 ExoPlayer 播放�?URL，用�?resume
+        let currentOffset = 0;
+        let hasShownError = false;
+        let isLoadingMore = false;
+        let pageSize = 10;
+        let totalStations = 0;
+        let bufferStations = [];
+        let isUsingExoPlayer = false;
+
+        function rebuildFilterBar() {}
+        
+        // 语言弹簧排序：点哪个语言按钮就跳�?全部"后面
+        function promoteLangToFront(btn) {
+            var allBtn = document.querySelector('.filter-btn[data-lang="all"]');
+            var bar = document.getElementById('filtersBar');
+            if (!allBtn || !bar || !btn) return;
+            
+            // 如果按钮在溢出菜单里，先移到主栏
+            if (btn.closest('#filterOverflowMenu')) {
+                // 主栏最�?种语言，超出则最后一个移回溢�?
+                var visibleBtns = bar.querySelectorAll('.filter-btn[data-lang]:not([data-lang="myfav"]):not([data-lang="all"])');
+                if (visibleBtns.length >= 2) {
+                    var last = visibleBtns[visibleBtns.length - 1];
+                    if (last && last !== btn) {
+                        document.getElementById('filterOverflowMenu').appendChild(last);
+                    }
+                }
+                bar.insertBefore(btn, document.getElementById('filterOverflowBtn'));
+            }
+            
+            // 移到"全部"后面
+            bar.insertBefore(btn, allBtn.nextSibling);
+        }
+        // BR 自有 API �?寰宇听风电台数据�?
+        const BR_API_BASE = 'https://www.breezeradio.com.cn/api/v1';
+        
+        function getApiUrl() {
+            return BR_API_BASE;
+        }
+        function getBaseUrl() {
+            // 获取不含 /api/v1 的根 URL
+            return BR_API_BASE.replace("/api/v1", "");
+        }
+
+        // ============ API 请求封装 ============
+        async function apiFetch(url, options = {}, timeout = 8000, retryCount = 0) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeout);
+            
+            try {
+                const response = await fetch(url, {
+                    ...options,
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                
+                if (!response.ok && response.status >= 500 && retryCount < 2) {
+                    return await apiFetch(url, options, timeout, retryCount + 1);
+                }
+                
+                return response;
+            } catch (error) {
+                clearTimeout(timeoutId);
+                
+                if (retryCount < 2) {
+                    return await apiFetch(url, options, timeout, retryCount + 1);
+                }
+                
+                if (error.name === 'AbortError') {
+                    throw new Error('请求超时，请检查网络连�?);
+                }
+                throw error;
+            }
+        }
+
+        // ============ 音量控制 ============
+        let audioContext = null;
+        let gainNode = null;
+        let compressor = null;
+        let analyserNode = null;
+        let dataArray = null;
+        let bufferLength = 0;
+        let visualizationRunning = false;
+        let savedVolume = 0.5;
+        let testedStationUrls = new Set();  // 已验证可播放的电�?URL（绿点保持）
+        
+        // ============ 音量稳定相关变量 ============
+        let isStabilized = true;
+        let stabilizeInterval = null;
+        let smoothedGain = 1.0;
+        let timeDataArray = null;
+        const TARGET_RMS = 0.3;       // 目标 RMS 线性值（�?-10.5 dBFS�?
+        const SMOOTH_FACTOR = 0.05;   // 指数平滑系数（越小越平滑�?
+        const GAIN_MIN = 0.1;          // 最小增益（-20dB�?
+        const GAIN_MAX = 5.0;          // 最大增益（+14dB�?
+        const MEASURE_INTERVAL = 500; // 降低频率防崩�? // 测量间隔 ms
+        const SILENCE_THRESHOLD = 0.001; // 静默阈值（RMS�?
+        
+        function initAudioContext() {
+            const audio = document.getElementById('audioPlayer');
+
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                gainNode = audioContext.createGain();
+                compressor = audioContext.createDynamicsCompressor();
+                analyserNode = audioContext.createAnalyser();
+                analyserNode.fftSize = 256;
+                analyserNode.smoothingTimeConstant = 0.8;
+
+                compressor.threshold.setValueAtTime(-50, audioContext.currentTime);
+                compressor.knee.setValueAtTime(0, audioContext.currentTime);
+                compressor.ratio.setValueAtTime(20, audioContext.currentTime);
+                compressor.attack.setValueAtTime(0.003, audioContext.currentTime);
+                compressor.release.setValueAtTime(0.25, audioContext.currentTime);
+
+                const source = audioContext.createMediaElementSource(audio);
+                source.connect(compressor);
+                compressor.connect(analyserNode);
+                analyserNode.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+
+                bufferLength = analyserNode.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                timeDataArray = new Float32Array(bufferLength);
+            }
+
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        }
+
+        function startVisualization() {
+            if (visualizationRunning) return;
+            visualizationRunning = true;
+            updateGlow();
+        }
+
+        function stopVisualization() {
+            visualizationRunning = false;
+        }
+
+        function updateGlow() {
+            if (!visualizationRunning) return;
+
+            if (analyserNode && dataArray) {
+                analyserNode.getByteFrequencyData(dataArray);
+
+                let sum = 0;
+                for (let i = 0; i < bufferLength; i++) {
+                    sum += dataArray[i];
+                }
+                let average = sum / bufferLength;
+                let normalized = average / 255;
+
+                const icon = document.getElementById('playIcon');
+                if (icon) {
+                    icon.style.setProperty('--glow-size', (normalized * 40) + 'px');
+                    icon.style.setProperty('--glow-alpha-1', (0.5 + normalized * 0.5).toString());
+                    icon.style.setProperty('--glow-alpha-2', (0.3 + normalized * 0.7).toString());
+                    icon.style.setProperty('--glow-alpha-3', (0.1 + normalized * 0.4).toString());
+                }
+            }
+
+            requestAnimationFrame(updateGlow);
+        }
+        
+        // ============ 音量稳定功能 ============
+        function calculateRMS() {
+            if (!analyserNode || !timeDataArray) return -1;
+            
+            analyserNode.getFloatTimeDomainData(timeDataArray);
+            
+            let sum = 0;
+            let validSamples = 0;
+            for (let i = 0; i < bufferLength; i++) {
+                const sample = timeDataArray[i];
+                if (isNaN(sample)) continue;
+                sum += sample * sample;
+                validSamples++;
+            }
+            
+            if (validSamples === 0) return -1;
+            return Math.sqrt(sum / validSamples);
+        }
+        
+        function updateStabilization() {
+            if (!isStabilized) return;
+
+            const rms = calculateRMS();
+            if (rms < 0 || rms < SILENCE_THRESHOLD) return;
+
+            let targetGain = TARGET_RMS / (rms + 1e-10);
+            targetGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, targetGain));
+
+            smoothedGain += SMOOTH_FACTOR * (targetGain - smoothedGain);
+
+            // ExoPlayer 模式：只能用 setVolume()，只支持衰减（≤1.0�?
+            if (isUsingExoPlayer && window.RadioPlayer) {
+                try {
+                    if (smoothedGain <= 1.0) {
+                        window.RadioPlayer.setVolume(smoothedGain * savedVolume);
+                    } else {
+                        window.RadioPlayer.setVolume(savedVolume);
+                    }
+                } catch(e) {}
+                return;
+            }
+
+            // Web Audio 模式：使�?gainNode，支持放大和衰减
+            if (!analyserNode || !gainNode || !audioContext) return;
+            const finalGain = smoothedGain * savedVolume;
+            gainNode.gain.setTargetAtTime(finalGain, audioContext.currentTime, 0.1);
+        }
+        
+        function startStabilization() {
+            if (stabilizeInterval) clearInterval(stabilizeInterval);
+            stabilizeInterval = setInterval(updateStabilization, MEASURE_INTERVAL);
+        }
+        
+        function stopStabilization() {
+            if (stabilizeInterval) {
+                clearInterval(stabilizeInterval);
+                stabilizeInterval = null;
+            }
+        }
+        
+        // ============ 初始�?============
+        function updateHeaderPlaceholder() {
+            const header = document.querySelector('.sticky-header');
+            const placeholder = document.getElementById('headerPlaceholder');
+            if (header && placeholder) {
+                const h = header.offsetHeight;
+                if (h > 0) {
+                    placeholder.style.height = h + 'px';
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🔵 应用开始加�?..');
+            
+            // 固定头部占位高度计算
+            updateHeaderPlaceholder();
+            window.addEventListener('resize', updateHeaderPlaceholder);
+            
+            loadInvalidStations();
+            loadFavorites();
+            loadVolumeSettings();
+            initViewMode();
+            autoLogin();
+            
+            const audio = document.getElementById('audioPlayer');
+            audio.crossOrigin = "anonymous";
+            
+            audio.onplaying = () => {
+                const playIcon = document.getElementById('playIcon');
+                if (playIcon) {
+                    playIcon.classList.remove('paused');
+                    playIcon.classList.add('playing');
+                }
+                updatePlayerFavoriteBtn();
+                displayStations(stations);
+                displayFavorites();
+                if (currentStationIndex >= 0) {
+                    markStationConnected(currentStationIndex);
+                    var now = Date.now();
+                    if (playbackStartTime > 0) {
+                        reportPlayback(stations[currentStationIndex], now - playbackStartTime);
+                        playbackStartTime = 0;
+                    }
+                }
+
+                // 音量稳定：重置平滑增益并启动循环
+                smoothedGain = 1.0;
+                if (isStabilized && !stabilizeInterval) {
+                    startStabilization();
+                }
+            };
+            
+            audio.onpause = () => {
+                const playIcon = document.getElementById('playIcon');
+                if (playIcon) {
+                    playIcon.classList.remove('playing');
+                    playIcon.classList.add('paused');
+                }
+                updatePlayerFavoriteBtn();
+                displayStations(stations);
+                displayFavorites();
+                stopStabilization();
+            };
+            
+            audio.onended = () => {
+                const playIcon = document.getElementById('playIcon');
+                if (playIcon) {
+                    playIcon.classList.remove('playing');
+                    playIcon.classList.add('paused');
+                }
+                const marquee = document.getElementById('stationMarquee');
+                if (marquee) {
+                    marquee.textContent = t('nowPlaying') + t('noStation');
+                    marquee.classList.add('stopped');
+                }
+                displayStations(stations);
+                displayFavorites();
+                stopStabilization();
+            };
+            
+            // 启动: 有收藏就显示"我的", 否则显示"全部"
+            // 先加载电台数据作为缓�? 再决定显示哪个tab
+            if (favorites.length > 0) {
+                setActiveLangBtn('myfav');
+                loadFavoritesWithCache();
+            } else {
+                setActiveLangBtn('all');
+                loadStations();
+            }
+            
+            const loadMoreBtn = document.getElementById('loadMoreBtn');
+            if (loadMoreBtn) {
+                loadMoreBtn.addEventListener('click', () => {
+                    if (!loadMoreBtn.disabled) {
+                        loadMoreStations();
+                    }
+                });
+            }
+            
+            detectProxy();
+            applyTranslations(getLanguage());
+            // 首次加载后通知原生层当前语言的应用名（等待桥接初始化�?
+            setTimeout(function() {
+                if (window.RadioPlayer) {
+                    window.RadioPlayer.setAppName(t('appTitle'));
+                }
+            }, 800);
+            window.addEventListener('scroll', () => {
+                if (scrollTimer) clearTimeout(scrollTimer);
+                scrollTimer = setTimeout(checkScroll, 200);
+            }, { passive: true });
+        });
+
+        // ============ 视图切换 ============
+        function initViewMode() {
+            const saved = localStorage.getItem('viewMode') || 'list';
+            setViewMode(saved, true);
+        }
+
+        function setViewMode(mode, silent) {
+            const listEl = document.getElementById('stationList');
+            const listBtn = document.getElementById('viewListBtn');
+            const cardBtn = document.getElementById('viewCardBtn');
+
+            if (!listEl) return;
+
+            if (mode === 'card') {
+                listEl.classList.add('card-view');
+                if (listBtn) listBtn.classList.remove('active');
+                if (cardBtn) cardBtn.classList.add('active');
+            } else {
+                listEl.classList.remove('card-view');
+                if (listBtn) listBtn.classList.add('active');
+                if (cardBtn) cardBtn.classList.remove('active');
+            }
+
+            if (!silent) {
+                localStorage.setItem('viewMode', mode);
+                displayStations(stations, bufferStations.length > 0);
+            }
+        }
+
+
+        // ============ 用户系统 ============
+        let userToken = localStorage.getItem("br_token") || "";
+        let userId = null;
+
+        function isLoggedIn() { return !!userToken; }
+
+        async function autoLogin() {
+            if (!userToken) return;
+            try {
+                var resp = await fetch(getBaseUrl() + "/auth/check", {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({token: userToken})
+                });
+                if (resp.ok) {
+                    var data = await resp.json();
+                    if (data.status === "ok") {
+                        userId = data.user_id;
+                        document.getElementById("loginStatus").textContent = data.email;
+                        syncFavoritesFromCloud();
+                        return;
+                    }
+                }
+            } catch(e) {}
+            userToken = "";
+            localStorage.removeItem("br_token");
+        }
+
+        function showLogin() {
+            document.getElementById("loginModal").style.display = "flex";
+        }
+        function closeLogin() {
+            document.getElementById("loginModal").style.display = "none";
+        }
+
+        async function doLogin() {
+            var email = document.getElementById("loginEmail").value.trim();
+            if (!email || !email.includes("@")) { alert("请输入有效邮�?); return; }
+            try {
+                var resp = await fetch(getBaseUrl() + "/auth/login", {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({email: email, device_id: "web"})
+                });
+                var data = await resp.json();
+                if (data.token) {
+                    userToken = data.token;
+                    userId = data.user_id;
+                    localStorage.setItem("br_token", userToken);
+                    document.getElementById("loginStatus").textContent = email;
+                    syncFavoritesFromCloud();
+                    closeLogin();
+                }
+            } catch(e) { alert("登录失败: " + e.message); }
+        }
+
+        function doLogout() {
+            if (userToken) {
+                fetch(getBaseUrl() + "/auth/logout", {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({token: userToken})
+                }).catch(function(){});
+            }
+            userToken = ""; userId = null;
+            localStorage.removeItem("br_token");
+            document.getElementById("loginStatus").textContent = "未登�?;
+        }
+
+        // 从云端同步收�?
+        async function syncFavoritesFromCloud() {
+            if (!userToken) return;
+            try {
+                var resp = await fetch(getBaseUrl() + "/api/v2/me/favorites", {
+                    headers: {"Authorization": "Bearer " + userToken}
+                });
+                if (resp.ok) {
+                    var data = await resp.json();
+                    if (data.data && data.data.length > 0) {
+                        // 合并云端收藏到本�?
+                        var merged = {};
+                        favorites.forEach(function(f) { merged[f.url_resolved || f.url] = f; });
+                        data.data.forEach(function(s) { merged[s.url_resolved || s.url] = s; });
+                        window.favorites = Object.values(merged);
+                        saveFavorites();
+                        displayFavorites();
+                        if (currentLanguage === "myfav") showFavoritesAsStations();
+                    }
+                }
+            } catch(e) {}
+        }
+
+        // 收藏同步到云�?
+        async function syncFavoriteToCloud(stationId, action) {
+            if (!userToken) return;
+            try {
+                await fetch(getBaseUrl() + "/api/v2/me/favorites", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json", "Authorization": "Bearer " + userToken},
+                    body: JSON.stringify({station_id: stationId, action: action})
+                });
+            } catch(e) {}
+        }
+
+        // 播放历史上报
+        function recordPlayHistory() {
+            if (!userToken || currentStationIndex < 0) return;
+            var s = stations[currentStationIndex];
+            if (!s || !s.id) return;
+            fetch(getBaseUrl() + "/api/v2/me/history", {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "Authorization": "Bearer " + userToken},
+                body: JSON.stringify({station_id: s.id})
+            }).catch(function(){});
+        }
+
+        // 推荐电台
+        let recommendations = [];
+        async function loadRecommendations() {
+            if (!userToken) return;
+            try {
+                var resp = await fetch(getBaseUrl() + "/api/v2/recommendations?limit=10", {
+                    headers: {"Authorization": "Bearer " + userToken}
+                });
+                if (resp.ok) {
+                    var data = await resp.json();
+                    recommendations = data.data || [];
+                }
+            } catch(e) {}
+        }
+
+        // ============ 主功能函�?============
+        function loadStations() {
+            const listEl = document.getElementById('stationList');
+            if (!listEl) return;
+            
+            listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>正在加载电台列表...</p></div>';
+            
+            currentLanguage = 'all';
+            currentSearchQuery = '';
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) searchInput.value = '';
+            currentOffset = 0;
+            bufferStations = [];
+            
+            // 先显示备用电�?
+            try {
+                stations = getBackupStations();
+                displayStations(stations, true, true);
+                console.log('已显示备用电台，后台尝试连接 API...');
+            } catch (e) {
+                console.error('加载备用电台失败:', e);
+            }
+            
+            loadStationsFromAPI();
+        }
+        
+        function getBackupStations() {
+            // BR 自有数据�?API 不可用时的备用电�?
+            // 热度数据�?radio-browser.info 全球点击统计
+            return [
+                {
+                    name: 'Classic Vinyl HD',
+                    url: 'https://icecast.walmradio.com:8443/classic',
+                    url_resolved: 'https://icecast.walmradio.com:8443/classic',
+                    country: 'USA',
+                    countrycode: 'US',
+                    language: 'english',
+                    favicon: '',
+                    clickcount: 560,
+                    tags: 'classic rock'
+                },
+                {
+                    name: 'BBC World Service',
+                    url: 'http://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
+                    url_resolved: 'http://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
+                    country: 'UK',
+                    countrycode: 'GB',
+                    language: 'english',
+                    favicon: 'https://www.bbc.com/favicon.ico',
+                    clickcount: 485,
+                    tags: 'news,world'
+                },
+                {
+                    name: 'SWR3',
+                    url: 'https://livestream.swr.de/sw282p3/swr3/play.mp3',
+                    url_resolved: 'https://livestream.swr.de/sw282p3/swr3/play.mp3',
+                    country: 'Germany',
+                    countrycode: 'DE',
+                    language: 'german',
+                    favicon: '',
+                    clickcount: 356,
+                    tags: 'pop,entertainment'
+                },
+                {
+                    name: 'Radio Paradise',
+                    url: 'http://stream-uk1.radioparadise.com/aac-320',
+                    url_resolved: 'http://stream-uk1.radioparadise.com/aac-320',
+                    country: 'USA',
+                    countrycode: 'US',
+                    language: 'english',
+                    favicon: 'https://www.radioparadise.com/favicon.ico',
+                    clickcount: 378,
+                    tags: 'eclectic'
+                },
+                {
+                    name: 'KEXP 90.3 FM',
+                    url: 'http://live-mp3-128.kexp.org/kexp128.mp3',
+                    url_resolved: 'http://live-mp3-128.kexp.org/kexp128.mp3',
+                    country: 'USA',
+                    countrycode: 'US',
+                    language: 'english',
+                    favicon: 'https://www.kexp.org/favicon.ico',
+                    clickcount: 210,
+                    tags: 'indie,alternative'
+                }
+            ];
+        }
+        
+        async function loadStationsFromAPI() {
+            try {
+                // "我的"模式下不加载新数�?
+                if (currentLanguage === 'myfav') return;
+                
+                const url = `${getApiUrl()}/stations?limit=30&offset=${currentOffset}&sort=clickcount&order=desc`;
+                const response = await apiFetch(url, {}, 8000);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const result = await response.json();
+                const apiStations = result.data || result;
+                
+                if (apiStations.length > 0) {
+                    stations = apiStations.slice(0, pageSize);
+                    bufferStations = apiStations.slice(pageSize);
+                    window._cachedStations = apiStations;  // 缓存完整数据�?我的"使用
+                    displayStations(stations, bufferStations.length > 0);
+                    // API 加载成功，启�?更多电台"按钮
+                    const moreBtn = document.getElementById('loadMoreBtn');
+                    if (moreBtn) moreBtn.disabled = false;
+                    console.log('�?BR API 电台加载成功:', apiStations.length, '�?);
+                }
+            } catch (error) {
+                console.error('�?BR API 加载失败:', error.message);
+            }
+        }
+        
+        function updateStationHighlight() {
+            // 同步高亮和绿点状�?
+            const playIcon = document.getElementById('playIcon');
+            const isReallyPlaying = playIcon && playIcon.classList.contains('playing');
+
+            // 只清�?playing 高亮，不清除 connected 绿点
+            document.querySelectorAll('.station-item').forEach(el => {
+                el.classList.remove('playing');
+                // connected 绿点保持，不清除
+            });
+
+            // 根据 data-tested 属性同步绿点状态（绿点保持�?
+            document.querySelectorAll('.station-item').forEach(el => {
+                if (el.getAttribute('data-tested') === 'true') {
+                    el.classList.add('connected');
+                } else {
+                    el.classList.remove('connected');
+                }
+            });
+
+            if (currentStationIndex >= 0 && isReallyPlaying) {
+                const el = document.getElementById(`station-item-${currentStationIndex}`);
+                if (el) {
+                    el.classList.add('playing');
+                }
+            }
+        }
+
+        function displayStations(stationList, showMoreButton = true, forceShow = false) {
+            const listEl = document.getElementById('stationList');
+            if (!listEl) return;
+            
+            const audio = document.getElementById('audioPlayer');
+            const playIcon = document.getElementById('playIcon');
+            // �?playIcon �?CSS class 判断播放状态（而非 isUsingExoPlayer 布尔值）�?
+            // 因为 ExoPlayer 暂停�?isUsingExoPlayer 仍为 true 会导致绿点误显示
+            const isAudioPlaying = (audio && !audio.paused && !audio.ended) || 
+                (playIcon && playIcon.classList.contains('playing'));
+            const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+            
+            if (!stationList || stationList.length === 0) {
+                listEl.innerHTML = '<div class="error">未找到电�?/div>';
+                return;
+            }
+            
+            const validStations = stationList;
+            
+            // 国家转国旗标识（文本代码，兼�?Android WebView�?
+            function countryToFlag(code) {
+                if (!code || code.length !== 2) return '';
+                return code.toUpperCase();
+            }
+            
+            // 热度等级
+            function heatLevel(clicks) {
+                if (!clicks) return '';
+                if (clicks >= 50000) return '🔥🔥';
+                if (clicks >= 10000) return '🔥';
+                return '';
+            }
+
+            // 播放量格式化
+            function formatClicks(n) {
+                if (!n || n === 0) return '';
+                if (n >= 10000) return (n / 10000).toFixed(1) + '�?;
+                if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+                return n.toString();
+            }
+
+            // 延迟等级
+            function delayClass(ms) {
+                if (!ms || ms === 0) return '';
+                if (ms < 300) return 'delay-good';
+                if (ms < 800) return 'delay-warn';
+                return 'delay-bad';
+            }
+            
+            // 去重：同 url_resolved 只保留热度最高的一�?
+            const seenUrls = new Map();
+            const deduped = [];
+            for (const st of stationList) {
+                const key = st.url_resolved || st.url || '';
+                if (!key) { deduped.push(st); continue; }
+                const existing = seenUrls.get(key);
+                if (!existing || (st.clickcount || 0) > (existing.clickcount || 0)) {
+                    if (existing) deduped[deduped.indexOf(existing)] = st;
+                    else deduped.push(st);
+                    seenUrls.set(key, st);
+                }
+            }
+            stationList = deduped;
+            
+            let html = stationList.map((station, index) => {
+                if (!station) return '';
+                
+                const sName = (station.name || '未知电台').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+                const sCountry = (station.country || '').replace(/'/g, '&#39;');
+                const sLanguage = (station.language || '').replace(/'/g, '&#39;');
+                const flag = countryToFlag(station.countrycode || '');
+                const heat = heatLevel(station.clickcount);
+                
+                const isFavorited = favorites.some(f => 
+                    f.url === station.url || f.url_resolved === station.url_resolved
+                );
+                
+                const realIndex = stations.findIndex(s => 
+                    (s && s.url && station.url && s.url === station.url) || 
+                    (s && s.url_resolved && station.url_resolved && s.url_resolved === station.url_resolved)
+                );
+                
+                const isPlaying = isAudioPlaying && currentStation && (
+                    station === currentStation ||
+                    (station.url && station.url === currentStation.url) ||
+                    (station.url_resolved && station.url_resolved === currentStation.url_resolved)
+                );
+                
+                const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
+                const delayMs = station.delay_ms || 0;
+                const lastcheck = station.lastchecktime || '';
+                
+                // 只有我们自己的检测器测过的才算数（今天的时间戳）
+                const isCheckedToday = lastcheck && lastcheck.startsWith('2026-05-19');
+                const isOnline = isCheckedToday && (station.lastcheckok === true || station.lastcheckok === 1);
+                const isOffline = isCheckedToday && !isOnline;
+                
+                // 延迟着色圆�? green(<300) / yellow(300-800) / red(>800)
+                let dotColor = '#aaa';  // 灰色默认
+                let dotLabel = '';
+                if (isCheckedToday && isOnline) {
+                    if (delayMs > 0 && delayMs < 300) dotColor = '#22c55e';
+                    else if (delayMs >= 300 && delayMs < 800) dotColor = '#ef9f27';
+                    else dotColor = '#dc2626';
+                    dotLabel = '�?;
+                } else if (isOffline) {
+                    dotLabel = '�?;
+                }
+                // 没测过的: 不显示圆�?
+                
+                const clicksFormatted = formatClicks(station.clickcount);
+                const tagsText = (station.tags || '').replace(/,/g, ', ');
+                const codecText = (station.codec && station.codec !== 'UNKNOWN') ? station.codec : '';
+                const bitrateText = (station.bitrate && station.bitrate > 0) ? station.bitrate + 'kbps' : '';
+                const techInfo = [codecText, bitrateText].filter(Boolean).join(' ');
+                
+                return `
+                <div class="station-item${isPlaying ? ' playing' : ''}" id="station-item-${realIndex}"${isCheckedToday ? ' data-tested="true"' : ''} onclick="playStation(${realIndex})">
+                    <div class="station-icon">
+                        <img src="${station.favicon || 'app-icon.png'}" onerror="this.src='app-icon.png'">
+                    </div>
+                    <div class="station-info">
+                        <div class="station-name-row">
+                            <span class="station-name">${sName}</span>
+                            ${clicksFormatted ? `<span class="station-heat">${heat}${clicksFormatted}</span>` : ''}
+                            ${tagsText ? `<span class="station-tags">${tagsText}</span>` : ''}
+                        </div>
+                        <div class="station-meta">
+                            ${flag ? '<span class="country-tag">' + flag + '</span>' : ''}
+                            ${sLanguage ? '<span>🌐 ' + sLanguage + '</span>' : ''}
+                            ${techInfo ? '<span class="station-codec">' + techInfo + '</span>' : ''}
+                            ${delayMs > 0 ? '<span class="station-status">�?' + delayMs + 'ms</span>' : ''}
+                            ${dotLabel ? '<span class="station-status" style="color:' + dotColor + '">' + dotLabel + '</span>' : ''}
+                        </div>
+                    </div>
+                    <button class="favorite-btn ${isFavorited ? 'is-favorite' : ''}"
+                            onclick="event.stopPropagation(); toggleFavorite(${realIndex})">
+                        �?
+                    </button>
+                </div>
+                `;
+            }).join('');
+            
+            listEl.innerHTML = html;
+        }
+        
+        function playStation(index) {
+            hasShownError = false;
+            if (index < 0 || index >= stations.length) return;
+
+            const station = stations[index];
+            const audio = document.getElementById('audioPlayer');
+            const playIcon = document.getElementById('playIcon');
+
+            // �?URL 判断是否是同一个电台（�?index 更可靠）
+            const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length)
+                ? stations[currentStationIndex] : null;
+            const isSameStation = currentStation && station &&
+                ((currentStation.url && station.url && currentStation.url === station.url) ||
+                 (currentStation.url_resolved && station.url_resolved && currentStation.url_resolved === station.url_resolved));
+
+            // 核心逻辑：同一个电台，切换播放/暂停
+            if (isSameStation) {
+                const isPlaying = playIcon.classList.contains('playing');
+
+                if (isPlaying) {
+                    // 当前正在播放 �?暂停
+                    playIcon.classList.remove('playing', 'pulse-simulated');
+                    playIcon.classList.add('paused');
+                    if (isUsingExoPlayer && window.RadioPlayer) {
+                        try { window.RadioPlayer.pause(); } catch(e) {}
+                    } else if (audio) {
+                        audio.pause();
+                    }
+                    stopVisualization();
+                    updateStationHighlight();
+                    displayFavorites();
+                    return;
+                } else {
+                    // 当前已暂�?�?恢复播放
+                    // 注意：Android ExoPlayer �?resume() 可能�?pause() 后不可靠�?
+                    // 改用 play(url) 重新开始播放（支持断点续播�?
+                    if (isUsingExoPlayer && window.RadioPlayer && currentExoPlayerUrl) {
+                        try {
+                            window.RadioPlayer.play(currentExoPlayerUrl);
+                        } catch (e) {
+                            console.error('ExoPlayer resume 失败，尝试重新播�?', e);
+                        }
+                        playIcon.classList.add('pulse-simulated');
+                        playIcon.classList.remove('paused');
+                        playIcon.classList.add('playing');
+                        updateStationHighlight();
+                        displayFavorites();
+                    } else if (audio) {
+                        audio.play().then(() => {
+                            startVisualization();
+                            playIcon.classList.remove('paused');
+                            playIcon.classList.add('playing');
+                            updateStationHighlight();
+                        }).catch(err => console.error('恢复播放失败:', err));
+                    }
+                    return;
+                }
+            }
+
+            // 同步设置当前电台索引（避免UI高亮慢一拍）
+            // 如果播放失败，会�?.catch() 里还�?
+            currentStationIndex = index;
+            playbackStartTime = Date.now();  // 记录开始时间，用于计算延迟
+            updateStationHighlight();
+            stopVisualization();
+            
+            const isFavorited = favorites.some(f => 
+                f.url === station.url || f.url_resolved === station.url_resolved
+            );
+            
+            // 已收藏电台播放时，移到收藏列表第一�?
+            if (isFavorited) {
+                const favIndex = favorites.findIndex(f =>
+                    f.url === station.url || f.url_resolved === station.url_resolved
+                );
+                if (favIndex > 0) {
+                    const favStation = favorites.splice(favIndex, 1)[0];
+                    favorites.unshift(favStation);
+                    saveFavorites();
+                }
+            }
+            
+            const audioUrl = getAudioUrl(station);
+            if (!audioUrl) {
+                console.warn('该电台没有有效的播放地址:', station.name);
+                return;
+            }
+            
+            if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
+                isUsingExoPlayer = true;
+                currentExoPlayerUrl = audioUrl.replace('exoplayer://', '');
+                try {
+                    try { window.RadioPlayer.setStationName(station.name); } catch(e) {}
+                    if (station.favicon) { try { window.RadioPlayer.setStationIcon(station.favicon); } catch(e) {} }
+                    try { window.RadioPlayer.play(currentExoPlayerUrl); } catch(e) {}
+                    startMarquee(station.name);
+                } catch (e) {
+                    console.error('�?ExoPlayer.play() 调用失败:', e);
+                    markStationInvalidIcon(index);
+                }
+
+                const playIcon = document.getElementById('playIcon');
+                playIcon.classList.remove('paused', 'pulse-simulated');
+                playIcon.classList.add('playing', 'pulse-simulated');
+                updatePlayerFavoriteBtn();
+                updateStationHighlight();
+                displayFavorites();
+                markStationConnected(index);
+                return;
+            }
+            
+            isUsingExoPlayer = false;
+            const actualUrl = audioUrl.startsWith('exoplayer://') ? audioUrl.replace('exoplayer://', '') : audioUrl;
+            initAudioContext();
+            
+            // Web �?m3u8 �?HLS.js 播放（浏览器原生不支持）
+            if (actualUrl.endsWith('.m3u8') || actualUrl.includes('.m3u8?')) {
+                if (window.Hls && Hls.isSupported()) {
+                    if (window._hlsInstance) window._hlsInstance.destroy();
+                    var hls = new Hls();
+                    window._hlsInstance = hls;
+                    hls.loadSource(actualUrl);
+                    hls.attachMedia(audio);
+                    hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                        audio.play().then(function() {
+                            updateStationHighlight();
+                            updatePlayerFavoriteBtn();
+                            markStationConnected(index);
+                            displayFavorites();
+                            startMarquee(station.name);
+                        }).catch(function() {});
+                    });
+                    // 提前设置 UI 状�?
+                    markStationConnected(index);
+                    return;
+                } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+                    // Safari 原生支持 HLS
+                    audio.src = actualUrl;
+                } else {
+                    // 不支持，尝试直接播放
+                    audio.src = actualUrl;
+                }
+            } else {
+                audio.src = actualUrl;
+            }
+            
+            if (!audio.src) return;
+            audio.load();
+
+            audio.play().then(() => {
+                // currentStationIndex 已在前面同步设置
+                startMarquee(station.name);
+                const playIcon = document.getElementById('playIcon');
+                playIcon.classList.remove('paused');
+                playIcon.classList.add('playing');
+                updatePlayerFavoriteBtn();
+                markStationConnected(index);
+                updateStationHighlight();
+                startVisualization();
+            }).catch(err => {
+                console.error('播放失败:', err);
+                currentStationIndex = -1;
+                updateStationHighlight();
+                markStationInvalidIcon(index);
+            });
+        }
+        
+        function togglePlay() {
+            const audio = document.getElementById('audioPlayer');
+            const playIcon = document.getElementById('playIcon');
+
+            if (isUsingExoPlayer) {
+                if (playIcon.classList.contains('playing')) {
+                    playIcon.classList.remove('playing', 'pulse-simulated');
+                    playIcon.classList.add('paused');
+                    if (window.RadioPlayer) try { window.RadioPlayer.pause(); } catch(e) {}
+                    stopVisualization();
+                    updateStationHighlight();
+                    displayFavorites();
+                } else {
+                    // 使用 play(url) 而非 resume()，更可靠
+                    if (window.RadioPlayer && currentExoPlayerUrl) {
+                        try {
+                            try { window.RadioPlayer.play(currentExoPlayerUrl); } catch(e) {}
+                        } catch (e) {
+                            console.error('togglePlay ExoPlayer 恢复失败:', e);
+                        }
+                    }
+                    playIcon.classList.remove('paused');
+                    playIcon.classList.add('playing', 'pulse-simulated');
+                    updateStationHighlight();
+                    displayFavorites();
+                }
+                return;
+            }
+
+            if (!audio.src || audio.src === location.href) {
+                if (stations.length > 0) playStation(0);
+                return;
+            }
+
+            initAudioContext();
+
+            if (audio.paused) {
+                audio.play().then(() => {
+                    playIcon.classList.remove('paused');
+                    playIcon.classList.add('playing');
+                    startVisualization();
+                    updateStationHighlight();
+                });
+            } else {
+                audio.pause();
+                playIcon.classList.remove('playing');
+                playIcon.classList.add('paused');
+                stopVisualization();
+                updateStationHighlight();
+            }
+        }
+        
+        function toggleFavorite(index) {
+            const station = stations[index];
+            const existingIndex = favorites.findIndex(f =>
+                f.url === station.url || f.url_resolved === station.url_resolved
+            );
+            
+            if (existingIndex !== -1) {
+                favorites.splice(existingIndex, 1);
+                if (currentLanguage === 'myfav') stations.splice(index, 1);
+            } else {
+                favorites.unshift({
+                    name: station.name,
+                    url: station.url,
+                    url_resolved: station.url_resolved,
+                    country: station.country,
+                    countrycode: station.countrycode,
+                    language: station.language,
+                    favicon: station.favicon,
+                    clickcount: station.clickcount,
+                    codec: station.codec,
+                    bitrate: station.bitrate,
+                    tags: station.tags,
+                    stream_type: station.stream_type,
+                    delay_ms: station.delay_ms,
+                    lastcheckok: station.lastcheckok,
+                    lastchecktime: station.lastchecktime
+                });
+            }
+            
+            saveFavorites();
+            syncFavoriteToCloud(station.id, existingIndex !== -1 ? "remove" : "add");
+            displayStations(stations);
+            displayFavorites();
+        }
+        
+        function toggleCurrentFavorite() {
+            if (currentStationIndex < 0 || currentStationIndex >= stations.length) return;
+            
+            const station = stations[currentStationIndex];
+            const existingIndex = favorites.findIndex(f => 
+                f.url === station.url || f.url_resolved === station.url_resolved
+            );
+            
+            if (existingIndex !== -1) {
+                favorites.splice(existingIndex, 1);
+                if (currentLanguage === 'myfav') stations.splice(index, 1);
+            } else {
+                favorites.unshift({
+                    name: station.name,
+                    url: station.url,
+                    url_resolved: station.url_resolved,
+                    country: station.country,
+                    countrycode: station.countrycode,
+                    language: station.language,
+                    favicon: station.favicon,
+                    clickcount: station.clickcount,
+                    codec: station.codec,
+                    bitrate: station.bitrate,
+                    tags: station.tags,
+                    stream_type: station.stream_type,
+                    delay_ms: station.delay_ms,
+                    lastcheckok: station.lastcheckok,
+                    lastchecktime: station.lastchecktime
+                });
+            }
+            
+            saveFavorites();
+            displayFavorites();
+            displayStations(stations);
+            updatePlayerFavoriteBtn();
+        }
+        
+        function updatePlayerFavoriteBtn() { if (typeof window._syncAllFavButtons === "function") { window._syncAllFavButtons(); } }
+        
+        function displayFavorites() {
+            const section = document.getElementById('favoritesSection');
+            const list = document.getElementById('favoritesList');
+            if (!section || !list) return;
+            
+            if (favorites.length === 0) {
+                section.style.display = 'none';
+                updateHeaderPlaceholder();
+                return;
+            }
+            
+            section.style.display = 'block';
+            updateHeaderPlaceholder();
+            list.innerHTML = favorites.map((station, index) => {
+                // �?URL 判断播放状态，同时检�?playIcon 确保暂停后正确清除高�?
+                const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+                const playIconEl = document.getElementById('playIcon');
+                const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
+                const isPlaying = isReallyPlaying && currentStation && station &&
+                    ((station.url && currentStation.url && station.url === currentStation.url) ||
+                     (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved));
+                return `
+                    <div class="favorite-item${isPlaying ? ' playing' : ''}"
+                         data-fav-index="${index}"
+                         onclick="playFavorite(${index})"
+                         oncontextmenu="event.preventDefault(); removeFavorite(${index})"
+                         ontouchstart="startLongPress(${index}, event)"
+                         ontouchend="cancelLongPress()"
+                         ontouchmove="cancelLongPress()">
+                        <div class="favorite-item-content">
+                            <div class="favorite-item-name" id="fav-name-${index}"><span>${station.name}</span></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        function playFavorite(favIndex) {
+            hasShownError = false;
+            const station = favorites[favIndex];
+
+            let stationIndex = stations.findIndex(s =>
+                (s.url && station.url && s.url === station.url) ||
+                (s.url_resolved && station.url_resolved && s.url_resolved === station.url_resolved)
+            );
+
+            if (stationIndex === -1) {
+                stations.push(station);
+                stationIndex = stations.length - 1;
+            }
+
+            // 委托�?playStation，它会自动处理播�?暂停切换
+            // 同时把收藏移到第一�?
+            if (favIndex > 0) {
+                favorites.splice(favIndex, 1);
+                favorites.unshift(station);
+                saveFavorites();
+            }
+
+            // 不要在这里设�?currentStationIndex，让 playStation() 自己处理
+            playStation(stationIndex);
+            displayFavorites();
+        }
+        
+        // 长按删除
+        var longPressTimer = null;
+        var longPressIndex = -1;
+        
+        function startLongPress(index, e) {
+            // 正在播放的收藏不能删�?
+            var el = e.currentTarget;
+            if (el && el.classList.contains('playing')) {
+                if (navigator.vibrate) navigator.vibrate(50);
+                return;
+            }
+            longPressIndex = index;
+            if (el) el.classList.add('long-pressing');
+            longPressTimer = setTimeout(function() {
+                if (longPressIndex >= 0) {
+                    if (navigator.vibrate) navigator.vibrate(30);
+                    removeFavorite(longPressIndex);
+                }
+                if (el) el.classList.remove('long-pressing');
+                longPressTimer = null;
+                longPressIndex = -1;
+            }, 600);
+        }
+        
+        function cancelLongPress() {
+            if (longPressTimer) {
+                clearTimeout(longPressTimer);
+                longPressTimer = null;
+            }
+            var el = document.querySelector('.favorite-item.long-pressing');
+            if (el) el.classList.remove('long-pressing');
+            longPressIndex = -1;
+        }
+        
+        function removeFavorite(index) {
+            if (index >= 0 && index < favorites.length) {
+                // 正在播放的收藏不能删�?
+                const station = favorites[index];
+                const currentStation = (currentStationIndex >= 0 && currentStationIndex < stations.length) ? stations[currentStationIndex] : null;
+                const playIconEl = document.getElementById('playIcon');
+                const isReallyPlaying = playIconEl && playIconEl.classList.contains('playing');
+                if (isReallyPlaying && currentStation && station &&
+                    ((station.url && currentStation.url && station.url === currentStation.url) ||
+                     (station.url_resolved && currentStation.url_resolved && station.url_resolved === currentStation.url_resolved))) {
+                    return;
+                }
+                favorites.splice(index, 1);
+                saveFavorites();
+                displayFavorites();
+                displayStations(stations);
+            }
+        }
+        
+        // ============ 工具函数 ============
+        function startMarquee(name) {
+            currentStationName = name || '未知电台';
+            const mq = document.getElementById('stationMarquee');
+            if (!mq) return;
+            mq.textContent = t('nowPlaying') + currentStationName;
+            mq.classList.remove('stopped');
+            void mq.offsetWidth;
+            mq.style.animation = 'none';
+            void mq.offsetWidth;
+            mq.style.animation = '';
+        }
+        
+        // 播放成功后上报延迟到数据�?
+        function reportPlayback(station, delayMs) {
+            if (!station || !station.id) return;
+            try {
+                fetch(getApiUrl() + '/checkin', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({station_id: station.id, delay_ms: Math.round(delayMs), success: true})
+                }).catch(function(){});
+            } catch(e) {}
+        }
+
+        function markStationConnected(idx) {
+            const el = document.getElementById(`station-item-${idx}`);
+            if (el) {
+                el.setAttribute('data-tested', 'true');
+            }
+            // 记录�?Set，确�?displayStations 重绘后绿点不丢失
+            const station = stations[idx];
+            if (station) {
+                testedStationUrls.add(station.url || station.url_resolved);
+                // 播放成功，上报延迟到数据�?
+                var now = Date.now();
+                if (playbackStartTime > 0) {
+                    reportPlayback(station, now - playbackStartTime);
+                    playbackStartTime = 0;
+                    recordPlayHistory();
+            }
+            }
+        }
+        
+        function markStationInvalidIcon(idx) {
+            const el = document.getElementById(`station-item-${idx}`);
+            if (el) {
+                el.classList.add('invalid');
+                el.setAttribute('data-invalid', 'true');
+            }
+        }
+        
+        function scrollToTop() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+
+        // 显示推荐电台
+        async function showRecommendations() {
+            var listEl = document.getElementById("stationList");
+            listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>正在分析你的喜好...</p></div>';
+            if (!isLoggedIn()) {
+                listEl.innerHTML = '<div style="text-align:center;padding:40px;color:#999;">登录后根据你的收藏和收听历史智能推荐 <br><button onclick="showLogin()" style="margin-top:16px;padding:8px 24px;background:linear-gradient(135deg,#2d4c6b,#4b7fb3);color:white;border:none;border-radius:24px;cursor:pointer;">登录</button></div>';
+                return;
+            }
+            await loadRecommendations();
+            if (recommendations.length > 0) {
+                stations = recommendations;
+                bufferStations = [];
+                displayStations(stations, false);
+            } else {
+                listEl.innerHTML = '<div style="text-align:center;padding:40px;color:#999;">还没有足够的收听数据来推�?br>多收藏和收听一些电台吧</div>';
+            }
+        }
+
+        // 将收藏列表作为电台列表显示（"我的" tab�?
+        function showFavoritesAsStations() {
+            // 收藏为空 �?切回"全部"避免空白闪退
+            if (!favorites.length) {
+                setActiveLangBtn('all');
+                currentLanguage = 'all';
+                loadStations();
+                return;
+            }
+            // 从已加载的电台列表中补充老收藏缺失的字段（如 favicon, tags, delay_ms 等）
+            var enriched = favorites.map(function(fav) {
+                var full = window._cachedStations && window._cachedStations.find(function(s) {
+                    return s && (s.url === fav.url || s.url_resolved === fav.url_resolved);
+                });
+                return full || fav;  // 有完整数据用完整的，没有就用收藏里的
+            });
+            stations = enriched;
+            bufferStations = [];
+            displayStations(stations, false);
+            var moreBtn = document.getElementById('loadMoreBtn');
+            if (moreBtn) moreBtn.disabled = true;
+        }
+
+        function saveFavorites() {
+            localStorage.setItem('radioFavorites', JSON.stringify(favorites));
+        }
+
+        // 有收藏时启动：先拉取 API 数据建立缓存，再显示收藏
+        async function loadFavoritesWithCache() {
+            // 拉取足够多的热门电台作为缓存
+            try {
+                var response = await apiFetch(getApiUrl() + '/stations?limit=500&sort=clickcount&order=desc');
+                if (response.ok) {
+                    var result = await response.json();
+                    window._cachedStations = result.data || result;
+                }
+            } catch(e) {
+                console.log('预加载缓存失�?', e.message);
+            }
+            showFavoritesAsStations();
+            // 后台补全缺失的图�?
+            enrichMissingFavicons();
+        }
+
+        async function enrichMissingFavicons() {
+            if (!favorites.length) return;
+            var needFix = favorites.filter(function(f) { return !f.favicon; });
+            for (var i = 0; i < needFix.length; i++) {
+                var fav = needFix[i];
+                try {
+                    // 用名称搜索找完整数据
+                    var resp = await apiFetch(getApiUrl() + '/stations?keyword=' + encodeURIComponent(fav.name) + '&limit=3');
+                    if (resp.ok) {
+                        var result = await resp.json();
+                        var matches = result.data || result;
+                        // �?URL 匹配�?
+                        var match = matches.find(function(m) {
+                            return m.url === fav.url || m.url_resolved === fav.url_resolved;
+                        });
+                        if (match) {
+                            // 补全缺失字段
+                            ['favicon','clickcount','codec','bitrate','tags','stream_type','delay_ms','lastcheckok','lastchecktime','countrycode'].forEach(function(k) {
+                                if (!fav[k] && match[k] !== undefined) fav[k] = match[k];
+                            });
+                            saveFavorites();
+                            // 如果当前�?我的"页面，重�?
+                            if (currentLanguage === 'myfav') showFavoritesAsStations();
+                        }
+                    }
+                } catch(e) {}
+            }
+        }
+        
+        function loadFavorites() {
+            const saved = localStorage.getItem('radioFavorites');
+            if (saved) {
+                favorites = JSON.parse(saved);
+                // 升级老格式收藏（补全缺失字段�?
+                var needsSave = false;
+                favorites = favorites.map(function(f) {
+                    if (!f.hasOwnProperty('favicon')) { f.favicon = ''; needsSave = true; }
+                    if (!f.hasOwnProperty('clickcount')) { f.clickcount = 0; needsSave = true; }
+                    if (!f.hasOwnProperty('codec')) { f.codec = ''; needsSave = true; }
+                    if (!f.hasOwnProperty('bitrate')) { f.bitrate = 0; needsSave = true; }
+                    if (!f.hasOwnProperty('tags')) { f.tags = ''; needsSave = true; }
+                    if (!f.hasOwnProperty('stream_type')) { f.stream_type = ''; needsSave = true; }
+                    if (!f.hasOwnProperty('delay_ms')) { f.delay_ms = 0; needsSave = true; }
+                    if (!f.hasOwnProperty('lastcheckok')) { f.lastcheckok = null; needsSave = true; }
+                    if (!f.hasOwnProperty('lastchecktime')) { f.lastchecktime = ''; needsSave = true; }
+                    if (!f.hasOwnProperty('countrycode')) { f.countrycode = ''; needsSave = true; }
+                    return f;
+                });
+                if (needsSave) saveFavorites();
+                displayFavorites();
+            }
+        }
+        
+        function saveVolumeSettings() {
+            const settings = {
+                volume: savedVolume
+            };
+            localStorage.setItem('radioVolumeSettings', JSON.stringify(settings));
+        }
+        
+        function loadVolumeSettings() {
+            const saved = localStorage.getItem('radioVolumeSettings');
+            if (saved) {
+                try {
+                    const settings = JSON.parse(saved);
+
+                    if (settings.volume !== undefined) {
+                        savedVolume = settings.volume;
+                    }
+                } catch (e) {
+                    console.error('加载音量设置失败:', e);
+                }
+            }
+            // 音量稳定默认开启，不受历史设置影响
+            isStabilized = true;
+        }
+        
+        function loadInvalidStations() {
+            const saved = localStorage.getItem('invalidStations');
+            if (saved) {
+                invalidStations = JSON.parse(saved);
+            }
+        }
+        
+        function saveInvalidStations() {
+            localStorage.setItem('invalidStations', JSON.stringify(invalidStations));
+        }
+        
+        // BR Stream Router �?根据 streamType 路由到对�?Handler
+        const streamRouter = createRouter({ debug: false });
+        
+        function getAudioUrl(station) {
+            const url = station.url_resolved || station.url || '';
+            if (!url) return '';
+            
+            const result = streamRouter.resolve(station);
+            return result.url;
+        }
+        
+        async function detectProxy() {
+            const btn = document.getElementById('loadMoreBtn');
+            if (!btn) return;
+            
+            // 尝试连接 Render 云端代理
+            try {
+                const resp = await fetch('https://radio-proxy-oozf.onrender.com/health', { 
+                    signal: AbortSignal.timeout(3000)
+                });
+                if (resp.ok) {
+                    btn.disabled = false;
+                    console.log('�?Render 代理连�?);
+                    return;
+                }
+            } catch (e) {}
+            
+            // 尝试连接 BR 自有 API
+            try {
+                const resp = await fetch(`${BR_API_BASE}/health`, { 
+                    signal: AbortSignal.timeout(3000)
+                });
+                if (resp.ok) {
+                    btn.disabled = false;
+                    console.log('�?BR API 连�?);
+                    return;
+                }
+            } catch (e) {}
+            
+            // 都失�?
+            btn.disabled = true;
+            showStatusMessage('⚠️ 无法连接到电台服务，请检查网�?);
+        }
+        
+        function showStatusMessage(msg) {
+            const el = document.getElementById('statusMessage');
+            if (!el) return;
+            if (msg) {
+                el.textContent = msg;
+                el.style.display = 'block';
+            } else {
+                el.style.display = 'none';
+            }
+        }
+
+        function setActiveLangBtn(lang) {
+            document.querySelectorAll('.filter-btn[data-lang]').forEach(b => b.classList.remove('active'));
+            const sel = `.filter-btn[data-lang="${lang}"]`;
+            const btn = document.querySelector(sel);
+            if (btn) btn.classList.add('active');
+        }
+        
+        async function filterByLanguage(lang, btn) {
+            document.querySelectorAll('.filter-btn[data-lang]').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            
+            currentSearchQuery = '';
+            document.getElementById('searchInput').value = '';
+            
+            // "推荐" tab
+            if (lang === 'recommend') {
+                currentLanguage = 'recommend';
+                currentOffset = 0;
+                bufferStations = [];
+                showRecommendations();
+                return;
+            }
+            
+            // "我的" 收藏 tab
+            if (lang === 'myfav') {
+                currentLanguage = 'myfav';
+                currentOffset = 0;
+                bufferStations = [];
+                showFavoritesAsStations();
+                return;
+            }
+            
+            if (lang === 'all') {
+                currentLanguage = 'all';
+                currentOffset = 0;
+                bufferStations = [];
+                loadStations();
+                return;
+            }
+            
+            currentLanguage = lang;
+            if (btn && lang !== 'all' && lang !== 'myfav') promoteLangToFront(btn);
+            currentOffset = 0;
+            bufferStations = [];
+            
+            var listEl = document.getElementById('stationList');
+            listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>加载�?..</p></div>';
+            
+            try {
+                const url = `${getApiUrl()}/stations?language=${encodeURIComponent(lang)}&limit=30&offset=${currentOffset}&sort=clickcount&order=desc`;
+                const response = await apiFetch(url);
+                
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                
+                const result = await response.json();
+                const apiStations = result.data || result;
+                
+                if (apiStations.length <= pageSize) {
+                    stations = apiStations;
+                    bufferStations = [];
+                    displayStations(stations, apiStations.length > 0);
+                } else {
+                    stations = apiStations.slice(0, pageSize);
+                    bufferStations = apiStations.slice(pageSize);
+                    displayStations(stations, bufferStations.length > 0);
+                }
+            } catch (error) {
+                console.error('筛选失�?', error);
+                listEl.innerHTML = `<div class="error">筛选失�? ${error.message}</div>`;
+            }
+        }
+        
+        async function searchStations() {
+            const query = document.getElementById('searchInput').value.trim();
+            currentSearchQuery = query;
+            
+            if (!query) {
+                loadStations();
+                return;
+            }
+            
+            const listEl = document.getElementById('stationList');
+            listEl.innerHTML = '<div class="loading"><div class="spinner"></div><p>搜索�?..</p></div>';
+            
+            try {
+                const filteredStations = stations.filter(station => {
+                    const name = (station.name || '').toLowerCase();
+                    const country = (station.country || '').toLowerCase();
+                    const language = (station.language || '').toLowerCase();
+                    const queryLower = query.toLowerCase();
+                    
+                    return name.includes(queryLower) || 
+                           country.includes(queryLower) || 
+                           language.includes(queryLower);
+                });
+                
+                if (filteredStations.length > 0) {
+                    stations = filteredStations;
+                    displayStations(stations);
+                } else {
+                    const response = await apiFetch(`${getApiUrl()}/stations?keyword=${encodeURIComponent(query)}&limit=20`);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const result = await response.json();
+                    stations = result.data || result;
+                    displayStations(stations);
+                }
+            } catch (error) {
+                console.error('搜索失败:', error);
+                listEl.innerHTML = `<div class="error">搜索失败: ${error.message}</div>`;
+            }
+        }
+        
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('searchClearBtn').style.display = 'none';
+            loadStations();
+        }
+        
+        async function loadMoreStations() {
+            if (isLoadingMore) return;
+            if (currentLanguage === 'myfav') return;
+            isLoadingMore = true;
+            
+            try {
+                if (bufferStations.length > 0) {
+                    const nextBatch = bufferStations.slice(0, pageSize);
+                    bufferStations = bufferStations.slice(pageSize);
+                    stations = stations.concat(nextBatch);
+                    displayStations(stations, bufferStations.length > 0);
+                } else {
+                    currentOffset += 30;
+                    let url;
+                    if (currentLanguage === 'all') {
+                        url = `${getApiUrl()}/stations?limit=30&offset=${currentOffset}&sort=clickcount&order=desc`;
+                    } else {
+                        url = `${getApiUrl()}/stations?language=${encodeURIComponent(currentLanguage)}&limit=30&offset=${currentOffset}&sort=clickcount&order=desc`;
+                    }
+                    
+                    const response = await apiFetch(url);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const result = await response.json();
+                    const apiStations = result.data || result;
+                    
+                    stations = stations.concat(apiStations);
+                    displayStations(stations, true);
+                }
+            } catch (error) {
+                console.error('加载更多失败:', error);
+            } finally {
+                isLoadingMore = false;
+            }
+        }
+        
+        let scrollTimer = null;
+        function checkScroll() {
+            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+            const windowHeight = window.innerHeight;
+            const docHeight = document.documentElement.scrollHeight;
+            const threshold = 200;
+            
+            if (scrollTop + windowHeight >= docHeight - threshold) {
+                loadMoreStations();
+            }
+        }
+    </script>
+<script>
+// ============ 触摸手势：双击回�?+ 滑动切换语言 ============
+(function() {
+    // --- 双击顶部回顶 ---
+    const stickyHeader = document.getElementById('stickyHeader');
+    if (stickyHeader) {
+        let lastTapTime = 0;
+        stickyHeader.addEventListener('touchstart', function(e) {
+            // 忽略按钮和图标上的点�?
+            if (e.target.closest('button') || e.target.closest('img')) return;
+
+            const now = Date.now();
+            if (now - lastTapTime < 350) {
+                // 双击检测成�?
+                e.preventDefault(); // 防止缩放
+                scrollToTop();
+                lastTapTime = 0; // 重置，避免三�?
+            } else {
+                lastTapTime = now;
+            }
+        }, { passive: false });
+    }
+
+    // --- 滑动切换语言筛�?---
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTarget = null;
+    const threshold = 70; // 水平滑动阈值（像素�?
+
+    const stationListArea = document.getElementById('stationsSection');
+    if (!stationListArea) return;
+
+    stationListArea.addEventListener('touchstart', function(e) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchStartTarget = e.target;
+    }, { passive: true });
+
+    stationListArea.addEventListener('touchend', function(e) {
+        if (!e.changedTouches.length) return;
+
+        // 如果触摸起始或结束在可交互元素上（电台项、按钮、输入框），不触发滑�?
+        const endTarget = e.target;
+        if (touchStartTarget && (
+            touchStartTarget.closest('.station-item') ||
+            touchStartTarget.closest('button') ||
+            touchStartTarget.closest('input') ||
+            endTarget.closest('.station-item') ||
+            endTarget.closest('button') ||
+            endTarget.closest('input')
+        )) {
+            touchStartTarget = null;
+            return;
+        }
+
+        const touchEndX = e.changedTouches[0].clientX;
+        const touchEndY = e.changedTouches[0].clientY;
+        const deltaX = touchEndX - touchStartX;
+        const deltaY = touchEndY - touchStartY;
+
+        if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > threshold) {
+            if (deltaX < 0) {
+                handleLeftSwipe();
+            } else {
+                handleRightSwipe();
+            }
+        }
+        touchStartTarget = null;
+    }, { passive: true });
+
+    function handleLeftSwipe() {
+        const overflowMenu = document.getElementById('filterOverflowMenu');
+        const isOverflowOpen = overflowMenu && overflowMenu.classList.contains('show');
+
+        if (isOverflowOpen) {
+            toggleFilterOverflow();
+            const engBtn = document.querySelector('.filter-btn[data-lang="english"]');
+            if (engBtn) engBtn.click();
+            return;
+        }
+
+        const activeBtn = document.querySelector('#filtersBar .filter-btn.active');
+        if (!activeBtn) return;
+        const lang = activeBtn.getAttribute('data-lang');
+
+        // 左滑：全部→中文→英文→更多(溢出菜单)
+        if (lang === 'all') {
+            const chiBtn = document.querySelector('.filter-btn[data-lang="chinese"]');
+            if (chiBtn) chiBtn.click();
+        } else if (lang === 'chinese') {
+            const engBtn = document.querySelector('.filter-btn[data-lang="english"]');
+            if (engBtn) engBtn.click();
+        } else if (lang === 'english') {
+            toggleFilterOverflow();
+        } else {
+            const chiBtn = document.querySelector('.filter-btn[data-lang="chinese"]');
+            if (chiBtn) chiBtn.click();
+        }
+    }
+
+    function handleRightSwipe() {
+        const overflowMenu = document.getElementById('filterOverflowMenu');
+        const isOverflowOpen = overflowMenu && overflowMenu.classList.contains('show');
+
+        if (isOverflowOpen) {
+            toggleFilterOverflow();
+            const engBtn = document.querySelector('.filter-btn[data-lang="english"]');
+            if (engBtn) engBtn.click();
+            return;
+        }
+
+        const activeBtn = document.querySelector('#filtersBar .filter-btn.active');
+        if (!activeBtn) return;
+        const lang = activeBtn.getAttribute('data-lang');
+
+        // 右滑：英文→中文→全�?
+        if (lang === 'english') {
+            const chiBtn = document.querySelector('.filter-btn[data-lang="chinese"]');
+            if (chiBtn) chiBtn.click();
+        } else if (lang === 'chinese') {
+            const allBtn = document.querySelector('.filter-btn[data-lang="all"]');
+            if (allBtn) allBtn.click();
+        } else {
+            const engBtn = document.querySelector('.filter-btn[data-lang="english"]');
+            if (engBtn) engBtn.click();
+        }
+    }
+})();
+
+// 收藏项触摸交互：点击播放、长按编�?
+(function() {
+    let longPressTimer = null;
+    let editingIndex = -1;
+    let touchStartTime = 0;
+    let touchStartPos = { x: 0, y: 0 };
+    let touchTarget = null;
+
+    // 触摸开始：记录起始位置和时间，启动长按定时�?
+    function onTouchStart(e) {
+        const item = e.target.closest('.favorite-item');
+        if (!item) return;
+
+        // 如果正在编辑其他项，先保�?
+        if (editingIndex >= 0) {
+            const idx = parseInt(item.getAttribute('data-fav-index'));
+            if (!isNaN(idx) && idx !== editingIndex) {
+                finishEdit(editingIndex);
+            }
+        }
+
+        const touch = e.touches[0];
+        touchStartTime = Date.now();
+        touchStartPos = { x: touch.clientX, y: touch.clientY };
+        touchTarget = item;
+
+        const favIndex = parseInt(item.getAttribute('data-fav-index'));
+        if (!isNaN(favIndex)) {
+            longPressTimer = setTimeout(() => {
+                enterEdit(favIndex);
+            }, 600);
+        }
+    }
+
+    // 触摸结束：取消长按定时器（短按由 onclick 属性处理，不在此处拦截�?
+    function onTouchEnd(e) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+        // 不调�?preventDefault/stopPropagation，让浏览器的 click 事件正常触发
+        touchTarget = null;
+    }
+
+    // 触摸移动：如果移动超过阈值，取消长按（防误触�?
+    function onTouchMove(e) {
+        if (!touchTarget || !longPressTimer) return;
+        const touch = e.touches[0];
+        const dx = Math.abs(touch.clientX - touchStartPos.x);
+        const dy = Math.abs(touch.clientY - touchStartPos.y);
+        if (dx > 10 || dy > 10) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+            touchTarget = null;
+        }
+    }
+
+    // 绑定事件到收藏列表（事件委托�?
+    function bindFavTouchEvents() {
+        const list = document.getElementById('favoritesList');
+        if (!list) return;
+        list.addEventListener('touchstart', onTouchStart, { passive: true });
+        list.addEventListener('touchend', onTouchEnd, { passive: true });
+        list.addEventListener('touchmove', onTouchMove, { passive: true });
+    }
+
+    // 初始化绑�?+ 每次 displayFavorites 重建 DOM 后重新绑�?
+    const origDisplayFavorites = displayFavorites;
+    displayFavorites = function() {
+        origDisplayFavorites();
+        bindFavTouchEvents();
+    };
+
+    // 初始绑定
+    bindFavTouchEvents();
+
+    // 暴露给全局（桌面端 mouse 回退�?
+    window.startLongPress = function(e, index) {
+        if (editingIndex >= 0 && editingIndex !== index) {
+            finishEdit(editingIndex);
+        }
+        longPressTimer = setTimeout(() => enterEdit(index), 600);
+    };
+
+    window.cancelLongPress = function() {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+    };
+
+    function enterEdit(index) {
+        const el = document.getElementById('fav-name-' + index);
+        if (!el || el.classList.contains('editing')) return;
+        editingIndex = index;
+        el.classList.add('editing');
+        el.setAttribute('contenteditable', 'true');
+        el.focus();
+
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+
+        el.onkeydown = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                finishEdit(index);
+            }
+            if (e.key === 'Escape') {
+                cancelEdit(index);
+            }
+        };
+        el.onblur = function() {
+            setTimeout(() => finishEdit(index), 150);
+        };
+    }
+
+    function finishEdit(index) {
+        const el = document.getElementById('fav-name-' + index);
+        if (!el) return;
+        const newName = el.textContent.trim();
+        if (newName && favorites[index]) {
+            favorites[index].name = newName;
+            saveFavorites();
+        }
+        el.removeAttribute('contenteditable');
+        el.classList.remove('editing');
+        el.onkeydown = null;
+        el.onblur = null;
+        editingIndex = -1;
+        displayFavorites();
+    }
+
+    function cancelEdit(index) {
+        const el = document.getElementById('fav-name-' + index);
+        if (!el) return;
+        el.innerHTML = '<span>' + (favorites[index] ? favorites[index].name : '') + '</span>';
+        el.removeAttribute('contenteditable');
+        el.classList.remove('editing');
+        el.onkeydown = null;
+        el.onblur = null;
+        editingIndex = -1;
+    }
+})();
+</script>
+</body>
+</html>
+
+
+

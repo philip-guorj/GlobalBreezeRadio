@@ -335,6 +335,50 @@
             try { localStorage.removeItem('radioFavorites'); } catch(ex) {}
         }
     }
+    /**
+     * 内置电台索引（懒加载）：stations 数组会被"当前语言"数据整体替换，
+     * 收藏里的外语台（BBC/FOX 等）可能不在其中，导致 audio_speech_rate 等
+     * 字段无法补全 → 收藏页语速徽标消失。此处回退到内置数据（含语速）补全。
+     */
+    // stations_data.js 的压缩字段（n/u/c/l…）会保留在对象上，只挑标准字段，
+    // 避免把压缩键写进收藏对象污染 localStorage / data-station
+    const _FAV_FILL_KEYS = ['name', 'url', 'url_resolved', 'homepage', 'favicon', 'country',
+        'countrycode', 'state', 'language', 'languagecodes', 'tags', 'codec', 'bitrate', 'hls',
+        'votes', 'delay_ms', 'clickcount', 'stream_type', 'id', 'lastcheckok', 'station_uuid',
+        'lastchecktime', 'audio_type', 'audio_speech_rate'];
+    let _builtinFavIndex = null;
+    function _getBuiltinFavIndex() {
+        if (_builtinFavIndex) return _builtinFavIndex;
+        let list = null;
+        try {
+            if (typeof BUILTIN_STATIONS !== 'undefined' && Array.isArray(BUILTIN_STATIONS)) list = BUILTIN_STATIONS;
+        } catch (e) { list = null; }
+        if (!list || list.length === 0) return null;
+        const idx = { url: Object.create(null), uuid: Object.create(null), id: Object.create(null) };
+        list.forEach(function(s) {
+            if (!s) return;
+            const clean = {};
+            for (let i = 0; i < _FAV_FILL_KEYS.length; i++) {
+                const k = _FAV_FILL_KEYS[i];
+                if (s[k] !== undefined) clean[k] = s[k];
+            }
+            if (clean.url) idx.url[clean.url] = clean;
+            if (clean.url_resolved) idx.url[clean.url_resolved] = clean;
+            if (clean.station_uuid) idx.uuid[clean.station_uuid] = clean;
+            if (clean.id != null) idx.id[String(clean.id)] = clean;
+        });
+        _builtinFavIndex = idx;
+        return idx;
+    }
+    function _findBuiltinFavMatch(fav) {
+        const idx = _getBuiltinFavIndex();
+        if (!idx) return null;
+        return (fav.url && idx.url[fav.url]) ||
+               (fav.url_resolved && idx.url[fav.url_resolved]) ||
+               (fav.station_uuid && idx.uuid[fav.station_uuid]) ||
+               (fav.station_id != null && idx.id[String(fav.station_id)]) ||
+               (fav.id != null && idx.id[String(fav.id)]) || null;
+    }
     function enrichFavorites() {
         if (!Array.isArray(favorites) || favorites.length === 0 || !Array.isArray(stations)) return;
         let changed = false;
@@ -347,7 +391,7 @@
                 return (fav.station_uuid && s.station_uuid && s.station_uuid === fav.station_uuid) ||
                        (fav.station_id && s.station_id && s.station_id === fav.station_id) ||
                        (fav.id && s.id && String(s.id) === String(fav.id));
-            });
+            }) || _findBuiltinFavMatch(fav);
             if (!full) return;
             const isValidFav = (typeof window.isValidFavicon === 'function') ? window.isValidFavicon : null;
             Object.keys(full).forEach(function(k) {
