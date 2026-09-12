@@ -52,7 +52,8 @@ public class AudioInterface {
                 && !url.contains("qtfm.cn")
                 && !url.contains("goldfm.cn")
                 && !url.contains("cnr.cn")
-                && !url.contains("ximalaya.com");
+                && !url.contains("ximalaya.com")
+                && !url.contains("myalicdn.com");
     }
 
     // 从带路由前缀的 URL 中提取真实 URL

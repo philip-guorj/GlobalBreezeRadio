@@ -1138,7 +1138,8 @@ public class RadioService extends Service {
                 || url.contains("qtfm.cn")
                 || url.contains("goldfm.cn")
                 || url.contains("cnr.cn")
-                || url.contains("ximalaya.com");
+                || url.contains("ximalaya.com")
+                || url.contains("myalicdn.com");
     }
 
     public void pause() {

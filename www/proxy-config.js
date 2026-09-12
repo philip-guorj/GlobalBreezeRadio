@@ -94,7 +94,7 @@
         // 国内电台直连：识别所有中国电台，跳过新加坡代理
         // 与 station-manager.js getAudioUrl() 和 Native AudioInterface.needProxy 白名单同步
         var _isCN = station.countrycode === 'CN' || station.country === 'China';
-        var _urlHasCn = /neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国/i.test(url);
+        var _urlHasCn = /neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国|myalicdn\.com/i.test(url);
         if (_isCN || _urlHasCn) {
             return url;
         }

@@ -2153,7 +2153,7 @@ window.sppMiniToggleFav = function() {
         }
         // 国内电台直连（与 Native AudioInterface.needProxy 白名单同步）
         // 覆盖常见国内电台域名，避免经 Cloudflare 代理增加延迟或触发源站限制
-        if (/neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国/i.test(url)) {
+        if (/neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国|myalicdn\.com/i.test(url)) {
             return url;
         }
         // 服务器离线 → 跳过代理，尝试直连（CORS 可能失败，但值得一试）
