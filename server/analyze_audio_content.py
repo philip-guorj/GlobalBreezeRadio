@@ -33,6 +33,10 @@ v2.2 改进（语速检测）:
   - audio_speech_ratio:  人声频段能量占比 (0.0~1.0)
   - audio_tempo:         过零率 (粗略节奏指标)
   - audio_flux:          频谱谱通量 (帧间频谱变化率)
+  - audio_rms:           本次解码的全局 RMS (0.0~1.0)，供 verify_audio 复用判活
+  - audio_probe_loudness_db: 同一次解码顺带取得的 ffmpeg volumedetect 平均响度 (dBFS)
+      说明: -af volumedetect 是直通滤镜，音频不经二次解码、不产生额外流量，
+      仅把 mean_volume 打到 stderr。落库到独立列，不改动 loudness_db 原路径。
 
 默认启用自适应并发 (--adaptive)：
   - 根据服务器 CPU 负载自动调整并发数
@@ -66,6 +70,7 @@ import asyncio
 import logging
 import os as os_module
 import platform
+import re
 import sys
 import time
 from datetime import datetime
@@ -163,6 +168,30 @@ def check_ffmpeg():
     if shutil.which("ffmpeg") is None:
         logger.error("ffmpeg 未安装，请先安装 ffmpeg")
         sys.exit(1)
+
+
+_MEAN_VOLUME_RE = re.compile(r"mean_volume:\s*([-\d.]+)\s*dB")
+
+
+def parse_mean_volume(stderr_text):
+    """从 ffmpeg stderr 提取 volumedetect 的 mean_volume (dBFS)，取不到返回 None"""
+    if not stderr_text:
+        return None
+    m = _MEAN_VOLUME_RE.search(stderr_text)
+    if not m:
+        return None
+    try:
+        return round(float(m.group(1)), 1)
+    except ValueError:
+        return None
+
+
+def pcm_rms(raw_bytes: bytes) -> float:
+    """计算 s16le PCM 的全局 RMS (0.0~1.0)；口径与 audio_probe._rms 一致"""
+    samples = np.frombuffer(raw_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+    if samples.size == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(samples ** 2)))
 
 
 # ============================================================
@@ -293,6 +322,12 @@ def update_analysis(conn, results):
             if dominant_type in ("music", "silence"):
                 audio_speech_rate = None
 
+            # 同一路解码顺带产出的 rms / 响度：只在本次取到值时更新，
+            # 避免解析失败时把上一轮的有效值冲成 NULL
+            probe_rms = r.get("audio_rms")
+            probe_loud = r.get("probe_loudness_db")
+            probe_at = now if probe_rms is not None else None
+
             cur.execute(
                 """UPDATE stations
                    SET audio_type = %s,
@@ -305,6 +340,9 @@ def update_analysis(conn, results):
                        audio_content_stats = %s::jsonb,
                        audio_analysis_count = %s,
                        audio_analyzed_at = %s,
+                       audio_rms = COALESCE(%s, audio_rms),
+                       audio_probe_loudness_db = COALESCE(%s, audio_probe_loudness_db),
+                       audio_probe_at = COALESCE(%s, audio_probe_at),
                        updated_at = NOW()
                    WHERE id = %s""",
                 (
@@ -318,6 +356,9 @@ def update_analysis(conn, results):
                     json.dumps(stats),
                     stats["total"],
                     now,
+                    probe_rms,
+                    probe_loud,
+                    probe_at,
                     sid,
                 ),
             )
@@ -529,6 +570,7 @@ def analyze_pcm(raw_bytes: bytes, sample_rate: int = 44100) -> dict:
             "audio_tempo": 0.0,
             "audio_flux": 0.0,
             "audio_speech_rate": None,
+            "audio_rms": 0.0,
         }
 
     # 全局 RMS 能量
@@ -667,6 +709,7 @@ def analyze_pcm(raw_bytes: bytes, sample_rate: int = 44100) -> dict:
         "audio_tempo": round(mean_zcr, 6),
         "audio_flux": round(flux, 6),
         "audio_speech_rate": speech_rate,
+        "audio_rms": round(rms, 5),
     }
 
 
@@ -689,16 +732,21 @@ async def analyze_one(station, timeout):
         "audio_tempo": None,
         "audio_flux": None,
         "audio_speech_rate": None,
+        "audio_rms": None,
+        "probe_loudness_db": None,
     }
 
     if not url:
         return result
 
     # ffmpeg: 下载 15s 单声道 44100Hz 原始 PCM (s16le)
+    # -af volumedetect 是直通滤镜：音频原样流过，只把 mean_volume 打到 stderr，
+    # 因此顺带取得响度不需要第二次解码、不增加流量。
     cmd = [
         "ffmpeg", "-y",
         "-t", str(SAMPLE_DURATION),
         "-i", url,
+        "-af", "volumedetect",
         "-ac", "1",       # 单声道
         "-ar", "44100",   # 采样率
         "-f", "s16le",    # 原始 PCM 格式
@@ -728,6 +776,9 @@ async def analyze_one(station, timeout):
         # 分析 PCM 数据
         features = analyze_pcm(stdout_bytes)
         result.update(features)
+        # 同路解码顺带取得的响度（独立列，不覆盖 loudness_db）
+        result["probe_loudness_db"] = parse_mean_volume(
+            (stderr_bytes or b"").decode("utf-8", "ignore"))
         return result
 
     except FileNotFoundError:

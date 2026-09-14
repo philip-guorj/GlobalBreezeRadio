@@ -6,6 +6,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Log;
 
+import androidx.media3.common.MimeTypes;
+
 /**
  * 音频接口 — 薄封装层
  *
@@ -161,16 +163,33 @@ public class AudioInterface {
         }
     }
 
+    /**
+     * 拉起 RadioService 执行一次性命令。
+     * 【修复 v5.31.20/code768】图标通道原来用 startService：Android 8+ 后台应用调用会被系统
+     * 拒绝（IllegalStateException 被 catch 静默吞掉）→ 熄屏/后台切台时预加载与 base64 两条
+     * 快速通道失效，图标只能等 play 路径的 URL 兜底，表现为"图标不及时更新"。
+     * 改用 startForegroundService 后服务即使不在前台也能被拉起；且 RadioService.onStartCommand
+     * 首行即无条件 startForeground(占位通知)，不存在 5 秒未置前台的 crash 风险。
+     */
+    private void startRadioService(Intent intent) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                context.startForegroundService(intent);
+            } else {
+                // API 22~25 无 startForegroundService，前台窗口内 startService 即可
+                context.startService(intent);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "启动 RadioService 失败(" + intent.getAction() + "): " + e.getMessage());
+        }
+    }
+
     // 提前触发电台图标加载（通知构建时可能已就绪）
     private void triggerIconLoad(String iconUrl) {
-        try {
-            Intent intent = new Intent(context, RadioService.class);
-            intent.setAction(RadioService.ACTION_PRELOAD_ICON);
-            intent.putExtra(RadioService.EXTRA_ICON_URL, iconUrl);
-            context.startService(intent);
-        } catch (Exception e) {
-            Log.e(TAG, "triggerIconLoad 失败: " + e.getMessage());
-        }
+        Intent intent = new Intent(context, RadioService.class);
+        intent.setAction(RadioService.ACTION_PRELOAD_ICON);
+        intent.putExtra(RadioService.EXTRA_ICON_URL, iconUrl);
+        startRadioService(intent);
     }
 
     @android.webkit.JavascriptInterface
@@ -193,7 +212,13 @@ public class AudioInterface {
      * 设置电台音频编码类型（由 JS 层在播放前调用）。
      * ExoPlayer 通过 MIME type 跳过流探测（probing），直接初始化解码器，
      * 可减少非 HLS 电台 3-5 秒启动延迟。
-     * 映射: MP3→audio/mpeg, AAC→audio/mp4, OGG→audio/ogg
+     * 映射: HLS/M3U8→application/x-mpegURL, MP3→audio/mpeg, AAC→audio/mp4, OGG→audio/ogg
+     *
+     * 【HLS 修复 v5.31.13/code761】ExoPlayer 只按 URL「末段路径」的扩展名推断媒体类型，
+     * 电台走代理后地址是 .../proxy/audio?url=xxx（末段无 .m3u8）→ 被判为 ProgressiveMediaSource，
+     * 把 m3u8 playlist 文本当音频解码 → UnrecognizedInputFormat，所有走代理的 HLS 电台必然无声。
+     * 显式声明 application/x-mpegURL 后，媒体类型与 URL 后缀无关，代理/直连/Render 三条
+     * 出口（含容灾降级）都能正确走 HlsMediaSource。
      */
     @android.webkit.JavascriptInterface
     public void setCodec(String codec) {
@@ -202,7 +227,9 @@ public class AudioInterface {
             return;
         }
         String upper = codec.toUpperCase();
-        if (upper.contains("MP3")) {
+        if (upper.contains("HLS") || upper.contains("M3U8") || upper.contains("MPEGURL")) {
+            currentMimeType = MimeTypes.APPLICATION_M3U8;
+        } else if (upper.contains("MP3")) {
             currentMimeType = "audio/mpeg";
         } else if (upper.contains("AAC")) {
             currentMimeType = "audio/mp4";
@@ -212,6 +239,15 @@ public class AudioInterface {
             currentMimeType = "";
         }
         Log.d(TAG, "setCodec: " + codec + " → " + currentMimeType);
+    }
+
+    /**
+     * 是否 HLS 流：URL 中出现 .m3u8 即判定为 HLS。
+     * 注意：代理地址里被 URL 编码的源地址同样含 ".m3u8"（点号不被 URLEncoder 编码），
+     * 因此代理形态也能识别；最终播放地址（含 /proxy/audio.m3u8 别名）同样命中。
+     */
+    private boolean looksLikeHlsStream(String url) {
+        return url != null && url.toLowerCase().contains(".m3u8");
     }
 
     /**
@@ -241,7 +277,7 @@ public class AudioInterface {
             Intent intent = new Intent(context, RadioService.class);
             intent.setAction(RadioService.ACTION_SET_STATION_ICON_BITMAP);
             intent.putExtra(RadioService.EXTRA_STATION_ICON_BITMAP, scaled);
-            context.startService(intent);
+            startRadioService(intent);
 
             Log.d(TAG, "setStationIconBitmap: ✅ 图标已设置 (" + decoded.length + " bytes)");
         } catch (Exception e) {
@@ -303,6 +339,14 @@ public class AudioInterface {
         String finalUrl = buildUrl(url);
         Log.d(TAG, "最终播放URL: " + finalUrl);
 
+        // HLS 兜底（v5.31.13/code761）：JS 明确传了 HLS 就用它；否则只要 URL 里出现 .m3u8
+        // 也强制声明 HLS —— 代理地址（/proxy/audio?url=…）没有 .m3u8 后缀，若不声明会被
+        // 当成渐进流解析 playlist 文本而失败（见 setCodec 注释）。
+        String mimeForPlay = currentMimeType;
+        if (looksLikeHlsStream(url) || looksLikeHlsStream(finalUrl)) {
+            mimeForPlay = MimeTypes.APPLICATION_M3U8;
+        }
+
         // 启动 RadioService 播放
         Intent intent = new Intent(context, RadioService.class);
         intent.setAction(RadioService.ACTION_PLAY);
@@ -312,8 +356,8 @@ public class AudioInterface {
         intent.putExtra(RadioService.EXTRA_STATION_ID, currentStationId);
         intent.putExtra(RadioService.EXTRA_STATION_DELAY, currentStationDelay);
         intent.putExtra(RadioService.EXTRA_AUTH_TOKEN, authToken);
-        // 音频编码 MIME type（跳过 ExoPlayer 流探测）
-        intent.putExtra(RadioService.EXTRA_MIME_TYPE, currentMimeType);
+        // 音频编码 MIME type（跳过 ExoPlayer 流探测 / 显式声明 HLS）
+        intent.putExtra(RadioService.EXTRA_MIME_TYPE, mimeForPlay);
 
         // 容灾 URL：当主 URL 播放失败时，自动降级到原始直连或 Render 代理
         intent.putExtra(RadioService.EXTRA_ORIGINAL_URL, currentOriginalUrl);

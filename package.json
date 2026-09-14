@@ -1,6 +1,6 @@
 {
   "name": "globalbreeze-radio",
-  "version": "5.31.10",
+  "version": "5.31.21",
   "description": "寰宇听风 - 全球网络电台 PWA",
   "main": "proxy-server/proxy-server.js",
   "scripts": {
@@ -8,9 +8,9 @@
     "test:watch": "npx vitest",
     "dev": "node dev-server.js 8080",
     "start": "node proxy-server/proxy-server.js",
-    "bump": "cd android && node bump-version.js",
-    "prebuild:android": "cd android && node bump-version.js --patch",
-    "build:apk": "npm run prebuild:android && npx cap sync android && cd android && ./gradlew assembleRelease && cp android/app/build/outputs/apk/release/寰宇听风.apk releases/寰宇听风-v${npm_package_version}.apk",
+    "bump": "python scripts/bump_version.py",
+    "prebuild:android": "python scripts/bump_version.py --patch",
+    "build:apk": "npm run prebuild:android && python build_apk.py && cp android/app/build/outputs/apk/release/寰宇听风.apk releases/寰宇听风-v${npm_package_version}.apk",
     "build": "npm run build:apk",
     "deploy": "bash deploy.sh",
     "deploy:dry": "rsync -avzn --delete -e \"ssh -i ~/.ssh/tencent-vpn\" www/ ubuntu@43.156.131.60:/var/www/breezeradio/"

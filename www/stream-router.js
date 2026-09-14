@@ -15,6 +15,67 @@
 // 返回 { url, platform }   platform: 'web' | 'native'
 // ============================================================
 
+// ============================================================
+// 原生 HLS 兼容层 (v5.31.13 / code761)
+//
+// 背景：ExoPlayer 只按 URL「末段路径」的扩展名推断媒体类型。HLS 电台走代理后地址是
+//   https://breezeradio.com.cn/proxy/audio?url=<源地址>   ← 末段是 audio，没有 .m3u8
+// 会被判为 ProgressiveMediaSource，把 playlist 文本当音频解码 → UnrecognizedInputFormat
+// → 所有「走代理的 HLS 电台」全部播不出声（BBC 等国外 HLS、cctv13 等国内 HLS 都中）。
+//
+// 两条并列修法：
+//   1) 老 APK（versionCode < 761）：服务端已提供 /proxy/audio.m3u8 别名路由，
+//      JS 直接下发「带 .m3u8 后缀的代理地址」；AudioInterface.buildUrl() 对
+//      「已是代理地址」的 URL 原样放行 → ExoPlayer 正确识别 HLS。
+//      → 不用重装 APK，热更即可覆盖全部存量设备。
+//   2) 新 APK（versionCode >= 761）：原生 setCodec('HLS') 显式声明
+//      application/x-mpegURL，媒体类型与 URL 后缀无关，代理/直连/Render 三条出口
+//      都能正确识别，容灾降级链恢复完整。
+// 取不到桥（极老 APK）时按老 APK 处理：做后缀兜底更安全。
+// ============================================================
+const NATIVE_HLS_MIN_CODE = 761;
+const HLS_PROXY_BASE = 'https://breezeradio.com.cn/proxy/audio.m3u8?url=';
+
+function nativeHlsSupported() {
+  try {
+    if (window.RadioPlayer && typeof window.RadioPlayer.getAppVersionCode === 'function') {
+      return (parseInt(window.RadioPlayer.getAppVersionCode(), 10) || 0) >= NATIVE_HLS_MIN_CODE;
+    }
+  } catch (e) { /* 桥异常 → 按老 APK 处理 */ }
+  return false;
+}
+
+// 老 APK 的 HLS 可播地址：带 .m3u8 后缀的代理地址（ExoPlayer 依此后缀识别 HLS）
+function nativeHlsProxyUrl(url) {
+  return HLS_PROXY_BASE + encodeURIComponent(url);
+}
+
+window.__brNativeHlsSupported = nativeHlsSupported;
+window.__brNativeHlsProxyUrl = nativeHlsProxyUrl;
+
+
+// ============================================================
+// 直连不可达的 HLS 主机（2026-09-15 实测，与 www/station-manager.js 的 DEAD_HLS_HOSTS 同步）
+// a.files.bbci.co.uk 从国内直连 10.4s 超时无响应，而同属 BBC 的
+// as-hls-ww-live.akamaized.net 仅 0.4s 就返回 200 → 属「该主机不可达」而非「BBC 被墙」。
+// 服务端 /proxy/audio 已支持 m3u8 重写（变体流/分片全部回指代理），故这些主机改走代理，
+// 由 HLS.js 直接加载代理地址。⚠️ 不要再叠加 station-hls.js 的客户端重写，否则「代理套代理」。
+// ============================================================
+const DEAD_HLS_HOSTS = ['a.files.bbci.co.uk'];
+
+function isDeadHlsHost(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return DEAD_HLS_HOSTS.some(h => host === h || host.endsWith('.' + h));
+  } catch (e) {
+    return false;
+  }
+}
+
+// 唯一真源：station-manager.js 等其它全局脚本只通过 window.isDeadHlsHost 调用，
+// 不得重复声明 DEAD_HLS_HOSTS（两个全局脚本重复声明会让后者整份文件不执行）
+window.isDeadHlsHost = isDeadHlsHost;
+
 const HlsHandler = {
   name: 'hls',
   canHandle(station) {
@@ -24,13 +85,30 @@ const HlsHandler = {
   },
   resolve(station, config) {
     const url = station.url_resolved || station.url;
-    // Native: ExoPlayer 原生支持 HLS，直连即可
+    if (!url) {
+      return { url, platform: config.isNative ? 'native' : 'web', prefix: 'direct://' };
+    }
+    // Native: ExoPlayer 原生支持 HLS，但老 APK 只认 URL 后缀（见文件顶部兼容层说明）
     if (config.isNative) {
-      return { url, platform: 'native', prefix: 'direct://' };
+      if (!nativeHlsSupported()) {
+        // 老 APK：必须下发「带 .m3u8 后缀的代理地址」，否则代理地址无后缀 → 渐进流解析必挂
+        return { url: nativeHlsProxyUrl(url), platform: 'native', prefix: 'direct://', hls: true, proxy: true };
+      }
+      // 新 APK：原生显式声明 HLS，交给 AudioInterface.buildUrl() 统一决定代理/直连
+      return { url, platform: 'native', prefix: 'direct://', hls: true };
     }
     // Web: HLS.js 直连 + HTTP→HTTPS 自动升级
-    // ⚠️ 绝对不能走代理！代理会把 .ts 分段的相对路径搞坏，
-    //   导致 HLS.js 请求 http://proxy-domain/xxx.ts 而不是源站。
+    // 注：代理会把 .ts 分段的相对路径解析到代理域名下，所以默认必须直连；
+    //     服务端 /proxy/audio 现已支持 m3u8 重写（把变体流/分片全部改回代理地址），
+    //     因此对「主机直连不可达」的源（DEAD_HLS_HOSTS）改走代理是安全且唯一可播的路径。
+    if (isDeadHlsHost(url) && config.proxyUrl) {
+      return {
+        url: config.proxyUrl + encodeURIComponent(url),
+        platform: 'web',
+        proxy: true,
+        hls: true,
+      };
+    }
     return {
       url: url.replace(/^http:\/\//, 'https://'),
       platform: 'web',

@@ -427,6 +427,8 @@ def main():
             ("server/check_connectivity.py", "check_connectivity.py"),
             ("server/measure_loudness.py", "measure_loudness.py"),
             ("server/analyze_audio_content.py", "analyze_audio_content.py"),
+            ("server/audio_probe.py", "audio_probe.py"),
+            ("server/verify_audio.py", "verify_audio.py"),
             ("server/enrich_tags.py", "enrich_tags.py"),
             ("server/add_fts_index.py", "add_fts_index.py"),
             ("server/db_config.py", "db_config.py"),
@@ -590,7 +592,9 @@ def main():
             with open(_zip_path, "rb") as _f:
                 _zip_md5 = hashlib.md5(_f.read()).hexdigest()
             sftp.put(_zip_path, f"{REMOTE_DIR}/web-updates/{_zip_name}")
-            _zip_url = f"/web-updates/{_zip_name}"
+            # 带内容指纹：固定 URL 会被 CDN（Cloudflare）缓存，同一 versionCode
+            # 二次发布时 zip 已变而 URL 未变 → 线上继续下发过期热更包。
+            _zip_url = f"/web-updates/{_zip_name}?h={_zip_md5[:8]}"
             _vinfo["zipUrl"] = _zip_url
             _vinfo["zipSize"] = _zip_sz
             _vinfo["zipMd5"] = _zip_md5

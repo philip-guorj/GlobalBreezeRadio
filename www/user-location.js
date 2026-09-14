@@ -231,8 +231,12 @@
             if (!allowPrompt) return null;
             return _getPosition().then(function (pos) {
                 if (!pos || !pos.coords) { _markGpsFail(); return null; }
-                return _reverse(pos.coords.latitude, pos.coords.longitude).then(function (geo) {
+                var lat = pos.coords.latitude;
+                var lon = pos.coords.longitude;
+                return _reverse(lat, lon).then(function (geo) {
                     if (geo && geo.country) {
+                        geo.geo_lat = lat;   // 保存 GPS 经纬度供距离排序使用
+                        geo.geo_long = lon;
                         _write(GPS_KEY, geo);
                         _write(GPS_TS_KEY, Date.now());
                         _write(GPS_FAIL_KEY, null);   // 成功即清退避，恢复正常定位节奏

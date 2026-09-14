@@ -23,6 +23,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let currentExoPlayerUrl = '';
     let _exoPlayingGen = 0;          // ExoPlayer 播放代数计数器
     let _exoPlaybackTimer = null;    // ExoPlayer 播放状态轮询定时器
+    let _exoPendingStation = null;   // 本次等待确认的电台（原生失败时用于标记，避免误标已切台）
+    let _exoPendingIndex = -1;       // 对应 stations 索引
     let hasShownError = false;
     let totalStations = 0;
     let isUsingExoPlayer = false;
@@ -168,6 +170,17 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     }
     // 暴露为全局函数，供 station-renderer.js 使用
     window._buildTimeSegmentBar = _buildTimeSegmentBar;
+    // Haversine 距离公式：返回两点间距离（米）
+    function _haversineDist(lat1, lon1, lat2, lon2) {
+        var R = 6371000;  // 地球半径（米）
+        var dLat = (lat2 - lat1) * Math.PI / 180;
+        var dLon = (lon2 - lon1) * Math.PI / 180;
+        var a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+              + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180)
+              * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
     // 语速徽标：根据 audio_speech_rate (SPM 音节/分钟) 分档显示 慢/中/快
     // 分档阈值动态取服务器 /api/v1/stats 的全量语音台 P40/P70 分位数：
     //   <P40 慢速 / P40~P70 中速 / >P70 快速
@@ -2120,8 +2133,46 @@ window.sppMiniToggleFav = function() {
         localStorage.setItem('invalidStations', JSON.stringify(invalidStations));
     }
 
+    // ===== 已知失效源站地址修正表 =====
+    // 依据：2026-09-14 备用电台播放实测。以下源站地址已失效（上游 404/403/502），
+    // 替换地址取自 Radio Browser 权威库，且逐个经「直连 + 代理」双通道实测通过。
+    // 兜底原因：内置备用电台清单由服务端按月从数据库生成，在数据库更新前先在此修正，
+    // 客户端热更即可生效，不必等待后台重新生成清单。
+    var URL_FIXES = {
+        // RTL2（法国）: 上游 404，改用 icecast 直连域名
+        'http://streamer-02.rtl.fr/rtl2-1-44-128': 'https://icecast.rtl2.fr/rtl2-1-44-128',
+        // RTL France: 上游 404，改用 icecast 直连域名
+        'http://streaming.radio.rtl.fr/rtl-1-44-128': 'https://icecast.rtl.fr/rtl-1-44-128',
+        // 100% NL: 上游 403（源站封锁固定主机名），改用 streamtheworld 官方重定向（自动指向当前可用节点）
+        'http://27903.live.streamtheworld.com/100PNL_MP3_SC': 'https://playerservices.streamtheworld.com/api/livestream-redirect/100PNL_MP3_SC.mp3',
+        // talkSPORT: 明文 http 端口已不可用，https 正常
+        'http://radio.talksport.com/stream': 'https://radio.talksport.com/stream',
+        // Amor CDMX: streamtheworld 节点号失效，换用当前有效节点
+        'https://27143.live.streamtheworld.com:443/XHSHFMAAC.aac': 'https://18543.live.streamtheworld.com:443/XHSHFMAAC.aac'
+    };
+
+    function applyUrlFix(url) {
+        if (!url) return url;
+        var hit = URL_FIXES[url];
+        if (!hit) {
+            // 忽略协议差异（http/https）再匹配一次
+            var alt = url.replace(/^https:\/\//, 'http://');
+            hit = URL_FIXES[alt];
+        }
+        if (hit) {
+            console.log('[getAudioUrl] 已修正失效源站地址:', url, '->', hit);
+            return hit;
+        }
+        return url;
+    }
+
+    // 「直连不可达的 HLS 主机表」和判定函数定义在 www/stream-router.js（本文件只调用
+    // window.isDeadHlsHost），那里是唯一真源。
+    // ⚠️ 切勿在本文件重复声明同名标识符：两个文件都是全局脚本，重复声明会让整份文件抛
+    //    "Identifier 'xxx' has already been declared" 而完全不执行（曾导致首页电台列表为空）。
+
     function getAudioUrl(station) {
-        const url = station.url_resolved || station.url || '';
+        const url = applyUrlFix(station.url_resolved || station.url || '');
         if (!url) return '';
         
         const isNative = !!(window.Capacitor && window.RadioPlayer);
@@ -2130,9 +2181,22 @@ window.sppMiniToggleFav = function() {
             // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
             // 注意：proxy 可能为 "auto"（字符串），需要兜底到 "tencent"
             let proxy = (station.proxy === 'direct' || station.proxy === 'tencent' || station.proxy === 'render') ? station.proxy : 'tencent';
-            
-            // HLS m3u8 流含相对路径索引，走代理会路径断裂，强制直连
-            if (/\.m3u8(\?|$)/i.test(url)) {
+
+            // HLS 判定（v5.31.13/code761）：ExoPlayer 只按 URL 后缀识别媒体类型。
+            // 只认「URL 含 .m3u8」与「stream_type=hls」；不用 hls 字段（库里有 58 个
+            // hls=1 但实为 .pls/.aac 的假阳性，误判成 HLS 反而会让它们播不出）
+            const _isHls = /\.m3u8(\?|$)/i.test(url)
+                || String(station.stream_type || '').toLowerCase() === 'hls';
+            if (_isHls && typeof window.__brNativeHlsProxyUrl === 'function'
+                && typeof window.__brNativeHlsSupported === 'function'
+                && !window.__brNativeHlsSupported()) {
+                // 老 APK：必须下发「带 .m3u8 后缀的代理地址」，否则代理地址无后缀会被当渐进流解析必挂
+                // （见 stream-router.js 顶部「原生 HLS 兼容层」说明）
+                return 'exoplayer://direct://' + window.__brNativeHlsProxyUrl(url);
+            }
+            // HLS m3u8 流：不再强制直连——新 APK 由原生显式声明 HLS，代理/直连都能正确识别；
+            // 走 direct:// 让 AudioInterface.buildUrl() 按 needProxy 白名单统一决定是否代理
+            if (_isHls) {
                 proxy = 'direct';
             }
             
@@ -2147,8 +2211,20 @@ window.sppMiniToggleFav = function() {
         var _isServerOffline = window._brServerStatus && !window._brServerStatus.isOnline();
         
         // Web 端：默认走腾讯云代理，服务器离线时降级直连
-        // HLS m3u8 流含相对路径索引，走代理会路径断裂，直连
+        // HLS m3u8 流含相对路径索引，默认直连（直连可用时无需绕代理，也省服务器流量）；
+        // 例外：主机本身「直连不可达」（DEAD_HLS_HOSTS）时改走服务端代理——
+        // 服务端会把 playlist 里的变体流/分片全部重写回指代理，相对路径不再断裂。
         if (/\.m3u8(\?|$)/i.test(url)) {
+            if (!_isServerOffline && typeof window.isDeadHlsHost === 'function'
+                && window.isDeadHlsHost(url)) {
+                var hlsProxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
+                if (window.__brBestProxy) {
+                    var hlsAlt = window.__brBestProxy(url);
+                    if (hlsAlt) hlsProxyBase = hlsAlt;
+                }
+                console.log('[getAudioUrl] HLS 主机直连不可达，改走服务端代理:', url.substring(0, 60));
+                return hlsProxyBase + encodeURIComponent(url);
+            }
             return url.replace(/^http:\/\//, 'https://');
         }
         // 国内电台直连（与 Native AudioInterface.needProxy 白名单同步）
@@ -2826,6 +2902,9 @@ window.sppMiniToggleFav = function() {
     //   { country, country_name, language, language_code, state, state_name, source, origin }
     window.USER_LOCATION = null;
     window.NEARBY_STATIONS = [];   // 附近电台缓存（按定位的国家/省份查询，由 _fetchNearbyStations 填充）
+    // USER_LOCATION 结构：
+    //   { country, country_name, language, language_code, state, state_name, source, origin, geo_lat, geo_long }
+    //   geo_lat/geo_long: GPS 定位时写入，用于计算距离排序；IP/手动时无此字段
     var _userLocationTimer = null;
 
     function _applyUserLocation(data) {
@@ -2916,6 +2995,19 @@ window.sppMiniToggleFav = function() {
         }).then(function() {
             if (seq !== _nearbyReqSeq) return;   // 已被更新的请求取代，丢弃
             if (collected.length === 0) return;
+            // 按距离排序：用户有 GPS 经纬度且电台有 geo_lat/geo_long 时启用
+            var userLat = loc.geo_lat;
+            var userLon = loc.geo_long;
+            if (typeof userLat === 'number' && typeof userLon === 'number') {
+                collected.sort(function(a, b) {
+                    var aLat = a.geo_lat, aLon = a.geo_long;
+                    var bLat = b.geo_lat, bLon = b.geo_long;
+                    if (aLat == null || aLon == null) return 1;
+                    if (bLat == null || bLon == null) return -1;
+                    return _haversineDist(userLat, userLon, aLat, aLon)
+                         - _haversineDist(userLat, userLon, bLat, bLon);
+                });
+            }
             window.NEARBY_STATIONS = collected.slice(0, 50);   // 首页取前 12，"查看全部"取全量
             console.log('[nearby] ' + cc + (loc.state_name ? '/' + loc.state_name : '') + ' → ' + window.NEARBY_STATIONS.length + ' 个附近电台');
             if (window._currentCategory === 'recommend') {
@@ -3611,6 +3703,11 @@ window.sppMiniToggleFav = function() {
     window._startExoPlaybackCheck = function(station, index) {
         if (!window.RadioPlayer) return;
 
+        // 记录本次等待确认的电台：_onNativePlaybackFailed 用它标记失败台，
+        // 而不是失败时再读 currentStationIndex（用户可能已切台，会标错）
+        _exoPendingStation = station || null;
+        _exoPendingIndex = (typeof index === 'number') ? index : -1;
+
         // 立即进入等待状态（月亮脉动）+ 停止字幕滚动
         var playIcon = document.getElementById('playIcon');
         if (playIcon) {
@@ -3646,6 +3743,8 @@ window.sppMiniToggleFav = function() {
                     if (station) {
                         startMarquee(station.name);
                         markStationConnected(station);
+                        _exoPendingStation = null;
+                        _exoPendingIndex = -1;
                         // 同步更新通知栏 MediaSession 元数据，确保与迷你播放栏一致
                         try {
                             if (navigator.mediaSession) {
@@ -3677,10 +3776,14 @@ window.sppMiniToggleFav = function() {
                     return;
                 }
             } catch(e) {}
-            if (elapsed >= 15000) {
+            if (elapsed >= 25000) {
                 clearInterval(_exoPlaybackTimer);
                 _exoPlaybackTimer = null;
-                // 超时未开始播放——停留在等待状态（月亮脉动），不做额外操作
+                // 25s 仍未起播（弱网下 ExoPlayer 起播可能偏慢，故放宽到 25s）
+                // → 视为播放失败，统一走失败处理（提示 + 标红 + 复位）
+                if (typeof window._onNativePlaybackFailed === 'function') {
+                    window._onNativePlaybackFailed();
+                }
             }
         }, 500);
     };
@@ -3715,6 +3818,47 @@ window.sppMiniToggleFav = function() {
             if (typeof window.stopVisualization === 'function') window.stopVisualization();
         }
         if (typeof window.updateStationHighlight === 'function') window.updateStationHighlight();
+    };
+
+    // ============ 原生全链路失败回调 ============
+    // RadioService.handleAllFallbacksFailed() 通过 evaluateJavascript 调用（主/直连/Render 三档出口均已失败）。
+    // 原生侧虽已先推送 notifyJsPlaybackState(false)，但 _onNativePlaybackState 是幂等的
+    // （UI 已处于 paused 时直接 return），不会执行 stopVisualization / 高亮刷新，
+    // 因此这里必须显式复位，并补齐与 Web 失败路径同等的行为：提示 + 标红（回写 lastcheckok）+ 清空当前台。
+    window._onNativePlaybackFailed = function() {
+        if (!isUsingExoPlayer) return;   // 仅原生 ExoPlayer 会话需要处理
+
+        // 停掉等待轮询，避免继续停在"月亮脉动"直到超时
+        _exoPlayingGen++;
+        if (_exoPlaybackTimer) { clearInterval(_exoPlaybackTimer); _exoPlaybackTimer = null; }
+
+        // UI 复位为暂停态
+        var playIcon = document.getElementById('playIcon');
+        if (playIcon) {
+            playIcon.classList.remove('playing', 'pulse-simulated');
+            playIcon.classList.add('paused');
+        }
+        var mq = document.getElementById('stationMarquee');
+        if (mq) mq.classList.add('stopped');
+        if (typeof window.stopVisualization === 'function') window.stopVisualization();
+
+        // 用发起时记录的电台标记失败，避免用户已切台时标错
+        var idx = _exoPendingIndex;
+        var pendingStation = _exoPendingStation;
+        _exoPendingStation = null;
+        _exoPendingIndex = -1;
+        if (idx >= 0 && pendingStation && typeof window.markStationInvalidIcon === 'function') {
+            window.markStationInvalidIcon(idx);
+        }
+
+        window.currentStationIndex = -1;
+        if (typeof window.updateStationHighlight === 'function') window.updateStationHighlight();
+        if (typeof window.showStatusMsg === 'function') {
+            window.showStatusMsg(
+                window.t ? window.t('stationNotPlayable') : '⚠️ 该电台暂时无法播放，可能是服务器连接问题',
+                5000
+            );
+        }
     };
 
     // 兜底校准：App 从后台回到前台 / 页面重新可见时，主动查询一次原生真实播放状态，
@@ -4020,11 +4164,25 @@ window.sppMiniToggleFav = function() {
             });
         }
         if (!picked.length) picked = pool;   // 州省无匹配 → 国家级兜底
-        // 本地语种优先排序（沿用场景歌单的排序逻辑）
-        var _savedLang = window.currentLanguage;
-        window.currentLanguage = localLang;
-        _sortStationsByLang(picked);
-        window.currentLanguage = _savedLang;
+        // 有 GPS 经纬度时先按距离排序，否则按语种排序
+        var _userLat = (window.USER_LOCATION && window.USER_LOCATION.geo_lat);
+        var _userLon = (window.USER_LOCATION && window.USER_LOCATION.geo_long);
+        if (typeof _userLat === 'number' && typeof _userLon === 'number') {
+            picked.sort(function(a, b) {
+                var aLat = a.geo_lat, aLon = a.geo_long;
+                var bLat = b.geo_lat, bLon = b.geo_long;
+                if (aLat == null || aLon == null) return 1;
+                if (bLat == null || bLon == null) return -1;
+                return _haversineDist(_userLat, _userLon, aLat, aLon)
+                     - _haversineDist(_userLat, _userLon, bLat, bLon);
+            });
+        } else {
+            // 本地语种优先排序（沿用场景歌单的排序逻辑）
+            var _savedLang = window.currentLanguage;
+            window.currentLanguage = localLang;
+            _sortStationsByLang(picked);
+            window.currentLanguage = _savedLang;
+        }
         return picked.slice(0, 12);
     }
 

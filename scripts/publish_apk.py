@@ -184,7 +184,10 @@ def main():
             "versionName": vn,
             "apkUrl": f"/breezeradio.apk?v={vc}",
             "apkSize": apk_size,
-            "zipUrl": f"/web-updates/web-{vc}.zip",
+            # zipUrl 带内容指纹：同一 versionCode 二次发布时 zip 字节会变，
+            # 而 /web-updates/web-{vc}.zip 是固定 URL，CDN（Cloudflare）会命中旧缓存
+            # 继续下发过期热更包。URL 随 md5 变化即可强制回源，避免"同号重发失效"。
+            "zipUrl": f"/web-updates/web-{vc}.zip?h={zip_md5[:8]}",
             "zipSize": zip_size,
             "zipMd5": zip_md5,
         }
@@ -206,6 +209,7 @@ def main():
 
     # ---- 线上健康检查 ----
     print("\n🩺 线上健康检查 ...")
+    online = {}
     try:
         url = f"{BASE_URL}/app-version.json?v={int(time.time() * 1000)}"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -226,11 +230,19 @@ def main():
     except Exception as e:
         print(f"  ❌ APK 下载检查失败: {e}")
 
+    # 热更包必须逐字节校验 md5：只比 Content-Length 会被 CDN 缓存的旧包蒙混过关
+    #（旧包与本包大小相近时尤其明显），曾因此在同版本号重发时静默下发过期 zip。
     try:
-        req3 = urllib.request.Request(BASE_URL + f"/web-updates/web-{vc}.zip", headers={"User-Agent": "Mozilla/5.0"})
-        resp3 = urllib.request.urlopen(req3, timeout=25)
-        resp3.read(16)
-        print(f"  热更包可下载: HTTP {resp3.status}, Content-Length={resp3.headers.get('Content-Length')}")
+        _zip_url_online = online.get("zipUrl") or f"/web-updates/web-{vc}.zip"
+        req3 = urllib.request.Request(BASE_URL + _zip_url_online, headers={"User-Agent": "Mozilla/5.0"})
+        resp3 = urllib.request.urlopen(req3, timeout=60)
+        _zdata = resp3.read()
+        _zonline_md5 = hashlib.md5(_zdata).hexdigest()
+        _ok = (_zonline_md5 == zip_md5 and len(_zdata) == zip_size)
+        print(f"  热更包可下载: HTTP {resp3.status}, size={len(_zdata)}/{zip_size} "
+              f"md5={_zonline_md5[:8]}…/{zip_md5[:8]}… "
+              f"cf-cache-status={resp3.headers.get('cf-cache-status')} "
+              f"{'一致 ✅' if _ok else '❌ 不一致（疑似 CDN 缓存旧包）'}")
     except Exception as e:
         print(f"  ❌ 热更包下载检查失败: {e}")
 

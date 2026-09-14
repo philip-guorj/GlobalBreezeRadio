@@ -4,14 +4,19 @@
 hot_update_only.py - 仅热更部署（不发布 APK、不动服务器代码）：
 1. 校验 www/index.html 的 meta 版本号与 android/version.properties 一致
 2. 将 www/ 打包为 releases/web-{versionCode}.zip（本地留档）
-3. 上传到 /var/www/breezeradio/web-updates/ 并校验远程大小
-4. 读取线上 app-version.json，仅更新 versionCode/versionName + zipUrl/zipSize/zipMd5
+3. 【写操作之前】读取线上 app-version.json 原文，作为回滚备份
+4. 上传到 /var/www/breezeradio/web-updates/ 并校验远程大小
+5. 基于线上原文构造新清单，仅更新 versionCode/versionName + zipUrl/zipSize/zipMd5
    （apkUrl/apkSize 继承线上原值，避免把未上传的 APK 大小写进清单）
-5. 同步上传 index.html 到服务器，确保 meta 与 app-version.json 一致
-6. 按 MD5 增量同步站点根目录资源（浏览器/PWA 直接请求根目录 js/css，
-   缺失会导致线上 404；app-version.json 永不回传，防止旧清单覆盖线上）
-7. 线上健康检查：app-version.json 内容一致性 + zip 可下载 + index.html meta 一致性
-   （任何一步失败立即回滚 app-version.json 到旧版本，保证原子性）
+6. 同步上传 index.html 到服务器，确保 meta 与 app-version.json 一致
+7. 按 MD5 增量同步站点根目录资源（浏览器/PWA 直接请求根目录 js/css，
+   缺失会导致线上 404；app-version.json 永不作为源文件回传，防止旧清单覆盖线上）
+8. 写入 app-version.json（最后一步）→ 线上健康检查：清单一致性 + zip 可下载 + meta 一致性
+
+回滚：仅当第 8 步写清单失败时触发，用第 3 步读到的线上原文逐字节还原。
+      绝不使用本地 www/app-version.json 回滚——该文件是上次发布留下的静态副本，
+      常停留在旧版本号，回传会把线上清单写回旧版（scripts/deploy_common.py 的
+      NEVER_SYNC 已记录过 748→747 的同类事故）。
 
 用法: python scripts/hot_update_only.py
 """
@@ -35,7 +40,6 @@ WWW_DIR = os.path.join(LOCAL_DIR, "www")
 RELEASES_DIR = os.path.join(LOCAL_DIR, "releases")
 VER_PROP = os.path.join(LOCAL_DIR, "android", "version.properties")
 INDEX_HTML = os.path.join(WWW_DIR, "index.html")
-APP_VERSION_JSON = os.path.join(WWW_DIR, "app-version.json")
 SW_JS = os.path.join(WWW_DIR, "sw.js")
 BASE_URL = "https://breezeradio.com.cn"
 
@@ -101,23 +105,26 @@ def _sync_cache_busting(vn: str):
             print(f"  🔄 sw.js CACHE_VERSION {m.group(1)} -> {nxt}")
 
 
-def _load_app_version_json():
-    """加载本地 app-version.json，用于回滚时恢复线上 APK 字段。"""
-    try:
-        with open(APP_VERSION_JSON, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+def _read_remote_app_version(sftp, remote_ver):
+    """读取线上 app-version.json 原文（str），作为回滚的唯一可信备份源。
+
+    为什么不用本地 www/app-version.json：那是上一次发布留下的静态副本，
+    常停留在旧版本号；用它回滚会把线上正确清单写回旧版
+    （scripts/deploy_common.py 的 NEVER_SYNC 已记录过 748→747 的同类事故）。
+    """
+    with sftp.open(remote_ver, "rb") as f:
+        # 二进制读取：文本模式会做换行翻译，回滚写回的字节可能与原文不一致
+        return f.read().decode("utf-8")
 
 
-def _rollback_app_version(client, sftp, remote_ver, backup_vinfo):
-    """原子回滚：将线上 app-version.json 恢复到备份版本。"""
+def _rollback_app_version(sftp, remote_ver, backup_text):
+    """回滚：把线上 app-version.json 逐字节还原为部署前的原文。"""
     tmp = os.path.join(tempfile.gettempdir(), "br-app-version-rollback.json")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(backup_vinfo, f, ensure_ascii=False, separators=(",", ":"))
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(backup_text)
     try:
         sftp.put(tmp, remote_ver)
-        print(f"  🔙 已回滚 app-version.json 到备份版本")
+        print(f"  🔙 已用线上原文回滚 app-version.json")
     except Exception as e:
         print(f"  ❌ 回滚失败: {e}，请手动修复 app-version.json")
         sys.exit(1)
@@ -199,13 +206,30 @@ def main():
     _sync_cache_busting(vn)
     zip_path, zip_size, zip_md5 = _build_zip(vc)
 
-    # 记录备份（用于原子回滚）
-    backup_vinfo = _load_app_version_json()
-
     client = get_ssh_client()
     sftp = client.open_sftp()
     remote_ver = f"{REMOTE_DIR}/app-version.json"
     remote_index = f"{REMOTE_DIR}/index.html"
+
+    # ── 第 0 步：写操作之前先读线上原文（回滚备份 + 继承 APK 字段）────────
+    print("\n🔎 读取线上 app-version.json（回滚备份）...")
+    try:
+        backup_text = _read_remote_app_version(sftp, remote_ver)
+        backup_vinfo = json.loads(backup_text)
+    except Exception as e:
+        sftp.close()
+        client.close()
+        sys.exit(
+            f"❌ 无法读取/解析线上 {remote_ver}: {e}\n"
+            f"   回滚备份只能取自线上原文；本地 www/app-version.json 版本号不可信，"
+            f"不能替代。\n"
+            f"   若线上清单已损坏，请先手工修复或走 deploy_all.py，再执行热更。"
+        )
+    print(
+        f"  ✅ 线上原文: v{backup_vinfo.get('versionName')} "
+        f"code={backup_vinfo.get('versionCode')}"
+    )
+
     rollback_needed = False
     try:
         # ── 第一步：创建 web-updates 目录 ──────────────────────────────
@@ -219,21 +243,20 @@ def main():
         print("\n⬆️ 上传热更包 ...")
         _sftp_put_verify(sftp, zip_path, f"{REMOTE_DIR}/web-updates/web-{vc}.zip")
 
-        # ── 第三步：构建新的 app-version.json ───────────────────────────
+        # ── 第三步：构建新的 app-version.json（基于第 0 步读到的线上原文）──
         print("\n📋 构建新 app-version.json ...")
         vinfo = {"versionCode": vc, "versionName": vn}
-        try:
-            with sftp.open(remote_ver, "r") as f:
-                old = json.loads(f.read().decode("utf-8"))
-            for k in ("apkUrl", "apkSize"):
-                if k in old:
-                    vinfo[k] = old[k]
-            print(f"  继承原 APK 字段: apkUrl={vinfo.get('apkUrl')}, apkSize={vinfo.get('apkSize')}")
-        except Exception as e:
-            print(f"  ⚠️ 线上 app-version.json 读取失败({e})，使用缺省 APK 字段")
-            vinfo.setdefault("apkUrl", f"/breezeradio.apk?v={vc}")
-            vinfo.setdefault("apkSize", 0)
-        vinfo["zipUrl"] = f"/web-updates/web-{vc}.zip"
+        for k in ("apkUrl", "apkSize"):
+            if k in backup_vinfo:
+                vinfo[k] = backup_vinfo[k]
+        if "apkUrl" not in vinfo:
+            print("  ⚠️ 线上清单缺少 apkUrl/apkSize，退回缺省值（请核对线上 APK 版本）")
+            vinfo["apkUrl"] = f"/breezeradio.apk?v={vc}"
+            vinfo["apkSize"] = 0
+        print(f"  继承原 APK 字段: apkUrl={vinfo.get('apkUrl')}, apkSize={vinfo.get('apkSize')}")
+        # zipUrl 带内容指纹：固定 URL 会被 CDN（Cloudflare）缓存，
+        # 同一 versionCode 二次发布时 zip 字节已变但 URL 未变 → 线上继续下发旧包。
+        vinfo["zipUrl"] = f"/web-updates/web-{vc}.zip?h={zip_md5[:8]}"
         vinfo["zipSize"] = zip_size
         vinfo["zipMd5"] = zip_md5
 
@@ -261,7 +284,7 @@ def main():
     except Exception as e:
         if rollback_needed:
             print(f"\n❌ 部署失败，开始回滚 app-version.json ...")
-            _rollback_app_version(client, sftp, remote_ver, backup_vinfo)
+            _rollback_app_version(sftp, remote_ver, backup_text)
         sys.exit(f"❌ 部署失败: {e}")
     finally:
         sftp.close()
@@ -270,6 +293,7 @@ def main():
     # ── 第六步：线上健康检查 ────────────────────────────────────────────
     print("\n🩺 线上健康检查 ...")
     ok = True
+    online = {}
 
     try:
         url = f"{BASE_URL}/app-version.json?v={int(time.time() * 1000)}"
@@ -284,14 +308,21 @@ def main():
         print(f"  ❌ app-version.json 检查失败: {e}")
         ok = False
 
+    # 逐字节校验 md5（而非仅比 Content-Length）：CDN 缓存的旧包与新包大小可能相近，
+    # 只比长度会漏判，曾导致同版本号重发时线上静默下发过期 zip。
     try:
-        req2 = urllib.request.Request(BASE_URL + f"/web-updates/web-{vc}.zip", headers={"User-Agent": "Mozilla/5.0"})
-        resp = urllib.request.urlopen(req2, timeout=25)
-        resp.read(16)
-        print(f"  热更包可下载: HTTP {resp.status}, Content-Length={resp.headers.get('Content-Length')}")
-        if resp.headers.get('Content-Length') != str(zip_size):
+        _zip_url_online = online.get("zipUrl") or f"/web-updates/web-{vc}.zip"
+        req2 = urllib.request.Request(BASE_URL + _zip_url_online, headers={"User-Agent": "Mozilla/5.0"})
+        resp = urllib.request.urlopen(req2, timeout=60)
+        _zdata = resp.read()
+        _zonline_md5 = hashlib.md5(_zdata).hexdigest()
+        print(f"  热更包可下载: HTTP {resp.status}, size={len(_zdata)}/{zip_size} "
+              f"md5={_zonline_md5[:8]}…/{zip_md5[:8]}… "
+              f"cf-cache-status={resp.headers.get('cf-cache-status')}")
+        if _zonline_md5 != zip_md5 or len(_zdata) != zip_size:
             ok = False
-            print(f"  ❌ 热更包大小不匹配: 期望 {zip_size}, 实际 {resp.headers.get('Content-Length')}")
+            print(f"  ❌ 热更包内容不匹配（疑似 CDN 缓存旧包）: 期望 md5={zip_md5} size={zip_size}, "
+                  f"实际 md5={_zonline_md5} size={len(_zdata)}")
     except Exception as e:
         print(f"  ❌ 热更包下载检查失败: {e}")
         ok = False

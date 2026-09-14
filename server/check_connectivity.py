@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
 BR 连通性检测脚本
-异步并发检测电台流地址的连通状态和延迟，更新 delay_ms 和 lastcheckok
+异步并发检测电台流地址的连通状态和延迟，更新 delay_ms
+
+注意: lastcheckok（电台是否有效）已改由 verify_audio.py 以"实际能否解码出声"
+为准独占维护，本脚本不再写入，只负责采集 HTTP 延迟。
 
 用法:
   python3 check_connectivity.py                   # 检测所有电台（全量）
@@ -73,7 +76,13 @@ def get_stations(limit=None, country=None, skip_checked=False):
 
 
 def update_stations(conn, results):
-    """批量更新检测结果，同时写入 user_delay_reports 纳入用户聚合"""
+    """批量更新检测结果，同时写入 user_delay_reports 纳入用户聚合
+
+    注意: 本脚本【不再维护 lastcheckok】。
+    lastcheckok 是"电台是否有效"的唯一权威标记，已改由 verify_audio.py 以
+    "实际能否解码出声"为准独占写入。此处只采集 HTTP 延迟（delay_ms），
+    否则 HTTP 200 会覆盖掉出声判定，导致"绿点但无声"回归。
+    """
     with conn.cursor() as cur:
         for r in results:
             # server_check 的结果也写入 user_delay_reports，作为中位数计算的一份子
@@ -86,9 +95,9 @@ def update_stations(conn, results):
                 )
             cur.execute(
                 """UPDATE stations 
-                   SET lastcheckok = %s, delay_ms = %s, lastchecktime = NOW(), updated_at = NOW()
+                   SET delay_ms = %s, lastchecktime = NOW(), updated_at = NOW()
                    WHERE id = %s""",
-                (r["ok"], r["delay_ms"], r["id"]),
+                (r["delay_ms"], r["id"]),
             )
     conn.commit()
 

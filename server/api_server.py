@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 from collections import OrderedDict
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin, quote
 import threading
 import time
 import functools
@@ -3535,6 +3535,48 @@ BLOCKED_HEADERS = {
 _PROXY_LIMITS = httpx.Limits(max_keepalive_connections=20, max_connections=50)
 _proxy_client: httpx.AsyncClient | None = None
 
+# ---- 每源站并发额度 ----------------------------------------------------
+# 实测：对同源站并发发起大量新建连接时，源站会限流/拒绝，表现为成片 502。
+# 这里给每个上游 host 一个「同时建连」额度，超额的请求最多等 _HOST_SLOT_WAIT 秒，
+# 等不到就放行（宁可多连一个，也不能把请求卡死）。
+_PROXY_PER_HOST_LIMIT = 8
+_HOST_SLOT_WAIT = 2.0
+_HOST_SLOT_MAX_HOSTS = 4096
+_host_sems: dict[str, asyncio.Semaphore] = {}
+
+
+def _host_sem(host: str) -> asyncio.Semaphore:
+    sem = _host_sems.get(host)
+    if sem is None:
+        if len(_host_sems) > _HOST_SLOT_MAX_HOSTS:
+            _host_sems.clear()
+        sem = asyncio.Semaphore(_PROXY_PER_HOST_LIMIT)
+        _host_sems[host] = sem
+    return sem
+
+
+async def _acquire_host_slot(host: str):
+    """占用一次上游建连额度；返回 semaphore 或 None（None 表示未占用/不需释放）。"""
+    if not host:
+        return None
+    sem = _host_sem(host)
+    if not sem.locked():
+        await sem.acquire()
+        return sem
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=_HOST_SLOT_WAIT)
+        return sem
+    except asyncio.TimeoutError:
+        return None
+
+
+def _release_host_slot(sem) -> None:
+    if sem is not None:
+        try:
+            sem.release()
+        except ValueError:
+            pass
+
 _PROXY_WARMUP_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 }
@@ -3572,6 +3614,59 @@ async def _proxy_send_with_http_fallback(client, method, url, headers):
         except Exception as e2:
             logger.error(f"[ProxyAudio] 连接上游失败(https与http均失败): {url[:80]} -> {e} | {e2}")
             raise
+
+
+# 上游「瞬时性」错误：HTTP 层返回这些码时再试一次往往就通了
+_PROXY_RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+async def _proxy_send_with_retry(client, method: str, url: str, headers: dict,
+                                 attempts: int = 2):
+    """在上游"建连失败"或"返回瞬时错误码"时再试一次。
+
+    依据：备用电台实测中失败以瞬时抖动为主（同一电台不同轮次结果不同、
+    低负载下重测 1.9~7.6s 即通过），一次重试可直接把这类抖动救回来。
+    注意：上游 4xx（403/404）是确定性结果，不重试，避免无谓放大源站压力。
+    """
+    last_exc = None
+    for i in range(attempts):
+        try:
+            resp, used_url = await _proxy_send_with_http_fallback(client, method, url, headers)
+        except Exception as e:
+            last_exc = e
+            if i + 1 < attempts:
+                await asyncio.sleep(0.4)
+                continue
+            raise
+        if resp.status_code in _PROXY_RETRY_STATUS and i + 1 < attempts:
+            logger.warning(f"[ProxyAudio] 上游瞬时错误 {resp.status_code}，重试一次: {url[:70]}")
+            await resp.aclose()
+            last_exc = RuntimeError(f"upstream status {resp.status_code}")
+            await asyncio.sleep(0.4)
+            continue
+        return resp, used_url
+    raise last_exc if last_exc else RuntimeError("proxy retry exhausted")
+
+
+def _upstream_status_to_http(code: int) -> int:
+    """把上游状态码映射为对客户端返回的状态码。
+
+    为什么不再统一转 502：
+      1) Cloudflare 会用自家的 HTML 错误页覆盖 502，客户端拿不到真实原因，
+         排查时只能看到 "502 Bad gateway"（已用源站直连 8100 验证应用侧本返回 JSON）；
+      2) hls.js 默认对 5xx 反复重试、对 4xx 才快速失败——把"源站地址已失效"
+         伪装成 5xx 会让播放器无意义地重试；
+      3) 前端可据此区分「该电台不可用」与「代理链路故障」，避免无谓的出口切换。
+    """
+    if code in (401, 403):
+        return 403          # 源站拒绝访问：通常是对代理出口 IP / UA 的封锁
+    if code in (404, 410):
+        return 404          # 源站地址已失效
+    if code == 429:
+        return 429          # 源站限流
+    if 400 <= code < 500:
+        return code
+    return 503              # 上游 5xx：源站暂时性故障
 
 
 def _get_proxy_client() -> httpx.AsyncClient:
@@ -3663,10 +3758,82 @@ async def _warm_proxy_connections():
 
 
 # ============================================================
+# HLS(m3u8) 播放列表重写
+# ============================================================
+# 背景：HLS 的 media playlist 里分片常写相对路径（如 cctv2_audio/xxx.ts），
+# 且 master playlist 的变体流同理。客户端经 /proxy/audio 拉取时，相对路径会被
+# 解析到代理域名下（https://breezeradio.com.cn/proxy/<分片>）→ 404，表现为
+# "国内 HLS 电台走代理播不出声"（CNR 等 myalicdn 源即此问题）。
+# 因此代理转发 m3u8 时必须把每个 URI 重写为「回到本代理」的相对地址，
+# 让客户端始终只与本代理通信，彻底消除相对路径断裂与 CORS 两类问题。
+_HLS_PROXY_PATH = "/proxy/audio?url="
+
+
+def _is_hls_playlist(url: str, content_type: str) -> bool:
+    """判断上游响应是否为 HLS 播放列表。"""
+    if "mpegurl" in (content_type or "").lower():
+        return True
+    return ".m3u8" in (url or "").lower()
+
+
+def _wrap_segment_url(ref: str, base_url: str) -> str:
+    """把一个 playlist URI 引用重写为经本代理的相对地址。
+
+    用相对地址（/proxy/audio?url=...）而非绝对地址，客户端会基于当前
+    playlist 的 URL 自行解析，因此腾讯云主域名与 Render 备用域名的请求
+    都能正确回指自身，无需探测 Host / X-Forwarded-Host。
+    """
+    ref = (ref or "").strip()
+    if not ref:
+        return ref
+    # 已是本代理地址 → 原样返回，避免二次包装
+    if ref.startswith(_HLS_PROXY_PATH.lstrip("/")) or _HLS_PROXY_PATH in ref:
+        return ref
+    abs_url = urljoin(base_url, ref)
+    return _HLS_PROXY_PATH + quote(abs_url, safe="")
+
+
+def _rewrite_m3u8(text: str, base_url: str) -> str:
+    """重写 m3u8 内容。
+
+    - 普通行（非 # 开头）即分片/子播放列表 URI
+    - #EXT-X-KEY / #EXT-X-MAP / #EXT-X-MEDIA 等标签内的 URI="..." 是加密密钥、
+      初始化分片、备用音轨地址，同样需要重写
+    - 其余标签（#EXTINF / #EXT-X-MEDIA-SEQUENCE / #EXT-X-TARGETDURATION 等）原样保留
+    """
+    out = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            out.append(raw)
+            continue
+        if line.startswith("#"):
+            if 'URI="' in line:
+                line = re.sub(
+                    r'URI="([^"]*)"',
+                    lambda m: 'URI="%s"' % _wrap_segment_url(m.group(1), base_url),
+                    line,
+                )
+            out.append(line)
+            continue
+        out.append(_wrap_segment_url(line, base_url))
+    return "\n".join(out) + "\n"
+
+
+# ============================================================
 # 音频代理端点：/proxy/audio?url=ENCODED_URL
 # 用于绕过 CORS 限制，流式转发音频数据
+#
+# 【别名路由 /proxy/audio.m3u8 存在的原因】(v5.31.13/code761)
+# Android ExoPlayer 只按 URL「最后一段路径」的扩展名推断媒体类型：
+#   .../proxy/audio?url=xxx   → 末段是 audio，无扩展名 → ProgressiveMediaSource
+#   → 把 m3u8 playlist 文本当音频解码 → UnrecognizedInputFormat → HLS 电台必挂
+# 因此提供带 .m3u8 后缀的等价入口，客户端（老 APK）可直接下发给 ExoPlayer，
+# 使其正确走 HlsMediaSource；分片仍由本端点重写为 /proxy/audio?url=... 回指自身。
+# 注意：nginx 的 location /proxy/ 是前缀匹配，本别名无需改动 nginx 配置。
 # ============================================================
 @app.get("/proxy/audio")
+@app.get("/proxy/audio.m3u8")
 async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):
     """
     音频代理端点。
@@ -3711,18 +3878,58 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     }
 
     client = _get_proxy_client()
+    upstream_host = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
+    slot = await _acquire_host_slot(upstream_host)
     try:
-        resp, used_url = await _proxy_send_with_http_fallback(client, "GET", decoded_url, upstream_headers)
+        resp, used_url = await _proxy_send_with_retry(client, "GET", decoded_url, upstream_headers)
     except Exception as e:
         logger.error(f"[ProxyAudio] 连接上游失败: {decoded_url[:80]} -> {e}")
-        raise HTTPException(status_code=502, detail=f"连接上游失败: {e}")
+        raise HTTPException(status_code=504, detail=f"连接上游失败: {e}")
+    finally:
+        _release_host_slot(slot)
 
     if resp.status_code >= 400:
+        code = resp.status_code
         await resp.aclose()
-        raise HTTPException(status_code=502, detail=f"上游返回 {resp.status_code}")
+        mapped = _upstream_status_to_http(code)
+        logger.info(f"[ProxyAudio] 上游 {code} -> 客户端 {mapped}: {decoded_url[:80]}")
+        raise HTTPException(status_code=mapped, detail=f"源站返回 {code}")
 
     upstream_ct = resp.headers.get("content-type", "audio/mpeg")
     response_headers["Content-Type"] = upstream_ct
+
+    # 4. HLS 播放列表特殊处理：必须读全文、重写分片 URI，不能字节透传。
+    #    分片常为相对路径，透传会让客户端把分片解析到代理域名下 → 404。
+    if _is_hls_playlist(used_url or decoded_url, upstream_ct):
+        try:
+            raw = await resp.aread()
+        except Exception as e:
+            logger.error(f"[ProxyAudio] 读取 m3u8 失败: {decoded_url[:80]} -> {e}")
+            raise HTTPException(status_code=503, detail=f"读取上游 m3u8 失败: {e}")
+        finally:
+            try:
+                await resp.aclose()
+            except Exception:
+                pass
+
+        text = raw.decode("utf-8", errors="replace")
+        if "#EXTM3U" in text:
+            rewritten = _rewrite_m3u8(text, used_url or decoded_url)
+            logger.info(
+                f"[ProxyAudio] HLS 播放列表重写: {decoded_url[:70]} "
+                f"({len(text)}B -> {len(rewritten)}B)"
+            )
+            hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
+            return Response(
+                content=rewritten,
+                status_code=200,
+                headers=hdr,
+                media_type="application/vnd.apple.mpegurl",
+            )
+        # 扩展名/Content-Type 像 HLS 但内容不是播放列表 → 原样返回，避免误伤
+        logger.warning(f"[ProxyAudio] 无 #EXTM3U 标识，按原始流返回: {decoded_url[:70]}")
+        hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
+        return Response(content=raw, status_code=200, headers=hdr, media_type=upstream_ct)
 
     async def stream_generator(resp=resp, client=client):
         try:
@@ -3746,6 +3953,7 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
 
 
 @app.options("/proxy/audio")
+@app.options("/proxy/audio.m3u8")
 async def proxy_audio_options():
     """CORS preflight"""
     return Response(
@@ -3760,6 +3968,7 @@ async def proxy_audio_options():
 
 
 @app.head("/proxy/audio")
+@app.head("/proxy/audio.m3u8")
 async def proxy_audio_head(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):
     """
     音频代理 HEAD 端点。
@@ -3794,7 +4003,7 @@ async def proxy_audio_head(url: str = Query(..., description="要代理的音频
                 resp_headers["Content-Length"] = upstream_cl
             return Response(status_code=resp.status_code, headers=resp_headers)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"上游请求失败: {e}")
+        raise HTTPException(status_code=504, detail=f"上游请求失败: {e}")
 
 
 @app.get("/proxy/page")
@@ -4448,6 +4657,22 @@ window._isCorsRestricted = function(url) {{
     return window.CORS_RESTRICTED_DOMAINS.some(function(d) {{ return url.includes(d); }});
 }};
 
+// 直连不可达的 HLS 主机（与 www/stream-router.js 的 DEAD_HLS_HOSTS 保持一致）
+// a.files.bbci.co.uk 从国内直连 10s 超时无响应，只有走服务端代理才可播
+window.DEAD_HLS_HOSTS = ['a.files.bbci.co.uk'];
+
+// 检查是否为直连不可达主机（命中则 HLS 必须走代理）
+window._isDeadHlsHost = function(url) {{
+    try {{
+        var host = new URL(url, location.href).hostname.toLowerCase();
+        return window.DEAD_HLS_HOSTS.some(function(d) {{
+            return host === d || host.slice(-(d.length + 1)) === '.' + d;
+        }});
+    }} catch (e) {{
+        return false;
+    }}
+}};
+
 function togglePlay() {{
     if (isPlaying) {{ stop(); }} else {{ play(); }}
 }}
@@ -4463,11 +4688,17 @@ function play() {{
     
     // HLS 流处理
     if (url.match(/\\.m3u8/i)) {{
-        // 检查 CORS 受限域名（如 ifeng.com）
+        // 两种必须走代理的情况：
+        //   1) CORS 受限域名（如 ifeng.com），浏览器 Hls.js 拿不到 CORS 头
+        //   2) 直连不可达主机（如 BBC a.files.bbci.co.uk），直连超时
         var isCorsRestricted = typeof window._isCorsRestricted === 'function' 
             && window._isCorsRestricted(url);
-        if (isCorsRestricted) {{
-            console.log('[LivePlayer] HLS CORS 受限，通过代理播放:', url.substring(0, 80));
+        var isDeadHost = typeof window._isDeadHlsHost === 'function'
+            && window._isDeadHlsHost(url);
+        if (isCorsRestricted || isDeadHost) {{
+            console.log('[LivePlayer] HLS 需代理('
+                + (isCorsRestricted ? 'CORS受限' : '直连不可达')
+                + ')，通过代理播放:', url.substring(0, 80));
             var proxyUrl = CLOUD_PROXY_BASE + encodeURIComponent(url);
             loadHlsAndPlay(proxyUrl);
         }} else {{
@@ -4523,7 +4754,12 @@ function loadHlsAndPlay(url) {{
 }}
 
 // 自定义 HLS Proxy Loader — 解决 CORS 限制
+// 注意：服务端 /proxy/audio 已会把 m3u8 里的分片/子播放列表重写为回指本代理的
+// 相对地址（/proxy/audio?url=...）。若这里再重写一次，会套娃成
+// /proxy/audio?url=http://host/proxy/audio?url=... 导致 404 / 播放失败。
+// 因此只对「尚未走代理」的行做重写。
 function _createHlsProxyLoader(proxyBase) {{
+    var PROXY_PATH = '/proxy/audio?url=';
     var DefaultLoader = Hls && Hls.DefaultConfig && Hls.DefaultConfig.loader;
     return function HlsProxyLoader(config) {{
         var _loader = DefaultLoader ? new DefaultLoader(config) : null;
@@ -4546,6 +4782,8 @@ function _createHlsProxyLoader(proxyBase) {{
                             response.data = response.data.split('\\n').map(function(ln) {{
                                 var t = ln.trim();
                                 if (!t || t.charAt(0) === '#') return ln;
+                                // 服务端已重写为代理地址 → 原样放行，避免二次套娃
+                                if (t.indexOf(PROXY_PATH) !== -1) return ln;
                                 try {{
                                     return proxyBase + encodeURIComponent(new URL(t, base).toString());
                                 }} catch(e) {{ return ln; }}
@@ -4573,8 +4811,7 @@ function initHls(url) {{
     
     console.log('[LivePlayer] HLS init:', isProxied ? 'proxied' : 'direct', url.substring(0, 80));
     
-    hlsInstance = new Hls({{
-        loader: proxyBase ? _createHlsProxyLoader(proxyBase) : undefined,
+    var hlsConfig = {{
         maxRetry: 6,
         retryDelay: 1000,
         maxRetryDelay: 15000,
@@ -4583,7 +4820,14 @@ function initHls(url) {{
         manifestLoadingTimeOut: 10000,
         levelLoadingTimeOut: 10000,
         fragLoadingTimeOut: 5000,
-    }});
+    }};
+    // 注意：不能写成 loader: undefined —— hls.js v1 收到显式的 undefined 会覆盖内置
+    // XhrLoader，导致完全不发起任何请求（直连 HLS 全线播不出来，且无报错）。代理时才注入。
+    if (proxyBase) {{
+        hlsConfig.loader = _createHlsProxyLoader(proxyBase);
+    }}
+    
+    hlsInstance = new Hls(hlsConfig);
     
     hlsInstance.loadSource(url);
     hlsInstance.attachMedia(audio);

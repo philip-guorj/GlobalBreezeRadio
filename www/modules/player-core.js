@@ -457,8 +457,14 @@
                 if (window.RadioPlayer.setStationDelay) window.RadioPlayer.setStationDelay(station.delay_ms || -1);
                 window.RadioPlayer.setStationName(station.name);
                 // 传递音频编码类型，ExoPlayer 跳过流探测直接初始化解码器
+                // HLS 电台传 'HLS'（v5.31.13/code761）：ExoPlayer 只按 URL 后缀推断媒体类型，
+                // 电台走代理后地址末段是 audio（无 .m3u8）→ 会被当渐进流解析 playlist 文本而失败。
+                // 传 'HLS' 后新 APK 原生映射为 application/x-mpegURL，代理/直连/Render 全通道正确识别。
                 if (window.RadioPlayer.setCodec) {
-                    window.RadioPlayer.setCodec(station.codec || station.stream_type || '');
+                    var _stype = String(station.stream_type || '').toLowerCase();
+                    var _isHlsStation = _stype === 'hls'
+                        || /\.m3u8(\?|$)/i.test(String(station.url_resolved || station.url || ''));
+                    window.RadioPlayer.setCodec(_isHlsStation ? 'HLS' : (station.codec || station.stream_type || ''));
                 }
                 // 传递电台图标（URL 快速通 + base64 精确通，base64 带生成锁防竞态）
                 var iconUrl = station.favicon || station.icon || '';
@@ -626,6 +632,20 @@
                 } catch (eDecode) {
                     console.error('[降级] 解析直连 URL 失败:', eDecode);
                 }
+            }
+
+            // 自动播放被浏览器策略拦截（用户手势窗口过期 / Mixed Content）：
+            // 这不是电台故障，明确提示用户再点一次，且不标记电台无效
+            if (err.name === 'NotAllowedError') {
+                console.warn('[播放] autoplay 被浏览器策略拒绝，等待用户手势后重试');
+                const _pi = document.getElementById('playIcon');
+                if (_pi) {
+                    _pi.classList.remove('playing', 'pulse-simulated');
+                    _pi.classList.add('paused');
+                }
+                if (typeof window.stopVisualization === 'function') window.stopVisualization();
+                window.showStatusMsg(window.t('tapToPlay'), 5000);
+                return;
             }
 
             // 完全播放失败，给用户一个友好提示（不要显示技术细节）

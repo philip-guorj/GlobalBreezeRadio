@@ -1,191 +1,124 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
-bump_version.py - 自动升级版本号
+bump_version.py - 升级版本号（**唯一升版入口**）。
 
 用法:
-  python scripts/bump_version.py          # patch 升级 (3.50.0 → 3.50.1)
-  python scripts/bump_version.py --minor   # minor 升级 (3.50.0 → 3.51.0)
-  python scripts/bump_version.py --patch   # patch 升级 (显式指定)
-  python scripts/bump_version.py --dry-run # 仅预览，不写入
+  python scripts/bump_version.py                    # patch 升级 (5.31.14 → 5.31.15)
+  python scripts/bump_version.py --minor            # minor 升级 (5.31.14 → 5.32.0)
+  python scripts/bump_version.py --deploy           # 按改动范围自动判定 minor/patch
+  python scripts/bump_version.py --dry-run          # 仅预览，不写入
+  python scripts/bump_version.py --note "修复xx"     # 同时填写 CHANGELOG 说明
 
-新功能/新模块 → minor 升级
-bug fix/JS 优化 → patch 升级
-versionCode 同步 +1
+版本规则:
+  新功能/新模块 → minor 升级
+  bug fix/JS 优化 → patch 升级
+  versionCode 每次 +1
+
+流程:
+  1. 读唯一真源 android/version.properties
+  2. versionCode +1、versionName 按类型递增
+  3. 写回真源
+  4. 同步全部派生副本（www/index.html、capacitor.config.json、package.json）
+  5. 在 CHANGELOG.md 表格顶部插入一条待填记录
+
+注意：任何代码改动（JS / Python / server / www）都必须先升版。不升版会导致热更
+死锁——老设备已标记旧 versionCode，只有检测到更新的版本号才会放行下载。
+
+相关: version_sync.py（同步实现 + `--check` 一致性校验）、sync_version.py（只同步不自增）
 """
 import argparse
-import os
-import re
+import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
-VERSION_PROPS = ROOT / "android" / "version.properties"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from version_sync import (  # noqa: E402
+    ROOT, changelog_prepend, read_version, sync_all, write_version_props,
+)
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
-def parse_version(text: str):
-    """从 version.properties 文本中解析版本号"""
-    version_name = "0.0.0"
-    version_code = 1
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("versionCode="):
-            version_code = int(line.split("=", 1)[1])
-        elif line.startswith("versionName="):
-            version_name = line.split("=", 1)[1]
+def next_version(version_name: str, version_code: int, bump_type: str):
+    """按升级类型计算下一个版本号，返回 (new_version_name, new_version_code)。"""
     parts = version_name.split(".")
-    major, minor, patch = int(parts[0]), int(parts[1]), int(parts[2])
-    return major, minor, patch, version_code, version_name
-
-
-def bump(major: int, minor: int, patch: int, version_code: int, bump_type: str):
-    """执行版本升级"""
-    vc = version_code + 1
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        raise ValueError(f"versionName 应为 MAJOR.MINOR.PATCH 格式，当前为 {version_name!r}")
+    major, minor, patch = (int(p) for p in parts)
     if bump_type == "minor":
-        vm = minor + 1
-        vp = 0
-    else:  # patch
-        vm = minor
-        vp = patch + 1
-    vn = f"{major}.{vm}.{vp}"
-    return major, vm, vp, vc, vn
+        minor, patch = minor + 1, 0
+    else:
+        patch += 1
+    return f"{major}.{minor}.{patch}", version_code + 1
+
+
+def detect_bump_type() -> str:
+    """按 git 改动范围判定升级类型：服务端 / 原生代码有改动 → minor，否则 patch。
+
+    仅用于 --deploy 模式；正常的显式升版（--minor / 默认 patch）不依赖此判定。
+    """
+    try:
+        out = subprocess.run(
+            ["git", "diff", "--name-only", "HEAD"],
+            capture_output=True, text=True, timeout=10, cwd=str(ROOT),
+        ).stdout
+    except Exception:
+        return "patch"
+    for f in out.splitlines():
+        f = f.strip()
+        if (f.startswith("server/") or f == "api_server_v2.py"
+                or f.startswith("android/app/src/main/java/")):
+            return "minor"
+    return "patch"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="自动升级版本号")
-    parser.add_argument("--minor", action="store_true", help="minor 升级（默认 patch）")
-    parser.add_argument("--patch", action="store_true", help="显式指定 patch 升级")
-    parser.add_argument("--dry-run", action="store_true", help="仅预览，不写入")
-    parser.add_argument("--deploy", action="store_true", help="部署模式：自动检测改动范围决定 minor/patch")
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser(description="升级版本号（唯一升版入口）")
+    ap.add_argument("--minor", action="store_true", help="minor 升级（默认 patch）")
+    ap.add_argument("--patch", action="store_true", help="显式指定 patch 升级")
+    ap.add_argument("--deploy", action="store_true", help="按改动范围自动判定 minor/patch")
+    ap.add_argument("--dry-run", action="store_true", help="仅预览，不写入")
+    ap.add_argument("--note", default="", help="CHANGELOG 条目说明（默认留 TODO 待填）")
+    args = ap.parse_args()
 
-    if not VERSION_PROPS.exists():
-        print(f"[ERROR] 找不到 {VERSION_PROPS}")
-        sys.exit(1)
+    old_name, old_code = read_version()
 
-    orig_text = VERSION_PROPS.read_text(encoding="utf-8")
-    major, minor, patch, version_code, old_name = parse_version(orig_text)
-
-    # 判断升级类型
     if args.minor:
         bump_type = "minor"
     elif args.deploy:
-        # 检测 www/ 和 server/ 的文件改动范围决定升级类型
-        bump_type = _detect_bump_type()
+        bump_type = detect_bump_type()
     else:
         bump_type = "patch"
 
-    major2, minor2, patch2, vc2, vn2 = bump(major, minor, patch, version_code, bump_type)
+    new_name, new_code = next_version(old_name, old_code, bump_type)
 
-    print(f"  旧版本: {old_name} (code={version_code})")
-    print(f"  新版本: {vn2} (code={vc2}) [{bump_type}]")
+    print(f"  旧版本: {old_name} (code={old_code})")
+    print(f"  新版本: {new_name} (code={new_code}) [{bump_type}]")
 
     if args.dry_run:
-        print("  [DRY-RUN] 未写入文件")
-        _changelog_reminder(old_name, vn2, bump_type)
+        print("  [DRY-RUN] 未写入任何文件")
         return
 
-    # 写入 version.properties
-    new_text = f"versionCode={vc2}\nversionName={vn2}\n"
-    VERSION_PROPS.write_text(new_text, encoding="utf-8")
-    print(f"  [OK] version.properties 已更新")
+    # 1) 写回唯一真源
+    write_version_props(new_name, new_code)
+    print("  [改写] android/version.properties")
 
-    # 同步到 index.html 和 capacitor.config.json
-    _sync_to_files(vn2, vc2)
+    # 2) 同步全部派生副本（含行尾归一化）
+    sync_all(new_name, new_code)
 
-    # 同时更新 server/version.py（如果存在）
-    _update_server_version(vn2, vc2)
+    # 3) 版本台账
+    if changelog_prepend(new_name, new_code, bump_type, date.today().isoformat(),
+                         args.note or "TODO: 填写改动摘要"):
+        print("  [改写] CHANGELOG.md（已插入待填条目）")
+    else:
+        print("  [WARN] CHANGELOG.md 不存在或缺少表格，跳过台账记录")
 
-    # 提醒追加 CHANGELOG
-    _changelog_reminder(old_name, vn2, bump_type)
-
-    print(f"  [OK] 版本升级完成: {old_name} → {vn2}")
-
-
-def _changelog_reminder(old_ver: str, new_ver: str, bump_type: str):
-    """升版后提醒用户追加更新记录"""
-    changelog = ROOT / "CHANGELOG.md"
-    if not changelog.exists():
-        return
-    print()
-    print(f"  ╔═══════════════════════════════════════════╗")
-    print(f"  ║  请记得在 CHANGELOG.md 追加更新记录       ║")
-    print(f"  ║  {old_ver} → {new_ver} ({bump_type})              ║")
-    print(f"  ║  路径: CHANGELOG.md                       ║")
-    print(f"  ╚═══════════════════════════════════════════╝")
-    print()
-
-
-def _detect_bump_type() -> str:
-    """简单检测：如果 server/ 有变化则 minor，否则 patch"""
-    import subprocess
-    try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"],
-            capture_output=True, text=True, timeout=10,
-            cwd=str(ROOT)
-        )
-        changed_files = result.stdout.strip().split("\n")
-        # 如果 server/ 目录下有新增文件或 api_server_v2.py/server/* 有变化 → minor
-        for f in changed_files:
-            if f.startswith("server/") or f == "api_server_v2.py":
-                return "minor"
-        return "patch"
-    except Exception:
-        return "patch"  # 默认 patch
-
-
-def _sync_to_files(version_name: str, version_code: int):
-    """将新版本号同步到 index.html 和 capacitor.config.json"""
-    # 更新 index.html
-    index_html = ROOT / "www" / "index.html"
-    if index_html.exists():
-        content = index_html.read_text(encoding="utf-8")
-        # 替换 version meta
-        content = re.sub(
-            r'(<meta\s+name="version"\s+content=")[^"]*(")',
-            rf'\g<1>{version_name}\g<2>', content
-        )
-        # 替换 app-version-code meta
-        content = re.sub(
-            r'(<meta\s+name="app-version-code"\s+content=")\d+(")',
-            rf'\g<1>{version_code}\g<2>', content
-        )
-        # 刷新所有 script ?v= 缓存参数
-        def _bump(m):
-            return f'{m.group(1)}?v={version_name}{m.group(2)}'
-        content = re.sub(r'(<script[^>]*\ssrc="[^"]+?)\?v=[^"]*(")', _bump, content)
-        # 刷新 styles.css ?v= 缓存参数
-        content = re.sub(r'(<link[^>]*\shref="styles\.css)\?v=[^"]*(")', rf'\1?v={version_name}\2', content)
-        index_html.write_text(content, encoding="utf-8")
-        print(f"  [OK] index.html 已同步为 {version_name}")
-
-    # 更新 capacitor.config.json
-    cap_config = ROOT / "capacitor.config.json"
-    if cap_config.exists():
-        import json
-        config = json.loads(cap_config.read_text(encoding="utf-8"))
-        config["version"] = version_name
-        cap_config.write_text(
-            json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        print(f"  [OK] capacitor.config.json 已同步为 {version_name}")
-
-
-def _update_server_version(version_name: str, version_code: int):
-    """更新 server/version.py（如果需要）"""
-    ver_py = ROOT / "server" / "version.py"
-    if ver_py.exists():
-        content = ver_py.read_text(encoding="utf-8")
-        content = re.sub(
-            r'VERSION_NAME\s*=\s*"[^"]*"',
-            f'VERSION_NAME = "{version_name}"', content
-        )
-        content = re.sub(
-            r'VERSION_CODE\s*=\s*\d+',
-            f'VERSION_CODE = {version_code}', content
-        )
-        ver_py.write_text(content, encoding="utf-8")
-        print(f"  [OK] server/version.py 已同步")
+    print(f"\n  [DONE] 版本升级完成: {old_name} → {new_name}")
 
 
 if __name__ == "__main__":
