@@ -34,6 +34,11 @@ function _isCorsRestricted(url) {
 }
 window._isCorsRestricted = _isCorsRestricted;
 
+// 服务端 /proxy/audio 的 HLS 重写标记：/proxy/audio?url=<urlencoded 绝对地址>
+// （别名入口 /proxy/audio.m3u8 同理）。响应中出现该标记即表示服务端已重写完毕。
+var _SERVER_REWRITE_MARK = /\/proxy\/audio(?:\.m3u8)?\?url=/;
+var _SERVER_REWRITE_RE = /\/proxy\/audio(?:\.m3u8)?\?url=([^\s"']+)/g;
+
 // 自定义 Hls.js loader — 拦截 playlist 加载，通过代理拉取并重写 .ts URL
 // 解决 Blob URL 快照无法刷新直播 playlist 的问题
 function _createHlsProxyLoader(proxyBase) {
@@ -50,19 +55,35 @@ function _createHlsProxyLoader(proxyBase) {
                     var origSuccess = callbacks.onSuccess;
                     callbacks.onSuccess = function(response, stats, ctx, details) {
                         if (response && typeof response.data === 'string') {
-                            var fetchUrl = (ctx ? ctx.url : '') || '';
-                            var origUrl = fetchUrl;
-                            if (origUrl.indexOf(proxyBase) === 0) {
-                                origUrl = decodeURIComponent(origUrl.substring(proxyBase.length));
+                            // ⚠️ 服务端 /proxy/audio 已自带 HLS 重写（server/api_server.py
+                            //    _rewrite_m3u8）：把每个分片/密钥/子播放列表 URI 改写成
+                            //    「相对本代理」的 /proxy/audio?url=<urlencoded 绝对地址>。
+                            //    此时客户端若再按【源站】基准重写一次，会把 /proxy/audio?url=x
+                            //    解析成「源站/proxy/audio?url=x」再包一层代理 → 代理去请求源站的
+                            //    /proxy/audio → 404（"代理套代理"）→ 分片全挂、播不出声。
+                            //    故：响应含服务端重写标记时，仅把地址规范化为绝对代理地址
+                            //    （消除相对路径解析基准的不确定性，顺带避免嵌套）；否则保留
+                            //    客户端重写兜底（本地 dev 代理等未启用服务端重写的场景）。
+                            if (_SERVER_REWRITE_MARK.test(response.data)) {
+                                response.data = response.data.replace(
+                                    _SERVER_REWRITE_RE,
+                                    function(m, enc) { return proxyBase + enc; }
+                                );
+                            } else {
+                                var fetchUrl = (ctx ? ctx.url : '') || '';
+                                var origUrl = fetchUrl;
+                                if (origUrl.indexOf(proxyBase) === 0) {
+                                    origUrl = decodeURIComponent(origUrl.substring(proxyBase.length));
+                                }
+                                var base = origUrl.slice(0, origUrl.lastIndexOf('/') + 1);
+                                response.data = response.data.split('\n').map(function(ln) {
+                                    var t = ln.trim();
+                                    if (!t || t.charAt(0) === '#') return ln;
+                                    try {
+                                        return proxyBase + encodeURIComponent(new URL(t, base).toString());
+                                    } catch(e) { return ln; }
+                                }).join('\n');
                             }
-                            var base = origUrl.slice(0, origUrl.lastIndexOf('/') + 1);
-                            response.data = response.data.split('\n').map(function(ln) {
-                                var t = ln.trim();
-                                if (!t || t.charAt(0) === '#') return ln;
-                                try {
-                                    return proxyBase + encodeURIComponent(new URL(t, base).toString());
-                                } catch(e) { return ln; }
-                            }).join('\n');
                         }
                         origSuccess(response, stats, ctx, details);
                     };
