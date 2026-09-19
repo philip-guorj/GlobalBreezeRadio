@@ -20,6 +20,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import android.webkit.WebView;
 
@@ -217,11 +218,18 @@ public class RadioService extends Service {
             "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
     // ====== 收听历史上报 ======
+    // 【code790】上报口径由「挂钟时长」改为「真实播放时长累加」：
+    // 原实现用 (System.currentTimeMillis() - playStartTime) 计算，暂停/缓冲/流挂死/熄屏忘关时
+    // 挂钟照走，曾产生数小时乃至一天的虚高记录。现改为在 ExoPlayer 的 onIsPlayingChanged
+    // 回调里按「播放片段」累加 playedMs，只有音频真正在推进时才计时。
     private String currentStationId = null;
     private String authToken = null;
-    private long playStartTime = 0;
+    private long playStartTime = 0;        // 会话开始时间（仅作「会话是否活跃」的开关）
+    private long playedMs = 0;             // 本会话已累计的真实播放毫秒
+    private long playSegmentStartMs = 0;   // 当前播放片段起点（elapsedRealtime），0=未在播放
     private Handler autoReportHandler = null;  // 自动上报定时器（每 5 分钟）
     private static final long AUTO_REPORT_INTERVAL_MS = 5 * 60 * 1000L;  // 5 分钟
+    private static final long MAX_LISTEN_SESSION_MS = 2 * 3600 * 1000L;  // 单会话上报时长硬上限（2 小时）
     private final ExecutorService reportExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "history-reporter");
         t.setDaemon(true);
@@ -467,10 +475,16 @@ public class RadioService extends Service {
                 }
                 // 保存收听会话（JS 侧负责切台上报，Native 只在 stop() 时兜底上报）
                 if (stationId != null) {
+                    boolean sameSession = stationId.equals(currentStationId) && playStartTime > 0;
                     currentStationId = stationId;
                     authToken = token;
-                    playStartTime = System.currentTimeMillis();
-                    logToFile("📊 新收听会话: " + stationId);
+                    if (!sameSession) {
+                        // 【code790】切台/重开 → 开新会话，真实播放计数归零
+                        playStartTime = System.currentTimeMillis();
+                        playedMs = 0;
+                        playSegmentStartMs = 0;
+                        logToFile("📊 新收听会话: " + stationId);
+                    }
                 }
                 play(url, name, icon, delayMs);
                 // 读取 MIME type（跳过 ExoPlayer 流探测）
@@ -881,7 +895,16 @@ public class RadioService extends Service {
                 public void onIsPlayingChanged(boolean isPlaying) {
                     // 【v5.31.25/code773】已移除通知栏图标旋转，此处仅刷新播放态通知。
                     if (isPlaying) {
+                        // 【code790】开始（或恢复）播放 → 起算新的播放片段；
+                        // 若上一片段未结算（正常不会）先就地结算，避免丢失或重复计时。
+                        accruePlayedMs();
+                        if (playSegmentStartMs <= 0) {
+                            playSegmentStartMs = SystemClock.elapsedRealtime();
+                        }
                         updateNotificationAndSession(true);
+                    } else {
+                        // 【code790】暂停 / 缓冲 / 结束 → 立即结算本片段，挂钟时间不再计入时长
+                        accruePlayedMs();
                     }
                 }
 
@@ -1174,8 +1197,12 @@ public class RadioService extends Service {
     public void pause() {
         if (player != null) {
             player.pause();
+            // 【code790】暂停即结算：先把本片段累加进 playedMs，再按真实播放时长上报本次会话，
+            // 避免「暂停后挂钟继续跑」被计入时长（原实现要到 stop() 才结算）。
+            accruePlayedMs();
             updateNotificationAndSession(false);
             notifyJsPlaybackState(false);
+            reportListeningHistory();
             Log.d(TAG, "⏸️ 暂停");
         }
     }
@@ -1183,6 +1210,13 @@ public class RadioService extends Service {
     public void resume() {
         if (player != null) {
             player.play();
+            // 【code790】会话已在暂停时结算 → 恢复播放视为新会话，重新开始计时与上报
+            if (currentStationId != null && playStartTime <= 0) {
+                playStartTime = System.currentTimeMillis();
+                playedMs = 0;
+                playSegmentStartMs = 0;
+                logToFile("📊 恢复播放，重开收听会话: " + currentStationId);
+            }
             updateNotificationAndSession(true);
             notifyJsPlaybackState(true);
             Log.d(TAG, "▶️ 恢复播放");
@@ -1211,6 +1245,8 @@ public class RadioService extends Service {
             player = null;
         }
         currentUrl = null;
+        // 【code790】播放器已停 → 丢弃当前片段（会话此时已由 stop()/JS 侧结算，不应再累加）
+        playSegmentStartMs = 0;
         Log.d(TAG, "⏹️ 播放器已停止（保留前台通知）");
     }
 
@@ -1628,6 +1664,35 @@ public class RadioService extends Service {
     }
 
     // ====== 收听历史上报 /api/v2/me/history ======
+    /** 【code790】结算当前播放片段：把片段耗时累加进 playedMs；仍在播放则从此刻无缝续算 */
+    private void accruePlayedMs() {
+        long now = SystemClock.elapsedRealtime();
+        if (playSegmentStartMs > 0) {
+            long delta = now - playSegmentStartMs;
+            if (delta > 0) playedMs += delta;
+        }
+        // 仍在播放 → 续算；已暂停/停止 → 归零，等待下次 onIsPlayingChanged(true) 重新起算
+        playSegmentStartMs = (player != null && player.isPlaying()) ? now : 0;
+        if (playedMs > MAX_LISTEN_SESSION_MS) playedMs = MAX_LISTEN_SESSION_MS;
+    }
+
+    /** 【code790】本会话真实播放毫秒（含正在进行的片段），已按单会话硬上限封顶 */
+    private long currentPlayedMs() {
+        long total = playedMs;
+        if (playSegmentStartMs > 0) {
+            total += SystemClock.elapsedRealtime() - playSegmentStartMs;
+        }
+        if (total < 0) total = 0;
+        return Math.min(total, MAX_LISTEN_SESSION_MS);
+    }
+
+    /** 【code790】结束会话：清空计时状态，防止暂停/停止后旧会话继续累加 */
+    private void endListenSession() {
+        playStartTime = 0;
+        playedMs = 0;
+        playSegmentStartMs = 0;
+    }
+
     /**
      * 上报当前收听会话到服务器（仅当时长 >= 30s 且有有效 token 时上报）。
      * 
@@ -1637,11 +1702,12 @@ public class RadioService extends Service {
         if (currentStationId == null || playStartTime <= 0) return;
         if (authToken == null || authToken.isEmpty()) return;
 
-        final long duration = (System.currentTimeMillis() - playStartTime) / 1000;
+        // 【code790】按「真实播放时长」上报（不再用挂钟差值），并封顶单会话上限
+        final long duration = currentPlayedMs() / 1000;
         if (duration < 30) {
             logToFile("📊 收听太短(" + duration + "s)，跳过上报");
             if (resetSession) {
-                playStartTime = 0;
+                endListenSession();
             }
             return;
         }
@@ -1654,7 +1720,7 @@ public class RadioService extends Service {
 
         // 仅最终上报时重置会话，定时上报不重置
         if (resetSession) {
-            playStartTime = 0;
+            endListenSession();
         }
 
         reportExecutor.execute(new Runnable() {
