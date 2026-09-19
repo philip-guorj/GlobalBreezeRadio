@@ -38,19 +38,72 @@ window.safeFaviconUrl = safeFaviconUrl;
  * 背景：safeFaviconUrl 强制把 http 转 https，服务器全库里 http-only 的冷门台
  * favicon（尤其搜索新增的电台）会永远加载失败而显示默认图标。
  */
-window._faviconImgTag = function(favicon, cls, alt) {
+// ============ favicon 兜底（默认图标回退） ============
+// 场景：部分电台 favicon 源站被 Cloudflare 保护，图片请求返回「挑战页 HTML」而非图片。
+// 浏览器对非图片响应会触发 <img> 的 error → 回退 app-icon.png；但请求被边缘挂起时
+// onerror 永不触发，图标会永久空白 → 故增加超时兜底；失败源域名缓存 24h，
+// 避免同一台反复发起必然失败的请求（每次都触发一轮挑战，加剧网络与体验损耗）。
+var _FAV_FAIL_LSKEY = '_brFavFailDomains';
+var _FAV_HANG_TIMEOUT = 8000;   // 挂起判定阈值（ms）
+var _favFailDomains = null;     // { domain: expireTs }
+var _favWatchdog = 0;
+
+function _favDomain(url) {
+    var m = /^https?:\/\/([^\/:?#]+)/i.exec(url || '');
+    return m ? m[1].toLowerCase() : '';
+}
+function _favFailMap() {
+    if (_favFailDomains) return _favFailDomains;
+    _favFailDomains = {};
+    try {
+        var raw = localStorage.getItem(_FAV_FAIL_LSKEY);
+        if (raw) {
+            var obj = JSON.parse(raw), now = Date.now(), alive = {};
+            for (var d in obj) { if (obj[d] > now) alive[d] = obj[d]; }
+            _favFailDomains = alive;
+        }
+    } catch (e) { /* 隐私模式等场景降级为内存态 */ }
+    return _favFailDomains;
+}
+function _favMarkFail(url) {
+    var d = _favDomain(url);
+    if (!d) return;
+    var map = _favFailMap();
+    map[d] = Date.now() + 24 * 3600 * 1000;
+    try { localStorage.setItem(_FAV_FAIL_LSKEY, JSON.stringify(map)); } catch (e) { /* ignore */ }
+}
+function _favIsFailed(url) {
+    var d = _favDomain(url);
+    return !!(d && _favFailMap()[d]);
+}
+window._faviconMarkFail = _favMarkFail;
+window._faviconIsFailed = _favIsFailed;
+
+window._faviconImgTag = function(favicon, cls, alt, style) {
     var src = 'app-icon.png';
     var httpSrc = '';
     var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
+    // 已知失败源：直接用默认图标，不再发起必然失败的请求
+    if (ok && _favIsFailed(favicon)) ok = false;
     if (ok) {
         if (/^http:\/\//i.test(favicon)) httpSrc = favicon;
         src = safeFaviconUrl(favicon);
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
+    if (style) html += ' style="' + String(style).replace(/"/g, '&quot;') + '"';
     if (httpSrc) html += ' data-http-src="' + String(httpSrc).replace(/"/g, '&quot;') + '"';
+    if (ok) {
+        html += ' data-fav-orig="' + String(favicon).replace(/"/g, '&quot;') + '"';
+        html += ' data-fav-ts="' + Date.now() + '"';
+        html += ' onload="window._faviconLoadOk && window._faviconLoadOk(this)"';
+    }
     html += ' alt="' + (alt || '') + '" loading="lazy" referrerpolicy="no-referrer"';
     html += ' onerror="window._faviconLoadError && window._faviconLoadError(this)">';
+    if (ok) _favWatchdogRun();
     return html;
+};
+window._faviconLoadOk = function(img) {
+    try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
 };
 window._faviconLoadError = function(img) {
     try {
@@ -62,8 +115,99 @@ window._faviconLoadError = function(img) {
         }
     } catch (e) { /* 忽略属性操作异常 */ }
     try { img.onerror = null; } catch (e) { /* ignore */ }
+    try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
+    try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
     if (img.src) { try { img.src = 'app-icon.png'; } catch (e) {} }
 };
+// 已存在于 DOM 的 <img> 元素（SPP 主图标/迷你条图标）绑定同一套兜底逻辑
+window._faviconBindImg = function(img, favicon) {
+    if (!img) return;
+    var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
+    if (ok && _favIsFailed(favicon)) ok = false;
+    try {
+        img.onerror = null;
+        img.onload = null;
+        img.removeAttribute('data-fav-ts');
+        img.removeAttribute('data-fav-settled');
+        img.removeAttribute('data-http-src');
+        img.removeAttribute('data-http-tried');
+        img.removeAttribute('data-fav-start');
+    } catch (e) { /* ignore */ }
+    if (!ok) {
+        try { img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
+        return;
+    }
+    try {
+        img.setAttribute('data-fav-orig', favicon);
+        img.setAttribute('data-fav-ts', Date.now());
+        if (/^http:\/\//i.test(favicon)) img.setAttribute('data-http-src', favicon);
+        img.onload = function() { try { img.setAttribute('data-fav-settled', '1'); } catch (e) {} };
+        img.onerror = function() { window._faviconLoadError(img); };
+        img.src = safeFaviconUrl(favicon);
+    } catch (e) {
+        try { img.src = 'app-icon.png'; } catch (e2) { /* ignore */ }
+    }
+    _favWatchdogRun();
+};
+// 统一回退动作：落定标记 + 拉黑该源 + 换默认图标
+function _favFallback(img) {
+    try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
+    try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
+    try { img.onerror = null; } catch (e) { /* ignore */ }
+    try { img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
+}
+// 图片是否已进入（或接近）视口。
+// 可见的 lazy 图会被浏览器立即发起请求，因此可用可见性作为「请求是否已发起」的判据；
+// 视口外被 lazy 正常推迟的图不应计时，否则长列表滚动后图标会集体变成默认图。
+function _favInView(img) {
+    try {
+        var r = img.getBoundingClientRect();
+        if (!r.width && !r.height) return false;      // display:none 等未参与渲染
+        var vh = window.innerHeight || 0;
+        var vw = window.innerWidth || 0;
+        if (!vh && !vw) return true;                  // 视口不可测量时保守视为可见
+        var m = 200;                                  // 与 lazy 预加载边距保持一致
+        return r.bottom > -m && r.top < vh + m && r.right > -m && r.left < vw + m;
+    } catch (e) {
+        return true;
+    }
+}
+// 挂起看门狗：仅当页面上存在未 settle 的 favicon <img> 时运行，全部落定即自行停止。
+// 计时基准是「真正发起请求的时刻」而非元素创建时刻——否则 loading="lazy" 且位于
+// 视口外的图标（根本还没发请求）会被误判为挂起，长列表滚动后图标会集体变默认图。
+// 注意：不能用 currentSrc 判断"请求是否已发起"——它只在响应头到达后才有值，而挂起源
+// （Cloudflare 边缘不响应）永远不回响应头，currentSrc 恒为空，会导致挂起永不被判定。
+function _favWatchdogTick() {
+    var imgs = document.querySelectorAll('img[data-fav-ts]:not([data-fav-settled])');
+    if (!imgs.length) { clearInterval(_favWatchdog); _favWatchdog = 0; return; }
+    var now = Date.now();
+    for (var i = 0; i < imgs.length; i++) {
+        var img = imgs[i];
+        if (img.complete) {
+            if (img.naturalWidth > 0) {
+                try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
+            } else {
+                _favFallback(img);      // 已完成但无像素：失败而 error 未触发
+            }
+            continue;
+        }
+        // 请求已发起（currentSrc 有值，说明响应已到）或图片可见（浏览器会立刻请求）才计时；
+        // 视口外的 lazy 图请求尚未发起，不计时。
+        if (!img.currentSrc && !_favInView(img)) continue;
+        var start = parseInt(img.getAttribute('data-fav-start'), 10);
+        if (!start) {
+            try { img.setAttribute('data-fav-start', now); } catch (e) { /* ignore */ }
+            continue;
+        }
+        if (now - start < _FAV_HANG_TIMEOUT) continue;
+        _favFallback(img);              // 发起请求后超时未落定：判定为挂起
+    }
+}
+function _favWatchdogRun() {
+    if (_favWatchdog) return;
+    if (typeof setInterval !== 'function') return;
+    _favWatchdog = setInterval(_favWatchdogTick, 2000);
+}
 
 // 延迟等级（基于服务端下发的动态百分位阈值）
 function delayClass(ms) {
@@ -73,6 +217,39 @@ function delayClass(ms) {
     return 'delay-bad';
 }
 window.delayClass = delayClass;
+
+// 当前播放电台的权威引用（与推荐页走马灯 _peekIsPlaying 同源，避免两套判定不一致）
+function playingStationRef() {
+    const br = window.__BR;
+    if (br && br._currentPlayingStation) return br._currentPlayingStation;
+    if (window.currentStationIndex >= 0 && (window.stations || [])[window.currentStationIndex]) {
+        return window.stations[window.currentStationIndex];
+    }
+    return null;
+}
+window.playingStationRef = playingStationRef;
+
+// 卡片类（分类卡/推荐卡/搜索卡）播放态的唯一写入点。
+// state: 'playing'（已起播）| 'connecting'（点击后等待起播，乐观反馈）| 'paused'（当前台被暂停）| 'none'（全部清除）
+// 只改动 data-url 命中的卡片，不做"先全清再加回"的两段式操作。
+function setCardPlayState(station, state) {
+    state = state || 'none';
+    const url1 = station ? (station.url_resolved || station.url || '') : '';
+    const url2 = station ? (station.url || '') : '';
+    const cards = document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item');
+    for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const cardUrl = card.getAttribute('data-url') || '';
+        const hit = !!(cardUrl && ((url1 && cardUrl === url1) || (url2 && cardUrl === url2)));
+        const playing = hit && state === 'playing';
+        const connecting = hit && state === 'connecting';
+        const paused = hit && state === 'paused';
+        if (card.classList.contains('playing') !== playing) card.classList.toggle('playing', playing);
+        if (card.classList.contains('connecting') !== connecting) card.classList.toggle('connecting', connecting);
+        if (card.classList.contains('paused') !== paused) card.classList.toggle('paused', paused);
+    }
+}
+window.setCardPlayState = setCardPlayState;
 
 function updateStationHighlight() {
     const playIcon = document.getElementById('playIcon');
@@ -88,10 +265,6 @@ function updateStationHighlight() {
     document.querySelectorAll('.favorite-item').forEach(el => {
         el.classList.remove('playing');
     });
-    document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item').forEach(el => {
-        el.classList.remove('playing');
-    });
-
     document.querySelectorAll('.station-item').forEach(el => {
         if (el.getAttribute('data-tested') === 'true') {
             el.classList.add('connected');
@@ -99,6 +272,11 @@ function updateStationHighlight() {
             el.classList.remove('connected');
         }
     });
+
+    // 卡片类播放态统一交给 setCardPlayState（含走马灯卡片）。
+    // 这里原本"全清 .recommend-card 后只加回 station-item-*"会把推荐页跑马灯卡片的 .playing 抹掉，
+    // 且推荐页并没有 station-item-rec-* 节点，等于清掉后再也加不回来。
+    setCardPlayState(isReallyPlaying ? playingStationRef() : null, isReallyPlaying ? 'playing' : 'none');
 
     // 主列表高亮：station-item-{index}
     if (window.currentStationIndex >= 0 && isReallyPlaying) {
@@ -215,15 +393,7 @@ function markStationConnected(station) {
     }
 
     // 更新所有卡片类型（category-card / recommend-card / station-card / search-result-item）的 playing 状态
-    var playingUrl = station ? (station.url_resolved || station.url || '') : '';
-    document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item').forEach(function(card) {
-        var cardUrl = card.getAttribute('data-url') || '';
-        if (cardUrl && playingUrl && (cardUrl === playingUrl || cardUrl === station.url || cardUrl === station.url_resolved)) {
-            card.classList.add('playing');
-        } else {
-            card.classList.remove('playing');
-        }
-    });
+    setCardPlayState(station, 'playing');
 
     // D1：播放成功后不再自动展开浮动页，改为显示底部迷你滚动条
     // 用户点击 sppMini 可重新展开浮动播放详情页

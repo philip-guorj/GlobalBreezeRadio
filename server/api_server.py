@@ -1021,6 +1021,24 @@ class FavoriteSyncRequest(BaseModel):
     force: bool = False
 
 
+# ========== 收听时长上限（防脏数据兜底）==========
+# 单条收听记录时长上限：2 小时。客户端已改为按「真实播放时长」上报，正常单次
+# 会话不会超过该值；超出的视为异常（历史遗留的挂钟口径虚高、或被篡改的请求），
+# 服务端在此截断而不是拒收，避免污染 user_history / listening_anon_log 与用户累计时长。
+MAX_LISTEN_DURATION_SEC = 2 * 3600
+
+
+def _clamp_duration(value) -> int:
+    """把上报时长夹到 [0, MAX_LISTEN_DURATION_SEC]，非法值按 0 处理"""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return 0
+    if v < 0:
+        return 0
+    return min(v, MAX_LISTEN_DURATION_SEC)
+
+
 class HistoryRecord(BaseModel):
     station_id: str
     duration: int = 0
@@ -1296,6 +1314,8 @@ def record_history(req: HistoryRecord, request: Request):
     """记录收听历史：按 session_id/device_id/ip 三层降级合并，取最大时长"""
     uid = get_user_id(request)
     ip = _extract_client_ip(request)
+    # 兜底截断异常时长（见 MAX_LISTEN_DURATION_SEC 说明）
+    req.duration = _clamp_duration(req.duration)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1402,6 +1422,8 @@ def _extract_client_ip(request: Request) -> str:
 def log_anonymous_listen(req: ListenRecord, request: Request):
     """记录匿名用户的收听记录：按6分钟窗口合并，取最大时长"""
     ip = _extract_client_ip(request)
+    # 兜底截断异常时长（见 MAX_LISTEN_DURATION_SEC 说明）
+    req.duration = _clamp_duration(req.duration)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -2186,6 +2208,19 @@ _CAT_PATTERNS = [
 ]
 _CAT_MAP = {c[0]: c[1] for c in _CAT_PATTERNS}
 
+# ===== 音质类目（2026-09-19 新增）=====
+# 与 _CAT_MAP 的「标签模糊匹配」不同，这类类目按音质字段筛选：分类页音乐组的
+# 「高清无损」磁贴传的就是 category=lossless。口径严格镜像
+# server/station_quality.py 的 quality_tier() == 'lossless'：
+#   ① 排除视频流 codec（H.264/MP4/FLV/WEBM…，同 _VIDEO_HINTS），避免视频台被当音频标音质；
+#   ② 非视频流中 bitrate >= 320 或 codec ∈ {FLAC, WAV, ALAC} → lossless。
+# 注意 codec 为 NULL 时 !~* 返回 NULL，故必须 COALESCE 兜底。
+_QUALITY_CATS = {"lossless"}
+_LOSSLESS_COND = (
+    "(COALESCE(codec, '') !~* 'H\\.?264|H264|AVC|FLV|WEBM|VP9|AV1|MP4|WMA|3GP')"
+    " AND (bitrate >= 320 OR UPPER(COALESCE(codec, '')) ~ 'FLAC|ALAC|WAV')"
+)
+
 # ===== 场景分类（2026-09-06 新增，词边界匹配）=====
 # _SCENE_WB_CATS：场景类目，include 用 PG 词边界正则 ~* '\m词\M' 匹配标签整词，
 # 解决子串 ILIKE 的泛词误命中：rain→ukraine/bahrain、waves→airwaves、night→nightcore/midnight、
@@ -2290,7 +2325,7 @@ for _cc, _cont in _COUNTRY_CONTINENT.items():
 def explore_stations(
     country: Optional[str] = Query(None, description="地区"),
     state: Optional[str] = Query(None, description="州/省"),
-    category: Optional[str] = Query(None, description="分类: news/music/other/unknown"),
+    category: Optional[str] = Query(None, description="分类: news/talk/music_all/流派(rock/jazz/...)/lossless(高清无损，按音质档筛选)"),
     language: Optional[str] = Query(None, description="语种: chinese/english/japanese/korean/french/german/spanish/portuguese/italian/russian/arabic"),
     continent: Optional[str] = Query(None, description="大洲: asia/europe/africa/north_america/south_america/oceania"),
     keyword: Optional[str] = Query(None, description="关键词"),
@@ -2349,7 +2384,11 @@ def explore_stations(
             k = f"%{language}%"
             params.extend([k, k])
 
-    if category:
+    if category in _QUALITY_CATS:
+        # 音质类目：走音质条件，不走标签匹配（category=lossless 在 _CAT_MAP 中无条目，
+        # 若落到下方分支会被当成标签 ILIKE '%lossless%'，几乎查不到电台）
+        conditions.append(_LOSSLESS_COND)
+    elif category:
         patterns = _CAT_MAP.get(category)
         if patterns:
             or_clauses = []
@@ -3868,6 +3907,17 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     if request and request.headers.get("range"):
         upstream_headers["Range"] = request.headers["range"]
 
+    # 【修复 code782】通知栏/迷你条图标也走本代理（客户端 Accept 为 image/*）。
+    # 部分 favicon 源站按 Referer/Sec-Fetch 头做防盗链，只带 UA 会被 403
+    # （实测 cdn.onlineradiobox.com）；仅对图片请求补头，不影响音频流兼容性。
+    _client_accept = (request.headers.get("accept") or "") if request else ""
+    if "image/" in _client_accept.lower():
+        upstream_headers["Accept"] = _client_accept
+        upstream_headers["Referer"] = f"{parsed.scheme}://{parsed.netloc}/"
+        upstream_headers["Sec-Fetch-Dest"] = "image"
+        upstream_headers["Sec-Fetch-Mode"] = "no-cors"
+        upstream_headers["Sec-Fetch-Site"] = "cross-site"
+
     # 3. 先做上游请求并校验状态（不在 generator 内部 raise HTTPException）
     response_headers = {
         "Cache-Control": "no-cache",
@@ -5114,6 +5164,11 @@ if __name__ == "__main__":
     uvicorn.run("api_server:app", host="0.0.0.0", port=8100, reload=False,
                 workers=1,  # 单 worker：进程内 TTL 缓存 100% 命中（双 worker 轮询会拆散命中），
                 # 且省 ~80MB 内存；sync 端点走线程池不阻塞事件循环，并发能力不受影响
-                limit_max_requests=20000,  # 每 20000 请求后自动重启，防止内存碎片累积
+                # 【修复 2026-09-19】此处原为 limit_max_requests=20000（每 2 万请求自我重启）。
+                # 该机制在有 /proxy/audio 流式长连接时是致命的：uvicorn 进入优雅关闭后
+                # 永远等不到全部连接关闭，进程卡死在 "Waiting for connections to close"，
+                # 端口 8100 不再监听但进程不退出 → systemd 认定 active 不重启 → 全站 502。
+                # 内存管控改由 systemd 的 MemoryMax=1536M 兜底。
+                timeout_graceful_shutdown=10,  # 优雅关闭最多等 10s，超时强制退出（防僵死）
                 timeout_keep_alive=300,  # HTTP 连接保持 5 分钟
                 limit_concurrency=300)  # 最大并发连接数

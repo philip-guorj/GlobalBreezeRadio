@@ -34,14 +34,141 @@
     }
 
 
+    // ==================== 真实播放时长（媒体时钟采样）====================
+    // 背景：原实现上报 Date.now() - _currentListenStartTime 的「挂钟时长」，
+    // 暂停/缓冲/流已断/页面挂后台忘关 时挂钟照走，曾产生 6 小时乃至 24 小时的虚高记录。
+    // 现改为由 audio 的 timeupdate（媒体时钟）驱动累加：只有音频真正在推进时才计时。
+    // timeupdate 在熄屏/后台同样触发（与「定时关闭」倒计时用的是同一机制）。
+    var MAX_LISTEN_SESSION_SEC = 2 * 3600;        // 单会话上报时长硬上限（2 小时），最后一道保险
+    var LONG_LISTEN_GUARD_MS = 1 * 3600 * 1000;   // 「还在收听吗」确认阈值，默认 1 小时，0=关闭
+    var LONG_LISTEN_GUARD_WAIT_MS = 180 * 1000;   // 弹窗无响应自动停止的等待时间
+
+    // 允许用 localStorage 覆盖阈值（单位：小时），便于按需调整
+    try {
+        var _guardH = parseFloat(localStorage.getItem('br_long_listen_guard_h') || '');
+        if (!isNaN(_guardH) && _guardH >= 0) LONG_LISTEN_GUARD_MS = _guardH * 3600 * 1000;
+    } catch (e) {}
+
+    var _guardNotifiedTier = 0;  // 已确认过的阈值档位（ms），避免同一档反复弹窗
+    var _guardTimer = null;      // 弹窗倒计时
+    var _guardOverlay = null;    // 弹窗 DOM
+
+    // timeupdate 采样：累加 currentTime 增量。暂停/缓冲时 currentTime 不推进 → 不计时。
+    function onListenTimeUpdate() {
+        if (!BR._currentListenStation) return;
+        var audio = document.getElementById('audioPlayer');
+        if (!audio || audio.paused || audio.ended) return;
+        var ct = audio.currentTime;
+        if (typeof ct !== 'number' || !isFinite(ct)) return;
+        var prev = BR._listenLastMediaTime;
+        if (typeof prev === 'number' && isFinite(prev)) {
+            var d = ct - prev;
+            // d<=0：换流/重载把 currentTime 归零，只重设基线不计时
+            // d>10 ：跳变（seek/分片跳转），不计入，防止虚增
+            if (d > 0 && d <= 10) {
+                BR._listenPlayedMs = (BR._listenPlayedMs || 0) + d * 1000;
+            }
+        }
+        BR._listenLastMediaTime = ct;
+        checkLongListenGuard();
+    }
+
+    function bindListenSampler() {
+        if (BR._listenSamplerBound) return;
+        var audio = document.getElementById('audioPlayer');
+        if (!audio) return;
+        audio.addEventListener('timeupdate', onListenTimeUpdate);
+        BR._listenSamplerBound = true;
+    }
+
+    // 上报用的「真实播放秒数」
+    function listenPlayedSec() {
+        var ms = BR._listenPlayedMs || 0;
+        // 兜底：极个别流不触发 timeupdate，此时退回挂钟，但仍受单会话硬上限约束，
+        // 保证不会再出现数小时乃至一天的虚高时长
+        if (ms <= 0 && BR._currentListenStartTime > 0) {
+            ms = Date.now() - BR._currentListenStartTime;
+        }
+        return Math.max(0, Math.min(Math.round(ms / 1000), MAX_LISTEN_SESSION_SEC));
+    }
+
+    // ==================== 长时间收听二次确认（防「忘关」空耗）====================
+    // 真实播放累计达到阈值（默认 1h）时问一次「还在收听吗」，
+    // 在等待时间内无任何响应则自动停止播放，避免用户离开后长时间空耗流量/电量/代理带宽。
+    function checkLongListenGuard() {
+        if (!LONG_LISTEN_GUARD_MS || _guardOverlay) return;
+        if (!BR._currentListenStation) return;
+        var playedMs = BR._listenPlayedMs || 0;
+        var tier = Math.floor(playedMs / LONG_LISTEN_GUARD_MS) * LONG_LISTEN_GUARD_MS;
+        if (tier <= 0 || tier <= _guardNotifiedTier) return;
+        showLongListenGuard(tier);
+    }
+
+    function dismissLongListenGuard() {
+        if (_guardTimer) { clearInterval(_guardTimer); _guardTimer = null; }
+        if (_guardOverlay) { try { _guardOverlay.remove(); } catch (e) {} _guardOverlay = null; }
+    }
+    window.brDismissLongListenGuard = dismissLongListenGuard;
+
+    function showLongListenGuard(tier) {
+        _guardNotifiedTier = tier;
+        var t = window.t || function(k) { return k; };
+        var deadline = Date.now() + LONG_LISTEN_GUARD_WAIT_MS;
+
+        var overlay = document.createElement('div');
+        overlay.className = 'cache-picker-overlay';
+        overlay.innerHTML = '\
+            <div class="cache-picker br-long-listen">\
+                <h3>' + (t('longListenTitle') || '还在收听吗？') + '</h3>\
+                <p class="br-long-listen-desc">' + (t('longListenDesc') || '检测到已连续播放较长时间。若您已离开，将自动停止播放以节省流量与电量。') + '</p>\
+                <p class="br-long-listen-count" id="brLongListenCount"></p>\
+                <button class="cache-confirm-btn" id="brLongListenKeep">' + (t('longListenKeep') || '继续收听') + '</button>\
+                <button class="cache-cancel-btn" id="brLongListenStop">' + (t('longListenStop') || '停止播放') + '</button>\
+            </div>';
+        document.body.appendChild(overlay);
+        _guardOverlay = overlay;
+
+        var countEl = overlay.querySelector('#brLongListenCount');
+        function tick() {
+            var left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            if (countEl) {
+                var mmss = Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2);
+                countEl.textContent = (t('longListenCountdown') || '无响应将在 mm:ss 后自动停止').replace('mm:ss', mmss);
+            }
+            if (left <= 0) {
+                dismissLongListenGuard();
+                if (typeof window.showToast === 'function') {
+                    window.showToast(t('longListenStopped') || '长时间无响应，已自动停止播放', 'info', 4000);
+                }
+                if (typeof window.stopPlayback === 'function') window.stopPlayback();
+            }
+        }
+        tick();
+        _guardTimer = setInterval(tick, 1000);
+
+        overlay.querySelector('#brLongListenKeep').onclick = function() {
+            dismissLongListenGuard();
+            // 用户确认续听：把阈值档位对齐到当前播放量，下次需再播满一个周期才提示
+            _guardNotifiedTier = Math.floor((BR._listenPlayedMs || 0) / LONG_LISTEN_GUARD_MS) * LONG_LISTEN_GUARD_MS;
+        };
+        overlay.querySelector('#brLongListenStop').onclick = function() {
+            dismissLongListenGuard();
+            if (typeof window.stopPlayback === 'function') window.stopPlayback();
+        };
+        overlay.onclick = function(e) { if (e.target === overlay) dismissLongListenGuard(); };
+    }
+
     // ==================== 自动上报收听时长 ====================
     function autoReportDuration() {
         if (!BR._currentListenStation || !BR._currentListenStartTime) return;
+        // ExoPlayer（APK 原生播放）由原生层按真实播放时长上报，JS 侧不再重复上报。
+        // 否则两边同时写库，服务端按 6 分钟窗口取 max() 会留下数值更大的挂钟口径值。
+        if (BR.isUsingExoPlayer) return;
         if (!window.recordListeningHistory) return;
-        var elapsed = Math.round((Date.now() - BR._currentListenStartTime) / 1000);
+        var elapsed = listenPlayedSec();
         if (elapsed >= 30) {
-            window.recordListeningHistory(BR._currentListenStation.id, elapsed, 'auto', BR._currentSessionId, BR._currentListenStation.name);
-            console.log('📡 自动上报收听时长: ' + Math.round(elapsed / 60) + ' 分钟（累计）');
+            window.recordListeningHistory(BR._currentListenStation.id, elapsed, 'auto', BR._currentSessionId, BR._currentListenStation.name, BR._currentListenStation);
+            console.log('📡 自动上报收听时长: ' + Math.round(elapsed / 60) + ' 分钟（真实播放累计）');
         }
     }
 
@@ -140,12 +267,16 @@
                 && typeof window.RadioPlayer.consumeNativeReported === 'function'
                 && window.RadioPlayer.consumeNativeReported();
             if (!nativeDone) {
-                var duration = Math.round((Date.now() - BR._currentListenStartTime) / 1000);
+                var duration = listenPlayedSec();
                 if (duration >= 30 && window.recordListeningHistory) {
-                    window.recordListeningHistory(BR._currentListenStation.id, duration, 'play', BR._currentSessionId, BR._currentListenStation.name);
+                    window.recordListeningHistory(BR._currentListenStation.id, duration, 'play', BR._currentSessionId, BR._currentListenStation.name, BR._currentListenStation);
                 }
             }
         }
+        dismissLongListenGuard();
+        BR._listenPlayedMs = 0;
+        BR._listenLastMediaTime = null;
+        _guardNotifiedTier = 0;
         BR._currentListenStation = null;
         BR._currentListenStartTime = 0;
         BR._currentSessionId = null;
@@ -158,9 +289,23 @@
         if (!station) return;
         var sid = station.id || station.station_uuid || station.name || '';
         if (!sid) return;
-        BR._currentListenStation = { id: sid, name: station.name || '' };
+        // 一并保留 url/图标/国家：匿名收听历史写进本地，
+        // 供「猜你喜欢」在 window.stations 反查不到该电台时直接复用
+        BR._currentListenStation = {
+            id: sid,
+            name: station.name || '',
+            url: station.url_resolved || station.url || '',
+            favicon: station.favicon || '',
+            countrycode: station.countrycode || ''
+        };
         BR._currentListenStartTime = Date.now();
         BR._currentSessionId = Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+        // 真实播放计时归零（会话级），并确保媒体时钟采样已绑定
+        BR._listenPlayedMs = 0;
+        BR._listenLastMediaTime = null;
+        _guardNotifiedTier = 0;
+        dismissLongListenGuard();
+        bindListenSampler();
         startAutoReport();
         autoReportDelay();
         startAutoDelayCheck();
@@ -332,6 +477,11 @@
                 window.stopVisualization();
 
                 window.updateStationHighlight();
+                // 暂停后给当前卡片一个"已暂停"标记（updateStationHighlight 只负责清掉 playing，
+                // 不区分"暂停"和"切到别的台"，这里补上台内暂停的视觉）
+                if (typeof window.setCardPlayState === 'function') {
+                    window.setCardPlayState(station, 'paused');
+                }
                 return;
             } else {
                 // 当前已暂停 → 恢复播放（或续播模式强制恢复）
@@ -481,38 +631,66 @@
                 // 并缓存 dataURL，切回同一电台时秒显。native 直连（setStationIcon）仍保留兜底。
                 window._iconGen = (window._iconGen || 0) + 1;
                 var curGen = window._iconGen;
-                if (window.RadioPlayer.setStationIconBitmap) {
-                    window._stationIconCache = window._stationIconCache || {};
-                    if (iconUrl && window._stationIconCache[iconUrl]) {
-                        // 命中缓存：直接设置（同样校验 gen，防止旧请求覆盖新电台）
-                        if (curGen === window._iconGen) {
-                            try { window.RadioPlayer.setStationIconBitmap(window._stationIconCache[iconUrl]); } catch(e) {}
+                window._stationIconCache = window._stationIconCache || {};
+                // 修复 code782：下发 base64 图标统一走 _pushIcon。
+                // 新 APK 支持 setStationIconBitmapFor(url, data)：原生会校验该 URL 是否仍是
+                // "当前请求的图标"，快速连续切台时上一电台迟到的 dataURL 不会覆盖新电台图标；
+                // 旧 APK 没有该方法时回退 setStationIconBitmap(data)，行为与原来一致。
+                var _pushIcon = function(url, dataUrl) {
+                    try {
+                        if (window.RadioPlayer.setStationIconBitmapFor) {
+                            window.RadioPlayer.setStationIconBitmapFor(url || '', dataUrl);
+                        } else if (window.RadioPlayer.setStationIconBitmap) {
+                            window.RadioPlayer.setStationIconBitmap(dataUrl);
                         }
+                    } catch(e) {}
+                };
+                if (window.RadioPlayer.setStationIconBitmapFor || window.RadioPlayer.setStationIconBitmap) {
+                    if (iconUrl && window._stationIconCache[iconUrl]) {
+                        // 命中缓存：直接下发（同步执行，不存在代际错位；native 侧仍会校验归属）
+                        _pushIcon(iconUrl, window._stationIconCache[iconUrl]);
                     } else {
                         (function(url, gen) {
                             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理
                             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
                                 || 'https://breezeradio.com.cn/proxy/audio?url=';
-                            var src = url
-                                ? (proxyBase + encodeURIComponent(url))
-                                : 'app-icon.png';
+                            // 【修复 code782】腾讯云出口对海外 favicon 主机大面积失败：实测
+                            // wordpress/wikimedia/onlineradiobox 返回 403（源站按出口 IP 拦截），
+                            // countryradio.cz 明文 http 源 504 超时；而 Render 美国出口对这些源
+                            // 全部 200 可出图。故取图失败后换出口重试一次（这是这 4 个电台通知栏
+                            // 图标一直出不来、只能停在兜底图标上的直接原因）。
+                            var altBase = (window.RadioConfig && window.RadioConfig.renderProxyUrl)
+                                || 'https://radio-proxy-oozf.onrender.com/proxy/audio?url=';
+                            var settled = false, triedAlt = false;
                             var __img = new Image();
                             __img.crossOrigin = 'Anonymous';
                             __img.onload = function() {
-                                if (gen !== window._iconGen) return;
+                                settled = true;
+                                var dataUrl = null;
                                 try {
                                     var __c = document.createElement('canvas');
                                     __c.width = 128; __c.height = 128;
                                     var __ctx = __c.getContext('2d');
                                     __ctx.drawImage(__img, 0, 0, 128, 128);
-                                    var dataUrl = __c.toDataURL('image/png');
-                                    if (url) window._stationIconCache[url] = dataUrl;
-                                    window.RadioPlayer.setStationIconBitmap(dataUrl);
+                                    dataUrl = __c.toDataURL('image/png');
                                     __c = null;
-                                } catch(e) { /* 个别站(如 svg favicon)仍失败时由 native 直连兜底 */ }
+                                } catch(e) { /* 个别站(如 svg favicon)仍失败时由 native 直连/代理兜底 */ }
+                                // 缓存写入与代际无关：dataURL 只取决于 url，即使已切台也可复用
+                                if (dataUrl && url) window._stationIconCache[url] = dataUrl;
+                                // 已切台则不再下发（native 侧也有归属校验，双保险）
+                                if (dataUrl && gen === window._iconGen) _pushIcon(url, dataUrl);
                             };
-                            __img.onerror = function() {};
-                            __img.src = src;
+                            __img.onerror = function() {
+                                if (settled) return;   // 换 src 触发的 abort 事件，忽略
+                                // 主出口(腾讯云)失败 → 换 Render 美国出口重试一次
+                                if (url && !triedAlt && altBase && altBase !== proxyBase) {
+                                    triedAlt = true;
+                                    __img.src = altBase + encodeURIComponent(url);
+                                    return;
+                                }
+                                /* 两个出口都失败时由 native 直连 + 代理重试兜底 */
+                            };
+                            __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
                         })(iconUrl, curGen);
                     }
                 }
@@ -663,6 +841,8 @@
         if (audio._stallMonitor) clearInterval(audio._stallMonitor);
         let lastTime = audio.currentTime;
         let stallCount = 0;
+        let stallReloads = 0;        // 连续重连次数（重连后仍无进展才累加，一旦恢复推进即清零）
+        const STALL_MAX_RELOADS = 8; // 连续重连上限，超过即判定流已失效并停止，避免无限空转
         const _isProxied = actualUrl && actualUrl.includes('breezeradio.com.cn/proxy');
         const _stallThreshold = _isProxied ? 6 : 3;  // 代理流 30s，直连流 15s
         audio._stallMonitor = setInterval(() => {
@@ -676,8 +856,20 @@
             if (Math.abs(ct - lastTime) < 0.1) {
                 stallCount++;
                 if (stallCount >= _stallThreshold) {  // 代理流 30s / 直连流 15s 没变化
-                    console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载');
                     stallCount = 0;
+                    stallReloads++;
+                    if (stallReloads > STALL_MAX_RELOADS) {
+                        // 连续多次重连均无任何进展 → 流已失效（并非用户暂停）：
+                        // 停止无限重连，避免用户离开后长时间空耗流量、电量与代理带宽
+                        console.warn('[stall] 连续 ' + STALL_MAX_RELOADS + ' 次重连均无进展，判定流已失效，停止重连');
+                        if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+                        if (typeof window.showToast === 'function') {
+                            window.showToast((window.t && window.t('streamLostStopped')) || '该电台信号已中断，已停止重连', 'info', 4000);
+                        }
+                        if (typeof window.stopPlayback === 'function') window.stopPlayback();
+                        return;
+                    }
+                    console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载（第 ' + stallReloads + ' 次）');
                     const curUrl = (window.stations[window.currentStationIndex] && window.getAudioUrl(window.stations[window.currentStationIndex])) || audio.src;
                     if (curUrl && !curUrl.startsWith('exoplayer://')) {
                         if (typeof Hls !== 'undefined' && Hls.isSupported() && audio._hls) {
@@ -707,6 +899,7 @@
                 }
             } else {
                 stallCount = 0;
+                stallReloads = 0;  // 音频恢复推进，视为有效播放，重连计数清零
             }
             lastTime = ct;
         }, 5000);

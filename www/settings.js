@@ -1481,8 +1481,9 @@
                     durationStr = duration + 's';
                 }
 
+                // 走统一 favicon 渲染：CF 挑战/挂起源自动回退 app-icon.png（原实现仅 display:none 会留空白）
                 var favicon = s.favicon
-                    ? '<img src="' + s.favicon + '" referrerpolicy="no-referrer" style="width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.style.display=\'none\'">'
+                    ? window._faviconImgTag(s.favicon, '', '', 'width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;')
                     : '📻';
 
                 var barPct = Math.round((duration / maxDuration) * 100);

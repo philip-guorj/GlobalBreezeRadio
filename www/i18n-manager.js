@@ -171,6 +171,7 @@ const translations = {
         mineHelpTitle: '📖 使用帮助',
 
         showMore: '显示更多',
+        peekMore: '更多',
         helpGuideTitle: '使用指南',
         helpGuideSubtitle: '全球电台聚合收听工具，完全免费无广告',
         helpSec1: '一、基础操作',
@@ -505,6 +506,13 @@ const translations = {
         timerStarted: '已设置 {0} 分钟后自动停止播放',
         timerComplete: 'mm:ss后停止',
         timerTriggered: '定时关闭已触发，播放已停止',
+        longListenTitle: '还在收听吗？',
+        longListenDesc: '检测到已连续播放较长时间。若您已离开，将自动停止播放以节省流量与电量。',
+        longListenKeep: '继续收听',
+        longListenStop: '停止播放',
+        longListenCountdown: '无响应将在 mm:ss 后自动停止',
+        longListenStopped: '长时间无响应，已自动停止播放',
+        streamLostStopped: '该电台信号已中断，已停止重连',
         settingsTimer: '定时',
         settingsTimerDesc: '定时后自动停止播放',
         // === View Toggle ===
@@ -536,7 +544,6 @@ const translations = {
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: '信息',
         sppNow: '正在播放',
-        sppCaptionsLabel: '实时字幕',
         sppDesc: '简介',
         sppSimilar: '相似电台推荐',
         sppPlay: '播放',
@@ -674,6 +681,7 @@ const translations = {
         genreBlues: '蓝调',
         genreOldies: '怀旧',
         genreInstrumental: '器乐',
+        genreLossless: '高清无损',
         genreDrama: '戏韵',
         genreRelax: '放松',
         genreSleep: '助眠',
@@ -731,27 +739,6 @@ const translations = {
         mineSync: '☁️ 同步收藏',
         mineHistory: '📋 收听历史',
         mineTimer: '⏱ 定时关闭',
-        // === Live Captions (实时字幕) ===
-        mineCaptionsTitle: '💬 实时字幕',
-        mineCaptionsDesc: '电台语音实时转文字，播放时自动显示',
-        captionsWebOnly: '仅限网页端',
-        captionsAppUnavailable: '安卓 App 暂不支持实时字幕，请使用手机/电脑浏览器打开',
-        captionsOffHint: '开启后，播放电台时将实时显示 AI 字幕（需联网下载识别模型）',
-        captionsModelDownloading: '下载识别模型中 {0}%',
-        captionsModelPreparing: '准备识别模型中…',
-        captionsModelReady: '识别模型已就绪',
-        captionsListening: '聆听中…',
-        captionsStatusRunning: '实时识别中',
-        captionsWaitingPlay: '播放电台后自动开始识别',
-        captionsEnableFailed: '实时字幕开启失败：{0}',
-        captionsUnsupported: '当前浏览器不支持实时字幕',
-        captionsOn: '实时字幕已开启',
-        captionsOff: '实时字幕已关闭',
-        captionsAutoDownloaded: '实时字幕模型下载完成',
-        captionsAutoFailed: '实时字幕模型下载失败，请检查网络后重试',
-        captionsError: '字幕服务出错：{0}',
-        captionsClearModel: '清除识别模型缓存',
-        captionsClearOk: '识别模型缓存已清除',
         mineTheme: '🎨 配色方案',
         mineUpdate: '🔄 版本更新',
         mineDownload: '📲 下载安卓App',
@@ -1063,6 +1050,7 @@ const translations = {
         mineHelpTitle: '📖 Help Guide',
 
         showMore: 'Show More',
+        peekMore: 'More',
         helpGuideTitle: 'Help Guide',
         helpGuideSubtitle: 'Global radio aggregation tool, completely free & ad-free',
         helpSec1: '1. Getting Started',
@@ -1392,6 +1380,13 @@ const translations = {
         timerStarted: 'Auto stop after {0} minutes',
         timerComplete: 'mm:ss to stop',
         timerTriggered: 'Sleep timer ended, playback stopped',
+        longListenTitle: 'Still listening?',
+        longListenDesc: 'Playback has been running for a long time. If you have left, it will stop automatically to save data and battery.',
+        longListenKeep: 'Keep listening',
+        longListenStop: 'Stop playback',
+        longListenCountdown: 'Auto stop in mm:ss if no response',
+        longListenStopped: 'No response for a long time, playback stopped',
+        streamLostStopped: 'Signal lost, stopped reconnecting',
         settingsTimer: 'Timer',
         settingsTimerDesc: 'Auto stop playback on timer',
         // === View Toggle ===
@@ -1428,7 +1423,6 @@ const translations = {
         // === Station Player Page (浮动播放详情页) ===
         sppInfo: 'Info',
         sppNow: 'Now Playing',
-        sppCaptionsLabel: 'Live Captions',
         sppDesc: 'Description',
         sppSimilar: 'Similar Stations',
         sppPlay: 'Play',
@@ -1560,6 +1554,7 @@ const translations = {
         genreBlues: 'Blues',
         genreOldies: 'Oldies',
         genreInstrumental: 'Instrumental',
+        genreLossless: 'Hi-Res',
         genreDrama: 'Drama & Talk',
         genreRelax: 'Relax',
         genreSleep: 'Sleep',
@@ -1617,21 +1612,7 @@ const translations = {
         mineSync: '☁️ Sync Favorites',
         mineHistory: '📋 Listening History',
         mineTimer: '⏱ Sleep Timer',
-        // === Live Captions (实时字幕) ===
-        mineCaptionsTitle: '💬 Live Captions',
-        mineCaptionsDesc: 'Real-time speech-to-text while playing',
-        captionsWebOnly: 'Web only',
-        captionsAppUnavailable: 'Live captions are not available in the Android app. Please use a web browser.',
-        captionsOffHint: 'When enabled, AI captions appear in real time while listening (model download required)',
-        captionsModelDownloading: 'Downloading model {0}%',
-        captionsModelPreparing: 'Preparing model…',
-        captionsModelReady: 'Model ready',
-        captionsListening: 'Listening…',
-        captionsStatusRunning: 'Captions on',
-        captionsWaitingPlay: 'Captions start when playback begins',
-        captionsEnableFailed: 'Failed to enable captions: {0}',
-        captionsUnsupported: 'Captions are not supported in this browser',
-        captionsOn: 'Live captions enabled',
+        mineTheme: '🎨 Theme',
         captionsOff: 'Live captions disabled',
         captionsAutoDownloaded: 'Caption model downloaded',
         captionsAutoFailed: 'Failed to download caption model. Please check your network and retry later.',
@@ -1943,8 +1924,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineHistory || '📋 收听历史';
     el = document.getElementById('mineTimerTitle');
     if (el) el.textContent = t.mineTimer || '⏱ 定时关闭';
-    el = document.getElementById('mineCaptionsTitle');
-    if (el) el.textContent = t.mineCaptionsTitle || '💬 实时字幕';
     el = document.getElementById('mineUpdateTitle');
     if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
     // 网页访客（无 Capacitor 原生容器）：「版本更新」卡语义 = 下载安卓 App，
@@ -1977,8 +1956,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppDesc;
     el = document.getElementById('sppNowLabel');
     if (el) el.textContent = t.sppNow || '正在播放';
-    el = document.getElementById('sppCaptionsLabel');
-    if (el) el.textContent = t.sppCaptionsLabel || '实时字幕';
     el = document.getElementById('sppRecLabel');
     if (el) el.textContent = t.sppSimilar;
     el = document.getElementById('sppFavLabel');
@@ -1995,8 +1972,6 @@ function applyTranslations(lang) {
     if (typeof window._refreshSppLabels === 'function') window._refreshSppLabels();
     // 浮动页简介随语言重新拉取对应语种
     if (typeof window._refreshSppDesc === 'function') window._refreshSppDesc();
-    // 实时字幕模块刷新文案
-    if (window.captions && typeof window.captions.refreshTexts === 'function') window.captions.refreshTexts();
 
     // HTML lang 属性
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';

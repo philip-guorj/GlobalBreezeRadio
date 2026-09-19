@@ -11,11 +11,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.Rect;
-import android.graphics.RectF;
 import android.app.DownloadManager;
 import android.net.Uri;
 import android.os.Build;
@@ -67,7 +62,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 独立于 Activity 生命周期运行，提供：
  * - ExoPlayer 后台持续播放
  * - MediaSession 锁屏控制 + 蓝牙/耳机按键
- * - 前台通知（旋转图标 + 电台名 + 播放/暂停/停止/退出）
+ * - 前台通知（电台图标 + 电台名 + 播放/暂停/停止/退出）
  */
 public class RadioService extends Service {
     private static final String TAG = "RadioService";
@@ -196,21 +191,30 @@ public class RadioService extends Service {
     // 本次播放代数是否曾进入 READY（区分起播缓冲 vs 播放中重缓冲，取不同阈值）
     private volatile boolean playbackEverReady = false;
 
-    // 图标旋转
-    private Handler iconRotationHandler;
-    private Runnable iconRotationRunnable;
-    private int rotationAngle = 0;
-    private Bitmap currentRotatedIcon = null;
     // App 兜底图标缓存（预缩放至 128x128）：旧实现每帧 decodeResource + 每帧新建缩放副本，
-    // 持续旋转下会持续分配/丢弃位图（GC 抖动），故改为一次解码长期复用。
+    // 会持续分配/丢弃位图（GC 抖动），故改为一次解码长期复用。
     private Bitmap appFallbackIcon = null;
 
-    // 图标加载使用单线程池，避免重复 new Thread 导致线程爆炸
-    private final ExecutorService iconLoadExecutor = Executors.newSingleThreadExecutor(r -> {
+    // 图标加载线程池（2 线程），避免重复 new Thread 导致线程爆炸。
+    // 【修复 code782】原为单线程池：快速连续切台时前几个电台的图标下载会把队列堵住，
+    // 最后切到的电台要等前面全部跑完（各自最长 5s）才轮到自己 → 通知栏图标迟迟不更新。
+    // 现在过期任务在 run() 开头即退出，且留 2 个线程让最新请求不必空等前一个下载超时。
+    private final ExecutorService iconLoadExecutor = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "icon-loader");
         t.setDaemon(true);
         return t;
     });
+
+    // 【修复 code782】通知栏图标获取出口：① 手机直连 → ② 腾讯云代理 → ③ Render 美国出口。
+    // 出口矩阵实测：大量海外 favicon 主机对国内设备与腾讯云出口不可达或被拒
+    // （wixstatic 连接重置、countryradio.cz 504、wordpress/wikimedia 403），
+    // 而 Render 美国出口对这些源全部 200 可出图 → 作为最终兜底。
+    private static final String ICON_CLOUD_PROXY_BASE = "https://breezeradio.com.cn/proxy/audio?url=";
+    private static final String ICON_RENDER_PROXY_BASE = "https://radio-proxy-oozf.onrender.com/proxy/audio?url=";
+    private static final String ICON_PROXY_MARKER = "/proxy/audio?url=";
+    // favicon 源站普遍按 UA 做防盗链，客户端默认 UA 会被 403
+    private static final String ICON_BROWSER_UA =
+            "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
     // ====== 收听历史上报 ======
     private String currentStationId = null;
@@ -524,12 +528,21 @@ public class RadioService extends Service {
                 break;
             case ACTION_SET_STATION_ICON_BITMAP:
                 Bitmap iconBmp = (Bitmap) intent.getParcelableExtra(EXTRA_STATION_ICON_BITMAP);
-                if (iconBmp != null) {
-                    currentStationIconBitmap = iconBmp;
-                    // 立即更新通知 + 锁屏
-                    notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(iconBmp));
-                    updateMediaMetadata();
+                if (iconBmp == null) break;
+                // 【修复 code782】base64 通道归属校验：JS 生成 dataURL 是异步的（canvas 渲染 +
+                // 跨进程 IPC），快速连续切台时上一电台的图标会晚于新电台到达，无条件覆盖会让
+                // 通知栏/锁屏显示上一个电台的图标，而且此后没有二次校正的机会。
+                // 新 JS 会携带归属 URL（EXTRA_ICON_URL），只接受与当前请求 URL 一致的图标；
+                // 未携带 URL 的旧 JS 保持原行为（不做校验）。
+                String iconBmpUrl = intent.getStringExtra(EXTRA_ICON_URL);
+                if (iconBmpUrl != null && !iconBmpUrl.equals(currentIconRequestUrl)) {
+                    Log.d(TAG, "⏭️ 丢弃归属过期的 base64 图标: " + iconBmpUrl
+                            + " (当前=" + currentIconRequestUrl + ")");
+                    logToFile("⏭️ 丢弃归属过期的 base64 图标: " + iconBmpUrl);
+                    break;
                 }
+                // 立即更新通知 + 锁屏
+                applyStationIconBitmap(iconBmp);
                 break;
             case ACTION_UPDATE_SUBTITLE:
                 String subtitle = intent.getStringExtra(EXTRA_SUBTITLE);
@@ -666,13 +679,17 @@ public class RadioService extends Service {
                         currentStationName != null ? currentStationName : "寰宇听风")
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentAppName)
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1);
-        // 锁屏封面：优先使用电台图标（缩放至 128x128 避免 Binder 事务超限）
-        if (currentStationIconBitmap != null) {
-            Bitmap art = currentStationIconBitmap;
-            if (art.getWidth() > 128 || art.getHeight() > 128) {
-                art = Bitmap.createScaledBitmap(art, 128, 128, true);
-            }
-            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
+        // 锁屏封面：优先使用电台图标（等比缩放至最大 128px，保持宽高比）
+        // 【修复 code782】位图未就绪时改为下发 App 兜底图标：MediaSession 的 metadata 若缺少
+        // ALBUM_ART 键，SystemUI（Android 13+ 媒体卡大图取此处）会沿用上一次封面，
+        // 而切台瞬间位图刚被清空 → 锁屏/媒体卡就长期停在上一电台图标。
+        // 主动下发中性兜底图，可保证"每切一次台，封面必定换成当前状态"。
+        Bitmap artBmp = currentStationIconBitmap;
+        if (artBmp == null || artBmp.isRecycled()) {
+            artBmp = getAppFallbackIcon();
+        }
+        if (artBmp != null) {
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, scaleToFit(artBmp, 128));
         }
         // 锁屏副标题：显示 EPG 节目信息（如有）
         if (currentSubtitle != null && !currentSubtitle.isEmpty()) {
@@ -701,6 +718,10 @@ public class RadioService extends Service {
         this.currentUrl = url;
         this.currentStationName = stationName != null ? stationName : "寰宇听风";
         this.currentStationIcon = iconUrl;
+        // 【修复 code782】递增图标代际：作废所有在途/排队的旧图标任务与迟到的 base64 结果。
+        // 快速连续切台时这是"图标必定回到当前电台"的关键——旧下载任务会在 run() 开头直接退出，
+        // 不再堵住线程池，也不会在完成后把上一个电台的图标写回通知栏。
+        iconGeneration++;
         // 【修复 v5.31.20/code768】把播放意图里的图标 URL 同步为"当前请求 URL"，
         // 让 URL 加载通道自洽：不再依赖 JS 先调 setStationIcon() 的隐式时序，
         // 即使预加载通道未触发，buildNotification() 触发的加载也能正常落地。
@@ -858,13 +879,8 @@ public class RadioService extends Service {
             player.addListener(new Player.Listener() {
                 @Override
                 public void onIsPlayingChanged(boolean isPlaying) {
-                    // 【修复 v5.31.21/code769】出声后不再停转：旋转作为"正在播放"指示全程保持。
-                    // 原来 isPlaying=true 就 stopIconRotation()，旋转只存在于起播缓冲的 1~2s，
-                    // 网络好时几乎看不到；且旧版"看着一直在转"其实是旋转 App 图标并每秒覆盖
-                    // 电台图标（本类 updateRotatingIcon 已改旋转电台图标，覆盖问题不再存在）。
-                    // 停止时机改由 pause() / stopPlayer() / handleAllFallbacksFailed() 负责。
+                    // 【v5.31.25/code773】已移除通知栏图标旋转，此处仅刷新播放态通知。
                     if (isPlaying) {
-                        ensureIconRotation();
                         updateNotificationAndSession(true);
                     }
                 }
@@ -948,9 +964,8 @@ public class RadioService extends Service {
                     if (playbackState == Player.STATE_READY) {
                         playbackEverReady = true;
                         cancelStallWatchdog();
-                        // 缓冲结束但仍未播放（出错或暂停）→ 停止旋转
+                        // 缓冲结束但仍未播放（出错或暂停）→ 刷新为暂停态通知
                         if (!player.isPlaying()) {
-                            stopIconRotation();
                             updateNotificationAndSession(false);
                         }
                     } else if (playbackState == Player.STATE_BUFFERING) {
@@ -962,10 +977,9 @@ public class RadioService extends Service {
                 }
             });
 
-            // 立即更新锁屏元数据 + 显示"准备中"通知 + 启动旋转图标
+            // 立即更新锁屏元数据 + 显示"准备中"通知
             updateMediaMetadata();
             startForeground(NOTIFICATION_ID, buildNotification());
-            startIconRotation();
 
             player.prepare();
             player.play();
@@ -977,7 +991,6 @@ public class RadioService extends Service {
         } catch (Exception e) {
             Log.e(TAG, "❌ 播放失败: " + e.getMessage());
             logToFile("❌ 播放异常: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-            stopIconRotation();
         }
     }
 
@@ -1004,9 +1017,8 @@ public class RadioService extends Service {
             }
             player.setMediaItem(mediaItem);
 
-            // 更新通知 + 启动旋转图标
+            // 更新通知
             updateMediaMetadata();
-            startIconRotation();
             startAutoReportTimer();
 
             player.prepare();
@@ -1125,7 +1137,6 @@ public class RadioService extends Service {
         Log.e(TAG, "❌ 所有播放尝试均失败，无可用容灾URL");
         logToFile("❌ 所有播放尝试均失败，无可用容灾URL");
         cancelStallWatchdog();
-        stopIconRotation();
         updateNotificationAndSession(false);
         notifyJsPlaybackState(false);
         notifyJsPlaybackFailed();
@@ -1163,7 +1174,6 @@ public class RadioService extends Service {
     public void pause() {
         if (player != null) {
             player.pause();
-            stopIconRotation();
             updateNotificationAndSession(false);
             notifyJsPlaybackState(false);
             Log.d(TAG, "⏸️ 暂停");
@@ -1173,8 +1183,6 @@ public class RadioService extends Service {
     public void resume() {
         if (player != null) {
             player.play();
-            // 恢复播放时启动旋转，等到 onIsPlayingChanged 再停止
-            startIconRotation();
             updateNotificationAndSession(true);
             notifyJsPlaybackState(true);
             Log.d(TAG, "▶️ 恢复播放");
@@ -1192,8 +1200,6 @@ public class RadioService extends Service {
     private void stopPlayer() {
         // 停止时清掉 stall 看门狗，避免残留计时器在停播/销毁后误触发
         resetStallWatchdog();
-        stopIconRotation();
-        recycleRotatedIcon();
 
         if (player != null) {
             try {
@@ -1493,10 +1499,8 @@ public class RadioService extends Service {
             icon = getAppFallbackIcon();
         }
         if (icon != null) {
-            // 缩放至 128x128 避免 Binder 事务超限（1MB 限制）
-            if (icon.getWidth() > 128 || icon.getHeight() > 128) {
-                icon = Bitmap.createScaledBitmap(icon, 128, 128, true);
-            }
+            // 等比缩放至最大 128px，保持宽高比（避免变形）
+            icon = scaleToFit(icon, 128);
             builder.setLargeIcon(icon);
         }
 
@@ -1552,90 +1556,14 @@ public class RadioService extends Service {
         notificationManager.notify(NOTIFICATION_ID, notification);
     }
 
-    // ====== 图标旋转 ======
-    // 【修复 v5.31.21/code769】播放中持续旋转（不再"出声即停"）：
-    // 帧率 1000ms → 2000ms，通知刷新频率减半，进一步降低 Binder/IPC 负载与耗电；
-    // 单帧步进 18° → 36°，角速度仍为 18°/s（一圈 20s），观感与旧版一致。
-    private static final long ICON_ROTATION_INTERVAL_MS = 2000;
-    private static final int ICON_ROTATION_STEP_DEG = 36;
-
-    private void startIconRotation() {
-        stopIconRotation();
-        rotationAngle = 0;
-        iconRotationHandler = new Handler(Looper.getMainLooper());
-        iconRotationRunnable = new Runnable() {
-            @Override
-            public void run() {
-                rotationAngle = (rotationAngle + ICON_ROTATION_STEP_DEG) % 360;
-                updateRotatingIcon();
-                iconRotationHandler.postDelayed(this, ICON_ROTATION_INTERVAL_MS);
-            }
-        };
-        iconRotationHandler.post(iconRotationRunnable);
-    }
-
     /**
-     * 幂等启动旋转：已在旋转则保持当前角度。
-     * 播放中 onIsPlayingChanged(true) 会走到这里，若每次重启会重置 rotationAngle，
-     * 表现为图标每轮回调"跳回 0°"。
-     */
-    private void ensureIconRotation() {
-        if (iconRotationHandler != null && iconRotationRunnable != null) return;
-        startIconRotation();
-    }
-
-    private void stopIconRotation() {
-        if (iconRotationHandler != null && iconRotationRunnable != null) {
-            iconRotationHandler.removeCallbacks(iconRotationRunnable);
-        }
-        iconRotationRunnable = null;
-        iconRotationHandler = null;
-    }
-
-    /**
-     * 刷新旋转中的通知栏大图标（每 2000ms 一帧，播放期间持续运行）。
-     * 【修复 v5.31.20/code768】原来固定旋转 App 图标（ic_launcher_foreground）并以轻量通知
-     * 每秒 notify 一次，会把刚通过 URL / base64 通道设好的电台图标在 1 秒内覆盖掉，
-     * 表现为"通知栏不能及时更新播放电台的图标"。现在改为：
-     * 1) 旋转对象 = 当前电台图标（未就绪时才降级 App 图标），与电台始终一致；
-     * 2) 复用完整媒体通知（MediaStyle + 操作按钮），避免把通知降级成无按钮的普通通知。
-     * 【修复 v5.31.21/code769】播放中不再停转（见 onIsPlayingChanged），帧率放宽到 2s/帧。
-     */
-    private void updateRotatingIcon() {
-        try {
-            recycleRotatedIcon();
-
-            // 旋转源：优先当前电台图标，未就绪时降级缓存的 App 图标（勿回收）
-            Bitmap source = currentStationIconBitmap;
-            if (source == null || source.isRecycled()) {
-                source = getAppFallbackIcon();
-            }
-            if (source == null) return;
-
-            currentRotatedIcon = rotateIconCircular(source, rotationAngle);
-            if (currentRotatedIcon == null) return;
-
-            notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(currentRotatedIcon));
-        } catch (Exception e) {
-            Log.e(TAG, "旋转图标更新失败: " + e.getMessage());
-        }
-    }
-
-    /** 回收当前旋转图标帧，避免每帧新建位图造成内存泄漏 */
-    private void recycleRotatedIcon() {
-        if (currentRotatedIcon != null && !currentRotatedIcon.isRecycled()) {
-            currentRotatedIcon.recycle();
-        }
-        currentRotatedIcon = null;
-    }
-
-    /**
-     * App 兜底图标（电台图标未就绪时用）：解码一次后缓存复用，并预缩放至 128x128。
+     * App 兜底图标（电台图标未就绪时用）：解码一次后缓存复用，并等比缩放至最大 128px。
      * 注意：R.mipmap.ic_launcher 在 Android 8+ 是自适应图标 XML，
      * BitmapFactory.decodeResource() 会返回 null，必须用 _foreground。
-     * 本方法只在主线程调用（通知构建 / 旋转帧均在主线程）。
+     * 本方法主要在主线程调用（通知构建 / 锁屏 metadata）；updateAppName() 可能来自
+     * JS bridge 线程，故对缓存读写加锁，避免并发解码与脏读。
      */
-    private Bitmap getAppFallbackIcon() {
+    private synchronized Bitmap getAppFallbackIcon() {
         if (appFallbackIcon != null && !appFallbackIcon.isRecycled()) {
             return appFallbackIcon;
         }
@@ -1645,41 +1573,25 @@ public class RadioService extends Service {
             bmp = BitmapFactory.decodeResource(getResources(), R.drawable.ic_launcher_foreground);
         }
         if (bmp == null) return null;
-        if (bmp.getWidth() > 128 || bmp.getHeight() > 128) {
-            Bitmap scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true);
-            if (scaled != bmp) {
-                bmp.recycle();
-                bmp = scaled;
-            }
-        }
+        bmp = scaleToFit(bmp, 128);
         appFallbackIcon = bmp;
         return appFallbackIcon;
     }
-
     /**
-     * 圆形裁切内旋转：先把图标居中裁成正方形并裁圆，再在圆内旋转内容。
-     * 圆的边界旋转不变 → 任意角度都不会出现四角空白（直接旋转方形图必然露角）。
+     * 等比缩放图标：fit inside maxSide x maxSide，保持宽高比不 deform。
      */
-    private Bitmap rotateIconCircular(Bitmap source, float angle) {
-        int size = Math.min(source.getWidth(), source.getHeight());
-        if (size <= 0) return null;
-
-        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(out);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        float radius = size / 2f;
-        Path clip = new Path();
-        clip.addCircle(radius, radius, radius, Path.Direction.CW);
-        canvas.clipPath(clip);
-        canvas.rotate(angle, radius, radius);
-
-        // 源图非正方形时居中取正方形，避免拉伸变形
-        int left = (source.getWidth() - size) / 2;
-        int top = (source.getHeight() - size) / 2;
-        Rect src = new Rect(left, top, left + size, top + size);
-        canvas.drawBitmap(source, src, new RectF(0, 0, size, size), paint);
-        return out;
+    private static Bitmap scaleToFit(Bitmap src, int maxSide) {
+        if (src == null) return null;
+        int w = src.getWidth();
+        int h = src.getHeight();
+        if (w <= maxSide && h <= maxSide) return src;
+        float ratio = (float) maxSide / Math.max(w, h);
+        int newW = Math.max(1, Math.round(w * ratio));
+        int newH = Math.max(1, Math.round(h * ratio));
+        return Bitmap.createScaledBitmap(src, newW, newH, true);
     }
+
+
 
     // ================================================================
 
@@ -1788,24 +1700,62 @@ public class RadioService extends Service {
 
     // 从 URL 加载图标（同步，不可在主线程调用 → NetworkOnMainThreadException）
     private Bitmap loadIconSync(String urlString) {
+        java.net.HttpURLConnection conn = null;
         try {
             java.net.URL url = new java.net.URL(urlString);
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn = (java.net.HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(5000);
             conn.setDoInput(true);
-            conn.connect();
-            if (conn.getResponseCode() == 200) {
-                Bitmap bmp = BitmapFactory.decodeStream(conn.getInputStream());
-                if (bmp != null) {
-                    return Bitmap.createScaledBitmap(bmp, 128, 128, true);
-                }
+            // 【修复 code782】favicon 源站需跟随跳转：countryradio.cz 的图标是明文 http
+            // 302 到 https，不跟随必然拿不到图；UA 缺失也会被源站直接 403。
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", ICON_BROWSER_UA);
+            conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                Log.w(TAG, "⚠️ 图标源返回 " + code + " : " + urlString);
+                return null;
             }
-            conn.disconnect();
+            // 先整包读入再解码：下一步要用 inJustDecodeBounds 预读尺寸做下采样，
+            // 而 HttpURLConnection 的流不可重复读取。图标体量小，限制 3MB 防被重定向到大文件。
+            byte[] data = readBytesCapped(conn.getInputStream(), 3 * 1024 * 1024);
+            if (data == null || data.length == 0) return null;
+            // 【修复 code782】按需下采样再解码：如 Tatafo FM 的 favicon 达 1533x1533，
+            // 全尺寸 ARGB_8888 解码约 9.4MB，低端机易 OOM / GC 抖动导致图标应用失败。
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+            int sample = 1;
+            int maxEdge = Math.max(opts.outWidth, opts.outHeight);
+            while (maxEdge / sample > 256) sample *= 2;   // 目标 ≤256px，仍远大于最终 128px
+            opts.inJustDecodeBounds = false;
+            opts.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+            if (bmp != null) {
+                return scaleToFit(bmp, 128);
+            }
+            Log.w(TAG, "⚠️ 图标解码失败（格式不支持，如 .ico/svg）: " + urlString);
         } catch (Exception e) {
             Log.w(TAG, "加载图标失败: " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
         }
         return null;
+    }
+
+    /** 读取全部字节；超过上限（说明不是图标，可能被重定向到 HTML/音频流）则放弃。 */
+    private static byte[] readBytesCapped(java.io.InputStream in, int maxBytes) throws java.io.IOException {
+        if (in == null) return null;
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n, total = 0;
+        while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > maxBytes) return null;
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     // 安全的图标加载（避免主线程网络请求崩溃）
@@ -1815,34 +1765,50 @@ public class RadioService extends Service {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             Log.w(TAG, "主线程跳过网络图标加载，使用默认图标");
             // 【修复 v5.31.20/code768】同一 URL 已有在途下载时不再重复入队：
-            // 单线程池排队会让后到的请求干等，切台时表现为图标迟迟不更新。
+            // 线程池排队会让后到的请求干等，切台时表现为图标迟迟不更新。
             if (urlString.equals(pendingIconUrl.get())) {
                 Log.d(TAG, "⏭️ 图标已在下载中，跳过重复请求: " + urlString);
                 return null;
             }
             pendingIconUrl.set(urlString);
-            // 使用单线程池加载图标，避免重复 new Thread 导致线程爆炸
+            // 【修复 code782】把"发起时的图标代际"带进任务：切台后旧任务在 run() 开头即可
+            // 识别自己已过期并立即退出，既不发起下载也不占线程，避免连续切台时队列拥堵。
+            final int gen = iconGeneration;
             iconLoadExecutor.execute(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        final Bitmap bmp = loadIconSync(urlString);
-                        if (bmp != null) {
-                            new Handler(Looper.getMainLooper()).post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    // 只在当前请求 URL 仍是本 URL 时才应用（防止异步覆盖新电台图标）
-                                    if (!urlString.equals(currentIconRequestUrl)) {
-                                        Log.d(TAG, "⏭️ 跳过过期的图标加载: " + urlString);
-                                        return;
-                                    }
-                                    currentStationIconBitmap = bmp;
-                                    notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(bmp));
-                                    // 更新锁屏封面（MediaSession）
-                                    updateMediaMetadata();
-                                }
-                            });
+                        if (gen != iconGeneration) {
+                            Log.d(TAG, "⏭️ 图标任务已过期，跳过下载: " + urlString);
+                            return;
                         }
+                        Bitmap bmp = loadIconSync(urlString);
+                        // 【修复 code782】直连失败（海外源被墙 / .ico / 超时）时逐级换出口重试：
+                        // 原实现失败即终结，通知栏只能长期停在兜底图标上，表现为"图标出不来"。
+                        if (bmp == null && gen == iconGeneration && !urlString.contains(ICON_PROXY_MARKER)) {
+                            Log.d(TAG, "🔁 直连失败，改用腾讯云代理重试图标: " + urlString);
+                            bmp = loadIconSync(proxyUrlFor(urlString));
+                        }
+                        if (bmp == null && gen == iconGeneration
+                                && !urlString.contains("radio-proxy-oozf.onrender.com")) {
+                            // 腾讯云出口对部分海外源站被按 IP 拒绝(403)或超时(504)，
+                            // Render 美国出口实测对这些源全部可取 → 最终兜底
+                            Log.d(TAG, "🔁 换 Render 美国出口重试图标: " + urlString);
+                            bmp = loadIconSync(renderProxyUrlFor(originalIconUrl(urlString)));
+                        }
+                        final Bitmap result = bmp;
+                        if (result == null) return;
+                        new Handler(Looper.getMainLooper()).post(new Runnable() {
+                            @Override
+                            public void run() {
+                                // 代际 + URL 双重校验：切台后到达的旧结果一律丢弃
+                                if (gen != iconGeneration || !urlString.equals(currentIconRequestUrl)) {
+                                    Log.d(TAG, "⏭️ 跳过过期的图标加载: " + urlString);
+                                    return;
+                                }
+                                applyStationIconBitmap(result);
+                            }
+                        });
                     } finally {
                         // 仅当自己仍是在途 URL 时才清空，避免误清后到的请求
                         pendingIconUrl.compareAndSet(urlString, null);
@@ -1854,11 +1820,49 @@ public class RadioService extends Service {
         return loadIconSync(urlString);
     }
 
+    /** 把图标 URL 包成自家腾讯云代理地址（第一级兜底；已经是代理地址则原样返回）。 */
+    private String proxyUrlFor(String iconUrl) {
+        if (iconUrl == null || iconUrl.isEmpty()) return iconUrl;
+        if (iconUrl.contains("/proxy/audio")) return iconUrl;
+        return ICON_CLOUD_PROXY_BASE + android.net.Uri.encode(iconUrl);
+    }
+
+    /** 把图标 URL 包成 Render 美国出口地址（腾讯云出口被源站拒绝时的最终兜底）。 */
+    private String renderProxyUrlFor(String iconUrl) {
+        if (iconUrl == null || iconUrl.isEmpty()) return iconUrl;
+        if (iconUrl.contains("/proxy/audio")) return iconUrl;
+        return ICON_RENDER_PROXY_BASE + android.net.Uri.encode(iconUrl);
+    }
+
+    /** 取出被代理包裹的原始 URL（未包裹则原样返回），用于跨出口重试时还原目标地址。 */
+    private String originalIconUrl(String iconUrl) {
+        if (iconUrl == null) return null;
+        int i = iconUrl.indexOf(ICON_PROXY_MARKER);
+        if (i < 0) return iconUrl;
+        String tail = iconUrl.substring(i + ICON_PROXY_MARKER.length());
+        try {
+            return android.net.Uri.decode(tail);
+        } catch (Exception e) {
+            return iconUrl;
+        }
+    }
+
+    /** 应用电台图标位图：同步刷新通知栏大图与锁屏 MediaSession 封面。 */
+    private void applyStationIconBitmap(Bitmap iconBmp) {
+        if (iconBmp == null) return;
+        currentStationIconBitmap = iconBmp;
+        notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(iconBmp));
+        updateMediaMetadata();
+        logToFile("🖼️ 通知栏图标已更新: " + iconBmp.getWidth() + "x" + iconBmp.getHeight());
+    }
+
     // 后台线程加载电台图标（通知栏用）
     private volatile Bitmap currentStationIconBitmap = null;
     // 当前请求的图标 URL（用于防止异步回调覆盖更新后的图标）
     static volatile String currentIconRequestUrl = null;
-    // 在途图标下载 URL（同 URL 去重，避免单线程池重复排队）
+    // 【修复 code782】图标代际：每次新播放/切台递增，用于作废在途任务与迟到的 base64 结果
+    private volatile int iconGeneration = 0;
+    // 在途图标下载 URL（同 URL 去重，避免线程池重复排队）
     private final java.util.concurrent.atomic.AtomicReference<String> pendingIconUrl =
             new java.util.concurrent.atomic.AtomicReference<>(null);
 }

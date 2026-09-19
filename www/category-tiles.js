@@ -35,6 +35,10 @@
             titleKey: 'catMusic',
             apiParam: 'category',
             tiles: [
+                // 2026-09-19 新增：高清无损（置顶）。不是标签分类，而是按音质档聚合 ——
+                // 后端 /explore 对 category=lossless 走音质条件（口径严格镜像
+                // server/station_quality.py 的 lossless 档：非视频流 且 bitrate>=320 或 FLAC/ALAC/WAV）
+                { value: 'lossless',     labelKey: 'genreLossless',     emoji: '💎', grad: ['#0d47a1', '#00e5ff'] },
                 { value: 'rock',         labelKey: 'genreRock',         emoji: '🎸', grad: ['#d32f2f', '#f06292'] },
                 { value: 'classical',    labelKey: 'genreClassical',    emoji: '🎻', grad: ['#4a148c', '#7e57c2'] },
                 { value: 'pop',          labelKey: 'genrePop',          emoji: '🎤', grad: ['#e91e63', '#ff80ab'] },
@@ -125,10 +129,9 @@
         var html = '<div class="cat-tiles-page">';
 
         _TILE_GROUPS.forEach(function(group, gi) {
-            // 首组为场景组（置顶）：进入分类页默认展开场景列表，其余组折叠
-            var isScene = (gi === 0);
-            html += '<div class="cat-tiles-group' + (isScene ? '' : ' collapsed') + '" data-group="' + gi + '">'
-                + '<div class="cat-tiles-group-title" role="button" aria-expanded="' + (isScene ? 'true' : 'false') + '" onclick="window.toggleCatGroup(' + gi + ')">'
+            // 所有分组默认折叠（含首组场景组）；点击标题按手风琴规则展开，一次只展开一个
+            html += '<div class="cat-tiles-group collapsed" data-group="' + gi + '">'
+                + '<div class="cat-tiles-group-title" role="button" aria-expanded="false" onclick="window.toggleCatGroup(' + gi + ')">'
                 + '<span class="cat-tiles-group-label">' + _t(group.titleKey) + '</span>'
                 + '<span class="cat-tiles-group-arrow">▼</span>'
                 + '</div>'
@@ -302,7 +305,6 @@
     // ============ 电台卡片 ============
     function buildTileCard(st) {
         var name = _escape(st.name || '??');
-        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
         var country = st.countrycode || '';
         var delayMs = st.delay_ms || 0;
         var thresholds = (window.delayStats && window.delayStats.p33) ? window.delayStats : { p33: 300, p66: 800 };
@@ -321,7 +323,7 @@
         return '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _escape(JSON.stringify(st)) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '"'
             + ' onclick="window.playStationByEl(this);event.stopPropagation();">'
-            + '<img class="category-card-icon" src="' + fav + '" alt="" onerror="this.onerror=null;this.src=\'app-icon.png\';">'
+            + window._faviconImgTag(st.favicon, 'category-card-icon', '')
             + tzBar
             + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="category-card-meta"><span class="category-card-country">' + country + speechBadge + '<span class="category-card-dot ' + delayCls + '"></span></span>'

@@ -82,7 +82,10 @@
 
     // ============ 本地历史回退 ============
 
-    function _saveLocalHistory(record) {
+    // meta: { url_resolved, favicon, countrycode } —— 匿名本地回退扩展字段，
+    // 只落 localStorage（不进 POST body，不改变服务端接口契约），
+    // 供「猜你喜欢」在 window.stations 反查不到该电台时直接复用
+    function _saveLocalHistory(record, meta) {
         try {
             var history = JSON.parse(localStorage.getItem(LOCAL_HISTORY_KEY) || '[]');
             var now = Date.now();
@@ -98,14 +101,25 @@
                 history[existing].duration = record.duration;
                 history[existing]._t = now;
                 if (record.name) history[existing].name = record.name;
+                if (meta) {
+                    if (meta.url_resolved) history[existing].url_resolved = meta.url_resolved;
+                    if (meta.favicon) history[existing].favicon = meta.favicon;
+                    if (meta.countrycode) history[existing].countrycode = meta.countrycode;
+                }
             } else {
-                history.unshift({
+                var item = {
                     station_id: record.station_id,
                     duration: record.duration,
                     source: record.source || 'play',
                     name: record.name || '',
                     _t: now
-                });
+                };
+                if (meta) {
+                    if (meta.url_resolved) item.url_resolved = meta.url_resolved;
+                    if (meta.favicon) item.favicon = meta.favicon;
+                    if (meta.countrycode) item.countrycode = meta.countrycode;
+                }
+                history.unshift(item);
                 if (history.length > LOCAL_HISTORY_MAX) history = history.slice(0, LOCAL_HISTORY_MAX);
             }
             localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(history));
@@ -541,7 +555,7 @@
      * @param {string} [source='click'] - 来源
      * @returns {Promise}
      */
-    window.recordListeningHistory = function(stationId, duration, source, sessionId, stationName) {
+    window.recordListeningHistory = function(stationId, duration, source, sessionId, stationName, stationMeta) {
         source = source || 'click';
         duration = duration || 0;
         if (!stationId || stationId === 'undefined' || stationId === 'null') return Promise.resolve(null);
@@ -553,13 +567,25 @@
         };
         if (stationName) payload.name = String(stationName).substring(0, 100);
         if (sessionId) payload.session_id = sessionId;
+        // 扩展元数据只写本地回退，不进入 POST body（不改变服务端接口契约）
+        var localMeta = null;
+        if (stationMeta && typeof stationMeta === 'object') {
+            var sUrl = stationMeta.url_resolved || stationMeta.url || '';
+            if (sUrl) {
+                localMeta = {
+                    url_resolved: String(sUrl).substring(0, 500),
+                    favicon: stationMeta.favicon ? String(stationMeta.favicon).substring(0, 500) : '',
+                    countrycode: stationMeta.countrycode ? String(stationMeta.countrycode).substring(0, 8) : ''
+                };
+            }
+        }
         if (window.isLoggedIn()) {
             return authPostV2('/me/history', payload).catch(function() {});
         } else {
             // 匿名用户：附加 device_id 并写本地回退
             var deviceId = getOrCreateDeviceId();
             if (deviceId) payload.device_id = deviceId;
-            _saveLocalHistory(payload);
+            _saveLocalHistory(payload, localMeta);
             _addLocalListenSec(payload);
             return anonPostV2('/listen/log', payload).catch(function() {});
         }

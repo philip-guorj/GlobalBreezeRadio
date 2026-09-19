@@ -253,9 +253,24 @@ public class AudioInterface {
     /**
      * 设置电台图标 base64 数据（由 JS 层渲染 canvas 后生成，绕过 Java 端网络加载的不确定性）。
      * 格式：data:image/png;base64,...
+     * 兼容保留：未携带归属 URL，老 JS（或热更前的页面）仍会调用这个接口。
      */
     @android.webkit.JavascriptInterface
     public void setStationIconBitmap(String base64Data) {
+        pushStationIconBitmap(null, base64Data);
+    }
+
+    /**
+     * 带归属 URL 的图标下发接口（v5.32.7/code782 起 JS 优先调用）。
+     * 原生会校验 iconUrl 是否仍是"当前请求的图标 URL"，不一致就丢弃：
+     * 快速连续切台时，上一电台迟到的 dataURL 便不会覆盖新电台的图标。
+     */
+    @android.webkit.JavascriptInterface
+    public void setStationIconBitmapFor(String iconUrl, String base64Data) {
+        pushStationIconBitmap(iconUrl, base64Data);
+    }
+
+    private void pushStationIconBitmap(String iconUrl, String base64Data) {
         if (base64Data == null || !base64Data.startsWith("data:image")) {
             Log.w(TAG, "setStationIconBitmap: 无效的 base64 数据");
             return;
@@ -277,9 +292,14 @@ public class AudioInterface {
             Intent intent = new Intent(context, RadioService.class);
             intent.setAction(RadioService.ACTION_SET_STATION_ICON_BITMAP);
             intent.putExtra(RadioService.EXTRA_STATION_ICON_BITMAP, scaled);
+            if (iconUrl != null) {
+                // 归属 URL：RadioService 侧据此判断该图标是否已过期
+                intent.putExtra(RadioService.EXTRA_ICON_URL, iconUrl);
+            }
             startRadioService(intent);
 
-            Log.d(TAG, "setStationIconBitmap: ✅ 图标已设置 (" + decoded.length + " bytes)");
+            Log.d(TAG, "setStationIconBitmap: ✅ 图标已设置 (" + decoded.length
+                    + " bytes, url=" + iconUrl + ")");
         } catch (Exception e) {
             Log.e(TAG, "setStationIconBitmap 失败: " + e.getMessage());
         }

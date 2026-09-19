@@ -13,6 +13,13 @@
  *                 否则 App 里 GPS 永远用不上，只能退化成 IP 定位
  *   3. IP 兜底    前两者都拿不到时，调用服务端 /geo/language
  *
+ * 实时性（v5.31.23 起）
+ * -------------------
+ * 定位结果一律**不长期固化**，理由：用户跨城市往返后"附近电台"必须跟着变。
+ *   - 只有手动选择（设置里点选的）才永久有效；"使用我的当前位置"属实时结果，不写手动区
+ *   - 浏览器定位不缓存：每次启动、每次回到前台、每次轮询都重新定位
+ *   - 旧值只用于"首屏秒回"，随后立刻在后台校准，位置变了就广播刷新附近电台
+ *
  * 对外接口（window.UserLocation）
  * ------------------------------
  *   resolve(opts)                 解析当前位置 → Promise<loc|null>
@@ -20,7 +27,7 @@
  *   subscribe(fn)                 位置变化订阅，返回取消订阅函数
  *   refresh()                     重新解析并通知订阅者
  *   getManualRegion()             手动选择的地区（无则 null）
- *   setManualRegion(region, from) 写入手动地区（from: 'picker' | 'gps'）
+ *   setManualRegion(region, from) 写入手动地区（仅设置面板的手动选择会写入，from='picker'）
  *   clearManualRegion()           清除手动地区，回到自动定位
  *   requestGps()                  用户手势触发的定位（可能弹权限）→ Promise<loc|null>
  *   describe(loc)                 生成"地区 · 来源"的可读文案
@@ -36,12 +43,17 @@
     var GPS_TS_KEY = 'radioRegionGpsTs';
     var GPS_FAIL_KEY = 'radioRegionGpsFailTs';
 
-    var GPS_TTL = 6 * 60 * 60 * 1000;   // GPS 结果缓存 6 小时，避免每 10 分钟重复定位
-    var GPS_TIMEOUT = 8000;             // 权限已授予后的定位预算
-    var GPS_TIMEOUT_FIRST = 15000;      // 首次定位要等用户在系统弹窗上做决定，放宽预算
-    var GPS_DENY_BACKOFF = 24 * 60 * 60 * 1000;   // 用户明确拒绝 → 24h 内不再自动请求
-    var GPS_FAIL_BACKOFF = 30 * 60 * 1000;        // 其它失败（超时/无信号/反查失败）→ 30min 后重试
+    // GPS 结果不参与"是否跳过定位"的判定（0 = 每次都真实定位）。
+    // GPS_KEY 只承担两件事：① 首屏秒回旧值 ② 新定位失败时兜底显示，不再阻止重新定位。
+    var GPS_TTL = 0;
+    var GPS_TIMEOUT = 12000;            // 权限已授予后的定位预算（改用卫星定位后比网络定位慢，8s 常不够）
+    var GPS_TIMEOUT_FIRST = 20000;      // 首次定位要等用户在系统弹窗上做决定，放宽预算
+    var GPS_DENY_BACKOFF = 24 * 60 * 60 * 1000;   // 网页端被拒绝 → 24h 内不再自动请求（避免反复弹窗打扰访客）
+    var GPS_DENY_BACKOFF_NATIVE = 30 * 60 * 1000; // APK 内被拒绝 → 30min 后重试（系统弹窗已不再出现，重试无打扰）
+    var GPS_FAIL_BACKOFF = 60 * 1000;             // 其它失败（超时/无信号/反查失败）→ 1min 后重试，配合每分钟轮询
     var IP_CACHE_MS = 60 * 1000;        // IP 结果短缓存，避免手动/自动混合路径重复请求
+    var GPS_KEEP_MS = 24 * 60 * 60 * 1000;  // GPS 失败时，多新的历史 GPS 结果可以压过跨省的 IP 判定
+    var FG_REFRESH_GAP = 30 * 1000;     // 回到前台重算定位的最小间隔，避免频繁切换反复定位
 
     var _current = null;
     var _subs = [];
@@ -101,7 +113,15 @@
 
     function getManualRegion() {
         var m = _read(MANUAL_KEY);
-        return (m && m.country) ? m : null;
+        if (!m || !m.country) return null;
+        // 兼容历史版本：早期 requestGps() 把 GPS 结果写进了手动区（from='gps'），
+        // 而手动区优先级最高且永不过期 —— 用户异地往返后"附近电台"再也不会更新。
+        // 这类记录现在一律作废并清除，交由实时定位接管（设置里手选的 from='picker' 保留）。
+        if (m.from === 'gps') {
+            _write(MANUAL_KEY, null);
+            return null;
+        }
+        return m;
     }
 
     function setManualRegion(region, from) {
@@ -141,7 +161,7 @@
         return !!window.RadioPlayer;   // Android 注入的原生桥，兜底判断
     }
 
-    /** 失败退避是否生效：拒绝授权按天退避，其它失败按半小时退避，避免反复弹窗/空转 */
+    /** 失败退避是否生效：网页端拒绝授权按天退避、APK 内按 30 分钟；其它失败按 1 分钟退避，避免反复弹窗/空转 */
     function _gpsBackoffActive() {
         var rec = _read(GPS_FAIL_KEY);
         var ts = 0;
@@ -153,7 +173,10 @@
             ts = parseInt(rec, 10) || 0;   // 兼容早期只存时间戳的格式
         }
         if (!ts) return false;
-        var wait = (code === 1) ? GPS_DENY_BACKOFF : GPS_FAIL_BACKOFF;
+        // APK 内权限被拒：系统弹窗不会再出现，30 分钟后静默重试即可（重试失败即返回，无打扰）
+        var wait = (code === 1)
+            ? (_isNativeApp() ? GPS_DENY_BACKOFF_NATIVE : GPS_DENY_BACKOFF)
+            : GPS_FAIL_BACKOFF;
         return (Date.now() - ts) < wait;
     }
 
@@ -195,7 +218,13 @@
                     _gpsErrCode = (err && err.code) || 2;   // 1=拒绝授权 2=无信号 3=超时
                     resolve(null);
                 },
-                { enableHighAccuracy: false, timeout: budget, maximumAge: 10 * 60 * 1000 }
+                // enableHighAccuracy: true —— 必须开。
+                // false 会让浏览器优先走"网络定位"（WiFi/基站），而 WebView 的网络定位依赖
+                // Google 定位服务，在中国大陆普遍不可用：线上实测 App 内 52 次定位请求中
+                // 41 次拿不到坐标（~79%），全部退化成 IP 兜底，IP 判省不准 → "附近电台"串到外省。
+                // 强制卫星定位后室内可能稍慢，但这是唯一能拿到真实位置的路径。
+                // maximumAge=0：禁止直接回吐系统定位缓存，必须给出当前位置
+                { enableHighAccuracy: true, timeout: budget, maximumAge: 0 }
             );
         });
     }
@@ -209,11 +238,12 @@
     }
 
     /**
-     * 读取 GPS 地区。
+     * 读取 GPS 地区（GPS_TTL=0，非 force 调用也一定会真实定位）。
      * @param {boolean} force 为 true 时允许触发权限弹窗（只能由用户手势调用）
      */
     function getGpsRegion(force) {
-        if (!force) {
+        // GPS_TTL=0（实时策略）下这段永不命中，保留结构以便日后调整缓存策略
+        if (!force && GPS_TTL > 0) {
             var cached = _read(GPS_KEY);
             var ts = parseInt(_read(GPS_TS_KEY) || 0, 10) || 0;
             if (cached && cached.country && (Date.now() - ts) < GPS_TTL) {
@@ -290,6 +320,77 @@
         });
     }
 
+    /** 只取 IP（"自动"降级路径） */
+    function _ipOnly() {
+        return fetchIpRegion().then(function (ip) {
+            return ip ? _tag(ip, 'ip') : null;
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    /** 浏览器定位 → 失败回落 IP */
+    function _gpsThenIp(force) {
+        return getGpsRegion(!!force).catch(function () { return null; }).then(function (gps) {
+            if (gps) return _tag(gps, 'gps');
+            return _ipOnly();
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    /**
+     * 后台重新校准 GPS。
+     * 旧值已秒回给调用方，这里再真实定位一次：拿到更新的位置就广播，
+     * 让"附近电台"跟着刷新（用户跨城市往返时，纠正就发生在这里）。
+     * 失败则静默保留旧值，不打断用户。
+     */
+    /** 更新最近结果并广播（位置未变时 _notify 内部会自动跳过） */
+    function _emit(loc) {
+        var prev = _current;
+        _current = loc;
+        _notify(loc, prev);
+    }
+
+    /**
+     * GPS 失败、只剩 IP 结果时，是否应保留历史 GPS 位置。
+     * ip-api 这类库对国家判定可靠、对"省份"判定不可靠（线上实测北京用户被判到辽宁，
+     * 导致整屏"附近电台"串到外省）。因此只在"同国家 + 省份不同 + 历史记录够新"时保留，
+     * 其余情况仍采纳 IP 结果，避免卡住真正的跨城更新。
+     */
+    function _keepGpsOverIp(ip) {
+        if (!ip || !ip.country || !ip.state) return false;
+        var prev = _read(GPS_KEY);
+        if (!prev || prev.country !== ip.country || !prev.state) return false;
+        if (prev.state === ip.state) return false;                    // 同省：直接采纳 IP 结果
+        var ts = parseInt(_read(GPS_TS_KEY) || 0, 10) || 0;
+        if (!ts || (Date.now() - ts) >= GPS_KEEP_MS) return false;     // 历史记录过旧：以 IP 为准
+        return true;
+    }
+
+    var _revalidating = false;
+    function revalidateGps() {
+        if (_revalidating) return;
+        _revalidating = true;
+        getGpsRegion(false).catch(function () { return null; }).then(function (fresh) {
+            if (fresh && fresh.country) {
+                _revalidating = false;
+                _emit(_tag(fresh, 'gps'));
+                return;
+            }
+            // 定位不可用（无权限 / 无信号 / 超时）→ 回落 IP，
+            // 但跨省的 IP 判定要经 _keepGpsOverIp 复核，避免把用户扔到外省
+            return _ipOnly().then(function (ip) {
+                _revalidating = false;
+                if (!ip) return;
+                if (_keepGpsOverIp(ip)) return;
+                _emit(ip);
+            });
+        }).catch(function () {
+            _revalidating = false;
+        });
+    }
+
     /**
      * 解析当前位置。
      * @param {object} [opts]
@@ -299,26 +400,33 @@
     function resolve(opts) {
         opts = opts || {};
 
+        // 1) 手动选择（用户在设置里明确指定）：最高优先级，永久有效
         var manual = getManualRegion();
         if (manual) {
-            return _latch(Promise.resolve(_tag(manual, manual.from === 'gps' ? 'gps' : 'manual')));
+            return _latch(Promise.resolve(_tag(manual, 'manual')));
         }
 
-        var chain;
+        // 2) 用户手势请求（"使用我的当前位置"）：必须真实定位，不复用旧值
+        if (opts.forceGps) {
+            return _latch(_gpsThenIp(true));
+        }
+
+        // 3) "自动"降级重试：跳过浏览器定位
         if (opts.skipGps) {
-            chain = Promise.resolve(null);
-        } else {
-            chain = getGpsRegion(!!opts.forceGps).catch(function () { return null; });
+            return _latch(_ipOnly());
         }
 
-        return _latch(chain.then(function (gps) {
-            if (gps) return _tag(gps, 'gps');
-            return fetchIpRegion().then(function (ip) {
-                return ip ? _tag(ip, 'ip') : null;
-            });
-        }).catch(function () {
-            return null;
-        }));
+        // 4) 有历史 GPS：先秒回（附近电台不必等定位），同时后台校准最新位置
+        var cached = _read(GPS_KEY);
+        if (cached && cached.country) {
+            var quick = _tag(cached, 'gps');
+            _current = quick;
+            revalidateGps();
+            return Promise.resolve(quick);
+        }
+
+        // 5) 首次运行：等待定位，失败回落 IP
+        return _latch(_gpsThenIp(false));
     }
 
     // ---------------------------------------------------------------- 订阅广播
@@ -354,12 +462,18 @@
         });
     }
 
-    /** 用户手势触发的定位（"使用我的当前位置"），成功后写入手动地区以保证稳定 */
+    /**
+     * 用户手势触发的定位（"使用我的当前位置"）。
+     * 结果立即生效并广播，但**不写入手动区**：它是一次实时定位，不是永久设定，
+     * 否则用户下次跨城市往返仍会被这条旧记录钉死。
+     */
     function requestGps() {
         return getGpsRegion(true).then(function (gps) {
             if (!gps || !gps.country) return null;
             var loc = _tag(gps, 'gps');
-            setManualRegion(loc, 'gps');
+            var prev = _current;
+            _current = loc;
+            _notify(loc, prev);
             return loc;
         });
     }
@@ -407,6 +521,22 @@
     function getCurrent() {
         return _current;
     }
+
+    // ---------------------------------------------------------------- 回前台重算
+
+    // 用户跨城市移动大多发生在 App 处于后台的时段，"回到前台"是最该纠偏的时刻：
+    // 立即重新解析定位（带节流，避免频繁切换前后台时反复定位）。
+    var _lastFgRefresh = Date.now();   // 初值为模块加载时刻，避免启动阶段重复定位
+    function _onVisibility() {
+        if (document.visibilityState !== 'visible') return;
+        var now = Date.now();
+        if (now - _lastFgRefresh < FG_REFRESH_GAP) return;
+        _lastFgRefresh = now;
+        refresh();
+    }
+    try {
+        document.addEventListener('visibilitychange', _onVisibility);
+    } catch (e) { /* 环境不支持：忽略，仍有启动解析与轮询兜底 */ }
 
     window.UserLocation = {
         resolve: resolve,

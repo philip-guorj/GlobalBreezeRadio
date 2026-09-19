@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 76;
+const CACHE_VERSION = 95;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -37,6 +37,7 @@ const PRECACHE_URLS = [
     '/volume-stabilizer.js',
     '/station-hls.js',
     '/modules/player-core.js',
+    '/peek-carousel.js',
     '/station-manager.js',
     '/station-renderer.js',
     '/station-search.js',
@@ -169,40 +170,42 @@ self.addEventListener('fetch', function(event) {
     }
 
     // 静态资源（JS/CSS/manifest）→ stale-while-revalidate
-    // 先用缓存立即返回（弱网/二次打开秒开），同时后台更新缓存；
-    // 命中不了时用"去版本号"变体匹配预缓存文件（页面脚本带 ?v= 参数）
+    // 同版本命中缓存立即返回（弱网/二次打开秒开），同时后台更新缓存
     if (/\.(js|css)(\?|$)/i.test(url.pathname) || url.pathname === '/manifest.json') {
         event.respondWith(
             caches.match(event.request).then(function(cached) {
+                var bareUrl = new URL(url.pathname, url.origin).href;
                 // no-cache：允许命中但强制向服务器校验（304 省流/200 取新），
                 // 避免 24h HTTP 强缓存把旧内容写回 SW 缓存导致更新失效
                 var netPromise = fetch(event.request, { cache: 'no-cache' }).then(function(response) {
                     if (response && response.ok) {
                         var responseClone = response.clone();
+                        var bareClone = response.clone();
                         caches.open(CACHE_NAME).then(function(cache) {
                             cache.put(event.request, responseClone);
+                            // 同步刷新"不带版本号"的预缓存条目，供离线兜底使用
+                            cache.put(bareUrl, bareClone);
                         });
                     }
                     return response;
                 }).catch(function() {
-                    // 网络失败：精确缓存兜底（若无则返回 503）
+                    // 网络失败（离线）：精确缓存 → 去版本号兜底 → 503
                     return caches.match(event.request).then(function(r) {
+                        return r || caches.match(bareUrl);
+                    }).then(function(r) {
                         return r || new Response('', { status: 503 });
                     });
                 });
-                // 命中缓存：立即返回，网络请求在后台更新缓存
+                // 命中同版本缓存：立即返回，网络请求在后台更新缓存
                 if (cached) {
                     netPromise;
                     return cached;
                 }
-                // 未命中精确 URL → 尝试匹配不带版本号的预缓存文件
-                return caches.match(new URL(url.pathname, url.origin).href).then(function(bare) {
-                    if (bare) {
-                        netPromise;
-                        return bare;
-                    }
-                    return netPromise;
-                });
+                // 未命中（通常是 ?v= 版本号已升级）→ 必须等网络新内容。
+                // 【修复 v5.31.25/code773】原来直接回退"不带版本号的裸缓存条目"，该条目只在
+                // SW 安装时刷新、且该路径不等待网络，于是页面升级后仍会执行上一个版本的旧 JS
+                // （老用户表现为"国内电台又播不出来"）。现在裸条目仅作为离线兜底。
+                return netPromise;
             })
         );
         return;

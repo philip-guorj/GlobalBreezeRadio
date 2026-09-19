@@ -237,7 +237,7 @@
                 var favicon = (s.favicon && /^(https?:)?\/\//i.test(s.favicon)) ? s.favicon : '';
                 var rowCls = 'history-row' + (hasUrl ? '' : ' history-row-disabled');
                 var icon = favicon
-                    ? '<img src="' + _esc(favicon) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+                    ? window._faviconImgTag(favicon, '', '')
                     : '';
                 h += '<div class="' + rowCls + '" role="button" tabindex="0" data-i="' + idx
                     + '" aria-label="播放 ' + name + '">'
