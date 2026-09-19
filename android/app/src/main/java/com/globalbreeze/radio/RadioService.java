@@ -22,6 +22,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.media.AudioManager;
 import android.webkit.WebView;
 
 import androidx.annotation.Nullable;
@@ -108,6 +109,8 @@ public class RadioService extends Service {
     private ExoPlayer player;
     private GainAudioProcessor gainAudioProcessor;
     private MediaSessionCompat mediaSession;
+    // 蓝牙 media button 注册的 PendingIntent，用于 onDestroy 时清理
+    private PendingIntent mMediaButtonPendingIntent;
     private NotificationManager notificationManager;
 
     private String currentStationName = "寰宇听风";
@@ -653,35 +656,52 @@ public class RadioService extends Service {
         mediaSession.setFlags(
                 MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS
                         | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        // 【关键修复】显式注册蓝牙 media button 权限，确保锁屏状态下 skip 按键也能生效
+        // 不注册时，部分 Android 版本（尤其华为/小米/OPPO）会在锁屏时拦截 skip 事件
+        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager != null) {
+            Intent mediaButtonIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+            PendingIntent mediaPendingIntent = PendingIntent.getBroadcast(
+                    this, 0, mediaButtonIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            audioManager.registerMediaButtonEventReceiver(mediaPendingIntent);
+            mMediaButtonPendingIntent = mediaPendingIntent;
+            Log.d(TAG, "✅ AudioManager 蓝牙 media button 已注册");
+        }
+
         mediaSession.setCallback(new MediaSessionCompat.Callback() {
             @Override
             public void onPlay() {
+                Log.d(TAG, "🎵 MediaSession onPlay 触发");
                 resume();
             }
 
             @Override
             public void onPause() {
+                Log.d(TAG, "⏸️ MediaSession onPause 触发");
                 pause();
             }
 
             @Override
             public void onStop() {
+                Log.d(TAG, "⏹️ MediaSession onStop 触发");
                 stop();
             }
 
             @Override
             public void onSkipToNext() {
+                Log.d(TAG, "⏭️ MediaSession onSkipToNext 触发  [亮屏/黑屏均可触发]");
                 skipNext();
             }
 
             @Override
             public void onSkipToPrevious() {
+                Log.d(TAG, "⏮️ MediaSession onSkipToPrevious 触发  [亮屏/黑屏均可触发]");
                 skipPrevious();
             }
         });
         mediaSession.setActive(true);
-
-        // 立即设置 PlaybackState + Metadata，锁屏才能立刻显示控制按钮
+        // 立即设置 PlaybackState + Metadata（在 setActive 之后调用，确保 skip actions 在蓝牙连接时已就绪）
         updatePlaybackState(PlaybackStateCompat.STATE_PAUSED);
         updateMediaMetadata();
     }
@@ -1644,6 +1664,17 @@ public class RadioService extends Service {
             mediaSession.setActive(false);
             mediaSession.release();
             mediaSession = null;
+        }
+        // 清理蓝牙 media button 注册
+        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager != null && mMediaButtonPendingIntent != null) {
+            try {
+                audioManager.unregisterMediaButtonEventReceiver(mMediaButtonPendingIntent);
+                Log.d(TAG, "✅ AudioManager 蓝牙 media button 已清理");
+            } catch (Exception e) {
+                Log.w(TAG, "AudioManager unregister 失败: " + e.getMessage());
+            }
+            mMediaButtonPendingIntent = null;
         }
         // 关闭图标加载线程池
         if (iconLoadExecutor != null && !iconLoadExecutor.isShutdown()) {
