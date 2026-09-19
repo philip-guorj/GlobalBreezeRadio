@@ -4319,7 +4319,7 @@ function _renderRecommendPage(container) {
         }
         localHot = localHot.slice(0, RECOMMEND_GRID_MAX);
         if (localHot.length > 0) {
-            html += _buildRecommendSection('📍', _t('catLocalHot'), localHot, 'recommend-local-hot');
+            html += _buildRecommendSection('📍', _t('catLocalHot'), localHot, 'recommend-local-hot', true);
         }
 
         // 2. 全球热播（网格卡片，最多 RECOMMEND_GRID_MAX 条）
@@ -4384,9 +4384,10 @@ function _renderRecommendPage(container) {
         container.innerHTML = html;
         _bindCategoryItemEvents(container);
 
-        // 推荐页手风琴折叠：每次进入按保存状态恢复（初访仅"猜你喜欢"展开）
-        // 存储键带 V2：栏目顺序/形态已调整，沿用旧键会让老用户看到过期的折叠状态（如猜你喜欢始终收起）
-        _enableAccordion(container, 'brRecommendCollapsedV2', true);
+        // 推荐页手风琴折叠：每次进入按保存状态恢复（初访默认展开「本地热播」，该栏目无数据时自动回退到首个栏目）
+        // 存储键带 V3：初访默认展开项由「猜你喜欢」改为「本地热播」，沿用旧键会让已访问过的用户
+        // 因保存状态里把本地热播记为「收起」而永远看不到新的默认项
+        _enableAccordion(container, 'brRecommendCollapsedV3', true);
 
         // 各栏目跑马灯：折叠会隐藏容器（宽度为 0，无法算居中位移），展开后须重算
         _bindPeekReflow(container);
@@ -4518,11 +4519,14 @@ function _renderRecommendPage(container) {
 
     /**
      * 构建推荐区块（网格布局）：推荐页的「本地热播」「全球热播」使用
+     * @param {boolean} defaultExpand 初访（无保存的折叠状态）时是否默认展开本栏目；
+     *        由 _enableAccordion 识别，本栏目无数据未渲染时自动回退到首个栏目
      */
-    function _buildRecommendSection(icon, title, stationsList, secKey) {
+    function _buildRecommendSection(icon, title, stationsList, secKey, defaultExpand) {
         if (!stationsList || stationsList.length === 0) return '';
         var _t = window.t || function(k) { return k; };
-        var html = '<div class="recommend-section collapsible" data-section-key="' + secKey + '">';
+        var html = '<div class="recommend-section collapsible" data-section-key="' + secKey + '"'
+            + (defaultExpand ? ' data-default-expand="1"' : '') + '>';
         html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span></div>';
         html += '<div class="recommend-grid">';
         stationsList.forEach(function(station) {
