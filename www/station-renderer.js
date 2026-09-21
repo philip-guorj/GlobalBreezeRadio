@@ -32,6 +32,50 @@ function safeFaviconUrl(url) {
 }
 window.safeFaviconUrl = safeFaviconUrl;
 
+// ============ 本地固化图标（服务端预下载） ============
+// 服务端 server/fetch_station_icons.py 预先抓取 favicon 并统一转成 128×128 PNG，
+// 按 favicon URL 的确定性哈希命名；前端用同一算法独立算出路径，不依赖后端新增字段，
+// 因此 API 数据、localStorage 里的历史缓存对象、内置 JSON 一律生效。
+// 依据：模拟 Android WebView 实测客户端直连出图率仅约 57%（wikimedia 等源完全不可达），
+// 而服务器侧三出口最优覆盖率 93%。
+// 哈希契约已实测：Python 与 Node 在 400 条真实 URL 上 400/400 一致，21147 条零碰撞。
+// ⚠️ 改动 _brIconHash 必须同步改 server/icon_fetcher.py 的 icon_hash。
+var _FAV_LOCAL_BASE = 'https://breezeradio.com.cn';
+
+function _brIconHash(url) {
+    var bytes;
+    try {
+        bytes = new TextEncoder().encode(url);   // 按 UTF-8 字节迭代，与 Python 对齐
+    } catch (e) {
+        // 极老 WebView 无 TextEncoder：favicon URL 绝大多数是百分号编码的 ASCII，
+        // 按码元取低字节兜底（仅非 ASCII 未经编码时才会与后端不一致）
+        bytes = [];
+        for (var i = 0; i < url.length; i++) bytes.push(url.charCodeAt(i) & 0xff);
+    }
+    var h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (var j = 0; j < bytes.length; j++) {
+        // Math.imul 保证 32 位乘法精确（普通 * 的结果会超出 2^53 而丢精度）
+        h1 = Math.imul(h1 ^ bytes[j], 0x01000193) >>> 0;
+        h2 = Math.imul(h2 ^ bytes[j], 0x811c9dc5) >>> 0;
+    }
+    return ('0000000' + h1.toString(16)).slice(-8) + ('0000000' + h2.toString(16)).slice(-8);
+}
+
+/**
+ * favicon → 本地固化图标 URL；无候选时返回 ''（回落到原有源站链路）。
+ * 必须用绝对地址：APK 内页面由本地 bundle 提供（capacitor.config.json 未配 server.url，
+ * 页面来自 https://localhost），相对路径 /icons/... 会打到本地包而不是服务器。
+ * 跨域 <img> 显示不需要 CORS。
+ * SVG 与 worker 的过滤条件保持一致（worker 跳过 SVG，避免必然 404 的额外请求）。
+ */
+function faviconLocalUrl(favicon) {
+    if (!favicon || !/^https?:\/\//i.test(favicon)) return '';
+    if (/\.svg($|\?)/i.test(favicon)) return '';
+    var h = _brIconHash(favicon);
+    return _FAV_LOCAL_BASE + '/icons/' + h.substring(0, 2) + '/' + h + '.png';
+}
+window.faviconLocalUrl = faviconLocalUrl;
+
 /**
  * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
  * 最终兜底 app-icon.png）。
@@ -79,41 +123,153 @@ function _favIsFailed(url) {
 window._faviconMarkFail = _favMarkFail;
 window._faviconIsFailed = _favIsFailed;
 
+function _isSvgFavicon(url) {
+    return /\.svg($|\?|#)/i.test(url || '');
+}
+
+// SVG favicon 专用：通过服务器代理获取 PNG，转换后缓存为 base64
+var _svgIconCache = {};
+window._prefetchSvgIcon = function(favicon) {
+    if (!favicon || !_isSvgFavicon(favicon)) return Promise.resolve();
+    if (_svgIconCache[favicon]) return Promise.resolve(_svgIconCache[favicon]);
+    var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : '';
+    if (!apiBase) return Promise.resolve();
+    // 使用 /proxy/audio 代理获取（带 CORS），然后 canvas 转 base64
+    var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
+        || 'https://breezeradio.com.cn/proxy/audio?url=';
+    var altBase = (window.RadioConfig && window.RadioConfig.renderProxyUrl)
+        || 'https://radio-proxy-oozf.onrender.com/proxy/audio?url=';
+    return new Promise(function(resolve) {
+        var img = new Image();
+        img.crossOrigin = 'Anonymous';
+        img.onload = function() {
+            try {
+                var c = document.createElement('canvas');
+                c.width = 128; c.height = 128;
+                var ctx = c.getContext('2d');
+                ctx.drawImage(img, 0, 0, 128, 128);
+                var dataUrl = c.toDataURL('image/png');
+                _svgIconCache[favicon] = dataUrl;
+                resolve(dataUrl);
+                // 刷新页面上所有使用该 favicon 的卡片
+                _refreshSvgIconCards(favicon, dataUrl);
+            } catch(e) { resolve(''); }
+        };
+        img.onerror = function() {
+            // 主出口失败 → 换 Render 美国出口重试一次
+            if (altBase && altBase !== proxyBase) {
+                img.src = altBase + encodeURIComponent(favicon);
+                return;
+            }
+            resolve('');
+        };
+        img.src = proxyBase + encodeURIComponent(favicon);
+    });
+};
+window._prefetchSvgIcon = _prefetchSvgIcon;
+
+function _refreshSvgIconCards(favicon, dataUrl) {
+    if (!dataUrl) return;
+    var imgs;
+    try { imgs = document.querySelectorAll('img[data-fav-svg]'); } catch(e) { return; }
+    for (var i = 0; i < imgs.length; i++) {
+        var img = imgs[i];
+        var orig = '';
+        try { orig = img.getAttribute('data-fav-orig') || ''; } catch(e) { continue; }
+        if (orig !== favicon) continue;
+        try { img.src = dataUrl; img.removeAttribute('data-fav-svg'); } catch(e) {}
+    }
+}
+
 window._faviconImgTag = function(favicon, cls, alt, style) {
     var src = 'app-icon.png';
     var httpSrc = '';
     var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
-    // 已知失败源：直接用默认图标，不再发起必然失败的请求
-    if (ok && _favIsFailed(favicon)) ok = false;
-    if (ok) {
+    var local = faviconLocalUrl(favicon);   // 服务端预下载的固化图标
+    var stage = '';
+    var remote = false;
+    if (local) {
+        // 本地图标优先，且【不】受域名拉黑影响：这些源在服务端取得到，只有手机端取不到
+        // （i.ibb.co 884台、encrypted-tbn0.gstatic.com 272台 正是被本地黑名单挡住的可取源）
+        src = local; stage = 'local'; remote = true;
+    } else if (ok && !_favIsFailed(favicon)) {
+        // 已知失败源：直接用默认图标，不再发起必然失败的请求
         if (/^http:\/\//i.test(favicon)) httpSrc = favicon;
-        src = safeFaviconUrl(favicon);
+        src = safeFaviconUrl(favicon); stage = 'origin'; remote = true;
+        // SVG favicon：回落到源站会因 CORS 失败，改用服务器代理获取
+        if (_isSvgFavicon(favicon)) {
+            // 尝试从缓存获取，同时异步预取
+            src = _svgIconCache[favicon] || 'app-icon.png';
+            stage = 'svg-proxy';
+            // 标记为 SVG 来源，便于后续刷新
+            var imgAttr = ' data-fav-svg="1"';
+            // 异步预取并刷新
+            (function(fav) { window._prefetchSvgIcon(fav); })(favicon);
+        }
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
     if (style) html += ' style="' + String(style).replace(/"/g, '&quot;') + '"';
     if (httpSrc) html += ' data-http-src="' + String(httpSrc).replace(/"/g, '&quot;') + '"';
-    if (ok) {
-        html += ' data-fav-orig="' + String(favicon).replace(/"/g, '&quot;') + '"';
+    if (remote) {
+        html += ' data-fav-stage="' + stage + '"';
+        if (favicon) html += ' data-fav-orig="' + String(favicon).replace(/"/g, '&quot;') + '"';
         html += ' data-fav-ts="' + Date.now() + '"';
         html += ' onload="window._faviconLoadOk && window._faviconLoadOk(this)"';
     }
     html += ' alt="' + (alt || '') + '" loading="lazy" referrerpolicy="no-referrer"';
     html += ' onerror="window._faviconLoadError && window._faviconLoadError(this)">';
-    if (ok) _favWatchdogRun();
+    if (remote) _favWatchdogRun();
     return html;
 };
 window._faviconLoadOk = function(img) {
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
 };
-window._faviconLoadError = function(img) {
+/**
+ * 图标加载失败时推进到下一级来源；已切换返回 true，无来源可退返回 false。
+ * 级联：本地固化图标 → 原 favicon(https) → http 原地址 → 默认图标。
+ * 关键：本地图标 404 时【不】拉黑源站域名 —— 源站可能完全正常，只是我们没预下载到，
+ * 拉黑会把本来能用的图标一并废掉（这正是原「域名级 24h 拉黑」的副作用来源）。
+ */
+function _faviconAdvance(img) {
+    var stage = '', orig = '';
     try {
-        var http = img.getAttribute('data-http-src');
-        if (http && img.getAttribute('data-http-tried') !== '1') {
+        stage = img.getAttribute('data-fav-stage') || '';
+        orig = img.getAttribute('data-fav-orig') || '';
+    } catch (e) { return false; }
+
+    if (stage === 'local') {
+        // 本地无此图标（未预下载/已被清理）→ 退回原有源站链路
+        try { img.setAttribute('data-fav-stage', 'origin'); } catch (e) { /* ignore */ }
+        var origOk = !!orig && (typeof isValidFavicon !== 'function' || isValidFavicon(orig))
+            && !_favIsFailed(orig);
+        if (!origOk) return false;
+        try {
+            img.setAttribute('data-fav-ts', Date.now());
+            img.setAttribute('data-fav-start', '');   // 重置挂起计时，按新来源重新计时
+        } catch (e) { /* ignore */ }
+        try { img.src = safeFaviconUrl(orig); } catch (e) { return false; }
+        return true;
+    }
+
+    if (stage === 'origin') {
+        var http = null, tried = null;
+        try {
+            http = img.getAttribute('data-http-src');
+            tried = img.getAttribute('data-http-tried');
+        } catch (e) { /* ignore */ }
+        if (!http || tried === '1') return false;
+        try {
             img.setAttribute('data-http-tried', '1');
-            img.src = http;
-            return;
-        }
-    } catch (e) { /* 忽略属性操作异常 */ }
+            img.setAttribute('data-fav-ts', Date.now());
+            img.setAttribute('data-fav-start', '');
+        } catch (e) { /* ignore */ }
+        try { img.src = http; } catch (e) { return false; }
+        return true;
+    }
+    return false;
+}
+window._faviconLoadError = function(img) {
+    if (_faviconAdvance(img)) return;   // 还有下一级来源可试
     try { img.onerror = null; } catch (e) { /* ignore */ }
     try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
@@ -123,7 +279,10 @@ window._faviconLoadError = function(img) {
 window._faviconBindImg = function(img, favicon) {
     if (!img) return;
     var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
-    if (ok && _favIsFailed(favicon)) ok = false;
+    var local = faviconLocalUrl(favicon);
+    var stage = '', startSrc = '';
+    if (local) { startSrc = local; stage = 'local'; }
+    else if (ok && !_favIsFailed(favicon)) { startSrc = safeFaviconUrl(favicon); stage = 'origin'; }
     try {
         img.onerror = null;
         img.onload = null;
@@ -132,25 +291,28 @@ window._faviconBindImg = function(img, favicon) {
         img.removeAttribute('data-http-src');
         img.removeAttribute('data-http-tried');
         img.removeAttribute('data-fav-start');
+        img.removeAttribute('data-fav-stage');
     } catch (e) { /* ignore */ }
-    if (!ok) {
+    if (!startSrc) {
         try { img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
         return;
     }
     try {
         img.setAttribute('data-fav-orig', favicon);
+        img.setAttribute('data-fav-stage', stage);
         img.setAttribute('data-fav-ts', Date.now());
         if (/^http:\/\//i.test(favicon)) img.setAttribute('data-http-src', favicon);
         img.onload = function() { try { img.setAttribute('data-fav-settled', '1'); } catch (e) {} };
         img.onerror = function() { window._faviconLoadError(img); };
-        img.src = safeFaviconUrl(favicon);
+        img.src = startSrc;
     } catch (e) {
         try { img.src = 'app-icon.png'; } catch (e2) { /* ignore */ }
     }
     _favWatchdogRun();
 };
-// 统一回退动作：落定标记 + 拉黑该源 + 换默认图标
+// 统一回退动作：先尝试下一级来源（本地→源站→http），都试过才拉黑该源 + 换默认图标
 function _favFallback(img) {
+    if (_faviconAdvance(img)) return;
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
     try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
     try { img.onerror = null; } catch (e) { /* ignore */ }
@@ -207,6 +369,79 @@ function _favWatchdogRun() {
     if (_favWatchdog) return;
     if (typeof setInterval !== 'function') return;
     _favWatchdog = setInterval(_favWatchdogTick, 2000);
+}
+
+// ============================================================
+// 图标预取：播放时确保本地图标已就绪（服务端按需生成）
+// ============================================================
+// 背景：本地图标由服务端按 favicon URL 的 hash 预生成（icon_fetcher.py），
+// 前端 _faviconImgTag 直接请求 /icons/xx/hhhh.png，404 再回落源站。批量预生成
+// 是周期性的，新收录/冷门台在下次批跑前没有本地图标。此处在用户点击播放时
+// 通知服务端"就地生成"，让本台图标尽快本地化（更稳、更快）。
+
+// 并发控制：同一 favicon 只有一个预取请求在飞行中
+var _iconPrefetchInFlight = {};
+
+/**
+ * 预取电台图标：请求 /api/v1/icon 让服务端确保本地图标存在，成功后刷新当前页卡片。
+ * @param {string} favicon - 电台 favicon URL
+ * @returns {Promise<void>}
+ */
+window._prefetchStationIcon = function(favicon) {
+    if (!favicon) return Promise.resolve();
+    var localUrl = faviconLocalUrl(favicon);   // 前端按同一 hash 算法自算（绝对 URL）
+    if (!localUrl) return Promise.resolve();   // svg / 非 http：不适用本地化
+
+    // 已有同 favicon 的预取在飞行中，复用同一个 promise
+    if (_iconPrefetchInFlight[favicon]) return _iconPrefetchInFlight[favicon];
+
+    var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : '';
+    if (!apiBase) return Promise.resolve();
+
+    var opts = { cache: 'no-store' };
+    if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+        opts.signal = AbortSignal.timeout(4000);
+    }
+    var promise = fetch(apiBase + '/icon?url=' + encodeURIComponent(favicon), opts)
+        .then(function(resp) { return resp.ok ? resp.json() : null; })
+        .then(function(data) {
+            // 服务端已生成（或本就存在）→ 把当前页该 favicon 的图标切到本地路径
+            if (data && data.icon) _refreshIconCardsFor(favicon, localUrl);
+        })
+        .catch(function() { /* 网络异常/超时：静默，保留原有回落链路 */ })
+        .then(function() { delete _iconPrefetchInFlight[favicon]; });
+
+    _iconPrefetchInFlight[favicon] = promise;
+    return promise;
+};
+
+/**
+ * 刷新页面上所有「来源为此 favicon」的图标，切到本地路径。
+ * 真实标记：_faviconImgTag 生成的 <img> 带 data-fav-orig（原始 favicon）。
+ * 只改 stage/src，后续 onload/onerror 走既有回落链路（本地 404 会自动退回源站）。
+ * @param {string} favicon - 原 favicon URL
+ * @param {string} localUrl - 本地图标绝对地址
+ */
+function _refreshIconCardsFor(favicon, localUrl) {
+    if (!localUrl) return;
+    var imgs;
+    try { imgs = document.querySelectorAll('img[data-fav-orig]'); } catch (e) { return; }
+    for (var i = 0; i < imgs.length; i++) {
+        var img = imgs[i];
+        var orig = '';
+        try { orig = img.getAttribute('data-fav-orig') || ''; } catch (e) { continue; }
+        if (orig !== favicon) continue;
+        try {
+            // 已是本地来源且加载完成，无需重复设置
+            if (img.getAttribute('data-fav-stage') === 'local' &&
+                img.getAttribute('data-fav-settled') === '1') continue;
+            img.setAttribute('data-fav-stage', 'local');
+            img.removeAttribute('data-fav-settled');
+            img.removeAttribute('data-fav-start');
+            img.setAttribute('data-fav-ts', String(Date.now()));
+            img.src = localUrl;
+        } catch (e) { /* ignore */ }
+    }
 }
 
 // 延迟等级（基于服务端下发的动态百分位阈值）

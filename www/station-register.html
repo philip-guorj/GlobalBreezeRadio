@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#4b7fb3">
+    <meta name="theme-color" content="#d5432f">
     <title>Station Registration - BreezeRadio</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #5c1a10 100%);
             min-height: 100vh;
             color: #e0e0e0;
             padding-bottom: 40px;
@@ -26,7 +26,7 @@
             display: flex; align-items: center; gap: 12px;
         }
         .top-bar a {
-            color: #7eb8e0; text-decoration: none; font-size: 16px;
+            color: #f0a08f; text-decoration: none; font-size: 16px;
             display: flex; align-items: center; gap: 4px;
         }
         .top-bar h1 { font-size: 18px; font-weight: 600; color: #fff; }
@@ -47,7 +47,7 @@
         }
         .form-card h2 {
             font-size: 16px;
-            color: #7eb8e0;
+            color: #f0a08f;
             margin-bottom: 16px;
             display: flex; align-items: center; gap: 8px;
         }
@@ -58,7 +58,7 @@
         .field label {
             display: block;
             font-size: 13px;
-            color: #a0b4c8;
+            color: #d6bfb6;
             margin-bottom: 6px;
         }
         .field label .required { color: #ff6b6b; margin-left: 2px; }
@@ -76,7 +76,7 @@
             transition: border-color 0.2s;
         }
         .field input:focus, .field select:focus, .field textarea:focus {
-            border-color: #7eb8e0;
+            border-color: #f0a08f;
             background: rgba(255,255,255,0.1);
         }
         .field input::placeholder, .field textarea::placeholder {
@@ -99,7 +99,7 @@
         .btn-submit {
             width: 100%;
             padding: 14px;
-            background: linear-gradient(135deg, #4b7fb3, #2d6a9f);
+            background: linear-gradient(135deg, #d5432f, #a83b26);
             border: none;
             border-radius: 12px;
             color: #fff;
@@ -109,7 +109,7 @@
             transition: all 0.2s;
             margin-top: 8px;
         }
-        .btn-submit:hover { background: linear-gradient(135deg, #5a8fc3, #3a7ab0); transform: translateY(-1px); }
+        .btn-submit:hover { background: linear-gradient(135deg, #e2563f, #c04a30); transform: translateY(-1px); }
         .btn-submit:active { transform: translateY(0); }
         .btn-submit:disabled {
             opacity: 0.5;
@@ -119,13 +119,13 @@
 
         /* 提示 */
         .info-box {
-            background: rgba(126, 184, 224, 0.1);
-            border: 1px solid rgba(126, 184, 224, 0.2);
+            background: rgba(240,160,143, 0.1);
+            border: 1px solid rgba(240,160,143, 0.2);
             border-radius: 12px;
             padding: 14px 16px;
             margin-bottom: 20px;
             font-size: 13px;
-            color: #a0c4e0;
+            color: #f0bfae;
             line-height: 1.6;
         }
 
@@ -137,16 +137,16 @@
         }
         .result-box .icon { font-size: 64px; margin-bottom: 16px; }
         .result-box h2 { font-size: 22px; color: #fff; margin-bottom: 12px; }
-        .result-box p { color: #a0b4c8; line-height: 1.8; margin-bottom: 8px; }
+        .result-box p { color: #d6bfb6; line-height: 1.8; margin-bottom: 8px; }
         .result-box .submission-id {
             display: inline-block;
-            background: rgba(126, 184, 224, 0.15);
-            border: 1px solid rgba(126, 184, 224, 0.3);
+            background: rgba(240,160,143, 0.15);
+            border: 1px solid rgba(240,160,143, 0.3);
             border-radius: 8px;
             padding: 8px 16px;
             font-family: monospace;
             font-size: 16px;
-            color: #7eb8e0;
+            color: #f0a08f;
             margin: 12px 0;
         }
         .btn-back {

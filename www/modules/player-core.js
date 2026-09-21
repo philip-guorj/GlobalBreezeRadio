@@ -448,6 +448,11 @@
         const audio = document.getElementById('audioPlayer');
         const playIcon = document.getElementById('playIcon');
 
+        // 预取图标：播放时确保本地图标已就绪（并发安全，已有缓存则直接跳过）
+        if (typeof window._prefetchStationIcon === 'function' && station && station.favicon) {
+            window._prefetchStationIcon(station.favicon).catch(function(){});
+        }
+
         // 用 URL 判断是否是同一个电台（比 index 更可靠）
         const currentStation = (window.currentStationIndex >= 0 && window.currentStationIndex < window.stations.length)
             ? window.stations[window.currentStationIndex] : null;

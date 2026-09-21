@@ -1,32 +1,21 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""检查 / 修复指定文件的行尾，避免 Windows 编辑工具把 LF 写成 CRLF。
-
-用法：
-  python scripts/tmp_eol_check.py check <file...>
-  python scripts/tmp_eol_check.py fix   <file...>
-"""
+"""检查 www/ 下改动文件的行尾是否为 LF（Windows 编辑容易变 CRLF）。"""
 import sys
+from pathlib import Path
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-
-def main():
-    mode, files = sys.argv[1], sys.argv[2:]
-    for p in files:
-        with open(p, "rb") as f:
-            data = f.read()
-        crlf = data.count(b"\r\n")
-        lf = data.count(b"\n")
-        pure_lf = crlf == 0
-        print(f"  {p}: {len(data)}B LF={lf} CRLF={crlf} -> "
-              f"{'纯 LF' if pure_lf else ('纯 CRLF' if lf == crlf else '混合')}")
-        if mode == "fix" and not pure_lf:
-            fixed = data.replace(b"\r\n", b"\n")
-            with open(p, "wb") as f:
-                f.write(fixed)
-            print(f"    ✅ 已归一化为 LF（{len(data)}B -> {len(fixed)}B）")
-
-
-if __name__ == "__main__":
-    main()
+ROOT = Path(__file__).resolve().parent.parent
+files = sys.argv[1:] or ["www/station-renderer.js"]
+bad = 0
+for rel in files:
+    p = ROOT / rel
+    raw = p.read_bytes()
+    crlf = raw.count(b"\r\n")
+    lf = raw.count(b"\n")
+    print("%-32s bytes=%-8d LF=%-6d CRLF=%-6d %s"
+          % (rel, len(raw), lf, crlf, "CRLF!!!" if crlf else "LF ok"))
+    if crlf:
+        bad += 1
+        fixed = raw.replace(b"\r\n", b"\n")
+        p.write_bytes(fixed)
+        print("   -> 已修复为 LF，新大小 %d" % len(fixed))
+print("需要修复的文件数：%d" % bad)

@@ -160,12 +160,12 @@ function showExitConfirmDialog() {
         confirmBox.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 999999; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.3s ease;';
         confirmBox.innerHTML = [
             '<div class="auth-particles" id="exitParticles"></div>',
-            '<div id="exitCard" style="position:relative;z-index:1;width:100%;max-width:340px;margin:0 16px;background:linear-gradient(145deg,#0f1e37,#08142d);border-radius:20px;padding:24px 20px 20px;box-shadow:0 12px 60px rgba(0,0,0,0.5);border:1px solid rgba(75,127,179,0.2);text-align:center;opacity:1;">',
+            '<div id="exitCard" style="position:relative;z-index:1;width:100%;max-width:340px;margin:0 16px;background:linear-gradient(145deg,#0f1e37,#08142d);border-radius:20px;padding:24px 20px 20px;box-shadow:0 12px 60px rgba(0,0,0,0.5);border:1px solid rgba(213,67,47,0.2);text-align:center;opacity:1;">',
                 '<div style="font-size:28px;margin-bottom:16px;">📻</div>',
                 '<h2 style="font-size:22px;font-weight:600;color:#f1f5f9;margin-bottom:10px;">' + (window.t ? window.t('exitConfirmTitle') : '不听了？') + '</h2>',
                 '<p style="font-size:14px;color:#94a3b8;margin-bottom:20px;">' + (window.t ? window.t('exitConfirmDesc') : '再次滑动退出寰宇听风') + '</p>',
                 '<div style="font-size:12px;color:#64748b;">' + (window.t ? window.t('exitConfirmHint') : '滑动确认退出') + '</div>',
-                '<button id="exitContinueBtn" style="margin-top:20px;padding:12px 40px;background:linear-gradient(135deg,#4b7fb3,#60a5fa);color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(75,127,179,0.3);">继续听</button>',
+                '<button id="exitContinueBtn" style="margin-top:20px;padding:12px 40px;background:linear-gradient(135deg,#d5432f,#f0764f);color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(213,67,47,0.3);">继续听</button>',
             '</div>'
         ].join('');
         document.body.appendChild(confirmBox);

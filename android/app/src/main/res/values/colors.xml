@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌色（新）：图标为红橙渐变 + 白图形，主色取渐变中值 -->
+    <color name="colorPrimary">#D5432F</color>
+    <color name="colorPrimaryDark">#A02E1F</color>
+    <color name="colorAccent">#F0764F</color>
+    <color name="brand_gradient_start">#D6423B</color>
+    <color name="brand_gradient_end">#D14029</color>
+    <color name="splash_background">#D6423B</color>
+</resources>

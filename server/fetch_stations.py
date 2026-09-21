@@ -16,8 +16,10 @@ BR 电台数据采集脚本
 
 import argparse
 import logging
+import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 
 import requests
@@ -472,7 +474,12 @@ def inactivate_duplicate_names(conn, names):
 # ============================================================
 
 def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
-    """通用采集→映射→质量过滤→入库流程"""
+    """通用采集→映射→质量过滤→入库流程
+    返回 (count, inserted, updated, new_favicons)
+    new_favicons: 新入库电台的有效 favicon URL 列表（用于触发图标下载）
+    """
+    import re as _re
+    
     # 映射
     stations = [map_station(r) for r in raw_stations if r.get("stationuuid")]
     logger.info(f"  {label}映射: {len(raw_stations)} → {len(stations)} 条")
@@ -485,8 +492,37 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
     if not dry_run and conn:
         stations = filter_duplicate_names(conn, stations)
 
+    # 入库前记录本批次中「已存在」的 uuid，用于之后精确区分本次新增
+    existing_uuids = set()
+    if not dry_run and conn and stations:
+        _uuids = [s["station_uuid"] for s in stations if s.get("station_uuid")]
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT station_uuid FROM stations WHERE station_uuid = ANY(%s)",
+                    (_uuids,),
+                )
+                existing_uuids = {r[0] for r in cur.fetchall()}
+        except Exception as e:
+            logger.warning(f"  新增判定查询失败（本次不触发图标下载）: {e}")
+
     # 入库
     ins, upd = upsert_stations(conn, stations, dry_run)
+
+    # 收集本次新增电台的有效 favicon（仅用于触发后续图标下载）
+    new_favicons = []
+    if not dry_run and conn and ins > 0 and existing_uuids is not None:
+        _seen = set()
+        for s in stations:
+            uid = s.get("station_uuid")
+            if not uid or uid in existing_uuids:
+                continue
+            fav = s.get("favicon")
+            if not fav or fav in _seen:
+                continue
+            if _re.match(r'^https?://', fav, _re.IGNORECASE) and not _re.search(r'\.svg($|\?)', fav, _re.IGNORECASE):
+                _seen.add(fav)
+                new_favicons.append(fav)
 
     # 导入后名称去重：同名同国仅保留质量最优，其余置为无效
     if not dry_run and conn and stations:
@@ -498,7 +534,7 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
         except Exception as e:
             logger.warning(f"  导入后名称去重失败: {e}")
 
-    return len(stations), ins, upd
+    return len(stations), ins, upd, new_favicons
 
 
 def main():
@@ -540,25 +576,28 @@ def main():
     total_collected = 0
     total_inserted = 0
     total_updated = 0
+    all_new_favicons = []  # 收集所有新入库电台的 favicon，用于触发图标下载
 
     try:
         if args.top > 0:
             # Top N 模式
             raw = fetch_top_stations(server, args.top)
-            counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
-                                                    f"Top{args.top}")
+            counted, ins, upd, new_favs = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                              f"Top{args.top}")
             total_collected += counted
             total_inserted += ins
             total_updated += upd
+            all_new_favicons.extend(new_favs)
 
         elif args.incremental > 0:
             # 增量模式
             raw = fetch_incremental(server, args.incremental)
-            counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
-                                                    f"增量({args.incremental}h)")
+            counted, ins, upd, new_favs = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                              f"增量({args.incremental}h)")
             total_collected += counted
             total_inserted += ins
             total_updated += upd
+            all_new_favicons.extend(new_favs)
 
         elif args.tag:
             # 按标签模式
@@ -566,11 +605,12 @@ def main():
             for tag in tags:
                 logger.info(f"采集标签: {tag}")
                 raw = fetch_by_tag(server, tag)
-                counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
-                                                        f"tag:{tag}")
+                counted, ins, upd, new_favs = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                                  f"tag:{tag}")
                 total_collected += counted
                 total_inserted += ins
                 total_updated += upd
+                all_new_favicons.extend(new_favs)
                 if len(tags) > 1:
                     time.sleep(args.delay)
 
@@ -580,11 +620,12 @@ def main():
             for cc in countries:
                 logger.info(f"采集国家: {cc}")
                 raw = fetch_stations_by_country(server, cc)
-                counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
-                                                        f"country:{cc}")
+                counted, ins, upd, new_favs = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                                  f"country:{cc}")
                 total_collected += counted
                 total_inserted += ins
                 total_updated += upd
+                all_new_favicons.extend(new_favs)
                 if len(countries) > 1:
                     time.sleep(args.delay)
 
@@ -596,11 +637,12 @@ def main():
             for i, cc in enumerate(all_codes, 1):
                 try:
                     raw = fetch_stations_by_country(server, cc)
-                    counted, ins, upd = collect_and_upsert(server, conn, raw, args.dry_run,
-                                                            f"[{i}/{len(all_codes)}] {cc}")
+                    counted, ins, upd, new_favs = collect_and_upsert(server, conn, raw, args.dry_run,
+                                                                      f"[{i}/{len(all_codes)}] {cc}")
                     total_collected += counted
                     total_inserted += ins
                     total_updated += upd
+                    all_new_favicons.extend(new_favs)
                     time.sleep(args.delay)
                 except Exception as e:
                     logger.warning(f"  [{i}/{len(all_codes)}] {cc}: 失败 - {e}")
@@ -612,6 +654,23 @@ def main():
             logger.info("数据库连接已关闭")
 
     logger.info(f"采集完成: 共 {total_collected} 条 (新增 {total_inserted}, 更新 {total_updated})")
+
+    # 采集后自动下载新电台图标（并发 8 线程，不阻塞主流程）
+    if not args.dry_run and all_new_favicons:
+        logger.info(f"🎨 触发新电台图标下载: {len(all_new_favicons)} 个 favicon")
+        try:
+            _icon_count = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                futures = {pool.submit(_download_icon, fav): fav for fav in all_new_favicons}
+                for fut in as_completed(futures, timeout=120):
+                    try:
+                        if fut.result():
+                            _icon_count += 1
+                    except Exception:
+                        pass
+            logger.info(f"  图标下载完成: {_icon_count}/{len(all_new_favicons)}")
+        except Exception as e:
+            logger.warning(f"  图标下载触发失败: {e}")
 
     # 采集后自动清理播放地址重复的电台
     if not args.dry_run and total_collected > 0:
@@ -690,6 +749,21 @@ def main():
             logger.warning(f"  enrich_tags 执行失败: {e}")
 
     return 0
+
+
+def _download_icon(favicon_url: str) -> bool:
+    """下载单个电台图标，返回是否成功"""
+    try:
+        sys.path.insert(0, '/home/ubuntu')
+        from icon_fetcher import fetch_icon, write_png
+        result = fetch_icon(favicon_url, timeout=8.0, proxy_timeout=10.0)
+        if result.get("state") == "ok" and result.get("data"):
+            write_png(favicon_url, result["data"])
+            return True
+        return False
+    except Exception as e:
+        logger.debug(f"  [icon] 下载失败 {favicon_url[:60]}: {e}")
+        return False
 
 
 if __name__ == "__main__":

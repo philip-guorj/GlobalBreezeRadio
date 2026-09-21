@@ -398,7 +398,7 @@
                 checking = true;
                 var statusEl = document.getElementById('settingsCheckUpdateStatus');
                 var descEl = document.getElementById('settingsCheckUpdateDesc');
-                if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateChecking'); statusEl.style.color = '#60a5fa'; }
+                if (statusEl) { statusEl.textContent = _t('settingsCheckUpdateChecking'); statusEl.style.color = '#f0764f'; }
                 if (descEl) descEl.style.opacity = '0.5';
 
                 window.checkForAppUpdate().then(function(result) {
@@ -654,7 +654,7 @@
             + '<span class="help-item-text">'
             + '<div style="color:#cbd5e1;font-size:14px;font-weight:600;">' + _t('aboutFeedback') + '</div>'
             + '<div style="color:#94a3b8;font-size:12px;margin-top:2px;">' + _t('aboutFeedbackDesc') + '</div>'
-            + '<div style="color:#60a5fa;font-size:13px;margin-top:4px;">' + _t('aboutEmail') + '</div>'
+            + '<div style="color:#f0764f;font-size:13px;margin-top:4px;">' + _t('aboutEmail') + '</div>'
             + '</span>';
         content.appendChild(fbItem);
 
@@ -996,15 +996,49 @@
                 }
                 return false;
             };
+            // 下载 APK 安装包。返回 true 表示已交由原生 DownloadManager 后台下载。
+            // 注意：Android WebView 下 window.open(url, '_system') 必然静默失败——
+            // Capacitor 的 BridgeWebChromeClient 未实现 onCreateWindow()，且 WebSettings
+            // 从未开启 setSupportMultipleWindows，window.open 直接返回 null 且无任何跳转。
+            // 因此改走两条通路：
+            //   ① 原生下载桥 RadioPlayer.download → RadioService.downloadFile → DownloadManager，
+            //      APP 内后台下载，通知栏可见进度，下载完点击通知进系统安装器；
+            //   ② 降级：<a> 导航触发 BridgeWebViewClient.shouldOverrideUrlLoading →
+            //      Bridge.launchIntent，非本站 host 会用 Intent.ACTION_VIEW 打开系统浏览器。
+            //      切勿加 download 属性：那会绕过 shouldOverrideUrlLoading 走 WebView 自身的
+            //      下载分支，而项目未注册 DownloadListener，同样毫无反应。
             var _openApk = function(_upd) {
                 var _url = (_upd && _upd.apkUrl) || '/breezeradio.apk';
                 var _fullUrl = 'https://breezeradio.com.cn' + _url;
-                // Android WebView 不支持 <a download>，用系统浏览器打开下载
-                window.open(_fullUrl, '_system');
+                var _vn = (_upd && _upd.versionName) ? _upd.versionName : '';
+                // 文件名保持纯 ASCII：DownloadManager 内部用 Uri.withAppendedPath 拼接
+                // subPath，非 ASCII 段在部分 ROM 上会被 percent-encode（文件名乱码）
+                // 甚至创建失败，而 @JavascriptInterface 的 Java 异常不会回传 JS，
+                // 失败完全静默。故统一用 ASCII 文件名。
+                var _fname = 'breezeradio' + (_vn ? '-' + _vn : '') + '.apk';
+                if (window.RadioPlayer && typeof window.RadioPlayer.download === 'function') {
+                    try {
+                        window.RadioPlayer.download(_fullUrl, _fname);
+                        return true;
+                    } catch (e) { /* 桥调用异常 → 降级外部浏览器 */ }
+                }
+                var _a = document.createElement('a');
+                _a.href = _fullUrl;
+                _a.rel = 'noopener';
+                _a.style.display = 'none';
+                document.body.appendChild(_a);
+                _a.click();
+                setTimeout(function() { if (_a.parentNode) _a.parentNode.removeChild(_a); }, 0);
+                return false;
             };
             function _doApk(_u) {
-                if (_dlDesc) _dlDesc.textContent = '\u2B07 ' + (_t('settingsApkDownloading') || '正在打开下载 v{0}...').replace('{0}', _u && _u.versionName ? _u.versionName : '');
-                _openApk(_u);
+                var _vtag = (_u && _u.versionName) ? (' v' + _u.versionName) : '';
+                var _native = _openApk(_u);
+                if (_dlDesc) {
+                    _dlDesc.textContent = '\u2B07 ' + (_native
+                        ? ('正在后台下载' + _vtag + '，完成后请在通知栏点击安装')
+                        : ('正在打开浏览器下载' + _vtag + '...'));
+                }
             }
             // 先清理历史遗留的选项按钮（旧版本渲染产物）
             var _oldChips = textGroup.querySelector('._brUpdateChips');
@@ -1177,7 +1211,7 @@
         fbRow.innerHTML = '<span style="font-size:16px;flex-shrink:0;">💬</span>'
             + '<span><div style="font-weight:600;">' + _t('aboutFeedback') + '</div>'
             + '<div style="color:#94a3b8;font-size:12px;margin-top:2px;">' + _t('aboutFeedbackDesc') + '</div>'
-            + '<div style="color:#60a5fa;font-size:13px;margin-top:4px;">' + _t('aboutEmail') + '</div></span>';
+            + '<div style="color:#f0764f;font-size:13px;margin-top:4px;">' + _t('aboutEmail') + '</div></span>';
         bodyContent.appendChild(fbRow);
 
         body.appendChild(bodyContent);
@@ -1230,7 +1264,7 @@
             nickRow.innerHTML = '<span style="flex-shrink:0;">👤</span>'
                 + '<span style="color:#94a3b8;flex-shrink:0;">' + _t('settingsAccountNickname') + ':</span>'
                 + '<span id="settingsNicknameText" style="color:#e2e8f0;">' + escapeHtml(name) + '</span>'
-                + '<button id="settingsNicknameEditBtn" style="padding:2px 8px;font-size:11px;border-radius:6px;background:rgba(96,165,250,0.15);color:#60a5fa;border:none;cursor:pointer;margin-left:auto;">' + _t('settingsNicknameEdit') + '</button>';
+                + '<button id="settingsNicknameEditBtn" style="padding:2px 8px;font-size:11px;border-radius:6px;background:rgba(240,118,79,0.15);color:#f0764f;border:none;cursor:pointer;margin-left:auto;">' + _t('settingsNicknameEdit') + '</button>';
             card.appendChild(nickRow);
 
             // 日期行
@@ -1256,7 +1290,7 @@
                     input.id = 'settingsNicknameInput';
                     input.value = currentName;
                     input.maxLength = 30;
-                    input.style.cssText = 'width:120px;padding:2px 6px;font-size:13px;border-radius:6px;background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(96,165,250,0.4);outline:none;';
+                    input.style.cssText = 'width:120px;padding:2px 6px;font-size:13px;border-radius:6px;background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(240,118,79,0.4);outline:none;';
                     input.placeholder = _t('settingsNicknamePlaceholder');
                     // 替换昵称文本
                     var nt = document.getElementById('settingsNicknameText');
@@ -1293,8 +1327,8 @@
                         var inp = document.getElementById('settingsNicknameInput');
                         if (inp) inp.remove();
                         editBtn.textContent = _t('settingsNicknameEdit');
-                        editBtn.style.background = 'rgba(96,165,250,0.15)';
-                        editBtn.style.color = '#60a5fa';
+                        editBtn.style.background = 'rgba(240,118,79,0.15)';
+                        editBtn.style.color = '#f0764f';
                         editBtn.disabled = false;
                     };
                     editBtn.onclick = function() { doneEditing(true); };
@@ -1310,7 +1344,7 @@
             card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
                 + '<span style="font-size:28px;">👤</span>'
                 + '<span style="flex:1;font-size:13px;color:#94a3b8;">' + _t('settingsNoAccount') + '</span>'
-                + '<button id="settingsLoginBtnCard" style="padding:6px 14px;font-size:13px;font-weight:600;border-radius:8px;background:#4b7fb3;color:#fff;border:none;cursor:pointer;">'
+                + '<button id="settingsLoginBtnCard" style="padding:6px 14px;font-size:13px;font-weight:600;border-radius:8px;background:#d5432f;color:#fff;border:none;cursor:pointer;">'
                 + _t('settingsAccountLogin') + '</button></div>';
             card.querySelector('#settingsLoginBtnCard').onclick = function() {
                 if (window.showLogin) window.showLogin();
@@ -1505,7 +1539,7 @@
                     + '<div style="font-size:13px;font-weight:500;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + stationName + '</div>'
                     + '<div style="display:flex;align-items:center;gap:6px;margin-top:3px;">'
                     + '<div style="flex:1;height:6px;background:rgba(255,255,255,0.1);border-radius:3px;overflow:hidden;">'
-                    + '<div style="height:100%;width:' + barPct + '%;background:linear-gradient(90deg,#4b7fb3,#60a5fa);border-radius:3px;transition:width 0.5s ease;"></div>'
+                    + '<div style="height:100%;width:' + barPct + '%;background:linear-gradient(90deg,#d5432f,#f0764f);border-radius:3px;transition:width 0.5s ease;"></div>'
                     + '</div>'
                     + '<div style="font-size:10px;color:#94a3b8;white-space:nowrap;flex-shrink:0;">' + _t('historyTotalDuration').replace('{0}', durationStr) + '</div>'
                     + '</div>'
@@ -1594,7 +1628,7 @@
         modes.forEach(function(m) {
             var active = m.key === currentSyncMode;
             var tab = document.createElement('button');
-            tab.style.cssText = 'flex:1;padding:8px 4px;font-size:12px;border:none;border-bottom:2px solid ' + (active ? '#60a5fa' : 'transparent') + ';background:transparent;color:' + (active ? '#60a5fa' : '#64748b') + ';cursor:pointer;text-align:center;line-height:1.3;transition:color 0.15s,border-color 0.15s;';
+            tab.style.cssText = 'flex:1;padding:8px 4px;font-size:12px;border:none;border-bottom:2px solid ' + (active ? '#f0764f' : 'transparent') + ';background:transparent;color:' + (active ? '#f0764f' : '#64748b') + ';cursor:pointer;text-align:center;line-height:1.3;transition:color 0.15s,border-color 0.15s;';
             tab.textContent = m.label;
             tab.title = m.desc;
             tab.onclick = function() {
@@ -1604,8 +1638,8 @@
                     var t = modeTabs[m2.key];
                     if (t) {
                         var act = m2.key === currentSyncMode;
-                        t.style.borderBottomColor = act ? '#60a5fa' : 'transparent';
-                        t.style.color = act ? '#60a5fa' : '#64748b';
+                        t.style.borderBottomColor = act ? '#f0764f' : 'transparent';
+                        t.style.color = act ? '#f0764f' : '#64748b';
                     }
                 });
             };

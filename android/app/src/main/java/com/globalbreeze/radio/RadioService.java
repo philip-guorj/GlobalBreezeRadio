@@ -628,6 +628,12 @@ public class RadioService extends Service {
             req.setNotificationVisibility(Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             req.setTitle("寰宇听风");
             req.setDescription("正在下载: " + filename);
+            // 【关键】APK 必须显式声明包 MIME：源站对 .apk 返回 application/octet-stream，
+            // DownloadManager 会按该类型记录下载项，完成后点击通知栏只会弹「选择打开方式」
+            // 而不会拉起系统安装器。显式指定后点击通知即可直接进入安装界面。
+            if (filename.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+                req.setMimeType("application/vnd.android.package-archive");
+            }
             // 存到公共 Downloads/RadioPWA/ 目录
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "RadioPWA/" + filename);
             // 允许媒体扫描

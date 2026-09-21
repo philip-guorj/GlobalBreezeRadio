@@ -5150,6 +5150,67 @@ async def translate_text(req: TranslateRequest):
 
 
 # ============================================================
+# 电台图标预取端点
+# ============================================================
+
+_icon_lock = threading.Lock()
+_icon_in_flight = {}  # favicon_url -> threading.Event（用于并发去重）
+
+
+def _download_icon_task(favicon_url: str, event: threading.Event):
+    """后台任务：下载图标并落盘。结束后清理 in-flight 表，允许失败后重试。"""
+    try:
+        from icon_fetcher import fetch_icon, write_png
+        result = fetch_icon(favicon_url, timeout=8.0, proxy_timeout=10.0)
+        if result.get("state") == "ok" and result.get("data"):
+            write_png(favicon_url, result["data"])
+    except Exception as e:
+        logging.debug(f"[icon] 下载失败 {favicon_url}: {e}")
+    finally:
+        with _icon_lock:
+            _icon_in_flight.pop(favicon_url, None)
+        event.set()
+
+
+@app.get("/api/v1/icon")
+def get_icon(url: str = Query(..., description="Favicon URL")):
+    """确保指定 favicon 的本地图标存在，返回其站点根相对路径。
+
+    - 已存在：立即返回 {icon: "/icons/xx/hhhh.png"}
+    - 不存在：触发后台下载，最多等 2s；成功返回路径，超时返回 {icon: None}
+    并发安全：同一 URL 只触发一次下载，后续请求共用同一等待事件。
+    """
+    if not url or not url.startswith(("http://", "https://")):
+        return {"icon": None, "fallback": url, "source": "invalid"}
+
+    from icon_fetcher import icon_relpath, ICON_ROOT
+    import os
+
+    rel = icon_relpath(url)   # "icons/ab/cdef1234.png"
+    local_path = os.path.join(ICON_ROOT, rel[len("icons/"):])
+
+    if os.path.exists(local_path):
+        return {"icon": f"/{rel}", "fallback": None, "source": "cache"}
+
+    with _icon_lock:
+        event = _icon_in_flight.get(url)
+        if event is None:
+            event = threading.Event()
+            _icon_in_flight[url] = event
+            threading.Thread(
+                target=_download_icon_task,
+                args=(url, event),
+                daemon=True,
+            ).start()
+
+    event.wait(timeout=2.0)
+
+    if os.path.exists(local_path):
+        return {"icon": f"/{rel}", "fallback": None, "source": "fresh"}
+    return {"icon": None, "fallback": url, "source": "origin"}
+
+
+# ============================================================
 # ============================================================
 # 启动入口
 # ============================================================

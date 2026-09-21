@@ -104,7 +104,7 @@
             '.brrp-row-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
             '.brrp-row-sub{font-size:11px;color:#8a9099;flex:none;}',
             '.brrp-flag{margin-right:8px;}',
-            '.brrp-back{background:none;border:none;color:#60a5fa;font-size:13px;cursor:pointer;padding:8px 16px 0;}',
+            '.brrp-back{background:none;border:none;color:#f0764f;font-size:13px;cursor:pointer;padding:8px 16px 0;}',
             '.brrp-empty{padding:24px 16px;text-align:center;color:#8a9099;font-size:13px;}'
         ].join('');
         var el = document.createElement('style');

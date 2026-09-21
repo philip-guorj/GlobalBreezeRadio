@@ -780,6 +780,9 @@ const translations = {
         mineUpdateNewVer: '新版本 v{0}',
         mineInstallNewVer: '📲 安装新版本 v{0}',
         mineInstallClick: '点击安装最新版本',
+        // 「已是最新」时的常驻兜底入口（换机重装/误删安装包仍需下载）
+        mineUpdateReDownload: '重新下载安装包',
+        mineUpdateReDownloadDesc: '当前已是最新，可重新下载覆盖安装',
         // 网页访客在「版本更新」卡直接下载安卓 App（无 Capacitor = 普通浏览器）
         mineUpdateApkDl: '📲 点击下载安卓 App 安装包',
         mineUpdateApkDlNew: '📲 下载安卓安装包（最新 v{0}）',
@@ -1660,6 +1663,9 @@ const translations = {
         mineUpdateNewVer: 'New version v{0}',
         mineInstallNewVer: '📲 Install v{0}',
         mineInstallClick: 'Click to install',
+        // Always-available APK re-download entry (reinstall / new device)
+        mineUpdateReDownload: 'Re-download APK',
+        mineUpdateReDownloadDesc: 'Already up to date — re-download to reinstall',
         // Web visitors download the Android APK from the update row (no Capacitor = plain browser)
         mineUpdateApkDl: '📲 Tap to download the Android APK',
         mineUpdateApkDlNew: '📲 Download the Android APK (latest v{0})',
