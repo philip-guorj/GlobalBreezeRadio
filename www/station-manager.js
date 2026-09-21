@@ -3377,7 +3377,7 @@ window.sppMiniToggleFav = function() {
                     + '<div style="background:#f5f5f5;border-radius:8px;padding:10px 12px;font-size:12px;color:#555;text-align:left;word-break:break-all;line-height:1.5;margin-bottom:6px;max-height:120px;overflow-y:auto">' + escapedText + '</div>'
                     + '<div style="font-size:12px;color:#999;margin-bottom:16px">' + escapedName + '</div>'
                     + '<div style="display:flex;gap:10px;justify-content:center">'
-                    + '<button onclick="_modalCopyClick(this)" data-text="' + textForAttr + '" style="flex:1;background:#007AFF;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer;font-weight:500">📋 Copy Link</button>'
+                    + '<button onclick="_modalCopyClick(this)" data-text="' + textForAttr + '" style="flex:1;background:#d5432f;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer;font-weight:500">📋 Copy Link</button>'
                     + '<button onclick="_closeShareModal()" style="background:#e94560;color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:14px;cursor:pointer;font-weight:500">OK</button>'
                     + '</div>';
             } else {
@@ -3387,7 +3387,7 @@ window.sppMiniToggleFav = function() {
                     + '<div style="background:#f5f5f5;border-radius:8px;padding:10px 12px;font-size:12px;color:#555;text-align:left;word-break:break-all;line-height:1.5;margin-bottom:6px;max-height:120px;overflow-y:auto">' + escapedText + '</div>'
                     + '<div style="font-size:12px;color:#999;margin-bottom:16px">' + escapedName + '</div>'
                     + '<div style="display:flex;gap:10px;justify-content:center">'
-                    + '<button onclick="_modalCopyClick(this)" data-text="' + textForAttr + '" style="flex:1;background:#007AFF;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer;font-weight:500">📋 复制到剪切板</button>'
+                    + '<button onclick="_modalCopyClick(this)" data-text="' + textForAttr + '" style="flex:1;background:#d5432f;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer;font-weight:500">📋 复制到剪切板</button>'
                     + '<button onclick="_closeShareModal()" style="background:#e94560;color:#fff;border:none;border-radius:8px;padding:10px 28px;font-size:14px;cursor:pointer;font-weight:500">确定</button>'
                     + '</div>';
             }
@@ -3431,7 +3431,7 @@ window.sppMiniToggleFav = function() {
             btn.style.background = '#34C759';
             setTimeout(function() {
                 btn.textContent = '📋 复制到剪切板';
-                btn.style.background = '#007AFF';
+                btn.style.background = '#d5432f';
             }, 2000);
         }).catch(function() {
             // 终极降级：弹出提示框让用户手动复制
@@ -3543,7 +3543,7 @@ window.sppMiniToggleFav = function() {
 
         var copyBtn = document.createElement('button');
         copyBtn.textContent = '复制';
-        copyBtn.style.cssText = 'padding:10px 16px;background:#007AFF;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;';
+        copyBtn.style.cssText = 'padding:10px 16px;background:#d5432f;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;';
         copyBtn.onclick = function() {
             navigator.clipboard.writeText(shortUrl).then(function() {
                 copyBtn.textContent = '✓ 已复制';
@@ -7410,10 +7410,10 @@ function _renderRecommendPage(container) {
         var timerInfo = document.getElementById('mineTimerInfo');
         if (timerInfo) {
             timerInfo.innerHTML = '<div style="display:flex;gap:6px;">'
-                + '<button onclick="window.startTimer(15*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer15') + '</button>'
-                + '<button onclick="window.startTimer(30*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer30') + '</button>'
-                + '<button onclick="window.startTimer(45*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer45') + '</button>'
-                + '<button onclick="window.startTimer(60*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(75,127,179,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer60') + '</button>'
+                + '<button onclick="window.startTimer(15*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer15') + '</button>'
+                + '<button onclick="window.startTimer(30*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer30') + '</button>'
+                + '<button onclick="window.startTimer(45*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer45') + '</button>'
+                + '<button onclick="window.startTimer(60*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer60') + '</button>'
                 + '</div>';
         }
 
@@ -7519,7 +7519,7 @@ function _renderRecommendPage(container) {
                     return;
                 }
                 _guestBusy = true;
-                if (statusEl) { statusEl.textContent = (_t('mineUpdateApkWait') || '正在获取最新版本...'); statusEl.style.color = '#60a5fa'; }
+                if (statusEl) { statusEl.textContent = (_t('mineUpdateApkWait') || '正在获取最新版本...'); statusEl.style.color = '#f0764f'; }
                 _guestFetchMeta().then(function(_d) {
                     _guestBusy = false;
                     _renderWebGuestView();
@@ -7548,9 +7548,12 @@ function _renderRecommendPage(container) {
                 } catch (e) { return false; }
             }
 
-            function _getFullApkUrl() {
-                if (window._appUpdate && window._appUpdate.apkUrl) {
-                    return 'https://breezeradio.com.cn' + window._appUpdate.apkUrl;
+            // _upd 可选：显式传入某份服务器元信息（如"已是最新"时用最近一次检测结果）；
+            // 缺省回退 window._appUpdate，再回退内置 _apkUrl（带当前版本号），保证永远有可用地址
+            function _getFullApkUrl(_upd) {
+                var _src = _upd || window._appUpdate;
+                if (_src && _src.apkUrl) {
+                    return 'https://breezeradio.com.cn' + _src.apkUrl;
                 }
                 return 'https://breezeradio.com.cn' + _apkUrl;
             }
@@ -7583,8 +7586,32 @@ function _renderRecommendPage(container) {
                 setTimeout(function() { checking = false; }, 8000);
                 return true;
             }
-            function _openApk() {
-                window.open(_getFullApkUrl(), '_system');
+            // 下载 APK 安装包。window.open(url, '_system') 在 Capacitor WebView 下必然
+            // 静默失败（BridgeWebChromeClient 未实现 onCreateWindow + 未开启
+            // setSupportMultipleWindows，window.open 返回 null 且无跳转）。
+            // 故优先走原生下载桥（DownloadManager，通知栏可见进度），
+            // 无桥时用 <a> 导航触发 Bridge.launchIntent 打开系统浏览器；
+            // 切勿加 download 属性，否则会绕过 shouldOverrideUrlLoading。
+            function _openApk(_upd) {
+                var _u = _upd || window._appUpdate;
+                var _fullUrl = _getFullApkUrl(_upd);
+                var _vn = (_u && _u.versionName) ? _u.versionName : (window.CURRENT_APP_VER || '');
+                // 文件名保持纯 ASCII（DownloadManager 对非 ASCII subPath 的
+                // percent-encode 行为跨 ROM 不一致，且失败静默不可观测）
+                var _fname = 'breezeradio' + (_vn ? '-' + _vn : '') + '.apk';
+                if (window.RadioPlayer && typeof window.RadioPlayer.download === 'function') {
+                    try {
+                        window.RadioPlayer.download(_fullUrl, _fname);
+                        return;
+                    } catch (e) { /* 桥调用异常 → 降级外部浏览器 */ }
+                }
+                var _a = document.createElement('a');
+                _a.href = _fullUrl;
+                _a.rel = 'noopener';
+                _a.style.display = 'none';
+                document.body.appendChild(_a);
+                _a.click();
+                setTimeout(function() { if (_a.parentNode) _a.parentNode.removeChild(_a); }, 0);
             }
 
             // ===== 卡内"更新方式选择"按钮（App 内检测到新版 APK 时渲染） =====
@@ -7644,7 +7671,7 @@ function _renderRecommendPage(container) {
                 _hideChoices();
                 if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
                 if (descEl) descEl.textContent = (_t('mineUpdateDownloading') || '正在下载 v{0}...').replace('{0}', _data.versionName);
-                _openApk();
+                _openApk(_data);
             }
             /**
              * 卡内渲染更新方式选择：
@@ -7680,6 +7707,29 @@ function _renderRecommendPage(container) {
                 }
                 _c.style.display = (_needApk || _needHot) ? 'block' : 'none';
             }
+            /**
+             * "已是最新"时的常驻兜底入口：重新下载安装包（覆盖安装）。
+             * 背景：APK 已是最新版时 needApk/needHot 均为 false，此前直接 _hideChoices()，
+             * 导致「下载 APK」入口整卡消失——用户换机重装、误删安装包后无法自助获取安装包，
+             * 且看起来像"下载功能坏了"。此处改为常驻一项，使入口永不消失。
+             * 元信息比已装 APK 旧（陈旧清单）时不用它，避免展示/下载到更老的包。
+             */
+            function _renderReDownload(_data) {
+                if (_isWebGuest) return; // 网页端整卡即下载入口，无需选项
+                var _c = document.getElementById('mineUpdateChoices');
+                if (!_c) return;
+                var _code = (_data && _data.versionCode) ? (parseInt(_data.versionCode, 10) || 0) : 0;
+                var _native = (typeof window.getNativeAppVersionCode === 'function') ? window.getNativeAppVersionCode() : 0;
+                var _safe = (_code && _native && _code >= _native) ? _data : null;
+                var _vn = _safe ? String(_safe.versionName || '') : String(window.CURRENT_APP_VER || '');
+                _c.innerHTML = '';
+                _c.appendChild(_mkChoice('\uD83D\uDCF2',
+                    (_t('mineUpdateReDownload') || '重新下载安装包') + (_vn ? ' v' + _vn : ''),
+                    _t('mineUpdateReDownloadDesc') || '当前已是最新，可重新下载覆盖安装',
+                    '#64748b',
+                    function() { _openApk(_safe); }));
+                _c.style.display = 'block';
+            }
 
             // 网页访客：本卡从启动起即呈现「下载安卓 App」引导（静默预取最新版本号）
             if (_isWebGuest) {
@@ -7689,11 +7739,14 @@ function _renderRecommendPage(container) {
                 });
             } else if (window._appUpdate && statusEl) {
                 // 切页回来后恢复更新状态（并补一次自动热更）
-                statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate.versionName);
-                statusEl.style.color = '#22c55e';
                 var _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(window._appUpdate) : null;
                 var _needApk = !!(_updInfo && _updInfo.needApk);
                 var _needHot = !!(_updInfo && _updInfo.needHot);
+                // 无可用更新时状态应显示"已是最新"，不能一律显示"新版本 vX"（会与副文案自相矛盾）
+                statusEl.textContent = (_needApk || _needHot)
+                    ? (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate.versionName)
+                    : (_t('mineUpdateLatest') || '已是最新版本');
+                statusEl.style.color = '#22c55e';
                 if (descEl) {
                     if (_needApk) {
                         // 用户此前已选热更且仍在下载中 → 保持进度提示，不重复渲染选项
@@ -7714,6 +7767,7 @@ function _renderRecommendPage(container) {
                         descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
                     } else {
                         descEl.textContent = (_t('mineInstallClick') || '点击检查新版本');
+                        _renderReDownload(window._appUpdate);
                     }
                 }
                 // 仅 JS 热更（无新版 APK）→ 自动下载（切页回来可补触发；幂等防重复）
@@ -7727,9 +7781,9 @@ function _renderRecommendPage(container) {
                 var _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_data) : null;
                 if (!_updInfo) {
                     checking = false;
-                    _hideChoices();
                     if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                     if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
+                    _renderReDownload(_data);
                     return;
                 }
                 if (_updInfo.needApk) {
@@ -7780,11 +7834,11 @@ function _renderRecommendPage(container) {
                     _openApk();
                     return;
                 }
-                // 无可用更新
+                // 无可用更新 → 保留常驻「重新下载安装包」入口（入口不因无更新而消失）
                 checking = false;
-                _hideChoices();
                 if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                 if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
+                _renderReDownload(_data);
             }
 
             row.onclick = function() {
@@ -7794,7 +7848,7 @@ function _renderRecommendPage(container) {
                 // 已有更新信息 → 直接分流处理（无需重新拉取）
                 if (window._appUpdate) { _applyUpdate(window._appUpdate); return; }
                 checking = true;
-                if (statusEl) { statusEl.textContent = _t('mineUpdateChecking') || '正在检查...'; statusEl.style.color = '#60a5fa'; }
+                if (statusEl) { statusEl.textContent = _t('mineUpdateChecking') || '正在检查...'; statusEl.style.color = '#f0764f'; }
                 if (descEl) descEl.style.opacity = '0.5';
 
                 if (typeof window.checkForAppUpdate === 'function') {
@@ -7812,9 +7866,9 @@ function _renderRecommendPage(container) {
                             return;
                         }
                         checking = false;
-                        _hideChoices();
                         if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
                         if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
+                        _renderReDownload(result.data);
                     }).catch(function() {
                         checking = false;
                         _hideChoices();
@@ -8164,6 +8218,58 @@ function _renderRecommendPage(container) {
     // ============ 暗色模式设置 ============
 
     var DARK_MODE_KEY = 'brDarkModePreference'; // system | light | dark
+    var COLOR_THEME_KEY = 'brColorTheme'; // default | tianbi | zhusha | zhuqing | qiuxiang | xuance
+
+    // 各主题配色映射（primary, primaryDark, primaryLight, primaryLightest）
+    var COLOR_THEMES = {
+        default:  { primary: '#d5432f', primaryDark: '#a02e1f', primaryLight: '#e8897a', primaryLightest: '#f5cbc3', rgb: '213,67,47' },
+        tianbi:   { primary: '#7cb9a8', primaryDark: '#4a8776', primaryLight: '#aeebda', primaryLightest: '#ccfff8', rgb: '124,185,168' },
+        zhusha:   { primary: '#c23a2b', primaryDark: '#900800', primaryLight: '#f46c5d', primaryLightest: '#ff8a7b', rgb: '194,58,43' },
+        zhuqing:  { primary: '#5b8c72', primaryDark: '#295a40', primaryLight: '#8dbea4', primaryLightest: '#abdcc2', rgb: '91,140,114' },
+        qiuxiang: { primary: '#b8860b', primaryDark: '#865400', primaryLight: '#eab83d', primaryLightest: '#ffd65b', rgb: '184,134,11' },
+        xuance:   { primary: '#1a1a2e', primaryDark: '#000000', primaryLight: '#4c4c60', primaryLightest: '#6a6a7e', rgb: '26,26,46' },
+    };
+
+    window.getColorTheme = function() {
+        return localStorage.getItem(COLOR_THEME_KEY) || 'default';
+    };
+
+    window.setColorTheme = function(theme) {
+        if (!COLOR_THEMES[theme]) return;
+        localStorage.setItem(COLOR_THEME_KEY, theme);
+        _applyColorTheme();
+        _updateColorThemeButtons(theme);
+    };
+
+    function _applyColorTheme() {
+        var theme = window.getColorTheme();
+        var c = COLOR_THEMES[theme] || COLOR_THEMES['default'];
+        var root = document.documentElement;
+        root.style.setProperty('--primary', c.primary);
+        root.style.setProperty('--primary-dark', c.primaryDark);
+        root.style.setProperty('--primary-light', c.primaryLight);
+        root.style.setProperty('--primary-lightest', c.primaryLightest);
+        root.style.setProperty('--primary-rgb', c.rgb);
+        // 动态切换 meta theme-color
+        var metaTheme = document.getElementById('metaThemeColor');
+        if (metaTheme) {
+            metaTheme.setAttribute('content', c.primary);
+        }
+        // 更新 playing 状态的 accent 色（硬编码的 rgba 也需要跟着变）
+        var playingGrads = document.querySelectorAll('.station-item.playing, .station-list.card-view .station-item.playing');
+        for (var i = 0; i < playingGrads.length; i++) {
+            playingGrads[i].style.background = 'linear-gradient(135deg, rgba(' + c.rgb + ',0.08), rgba(' + c.rgb + ',0.03))';
+            playingGrads[i].style.borderColor = c.primary;
+            playingGrads[i].style.boxShadow = '0 2px 8px rgba(' + c.rgb + ',0.15)';
+        }
+    }
+
+    function _updateColorThemeButtons(theme) {
+        var items = document.querySelectorAll('.color-theme-item');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle('selected', items[i].getAttribute('data-theme') === theme);
+        }
+    }
 
     window.getDarkModePreference = function() {
         return localStorage.getItem(DARK_MODE_KEY) || 'system';
@@ -8197,7 +8303,9 @@ function _renderRecommendPage(container) {
         // 动态切换 theme-color（浏览器顶部状态栏/地址栏颜色）
         var metaTheme = document.getElementById('metaThemeColor');
         if (metaTheme) {
-            metaTheme.setAttribute('content', isDark ? '#171717' : '#4b7fb3');
+            var ct = window.getColorTheme();
+            var tc = COLOR_THEMES[ct] || COLOR_THEMES['default'];
+            metaTheme.setAttribute('content', isDark ? '#171717' : tc.primary);
         }
         _updateThemeButtons(mode);
         // 强制横排（绕过SW CSS缓存）
@@ -8205,6 +8313,8 @@ function _renderRecommendPage(container) {
         if (opts && opts.style.flexDirection !== 'row') {
             opts.style.flexDirection = 'row';
         }
+        // 应用颜色主题
+        _applyColorTheme();
     }
 
     function _updateThemeButtons(mode) {
@@ -8224,6 +8334,8 @@ function _renderRecommendPage(container) {
     // 页面加载时初始化
     (function() {
         _applyDarkMode();
+        _applyColorTheme();
+        _updateColorThemeButtons(window.getColorTheme());
         // 强制配色方案选项横排（绕过SW缓存）
         var opts = document.getElementById('mineThemeOptions');
         if (opts) opts.style.flexDirection = 'row';
