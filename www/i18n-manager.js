@@ -596,6 +596,7 @@ const translations = {
         tabDiscover: '全球',
         tabExplore: '搜索',
         tabCategory: '分类',
+        tabHistory: '历史',
         noNewsStation: '暂无新闻电台',
         noMusicStation: '暂无音乐电台',
         speechRateSlow: '慢速',
@@ -1473,6 +1474,7 @@ const translations = {
         tabDiscover: 'World',
         tabExplore: 'Search',
         tabCategory: 'Category',
+        tabHistory: 'History',
         noNewsStation: 'No news stations',
         noMusicStation: 'No music stations',
         speechRateSlow: 'Slow',
@@ -1885,10 +1887,10 @@ function applyTranslations(lang) {
     el = document.getElementById('navHistory');
     if (el) el.querySelector('.nav-label').textContent = t.navHistory || '历史';
     el = document.getElementById('navMine');
-    if (el) el.querySelector('.nav-label').textContent = t.navMine || '设置';
+    if (el) el.querySelector('.nav-label').textContent = t.navMine || '我的';
 
     // ===== 分类标签栏 =====
-    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabCategory:'category',tabExplore:'explore'};
+    var tabKeys = {tabRecommend:'recommend',tabFavorites:'favorites',tabNews:'news',tabMusic:'music',tabCategory:'category',tabExplore:'explore',tabHistory:'history'};
     Object.keys(tabKeys).forEach(function(key) {
         var cat = tabKeys[key];
         el = document.querySelector('.category-tab[data-category="' + cat + '"]');

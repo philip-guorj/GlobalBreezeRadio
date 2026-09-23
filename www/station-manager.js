@@ -2589,6 +2589,8 @@ window.sppMiniToggleFav = function() {
      * 刷新分类页面：数据更新（stations 被替换）后重新渲染当前分类
      */
     function _refreshCategoryPages() {
+        // 仅在主页时重建分类视图，避免在历史/搜索/下载/我的页时把主页内容顶出来
+        if (typeof window.getCurrentPage === 'function' && window.getCurrentPage() !== 'home') return;
         if (typeof window.getCurrentCategory === 'function') {
             var curCat = window.getCurrentCategory();
             // 排除 explore/category：搜索页与分类磁贴页都是用户主动交互的页面，后台数据刷新不应重建（否则会清空筛选状态/收起展开的面板）
@@ -2798,7 +2800,7 @@ window.sppMiniToggleFav = function() {
         // 分类页面（分类/新闻/音乐/探索/收藏）不触发——这些页面有自己的分组渲染和分页逻辑
         var _activeCat = '';
         try { var _act = document.querySelector('.category-tab.active'); if (_act) _activeCat = _act.getAttribute('data-category') || ''; } catch(e) {}
-        if (_activeCat === 'category' || _activeCat === 'explore' || _activeCat === 'news' || _activeCat === 'music' || _activeCat === 'favorites' || _activeCat === 'recommend') return;
+        if (_activeCat === 'category' || _activeCat === 'explore' || _activeCat === 'history' || _activeCat === 'news' || _activeCat === 'music' || _activeCat === 'favorites' || _activeCat === 'recommend') return;
         const threshold = 400;
         const scrollH = Math.max(
             document.body.scrollHeight || 0,
@@ -4080,17 +4082,31 @@ window.sppMiniToggleFav = function() {
         discover: null
     };
 
+    // 同步顶部分类标签高亮：按 data-category 精确匹配，category 为 null/无匹配时全部取消
+    window._syncCategoryTabs = function(category) {
+        document.querySelectorAll('.category-tab').forEach(function(tab) {
+            if (category && tab.getAttribute('data-category') === category) {
+                tab.classList.add('active');
+            } else {
+                tab.classList.remove('active');
+            }
+        });
+    };
+
     /**
      * 切换分类标签
      * @param {string} category - 分类名称：recommend/favorites/news/music
-     * @param {HTMLElement} btn - 点击的按钮
+     * @param {HTMLElement} btn - 点击的按钮（保留以兼容原有调用签名）
      */
     window.switchCategory = function(category, btn) {
+        // 从历史页/搜索页等非主页点击顶部分类标签时，先把路由同步回主页，避免旧页面残留
+        if (typeof window.getCurrentPage === 'function' && window.getCurrentPage() !== 'home'
+            && typeof window.switchPage === 'function') {
+            window.switchPage('home');
+        }
+
         // 更新标签激活状态
-        document.querySelectorAll('.category-tab').forEach(function(tab) {
-            tab.classList.remove('active');
-        });
-        if (btn) btn.classList.add('active');
+        window._syncCategoryTabs(category);
 
         _currentCategory = category;
         _currentPage = category;
@@ -4107,8 +4123,8 @@ window.sppMiniToggleFav = function() {
         var pageHome = document.getElementById('pageHome');
         if (stationsSection) stationsSection.style.display = 'none';
         if (pageHome) pageHome.style.display = 'block';
-        // 切换分类时确保其他页面容器关闭（防止从"我的"页切换分类后残留）
-        ['pageMine', 'pageSearch', 'pageRecording'].forEach(function(id) {
+        // 切换分类时确保其他页面容器关闭（防止从"我的"/历史/搜索页切换分类后残留）
+        ['pageMine', 'pageSearch', 'pageRecording', 'pageHistory', 'pageExplore'].forEach(function(id) {
             var el = document.getElementById(id);
             if (el) el.classList.remove('active');
         });
@@ -5973,6 +5989,12 @@ function _renderRecommendPage(container) {
         container.innerHTML = html + _buildConnectivityHTML();
     }
 
+    // 供底部导航「搜索」页调用：渲染到独立的探索页容器
+    window.renderExplorePage = function() {
+        var container = document.getElementById('pageExplore');
+        if (container) _renderExplorePage(container);
+    };
+
     // 重置所有探索筛选条件（语言/地区/分类/关键词），并清空结果
     window._resetExploreFilters = function() {
         _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '' };
@@ -6435,9 +6457,12 @@ function _renderRecommendPage(container) {
         // 保存筛选参数（_renderExplorePage 会清空 _exploreState，需在 setTimeout 中重新设置）
         var _pendingFilter = { type: tileType, value: tileValue };
 
-        // 切换到搜索 tab（会触发 _renderExplorePage 清空 _exploreState）
-        var tab = document.querySelector('.category-tab[data-category="explore"]');
-        switchCategory('explore', tab);
+        // 切换到搜索（探索）页（会触发 _renderExplorePage 清空 _exploreState）
+        if (typeof window.switchPage === 'function') {
+            window.switchPage('explore');
+        } else if (typeof window.renderExplorePage === 'function') {
+            window.renderExplorePage();
+        }
 
         // 渲染完成后重新设置筛选条件、同步按钮文本并自动搜索
         setTimeout(function() {

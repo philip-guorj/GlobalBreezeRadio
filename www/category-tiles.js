@@ -367,10 +367,9 @@
             window.goExploreWithFilter(tileType, tileValue);
             return;
         }
-        // 兜底：直接切到搜索 tab
-        if (typeof window.switchCategory === 'function') {
-            var tab = document.querySelector('.category-tab[data-category="explore"]');
-            window.switchCategory('explore', tab);
+        // 兜底：直接切到搜索（探索）页
+        if (typeof window.switchPage === 'function') {
+            window.switchPage('explore');
         }
     }
 

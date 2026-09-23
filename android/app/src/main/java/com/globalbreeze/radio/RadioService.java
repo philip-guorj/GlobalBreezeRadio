@@ -1731,6 +1731,26 @@ public class RadioService extends Service {
     }
 
     /**
+     * 【code803】极简 JSON 字符串字面量转义。
+     * 历史上报 body 长期靠手拼引号，曾被误写成多余反斜杠导致 body 非法、上报 100% 422，
+     * 故此后再拼 JSON 一律走本方法，不再直接手写引号。
+     */
+    private static String jsonStr(String s) {
+        if (s == null) return "null";
+        StringBuilder sb = new StringBuilder(s.length() + 2);
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"') sb.append("\\\"");
+            else if (c == '\\') sb.append("\\\\");
+            else if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    /**
      * 上报当前收听会话到服务器（仅当时长 >= 30s 且有有效 token 时上报）。
      * 
      * @param resetSession true=上报后重置会话（用于最终上报），false=上报但不重置（用于定时上报）
@@ -1764,7 +1784,15 @@ public class RadioService extends Service {
             @Override
             public void run() {
                 try {
-                    String json = "{\\\"station_id\\\":\\\"\" + sid + \"\\\",\\\"duration\\\":\" + dur + \",\\\"source\\\":\\\"app\\\",\\\"session_id\\\":\\\"" + sessionId + "\\\"}";
+                    // 【修复 code803】原实现把引号写成三反斜杠+引号，运行时 body 里每个引号前多一个反斜杠，
+                    // 服务端 json.loads 直接抛 JSONDecodeError → 每条上报都被拒（HTTP 422），
+                    // 而下面又无条件置 nativeReported=true 抑制了 JS 兜底上报 → 历史记录成片丢失。
+                    // 改为统一走 jsonStr() 转义，杜绝再次手拼引号出错。
+                    String json = "{\"station_id\":" + jsonStr(sid)
+                            + ",\"duration\":" + dur
+                            + ",\"source\":\"app\""
+                            + ",\"session_id\":" + jsonStr(sessionId)
+                            + ",\"client\":" + jsonStr("寰宇听风") + "}";
                     logToFile("📊 上报收听历史: " + sid + " " + dur + "s");
 
                     java.net.URL url = new java.net.URL("https://breezeradio.com.cn/api/v2/me/history");
@@ -1784,8 +1812,14 @@ public class RadioService extends Service {
                     logToFile("📊 历史上报完成: code=" + code);
                     conn.disconnect();
 
-                    // 通知 AudioInterface 已上报，JS 侧不再重复上报
-                    com.globalbreeze.radio.AudioInterface.setNativeReported(true);
+                    // 【修复 code803】只有服务端真正收下（2xx）才算「已由原生代报」，否则不能置位：
+                    // 一旦置位，JS finalizeListenSession 会跳过兜底上报，一次失败就整段会话丢失
+                    // （此前 422 已让 APP 端近 2 个月没有原生历史记录）。
+                    if (code >= 200 && code < 300) {
+                        com.globalbreeze.radio.AudioInterface.setNativeReported(true);
+                    } else {
+                        logToFile("⚠️ 历史上报被服务端拒绝 code=" + code + "，不置 nativeReported，交给 JS 兜底");
+                    }
                 } catch (Exception e) {
                     logToFile("⚠️ 历史上报失败: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 }

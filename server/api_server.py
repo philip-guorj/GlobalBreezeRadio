@@ -121,6 +121,69 @@ app.add_middleware(
 
 
 # ============================================================
+# 兼容「旧版 APK 发出的非法 JSON body」（窄口径兜底）
+# ============================================================
+# 背景：RadioService 拼收听历史上报 body 时把引号误写成「反斜杠×3 + 引号」，
+# 实际发出的 body 形如  {\"station_id\":\"14351\",...}  —— 不是合法 JSON，
+# FastAPI 在解析阶段就抛 JSONDecodeError，于是 POST /api/v2/me/history 全部 422
+# （2026-07-20 v4.4.32 引入，持续到 2026-09-24 code802，约 2 个月，APP 端历史成片丢失）。
+# 客户端已在 code803 修好，但已安装的旧 APK 无法通过热更替换原生代码，
+# 因此这里加一层兜底：仅当严格 json 解析失败、且「去掉多余反斜杠后能解析成功」时才采用修复后的 body。
+# 判定口径极窄（不合法才动手、修不好就原样放行），不会掩盖正常的 422 校验错误。
+def _body_receive(body: bytes):
+    """把已缓冲的 body 重新喂给下游 ASGI 应用（more_body=False 即完整 body）"""
+
+    async def _receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return _receive
+
+
+class LenientJSONMiddleware:
+    """修复「引号被多余反斜杠转义」的 JSON body（只为旧客户端兜底）"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("method") not in ("POST", "PUT", "PATCH"):
+            return await self.app(scope, receive, send)
+
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
+        if "application/json" not in headers.get("content-type", "").lower():
+            return await self.app(scope, receive, send)
+
+        body = b""
+        while True:
+            message = await receive()
+            body += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+
+        fixed = body
+        if body:
+            try:
+                json.loads(body)
+            except Exception:
+                candidate = body.replace(b'\\"', b'"')
+                if candidate != body:
+                    try:
+                        json.loads(candidate)
+                    except Exception:
+                        candidate = None
+                    if candidate is not None:
+                        fixed = candidate
+                        logger.warning(
+                            "[lenient-json] 已修复旧客户端非法 body: path=%s ua=%s",
+                            scope.get("path"), headers.get("user-agent", ""),
+                        )
+        return await self.app(scope, _body_receive(fixed), send)
+
+
+app.add_middleware(LenientJSONMiddleware)
+
+
+# ============================================================
 # 启动时自动执行数据库迁移
 # ============================================================
 @app.on_event("startup")
@@ -1478,7 +1541,9 @@ def get_device_history(device_id: str = "", limit: int = 50, offset: int = 0):
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, station_id, duration, source, played_at FROM listening_anon_log "
+                "SELECT id, station_id, duration, source, "
+                "(played_at AT TIME ZONE current_setting('TimeZone')) AS played_at "
+                "FROM listening_anon_log "
                 "WHERE device_id = %s ORDER BY played_at DESC LIMIT %s OFFSET %s",
                 (device_id, limit, offset),
             )
@@ -1540,8 +1605,12 @@ def get_history(request: Request, limit: int = 50, offset: int = 0):
             total = cur.fetchone()["total"]
 
             # 获取历史记录并关联电台信息
+            # played_at 列是 timestamp without time zone（由 NOW() 写入，即数据库时区的墙上时间，
+            # 生产为 Asia/Shanghai）。直接返回会得到「无时区」字符串，客户端只能靠猜；
+            # 这里显式按会话时区还原成带偏移的时间点，跨时区用户也不会把记录算到错误的日期上。
             cur.execute(
-                """SELECT uh.id, uh.station_id, uh.duration, uh.source, uh.played_at,
+                """SELECT uh.id, uh.station_id, uh.duration, uh.source,
+                          (uh.played_at AT TIME ZONE current_setting('TimeZone')) AS played_at,
                           s.name as station_name, s.favicon, s.country, s.url_resolved,
                           uh.nickname
                    FROM user_history uh

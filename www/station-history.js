@@ -34,7 +34,14 @@
             .replace(/'/g, '&#39;');
     }
 
-    /** 时间解析到毫秒；解析失败返回 0。无时区标记的字符串视为 UTC（服务端存储为 UTC）。 */
+    /**
+     * 时间解析到毫秒；解析失败返回 0。
+     * 带时区标记（Z / ±HH:MM）的字符串交给 Date.parse 自行换算；
+     * 不带时区的字符串（旧接口会返回 'YYYY-MM-DD HH:MM:SS'）按「设备本地时间」解析——
+     * 服务端 user_history.played_at 是 timestamp without time zone，存的就是服务器本地墙上时间
+     * （生产 Asia/Shanghai），若当成 UTC 会整体偏移 8 小时、把深夜的记录算到前一天/后一天。
+     * 新接口已随带偏移返回，此处只作旧数据兜底。
+     */
     function _toMs(v) {
         if (v === null || v === undefined || v === '') return 0;
         if (typeof v === 'number') return v > 1e12 ? v : v * 1000; // ms 或 s
@@ -43,8 +50,8 @@
         if (!s) return 0;
         // 截断微秒/纳秒为毫秒（部分引擎拒绝 >3 位小数）
         s = s.replace(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\.(\d{3})\d+/, '$1T$2.$3');
-        // 'YYYY-MM-DD HH:MM:SS' 无时区 → 视为 UTC
-        s = s.replace(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/, '$1T$2Z');
+        // 无时区标记 → 保持原样（按本地时间解析），仅统一分隔符
+        s = s.replace(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/, '$1T$2');
         s = s.replace(' ', 'T');
         var t = Date.parse(s);
         return isNaN(t) ? 0 : t;

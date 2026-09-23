@@ -26,9 +26,10 @@ function getCategoryOrder() {
     var order = [];
     for (var i = 0; i < tabs.length; i++) {
         var cat = tabs[i].getAttribute('data-category');
-        if (cat) order.push(cat);
+        // history 是独立页面（收听历史），不属于主页内的分类视图，不参与左右滑动切换
+        if (cat && cat !== 'history') order.push(cat);
     }
-    return order.length ? order : ['recommend', 'favorites', 'explore'];
+    return order.length ? order : ['recommend', 'favorites', 'category'];
 }
 
 // ============ 下拉刷新状态 ============
@@ -435,7 +436,12 @@ function triggerPtrRefresh() {
         if (typeof window.refreshRecordings === 'function') {
             window.refreshRecordings();
         }
-    } else {
+    } else if (currentPage === 'history') {
+        // 收听历史页：刷新历史列表
+        if (typeof window.refreshHistoryPage === 'function') {
+            window.refreshHistoryPage();
+        }
+    } else if (currentPage === 'home') {
         // 主页：重新渲染当前分类内容（使用 getCurrentCategory 而非查询 DOM，更可靠）
         if (typeof window.switchCategory === 'function') {
             var cat = (typeof window.getCurrentCategory === 'function' ? window.getCurrentCategory() : null) || 'recommend';

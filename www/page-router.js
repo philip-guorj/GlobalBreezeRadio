@@ -1,6 +1,6 @@
 /**
  * page-router.js - 页面路由管理器
- * 管理主页/搜索/录音/我的/收听历史 五个主要页面的切换
+ * 管理主页/搜索(探索)/下载/我的 四个底部页面，以及收听历史页的切换
  */
 (function() {
     'use strict';
@@ -11,6 +11,7 @@
     // 页面容器ID映射
     var PAGE_IDS = {
         home: 'pageHome',
+        explore: 'pageExplore',
         search: 'pageSearch',
         recording: 'pageRecording',
         mine: 'pageMine',
@@ -20,15 +21,14 @@
     // 底部导航按钮ID映射
     var NAV_IDS = {
         home: 'navHome',
-        search: 'navSearch',
+        explore: 'navSearch',
         recording: 'navRecording',
-        mine: 'navMine',
-        history: 'navHistory'
+        mine: 'navMine'
     };
 
     /**
      * 切换到指定页面
-     * @param {string} page - 页面名称：home/search/recording/mine/history
+     * @param {string} page - 页面名称：home/explore/search/recording/mine/history
      */
     window.switchPage = function(page) {
         if (!PAGE_IDS[page]) {
@@ -66,14 +66,25 @@
         } catch (e) {}
 
         // 切换时控制页面元素的可见性
-        // 仅在主页时显示分类标签和分类内容，其他页面隐藏
+        // 分类标签栏在主页/收听历史页显示，分类内容仅在主页显示
         var isHome = (page === 'home');
         var stationsSection = document.getElementById('stationsSection');
         var categoryTabs = document.getElementById('categoryTabs');
         var pageHome = document.getElementById('pageHome');
         if (stationsSection) stationsSection.style.display = 'none'; // 旧列表始终隐藏，使用分类视图
-        if (categoryTabs) categoryTabs.style.display = isHome ? '' : 'none';
+        // 顶部分类标签栏：主页与收听历史页保持可见（「历史」本身就是分类栏中的标签），其余页面隐藏
+        if (categoryTabs) categoryTabs.style.display = (isHome || page === 'history') ? '' : 'none';
         if (pageHome) pageHome.style.display = isHome ? '' : 'none';
+
+        // 同步顶部分类标签高亮：历史页高亮「历史」，主页高亮当前分类，其余页面维持原状
+        if (categoryTabs && typeof window._syncCategoryTabs === 'function') {
+            if (page === 'history') {
+                window._syncCategoryTabs('history');
+            } else if (isHome) {
+                var curCat = (typeof window.getCurrentCategory === 'function') ? window.getCurrentCategory() : 'recommend';
+                window._syncCategoryTabs(curCat || 'recommend');
+            }
+        }
 
         // 页面切换回调
         _onPageSwitch(page);
@@ -117,6 +128,12 @@
                         input.setSelectionRange(input.value.length, input.value.length);
                     }
                 }, 150);
+                break;
+            case 'explore':
+                // 搜索（探索）页：渲染筛选条件与结果区
+                if (typeof window.renderExplorePage === 'function') {
+                    window.renderExplorePage();
+                }
                 break;
             case 'recording':
                 // 录音页：刷新录音列表
