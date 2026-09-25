@@ -29,7 +29,7 @@
 //      「已是代理地址」的 URL 原样放行 → ExoPlayer 正确识别 HLS。
 //      → 不用重装 APK，热更即可覆盖全部存量设备。
 //   2) 新 APK（versionCode >= 761）：原生 setCodec('HLS') 显式声明
-//      application/x-mpegURL，媒体类型与 URL 后缀无关，代理/直连/Render 三条出口
+//      application/x-mpegURL，媒体类型与 URL 后缀无关，代理/直连两条出口
 //      都能正确识别，容灾降级链恢复完整。
 // 取不到桥（极老 APK）时按老 APK 处理：做后缀兜底更安全。
 // ============================================================
@@ -63,6 +63,27 @@ window.__brNativeHlsProxyUrl = nativeHlsProxyUrl;
 // ============================================================
 const DEAD_HLS_HOSTS = ['a.files.bbci.co.uk'];
 
+// 国外 HLS 源站白名单（2026-09-25 实测，腾讯云出网三出口对比）
+// 这些 host 从国内直连全部可用，且 TTFB 全部最快或接近最快（radiofrance 0.20s /
+// BBC 0.29s / cloudfront 0.54s / streamtheworld 0.09s / nhk 0.36s；CF Worker 无一项最快，
+// streamtheworld 经 CF 反而 5.38s），故命中此名单的 HLS 台【直连优先】，
+// 失败后依次降级 CF Worker → 主代理（出口链 0 → 2 → 1 → 3，见 proxy-config.js
+// BR_FAILOVER.next()；Web 端降级由 station-hls.js 的 HLS 出口容灾执行，
+// 原生端降级由 RadioService.getNextFallbackUrl() 执行）。
+const FOREIGN_HLS_HOSTS = [
+  'radiofrance.fr',
+  'as-hls-ww-live.akamaized.net',
+  'voa-ingest.akamaized.net',
+  'stream.pbs.org',
+  'euronews.com',
+  'liveaudio.net',
+  'streamtheworld.com',
+  'cloudfront.net',
+  'master.nhkworld.jp',
+  'euroradio.com',
+  'sky.fm',
+];
+
 function isDeadHlsHost(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -72,9 +93,19 @@ function isDeadHlsHost(url) {
   }
 }
 
+function isForeignHlsHost(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return FOREIGN_HLS_HOSTS.some(h => host === h || host.endsWith('.' + h));
+  } catch (e) {
+    return false;
+  }
+}
+
 // 唯一真源：station-manager.js 等其它全局脚本只通过 window.isDeadHlsHost 调用，
 // 不得重复声明 DEAD_HLS_HOSTS（两个全局脚本重复声明会让后者整份文件不执行）
 window.isDeadHlsHost = isDeadHlsHost;
+window.isForeignHlsHost = isForeignHlsHost;
 
 const HlsHandler = {
   name: 'hls',
@@ -279,16 +310,6 @@ function createRouter(config) {
         // 确保所有 native 模式播放都经过 ExoPlayer 而非 WebView <audio>
         if (cfg.isNative) {
           result.url = 'exoplayer://' + (result.prefix || '') + result.url;
-        }
-
-        // —— 方案2 分流：Web 代理类结果，若该源站近期经 Render 备用出口播放成功（20min 记忆），
-        //    直接改用 Render 出口，避免反复撞已知失败的主出口 ——
-        if (!cfg.isNative && result && result.proxy && result.url && window.__brBestProxy) {
-          const origUrl = station.url_resolved || station.url || '';
-          const betterBase = window.__brBestProxy(origUrl);
-          if (betterBase && betterBase !== cfg.proxyUrl) {
-            result.url = betterBase + encodeURIComponent(origUrl);
-          }
         }
 
         if (cfg.debug) {

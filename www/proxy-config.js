@@ -63,7 +63,7 @@
         }
         
         // 检测云端代理
-        if (CONFIG.cloudProxyUrl && CONFIG.cloudProxyUrl !== 'https://your-proxy-server.onrender.com/proxy/audio?url=') {
+        if (CONFIG.cloudProxyUrl) {
             try {
                 const cloudHealthTimeout = new Promise((_, reject) => {
                     setTimeout(() => reject(new Error('CloudProxyTimeout')), 3000);
@@ -119,10 +119,164 @@
     };
     
     // ============ Web 播放多出口容灾（与 Android Native 容灾链同策略）============
-    // 出口顺序：主 = 腾讯云代理(breezeradio.com.cn) → 备 = Render(radio-proxy-oozf) → 兜底 = 源站直连(http 降级)
-    // 当主代理 502/TLS 失败(nginx 日志中 99% 的 502 来源)时，Web <audio> 依次切换备用出口，
+    // 出口顺序：直连(0) → 主代理 腾讯云(1) → 明文 http(3) → CF Worker(2，链尾兜底)
+    // 当主代理 502/TLS 失败(nginx 日志中 99% 的 502 来源)时，Web <audio> 逐级降级，
     // 每次切换后若仍失败会再次触发 audio.onerror，直至找到可用出口或全部失败。
-    CONFIG.renderProxyUrl = 'https://radio-proxy-oozf.onrender.com/proxy/audio?url=';
+    // 【2026-09】Render 备用出口被官方挂起(suspended)，曾用 CF Worker 替代；
+    // 【2026-09-26】实测 CF Worker 在中国大陆被 SNI 阻断（100% 不可达，详见
+    //   reports/backup_playback_scan_812_20260925.md），已降为链尾兜底，不再作为主力出口。
+
+    // CF Worker 备用代理地址（链尾兜底；中国大陆不可达，仅海外/特殊网络可能可用）
+    var BR_CF_WORKER_PROXY_URL = 'https://radio-proxy-cf.philip-guorj.workers.dev/proxy/audio?url=';
+
+    // ============ 海外台「直连优先」学习表 ============
+    // 实测（2026-09-25）：BBC/Akamai 系源站国内直连 0.83s 且带 ACAO，而经主代理
+    // (Cloudflare 回源腾讯) TTFB 达 20s+；但多数美国源站(cdnstream1 / radioparadise 等)
+    // 国内直连被墙（TCP 挂起、readyState 长期 <2）。
+    // 故海外非 HLS 台先直连，由 player-core.js 的启动看门狗 6s 无数据即切主代理，
+    // 并把该 host 记入本表 → 之后同一 host 直接走代理，不再白等一次直连。
+    var BR_DIRECT_FAIL_KEY = 'br_direct_fail_hosts';
+    var BR_DIRECT_FAIL_TTL = 7 * 24 * 3600 * 1000;   // 7 天后重试直连（用户网络可能变化）
+    var BR_DIRECT_FAIL_MAX = 200;                    // 表体积上限
+
+    function _loadDirectFailHosts() {
+        try {
+            var obj = JSON.parse(localStorage.getItem(BR_DIRECT_FAIL_KEY) || '{}');
+            return (obj && typeof obj === 'object') ? obj : {};
+        } catch (e) { return {}; }
+    }
+
+    // 该 host 近期直连失败过 → 应直接走代理
+    function brShouldProxyDirect(host) {
+        if (!host) return false;
+        var ts = _loadDirectFailHosts()[host];
+        return !!ts && (Date.now() - ts) <= BR_DIRECT_FAIL_TTL;
+    }
+
+    // 记录该 host 直连失败（启动看门狗超时 / 直连 onerror）
+    function brMarkDirectFailed(host) {
+        if (!host) return;
+        try {
+            var m = _loadDirectFailHosts();
+            if (m[host]) return;
+            m[host] = Date.now();
+            var keys = Object.keys(m);
+            if (keys.length > BR_DIRECT_FAIL_MAX) {
+                keys.sort(function(a, b) { return m[a] - m[b]; });
+                for (var i = 0; i < keys.length - BR_DIRECT_FAIL_MAX; i++) delete m[keys[i]];
+            }
+            localStorage.setItem(BR_DIRECT_FAIL_KEY, JSON.stringify(m));
+            console.log('[BR路由] 直连失败已记录: ' + host + '（该 host 后续直接走代理）');
+        } catch (e) {}
+    }
+
+    // 直连正常播放 → 清除记录（用户网络恢复即可重新享受直连）
+    function brClearDirectFailed(host) {
+        if (!host) return;
+        try {
+            var m = _loadDirectFailHosts();
+            if (!m[host]) return;
+            delete m[host];
+            localStorage.setItem(BR_DIRECT_FAIL_KEY, JSON.stringify(m));
+        } catch (e) {}
+    }
+
+    // ============ 出口偏好学习表 ============
+    // 目标：让「首次加载最慢出口」的经历沉淀为下次播放的起点选择，减少等待。
+    // 表结构（localStorage key: br_exit_pref）：
+    //   { "cdnstream1.com": { e: 1, t: 820, ts: 1695600000000, w: 3 }, ... }
+    //     e = 最优出口索引  0=源站直连(https)  1=主代理(腾讯)  2=CF Worker
+    //     t = 该次成功的首帧耗时(ms)，记录时取 load()→playing 的时间差
+    //     ts = 记录时间戳（毫秒）
+    //     w = 连续胜出次数（置信度），每次同一出口再成功则 +1，其他出口成功则清为 0
+    // TTL = 3 天（网络环境变化比直连失败表更频繁）；连续 2 次同一出口失败自动作废。
+    //
+    // 决策流程（station-manager.js getAudioUrl）：
+    //   1. brBestExit(host) 命中 → 直接返回对应出口 URL，跳过看门狗等待
+    //   2. 未命中 → 走现有默认逻辑（直连优先 + 看门狗兜底），期间看门狗会记入本表
+    //
+    // 记录时机（player-core.js _armStreamWatchdog）：
+    //   - 首帧到达（readyState>=2 且 audio.onplaying）→ brRecordExit(host, exit, ttfb_ms)
+    //   - 容灾切换触发（_switchExit 成功）→ brInvalidateExit(host, failedExitIdx)
+    var BR_EXIT_PREF_KEY = 'br_exit_pref';
+    var BR_EXIT_PREF_TTL = 3 * 24 * 3600 * 1000;   // 3 天
+    var BR_EXIT_PREF_MAX = 200;                    // 表体积上限
+    var BR_EXIT_FAIL_THRESHOLD = 2;                // 同一出口连续失败 N 次后作废
+
+    function _loadExitPref() {
+        try {
+            var obj = JSON.parse(localStorage.getItem(BR_EXIT_PREF_KEY) || '{}');
+            return (obj && typeof obj === 'object') ? obj : {};
+        } catch (e) { return {}; }
+    }
+
+    function _saveExitPref(m) {
+        try {
+            var keys = Object.keys(m);
+            if (keys.length > BR_EXIT_PREF_MAX) {
+                keys.sort(function(a, b) { return (m[a].ts || 0) - (m[b].ts || 0); });
+                for (var i = 0; i < keys.length - BR_EXIT_PREF_MAX; i++) delete m[keys[i]];
+            }
+            localStorage.setItem(BR_EXIT_PREF_KEY, JSON.stringify(m));
+        } catch (e) {}
+    }
+
+    // 返回最优出口索引 (0/1/2)，无有效记录返回 -1
+    // 同时过滤掉近 N 次连续失败的出口（防脏数据卡死）
+    function brBestExit(host) {
+        if (!host) return -1;
+        var m = _loadExitPref();
+        var rec = m[host];
+        if (!rec || !rec.ts || (Date.now() - rec.ts) > BR_EXIT_PREF_TTL) return -1;
+        if (rec.failCount >= BR_EXIT_FAIL_THRESHOLD) return -1;  // 刚失败 N 次，等冷却
+        return rec.e;
+    }
+
+    // 记录一次出口成功（首帧到达）
+    // host: 源站 hostname；exit: 0/1/2；ms: 首帧耗时（毫秒）
+    function brRecordExit(host, exit, ms) {
+        if (!host || exit == null) return;
+        try {
+            var m = _loadExitPref();
+            var now = Date.now();
+            if (!m[host]) {
+                m[host] = { e: exit, t: ms, ts: now, w: 1, failCount: 0 };
+            } else {
+                if (exit === m[host].e) {
+                    m[host].w++;
+                    m[host].t = Math.round((m[host].t * 0.7 + ms * 0.3));  // 指数加权平均
+                } else {
+                    // 之前记录的出口不是这次成功的 → 用这次数据覆盖
+                    m[host].w = 1;
+                    m[host].t = ms;
+                }
+                m[host].ts = now;
+                m[host].failCount = 0;
+            }
+            _saveExitPref(m);
+            console.log('[BR路由] 出口记录: ' + host + ' → e' + exit + ' ' + ms + 'ms (w=' + m[host].w + ')');
+        } catch (e) {}
+    }
+
+    // 记录一次出口失败（容灾切换触发），累计到阈值后作废该 host 记录
+    // host: 源站 hostname；failedExit: 失败的出口索引
+    function brInvalidateExit(host, failedExit) {
+        if (!host || failedExit == null) return;
+        try {
+            var m = _loadExitPref();
+            if (!m[host]) return;
+            if (failedExit === m[host].e) {
+                m[host].failCount = (m[host].failCount || 0) + 1;
+                if (m[host].failCount >= BR_EXIT_FAIL_THRESHOLD) {
+                    delete m[host];
+                    console.log('[BR路由] 出口 ' + host + ' 连续失败 ' + m[host].failCount + ' 次，已作废');
+                } else {
+                    console.log('[BR路由] 出口 ' + host + ' 失败 (1/' + BR_EXIT_FAIL_THRESHOLD + ')');
+                }
+            }
+            _saveExitPref(m);
+        } catch (e) {}
+    }
 
     function _unwrapProxyUrl(cur) {
         var marker = '/proxy/audio?url=';
@@ -132,9 +286,39 @@
         catch (e) { return cur; }
     }
 
+    // 统一出口链：0=源站直连(https 升级) 1=主代理(腾讯) 2=CF Worker 3=源站明文(http)
+    // 2026-09-26 修正（依据实测报告 reports/backup_playback_scan_812_20260925.md）：
+    //   CF Worker(workers.dev) 对中国大陆客户端 100% 不可达——本机 DNS 被污染到
+    //   31.13.67.41，绕过 DNS 直连真实 CF IP 并保持 workers.dev SNI 仍 281~359ms 即失败
+    //   （同段 breezeradio.com.cn 可达 → 排除整段 IP 封锁）→ 判定为 SNI 阻断。
+    //   故把出口 2 从「兜底主力」降为**链尾最后兜底**，避免"每次点播先白等一个必然
+    //   超时的出口"。CF 独立故障域的价值仅在海外/特殊网络下保留。
+    // 两个入口仅起点不同，CF Worker 一律排最后：
+    //   · 代理优先入口（HLS 死主机等）：1 → 0 → 3 → 2
+    //   · 直连优先入口（普通台 / 海外台 / FOREIGN_HLS 台）：0 → 1 → 3 → 2
+    function _exitIndexOf(cur) {
+        if (cur.indexOf('/proxy/audio?url=') >= 0) {
+            if (cur.indexOf('workers.dev') >= 0) return 2;
+            return 1;                                   // 主代理 / 其他历史代理地址
+        }
+        return cur.indexOf('https://') === 0 ? 0 : 3;
+    }
+
+    function _exitUrlOf(idx, orig) {
+        if (idx === 0) return orig.replace(/^http:\/\//, 'https://');
+        if (idx === 1) {
+            return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=')
+                + encodeURIComponent(orig);
+        }
+        if (idx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(orig);
+        return orig.replace(/^https:\/\//, 'http://');  // 3：明文兜底
+    }
+
     var BR_FAILOVER = {
         key: null,        // 当前播放会话的源站 URL（源站变化时自动重置已尝试集合）
         tried: null,      // 本次会话已尝试过的完整播放 URL（防出口循环切换）
+        orig: null,       // 会话级「原始源站 URL」：所有出口 URL 都由它派生，避免代理 URL
+                          // 因 http/https 版本差异被当成两个出口（会把出口链膨胀到 6 步）
 
         _origUrl: function() {
             var st = null;
@@ -150,85 +334,54 @@
 
         resetIfNew: function() {
             var orig = this._origUrl();
-            if (orig && orig !== this.key) { this.key = orig; this.tried = null; }
+            if (orig && orig !== this.key) { this.key = orig; this.tried = null; this.orig = orig; }
             if (!this.tried) this.tried = {};
         },
 
         // 计算下一个出口 URL；无可用出口返回 null
-        // 对称出口链：从任一代理失败 → 试另一个代理（仅本会话未试过）→ 源站直连 → https 降级 http
-        // 无论从 cloud 还是 render 启动，都保证最终收敛到源站直连而非中途放弃
+        // 出口定义见上方 _exitUrlOf（0 直连 / 1 主代理 / 2 CF Worker / 3 明文 http）：
+        //   · 代理优先入口：1 → 0 → 3 → 2
+        //   · 直连优先入口（含 FOREIGN_HLS 台）：0 → 1 → 3 → 2
+        // CF Worker 一律链尾兜底（中国大陆实测不可达，只在前三档全失败后才尝试）。
+        // 出口 URL 一律由 this.orig（会话级原始源站 URL）派生，保证同一出口只有一个 URL。
         next: function(cur) {
-            var orig = _unwrapProxyUrl(cur);
-            var isProxy = (orig !== cur);
-            var nextUrl = null;
-            var cloudBase = CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=';
-            if (isProxy) {
-                var cloudUrl = cloudBase + encodeURIComponent(orig);
-                var renderUrl = CONFIG.renderProxyUrl + encodeURIComponent(orig);
-                if (cur.indexOf('breezeradio.com.cn') >= 0) {
-                    // 主出口(腾讯)失败 → 本会话未试过 Render 则切 Render，否则落源站直连
-                    nextUrl = (this.tried && this.tried[renderUrl]) ? orig : renderUrl;
-                } else {
-                    // 备用(Render)失败 → 本会话未试过主出口则回主出口，否则落源站直连
-                    nextUrl = (this.tried && this.tried[cloudUrl]) ? orig : cloudUrl;
-                }
-            } else if (cur.indexOf('https://') === 0) {
-                // 直连 https 握手失败（源站仅支持明文 http）→ http 降级
-                nextUrl = 'http://' + cur.substring(8);
+            var orig = this.orig || _unwrapProxyUrl(cur);
+            var order;
+            if (cur.indexOf('/proxy/audio?url=') >= 0) {
+                order = [1, 0, 3, 2];
+            } else {
+                order = [0, 1, 3, 2];
             }
-            if (!nextUrl || nextUrl === cur) return null;
-            if (this.tried && this.tried[nextUrl]) return null;  // 本会话已试过，防循环
-            return nextUrl;
+            var curIdx = _exitIndexOf(cur);
+            var startAt = order.indexOf(curIdx);
+            if (startAt < 0) startAt = order.length - 1;   // 未知出口（如 blob/MSE）→ 无出口可切
+            // 明文直连（http，即 exit 3）若源站存在未试过的 https 升级版本，应视作「直连出口的另一种形态」：
+            // 把起点回退到链首，否则 _exitIndexOf(http)=3 会让遍历一开始就结束，
+            // 整条降级链对 http 源站完全失效（不会去试 https 直连，也不会去试 CF Worker）
+            if (curIdx === 3 && _exitUrlOf(0, orig) !== cur) startAt = -1;
+            for (var k = startAt + 1; k < order.length; k++) {
+                var cand = _exitUrlOf(order[k], orig);
+                if (!cand || cand === cur) continue;
+                if (this.tried && this.tried[cand]) continue;   // 本会话已试过，防出口循环
+                return cand;
+            }
+            return null;
         },
 
-        // ===== 源站出口记忆（方案2 分流依据，20 分钟 TTL）=====
-        // 每次真实播放成功(audio.onplaying)时记录「该源站主机走哪个出口可行」，
-        // 下次播放同一源站时直接复用验证过的出口，避免反复撞失败的出口。
-        _MEM_KEY: 'br_route_mem_v1',
-        _MEM_TTL: 20 * 60 * 1000,   // 20 分钟
-
-        _hostOf: function(u) {
-            try {
-                var m = /^[a-z]+:\/\/([^\/?#:]+)/i.exec(u || '');
-                return m ? m[1].toLowerCase() : '';
-            } catch (e) { return ''; }
-        },
-
-        _memLoad: function() {
-            try { return JSON.parse(localStorage.getItem(this._MEM_KEY) || '{}'); }
-            catch (e) { return {}; }
-        },
-        _memSave: function(mem) {
-            try { localStorage.setItem(this._MEM_KEY, JSON.stringify(mem)); } catch (e) {}
-        },
-
-        // 播放成功时记录：src=当前正在播放的远端 URL（忽略 blob/缓存等非远端直连）
-        recordFromSrc: function(src) {
-            if (!src || !/^https?:\/\//i.test(src)) return;   // 非真实远端流不记录路由结论
-            var orig = this._origUrl();
-            var host = this._hostOf(orig);
-            if (!host) return;
-            var mode = null;
-            if (src.indexOf('radio-proxy-oozf.onrender.com') >= 0) mode = 'render';
-            else if (src.indexOf('breezeradio.com.cn/proxy') >= 0) mode = 'cloud';
-            if (!mode) return;   // 纯直连成功的无需写入代理记忆
-            var mem = this._memLoad();
-            var now = Date.now();
-            // 清理过期
-            for (var k in mem) { if (mem.hasOwnProperty(k) && (now - (mem[k].ts || 0)) > this._MEM_TTL) delete mem[k]; }
-            mem[host] = { mode: mode, ts: now };
-            this._memSave(mem);
-        },
-
-        // 查询某源站应优先使用的代理出口（render 才返回非空；cloud/无记忆返回 null → 用默认主出口）
-        bestProxyFor: function(origUrl) {
-            var host = this._hostOf(origUrl);
-            if (!host) return null;
-            var mem = this._memLoad();
-            var e = mem[host];
-            if (!e || !e.mode) return null;
-            if ((Date.now() - (e.ts || 0)) > this._MEM_TTL) { delete mem[host]; this._memSave(mem); return null; }
-            return e.mode === 'render' ? CONFIG.renderProxyUrl : null;
+        // HLS（MSE）专用出口切换：hls.js 播放时 audio.src 是 blob URL，trySwitch 无法工作，
+        // 需由 station-hls.js 拿到「下一个出口 URL」后自行 hls.loadSource(next)。
+        // 与 trySwitch 共用同一套会话状态（key/tried/orig）与出口链，保证不重复尝试。
+        nextExitForHls: function(origUrl, curUrl) {
+            var raw = origUrl || this._origUrl();
+            if (!raw) return null;
+            var orig = _unwrapProxyUrl(raw);   // 传进来的可能是代理 URL（HLS 死主机入口）
+            if (orig !== this.key) { this.key = orig; this.tried = null; this.orig = orig; }
+            if (!this.tried) this.tried = {};
+            if (curUrl) this.tried[curUrl] = true;
+            var next = this.next(curUrl || orig);
+            if (!next) return null;
+            this.tried[next] = true;
+            return next;
         },
 
         // 尝试切换到下一个出口；已切换返回 true，无出口可切返回 false
@@ -242,7 +395,12 @@
             if (this.tried) this.tried[next] = true;
             console.warn('[BR容灾] 当前出口失败，切换备用出口: ' + next.substring(0, 110));
             try {
-                if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+                // 重挂流看门狗以盯住新出口（player-core.js 提供；不可用时退回清理旧监控）
+                if (typeof window.__brArmStreamWatchdog === 'function') {
+                    window.__brArmStreamWatchdog(audio);
+                } else if (audio._stallMonitor) {
+                    clearInterval(audio._stallMonitor); audio._stallMonitor = null;
+                }
                 audio.src = next;
                 audio.load();
                 var p = audio.play();
@@ -269,12 +427,37 @@
     window.RadioConfig = CONFIG;
     window.autoDetectProxy = autoDetectProxy;
     window.BR_FAILOVER = BR_FAILOVER;
-    // stream-router 分流用：返回某源站应优先的代理 base（无则 null → 走默认主出口）
-    window.__brBestProxy = function(origUrl) { return BR_FAILOVER.bestProxyFor(origUrl); };
+    // CF Worker 代理地址（供 station-manager 判定 FOREIGN_HLS_HOSTS 后直拼首选出口用）
+    window.BR_CF_WORKER_PROXY_URL = BR_CF_WORKER_PROXY_URL;
+    // 海外台直连优先：直连失败学习表（供 station-manager.getAudioUrl 与播放看门狗调用）
+    window.brShouldProxyDirect = brShouldProxyDirect;
+    window.brMarkDirectFailed = brMarkDirectFailed;
+    window.brClearDirectFailed = brClearDirectFailed;
+    // 根据出口索引返回播放 URL；未命中学习表时返回 -1
+    // 与 BR_FAILOVER._exitUrlOf 逻辑对称，供 station-manager.getAudioUrl 查表优先用
+    function brGetExitUrl(host, origUrl, exitIdx) {
+        if (exitIdx === 0) return origUrl.replace(/^http:\/\//, 'https://');
+        if (exitIdx === 1) return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=') + encodeURIComponent(origUrl);
+        if (exitIdx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(origUrl);
+        return null;
+    }
+
+    // 出口偏好学习表（供 station-manager.getAudioUrl 查表优先 + 播放看门狗记成功/失败）
+    window.brBestExit = brBestExit;
+    window.brRecordExit = brRecordExit;
+    window.brInvalidateExit = brInvalidateExit;
+    window.brGetExitUrl = brGetExitUrl;
+    window._exitIndexOf = _exitIndexOf;
+    // HLS（MSE）专用：取「当前出口的下一个备用出口 URL」，供 station-hls.js 做 hls.loadSource 降级
+    window.brNextExitUrlForHls = function(origUrl, curUrl) {
+        return BR_FAILOVER.nextExitForHls(origUrl, curUrl);
+    };
+
     // 开始新电台播放前重置容灾状态（防止上一台的出口切换串扰到新台）
     window.__brResetFailover = function() {
         BR_FAILOVER.key = null;
         BR_FAILOVER.tried = null;
+        BR_FAILOVER.orig = null;
         var a = document.getElementById('audioPlayer');
         if (a) { a._failoverUsed = false; a._networkRetryCount = 0; }
     };

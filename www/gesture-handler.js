@@ -358,9 +358,10 @@ function handleTouchEnd(e) {
         return;
     }
 
-    // 检测分类标签切换滑动（仅在主页）
+    // 检测分类标签切换滑动（主页内分类 + 历史页）
     var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
-    if (!isHome) return;
+    var isHistory = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'history');
+    if (!isHome && !isHistory) return;
 
     var touch = e.changedTouches[0];
     if (!touch) return;
@@ -374,29 +375,47 @@ function handleTouchEnd(e) {
     // 跳过横向滚动容器内的滑动
     if (isInsideHorizontalScroll(e.target)) return;
 
-    // 获取当前分类
-    var currentCat = 'recommend';
-    var activeTab = document.querySelector('.category-tab.active');
-    if (activeTab) {
-        currentCat = activeTab.getAttribute('data-category') || 'recommend';
+    // 历史页 → 左滑返回主页
+    if (isHistory && deltaX > 0) {
+        if (typeof window.switchPage === 'function') {
+            window.switchPage('home');
+        }
+        return;
     }
 
-    var categoryOrder = getCategoryOrder();
-    var currentIdx = categoryOrder.indexOf(currentCat);
-    if (currentIdx === -1) return;
+    // 主页 → 滑到分类切换或历史页
+    if (isHome) {
+        // 获取当前分类
+        var currentCat = 'recommend';
+        var activeTab = document.querySelector('.category-tab.active');
+        if (activeTab) {
+            currentCat = activeTab.getAttribute('data-category') || 'recommend';
+        }
 
-    var nextIdx;
-    if (deltaX < 0) {
-        nextIdx = Math.min(currentIdx + 1, categoryOrder.length - 1);
-    } else {
-        nextIdx = Math.max(currentIdx - 1, 0);
-    }
+        var categoryOrder = getCategoryOrder();
+        var currentIdx = categoryOrder.indexOf(currentCat);
+        if (currentIdx === -1) return;
 
-    if (nextIdx !== currentIdx) {
-        var nextCat = categoryOrder[nextIdx];
-        var nextTab = document.querySelector('.category-tab[data-category="' + nextCat + '"]');
-        if (nextTab && typeof window.switchCategory === 'function') {
-            window.switchCategory(nextCat, nextTab);
+        var nextIdx;
+        if (deltaX < 0) {
+            nextIdx = Math.min(currentIdx + 1, categoryOrder.length - 1);
+        } else {
+            nextIdx = Math.max(currentIdx - 1, 0);
+        }
+
+        if (nextIdx !== currentIdx) {
+            var nextCat = categoryOrder[nextIdx];
+            var nextTab = document.querySelector('.category-tab[data-category="' + nextCat + '"]');
+            if (nextTab && typeof window.switchCategory === 'function') {
+                window.switchCategory(nextCat, nextTab);
+            }
+        }
+
+        // 在最后一个分类时，继续向右滑动进入历史页
+        if (deltaX < 0 && currentIdx === categoryOrder.length - 1) {
+            if (typeof window.switchPage === 'function') {
+                window.switchPage('history');
+            }
         }
     }
 }

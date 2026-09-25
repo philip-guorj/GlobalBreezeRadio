@@ -2243,7 +2243,7 @@ window.sppMiniToggleFav = function() {
         if (isNative) {
             // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
             // 注意：proxy 可能为 "auto"（字符串），需要兜底到 "tencent"
-            let proxy = (station.proxy === 'direct' || station.proxy === 'tencent' || station.proxy === 'render') ? station.proxy : 'tencent';
+            let proxy = (station.proxy === 'direct' || station.proxy === 'tencent') ? station.proxy : 'tencent';
 
             // HLS 判定（v5.31.13/code761）：ExoPlayer 只按 URL 后缀识别媒体类型。
             // 只认「URL 含 .m3u8」与「stream_type=hls」；不用 hls 字段（库里有 58 个
@@ -2266,7 +2266,6 @@ window.sppMiniToggleFav = function() {
             let prefix = 'exoplayer://';
             if (proxy === 'direct')   prefix += 'direct://';
             else if (proxy === 'tencent') prefix += 'tencent://';
-            else if (proxy === 'render')  prefix += 'render://';
             return prefix + url;
         }
         
@@ -2275,20 +2274,56 @@ window.sppMiniToggleFav = function() {
         
         // Web 端：默认走腾讯云代理，服务器离线时降级直连
         // HLS m3u8 流含相对路径索引，默认直连（直连可用时无需绕代理，也省服务器流量）；
-        // 例外：主机本身「直连不可达」（DEAD_HLS_HOSTS）时改走服务端代理——
-        // 服务端会把 playlist 里的变体流/分片全部重写回指代理，相对路径不再断裂。
+        // 例外 1：主机本身「直连不可达」（DEAD_HLS_HOSTS）→ 改走主代理——
+        //   服务端会把 playlist 里的变体流/分片全部重写回指代理，相对路径不再断裂。
+        // 例外 2：主机命中 FOREIGN_HLS_HOSTS 白名单（国外 HLS 源站，2026-09-25 实测）
+        //   → 直连优先（这批 host 国内直连 TTFB 全部最快或接近最快：
+        //     radiofrance 0.20s / BBC 0.29s / cloudfront 0.54s / streamtheworld 0.09s / nhk 0.36s），
+        //     失败后由 station-hls.js 的 HLS 出口容灾依次降级主代理 → 明文 http → CF Worker
+        //     （出口链 0 → 1 → 3 → 2，见 proxy-config.js BR_FAILOVER.next()）。
+        //   若该 host 直连已被记入失败表（br_direct_fail_hosts，7 天 TTL），直接走主代理兜底。
+        //   2026-09-26 修正：此处原本「直接走 CF Worker」，但 CF Worker 在中国大陆被 SNI 阻断
+        //   （100% 不可达，见 reports/backup_playback_scan_812_20260925.md），会导致白名单台
+        //   每次点播都先白等 8s 才降级；现改为直接走主代理。
         if (/\.m3u8(\?|$)/i.test(url)) {
             if (!_isServerOffline && typeof window.isDeadHlsHost === 'function'
                 && window.isDeadHlsHost(url)) {
                 var hlsProxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
-                if (window.__brBestProxy) {
-                    var hlsAlt = window.__brBestProxy(url);
-                    if (hlsAlt) hlsProxyBase = hlsAlt;
-                }
                 console.log('[getAudioUrl] HLS 主机直连不可达，改走服务端代理:', url.substring(0, 60));
                 return hlsProxyBase + encodeURIComponent(url);
             }
+            if (!_isServerOffline && typeof window.isForeignHlsHost === 'function'
+                && window.isForeignHlsHost(url)) {
+                var _fhHost = '';
+                try { _fhHost = new URL(url, location.href).hostname.toLowerCase(); } catch (e) {}
+                if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_fhHost)) {
+                    console.log('[getAudioUrl] FOREIGN_HLS 直连已记失败，改用主代理:',
+                        url.substring(0, 60));
+                    return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+                }
+                console.log('[getAudioUrl] FOREIGN_HLS_HOSTS 命中，直连优先（主代理兜底）:',
+                    url.substring(0, 60));
+                return url.replace(/^http:\/\//, 'https://');
+            }
             return url.replace(/^http:\/\//, 'https://');
+        }
+        // ============ Mixed Content 防护（仅影响「非 HLS、明文 http」的音频）============
+        // https 页面里放 http 音频会被浏览器 Mixed Content 直接拦，无声音。
+        // 备份扫描（Python aiohttp）不受此约束，故「测出可播」≠「真机能播」。
+        // 分两档：
+        //   ① 命中下方国内白名单的 http 音频 → 走主代理（代理 https 可达、带 ACAO，实测 200）；
+        //   ② 非白名单 http 音频 → 升级 https 直连（多数源站 https 也可用，避免 mixed content）。
+        // 注意：URL_FIXES 修正表命中的 URL 跳过本段（防止二次变换破坏修正结果）；
+        //       m3u8（上方 2308 行已处理）不受影响，仍走 HLS 直连/升级。
+        var _isHttpAudio = url.indexOf('http://') === 0 && !URL_FIXES[url];
+        if (_isHttpAudio) {
+            var _isCnWhitelist = /neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国|myalicdn\.com/i.test(url);
+            if (_isCnWhitelist && !_isServerOffline) {
+                console.log('[getAudioUrl] 国内白名单 http 音频 → 走主代理(Mixed Content 防护):', url.substring(0, 60));
+                return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+            }
+            console.log('[getAudioUrl] http 音频 → 升级 https 直连(Mixed Content 防护):', url.substring(0, 60));
+            return url.replace('http://', 'https://');
         }
         // 国内电台直连（与 Native AudioInterface.needProxy 白名单同步）
         // 覆盖常见国内电台域名，避免经 Cloudflare 代理增加延迟或触发源站限制
@@ -2300,13 +2335,26 @@ window.sppMiniToggleFav = function() {
             console.log('[getAudioUrl] 服务器离线，直连电台:', url.substring(0, 60));
             return url.replace(/^http:\/\//, 'https://');
         }
-        // 走代理（默认腾讯云主出口；若该源站近期经 Render 备用出口成功则直接复用，避免撞已知失败出口）
-        let proxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
-        if (window.__brBestProxy) {
-            const alt = window.__brBestProxy(url);
-            if (alt) proxyBase = alt;
+        // 海外台：出口偏好学习表优先（br_exit_pref）
+        // 表里有记录 → 直接用上次验证最快的出口，跳过看门狗等待；
+        // 无记录或记录已失效 → 走默认逻辑（直连优先 + 看门狗兜底并回填表）。
+        var _brHost = '';
+        try { _brHost = new URL(url, location.href).hostname.toLowerCase(); } catch (e) {}
+        if (typeof window.brBestExit === 'function') {
+            var _brBest = window.brBestExit(_brHost);
+            if (_brBest >= 0 && typeof window.brGetExitUrl === 'function') {
+                var _brBestUrl = window.brGetExitUrl(_brHost, url, _brBest);
+                if (_brBestUrl) {
+                    console.log('[BR路由] 学习表命中: ' + _brHost + ' → e' + _brBest);
+                    return _brBestUrl;
+                }
+            }
         }
-        return proxyBase + encodeURIComponent(url);
+        // 无学习表记录：直连优先，看门狗 6s 无数据切主代理并记入直连失败表
+        if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_brHost)) {
+            return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+        }
+        return url.replace(/^http:\/\//, 'https://');
     }
 
     async function detectProxy() {
@@ -3895,7 +3943,7 @@ window.sppMiniToggleFav = function() {
     };
 
     // ============ 原生全链路失败回调 ============
-    // RadioService.handleAllFallbacksFailed() 通过 evaluateJavascript 调用（主/直连/Render 三档出口均已失败）。
+    // RadioService.handleAllFallbacksFailed() 通过 evaluateJavascript 调用（主代理/直连各档出口均已失败）。
     // 原生侧虽已先推送 notifyJsPlaybackState(false)，但 _onNativePlaybackState 是幂等的
     // （UI 已处于 paused 时直接 return），不会执行 stopVisualization / 高亮刷新，
     // 因此这里必须显式复位，并补齐与 Web 失败路径同等的行为：提示 + 标红（回写 lastcheckok）+ 清空当前台。
@@ -4415,7 +4463,7 @@ function _renderRecommendPage(container) {
             _setPeekMore('recommend-nearby-station', _nearbyShown < Math.min(_nearbyAll.length, NEARBY_MAX), _loadMoreNearby);
         }
 
-        // 加载"猜你喜欢"：历史 Top8 + AI 推荐
+        // 加载"猜你喜欢"：常听 Top6 + AI 推荐
         _loadRecommendations(container);
 
         // 加载"新电台"（最近24小时入库，首屏30个）
@@ -4814,7 +4862,7 @@ function _renderRecommendPage(container) {
     }
 
     /**
-     * 加载"猜你喜欢"：历史 Top8 + AI 推荐补到 12 个
+     * 加载"猜你喜欢"：常听 Top6 + AI 推荐 6 个
      * 每日缓存：同一天内不再重新加载
      * 历史优先：有收听记录始终展示在前
      */
@@ -4822,10 +4870,10 @@ function _renderRecommendPage(container) {
         var grid = document.getElementById('recommendGrid');
         if (!grid) return;
         var CACHE_KEY = 'br_recommend_cache';
-        var CACHE_VER = 4; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（4：废弃含无名/无 URL 幽灵项的旧缓存）
+        var CACHE_VER = 5; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（5：配比改为常听6+AI6，废弃旧的8+4缓存）
         var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1').replace('/v1', '/v2');
         var MAX_TOTAL = 12;
-        var MAX_HISTORY = 8;
+        var MAX_HISTORY = 6;   // 常听电台最多 6 个
         var today = new Date().toISOString().slice(0, 10);
         var loadingDone = false;
 
@@ -4938,8 +4986,9 @@ function _renderRecommendPage(container) {
         historyPromise.then(function(historyStations) {
             if (loadingDone) return;
             clearTimeout(historyTimeoutId); // 历史已回来，取消历史超时
-            var historyCount = historyStations ? historyStations.length : 0;
-            var aiLimit = MAX_TOTAL - historyCount; // AI 推荐 = 12 - 历史数量，最多 12 个
+            // 猜你喜欢 = 常听最多 MAX_HISTORY(6) 个 + AI 推荐 6 个（合计 MAX_TOTAL 12 个）；
+            // AI 侧多取候选（12 个），与常听去重后仍能补足 6 个 AI 卡片
+            var aiLimit = MAX_TOTAL;
             // 2. 获取 AI 推荐补齐剩余（最多 MAX_TOTAL 个）
             // AI 请求较慢（调外部 LLM），单独设 30 秒超时
             var aiTimeoutId = setTimeout(function() {
@@ -8253,6 +8302,10 @@ function _renderRecommendPage(container) {
         zhuqing:  { primary: '#5b8c72', primaryDark: '#295a40', primaryLight: '#8dbea4', primaryLightest: '#abdcc2', rgb: '91,140,114' },
         qiuxiang: { primary: '#b8860b', primaryDark: '#865400', primaryLight: '#eab83d', primaryLightest: '#ffd65b', rgb: '184,134,11' },
         xuance:   { primary: '#1a1a2e', primaryDark: '#000000', primaryLight: '#4c4c60', primaryLightest: '#6a6a7e', rgb: '26,26,46' },
+        trust:    { primary: '#2563eb', primaryDark: '#1d4ed8', primaryLight: '#60a5fa', primaryLightest: '#dbeafe', rgb: '37,99,235' },
+        klein:    { primary: '#002FA7', primaryDark: '#001a5c', primaryLight: '#3366cc', primaryLightest: '#b3ccff', rgb: '0,47,167' },
+        electric: { primary: '#0ea5e9', primaryDark: '#0369a1', primaryLight: '#7dd3fc', primaryLightest: '#e0f2fe', rgb: '14,165,233' },
+        royal:    { primary: '#2563eb', primaryDark: '#1e3a8a', primaryLight: '#93c5fd', primaryLightest: '#dbeafe', rgb: '37,99,235' },
     };
 
     window.getColorTheme = function() {

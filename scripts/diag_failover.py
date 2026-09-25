@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """诊断失败电台在「多出口容灾链」下的真实可达性：
-   主代理(腾讯) → 备代理(Render) → 源站直连(https) → 源站直连(http降级)
+   主代理(腾讯) → 源站直连(https) → 源站直连(http降级)
+   注：原第三级 Render 备用出口服务已下架，出口链已收敛为两级。
 """
 import asyncio, glob, json, urllib.parse, sys, time
 import aiohttp
@@ -9,7 +10,6 @@ import aiohttp
 sys.stdout.reconfigure(encoding="utf-8")
 
 CLOUD = "https://breezeradio.com.cn/proxy/audio?url="
-RENDER = "https://radio-proxy-oozf.onrender.com/proxy/audio?url="
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36", "Icy-MetaData": "0"}
 
 
@@ -47,28 +47,22 @@ async def main():
 
     conn = aiohttp.TCPConnector(limit=20, force_close=True, ssl=False)
     async with aiohttp.ClientSession(connector=conn) as s:
-        print("[预热 Render 备出口] ...")
-        ok, det, ms = await probe(s, RENDER + urllib.parse.quote("https://stream.zeno.fm/yextksspwp0tv", safe=""), timeout=60)
-        print(f"  warmup: {ok} {det} {ms}ms\n")
-
         saved = 0
-        print(f"{'电台':<26}{'主代理':<14}{'Render备':<14}{'源直连https':<14}{'源直连http':<14}")
-        print("-" * 84)
+        print(f"{'电台':<26}{'主代理':<14}{'源直连https':<14}{'源直连http':<14}")
+        print("-" * 70)
         for r in fails:
             orig = r["original_url"]
             hls = r["handler"] == "hls"
             enc = urllib.parse.quote(orig, safe="")
-            (o1, d1, _), (o2, d2, _) = await asyncio.gather(
-                probe(s, CLOUD + enc, 15, hls), probe(s, RENDER + enc, 30, hls)
-            )
+            o1, d1, _ = await probe(s, CLOUD + enc, 15, hls)
             h_ok, h_det, _ = await probe(s, orig.replace("http://", "https://", 1), 15, hls) if not hls else (False, "hls-direct", 0)
             if hls:
                 h_ok, h_det, _ = await probe(s, orig, 20, True)
             p_ok, p_det, _ = await probe(s, orig.replace("https://", "http://", 1) if orig.startswith("https://") else orig, 15, hls)
-            if o2 or h_ok or p_ok:
+            if h_ok or p_ok:
                 saved += 1
-            print(f"{r['name'][:24]:<26}{('OK' if o1 else d1):<14}{('OK' if o2 else d2):<14}{('OK' if h_ok else h_det):<14}{('OK' if p_ok else p_det):<14}")
-        print("-" * 84)
+            print(f"{r['name'][:24]:<26}{('OK' if o1 else d1):<14}{('OK' if h_ok else h_det):<14}{('OK' if p_ok else p_det):<14}")
+        print("-" * 70)
         print(f"容灾链可救回: {saved}/{len(fails)}   |  容灾后最终成功率 ≈ {(187 - 13 + saved)}/200 = {round((187 - 13 + saved) / 200 * 100, 1)}%")
 
 

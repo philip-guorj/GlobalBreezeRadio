@@ -8,7 +8,7 @@ import android.util.Log;
  */
 public class RadioJSInterface {
     private static final String TAG = "RadioJSInterface";
-    private static final String PROXY_URL = "https://radio-proxy-oozf.onrender.com/proxy/audio?url=";
+    private static final String PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url=";
 
     private final MainActivity activity;
     private androidx.media3.exoplayer.ExoPlayer player;

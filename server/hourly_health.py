@@ -3,7 +3,7 @@
 每小时 BR 系统健康检测脚本
 部署到服务器 /home/ubuntu/hourly_health.py，通过 crontab 每小时执行
 
-功能：服务检测 + 自动修复 + Render远程代理检测 + AI连通性 + 日志分析 + 邮件通知
+功能：服务检测 + 自动修复 + AI连通性 + 日志分析 + 邮件通知
 
 crontab: 55 * * * * /usr/bin/python3 /home/ubuntu/hourly_health.py >> /var/log/br-hourly-health.log 2>&1
 """
@@ -26,10 +26,6 @@ SEND_MAIL_SCRIPT = "/home/ubuntu/send_mail.py"
 STATE_FILE = "/tmp/br-hourly-state.json"
 NGINX_LOG = "/var/log/nginx/access.log"
 BJ = timezone(timedelta(hours=8))
-
-# Render 远程代理
-RENDER_URL = "https://radio-proxy-oozf.onrender.com"
-RENDER_TIMEOUT = 35  # Render 免费版 15 分钟休眠，冷启动需要时间
 
 # AI 多 Provider 配置（crontab 需在 crontab 文件或 .env 中设置环境变量）
 AI_PROVIDER_CONFIGS = [
@@ -391,12 +387,6 @@ def check_ai():
         parts.append(f"{icon}{name}({model}):{st}")
     details = " | ".join(parts) if parts else "未配置"
     return any_ok, details
-
-
-def check_render_proxy():
-    """检测 Render 远程代理连通性"""
-    ok, out = check_url(f"{RENDER_URL}/health", timeout=RENDER_TIMEOUT)
-    return ok, out
 
 
 def check_vpn():
@@ -812,15 +802,6 @@ def main():
         checks.append(("代理转发功能", fn_ok, fn_st))
         print(f"  {'✅' if fn_ok else '❌'} 代理转发: {fn_st}")
 
-    # Render 远程代理
-    try:
-        r_ok, r_st = check_render_proxy()
-    except Exception as e:
-        r_ok, r_st = False, str(e)[:40]
-    checks.append(("Render远程代理", r_ok, r_st))
-    r_icon = "✅" if r_ok else "⏳"
-    print(f"  {r_icon} Render代理: {r_st}")
-
     # Nginx（通过域名 Host header，否则 127.0.0.1 不匹配 server_name
     ok, st = check_nginx()
     checks.append(("Nginx (443)", ok, st))
@@ -919,10 +900,10 @@ def main():
     print(f"  🏆 累计: {pd['total_hours']}小时")
 
     # ====== 3. 状态判定 ======
-    # Render 和 AI 不计入致命故障
+    # AI 不计入致命故障
     critical_checks = [
         (n, ok, s) for n, ok, s in checks
-        if not n.startswith("Render") and n != "AI API"
+        if n != "AI API"
     ]
     all_critical_ok = all(ok for _, ok, _ in critical_checks) \
                       and not disk_warn and not mem_warn
@@ -933,8 +914,6 @@ def main():
         warn_items.append(f"磁盘 {disk_pct}%")
     if mem_warn:
         warn_items.append(f"内存 {mem_pct}%")
-    if not r_ok:
-        warn_items.append(f"Render {r_st}")
     if not ai_ok:
         warn_items.append(f"AI {ai_st}")
     if restart_warn:
@@ -1001,9 +980,7 @@ def main():
         "── 服务状态 ──",
     ]
     for n, ok, s in checks:
-        if n.startswith("Render"):
-            icon = "✅" if ok else "⏳"
-        elif n == "AI API" and not ok and not ai_configured:
+        if n == "AI API" and not ok and not ai_configured:
             icon = "⏭️"
         elif n == "AI API" and not ok:
             icon = "⚠️"
@@ -1072,7 +1049,7 @@ def main():
             state["last_status"] = "warning"
 
     elif warn_items:
-        # Render/AI 冷启动等轻微告警（至少间隔 2 小时）
+        # AI 冷启动等轻微告警（至少间隔 2 小时）
         if time_since_last_send > 7200 or last_send == 0:
             subject = f"🟢 BR系统正常（有提示） - {hour_str}"
             body = f"ℹ️ {', '.join(warn_items)}\n" + body

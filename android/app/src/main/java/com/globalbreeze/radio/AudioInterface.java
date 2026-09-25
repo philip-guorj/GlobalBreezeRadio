@@ -18,7 +18,42 @@ import androidx.media3.common.MimeTypes;
 public class AudioInterface {
     private static final String TAG = "AudioInterface";
     private static final String PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url=";
-    private static final String RENDER_PROXY_URL = "https://radio-proxy-oozf.onrender.com/proxy/audio?url=";
+    // CF Worker 备用出口由 RadioService 在容灾链中构建（见 RadioService.CF_WORKER_PROXY_URL），
+    // 本类不再直接拼 CF Worker 地址
+
+    // 国外 HLS 源站白名单（2026-09-25 腾讯云出网三出口实测）
+    // 这些 host 国内直连全部可用，且 TTFB 全部最快或接近最快（radiofrance 0.20s / BBC 0.29s /
+    // cloudfront 0.54s / streamtheworld 0.09s / nhk 0.36s；CF Worker 无一项最快，
+    // streamtheworld 经 CF 反而 5.38s），故命中此名单的 HLS 台【直连优先】，
+    // 失败后由 RadioService.getNextFallbackUrl() 依次降级 CF Worker → 主代理。
+    private static final String[] FOREIGN_HLS_HOSTS = {
+        "radiofrance.fr",
+        "as-hls-ww-live.akamaized.net",
+        "voa-ingest.akamaized.net",
+        "stream.pbs.org",
+        "euronews.com",
+        "liveaudio.net",
+        "streamtheworld.com",
+        "cloudfront.net",
+        "master.nhkworld.jp",
+        "euroradio.com",
+        "sky.fm",
+    };
+
+    private boolean isForeignHlsHost(String url) {
+        if (url == null) return false;
+        // 取 hostname（去掉协议、路径、查询串）
+        String host = url.toLowerCase();
+        int schemeEnd = host.indexOf("://");
+        if (schemeEnd < 0) return false;
+        host = host.substring(schemeEnd + 3);
+        int slash = host.indexOf('/');
+        if (slash >= 0) host = host.substring(0, slash);
+        for (String h : FOREIGN_HLS_HOSTS) {
+            if (host.equals(h) || host.endsWith("." + h)) return true;
+        }
+        return false;
+    }
 
     private final Context context;
     private String currentStationName = "";
@@ -27,9 +62,8 @@ public class AudioInterface {
     private int currentStationDelay = -1;
     private String authToken = "";
 
-    // 双路容灾状态（在 AudioInterface 层管理，不涉及 ExoPlayer）
+    // 直连容灾状态（在 AudioInterface 层管理，不涉及 ExoPlayer）
     private String currentOriginalUrl = null;
-    private boolean retriedWithRender = false;
     // 音频编码类型（传给 ExoPlayer 跳过流探测，减少 3-5s 启动延迟）
     private String currentMimeType = "";
 
@@ -55,6 +89,7 @@ public class AudioInterface {
                 && !url.contains("goldfm.cn")
                 && !url.contains("cnr.cn")
                 && !url.contains("ximalaya.com")
+                && !url.contains("qingting.fm")
                 && !url.contains("myalicdn.com");
     }
 
@@ -63,12 +98,14 @@ public class AudioInterface {
         if (url == null) return null;
         if (url.startsWith("direct://"))  return url.substring("direct://".length());
         if (url.startsWith("tencent://")) return url.substring("tencent://".length());
-        if (url.startsWith("render://"))  return url.substring("render://".length());
         return url;
     }
 
-    // ====== 四通道路由（构建最终播放地址） ======
-    // 路由优先级：代理 > 直连 > Render 备用
+    // ====== 三路出口路由（构建最终播放地址） ======
+    // 路由优先级：
+    //   · FOREIGN_HLS_HOSTS 白名单（国外 HLS 源站）→ 直连优先（2026-09-25 调整，
+    //     容灾链 直连 → CF Worker → 主代理 由 RadioService.getNextFallbackUrl() 执行）
+    //   · 其他 → 主代理（腾讯云）优先 > 直连
     // 即使 stream-router.js 标记为 direct://，也先走代理（避免 HTTPS 流被墙导致无声）
     private String buildUrl(String url) {
         if (url == null) return url;
@@ -84,10 +121,16 @@ public class AudioInterface {
 
             // 🔍 检测是否已经是代理 URL（JS 侧 StreamRouter 可能已嵌入代理地址）
             // 避免双重代理：已经走代理的 URL 直接返回，不再次包装
-            if (realUrl.contains("breezeradio.com.cn/proxy")
-                    || realUrl.contains("radio-proxy-oozf.onrender.com/proxy")) {
+            if (realUrl.contains("breezeradio.com.cn/proxy")) {
                 Log.d(TAG, "⚠️ 已是代理URL(direct包装)，直接使用: " + realUrl);
                 return realUrl;
+            }
+
+            // FOREIGN_HLS_HOSTS 命中 → 直连优先（失败由 RadioService 容灾链降级 CF Worker → 主代理）
+            if (isForeignHlsHost(realUrl)) {
+                String fhDirect = realUrl.replaceFirst("^http://", "https://");
+                Log.d(TAG, "🔗 FOREIGN_HLS 直连优先: " + fhDirect);
+                return fhDirect;
             }
 
             if (needProxy(realUrl)) {
@@ -101,12 +144,20 @@ public class AudioInterface {
                     Log.e(TAG, "URL编码失败，降级直连: " + e.getMessage());
                 }
             }
+            // 国内直连（needProxy=false）：明文 http 音频升级为 https（源站 https 普遍可用，
+            // 与 WebView 端 getAudioUrl Mixed Content 防护对称，避免 ExoPlayer 走明文 http）。
+            if (realUrl.startsWith("http://")) {
+                String httpsDirect = realUrl.replace("http://", "https://");
+                Log.d(TAG, "🔗 直连 http→https 升级: " + httpsDirect);
+                return httpsDirect;
+            }
             Log.d(TAG, "🔗 直连(no proxy): " + realUrl);
             return realUrl;
         }
         // 强制腾讯云代理
         if (url.startsWith("tencent://")) {
             String realUrl = url.substring("tencent://".length());
+            // 已显式要求走主代理，直接返回（FOREIGN_HLS 的直连优先只作用于「未指定出口」的场景）
             try {
                 String encoded = java.net.URLEncoder.encode(realUrl, "UTF-8");
                 String proxyUrl = PROXY_URL + encoded;
@@ -117,21 +168,13 @@ public class AudioInterface {
                 return realUrl;
             }
         }
-        // 强制 Render 代理
-        if (url.startsWith("render://")) {
-            String realUrl = url.substring("render://".length());
-            try {
-                String encoded = java.net.URLEncoder.encode(realUrl, "UTF-8");
-                String proxyUrl = RENDER_PROXY_URL + encoded;
-                Log.d(TAG, "🌐 Render代理: " + proxyUrl);
-                return proxyUrl;
-            } catch (Exception e) {
-                Log.e(TAG, "URL编码失败，降级直连: " + e.getMessage());
-                return realUrl;
-            }
-        }
-
         // ====== 自动路由（向后兼容） ======
+        // FOREIGN_HLS_HOSTS 命中 → 直连优先（失败由 RadioService 容灾链降级 CF Worker → 主代理）
+        if (isForeignHlsHost(url)) {
+            String fhDirect = url.replaceFirst("^http://", "https://");
+            Log.d(TAG, "🔗 FOREIGN_HLS 直连优先: " + fhDirect);
+            return fhDirect;
+        }
         if (needProxy(url)) {
             try {
                 String encoded = java.net.URLEncoder.encode(url, "UTF-8");
@@ -217,8 +260,8 @@ public class AudioInterface {
      * 【HLS 修复 v5.31.13/code761】ExoPlayer 只按 URL「末段路径」的扩展名推断媒体类型，
      * 电台走代理后地址是 .../proxy/audio?url=xxx（末段无 .m3u8）→ 被判为 ProgressiveMediaSource，
      * 把 m3u8 playlist 文本当音频解码 → UnrecognizedInputFormat，所有走代理的 HLS 电台必然无声。
-     * 显式声明 application/x-mpegURL 后，媒体类型与 URL 后缀无关，代理/直连/Render 三条
-     * 出口（含容灾降级）都能正确走 HlsMediaSource。
+     * 显式声明 application/x-mpegURL 后，媒体类型与 URL 后缀无关，代理/直连两条出口
+     * （含容灾降级）都能正确走 HlsMediaSource。
      */
     @android.webkit.JavascriptInterface
     public void setCodec(String codec) {
@@ -348,7 +391,6 @@ public class AudioInterface {
 
         // 提取真实 URL 并重置容灾状态
         currentOriginalUrl = extractRealUrl(url);
-        retriedWithRender = false;
 
         if (currentOriginalUrl == null) {
             Log.e(TAG, "无法提取真实 URL");
@@ -379,18 +421,8 @@ public class AudioInterface {
         // 音频编码 MIME type（跳过 ExoPlayer 流探测 / 显式声明 HLS）
         intent.putExtra(RadioService.EXTRA_MIME_TYPE, mimeForPlay);
 
-        // 容灾 URL：当主 URL 播放失败时，自动降级到原始直连或 Render 代理
+        // 容灾 URL：当主 URL 播放失败时，自动降级到原始直连
         intent.putExtra(RadioService.EXTRA_ORIGINAL_URL, currentOriginalUrl);
-        if (currentOriginalUrl != null) {
-            try {
-                String encodedOrig = java.net.URLEncoder.encode(currentOriginalUrl, "UTF-8");
-                String renderFallbackUrl = RENDER_PROXY_URL + encodedOrig;
-                intent.putExtra(RadioService.EXTRA_RENDER_URL, renderFallbackUrl);
-                Log.d(TAG, "☁️ Render 容灾URL: " + renderFallbackUrl);
-            } catch (Exception e) {
-                Log.e(TAG, "Render 容灾URL编码失败: " + e.getMessage());
-            }
-        }
 
         context.startForegroundService(intent);
     }
@@ -416,7 +448,6 @@ public class AudioInterface {
         Log.d(TAG, "停止");
         // 重置容灾状态
         currentOriginalUrl = null;
-        retriedWithRender = false;
 
         Intent intent = new Intent(context, RadioService.class);
         intent.setAction(RadioService.ACTION_STOP);

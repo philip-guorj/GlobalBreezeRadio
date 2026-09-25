@@ -428,6 +428,173 @@
     }
 
 
+    // ==================== 流看门狗：启动等待 / 卡顿 → 自动切换容灾出口 ====================
+    // 背景（2026-09-25 实测）：海外台经主代理(Cloudflare 回源腾讯)取流 TTFB 达 20s+，
+    // 而 BBC/Akamai 系直连仅 0.83s；美国源站则直连被墙（TCP 挂起、readyState 长期 <2）。
+    // 看门狗同时管两件事：
+    //   ① 启动等待：6s 内没拿到任何数据 → 多为直连被墙 → 记入直连失败表并切下一出口；
+    //   ② 播放卡顿：currentTime 15s(直连)/30s(代理) 不推进 → 切下一出口。
+    // 出口链由 BR_FAILOVER 决定（直连 → 主代理 → CF Worker）；确无出口可切时才退回
+    // 「重载同一地址」。HLS 走 MSE（audio.src 是 blob）无法直接换出口，仍走 recoverMediaError。
+    function _armStreamWatchdog(audio) {
+        if (!audio) return;
+        if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+
+        var TICK_MS = 3000;
+        var STARTUP_TICKS = 2;          // 2×3s = 6s 启动等待
+        var STALL_MAX_RELOADS = 8;      // 连续无进展上限，超过即判定流已失效，避免无限空转
+
+        var lastTime = audio.currentTime;
+        var lastSrc = audio.src;
+        var stallCount = 0;
+        var startupTicks = 0;
+        var failCount = 0;
+        var clearedDirect = false;
+        // 出口学习表计时：记录 load() 时刻，首帧到后算 TTFB（只记一次/次 src）
+        var _brLoadStartTs = 0;
+        var _brTtfbRecorded = false;
+        var _brFirstPlayHandled = false;
+
+        function _isHlsNow() {
+            return typeof Hls !== 'undefined' && Hls.isSupported() && audio._hls;
+        }
+        function _hostOf(u) {
+            try { return new URL(u, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
+        }
+        // 切换容灾出口；成功返回 true（HLS 无法在此路径切换）
+        function _switchExit(reason) {
+            if (_isHlsNow()) return false;
+            if (window.BR_FAILOVER && window.BR_FAILOVER.trySwitch(audio)) {
+                console.warn('[看门狗] ' + reason + ' → 切换容灾出口');
+                // 记录当前出口为失败，后续学习表会据此降低权重
+                if (typeof window.brInvalidateExit === 'function' && typeof window._exitIndexOf === 'function') {
+                    var _failedHost = _hostOf(lastSrc);
+                    var _failedExit = window._exitIndexOf(lastSrc);
+                    if (_failedHost && _failedExit >= 0) window.brInvalidateExit(_failedHost, _failedExit);
+                }
+                return true;
+            }
+            return false;
+        }
+        function _stopWatchdog() {
+            if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+        }
+
+        audio._stallMonitor = setInterval(function() {
+            if (!audio.src || audio.paused || audio.ended) { stallCount = 0; startupTicks = 0; return; }
+            if (audio.src.indexOf('exoplayer://') === 0) { stallCount = 0; startupTicks = 0; return; }
+
+            // 换源（容灾切换 / 重载）→ 重置基线，重新计启动等待
+            if (audio.src !== lastSrc) {
+                lastSrc = audio.src;
+                lastTime = audio.currentTime;
+                stallCount = 0;
+                startupTicks = 0;
+                _brLoadStartTs = Date.now();   // 新 src 从此刻开始计时 TTFB
+                _brTtfbRecorded = false;
+                _brFirstPlayHandled = false;
+                return;
+            }
+
+            var proxied = audio.src.indexOf('/proxy/audio?url=') >= 0;
+
+            // ① 启动看门狗：还没拿到任何数据（多为直连被墙 TCP 挂起）
+            if (audio.readyState < 2) {
+                stallCount = 0;
+                if (_isHlsNow()) return;             // HLS 交由 hls.js 自身错误恢复
+                startupTicks++;
+                if (startupTicks < STARTUP_TICKS) return;
+                startupTicks = 0;
+                if (!proxied && typeof window.brMarkDirectFailed === 'function') {
+                    window.brMarkDirectFailed(_hostOf(audio.src));
+                }
+                var upLabel = '启动 ' + (STARTUP_TICKS * TICK_MS / 1000) + 's 未取到数据';
+                if (_switchExit(upLabel)) return;
+                // 无更多出口可切：停止监控，交给浏览器自行重试，避免误杀慢连中的流
+                _stopWatchdog();
+                console.warn('[看门狗] ' + upLabel + '，且无更多出口可切，停止监控');
+                return;
+            }
+            startupTicks = 0;
+
+            // 首帧到达：计算 TTFB 并写入学习表（每个 src 只记一次）
+            if (!_brTtfbRecorded && !_isHlsNow() && _brLoadStartTs > 0) {
+                _brTtfbRecorded = true;
+                if (typeof window.brRecordExit === 'function') {
+                    var _ttfbMs = Date.now() - _brLoadStartTs;
+                    var _exitForRecord = window._exitIndexOf(audio.src);
+                    window.brRecordExit(_hostOf(audio.src), _exitForRecord, _ttfbMs);
+                }
+            }
+
+            var ct = audio.currentTime;
+            if (Math.abs(ct - lastTime) < 0.1) {
+                stallCount++;
+                var threshold = proxied ? 10 : 5;    // 10×3s=30s 代理流 / 5×3s=15s 直连流
+                if (stallCount < threshold) return;
+                stallCount = 0;
+                failCount++;
+                if (failCount > STALL_MAX_RELOADS) {
+                    // 连续多次无进展 → 流已失效（并非用户暂停）：停止空转，避免白耗流量/电量/带宽
+                    console.warn('[看门狗] 连续 ' + STALL_MAX_RELOADS + ' 次无进展，判定流已失效，停止重连');
+                    _stopWatchdog();
+                    if (typeof window.showToast === 'function') {
+                        window.showToast((window.t && window.t('streamLostStopped')) || '该电台信号已中断，已停止重连', 'info', 4000);
+                    }
+                    if (typeof window.stopPlayback === 'function') window.stopPlayback();
+                    return;
+                }
+
+                // HLS：走 recoverMediaError
+                if (_isHlsNow()) {
+                    console.warn('[看门狗] HLS 流卡顿（第 ' + failCount + ' 次），执行 recoverMediaError');
+                    BR._wasPlayingBeforeOffline = true;
+                    var _playingSt = window.stations[window.currentStationIndex] || null;
+                    if (_playingSt) BR._wasPlayingStationUrl = _playingSt.url || _playingSt.url_resolved || '';
+                    var curUrlForHls = (window.stations[window.currentStationIndex] &&
+                        window.getAudioUrl(window.stations[window.currentStationIndex])) || audio.src;
+                    try {
+                        audio._hls.recoverMediaError();
+                        setTimeout(function() { try { audio._hls.startLoad(); } catch (e) {} }, 100);
+                    } catch (e) {
+                        try { audio._hls.loadSource(curUrlForHls); audio._hls.startLoad(); } catch (e2) {}
+                    }
+                    return;
+                }
+
+                // 非 HLS：先切容灾出口（直连慢 → 主代理），确无出口可切才重载同一地址
+                var stallLabel = '卡顿 ' + (threshold * TICK_MS / 1000) + 's 无进展';
+                if (_switchExit(stallLabel)) return;
+
+                console.warn('[看门狗] ' + stallLabel + '，重载同一地址（第 ' + failCount + ' 次）');
+                var curUrl = (window.stations[window.currentStationIndex] &&
+                    window.getAudioUrl(window.stations[window.currentStationIndex])) || audio.src;
+                if (curUrl && curUrl.indexOf('exoplayer://') !== 0) {
+                    audio.src = curUrl;
+                    audio.load();
+                    audio.play().catch(function(e) { console.error('重播失败:', e); });
+                }
+            } else {
+                stallCount = 0;
+                failCount = 0;                       // 恢复推进，视为有效播放
+                lastTime = ct;
+                // 直连已正常播放 → 清除「直连失败」记录（每个流只查一次，避免每 3s 读 localStorage）
+                if (!clearedDirect && !proxied && typeof window.brClearDirectFailed === 'function') {
+                    clearedDirect = true;
+                    window.brClearDirectFailed(_hostOf(audio.src));
+                }
+                // 数据正常推进（currentTime 在动）→ 视作播放成功，可顺带清掉学习表里的失败计数
+                // 这样用户网络恢复后，之前被作废的记录有机会重新被尝试
+                if (!_brFirstPlayHandled && _brLoadStartTs > 0 && typeof window.brRecordExit === 'function') {
+                    _brFirstPlayHandled = true;
+                    // 已经在 readyState>=2 里记过 TTFB，这里只需确保 failCount 清零
+                    // （brRecordExit 内部已经会把 failCount 重置为 0）
+                }
+            }
+        }, TICK_MS);
+    }
+    window.__brArmStreamWatchdog = _armStreamWatchdog;
+
     async function playStation(index, isResume) {
         // 长按已触发收藏切换，跳过本次 click 避免进入播放
         if (BR._lpSkipClick) {
@@ -614,7 +781,7 @@
                 // 传递音频编码类型，ExoPlayer 跳过流探测直接初始化解码器
                 // HLS 电台传 'HLS'（v5.31.13/code761）：ExoPlayer 只按 URL 后缀推断媒体类型，
                 // 电台走代理后地址末段是 audio（无 .m3u8）→ 会被当渐进流解析 playlist 文本而失败。
-                // 传 'HLS' 后新 APK 原生映射为 application/x-mpegURL，代理/直连/Render 全通道正确识别。
+                // 传 'HLS' 后新 APK 原生映射为 application/x-mpegURL，代理/直连全通道正确识别。
                 if (window.RadioPlayer.setCodec) {
                     var _stype = String(station.stream_type || '').toLowerCase();
                     var _isHlsStation = _stype === 'hls'
@@ -659,14 +826,10 @@
                             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理
                             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
                                 || 'https://breezeradio.com.cn/proxy/audio?url=';
-                            // 【修复 code782】腾讯云出口对海外 favicon 主机大面积失败：实测
-                            // wordpress/wikimedia/onlineradiobox 返回 403（源站按出口 IP 拦截），
-                            // countryradio.cz 明文 http 源 504 超时；而 Render 美国出口对这些源
-                            // 全部 200 可出图。故取图失败后换出口重试一次（这是这 4 个电台通知栏
-                            // 图标一直出不来、只能停在兜底图标上的直接原因）。
-                            var altBase = (window.RadioConfig && window.RadioConfig.renderProxyUrl)
-                                || 'https://radio-proxy-oozf.onrender.com/proxy/audio?url=';
-                            var settled = false, triedAlt = false;
+                            // 【历史】code782 曾用 Render 美国出口对海外 favicon 主机（wordpress/
+                            // wikimedia/onlineradiobox/countryradio.cz）做二次重试；该出口已于
+                            // 2026-09 被官方挂起，URL 全栈摘除，失败时由 native 直连/代理兜底。
+                            var settled = false;
                             var __img = new Image();
                             __img.crossOrigin = 'Anonymous';
                             __img.onload = function() {
@@ -686,14 +849,8 @@
                                 if (dataUrl && gen === window._iconGen) _pushIcon(url, dataUrl);
                             };
                             __img.onerror = function() {
-                                if (settled) return;   // 换 src 触发的 abort 事件，忽略
-                                // 主出口(腾讯云)失败 → 换 Render 美国出口重试一次
-                                if (url && !triedAlt && altBase && altBase !== proxyBase) {
-                                    triedAlt = true;
-                                    __img.src = altBase + encodeURIComponent(url);
-                                    return;
-                                }
-                                /* 两个出口都失败时由 native 直连 + 代理重试兜底 */
+                                if (settled) return;
+                                /* 代理出口失败时由 native 直连 + 代理重试兜底 */
                             };
                             __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
                         })(iconUrl, curGen);
@@ -840,74 +997,8 @@
         });
 
         // (displayFavoritesList 已在 audio.play().then() 中处理，无需额外 setTimeout)
-        // ----- stall 检测：缓存播完卡住时自动重连 -----
-        // 每 5 秒检查 currentTime 是否在推进
-        // 代理流跨境延迟大，阈值放宽到 30 秒（stallCount >= 6）
-        if (audio._stallMonitor) clearInterval(audio._stallMonitor);
-        let lastTime = audio.currentTime;
-        let stallCount = 0;
-        let stallReloads = 0;        // 连续重连次数（重连后仍无进展才累加，一旦恢复推进即清零）
-        const STALL_MAX_RELOADS = 8; // 连续重连上限，超过即判定流已失效并停止，避免无限空转
-        const _isProxied = actualUrl && actualUrl.includes('breezeradio.com.cn/proxy');
-        const _stallThreshold = _isProxied ? 6 : 3;  // 代理流 30s，直连流 15s
-        audio._stallMonitor = setInterval(() => {
-            // 保护：还没拿到任何数据时（readyState<2），不判定为 stall，避免无限重置
-            if (audio.readyState < 2) { stallCount = 0; return; }
-            if (audio.paused || audio.ended || !audio.src) {
-                stallCount = 0;
-                return;
-            }
-            const ct = audio.currentTime;
-            if (Math.abs(ct - lastTime) < 0.1) {
-                stallCount++;
-                if (stallCount >= _stallThreshold) {  // 代理流 30s / 直连流 15s 没变化
-                    stallCount = 0;
-                    stallReloads++;
-                    if (stallReloads > STALL_MAX_RELOADS) {
-                        // 连续多次重连均无任何进展 → 流已失效（并非用户暂停）：
-                        // 停止无限重连，避免用户离开后长时间空耗流量、电量与代理带宽
-                        console.warn('[stall] 连续 ' + STALL_MAX_RELOADS + ' 次重连均无进展，判定流已失效，停止重连');
-                        if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
-                        if (typeof window.showToast === 'function') {
-                            window.showToast((window.t && window.t('streamLostStopped')) || '该电台信号已中断，已停止重连', 'info', 4000);
-                        }
-                        if (typeof window.stopPlayback === 'function') window.stopPlayback();
-                        return;
-                    }
-                    console.warn('⚠️ 音频 stall 检测: currentTime 卡在', ct, 's，重新加载（第 ' + stallReloads + ' 次）');
-                    const curUrl = (window.stations[window.currentStationIndex] && window.getAudioUrl(window.stations[window.currentStationIndex])) || audio.src;
-                    if (curUrl && !curUrl.startsWith('exoplayer://')) {
-                        if (typeof Hls !== 'undefined' && Hls.isSupported() && audio._hls) {
-                            // HLS 直播流卡顿：执行真实 recoverMediaError
-                            console.warn('stall 检测: HLS 流卡顿，执行 recoverMediaError 恢复');
-                            BR._wasPlayingBeforeOffline = true;
-                            var _playingSt = (window.stations[window.currentStationIndex]) || null;
-                            if (_playingSt) BR._wasPlayingStationUrl = _playingSt.url || _playingSt.url_resolved || '';
-                            try {
-                                audio._hls.recoverMediaError();
-                                setTimeout(function() {
-                                    try { audio._hls.startLoad(); } catch(e) { /* ignore */ }
-                                }, 100);
-                            } catch(e) {
-                                try {
-                                    audio._hls.loadSource(curUrl);
-                                    audio._hls.startLoad();
-                                } catch(e2) { /* ignore */ }
-                            }
-                            stallCount = 0;
-                            return;
-                        }
-                        audio.src = curUrl;
-                        audio.load();
-                        audio.play().catch(e => console.error('stall 重播失败:', e));
-                    }
-                }
-            } else {
-                stallCount = 0;
-                stallReloads = 0;  // 音频恢复推进，视为有效播放，重连计数清零
-            }
-            lastTime = ct;
-        }, 5000);
+        // ----- 流看门狗：启动等待 / 卡顿 → 自动切换容灾出口（实现见 _armStreamWatchdog）-----
+        _armStreamWatchdog(audio);
         } finally {
             BR._playStationLock = false;
         }

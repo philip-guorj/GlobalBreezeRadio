@@ -25,7 +25,11 @@ async function _ensureHlsLoaded() {
 const _CORS_BAD = [
     'ngcdn.cnr.cn', 'ngcdn001.cnr.cn', 'ngcdn002.cnr.cn',
     'satellitepull.cnr.cn', 'lhttp.qtfm.cn',
-    'playtv-live.ifeng.com'
+    'playtv-live.ifeng.com',
+    // 2026-09-26 新增（实测依据：reports/backup_playback_scan_812_20260925.md）
+    //   · live.ximalaya.com：带 Origin 请求返回 403（防盗链），浏览器直连必失败；主代理实测 200
+    //   · ls.qingting.fm：带 Origin 返回 200 但不含 Access-Control-Allow-Origin（跨域被拦）；主代理实测 200
+    'live.ximalaya.com', 'ls.qingting.fm'
 ];
 window._CORS_BAD = _CORS_BAD;
 
@@ -132,14 +136,18 @@ function _hlsConfig(loader) {
 }
 window._hlsConfig = _hlsConfig;
 
-async function _loadHlsViaProxy(m3u8Url, audioEl) {
+async function _loadHlsViaProxy(m3u8Url, audioEl, index) {
     var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
     var hls = new Hls(_hlsConfig(_createHlsProxyLoader(pb)));
     hls.loadSource(m3u8Url);
     hls.attachMedia(audioEl);
     audioEl._hls = hls;
+    // CORS 受限台只能走代理（浏览器直连必被跨域拦），出口为主代理；主代理致命失败时
+    // 原来只 console.error（用户侧表现为"点了没反应、静默无声"），现补一次 UI 反馈。
     hls.on(Hls.Events.ERROR, function(ev, data) {
-        if (data.fatal) console.error('[HLS] 代理加载 致命:', data.type, data.details);
+        if (!data.fatal) return;
+        console.error('[HLS] 代理加载 致命:', data.type, data.details);
+        if (window.markStationInvalidIcon) window.markStationInvalidIcon(index);
     });
 }
 window._loadHlsViaProxy = _loadHlsViaProxy;
@@ -201,7 +209,7 @@ async function initHlsPlayback(audio, url, station, index) {
     // CORS 受限域名 → 代理加载
     if (_isCorsRestricted(url)) {
         try {
-            await _loadHlsViaProxy(url, audio);
+            await _loadHlsViaProxy(url, audio, index);
             return 'hls';
         } catch(e) {
             console.error('HLS 代理加载失败:', e);
@@ -221,6 +229,83 @@ async function initHlsPlayback(audio, url, station, index) {
     let _hlsRetryCount = 0;
     const _maxHlsRetries = 8;
 
+    // ===== HLS 出口容灾（2026-09-25 首版仅白名单台 → 2026-09-26 扩展到全部直连 HLS 台）=====
+    // 背景：hls.js 遇到致命网络错误只会在【同一个】出口上退避重试（manifest 30s ×4 次 ≈ 2 分钟）
+    // 才放弃，直连一旦被墙/超时，用户看到的就是长时间无声。这里补一层出口降级：
+    // 起播 8s 还没拿到 manifest、或收到致命网络错误 → 立刻按出口链
+    // （直连 0 → 主代理 1 → 明文 http 3 → CF Worker 2，见 proxy-config.js BR_FAILOVER.next()）
+    // 换出口重新 loadSource。全部直连 HLS 台共用这一条链，白名单/普通台不再区分。
+    // 2026-09-26 扩展依据（reports/backup_playback_scan_812_20260925.md）：
+    //   26 台「单出口」HLS 台（非白名单）直连失败即整台不可播，其中 Deep House Radio
+    //   （明文 http 实测可用）、ROCK FM（主代理实测可用）本可播放却被判死。
+    // 注意：MSE 播放时 audio.src 是 blob URL，player-core 的 BR_FAILOVER.trySwitch 无法
+    // 工作，因此只能取「下一个出口 URL」后自行 loadSource。
+    const _fhHost = (function() {
+        try { return new URL(url, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
+    })();
+    const _FH_SWITCH_MAX = 3;
+    const _FH_WATCHDOG_MS = 8000;
+    let _fhCurExit = url;      // 当前使用的出口 URL
+    let _fhSwitches = 0;       // 已切换出口次数
+    let _fhReady = false;      // 当前出口已拿到 manifest（起播成功）
+    let _fhWatchdog = null;
+
+    function _fhClearWatchdog() {
+        if (_fhWatchdog) { clearTimeout(_fhWatchdog); _fhWatchdog = null; }
+    }
+
+    function _fhSwitchExit(reason) {
+        if (_fhReady) return false;
+        if (_fhSwitches >= _FH_SWITCH_MAX) return false;
+        if (audio._hls !== hls) return false;        // 已被新的播放替换
+        let nextUrl = null;
+        try {
+            if (typeof window.brNextExitUrlForHls === 'function') {
+                nextUrl = window.brNextExitUrlForHls(url, _fhCurExit);
+            }
+        } catch (e) {}
+        if (!nextUrl) return false;
+        // 直连出口失败 → 记入直连失败表（7 天），FOREIGN_HLS 台下次直接走主代理兜底，不再白等
+        if (_fhHost && _fhCurExit.indexOf('/proxy/audio?url=') < 0
+            && typeof window.brMarkDirectFailed === 'function') {
+            try { window.brMarkDirectFailed(_fhHost); } catch (e) {}
+        }
+        _fhSwitches++;
+        _fhCurExit = nextUrl;
+        _hlsRetryCount = 0;
+        console.warn('[HLS] 出口容灾(' + reason + ') → 切换出口 ' + _fhSwitches + '/' + _FH_SWITCH_MAX
+            + ': ' + nextUrl.substring(0, 110));
+        try {
+            hls.stopLoad();
+            hls.loadSource(nextUrl);
+        } catch (e) {
+            console.error('[HLS] 切换出口失败:', e);
+            return false;
+        }
+        _fhArmWatchdog();
+        return true;
+    }
+
+    function _fhArmWatchdog() {
+        _fhClearWatchdog();
+        _fhWatchdog = setTimeout(function() {
+            _fhWatchdog = null;
+            if (_fhReady || audio._hls !== hls) return;
+            _fhSwitchExit('起播 ' + (_FH_WATCHDOG_MS / 1000) + 's 无数据');
+        }, _FH_WATCHDOG_MS);
+    }
+
+    // manifest 就绪 = 当前出口可用 → 停看门狗、清除该 host 的直连失败记录
+    hls.on(Hls.Events.MANIFEST_PARSED, function() {
+        _fhReady = true;
+        _fhClearWatchdog();
+        if (_fhHost && _fhCurExit.indexOf('/proxy/audio?url=') < 0
+            && typeof window.brClearDirectFailed === 'function') {
+            try { window.brClearDirectFailed(_fhHost); } catch (e) {}
+        }
+    });
+    _fhArmWatchdog();
+
     hls.on(Hls.Events.ERROR, function(event, data) {
         if (!data.fatal) {
             console.warn('[HLS] 非致命:', data.type, data.details);
@@ -238,21 +323,26 @@ async function initHlsPlayback(audio, url, station, index) {
                 if (window.markStationInvalidIcon) window.markStationInvalidIcon(index);
             }
         } else if (data.type === 'networkError') {
+            // 起播阶段：先换出口（直连 → 主代理 → 明文 → CF Worker），换不动才回到原重试逻辑
+            if (_fhSwitchExit('致命网络错误 ' + data.details)) return;
             _hlsRetryCount++;
             if (_hlsRetryCount <= _maxHlsRetries) {
                 const delay = Math.min(2000 * Math.pow(1.6, _hlsRetryCount - 1), 30000);
+                const scheduledExit = _fhCurExit;   // 本次重试针对的出口
                 console.warn('[HLS] 网络错误，' + (delay / 1000) + 's 后重试 (第' + _hlsRetryCount + '次)...');
                 setTimeout(async function() {
                     if (audio._hls !== hls) return;
+                    // 等待期间已发生出口切换 → 这次重试针对的旧出口已废弃，放弃以免回退到坏出口
+                    if (scheduledExit !== _fhCurExit) return;
                     try {
                         const freshUrl = await _getFreshStationUrl(station);
-                        if (freshUrl && freshUrl !== url) {
+                        if (freshUrl && freshUrl !== _fhCurExit) {
                             console.warn('[HLS] 获取到新 URL，使用新地址重试...');
                             hls.loadSource(freshUrl);
                             return;
                         }
                     } catch (e) {}
-                    hls.loadSource(url);
+                    hls.loadSource(_fhCurExit);
                 }, delay);
             } else {
                 console.error('[HLS] 网络错误重试次数耗尽');

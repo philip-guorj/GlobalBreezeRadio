@@ -13,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.app.DownloadManager;
 import android.net.Uri;
+import java.net.URLEncoder;
 import android.os.Build;
 import android.os.Environment;
 import android.app.DownloadManager.Request;
@@ -93,7 +94,7 @@ public class RadioService extends Service {
     public static final String EXTRA_APP_NAME    = "extra_app_name";
     public static final String EXTRA_STATION_ICON = "extra_station_icon";
     public static final String EXTRA_ORIGINAL_URL = "extra_original_url";
-    public static final String EXTRA_RENDER_URL   = "extra_render_url";
+    public static final String EXTRA_FALLBACK_PROXY_URL = "extra_fallback_proxy_url";
     public static final String EXTRA_STATION_ID   = "extra_station_id";
     public static final String EXTRA_STATION_DELAY = "extra_station_delay";
     public static final String EXTRA_AUTH_TOKEN   = "extra_auth_token";
@@ -181,14 +182,40 @@ public class RadioService extends Service {
     }
 
     // ====== 多 URL 容灾链 ======
+    // 降级链（FOREIGN_HLS_HOSTS 白名单台，2026-09-25 三出口实测后调整为直连优先）：
+    //   直连（index=0，主 URL）→ CF Worker（index=1）→ 主代理（index=2）
+    // 降级链（其他台）：主 URL（index=0）→ 原始直连（index=1，仅国内可直连域）
     private String fallbackOriginalUrl = null;   // 原始电台直连 URL
-    private String fallbackRenderUrl = null;     // Render 代理 URL
-    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=直连, 2=Render）
+    private String fallbackCfWorkerUrl = null;   // FOREIGN_HLS_HOSTS 专用：CF Worker 容灾 URL（直连失败后首选降级）
+    private String fallbackProxyUrl = null;      // FOREIGN_HLS_HOSTS 专用：主代理容灾 URL（CF Worker 失败后兜底）
+    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=主备出口, 2=次备出口）
+
+    // CF Worker 代理地址（FOREIGN_HLS_HOSTS 白名单台的备用出口：独立故障域，主站不可用时仍可用）
+    private static final String CF_WORKER_PROXY_URL = "https://radio-proxy-cf.philip-guorj.workers.dev/proxy/audio?url=";
+    // 国外 HLS 源站白名单（2026-09-25 腾讯云出网三出口实测：直连 TTFB 全部最快或接近最快，
+    // 故直连优先；CF Worker 无一项最快但独立于主站，作第一备用；主代理最后兜底）
+    private static final String[] FOREIGN_HLS_HOSTS = {
+        "radiofrance.fr",
+        "as-hls-ww-live.akamaized.net",
+        "voa-ingest.akamaized.net",
+        "stream.pbs.org",
+        "euronews.com",
+        "liveaudio.net",
+        "streamtheworld.com",
+        "cloudfront.net",
+        "master.nhkworld.jp",
+        "euroradio.com",
+        "sky.fm",
+    };
 
     // ====== Native stall 看门狗（缓冲假死自动降级，不必等 ExoPlayer 读超时 30-45s） ======
     // 假死流（代理/源站"连接在但无数据"）会让 ExoPlayer 无限 BUFFERING 而无错误回调；
     // 看门狗在缓冲停滞超过阈值后主动推进容灾链，把"无声假死"收敛到秒级自动恢复。
     private static final long STALL_WATCHDOG_STARTUP_MS = 20_000;  // 起播缓冲（含代理 8s 降级窗口）
+    // FOREIGN_HLS_HOSTS 白名单台走直连优先：直连被墙/超时时表现为 TCP 挂起（无错误回调），
+    // 等 20s 太久，故收敛到 8s 即降级 CF Worker
+    // （与 Web 端 station-hls.js 的 8s HLS 出口看门狗保持一致）
+    private static final long STALL_WATCHDOG_STARTUP_FOREIGN_MS = 8_000;
     private static final long STALL_WATCHDOG_RESUME_MS = 12_000;   // 播放中二次缓冲（高于各档重缓冲 5-10s）
     private Handler stallWatchdogHandler;
     private Runnable stallWatchdogRunnable;
@@ -209,12 +236,9 @@ public class RadioService extends Service {
         return t;
     });
 
-    // 【修复 code782】通知栏图标获取出口：① 手机直连 → ② 腾讯云代理 → ③ Render 美国出口。
-    // 出口矩阵实测：大量海外 favicon 主机对国内设备与腾讯云出口不可达或被拒
-    // （wixstatic 连接重置、countryradio.cz 504、wordpress/wikimedia 403），
-    // 而 Render 美国出口对这些源全部 200 可出图 → 作为最终兜底。
+    // 通知栏图标获取出口：① 手机直连 → ② 腾讯云代理。
+    // （历史上曾有第三级 Render 美国出口兜底，该服务已下架，出口链收敛为两级。）
     private static final String ICON_CLOUD_PROXY_BASE = "https://breezeradio.com.cn/proxy/audio?url=";
-    private static final String ICON_RENDER_PROXY_BASE = "https://radio-proxy-oozf.onrender.com/proxy/audio?url=";
     private static final String ICON_PROXY_MARKER = "/proxy/audio?url=";
     // favicon 源站普遍按 UA 做防盗链，客户端默认 UA 会被 403
     private static final String ICON_BROWSER_UA =
@@ -423,20 +447,6 @@ public class RadioService extends Service {
                 } catch (Exception e) {
                     logToFile("❌ 代理服务器不可达: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 }
-
-                try {
-                    logToFile("🔄 检测 Render 代理服务器连通性...");
-                    java.net.URL url2 = new java.net.URL("https://radio-proxy-oozf.onrender.com/proxy/ping");
-                    java.net.HttpURLConnection conn2 = (java.net.HttpURLConnection) url2.openConnection();
-                    conn2.setConnectTimeout(10000);
-                    conn2.setReadTimeout(5000);
-                    conn2.setRequestMethod("GET");
-                    int code2 = conn2.getResponseCode();
-                    logToFile("📡 Render代理响应码: " + code2);
-                    conn2.disconnect();
-                } catch (Exception e) {
-                    logToFile("❌ Render代理不可达: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-                }
             }
         }, "proxy-check").start();
     }
@@ -469,12 +479,26 @@ public class RadioService extends Service {
                 int delayMs = intent.getIntExtra(EXTRA_STATION_DELAY, -1);
                 // 容灾 URL
                 fallbackOriginalUrl = intent.getStringExtra(EXTRA_ORIGINAL_URL);
-                fallbackRenderUrl = intent.getStringExtra(EXTRA_RENDER_URL);
                 if (fallbackOriginalUrl != null) {
                     Log.d(TAG, "📦 原始直连URL: " + fallbackOriginalUrl);
                 }
-                if (fallbackRenderUrl != null) {
-                    Log.d(TAG, "📦 Render容灾URL: " + fallbackRenderUrl);
+                // FOREIGN_HLS_HOSTS 自足式判定：命中白名单时自动构建两级备用出口
+                // （主 URL 已是直连，故降级链 直连 → CF Worker → 主代理）
+                if (fallbackOriginalUrl != null && isForeignHlsHost(fallbackOriginalUrl)) {
+                    try {
+                        String encoded = URLEncoder.encode(fallbackOriginalUrl, "UTF-8");
+                        fallbackCfWorkerUrl = CF_WORKER_PROXY_URL + encoded;
+                        fallbackProxyUrl = "https://breezeradio.com.cn/proxy/audio?url=" + encoded;
+                        Log.d(TAG, "📦 FOREIGN_HLS 自动构建容灾链: CF Worker → 主代理"
+                                + " | cf=" + fallbackCfWorkerUrl.substring(0, Math.min(fallbackCfWorkerUrl.length(), 100)));
+                    } catch (Exception e) {
+                        Log.e(TAG, "自动构建容灾URL失败: " + e.getMessage());
+                        fallbackCfWorkerUrl = null;
+                        fallbackProxyUrl = null;
+                    }
+                } else {
+                    fallbackCfWorkerUrl = null;
+                    fallbackProxyUrl = null;
                 }
                 // 保存收听会话（JS 侧负责切台上报，Native 只在 stop() 时兜底上报）
                 if (stationId != null) {
@@ -748,8 +772,11 @@ public class RadioService extends Service {
         Log.d(TAG, "📊 缓冲档位判定: delay=" + delayMs + "ms -> level=" + newLevel);
         logToFile("📊 缓冲档位判定: delay=" + delayMs + "ms -> level=" + newLevel);
 
-        // 每次新播放（无论切台还是首次）都重置容灾链
+        // 每次新播放（无论切台还是首次）都重置容灾链索引
         // 避免前一次播放失败后 fallbackUrlIndex 卡在 1/2 导致后续播放跳过主 URL
+        // 注意：备用出口 URL（fallbackCfWorkerUrl / fallbackProxyUrl）由 ACTION_PLAY 分支随
+        // EXTRA_ORIGINAL_URL 一并设置，切勿在此清空——play() 在 onStartCommand 里晚于该赋值执行，
+        // 清空会把刚构建好的容灾链抹掉，导致白名单台只剩单出口、降级完全失效（code811 的缺陷）。
         fallbackUrlIndex = 0;
         Log.d(TAG, "🔄 重置容灾链至索引 0");
 
@@ -823,8 +850,8 @@ public class RadioService extends Service {
         resetStallWatchdog();
 
         String urlDisplay = (finalUrl != null ? finalUrl.substring(0, Math.min(finalUrl.length(), 150)) : "null");
-        Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/2] URL=" + urlDisplay + " 档位=" + bufferLevel);
-        logToFile("🎯 startPlayback [" + fallbackUrlIndex + "/2]: " + urlDisplay + " 档位=" + bufferLevel);
+        Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/3] URL=" + urlDisplay + " 档位=" + bufferLevel);
+        logToFile("🎯 startPlayback [" + fallbackUrlIndex + "/3]: " + urlDisplay + " 档位=" + bufferLevel);
 
         // 释放旧播放器（容灾降级时 player 可能未释放）
         if (player != null) {
@@ -1086,7 +1113,9 @@ public class RadioService extends Service {
     // ====== 多 URL 容灾降级 ======
     /**
      * 获取下一个可用的容灾 URL
-     * 降级链：主URL（index=0）→ 原始直连（index=1）→ Render 代理（index=2）
+     * 降级链（FOREIGN_HLS_HOSTS 白名单台，2026-09-25 改为直连优先）：
+     *   直连（index=0，主 URL）→ CF Worker（index=1，独立故障域）→ 主代理（index=2，兜底）
+     * 降级链（其他台）：主URL（index=0）→ 原始直连（index=1，仅国内可直连域）
      * @return 下一个 URL，若无可用容灾则返回 null
      */
     @Nullable
@@ -1095,15 +1124,28 @@ public class RadioService extends Service {
         Log.d(TAG, "🔍 尝试容灾降级，当前索引: " + fallbackUrlIndex);
 
         if (fallbackUrlIndex == 1) {
-            // 源站直连仅对国内可直连域有效；国外台 native 直连基本不可达
-            // （被墙/连接超时），跳过直连级直接进 Render，避免白等一轮失败。
-            if (fallbackOriginalUrl != null && isDomesticStreamUrl(fallbackOriginalUrl)) {
-                return fallbackOriginalUrl;
+            // FOREIGN_HLS_HOSTS 专用：直连失败 → 降级到 CF Worker（独立于主站的故障域）
+            if (fallbackCfWorkerUrl != null) {
+                Log.d(TAG, "🔄 降级到 CF Worker 容灾: " + fallbackCfWorkerUrl.substring(0, Math.min(fallbackCfWorkerUrl.length(), 120)));
+                return fallbackCfWorkerUrl;
             }
-            fallbackUrlIndex = 2;
+            // 源站直连仅对国内可直连域有效；国外台 native 直连基本不可达（被墙/连接超时），
+            // 此时不再有备用出口可降级，直接收敛为"无更多容灾"，避免白等一轮失败。
+            if (fallbackOriginalUrl != null && isDomesticStreamUrl(fallbackOriginalUrl)) {
+                // 与 WebView 端 getAudioUrl Mixed Content 防护对称：直连原 URL 是明文 http 时升级 https
+                String domesticDirect = fallbackOriginalUrl.startsWith("http://")
+                        ? fallbackOriginalUrl.replace("http://", "https://")
+                        : fallbackOriginalUrl;
+                Log.d(TAG, "🔄 降级到源站直连(http→https): " + domesticDirect);
+                return domesticDirect;
+            }
         }
-        if (fallbackUrlIndex == 2 && fallbackRenderUrl != null) {
-            return fallbackRenderUrl;
+        if (fallbackUrlIndex == 2) {
+            // CF Worker 也失败 → 降级到主代理（腾讯云）兜底
+            if (fallbackCfWorkerUrl != null && fallbackProxyUrl != null) {
+                Log.d(TAG, "🔄 降级到主代理容灾: " + fallbackProxyUrl.substring(0, Math.min(fallbackProxyUrl.length(), 120)));
+                return fallbackProxyUrl;
+            }
         }
         // 无更多容灾
         fallbackUrlIndex = 0; // 重置供下次播放使用
@@ -1135,7 +1177,8 @@ public class RadioService extends Service {
         if (stallWatchdogHandler == null) {
             stallWatchdogHandler = new Handler(Looper.getMainLooper());
         }
-        final long timeout = playbackEverReady ? STALL_WATCHDOG_RESUME_MS : STALL_WATCHDOG_STARTUP_MS;
+        final long timeout = playbackEverReady ? STALL_WATCHDOG_RESUME_MS
+                : (fallbackCfWorkerUrl != null ? STALL_WATCHDOG_STARTUP_FOREIGN_MS : STALL_WATCHDOG_STARTUP_MS);
         final int gen = playbackGeneration;
         stallWatchdogRunnable = new Runnable() {
             @Override
@@ -1191,7 +1234,7 @@ public class RadioService extends Service {
         notifyJsPlaybackFailed();
     }
 
-    /** 通知 JS 全链路播放失败（JS 侧做最后一次 Render 出口自动重试 / UI 反馈）。 */
+    /** 通知 JS 全链路播放失败（JS 侧做最后一次出口切换尝试 / UI 反馈）。 */
     private void notifyJsPlaybackFailed() {
         final String js = "javascript:(function(){try{var f=window._onNativePlaybackFailed;" +
                 "if(typeof f==='function'){f();}}catch(e){}})();";
@@ -1201,6 +1244,23 @@ public class RadioService extends Service {
                 try { wv.evaluateJavascript(js, null); } catch (Exception ignored) {}
             }
         });
+    }
+
+    /** 国外 HLS 源站白名单判定（与 AudioInterface.FOREIGN_HLS_HOSTS 同步）：
+     *  命中此名单的台首选 CF Worker（CF 全球边缘方差最小），容灾链 [CF Worker → 主代理 → 直连]。 */
+    private boolean isForeignHlsHost(String url) {
+        if (url == null) return false;
+        // 从完整 URL 提取 hostname（与 AudioInterface 相同逻辑，保持一致）
+        String host = url.toLowerCase();
+        int schemeEnd = host.indexOf("://");
+        if (schemeEnd < 0) return false;
+        host = host.substring(schemeEnd + 3);
+        int slash = host.indexOf('/');
+        if (slash >= 0) host = host.substring(0, slash);
+        for (String h : FOREIGN_HLS_HOSTS) {
+            if (host.equals(h) || host.endsWith("." + h)) return true;
+        }
+        return false;
     }
 
     /** 国内可直连域名判定（与 AudioInterface.needProxy 白名单同步）：
@@ -1217,6 +1277,7 @@ public class RadioService extends Service {
                 || url.contains("goldfm.cn")
                 || url.contains("cnr.cn")
                 || url.contains("ximalaya.com")
+                || url.contains("qingting.fm")
                 || url.contains("myalicdn.com");
     }
 
@@ -1926,13 +1987,6 @@ public class RadioService extends Service {
                             Log.d(TAG, "🔁 直连失败，改用腾讯云代理重试图标: " + urlString);
                             bmp = loadIconSync(proxyUrlFor(urlString));
                         }
-                        if (bmp == null && gen == iconGeneration
-                                && !urlString.contains("radio-proxy-oozf.onrender.com")) {
-                            // 腾讯云出口对部分海外源站被按 IP 拒绝(403)或超时(504)，
-                            // Render 美国出口实测对这些源全部可取 → 最终兜底
-                            Log.d(TAG, "🔁 换 Render 美国出口重试图标: " + urlString);
-                            bmp = loadIconSync(renderProxyUrlFor(originalIconUrl(urlString)));
-                        }
                         final Bitmap result = bmp;
                         if (result == null) return;
                         new Handler(Looper.getMainLooper()).post(new Runnable() {
@@ -1962,26 +2016,6 @@ public class RadioService extends Service {
         if (iconUrl == null || iconUrl.isEmpty()) return iconUrl;
         if (iconUrl.contains("/proxy/audio")) return iconUrl;
         return ICON_CLOUD_PROXY_BASE + android.net.Uri.encode(iconUrl);
-    }
-
-    /** 把图标 URL 包成 Render 美国出口地址（腾讯云出口被源站拒绝时的最终兜底）。 */
-    private String renderProxyUrlFor(String iconUrl) {
-        if (iconUrl == null || iconUrl.isEmpty()) return iconUrl;
-        if (iconUrl.contains("/proxy/audio")) return iconUrl;
-        return ICON_RENDER_PROXY_BASE + android.net.Uri.encode(iconUrl);
-    }
-
-    /** 取出被代理包裹的原始 URL（未包裹则原样返回），用于跨出口重试时还原目标地址。 */
-    private String originalIconUrl(String iconUrl) {
-        if (iconUrl == null) return null;
-        int i = iconUrl.indexOf(ICON_PROXY_MARKER);
-        if (i < 0) return iconUrl;
-        String tail = iconUrl.substring(i + ICON_PROXY_MARKER.length());
-        try {
-            return android.net.Uri.decode(tail);
-        } catch (Exception e) {
-            return iconUrl;
-        }
     }
 
     /** 应用电台图标位图：同步刷新通知栏大图与锁屏 MediaSession 封面。 */

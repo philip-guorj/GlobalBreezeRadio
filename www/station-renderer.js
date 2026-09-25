@@ -137,8 +137,8 @@ window._prefetchSvgIcon = function(favicon) {
     // 使用 /proxy/audio 代理获取（带 CORS），然后 canvas 转 base64
     var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
         || 'https://breezeradio.com.cn/proxy/audio?url=';
-    var altBase = (window.RadioConfig && window.RadioConfig.renderProxyUrl)
-        || 'https://radio-proxy-oozf.onrender.com/proxy/audio?url=';
+    // 备用出口：Render 已于 2026-09 挂起，已替换为 Cloudflare Worker（CF Worker 美国出口）；
+    // favicon 场景无需容灾，单点尝试即可
     return new Promise(function(resolve) {
         var img = new Image();
         img.crossOrigin = 'Anonymous';
@@ -155,14 +155,7 @@ window._prefetchSvgIcon = function(favicon) {
                 _refreshSvgIconCards(favicon, dataUrl);
             } catch(e) { resolve(''); }
         };
-        img.onerror = function() {
-            // 主出口失败 → 换 Render 美国出口重试一次
-            if (altBase && altBase !== proxyBase) {
-                img.src = altBase + encodeURIComponent(favicon);
-                return;
-            }
-            resolve('');
-        };
+        img.onerror = function() { resolve(''); };
         img.src = proxyBase + encodeURIComponent(favicon);
     });
 };

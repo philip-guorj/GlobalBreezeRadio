@@ -46,9 +46,9 @@ function getRealAudioUrl(station) {
     const router = window.StreamRouter.createRouter();
     const { url } = router.resolve(station);
     if (!url) return '';
-    // APK 中格式：exoplayer://[direct://|tencent://|render://]http://...
+    // APK 中格式：exoplayer://[direct://|tencent://]http://...
     // Web 中格式：http://... 或 https://...
-    return url.replace(/^exoplayer:\/\/(?:direct:\/\/|tencent:\/\/|render:\/\/)?/, '');
+    return url.replace(/^exoplayer:\/\/(?:direct:\/\/|tencent:\/\/)?/, '');
 }
 
 // ============ IndexedDB 操作 ============

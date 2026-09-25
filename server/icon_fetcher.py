@@ -7,9 +7,10 @@
      也能让 localStorage 里的历史缓存电台同样命中本地图标」的原因。
      哈希契约已实测：Python 与 Node 在 400 条真实 URL 上 400/400 一致，
      21,147 条 URL 零碰撞。
-  2. 三出口链 direct → tencent → render。依据：实测服务器直连成功率约 93%，
-     且存在「源站直连 403、换 Render 出口却 200」的实例（qmusic.be），
+  2. 双出口链 direct → tencent。依据：实测服务器直连成功率约 93%，
+     且存在「源站直连 403、换腾讯云出口却 200」的实例（qmusic.be），
      所以 4xx 不等于源已失效，必须换出口再判。
+     （原第三出口 Render 美国 已于 2026-09 被官方挂起，URL 全栈摘除）
   3. 统一转 PNG 128×128：源里 .ico(3622)/.webp(1293) 在 Android WebView 的
      <img> 兼容性不稳，转码顺带解决；128px 足够 3x 屏显示，文件更小。
   4. SVG 直接跳过：Pillow 无法栅格化，且实测仅 369 个 URL（1%，479 台），
@@ -47,9 +48,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# 与 www/proxy-config.js 保持一致（cloudProxyUrl / CONFIG.renderProxyUrl）
+# 与 www/proxy-config.js 保持一致（CONFIG.cloudProxyUrl）
 PROXY_TENCENT = "https://breezeradio.com.cn/proxy/audio?url="
-PROXY_RENDER = "https://radio-proxy-oozf.onrender.com/proxy/audio?url="
 
 # 与 _new_nginx.conf 中站点根一致
 ICON_ROOT = "/var/www/breezeradio/icons"
@@ -91,7 +91,7 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 
 # 出口顺序：(名称, URL 前缀)；None 表示源站直连
-EXITS = (("direct", None), ("tencent", PROXY_TENCENT), ("render", PROXY_RENDER))
+EXITS = (("direct", None), ("tencent", PROXY_TENCENT))
 
 
 # ---------------------------------------------------------------- 命名契约
@@ -404,10 +404,11 @@ def fetch_icon(url: str, timeout: float = 8.0, proxy_timeout: float = 10.0):
             notimg = True
             notimg_err = err
         # 终态证据必须【跨全部出口累积】，不能用最后一个出口的状态覆盖。
-        # render 代理把上游任何非 2xx 一律转成 502（实测上游 404→502、403→502），
-        # 只看末次 status 的话，direct/tencent 拿到的 404 会被这个 502 顶掉，
-        # 本该判 miss(终态) 的记录就退化成 error(可重试)——上一轮 2633 条
-        # 「HTTP 502」白跑重试正是这么来的。
+        # 教训来源：原 Render 出口把上游任何非 2xx 一律转成 502（实测上游
+        # 404→502、403→502），只看末次 status 会让 direct/tencent 拿到的 404
+        # 被这个 502 顶掉，本该判 miss(终态) 的记录就退化成 error(可重试)
+        # ——上一轮 2633 条「HTTP 502」白跑重试正是这么来的。该出口 2026-09
+        # 已摘除，但累积逻辑保留，避免今后新增出口重蹈覆辙。
         if status in FINAL_4XX:
             seen_final_4xx, final_4xx_code = True, status
 
@@ -448,8 +449,8 @@ def fetch_icon(url: str, timeout: float = 8.0, proxy_timeout: float = 10.0):
         state, decisive = "error", (first_err or last_err)
 
     # http_status / error 要记「有诊断价值」的那一个，而不是无条件用末次结果：
-    # render 出口的 502 是代理噪声，用它会把源站真实的 404/403 盖掉，
-    # 台账上看着像源站挂了，实际是源站明确拒绝——上一轮 2633 条就是这么被误读的。
+    # 代理出口的 502 是噪声（原 Render 出口把上游非 2xx 一律转 502），用它会把
+    # 源站真实的 404/403 盖掉，台账上看着像源站挂了，实际是源站明确拒绝。
     if state == "miss":
         http_status = final_4xx_code
     elif state == "error" and first_status:
