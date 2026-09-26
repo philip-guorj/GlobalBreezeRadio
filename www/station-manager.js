@@ -2199,8 +2199,8 @@ window.sppMiniToggleFav = function() {
     // ===== 已知失效源站地址修正表 =====
     // 依据：2026-09-14 备用电台播放实测。以下源站地址已失效（上游 404/403/502），
     // 替换地址取自 Radio Browser 权威库，且逐个经「直连 + 代理」双通道实测通过。
-    // 兜底原因：内置备用电台清单由服务端按月从数据库生成，在数据库更新前先在此修正，
-    // 客户端热更即可生效，不必等待后台重新生成清单。
+    // 2026-09-26 起：上述 4 台已在数据库 + builtin_stations.json 中正式换源，本表保留作为
+    // 老客户端（缓存了旧清单的 PWA / 未升级 APK）的兜底，避免钉住节点号的地址再次失效。
     var URL_FIXES = {
         // RTL2（法国）: 上游 404，改用 icecast 直连域名
         'http://streamer-02.rtl.fr/rtl2-1-44-128': 'https://icecast.rtl2.fr/rtl2-1-44-128',
@@ -2210,8 +2210,8 @@ window.sppMiniToggleFav = function() {
         'http://27903.live.streamtheworld.com/100PNL_MP3_SC': 'https://playerservices.streamtheworld.com/api/livestream-redirect/100PNL_MP3_SC.mp3',
         // talkSPORT: 明文 http 端口已不可用，https 正常
         'http://radio.talksport.com/stream': 'https://radio.talksport.com/stream',
-        // Amor CDMX: streamtheworld 节点号失效，换用当前有效节点
-        'https://27143.live.streamtheworld.com:443/XHSHFMAAC.aac': 'https://18543.live.streamtheworld.com:443/XHSHFMAAC.aac'
+        // Amor CDMX: 钉住节点号的地址已失效，改用官方重定向（自动指向当前可用节点）
+        'https://27143.live.streamtheworld.com:443/XHSHFMAAC.aac': 'https://playerservices.streamtheworld.com/api/livestream-redirect/XHSHFMAAC.aac'
     };
 
     function applyUrlFix(url) {
@@ -2243,7 +2243,8 @@ window.sppMiniToggleFav = function() {
         if (isNative) {
             // 四通道路由前缀：根据 station.proxy 字段和 URL 特征决定
             // 注意：proxy 可能为 "auto"（字符串），需要兜底到 "tencent"
-            let proxy = (station.proxy === 'direct' || station.proxy === 'tencent') ? station.proxy : 'tencent';
+            const _proxyExplicit = (station.proxy === 'direct' || station.proxy === 'tencent');
+            let proxy = _proxyExplicit ? station.proxy : 'tencent';
 
             // HLS 判定（v5.31.13/code761）：ExoPlayer 只按 URL 后缀识别媒体类型。
             // 只认「URL 含 .m3u8」与「stream_type=hls」；不用 hls 字段（库里有 58 个
@@ -2260,6 +2261,22 @@ window.sppMiniToggleFav = function() {
             // HLS m3u8 流：不再强制直连——新 APK 由原生显式声明 HLS，代理/直连都能正确识别；
             // 走 direct:// 让 AudioInterface.buildUrl() 按 needProxy 白名单统一决定是否代理
             if (_isHls) {
+                proxy = 'direct';
+            }
+            // 【修复 v5.37.7/code819】非 HLS 的国内可直连源，不能默认走主代理。
+            //   上面的默认值 'tencent' 会生成 exoplayer://tencent://，而 AudioInterface.buildUrl()
+            //   的 tencent:// 分支根本不调用 needProxy()，会绕开 Java 侧 qtfm.cn 等直连白名单，
+            //   把本可直连的源强推给主代理。2026-09-26 实测该链路对 lhttp.qtfm.cn 头延迟
+            //   4.7~6.5s、仅转发约 64KB 即断流，而 tencent:// 入口又没有任何兜底 → APP 静默无声；
+            //   同一地址网页端命中白名单走直连（0.39s、持续稳定）故正常。
+            //   此处让「https + 国内白名单」的非 HLS 源走 direct://，最终仍由 needProxy() 二次裁决，
+            //   与网页端策略对齐；直连失败时由 RadioService 降级主代理（该入口才有兜底链）。
+            //   仅限 https：http 国内源（如 goldfm.cn:8000）保持原样，避免引入 http→https 升级风险。
+            //   白名单单一真源：stream-router.js 的 DOMESTIC_DIRECT_HOSTS（window.isDomesticDirectUrl），
+            //   该真源必须与 AudioInterface.DOMESTIC_DIRECT_HOSTS 逐项一致（2026-09-27 收敛，
+            //   此前本文件内联了一份正则，是「改一处漏一处」的事故来源）。
+            if (!_proxyExplicit && !_isHls && url.indexOf('https://') === 0
+                && typeof window.isDomesticDirectUrl === 'function' && window.isDomesticDirectUrl(url)) {
                 proxy = 'direct';
             }
             
@@ -2317,17 +2334,46 @@ window.sppMiniToggleFav = function() {
         //       m3u8（上方 2308 行已处理）不受影响，仍走 HLS 直连/升级。
         var _isHttpAudio = url.indexOf('http://') === 0 && !URL_FIXES[url];
         if (_isHttpAudio) {
-            var _isCnWhitelist = /neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国|myalicdn\.com/i.test(url);
+            // 白名单单一真源：stream-router.js 的 DOMESTIC_DIRECT_HOSTS（window.isDomesticDirectUrl）。
+            // 【2026-09-27 收敛】此处原为内联正则，且额外含 qingting.fm / china / 中国 三项：
+            //   ① qingting.fm 真源早已移除（蜻蜓不可直连，见 AudioInterface.DOMESTIC_DIRECT_HOSTS）；
+            //   ② china / 中国 会误伤国外台（如 securenetsystems.net/CHINAM、
+            //      hotmixradio.com/hotmix-china-en-mp3），与 Java 端判定相反。
+            //   故改为与 AudioInterface.DOMESTIC_DIRECT_HOSTS 逐项一致的唯一真源。
+            var _isCnWhitelist = typeof window.isDomesticDirectUrl === 'function'
+                && window.isDomesticDirectUrl(url);
             if (_isCnWhitelist && !_isServerOffline) {
                 console.log('[getAudioUrl] 国内白名单 http 音频 → 走主代理(Mixed Content 防护):', url.substring(0, 60));
+                return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+            }
+            // 【2026-09-27 补齐逻辑盲区】非白名单 http 音频：先查「直连失败学习表」。
+            //   本分支此前直接 return「升级 https 直连」，而学习表检查在下方 2360/2371 行，
+            //   因这里已 return 而【永不可达】→ 对「源站不支持 https 且直连被墙、只有主代理能通」
+            //   的 http 源，每次点播都要白等启动看门狗 6s 才由出口链切到主代理（e1 用
+            //   BR_FAILOVER.orig 的明文 http 原址拼代理，故最终仍可播，但每次白等）。
+            //   实测（2026-09-27，DB id=6799 ice7.securenetsystems.net/CHINAM，该台原被已删除
+            //   内联正则的 `china` 子串误判为白名单而走主代理）：
+            //     http 直连 → 超时；https 直连 → SSL 握手超时；
+            //     主代理转发 http 原址 → HTTP 200 / audio/aac（唯一可用路径）。
+            //   故：该 host 一旦被看门狗记入 br_direct_fail_hosts（7 天 TTL），就直接走主代理，
+            //   且必须【保留明文 http 原协议】（升级 https 会因源站不支持而再次失败）。
+            var _httpHost = '';
+            try { _httpHost = new URL(url, location.href).hostname.toLowerCase(); } catch (e) {}
+            if (!_isServerOffline && _httpHost
+                && typeof window.brShouldProxyDirect === 'function'
+                && window.brShouldProxyDirect(_httpHost)) {
+                console.log('[getAudioUrl] http 音频直连已判失败 → 走主代理(保留 http 原协议):', url.substring(0, 60));
                 return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
             }
             console.log('[getAudioUrl] http 音频 → 升级 https 直连(Mixed Content 防护):', url.substring(0, 60));
             return url.replace('http://', 'https://');
         }
-        // 国内电台直连（与 Native AudioInterface.needProxy 白名单同步）
-        // 覆盖常见国内电台域名，避免经 Cloudflare 代理增加延迟或触发源站限制
-        if (/neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国|myalicdn\.com/i.test(url)) {
+        // 国内电台直连（白名单单一真源：window.isDomesticDirectUrl，即 stream-router.js 的
+        // DOMESTIC_DIRECT_HOSTS，必须与 Native AudioInterface.DOMESTIC_DIRECT_HOSTS 逐项一致）。
+        // 覆盖常见国内电台域名，避免经 Cloudflare 代理增加延迟或触发源站限制。
+        // 【2026-09-27 收敛】此处原为内联正则（与上方 2337 处同为「改一处漏一处」的事故来源），
+        // 现统一走真源，消除两端策略相反的风险。
+        if (typeof window.isDomesticDirectUrl === 'function' && window.isDomesticDirectUrl(url)) {
             return url;
         }
         // 服务器离线 → 跳过代理，尝试直连（CORS 可能失败，但值得一试）

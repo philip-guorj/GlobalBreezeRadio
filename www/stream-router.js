@@ -82,7 +82,41 @@ const FOREIGN_HLS_HOSTS = [
   'master.nhkworld.jp',
   'euroradio.com',
   'sky.fm',
+  // BBC World Service 原生源站：语义上不是 HLS（是 MP3 流），但本白名单的作用就是
+  // 「该 host 国内直连最快，走直连优先链」，故一并纳入（与 Android 端
+  // AudioInterface/RadioService 的 FOREIGN_HLS_HOSTS 同步）。
+  'stream.live.vc.bbcmedia.co.uk',
 ];
+
+// ============================================================
+// 国内可直连域名白名单（2026-09-27 收敛为 JS 侧单一真源）
+// ⚠️ 必须与 Android 端 AudioInterface.DOMESTIC_DIRECT_HOSTS 逐项一致（条目相同即可，顺序无关）。
+//    历史教训：这份清单曾在 AudioInterface / RadioService / station-manager.js(两处) /
+//    proxy-config.js 里各写一份，改一处漏一处即造成「两端策略相反」——一端直连一端代理，
+//    症状是「同一电台网页端可播、APP 无声」，v5.37.2(814) → v5.37.4(816) → v5.37.7(819)
+//    连续三次同一根因，故收敛。
+//    判定用 url.indexOf(substring)（与 Java 端 url.contains 语义完全一致），不解析 hostname，
+//    避免两侧判定出现细微差异。
+//    ⚠️ 勿再加 qingting.fm：蜻蜓 FM 不可直连，原因见 AudioInterface.DOMESTIC_DIRECT_HOSTS 注释。
+// ============================================================
+const DOMESTIC_DIRECT_HOSTS = [
+  'neusoft.com',
+  'radio.cn',
+  'cri.cn',
+  'rthk.hk',
+  'ifeng.com',
+  'breezeradio.com.cn',
+  'qtfm.cn',
+  'goldfm.cn',
+  'cnr.cn',
+  'ximalaya.com',
+  'myalicdn.com',
+];
+
+function isDomesticDirectUrl(url) {
+  if (!url) return false;
+  return DOMESTIC_DIRECT_HOSTS.some(h => url.indexOf(h) >= 0);
+}
 
 function isDeadHlsHost(url) {
   try {
@@ -106,6 +140,8 @@ function isForeignHlsHost(url) {
 // 不得重复声明 DEAD_HLS_HOSTS（两个全局脚本重复声明会让后者整份文件不执行）
 window.isDeadHlsHost = isDeadHlsHost;
 window.isForeignHlsHost = isForeignHlsHost;
+window.isDomesticDirectUrl = isDomesticDirectUrl;
+window.BR_DOMESTIC_DIRECT_HOSTS = DOMESTIC_DIRECT_HOSTS;
 
 const HlsHandler = {
   name: 'hls',

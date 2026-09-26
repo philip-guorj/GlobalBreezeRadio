@@ -182,39 +182,46 @@ public class RadioService extends Service {
     }
 
     // ====== 多 URL 容灾链 ======
-    // 降级链（FOREIGN_HLS_HOSTS 白名单台，2026-09-25 三出口实测后调整为直连优先）：
-    //   直连（index=0，主 URL）→ CF Worker（index=1）→ 主代理（index=2）
-    // 降级链（其他台）：主 URL（index=0）→ 原始直连（index=1，仅国内可直连域）
+    // 降级链（直连优先入口，2026-09-26 放宽构建条件后）：
+    //   直连（index=0，主 URL）→ 主代理（index=1，可达兜底）
+    // 降级链（代理优先入口）：主 URL 代理（index=0）→ 源站直连（index=1，仅国内可直连域）
+    //
+    // 【2026-09-26 两项调整】
+    // ① 兜底构建条件放宽：原来只有 FOREIGN_HLS_HOSTS 命中（国外 HLS）才建代理备用出口，
+    //    国内台/显式直连台一旦直连失败就是「静默死」（无任何出口可降级）。现改为
+    //    「主 URL 是直连即构建主代理兜底」，覆盖全部直连入口。
+    // ② CF Worker 从 App 容灾链中摘除：大陆 SNI 阻断，100% 不可达
+    //    （见 reports/backup_playback_scan_812_20260925.md），继续占 index=1 只会让每次
+    //    降级白等一轮超时。Web 端仍把 CF Worker 留在链尾（出口链 0 → 1 → 3 → 2）。
     private String fallbackOriginalUrl = null;   // 原始电台直连 URL
-    private String fallbackCfWorkerUrl = null;   // FOREIGN_HLS_HOSTS 专用：CF Worker 容灾 URL（直连失败后首选降级）
-    private String fallbackProxyUrl = null;      // FOREIGN_HLS_HOSTS 专用：主代理容灾 URL（CF Worker 失败后兜底）
-    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=主备出口, 2=次备出口）
+    private String fallbackProxyUrl = null;      // 主代理兜底 URL（仅当主 URL 是直连时构建）
+    private boolean mainUrlIsDirect = false;     // 主 URL 是否为直连出口（非 /proxy/audio）
+    private boolean currentAttemptIsDirect = false; // 当前正在尝试的出口是否为直连
+    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=兜底出口）
 
-    // CF Worker 代理地址（FOREIGN_HLS_HOSTS 白名单台的备用出口：独立故障域，主站不可用时仍可用）
-    private static final String CF_WORKER_PROXY_URL = "https://radio-proxy-cf.philip-guorj.workers.dev/proxy/audio?url=";
-    // 国外 HLS 源站白名单（2026-09-25 腾讯云出网三出口实测：直连 TTFB 全部最快或接近最快，
-    // 故直连优先；CF Worker 无一项最快但独立于主站，作第一备用；主代理最后兜底）
-    private static final String[] FOREIGN_HLS_HOSTS = {
-        "radiofrance.fr",
-        "as-hls-ww-live.akamaized.net",
-        "voa-ingest.akamaized.net",
-        "stream.pbs.org",
-        "euronews.com",
-        "liveaudio.net",
-        "streamtheworld.com",
-        "cloudfront.net",
-        "master.nhkworld.jp",
-        "euroradio.com",
-        "sky.fm",
-    };
+    // 主代理（腾讯云）音频出口地址
+    private static final String AUDIO_PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url=";
+
+    /** 判定 URL 是否已是主代理出口（含历史 /proxy/audio.m3u8 别名形态） */
+    private static boolean isProxyUrl(String url) {
+        return url != null && url.contains("/proxy/audio");
+    }
+
+    // 国外 HLS 源站白名单已收敛为单一真源：AudioInterface.FOREIGN_HLS_HOSTS（2026-09-27）。
+    // 原先同一份清单在 AudioInterface / RadioService / stream-router.js / station-hls.js
+    // 各存一份副本，改一处漏一处会造成「两端策略相反」（一端直连一端代理），症状是
+    // 「同一电台网页端可播、APP 无声」——v5.37.2(814) → v5.37.4(816) → v5.37.7(819) 连续
+    // 三次同一根因，故收敛。2026-09-25 三出口实测结论（直连 TTFB 全部最快或接近最快）保留在真源注释里。
 
     // ====== Native stall 看门狗（缓冲假死自动降级，不必等 ExoPlayer 读超时 30-45s） ======
     // 假死流（代理/源站"连接在但无数据"）会让 ExoPlayer 无限 BUFFERING 而无错误回调；
     // 看门狗在缓冲停滞超过阈值后主动推进容灾链，把"无声假死"收敛到秒级自动恢复。
     private static final long STALL_WATCHDOG_STARTUP_MS = 20_000;  // 起播缓冲（含代理 8s 降级窗口）
     // FOREIGN_HLS_HOSTS 白名单台走直连优先：直连被墙/超时时表现为 TCP 挂起（无错误回调），
-    // 等 20s 太久，故收敛到 8s 即降级 CF Worker
+    // 等 20s 太久，故收敛到 8s 即降级主代理
     // （与 Web 端 station-hls.js 的 8s HLS 出口看门狗保持一致）
+    // 注：国内台直连优先仍沿用 20s——国内源站多为「慢」而非「不可达」，过早切代理得不偿失；
+    //     真被墙的 host 会被记入直连失败表，下次直接由主代理起步（只付一次代价）。
     private static final long STALL_WATCHDOG_STARTUP_FOREIGN_MS = 8_000;
     private static final long STALL_WATCHDOG_RESUME_MS = 12_000;   // 播放中二次缓冲（高于各档重缓冲 5-10s）
     private Handler stallWatchdogHandler;
@@ -477,28 +484,29 @@ public class RadioService extends Service {
                 String stationId = intent.getStringExtra(EXTRA_STATION_ID);
                 String token = intent.getStringExtra(EXTRA_AUTH_TOKEN);
                 int delayMs = intent.getIntExtra(EXTRA_STATION_DELAY, -1);
-                // 容灾 URL
+                // 容灾 URL + 兜底链构建
                 fallbackOriginalUrl = intent.getStringExtra(EXTRA_ORIGINAL_URL);
                 if (fallbackOriginalUrl != null) {
                     Log.d(TAG, "📦 原始直连URL: " + fallbackOriginalUrl);
                 }
-                // FOREIGN_HLS_HOSTS 自足式判定：命中白名单时自动构建两级备用出口
-                // （主 URL 已是直连，故降级链 直连 → CF Worker → 主代理）
-                if (fallbackOriginalUrl != null && isForeignHlsHost(fallbackOriginalUrl)) {
+                // 【2026-09-26 放宽条件】兜底出口的构建条件由「仅 FOREIGN_HLS_HOSTS 命中」
+                // 改为「主 URL 是直连即构建主代理兜底」：
+                //   原实现下，国内台（needProxy=false 走直连）与显式直连台的直连一旦失败，
+                //   容灾链为空 → 从"慢"直接变成"静默死"（无任何出口可降级）。
+                //   现在任何直连入口都有一条可达的主代理兜底；代理优先入口不重复构建（主 URL 已是代理）。
+                mainUrlIsDirect = !isProxyUrl(url);
+                fallbackProxyUrl = null;
+                if (mainUrlIsDirect && fallbackOriginalUrl != null
+                        && !isProxyUrl(fallbackOriginalUrl)) {
                     try {
                         String encoded = URLEncoder.encode(fallbackOriginalUrl, "UTF-8");
-                        fallbackCfWorkerUrl = CF_WORKER_PROXY_URL + encoded;
-                        fallbackProxyUrl = "https://breezeradio.com.cn/proxy/audio?url=" + encoded;
-                        Log.d(TAG, "📦 FOREIGN_HLS 自动构建容灾链: CF Worker → 主代理"
-                                + " | cf=" + fallbackCfWorkerUrl.substring(0, Math.min(fallbackCfWorkerUrl.length(), 100)));
+                        fallbackProxyUrl = AUDIO_PROXY_URL + encoded;
+                        Log.d(TAG, "📦 直连优先容灾链: 直连 → 主代理"
+                                + " | proxy=" + fallbackProxyUrl.substring(0, Math.min(fallbackProxyUrl.length(), 100)));
                     } catch (Exception e) {
                         Log.e(TAG, "自动构建容灾URL失败: " + e.getMessage());
-                        fallbackCfWorkerUrl = null;
                         fallbackProxyUrl = null;
                     }
-                } else {
-                    fallbackCfWorkerUrl = null;
-                    fallbackProxyUrl = null;
                 }
                 // 保存收听会话（JS 侧负责切台上报，Native 只在 stop() 时兜底上报）
                 if (stationId != null) {
@@ -513,10 +521,18 @@ public class RadioService extends Service {
                         logToFile("📊 新收听会话: " + stationId);
                     }
                 }
-                play(url, name, icon, delayMs);
-                // 读取 MIME type（跳过 ExoPlayer 流探测）
+                // 【修复 v5.37.x】MIME 必须在 play() 之前赋值。
+                // play() 内部（首播 :946 / 复用 :1113）会读取 currentMimeType 构建 MediaItem，
+                // 原来在 play() 之后才赋值 → 本次播放用的是【上一个台】的 MIME。
+                // 而 media3 的 Util.inferContentTypeForUriAndMimeType 在 MIME 非空时【只按 MIME 判定】
+                // （字节码 lookupswitch 命中 application/x-mpegURL 即返回 HLS，不看 URL 后缀），
+                // 于是「HLS 台 → 非 HLS 台」时本台会被建成 HlsMediaSource，把 mp3 字节当 playlist
+                // 解析 → 必然失败。实测：凤凰卫视(HLS) → 德云社(代理出口非 HLS，容灾链为空)
+                // 第一次起播即失败并标红。修复：先声明本台 MIME，再启动播放。
                 currentMimeType = intent.getStringExtra(EXTRA_MIME_TYPE);
                 if (currentMimeType == null) currentMimeType = "";
+                Log.d(TAG, "🎵 本台MIME=" + (currentMimeType.isEmpty() ? "(未声明→按URL推断)" : currentMimeType));
+                play(url, name, icon, delayMs);
                 break;
             case ACTION_PAUSE:
                 pause();
@@ -773,10 +789,10 @@ public class RadioService extends Service {
         logToFile("📊 缓冲档位判定: delay=" + delayMs + "ms -> level=" + newLevel);
 
         // 每次新播放（无论切台还是首次）都重置容灾链索引
-        // 避免前一次播放失败后 fallbackUrlIndex 卡在 1/2 导致后续播放跳过主 URL
-        // 注意：备用出口 URL（fallbackCfWorkerUrl / fallbackProxyUrl）由 ACTION_PLAY 分支随
+        // 避免前一次播放失败后 fallbackUrlIndex 卡在 1 导致后续播放跳过主 URL
+        // 注意：兜底出口 URL（fallbackProxyUrl / mainUrlIsDirect）由 ACTION_PLAY 分支随
         // EXTRA_ORIGINAL_URL 一并设置，切勿在此清空——play() 在 onStartCommand 里晚于该赋值执行，
-        // 清空会把刚构建好的容灾链抹掉，导致白名单台只剩单出口、降级完全失效（code811 的缺陷）。
+        // 清空会把刚构建好的容灾链抹掉，导致直连台只剩单出口、降级完全失效（code811 的缺陷）。
         fallbackUrlIndex = 0;
         Log.d(TAG, "🔄 重置容灾链至索引 0");
 
@@ -850,8 +866,12 @@ public class RadioService extends Service {
         resetStallWatchdog();
 
         String urlDisplay = (finalUrl != null ? finalUrl.substring(0, Math.min(finalUrl.length(), 150)) : "null");
-        Log.d(TAG, "🎯 startPlayback [" + fallbackUrlIndex + "/3] URL=" + urlDisplay + " 档位=" + bufferLevel);
-        logToFile("🎯 startPlayback [" + fallbackUrlIndex + "/3]: " + urlDisplay + " 档位=" + bufferLevel);
+        Log.d(TAG, "🎯 startPlayback [idx=" + fallbackUrlIndex + "] URL=" + urlDisplay + " 档位=" + bufferLevel);
+        logToFile("🎯 startPlayback [idx=" + fallbackUrlIndex + "]: " + urlDisplay + " 档位=" + bufferLevel);
+
+        // 记录本次尝试的出口类型：只有「直连出口」失败才归因为 host 被墙并记入直连失败表
+        // （代理失败说明不了源站直连是否可达，不能污染学习表）
+        currentAttemptIsDirect = !isProxyUrl(finalUrl);
 
         // 释放旧播放器（容灾降级时 player 可能未释放）
         if (player != null) {
@@ -996,6 +1016,14 @@ public class RadioService extends Service {
                             || error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
                             || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT);
 
+                    // 【2026-09-26】直连出口「网络类」失败 → 记入「直连失败主机表」（对齐 Web brMarkDirectFailed）：
+                    // 同一 host 下次播放由 AudioInterface 直接走主代理起步，不再每次都白等一轮直连超时。
+                    // 仅在网络类错误时记录（被墙/超时的特征），避免 404/解码类错误把源站本来可达的 host
+                    // 误标记成"直连不可达"而锁进代理 7 天。
+                    if (isRetryable && currentAttemptIsDirect && fallbackOriginalUrl != null) {
+                        DirectFailHosts.markFailed(RadioService.this, fallbackOriginalUrl);
+                    }
+
                     if (isRetryable && playbackRetryCount < MAX_PLAYBACK_RETRIES && player != null) {
                         playbackRetryCount++;
                         long delayMs = playbackRetryCount * 3000L;  // 3s, 6s
@@ -1040,6 +1068,11 @@ public class RadioService extends Service {
                     if (playbackState == Player.STATE_READY) {
                         playbackEverReady = true;
                         cancelStallWatchdog();
+                        // 【2026-09-26】直连出口正常起播 → 清除该 host 的直连失败记录
+                        // （对齐 Web brClearDirectFailed：用户网络恢复后可重新享受直连）
+                        if (currentAttemptIsDirect && fallbackOriginalUrl != null) {
+                            DirectFailHosts.clearFailed(RadioService.this, fallbackOriginalUrl);
+                        }
                         // 缓冲结束但仍未播放（出错或暂停）→ 刷新为暂停态通知
                         if (!player.isPlaying()) {
                             updateNotificationAndSession(false);
@@ -1078,6 +1111,8 @@ public class RadioService extends Service {
     private boolean reusePlayer(String finalUrl) {
         try {
             lastPlaybackHadError = false;
+            // 复用路径也要标注出口类型，否则直连失败会被误判成代理失败而不记入学习表
+            currentAttemptIsDirect = !isProxyUrl(finalUrl);
             player.stop();
             player.clearMediaItems();
 
@@ -1112,10 +1147,9 @@ public class RadioService extends Service {
 
     // ====== 多 URL 容灾降级 ======
     /**
-     * 获取下一个可用的容灾 URL
-     * 降级链（FOREIGN_HLS_HOSTS 白名单台，2026-09-25 改为直连优先）：
-     *   直连（index=0，主 URL）→ CF Worker（index=1，独立故障域）→ 主代理（index=2，兜底）
-     * 降级链（其他台）：主URL（index=0）→ 原始直连（index=1，仅国内可直连域）
+     * 获取下一个可用的容灾 URL。
+     * 降级链（直连优先入口）：直连（index=0）→ 主代理（index=1，可达兜底）
+     * 降级链（代理优先入口）：主代理（index=0）→ 源站直连（index=1，仅国内可直连域）
      * @return 下一个 URL，若无可用容灾则返回 null
      */
     @Nullable
@@ -1124,27 +1158,27 @@ public class RadioService extends Service {
         Log.d(TAG, "🔍 尝试容灾降级，当前索引: " + fallbackUrlIndex);
 
         if (fallbackUrlIndex == 1) {
-            // FOREIGN_HLS_HOSTS 专用：直连失败 → 降级到 CF Worker（独立于主站的故障域）
-            if (fallbackCfWorkerUrl != null) {
-                Log.d(TAG, "🔄 降级到 CF Worker 容灾: " + fallbackCfWorkerUrl.substring(0, Math.min(fallbackCfWorkerUrl.length(), 120)));
-                return fallbackCfWorkerUrl;
-            }
-            // 源站直连仅对国内可直连域有效；国外台 native 直连基本不可达（被墙/连接超时），
-            // 此时不再有备用出口可降级，直接收敛为"无更多容灾"，避免白等一轮失败。
-            if (fallbackOriginalUrl != null && isDomesticStreamUrl(fallbackOriginalUrl)) {
-                // 与 WebView 端 getAudioUrl Mixed Content 防护对称：直连原 URL 是明文 http 时升级 https
-                String domesticDirect = fallbackOriginalUrl.startsWith("http://")
-                        ? fallbackOriginalUrl.replace("http://", "https://")
-                        : fallbackOriginalUrl;
-                Log.d(TAG, "🔄 降级到源站直连(http→https): " + domesticDirect);
-                return domesticDirect;
-            }
-        }
-        if (fallbackUrlIndex == 2) {
-            // CF Worker 也失败 → 降级到主代理（腾讯云）兜底
-            if (fallbackCfWorkerUrl != null && fallbackProxyUrl != null) {
-                Log.d(TAG, "🔄 降级到主代理容灾: " + fallbackProxyUrl.substring(0, Math.min(fallbackProxyUrl.length(), 120)));
-                return fallbackProxyUrl;
+            if (mainUrlIsDirect) {
+                // 直连失败 → 主代理兜底。
+                // CF Worker 已于 2026-09-26 从 App 链摘除（大陆 100% 不可达，留着只会白等一轮）。
+                if (fallbackProxyUrl != null) {
+                    Log.d(TAG, "🔄 降级到主代理容灾: " + fallbackProxyUrl.substring(0, Math.min(fallbackProxyUrl.length(), 120)));
+                    return fallbackProxyUrl;
+                }
+            } else {
+                // 主 URL 已是代理 → 兜底源站直连。该级仅对国内可直连域有效：国外台 native 直连
+                // 基本不可达（被墙/连接超时），多挂一级只会白等一轮。
+                // 注：此处不因「直连失败表里有记录」而跳过——表只用于决定"起步用哪个出口"，
+                // 代理本身都失败时直连仍值得一试（也与 Web 端出口链 1 → 0 的语义一致），
+                // 否则一次网络抖动就会把 host 锁死在代理出口 7 天。
+                if (fallbackOriginalUrl != null && isDomesticStreamUrl(fallbackOriginalUrl)) {
+                    // 与 WebView 端 getAudioUrl Mixed Content 防护对称：直连原 URL 是明文 http 时升级 https
+                    String domesticDirect = fallbackOriginalUrl.startsWith("http://")
+                            ? fallbackOriginalUrl.replace("http://", "https://")
+                            : fallbackOriginalUrl;
+                    Log.d(TAG, "🔄 降级到源站直连: " + domesticDirect);
+                    return domesticDirect;
+                }
             }
         }
         // 无更多容灾
@@ -1177,8 +1211,10 @@ public class RadioService extends Service {
         if (stallWatchdogHandler == null) {
             stallWatchdogHandler = new Handler(Looper.getMainLooper());
         }
+        // 起播窗口：FOREIGN_HLS_HOSTS 直连优先用 8s（TCP 挂起型），其余用 20s
         final long timeout = playbackEverReady ? STALL_WATCHDOG_RESUME_MS
-                : (fallbackCfWorkerUrl != null ? STALL_WATCHDOG_STARTUP_FOREIGN_MS : STALL_WATCHDOG_STARTUP_MS);
+                : ((mainUrlIsDirect && isForeignHlsHost(fallbackOriginalUrl))
+                        ? STALL_WATCHDOG_STARTUP_FOREIGN_MS : STALL_WATCHDOG_STARTUP_MS);
         final int gen = playbackGeneration;
         stallWatchdogRunnable = new Runnable() {
             @Override
@@ -1190,6 +1226,11 @@ public class RadioService extends Service {
                 } catch (Exception e) { return; }
                 Log.w(TAG, "⏱️ 看门狗: 缓冲停滞 >" + timeout + "ms，主动降级/重试 (fallbackIdx=" + fallbackUrlIndex + ")");
                 logToFile("⏱️ 看门狗: 缓冲停滞 >" + timeout + "ms，主动降级/重试 (fallbackIdx=" + fallbackUrlIndex + ")");
+                // 【2026-09-26】直连出口停滞（多为被墙 TCP 挂起）→ 记入直连失败表，
+                // 与 Web 端 player-core.js 启动看门狗 brMarkDirectFailed 的行为对齐
+                if (currentAttemptIsDirect && fallbackOriginalUrl != null) {
+                    DirectFailHosts.markFailed(RadioService.this, fallbackOriginalUrl);
+                }
                 playbackRetryCount = 0; // 每个 URL 独立重试预算
                 String nextUrl = getNextFallbackUrl();
                 if (nextUrl != null) {
@@ -1246,39 +1287,20 @@ public class RadioService extends Service {
         });
     }
 
-    /** 国外 HLS 源站白名单判定（与 AudioInterface.FOREIGN_HLS_HOSTS 同步）：
-     *  命中此名单的台首选 CF Worker（CF 全球边缘方差最小），容灾链 [CF Worker → 主代理 → 直连]。 */
+    /** 国外 HLS 源站白名单判定：真源 AudioInterface.FOREIGN_HLS_HOSTS（2026-09-27 收敛，
+     *  原先本类持有一份副本，存在与真源漂移的风险，故改为直接委托）。
+     *  命中此名单的台走【直连优先】（2026-09-25 三出口实测结论），容灾链 [直连 → 主代理]；
+     *  起播看门狗相应收敛到 8s（直连被墙时表现为 TCP 挂起，无错误回调）。 */
     private boolean isForeignHlsHost(String url) {
-        if (url == null) return false;
-        // 从完整 URL 提取 hostname（与 AudioInterface 相同逻辑，保持一致）
-        String host = url.toLowerCase();
-        int schemeEnd = host.indexOf("://");
-        if (schemeEnd < 0) return false;
-        host = host.substring(schemeEnd + 3);
-        int slash = host.indexOf('/');
-        if (slash >= 0) host = host.substring(0, slash);
-        for (String h : FOREIGN_HLS_HOSTS) {
-            if (host.equals(h) || host.endsWith("." + h)) return true;
-        }
-        return false;
+        return AudioInterface.isForeignHlsHost(url);
     }
 
-    /** 国内可直连域名判定（与 AudioInterface.needProxy 白名单同步）：
-     *  native 源站直连仅对这些域名有意义；其余（国外）一律跳过直连容灾级。 */
+    /** 国内可直连域名判定：真源 AudioInterface.DOMESTIC_DIRECT_HOSTS（2026-09-27 收敛，
+     *  原先本类持有一份副本，正是 814/816 两次「改一处漏一处」的事故来源，故改为直接委托）。
+     *  native 源站直连仅对这些域名有意义；其余（国外）一律跳过直连容灾级。
+     *  （qingting.fm 为何不在表内，见 AudioInterface.DOMESTIC_DIRECT_HOSTS 注释） */
     private boolean isDomesticStreamUrl(String url) {
-        if (url == null) return false;
-        return url.contains("neusoft.com")
-                || url.contains("radio.cn")
-                || url.contains("cri.cn")
-                || url.contains("rthk.hk")
-                || url.contains("ifeng.com")
-                || url.contains("breezeradio.com.cn")
-                || url.contains("qtfm.cn")
-                || url.contains("goldfm.cn")
-                || url.contains("cnr.cn")
-                || url.contains("ximalaya.com")
-                || url.contains("qingting.fm")
-                || url.contains("myalicdn.com");
+        return AudioInterface.isDomesticDirectHost(url);
     }
 
     public void pause() {

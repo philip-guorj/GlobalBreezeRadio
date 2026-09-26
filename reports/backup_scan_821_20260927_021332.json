@@ -1,0 +1,673 @@
+{
+  "timestamp": "20260927_021332",
+  "summary": {
+    "total": 8,
+    "playable": 8,
+    "playable_rate": 100.0,
+    "ok_exit_dist": {
+      "e0 直连(https)": 7,
+      "e1 主代理": 1,
+      "e2 CF Worker": 0,
+      "e3 明文(http)": 0
+    },
+    "avg_chain_len": 1.12,
+    "one_shot": 7,
+    "tried_all": 0,
+    "matrix": {
+      "e0 直连(https)": {
+        "tested": 8,
+        "ok": 7,
+        "rate": 87.5,
+        "ttfb_ms": {
+          "min": 734,
+          "median": 1780,
+          "max": 3750
+        },
+        "fail_reasons": {
+          "connect_error": 1
+        }
+      },
+      "e1 主代理": {
+        "tested": 8,
+        "ok": 8,
+        "rate": 100.0,
+        "ttfb_ms": {
+          "min": 1625,
+          "median": 2702,
+          "max": 3062
+        },
+        "fail_reasons": {}
+      },
+      "e2 CF Worker": {
+        "tested": 8,
+        "ok": 8,
+        "rate": 100.0,
+        "ttfb_ms": {
+          "min": 906,
+          "median": 2188,
+          "max": 3515
+        },
+        "fail_reasons": {}
+      },
+      "e3 明文(http)": {
+        "tested": 0,
+        "ok": 0,
+        "rate": 0,
+        "ttfb_ms": null,
+        "fail_reasons": {}
+      }
+    },
+    "cf_vs_main": {
+      "compared": 8,
+      "both_ok": 8,
+      "only_cf_ok": 0,
+      "only_main_ok": 0,
+      "neither_ok": 0,
+      "only_cf_names": [],
+      "only_main_names": []
+    },
+    "fail_reasons": {},
+    "by_entry": {
+      "overseas-direct-first": {
+        "total": 4,
+        "ok": 4,
+        "rate": 100.0
+      },
+      "http→https 升级": {
+        "total": 4,
+        "ok": 4,
+        "rate": 100.0
+      }
+    },
+    "failed": [],
+    "wall_sec": 28.9,
+    "version": {
+      "code": "821",
+      "name": "5.37.9"
+    },
+    "dns": {
+      "e1-main": {
+        "host": "breezeradio.com.cn",
+        "ip": "104.21.12.155"
+      },
+      "e2-cf-custom": {
+        "host": "proxy.breezeradio.com.cn",
+        "ip": "172.67.132.46"
+      },
+      "e2-cf-old": {
+        "host": "radio-proxy-cf.philip-guorj.workers.dev",
+        "ip": "128.242.250.157"
+      }
+    },
+    "workers_dev_control": [
+      {
+        "name": "102.7 KIIS FM",
+        "ok": false,
+        "reason": "timeout",
+        "delay_ms": 4797,
+        "status": 0
+      },
+      {
+        "name": "Dance Wave!",
+        "ok": false,
+        "reason": "timeout",
+        "delay_ms": 4812,
+        "status": 0
+      },
+      {
+        "name": "Classic Vinyl HD",
+        "ok": false,
+        "reason": "timeout",
+        "delay_ms": 4812,
+        "status": 0
+      },
+      {
+        "name": "BBC World Service",
+        "ok": false,
+        "reason": "timeout",
+        "delay_ms": 4797,
+        "status": 0
+      }
+    ],
+    "recheck_saved": []
+  },
+  "results": [
+    {
+      "index": 0,
+      "name": "102.7 KIIS FM",
+      "language": "English",
+      "country": "United States",
+      "codec": "AAC",
+      "bitrate": 0,
+      "host": "stream.revma.ihrhls.com",
+      "orig_url": "https://stream.revma.ihrhls.com/zc185",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "overseas-direct-first",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 3750,
+          "bytes": 16384,
+          "content_type": "audio/aac",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "",
+          "exit": 0,
+          "url": "https://stream.revma.ihrhls.com/zc185"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2265,
+          "bytes": 16384,
+          "content_type": "audio/aac",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Fstream.revma.ihrhls.com%2Fzc185"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2859,
+          "bytes": 16384,
+          "content_type": "audio/aac",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Fstream.revma.ihrhls.com%2Fzc185"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 1,
+      "name": "Dance Wave!",
+      "language": "Russian",
+      "country": "Germany",
+      "codec": "OGG",
+      "bitrate": 0,
+      "host": "dancewave.online",
+      "orig_url": "https://dancewave.online/dance.flac.ogg",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "overseas-direct-first",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2687,
+          "bytes": 16384,
+          "content_type": "audio/ogg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 0,
+          "url": "https://dancewave.online/dance.flac.ogg"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 3515,
+          "bytes": 16384,
+          "content_type": "audio/ogg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Fdancewave.online%2Fdance.flac.ogg"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2342,
+          "bytes": 16384,
+          "content_type": "audio/ogg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Fdancewave.online%2Fdance.flac.ogg"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 2,
+      "name": "Classic Vinyl HD",
+      "language": "English",
+      "country": "United States",
+      "codec": "MP3",
+      "bitrate": 320,
+      "host": "icecast.walmradio.com",
+      "orig_url": "https://icecast.walmradio.com:8443/classic",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "overseas-direct-first",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1515,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 0,
+          "url": "https://icecast.walmradio.com:8443/classic"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 906,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Ficecast.walmradio.com%3A8443%2Fclassic"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 3062,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Ficecast.walmradio.com%3A8443%2Fclassic"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 3,
+      "name": "BBC World Service",
+      "language": "English",
+      "country": "United Kingdom",
+      "codec": "MP3",
+      "bitrate": 56,
+      "host": "stream.live.vc.bbcmedia.co.uk",
+      "orig_url": "http://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "http→https 升级",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1030,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 0,
+          "url": "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2829,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=http%3A%2F%2Fstream.live.vc.bbcmedia.co.uk%2Fbbc_world_service"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2702,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=http%3A%2F%2Fstream.live.vc.bbcmedia.co.uk%2Fbbc_world_service"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 4,
+      "name": "CAPITAL FM",
+      "language": "English",
+      "country": "Uganda",
+      "codec": "MP3",
+      "bitrate": 128,
+      "host": "5229.cloudrad.io",
+      "orig_url": "http://5229.cloudrad.io:8316/;",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "http→https 升级",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 0,
+          "ok": false,
+          "reason": "connect_error",
+          "delay_ms": 1500,
+          "bytes": 0,
+          "content_type": "",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "",
+          "exit": 0,
+          "url": "https://5229.cloudrad.io:8316/;"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1625,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=http%3A%2F%2F5229.cloudrad.io%3A8316%2F%3B"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 969,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=http%3A%2F%2F5229.cloudrad.io%3A8316%2F%3B"
+        }
+      },
+      "chain_tried": [
+        0,
+        1
+      ],
+      "ok_exit": 1,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 5,
+      "name": "101 SMOOTH JAZZ",
+      "language": "English",
+      "country": "United States",
+      "codec": "MP3",
+      "bitrate": 128,
+      "host": "jking.cdnstream1.com",
+      "orig_url": "http://jking.cdnstream1.com/b22139_128mp3",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "http→https 升级",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2030,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 0,
+          "url": "https://jking.cdnstream1.com/b22139_128mp3"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2188,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=http%3A%2F%2Fjking.cdnstream1.com%2Fb22139_128mp3"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1937,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=http%3A%2F%2Fjking.cdnstream1.com%2Fb22139_128mp3"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 6,
+      "name": "Radio Paradise Main Mix (EU) 320k AAC",
+      "language": "English",
+      "country": "United States",
+      "codec": "AAC",
+      "bitrate": 320,
+      "host": "stream-uk1.radioparadise.com",
+      "orig_url": "http://stream-uk1.radioparadise.com/aac-320",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "http→https 升级",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1780,
+          "bytes": 16384,
+          "content_type": "audio/aac",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 0,
+          "url": "https://stream-uk1.radioparadise.com/aac-320"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2016,
+          "bytes": 16384,
+          "content_type": "audio/aac",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=http%3A%2F%2Fstream-uk1.radioparadise.com%2Faac-320"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1937,
+          "bytes": 16384,
+          "content_type": "audio/aac",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=http%3A%2F%2Fstream-uk1.radioparadise.com%2Faac-320"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    },
+    {
+      "index": 7,
+      "name": "chili moje",
+      "language": "English",
+      "country": "Albania",
+      "codec": "MP3",
+      "bitrate": 128,
+      "host": "media-ssl.musicradio.com",
+      "orig_url": "https://media-ssl.musicradio.com/ChillMP3",
+      "url_fixed": false,
+      "is_hls": false,
+      "entry": 0,
+      "entry_reason": "overseas-direct-first",
+      "chain": [
+        0,
+        1,
+        3,
+        2
+      ],
+      "exits": {
+        "0": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 734,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 0,
+          "url": "https://media-ssl.musicradio.com/ChillMP3"
+        },
+        "2": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 1170,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 2,
+          "url": "https://proxy.breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Fmedia-ssl.musicradio.com%2FChillMP3"
+        },
+        "1": {
+          "status": 200,
+          "ok": true,
+          "reason": "ok",
+          "delay_ms": 2704,
+          "bytes": 16384,
+          "content_type": "audio/mpeg",
+          "hls_ok": false,
+          "upstream": "",
+          "acao": "*",
+          "exit": 1,
+          "url": "https://breezeradio.com.cn/proxy/audio?url=https%3A%2F%2Fmedia-ssl.musicradio.com%2FChillMP3"
+        }
+      },
+      "chain_tried": [
+        0
+      ],
+      "ok_exit": 0,
+      "final_ok": true,
+      "final_reason": "ok"
+    }
+  ]
+}

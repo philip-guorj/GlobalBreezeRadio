@@ -18,14 +18,13 @@ import androidx.media3.common.MimeTypes;
 public class AudioInterface {
     private static final String TAG = "AudioInterface";
     private static final String PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url=";
-    // CF Worker 备用出口由 RadioService 在容灾链中构建（见 RadioService.CF_WORKER_PROXY_URL），
-    // 本类不再直接拼 CF Worker 地址
+    // 说明：CF Worker 已于 2026-09-26 从 App 容灾链中摘除（中国大陆 SNI 阻断，100% 不可达，
+    // 见 reports/backup_playback_scan_812_20260925.md），故本类与 RadioService 都不再拼 CF 地址。
 
     // 国外 HLS 源站白名单（2026-09-25 腾讯云出网三出口实测）
     // 这些 host 国内直连全部可用，且 TTFB 全部最快或接近最快（radiofrance 0.20s / BBC 0.29s /
-    // cloudfront 0.54s / streamtheworld 0.09s / nhk 0.36s；CF Worker 无一项最快，
-    // streamtheworld 经 CF 反而 5.38s），故命中此名单的 HLS 台【直连优先】，
-    // 失败后由 RadioService.getNextFallbackUrl() 依次降级 CF Worker → 主代理。
+    // cloudfront 0.54s / streamtheworld 0.09s / nhk 0.36s），故命中此名单的 HLS 台【直连优先】，
+    // 失败后由 RadioService.getNextFallbackUrl() 降级到主代理（唯一可靠备用出口）。
     private static final String[] FOREIGN_HLS_HOSTS = {
         "radiofrance.fr",
         "as-hls-ww-live.akamaized.net",
@@ -38,9 +37,15 @@ public class AudioInterface {
         "master.nhkworld.jp",
         "euroradio.com",
         "sky.fm",
+        // BBC World Service 原生源站：语义上不是 HLS（是 MP3 流），但本白名单的作用就是
+        // 「该 host 国内直连最快，走直连优先链」，故一并纳入（与 RadioJSInterface.needProxy
+        // 的 bbcmedia.co.uk 直连口径一致）。
+        "stream.live.vc.bbcmedia.co.uk",
     };
 
-    private boolean isForeignHlsHost(String url) {
+    /** 国外 HLS 源站白名单判定（单一真源，2026-09-27 收敛；RadioService 已改为直接委托本方法）。
+     *  语义为 hostname 精确/后缀匹配（与 stream-router.js 的 isForeignHlsHost 一致）。 */
+    static boolean isForeignHlsHost(String url) {
         if (url == null) return false;
         // 取 hostname（去掉协议、路径、查询串）
         String host = url.toLowerCase();
@@ -71,26 +76,52 @@ public class AudioInterface {
         this.context = context;
     }
 
+    // ====== 国内可直连域名白名单（单一真源，2026-09-27 收敛）======
+    // 「该域名不需要代理，其余一律走代理」，避免因 GFW 限速/阻断导致 ExoPlayer 无声播放。
+    // 代理服务器自身域名也在表内（避免双重代理）。
+    //
+    // ⚠️ 这份清单必须与以下位置【逐项一致】，任何增删都要同时改（或直接调用本方法，勿再抄一份）：
+    //    · Android: RadioService.isDomesticStreamUrl()  → 已改为直接委托本方法
+    //    · Web:     www/stream-router.js 的 DOMESTIC_DIRECT_HOSTS（window.isDomesticDirectUrl）
+    //    · Web:     www/station-manager.js getAudioUrl() / www/proxy-config.js（Web 端判定）
+    // 历史教训（v5.37.2/814 → v5.37.4/816 → v5.37.7/819 连续三次同一根因故障）：
+    //   同一份清单在四处各写一份，改一处漏一处即造成「两端策略相反」——一端直连一端代理，
+    //   症状是「同一电台网页端可播、APP 无声」，每次都要重新排查数小时。故收敛为一份。
+    static final String[] DOMESTIC_DIRECT_HOSTS = {
+        "neusoft.com",
+        "radio.cn",
+        "cri.cn",
+        "rthk.hk",
+        "ifeng.com",
+        "breezeradio.com.cn",
+        "qtfm.cn",
+        "goldfm.cn",
+        "cnr.cn",
+        "ximalaya.com",
+        "myalicdn.com",
+        // 【勿再把 qingting.fm 加进来】蜻蜓 FM 不可直连：
+        //   v5.37.2(code814) 将其加入本白名单后，清晨音乐台/怀集音乐之声等 qingting 系台
+        //   在 APP 上由「走代理(可播)」退化为「直连(无声)」；而 Web 端同一 URL
+        //   (https://ls.qingting.fm/...m3u8) 因 CORS 受限被 station-hls.js 的 _CORS_BAD
+        //   强制走代理，仍可播 —— 两端策略相反即当次 bug 根因，故 816 移出并恢复走代理。
+        // 注：qtfm.cn(lhttp.*) 保留直连——Web 端同 URL 直连 0.39s 稳定可播，
+        //     而经主代理实测 4.7~6.5s 且仅转发约 64KB 即断流（见 v5.37.7/code819 与
+        //     station-manager.js 的注释），两端一致。
+    };
+
+    /** 国内可直连域名判定（单一真源，判定语义为 substring，与 Web 端 url.indexOf 一致） */
+    static boolean isDomesticDirectHost(String url) {
+        if (url == null) return false;
+        for (String host : DOMESTIC_DIRECT_HOSTS) {
+            if (url.contains(host)) return true;
+        }
+        return false;
+    }
+
     // ====== 判断是否走代理 ======
-    // 国内可直连的域名不需要代理，其余一律走代理
-    // 代理服务器本身也是免代理的（避免双重代理）
-    // 避免因 GFW 限速/阻断导致 ExoPlayer 无声播放
     private boolean needProxy(String url) {
         if (url == null) return false;
-        // 国内可直连的域名不需要代理，其余一律走代理
-        // 与 Web 端 getAudioUrl() / proxy-config.js 同步更新
-        return !url.contains("neusoft.com")
-                && !url.contains("radio.cn")
-                && !url.contains("cri.cn")
-                && !url.contains("rthk.hk")
-                && !url.contains("ifeng.com")
-                && !url.contains("breezeradio.com.cn")
-                && !url.contains("qtfm.cn")
-                && !url.contains("goldfm.cn")
-                && !url.contains("cnr.cn")
-                && !url.contains("ximalaya.com")
-                && !url.contains("qingting.fm")
-                && !url.contains("myalicdn.com");
+        return !isDomesticDirectHost(url);
     }
 
     // 从带路由前缀的 URL 中提取真实 URL
@@ -103,8 +134,9 @@ public class AudioInterface {
 
     // ====== 三路出口路由（构建最终播放地址） ======
     // 路由优先级：
+    //   · 直连已记失败的 host（DirectFailHosts，对齐 Web br_direct_fail_hosts）→ 主代理起步
     //   · FOREIGN_HLS_HOSTS 白名单（国外 HLS 源站）→ 直连优先（2026-09-25 调整，
-    //     容灾链 直连 → CF Worker → 主代理 由 RadioService.getNextFallbackUrl() 执行）
+    //     容灾链 直连 → 主代理 由 RadioService.getNextFallbackUrl() 执行）
     //   · 其他 → 主代理（腾讯云）优先 > 直连
     // 即使 stream-router.js 标记为 direct://，也先走代理（避免 HTTPS 流被墙导致无声）
     private String buildUrl(String url) {
@@ -126,7 +158,20 @@ public class AudioInterface {
                 return realUrl;
             }
 
-            // FOREIGN_HLS_HOSTS 命中 → 直连优先（失败由 RadioService 容灾链降级 CF Worker → 主代理）
+            // 【2026-09-26】直连失败学习表（对齐 Web br_direct_fail_hosts）：该 host 近 7 天内
+            // 直连已被证明不可达（直连出口报错 / 启动看门狗停滞，由 RadioService 记录）
+            // → 直接用主代理起步，避免每次播放都白等一轮直连超时；直连成功后会被自动清除。
+            if (DirectFailHosts.shouldProxy(context, realUrl)) {
+                try {
+                    String encoded = java.net.URLEncoder.encode(realUrl, "UTF-8");
+                    Log.d(TAG, "☁️ 直连已记失败 → 主代理起步: " + DirectFailHosts.hostOf(realUrl));
+                    return PROXY_URL + encoded;
+                } catch (Exception e) {
+                    Log.e(TAG, "URL编码失败，继续直连: " + e.getMessage());
+                }
+            }
+
+            // FOREIGN_HLS_HOSTS 命中 → 直连优先（失败由 RadioService 容灾链降级主代理）
             if (isForeignHlsHost(realUrl)) {
                 String fhDirect = realUrl.replaceFirst("^http://", "https://");
                 Log.d(TAG, "🔗 FOREIGN_HLS 直连优先: " + fhDirect);
@@ -169,7 +214,17 @@ public class AudioInterface {
             }
         }
         // ====== 自动路由（向后兼容） ======
-        // FOREIGN_HLS_HOSTS 命中 → 直连优先（失败由 RadioService 容灾链降级 CF Worker → 主代理）
+        // 直连已记失败的 host → 主代理起步（同 direct:// 分支）
+        if (DirectFailHosts.shouldProxy(context, url)) {
+            try {
+                String encoded = java.net.URLEncoder.encode(url, "UTF-8");
+                Log.d(TAG, "☁️ 直连已记失败 → 主代理起步(自动路由): " + DirectFailHosts.hostOf(url));
+                return PROXY_URL + encoded;
+            } catch (Exception e) {
+                Log.e(TAG, "URL编码失败，继续直连: " + e.getMessage());
+            }
+        }
+        // FOREIGN_HLS_HOSTS 命中 → 直连优先（失败由 RadioService 容灾链降级主代理）
         if (isForeignHlsHost(url)) {
             String fhDirect = url.replaceFirst("^http://", "https://");
             Log.d(TAG, "🔗 FOREIGN_HLS 直连优先: " + fhDirect);

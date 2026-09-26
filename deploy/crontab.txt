@@ -79,6 +79,9 @@
 # Monthly 1st 03:00 - Generate built-in stations list by language (en 40 + top langs 20 each)
 0 3 1 * * /usr/bin/python3 /home/ubuntu/radio/backend/generate_builtin_stations.py >> /var/log/br-stations-update.log 2>&1
 
+# Daily 06:30 - Playability check for builtin (备选) stations: sample 200, update delay_ms, email report
+30 6 * * * cd /var/www/breezeradio/server && PYTHONPATH=/var/www/breezeradio/server /usr/bin/python3 /var/www/breezeradio/server/check_builtin_stations.py --limit 200 >> /var/log/br-builtin-check.log 2>&1
+
 # Monthly 1st 04:00 - Cleanup old user behavior data (>180 days page views, >365 days events)
 0 4 1 * * /usr/bin/python3 -c "from db_config import get_conn; conn=get_conn(); cur=conn.cursor(); cur.execute(\"DELETE FROM user_page_views WHERE created_at < NOW() - INTERVAL '180 days'\"); p=cur.rowcount; cur.execute(\"DELETE FROM user_feature_events WHERE created_at < NOW() - INTERVAL '365 days'\"); e=cur.rowcount; conn.commit(); conn.close(); print(f'Cleanup: {p} page_views, {e} events removed')" >> /var/log/br-usage-cleanup.log 2>&1
 

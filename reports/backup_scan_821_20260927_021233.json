@@ -1,0 +1,81 @@
+{
+  "timestamp": "20260927_021233",
+  "summary": {
+    "total": 0,
+    "playable": 0,
+    "playable_rate": 0,
+    "ok_exit_dist": {
+      "e0 直连(https)": 0,
+      "e1 主代理": 0,
+      "e2 CF Worker": 0,
+      "e3 明文(http)": 0
+    },
+    "avg_chain_len": 0,
+    "one_shot": 0,
+    "tried_all": 0,
+    "matrix": {
+      "e0 直连(https)": {
+        "tested": 0,
+        "ok": 0,
+        "rate": 0,
+        "ttfb_ms": null,
+        "fail_reasons": {}
+      },
+      "e1 主代理": {
+        "tested": 0,
+        "ok": 0,
+        "rate": 0,
+        "ttfb_ms": null,
+        "fail_reasons": {}
+      },
+      "e2 CF Worker": {
+        "tested": 0,
+        "ok": 0,
+        "rate": 0,
+        "ttfb_ms": null,
+        "fail_reasons": {}
+      },
+      "e3 明文(http)": {
+        "tested": 0,
+        "ok": 0,
+        "rate": 0,
+        "ttfb_ms": null,
+        "fail_reasons": {}
+      }
+    },
+    "cf_vs_main": {
+      "compared": 0,
+      "both_ok": 0,
+      "only_cf_ok": 0,
+      "only_main_ok": 0,
+      "neither_ok": 0,
+      "only_cf_names": [],
+      "only_main_names": []
+    },
+    "fail_reasons": {},
+    "by_entry": {},
+    "failed": [],
+    "wall_sec": 0.0,
+    "version": {
+      "code": "821",
+      "name": "5.37.9"
+    },
+    "dns": {
+      "e1-main": {
+        "host": "breezeradio.com.cn",
+        "ip": "104.21.12.155"
+      },
+      "e2-cf-custom": {
+        "host": "proxy.breezeradio.com.cn",
+        "ip": "172.67.132.46"
+      },
+      "e2-cf-old": {
+        "host": "radio-proxy-cf.philip-guorj.workers.dev",
+        "ip": "128.242.250.157"
+      }
+    },
+    "workers_dev_control": [],
+    "recheck_saved": []
+  },
+  "results": []
+}

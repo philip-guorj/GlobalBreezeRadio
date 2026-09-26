@@ -92,9 +92,14 @@
         if (!url) return '';
         
         // 国内电台直连：识别所有中国电台，跳过新加坡代理
-        // 与 station-manager.js getAudioUrl() 和 Native AudioInterface.needProxy 白名单同步
+        // 【⚠️ 遗留未调用 API】本函数全项目仅此一处定义、无任何调用点（现行 Web 播放走
+        //   station-manager.js 的 getAudioUrl），保留仅为兼容旧调用方。
+        // 【2026-09-27 收敛】此处原为内联白名单正则（含 qingting.fm/china/中国），
+        //   现统一走唯一真源 window.isDomesticDirectUrl —— 即 stream-router.js 的
+        //   DOMESTIC_DIRECT_HOSTS，必须与 Native AudioInterface.DOMESTIC_DIRECT_HOSTS 逐项一致。
         var _isCN = station.countrycode === 'CN' || station.country === 'China';
-        var _urlHasCn = /neusoft\.com|radio\.cn|cri\.cn|rthk\.hk|ifeng\.com|qtfm\.cn|goldfm\.cn|cnr\.cn|ximalaya\.com|qingting\.fm|china|中国|myalicdn\.com/i.test(url);
+        var _urlHasCn = typeof window.isDomesticDirectUrl === 'function'
+            && window.isDomesticDirectUrl(url);
         if (_isCN || _urlHasCn) {
             return url;
         }
@@ -126,8 +131,9 @@
     // 【2026-09-26】实测 CF Worker 在中国大陆被 SNI 阻断（100% 不可达，详见
     //   reports/backup_playback_scan_812_20260925.md），已降为链尾兜底，不再作为主力出口。
 
-    // CF Worker 备用代理地址（链尾兜底；中国大陆不可达，仅海外/特殊网络可能可用）
-    var BR_CF_WORKER_PROXY_URL = 'https://radio-proxy-cf.philip-guorj.workers.dev/proxy/audio?url=';
+    // CF Worker 备用代理地址（链尾兜底；2026-09-27 切换到自定义域名 proxy.breezeradio.com.cn
+    //   以绕过 workers.dev 的 SNI 阻断，提升国内可达性；原 workers.dev 地址仅作兜底）
+    var BR_CF_WORKER_PROXY_URL = 'https://proxy.breezeradio.com.cn/proxy/audio?url=';
 
     // ============ 海外台「直连优先」学习表 ============
     // 实测（2026-09-25）：BBC/Akamai 系源站国内直连 0.83s 且带 ACAO，而经主代理
@@ -293,12 +299,16 @@
     //   （同段 breezeradio.com.cn 可达 → 排除整段 IP 封锁）→ 判定为 SNI 阻断。
     //   故把出口 2 从「兜底主力」降为**链尾最后兜底**，避免"每次点播先白等一个必然
     //   超时的出口"。CF 独立故障域的价值仅在海外/特殊网络下保留。
+    // 2026-09-27 跟进：CF Worker 已切换到自定义域名 proxy.breezeradio.com.cn，
+    //   有望绕过 workers.dev 的 SNI 阻断，提升国内客户端可达性。
     // 两个入口仅起点不同，CF Worker 一律排最后：
     //   · 代理优先入口（HLS 死主机等）：1 → 0 → 3 → 2
     //   · 直连优先入口（普通台 / 海外台 / FOREIGN_HLS 台）：0 → 1 → 3 → 2
     function _exitIndexOf(cur) {
         if (cur.indexOf('/proxy/audio?url=') >= 0) {
-            if (cur.indexOf('workers.dev') >= 0) return 2;
+            // 2026-09-27：识别 CF Worker 自定义域名（proxy.breezeradio.com.cn）
+            // 旧 workers.dev 地址也仍识别为出口 2，保持向后兼容
+            if (cur.indexOf('workers.dev') >= 0 || cur.indexOf('proxy.breezeradio.com.cn') >= 0) return 2;
             return 1;                                   // 主代理 / 其他历史代理地址
         }
         return cur.indexOf('https://') === 0 ? 0 : 3;

@@ -3994,6 +3994,9 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
         "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
         "Access-Control-Allow-Headers": "Range, Content-Type",
         "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type",
+        # 明确告知前置 nginx（及其它反代）不要缓冲本响应；
+        # 否则中间层会把小块合并成整块，重新制造「攒够才转发」的延迟。
+        "X-Accel-Buffering": "no",
     }
 
     client = _get_proxy_client()
@@ -4052,8 +4055,23 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
 
     async def stream_generator(resp=resp, client=client):
         try:
-            CHUNK_SIZE = 65536
-            async for chunk in resp.aiter_bytes(chunk_size=CHUNK_SIZE):
+            # 【关键·勿改】实时透传：chunk_size 必须保持 None（不传）。
+            # httpx 的 ByteChunker 只有在缓冲区攒满 chunk_size 时才吐出内容
+            # （httpx 0.28.1 _decoders.ByteChunker.decode：`if self._buffer.tell() >= self._chunk_size`），
+            # 因此 chunk_size=65536 会把无限流变成「每 65536/字节率 秒才发一坨」：
+            # 64kbps→8.1s、128kbps→4.0s（2026-09-27 实测，直连上游则是连续 1254B 小包）。
+            # 该节奏的实测危害（客户端真实表现）：
+            #   ① 起播慢 —— ExoPlayer 起播需缓冲 2.5~3s 音频
+            #      （RadioService.BUFFER_LEVEL_PARAMS 第 3 列），但这段数据要等
+            #      首块攒满才送达，起播被推迟到「首个 64KB 到达」时刻。
+            #   ② 零缓冲余量 —— 块内音频时长≈一个周期（64kbps 下都是 8.2s），
+            #      网络层没有任何提前量，缓冲条长期贴 0，抗抖动能力≈0；
+            #      一旦触发重缓冲，需再攒 5~10s 音频（= 又一个周期）才能恢复。
+            # 注：不会触发客户端读超时（Android 为 30/35/45s，
+            #    见 RadioService.BUFFER_LEVEL_READ_TIMEOUT，远大于 8.2s 空档）。
+            # chunk_size=None 时 decode() 直接 `return [content]`，
+            # 上游有多少字节就立刻转发多少，TTFB=上游首字节。
+            async for chunk in resp.aiter_bytes():
                 yield chunk
         except Exception as e:
             logger.error(f"[ProxyAudio] 流式转发中断: {decoded_url[:80]} -> {e}")

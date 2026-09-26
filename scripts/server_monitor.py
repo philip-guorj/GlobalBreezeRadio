@@ -6,7 +6,7 @@
 检测项:
   - br-api (port 8100): /health
   - 代理服务 (port 3000): /health
-  - Nginx HTTPS (port 443): 公网首页
+  - Nginx HTTPS (port 443): 本机 --resolve 探测首页
   - 系统资源: 磁盘、内存
 
 状态文件: /tmp/br-monitor-state.json
@@ -38,12 +38,14 @@ BJ = timezone(timedelta(hours=8))
 
 # ============ 检测函数 ============
 
-def check_url(url, timeout=TIMEOUT):
+def check_url(url, timeout=TIMEOUT, resolve=None):
     """curl 一个 URL，返回 (ok: bool, status: str)"""
     try:
         args = ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
                 "--connect-timeout", str(timeout), "--max-time", str(timeout)]
-        if url.startswith("https://127.0.0.1"):
+        if resolve:
+            args += ["--resolve", resolve]
+        elif url.startswith("https://127.0.0.1"):
             args.append("-k")  # 本机检测跳过证书验证
         args.append(url)
         result = subprocess.run(args,
@@ -171,8 +173,11 @@ def main():
     checks.append(("代理服务 (3000)", proxy_ok, proxy_status))
     print(f"  {'✅' if proxy_ok else '❌'} 代理服务: {proxy_status}")
 
-    # 3. Nginx 公网（-k 跳过证书验证，本机回环地址没有匹配的 SNI）
-    web_ok, web_status = check_url("https://127.0.0.1/", timeout=8)
+    # 3. Nginx（--resolve 指向本机：SNI/Host 与真实域名一致。
+    #    回环裸 IP 无匹配 server，Nginx 会返回 404 造成永久误报）
+    web_ok, web_status = check_url(
+        "https://breezeradio.com.cn/", timeout=8,
+        resolve="breezeradio.com.cn:443:127.0.0.1")
     checks.append(("Nginx HTTPS (443)", web_ok, web_status))
     print(f"  {'✅' if web_ok else '❌'} Nginx: {web_status}")
 

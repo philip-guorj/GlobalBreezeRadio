@@ -333,9 +333,12 @@ def run_cleanup():
 
     dkr = run_cmd("which docker && docker images -q 2>/dev/null | wc -l || echo 'no_docker'", timeout=10)
     if "no_docker" not in dkr:
-        run_cmd("docker container prune -f 2>/dev/null", timeout=30)
+        # ⚠️ 共享服务器：另有 breeder-platform / stattools 容器在跑，其镜像无 registry 源、只能本地 build。
+        # 严禁 container prune（会删掉已停止的容器）与 image prune -a（会删掉有 tag 的镜像），
+        # 只清 docker 构建缓存 + 悬空镜像（dangling, <none>:<none>）。
+        run_cmd("docker builder prune -f 2>/dev/null", timeout=30)
         run_cmd("docker image prune -f 2>/dev/null", timeout=30)
-        lines.append("  ✅ Docker 悬空镜像/已停止容器已清理")
+        lines.append("  ✅ Docker 构建缓存/悬空镜像已清理")
 
     out = run_cmd("df -h / | tail -1")
     m = re.search(r"(\d+)%", out)

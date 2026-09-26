@@ -106,8 +106,9 @@ def main():
         before_pct = ""
         for line in out.split("\n"):
             parts = line.split()
-            if parts and parts[-1].endswith("%") and parts[-1] != "Use%":
-                before_pct = parts[-1]
+            # df -h 数据行形如: /dev/vda2 59G 26G 31G 46% / → 使用率在「倒数第 2 列」
+            if len(parts) >= 2 and parts[-2].endswith("%") and parts[-2] != "Use%":
+                before_pct = parts[-2]
                 break
     report.append("")
 
@@ -117,12 +118,19 @@ def main():
         ("2. journal 日志清理", "sudo journalctl --vacuum-time=3d"),
         ("3. 旧内核/依赖", "sudo apt-get autoremove --purge -y"),
         ("4. 临时文件清理", "sudo find /tmp -type f -atime +7 -delete 2>/dev/null; sudo find /var/tmp -type f -atime +7 -delete 2>/dev/null"),
-        ("5. Docker 构建缓存", "docker system prune -f -a"),
+        # ⚠️ 本机是共享服务器：另有 breeder-platform / stattools 两套业务容器在跑，
+        # 其镜像没有 registry 源、只能靠本地 build，一旦被删就无法恢复。
+        # 因此严禁 docker system prune -a / docker image prune -a（会删掉未被容器引用的镜像）。
+        # 这里只清 docker 构建缓存，不触碰任何容器与镜像。
+        ("5. Docker 构建缓存", "docker builder prune -f"),
         ("6. pip 缓存", "pip cache purge 2>/dev/null || pip3 cache purge 2>/dev/null"),
         ("7. Python __pycache__", "sudo find /home/ubuntu -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null"),
         ("8. 大日志截断", "find /home/ubuntu -name '*.py.log' -size +50M -exec truncate -s 0 {} + 2>/dev/null"),
-        ("9. br-dev-server.log 截断", "find /var/log -name 'br-dev-server.log' -size +50M -exec truncate -s 0 {} + 2>/dev/null"),
-        ("10. 清理旧 Docker 镜像", "docker image prune -a -f"),
+        # /var/log 下有 root 专属目录，find 不加 sudo 会因 Permission denied 返回 rc=1（假失败），
+        # 且 br-dev-server.log 属 root 需 sudo 才能 truncate。
+        ("9. br-dev-server.log 截断", "sudo find /var/log -name 'br-dev-server.log' -size +50M -exec truncate -s 0 {} + 2>/dev/null || true"),
+        # 仅清「悬空镜像」(dangling, <none>:<none>)，不带 -a，绝不删有 tag 的镜像。
+        ("10. Docker 悬空镜像", "docker image prune -f"),
     ]
 
     results = []
@@ -154,8 +162,8 @@ def main():
         after_pct = ""
         for line in out.split("\n"):
             parts = line.split()
-            if parts and parts[-1].endswith("%") and parts[-1] != "Use%":
-                after_pct = parts[-1]
+            if len(parts) >= 2 and parts[-2].endswith("%") and parts[-2] != "Use%":
+                after_pct = parts[-2]
                 break
     report.append("")
 
