@@ -79,7 +79,7 @@ import httpx
 import psycopg2
 import psycopg2.extras
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -1372,11 +1372,72 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
         conn.close()
 
 
+def _lenient_history_payload(raw: bytes) -> dict:
+    """容错解析收听历史上报体。
+
+    部分旧版 Android APK 在拼 JSON 时把引号写成 `\\"`（引号前多出反斜杠），
+    标准 json 解析会抛 JSONDecodeError，FastAPI 在校验前直接返回 422，
+    导致这些客户端的收听历史成片丢失（线上约 37% 的 /me/history 上报命中）。
+    这里先按标准 JSON 解析，失败后再逐步「去掉引号前的多余反斜杠」重试。
+    """
+    text = (raw or b"").decode("utf-8", "replace").strip()
+    if not text:
+        raise HTTPException(400, "empty body")
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    # 逐个尝试修复畸形 JSON，返回第一个能解析成功的
+    for cand in (
+        re.sub(r'\\+(?=")', '', text),   # 去掉双引号前的多余反斜杠（旧 APK 的主要问题）
+        text.replace('\\"', '"'),        # 兜底：\" → "
+        text.replace('\\', ''),          # 最后兜底：去掉所有反斜杠
+    ):
+        try:
+            data = json.loads(cand)
+            if isinstance(data, dict):
+                print("[history] 容错解析成功（已修复旧客户端畸形 JSON）")
+                return data
+        except Exception:
+            continue
+    raise HTTPException(400, "invalid json body")
+
+
+async def _history_request_body(request: Request) -> HistoryRecord:
+    """依赖：容错读取并校验收听历史上报体（替代直接使用 HistoryRecord 入参）。
+
+    这样即使旧客户端发来畸形 JSON，也不会在 FastAPI 入参校验阶段被 422 拒掉，
+    而是尽最大努力解析出字段后再走原有入库逻辑。
+    """
+    data = _lenient_history_payload(await request.body())
+    sid = data.get("station_id")
+    sid = "" if sid is None else str(sid)
+    try:
+        dur = int(float(data.get("duration") or 0))
+    except (TypeError, ValueError):
+        dur = 0
+    return HistoryRecord(
+        station_id=sid,
+        duration=dur,
+        source=str(data.get("source") or "click"),
+        session_id=str(data.get("session_id") or ""),
+        device_id=str(data.get("device_id") or ""),
+        name=str(data.get("name") or ""),
+        nickname=str(data.get("nickname") or ""),
+        client=str(data.get("client") or ""),
+    )
+
+
 @app.post("/api/v2/me/history")
-def record_history(req: HistoryRecord, request: Request):
+def record_history(request: Request, req: HistoryRecord = Depends(_history_request_body)):
     """记录收听历史：按 session_id/device_id/ip 三层降级合并，取最大时长"""
     uid = get_user_id(request)
     ip = _extract_client_ip(request)
+    # 容错解析后 station_id 可能缺失，直接跳过，避免写入脏数据
+    if not req.station_id:
+        return {"status": "skipped", "reason": "missing_station_id"}
     # 兜底截断异常时长（见 MAX_LISTEN_DURATION_SEC 说明）
     req.duration = _clamp_duration(req.duration)
     conn = get_conn()

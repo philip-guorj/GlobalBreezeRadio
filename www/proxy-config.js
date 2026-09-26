@@ -124,16 +124,32 @@
     };
     
     // ============ Web 播放多出口容灾（与 Android Native 容灾链同策略）============
-    // 出口顺序：直连(0) → 主代理 腾讯云(1) → 明文 http(3) → CF Worker(2，链尾兜底)
+    // 出口顺序（2026-09-27 改为 CF 优先）：CF Worker(2) → 主代理 腾讯云(1) → 直连(0) → 明文 http(3)
+    //   起点为直连的入口（FOREIGN_HLS/明文升级）保留直连首跳：0 → 2 → 1 → 3。
+    //   顺序由 BR_EXIT_PRIORITY 控制；置为 null 即恢复旧链（直连优先 0→1→3→2）。
     // 当主代理 502/TLS 失败(nginx 日志中 99% 的 502 来源)时，Web <audio> 逐级降级，
     // 每次切换后若仍失败会再次触发 audio.onerror，直至找到可用出口或全部失败。
     // 【2026-09】Render 备用出口被官方挂起(suspended)，曾用 CF Worker 替代；
     // 【2026-09-26】实测 CF Worker 在中国大陆被 SNI 阻断（100% 不可达，详见
-    //   reports/backup_playback_scan_812_20260925.md），已降为链尾兜底，不再作为主力出口。
+    //   reports/backup_playback_scan_812_20260925.md）；【2026-09-27】按需求将其提升为
+    //   代理首选（同时切换到自定义域名 proxy.breezeradio.com.cn 试图绕过 SNI 阻断）。
 
     // CF Worker 备用代理地址（链尾兜底；2026-09-27 切换到自定义域名 proxy.breezeradio.com.cn
     //   以绕过 workers.dev 的 SNI 阻断，提升国内可达性；原 workers.dev 地址仅作兜底）
     var BR_CF_WORKER_PROXY_URL = 'https://proxy.breezeradio.com.cn/proxy/audio?url=';
+
+    // ============ 出口优先级（2026-09-27 按需求改为「CF 优先」）============
+    // 需求：把出口链起点从 直连/主代理 改为【CF Worker 优先】。
+    //   目标链：CF Worker(2) → 主代理腾讯(1) → 源站直连(0) → 明文 http(3)
+    // ⚠️ 风险（务必知悉，出问题按下面方式回滚）：
+    //   CF Worker 在中国大陆曾被 SNI 阻断（workers.dev 100% 不可达，见
+    //   reports/backup_playback_scan_812_20260925.md）；2026-09-27 已切到自定义域名
+    //   proxy.breezeradio.com.cn 试图绕过，但若该域名在部分网络下仍不可达，
+    //   置顶会让「每次点播先白等一个超时出口」（启动看门狗 6s）才降级到主代理。
+    // 回滚：把 BR_EXIT_PRIORITY 置为 null 即恢复仓库实测最优的双入口链
+    //   （直连优先入口 [0,1,3,2] / 代理优先入口 [1,0,3,2]），无需改动其它代码。
+    var BR_EXIT_PRIORITY = [2, 1, 0, 3];
+    window.BR_EXIT_PRIORITY = BR_EXIT_PRIORITY;
 
     // ============ 海外台「直连优先」学习表 ============
     // 实测（2026-09-25）：BBC/Akamai 系源站国内直连 0.83s 且带 ACAO，而经主代理
@@ -350,14 +366,20 @@
 
         // 计算下一个出口 URL；无可用出口返回 null
         // 出口定义见上方 _exitUrlOf（0 直连 / 1 主代理 / 2 CF Worker / 3 明文 http）：
-        //   · 代理优先入口：1 → 0 → 3 → 2
-        //   · 直连优先入口（含 FOREIGN_HLS 台）：0 → 1 → 3 → 2
-        // CF Worker 一律链尾兜底（中国大陆实测不可达，只在前三档全失败后才尝试）。
+        //   · 代理优先入口：2 → 1 → 0 → 3（CF 优先，2026-09-27 改）
+        //   · 直连优先入口（含 FOREIGN_HLS 台）：0 → 2 → 1 → 3（起点仍为直连，其后 CF 优先于主代理）
+        // 2026-09-27 变更：CF Worker 由「链尾兜底」提升为「代理首选」（见 BR_EXIT_PRIORITY）。
+        //   置 BR_EXIT_PRIORITY=null 即恢复原双入口链（1→0→3→2 / 0→1→3→2）。
         // 出口 URL 一律由 this.orig（会话级原始源站 URL）派生，保证同一出口只有一个 URL。
         next: function(cur) {
             var orig = this.orig || _unwrapProxyUrl(cur);
             var order;
-            if (cur.indexOf('/proxy/audio?url=') >= 0) {
+            var _isProxyOrigin = cur.indexOf('/proxy/audio?url=') >= 0;
+            if (BR_EXIT_PRIORITY) {
+                // CF 优先：起点为代理时以 CF 为首跳；起点为直连时保留直连首跳，
+                // 其后严格按 CF → 主代理 → 明文 降级（CF 排在主代理之前）。
+                order = _isProxyOrigin ? [2, 1, 0, 3] : [0, 2, 1, 3];
+            } else if (_isProxyOrigin) {
                 order = [1, 0, 3, 2];
             } else {
                 order = [0, 1, 3, 2];

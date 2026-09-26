@@ -2396,6 +2396,14 @@ window.sppMiniToggleFav = function() {
                 }
             }
         }
+        // 【2026-09-27 CF 优先】无学习表记录时，默认首选 CF Worker 出口；其后按
+        //   CF → 主代理 → 直连 → 明文 降级（出口顺序见 proxy-config.js BR_EXIT_PRIORITY）。
+        //   回滚：将 proxy-config.js 的 BR_EXIT_PRIORITY 置为 null 后，删除本分支，
+        //   即恢复下方「直连优先 + 看门狗兜底」的原有逻辑。
+        if (typeof window.BR_CF_WORKER_PROXY_URL === 'string' && window.BR_CF_WORKER_PROXY_URL) {
+            console.log('[BR路由] CF 优先：默认走 CF Worker 出口:', url.substring(0, 60));
+            return window.BR_CF_WORKER_PROXY_URL + encodeURIComponent(url);
+        }
         // 无学习表记录：直连优先，看门狗 6s 无数据切主代理并记入直连失败表
         if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_brHost)) {
             return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
