@@ -313,22 +313,38 @@ def upsert_batch(cur, stations):
     batch_size = 200
     inserted = 0
     updated = 0
+    failed = 0
     total = len(stations)
 
+    sp_counter = 0
     for i in range(0, total, batch_size):
         batch = stations[i:i + batch_size]
         for s in batch:
+            sp_counter += 1
+            sp_name = f"upsert_sp_{sp_counter}"
             try:
+                cur.execute(f"SAVEPOINT {sp_name}")
                 cur.execute(UPSERT_SQL, s)
                 row = cur.fetchone()
-                if row is not None and row["is_insert"]:
-                    inserted += 1
-                else:
-                    updated += 1
-            except Exception:
-                # 极端情况下 RETURNING 取不到，保守计为插入（与原行为一致）
-                inserted += 1
-    return inserted, updated
+                if row is not None:
+                    # cur 是普通游标时 fetchone() 返回元组，按索引取；
+                    # 若将来换成 RealDictCursor 则按 key 取，二者都兼容。
+                    is_insert = row[0] if isinstance(row, (tuple, list)) else row.get("is_insert")
+                    if is_insert:
+                        inserted += 1
+                    else:
+                        updated += 1
+                cur.execute(f"RELEASE SAVEPOINT {sp_name}")
+            except Exception as e:
+                # 单行失败（如字段非法）只回退到保存点，避免整批事务中止；
+                # 按真实情况计为「失败」而非「新增」，否则会掩盖写入失败。
+                try:
+                    cur.execute(f"ROLLBACK TO SAVEPOINT {sp_name}")
+                except Exception:
+                    pass
+                failed += 1
+                logger.warning(f"  UPSERT 单行失败({s.get('name', '?')}): {e}")
+    return inserted, updated, failed
 
 
 def upsert_stations(conn, stations, dry_run=False):
@@ -346,12 +362,12 @@ def upsert_stations(conn, stations, dry_run=False):
     updated_total = 0
 
     with conn.cursor() as cur:
-        ins, upd = upsert_batch(cur, stations)
+        ins, upd, failed = upsert_batch(cur, stations)
         inserted_total += ins
         updated_total += upd
 
     conn.commit()
-    logger.info(f"  UPSERT: {len(stations)} 条 (新增 {inserted_total}, 更新 {updated_total})")
+    logger.info(f"  UPSERT: {len(stations)} 条 (新增 {inserted_total}, 更新 {updated_total}, 失败 {failed})")
     return inserted_total, updated_total
 
 
@@ -531,12 +547,21 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
         _uuids = [s["station_uuid"] for s in stations if s.get("station_uuid")]
         try:
             with conn.cursor() as cur:
+                # 注意：%s 会被 psycopg2 适配成 text[]，与 uuid 列比较会触发
+                # "operator does not exist: uuid = text"，进而使整笔事务进入 aborted 状态，
+                # 导致随后的 UPSERT 全部失败却被误计为「新增」（曾造成写入 0 条）。
+                # 显式转成 uuid[] 即可避免该类型错误。
                 cur.execute(
-                    "SELECT station_uuid FROM stations WHERE station_uuid = ANY(%s)",
+                    "SELECT station_uuid FROM stations WHERE station_uuid = ANY(%s::uuid[])",
                     (_uuids,),
                 )
                 existing_uuids = {r[0] for r in cur.fetchall()}
         except Exception as e:
+            # 该查询一旦失败会使事务作废，必须回滚，否则后续 UPSERT 仍在 aborted 事务上执行、全部落空。
+            try:
+                conn.rollback()
+            except Exception:
+                pass
             logger.warning(f"  新增判定查询失败（本次不触发图标下载）: {e}")
 
     # 入库

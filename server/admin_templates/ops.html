@@ -1,0 +1,345 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+.ops-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.ops-head h2{font-size:20px;color:#1a237e;margin:0}
+.ops-ctl{display:flex;align-items:center;gap:10px;font-size:13px;color:#666}
+.ops-ctl select,.ops-ctl button{padding:6px 10px;border:1px solid #ddd;border-radius:6px;background:#fff;font-size:13px;cursor:pointer}
+.ops-ctl button{color:#1a73e8}
+.ops-ctl button:hover{background:#f0f4ff}
+.ops-note{background:#fff8e1;border:1px solid #ffe082;color:#8d6e00;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.6;margin-bottom:18px}
+.ops-err{background:#fce8e6;border:1px solid #f5c6cb;color:#d93025;padding:12px 16px;border-radius:8px;margin-bottom:18px;font-size:13px}
+.ops-sec{padding:10px 0 4px}
+.ops-sec h3{font-size:16px;color:#1a237e;margin:18px 0 12px;padding-left:9px;border-left:4px solid #1a73e8}
+.ops-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;margin-bottom:8px}
+.ops-card{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.ops-card h4{font-size:13px;color:#555;margin:0 0 6px;font-weight:600}
+.chart{width:100%;height:300px}
+.chart.tall{height:380px}
+/* 90 天趋势图通栏：占满一整行，横轴 90 个点才不挤 */
+.chart.full{height:420px}
+.ops-card.full{grid-column:1 / -1}
+.ops-empty{display:flex;align-items:center;justify-content:center;height:260px;color:#999;font-size:13px}
+.kpi-card{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.08);text-align:center}
+.kpi-card .v{font-size:24px;font-weight:700;color:#1a237e}
+.kpi-card .l{font-size:12px;color:#888;margin-top:4px}
+</style>
+
+<div class="ops-head">
+  <h2>📊 运营看板（实时）</h2>
+  <div class="ops-ctl">
+    <span>更新时间：<b id="genTime">—</b></span>
+    <button id="btnRefresh">立即刷新</button>
+    <span>自动刷新</span>
+    <select id="autoSel">
+      <option value="0">关闭</option>
+      <option value="30">30 秒</option>
+      <option value="60" selected>60 秒</option>
+      <option value="300">5 分钟</option>
+    </select>
+  </div>
+</div>
+
+<div class="ops-note" id="opsNote">加载中…</div>
+<div class="ops-err" id="opsErr" style="display:none"></div>
+
+<div class="ops-sec">
+  <h3>① 服务器运行情况</h3>
+  <div class="grid" id="kpiServer"></div>
+  <div class="ops-grid">
+    <div class="ops-card"><h4>CPU 使用率 · 近24h</h4><div class="chart tall" id="cCpu24"></div></div>
+    <div class="ops-card"><h4>内存使用率 · 近24h</h4><div class="chart tall" id="cMem24"></div></div>
+    <div class="ops-card"><h4>系统负载 · 近24h</h4><div class="chart" id="cLoad24"></div></div>
+    <div class="ops-card"><h4>CPU 使用率 · 近7天</h4><div class="chart" id="cCpu7"></div></div>
+    <div class="ops-card"><h4>内存使用率 · 近7天</h4><div class="chart" id="cMem7"></div></div>
+    <div class="ops-card"><h4>服务重启次数</h4><div class="chart" id="cRestart"></div></div>
+  </div>
+</div>
+
+<div class="ops-sec">
+  <h3>② 电台数据</h3>
+  <div class="grid" id="kpiStations"></div>
+  <div class="ops-grid">
+    <div class="ops-card"><h4>有效 vs 无效电台</h4><div class="chart" id="cStationValid"></div></div>
+    <div class="ops-card full"><h4>每日新增电台 · 近90天</h4><div class="chart full" id="cStationNew"></div></div>
+    <div class="ops-card"><h4>窗口内新增电台数</h4><div class="chart" id="cStationAdded"></div></div>
+    <div class="ops-card"><h4>电台 · 地区分布(Top15+其他)</h4><div class="chart tall" id="cStationCountry"></div></div>
+    <div class="ops-card"><h4>电台 · 语言分布(Top15+其他)</h4><div class="chart tall" id="cStationLang"></div></div>
+    <div class="ops-card"><h4>电台 · 编码类型</h4><div class="chart" id="cStationCodec"></div></div>
+    <div class="ops-card"><h4>电台 · 内容类型</h4><div class="chart" id="cStationContent"></div></div>
+    <div class="ops-card"><h4>电台延迟分布</h4><div class="chart" id="cStationDelay"></div></div>
+    <div class="ops-card"><h4>电台响度分布 (LUFS)</h4><div class="chart" id="cStationLoud"></div></div>
+  </div>
+</div>
+
+<div class="ops-sec">
+  <h3>③ 用户数据</h3>
+  <div class="grid" id="kpiUsers"></div>
+  <div class="ops-grid">
+    <div class="ops-card full"><h4>每日新增注册 · 近90天</h4><div class="chart full" id="cUserSignup"></div></div>
+    <div class="ops-card"><h4>窗口内新增注册</h4><div class="chart" id="cUserAdded"></div></div>
+    <div class="ops-card"><h4>活跃用户数 (窗口内)</h4><div class="chart" id="cUserActive"></div></div>
+  </div>
+</div>
+
+<div class="ops-sec">
+  <h3>④ 收听情况（登录 vs 匿名）</h3>
+  <div class="ops-grid">
+    <div class="ops-card"><h4>收听次数</h4><div class="chart" id="cListenListens"></div></div>
+    <div class="ops-card"><h4>收听人数</h4><div class="chart" id="cListenListeners"></div></div>
+    <div class="ops-card"><h4>收听电台数</h4><div class="chart" id="cListenStations"></div></div>
+    <div class="ops-card"><h4>合计收听时长</h4><div class="chart" id="cListenHours"></div></div>
+    <div class="ops-card"><h4>平均收听时长</h4><div class="chart" id="cListenAvg"></div></div>
+    <div class="ops-card full"><h4>每日收听次数 · 近90天</h4><div class="chart full" id="cDailyListens"></div></div>
+  </div>
+</div>
+
+<div class="ops-sec">
+  <h3>⑤ 用户喜好分析</h3>
+  <div class="grid" id="kpiPref"></div>
+  <div class="ops-grid">
+    <div class="ops-card"><h4>用户偏好音频类型</h4><div class="chart" id="cPrefAudio"></div></div>
+    <div class="ops-card"><h4>收藏 · 语言分布(Top15+其他)</h4><div class="chart tall" id="cFavLang"></div></div>
+    <div class="ops-card"><h4>收藏 · 地区分布(Top15+其他)</h4><div class="chart tall" id="cFavCountry"></div></div>
+    <div class="ops-card"><h4>收藏 · 音频类型</h4><div class="chart" id="cFavAudio"></div></div>
+    <div class="ops-card"><h4>收听 · 语言分布(Top15+其他)</h4><div class="chart tall" id="cListenLang"></div></div>
+    <div class="ops-card"><h4>收听 · 地区分布(Top15+其他)</h4><div class="chart tall" id="cListenCountry"></div></div>
+    <div class="ops-card"><h4>收听 · 音频类型</h4><div class="chart" id="cListenAudio"></div></div>
+  </div>
+</div>
+
+<script src="/admin/static/echarts.min.js"></script>
+<script>
+var DATA = null, timer = null;
+var PAL = ['#1a73e8','#d93025','#188038','#e37400','#7b1fa2','#00838f','#c2185b'];
+var chartMap = {};
+function mk(id, opt){
+  var el = document.getElementById(id);
+  if(!el) return;
+  if(!chartMap[id]) chartMap[id] = echarts.init(el);
+  chartMap[id].setOption(opt, true);
+}
+function drop(id){
+  var el = document.getElementById(id);
+  if(chartMap[id]){ chartMap[id].dispose(); delete chartMap[id]; }
+  return el;
+}
+window.addEventListener('resize', function(){
+  for(var k in chartMap) chartMap[k].resize();
+});
+function num(v){ return v==null?null:Number(v); }
+function fmtInt(v){ return v==null?'—':Number(v).toLocaleString('en-US'); }
+function pct(v){ return v==null?'—':v+'%'; }
+function fmtDur(s){ s=num(s)||0; var h=Math.floor(s/3600), m=Math.floor((s%3600)/60); return (h?h+'h ':'')+m+'m'; }
+
+function bar(id,names,vals,color,horizontal){
+  mk(id,{
+    tooltip:{trigger:'axis'},
+    grid:{left:horizontal?130:50,right:24,top:20,bottom:horizontal?20:60},
+    xAxis: horizontal?{type:'value'}:{type:'category',data:names,axisLabel:{interval:0,rotate:names.length>8?30:0}},
+    yAxis: horizontal?{type:'category',data:names}:{type:'value'},
+    series:[{type:'bar',data:vals,itemStyle:{color:color},label:{show:true,position:horizontal?'right':'top',fontSize:11}}]
+  });
+}
+function pie(id,items){
+  mk(id,{
+    tooltip:{trigger:'item',formatter:'{b}: {c} ({d}%)'},
+    legend:{bottom:0,type:'scroll'},
+    series:[{type:'pie',radius:['38%','66%'],center:['50%','48%'],data:items,label:{formatter:'{b}\n{c}'}}]
+  });
+}
+function area(id,labels,series,unit,labelCount){
+  // labelCount: 期望横轴标签数量（通栏的 90 天图更宽，可以显示更密的日期标签）
+  var iv = Math.ceil(labels.length/(labelCount||12));
+  mk(id,{
+    tooltip:{trigger:'axis'},
+    legend:{top:0,right:8},
+    grid:{left:55,right:24,top:34,bottom:40},
+    xAxis:{type:'category',data:labels,axisLabel:{interval:iv}},
+    yAxis:{type:'value',name:unit||''},
+    series:series.map(function(s){return {name:s.name,type:'line',smooth:true,showSymbol:false,areaStyle:{opacity:.15},data:s.data,itemStyle:{color:s.color}};})
+  });
+}
+function topOther(arr,total,n){
+  var s=arr.slice().sort(function(a,b){return b[1]-a[1];}).slice(0,n);
+  var sum=s.reduce(function(x,y){return x+y[1];},0), other=total-sum;
+  var names=s.map(function(x){return x[0];}), vals=s.map(function(x){return x[1];});
+  if(other>0){ names.push('其他'); vals.push(other); }
+  return {names:names,vals:vals};
+}
+function mergeLang(arr){
+  var m={};
+  arr.forEach(function(x){ var k=String(x[0]).trim().toLowerCase(); m[k]=(m[k]||0)+x[1]; });
+  return Object.keys(m).map(function(k){return [k,m[k]];}).sort(function(a,b){return b[1]-a[1];});
+}
+function kpiHtml(items){
+  return items.map(function(k){
+    return '<div class="kpi-card"><div class="v" style="color:'+k[2]+'">'+k[1]+'</div><div class="l">'+k[0]+'</div></div>';
+  }).join('');
+}
+
+function render(){
+  var D = DATA;
+  document.getElementById('genTime').textContent = D.generated_at || '—';
+  // 数据库取数失败时显式暴露，避免只剩服务器数据、其余区块静默空白
+  if(D.db_error){ showErr('数据库取数失败：'+D.db_error); }
+  var ret = D.sar_retention_days || 0;
+  document.getElementById('opsNote').innerHTML =
+    '口径：有效电台 = 探测可达(lastcheckok) + 非静音；语言分布已做大小写归并；content_type 字段库内无数据。'+
+    '服务器负载(sar)保留约 <b>'+ret+'</b> 天，故仅展示 24h/7d 真实趋势；'+
+    '服务重启次数取自 journalctl（日志仅保留约 1 天，故各窗口数值相同，即近 24h 内重启次数）。'+
+    '其余指标每次请求现算。';
+
+  var sr = D.server_realtime||{};
+  document.getElementById('kpiServer').innerHTML = kpiHtml([
+    ['CPU 使用率', pct(sr.cpu_usage), '#d93025'],
+    ['内存使用率', pct(sr.mem_pct), '#1a73e8'],
+    ['磁盘使用率', pct(sr.disk_pct), '#188038'],
+    ['系统负载(1m)', (sr.load_avg&&sr.load_avg[0])||'—', '#e37400'],
+    ['运行时长', sr.uptime||'—', '#00838f'],
+    ['当前在线', (D.online&&D.online.online_now)||0, '#188038']
+  ]);
+
+  var st=D.stations||{}, invalid=(st.total||0)-(st.valid||0);
+  document.getElementById('kpiStations').innerHTML = kpiHtml([
+    ['电台总数', fmtInt(st.total), '#1a73e8'],
+    ['有效电台(可达+非静音)', fmtInt(st.valid), '#188038'],
+    ['无效/不可达', fmtInt(invalid), '#d93025']
+  ]);
+
+  var us=D.users||{};
+  document.getElementById('kpiUsers').innerHTML = kpiHtml([
+    ['登录用户总数', fmtInt(us.total), '#1a73e8'],
+    ['匿名设备(累计)', fmtInt(us.anon_devices_total), '#e37400'],
+    ['90天新增注册', fmtInt(us.signup_90d), '#188038'],
+    ['90天活跃登录', fmtInt(us.active_logged_90d), '#7b1fa2'],
+    ['90天活跃匿名', fmtInt(us.active_anon_90d), '#00838f']
+  ]);
+
+  var pr=D.preferences||{};
+  document.getElementById('kpiPref').innerHTML = kpiHtml([
+    ['已分析偏好用户', fmtInt(pr.pref_count), '#188038'],
+    ['平均偏好能量', (pr.pref_avg&&pr.pref_avg.energy!=null)?pr.pref_avg.energy:'—', '#1a73e8'],
+    ['平均语音占比', (pr.pref_avg&&pr.pref_avg.speech_ratio!=null)?pr.pref_avg.speech_ratio:'—', '#7b1fa2']
+  ]);
+
+  // ① 服务器
+  var lt=D.load_trend||{};
+  if(lt['24h']&&lt['24h'].ok){
+    var t=lt['24h'];
+    area('cCpu24',t.labels,[{name:'CPU%',data:t.cpu,color:PAL[0]}],'%');
+    area('cMem24',t.labels,[{name:'MEM%',data:t.mem,color:PAL[1]}],'%');
+    area('cLoad24',t.labels,[{name:'1m',data:t.ld1,color:PAL[1]},{name:'5m',data:t.ld5,color:PAL[3]},{name:'15m',data:t.ld15,color:PAL[2]}],'');
+  }
+  if(lt['7d']&&lt['7d'].ok){
+    area('cCpu7',lt['7d'].labels,[{name:'CPU%',data:lt['7d'].cpu,color:PAL[0]}],'%');
+    area('cMem7',lt['7d'].labels,[{name:'MEM%',data:lt['7d'].mem,color:PAL[1]}],'%');
+  }
+  var rc=D.restart_counts||{}, svc=Object.keys(rc);
+  if(svc.length){
+    var wins=['1d','7d','30d','90d'];
+    mk('cRestart',{
+      tooltip:{trigger:'axis'},legend:{top:0,right:8},
+      grid:{left:50,right:24,top:34,bottom:30},
+      xAxis:{type:'category',data:svc},yAxis:{type:'value',minInterval:1},
+      series:wins.map(function(w,i){
+        return {name:w,type:'bar',data:svc.map(function(s){return num(rc[s][w])||0;}),itemStyle:{color:PAL[i+1]}};
+      })
+    });
+  }
+
+  // ② 电台
+  pie('cStationValid',[{name:'有效(可达+非静音)',value:st.valid||0,itemStyle:{color:'#188038'}},{name:'无效/不可达',value:invalid,itemStyle:{color:'#d93025'}}]);
+  if(st.daily_new&&st.daily_new.length) area('cStationNew',st.daily_new.map(function(x){return x.d;}),[{name:'新增',data:st.daily_new.map(function(x){return num(x.c);}),color:PAL[0]}],'个',16);
+  var adds=[['1d',st.added_1d],['7d',st.added_7d],['30d',st.added_30d],['90d',st.added_90d]];
+  bar('cStationAdded',adds.map(function(x){return x[0];}),adds.map(function(x){return x[1]||0;}),PAL[3],false);
+  if(st.by_country&&st.by_country.length){ var o=topOther(st.by_country,st.total,15); bar('cStationCountry',o.names,o.vals,PAL[0],true); }
+  if(st.by_language&&st.by_language.length){ var o2=topOther(mergeLang(st.by_language),st.total,15); bar('cStationLang',o2.names,o2.vals,PAL[4],true); }
+  if(st.by_codec&&st.by_codec.length){ var o3=topOther(st.by_codec,st.total,10); pie('cStationCodec',o3.names.map(function(n,i){return {name:n,value:o3.vals[i]};})); }
+  var ctEl=drop('cStationContent');
+  if(st.by_content_type&&st.by_content_type.length){
+    var o4=topOther(st.by_content_type,st.total,10);
+    ctEl.innerHTML='';
+    bar('cStationContent',o4.names,o4.vals,PAL[5],true);
+  }else{
+    ctEl.innerHTML='<div class="ops-empty">content_type 字段暂无数据</div>';
+  }
+  if(st.delay_dist){
+    var od=['≤100ms','100-300ms','300-800ms','800-1500ms','1500-3000ms','>3000ms','未测'], md={};
+    st.delay_dist.forEach(function(d){md[d.label]=d.value;});
+    var dn=od.filter(function(x){return x in md;});
+    bar('cStationDelay',dn,dn.map(function(x){return md[x];}),PAL[2],false);
+  }
+  if(st.loudness_dist){
+    var ol=['<-20','-20~-15','-15~-10','-10~-5','-5~0','0~+5','>+5','未测'], ml={};
+    st.loudness_dist.forEach(function(d){ml[d.label]=d.value;});
+    var ln=ol.filter(function(x){return x in ml;});
+    bar('cStationLoud',ln,ln.map(function(x){return ml[x];}),PAL[3],false);
+  }
+
+  // ③ 用户
+  if(us.daily_signup&&us.daily_signup.length) area('cUserSignup',us.daily_signup.map(function(x){return x.d;}),[{name:'注册',data:us.daily_signup.map(function(x){return num(x.c);}),color:PAL[2]}],'人',16);
+  var sg=[['1d',us.signup_1d],['7d',us.signup_7d],['30d',us.signup_30d],['90d',us.signup_90d]];
+  bar('cUserAdded',sg.map(function(x){return x[0];}),sg.map(function(x){return x[1]||0;}),PAL[2],false);
+  var aw=['1d','7d','30d','90d'];
+  mk('cUserActive',{
+    tooltip:{trigger:'axis'},legend:{top:0,right:8},
+    grid:{left:50,right:24,top:34,bottom:30},
+    xAxis:{type:'category',data:aw},yAxis:{type:'value'},
+    series:[
+      {name:'登录',type:'bar',data:aw.map(function(w){return num(us['active_logged_'+w])||0;}),itemStyle:{color:PAL[0]}},
+      {name:'匿名',type:'bar',data:aw.map(function(w){return num(us['active_anon_'+w])||0;}),itemStyle:{color:PAL[3]}}
+    ]
+  });
+
+  // ④ 收听
+  var L=D.listening||{};
+  function Lg(w,k){return num(L[w]&&L[w].logged&&L[w].logged[k])||0;}
+  function La(w,k){return num(L[w]&&L[w].anon&&L[w].anon[k])||0;}
+  function pair(id,a,b,name){
+    mk(id,{tooltip:{trigger:'axis'},legend:{top:0,right:8},grid:{left:55,right:24,top:34,bottom:30},
+      xAxis:{type:'category',data:aw},yAxis:{type:'value',name:name||''},
+      series:[{name:'登录',type:'bar',data:a,itemStyle:{color:PAL[0]}},{name:'匿名',type:'bar',data:b,itemStyle:{color:PAL[3]}}]});
+  }
+  pair('cListenListens',aw.map(function(w){return Lg(w,'listens');}),aw.map(function(w){return La(w,'listens');}),'次');
+  pair('cListenListeners',aw.map(function(w){return Lg(w,'listeners');}),aw.map(function(w){return La(w,'listeners');}),'人');
+  pair('cListenStations',aw.map(function(w){return Lg(w,'stations');}),aw.map(function(w){return La(w,'stations');}),'个');
+  pair('cListenHours',aw.map(function(w){return +(Lg(w,'total_sec')/3600).toFixed(1);}),aw.map(function(w){return +(La(w,'total_sec')/3600).toFixed(1);}),'小时');
+  pair('cListenAvg',aw.map(function(w){return +(Lg(w,'avg_sec')/60).toFixed(1);}),aw.map(function(w){return +(La(w,'avg_sec')/60).toFixed(1);}),'分钟');
+  if(L.daily_listens) area('cDailyListens',L.daily_listens.map(function(x){return x.d;}),[{name:'登录',data:L.daily_listens.map(function(x){return num(x.logged);}),color:PAL[0]},{name:'匿名',data:L.daily_listens.map(function(x){return num(x.anon);}),color:PAL[3]}],'次',16);
+
+  // ⑤ 喜好
+  if(pr.pref_audio_type) pie('cPrefAudio',pr.pref_audio_type.map(function(x){return {name:x.label,value:x.value};}));
+  if(pr.fav_by_language){ var f1=topOther(mergeLang(pr.fav_by_language.map(function(x){return [x.label,x.value];})),pr.fav_by_language.reduce(function(s,x){return s+x.value;},0),15); bar('cFavLang',f1.names,f1.vals,PAL[4],true); }
+  if(pr.fav_by_country){ var f2=topOther(pr.fav_by_country.map(function(x){return [x.label,x.value];}),pr.fav_by_country.reduce(function(s,x){return s+x.value;},0),15); bar('cFavCountry',f2.names,f2.vals,PAL[0],true); }
+  if(pr.fav_by_audio_type) pie('cFavAudio',pr.fav_by_audio_type.map(function(x){return {name:x.label,value:x.value};}));
+  if(pr.listen_by_language){ var f3=topOther(mergeLang(pr.listen_by_language.map(function(x){return [x.label,x.value];})),pr.listen_by_language.reduce(function(s,x){return s+x.value;},0),15); bar('cListenLang',f3.names,f3.vals,PAL[5],true); }
+  if(pr.listen_by_country){ var f4=topOther(pr.listen_by_country.map(function(x){return [x.label,x.value];}),pr.listen_by_country.reduce(function(s,x){return s+x.value;},0),15); bar('cListenCountry',f4.names,f4.vals,PAL[2],true); }
+  if(pr.listen_by_audio_type) pie('cListenAudio',pr.listen_by_audio_type.map(function(x){return {name:x.label,value:x.value};}));
+}
+
+function showErr(msg){
+  var e=document.getElementById('opsErr');
+  e.style.display='block'; e.textContent='数据加载失败：'+msg;
+}
+async function load(){
+  try{
+    var r = await fetch('/admin/api/ops',{cache:'no-store'});
+    if(!r.ok){ showErr('HTTP '+r.status); return; }
+    var j = await r.json();
+    if(j.error){ showErr(j.error); return; }
+    document.getElementById('opsErr').style.display='none';
+    DATA = j;
+    render();
+  }catch(err){ showErr(err.message||String(err)); }
+}
+function setAuto(sec){
+  if(timer){ clearInterval(timer); timer=null; }
+  if(sec>0) timer=setInterval(load, sec*1000);
+}
+document.getElementById('btnRefresh').onclick=load;
+document.getElementById('autoSel').onchange=function(){ setAuto(+this.value); };
+setAuto(60);
+load();
+</script>
+{% endblock %}

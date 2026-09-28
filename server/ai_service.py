@@ -733,7 +733,7 @@ class AiService:
                     scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
                          model=model, client=client, scene_models=scene_models,
-                         disable_thinking=(name in ("glm", "agnes")))
+                         disable_thinking=(name in ("glm",)))
             self.providers[name] = p
             self._ordered_names.append(name)
             model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")

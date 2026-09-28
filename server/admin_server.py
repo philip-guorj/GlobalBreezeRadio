@@ -23,10 +23,18 @@ import httpx
 import psycopg2
 import psycopg2.extras
 from fastapi import FastAPI, Form, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, FileResponse
 from jinja2 import Environment, FileSystemLoader
 
 from db_config import get_conn
+
+# 运营看板实时指标（可选模块：缺失时看板路由给出提示，不影响其余后台功能）
+try:
+    from ops_metrics import collect_ops
+    OPS_AVAILABLE = True
+except ImportError:
+    OPS_AVAILABLE = False
+    collect_ops = None
 
 logger = logging.getLogger("admin_server")
 
@@ -2201,3 +2209,39 @@ async def server_action(request: Request):
     ok, msg = run_server_action(action, service)
     msg_type = "ok" if ok else "err"
     return RedirectResponse(url=f"/admin/server?msg={msg}&msg_type={msg_type}", status_code=302)
+
+
+# ============ 运营看板（实时） ============
+# 与一次性导出报告的区别：数据由 /admin/api/ops 每次请求现算（sar/journalctl 结果短时缓存），
+# 页面定时重新拉取并重绘 ECharts，因此看板始终反映服务器当前状态。
+
+@app.get("/admin/static/echarts.min.js")
+def ops_echarts():
+    """本地托管 ECharts，避免依赖外网 CDN（后台原有页面用 Chart.js CDN，此处不强依赖）。"""
+    p = Path(__file__).parent / "admin_static" / "echarts.min.js"
+    if p.exists():
+        return FileResponse(str(p), media_type="application/javascript")
+    return JSONResponse({"error": "echarts.min.js not found"}, status_code=404)
+
+
+@app.get("/admin/api/ops")
+def ops_api(request: Request):
+    redir = require_admin(request)
+    if redir:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    if not OPS_AVAILABLE:
+        return JSONResponse({"error": "ops_metrics 模块不可用"}, status_code=500)
+    try:
+        return JSONResponse(collect_ops())
+    except Exception as e:
+        logger.exception("ops api failed")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.get("/admin/ops", response_class=HTMLResponse)
+def ops_page(request: Request):
+    redir = require_admin(request)
+    if redir:
+        return redir
+    tpl = _env.get_template("ops.html")
+    return HTMLResponse(tpl.render(section="ops", title="运营看板", ops_available=OPS_AVAILABLE))
