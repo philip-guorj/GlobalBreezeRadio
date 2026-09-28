@@ -32,3 +32,10 @@ BEGIN
         CREATE INDEX IF NOT EXISTS idx_anon_log_device ON listening_anon_log(device_id);
     END IF;
 END $$;
+
+-- 为已有表添加 merged_user_id / merged_at 列（幂等）
+-- 用途：匿名记录被并入账号 user_history 后打标（见 api_server.py 的 /me/history/merge-device），
+--       保证「并入」可反复调用而不重复计入，同时保留匿名侧原始数据供统计使用。
+ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS merged_user_id INTEGER;
+ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS merged_at TIMESTAMP;
+CREATE INDEX IF NOT EXISTS idx_anon_log_merged ON listening_anon_log(device_id, merged_user_id);

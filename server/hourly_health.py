@@ -15,17 +15,25 @@ import sys
 import time
 import urllib.request
 import urllib.error
+import urllib.parse
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 import calendar
 
 # ============ 配置 ============
-MAIL_TO = "feedback@globalbreezeradio.com"
+MAIL_TO = "philip.guorj@gmail.com"
+# 异常类邮件抄送人：仅「系统异常 / 已自动修复 / 有告警」三类抄送，
+#   正常态（🟢有提示、🟢每日汇总）一律不抄送。口径见 ABNORMAL_MAIL_KINDS。
 MAIL_CC = "philip.guo@foxmail.com"
 SEND_MAIL_SCRIPT = "/home/ubuntu/send_mail.py"
 STATE_FILE = "/tmp/br-hourly-state.json"
 NGINX_LOG = "/var/log/nginx/access.log"
 BJ = timezone(timedelta(hours=8))
+
+# CF Worker 代理（2026-09-27 起为客户端出口链首选，见 www/proxy-config.js BR_EXIT_PRIORITY）
+#   端点与 Render / 腾讯云 br-api 一致：/health、/proxy/audio?url=<encoded>
+CF_PROXY_BASE = "https://proxy.breezeradio.com.cn"
+CF_PROXY_PROBE = "https://breezeradio.com.cn/favicon.ico"  # 转发探测用源站静态资源
 
 # AI 多 Provider 配置（crontab 需在 crontab 文件或 .env 中设置环境变量）
 AI_PROVIDER_CONFIGS = [
@@ -424,6 +432,61 @@ def check_proxy_function():
         return False, str(e)[:60]
 
 
+def check_cf_proxy():
+    """CF Worker 代理（客户端出口链首选）存活 + 转发功能。
+
+    两层校验：
+      1) 存活：GET {base}/health → 200 且 JSON status=ok，并回报 Worker 版本号；
+      2) 转发：经 Worker 取源站静态资源，要求 HTTP 200、字节数 >0，
+         且与直连字节数一致（证明字节透传未被截断/改写）。
+
+    Worker 无 systemd 单元、异常需 wrangler 重新部署，故不做本地自愈。
+    """
+    ok, out = run_cmd([
+        "curl", "-s", "--connect-timeout", "10", "--max-time", "15",
+        CF_PROXY_BASE + "/health",
+    ], 20)
+    if not ok or not out:
+        return False, "no_response"
+    try:
+        info = json.loads(out)
+    except Exception:
+        return False, f"非JSON响应 {out[:40]}"
+    if info.get("status") != "ok":
+        return False, f"status={info.get('status')}"
+    ver = info.get("version") or "?"
+
+    # ── 转发功能 ──
+    proxied = f"{CF_PROXY_BASE}/proxy/audio?url={urllib.parse.quote(CF_PROXY_PROBE, safe='')}"
+    ok2, out2 = run_cmd([
+        "curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{size_download}",
+        "--connect-timeout", "10", "--max-time", "20", proxied,
+    ], 25)
+    if not ok2 or not out2:
+        return False, f"{ver}; 转发 no_response"
+    parts = out2.split()
+    code = parts[0] if parts else "?"
+    try:
+        size = int(float(parts[1])) if len(parts) > 1 else 0
+    except ValueError:
+        size = 0
+    if not code.startswith("2") or size <= 0:
+        return False, f"{ver}; 转发 HTTP {code} {size}B"
+
+    # 与直连字节数比对（直连本身失败则跳过比对，不制造误报）
+    ok3, direct = run_cmd([
+        "curl", "-s", "-o", "/dev/null", "-w", "%{size_download}",
+        "--connect-timeout", "10", "--max-time", "15", CF_PROXY_PROBE,
+    ], 20)
+    if ok3 and direct:
+        try:
+            if int(float(direct)) != size:
+                return False, f"{ver}; 转发字节 {size}B ≠ 直连 {direct}B"
+        except ValueError:
+            pass
+    return True, f"{ver}; 转发OK {size}B"
+
+
 # ============ 自动修复（增强版） ============
 
 def _sudo(cmd_str, timeout=15):
@@ -644,14 +707,28 @@ def parse_hourly_log(log_path):
 
 # ============ 邮件发送 ============
 
-def send_notification(subject, body):
-    """通过服务器端 send_mail.py 发送邮件"""
+# 会抄送 MAIL_CC 的邮件类型：🔴系统异常 / 🟡已自动修复 / 🟡有告警；
+#   "hint"（🟢正常有提示）与 "daily"（🟢每日汇总）属正常态，一律不抄送。
+ABNORMAL_MAIL_KINDS = ("failed", "fixed", "warn")
+
+
+def mail_cc_for(kind):
+    """按邮件类型返回抄送地址；非异常类返回 None（不抄送）。"""
+    return MAIL_CC if kind in ABNORMAL_MAIL_KINDS else None
+
+
+def send_notification(subject, body, cc=None):
+    """通过服务器端 send_mail.py 发送邮件
+
+    cc: 抄送地址；为 None / 空 / 与收件人相同时不产生 --cc 参数。
+    """
     try:
         cmd = [
             sys.executable, SEND_MAIL_SCRIPT, subject, body,
             "--to", MAIL_TO,
-            "--cc", MAIL_CC,
         ]
+        if cc and cc != MAIL_TO:
+            cmd += ["--cc", cc]
         result = subprocess.run(
             cmd,
             capture_output=True, text=True, timeout=60,
@@ -802,6 +879,11 @@ def main():
         checks.append(("代理转发功能", fn_ok, fn_st))
         print(f"  {'✅' if fn_ok else '❌'} 代理转发: {fn_st}")
 
+    # CF Worker 代理（客户端出口链首选，无自愈手段 → 仅检测告警）
+    cf_ok, cf_st = check_cf_proxy()
+    checks.append(("CF代理 (Worker)", cf_ok, cf_st))
+    print(f"  {'✅' if cf_ok else '❌'} CF代理: {cf_st}")
+
     # Nginx（通过域名 Host header，否则 127.0.0.1 不匹配 server_name
     ok, st = check_nginx()
     checks.append(("Nginx (443)", ok, st))
@@ -939,6 +1021,7 @@ def main():
         "本地代理 (3000)":   "br-dev-server",
         "代理转发功能":      "br-dev-server",
         "VPN (ShadowSocks)": "shadowsocks-libev",
+        # CF代理 (Worker) 无 systemd 单元（云端 Worker，需 wrangler 重新部署），不在此映射
     }
     for f_name in failed_items[:]:
         sd_name = repair_map.get(f_name)
@@ -952,7 +1035,7 @@ def main():
     if fixed_items:
         time.sleep(2)
         still_failed = []
-        for n, _, _ in critical_checks:
+        for n, ok_now, _ in critical_checks:
             if n in fixed_names:
                 # 对已修复的重新验证
                 if "br-api" in n:
@@ -965,9 +1048,11 @@ def main():
                     ok = True
                 if not ok:
                     still_failed.append(n)
-            else:
-                if not n[1]:  # 原检测失败
-                    still_failed.append(n)
+            elif not ok_now:
+                # 原检测失败且未参与自愈 → 计入故障。
+                # （旧代码为 n[1]：n 是检查项名字符串，n[1] 恒为名字第 2 个字符、
+                #   永远为真，导致只要有任何一项被自动修复，其余故障会被静默吞掉）
+                still_failed.append(n)
         failed_items = still_failed
     else:
         # 没有修复，保留原始故障列表
@@ -1018,6 +1103,7 @@ def main():
     # ====== 6. 邮件决策 ======
     should_send = False
     subject = ""
+    mail_kind = "daily"  # failed/fixed/warn 抄送 MAIL_CC；hint/daily 不抄送
 
     if failed_items:
         # 无法修复 → 🔴 立即报警（不等待，赶紧通知）
@@ -1028,6 +1114,7 @@ def main():
             detail += f"\n✅ 已自动修复: {'; '.join(fix_strs)}"
         body = detail + "\n" + body
         should_send = True
+        mail_kind = "failed"
         state["consecutive_failures"] = state.get("consecutive_failures", 0) + 1
         state["last_status"] = "offline"
 
@@ -1037,6 +1124,7 @@ def main():
         subject = f"🟡 BR系统已自动修复 - {hour_str}"
         body = f"✅ 已自动修复: {'; '.join(fix_strs)}\n" + body
         should_send = True
+        mail_kind = "fixed"
         state["last_status"] = "online"
         state["consecutive_failures"] = 0
 
@@ -1046,6 +1134,7 @@ def main():
             subject = f"🟡 BR系统有告警 - {hour_str}"
             body = f"⚠️ {', '.join(warn_items)}\n" + body
             should_send = True
+            mail_kind = "warn"
             state["last_status"] = "warning"
 
     elif warn_items:
@@ -1054,6 +1143,7 @@ def main():
             subject = f"🟢 BR系统正常（有提示） - {hour_str}"
             body = f"ℹ️ {', '.join(warn_items)}\n" + body
             should_send = True
+            mail_kind = "hint"
             state["last_status"] = "ok"
 
     else:
@@ -1066,8 +1156,9 @@ def main():
         state["consecutive_failures"] = 0
 
     if should_send:
-        print(f"\n  📧 发送邮件: {subject[:50]}...")
-        send_notification(subject, body)
+        cc = mail_cc_for(mail_kind)
+        print(f"\n  📧 发送邮件: {subject[:50]}...{'  (抄送 ' + cc + ')' if cc else '  (不抄送)'}")
+        send_notification(subject, body, cc=cc)
         state["last_send_time"] = now
     else:
         print(f"\n  📭 距上次发送仅 {time_since_last_send/60:.0f} 分钟，跳过")

@@ -24,7 +24,7 @@ SMTP_SERVER = os.getenv("BR_SMTP_SERVER", "smtp.qq.com")
 SMTP_PORT = int(os.getenv("BR_SMTP_PORT", "587"))
 SMTP_USER = os.getenv("BR_SMTP_USER", "philip.guo@foxmail.com")
 SMTP_PASSWORD = os.getenv("BR_SMTP_PASSWORD", "")
-MAIL_TO = os.getenv("BR_MAIL_TO", "philip.guo@foxmail.com")
+MAIL_TO = os.getenv("BR_MAIL_TO", "philip.guorj@gmail.com")
 
 def check_measurement_progress(client):
     """检查服务器上响度测量和连通性检测的进度，返回格式化文本"""

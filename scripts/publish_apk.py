@@ -3,16 +3,25 @@
 """
 publish_apk.py - 仅 APK 分发（不部署 server 代码、不重启服务）：
 1. 校验 version.properties 与 www/index.html meta 一致
-2. 将最新 Release APK 复制到 releases/ 留档
-3. 上传 APK -> /var/www/breezeradio/breezeradio.apk 并校验远程大小
-4. 生成热更包 releases/web-{versionCode}.zip 并上传 web-updates/ 并校验
+2. 校验 Release APK 文件名版本号与 version.properties 一致（防残留旧包误发）
+3. 将最新 Release APK 复制到 releases/ 留档
+4. 上传 APK -> /var/www/breezeradio/breezeradio.apk 并校验远程大小
 5. 按 MD5 增量同步站点根目录资源（浏览器/PWA 直接请求根目录 js/css，
    缺失会导致线上 404；app-version.json 永不回传，防止旧清单覆盖线上）
-6. 更新线上 app-version.json（versionCode/versionName/apkUrl/apkSize/zipUrl/zipSize/zipMd5）
-7. 线上健康检查：app-version.json 一致性 + APK/zip 可下载
+6. 更新线上 app-version.json：
+   versionCode/versionName/minApkCode/apkUrl/apkSize/apkCode (+ 可选 zip 字段)
+   【默认不发 zip】本脚本是"完整发版"路径，含原生改动；热更只覆盖 www，
+   原生 Java 改动不生效，下发 zip 只会让客户端多出一个走不通的"热更"选项
+   （选了之后仍提示有更新 = 半残态）。故默认写 minApkCode=本次 code、
+   zipUrl=null，明确"本版必须装 APK"。确需给已装新版 APK 的设备补前端时
+   才用 --with-zip（少见，且此时 minApkCode 仍写本次 code 以杜绝半残）。
+7. 线上健康检查：app-version.json 一致性 + APK 可下载 + （带 zip 时）zip 可下载
 
-用法: python scripts/publish_apk.py
+用法:
+  python scripts/publish_apk.py            # 完整发版（默认，不发 zip）
+  python scripts/publish_apk.py --with-zip # 额外生成并下发热更包
 """
+import argparse
 import glob
 import hashlib
 import json
@@ -133,7 +142,7 @@ def _build_zip(vc):
     return zip_path, size, md5
 
 
-def main():
+def main(with_zip=False):
     vc, vn = _read_version()
     print(f"📦 本次版本: {vn} (code={vc})")
     if not _check_meta_consistent(vc, vn):
@@ -146,6 +155,14 @@ def main():
     latest_apk = max(apk_files, key=os.path.getmtime)
     apk_size = os.path.getsize(latest_apk)
     print(f"📱 本地 APK: {os.path.basename(latest_apk)} ({apk_size / 1024 / 1024:.2f} MB)")
+    # 防残留旧包误发：APK 文件名必须体现当前 versionName（与 deploy_all.py 同规则）。
+    # 只按 mtime 取"最新"不够——上次构建的旧包可能仍是 mtime 最新，上传后会覆盖线上
+    # 正确答案，且 apkUrl?v= 会虚增到本次 code，客户端下载后版本倒退。
+    _m_name = re.search(r"(\d+\.\d+\.\d+)", os.path.basename(latest_apk))
+    if not _m_name or _m_name.group(1) != vn:
+        sys.exit(f"❌ APK 文件名版本不符: {os.path.basename(latest_apk)} 不含 {vn}\n"
+                 f"   请先重建 APK（文件名带版本号）再发布，避免旧包覆盖线上。")
+    print(f"  ✅ APK 文件名版本校验通过: {_m_name.group(1)} == {vn}")
 
     # ---- releases/ 留档 ----
     archive = os.path.join(RELEASES_DIR, os.path.basename(latest_apk))
@@ -155,8 +172,13 @@ def main():
     else:
         print(f"  📭 已存在留档: {archive}")
 
-    # ---- 热更包 ----
-    zip_path, zip_size, zip_md5 = _build_zip(vc)
+    # ---- 热更包（默认不打：本脚本是含原生改动的"完整发版"路径）----
+    zip_path, zip_size, zip_md5 = None, 0, ""
+    if with_zip:
+        zip_path, zip_size, zip_md5 = _build_zip(vc)
+    else:
+        print(f"  📭 默认不发 zip：本版 minApkCode={vc}（含原生改动），"
+              f"热更仅覆盖 www 不生效，客户端直接引导装 APK")
 
     # ---- 上传 ----
     client = get_ssh_client()
@@ -172,7 +194,10 @@ def main():
         _sftp_put_verify(sftp, latest_apk, f"{REMOTE_DIR}/breezeradio.apk")
 
         print("\n⬆️ 上传热更包 ...")
-        _sftp_put_verify(sftp, zip_path, f"{REMOTE_DIR}/web-updates/web-{vc}.zip")
+        if with_zip:
+            _sftp_put_verify(sftp, zip_path, f"{REMOTE_DIR}/web-updates/web-{vc}.zip")
+        else:
+            print("  📭 本版不发 zip，跳过")
 
         print("\n🗂️ 同步站点根目录资源 ...")
         sync_root_assets(client, sftp, WWW_DIR, REMOTE_DIR)
@@ -182,15 +207,26 @@ def main():
         vinfo = {
             "versionCode": vc,
             "versionName": vn,
+            # minApkCode=本次 code：本版含原生改动，native 低于它的设备必须装 APK。
+            # 即使 --with-zip 带了热更包也保留该门禁——热更救不了原生改动。
+            "minApkCode": vc,
             "apkUrl": f"/breezeradio.apk?v={vc}",
             "apkSize": apk_size,
+            # apkCode 与 apkUrl?v= 同源：客户端 getApkCode() 优先读显式字段，
+            # 避免 apkUrl 被写坏时静默误判"无需更新 APK"
+            "apkCode": vc,
+        }
+        if with_zip:
             # zipUrl 带内容指纹：同一 versionCode 二次发布时 zip 字节会变，
             # 而 /web-updates/web-{vc}.zip 是固定 URL，CDN（Cloudflare）会命中旧缓存
             # 继续下发过期热更包。URL 随 md5 变化即可强制回源，避免"同号重发失效"。
-            "zipUrl": f"/web-updates/web-{vc}.zip?h={zip_md5[:8]}",
-            "zipSize": zip_size,
-            "zipMd5": zip_md5,
-        }
+            vinfo["zipUrl"] = f"/web-updates/web-{vc}.zip?h={zip_md5[:8]}"
+            vinfo["zipSize"] = zip_size
+            vinfo["zipMd5"] = zip_md5
+        else:
+            # 显式 null：与"zip 生成失败遗留"区分开，表达"本版有意不提供热更"。
+            # deploy_all.py 的继承逻辑见此值即不再沿用线上旧 zipUrl。
+            vinfo["zipUrl"] = None
         try:
             with sftp.open(remote_ver, "r") as f:
                 old = json.loads(f.read().decode("utf-8"))
@@ -214,11 +250,19 @@ def main():
         url = f"{BASE_URL}/app-version.json?v={int(time.time() * 1000)}"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         online = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
+        _zip_ok = (online.get("zipMd5") == zip_md5) if with_zip else (online.get("zipUrl") in (None, ""))
         ok = (online.get("versionCode") == vc and online.get("versionName") == vn
-              and online.get("zipMd5") == zip_md5 and online.get("apkSize") == apk_size)
+              and online.get("apkSize") == apk_size
+              and int(online.get("minApkCode") or 0) == vc
+              and int(online.get("apkCode") or 0) == vc
+              and _zip_ok)
         flag = "一致 ✅" if ok else "❌ 不一致"
         print(f"  线上 app-version.json: v{online.get('versionName')} code={online.get('versionCode')} "
-              f"apk={online.get('apkSize')}B zip={str(online.get('zipMd5'))[:8]}… {flag}")
+              f"apk={online.get('apkSize')}B apkCode={online.get('apkCode')} "
+              f"minApkCode={online.get('minApkCode')} zip={str(online.get('zipMd5'))[:8]}… {flag}")
+        if not ok:
+            print(f"  ⚠️ 期望 code={vc} apkSize={apk_size} apkCode={vc} minApkCode={vc} "
+                  f"zip={'md5=' + zip_md5[:8] if with_zip else 'null'}")
     except Exception as e:
         print(f"  ❌ app-version.json 健康检查失败: {e}")
 
@@ -232,22 +276,29 @@ def main():
 
     # 热更包必须逐字节校验 md5：只比 Content-Length 会被 CDN 缓存的旧包蒙混过关
     #（旧包与本包大小相近时尤其明显），曾因此在同版本号重发时静默下发过期 zip。
-    try:
-        _zip_url_online = online.get("zipUrl") or f"/web-updates/web-{vc}.zip"
-        req3 = urllib.request.Request(BASE_URL + _zip_url_online, headers={"User-Agent": "Mozilla/5.0"})
-        resp3 = urllib.request.urlopen(req3, timeout=60)
-        _zdata = resp3.read()
-        _zonline_md5 = hashlib.md5(_zdata).hexdigest()
-        _ok = (_zonline_md5 == zip_md5 and len(_zdata) == zip_size)
-        print(f"  热更包可下载: HTTP {resp3.status}, size={len(_zdata)}/{zip_size} "
-              f"md5={_zonline_md5[:8]}…/{zip_md5[:8]}… "
-              f"cf-cache-status={resp3.headers.get('cf-cache-status')} "
-              f"{'一致 ✅' if _ok else '❌ 不一致（疑似 CDN 缓存旧包）'}")
-    except Exception as e:
-        print(f"  ❌ 热更包下载检查失败: {e}")
+    if with_zip:
+        try:
+            _zip_url_online = online.get("zipUrl") or f"/web-updates/web-{vc}.zip"
+            req3 = urllib.request.Request(BASE_URL + _zip_url_online, headers={"User-Agent": "Mozilla/5.0"})
+            resp3 = urllib.request.urlopen(req3, timeout=60)
+            _zdata = resp3.read()
+            _zonline_md5 = hashlib.md5(_zdata).hexdigest()
+            _ok = (_zonline_md5 == zip_md5 and len(_zdata) == zip_size)
+            print(f"  热更包可下载: HTTP {resp3.status}, size={len(_zdata)}/{zip_size} "
+                  f"md5={_zonline_md5[:8]}…/{zip_md5[:8]}… "
+                  f"cf-cache-status={resp3.headers.get('cf-cache-status')} "
+                  f"{'一致 ✅' if _ok else '❌ 不一致（疑似 CDN 缓存旧包）'}")
+        except Exception as e:
+            print(f"  ❌ 热更包下载检查失败: {e}")
+    else:
+        print("  📭 本版不提供热更包（zipUrl=null），跳过 zip 下载检查")
 
     print(f"\n✅ APK 分发完成: {vn} (code={vc})")
 
 
 if __name__ == "__main__":
-    main()
+    _ap = argparse.ArgumentParser(description="APK 分发（默认不发热更 zip）")
+    _ap.add_argument("--with-zip", action="store_true",
+                     help="额外生成并下发热更包（少见；minApkCode 仍写本次 code）")
+    _args = _ap.parse_args()
+    main(with_zip=_args.with_zip)

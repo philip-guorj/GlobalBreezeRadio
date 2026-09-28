@@ -25,8 +25,7 @@ logger = logging.getLogger("dedup-report")
 
 BACKEND_DIR = "/home/ubuntu/radio/backend"
 SEND_MAIL = "/home/ubuntu/send_mail.py"
-MAIL_TO = "philip.guo@foxmail.com"
-MAIL_CC = "philip.guo@foxmail.com"
+MAIL_TO = "philip.guorj@gmail.com"
 
 LOG_FILE_NAME = "/var/log/br-dedup.log"
 LOG_URL_FILE = "/var/log/br-dedup-url.log"
@@ -164,7 +163,7 @@ def main():
     if not args.no_mail and not args.dry_run:
         subject = f"寰宇听风 · 电台去重周报 {today}"
         try:
-            cmd = [sys.executable, SEND_MAIL, subject, "--to", MAIL_TO, "--cc", MAIL_CC]
+            cmd = [sys.executable, SEND_MAIL, subject, "--to", MAIL_TO]
             result = subprocess.run(
                 cmd, input=report_body, capture_output=True, text=True, timeout=60
             )

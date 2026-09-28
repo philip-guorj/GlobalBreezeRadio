@@ -13,6 +13,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scripts.ssh_client import get_ssh_client, run_print
+from scripts.deploy_common import NEVER_SYNC
 
 LOCAL_DIR = os.path.dirname(os.path.abspath(__file__))
 REMOTE_DIR = "/var/www/breezeradio"
@@ -75,11 +76,26 @@ def _save_hash_cache(cache):
 
 
 def _should_skip(filename, rel_path):
-    """判断文件是否应该跳过哈希追踪"""
+    """判断文件是否应该跳过（既不上传，也不纳入哈希追踪）
+
+    三类必须排除：
+    1. SKIP_EXT / SKIP_DIRS：构建中间产物；
+    2. 点文件、点目录：www/.Rhistory 这类本地垃圾不该被推到公网站点根目录；
+    3. NEVER_SYNC（app-version.json）：www/ 下那份是历史发布留下的静态副本，
+       版本号必然滞后。2026-09-27 实测事故——本地静态 784 副本随
+       DEPLOY_ITEMS["www"] 整目录上传，覆盖了线上 826 清单，zipUrl 被抹掉，
+       热更链直接断裂。线上清单只允许 publish_apk.py / hot_update_only.py 生成。
+    """
     ext = os.path.splitext(filename)[1].lower()
     if ext in SKIP_EXT:
         return True
-    for part in rel_path.replace("\\", "/").split("/"):
+    rel = rel_path.replace("\\", "/")
+    parts = rel.split("/")
+    if any(part.startswith(".") for part in parts):
+        return True
+    if rel in NEVER_SYNC or filename in NEVER_SYNC:
+        return True
+    for part in parts:
         if part in SKIP_DIRS:
             return True
     return False
@@ -98,8 +114,8 @@ def _collect_files(local_dir, remote_dir):
     """递归收集目录中所有文件信息，返回 [(local_path, remote_path, rel_path), ...]"""
     files = []
     for root, dirs, fnames in os.walk(local_dir):
-        # 跳过 __pycache__
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        # 跳过 __pycache__ 与点目录（与 _should_skip 保持一致，避免白走一遍 walk）
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
         rel_root = os.path.relpath(root, local_dir)
         for fname in fnames:
             rel_path = os.path.join(rel_root, fname) if rel_root != "." else fname
@@ -550,58 +566,91 @@ def main():
                     _vc = int(_parts[0]) * 100 + int(_parts[1]) * 10 + int(_parts[2])
                     print(f"  📦 APK 版本: {_vn} (code={_vc})")
         
+        # 先读一次线上清单：本次未上传新 APK、热更包生成失败时都要靠它继承字段
+        _cur_vinfo = {}
+        try:
+            _stdin, _stdout, _stderr = client.exec_command(f"cat {REMOTE_DIR}/app-version.json")
+            _cur_vinfo = json.loads((_stdout.read() or b"").decode("utf-8", errors="replace"))
+        except Exception as _e:
+            print(f"  ⚠️  读取线上 app-version.json 失败: {_e}")
+
         # 本次未上传新 APK 时，继承远程 app-version.json 的 APK 字段，
         # 避免 apkUrl 的 v 参数虚增（文件仍为旧 APK）导致客户端误判、下载后版本倒退
         _apk_sz = os.path.getsize(latest_apk) if latest_apk and os.path.exists(latest_apk) else 0
         _apk_url = "/" + APK_REMOTE_NAME + "?v=" + str(_vc)
         if not _apk_uploaded:
-            try:
-                _stdin, _stdout, _stderr = client.exec_command(f"cat {REMOTE_DIR}/app-version.json")
-                _cur_vinfo = json.loads((_stdout.read() or b"").decode("utf-8", errors="replace"))
-                _apk_url = _cur_vinfo.get("apkUrl") or _apk_url
+            if _cur_vinfo.get("apkUrl"):
+                _apk_url = _cur_vinfo["apkUrl"]
                 _apk_sz = _cur_vinfo.get("apkSize", _apk_sz)
                 print(f"  ℹ️  本次未上传新 APK，继承线上 APK 字段: {_apk_url} ({_apk_sz} bytes)")
-            except Exception as _e:
-                print(f"  ⚠️  读取线上 app-version.json 失败，使用默认 APK 字段: {_e}")
-        _vinfo = {"versionCode": _vc, "versionName": _vn, "apkUrl": _apk_url, "apkSize": _apk_sz}
+            else:
+                print(f"  ⚠️  线上清单缺少 apkUrl，使用默认 APK 字段: {_apk_url}")
+        # 是否"本次含原生改动"：以是否真的上传了新 APK 为准（文件名版本已在上方校验，
+        # 残留旧包不会置位 _apk_uploaded）。含原生时必须让客户端装 APK —— 热更只覆盖
+        # www，原生 Java 改动不生效，下发 zip 只会多出一个走不通的"热更"选项，用户
+        # 选了之后仍提示有更新（半残态）。
+        _has_native = bool(_apk_uploaded)
+        # apkCode 与 apkUrl?v= 同源：客户端 getApkCode() 优先读显式字段，两者不一致
+        # 会按旧值误判"无需更新 APK"（2026-09-27 清单被旧副本覆盖事故的加固）。
+        _am = re.search(r"[?&]v=(\d+)", str(_apk_url))
+        _apk_code = int(_am.group(1)) if _am else _vc
+        _vinfo = {"versionCode": _vc, "versionName": _vn,
+                  "minApkCode": _vc if _has_native else 0,
+                  "apkUrl": _apk_url, "apkSize": _apk_sz, "apkCode": _apk_code}
 
         # ===== 热更新 Web 包：把 www/ 打成 zip 上传，app-version.json 附带 zipUrl =====
+        # 本次含原生改动（已上传新 APK）时不打 zip：见 _has_native 说明。
         _zip_url = None
-        try:
-            _zip_name = f"web-{_vc}.zip"
-            _zip_path = os.path.join(LOCAL_DIR, "releases", _zip_name)
-            os.makedirs(os.path.dirname(_zip_path), exist_ok=True)
-            with zipfile.ZipFile(_zip_path, "w", zipfile.ZIP_DEFLATED) as _zf:
-                for _root, _dirs, _files in os.walk(www_js):
-                    # 跳过隐藏文件/目录（如 .Rhistory、.gitkeep）
-                    _dirs[:] = [d for d in _dirs if not d.startswith(".") and d not in ("vendor_v2", "learn")]
-                    for _f in _files:
-                        if _f.startswith("."):
-                            continue
-                        # 根目录的 app-version.json 不进热更包：它由部署流程生成（含 zipUrl），
-                        # 本地文件往往是旧版本号，打进包内会误导客户端版本判断。
-                        if _root == www_js and _f == "app-version.json":
-                            continue
-                        _full = os.path.join(_root, _f)
-                        _rel = os.path.relpath(_full, www_js)
-                        # 排除 on-device AI 大资源（ort-wasm/transformers 等），避免热更包超过 APK 体积
-                        if _rel.replace("\\", "/").endswith(".wasm"):
-                            continue
-                        _zf.write(_full, _rel)
-            _zip_sz = os.path.getsize(_zip_path)
-            with open(_zip_path, "rb") as _f:
-                _zip_md5 = hashlib.md5(_f.read()).hexdigest()
-            sftp.put(_zip_path, f"{REMOTE_DIR}/web-updates/{_zip_name}")
-            # 带内容指纹：固定 URL 会被 CDN（Cloudflare）缓存，同一 versionCode
-            # 二次发布时 zip 已变而 URL 未变 → 线上继续下发过期热更包。
-            _zip_url = f"/web-updates/{_zip_name}?h={_zip_md5[:8]}"
-            _vinfo["zipUrl"] = _zip_url
-            _vinfo["zipSize"] = _zip_sz
-            _vinfo["zipMd5"] = _zip_md5
-            print(f"  ✅ 热更新包: {_zip_name} ({_zip_sz / 1024:.0f} KB, md5={_zip_md5[:8]}…)")
-        except Exception as _e:
-            _zip_url = None
-            print(f"  ⚠️  热更新包生成失败，本次仅 APK 更新: {_e}")
+        if _has_native:
+            print(f"  📭 本次含原生改动（已上传新 APK），不生成热更包，minApkCode={_vc}")
+        else:
+            try:
+                _zip_name = f"web-{_vc}.zip"
+                _zip_path = os.path.join(LOCAL_DIR, "releases", _zip_name)
+                os.makedirs(os.path.dirname(_zip_path), exist_ok=True)
+                with zipfile.ZipFile(_zip_path, "w", zipfile.ZIP_DEFLATED) as _zf:
+                    for _root, _dirs, _files in os.walk(www_js):
+                        # 跳过隐藏文件/目录（如 .Rhistory、.gitkeep）
+                        _dirs[:] = [d for d in _dirs if not d.startswith(".") and d not in ("vendor_v2", "learn")]
+                        for _f in _files:
+                            if _f.startswith("."):
+                                continue
+                            # 根目录的 app-version.json 不进热更包：它由部署流程生成（含 zipUrl），
+                            # 本地文件往往是旧版本号，打进包内会误导客户端版本判断。
+                            if _root == www_js and _f == "app-version.json":
+                                continue
+                            _full = os.path.join(_root, _f)
+                            _rel = os.path.relpath(_full, www_js)
+                            # 排除 on-device AI 大资源（ort-wasm/transformers 等），避免热更包超过 APK 体积
+                            if _rel.replace("\\", "/").endswith(".wasm"):
+                                continue
+                            _zf.write(_full, _rel)
+                _zip_sz = os.path.getsize(_zip_path)
+                with open(_zip_path, "rb") as _f:
+                    _zip_md5 = hashlib.md5(_f.read()).hexdigest()
+                sftp.put(_zip_path, f"{REMOTE_DIR}/web-updates/{_zip_name}")
+                # 带内容指纹：固定 URL 会被 CDN（Cloudflare）缓存，同一 versionCode
+                # 二次发布时 zip 已变而 URL 未变 → 线上继续下发过期热更包。
+                _zip_url = f"/web-updates/{_zip_name}?h={_zip_md5[:8]}"
+                _vinfo["zipUrl"] = _zip_url
+                _vinfo["zipSize"] = _zip_sz
+                _vinfo["zipMd5"] = _zip_md5
+                print(f"  ✅ 热更新包: {_zip_name} ({_zip_sz / 1024:.0f} KB, md5={_zip_md5[:8]}…)")
+            except Exception as _e:
+                _zip_url = None
+                print(f"  ⚠️  热更新包生成失败: {_e}")
+        # 热更包没打成功时必须沿用线上 zip 字段：直接写一份缺 zipUrl 的清单，
+        # 会让所有客户端 needHot 判为 false，热更通道静默下线（直到下次成功部署）。
+        # 例外：本版含原生改动（minApkCode=本次 code）时**不得**继承旧 zipUrl，
+        # 否则清单同时表达"必须装 APK"和"可以热更"，客户端会给出误导性选项。
+        if not _zip_url and _has_native:
+            _vinfo["zipUrl"] = None
+            print(f"  📭 本版含原生改动，显式写 zipUrl=null，不沿用线上热更包字段")
+        elif not _zip_url and _cur_vinfo.get("zipUrl"):
+            for _k in ("zipUrl", "zipSize", "zipMd5"):
+                if _cur_vinfo.get(_k) is not None:
+                    _vinfo[_k] = _cur_vinfo[_k]
+            print(f"  ℹ️  沿用线上热更包字段: {_vinfo['zipUrl']}")
 
         import tempfile
         _tmp_ver = os.path.join(tempfile.gettempdir(), "br-app-version.json")

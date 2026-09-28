@@ -365,9 +365,9 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     }
 
     /**
-     * 获取收听最多的电台
-     * 已登录 -> 调 API /me/history/top-stations
-     * 未登录 -> 从 localStorage 聚合 brListeningHistory
+     * 获取「最近一周听得最多」的电台（累计收听时长降序）
+     * 已登录 -> 调 API /me/history/top-stations（服务端口径见 _top_stations_rows）
+     * 未登录 -> 从 localStorage 聚合 brListeningHistory（本地对齐同一口径）
      */
     function _getHistoryTopStations(limit) {
         limit = limit || 8;
@@ -384,24 +384,34 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 }).catch(function() { resolve([]); });
                 return;
             }
-            // 未登录：从 localStorage 聚合按 duration 排序
+            // 未登录：与后端 /me/history/top-stations 严格同口径聚合 ——
+            // 过去 7 天、单次时长封顶 2 小时（防「整夜挂机」直接霸榜）、单次 <30s 视为误触不计。
+            // 缺 _t 时间戳的旧格式记录无法判断是否落在窗口内，直接跳过（严格口径，宁缺勿滥）。
             try {
                 var raw = localStorage.getItem('brListeningHistory') || '[]';
                 var history = JSON.parse(raw);
+                var HISTORY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+                var SINGLE_CAP_SEC = 7200;   // 与后端 TOPS_DURATION_SOFT_CAP 一致
+                var MIN_LISTEN_SEC = 30;     // 与后端 TOPS_MIN_SEC 一致
+                var winStart = Date.now() - HISTORY_WINDOW_MS;
                 var agg = {};
                 history.forEach(function(h) {
                     var sid = h.station_id;
                     if (!sid) return;
-                    if (!agg[sid]) agg[sid] = { station_id: sid, name: '', url: '', favicon: '', countrycode: '', total_duration: 0 };
+                    if (!h._t || h._t < winStart) return;
+                    var dur = h.duration || 0;
+                    if (dur < MIN_LISTEN_SEC) return;
+                    if (!agg[sid]) agg[sid] = { station_id: sid, name: '', url: '', favicon: '', countrycode: '', total_duration: 0, last_t: 0 };
                     var e = agg[sid];
-                    e.total_duration += h.duration || 0;
+                    e.total_duration += Math.min(dur, SINGLE_CAP_SEC);
+                    if (h._t > e.last_t) e.last_t = h._t;
                     if (!e.name && h.name) e.name = h.name;
                     if (!e.url) e.url = h.url_resolved || h.url || '';
                     if (!e.favicon && h.favicon) e.favicon = h.favicon;
                     if (!e.countrycode && h.countrycode) e.countrycode = h.countrycode;
                 });
                 var sorted = Object.keys(agg).sort(function(a, b) {
-                    return agg[b].total_duration - agg[a].total_duration;
+                    return (agg[b].total_duration - agg[a].total_duration) || (agg[b].last_t - agg[a].last_t);
                 }).slice(0, limit).map(function(sid) {
                     var entry = agg[sid];
                     var found = null;
@@ -1610,15 +1620,15 @@ window.sppMiniToggleFav = function() {
             _sppState.observer.observe(playIcon, { attributes: true, attributeFilter: ['class'] });
         }
 
-        // 上滑手势收起（grabber 区域）
+        // 下滑手势收起（grabber 区域）
         const grabber = document.getElementById('sppGrabber');
         let startY = 0, dy = 0, dragging = false;
         grabber.addEventListener('touchstart', function(e){ startY = e.touches[0].clientY; dy = 0; dragging = true; page.style.transition = 'none'; }, { passive: true });
-        grabber.addEventListener('touchmove', function(e){ if (!dragging) return; dy = e.touches[0].clientY - startY; if (dy > 0) dy = 0; page.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
+        grabber.addEventListener('touchmove', function(e){ if (!dragging) return; dy = e.touches[0].clientY - startY; if (dy < 0) dy = 0; page.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
         grabber.addEventListener('touchend', function(){ if (!dragging) return; dragging = false; page.style.transition = ''; page.style.transform = ''; if (Math.abs(dy) > 120) { window.closeStationPlayerPage(); } else { page.classList.add('open'); } });
 
-        // body 区域手势：滚动到底部后继续上滑 → 收起页面
-        // 触发条件：内容已滚动到底（或内容不足一屏），手指继续向上滑动
+        // body 区域手势：滚动到顶部后继续下滑 → 收起页面
+        // 触发条件：内容已滚动到顶（或内容不足一屏），手指继续向下滑动
         const sppBody = document.getElementById('sppBody');
         let bStartY = 0, bDy = 0, bDragging = false;
         sppBody.addEventListener('touchstart', function(e){
@@ -1629,20 +1639,20 @@ window.sppMiniToggleFav = function() {
         sppBody.addEventListener('touchmove', function(e){
             var y = e.touches[0].clientY;
             var dy = y - bStartY;
-            var atBottom = sppBody.scrollTop + sppBody.clientHeight >= sppBody.scrollHeight - 2;
+            var atTop = sppBody.scrollTop <= 2;
             if (!bDragging) {
-                // 未激活：滚动到底部且继续上滑才激活收起手势
-                if (atBottom && dy < 0) {
+                // 未激活：滚动到顶且继续下滑才激活收起手势
+                if (atTop && dy > 0) {
                     bDragging = true;
                     bStartY = y;            // 以当前位置为起点，避免位移跳变
                     bDy = 0;
                     page.style.transition = 'none';
                 } else {
-                    return;                 // 未到底部：保持正常滚动
+                    return;                 // 未到顶部：保持正常滚动
                 }
             }
             bDy = e.touches[0].clientY - bStartY;
-            if (bDy > 0) {                 // 下拉：放弃收起，恢复滚动
+            if (bDy < 0) {                 // 上滑：放弃收起，恢复滚动
                 bDragging = false;
                 page.style.transition = '';
                 page.style.transform = '';
@@ -1718,23 +1728,17 @@ window.sppMiniToggleFav = function() {
         // 迷你条主体 → 双击打开浮动页，单击切换播放/暂停
         if (!mini._sppBound) {
             mini._sppBound = true;
-            var _miniClickTimer = null;
+            var _miniSY = 0, _miniSwiped = false;
+            // 整条点击（除播放/收藏按钮）→ 展开浮动播放页
             mini.addEventListener('click', function(e){
-                // 播放/暂停按钮：点击多半落在按钮内部的 <svg>/<polygon> 上，
-                // 旧代码用 e.target.classList.contains('spp-mini-playbtn') 判定必然落空，
-                // 于是掉进下面的"双击展开"分支——单击延迟 300ms，连点两次反而弹出浮动页。
-                // 必须用 closest 归一化到按钮本身，并阻断冒泡，不再参与双击手势。
+                if (_miniSwiped) { _miniSwiped = false; return; }  // 上滑手势已展开，吞掉随后的 click
                 if (e.target.closest && e.target.closest('.spp-mini-playbtn')) {
                     e.stopPropagation();
                     var idx = _sppState.index;
-                    if (typeof idx === 'number' && idx >= 0) {
-                        playStation(idx);
-                    } else if (typeof window.togglePlay === 'function') {
-                        window.togglePlay();
-                    }
+                    if (typeof idx === 'number' && idx >= 0) playStation(idx);
+                    else if (typeof window.togglePlay === 'function') window.togglePlay();
                     return;
                 }
-                // 收藏星星点击（同上，closest 判定，避免点到 svg 时误触发播放/暂停）
                 if (e.target.closest && e.target.closest('.spp-mini-favbtn')) {
                     e.stopPropagation();
                     if (_sppState.station && typeof window._toggleStationFavorite === 'function') {
@@ -1743,27 +1747,17 @@ window.sppMiniToggleFav = function() {
                     }
                     return;
                 }
-                // 展开箭头单击直接打开
-                if (e.target.closest('.spp-mini-expand')) {
-                    if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
-                    return;
-                }
-                // 双击检测（300ms 内两次单击视为双击，打开浮动页）
-                if (_miniClickTimer) {
-                    clearTimeout(_miniClickTimer);
-                    _miniClickTimer = null;
-                    if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
-                } else {
-                    _miniClickTimer = setTimeout(function(){
-                        _miniClickTimer = null;
-                        // 超时未双击 → 切换播放/暂停
-                        var idx = _sppState.index;
-                        if (typeof idx === 'number' && idx >= 0) {
-                            playStation(idx);
-                        }
-                    }, 300);
-                }
+                if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
             });
+            // 上滑手势 → 展开浮动播放页
+            mini.addEventListener('touchstart', function(e){ _miniSY = e.touches[0].clientY; _miniSwiped = false; }, { passive: true });
+            mini.addEventListener('touchmove', function(e){
+                if (_miniSwiped) return;
+                if (e.touches[0].clientY - _miniSY < -40) {
+                    _miniSwiped = true;
+                    if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
+                }
+            }, { passive: true });
             // 监听 playIcon 的 playing 状态，同步到迷你条
             var _playIcon = document.getElementById('playIcon');
             if (_playIcon) {
@@ -3926,7 +3920,7 @@ window.sppMiniToggleFav = function() {
                             if (navigator.mediaSession) {
                                 var artwork = undefined;
                                 if (station.favicon && isValidFavicon(station.favicon)) {
-                                    var src = safeFaviconUrl(station.favicon);
+                                    var src = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '') || safeFaviconUrl(station.favicon);
                                     artwork = [
                                         { src: src, sizes: '96x96', type: 'image/png' },
                                         { src: src, sizes: '192x192', type: 'image/png' },
@@ -4076,7 +4070,7 @@ window.sppMiniToggleFav = function() {
 
             var artwork = undefined;
             if (station.favicon && isValidFavicon(station.favicon)) {
-                var src = safeFaviconUrl(station.favicon);
+                var src = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '') || safeFaviconUrl(station.favicon);
                 artwork = [
                     { src: src, sizes: '96x96', type: 'image/png' },
                     { src: src, sizes: '192x192', type: 'image/png' },
@@ -4924,7 +4918,7 @@ function _renderRecommendPage(container) {
         var grid = document.getElementById('recommendGrid');
         if (!grid) return;
         var CACHE_KEY = 'br_recommend_cache';
-        var CACHE_VER = 5; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（5：配比改为常听6+AI6，废弃旧的8+4缓存）
+        var CACHE_VER = 6; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（6：历史位改为「近7天累计时长Top6」）
         var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1').replace('/v1', '/v2');
         var MAX_TOTAL = 12;
         var MAX_HISTORY = 6;   // 常听电台最多 6 个
@@ -7693,6 +7687,13 @@ function _renderRecommendPage(container) {
             // 尝试热更新：返回 true 表示已启动后台热更下载
             function _tryHot(_upd) {
                 if (!_upd || !_upd.zipUrl || !_bridgeOk()) return false;
+                // 硬门禁：需要装新版 APK（本版含原生改动 / 线上 APK 比本机新）时禁用热更。
+                // 热更只覆盖 www，原生 Java 改动不生效，选热更会留下"更新完仍提示有更新"
+                // 的半残态。此断言在客户端兜底——即使服务端误发了带 zipUrl 的清单也不会中招。
+                if (typeof window.resolveAppUpdate === 'function') {
+                    var _r = window.resolveAppUpdate(_upd);
+                    if (_r && _r.needApk) return false;
+                }
                 var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
                 try {
                     window.RadioPlayer.downloadUpdate(_zipFull, parseInt(_upd.versionCode, 10) || 0, _upd.versionName || '');
@@ -7803,9 +7804,9 @@ function _renderRecommendPage(container) {
             }
             /**
              * 卡内渲染更新方式选择：
-             * - 服务器确有新版 APK（needApk）→ 必显示「下载新 APK」；
-             *   若本地 JS 同时可热更（needHot）→ 追加「热更新」第二选项，用户按需选择
-             * - 仅 JS 热更（needHot 且无新版 APK）→ 不渲染（沿用自动热更，不打扰用户）
+             * - 需要装新版 APK（needApk）→ 渲染「下载新 APK」，**不再提供热更选项**
+             *   （热更只覆盖 www，原生改动不生效；列出来会诱导用户选出一条走不通的路）
+             * - 仅 JS 热更（needHot 且无需装包）→ 不渲染（沿用自动热更，不打扰用户）
              */
             function _renderChoices(_data, _updInfo) {
                 if (_isWebGuest) return; // 网页端整卡即下载 APK，不出选项
@@ -7816,8 +7817,9 @@ function _renderRecommendPage(container) {
                 }
                 var _ver = _data.versionName || '';
                 var _needApk = !!(_updInfo && _updInfo.needApk);
-                // 热更作为第二选项：仅当同时需要装新版 APK、且本地 JS 落后可热更时才出现
-                var _needHot = _needApk && !!(_updInfo && _updInfo.needHot) && _bridgeOk() && !!_data.zipUrl;
+                // 热更作为第二选项：仅当"无需装新版 APK"且本地 JS 落后可热更时才出现。
+                // _updInfo.needHot 已含 !needApk，此处 _needApk 再取反是显式双保险。
+                var _needHot = !_needApk && !!(_updInfo && _updInfo.needHot) && _bridgeOk() && !!_data.zipUrl;
                 _c.innerHTML = '';
                 if (_needApk) {
                     _c.appendChild(_mkChoice('\uD83D\uDCF2',
@@ -8357,7 +8359,6 @@ function _renderRecommendPage(container) {
         qiuxiang: { primary: '#b8860b', primaryDark: '#865400', primaryLight: '#eab83d', primaryLightest: '#ffd65b', rgb: '184,134,11' },
         xuance:   { primary: '#1a1a2e', primaryDark: '#000000', primaryLight: '#4c4c60', primaryLightest: '#6a6a7e', rgb: '26,26,46' },
         trust:    { primary: '#2563eb', primaryDark: '#1d4ed8', primaryLight: '#60a5fa', primaryLightest: '#dbeafe', rgb: '37,99,235' },
-        klein:    { primary: '#002FA7', primaryDark: '#001a5c', primaryLight: '#3366cc', primaryLightest: '#b3ccff', rgb: '0,47,167' },
         electric: { primary: '#0ea5e9', primaryDark: '#0369a1', primaryLight: '#7dd3fc', primaryLightest: '#e0f2fe', rgb: '14,165,233' },
         royal:    { primary: '#2563eb', primaryDark: '#1e3a8a', primaryLight: '#93c5fd', primaryLightest: '#dbeafe', rgb: '37,99,235' },
     };

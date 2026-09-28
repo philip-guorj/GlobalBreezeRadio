@@ -789,7 +789,9 @@
                     window.RadioPlayer.setCodec(_isHlsStation ? 'HLS' : (station.codec || station.stream_type || ''));
                 }
                 // 传递电台图标（URL 快速通 + base64 精确通，base64 带生成锁防竞态）
-                var iconUrl = station.favicon || station.icon || '';
+                // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
+                // 避免远程 favicon 在手机端不可达时通知栏落到默认图标
+                var iconUrl = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '') || station.favicon || station.icon || '';
                 if (window.RadioPlayer.setStationIcon) {
                     try { window.RadioPlayer.setStationIcon(iconUrl); } catch(e) {}
                 }

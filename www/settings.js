@@ -768,36 +768,54 @@
         return m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
     };
 
-    /** 从 apkUrl 提取线上 APK 的真实 code（publish_apk 写入 ?v=；纯热更发版继承旧值不更新） */
+    /**
+     * 取线上 APK 的真实 code。优先级：
+     *   1) 清单显式字段 apkCode（发布脚本写入，与 apkUrl?v= 同源，最可靠）
+     *   2) apkUrl 的 ?v= 参数
+     *   3) versionCode 兜底
+     * 为什么要有 1)：2026-09-27 曾发生线上清单被本地静态副本覆盖的事故，隐式解析
+     * apkUrl 一旦被写坏（缺 ?v= 或指向旧包）就会静默误判"无需更新 APK"，
+     * 导致客户端拿到与内置 www 不一致的状态。显式字段让发布脚本能自证一致。
+     */
     window.getApkCode = function(data) {
-        var sv = data && data.versionCode ? (parseInt(data.versionCode, 10) || 0) : 0;
-        if (!data || !data.apkUrl) return sv;
+        if (!data) return 0;
+        var sv = data.versionCode ? (parseInt(data.versionCode, 10) || 0) : 0;
+        if (data.apkCode) {
+            var ec = parseInt(data.apkCode, 10) || 0;
+            if (ec > 0) return ec;
+        }
+        if (!data.apkUrl) return sv;
         var m = String(data.apkUrl).match(/[?&]v=(\d+)/);
         return m ? (parseInt(m[1], 10) || 0) : sv;
     };
 
     /**
-     * 解析服务器 app-version.json，区分两类更新：
-     *   needApk：线上 APK（apkUrl?v= 的 code）比当前安装 APK 新 → 必须下载新版 APK
-     *   needHot：服务器提供热更包且当前 JS（meta code）落后 → 可仅热更免安装
-     * 关键：以 apkUrl?v= 为准 —— 完整发版才更新该参数；仅热更发版继承旧值，
-     * 因此"纯热更"不会误判成 APK 更新。
-     * 行为约定：needApk 时不自动热更（装新版 APK 即含最新 JS）；needHot 且无需
-     * APK 时自动热更（无需用户操作，原生下载完成后弹窗提示重启）。
+     * 解析服务器 app-version.json，output 两档更新：
+     *   needApk：必须下载/安装新版 APK。两个来源任一命中：
+     *     a) apkUrl?v= / apkCode 的线上 APK 比当前安装 APK 新（apkCode > native）；
+     *     b) 清单声明 minApkCode（本版含原生改动，native 低于它就必须装包）
+     *        —— 例：客户端停留在 824，本版 830 改了原生 Java，即使它已热更到 829
+     *        的 JS，也必须装 830 的 APK 才能拿到原生修复。
+     *   needHot：服务器提供热更包、当前 JS（meta code）落后、且**无需装新版 APK**
+     *     → 可仅热更免安装（zip 只覆盖 www，原生改动不在其中）。
+     * 行为约定：needHot 恒不含 needApk 为真的情况 —— 需要装包时热更救不了原生，
+     * 强推热更会留下"热更完仍提示有更新"的半残态（5.31.12 事故同源）。
      */
     window.resolveAppUpdate = function(data) {
-        var r = { hasUpdate: false, needApk: false, needHot: false, nativeCode: 0, apkCode: 0, serverCode: 0 };
+        var r = { hasUpdate: false, needApk: false, needHot: false, nativeCode: 0, apkCode: 0, serverCode: 0, minApkCode: 0 };
         if (!data || !data.versionCode) return r;
         var server = parseInt(data.versionCode, 10) || 0;
         var native = window.getNativeAppVersionCode();
         var apkCode = window.getApkCode(data);
+        var minApk = parseInt(data.minApkCode, 10) || 0;
         var m = document.querySelector('meta[name="app-version-code"]');
         var meta = m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
         r.serverCode = server;
         r.nativeCode = native;
         r.apkCode = apkCode;
-        r.needApk = apkCode > native;
-        r.needHot = !!(data.zipUrl) && server > meta;
+        r.minApkCode = minApk;
+        r.needApk = (apkCode > native) || (minApk > 0 && native < minApk);
+        r.needHot = !!data.zipUrl && server > meta && !r.needApk;
         r.hasUpdate = r.needApk || r.needHot;
         return r;
     };
@@ -986,6 +1004,10 @@
         item.onclick = function() {
             var _dlDesc = document.getElementById('settingsDownloadApkDesc');
             var _startHot = function(_upd) {
+                // 硬门禁：需装新版 APK（含原生更新）时禁用热更，与 resolveAppUpdate 语义一致，
+                // 避免"热更完仍提示有更新"的半残态
+                var _rGate = (_upd && typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_upd) : null;
+                if (_rGate && _rGate.needApk) return false;
                 if (_upd && _upd.zipUrl && _bridge) {
                     var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
                     try {

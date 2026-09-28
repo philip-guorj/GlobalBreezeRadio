@@ -7,7 +7,9 @@ hot_update_only.py - 仅热更部署（不发布 APK、不动服务器代码）�
 3. 【写操作之前】读取线上 app-version.json 原文，作为回滚备份
 4. 上传到 /var/www/breezeradio/web-updates/ 并校验远程大小
 5. 基于线上原文构造新清单，仅更新 versionCode/versionName + zipUrl/zipSize/zipMd5
-   （apkUrl/apkSize 继承线上原值，避免把未上传的 APK 大小写进清单）
+   （apkUrl/apkSize/apkCode 继承线上原值，避免把未上传的 APK 大小写进清单）
+   并写 minApkCode=0 —— 本脚本走纯前端热更，不含原生改动，任何设备都能靠 zip 生效。
+   与之对应，publish_apk.py（完整发版，含原生）会写 minApkCode=本次 code 且不发 zip。
 6. 同步上传 index.html 到服务器，确保 meta 与 app-version.json 一致
 7. 按 MD5 增量同步站点根目录资源（浏览器/PWA 直接请求根目录 js/css，
    缺失会导致线上 404；app-version.json 永不作为源文件回传，防止旧清单覆盖线上）
@@ -245,7 +247,9 @@ def main():
 
         # ── 第三步：构建新的 app-version.json（基于第 0 步读到的线上原文）──
         print("\n📋 构建新 app-version.json ...")
-        vinfo = {"versionCode": vc, "versionName": vn}
+        # minApkCode=0：本版为纯 JS 热更，不含原生改动，全部设备都能靠 zip 生效；
+        # 客户端 needApk 只由"线上 APK 比本机新"决定，不会因 minApkCode 误报需装包。
+        vinfo = {"versionCode": vc, "versionName": vn, "minApkCode": 0}
         for k in ("apkUrl", "apkSize"):
             if k in backup_vinfo:
                 vinfo[k] = backup_vinfo[k]
@@ -253,7 +257,12 @@ def main():
             print("  ⚠️ 线上清单缺少 apkUrl/apkSize，退回缺省值（请核对线上 APK 版本）")
             vinfo["apkUrl"] = f"/breezeradio.apk?v={vc}"
             vinfo["apkSize"] = 0
-        print(f"  继承原 APK 字段: apkUrl={vinfo.get('apkUrl')}, apkSize={vinfo.get('apkSize')}")
+        # apkCode 必须与 apkUrl?v= 同源：客户端 getApkCode() 优先读显式字段，
+        # 两者不一致会按旧值误判"无需更新 APK"（2026-09-27 清单被旧副本覆盖事故的加固）。
+        _am = re.search(r"[?&]v=(\d+)", str(vinfo["apkUrl"]))
+        vinfo["apkCode"] = int(_am.group(1)) if _am else vc
+        print(f"  继承原 APK 字段: apkUrl={vinfo.get('apkUrl')}, apkSize={vinfo.get('apkSize')}, "
+              f"apkCode={vinfo['apkCode']}, minApkCode=0")
         # zipUrl 带内容指纹：固定 URL 会被 CDN（Cloudflare）缓存，
         # 同一 versionCode 二次发布时 zip 字节已变但 URL 未变 → 线上继续下发旧包。
         vinfo["zipUrl"] = f"/web-updates/web-{vc}.zip?h={zip_md5[:8]}"
@@ -303,6 +312,13 @@ def main():
         flag = "一致 ✅" if meta_ok else "❌ 不一致"
         print(f"  app-version.json: v{online.get('versionName')} code={online.get('versionCode')} zipMd5={str(online.get('zipMd5'))[:8]}…  {flag}")
         if not meta_ok:
+            ok = False
+        # minApkCode 必须为 0（本版纯 JS 热更）：若被写成非 0，所有 native 低于它的
+        # 设备会被判定"必须装 APK"，热更通道白做。
+        _min = online.get("minApkCode")
+        _min_ok = _min is not None and int(_min) == 0
+        print(f"  minApkCode={_min} (期望 0) {'✅' if _min_ok else '❌ 热更会被误判为需装包'}")
+        if not _min_ok:
             ok = False
     except Exception as e:
         print(f"  ❌ app-version.json 检查失败: {e}")

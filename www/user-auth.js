@@ -10,6 +10,27 @@
     var TOKEN_KEY = 'brUserToken';
     var USER_KEY = 'brUserInfo';
     var SKIP_KEY = 'brLoginSkipped';
+    var SKIP_COOLDOWN_MS = 3 * 24 * 3600 * 1000; // 跳过登录 3 天冷却
+
+    /**
+     * 判断跳过登录标记是否仍有效（统一 3 天有效）：
+     * - 时间戳字符串：3 天内有效，过期则重新弹登录卡
+     * - 旧版写入的 '1'（无时间戳）：首次读到时原地升级为当前时间戳（从此计 3 天），存量用户同样 3 天有效
+     * - 缺失/无法解析：视为未跳过（重新弹登录卡）
+     */
+    function _isSkipFlagActive() {
+        try {
+            var v = localStorage.getItem(SKIP_KEY);
+            if (!v) return false;
+            if (v === '1') {
+                // 存量兼容：升级写时间戳，下次启动起计 3 天
+                try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch(e) {}
+                return true;
+            }
+            var ts = Number(v);
+            return !isNaN(ts) && ts > 0 && (Date.now() - ts) < SKIP_COOLDOWN_MS;
+        } catch(e) { return false; }
+    }
     var FLAG_KEY = 'brFirstVisit';
     var FIRST_SYNC_KEY = 'brFirstSyncDone';
     var _autoSyncInterval = null;
@@ -579,12 +600,15 @@
                 };
             }
         }
+        // device_id：登录与否都上报，它是「设备 ↔ 账号」的唯一关联键。
+        // 登录态也带上，服务端才能把该设备的匿名收听记录并入账号（见 mergeDeviceHistory），
+        // 否则 user_history.device_id 永远为空、匿名期的收听数据无法回溯归到用户名下。
+        var deviceId = getOrCreateDeviceId();
+        if (deviceId) payload.device_id = deviceId;
         if (window.isLoggedIn()) {
             return authPostV2('/me/history', payload).catch(function() {});
         } else {
-            // 匿名用户：附加 device_id 并写本地回退
-            var deviceId = getOrCreateDeviceId();
-            if (deviceId) payload.device_id = deviceId;
+            // 匿名用户：写本地回退 + 上报设备匿名日志
             _saveLocalHistory(payload, localMeta);
             _addLocalListenSec(payload);
             return anonPostV2('/listen/log', payload).catch(function() {});
@@ -642,8 +666,46 @@
     window.fetchTopStations = function(limit) {
         limit = limit || 5;
         if (!window.isLoggedIn()) return Promise.reject(new Error('未登录'));
-        return authGetV2('/me/history/top-stations?limit=' + limit);
+        // 带上 device_id：服务端在账号侧记录不足时，用本设备的匿名收听记录兜底，
+        // 保证「长期未登录使用、历史上报尚未并入账号」的老用户也能拿到真实常听。
+        var deviceId = '';
+        try { deviceId = getOrCreateDeviceId() || ''; } catch (e) {}
+        var qs = '/me/history/top-stations?limit=' + limit +
+                 (deviceId ? '&device_id=' + encodeURIComponent(deviceId) : '');
+        return authGetV2(qs);
     };
+
+    /**
+     * 把本设备的匿名收听记录并入当前登录账号（幂等，服务端按 merged_user_id 去重）
+     * 未登录期间的收听只写在本设备（listening_anon_log），账号侧读不到，
+     * 会造成「收听历史有数据、常听却为空」。登录态确认后调用一次即可补齐。
+     * @returns {Promise<Object>}
+     */
+    window.mergeDeviceHistory = function() {
+        if (!window.isLoggedIn()) return Promise.reject(new Error('未登录'));
+        var deviceId = '';
+        try { deviceId = getOrCreateDeviceId() || ''; } catch (e) {}
+        if (!deviceId) return Promise.resolve({ status: 'skipped', reason: 'no_device_id' });
+        return authPostV2('/me/history/merge-device', { device_id: deviceId });
+    };
+
+    // 同一会话内只成功合并一次；失败则允许下次重试
+    var _mergeHistoryPromise = null;
+    function mergeDeviceHistoryOnce() {
+        if (_mergeHistoryPromise) return _mergeHistoryPromise;
+        _mergeHistoryPromise = window.mergeDeviceHistory().then(function(res) {
+            // 确有数据并入时刷新「猜你喜欢」，让常听立即生效
+            if (res && res.merged_rows > 0 && typeof window._refreshRecommendations === 'function') {
+                setTimeout(function() { try { window._refreshRecommendations(); } catch (e) {} }, 100);
+            }
+            return res;
+        }).catch(function() {
+            _mergeHistoryPromise = null;
+            return null;
+        });
+        return _mergeHistoryPromise;
+    }
+    window.mergeDeviceHistoryOnce = mergeDeviceHistoryOnce;
 
     /**
      * 启动自动同步（每 15 分钟）
@@ -702,6 +764,8 @@
             }, 400);
         }
         setAuthenticated(true);
+        // 登录态已确认：补一次设备历史并入（幂等，未登录时自动跳过）
+        mergeDeviceHistoryOnce();
         // 登录完成后重新加载推荐数据（之前可能因未登录而返回空）
         if (typeof window._refreshRecommendations === 'function') {
             setTimeout(window._refreshRecommendations, 500);
@@ -911,9 +975,9 @@
         }
     }
 
-    // 跳过登录：关闭弹窗、存储跳过标记、显示主页面
+    // 跳过登录：关闭弹窗、存储跳过标记（3 天冷却）、显示主页面
     window.dismissAuth = function() {
-        try { localStorage.setItem(SKIP_KEY, '1'); } catch(e) {}
+        try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch(e) {}
         window.closeLogin();
         // 非登录用户：按浏览器语言筛选并自动播放
         setTimeout(function() { _autoFilterByLocale(false); }, 300);
@@ -1292,6 +1356,8 @@
                     window.showToast(_t('authSuccessMsg').replace('{0}', name), 'success', 3000);
                 }
                 if (window.eventBus) window.eventBus.emit('user-login', { name: name, email: email });
+                // 登录后先把本设备的匿名收听记录并入账号（幂等）；确有并入时它会自行刷新推荐
+                mergeDeviceHistoryOnce();
                 // 登录完成后刷新推荐数据
                 if (typeof window._refreshRecommendations === 'function') {
                     setTimeout(window._refreshRecommendations, 300);
@@ -1453,6 +1519,8 @@
                         }
                         var info = getUserInfo();
                         if (info && window.eventBus) window.eventBus.emit('user-login', info);
+                        // 已登录老用户每次启动都静默补一次「设备历史并入账号」（幂等）
+                        mergeDeviceHistoryOnce();
                         resolve(true);
                     } else if (resp && resp.status === 'timeout') {
                         // 网络超时：保留 token，允许离线使用
@@ -1544,8 +1612,7 @@
     function _authDOMContentLoaded() {
         // 立即检查：有 token 还是没 token
         var hasToken = window.isLoggedIn();
-        var hasSkipFlag = false;
-        try { hasSkipFlag = localStorage.getItem(SKIP_KEY) === '1'; } catch(e) {}
+        var hasSkipFlag = _isSkipFlagActive();
 
         if (!hasToken && !hasSkipFlag) {
             // 没 token 且没跳过 → 立即弹登录页
@@ -1589,6 +1656,10 @@
                         var curToken = window.getAuthToken && window.getAuthToken();
                         if (curToken && window.RadioPlayer && window.RadioPlayer.setAuthToken) {
                             window.RadioPlayer.setAuthToken(curToken);
+                        }
+                        // 页面启动即已登录（老用户最常见路径）：静默补一次设备历史并入（幂等）
+                        if (hasToken) {
+                            mergeDeviceHistoryOnce();
                         }
                         // 跳过登录的用户，直接自动筛选
                         if (!hasToken) {

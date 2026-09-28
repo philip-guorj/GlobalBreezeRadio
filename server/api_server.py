@@ -1550,13 +1550,18 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
     req.duration = _clamp_duration(req.duration)
     conn = get_conn()
     try:
+        # 保证「已并入账号」标记列存在（见 merge_device_history），首次运行时补列
+        _ensure_anon_merge_columns(conn)
         with conn.cursor() as cur:
             row = None
-            # 按 IP + station_id + 6分钟窗口合并
+            # 按 IP + station_id + 6分钟窗口合并。
+            # merged_user_id IS NULL：已并入账号的行是「冻结快照」，不再被本窗口更新，
+            # 这样迁移后的新播放会写入新行、可再次增量并入，既不重复也不丢时长。
             cur.execute(
                 "SELECT id, station_id, duration FROM listening_anon_log "
                 "WHERE ip_address = %s AND station_id = %s "
                   "AND played_at > NOW() - INTERVAL '6 minutes' "
+                  "AND merged_user_id IS NULL "
                 "ORDER BY played_at DESC LIMIT 1",
                 (ip, str(req.station_id)),
             )
@@ -1693,44 +1698,210 @@ def get_history(request: Request, limit: int = 50, offset: int = 0):
         conn.close()
 
 
+# ========== 常听电台（top-stations）口径 ==========
+# 口径：过去 TOPS_WINDOW_DAYS 天（7 天）累计收听时长最高的电台。
+#   · 窗口收窄到近一周，天然淘汰「很久以前挂机过两小时」的旧记录；
+#   · 单次记录时长按 TOPS_DURATION_SOFT_CAP（7200s）封顶，防整夜挂机刷榜；
+#   · 单次低于 TOPS_MIN_SEC（30s）视为误触，不计入。
+# 历史沿革：旧实现是「全时段 SUM(duration)」，实测 159 个用户里 31% 的 #1 常听最近一次
+# 播放已是 31~90 天前；中途曾改为「近一年 + 时长对数 × 30 天半衰期」的衰减权重（对齐
+# recommendation.py），现按要求统一为「近一周累计时长」这一更直观、用户可预期的口径。
+# 注意：本口径不再等同于 recommendation.py 的画像权重——两者用途不同，前者回答用户可见
+# 的「我最近在听什么」，后者是 AI 画像用的时间衰减权重，允许各自独立。
+# 常量优先从 recommendation.py 取（缺失时用同值兜底），避免两边各自漂移。
+try:
+    from recommendation import (
+        DURATION_SOFT_CAP as TOPS_DURATION_SOFT_CAP,
+        MIN_LISTEN_SEC as TOPS_MIN_SEC,
+    )
+except Exception:  # pragma: no cover - 兜底：模块缺失时仍可用
+    TOPS_DURATION_SOFT_CAP, TOPS_MIN_SEC = 7200, 30
+
+TOPS_WINDOW_DAYS = 7  # 统计窗口：过去一周
+
+
+def _top_stations_rows(cur, scope, key, limit, exclude_ids=None):
+    """查询「常听电台」原始行。
+
+    scope: 'user'   → 账号侧 user_history（key = user_id）
+           'device' → 匿名侧 listening_anon_log（key = device_id）
+    口径：近 TOPS_WINDOW_DAYS 天，SUM(LEAST(duration, cap)) 降序，同权按最近播放时间降序。
+          total_duration 返回的就是「封顶后的累计时长」，与排序口径一致。
+    exclude_ids: 已选中的 station_id，跨 scope 兜底时避免重复
+    """
+    table = "listening_anon_log" if scope == "device" else "user_history"
+    key_col = "device_id" if scope == "device" else "user_id"
+    nick = "NULL::text" if scope == "device" else "MAX(uh.nickname)"
+    window = "AND uh.played_at > NOW() - INTERVAL '{0} days'".format(TOPS_WINDOW_DAYS)
+    params = [key]
+    extra = ""
+    if exclude_ids:
+        extra = " AND uh.station_id <> ALL(%s)"
+        params.append([int(x) for x in exclude_ids if x is not None])
+    # listening_anon_log 没有外键约束，电台下线后其历史行会变成「孤儿」；
+    # 孤儿行 LEFT JOIN 后电台名为 NULL，出现在常听列表里只是一条无意义空条目，直接排除。
+    # （user_history 有 FK 保证，无需过滤。）
+    exist = "" if scope != "device" else " AND uh.station_id IN (SELECT id FROM stations)"
+    params.append(limit)
+    sql = ("SELECT uh.station_id, "
+           "COALESCE(s.name, {nick}) AS station_name, "
+           "s.url_resolved, s.favicon, s.country, s.countrycode, s.language, "
+           "s.delay_ms, s.audio_speech_rate, s.audio_type, "
+           "SUM(LEAST(uh.duration, {cap})) AS total_duration, COUNT(*) AS play_count, "
+           "MAX(uh.played_at) AS last_played_at "
+           "FROM {table} uh LEFT JOIN stations s ON uh.station_id = s.id "
+           "WHERE uh.{key_col} = %s AND uh.duration >= {min_sec}{exist} {window}{extra} "
+           "GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, "
+           "s.countrycode, s.language, s.delay_ms, s.audio_speech_rate, s.audio_type "
+           "ORDER BY total_duration DESC, last_played_at DESC LIMIT %s").format(
+        nick=nick, cap=TOPS_DURATION_SOFT_CAP, table=table, key_col=key_col,
+        min_sec=TOPS_MIN_SEC, exist=exist, window=window, extra=extra)
+    cur.execute(sql, tuple(params))
+    return cur.fetchall()
+
+
 @app.get("/api/v2/me/history/top-stations")
-def get_top_stations(request: Request, limit: int = 5):
-    """获取用户常听电台（累计收听时长最多的 TOP N）"""
+def get_top_stations(request: Request, limit: int = 5, device_id: str = ""):
+    """获取用户「最近一周听得最多」的电台（按累计收听时长降序）。
+
+    口径见 _top_stations_rows：过去 7 天、单次时长封顶 2 小时、单次 <30s 不计。
+    名额不补齐：近一周不足 limit 个时按实际数量返回（调用方自行用推荐补位），
+    避免用「陈年旧记录」把用户看着就不对劲的电台顶进列表。
+    device_id 为可选兜底：账号侧近一周无记录时改用本设备的匿名收听记录，覆盖
+    「长期未登录使用、历史上报尚未并入账号」的老用户（同一口径，不改变统计窗口）。
+    """
     uid = get_user_id(request)
+    device_id = (device_id or "").strip()[:64]
+    if limit < 1 or limit > 50:
+        limit = 5
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                """SELECT uh.station_id,
-                          COALESCE(s.name, MAX(uh.nickname)) AS station_name,
-                          s.url_resolved,
-                          s.favicon,
-                          s.country,
-                          s.countrycode,
-                          s.language,
-                          s.delay_ms,
-                          s.audio_speech_rate, s.audio_type,
-                          SUM(uh.duration) AS total_duration,
-                          COUNT(*) AS play_count
-                   FROM user_history uh
-                   LEFT JOIN stations s ON uh.station_id = s.id
-                   WHERE uh.user_id = %s AND uh.duration >= 30
-                   GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, s.countrycode, s.language, s.delay_ms, s.audio_speech_rate, s.audio_type
-                   ORDER BY total_duration DESC
-                   LIMIT %s""",
-                (uid, limit),
-            )
-            rows = cur.fetchall()
+            rows, picked = [], []
+            plans = [("user", uid)]
+            if device_id:
+                plans.append(("device", device_id))
+            for scope, key in plans:
+                if not key or len(rows) >= limit:
+                    continue
+                rows.extend(_top_stations_rows(cur, scope, key, limit - len(rows), picked))
+                picked = [r["station_id"] for r in rows]
         result = []
         for r in rows:
             d = dict(r)
             d["station_id"] = str(d["station_id"])
             d["total_duration"] = d["total_duration"] or 0
             d["play_count"] = d["play_count"] or 0
+            if d.get("last_played_at") is not None:
+                try:
+                    d["last_played_at"] = d["last_played_at"].isoformat()
+                except Exception:
+                    d["last_played_at"] = str(d["last_played_at"])
             result.append(d)
         return {"count": len(result), "data": result}
     except Exception as e:
         logger.error(f"[top-stations] error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+
+
+# ========== 匿名收听记录并入账号（merge-device） ==========
+_ANON_MERGE_COLS_READY = False
+
+
+def _ensure_anon_merge_columns(conn):
+    """幂等补齐 listening_anon_log 的「已并入账号」标记列（进程内仅首次执行 DDL）"""
+    global _ANON_MERGE_COLS_READY
+    if _ANON_MERGE_COLS_READY:
+        return
+    with conn.cursor() as cur:
+        cur.execute("ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS merged_user_id INTEGER")
+        cur.execute("ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS merged_at TIMESTAMP")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_anon_log_merged "
+                    "ON listening_anon_log(device_id, merged_user_id)")
+    conn.commit()
+    _ANON_MERGE_COLS_READY = True
+
+
+class MergeDeviceHistoryRecord(BaseModel):
+    device_id: str = ""
+
+
+@app.post("/api/v2/me/history/merge-device")
+def merge_device_history(request: Request, req: MergeDeviceHistoryRecord):
+    """把本设备的匿名收听记录一次性并入当前登录账号（幂等，可反复调用）。
+
+    背景：未登录期间的收听只写入 listening_anon_log（按 device_id 记账），而
+    /me/history、/me/history/top-stations 只读 user_history（按 user_id 记账），
+    两张表此前没有任何打通路径 —— 长期匿名使用后才登录的老用户，账号侧几乎是空的，
+    于是「收听历史有数据（走设备/本地），但常听为空、被 AI 推荐顶掉」。
+
+    幂等设计：只迁移 merged_user_id IS NULL 的行，迁移后打标；同时 /listen/log 的
+    6 分钟合并窗口会跳过已打标行，迁移后的新播放写入新行、下次调用再增量并入，
+    既不重复计入也不丢时长；原始 played_at 保留，保证时间衰减口径正确。
+
+    孤儿行防护：listening_anon_log 无外键，电台下线后其历史行仍在。user_history.station_id
+    有 FK 指向 stations(id)，批量插入一条孤儿行会让整笔并入失败（500），受影响的用户永远
+    并入不了。故此处用 EXISTS 过滤，跳过孤儿行且【不打标】——将来电台重新上线仍可并入。
+    """
+    uid = get_user_id(request)
+    device_id = (req.device_id or "").strip()[:64]
+    if not device_id:
+        return {"status": "skipped", "reason": "missing_device_id"}
+    conn = get_conn()
+    try:
+        _ensure_anon_merge_columns(conn)
+        fallback_ip = _extract_client_ip(request)
+        with conn.cursor() as cur:
+            cur.execute("SELECT name FROM users WHERE id = %s", (uid,))
+            row = cur.fetchone()
+            nickname = str(row[0]) if row and row[0] else None
+            cur.execute(
+                "SELECT id, station_id, duration, source, played_at, session_id, client, ip_address "
+                "FROM listening_anon_log "
+                "WHERE device_id = %s AND merged_user_id IS NULL "
+                "  AND EXISTS (SELECT 1 FROM stations s WHERE s.id = listening_anon_log.station_id) "
+                "ORDER BY played_at ASC",
+                (device_id,),
+            )
+            anon_rows = cur.fetchall()
+            if not anon_rows:
+                conn.commit()
+                return {"status": "ok", "merged_rows": 0, "merged_seconds": 0, "merged_stations": 0}
+            values = [
+                (uid, str(r[1]), int(r[2] or 0), r[3] or "play", r[4],
+                 r[7] or fallback_ip, r[5], device_id, nickname, r[6] or "")
+                for r in anon_rows
+            ]
+            psycopg2.extras.execute_values(
+                cur,
+                "INSERT INTO user_history "
+                "(user_id, station_id, duration, source, played_at, ip_address, "
+                " session_id, device_id, nickname, client) VALUES %s",
+                values,
+            )
+            cur.execute(
+                "UPDATE listening_anon_log SET merged_user_id = %s, merged_at = NOW() "
+                "WHERE id = ANY(%s)",
+                (uid, [r[0] for r in anon_rows]),
+            )
+            merged_sec = sum(int(r[2] or 0) for r in anon_rows)
+            if merged_sec > 0:
+                cur.execute(
+                    "UPDATE users SET total_listening_duration = COALESCE(total_listening_duration, 0) + %s "
+                    "WHERE id = %s",
+                    (merged_sec, uid),
+                )
+        conn.commit()
+        logger.info("[merge-device] uid=%s device=%s rows=%d sec=%d",
+                    uid, device_id, len(anon_rows), merged_sec)
+        return {"status": "ok", "merged_rows": len(anon_rows),
+                "merged_seconds": merged_sec,
+                "merged_stations": len({r[1] for r in anon_rows})}
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"[merge-device] error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         conn.close()
