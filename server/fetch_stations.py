@@ -22,6 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 
+import re
 import requests
 
 # ============================================================
@@ -229,6 +230,7 @@ ON CONFLICT (station_uuid) DO UPDATE SET
     geo_lat = EXCLUDED.geo_lat,
     geo_long = EXCLUDED.geo_long,
     updated_at = NOW()
+RETURNING (xmax = 0) AS is_insert
 """
 
 
@@ -244,6 +246,30 @@ def parse_api_datetime(value):
     return None
 
 
+# ---- favicon 入库清洗：丢弃明确非图片的 URL（与 clean_favicons_server.py 保持一致）----
+_FAV_SUFFIX_RX = re.compile(
+    r'(?:\.m3u8?|\.pls|\.asx|\.xspf|\.ram|\.wpl|\.cue|\.html?|\.php|\.asp|\.jsp|\.cgi)(\?|#|$)', re.IGNORECASE)
+_FAV_HOST_RX = re.compile(
+    r'(?:^|://|\.)(?:facebook\.com|fb\.com|fb\.me|instagram\.com|twitter\.com|x\.com|t\.co|'
+    r'youtube\.com|youtu\.be|tiktok\.com|linkedin\.com|pinterest\.com|vk\.com|reddit\.com|'
+    r'wikipedia\.org|linktr\.ee|bio\.link)(?:/|$|[?#])', re.IGNORECASE)
+_FAV_PATH_RX = re.compile(r'playlist|\?fbid=', re.IGNORECASE)
+_FAV_PSEUDO_RX = re.compile(r'^(?:javascript:|about:|data:(?!image/))', re.IGNORECASE)
+
+
+def is_dirty_favicon(url):
+    """明确不是图片的 favicon：播放列表/网页后缀、社交或百科主页域名、playlist/?fbid= 路径、伪协议。"""
+    if not url:
+        return False
+    return bool(_FAV_SUFFIX_RX.search(url) or _FAV_HOST_RX.search(url)
+               or _FAV_PATH_RX.search(url) or _FAV_PSEUDO_RX.search(url))
+
+
+def clean_favicon(url):
+    """入库前清洗：明确非图片的 favicon 置空，避免脏数据随抓取回写。"""
+    return "" if is_dirty_favicon(url) else url
+
+
 def map_station(api_data):
     """将 API 返回的 JSON 映射为数据库行"""
     raw_lat = api_data.get("geo_lat")
@@ -254,7 +280,7 @@ def map_station(api_data):
         "url": api_data.get("url", ""),
         "url_resolved": api_data.get("url_resolved", ""),
         "homepage": api_data.get("homepage", ""),
-        "favicon": api_data.get("favicon", ""),
+        "favicon": clean_favicon(api_data.get("favicon", "")),
         "countrycode": api_data.get("countrycode", ""),
         # 所有台湾电台统一使用规范名称
         "country": "Taiwan, Province of China" if api_data.get("countrycode") == "TW" else api_data.get("country", ""),
@@ -277,7 +303,13 @@ def map_station(api_data):
 
 
 def upsert_batch(cur, stations):
-    """批量 UPSERT，返回 (inserted, updated) 计数"""
+    """批量 UPSERT，返回 (inserted, updated) 计数。
+
+    注意：PostgreSQL 的 INSERT ... ON CONFLICT DO UPDATE 无论插入还是更新，
+    psycopg2 的 cur.rowcount 都返回 1，无法据此区分。
+    改用 RETURNING (xmax = 0) AS is_insert：xmax=0 表示这是新插入的行，
+    xmax!=0 表示命中冲突走了 UPDATE 分支。
+    """
     batch_size = 200
     inserted = 0
     updated = 0
@@ -288,12 +320,13 @@ def upsert_batch(cur, stations):
         for s in batch:
             try:
                 cur.execute(UPSERT_SQL, s)
-                if cur.rowcount == 1:
+                row = cur.fetchone()
+                if row is not None and row["is_insert"]:
                     inserted += 1
                 else:
                     updated += 1
             except Exception:
-                # ON CONFLICT 更新时 rowcount 可能为 0，用简单计数
+                # 极端情况下 RETURNING 取不到，保守计为插入（与原行为一致）
                 inserted += 1
     return inserted, updated
 
