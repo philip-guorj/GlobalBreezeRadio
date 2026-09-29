@@ -1660,16 +1660,20 @@
                         // 页面启动即已登录（老用户最常见路径）：静默补一次设备历史并入（幂等）
                         if (hasToken) {
                             mergeDeviceHistoryOnce();
-                        }
-                        // 跳过登录的用户，直接自动筛选
-                        if (!hasToken) {
+                            // 老用户：自动筛选收藏/语言 + 自动播放。
+                            // 此前此路径遗漏 _autoFilterByLocale，导致已登录老用户打开 App 时自动播放失效
+                            _autoFilterByLocale(true);
+                        } else {
+                            // 跳过登录的用户，直接自动筛选
                             _autoFilterByLocale(false);
                         }
                     } else if (resp && resp.status === 'timeout') {
                         // 网络超时：保留 token，以访客身份进入（不弹登录页）
                         console.warn('[BR] Auth check timed out (network), entering as guest');
                         setAuthenticated(true);
-                        if (!hasToken) {
+                        if (hasToken) {
+                            _autoFilterByLocale(true);
+                        } else {
                             _autoFilterByLocale(false);
                         }
                         setTimeout(function() {
@@ -1694,7 +1698,9 @@
                     if (curToken && window.RadioPlayer && window.RadioPlayer.setAuthToken) {
                         window.RadioPlayer.setAuthToken(curToken);
                     }
-                    if (!hasToken) {
+                    if (hasToken) {
+                        _autoFilterByLocale(true);
+                    } else {
                         _autoFilterByLocale(false);
                     }
                 });
