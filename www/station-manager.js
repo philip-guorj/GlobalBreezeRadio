@@ -8361,10 +8361,27 @@ function _renderRecommendPage(container) {
         trust:    { primary: '#2563eb', primaryDark: '#1d4ed8', primaryLight: '#60a5fa', primaryLightest: '#dbeafe', rgb: '37,99,235' },
         electric: { primary: '#0ea5e9', primaryDark: '#0369a1', primaryLight: '#7dd3fc', primaryLightest: '#e0f2fe', rgb: '14,165,233' },
         royal:    { primary: '#2563eb', primaryDark: '#1e3a8a', primaryLight: '#93c5fd', primaryLightest: '#dbeafe', rgb: '37,99,235' },
+        // 国庆主题：中国红主色 + 金色点缀（primaryLight 用金，使选中态/边框/波纹泛金光；
+        // sticky-header 渐变本是 dark→primary→light，故头部自动呈红→金渐变）
+        guoqing:  { primary: '#c8102e', primaryDark: '#8e0b1f', primaryLight: '#f4b400', primaryLightest: '#ffe9a8', rgb: '200,16,46' },
     };
 
     window.getColorTheme = function() {
         return localStorage.getItem(COLOR_THEME_KEY) || 'default';
+    };
+
+    // 国庆期间（10/1–10/7，本地时间）自动启用国庆主题
+    function _isNationalDayPeriod() {
+        var d = new Date();
+        return d.getMonth() === 9 && d.getDate() >= 1 && d.getDate() <= 7;
+    }
+
+    // 实际生效的主题：用户从未手动选过（brColorTheme 为 null）且在国庆期间 →
+    // 临时套用 guoqing（不写入存储，节后自动还原）；一旦用户手动点任意色卡即持久化、不再被覆盖
+    window.getEffectiveColorTheme = function() {
+        var stored = localStorage.getItem(COLOR_THEME_KEY);
+        if (stored === null && _isNationalDayPeriod()) return 'guoqing';
+        return stored || 'default';
     };
 
     window.setColorTheme = function(theme) {
@@ -8375,9 +8392,10 @@ function _renderRecommendPage(container) {
     };
 
     function _applyColorTheme() {
-        var theme = window.getColorTheme();
+        var theme = window.getEffectiveColorTheme();
         var c = COLOR_THEMES[theme] || COLOR_THEMES['default'];
         var root = document.documentElement;
+        root.classList.toggle('br-theme-guoqing', theme === 'guoqing');
         root.style.setProperty('--primary', c.primary);
         root.style.setProperty('--primary-dark', c.primaryDark);
         root.style.setProperty('--primary-light', c.primaryLight);
@@ -8436,7 +8454,7 @@ function _renderRecommendPage(container) {
         // 动态切换 theme-color（浏览器顶部状态栏/地址栏颜色）
         var metaTheme = document.getElementById('metaThemeColor');
         if (metaTheme) {
-            var ct = window.getColorTheme();
+            var ct = window.getEffectiveColorTheme();
             var tc = COLOR_THEMES[ct] || COLOR_THEMES['default'];
             metaTheme.setAttribute('content', isDark ? '#171717' : tc.primary);
         }
@@ -8468,7 +8486,7 @@ function _renderRecommendPage(container) {
     (function() {
         _applyDarkMode();
         _applyColorTheme();
-        _updateColorThemeButtons(window.getColorTheme());
+        _updateColorThemeButtons(window.getEffectiveColorTheme());
         // 强制配色方案选项横排（绕过SW缓存）
         var opts = document.getElementById('mineThemeOptions');
         if (opts) opts.style.flexDirection = 'row';

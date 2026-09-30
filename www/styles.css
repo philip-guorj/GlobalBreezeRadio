@@ -5650,6 +5650,48 @@
             background: linear-gradient(135deg, #0d1b2a 0%, #1a2a3a 40%, #243447 100%);
             box-shadow: none;
         }
+
+        /* ============ 国庆主题装饰（仅 guoqing 生效） ============ */
+        /* 头部红→金渐变由 sticky-header 既有的 主题变量 渐变自动产生，这里补金色辉光 */
+        html.br-theme-guoqing .sticky-header {
+            box-shadow: 0 2px 14px rgba(200,16,46,0.35);
+        }
+        /* 暗色模式下 sticky-header 背景被覆盖，需单独指定红→金渐变 */
+        html.br-dark-mode.br-theme-guoqing .sticky-header {
+            background: linear-gradient(135deg, #2a0a10 0%, #8e0b1f 45%, #b8860b 100%);
+            box-shadow: 0 2px 14px rgba(0,0,0,0.5);
+        }
+        html.br-theme-guoqing .brand-banner {
+            text-shadow: 0 0 10px rgba(244,180,0,0.55);
+        }
+        html.br-theme-guoqing .station-item.playing {
+            box-shadow: 0 2px 12px rgba(244,180,0,0.35);
+        }
+        /* 底部播放条顶部高光改为金红渐变 */
+        html.br-theme-guoqing .bottom-player-bar::before {
+            background: linear-gradient(90deg, rgba(200,16,46,0.55), rgba(244,180,0,0.8), rgba(200,16,46,0.55));
+            filter: blur(6px);
+        }
+        /* 灯笼装饰（平时隐藏，仅 guoqing 主题显示） */
+        .gq-lantern {
+            position: fixed;
+            top: 6px;
+            z-index: 105;
+            font-size: 22px;
+            line-height: 1;
+            pointer-events: none;
+            display: none;
+            transform-origin: top center;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.25));
+            animation: gq-sway 3.2s ease-in-out infinite;
+        }
+        .gq-lantern--l { left: 8px; }
+        .gq-lantern--r { right: 8px; animation-delay: -1.6s; }
+        html.br-theme-guoqing .gq-lantern { display: block; }
+        @keyframes gq-sway {
+            0%, 100% { transform: rotate(-9deg); }
+            50% { transform: rotate(9deg); }
+        }
         html.br-dark-mode .brand-banner {
             border-bottom: none;
         }
