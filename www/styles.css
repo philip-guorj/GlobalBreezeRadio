@@ -5643,12 +5643,24 @@
             background: rgba(20,30,25,0.94);
             box-shadow: 0 -8px 28px rgba(0,0,0,0.5), 0 -2px 12px rgba(120,170,145,0.18);
         }
+        /* 暗色模式：底部播放条顶部高光改用主题色（此前固定中性灰绿），
+           让各主题在暗色下也保持统一色调，呼应 guoqing 的底栏金红高光 */
         html.br-dark-mode .bottom-player-bar::before {
-            background: rgba(40,55,45,0.7);
+            background: linear-gradient(90deg,
+                rgba(var(--primary-rgb), 0.40),
+                rgba(var(--primary-rgb), 0.65),
+                rgba(var(--primary-rgb), 0.40));
         }
+        /* 暗色模式：顶栏背景由主题主色派生（color-mix 将主色混入深色基底），
+           使所有主题都能像国庆主题一样改变顶栏色彩，而非固定深蓝；
+           并叠加一道主题色辉光（写法同 guoqing 的金色辉光） */
         html.br-dark-mode .sticky-header {
-            background: linear-gradient(135deg, #0d1b2a 0%, #1a2a3a 40%, #243447 100%);
-            box-shadow: none;
+            background: linear-gradient(135deg, #0d1b2a 0%, #1a2a3a 40%, #243447 100%); /* 不支持 color-mix 时回退 */
+            background: linear-gradient(135deg,
+                color-mix(in srgb, var(--primary) 50%, #0d1b2a) 0%,
+                color-mix(in srgb, var(--primary) 38%, #1a2a3a) 45%,
+                color-mix(in srgb, var(--primary-light) 52%, #1a2a3a) 100%);
+            box-shadow: 0 2px 14px rgba(var(--primary-rgb), 0.35);
         }
 
         /* ============ 国庆主题装饰（仅 guoqing 生效） ============ */
