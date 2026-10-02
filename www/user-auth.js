@@ -826,7 +826,7 @@
      * 根据用户类型自动播放
      * mode: 'returning' → 播最常听的电台, 'language' → 播语言匹配列表的第一个
      */
-    function _triggerAutoPlay(mode) {
+    async function _triggerAutoPlay(mode) {
         try {
             // 起播宽限期：冻结原生列表推送，确保本次自动播放不被任何原生交互干扰
             if (window.PlayerCore && window.PlayerCore._blockPlaylistPush) window.PlayerCore._blockPlaylistPush(2500);
@@ -864,6 +864,13 @@
             
             if (typeof window.isAutoPlayEnabled === 'function' && !window.isAutoPlayEnabled()) return;
             if (typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0) return;
+            // 自动播放可能早于 stations 就绪（5.40.7+ 初始化时机整体推迟），
+            // 先等待列表加载完成再播，避免边界检查直接 return 导致无声。
+            if (typeof stations === 'undefined' || !stations || stations.length === 0) {
+                if (typeof window.loadStations === 'function') {
+                    try { await window.loadStations(); } catch(e) {}
+                }
+            }
             if (typeof stations === 'undefined' || !stations || stations.length === 0) return;
 
             if (mode === 'returning' && typeof window.fetchTopStations === 'function') {

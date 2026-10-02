@@ -594,6 +594,20 @@
     }
     window.__brArmStreamWatchdog = _armStreamWatchdog;
 
+    // 等待原生 WebView bridge（window.RadioPlayer）注入就绪。
+    // 冷启动自动播放可能早于 bridge 注入（5.40.7+ 注入时机变晚），
+    // 此刻若直接播放会误入 Web Audio 分支导致无声。
+    async function _waitForRadioPlayer(timeoutMs) {
+        if (window.RadioPlayer) return true;
+        var _start = Date.now();
+        var _to = timeoutMs || 5000;
+        while (Date.now() - _start < _to) {
+            if (window.RadioPlayer) return true;
+            await new Promise(function(r) { setTimeout(r, 100); });
+        }
+        return !!window.RadioPlayer;
+    }
+
     async function playStation(index, isResume) {
         // 长按已触发收藏切换，跳过本次 click 避免进入播放
         if (BR._lpSkipClick) {
@@ -760,6 +774,13 @@
         // 切换电台，重置增益状态（让新电台从默认值或 loudness_db 重新计算）
         if (typeof window.resetVolumeGain === 'function') {
             window.resetVolumeGain();
+        }
+
+        // 冷启动自动播放可能早于原生 bridge 注入（5.40.7+ 注入时机变晚），
+        // 此刻 window.RadioPlayer 尚未就绪会误入下方 Web Audio 分支而静默失败。
+        // 目标为 ExoPlayer 时先等待 bridge 就绪再走原生播放，保证自动播放也能出声。
+        if (audioUrl.startsWith('exoplayer://') && !window.RadioPlayer) {
+            await _waitForRadioPlayer(5000);
         }
 
         if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
