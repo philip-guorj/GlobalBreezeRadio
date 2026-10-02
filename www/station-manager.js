@@ -3838,14 +3838,6 @@ window.sppMiniToggleFav = function() {
         get() { return _currentDisplayList; },
         set(val) {
             _currentDisplayList = val;
-            // 关键修复：player-core 的 syncPlaylistToNative / playNextStation / playPreviousStation
-            // 读取的是 BR（=window.__BR）上的 _currentDisplayList，而本 setter 之前只更新了模块
-            // 局部变量。结果 BR._currentDisplayList 永远是初始化时的空数组 []，导致：
-            //   1) pushPlaylistToNative 因 dl.length===0 提前 return，window.RadioPlayer.setPlaylist
-            //      从未被真正调用 —— 原生蓝牙/通知栏换台列表永远停在首播时的旧列表；
-            //   2) WebView 上下首（playNext/playPrev）拿到的也是空列表，退化为 window.stations 兜底。
-            // 这里把同一份列表镜像到 window.__BR，保证“显示列表”与“换台列表”是同一真源。
-            if (window.__BR) window.__BR._currentDisplayList = val;
             // 列表变化即把当前界面列表重推给原生，保证换台跟随“正在看的列表”
             if (window.PlayerCore && window.PlayerCore.syncPlaylistToNative) {
                 window.PlayerCore.syncPlaylistToNative();
@@ -4671,6 +4663,7 @@ function _renderRecommendPage(container) {
     var _peekInstances = {};   // sectionKey -> 跑马灯实例
     var _peekIdxMap = {};      // sectionKey -> 上次焦点位（重挂载后据此恢复视图位置）
     var _peekMoreState = {};   // sectionKey -> { action: 「更多」按钮回调 }
+    var _peekStations = {};    // sectionKey -> 该跑马灯所属电台数组（peek 播放时写入 _currentDisplayList 供换台循环）
 
     /** 热度简写：3206 → 3.2k */
     function _peekHeat(v) {
@@ -4808,6 +4801,7 @@ function _renderRecommendPage(container) {
         try { _peekIdxMap[key] = inst.index(); } catch (e) {}
         try { inst.destroy(); } catch (e) {}
         delete _peekInstances[key];
+        delete _peekStations[key];
     }
 
     /** 销毁全部跑马灯实例（页面重渲染前调用；保留焦点位以便恢复视图） */
@@ -4862,6 +4856,8 @@ function _renderRecommendPage(container) {
                 _bindCategoryItemEvents(el);
             }
         });
+        // 记下该跑马灯对应的电台数组，供卡片点击时写入 _currentDisplayList（换台列表）
+        _peekStations[key] = stations;
         var nav = sec.querySelector('[data-peek-nav]');
         if (nav) nav.style.display = (stations.length > 1 ? 'flex' : 'none');
         // 同一栏目重渲染（数据就绪/位置更新/点「更多」等路径都会重建）时保持焦点卡不跳回第一张
@@ -6757,6 +6753,17 @@ function _renderRecommendPage(container) {
                         var _cc = btn.getAttribute('data-countrycode') || '';
                         window.playStationByUrl(url, name, favicon, stationId,
                             (_dms > 0 || _cc) ? { delay_ms: _dms, countrycode: _cc } : null);
+                    }
+                }
+                // 跑马灯（peek）卡片：把"当前换台列表"切到该跑马灯所属列表，
+                // 否则上一台/下一台（含蓝牙/锁屏 next/prev）仍在本机"上次导航列表"里循环，
+                // 播不到这个跑马灯的电台（如「新增电台」）。
+                if (btn.classList.contains('peek-card')) {
+                    var _sec = btn.closest ? btn.closest('.recommend-section') : null;
+                    var _key = _sec ? _sec.getAttribute('data-section-key') : null;
+                    var _list = _key ? _peekStations[_key] : null;
+                    if (_list && _list.length) {
+                        window._currentDisplayList = _list; // 触发 setter → syncPlaylistToNative
                     }
                 }
                 // 跑马灯：点到非焦点卡起播后，立刻把这张卡转到焦点中心。

@@ -11,7 +11,6 @@
     if (BR._playStationLock === undefined) BR._playStationLock = false;
     if (BR._hasShownError === undefined) BR._hasShownError = false;
     if (BR._playbackStartTime === undefined) BR._playbackStartTime = 0;
-    if (BR._currentDisplayList === undefined) BR._currentDisplayList = [];
 
     // ==================== 行为埋点：用户播放电台（P0）====================
     // 每次成功开始播放新台上报一次 'play' 事件；同台 30 秒内去重（防自动恢复/重试重复计数）
@@ -403,11 +402,11 @@
 
 
     function _findCurrentInDisplayList() {
-        if (!BR._currentDisplayList || BR._currentDisplayList.length === 0) return -1;
+        if (!window._currentDisplayList || window._currentDisplayList.length === 0) return -1;
         if (window.currentStationIndex < 0 || window.currentStationIndex >= window.stations.length) return -1;
         const current = window.stations[window.currentStationIndex];
         if (!current) return -1;
-        return BR._currentDisplayList.findIndex(s =>
+        return window._currentDisplayList.findIndex(s =>
             s && current && (
                 (s.url && current.url && s.url === current.url) ||
                 (s.url_resolved && current.url_resolved && s.url_resolved === current.url_resolved)
@@ -416,8 +415,8 @@
     }
 
     function _findInStationsByDisplayIdx(displayIdx) {
-        if (!BR._currentDisplayList || displayIdx < 0 || displayIdx >= BR._currentDisplayList.length) return -1;
-        const target = BR._currentDisplayList[displayIdx];
+        if (!window._currentDisplayList || displayIdx < 0 || displayIdx >= window._currentDisplayList.length) return -1;
+        const target = window._currentDisplayList[displayIdx];
         if (!target) return -1;
         return window.stations.findIndex(s =>
             s && target && (
@@ -797,8 +796,12 @@
                 }
                 // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
                 window.RadioPlayer.play(BR.currentExoPlayerUrl);
-                // 推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时换台）
-                pushPlaylistToNative();
+                // 推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时换台）。
+                // 延后执行：5.40.7 之前 pushPlaylistToNative 读到的 BR._currentDisplayList 恒为 []，
+                // 函数每次提前返回，原生其实从未收到过列表；合并到 window._currentDisplayList 后它
+                // 才真正生效。实测在 RadioPlayer.play() 之后同步调用会打断启动自动播放，
+                // 故推迟到起播稳定后再推，既保住自动播放又保留原生换台能力。
+                setTimeout(function () { try { pushPlaylistToNative(); } catch (e) {} }, 1500);
                 // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
                 // 修复(2026-09-03)：favicon 几乎都是跨域且不带 CORS 头，canvas 被污染后
                 // toDataURL 抛 SecurityError（被吞），base64 通道实际失效，通知栏只能靠
@@ -1012,7 +1015,7 @@
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从头播放
-            if (BR._currentDisplayList.length > 0) {
+            if (window._currentDisplayList.length > 0) {
                 const si = _findInStationsByDisplayIdx(0);
                 if (si >= 0) playStation(si);
             } else if (window.stations.length > 0) {
@@ -1020,7 +1023,7 @@
             }
             return;
         }
-        const nextDisplayIdx = (displayIdx + 1) % BR._currentDisplayList.length;
+        const nextDisplayIdx = (displayIdx + 1) % window._currentDisplayList.length;
         const si = _findInStationsByDisplayIdx(nextDisplayIdx);
         if (si >= 0) playStation(si);
     }
@@ -1029,8 +1032,8 @@
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从末尾播放
-            if (BR._currentDisplayList.length > 0) {
-                const last = BR._currentDisplayList.length - 1;
+            if (window._currentDisplayList.length > 0) {
+                const last = window._currentDisplayList.length - 1;
                 const si = _findInStationsByDisplayIdx(last);
                 if (si >= 0) playStation(si);
             } else if (window.stations.length > 0) {
@@ -1038,7 +1041,7 @@
             }
             return;
         }
-        const prevDisplayIdx = (displayIdx - 1 + BR._currentDisplayList.length) % BR._currentDisplayList.length;
+        const prevDisplayIdx = (displayIdx - 1 + window._currentDisplayList.length) % window._currentDisplayList.length;
         const si = _findInStationsByDisplayIdx(prevDisplayIdx);
         if (si >= 0) playStation(si);
     }
@@ -1081,7 +1084,7 @@
             // 所以普通电台（isUsingExoPlayer=false，走 WebView <audio>）的换台也依赖这份 sPlaylist。
             // 因此这里不能仅在本机用 ExoPlayer 时才同步——否则普通电台的原生换台列表会停在播放时刻那份。
             if (window.currentStationIndex == null || window.currentStationIndex < 0) return;
-            var dl = BR._currentDisplayList;
+            var dl = window._currentDisplayList;
             if (!dl || !dl.length) return;
             if (dl.length > 8000) return; // 超大列表（如“全部电台”）跳过实时同步，避免 Bridge 开销
             pushPlaylistToNative();
@@ -1094,7 +1097,7 @@
     function pushPlaylistToNative() {
         try {
             if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
-            var dl = BR._currentDisplayList;
+            var dl = window._currentDisplayList;
             if (!dl || !dl.length) return;
             var arr = [];
             for (var i = 0; i < dl.length; i++) {
