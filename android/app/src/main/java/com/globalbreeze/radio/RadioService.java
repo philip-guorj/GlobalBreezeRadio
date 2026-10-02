@@ -1396,10 +1396,12 @@ public class RadioService extends Service {
     private void skipNext() {
         Log.d(TAG, "⏭️ 下一首");
         logToFile("⏭️ 下一首");
-        // 先写入命令队列（JS 轮询后备机制，熄屏时 evaluateJavascript 可能被挂起）
+        // 优先走原生选台（持有当前视图有序列表 + 已解析播放 URL，黑屏即时生效，不依赖 WebView）
+        if (com.globalbreeze.radio.AudioInterface.attemptNativeSkip(true)) {
+            return;
+        }
+        // 列表未就绪时退回 WebView 桥接（前台即时；黑屏走命令队列轮询后备）
         com.globalbreeze.radio.AudioInterface.setPendingMediaCommand("skip_next");
-        // 再尝试直接 evaluateJavascript（Activity 在前台时立即执行）
-        // 必须在主线程执行，否则可能失败
         new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
             WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
             if (wv != null) {
@@ -1411,10 +1413,12 @@ public class RadioService extends Service {
     private void skipPrevious() {
         Log.d(TAG, "⏮️ 上一首");
         logToFile("⏮️ 上一首");
-        // 先写入命令队列（JS 轮询后备机制）
+        // 优先走原生选台
+        if (com.globalbreeze.radio.AudioInterface.attemptNativeSkip(false)) {
+            return;
+        }
+        // 列表未就绪时退回 WebView 桥接
         com.globalbreeze.radio.AudioInterface.setPendingMediaCommand("skip_prev");
-        // 再尝试直接 evaluateJavascript（Activity 在前台时立即执行）
-        // 必须在主线程执行，否则可能失败
         new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
             WebView wv = com.globalbreeze.radio.MainActivity.getMainWebView();
             if (wv != null) {

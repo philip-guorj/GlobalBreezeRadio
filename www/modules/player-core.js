@@ -797,6 +797,8 @@
                 }
                 // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
                 window.RadioPlayer.play(BR.currentExoPlayerUrl);
+                // 推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时换台）
+                pushPlaylistToNative();
                 // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
                 // 修复(2026-09-03)：favicon 几乎都是跨域且不带 CORS 头，canvas 被污染后
                 // toDataURL 抛 SecurityError（被吞），base64 通道实际失效，通知栏只能靠
@@ -1041,6 +1043,72 @@
         if (si >= 0) playStation(si);
     }
 
+    // ====== 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效） ======
+    function pushPlaylistToNative() {
+        try {
+            if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
+            var dl = BR._currentDisplayList;
+            if (!dl || !dl.length) return;
+            var arr = [];
+            for (var i = 0; i < dl.length; i++) {
+                var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
+                    ? window.PlayerCore._findInStationsByDisplayIdx(i) : -1;
+                if (si < 0) continue;
+                var st = window.stations[si];
+                if (!st) continue;
+                var raw = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
+                if (!raw) continue;
+                raw = raw.replace(/^exoplayer:\/\//, '');
+                var _isHls = /\.m3u8(\?|$)/i.test(raw) || String(st.stream_type || '').toLowerCase() === 'hls';
+                var _icon = (window.faviconLocalUrl ? window.faviconLocalUrl(st.favicon) : '') || st.favicon || st.icon || '';
+                arr.push({
+                    id: st.id || '',
+                    name: st.name || '',
+                    icon: _icon,
+                    url: raw,
+                    delay: st.delay_ms || -1,
+                    codec: _isHls ? 'HLS' : (st.codec || st.stream_type || ''),
+                    auth: (window.getAuthToken ? window.getAuthToken() : '')
+                });
+            }
+            var cur = (window.PlayerCore && window.PlayerCore._findCurrentInDisplayList)
+                ? window.PlayerCore._findCurrentInDisplayList() : -1;
+            if (cur < 0) cur = 0;
+            window.RadioPlayer.setPlaylist(JSON.stringify(arr), cur);
+        } catch (e) {
+            console.error('[pushPlaylistToNative] error:', e);
+        }
+    }
+
+    // 原生换台后同步 WebView UI（不重新发起播放，仅更新高亮/迷你条/当前索引）
+    function onNativeSwitch(stationId) {
+        try {
+            if (!stationId) return;
+            var idx = -1;
+            for (var i = 0; i < window.stations.length; i++) {
+                if (window.stations[i] && window.stations[i].id === stationId) { idx = i; break; }
+            }
+            if (idx < 0) return;
+            window.currentStationIndex = idx;
+            BR._currentPlayingStation = window.stations[idx];
+            // 同步原生播放 URL（用于后续暂停/恢复，避免恢复到旧台）
+            if (typeof window.getAudioUrl === 'function') {
+                BR.currentExoPlayerUrl = window.getAudioUrl(window.stations[idx]).replace(/^exoplayer:\/\//, '');
+            }
+            window.updateStationHighlight();
+            if (typeof window.setCardPlayState === 'function') window.setCardPlayState(window.stations[idx], 'playing');
+            if (typeof window._refreshMiniPlayer === 'function') window._refreshMiniPlayer();
+            // 同步原生播放列表当前索引
+            if (window.RadioPlayer && window.RadioPlayer.setPlaylistIndex) {
+                var di = (window.PlayerCore && window.PlayerCore._findCurrentInDisplayList)
+                    ? window.PlayerCore._findCurrentInDisplayList() : -1;
+                if (di >= 0) window.RadioPlayer.setPlaylistIndex(di);
+            }
+        } catch (e) {
+            console.error('[onNativeSwitch] error:', e);
+        }
+    }
+
     function togglePlay() {
         const audio = document.getElementById('audioPlayer');
         const playIcon = document.getElementById('playIcon');
@@ -1109,6 +1177,7 @@
         playStation: playStation,
         playNextStation: playNextStation,
         playPreviousStation: playPreviousStation,
+        onNativeSwitch: onNativeSwitch,
         togglePlay: togglePlay,
         _findCurrentInDisplayList: _findCurrentInDisplayList,
         _findInStationsByDisplayIdx: _findInStationsByDisplayIdx,

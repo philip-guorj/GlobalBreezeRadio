@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory;
 import android.util.Log;
 
 import androidx.media3.common.MimeTypes;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * 音频接口 — 薄封装层
@@ -74,6 +76,7 @@ public class AudioInterface {
 
     public AudioInterface(Context context) {
         this.context = context;
+        sInstance = this;
     }
 
     // ====== 国内可直连域名白名单（单一真源，2026-09-27 收敛）======
@@ -744,6 +747,106 @@ public class AudioInterface {
         boolean result = nativeSessionReported;
         nativeSessionReported = false; // 消费掉
         return result;
+    }
+
+    // ====== 原生换台（黑屏蓝牙 next/prev 即时生效，不依赖 WebView） ======
+    // JS 在每次播放成功后将「当前视图有序列表 + 每台已解析播放 URL」推送到此处，
+    // 原生据此在 skipNext/skipPrevious 时直接选台并复用 play() 全链路（含代理/容灾降级），
+    // 不再经过 WebView（熄屏时 evaluateJavascript 可能被挂起 / JS 定时器被节流）。
+    private static volatile java.util.List<StationDescriptor> sPlaylist;
+    private static volatile int sPlaylistIndex = 0;
+    private static AudioInterface sInstance;
+
+    /** 单个电台的播放描述符（原生换台所需的最小信息） */
+    static class StationDescriptor {
+        String id;
+        String name;
+        String icon;
+        String url;      // 与 playStation 传给 play() 的完全一致（已剥 exoplayer:// 前缀）
+        String codec;
+        int delay;
+        String auth;
+    }
+
+    private static String codecToMime(String codec) {
+        if (codec == null || codec.isEmpty()) return "";
+        String u = codec.toUpperCase();
+        if (u.contains("HLS") || u.contains("M3U8") || u.contains("MPEGURL")) return MimeTypes.APPLICATION_M3U8;
+        if (u.contains("MP3")) return "audio/mpeg";
+        if (u.contains("AAC")) return "audio/mp4";
+        if (u.contains("OGG") || u.contains("OPUS")) return "audio/ogg";
+        return "";
+    }
+
+    /** JS 推送当前播放列表（有序）与当前索引 */
+    @android.webkit.JavascriptInterface
+    public void setPlaylist(String json, int currentIndex) {
+        try {
+            JSONArray arr = new JSONArray(json);
+            java.util.List<StationDescriptor> list = new java.util.ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                StationDescriptor d = new StationDescriptor();
+                d.id = o.optString("id", "");
+                d.name = o.optString("name", "");
+                d.icon = o.optString("icon", "");
+                d.url = o.optString("url", "");
+                d.delay = o.optInt("delay", -1);
+                d.codec = o.optString("codec", "");
+                d.auth = o.optString("auth", "");
+                list.add(d);
+            }
+            sPlaylist = list; // volatile 发布
+            if (currentIndex >= 0 && currentIndex < list.size()) sPlaylistIndex = currentIndex;
+            else sPlaylistIndex = 0;
+            Log.d(TAG, "setPlaylist: " + list.size() + " 台, cur=" + sPlaylistIndex);
+        } catch (Exception e) {
+            Log.e(TAG, "setPlaylist 解析失败: " + e.getMessage());
+        }
+    }
+
+    /** 仅更新当前索引（同列表内切台时同步，避免原生索引错位） */
+    @android.webkit.JavascriptInterface
+    public void setPlaylistIndex(int index) {
+        if (sPlaylist != null && index >= 0 && index < sPlaylist.size()) {
+            sPlaylistIndex = index;
+        }
+    }
+
+    /** 原生执行一次换台播放（设置元数据后复用现有 play() 路由/容灾全链路） */
+    private void playDescriptor(StationDescriptor d) {
+        if (d == null || d.url == null || d.url.isEmpty()) return;
+        this.currentStationName = d.name != null ? d.name : "";
+        this.currentStationId = d.id != null ? d.id : "";
+        this.currentStationIcon = d.icon != null ? d.icon : "";
+        this.currentStationDelay = d.delay;
+        this.authToken = d.auth != null ? d.auth : "";
+        this.currentMimeType = codecToMime(d.codec);
+        this.play(d.url);
+    }
+
+    /**
+     * 原生选台核心：返回 true 表示已处理（黑屏即时生效）。
+     * 返回 false 表示列表未就绪，调用方应退回 WebView 桥接后备。
+     */
+    public static boolean attemptNativeSkip(boolean next) {
+        java.util.List<StationDescriptor> list = sPlaylist;
+        if (list == null || list.isEmpty()) return false;
+        int n = list.size();
+        int idx;
+        if (n == 1) idx = sPlaylistIndex;                       // 单台列表：重播当前
+        else idx = (sPlaylistIndex + (next ? 1 : -1) + n) % n;  // 环绕
+        sPlaylistIndex = idx;
+        StationDescriptor d = list.get(idx);
+        if (sInstance != null) {
+            sInstance.playDescriptor(d);
+            final String id = d.id;
+            sInstance.runJs("try{window.PlayerCore&&window.PlayerCore.onNativeSwitch&&"
+                    + "window.PlayerCore.onNativeSwitch('"
+                    + (id != null ? id.replace("'", "") : "") + "');}catch(e){}");
+        }
+        Log.d(TAG, "attemptNativeSkip(" + next + ") -> " + d.name);
+        return true;
     }
 
     // ====== 后台媒体命令队列（熄屏时耳机按键的可靠后备机制） ======
