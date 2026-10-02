@@ -828,6 +828,8 @@
      */
     function _triggerAutoPlay(mode) {
         try {
+            // 起播宽限期：冻结原生列表推送，确保本次自动播放不被任何原生交互干扰
+            if (window.PlayerCore && window.PlayerCore._blockPlaylistPush) window.PlayerCore._blockPlaylistPush(2500);
             // 优先检查 URL 参数（分享链接打开）
             try {
                 var params = new URLSearchParams(location.search);

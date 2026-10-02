@@ -1090,19 +1090,21 @@
     // ====== 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效） ======
     // 与显示列表一一对齐：每一显示槽位都占一个元素（无台/无 URL 的槽位保留空壳），
     // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
-    // 原生接管换台（黑屏即时生效）暂时停用，原因：
-    // 1) sPlaylist 一旦非空，RadioService.skipNext() 就走 AudioInterface.attemptNativeSkip()
-    //    由原生选台；而 cur 在当前台不在显示列表时会被强制置 0，蓝牙/锁屏换台便从错误
-    //    位置开始乱跳（即"换台乱走"）。
-    // 2) 实测起播后调用 setPlaylist 会打断启动自动播放。
-    // 保持 sPlaylist 为空 → attemptNativeSkip 返回 false → RadioService 回退
-    // setPendingMediaCommand('skip_next'/'skip_prev')，由 JS 轮询交给
-    // playNextStation/playPreviousStation；这两个函数读的是合并后的
-    // window._currentDisplayList（真实列表 / peek 列表），顺序才是正确的。
-    // 代价：熄屏时 JS 定时器被冻结，按键会延迟到 onResume 才生效（正确性优先于即时性）。
-    var NATIVE_PLAYLIST_ENABLED = false;
+    // 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效）。
+    // 与显示列表一一对齐：每一显示槽位都占一个元素（无台/无 URL 的槽位保留空壳），
+    // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
+    // 已逐行核对 AudioInterface.setPlaylist：它仅写 sPlaylist/sPlaylistIndex 两个元数据
+    // 字段，既不放歌也不触碰播放器，原生侧也只在 attemptNativeSkip 里读取它 —— 不可能
+    // 打断播放。故重新启用原生换台，使熄屏蓝牙 next/prev 即时生效，且换台列表恒为当前
+    // 栏目列表（window._currentDisplayList 已由 peek 点击 / displayStations 写入当前栏目）。
+    // 起播宽限期：自动播放启动后 2.5s 内禁止推送，避免任何原生交互与起播争夺时机；
+    // 宽限期后 sPlaylist 才写入，之后按键即走原生。
+    var NATIVE_PLAYLIST_ENABLED = true;
+    var _playlistPushBlockedUntil = 0;
+    function _blockPlaylistPush(ms) { _playlistPushBlockedUntil = Date.now() + (ms || 2500); }
     function pushPlaylistToNative() {
         if (!NATIVE_PLAYLIST_ENABLED) return;
+        if (Date.now() < _playlistPushBlockedUntil) return; // 起播宽限期内不推送
         try {
             if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
             var dl = window._currentDisplayList;
@@ -1225,6 +1227,7 @@
         _findCurrentInDisplayList: _findCurrentInDisplayList,
         _findInStationsByDisplayIdx: _findInStationsByDisplayIdx,
         syncPlaylistToNative: syncPlaylistToNative,
+        _blockPlaylistPush: _blockPlaylistPush,
         startAutoReport: startAutoReport,
         startAutoDelayCheck: startAutoDelayCheck,
         stopAutoDelayCheck: stopAutoDelayCheck,
