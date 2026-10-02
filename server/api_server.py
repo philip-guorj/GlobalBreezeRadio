@@ -1699,40 +1699,45 @@ def get_history(request: Request, limit: int = 50, offset: int = 0):
 
 
 # ========== 常听电台（top-stations）口径 ==========
-# 口径：过去 TOPS_WINDOW_DAYS 天（7 天）累计收听时长最高的电台。
-#   · 窗口收窄到近一周，天然淘汰「很久以前挂机过两小时」的旧记录；
-#   · 单次记录时长按 TOPS_DURATION_SOFT_CAP（7200s）封顶，防整夜挂机刷榜；
-#   · 单次低于 TOPS_MIN_SEC（30s）视为误触，不计入。
-# 历史沿革：旧实现是「全时段 SUM(duration)」，实测 159 个用户里 31% 的 #1 常听最近一次
-# 播放已是 31~90 天前；中途曾改为「近一年 + 时长对数 × 30 天半衰期」的衰减权重（对齐
-# recommendation.py），现按要求统一为「近一周累计时长」这一更直观、用户可预期的口径。
-# 注意：本口径不再等同于 recommendation.py 的画像权重——两者用途不同，前者回答用户可见
-# 的「我最近在听什么」，后者是 AI 画像用的时间衰减权重，允许各自独立。
+# 与 recommendation.py 的「常听 TOP」使用同一套权重，避免同一产品里两处对「常听」给出
+# 互相矛盾的答案：权重 = (1 + ln(1 + min(单次最长时长, 7200)/120)) × 0.5^(距最近播放天数/30)
+# 且只取近一年记录。旧实现按「全时段 SUM(duration)」排序，会被「很久以前挂机过两小时」的
+# 旧记录永久绑架（实测 159 个用户里 31% 的 #1 常听，最近一次播放已是 31~90 天前）。
 # 常量优先从 recommendation.py 取（缺失时用同值兜底），避免两边各自漂移。
 try:
     from recommendation import (
+        DECAY_HALF_DAYS as TOPS_DECAY_HALF_DAYS,
         DURATION_SOFT_CAP as TOPS_DURATION_SOFT_CAP,
+        HISTORY_LOOKBACK_DAYS as TOPS_LOOKBACK_DAYS,
         MIN_LISTEN_SEC as TOPS_MIN_SEC,
     )
 except Exception:  # pragma: no cover - 兜底：模块缺失时仍可用
+    TOPS_LOOKBACK_DAYS, TOPS_DECAY_HALF_DAYS = 365, 30
     TOPS_DURATION_SOFT_CAP, TOPS_MIN_SEC = 7200, 30
 
-TOPS_WINDOW_DAYS = 7  # 统计窗口：过去一周
 
-
-def _top_stations_rows(cur, scope, key, limit, exclude_ids=None):
+def _top_stations_rows(cur, scope, key, limit, mode="decay", exclude_ids=None):
     """查询「常听电台」原始行。
 
     scope: 'user'   → 账号侧 user_history（key = user_id）
            'device' → 匿名侧 listening_anon_log（key = device_id）
-    口径：近 TOPS_WINDOW_DAYS 天，SUM(LEAST(duration, cap)) 降序，同权按最近播放时间降序。
-          total_duration 返回的就是「封顶后的累计时长」，与排序口径一致。
-    exclude_ids: 已选中的 station_id，跨 scope 兜底时避免重复
+    mode:  'decay'  → 近一年 + 时长对数 × 30 天半衰期（对齐 recommendation.py）
+           'total'  → 全时段累计时长（旧口径，仅用于兜底补齐名额）
+    exclude_ids: 已选中的 station_id，兜底补齐时避免重复
     """
     table = "listening_anon_log" if scope == "device" else "user_history"
     key_col = "device_id" if scope == "device" else "user_id"
     nick = "NULL::text" if scope == "device" else "MAX(uh.nickname)"
-    window = "AND uh.played_at > NOW() - INTERVAL '{0} days'".format(TOPS_WINDOW_DAYS)
+    if mode == "decay":
+        window = "AND uh.played_at > NOW() - INTERVAL '{0} days'".format(TOPS_LOOKBACK_DAYS)
+        weight = ("((1.0 + ln(1.0 + LEAST(MAX(uh.duration), {0}) / 120.0)) "
+                  "* power(0.5, EXTRACT(EPOCH FROM (NOW() - MAX(uh.played_at))) "
+                  "/ 86400.0 / {1}))".format(TOPS_DURATION_SOFT_CAP, TOPS_DECAY_HALF_DAYS))
+        order = "ORDER BY listen_weight DESC, total_duration DESC"
+    else:
+        window = ""
+        weight = "NULL::double precision"
+        order = "ORDER BY total_duration DESC"
     params = [key]
     extra = ""
     if exclude_ids:
@@ -1747,28 +1752,28 @@ def _top_stations_rows(cur, scope, key, limit, exclude_ids=None):
            "COALESCE(s.name, {nick}) AS station_name, "
            "s.url_resolved, s.favicon, s.country, s.countrycode, s.language, "
            "s.delay_ms, s.audio_speech_rate, s.audio_type, "
-           "SUM(LEAST(uh.duration, {cap})) AS total_duration, COUNT(*) AS play_count, "
-           "MAX(uh.played_at) AS last_played_at "
+           "SUM(uh.duration) AS total_duration, COUNT(*) AS play_count, "
+           "MAX(uh.played_at) AS last_played_at, "
+           "{weight} AS listen_weight "
            "FROM {table} uh LEFT JOIN stations s ON uh.station_id = s.id "
            "WHERE uh.{key_col} = %s AND uh.duration >= {min_sec}{exist} {window}{extra} "
            "GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, "
            "s.countrycode, s.language, s.delay_ms, s.audio_speech_rate, s.audio_type "
-           "ORDER BY total_duration DESC, last_played_at DESC LIMIT %s").format(
-        nick=nick, cap=TOPS_DURATION_SOFT_CAP, table=table, key_col=key_col,
-        min_sec=TOPS_MIN_SEC, exist=exist, window=window, extra=extra)
+           "{order} LIMIT %s").format(
+        nick=nick, weight=weight, table=table, key_col=key_col,
+        min_sec=TOPS_MIN_SEC, exist=exist, window=window, extra=extra, order=order)
     cur.execute(sql, tuple(params))
     return cur.fetchall()
 
 
 @app.get("/api/v2/me/history/top-stations")
 def get_top_stations(request: Request, limit: int = 5, device_id: str = ""):
-    """获取用户「最近一周听得最多」的电台（按累计收听时长降序）。
+    """获取用户常听电台。
 
-    口径见 _top_stations_rows：过去 7 天、单次时长封顶 2 小时、单次 <30s 不计。
-    名额不补齐：近一周不足 limit 个时按实际数量返回（调用方自行用推荐补位），
-    避免用「陈年旧记录」把用户看着就不对劲的电台顶进列表。
-    device_id 为可选兜底：账号侧近一周无记录时改用本设备的匿名收听记录，覆盖
-    「长期未登录使用、历史上报尚未并入账号」的老用户（同一口径，不改变统计窗口）。
+    排序口径见 _top_stations_rows：近一年 + 时长对数 × 30 天半衰期衰减，与
+    /ai/recommendations 的「常听 TOP」一致（旧实现是全时段累计，老用户会被旧记录霸榜）。
+    device_id 为可选兜底：账号侧记录不足时，用本设备的匿名收听记录补齐，覆盖
+    「长期未登录使用、历史上报尚未并入账号」的老用户。
     """
     uid = get_user_id(request)
     device_id = (device_id or "").strip()[:64]
@@ -1778,13 +1783,14 @@ def get_top_stations(request: Request, limit: int = 5, device_id: str = ""):
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             rows, picked = [], []
-            plans = [("user", uid)]
+            plans = [("user", uid, "decay"), ("user", uid, "total")]
             if device_id:
-                plans.append(("device", device_id))
-            for scope, key in plans:
+                plans.append(("device", device_id, "decay"))
+                plans.append(("device", device_id, "total"))
+            for scope, key, mode in plans:
                 if not key or len(rows) >= limit:
                     continue
-                rows.extend(_top_stations_rows(cur, scope, key, limit - len(rows), picked))
+                rows.extend(_top_stations_rows(cur, scope, key, limit - len(rows), mode, picked))
                 picked = [r["station_id"] for r in rows]
         result = []
         for r in rows:
@@ -1797,6 +1803,8 @@ def get_top_stations(request: Request, limit: int = 5, device_id: str = ""):
                     d["last_played_at"] = d["last_played_at"].isoformat()
                 except Exception:
                     d["last_played_at"] = str(d["last_played_at"])
+            if d.get("listen_weight") is not None:
+                d["listen_weight"] = round(float(d["listen_weight"]), 4)
             result.append(d)
         return {"count": len(result), "data": result}
     except Exception as e:

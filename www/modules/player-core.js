@@ -924,9 +924,6 @@
             window.updatePlayerFavoriteBtn();
             window.markStationConnected(station);
             window.updateStationHighlight();
-            // 全面覆盖原生换台:即使当前台走 WebView(HLS/Web-Audio),也把当前视图列表推给原生,
-            // 这样黑屏蓝牙 next/prev 也能即时换台(原生接管后由 onNativeSwitch 停掉 WebView 音频防双声)
-            pushPlaylistToNative();
             window.startVisualization();
             // 使用服务器测量的响度预置增益：有 gain_db 走固定增益，否则用 loudness_db 降级
             if (station.gain_db != null && typeof window.setFixedGain === 'function') {
@@ -1047,60 +1044,37 @@
     }
 
     // ====== 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效） ======
-    // 计算某 station 在"原生可播列表(arr,仅含能解析出播放地址的台)"中的位置;
-    // 与 pushPlaylistToNative 的筛选逻辑保持一致,避免 cur/索引偏移 bug。
-    function _nativePlaylistIndexOf(stationId) {
-        var dl = BR._currentDisplayList;
-        if (!dl || !dl.length || !stationId) return -1;
-        var pos = -1, k = 0;
-        for (var i = 0; i < dl.length; i++) {
-            var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
-                ? window.PlayerCore._findInStationsByDisplayIdx(i) : -1;
-            if (si < 0) continue;
-            var st = window.stations[si];
-            if (!st) continue;
-            var raw = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
-            if (!raw) continue;
-            if (st.id === stationId) { pos = k; break; }
-            k++;
-        }
-        return pos;
-    }
-
+    // 与显示列表一一对齐：每一显示槽位都占一个元素（无台/无 URL 的槽位保留空壳），
+    // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
     function pushPlaylistToNative() {
         try {
             if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
             var dl = BR._currentDisplayList;
             if (!dl || !dl.length) return;
-            // cur 必须是"当前台在 arr 中的位置",而非显示列表索引:
-            // 显示列表中无播放地址的台不进 arr,若按显示索引会越界→原生置 0→循环错位
-            var curId = (typeof window.currentStationIndex === 'number' && window.currentStationIndex >= 0
-                && window.stations[window.currentStationIndex])
-                ? (window.stations[window.currentStationIndex].id || '') : '';
             var arr = [];
-            var cur = -1;
             for (var i = 0; i < dl.length; i++) {
                 var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
                     ? window.PlayerCore._findInStationsByDisplayIdx(i) : -1;
-                if (si < 0) continue;
-                var st = window.stations[si];
-                if (!st) continue;
-                var raw = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
-                if (!raw) continue;
-                if (st.id === curId) cur = arr.length;   // 当前台在 arr 中的位置
-                raw = raw.replace(/^exoplayer:\/\//, '');
-                var _isHls = /\.m3u8(\?|$)/i.test(raw) || String(st.stream_type || '').toLowerCase() === 'hls';
-                var _icon = (window.faviconLocalUrl ? window.faviconLocalUrl(st.favicon) : '') || st.favicon || st.icon || '';
+                var st = (si >= 0) ? window.stations[si] : null;
+                var raw = (st && typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
+                raw = raw ? raw.replace(/^exoplayer:\/\//, '') : '';
+                // id 用 station_uuid/stationuuid/id 解析，避免传空串导致回拨匹配失败
+                var _sid = st ? (st.station_uuid || st.stationuuid || st.id || '') : '';
+                var _isHls = /\.m3u8(\?|$)/i.test(raw) || (st && String(st.stream_type || '').toLowerCase() === 'hls');
+                var _icon = st ? ((window.faviconLocalUrl ? window.faviconLocalUrl(st.favicon) : '') || st.favicon || st.icon || '') : '';
                 arr.push({
-                    id: st.id || '',
-                    name: st.name || '',
+                    id: _sid,
+                    name: st ? (st.name || '') : '',
                     icon: _icon,
                     url: raw,
-                    delay: st.delay_ms || -1,
-                    codec: _isHls ? 'HLS' : (st.codec || st.stream_type || ''),
-                    auth: (window.getAuthToken ? window.getAuthToken() : '')
+                    delay: st ? (st.delay_ms || -1) : -1,
+                    codec: _isHls ? 'HLS' : (st ? (st.codec || st.stream_type || '') : ''),
+                    auth: (window.getAuthToken ? window.getAuthToken() : ''),
+                    displayIndex: i
                 });
             }
+            var cur = (window.PlayerCore && window.PlayerCore._findCurrentInDisplayList)
+                ? window.PlayerCore._findCurrentInDisplayList() : -1;
             if (cur < 0) cur = 0;
             window.RadioPlayer.setPlaylist(JSON.stringify(arr), cur);
         } catch (e) {
@@ -1108,60 +1082,18 @@
         }
     }
 
-    // 原生换台后同步 WebView UI（不重新发起播放，仅把"已切到的新台"同步到所有界面）
-    function onNativeSwitch(stationId) {
+    // 原生换台回调：走完整播放流程（与点击电台完全一致），避免中间插入导致 UI 断链。
+    // 原生已先切音频（黑屏即时生效），这里从 playStation 开头补齐：
+    // 播放栏跑马灯 / 浮动播放页 / 迷你条 / 高亮 / 收听会话 / ICY-EPG 等全部走同一路径。
+    function onNativeSkip(displayIndex) {
         try {
-            if (!stationId) return;
-            var idx = -1;
-            for (var i = 0; i < window.stations.length; i++) {
-                if (window.stations[i] && window.stations[i].id === stationId) { idx = i; break; }
-            }
-            if (idx < 0) return;
-            var station = window.stations[idx];
-            window.currentStationIndex = idx;
-            BR._currentPlayingStation = station;
-            // 原生换台接管后:若此前是 WebView 播放(HLS/Web-Audio),停掉 WebView 音频避免双声;
-            // 并标记 isUsingExoPlayer=true,使后续暂停/恢复走原生通道(与 ExoPlayer 台一致)
-            try {
-                if (BR.isUsingExoPlayer === false) {
-                    var _wa = document.getElementById('audioPlayer');
-                    if (_wa && _wa.pause) _wa.pause();
-                }
-                BR.isUsingExoPlayer = true;
-            } catch (e) {}
-            // 同步原生播放 URL（用于后续暂停/恢复，避免恢复到旧台）
-            if (typeof window.getAudioUrl === 'function') {
-                BR.currentExoPlayerUrl = window.getAudioUrl(station).replace(/^exoplayer:\/\//, '');
-            }
-            // 同步 SPP 状态对象：showSppMini / openStationPlayerPage 都读它，
-            // 不设置的话浮动播放页头部仍渲染旧台（断链主因之一）
-            if (BR._sppState) { BR._sppState.station = station; BR._sppState.index = idx; }
-            // 立即刷新卡片高亮（不等待原生起播确认）
-            window.updateStationHighlight();
-            // 复用原生 ExoPlayer 起播确认入口刷新：播放栏滚动名(startMarquee) +
-            // 迷你条(markStationConnected→showSppMini) + 通知栏 MediaSession + 播放态
-            if (typeof window._startExoPlaybackCheck === 'function') {
-                window._startExoPlaybackCheck(station, idx);
-            }
-            // 全屏浮动播放页若已展开则重渲染新台（仅当它已打开时才刷新，避免误弹出）
-            var page = document.getElementById('stationPlayerPage');
-            if (page && !page.classList.contains('hidden') && typeof window.openStationPlayerPage === 'function') {
-                window.openStationPlayerPage(station, idx);
-            }
-            // 重启 ICY/EPG 轮询：浮动页"正在播放"歌曲 + 迷你条副标题切到新台
-            if (typeof window.NowPlaying !== 'undefined' && window.NowPlaying.start) {
-                var _streamUrl = station.url_resolved || station.url || '';
-                var _uuid = station.station_uuid || station.stationuuid || station.id || '';
-                window.NowPlaying.start(_streamUrl, station.name, _uuid, station);
-            }
-            // 同步原生播放列表当前索引（避免下一次 skip 跳错台）;
-            // 必须用 arr 内位置(原生可播列表),而非显示列表索引
-            if (window.RadioPlayer && window.RadioPlayer.setPlaylistIndex) {
-                var ni = _nativePlaylistIndexOf(station.id);
-                if (ni >= 0) window.RadioPlayer.setPlaylistIndex(ni);
-            }
+            if (typeof displayIndex !== 'number' || displayIndex < 0) return;
+            var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
+                ? window.PlayerCore._findInStationsByDisplayIdx(displayIndex) : -1;
+            if (si < 0 || si >= window.stations.length) return;
+            playStation(si);
         } catch (e) {
-            console.error('[onNativeSwitch] error:', e);
+            console.error('[onNativeSkip] error:', e);
         }
     }
 
@@ -1233,8 +1165,7 @@
         playStation: playStation,
         playNextStation: playNextStation,
         playPreviousStation: playPreviousStation,
-        onNativeSwitch: onNativeSwitch,
-        pushPlaylistToNative: pushPlaylistToNative,
+        onNativeSkip: onNativeSkip,
         togglePlay: togglePlay,
         _findCurrentInDisplayList: _findCurrentInDisplayList,
         _findInStationsByDisplayIdx: _findInStationsByDisplayIdx,

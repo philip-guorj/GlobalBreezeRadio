@@ -10,27 +10,6 @@
     var TOKEN_KEY = 'brUserToken';
     var USER_KEY = 'brUserInfo';
     var SKIP_KEY = 'brLoginSkipped';
-    var SKIP_COOLDOWN_MS = 3 * 24 * 3600 * 1000; // 跳过登录 3 天冷却
-
-    /**
-     * 判断跳过登录标记是否仍有效（统一 3 天有效）：
-     * - 时间戳字符串：3 天内有效，过期则重新弹登录卡
-     * - 旧版写入的 '1'（无时间戳）：首次读到时原地升级为当前时间戳（从此计 3 天），存量用户同样 3 天有效
-     * - 缺失/无法解析：视为未跳过（重新弹登录卡）
-     */
-    function _isSkipFlagActive() {
-        try {
-            var v = localStorage.getItem(SKIP_KEY);
-            if (!v) return false;
-            if (v === '1') {
-                // 存量兼容：升级写时间戳，下次启动起计 3 天
-                try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch(e) {}
-                return true;
-            }
-            var ts = Number(v);
-            return !isNaN(ts) && ts > 0 && (Date.now() - ts) < SKIP_COOLDOWN_MS;
-        } catch(e) { return false; }
-    }
     var FLAG_KEY = 'brFirstVisit';
     var FIRST_SYNC_KEY = 'brFirstSyncDone';
     var _autoSyncInterval = null;
@@ -975,9 +954,9 @@
         }
     }
 
-    // 跳过登录：关闭弹窗、存储跳过标记（3 天冷却）、显示主页面
+    // 跳过登录：关闭弹窗、存储跳过标记、显示主页面
     window.dismissAuth = function() {
-        try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch(e) {}
+        try { localStorage.setItem(SKIP_KEY, '1'); } catch(e) {}
         window.closeLogin();
         // 非登录用户：按浏览器语言筛选并自动播放
         setTimeout(function() { _autoFilterByLocale(false); }, 300);
@@ -1612,7 +1591,8 @@
     function _authDOMContentLoaded() {
         // 立即检查：有 token 还是没 token
         var hasToken = window.isLoggedIn();
-        var hasSkipFlag = _isSkipFlagActive();
+        var hasSkipFlag = false;
+        try { hasSkipFlag = localStorage.getItem(SKIP_KEY) === '1'; } catch(e) {}
 
         if (!hasToken && !hasSkipFlag) {
             // 没 token 且没跳过 → 立即弹登录页
@@ -1660,20 +1640,16 @@
                         // 页面启动即已登录（老用户最常见路径）：静默补一次设备历史并入（幂等）
                         if (hasToken) {
                             mergeDeviceHistoryOnce();
-                            // 老用户：自动筛选收藏/语言 + 自动播放。
-                            // 此前此路径遗漏 _autoFilterByLocale，导致已登录老用户打开 App 时自动播放失效
-                            _autoFilterByLocale(true);
-                        } else {
-                            // 跳过登录的用户，直接自动筛选
+                        }
+                        // 跳过登录的用户，直接自动筛选
+                        if (!hasToken) {
                             _autoFilterByLocale(false);
                         }
                     } else if (resp && resp.status === 'timeout') {
                         // 网络超时：保留 token，以访客身份进入（不弹登录页）
                         console.warn('[BR] Auth check timed out (network), entering as guest');
                         setAuthenticated(true);
-                        if (hasToken) {
-                            _autoFilterByLocale(true);
-                        } else {
+                        if (!hasToken) {
                             _autoFilterByLocale(false);
                         }
                         setTimeout(function() {
@@ -1698,9 +1674,7 @@
                     if (curToken && window.RadioPlayer && window.RadioPlayer.setAuthToken) {
                         window.RadioPlayer.setAuthToken(curToken);
                     }
-                    if (hasToken) {
-                        _autoFilterByLocale(true);
-                    } else {
+                    if (!hasToken) {
                         _autoFilterByLocale(false);
                     }
                 });

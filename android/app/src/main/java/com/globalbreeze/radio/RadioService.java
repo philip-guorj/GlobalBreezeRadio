@@ -780,6 +780,16 @@ public class RadioService extends Service {
 
     // ====== 播放控制 ======
     public void play(String url, String stationName, String iconUrl, int delayMs) {
+        // 【同 URL 幂等】原生换台已先切音频，随后 JS 走完整 playStation 流程会再次 play() 同一 URL。
+        // 若当前已在播该 URL（缓冲中或已就绪），直接复用，避免二次重建 ExoPlayer 导致卡顿/重连。
+        // 注意：this.currentUrl 在本方法内第 801 行才被赋值为新 URL，故此处比较的是上一台的 URL，
+        // 首次换台（旧 URL 不同）不会误触发跳过；仅当 JS 回调对同一 URL 二次 play() 时才命中。
+        if (url != null && url.equals(this.currentUrl) && player != null
+                && (player.getPlaybackState() == Player.STATE_BUFFERING
+                    || player.getPlaybackState() == Player.STATE_READY)) {
+            Log.d(TAG, "同URL幂等跳过重建: " + url);
+            return;
+        }
         Log.d(TAG, "▶️ 播放: " + (stationName != null ? stationName : "未知") + " | " + url);
         logToFile("▶️ 播放: " + (stationName != null ? stationName : "未知"));
 

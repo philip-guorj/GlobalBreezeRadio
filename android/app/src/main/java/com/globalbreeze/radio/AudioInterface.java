@@ -766,6 +766,7 @@ public class AudioInterface {
         String codec;
         int delay;
         String auth;
+        int displayIndex;
     }
 
     private static String codecToMime(String codec) {
@@ -833,19 +834,23 @@ public class AudioInterface {
         java.util.List<StationDescriptor> list = sPlaylist;
         if (list == null || list.isEmpty()) return false;
         int n = list.size();
-        int idx;
-        if (n == 1) idx = sPlaylistIndex;                       // 单台列表：重播当前
-        else idx = (sPlaylistIndex + (next ? 1 : -1) + n) % n;  // 环绕
+        // 从当前索引出发，在完整列表上环绕，跳过 url 为空（不可播）的站点
+        int idx = sPlaylistIndex;
+        for (int step = 0; step < n; step++) {
+            idx = (idx + (next ? 1 : -1) + n) % n;
+            StationDescriptor d = list.get(idx);
+            if (d != null && d.url != null && !d.url.isEmpty()) break;
+        }
         sPlaylistIndex = idx;
         StationDescriptor d = list.get(idx);
+        // 原生先切音频（黑屏即时生效），再回调 JS 走完整 playStation 流程补齐 UI
         if (sInstance != null) {
             sInstance.playDescriptor(d);
-            final String id = d.id;
-            sInstance.runJs("try{window.PlayerCore&&window.PlayerCore.onNativeSwitch&&"
-                    + "window.PlayerCore.onNativeSwitch('"
-                    + (id != null ? id.replace("'", "") : "") + "');}catch(e){}");
+            final int di = idx;
+            sInstance.runJs("try{window.PlayerCore&&window.PlayerCore.onNativeSkip&&"
+                    + "window.PlayerCore.onNativeSkip(" + di + ");}catch(e){}");
         }
-        Log.d(TAG, "attemptNativeSkip(" + next + ") -> " + d.name);
+        Log.d(TAG, "attemptNativeSkip(" + next + ") -> " + (d != null ? d.name : "?"));
         return true;
     }
 
