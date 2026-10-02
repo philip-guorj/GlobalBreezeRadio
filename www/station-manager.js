@@ -3838,6 +3838,14 @@ window.sppMiniToggleFav = function() {
         get() { return _currentDisplayList; },
         set(val) {
             _currentDisplayList = val;
+            // 关键修复：player-core 的 syncPlaylistToNative / playNextStation / playPreviousStation
+            // 读取的是 BR（=window.__BR）上的 _currentDisplayList，而本 setter 之前只更新了模块
+            // 局部变量。结果 BR._currentDisplayList 永远是初始化时的空数组 []，导致：
+            //   1) pushPlaylistToNative 因 dl.length===0 提前 return，window.RadioPlayer.setPlaylist
+            //      从未被真正调用 —— 原生蓝牙/通知栏换台列表永远停在首播时的旧列表；
+            //   2) WebView 上下首（playNext/playPrev）拿到的也是空列表，退化为 window.stations 兜底。
+            // 这里把同一份列表镜像到 window.__BR，保证“显示列表”与“换台列表”是同一真源。
+            if (window.__BR) window.__BR._currentDisplayList = val;
             // 列表变化即把当前界面列表重推给原生，保证换台跟随“正在看的列表”
             if (window.PlayerCore && window.PlayerCore.syncPlaylistToNative) {
                 window.PlayerCore.syncPlaylistToNative();
