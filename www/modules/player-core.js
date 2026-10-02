@@ -796,12 +796,8 @@
                 }
                 // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
                 window.RadioPlayer.play(BR.currentExoPlayerUrl);
-                // 推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时换台）。
-                // 延后执行：5.40.7 之前 pushPlaylistToNative 读到的 BR._currentDisplayList 恒为 []，
-                // 函数每次提前返回，原生其实从未收到过列表；合并到 window._currentDisplayList 后它
-                // 才真正生效。实测在 RadioPlayer.play() 之后同步调用会打断启动自动播放，
-                // 故推迟到起播稳定后再推，既保住自动播放又保留原生换台能力。
-                setTimeout(function () { try { pushPlaylistToNative(); } catch (e) {} }, 1500);
+                // 推送换台列表给原生（是否真正下发由 pushPlaylistToNative 内部开关决定）
+                pushPlaylistToNative();
                 // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
                 // 修复(2026-09-03)：favicon 几乎都是跨域且不带 CORS 头，canvas 被污染后
                 // toDataURL 抛 SecurityError（被吞），base64 通道实际失效，通知栏只能靠
@@ -1094,7 +1090,19 @@
     // ====== 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效） ======
     // 与显示列表一一对齐：每一显示槽位都占一个元素（无台/无 URL 的槽位保留空壳），
     // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
+    // 原生接管换台（黑屏即时生效）暂时停用，原因：
+    // 1) sPlaylist 一旦非空，RadioService.skipNext() 就走 AudioInterface.attemptNativeSkip()
+    //    由原生选台；而 cur 在当前台不在显示列表时会被强制置 0，蓝牙/锁屏换台便从错误
+    //    位置开始乱跳（即"换台乱走"）。
+    // 2) 实测起播后调用 setPlaylist 会打断启动自动播放。
+    // 保持 sPlaylist 为空 → attemptNativeSkip 返回 false → RadioService 回退
+    // setPendingMediaCommand('skip_next'/'skip_prev')，由 JS 轮询交给
+    // playNextStation/playPreviousStation；这两个函数读的是合并后的
+    // window._currentDisplayList（真实列表 / peek 列表），顺序才是正确的。
+    // 代价：熄屏时 JS 定时器被冻结，按键会延迟到 onResume 才生效（正确性优先于即时性）。
+    var NATIVE_PLAYLIST_ENABLED = false;
     function pushPlaylistToNative() {
+        if (!NATIVE_PLAYLIST_ENABLED) return;
         try {
             if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
             var dl = window._currentDisplayList;
