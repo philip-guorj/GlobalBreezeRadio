@@ -38,6 +38,8 @@ www/_old/
 
 # ============ APK（不追踪） ============
 *.apk
+# 热更/构建产物 zip（可经 hot_update_only.py / publish_apk.py 复现，不入库）
+releases/*.zip
 
 # ============ 测试和临时文件 ============
 test*.html

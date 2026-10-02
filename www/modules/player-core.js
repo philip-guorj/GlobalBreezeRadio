@@ -1043,6 +1043,51 @@
         if (si >= 0) playStation(si);
     }
 
+    // url → stations 真实索引 的 Map，把逐位 O(n²) 查表降到 O(1)；
+    // 仅在 window.stations 引用变化时重建，避免每次推送都遍历全量电台。
+    var _stationIndexByUrl = null;
+    var _stationIndexByUrlSrc = null;
+    function _buildStationIndexMap() {
+        if (_stationIndexByUrlSrc === window.stations && _stationIndexByUrl) return _stationIndexByUrl;
+        var m = new Map();
+        var arr = window.stations || [];
+        for (var i = 0; i < arr.length; i++) {
+            var s = arr[i];
+            if (!s) continue;
+            if (s.url) m.set('u:' + s.url, i);
+            if (s.url_resolved) m.set('u:' + s.url_resolved, i);
+        }
+        _stationIndexByUrl = m;
+        _stationIndexByUrlSrc = window.stations;
+        return m;
+    }
+    function _realIndexOfStation(st) {
+        if (!st) return -1;
+        var m = _buildStationIndexMap();
+        if (st.url && m.has('u:' + st.url)) return m.get('u:' + st.url);
+        if (st.url_resolved && m.has('u:' + st.url_resolved)) return m.get('u:' + st.url_resolved);
+        return -1;
+    }
+
+    // 显示列表变化时（翻页/筛选/搜索/切栏目/进收藏）把“当前界面列表”重推给原生，
+    // 让通知栏/蓝牙 next/prev 始终在“正在看的列表”里环绕，而不是停留在上次播放时的旧列表
+    // （否则会播出当前列表里没有的电台——这正是此前换台列表混乱的根因）。
+    var _syncPlaylistTimer = null;
+    function syncPlaylistToNative() {
+        if (_syncPlaylistTimer) { clearTimeout(_syncPlaylistTimer); _syncPlaylistTimer = null; }
+        _syncPlaylistTimer = setTimeout(function() {
+            _syncPlaylistTimer = null;
+            // 注意：原生 attemptNativeSkip 本身不区分 ExoPlayer/WebView，只要 sPlaylist 非空就用原生换台，
+            // 所以普通电台（isUsingExoPlayer=false，走 WebView <audio>）的换台也依赖这份 sPlaylist。
+            // 因此这里不能仅在本机用 ExoPlayer 时才同步——否则普通电台的原生换台列表会停在播放时刻那份。
+            if (window.currentStationIndex == null || window.currentStationIndex < 0) return;
+            var dl = BR._currentDisplayList;
+            if (!dl || !dl.length) return;
+            if (dl.length > 8000) return; // 超大列表（如“全部电台”）跳过实时同步，避免 Bridge 开销
+            pushPlaylistToNative();
+        }, 150);
+    }
+
     // ====== 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效） ======
     // 与显示列表一一对齐：每一显示槽位都占一个元素（无台/无 URL 的槽位保留空壳），
     // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
@@ -1053,8 +1098,7 @@
             if (!dl || !dl.length) return;
             var arr = [];
             for (var i = 0; i < dl.length; i++) {
-                var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
-                    ? window.PlayerCore._findInStationsByDisplayIdx(i) : -1;
+                var si = _realIndexOfStation(dl[i]);
                 var st = (si >= 0) ? window.stations[si] : null;
                 var raw = (st && typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
                 raw = raw ? raw.replace(/^exoplayer:\/\//, '') : '';
@@ -1169,6 +1213,7 @@
         togglePlay: togglePlay,
         _findCurrentInDisplayList: _findCurrentInDisplayList,
         _findInStationsByDisplayIdx: _findInStationsByDisplayIdx,
+        syncPlaylistToNative: syncPlaylistToNative,
         startAutoReport: startAutoReport,
         startAutoDelayCheck: startAutoDelayCheck,
         stopAutoDelayCheck: stopAutoDelayCheck,

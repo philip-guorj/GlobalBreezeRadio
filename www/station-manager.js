@@ -3836,7 +3836,13 @@ window.sppMiniToggleFav = function() {
     });
     Object.defineProperty(window, '_currentDisplayList', {
         get() { return _currentDisplayList; },
-        set(val) { _currentDisplayList = val; },
+        set(val) {
+            _currentDisplayList = val;
+            // 列表变化即把当前界面列表重推给原生，保证换台跟随“正在看的列表”
+            if (window.PlayerCore && window.PlayerCore.syncPlaylistToNative) {
+                window.PlayerCore.syncPlaylistToNative();
+            }
+        },
         configurable: true
     });
 

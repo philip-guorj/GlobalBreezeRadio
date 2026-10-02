@@ -168,8 +168,8 @@
         // 在主列表区域渲染收藏列表
         displayFavoritesList();
 
-        // 构建收藏列表的显示列表供上一首/下一首使用
-        _currentDisplayList = buildFavoritesDisplayList();
+        // 构建收藏列表的显示列表供上一首/下一首使用（走 window 赋值以触发 setter 同步原生换台列表）
+        window._currentDisplayList = buildFavoritesDisplayList();
     }
     window.showFavorites = showFavorites;
     function buildFavoritesDisplayList() {
