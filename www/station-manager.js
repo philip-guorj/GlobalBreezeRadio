@@ -6950,7 +6950,12 @@ function _renderRecommendPage(container) {
         var fav = faviconOk ? ((typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : station.favicon) : '';
         var url = station.url_resolved || station.url || '';
         var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) { return f.url === url || f.url_resolved === url; });
-        var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
+        // 播放态判定改用权威的 playingStationRef()（与 setCardPlayState / 推荐页同源），
+        // 不再只比对 window.stations[currentStationIndex]——否则「从分类/API 收藏、不在 stations(240) 内」
+        // 的电台经 playStationByUrl 播放后，收藏页点击触发的整页重绘(_renderFavoritesPage)会把 .playing 擦掉，
+        // 导致收藏页正在播放的卡片失去主题色环（其它 .station-card 页面同理）。
+        var _brPlaying = (typeof window.playingStationRef === 'function') ? window.playingStationRef() : null;
+        var isPlaying = !!(_brPlaying && url && (_brPlaying.url_resolved === url || _brPlaying.url === url));
         var cardCls = 'station-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
         // 收藏卡补回 station-item-fav-{idx} id（favorites 数组下标），供 updateStationHighlight / cache-system 定位
