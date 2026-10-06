@@ -852,8 +852,8 @@ window.renderStationItemHTML = renderStationItemHTML;
 // ============ 主列表显示 ============
 
 function displayStations(stationList, showMoreButton, forceShow) {
-    // 收藏/排行/推荐页面不渲染主列表
-    if (_currentPage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
+    // 收藏/排行/推荐页面：不渲染主列表，也不覆盖玩家当前选中的栏目播放列表
+    if (_currentPage === 'favorites' || _currentPage === 'ranking' || _currentPage === 'recommend') return;
 
     const listEl = document.getElementById('stationList');
     if (listEl) listEl.style.display = '';
@@ -872,14 +872,13 @@ function displayStations(stationList, showMoreButton, forceShow) {
 
     let validStations = stationList;
 
-    // 语言筛选
-    if (currentLanguage && currentLanguage !== 'all' && _currentPage !== 'favorites') {
-        const langLower = currentLanguage.toLowerCase();
-        validStations = validStations.filter(function(s) {
-            if (!s || !s.language) return false;
-            return s.language.toLowerCase().indexOf(langLower) !== -1;
-        });
-    }
+    // 播放列表 = 该栏目完整列表：仅剔除非可用的，不做语言/搜索/收藏筛选（语言由 API 侧控制）。
+    // 点列表中任一电台时，这份完整列表即成为播放列表；收藏页整体也是一个列表。
+    window._currentListViewStations = stationList.filter(function(s) { return s && s.is_active !== false; });
+
+    // 注意：播放列表(_currentDisplayList)不做语言筛选，直接复制当前栏目(显示列表)的电台，
+    // 避免蓝牙 next/prev 换台时被语言二次过滤；语言限制仅在拉取数据时由 API 侧控制。
+    // 以下仅保留非语言的可用性/收藏/搜索筛选（仅用于渲染，不影响播放列表）。
 
     // 过滤服务端标记不可用的
     validStations = validStations.filter(function(s) { return s && s.is_active !== false; });
@@ -911,8 +910,11 @@ function displayStations(stationList, showMoreButton, forceShow) {
         });
     }
 
-    // 保存当前显示列表供上下首切换
-    window._currentDisplayList = validStations;
+    // 播放列表 = 当前浏览栏目(主列表类)的完整列表：每次浏览/数据刷新都无条件同步，
+    // 保证耳机/蓝牙 next/prev 在该栏目内切换。不再受 _playlistLockedByClick 粘性锁影响
+    // （该锁只在点击板块电台时由 _applyColumnFromEl 设置，但不再阻止此处——避免点过某板块后
+    // 切到其它栏目播放列表被永久卡在旧栏目）。
+    window._currentDisplayList = window._currentListViewStations;
 
     var html = validStations.map(function(station, index) {
         // 在 stations 数组中找到真实索引

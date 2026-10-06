@@ -122,9 +122,9 @@
       <th onclick="sortTable(3, 'string')" style="cursor:pointer">设备 ↕</th>
       <th onclick="sortTable(4, 'date')" style="cursor:pointer">注册时间 ↕</th>
       <th onclick="sortTable(5, 'date')" style="cursor:pointer">最后登录 ↕</th>
-      <th onclick="sortTable(6, 'numeric')" style="cursor:pointer">收听 ↕</th>
-      <th onclick="sortTable(7, 'numeric')" style="cursor:pointer">收藏 ↕</th>
-      <th onclick="sortTable(8, 'numeric')" style="cursor:pointer">累计时长 ↕</th>
+      <th onclick="sortTable(6, 'numeric', true)" style="cursor:pointer">收听 ↕</th>
+      <th onclick="sortTable(7, 'numeric', true)" style="cursor:pointer">收藏 ↕</th>
+      <th onclick="sortTable(8, 'numeric', true)" style="cursor:pointer">累计时长 ↕</th>
       <th>操作</th>
     </tr></thead>
     <tbody>
@@ -138,7 +138,7 @@
       <td>{{ u.last_login.strftime('%Y-%m-%d %H:%M') if u.last_login else '-' }}</td>
       <td>{{ u.listen_count }}</td>
       <td>{{ u.fav_count }}</td>
-      <td title="原始秒数: {{ u.total_duration or 0 }}">{{ u.total_duration|format_hms }}</td>
+      <td title="原始秒数: {{ u.total_duration or 0 }}" data-sec="{{ u.total_duration or 0 }}">{{ u.total_duration|format_hms }}</td>
       <td><button class="btn btn-sm btn-primary" data-id="{{ u.id }}" data-email="{{ u.email|e }}" data-name="{{ u.name or ''|e }}" onclick="openEdit(this)">✏️ 编辑</button></td>
     </tr>
     <tr class="user-detail-row" id="detail-{{ u.id }}">
@@ -189,7 +189,30 @@ function openEdit(btn) {
   document.getElementById('edit-modal').style.display = 'block';
 }
 
-function sortTable(colIndex, type) {
+/**
+ * 单元格 → 参与数值排序的数字。
+ * 累计时长列渲染的是 "89时48分12秒"，直接 parseFloat 只拿到 "89"：
+ * 单位不统一时必然错乱（"45分3秒"→45 会被当成比 "1时5分"→1 大），
+ * 且新列默认升序时表现为 11h37m 排在 89h48m 之前。
+ * 因此优先取模板写入的原始秒数 data-sec，缺失时再按 天/时/分/秒 解析成秒。
+ */
+function cellNumeric(td) {
+  var raw = td.getAttribute('data-sec');
+  if (raw !== null && raw !== '') {
+    var n = parseFloat(raw);
+    if (!isNaN(n)) return n;
+  }
+  var t = (td.textContent || '').trim();
+  var sec = 0, m;
+  if ((m = t.match(/(\d+)\s*(?:天|d)/i))) sec += parseInt(m[1], 10) * 86400;
+  if ((m = t.match(/(\d+)\s*(?:小时|时|h)/i))) sec += parseInt(m[1], 10) * 3600;
+  if ((m = t.match(/(\d+)\s*(?:分|m)/i))) sec += parseInt(m[1], 10) * 60;
+  if ((m = t.match(/(\d+)\s*(?:秒|s)/i))) sec += parseInt(m[1], 10);
+  if (sec) return sec;
+  return parseFloat(t) || 0; // 纯数字列（收听次数 / 收藏数）
+}
+
+function sortTable(colIndex, type, descFirst) {
   var table = document.getElementById('users-table');
   var tbody = table.querySelector('tbody');
   var rows = Array.from(tbody.querySelectorAll('tr.user-row'));
@@ -199,7 +222,7 @@ function sortTable(colIndex, type) {
     currentSort.asc = !currentSort.asc;
   } else {
     currentSort.col = colIndex;
-    currentSort.asc = true; // 新列默认升序
+    currentSort.asc = !descFirst; // 计数类列首次点击默认降序（先看最大的），其余维持升序
   }
   
   // 排序
@@ -213,8 +236,8 @@ function sortTable(colIndex, type) {
     var valB = cellsB.textContent.trim();
     
     if (type === 'numeric') {
-      var numA = parseFloat(valA) || 0;
-      var numB = parseFloat(valB) || 0;
+      var numA = cellNumeric(cellsA);
+      var numB = cellNumeric(cellsB);
       return currentSort.asc ? numA - numB : numB - numA;
     } else if (type === 'date') {
       // 解析日期格式 YYYY-MM-DD 或 YYYY-MM-DD HH:MM

@@ -219,9 +219,6 @@
             color: white;
             box-shadow: 0 2px 8px rgba(122,31,20, 0.4);
         }
-        .filter-lang-slot { display: contents; }
-
-
         /* ============ 电台列表 ============ */
         .station-list {
             padding: 12px;
@@ -2392,7 +2389,6 @@
                 background: rgba(245, 158, 11, 0.18);
                 text-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
             }
-            /* 收藏栏暗色模式 CSS 已移除 */
             /* .bottom-action-bar dark mode 已废弃 */
             .bottom-search-input {
                 background: var(--gray-300);
@@ -3167,9 +3163,9 @@
         /* ============ 定时关闭倒计时徽标（浮动） ===== */
         .timer-badge {
             position: fixed;
-            left: 50%; transform: translateX(-50%);
-            bottom: 72px;
-            z-index: 8500;
+            left: 12px;                                       /* 屏幕左侧，避免被居中播放条遮挡 */
+            bottom: calc(env(safe-area-inset-bottom) + 132px); /* 悬浮于常驻播放条之上（播放条 bottom=safe+56px 且自身约 60px 高，顶部≈116px），彻底避开遮挡 */
+            z-index: 9700;                                     /* 高于 .bottom-player-bar(9600)，即便贴近也始终浮于播放栏之上 */
             display: flex; align-items: center; gap: 6px;
             padding: 7px 14px; border-radius: 999px;
             background: #ff6b35; color: #fff;
@@ -3179,7 +3175,7 @@
             transition: opacity .25s ease, transform .25s ease;
         }
         .timer-badge.hidden { display: none; }
-        .timer-badge:active { transform: translateX(-50%) scale(0.94); }
+        .timer-badge:active { transform: scale(0.94); }
         .timer-badge-icon { font-size: 14px; }
         @media (prefers-color-scheme: dark) {
             .timer-badge { background: #ff7a45; box-shadow: 0 4px 16px rgba(255,107,53,0.5); }
@@ -4803,83 +4799,305 @@
             justify-content: flex-start;
             gap: 6px;
         }
-        #favGrid .station-card {
-            position: relative;                 /* 供收藏星标绝对定位到行尾 */
+        /* 全部电台(#favGrid) 与 分组卡片(.fav-group-body) 共用同一套横向 flex 样式，
+           视觉与信息顺序完全一致：图标 → 名称 → meta(语速/国旗/圆点) → tz-bar → ★(行尾) */
+        #favGrid .station-card,
+        .fav-group-body .station-card {
+            position: relative;
             display: flex;
             flex-direction: row;
             align-items: center;
             justify-content: flex-start;
-            gap: 8px;                           /* 图标与名称、名称与语速、…之间的间隔 */
+            gap: 8px;
             width: 100%;
-            padding: 10px 34px 10px 14px;       /* 右侧留出星标位置 */
+            padding: 10px 34px 10px 40px;
             text-align: left;
             border-radius: var(--radius-md);
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
         }
-        #favGrid .station-card:active {
-            transform: scale(0.99);
+        #favGrid .station-card:active,
+        .fav-group-body .station-card:active { transform: scale(0.99); }
+        #favGrid .station-card-icon,
+        .fav-group-body .station-card-icon {
+            order: 1; flex: 0 0 auto;
+            width: 36px; height: 36px;
+            border-radius: 50%; margin: 0;
         }
-        #favGrid .station-card-icon {
-            order: 1;
-            flex: 0 0 auto;
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            margin: 0;
+        #favGrid .station-card-name,
+        .fav-group-body .station-card-name {
+            order: 2; flex: 1 1 auto; min-width: 0; margin: 0;
+            font-size: 13px; -webkit-line-clamp: 2;
         }
-        #favGrid .station-card-name {
-            order: 2;
-            flex: 1 1 auto;
-            min-width: 0;
-            margin: 0;
-            font-size: 13px;
-            -webkit-line-clamp: 2;
-        }
-        #favGrid .station-card-meta {
-            order: 3;
-            flex: 0 0 auto;
-            justify-content: flex-end;
-            gap: 6px;
+        #favGrid .station-card-meta,
+        .fav-group-body .station-card-meta {
+            order: 3; flex: 0 0 auto;
+            justify-content: flex-end; gap: 6px;
             font-size: 11px;
         }
-        /* meta 内部排序：语速徽章 → 国家标识 → 延迟点/★
-           （徽章自带 margin-left:6px，排到首位时要清零，否则会额外顶开与前一项的间距） */
-        #favGrid .station-card-meta .speech-rate-badge {
-            order: 1;
-            margin-left: 0;
-        }
-        #favGrid .station-card-meta .station-card-flag {
-            order: 2;
-        }
-        #favGrid .station-card-meta .station-card-dot {
-            order: 3;
-        }
+        #favGrid .station-card-meta .speech-rate-badge,
+        .fav-group-body .station-card-meta .speech-rate-badge { order: 1; margin-left: 0; }
+        #favGrid .station-card-meta .station-card-flag,
+        .fav-group-body .station-card-meta .station-card-flag { order: 2; }
+        #favGrid .station-card-meta .station-card-dot,
+        .fav-group-body .station-card-meta .station-card-dot { order: 3; }
+        /* tz-bar 统一放卡片末尾（全部电台 + 分组卡片） */
+        #favGrid .station-card .tz-bar,
+        .fav-group-body .station-card .tz-bar,
         #favGrid .tz-bar {
             order: 4;
             flex: 0 0 auto;
             max-width: 40px;
             margin: 0;
         }
-        /* 收藏页：收藏星标（延迟圆点在 .favorited 下的 ★）固定到单行卡片最右侧、纵向居中。
-           注意：必须让 dot 自身绝对定位、::before 留在常规流内。
-           播放中的卡片会跑 dot-pulse 动画（含 transform: scale），若给 ::before 用绝对定位，
-           该 transform 会让 dot 成为其包含块，星标就会掉回 dot 原位（压住语速徽章）。 */
-        #favGrid .station-card.favorited .station-card-dot {
+        /* favorited 星标绝对定位到行尾纵向居中（与横向 flex 布局配合）
+           dot 自身绝对定位，::before 留在常规流内；播放中的 dot-pulse 含 transform:scale，
+           若 ::before 也用绝对定位，dot 会成为其包含块导致星标位置错误 */
+        #favGrid .station-card.favorited .station-card-dot,
+        .fav-group-body .station-card.favorited .station-card-dot {
             position: absolute;
             right: 12px;
-            top: 0;
-            bottom: 0;
+            top: 0; bottom: 0;
             margin: auto;
             display: flex;
             align-items: center;
             height: 16px;
-            font-size: 0;          /* 隐藏 ●，只保留 ::before 的 ★ */
+            font-size: 0;
         }
-        #favGrid .station-card.favorited .station-card-dot::before {
+        #favGrid .station-card.favorited .station-card-dot::before,
+        .fav-group-body .station-card.favorited .station-card-dot::before {
             position: static;
             transform: none;
             font-size: 15px;
             line-height: 1;
+        }
+        /* 收藏页所有电台卡片均带左侧 ⠿ 拖拽按钮（position:absolute; left:0; 宽 34px），
+           故统一用 40px 左侧内边距（与 .fav-drag-clone 一致）预留空间，避免与圆形图标重叠。
+           has-drag-handle 类曾拟用于条件预留，实际所有收藏卡片都带按钮，统一预留即可。 */
+
+        /* ===== 收藏页分组（手风琴） ===== */
+        /* 收藏页「全部电台」卡片左侧的拖动按钮：拖拽入组的唯一入口。
+           独立于「点按播放 / 长按收藏」，只在按钮上拦截滚动（touch-action:none），
+           卡片其余区域与页面滚动完全不受影响 */
+        .fav-drag-handle {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            line-height: 1;
+            color: var(--gray-400);
+            background: transparent;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            cursor: grab;
+        }
+        .fav-drag-handle:active { color: var(--primary); }
+        .fav-groups { margin-top: 4px; }
+        .fav-groups-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 14px 8px;
+        }
+        .fav-groups-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--gray-700);
+        }
+        .fg-new-group-btn {
+            font-size: 13px;
+            height: 30px;
+            padding: 0 12px;
+            border-radius: 15px;
+            border: 1px solid var(--primary);
+            background: transparent;
+            color: var(--primary);
+        }
+        .fg-new-group-btn:active { background: rgba(var(--primary-rgb), 0.12); }
+        .fg-empty-hint {
+            padding: 12px 16px 20px;
+            font-size: 13px;
+            color: var(--gray-500);
+            line-height: 1.5;
+        }
+        .fav-group { border-top: 1px solid var(--gray-200); }
+        /* 「全部电台」也是手风琴的一项，结构与样式与自定义分组完全一致，
+           仅标题加重以体现「主列表」地位（不设 color，避免高优先级覆盖下面的暗色模式规则） */
+        .fav-group-all > .fav-group-header > .fav-group-name { font-weight: 700; }
+        .fav-group-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 14px;
+            cursor: pointer;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .fav-group-caret {
+            font-size: 12px;
+            color: var(--gray-500);
+            width: 14px;
+            text-align: center;
+            flex: 0 0 auto;
+        }
+        .fav-group-name {
+            flex: 1 1 auto;
+            min-width: 0;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--gray-700);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .fav-group-count {
+            font-size: 12px;
+            color: var(--gray-500);
+            background: var(--gray-100);
+            border-radius: 10px;
+            padding: 1px 8px;
+            flex: 0 0 auto;
+        }
+        .fav-group-actions {
+            display: flex;
+            gap: 6px;
+            flex: 0 0 auto;
+        }
+        .fav-group-btn {
+            font-size: 12px;
+            height: 26px;
+            padding: 0 10px;
+            border-radius: 13px;
+            border: 1px solid var(--gray-300);
+            background: transparent;
+            color: var(--gray-600);
+        }
+        .fav-group-btn.danger { color: #ef4444; border-color: rgba(239, 68, 68, 0.4); }
+        .fav-group-btn:active { background: var(--gray-100); }
+        .fav-group-body { padding: 4px 14px 14px; }
+        .fg-group-empty {
+            padding: 14px 4px;
+            font-size: 13px;
+            color: var(--gray-500);
+        }
+        .fg-group-hint {
+            margin-top: 10px;
+            font-size: 12px;
+            color: var(--gray-400);
+            line-height: 1.5;
+        }
+        .fav-group-grid { margin-top: 4px; display: flex; flex-direction: column; gap: 6px; }
+        /* 拖拽中高亮可放置的分组 */
+        .fav-group.drag-over {
+            background: rgba(var(--primary-rgb), 0.10);
+            box-shadow: inset 0 0 0 2px var(--primary);
+        }
+        /* 拖拽跟随的手指幽灵卡片：由 #favGrid 卡片克隆而来，脱离 #favGrid 后
+           会丢失行内布局样式，故在此补齐（与 .fav-group-body .station-card 保持一致） */
+        .fav-drag-clone {
+            position: fixed;
+            z-index: 9999;
+            opacity: 0.92;
+            pointer-events: none;
+            transform: scale(1.04);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 8px;
+            padding: 10px 34px 10px 40px;
+            text-align: left;
+            border-radius: var(--radius-md);
+        }
+        .fav-drag-clone .station-card-icon {
+            flex: 0 0 auto;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            margin: 0;
+        }
+        .fav-drag-clone .station-card-name {
+            flex: 1 1 auto;
+            min-width: 0;
+            margin: 0;
+            font-size: 13px;
+            text-align: left;
+        }
+        .fav-drag-clone .station-card-meta { text-align: left; }
+        .fav-drag-clone .fav-drag-handle { color: var(--primary); }
+        /* 分组输入弹窗 */
+        .fg-modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+        }
+        .fg-modal {
+            width: 80%;
+            max-width: 320px;
+            background: var(--bg, #fff);
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+        .fg-modal-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--gray-700);
+            margin-bottom: 12px;
+        }
+        .fg-modal-input {
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 15px;
+            padding: 10px 12px;
+            border: 1px solid var(--gray-300);
+            border-radius: 8px;
+            outline: none;
+        }
+        .fg-modal-input:focus { border-color: var(--primary); }
+        .fg-modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 16px;
+        }
+        .fg-modal-actions button {
+            font-size: 14px;
+            height: 36px;
+            padding: 0 16px;
+            border-radius: 8px;
+            border: 1px solid var(--gray-300);
+            background: transparent;
+            color: var(--gray-600);
+        }
+        .fg-modal-actions .fg-modal-ok {
+            background: var(--primary);
+            color: #fff;
+            border-color: transparent;
+        }
+        /* 分组暗色模式适配 */
+        @media (prefers-color-scheme: dark) {
+            .fav-groups-title, .fav-group-name { color: #fff; }
+            .fav-group { border-top-color: rgba(255, 255, 255, 0.06); }
+            .fav-group-count { background: rgba(255, 255, 255, 0.08); color: var(--gray-400); }
+            .fav-group-btn { border-color: rgba(255, 255, 255, 0.15); color: var(--gray-400); }
+            .fav-group-btn:active { background: rgba(255, 255, 255, 0.08); }
+            .fg-new-group-btn { border-color: var(--primary-light); color: var(--primary-light); }
+            .fg-modal { background: #2c2c2e; }
+            .fg-modal-title { color: #fff; }
+            .fg-modal-input { background: #1c1c1e; border-color: rgba(255, 255, 255, 0.15); color: #fff; }
+            .fg-modal-actions button { border-color: rgba(255, 255, 255, 0.15); color: var(--gray-400); }
         }
 
         /* 空状态 */
@@ -5215,6 +5433,14 @@
            依赖 markStationConnected / updateStationHighlight 维护的 .playing 类，纯 CSS 立即生效，
            不依赖重新渲染（推荐页电台多数不在 stations(240) 内，渲染期判定常拿不到真实播放态） */
         .recommend-card.playing {
+            box-shadow: inset 0 0 0 2px var(--primary);
+        }
+        /* 其它页面（分类/探索网格、搜索结果）的播放中卡片复用与推荐卡一致的主题色内环，
+           让"正在播放"在所有页面都以主题色清晰标识（此前这些卡仅有圆点闪烁、无主题色环）。
+           .playing 类由 setCardPlayState 统一维护，此处纯 CSS 即生效，无需改动 JS。 */
+        .category-card.playing,
+        .station-card.playing,
+        .search-result-item.playing {
             box-shadow: inset 0 0 0 2px var(--primary);
         }
         .peek-card.playing .recommend-card-name {

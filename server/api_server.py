@@ -1767,26 +1767,39 @@ def _top_stations_rows(cur, scope, key, limit, mode="decay", exclude_ids=None):
 
 
 @app.get("/api/v2/me/history/top-stations")
-def get_top_stations(request: Request, limit: int = 5, device_id: str = ""):
+def get_top_stations(request: Request, limit: int = 5, device_id: str = "", mode: str = "decay"):
     """获取用户常听电台。
 
-    排序口径见 _top_stations_rows：近一年 + 时长对数 × 30 天半衰期衰减，与
-    /ai/recommendations 的「常听 TOP」一致（旧实现是全时段累计，老用户会被旧记录霸榜）。
+    排序口径见 _top_stations_rows，由 mode 决定：
+      'decay'（默认）→ 近一年 + 时长对数 × 30 天半衰期衰减，与
+        /ai/recommendations 的「常听 TOP」一致（旧实现是全时段累计，老用户会被旧记录霸榜）。
+      'total' → 全时段累计时长降序。供界面上明确展示「累计收听时长」的列表使用
+        （我的页「收听历史 Top10」/「我的收听 Top5」）：这些列表显示的是累计时长，
+        此前却按 decay 权重取前 N，排序与显示口径不一致，出现 11h37m 排在 89h48m 之前；
+        且 decay 段先取满名额时 total 段根本不查，近一年之外的大时长台不会返回，
+        前端再怎么重排也排不出来，所以必须由服务端按 'total' 口径出数。
     device_id 为可选兜底：账号侧记录不足时，用本设备的匿名收听记录补齐，覆盖
     「长期未登录使用、历史上报尚未并入账号」的老用户。
     """
     uid = get_user_id(request)
     device_id = (device_id or "").strip()[:64]
+    mode = (mode or "decay").strip().lower()
+    if mode not in ("decay", "total"):
+        mode = "decay"  # 非法值回落默认，避免拼进 plans 后查出无意义组合
     if limit < 1 or limit > 50:
         limit = 5
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             rows, picked = [], []
-            plans = [("user", uid, "decay"), ("user", uid, "total")]
+            plans = [("user", uid, mode)]
             if device_id:
-                plans.append(("device", device_id, "decay"))
-                plans.append(("device", device_id, "total"))
+                plans.append(("device", device_id, mode))
+            if mode == "decay":
+                # 名额不足时用全时段累计口径补齐（原行为）
+                plans.append(("user", uid, "total"))
+                if device_id:
+                    plans.append(("device", device_id, "total"))
             for scope, key, mode in plans:
                 if not key or len(rows) >= limit:
                     continue

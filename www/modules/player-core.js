@@ -597,15 +597,41 @@
     // 等待原生 WebView bridge（window.RadioPlayer）注入就绪。
     // 冷启动自动播放可能早于 bridge 注入（5.40.7+ 注入时机变晚），
     // 此刻若直接播放会误入 Web Audio 分支导致无声。
+    // 原生注入 RadioPlayer bridge 后回调：桥一就绪立即解除等待，避免盲等最多 20s。
+    // 多个等待可并行挂起，信号到达时一并唤醒。
+    var _radioPlayerReadyResolvers = [];
+    window.__brOnRadioPlayerReady = function() {
+        var rs = _radioPlayerReadyResolvers;
+        _radioPlayerReadyResolvers = [];
+        rs.forEach(function(r) { try { r(); } catch (e) {} });
+    };
+    // 注入早于本脚本执行时，定义即自检一次，确保已就绪的 bridge 不漏触发
+    if (window.RadioPlayer && window.__brOnRadioPlayerReady) {
+        window.__brOnRadioPlayerReady();
+    }
     async function _waitForRadioPlayer(timeoutMs) {
         if (window.RadioPlayer) return true;
-        var _start = Date.now();
         var _to = timeoutMs || 5000;
-        while (Date.now() - _start < _to) {
-            if (window.RadioPlayer) return true;
-            await new Promise(function(r) { setTimeout(r, 100); });
-        }
-        return !!window.RadioPlayer;
+        return new Promise(function(resolve) {
+            var _done = false;
+            function _finish() {
+                if (_done) return;
+                _done = true;
+                _cleanup();
+                resolve(!!window.RadioPlayer);
+            }
+            function _cleanup() {
+                clearInterval(_iv);
+                clearTimeout(_to2);
+                var _idx = _radioPlayerReadyResolvers.indexOf(_finish);
+                if (_idx >= 0) _radioPlayerReadyResolvers.splice(_idx, 1);
+            }
+            _radioPlayerReadyResolvers.push(_finish);
+            // 轮询兜底（每 100ms 检测，覆盖原生未发信号的情形）
+            var _iv = setInterval(function() { if (window.RadioPlayer) _finish(); }, 100);
+            // 超时兜底：保留 20s 上限，绝不降级到 Web Audio（exoplayer:// 目标直接报错返回）
+            var _to2 = setTimeout(_finish, _to);
+        });
     }
 
     async function playStation(index, isResume) {
@@ -731,6 +757,9 @@
         window.currentStationIndex = index;
         BR._playbackStartTime = Date.now();
         BR._currentPlayingStation = station;
+        // 播放真正开始时主动再同步一次原生播放列表：兜住「点击瞬间 _currentDisplayList 已设、
+        // 但 currentStationIndex 在防抖窗口内尚未就绪」的时序边界，确保耳机/蓝牙换台拿到正确 cur
+        if (typeof syncPlaylistToNative === 'function') syncPlaylistToNative();
         window.updateStationHighlight();
 
         if (!audio.paused) {
@@ -780,7 +809,7 @@
         // 此刻 window.RadioPlayer 尚未就绪会误入下方 Web Audio 分支而静默失败。
         // 目标为 ExoPlayer 时先等待 bridge 就绪再走原生播放，保证自动播放也能出声。
         if (audioUrl.startsWith('exoplayer://') && !window.RadioPlayer) {
-            await _waitForRadioPlayer(5000);
+            await _waitForRadioPlayer(20000);
         }
 
         if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
@@ -817,7 +846,7 @@
                 }
                 // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
                 window.RadioPlayer.play(BR.currentExoPlayerUrl);
-                // 推送换台列表给原生（是否真正下发由 pushPlaylistToNative 内部开关决定）
+                // 推送播放列表给原生（是否真正下发由 pushPlaylistToNative 内部开关决定）
                 pushPlaylistToNative();
                 // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
                 // 修复(2026-09-03)：favicon 几乎都是跨域且不带 CORS 头，canvas 被污染后
@@ -846,6 +875,12 @@
                         // 命中缓存：直接下发（同步执行，不存在代际错位；native 侧仍会校验归属）
                         _pushIcon(iconUrl, window._stationIconCache[iconUrl]);
                     } else {
+                        if (audioUrl.startsWith('exoplayer://')) {
+                            // 原生 exoplayer 环境无需（也无法）走 canvas 生成图标，
+                            // 仅跳过图标生成，绝不能 return——否则会跳过下方
+                            // _startExoPlaybackCheck，导致迷你条/浮动页不联动。
+                            console.error('[playStation] 原生 exoplayer 环境跳过 canvas 图标生成，继续原生播放与 UI 联动链路');
+                        } else {
                         (function(url, gen) {
                             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理
                             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
@@ -878,6 +913,7 @@
                             };
                             __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
                         })(iconUrl, curGen);
+                        }
                     }
                 }
                 startListenSession(station);  // 新收听会话
@@ -1028,6 +1064,56 @@
         }
     }
 
+    // 播放列表中某下标对应的电台若不在 window.stations（推荐栏目的外语台常如此），
+    // 直接按电台对象播，避免 _findInStationsByDisplayIdx 返回 -1 导致换台/耳机换台跳过该台。
+    function _playDisplayEntryByUrl(displayIdx) {
+        try {
+            var dl = window._currentDisplayList;
+            if (!dl || displayIdx < 0 || displayIdx >= dl.length) return false;
+            var st = dl[displayIdx];
+            if (!st) return false;
+            var u = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
+            if (!u) u = st.url_resolved || st.url || '';
+            // 【必须剥净全部路由前缀】getAudioUrl() 产出的是 exoplayer://[direct://|tencent://]<真实URL>，
+            // 若只剥 exoplayer://，剩下的 tencent://https://... 会因匹配不上 stations 而落到
+            // playDirectUrl 被原样存成 station.url；下次 getAudioUrl 再拼一层前缀 →
+            // exoplayer://tencent://tencent://https://... → AudioInterface.buildUrl 的 tencent://
+            // 分支会把 "tencent://https://..." 当成真实地址拼进代理 → 请求必然失败 → 静默无声。
+            // 这正是「推荐栏目里先前没点播过的电台，耳机/蓝牙换台切过去没声音」的根因
+            // （本地热播的台都在 window.stations 里，走的是 playStation(idx) 干净路径，故正常）。
+            u = u ? u.replace(/^exoplayer:\/\/(?:direct:\/\/|tencent:\/\/)?/, '') : '';
+            if (u) {
+                if (typeof window.playStationByUrl === 'function') {
+                    var _sid = st.station_uuid || st.stationuuid || st.id || '';
+                    window.playStationByUrl(u, st.name || '', st.favicon || '', _sid, st);
+                    return true;
+                }
+                return false;
+            }
+            // 无 url：云收藏可能只带 station_uuid，按 radio-browser UUID 解析播放地址后再播，
+            // 避免队列里这些台无法切到（表现为“收藏没全部进入播放列表 / 只有部分台能换”）。
+            var _uuid = st.station_uuid || st.stationuuid || st.id || '';
+            if (_uuid && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-/.test(String(_uuid)) && typeof window.playStationByUrl === 'function') {
+                _resolveStationUrlById(_uuid).then(function(resolved) {
+                    if (resolved) window.playStationByUrl(resolved, st.name || '', st.favicon || '', _uuid, st);
+                });
+                return true; // 已发起异步解析并尝试播放
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    // 按 station_uuid 解析播放地址（走服务器数据库，不连 radio-browser），失败返回 null（8s 超时）
+    function _resolveStationUrlById(uuid) {
+        return _resolveStationFromServer(uuid).then(function(data) {
+            if (data) {
+                var u = data.url_resolved || data.url;
+                return u ? String(u).replace(/^exoplayer:\/\/(?:direct:\/\/|tencent:\/\/)?/, '') : null;
+            }
+            return null;
+        });
+    }
+
     function playNextStation() {
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
@@ -1035,6 +1121,7 @@
             if (window._currentDisplayList.length > 0) {
                 const si = _findInStationsByDisplayIdx(0);
                 if (si >= 0) playStation(si);
+                else _playDisplayEntryByUrl(0);
             } else if (window.stations.length > 0) {
                 playStation(0);
             }
@@ -1043,6 +1130,7 @@
         const nextDisplayIdx = (displayIdx + 1) % window._currentDisplayList.length;
         const si = _findInStationsByDisplayIdx(nextDisplayIdx);
         if (si >= 0) playStation(si);
+        else _playDisplayEntryByUrl(nextDisplayIdx);
     }
 
     function playPreviousStation() {
@@ -1053,6 +1141,7 @@
                 const last = window._currentDisplayList.length - 1;
                 const si = _findInStationsByDisplayIdx(last);
                 if (si >= 0) playStation(si);
+                else _playDisplayEntryByUrl(last);
             } else if (window.stations.length > 0) {
                 playStation(window.stations.length - 1);
             }
@@ -1061,6 +1150,7 @@
         const prevDisplayIdx = (displayIdx - 1 + window._currentDisplayList.length) % window._currentDisplayList.length;
         const si = _findInStationsByDisplayIdx(prevDisplayIdx);
         if (si >= 0) playStation(si);
+        else _playDisplayEntryByUrl(prevDisplayIdx);
     }
 
     // url → stations 真实索引 的 Map，把逐位 O(n²) 查表降到 O(1)；
@@ -1091,7 +1181,7 @@
 
     // 显示列表变化时（翻页/筛选/搜索/切栏目/进收藏）把“当前界面列表”重推给原生，
     // 让通知栏/蓝牙 next/prev 始终在“正在看的列表”里环绕，而不是停留在上次播放时的旧列表
-    // （否则会播出当前列表里没有的电台——这正是此前换台列表混乱的根因）。
+    // （否则会播出当前列表里没有的电台——这正是此前播放列表混乱的根因）。
     var _syncPlaylistTimer = null;
     function syncPlaylistToNative() {
         if (_syncPlaylistTimer) { clearTimeout(_syncPlaylistTimer); _syncPlaylistTimer = null; }
@@ -1099,7 +1189,7 @@
             _syncPlaylistTimer = null;
             // 注意：原生 attemptNativeSkip 本身不区分 ExoPlayer/WebView，只要 sPlaylist 非空就用原生换台，
             // 所以普通电台（isUsingExoPlayer=false，走 WebView <audio>）的换台也依赖这份 sPlaylist。
-            // 因此这里不能仅在本机用 ExoPlayer 时才同步——否则普通电台的原生换台列表会停在播放时刻那份。
+            // 因此这里不能仅在本机用 ExoPlayer 时才同步——否则普通电台的原生播放列表会停在播放时刻那份。
             if (window.currentStationIndex == null || window.currentStationIndex < 0) return;
             var dl = window._currentDisplayList;
             if (!dl || !dl.length) return;
@@ -1116,13 +1206,168 @@
     // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
     // 已逐行核对 AudioInterface.setPlaylist：它仅写 sPlaylist/sPlaylistIndex 两个元数据
     // 字段，既不放歌也不触碰播放器，原生侧也只在 attemptNativeSkip 里读取它 —— 不可能
-    // 打断播放。故重新启用原生换台，使熄屏蓝牙 next/prev 即时生效，且换台列表恒为当前
+    // 打断播放。故重新启用原生换台，使熄屏蓝牙 next/prev 即时生效，且播放列表恒为当前
     // 栏目列表（window._currentDisplayList 已由 peek 点击 / displayStations 写入当前栏目）。
     // 起播宽限期：自动播放启动后 2.5s 内禁止推送，避免任何原生交互与起播争夺时机；
     // 宽限期后 sPlaylist 才写入，之后按键即走原生。
     var NATIVE_PLAYLIST_ENABLED = true;
     var _playlistPushBlockedUntil = 0;
     function _blockPlaylistPush(ms) { _playlistPushBlockedUntil = Date.now() + (ms || 2500); }
+    // 正在解析中的收藏 uuid（去重，避免重复发起 radio-browser 请求）
+    var _resolvingFavUuids = {};
+    var _backfillInFlight = false;
+
+    // 归一化「下发给原生」的播放地址路由前缀：
+    //   1) 去掉 exoplayer://（本层只做前缀归一，原生需要的路由前缀保留一层）；
+    //   2) 把重复的 direct:// / tencent:// 合并成一层 —— 历史脏数据（曾被 playDirectUrl
+    //      原样存成 tencent://https://...）会叠加成 tencent://tencent://https://...，
+    //      AudioInterface.buildUrl 的 tencent:// 分支会把 "tencent://https://..." 当真实
+    //      地址拼进代理 → 请求失败 → 原生换台切过去静默无声。
+    function _normalizeRoutePrefix(u) {
+        if (!u) return '';
+        var s = String(u);
+        if (s.indexOf('exoplayer://') === 0) s = s.substring('exoplayer://'.length);
+        var m = s.match(/^(?:(?:direct|tencent):\/\/)+/);
+        if (m) {
+            var first = m[0].match(/(?:direct|tencent):\/\//)[0];
+            s = first + s.substring(m[0].length);
+        }
+        return s;
+    }
+
+    // 判断显示列表里的条目是否就是 favorites[] 中的真实收藏（避免误解析非收藏条目）。
+    // 优先按引用比对（同一批对象，最快）；引用失配时退化为按 url / station_uuid / name 语义比对。
+    // 为什么必须退化：云同步 mergeFavoritesFromCloud 是 favorites.length=0 + push(localFavs)，
+    // localFavs 来自 JSON.parse，是全新对象 —— 于是 _currentDisplayList 早先持有的那批对象
+    // 变成「孤儿」，引用比对恒为 false，pushPlaylistToNative 里的补解析整段被静默跳过
+    // （pending count=0，无任何报错），表现为「未播放过的收藏耳机/蓝牙一直切不到」。
+    function _isActualFavorite(obj) {
+        if (!obj || !Array.isArray(window.favorites)) return false;
+        var _ou = obj.station_uuid || obj.stationuuid;
+        for (var i = 0; i < window.favorites.length; i++) {
+            var f = window.favorites[i];
+            if (!f) continue;
+            if (f === obj) return true;
+            if (obj.url && f.url && f.url === obj.url) return true;
+            if (obj.url_resolved && f.url_resolved && f.url_resolved === obj.url_resolved) return true;
+            var _fu = f.station_uuid || f.stationuuid;
+            if (_ou && _fu && String(_ou) === String(_fu)) return true;
+            if (obj.name && f.name && obj.name === f.name) return true;
+        }
+        return false;
+    }
+
+    // 按 station_uuid 向服务器数据库解析播放地址（公开端点 /api/v1/stations/{uuid}；8s 超时），
+    // 成功返回完整电台对象（含 url/url_resolved），失败返回 null。不依赖 radio-browser。
+    function _resolveStationFromServer(uuid) {
+        return new Promise(function(resolve) {
+            var done = function(v) { try { clearTimeout(timer); } catch (e) {} resolve(v); };
+            var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            var timer = setTimeout(function() { if (controller) try { controller.abort(); } catch (e) {} done(null); }, 8000);
+            try {
+                var base = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+                var url = base + '/stations/' + encodeURIComponent(uuid);
+                if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve GET ' + url);
+                fetch(url, controller ? { signal: controller.signal } : {})
+                    .then(function(resp) {
+                        if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve resp status=' + (resp && resp.status) + ' ok=' + (resp && resp.ok) + ' uuid=' + uuid);
+                        if (!resp || !resp.ok) return null;
+                        return resp.json();
+                    })
+                    .then(function(data) {
+                        var has = !!(data && (data.url_resolved || data.url));
+                        if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve ' + uuid + ' => ' + (has ? 'OK url=' + (data.url_resolved || data.url) : 'NULL/NO-URL'));
+                        done(has ? data : null);
+                    })
+                    .catch(function(err) { if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve FETCH-ERR uuid=' + uuid + ' msg=' + (err && err.message)); done(null); });
+            } catch (e) { if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve TRY-ERR uuid=' + uuid + ' ' + e); done(null); }
+        });
+    }
+    window._resolveStationFromServer = _resolveStationFromServer;
+
+    // 为单条 url-less 收藏补解析播放地址（走服务器数据库，不连 radio-browser），成功补全返回 true
+    function _resolvePlaylistEntry(st) {
+        if (!st) return Promise.resolve(false);
+        var uuid = st.station_uuid || st.stationuuid || st.id || '';
+        if (!uuid) return Promise.resolve(false);
+        var key = 'fav:' + uuid;
+        if (_resolvingFavUuids[key]) return Promise.resolve(false); // 已在进行
+        _resolvingFavUuids[key] = true;
+        var fin = function(v) { try { delete _resolvingFavUuids[key]; } catch (e) {} return v; };
+        return _resolveStationFromServer(uuid).then(function(data) {
+            if (data) {
+                if (!st.url_resolved && !st.url) {
+                    st.url = data.url || data.url_resolved;
+                    st.url_resolved = data.url_resolved || data.url;
+                    if (!st.name && data.name) st.name = data.name;
+                    if (!st.favicon && data.favicon) st.favicon = data.favicon;
+                    if (!st.station_uuid && data.station_uuid) st.station_uuid = data.station_uuid;
+                }
+                return fin(true);
+            }
+            return fin(false);
+        }).catch(function() { return fin(false); });
+    }
+
+    // 由显示列表构建推送给原生的数组（每个槽位一一对应，url 为空即空壳）
+    function _buildPlaylistArr(dl) {
+        var arr = [];
+        for (var i = 0; i < dl.length; i++) {
+            var _si = _realIndexOfStation(dl[i]);
+            var st = (_si >= 0) ? window.stations[_si] : dl[i];
+            var raw = (st && typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
+            if (!raw) raw = (st && (st.url_resolved || st.url)) || '';
+            raw = _normalizeRoutePrefix(raw);
+            var _sid = st ? (st.station_uuid || st.stationuuid || st.id || '') : '';
+            var _isHls = /\.m3u8(\?|$)/i.test(raw) || (st && String(st.stream_type || '').toLowerCase() === 'hls');
+            var _icon = st ? ((window.faviconLocalUrl ? window.faviconLocalUrl(st.favicon) : '') || st.favicon || st.icon || '') : '';
+            arr.push({
+                id: _sid,
+                name: st ? (st.name || '') : '',
+                icon: _icon,
+                url: raw,
+                delay: st ? (st.delay_ms || -1) : -1,
+                codec: _isHls ? 'HLS' : (st ? (st.codec || st.stream_type || '') : ''),
+                auth: (window.getAuthToken ? window.getAuthToken() : ''),
+                displayIndex: i
+            });
+        }
+        return arr;
+    }
+
+    // 真正把列表 setPlaylist 给原生（含调试日志）
+    function _emitPlaylist(dl) {
+        try {
+            // 若显示列表已变化（用户已切走栏目），以当前列表为准，避免推送过期列表
+            if (window._currentDisplayList && window._currentDisplayList !== dl) {
+                dl = window._currentDisplayList;
+            }
+            if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
+            var arr = _buildPlaylistArr(dl);
+            var cur = (window.PlayerCore && window.PlayerCore._findCurrentInDisplayList)
+                ? window.PlayerCore._findCurrentInDisplayList() : -1;
+            if (cur < 0) cur = 0;
+            if (window.__BR_DEBUG_PLAYLIST !== false) {
+                var _empty = 0;
+                for (var _a = 0; _a < arr.length; _a++) { if (!arr[_a].url) _empty++; }
+                console.log('[pl-debug] setPlaylist entries=' + arr.length + ' emptyUrl=' + _empty
+                    + ' curIdx=' + cur);
+                for (var _b = 0; _b < arr.length; _b++) {
+                    console.log('[pl-debug]   #' + _b + ' name=' + (arr[_b].name || '')
+                        + ' url=' + (arr[_b].url || '(EMPTY)') + ' id=' + (arr[_b].id || ''));
+                }
+            }
+            window.RadioPlayer.setPlaylist(JSON.stringify(arr), cur);
+        } catch (e) {
+            console.error('[pushPlaylistToNative] emit error:', e);
+        }
+    }
+
+    // ====== 原生换台：推送当前视图有序列表给原生（黑屏蓝牙 next/prev 即时生效） ======
+    // 与显示列表一一对齐：每一显示槽位都占一个元素（无台/无 URL 的槽位保留空壳），
+    // 这样原生 sPlaylistIndex 直接等于显示索引，环绕换台不会因过滤掉站点而错位。
+    // 方向 B：若列表中存在 url 为空的真实收藏，推送给原生前先异步补解析，
+    // 补完（或 4s 超时兜底）再 setPlaylist，使未播放过的收藏也能进耳机/蓝牙换台列表。
     function pushPlaylistToNative() {
         if (!NATIVE_PLAYLIST_ENABLED) return;
         if (Date.now() < _playlistPushBlockedUntil) return; // 起播宽限期内不推送
@@ -1130,31 +1375,47 @@
             if (!window.RadioPlayer || !window.RadioPlayer.setPlaylist) return;
             var dl = window._currentDisplayList;
             if (!dl || !dl.length) return;
-            var arr = [];
+            // 找出 url 为空的真实收藏条目，准备异步补解析
+            var pending = [];
             for (var i = 0; i < dl.length; i++) {
-                var si = _realIndexOfStation(dl[i]);
-                var st = (si >= 0) ? window.stations[si] : null;
+                var _si = _realIndexOfStation(dl[i]);
+                var st = (_si >= 0) ? window.stations[_si] : dl[i];
                 var raw = (st && typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
-                raw = raw ? raw.replace(/^exoplayer:\/\//, '') : '';
-                // id 用 station_uuid/stationuuid/id 解析，避免传空串导致回拨匹配失败
-                var _sid = st ? (st.station_uuid || st.stationuuid || st.id || '') : '';
-                var _isHls = /\.m3u8(\?|$)/i.test(raw) || (st && String(st.stream_type || '').toLowerCase() === 'hls');
-                var _icon = st ? ((window.faviconLocalUrl ? window.faviconLocalUrl(st.favicon) : '') || st.favicon || st.icon || '') : '';
-                arr.push({
-                    id: _sid,
-                    name: st ? (st.name || '') : '',
-                    icon: _icon,
-                    url: raw,
-                    delay: st ? (st.delay_ms || -1) : -1,
-                    codec: _isHls ? 'HLS' : (st ? (st.codec || st.stream_type || '') : ''),
-                    auth: (window.getAuthToken ? window.getAuthToken() : ''),
-                    displayIndex: i
-                });
+                if (!raw) raw = (st && (st.url_resolved || st.url)) || '';
+                raw = _normalizeRoutePrefix(raw);
+                // 只要有可用的解析键（uuid / 整数 id）就纳入补解析，不再强制「必须是收藏」：
+                // 收藏页条目可能因云同步替换对象而与 favorites[] 引用失配（见 _isActualFavorite 注释），
+                // 放宽后即使判定失败也照救，避免整段补解析静默跳过导致原生跳过该台。
+                if (!raw && st && (_isActualFavorite(st) || !!(st.station_uuid || st.stationuuid || st.id))) pending.push(st);
             }
-            var cur = (window.PlayerCore && window.PlayerCore._findCurrentInDisplayList)
-                ? window.PlayerCore._findCurrentInDisplayList() : -1;
-            if (cur < 0) cur = 0;
-            window.RadioPlayer.setPlaylist(JSON.stringify(arr), cur);
+            if (window.__BR_DEBUG_PLAYLIST !== false) {
+                var _pu = [];
+                for (var _pi = 0; _pi < pending.length; _pi++) _pu.push(pending[_pi].station_uuid || pending[_pi].stationuuid || pending[_pi].id || '(no-uuid)');
+                console.log('[pl-debug] pending count=' + pending.length + ' uuids=' + JSON.stringify(_pu));
+            }
+            if (pending.length) {
+                // 登录态额外走云端回填（大陆可达）与 radio-browser 解析互补
+                if (window.isLoggedIn && window.isLoggedIn()
+                    && typeof window.backfillFavUrlsFromCloud === 'function' && !_backfillInFlight) {
+                    _backfillInFlight = true;
+                    window.backfillFavUrlsFromCloud()
+                        .then(function() { _backfillInFlight = false; })
+                        .catch(function() { _backfillInFlight = false; });
+                }
+                var settled = 0;
+                var total = pending.length;
+                var _after = function() {
+                    settled++;
+                    if (settled >= total) _emitPlaylist(dl);
+                };
+                for (var r = 0; r < pending.length; r++) {
+                    _resolvePlaylistEntry(pending[r]).then(_after).catch(_after);
+                }
+                // 超时兜底：解析迟迟不回也先推一次（含当时已补全的 url），避免播放列表缺条目
+                setTimeout(function() { if (settled < total) _emitPlaylist(dl); }, 4000);
+                return; // 等补解析完成再 setPlaylist
+            }
+            _emitPlaylist(dl);
         } catch (e) {
             console.error('[pushPlaylistToNative] error:', e);
         }
@@ -1168,8 +1429,12 @@
             if (typeof displayIndex !== 'number' || displayIndex < 0) return;
             var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
                 ? window.PlayerCore._findInStationsByDisplayIdx(displayIndex) : -1;
-            if (si < 0 || si >= window.stations.length) return;
-            playStation(si);
+            if (si >= 0 && si < window.stations.length) {
+                playStation(si);
+                return;
+            }
+            // 回退：播放列表里的外语台可能不在 window.stations，直接按对象播，避免原生换台跳过
+            _playDisplayEntryByUrl(displayIndex);
         } catch (e) {
             console.error('[onNativeSkip] error:', e);
         }

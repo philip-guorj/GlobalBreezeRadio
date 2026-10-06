@@ -31,7 +31,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let showInvalid = false;
     let invalidStations = [];
     let currentLanguage = 'english';
-    let _currentPage = 'recommend';
+    let _currentPage = '';  // 页面标识：''=启动未定（首次 displayStations 仍执行，用于初始化播放列表）；由 switchCategory/filterByLanguage 写入
     let currentSearchQuery = '';
     let searchOffset = 0;
     let _isAISearchMode = false;  // AI 语义搜索模式：跳过本地文字过滤
@@ -261,6 +261,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let playStationLock = false;  // 防止 playStation 并发执行
     let _lpSkipClick = 0;   // 长按切换收藏后跳过本次 click（playStation 入口 + capture 兜底）
     let _currentDisplayList = []; // 当前筛选后显示的电台列表（用于上下首切换）
+    window._playlistLockedByClick = false; // 用户主动点击某栏目(板块)电台后置 true → 锁定播放列表为该栏目；此后浏览/数据刷新不再覆盖
+    var _sectionStationsMap = {}; // secKey/gkey → 该栏目完整电台数组，渲染时登记，供 _applyColumnFromEl 写入播放队列（耳机/蓝牙换台）
     // 收听历史：Session 模式 — 每次播放只记 1 条
     let _currentListenStation = null;  // { id, name } 当前收听会话
     let _currentListenStartTime = 0;  // Date.now() 会话开始时间
@@ -958,7 +960,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     // ============ 加载更多电台（分页）============
     window.loadMoreStations = async function() {
         // 收藏/排行/推荐页面不触发"更多"
-        if (_currentPage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
+        if (_currentPage === 'favorites' || _currentPage === 'ranking' || _currentPage === 'recommend') return;
         // 喜好排序模式：使用偏好 API 分页
         if (_isPreferenceMode) {
             console.log('[loadMoreStations] 推荐排序加载更多，offset=' + currentOffset);
@@ -1610,39 +1612,43 @@ window.sppMiniToggleFav = function() {
             _sppState.observer.observe(playIcon, { attributes: true, attributeFilter: ['class'] });
         }
 
-        // 上滑手势收起（grabber 区域）
+        // 手势收起（grabber 区域）：下滑或上滑超过阈值皆收起（底部抽屉：下滑为自然收起方向）
         const grabber = document.getElementById('sppGrabber');
         let startY = 0, dy = 0, dragging = false;
         grabber.addEventListener('touchstart', function(e){ startY = e.touches[0].clientY; dy = 0; dragging = true; page.style.transition = 'none'; }, { passive: true });
-        grabber.addEventListener('touchmove', function(e){ if (!dragging) return; dy = e.touches[0].clientY - startY; if (dy > 0) dy = 0; page.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
+        grabber.addEventListener('touchmove', function(e){ if (!dragging) return; dy = e.touches[0].clientY - startY; page.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
         grabber.addEventListener('touchend', function(){ if (!dragging) return; dragging = false; page.style.transition = ''; page.style.transform = ''; if (Math.abs(dy) > 120) { window.closeStationPlayerPage(); } else { page.classList.add('open'); } });
 
-        // body 区域手势：滚动到底部后继续上滑 → 收起页面
-        // 触发条件：内容已滚动到底（或内容不足一屏），手指继续向上滑动
+        // body 区域手势：顶部下滑 或 底部上滑 → 收起页面（底部抽屉：顶部下滑为自然收起方向）
+        // 触发条件：内容滚到顶（或不足一屏）手指下滑，或滚到底手指继续上滑
         const sppBody = document.getElementById('sppBody');
-        let bStartY = 0, bDy = 0, bDragging = false;
+        let bStartY = 0, bDy = 0, bDragging = false, bActiveDir = 0;
         sppBody.addEventListener('touchstart', function(e){
             bStartY = e.touches[0].clientY;
             bDy = 0;
             bDragging = false;
+            bActiveDir = 0;
         }, { passive: true });
         sppBody.addEventListener('touchmove', function(e){
             var y = e.touches[0].clientY;
             var dy = y - bStartY;
+            var atTop = sppBody.scrollTop <= 2;
             var atBottom = sppBody.scrollTop + sppBody.clientHeight >= sppBody.scrollHeight - 2;
             if (!bDragging) {
-                // 未激活：滚动到底部且继续上滑才激活收起手势
-                if (atBottom && dy < 0) {
+                // 未激活：顶部下滑 或 底部上滑 → 激活收起手势（下滑为底部抽屉的自然收起方向）
+                if ((atTop && dy > 0) || (atBottom && dy < 0)) {
                     bDragging = true;
+                    bActiveDir = dy > 0 ? 1 : -1;   // 记录激活方向，用于判定后续反向退出（避免内容一屏时 atTop/atBottom 同时成立导致误退出）
                     bStartY = y;            // 以当前位置为起点，避免位移跳变
                     bDy = 0;
                     page.style.transition = 'none';
                 } else {
-                    return;                 // 未到底部：保持正常滚动
+                    return;                 // 内容可滚动：保持正常滚动
                 }
             }
             bDy = e.touches[0].clientY - bStartY;
-            if (bDy > 0) {                 // 下拉：放弃收起，恢复滚动
+            // 方向与激活方向相反 → 放弃收起，恢复滚动
+            if ((bActiveDir === 1 && bDy < 0) || (bActiveDir === -1 && bDy > 0)) {
                 bDragging = false;
                 page.style.transition = '';
                 page.style.transform = '';
@@ -1935,11 +1941,23 @@ window.sppMiniToggleFav = function() {
     };
     window.isStationPlayerOpen = function() { return _sppState && _sppState.opened === true; };
 
+    // 剥净路由前缀：exoplayer:// -> 可选一层 direct:// / tencent:// -> 真实 HTTP URL。
+    // 单一职责，供 playStationByUrl / playDirectUrl 复用（与 cache-system.js getRealAudioUrl 同范式）。
+    function _stripRoutePrefix(u) {
+        if (!u) return '';
+        return String(u)
+            .replace(/^exoplayer:\/\/(?:direct:\/\/|tencent:\/\/)?/, '')
+            .replace(/^(?:direct:\/\/|tencent:\/\/)+/, '');
+    }
+
     /**
      * 通过 URL 查找电台并播放（供收听历史/我的收听点击使用）
      */
     window.playStationByUrl = function(url, name, favicon, stationId, extra) {
         if (!url) return;
+        // 调用方可能传入带路由前缀的地址（exoplayer://[direct://|tencent://]<真实URL>）。
+        // 这里先剥净，否则既匹配不上 stations、又会被 playDirectUrl 原样入库，形成脏 url。
+        url = _stripRoutePrefix(url);
         for (var i = 0; i < stations.length; i++) {
             var s = stations[i];
             if (s.url_resolved === url || s.url === url) {
@@ -1963,6 +1981,109 @@ window.sppMiniToggleFav = function() {
      * - 有内嵌 JSON → 用其完整字段（含 stations 命中时现场补全残缺索引对象）
      * - 无内嵌 JSON（老页面）→ 回退到 data-* 属性路径
      */
+    // ============ 播放列表：按"栏目(板块)"聚合 ============
+    // 仅当用户点击某栏目里的电台时，才把播放列表替换为该栏目；仅浏览/加载某页不更新播放列表。
+    function _collectStationsFromContainer(container) {
+        if (!container || !container.querySelectorAll) return [];
+        var nodes = container.querySelectorAll('[data-station]');
+        var seen = (typeof Set !== 'undefined') ? new Set() : null;
+        var list = [];
+        for (var i = 0; i < nodes.length; i++) {
+            var raw = nodes[i].getAttribute('data-station');
+            if (!raw) continue;
+            if (raw.indexOf('&') >= 0) raw = raw.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+            var st = null;
+            try { st = JSON.parse(raw); } catch (e) { continue; }
+            if (!st) continue;
+            var k = st.id || st.station_uuid || st.station_id || st.url_resolved || st.url || ('i' + i);
+            if (seen) { if (seen.has(k)) continue; seen.add(k); }
+            list.push(st);
+            if (list.length >= 8000) break;
+        }
+        return list;
+    }
+
+    // 点某栏目里的电台：把播放列表替换为该栏目(板块)的电台列表。
+    function _applyColumnFromEl(el) {
+        if (!el || !el.closest) return;
+        var list = null;
+        // 0) 收藏分组（含「全部电台」ALL_ID）：点分组内电台 → 播放列表=该分组，耳机/通知栏在组内环绕
+        var _fg = el.closest('[data-group-id]');
+        if (_fg) {
+            var _gid = _fg.getAttribute('data-group-id');
+            if (_gid && window.FavGroups && window.FavGroups.getGroupStations) {
+                var _gst = window.FavGroups.getGroupStations(_gid);
+                if (_gst && _gst.length) list = _gst;
+            }
+        }
+        // 1) 分类页：瓦片展开面板 = 一个栏目，数据挂在面板容器 _tileStations
+        var tilePanel = el.closest('.cat-tile-panel-content');
+        if (tilePanel && tilePanel._tileStations && tilePanel._tileStations.length) {
+            list = tilePanel._tileStations;
+        } else if (tilePanel) {
+            // 磁贴面板：_tileStations 未就绪时，回退到渲染时登记的完整数组
+            var _tk = tilePanel.getAttribute('data-section-key');
+            if (_tk && window.__tileSectionMap && window.__tileSectionMap[_tk] && window.__tileSectionMap[_tk].length) {
+                list = window.__tileSectionMap[_tk];
+            }
+        }
+        if (!list || !list.length) {
+            // 2) 推荐页：各板块(recommend-section) → 优先全量 _sectionStationsMap（渲染时登记的完整数组）；
+            //    其次 _peekStations（跑马灯板块）；最后回退取板块内卡片
+            var sec = el.closest('.recommend-section');
+            if (sec) {
+                var skey = sec.getAttribute('data-section-key');
+                if (skey && _sectionStationsMap[skey] && _sectionStationsMap[skey].length) {
+                    list = _sectionStationsMap[skey];
+                } else if (skey && _peekStations[skey] && _peekStations[skey].length) {
+                    list = _peekStations[skey];
+                } else {
+                    list = _collectStationsFromContainer(sec);
+                }
+            } else {
+                // 3) 发现页(若启用)：分组 → 扫该组卡片
+                var disc = el.closest('.discovery-group');
+                if (disc) {
+                    list = _collectStationsFromContainer(disc);
+                } else {
+                    // 4) 其它带 data-section 的网格分组(历史遗留/兜底)
+                    var grid = el.closest('[data-section]');
+                    if (grid) {
+                        var gkey = grid.getAttribute('data-section');
+                        if (gkey && _sectionStationsMap[gkey] && _sectionStationsMap[gkey].length) {
+                            list = _sectionStationsMap[gkey];
+                        } else if (typeof _pagedData !== 'undefined' && _pagedData && _pagedData[gkey] && _pagedData[gkey].stations && _pagedData[gkey].stations.length) {
+                            list = _pagedData[gkey].stations;
+                        } else {
+                            list = _collectStationsFromContainer(grid);
+                        }
+                    }
+                }
+            }
+        }
+        // 兜底：点击的是主列表/搜索/收藏等扁平列表里的电台（无板块容器）
+        if (!list || !list.length) {
+            var _mainList = document.getElementById('stationList');
+            if (_mainList && _mainList.contains(el)) {
+                if (_currentPage === 'favorites') {
+                    // 收藏页面整体是一个列表 → 播放列表=全部收藏
+                    list = (typeof window.buildFavoritesDisplayList === 'function') ? window.buildFavoritesDisplayList() : _collectStationsFromContainer(_mainList);
+                } else if (window._currentListViewStations && window._currentListViewStations.length) {
+                    // 列表/搜索视图：直接复制该栏目完整列表(不做语言/搜索/收藏筛选)成为播放列表
+                    list = window._currentListViewStations;
+                } else {
+                    list = _collectStationsFromContainer(_mainList);
+                }
+            }
+        }
+        if (list && list.length) {
+            window._playlistLockedByClick = true; // 已主动选栏目 → 锁定，浏览/刷新不再覆盖
+            window._currentDisplayList = list; // 触发 setter → syncPlaylistToNative
+            return list;
+        }
+        return null;
+    }
+
     window.playStationByEl = function(el) {
         if (!el || !el.getAttribute) return;
         var url = el.getAttribute('data-url');
@@ -1990,8 +2111,11 @@ window.sppMiniToggleFav = function() {
             if (typeof window.playStationByUrl === 'function') {
                 window.playStationByUrl(url, name, favicon, sidLegacy, null);
             }
+            _applyColumnFromEl(el); // 无 data-station 的兜底卡片也按所在列表更新播放列表
             return;
         }
+        // 播放列表按"栏目(板块)"聚合：点某栏目里的电台 → 收缩为该栏目
+        _applyColumnFromEl(el);
         // 先在 stations 中定位：命中则用全量索引对象播放，并把卡片 JSON 的完整元数据补进残字段
         for (var i = 0; i < (window.stations || []).length; i++) {
             var s = window.stations[i];
@@ -2023,6 +2147,9 @@ window.sppMiniToggleFav = function() {
      */
     window.playDirectUrl = function(url, name, favicon, stationId, extra) {
         if (!url) return;
+        // 【必须】入库前剥净路由前缀：station.url 一旦带着 tencent:// 前缀，后续
+        // getAudioUrl() 会再叠一层 exoplayer://tencent:// → 双重前缀 → 原生代理地址错误 → 无声。
+        url = _stripRoutePrefix(url);
         name = name || '电台';
         favicon = favicon || '';
         stationId = stationId || 'direct-' + Date.now();
@@ -2235,7 +2362,13 @@ window.sppMiniToggleFav = function() {
     //    "Identifier 'xxx' has already been declared" 而完全不执行（曾导致首页电台列表为空）。
 
     function getAudioUrl(station) {
-        const url = applyUrlFix(station.url_resolved || station.url || '');
+        // 先剥净历史脏数据可能残留的路由前缀（曾出现 playDirectUrl 把 tencent://https://...
+        // 原样存成 station.url，并经 localStorage / 云收藏扩散）。不剥净的话下面会再叠一层 →
+        // exoplayer://tencent://tencent://https://... → 原生 AudioInterface.buildUrl 的
+        // tencent:// 分支会把 "tencent://https://..." 当成真实地址拼进代理 → 必然失败 → 无声。
+        // 这是「推荐栏目里没点播过的电台，耳机/蓝牙换台切过去没声音」的兜底治愈点
+        // （全链路唯一入口，点播/换台/播放列表三条路径同时受益）。
+        const url = applyUrlFix(_stripRoutePrefix(station.url_resolved || station.url || ''));
         if (!url) return '';
         
         const isNative = !!(window.Capacitor && window.RadioPlayer);
@@ -2868,7 +3001,7 @@ window.sppMiniToggleFav = function() {
         if (_isLoadingMore) return;
         if (_isLangLoading) return;  // 语言加载中，不触发滚动加载
         // 收藏/排行/推荐页面不触发（主列表显示的是专用列表）
-        if (_currentPage === 'favorites' || currentLanguage === 'ranking' || currentLanguage === 'recommend') return;
+        if (_currentPage === 'favorites' || _currentPage === 'ranking' || _currentPage === 'recommend') return;
         // 分类页面（分类/新闻/音乐/探索/收藏）不触发——这些页面有自己的分组渲染和分页逻辑
         var _activeCat = '';
         try { var _act = document.querySelector('.category-tab.active'); if (_act) _activeCat = _act.getAttribute('data-category') || ''; } catch(e) {}
@@ -4189,6 +4322,19 @@ window.sppMiniToggleFav = function() {
         _currentCategory = category;
         _currentPage = category;
 
+        // 收藏分类：进入即把播放列表锁定为整份收藏，覆盖所有入口（分类标签点击、showFavorites、
+        // 手势滑动、returning 自动跳转），不再依赖「必须点具体卡片」才设列表。否则在收藏页直接按
+        // 耳机/蓝牙下一首时 _currentDisplayList 仍是上一次栏目的列表，表现为“收藏没全部进入播放列表”。
+        // 注意：此分支是收藏页播放列表修复的真正入口——之前只改了 showFavorites/点击 handler，
+        // 而普通用户点分类标签走的是 switchCategory 而非 showFavorites。
+        if (category === 'favorites' && typeof window.buildFavoritesDisplayList === 'function') {
+            var _favDl = window.buildFavoritesDisplayList();
+            if (_favDl && _favDl.length) {
+                window._currentDisplayList = _favDl;
+                window._playlistLockedByClick = true;
+            }
+        }
+
         // 行为埋点 P0：顶部分类视图进入（recommend/favorites/category/explore 等）
         try {
             if (window.trackBehavior && window.trackBehavior.event) {
@@ -4618,6 +4764,7 @@ function _renderRecommendPage(container) {
      */
     function _buildRecommendSection(icon, title, stationsList, secKey, defaultExpand) {
         if (!stationsList || stationsList.length === 0) return '';
+        _sectionStationsMap[secKey] = stationsList; // 登记栏目完整数组，供播放时写入队列
         var _t = window.t || function(k) { return k; };
         var html = '<div class="recommend-section collapsible" data-section-key="' + secKey + '"'
             + (defaultExpand ? ' data-default-expand="1"' : '') + '>';
@@ -4802,6 +4949,7 @@ function _renderRecommendPage(container) {
         try { inst.destroy(); } catch (e) {}
         delete _peekInstances[key];
         delete _peekStations[key];
+        delete _sectionStationsMap[key];
     }
 
     /** 销毁全部跑马灯实例（页面重渲染前调用；保留焦点位以便恢复视图） */
@@ -4856,8 +5004,9 @@ function _renderRecommendPage(container) {
                 _bindCategoryItemEvents(el);
             }
         });
-        // 记下该跑马灯对应的电台数组，供卡片点击时写入 _currentDisplayList（换台列表）
+        // 记下该跑马灯对应的电台数组，供卡片点击时写入 _currentDisplayList（播放列表）
         _peekStations[key] = stations;
+        _sectionStationsMap[key] = stations; // 登记栏目完整数组，供播放时写入队列
         var nav = sec.querySelector('[data-peek-nav]');
         if (nav) nav.style.display = (stations.length > 1 ? 'flex' : 'none');
         // 同一栏目重渲染（数据就绪/位置更新/点「更多」等路径都会重建）时保持焦点卡不跳回第一张
@@ -5091,18 +5240,50 @@ function _renderRecommendPage(container) {
             try { window.enrichFavorites(); } catch (e) { console.warn('[renderFavoritesPage] enrichFavorites 失败:', e); }
         }
         if (!Array.isArray(favorites) || favorites.length === 0) {
-            container.innerHTML = '<div class="category-empty">' + _t('noFavStation') + '</div>';
+            container.innerHTML = '<div class="category-content"><div class="category-empty">' + _t('noFavStation') + '</div></div>';
             return;
         }
-        // 卡片网格样式（与其他页面一致）
-        var html = '<div class="category-content"><div class="category-grid" id="favGrid">';
-        favorites.forEach(function(station, favIndex) {
+        // 「全部电台」本身也是手风琴的一项（与自定义分组共用 .fav-group 结构与 toggle 委托），
+        // 展开态由 station-groups.js 的 expandedId 统一管理，默认展开。
+        // 必须先于分组区块算出来：展开态由 station-groups.js 的 expandedId 统一管理，默认展开。
+        var allId = (window.FavGroups && window.FavGroups.ALL_ID) || '__all__';
+        var allOpen = (window.FavGroups && window.FavGroups.isOpen) ? window.FavGroups.isOpen(allId) : true;
+        // 直接以 favorites 原数组下标遍历（idx 即为 favorites 数组下标），使卡片 id 与
+        // station-renderer 的 updateStationHighlight、cache-system 的 fromFavorites 索引保持一致。
+        var _favRendered = 0;
+        var _cardParts = [];
+        favorites.forEach(function(station, idx) {
             if (!station) return;
-            html += _buildStationCard(station, favIndex, 'fav');
+            _favRendered++;
+            // 折叠时不构建卡片 DOM：收藏量大时省掉一次全量渲染
+            if (allOpen) _cardParts.push(_buildStationCard(station, idx, 'fav'));
         });
-        html += '</div>' + _buildConnectivityHTML() + '</div>';
-        container.innerHTML = html;
+        var gridHtml;
+        if (_favRendered === 0) {
+            gridHtml = '<div class="category-empty">' + _t('noFavStation') + '</div>';
+        } else if (allOpen) {
+            gridHtml = '<div class="category-grid" id="favGrid">' + _cardParts.join('') + '</div>';
+        } else {
+            gridHtml = '';
+        }
+        // 「全部电台」折叠头：data-group-id 只挂在头部、外层不带，这样拖拽悬停到
+        // 「全部电台」区域不会被识别为可投放目标（卡片本来就在其中，投进去无意义）
+        var allBody = gridHtml;
+        var allTitle = '<div class="fav-group fav-group-all' + (allOpen ? ' open' : '') + '" data-group-id="' + allId + '">'
+            + '<div class="fav-group-header" data-action="toggle" data-group-id="' + allId + '">'
+            + '<span class="fav-group-caret">' + (allOpen ? '▾' : '▸') + '</span>'
+            + '<span class="fav-group-name">' + _t('fgAllStations') + '</span>'
+            + '<span class="fav-group-actions" style="display:none"></span>'
+            + '<span class="fav-group-count">' + _favRendered + '</span>'
+            + '</div>'
+            + '<div class="fav-group-body"' + (allOpen ? '' : ' style="display:none"') + '>' + allBody + '</div>'
+            + '</div>';
+        // 「我的分组」手风琴区块（新建/重命名/解散/拖拽入组），见 station-groups.js。
+        // 分组在上、「全部电台」在下：拖拽源在下方，目标分组始终在顶部可见，便于入组。
+        var groupsHtml = (window.FavGroups && window.FavGroups.renderSectionHTML) ? window.FavGroups.renderSectionHTML() : '';
+        container.innerHTML = '<div class="category-content">' + groupsHtml + allTitle + _buildConnectivityHTML() + '</div>';
         _bindFavoritesItemEvents(container);
+        if (window.FavGroups && window.FavGroups.bind) window.FavGroups.bind(container);
     }
 
     /**
@@ -5110,6 +5291,7 @@ function _renderRecommendPage(container) {
      */
     function _buildGroupSection(title, icon, stationsList, groupKey) {
         if (!stationsList || stationsList.length === 0) return '';
+        _sectionStationsMap[groupKey] = stationsList; // 登记栏目完整数组，供播放时写入队列
         var html = '<div class="recommend-section collapsible" data-section-key="' + groupKey + '">';
         html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span>';
         html += '<span class="category-row-count">' + stationsList.length + ((window.t||function(k){return k;})('stationUnit')||'台') + '</span></div>';
@@ -5145,6 +5327,27 @@ function _renderRecommendPage(container) {
     }
 
     /**
+     * 收藏页点击电台 → 决定耳机/通知栏的换台范围（「播放列表」）。
+     *   分组内的卡片 → 该分组的电台；「全部电台」或不在任何分组容器内 → 整份收藏。
+     * 复用 _applyColumnFromEl 的收藏分组分支（同一套判定，避免两处逻辑漂移）；
+     * 分组判定未命中（DOM 结构变动等）时兜底整份收藏，保证列表一定被设置。
+     * @param {Element} el 被点击的卡片
+     * @returns {Array|null} 已写入的播放列表
+     */
+    function _applyFavoritesPlaylist(el) {
+        var list = _applyColumnFromEl(el);
+        if (!list || !list.length) {
+            list = (typeof window.buildFavoritesDisplayList === 'function') ? window.buildFavoritesDisplayList() : null;
+            if (list && list.length) {
+                window._playlistLockedByClick = true;
+                window._currentDisplayList = list;
+            }
+        }
+        return list;
+    }
+    window._applyFavoritesPlaylist = _applyFavoritesPlaylist;
+
+    /**
      * 绑定收藏页点击事件：播放并移到首位
      */
     function _bindFavoritesItemEvents(container) {
@@ -5152,7 +5355,37 @@ function _renderRecommendPage(container) {
             btn.addEventListener('click', function() {
                 // 通过 data-url 在 favorites 中查找
                 var url = btn.getAttribute('data-url');
-                if (!url) return;
+                // 点击收藏页电台 = 明确选择该栏目，换台范围取「卡片所在的分组」（分组内卡片）
+                // 或整份收藏（「全部电台」）。见 _applyFavoritesPlaylist。
+                // 必须放在早退判断之前：url 缺失或 favIdx 未命中时也要保证列表已设置，
+                // 否则耳机/蓝牙换台会停在旧栏目列表。
+                _applyFavoritesPlaylist(btn);
+                if (!url) {
+                    // 云同步收藏可能只有 id 无 url：从卡片内嵌 JSON 还原对象后按 uuid 解析播放地址。
+                    // （原实现在此误传尚未赋值的 station 变量 → 该分支恒为 undefined，点了没反应。）
+                    var _noUrlFav = null;
+                    try {
+                        var _rawSt = btn.getAttribute('data-station');
+                        if (_rawSt) _noUrlFav = JSON.parse(_rawSt);
+                    } catch (e) { _noUrlFav = null; }
+                    if (!_noUrlFav || (!_noUrlFav.url && !_noUrlFav.url_resolved)) {
+                        if (window.showStatusMsg) window.showStatusMsg('该收藏缺少播放地址，请下拉刷新后重试');
+                        return;
+                    }
+                    // 优先换用 favorites 中的同一对象：解析出的地址才能写回收藏并同步到分组列表
+                    var _nu = _noUrlFav.station_uuid || _noUrlFav.stationuuid || _noUrlFav.id || '';
+                    if (_nu) {
+                        for (var _ni = 0; _ni < favorites.length; _ni++) {
+                            var _nf = favorites[_ni];
+                            if (_nf && (_nf.station_uuid === _nu || _nf.stationuuid === _nu || _nf.id === _nu)) {
+                                _noUrlFav = _nf;
+                                break;
+                            }
+                        }
+                    }
+                    if (typeof window._playFavoriteById === 'function') window._playFavoriteById(_noUrlFav, btn);
+                    return;
+                }
                 var favIdx = -1;
                 for (var i = 0; i < favorites.length; i++) {
                     var s = favorites[i];
@@ -5169,6 +5402,10 @@ function _renderRecommendPage(container) {
                     if (typeof window.saveFavorites === 'function') window.saveFavorites();
                 }
 
+                // 重排后刷新一次播放列表：让“正在播放的台”排在第 0 位（分组内点击则在该分组内第 0 位），
+                // 使播放列表顺序与收藏页视觉顺序一致、cur=0，耳机 next/prev 直观环绕。
+                _applyFavoritesPlaylist(btn);
+
                 // 在 stations 中查找索引
                 var url = station.url_resolved || station.url || '';
                 var stationIdx = -1;
@@ -5179,6 +5416,8 @@ function _renderRecommendPage(container) {
                         break;
                     }
                 }
+
+                // 播放列表已在点击处理开头按「卡片所在分组」统一设置（见上方 _applyFavoritesPlaylist）
 
                 if (stationIdx >= 0 && typeof window.playStation === 'function') {
                     if (typeof window._mergeStationFields === 'function') {
@@ -5341,6 +5580,7 @@ function _renderRecommendPage(container) {
                 + '<div class=\"category-grid\" data-section=\"' + secKey + '\"></div>'
                 + '</div></div>';
             _pagedData[secKey] = { stations: stations, offset: 0, pageSize: 24 };
+            _sectionStationsMap[secKey] = stations; // 登记栏目完整数组，供播放时写入队列
         });
 
         html += _buildConnectivityHTML() + '</div>';
@@ -5498,7 +5738,16 @@ function _renderRecommendPage(container) {
                 container.querySelectorAll('.recommend-section.collapsible').forEach(function(s) {
                     s.classList.add('collapsed');
                 });
-                if (willExpand) section.classList.remove('collapsed');
+                if (willExpand) {
+                    section.classList.remove('collapsed');
+                    // 展开某栏目(板块)时，把该栏目完整电台列表写入播放列表，供耳机/蓝牙 next/prev 换台遍历
+                    var _sk = section.getAttribute('data-section-key') || '';
+                    var _sl = (_sectionStationsMap[_sk] || _peekStations[_sk] || null);
+                    if (_sl && _sl.length) {
+                        window._currentDisplayList = _sl;
+                        window._playlistLockedByClick = true;
+                    }
+                }
                 // 保存状态
                 var collapsed = [];
                 container.querySelectorAll('.recommend-section.collapsible').forEach(function(s) {
@@ -6704,8 +6953,10 @@ function _renderRecommendPage(container) {
         var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
         var cardCls = 'station-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
+        // 收藏卡补回 station-item-fav-{idx} id（favorites 数组下标），供 updateStationHighlight / cache-system 定位
+        var cardId = (prefix === 'fav') ? ' id="station-item-fav-' + idx + '"' : '';
 
-        return '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-station-id="' + sid
+        return '<button type="button" class="' + cardCls + '"' + cardId + ' data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(faviconOk ? station.favicon : '', 'station-card-icon', '')
             + _buildTimeSegmentBar(station)
@@ -6755,17 +7006,7 @@ function _renderRecommendPage(container) {
                             (_dms > 0 || _cc) ? { delay_ms: _dms, countrycode: _cc } : null);
                     }
                 }
-                // 跑马灯（peek）卡片：把"当前换台列表"切到该跑马灯所属列表，
-                // 否则上一台/下一台（含蓝牙/锁屏 next/prev）仍在本机"上次导航列表"里循环，
-                // 播不到这个跑马灯的电台（如「新增电台」）。
-                if (btn.classList.contains('peek-card')) {
-                    var _sec = btn.closest ? btn.closest('.recommend-section') : null;
-                    var _key = _sec ? _sec.getAttribute('data-section-key') : null;
-                    var _list = _key ? _peekStations[_key] : null;
-                    if (_list && _list.length) {
-                        window._currentDisplayList = _list; // 触发 setter → syncPlaylistToNative
-                    }
-                }
+                // 播放列表按栏目(板块)替换的逻辑已下沉到 playStationByEl → _applyColumnFromEl（统一覆盖推荐/分类/发现等所有卡片）
                 // 跑马灯：点到非焦点卡起播后，立刻把这张卡转到焦点中心。
                 // 不等起播结果（乐观执行），否则要等起播确认才转动，谈不上「迅速」。
                 _focusPeekCard(btn);
@@ -7419,11 +7660,24 @@ function _renderRecommendPage(container) {
             };
         })();
 
+        /** 按累计收听时长降序（纯数值比较，杜绝字符串/权重口径导致的错序） */
+        function _sortByTotalDuration(list) {
+            if (!Array.isArray(list) || list.length < 2) return list;
+            list.sort(function(a, b) {
+                return (Number(b && b.total_duration) || 0) - (Number(a && a.total_duration) || 0);
+            });
+            return list;
+        }
+
         function _loadListeningStats(content) {
             // 优先使用服务端聚合接口，降级到客户端聚合
             var promise;
             if (typeof window.fetchTopStations === 'function' && window.isLoggedIn()) {
-                promise = window.fetchTopStations(10).then(function(resp) {
+                // 'total'：本卡片展示的是「累计收听时长」，排序必须是全时段累计降序。
+                // 服务端默认是「常听」衰减权重口径，与显示口径不一致会出现
+                // 11h37m 排在 89h48m 之前；且 decay 段取满名额时 total 段不查，
+                // 近一年之外的大时长台不会返回，前端重排也补不回来。
+                promise = window.fetchTopStations(10, 'total').then(function(resp) {
                     return (resp && resp.data) ? resp.data : (Array.isArray(resp) ? resp : []);
                 }).catch(function() { return []; });
             } else {
@@ -7438,6 +7692,9 @@ function _renderRecommendPage(container) {
             }
 
             promise.then(function(topStations) {
+                // 兜底重排：服务端尚未支持 mode 参数时返回的仍是「常听」衰减顺序，
+                // 这里按累计时长降序再排一次，保证「显示什么就按什么排」。
+                _sortByTotalDuration(topStations);
                 if (!topStations || !topStations.length) {
                     content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-500);padding:24px 0;">暂无收听记录</div>';
                     return;
@@ -8252,6 +8509,8 @@ function _renderRecommendPage(container) {
     }
     window._stationDataAttr = _stationDataAttr;
     window._stationFromDataAttr = _stationFromDataAttr;
+    window._buildStationCard = _buildStationCard;
+    window._renderFavoritesPage = _renderFavoritesPage;
 
     // ============ 帮助指南 ============
     window.showHelpGuide = function() {
@@ -8469,8 +8728,8 @@ function _renderRecommendPage(container) {
     let _lpState = { item: null, time: 0 };
 
     document.addEventListener('touchstart', function(e) {
-        // 排除星标按钮、缓存按钮等已有独立事件处理的区域
-        if (e.target.closest('.fav-btn, .favorite-btn, .cache-btn, .download-btn, .star-icon')) {
+        // 排除星标按钮、缓存按钮、分组拖动按钮等已有独立事件处理的区域
+        if (e.target.closest('.fav-btn, .favorite-btn, .cache-btn, .download-btn, .star-icon, .fav-drag-handle')) {
             _lpState.item = null;
             return;
         }
@@ -8505,7 +8764,23 @@ function _renderRecommendPage(container) {
                 } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
                     window.toggleRankingFavorite(idx);
                 } else if (id.startsWith('station-item-fav-')) {
-                    return; // 收藏页已有长按删除逻辑
+                    // 收藏页（全部电台）长按 = 取消收藏：移除后整页重绘，使该台从「全部电台」与所有分组中消失。
+                    var _furl = item.getAttribute('data-url');
+                    var _fstation = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
+                    if (!_fstation && _furl && Array.isArray(favorites)) {
+                        for (var _fi = 0; _fi < favorites.length; _fi++) {
+                            var _fs = favorites[_fi];
+                            if (_fs && (_fs.url_resolved === _furl || _fs.url === _furl)) { _fstation = _fs; break; }
+                        }
+                    }
+                    if (_fstation && typeof window._toggleStationFavorite === 'function') {
+                        window._toggleStationFavorite(_fstation, null);
+                        // 取消收藏后整页重绘：_pruneOrphans 会把该台从所有分组清除，分组卡片随之消失。
+                        var _ph = document.getElementById('pageHome');
+                        if (_ph && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph);
+                    }
+                    e.preventDefault();
+                    return;
                 } else if (typeof window.toggleFavorite === 'function') {
                     window.toggleFavorite(idx);
                 }
@@ -8556,11 +8831,11 @@ function _renderRecommendPage(container) {
             }
             if (station) {
                 window._toggleStationFavorite(station, null);
-                // 手动翻转 favorited class（_toggleStationFavorite 传 null 时不更新卡片样式）
-                var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) {
-                    return f.url === station.url || f.url_resolved === station.url_resolved;
-                });
-                item.classList.toggle('favorited', isFav);
+                // 收藏页长按取消收藏：整页重绘，使该台从「全部电台」与所有分组中消失。
+                if (window._currentPage === 'favorites') {
+                    var _ph2 = document.getElementById('pageHome');
+                    if (_ph2 && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph2);
+                }
             }
             e.preventDefault();
         }

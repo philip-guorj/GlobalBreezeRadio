@@ -283,7 +283,13 @@
                 // 复用探索页的 category-card 样式渲染电台卡片
                 var cardHtml = '<div class="category-grid">';
                 // 把完整电台数据挂到面板容器上，供卡片内联播放取完整对象（补全收藏所需字段）
-                if (grid) grid._tileStations = stations;
+                if (grid) {
+                    grid._tileStations = stations;
+                    var _tk = 'tile-' + (panel.dataset ? panel.dataset.group : '') + '-' + (panel.dataset ? panel.dataset.index : '');
+                    grid.setAttribute('data-section-key', _tk);
+                    window.__tileSectionMap = window.__tileSectionMap || {};
+                    window.__tileSectionMap[_tk] = stations;
+                }
                 stations.forEach(function(st) {
                     cardHtml += buildTileCard(st);
                 });

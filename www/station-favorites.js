@@ -144,126 +144,91 @@
             window._syncAllFavButtons();
         }
     }
+    // 合并到活跃实现：收藏页是主页下的「favorites」分类，走标准分类切换入口 switchCategory。
+    // 旧实现直接往隐藏的 #stationList 渲染且未切到可见视图；这里委托 switchCategory('favorites')，
+    // 它会正确设置 _currentPage/_currentCategory、激活标签并渲染 _renderFavoritesPage(pageHome)。
     function showFavorites(btn) {
-        console.log('[showFavorites] 被调用, favorites.length=', favorites.length);
-        _currentPage = 'favorites';
-
-        // 销毁虚拟滚动，避免覆盖 displayFavoritesList 渲染的内容
-        if (typeof window._destroyVirtualScroll === 'function') {
-            window._destroyVirtualScroll();
+        if (typeof window.switchCategory === 'function') {
+            window.switchCategory('favorites', btn || null);
         }
-
-        // 确保 wrapper 被完全移除（防止 _destroyVirtualScroll 遗漏）
-        var wrapper = document.getElementById('virtualScrollWrapper');
-        var listEl = document.getElementById('stationList');
-        if (wrapper && listEl && wrapper.parentNode) {
-            wrapper.parentNode.insertBefore(listEl, wrapper);
-            wrapper.remove();
+        // 进入收藏页即把播放列表设为整份收藏——无条件执行，不受之前其它栏目留下的
+        // _playlistLockedByClick 粘性锁影响（否则会停在旧栏目列表，耳机换台不在收藏范围内）。
+        // 用户主动进入收藏页 = 明确选择该栏目，播放列表应锁定为收藏。
+        if (typeof window.buildFavoritesDisplayList === 'function') {
+            var _fav = window.buildFavoritesDisplayList();
+            if (_fav && _fav.length) {
+                window._currentDisplayList = _fav;
+                window._playlistLockedByClick = true;
+            }
         }
-
-        // 更新筛选按钮 active 状态
-        document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
-        if (btn) btn.classList.add('active');
-
-        // 在主列表区域渲染收藏列表
-        displayFavoritesList();
-
-        // 构建收藏列表的显示列表供上一首/下一首使用（走 window 赋值以触发 setter 同步原生换台列表）
-        window._currentDisplayList = buildFavoritesDisplayList();
     }
     window.showFavorites = showFavorites;
+    window.buildFavoritesDisplayList = buildFavoritesDisplayList;
     function buildFavoritesDisplayList() {
         if (!Array.isArray(favorites) || favorites.length === 0) return [];
-        return favorites.filter(function(fav) {
-            return stations.some(function(s) {
-                return s && fav && (
-                    (s.url && fav.url && s.url === fav.url) ||
-                    (s.url_resolved && fav.url_resolved && s.url_resolved === fav.url_resolved)
-                );
-            });
-        });
+        // 返回「全部可播放的收藏」，不再要求收藏台必须存在于内置 stations(240) 中——
+        // 从分类/API/外语栏目收藏的电台本就不在 stations 里，原过滤会把它们整个丢弃，
+        // 导致「收藏页电台没有全部进入播放列表 / 耳机换台不全」。
+        // pushPlaylistToNative 对非内置台会改用列表对象自身(含 url/name/favicon)推送，无需 stations 成员资格。
+        // 云同步收藏常以 station_uuid/id 形态存储、没有 url：这类收藏若能在 window.stations
+        // 反查到对应台，则补全播放地址后再纳入列表，使「收藏页所有可播放电台」都能进列表、可耳机换台。
+        var stationsRef = (typeof window.stations !== 'undefined') ? window.stations : null;
+        var result = [];
+        for (var i = 0; i < favorites.length; i++) {
+            var fav = favorites[i];
+            if (!fav) continue;
+            var url = fav.url_resolved || fav.url || '';
+            if (!url && stationsRef && stationsRef.length) {
+                var st = null;
+                for (var j = 0; j < stationsRef.length; j++) {
+                    var s = stationsRef[j];
+                    if (!s) continue;
+                    if (_uuidMatch(fav, s)) { st = s; break; }
+                }
+                if (st) {
+                    var resolved = st.url_resolved || st.url || '';
+                    if (resolved) {
+                        // 不污染 favorites 原对象：返回一份带补全 url 的副本
+                        fav = Object.assign({}, fav);
+                        fav.url = st.url || st.url_resolved;
+                        fav.url_resolved = st.url_resolved || st.url;
+                        url = fav.url_resolved;
+                    }
+                }
+            }
+            // 方向 B：url-less 收藏以「空壳」纳入播放列表（保留名称/图标，url 留空），
+            // 由 pushPlaylistToNative 在推送给原生前异步补解析，补完再 setPlaylist，
+            // 使未播放过的收藏也能出现在耳机/蓝牙换台列表里（先显示名称，解析后即刻可播）。
+            result.push(fav);
+        }
+        if (window.__BR_DEBUG_PLAYLIST !== false) {
+            var _less = 0;
+            for (var _k = 0; _k < result.length; _k++) {
+                var _f = result[_k];
+                if (!(_f.url_resolved || _f.url)) _less++;
+            }
+            console.log('[pl-debug] buildFavoritesDisplayList: total=' + favorites.length
+                + ' includedAsShells=' + result.length + ' url-lessInList=' + _less);
+        }
+        return result;
     }
+    // 合并到活跃实现 _renderFavoritesPage（收藏是主页下的「favorites」分类，渲染进 pageHome）。
+    // 仅当当前确实在收藏分类时才重绘可见视图，避免在其它页面因 favorites-synced / 登出等事件覆盖可见视图
+    // （旧实现渲染进隐藏的 #stationList，天然无副作用；这里用 _currentCategory 守卫等价替代）。
     function displayFavoritesList() {
-        console.log('[displayFavoritesList] favorites.length =', favorites.length, 'favorites =', JSON.stringify(favorites.map(f => ({name: f.name, url: f.url, url_resolved: f.url_resolved}))));
-        // 先用 stations 数据补全收藏，防止 stations 加载后未同步
+        // 保持与旧实现一致：每次调用先用 stations 数据补全收藏字段
         if (typeof enrichFavorites === 'function') {
             try { enrichFavorites(); } catch(e) { console.warn('[displayFavoritesList] enrichFavorites 失败:', e); }
         }
-
-        const listEl = document.getElementById('stationList');
-        if (!listEl) {
-            console.warn('[displayFavoritesList] stationList 元素未找到');
-            return;
+        if (typeof window.getCurrentCategory === 'function' && window.getCurrentCategory() !== 'favorites') return;
+        var pageHome = document.getElementById('pageHome');
+        if (!pageHome) return;
+        if (typeof window._renderFavoritesPage === 'function') {
+            window._renderFavoritesPage(pageHome);
         }
-
-        if (!Array.isArray(favorites) || favorites.length === 0) {
-            listEl.innerHTML = '<div class="empty-hint" style="text-align:center;padding:24px;color:#888;">' + window.t('noFavoritesHint') + '</div>';
-            return;
-        }
-
-        // 使用共享渲染器 renderStationItemHTML（来自 station-renderer.js）
-        const html = favorites.map((station, favIndex) => {
-            if (!station) return '';
-            return window.renderStationItemHTML(station, {
-                idPrefix: 'station-item-fav-',
-                idSuffix: favIndex,
-                onclick: 'playFavorite',
-                cacheBtnOnclick: 'showCachePicker(event, ' + favIndex + ', true)',
-                homepageArray: 'favorites',
-                isFav: true,
-                favBtnHandler: 'removeFavorite(' + favIndex + ')',
-                isAlreadyFav: true
-            });
-        }).join('');
-
-        listEl.innerHTML = html;
-        // 清除虚拟滚动残留的 padding
-        listEl.style.paddingTop = '';
-        listEl.style.paddingBottom = '';
-        window.updateHeaderPlaceholder();
     }
     window.displayFavoritesList = displayFavoritesList;
-    function playFavorite(favIndex) {
-        hasShownError = false;
-        const station = favorites[favIndex];
 
-        let stationIndex = stations.findIndex(s =>
-            (s.url && station.url && s.url === station.url) ||
-            (s.url_resolved && station.url_resolved && s.url_resolved === station.url_resolved)
-        );
-
-        if (stationIndex === -1) {
-            stations.push(station);
-            stationIndex = stations.length - 1;
-        }
-
-        // 委托给 playStation，它会自动处理播放/暂停切换
-        // 同时把收藏移到第一位
-        if (favIndex > 0) {
-            favorites.splice(favIndex, 1);
-            favorites.unshift(station);
-            saveFavorites();
-            // 收藏排序后，favIndex 变为 0，需要重新获取 station
-            favIndex = 0;
-        }
-
-        // 注意：不要在此处设置 currentStationIndex！playStation() 内部会设置，
-        // 如果提前设置会导致 playStation() 的 isSameStation 判断为 true，
-        // 从而进入 toggle（播放/暂停）路径而非切换路径，导致新电台不会开始播放。
-
-        // 先渲染收藏列表（但 playIcon 还未标记 playing，列表不会自动高亮）
-        displayFavoritesList();
-
-        // 收藏列表重建后滚动到顶部，因为被播放的电台已移到首位
-        window.scrollTo(0, 0);
-
-        // 立即手动高亮收藏列表项，不等 playStation 异步完成
-        var favItem = document.getElementById('station-item-fav-0');
-        if (favItem) favItem.classList.add('playing');
-
-        // playStation 内部会更新播放状态，后续调用 updateStationHighlight() 同步高亮
-        playStation(stationIndex);
-    }
     function startLongPress(index, e) {
         // 正在播放的收藏不能删除
         var el = e.currentTarget;
@@ -326,9 +291,16 @@
         try {
             const saved = localStorage.getItem('radioFavorites');
             if (saved) {
-                favorites = JSON.parse(saved).filter(f => f && (f.url || f.url_resolved));
+                // 不再丢弃无 url 的收藏：云同步收藏常以 id 形态存储、无 url，
+                // 由 resolveCloudFavoriteUrls 按 uuid 向 radio-browser 解析播放地址后补全。
+                favorites = JSON.parse(saved);
                 // 旧收藏缺少字段时，从 stations 数组查找补全
                 enrichFavorites();
+                // 云同步收藏缺 url 时，异步按 uuid 解析播放地址（补齐后才能进队列/可播放）
+                resolveCloudFavoriteUrls();
+                // 已登录：优先用 App 自有后端 /me/favorites 回填 url-less 收藏的播放地址
+                // （大陆可达、返回完整 s.* 行含 url），让未播放的云收藏也能进播放列表、可耳机换台。
+                backfillFavUrlsFromCloud();
             }
         } catch (e) {
             console.error('加载收藏数据失败:', e);
@@ -364,33 +336,61 @@
             }
             if (clean.url) idx.url[clean.url] = clean;
             if (clean.url_resolved) idx.url[clean.url_resolved] = clean;
-            if (clean.station_uuid) idx.uuid[clean.station_uuid] = clean;
-            if (clean.id != null) idx.id[String(clean.id)] = clean;
+            // 双向索引：把电台的所有 UUID 候选值都登记进 uuid/id 两张表，
+            // 使「云端收藏 id=X」与「内置台 station_uuid=X」也能互相命中。
+            const uuids = [];
+            if (clean.station_uuid) uuids.push(clean.station_uuid);
+            if (clean.stationuuid) uuids.push(clean.stationuuid);
+            if (clean.id != null) uuids.push(String(clean.id));
+            if (clean.station_id != null) uuids.push(String(clean.station_id));
+            uuids.forEach(function(u) { idx.uuid[u] = clean; idx.id[u] = clean; });
         });
         _builtinFavIndex = idx;
         return idx;
     }
+    // 收藏与电台的 UUID 候选字段命名不一：radio-browser 用 stationuuid/station_uuid，
+    // 云端收藏常只存 id，内置台可能只存 station_uuid 而无 id。把 id/station_uuid/
+    // stationuuid/station_id 全部视为可互换的同一电台标识做双向匹配，避免「字段名不匹配」
+    // 导致收藏永远反查不到 url、进而被排除在播放列表之外（表现为耳机换台只有少量台）。
+    function _uuidMatch(fav, s) {
+        if (!fav || !s) return false;
+        var fv = [fav.station_uuid, fav.stationuuid];
+        if (fav.id != null) fv.push(String(fav.id));
+        if (fav.station_id != null) fv.push(String(fav.station_id));
+        var sv = [s.station_uuid, s.stationuuid];
+        if (s.id != null) sv.push(String(s.id));
+        if (s.station_id != null) sv.push(String(s.station_id));
+        for (var a = 0; a < fv.length; a++) {
+            if (!fv[a]) continue;
+            for (var b = 0; b < sv.length; b++) {
+                if (fv[a] === sv[b]) return true;
+            }
+        }
+        return false;
+    }
+
     function _findBuiltinFavMatch(fav) {
         const idx = _getBuiltinFavIndex();
         if (!idx) return null;
         return (fav.url && idx.url[fav.url]) ||
                (fav.url_resolved && idx.url[fav.url_resolved]) ||
-               (fav.station_uuid && idx.uuid[fav.station_uuid]) ||
-               (fav.station_id != null && idx.id[String(fav.station_id)]) ||
-               (fav.id != null && idx.id[String(fav.id)]) || null;
+               (fav.station_uuid && (idx.uuid[fav.station_uuid] || idx.id[fav.station_uuid])) ||
+               (fav.stationuuid && (idx.uuid[fav.stationuuid] || idx.id[fav.stationuuid])) ||
+               (fav.station_id != null && (idx.id[String(fav.station_id)] || idx.uuid[String(fav.station_id)])) ||
+               (fav.id != null && (idx.id[String(fav.id)] || idx.uuid[String(fav.id)])) || null;
     }
     function enrichFavorites() {
         if (!Array.isArray(favorites) || favorites.length === 0 || !Array.isArray(stations)) return;
         let changed = false;
         favorites.forEach(function(fav) {
-            if (!fav || (!fav.url && !fav.url_resolved)) return; // 无 URL，跳过
+            if (!fav) return;
+            // 不再跳过无 URL 的收藏：云同步收藏常只带 station_uuid/id 而无 url，
+            // 需按 uuid 反查 window.stations 补全 url 等字段，否则既无法点击播放、也不会进入播放列表。
             // URL 精确匹配优先；再按 station_uuid/id 配对（URL 因解析差异变化时仍可补全）
             const full = stations.find(function(s) {
                 if (!s) return false;
                 if ((s.url && s.url === fav.url) || (s.url_resolved && s.url_resolved === fav.url_resolved)) return true;
-                return (fav.station_uuid && s.station_uuid && s.station_uuid === fav.station_uuid) ||
-                       (fav.station_id && s.station_id && s.station_id === fav.station_id) ||
-                       (fav.id && s.id && String(s.id) === String(fav.id));
+                return _uuidMatch(fav, s);
             }) || _findBuiltinFavMatch(fav);
             if (!full) return;
             const isValidFav = (typeof window.isValidFavicon === 'function') ? window.isValidFavicon : null;
@@ -412,15 +412,215 @@
             saveFavorites();
             console.log('[enrichFavorites] 收藏数据已补全并保存');
         }
+        // 云同步收藏可能只有 id、无 url：异步向 radio-browser 解析播放地址，补全后纳入播放列表
+        resolveCloudFavoriteUrls();
     }
     window.enrichFavorites = enrichFavorites;
+
+    /**
+     * 云同步收藏（/me/favorites 常只返回 {id,name}）往往没有 url，无法直接播放、
+     * 也不会进入播放列表。本函数按 radio-browser UUID(byuuid) 拉取完整电台信息，
+     * 把 url/url_resolved/favicon/name/station_uuid 等补回收藏对象并持久化，
+     * 使其与本地收藏一样可播放、可进队列、可耳机换台。
+     * 仅补全空字段，不覆盖已有值；已带 url 的收藏直接跳过。
+     */
+    var _resolvingFavUrls = false;
+    function resolveCloudFavoriteUrls() {
+        if (_resolvingFavUrls) return;
+        if (!Array.isArray(favorites) || favorites.length === 0) return;
+        var pending = [];
+        favorites.forEach(function(fav) {
+            if (!fav) return;
+            if (fav.url_resolved || fav.url) return; // 已有 url 直接跳过
+            // 优先用 station_uuid/stationuuid（radio-browser UUID）；fav.id 可能是本地整数主键，
+            // 不能拿它去 byuuid 查（必然失败）。仅当看起来像 UUID 才入队。
+            var uuid = fav.station_uuid || fav.stationuuid || fav.id || '';
+            if (uuid && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-/.test(String(uuid))) pending.push({ fav: fav, uuid: String(uuid) });
+        });
+        if (pending.length === 0) return;
+        if (window.eventBus) window.eventBus.emit('favorites-resolving', { count: pending.length });
+        _resolvingFavUrls = true;
+        var CONCUR = 4, idx = 0, anyChanged = false;
+        function finish() {
+            _resolvingFavUrls = false;
+            if (anyChanged) {
+                saveFavorites();
+                if (typeof window.displayFavoritesList === 'function') {
+                    try { window.displayFavoritesList(); } catch (e) {}
+                }
+                if (window.eventBus) window.eventBus.emit('favorites-resolved', {});
+            }
+        }
+        function step() {
+            if (idx >= pending.length) { finish(); return; }
+            var batch = [];
+            for (var b = 0; b < CONCUR && idx < pending.length; b++, idx++) batch.push(pending[idx]);
+            Promise.all(batch.map(function(p) {
+                return _resolveOneFav(p.fav, p.uuid);
+            })).then(function(results) {
+                results.forEach(function(ok) { if (ok) anyChanged = true; });
+                step();
+            }).catch(function() { step(); });
+        }
+        step();
+    }
+    window.resolveCloudFavoriteUrls = resolveCloudFavoriteUrls;
+
+    /**
+     * 用 App 自有后端（/me/favorites，大陆可达）回填 url-less 收藏的播放地址。
+     * 仅对已登录、且本地确有缺 url 收藏的情况触发：拉取云端完整 s.* 行（含 url），
+     * 经 mergeFavoritesFromCloud 按 id/name/station_uuid 回填到本地收藏并持久化，
+     * 使其进入播放列表、可被耳机/蓝牙换台切到。
+     * 这是 v5.41.14 之后仍未完全覆盖的残留空档的修复：此前依赖 radio-browser 直连
+     * （大陆常不可达 / 整数 station_id 收藏根本不会被尝试解析）或仅在同步分支里回填，
+     * 导致「未播放的云收藏」持续 url-less → 被 buildFavoritesDisplayList 排除。
+     * 不依赖登录同步分支：App 启动 / 进入收藏页即主动回填。
+     * @returns {Promise<boolean>} 是否实际补全了 url
+     */
+    function backfillFavUrlsFromCloud() {
+        if (!Array.isArray(favorites) || favorites.length === 0) return Promise.resolve(false);
+        var hasUrlLess = favorites.some(function(f) { return !(f.url || f.url_resolved); });
+        if (!hasUrlLess) return Promise.resolve(false);
+        if (!(window.isLoggedIn && window.isLoggedIn())) return Promise.resolve(false);
+        if (typeof window.downloadFavoritesFromCloud !== 'function'
+            || typeof window.mergeFavoritesFromCloud !== 'function') return Promise.resolve(false);
+        return window.downloadFavoritesFromCloud().then(function(serverFavs) {
+            var merged = window.mergeFavoritesFromCloud(serverFavs) || 0;
+            if (merged > 0) {
+                saveFavorites();
+                // 重新生成收藏页与播放列表：让完整（含 url）的收藏进入 _currentDisplayList，
+                // 并立即重推原生，使耳机/蓝牙 next/prev 覆盖全部已补全 url 的收藏。
+                if (typeof window.displayFavoritesList === 'function') {
+                    try { window.displayFavoritesList(); } catch (e) {}
+                }
+                if (typeof window.buildFavoritesDisplayList === 'function') {
+                    var _dl = window.buildFavoritesDisplayList();
+                    if (_dl && _dl.length) {
+                        window._currentDisplayList = _dl;
+                        window._playlistLockedByClick = true;
+                    }
+                }
+                if (window.PlayerCore && window.PlayerCore.syncPlaylistToNative) {
+                    window.PlayerCore.syncPlaylistToNative();
+                }
+                console.log('[backfillFavUrlsFromCloud] 已从云端补全 ' + merged + ' 条收藏的播放地址');
+            }
+            return merged > 0;
+        }).catch(function(e) {
+            console.warn('[backfillFavUrlsFromCloud] 后端回填失败（可降级 radio-browser）:', e);
+            return false;
+        });
+    }
+    window.backfillFavUrlsFromCloud = backfillFavUrlsFromCloud;
+
+    // 单条收藏按 station_uuid 向服务器数据库解析播放地址（公开端点 /api/v1/stations/{uuid}；
+    // 8s 超时），成功补全返回 true。不依赖 radio-browser，大陆可达。
+    function _resolveOneFav(fav, uuid) {
+        uuid = uuid || fav.station_uuid || fav.stationuuid || fav.id || '';
+        if (!uuid) return Promise.resolve(false);
+        var _srv = (typeof window._resolveStationFromServer === 'function')
+            ? window._resolveStationFromServer(uuid)
+            : Promise.resolve(null);
+        return _srv.then(function(data) {
+            if (data && (data.url_resolved || data.url)) {
+                if (!fav.url_resolved && !fav.url) {
+                    fav.url = data.url || data.url_resolved;
+                    fav.url_resolved = data.url_resolved || data.url;
+                    if (!fav.name && data.name) fav.name = data.name;
+                    if (!fav.favicon && data.favicon) fav.favicon = data.favicon;
+                    if (!fav.station_uuid && data.station_uuid) fav.station_uuid = data.station_uuid;
+                }
+                return true;
+            }
+            return false;
+        }).catch(function() { return false; });
+    }
+
+    // 写入换台队列（耳机/通知栏的「播放列表」）：
+    // 有 el（被点击的卡片）时按该卡片所在分组（station-manager 的 _applyFavoritesPlaylist），
+    // 无 el 时回退「整份收藏」，保证任何调用路径都不会让队列留空。
+    function _applyQueueFromEl(el) {
+        if (el && typeof window._applyFavoritesPlaylist === 'function') {
+            return window._applyFavoritesPlaylist(el);
+        }
+        if (typeof window.buildFavoritesDisplayList === 'function') {
+            var dl = window.buildFavoritesDisplayList();
+            if (dl && dl.length) {
+                window._currentDisplayList = dl;
+                window._playlistLockedByClick = true;
+            }
+            return dl;
+        }
+        return null;
+    }
+
+    // 收藏点击时若本地无 url（云同步收藏常见），按 uuid 解析后播放，避免“点不动/不进队列”
+    // el（可选）= 被点击的卡片：换台范围取该卡片所在的分组；不传则整份收藏。
+    function _playFavoriteById(fav, el) {
+        var uuid = fav.station_uuid || fav.stationuuid || fav.id || '';
+        if (!uuid) {
+            if (window.showStatusMsg) window.showStatusMsg('该收藏缺少播放地址，无法播放');
+            return;
+        }
+        // 先把换台队列按「卡片所在分组」设好（解析后该台也会进入），确保耳机/蓝牙换台覆盖该分组
+        _applyQueueFromEl(el);
+        _resolveOneFav(fav, uuid).then(function(ok) {
+            if (ok && (fav.url_resolved || fav.url)) {
+                var u = fav.url_resolved || fav.url;
+                // 解析成功后重新生成队列（此时该条已带上播放地址）
+                _applyQueueFromEl(el);
+                if (typeof window.playStationByUrl === 'function') {
+                    window.playStationByUrl(u, fav.name || '', fav.favicon || '', uuid, fav);
+                }
+                if (typeof window._renderFavoritesPage === 'function') {
+                    var ph = document.getElementById('pageHome');
+                    if (ph) window._renderFavoritesPage(ph);
+                }
+            } else if (window.showStatusMsg) {
+                window.showStatusMsg('该收藏缺少播放地址，无法播放');
+            }
+        });
+    }
+    window._playFavoriteById = _playFavoriteById;
+    window._resolveOneFav = _resolveOneFav;
+
+    // 云端收藏合并/同步完成后，立即补全缺失的播放地址
+    if (window.eventBus && window.eventBus.on) {
+        window.eventBus.on('favorites-synced', function() {
+            resolveCloudFavoriteUrls();
+            // 同步/合并完成后，立即用云端完整 s.* 行回填 url-less 收藏（覆盖「未播放云收藏切不到」的残留空档）
+            backfillFavUrlsFromCloud();
+            // 收藏变更（含服务端回填 url）后，若正在看收藏页，立即把完整列表重推原生，
+            // 让耳机/蓝牙 next/prev 覆盖全部收藏。原生 attemptNativeSkip 会跳过 url 为空的台，
+            // 所以必须把带 url 的完整列表尽快同步给原生，否则「未播放的收藏」切不到。
+            setTimeout(function() {
+                try {
+                    if (typeof window.getCurrentCategory === 'function' && window.getCurrentCategory() !== 'favorites') return;
+                    // 先按最新的 favorites[] 重建显示列表再推送：mergeFavoritesFromCloud 是
+                    // favorites.length=0 + push(新对象)，会把 _currentDisplayList 早先持有的对象
+                    // 变成孤儿（url 永远为空，且引用比对恒 false → 补解析不触发）。重建后
+                    // _currentDisplayList 指回当前 favorites 的真实对象，孤儿问题被彻底清掉。
+                    if (typeof window.buildFavoritesDisplayList === 'function') {
+                        var _dl = window.buildFavoritesDisplayList();
+                        if (_dl && _dl.length) {
+                            window._currentDisplayList = _dl; // 访问器 setter 会自动推送到原生
+                            window._playlistLockedByClick = true;
+                            return;
+                        }
+                    }
+                    if (window.PlayerCore && window.PlayerCore.syncPlaylistToNative) {
+                        window.PlayerCore.syncPlaylistToNative();
+                    }
+                } catch (e) {}
+            }, 400);
+        });
+    }
     window._toggleStationFavorite = _toggleStationFavorite;
     window.toggleFavorite = toggleFavorite;
     window.toggleRecommendFavorite = toggleRecommendFavorite;
     window.toggleRankingFavorite = toggleRankingFavorite;
     window.toggleCurrentFavorite = toggleCurrentFavorite;
     window.updatePlayerFavoriteBtn = updatePlayerFavoriteBtn;
-    window.playFavorite = playFavorite;
     window.startLongPress = startLongPress;
     window.cancelLongPress = cancelLongPress;
     window.removeFavorite = removeFavorite;

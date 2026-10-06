@@ -22,6 +22,7 @@ hot_update_only.py - 仅热更部署（不发布 APK、不动服务器代码）�
 
 用法: python scripts/hot_update_only.py
 """
+import argparse
 import hashlib
 import json
 import os
@@ -200,7 +201,7 @@ def _get_remote_index_meta(client):
     return lines[0] if len(lines) >= 1 else "", lines[1] if len(lines) >= 2 else ""
 
 
-def main():
+def main(keep_apk_min=False):
     vc, vn = _read_version()
     print(f"📦 本次版本: {vn} (code={vc})")
     if not _check_meta_consistent(vc, vn):
@@ -247,9 +248,11 @@ def main():
 
         # ── 第三步：构建新的 app-version.json（基于第 0 步读到的线上原文）──
         print("\n📋 构建新 app-version.json ...")
-        # minApkCode=0：本版为纯 JS 热更，不含原生改动，全部设备都能靠 zip 生效；
-        # 客户端 needApk 只由"线上 APK 比本机新"决定，不会因 minApkCode 误报需装包。
-        vinfo = {"versionCode": vc, "versionName": vn, "minApkCode": 0}
+        # minApkCode：默认 0（纯 JS 热更，全部设备靠 zip 生效）。
+        # 若 --keep-apk-min：保留线上原值（如 890），用于「已发布含原生改动的 APK 后追加纯前端热更」，
+        # 避免未装新版 APK（native 低于 minApkCode）的设备被误导只走 zip 而跳过装包（丢失原生修复）。
+        _min_val = int(backup_vinfo.get("minApkCode", 0)) if keep_apk_min else 0
+        vinfo = {"versionCode": vc, "versionName": vn, "minApkCode": _min_val}
         for k in ("apkUrl", "apkSize"):
             if k in backup_vinfo:
                 vinfo[k] = backup_vinfo[k]
@@ -262,7 +265,8 @@ def main():
         _am = re.search(r"[?&]v=(\d+)", str(vinfo["apkUrl"]))
         vinfo["apkCode"] = int(_am.group(1)) if _am else vc
         print(f"  继承原 APK 字段: apkUrl={vinfo.get('apkUrl')}, apkSize={vinfo.get('apkSize')}, "
-              f"apkCode={vinfo['apkCode']}, minApkCode=0")
+              f"apkCode={vinfo['apkCode']}, minApkCode={_min_val}"
+              f"{' (保留线上值)' if keep_apk_min else ''}")
         # zipUrl 带内容指纹：固定 URL 会被 CDN（Cloudflare）缓存，
         # 同一 versionCode 二次发布时 zip 字节已变但 URL 未变 → 线上继续下发旧包。
         vinfo["zipUrl"] = f"/web-updates/web-{vc}.zip?h={zip_md5[:8]}"
@@ -313,11 +317,12 @@ def main():
         print(f"  app-version.json: v{online.get('versionName')} code={online.get('versionCode')} zipMd5={str(online.get('zipMd5'))[:8]}…  {flag}")
         if not meta_ok:
             ok = False
-        # minApkCode 必须为 0（本版纯 JS 热更）：若被写成非 0，所有 native 低于它的
-        # 设备会被判定"必须装 APK"，热更通道白做。
+        # minApkCode 校验：默认期望 0（纯 JS 热更）；--keep-apk-min 时期望等于线上原值。
+        _min_expect = int(backup_vinfo.get("minApkCode", 0)) if keep_apk_min else 0
         _min = online.get("minApkCode")
-        _min_ok = _min is not None and int(_min) == 0
-        print(f"  minApkCode={_min} (期望 0) {'✅' if _min_ok else '❌ 热更会被误判为需装包'}")
+        _min_ok = _min is not None and int(_min) == _min_expect
+        _min_note = "✅" if _min_ok else ("❌ 热更会被误判为需装包" if not keep_apk_min else "❌ minApkCode 未保留线上值")
+        print(f"  minApkCode={_min} (期望 {_min_expect}) {_min_note}")
         if not _min_ok:
             ok = False
     except Exception as e:
@@ -365,4 +370,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    _ap = argparse.ArgumentParser(description="仅热更部署（可选保留线上 minApkCode）")
+    _ap.add_argument("--keep-apk-min", action="store_true",
+                     help="保留线上 minApkCode（不写 0）：用于『已发布含原生改动的 APK 后追加纯前端热更』，"
+                          "避免误导未装新版 APK 的设备跳过装包")
+    _args = _ap.parse_args()
+    main(keep_apk_min=_args.keep_apk_min)

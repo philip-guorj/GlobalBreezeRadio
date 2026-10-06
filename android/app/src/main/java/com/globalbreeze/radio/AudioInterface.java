@@ -74,9 +74,29 @@ public class AudioInterface {
     // 音频编码类型（传给 ExoPlayer 跳过流探测，减少 3-5s 启动延迟）
     private String currentMimeType = "";
 
+    // ====== 定时关闭（原生兜底）======
+    // WebView 熄屏后 JS 定时器被挂起/节流，纯前端 setInterval 在后台不触发，
+    // 导致「定时关闭」在真正使用时（锁屏睡觉）失效。故由原生侧（前台音频服务常驻）
+    // 用 Handler 主线程延时触发真正停止播放，作为可靠兜底。
+    private android.os.Handler sleepHandler = null;
+    private final Runnable sleepRunnable = new Runnable() {
+        @Override
+        public void run() {
+            Log.d(TAG, "定时关闭触发 -> 原生停止播放");
+            try {
+                Intent intent = new Intent(context, RadioService.class);
+                intent.setAction(RadioService.ACTION_STOP);
+                context.startForegroundService(intent);
+            } catch (Exception e) {
+                Log.e(TAG, "定时关闭停止失败: " + e.getMessage());
+            }
+        }
+    };
+
     public AudioInterface(Context context) {
         this.context = context;
         sInstance = this;
+        sleepHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     }
 
     // ====== 国内可直连域名白名单（单一真源，2026-09-27 收敛）======
@@ -506,10 +526,31 @@ public class AudioInterface {
         Log.d(TAG, "停止");
         // 重置容灾状态
         currentOriginalUrl = null;
+        // 彻底停止时一并清除定时关闭（避免播放已停但定时器仍触发）
+        cancelSleepTimer();
 
         Intent intent = new Intent(context, RadioService.class);
         intent.setAction(RadioService.ACTION_STOP);
         context.startForegroundService(intent);
+    }
+
+    // ====== 定时关闭（原生兜底）======
+    // JS 侧设置/取消定时关闭时同步调用，确保熄屏后仍能由原生真正停止播放。
+    @android.webkit.JavascriptInterface
+    public void setSleepTimer(int seconds) {
+        cancelSleepTimer();
+        if (seconds <= 0) return;
+        Log.d(TAG, "设置定时关闭: " + seconds + "s");
+        if (sleepHandler != null) {
+            sleepHandler.postDelayed(sleepRunnable, seconds * 1000L);
+        }
+    }
+
+    @android.webkit.JavascriptInterface
+    public void cancelSleepTimer() {
+        if (sleepHandler != null && sleepRunnable != null) {
+            sleepHandler.removeCallbacks(sleepRunnable);
+        }
     }
 
     @android.webkit.JavascriptInterface
@@ -756,6 +797,8 @@ public class AudioInterface {
     private static volatile java.util.List<StationDescriptor> sPlaylist;
     private static volatile int sPlaylistIndex = 0;
     private static AudioInterface sInstance;
+    // 换台窗口守卫：playDescriptor 触发原生换台首播时置位，RadioService 据此开短窗口，
+    // 仅在该窗口内的二次 play() 才跳过重播（避免自动播放/用户点击同 URL 被静默吞掉）。
 
     /** 单个电台的播放描述符（原生换台所需的最小信息） */
     static class StationDescriptor {

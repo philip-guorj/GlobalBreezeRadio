@@ -202,6 +202,11 @@ public class MainActivity extends BridgeActivity {
             if (webView != null) {
                 audioInterface = new AudioInterface(this);
                 webView.addJavascriptInterface(audioInterface, "RadioPlayer");
+                // 注入 RadioPlayer bridge 后立即通知前端（前端 _waitForRadioPlayer 据此瞬时解除等待，避免盲等最多 20s）
+                try {
+                    webView.post(() -> webView.evaluateJavascript("if(window.__brOnRadioPlayerReady)window.__brOnRadioPlayerReady();", null));
+                } catch (Exception e) { /* ignore */ }
+
                 Log.d(TAG, "✅ AudioInterface 设置成功");
             } else {
                 Log.e(TAG, "❌ WebView 为空，无法设置 AudioInterface");

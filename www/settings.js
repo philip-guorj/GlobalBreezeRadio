@@ -1514,8 +1514,17 @@
             container.innerHTML = '<div style="text-align:center;font-size:12px;color:#ef4444;padding:12px 0;">' + _t('historyLoadError') + '</div>';
             return;
         }
-        window.fetchTopStations(5).then(function(resp) {
+        // 'total'：本列表展示「累计收听 {0}」+ 相对进度条，排序必须是全时段累计降序
+        // （服务端默认按「常听」衰减权重返回，与显示口径不一致）。
+        window.fetchTopStations(5, 'total').then(function(resp) {
             var data = resp && resp.data ? resp.data : [];
+            // 兜底重排（老服务端未支持 mode 时仍按累计时长排）；必须在算 maxDuration 之前，
+            // 因为进度条基准取的就是 data[0].total_duration
+            if (Array.isArray(data) && data.length > 1) {
+                data.sort(function(a, b) {
+                    return (Number(b && b.total_duration) || 0) - (Number(a && a.total_duration) || 0);
+                });
+            }
             if (!data.length) {
                 container.innerHTML = '<div style="text-align:center;font-size:12px;color:#64748b;padding:24px 0;">' + _t('historyNoData') + '</div>';
                 return;
@@ -1884,6 +1893,7 @@
     var timerRemaining = 0;     // 剩余秒数
     var timerStartTime = 0;     // 倒计时开始时间戳
     var timerSelectedDuration = 0;
+    var _timerDone = false;     // 定时关闭是否已触发（防原生/JS 双触发重复执行）
 
     /**
      * 显示定时关闭选择面板（参考 showCachePicker 样式）
@@ -2033,12 +2043,19 @@
         timerRemaining = durationMs;
         timerSelectedDuration = durationMs;
         timerStartTime = Date.now();
+        _timerDone = false;
 
         // 更新底部按钮显示倒计时
         updateTimerButtonDisplay();
 
         // 监听音频 timeupdate 事件（熄屏时也生效）
         _startTimerAudioCheck();
+
+        // 原生侧兜底定时关闭：WebView 熄屏后 JS 定时器被挂起，必须由常驻前台音频服务触发真正停止。
+        // 仅当原生桥支持时调用，不支持（网页端）则退回纯 JS 倒计时。
+        if (window.RadioPlayer && typeof window.RadioPlayer.setSleepTimer === 'function') {
+            window.RadioPlayer.setSleepTimer(Math.ceil(durationMs / 1000));
+        }
 
         // 每 3 秒检查一次实际经过的时间（比每秒更省电）
         timerCountdown = setInterval(function() {
@@ -2138,6 +2155,11 @@
         _stopTimerAudioCheck();
         timerRemaining = 0;
         timerSelectedDuration = 0;
+        _timerDone = false;
+        // 取消原生侧兜底定时关闭
+        if (window.RadioPlayer && typeof window.RadioPlayer.cancelSleepTimer === 'function') {
+            window.RadioPlayer.cancelSleepTimer();
+        }
         updateTimerButtonDisplay();
     };
 
@@ -2145,6 +2167,8 @@
      * 定时完成，停止播放
      */
     function onTimerComplete() {
+        if (_timerDone) return;   // 原生(后台)与 JS(前台)可能各触发一次，去重
+        _timerDone = true;
         var t = window.t || function(k) { return k; };
         
         // 显示提示
@@ -2188,6 +2212,11 @@
             window.showTimerPicker();
         }
     };
+
+    // 原生定时关闭触发回调入口：原生侧（后台前台音频服务）已真正停止播放，
+    // 此处负责刷新 UI/提示；onTimerComplete 自带去重，重复调用安全。
+    window.PlayerCore = window.PlayerCore || {};
+    window.PlayerCore.onSleepTimerFired = onTimerComplete;
 
 })();
 

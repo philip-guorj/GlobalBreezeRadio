@@ -356,6 +356,11 @@
 
     // 导出 authPostV2 供 station-favorites.js 等模块使用
     window.authPostV2 = authPostV2;
+    // 导出云端收藏下载/合并，供 station-favorites.js 在「已登录且有 url-less 收藏」时
+    // 用 App 自有后端 /me/favorites（大陆可达、返回完整 s.* 行含 url）回填播放地址，
+    // 替代直连 radio-browser（大陆常不可达），让未播放的云收藏也能进播放列表、可耳机换台。
+    window.downloadFavoritesFromCloud = downloadFavoritesFromCloud;
+    window.mergeFavoritesFromCloud = mergeFavoritesFromCloud;
     // 导出 authGetV2 供 station-manager.js 等模块使用（我的页面 /me/stats 统计等）
     window.authGetV2 = authGetV2;
 
@@ -388,23 +393,49 @@
         if (!serverFavs || !serverFavs.length) return 0;
         var localFavs = [];
         try { localFavs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch(e) {}
-        // 构建本地 key 集合
-        var localKeys = {};
-        localFavs.forEach(function(f) {
-            var key = f.id || f.name || '';
-            if (key) localKeys[key] = true;
+        // 建立本地索引：id / name / station_uuid 任一命中即视为同一台。
+        // 注意服务端 station.id 是整数主键、本地旧收藏 id 是 radio-browser UUID，
+        // 两者 key 体系不同，必须靠 name / station_uuid 才能对上，否则旧 url-less 收藏永远不被回填。
+        var localIndex = {};
+        localFavs.forEach(function(f, idx) {
+            [f.id, f.name, f.station_uuid, f.stationuuid].forEach(function(k) {
+                if (k) localIndex[String(k)] = idx;
+            });
         });
-        // 添加云端有但本地没有的
-        var added = 0;
+        var added = 0, updated = 0;
+        var FILL = ['url', 'url_resolved', 'station_uuid', 'stationuuid', 'favicon', 'countrycode', 'language', 'tags'];
         serverFavs.forEach(function(s) {
-            var key = s.id || s.name || '';
-            if (key && !localKeys[key]) {
+            var sKeys = [s.id, s.name, s.station_uuid, s.stationuuid].filter(Boolean);
+            var hitIdx = -1;
+            for (var i = 0; i < sKeys.length && hitIdx < 0; i++) {
+                var ki = localIndex[String(sKeys[i])];
+                if (ki !== undefined) hitIdx = ki;
+            }
+            if (hitIdx >= 0) {
+                // 已存在：用服务端完整数据回填空字段（url 等），不覆盖已有有效值。
+                // 这会把「只带 name 的云收藏」补全为可播放对象，使其进入播放列表。
+                var lf = localFavs[hitIdx];
+                var changed = false;
+                FILL.forEach(function(k) {
+                    if (s[k] != null && s[k] !== '' && (lf[k] == null || lf[k] === '')) {
+                        lf[k] = s[k]; changed = true;
+                    }
+                });
+                if (changed) {
+                    updated++;
+                    // 同一 name 可能命中多个本地项，更新后刷新索引避免重复匹配
+                    [s.id, s.name, s.station_uuid, s.stationuuid].forEach(function(k) {
+                        if (k) localIndex[String(k)] = hitIdx;
+                    });
+                }
+            } else {
                 localFavs.push(s);
-                localKeys[key] = true;
+                var newIdx = localFavs.length - 1;
+                sKeys.forEach(function(k) { localIndex[String(k)] = newIdx; });
                 added++;
             }
         });
-        if (added > 0) {
+        if (added > 0 || updated > 0) {
             localStorage.setItem('radioFavorites', JSON.stringify(localFavs));
             // 同步到全局 favorites 变量（station-manager.js 模块级变量）
             try {
@@ -415,7 +446,7 @@
             } catch(e) {}
             // 通知刷新 UI
             if (window.eventBus) {
-                window.eventBus.emit('favorites-synced', { count: added });
+                window.eventBus.emit('favorites-synced', { count: added + updated });
             }
         }
         return added;
@@ -505,7 +536,17 @@
                 return syncFavoritesToCloud().then(function(resp) {
                     console.log('[sync] upload response:', resp);
                     result.uploaded = (resp && resp.synced_count) || 0;
-                    return result;
+                    // 上传后从云端拉回完整 station 数据（s.* 含 url），回填本地收藏的播放地址。
+                    // 否则「本地 url-less 旧收藏」只上传不下载，永远拿不到服务端可播放地址，
+                    // 进不了播放列表、耳机/蓝牙换台切不到（只有已播放过、有 url 的台能切）。
+                    // 仅当本地确有缺 url 的收藏时才回拉，避免每次自动同步都额外请求。
+                    var _local = readDedupedLocalFavorites();
+                    var _hasUrlLess = _local.some(function(f) { return !(f.url || f.url_resolved); });
+                    if (!_hasUrlLess) return result;
+                    return downloadFavoritesFromCloud().then(function(serverFavs) {
+                        result.merged = mergeFavoritesFromCloud(serverFavs) || 0;
+                        return result;
+                    }).catch(function() { return result; });
                 });
             }
             // 本地收藏为空：先查云端。云端非空 → 云端回灌本地并结束，绝不空传清空云端
@@ -640,9 +681,13 @@
     /**
      * 我的收听：获取累计收听时间最多的电台
      * @param {number} [limit=5]
+     * @param {string} [mode] 排序口径：'decay'（默认，「常听」衰减权重，与推荐一致）
+     *                        | 'total'（全时段累计时长降序）
+     *                        界面上展示「累计收听时长」的列表必须传 'total'，否则显示口径
+     *                        与排序口径不一致（会出现 11h37m 排在 89h48m 之前）。
      * @returns {Promise<Array>}
      */
-    window.fetchTopStations = function(limit) {
+    window.fetchTopStations = function(limit, mode) {
         limit = limit || 5;
         if (!window.isLoggedIn()) return Promise.reject(new Error('未登录'));
         // 带上 device_id：服务端在账号侧记录不足时，用本设备的匿名收听记录兜底，
@@ -651,6 +696,10 @@
         try { deviceId = getOrCreateDeviceId() || ''; } catch (e) {}
         var qs = '/me/history/top-stations?limit=' + limit +
                  (deviceId ? '&device_id=' + encodeURIComponent(deviceId) : '');
+        // 只在显式传入时下发 mode：尚未升级的老服务端忽略该参数仍按默认口径返回（向后兼容）
+        if (mode === 'total' || mode === 'decay') {
+            qs += '&mode=' + encodeURIComponent(mode);
+        }
         return authGetV2(qs);
     };
 
@@ -780,7 +829,7 @@
      * 登录后自动显示"我的"页面，收藏为空时按浏览器语言筛选
      * @param {boolean} [isReturning] - 老用户 true，非登录/新用户 false/undefined
      */
-    function _autoFilterByLocale(isReturning) {
+    function _autoFilterByLocale(isReturning, force) {
         try {
             // 如果 stations 尚未加载（内联脚本阶段已登录），立即调用 loadStations 显示备用电台
             if (typeof stations === 'undefined' || !stations || stations.length === 0) {
@@ -798,7 +847,7 @@
                     window.showFavorites(null);
                 }
                 // 播放最常听电台
-                setTimeout(function() { _triggerAutoPlay('returning'); }, 400);
+                setTimeout(function() { _triggerAutoPlay('returning', force); }, 400);
                 return;
             }
 
@@ -812,10 +861,10 @@
             // 自动播放
             if (isReturning) {
                 // 老用户：播最常听的电台（可能不在当前语言列表）
-                setTimeout(function() { _triggerAutoPlay('returning'); }, 400);
+                setTimeout(function() { _triggerAutoPlay('returning', force); }, 400);
             } else {
                 // 非登录/新用户：播语言匹配列表的第一个
-                setTimeout(function() { _triggerAutoPlay('language'); }, 400);
+                setTimeout(function() { _triggerAutoPlay('language', force); }, 400);
             }
         } catch(e) {
             console.warn('[BR] _autoFilterByLocale error:', e);
@@ -826,7 +875,7 @@
      * 根据用户类型自动播放
      * mode: 'returning' → 播最常听的电台, 'language' → 播语言匹配列表的第一个
      */
-    async function _triggerAutoPlay(mode) {
+    async function _triggerAutoPlay(mode, force) {
         try {
             // 起播宽限期：冻结原生列表推送，确保本次自动播放不被任何原生交互干扰
             if (window.PlayerCore && window.PlayerCore._blockPlaylistPush) window.PlayerCore._blockPlaylistPush(2500);
@@ -863,7 +912,20 @@
             }
             
             if (typeof window.isAutoPlayEnabled === 'function' && !window.isAutoPlayEnabled()) return;
-            if (typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0) return;
+            // force=true（如显式登录）时跳过守卫，允许覆盖当前已播放的电台；
+            // 但 safeAutoPlay 会避免把"正在播放的目标台"误切到暂停
+            if (!force && typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0) return;
+            // force 模式下，若目标台恰为当前正在播放的台，保持播放（避免被切到暂停）
+            function safeAutoPlay(idx) {
+                if (force && idx === window.currentStationIndex) {
+                    var _pi = document.getElementById('playIcon');
+                    if (_pi && _pi.classList.contains('playing')) {
+                        console.log('[AutoPlay] 目标台已在播放，跳过（force 避免误暂停）');
+                        return;
+                    }
+                }
+                playStation(idx);
+            }
             // 自动播放可能早于 stations 就绪（5.40.7+ 初始化时机整体推迟），
             // 先等待列表加载完成再播，避免边界检查直接 return 导致无声。
             if (typeof stations === 'undefined' || !stations || stations.length === 0) {
@@ -886,7 +948,7 @@
                             var sId = String(stations[i].id || stations[i].station_uuid || '');
                             if (sId && topId && sId === topId) {
                                 console.log('[AutoPlay] 老用户播放最常听(ID): ' + stations[i].name);
-                                playStation(i); found = true; return;
+                                safeAutoPlay(i); found = true; return;
                             }
                         }
                         // 名称匹配
@@ -895,7 +957,7 @@
                                 var sName = (stations[j].name || '').toLowerCase();
                                 if (topName && sName === topName) {
                                     console.log('[AutoPlay] 老用户播放最常听(名称): ' + stations[j].name);
-                                    playStation(j); found = true; return;
+                                    safeAutoPlay(j); found = true; return;
                                 }
                             }
                         }
@@ -1323,7 +1385,7 @@
                 } else {
                     // 老用户：本设备未对该账号做过首次同步 → 云端权威覆盖本地（'first'）；
                     // 已同步过 → 本地覆盖云端（'upload'，内部含空列表守卫）
-                    var _afterSync = function() { _autoFilterByLocale(true); };
+                    var _afterSync = function() { _autoFilterByLocale(true, true); };
                     if (isFirstSyncDoneForAccount(email)) {
                         window.syncFavorites('upload').then(function() {
                             startAutoSync();
@@ -1374,9 +1436,9 @@
         var email = (info && info.email) || '';
         var mode = isFirstSyncDoneForAccount(email) ? 'upload' : 'first';
         window.syncFavorites(mode).then(function() {
-            _autoFilterByLocale(true);
+            _autoFilterByLocale(true, true);
         }).catch(function() {
-            _autoFilterByLocale(true);
+            _autoFilterByLocale(true, true);
         });
     }
 
@@ -1598,10 +1660,24 @@
     });
 
     function _authDOMContentLoaded() {
+        // 读取「跳过登录」标记，语义与 index.html 内联脚本一致：
+        // 缺失 → 无效；旧值 '1' → 原地升级为时间戳（计 3 天 TTL）；时间戳 → 3 天内有效
+        function _readSkipFlag() {
+            try {
+                var v = localStorage.getItem(SKIP_KEY);
+                if (!v) return false;
+                if (v === '1') {
+                    try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch (e) {}
+                    return true;
+                }
+                var ts = Number(v);
+                return !isNaN(ts) && ts > 0 && (Date.now() - ts) < 3 * 24 * 3600 * 1000;
+            } catch (e) { return false; }
+        }
+
         // 立即检查：有 token 还是没 token
         var hasToken = window.isLoggedIn();
-        var hasSkipFlag = false;
-        try { hasSkipFlag = localStorage.getItem(SKIP_KEY) === '1'; } catch(e) {}
+        var hasSkipFlag = _readSkipFlag();
 
         if (!hasToken && !hasSkipFlag) {
             // 没 token 且没跳过 → 立即弹登录页
@@ -1649,6 +1725,9 @@
                         // 页面启动即已登录（老用户最常见路径）：静默补一次设备历史并入（幂等）
                         if (hasToken) {
                             mergeDeviceHistoryOnce();
+                            // 已登录用户开机：由前端驱动"最常听"自动播放，
+                            // 修复 5.40.x 登录用户自动播放丢失，并让播放栏/浮动页联动
+                            _triggerAutoPlay('returning', true);
                         }
                         // 跳过登录的用户，直接自动筛选
                         if (!hasToken) {
