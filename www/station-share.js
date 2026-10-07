@@ -557,16 +557,11 @@
         set(val) { _isAISearchMode = val; },
         configurable: true
     });
+    // P4：移除 setter —— 所有写操作已收口到 BRState.setDisplayList（原地调和，P2），
+    // 原生重推副作用已改由 subscribe('displaylist', pushDisplayListToNative) 承载（station-state.js P3）。
+    // 仅保留 getter 作为只读镜像：180 个读站点继续经 window._currentDisplayList 访问，不再可被直接写绕过。
     Object.defineProperty(window, '_currentDisplayList', {
         get() { return _currentDisplayList; },
-        set(val) {
-            _currentDisplayList = val;
-            // 列表变化即把当前界面列表重推给原生，保证换台跟随“正在看的列表”
-            // 副作用经显式接缝 BRState.pushDisplayListToNative()（不再隐式散落）
-            if (window.BRState && window.BRState.pushDisplayListToNative) {
-                window.BRState.pushDisplayListToNative();
-            }
-        },
         configurable: true
     });
 

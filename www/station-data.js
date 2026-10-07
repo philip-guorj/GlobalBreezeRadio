@@ -608,11 +608,11 @@
         configurable: true
     });
 
-    // 导出 favorites 数组（使用 getter 保持引用同步）
+    // 导出 favorites 数组（只读镜像，getter 保持引用同步）
     // 供 cache-system.js 中 showCachePicker 按正确索引取收藏电台
+    // P4：移除 setter —— 所有写操作已收口到 BRState.setFavorites（原地调和，P2），不再可被直接写绕过。
     Object.defineProperty(window, 'favorites', {
         get() { return favorites; },
-        set(val) { favorites = val; },
         configurable: true
     });
 

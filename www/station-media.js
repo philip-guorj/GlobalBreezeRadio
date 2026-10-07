@@ -313,7 +313,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     _defBR('_exoPlaybackTimer', function(){ return _exoPlaybackTimer; }, function(v){ _exoPlaybackTimer = v; });
     _defBR('_recommendCheckInterval', function(){ return _recommendCheckInterval; }, function(v){ _recommendCheckInterval = v; });
     _defBR('savedVolume', function(){ return savedVolume; }, function(v){ savedVolume = v; });
-    _defBR('_currentDisplayList', function(){ return _currentDisplayList; }, function(v){ _currentDisplayList = v; });
 
     /** 从收藏 + 收听历史提取兴趣标签 */
     function _collectInterestTags() {

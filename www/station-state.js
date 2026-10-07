@@ -2,6 +2,7 @@
 // 由 improve-codebase-architecture 评审候选 A 抽出；P1 升格为 mutation 权限点 + 变更通知中枢；
 // P2 把 setFavorites/setDisplayList 改为「原地调和」（保留数组引用、就地改内容），
 // 灭引用断裂类 bug（记忆 37265186 / 49952152 / 74676084）。
+// P3 把 setDisplayList 内的「重推原生」副作用改为订阅 displaylist 事件（去隐式副作用，写操作与副作用解耦）。
 //
 // 说明（逻辑收权，非物理收权）：
 //   真源数组仍由 station-media.js 的顶层 let（stations/favorites/_currentDisplayList）持有，
@@ -60,8 +61,7 @@
       var cur = window._currentDisplayList;
       if (!cur) cur = [];
       _reconcileInPlace(cur, v);
-      // 保留 P1 副作用：界面列表变化即重推原生（P3 将迁到 subscribe）
-      pushDisplayListToNative();
+      // 原生同步不再硬编码于此：经订阅 displaylist 事件的副作用完成（见文件尾 P3 注册）
       _emit('displaylist');
     },
 
@@ -82,4 +82,8 @@
     resolveStreamUrl: window.resolveStreamUrl,
     pushDisplayListToNative: pushDisplayListToNative,
   };
+
+  // P3：把「界面列表变化即重推原生」从 setDisplayList 内的硬编码副作用，
+  // 改为订阅 displaylist 事件的显式反应——彻底去隐式副作用，副作用与写操作解耦。
+  window.BRState.subscribe('displaylist', pushDisplayListToNative);
 })();
