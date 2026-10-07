@@ -911,9 +911,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
     }
 
     // 播放列表 = 当前浏览栏目(主列表类)的完整列表：每次浏览/数据刷新都无条件同步，
-    // 保证耳机/蓝牙 next/prev 在该栏目内切换。不再受 _playlistLockedByClick 粘性锁影响
-    // （该锁只在点击板块电台时由 _applyColumnFromEl 设置，但不再阻止此处——避免点过某板块后
-    // 切到其它栏目播放列表被永久卡在旧栏目）。
+    // 保证耳机/蓝牙 next/prev 在该栏目内切换，且切到其它栏目时播放列表也跟随更新（不卡在旧栏目）。
     BRState.setDisplayList(window._currentListViewStations);
 
     var html = validStations.map(function(station, index) {

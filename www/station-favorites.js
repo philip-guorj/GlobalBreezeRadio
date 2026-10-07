@@ -151,14 +151,12 @@
         if (typeof window.switchCategory === 'function') {
             window.switchCategory('favorites', btn || null);
         }
-        // 进入收藏页即把播放列表设为整份收藏——无条件执行，不受之前其它栏目留下的
-        // _playlistLockedByClick 粘性锁影响（否则会停在旧栏目列表，耳机换台不在收藏范围内）。
-        // 用户主动进入收藏页 = 明确选择该栏目，播放列表应锁定为收藏。
+        // 进入收藏页即把播放列表设为整份收藏——无条件执行，保证耳机换台也在收藏范围内
+        // （切栏目时播放列表跟随更新，不卡在旧栏目）。用户主动进入收藏页 = 明确选择该栏目。
         if (typeof window.buildFavoritesDisplayList === 'function') {
             var _fav = window.buildFavoritesDisplayList();
             if (_fav && _fav.length) {
                 BRState.setDisplayList(_fav);
-                window._playlistLockedByClick = true;
             }
         }
     }
@@ -497,7 +495,6 @@
                     var _dl = window.buildFavoritesDisplayList();
                     if (_dl && _dl.length) {
                         BRState.setDisplayList(_dl);
-                        window._playlistLockedByClick = true;
                     }
                 }
                 if (window.PlayerCore && window.PlayerCore.syncPlaylistToNative) {
@@ -547,7 +544,6 @@
             var dl = window.buildFavoritesDisplayList();
             if (dl && dl.length) {
                 BRState.setDisplayList(dl);
-                window._playlistLockedByClick = true;
             }
             return dl;
         }
@@ -604,7 +600,6 @@
                         var _dl = window.buildFavoritesDisplayList();
                         if (_dl && _dl.length) {
                             BRState.setDisplayList(_dl); // 访问器 setter 会自动推送到原生
-                            window._playlistLockedByClick = true;
                             return;
                         }
                     }

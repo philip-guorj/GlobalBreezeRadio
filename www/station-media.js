@@ -261,7 +261,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let playStationLock = false;  // 防止 playStation 并发执行
     let _lpSkipClick = 0;   // 长按切换收藏后跳过本次 click（playStation 入口 + capture 兜底）
     let _currentDisplayList = []; // 当前筛选后显示的电台列表（用于上下首切换）
-    window._playlistLockedByClick = false; // 用户主动点击某栏目(板块)电台后置 true → 锁定播放列表为该栏目；此后浏览/数据刷新不再覆盖
     var _sectionStationsMap = {}; // secKey/gkey → 该栏目完整电台数组，渲染时登记，供 _applyColumnFromEl 写入播放队列（耳机/蓝牙换台）
     // 收听历史：Session 模式 — 每次播放只记 1 条
     let _currentListenStation = null;  // { id, name } 当前收听会话

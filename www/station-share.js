@@ -917,7 +917,6 @@
             var _favDl = window.buildFavoritesDisplayList();
             if (_favDl && _favDl.length) {
                 BRState.setDisplayList(_favDl);
-                window._playlistLockedByClick = true;
             }
         }
 

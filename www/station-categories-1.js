@@ -108,7 +108,6 @@
                     var _sl = (_sectionStationsMap[_sk] || _peekStations[_sk] || null);
                     if (_sl && _sl.length) {
                         BRState.setDisplayList(_sl);
-                        window._playlistLockedByClick = true;
                     }
                 }
                 // 保存状态

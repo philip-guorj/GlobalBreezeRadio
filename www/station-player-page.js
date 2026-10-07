@@ -1043,7 +1043,6 @@ window.sppMiniToggleFav = function() {
             }
         }
         if (list && list.length) {
-            window._playlistLockedByClick = true; // 已主动选栏目 → 锁定，浏览/刷新不再覆盖
             BRState.setDisplayList(list); // 触发 setter → syncPlaylistToNative
             return list;
         }

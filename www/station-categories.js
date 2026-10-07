@@ -848,7 +848,6 @@ function _renderRecommendPage(container) {
         if (!list || !list.length) {
             list = (typeof window.buildFavoritesDisplayList === 'function') ? window.buildFavoritesDisplayList() : null;
             if (list && list.length) {
-                window._playlistLockedByClick = true;
                 BRState.setDisplayList(list);
             }
         }
