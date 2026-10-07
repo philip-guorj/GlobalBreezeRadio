@@ -599,12 +599,11 @@
     window._findInStationsByDisplayIdx = _findInStationsByDisplayIdx;
     window._currentDisplayList = _currentDisplayList;
 
-    // 导出 stations 数组（使用 getter 保持引用同步）
-    // 必须用 getter：stations 会被 reassign（如 = apiStations），
-    // 如果直接 window.stations = stations，reassign 后 window.stations 还是旧引用。
+    // 导出 stations 数组（只读镜像：getter 反映全局词法源 stations）。
+    // P4：移除 setter —— 所有写操作已收口到 BRState.setStations（其直接写全局词法 stations，
+    // 不经 window.stations=），故 window.stations 不再可被直接写绕过，与 favorites/_currentDisplayList 一致。
     Object.defineProperty(window, 'stations', {
         get() { return stations; },
-        set(val) { stations = val; },
         configurable: true
     });
 

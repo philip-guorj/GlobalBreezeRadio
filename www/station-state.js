@@ -48,7 +48,9 @@
     // ---- 写接口（唯一 sanctioned 入口 + 通知）----
     // stations 是主电台目录，整体替换语义正确，故保留整批赋值；
     // favorites / _currentDisplayList 采用原地调和（不换引用），灭引用断裂。
-    setStations: function (v) { window.stations = v; _emit('stations'); },
+    // P4：直接写全局词法源 stations（station-media.js 顶层 let，跨脚本共享），
+    // 不再经 window.stations= 直写；window.stations 已改为只读镜像（station-data.js getter-only）。
+    setStations: function (v) { stations = v; _emit('stations'); },
 
     setFavorites: function (v) {
       var cur = window.favorites;

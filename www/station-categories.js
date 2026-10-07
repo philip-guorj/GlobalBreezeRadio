@@ -313,6 +313,7 @@ function _renderRecommendPage(container) {
             + _speechRateBadge(station)
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
+            + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';
     }
 

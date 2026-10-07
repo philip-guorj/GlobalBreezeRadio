@@ -5165,6 +5165,7 @@
             border: none;
             outline: none;
             position: relative;
+            box-sizing: border-box;
             -webkit-appearance: none;
             appearance: none;
         }
@@ -5180,6 +5181,18 @@
             object-fit: cover;
             background: var(--gray-200);
             margin: 0 auto 2px;
+        }
+        /* ===== 分类页（仅 _renderRecommendPage 的 .recommend-grid）专属微调：缩小卡片 + 拉大间距 ===== */
+        .category-content .recommend-grid {
+            grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+            gap: 14px;
+        }
+        .category-content .recommend-grid .recommend-card {
+            padding: 8px 4px;
+        }
+        .category-content .recommend-grid .recommend-card-icon {
+            width: 36px;
+            height: 36px;
         }
         .recommend-card-name {
             font-size: 11px;
@@ -5450,8 +5463,7 @@
         .fav-group-body .station-card.playing::after,
         .category-card.playing::after,
         .station-card.playing::after,
-        .search-result-item.playing::after,
-        .recommend-card.playing:not(.peek-card)::after {
+        .search-result-item.playing::after {
             content: '';
             position: absolute;
             inset: 0;
@@ -5459,6 +5471,52 @@
             border-radius: inherit;
             pointer-events: none;
             box-sizing: border-box;
+        }
+        /* 分类页网格卡(.recommend-card 是 <button>)：其 ::after 伪元素会受按钮内部盒渲染影响、
+           右/下侧环易被裁剪或与相邻卡片相互遮挡，表现为"仅最右卡片环完整、其余缺右边框"。
+           改用语义化 border 绘制主题色环，四边完整、零重排；z-index 防御相邻卡片覆盖。
+           作用域限定 .category-content .recommend-grid，不波及首页/收藏/歌单/猜你喜欢跑马灯。 */
+        /* 分类页推荐网格卡(.recommend-card 是 <button>)：
+           播放环改用语义化元素 .card-ring（卡片内 <span>，非 button 本体），
+           彻底绕开 Android WebView 对相邻 <button> 的「共享边/批处理」优化——
+           该优化会让右边邻居盖住播放卡右边框（表现即"仅最右卡片环完整、其余缺右边框"）。
+           will-change:transform 强制播放卡独立合成层，从根本上杜绝相邻按钮批处理导致的遮挡。
+           作用域限定 .category-content .recommend-grid，不波及首页/收藏/歌单/猜你喜欢跑马灯。 */
+        .category-content .recommend-grid .recommend-card.playing:not(.peek-card) {
+            will-change: transform;
+            z-index: 2;
+        }
+        /* 分类页电台网格（.category-grid 里 _buildStationCard 生成的 .station-card 同为 <button>）：
+           与上面 .recommend-card 完全同根因，同样用 .card-ring 元素 + 独立合成层解决。
+           作用域限定 .category-content（分类页国家/流派手风琴的电台网格）。 */
+        .category-content .category-grid .station-card.playing {
+            will-change: transform;
+            z-index: 2;
+        }
+        /* 关闭上述卡片在 WebView 上被裁/被盖的旧 ::after 环，环改由 .card-ring 元素绘制。
+           收藏页 #favGrid / .fav-group-body 的 .station-card 由同一构建器提供 .card-ring，一并关闭避免双环。 */
+        .category-content .category-grid .station-card.playing::after,
+        #favGrid .station-card.playing::after,
+        .fav-group-body .station-card.playing::after {
+            content: none;
+        }
+        /* 播放环本体：卡片内 <span class="card-ring">，绝对定位于卡片内缘、跟随圆角，
+           不受 <button> 自身边框/共享边优化影响；pointer-events:none 不影响点击。 */
+        .card-ring {
+            position: absolute;
+            inset: 0;
+            border: 2px solid var(--primary);
+            border-radius: 8px;
+            pointer-events: none;
+            display: none;
+            z-index: 3;
+            box-sizing: border-box;
+        }
+        /* 卡片自带 .card-ring 已停用（display:none）：主题色环统一由 body 级覆盖层
+           #br-playing-ring 绘制。两者同时显示会在滚动漂移期间叠成两个环。 */
+        .station-card.playing .card-ring,
+        .recommend-card.playing:not(.peek-card) .card-ring {
+            display: none;
         }
         .peek-card.playing .recommend-card-name {
             color: var(--primary);

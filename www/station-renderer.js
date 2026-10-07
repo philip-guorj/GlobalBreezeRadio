@@ -476,8 +476,136 @@ function setCardPlayState(station, state) {
         if (card.classList.contains('connecting') !== connecting) card.classList.toggle('connecting', connecting);
         if (card.classList.contains('paused') !== paused) card.classList.toggle('paused', paused);
     }
+    _syncPlayingRingOverlay();
 }
 window.setCardPlayState = setCardPlayState;
+
+// 播放环覆盖层：脱离 <button> 独立挂在 body 上，按播放卡 getBoundingClientRect 定位。
+// 彻底规避 Android WebView 对相邻 <button> 的「共享边/批处理」优化——
+// 该优化会让右侧邻居盖住播放卡右边框（表现即"仅最右卡片环完整、其余缺右边框"），
+// 且 z-index / will-change 在老 WebView 上无法打破批处理。覆盖层不在任何 button 内、
+// 不被卡片 overflow 裁剪、z-index 最高，邻居永远盖不到，与 WebView 版本无关。
+function _ensurePlayingRingOverlay() {
+    var el = document.getElementById('br-playing-ring');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'br-playing-ring';
+    el.setAttribute('aria-hidden', 'true');
+    // z-index 取 90：高于播放卡(z-index:2)，但低于所有浮层——
+    // 吸顶头部 100 / 底部播放栏 9500 / 浮动播放页(SPP) 9800 / 各类弹层 9999~30000。
+    // 这样环只叠在卡片上，被 SPP、播放栏、头部、弹层覆盖时自然被遮住，
+    // 不会像之前 2147483646 那样凌驾于浮层之上、把环画到浮动播放页上。
+    el.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;'
+        + 'border:2px solid var(--primary);border-radius:8px;box-sizing:border-box;'
+        + 'pointer-events:none;display:none;z-index:90;';
+    (document.body || document.documentElement).appendChild(el);
+    return el;
+}
+
+var _brRingTarget = null;   // 上次命中的播放卡，供逐帧循环复用，避免每帧全量查询
+
+function _findPlayingCard() {
+    // 只在「当前活动页容器」内查找，杜绝环跨页覆盖：
+    // 所有 .page-container 常驻 DOM（非 active 为 display:none），而分类/推荐/收藏等页
+    // 是替换 pageHome.innerHTML 重渲染；若不按活动页收敛，旧页残留坐标会把环叠到新页上。
+    var root = document.querySelector('.page-container.active') || document;
+    var cards = root.querySelectorAll(
+        '.station-card.playing, .recommend-card.playing:not(.peek-card),'
+        + ' .search-result-item.playing, .category-card.playing'
+    );
+    for (var i = 0; i < cards.length; i++) {
+        var c = cards[i];
+        var r = c.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;   // display:none（非活动页）或未布局
+        var cs0 = window.getComputedStyle(c);
+        if (cs0.display === 'none' || cs0.visibility === 'hidden') continue;
+        return c;
+    }
+    return null;
+}
+
+function _positionPlayingRingOverlay() {
+    var el = document.getElementById('br-playing-ring');
+    if (!el) return;
+    // 复用上次命中的卡片：仍在文档内且仍带 .playing 则直接用，否则重新查找
+    if (_brRingTarget) {
+        if (!document.body.contains(_brRingTarget) || !_brRingTarget.classList.contains('playing')) {
+            _brRingTarget = null;
+        }
+    }
+    if (!_brRingTarget) _brRingTarget = _findPlayingCard();
+    var target = _brRingTarget;
+    if (!target) { el.style.display = 'none'; return; }
+    var rect = target.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) { el.style.display = 'none'; return; }
+    var cs = window.getComputedStyle(target);
+    // 文档坐标（视口坐标 + 滚动偏移）：覆盖层用 position:absolute 随页面内容原生滚动，
+    // 不再依赖 scroll 事件重定位——WebView 的 scroll 事件是异步/合并派发的，
+    // 快速滑动时 fixed 覆盖层跟不上卡片而漂移（表现为"环位置滑动"，且漂移期间
+    // 会与卡片自带环叠成两个）。绝对定位后由浏览器同帧滚动，零延迟、无漂移。
+    var sx = window.pageXOffset || document.documentElement.scrollLeft || 0;
+    var sy = window.pageYOffset || document.documentElement.scrollTop || 0;
+    el.style.left = (rect.left + sx) + 'px';
+    el.style.top = (rect.top + sy) + 'px';
+    el.style.width = rect.width + 'px';
+    el.style.height = rect.height + 'px';
+    el.style.borderRadius = cs.borderTopLeftRadius || '8px';
+    el.style.display = 'block';
+}
+
+// 触发点：主写入点 + 滚动(capture 捕获任意内部滚动)/缩放/popstate + MutationObserver。
+// 关键一：切页时 .playing 由卡片构建函数在拼 HTML 时直接写入、并不走 setCardPlayState，
+// 单靠事件会留下旧页坐标（表现即"上一页的环叠到新页"），故监听 innerHTML 替换/class 变化。
+// 关键二：页面「回弹」（overscroll/橡皮筋）期间 scrollY 被钳制在边界、不产生 scroll 事件；
+// 若回弹是容器 transform 动画，连 style 变更都未必派发 -> 纯事件驱动必然跟不上。
+// 因此再挂一条常驻 rAF 循环逐帧跟随，回弹/transform 动画/内部滚动全部覆盖。
+var _brRingSyncBound = false;
+var _brRingRafPending = false;
+var _brRingRafLoopOn = false;
+function _scheduleRingSync() {
+    if (_brRingRafPending) return;              // 同一帧内的多次变更合并为一次定位
+    _brRingRafPending = true;
+    requestAnimationFrame(function () {
+        _brRingRafPending = false;
+        _positionPlayingRingOverlay();
+    });
+}
+// 常驻逐帧跟随：环可见时每帧测量（保证回弹期间零错位）；
+// 不可见时降频到约每 30 帧一次，仅用于重新发现新出现的播放卡，空闲开销可忽略。
+function _startRingRafLoop() {
+    if (_brRingRafLoopOn) return;
+    _brRingRafLoopOn = true;
+    var n = 0;
+    function tick() {
+        if (!_brRingRafLoopOn) return;
+        var el = document.getElementById('br-playing-ring');
+        var visible = el && el.style.display === 'block';
+        if (visible || (n % 30 === 0)) _positionPlayingRingOverlay();
+        n++;
+        requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+}
+function _syncPlayingRingOverlay() {
+    _ensurePlayingRingOverlay();
+    _positionPlayingRingOverlay();
+    requestAnimationFrame(_positionPlayingRingOverlay);
+    _startRingRafLoop();
+    if (_brRingSyncBound) return;
+    _brRingSyncBound = true;
+    document.addEventListener('scroll', _positionPlayingRingOverlay, true);
+    window.addEventListener('resize', _positionPlayingRingOverlay);
+    window.addEventListener('popstate', _scheduleRingSync);
+    if (window.MutationObserver && document.body) {
+        var mo = new MutationObserver(_scheduleRingSync);
+        mo.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class']
+        });
+    }
+}
 
 function updateStationHighlight() {
     const playIcon = document.getElementById('playIcon');
