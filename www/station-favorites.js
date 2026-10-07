@@ -157,7 +157,7 @@
         if (typeof window.buildFavoritesDisplayList === 'function') {
             var _fav = window.buildFavoritesDisplayList();
             if (_fav && _fav.length) {
-                window._currentDisplayList = _fav;
+                BRState.setDisplayList(_fav);
                 window._playlistLockedByClick = true;
             }
         }
@@ -177,7 +177,7 @@
         for (var i = 0; i < favorites.length; i++) {
             var fav = favorites[i];
             if (!fav) continue;
-            var url = fav.url_resolved || fav.url || '';
+            var url = resolveStreamUrl(fav) || '';
             if (!url && stationsRef && stationsRef.length) {
                 var st = null;
                 for (var j = 0; j < stationsRef.length; j++) {
@@ -186,7 +186,7 @@
                     if (_uuidMatch(fav, s)) { st = s; break; }
                 }
                 if (st) {
-                    var resolved = st.url_resolved || st.url || '';
+                    var resolved = resolveStreamUrl(st) || '';
                     if (resolved) {
                         // 不污染 favorites 原对象：返回一份带补全 url 的副本
                         fav = Object.assign({}, fav);
@@ -205,7 +205,7 @@
             var _less = 0;
             for (var _k = 0; _k < result.length; _k++) {
                 var _f = result[_k];
-                if (!(_f.url_resolved || _f.url)) _less++;
+                if (!(resolveStreamUrl(_f))) _less++;
             }
             console.log('[pl-debug] buildFavoritesDisplayList: total=' + favorites.length
                 + ' includedAsShells=' + result.length + ' url-lessInList=' + _less);
@@ -293,7 +293,7 @@
             if (saved) {
                 // 不再丢弃无 url 的收藏：云同步收藏常以 id 形态存储、无 url，
                 // 由 resolveCloudFavoriteUrls 按 uuid 向 radio-browser 解析播放地址后补全。
-                favorites = JSON.parse(saved);
+                BRState.setFavorites(JSON.parse(saved));
                 // 旧收藏缺少字段时，从 stations 数组查找补全
                 enrichFavorites();
                 // 云同步收藏缺 url 时，异步按 uuid 解析播放地址（补齐后才能进队列/可播放）
@@ -431,7 +431,7 @@
         var pending = [];
         favorites.forEach(function(fav) {
             if (!fav) return;
-            if (fav.url_resolved || fav.url) return; // 已有 url 直接跳过
+            if (resolveStreamUrl(fav)) return; // 已有 url 直接跳过
             // 优先用 station_uuid/stationuuid（radio-browser UUID）；fav.id 可能是本地整数主键，
             // 不能拿它去 byuuid 查（必然失败）。仅当看起来像 UUID 才入队。
             var uuid = fav.station_uuid || fav.stationuuid || fav.id || '';
@@ -496,7 +496,7 @@
                 if (typeof window.buildFavoritesDisplayList === 'function') {
                     var _dl = window.buildFavoritesDisplayList();
                     if (_dl && _dl.length) {
-                        window._currentDisplayList = _dl;
+                        BRState.setDisplayList(_dl);
                         window._playlistLockedByClick = true;
                     }
                 }
@@ -522,7 +522,7 @@
             ? window._resolveStationFromServer(uuid)
             : Promise.resolve(null);
         return _srv.then(function(data) {
-            if (data && (data.url_resolved || data.url)) {
+            if (data && (resolveStreamUrl(data))) {
                 if (!fav.url_resolved && !fav.url) {
                     fav.url = data.url || data.url_resolved;
                     fav.url_resolved = data.url_resolved || data.url;
@@ -546,7 +546,7 @@
         if (typeof window.buildFavoritesDisplayList === 'function') {
             var dl = window.buildFavoritesDisplayList();
             if (dl && dl.length) {
-                window._currentDisplayList = dl;
+                BRState.setDisplayList(dl);
                 window._playlistLockedByClick = true;
             }
             return dl;
@@ -565,8 +565,8 @@
         // 先把换台队列按「卡片所在分组」设好（解析后该台也会进入），确保耳机/蓝牙换台覆盖该分组
         _applyQueueFromEl(el);
         _resolveOneFav(fav, uuid).then(function(ok) {
-            if (ok && (fav.url_resolved || fav.url)) {
-                var u = fav.url_resolved || fav.url;
+            if (ok && (resolveStreamUrl(fav))) {
+                var u = resolveStreamUrl(fav);
                 // 解析成功后重新生成队列（此时该条已带上播放地址）
                 _applyQueueFromEl(el);
                 if (typeof window.playStationByUrl === 'function') {
@@ -603,7 +603,7 @@
                     if (typeof window.buildFavoritesDisplayList === 'function') {
                         var _dl = window.buildFavoritesDisplayList();
                         if (_dl && _dl.length) {
-                            window._currentDisplayList = _dl; // 访问器 setter 会自动推送到原生
+                            BRState.setDisplayList(_dl); // 访问器 setter 会自动推送到原生
                             window._playlistLockedByClick = true;
                             return;
                         }

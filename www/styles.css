@@ -2718,31 +2718,18 @@
         .paged-load-more:active { background: var(--gray-200); transform: scale(0.98); }
         .category-grid-paged { margin-bottom: 0; }
         .category-card-dot {
-            display: inline-block;
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            margin-left: 6px;
+            font-size: 12px;
+            line-height: 1;
+            margin-left: 4px;
             vertical-align: middle;
             flex-shrink: 0;
         }
-        .category-card-dot.dot-green { background: #2e7d32; }
-        .category-card-dot.dot-yellow { background: #f57f17; }
-        .category-card-dot.dot-red { background: #c62828; }
-        .category-card-dot.dot-gray { background: #9e9e9e; }
-        /* 收藏态：圆点必须整体替换为星标。
-           category-card 的圆点是"背景色块"（非文字 ●），font-size:0 无法隐藏背景，
-           若不把宽高/背景一并去掉，会出现"圆点残留 + 灰色星"并存的问题。 */
-        .category-card.favorited .category-card-dot {
-            width: auto;
-            height: auto;
-            border-radius: 0;
-            background: transparent !important;
-        }
-        .category-card.favorited .category-card-dot.dot-green { color: #2e7d32; }
-        .category-card.favorited .category-card-dot.dot-yellow { color: #f57f17; }
-        .category-card.favorited .category-card-dot.dot-red { color: #c62828; }
-        .category-card.favorited .category-card-dot.dot-gray { color: #9e9e9e; }
+        .category-card-dot.delay-good { color: #22c55e; }
+        .category-card-dot.delay-warn { color: #f59e0b; }
+        .category-card-dot.delay-bad { color: #ef4444; }
+        .category-card-dot.delay-unknown { color: var(--gray-500); }
+        /* 收藏态圆点：文字 ● 由通用规则 font-size:0 隐藏、::before 显示 ★，
+           与 .recommend-card.favorited 行为一致，故此处无需旧版背景色块处理。 */
         /* 语速徽标（慢/中/快） */
         .speech-rate-badge {
             display: inline-block;
@@ -2882,14 +2869,14 @@
             .explore-picker-item-active .explore-picker-name { color: var(--primary-light); font-weight: 600; }
             .explore-picker-name { color: #d4d4d4; }
             .explore-picker-empty { color: #888; }
-            .category-card-dot.dot-green { background: #4caf50; }
-            .category-card-dot.dot-yellow { background: #ffb300; }
-            .category-card-dot.dot-red { background: #ef5350; }
-            .category-card-dot.dot-gray { background: #757575; }
-            .category-card.favorited .category-card-dot.dot-green { color: #4caf50; }
-            .category-card.favorited .category-card-dot.dot-yellow { color: #ffb300; }
-            .category-card.favorited .category-card-dot.dot-red { color: #ef5350; }
-            .category-card.favorited .category-card-dot.dot-gray { color: #757575; }
+            .category-card-dot.delay-good { color: #4caf50; }
+            .category-card-dot.delay-warn { color: #ffb300; }
+            .category-card-dot.delay-bad { color: #ef5350; }
+            .category-card-dot.delay-unknown { color: #757575; }
+            .category-card.favorited .category-card-dot.delay-good { color: #4caf50; }
+            .category-card.favorited .category-card-dot.delay-warn { color: #ffb300; }
+            .category-card.favorited .category-card-dot.delay-bad { color: #ef5350; }
+            .category-card.favorited .category-card-dot.delay-unknown { color: #757575; }
             .speech-rate-badge.slow { background: rgba(76,175,80,0.18); color: #81c784; }
             .speech-rate-badge.medium { background: rgba(255,179,0,0.18); color: #ffd54f; }
             .speech-rate-badge.fast { background: rgba(239,83,80,0.18); color: #ef9a9a; }
@@ -4650,7 +4637,7 @@
         .category-card {
             flex-shrink: 0;
             width: 100px;
-            padding: 12px 8px;
+            padding: 10px 6px;
             background: var(--gray-100);
             border-radius: 8px;
             cursor: pointer;
@@ -4663,17 +4650,21 @@
             transform: scale(0.95);
             background: var(--gray-200);
         }
+        /* 网格布局下与推荐卡保持一致的拉伸行为（横排行 category-row-scroll 仍用固定 100px） */
+        .category-grid .category-card {
+            width: 100%;
+        }
         .category-card-icon {
             display: block;
-            width: 48px;
-            height: 48px;
+            width: 40px;
+            height: 40px;
             border-radius: 10px;
             object-fit: cover;
             background: var(--gray-200);
             margin: 0 auto 2px;
         }
         .category-card-name {
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -4689,12 +4680,12 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
-            font-size: 10px;
+            gap: 3px;
+            font-size: 9px;
             color: var(--gray-600);
         }
         .category-card-flag {
-            font-size: 12px;
+            font-size: 11px;
         }
         .category-card-delay {
             font-size: 10px;
@@ -5438,6 +5429,12 @@
         /* 其它页面（分类/探索网格、搜索结果）的播放中卡片复用与推荐卡一致的主题色内环，
            让"正在播放"在所有页面都以主题色清晰标识（此前这些卡仅有圆点闪烁、无主题色环）。
            .playing 类由 setCardPlayState 统一维护，此处纯 CSS 即生效，无需改动 JS。 */
+        /* 注意优先级：收藏页「全部电台」卡片在 #favGrid 容器内，基础规则
+           #favGrid .station-card 带 id 选择器、特异度高于 .station-card.playing，
+           会把它设的 box-shadow 压下；这里显式用同容器（甚至更高）特异度声明，
+           确保「全部电台」与自定义分组卡片播放时都能显示主题色内环。 */
+        #favGrid .station-card.playing,
+        .fav-group-body .station-card.playing,
         .category-card.playing,
         .station-card.playing,
         .search-result-item.playing {
@@ -5485,10 +5482,10 @@
             50% { opacity: 1; }
         }
         /* 非跑马灯卡片（网格/分类/搜索）的等待态：inset 小阴影呼吸，无模糊、代价极低 */
-        .category-card.connecting,
-        .recommend-card.connecting:not(.peek-card),
-        .station-card.connecting,
-        .search-result-item.connecting {
+        .category-card.connecting:not(.playing),
+        .recommend-card.connecting:not(.peek-card):not(.playing),
+        .station-card.connecting:not(.playing),
+        .search-result-item.connecting:not(.playing) {
             border-color: rgba(var(--primary-rgb), .5) !important;
             animation: card-connecting 1.2s ease-in-out infinite;
         }
@@ -5498,10 +5495,10 @@
         }
         .peek-card.paused { border-color: rgba(var(--primary-rgb), .3); }
         .peek-card.paused .recommend-card-name { color: var(--pk-text2); }
-        .category-card.paused,
-        .recommend-card.paused:not(.peek-card),
-        .station-card.paused,
-        .search-result-item.paused {
+        .category-card.paused:not(.playing),
+        .recommend-card.paused:not(.peek-card):not(.playing),
+        .station-card.paused:not(.playing),
+        .search-result-item.paused:not(.playing) {
             box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), .38);
         }
         .peek-bar {

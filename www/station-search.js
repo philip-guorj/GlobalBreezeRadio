@@ -75,9 +75,9 @@ let _searchDebounce = null;
 
             if (results && results.length > 0) {
                 // 去重追加
-                const existingUrls = new Set(stations.map(s => s.url_resolved || s.url));
+                const existingUrls = new Set(stations.map(s => resolveStreamUrl(s)));
                 results.forEach(s => {
-                    const key = s.url_resolved || s.url;
+                    const key = resolveStreamUrl(s);
                     if (!existingUrls.has(key)) {
                         stations.push(s);
                         existingUrls.add(key);
@@ -164,7 +164,7 @@ let _searchDebounce = null;
                 // 本地无匹配，降级到 ILIKE
                 console.warn('本地 AI 搜索结果在本地无匹配，降级到模糊搜索');
                 _isAISearchMode = false;
-                stations = [];
+                BRState.setStations([]);
                 searchOffset = 0;
                 await bottomSearchStationsAPI(query);
                 return;
@@ -195,7 +195,7 @@ let _searchDebounce = null;
             } else {
                 console.warn('AI 搜索无结果，降级到普通搜索');
                 _isAISearchMode = false;
-                stations = [];
+                BRState.setStations([]);
                 searchOffset = 0;
                 await bottomSearchStationsAPI(query);
                 return;
@@ -204,7 +204,7 @@ let _searchDebounce = null;
             console.warn('AI 搜索失败，降级到普通搜索', e.message);
             // 降级到 ILIKE
             _isAISearchMode = false;
-            stations = [];
+            BRState.setStations([]);
             searchOffset = 0;
             await bottomSearchStationsAPI(query);
         }
@@ -217,7 +217,7 @@ let _searchDebounce = null;
         const q = input.value.trim();
         if (!q) return;
         // 新搜索：清空 stations 和 offset，只保留搜索结果
-        stations = [];
+        BRState.setStations([]);
         searchOffset = 0;
         currentSearchQuery = q;
         _isAISearchMode = false;
@@ -367,7 +367,7 @@ let _searchDebounce = null;
         var seen = new Set();
         function _addToSeen(arr) {
             (arr || []).forEach(function(s) {
-                var key = s.url_resolved || s.url || '';
+                var key = resolveStreamUrl(s) || '';
                 if (!seen.has(key)) { seen.add(key); }
             });
         }
@@ -418,11 +418,11 @@ let _searchDebounce = null;
         var out = [];
         var s = seen || new Set();
         (newItems || []).forEach(function(item) {
-            var key = item.url_resolved || item.url || '';
+            var key = resolveStreamUrl(item) || '';
             if (!s.has(key)) { out.push(item); s.add(key); }
         });
         (existing || []).forEach(function(item) {
-            var key = item.url_resolved || item.url || '';
+            var key = resolveStreamUrl(item) || '';
             if (!s.has(key)) { out.push(item); s.add(key); }
         });
         return out;

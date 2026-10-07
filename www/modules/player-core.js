@@ -175,7 +175,7 @@
     function autoReportDelay() {
         if (!BR._currentPlayingStation) return;
         var station = BR._currentPlayingStation;
-        var stationUrl = station.url_resolved || station.url;
+        var stationUrl = resolveStreamUrl(station);
         if (!stationUrl) return;
         var oldDelayMs = station.delay_ms || 0;
         var oldLastcheckok = station.lastcheckok;
@@ -293,7 +293,7 @@
         BR._currentListenStation = {
             id: sid,
             name: station.name || '',
-            url: station.url_resolved || station.url || '',
+            url: resolveStreamUrl(station) || '',
             favicon: station.favicon || '',
             countrycode: station.countrycode || ''
         };
@@ -714,7 +714,7 @@
                         console.log('[playStation] audio 处于错误状态，重新加载 src');
                         // 恢复重播：清空上一轮出口容灾集合，允许重新从主出口尝试
                         if (window.__brResetFailover) window.__brResetFailover();
-                        const url = window.getAudioUrl ? window.getAudioUrl(station) : (station.url_resolved || station.url || '');
+                        const url = window.getAudioUrl ? window.getAudioUrl(station) : (resolveStreamUrl(station) || '');
                         if (url) {
                             audio.src = url;
                             audio.load();
@@ -773,9 +773,7 @@
 
         window.stopVisualization();
         
-        const isFavorited = window.favorites.some(f => 
-            f.url === station.url || f.url_resolved === station.url_resolved
-        );
+        const isFavorited = isFavorite(station);
         
         // 已收藏电台播放时，移到收藏列表第一位
         // 注意：playFavorite() 已先处理了排序，此处检测避免重复 window.saveFavorites()
@@ -834,7 +832,7 @@
                 if (window.RadioPlayer.setCodec) {
                     var _stype = String(station.stream_type || '').toLowerCase();
                     var _isHlsStation = _stype === 'hls'
-                        || /\.m3u8(\?|$)/i.test(String(station.url_resolved || station.url || ''));
+                        || /\.m3u8(\?|$)/i.test(String(resolveStreamUrl(station) || ''));
                     window.RadioPlayer.setCodec(_isHlsStation ? 'HLS' : (station.codec || station.stream_type || ''));
                 }
                 // 传递电台图标（URL 快速通 + base64 精确通，base64 带生成锁防竞态）
@@ -920,7 +918,7 @@
                 trackPlay(station);  // 行为埋点 P0：ExoPlayer 开始播放新台
                 // 启动 ICY+EPG 轮询
                 if (typeof window.NowPlaying !== 'undefined' && window.NowPlaying.start) {
-                    var _streamUrl = station.url_resolved || station.url || '';
+                    var _streamUrl = resolveStreamUrl(station) || '';
                     var _uuid = station.station_uuid || station.stationuuid || station.id || '';
                     window.NowPlaying.start(_streamUrl, station.name, _uuid, station);
                 }
@@ -964,7 +962,7 @@
             window.startMarquee(station.name);
             // 启动 ICY+EPG 轮询
             if (typeof window.NowPlaying !== 'undefined' && window.NowPlaying.start) {
-                var _streamUrl = station.url_resolved || station.url || '';
+                var _streamUrl = resolveStreamUrl(station) || '';
                 var _uuid = station.station_uuid || station.stationuuid || station.id || '';
                 window.NowPlaying.start(_streamUrl, station.name, _uuid, station);
             }
@@ -1073,7 +1071,7 @@
             var st = dl[displayIdx];
             if (!st) return false;
             var u = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
-            if (!u) u = st.url_resolved || st.url || '';
+            if (!u) u = resolveStreamUrl(st) || '';
             // 【必须剥净全部路由前缀】getAudioUrl() 产出的是 exoplayer://[direct://|tencent://]<真实URL>，
             // 若只剥 exoplayer://，剩下的 tencent://https://... 会因匹配不上 stations 而落到
             // playDirectUrl 被原样存成 station.url；下次 getAudioUrl 再拼一层前缀 →
@@ -1107,7 +1105,7 @@
     function _resolveStationUrlById(uuid) {
         return _resolveStationFromServer(uuid).then(function(data) {
             if (data) {
-                var u = data.url_resolved || data.url;
+                var u = resolveStreamUrl(data);
                 return u ? String(u).replace(/^exoplayer:\/\/(?:direct:\/\/|tencent:\/\/)?/, '') : null;
             }
             return null;
@@ -1242,46 +1240,56 @@
     // 变成「孤儿」，引用比对恒为 false，pushPlaylistToNative 里的补解析整段被静默跳过
     // （pending count=0，无任何报错），表现为「未播放过的收藏耳机/蓝牙一直切不到」。
     function _isActualFavorite(obj) {
-        if (!obj || !Array.isArray(window.favorites)) return false;
-        var _ou = obj.station_uuid || obj.stationuuid;
-        for (var i = 0; i < window.favorites.length; i++) {
-            var f = window.favorites[i];
-            if (!f) continue;
-            if (f === obj) return true;
-            if (obj.url && f.url && f.url === obj.url) return true;
-            if (obj.url_resolved && f.url_resolved && f.url_resolved === obj.url_resolved) return true;
-            var _fu = f.station_uuid || f.stationuuid;
-            if (_ou && _fu && String(_ou) === String(_fu)) return true;
-            if (obj.name && f.name && obj.name === f.name) return true;
-        }
-        return false;
+        // 委托给统一实现 station-util.js 的 window.isFavorite（含引用/url/uuid/name 兜底）
+        return window.isFavorite ? window.isFavorite(obj) : false;
     }
 
-    // 按 station_uuid 向服务器数据库解析播放地址（公开端点 /api/v1/stations/{uuid}；8s 超时），
-    // 成功返回完整电台对象（含 url/url_resolved），失败返回 null。不依赖 radio-browser。
+    // 按 station_uuid 解析播放地址，支持「家服关机也能播云收藏」：
+    // 优先走 CF 边缘 KV（/resolve/{uuid}，家服宕机仍可用）；命中即返回；
+    // 未命中/失败回退家服 API（现状逻辑）。两路都失败返回 null。不依赖 radio-browser。
     function _resolveStationFromServer(uuid) {
         return new Promise(function(resolve) {
             var done = function(v) { try { clearTimeout(timer); } catch (e) {} resolve(v); };
             var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
             var timer = setTimeout(function() { if (controller) try { controller.abort(); } catch (e) {} done(null); }, 8000);
-            try {
-                var base = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
-                var url = base + '/stations/' + encodeURIComponent(uuid);
-                if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve GET ' + url);
-                fetch(url, controller ? { signal: controller.signal } : {})
-                    .then(function(resp) {
-                        if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve resp status=' + (resp && resp.status) + ' ok=' + (resp && resp.ok) + ' uuid=' + uuid);
-                        if (!resp || !resp.ok) return null;
-                        return resp.json();
-                    })
-                    .then(function(data) {
-                        var has = !!(data && (data.url_resolved || data.url));
-                        if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve ' + uuid + ' => ' + (has ? 'OK url=' + (data.url_resolved || data.url) : 'NULL/NO-URL'));
-                        done(has ? data : null);
-                    })
-                    .catch(function(err) { if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve FETCH-ERR uuid=' + uuid + ' msg=' + (err && err.message)); done(null); });
-            } catch (e) { if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve TRY-ERR uuid=' + uuid + ' ' + e); done(null); }
+            var edgeBase = (window.RadioConfig && window.RadioConfig.cfResolveBase)
+                || 'https://globalbreezeradio.com/resolve/';
+            var edgeUrl = edgeBase + encodeURIComponent(uuid);
+            if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve(edge) GET ' + edgeUrl);
+            fetch(edgeUrl, controller ? { signal: controller.signal } : {})
+                .then(function(r) {
+                    if (!r || !r.ok) { _resolveFromHomeServer(uuid, controller, done); return; }
+                    r.json().then(function(data) {
+                        if (data && (resolveStreamUrl(data))) {
+                            if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve ' + uuid + ' => EDGE OK');
+                            done(data);
+                        } else {
+                            _resolveFromHomeServer(uuid, controller, done);
+                        }
+                    }).catch(function() { _resolveFromHomeServer(uuid, controller, done); });
+                })
+                .catch(function() { _resolveFromHomeServer(uuid, controller, done); });
         });
+    }
+
+    // 家服 API 解析（现状逻辑，作为边缘 KV 的回退）
+    function _resolveFromHomeServer(uuid, controller, done) {
+        try {
+            var base = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+            var url = base + '/stations/' + encodeURIComponent(uuid);
+            if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve(home) GET ' + url);
+            fetch(url, controller ? { signal: controller.signal } : {})
+                .then(function(resp) {
+                    if (!resp || !resp.ok) return null;
+                    return resp.json();
+                })
+                .then(function(data) {
+                    var has = !!(data && (resolveStreamUrl(data)));
+                    if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve ' + uuid + ' => ' + (has ? 'OK url=' + (resolveStreamUrl(data)) : 'NULL/NO-URL'));
+                    done(has ? data : null);
+                })
+                .catch(function(err) { if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve(home) FETCH-ERR uuid=' + uuid + ' msg=' + (err && err.message)); done(null); });
+        } catch (e) { if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve(home) TRY-ERR uuid=' + uuid + ' ' + e); done(null); }
     }
     window._resolveStationFromServer = _resolveStationFromServer;
 
@@ -1316,7 +1324,7 @@
             var _si = _realIndexOfStation(dl[i]);
             var st = (_si >= 0) ? window.stations[_si] : dl[i];
             var raw = (st && typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
-            if (!raw) raw = (st && (st.url_resolved || st.url)) || '';
+            if (!raw) raw = (st && (resolveStreamUrl(st))) || '';
             raw = _normalizeRoutePrefix(raw);
             var _sid = st ? (st.station_uuid || st.stationuuid || st.id || '') : '';
             var _isHls = /\.m3u8(\?|$)/i.test(raw) || (st && String(st.stream_type || '').toLowerCase() === 'hls');
@@ -1381,7 +1389,7 @@
                 var _si = _realIndexOfStation(dl[i]);
                 var st = (_si >= 0) ? window.stations[_si] : dl[i];
                 var raw = (st && typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
-                if (!raw) raw = (st && (st.url_resolved || st.url)) || '';
+                if (!raw) raw = (st && (resolveStreamUrl(st))) || '';
                 raw = _normalizeRoutePrefix(raw);
                 // 只要有可用的解析键（uuid / 整数 id）就纳入补解析，不再强制「必须是收藏」：
                 // 收藏页条目可能因云同步替换对象而与 favorites[] 引用失配（见 _isActualFavorite 注释），

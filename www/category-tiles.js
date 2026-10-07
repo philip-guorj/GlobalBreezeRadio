@@ -310,15 +310,15 @@
 
     // ============ 电台卡片 ============
     function buildTileCard(st) {
-        var name = _escape(st.name || '??');
-        var country = st.countrycode || '';
+        var name = _escape(st.name || st.station_name || '电台');
         var delayMs = st.delay_ms || 0;
-        var thresholds = (window.delayStats && window.delayStats.p33) ? window.delayStats : { p33: 300, p66: 800 };
-        var delayCls = delayMs > 0 ? (delayMs <= thresholds.p33 ? 'dot-green' : delayMs <= thresholds.p66 ? 'dot-yellow' : 'dot-red') : 'dot-gray';
+        var delayCls = (typeof window.delayClass === 'function') ? window.delayClass(delayMs)
+            : (delayMs > 0 ? (delayMs < 300 ? 'delay-good' : delayMs < 800 ? 'delay-warn' : 'delay-bad') : 'delay-unknown');
+        var flag = (typeof window.countryToFlag === 'function') ? window.countryToFlag(st.countrycode || '') : '';
         var sid = st.id || st.station_uuid || '';
-        var url = st.url_resolved || st.url || '';
+        var url = resolveStreamUrl(st) || '';
 
-        // 语速徽章（复用 station-manager 的分位数动态阈值逻辑）
+        // 语速徽章（复用 station-manager 的逻辑）
         var speechBadge = (typeof window._speechRateBadge === 'function') ? window._speechRateBadge(st) : '';
 
         var tzBar = (typeof window._buildTimeSegmentBar === 'function') ? window._buildTimeSegmentBar(st) : '';
@@ -332,7 +332,10 @@
             + window._faviconImgTag(st.favicon, 'category-card-icon', '')
             + tzBar
             + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
-            + '<div class="category-card-meta"><span class="category-card-country">' + country + speechBadge + '<span class="category-card-dot ' + delayCls + '"></span></span>'
+            + '<div class="category-card-meta">'
+            + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
+            + speechBadge
+            + '<span class="category-card-dot ' + delayCls + '" title="' + ((window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--')) + '">●</span>'
             + '</div>'
             + '</div>';
     }
@@ -349,13 +352,13 @@
         if (grid && grid._tileStations) {
             for (var i = 0; i < grid._tileStations.length; i++) {
                 var s = grid._tileStations[i];
-                if (s && ((s.url_resolved || s.url || '') === url)) { st = s; break; }
+                if (s && ((resolveStreamUrl(s) || '') === url)) { st = s; break; }
             }
         }
         if (!st && window._activeTileStations) {
             for (var j = 0; j < window._activeTileStations.length; j++) {
                 var t2 = window._activeTileStations[j];
-                if (t2 && ((t2.url_resolved || t2.url || '') === url)) { st = t2; break; }
+                if (t2 && ((resolveStreamUrl(t2) || '') === url)) { st = t2; break; }
             }
         }
         if (!st) return;

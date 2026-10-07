@@ -66,7 +66,6 @@
     <div class="ops-card"><h4>电台 · 地区分布(Top15+其他)</h4><div class="chart tall" id="cStationCountry"></div></div>
     <div class="ops-card"><h4>电台 · 语言分布(Top15+其他)</h4><div class="chart tall" id="cStationLang"></div></div>
     <div class="ops-card"><h4>电台 · 编码类型</h4><div class="chart" id="cStationCodec"></div></div>
-    <div class="ops-card"><h4>电台 · 内容类型</h4><div class="chart" id="cStationContent"></div></div>
     <div class="ops-card"><h4>电台延迟分布</h4><div class="chart" id="cStationDelay"></div></div>
     <div class="ops-card"><h4>电台响度分布 (LUFS)</h4><div class="chart" id="cStationLoud"></div></div>
   </div>
@@ -185,7 +184,7 @@ function render(){
   if(D.db_error){ showErr('数据库取数失败：'+D.db_error); }
   var ret = D.sar_retention_days || 0;
   document.getElementById('opsNote').innerHTML =
-    '口径：有效电台 = 探测可达(lastcheckok) + 非静音；语言分布已做大小写归并；content_type 字段库内无数据。'+
+    '口径：有效电台 = 探测可达(lastcheckok) + 非静音；语言分布已做大小写归并。'+
     '服务器负载(sar)保留约 <b>'+ret+'</b> 天，故仅展示 24h/7d 真实趋势；'+
     '服务重启次数取自 journalctl（日志仅保留约 1 天，故各窗口数值相同，即近 24h 内重启次数）。'+
     '其余指标每次请求现算。';
@@ -256,14 +255,6 @@ function render(){
   if(st.by_country&&st.by_country.length){ var o=topOther(st.by_country,st.total,15); bar('cStationCountry',o.names,o.vals,PAL[0],true); }
   if(st.by_language&&st.by_language.length){ var o2=topOther(mergeLang(st.by_language),st.total,15); bar('cStationLang',o2.names,o2.vals,PAL[4],true); }
   if(st.by_codec&&st.by_codec.length){ var o3=topOther(st.by_codec,st.total,10); pie('cStationCodec',o3.names.map(function(n,i){return {name:n,value:o3.vals[i]};})); }
-  var ctEl=drop('cStationContent');
-  if(st.by_content_type&&st.by_content_type.length){
-    var o4=topOther(st.by_content_type,st.total,10);
-    ctEl.innerHTML='';
-    bar('cStationContent',o4.names,o4.vals,PAL[5],true);
-  }else{
-    ctEl.innerHTML='<div class="ops-empty">content_type 字段暂无数据</div>';
-  }
   if(st.delay_dist){
     var od=['≤100ms','100-300ms','300-800ms','800-1500ms','1500-3000ms','>3000ms','未测'], md={};
     st.delay_dist.forEach(function(d){md[d.label]=d.value;});

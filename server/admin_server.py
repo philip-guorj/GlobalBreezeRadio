@@ -68,7 +68,7 @@ TABLE_CONFIG = {
         "title": "📻 电台",
         "pk": "id",
         "list_cols": ["id", "name", "country", "state", "language", "clickcount", "lastcheckok", "is_active"],
-        "edit_cols": ["name", "country", "countrycode", "state", "language", "tags", "url", "url_resolved", "homepage", "content_type", "stream_type", "codec", "bitrate", "is_active", "loudness_db", "gain_db", "geo_lat", "geo_long", "audio_type"],
+        "edit_cols": ["name", "country", "countrycode", "state", "language", "tags", "url", "url_resolved", "homepage", "stream_type", "codec", "bitrate", "is_active", "loudness_db", "gain_db", "geo_lat", "geo_long", "audio_type"],
         "readonly_cols": ["id", "station_uuid", "created_at", "updated_at", "search_vector"],
         "search_cols": ["name", "country", "state", "language", "tags", "station_uuid"],
         "display": "电台",
@@ -334,31 +334,81 @@ def require_admin(request: Request):
 def get_server_stats() -> dict:
     s = {}
     try:
-        out = subprocess.run(["top", "-bn1"], capture_output=True, text=True, timeout=5).stdout
-        for line in out.split("\n"):
-            if "%Cpu" in line or "Cpu(s)" in line:
-                parts = line.split(",")
-                idle = [p for p in parts if "id" in p]
-                if idle:
-                    s["cpu_usage"] = round(100 - float(idle[0].strip().split()[0]), 1)
-                break
-        out = subprocess.run(["free", "-b"], capture_output=True, text=True, timeout=5).stdout
-        for line in out.split("\n"):
-            if line.startswith("Mem:"):
-                p = line.split()
-                s.update(mem_total=int(p[1]), mem_used=int(p[2]), mem_avail=int(p[6]))
-                s["mem_pct"] = round((int(p[1]) - int(p[6])) / int(p[1]) * 100, 1)
-                break
-        out = subprocess.run(["df", "-B1", REMOTE_DIR], capture_output=True, text=True, timeout=5).stdout
-        for line in out.split("\n")[1:]:
-            if line.strip():
-                p = line.split()
-                s.update(disk_total=int(p[1]), disk_used=int(p[2]), disk_avail=int(p[3]), disk_pct=float(p[4].replace("%","")))
-                break
-        out = subprocess.run(["uptime", "-p"], capture_output=True, text=True, timeout=5).stdout.strip()
-        s["uptime"] = out.replace("up ", "")
-        out = subprocess.run(["cat", "/proc/loadavg"], capture_output=True, text=True, timeout=5).stdout.strip()
-        s["load_avg"] = out.split()[:3]
+        if os.name == "nt":
+            # Windows 家服（迁移目标）：用 wmic 取 best-effort；任一命令缺失也不影响主 API
+            try:
+                out = subprocess.run(["wmic", "cpu", "get", "loadpercentage"],
+                                     capture_output=True, text=True, timeout=5).stdout
+                vals = [v.strip() for v in out.split("\n") if v.strip().isdigit()]
+                if vals:
+                    s["cpu_usage"] = float(vals[0])
+            except Exception:
+                pass
+            try:
+                out = subprocess.run(["wmic", "OS", "get", "TotalVisibleMemorySize,FreePhysicalMemory"],
+                                     capture_output=True, text=True, timeout=5).stdout
+                lines = [l.split() for l in out.split("\n")
+                         if l.strip() and "Memory" not in l]
+                if lines and len(lines[0]) >= 2:
+                    tot = int(lines[0][0]) * 1024
+                    free = int(lines[0][1]) * 1024
+                    s.update(mem_total=tot, mem_used=tot - free, mem_avail=free)
+                    s["mem_pct"] = round((tot - free) / tot * 100, 1)
+            except Exception:
+                pass
+            try:
+                drive = (Path(__file__).drive or "C:") + "\\"
+                out = subprocess.run(
+                    ["wmic", "logicaldisk", "where", f"caption='{drive}'",
+                     "get", "size,freespace"],
+                    capture_output=True, text=True, timeout=5).stdout
+                lines = [l.split() for l in out.split("\n")
+                         if l.strip() and "Size" not in l]
+                if lines and len(lines[0]) >= 2:
+                    tot = int(lines[0][1])
+                    free = int(lines[0][0])
+                    s.update(disk_total=tot, disk_used=tot - free,
+                             disk_avail=free,
+                             disk_pct=round((tot - free) / tot * 100, 1))
+            except Exception:
+                pass
+            try:
+                out = subprocess.run(["wmic", "os", "get", "lastbootuptime"],
+                                     capture_output=True, text=True, timeout=5).stdout
+                lines = [l.strip() for l in out.split("\n")
+                         if l.strip() and "Boot" not in l]
+                if lines:
+                    s["uptime"] = lines[0][:14]  # yyyymmddHHMMSS
+            except Exception:
+                pass
+            s["load_avg"] = None
+        else:
+            # Linux（现状生产，逻辑不变）
+            out = subprocess.run(["top", "-bn1"], capture_output=True, text=True, timeout=5).stdout
+            for line in out.split("\n"):
+                if "%Cpu" in line or "Cpu(s)" in line:
+                    parts = line.split(",")
+                    idle = [p for p in parts if "id" in p]
+                    if idle:
+                        s["cpu_usage"] = round(100 - float(idle[0].strip().split()[0]), 1)
+                    break
+            out = subprocess.run(["free", "-b"], capture_output=True, text=True, timeout=5).stdout
+            for line in out.split("\n"):
+                if line.startswith("Mem:"):
+                    p = line.split()
+                    s.update(mem_total=int(p[1]), mem_used=int(p[2]), mem_avail=int(p[6]))
+                    s["mem_pct"] = round((int(p[1]) - int(p[6])) / int(p[1]) * 100, 1)
+                    break
+            out = subprocess.run(["df", "-B1", REMOTE_DIR], capture_output=True, text=True, timeout=5).stdout
+            for line in out.split("\n")[1:]:
+                if line.strip():
+                    p = line.split()
+                    s.update(disk_total=int(p[1]), disk_used=int(p[2]), disk_avail=int(p[3]), disk_pct=float(p[4].replace("%","")))
+                    break
+            out = subprocess.run(["uptime", "-p"], capture_output=True, text=True, timeout=5).stdout.strip()
+            s["uptime"] = out.replace("up ", "")
+            out = subprocess.run(["cat", "/proc/loadavg"], capture_output=True, text=True, timeout=5).stdout.strip()
+            s["load_avg"] = out.split()[:3]
     except Exception as e:
         logger.warning(f"获取服务器状态失败: {e}")
     return s

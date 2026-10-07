@@ -324,7 +324,6 @@ def _stations(cur):
 
     out["by_country"] = dist("SELECT country, COUNT(*) c FROM stations WHERE country<>'' GROUP BY country ORDER BY c DESC LIMIT 20", "country")
     out["by_language"] = dist("SELECT language, COUNT(*) c FROM stations WHERE language<>'' GROUP BY language ORDER BY c DESC LIMIT 20", "language")
-    out["by_content_type"] = dist("SELECT content_type, COUNT(*) c FROM stations WHERE content_type<>'' GROUP BY content_type ORDER BY c DESC LIMIT 20", "content_type")
     out["by_codec"] = dist("SELECT codec, COUNT(*) c FROM stations WHERE codec<>'' GROUP BY codec ORDER BY c DESC LIMIT 20", "codec")
 
     del_edges = [("≤100ms", (0, 100)), ("100-300ms", (100, 300)), ("300-800ms", (300, 800)),

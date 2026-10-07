@@ -438,11 +438,9 @@
         if (added > 0 || updated > 0) {
             localStorage.setItem('radioFavorites', JSON.stringify(localFavs));
             // 同步到全局 favorites 变量（station-manager.js 模块级变量）
+            // P2：统一经 BRState 收口，favorites 原地调和（不换数组引用，灭引用断裂）
             try {
-                if (typeof favorites !== 'undefined') {
-                    favorites.length = 0;
-                    favorites.push.apply(favorites, localFavs);
-                }
+                if (window.BRState) window.BRState.setFavorites(localFavs);
             } catch(e) {}
             // 通知刷新 UI
             if (window.eventBus) {
@@ -456,11 +454,9 @@
     function applyFavoritesToLocal(serverFavs) {
         var list = serverFavs || [];
         try { localStorage.setItem('radioFavorites', JSON.stringify(list)); } catch(e) {}
+        // P2：统一经 BRState 收口，favorites 原地调和（不换数组引用，灭引用断裂）
         try {
-            if (typeof favorites !== 'undefined') {
-                favorites.length = 0;
-                favorites.push.apply(favorites, list);
-            }
+            if (window.BRState) window.BRState.setFavorites(list);
         } catch(e) {}
         if (window.eventBus) {
             window.eventBus.emit('favorites-synced', { count: list.length, replaced: true });
@@ -611,7 +607,7 @@
         // 扩展元数据只写本地回退，不进入 POST body（不改变服务端接口契约）
         var localMeta = null;
         if (stationMeta && typeof stationMeta === 'object') {
-            var sUrl = stationMeta.url_resolved || stationMeta.url || '';
+            var sUrl = resolveStreamUrl(stationMeta) || '';
             if (sUrl) {
                 localMeta = {
                     url_resolved: String(sUrl).substring(0, 500),
@@ -1050,7 +1046,7 @@
         var doLogout = function() {
             clearUserInfo();
             if (window.favorites && Array.isArray(window.favorites)) {
-                window.favorites = [];
+                BRState.setFavorites([]);
             }
             try { localStorage.removeItem('radioFavorites'); } catch(e) {}
             try { localStorage.removeItem(FIRST_SYNC_KEY); } catch(e) {}

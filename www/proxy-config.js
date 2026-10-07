@@ -9,6 +9,9 @@
         
         // 云端代理服务器地址（部署后填写）
         cloudProxyUrl: 'https://breezeradio.com.cn/proxy/audio?url=',
+
+        // 边缘解析基地址（家服关机也能播云收藏）：CF Worker /resolve/{uuid} 读 KV
+        cfResolveBase: 'https://globalbreezeradio.com/resolve/',
         
         // 本地代理服务器地址
         localProxyUrl: 'http://localhost:3000/proxy/audio?url=',
@@ -88,7 +91,7 @@
     
     // 重写 getAudioUrl 函数
     window.getAudioUrlWithProxy = async function(station) {
-        const url = station.url_resolved || station.url || '';
+        const url = resolveStreamUrl(station) || '';
         if (!url) return '';
         
         // 国内电台直连：识别所有中国电台，跳过新加坡代理
@@ -355,7 +358,7 @@
                     st = window.stations[window.currentStationIndex];
                 }
             } catch (e) {}
-            return st ? (st.url_resolved || st.url || '') : '';
+            return st ? (resolveStreamUrl(st) || '') : '';
         },
 
         resetIfNew: function() {

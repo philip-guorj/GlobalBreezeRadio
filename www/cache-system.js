@@ -126,7 +126,7 @@ function stationId(station) {
 function safeGetString(val, fallback = '') {
     return val == null ? String(fallback) : String(val);
 }
-    return station.stationuuid || station.id || station.url_resolved || station.url || station.name;
+    return station.stationuuid || station.id || resolveStreamUrl(station) || station.name;
 }
 
 // ============ 缓存信息 ============

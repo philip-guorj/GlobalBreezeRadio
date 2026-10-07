@@ -219,7 +219,7 @@ async function handleProxy(request) {
 // ---------------- 入口 ----------------
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
@@ -238,8 +238,14 @@ export default {
           health: '/health',
           proxy: '/proxy/audio?url=ENCODED_URL',
           proxyHls: '/proxy/audio.m3u8?url=ENCODED_URL',
+          resolve: '/resolve/{station_uuid} (GET, reads KV; 404 if miss)',
         },
       });
+    }
+
+    // 边缘解析：station_uuid → 播放地址（KV 缓存，家服关机也能播云收藏）
+    if (url.pathname.startsWith('/resolve/')) {
+      return handleResolve(url, env);
     }
 
     if (url.pathname === '/proxy/audio' || url.pathname === '/proxy/audio.m3u8') {
@@ -249,3 +255,22 @@ export default {
     return textResponse({ error: 'Not Found' }, 404);
   },
 };
+
+// 边缘解析端点：从 KV 读取 station_uuid → {url_resolved,url,name,favicon,station_uuid}
+// 未配置 KV 或 miss → 404，前端自动回退家服 API（见 player-core.js _resolveStationFromServer）
+async function handleResolve(url, env) {
+  const uuid = url.pathname.slice('/resolve/'.length).trim();
+  if (!/^[0-9a-fA-F-]{36}$/.test(uuid)) {
+    return textResponse({ error: 'bad uuid' }, 400);
+  }
+  const kv = env && env.STATION_KV;
+  if (!kv) return textResponse({ error: 'kv not configured' }, 404);
+  try {
+    const rec = await kv.get(uuid);
+    if (!rec) return textResponse({ error: 'not found' }, 404);
+    const data = JSON.parse(rec);
+    return textResponse(data, 200);
+  } catch (e) {
+    return textResponse({ error: 'resolve failed', message: String((e && e.message) || e) }, 500);
+  }
+}

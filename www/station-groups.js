@@ -83,7 +83,7 @@
                 if (g.members.indexOf(ks[i]) !== -1) { hit = true; break; }
             }
             if (!hit) return;
-            var idk = f.url_resolved || f.url || f.station_uuid || f.stationuuid || String(f.id != null ? f.id : '');
+            var idk = resolveStreamUrl(f) || f.station_uuid || f.stationuuid || String(f.id != null ? f.id : '');
             if (seen[idk]) return;
             seen[idk] = 1;
             out.push(f);
@@ -267,7 +267,7 @@
             var raw = card.getAttribute('data-station');
             if (raw) {
                 var obj = JSON.parse(raw);
-                if (obj && (obj.url_resolved || obj.url || obj.station_uuid || obj.id != null)) return obj;
+                if (obj && (resolveStreamUrl(obj) || obj.station_uuid || obj.id != null)) return obj;
             }
         } catch (e) {}
         var url = card.getAttribute('data-url');

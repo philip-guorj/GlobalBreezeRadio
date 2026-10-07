@@ -462,7 +462,7 @@ window.playingStationRef = playingStationRef;
 // 只改动 data-url 命中的卡片，不做"先全清再加回"的两段式操作。
 function setCardPlayState(station, state) {
     state = state || 'none';
-    const url1 = station ? (station.url_resolved || station.url || '') : '';
+    const url1 = station ? (resolveStreamUrl(station) || '') : '';
     const url2 = station ? (station.url || '') : '';
     const cards = document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item');
     for (let i = 0; i < cards.length; i++) {
@@ -794,7 +794,7 @@ function renderStationItemHTML(station, opts) {
     }
     // 检查是否有正在下载的电台
     if (typeof window._brCachingStations === 'object' && window._brCachingStations) {
-        const stationId = station.stationuuid || station.id || station.url_resolved || station.url || station.name;
+        const stationId = station.stationuuid || station.id || resolveStreamUrl(station) || station.name;
         var activeDl = window._brCachingStations[stationId] || null;
         if (!activeDl) {
             // 检查多段下载 key（stationId_dl_N）
@@ -914,7 +914,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
     // 保证耳机/蓝牙 next/prev 在该栏目内切换。不再受 _playlistLockedByClick 粘性锁影响
     // （该锁只在点击板块电台时由 _applyColumnFromEl 设置，但不再阻止此处——避免点过某板块后
     // 切到其它栏目播放列表被永久卡在旧栏目）。
-    window._currentDisplayList = window._currentListViewStations;
+    BRState.setDisplayList(window._currentListViewStations);
 
     var html = validStations.map(function(station, index) {
         // 在 stations 数组中找到真实索引
@@ -926,9 +926,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
         });
         if (realIndex < 0) realIndex = -1;
 
-        var isFavorited = window.favorites.some(function(f) {
-            return f.url === station.url || f.url_resolved === station.url_resolved;
-        });
+        var isFavorited = isFavorite(station);
 
         return renderStationItemHTML(station, {
             idPrefix: 'station-item-',
@@ -957,22 +955,20 @@ function _buildIndexCache(stationList) {
     _stationIndexCache.clear();
     for (var i = 0; i < stationList.length; i++) {
         var s = stationList[i];
-        var key = s.url_resolved || s.url || s.name || i;
+        var key = resolveStreamUrl(s) || s.name || i;
         var realIdx = window.stations.findIndex(function(ws) {
             return ws && s && (
                 (ws.url && s.url && ws.url === s.url) ||
                 (ws.url_resolved && s.url_resolved && ws.url_resolved === s.url_resolved)
             );
         });
-        var isFav = window.favorites.some(function(f) {
-            return f.url === s.url || f.url_resolved === s.url_resolved;
-        });
+        var isFav = isFavorite(s);
         _stationIndexCache.set(key, { realIndex: realIdx >= 0 ? realIdx : -1, isFavorited: isFav });
     }
 }
 
 function _getCachedInfo(station) {
-    var key = station.url_resolved || station.url || station.name || '';
+    var key = resolveStreamUrl(station) || station.name || '';
     return _stationIndexCache.get(key) || { realIndex: -1, isFavorited: false };
 }
 

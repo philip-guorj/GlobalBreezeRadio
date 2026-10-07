@@ -99,7 +99,7 @@
         var rec = {
             sid: String(sid),
             name: r.station_name || r.name || '',
-            url: r.url_resolved || r.url || '',
+            url: resolveStreamUrl(r) || '',
             favicon: r.favicon || '',
             country: r.country || '',
             cc: r.countrycode || r.cc || '',

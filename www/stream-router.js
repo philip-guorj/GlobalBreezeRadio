@@ -151,7 +151,7 @@ const HlsHandler = {
     return type === 'hls' || /\.m3u8(\?|$)/i.test(url);
   },
   resolve(station, config) {
-    const url = station.url_resolved || station.url;
+    const url = resolveStreamUrl(station);
     if (!url) {
       return { url, platform: config.isNative ? 'native' : 'web', prefix: 'direct://' };
     }
@@ -199,7 +199,7 @@ const DirectHandler = {
     return /\.(mp3|aac|ogg)(\?|$)/i.test(url);
   },
   resolve(station, config) {
-    const url = station.url_resolved || station.url;
+    const url = resolveStreamUrl(station);
     const isHttps = url.startsWith('https://');
 
     // 强制走代理的域名（频率限制严重，直连会被拒）
@@ -255,7 +255,7 @@ const IcecastHandler = {
     return /:\d{4,5}\//.test(url) && !/\.m3u8(\?|$)/i.test(url);
   },
   resolve(station, config) {
-    const url = station.url_resolved || station.url;
+    const url = resolveStreamUrl(station);
     const isHttps = url.startsWith('https://');
 
     // HTTPS 升级：将 http:// 改为 https://
@@ -298,7 +298,7 @@ const ProxyHandler = {
     return true; // 兜底
   },
   resolve(station, config) {
-    const url = station.url_resolved || station.url;
+    const url = resolveStreamUrl(station);
     // Native 模式：不嵌入代理 URL，交给 Java AudioInterface.buildUrl() 统一处理
     if (config.isNative) {
       return { url, platform: 'native', prefix: 'direct://' };
@@ -358,7 +358,7 @@ function createRouter(config) {
       }
     }
     // 不应该到这里，但兜底
-    const url = station.url_resolved || station.url || '';
+    const url = resolveStreamUrl(station) || '';
     return { url, platform: 'web', proxy: false };
   }
 
