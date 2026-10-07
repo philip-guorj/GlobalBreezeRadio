@@ -594,6 +594,87 @@
     }
     window.__brArmStreamWatchdog = _armStreamWatchdog;
 
+    // ==================== 流事件驱动即时重连（Tier2-①）====================
+    // 看门狗是 3s 轮询 + 15/30s 阈值才动作；此处补一层「响应式」：audio 的 error/ended
+    // 事件立刻触发重连，把掉线恢复延迟从 15-30s 降到近秒级。复用既有出口容灾
+    // （BR_FAILOVER.trySwitch / __brResetFailover）与 getAudioUrl 解析，不另起炉灶。
+    var _RECONNECT_DEBOUNCE_MS = 2500;   // 防 error 风暴：同一音频元素 2.5s 内只重连一次
+
+    function _bindStreamEvents(audio) {
+        if (!audio || audio._streamEventsBound) return;
+        audio._streamEventsBound = true;
+        audio.addEventListener('error', _onStreamError);
+        audio.addEventListener('ended', _onStreamEnded);
+        audio.addEventListener('waiting', _onStreamBuffering);
+        audio.addEventListener('playing', _onStreamPlaying);
+        audio.addEventListener('canplay', _onStreamPlaying);
+    }
+
+    // 立即重连：优先旋转到下一容灾出口（与看门狗 _switchExit 同套逻辑），无更多出口则复位容灾集后重解析主出口。
+    // 原生 ExoPlayer 路径交给原生重播（看门狗对此路径 early-return，本就不覆盖）。
+    function _reconnectStream(reason) {
+        var audio = document.getElementById('audioPlayer');
+        if (!audio || audio.paused) return;       // 用户/主动暂停 → 不重连
+        if (BR._playStationLock) return;          // 切换中（playStation 持有锁）→ 让主流程处理
+        var st = window.stations[window.currentStationIndex];
+        if (!st) return;
+
+        if (BR.isUsingExoPlayer && window.RadioPlayer) {
+            try { window.RadioPlayer.play(BR.currentExoPlayerUrl); } catch (e) {}
+            return;
+        }
+
+        var switched = false;
+        if (window.BR_FAILOVER && typeof window.BR_FAILOVER.trySwitch === 'function') {
+            try { switched = window.BR_FAILOVER.trySwitch(audio); } catch (e) { switched = false; }
+        }
+        if (!switched) {
+            if (window.__brResetFailover) window.__brResetFailover();
+            var url = (typeof window.getAudioUrl === 'function')
+                ? window.getAudioUrl(st) : (resolveStreamUrl(st) || '');
+            if (!url) return;
+            audio.src = url;
+        }
+        try {
+            audio.load();
+            audio.play().then(function() {
+                startListenSession(st);
+                if (typeof window.startVisualization === 'function') window.startVisualization();
+            }).catch(function(e) { console.error('[stream] 重连播放失败:', e); });
+        } catch (e) { console.error('[stream] 重连异常:', e); }
+    }
+
+    function _onStreamError() {
+        var audio = document.getElementById('audioPlayer');
+        if (!audio || audio.paused || BR._playStationLock) return;
+        var now = Date.now();
+        if (audio._lastReconnectTs && now - audio._lastReconnectTs < _RECONNECT_DEBOUNCE_MS) return;
+        audio._lastReconnectTs = now;
+        console.warn('[stream] audio error 事件 → 立即重连');
+        _reconnectStream('audio-error');
+    }
+
+    function _onStreamEnded() {
+        // 直播流空闲断连会发 ended；看门狗对此仅重置 stallCount 不重连。若用户仍想听该台则重启 src。
+        var audio = document.getElementById('audioPlayer');
+        if (!audio || audio.paused || BR._playStationLock) return;
+        var now = Date.now();
+        if (audio._lastReconnectTs && now - audio._lastReconnectTs < _RECONNECT_DEBOUNCE_MS) return;
+        audio._lastReconnectTs = now;
+        console.warn('[stream] 流 ended（疑似直播断连）→ 重启');
+        _reconnectStream('audio-ended');
+    }
+
+    // 缓冲/播放状态钩子：仅供 Phase③ 的可见指示消费，此处只置标志，不碰 UI
+    function _onStreamBuffering() {
+        BR._streamBuffering = true;
+        var a = document.getElementById('audioPlayer'); if (a) a._streamState = 'buffering';
+    }
+    function _onStreamPlaying() {
+        BR._streamBuffering = false;
+        var a = document.getElementById('audioPlayer'); if (a) a._streamState = 'playing';
+    }
+
     // 等待原生 WebView bridge（window.RadioPlayer）注入就绪。
     // 冷启动自动播放可能早于 bridge 注入（5.40.7+ 注入时机变晚），
     // 此刻若直接播放会误入 Web Audio 分支导致无声。
@@ -652,6 +733,7 @@
 
         const station = window.stations[index];
         const audio = document.getElementById('audioPlayer');
+        _bindStreamEvents(audio);   // Tier2-①：一次性绑定 error/ended/waiting/playing 响应式重连
         const playIcon = document.getElementById('playIcon');
 
         // 预取图标：播放时确保本地图标已就绪（并发安全，已有缓存则直接跳过）
