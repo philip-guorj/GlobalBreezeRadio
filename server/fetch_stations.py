@@ -209,7 +209,7 @@ INSERT INTO stations (
 ON CONFLICT (station_uuid) DO UPDATE SET
     name = EXCLUDED.name,
     url = EXCLUDED.url,
-    url_resolved = EXCLUDED.url_resolved,
+    url_resolved = COALESCE(NULLIF(stations.url_resolved, ''), EXCLUDED.url_resolved),
     homepage = EXCLUDED.homepage,
     favicon = EXCLUDED.favicon,
     country = EXCLUDED.country,
@@ -278,7 +278,7 @@ def map_station(api_data):
         "station_uuid": api_data.get("stationuuid", ""),
         "name": (api_data.get("name", "") or "").strip(),
         "url": api_data.get("url", ""),
-        "url_resolved": api_data.get("url_resolved", ""),
+        "url_resolved": api_data.get("url_resolved") or api_data.get("url") or "",
         "homepage": api_data.get("homepage", ""),
         "favicon": clean_favicon(api_data.get("favicon", "")),
         "countrycode": api_data.get("countrycode", ""),
