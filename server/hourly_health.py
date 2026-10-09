@@ -89,6 +89,28 @@ def check_nginx():
                      headers={"Host": "breezeradio.com.cn"})
 
 
+def check_old_domain_redirect():
+    """旧主域名 globalbreezeradio.com 必须 301 跳转到 breezeradio.com.cn。
+
+    该跳转曾因 nginx 配置被覆盖而静默丢失（用户先于告警发现），
+    故纳入 hourly 监测，失败即 🔴 异常告警。返回 (ok, detail)。
+    """
+    ok, out = run_cmd([
+        "curl", "-s", "-o", "/dev/null",
+        "-w", "%{http_code} %{redirect_url}",
+        "--connect-timeout", "10", "--max-time", "15",
+        "https://globalbreezeradio.com/",
+    ], 20)
+    if not ok or not out:
+        return False, "无响应"
+    parts = out.split(None, 1)
+    code = parts[0] if parts else "?"
+    loc = parts[1].strip() if len(parts) > 1 else ""
+    if code in ("301", "308") and loc in ("https://breezeradio.com.cn/", "https://breezeradio.com.cn"):
+        return True, "301→" + loc
+    return False, "HTTP %s Location=%s" % (code, loc)
+
+
 def check_process(name):
     """pgrep 检测进程是否存在"""
     ok, _ = run_cmd(["pgrep", "-f", name], 5)
@@ -888,6 +910,11 @@ def main():
     ok, st = check_nginx()
     checks.append(("Nginx (443)", ok, st))
     print(f"  {'✅' if ok else '❌'} Nginx: {st}")
+
+    # 旧域跳转（曾静默丢失，必须持续监测）
+    old_redirect_ok, old_redirect_st = check_old_domain_redirect()
+    checks.append(("旧域跳转 (globalbreezeradio.com)", old_redirect_ok, old_redirect_st))
+    print(f"  {'✅' if old_redirect_ok else '❌'} 旧域跳转: {old_redirect_st}")
 
     # PostgreSQL
     ok = check_process("postgres")

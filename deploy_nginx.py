@@ -64,6 +64,28 @@ def main():
         sudo(client, "systemctl reload nginx", password)
         print("⚠️  已恢复备份配置")
     
+    # ============ 旧域 301 跳转（独立文件，避免被 breezeradio 覆盖抹掉）============
+    # 2026-10-09 事故：旧域跳转被塞进 breezeradio，被 deploy_nginx.py 的覆盖操作静默抹除。
+    # 现改为独立 sites-available 文件 + symlink，每次部署 nginx 都重新挂上，杜绝复发。
+    redirect_conf = os.path.join(os.path.dirname(__file__), "deploy", "nginx", "globalbreezeradio-redirect.conf")
+    if os.path.exists(redirect_conf):
+        with open(redirect_conf, "r", encoding="utf-8") as _f:
+            _rcontent = _f.read()
+        client.exec_command("cat > /tmp/globalbreezeradio-redirect << 'RDEOF'\n" + _rcontent + "\nRDEOF")
+        sudo(client, "cp /tmp/globalbreezeradio-redirect /etc/nginx/sites-available/globalbreezeradio-redirect", password)
+        sudo(client, "ln -sf /etc/nginx/sites-available/globalbreezeradio-redirect /etc/nginx/sites-enabled/globalbreezeradio-redirect", password)
+        print("\n📤 旧域跳转配置已确保（独立文件，不随 breezeradio 覆盖而丢失）")
+        _out, _err = sudo(client, "nginx -t 2>&1", password)
+        _tr = _out + "\n" + _err
+        print("  " + _tr.strip())
+        if "successful" in _tr:
+            sudo(client, "systemctl reload nginx", password)
+            print("✅ nginx 重载完成（含旧域跳转）")
+        else:
+            print("❌ nginx -t 失败，旧域跳转配置可能有误，未重载")
+    else:
+        print("\n⚠️  找不到 deploy/nginx/globalbreezeradio-redirect.conf，跳过旧域跳转部署")
+
     client.close()
 
 if __name__ == "__main__":
