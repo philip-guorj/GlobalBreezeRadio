@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 generate_builtin_stations.py — 按语种分类生成备用电台列表
-英语前40 + 热门语种各前20，每月更新一次
+英语前40 + 热门语种各前20，剔除离线(lastcheckok=false)与慢速(delay_ms>3000ms)电台并按语种补足，每月更新一次
 
 由 cron 调用：0 3 1 * * /usr/bin/python3 /home/ubuntu/radio/backend/generate_builtin_stations.py
 """
@@ -33,6 +33,19 @@ FORCED_LANGUAGES = ['zh']
 EN_COUNT = 40
 # 其他语种各取数量
 OTHER_COUNT = 20
+
+# 慢速阈值（毫秒）：延迟超过此值视为慢速电台，不进入备用电台列表。
+# 与 server/check_builtin_stations.py 的延迟分级一致：ok(<=800) warn(800~3000) fail(>3000)。
+SLOW_THRESHOLD_MS = 3000
+
+# 统一查询列（SELECT 子句，避免两处 SELECT 列表重复）
+_STATION_COLS = (
+    "id, station_uuid, name, url, url_resolved, homepage, favicon, "
+    "country, countrycode, state, language, languagecodes, "
+    "tags, codec, bitrate, hls, votes, "
+    "clickcount, delay_ms, stream_type, lastcheckok, lastchecktime, "
+    "audio_type, audio_speech_rate"
+)
 
 
 def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
@@ -71,46 +84,86 @@ def get_top_languages(cur, exclude_patterns=ENGLISH_PATTERNS):
 
 
 def fetch_stations_by_language(cur, languagecodes, limit):
-    """按 languagecodes 查询点击率最高的电台（仅筛选单语言电台）"""
-    cur.execute("""
-        SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
-               country, countrycode, state, language, languagecodes,
-               tags, codec, bitrate, hls, votes,
-               clickcount, delay_ms, stream_type, lastcheckok, lastchecktime,
-               audio_type, audio_speech_rate
+    """按 languagecodes 查询点击率最高的电台（仅筛选单语言电台）。
+
+    两段式取数，确保进入备用电台列表的都是「在线且不太慢」的电台：
+      1) 优先「在线 + 高速」：lastcheckok=true 且 0<delay_ms<=阈值，按 clickcount 降序、延迟升序；
+      2) 若不足，用「在线但未测/偏慢」补足（仍 lastcheckok=true），按延迟升序、clickcount 降序。
+    离线(lastcheckok=false)与慢速(delay_ms>阈值)电台被剔除。
+    """
+    cur.execute(f"""
+        SELECT {_STATION_COLS}
         FROM stations
         WHERE is_active = true
           AND clickcount > 0
           AND languagecodes NOT LIKE '%%,%%'
           AND languagecodes = %s
-        ORDER BY clickcount DESC
+          AND lastcheckok = true
+          AND delay_ms > 0 AND delay_ms <= %s
+        ORDER BY clickcount DESC, delay_ms ASC
         LIMIT %s
-    """, (languagecodes, limit))
-    return cur.fetchall()
-
-
-def fetch_english_stations(cur):
-    """获取英语点击率前 EN_COUNT 的电台（仅筛选纯英语电台，排除多语言混标）"""
-    cur.execute("""
-        SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
-               country, countrycode, state, language, languagecodes,
-               tags, codec, bitrate, hls, votes,
-               clickcount, delay_ms, stream_type, lastcheckok, lastchecktime,
-               audio_type, audio_speech_rate
+    """, (languagecodes, SLOW_THRESHOLD_MS, limit))
+    rows = cur.fetchall()
+    if len(rows) >= limit:
+        return rows
+    have = [r["id"] for r in rows] or [-1]
+    cur.execute(f"""
+        SELECT {_STATION_COLS}
         FROM stations
         WHERE is_active = true
           AND clickcount > 0
           AND languagecodes NOT LIKE '%%,%%'
-          AND (
-              languagecodes = 'en'
-              OR languagecodes ILIKE 'en-us'
-              OR languagecodes ILIKE 'en-gb'
-              OR languagecodes ILIKE 'english'
-          )
-        ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC
+          AND languagecodes = %s
+          AND lastcheckok = true
+          AND id != ALL(%s)
+          AND (delay_ms IS NULL OR delay_ms = 0 OR delay_ms > %s)
+        ORDER BY (CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END) ASC, clickcount DESC
         LIMIT %s
-    """, (EN_COUNT,))
-    return cur.fetchall()
+    """, (languagecodes, have, SLOW_THRESHOLD_MS, limit - len(rows)))
+    rows.extend(cur.fetchall())
+    return rows
+
+
+def fetch_english_stations(cur, limit):
+    """获取英语点击率前 limit 的电台（仅筛选纯英语电台，排除多语言混标）。
+
+    两段式取数同 fetch_stations_by_language：优先在线高速，不足再用在线未测/偏慢补足。
+    """
+    en_cond = (
+        "languagecodes = 'en' OR languagecodes ILIKE 'en-us' "
+        "OR languagecodes ILIKE 'en-gb' OR languagecodes ILIKE 'english'"
+    )
+    cur.execute(f"""
+        SELECT {_STATION_COLS}
+        FROM stations
+        WHERE is_active = true
+          AND clickcount > 0
+          AND languagecodes NOT LIKE '%%,%%'
+          AND ({en_cond})
+          AND lastcheckok = true
+          AND delay_ms > 0 AND delay_ms <= %s
+        ORDER BY clickcount DESC, delay_ms ASC
+        LIMIT %s
+    """, (SLOW_THRESHOLD_MS, limit))
+    rows = cur.fetchall()
+    if len(rows) >= limit:
+        return rows
+    have = [r["id"] for r in rows] or [-1]
+    cur.execute(f"""
+        SELECT {_STATION_COLS}
+        FROM stations
+        WHERE is_active = true
+          AND clickcount > 0
+          AND languagecodes NOT LIKE '%%,%%'
+          AND ({en_cond})
+          AND lastcheckok = true
+          AND id != ALL(%s)
+          AND (delay_ms IS NULL OR delay_ms = 0 OR delay_ms > %s)
+        ORDER BY (CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END) ASC, clickcount DESC
+        LIMIT %s
+    """, (have, SLOW_THRESHOLD_MS, limit - len(rows)))
+    rows.extend(cur.fetchall())
+    return rows
 
 
 def serialize_station(s):
@@ -135,7 +188,7 @@ def main():
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             # 1. 英语电台
-            en_stations = fetch_english_stations(cur)
+            en_stations = fetch_english_stations(cur, EN_COUNT)
             logger.info("英语电台: 获取 %d 个", len(en_stations))
 
             # 2. 热门语种 + 强制加入的固定语种

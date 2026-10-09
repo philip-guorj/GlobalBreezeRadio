@@ -4,7 +4,7 @@ deploy.py - 通过 SSH 密码认证部署 www/ 到服务器
 用法: python deploy.py
 
 环境变量 (可配 .env):
-  BR_SSH_SERVER     默认 43.156.131.60
+  BR_SSH_SERVER     默认 43.159.51.5
   BR_SSH_USER       默认 ubuntu
   BR_SSH_PASSWORD   必须设置
   BR_SSH_REMOTE_DIR 默认 /var/www/breezeradio
@@ -25,7 +25,7 @@ try:
 except ImportError:
     pass
 
-SERVER = os.getenv("BR_SSH_SERVER", "43.156.131.60")
+SERVER = os.getenv("BR_SSH_SERVER", "43.159.51.5")
 USER = os.getenv("BR_SSH_USER", "ubuntu")
 PASSWORD = os.getenv("BR_SSH_PASSWORD", "")
 REMOTE_DIR = os.getenv("BR_SSH_REMOTE_DIR", "/var/www/breezeradio")

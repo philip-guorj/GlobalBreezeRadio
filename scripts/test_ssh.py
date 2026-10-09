@@ -2,7 +2,7 @@
 import paramiko
 import time
 
-SERVER = '43.156.131.60'
+SERVER = '43.159.51.5'
 USER = 'ubuntu'
 KEY_PATH = r'C:\Users\phili\.ssh\tencent-vpn'
 

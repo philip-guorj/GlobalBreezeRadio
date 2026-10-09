@@ -93,7 +93,7 @@ PYEOF
 print("正在连接到服务器...")
 result = subprocess.run(
     ["ssh", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=no", 
-     "ubuntu@43.156.131.60", ssh_cmd],
+     "ubuntu@43.159.51.5", ssh_cmd],
     capture_output=True,
     text=True,
     timeout=30

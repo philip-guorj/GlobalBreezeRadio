@@ -178,6 +178,7 @@
             
             var checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
+            checkbox.setAttribute('aria-label', _t('settingsViewToggle'));
             checkbox.checked = (currentMode === 'card');
             
             checkbox.onchange = function() {
@@ -1310,9 +1311,11 @@
                     var input = document.createElement('input');
                     input.type = 'text';
                     input.id = 'settingsNicknameInput';
+                    input.setAttribute('aria-label', _t('settingsNickname') || '昵称');
+                    input.setAttribute('autocomplete', 'nickname');
                     input.value = currentName;
                     input.maxLength = 30;
-                    input.style.cssText = 'width:120px;padding:2px 6px;font-size:13px;border-radius:6px;background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(240,118,79,0.4);outline:none;';
+                    input.style.cssText = 'width:120px;padding:2px 6px;font-size:13px;border-radius:6px;background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(240,118,79,0.4);';
                     input.placeholder = _t('settingsNicknamePlaceholder');
                     // 替换昵称文本
                     var nt = document.getElementById('settingsNicknameText');
@@ -1843,6 +1846,7 @@
 
         var checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-label', _t(labelKey));
         checkbox.checked = getSetting(storageKey, defaultValue);
         checkbox.onchange = function() {
             setSetting(storageKey, this.checked);

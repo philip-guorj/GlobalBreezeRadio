@@ -1,7 +1,7 @@
 """验证 AI 部署是否成功"""
 import urllib.request, urllib.parse, json
 
-HOST = "http://43.156.131.60:8100"
+HOST = "http://43.159.51.5:8100"
 
 def test(endpoint, label):
     try:

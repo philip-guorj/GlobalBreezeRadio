@@ -117,7 +117,7 @@
         var overlay = document.createElement('div');
         overlay.className = 'cache-picker-overlay';
         overlay.innerHTML = '\
-            <div class="cache-picker br-long-listen">\
+            <div class="cache-picker br-long-listen" role="dialog" aria-modal="true">\
                 <h3>' + (t('longListenTitle') || '还在收听吗？') + '</h3>\
                 <p class="br-long-listen-desc">' + (t('longListenDesc') || '检测到已连续播放较长时间。若您已离开，将自动停止播放以节省流量与电量。') + '</p>\
                 <p class="br-long-listen-count" id="brLongListenCount"></p>\

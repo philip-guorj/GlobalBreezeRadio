@@ -1637,6 +1637,8 @@ function showToast(message) {
 
     const toast = document.createElement('div');
     toast.className = 'br-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     toast.textContent = message;
     toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.85);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:10000;pointer-events:none;animation:toastFadeIn 0.3s ease;max-width:90%;text-align:center;';
     document.body.appendChild(toast);

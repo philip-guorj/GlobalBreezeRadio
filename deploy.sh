@@ -5,7 +5,7 @@
 # ========================================
 set -e
 
-SERVER="ubuntu@43.156.131.60"
+SERVER="ubuntu@43.159.51.5"
 TARGET="/var/www/breezeradio/"
 SSH_KEY="$HOME/.ssh/tencent-vpn"
 WEB_DIR="www"

@@ -115,7 +115,7 @@ def main():
     print("    python deploy/install_crontab.py   # 安装定时任务")
     print("")
     print("  首次运行（批量分析所有电台，约需1-2小时）:")
-    print("    ssh ubuntu@43.156.131.60")
+    print("    ssh ubuntu@43.159.51.5")
     print("    cd /home/ubuntu/radio/backend")
     print("    python3 analyze_audio_content.py --workers 10 --limit 500")
     print("=" * 50)

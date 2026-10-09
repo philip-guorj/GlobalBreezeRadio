@@ -25,7 +25,7 @@ try:
 except ImportError:
     pass
 
-SERVER = os.getenv("BR_SSH_SERVER", "43.156.131.60")
+SERVER = os.getenv("BR_SSH_SERVER", "43.159.51.5")
 USER = os.getenv("BR_SSH_USER", "ubuntu")
 PASSWORD = os.getenv("BR_SSH_PASSWORD", "")
 REMOTE_DIR = os.getenv("BR_SSH_REMOTE_DIR", "/var/www/breezeradio")

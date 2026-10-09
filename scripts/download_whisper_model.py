@@ -112,11 +112,11 @@ def download_model(dest_dir: str) -> str:
     print("上传到服务器命令（进入 output_dir 父目录执行）：")
     print()
     print(f"  rsync -avz --progress {os.path.dirname(output_dir)}/ \\")
-    print(f"    ubuntu@43.156.131.60:/var/www/breezeradio/models/{REPO_ID.split('/')[0]}/")
+    print(f"    ubuntu@43.159.51.5:/var/www/breezeradio/models/{REPO_ID.split('/')[0]}/")
     print()
     print("或使用 SFTP：")
     print(f"  scp -r {os.path.dirname(output_dir)}/* \\")
-    print(f"    ubuntu@43.156.131.60:/var/www/breezeradio/models/{REPO_ID}/")
+    print(f"    ubuntu@43.159.51.5:/var/www/breezeradio/models/{REPO_ID}/")
     print("=" * 60)
 
     return output_dir

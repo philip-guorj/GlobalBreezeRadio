@@ -14,7 +14,7 @@ import paramiko
 try:
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh.connect('43.156.131.60', port=22, username='ubuntu',
+    ssh.connect('43.159.51.5', port=22, username='ubuntu',
                 pkey=paramiko.RSAKey.from_private_key_file(r'C:\Users\phili\.ssh\tencent-vpn'), timeout=8)
     print("SSH 连接成功")
     stdin, stdout, stderr = ssh.exec_command('echo ok', timeout=5)
