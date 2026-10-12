@@ -99,12 +99,17 @@ for SCCFG in "ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig
 done
 
 # ---------- 6) 校验 ----------
-if [ -f "$XCCONFIG" ]; then
-    echo "[BR-CI] ✅ xcconfig 已存在，脚本成功"
+# 注意：这里必须显式定义路径。上一版曾误用未初始化的 $XCCONFIG，导致明明全部
+# 成功却走到"xcconfig 缺失"分支并以 exit 1 结束（CI 记录为脚本失败）。
+XCCONFIG_DEBUG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
+XCCONFIG_RELEASE="ios/App/Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"
+if [ -f "$XCCONFIG_DEBUG" ] && [ -f "$XCCONFIG_RELEASE" ]; then
+    echo "[BR-CI] ✅ debug/release xcconfig 均已存在，脚本成功"
     set +x
     exit 0
 fi
-echo "[BR-CI] ❌ xcconfig 缺失"
+echo "[BR-CI] ❌ xcconfig 缺失（debug 存在: $(test -f "$XCCONFIG_DEBUG" && echo 是 || echo 否)，"
+echo "                release 存在: $(test -f "$XCCONFIG_RELEASE" && echo 是 || echo 否)）"
 ls -la ios/App/Pods 2>&1 | head -10
 set +x
 exit 1
