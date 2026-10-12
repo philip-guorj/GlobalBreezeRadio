@@ -62,6 +62,13 @@ npm install --ignore-scripts --no-audit --no-fund 2>&1 | tail -15
 echo "[BR-CI] npm install 退出码 = $?"
 echo "[BR-CI] node_modules/@capacitor/ios 存在: $(test -d node_modules/@capacitor/ios && echo 是 || echo 否)"
 
+# ---------- 2.5) 修复 Pods 脚本可执行权限 ----------
+# 背景：Pods 已入库，但 .sh（如 Pods-App-frameworks.sh）以 644 进入 git，
+#       全新 checkout 后无 +x 位，[CP] Embed Pods Frameworks 阶段会报
+#       "Permission denied" 导致 exit 65。这里兜底 chmod +x（幂等）。
+find ios/App/Pods -name '*.sh' -exec chmod +x {} + 2>/dev/null
+echo "[BR-CI] Pods .sh 可执行权限已兜底: $(find ios/App/Pods -name '*.sh' 2>/dev/null | head -1)"
+
 # ---------- 3) 网页资源与配置 ----------
 mkdir -p ios/App/App/public
 cp -R www/. ios/App/App/public/ && echo "[BR-CI] ✅ public 已生成"
