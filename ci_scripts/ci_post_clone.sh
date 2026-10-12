@@ -2,42 +2,73 @@
 # ============================================================
 # Xcode Cloud — clone 之后执行的构建脚本
 #
-# 为什么必须有这个脚本：
-# ios/.gitignore 忽略了下面 4 类「生成物」，它们都不在 GitHub 上，
-# Xcode Cloud clone 完不会自动产生，必须本地重新生成：
+# 背景：ios/.gitignore 忽略了 4 类生成物，GitHub 上一个都没有，
+# Xcode Cloud clone 完必须重新生成，否则报
+#   "Unable to open base configuration reference file
+#    '.../Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig'"
 #
-#   App/Pods                       → 缺 Pods-App.debug.xcconfig 就会报
-#                                    "Unable to open base configuration
-#                                     reference file"（本次报错的根因）
-#   App/App/public                 → 缺网页资源，装出来是空白 App
-#   App/App/capacitor.config.json  → 缺 Capacitor 运行配置
-#   capacitor-cordova-ios-plugins  → 缺 Cordova 插件（如 cordova-plugin-purchase）
-#                                    的原生桥接代码，内购会失效
+#   App/Pods                        → xcconfig（本次报错根因）
+#   App/App/public                  → 网页资源
+#   App/App/capacitor.config.json   → Capacitor 运行配置
+#   capacitor-cordova-ios-plugins   → Cordova 插件（内购）的原生桥接；
+#                                     Podfile 会引用它，缺失时 pod install 直接失败
 #
-# `npx cap sync ios` = cap copy（生成 public + cordova 插件文件）
-#                    + cap update（pod install，生成 Pods 与 xcconfig）
-# 一条命令覆盖上面全部四项，因此不要在 CI 上只跑 pod install。
+# 排查提示：构建日志里应能看到下面的 [BR-CI] 标记。
+#   看不到 → 脚本没被 Xcode Cloud 执行（多半是 ci_scripts 位置问题）
+#   看得到 → 脚本跑了，看它卡在哪一步
 # ============================================================
 set -e
 
-echo "▶ CI_WORKSPACE = ${CI_WORKSPACE}"
+echo "[BR-CI] ========== ci_post_clone 开始 =========="
+echo "[BR-CI] CI_WORKSPACE = ${CI_WORKSPACE}"
+
 cd "${CI_WORKSPACE}"
 
-# Xcode Cloud 的 PATH 可能不含 node，补上常见安装位置
+# Xcode Cloud 的 PATH 可能不含 node / pod
 export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+export LANG=en_US.UTF-8
 
 if ! command -v node >/dev/null 2>&1; then
-    echo "⚠️ 未找到 node，尝试用 Homebrew 安装…"
-    brew install node || { echo "❌ 安装 node 失败"; exit 1; }
+    echo "[BR-CI] 未找到 node，尝试 Homebrew 安装…"
+    brew install node || { echo "[BR-CI] ❌ 安装 node 失败"; exit 1; }
 fi
-echo "▶ node $(node -v) / npm $(npm -v)"
+echo "[BR-CI] node $(node -v) / npm $(npm -v)"
 
-# 安装依赖（含 @capacitor/cli、cordova-plugin-purchase）
-# 注意：package-lock.json 被 .gitignore 忽略、不在仓库里，
-# 所以这里必须用 npm install，不能用 npm ci（npm ci 会因缺 lock 文件直接失败）。
-npm install
+# 注意两点：
+#   1) 用 --ignore-scripts：仓库依赖里有 playwright，正常 npm install 会在
+#      postinstall 下载上百 MB 浏览器，CI 上容易超时/失败，而 cap sync 并不需要它。
+#   2) 不能用 npm ci：package-lock.json 被 .gitignore 忽略、不在仓库里。
+echo "[BR-CI] ▶ npm install（忽略 postinstall 脚本）"
+npm install --ignore-scripts --no-audit --no-fund
 
-# 重新生成所有被 gitignore 的 iOS 工程内容
-npx cap sync ios
+echo "[BR-CI] ▶ npx cap sync ios（会生成 public / config / cordova 插件 / Pods）"
+npx cap sync ios || {
+    echo "[BR-CI] ⚠️ cap sync 失败，尝试手动兜底"
+    mkdir -p ios/App/App/public
+    cp -R www/. ios/App/App/public/
+    cp capacitor.config.json ios/App/App/capacitor.config.json
+    cd ios/App
+    pod install --repo-update
+    cd "${CI_WORKSPACE}"
+}
 
-echo "✅ ci_post_clone 完成"
+# ---- 显式校验：xcconfig 必须真的存在 ----
+XCCONFIG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
+if [ ! -f "$XCCONFIG" ]; then
+    echo "[BR-CI] ❌ 仍未生成 $XCCONFIG"
+    echo "[BR-CI] Pods 目录内容："
+    ls -la ios/App/Pods 2>&1 | head -20
+    echo "[BR-CI] 尝试直接 pod install 补救…"
+    cd ios/App
+    pod install --repo-update
+    cd "${CI_WORKSPACE}"
+fi
+
+if [ -f "$XCCONFIG" ]; then
+    echo "[BR-CI] ✅ $XCCONFIG 已生成"
+else
+    echo "[BR-CI] ❌ 补救后仍缺失，构建必定失败；请检查上面 pod 的输出"
+    exit 1
+fi
+
+echo "[BR-CI] ========== ci_post_clone 完成 =========="
