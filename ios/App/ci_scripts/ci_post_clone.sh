@@ -1,13 +1,16 @@
 #!/bin/sh
 # ============================================================
-# Xcode Cloud — clone 之后执行的构建脚本（诊断版）
+# Xcode Cloud — clone 之后执行的构建脚本
 #
-# 本版目标：一次构建就定位失败点。
-#   · set -x 打开命令追踪，每一步都会打印
-#   · 不设 set -e，失败后继续执行，把全部环境信息打完
-#   · 只在最后 xcconfig 仍缺失时才 exit 1
+# 核心思路：
+#   Pods 目录已提交进仓库（约 260K），而 Podfile 里的 pod 都是 :path
+#   引用 ../../node_modules/@capacitor/ios —— 所以只要 node_modules 存在，
+#   用仓库里现成的 Pods 就能构建，**不依赖 pod install**。
+#   因此本脚本把 pod install 降级为「尽力而为」，失败不阻断构建。
 #
-# 排查：日志里搜 [BR-CI]，看最后一条是哪一步。
+# 唯一必需的一步：npm install（node_modules 无法入库，107M）
+#
+# 排查：日志搜 [BR-CI]
 # ============================================================
 set -x
 
@@ -18,51 +21,55 @@ cd "${CI_WORKSPACE}" || exit 1
 export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 export LANG=en_US.UTF-8
 
-echo "[BR-CI] PATH = $PATH"
 echo "[BR-CI] pwd  = $(pwd)"
-echo "[BR-CI] node = $(command -v node)  $(node -v 2>/dev/null)"
-echo "[BR-CI] npm  = $(command -v npm)   $(npm -v 2>/dev/null)"
-echo "[BR-CI] pod  = $(command -v pod)   $(pod --version 2>/dev/null)"
-echo "[BR-CI] ruby = $(command -v ruby)  $(ruby -v 2>/dev/null | head -1)"
+echo "[BR-CI] node = $(command -v node) $(node -v 2>/dev/null)"
+echo "[BR-CI] npm  = $(command -v npm)  $(npm -v 2>/dev/null)"
+echo "[BR-CI] pod  = $(command -v pod)  $(pod --version 2>/dev/null)"
 
-echo "[BR-CI] ---- 仓库根目录 ----"
-ls -la | head -25
-
-# ---------- 1) 依赖 ----------
+# ---------- 1) 依赖（唯一必需步骤）----------
 if command -v npm >/dev/null 2>&1; then
     npm install --ignore-scripts --no-audit --no-fund 2>&1 | tail -25
     echo "[BR-CI] npm install 退出码 = $?"
 else
-    echo "[BR-CI] ❌ 找不到 npm"
+    echo "[BR-CI] ❌ 找不到 npm，尝试 Homebrew 安装"
+    brew install node 2>&1 | tail -5
+    npm install --ignore-scripts --no-audit --no-fund 2>&1 | tail -25
+    echo "[BR-CI] 重装后 npm install 退出码 = $?"
 fi
-echo "[BR-CI] node_modules/@capacitor/ios 是否存在: $(test -d node_modules/@capacitor/ios && echo 是 || echo 否)"
+echo "[BR-CI] node_modules/@capacitor/ios 存在: $(test -d node_modules/@capacitor/ios && echo 是 || echo 否)"
 
 # ---------- 2) 网页资源与配置 ----------
 mkdir -p ios/App/App/public
 cp -R www/. ios/App/App/public/ && echo "[BR-CI] ✅ public 已生成"
 cp capacitor.config.json ios/App/App/capacitor.config.json && echo "[BR-CI] ✅ capacitor.config.json 已生成"
 
-# ---------- 3) Cordova 插件目录 ----------
-echo "[BR-CI] ---- capacitor-cordova-ios-plugins ----"
-ls -la ios/capacitor-cordova-ios-plugins 2>&1 | head -10
-
-# ---------- 4) pod install ----------
+# ---------- 3) pod install：尽力而为，失败不阻断 ----------
 cd ios/App || exit 1
-pod install 2>&1 | tail -40
-echo "[BR-CI] pod install 退出码 = $?"
+if command -v pod >/dev/null 2>&1; then
+    pod install 2>&1 | tail -25
+    echo "[BR-CI] pod install 退出码 = $?（非 0 也不阻断，Pods 已入库）"
+else
+    echo "[BR-CI] ⚠️ 无 pod 命令，跳过（依赖已入库的 Pods）"
+fi
 cd "${CI_WORKSPACE}" || exit 1
 
-# ---------- 5) 校验 ----------
-echo "[BR-CI] ---- Pods 目录 ----"
-ls -la ios/App/Pods 2>&1 | head -20
-
+# ---------- 4) 校验 ----------
 XCCONFIG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
 if [ -f "$XCCONFIG" ]; then
-    echo "[BR-CI] ✅ xcconfig 已生成，脚本成功"
+    echo "[BR-CI] ✅ xcconfig 已存在，脚本成功"
     set +x
     exit 0
-else
-    echo "[BR-CI] ❌ xcconfig 仍缺失 —— 请根据上面的 [BR-CI] 输出定位失败步骤"
-    set +x
-    exit 1
 fi
+
+echo "[BR-CI] ❌ xcconfig 缺失，最后一次尝试 pod install --repo-update"
+cd ios/App && pod install --repo-update 2>&1 | tail -25
+cd "${CI_WORKSPACE}"
+
+if [ -f "$XCCONFIG" ]; then
+    echo "[BR-CI] ✅ 补救成功"
+    set +x
+    exit 0
+fi
+echo "[BR-CI] ❌ 仍缺失，构建会失败"
+set +x
+exit 1
