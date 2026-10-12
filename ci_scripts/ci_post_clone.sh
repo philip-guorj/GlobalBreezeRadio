@@ -32,8 +32,10 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 echo "▶ node $(node -v) / npm $(npm -v)"
 
-# 严格按 package-lock.json 安装（含 @capacitor/cli、cordova-plugin-purchase）
-npm ci
+# 安装依赖（含 @capacitor/cli、cordova-plugin-purchase）
+# 注意：package-lock.json 被 .gitignore 忽略、不在仓库里，
+# 所以这里必须用 npm install，不能用 npm ci（npm ci 会因缺 lock 文件直接失败）。
+npm install
 
 # 重新生成所有被 gitignore 的 iOS 工程内容
 npx cap sync ios

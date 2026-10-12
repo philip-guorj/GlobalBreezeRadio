@@ -168,6 +168,10 @@ _*.js
 deploy_*.py
 apply_*.py
 confirm_*.py
+
+# 例外：会员权益部署脚本是长期维护的正式工具，必须入库
+# （否则 deploy_*.py 规则会把它一起忽略掉，别人 clone 后无法部署）
+!scripts/deploy_entitlement.py
 deep_*.py
 final_*.py
 global_*.py
@@ -200,6 +204,10 @@ tmp_*/
 # ============ 安全：签名密钥与代理凭据（推送前检查补加） ============
 *.keystore
 releases/**/*.keystore
+
+# App Store Connect API 私钥（.p8）—— 绝对不能入库
+*.p8
+AuthKey_*.p8
 singbox_config*.json
 # ============ 二进制/构建产物/临时日志（避免入库膨胀） ============
 *.whl
