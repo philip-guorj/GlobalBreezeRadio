@@ -109,7 +109,7 @@
             var delayCls = delayClass(delayMs);
             var flag = countryToFlag(station.countrycode || '');
             var url = resolveStreamUrl(station) || '';
-            var isFav = isFavorite({url: url});
+            var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
             var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
             var itemCls = 'search-result-item' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
             var sid = station.id || station.station_uuid || station.station_id || '';

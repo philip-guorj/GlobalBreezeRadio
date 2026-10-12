@@ -15,7 +15,7 @@
             var flag = countryToFlag(st.countrycode || '');
             var sid = st.id || st.station_uuid || '';
             var url = resolveStreamUrl(st) || '';
-            var isFav = isFavorite({url: url});
+            var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '')
                 + _buildTimeSegmentBar(st)

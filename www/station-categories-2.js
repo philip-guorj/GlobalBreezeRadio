@@ -76,7 +76,7 @@
             var flag = countryToFlag(st.countrycode || '');
             var sid = st.id || st.station_uuid || '';
             var url = resolveStreamUrl(st) || '';
-            var isFav = isFavorite({url: url});
+            var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '')
                 + _buildTimeSegmentBar(st)
@@ -298,7 +298,7 @@
             var delayCls = delayClass(delayMs);
             var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
             var url = resolveStreamUrl(station) || '';
-            var isFav = isFavorite({url: url});
+            var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
             var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
             var cardCls = 'category-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
             var sid = station.id || station.station_uuid || station.station_id || '';
@@ -333,7 +333,10 @@
         var faviconOk = station.favicon && (typeof window.isValidFavicon !== 'function' || window.isValidFavicon(station.favicon));
         var fav = faviconOk ? ((typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : station.favicon) : '';
         var url = resolveStreamUrl(station) || '';
-        var isFav = isFavorite({url: url});
+        // 收藏页（prefix==='fav'）的卡片本身就来自 favorites 数组，必为已收藏 → 直接显示 ★，
+        // 彻底规避任何匹配失败（url/url_resolved 不一致、缺 url/uuid、纯名字脏数据等）导致收藏页反而丢星。
+        // 其它栏目（分类/推荐/搜索）才按 url/url_resolved 真实判定收藏态。
+        var isFav = (prefix === 'fav') ? true : isFavorite({url: station.url, url_resolved: station.url_resolved});
         // 播放态判定改用权威的 playingStationRef()（与 setCardPlayState / 推荐页同源），
         // 不再只比对 window.stations[currentStationIndex]——否则「从分类/API 收藏、不在 stations(240) 内」
         // 的电台经 playStationByUrl 播放后，收藏页点击触发的整页重绘(_renderFavoritesPage)会把 .playing 擦掉，

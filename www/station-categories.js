@@ -299,7 +299,7 @@ function _renderRecommendPage(container) {
         var delayMs = station.delay_ms || 0;
         var delayCls = delayClass(delayMs);
         var url = resolveStreamUrl(station) || '';
-        var isFav = isFavorite({url: url});
+        var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
         var isPlaying = _peekIsPlaying(station);
         var cls = 'recommend-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
@@ -352,7 +352,7 @@ function _renderRecommendPage(container) {
         var delayCls = delayClass(delayMs);
         var lang = String(station.languagecodes || '').split(',')[0].trim().slice(0, 2).toUpperCase();
         var url = resolveStreamUrl(station) || '';
-        var isFav = isFavorite({url: url});
+        var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
         var isPlaying = _peekIsPlaying(station);
         var heat = _peekHeat(station.clickcount);
         var sid = station.id || station.station_uuid || station.station_id || '';
