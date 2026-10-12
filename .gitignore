@@ -170,8 +170,9 @@ apply_*.py
 confirm_*.py
 
 # 例外：会员权益部署脚本是长期维护的正式工具，必须入库
-# （否则 deploy_*.py 规则会把它一起忽略掉，别人 clone 后无法部署）
+# （否则 deploy_*.py / apply_*.py 规则会把它们一起忽略掉，别人 clone 后无法部署）
 !scripts/deploy_entitlement.py
+!server/apply_entitlement_sql.py
 deep_*.py
 final_*.py
 global_*.py

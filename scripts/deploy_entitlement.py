@@ -42,6 +42,7 @@ REMOTE_SQL = f"{API_HOME}/migrate_entitlement.sql"
 LOCAL_ENT = os.path.join(SERVER_DIR, "entitlement.py")
 LOCAL_API = os.path.join(SERVER_DIR, "api_server.py")
 LOCAL_SQL = os.path.join(SERVER_DIR, "migrate_entitlement.sql")
+LOCAL_APPLY_SQL = os.path.join(SERVER_DIR, "apply_entitlement_sql.py")
 
 TABLES = ("user_entitlements", "iap_transactions", "ai_daily_usage")
 
@@ -82,10 +83,10 @@ def local_precheck():
     print("步骤 0：本地预检")
     print("=" * 60)
 
-    for path in (LOCAL_ENT, LOCAL_API, LOCAL_SQL):
+    for path in (LOCAL_ENT, LOCAL_API, LOCAL_SQL, LOCAL_APPLY_SQL):
         if not os.path.exists(path):
             fail(f"缺少文件: {path}")
-    ok("三个待部署文件均存在")
+    ok("四个待部署文件均存在")
 
     for path in (LOCAL_ENT, LOCAL_API):
         try:
@@ -117,10 +118,9 @@ def remote_precheck(client):
         fail(f"服务器上缺少 {API_HOME}/db_config.py —— entitlement.py 依赖它，无法部署")
     ok(f"{API_HOME}/db_config.py 存在")
 
+    # 建表走 python + db_config（服务器未配置 BR_DB_PASSWORD，psql CLI 会卡在密码提示）
     out, _ = run(client, "which psql || echo NOPSQL")
-    if "NOPSQL" in out:
-        fail("服务器上没有 psql，无法执行建表；请改用 apply_sql.py 方式")
-    ok("psql 可用")
+    info("psql: " + ("可用" if "NOPSQL" not in out else "不可用（建表改用 python 方式，不受影响）"))
 
     # Apple 服务器通知（ASN V2）验签依赖 cryptography；
     # 缺失时收据校验仍可用，但续订/退款回调会全部被拒（fail closed）。
@@ -182,30 +182,18 @@ def migrate(client):
     print("步骤 3：执行建表")
     print("=" * 60)
 
-    cmd = (
-        f"cd {API_HOME} && set -a && . ./.env 2>/dev/null; set +a; "
-        f"PGPASSWORD=\"${{BR_DB_PASSWORD}}\" psql "
-        f"-h \"${{BR_DB_HOST:-127.0.0.1}}\" -p \"${{BR_DB_PORT:-5432}}\" "
-        f"-U \"${{BR_DB_USER:-br_admin}}\" -d \"${{BR_DB_NAME:-radiobreeze}}\" "
-        f"-v ON_ERROR_STOP=1 -f {REMOTE_SQL}"
-    )
-    out, err = run(client, cmd, timeout=120)
-    if err and "ERROR" in err.upper():
-        fail(f"建表失败，已中止（未上传 api_server.py，服务不受影响）:\n{err}")
+    # 用 python 复用 db_config 的连接配置执行，避免 psql 密码交互挂起
+    upload(client, LOCAL_APPLY_SQL, f"{API_HOME}/apply_entitlement_sql.py", "建表执行器")
+    out, err = run(client, f"cd {API_HOME} && python3 apply_entitlement_sql.py",
+                   timeout=180)
+    if "表校验" not in out:
+        fail(f"建表失败，已中止（未上传 api_server.py，服务不受影响）:\n{out}\n{err}")
     ok("建表脚本执行完成")
 
-    # 校验三张表
-    tables_sql = ",".join(f"'{t}'" for t in TABLES)
-    check_cmd = (
-        f"cd {API_HOME} && set -a && . ./.env 2>/dev/null; set +a; "
-        f"PGPASSWORD=\"${{BR_DB_PASSWORD}}\" psql -h \"${{BR_DB_HOST:-127.0.0.1}}\" "
-        f"-U \"${{BR_DB_USER:-br_admin}}\" -d \"${{BR_DB_NAME:-radiobreeze}}\" -tAc "
-        f"\"SELECT count(*) FROM pg_tables WHERE tablename IN ({tables_sql})\""
-    )
-    out, _ = run(client, check_cmd, timeout=60)
-    cnt = out.strip().split("\n")[-1].strip() if out.strip() else "0"
-    if cnt != str(len(TABLES)):
-        fail(f"表校验失败：应存在 {len(TABLES)} 张，实际 {cnt}。请检查上面输出。")
+    # 解析 "表校验: N/3 存在"
+    m = re.search(r"表校验:\s*(\d+)/(\d+)", out)
+    if not m or m.group(1) != m.group(2):
+        fail(f"表校验失败：应存在 {len(TABLES)} 张，实际输出为「{out.strip()}」")
     ok(f"{len(TABLES)} 张权益表均已创建: {', '.join(TABLES)}")
 
 
