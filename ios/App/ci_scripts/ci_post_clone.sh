@@ -77,8 +77,25 @@ else
 fi
 cd "${ROOT}" || exit 1
 
-# ---------- 5) 校验 ----------
+# ---------- 5) 关闭签名要求（仅 CI）----------
+# 背景与本地实测结论见 ci_pre_xcodebuild.sh：
+#   CI 用临时签名 + 工程 Automatic signing → "requires a development certificate"
+#   追加 CODE_SIGNING_ALLOWED=NO / CODE_SIGNING_REQUIRED=NO 后 BUILD SUCCEEDED
+# 这里再补一次，作为 pre-xcodebuild 未被执行时的兜底（追加前先检查，幂等）。
+# 只改 Pods 的 xcconfig，不动 App.xcodeproj，本地签名不受影响。
 XCCONFIG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
+if [ -f "$XCCONFIG" ]; then
+    if grep -q "CODE_SIGNING_ALLOWED" "$XCCONFIG"; then
+        echo "[BR-CI] 签名设置已存在，跳过"
+    else
+        printf '\n// Xcode Cloud: 临时签名下关闭签名要求（仅 CI，不改动工程文件）\nCODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\n' >> "$XCCONFIG"
+        echo "[BR-CI] ✅ 已追加签名设置（关闭签名要求）"
+    fi
+else
+    echo "[BR-CI] ⚠️ xcconfig 不存在，跳过签名补丁"
+fi
+
+# ---------- 6) 校验 ----------
 if [ -f "$XCCONFIG" ]; then
     echo "[BR-CI] ✅ xcconfig 已存在，脚本成功"
     set +x
