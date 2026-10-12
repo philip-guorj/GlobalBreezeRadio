@@ -394,6 +394,25 @@ def check_secret(client):
         ok("BR_APPLE_SHARED_SECRET 已配置")
 
 
+def check_gate_switch(client):
+    """提示门控总开关状态 —— 防止在用户还无法购买时就锁死功能。"""
+    print("\n" + "=" * 60)
+    print("步骤 7：门控总开关")
+    print("=" * 60)
+    out, _ = run(client, "grep -h '^BR_VIP_GATE_ENABLED' /home/ubuntu/.env 2>/dev/null | tail -1 || echo NONE")
+    line = (out or "").strip()
+    if not line or line == "NONE":
+        print("ℹ️  BR_VIP_GATE_ENABLED 未设置 → 默认【关闭】")
+        print("    本次部署不会改变任何用户可见行为（安全）")
+    elif re.search(r"=(1|true|yes|on)\s*$", line, re.I):
+        print("⚠️  门控【已开启】：非会员（iOS/Web）会立即被限量/拦截")
+        print("    请确认订阅商品与客户端购买流程都已就绪")
+    else:
+        print("ℹ️  门控当前【关闭】（安全状态）")
+    print("    开启方式: echo 'BR_VIP_GATE_ENABLED=1' >> /home/ubuntu/.env"
+          " && sudo systemctl restart br-api")
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -454,6 +473,7 @@ def main():
             info("已指定 --no-www，跳过前端发布")
 
         check_secret(client)
+        check_gate_switch(client)
 
         print("\n" + "=" * 60)
         print("🎉 部署完成")

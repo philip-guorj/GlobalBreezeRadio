@@ -97,8 +97,26 @@ def get_client_platform(request: Request, platform_q: Optional[str] = None) -> s
     return p or "unknown"
 
 
+def vip_gate_enabled() -> bool:
+    """门控总开关（环境变量 BR_VIP_GATE_ENABLED，默认关闭）。
+
+    存在的意义：代码可以先上线，但门控不生效；等「App Store 订阅商品 +
+    客户端购买流程」都就绪后，再把开关打开。
+
+    ⚠️ 千万不要在用户还无法购买时就打开门控：那等于把搜索深度、分类深挖、
+    收藏云同步、AI 等功能对全体用户锁死，且没有付费出口 —— 属于线上事故。
+    """
+    return os.getenv("BR_VIP_GATE_ENABLED", "0").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
 def is_enforced(platform: str) -> bool:
-    """该平台是否执行完整 VIP 门控（方案B：Android 豁免）。"""
+    """该平台是否执行完整 VIP 门控。
+
+    条件：总开关已打开 且 平台非豁免（方案B：Android 豁免）。
+    """
+    if not vip_gate_enabled():
+        return False
     return (platform or "unknown").lower() not in EXEMPT_PLATFORMS
 
 
