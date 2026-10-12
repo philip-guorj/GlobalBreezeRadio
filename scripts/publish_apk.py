@@ -227,13 +227,26 @@ def main(with_zip=False):
             # 显式 null：与"zip 生成失败遗留"区分开，表达"本版有意不提供热更"。
             # deploy_all.py 的继承逻辑见此值即不再沿用线上旧 zipUrl。
             vinfo["zipUrl"] = None
+        old = {}
         try:
             with sftp.open(remote_ver, "r") as f:
-                old = json.loads(f.read().decode("utf-8"))
+                old = json.loads(f.read().decode("utf-8")) or {}
             print(f"  旧清单: v{old.get('versionName')} code={old.get('versionCode')} "
                   f"apk={old.get('apkSize')}B zip={str(old.get('zipMd5'))[:8]}…")
         except Exception as e:
             print(f"  ⚠️ 线上 app-version.json 读取失败({e})，按全量字段写入")
+
+        # ===== iOS 商店链接 =====
+        # iOS 无法像安卓那样从网站下载 .ipa（Apple 签名机制），只能跳 App Store / TestFlight。
+        # 链接来源：本地 .env 的 BR_IOS_STORE_URL 优先，其次继承线上原值。
+        # 必须继承 —— 否则每次发版若本地未配置，都会把线上已有的 iosStoreUrl 抹掉。
+        _ios_url = os.getenv("BR_IOS_STORE_URL", "").strip() \
+            or str(old.get("iosStoreUrl", "") or "").strip()
+        if _ios_url:
+            vinfo["iosStoreUrl"] = _ios_url
+            print(f"  🍎 iosStoreUrl = {_ios_url}")
+        else:
+            print("  ⚠️ 未配置 BR_IOS_STORE_URL 且线上无历史值，本次不写入 iosStoreUrl")
 
         tmp = os.path.join(tempfile.gettempdir(), "br-app-version-publish.json")
         with open(tmp, "w", encoding="utf-8") as f:
