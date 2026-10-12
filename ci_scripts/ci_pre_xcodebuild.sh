@@ -33,23 +33,24 @@ fi
 echo "[BR-CI] 仓库根 = ${ROOT}"
 cd "${ROOT}" || exit 1
 
-CFG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
-
-if [ ! -f "$CFG" ]; then
-    echo "[BR-CI] ⚠️ 找不到 $CFG，跳过（构建可能仍因签名失败）"
-    set +x
-    exit 0
-fi
-
-if grep -q "CODE_SIGNING_ALLOWED" "$CFG"; then
-    echo "[BR-CI] 已包含签名设置，跳过"
-else
-    printf '\n// Xcode Cloud: 临时签名下关闭签名要求（仅 CI，不改动工程文件）\nCODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\n' >> "$CFG"
-    echo "[BR-CI] ✅ 已追加签名设置到 $CFG"
-fi
-
-echo "[BR-CI] ---- 追加后的尾部 ----"
-tail -5 "$CFG"
+# 两个都要打：实测 App.xcodeproj 与 Pods.xcodeproj 的
+# defaultConfigurationName 均为 Release，未指定 -configuration 时
+# xcodebuild 用的是 Release，只改 debug 那份完全无效（这是上一版失败原因）。
+for CFG in "ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig" \
+           "ios/App/Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; do
+    if [ ! -f "$CFG" ]; then
+        echo "[BR-CI] ⚠️ 不存在: $CFG"
+        continue
+    fi
+    if grep -q "CODE_SIGNING_ALLOWED" "$CFG"; then
+        echo "[BR-CI] 已有签名设置，跳过: $CFG"
+    else
+        printf '\n// Xcode Cloud: 临时签名下关闭签名要求（仅 CI，不改动工程文件）\nCODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\n' >> "$CFG"
+        echo "[BR-CI] ✅ 已追加签名设置: $CFG"
+    fi
+    echo "[BR-CI] ---- $CFG 尾部 ----"
+    tail -3 "$CFG"
+done
 
 echo "[BR-CI] ===== ci_pre_xcodebuild 完成 ====="
 set +x

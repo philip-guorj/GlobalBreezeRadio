@@ -83,17 +83,20 @@ cd "${ROOT}" || exit 1
 #   追加 CODE_SIGNING_ALLOWED=NO / CODE_SIGNING_REQUIRED=NO 后 BUILD SUCCEEDED
 # 这里再补一次，作为 pre-xcodebuild 未被执行时的兜底（追加前先检查，幂等）。
 # 只改 Pods 的 xcconfig，不动 App.xcodeproj，本地签名不受影响。
-XCCONFIG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
-if [ -f "$XCCONFIG" ]; then
-    if grep -q "CODE_SIGNING_ALLOWED" "$XCCONFIG"; then
-        echo "[BR-CI] 签名设置已存在，跳过"
-    else
-        printf '\n// Xcode Cloud: 临时签名下关闭签名要求（仅 CI，不改动工程文件）\nCODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\n' >> "$XCCONFIG"
-        echo "[BR-CI] ✅ 已追加签名设置（关闭签名要求）"
+# 两个都要打：defaultConfigurationName 为 Release，只改 debug 无效
+for SCCFG in "ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig" \
+             "ios/App/Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; do
+    if [ ! -f "$SCCFG" ]; then
+        echo "[BR-CI] ⚠️ xcconfig 不存在: $SCCFG"
+        continue
     fi
-else
-    echo "[BR-CI] ⚠️ xcconfig 不存在，跳过签名补丁"
-fi
+    if grep -q "CODE_SIGNING_ALLOWED" "$SCCFG"; then
+        echo "[BR-CI] 签名设置已存在，跳过: $SCCFG"
+    else
+        printf '\n// Xcode Cloud: 临时签名下关闭签名要求（仅 CI，不改动工程文件）\nCODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\n' >> "$SCCFG"
+        echo "[BR-CI] ✅ 已追加签名设置: $SCCFG"
+    fi
+done
 
 # ---------- 6) 校验 ----------
 if [ -f "$XCCONFIG" ]; then
