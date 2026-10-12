@@ -6,7 +6,11 @@ DerivedData
 xcuserdata
 
 # Cordova plugins for Capacitor
-capacitor-cordova-ios-plugins
+# 注意：原本不入库（由 cap sync 从 node_modules 生成），但 Xcode Cloud 上
+# 依赖 npx cap 生成它时容易失败，导致 pod install 找不到该目录而中断。
+# 该目录仅 ~88K，改为入库以保证 CI 只需 npm install + pod install 即可构建。
+# ⚠️ 升级 cordova-plugin-purchase 后需本地 npx cap sync ios 重新生成并提交。
+# capacitor-cordova-ios-plugins
 
 # Generated Config files
 App/App/capacitor.config.json
