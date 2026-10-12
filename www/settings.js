@@ -441,8 +441,13 @@
             list.appendChild(checkItem);
         })();
 
-        // 6. 下载安卓 App（直接下载）
-        list.appendChild(buildDownloadApkItem(_t));
+        // 6. 下载/更新 App：按平台分流
+        //    Android → APK 可直接下载；iOS 无 APK 通道（Apple 签名机制），跳 App Store
+        if (brNativePlatform() === 'ios') {
+            list.appendChild(buildIosStoreItem(_t));
+        } else {
+            list.appendChild(buildDownloadApkItem(_t));
+        }
 
         // 6.5. 电台登记（放在关于上方）
         var registerItem = document.createElement('div');
@@ -993,6 +998,87 @@
     };
 
 
+
+    /**
+     * iOS 分发说明：
+     * Apple 的签名机制决定了 .ipa 无法像安卓 APK 那样从网站直接下载安装，
+     * 只能走 App Store（正式）或 TestFlight（公测）。iOS 原生也没有
+     * RadioPlayer.downloadUpdate（该项目仅 Android UpdateManager 有实现），
+     * 所以 iOS 端此处只提供跳转入口。
+     *
+     * 链接优先级：服务端清单 app-version.json 的 iosStoreUrl
+     *             → window.BR_IOS_STORE_URL → 内置兜底
+     * 走清单的好处：换商店链接/切 TestFlight 不必重新发版。
+     */
+    // TODO: 上架后替换为真实的 App Store 链接
+    var IOS_STORE_FALLBACK = 'https://apps.apple.com/cn/app/id0000000000';
+
+    /** 当前运行平台：ios / android / web */
+    function brNativePlatform() {
+        try {
+            if (window.Entitlement && typeof window.Entitlement.platform === 'function') {
+                var _p = String(window.Entitlement.platform() || '').toLowerCase();
+                if (_p) return _p;
+            }
+            if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+                var _c = String(window.Capacitor.getPlatform() || '').toLowerCase();
+                if (_c) return _c;
+            }
+        } catch (e) { /* ignore */ }
+        var _ua = (navigator.userAgent || '').toLowerCase();
+        if (/iphone|ipad|ipod/.test(_ua)) return 'ios';
+        if (/android/.test(_ua)) return 'android';
+        return 'web';
+    }
+
+    function resolveIosStoreUrl() {
+        try {
+            var _u = window._appUpdate;
+            if (_u && _u.iosStoreUrl) return _u.iosStoreUrl;
+        } catch (e) { /* ignore */ }
+        return window.BR_IOS_STORE_URL || IOS_STORE_FALLBACK;
+    }
+
+    /** 构建 iOS「在 App Store 中打开」选项行 */
+    function buildIosStoreItem(_t) {
+        var item = document.createElement('div');
+        item.className = 'settings-item settings-item-ios';
+        item.style.cssText = 'cursor:pointer;text-decoration:none;color:inherit;';
+        item.onclick = function() {
+            var _url = resolveIosStoreUrl();
+            try {
+                var _b = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+                if (_b && typeof _b.open === 'function') {
+                    _b.open({ url: _url });
+                    return;
+                }
+            } catch (e) { /* 降级到 window.open */ }
+            window.open(_url, '_system');
+        };
+
+        var left = document.createElement('div');
+        left.className = 'settings-item-left';
+
+        var textGroup = document.createElement('div');
+        textGroup.className = 'settings-item-text';
+
+        var labelSpan = document.createElement('div');
+        labelSpan.className = 'settings-item-label';
+        labelSpan.textContent = _t('aboutDownloadIos') || '在 App Store 中打开';
+        labelSpan.style.color = '#22c55e';
+        labelSpan.style.fontSize = '15px';
+
+        var descSpan = document.createElement('div');
+        descSpan.className = 'settings-item-desc';
+        descSpan.textContent = _t('settingsIosStoreDesc')
+            || 'iOS 不支持从网站直接安装，请前往 App Store 下载或更新';
+
+        textGroup.appendChild(labelSpan);
+        textGroup.appendChild(descSpan);
+        left.appendChild(textGroup);
+        item.appendChild(left);
+        return item;
+    }
 
     /**
      * 构建"下载安卓 App"选项行
