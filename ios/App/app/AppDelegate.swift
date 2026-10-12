@@ -10,23 +10,45 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 关键：配置后台音频会话，使锁屏/后台能继续播放电台
         configureAudioSession()
+        // 系统“正在播放”：把网页播放状态同步到锁屏/通知栏/手表 Now Playing
+        NowPlayingManager.shared.activate()
         return true
     }
 
     // MARK: - UIScene 生命周期（iOS 13+ / 新 SDK 强制要求，否则启动失败导致黑屏）
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        // 不依赖 Info.plist 的 UISceneManifest（cap sync 会清空它），
+        // 直接在代码里指定委托类与 Storyboard，规避 “Info.plist contained no UIScene configuration dictionary” 黑屏。
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = AppDelegate.self
+        config.storyboard = UIStoryboard(name: "Main", bundle: nil)
+        return config
     }
 
     func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {}
 
+    // App 回到前台：补推一次当前播放状态到系统“正在播放”（事件驱动兜底，非轮询）
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        NowPlayingManager.shared.refreshNowPlaying()
+    }
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        // 系统会根据 Info.plist 的 UISceneStoryboardFile (Main) 自动创建 window 与初始 ViewController (CAPBridgeViewController)
-        guard let _ = scene as? UIWindowScene else { return }
+        // 显式创建 window 与根视图控制器（CAPBridgeViewController），
+        // 避免依赖 UIKit 的隐式 Storyboard 行为导致 window 为 nil -> 黑屏。
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        let storyboard = UIStoryboard(name: "Main", bundle: nil)
+        window.rootViewController = storyboard.instantiateInitialViewController()
+        window.makeKeyAndVisible()
+        self.window = window
     }
 
     // MARK: - 后台音频会话
     private func configureAudioSession() {
+        // 模拟器没有音频 HAL 设备，激活 AVAudioSession 会触发
+        // "AddInstanceForFactory: No factory registered ... F8BB1C28-..." 的无害日志，
+        // 且模拟器本就不发声，故跳过以避免噪音（真机照常配置）。
+        #if !targetEnvironment(simulator)
         // setCategory / setActive 不可在主线程同步调用，否则触发 AVAudioSession Hang Risk 警告（UI 卡顿）。
         // 统一放到后台队列执行，兼容 iOS 13+ 且不依赖 iOS 15 的异步 activate API。
         DispatchQueue.global(qos: .userInitiated).async {
@@ -47,6 +69,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
         ) { _ in
             // 中断结束自动恢复由前端 mediaSession 处理
         }
+        #endif
     }
 
     // MARK: - URL / Universal Links
