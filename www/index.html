@@ -4,7 +4,7 @@
     <!-- ===== 关键 CSS：在巨大样式表之前，确保登录页面立即可渲染 ===== -->
     <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#d5432f" id="metaThemeColor">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,23 +15,87 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=5.46.28">
+    <link id="manifestLink" rel="manifest" href="manifest.json">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
+                var __brErrSeen = {};
+        var __brErrCount = 0;
+        function __brShowError(msg, detail) {
+            try {
+                var full = '[BR-ERR] ' + msg + (detail ? '\n' + detail : '');
+                console.error('[BR-ERROR] ' + full);
+                var key = String(msg).slice(0, 120);
+                if (__brErrSeen[key]) return;
+                __brErrSeen[key] = true;
+                __brErrCount++;
+                if (__brErrCount > 8) return;
+                var box = document.getElementById('brErrorBox');
+                if (!box) {
+                    box = document.createElement('div');
+                    box.id = 'brErrorBox';
+                    box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#b91c1c;color:#fff;font:12px/1.45 ui-monospace,monospace;padding:8px 10px;max-height:45%;overflow:auto;white-space:pre-wrap;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+                    var root = document.body || document.documentElement;
+                    if (root) root.appendChild(box);
+                }
+                var div = document.createElement('div');
+                div.textContent = full;
+                box.appendChild(div);
+            } catch (e) {}
+        }
+                document.addEventListener('error', function(e) {
+            var t = e && e.target;
+            if (!t) return;
+            // SCRIPT / LINK 是本地关键资源，缺失才需红字告警
+            if (t.tagName === 'SCRIPT' || t.tagName === 'LINK') {
+                __brShowError('Resource load failed: ' + (t.src || t.href || '') + ' (local asset missing)');
+            } else if (t.tagName === 'IMG') {
+                // 电台图标等远程图片加载失败很常见(离线/404)，仅控制台提示，不弹红字
+                console.warn('[BR] image load failed (ignorable): ' + (t.src || t.href || ''));
+            }
+        }, true);
+        setTimeout(function() {
+            try {
+                var overlay = document.getElementById('brAuthOverlay');
+                var authed = document.body && document.body.classList.contains('br-authenticated');
+                var ovVis = overlay ? (getComputedStyle(overlay).display !== 'none' && getComputedStyle(overlay).visibility !== 'hidden') : false;
+                var app = document.querySelector('.app-container') || document.getElementById('appContainer') || document.querySelector('main');
+                var appVis = app ? (getComputedStyle(app).display !== 'none') : false;
+                var appKids = app ? app.querySelectorAll('*').length : 0;
+                var uiOk = (ovVis && overlay.children.length > 0) || (appVis && appKids > 5);
+                if (uiOk) return;
+                var d = document.createElement('div');
+                d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#7a1f1f;color:#fff;font:13px/1.5 monospace;padding:10px;white-space:pre-wrap;max-height:70%;overflow:auto;';
+                var errs = '';
+                try { errs = localStorage.getItem('br_errors') || '(无)'; } catch (e) {}
+                var hasToken = false; try { hasToken = !!localStorage.getItem('brUserToken'); } catch(e){}
+                var skip = false; try { skip = !!localStorage.getItem('brLoginSkipped'); } catch(e){}
+                d.textContent = '【前端诊断】未检测到可见且非空的主界面/登录层。\n' +
+                    'hasToken: ' + hasToken + ' | skipLogin: ' + skip + '\n' +
+                    'body.br-authenticated: ' + !!authed + '\n' +
+                    'brAuthOverlay 存在: ' + !!overlay + ' | 可见: ' + ovVis + ' | 子节点: ' + (overlay?overlay.children.length:0) + '\n' +
+                    '主容器 可见: ' + appVis + ' | 子节点数: ' + appKids + '\n' +
+                    'br_errors: ' + errs + '\n' +
+                    '→ 若 hasToken/skip=true 且主容器空：多为后端 API 在 iOS 上不可达导致主界面无数据；请连 Safari Web Inspector 看 Network。';
+                (document.body || document.documentElement).appendChild(d);
+            } catch (e) {}
+        }, 5000);
         window.onerror = function(msg, url, line, col, err) {
             try {
-                var errors = JSON.parse(localStorage.getItem('br_errors') || '[]');
-                errors.push({msg: String(msg), url: url, line: line, col: col, stack: err && err.stack ? err.stack : '', time: Date.now()});
-                if (errors.length > 50) errors = errors.slice(-50);
-                localStorage.setItem('br_errors', JSON.stringify(errors));
+                window.__brErrors = window.__brErrors || [];
+                window.__brErrors.push({msg: String(msg), url: url, line: line, col: col, stack: err && err.stack ? err.stack : '', time: Date.now()});
+                if (window.__brErrors.length > 50) window.__brErrors = window.__brErrors.slice(-50);
+                localStorage.setItem('br_errors', JSON.stringify(window.__brErrors));
+                __brShowError(String(msg) + ' @ ' + (url || '') + ':' + (line || '') + ':' + (col || ''), err && err.stack ? err.stack : '');
             } catch(e) {}
         };
         window.addEventListener('unhandledrejection', function(e) {
             try {
-                var errors = JSON.parse(localStorage.getItem('br_errors') || '[]');
-                errors.push({msg: 'Unhandled Rejection: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason)), stack: e.reason && e.reason.stack ? e.reason.stack : '', time: Date.now()});
-                if (errors.length > 50) errors = errors.slice(-50);
-                localStorage.setItem('br_errors', JSON.stringify(errors));
+                var r = e.reason;
+                var m = 'Unhandled Rejection: ' + (r && r.message ? r.message : String(r));
+                window.__brErrors = window.__brErrors || [];
+                window.__brErrors.push({msg: m, stack: r && r.stack ? r.stack : '', time: Date.now()});
+                localStorage.setItem('br_errors', JSON.stringify(window.__brErrors));
+                __brShowError(m, r && r.stack ? r.stack : '');
             } catch(e2) {}
         });
         // file:// 协议打开时移除 manifest，避免 CORS 报错
@@ -116,49 +180,51 @@
             }
         })();
     </script>
-    <script defer src="stations_data.js?v=5.46.28"></script>
-    <script defer src="proxy-config.js?v=5.46.28"></script>
-    <script defer src="stream-router.js?v=5.46.28"></script>
-    <script defer src="event-bus.js?v=5.46.28"></script>
-    <script defer src="server-status.js?v=5.46.28"></script>
-    <script defer src="i18n-manager.js?v=5.46.28"></script>
-    <script defer src="api-manager.js?v=5.46.28"></script>
-    <script defer src="user-location.js?v=5.46.28"></script>
-    <script defer src="audio-context.js?v=5.46.28"></script>
-    <script defer src="visualization.js?v=5.46.28"></script>
-    <script defer src="volume-stabilizer.js?v=5.46.28"></script>
-    <script defer src="station-hls.js?v=5.46.28"></script>
-    <script defer src="station-util.js?v=5.46.28"></script>
-    <script defer src="station-state.js?v=5.46.28"></script>
-    <script defer src="modules/player-core.js?v=5.46.28"></script>
-    <script defer src="quality-tiers.js?v=5.46.28"></script>
-    <script defer src="peek-carousel.js?v=5.46.28"></script>
-    <script defer src="station-media.js?v=5.46.28"></script>
-    <script defer src="station-player-page.js?v=5.46.28"></script>
-    <script defer src="station-data.js?v=5.46.28"></script>
-    <script defer src="station-share.js?v=5.46.28"></script>
-    <script defer src="station-categories.js?v=5.46.28"></script>
-    <script defer src="station-categories-1.js?v=5.46.28"></script>
-    <script defer src="station-categories-2.js?v=5.46.28"></script>
-    <script defer src="station-categories-3.js?v=5.46.28"></script>
-    <script defer src="station-renderer.js?v=5.46.28"></script>
-    <script defer src="station-search.js?v=5.46.28"></script>
-    <script defer src="category-tiles.js?v=5.46.28"></script>
-    <script defer src="station-favorites.js?v=5.46.28"></script>
-    <script defer src="station-groups.js?v=5.46.28"></script>
-    <script defer src="cache-system.js?v=5.46.28"></script>
-    <script defer src="settings.js?v=5.46.28"></script>
-    <script defer src="region-picker.js?v=5.46.28"></script>
-    <script defer src="user-auth.js?v=5.46.28"></script>
-    <script defer src="js/user-behavior.js?v=5.46.28"></script>
-    <script defer src="gesture-handler.js?v=5.46.28"></script>
-    <script defer src="page-router.js?v=5.46.28"></script>
-    <script defer src="station-history.js?v=5.46.28"></script>
-    <script defer src="recording-manager.js?v=5.46.28"></script>
-    <script defer src="epg-now.js?v=5.46.28"></script>
-    <script defer src="export-data.js?v=5.46.28"></script>
-    <script defer src="playlists_data.js?v=5.46.28"></script>
-    <script defer src="data-saver.js?v=5.46.28"></script>
+    <script defer src="stations_data.js"></script>
+    <script defer src="proxy-config.js"></script>
+    <script defer src="stream-router.js"></script>
+    <script defer src="event-bus.js"></script>
+    <script defer src="server-status.js"></script>
+    <script defer src="i18n-manager.js"></script>
+    <script defer src="api-manager.js"></script>
+    <script defer src="user-location.js"></script>
+    <script defer src="audio-context.js"></script>
+    <script defer src="visualization.js"></script>
+    <script defer src="volume-stabilizer.js"></script>
+    <script defer src="station-hls.js"></script>
+    <script defer src="station-util.js"></script>
+    <script defer src="station-state.js"></script>
+    <script defer src="modules/player-core.js"></script>
+    <script defer src="quality-tiers.js"></script>
+    <script defer src="peek-carousel.js"></script>
+    <script defer src="station-media.js"></script>
+    <script defer src="station-player-page.js"></script>
+    <script defer src="station-data.js"></script>
+    <script defer src="station-share.js"></script>
+    <script defer src="station-categories.js"></script>
+    <script defer src="station-categories-1.js"></script>
+    <script defer src="station-categories-2.js"></script>
+    <script defer src="station-categories-3.js"></script>
+    <script defer src="station-renderer.js"></script>
+    <script defer src="station-search.js"></script>
+    <script defer src="category-tiles.js"></script>
+    <script defer src="station-favorites.js"></script>
+    <script defer src="station-groups.js"></script>
+    <script defer src="cache-system.js"></script>
+    <script defer src="settings.js"></script>
+    <script defer src="region-picker.js"></script>
+    <script defer src="user-auth.js"></script>
+    <script defer src="entitlement.js"></script>
+    <script defer src="iap-apple.js"></script>
+    <script defer src="js/user-behavior.js"></script>
+    <script defer src="gesture-handler.js"></script>
+    <script defer src="page-router.js"></script>
+    <script defer src="station-history.js"></script>
+    <script defer src="recording-manager.js"></script>
+    <script defer src="epg-now.js"></script>
+    <script defer src="export-data.js"></script>
+    <script defer src="playlists_data.js"></script>
+    <script defer src="data-saver.js"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -201,7 +267,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=5.46.28">
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
@@ -1060,7 +1126,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=5.46.28', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
