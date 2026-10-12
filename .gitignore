@@ -91,6 +91,8 @@ radio-*.html
 # ============ Markdown 文档 ============
 *.md
 !README*.md
+# VIP 权益差异文档需入库（尽管整体忽略 *.md）
+!VIP_FEATURES.md
 
 # ============ 旧版 JS/CSS ============
 station_test_report.json
