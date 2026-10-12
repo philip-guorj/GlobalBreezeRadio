@@ -169,10 +169,7 @@ deploy_*.py
 apply_*.py
 confirm_*.py
 
-# 例外：会员权益部署脚本是长期维护的正式工具，必须入库
-# （否则 deploy_*.py / apply_*.py 规则会把它们一起忽略掉，别人 clone 后无法部署）
-!scripts/deploy_entitlement.py
-!server/apply_entitlement_sql.py
+
 deep_*.py
 final_*.py
 global_*.py
@@ -215,3 +212,13 @@ singbox_config*.json
 _backup/
 *.err
 .tmp_backup_log.txt
+
+# ============================================================
+# 会员权益相关正式工具 —— 例外，必须入库
+# 说明：Git 以「最后一条匹配的规则」为准，上面有两处
+#       deploy_*.py / apply_*.py / check_*.py 忽略规则，
+#       因此这些否定必须放在文件末尾才能生效。
+# ============================================================
+!scripts/deploy_entitlement.py
+!server/apply_entitlement_sql.py
+!server/check_entitlement_status.py
