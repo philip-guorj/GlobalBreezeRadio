@@ -2,74 +2,89 @@
 # ============================================================
 # Xcode Cloud — clone 之后执行的构建脚本
 #
-# 核心思路：
-#   Pods 目录已提交进仓库（约 260K），而 Podfile 里的 pod 都是 :path
-#   引用 ../../node_modules/@capacitor/ios —— 所以只要 node_modules 存在，
-#   用仓库里现成的 Pods 就能构建，**不依赖 pod install**。
-#   因此本脚本把 pod install 降级为「尽力而为」，失败不阻断构建。
+# ⚠️ 两个已实测确认的环境事实：
+#   1) $CI_WORKSPACE 在 Xcode Cloud 上是【空值】，不能依赖它 cd
+#      （脚本实际运行在 ci_scripts 所在目录，即 ios/App/）
+#   2) Xcode Cloud 默认【没有 node】，需 brew install node（约 1 分钟）
 #
-# 唯一必需的一步：npm install（node_modules 无法入库，107M）
+# 因此本脚本用 git rev-parse 定位仓库根，再用相对路径兜底。
+#
+# Pods 已入库，且 Podfile 用 :path 引用 node_modules，
+# 所以只要 npm install 成功即可构建，pod install 仅作尽力而为。
 #
 # 排查：日志搜 [BR-CI]
 # ============================================================
 set -x
 
-echo "[BR-CI] ===== ci_post_clone 开始 ====="
+export HOMEBREW_NO_AUTO_UPDATE=1
+export HOMEBREW_NO_ENV_HINTS=1
+export HOMEBREW_NO_INSTALL_CLEANUP=1
 
-cd "${CI_WORKSPACE}" || exit 1
+echo "[BR-CI] ===== ci_post_clone 开始 ====="
+echo "[BR-CI] CI_WORKSPACE = '${CI_WORKSPACE}'（可能为空，不能依赖）"
+
+# ---------- 0) 定位仓库根 ----------
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+echo "[BR-CI] 脚本目录 = ${SCRIPT_DIR}"
+
+ROOT=""
+if [ -n "${CI_WORKSPACE}" ] && [ -f "${CI_WORKSPACE}/package.json" ]; then
+    ROOT="${CI_WORKSPACE}"
+else
+    ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+fi
+if [ -z "${ROOT}" ] || [ ! -f "${ROOT}/package.json" ]; then
+    ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+fi
+
+echo "[BR-CI] 仓库根 = ${ROOT}"
+cd "${ROOT}" || exit 1
+echo "[BR-CI] 当前目录 = $(pwd)"
+echo "[BR-CI] www 存在: $(test -d www && echo 是 || echo 否)"
+echo "[BR-CI] package.json 存在: $(test -f package.json && echo 是 || echo 否)"
 
 export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 export LANG=en_US.UTF-8
-
-echo "[BR-CI] pwd  = $(pwd)"
 echo "[BR-CI] node = $(command -v node) $(node -v 2>/dev/null)"
 echo "[BR-CI] npm  = $(command -v npm)  $(npm -v 2>/dev/null)"
-echo "[BR-CI] pod  = $(command -v pod)  $(pod --version 2>/dev/null)"
 
-# ---------- 1) 依赖（唯一必需步骤）----------
-if command -v npm >/dev/null 2>&1; then
-    npm install --ignore-scripts --no-audit --no-fund 2>&1 | tail -25
-    echo "[BR-CI] npm install 退出码 = $?"
-else
-    echo "[BR-CI] ❌ 找不到 npm，尝试 Homebrew 安装"
-    brew install node 2>&1 | tail -5
-    npm install --ignore-scripts --no-audit --no-fund 2>&1 | tail -25
-    echo "[BR-CI] 重装后 npm install 退出码 = $?"
+# ---------- 1) node（CI 默认没有）----------
+if ! command -v node >/dev/null 2>&1; then
+    echo "[BR-CI] 未找到 node，brew install node…"
+    brew install node 2>&1 | tail -8
+    echo "[BR-CI] brew 退出码 = $?"
+    hash -r 2>/dev/null
 fi
+echo "[BR-CI] 安装后 node = $(node -v 2>/dev/null) / npm = $(npm -v 2>/dev/null)"
+
+# ---------- 2) 依赖（唯一必需步骤）----------
+npm install --ignore-scripts --no-audit --no-fund 2>&1 | tail -15
+echo "[BR-CI] npm install 退出码 = $?"
 echo "[BR-CI] node_modules/@capacitor/ios 存在: $(test -d node_modules/@capacitor/ios && echo 是 || echo 否)"
 
-# ---------- 2) 网页资源与配置 ----------
+# ---------- 3) 网页资源与配置 ----------
 mkdir -p ios/App/App/public
 cp -R www/. ios/App/App/public/ && echo "[BR-CI] ✅ public 已生成"
 cp capacitor.config.json ios/App/App/capacitor.config.json && echo "[BR-CI] ✅ capacitor.config.json 已生成"
 
-# ---------- 3) pod install：尽力而为，失败不阻断 ----------
+# ---------- 4) pod install：尽力而为 ----------
 cd ios/App || exit 1
 if command -v pod >/dev/null 2>&1; then
-    pod install 2>&1 | tail -25
-    echo "[BR-CI] pod install 退出码 = $?（非 0 也不阻断，Pods 已入库）"
+    pod install 2>&1 | tail -20
+    echo "[BR-CI] pod install 退出码 = $?（非 0 不阻断，Pods 已入库）"
 else
-    echo "[BR-CI] ⚠️ 无 pod 命令，跳过（依赖已入库的 Pods）"
+    echo "[BR-CI] ⚠️ 无 pod 命令，跳过"
 fi
-cd "${CI_WORKSPACE}" || exit 1
+cd "${ROOT}" || exit 1
 
-# ---------- 4) 校验 ----------
+# ---------- 5) 校验 ----------
 XCCONFIG="ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
 if [ -f "$XCCONFIG" ]; then
     echo "[BR-CI] ✅ xcconfig 已存在，脚本成功"
     set +x
     exit 0
 fi
-
-echo "[BR-CI] ❌ xcconfig 缺失，最后一次尝试 pod install --repo-update"
-cd ios/App && pod install --repo-update 2>&1 | tail -25
-cd "${CI_WORKSPACE}"
-
-if [ -f "$XCCONFIG" ]; then
-    echo "[BR-CI] ✅ 补救成功"
-    set +x
-    exit 0
-fi
-echo "[BR-CI] ❌ 仍缺失，构建会失败"
+echo "[BR-CI] ❌ xcconfig 缺失"
+ls -la ios/App/Pods 2>&1 | head -10
 set +x
 exit 1
