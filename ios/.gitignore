@@ -17,4 +17,9 @@ xcuserdata
 
 # Generated Config files
 App/App/capacitor.config.json
-App/App/config.xml
+# App/App/config.xml 改为入库：
+#   它由 cap sync 从 cordova-plugin-purchase 的 plugin.xml 生成（仅 326 字节），
+#   声明了 <feature name="InAppPurchase">。不入库会让 Xcode 报
+#     error: The file "config.xml" couldn't be opened because there is no such file.
+#   同时内购插件也依赖该声明。
+# ⚠️ 升级 cordova-plugin-purchase 后需本地 cap sync 重新生成并提交。

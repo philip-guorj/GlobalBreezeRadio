@@ -67,6 +67,16 @@ mkdir -p ios/App/App/public
 cp -R www/. ios/App/App/public/ && echo "[BR-CI] ✅ public 已生成"
 cp capacitor.config.json ios/App/App/capacitor.config.json && echo "[BR-CI] ✅ capacitor.config.json 已生成"
 
+# config.xml 已入库；若因故缺失（例如插件升级后未同步），用 cap copy 兜底生成。
+# 缺它会报 error: The file "config.xml" couldn't be opened。
+if [ ! -f "ios/App/App/config.xml" ]; then
+    echo "[BR-CI] ⚠️ config.xml 缺失，尝试 cap copy 生成"
+    ./node_modules/.bin/cap copy ios 2>&1 | tail -10
+    echo "[BR-CI] 生成后 config.xml 存在: $(test -f ios/App/App/config.xml && echo 是 || echo 否)"
+else
+    echo "[BR-CI] ✅ config.xml 已存在（已入库）"
+fi
+
 # ---------- 4) pod install：尽力而为 ----------
 cd ios/App || exit 1
 if command -v pod >/dev/null 2>&1; then
