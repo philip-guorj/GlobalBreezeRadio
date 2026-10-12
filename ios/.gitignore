@@ -1,5 +1,8 @@
 App/build
-App/Pods
+# App/Pods 现在改为入库：Xcode Cloud 上 pod install 未执行时，
+# 缺 Pods-App.debug.xcconfig 会导致 "Unable to open base configuration
+# reference file" 构建失败。该目录仅约 260K（Capacitor 用 :path 引用，
+# 源码不在这里），入库可作为兜底。
 App/output
 App/App/public
 DerivedData
