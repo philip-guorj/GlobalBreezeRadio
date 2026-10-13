@@ -69,15 +69,23 @@ echo "[BR-CI] node_modules/@capacitor/ios 存在: $(test -d node_modules/@capaci
 find ios/App/Pods -name '*.sh' -exec chmod +x {} + 2>/dev/null
 echo "[BR-CI] Pods .sh 可执行权限已兜底: $(find ios/App/Pods -name '*.sh' 2>/dev/null | head -1)"
 
-# ---------- 3) 网页资源与配置 ----------
-mkdir -p ios/App/App/public
-cp -R www/. ios/App/App/public/ && echo "[BR-CI] ✅ public 已生成"
-cp capacitor.config.json ios/App/App/capacitor.config.json && echo "[BR-CI] ✅ capacitor.config.json 已生成"
+# ---------- 3) 网页资源 + 插件资产（关键）----------
+# 必须用 cap copy，不能用裸 cp www/.：
+#   cap copy 会把 www 复制到 public，并把 Cordova 插件（cordova-plugin-purchase）
+#   的 web 资产 + cordova.js / cordova_plugins.js 一并拷入。
+#   否则打包出的 App 里 window.CdvPurchase 不存在，IAP 在真机完全无法工作。
+if [ -x ./node_modules/.bin/cap ]; then
+    ./node_modules/.bin/cap copy ios 2>&1 | tail -15
+    echo "[BR-CI] ✅ cap copy 完成（含 Cordova 插件资产）"
+else
+    echo "[BR-CI] ⚠️ 未找到 cap，回退裸 cp（IAP 插件资产可能缺失！）"
+    mkdir -p ios/App/App/public
+    cp -R www/. ios/App/App/public/
+fi
 
-# config.xml 已入库；若因故缺失（例如插件升级后未同步），用 cap copy 兜底生成。
-# 缺它会报 error: The file "config.xml" couldn't be opened。
+# config.xml：Cordova 兼容需要；已入库则跳过（cap copy 不生成它）
 if [ ! -f "ios/App/App/config.xml" ]; then
-    echo "[BR-CI] ⚠️ config.xml 缺失，尝试 cap copy 生成"
+    echo "[BR-CI] ⚠️ config.xml 缺失，尝试 cap copy 兜底"
     ./node_modules/.bin/cap copy ios 2>&1 | tail -10
     echo "[BR-CI] 生成后 config.xml 存在: $(test -f ios/App/App/config.xml && echo 是 || echo 否)"
 else
