@@ -764,55 +764,106 @@
             return stations[currentStationIndex];
         }
 
-        // 更新 MediaSession 元数据
-        function updateMediaSessionMetadata() {
-            const station = getStationInfo();
-            if (!station) return;
+        // iOS 锁屏/控制中心必须显式把 playbackState 置为 'playing'，
+        // 否则系统只给极简控件（仅播放/暂停），不显示上一首/下一首按钮。
+        function syncPlaybackState() {
+            try {
+                var _a = document.getElementById('audioPlayer');
+                // 自动跳过死站期间：强制保持 playing，避免 iOS 锁屏判定“暂停”而停止派发 prev/next
+                if ((window.__BR && window.__BR._skipKeepPlaying) ||
+                    (_a && !_a.paused && !_a.ended)) {
+                    navigator.mediaSession.playbackState = 'playing';
+                } else {
+                    navigator.mediaSession.playbackState = 'paused';
+                }
+            } catch (e) {
+                try { navigator.mediaSession.playbackState = 'playing'; } catch (e2) {}
+            }
+        }
 
-            var artwork = undefined;
-            if (station.favicon && isValidFavicon(station.favicon)) {
+        // 有电台真正开始播放时，清除自动跳过标志（恢复正常换台响应）
+        function _clearSkipFlags() {
+            try {
+                if (window.__BR) { window.__BR._skipKeepPlaying = false; window.__BR._skipInProgress = false; }
+            } catch (e) {}
+        }
+
+        // 构造锁屏封面：优先电台 favicon，缺失/无效时回退到 App 图标。
+        // iOS 要求 metadata.artwork 有效才显示上一首/下一首（换台）按钮，
+        // 故无论如何都给出一个可加载的封面（App 图标同域，无 CORS 问题）。
+        function stationArtwork(station) {
+            if (station && station.favicon && isValidFavicon(station.favicon)) {
                 var src = safeFaviconUrl(station.favicon);
-                artwork = [
+                var ext = src.split('.').pop().toLowerCase();
+                if (ext === 'svg') return [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
+                if (ext === 'ico') return [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
+                return [
                     { src: src, sizes: '96x96', type: 'image/png' },
                     { src: src, sizes: '192x192', type: 'image/png' },
                     { src: src, sizes: '512x512', type: 'image/png' }
                 ];
-                var ext = src.split('.').pop().toLowerCase();
-                if (ext === 'svg') {
-                    artwork = [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
-                } else if (ext === 'ico') {
-                    artwork = [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
-                }
             }
+            var o = '';
+            try { o = location.origin; } catch (e) {}
+            return [
+                { src: o + '/icon-96.png', sizes: '96x96', type: 'image/png' },
+                { src: o + '/icon-192.png', sizes: '192x192', type: 'image/png' },
+                { src: o + '/icon-512.png', sizes: '512x512', type: 'image/png' }
+            ];
+        }
+
+        // 更新 MediaSession 元数据
+        function updateMediaSessionMetadata() {
+            var station = getStationInfo();
+            if (!station) { syncPlaybackState(); return; }
 
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: station.name || '电台',
                 artist: station.country || '',
                 album: 'BreezeRadio',
-                artwork: artwork
+                artwork: stationArtwork(station)
+            });
+            // 元数据更新时同步播放态（iOS 激活上一首/下一首按钮的前提）
+            syncPlaybackState();
+        }
+
+        // 注册动作处理器（iOS 在会话激活后才真正显示上一首/下一首，
+        // 故每次 play 时再注册一次，确保处理器始终生效）
+        function registerHandlers() {
+            navigator.mediaSession.setActionHandler('play', function() {
+                console.log('[MediaSession] play 动作');
+                try { togglePlay(); } catch (e) {}
+            });
+            navigator.mediaSession.setActionHandler('pause', function() {
+                console.log('[MediaSession] pause 动作');
+                try { togglePlay(); } catch (e) {}
+            });
+            navigator.mediaSession.setActionHandler('previoustrack', function() {
+                console.log('[MediaSession] previoustrack 动作');
+                try { playPreviousStation(); } catch(e) { console.error('[MediaSession] previoustrack error:', e); }
+            });
+            navigator.mediaSession.setActionHandler('nexttrack', function() {
+                console.log('[MediaSession] nexttrack 动作');
+                try { playNextStation(); } catch(e) { console.error('[MediaSession] nexttrack error:', e); }
             });
         }
 
-        // 注册动作处理器
-        navigator.mediaSession.setActionHandler('play', function() {
-            console.log('[MediaSession] play 动作');
-            togglePlay();
-        });
+        registerHandlers();
 
-        navigator.mediaSession.setActionHandler('pause', function() {
-            console.log('[MediaSession] pause 动作');
-            togglePlay();
-        });
-
-        navigator.mediaSession.setActionHandler('previoustrack', function() {
-            console.log('[MediaSession] previoustrack 动作');
-            try { playPreviousStation(); } catch(e) { console.error('[MediaSession] previoustrack error:', e); }
-        });
-
-        navigator.mediaSession.setActionHandler('nexttrack', function() {
-            console.log('[MediaSession] nexttrack 动作');
-            try { playNextStation(); } catch(e) { console.error('[MediaSession] nexttrack error:', e); }
-        });
+        // 监听 <audio> 真实播放/暂停，同步给系统媒体会话。
+        // iOS 在 audio 真正 play 之后才会把 playbackState 置为 'playing'，
+        // 锁屏/控制中心的上一首/下一首按钮才会显示。
+        try {
+            var _audioEl = document.getElementById('audioPlayer');
+            if (_audioEl) {
+                // 新台真正开始播放的那一刻重设元数据，iOS 才会刷新锁屏标题/封面
+                // （仅在 playStation 包装里 setTimeout 设置时，常落在“旧台停/新台未起”的间隙，iOS 不采纳）
+                _audioEl.addEventListener('play', function() { registerHandlers(); syncPlaybackState(); updateMediaSessionMetadata(); _clearSkipFlags(); });
+                _audioEl.addEventListener('playing', function() { syncPlaybackState(); updateMediaSessionMetadata(); _clearSkipFlags(); });
+                _audioEl.addEventListener('pause', syncPlaybackState);
+                _audioEl.addEventListener('ended', syncPlaybackState);
+            }
+        } catch (e) {}
 
         // ============ 后台媒体命令轮询（熄屏耳机按键后备机制） ============
         // 熄屏时 WebView JS timers 可能被暂停，evaluateJavascript 不执行。
@@ -846,14 +897,14 @@
         // 包装 playStation 以更新元数据
         window.playStation = function(index) {
             const result = origPlayStation(index);
-            setTimeout(updateMediaSessionMetadata, 100);
+            setTimeout(function() { updateMediaSessionMetadata(); syncPlaybackState(); }, 100);
             return result;
         };
 
         // 包装 togglePlay 以更新元数据
         window.togglePlay = function() {
             const result = origTogglePlay();
-            setTimeout(updateMediaSessionMetadata, 100);
+            setTimeout(function() { updateMediaSessionMetadata(); syncPlaybackState(); }, 100);
             return result;
         };
 

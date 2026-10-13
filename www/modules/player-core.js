@@ -11,6 +11,10 @@
     if (BR._playStationLock === undefined) BR._playStationLock = false;
     if (BR._hasShownError === undefined) BR._hasShownError = false;
     if (BR._playbackStartTime === undefined) BR._playbackStartTime = 0;
+    // 换台撞死站时自动跳过：_skipInProgress 防并发换台，_skipKeepPlaying 跳过期间保持
+    // mediaSession.playbackState='playing'（否则 iOS 锁屏判定“暂停”而不再派发 prev/next）
+    if (BR._skipInProgress === undefined) BR._skipInProgress = false;
+    if (BR._skipKeepPlaying === undefined) BR._skipKeepPlaying = false;
 
     // ==================== 行为埋点：用户播放电台（P0）====================
     // 每次成功开始播放新台上报一次 'play' 事件；同台 30 秒内去重（防自动恢复/重试重复计数）
@@ -715,7 +719,7 @@
         });
     }
 
-    async function playStation(index, isResume) {
+    async function playStation(index, isResume, opts) {
         // 长按已触发收藏切换，跳过本次 click 避免进入播放
         if (BR._lpSkipClick) {
             BR._lpSkipClick = 0;
@@ -1128,9 +1132,23 @@
                 return;
             }
 
-            // 完全播放失败，给用户一个友好提示（不要显示技术细节）
-            window.showStatusMsg(window.t('stationNotPlayable'));
+            // 换台（next/prev）撞到死站：自动跳过到下一/上一台，保持 playbackState='playing'
+            // 让 iOS 锁屏控件持续可派发 prev/next，避免“卡住换台”；带深度上限防全列表死站时死循环。
+            if (opts && opts.skipDir && ((opts.skipDepth | 0) < _maxSkipDepth())) {
+                BR._skipKeepPlaying = true;
+                BR._skipInProgress = true;
+                setTimeout(function() {
+                    // 延后执行以规避 playStation 的 finally 释放锁前的并发拦截
+                    _advanceFrom(index, opts.skipDir, (opts.skipDepth | 0) + 1);
+                }, 220);
+                return;
+            }
 
+            // 非换台场景，或候选已全部尝试仍不可播放：给友好提示并停止
+            window.showStatusMsg(window.t('stationNotPlayable'));
+            BR._skipKeepPlaying = false;
+            BR._skipInProgress = false;
+            try { if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; } catch (e) {}
             window.currentStationIndex = -1;
             window.updateStationHighlight();
             window.markStationInvalidIcon(index);
@@ -1194,42 +1212,93 @@
         });
     }
 
+    // 跳过深度上限：至少覆盖整张显示列表 + 余量，避免全列表死站时无限循环
+    function _maxSkipDepth() {
+        var len = window._currentDisplayList ? window._currentDisplayList.length : 0;
+        return Math.max(40, len + 1);
+    }
+
+    // 从“刚失败的死站”继续向前/向后找下一台尝试播放（自动跳过死站）
+    function _advanceFrom(failedIndex, dir, depth) {
+        if (depth >= _maxSkipDepth()) {
+            BR._skipKeepPlaying = false;
+            BR._skipInProgress = false;
+            try { if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; } catch (e) {}
+            window.showStatusMsg(window.t('stationNotPlayable'));
+            return;
+        }
+        var len = window._currentDisplayList ? window._currentDisplayList.length : 0;
+        var dIdx = -1;
+        var cur = (failedIndex >= 0 && failedIndex < window.stations.length) ? window.stations[failedIndex] : null;
+        if (cur && len > 0) {
+            dIdx = window._currentDisplayList.findIndex(function(s) {
+                return s && cur && (
+                    (s.url && cur.url && s.url === cur.url) ||
+                    (s.url_resolved && cur.url_resolved && s.url_resolved === cur.url_resolved));
+            });
+        }
+        if (dIdx < 0) {
+            // 死站不在显示列表（或没有列表）→ 直接按 stations 数组环绕
+            if (window.stations.length > 0) {
+                var ni = dir === 'next'
+                    ? (failedIndex + 1) % window.stations.length
+                    : (failedIndex - 1 + window.stations.length) % window.stations.length;
+                playStation(ni, false, { skipDir: dir, skipDepth: depth });
+            } else {
+                BR._skipKeepPlaying = false; BR._skipInProgress = false;
+            }
+            return;
+        }
+        var nextD = dir === 'next' ? (dIdx + 1) % len : (dIdx - 1 + len) % len;
+        var si = _findInStationsByDisplayIdx(nextD);
+        if (si >= 0) {
+            playStation(si, false, { skipDir: dir, skipDepth: depth });
+        } else {
+            // 显示列表里的外语台（不在 stations 中）：尝试直接按对象播放，失败不再续跳
+            BR._skipKeepPlaying = false; BR._skipInProgress = false;
+            _playDisplayEntryByUrl(nextD);
+        }
+    }
+
     function playNextStation() {
+        // 自动跳过进行中：忽略锁屏/耳机/迷你条的并发换台，避免叠加多条跳过序列
+        if (BR._skipInProgress) return;
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从头播放
             if (window._currentDisplayList.length > 0) {
                 const si = _findInStationsByDisplayIdx(0);
-                if (si >= 0) playStation(si);
+                if (si >= 0) playStation(si, false, { skipDir: 'next', skipDepth: 0 });
                 else _playDisplayEntryByUrl(0);
             } else if (window.stations.length > 0) {
-                playStation(0);
+                playStation(0, false, { skipDir: 'next', skipDepth: 0 });
             }
             return;
         }
         const nextDisplayIdx = (displayIdx + 1) % window._currentDisplayList.length;
         const si = _findInStationsByDisplayIdx(nextDisplayIdx);
-        if (si >= 0) playStation(si);
+        if (si >= 0) playStation(si, false, { skipDir: 'next', skipDepth: 0 });
         else _playDisplayEntryByUrl(nextDisplayIdx);
     }
 
     function playPreviousStation() {
+        if (BR._skipInProgress) return;
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从末尾播放
             if (window._currentDisplayList.length > 0) {
                 const last = window._currentDisplayList.length - 1;
                 const si = _findInStationsByDisplayIdx(last);
-                if (si >= 0) playStation(si);
+                if (si >= 0) playStation(si, false, { skipDir: 'prev', skipDepth: 0 });
                 else _playDisplayEntryByUrl(last);
             } else if (window.stations.length > 0) {
-                playStation(window.stations.length - 1);
+                playStation(window.stations.length - 1, false, { skipDir: 'prev', skipDepth: 0 });
             }
             return;
         }
         const prevDisplayIdx = (displayIdx - 1 + window._currentDisplayList.length) % window._currentDisplayList.length;
         const si = _findInStationsByDisplayIdx(prevDisplayIdx);
-        if (si >= 0) playStation(si);
+        if (si >= 0) playStation(si, false, { skipDir: 'prev', skipDepth: 0 });
         else _playDisplayEntryByUrl(prevDisplayIdx);
     }
 
