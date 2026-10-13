@@ -24,8 +24,8 @@
 (function (global) {
     'use strict';
 
-    // 订阅产品 ID —— 需在 App Store Connect 创建自动续订订阅后填入
-    var PRODUCT_IDS = global.BR_IAP_PRODUCT_IDS || ['breezeradio_vip_yearly'];
+    // 订阅产品 ID —— App Store Connect 自动续订订阅（BreezeRadio_Yearly）
+    var PRODUCT_IDS = global.BR_IAP_PRODUCT_IDS || ['BreezeRadio_Yearly'];
 
     var store = null;
     var purchasing = false;

@@ -1010,8 +1010,8 @@
      *             → window.BR_IOS_STORE_URL → 内置兜底
      * 走清单的好处：换商店链接/切 TestFlight 不必重新发版。
      */
-    // TODO: 上架后替换为真实的 App Store 链接
-    var IOS_STORE_FALLBACK = 'https://apps.apple.com/cn/app/id0000000000';
+    // App Store 链接（Apple ID 6821964048，应用 GlobalBreezeRadio / 寰宇听风）
+    var IOS_STORE_FALLBACK = 'https://apps.apple.com/cn/app/id6821964048';
 
     /** 当前运行平台：ios / android / web */
     function brNativePlatform() {
