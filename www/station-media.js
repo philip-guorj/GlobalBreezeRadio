@@ -970,6 +970,13 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     window.loadMoreStations = async function() {
         // 收藏/排行/推荐页面不触发"更多"
         if (_currentPage === 'favorites' || _currentPage === 'ranking' || _currentPage === 'recommend') return;
+
+        // ===== 方案B：iOS/Web 非会员停止继续加载 =====
+        // 同时覆盖「加载更多」按钮与触底无限滚动（两者都走本函数）
+        if (window.Entitlement && !window.Entitlement.canLoadMore()) {
+            window.Entitlement.showVipPrompt('查看更多电台');
+            return;
+        }
         // 喜好排序模式：使用偏好 API 分页
         if (_isPreferenceMode) {
             console.log('[loadMoreStations] 推荐排序加载更多，offset=' + currentOffset);

@@ -67,6 +67,8 @@ let _searchDebounce = null;
                 sort: 'clickcount',
                 order: 'desc'
             });
+            // 方案B：服务端据此判定平台（未登录请求的缓存 key 也依赖它）
+            if (window.Entitlement) params.set('platform', window.Entitlement.platform());
             const url = getApiUrl() + '/stations?' + params.toString();
             const resp = await apiFetch(url, {}, 15000);
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -176,8 +178,17 @@ let _searchDebounce = null;
 
         // 服务端 AI 搜索
         try {
-            const url = getApiUrl() + '/ai/search?q=' + encodeURIComponent(query) + '&limit=8';
+            var url = getApiUrl() + '/ai/search?q=' + encodeURIComponent(query) + '&limit=8';
+            if (window.Entitlement) {
+                url += '&platform=' + encodeURIComponent(window.Entitlement.platform())
+                     + '&device_id=' + encodeURIComponent(window.Entitlement.deviceId());
+            }
             const resp = await apiFetch(url, {}, 20000);
+            // 方案B：非会员（iOS/Web）→ 弹开通引导；Android 配额耗尽同样走这里
+            if (resp.status === 402) {
+                if (window.Entitlement) window.Entitlement.showVipPrompt('AI 智能搜索');
+                return;
+            }
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const json = await resp.json();
             const results = json.data || [];
@@ -432,7 +443,15 @@ let _searchDebounce = null;
     async function _tryAISearch(query) {
         try {
             var url = getApiUrl() + '/ai/search?q=' + encodeURIComponent(query) + '&limit=15';
+            if (window.Entitlement) {
+                url += '&platform=' + encodeURIComponent(window.Entitlement.platform())
+                     + '&device_id=' + encodeURIComponent(window.Entitlement.deviceId());
+            }
             var resp = await apiFetch(url, {}, 15000);
+            if (resp.status === 402) {
+                if (window.Entitlement) window.Entitlement.showVipPrompt('AI 智能搜索');
+                return [];
+            }
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             var json = await resp.json();
             var data = json.data || [];

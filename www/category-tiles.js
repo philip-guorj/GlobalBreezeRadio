@@ -295,9 +295,11 @@
                 });
                 cardHtml += '</div>';
 
-                // 查看更多 → 跳转搜索页
+                // 查看更多 → 跳转搜索页（方案B：非会员显示 🔒，点击弹开通引导）
                 var moreLabel = _t('catViewMore');
-                cardHtml += '<button class="cat-view-more" onclick="window.catGoExplore(\'' + group.type + '\',\'' + (tile.value).replace(/'/g, "\\'") + '\')">' + moreLabel + ' →</button>';
+                var _vipOk = !(window.Entitlement && !window.Entitlement.canLoadMore());
+                var moreText = _vipOk ? (moreLabel + ' →') : ('🔒 ' + moreLabel + '（VIP）');
+                cardHtml += '<button class="cat-view-more" onclick="window.catGoExplore(\'' + group.type + '\',\'' + (tile.value).replace(/'/g, "\\'") + '\')">' + moreText + '</button>';
 
                 grid.className = 'cat-tile-panel-content';
                 grid.innerHTML = cardHtml;
@@ -372,6 +374,11 @@
 
     // ============ 查看更多 → 跳转搜索页 ============
     function catGoExplore(tileType, tileValue) {
+        // ===== 方案B：iOS/Web 非会员不得深挖分类 =====
+        if (window.Entitlement && !window.Entitlement.canLoadMore()) {
+            window.Entitlement.showVipPrompt('查看更多电台');
+            return;
+        }
         if (typeof window.goExploreWithFilter === 'function') {
             window.goExploreWithFilter(tileType, tileValue);
             return;

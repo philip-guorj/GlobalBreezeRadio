@@ -260,6 +260,19 @@ def main(keep_apk_min=False):
             print("  ⚠️ 线上清单缺少 apkUrl/apkSize，退回缺省值（请核对线上 APK 版本）")
             vinfo["apkUrl"] = f"/breezeradio.apk?v={vc}"
             vinfo["apkSize"] = 0
+
+        # ===== iOS 商店链接 =====
+        # iOS 无法像安卓那样从网站下载 .ipa（Apple 签名机制），只能跳 App Store / TestFlight。
+        # 链接来源：本地 .env 的 BR_IOS_STORE_URL 优先，其次继承线上原值。
+        # 必须继承 —— 否则每次热更若本地未配置，都会把线上已有的 iosStoreUrl 抹掉，
+        # iOS 用户的「在 App Store 打开」入口失效，且只能靠再发一版修复。
+        _ios_url = os.getenv("BR_IOS_STORE_URL", "").strip() \
+            or str(backup_vinfo.get("iosStoreUrl", "") or "").strip()
+        if _ios_url:
+            vinfo["iosStoreUrl"] = _ios_url
+            print(f"  🍎 iosStoreUrl = {_ios_url}")
+        else:
+            print("  ⚠️ 未配置 BR_IOS_STORE_URL 且线上无历史值，本次不写入 iosStoreUrl")
         # apkCode 必须与 apkUrl?v= 同源：客户端 getApkCode() 优先读显式字段，
         # 两者不一致会按旧值误判"无需更新 APK"（2026-09-27 清单被旧副本覆盖事故的加固）。
         _am = re.search(r"[?&]v=(\d+)", str(vinfo["apkUrl"]))

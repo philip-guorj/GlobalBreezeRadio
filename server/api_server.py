@@ -100,6 +100,7 @@ import recommendation as reco
 # ============================================================
 
 from db_config import get_db_config, get_conn
+import entitlement
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("api_server")
@@ -1297,6 +1298,15 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
     import logging
     logger = logging.getLogger(__name__)
     uid = get_user_id(request)
+
+    # ===== 方案B：收藏云同步为会员功能（Android 豁免） =====
+    _platform = entitlement.get_client_platform(request)
+    if entitlement.is_enforced(_platform) and not entitlement.has_vip(uid):
+        raise HTTPException(402, detail={
+            "code": "VIP_REQUIRED",
+            "feature": "收藏云同步",
+            "message": "收藏云同步为 VIP 会员功能，请开通后使用",
+        })
     conn = get_conn()
     synced = 0
     not_found = []
@@ -2154,12 +2164,21 @@ def list_stations(
     offset: int = Query(0, ge=0, description="偏移量"),
     sort: str = Query("clickcount", description="排序字段: clickcount, bitrate, votes, name, created_at, preference_match"),
     order: str = Query("desc", description="排序方向: asc, desc"),
+    platform: Optional[str] = Query(None, description="客户端平台: ios/android/web（参与缓存 key）"),
 ):
     allowed_sort = {"clickcount", "bitrate", "votes", "name", "created_at", "preference_match"}
     if sort not in allowed_sort:
         raise HTTPException(400, f"不支持的排序字段: {sort}")
     if order not in ("asc", "desc"):
         raise HTTPException(400, "order 只能是 asc 或 desc")
+
+    # ===== 方案B 门控：iOS/Web 非会员限制搜索深度；Android 豁免 =====
+    access = entitlement.resolve_access(request, platform)
+    vip_limited = access["enforced"] and not access["vip"]
+    if vip_limited:
+        free_cap = entitlement.FREE_LIMITS["search"]
+        # 超出免费额度不再返回数据；total 仍返回，供前端展示"还有 N 个"
+        limit = 0 if offset >= free_cap else min(limit, free_cap - offset)
 
     conditions = ["is_active = true"]
     params = []
@@ -2273,6 +2292,8 @@ def list_stations(
                         "count": len(data),
                         "data": data,
                         "sorted_by": "preference_match",
+                        "vip_limited": vip_limited,
+                        "free_limit": entitlement.FREE_LIMITS["search"] if vip_limited else None,
                     }
 
             # 无偏好 / 未登录 → 降级到默认点击量排序
@@ -2311,6 +2332,8 @@ def list_stations(
             "offset": offset,
             "count": len(rows),
             "data": [dict(r) for r in rows],
+            "vip_limited": vip_limited,
+            "free_limit": entitlement.FREE_LIMITS["search"] if vip_limited else None,
         }
     finally:
         conn.close()
@@ -3056,11 +3079,25 @@ def _fallback_ilike_search(q: str, limit: int) -> dict:
 
 
 @app.get("/api/v1/ai/search")
-def ai_search(q: str = Query(..., min_length=1, description="自然语言搜索词"), limit: int = Query(50, ge=1, le=200)):
+def ai_search(request: Request, q: str = Query(..., min_length=1, description="自然语言搜索词"),
+              limit: int = Query(50, ge=1, le=200),
+              platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
+              device_id: str = Query(None, max_length=64)):
     """
     AI 语义搜索 -- 用自然语言描述想听的电台类型
     例: /api/v1/ai/search?q=适合开车听的摇滚电台
+
+    方案B：会员功能。iOS/Web 非会员 → 402；Android 豁免但走每日配额。
     """
+    access = entitlement.resolve_access(request, platform)
+    quota = entitlement.check_and_consume_ai_quota(access, device_id)
+    if not quota.get("allowed"):
+        raise HTTPException(402, detail={
+            "code": "AI_QUOTA_EXCEEDED",
+            "message": quota.get("message", "AI 次数已用完"),
+            "remaining": quota.get("remaining", 0),
+        })
+
     if not ai_service.available():
         # 降级: 常规 LIKE 搜索
         conn = get_conn()
@@ -3846,7 +3883,8 @@ def get_station_epg_now(station_uuid: str):
 
 @app.get("/api/v2/ai/recommendations")
 def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
-                       lang: str = Query(None), device_id: str = Query(None, max_length=64)):
+                       lang: str = Query(None), device_id: str = Query(None, max_length=64),
+                       platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
     """AI 智能推荐 -- 时长加权画像 + 相似用户协同 + AI 推断偏好并排序
     登录用 user_id；未登录带 device_id 时做匿名个性化；皆无 → 热门"""
     uid = None
@@ -3854,6 +3892,13 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
         uid = get_user_id(request)
     except HTTPException:
         pass  # 未登录：若有 device_id 用匿名画像，否则热门
+
+    # ===== 方案B：AI 推荐为会员功能；iOS/Web 非会员降级为「热门推荐」而非报错 =====
+    _access = entitlement.resolve_access(request, platform)
+    _vip_limited = _access["enforced"] and not _access["vip"]
+    if _vip_limited:
+        uid = None
+        device_id = None
 
     conn = get_conn()
     try:
@@ -5548,6 +5593,134 @@ def get_icon(url: str = Query(..., description="Favicon URL")):
     if os.path.exists(local_path):
         return {"icon": f"/{rel}", "fallback": None, "source": "fresh"}
     return {"icon": None, "fallback": url, "source": "origin"}
+
+
+# ============================================================
+# 会员权益（方案B：iOS + Web 门控，Android 豁免）
+# ============================================================
+
+class AppleReceiptRequest(BaseModel):
+    receipt_data: str
+    device_id: str = ""
+
+
+class AppleNotificationRequest(BaseModel):
+    signedPayload: str
+
+
+@app.get("/api/v2/me/entitlement")
+def me_entitlement(request: Request,
+                   platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
+    """查询当前账号的会员权益与所在平台的门控策略（前端据此渲染 🔒 与引导）。"""
+    access = entitlement.resolve_access(request, platform)
+    return {
+        "status": "ok",
+        "vip": access["vip"],
+        "platform": access["platform"],
+        "enforced": access["enforced"],
+        "logged_in": access["logged_in"],
+        "free_limits": access["free_limits"],
+    }
+
+
+@app.post("/api/v2/iap/apple/verify")
+def apple_verify(req: AppleReceiptRequest, request: Request):
+    """校验 Apple 收据并发放**账号级**会员权益（需已登录）。
+
+    权益绑定 user_id —— 在 iOS 购买的会员，在 Web / Android 同样有效。
+    """
+    uid = get_user_id(request)
+    secret = os.getenv("BR_APPLE_SHARED_SECRET", "")
+    try:
+        result, env = entitlement.verify_apple_receipt(req.receipt_data, secret)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("Apple 收据校验请求失败: %s", exc)
+        raise HTTPException(502, f"Apple 校验服务请求失败: {exc}")
+
+    granted = entitlement.grant_from_apple(uid, result, env)
+    if not granted.get("ok"):
+        raise HTTPException(400, granted.get("message", "收据校验失败"))
+
+    return {
+        "status": "ok",
+        "vip": True,
+        "product_id": granted.get("product_id"),
+        "expires_at": granted.get("expires_at"),
+        "environment": granted.get("environment"),
+    }
+
+
+@app.post("/api/v2/iap/apple/notifications")
+def apple_notifications(req: AppleNotificationRequest):
+    """App Store Server Notifications V2 回调（续订 / 退款 / 撤销）。
+
+    在 App Store Connect → App 信息 → App Store 服务器通知 中配置本地址。
+
+    安全：必须先通过 entitlement.verify_and_decode_jws() 验签。
+    不验签就信任 = 任何人都能 POST 一条 REFUND 撤销任意用户的会员，
+    或伪造 DID_RENEW 给自己发会员。验签失败一律 400 且不改变任何权益。
+    """
+    try:
+        payload = entitlement.verify_and_decode_jws(req.signedPayload)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("Apple 通知验签失败，已拒绝处理: %s", exc)
+        # 注意：不要返回 200 给伪造请求，避免攻击者据此确认端点存在且行为正常
+        raise HTTPException(400, "通知签名校验失败")
+
+    try:
+        result = entitlement.handle_apple_notification(payload)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).error("处理 Apple 通知失败: %s", exc)
+        raise HTTPException(500, f"处理通知失败: {exc}")
+
+    logging.getLogger(__name__).info(
+        "Apple 通知已处理: type=%s action=%s",
+        result.get("notification_type"), result.get("action"),
+    )
+    return {"status": "ok", **result}
+
+
+@app.post("/api/v2/iap/apple/reconcile")
+def apple_reconcile(request: Request):
+    """用 App Store Server API 校正当前账号的会员状态（以 Apple 为准）。
+
+    场景：用户已付款但权益没生效（通知丢失 / 收据上报失败 / 换设备）。
+    不信任客户端，直接拿 .p8 密钥向 Apple 查询这笔订阅的真实状态。
+    客户端「恢复已购」失败后可以调这个接口自助修复。
+    """
+    uid = get_user_id(request)
+
+    conn = get_conn()
+    original_tx = ""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT original_transaction_id FROM iap_transactions
+                 WHERE user_id = %s AND platform = 'ios'
+                   AND original_transaction_id IS NOT NULL
+                 ORDER BY created_at DESC LIMIT 1
+                """,
+                (uid,),
+            )
+            row = cur.fetchone()
+            if row:
+                original_tx = row[0]
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("查询购买记录失败: %s", exc)
+    finally:
+        conn.close()
+
+    if not original_tx:
+        raise HTTPException(404, "未找到你的购买记录，请先在 App 内点「恢复已购」")
+
+    try:
+        result = entitlement.sync_entitlement_from_app_store(uid, original_tx)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).error("校正会员状态失败: %s", exc)
+        raise HTTPException(502, f"向 Apple 查询失败: {exc}")
+
+    return {"status": "ok", **result}
 
 
 # ============================================================

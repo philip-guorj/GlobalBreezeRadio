@@ -1,0 +1,25 @@
+App/build
+# App/Pods 现在改为入库：Xcode Cloud 上 pod install 未执行时，
+# 缺 Pods-App.debug.xcconfig 会导致 "Unable to open base configuration
+# reference file" 构建失败。该目录仅约 260K（Capacitor 用 :path 引用，
+# 源码不在这里），入库可作为兜底。
+App/output
+App/App/public
+DerivedData
+xcuserdata
+
+# Cordova plugins for Capacitor
+# 注意：原本不入库（由 cap sync 从 node_modules 生成），但 Xcode Cloud 上
+# 依赖 npx cap 生成它时容易失败，导致 pod install 找不到该目录而中断。
+# 该目录仅 ~88K，改为入库以保证 CI 只需 npm install + pod install 即可构建。
+# ⚠️ 升级 cordova-plugin-purchase 后需本地 npx cap sync ios 重新生成并提交。
+# capacitor-cordova-ios-plugins
+
+# Generated Config files
+App/App/capacitor.config.json
+# App/App/config.xml 改为入库：
+#   它由 cap sync 从 cordova-plugin-purchase 的 plugin.xml 生成（仅 326 字节），
+#   声明了 <feature name="InAppPurchase">。不入库会让 Xcode 报
+#     error: The file "config.xml" couldn't be opened because there is no such file.
+#   同时内购插件也依赖该声明。
+# ⚠️ 升级 cordova-plugin-purchase 后需本地 cap sync 重新生成并提交。
