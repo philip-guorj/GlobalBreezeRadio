@@ -159,6 +159,9 @@
     <script defer src="export-data.js?v=5.46.33"></script>
     <script defer src="playlists_data.js?v=5.46.33"></script>
     <script defer src="data-saver.js?v=5.46.33"></script>
+    <!-- ===== VIP 权益门控 + Apple 内购（必须在其他业务脚本之前加载 Entitlement）===== -->
+    <script defer src="entitlement.js?v=5.46.33"></script>
+    <script defer src="iap-apple.js?v=5.46.33"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
