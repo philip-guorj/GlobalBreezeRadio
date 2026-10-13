@@ -81,6 +81,20 @@ except Exception as e:
 for k, v in frag.items():
     plist[k] = v
 
+# 强制启用 UIScene 生命周期（新 SDK 强制要求，否则启动失败黑屏）
+plist.pop('UIMainStoryboardFile', None)
+plist['UISceneManifest'] = {
+    'UISceneConfigurations': {
+        'UIWindowSceneSessionRoleApplication': [
+            {
+                'UISceneConfigurationName': 'Default Configuration',
+                'UISceneDelegateClassName': 'AppDelegate',
+                'UISceneStoryboardFile': 'Main',
+            }
+        ]
+    }
+}
+
 with open(path, 'wb') as f:
     plistlib.dump(plist, f)
 
@@ -99,6 +113,28 @@ echo "   www/index.html 修改时间: $(stat -f '%Sm' www/index.html 2>/dev/null
 [ -f ios-native/sync-web.sh ] && bash ios-native/sync-web.sh || echo "   (无 sync-web.sh，用 cap copy 兜底)"
 npx cap copy ios
 npx cap sync ios
+
+# 防 cap sync 重写 Info.plist 清空 UISceneManifest 导致场景无法激活 -> 黑屏
+echo "== 4.5 重新注入 UISceneManifest（防 cap sync 清空）=="
+python3 - <<'PY'
+import plistlib
+p='ios/App/App/Info.plist'
+try:
+    with open(p,'rb') as f: d=plistlib.load(f)
+except Exception as e:
+    print('  ⚠️ Info.plist 读取失败:', e); raise SystemExit(0)
+d['UISceneManifest'] = {
+    'UISceneConfigurations': {
+        'UIWindowSceneSessionRoleApplication': [{
+            'UISceneConfigurationName': 'Default Configuration',
+            'UISceneDelegateClassName': 'AppDelegate',
+            'UISceneStoryboardFile': 'Main',
+        }]
+    }
+}
+with open(p,'wb') as f: plistlib.dump(d, f)
+print('   ✅ 已确保 UISceneManifest（Default Configuration -> AppDelegate / Main）')
+PY
 
 # 关键（必须在 cap copy/sync 之后执行）：工程在外置盘/网络盘时 macOS 会生成
 # ._* (AppleDouble) 文件，其中 ._App.xcodeproj 会干扰 CocoaPods 的

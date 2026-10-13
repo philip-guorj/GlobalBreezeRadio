@@ -5608,6 +5608,10 @@ class AppleNotificationRequest(BaseModel):
     signedPayload: str
 
 
+class InviteRedeemRequest(BaseModel):
+    code: str
+
+
 @app.get("/api/v2/me/entitlement")
 def me_entitlement(request: Request,
                    platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
@@ -5620,6 +5624,29 @@ def me_entitlement(request: Request,
         "enforced": access["enforced"],
         "logged_in": access["logged_in"],
         "free_limits": access["free_limits"],
+    }
+
+
+@app.post("/api/v2/me/entitlement/redeem-invite")
+def redeem_invite(req: InviteRedeemRequest, request: Request):
+    """用邀请码兑换免费 VIP（需登录，账号级真实发放）。
+
+    服务端原子认领邀请码并写入 user_entitlements；返回与 /me/entitlement
+    一致的权益结构，前端据此立即解锁 VIP。邀请码无效/已用完/需登录均返回错误。
+    """
+    uid = get_user_id(request)  # 未登录抛 401
+    result = entitlement.redeem_invite_code(uid, req.code, request)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("message", "兑换失败"))
+    access = entitlement.resolve_access(request, None)
+    return {
+        "status": "ok",
+        "vip": access["vip"],
+        "platform": access["platform"],
+        "enforced": access["enforced"],
+        "logged_in": access["logged_in"],
+        "free_limits": access["free_limits"],
+        "expires_at": result.get("expires_at"),
     }
 
 

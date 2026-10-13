@@ -27,7 +27,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, Request
@@ -823,4 +823,99 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
         "product_id": product_id,
         "expires_at": expires_at.isoformat() if expires_at else None,
         "environment": env,
+    }
+
+
+def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = None) -> dict:
+    """用邀请码兑换免费 VIP（服务端真实发放，账号级）。
+
+    流程：原子认领邀请码（used_count+1，仅当有效/启用/未超额/未过期）
+    → 计算到期时间（不缩短用户已有的有效会员，已永久会员保持永久）
+    → UPSERT user_entitlements(is_active=TRUE) → 失效 VIP 缓存。
+    返回 {ok, vip, expires_at, message}。
+    """
+    code = (code or "").strip().upper()
+    if not code:
+        return {"ok": False, "message": "请输入邀请码"}
+    try:
+        platform = get_client_platform(request) if request is not None else "web"
+    except Exception:  # noqa: BLE001
+        platform = "web"
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 1) 原子认领：仅当 code 有效、启用、未超额、未过期时才递增
+            cur.execute(
+                """
+                UPDATE invite_codes
+                SET used_count = used_count + 1
+                WHERE code = %s
+                  AND active = TRUE
+                  AND used_count < quota
+                  AND (expires_at IS NULL OR expires_at > NOW())
+                RETURNING vip_days
+                """,
+                (code,),
+            )
+            row = cur.fetchone()
+            if not row:
+                cur.execute("SELECT 1 FROM invite_codes WHERE code = %s", (code,))
+                if not cur.fetchone():
+                    return {"ok": False, "message": "邀请码无效"}
+                return {"ok": False, "message": "邀请码已被使用完毕"}
+
+            vip_days = int(row[0] or 30)
+
+            # 2) 计算新到期时间：不缩短已有的有效会员
+            cur.execute(
+                "SELECT 1 FROM user_entitlements "
+                "WHERE user_id=%s AND is_active=TRUE AND expires_at IS NULL LIMIT 1",
+                (user_id,),
+            )
+            is_permanent = cur.fetchone() is not None
+            if is_permanent:
+                expires_at = None  # 已永久会员，保持永久
+            else:
+                cur.execute(
+                    "SELECT MAX(expires_at) FROM user_entitlements "
+                    "WHERE user_id=%s AND is_active=TRUE AND expires_at > NOW()",
+                    (user_id,),
+                )
+                r2 = cur.fetchone()
+                latest = r2[0] if r2 and r2[0] else None
+                now = datetime.now(timezone.utc)
+                base = latest if latest and latest > now else now
+                expires_at = base + timedelta(days=vip_days)
+
+            # 3) 写入/续期账号级权益（original_transaction_id 用邀请码，保证唯一索引不冲突）
+            cur.execute(
+                """
+                INSERT INTO user_entitlements
+                  (user_id, platform, source, product_id, original_transaction_id,
+                   expires_at, is_active, created_at, updated_at)
+                VALUES (%s, %s, 'invite_code', %s, %s, %s, TRUE, NOW(), NOW())
+                ON CONFLICT (user_id, platform, source, original_transaction_id)
+                DO UPDATE SET expires_at = EXCLUDED.expires_at,
+                              is_active  = TRUE,
+                              updated_at = NOW()
+                """,
+                (user_id, platform, code, "invite:" + code, expires_at),
+            )
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("兑换邀请码失败: %s", exc)
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": False, "message": f"兑换失败: {exc}"}
+    finally:
+        conn.close()
+
+    invalidate_vip_cache(user_id)
+    return {
+        "ok": True,
+        "vip": True,
+        "expires_at": expires_at.isoformat() if expires_at else None,
     }

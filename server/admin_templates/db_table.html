@@ -12,6 +12,20 @@
 <div class="{{ 'success-box' if msg_type=='ok' else 'error-box' }}">{{ msg }}</div>
 {% endif %}
 
+{% if table == 'invite_codes' %}
+<div class="card" style="padding:12px 16px;margin-bottom:16px">
+  <strong>批量生成邀请码</strong>
+  <form method="post" action="/admin/invite-codes/generate" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:8px">
+    <div><label style="display:block;font-size:12px;color:#666">数量</label><input type="number" name="count" value="5" min="1" max="200" style="width:80px;padding:6px"></div>
+    <div><label style="display:block;font-size:12px;color:#666">VIP天数</label><input type="number" name="vip_days" value="30" min="1" style="width:90px;padding:6px"></div>
+    <div><label style="display:block;font-size:12px;color:#666">每码可用次数</label><input type="number" name="quota" value="1" min="1" style="width:110px;padding:6px"></div>
+    <div><label style="display:block;font-size:12px;color:#666">前缀(可选)</label><input type="text" name="prefix" placeholder="如 VIP" style="width:110px;padding:6px"></div>
+    <button type="submit" class="btn btn-primary btn-sm">生成</button>
+    <a href="/admin/invite-codes/users" class="btn btn-sm" style="border:1px solid #ddd">查看已使用用户</a>
+  </form>
+</div>
+{% endif %}
+
 <!-- 搜索 -->
 {% if searchable %}
 <div class="card" style="padding:12px 16px">

@@ -247,6 +247,12 @@
                     + '<span>✉️</span><span>' + _escapeHtml(email) + '</span></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
                     + '<span>👤</span><span style="color:var(--gray-500);">昵称:</span><span style="color:var(--gray-700);">' + _escapeHtml(name) + '</span></div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
+                    + '<span>⭐</span><span style="color:var(--gray-500);">会员:</span>'
+                    + (window.Entitlement && window.Entitlement.isVip()
+                        ? '<span style="color:#d5432f;font-weight:600;">VIP 会员</span>'
+                        : '<span style="color:var(--gray-500);">普通用户</span>')
+                    + '</div>'
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
                     + '<span>📅 首次登录: ' + createdStr + '</span>'
                     + '<span>📅 上次登录: ' + lastStr + '</span></div>';

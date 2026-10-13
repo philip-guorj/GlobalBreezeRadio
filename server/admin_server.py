@@ -147,6 +147,16 @@ TABLE_CONFIG = {
         "display": "分享记录",
         "count_sql": "SELECT COUNT(*) FROM station_share_log",
     },
+    "invite_codes": {
+        "title": "🎟️ 邀请码",
+        "pk": "code",
+        "list_cols": ["code", "vip_days", "quota", "used_count", "active", "expires_at", "created_at", "note"],
+        "edit_cols": ["vip_days", "quota", "active", "expires_at", "note"],
+        "readonly_cols": ["created_at", "used_count"],
+        "search_cols": ["code", "note"],
+        "display": "邀请码",
+        "count_sql": "SELECT COUNT(*) FROM invite_codes",
+    },
 }
 
 logging.basicConfig(level=logging.INFO)
@@ -1464,6 +1474,108 @@ async def db_table_delete(request: Request, table_key: str, record_id: str):
     if err:
         return RedirectResponse(url=f"/admin/db/{table_key}?msg={err}&msg_type=err", status_code=302)
     return RedirectResponse(url=f"/admin/db/{table_key}?msg=记录已删除", status_code=302)
+
+
+@app.post("/admin/invite-codes/generate")
+async def admin_generate_invite_codes(request: Request):
+    """批量随机生成邀请码（需管理员登录）。
+
+    支持两种返回：
+    - 浏览器表单（默认）：302 跳回列表页并显示提示；
+    - JSON：带 `Accept: application/json` 或 `?format=json`，返回
+      {"ok": true, "created": N, "codes": [...]}（也兼容 JSON 请求体，便于脚本/CLI 批量导出）。
+    """
+    redir = require_admin(request)
+    if redir:
+        return redir
+    want_json = (request.query_params.get("format") == "json"
+                 or "application/json" in (request.headers.get("accept") or "").lower())
+    try:
+        ctype = (request.headers.get("content-type") or "").lower()
+        if "application/json" in ctype:
+            body = await request.json()
+            count = int(body.get("count", 1))
+            vip_days = int(body.get("vip_days", 30))
+            quota = int(body.get("quota", 1))
+            prefix = (body.get("prefix") or "").strip().upper()
+        else:
+            form = await request.form()
+            count = int(form.get("count", 1) or 1)
+            vip_days = int(form.get("vip_days", 30) or 30)
+            quota = int(form.get("quota", 1) or 1)
+            prefix = (form.get("prefix", "") or "").strip().upper()
+    except Exception:
+        if want_json:
+            return JSONResponse(status_code=400, content={"ok": False, "message": "参数错误"})
+        return RedirectResponse(url="/admin/db/invite_codes?msg=参数错误&msg_type=err", status_code=302)
+    count = max(1, min(count, 200))
+    vip_days = max(1, vip_days)
+    quota = max(1, quota)
+    # 去除易混字符（O/0/I/1）的字符集
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    codes = []
+    attempts = 0
+    max_attempts = count * 5
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            while len(codes) < count and attempts < max_attempts:
+                attempts += 1
+                code = prefix + "".join(secrets.choice(alphabet) for _ in range(8))
+                cur.execute(
+                    """INSERT INTO invite_codes (code, vip_days, quota)
+                       VALUES (%s, %s, %s)
+                       ON CONFLICT (code) DO NOTHING""",
+                    (code, vip_days, quota),
+                )
+                if cur.rowcount:
+                    codes.append(code)
+        conn.commit()
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        conn.close()
+        if want_json:
+            return JSONResponse(status_code=500, content={"ok": False, "message": f"生成失败: {e}"})
+        return RedirectResponse(url=f"/admin/db/invite_codes?msg=生成失败: {e}&msg_type=err", status_code=302)
+    conn.close()
+    if want_json:
+        return JSONResponse(content={"ok": True, "created": len(codes), "codes": codes})
+    return RedirectResponse(url=f"/admin/db/invite_codes?msg=已生成 {len(codes)} 个邀请码&msg_type=ok", status_code=302)
+
+
+@app.get("/admin/invite-codes/users", response_class=HTMLResponse)
+def admin_invite_code_users(request: Request):
+    """列出用邀请码兑换过 VIP 的用户，并标示剩余有效天数。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    conn = get_conn()
+    rows = []
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT ue.user_id, u.email, ue.product_id AS code, ue.platform,
+                       ue.expires_at, ue.created_at AS redeemed_at, ue.is_active,
+                       CASE WHEN ue.expires_at IS NULL THEN NULL
+                            WHEN ue.expires_at > NOW() THEN CEIL(EXTRACT(EPOCH FROM (ue.expires_at - NOW()))/86400)
+                            ELSE 0 END AS remaining_days
+                FROM user_entitlements ue
+                LEFT JOIN users u ON u.id = ue.user_id
+                WHERE ue.source = 'invite_code'
+                ORDER BY ue.created_at DESC
+                LIMIT 500
+                """
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    tpl = _env.get_template("invite_users.html")
+    return HTMLResponse(tpl.render(section="db", title="使用邀请码的用户", rows=rows))
+
 
 @app.get("/admin/analytics", response_class=HTMLResponse)
 def analytics_page(request: Request, period: str = "7d"):

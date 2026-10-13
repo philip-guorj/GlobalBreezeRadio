@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">
+  使用邀请码的用户
+  <a href="/admin/db/invite_codes" class="btn btn-sm" style="margin-left:16px;border:1px solid #ddd">返回邀请码</a>
+  <span style="font-size:14px;color:#888;margin-left:8px">共 {{ rows|length }} 条</span>
+</div>
+
+<div class="card">
+  <table id="data-table" style="width:100%;border-collapse:separate;border-spacing:0">
+    <thead><tr>
+      <th>用户</th>
+      <th>邀请码</th>
+      <th>平台</th>
+      <th>兑换时间</th>
+      <th>到期时间</th>
+      <th>剩余天数</th>
+      <th>状态</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.email or ('用户#' ~ r.user_id) }}</td>
+      <td><code>{{ r.code }}</code></td>
+      <td>{{ r.platform or '-' }}</td>
+      <td style="font-size:12px;color:#555">{{ r.redeemed_at or '-' }}</td>
+      <td style="font-size:12px;color:#555">{{ r.expires_at or '永久' }}</td>
+      <td>
+        {% if r.remaining_days is none %}
+          <span style="color:#1a73e8;font-weight:600">永久</span>
+        {% elif r.remaining_days and r.remaining_days > 0 %}
+          <span style="color:#188038;font-weight:600">{{ r.remaining_days }} 天</span>
+        {% else %}
+          <span style="color:#d93025">已过期</span>
+        {% endif %}
+      </td>
+      <td>{% if r.is_active %}有效{% else %}失效{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" style="padding:24px;text-align:center;color:#888">暂无用户使用邀请码</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

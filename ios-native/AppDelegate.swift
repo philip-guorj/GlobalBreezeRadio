@@ -3,7 +3,7 @@ import Capacitor
 import AVFoundation
 
 @UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate {
+class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
 
     var window: UIWindow?
 
@@ -13,32 +13,59 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    // MARK: - UIScene 生命周期（iOS 13+ / 新 SDK 强制要求，否则启动失败导致黑屏）
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        // 不依赖 Info.plist 的 UISceneManifest（cap sync 会清空它），
+        // 直接在代码里指定委托类与 Storyboard，规避 “Info.plist contained no UIScene configuration dictionary” 黑屏。
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = AppDelegate.self
+        config.storyboard = UIStoryboard(name: "Main", bundle: nil)
+        return config
+    }
+
+    func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {}
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // 显式创建 window 与根视图控制器（CAPBridgeViewController），
+        // 避免依赖 UIKit 的隐式 Storyboard 行为导致 window 为 nil -> 黑屏。
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        let storyboard = UIStoryboard(name: "Main", bundle: nil)
+        window.rootViewController = storyboard.instantiateInitialViewController()
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+
+    // MARK: - 后台音频会话
     private func configureAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            // .playback 允许后台播放；mixWithOthers 不中断其他 App 声音
-            try session.setCategory(.playback,
-                                    mode: .default,
-                                    options: [.mixWithOthers, .allowBluetooth, .defaultToSpeaker])
-            try session.setActive(true)
-        } catch {
-            print("[Audio] AVAudioSession 配置失败: \(error)")
+        // 模拟器没有音频 HAL 设备，激活 AVAudioSession 会触发
+        // "AddInstanceForFactory: No factory registered ... F8BB1C28-..." 的无害日志，
+        // 且模拟器本就不发声，故跳过以避免噪音（真机照常配置）。
+        #if !targetEnvironment(simulator)
+        // setCategory / setActive 不可在主线程同步调用，否则触发 AVAudioSession Hang Risk 警告（UI 卡顿）。
+        // 统一放到后台队列执行，兼容 iOS 13+ 且不依赖 iOS 15 的异步 activate API。
+        DispatchQueue.global(qos: .userInitiated).async {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playback,
+                                        mode: .default,
+                                        options: [.mixWithOthers, .allowBluetoothHFP])
+                try session.setActive(true)
+            } catch {
+                print("[Audio] AVAudioSession 配置失败: \(error)")
+            }
         }
-        // 监听中断（来电/其它 App 占用音频）
+        // 监听中断（来电/其它 App 占用音频）—— 通知在主线程派发
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: nil, queue: .main
         ) { _ in
             // 中断结束自动恢复由前端 mediaSession 处理
         }
+        #endif
     }
 
-    func applicationWillResignActive(_ application: UIApplication) {}
-    func applicationDidEnterBackground(_ application: UIApplication) {}
-    func applicationWillEnterForeground(_ application: UIApplication) {}
-    func applicationDidBecomeActive(_ application: UIApplication) {}
-    func applicationWillTerminate(_ application: UIApplication) {}
-
+    // MARK: - URL / Universal Links
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
     }
