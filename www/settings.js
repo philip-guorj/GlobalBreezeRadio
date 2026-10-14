@@ -348,7 +348,10 @@
         // 5.5. 检查更新（放在缓存和下载之间）
         (function() {
             // iOS 原生 APP（Capacitor 容器）：Apple 不允许应用内自更新入口，隐藏「检查更新」
-            var _isIOSApp = brNativePlatform() === 'ios' && !!(window.Capacitor && window.RadioPlayer);
+            // 判定必须用 brIsNativeContainer()：RadioPlayer 仅 Android 注入，用它判定会让 iOS 失效
+            var _isIOSApp = brNativePlatform() === 'ios' && (typeof window.brIsNativeContainer === 'function'
+                ? window.brIsNativeContainer()
+                : !!(window.Capacitor && window.RadioPlayer));
             if (_isIOSApp) return;
             var checkItem = document.createElement('div');
             checkItem.className = 'settings-item';
@@ -448,7 +451,10 @@
         //    Android → APK 可直接下载；iOS 无 APK 通道（Apple 签名机制），跳 App Store
         //    iOS 原生 APP（Capacitor 容器）整体隐藏：App Store 不允许应用内自更新/下载入口，
         //    且原生 App 本身即最新渠道，无需该入口。Web 端（含 iOS Safari）仍保留 App Store 链接。
-        if (brNativePlatform() === 'ios' && !!(window.Capacitor && window.RadioPlayer)) {
+        var _isIOSNativeApp = brNativePlatform() === 'ios' && (typeof window.brIsNativeContainer === 'function'
+            ? window.brIsNativeContainer()
+            : !!(window.Capacitor && window.RadioPlayer));
+        if (_isIOSNativeApp) {
             // iOS 原生 APP：隐藏「下载/更新 App」
         } else if (brNativePlatform() === 'ios') {
             list.appendChild(buildIosStoreItem(_t));

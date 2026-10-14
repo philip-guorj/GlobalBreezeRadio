@@ -91,3 +91,22 @@ if (typeof module !== 'undefined' && module.exports) {
 // 暴露到全局，供非模块脚本使用
 window.eventBus = eventBus;
 
+/**
+ * 是否运行在原生 App 容器内（iOS / Android），而非普通浏览器（网页访客）。
+ *
+ * - Android 原生壳：Java 通过 @JavascriptInterface 注入 window.RadioPlayer（ExoPlayer 桥）
+ * - Capacitor 容器（iOS / Android）：原生注入 window.Capacitor，其 isNative === true
+ *   （Web / PWA 也会加载 @capacitor/core，但 isNative === false，必须显式排除）
+ *
+ * ⚠️ 不能用 `window.Capacitor && window.RadioPlayer` 判定：RadioPlayer 是 Android 专有的
+ * 原生桥接对象，iOS 上根本不存在，那样会把 iOS 原生 App 误判成"网页访客"
+ * （后果：iOS 端「版本更新」卡不隐藏、反而渲染成"下载安卓 App 安装包"）。
+ */
+window.brIsNativeContainer = function () {
+    try {
+        if (window.RadioPlayer) return true;                       // Android 原生壳
+        if (window.Capacitor) return window.Capacitor.isNative !== false;  // Capacitor 容器（web 端 isNative=false）
+    } catch (e) { /* ignore */ }
+    return false;
+};
+

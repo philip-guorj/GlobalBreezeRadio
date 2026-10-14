@@ -580,9 +580,20 @@
             // 网页用户没有"已安装 App"概念，这张「版本更新」卡对它们语义应为
             // 「下载安卓 App 安装包」：整行点击直接下载最新 APK，不走 App 内的
             // 检查/热更流程；APK（含 Capacitor）内保持原有逻辑完全不变。
-            var _isWebGuest = !(window.Capacitor && window.RadioPlayer);
+            // 原生容器判定统一走 brIsNativeContainer()：RadioPlayer 是 Android 专有桥接，
+            // iOS 上不存在，旧的 `window.Capacitor && window.RadioPlayer` 会把 iOS App 误判为网页访客。
+            var _isWebGuest = !(typeof window.brIsNativeContainer === 'function'
+                ? window.brIsNativeContainer()
+                : !!(window.Capacitor && window.RadioPlayer));
             var _guestBusy = false;
-            var _isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+            var _isIOS = (function () {
+                try {
+                    if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+                        return String(window.Capacitor.getPlatform()).toLowerCase() === 'ios';
+                    }
+                } catch (e) { /* ignore */ }
+                return /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+            })();
             // iOS 原生 APP（Capacitor 容器）：Apple 不允许应用内自更新/版本更新入口，
             // 直接隐藏整张「版本更新」卡并跳过点击绑定，避免 App Store 审核被拒。
             if (!_isWebGuest && _isIOS) {

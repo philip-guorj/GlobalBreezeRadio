@@ -2019,7 +2019,11 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
     // 网页访客（无 Capacitor 原生容器）：「版本更新」卡语义 = 下载安卓 App，
     // 文案由 station-manager 的 guest 分支渲染（下载引导），此处跳过静态覆盖以免改回"检查更新"
-    var _noNative = !(window.Capacitor && window.RadioPlayer);
+    // 原生容器判定：不能用 `window.Capacitor && window.RadioPlayer`（RadioPlayer 仅 Android 有，
+    // iOS App 会被误判成网页访客，导致「版本更新」卡走"下载安卓 APK"的文案分支）。
+    var _noNative = !(typeof window.brIsNativeContainer === 'function'
+        ? window.brIsNativeContainer()
+        : !!(window.Capacitor && window.RadioPlayer));
     if (!_noNative) {
         el = document.getElementById('mineUpdateRowDesc');
         if (el) el.textContent = t.checkUpdateHint || '点击检查新版本';
