@@ -5571,42 +5571,66 @@
            inset 阴影画在卡片内缘，不占布局、不触发重排、随卡片同帧滚动；
            且邻居卡片只能重叠到卡片外部，盖不到卡片内部的 inset 环，四边始终完整。
            #favGrid / .fav-group-body 前缀保持高特异度，确保收藏页卡片同样生效。 */
+        /* .station-card / .recommend-card 的 HTML 里带有真实子元素 <span class="card-ring">，
+           环由它绘制（见下方 .card-ring 规则），这里不再叠 inset 阴影，避免"双线"；
+           只保留轻柔外投影。 */
+        #favGrid .station-card.playing,
+        .fav-group-body .station-card.playing,
+        .station-card.playing,
+        .recommend-card.playing:not(.peek-card) {
+            box-shadow: 0 2px 10px rgba(var(--primary-rgb), .18);
+        }
+        /* .category-card / .search-result-item 的 HTML 里没有 .card-ring 元素，继续用 inset 内环 */
+        .category-card.playing,
+        .search-result-item.playing {
+            box-shadow: inset 0 0 0 2px var(--primary),
+                        0 2px 10px rgba(var(--primary-rgb), .18);
+        }
+        /* ===== 老 Android WebView「只有最右卡片的环完整」对策 =====
+           该 WebView 对相邻 <button> 有「共享边/批处理」优化：播放卡会被右侧邻居的绘制批次
+           盖住右边（表现即同排只有最右一张卡的环完整）。对策是把播放卡提升为独立合成层 +
+           独立堆叠上下文，让它不再与相邻 button 合并进同一绘制批次，并靠 z-index 压在其上。
+           用 transform: translateZ(0) 而非 will-change：后者只是"提示"，部分 WebView 版本
+           并不真正建层；translateZ(0) 是确定生效的建层手段（isolation:isolate 保证 z-index 生效）。
+           不作用于 .search-result-item（纵向列表，无横向相邻；且它会覆盖 :active 的 scale 效果）。 */
         #favGrid .station-card.playing,
         .fav-group-body .station-card.playing,
         .category-card.playing,
         .station-card.playing,
-        .search-result-item.playing,
         .recommend-card.playing:not(.peek-card) {
-            box-shadow: inset 0 0 0 2px var(--primary),
-                        0 2px 10px rgba(var(--primary-rgb), .18);
-        }
-        /* 分类页网格卡（.recommend-card / .station-card 均为 <button>）：
-           老 Android WebView 对相邻 <button> 有「共享边/批处理」优化，右侧邻居可能盖住
-           播放卡右侧。给播放卡提层 + 独立合成层，保证外投影四边完整。
-           作用域限定 .category-content，不波及首页/收藏/歌单/猜你喜欢跑马灯。 */
-        .category-content .recommend-grid .recommend-card.playing:not(.peek-card),
-        .category-content .category-grid .station-card.playing {
-            will-change: transform;
+            position: relative;
             z-index: 2;
+            transform: translateZ(0);
+            isolation: isolate;
         }
         /* 播放环本体：卡片内 <span class="card-ring">，绝对定位于卡片内缘、跟随圆角，
            不受 <button> 自身边框/共享边优化影响；pointer-events:none 不影响点击。 */
+        /* 播放环本体：卡片内的真实元素 <span class="card-ring">（不是伪元素），
+           绝对定位于卡片内缘、圆角跟随卡片，不受 <button> 自身边框/共享边优化影响；
+           pointer-events:none 不影响点击。 */
         .card-ring {
             position: absolute;
             inset: 0;
             border: 2px solid var(--primary);
-            border-radius: 8px;
+            border-radius: inherit;
             pointer-events: none;
             display: none;
             z-index: 3;
             box-sizing: border-box;
+            /* 环元素自身也强制独立合成层：即便卡片被 WebView 与相邻 button 合并进同一绘制
+               批次，环也不会被右侧邻居的绘制盖住（仅播放时才 display:block，开销可忽略） */
+            transform: translateZ(0);
+            will-change: transform;
         }
-        /* 卡片自带 .card-ring 保持停用（display:none）：主题色环统一由卡片自身边框渲染
-           （见上方「播放中卡片：主题色边框」规则）。旧的 body 级覆盖层 #br-playing-ring
-           已从 station-renderer.js 移除，不会再出现双环/漂移。 */
+        /* 启用 .card-ring 绘制主题色环：
+           老 Android WebView 上 inset box-shadow 会被相邻 <button> 的批处理盖住右边缘，
+           改为卡片内独立元素绘制 + 卡片提层（见上方 translateZ(0) 规则）后四边完整。
+           body 级覆盖层 #br-playing-ring 已从 station-renderer.js 移除，不会双环/漂移。 */
+        #favGrid .station-card.playing .card-ring,
+        .fav-group-body .station-card.playing .card-ring,
         .station-card.playing .card-ring,
         .recommend-card.playing:not(.peek-card) .card-ring {
-            display: none;
+            display: block;
         }
         .peek-card.playing .recommend-card-name {
             color: var(--primary);
