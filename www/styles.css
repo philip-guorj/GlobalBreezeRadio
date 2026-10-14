@@ -82,7 +82,7 @@
 
         /* 排版基础（apple-design 原则15 / Dynamic Type）：rem 基准 + 大标题负字距 */
         /* 横向兜底：任何元素（含弹层）意外超宽时也不产生横向滚动/橡皮筋拖动 */
-        html { font-size: 16px; overflow-x: hidden; }
+        html { font-size: 16px; overflow-x: clip; }
         /* 浮动播放页台名：响应式字号 + 收紧字距 + 舒适行高 */
         #sppName {
             font-size: clamp(1.05rem, 4.5vw, 1.35rem);
@@ -100,7 +100,7 @@
             background-attachment: fixed;
             min-height: 100dvh;
             color: var(--gray-800);
-            overflow-x: hidden;
+            overflow-x: clip;
             overscroll-behavior-x: none;
         }
 
