@@ -1386,7 +1386,17 @@
                     window.RadioPlayer.setAuthToken(resp.token);
                 }
                 // 立即显示主界面，彻底清除所有遮罩弹出层
-                document.body.classList.add('br-authenticated');
+                // 必须走 setAuthenticated()，不能直接加 class：
+                // setAuthenticated 会在登录态切换时派发 br:auth-changed，
+                // Entitlement 监听到才重新拉取会员状态（entitlement.js:371）。
+                // 此前这里直接加 class，登录后会员状态一直停留在"未登录/非会员"，
+                // 只能等 5 分钟定时轮询才恢复——表现就是"重装登录后 VIP 没了、
+                // 我的页显示免费用户、还挂着邀请码输入框、VIP 功能被拦截"。
+                setAuthenticated(true);
+                // 双保险：token 已写入，立即主动拉一次（不等事件/轮询）
+                if (window.Entitlement && typeof window.Entitlement.refresh === 'function') {
+                    window.Entitlement.refresh();
+                }
                 _removeAllOverlays();
                 if (resp.is_new) {
                     // 新用户（云端必然为空）：本地有收藏则上传本地，无则空对空；标记首次同步完成

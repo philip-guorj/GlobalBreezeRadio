@@ -281,7 +281,11 @@
                         var _remainMs = _exp - Date.now();
                         var _remainDays = Math.ceil(_remainMs / 86400000);
                         if (_remainDays > 0) {
-                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipDays', 'VIP 会员 · 剩 {0} 天').replace('{0}', _remainDays) + '</span>';
+                            // 显示具体到期日期（服务端 /api/v2/me/entitlement 返回 expires_at）
+                            var _d = new Date(_exp);
+                            var _p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+                            var _dateStr = _d.getFullYear() + '-' + _p2(_d.getMonth() + 1) + '-' + _p2(_d.getDate());
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipUntil', 'VIP 会员 · {0} 到期').replace('{0}', _dateStr) + '</span>';
                         } else {
                             _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipExpired', 'VIP 会员 · 已过期') + '</span>';
                         }
@@ -295,7 +299,8 @@
                                 + '</div>';
                         }
                     } else {
-                        _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVip', 'VIP 会员') + '</span>';
+                        // 会员但没有到期时间 = 永久会员（服务端 vip_permanent / expires_at=null）
+                        _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipPermanent', 'VIP 会员 · 永久') + '</span>';
                     }
                 }
                 accountInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'

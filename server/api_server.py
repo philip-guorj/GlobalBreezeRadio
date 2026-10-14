@@ -5675,6 +5675,9 @@ def me_entitlement(request: Request,
         "enforced": access["enforced"],
         "logged_in": access["logged_in"],
         "free_limits": access["free_limits"],
+        # 会员到期时间（ISO）与是否永久会员；前端「我的」页据此渲染到期日期
+        "expires_at": access.get("expires_at"),
+        "vip_permanent": access.get("vip_permanent", False),
     }
 
 
@@ -5697,7 +5700,8 @@ def redeem_invite(req: InviteRedeemRequest, request: Request):
         "enforced": access["enforced"],
         "logged_in": access["logged_in"],
         "free_limits": access["free_limits"],
-        "expires_at": result.get("expires_at"),
+        "expires_at": access.get("expires_at") or result.get("expires_at"),
+        "vip_permanent": access.get("vip_permanent", False),
     }
 
 

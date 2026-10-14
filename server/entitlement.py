@@ -121,6 +121,43 @@ def is_enforced(platform: str) -> bool:
 
 
 # ============ 用户与权益 ============
+def get_vip_expire(user_id: Optional[int]):
+    """返回 (到期时间 datetime|None, 是否永久会员 bool)。
+
+    - 有任一「永久」权益（expires_at IS NULL）→ 视为永久会员，(None, True)
+    - 否则返回最晚的一条有效权益到期时间 (dt, False)
+    - 无有效权益 / 未登录 → (None, False)
+    """
+    if not user_id:
+        return (None, False)
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT BOOL_OR(expires_at IS NULL), MAX(expires_at)
+                    FROM user_entitlements
+                    WHERE user_id = %s AND is_active = TRUE
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    """,
+                    (user_id,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return (None, False)
+                has_permanent = bool(row[0])
+                latest = row[1]
+                if has_permanent:
+                    return (None, True)
+                return (latest, False)
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("get_vip_expire 查询失败: %s", exc)
+        return (None, False)
+
+
 def get_user_id_from_request(request) -> Optional[int]:
     """从 Authorization 头解析 user_id；未登录/过期返回 None（不抛 401）。"""
     if request is None:
@@ -180,6 +217,7 @@ def resolve_access(request: Request, platform_q: Optional[str] = None) -> dict:
     """返回当前请求的权益上下文。"""
     platform = get_client_platform(request, platform_q)
     uid = get_user_id_from_request(request)
+    exp, permanent = get_vip_expire(uid)
     return {
         "user_id": uid,
         "platform": platform,
@@ -187,6 +225,9 @@ def resolve_access(request: Request, platform_q: Optional[str] = None) -> dict:
         "vip": has_vip(uid),
         "enforced": is_enforced(platform),
         "free_limits": dict(FREE_LIMITS),
+        # 会员到期时间（ISO 字符串；永久会员为 None，用 vip_permanent 区分）
+        "expires_at": exp.isoformat() if exp else None,
+        "vip_permanent": permanent,
     }
 
 
