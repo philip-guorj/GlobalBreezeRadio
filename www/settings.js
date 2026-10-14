@@ -199,6 +199,82 @@
             list.appendChild(item);
         })();
 
+        // 3.6. 界面语言（中文 / English）—— 显式入口
+        //     历史行为：界面语言被电台筛选反向驱动（选 chinese → 中文，选其它语种 → 英文），
+        //     表现为"听英文台界面就变英文"。现改为仅由本入口显式控制，与电台筛选彻底解绑
+        //     （index.html 的 filterByLanguage 包装已移除 setLanguage 调用，
+        //      station-data.js 的 language-changed 监听也不再改写电台筛选语言）。
+        (function() {
+            var item = document.createElement('div');
+            item.className = 'settings-item';
+
+            var left = document.createElement('div');
+            left.className = 'settings-item-left';
+
+            var iconSpan = document.createElement('span');
+            iconSpan.className = 'settings-item-icon';
+            iconSpan.textContent = '\uD83C\uDF10';
+
+            var textGroup = document.createElement('div');
+            textGroup.className = 'settings-item-text';
+
+            var labelSpan = document.createElement('div');
+            labelSpan.className = 'settings-item-label';
+            labelSpan.textContent = _t('settingsUiLanguage');
+
+            var descSpan = document.createElement('div');
+            descSpan.className = 'settings-item-desc';
+            descSpan.textContent = _t('settingsUiLanguageDesc');
+
+            textGroup.appendChild(labelSpan);
+            textGroup.appendChild(descSpan);
+            left.appendChild(iconSpan);
+            left.appendChild(textGroup);
+            item.appendChild(left);
+
+            var right = document.createElement('div');
+            right.className = 'settings-item-right';
+            right.style.cssText = 'display:flex;align-items:center;gap:6px;flex-shrink:0;';
+
+            var _curLang = (typeof window.getLanguage === 'function') ? window.getLanguage() : 'zh';
+
+            function _mkLangBtn(code, text) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = text;
+                var active = (code === _curLang);
+                b.style.cssText = 'padding:4px 10px;border-radius:8px;font-size:13px;line-height:1.2;cursor:pointer;transition:all .15s ease;'
+                    + (active
+                        ? 'background:var(--primary,#d5432f);color:#fff;border:1px solid var(--primary,#d5432f);font-weight:600;'
+                        : 'background:transparent;color:var(--gray-600,#64748b);border:1px solid var(--gray-300,#cbd5e1);');
+                b.onclick = function() {
+                    var nowLang = (typeof window.getLanguage === 'function') ? window.getLanguage() : 'zh';
+                    if (code === nowLang) return;
+                    if (typeof window.setLanguage === 'function') {
+                        window.setLanguage(code);   // 内部已写入 localStorage['radioLanguage']
+                    } else {
+                        try { localStorage.setItem('radioLanguage', code); } catch (e) {}
+                    }
+                    // 重建面板：让所有条目文案立即跟随新语言
+                    if (typeof window.closeSettings === 'function') window.closeSettings();
+                    setTimeout(function() {
+                        if (typeof window.showSettings === 'function') window.showSettings();
+                    }, 80);
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(code === 'zh'
+                            ? (window.t ? window.t('settingsUiLanguageToastZh') : '已切换为中文')
+                            : (window.t ? window.t('settingsUiLanguageToastEn') : '已切换为 English'), 1800);
+                    }
+                };
+                return b;
+            }
+
+            right.appendChild(_mkLangBtn('zh', '中文'));
+            right.appendChild(_mkLangBtn('en', 'English'));
+            item.appendChild(right);
+            list.appendChild(item);
+        })();
+
         // 4. 音量稳定
         list.appendChild(buildToggleItem(_t, 'settingsVolStab', '🔊', 'settingsVolStabDesc',
             'radioVolumeStabilization', true, function(checked) {

@@ -834,17 +834,13 @@
     }
 
     // ============ 语言切换监听 ============
+    // 【已解绑】界面语言与电台筛选语言不再互相同步：
+    // 以前切界面语言会改写 window.currentLanguage 并重渲染分类（听单被悄悄换掉），
+    // 反过来选外语台也会把界面切成英文。现在界面语言只影响文案，
+    // 电台筛选语言只由「语言筛选」与 radioFilterLang 决定。
     if (window.eventBus) {
         window.eventBus.on('language-changed', function(lang) {
-            console.log('[station-manager] 语言切换为', lang, '，刷新当前分类');
-            // 同步电台过滤语言到 UI 语言
-            var langMap = { 'zh': 'chinese', 'en': 'english', 'ja': 'japanese', 'ko': 'korean', 'fr': 'french', 'de': 'german', 'ru': 'russian', 'es': 'spanish', 'pt': 'portuguese', 'it': 'italian', 'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi', 'th': 'thai', 'vi': 'vietnamese' };
-            var newFilterLang = langMap[lang] || '';
-            if (newFilterLang && window.currentLanguage !== newFilterLang) {
-                window.currentLanguage = newFilterLang;
-            }
-            // 重新渲染当前分类，根据新语言筛选电台
-            _renderCategoryContent(_currentCategory);
+            console.log('[station-manager] 界面语言切换为', lang, '（电台筛选保持不变）');
         });
     }
 

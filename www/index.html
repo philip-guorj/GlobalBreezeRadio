@@ -951,12 +951,9 @@
                 window.filterByLanguage = function(lang, btn) {
                     _origFilterByLanguage(lang, btn);
                     window.currentFilterLang = lang;
-                    // 选中语言时自动翻译界面（chinese → 中文，其他 → English）
-                    if (lang === 'chinese') {
-                        if (typeof setLanguage === 'function') setLanguage('zh');
-                    } else if (lang !== 'all' && lang !== 'favorites') {
-                        if (typeof setLanguage === 'function') setLanguage('en');
-                    }
+                    // 【已解绑】此前这里会按电台筛选语言反向切换界面语言
+                    // （chinese → 中文，其它语种 → 英文），导致"听英文台界面就变英文"。
+                    // 界面语言现在只由设置面板「界面语言：中文 / English」显式控制。
                     // 保存筛选语言偏好（仅保存真正的语言筛选值，不保存 ranking/recommend）
                     if (lang !== 'ranking' && lang !== 'recommend') {
                         try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
