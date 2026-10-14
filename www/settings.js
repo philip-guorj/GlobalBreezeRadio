@@ -347,6 +347,9 @@
 
         // 5.5. 检查更新（放在缓存和下载之间）
         (function() {
+            // iOS 原生 APP（Capacitor 容器）：Apple 不允许应用内自更新入口，隐藏「检查更新」
+            var _isIOSApp = brNativePlatform() === 'ios' && !!(window.Capacitor && window.RadioPlayer);
+            if (_isIOSApp) return;
             var checkItem = document.createElement('div');
             checkItem.className = 'settings-item';
             checkItem.style.cssText = 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 0;';

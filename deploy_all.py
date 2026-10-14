@@ -380,6 +380,32 @@ def main():
         else:
             print("  ⚠️  找不到 server/ai_service.py，跳过")
 
+        # 批量同步 br-api / br-auth 的运行时依赖（本地 server/ → /home/ubuntu/）
+        # ⚠️ 关键：入口文件（api_server.py / auth_api.py）会 import 这些模块。
+        #    过去只同步入口、漏掉依赖，曾发生「新版 api_server.py 调用了旧版
+        #    entitlement.py 里不存在的函数 → 500」的事故，且客户端表现为误导性的
+        #    「网络错误，请稍后重试」（Starlette 未捕获异常返回 text/plain，
+        #    前端 r.json() 解析失败后落进 catch）。
+        #    今后修改这些模块务必用本脚本部署，避免入口与依赖版本错配。
+        print(f"\n{'='*60}")
+        print("📤 批量同步 server/ 运行时依赖 → /home/ubuntu/")
+        print(f"{'='*60}")
+        runtime_deps = [
+            "server/entitlement.py",
+            "server/country_lang_map.py",
+            "server/geo_regions.py",
+            "server/recommendation.py",
+            "server/db_config.py",
+        ]
+        for rel in runtime_deps:
+            local_p = os.path.join(LOCAL_DIR, rel)
+            remote_p = "/home/ubuntu/" + os.path.basename(rel)
+            if os.path.exists(local_p):
+                upload_file(sftp, local_p, remote_p, rel, hash_cache, changed)
+                print(f"  ✅ 已上传 {remote_p}")
+            else:
+                print(f"  ⚠️  找不到 {rel}，跳过")
+
         # 复制 server/hourly_health.py 到 crontab 运行目录（每小时健康检测）
         print(f"\n{'='*60}")
         print("📤 同步 server/hourly_health.py → /home/ubuntu/hourly_health.py")
@@ -482,6 +508,35 @@ def main():
             print("  ✅ 已上传 /home/ubuntu/run_daily_report_server.py")
         else:
             print("  ⚠️  找不到 scripts/run_daily_report_server.py，跳过")
+
+        # 同步管理后台 br-admin：admin_server.py + admin_templates/*.html
+        # ⚠️ br-admin 的实际运行目录是 /var/www/breezeradio/server/（不是 /home/ubuntu），
+        #    而本脚本此前完全没有覆盖它 —— 却又在下面重启 br-admin。
+        #    结果就是后台长期停在旧版本（例如缺少「邀请码」入口），只能手工部署。
+        print(f"\n{'='*60}")
+        print("📤 同步管理后台 → /var/www/breezeradio/server/")
+        print(f"{'='*60}")
+        admin_local = os.path.join(LOCAL_DIR, "server", "admin_server.py")
+        if os.path.exists(admin_local):
+            upload_file(sftp, admin_local, "/var/www/breezeradio/server/admin_server.py",
+                        "server/admin_server.py", hash_cache, changed)
+            print("  ✅ 已上传 /var/www/breezeradio/server/admin_server.py")
+        else:
+            print("  ⚠️  找不到 server/admin_server.py，跳过")
+
+        tpl_dir = os.path.join(LOCAL_DIR, "server", "admin_templates")
+        if os.path.isdir(tpl_dir):
+            for name in sorted(os.listdir(tpl_dir)):
+                if not name.endswith(".html"):
+                    continue
+                tpl_path = os.path.join(tpl_dir, name)
+                tpl_rel = os.path.relpath(tpl_path, LOCAL_DIR)
+                upload_file(sftp, tpl_path,
+                            f"/var/www/breezeradio/server/admin_templates/{name}",
+                            tpl_rel, hash_cache, changed)
+                print(f"  ✅ 已上传 admin_templates/{name}")
+        else:
+            print("  ⚠️  找不到 server/admin_templates/，跳过")
 
         # 重启 API 服务
         print(f"\n{'='*60}")

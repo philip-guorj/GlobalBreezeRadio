@@ -9,6 +9,8 @@
  * 对外 API:
  *   Entitlement.platform()                 -> 'ios' | 'android' | 'web'
  *   Entitlement.isVip()                    -> boolean
+ *   Entitlement.getVipExpire()             -> number|null（过期 ms 时间戳）
+ *   Entitlement.getVipRemainingDays()      -> number|null（剩余天数，向上取整）
  *   Entitlement.isEnforced()               -> boolean（该平台是否执行门控）
  *   Entitlement.freeLimit(key)             -> number（search / category / ai_daily）
  *   Entitlement.canLoadMore()              -> boolean
@@ -34,6 +36,7 @@
         loggedIn: false,
         freeLimits: DEFAULTS,
         loaded: false,
+        expire: null,   // VIP 过期时间（ms 时间戳），无则 null
         ts: 0
     };
 
@@ -49,6 +52,13 @@
             var loggedIn = state.loggedIn
                 || (typeof global.isLoggedIn === 'function' && global.isLoggedIn());
             return !!state.vip && !!loggedIn;
+        },
+        /** 会员过期时间（ms 时间戳），未设置/非会员返回 null */
+        getVipExpire: function () { return state.expire || null; },
+        /** 剩余天数（向上取整；已过期为负数；无过期信息返回 null） */
+        getVipRemainingDays: function () {
+            if (!state.expire) return null;
+            return Math.ceil((state.expire - Date.now()) / 86400000);
         },
         isEnforced: function () { return state.enforced; },
         isLoaded: function () { return state.loaded; },
@@ -127,7 +137,8 @@
             try {
                 global.localStorage.setItem(STORE_KEY, JSON.stringify({
                     vip: state.vip, platform: state.platform, enforced: state.enforced,
-                    loggedIn: state.loggedIn, freeLimits: state.freeLimits, ts: Date.now()
+                    loggedIn: state.loggedIn, freeLimits: state.freeLimits, expire: state.expire,
+                    ts: Date.now()
                 }));
             } catch (e) { /* ignore */ }
         },
@@ -141,6 +152,19 @@
             state.enforced = (state.platform === 'android') ? !!data.enforced : true;
             state.loggedIn = !!data.logged_in;
             state.freeLimits = data.free_limits || DEFAULTS;
+            // 会员过期时间：兼容服务端多种字段命名（秒/毫秒/ISO 字符串）
+            var _expRaw = data.expire || data.expire_at || data.expiry || data.expires_at
+                || data.vip_expire || data.vip_expire_at || data.expire_time || null;
+            var _expMs = null;
+            if (_expRaw) {
+                if (typeof _expRaw === 'number') {
+                    _expMs = (_expRaw > 1e12) ? _expRaw : _expRaw * 1000; // 秒→毫秒
+                } else {
+                    var _pt = Date.parse(_expRaw);
+                    if (!isNaN(_pt)) _expMs = _pt;
+                }
+            }
+            state.expire = _expMs;
             state.loaded = true;
             state.ts = Date.now();
             api._saveCache();
@@ -337,6 +361,7 @@
         state.enforced = (state.platform === 'android') ? !!cached.enforced : true;
         state.loggedIn = !!cached.logged_in;
         state.freeLimits = cached.freeLimits || DEFAULTS;
+        state.expire = cached.expire || null;
         state.ts = cached.ts || 0;
     }
 

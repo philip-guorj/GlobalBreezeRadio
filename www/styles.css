@@ -81,7 +81,8 @@
         }
 
         /* 排版基础（apple-design 原则15 / Dynamic Type）：rem 基准 + 大标题负字距 */
-        html { font-size: 16px; }
+        /* 横向兜底：任何元素（含弹层）意外超宽时也不产生横向滚动/橡皮筋拖动 */
+        html { font-size: 16px; overflow-x: hidden; }
         /* 浮动播放页台名：响应式字号 + 收紧字距 + 舒适行高 */
         #sppName {
             font-size: clamp(1.05rem, 4.5vw, 1.35rem);
@@ -99,6 +100,8 @@
             background-attachment: fixed;
             min-height: 100dvh;
             color: var(--gray-800);
+            overflow-x: hidden;
+            overscroll-behavior-x: none;
         }
 
         .app-container {
@@ -6856,4 +6859,19 @@
         }
         html.br-dark-mode .history-row-icon::before {
             opacity: 0.9;
+        }
+
+        /* ==================================================================
+           iOS 输入框自动放大防护（关键）
+           WebKit 在聚焦 font-size < 16px 的输入框/文本域/下拉框时，会自动把整页
+           放大（iOS 的 "auto zoom on focus"）。放大后视觉视口窄于布局视口，页面
+           看起来比屏幕宽、可以左右拖动，且失焦后不会自动还原。
+           本项目的 .auth-input(14px)/.bottom-search-input(13px)/.search-input(10px)
+           等均低于 16px，必触发该行为。故在触摸设备统一抬到 16px。
+           （!important 用于覆盖类选择器与 JS 生成元素上的行内 font-size）
+           ================================================================== */
+        @media (pointer: coarse), (max-width: 800px) {
+            input, textarea, select {
+                font-size: 16px !important;
+            }
         }

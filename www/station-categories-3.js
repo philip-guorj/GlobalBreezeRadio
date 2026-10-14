@@ -266,6 +266,33 @@
                 var email = userInfo ? (userInfo.email || '') : '';
                 var createdStr = _formatDate(userInfo ? userInfo.createdAt : null);
                 var lastStr = _formatDate(userInfo ? userInfo.lastLoginAt : null);
+                // VIP 剩余日数 + 提前 1 周续订提醒
+                var _vipLabel = '<span style="color:var(--gray-500);">普通用户</span>';
+                var _vipReminder = '';
+                if (window.Entitlement && window.Entitlement.isVip()) {
+                    var _exp = (typeof window.Entitlement.getVipExpire === 'function')
+                        ? window.Entitlement.getVipExpire() : null;
+                    if (_exp) {
+                        var _remainMs = _exp - Date.now();
+                        var _remainDays = Math.ceil(_remainMs / 86400000);
+                        if (_remainDays > 0) {
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">VIP 会员 · 剩 ' + _remainDays + ' 天</span>';
+                        } else {
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">VIP 会员 · 已过期</span>';
+                        }
+                        // 提前 1 周（含已过期）提醒续订，点击直接唤起开通引导
+                        if (_remainMs <= 7 * 86400000) {
+                            _vipReminder = '<div onclick="if(window.Entitlement&&window.Entitlement.showVipPrompt)window.Entitlement.showVipPrompt();" '
+                                + 'style="cursor:pointer;padding:2px 0 3px 22px;font-size:12px;color:#f0764f;line-height:1.4;">'
+                                + ( _remainMs > 0
+                                    ? '⚠️ 会员还剩 ' + _remainDays + ' 天到期，点此续费'
+                                    : '⚠️ 会员已过期，点此续费以继续使用 VIP 权益' )
+                                + '</div>';
+                        }
+                    } else {
+                        _vipLabel = '<span style="color:#d5432f;font-weight:600;">VIP 会员</span>';
+                    }
+                }
                 accountInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
                     + '<span style="font-size:32px;">👤</span>'
                     + '<button onclick="window.logout&&window.logout()" style="padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;">退出登录</button>'
@@ -276,10 +303,9 @@
                     + '<span>👤</span><span style="color:var(--gray-500);">昵称:</span><span style="color:var(--gray-700);">' + _escapeHtml(name) + '</span></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
                     + '<span>⭐</span><span style="color:var(--gray-500);">会员:</span>'
-                    + (window.Entitlement && window.Entitlement.isVip()
-                        ? '<span style="color:#d5432f;font-weight:600;">VIP 会员</span>'
-                        : '<span style="color:var(--gray-500);">普通用户</span>')
+                    + _vipLabel
                     + '</div>'
+                    + _vipReminder
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
                     + '<span>📅 首次登录: ' + createdStr + '</span>'
                     + '<span>📅 上次登录: ' + lastStr + '</span></div>' + _buildInviteFormHTML();
@@ -557,6 +583,13 @@
             var _isWebGuest = !(window.Capacitor && window.RadioPlayer);
             var _guestBusy = false;
             var _isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+            // iOS 原生 APP（Capacitor 容器）：Apple 不允许应用内自更新/版本更新入口，
+            // 直接隐藏整张「版本更新」卡并跳过点击绑定，避免 App Store 审核被拒。
+            if (!_isWebGuest && _isIOS) {
+                var _updCard = document.getElementById('mineUpdateCard');
+                if (_updCard) _updCard.style.display = 'none';
+                return;
+            }
 
             // 网页端下载地址：优先线上 app-version.json 的 apkUrl（确保最新正式包）
             function _guestMetaUrl(_m) {

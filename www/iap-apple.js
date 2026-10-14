@@ -48,9 +48,16 @@
         console.log('[iap] ' + msg);
     }
 
-    // i18n 辅助：走 window.t()，缺失 key 时回退原文（保证未配置多语言也不空白）
+    // i18n 辅助：走 window.t()，缺失 key 时回退原文。
+    // ⚠️ i18n-manager.js 的 t() 在找不到翻译时会「返回 key 本身」，
+    // 因此 s === k 也必须视为缺失，否则弹窗会显示 vipTitle / vipSub 这类原始键名。
     function _t2(k, d) {
-        try { if (typeof global.t === 'function') { var s = global.t(k); if (s) return s; } } catch (e) {}
+        try {
+            if (typeof global.t === 'function') {
+                var s = global.t(k);
+                if (s && s !== k) return s;
+            }
+        } catch (e) {}
         return d;
     }
 
@@ -256,15 +263,36 @@
             + 'backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);';
 
         var h = document.createElement('div');
-        h.textContent = _t2('vipTitle', '开通 VIP 会员');
-        h.style.cssText = 'font-size:var(--font-18);font-weight:600;text-align:center;color:#111;margin-bottom:6px;';
-
-        var sub = document.createElement('div');
-        sub.textContent = _t2('vipSub', '解锁全部电台与搜索、收藏云同步、AI 智能搜索与推荐、高音质');
-        sub.style.cssText = 'font-size:var(--font-sm);line-height:1.6;color:#666;text-align:center;margin-bottom:16px;';
+        h.textContent = _t2('vipTitle', '订阅VIP，无限畅听');
+        h.style.cssText = 'font-size:var(--font-18);font-weight:600;text-align:center;color:#111;margin-bottom:12px;';
 
         box.appendChild(h);
-        box.appendChild(sub);
+
+        // VIP 权益清单（作为购买理由展示）
+        var benefits = [
+            '无限畅听全部电台',
+            '搜索无限制，解锁全部结果',
+            '收藏云端同步',
+            'AI 智能搜索与推荐',
+            '高音质'
+        ];
+        var benefitBox = document.createElement('div');
+        benefitBox.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;'
+            + 'background:rgba(0,122,255,.07);text-align:left;';
+        benefits.forEach(function (txt) {
+            var row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:flex-start;gap:7px;'
+                + 'font-size:var(--font-sm);color:#333;padding:3px 0;line-height:1.45;';
+            var tick = document.createElement('span');
+            tick.textContent = '✓';
+            tick.style.cssText = 'color:var(--ios-blue,#007aff);font-weight:700;flex:0 0 auto;';
+            var tx = document.createElement('span');
+            tx.textContent = txt;
+            row.appendChild(tick);
+            row.appendChild(tx);
+            benefitBox.appendChild(row);
+        });
+        box.appendChild(benefitBox);
 
         var rows = productRows();
         if (!isAvailable()) {
