@@ -105,6 +105,7 @@
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
 			buildPhases = (
 				6634F4EFEBD30273BCE97C65 /* [CP] Check Pods Manifest.lock */,
+				A1B2C3D4E5F60718293A4B5C /* Sync www -> iOS */,
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
@@ -204,6 +205,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-App/Pods-App-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		A1B2C3D4E5F60718293A4B5C /* Sync www -> iOS */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Sync www -> iOS";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "REPO=$(cd \"${PROJECT_DIR}\" 2>/dev/null && pwd)\nwhile [ -n \"$REPO\" ] && [ \"$REPO\" != \"$(dirname \"$REPO\")\" ] && [ ! -f \"$REPO/capacitor.config.json\" ] && [ ! -f \"$REPO/capacitor.config.ts\" ]; do\n  REPO=$(dirname \"$REPO\")\ndone\nif [ -f \"$REPO/ios/sync-www.sh\" ]; then\n  sh \"$REPO/ios/sync-www.sh\"\nelse\n  echo 'sync-www: script not found, skip'\nfi\nexit 0\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */

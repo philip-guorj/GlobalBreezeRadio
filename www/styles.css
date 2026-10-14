@@ -30,6 +30,34 @@
             --radius-full: 9999px;
             --primary-soft: #f58f6d;
             --primary-warm: #ef6a4a;
+            --ios-blue: #007aff;
+            --modal-bg: rgba(255, 255, 255, 0.82);
+            --modal-border: rgba(0, 0, 0, 0.08);
+            /* ============ 语义化字体阶梯（Dynamic Type / 原则15）============
+               基准 html{font-size:16px}（见下方正文），rem 在默认下与 px 像素级等价；
+               开启系统大字体时整体等比放大，替代散落 px，便于主题与无障碍。 */
+            --font-2xs: 0.6875rem;  /* 11px */
+            --font-xs:  0.75rem;    /* 12px */
+            --font-sm:  0.8125rem;  /* 13px */
+            --font-md:  0.875rem;   /* 14px */
+            --font-15:  0.9375rem;  /* 15px */
+            --font-base: 1rem;      /* 16px */
+            --font-17:  1.0625rem;  /* 17px */
+            --font-18:  1.125rem;   /* 18px */
+            --font-lg:  1.1875rem;  /* 19px */
+            --font-20:  1.25rem;    /* 20px */
+            --font-22:  1.375rem;   /* 22px */
+            --font-24:  1.5rem;     /* 24px */
+            --font-display: clamp(1.05rem, 4.5vw, 1.35rem); /* 大标题自适应 */
+            --font-8: 0.5rem;     /* 8px */
+            --font-9: 0.5625rem;     /* 9px */
+            --font-10: 0.625rem;    /* 10px */
+            --font-11: 0.6875rem;   /* 11px */
+            --font-12: 0.75rem;     /* 12px */
+            --font-13: 0.8125rem;   /* 13px */
+            --font-14: 0.875rem;    /* 14px */
+            --font-28: 1.75rem;     /* 28px */
+            --font-48: 3rem;     /* 48px */
         }
 
         /* ============ 无障碍：尊重 prefers-reduced-motion（停掉所有装饰性动画/过渡） ============ */
@@ -41,6 +69,28 @@
                 transition-duration: 0.01ms !important;
                 scroll-behavior: auto !important;
             }
+        }
+
+        /* 即时按压反馈（apple-design 原则1）：pointer-down 瞬间下沉，松手回弹。
+           reduced-motion 下 transition-duration 已被压到 0.01ms，自动退化为无位移。 */
+        button, .btn, [role="button"], .tap {
+            transition: transform 0.08s ease;
+        }
+        button:active, .btn:active, [role="button"]:active, .tap:active {
+            transform: scale(0.97);
+        }
+
+        /* 排版基础（apple-design 原则15 / Dynamic Type）：rem 基准 + 大标题负字距 */
+        html { font-size: 16px; }
+        /* 浮动播放页台名：响应式字号 + 收紧字距 + 舒适行高 */
+        #sppName {
+            font-size: clamp(1.05rem, 4.5vw, 1.35rem);
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            line-height: 1.2;
+        }
+        .header-title, .app-title, .section-title, h1, h2 {
+            letter-spacing: -0.01em;
         }
 
         body {
@@ -79,6 +129,17 @@
             min-height: calc(76px + env(safe-area-inset-top));
         }
 
+        /* 刘海/灵动岛机型：保证顶部品牌标题不被状态栏胶囊遮挡
+           （env 在部分 WebView 返回 0 或仅状态栏高度，品牌文字 min-height 内居中会上溢几点，故 +8px 兜底） */
+        @media (max-width: 800px) {
+            .sticky-header {
+                padding-top: max(env(safe-area-inset-top, 0px) + 8px, 44px);
+            }
+            #headerPlaceholder {
+                min-height: calc(76px + max(env(safe-area-inset-top, 0px) + 8px, 44px));
+            }
+        }
+
         .header {
             padding: 4px 20px;
             text-align: center;
@@ -86,7 +147,7 @@
         }
 
         .header-title {
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: bold;
             letter-spacing: 4px;
             font-family: "YouYuan", "幼圆", sans-serif;
@@ -101,7 +162,7 @@
             padding: 2px 16px 1px;
             min-height: 16px;
             color: rgba(255,255,255,0.85);
-            font-size: 22px;
+            font-size: var(--font-22);
             letter-spacing: 1px;
         }
         .brand-left {
@@ -133,7 +194,7 @@
             padding: 0 48px 0 48px;
             border: 2px solid var(--gray-300);
             border-radius: var(--radius-full);
-            font-size: 10px;
+            font-size: var(--font-10);
             outline: none;
             transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
             background: var(--gray-100);
@@ -150,7 +211,7 @@
             left: 16px;
             top: 50%;
             transform: translateY(-50%);
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-600);
         }
 
@@ -165,7 +226,7 @@
             height: 24px;
             border-radius: 50%;
             cursor: pointer;
-            font-size: 16px;
+            font-size: var(--font-base);
             color: var(--gray-700);
             display: flex;
             align-items: center;
@@ -201,7 +262,7 @@
             color: var(--gray-700);
             border-radius: var(--radius-full);
             cursor: pointer;
-            font-size: 10px;
+            font-size: var(--font-10);
             font-weight: 500;
             white-space: nowrap;
             flex-shrink: 0;
@@ -358,7 +419,7 @@
         }
 
         .station-list.card-view .station-name {
-            font-size: 11px;
+            font-size: var(--font-11);
             text-align: center;
             white-space: normal;
             line-height: 1.2;
@@ -390,12 +451,12 @@
         }
 
         .station-list.card-view .station-delay {
-            font-size: 10px;
+            font-size: var(--font-10);
             font-variant-numeric: tabular-nums;
         }
 
         .station-list.card-view .station-dot {
-            font-size: 12px;
+            font-size: var(--font-12);
             line-height: 1;
         }
 
@@ -403,7 +464,7 @@
             position: absolute;
             top: 4px;
             right: 4px;
-            font-size: 18px;
+            font-size: var(--font-18);
             width: 28px;
             height: 28px;
             display: flex;
@@ -423,7 +484,7 @@
             position: absolute;
             top: 4px;
             left: 4px;
-            font-size: 14px;
+            font-size: var(--font-14);
             width: 28px;
             height: 28px;
             display: flex;
@@ -446,7 +507,7 @@
         }
 
         .station-item .station-heat {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: #dc2626;
             font-weight: 500;
             white-space: nowrap;
@@ -454,7 +515,7 @@
         }
 
         .station-item .station-tags {
-            font-size: 10px;
+            font-size: var(--font-10);
             color: var(--primary-dark);
             background: #fdf0ec;
             padding: 1px 6px;
@@ -470,19 +531,19 @@
             color: var(--primary);
             padding: 1px 6px;
             border-radius: 10px;
-            font-size: 11px;
+            font-size: var(--font-11);
             white-space: nowrap;
         }
 
         /* 音质信息以 tz-bar 时间条染色体现（见 station-manager._buildTimeSegmentBar），无独立徽章元素 */
 
         .station-item .station-status {
-            font-size: 11px;
+            font-size: var(--font-11);
             white-space: nowrap;
         }
 
         .station-item .station-delay {
-            font-size: 11px;
+            font-size: var(--font-11);
             white-space: nowrap;
             font-variant-numeric: tabular-nums;
             color: var(--gray-600);
@@ -493,7 +554,7 @@
         .station-item .delay-unknown { color: var(--gray-500); }
 
         .station-item .station-dot {
-            font-size: 12px;
+            font-size: var(--font-12);
             line-height: 1;
         }
         .station-dot.dot-green { color: #22c55e; }
@@ -529,24 +590,24 @@
         .station-card.favorited .station-card-dot::before,
         .search-result-item.favorited .search-result-dot::before {
             content: '★';
-            font-size: 12px;
+            font-size: var(--font-12);
             color: #f59e0b;
         }
 
         .station-item .meta-lang {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--gray-600);
             white-space: nowrap;
         }
 
         .station-item .station-cached {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: #22c55e;
             white-space: nowrap;
         }
 
         .station-item .station-cache-range {
-            font-size: 10px;
+            font-size: var(--font-10);
             color: var(--gray-500);
             white-space: nowrap;
         }
@@ -562,7 +623,7 @@
 
         .station-rank {
             min-width: 24px;
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-500);
             text-align: right;
@@ -583,7 +644,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 16px;
+            font-size: var(--font-base);
             flex-shrink: 0;
             overflow: hidden;
         }
@@ -610,7 +671,7 @@
         }
 
         .station-name {
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 500;
             color: var(--gray-600);
             display: -webkit-box;
@@ -625,7 +686,7 @@
         }
 
         .station-meta {
-            font-size: 8px;
+            font-size: var(--font-8);
             color: var(--gray-600);
             display: flex;
             align-items: center;
@@ -644,7 +705,7 @@
             display: inline-block;
             background: #f5d5cd;
             color: var(--primary-dark);
-            font-size: 10px;
+            font-size: var(--font-10);
             font-weight: 600;
             padding: 1px 5px;
             border-radius: 3px;
@@ -655,7 +716,7 @@
         .favorite-btn {
             background: none;
             border: none;
-            font-size: 14px;
+            font-size: var(--font-14);
             cursor: pointer;
             padding: 2px 4px;
             color: var(--gray-400);
@@ -790,20 +851,20 @@
         /* ============ 响应式设计 ============ */
         @media (max-width: 380px) {
             .header-title {
-                font-size: 12px;
+                font-size: var(--font-12);
                 letter-spacing: 3px;
             }
 
             .play-btn {
                 width: 56px;
                 height: 56px;
-                font-size: 20px;
+                font-size: var(--font-20);
             }
 
             .control-btn {
                 width: 40px;
                 height: 40px;
-                font-size: 18px;
+                font-size: var(--font-18);
             }
 
             .station-item {
@@ -813,7 +874,7 @@
             .station-icon {
                 width: 40px;
                 height: 40px;
-                font-size: 20px;
+                font-size: var(--font-20);
             }
         }
 
@@ -847,7 +908,7 @@
             border: 1px solid rgba(255,255,255,0.3);
             border-radius: 50%;
             color: #fff;
-            font-size: 16px;
+            font-size: var(--font-base);
             cursor: pointer;
             transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
             background: rgba(255,255,255,0.25);
@@ -869,7 +930,7 @@
             border: 1px solid rgba(255,255,255,0.2);
             border-radius: 50%;
             color: #999;
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
         }
@@ -927,7 +988,7 @@
         }
         .station-item.cached .station-name::after {
             content: ' ⬇️';
-            font-size: 12px;
+            font-size: var(--font-12);
         }
 
         /* 缓存持续时间选择弹窗（浅色风格） */
@@ -951,7 +1012,7 @@
         }
         .cache-picker h3 {
             margin: 0 0 10px 0;
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 600;
             color: #1e293b;
             text-align: center;
@@ -965,18 +1026,18 @@
         }
         .cache-picker.br-long-listen h3 {
             margin: 0 0 8px 0;
-            font-size: 17px;
+            font-size: var(--font-17);
         }
         .cache-picker .br-long-listen-desc {
             margin: 0 0 10px 0;
-            font-size: 13px;
+            font-size: var(--font-13);
             line-height: 1.6;
             color: #64748b;
             text-align: center;
         }
         .cache-picker .br-long-listen-count {
             margin: 0 0 12px 0;
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             color: #ef4444;
             font-variant-numeric: tabular-nums;
@@ -1033,25 +1094,25 @@
         }
         .cache-picker .wheel-item .wheel-number {
             font-family: 'Courier New', 'Consolas', monospace;
-            font-size: 18px;
+            font-size: var(--font-18);
             font-weight: 600;
             color: #94a3b8;
             transition: font-size 0.3s cubic-bezier(0.4, 0, 0.2, 1), font-weight 0.3s cubic-bezier(0.4, 0, 0.2, 1), color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
         .cache-picker .wheel-item .wheel-unit {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: #94a3b8;
             transition: color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             line-height: 36px;
         }
         /* 居中项 - 放大加亮 */
         .cache-picker .wheel-item.center .wheel-number {
-            font-size: 28px;
+            font-size: var(--font-28);
             font-weight: 700;
             color: #0f172a;
         }
         .cache-picker .wheel-item.center .wheel-unit {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: #475569;
         }
         /* 上下箭头按钮 */
@@ -1065,7 +1126,7 @@
             border: 1px solid #e2e8f0;
             border-radius: 5px;
             color: #64748b;
-            font-size: 11px;
+            font-size: var(--font-11);
             line-height: 22px;
             cursor: pointer;
             user-select: none;
@@ -1090,7 +1151,7 @@
             border: 1px solid #cbd5e1;
             border-radius: 12px;
             color: #64748b;
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 500;
             cursor: pointer;
             text-align: center;
@@ -1109,7 +1170,7 @@
             border: 1px solid #fca5a5;
             border-radius: 8px;
             color: #dc2626;
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             text-align: center;
             transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
@@ -1138,7 +1199,7 @@
             border: 1px solid #e2e8f0;
             border-radius: 8px;
             cursor: pointer;
-            font-size: 13px;
+            font-size: var(--font-13);
             color: #64748b;
             transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             background: #f8fafc;
@@ -1160,7 +1221,7 @@
             border: none;
             border-radius: 8px;
             color: #fff;
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             cursor: pointer;
             margin-top: 4px;
@@ -1183,7 +1244,7 @@
             border: 1px solid #e2e8f0;
         }
         .cache-picker .segment-label {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: #64748b;
             margin-right: 2px;
         }
@@ -1194,7 +1255,7 @@
             border: 1px solid #cbd5e1;
             background: #f1f5f9;
             color: #334155;
-            font-size: 18px;
+            font-size: var(--font-18);
             font-weight: 600;
             line-height: 1;
             cursor: pointer;
@@ -1217,14 +1278,14 @@
         }
         .cache-picker .segment-value {
             font-family: 'Courier New', 'Consolas', monospace;
-            font-size: 20px;
+            font-size: var(--font-20);
             font-weight: 700;
             color: #f1f5f9;
             min-width: 24px;
             text-align: center;
         }
         .cache-picker .segment-unit {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: #94a3b8;
         }
 
@@ -1256,14 +1317,14 @@
         }
         .cache-manager-panel .panel-header h3 {
             margin: 0;
-            font-size: 18px;
+            font-size: var(--font-18);
             color: #fff;
         }
         .cache-manager-panel .panel-header .close-btn {
             background: none;
             border: none;
             color: #999;
-            font-size: 20px;
+            font-size: var(--font-20);
             cursor: pointer;
             padding: 4px 8px;
         }
@@ -1271,7 +1332,7 @@
             color: #fff;
         }
         .cache-manager-panel .cache-info {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: #999;
             margin-bottom: 12px;
         }
@@ -1286,14 +1347,14 @@
         }
         .cache-manager-panel .cached-item .cached-name {
             flex: 1;
-            font-size: 14px;
+            font-size: var(--font-14);
             color: #fff;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
         .cache-manager-panel .cached-item .cached-expiry {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: #999;
             white-space: nowrap;
         }
@@ -1305,7 +1366,7 @@
             padding: 4px 8px;
             border-radius: 6px;
             cursor: pointer;
-            font-size: 14px;
+            font-size: var(--font-14);
             transition: background 0.2s ease;
         }
         .cache-manager-panel .cached-item .cached-play-btn {
@@ -1329,7 +1390,7 @@
         .cache-manager-panel .empty-msg {
             text-align: center;
             color: #666;
-            font-size: 14px;
+            font-size: var(--font-14);
             padding: 24px 0;
         }
 
@@ -1378,7 +1439,7 @@
             text-align: center;
             box-shadow: 0 8px 40px rgba(0,0,0,0.6);
             border: 1px solid rgba(255,255,255,0.1);
-            font-size: 15px;
+            font-size: var(--font-15);
             line-height: 1.5;
         }
         .br-toast.success { color: #22c55e; }
@@ -1392,7 +1453,7 @@
             border: 1px solid rgba(255,255,255,0.15);
             border-radius: 8px;
             color: #999;
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             background: transparent;
             transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
@@ -1424,7 +1485,7 @@
             padding: 0 36px 0 34px;
             border: 0.75px solid var(--gray-300);
             border-radius: var(--radius-full);
-            font-size: 13px;
+            font-size: var(--font-13);
             outline: none;
             background: rgba(255,255,255,0.92);
             transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -1450,7 +1511,7 @@
             left: 11px;
             top: 50%;
             transform: translateY(-50%);
-            font-size: 15px;
+            font-size: var(--font-15);
             color: var(--gray-500);
             pointer-events: none;
         }
@@ -1465,7 +1526,7 @@
             height: 20px;
             border-radius: 50%;
             cursor: pointer;
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-700);
             display: flex;
             align-items: center;
@@ -1479,7 +1540,7 @@
             background: rgba(var(--primary-rgb),0.10);
             border: 1px solid rgba(var(--primary-rgb),0.25);
             border-radius: 6px;
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 600;
             cursor: pointer;
             padding: 0 8px;
@@ -1510,7 +1571,7 @@
         .search-btn-icon {
             background: none;
             border: none;
-            font-size: 18px;
+            font-size: var(--font-18);
             cursor: pointer;
             padding: 0 6px;
             display: flex;
@@ -1528,7 +1589,7 @@
             color: var(--primary-dark);
             border-radius: var(--radius-full);
             cursor: pointer;
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 500;
             white-space: nowrap;
             transition: background 0.2s ease, transform 0.15s ease;
@@ -1557,7 +1618,7 @@
         /* 帮助按钮 */
         .help-btn {
             cursor: pointer;
-            font-size: 22px;
+            font-size: var(--font-22);
             padding: 4px;
             border-radius: 50%;
             transition: transform 0.2s ease, filter 0.2s ease;
@@ -1605,7 +1666,7 @@
         }
         .settings-item-icon {
             flex-shrink: 0;
-            font-size: 18px;
+            font-size: var(--font-18);
             width: 24px;
             text-align: center;
             margin-top: 2px;
@@ -1616,12 +1677,12 @@
         }
         .settings-item-label {
             color: #fff;
-            font-size: 14px;
+            font-size: var(--font-md);
             font-weight: 600;
         }
         .settings-item-desc {
             color: #94a3b8;
-            font-size: 12px;
+            font-size: var(--font-xs);
             margin-top: 2px;
             line-height: 1.4;
         }
@@ -1645,7 +1706,7 @@
         }
         .settings-item-hint {
             color: #64748b;
-            font-size: 11px;
+            font-size: var(--font-2xs);
             white-space: nowrap;
         }
         /* 开关（Toggle Switch） */
@@ -1707,7 +1768,7 @@
             text-align: center;
             box-shadow: 0 8px 40px rgba(0,0,0,0.6);
             border: 1px solid rgba(255,255,255,0.1);
-            font-size: 15px;
+            font-size: var(--font-15);
             color: #fff;
         }
         .br-confirm .confirm-btns {
@@ -1719,7 +1780,7 @@
             flex: 1;
             padding: 10px 0;
             border-radius: 8px;
-            font-size: 14px;
+            font-size: var(--font-14);
             cursor: pointer;
             border: none;
             transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
@@ -1762,17 +1823,17 @@
             box-shadow: 0 8px 40px rgba(0,0,0,0.6);
             border: 1px solid rgba(255,255,255,0.1);
             color: #fff;
-            font-size: 14px;
+            font-size: var(--font-14);
         }
         .cache-manager-panel h3 {
             margin: 0 0 4px;
-            font-size: 16px;
+            font-size: var(--font-base);
             text-align: center;
         }
         .cache-manager-panel .cm-sub {
             text-align: center;
             color: #64748b;
-            font-size: 12px;
+            font-size: var(--font-12);
             margin-bottom: 14px;
         }
         .cache-manager-list {
@@ -1790,7 +1851,7 @@
             transition: background 0.15s;
         }
         .cache-manager-item .cm-icon {
-            font-size: 22px;
+            font-size: var(--font-22);
             flex-shrink: 0;
         }
         .cache-manager-item .cm-info {
@@ -1804,7 +1865,7 @@
             text-overflow: ellipsis;
         }
         .cache-manager-item .cm-meta {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: #94a3b8;
             margin-top: 2px;
         }
@@ -1819,7 +1880,7 @@
             color: #cbd5e1;
             border-radius: 6px;
             padding: 4px 8px;
-            font-size: 12px;
+            font-size: var(--font-12);
             cursor: pointer;
             transition: background 0.15s ease, color 0.15s ease;
         }
@@ -1843,11 +1904,11 @@
         }
         /* 下载管理 — 区域标题 & 进行中 */
         .cm-section-title {
-            font-size: 13px; font-weight: 600; color: #94a3b8;
+            font-size: var(--font-13); font-weight: 600; color: #94a3b8;
             margin-top: 14px; margin-bottom: 6px;
         }
         .cm-section-meta {
-            font-size: 11px; color: #64748b; margin-bottom: 8px;
+            font-size: var(--font-11); color: #64748b; margin-bottom: 8px;
         }
         .cm-active-item {
             display: flex; flex-direction: column; gap: 4px;
@@ -1855,7 +1916,7 @@
             background: rgba(var(--primary-rgb),0.08); border: 1px solid rgba(var(--primary-rgb),0.2);
             border-radius: 10px;
         }
-        .cm-active-name { font-size: 13px; color: #e2e8f0; font-weight: 500; }
+        .cm-active-name { font-size: var(--font-13); color: #e2e8f0; font-weight: 500; }
         .cm-progress {
             width: 100%; height: 6px; background: rgba(255,255,255,0.06);
             border-radius: 3px; overflow: hidden;
@@ -1864,19 +1925,19 @@
             height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-light));
             border-radius: 3px; transition: width 0.3s ease;
         }
-        .cm-active-meta { font-size: 11px; color: #64748b; }
+        .cm-active-meta { font-size: var(--font-11); color: #64748b; }
         .cm-active-actions { text-align: right; }
         .cm-active-stop {
             background: none; border: 1px solid rgba(239,68,68,0.4);
             color: #ef4444; border-radius: 6px; padding: 3px 10px;
-            font-size: 12px; cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+            font-size: var(--font-12); cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
         }
         .cm-active-stop:hover { background: rgba(239,68,68,0.15); }
         .cache-manager-empty {
             text-align: center;
             color: #64748b;
             padding: 32px 0;
-            font-size: 13px;
+            font-size: var(--font-13);
         }
         .cache-manager-footer {
             margin-top: 14px;
@@ -1887,7 +1948,7 @@
         .cache-manager-footer .cache-cancel-btn {
             padding: 8px 18px;
             border-radius: 8px;
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             border: none;
             background: rgba(255,255,255,0.08);
@@ -1901,7 +1962,7 @@
         .cache-manager-footer .cm-learn-btn {
             padding: 8px 18px;
             border-radius: 8px;
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             border: none;
             background: rgba(var(--primary-rgb),0.2);
@@ -1943,7 +2004,7 @@
             background: none;
             border: none;
             color: #999;
-            font-size: 18px;
+            font-size: var(--font-18);
             cursor: pointer;
             padding: 4px 8px;
             border-radius: 6px;
@@ -1956,7 +2017,7 @@
         .help-title {
             text-align: center;
             color: #fff;
-            font-size: 18px;
+            font-size: var(--font-18);
             font-weight: bold;
             margin: 0 0 16px 0;
         }
@@ -1970,12 +2031,12 @@
             align-items: flex-start;
             gap: 10px;
             color: #cbd5e1;
-            font-size: 14px;
+            font-size: var(--font-14);
             line-height: 1.5;
         }
         .help-item-icon {
             flex-shrink: 0;
-            font-size: 16px;
+            font-size: var(--font-base);
             width: 24px;
             text-align: center;
             margin-top: 2px;
@@ -2064,12 +2125,12 @@
         }
         @keyframes authRingSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .auth-title {
-            font-size: 24px; font-weight: 800; color: #fff;
+            font-size: var(--font-24); font-weight: 800; color: #fff;
             letter-spacing: 5px; text-shadow: 0 2px 12px rgba(var(--primary-rgb),0.4);
             font-family: "YouYuan", "幼圆", "PingFang SC", sans-serif; margin-bottom: 4px;
         }
         .auth-subtitle {
-            font-size: 13px; color: rgba(230,180,165, 0.8);
+            font-size: var(--font-13); color: rgba(230,180,165, 0.8);
             letter-spacing: 3px; font-weight: 300;
         }
 
@@ -2084,9 +2145,9 @@
             background: rgba(var(--primary-rgb),0.08);
             border-color: rgba(var(--primary-rgb),0.2); transform: translateX(4px);
         }
-        .auth-feature-icon { font-size: 20px; flex-shrink: 0; width: 28px; text-align: center; margin-top: 1px; }
-        .auth-feature-title { font-size: 13px; font-weight: 600; color: #e2e8f0; margin-bottom: 1px; }
-        .auth-feature-desc { font-size: 11px; color: rgba(148,163,184,0.8); line-height: 1.3; }
+        .auth-feature-icon { font-size: var(--font-20); flex-shrink: 0; width: 28px; text-align: center; margin-top: 1px; }
+        .auth-feature-title { font-size: var(--font-13); font-weight: 600; color: #e2e8f0; margin-bottom: 1px; }
+        .auth-feature-desc { font-size: var(--font-11); color: rgba(148,163,184,0.8); line-height: 1.3; }
 
         .auth-divider {
             height: 1px;
@@ -2096,7 +2157,7 @@
 
         .auth-howto { margin-bottom: 12px; }
         .auth-howto-title {
-            font-size: 12px; font-weight: 600; color: rgba(148,163,184,0.7);
+            font-size: var(--font-12); font-weight: 600; color: rgba(148,163,184,0.7);
             text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; text-align: center;
         }
         .auth-howto-steps { display: flex; justify-content: center; gap: 16px; }
@@ -2104,7 +2165,7 @@
         .auth-step-num {
             width: 30px; height: 30px; border-radius: 50%;
             background: radial-gradient(circle at 35% 30%, rgba(255,166,136,0.55), rgba(var(--primary-rgb),0.35) 60%, rgba(200,88,66,0.2));
-            color: rgba(255,255,255,0.9); font-size: 15px; font-weight: 700;
+            color: rgba(255,255,255,0.9); font-size: var(--font-15); font-weight: 700;
             display: flex; align-items: center; justify-content: center;
             backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
             border: 1.5px solid rgba(255,162,132,0.35);
@@ -2123,23 +2184,23 @@
             border-radius: 50%;
             transform: rotate(-20deg);
         }
-        .auth-step-text { font-size: 11px; color: rgba(148,163,184,0.7); text-align: center; white-space: nowrap; }
+        .auth-step-text { font-size: var(--font-11); color: rgba(148,163,184,0.7); text-align: center; white-space: nowrap; }
 
         .auth-form { margin-bottom: 10px; }
         .auth-form-group { margin-bottom: 10px; }
         .auth-label {
-            display: block; font-size: 13px; font-weight: 500;
+            display: block; font-size: var(--font-13); font-weight: 500;
             color: rgba(240,206,196,0.7); margin-bottom: 6px;
         }
         .auth-input-wrapper { position: relative; display: flex; align-items: center; }
         .auth-input-icon {
-            position: absolute; left: 12px; font-size: 15px; z-index: 1; pointer-events: none;
+            position: absolute; left: 12px; font-size: var(--font-15); z-index: 1; pointer-events: none;
         }
         .auth-input {
             width: 100%; height: 42px; padding: 0 14px 0 38px;
             background: rgba(255,255,255,0.04);
             border: 1.5px solid rgba(var(--primary-rgb),0.2); border-radius: 10px;
-            color: #e2e8f0; font-size: 14px; outline: none; transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+            color: #e2e8f0; font-size: var(--font-14); outline: none; transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
         }
         .auth-input::placeholder { color: rgba(148,163,184,0.4); }
         .auth-input:focus {
@@ -2150,14 +2211,14 @@
         .auth-error {
             display: none;
             background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2);
-            border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #f87171;
+            border-radius: 8px; padding: 8px 12px; font-size: var(--font-13); color: #f87171;
             margin-bottom: 12px;
         }
         .auth-history {
             margin-bottom: 8px;
         }
         .auth-history-title {
-            font-size: 12px; color: rgba(148,163,184,0.7);
+            font-size: var(--font-12); color: rgba(148,163,184,0.7);
             margin-bottom: 6px; text-align: center;
         }
         .auth-history-item {
@@ -2170,13 +2231,13 @@
             background: rgba(var(--primary-rgb),0.15);
         }
         .auth-history-name {
-            font-size: 14px; font-weight: 500; color: #e2e8f0;
+            font-size: var(--font-14); font-weight: 500; color: #e2e8f0;
         }
         .auth-history-email {
-            font-size: 12px; color: rgba(148,163,184,0.6);
+            font-size: var(--font-12); color: rgba(148,163,184,0.6);
         }
         .auth-history-clear {
-            text-align: center; font-size: 11px; color: rgba(148,163,184,0.4);
+            text-align: center; font-size: var(--font-11); color: rgba(148,163,184,0.4);
             cursor: pointer; padding: 4px 0; margin-top: 2px;
         }
         .auth-history-clear:hover {
@@ -2187,7 +2248,7 @@
             background: linear-gradient(135deg, var(--primary), var(--primary-light), var(--primary-soft), var(--primary-warm), var(--primary-light), var(--primary));
             background-size: 500% 500%;
             border: none; border-radius: 10px;
-            color: #fff; font-size: 15px; font-weight: 800; letter-spacing: 2px;
+            color: #fff; font-size: var(--font-15); font-weight: 800; letter-spacing: 2px;
             cursor: pointer;
             display: flex; align-items: center; justify-content: center; gap: 8px;
             transition: background 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
@@ -2225,7 +2286,7 @@
         .auth-skip { text-align: center; margin-top: 4px; }
         .auth-skip-btn {
             background: rgba(255,255,255,0.08); border: 1px solid rgba(255,172,142,0.35);
-            color: rgba(255,176,146,0.95); font-size: 13px; font-weight: 600;
+            color: rgba(255,176,146,0.95); font-size: var(--font-13); font-weight: 600;
             cursor: pointer; padding: 8px 20px; border-radius: 20px;
             transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
             animation: skipPulse 2.5s ease-in-out infinite;
@@ -2247,59 +2308,59 @@
             padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
         }
         .auth-account-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; }
-        .auth-account-icon { flex-shrink: 0; font-size: 18px; width: 24px; text-align: center; margin-top: 2px; }
+        .auth-account-icon { flex-shrink: 0; font-size: var(--font-18); width: 24px; text-align: center; margin-top: 2px; }
         .auth-account-text { flex: 1; min-width: 0; }
-        .auth-account-label { color: #fff; font-size: 14px; font-weight: 600; }
-        .auth-account-desc { color: #94a3b8; font-size: 12px; margin-top: 2px; }
+        .auth-account-label { color: #fff; font-size: var(--font-14); font-weight: 600; }
+        .auth-account-desc { color: #94a3b8; font-size: var(--font-12); margin-top: 2px; }
         .auth-account-btn {
             flex-shrink: 0; padding: 6px 14px; border-radius: 8px;
-            font-size: 12px; font-weight: 600; cursor: pointer;
+            font-size: var(--font-12); font-weight: 600; cursor: pointer;
             border: none; transition: background 0.2s ease, color 0.2s ease;
         }
         .auth-account-btn.login { background: var(--primary); color: #fff; }
         .auth-account-btn.login:hover { background: var(--primary-light); }
         .auth-account-btn.logout { background: rgba(239,68,68,0.15); color: #ef4444; }
         .auth-account-btn.logout:hover { background: rgba(239,68,68,0.25); }
-        .auth-account-btn.delete { background: transparent; color: #64748b; font-size: 11px; padding: 4px 10px; border: 1px solid rgba(239,68,68,0.2); }
+        .auth-account-btn.delete { background: transparent; color: #64748b; font-size: var(--font-11); padding: 4px 10px; border: 1px solid rgba(239,68,68,0.2); }
         .auth-account-btn.delete:hover { border-color: #ef4444; color: #ef4444; }
 
         @media (max-width: 420px) {
             .auth-card { padding: 18px 16px 14px; }
-            .auth-title { font-size: 20px; letter-spacing: 4px; }
+            .auth-title { font-size: var(--font-20); letter-spacing: 4px; }
             .auth-logo-wrapper { width: 64px; height: 64px; }
             .auth-logo { width: 64px; height: 64px; }
             .auth-logo-ring { top: -5px; left: -5px; right: -5px; bottom: -5px; }
             .auth-hero { margin-bottom: 12px; }
             .auth-features { gap: 4px; margin-bottom: 10px; }
             .auth-feature { padding: 6px 10px; border-radius: 8px; }
-            .auth-feature-icon { font-size: 17px; width: 24px; }
-            .auth-feature-title { font-size: 12px; }
-            .auth-feature-desc { font-size: 10px; }
+            .auth-feature-icon { font-size: var(--font-17); width: 24px; }
+            .auth-feature-title { font-size: var(--font-12); }
+            .auth-feature-desc { font-size: var(--font-10); }
             .auth-divider { margin: 8px 0; }
             .auth-howto { margin-bottom: 10px; }
-            .auth-howto-title { font-size: 11px; margin-bottom: 6px; }
+            .auth-howto-title { font-size: var(--font-11); margin-bottom: 6px; }
             .auth-howto-steps { gap: 12px; }
-            .auth-step-num { width: 26px; height: 26px; font-size: 13px; }
+            .auth-step-num { width: 26px; height: 26px; font-size: var(--font-13); }
             .auth-form-group { margin-bottom: 8px; }
-            .auth-input { height: 38px; font-size: 13px; padding: 0 12px 0 34px; border-radius: 8px; }
-            .auth-input-icon { left: 10px; font-size: 13px; }
-            .auth-submit-btn { height: 40px; font-size: 14px; border-radius: 8px; }
-            .auth-skip-btn { font-size: 12px; padding: 6px 16px; }
+            .auth-input { height: 38px; font-size: var(--font-13); padding: 0 12px 0 34px; border-radius: 8px; }
+            .auth-input-icon { left: 10px; font-size: var(--font-13); }
+            .auth-submit-btn { height: 40px; font-size: var(--font-14); border-radius: 8px; }
+            .auth-skip-btn { font-size: var(--font-12); padding: 6px 16px; }
         }
         @media (max-width: 360px) {
             .auth-card { padding: 14px 12px 12px; }
             .auth-logo-wrapper { width: 52px; height: 52px; margin-bottom: 8px; }
             .auth-logo { width: 52px; height: 52px; }
             .auth-logo-ring { top: -4px; left: -4px; right: -4px; bottom: -4px; }
-            .auth-title { font-size: 18px; letter-spacing: 3px; }
-            .auth-subtitle { font-size: 12px; }
+            .auth-title { font-size: var(--font-18); letter-spacing: 3px; }
+            .auth-subtitle { font-size: var(--font-12); }
             .auth-features { gap: 3px; }
             .auth-feature { padding: 5px 8px; gap: 8px; }
-            .auth-step-num { width: 22px; height: 22px; font-size: 11px; }
-            .auth-input { height: 34px; font-size: 12px; padding: 0 10px 0 30px; }
-            .auth-input-icon { left: 8px; font-size: 12px; }
-            .auth-submit-btn { height: 36px; font-size: 13px; }
-            .auth-skip-btn { font-size: 11px; padding: 6px 14px; }
+            .auth-step-num { width: 22px; height: 22px; font-size: var(--font-11); }
+            .auth-input { height: 34px; font-size: var(--font-12); padding: 0 10px 0 30px; }
+            .auth-input-icon { left: 8px; font-size: var(--font-12); }
+            .auth-submit-btn { height: 36px; font-size: var(--font-13); }
+            .auth-skip-btn { font-size: var(--font-11); padding: 6px 14px; }
         }
 
         /* 未登录时隐藏主页面和底部栏，只显示登录弹窗 */
@@ -2374,7 +2435,7 @@
                 }
 
                 .station-name {
-                font-size: 12px;
+                font-size: var(--font-12);
                 font-weight: 500;
                 color: var(--gray-800);
             }
@@ -2490,10 +2551,10 @@
         .spp-hero-text { flex: 1; min-width: 0; }
         .spp-name-wrap { display: flex; align-items: center; gap: 7px; }
         .spp-name-wrap .spp-name { flex: 0 1 auto; min-width: 0; }
-        .spp-name { font-size: 19px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
-        .spp-loc { font-size: 13px; color: #888; margin-top: 5px; }
+        .spp-name { font-size: var(--font-lg); font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
+        .spp-loc { font-size: var(--font-sm); color: #888; margin-top: 5px; }
         /* 电台名后高音质徽章（HQ / LL，仅浮动播放页） */
-        .spp-hqbadge { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9999px; font-size: 10px; font-weight: 700; letter-spacing: .4px; line-height: 1; flex: 0 0 auto; }
+        .spp-hqbadge { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9999px; font-size: var(--font-2xs); font-weight: 700; letter-spacing: .4px; line-height: 1; flex: 0 0 auto; }
         .spp-hqbadge.hq { color: #1c5ea6; background: #e7f1fb; border: 1px solid #c2d7ee; }
         .spp-hqbadge.lossless { color: #fff; background: #1e3f8f; border: 1px solid #1e3f8f; }
         html.br-dark-mode .spp-hqbadge.hq { color: #8ec4ff; background: rgba(123, 179, 227, 0.16); border-color: rgba(123, 179, 227, 0.55); }
@@ -2508,14 +2569,14 @@
             background: transparent;
             cursor: pointer;
             display: flex; align-items: center; justify-content: center;
-            font-size: 20px; font-weight: 900; color: var(--primary); line-height: 1;
+            font-size: var(--font-20); font-weight: 900; color: var(--primary); line-height: 1;
             box-shadow: none;
             transition: transform 0.15s, opacity 0.2s;
             position: relative;
         }
         .spp-close-arrow {
             display: inline-block;
-            font-size: 24px;
+            font-size: var(--font-24);
             line-height: 1;
             transform: translateY(-1px);
             color: var(--primary);
@@ -2526,8 +2587,8 @@
             opacity: 0.7;
         }
         .spp-section { margin-top: 18px; }
-        .spp-section-label { font-size: 12px; font-weight: 700; color: #999; letter-spacing: .5px; margin-bottom: 8px; }
-        .spp-desc { font-size: 14px; line-height: 1.65; color: #444; word-break: break-word; }
+        .spp-section-label { font-size: var(--font-xs); font-weight: 700; color: #999; letter-spacing: .5px; margin-bottom: 8px; }
+        .spp-desc { font-size: var(--font-md); line-height: 1.65; color: #444; word-break: break-word; }
         .spp-loading { color: #aaa; }
         .spp-actions {
             display: flex; gap: 10px; margin-top: 14px;
@@ -2563,7 +2624,7 @@
         .spp-action.is-favorite .spp-action-icon {
             fill: currentColor;
         }
-        .spp-action-label { font-size: 11px; font-weight: 600; opacity: 0.85; position: relative; z-index: 1; letter-spacing: 0.2px; }
+        .spp-action-label { font-size: var(--font-2xs); font-weight: 600; opacity: 0.85; position: relative; z-index: 1; letter-spacing: 0.2px; }
 
         /* ===== 浮动播放页下载进度条 ===== */
         .spp-download-progress {
@@ -2579,7 +2640,7 @@
             transition: width 0.3s ease;
         }
         .spp-progress-text {
-            font-size: 12px; font-weight: 700; color: var(--primary); min-width: 36px; text-align: right;
+            font-size: var(--font-xs); font-weight: 700; color: var(--primary); min-width: 36px; text-align: right;
         }
 
         /* ===== Now Playing（EPG 元数据） ===== */
@@ -2601,16 +2662,16 @@
             gap: 4px;
             margin-bottom: 4px;
         }
-        .spp-now-icon { font-size: 12px; }
+        .spp-now-icon { font-size: var(--font-xs); }
         .spp-now-label {
-            font-size: 11px;
+            font-size: var(--font-2xs);
             font-weight: 600;
             color: var(--primary);
             letter-spacing: 0.3px;
             text-transform: uppercase;
         }
         .spp-now-text {
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 600;
             color: #1a1a1a;
             line-height: 1.4;
@@ -2618,7 +2679,7 @@
             white-space: pre-wrap;
         }
         .spp-now-empty .spp-now-text {
-            font-size: 13px;
+            font-size: var(--font-sm);
             font-weight: 400;
             color: #999;
         }
@@ -2634,7 +2695,7 @@
         }
         .spp-upcoming.hidden { display: none; }
         .spp-upcoming .spp-section-label {
-            font-size: 11px;
+            font-size: var(--font-2xs);
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 1px;
@@ -2646,12 +2707,12 @@
             display: flex;
             align-items: baseline;
             gap: 8px;
-            font-size: 14px;
+            font-size: var(--font-md);
             line-height: 1.3;
         }
         .spp-upcoming-time {
             flex-shrink: 0;
-            font-size: 12px;
+            font-size: var(--font-xs);
             font-weight: 600;
             color: var(--primary);
             background: rgba(var(--primary-rgb),0.1);
@@ -2667,12 +2728,12 @@
         }
         .spp-upcoming-desc {
             display: none;
-            font-size: 11px;
+            font-size: var(--font-2xs);
             color: #888;
         }
 
         .spp-now-meta {
-            font-size: 12px;
+            font-size: var(--font-xs);
             color: #888;
             margin-top: 2px;
         }
@@ -2694,7 +2755,7 @@
             position: relative;
         }
         .explore-label {
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-700);
             min-width: 48px;
@@ -2706,7 +2767,7 @@
             border-radius: 8px;
             background: #fff;
             color: var(--gray-700);
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             flex: 1;
             min-width: 120px;
@@ -2724,7 +2785,7 @@
             border-radius: 10px;
             background: transparent;
             color: var(--primary);
-            font-size: 14px;
+            font-size: var(--font-14);
             cursor: pointer;
             text-align: center;
             transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
@@ -2732,7 +2793,7 @@
         .paged-load-more:active { background: var(--gray-200); transform: scale(0.98); }
         .category-grid-paged { margin-bottom: 0; }
         .category-card-dot {
-            font-size: 12px;
+            font-size: var(--font-12);
             line-height: 1;
             margin-left: 4px;
             vertical-align: middle;
@@ -2747,7 +2808,7 @@
         /* 语速徽标（慢/中/快） */
         .speech-rate-badge {
             display: inline-block;
-            font-size: 10px;
+            font-size: var(--font-10);
             line-height: 1;
             padding: 2px 5px;
             border-radius: 8px;
@@ -2765,7 +2826,7 @@
             padding: 8px 12px;
             border: 1px solid var(--gray-300);
             border-radius: 8px;
-            font-size: 13px;
+            font-size: var(--font-13);
             background: #fff;
             color: var(--gray-800);
             outline: none;
@@ -2788,7 +2849,7 @@
             border-radius: 10px;
             background: var(--primary);
             color: #fff;
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             cursor: pointer;
             transition: transform 0.15s;
@@ -2800,7 +2861,7 @@
             border-radius: 10px;
             background: #fff;
             color: var(--gray-700);
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 500;
             cursor: pointer;
             flex-shrink: 0;
@@ -2812,10 +2873,10 @@
             text-align: center;
             padding: 32px 16px;
             color: var(--gray-500);
-            font-size: 14px;
+            font-size: var(--font-14);
         }
         .explore-result-header {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-500);
             padding: 8px 0 12px;
         }
@@ -2839,16 +2900,16 @@
         .explore-picker-header {
             display: flex; align-items: center; gap: 8px;
             padding: 10px 12px; border-bottom: 1px solid var(--gray-300);
-            font-size: 13px; font-weight: 600; color: var(--gray-700);
+            font-size: var(--font-13); font-weight: 600; color: var(--gray-700);
             flex-shrink: 0;
         }
         .explore-picker-search {
             flex: 1; padding: 5px 8px;
             border: 1px solid var(--gray-300); border-radius: 6px;
-            font-size: 12px; outline: none; background: #fff; color: var(--gray-800);
+            font-size: var(--font-12); outline: none; background: #fff; color: var(--gray-800);
         }
         .explore-picker-close {
-            border: none; background: none; font-size: 16px;
+            border: none; background: none; font-size: var(--font-base);
             cursor: pointer; color: var(--gray-500); padding: 2px;
         }
         .explore-picker-list { overflow-y: visible; flex: 1; }
@@ -2862,11 +2923,11 @@
         .explore-picker-item-active { background: rgba(var(--primary-rgb),0.1); }
         .explore-picker-item-active .explore-picker-name { color: var(--primary); font-weight: 600; }
         .explore-picker-item:last-child { border-bottom: none; }
-        .explore-picker-name { font-size: 13px; color: var(--gray-700); }
-        .explore-picker-count { font-size: 11px; color: var(--gray-500); }
+        .explore-picker-name { font-size: var(--font-13); color: var(--gray-700); }
+        .explore-picker-count { font-size: var(--font-11); color: var(--gray-500); }
         .explore-picker-empty {
             padding: 24px 12px; text-align: center;
-            color: var(--gray-500); font-size: 13px;
+            color: var(--gray-500); font-size: var(--font-13);
         }
         @media (prefers-color-scheme: dark) {
             .explore-section { background: #1f1f1f; }
@@ -2902,12 +2963,12 @@
         }
 
         .spp-recommend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .spp-rec-empty { font-size: 13px; color: #aaa; text-align: center; padding: 12px 0; grid-column: 1 / -1; }
+        .spp-rec-empty { font-size: var(--font-13); color: #aaa; text-align: center; padding: 12px 0; grid-column: 1 / -1; }
         .spp-rec-item {
             display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
             gap: 4px; width: 100%; padding: 10px 6px 6px; border: none; border-radius: 12px;
             background: #f4f5f7; color: #222;
-            font-size: 10px; font-weight: 600; cursor: pointer;
+            font-size: var(--font-10); font-weight: 600; cursor: pointer;
             text-align: center; overflow: hidden;
         }
         .spp-rec-item:active { background: #e9ebee; }
@@ -2919,7 +2980,7 @@
         .spp-rec-name { }
         .spp-rec-meta {
             display: flex; align-items: center; gap: 4px;
-            font-size: 9px; line-height: 1; margin-top: 1px;
+            font-size: var(--font-9); line-height: 1; margin-top: 1px;
         }
         .spp-rec-flag {
             color: #888; font-weight: 500;
@@ -2970,7 +3031,7 @@
             display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
             gap: 4px; width: 100%; padding: 10px 6px 6px; border: none; border-radius: 12px;
             background: #f4f5f7; color: #222;
-            font-size: 10px; font-weight: 600; cursor: pointer;
+            font-size: var(--font-10); font-weight: 600; cursor: pointer;
             text-align: center; overflow: hidden;
         }
         .spp-rec-item:active { background: #e9ebee; }
@@ -2982,7 +3043,7 @@
         .spp-rec-name { /* 由父容器控制截断 */ }
         .spp-rec-meta {
             display: flex; align-items: center; gap: 3px;
-            font-size: 9px; line-height: 1; margin-top: 1px;
+            font-size: var(--font-9); line-height: 1; margin-top: 1px;
         }
         .spp-rec-flag { color: #888; font-weight: 500; }
         .spp-rec-dot {
@@ -3062,7 +3123,7 @@
         .spp-mini-text {
             display: block; width: 100%; text-align: center;
             white-space: nowrap;
-            font-size: 14px; font-weight: 500; color: var(--gray-700);
+            font-size: var(--font-14); font-weight: 500; color: var(--gray-700);
         }
         .spp-mini.playing .spp-mini-text {
             text-align: left;
@@ -3070,7 +3131,7 @@
             animation: spp-mini-scroll 12s linear infinite;
         }
         .spp-mini-text.spp-nowplaying {
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 400;
             color: var(--gray-500);
             animation: none;
@@ -3081,7 +3142,7 @@
         .spp-mini-sub {
             display: block; width: 100%;
             text-align: center;
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 400;
             color: var(--gray-500);
             line-height: 1.3;
@@ -3170,14 +3231,14 @@
             display: flex; align-items: center; gap: 6px;
             padding: 7px 14px; border-radius: 999px;
             background: #ff6b35; color: #fff;
-            font-size: 14px; font-weight: 700;
+            font-size: var(--font-14); font-weight: 700;
             box-shadow: 0 4px 16px rgba(255,107,53,0.4);
             cursor: pointer;
             transition: opacity .25s ease, transform .25s ease;
         }
         .timer-badge.hidden { display: none; }
         .timer-badge:active { transform: scale(0.94); }
-        .timer-badge-icon { font-size: 14px; }
+        .timer-badge-icon { font-size: var(--font-14); }
         @media (prefers-color-scheme: dark) {
             .timer-badge { background: #ff7a45; box-shadow: 0 4px 16px rgba(255,107,53,0.5); }
         }
@@ -3240,7 +3301,7 @@
             transform: scale(1.1);
         }
         .nav-label {
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 500;
             color: var(--gray-500);
             line-height: 1.3;
@@ -3267,13 +3328,13 @@
             background: var(--gray-100);
             transition: height 0.2s ease;
             color: var(--gray-500);
-            font-size: 13px;
+            font-size: var(--font-13);
         }
         .ptr-indicator.pulling { height: 44px; }
         .ptr-indicator.release { height: 44px; color: var(--primary); }
         .ptr-indicator.refreshing { height: 44px; color: var(--primary); }
         .ptr-icon {
-            font-size: 20px;
+            font-size: var(--font-20);
             transition: transform 0.2s ease;
             line-height: 1;
         }
@@ -3290,7 +3351,7 @@
             border-radius: 0;
             background: transparent;
             color: var(--gray-700);
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 500;
             cursor: pointer;
             white-space: nowrap;
@@ -3357,7 +3418,7 @@
             height: 44px;
             border: none;
             background: transparent;
-            font-size: 15px;
+            font-size: var(--font-15);
             color: var(--gray-600);
             outline: none;
         }
@@ -3372,7 +3433,7 @@
             border-radius: 12px;
             background: var(--primary);
             color: #fff;
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 600;
             cursor: pointer;
             transition: background 0.2s ease, transform 0.15s ease;
@@ -3393,7 +3454,7 @@
             padding: 8px 0;
         }
         .search-section-title {
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-600);
             margin-bottom: 10px;
@@ -3413,7 +3474,7 @@
             border-radius: 16px;
             background: var(--gray-100);
             color: var(--gray-700);
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
         }
@@ -3422,7 +3483,7 @@
             color: #fff;
             border-color: var(--primary);
         }
-        .search-load-more { display: block; width: calc(100% - 32px); margin: 16px auto; padding: 10px; border-radius: 8px; border: 1px solid var(--gray-300); background: var(--gray-100); color: var(--gray-600); font-size: 13px; cursor: pointer; text-align: center; }
+        .search-load-more { display: block; width: calc(100% - 32px); margin: 16px auto; padding: 10px; border-radius: 8px; border: 1px solid var(--gray-300); background: var(--gray-100); color: var(--gray-600); font-size: var(--font-13); cursor: pointer; text-align: center; }
         .search-load-more:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
         .search-load-more:disabled { opacity: 0.5; cursor: default; }
         .search-categories {
@@ -3446,10 +3507,10 @@
             transform: scale(0.97);
         }
         .search-category-icon {
-            font-size: 20px;
+            font-size: var(--font-20);
         }
         .search-category-name {
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 500;
             color: var(--gray-700);
         }
@@ -3466,12 +3527,12 @@
             margin-bottom: 8px;
         }
         .search-results-title {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-700);
         }
         .search-results-count {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
         }
         .search-empty {
@@ -3479,18 +3540,18 @@
             padding: 60px 20px;
         }
         .search-empty-icon {
-            font-size: 48px;
+            font-size: var(--font-48);
             margin-bottom: 12px;
             opacity: 0.5;
         }
         .search-empty-text {
-            font-size: 16px;
+            font-size: var(--font-base);
             font-weight: 500;
             color: var(--gray-600);
             margin-bottom: 6px;
         }
         .search-empty-hint {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-500);
         }
         .search-server-btn {
@@ -3501,7 +3562,7 @@
             border-radius: 10px;
             background: var(--primary);
             color: #fff;
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             cursor: pointer;
             transition: background 0.2s, transform 0.15s;
@@ -3545,7 +3606,7 @@
             min-width: 0;
         }
         .search-result-name {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-600);
             white-space: nowrap;
@@ -3553,7 +3614,7 @@
             text-overflow: ellipsis;
         }
         .search-result-meta {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-600);
             margin-top: 2px;
             display: flex;
@@ -3561,10 +3622,10 @@
             flex-wrap: wrap;
         }
         .search-result-flag {
-            font-size: 14px;
+            font-size: var(--font-14);
         }
         .search-result-tags {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--gray-500);
             margin-top: 4px;
             white-space: nowrap;
@@ -3592,12 +3653,12 @@
             margin-bottom: 16px;
         }
         .recording-page-header h2 {
-            font-size: 20px;
+            font-size: var(--font-20);
             font-weight: 700;
             color: var(--gray-600);
         }
         .recording-count {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-600);
         }
         .recording-list {
@@ -3626,7 +3687,7 @@
             gap: 2px;
         }
         .recording-item-title {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 500;
             color: var(--text-primary, #1e293b);
             white-space: nowrap;
@@ -3634,7 +3695,7 @@
             text-overflow: ellipsis;
         }
         .recording-item-meta {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--text-secondary, #64748b);
         }
         .recording-item-actions {
@@ -3662,7 +3723,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 20px;
+            font-size: var(--font-20);
             flex-shrink: 0;
         }
         .recording-info {
@@ -3670,7 +3731,7 @@
             min-width: 0;
         }
         .recording-name {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-600);
             white-space: nowrap;
@@ -3678,7 +3739,7 @@
             text-overflow: ellipsis;
         }
         .recording-duration {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-600);
             margin-top: 2px;
         }
@@ -3693,7 +3754,7 @@
             border-radius: 8px;
             background: var(--gray-200);
             color: var(--gray-700);
-            font-size: 14px;
+            font-size: var(--font-14);
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -3730,7 +3791,7 @@
         }
         .rec-badge {
             display: inline-block;
-            font-size: 10px;
+            font-size: var(--font-10);
             font-weight: 500;
             color: #059669;
             background: rgba(5,150,105,0.1);
@@ -3756,7 +3817,7 @@
             transition: width 0.3s ease;
         }
         .dl-progress-pct {
-            font-size: 12px; font-weight: 700; color: #10b981; min-width: 36px; text-align: right;
+            font-size: var(--font-12); font-weight: 700; color: #10b981; min-width: 36px; text-align: right;
         }
         /* 下载中项 */
         .recording-item[data-station-id] .dl-progress-bar {
@@ -3768,7 +3829,7 @@
         }
         /* 分组标题 */
         .recording-section-header {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-600);
             padding: 8px 0 4px;
@@ -3793,7 +3854,7 @@
             display: inline-block;
             margin-left: 8px;
             padding: 2px 10px;
-            font-size: 12px;
+            font-size: var(--font-12);
             border-radius: 10px;
             border: 1px solid var(--primary);
             color: var(--primary);
@@ -3816,7 +3877,7 @@
             align-items: center;
             justify-content: center;
             margin-right: 8px;
-            font-size: 14px;
+            font-size: var(--font-14);
             color: #fff;
             cursor: pointer;
             transition: background 0.15s ease, border-color 0.15s ease;
@@ -3843,14 +3904,14 @@
             margin-bottom: 0;
         }
         .recording-batch-filter-label {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             flex-shrink: 0;
             margin-right: 4px;
         }
         .recording-batch-chip {
             padding: 3px 10px;
-            font-size: 12px;
+            font-size: var(--font-12);
             border-radius: 12px;
             border: 1px solid var(--gray-300);
             background: transparent;
@@ -3875,7 +3936,7 @@
         .recording-batch-bar-btn {
             flex: 1;
             padding: 8px 2px;
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 600;
             line-height: 1.35;
             text-align: center;
@@ -3945,7 +4006,7 @@
             overflow: hidden;
         }
         .recording-player-bar-title {
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             white-space: nowrap;
             overflow: hidden;
@@ -3953,7 +4014,7 @@
             color: var(--text);
         }
         .recording-player-bar-time {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--gray-500);
             margin-top: 1px;
         }
@@ -3969,7 +4030,7 @@
             border-radius: 50%;
             background: transparent;
             color: var(--text);
-            font-size: 18px;
+            font-size: var(--font-18);
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -3983,7 +4044,7 @@
         .recording-player-bar-btn--play {
             width: 42px;
             height: 42px;
-            font-size: 20px;
+            font-size: var(--font-20);
             background: var(--accent);
             color: #000;
         }
@@ -3995,7 +4056,7 @@
             align-items: center;
         }
         .recording-player-mode-btn {
-            font-size: 16px;
+            font-size: var(--font-base);
             width: 32px;
             height: 32px;
         }
@@ -4061,7 +4122,7 @@
             background: #000;
         }
         .recording-player-speed-label {
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 700;
             color: #000;
             min-width: 32px;
@@ -4089,7 +4150,7 @@
             margin-bottom: 20px;
         }
         .mine-header h2 {
-            font-size: 24px;
+            font-size: var(--font-24);
             font-weight: 700;
             color: var(--gray-600);
         }
@@ -4102,7 +4163,7 @@
         }
         .mine-card-title {
             padding: 14px 16px 8px;
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-600);
             text-transform: uppercase;
@@ -4112,7 +4173,7 @@
             padding: 0 16px 14px;
         }
         .mine-about {
-            font-size: 14px;
+            font-size: var(--font-14);
             color: var(--gray-600);
             padding: 4px 0;
         }
@@ -4128,7 +4189,7 @@
         }
         .mine-card-arrow {
             color: var(--gray-400);
-            font-size: 22px;
+            font-size: var(--font-22);
             padding: 8px 12px;
             margin: -8px -12px;
             transition: transform 0.2s;
@@ -4154,7 +4215,7 @@
             border-radius: 8px;
             cursor: pointer;
             transition: background 0.2s ease;
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-700);
             border: 1.5px solid var(--gray-300);
         }
@@ -4207,7 +4268,7 @@
             flex-shrink: 0;
         }
         .color-theme-item span {
-            font-size: 10px;
+            font-size: var(--font-10);
             color: var(--gray-600);
             text-align: center;
             white-space: nowrap;
@@ -4330,17 +4391,17 @@
             box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: center;
         }
         .record-picker h3 {
-            margin: 0 0 12px; font-size: 20px; font-weight: 700; color: #1e293b;
+            margin: 0 0 12px; font-size: var(--font-20); font-weight: 700; color: #1e293b;
         }
         .record-station-name {
-            margin: 0 0 20px; font-size: 14px; color: #64748b; font-weight: 500;
+            margin: 0 0 20px; font-size: var(--font-14); color: #64748b; font-weight: 500;
         }
         .record-duration-list {
             display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px;
         }
         .record-duration-item {
             padding: 12px; border-radius: 12px; border: 2px solid #e2e8f0;
-            font-size: 14px; font-weight: 600; color: #475569; cursor: pointer;
+            font-size: var(--font-14); font-weight: 600; color: #475569; cursor: pointer;
             transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         }
         .record-duration-item.selected {
@@ -4348,13 +4409,13 @@
         }
         .record-start-btn {
             width: 100%; padding: 14px; border-radius: 12px; border: none;
-            background: #ef4444; color: #fff; font-size: 16px; font-weight: 700;
+            background: #ef4444; color: #fff; font-size: var(--font-base); font-weight: 700;
             cursor: pointer; transition: background 0.2s ease; margin-bottom: 12px;
         }
         .record-start-btn:hover { background: #dc2626; }
         .record-cancel-btn {
             width: 100%; padding: 12px; border-radius: 12px; border: none;
-            background: #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;
+            background: #f1f5f9; color: #64748b; font-size: var(--font-14); font-weight: 600;
             cursor: pointer; transition: background 0.2s ease;
         }
         .record-cancel-btn:hover { background: #e2e8f0; }
@@ -4371,20 +4432,20 @@
             box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: center;
         }
         .record-export-dialog h3 {
-            margin: 0 0 12px; font-size: 20px; font-weight: 700; color: #1e293b;
+            margin: 0 0 12px; font-size: var(--font-20); font-weight: 700; color: #1e293b;
         }
         .record-export-name {
-            margin: 0 0 8px; font-size: 16px; font-weight: 600; color: #334155;
+            margin: 0 0 8px; font-size: var(--font-base); font-weight: 600; color: #334155;
         }
         .record-export-duration {
-            margin: 0 0 20px; font-size: 14px; color: #64748b;
+            margin: 0 0 20px; font-size: var(--font-14); color: #64748b;
         }
         .record-export-actions {
             display: flex; flex-direction: column; gap: 12px;
         }
         .record-export-btn {
             padding: 14px; border-radius: 12px; border: none;
-            font-size: 16px; font-weight: 700; cursor: pointer; transition: background 0.2s ease;
+            font-size: var(--font-base); font-weight: 700; cursor: pointer; transition: background 0.2s ease;
         }
         .record-export-mp3 {
             background: var(--primary); color: #fff;
@@ -4419,20 +4480,20 @@
             padding-left: 4px;
         }
         .category-row-icon {
-            font-size: 18px;
+            font-size: var(--font-18);
         }
         .category-row-title {
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 600;
             color: var(--gray-600);
         }
         .category-row-count {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             margin-left: auto;
         }
         .category-row-more {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--primary);
             background: none;
             border: none;
@@ -4445,7 +4506,7 @@
             padding: 40px 16px;
             text-align: center;
             color: var(--gray-500);
-            font-size: 14px;
+            font-size: var(--font-14);
         }
 
         /* ============ 发现频道样式 ============ */
@@ -4472,19 +4533,19 @@
             opacity: 0.7;
         }
         .discovery-group-toggle {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             width: 16px;
             text-align: center;
             flex-shrink: 0;
         }
         .discovery-group-name {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-700);
         }
         .discovery-group-count {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             margin-left: auto;
         }
@@ -4506,7 +4567,7 @@
             border-radius: 8px;
             background: transparent;
             color: var(--gray-600);
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
             text-align: center;
         }
@@ -4514,7 +4575,7 @@
             background: var(--gray-100);
         }
         .discovery-card-lang {
-            font-size: 10px;
+            font-size: var(--font-10);
             color: var(--gray-500);
             padding: 1px 5px;
             border: 1px solid var(--gray-300);
@@ -4542,19 +4603,19 @@
             color: #fff;
         }
         .playlist-hero-icon {
-            font-size: 24px;
+            font-size: var(--font-24);
         }
         .playlist-hero-info {
             flex: 1;
         }
         .playlist-hero-title {
             margin: 0;
-            font-size: 16px;
+            font-size: var(--font-base);
             font-weight: 600;
         }
         .playlist-hero-desc {
             margin: 2px 0 0;
-            font-size: 12px;
+            font-size: var(--font-12);
             opacity: 0.85;
         }
         .playlist-hero-grid {
@@ -4574,7 +4635,7 @@
             border-radius: 8px;
             background: transparent;
             color: var(--text-primary);
-            font-size: 13px;
+            font-size: var(--font-13);
             cursor: pointer;
         }
         .playlist-hero-more-btn:active {
@@ -4583,7 +4644,7 @@
         /* 页面底部：服务器连通状态行 */
         .page-footer-status {
             text-align: center;
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 500;
             color: #7a8ba3;
             padding: 0 0 6px;
@@ -4594,14 +4655,14 @@
         .cstatus-dot {
             color: #4caf50;
             margin-right: 3px;
-            font-size: 9px;
+            font-size: var(--font-9);
             vertical-align: middle;
             text-shadow: 0 0 4px currentColor;
         }
         /* 页面底部：电台统计信息两行 */
         .page-footer-stats {
             text-align: center;
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 400;
             color: #93a4ba;
             padding: 0 12px 4px;
@@ -4680,7 +4741,7 @@
             margin: 0 auto 2px;
         }
         .category-card-name {
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -4697,14 +4758,14 @@
             align-items: center;
             justify-content: center;
             gap: 3px;
-            font-size: 9px;
+            font-size: var(--font-9);
             color: var(--gray-600);
         }
         .category-card-flag {
-            font-size: 11px;
+            font-size: var(--font-11);
         }
         .category-card-delay {
-            font-size: 10px;
+            font-size: var(--font-10);
         }
         .category-card-delay.delay-good { color: #22c55e; }
         .category-card-delay.delay-warn { color: #f59e0b; }
@@ -4779,7 +4840,7 @@
             margin: 1px auto 3px;
         }
         .station-card-name {
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -4796,7 +4857,7 @@
             align-items: center;
             justify-content: center;
             gap: 3px;
-            font-size: 9px;
+            font-size: var(--font-9);
             color: var(--gray-600);
         }
 
@@ -4836,13 +4897,13 @@
         #favGrid .station-card-name,
         .fav-group-body .station-card-name {
             order: 2; flex: 1 1 auto; min-width: 0; margin: 0;
-            font-size: 13px; -webkit-line-clamp: 2;
+            font-size: var(--font-13); -webkit-line-clamp: 2;
         }
         #favGrid .station-card-meta,
         .fav-group-body .station-card-meta {
             order: 3; flex: 0 0 auto;
             justify-content: flex-end; gap: 6px;
-            font-size: 11px;
+            font-size: var(--font-11);
         }
         #favGrid .station-card-meta .speech-rate-badge,
         .fav-group-body .station-card-meta .speech-rate-badge { order: 1; margin-left: 0; }
@@ -4877,7 +4938,7 @@
         .fav-group-body .station-card.favorited .station-card-dot::before {
             position: static;
             transform: none;
-            font-size: 15px;
+            font-size: var(--font-15);
             line-height: 1;
         }
         /* 收藏页所有电台卡片均带左侧 ⠿ 拖拽按钮（position:absolute; left:0; 宽 34px），
@@ -4897,7 +4958,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 15px;
+            font-size: var(--font-15);
             line-height: 1;
             color: var(--gray-400);
             background: transparent;
@@ -4916,12 +4977,12 @@
             padding: 12px 14px 8px;
         }
         .fav-groups-title {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 700;
             color: var(--gray-700);
         }
         .fg-new-group-btn {
-            font-size: 13px;
+            font-size: var(--font-13);
             height: 30px;
             padding: 0 12px;
             border-radius: 15px;
@@ -4932,7 +4993,7 @@
         .fg-new-group-btn:active { background: rgba(var(--primary-rgb), 0.12); }
         .fg-empty-hint {
             padding: 12px 16px 20px;
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-500);
             line-height: 1.5;
         }
@@ -4950,7 +5011,7 @@
             user-select: none;
         }
         .fav-group-caret {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             width: 14px;
             text-align: center;
@@ -4959,7 +5020,7 @@
         .fav-group-name {
             flex: 1 1 auto;
             min-width: 0;
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-700);
             white-space: nowrap;
@@ -4967,7 +5028,7 @@
             text-overflow: ellipsis;
         }
         .fav-group-count {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             background: var(--gray-100);
             border-radius: 10px;
@@ -4980,7 +5041,7 @@
             flex: 0 0 auto;
         }
         .fav-group-btn {
-            font-size: 12px;
+            font-size: var(--font-12);
             height: 26px;
             padding: 0 10px;
             border-radius: 13px;
@@ -4993,12 +5054,12 @@
         .fav-group-body { padding: 4px 14px 14px; }
         .fg-group-empty {
             padding: 14px 4px;
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-500);
         }
         .fg-group-hint {
             margin-top: 10px;
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-400);
             line-height: 1.5;
         }
@@ -5037,7 +5098,7 @@
             flex: 1 1 auto;
             min-width: 0;
             margin: 0;
-            font-size: 13px;
+            font-size: var(--font-13);
             text-align: left;
         }
         .fav-drag-clone .station-card-meta { text-align: left; }
@@ -5061,7 +5122,7 @@
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
         }
         .fg-modal-title {
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 700;
             color: var(--gray-700);
             margin-bottom: 12px;
@@ -5069,7 +5130,7 @@
         .fg-modal-input {
             width: 100%;
             box-sizing: border-box;
-            font-size: 15px;
+            font-size: var(--font-15);
             padding: 10px 12px;
             border: 1px solid var(--gray-300);
             border-radius: 8px;
@@ -5083,7 +5144,7 @@
             margin-top: 16px;
         }
         .fg-modal-actions button {
-            font-size: 14px;
+            font-size: var(--font-14);
             height: 36px;
             padding: 0 16px;
             border-radius: 8px;
@@ -5115,7 +5176,7 @@
             text-align: center;
             padding: 40px 20px;
             color: var(--gray-500);
-            font-size: 14px;
+            font-size: var(--font-14);
         }
 
         /* ===== 推荐页区块样式 ===== */
@@ -5133,10 +5194,10 @@
             padding-left: 4px;
         }
         .recommend-icon {
-            font-size: 16px;
+            font-size: var(--font-base);
         }
         .recommend-title {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 700;
             color: var(--gray-600);
         }
@@ -5146,7 +5207,7 @@
         }
         .recommend-section.collapsible .recommend-header::before {
             content: '▼';
-            font-size: 10px;
+            font-size: var(--font-10);
             color: var(--gray-500);
             margin-right: 4px;
             transition: transform 0.2s;
@@ -5209,7 +5270,7 @@
             height: 36px;
         }
         .recommend-card-name {
-            font-size: 11px;
+            font-size: var(--font-11);
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -5226,19 +5287,19 @@
             align-items: center;
             justify-content: center;
             gap: 3px;
-            font-size: 9px;
+            font-size: var(--font-9);
             color: var(--gray-600);
         }
         .recommend-card-flag {
-            font-size: 11px;
+            font-size: var(--font-11);
         }
         .recommend-card-delay {
-            font-size: 9px;
+            font-size: var(--font-9);
         }
         .recommend-card-delay.delay-good { color: #22c55e; }
         .recommend-card-delay.delay-warn { color: #f59e0b; }
         .recommend-card-dot {
-            font-size: 12px;
+            font-size: var(--font-12);
             line-height: 1;
         }
         .recommend-card-dot.delay-good { color: #22c55e; }
@@ -5320,7 +5381,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--pk-text2);
         }
         .peek-track .recommend-card.peek-card {
@@ -5402,14 +5463,14 @@
         .peek-card .recommend-card-name { color: var(--pk-text); margin: 0; width: 100%; }
         .peek-card .recommend-card-meta { gap: 4px; flex-wrap: wrap; color: var(--pk-text2); }
         .peek-card .peek-lang {
-            font-size: 8px;
+            font-size: var(--font-8);
             letter-spacing: .3px;
             background: var(--pk-chip);
             color: var(--pk-text2);
             padding: 1px 4px;
             border-radius: 3px;
         }
-        .peek-card .peek-delay { font-size: 8px; color: var(--pk-text2); }
+        .peek-card .peek-delay { font-size: var(--font-8); color: var(--pk-text2); }
         .peek-card .play-indicator {
             display: flex;
             align-items: flex-end;
@@ -5443,14 +5504,14 @@
             width: 100%;
             margin-top: auto;
             min-height: 16px;
-            font-size: 9px;
+            font-size: var(--font-9);
             color: var(--pk-text2);
         }
-        .peek-card .peek-heat { font-size: 9px; color: var(--pk-text2); }
+        .peek-card .peek-heat { font-size: var(--font-9); color: var(--pk-text2); }
         /* 右下角语速徽标（替代原收藏星）：未测量语速的电台不输出该元素，此处留空 */
         .peek-card .peek-bottom .speech-rate-badge {
             margin-left: 0;
-            font-size: 8px;
+            font-size: var(--font-8);
             padding: 1px 4px;
             border-radius: 4px;
         }
@@ -5547,7 +5608,7 @@
             border-radius: 50%;
             background: var(--primary);
             color: #fff;
-            font-size: 8px;
+            font-size: var(--font-8);
             line-height: 14px;
             text-align: center;
             box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
@@ -5617,7 +5678,7 @@
             border-radius: 999px;
             background: var(--pk-nav-bg);
             color: var(--primary);
-            font-size: 12px;
+            font-size: var(--font-12);
             font-weight: 600;
             line-height: 1;
             white-space: nowrap;
@@ -5633,7 +5694,7 @@
             border: 1px solid var(--pk-nav-border);
             background: var(--pk-nav-bg);
             color: var(--pk-nav-color);
-            font-size: 16px;
+            font-size: var(--font-base);
             line-height: 1;
             display: flex;
             align-items: center;
@@ -5642,11 +5703,11 @@
             transition: transform .15s, background .15s;
         }
         .peek-nav button:active { transform: scale(.92); }
-        .peek-counter { font-size: 10px; color: var(--pk-text2); font-variant-numeric: tabular-nums; }
+        .peek-counter { font-size: var(--font-10); color: var(--pk-text2); font-variant-numeric: tabular-nums; }
         .peek-counter .peek-cur { color: var(--primary); font-weight: 700; }
 
         .station-card-dot, .category-card-dot, .search-result-dot {
-            font-size: 12px;
+            font-size: var(--font-12);
             line-height: 1;
         }
         .station-card-dot.delay-good,
@@ -5667,7 +5728,7 @@
         .search-result-meta .delay-bad   { color: #ef4444; }
         .search-result-meta .delay-unknown { color: var(--gray-500); }
         .search-result-dot {
-            font-size: 10px;
+            font-size: var(--font-10);
             line-height: 1;
         }
         .recommend-card-delay.delay-bad { color: #ef4444; }
@@ -5679,7 +5740,7 @@
             text-align: center;
             padding: 20px;
             color: var(--gray-500);
-            font-size: 12px;
+            font-size: var(--font-12);
         }
 
         /* ===== 查看全部弹窗 ===== */
@@ -5717,11 +5778,11 @@
         .category-all-header h3 {
             flex: 1;
             margin: 0;
-            font-size: 18px;
+            font-size: var(--font-18);
             font-weight: 600;
         }
         .category-all-count {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-500);
             margin-right: 12px;
         }
@@ -5731,7 +5792,7 @@
             border: none;
             background: var(--gray-100);
             border-radius: 50%;
-            font-size: 18px;
+            font-size: var(--font-18);
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -5775,7 +5836,7 @@
             min-width: 0;
         }
         .category-all-name {
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 500;
             color: var(--gray-600);
             white-space: nowrap;
@@ -5783,7 +5844,7 @@
             text-overflow: ellipsis;
         }
         .category-all-meta {
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-500);
             margin-top: 4px;
             display: flex;
@@ -6004,7 +6065,7 @@
             position: fixed;
             top: 6px;
             z-index: 105;
-            font-size: 22px;
+            font-size: var(--font-22);
             line-height: 1;
             pointer-events: none;
             display: none;
@@ -6157,7 +6218,7 @@
             height: 28px;
             border-radius: 6px;
             cursor: pointer;
-            font-size: 16px;
+            font-size: var(--font-base);
             font-weight: 700;
             color: var(--gray-600);
             display: flex;
@@ -6173,7 +6234,7 @@
             background: var(--gray-300);
         }
         .recording-toolbar-speed-label {
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-700);
             min-width: 38px;
@@ -6192,7 +6253,7 @@
             border-radius: 8px;
             padding: 4px 12px;
             cursor: pointer;
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-600);
             transition: background 0.15s ease, color 0.15s ease;
             display: flex;
@@ -6217,7 +6278,7 @@
             background: rgba(var(--primary-rgb),0.2);
         }
         .recording-toolbar-loop-btn {
-            font-size: 15px;
+            font-size: var(--font-15);
             padding: 4px 10px;
         }
 
@@ -6249,7 +6310,7 @@
             gap: 8px;
         }
         .recording-inline-time {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--gray-500);
             font-variant-numeric: tabular-nums;
             min-width: 80px;
@@ -6266,7 +6327,7 @@
             height: 32px;
             border-radius: 50%;
             cursor: pointer;
-            font-size: 16px;
+            font-size: var(--font-base);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -6283,7 +6344,7 @@
         .recording-inline-btn--play {
             width: 36px;
             height: 36px;
-            font-size: 18px;
+            font-size: var(--font-18);
             color: var(--gray-700);
         }
 
@@ -6303,7 +6364,7 @@
             border: 1px solid var(--gray-300);
             border-radius: 8px;
             padding: 6px 10px;
-            font-size: 13px;
+            font-size: var(--font-13);
             color: var(--gray-700);
             cursor: pointer;
             min-width: 120px;
@@ -6317,7 +6378,7 @@
         .recording-filter-clear {
             background: transparent;
             border: none;
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             cursor: pointer;
             padding: 4px 8px;
@@ -6409,7 +6470,7 @@
             margin: 0 auto;
         }
         .cat-tiles-header {
-            font-size: 20px;
+            font-size: var(--font-20);
             font-weight: 700;
             margin: 6px 2px 18px;
             color: var(--text-strong, #1f2937);
@@ -6421,7 +6482,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 600;
             margin: 0 2px 12px;
             padding-left: 10px;
@@ -6435,7 +6496,7 @@
             opacity: .7;
         }
         .cat-tiles-group-arrow {
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--text-weak, #6b7280);
             transition: transform .2s ease;
             margin-right: 4px;
@@ -6485,7 +6546,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 15px;
+            font-size: var(--font-15);
             line-height: 1;
             flex-shrink: 0;
             color: #fff;
@@ -6499,7 +6560,7 @@
             flex: 1;
         }
         .cat-tile-label {
-            font-size: 13px;
+            font-size: var(--font-13);
             font-weight: 600;
             line-height: 1.2;
             color: inherit;
@@ -6510,7 +6571,7 @@
         }
         /* 语言磁贴副标签：本地显示文字（如 中文磁贴下的 English/英文） */
         .cat-tile-sub {
-            font-size: 10px;
+            font-size: var(--font-10);
             font-weight: 500;
             opacity: .62;
             margin-top: 1px;
@@ -6526,7 +6587,7 @@
             right: 10px;
             top: 50%;
             transform: translateY(-50%);
-            font-size: 16px;
+            font-size: var(--font-base);
             opacity: .45;
             color: var(--gray-600, #6c757d);
             transition: transform .2s ease;
@@ -6554,7 +6615,7 @@
             to   { opacity: 1; transform: translateY(0); }
         }
         .cat-tile-panel-title {
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 600;
             margin-bottom: 12px;
             color: var(--text-strong, #1f2937);
@@ -6569,7 +6630,7 @@
             align-items: center;
             justify-content: center;
             color: var(--text-weak, #6b7280);
-            font-size: 14px;
+            font-size: var(--font-14);
         }
         .cat-tile-panel-loading:not(.cat-tile-panel-content) {
             border: 1px dashed var(--gray-400, #d1d5db);
@@ -6587,7 +6648,7 @@
             border-radius: 10px;
             background: transparent;
             color: var(--primary, #d5432f);
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 600;
             cursor: pointer;
             font-family: inherit;
@@ -6624,13 +6685,13 @@
                 width: 32px;
                 height: 32px;
                 border-radius: 10px;
-                font-size: 17px;
+                font-size: var(--font-17);
             }
             .cat-tile-label {
-                font-size: 15px;
+                font-size: var(--font-15);
             }
             .cat-tile-sub {
-                font-size: 11px;
+                font-size: var(--font-11);
             }
         }
 
@@ -6657,7 +6718,7 @@
         }
         .history-date-label {
             flex: 0 0 auto;
-            font-size: 15px;
+            font-size: var(--font-15);
             font-weight: 700;
             color: var(--gray-800);
             line-height: 1.4;
@@ -6665,13 +6726,13 @@
         .history-date-count {
             flex: 1 1 auto;
             margin-left: 10px;
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-600);
             font-weight: 400;
         }
         .history-date-arrow {
             flex: 0 0 auto;
-            font-size: 11px;
+            font-size: var(--font-11);
             color: var(--gray-600);
             transition: transform .2s ease;
         }
@@ -6729,7 +6790,7 @@
         }
         .history-row-icon::before {
             content: '📻';
-            font-size: 17px;
+            font-size: var(--font-17);
             line-height: 1;
         }
         .history-row-icon img {
@@ -6746,7 +6807,7 @@
             min-width: 0;
         }
         .history-row-name {
-            font-size: 14px;
+            font-size: var(--font-14);
             font-weight: 500;
             color: var(--gray-700);
             white-space: nowrap;
@@ -6754,7 +6815,7 @@
             text-overflow: ellipsis;
         }
         .history-row-sub {
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-500);
             margin-top: 2px;
             white-space: nowrap;
@@ -6765,12 +6826,12 @@
         .history-empty {
             text-align: center;
             color: var(--gray-500);
-            font-size: 14px;
+            font-size: var(--font-14);
             padding: 60px 20px;
         }
         .history-empty-sub {
             margin-top: 6px;
-            font-size: 12px;
+            font-size: var(--font-12);
             color: var(--gray-400);
         }
         /* 深色模式：面板底色 + 行分隔与 hover（对齐分类磁贴页） */

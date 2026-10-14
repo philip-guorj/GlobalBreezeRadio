@@ -104,7 +104,14 @@
                 var btn = document.createElement('button');
                 btn.className = 'explore-load-more paged-load-more';
                 btn.textContent = '加载更多 (' + remaining + ' 台)';
-                btn.onclick = function() { _renderExploreChunk(resultsEl); };
+                btn.onclick = function() {
+                    // VIP 门控（fail-closed）：非会员不触发加载，改为开通引导
+                    if (!window.Entitlement || !window.Entitlement.canLoadMore()) {
+                        if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
+                        return;
+                    }
+                    _renderExploreChunk(resultsEl);
+                };
                 resultsEl.appendChild(btn);
             }
         } else if (oldBtn) {

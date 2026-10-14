@@ -1,6 +1,21 @@
     function _appendLoadMoreBtn(container, query) {
         var old = document.getElementById('searchLoadMoreBtn');
         if (old) old.remove();
+        // VIP 门控：普通用户（iOS/Web）不可继续加载更多，改为开通引导
+        // fail-closed：Entitlement 缺失时一律视为不可加载，避免非会员绕过限制
+        if (!window.Entitlement || !window.Entitlement.canLoadMore()) {
+            var tip = document.createElement('button');
+            tip.id = 'searchLoadMoreBtn';
+            tip.className = 'search-load-more vip-locked';
+            tip.textContent = '🔒 开通会员查看全部';
+            tip.style.cssText = 'width:100%;padding:12px 0;margin-top:8px;border:1px solid #d5432f;'
+                + 'border-radius:10px;background:#fff;color:#d5432f;font-size:14px;font-weight:600;cursor:pointer;';
+            tip.onclick = function() {
+                if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
+            };
+            container.appendChild(tip);
+            return;
+        }
         var btn = document.createElement('button');
         btn.id = 'searchLoadMoreBtn';
         btn.className = 'search-load-more';
@@ -223,6 +238,18 @@
     }
     setInterval(_refreshListenStats, 5 * 60 * 1000);
 
+    // 构建「账号信息」内部的邀请码兑换表单（仅登录后可见：未登录分支不拼接此表单）
+    function _buildInviteFormHTML() {
+        return '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.08);">'
+            + '<div style="font-size:13px;color:var(--gray-600);margin-bottom:8px;">🎟 输入邀请码，领取免费 VIP 会员</div>'
+            + '<div style="display:flex;gap:8px;">'
+            + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="输入邀请码" style="flex:1;padding:9px 12px;border:1px solid var(--gray-300,#d9d9e3);border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
+            + '<button id="mineInviteBtn" onclick="mineRedeemInvite()" style="padding:9px 16px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">兑换</button>'
+            + '</div>'
+            + '<div id="mineInviteStatus" style="font-size:12px;color:#e4393c;min-height:16px;margin-top:6px;"></div>'
+            + '</div>';
+    }
+
     /**
      * 刷新我的页面
      */
@@ -255,7 +282,7 @@
                     + '</div>'
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
                     + '<span>📅 首次登录: ' + createdStr + '</span>'
-                    + '<span>📅 上次登录: ' + lastStr + '</span></div>';
+                    + '<span>📅 上次登录: ' + lastStr + '</span></div>' + _buildInviteFormHTML();
             } else {
                 accountInfo.innerHTML = '<div style="text-align:center;padding:8px 0;">'
                     + '<div style="font-size:14px;color:var(--gray-500);margin-bottom:10px;">未登录</div>'

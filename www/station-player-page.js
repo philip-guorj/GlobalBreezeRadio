@@ -578,94 +578,146 @@ window.sppMiniToggleFav = function() {
             _sppState.observer.observe(playIcon, { attributes: true, attributeFilter: ['class'] });
         }
 
-        // 手势收起（grabber 区域）：下滑或上滑超过阈值皆收起（底部抽屉：下滑为自然收起方向）
-        const grabber = document.getElementById('sppGrabber');
-        let startY = 0, dy = 0, dragging = false;
-        grabber.addEventListener('touchstart', function(e){ startY = e.touches[0].clientY; dy = 0; dragging = true; page.style.transition = 'none'; }, { passive: true });
-        grabber.addEventListener('touchmove', function(e){ if (!dragging) return; dy = e.touches[0].clientY - startY; page.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
-        grabber.addEventListener('touchend', function(){ if (!dragging) return; dragging = false; page.style.transition = ''; page.style.transform = ''; if (Math.abs(dy) > 120) { window.closeStationPlayerPage(); } else { page.classList.add('open'); } });
-
-        // body 区域手势：顶部下滑 或 底部上滑 → 收起页面（底部抽屉：顶部下滑为自然收起方向）
-        // 触发条件：内容滚到顶（或不足一屏）手指下滑，或滚到底手指继续上滑
-        const sppBody = document.getElementById('sppBody');
-        let bStartY = 0, bDy = 0, bDragging = false, bActiveDir = 0;
-        sppBody.addEventListener('touchstart', function(e){
-            bStartY = e.touches[0].clientY;
-            bDy = 0;
-            bDragging = false;
-            bActiveDir = 0;
-        }, { passive: true });
-        sppBody.addEventListener('touchmove', function(e){
-            var y = e.touches[0].clientY;
-            var dy = y - bStartY;
-            var atTop = sppBody.scrollTop <= 2;
-            var atBottom = sppBody.scrollTop + sppBody.clientHeight >= sppBody.scrollHeight - 2;
-            if (!bDragging) {
-                // 未激活：顶部下滑 或 底部上滑 → 激活收起手势（下滑为底部抽屉的自然收起方向）
-                if ((atTop && dy > 0) || (atBottom && dy < 0)) {
-                    bDragging = true;
-                    bActiveDir = dy > 0 ? 1 : -1;   // 记录激活方向，用于判定后续反向退出（避免内容一屏时 atTop/atBottom 同时成立导致误退出）
-                    bStartY = y;            // 以当前位置为起点，避免位移跳变
-                    bDy = 0;
-                    page.style.transition = 'none';
-                } else {
-                    return;                 // 内容可滚动：保持正常滚动
-                }
-            }
-            bDy = e.touches[0].clientY - bStartY;
-            // 方向与激活方向相反 → 放弃收起，恢复滚动
-            if ((bActiveDir === 1 && bDy < 0) || (bActiveDir === -1 && bDy > 0)) {
-                bDragging = false;
-                page.style.transition = '';
-                page.style.transform = '';
+        // ============ 手势收起：Pointer Events + 弹簧(速度继承/动量投影/橡皮筋) ============
+        // 弹簧：从当前值起算，继承释放速度；临界阻尼(~1.0)平滑收尾，无过冲（apple-design 原则3/4/5）
+        function _sppSpring(axis, from, to, vel, onDone) {
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                page.style.transition = 'transform .2s ease';
+                page.style.transform = (axis === 'y' ? 'translateY(' : 'translateX(') + to + 'px)';
+                setTimeout(function () { page.style.transition = ''; if (onDone) onDone(); }, 220);
                 return;
             }
+            var stiffness = 170, damping = 24, mass = 1; // damping/mass≈1 → 临界阻尼
+            var x = from, v = vel, last = performance.now();
+            function frame(now) {
+                var dt = Math.min((now - last) / 1000, 0.032); last = now;
+                var F = -stiffness * (x - to) - damping * v;
+                v += F / mass * dt; x += v * dt;
+                page.style.transform = (axis === 'y' ? 'translateY(' : 'translateX(') + x + 'px)';
+                if (Math.abs(v) < 0.5 && Math.abs(x - to) < 0.5) {
+                    page.style.transform = (axis === 'y' ? 'translateY(' : 'translateX(') + to + 'px)';
+                    if (onDone) onDone();
+                    return;
+                }
+                requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        }
+        // 收尾：清空内联 transform/transition，交还 .open 类控制；关闭则走原生 close()
+        function _sppFinish(keepOpen) {
+            page.style.transition = ''; page.style.transform = '';
+            if (!keepOpen) window.closeStationPlayerPage();
+        }
+        // 橡皮筋：向下过度拖拽(>0)时超出越多跟随越少（原则9）
+        function _sppRubber(overshoot, dim) {
+            var k = 0.55;
+            return (overshoot * dim * k) / (dim + k * Math.abs(overshoot));
+        }
+        // 动量投影：位移 OR 释放速度任一越界即判定关闭（原则6）
+        function _sppShouldClose(dy, vel) {
+            var proj = Math.abs(vel) / 1000 * 0.998 / (1 - 0.998);
+            return Math.abs(dy) > 120 || Math.abs(vel) > 500 || proj > 120;
+        }
+
+        // ---- grabber：纵向拖拽收起（Pointer Events，支持鼠标/触控笔，原则2）----
+        const grabber = document.getElementById('sppGrabber');
+        let g = { on: false, startY: 0, dy: 0, lastY: 0, lastT: 0, vel: 0 };
+        grabber.addEventListener('pointerdown', function (e) {
+            g.on = true; g.startY = e.clientY; g.dy = 0; g.lastY = e.clientY; g.lastT = performance.now(); g.vel = 0;
+            page.style.transition = 'none';
+            try { grabber.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        grabber.addEventListener('pointermove', function (e) {
+            if (!g.on) return;
+            var now = performance.now(), dt = now - g.lastT || 16;
+            g.vel = (e.clientY - g.lastY) / dt * 1000; g.lastY = e.clientY; g.lastT = now;
+            g.dy = e.clientY - g.startY;
+            // 向下(关闭方向)过度拖拽加橡皮筋阻力；向上回弹不限制
+            var yy = g.dy > 0 ? _sppRubber(g.dy, window.innerHeight) : g.dy;
+            page.style.transform = 'translateY(' + yy + 'px)';
+        });
+        function _gEnd() {
+            if (!g.on) return; g.on = false;
+            if (_sppShouldClose(g.dy, g.vel)) {
+                _sppSpring('y', g.dy, window.innerHeight, g.vel, function () { _sppFinish(false); });
+            } else {
+                _sppSpring('y', g.dy, 0, g.vel, function () { _sppFinish(true); });
+            }
+        }
+        grabber.addEventListener('pointerup', _gEnd);
+        grabber.addEventListener('pointercancel', _gEnd);
+
+        // ---- body：滚动到顶/底时纵向拖拽收起（保留 touch 以兼容原生滚动，原则2/Flexibility）----
+        const sppBody = document.getElementById('sppBody');
+        let b = { on: false, startY: 0, dy: 0, dir: 0, vel: 0, lastY: 0, lastT: 0 };
+        sppBody.addEventListener('touchstart', function (e) {
+            b.startY = e.touches[0].clientY; b.dy = 0; b.dir = 0; b.vel = 0; b.lastY = e.touches[0].clientY; b.lastT = performance.now();
+        }, { passive: true });
+        sppBody.addEventListener('touchmove', function (e) {
+            var y = e.touches[0].clientY;
+            var dy = y - b.startY;
+            var atTop = sppBody.scrollTop <= 2;
+            var atBottom = sppBody.scrollTop + sppBody.clientHeight >= sppBody.scrollHeight - 2;
+            if (!b.on) {
+                // 顶部下滑 或 底部上滑 → 激活收起手势（下滑为底部抽屉的自然收起方向）
+                if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+                    b.on = true; b.dir = dy > 0 ? 1 : -1; b.startY = y; b.dy = 0;
+                    page.style.transition = 'none';
+                } else { return; } // 内容可滚动：保持正常滚动
+            }
+            b.dy = y - b.startY;
+            // 方向与激活方向相反 → 放弃收起，恢复滚动
+            if ((b.dir === 1 && b.dy < 0) || (b.dir === -1 && b.dy > 0)) {
+                b.on = false; page.style.transition = ''; page.style.transform = ''; return;
+            }
+            var now = performance.now(), dt = now - b.lastT || 16;
+            b.vel = (y - b.lastY) / dt * 1000; b.lastY = y; b.lastT = now;
             e.preventDefault();
-            page.style.transform = 'translateY(' + bDy + 'px)';
+            page.style.transform = 'translateY(' + b.dy + 'px)';
         }, { passive: false });
-        sppBody.addEventListener('touchend', function(){
-            if (!bDragging) return;
-            bDragging = false;
-            page.style.transition = '';
-            page.style.transform = '';
-            if (Math.abs(bDy) > 120) { window.closeStationPlayerPage(); } else { page.classList.add('open'); }
+        sppBody.addEventListener('touchend', function () {
+            if (!b.on) return; b.on = false;
+            if (_sppShouldClose(b.dy, b.vel)) {
+                _sppSpring('y', b.dy, window.innerHeight, b.vel, function () { _sppFinish(false); });
+            } else {
+                _sppSpring('y', b.dy, 0, b.vel, function () { _sppFinish(true); });
+            }
         });
 
-        // 屏幕边缘向内滑动收起（左边缘→右滑 / 右边缘→左滑）
+        // ---- 屏幕边缘向内滑动收起（Pointer Events，仅触摸以避免与鼠标选择冲突）----
         const EDGE = 30; // 边缘检测宽度 px
-        let eStartX = 0, eStartY = 0, eDx = 0, eEdge = null, eDragging = false;
-        page.addEventListener('touchstart', function(e){
-            if (e.touches.length !== 1) return;
-            const x = e.touches[0].clientX;
-            const sw = window.innerWidth;
-            if (x < EDGE) { eEdge = 'left'; }
-            else if (x > sw - EDGE) { eEdge = 'right'; }
-            else { eEdge = null; return; }
-            eStartX = x; eStartY = e.touches[0].clientY; eDx = 0; eDragging = true;
+        let ed = { on: false, startX: 0, startY: 0, dx: 0, edge: null, vel: 0, lastX: 0, lastT: 0 };
+        page.addEventListener('pointerdown', function (e) {
+            if (e.pointerType && e.pointerType !== 'touch') return; // 边缘手势仅触摸
+            var x = e.clientX;
+            if (x < EDGE) ed.edge = 'left';
+            else if (x > window.innerWidth - EDGE) ed.edge = 'right';
+            else { ed.edge = null; return; }
+            ed.on = true; ed.startX = x; ed.startY = e.clientY; ed.dx = 0; ed.vel = 0; ed.lastX = x; ed.lastT = performance.now();
             page.style.transition = 'none';
-        }, { passive: true });
-        page.addEventListener('touchmove', function(e){
-            if (!eDragging || !eEdge) return;
-            const dx = e.touches[0].clientX - eStartX;
-            const dy = e.touches[0].clientY - eStartY;
-            // 如果垂直滑动大于水平，说明用户在滚动页面，不拦截
-            if (Math.abs(dy) > Math.abs(dx) * 1.2) { eDragging = false; return; }
-            // 左边缘必须向右滑，右边缘必须向左滑
-            if ((eEdge === 'left' && dx < 0) || (eEdge === 'right' && dx > 0)) { eDragging = false; return; }
-            eDx = dx;
-            e.preventDefault();
-            const shift = Math.abs(dx);
-            page.style.transform = 'translateX(' + dx + 'px)';
-            page.style.opacity = String(1 - shift / 300);
-        }, { passive: false });
-        page.addEventListener('touchend', function(){
-            if (!eDragging) return;
-            eDragging = false;
-            page.style.transition = '';
-            page.style.transform = '';
-            page.style.opacity = '';
-            if (Math.abs(eDx) > 100) { window.closeStationPlayerPage(); } else { page.classList.add('open'); }
         });
+        page.addEventListener('pointermove', function (e) {
+            if (!ed.on || !ed.edge) return;
+            var dx = e.clientX - ed.startX, dy = e.clientY - ed.startY;
+            if (Math.abs(dy) > Math.abs(dx) * 1.2) { ed.on = false; page.style.transition = ''; page.style.transform = ''; page.style.opacity = ''; return; }
+            if ((ed.edge === 'left' && dx < 0) || (ed.edge === 'right' && dx > 0)) { ed.on = false; page.style.transition = ''; page.style.transform = ''; page.style.opacity = ''; return; }
+            var now = performance.now(), dt = now - ed.lastT || 16;
+            ed.vel = (dx - ed.lastX) / dt * 1000; ed.lastX = e.clientX; ed.lastT = now;
+            e.preventDefault();
+            page.style.transform = 'translateX(' + dx + 'px)';
+            page.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 300));
+        });
+        function _edEnd() {
+            if (!ed.on) return; ed.on = false;
+            var target = (ed.edge === 'left' ? -window.innerWidth : window.innerWidth);
+            if (Math.abs(ed.dx) > 100 || Math.abs(ed.vel) > 500) {
+                _sppSpring('x', ed.dx, target, ed.vel, function () { page.style.opacity = ''; _sppFinish(false); });
+            } else {
+                _sppSpring('x', ed.dx, 0, ed.vel, function () { page.style.opacity = ''; _sppFinish(true); });
+            }
+        }
+        page.addEventListener('pointerup', _edEnd);
+        page.addEventListener('pointercancel', _edEnd);
 
         // 迷你条事件已移至 _showSppMini 中绑定
     }

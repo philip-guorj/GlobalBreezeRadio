@@ -210,8 +210,27 @@
     }
 
     // 根据登录状态控制主页面可见性
+    var _lastAuthState = null;
     function setAuthenticated(isAuth) {
-        document.body.classList.toggle('br-authenticated', !!isAuth);
+        var next = !!isAuth;
+        document.body.classList.toggle('br-authenticated', next);
+
+        // 登录/登出切换时派发 br:auth-changed，让会员状态立即刷新。
+        // 此前全项目只 addEventListener 监听、无任何地方派发该事件，导致登录后
+        // 只能等 entitlement.js 的 5 分钟定时轮询（REFRESH_MS）才更新会员状态。
+        // 监听方注册在 window 上（entitlement.js:316 / iap-apple.js:295），故在 window 派发。
+        if (_lastAuthState !== next) {
+            _lastAuthState = next;
+            try {
+                window.dispatchEvent(new CustomEvent('br:auth-changed', { detail: { authenticated: next } }));
+            } catch (e) {
+                try {
+                    var ev = document.createEvent('Event');
+                    ev.initEvent('br:auth-changed', false, false);
+                    window.dispatchEvent(ev);
+                } catch (e2) { /* ignore */ }
+            }
+        }
     }
 
     window.isLoggedIn = function() { var t = getStoredToken(); return t && t.length > 0; };

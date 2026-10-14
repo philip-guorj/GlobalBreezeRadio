@@ -135,8 +135,9 @@
         _apply: function (data) {
             if (!data) return;
             state.vip = !!data.vip;
-            state.platform = data.platform || state.platform;
-            // 策略：iOS + Web 始终执行完整门控；Android 由服务端控制（默认豁免）
+            // 平台以客户端探测为准，禁止被服务端 platform 字段覆盖：
+            // 否则服务端一旦误报 android，下面 enforced 会变成 !!data.enforced（常为假），
+            // 门控即“过一阵子自动失效”。iOS/Web 始终强制门控，Android 才听服务端。
             state.enforced = (state.platform === 'android') ? !!data.enforced : true;
             state.loggedIn = !!data.logged_in;
             state.freeLimits = data.free_limits || DEFAULTS;
@@ -211,21 +212,28 @@
 
             var wrap = document.createElement('div');
             wrap.id = 'br-vip-modal';
+            wrap.setAttribute('role', 'dialog');
+            wrap.setAttribute('aria-modal', 'true');
+            wrap.setAttribute('aria-label', title || 'VIP');
+            wrap.tabIndex = -1;
             wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;'
-                + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
+                + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);'
+                + 'backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);';
 
             var box = document.createElement('div');
-            box.style.cssText = 'width:86%;max-width:340px;background:#fff;border-radius:16px;'
+            box.style.cssText = 'width:86%;max-width:340px;background:var(--modal-bg, rgba(255,255,255,.82));'
+                + 'border:1px solid var(--modal-border, rgba(0,0,0,.08));border-radius:16px;'
                 + 'padding:22px 20px 16px;text-align:center;font-family:-apple-system,'
-                + 'system-ui,"PingFang SC",sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.25);';
+                + 'system-ui,"PingFang SC",sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.25);'
+                + 'backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);';
 
             var h = document.createElement('div');
             h.textContent = '🔒 ' + title;
-            h.style.cssText = 'font-size:17px;font-weight:600;color:#111;margin-bottom:10px;';
+            h.style.cssText = 'font-size:var(--font-17);font-weight:600;color:#111;margin-bottom:10px;';
 
             var p = document.createElement('div');
             p.textContent = msg;
-            p.style.cssText = 'font-size:14px;line-height:1.6;color:#555;margin-bottom:14px;';
+            p.style.cssText = 'font-size:var(--font-md);line-height:1.6;color:#555;margin-bottom:14px;';
 
             // 邀请码兑换区
             var input = document.createElement('input');
@@ -234,27 +242,47 @@
             input.placeholder = '输入邀请码';
             input.maxLength = 32;
             input.style.cssText = 'width:100%;box-sizing:border-box;padding:11px 12px;'
-                + 'border:1px solid #d9d9e3;border-radius:10px;font-size:15px;margin-bottom:8px;'
+                + 'border:1px solid var(--gray-300);border-radius:10px;font-size:var(--font-15);margin-bottom:8px;'
                 + 'outline:none;text-align:center;letter-spacing:1px;';
 
             var status = document.createElement('div');
-            status.style.cssText = 'font-size:12px;color:#e4393c;min-height:16px;margin-bottom:8px;';
+            status.style.cssText = 'font-size:var(--font-xs);color:#e4393c;min-height:16px;margin-bottom:8px;';
 
+            var _prevFocus = document.activeElement;
+            function _focusable() {
+                return Array.prototype.slice.call(
+                    box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+                ).filter(function (el) { return !el.disabled; });
+            }
             function closeModal() {
                 api._pendingRetry = null;
+                document.removeEventListener('keydown', _onKey);
                 if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+                if (_prevFocus && typeof _prevFocus.focus === 'function') { try { _prevFocus.focus(); } catch (e) {} }
             }
+            // 键盘可达性：Esc 关闭 + Tab/Shift+Tab 在弹窗内循环（焦点陷阱，原则12/无障碍）
+            function _onKey(ev) {
+                if (ev.key === 'Escape') { ev.preventDefault(); closeModal(); return; }
+                if (ev.key === 'Tab') {
+                    var f = _focusable();
+                    var list = f.length ? f : [wrap];
+                    var first = list[0], last = list[list.length - 1];
+                    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+                    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+                }
+            }
+            document.addEventListener('keydown', _onKey);
 
             var btn = document.createElement('button');
             btn.textContent = okText;
             btn.style.cssText = 'width:100%;padding:12px 0;border:0;border-radius:10px;'
-                + 'background:#007aff;color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
+                + 'background:var(--ios-blue);color:#fff;font-size:var(--font-15);font-weight:600;cursor:pointer;';
             btn.onclick = function () { closeModal(); };
 
             var redeem = document.createElement('button');
             redeem.textContent = '用邀请码兑换 VIP';
-            redeem.style.cssText = 'width:100%;padding:11px 0;margin-top:10px;border:1px solid #007aff;'
-                + 'border-radius:10px;background:#fff;color:#007aff;font-size:15px;font-weight:600;cursor:pointer;';
+            redeem.style.cssText = 'width:100%;padding:11px 0;margin-top:10px;border:1px solid var(--ios-blue);'
+                + 'border-radius:10px;background:#fff;color:var(--ios-blue);font-size:var(--font-15);font-weight:600;cursor:pointer;';
             redeem.onclick = function () {
                 var code = (input.value || '').trim();
                 if (!code) { status.textContent = '请输入邀请码'; return; }
@@ -274,9 +302,12 @@
                 });
             };
 
-            var later = document.createElement('div');
+            var later = document.createElement('button');
+            later.type = 'button';
             later.textContent = '以后再说';
-            later.style.cssText = 'margin-top:12px;font-size:13px;color:#999;cursor:pointer;';
+            later.style.cssText = 'margin-top:12px;display:block;width:100%;box-sizing:border-box;border:0;background:transparent;'
+                + 'appearance:none;-webkit-appearance:none;font-family:inherit;font-weight:400;font-size:var(--font-sm);'
+                + 'color:#999;cursor:pointer;text-align:center;line-height:1.4;';
             later.onclick = function () { closeModal(); };
 
             box.appendChild(h); box.appendChild(p);
@@ -285,7 +316,7 @@
             wrap.appendChild(box);
             wrap.addEventListener('click', function (e) { if (e.target === wrap) closeModal(); });
             document.body.appendChild(wrap);
-            setTimeout(function () { try { input.focus(); } catch (e) {} }, 50);
+            setTimeout(function () { var f = _focusable(); if (f.length) { try { f[0].focus(); } catch (e) {} } else { try { wrap.focus(); } catch (e) {} } }, 50);
         }
     };
 

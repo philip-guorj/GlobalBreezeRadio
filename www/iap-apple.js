@@ -48,6 +48,12 @@
         console.log('[iap] ' + msg);
     }
 
+    // i18n 辅助：走 window.t()，缺失 key 时回退原文（保证未配置多语言也不空白）
+    function _t2(k, d) {
+        try { if (typeof global.t === 'function') { var s = global.t(k); if (s) return s; } } catch (e) {}
+        return d;
+    }
+
     function isAvailable() { return !!store; }
 
     // ============ 服务端校验 ============
@@ -89,7 +95,7 @@
                 if (!res.ok) {
                     callback({ ok: false, code: 6778001, message: '服务器校验失败' });
                     purchasing = false;
-                    toast('支付已受理，正在核实，请稍后重试');
+                    toast(_t2('iapVerifying', '支付已受理，正在核实，请稍后重试'));
                     return;
                 }
                 var pid = tx.id || res.productId || (PRODUCT_IDS[0] || '');
@@ -112,7 +118,7 @@
 
                 purchasing = false;
                 if (global.Entitlement) global.Entitlement.refresh();
-                toast('开通成功，感谢支持！');
+                toast(_t2('iapSuccess', '开通成功，感谢支持！'));
             });
         };
     }
@@ -159,7 +165,7 @@
 
     // ============ 购买 / 恢复 ============
     function buy(productId) {
-        if (!store) { toast('当前环境不支持内购'); return; }
+        if (!store) { toast(_t2('iapNoIAP', '当前环境不支持内购')); return; }
         if (purchasing) return;
         purchasing = true;
         try {
@@ -168,12 +174,12 @@
             if (ret && typeof ret.catch === 'function') {
                 ret.catch(function (e) {
                     purchasing = false;
-                    toast('无法发起购买：' + ((e && e.message) || '未知错误'));
+                    toast(_t2('iapBuyFailed', '无法发起购买：') + ((e && e.message) || '未知错误'));
                 });
             }
             if (!ret) {
                 purchasing = false;
-                toast('商品尚未就绪，请稍后重试');
+                toast(_t2('iapNotReady', '商品尚未就绪，请稍后重试'));
             }
         } catch (e) {
             purchasing = false;
@@ -183,7 +189,7 @@
 
     function restore() {
         if (!store || typeof store.restorePurchases !== 'function') {
-            toast('当前环境不支持恢复购买');
+            toast(_t2('iapNoRestore', '当前环境不支持恢复购买'));
             return;
         }
         try { store.restorePurchases(); } catch (e) { /* ignore */ }
@@ -211,21 +217,51 @@
 
         var wrap = document.createElement('div');
         wrap.id = 'br-iap-modal';
+        wrap.setAttribute('role', 'dialog');
+        wrap.setAttribute('aria-modal', 'true');
+        wrap.setAttribute('aria-label', '开通 VIP 会员');
+        wrap.tabIndex = -1;
         wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;'
-            + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
+            + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);'
+            + 'backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);';
+        var _prevFocus = document.activeElement;
+        function _iapFocusable() {
+            return Array.prototype.slice.call(
+                box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+            ).filter(function (el) { return !el.disabled; });
+        }
+        function _iapClose() {
+            document.removeEventListener('keydown', _iapKey);
+            wrap.remove();
+            if (_prevFocus && typeof _prevFocus.focus === 'function') { try { _prevFocus.focus(); } catch (e) {} }
+        }
+        // 键盘可达性：Esc 关闭 + Tab/Shift+Tab 在弹窗内循环（焦点陷阱，原则12/无障碍）
+        function _iapKey(ev) {
+            if (ev.key === 'Escape') { ev.preventDefault(); _iapClose(); return; }
+            if (ev.key === 'Tab') {
+                var f = _iapFocusable();
+                var list = f.length ? f : [wrap];
+                var first = list[0], last = list[list.length - 1];
+                if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+                else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+            }
+        }
+        document.addEventListener('keydown', _iapKey);
 
         var box = document.createElement('div');
-        box.style.cssText = 'width:88%;max-width:360px;background:#fff;border-radius:16px;'
+        box.style.cssText = 'width:88%;max-width:360px;background:var(--modal-bg, rgba(255,255,255,.82));'
+            + 'border:1px solid var(--modal-border, rgba(0,0,0,.08));border-radius:16px;'
             + 'padding:22px 20px 14px;font-family:-apple-system,system-ui,"PingFang SC",sans-serif;'
-            + 'box-shadow:0 12px 40px rgba(0,0,0,.25);';
+            + 'box-shadow:0 12px 40px rgba(0,0,0,.25);'
+            + 'backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);';
 
         var h = document.createElement('div');
-        h.textContent = '开通 VIP 会员';
-        h.style.cssText = 'font-size:18px;font-weight:600;text-align:center;color:#111;margin-bottom:6px;';
+        h.textContent = _t2('vipTitle', '开通 VIP 会员');
+        h.style.cssText = 'font-size:var(--font-18);font-weight:600;text-align:center;color:#111;margin-bottom:6px;';
 
         var sub = document.createElement('div');
-        sub.textContent = '解锁全部电台与搜索、收藏云同步、AI 智能搜索与推荐、高音质';
-        sub.style.cssText = 'font-size:13px;line-height:1.6;color:#666;text-align:center;margin-bottom:16px;';
+        sub.textContent = _t2('vipSub', '解锁全部电台与搜索、收藏云同步、AI 智能搜索与推荐、高音质');
+        sub.style.cssText = 'font-size:var(--font-sm);line-height:1.6;color:#666;text-align:center;margin-bottom:16px;';
 
         box.appendChild(h);
         box.appendChild(sub);
@@ -233,13 +269,13 @@
         var rows = productRows();
         if (!isAvailable()) {
             var tip = document.createElement('div');
-            tip.textContent = '当前环境不支持应用内购买，请在 App 内操作。';
-            tip.style.cssText = 'font-size:14px;color:#999;text-align:center;padding:16px 0;';
+            tip.textContent = _t2('iapNoIAPTip', '当前环境不支持应用内购买，请在 App 内操作。');
+            tip.style.cssText = 'font-size:var(--font-md);color:#999;text-align:center;padding:16px 0;';
             box.appendChild(tip);
         } else if (!rows.length) {
             var loading = document.createElement('div');
-            loading.textContent = '正在从 App Store 获取商品信息…';
-            loading.style.cssText = 'font-size:14px;color:#999;text-align:center;padding:16px 0;';
+            loading.textContent = _t2('iapLoading', '正在从 App Store 获取商品信息…');
+            loading.style.cssText = 'font-size:var(--font-md);color:#999;text-align:center;padding:16px 0;';
             box.appendChild(loading);
         } else {
             rows.forEach(function (r) {
@@ -247,29 +283,41 @@
                 btn.type = 'button';
                 btn.textContent = r.title + '  ' + (r.price || '');
                 btn.style.cssText = 'display:block;width:100%;margin-bottom:10px;padding:13px 0;'
-                    + 'border:0;border-radius:10px;background:#007aff;color:#fff;'
-                    + 'font-size:15px;font-weight:600;cursor:pointer;';
+                    + 'border:0;border-radius:10px;background:var(--ios-blue);color:#fff;'
+                    + 'font-size:var(--font-15);font-weight:600;cursor:pointer;';
                 btn.onclick = function () { buy(r.id); };
                 box.appendChild(btn);
             });
         }
 
-        var restoreBtn = document.createElement('div');
-        restoreBtn.textContent = '恢复已购';
-        restoreBtn.style.cssText = 'text-align:center;font-size:13px;color:#007aff;'
-            + 'cursor:pointer;padding:6px 0;';
-        restoreBtn.onclick = function () { restore(); };
-        box.appendChild(restoreBtn);
+        // 「恢复已购」「以后再说」水平左右排列，并加大点击区域
+        var footRow = document.createElement('div');
+        footRow.style.cssText = 'display:flex;align-items:center;margin-top:10px;';
 
-        var later = document.createElement('div');
-        later.textContent = '以后再说';
-        later.style.cssText = 'text-align:center;margin-top:6px;font-size:13px;color:#999;cursor:pointer;';
-        later.onclick = function () { wrap.remove(); };
-        box.appendChild(later);
+        var restoreBtn = document.createElement('button');
+        restoreBtn.type = 'button';
+        restoreBtn.textContent = _t2('restorePurchase', '恢复已购');
+        restoreBtn.style.cssText = 'flex:1 1 0;width:50%;box-sizing:border-box;border:0;background:transparent;'
+            + 'appearance:none;-webkit-appearance:none;font-family:inherit;font-weight:400;text-align:center;'
+            + 'font-size:var(--font-sm);color:var(--ios-blue);cursor:pointer;padding:11px 0;margin-right:10px;line-height:1.4;';
+        restoreBtn.onclick = function () { restore(); };
+        footRow.appendChild(restoreBtn);
+
+        var later = document.createElement('button');
+        later.type = 'button';
+        later.textContent = _t2('maybeLater', '以后再说');
+        later.style.cssText = 'flex:1 1 0;width:50%;box-sizing:border-box;border:0;background:transparent;'
+            + 'appearance:none;-webkit-appearance:none;font-family:inherit;font-weight:400;text-align:center;'
+            + 'font-size:var(--font-sm);color:#999;cursor:pointer;padding:11px 0;line-height:1.4;';
+        later.onclick = function () { _iapClose(); };
+        footRow.appendChild(later);
+
+        box.appendChild(footRow);
 
         wrap.appendChild(box);
-        wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.remove(); });
+        wrap.addEventListener('click', function (e) { if (e.target === wrap) _iapClose(); });
         document.body.appendChild(wrap);
+        setTimeout(function () { var f = _iapFocusable(); if (f.length) { try { f[0].focus(); } catch (e) {} } else { try { wrap.focus(); } catch (e) {} } }, 50);
     }
 
     var api = {
