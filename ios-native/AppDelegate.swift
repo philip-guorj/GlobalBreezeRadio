@@ -49,7 +49,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
             do {
                 try session.setCategory(.playback,
                                         mode: .default,
-                                        options: [.mixWithOthers, .allowBluetoothHFP])
+                                        options: [.mixWithOthers])
                 try session.setActive(true)
             } catch {
                 print("[Audio] AVAudioSession 配置失败: \(error)")

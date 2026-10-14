@@ -446,7 +446,11 @@
 
         // 6. 下载/更新 App：按平台分流
         //    Android → APK 可直接下载；iOS 无 APK 通道（Apple 签名机制），跳 App Store
-        if (brNativePlatform() === 'ios') {
+        //    iOS 原生 APP（Capacitor 容器）整体隐藏：App Store 不允许应用内自更新/下载入口，
+        //    且原生 App 本身即最新渠道，无需该入口。Web 端（含 iOS Safari）仍保留 App Store 链接。
+        if (brNativePlatform() === 'ios' && !!(window.Capacitor && window.RadioPlayer)) {
+            // iOS 原生 APP：隐藏「下载/更新 App」
+        } else if (brNativePlatform() === 'ios') {
             list.appendChild(buildIosStoreItem(_t));
         } else {
             list.appendChild(buildDownloadApkItem(_t));

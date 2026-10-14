@@ -15,26 +15,39 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
 
     // MARK: - UIScene 生命周期（iOS 13+ / 新 SDK 强制要求，否则启动失败导致黑屏）
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        // 不依赖 Info.plist 的 UISceneManifest（cap sync 会清空它），
+        // 直接在代码里指定委托类与 Storyboard，规避 “Info.plist contained no UIScene configuration dictionary” 警告。
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = AppDelegate.self
+        config.storyboard = UIStoryboard(name: "Main", bundle: nil)
+        return config
     }
 
     func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {}
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        // 系统会根据 Info.plist 的 UISceneStoryboardFile (Main) 自动创建 window 与初始 ViewController (CAPBridgeViewController)
-        guard let _ = scene as? UIWindowScene else { return }
+        // 显式创建 window 与根视图控制器（CAPBridgeViewController），
+        // 避免依赖 UIKit 的隐式 Storyboard 行为导致 window 为 nil -> 黑屏。
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        let storyboard = UIStoryboard(name: "Main", bundle: nil)
+        window.rootViewController = storyboard.instantiateInitialViewController()
+        window.makeKeyAndVisible()
+        self.window = window
     }
 
     // MARK: - 后台音频会话
     private func configureAudioSession() {
         // setCategory / setActive 不可在主线程同步调用，否则触发 AVAudioSession Hang Risk 警告（UI 卡顿）。
         // 统一放到后台队列执行，兼容 iOS 13+ 且不依赖 iOS 15 的异步 activate API。
+        // 注意：.playback 分类仅支持 .mixWithOthers / .duckOthers 等选项；
+        // .allowBluetoothHFP 仅对 playAndRecord/record 有效，与 .playback 组合会抛 OSStatus -50。
         DispatchQueue.global(qos: .userInitiated).async {
             let session = AVAudioSession.sharedInstance()
             do {
                 try session.setCategory(.playback,
                                         mode: .default,
-                                        options: [.mixWithOthers, .allowBluetoothHFP])
+                                        options: [.mixWithOthers])
                 try session.setActive(true)
             } catch {
                 print("[Audio] AVAudioSession 配置失败: \(error)")
