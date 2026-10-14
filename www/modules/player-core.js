@@ -967,12 +967,14 @@
                         // 命中缓存：直接下发（同步执行，不存在代际错位；native 侧仍会校验归属）
                         _pushIcon(iconUrl, window._stationIconCache[iconUrl]);
                     } else {
+                        // 【修复】ExoPlayer 场景同样走 canvas 通道：原生 setStationIcon 仅拿到本地
+                        // 固化图标地址，未缓存 / .ico / .svg 台会直连失败并回退默认图标；而 canvas
+                        // 经服务端 /proxy/audio（带 ACAO:* 且已支持 SVG→PNG 栅格化）可稳定产出 PNG
+                        // base64，再经 setStationIconBitmapFor 覆盖通知栏大图。ExoPlayer 与 WebView
+                        // canvas 渲染互不影响（前者走原生音频，后者在 WebView 内独立执行），故不再跳过。
                         if (audioUrl.startsWith('exoplayer://')) {
-                            // 原生 exoplayer 环境无需（也无法）走 canvas 生成图标，
-                            // 仅跳过图标生成，绝不能 return——否则会跳过下方
-                            // _startExoPlaybackCheck，导致迷你条/浮动页不联动。
-                            console.error('[playStation] 原生 exoplayer 环境跳过 canvas 图标生成，继续原生播放与 UI 联动链路');
-                        } else {
+                            console.error('[playStation] ExoPlayer 场景仍走 canvas 图标通道（通知栏图标更稳定）');
+                        }
                         (function(cands, primaryUrl, gen) {
                             if (!cands.length) return;
                             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理。
@@ -1016,7 +1018,6 @@
                             };
                             _tryNext();
                         })(iconCandidates, iconUrl, curGen);
-                        }
                     }
                 }
                 startListenSession(station);  // 新收听会话

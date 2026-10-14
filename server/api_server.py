@@ -4304,9 +4304,13 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     # 【修复 code782】通知栏/迷你条图标也走本代理（客户端 Accept 为 image/*）。
     # 部分 favicon 源站按 Referer/Sec-Fetch 头做防盗链，只带 UA 会被 403
     # （实测 cdn.onlineradiobox.com）；仅对图片请求补头，不影响音频流兼容性。
+    # 【修复 Highway Country Radio】部分源站会按 User-Agent 拦截完整 Chrome UA
+    # （highwaycountryradio.com 对 "Mozilla/5.0 (Windows NT ... Chrome/120...)" 返回 403，
+    # 但对极简 "Mozilla/5.0" 返回 200），故图片请求改用极简 UA，避免被误判为异常客户端。
     _client_accept = (request.headers.get("accept") or "") if request else ""
     if "image/" in _client_accept.lower():
         upstream_headers["Accept"] = _client_accept
+        upstream_headers["User-Agent"] = "Mozilla/5.0"
         upstream_headers["Referer"] = f"{parsed.scheme}://{parsed.netloc}/"
         upstream_headers["Sec-Fetch-Dest"] = "image"
         upstream_headers["Sec-Fetch-Mode"] = "no-cors"
