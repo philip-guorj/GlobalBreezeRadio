@@ -4238,6 +4238,33 @@ def _rewrite_m3u8(text: str, base_url: str) -> str:
 # 使其正确走 HlsMediaSource；分片仍由本端点重写为 /proxy/audio?url=... 回指自身。
 # 注意：nginx 的 location /proxy/ 是前缀匹配，本别名无需改动 nginx 配置。
 # ============================================================
+def _looks_like_svg(url: str, ct: str) -> bool:
+    """粗略判定上游响应是否为 SVG 图标（用于栅格化兜底）。"""
+    if ct and "svg" in (ct or "").lower():
+        return True
+    if url:
+        _path = url.split("?")[0].lower()
+        if _path.endswith(".svg") or ".svg." in _path:
+            return True
+    return False
+
+
+def _rasterize_svg_to_png(raw: bytes, size: int = 128):
+    """把 SVG 字节栅格化为 size×size 的 PNG；无 cairosvg 或渲染失败返回 None。
+
+    懒加载 cairosvg：仅疑似 SVG 的请求才会触发本函数，库缺失时优雅降级为 None，
+    不影响音频等其它路径（调用方会原样透传）。
+    """
+    try:
+        import cairosvg  # noqa: 仅在 SVG 请求时导入，缺失不污染其它路径
+    except Exception:
+        return None
+    try:
+        return cairosvg.svg2png(bytestring=raw, output_width=size, output_height=size)
+    except Exception:
+        return None
+
+
 @app.get("/proxy/audio")
 @app.get("/proxy/audio.m3u8")
 async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):
@@ -4318,7 +4345,27 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     upstream_ct = resp.headers.get("content-type", "audio/mpeg")
     response_headers["Content-Type"] = upstream_ct
 
-    # 4. HLS 播放列表特殊处理：必须读全文、重写分片 URI，不能字节透传。
+    # 4. SVG favicon 栅格化兜底（第三条修复）。
+    #    原生 BitmapFactory 与前端 canvas 均无法解码无内禀尺寸的 SVG，
+    #    导致通知栏/迷你条图标留白。探测到 SVG 即栅格化为 PNG 再下发，
+    #    使「原生直连兜底」与「JS canvas」两条图标通道都能拿到可解码的 PNG。
+    #    仅对疑似 SVG 的请求整包读取并栅格化；音频流（audio/* 且 URL 非 .svg）
+    #    不受影响，仍走下方流式透传。
+    if _looks_like_svg(used_url or decoded_url, upstream_ct):
+        try:
+            _svg_raw = await resp.aread()
+            _png = _rasterize_svg_to_png(_svg_raw)
+            if _png:
+                _hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
+                logger.info(
+                    f"[ProxyAudio] SVG 栅格化为 PNG: {decoded_url[:70]} "
+                    f"({len(_svg_raw)}B -> {len(_png)}B)"
+                )
+                return Response(content=_png, status_code=200, headers=_hdr, media_type="image/png")
+        except Exception as _e:
+            logger.warning(f"[ProxyAudio] SVG 栅格化失败，原样透传: {decoded_url[:70]} -> {_e}")
+
+    # 5. HLS 播放列表特殊处理：必须读全文、重写分片 URI，不能字节透传。
     #    分片常为相对路径，透传会让客户端把分片解析到代理域名下 → 404。
     if _is_hls_playlist(used_url or decoded_url, upstream_ct):
         try:

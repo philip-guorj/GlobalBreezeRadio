@@ -923,8 +923,16 @@
                 }
                 // 传递电台图标（URL 快速通 + base64 精确通，base64 带生成锁防竞态）
                 // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
-                // 避免远程 favicon 在手机端不可达时通知栏落到默认图标
+                // 避免远程 favicon 在手机端不可达时通知栏落到默认图标。
+                // 【修复：本地固化图标 404 回退】faviconLocalUrl 仅按 hash 猜测本地 PNG 地址、
+                // 不校验文件是否真实存在；未预下载成功的电台（含 .ico 未被 worker 转 PNG 的）
+                // 会拿到 404 地址。下方 canvas 通道按 [本地固化图标, 原始 station.favicon]
+                // 顺序回退，任一成功即生成 PNG 下发，通知栏/锁屏便能显示真实图标。
                 var iconUrl = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '') || station.favicon || station.icon || '';
+                var originalFavicon = station.favicon || station.icon || '';
+                var iconCandidates = [];
+                if (iconUrl) iconCandidates.push(iconUrl);
+                if (originalFavicon && iconCandidates.indexOf(originalFavicon) === -1) iconCandidates.push(originalFavicon);
                 if (window.RadioPlayer.setStationIcon) {
                     try { window.RadioPlayer.setStationIcon(iconUrl); } catch(e) {}
                 }
@@ -965,38 +973,49 @@
                             // _startExoPlaybackCheck，导致迷你条/浮动页不联动。
                             console.error('[playStation] 原生 exoplayer 环境跳过 canvas 图标生成，继续原生播放与 UI 联动链路');
                         } else {
-                        (function(url, gen) {
-                            // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理
+                        (function(cands, primaryUrl, gen) {
+                            if (!cands.length) return;
+                            // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理。
+                            // 代理已支持 SVG→PNG 栅格化并带 ACAO:*，故本地固化图标 404 时回退到
+                            // 原始 station.favicon（可能为 .ico / 远程 PNG）也能正常渲染。
                             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
                                 || 'https://breezeradio.com.cn/proxy/audio?url=';
-                            // 【历史】code782 曾用 Render 美国出口对海外 favicon 主机（wordpress/
-                            // wikimedia/onlineradiobox/countryradio.cz）做二次重试；该出口已于
-                            // 2026-09 被官方挂起，URL 全栈摘除，失败时由 native 直连/代理兜底。
-                            var settled = false;
-                            var __img = new Image();
-                            __img.crossOrigin = 'Anonymous';
-                            __img.onload = function() {
-                                settled = true;
-                                var dataUrl = null;
-                                try {
-                                    var __c = document.createElement('canvas');
-                                    __c.width = 128; __c.height = 128;
-                                    var __ctx = __c.getContext('2d');
-                                    __ctx.drawImage(__img, 0, 0, 128, 128);
-                                    dataUrl = __c.toDataURL('image/png');
-                                    __c = null;
-                                } catch(e) { /* 个别站(如 svg favicon)仍失败时由 native 直连/代理兜底 */ }
-                                // 缓存写入与代际无关：dataURL 只取决于 url，即使已切台也可复用
-                                if (dataUrl && url) window._stationIconCache[url] = dataUrl;
-                                // 已切台则不再下发（native 侧也有归属校验，双保险）
-                                if (dataUrl && gen === window._iconGen) _pushIcon(url, dataUrl);
+                            var settled = false;   // 已有成功结果则忽略迟到回调
+                            var _idx = 0;
+                            var _tryNext = function() {
+                                if (settled || _idx >= cands.length) return;
+                                var url = cands[_idx++];
+                                var __img = new Image();
+                                __img.crossOrigin = 'Anonymous';
+                                __img.onload = function() {
+                                    if (settled) return;
+                                    var dataUrl = null;
+                                    try {
+                                        var __c = document.createElement('canvas');
+                                        __c.width = 128; __c.height = 128;
+                                        var __ctx = __c.getContext('2d');
+                                        __ctx.drawImage(__img, 0, 0, 128, 128);
+                                        dataUrl = __c.toDataURL('image/png');
+                                        __c = null;
+                                    } catch(e) { /* 解码失败（如个别 svg）交由下一个候选 */ }
+                                    if (dataUrl) {
+                                        settled = true;
+                                        // 无论最终来自本地固化图标还是原始 favicon，都按 primaryUrl 记账，
+                                        // 保证下次同台直接复用，且与 native 侧归属校验（currentIconRequestUrl=iconUrl）一致。
+                                        window._stationIconCache[primaryUrl] = dataUrl;
+                                        if (gen === window._iconGen) _pushIcon(primaryUrl, dataUrl);
+                                    } else if (_idx < cands.length) {
+                                        _tryNext();   // 加载成功但解码失败 → 试下一个候选
+                                    }
+                                };
+                                __img.onerror = function() {
+                                    if (settled) return;
+                                    if (_idx < cands.length) _tryNext();   // 当前候选 404/不可达 → 回退下一个
+                                };
+                                __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
                             };
-                            __img.onerror = function() {
-                                if (settled) return;
-                                /* 代理出口失败时由 native 直连 + 代理重试兜底 */
-                            };
-                            __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
-                        })(iconUrl, curGen);
+                            _tryNext();
+                        })(iconCandidates, iconUrl, curGen);
                         }
                     }
                 }
