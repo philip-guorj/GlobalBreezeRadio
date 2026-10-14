@@ -317,7 +317,7 @@
                         var retry = api._pendingRetry;   // 先捕获，再关闭
                         api._pendingRetry = null;
                         closeModal();
-                        if (typeof global.showToast === 'function') global.showToast('已开通 VIP 🎉');
+                        if (typeof global.showToast === 'function') global.showToast(global.brT ? global.brT('toastVipActivated', '已开通 VIP 🎉') : '已开通 VIP 🎉');
                         if (typeof retry === 'function') retry();
                     } else {
                         status.textContent = res.message || '兑换失败';
@@ -386,7 +386,7 @@
         if (status) status.textContent = '';
         api.redeemInviteCode(code).then(function (res) {
             if (res && res.ok) {
-                if (typeof global.showToast === 'function') global.showToast('已开通 VIP 🎉');
+                if (typeof global.showToast === 'function') global.showToast(global.brT ? global.brT('toastVipActivated', '已开通 VIP 🎉') : '已开通 VIP 🎉');
                 input.value = '';
                 api.refresh();   // 刷新会员状态
                 if (typeof global.refreshMinePage === 'function') global.refreshMinePage();

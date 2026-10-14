@@ -749,7 +749,7 @@
         } catch (error) {
             console.error('[sortByPreference] 加载失败:', error.message);
             if (!isLoadMore) {
-                if (window.showToast) window.showToast('推荐排序加载失败: ' + error.message, 'error', 4000);
+                if (window.showToast) window.showToast((window.brT ? window.brT('recommendSortFailed', '推荐排序加载失败: ') : '推荐排序加载失败: ') + error.message, 'error', 4000);
             }
         }
     }

@@ -232,7 +232,7 @@
             }, 2000);
         }).catch(function() {
             // 终极降级：弹出提示框让用户手动复制
-            prompt('请手动复制:', cleanText);
+            prompt((window.brT ? window.brT('copyManually', '请手动复制:') : '请手动复制:'), cleanText);
         });
     };
 

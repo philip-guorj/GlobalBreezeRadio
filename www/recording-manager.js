@@ -14,6 +14,14 @@ let _selectedIds = new Set();
 let _filterDate = '';
 let _filterStation = '';
 
+// i18n 助手：取翻译，缺键时回退中文原文
+function _rmT(k, fb) {
+    try {
+        if (typeof window.t === 'function') { var s = window.t(k); if (s && s !== k) return s; }
+    } catch (e) { /* ignore */ }
+    return fb;
+}
+
 // ============ 页面入口（带防抖）============
 function refreshRecordings() {
     if (_refreshTimer) clearTimeout(_refreshTimer);
@@ -54,10 +62,10 @@ async function _doRefreshRecordings() {
 
     // 更新标题计数
     const total = downloading.length + completed.length;
-    if (title) title.textContent = `下载管理 · ${total}`;
+    if (title) title.textContent = _rmT('recordingMgrTitle', '下载管理 · {0}').replace('{0}', total);
     const cntEl = document.getElementById('recordingCount');
     if (cntEl) {
-        cntEl.innerHTML = `${total} 个文件`;
+        cntEl.innerHTML = _rmT('recordingFileCount', '{0} 个文件').replace('{0}', total);
     }
 
     // 渲染统一工具栏
@@ -507,9 +515,9 @@ async function _exportDownload(cacheId, stationId) {
         // 注入 ID3 标签（电台名称写入 MP3 元数据）
         try { blob = _injectId3Tags(blob, sName); } catch (e) { /* 标签注入失败不影响下载 */ }
         await _downloadBlob(blob, fileName);
-        showToast('已开始下载: ' + fileName);
+        showToast(_rmT('downloadStarted', '已开始下载: ') + fileName);
     } catch (e) {
-        showToast('导出失败: ' + e.message);
+        showToast(_rmT('exportFailed', '导出失败: ') + e.message);
     }
 }
 
@@ -875,10 +883,10 @@ async function _batchExportSelected() {
         const zipBlob = new Blob([zipBuf], { type: 'application/zip' });
         const zipName = `radio_downloads_${new Date().toISOString().slice(0, 10)}.zip`;
         await _downloadBlob(zipBlob, zipName);
-        showToast(`✅ 已导出 ${zipFiles.length} 个文件为 ZIP`);
+        showToast(_rmT('exportZipDone', '✅ 已导出 {0} 个文件为 ZIP').replace('{0}', zipFiles.length));
     } catch (e) {
         console.error('[recording-manager] batch export failed:', e);
-        showToast('导出失败: ' + e.message);
+        showToast(_rmT('exportFailed', '导出失败: ') + e.message);
     }
 }
 
@@ -1042,8 +1050,8 @@ function _playerToggleMode() {
     }
     _updateToolbarLoopBtn();
     if (typeof showToast === 'function') {
-        var names = ['不循环', '单曲循环', '全部循环'];
-        showToast('循环: ' + names[_playerLoopMode]);
+        var names = [_rmT('loopOff', '不循环'), _rmT('loopOne', '单曲循环'), _rmT('loopAll', '全部循环')];
+        showToast(_rmT('loopMode', '循环: ') + names[_playerLoopMode]);
     }
 }
 
@@ -1223,7 +1231,7 @@ function _playerPlayIndex() {
         _updateInlinePlayBtn();
     }).catch(function(e) {
         console.warn('[rec-mgr] play failed:', e);
-        showToast('播放失败: ' + entry.name);
+        showToast(_rmT('playFailed', '播放失败: ') + entry.name);
     });
 
     refreshRecordings();
@@ -1315,7 +1323,7 @@ async function _batchPlaySelected() {
 
     _playerPlayIndex();
     refreshRecordings();
-    showToast('▶ 批量播放: 1/' + entries.length);
+    showToast(_rmT('batchPlay', '▶ 批量播放: 1/') + entries.length);
 }
 
 function _createZipBlob(files) {

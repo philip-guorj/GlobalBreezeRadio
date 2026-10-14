@@ -788,6 +788,58 @@ const translations = {
         mineTheme: '🎨 配色方案',
         mineLanguage: '🌐 界面语言',
         mineLanguageDesc: '仅切换菜单与提示文字，不影响电台筛选',
+        mineAutoPlay: '▶️ 自动播放',
+        mineThemeModeLabel: '亮暗模式',
+        mineThemeColorLabel: '主题颜色',
+        themeDefault: '品牌红',
+        themeTianbi: '天水碧',
+        themeZhusha: '朱砂',
+        themeZhuqing: '竹青',
+        themeQiuxiang: '秋香',
+        themeXuance: '玄色',
+        themeTrust: '信任蓝',
+        themeElectric: '电光蓝',
+        themeRoyal: '皇家蓝',
+        // —— 账号卡 / 同步模式 / 下载管理 / 下拉刷新 ——
+        mineInviteTitle: '🎟 输入邀请码，领取免费 VIP 会员',
+        mineInvitePlaceholder: '输入邀请码',
+        mineInviteRedeem: '兑换',
+        mineAccountGuest: '未登录',
+        mineAccountLoginBtn: '登录 / 注册',
+        mineAccountMemberLabel: '会员:',
+        mineAccountFree: '普通用户',
+        mineAccountVip: 'VIP 会员',
+        mineAccountVipDays: 'VIP 会员 · 剩 {0} 天',
+        mineAccountVipExpired: 'VIP 会员 · 已过期',
+        mineAccountFirstLogin: '📅 首次登录: ',
+        mineAccountLastLogin: '📅 上次登录: ',
+        mineVipRenewSoon: '⚠️ 会员还剩 {0} 天到期，点此续费',
+        mineVipRenewExpired: '⚠️ 会员已过期，点此续费以继续使用 VIP 权益',
+        syncModeTitle: '同步模式',
+        syncModeUpload: '上传',
+        syncModeDownload: '下载',
+        syncModeBoth: '双向',
+        syncModeUploadDesc: '本地上传至云端',
+        syncModeDownloadDesc: '云端下载至本地',
+        syncModeBothDesc: '双向合并同步',
+        recordingFileCount: '{0} 个文件',
+        recordingMgrTitle: '下载管理 · {0}',
+        ptrPull: '下拉刷新',
+        ptrRelease: '释放刷新',
+        ptrRefreshing: '刷新中...',
+        // —— 运行时提示（toast / alert / prompt） ——
+        toastVipActivated: '已开通 VIP 🎉',
+        exportFailed: '导出失败: ',
+        downloadStarted: '已开始下载: ',
+        exportZipDone: '✅ 已导出 {0} 个文件为 ZIP',
+        loopMode: '循环: ',
+        loopOff: '不循环',
+        loopOne: '单曲循环',
+        loopAll: '全部循环',
+        playFailed: '播放失败: ',
+        batchPlay: '▶ 批量播放: 1/',
+        recommendSortFailed: '推荐排序加载失败: ',
+        copyManually: '请手动复制:',
         mineUpdate: '🔄 版本更新',
         mineDownload: '📲 下载安卓App',
         mineAbout: 'ℹ️ 关于',
@@ -1722,6 +1774,55 @@ const translations = {
         mineTheme: '🎨 Theme',
         mineLanguage: '🌐 Interface Language',
         mineLanguageDesc: 'Menus and labels only; station filtering is not affected',
+        mineAutoPlay: '▶️ Autoplay',
+        mineThemeModeLabel: 'Light / Dark',
+        mineThemeColorLabel: 'Theme colour',
+        themeDefault: 'Brand Red',
+        themeTianbi: 'Tianshui',
+        themeZhusha: 'Cinnabar',
+        themeZhuqing: 'Bamboo Green',
+        themeQiuxiang: 'Autumn Yellow',
+        themeXuance: 'Xuan Black',
+        // —— account card / sync mode / downloads / pull-to-refresh ——
+        mineInviteTitle: '🎟 Enter an invite code for free VIP',
+        mineInvitePlaceholder: 'Invite code',
+        mineInviteRedeem: 'Redeem',
+        mineAccountGuest: 'Not signed in',
+        mineAccountLoginBtn: 'Sign in / Sign up',
+        mineAccountMemberLabel: 'Member:',
+        mineAccountFree: 'Free user',
+        mineAccountVip: 'VIP member',
+        mineAccountVipDays: 'VIP · {0} days left',
+        mineAccountVipExpired: 'VIP · expired',
+        mineAccountFirstLogin: '📅 First sign-in: ',
+        mineAccountLastLogin: '📅 Last sign-in: ',
+        mineVipRenewSoon: '⚠️ {0} days left — tap to renew',
+        mineVipRenewExpired: '⚠️ Expired — tap to renew to keep VIP benefits',
+        syncModeTitle: 'Sync mode',
+        syncModeUpload: 'Upload',
+        syncModeDownload: 'Download',
+        syncModeBoth: 'Two-way',
+        syncModeUploadDesc: 'Upload local to cloud',
+        syncModeDownloadDesc: 'Download cloud to local',
+        syncModeBothDesc: 'Two-way merge',
+        recordingFileCount: '{0} files',
+        recordingMgrTitle: 'Downloads · {0}',
+        ptrPull: 'Pull to refresh',
+        ptrRelease: 'Release to refresh',
+        ptrRefreshing: 'Refreshing...',
+        // —— runtime messages (toast / alert / prompt) ——
+        toastVipActivated: 'VIP activated 🎉',
+        exportFailed: 'Export failed: ',
+        downloadStarted: 'Download started: ',
+        exportZipDone: '✅ Exported {0} files as ZIP',
+        loopMode: 'Loop: ',
+        loopOff: 'Off',
+        loopOne: 'Repeat one',
+        loopAll: 'Repeat all',
+        playFailed: 'Playback failed: ',
+        batchPlay: '▶ Batch play: 1/',
+        recommendSortFailed: 'Failed to load recommended order: ',
+        copyManually: 'Please copy manually:',
         mineUpdate: '🔄 Update',
         mineDownload: '📲 Download Android App',
         mineAbout: 'ℹ️ About',
@@ -2018,6 +2119,30 @@ function applyTranslations(lang) {
     }
     el = document.getElementById('mineThemeTitle');
     if (el) el.textContent = t.mineTheme || '🎨 配色方案';
+    el = document.getElementById('mineThemeModeLabel');
+    if (el) el.textContent = t.mineThemeModeLabel || '亮暗模式';
+    el = document.getElementById('mineThemeColorLabel');
+    if (el) el.textContent = t.mineThemeColorLabel || '主题颜色';
+    // 主题色名称（data-theme → 翻译键）
+    var colorItems = document.querySelectorAll('#colorThemeGrid .color-theme-item');
+    if (colorItems.length) {
+        var _cKeyMap = { 'default': 'themeDefault', 'tianbi': 'themeTianbi', 'zhusha': 'themeZhusha',
+            'zhuqing': 'themeZhuqing', 'qiuxiang': 'themeQiuxiang', 'xuance': 'themeXuance',
+            'trust': 'themeTrust', 'electric': 'themeElectric', 'royal': 'themeRoyal' };
+        for (var _ci = 0; _ci < colorItems.length; _ci++) {
+            var _ck = _cKeyMap[colorItems[_ci].getAttribute('data-theme')];
+            var _cs = colorItems[_ci].querySelector('span');
+            if (_ck && _cs && t[_ck]) _cs.textContent = t[_ck];
+        }
+    }
+    el = document.getElementById('mineAutoPlayTitle');
+    if (el) el.textContent = t.mineAutoPlay || '▶️ 自动播放';
+    // 下拉刷新指示器（静态默认文案，下拉时才被 updatePtrUI 覆盖）
+    var ptrTextEl = document.querySelector('#ptrIndicator .ptr-text');
+    if (ptrTextEl) ptrTextEl.textContent = t.ptrPull || '下拉刷新';
+    // 下载管理页计数（静态初始值，进入页面后由 recording-manager 重算）
+    el = document.getElementById('recordingCount');
+    if (el) el.textContent = (t.recordingFileCount || '{0} 个文件').replace('{0}', '0');
     el = document.getElementById('mineAccountTitle');
     if (el) el.textContent = t.mineAccount || '账号信息';
     el = document.getElementById('mineSyncTitle');

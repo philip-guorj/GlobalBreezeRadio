@@ -241,10 +241,10 @@
     // 构建「账号信息」内部的邀请码兑换表单（仅登录后可见：未登录分支不拼接此表单）
     function _buildInviteFormHTML() {
         return '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.08);">'
-            + '<div style="font-size:13px;color:var(--gray-600);margin-bottom:8px;">🎟 输入邀请码，领取免费 VIP 会员</div>'
+            + '<div style="font-size:13px;color:var(--gray-600);margin-bottom:8px;">' + (window.brT ? window.brT('mineInviteTitle', '🎟 输入邀请码，领取免费 VIP 会员') : '🎟 输入邀请码，领取免费 VIP 会员') + '</div>'
             + '<div style="display:flex;gap:8px;">'
-            + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="输入邀请码" style="flex:1;padding:9px 12px;border:1px solid var(--gray-300,#d9d9e3);border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
-            + '<button id="mineInviteBtn" onclick="mineRedeemInvite()" style="padding:9px 16px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">兑换</button>'
+            + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="' + (window.brT ? window.brT('mineInvitePlaceholder', '输入邀请码') : '输入邀请码') + '" style="flex:1;padding:9px 12px;border:1px solid var(--gray-300,#d9d9e3);border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
+            + '<button id="mineInviteBtn" onclick="mineRedeemInvite()" style="padding:9px 16px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">' + (window.brT ? window.brT('mineInviteRedeem', '兑换') : '兑换') + '</button>'
             + '</div>'
             + '<div id="mineInviteStatus" style="font-size:12px;color:#e4393c;min-height:16px;margin-top:6px;"></div>'
             + '</div>';
@@ -255,6 +255,11 @@
      */
     window.refreshMinePage = function() {
         var _t = window.t || function(k) { return k; };
+        var _mt = function(k, fb) {
+            try { var s = (typeof window.t === 'function') ? window.t(k) : null; if (s && s !== k) return s; } catch (e) {}
+            return fb;
+        };
+
 
         // ======== 1. 账号信息 ========
         var accountInfo = document.getElementById('mineAccountInfo');
@@ -262,12 +267,12 @@
             var loggedIn = window.isLoggedIn && window.isLoggedIn();
             if (loggedIn) {
                 var userInfo = window.getUserInfo ? window.getUserInfo() : null;
-                var name = userInfo ? (userInfo.name || '用户') : '用户';
+                var name = userInfo ? (userInfo.name || _mt('mineAccountUser', '用户')) : _mt('mineAccountUser', '用户');
                 var email = userInfo ? (userInfo.email || '') : '';
                 var createdStr = _formatDate(userInfo ? userInfo.createdAt : null);
                 var lastStr = _formatDate(userInfo ? userInfo.lastLoginAt : null);
                 // VIP 剩余日数 + 提前 1 周续订提醒
-                var _vipLabel = '<span style="color:var(--gray-500);">普通用户</span>';
+                var _vipLabel = '<span style="color:var(--gray-500);">' + _mt('mineAccountFree', '普通用户') + '</span>';
                 var _vipReminder = '';
                 if (window.Entitlement && window.Entitlement.isVip()) {
                     var _exp = (typeof window.Entitlement.getVipExpire === 'function')
@@ -276,43 +281,43 @@
                         var _remainMs = _exp - Date.now();
                         var _remainDays = Math.ceil(_remainMs / 86400000);
                         if (_remainDays > 0) {
-                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">VIP 会员 · 剩 ' + _remainDays + ' 天</span>';
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipDays', 'VIP 会员 · 剩 {0} 天').replace('{0}', _remainDays) + '</span>';
                         } else {
-                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">VIP 会员 · 已过期</span>';
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipExpired', 'VIP 会员 · 已过期') + '</span>';
                         }
                         // 提前 1 周（含已过期）提醒续订，点击直接唤起开通引导
                         if (_remainMs <= 7 * 86400000) {
                             _vipReminder = '<div onclick="if(window.Entitlement&&window.Entitlement.showVipPrompt)window.Entitlement.showVipPrompt();" '
                                 + 'style="cursor:pointer;padding:2px 0 3px 22px;font-size:12px;color:#f0764f;line-height:1.4;">'
                                 + ( _remainMs > 0
-                                    ? '⚠️ 会员还剩 ' + _remainDays + ' 天到期，点此续费'
-                                    : '⚠️ 会员已过期，点此续费以继续使用 VIP 权益' )
+                                    ? _mt('mineVipRenewSoon', '⚠️ 会员还剩 {0} 天到期，点此续费').replace('{0}', _remainDays)
+                                    : _mt('mineVipRenewExpired', '⚠️ 会员已过期，点此续费以继续使用 VIP 权益') )
                                 + '</div>';
                         }
                     } else {
-                        _vipLabel = '<span style="color:#d5432f;font-weight:600;">VIP 会员</span>';
+                        _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVip', 'VIP 会员') + '</span>';
                     }
                 }
                 accountInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
                     + '<span style="font-size:32px;">👤</span>'
-                    + '<button onclick="window.logout&&window.logout()" style="padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;">退出登录</button>'
+                    + '<button onclick="window.logout&&window.logout()" style="padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;">' + _mt('mineAccountLogout', '退出登录') + '</button>'
                     + '</div>'
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
                     + '<span>✉️</span><span>' + _escapeHtml(email) + '</span></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
-                    + '<span>👤</span><span style="color:var(--gray-500);">昵称:</span><span style="color:var(--gray-700);">' + _escapeHtml(name) + '</span></div>'
+                    + '<span>👤</span><span style="color:var(--gray-500);">' + _mt('mineAccountNicknameLabel', '昵称:') + '</span><span style="color:var(--gray-700);">' + _escapeHtml(name) + '</span></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
-                    + '<span>⭐</span><span style="color:var(--gray-500);">会员:</span>'
+                    + '<span>⭐</span><span style="color:var(--gray-500);">' + _mt('mineAccountMemberLabel', '会员:') + '</span>'
                     + _vipLabel
                     + '</div>'
                     + _vipReminder
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
-                    + '<span>📅 首次登录: ' + createdStr + '</span>'
-                    + '<span>📅 上次登录: ' + lastStr + '</span></div>' + _buildInviteFormHTML();
+                    + '<span>' + _mt('mineAccountFirstLogin', '📅 首次登录: ') + createdStr + '</span>'
+                    + '<span>' + _mt('mineAccountLastLogin', '📅 上次登录: ') + lastStr + '</span></div>' + _buildInviteFormHTML();
             } else {
                 accountInfo.innerHTML = '<div style="text-align:center;padding:8px 0;">'
-                    + '<div style="font-size:14px;color:var(--gray-500);margin-bottom:10px;">未登录</div>'
-                    + '<button onclick="window.showLogin&&window.showLogin()" style="padding:8px 24px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;">登录 / 注册</button>'
+                    + '<div style="font-size:14px;color:var(--gray-500);margin-bottom:10px;">' + _mt('mineAccountGuest', '未登录') + '</div>'
+                    + '<button onclick="window.showLogin&&window.showLogin()" style="padding:8px 24px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;">' + _mt('mineAccountLoginBtn', '登录 / 注册') + '</button>'
                     + '</div>';
             }
         }
@@ -336,13 +341,13 @@
 
             // 构建模式选项卡
             var modes = [
-                { key: 'upload', label: '上传', desc: '本地上传至云端' },
-                { key: 'download', label: '下载', desc: '云端下载至本地' },
-                { key: 'both', label: '双向', desc: '双向合并同步' },
+                { key: 'upload', label: _mt('syncModeUpload', '上传'), desc: _mt('syncModeUploadDesc', '本地上传至云端') },
+                { key: 'download', label: _mt('syncModeDownload', '下载'), desc: _mt('syncModeDownloadDesc', '云端下载至本地') },
+                { key: 'both', label: _mt('syncModeBoth', '双向'), desc: _mt('syncModeBothDesc', '双向合并同步') },
             ];
             var modeTabs = {};
             if (tabsEl) {
-                tabsEl.innerHTML = '<div style="font-size:12px;color:var(--gray-500);margin-bottom:6px;">同步模式</div>'
+                tabsEl.innerHTML = '<div style="font-size:12px;color:var(--gray-500);margin-bottom:6px;">' + _mt('syncModeTitle', '同步模式') + '</div>'
                     + '<div id="mineSyncModeTabContainer" style="display:flex;border-bottom:1px solid rgba(0,0,0,0.08);margin-bottom:8px;"></div>';
                 var tabContainer = document.getElementById('mineSyncModeTabContainer');
                 modes.forEach(function(m) {

@@ -207,7 +207,7 @@
         console.log('[export] URL 参数触发自动导出');
         setTimeout(function() {
             window.exportAllAudio().catch(function(err) {
-                alert('导出失败: ' + err.message);
+                alert((window.brT ? window.brT('exportFailed', '导出失败: ') : '导出失败: ') + err.message);
             });
         }, 2000);
     }

@@ -312,6 +312,17 @@
                         <!-- 动态注入 -->
                     </div>
                 </div>
+                <!-- 界面语言（显式入口：设置面板已废弃，入口放在「我的」页） -->
+                <div class="mine-card" id="mineLanguageCard">
+                    <div class="mine-card-title" id="mineLanguageTitle">🌐 界面语言</div>
+                    <div class="mine-card-body" id="mineLanguageBody">
+                        <div id="mineLanguageDesc" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">仅切换菜单与提示文字，不影响电台筛选</div>
+                        <div class="mine-lang-options" id="mineLanguageOptions">
+                            <button type="button" class="mine-lang-btn" data-lang="zh" aria-pressed="false" onclick="setUiLanguage('zh')">中文</button>
+                            <button type="button" class="mine-lang-btn" data-lang="en" aria-pressed="false" onclick="setUiLanguage('en')">English</button>
+                        </div>
+                    </div>
+                </div>
                 <!-- 同步收藏夹 -->
                 <div class="mine-card" id="mineSyncCard">
                     <div class="mine-card-title mine-card-clickable" id="mineSyncHeader">
@@ -353,13 +364,13 @@
                 <div class="mine-card" id="mineThemeCard">
                     <div class="mine-card-title" id="mineThemeTitle">🎨 配色方案</div>
                     <div class="mine-card-body" id="mineThemeBody">
-                        <div style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">亮暗模式</div>
+                        <div id="mineThemeModeLabel" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">亮暗模式</div>
                         <div class="mine-theme-options" id="mineThemeOptions">
                             <label class="mine-theme-radio"><input type="radio" name="themeMode" value="light" onchange="setDarkModePreference('light')"><span class="radio-label" style="color:var(--gray-700);">浅色方案</span></label>
                             <label class="mine-theme-radio"><input type="radio" name="themeMode" value="dark" onchange="setDarkModePreference('dark')"><span class="radio-label" style="color:var(--gray-300);">深色方案</span></label>
                             <label class="mine-theme-radio"><input type="radio" name="themeMode" value="system" onchange="setDarkModePreference('system')"><span class="radio-label" style="color:var(--gray-600);">跟随系统</span></label>
                         </div>
-                        <div style="font-size:12px;color:var(--gray-500);margin:12px 0 8px;">主题颜色</div>
+                        <div id="mineThemeColorLabel" style="font-size:12px;color:var(--gray-500);margin:12px 0 8px;">主题颜色</div>
                         <div class="color-theme-grid" id="colorThemeGrid">
                             <div class="color-theme-item selected" data-theme="default" onclick="setColorTheme('default')">
                                 <div class="color-swatch" style="background:linear-gradient(135deg,#a02e1f,#d5432f,#e8897a);"></div>
@@ -397,17 +408,6 @@
                                 <div class="color-swatch" style="background:linear-gradient(135deg,#1e3a8a,#2563eb,#93c5fd);"></div>
                                 <span>皇家蓝</span>
                             </div>
-                        </div>
-                    </div>
-                </div>
-                <!-- 界面语言（显式入口：设置面板已废弃，入口放在「我的」页） -->
-                <div class="mine-card" id="mineLanguageCard">
-                    <div class="mine-card-title" id="mineLanguageTitle">🌐 界面语言</div>
-                    <div class="mine-card-body" id="mineLanguageBody">
-                        <div id="mineLanguageDesc" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">仅切换菜单与提示文字，不影响电台筛选</div>
-                        <div class="mine-lang-options" id="mineLanguageOptions">
-                            <button type="button" class="mine-lang-btn" data-lang="zh" aria-pressed="false" onclick="setUiLanguage('zh')">中文</button>
-                            <button type="button" class="mine-lang-btn" data-lang="en" aria-pressed="false" onclick="setUiLanguage('en')">English</button>
                         </div>
                     </div>
                 </div>

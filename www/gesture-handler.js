@@ -422,16 +422,27 @@ function handleTouchEnd(e) {
 
 // ============ 下拉刷新 UI ============
 
+// 下拉刷新文案：走 i18n（英文界面下此前一直显示"下拉刷新/释放刷新/刷新中..."）
+function _ptrT(key, fallback) {
+    try {
+        if (typeof window.t === 'function') {
+            var s = window.t(key);
+            if (s && s !== key) return s;
+        }
+    } catch (e) { /* ignore */ }
+    return fallback;
+}
+
 function updatePtrUI() {
     var el = document.getElementById('ptrIndicator');
     if (!el) return;
     var text = '';
     if (ptrDistance >= ptrThreshold) {
         el.className = 'ptr-indicator release';
-        text = '释放刷新';
+        text = _ptrT('ptrRelease', '释放刷新');
     } else if (ptrDistance > 10) {
         el.className = 'ptr-indicator pulling';
-        text = '下拉刷新';
+        text = _ptrT('ptrPull', '下拉刷新');
     }
     var textEl = el.querySelector('.ptr-text');
     if (textEl && text) textEl.textContent = text;
@@ -446,7 +457,7 @@ function resetPtrUI() {
 function triggerPtrRefresh() {
     ptrRefreshing = true;
     var el = document.getElementById('ptrIndicator');
-    if (el) { el.className = 'ptr-indicator refreshing'; var t = el.querySelector('.ptr-text'); if (t) t.textContent = '刷新中...'; }
+    if (el) { el.className = 'ptr-indicator refreshing'; var t = el.querySelector('.ptr-text'); if (t) t.textContent = _ptrT('ptrRefreshing', '刷新中...'); }
 
     // 根据当前页面调用不同的刷新函数
     var currentPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';

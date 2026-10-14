@@ -102,6 +102,20 @@ window.eventBus = eventBus;
  * 原生桥接对象，iOS 上根本不存在，那样会把 iOS 原生 App 误判成"网页访客"
  * （后果：iOS 端「版本更新」卡不隐藏、反而渲染成"下载安卓 App 安装包"）。
  */
+/**
+ * 取翻译，缺键 / i18n 未就绪时回退到 fallback。
+ * 用于历史硬编码中文文案的 i18n 化（window.t 缺键会返回键名本身）。
+ */
+window.brT = function (key, fallback) {
+    try {
+        if (typeof window.t === 'function') {
+            var s = window.t(key);
+            if (s && s !== key) return s;
+        }
+    } catch (e) { /* ignore */ }
+    return fallback;
+};
+
 window.brIsNativeContainer = function () {
     try {
         if (window.RadioPlayer) return true;                       // Android 原生壳
