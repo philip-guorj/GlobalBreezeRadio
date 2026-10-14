@@ -313,7 +313,10 @@
                     + _vipReminder
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
                     + '<span>' + _mt('mineAccountFirstLogin', '📅 首次登录: ') + createdStr + '</span>'
-                    + '<span>' + _mt('mineAccountLastLogin', '📅 上次登录: ') + lastStr + '</span></div>' + _buildInviteFormHTML();
+                    + '<span>' + _mt('mineAccountLastLogin', '📅 上次登录: ') + lastStr + '</span></div>'
+                    // 已是会员则不再显示「输入邀请码」表单：VIP 用户看到它会误以为自己不是会员，
+                    // 进而去输入已作废的邀请码、收到「邀请码已被使用完毕」，误判为"VIP 丢了"。
+                    + ((window.Entitlement && window.Entitlement.isVip()) ? '' : _buildInviteFormHTML());
             } else {
                 accountInfo.innerHTML = '<div style="text-align:center;padding:8px 0;">'
                     + '<div style="font-size:14px;color:var(--gray-500);margin-bottom:10px;">' + _mt('mineAccountGuest', '未登录') + '</div>'
