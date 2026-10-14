@@ -557,6 +557,55 @@
             }
         })();
 
+        // ======== 5.6 界面语言（中文 / English） ========
+        // 设置面板（settings.js 的 showSettings）已无调用入口，显式入口放在「我的」页。
+        // 界面语言只切换文案，与电台筛选语言互不影响（见 index.html 的 filterByLanguage
+        // 包装与 station-data.js 的 language-changed 监听，两处联动均已解绑）。
+        (function() {
+            var langBody = document.getElementById('mineLanguageBody');
+            if (!langBody) return;
+
+            function _curLang() {
+                return (typeof window.getLanguage === 'function') ? window.getLanguage() : 'zh';
+            }
+            function _syncButtons() {
+                var cur = _curLang();
+                var btns = langBody.querySelectorAll('.mine-lang-btn');
+                for (var i = 0; i < btns.length; i++) {
+                    var on = btns[i].getAttribute('data-lang') === cur;
+                    btns[i].classList.toggle('selected', on);
+                    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+                }
+                var desc = document.getElementById('mineLanguageDesc');
+                if (desc && typeof window.t === 'function') {
+                    desc.textContent = window.t('mineLanguageDesc') || desc.textContent;
+                }
+            }
+
+            window.setUiLanguage = function(code) {
+                code = (code === 'en') ? 'en' : 'zh';
+                if (code === _curLang()) return;
+                if (typeof window.setLanguage === 'function') {
+                    window.setLanguage(code);   // 内部写入 localStorage['radioLanguage'] 并广播 language-changed
+                } else {
+                    try { localStorage.setItem('radioLanguage', code); } catch (e) {}
+                }
+                _syncButtons();
+                if (typeof window.showToast === 'function') {
+                    var msg = (code === 'zh')
+                        ? ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastZh') : '') || '已切换为中文')
+                        : ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastEn') : '') || '已切换为 English');
+                    window.showToast(msg, 1800);
+                }
+            };
+
+            // 其它入口触发语言变化时同步按钮态
+            if (window.eventBus && typeof window.eventBus.on === 'function') {
+                window.eventBus.on('language-changed', _syncButtons);
+            }
+            _syncButtons();
+        })();
+
         // 兜底：确保系统自动播放开关函数始终可用（settings.js 为隐藏入口面板）
         if (typeof window.isAutoPlayEnabled !== 'function') {
             window.isAutoPlayEnabled = function() {

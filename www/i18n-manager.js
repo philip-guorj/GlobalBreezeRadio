@@ -786,6 +786,8 @@ const translations = {
         mineHistory: '📋 收听历史',
         mineTimer: '⏱ 定时关闭',
         mineTheme: '🎨 配色方案',
+        mineLanguage: '🌐 界面语言',
+        mineLanguageDesc: '仅切换菜单与提示文字，不影响电台筛选',
         mineUpdate: '🔄 版本更新',
         mineDownload: '📲 下载安卓App',
         mineAbout: 'ℹ️ 关于',
@@ -1718,6 +1720,8 @@ const translations = {
         captionsClearModel: 'Clear model cache',
         captionsClearOk: 'Model cache cleared',
         mineTheme: '🎨 Theme',
+        mineLanguage: '🌐 Interface Language',
+        mineLanguageDesc: 'Menus and labels only; station filtering is not affected',
         mineUpdate: '🔄 Update',
         mineDownload: '📲 Download Android App',
         mineAbout: 'ℹ️ About',
@@ -2025,6 +2029,10 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineHistory || '📋 收听历史';
     el = document.getElementById('mineTimerTitle');
     if (el) el.textContent = t.mineTimer || '⏱ 定时关闭';
+    el = document.getElementById('mineLanguageTitle');
+    if (el) el.textContent = t.mineLanguage || '🌐 界面语言';
+    el = document.getElementById('mineLanguageDesc');
+    if (el) el.textContent = t.mineLanguageDesc || '仅切换菜单与提示文字，不影响电台筛选';
     el = document.getElementById('mineUpdateTitle');
     if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
     // 网页访客（无 Capacitor 原生容器）：「版本更新」卡语义 = 下载安卓 App，

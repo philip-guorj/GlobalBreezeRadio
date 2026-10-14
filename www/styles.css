@@ -4236,6 +4236,36 @@
             user-select: none;
             white-space: nowrap;
         }
+        /* 界面语言切换（「我的」页）：与配色方案同风格的按钮组 */
+        .mine-lang-options {
+            display: flex;
+            flex-direction: row;
+            gap: 8px;
+            padding: 4px 0;
+        }
+        .mine-lang-btn {
+            flex: 1;
+            padding: 10px 6px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: var(--font-12);
+            line-height: 1.2;
+            color: var(--gray-700);
+            background: transparent;
+            border: 1.5px solid var(--gray-300);
+            transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        .mine-lang-btn:hover {
+            background: rgba(var(--primary-rgb), 0.08);
+        }
+        .mine-lang-btn.selected {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+            font-weight: 600;
+        }
         /* 颜色主题网格 */
         .color-theme-grid {
             display: flex;

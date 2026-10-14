@@ -400,6 +400,17 @@
                         </div>
                     </div>
                 </div>
+                <!-- 界面语言（显式入口：设置面板已废弃，入口放在「我的」页） -->
+                <div class="mine-card" id="mineLanguageCard">
+                    <div class="mine-card-title" id="mineLanguageTitle">🌐 界面语言</div>
+                    <div class="mine-card-body" id="mineLanguageBody">
+                        <div id="mineLanguageDesc" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">仅切换菜单与提示文字，不影响电台筛选</div>
+                        <div class="mine-lang-options" id="mineLanguageOptions">
+                            <button type="button" class="mine-lang-btn" data-lang="zh" aria-pressed="false" onclick="setUiLanguage('zh')">中文</button>
+                            <button type="button" class="mine-lang-btn" data-lang="en" aria-pressed="false" onclick="setUiLanguage('en')">English</button>
+                        </div>
+                    </div>
+                </div>
                 <!-- 帮助 -->
                 <div class="mine-card" id="mineHelpCard">
                     <div class="mine-card-title mine-card-clickable" id="mineHelpHeader" onclick="showHelpGuide()">
