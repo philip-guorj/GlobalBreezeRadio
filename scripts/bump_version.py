@@ -50,7 +50,9 @@ def next_version(version_name: str, version_code: int, bump_type: str):
     if len(parts) != 3 or not all(p.isdigit() for p in parts):
         raise ValueError(f"versionName 应为 MAJOR.MINOR.PATCH 格式，当前为 {version_name!r}")
     major, minor, patch = (int(p) for p in parts)
-    if bump_type == "minor":
+    if bump_type == "major":
+        major, minor, patch = major + 1, 0, 0
+    elif bump_type == "minor":
         minor, patch = minor + 1, 0
     else:
         patch += 1
@@ -79,6 +81,7 @@ def detect_bump_type() -> str:
 
 def main():
     ap = argparse.ArgumentParser(description="升级版本号（唯一升版入口）")
+    ap.add_argument("--major", action="store_true", help="major 升级（如 5.48.0 → 6.0.0）")
     ap.add_argument("--minor", action="store_true", help="minor 升级（默认 patch）")
     ap.add_argument("--patch", action="store_true", help="显式指定 patch 升级")
     ap.add_argument("--deploy", action="store_true", help="按改动范围自动判定 minor/patch")
@@ -88,7 +91,9 @@ def main():
 
     old_name, old_code = read_version()
 
-    if args.minor:
+    if args.major:
+        bump_type = "major"
+    elif args.minor:
         bump_type = "minor"
     elif args.deploy:
         bump_type = detect_bump_type()
