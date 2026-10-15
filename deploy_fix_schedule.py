@@ -9,7 +9,8 @@ import time
 HOST = '43.159.51.5'
 PORT = 22
 USERNAME = 'ubuntu'
-PASSWORD = 'gRj!0@0711'
+# 不再硬编码密码：None 时 paramiko 走 SSH 密钥/ssh-agent 认证
+PASSWORD = None
 
 # 本地文件路径
 LOCAL_FILE = r'd:\Working\Claw\radio-pwa\server\api_server.py'
