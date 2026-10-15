@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import paramiko
 import sys
 
@@ -7,8 +8,8 @@ try:
     transport.connect()
     print("Transport connected OK")
     
-    # 尝试密码认证
-    transport.auth_password('ubuntu', 'gRj!0@0711')
+    # 尝试公钥认证（不再硬编码密码）
+    transport.auth_publickey('ubuntu', paramiko.Ed25519Key.from_private_key_file(os.path.expanduser('~/.ssh/id_ed25519')))
     print("Password auth OK")
     
     # 打开会话

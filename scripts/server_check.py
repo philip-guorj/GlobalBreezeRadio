@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 SERVER = "43.159.51.5"
 PORT = 22
 USER = "ubuntu"
-PASSWORD = "gRj!0@0711"
+PASSWORD = None
 
 def run_ssh_command(command, timeout=30):
     """在服务器上执行命令并返回结果"""

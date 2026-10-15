@@ -10,7 +10,7 @@ import paramiko
 SSH_HOST = '43.159.51.5'
 SSH_PORT = 22
 SSH_USER = 'ubuntu'
-SSH_PASSWORD = 'gRj!0@0711'
+SSH_PASSWORD = None
 
 def run_cmd(ssh, cmd, timeout=60):
     """执行命令并返回输出"""

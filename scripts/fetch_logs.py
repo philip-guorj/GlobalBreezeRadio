@@ -4,7 +4,7 @@ import json
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect('43.159.51.5', username='ubuntu', password='gRj!0@0711')
+ssh.connect('43.159.51.5', username='ubuntu', password=None)
 
 results = {}
 

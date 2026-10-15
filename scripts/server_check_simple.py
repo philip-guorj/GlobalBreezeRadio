@@ -4,7 +4,7 @@ import sys
 
 SERVER = "43.159.51.5"
 USER = "ubuntu"
-PASSWORD = "gRj!0@0711"
+PASSWORD = None
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
