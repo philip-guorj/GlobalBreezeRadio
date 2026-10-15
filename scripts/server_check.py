@@ -83,7 +83,7 @@ def main():
 
     # 4. AI 服务检查
     print("\n🤖 AI 服务状态")
-    status, out, _ = run_ssh_command("cat /home/ubuntu/.env 2>/dev/null | grep BR_AI_" | head -10")
+    status, out, _ = run_ssh_command("cat /home/ubuntu/.env 2>/dev/null | grep BR_AI_ | head -10")
     results["ai_config"] = out
     print(out or "AI 配置未找到")
 
