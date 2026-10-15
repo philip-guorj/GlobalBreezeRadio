@@ -934,14 +934,15 @@ def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = Non
                 """
                 INSERT INTO user_entitlements
                   (user_id, platform, source, product_id, original_transaction_id,
-                   expires_at, is_active, created_at, updated_at)
-                VALUES (%s, %s, 'invite_code', %s, %s, %s, TRUE, NOW(), NOW())
+                   ref_code, expires_at, is_active, created_at, updated_at)
+                VALUES (%s, %s, 'invite_code', %s, %s, %s, %s, TRUE, NOW(), NOW())
                 ON CONFLICT (user_id, platform, source, original_transaction_id)
                 DO UPDATE SET expires_at = EXCLUDED.expires_at,
+                              ref_code   = EXCLUDED.ref_code,
                               is_active  = TRUE,
                               updated_at = NOW()
                 """,
-                (user_id, platform, code, "invite:" + code, expires_at),
+                (user_id, platform, code, "invite:" + code, code, expires_at),
             )
         conn.commit()
     except Exception as exc:  # noqa: BLE001

@@ -15,7 +15,8 @@ import socket
 import subprocess
 import threading
 import time
-from datetime import datetime, timedelta
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -477,7 +478,13 @@ def get_users(offset=0, limit=50, q=""):
             SELECT u.*,
               (SELECT COUNT(*) FROM user_history WHERE user_id=u.id) as listen_count,
               (SELECT SUM(COALESCE(duration, 0)) FROM user_history WHERE user_id=u.id) as total_duration,
-              (SELECT COUNT(*) FROM user_favorites WHERE user_id=u.id) as fav_count
+              (SELECT COUNT(*) FROM user_favorites WHERE user_id=u.id) as fav_count,
+              (SELECT bool_or(is_active AND (expires_at IS NULL OR expires_at > NOW()))
+                 FROM user_entitlements ue WHERE ue.user_id=u.id) as vip_active,
+              (SELECT MAX(expires_at) FROM user_entitlements ue
+                 WHERE ue.user_id=u.id AND ue.is_active AND (ue.expires_at IS NULL OR ue.expires_at > NOW())) as vip_expires_at,
+              (SELECT bool_or(is_active AND expires_at IS NULL)
+                 FROM user_entitlements ue WHERE ue.user_id=u.id) as vip_permanent
             FROM users u {where} ORDER BY u.id DESC LIMIT %s OFFSET %s
         """, params + [limit, offset])
         rows = cur.fetchall()
@@ -1167,7 +1174,75 @@ def user_profile(user_id: int):
                 FROM user_history WHERE user_id = %s
             """, (user_id,))
             profile["active_days"] = int(cur.fetchone()["days"])
-            
+
+            # ===== 会员 / 充值 / 邀请码 =====
+            try:
+                cur.execute(
+                    """
+                    SELECT platform, source, expires_at, is_active, ref_code,
+                           (expires_at IS NULL) as is_permanent
+                    FROM user_entitlements WHERE user_id=%s ORDER BY created_at DESC
+                    """,
+                    (user_id,),
+                )
+                ents = []
+                vip_active = False
+                vip_permanent = False
+                vip_expires = None
+                invite = None
+                now = datetime.now(timezone.utc)
+                for r in cur.fetchall():
+                    p = r["platform"]
+                    src = r["source"]
+                    exp = r["expires_at"]
+                    active = r["is_active"]
+                    perm = r["is_permanent"]
+                    if active and (perm or (exp and exp > now)):
+                        vip_active = True
+                        if perm:
+                            vip_permanent = True
+                        if exp and (vip_expires is None or exp > vip_expires):
+                            vip_expires = exp
+                    if src == "invite_code" and r["ref_code"]:
+                        invite = {"code": r["ref_code"], "days": None}
+                    ents.append({
+                        "platform": p,
+                        "source": src,
+                        "expires_at": exp.isoformat() if exp else None,
+                        "is_active": active,
+                        "is_permanent": perm,
+                        "ref_code": r["ref_code"],
+                    })
+                profile["vip_active"] = vip_active
+                profile["vip_permanent"] = vip_permanent
+                profile["vip_expires_at"] = vip_expires.isoformat() if vip_expires else None
+                profile["entitlements"] = ents
+                profile["invite_used"] = invite
+
+                # 充值记录（统一流水表）
+                cur.execute(
+                    """
+                    SELECT created_at, channel, platform, amount, vip_days, vip_expires_at, status, operator
+                    FROM vip_orders WHERE user_id=%s ORDER BY created_at DESC
+                    """,
+                    (user_id,),
+                )
+                recs = []
+                for r in cur.fetchall():
+                    recs.append({
+                        "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+                        "channel": r["channel"],
+                        "platform": r["platform"],
+                        "amount": float(r["amount"]) if r["amount"] is not None else None,
+                        "vip_days": r["vip_days"],
+                        "vip_expires_at": r["vip_expires_at"].isoformat() if r["vip_expires_at"] else None,
+                        "status": r["status"],
+                        "operator": r["operator"],
+                    })
+                profile["recharge_records"] = recs
+            except Exception as ve:
+                profile["vip_error"] = str(ve)
+
     except Exception as e:
         import traceback
         profile["error"] = str(e) + ": " + traceback.format_exc()
@@ -1202,6 +1277,219 @@ def user_profile(user_id: int):
             profile["ai_analysis_error"] = str(e)
     
     return profile
+
+
+def _infer_user_platform(conn, user_id: int) -> str:
+    """推断用户实际使用的端（iOS APP / 安卓 APP / Web），不依赖管理员输入。
+
+    优先级：已有 entitlement 的 platform → 会话 browser/ua 里的 iphone/android 痕迹
+    → device_id 的 web- 前缀 → 兜底 ios。
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT platform FROM user_entitlements WHERE user_id=%s ORDER BY updated_at DESC LIMIT 1",
+                (user_id,),
+            )
+            r = cur.fetchone()
+            if r and r[0]:
+                p = str(r[0]).lower()
+                if p in ("ios", "android", "web"):
+                    return p
+            cur.execute(
+                "SELECT browser FROM user_usage_sessions WHERE user_id=%s ORDER BY last_active_at DESC LIMIT 1",
+                (user_id,),
+            )
+            r = cur.fetchone()
+            if r and r[0]:
+                b = str(r[0]).lower()
+                if "iphone" in b or "ipad" in b or "ios" in b:
+                    return "ios"
+                if "android" in b:
+                    return "android"
+            cur.execute(
+                "SELECT ua FROM user_page_views WHERE user_id=%s ORDER BY created_at DESC LIMIT 1",
+                (user_id,),
+            )
+            r = cur.fetchone()
+            if r and r[0]:
+                ua = str(r[0]).lower()
+                if "iphone" in ua or "ipad" in ua:
+                    return "ios"
+                if "android" in ua:
+                    return "android"
+            cur.execute("SELECT device_id FROM users WHERE id=%s", (user_id,))
+            r = cur.fetchone()
+            if r and r[0] and str(r[0]).startswith("web-"):
+                return "web"
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("推断用户端失败 uid=%s: %s", user_id, exc)
+    return "ios"
+
+
+def _vip_admin_guard(request: Request):
+    """校验 admin 登录，返回 (ok, error_response)。"""
+    if not check_session(request.cookies.get("admin_token")):
+        return False, JSONResponse({"status": "err", "error": "未登录"}, status_code=403)
+    return True, None
+
+
+def _current_operator() -> str:
+    return os.getenv("BR_ADMIN_USER", "admin")
+
+
+@app.post("/admin/api/user/{user_id}/vip/grant")
+async def admin_grant_vip(request: Request, user_id: int):
+    """手动发放 VIP（N 天），平台按用户实际 App 端自动判定。"""
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"status": "err", "error": "参数错误"}, status_code=400)
+    days = int(body.get("days", 0) or 0)
+    if days <= 0:
+        return JSONResponse({"status": "err", "error": "天数必须大于 0"}, status_code=400)
+    operator = _current_operator()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            platform = _infer_user_platform(conn, user_id)
+            txn = "manual:" + uuid.uuid4().hex
+            expires_at = datetime.now(timezone.utc) + timedelta(days=days)
+            cur.execute(
+                """
+                INSERT INTO user_entitlements
+                  (user_id, platform, source, product_id, original_transaction_id, expires_at, is_active, created_at, updated_at)
+                VALUES (%s, %s, 'manual', NULL, %s, %s, TRUE, NOW(), NOW())
+                """,
+                (user_id, platform, txn, expires_at),
+            )
+            cur.execute(
+                """
+                INSERT INTO vip_orders
+                  (user_id, channel, platform, order_no, vip_days, vip_expires_at, status, operator, created_at)
+                VALUES (%s, 'manual', %s, %s, %s, %s, 'success', %s, NOW())
+                """,
+                (user_id, platform, txn, days, expires_at, operator),
+            )
+        conn.commit()
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        conn.close()
+        return JSONResponse({"status": "err", "error": str(e)}, status_code=500)
+    conn.close()
+    try:
+        from entitlement import invalidate_vip_cache
+
+        invalidate_vip_cache(user_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"status": "ok", "platform": platform, "expires_at": expires_at.isoformat()})
+
+
+@app.post("/admin/api/user/{user_id}/vip/extend")
+async def admin_extend_vip(request: Request, user_id: int):
+    """延长 VIP（在当前最大生效到期日基础上 +N 天）。"""
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"status": "err", "error": "参数错误"}, status_code=400)
+    days = int(body.get("days", 0) or 0)
+    if days <= 0:
+        return JSONResponse({"status": "err", "error": "天数必须大于 0"}, status_code=400)
+    operator = _current_operator()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            platform = _infer_user_platform(conn, user_id)
+            txn = "manual:" + uuid.uuid4().hex
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                "SELECT MAX(expires_at) FROM user_entitlements WHERE user_id=%s AND is_active AND expires_at > NOW()",
+                (user_id,),
+            )
+            r = cur.fetchone()
+            base = r[0] if r and r[0] else None
+            if base is None or base < now:
+                base = now
+            expires_at = base + timedelta(days=days)
+            cur.execute(
+                """
+                INSERT INTO user_entitlements
+                  (user_id, platform, source, product_id, original_transaction_id, expires_at, is_active, created_at, updated_at)
+                VALUES (%s, %s, 'manual', NULL, %s, %s, TRUE, NOW(), NOW())
+                """,
+                (user_id, platform, txn, expires_at),
+            )
+            cur.execute(
+                """
+                INSERT INTO vip_orders
+                  (user_id, channel, platform, order_no, vip_days, vip_expires_at, status, operator, created_at)
+                VALUES (%s, 'manual', %s, %s, %s, %s, 'success', %s, NOW())
+                """,
+                (user_id, platform, txn, days, expires_at, operator),
+            )
+        conn.commit()
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        conn.close()
+        return JSONResponse({"status": "err", "error": str(e)}, status_code=500)
+    conn.close()
+    try:
+        from entitlement import invalidate_vip_cache
+
+        invalidate_vip_cache(user_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"status": "ok", "platform": platform, "expires_at": expires_at.isoformat()})
+
+
+@app.post("/admin/api/user/{user_id}/vip/revoke")
+async def admin_revoke_vip(request: Request, user_id: int):
+    """撤销（退款）：取消该用户全部生效 VIP 时长。"""
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    operator = _current_operator()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM user_entitlements WHERE user_id=%s AND is_active",
+                (user_id,),
+            )
+            cnt = cur.fetchone()[0]
+            cur.execute(
+                "UPDATE user_entitlements SET is_active=FALSE, updated_at=NOW() WHERE user_id=%s AND is_active",
+                (user_id,),
+            )
+            platform = _infer_user_platform(conn, user_id)
+            cur.execute(
+                """
+                INSERT INTO vip_orders
+                  (user_id, channel, platform, order_no, vip_days, status, operator, created_at)
+                VALUES (%s, 'manual', %s, %s, NULL, 'revoked', %s, NOW())
+                """,
+                (user_id, platform, "manual:revoke:" + uuid.uuid4().hex, operator),
+            )
+        conn.commit()
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        conn.close()
+        return JSONResponse({"status": "err", "error": str(e)}, status_code=500)
+    conn.close()
+    try:
+        from entitlement import invalidate_vip_cache
+
+        invalidate_vip_cache(user_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"status": "ok", "revoked": cnt})
 
 
 def _analyze_user_profile(profile: dict) -> dict:

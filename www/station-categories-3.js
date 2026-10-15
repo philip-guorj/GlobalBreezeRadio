@@ -238,17 +238,29 @@
     }
     setInterval(_refreshListenStats, 5 * 60 * 1000);
 
-    // 构建「账号信息」内部的邀请码兑换表单（仅登录后可见：未登录分支不拼接此表单）
-    function _buildInviteFormHTML() {
-        return '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.08);">'
-            + '<div style="font-size:13px;color:var(--gray-600);margin-bottom:8px;">' + (window.brT ? window.brT('mineInviteTitle', '🎟 输入邀请码，领取免费 VIP 会员') : '🎟 输入邀请码，领取免费 VIP 会员') + '</div>'
-            + '<div style="display:flex;gap:8px;">'
-            + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="' + (window.brT ? window.brT('mineInvitePlaceholder', '输入邀请码') : '输入邀请码') + '" style="flex:1;padding:9px 12px;border:1px solid var(--gray-300,#d9d9e3);border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
-            + '<button id="mineInviteBtn" onclick="mineRedeemInvite()" style="padding:9px 16px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">' + (window.brT ? window.brT('mineInviteRedeem', '兑换') : '兑换') + '</button>'
-            + '</div>'
+    // 邀请码录入弹窗：点击「邀请码输入」按钮唤起，录入后时长累加至 VIP
+    window.openInviteModal = function () {
+        var existing = document.getElementById('brInviteModal');
+        if (existing) { existing.style.display = 'flex'; var fi = document.getElementById('mineInviteInput'); if (fi) fi.focus(); return; }
+        var overlay = document.createElement('div');
+        overlay.id = 'brInviteModal';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
+        overlay.onclick = function (e) { if (e.target === overlay) overlay.style.display = 'none'; };
+        overlay.innerHTML =
+            '<div style="background:#fff;border-radius:16px;padding:20px;width:86%;max-width:340px;box-shadow:0 8px 30px rgba(0,0,0,.25);">'
+            + '<div style="font-size:16px;font-weight:600;margin-bottom:4px;color:#1a1a1a;">' + (window.brT ? window.brT('mineInviteInputTitle', '🎟 邀请码输入') : '🎟 邀请码输入') + '</div>'
+            + '<div style="font-size:12px;color:#888;margin-bottom:12px;">' + (window.brT ? window.brT('mineInviteInputHint', '输入邀请码，VIP 时长将累加') : '输入邀请码，VIP 时长将累加') + '</div>'
+            + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="' + (window.brT ? window.brT('mineInvitePlaceholder', '输入邀请码') : '输入邀请码') + '" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d9e3;border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
             + '<div id="mineInviteStatus" style="font-size:12px;color:#e4393c;min-height:16px;margin-top:6px;"></div>'
+            + '<div style="display:flex;gap:8px;margin-top:8px;">'
+            + '<button type="button" onclick="document.getElementById(\'brInviteModal\').style.display=\'none\'" style="flex:1;padding:10px;border:1px solid #d9d9e3;background:#f5f5f7;border-radius:10px;font-size:14px;cursor:pointer;">' + (window.brT ? window.brT('cancel', '取消') : '取消') + '</button>'
+            + '<button id="mineInviteBtn" type="button" onclick="mineRedeemInvite()" style="flex:1;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">' + (window.brT ? window.brT('mineInviteRedeem', '兑换') : '兑换') + '</button>'
+            + '</div>'
             + '</div>';
-    }
+        document.body.appendChild(overlay);
+        var fi = document.getElementById('mineInviteInput');
+        if (fi) fi.focus();
+    };
 
     /**
      * 刷新我的页面
@@ -315,13 +327,20 @@
                     + '<span>⭐</span><span style="color:var(--gray-500);">' + _mt('mineAccountMemberLabel', '会员:') + '</span>'
                     + _vipLabel
                     + '</div>'
+                    + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 2px;">'
+                    + (window.VipWechat && window.VipWechat.isAndroid && window.VipWechat.isAndroid()
+                        ? '<button type="button" onclick="if(window.VipWechat)window.VipWechat.open();" '
+                          + 'style="padding:8px 14px;background:var(--ios-blue,#007aff);color:#fff;border:0;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">'
+                          + _mt('mineSubscribeBtn', '充值订阅') + '</button>'
+                        : '')
+                    + '<button type="button" onclick="if(window.openInviteModal)window.openInviteModal();" '
+                      + 'style="padding:8px 14px;background:var(--primary);color:#fff;border:0;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">'
+                      + _mt('mineInviteInputBtn', '邀请码输入') + '</button>'
+                    + '</div>'
                     + _vipReminder
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
                     + '<span>' + _mt('mineAccountFirstLogin', '📅 首次登录: ') + createdStr + '</span>'
                     + '<span>' + _mt('mineAccountLastLogin', '📅 上次登录: ') + lastStr + '</span></div>'
-                    // 已是会员则不再显示「输入邀请码」表单：VIP 用户看到它会误以为自己不是会员，
-                    // 进而去输入已作废的邀请码、收到「邀请码已被使用完毕」，误判为"VIP 丢了"。
-                    + ((window.Entitlement && window.Entitlement.isVip()) ? '' : _buildInviteFormHTML());
             } else {
                 accountInfo.innerHTML = '<div style="text-align:center;padding:8px 0;">'
                     + '<div style="font-size:14px;color:var(--gray-500);margin-bottom:10px;">' + _mt('mineAccountGuest', '未登录') + '</div>'

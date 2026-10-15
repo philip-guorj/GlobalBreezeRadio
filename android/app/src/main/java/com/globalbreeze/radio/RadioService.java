@@ -25,6 +25,11 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.media.AudioManager;
 import android.webkit.WebView;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -678,10 +683,69 @@ public class RadioService extends Service {
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "RadioPWA/" + filename);
             // 允许媒体扫描
             req.allowScanningByMediaScanner();
-            dm.enqueue(req);
+            long enqId = dm.enqueue(req);
             Log.d(TAG, "✅ DownloadManager 已入队: " + filename + " (url=" + url + ")");
+            // 【修复 6.0.1】APK 下载完成后主动拉起安装器（不再仅依赖通知栏点击）。
+            // 否则 Android 8+ 未授权"安装未知应用"时点击通知栏会静默无反应。
+            if (filename.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+                final File apkTarget = new File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "RadioPWA/" + filename);
+                final long dlId = enqId;
+                BroadcastReceiver apkDone = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context ctx, Intent intent) {
+                        long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
+                        if (id != dlId) return;
+                        try { ctx.unregisterReceiver(this); } catch (Exception ignore) {}
+                        new Handler(Looper.getMainLooper()).post(() -> promptInstallApk(apkTarget));
+                    }
+                };
+                registerReceiver(apkDone, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+            }
         } catch (Exception e) {
             Log.e(TAG, "❌ 下载失败: " + e.getMessage());
+        }
+    }
+
+    // ====== 【修复 6.0.1】APK 下载完成后主动拉起系统安装器 ======
+    // 不再依赖用户点击 DownloadManager 通知栏（Android 8+ 未授权"安装未知应用"时会静默无反应）。
+    private void promptInstallApk(File apkFile) {
+        if (apkFile == null || !apkFile.exists()) {
+            Log.e(TAG, "❌ APK 文件不存在: " + (apkFile == null ? "null" : apkFile.getAbsolutePath()));
+            return;
+        }
+        // Android 8+ 必须先获得"安装未知应用"授权，否则主动拉起也会被系统拦截
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()) {
+            // 跳转到设置页引导用户授权（授权后需重新点一次下载/安装）
+            Intent guide = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+            guide.setData(Uri.parse("package:" + getPackageName()));
+            guide.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(guide);
+                Log.d(TAG, "⚠️ 未授权安装未知应用，已引导到设置页开启");
+            } catch (Exception e) {
+                Log.e(TAG, "❌ 跳转授权页失败: " + e.getMessage());
+            }
+            return;
+        }
+        // 用 FileProvider 暴露 APK（Android 7+ 禁止 file:// 跨应用传递）
+        Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+        Uri apkUri;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            apkUri = Uri.fromFile(apkFile);
+        }
+        install.setData(apkUri);
+        install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(install);
+            Log.d(TAG, "🚀 已主动拉起安装器: " + apkFile.getName());
+        } catch (Exception e) {
+            Log.e(TAG, "❌ 拉起安装器失败: " + e.getMessage());
         }
     }
 

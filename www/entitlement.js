@@ -389,6 +389,7 @@
                 if (typeof global.showToast === 'function') global.showToast(global.brT ? global.brT('toastVipActivated', '已开通 VIP 🎉') : '已开通 VIP 🎉');
                 input.value = '';
                 api.refresh();   // 刷新会员状态
+                var _m = document.getElementById('brInviteModal'); if (_m) _m.style.display = 'none';
                 if (typeof global.refreshMinePage === 'function') global.refreshMinePage();
             } else {
                 if (status) status.textContent = (res && res.message) || '兑换失败';

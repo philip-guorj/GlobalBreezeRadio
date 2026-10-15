@@ -125,6 +125,8 @@
       <th onclick="sortTable(6, 'numeric', true)" style="cursor:pointer">收听 ↕</th>
       <th onclick="sortTable(7, 'numeric', true)" style="cursor:pointer">收藏 ↕</th>
       <th onclick="sortTable(8, 'numeric', true)" style="cursor:pointer">累计时长 ↕</th>
+      <th onclick="sortTable(9, 'string')" style="cursor:pointer">VIP ↕</th>
+      <th onclick="sortTable(10, 'date')" style="cursor:pointer">到期日 ↕</th>
       <th>操作</th>
     </tr></thead>
     <tbody>
@@ -139,6 +141,8 @@
       <td>{{ u.listen_count }}</td>
       <td>{{ u.fav_count }}</td>
       <td title="原始秒数: {{ u.total_duration or 0 }}" data-sec="{{ u.total_duration or 0 }}">{{ u.total_duration|format_hms }}</td>
+      <td>{% if u.vip_active %}<span style="background:#2e7d32;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px">VIP{% if u.vip_permanent %}·永久{% endif %}</span>{% else %}<span style="color:#9e9e9e">—</span>{% endif %}</td>
+      <td>{% if u.vip_permanent %}永久{% elif u.vip_expires_at %}{{ u.vip_expires_at.strftime('%Y-%m-%d') }}{% else %}—{% endif %}</td>
       <td><button class="btn btn-sm btn-primary" data-id="{{ u.id }}" data-email="{{ u.email|e }}" data-name="{{ u.name or ''|e }}" onclick="openEdit(this)">✏️ 编辑</button></td>
     </tr>
     <tr class="user-detail-row" id="detail-{{ u.id }}">

@@ -5892,8 +5892,6 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
     with open(fpath, "wb") as f:
         f.write(data)
 
-    now = datetime.now(timezone.utc)
-    expires_at = now + timedelta(days=days)
     payee_ok = (expect_payee in payee) or (payee in expect_payee)
     review_note = "" if payee_ok else "payee_mismatch"
 
@@ -5907,6 +5905,26 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
                 raise HTTPException(400, "截图显示支付未成功，请上传『支付成功』截图")
             if amount is None or abs(amount - expect_amount) > 0.01:
                 raise HTTPException(400, f"金额不符：截图 {amount}，应付 {expect_amount}")
+
+            # 累加会员时长（与邀请码逻辑一致）：在用户已有有效会员到期日基础上顺延 days 天，不缩短；
+            # 已是永久会员（存在 expires_at IS NULL 的权益）则保持永久。
+            cur.execute(
+                "SELECT BOOL_OR(expires_at IS NULL) FROM user_entitlements "
+                "WHERE user_id=%s AND is_active=TRUE AND (expires_at IS NULL OR expires_at > NOW())",
+                (uid,))
+            _perm = cur.fetchone()
+            _perm = bool(_perm and _perm[0])
+            if _perm:
+                expires_at = None
+            else:
+                cur.execute(
+                    "SELECT MAX(expires_at) FROM user_entitlements "
+                    "WHERE user_id=%s AND is_active=TRUE AND expires_at > NOW()", (uid,))
+                _latest = cur.fetchone()
+                _latest = _latest[0] if _latest and _latest[0] else None
+                now = datetime.now(timezone.utc)
+                base = _latest if _latest and _latest > now else now
+                expires_at = base + timedelta(days=days)
 
             # 收款码固定为"果换米"，付款成功即视为有效；收款人仅作弱信号记录，不阻断开通
             # （OCR 偶发误识不应影响真实付款用户，伪造截图只能靠每日对账发现）
@@ -5936,7 +5954,7 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
 
     if review_status == "verified":
         return {"status": "ok", "vip": True, "review": "auto",
-                "expires_at": expires_at.isoformat()}
+                "expires_at": expires_at.isoformat() if expires_at else None}
     return {"status": "ok", "vip": False, "review": "pending",
             "message": "已提交，客服核对后开通"}
 
@@ -5964,8 +5982,24 @@ async def vip_wechat_review(request: Request):
             uid, transfer_no = row
             if action == "verify":
                 days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
-                now = datetime.now(timezone.utc)
-                expires_at = now + timedelta(days=days)
+                # 累加会员时长（与邀请码逻辑一致）：顺延已有有效会员到期日，不缩短；永久会员保持永久
+                cur.execute(
+                    "SELECT BOOL_OR(expires_at IS NULL) FROM user_entitlements "
+                    "WHERE user_id=%s AND is_active=TRUE AND (expires_at IS NULL OR expires_at > NOW())",
+                    (uid,))
+                _perm = cur.fetchone()
+                _perm = bool(_perm and _perm[0])
+                if _perm:
+                    expires_at = None
+                else:
+                    cur.execute(
+                        "SELECT MAX(expires_at) FROM user_entitlements "
+                        "WHERE user_id=%s AND is_active=TRUE AND expires_at > NOW()", (uid,))
+                    _latest = cur.fetchone()
+                    _latest = _latest[0] if _latest and _latest[0] else None
+                    now = datetime.now(timezone.utc)
+                    base = _latest if _latest and _latest > now else now
+                    expires_at = base + timedelta(days=days)
                 cur.execute(
                     """INSERT INTO user_entitlements
                        (user_id,platform,source,product_id,original_transaction_id,
