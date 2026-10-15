@@ -1,10 +1,9 @@
 /**
- * 寰宇听风 · 会员权益门控（方案 B）
+ * 寰宇听风 · 会员权益门控（方案 A 全平台门控）
  *
  * 策略：
- *   - iOS + Web：完整门控（搜索/分类深度、收藏云同步、AI 需 VIP）
- *   - Android：豁免（搜索/分类/云同步不限；AI 由服务端按每日配额控制）
- *   - 权益绑定账号：iOS 购买的会员，在 Web / Android 同样有效
+ *   - 所有平台（iOS + Android + Web）：完整门控（搜索/分类深度、收藏云同步、AI 需 VIP）
+ *   - 权益严格绑定「账号」：VIP 仅登录账号享有；游客态（未登录）一律按非会员处理
  *
  * 对外 API:
  *   Entitlement.platform()                 -> 'ios' | 'android' | 'web'
@@ -37,6 +36,9 @@
         freeLimits: DEFAULTS,
         loaded: false,
         expire: null,   // VIP 过期时间（ms 时间戳），无则 null
+        // 邀请码可用资格（服务端权威判定：仅会员到期前 N 日内可用）
+        // 付费订阅（Apple IAP / 微信）不受此限制，任何时间都能买。
+        invite: { eligible: true, reason: 'ok', message: '', windowDays: 3, daysLeft: null },
         ts: 0
     };
 
@@ -63,12 +65,43 @@
         isEnforced: function () { return state.enforced; },
         isLoaded: function () { return state.loaded; },
 
+        /** 当前能否使用邀请码（服务端权威；旧后端未下发时按可用处理）。
+         *  规则：非会员/已过期/会员剩余 ≤ windowDays 天可用；永久会员不可用。
+         *  付费订阅（Apple IAP / 微信）不受此限制。 */
+        isInviteEligible: function () { return !!state.invite.eligible; },
+
+        /** 不可用时的用户可见说明（优先本地化，其次服务端文案）。可用时返回 ''。 */
+        inviteBlockMessage: function () {
+            if (state.invite.eligible) return '';
+            var w = state.invite.windowDays || 3;
+            var d = (typeof state.invite.daysLeft === 'number')
+                ? Math.max(0, Math.ceil(state.invite.daysLeft)) : null;
+            var t = function (k, fb) {
+                try { if (typeof global.brT === 'function') return global.brT(k, fb); } catch (e) {}
+                return fb;
+            };
+            switch (state.invite.reason) {
+                case 'permanent':
+                    return t('invitePermanent', '你已是永久会员，无需使用邀请码');
+                case 'not_logged_in':
+                    return t('inviteNeedLogin', '请先登录后再使用邀请码');
+                case 'too_early':
+                    return (d === null)
+                        ? t('inviteTooEarlyNoDays', '到期前 {0} 天内才能使用邀请码续期').replace('{0}', w)
+                        : t('inviteTooEarly', '会员还剩 {0} 天到期，到期前 {1} 天内才能使用邀请码续期')
+                            .replace('{0}', d).replace('{1}', w);
+                default:
+                    return state.invite.message || t('inviteUnavailable', '当前不可使用邀请码');
+            }
+        },
+
         freeLimit: function (key) {
             return (state.freeLimits && state.freeLimits[key]) || DEFAULTS[key] || 0;
         },
 
         canLoadMore: function () {
-            // 已登录会员，或豁免平台（Android）→ 允许继续加载
+            // 已登录会员，或未强制门控（BR_VIP_GATE_ENABLED=0）→ 允许继续加载。
+            // 门控总开关开启后全平台均强制，游客态/非会员一律被门控。
             return api.isVip() || !state.enforced;
         },
 
@@ -138,6 +171,7 @@
                 global.localStorage.setItem(STORE_KEY, JSON.stringify({
                     vip: state.vip, platform: state.platform, enforced: state.enforced,
                     loggedIn: state.loggedIn, freeLimits: state.freeLimits, expire: state.expire,
+                    invite: state.invite,
                     ts: Date.now()
                 }));
             } catch (e) { /* ignore */ }
@@ -145,12 +179,12 @@
 
         _apply: function (data) {
             if (!data) return;
-            state.vip = !!data.vip;
-            // 平台以客户端探测为准，禁止被服务端 platform 字段覆盖：
-            // 否则服务端一旦误报 android，下面 enforced 会变成 !!data.enforced（常为假），
-            // 门控即“过一阵子自动失效”。iOS/Web 始终强制门控，Android 才听服务端。
-            state.enforced = (state.platform === 'android') ? !!data.enforced : true;
             state.loggedIn = !!data.logged_in;
+            // VIP 权益严格绑定登录账号：未登录（游客态）强制清空，杜绝残留
+            state.vip = !!data.vip && state.loggedIn;
+            // 平台以客户端探测为准（服务端 platform 字段不覆盖探测值），
+            // 但门控强度统一听服务端 data.enforced（方案 A 全平台门控）。
+            state.enforced = !!data.enforced;
             state.freeLimits = data.free_limits || DEFAULTS;
             // 会员过期时间：兼容服务端多种字段命名（秒/毫秒/ISO 字符串）
             var _expRaw = data.expire || data.expire_at || data.expiry || data.expires_at
@@ -165,6 +199,17 @@
                 }
             }
             state.expire = _expMs;
+            // 邀请码资格：服务端权威判定（旧版后端不下发这些字段时保持默认可用）
+            if (data.invite_eligible !== undefined || data.invite_reason !== undefined) {
+                state.invite = {
+                    eligible: (data.invite_eligible === undefined) ? true : !!data.invite_eligible,
+                    reason: data.invite_reason || '',
+                    message: data.invite_message || '',
+                    windowDays: (typeof data.invite_window_days === 'number')
+                        ? data.invite_window_days : (state.invite.windowDays || 3),
+                    daysLeft: (typeof data.vip_days_left === 'number') ? data.vip_days_left : null
+                };
+            }
             state.loaded = true;
             state.ts = Date.now();
             api._saveCache();
@@ -308,6 +353,11 @@
             redeem.style.cssText = 'width:100%;padding:11px 0;margin-top:10px;border:1px solid var(--ios-blue);'
                 + 'border-radius:10px;background:#fff;color:var(--ios-blue);font-size:var(--font-15);font-weight:600;cursor:pointer;';
             redeem.onclick = function () {
+                // 运行期二次校验：弹窗打开后权益可能已被刷新（5 分钟轮询 / 登录后刷新）
+                if (!api.isInviteEligible()) {
+                    status.textContent = api.inviteBlockMessage();
+                    return;
+                }
                 var code = (input.value || '').trim();
                 if (!code) { status.textContent = '请输入邀请码'; return; }
                 redeem.disabled = true; redeem.textContent = '兑换中…';
@@ -334,6 +384,19 @@
                 + 'color:#999;cursor:pointer;text-align:center;line-height:1.4;';
             later.onclick = function () { closeModal(); };
 
+            // 邀请码窗口限制：仅在会员到期前 N 日内可用（付费订阅不受此限制）
+            var _blockMsg = api.inviteBlockMessage();
+            if (_blockMsg) {
+                input.disabled = true;
+                input.placeholder = _blockMsg;
+                input.style.opacity = '0.6';
+                redeem.disabled = true;
+                redeem.style.opacity = '0.45';
+                redeem.style.cursor = 'not-allowed';
+                status.textContent = _blockMsg;
+                status.style.color = '#999';
+            }
+
             box.appendChild(h); box.appendChild(p);
             box.appendChild(input); box.appendChild(status);
             box.appendChild(btn); box.appendChild(redeem); box.appendChild(later);
@@ -357,11 +420,16 @@
 
     var cached = api._loadCache();
     if (cached) {
-        state.vip = !!cached.vip;
-        state.enforced = (state.platform === 'android') ? !!cached.enforced : true;
-        state.loggedIn = !!cached.logged_in;
+        // 缓存恢复时同步检查真实登录态（token 在 localStorage，不依赖缓存）
+        var _cachedLoggedIn = !!cached.logged_in
+            && typeof global.isLoggedIn === 'function'
+            && global.isLoggedIn();
+        state.vip = !!cached.vip && _cachedLoggedIn;
+        state.enforced = !!cached.enforced;
+        state.loggedIn = _cachedLoggedIn;
         state.freeLimits = cached.freeLimits || DEFAULTS;
-        state.expire = cached.expire || null;
+        state.expire = (state.vip) ? (cached.expire || null) : null;
+        if (cached.invite && cached.invite.eligible !== undefined) state.invite = cached.invite;
         state.ts = cached.ts || 0;
     }
 
@@ -380,6 +448,11 @@
         var btn = document.getElementById('mineInviteBtn');
         var status = document.getElementById('mineInviteStatus');
         if (!input || !btn) return;
+        // 邀请码窗口限制（服务端权威判定；付费订阅不受限）
+        if (!api.isInviteEligible()) {
+            if (status) { status.style.color = '#999'; status.textContent = api.inviteBlockMessage(); }
+            return;
+        }
         var code = (input.value || '').trim();
         if (!code) { if (status) status.textContent = '请输入邀请码'; return; }
         btn.disabled = true; btn.textContent = '兑换中…';

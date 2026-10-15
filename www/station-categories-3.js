@@ -238,10 +238,52 @@
     }
     setInterval(_refreshListenStats, 5 * 60 * 1000);
 
+    // 邀请码窗口限制：仅在会员到期前 N 日内可用（充值订阅/Apple IAP 不受此限制）。
+    // 返回不可用原因文案，可用时返回 ''。
+    function _inviteBlockMessage() {
+        if (window.Entitlement && typeof window.Entitlement.inviteBlockMessage === 'function') {
+            return window.Entitlement.inviteBlockMessage() || '';
+        }
+        return '';
+    }
+
+    /** 按当前资格刷新弹窗内输入/按钮状态。返回不可用文案（可用时 ''）。 */
+    function _syncInviteModalState() {
+        var blk = _inviteBlockMessage();
+        var ii = document.getElementById('mineInviteInput');
+        var ib = document.getElementById('mineInviteBtn');
+        var is = document.getElementById('mineInviteStatus');
+        if (ii) {
+            ii.disabled = !!blk;
+            ii.style.opacity = blk ? '0.6' : '';
+            if (blk) ii.placeholder = blk;
+        }
+        if (ib) {
+            ib.disabled = !!blk;
+            ib.style.opacity = blk ? '0.45' : '';
+            ib.style.cursor = blk ? 'not-allowed' : 'pointer';
+        }
+        if (is) { is.style.color = blk ? '#999' : '#e4393c'; is.textContent = blk || ''; }
+        return blk;
+    }
+
+    /** 窗口外点击「邀请码输入」时的提示（不可用时 toast，可用时才开弹窗）。 */
+    window.notifyInviteBlocked = function () {
+        var msg = _inviteBlockMessage();
+        if (!msg) { if (window.openInviteModal) window.openInviteModal(); return; }
+        if (typeof window.showToast === 'function') window.showToast(msg);
+    };
+
     // 邀请码录入弹窗：点击「邀请码输入」按钮唤起，录入后时长累加至 VIP
     window.openInviteModal = function () {
         var existing = document.getElementById('brInviteModal');
-        if (existing) { existing.style.display = 'flex'; var fi = document.getElementById('mineInviteInput'); if (fi) fi.focus(); return; }
+        if (existing) {
+            existing.style.display = 'flex';
+            var _blk0 = _syncInviteModalState();
+            var fi0 = document.getElementById('mineInviteInput');
+            if (fi0 && !_blk0) fi0.focus();
+            return;
+        }
         var overlay = document.createElement('div');
         overlay.id = 'brInviteModal';
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
@@ -258,8 +300,9 @@
             + '</div>'
             + '</div>';
         document.body.appendChild(overlay);
+        var _blk = _syncInviteModalState();
         var fi = document.getElementById('mineInviteInput');
-        if (fi) fi.focus();
+        if (fi && !_blk) fi.focus();
     };
 
     /**
@@ -283,6 +326,8 @@
                 var email = userInfo ? (userInfo.email || '') : '';
                 var createdStr = _formatDate(userInfo ? userInfo.createdAt : null);
                 var lastStr = _formatDate(userInfo ? userInfo.lastLoginAt : null);
+                // 邀请码是否处于「到期前 N 日」窗口之外（不可用时置灰入口）
+                var _inviteBlocked = _inviteBlockMessage();
                 // VIP 剩余日数 + 提前 1 周续订提醒
                 var _vipLabel = '<span style="color:var(--gray-500);">' + _mt('mineAccountFree', '普通用户') + '</span>';
                 var _vipReminder = '';
@@ -328,13 +373,18 @@
                     + _vipLabel
                     + '</div>'
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 2px;">'
-                    + (window.VipWechat && window.VipWechat.isAndroid && window.VipWechat.isAndroid()
+                    // 充值订阅入口：非 iOS 端（Android + Web）均显示微信扫码开通；iOS 走 App Store IAP
+                    + (window.VipWechat && window.VipWechat.isSupported && window.VipWechat.isSupported()
                         ? '<button type="button" onclick="if(window.VipWechat)window.VipWechat.open();" '
                           + 'style="padding:8px 14px;background:var(--ios-blue,#007aff);color:#fff;border:0;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">'
                           + _mt('mineSubscribeBtn', '充值订阅') + '</button>'
                         : '')
-                    + '<button type="button" onclick="if(window.openInviteModal)window.openInviteModal();" '
-                      + 'style="padding:8px 14px;background:var(--primary);color:#fff;border:0;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">'
+                    // 会员剩余时长超出「到期前 N 日」窗口时置灰（充值订阅不受此限制）
+                    + '<button type="button" onclick="if(window.notifyInviteBlocked)window.notifyInviteBlocked();" '
+                      + 'style="padding:8px 14px;border:0;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap;'
+                      + (_inviteBlocked
+                          ? 'background:#c3c3cb;color:#fff;cursor:not-allowed;opacity:.85;">'
+                          : 'background:var(--primary);color:#fff;cursor:pointer;">')
                       + _mt('mineInviteInputBtn', '邀请码输入') + '</button>'
                     + '</div>'
                     + _vipReminder

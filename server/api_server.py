@@ -1299,7 +1299,7 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
     logger = logging.getLogger(__name__)
     uid = get_user_id(request)
 
-    # ===== 方案B：收藏云同步为会员功能（Android 豁免） =====
+    # ===== 方案A 全平台门控：收藏云同步为会员功能（含 Android） =====
     _platform = entitlement.get_client_platform(request)
     if entitlement.is_enforced(_platform) and not entitlement.has_vip(uid):
         raise HTTPException(402, detail={
@@ -2172,7 +2172,7 @@ def list_stations(
     if order not in ("asc", "desc"):
         raise HTTPException(400, "order 只能是 asc 或 desc")
 
-    # ===== 方案B 门控：iOS/Web 非会员限制搜索深度；Android 豁免 =====
+    # ===== 方案A 全平台门控：非会员限制搜索深度（含 Android） =====
     access = entitlement.resolve_access(request, platform)
     vip_limited = access["enforced"] and not access["vip"]
     if vip_limited:
@@ -3087,7 +3087,7 @@ def ai_search(request: Request, q: str = Query(..., min_length=1, description="�
     AI 语义搜索 -- 用自然语言描述想听的电台类型
     例: /api/v1/ai/search?q=适合开车听的摇滚电台
 
-    方案B：会员功能。iOS/Web 非会员 → 402；Android 豁免但走每日配额。
+    方案A 全平台门控：非会员 → 402（需 VIP）。
     """
     access = entitlement.resolve_access(request, platform)
     quota = entitlement.check_and_consume_ai_quota(access, device_id)
@@ -3893,7 +3893,7 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
     except HTTPException:
         pass  # 未登录：若有 device_id 用匿名画像，否则热门
 
-    # ===== 方案B：AI 推荐为会员功能；iOS/Web 非会员降级为「热门推荐」而非报错 =====
+    # ===== 方案A 全平台门控：AI 推荐为会员功能；非会员降级为「热门推荐」而非报错（含 Android） =====
     _access = entitlement.resolve_access(request, platform)
     _vip_limited = _access["enforced"] and not _access["vip"]
     if _vip_limited:
@@ -5647,7 +5647,7 @@ def get_icon(url: str = Query(..., description="Favicon URL")):
 
 
 # ============================================================
-# 会员权益（方案B：iOS + Web 门控，Android 豁免）
+# 会员权益（方案A 全平台门控：含 Android）
 # ============================================================
 
 class AppleReceiptRequest(BaseModel):
@@ -5668,6 +5668,13 @@ def me_entitlement(request: Request,
                    platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
     """查询当前账号的会员权益与所在平台的门控策略（前端据此渲染 🔒 与引导）。"""
     access = entitlement.resolve_access(request, platform)
+    # 邀请码可用资格：仅在会员到期前 N 日内可用（付费订阅不受此限制）
+    # 复用 resolve_access() 已查到的到期信息，避免重复查库
+    invite = entitlement.get_invite_eligibility(
+        access.get("user_id"),
+        access.get("expires_at"),
+        access.get("vip_permanent", False),
+    )
     return {
         "status": "ok",
         "vip": access["vip"],
@@ -5678,6 +5685,11 @@ def me_entitlement(request: Request,
         # 会员到期时间（ISO）与是否永久会员；前端「我的」页据此渲染到期日期
         "expires_at": access.get("expires_at"),
         "vip_permanent": access.get("vip_permanent", False),
+        "invite_eligible": bool(invite.get("eligible")),
+        "invite_reason": invite.get("reason"),
+        "invite_message": invite.get("message") or "",
+        "invite_window_days": entitlement.invite_window_days(),
+        "vip_days_left": invite.get("days_left"),
     }
 
 
@@ -5686,12 +5698,20 @@ def redeem_invite(req: InviteRedeemRequest, request: Request):
     """用邀请码兑换免费 VIP（需登录，账号级真实发放）。
 
     服务端原子认领邀请码并写入 user_entitlements；返回与 /me/entitlement
-    一致的权益结构，前端据此立即解锁 VIP。邀请码无效/已用完/需登录均返回错误。
+    一致的权益结构，前端据此立即解锁 VIP。
+
+    拒绝情形（均在认领邀请码**之前**判定，不会消耗该码额度）：
+      未登录(401) / 永久会员 / 有效会员剩余时长超出「到期前 N 日」窗口 /
+      该码当前用户已使用过 / 邀请码无效或已用完。
+    付费订阅（Apple IAP、微信）不受窗口限制，随时可购买续费。
     """
     uid = get_user_id(request)  # 未登录抛 401
     result = entitlement.redeem_invite_code(uid, req.code, request)
     if not result.get("ok"):
-        raise HTTPException(status_code=400, detail=result.get("message", "兑换失败"))
+        raise HTTPException(
+            status_code=400,
+            detail=result.get("message") or "兑换失败",
+        )
     access = entitlement.resolve_access(request, None)
     return {
         "status": "ok",
@@ -5855,16 +5875,21 @@ def vip_wechat_status(request: Request):
 
 
 @app.post("/api/v2/vip/wechat/submit")
-async def vip_wechat_submit(image: UploadFile = File(...), request: Request = None):
-    """安卓用户上传微信支付成功截图 → OCR → 校验 → 自动/转人工发放 VIP。
+async def vip_wechat_submit(image: UploadFile = File(...), request: Request = None,
+                            platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
+    """安卓/Web 用户上传微信支付成功截图 → OCR → 校验 → 自动/转人工发放 VIP。
 
     安全设计：
       - transfer_no 唯一索引防重放（同一张截图/单号只能成功提交一次）
       - 金额必须 == 配置应付额；状态必须含"成功"
       - 收款人(果换米)做模糊包含校验：匹配则自动发放，否则转 pending 人工
       - 截图存私有目录（不暴露公网），含卡号后四位属隐私
+      - 权益入库平台标签跟随客户端真实平台（android/web），不再固定 'android'
     """
     uid = get_user_id(request)
+    # 入库平台标签跟随客户端真实平台（前端 submit 会带 &platform=）
+    p = entitlement.get_client_platform(request, platform)
+    plat_tag = p if p in ("android", "web", "ios") else "android"
     data = await image.read()
     if not data or len(data) > 10 * 1024 * 1024:
         raise HTTPException(400, "截图无效或过大（上限 10MB）")
@@ -5932,11 +5957,11 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
                 """INSERT INTO user_entitlements
                    (user_id,platform,source,product_id,original_transaction_id,
                     expires_at,is_active,created_at,updated_at)
-                   VALUES (%s,'android','wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                   VALUES (%s,%s,'wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
                    ON CONFLICT (user_id,platform,source,original_transaction_id)
                    DO UPDATE SET expires_at=EXCLUDED.expires_at,
                                  is_active=TRUE, updated_at=NOW()""",
-                (uid, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                (uid, plat_tag, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
             entitlement.invalidate_vip_cache(uid)
             review_status = "verified"
 
@@ -5944,8 +5969,8 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
                 """INSERT INTO vip_payment_proofs
                    (user_id,platform,transfer_no,amount,payee,method,raw_json,
                     screenshot_path,status,vip_expires_at,review_note,created_at,updated_at)
-                   VALUES (%s,'android',%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
-                (uid, transfer_no, amount, payee, proof.get("method"),
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
+                (uid, plat_tag, transfer_no, amount, payee, proof.get("method"),
                  json.dumps(proof, ensure_ascii=False), fpath, review_status,
                  expires_at, review_note))
         conn.commit()

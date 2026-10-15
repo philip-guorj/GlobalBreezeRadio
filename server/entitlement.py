@@ -3,10 +3,9 @@
 """
 BR 会员权益（entitlement）模块 —— 方案 B
 
-策略（方案 B）：
-  - iOS + Web：完整门控（搜索/分类限量、收藏云同步、AI 需 VIP）
-  - Android：暂不门控搜索/分类/云同步，但 AI 走每日配额（控推理成本）
-  - 权益绑定「账号」而非设备/平台：iOS 购买的会员，在 Web / Android 同样有效
+策略（方案 A，全平台门控）：
+  - 所有平台（iOS + Android + Web）：完整门控（搜索/分类限量、收藏云同步、AI 需 VIP）
+  - 权益严格绑定「账号」：VIP 仅登录账号享有；游客态（未登录）一律按非会员处理
 
 对外接口:
   resolve_access(request, platform_q)   -> 当前请求的权益上下文
@@ -40,11 +39,11 @@ logger = logging.getLogger("entitlement")
 FREE_LIMITS = {
     "search": 20,     # 搜索结果免费上限（条）
     "category": 12,   # 分类页免费展示条数
-    "ai_daily": 5,    # 非会员在豁免平台（Android）的每日 AI 次数
+    "ai_daily": 5,    # （保留字段；全平台门控后 AI 由 VIP 直接门控，非会员 402）
 }
 
-# 豁免平台：暂不执行完整门控
-EXEMPT_PLATFORMS = {"android"}
+# 豁免平台：无（全平台统一门控，含 Android）
+EXEMPT_PLATFORMS = set()
 
 APPLE_PRODUCTION_URL = "https://buy.itunes.apple.com/verifyReceipt"
 APPLE_SANDBOX_URL = "https://sandbox.itunes.apple.com/verifyReceipt"
@@ -113,7 +112,7 @@ def vip_gate_enabled() -> bool:
 def is_enforced(platform: str) -> bool:
     """该平台是否执行完整 VIP 门控。
 
-    条件：总开关已打开 且 平台非豁免（方案B：Android 豁免）。
+    条件：总开关已打开（方案 A 全平台门控，EXEMPT_PLATFORMS 已清空）。
     """
     if not vip_gate_enabled():
         return False
@@ -245,7 +244,7 @@ def require_vip(access: dict, feature: str = "该功能") -> None:
     )
 
 
-# ============ AI 配额（Android 等豁免平台的成本控制） ============
+# ============ AI 配额（全平台成本控制兜底） ============
 def _ai_quota_key(access: dict, device_id: Optional[str] = None) -> str:
     uid = access.get("user_id")
     if uid:
@@ -254,10 +253,10 @@ def _ai_quota_key(access: dict, device_id: Optional[str] = None) -> str:
 
 
 def check_and_consume_ai_quota(access: dict, device_id: Optional[str] = None) -> dict:
-    """AI 访问判定：
+    """AI 访问判定（方案 A 全平台门控）：
     - 会员：放行
-    - 受限平台（ios/web）非会员：直接 402（需 VIP）
-    - 豁免平台（android）非会员：每日 FREE_LIMITS['ai_daily'] 次
+    - 非会员：直接 402（需 VIP，全平台统一）
+    - 配额表仅作成本控制兜底（VIP 已放行；DB 异常时放行不阻断）
     """
     if access.get("vip"):
         return {"allowed": True, "remaining": None, "limited_by": None}
@@ -867,26 +866,136 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
     }
 
 
+def invite_window_days() -> int:
+    """邀请码可用窗口（天）：仅在会员到期前 N 日内允许兑换，默认 3 天。
+
+    运营规则：邀请码是「到期续期福利」，不是「叠加囤时长」的手段，
+    故不允许会员在有效期还很远时连续兑换。可用环境变量 BR_INVITE_WINDOW_DAYS 覆盖。
+
+    注意：**付费订阅（Apple IAP / 微信）不受此限制**——那两条发放路径
+    （grant_from_apple / 微信支付发放）不经本模块，随时可购买续费。
+    """
+    raw = os.getenv("BR_INVITE_WINDOW_DAYS", "3").strip()
+    try:
+        days = int(raw)
+    except (TypeError, ValueError):
+        days = 3
+    return max(0, days)
+
+
+def _coerce_exp(v):
+    """把 ISO 字符串/None 统一成 datetime（解析失败返回 None，交由调用方回退查库）。"""
+    if v is None or isinstance(v, datetime):
+        return v
+    try:
+        s = str(v).strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        return datetime.fromisoformat(s)
+    except (ValueError, TypeError):
+        return None
+
+
+def get_invite_eligibility(user_id: Optional[int],
+                           expires_at=None, permanent: Optional[bool] = None) -> dict:
+    """判断该账号当前能否使用邀请码。
+
+    expires_at / permanent 可由调用方传入 resolve_access() 已经查到的结果，
+    省掉一次 DB 查询（/me/entitlement 属高频接口）；不传或解析失败则自行查库。
+
+    返回 {eligible, reason, days_left, permanent, message}
+      reason: ok            —— 可用（非会员 / 已过期 / 剩余 ≤ 窗口）
+              not_logged_in —— 未登录
+              permanent     —— 永久会员（无到期日，永远不在窗口内）
+              too_early     —— 有效会员但剩余时长 > 窗口
+    """
+    window = invite_window_days()
+    if not user_id:
+        return {
+            "eligible": False, "reason": "not_logged_in", "days_left": None,
+            "permanent": False, "message": "请先登录后再使用邀请码",
+        }
+
+    if permanent is None:
+        exp, permanent = get_vip_expire(user_id)
+    else:
+        permanent = bool(permanent)
+        exp = _coerce_exp(expires_at)
+        # 只有「传了到期时间却解析不出来」才回退查库；
+        # (None, False) 是「非会员/已过期」的正常表达，不该多查一次。
+        if expires_at is not None and exp is None:
+            exp, permanent = get_vip_expire(user_id)
+    if permanent:
+        return {
+            "eligible": False, "reason": "permanent", "days_left": None,
+            "permanent": True, "message": "你已是永久会员，无需使用邀请码",
+        }
+    if exp is None:
+        # 非会员 / 会员已过期：随时可用
+        return {"eligible": True, "reason": "ok", "days_left": 0.0,
+                "permanent": False, "message": ""}
+
+    now = datetime.now(timezone.utc)
+    remain = (exp - now).total_seconds() / 86400.0
+    if remain <= window:
+        return {"eligible": True, "reason": "ok", "days_left": max(remain, 0.0),
+                "permanent": False, "message": ""}
+
+    # 向上取整展示，避免「还剩 3.1 天」被说成 3 天
+    days_left = int(remain) + (1 if remain % 1 else 0)
+    return {
+        "eligible": False, "reason": "too_early",
+        "days_left": round(remain, 2), "permanent": False,
+        "message": f"会员还剩 {days_left} 天到期，"
+                   f"到期前 {window} 天内才能使用邀请码续期",
+    }
+
+
 def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = None) -> dict:
     """用邀请码兑换免费 VIP（服务端真实发放，账号级）。
 
-    流程：原子认领邀请码（used_count+1，仅当有效/启用/未超额/未过期）
+    流程：资格校验（未登录/永久会员/剩余时长超出窗口 → 拒绝，且**不消耗邀请码**）
+    → 同一码防重复使用 → 原子认领邀请码（used_count+1，仅当有效/启用/未超额/未过期）
     → 计算到期时间（不缩短用户已有的有效会员，已永久会员保持永久）
     → UPSERT user_entitlements(is_active=TRUE) → 失效 VIP 缓存。
-    返回 {ok, vip, expires_at, message}。
+    返回 {ok, vip, expires_at, message, reason}。
     """
     code = (code or "").strip().upper()
     if not code:
-        return {"ok": False, "message": "请输入邀请码"}
+        return {"ok": False, "reason": "empty", "message": "请输入邀请码"}
     try:
         platform = get_client_platform(request) if request is not None else "web"
     except Exception:  # noqa: BLE001
         platform = "web"
 
+    # ---- 0) 资格校验必须放在认领邀请码之前 ----
+    # 否则「不满足条件」也会把 used_count 加掉，用户白白损失一次额度。
+    elig = get_invite_eligibility(user_id)
+    if not elig.get("eligible"):
+        return {
+            "ok": False,
+            "reason": elig.get("reason"),
+            "days_left": elig.get("days_left"),
+            "message": elig.get("message") or "当前不可使用邀请码",
+        }
+
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 1) 原子认领：仅当 code 有效、启用、未超额、未过期时才递增
+            # 1) 同一邀请码同一用户只能用一次（防「连续使用」的另一面：同码反复刷）
+            cur.execute(
+                """
+                SELECT 1 FROM user_entitlements
+                 WHERE user_id = %s AND source = 'invite_code' AND ref_code = %s
+                 LIMIT 1
+                """,
+                (user_id, code),
+            )
+            if cur.fetchone():
+                return {"ok": False, "reason": "already_used_by_you",
+                        "message": "该邀请码你已使用过"}
+
+            # 2) 原子认领：仅当 code 有效、启用、未超额、未过期时才递增
             cur.execute(
                 """
                 UPDATE invite_codes
@@ -903,12 +1012,12 @@ def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = Non
             if not row:
                 cur.execute("SELECT 1 FROM invite_codes WHERE code = %s", (code,))
                 if not cur.fetchone():
-                    return {"ok": False, "message": "邀请码无效"}
-                return {"ok": False, "message": "邀请码已被使用完毕"}
+                    return {"ok": False, "reason": "invalid", "message": "邀请码无效"}
+                return {"ok": False, "reason": "exhausted", "message": "邀请码已被使用完毕"}
 
             vip_days = int(row[0] or 30)
 
-            # 2) 计算新到期时间：不缩短已有的有效会员
+            # 3) 计算新到期时间：不缩短已有的有效会员
             cur.execute(
                 "SELECT 1 FROM user_entitlements "
                 "WHERE user_id=%s AND is_active=TRUE AND expires_at IS NULL LIMIT 1",
@@ -929,7 +1038,7 @@ def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = Non
                 base = latest if latest and latest > now else now
                 expires_at = base + timedelta(days=vip_days)
 
-            # 3) 写入/续期账号级权益（original_transaction_id 用邀请码，保证唯一索引不冲突）
+            # 4) 写入/续期账号级权益（original_transaction_id 用邀请码，保证唯一索引不冲突）
             cur.execute(
                 """
                 INSERT INTO user_entitlements
@@ -958,6 +1067,7 @@ def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = Non
     invalidate_vip_cache(user_id)
     return {
         "ok": True,
+        "reason": "ok",
         "vip": True,
         "expires_at": expires_at.isoformat() if expires_at else None,
     }

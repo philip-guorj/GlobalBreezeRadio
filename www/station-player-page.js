@@ -898,8 +898,8 @@ window.sppMiniToggleFav = function() {
 
     window.openStationPlayerPage = function(station, index) {
         if (!station) return;
-        // VIP 门控：完整浮动播放页仅对 VIP / 豁免平台(Android)开放；
-        // 免费用户改为弹出升级引导，而非打开页面。底部迷你条保持免费。
+        // VIP 门控：完整浮动播放页仅对登录 VIP 开放（全平台，含 Android）；
+        // 免费用户/游客改为弹出升级引导，而非打开页面。底部迷你条保持免费。
         // 受服务端总开关控制：BR_VIP_GATE_ENABLED 关闭时 isEnforced()=false，所有人可打开。
         if (window.Entitlement && window.Entitlement.isEnforced() && !window.Entitlement.isVip()) {
             if (typeof window.Entitlement.showVipPrompt === 'function') window.Entitlement.showVipPrompt('浮动播放页');

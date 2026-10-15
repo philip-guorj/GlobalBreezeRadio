@@ -11,7 +11,6 @@ import os
 import platform
 import re
 import secrets
-import socket
 import subprocess
 import threading
 import time
@@ -465,7 +464,39 @@ def run_sql(sql: str, limit=200):
     except Exception as e:
         return [], [], str(e), None
 
-def get_users(offset=0, limit=50, q=""):
+# 用户列表可排序列白名单：前端 sort 参数 -> SQL 排序表达式（严禁拼接任意列名）
+USER_SORT_COLUMNS = {
+    "id": "u.id",
+    "email": "u.email",
+    "name": "u.name",
+    "device_id": "u.device_id",
+    "created_at": "u.created_at",
+    "last_login": "u.last_login",
+    "listen_count": "listen_count",
+    "fav_count": "fav_count",
+    "total_duration": "total_duration",
+    "vip_active": "vip_active",
+    "vip_expires_at": "vip_expires_at",
+}
+USER_SORT_DEFAULT = "id"
+
+
+def normalize_user_sort(sort: str, direction: str):
+    """把前端排序参数收敛到白名单列 + asc/desc，返回 (sort_key, order_col, direction)。
+
+    direction 一律返回小写（前端 URL/模板用），SQL 关键字在 get_users 里再转大写。
+    """
+    key = (sort or "").strip().lower()
+    if key not in USER_SORT_COLUMNS:
+        key = USER_SORT_DEFAULT
+    direction = "asc" if (direction or "").strip().lower() == "asc" else "desc"
+    return key, USER_SORT_COLUMNS[key], direction
+
+
+def get_users(offset=0, limit=50, q="", sort="", direction="desc"):
+    """服务端分页 + 服务端全量排序（排序作用于整张表，而非当前页）。"""
+    _, order_col, direction = normalize_user_sort(sort, direction)
+    order_dir = "ASC" if direction == "asc" else "DESC"
     conn = get_conn()
     where, params = "", []
     if q:
@@ -485,7 +516,9 @@ def get_users(offset=0, limit=50, q=""):
                  WHERE ue.user_id=u.id AND ue.is_active AND (ue.expires_at IS NULL OR ue.expires_at > NOW())) as vip_expires_at,
               (SELECT bool_or(is_active AND expires_at IS NULL)
                  FROM user_entitlements ue WHERE ue.user_id=u.id) as vip_permanent
-            FROM users u {where} ORDER BY u.id DESC LIMIT %s OFFSET %s
+            FROM users u {where}
+            ORDER BY {order_col} {order_dir} NULLS LAST, u.id DESC
+            LIMIT %s OFFSET %s
         """, params + [limit, offset])
         rows = cur.fetchall()
     conn.close()
@@ -543,260 +576,6 @@ def get_analytics(period="7d"):
         data["anon_top_stations_by_duration"] = cur.fetchall()
     conn.close()
     return data
-
-def init_ip_geo_cache():
-    """创建 IP 地理缓存表，并批量解析未缓存的 IP"""
-    import geoip2.database
-    import requests
-    import json
-    import time
-    db_path = "/home/ubuntu/GeoLite2-City.mmdb"
-    reader = geoip2.database.Reader(db_path) if os.path.exists(db_path) else None
-
-    conn = get_conn()
-    with conn.cursor() as cur:
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS ip_geo_cache (
-                ip_address VARCHAR(45) PRIMARY KEY,
-                country VARCHAR(64),
-                state VARCHAR(64),
-                country_code VARCHAR(8),
-                updated_at TIMESTAMP DEFAULT NOW()
-            )
-        """)
-        conn.commit()
-
-        # 批量取未缓存的 IP，或已有但 state 为空的
-        cur.execute("""
-            SELECT DISTINCT lal.ip_address FROM listening_anon_log lal
-            WHERE lal.ip_address IS NOT NULL
-            AND (
-                NOT EXISTS (SELECT 1 FROM ip_geo_cache WHERE ip_address=lal.ip_address)
-                OR EXISTS (SELECT 1 FROM ip_geo_cache WHERE ip_address=lal.ip_address AND (state IS NULL OR state=''))
-            )
-            LIMIT 5000
-        """)
-        rows = cur.fetchall()
-
-        if not rows:
-            if reader: reader.close()
-            conn.close()
-            return
-
-        logger.info(f"[geo] Resolving {len(rows)} IPs...")
-        from psycopg2.extras import execute_values
-        inserts = []
-        ipapi_count = 0
-
-        for (ip,) in rows:
-            country = state = cc = ""
-
-            # 尝试 GeoLite2 先
-            if reader:
-                try:
-                    resp = reader.city(ip)
-                    country = resp.country.name or ""
-                    state = resp.subdivisions.most_specific.name if resp.subdivisions else ""
-                    cc = resp.country.iso_code or ""
-                except Exception:
-                    pass
-
-            # 如果 GeoLite2 没有 state，用 ip-api.com 查询
-            if not state and country:
-                try:
-                    ipapi_count += 1
-                    r = requests.get(f"http://ip-api.com/json/{ip}?fields=country,regionName,countryCode", timeout=3)
-                    if r.ok:
-                        data = r.json()
-                        if data.get("country"):
-                            country = data.get("country", country)
-                            state = data.get("regionName", "")
-                            cc = data.get("countryCode", cc)
-                    time.sleep(0.1)  # 限速 ~600/min
-                except Exception:
-                    pass
-
-            if country:
-                inserts.append((ip, country[:64], state[:64], cc[:8]))
-
-        if inserts:
-            execute_values(cur,
-                "INSERT INTO ip_geo_cache (ip_address, country, state, country_code) VALUES %s ON CONFLICT (ip_address) DO NOTHING",
-                inserts, page_size=100
-            )
-            conn.commit()
-            logger.info(f"[geo] Cached {len(inserts)} IPs (ip-api: {ipapi_count})")
-
-    if reader: reader.close()
-    conn.close()
-
-def get_ip_stats():
-    # 先缓存新 IP
-    init_ip_geo_cache()
-    data = {}
-    conn = get_conn()
-    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        # 累计独立 IP 总数（全量）
-        cur.execute("""
-            SELECT COUNT(*) as total FROM (
-                SELECT ip_address FROM listening_anon_log WHERE ip_address IS NOT NULL
-                UNION
-                SELECT ip_address FROM user_history WHERE ip_address IS NOT NULL
-            ) all_ips
-        """)
-        data["cumulative_total"] = cur.fetchone()
-
-        # 当月独立 IP
-        cur.execute("""
-            SELECT COUNT(*) as total FROM (
-                SELECT lal.ip_address FROM listening_anon_log lal
-                WHERE lal.played_at > DATE_TRUNC('month', NOW()) AND lal.ip_address IS NOT NULL
-                UNION
-                SELECT uh.ip_address FROM user_history uh
-                WHERE uh.played_at > DATE_TRUNC('month', NOW()) AND uh.ip_address IS NOT NULL
-            ) month_ips
-        """)
-        data["monthly_total"] = cur.fetchone()
-
-        # ===== 按国家统计 =====
-        cur.execute("""
-            SELECT COALESCE(c.country, 'Unknown') as country,
-                   COUNT(DISTINCT lal.ip_address) as ips,
-                   COUNT(*) as hits
-            FROM listening_anon_log lal
-            LEFT JOIN ip_geo_cache c ON c.ip_address = lal.ip_address
-            WHERE lal.played_at > NOW() - INTERVAL '30 days'
-            GROUP BY c.country ORDER BY ips DESC
-        """)
-        data["country_stats"] = cur.fetchall()
-        data["country_labels"] = [r["country"][:15] for r in data["country_stats"]]
-        data["country_values"] = [r["ips"] for r in data["country_stats"]]
-
-        # ===== 按国家+州（省）统计 =====
-        cur.execute("""
-            SELECT COALESCE(c.country, 'Unknown') as country,
-                   COALESCE(c.state, '-') as state,
-                   COUNT(DISTINCT lal.ip_address) as ips,
-                   COUNT(*) as hits
-            FROM listening_anon_log lal
-            LEFT JOIN ip_geo_cache c ON c.ip_address = lal.ip_address
-            WHERE lal.played_at > NOW() - INTERVAL '30 days'
-            GROUP BY c.country, c.state ORDER BY ips DESC
-        """)
-        data["country_state_stats"] = cur.fetchall()
-
-        # ===== 每日独立 IP（近 30 天） =====
-        cur.execute("""
-            WITH daily_union AS (
-                SELECT DATE(played_at) as day, ip_address FROM listening_anon_log
-                WHERE played_at > NOW() - INTERVAL '30 days' AND ip_address IS NOT NULL
-                UNION ALL
-                SELECT DATE(played_at) as day, ip_address FROM user_history
-                WHERE played_at > NOW() - INTERVAL '30 days' AND ip_address IS NOT NULL
-            )
-            SELECT day, COUNT(DISTINCT ip_address) as ips
-            FROM daily_union GROUP BY day ORDER BY day
-        """)
-        rows = cur.fetchall()
-        data["daily_labels"] = [r["day"].strftime("%m/%d") for r in rows] if rows else []
-        data["daily_values"] = [r["ips"] for r in rows] if rows else []
-
-        # ===== 按月统计（今年） =====
-        cur.execute("""
-            WITH monthly AS (
-                SELECT DATE_TRUNC('month', played_at) as month, ip_address FROM listening_anon_log
-                WHERE played_at > DATE_TRUNC('year', NOW()) AND ip_address IS NOT NULL
-                UNION ALL
-                SELECT DATE_TRUNC('month', played_at) as month, ip_address FROM user_history
-                WHERE played_at > DATE_TRUNC('year', NOW()) AND ip_address IS NOT NULL
-            )
-            SELECT to_char(month, 'YYYY-MM') as month_label, COUNT(DISTINCT ip_address) as ips
-            FROM monthly GROUP BY month ORDER BY month
-        """)
-        data["monthly_breakdown"] = cur.fetchall()
-
-        # ===== 近日活跃 IP 排行 =====
-        cur.execute("""
-            SELECT lal.ip_address,
-                   COALESCE(c.country, '?') as country,
-                   COALESCE(c.state, '') as state,
-                   COUNT(*) as hits,
-                   COUNT(DISTINCT DATE(lal.played_at)) as days_active
-            FROM listening_anon_log lal
-            LEFT JOIN ip_geo_cache c ON c.ip_address = lal.ip_address
-            WHERE lal.played_at > NOW() - INTERVAL '7 days' AND lal.ip_address IS NOT NULL
-            GROUP BY lal.ip_address, c.country, c.state ORDER BY hits DESC LIMIT 30
-        """)
-        data["top_ips_7d"] = cur.fetchall()
-
-    conn.close()
-    return data
-
-def test_ai(q: str) -> dict:
-    r = {"query": q, "status": "unknown"}
-    try:
-        # 延迟导入，避免模块级崩溃
-        try:
-            from ai_service import ai_service as _ai
-        except Exception as e:
-            r["status"] = "error"
-            r["error"] = f"AI 服务加载失败: {e}"
-            logger.error(f"AI 服务导入失败: {e}")
-            return r
-
-        # 检查 AI 是否可用
-        if not _ai.available():
-            r["status"] = "error"
-            r["error"] = "未配置 AI API Key（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等环境变量）"
-            return r
-
-        # 带超时的 AI 调用
-        import concurrent.futures
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(
-                _ai.chat,
-                messages=[
-                    {"role": "system", "content": "你是一个全球网络电台搜索助手。根据用户需求，返回 3-5 个电台的关键词建议。每行一个关键词或短语，例如:\nChinese pop music\nMandarin songs\nCantopop"},
-                    {"role": "user", "content": f"用户想听: {q}，推荐搜索关键词"},
-                ],
-                temperature=0.3,
-                max_tokens=200,
-            )
-            try:
-                content, provider = future.result(timeout=30)
-            except concurrent.futures.TimeoutError:
-                r["status"] = "error"
-                r["error"] = "AI 请求超时（30秒）"
-                return r
-
-        r["ai_keywords"] = (content or "").strip()
-        r["provider"] = provider
-
-        # 数据库查询
-        try:
-            conn = get_conn()
-            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("""
-                    SELECT id, name, country, language, tags, stream_type, clickcount, lastcheckok
-                    FROM stations WHERE is_active=true AND
-                    (name ILIKE %s OR tags ILIKE %s OR country ILIKE %s OR language ILIKE %s OR tags_enriched ILIKE %s)
-                    ORDER BY clickcount DESC LIMIT 20
-                """, (f"%{q}%",) * 5)
-                r["db_results"] = cur.fetchall()
-            conn.close()
-        except Exception as db_err:
-            logger.warning(f"AI 查询数据库失败: {db_err}")
-            r["db_results"] = []
-
-        r["status"] = "ok"
-    except Exception as e:
-        import traceback
-        tb = traceback.format_exc()
-        r["status"] = "error"
-        r["error"] = str(e)
-        logger.error(f"AI 查询异常:\n{tb}")
-    return r
-
 
 # ========== 数据库管理 CRUD ==========
 
@@ -983,14 +762,32 @@ def dashboard(request: Request):
 
 @app.get("/admin/users", response_class=HTMLResponse)
 def users_page(request: Request, offset: int = 0, limit: int = 50, q: str = "",
+               sort: str = "", sort_dir: str = Query("desc", alias="dir"),
                msg: str = "", msg_type: str = "ok"):
     redir = require_admin(request)
     if redir:
         return redir
-    users, total = get_users(offset, limit, q)
+    # 排序收敛到白名单列，并作用在整张表（服务端 ORDER BY），不是当前页
+    sort, _, sort_dir = normalize_user_sort(sort, sort_dir)
+    users, total = get_users(offset, limit, q, sort, sort_dir)
     tpl = _env.get_template("users.html")
     return HTMLResponse(tpl.render(section="users", users=users, total=total,
-                                   offset=offset, limit=limit, q=q, msg=msg, msg_type=msg_type))
+                                   offset=offset, limit=limit, q=q, msg=msg, msg_type=msg_type,
+                                   sort=sort, dir=sort_dir))
+
+
+def _users_list_query(request: Request) -> str:
+    """保留用户列表的搜索/排序状态，供编辑等操作后的重定向使用。"""
+    parts = []
+    q = (request.query_params.get("q") or "").strip()
+    sort = (request.query_params.get("sort") or "").strip()
+    sort_dir = (request.query_params.get("dir") or "").strip()
+    if sort:
+        parts.append(f"sort={quote(sort)}")
+        parts.append(f"dir={quote(sort_dir or 'desc')}")
+    if q:
+        parts.append(f"q={quote(q)}")
+    return ("&" + "&".join(parts)) if parts else ""
 
 
 @app.post("/admin/users/{user_id}/edit")
@@ -1000,10 +797,11 @@ async def users_edit(request: Request, user_id: int):
     if redir:
         return redir
     form = await request.form()
+    qs = _users_list_query(request)
     email = (form.get("email") or "").strip()
     name = (form.get("name") or "").strip()
     if not email:
-        return RedirectResponse(url=f"/admin/users?msg={quote('邮箱不能为空')}&msg_type=err", status_code=302)
+        return RedirectResponse(url=f"/admin/users?msg={quote('邮箱不能为空')}&msg_type=err{qs}", status_code=302)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1011,14 +809,14 @@ async def users_edit(request: Request, user_id: int):
             if cur.rowcount == 0:
                 conn.rollback()
                 conn.close()
-                return RedirectResponse(url=f"/admin/users?msg={quote('用户不存在')}&msg_type=err", status_code=302)
+                return RedirectResponse(url=f"/admin/users?msg={quote('用户不存在')}&msg_type=err{qs}", status_code=302)
         conn.commit()
     except Exception as e:
         conn.rollback()
         conn.close()
-        return RedirectResponse(url=f"/admin/users?msg={quote(str(e))}&msg_type=err", status_code=302)
+        return RedirectResponse(url=f"/admin/users?msg={quote(str(e))}&msg_type=err{qs}", status_code=302)
     conn.close()
-    return RedirectResponse(url=f"/admin/users?msg={quote('用户已更新')}&msg_type=ok", status_code=302)
+    return RedirectResponse(url=f"/admin/users?msg={quote('用户已更新')}&msg_type=ok{qs}", status_code=302)
 
 
 @app.get("/admin/api/user/{user_id}/detail")
@@ -1882,784 +1680,6 @@ def analytics_page(request: Request, period: str = "7d"):
         section="analytics", period=period, hourly_map=hourly_map,
         hourly_map_anon=hourly_map_anon, daily_map_anon=daily_map_anon,
         daily_duration_map_anon=daily_duration_map_anon, **data))
-
-@app.get("/admin/ipstats", response_class=HTMLResponse)
-def ipstats_page(request: Request):
-    redir = require_admin(request)
-    if redir:
-        return redir
-    data = get_ip_stats()
-    tpl = _env.get_template("ipstats.html")
-    return HTMLResponse(tpl.render(section="ipstats", **data))
-
-@app.get("/admin/ai", response_class=HTMLResponse)
-def ai_page(request: Request, q: str = ""):
-    redir = require_admin(request)
-    if redir:
-        return redir
-    result = None
-    if q.strip():
-        result = test_ai(q)
-    tpl = _env.get_template("ai.html")
-    return HTMLResponse(tpl.render(section="ai", query=q, result=result))
-
-
-# ========== 用户行为统计 ==========
-
-# 功能事件 → 中文标签（展示用，未知的保留原名）
-_FEATURE_NAMES = {
-    "play": "播放电台",
-    "enter_home": "进入首页",
-    "enter_search": "进入搜索",
-    "enter_recording": "进入录音",
-    "enter_mine": "进入我的",
-    "enter_cat_recommend": "推荐频道",
-    "enter_cat_favorites": "收藏频道",
-    "enter_cat_category": "分类频道",
-    "enter_cat_explore": "探索频道",
-}
-
-
-def _page_display_name(url, station_names):
-    """把埋点页面 URL 变成人类可读的展示名（admin usage 页）"""
-    import re
-    if not url:
-        return url
-    if url == "/":
-        return "首页"
-    m = re.search(r"/(?:station|live)/([0-9a-fA-F\-]{36})", url)
-    if m:
-        name = station_names.get(m.group(1))
-        kind = "独立播放页" if url.startswith("/live/") else "播放页"
-        return f"{kind} · {name}" if name else f"{kind} · 未知电台"
-    m = re.search(r"/(?:station|live)/(\d+)", url)
-    if m:
-        name = station_names.get(m.group(1))
-        kind = "独立播放页" if url.startswith("/live/") else "播放页"
-        return f"{kind} · {name}" if name else f"{kind} · 未知电台"
-    if url.startswith("/search"):
-        return "搜索页"
-    if url.startswith("/recording"):
-        return "录音页"
-    if url.startswith("/mine"):
-        return "我的"
-    if url.startswith("/s/"):
-        return "分享播放页"
-    return url
-
-
-def get_usage_stats(period="7d"):
-    """获取用户行为统计数据"""
-    interval_map = {"1d": "1 day", "7d": "7 days", "30d": "30 days", "90d": "90 days"}
-    interval = interval_map.get(period, "7 days")
-    conn = get_conn()
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            # 摘要：总会话数、活跃用户、平均停留时长
-            cur.execute(f"""
-                SELECT
-                    COUNT(*) as total_sessions,
-                    COUNT(DISTINCT user_id) as logged_users,
-                    COUNT(DISTINCT device_id) as anon_devices,
-                    COALESCE(AVG(duration_seconds), 0)::int as avg_duration
-                FROM user_page_views
-                WHERE created_at > NOW() - INTERVAL '{interval}'
-            """)
-            summary = cur.fetchone()
-
-            # 当前在线（近 3 分钟有心跳的会话）
-            cur.execute("""
-                SELECT COUNT(*) AS online_now,
-                       COUNT(DISTINCT user_id) AS online_logged,
-                       COUNT(DISTINCT device_id) AS online_anon
-                FROM user_usage_sessions
-                WHERE last_active_at > NOW() - INTERVAL '3 minutes'
-            """)
-            online = cur.fetchone()
-
-            # 近7天每日访问趋势
-            cur.execute(f"""
-                SELECT DATE(created_at) as day, COUNT(*) as sessions,
-                       COALESCE(AVG(duration_seconds), 0)::int as avg_dur
-                FROM user_page_views
-                WHERE created_at > NOW() - INTERVAL '{interval}'
-                GROUP BY DATE(created_at) ORDER BY day
-            """)
-            daily_trend = cur.fetchall()
-
-            # 热门页面 TOP 15
-            cur.execute(f"""
-                SELECT page_url, COUNT(*) as views,
-                       COALESCE(AVG(duration_seconds), 0)::int as avg_dur,
-                       COALESCE(MIN(duration_seconds), 0) as min_dur,
-                       COALESCE(MAX(duration_seconds), 0) as max_dur
-                FROM user_page_views
-                WHERE created_at > NOW() - INTERVAL '{interval}'
-                GROUP BY page_url ORDER BY views DESC LIMIT 15
-            """)
-            top_pages = cur.fetchall()
-
-            # 功能事件统计
-            cur.execute(f"""
-                SELECT feature, COUNT(*) as cnt
-                FROM user_feature_events
-                WHERE created_at > NOW() - INTERVAL '{interval}'
-                GROUP BY feature ORDER BY cnt DESC LIMIT 20
-            """)
-            feature_stats = cur.fetchall()
-
-            # 最近功能事件列表（LEFT JOIN stations 把目标 UUID 解析为站名）
-            cur.execute(f"""
-                SELECT e.feature, e.target_id, e.meta, e.browser, e.ua, e.created_at,
-                       CASE WHEN e.user_id IS NOT NULL THEN 1 ELSE 0 END as is_logged,
-                       s.name AS target_station_name
-                FROM user_feature_events e
-                LEFT JOIN stations s ON s.station_uuid::text = e.target_id OR s.id::text = e.target_id
-                WHERE e.created_at > NOW() - INTERVAL '{interval}'
-                ORDER BY e.created_at DESC LIMIT 50
-            """)
-            recent_events = cur.fetchall()
-
-            # 按浏览器分布
-            cur.execute(f"""
-                SELECT browser, COUNT(*) as cnt
-                FROM user_page_views
-                WHERE created_at > NOW() - INTERVAL '{interval}'
-                GROUP BY browser ORDER BY cnt DESC
-            """)
-            browser_dist = cur.fetchall()
-
-            # 活跃用户列表（LEFT JOIN users 显示可读用户名/邮箱）
-            cur.execute(f"""
-                SELECT v.user_id, u.email AS user_email, u.name AS user_name,
-                       COUNT(*) as sessions,
-                       COALESCE(SUM(v.duration_seconds), 0) as total_sec
-                FROM user_page_views v
-                LEFT JOIN users u ON u.id = NULLIF(v.user_id, '')::int
-                WHERE v.user_id IS NOT NULL AND v.user_id ~ '^[0-9]+$'
-                  AND v.created_at > NOW() - INTERVAL '{interval}'
-                GROUP BY v.user_id, u.email, u.name
-                ORDER BY total_sec DESC LIMIT 20
-            """)
-            active_users = cur.fetchall()
-
-            # ---- 展示层翻译：UUID/URL → 电台名等可读文案 ----
-            want = set()
-            for row in recent_events:
-                if row.get("target_id"):
-                    want.add(row["target_id"])
-            for row in top_pages:
-                m = re.search(r"/(?:station|live)/([0-9a-fA-F\-]+)", row["page_url"])
-                if m:
-                    want.add(m.group(1))
-            station_names = {}
-            if want:
-                uuids = {x for x in want if re.match(r'^[0-9a-fA-F-]{36}$', x)}
-                nums  = {x for x in want if re.match(r'^\d+$', x)}
-                if uuids:
-                    cur.execute("SELECT station_uuid, name FROM stations WHERE station_uuid::text = ANY(%s)", (list(uuids),))
-                    station_names.update({r["station_uuid"]: r["name"] for r in cur.fetchall()})
-                if nums:
-                    cur.execute("SELECT id::text, name FROM stations WHERE id::text = ANY(%s)", (list(nums),))
-                    station_names.update({r["id"]: r["name"] for r in cur.fetchall()})
-            for row in recent_events:
-                row["feature_name"] = _FEATURE_NAMES.get(row["feature"], row["feature"])
-                sid = row.get("target_id")
-                row["target_name"] = station_names.get(sid) if sid else None
-            for row in top_pages:
-                row["display_name"] = _page_display_name(row["page_url"], station_names)
-            for row in feature_stats:
-                row["feature_name"] = _FEATURE_NAMES.get(row["feature"], row["feature"])
-
-        return {
-            "summary": summary,
-            "daily_trend": daily_trend,
-            "top_pages": top_pages,
-            "feature_stats": feature_stats,
-            "recent_events": recent_events,
-            "browser_dist": browser_dist,
-            "active_users": active_users,
-            "online": online,
-        }
-    finally:
-        conn.close()
-
-
-@app.get("/admin/usage", response_class=HTMLResponse)
-def usage_page(request: Request, period: str = "7d"):
-    redir = require_admin(request)
-    if redir:
-        return redir
-    data = get_usage_stats(period)
-    # 构造每日趋势 JSON 供前端 Chart.js 使用
-    daily_labels = [r["day"].strftime("%m-%d") if hasattr(r["day"], "strftime") else str(r["day"]) for r in data["daily_trend"]]
-    daily_sessions = [r["sessions"] for r in data["daily_trend"]]
-    daily_avg_dur = [r["avg_dur"] for r in data["daily_trend"]]
-    # 浏览器分布
-    browser_labels = [r["browser"] or "Unknown" for r in data["browser_dist"]]
-    browser_values = [r["cnt"] for r in data["browser_dist"]]
-    # 功能事件
-    feature_labels = [r["feature_name"] for r in data["feature_stats"]]
-    feature_values = [r["cnt"] for r in data["feature_stats"]]
-    tpl = _env.get_template("usage.html")
-    return HTMLResponse(tpl.render(
-        section="usage", period=period,
-        daily_labels=json.dumps(daily_labels), daily_sessions=json.dumps(daily_sessions),
-        daily_avg_dur=json.dumps(daily_avg_dur),
-        browser_labels=json.dumps(browser_labels), browser_values=json.dumps(browser_values),
-        feature_labels=json.dumps(feature_labels), feature_values=json.dumps(feature_values),
-        **data
-    ))
-
-
-@app.get("/admin/api/usage/online")
-def usage_online_api(request: Request):
-    """当前在线人数 JSON（usage.html 每 30s 轮询）"""
-    redir = require_admin(request)
-    if redir:
-        return JSONResponse({"error": "unauthorized"}, status_code=401)
-    conn = get_conn()
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                """SELECT COUNT(*) AS online_now,
-                          COUNT(DISTINCT user_id) AS online_logged,
-                          COUNT(DISTINCT device_id) AS online_anon
-                   FROM user_usage_sessions
-                   WHERE last_active_at > NOW() - INTERVAL '3 minutes'"""
-            )
-            row = dict(cur.fetchone())
-        return row
-    finally:
-        conn.close()
-
-
-# ========== 服务器管理 ==========
-
-SERVICES = ["br-api", "br-auth", "br-admin", "nginx", "postgresql"]
-LOG_FILES = {
-    "syslog": "/var/log/syslog",
-    "auth.log": "/var/log/auth.log",
-    "nginx/error.log": "/var/log/nginx/error.log",
-    "nginx/access.log": "/var/log/nginx/access.log",
-    "br-api.log": "/var/log/br-api.log",
-    "br-auth.log": "/var/log/br-auth.log",
-    "br-admin.log": "/var/log/br-admin.log",
-    "journalctl-br-api": "journalctl -u br-api -n 200 --no-pager",
-    "journalctl-br-auth": "journalctl -u br-auth -n 200 --no-pager",
-    "journalctl-br-admin": "journalctl -u br-admin -n 200 --no-pager",
-}
-
-
-# ========== 系统负载趋势（sysstat sa 归档） ==========
-
-SYSSTAT_DIR = "/var/log/sysstat"
-_SADF_TIMEOUT = 25
-_SA_CACHE: dict[str, tuple[float, dict]] = {}
-_SA_CACHE_TTL = 45  # 秒
-_SA_LOCK = threading.Lock()
-_SA_FIELDS = {
-    "cpu": ("%user", "%nice", "%system", "%iowait", "%steal", "%idle"),
-    "io": ("bread/s", "bwrtn/s"),
-    "mem": ("kbmemfree", "kbavail", "kbmemused", "%memused", "kbcached"),
-    "load": ("ldavg-1", "ldavg-5", "ldavg-15"),
-    "net": ("rxkB/s", "txkB/s"),
-}
-_SA_METRICS = tuple(_SA_FIELDS.keys())
-
-
-def _sysstat_files(days: int) -> list[str]:
-    """返回最近 days 天内存在的 sa 归档（含今天），按日期升序。
-    兼容 saDD(旧版 cron) 与 saYYYYMMDD(当前 systemd) 两种命名，同日双份时取更新时间新的。"""
-    if not os.path.isdir(SYSSTAT_DIR):
-        return []
-    out = []
-    today = datetime.now().date()
-    for i in range(days - 1, -1, -1):
-        d = today - timedelta(days=i)
-        cands = [f"{SYSSTAT_DIR}/sa{d:%d}", f"{SYSSTAT_DIR}/sa{d:%Y%m%d}"]
-        exist = [c for c in cands if os.path.exists(c)]
-        if exist:
-            out.append(max(exist, key=os.path.getmtime))
-    return out
-
-
-def _run_sadf(path: str) -> str:
-    """一次读出一个 sa 归档的 CPU/磁盘/内存/负载/网络全部指标节"""
-    cmd = ["sudo", "-n", "sadf", "-d", "-t", "--iface=eth0",
-           path, "--", "-u", "-q", "-r", "-b", "-n", "DEV"]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=_SADF_TIMEOUT)
-        if r.returncode != 0:
-            logger.warning(f"sadf 读取失败 {path}: {r.stderr[:200]}")
-            return ""
-        return r.stdout
-    except Exception as e:
-        logger.warning(f"sadf 执行异常 {path}: {e}")
-        return ""
-
-
-def _to_float(v):
-    try:
-        if v is None or v == "":
-            return None
-        f = float(v)
-        return f if f == f else None  # NaN -> None
-    except (TypeError, ValueError):
-        return None
-
-
-def _parse_sadf_text(text: str) -> dict:
-    """解析 sadf -d -t 多节 CSV 输出 → {metric: {ts_str: {field: value}}}"""
-    data = {m: {} for m in _SA_METRICS}
-    cols: list[str] = []
-    section = None
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("#"):
-            cols = [c.strip() for c in line[1:].strip().split(";")]
-            if "timestamp" not in cols:
-                section = None
-                continue
-            if "%user" in cols and "CPU" in cols:
-                section = "cpu"
-            elif "bread/s" in cols:
-                section = "io"
-            elif "%memused" in cols:
-                section = "mem"
-            elif "ldavg-1" in cols:
-                section = "load"
-            elif "IFACE" in cols:
-                section = "net"
-            else:
-                section = None
-            continue
-        if not section:
-            continue
-        parts = line.split(";")
-        if len(parts) < len(cols):
-            continue
-        row = {cols[i]: parts[i].strip() for i in range(len(cols))}
-        if section == "cpu" and row.get("CPU") != "-1":
-            continue  # 只保留 all CPU 汇总
-        if section == "net" and row.get("IFACE") != "eth0":
-            continue  # 只保留主网卡
-        ts = row.get("timestamp", "")
-        if not ts:
-            continue
-        rec = {}
-        for k in _SA_FIELDS[section]:
-            rec[k] = _to_float(row.get(k))
-        # 非数值行（首行注释已排除，这里是保险）
-        if all(v is None for v in rec.values()):
-            continue
-        data[section][ts] = rec
-    return data
-
-
-def _merge_days(days: int) -> dict:
-    merged = {m: {} for m in _SA_METRICS}
-    for path in _sysstat_files(days):
-        part = _parse_sadf_text(_run_sadf(path))
-        for m in _SA_METRICS:
-            merged[m].update(part[m])
-    return merged
-
-
-def _bucket_mean(records: list, fields: tuple) -> list:
-    """把某时间桶内的多条采样聚合为逐字段均值（空桶返回 None 列表）"""
-    if not records:
-        return [None] * len(fields)
-    out = []
-    for k in fields:
-        vals = [r[k] for r in records if r and r.get(k) is not None]
-        out.append(round(sum(vals) / len(vals), 2) if vals else None)
-    return out
-
-
-def get_load_trend(rng: str = "24h") -> dict:
-    """
-    读取 sysstat sa 归档并聚合为趋势数据。
-    rng: 24h=10分钟原始点 | 7d=按小时均值 | 30d=按天均值
-    """
-    if rng not in ("24h", "7d", "30d"):
-        rng = "24h"
-    days = {"24h": 2, "7d": 8, "30d": 31}[rng]
-    with _SA_LOCK:
-        hit = _SA_CACHE.get(rng)
-        if hit and time.time() - hit[0] < _SA_CACHE_TTL:
-            return hit[1]
-
-    merged = _merge_days(days)
-    # 时间轴：与各指标采样点完全一致的 ts 并集
-    ts_all = sorted(set().union(*(set(v.keys()) for v in merged.values())))
-
-    # 24h 视口截断（文件取 2 天是为了覆盖跨午夜）
-    if rng == "24h":
-        since = datetime.now() - timedelta(hours=24)
-        since_s = since.strftime("%Y-%m-%d %H:%M:%S")
-        ts_all = [t for t in ts_all if t >= since_s]
-
-    if not ts_all:
-        result = {"ok": False, "reason": "no data"}
-    else:
-        # 决定时间桶边界
-        buckets: list[str] = []
-        bucket_of = {}
-        if rng == "24h":
-            buckets = ts_all
-            bucket_of = {t: t for t in ts_all}
-            label = lambda t: t[5:16]  # 09-02 14:40
-        elif rng == "7d":
-            keys = sorted({t[:13] for t in ts_all})  # 按 小时 桶
-            buckets = keys
-            bucket_of = {t: t[:13] for t in ts_all}
-            label = lambda k: f"{k[5:7]}-{k[8:10]} {k[11:13]}:00"
-        else:
-            keys = sorted({t[:10] for t in ts_all})  # 按 天 桶
-            buckets = keys
-            bucket_of = {t: t[:10] for t in ts_all}
-            label = lambda k: f"{k[5:7]}-{k[8:10]}"
-
-        labels = [label(b) for b in buckets]
-        cpu_u, cpu_s, cpu_iw = [], [], []
-        ld1, ld5, ld15 = [], [], []
-        mem_pct, io_r, io_w, net_rx, net_tx = [], [], [], [], []
-        all_cpu_vals, cpu_max = [], None
-
-        for b in buckets:
-            idxs = [i for i, t in enumerate(ts_all) if bucket_of[t] == b]
-            recs_cpu = [merged["cpu"][ts_all[i]] for i in idxs]
-            u, s, iw = _bucket_mean(recs_cpu, ("%user", "%system", "%iowait"))
-            cpu_u.append(u); cpu_s.append(s); cpu_iw.append(iw)
-            if rng == "24h":  # 原始点直接算整机使用率
-                idle = merged["cpu"].get(b, {}).get("%idle")
-                used = round(100 - idle, 2) if idle is not None else None
-                if used is not None:
-                    all_cpu_vals.append(used)
-                    cpu_max = max(cpu_max or 0, used)
-            else:
-                idle = _bucket_mean(recs_cpu, ("%idle",))[0]
-                used = round(100 - idle, 2) if idle is not None else None
-                if used is not None:
-                    all_cpu_vals.append(used)
-                    cpu_max = max(cpu_max or 0, used)
-
-            recs_load = [merged["load"][ts_all[i]] for i in idxs]
-            a, b5, b15 = _bucket_mean(recs_load, ("ldavg-1", "ldavg-5", "ldavg-15"))
-            ld1.append(a); ld5.append(b5); ld15.append(b15)
-
-            recs_mem = [merged["mem"][ts_all[i]] for i in idxs]
-            mp = _bucket_mean(recs_mem, ("%memused",))[0]
-            mem_pct.append(mp)
-
-            recs_io = [merged["io"][ts_all[i]] for i in idxs]
-            rv, wv = _bucket_mean(recs_io, ("bread/s", "bwrtn/s"))
-            io_r.append(rv); io_w.append(wv)
-
-            recs_net = [merged["net"][ts_all[i]] for i in idxs]
-            rxv, txv = _bucket_mean(recs_net, ("rxkB/s", "txkB/s"))
-            net_rx.append(rxv); net_tx.append(txv)
-
-        last_ld1 = next((x for x in reversed(ld1) if x is not None), None)
-        last_mem = next((x for x in reversed(mem_pct) if x is not None), None)
-        result = {
-            "ok": True,
-            "labels": labels,
-            "cpu_user": cpu_u, "cpu_system": cpu_s, "cpu_iowait": cpu_iw,
-            "ld1": ld1, "ld5": ld5, "ld15": ld15,
-            "mem": mem_pct, "io_r": io_r, "io_w": io_w,
-            "net_rx": net_rx, "net_tx": net_tx,
-            "summary": {
-                "cpu_avg": round(sum(all_cpu_vals) / len(all_cpu_vals), 1) if all_cpu_vals else None,
-                "cpu_max": cpu_max,
-                "load1_now": last_ld1,
-                "mem_now": last_mem,
-                "first_ts": ts_all[0],
-                "last_ts": ts_all[-1],
-                "points": len(ts_all),
-            },
-        }
-
-    with _SA_LOCK:
-        _SA_CACHE[rng] = (time.time(), result)
-    return result
-
-
-def get_server_info() -> dict:
-    """获取服务器详细信息"""
-    info = {}
-    try:
-        info["hostname"] = socket.gethostname()
-        info["os"] = f"{platform.system()} {platform.release()}"
-        info["kernel"] = platform.release()
-
-        # uptime
-        try:
-            out = subprocess.check_output(["uptime", "-p"], text=True, timeout=5).strip()
-            info["uptime"] = out.replace("up ", "")
-        except Exception:
-            info["uptime"] = "-"
-
-        # load
-        try:
-            out = subprocess.check_output(["cat", "/proc/loadavg"], text=True, timeout=5).strip()
-            info["load"] = " ".join(out.split()[:3])
-        except Exception:
-            info["load"] = "-"
-
-        # CPU usage
-        try:
-            out = subprocess.check_output(["top", "-bn1"], text=True, timeout=5)
-            for line in out.split("\n"):
-                if "%Cpu" in line or "Cpu(s)" in line:
-                    parts = line.split(",")
-                    idle = [p for p in parts if "id" in p]
-                    if idle:
-                        info["cpu_usage"] = round(100 - float(idle[0].strip().split()[0]), 1)
-                    break
-        except Exception:
-            info["cpu_usage"] = 0
-
-        # Memory
-        try:
-            out = subprocess.check_output(["free", "-b"], text=True, timeout=5)
-            for line in out.split("\n"):
-                if line.startswith("Mem:"):
-                    p = line.split()
-                    total = int(p[1])
-                    used = int(p[2])
-                    avail = int(p[6])
-                    info["mem_total"] = total
-                    info["mem_used"] = used
-                    info["mem_total_fmt"] = fmt_bytes(total)
-                    info["mem_used_fmt"] = f"{fmt_bytes(used)} / {fmt_bytes(avail)}"
-                    info["mem_pct"] = round((total - avail) / total * 100, 1)
-                    break
-        except Exception:
-            info["mem_total_fmt"] = "-"
-            info["mem_used_fmt"] = "-"
-            info["mem_pct"] = 0
-
-        # Disk
-        try:
-            out = subprocess.check_output(["df", "-B1", "/"], text=True, timeout=5)
-            for line in out.split("\n")[1:]:
-                if line.strip():
-                    p = line.split()
-                    total = int(p[1])
-                    used = int(p[2])
-                    info["disk_total_fmt"] = fmt_bytes(total)
-                    info["disk_used_fmt"] = f"{fmt_bytes(used)} / {fmt_bytes(int(p[3]))}"
-                    info["disk_pct"] = float(p[4].replace("%", ""))
-                    break
-        except Exception:
-            info["disk_total_fmt"] = "-"
-            info["disk_used_fmt"] = "-"
-            info["disk_pct"] = 0
-
-        # Process count
-        try:
-            out = subprocess.check_output(["ps", "aux"], text=True, timeout=5)
-            info["process_count"] = len(out.strip().split("\n")) - 1
-        except Exception:
-            info["process_count"] = "-"
-
-    except Exception as e:
-        logger.warning(f"获取服务器信息失败: {e}")
-    return info
-
-
-def get_services_status() -> list[dict]:
-    """获取所有服务的状态"""
-    result = []
-    for svc in SERVICES:
-        s = {"name": svc, "active": False, "pid": None, "mem": None, "uptime": None}
-        try:
-            out = subprocess.check_output(
-                ["systemctl", "is-active", svc], text=True, timeout=5, stderr=subprocess.DEVNULL
-            ).strip()
-            s["active"] = out == "active"
-        except Exception:
-            s["active"] = False
-
-        if s["active"]:
-            try:
-                # 获取 PID
-                out = subprocess.check_output(
-                    ["systemctl", "show", svc, "--property=MainPID"], text=True, timeout=5
-                ).strip()
-                pid = out.split("=")[1] if "=" in out else ""
-                s["pid"] = pid if pid and pid != "0" else None
-
-                # 获取内存
-                out = subprocess.check_output(
-                    ["systemctl", "show", svc, "--property=MemoryCurrent"], text=True, timeout=5
-                ).strip()
-                mem_str = out.split("=")[1] if "=" in out else ""
-                if mem_str and mem_str != "[not set]":
-                    s["mem"] = fmt_bytes(int(mem_str))
-
-                # 获取运行时间
-                out = subprocess.check_output(
-                    ["systemctl", "show", svc, "--property=ActiveEnterTimestamp"], text=True, timeout=5
-                ).strip()
-                ts = out.split("=", 1)[1] if "=" in out else ""
-                if ts:
-                    from datetime import datetime as _dt
-                    try:
-                        # 格式: "Mon 2026-05-31 10:30:00 CST"
-                        parts = ts.split(" ", 1)
-                        if len(parts) > 1:
-                            enter = _dt.strptime(parts[1].rsplit(" ", 1)[0], "%Y-%m-%d %H:%M:%S")
-                            delta = datetime.now() - enter
-                            days = delta.days
-                            hours = delta.seconds // 3600
-                            mins = (delta.seconds % 3600) // 60
-                            if days > 0:
-                                s["uptime"] = f"{days}天{hours}小时"
-                            elif hours > 0:
-                                s["uptime"] = f"{hours}小时{mins}分"
-                            else:
-                                s["uptime"] = f"{mins}分钟"
-                    except Exception:
-                        pass
-            except Exception:
-                pass
-
-        result.append(s)
-    return result
-
-
-def read_log_file(log_key: str, lines: int = 50) -> str:
-    """读取日志文件内容"""
-    target = LOG_FILES.get(log_key)
-    if not target:
-        return "未知日志文件"
-
-    try:
-        if target.startswith("journalctl"):
-            # journalctl 命令
-            cmd = target.split()
-            out = subprocess.check_output(cmd, text=True, timeout=10, stderr=subprocess.STDOUT)
-            return out.strip()
-        else:
-            # 普通文件，用 tail 读取最后 N 行
-            if not os.path.exists(target):
-                return f"文件不存在: {target}"
-            out = subprocess.check_output(
-                ["tail", f"-n{lines}", target], text=True, timeout=10, stderr=subprocess.STDOUT
-            )
-            return out.strip()
-    except subprocess.CalledProcessError as e:
-        return f"读取失败: {e.output if e.output else str(e)}"
-    except Exception as e:
-        return f"读取失败: {e}"
-
-
-def run_server_action(action: str, service: str = "") -> tuple[bool, str]:
-    """执行服务器操作，返回 (success, message)"""
-    try:
-        if action == "restart_service" and service:
-            subprocess.run(["systemctl", "restart", service], check=True, timeout=30)
-            return True, f"服务 {service} 已重启"
-
-        elif action == "restart_nginx":
-            subprocess.run(["systemctl", "restart", "nginx"], check=True, timeout=30)
-            return True, "Nginx 已重启"
-
-        elif action == "restart_postgres":
-            subprocess.run(["systemctl", "restart", "postgresql"], check=True, timeout=30)
-            return True, "PostgreSQL 已重启"
-
-        elif action == "restart_all_br":
-            results = []
-            for svc in ["br-api", "br-auth", "br-admin"]:
-                try:
-                    subprocess.run(["systemctl", "restart", svc], check=True, timeout=30)
-                    results.append(f"{svc}: OK")
-                except Exception as e:
-                    results.append(f"{svc}: {e}")
-            return True, "BR 服务重启结果: " + ", ".join(results)
-
-        elif action == "reboot":
-            subprocess.Popen(["shutdown", "-r", "+1", "Admin panel scheduled reboot"])
-            return True, "服务器将在 1 分钟后重启"
-
-        elif action == "shutdown":
-            subprocess.Popen(["shutdown", "-h", "+1", "Admin panel scheduled shutdown"])
-            return True, "服务器将在 1 分钟后关机"
-
-        elif action == "cleanup_logs":
-            out = subprocess.check_output(
-                ["journalctl", "--vacuum-time=7d"], text=True, timeout=30, stderr=subprocess.STDOUT
-            )
-            # 清理旧 nginx 日志
-            for f in Path("/var/log/nginx").glob("*.gz"):
-                f.unlink(missing_ok=True)
-            return True, "已清理 7 天前的日志: " + out.strip()[-100:]
-
-        elif action == "cleanup_tmp":
-            out = subprocess.check_output(
-                ["find", "/tmp", "-type", "f", "-atime", "+3", "-delete", "-print"],
-                text=True, timeout=30, stderr=subprocess.STDOUT
-            )
-            count = len([l for l in out.strip().split("\n") if l.strip()])
-            return True, f"已清理 /tmp 目录中 3 天前的文件，共 {count} 个"
-
-        elif action == "cleanup_apt":
-            out = subprocess.check_output(
-                ["apt-get", "clean"], text=True, timeout=30, stderr=subprocess.STDOUT
-            )
-            subprocess.run(["apt-get", "autoremove", "-y"], capture_output=True, timeout=60)
-            return True, "APT 缓存已清理"
-
-        else:
-            return False, f"未知操作: {action}"
-
-    except subprocess.CalledProcessError as e:
-        return False, f"操作失败: {e.output if hasattr(e, 'output') and e.output else str(e)}"
-    except Exception as e:
-        return False, f"操作失败: {e}"
-
-
-@app.get("/admin/server", response_class=HTMLResponse)
-def server_page(request: Request, log: str = "syslog", lines: int = 50, msg: str = "", msg_type: str = "ok",
-                rng: str = Query("24h", alias="range")):
-    redir = require_admin(request)
-    if redir:
-        return redir
-    if rng not in ("24h", "7d", "30d"):
-        rng = "24h"
-    trend = get_load_trend(rng)
-    info = get_server_info()
-    services = get_services_status()
-    log_content = read_log_file(log, lines)
-    tpl = _env.get_template("server.html")
-    return HTMLResponse(tpl.render(
-        section="server", info=info, services=services,
-        log_files=list(LOG_FILES.keys()), current_log=log,
-        lines=lines, log_content=log_content,
-        msg=msg, msg_type=msg_type,
-        trend=trend, trend_range=rng,
-        trend_json=json.dumps(trend, ensure_ascii=False),
-    ))
-
-
-@app.post("/admin/server", response_class=HTMLResponse)
-async def server_action(request: Request):
-    redir = require_admin(request)
-    if redir:
-        return redir
-    form = await request.form()
-    action = form.get("action", "")
-    service = form.get("service", "")
-    ok, msg = run_server_action(action, service)
-    msg_type = "ok" if ok else "err"
-    return RedirectResponse(url=f"/admin/server?msg={msg}&msg_type={msg_type}", status_code=302)
-
 
 # ============ 运营看板（实时） ============
 # 与一次性导出报告的区别：数据由 /admin/api/ops 每次请求现算（sar/journalctl 结果短时缓存），

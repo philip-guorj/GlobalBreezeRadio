@@ -1,11 +1,13 @@
 /**
- * 寰宇听风 · 安卓微信扫码开通 VIP（仅安卓端可见）
+ * 寰宇听风 · 微信扫码开通 VIP（Android + Web 端可用）
  *
  * 流程：拉套餐 → 展示收款码 → 用户付款 → 上传截图 → 服务端 OCR + 自动发放
  *   GET  /api/v2/vip/wechat/plans    -> { amount, days, payee, currency, qr_url }
  *   POST /api/v2/vip/wechat/submit   (multipart: image) -> { vip, review, expires_at }
  *
- * iOS 端无感：走 iap-apple.js（App Store 正规渠道），此模块对 iOS 不渲染任何入口。
+ * 平台策略：
+ *   - Android / Web：本模块「充值订阅」按钮入口（Web 沿用 Android 入口方式）
+ *   - iOS：无感，走 iap-apple.js（App Store 正规渠道），本模块对 iOS 不渲染任何入口
  * 权益由服务端发放（账号级），开通后 iOS / Web / Android 全端通用。
  */
 (function (global) {
@@ -23,6 +25,12 @@
         return !!(global.Entitlement && typeof global.Entitlement.platform === 'function'
             && global.Entitlement.platform() === 'android');
     }
+    /** 本模块可用平台：非 iOS 即 Android + Web。iOS 走 App Store IAP。 */
+    function isSupported() {
+        var p = (global.Entitlement && typeof global.Entitlement.platform === 'function')
+            ? global.Entitlement.platform() : 'web';
+        return p !== 'ios';
+    }
     function isVip() {
         return !!(global.Entitlement && typeof global.Entitlement.isVip === 'function'
             && global.Entitlement.isVip());
@@ -38,6 +46,7 @@
 
     var api = {
         isAndroid: isAndroid,
+        isSupported: isSupported,   // 非 iOS（Android + Web）均可用微信扫码入口
         onActivated: null,   // 可赋值：开通成功后的回调（如刷新「我的」页）
 
         loadPlans: function () {
@@ -48,7 +57,7 @@
         },
 
         open: function () {
-            if (!isAndroid()) return;   // 仅安卓
+            if (!isSupported()) return;   // 非 iOS（Android + Web）可用
             api.loadPlans().then(function (plans) {
                 if (!plans) { toast(_t('vipPlanLoadFail', '获取套餐失败，请重试')); return; }
                 api._render(plans);
@@ -138,7 +147,11 @@
             var tk = token();
             if (tk) headers['Authorization'] = 'Bearer ' + tk;
 
-            fetch(BASE + '/vip/wechat/submit', { method: 'POST', headers: headers, body: fd })
+            // 带 platform 参数，服务端据此写入正确的入库平台标签（android/web）
+            var _plat = (global.Entitlement && typeof global.Entitlement.platform === 'function')
+                ? global.Entitlement.platform() : 'web';
+            fetch(BASE + '/vip/wechat/submit?platform=' + encodeURIComponent(_plat),
+                { method: 'POST', headers: headers, body: fd })
                 .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
                 .then(function (res) {
                     var j = res.j || {};
@@ -160,9 +173,9 @@
                 });
         },
 
-        // 在「我的」页注入安卓专属 VIP 卡片状态（卡片 HTML 已在 index.html 静态存在，仅安卓显示）
+        // 在「我的」页注入 VIP 卡片状态（非 iOS 端显示）
         mountMineCard: function () {
-            if (!isAndroid()) return;
+            if (!isSupported()) return;
             var card = document.getElementById('mineVipCard');
             if (!card) return;
             card.style.display = '';

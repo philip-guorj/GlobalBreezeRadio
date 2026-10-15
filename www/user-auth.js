@@ -1069,6 +1069,8 @@
             }
             try { localStorage.removeItem('radioFavorites'); } catch(e) {}
             try { localStorage.removeItem(FIRST_SYNC_KEY); } catch(e) {}
+            // 登出后清除 VIP 权益缓存，使游客态下会员待遇立即失效（VIP 严格绑定登录账号）
+            try { localStorage.removeItem('br_entitlement'); } catch(e) {}
             if (typeof window.displayFavoritesList === 'function') window.displayFavoritesList();
             if (token) authPost('/auth/logout', { token: token }).catch(function() {});
             setAuthenticated(false);
