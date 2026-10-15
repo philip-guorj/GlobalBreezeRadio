@@ -640,7 +640,7 @@ def _clean_reasoning_output(raw: str) -> str | None:
 BUILTIN_PROVIDERS = {
     "agnes": {
         "base_url": "https://apihub.agnes-ai.cn/v1",
-        "model": "agnes-2.5-flash",
+        "model": "agnes-3.0-flash",
     },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
@@ -1064,3 +1064,81 @@ Requirements:
 
 # 模块级单例
 ai_service = AiService()
+
+
+def extract_payment_proof(image_bytes: bytes, timeout: int = 45) -> dict | None:
+    """从微信/支付宝等支付截图（bytes）提取结构化字段，使用 Agnes 视觉模型。
+
+    返回 dict: {"status","amount","payee","transfer_no","method","provider"} 或 None（识别失败）。
+    调用方需自行做业务校验（单号唯一、金额匹配、状态=支付成功）。
+    """
+    if not image_bytes:
+        return None
+    try:
+        from io import BytesIO
+        from PIL import Image
+        im = Image.open(BytesIO(image_bytes))
+        im.thumbnail((1024, 1024))
+        buf = BytesIO()
+        im.save(buf, format="JPEG", quality=85)
+        image_bytes = buf.getvalue()
+    except Exception:
+        pass
+    import base64
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    messages = [
+        {"role": "system", "content": (
+            "你是支付凭证识别器。从图片提取字段，只返回紧凑 JSON（不要 markdown 代码块、不要其他文字）："
+            '{"status":"支付状态，如 支付成功/待支付/已退款",'
+            '"amount":金额数字(如28.00),'
+            '"payee":"收款人姓名或商户名",'
+            '"transfer_no":"转账单号/交易单号",'
+            '"method":"支付方式，如 零钱/招商银行储蓄卡(3267)"}'
+        )},
+        {"role": "user", "content": [
+            {"type": "text", "text": "识别这张支付截图"},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64}},
+        ]},
+    ]
+    content, name = ai_service.chat(
+        messages, max_tokens=400, provider="agnes", retries=1, timeout=timeout)
+    if not content:
+        return None
+    raw = content.strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`")
+        if raw.lower().startswith("json"):
+            raw = raw[4:]
+    try:
+        import json
+        import re
+        data = json.loads(raw)
+    except Exception:
+        m = re.search(r"\{.*\}", raw, re.DOTALL)
+        if not m:
+            return None
+        try:
+            data = json.loads(m.group(0))
+        except Exception:
+            return None
+    return {
+        "status": str(data.get("status", "")),
+        "amount": _to_float(data.get("amount")),
+        "payee": str(data.get("payee", "")),
+        "transfer_no": str(data.get("transfer_no", "")),
+        "method": str(data.get("method", "")),
+        "provider": name,
+    }
+
+
+def _to_float(v):
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).replace(",", "").replace("￥", "").replace("¥", "").strip()
+    try:
+        return float(s)
+    except Exception:
+        return None
+

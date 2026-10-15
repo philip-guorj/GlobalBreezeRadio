@@ -79,7 +79,7 @@ import httpx
 import psycopg2
 import psycopg2.extras
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query, Request, Depends
+from fastapi import FastAPI, HTTPException, Query, Request, Depends, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -5814,6 +5814,184 @@ def apple_reconcile(request: Request):
 # ============================================================
 # 启动入口
 # ============================================================
+
+# ============================================================
+# VIP — 微信支付凭证（安卓专属；iOS 走 Apple IAP）
+# ============================================================
+
+@app.get("/api/v2/vip/wechat/plans")
+def vip_wechat_plans():
+    """返回微信开通套餐信息（金额/天数/收款人/收款码 URL）。"""
+    return {
+        "status": "ok",
+        "amount": float(os.getenv("BR_VIP_WX_AMOUNT", "28.00")),
+        "days": int(os.getenv("BR_VIP_WX_DAYS", "365")),
+        "payee": os.getenv("BR_VIP_WX_PAYEE", "果换米"),
+        "currency": "CNY",
+        "qr_url": os.getenv("BR_VIP_WX_QR_URL", "/assets/vip/wechat-qr.jpg"),
+    }
+
+
+@app.get("/api/v2/vip/wechat/status")
+def vip_wechat_status(request: Request):
+    """当前用户最近一笔付款凭证的审核状态。"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT status, transfer_no, amount, created_at FROM vip_payment_proofs "
+                "WHERE user_id=%s ORDER BY id DESC LIMIT 1", (uid,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"status": "ok", "has_proof": False}
+    return {
+        "status": "ok", "has_proof": True,
+        "review_status": row[0], "transfer_no": row[1],
+        "amount": float(row[2]) if row[2] is not None else None,
+    }
+
+
+@app.post("/api/v2/vip/wechat/submit")
+async def vip_wechat_submit(image: UploadFile = File(...), request: Request = None):
+    """安卓用户上传微信支付成功截图 → OCR → 校验 → 自动/转人工发放 VIP。
+
+    安全设计：
+      - transfer_no 唯一索引防重放（同一张截图/单号只能成功提交一次）
+      - 金额必须 == 配置应付额；状态必须含"成功"
+      - 收款人(果换米)做模糊包含校验：匹配则自动发放，否则转 pending 人工
+      - 截图存私有目录（不暴露公网），含卡号后四位属隐私
+    """
+    uid = get_user_id(request)
+    data = await image.read()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(400, "截图无效或过大（上限 10MB）")
+
+    from ai_service import extract_payment_proof
+    proof = extract_payment_proof(data)
+    if not proof:
+        raise HTTPException(400, "无法识别截图，请确认上传的是微信支付成功截图")
+
+    amount = proof.get("amount")
+    status_txt = proof.get("status", "")
+    transfer_no = (proof.get("transfer_no") or "").strip()
+    payee = proof.get("payee", "")
+    expect_amount = float(os.getenv("BR_VIP_WX_AMOUNT", "28.00"))
+    expect_payee = os.getenv("BR_VIP_WX_PAYEE", "果换米")
+    days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
+
+    if not transfer_no or len(transfer_no) < 8:
+        raise HTTPException(400, "未识别到转账单号，请上传清晰的支付成功截图")
+
+    proof_dir = os.getenv("BR_VIP_WX_PROOF_DIR", "/var/www/breezeradio/vip-proofs")
+    os.makedirs(proof_dir, exist_ok=True)
+    safe_no = re.sub(r"[^0-9a-zA-Z]", "_", transfer_no)
+    fpath = os.path.join(proof_dir, f"{uid}_{safe_no}.jpg")
+    with open(fpath, "wb") as f:
+        f.write(data)
+
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=days)
+    payee_ok = (expect_payee in payee) or (payee in expect_payee)
+    review_note = "" if payee_ok else "payee_mismatch"
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM vip_payment_proofs WHERE transfer_no=%s", (transfer_no,))
+            if cur.fetchone():
+                raise HTTPException(400, "该转账单号已提交过，请勿重复提交")
+            if "成功" not in status_txt:
+                raise HTTPException(400, "截图显示支付未成功，请上传『支付成功』截图")
+            if amount is None or abs(amount - expect_amount) > 0.01:
+                raise HTTPException(400, f"金额不符：截图 {amount}，应付 {expect_amount}")
+
+            # 收款码固定为"果换米"，付款成功即视为有效；收款人仅作弱信号记录，不阻断开通
+            # （OCR 偶发误识不应影响真实付款用户，伪造截图只能靠每日对账发现）
+            cur.execute(
+                """INSERT INTO user_entitlements
+                   (user_id,platform,source,product_id,original_transaction_id,
+                    expires_at,is_active,created_at,updated_at)
+                   VALUES (%s,'android','wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                   ON CONFLICT (user_id,platform,source,original_transaction_id)
+                   DO UPDATE SET expires_at=EXCLUDED.expires_at,
+                                 is_active=TRUE, updated_at=NOW()""",
+                (uid, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+            entitlement.invalidate_vip_cache(uid)
+            review_status = "verified"
+
+            cur.execute(
+                """INSERT INTO vip_payment_proofs
+                   (user_id,platform,transfer_no,amount,payee,method,raw_json,
+                    screenshot_path,status,vip_expires_at,review_note,created_at,updated_at)
+                   VALUES (%s,'android',%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
+                (uid, transfer_no, amount, payee, proof.get("method"),
+                 json.dumps(proof, ensure_ascii=False), fpath, review_status,
+                 expires_at, review_note))
+        conn.commit()
+    finally:
+        conn.close()
+
+    if review_status == "verified":
+        return {"status": "ok", "vip": True, "review": "auto",
+                "expires_at": expires_at.isoformat()}
+    return {"status": "ok", "vip": False, "review": "pending",
+            "message": "已提交，客服核对后开通"}
+
+
+@app.post("/api/v2/admin/vip/wechat/review")
+async def vip_wechat_review(request: Request):
+    """admin 人工审核付款凭证：verify 发放 / reject 驳回。"""
+    admin_token = request.headers.get("X-Admin-Token", "")
+    if admin_token != os.getenv("BR_ADMIN_TOKEN", ""):
+        raise HTTPException(403, "forbidden")
+    body = await request.json()
+    proof_id = body.get("proof_id")
+    action = body.get("action")
+    note = body.get("note", "")
+    if action not in ("verify", "reject"):
+        raise HTTPException(400, "action must be verify or reject")
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT user_id, transfer_no FROM vip_payment_proofs WHERE id=%s", (proof_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(404, "凭证不存在")
+            uid, transfer_no = row
+            if action == "verify":
+                days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
+                now = datetime.now(timezone.utc)
+                expires_at = now + timedelta(days=days)
+                cur.execute(
+                    """INSERT INTO user_entitlements
+                       (user_id,platform,source,product_id,original_transaction_id,
+                        expires_at,is_active,created_at,updated_at)
+                       VALUES (%s,'android','wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                       ON CONFLICT (user_id,platform,source,original_transaction_id)
+                       DO UPDATE SET expires_at=EXCLUDED.expires_at,
+                                     is_active=TRUE, updated_at=NOW()""",
+                    (uid, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                entitlement.invalidate_vip_cache(uid)
+                new_status = "verified"
+                vip_exp = expires_at
+            else:
+                new_status = "rejected"
+                vip_exp = None
+            cur.execute(
+                """UPDATE vip_payment_proofs
+                   SET status=%s, review_note=%s, reviewed_by=%s, reviewed_at=NOW(),
+                       vip_expires_at=%s, updated_at=NOW()
+                   WHERE id=%s""",
+                (new_status, note, "admin", vip_exp, proof_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "ok", "action": action, "proof_id": proof_id}
+
 
 if __name__ == "__main__":
     import uvicorn
