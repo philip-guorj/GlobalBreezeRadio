@@ -8,6 +8,8 @@
 口径约定：
   - 有效电台 = lastcheckok IS TRUE 且 audio_type <> 'silence'（探测可达 + 非静音）
   - 登录用户 = users 表 / user_history(user_id)；匿名用户 = listening_anon_log(device_id)
+  - 有效 VIP = user_entitlements.is_active 且未过期（expires_at IS NULL 视为永久）；
+    新增 VIP 按用户首次获得授权的时间计；免费渠道 = invite_code / manual，其余计为付费
 """
 import datetime
 import os
@@ -424,6 +426,47 @@ def _online(cur):
 
 
 # ============================================================
+# 4b. VIP 用户增长
+# ============================================================
+# 有效 VIP 判定与 admin_server.py 的用户列表口径保持一致：
+#   user_entitlements.is_active 且 (expires_at IS NULL OR expires_at > NOW())
+# 免费渠道 = invite_code（邀请码兑换）/ manual（管理员发放），其余（wechat_pay / apple_iap 等）计为付费渠道。
+_VIP_ACTIVE = "is_active AND (expires_at IS NULL OR expires_at > NOW())"
+_VIP_FREE_SOURCES = ("invite_code", "manual")
+
+
+def _vip(cur):
+    """VIP 用户增长 KPI。
+
+    新增 VIP：按用户「首次获得授权」的时间计（该用户全部授权记录的 MIN(created_at)），
+    落在窗口内即计入，避免续费/多渠道叠加把同一用户重复统计。
+    来源分布为累计口径，同一用户多渠道获得时会分别计入各渠道，故各渠道之和可能大于累计人数。
+    """
+    out = {"total_users": _v(cur, "SELECT COUNT(*) FROM users")}
+    out["active_users"] = _v(
+        cur, f"SELECT COUNT(DISTINCT user_id) FROM user_entitlements WHERE {_VIP_ACTIVE}")
+    out["active_ratio"] = (round(out["active_users"] * 100.0 / out["total_users"], 1)
+                           if out["total_users"] else None)
+    for w, days in WINDOWS.items():
+        out[f"new_{w}"] = _v(cur, f"""
+            SELECT COUNT(*) FROM (
+                SELECT user_id, MIN(created_at) AS first_at FROM user_entitlements GROUP BY user_id
+            ) t WHERE first_at > NOW()-INTERVAL '{days} days'""")
+    src = {(r["source"] or "未知"): r["c"] for r in _q(cur, """
+        SELECT source, COUNT(DISTINCT user_id) c FROM user_entitlements GROUP BY source""")}
+    out["by_source"] = src
+    out["invite_users"] = src.get("invite_code", 0)
+    out["manual_users"] = src.get("manual", 0)
+    out["paid_users"] = sum(c for s, c in src.items() if s not in _VIP_FREE_SOURCES)
+    amt = _q(cur, """
+        SELECT COALESCE(SUM(amount),0) AS amt, COUNT(*) AS cnt
+        FROM vip_orders WHERE status='success' AND amount IS NOT NULL""")[0]
+    out["paid_amount"] = amt["amt"]
+    out["paid_orders"] = amt["cnt"]
+    return out
+
+
+# ============================================================
 # 5. 汇总入口
 # ============================================================
 def _jsonable(o):
@@ -458,6 +501,7 @@ def collect_ops():
                 "listening": _listening(cur),
                 "preferences": _preferences(cur),
                 "online": _online(cur),
+                "vip": _vip(cur),
             }
         finally:
             conn.close()
