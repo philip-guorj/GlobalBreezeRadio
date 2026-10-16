@@ -2,64 +2,155 @@
 {% block content %}
 <div class="page-title">📊 仪表盘</div>
 
-<div class="grid">
-  <a href="/admin/users" class="card" style="display:block;text-decoration:none;color:inherit">
-    <h3>用户总数</h3><div class="value">{{ db.user_count|default('-') }}</div>
-    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+<div class="grid" id="db-grid">
+  <div class="card" data-card-id="vip_count">
+    <h3>VIP 数量</h3><div class="value">{{ db.vip_count|default('-') }}</div>
+  </div>
+  <div class="card" data-card-id="paid_amount">
+    <h3>收款总额</h3><div class="value">{{ db.paid_amount|default(0)|float|round(2) }}</div>
+  </div>
+  <a href="/admin/users" class="card" data-card-id="active_users_7d" style="display:block;text-decoration:none;color:inherit">
+    <h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d|default('-') }}</div>
   </a>
-  <a href="/admin/db/stations" class="card" style="display:block;text-decoration:none;color:inherit">
+  <a href="/admin/db/stations" class="card" data-card-id="station_count" style="display:block;text-decoration:none;color:inherit">
     <h3>电台总数</h3><div class="value">{{ db.station_count|default('-') }}</div>
     <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
   </a>
-  <a href="/admin/db/history" class="card" style="display:block;text-decoration:none;color:inherit">
+  <a href="/admin/users" class="card" data-card-id="user_count" style="display:block;text-decoration:none;color:inherit">
+    <h3>用户总数</h3><div class="value">{{ db.user_count|default('-') }}</div>
+    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
+  </a>
+  <a href="/admin/db/history" class="card" data-card-id="history_count" style="display:block;text-decoration:none;color:inherit">
     <h3>登录用户收听</h3><div class="value">{{ db.history_count|default('-') }}</div>
     <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
   </a>
-  <a href="/admin/db/listening_anon_log" class="card" style="display:block;text-decoration:none;color:inherit">
+  <a href="/admin/db/listening_anon_log" class="card" data-card-id="anon_history_count" style="display:block;text-decoration:none;color:inherit">
     <h3>匿名收听</h3><div class="value">{{ db.anon_history_count|default('-') }}</div>
     <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
   </a>
-  <div class="card">
+  <div class="card" data-card-id="total_history_count">
     <h3>总收听 (含匿名)</h3><div class="value">{{ db.total_history_count|default('-') }}</div>
   </div>
-  <div class="card">
-    <h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d|default('-') }}</div>
-  </div>
-  <a href="/admin/db/favorites" class="card" style="display:block;text-decoration:none;color:inherit">
+  <a href="/admin/db/favorites" class="card" data-card-id="fav_count" style="display:block;text-decoration:none;color:inherit">
     <h3>收藏数</h3><div class="value">{{ db.fav_count|default('-') }}</div>
     <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
   </a>
-  <div class="card">
-    <h3>数据库大小</h3><div class="value" style="font-size:20px">{{ db.db_size|fmt_bytes }}</div>
-  </div>
+</div>
+
+<div style="display:flex;align-items:center;gap:8px;margin:4px 0 12px">
+  <span style="font-size:12px;color:#888">拖拽卡片可调整顺序，已自动保存</span>
+  <a href="javascript:void(0)" onclick="resetCardOrder()" style="font-size:12px;color:#1a73e8;text-decoration:none;border:1px solid #ddd;padding:2px 8px;border-radius:4px">重置顺序</a>
 </div>
 
 <h3 style="margin-bottom:12px;color:#555">🖥️ 服务器</h3>
-<div class="grid">
-  <div class="card">
+<div class="grid" id="svr-grid">
+  <div class="card" data-card-id="db_size">
+    <h3>数据库大小</h3><div class="value" style="font-size:20px">{{ db.db_size|fmt_bytes }}</div>
+  </div>
+  <div class="card" data-card-id="cpu_usage">
     <h3>CPU 使用率</h3>
     <div class="value" style="font-size:22px">{{ svr.cpu_usage|default('-') }}%</div>
     <div class="progress-bar"><div class="fill {{ svr.cpu_usage|pct_color }}" style="width:{{ svr.cpu_usage|default(0) }}%"></div></div>
   </div>
-  <div class="card">
+  <div class="card" data-card-id="mem">
     <h3>内存</h3>
     <div class="value" style="font-size:14px">{{ svr.mem_used|fmt_bytes }} / {{ svr.mem_total|fmt_bytes }}</div>
     <div class="value" style="font-size:22px">{{ svr.mem_pct|default('-') }}%</div>
     <div class="progress-bar"><div class="fill {{ svr.mem_pct|pct_color }}" style="width:{{ svr.mem_pct|default(0) }}%"></div></div>
   </div>
-  <div class="card">
+  <div class="card" data-card-id="disk">
     <h3>磁盘</h3>
     <div class="value" style="font-size:14px">{{ svr.disk_used|fmt_bytes }} / {{ svr.disk_total|fmt_bytes }}</div>
     <div class="value" style="font-size:22px">{{ svr.disk_pct|default('-') }}%</div>
     <div class="progress-bar"><div class="fill {{ svr.disk_pct|pct_color }}" style="width:{{ svr.disk_pct|default(0) }}%"></div></div>
   </div>
-  <div class="card">
+  <div class="card" data-card-id="uptime">
     <h3>运行时间</h3>
     <div class="value" style="font-size:18px">{{ svr.uptime|default('-') }}</div>
   </div>
-  <div class="card">
+  <div class="card" data-card-id="load_avg">
     <h3>负载</h3>
     <div class="value" style="font-size:16px">{{ svr.load_avg|default(['-']) | join(' / ') }}</div>
   </div>
 </div>
+
+<style>
+.card[draggable] { cursor: grab; }
+.card[draggable]:active { cursor: grabbing; }
+</style>
+<script>
+(function(){
+  var STORE_KEY = 'br_dashboard_card_order';
+  var grid;
+
+  function makeDraggable(container){
+    var dragging = null;
+    container.querySelectorAll('.card').forEach(function(card){
+      card.setAttribute('draggable', 'true');
+      card.addEventListener('dragstart', function(e){
+        dragging = card;
+        card.style.opacity = '0.4';
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      card.addEventListener('dragend', function(){
+        card.style.opacity = '1';
+        dragging = null;
+      });
+      card.addEventListener('dragover', function(e){
+        e.preventDefault();
+        if(!dragging || dragging === card) return;
+        var cards = Array.prototype.slice.call(container.querySelectorAll('.card'));
+        var fromIdx = cards.indexOf(dragging);
+        var toIdx = cards.indexOf(card);
+        if(fromIdx < toIdx) card.after(dragging);
+        else card.before(dragging);
+        saveOrder(container);
+      });
+    });
+  }
+
+  function saveOrder(container){
+    try {
+      var ids = Array.prototype.map.call(container.querySelectorAll('.card'),
+        function(c){ return c.getAttribute('data-card-id'); });
+      localStorage.setItem(STORE_KEY + '_' + container.id, JSON.stringify(ids));
+    } catch(e){}
+  }
+
+  function restoreOrder(container){
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORE_KEY + '_' + container.id) || 'null');
+      if(!saved || !saved.length) return;
+      var frag = document.createDocumentFragment();
+      var map = {};
+      container.querySelectorAll('.card').forEach(function(c){
+        map[c.getAttribute('data-card-id')] = c;
+      });
+      saved.forEach(function(id){
+        if(map[id]){ frag.appendChild(map[id]); delete map[id]; }
+      });
+      // 未保存的卡片（新增的）放最后
+      Object.values(map).forEach(function(c){ frag.appendChild(c); });
+      container.appendChild(frag);
+    } catch(e){}
+  }
+
+  window.resetCardOrder = function(){
+    ['db-grid', 'svr-grid'].forEach(function(id){
+      var c = document.getElementById(id);
+      if(!c) return;
+      try{ localStorage.removeItem(STORE_KEY + '_' + id); }catch(e){}
+      // 重新加载页面以恢复原始顺序
+    });
+    location.reload();
+  };
+
+  document.addEventListener('DOMContentLoaded', function(){
+    var dbGrid = document.getElementById('db-grid');
+    var svrGrid = document.getElementById('svr-grid');
+    if(dbGrid){ restoreOrder(dbGrid); makeDraggable(dbGrid); }
+    if(svrGrid){ restoreOrder(svrGrid); makeDraggable(svrGrid); }
+  });
+})();
+</script>
 {% endblock %}

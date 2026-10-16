@@ -156,6 +156,7 @@ TABLE_CONFIG = {
         "search_cols": ["code", "note"],
         "display": "邀请码",
         "count_sql": "SELECT COUNT(*) FROM invite_codes",
+        "order_by": "created_at DESC",
     },
 }
 
@@ -435,6 +436,8 @@ def get_db_stats() -> dict:
             d["total_history_count"] = d["history_count"] + d["anon_history_count"]
             cur.execute("SELECT COUNT(*) FROM user_favorites"); d["fav_count"] = cur.fetchone()[0]
             cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_history WHERE played_at > NOW() - INTERVAL '7 days'"); d["active_users_7d"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_entitlements WHERE is_active AND (expires_at IS NULL OR expires_at > NOW())"); d["vip_count"] = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(amount),0) FROM vip_orders WHERE status='success' AND amount IS NOT NULL"); d["paid_amount"] = float(cur.fetchone()[0])
             cur.execute("SELECT pg_database_size('radiobreeze')"); d["db_size"] = cur.fetchone()[0]
         conn.close()
     except Exception as e:
@@ -634,7 +637,8 @@ def fetch_rows(table_key: str, offset=0, limit=50, q=""):
         
         # 排序和分页
         if "ORDER BY" not in base_sql.upper():
-            base_sql += f" ORDER BY {pk} DESC"
+            order_by = cfg.get("order_by", f"{pk} DESC")
+            base_sql += f" ORDER BY {order_by}"
         base_sql += " LIMIT %s OFFSET %s"
         
         cur.execute(base_sql, like_params + [limit, offset])
