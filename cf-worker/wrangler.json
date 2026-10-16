@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "radio-pwa-edge",
+  "main": "index.js",
+  "compatibility_date": "2024-09-23",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {},
+  "routes": [
+    {
+      "pattern": "gemini.breezeradio.com.cn",
+      "custom_domain": true
+    }
+  ],
+  "triggers": {
+    "crons": []
+  },
+  "services": [],
+  "kv_namespaces": [],
+  "r2_buckets": [],
+  "durable_objects": {
+    "bindings": []
+  }
+}

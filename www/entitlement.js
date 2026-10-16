@@ -46,6 +46,9 @@
     var api = {
         onUpgrade: null,
         _pendingRetry: null,
+        _pendingFeature: null,   // 登录前置：记下购买意图，登录成功后自动续接付费
+        _activeClose: null,      // 当前弹窗的关闭函数（供 _closeModal 复用）
+        _loginWatch: null,       // 登录兜底探测定时器（登录成功未派发事件时也能续跑）
         state: state,
 
         platform: function () { return state.platform; },
@@ -248,34 +251,147 @@
                             api._apply(data);
                             resolve({ ok: true, data: data });
                         } else {
-                            var msg = (data && (data.detail || data.message)) || '兑换失败';
+                            var msg = (data && (data.detail || data.message)) || _t('inviteRedeemFailed', '兑换失败');
                             resolve({ ok: false, message: msg });
                         }
                     });
                 }).catch(function () {
-                    resolve({ ok: false, message: '网络错误，请稍后重试' });
+                    resolve({ ok: false, message: _t('vipNetworkErr', '网络错误，请稍后重试') });
                 });
             });
         },
 
-        // ============ VIP 引导 ============
+        // ============ VIP 引导（价值展示 → 登录前置 → 支付 → 开通祝贺）============
+
+        /**
+         * 主入口：权益门控拦截时调用。
+         *  Android/Web —— 先展示「VIP 价值页」（用权益吸引升级），用户点击开通时才进入登录前置与微信验证。
+         *  iOS        —— 直接进入 Apple 内购价目页（iap-apple.js 的 showPurchase 已含权益清单与价格），
+         *                这里只补上「登录前置」，避免买完找不到账号。
+         */
         showVipPrompt: function (feature) {
-            var title = _t('vipRequired') || '需要 VIP 会员';
-            var okText = _t('buyVip') || '开通会员';
-            var msg = (feature ? feature + '为 VIP 会员功能。' : '')
-                + '开通后解锁：全部电台与搜索结果、收藏云同步、AI 智能搜索与推荐、高音质。';
-
-            try {
-                if (typeof api.onUpgrade === 'function') { api.onUpgrade(feature); return; }
-            } catch (e) { /* ignore */ }
-
-            // 自带轻量弹窗（内联样式，不依赖项目 CSS）
-            try { api._renderModal(title, msg, okText); } catch (e) {
-                if (typeof global.showToast === 'function') global.showToast(title);
+            api._pendingFeature = null;   // 新一轮引导，重置旧购买意图
+            if (state.platform === 'ios') { api._proceedToPurchase(feature); return; }
+            try { api._renderValueModal(feature); } catch (e) {
+                if (typeof global.showToast === 'function') global.showToast(_t('vipRequired'));
             }
         },
 
-        _renderModal: function (title, msg, okText) {
+        /**
+         * 进入付费流程（登录前置）。
+         *  - 未登录：记住购买意图 → 拉起登录；登录成功后经 br:auth-changed 自动续接本函数
+         *  - 已登录：交棒给平台购买实现（Android/Web = 微信扫码验证；iOS = Apple IAP）
+         */
+        _proceedToPurchase: function (feature) {
+            if (!_loggedIn()) {
+                api._pendingFeature = (feature == null ? '' : String(feature));
+                api._closeModal(true);        // 保留 _pendingRetry：开通后重放被拦截的操作
+                if (typeof global.showToast === 'function') {
+                    global.showToast(_t('vipLoginToOpen'));
+                }
+                if (typeof global.showLogin === 'function') global.showLogin();
+                api._startLoginWatcher();   // 兜底：登录成功未派发事件时（如「跳过」后再登录）也能续跑
+                return;
+            }
+            if (typeof api.onUpgrade === 'function') {
+                try { api.onUpgrade(feature); return; } catch (e) { /* 落到兜底 */ }
+            }
+            if (typeof global.showToast === 'function') global.showToast(_t('vipPayUnavailable'));
+        },
+
+        /** VIP 价值页：列权益、讲价值，主按钮才进入登录/付费 */
+        _renderValueModal: function (feature) {
+            var logged = _loggedIn();
+            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB5')]
+                .filter(function (x) { return !!x; });
+            api._renderModal({
+                icon: '👑',
+                title: _t('vipTitle'),
+                subtitle: _t('vipValueSub'),
+                feature: feature || '',
+                benefits: benefits,
+                primaryLabel: logged ? _t('vipOpenNow') : _t('vipLoginToOpen'),
+                onPrimary: function () { api._proceedToPurchase(feature); },
+                showInvite: true
+            });
+        },
+
+        /** 开通成功后的「欢迎 / 祝贺」页：确认会员身份，并重放被拦截的操作 */
+        showActivated: function () {
+            api._pendingFeature = null;
+            var benefits = [_t('vipB1'), _t('vipB3')].filter(function (x) { return !!x; });
+            var note = '';
+            try {
+                var exp = api.getVipExpire();
+                if (exp) {
+                    var d = new Date(exp);
+                    if (!isNaN(d.getTime())) note = _t('vipValidUntil').replace('{0}', d.toLocaleDateString());
+                }
+            } catch (e) { /* ignore */ }
+            try {
+                api._renderModal({
+                    icon: '🎉',
+                    title: _t('vipCongratsTitle'),
+                    subtitle: _t('vipCongratsSub'),
+                    benefits: benefits,
+                    note: note,
+                    primaryLabel: _t('vipStartListening'),
+                    onPrimary: function () {
+                        var retry = api._pendingRetry;
+                        api._pendingRetry = null;
+                        if (typeof retry === 'function') { try { retry(); } catch (e) { /* ignore */ } }
+                    },
+                    showInvite: false,
+                    showLater: false      // 祝贺页：只保留「开始畅听」，不给「以后再说」
+                });
+            } catch (e) {
+                if (typeof global.showToast === 'function') global.showToast(_t('vipCongratsTitle'));
+            }
+        },
+
+        /** 关闭当前 VIP 弹窗（keepRetry=true 时保留被拦截操作的续跑回调） */
+        _closeModal: function (keepRetry) {
+            if (typeof api._activeClose === 'function') {
+                try { api._activeClose(!!keepRetry); } catch (e) { /* ignore */ }
+            }
+        },
+
+        /** 登录兜底探测：登录前置期间每 3s 检查一次，登录成功即续接付费（最多约 3 分钟） */
+        _startLoginWatcher: function () {
+            if (api._loginWatch) return;
+            var tries = 0;
+            api._loginWatch = setInterval(function () {
+                tries++;
+                if (api._pendingFeature === null) {           // 意图已放弃（如点了「跳过」）
+                    clearInterval(api._loginWatch); api._loginWatch = null;
+                } else if (_loggedIn()) {                     // 登录成功 → 续接付费
+                    var f = api._pendingFeature;
+                    api._pendingFeature = null;
+                    clearInterval(api._loginWatch); api._loginWatch = null;
+                    setTimeout(function () { api._proceedToPurchase(f); }, 300);
+                } else if (tries > 60) {                      // 超时放弃
+                    clearInterval(api._loginWatch); api._loginWatch = null;
+                }
+            }, 3000);
+        },
+
+        _renderModal: function (opts) {
+            // 兼容旧签名 _renderModal(title, msg, okText)
+            if (typeof opts === 'string') {
+                opts = { title: arguments[0], subtitle: arguments[1], primaryLabel: arguments[2] };
+            }
+            opts = opts || {};
+            var title = opts.title || _t('vipRequired');
+            var okText = opts.primaryLabel || _t('buyVip');
+            var msg = opts.subtitle || '';
+            if (opts.feature) {
+                // 调用方传入的是中文功能名（历史遗留），此处按当前语言转换后再渲染
+                var _fk = { '查看更多电台': 'featureMoreStations', 'AI 智能搜索': 'featureAiSearch', '浮动播放页': 'featureFloatPlayer' };
+                var _ft = _fk[String(opts.feature)];
+                var _ftext = _ft ? _t(_ft, opts.feature) : opts.feature;
+                msg = _t('vipFeatureLocked', '「{0}」为会员专属功能').replace('{0}', _ftext) + (msg ? '　' + msg : '');
+            }
+            api._closeModal(true);   // 撤掉可能已存在的旧弹窗（保留续跑回调）
             var old = document.getElementById('br-vip-modal');
             if (old) old.remove();
 
@@ -297,18 +413,48 @@
                 + 'backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);';
 
             var h = document.createElement('div');
-            h.textContent = '🔒 ' + title;
+            h.textContent = (opts.icon || '🔒') + ' ' + title;
             h.style.cssText = 'font-size:var(--font-17);font-weight:600;color:#111;margin-bottom:10px;';
 
             var p = document.createElement('div');
             p.textContent = msg;
             p.style.cssText = 'font-size:var(--font-md);line-height:1.6;color:#555;margin-bottom:14px;';
 
-            // 邀请码兑换区
+            // 权益清单（用 VIP 价值吸引升级）
+            var benefitsBox = null;
+            if (opts.benefits && opts.benefits.length) {
+                benefitsBox = document.createElement('div');
+                benefitsBox.style.cssText = 'text-align:left;margin:0 2px 14px;padding:12px 14px;'
+                    + 'background:rgba(0,122,255,.06);border-radius:12px;';
+                opts.benefits.forEach(function (b) {
+                    var row = document.createElement('div');
+                    row.textContent = '✓ ' + b;
+                    row.style.cssText = 'font-size:var(--font-md);line-height:1.9;color:#333;';
+                    benefitsBox.appendChild(row);
+                });
+            }
+
+            // 附加说明（如「有效期至 …」）
+            var noteEl = document.createElement('div');
+            noteEl.textContent = opts.note || '';
+            noteEl.style.cssText = 'font-size:var(--font-xs);color:#999;margin-bottom:12px;';
+
+            // 邀请码兑换区：默认折叠，不与「开通会员」并列为主视觉，
+            // 避免被审核读成「第二条付费解锁路径」（App Store 3.1.1 观感风险）。
+            var inviteArea = document.createElement('div');
+            inviteArea.id = 'br-vip-invite-area';
+            inviteArea.style.cssText = 'display:none;margin-top:12px;';
+
+            // 来源说明：中性表述，明确「官方免费发放、无需付费」（非站外售卖凭证）
+            var inviteNote = document.createElement('div');
+            inviteNote.textContent = _t('mineInviteSourceNote')
+                || '邀请码由官方免费发放（活动奖励或客服赠予），无需付费。';
+            inviteNote.style.cssText = 'font-size:var(--font-xs);color:#999;line-height:1.5;margin-bottom:8px;';
+
             var input = document.createElement('input');
             input.id = 'br-vip-code';
             input.type = 'text';
-            input.placeholder = '输入邀请码';
+            input.placeholder = _t('mineInvitePlaceholder', '输入邀请码');
             input.maxLength = 32;
             input.style.cssText = 'width:100%;box-sizing:border-box;padding:11px 12px;'
                 + 'border:1px solid var(--gray-300);border-radius:10px;font-size:var(--font-15);margin-bottom:8px;'
@@ -321,10 +467,15 @@
             function _focusable() {
                 return Array.prototype.slice.call(
                     box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
-                ).filter(function (el) { return !el.disabled; });
+                ).filter(function (el) {
+                    // 折叠区（display:none）内的元素不可聚焦，需排除，否则 Tab 焦点会跳进隐藏区
+                    return !el.disabled
+                        && (typeof el.getClientRects !== 'function' || el.getClientRects().length > 0);
+                });
             }
-            function closeModal() {
-                api._pendingRetry = null;
+            function closeModal(keepRetry) {
+                if (!keepRetry) api._pendingRetry = null;
+                api._activeClose = null;
                 document.removeEventListener('keydown', _onKey);
                 if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
                 if (_prevFocus && typeof _prevFocus.focus === 'function') { try { _prevFocus.focus(); } catch (e) {} }
@@ -341,16 +492,24 @@
                 }
             }
             document.addEventListener('keydown', _onKey);
+            api._activeClose = closeModal;
 
             var btn = document.createElement('button');
             btn.textContent = okText;
             btn.style.cssText = 'width:100%;padding:12px 0;border:0;border-radius:10px;'
                 + 'background:var(--ios-blue);color:#fff;font-size:var(--font-15);font-weight:600;cursor:pointer;';
-            btn.onclick = function () { closeModal(); };
+            btn.onclick = function () {
+                if (typeof opts.onPrimary === 'function') {
+                    closeModal(true);   // 保留续跑回调，交给 onPrimary 处理
+                    try { opts.onPrimary(); } catch (e) { /* ignore */ }
+                } else {
+                    closeModal();
+                }
+            };
 
             var redeem = document.createElement('button');
-            redeem.textContent = '用邀请码兑换 VIP';
-            redeem.style.cssText = 'width:100%;padding:11px 0;margin-top:10px;border:1px solid var(--ios-blue);'
+            redeem.textContent = _t('mineInviteRedeem') || '兑换';
+            redeem.style.cssText = 'width:100%;padding:11px 0;margin-top:8px;border:1px solid var(--ios-blue);'
                 + 'border-radius:10px;background:#fff;color:var(--ios-blue);font-size:var(--font-15);font-weight:600;cursor:pointer;';
             redeem.onclick = function () {
                 // 运行期二次校验：弹窗打开后权益可能已被刷新（5 分钟轮询 / 登录后刷新）
@@ -359,34 +518,54 @@
                     return;
                 }
                 var code = (input.value || '').trim();
-                if (!code) { status.textContent = '请输入邀请码'; return; }
-                redeem.disabled = true; redeem.textContent = '兑换中…';
+                if (!code) { status.textContent = _t('inviteCodeRequired', '请输入邀请码'); return; }
+                redeem.disabled = true; redeem.textContent = _t('inviteRedeeming', '兑换中…');
                 status.textContent = '';
                 api.redeemInviteCode(code).then(function (res) {
                     if (res.ok) {
-                        var retry = api._pendingRetry;   // 先捕获，再关闭
-                        api._pendingRetry = null;
-                        closeModal();
-                        if (typeof global.showToast === 'function') global.showToast(global.brT ? global.brT('toastVipActivated', '已开通 VIP 🎉') : '已开通 VIP 🎉');
-                        if (typeof retry === 'function') retry();
+                        closeModal(true);   // 保留 _pendingRetry，交给祝贺页「开始畅听」续跑
+                        if (typeof api.showActivated === 'function') {
+                            try { api.showActivated(); } catch (e) { /* ignore */ }
+                        } else if (typeof global.showToast === 'function') {
+                            global.showToast(_t('vipActivated', '开通成功，VIP 已生效 🎉'));
+                        }
                     } else {
-                        status.textContent = res.message || '兑换失败';
-                        redeem.disabled = false; redeem.textContent = '用邀请码兑换 VIP';
+                        status.textContent = res.message || _t('inviteRedeemFailed', '兑换失败');
+                        redeem.disabled = false; redeem.textContent = _t('mineInviteRedeem') || '兑换';
                     }
                 });
             };
 
             var later = document.createElement('button');
             later.type = 'button';
-            later.textContent = '以后再说';
+            later.textContent = _t('maybeLater');
             later.style.cssText = 'margin-top:12px;display:block;width:100%;box-sizing:border-box;border:0;background:transparent;'
                 + 'appearance:none;-webkit-appearance:none;font-family:inherit;font-weight:400;font-size:var(--font-sm);'
                 + 'color:#999;cursor:pointer;text-align:center;line-height:1.4;';
             later.onclick = function () { closeModal(); };
 
+            // 邀请码入口：低权重文字链（默认折叠），置于弹窗最末，绝不与「开通会员」并列
+            var inviteLink = document.createElement('button');
+            inviteLink.type = 'button';
+            inviteLink.id = 'br-vip-invite-link';
+            inviteLink.textContent = _t('vipInviteLink') || '已有邀请码？点此兑换';
+            inviteLink.style.cssText = 'margin-top:10px;display:block;width:100%;box-sizing:border-box;border:0;'
+                + 'background:transparent;appearance:none;-webkit-appearance:none;font-family:inherit;font-weight:400;'
+                + 'font-size:var(--font-xs);color:#8a8a8f;cursor:pointer;text-align:center;line-height:1.4;';
+            inviteLink.onclick = function () {
+                inviteArea.style.display = 'block';
+                inviteLink.style.display = 'none';
+                try { input.focus(); } catch (e) { /* ignore */ }
+            };
+
             // 邀请码窗口限制：仅在会员到期前 N 日内可用（付费订阅不受此限制）
             var _blockMsg = api.inviteBlockMessage();
             if (_blockMsg) {
+                // 窗口外：入口降级为灰色说明文字，不可点击、不展开
+                inviteLink.disabled = true;
+                inviteLink.style.cursor = 'default';
+                inviteLink.style.color = '#c0c0c6';
+                inviteLink.textContent = _blockMsg;
                 input.disabled = true;
                 input.placeholder = _blockMsg;
                 input.style.opacity = '0.6';
@@ -398,8 +577,13 @@
             }
 
             box.appendChild(h); box.appendChild(p);
-            box.appendChild(input); box.appendChild(status);
-            box.appendChild(btn); box.appendChild(redeem); box.appendChild(later);
+            if (benefitsBox) box.appendChild(benefitsBox);
+            if (noteEl && noteEl.textContent) box.appendChild(noteEl);
+            box.appendChild(btn);
+            if (opts.showLater !== false) box.appendChild(later);   // 祝贺页等成功场景不提供「以后再说」
+            inviteArea.appendChild(inviteNote);
+            inviteArea.appendChild(input); inviteArea.appendChild(status); inviteArea.appendChild(redeem);
+            if (opts.showInvite !== false) { box.appendChild(inviteLink); box.appendChild(inviteArea); }
             wrap.appendChild(box);
             wrap.addEventListener('click', function (e) { if (e.target === wrap) closeModal(); });
             document.body.appendChild(wrap);
@@ -407,12 +591,32 @@
         }
     };
 
-    function _t(key) {
+    function _t(key, fb) {
         try {
-            if (typeof global.t === 'function') return global.t(key);
-            if (typeof global._t === 'function') return global._t(key);
+            if (typeof global.brT === 'function') {
+                var s = global.brT(key, fb);
+                if (s && s !== key) return s;
+            }
         } catch (e) { /* ignore */ }
-        return '';
+        try {
+            if (typeof global.t === 'function') {
+                var s2 = global.t(key);
+                if (s2 && s2 !== key) return s2;
+            }
+            if (typeof global._t === 'function') {
+                var s3 = global._t(key);
+                if (s3 && s3 !== key) return s3;
+            }
+        } catch (e) { /* ignore */ }
+        return (fb !== undefined) ? fb : '';
+    }
+
+    /** 当前是否已登录（优先问 user-auth.js，其次用本地权益状态兜底） */
+    function _loggedIn() {
+        try {
+            if (typeof global.isLoggedIn === 'function') return !!global.isLoggedIn();
+        } catch (e) { /* ignore */ }
+        return !!state.loggedIn;
     }
 
     // ============ 初始化 ============
@@ -436,7 +640,26 @@
     api.refresh();
 
     // 登录后/登出后由业务代码调用 Entitlement.refresh()
-    global.addEventListener('br:auth-changed', function () { api.refresh(); });
+    global.addEventListener('br:auth-changed', function () {
+        api.refresh();
+        // 登录前置续跑：用户是为「开通 VIP」而登录，登录成功后自动进入付费流程
+        if (api._pendingFeature !== null && _loggedIn()) {
+            var f = api._pendingFeature;
+            api._pendingFeature = null;
+            if (api._loginWatch) { clearInterval(api._loginWatch); api._loginWatch = null; }
+            setTimeout(function () { api._proceedToPurchase(f); }, 300);
+        }
+    });
+
+    // 用户放弃登录（点「跳过」）→ 一并放弃购买意图，避免日后登录时莫名自动弹出支付
+    (function () {
+        var _origDismiss = global.dismissAuth;
+        global.dismissAuth = function () {
+            api._pendingFeature = null;
+            if (api._loginWatch) { clearInterval(api._loginWatch); api._loginWatch = null; }
+            if (typeof _origDismiss === 'function') return _origDismiss.apply(this, arguments);
+        };
+    })();
 
     setInterval(function () { api.refresh(); }, REFRESH_MS);
 
@@ -454,8 +677,8 @@
             return;
         }
         var code = (input.value || '').trim();
-        if (!code) { if (status) status.textContent = '请输入邀请码'; return; }
-        btn.disabled = true; btn.textContent = '兑换中…';
+        if (!code) { if (status) status.textContent = _t('inviteCodeRequired', '请输入邀请码'); return; }
+        btn.disabled = true; btn.textContent = _t('inviteRedeeming', '兑换中…');
         if (status) status.textContent = '';
         api.redeemInviteCode(code).then(function (res) {
             if (res && res.ok) {
@@ -465,9 +688,9 @@
                 var _m = document.getElementById('brInviteModal'); if (_m) _m.style.display = 'none';
                 if (typeof global.refreshMinePage === 'function') global.refreshMinePage();
             } else {
-                if (status) status.textContent = (res && res.message) || '兑换失败';
+                if (status) status.textContent = (res && res.message) || _t('inviteRedeemFailed', '兑换失败');
             }
-            btn.disabled = false; btn.textContent = '兑换';
+            btn.disabled = false; btn.textContent = _t('mineInviteRedeem', '兑换');
         });
     };
 })(window);

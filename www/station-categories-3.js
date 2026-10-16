@@ -292,6 +292,8 @@
             '<div style="background:#fff;border-radius:16px;padding:20px;width:86%;max-width:340px;box-shadow:0 8px 30px rgba(0,0,0,.25);">'
             + '<div style="font-size:16px;font-weight:600;margin-bottom:4px;color:#1a1a1a;">' + (window.brT ? window.brT('mineInviteInputTitle', '🎟 邀请码输入') : '🎟 邀请码输入') + '</div>'
             + '<div style="font-size:12px;color:#888;margin-bottom:12px;">' + (window.brT ? window.brT('mineInviteInputHint', '输入邀请码，VIP 时长将累加') : '输入邀请码，VIP 时长将累加') + '</div>'
+            // 来源说明（中性表述：官方免费发放、无需付费，用于审核定性）
+            + '<div style="font-size:12px;color:#a0a0a6;line-height:1.5;margin:-6px 0 12px;">' + (window.brT ? window.brT('mineInviteSourceNote', '邀请码由官方免费发放（活动奖励或客服赠予），无需付费。') : '邀请码由官方免费发放（活动奖励或客服赠予），无需付费。') + '</div>'
             + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="' + (window.brT ? window.brT('mineInvitePlaceholder', '输入邀请码') : '输入邀请码') + '" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d9e3;border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
             + '<div id="mineInviteStatus" style="font-size:12px;color:#e4393c;min-height:16px;margin-top:6px;"></div>'
             + '<div style="display:flex;gap:8px;margin-top:8px;">'

@@ -1145,12 +1145,12 @@
             if (subtitleEl) subtitleEl.textContent = _t('authSubtitle');
             if (featTitles[0]) featTitles[0].textContent = _t('authFeatGlobal');
             if (featDescs[0]) featDescs[0].textContent = _t('authFeatGlobalDesc');
-            if (featTitles[1]) featTitles[1].textContent = _t('authFeatOffline');
-            if (featDescs[1]) featDescs[1].textContent = _t('authFeatOfflineDesc');
-            if (featTitles[2]) featTitles[2].textContent = _t('authFeatVolStab');
-            if (featDescs[2]) featDescs[2].textContent = _t('authFeatVolStabDesc');
-            if (featTitles[3]) featTitles[3].textContent = _t('authFeatRecommend');
-            if (featDescs[3]) featDescs[3].textContent = _t('authFeatRecommendDesc');
+            if (featTitles[1]) featTitles[1].textContent = _t('authFeatVolStab');
+            if (featDescs[1]) featDescs[1].textContent = _t('authFeatVolStabDesc');
+            if (featTitles[2]) featTitles[2].textContent = _t('authFeatRecommend');
+            if (featDescs[2]) featDescs[2].textContent = _t('authFeatRecommendDesc');
+            if (featTitles[3]) featTitles[3].textContent = _t('authFeatOffline');
+            if (featDescs[3]) featDescs[3].textContent = _t('authFeatOfflineDesc');
             if (howToTitle) howToTitle.textContent = _t('authHowTo');
             if (stepTexts[0]) stepTexts[0].textContent = _t('authStepName');
             if (stepTexts[1]) stepTexts[1].textContent = _t('authStepEmail');
@@ -1360,8 +1360,8 @@
         var name = nameInput.value.trim();
         var email = emailInput.value.trim();
 
-        if (!name) { showAuthError('请输入您的昵称'); nameInput.focus(); return; }
-        if (!email || email.indexOf('@') < 0) { showAuthError('请输入有效的邮箱地址'); emailInput.focus(); return; }
+        if (!name) { showAuthError(_t('authErrNameRequired')); nameInput.focus(); return; }
+        if (!email || email.indexOf('@') < 0) { showAuthError(_t('authErrEmailInvalid')); emailInput.focus(); return; }
 
         if (submitBtn) { submitBtn.disabled = true; submitBtn.classList.add('auth-submit-loading'); }
         if (spinner) spinner.style.display = 'inline-block';
@@ -1444,11 +1444,11 @@
                     setTimeout(window._refreshListeningStats, 300);
                 }
             } else {
-                showAuthError(resp.detail || '登录失败，请重试');
+                showAuthError(resp.detail || _t('authErrLoginFailed'));
                 resetSubmitBtn(submitBtn, spinner, textEl);
             }
         }).catch(function() {
-            showAuthError('网络错误，请检查连接后重试');
+            showAuthError(_t('authErrNetwork'));
             resetSubmitBtn(submitBtn, spinner, textEl);
         });
     };

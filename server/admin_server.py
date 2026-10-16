@@ -598,6 +598,36 @@ def get_column_info(table_name: str) -> list[dict]:
     conn.close()
     return cols
 
+
+_TEXT_TYPES = ("text", "character varying", "character", "varchar", "char", "citext")
+_TRUE_VALUES = {"true", "t", "1", "yes", "on"}
+
+
+def coerce_for_db(data_type: str, v):
+    """把表单提交的字符串按列类型转换成数据库可接受的值。
+
+    表单所有字段都以字符串提交，空串 '' 直接写进 INTEGER / TIMESTAMPTZ / BOOLEAN /
+    JSONB 列会触发 "invalid input syntax for type ..."，这是编辑记录报错的根因。
+    文本类列保留空串，其余类型的空串一律转成 NULL（等价于"清空该字段"）。
+    """
+    dt = (data_type or "").lower()
+    if v is None:
+        return None
+    if isinstance(v, str):
+        s = v.strip()
+        if s == "":
+            return "" if any(t in dt for t in _TEXT_TYPES) else None
+        if dt == "boolean":
+            return s.lower() in _TRUE_VALUES
+        return s
+    return v
+
+
+def column_types(table_name: str) -> dict:
+    """列名 -> 数据类型"""
+    return {c["column_name"]: c["data_type"] for c in get_column_info(table_name)}
+
+
 def fetch_rows(table_key: str, offset=0, limit=50, q=""):
     """获取表数据（支持搜索和分页）"""
     cfg = TABLE_CONFIG[table_key]
@@ -658,13 +688,14 @@ def insert_record(table_key: str, data: dict):
     """插入记录"""
     cfg = TABLE_CONFIG[table_key]
     real_table = get_table_name(table_key)
+    types = column_types(real_table)
     cols = []
     vals = []
     for k, v in data.items():
         if k in cfg.get("readonly_cols", []):
             continue
         cols.append(k)
-        vals.append(v)
+        vals.append(coerce_for_db(types.get(k), v))
     if not cols:
         return None, "没有可插入的字段"
     placeholders = ", ".join(["%s"] * len(cols))
@@ -687,13 +718,14 @@ def update_record(table_key: str, record_id, data: dict):
     cfg = TABLE_CONFIG[table_key]
     real_table = get_table_name(table_key)
     pk = cfg["pk"]
+    types = column_types(real_table)
     sets = []
     vals = []
     for k, v in data.items():
         if k in cfg.get("readonly_cols", []) or k == pk:
             continue
         sets.append(f"{k} = %s")
-        vals.append(v)
+        vals.append(coerce_for_db(types.get(k), v))
     if not sets:
         return False, "没有可修改的字段"
     vals.append(record_id)
@@ -817,6 +849,52 @@ async def users_edit(request: Request, user_id: int):
         return RedirectResponse(url=f"/admin/users?msg={quote(str(e))}&msg_type=err{qs}", status_code=302)
     conn.close()
     return RedirectResponse(url=f"/admin/users?msg={quote('用户已更新')}&msg_type=ok{qs}", status_code=302)
+
+
+@app.post("/admin/users/{user_id}/delete")
+async def users_delete(request: Request, user_id: int):
+    """删除用户，并级联删除其全部关联数据（收听记录/收藏/会员等）
+
+    通过 information_schema 找出所有含 user_id 列的子表，先清子表再删主表，
+    保证无外键冲突；收听记录(user_history)随之删除。
+    """
+    redir = require_admin(request)
+    if redir:
+        return redir
+    qs = _users_list_query(request)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT c.table_name
+                FROM information_schema.columns c
+                JOIN information_schema.tables t
+                  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+                WHERE c.table_schema = 'public'
+                  AND c.column_name = 'user_id'
+                  AND c.table_name != 'users'
+            """)
+            child_tables = [r[0] for r in cur.fetchall()]
+            # 每个子表独立保存点：某张表删除失败时只回退该步，不污染整笔事务
+            cur.execute("SAVEPOINT br_del")
+            for tbl in child_tables:
+                try:
+                    cur.execute(f'DELETE FROM "{tbl}" WHERE user_id = %s', (user_id,))
+                except Exception:
+                    cur.execute("ROLLBACK TO SAVEPOINT br_del")
+                    cur.execute("SAVEPOINT br_del")
+            cur.execute("DELETE FROM users WHERE id = %s", (user_id,))
+            if cur.rowcount == 0:
+                conn.rollback()
+                conn.close()
+                return RedirectResponse(url=f"/admin/users?msg={quote('用户不存在')}&msg_type=err{qs}", status_code=302)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return RedirectResponse(url=f"/admin/users?msg={quote('删除失败: ' + str(e))}&msg_type=err{qs}", status_code=302)
+    conn.close()
+    return RedirectResponse(url=f"/admin/users?msg={quote('用户已删除（含全部关联数据）')}&msg_type=ok{qs}", status_code=302)
 
 
 @app.get("/admin/api/user/{user_id}/detail")

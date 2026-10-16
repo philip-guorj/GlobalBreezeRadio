@@ -15,13 +15,22 @@
  */
 
 const HLS_PROXY_PATH = '/proxy/audio?url=';
-const VERSION = 'cf-v2.0';
+const VERSION = 'cf-v2.1';
 const UPSTREAM_TIMEOUT_MS = 20000;   // Workers 请求总时长上限 30s，留余量
 const MAX_REDIRECTS = 5;
 
+// ---- Gemini（OpenAI 兼容网关，等价本地 gemini_proxy.py）----
+// 由 Cloudflare 控制台 Secrets 注入 GOOGLE_API_KEY（源码不落 key，防泄漏）
+const GEMINI_UPSTREAM = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+// 与 Python 版逐字段一致：CodeBuddy 默认会带这些参数，Gemini 不认必须剥掉，否则 400
+const GEMINI_UNSUPPORTED = new Set([
+  'frequency_penalty', 'presence_penalty', 'logprobs', 'top_logprobs',
+  'logit_bias', 'seed', 'n', 'best_of', 'echo', 'suffix',
+]);
+
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+  'access-control-allow-methods': 'GET, HEAD, POST, OPTIONS',
   'access-control-allow-headers': '*',
 };
 
@@ -159,6 +168,99 @@ async function sendUpstream(upstreamResp, baseUrl, signal) {
   return new Response(upstreamResp.body, { status: upstreamResp.status, headers: h });
 }
 
+// ---------------- Gemini 代理（OpenAI 兼容） ----------------
+// 等价本地 gemini_proxy.py：
+//   - 过滤 Gemini 不支持的参数（UNSUPPORTED_PARAMS）
+//   - 支持 stream / 非 stream（SSE 透传）
+//   - 用 env.GOOGLE_API_KEY 鉴权（Cloudflare 控制台 Secrets 注入，源码不落 key）
+async function handleGemini(request, env) {
+  const apiKey = env && env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    return textResponse({ error: 'GOOGLE_API_KEY not configured (Cloudflare Worker Secrets)' }, 500);
+  }
+
+  // 统一使用 Cloudflare Secrets 里的 GOOGLE_API_KEY，忽略客户端自带 Authorization。
+  // （客户端 API Key 可填任意占位；真实 key 只存在于 Worker 侧，不落客户端/源码）
+  const authHeader = 'Bearer ' + apiKey;
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return textResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  // 过滤 Gemini 不支持的参数（与 Python 版逐字段一致）
+  const filtered = {};
+  const removed = [];
+  for (const [k, v] of Object.entries(body)) {
+    if (GEMINI_UNSUPPORTED.has(k)) removed.push(k);
+    else filtered[k] = v;
+  }
+  const isStream = !!filtered.stream;
+
+  if (removed.length) {
+    console.log('[GeminiProxy] filtered unsupported params:', removed.join(', '),
+                '| model=' + (filtered.model || '?'), '| stream=' + isStream);
+  }
+
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': authHeader,
+  };
+
+  // Workers 没有硬 timeout，但上游 30s 也够；用 AbortController 防挂死
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000); // 120s 宽松超时
+  try {
+    const resp = await fetch(GEMINI_UPSTREAM, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(filtered),
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      let errJson;
+      try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+      console.log('[GeminiProxy] upstream ' + resp.status + ': ' + errText.slice(0, 300));
+      return new Response(JSON.stringify(errJson), {
+        status: resp.status,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
+    if (isStream) {
+      // SSE 透传：body 直接挂给 Response，由 Workers 分块转发，保持流式语义
+      return new Response(resp.body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          ...CORS_HEADERS,
+        },
+      });
+    }
+
+    const json = await resp.json();
+    return new Response(JSON.stringify(json), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    });
+  } catch (err) {
+    const aborted = err && err.name === 'AbortError';
+    console.log('[GeminiProxy] ' + (aborted ? 'timeout' : 'error') + ': ' + ((err && err.message) || err));
+    return textResponse({
+      error: aborted ? 'Gemini upstream timeout' : 'Gemini upstream error',
+      message: (err && err.message) || String(err),
+    }, aborted ? 504 : 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------------- 代理主逻辑 ----------------
 
 async function handleProxy(request) {
@@ -239,6 +341,7 @@ export default {
           proxy: '/proxy/audio?url=ENCODED_URL',
           proxyHls: '/proxy/audio.m3u8?url=ENCODED_URL',
           resolve: '/resolve/{station_uuid} (GET, reads KV; 404 if miss)',
+          gemini: '/v1/chat/completions (POST, OpenAI-compatible, forwards to Gemini)',
         },
       });
     }
@@ -250,6 +353,13 @@ export default {
 
     if (url.pathname === '/proxy/audio' || url.pathname === '/proxy/audio.m3u8') {
       return handleProxy(request);
+    }
+
+    // Gemini OpenAI 兼容端点（CodeBuddy 等客户端把 API base 指到本 Worker 即可）
+    // 例：base=https://<worker>.workers.dev/v1  Authorization: Bearer <任意占位>
+    // 真实 key 由 Cloudflare 控制台 Secrets 的 GOOGLE_API_KEY 提供
+    if (url.pathname === '/v1/chat/completions' && request.method === 'POST') {
+      return handleGemini(request, env);
     }
 
     return textResponse({ error: 'Not Found' }, 404);

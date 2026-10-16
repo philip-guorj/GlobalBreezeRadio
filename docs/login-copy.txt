@@ -1,0 +1,107 @@
+============================================================
+寰宇听风 / Breeze Radio —— 登录页文案清单（供润色）
+============================================================
+文件位置：www/i18n-manager.js（中文 zh / 英文 en 两段）
+图标 emoji 硬编码在 www/user-auth.js（不在 i18n）
+
+说明：以下「中文」「英文」为当前代码中的真实值。
+润色时直接改 i18n-manager.js 中对应键即可，中英文需同步。
+
+------------------------------------------------------------
+一、品牌与副标题
+------------------------------------------------------------
+appTitle（应用名）
+  中文 : 寰宇听风
+  英文 : GlobalBreezeRadio
+authSubtitle（副标题）
+  中文 : 电台也体检，越听越舒服
+  英文 : Healthy Streams，Happier Ears
+
+------------------------------------------------------------
+二、四大特性（图标顺序：🌍 🔊 🎯 ⬇️，已修正与标题对齐）
+------------------------------------------------------------
+① 🌍 畅听全球 / Hear the world
+  描述   中文 : 全球4万多个电台，每日进行连通性检测
+        英文 : 40,000+ stations, daily health scan；
+
+
+② 🔊 音量稳定 / Loudness Normalization
+  描述   中文 : 自动平衡不同电台音量差异，听感更舒适
+         英文 : Auto-balance loudness across stations
+
+③ 🎯 智能推荐 / Smart Recommendations
+  描述   中文 : AI接入，研究收听习惯，推荐喜欢的电台
+          英文 : Know you better，serve better stations
+
+④ ⬇️ 边听边录 / Play & Record 
+  描述   中文 : 下载电台音频到本地，无网也能畅听
+          英文 : Download audioes for offline listening
+
+------------------------------------------------------------
+三、如何开始（步骤）
+------------------------------------------------------------
+authHowTo       中文 : 如何开始          英文 : Get Started
+authStepName    中文 : 填写昵称          英文 : NikeName
+authStepEmail   中文 : 输入邮箱          英文 : Email
+authStepDone    中文 : 开始畅听          英文 : Rock & Roll
+
+------------------------------------------------------------
+四、表单
+------------------------------------------------------------
+authNameLabel        中文 : 你的昵称              英文 : NikeName
+authNamePlaceholder  中文 : 给自己取一个喜欢的名字  英文 : Choose what you like
+authEmailLabel       中文 : 邮箱地址              英文 : Email
+authEmailPlaceholder 中文 : 用于多端同步收藏电台和个性化推荐
+                     英文 : Sync favorites & personalized recommendations across devices
+
+------------------------------------------------------------
+五、按钮与提示
+------------------------------------------------------------
+authStart       中文 : 开始畅听          英文 : Rock & Roll
+authSkip        中文 : 跳过，先听听看    英文 : Listen anyway
+authLoggingIn   中文 : 登录中...         英文 : Logging in...
+authSuccess     中文 : 登录成功！        英文 : Logged in!
+authSuccessMsg  中文 : 欢迎 {0}！收藏电台已同步   英文 : Welcome {0}! Favorites synced
+                （{0} 会被昵称替换）
+welcomeAutoEnter 中文 : 自动进入          英文 : Auto-Enter
+
+------------------------------------------------------------
+六、网络提示
+------------------------------------------------------------
+networkOffline   中文 : 网络已断开，连接恢复后可再次登录
+                 英文 : Disconnected, please login again later
+networkSlow      中文 : 网络连接不稳定，已离线进入
+                 英文 : Unstable connection， offline mode
+networkTimeout   中文 : ⚠️ 网络超时，请检查连接
+                 英文 : ⚠️ Network timeout, please check connection
+
+------------------------------------------------------------
+七、校验错误（已本地化，新增 i18n 键）
+------------------------------------------------------------
+authErrNameRequired   中文 : 请输入您的昵称
+                     英文 : Please enter your nickname
+authErrEmailInvalid  中文 : 请输入有效的邮箱地址
+                     英文 : Please enter a valid email
+authErrLoginFailed   中文 : 登录失败，请重试
+                     英文 : Login failed, please retry
+authErrNetwork       中文 : 网络错误，请检查连接后重试
+                     英文 : Network error, please retry later
+（登录失败提示保留后端返回 detail 作为优先文案，无 detail 时回退 authErrLoginFailed）
+
+============================================================
+已应用修复 & 状态（截至 2026-10-16）
+============================================================
+1. 图标/标题错位：语言刷新分支的 4 个特性赋值已对齐模板图标顺序
+   🌍=Global  🔊=VolStab  🎯=Recommend  ⬇️=Offline
+2. 英文 appTitle：最终定名 GlobalBreezeRadio
+   （曾临时改为 Breeze Radio，按最终文案还原；已同步 i18n miniBrand、
+    station-player-page.js、i18n 回退串保持一致）
+3. 校验错误本地化：4 条硬编码中文改为 i18n 键，支持英文显示
+4. 英文笔误与标点：NikeName → NickName（步骤/昵称标签两处）；
+   3 处英文串全角标点（；，）已换半角
+
+备注：
+- ① 特性标题/描述不一致：已在润色中修正（标题「畅听全球」与「全球4万+电台」描述对齐）
+- 英文 shareText / aboutEmail 中的 globalbreezeradio.com 为品牌域名/邮箱，
+  与最终定名 GlobalBreezeRadio 一致，未作改动
+============================================================

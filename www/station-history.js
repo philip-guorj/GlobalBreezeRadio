@@ -23,6 +23,19 @@
 
     function _el(id) { return document.getElementById(id); }
 
+    /** i18n 取词（带默认值兜底，字典缺失时回退中文，页面永不空白） */
+    function _t(k, d) {
+        try {
+            var fn = (typeof globalThis !== 'undefined' && globalThis.t) ||
+                    (typeof window !== 'undefined' && window.t);
+            if (typeof fn === 'function') {
+                var s = fn(k);
+                if (s && s !== k) return s;
+            }
+        } catch (e) { /* ignore */ }
+        return d;
+    }
+
     function _pad(n) { return (n < 10 ? '0' : '') + n; }
 
     function _esc(s) {
@@ -71,10 +84,11 @@
     function _dayLabel(d) {
         var now = new Date();
         var k = _dayKey(d);
-        if (k === _dayKey(now)) return '今天';
-        if (k === _dayKey(new Date(now.getTime() - 86400000))) return '昨天';
-        return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
-            ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+        if (k === _dayKey(now)) return _t('phToday', '今天');
+        if (k === _dayKey(new Date(now.getTime() - 86400000))) return _t('phYesterday', '昨天');
+        var weekdays = _t('phWeekday', ['周日', '周一', '周二', '周三', '周四', '周五', '周六']);
+        var wd = (Array.isArray(weekdays) ? weekdays : ['周日', '周一', '周二', '周三', '周四', '周五', '周六'])[d.getDay()];
+        return _t('phDay', '{0}月{1}日').replace('{0}', d.getMonth() + 1).replace('{1}', d.getDate()) + ' ' + wd;
     }
 
     /** 从已加载电台数据按 sid（uuid 或内部 id）查台，用于匿名记录补全展示信息 */
@@ -202,7 +216,7 @@
     }
 
     function _fallbackName(sid) {
-        return sid ? '电台 #' + String(sid).slice(0, 8) : '未知电台';
+        return sid ? _t('phStationPrefix', '电台 #') + String(sid).slice(0, 8) : _t('phUnknownStation', '未知电台');
     }
 
     /** 渲染日期分组 + 电台名录行（不显示任何时长信息） */
@@ -212,9 +226,9 @@
         _rows = [];
         if (!days || !days.length) {
             list.innerHTML = '<div class="history-empty">'
-                + (_loadFailed ? '收听历史加载失败，请检查网络后重试。'
-                    : '过去 7 天还没有收听记录。')
-                + '<div class="history-empty-sub">打开任意电台收听 30 秒以上，就会出现在这里。</div></div>';
+                + (_loadFailed ? _t('phFailed', '收听历史加载失败，请检查网络后重试。')
+                    : _t('phEmpty', '过去 7 天还没有收听记录。'))
+                + '<div class="history-empty-sub">' + _t('phEmptySub', '打开任意电台收听 30 秒以上，就会出现在这里。') + '</div></div>';
             return;
         }
         var h = '';
@@ -225,12 +239,14 @@
             // 默认仅展开第一组（最近一天，通常为今天），其余日期折叠
             var isOpen = !opened;
             opened = true;
+            var _countKey = g.stations.length === 1 ? 'phCountOne' : 'phCount';
+            var _count = _t(_countKey, '{0} 个电台').replace('{0}', g.stations.length);
             h += '<div class="history-date-item' + (isOpen ? ' history-open' : '') + '">'
                 + '<div class="history-date-group" role="button" tabindex="0" aria-expanded="'
                 + (isOpen ? 'true' : 'false') + '" aria-label="' + _esc(g.label)
-                + '，' + g.stations.length + ' 个电台">'
+                + (g.stations.length > 1 ? ',' : ' ') + ' ' + _esc(_count) + '">'
                 + '<span class="history-date-label">' + _esc(g.label) + '</span>'
-                + '<span class="history-date-count">' + g.stations.length + ' 个电台</span>'
+                + '<span class="history-date-count">' + _esc(_count) + '</span>'
                 + '<span class="history-date-arrow" aria-hidden="true">▾</span>'
                 + '</div>'
                 + '<div class="history-date-body">';
@@ -247,7 +263,7 @@
                     ? window._faviconImgTag(favicon, '', '')
                     : '';
                 h += '<div class="' + rowCls + '" role="button" tabindex="0" data-i="' + idx
-                    + '" aria-label="播放 ' + name + '">'
+                    + '" aria-label="' + _esc(_t('phPlayAria', '播放')) + ' ' + name + '">'
                     + '<div class="history-row-icon">' + icon + '</div>'
                     + '<div class="history-row-info"><div class="history-row-name">' + name + '</div>'
                     + (sub ? '<div class="history-row-sub">' + sub + '</div>' : '')
@@ -320,7 +336,7 @@
         var hadContent = list.children.length > 0 &&
             !list.querySelector('.history-loading, .history-empty');
         if (!hadContent) {
-            list.innerHTML = '<div class="history-loading">正在加载收听历史…</div>';
+            list.innerHTML = '<div class="history-loading">' + _t('phLoading', '正在加载收听历史…') + '</div>';
         }
         _loading = true;
         _loadFailed = false;
@@ -339,5 +355,14 @@
     if (listEl) {
         listEl.addEventListener('click', _onListClick);
         listEl.addEventListener('keydown', _onListKey);
+    }
+
+    // 语言切换时刷新已渲染的历史列表（动态内容不会自动跟随 applyTranslations）
+    if (window.eventBus && typeof window.eventBus.on === 'function') {
+        window.eventBus.on('language-changed', function () {
+            if (listEl && listEl.children.length && !listEl.querySelector('.history-loading')) {
+                _render(_groupByDay(_rows));
+            }
+        });
     }
 })();

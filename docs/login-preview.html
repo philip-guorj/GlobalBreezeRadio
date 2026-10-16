@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录页配色方案预览 · 寰宇听风</title>
+<style>
+  :root{
+    --primary:#d5432f; --primary-rgb:213,67,47; --primary-dark:#a02e1f;
+    --primary-light:#e8897a; --primary-soft:#f58f6d; --primary-warm:#ef6a4a;
+    --font-11:.6875rem; --font-12:.75rem; --font-13:.8125rem; --font-14:.875rem;
+    --font-15:.9375rem; --font-20:1.25rem; --font-24:1.5rem;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:#0e0e10;color:#e7e7ea;display:flex;flex-direction:column;align-items:center;padding:32px 16px 64px}
+  h1{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0 0 4px}
+  .lead{font-size:13px;color:#9a9aa2;max-width:680px;text-align:center;line-height:1.6;margin:0 0 28px}
+  .row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+  .col{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .tag{font-size:13px;font-weight:600;text-align:center;line-height:1.45;max-width:300px}
+  .tag small{display:block;font-weight:400;color:#8a8a92;font-size:11px;margin-top:3px}
+  .phone{position:relative;width:390px;height:780px;border-radius:46px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 11px #1c1c1e,0 0 0 13px #2c2c2e;background:#000}
+
+  /* ===== 真实登录卡基础样式（从 styles.css 移植） ===== */
+  .br-auth-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    z-index:30000;opacity:1;overflow:hidden;padding:0}
+  .auth-particles{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+  .auth-particle{position:absolute;border-radius:50%;background:rgba(255,162,132,.6);
+    animation:authFloat linear infinite}
+  @keyframes authFloat{0%{transform:translateY(0) scale(1);opacity:0}
+    10%{opacity:1}90%{opacity:1}100%{transform:translateY(-780px) scale(.3);opacity:0}}
+  .auth-card{position:relative;z-index:1;width:100%;max-width:340px;background:#fff;
+    border:1px solid rgba(0,0,0,.08);border-radius:24px;padding:22px 22px 18px;
+    transform:none;opacity:1;max-height:calc(100% - 32px);overflow-y:auto}
+  .auth-card::-webkit-scrollbar{width:4px}
+  .auth-card::-webkit-scrollbar-thumb{background:rgba(var(--primary-rgb),.3);border-radius:2px}
+  .auth-hero{text-align:center;margin-bottom:14px}
+  .auth-logo-wrapper{position:relative;width:72px;height:72px;margin:0 auto 10px}
+  .auth-logo{width:72px;height:72px;border-radius:50%;position:relative;z-index:2;
+    box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 30px rgba(var(--primary-rgb),.3)}
+  .auth-logo-ring{position:absolute;top:-5px;left:-5px;right:-5px;bottom:-5px;border-radius:50%;
+    border:2px solid transparent;background:linear-gradient(135deg,rgba(var(--primary-rgb),.6),rgba(255,172,142,.3),rgba(var(--primary-rgb),.6)) border-box;
+    -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;animation:authRingSpin 4s linear infinite;z-index:1}
+  @keyframes authRingSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+  .auth-title{font-size:var(--font-24);font-weight:800;color:#fff;letter-spacing:5px;
+    font-family:"YouYuan","幼圆","PingFang SC",sans-serif;margin-bottom:4px}
+  .auth-subtitle{font-size:var(--font-13);color:rgba(230,180,165,.8);letter-spacing:3px;font-weight:300}
+  .auth-features{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .auth-feature{display:flex;align-items:flex-start;gap:10px;padding:8px 12px;
+    background:rgba(255,255,255,.03);border-radius:10px;border:1px solid rgba(255,255,255,.04)}
+  .auth-feature-icon{font-size:var(--font-20);flex-shrink:0;width:28px;text-align:center;margin-top:1px}
+  .auth-feature-title{font-size:var(--font-13);font-weight:600;color:#e2e8f0;margin-bottom:1px}
+  .auth-feature-desc{font-size:var(--font-11);color:rgba(148,163,184,.8);line-height:1.3}
+  .auth-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(var(--primary-rgb),.3),transparent);margin:10px 0}
+  .auth-howto{margin-bottom:12px}
+  .auth-howto-title{font-size:var(--font-12);font-weight:600;color:rgba(148,163,184,.7);
+    text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;text-align:center}
+  .auth-howto-steps{display:flex;justify-content:center;gap:16px}
+  .auth-step{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .auth-step-num{width:30px;height:30px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,rgba(255,166,136,.55),rgba(var(--primary-rgb),.35) 60%,rgba(200,88,66,.2));
+    color:rgba(255,255,255,.9);font-size:var(--font-15);font-weight:700;display:flex;align-items:center;justify-content:center;
+    border:1.5px solid rgba(255,162,132,.35);box-shadow:0 0 20px rgba(255,162,132,.25)}
+  .auth-step-text{font-size:var(--font-11);color:rgba(148,163,184,.7);text-align:center;white-space:nowrap}
+  .auth-form{margin-bottom:10px}
+  .auth-form-group{margin-bottom:10px}
+  .auth-label{display:block;font-size:var(--font-13);font-weight:500;color:rgba(240,206,196,.7);margin-bottom:6px}
+  .auth-input-wrapper{position:relative;display:flex;align-items:center}
+  .auth-input-icon{position:absolute;left:12px;font-size:var(--font-15);z-index:1;pointer-events:none}
+  .auth-input{width:100%;height:42px;padding:0 14px 0 38px;background:rgba(255,255,255,.04);
+    border:1.5px solid rgba(var(--primary-rgb),.2);border-radius:10px;color:#e2e8f0;font-size:var(--font-14);outline:none}
+  .auth-input::placeholder{color:rgba(148,163,184,.4)}
+  .auth-submit-btn{width:100%;height:44px;background:linear-gradient(135deg,var(--primary),var(--primary-light),var(--primary-soft),var(--primary-warm),var(--primary-light),var(--primary));
+    background-size:500% 500%;border:none;border-radius:10px;color:#fff;font-size:var(--font-15);font-weight:800;letter-spacing:2px;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
+    box-shadow:0 4px 24px rgba(240,118,79,.4),0 0 60px rgba(240,118,79,.15);animation:authBtnShift 8s ease infinite}
+  @keyframes authBtnShift{0%{background-position:0 50%}50%{background-position:100% 50%}100%{background-position:0 50%}}
+  .auth-skip{text-align:center;margin-top:4px}
+  .auth-skip-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,172,142,.35);color:rgba(255,176,146,.95);
+    font-size:var(--font-13);font-weight:600;cursor:pointer;padding:8px 20px;border-radius:20px}
+
+  /* ===== 方案 1 · 暖深色（色温同族，保留仪式感） ===== */
+  .v-warmdark .br-auth-overlay{background:
+    radial-gradient(120% 90% at 50% -10%,rgba(213,67,47,.32),transparent 60%),
+    linear-gradient(160deg,#2b1210 0%,#3a1a14 55%,#240d0a 100%)}
+  .v-warmdark .auth-card{background:linear-gradient(145deg,rgba(58,26,20,.92),rgba(36,13,10,.96));
+    border-color:rgba(255,143,109,.22);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);
+    box-shadow:0 0 60px rgba(213,67,47,.16),0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,214,196,.08);color:#ffe4d9}
+  .v-warmdark .auth-title{color:#fff;letter-spacing:2px;text-shadow:0 2px 12px rgba(0,0,0,.45)}
+  .v-warmdark .auth-subtitle{color:rgba(255,203,188,.82)}
+  .v-warmdark .auth-feature-title{color:#ffe4d9}
+  .v-warmdark .auth-feature-desc{color:rgba(255,203,188,.7)}
+  .v-warmdark .auth-feature{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.05)}
+  .v-warmdark .auth-label{color:rgba(255,203,188,.7)}
+  .v-warmdark .auth-input{background:rgba(255,255,255,.05);color:#ffe4d9;border-color:rgba(255,143,109,.25)}
+  .v-warmdark .auth-input::placeholder{color:rgba(255,203,188,.4)}
+  .v-warmdark .auth-step-text{color:rgba(255,203,188,.7)}
+  .v-warmdark .auth-howto-title{color:rgba(255,203,188,.7)}
+  .v-warmdark .auth-skip-btn{background:rgba(255,143,109,.12);border-color:rgba(255,143,109,.4);color:#ffd9cd}
+
+  /* ===== 方案 2 · 品牌红 + 白色毛玻璃卡（品牌沉浸） ===== */
+  .v-brandred .br-auth-overlay{background:linear-gradient(150deg,#a02e1f 0%,#d5432f 45%,#ef6a4a 100%)}
+  .v-brandred .auth-card{background:rgba(255,255,255,.92);border-color:rgba(255,255,255,.7);color:#2b1a16;
+    backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
+    box-shadow:0 20px 60px rgba(80,15,5,.35),inset 0 1px 0 rgba(255,255,255,.85)}
+  .v-brandred .auth-title{color:#a02e1f;letter-spacing:1px;text-shadow:none;font-size:26px}
+  .v-brandred .auth-subtitle{color:rgba(43,26,22,.6)}
+  .v-brandred .auth-feature-title{color:#3a1a14}
+  .v-brandred .auth-feature-desc{color:rgba(43,26,22,.55)}
+  .v-brandred .auth-feature{background:rgba(213,67,47,.05);border-color:rgba(213,67,47,.1)}
+  .v-brandred .auth-label{color:rgba(43,26,22,.6)}
+  .v-brandred .auth-input{background:rgba(0,0,0,.04);color:#2b1a16;border-color:rgba(213,67,47,.2)}
+  .v-brandred .auth-input::placeholder{color:rgba(43,26,22,.35)}
+  .v-brandred .auth-step-text{color:rgba(43,26,22,.6)}
+  .v-brandred .auth-howto-title{color:rgba(43,26,22,.5)}
+  .v-brandred .auth-skip-btn{background:rgba(213,67,47,.08);border-color:rgba(213,67,47,.3);color:#d5432f}
+</style>
+</head>
+<body>
+  <h1>登录页配色方案预览</h1>
+  <p class="lead">当前登录页用了冷蓝灰（与暖珊瑚红图标/主页割裂）。下面是两种修复思路的并排样张，均保留原有粒子、光环、表单结构，仅替换色温与卡片材质。</p>
+
+  <div class="row">
+    <div class="col">
+      <div class="phone v-warmdark"><div class="br-auth-overlay" id="ov1"><div class="auth-particles" id="p1"></div></div></div>
+      <div class="tag">方案 1 · 暖深色<small>保留入场仪式感；冷蓝→品牌暖深色（与 VIP 卡 #3a1a14 同族），色温统一</small></div>
+    </div>
+    <div class="col">
+      <div class="phone v-brandred"><div class="br-auth-overlay" id="ov2"><div class="auth-particles" id="p2"></div></div></div>
+      <div class="tag">方案 2 · 品牌红 + 白卡<small>与头部同款红渐变铺底，白色毛玻璃卡片；品牌冲击力最强，过渡如"拉幕"</small></div>
+    </div>
+  </div>
+
+<script>
+  const cardHTML = `
+    <div class="auth-card">
+      <div class="auth-hero">
+        <div class="auth-logo-wrapper">
+          <img src="../www/app-icon.png" class="auth-logo" alt="寰宇听风">
+          <div class="auth-logo-ring"></div>
+        </div>
+        <h1 class="auth-title">寰宇听风</h1>
+        <p class="auth-subtitle">打开即听的世界之声</p>
+      </div>
+      <div class="auth-features">
+        <div class="auth-feature"><span class="auth-feature-icon">🌍</span><div><div class="auth-feature-title">全球电台</div><div class="auth-feature-desc">收听全球 40,000+ 已验证电台</div></div></div>
+        <div class="auth-feature"><span class="auth-feature-icon">🔊</span><div><div class="auth-feature-title">音量稳定</div><div class="auth-feature-desc">智能均衡，长途不掉拍</div></div></div>
+        <div class="auth-feature"><span class="auth-feature-icon">🎯</span><div><div class="auth-feature-title">智能推荐</div><div class="auth-feature-desc">越听越懂你的口味</div></div></div>
+        <div class="auth-feature"><span class="auth-feature-icon">⬇️</span><div><div class="auth-feature-title">离线收藏</div><div class="auth-feature-desc">收藏即跨设备同步</div></div></div>
+      </div>
+      <div class="auth-divider"></div>
+      <div class="auth-howto">
+        <div class="auth-howto-title">三步开始</div>
+        <div class="auth-howto-steps">
+          <div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">昵称</span></div>
+          <div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">邮箱</span></div>
+          <div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">完成</span></div>
+        </div>
+      </div>
+      <div class="auth-form">
+        <div class="auth-form-group">
+          <label class="auth-label">昵称</label>
+          <div class="auth-input-wrapper"><span class="auth-input-icon">👤</span><input class="auth-input" placeholder="给自己起个名字"></div>
+        </div>
+        <div class="auth-form-group">
+          <label class="auth-label">邮箱</label>
+          <div class="auth-input-wrapper"><span class="auth-input-icon">✉️</span><input class="auth-input" placeholder="you@example.com"></div>
+        </div>
+        <button class="auth-submit-btn"><span>开始收听</span></button>
+      </div>
+      <div class="auth-skip"><button class="auth-skip-btn">跳过</button></div>
+    </div>`;
+
+  document.getElementById('ov1').insertAdjacentHTML('beforeend', cardHTML);
+  document.getElementById('ov2').insertAdjacentHTML('beforeend', cardHTML);
+
+  // 装饰粒子
+  function seedParticles(id){
+    const box=document.getElementById(id);
+    for(let i=0;i<14;i++){
+      const s=4+Math.random()*10;
+      const p=document.createElement('div');
+      p.className='auth-particle';
+      p.style.width=p.style.height=s+'px';
+      p.style.left=(Math.random()*100)+'%';
+      p.style.top=(Math.random()*100)+'%';
+      p.style.animationDuration=(7+Math.random()*9)+'s';
+      p.style.animationDelay=(-Math.random()*12)+'s';
+      box.appendChild(p);
+    }
+  }
+  seedParticles('p1'); seedParticles('p2');
+</script>
+</body>
+</html>

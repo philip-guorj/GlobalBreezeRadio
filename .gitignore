@@ -225,3 +225,14 @@ _backup/
 !server/apply_entitlement_sql.py
 !server/check_entitlement_status.py
 dev-server.err
+
+# ============ App Store 上传素材（大文件，本地保留不入库） ============
+# appstore-upload.zip 239MB / _upload_bundle 242MB / screenshots 228MB，超 GitHub 单文件 100MB 上限
+docs/appstore-assets/
+
+# ============ 截图素材（本地保留不入库） ============
+docs/截屏261009/
+screenshots/
+
+# ============ Cloudflare Worker 构建产物（wrangler 可复现） ============
+cf-worker/dist/

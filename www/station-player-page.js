@@ -867,7 +867,7 @@ window.sppMiniToggleFav = function() {
         const txt = document.getElementById('sppMiniText');
         if (txt) {
             var lang = typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh';
-            txt.textContent = lang === 'en' ? 'Breeze Radio Hear the World' : '寰宇听风，畅听世界';
+            txt.textContent = lang === 'en' ? 'GlobalBreezeRadio Hear the World' : '寰宇听风，畅听世界';
         }
         // 绝不能写 textContent：那会把按钮内的 <svg> 整个替换成文字，
         // 之后 _showSppMini / MutationObserver 里的 btn.querySelector('svg') 恒为 null，图标再也无法更新。

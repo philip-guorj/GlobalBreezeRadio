@@ -144,6 +144,9 @@ PY
 find ios -name '._*' -delete 2>/dev/null || true
 echo "   已清理 AppleDouble 文件（cap copy 会重新生成，故放在最后）"
 
+echo "== 5.5 应用桌面名本地化（防 cap sync 覆盖 InfoPlist.strings 注册）=="
+bash ios/patch_localization.sh
+
 echo "== 6. 打开 Xcode =="
 echo "   ⚠️  Xcode 内手动确认："
 echo "      1) Signing & Capabilities → 选你的 Team"

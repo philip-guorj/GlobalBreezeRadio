@@ -91,18 +91,22 @@
             var amount = (plans.amount != null ? Number(plans.amount).toFixed(2) : '?');
             var days = plans.days || 365;
             var sub = document.createElement('div');
-            sub.innerHTML = '微信扫码支付 <b style="color:#e4393c;font-size:20px;">¥' + amount + '</b> / '
-                + (days >= 365 ? '1 年' : days + ' 天') + '，开通后全端通用';
+            var durText = (days >= 365)
+                ? _t('vipWechatYear', '1 年')
+                : _t('vipWechatDays', '{0} 天').replace('{0}', days);
+            sub.innerHTML = _t('vipWechatScanNote', '微信扫码支付 {0} / {1}，开通后全端通用')
+                .replace('{0}', '<b style="color:#e4393c;font-size:20px;">¥' + amount + '</b>')
+                .replace('{1}', durText);
             sub.style.cssText = 'font-size:13px;color:#555;margin-bottom:12px;line-height:1.5;';
 
             var qr = document.createElement('img');
             qr.src = plans.qr_url || 'assets/vip/wechat-qr.jpg';
-            qr.alt = '微信收款码';
+            qr.alt = _t('vipWechatQrAlt', '微信收款码');
             qr.style.cssText = 'width:200px;height:200px;object-fit:contain;border:1px solid #eee;'
                 + 'border-radius:12px;background:#fff;';
 
             var tip = document.createElement('div');
-            tip.textContent = '长按或截图保存后微信扫码付款，付款成功后截图本页上传';
+            tip.textContent = _t('vipWechatScanTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
             tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
 
             var file = document.createElement('input');
@@ -156,12 +160,21 @@
                 .then(function (res) {
                     var j = res.j || {};
                     if (res.ok && j.status === 'ok' && j.vip) {
-                        if (global.Entitlement) global.Entitlement.refresh();
                         if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
-                        toast(j.review === 'auto'
-                            ? _t('vipActivated', '开通成功，VIP 已生效 🎉')
-                            : _t('vipPending', '已提交，客服核对后开通'));
                         if (typeof api.onActivated === 'function') api.onActivated();
+                        var E = global.Entitlement;
+                        var refreshed = (E && typeof E.refresh === 'function') ? E.refresh() : null;
+                        var showDone = function () {
+                            // 开通成功 → 欢迎/祝贺页（「开始畅听」会重放被拦截的操作）
+                            if (E && typeof E.showActivated === 'function') E.showActivated();
+                            else toast(_t('vipActivated', '开通成功，VIP 已生效 🎉'));
+                        };
+                        if (j.review === 'auto') {
+                            if (refreshed && typeof refreshed.then === 'function') refreshed.then(showDone, showDone);
+                            else showDone();
+                        } else {
+                            toast(_t('vipPending', '已提交，客服核对后开通'));
+                        }
                         return;
                     }
                     statusEl.textContent = j.detail || j.message || _t('vipSubmitFail', '提交失败，请重试');
@@ -198,7 +211,7 @@
                 var days = (global.Entitlement && global.Entitlement.getVipRemainingDays)
                     ? global.Entitlement.getVipRemainingDays() : null;
                 info.textContent = _t('vipActive', '已开通 VIP')
-                    + (days != null ? '（剩余 ' + days + ' 天）' : '');
+                    + (days != null ? _t('vipRemainingDays', '（剩余 {0} 天）').replace('{0}', days) : '');
                 info.style.color = '#07a35a';
             } else {
                 info.textContent = _t('vipNotYet', '未开通 · 微信扫码 ¥28/年');
@@ -208,6 +221,13 @@
     };
 
     global.VipWechat = api;
+
+    // 非 iOS（Android + Web）：让门控弹窗里的「开通会员」也走微信扫码，
+    // 避免在非 iOS 端被路由到 Apple IAP（安卓/Web 上无法完成交易，等于死路）。
+    // index.html 中 iap-apple.js 先于本模块加载并设了 Apple 出口，这里仅对非 iOS 覆盖。
+    if (global.Entitlement && api.isSupported()) {
+        global.Entitlement.onUpgrade = function () { api.open(); };
+    }
 
     if (typeof document !== 'undefined') {
         document.addEventListener('DOMContentLoaded', function () {

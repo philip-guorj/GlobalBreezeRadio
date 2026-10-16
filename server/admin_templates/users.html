@@ -199,9 +199,12 @@ th.sortable.sorted .sort-ind {
       <input type="email" name="email" id="edit-email" required style="width:100%;box-sizing:border-box;padding:8px;margin:4px 0 12px;border:1px solid #ccc;border-radius:4px">
       <label style="font-size:13px;color:#555">名称</label>
       <input type="text" name="name" id="edit-name" style="width:100%;box-sizing:border-box;padding:8px;margin:4px 0 12px;border:1px solid #ccc;border-radius:4px">
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button type="button" class="btn btn-sm" onclick="document.getElementById('edit-modal').style.display='none'">取消</button>
-        <button type="submit" class="btn btn-sm btn-primary">保存</button>
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
+        <button type="button" class="btn btn-sm btn-danger" onclick="deleteUser()">🗑️ 删除用户</button>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-sm" onclick="document.getElementById('edit-modal').style.display='none'">取消</button>
+          <button type="submit" class="btn btn-sm btn-primary">保存</button>
+        </div>
       </div>
     </form>
   </div>
@@ -218,6 +221,17 @@ function openEdit(btn) {
   document.getElementById('edit-name').value = btn.dataset.name || '';
   document.getElementById('edit-form').action = '/admin/users/' + btn.dataset.id + '/edit' + USERS_QS;
   document.getElementById('edit-modal').style.display = 'block';
+}
+
+function deleteUser() {
+  var id = document.getElementById('edit-user-id').value;
+  if (!id) return;
+  if (!confirm('确定删除用户 #' + id + '？\n该操作不可恢复，将一并删除其全部收听记录、收藏、会员等关联数据。')) return;
+  var f = document.createElement('form');
+  f.method = 'POST';
+  f.action = '/admin/users/' + id + '/delete' + USERS_QS;
+  document.body.appendChild(f);
+  f.submit();
 }
 
 
