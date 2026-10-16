@@ -11,6 +11,9 @@ version_sync.py - 版本号读写的唯一实现。
 2. **派生副本集中同步**：所有副本的写入逻辑集中在本模块。历史上
    `bump_version.py` / `sync_version.py` / `android/bump-version.js` 三套工具
    的同步范围互不相同，导致 `capacitor.config.json`、`package.json` 各自落后。
+   派生副本共 4 处：`www/index.html`、`capacitor.config.json`、`package.json`、
+   `ios/App/App.xcodeproj/project.pbxproj`
+   （MARKETING_VERSION <- versionName，CURRENT_PROJECT_VERSION <- versionCode）。
 3. **行尾稳定**：所有写入统一 `newline=""`。Python 在 Windows 上默认会把 `\\n`
    翻译成 `\\r\\n`，曾导致 `www/index.html` 被悄悄改成 CRLF
    （70208 → 71455 字节），使本地文件与线上/热更包字节不一致。
@@ -41,12 +44,17 @@ INDEX_HTML = ROOT / "www" / "index.html"
 CAPACITOR_JSON = ROOT / "capacitor.config.json"
 PACKAGE_JSON = ROOT / "package.json"
 CHANGELOG_MD = ROOT / "CHANGELOG.md"
+# Xcode 工程（iOS 版本号落点）——由 setup_ios.sh 生成，可能尚不存在
+PBXPROJ = ROOT / "ios" / "App" / "App.xcodeproj" / "project.pbxproj"
 
 # index.html 中的版本 meta
 RE_META_VERSION = re.compile(r'(<meta\s+name="version"\s+content=")([^"]*)(")')
 RE_META_CODE = re.compile(r'(<meta\s+name="app-version-code"\s+content=")(\d+)(")')
 # 所有静态资源的缓存指纹参数（js / css / manifest.json / sw.js 统一跟随版本）
 RE_CACHE_BUST = re.compile(r"\?v=[0-9A-Za-z.]+")
+# Xcode 工程中的版本号：CFBundleShortVersionString / CFBundleVersion
+RE_MARKETING_VERSION = re.compile(r"(MARKETING_VERSION = )([^;]+)(;)")
+RE_PROJECT_VERSION = re.compile(r"(CURRENT_PROJECT_VERSION = )([^;]+)(;)")
 
 CHANGELOG_HEADER = "| versionCode | versionName | 日期 | 类型 | 说明 |"
 
@@ -96,6 +104,18 @@ def read_copies():
                 "version": json.loads(PACKAGE_JSON.read_text(encoding="utf-8")).get("version")}
         except Exception as e:
             out["package.json"] = {"version": f"<解析失败: {e}>"}
+    if PBXPROJ.exists():
+        try:
+            pbx = PBXPROJ.read_text(encoding="utf-8")
+            m1 = RE_MARKETING_VERSION.search(pbx)
+            m2 = RE_PROJECT_VERSION.search(pbx)
+            code_raw = m2.group(2).strip() if m2 else ""
+            out["ios"] = {
+                "version": m1.group(2).strip() if m1 else None,
+                "code": int(code_raw) if code_raw.isdigit() else None,
+            }
+        except Exception as e:
+            out["ios"] = {"version": f"<解析失败: {e}>"}
     return out
 
 
@@ -177,6 +197,31 @@ def sync_package_json(vn: str):
     return True, [f"version -> {vn}"]
 
 
+def sync_ios(vn: str, vc: int):
+    """同步 iOS 工程版本号：
+      MARKETING_VERSION       <- versionName（CFBundleShortVersionString，商店可见版本）
+      CURRENT_PROJECT_VERSION <- versionCode（CFBundleVersion，App Store 要求逐版递增）
+
+    pbxproj 由 Xcode 维护，这里只替换版本号字面量本身，不改结构、不动行尾。
+    工程尚未生成（未跑 setup_ios.sh）时跳过，不影响 Android/web 同步。
+    """
+    rel = PBXPROJ.relative_to(ROOT).as_posix()
+    if not PBXPROJ.exists():
+        return False, [f"[SKIP] 未找到 {rel}（请先执行 ./setup_ios.sh 生成工程）"]
+    text = orig = PBXPROJ.read_text(encoding="utf-8")
+    logs = []
+    text, n1 = RE_MARKETING_VERSION.subn(rf"\g<1>{vn}\g<3>", text)
+    logs.append(f"MARKETING_VERSION {n1} 处 -> {vn}" if n1
+                else "[WARN] 未找到 MARKETING_VERSION")
+    text, n2 = RE_PROJECT_VERSION.subn(rf"\g<1>{vc}\g<3>", text)
+    logs.append(f"CURRENT_PROJECT_VERSION {n2} 处 -> {vc}" if n2
+                else "[WARN] 未找到 CURRENT_PROJECT_VERSION")
+    if text == orig:
+        return False, logs
+    _write(PBXPROJ, text)
+    return True, logs
+
+
 def sync_all(vn: str, vc: int, *, verbose: bool = True):
     """把真源版本号同步到全部派生副本。返回是否有任何文件被改写。"""
     changed = False
@@ -192,6 +237,7 @@ def sync_all(vn: str, vc: int, *, verbose: bool = True):
         ("www/index.html", sync_index_html(vn, vc)),
         ("capacitor.config.json", sync_capacitor(vn)),
         ("package.json", sync_package_json(vn)),
+        ("ios/App/App.xcodeproj/project.pbxproj", sync_ios(vn, vc)),
     ):
         if did:
             changed = True
@@ -241,6 +287,11 @@ def check() -> int:
                 bad.append(f"{name} 缓存指纹不一致: {stale}")
             else:
                 print(f"  ✅ {name} ?v= 指纹全部为 ?v={vn} ({len(fps)} 种)")
+        elif name == "ios":
+            if got_v != vn or got_c != vc:
+                bad.append(f"{name}: {got_v}/{got_c} != {vn}/{vc}")
+            else:
+                print(f"  ✅ {name}: {got_v}/{got_c}")
         else:
             if got_v != vn:
                 bad.append(f"{name}: {got_v} != {vn}")
