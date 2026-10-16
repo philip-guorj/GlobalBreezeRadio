@@ -1,0 +1,9 @@
+# BreezeRadio 沙箱访问令牌（仅存服务器，600 root；不入 git）
+# 三档：正确 token(头或查询串) → 放行；否则 → 401（无 WWW-Authenticate，浏览器不弹框）
+map $http_x_br_sandbox $br_sb_hdr { default 0; "00d8c2426a655f39c4f00d8d0edc4615" 1; }
+map $arg_sb $br_sb_arg { default 0; "00d8c2426a655f39c4f00d8d0edc4615" 1; }
+map "$br_sb_hdr$br_sb_arg" $br_sb_ok { default 0; "~1" 1; }
+# 反向：未命中 token 时 = 1（供站点 if 使用，避免 ! 取反）
+map $br_sb_ok $br_sb_bad { 1 0; default 1; }
+# 命中 token 时回显环境头，便于排障
+map $br_sb_ok $br_sb_env { 1 "sandbox-token"; default "sandbox-basic"; }
