@@ -90,13 +90,12 @@
 
             var amount = (plans.amount != null ? Number(plans.amount).toFixed(2) : '?');
             var days = plans.days || 365;
-            var sub = document.createElement('div');
-            var durText = (days >= 365)
-                ? _t('vipWechatYear', '1 年')
+            var durText = (days >= 365) ? _t('vipWechatYear', '1 年')
                 : _t('vipWechatDays', '{0} 天').replace('{0}', days);
-            sub.innerHTML = _t('vipWechatScanNote', '微信扫码支付 {0} / {1}，开通后全端通用')
-                .replace('{0}', '<b style="color:#e4393c;font-size:20px;">¥' + amount + '</b>')
-                .replace('{1}', durText);
+            var sub = document.createElement('div');
+            sub.innerHTML = _t('vipWechatSubPre', '微信扫码支付')
+                + ' <b style="color:#e4393c;font-size:20px;">¥' + amount + '</b> / '
+                + durText + _t('vipWechatSubPost', '，开通后全端通用');
             sub.style.cssText = 'font-size:13px;color:#555;margin-bottom:12px;line-height:1.5;';
 
             var qr = document.createElement('img');
@@ -106,7 +105,7 @@
                 + 'border-radius:12px;background:#fff;';
 
             var tip = document.createElement('div');
-            tip.textContent = _t('vipWechatScanTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
+            tip.textContent = _t('vipWechatTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
             tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
 
             var file = document.createElement('input');
@@ -210,8 +209,9 @@
             if (isVip()) {
                 var days = (global.Entitlement && global.Entitlement.getVipRemainingDays)
                     ? global.Entitlement.getVipRemainingDays() : null;
-                info.textContent = _t('vipActive', '已开通 VIP')
-                    + (days != null ? _t('vipRemainingDays', '（剩余 {0} 天）').replace('{0}', days) : '');
+                info.textContent = (days != null)
+                    ? _t('vipActiveDays', '已开通 VIP（剩余 {0} 天）').replace('{0}', days)
+                    : _t('vipActive', '已开通 VIP');
                 info.style.color = '#07a35a';
             } else {
                 info.textContent = _t('vipNotYet', '未开通 · 微信扫码 ¥28/年');

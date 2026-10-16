@@ -100,7 +100,7 @@
 
             verifyOnServer(receipt).then(function (res) {
                 if (!res.ok) {
-                    callback({ ok: false, code: 6778001, message: _t2('iapVerifyFailed', '服务器校验失败') });
+                    callback({ ok: false, code: 6778001, message: _t2('iapServerVerifyFail', '服务器校验失败') });
                     purchasing = false;
                     toast(_t2('iapVerifying', '支付已受理，正在核实，请稍后重试'));
                     return;
@@ -188,7 +188,7 @@
             if (ret && typeof ret.catch === 'function') {
                 ret.catch(function (e) {
                     purchasing = false;
-                    toast(_t2('iapBuyFailed', '无法发起购买：') + ((e && e.message) || _t2('unknownError', '未知错误')));
+                    toast(_t2('iapBuyFailed', '无法发起购买：') + ((e && e.message) || _t2('iapUnknownErr', '未知错误')));
                 });
             }
             if (!ret) {
@@ -233,7 +233,7 @@
         wrap.id = 'br-iap-modal';
         wrap.setAttribute('role', 'dialog');
         wrap.setAttribute('aria-modal', 'true');
-        wrap.setAttribute('aria-label', _t2('vipMemberUpgrade', '开通 VIP 会员'));
+        wrap.setAttribute('aria-label', _t2('vipWechatTitle', '开通 VIP 会员'));
         wrap.tabIndex = -1;
         wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;'
             + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);'

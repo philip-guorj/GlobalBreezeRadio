@@ -251,12 +251,12 @@
                             api._apply(data);
                             resolve({ ok: true, data: data });
                         } else {
-                            var msg = (data && (data.detail || data.message)) || _t('inviteRedeemFailed', '兑换失败');
+                            var msg = (data && (data.detail || data.message)) || _t('vipRedeemFail');
                             resolve({ ok: false, message: msg });
                         }
                     });
                 }).catch(function () {
-                    resolve({ ok: false, message: _t('vipNetworkErr', '网络错误，请稍后重试') });
+                    resolve({ ok: false, message: _t('vipNetworkRetry') });
                 });
             });
         },
@@ -385,11 +385,7 @@
             var okText = opts.primaryLabel || _t('buyVip');
             var msg = opts.subtitle || '';
             if (opts.feature) {
-                // 调用方传入的是中文功能名（历史遗留），此处按当前语言转换后再渲染
-                var _fk = { '查看更多电台': 'featureMoreStations', 'AI 智能搜索': 'featureAiSearch', '浮动播放页': 'featureFloatPlayer' };
-                var _ft = _fk[String(opts.feature)];
-                var _ftext = _ft ? _t(_ft, opts.feature) : opts.feature;
-                msg = _t('vipFeatureLocked', '「{0}」为会员专属功能').replace('{0}', _ftext) + (msg ? '　' + msg : '');
+                msg = _t('vipFeatureLocked').replace('{0}', _trFeature(opts.feature)) + (msg ? '　' + msg : '');
             }
             api._closeModal(true);   // 撤掉可能已存在的旧弹窗（保留续跑回调）
             var old = document.getElementById('br-vip-modal');
@@ -454,7 +450,7 @@
             var input = document.createElement('input');
             input.id = 'br-vip-code';
             input.type = 'text';
-            input.placeholder = _t('mineInvitePlaceholder', '输入邀请码');
+            input.placeholder = _t('vipCodePlaceholder');
             input.maxLength = 32;
             input.style.cssText = 'width:100%;box-sizing:border-box;padding:11px 12px;'
                 + 'border:1px solid var(--gray-300);border-radius:10px;font-size:var(--font-15);margin-bottom:8px;'
@@ -518,8 +514,8 @@
                     return;
                 }
                 var code = (input.value || '').trim();
-                if (!code) { status.textContent = _t('inviteCodeRequired', '请输入邀请码'); return; }
-                redeem.disabled = true; redeem.textContent = _t('inviteRedeeming', '兑换中…');
+                if (!code) { status.textContent = _t('vipRedeemNeedCode'); return; }
+                redeem.disabled = true; redeem.textContent = _t('vipRedeeming');
                 status.textContent = '';
                 api.redeemInviteCode(code).then(function (res) {
                     if (res.ok) {
@@ -527,11 +523,11 @@
                         if (typeof api.showActivated === 'function') {
                             try { api.showActivated(); } catch (e) { /* ignore */ }
                         } else if (typeof global.showToast === 'function') {
-                            global.showToast(_t('vipActivated', '开通成功，VIP 已生效 🎉'));
+                            global.showToast(_t('vipActivated'));
                         }
                     } else {
-                        status.textContent = res.message || _t('inviteRedeemFailed', '兑换失败');
-                        redeem.disabled = false; redeem.textContent = _t('mineInviteRedeem') || '兑换';
+                        status.textContent = res.message || _t('vipRedeemFail');
+                        redeem.disabled = false; redeem.textContent = _t('mineInviteRedeem');
                     }
                 });
             };
@@ -591,24 +587,29 @@
         }
     };
 
-    function _t(key, fb) {
+    function _t(key) {
         try {
-            if (typeof global.brT === 'function') {
-                var s = global.brT(key, fb);
-                if (s && s !== key) return s;
-            }
+            if (typeof global.t === 'function') return global.t(key);
+            if (typeof global._t === 'function') return global._t(key);
         } catch (e) { /* ignore */ }
-        try {
-            if (typeof global.t === 'function') {
-                var s2 = global.t(key);
-                if (s2 && s2 !== key) return s2;
-            }
-            if (typeof global._t === 'function') {
-                var s3 = global._t(key);
-                if (s3 && s3 !== key) return s3;
-            }
-        } catch (e) { /* ignore */ }
-        return (fb !== undefined) ? fb : '';
+        return '';
+    }
+
+    // 门控拦截点传入的 feature 名是中文常量，必须翻译后再拼进文案，
+    // 否则英文界面会直接漏出中文（如「浮动播放页为 VIP 会员功能。」）
+    var _FEATURE_KEYS = {
+        '查看更多电台': 'vipFeatMoreStations',
+        'AI 智能搜索': 'vipFeatAiSearch',
+        '浮动播放页': 'vipFeatFloatPlayer'
+    };
+    function _trFeature(feature) {
+        if (!feature) return '';
+        var k = _FEATURE_KEYS[feature];
+        if (k) {
+            var s = _t(k);
+            if (s) return s;
+        }
+        return feature;
     }
 
     /** 当前是否已登录（优先问 user-auth.js，其次用本地权益状态兜底） */
@@ -677,8 +678,8 @@
             return;
         }
         var code = (input.value || '').trim();
-        if (!code) { if (status) status.textContent = _t('inviteCodeRequired', '请输入邀请码'); return; }
-        btn.disabled = true; btn.textContent = _t('inviteRedeeming', '兑换中…');
+        if (!code) { if (status) status.textContent = _t('vipRedeemNeedCode'); return; }
+        btn.disabled = true; btn.textContent = _t('vipRedeeming');
         if (status) status.textContent = '';
         api.redeemInviteCode(code).then(function (res) {
             if (res && res.ok) {
@@ -688,9 +689,9 @@
                 var _m = document.getElementById('brInviteModal'); if (_m) _m.style.display = 'none';
                 if (typeof global.refreshMinePage === 'function') global.refreshMinePage();
             } else {
-                if (status) status.textContent = (res && res.message) || _t('inviteRedeemFailed', '兑换失败');
+                if (status) status.textContent = (res && res.message) || _t('vipRedeemFail');
             }
-            btn.disabled = false; btn.textContent = _t('mineInviteRedeem', '兑换');
+            btn.disabled = false; btn.textContent = _t('mineInviteRedeem');
         });
     };
 })(window);

@@ -1,5 +1,5 @@
 {
-  "appId": "BreezeRadio",
+  "appId": "com.globalbreeze.radio",
   "appName": "寰宇听风",
   "webDir": "www",
   "ios": {
@@ -11,5 +11,5 @@
       "enabled": true
     }
   },
-  "version": "6.2.7"
+  "version": "6.2.8"
 }

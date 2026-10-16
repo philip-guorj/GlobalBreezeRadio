@@ -1,7 +1,13 @@
+    /** 取翻译，缺键/未就绪时回退 fallback（避免英文界面残留中文） */
+    function _sh(key, fallback) {
+        try { if (typeof window.brT === 'function') return window.brT(key, fallback); } catch (e) {}
+        return fallback;
+    }
+
     function _showShareModal(html) {
         // 移除已有的弹窗
         if (_shareModal) _closeShareModal();
-        
+
         var overlay = document.createElement('div');
         overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;animation:fadeIn 0.2s ease';
         overlay.id = '_shareOverlay';
@@ -224,10 +230,10 @@
         var cleanText = ta.value;
         ta.remove();
         navigator.clipboard.writeText(cleanText).then(function() {
-            btn.textContent = '✓ 已复制';
+            btn.textContent = _sh('shareCopied', '✓ 已复制');
             btn.style.background = '#34C759';
             setTimeout(function() {
-                btn.textContent = '📋 复制到剪切板';
+                btn.textContent = _sh('shareCopyClipboard', '📋 复制到剪切板');
                 btn.style.background = '#d5432f';
             }, 2000);
         }).catch(function() {
@@ -324,7 +330,9 @@
         dialog.style.cssText = 'background:#fff;border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;max-height:70vh;overflow-y:auto;';
 
         var title = document.createElement('h3');
-        title.textContent = '分享 ' + (stationName || '电台');
+        title.textContent = (window.brT
+            ? window.brT('shareTitleWith', '分享 {0}').replace('{0}', stationName || window.brT('shareStationGeneric', '电台'))
+            : '分享 ' + (stationName || '电台'));
         title.style.cssText = 'margin:0 0 16px 0;font-size:18px;color:#333;';
         dialog.appendChild(title);
 
@@ -339,12 +347,12 @@
         linkBox.appendChild(linkInput);
 
         var copyBtn = document.createElement('button');
-        copyBtn.textContent = '复制';
+        copyBtn.textContent = (window.brT ? window.brT('shareCopy', '复制') : '复制');
         copyBtn.style.cssText = 'padding:10px 16px;background:#d5432f;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;';
         copyBtn.onclick = function() {
             navigator.clipboard.writeText(shortUrl).then(function() {
-                copyBtn.textContent = '✓ 已复制';
-                setTimeout(function() { copyBtn.textContent = '复制'; }, 2000);
+                copyBtn.textContent = (window.brT ? window.brT('shareCopied', '✓ 已复制') : '✓ 已复制');
+                setTimeout(function() { copyBtn.textContent = (window.brT ? window.brT('shareCopy', '复制') : '复制'); }, 2000);
             });
         };
         linkBox.appendChild(copyBtn);
@@ -352,7 +360,7 @@
 
         // 社交分享按钮区域
         var sectionTitle = document.createElement('div');
-        sectionTitle.textContent = '分享到';
+        sectionTitle.textContent = (window.brT ? window.brT('shareTo', '分享到') : '分享到');
         sectionTitle.style.cssText = 'font-size:14px;color:#666;margin-bottom:12px;';
         dialog.appendChild(sectionTitle);
 
@@ -360,13 +368,13 @@
         shareButtons.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:12px;';
 
         // 微信
-        var wechatBtn = _createShareBtn('💬', '微信', function() {
+        var wechatBtn = _createShareBtn('💬', _sh('shareWechat', '微信'), function() {
             _shareToWeChat(shortUrl);
         });
         shareButtons.appendChild(wechatBtn);
 
         // 微信收藏
-        var collectBtn = _createShareBtn('⭐', '收藏', function() {
+        var collectBtn = _createShareBtn('⭐', _sh('shareCollect', '收藏'), function() {
             _shareToWeChat(shortUrl);
         });
         shareButtons.appendChild(collectBtn);
@@ -378,19 +386,19 @@
         shareButtons.appendChild(qqBtn);
 
         // 微博
-        var weiboBtn = _createShareBtn('🔴', '微博', function() {
+        var weiboBtn = _createShareBtn('🔴', _sh('shareWeibo', '微博'), function() {
             _shareToWeibo(shortUrl, stationName);
         });
         shareButtons.appendChild(weiboBtn);
 
         // 浏览器分享（Web Share API）
-        var browserBtn = _createShareBtn('🔗', '更多', function() {
+        var browserBtn = _createShareBtn('🔗', _sh('shareMore', '更多'), function() {
             _nativeShare(shortUrl, stationName);
         });
         shareButtons.appendChild(browserBtn);
 
         // 复制链接
-        var linkBtn = _createShareBtn('📋', '链接', function() {
+        var linkBtn = _createShareBtn('📋', _sh('shareLink', '链接'), function() {
             navigator.clipboard.writeText(shortUrl).then(function() {
                 if (window.showToast) window.showToast(window.t ? window.t('shareLinkCopied') : '电台链接已复制，赶快去粘贴分享吧', 'info', 5000);
                 overlay.remove();
@@ -399,14 +407,14 @@
         shareButtons.appendChild(linkBtn);
 
         // 短信
-        var smsBtn = _createShareBtn('📱', '短信', function() {
+        var smsBtn = _createShareBtn('📱', _sh('shareSms', '短信'), function() {
             window.open('sms:?body=' + encodeURIComponent(shortUrl));
         });
         shareButtons.appendChild(smsBtn);
 
         // 邮件
-        var emailBtn = _createShareBtn('📧', '邮件', function() {
-            window.open('mailto:?subject=' + encodeURIComponent('分享电台：' + (stationName || '')) + '&body=' + encodeURIComponent(shortUrl));
+        var emailBtn = _createShareBtn('📧', _sh('shareEmail', '邮件'), function() {
+            window.open('mailto:?subject=' + encodeURIComponent(_sh('shareTitle', '分享电台') + '：' + (stationName || '')) + '&body=' + encodeURIComponent(shortUrl));
         });
         shareButtons.appendChild(emailBtn);
 
@@ -414,7 +422,7 @@
 
         // 关闭按钮
         var closeBtn = document.createElement('button');
-        closeBtn.textContent = '取消';
+        closeBtn.textContent = _sh('shareCancel', '取消');
         closeBtn.style.cssText = 'width:100%;margin-top:16px;padding:12px;background:#f5f5f5;color:#666;border:none;border-radius:8px;font-size:16px;cursor:pointer;';
         closeBtn.onclick = function() { overlay.remove(); };
         dialog.appendChild(closeBtn);
@@ -437,7 +445,7 @@
     function _shareToWeChat(shortUrl) {
         // 尝试使用 Web Share API
         if (navigator.share) {
-            navigator.share({ title: '分享电台', url: shortUrl }).catch(function() {});
+            navigator.share({ title: _sh('shareTitle', '分享电台'), url: shortUrl }).catch(function() {});
         } else {
             // 复制链接，提示用户在微信中粘贴
             navigator.clipboard.writeText(shortUrl).then(function() {
