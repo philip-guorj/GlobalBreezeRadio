@@ -98,12 +98,15 @@
         var oldBtn = resultsEl.querySelector('.explore-load-more');
         if (end < data.stations.length) {
             var remaining = data.stations.length - end;
+            var _moreLabel = (window.brT
+                ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
+                : '加载更多 (' + remaining + ' 台)');
             if (oldBtn) {
-                oldBtn.textContent = '加载更多 (' + remaining + ' 台)';
+                oldBtn.textContent = _moreLabel;
             } else {
                 var btn = document.createElement('button');
                 btn.className = 'explore-load-more paged-load-more';
-                btn.textContent = '加载更多 (' + remaining + ' 台)';
+                btn.textContent = _moreLabel;
                 btn.onclick = function() {
                     // VIP 门控（fail-closed）：非会员不触发加载，改为开通引导
                     if (!window.Entitlement || !window.Entitlement.canLoadMore()) {

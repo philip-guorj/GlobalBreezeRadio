@@ -2056,7 +2056,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(4, 10, 28, 0.97);
+            background: linear-gradient(150deg, #a02e1f 0%, #d5432f 45%, #ef6a4a 100%);
             min-height: 100dvh;
             opacity: 0;
             transition: opacity 0.5s ease;
@@ -2089,10 +2089,12 @@
         .auth-card {
             position: relative; z-index: 1;
             width: 100%; max-width: 473px;
-            background: linear-gradient(145deg, rgba(15, 30, 55, 0.95), rgba(8, 20, 45, 0.98));
-            border: 1px solid rgba(var(--primary-rgb), 0.25);
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.7);
             border-radius: 24px; padding: 27px 27px 20px;
-            box-shadow: 0 0 60px rgba(var(--primary-rgb), 0.08), 0 20px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(24px) saturate(150%);
+            -webkit-backdrop-filter: blur(24px) saturate(150%);
+            box-shadow: 0 20px 60px rgba(80, 15, 5, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.85);
             transform: translateY(30px) scale(0.95);
             opacity: 0;
             transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -2128,20 +2130,20 @@
         }
         @keyframes authRingSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .auth-title {
-            font-size: var(--font-24); font-weight: 800; color: #fff;
-            letter-spacing: 5px; text-shadow: 0 2px 12px rgba(var(--primary-rgb),0.4);
+            font-size: var(--font-24); font-weight: 800; color: #a02e1f;
+            letter-spacing: 1px;
             font-family: "YouYuan", "幼圆", "PingFang SC", sans-serif; margin-bottom: 4px;
         }
         .auth-subtitle {
-            font-size: var(--font-13); color: rgba(230,180,165, 0.8);
-            letter-spacing: 3px; font-weight: 300;
+            font-size: var(--font-13); color: rgba(43, 26, 22, 0.6);
+            letter-spacing: 1px; font-weight: 300;
         }
 
         .auth-features { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
         .auth-feature {
             display: flex; align-items: flex-start; gap: 10px;
-            padding: 8px 12px; background: rgba(255,255,255,0.03);
-            border-radius: 10px; border: 1px solid rgba(255,255,255,0.04);
+            padding: 8px 12px; background: rgba(213, 67, 47, 0.05);
+            border-radius: 10px; border: 1px solid rgba(213, 67, 47, 0.1);
             transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s ease; cursor: default;
         }
         .auth-feature:hover {
@@ -2149,8 +2151,8 @@
             border-color: rgba(var(--primary-rgb),0.2); transform: translateX(4px);
         }
         .auth-feature-icon { font-size: var(--font-20); flex-shrink: 0; width: 28px; text-align: center; margin-top: 1px; }
-        .auth-feature-title { font-size: var(--font-13); font-weight: 600; color: #e2e8f0; margin-bottom: 1px; }
-        .auth-feature-desc { font-size: var(--font-11); color: rgba(148,163,184,0.8); line-height: 1.3; }
+        .auth-feature-title { font-size: var(--font-13); font-weight: 600; color: #3a1a14; margin-bottom: 1px; }
+        .auth-feature-desc { font-size: var(--font-11); color: rgba(43, 26, 22, 0.55); line-height: 1.3; }
 
         .auth-divider {
             height: 1px;
@@ -2160,7 +2162,7 @@
 
         .auth-howto { margin-bottom: 12px; }
         .auth-howto-title {
-            font-size: var(--font-12); font-weight: 600; color: rgba(148,163,184,0.7);
+            font-size: var(--font-12); font-weight: 600; color: rgba(43, 26, 22, 0.5);
             text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; text-align: center;
         }
         .auth-howto-steps { display: flex; justify-content: center; gap: 16px; }
@@ -2187,13 +2189,13 @@
             border-radius: 50%;
             transform: rotate(-20deg);
         }
-        .auth-step-text { font-size: var(--font-11); color: rgba(148,163,184,0.7); text-align: center; white-space: nowrap; }
+        .auth-step-text { font-size: var(--font-11); color: rgba(43, 26, 22, 0.6); text-align: center; white-space: nowrap; }
 
         .auth-form { margin-bottom: 10px; }
         .auth-form-group { margin-bottom: 10px; }
         .auth-label {
             display: block; font-size: var(--font-13); font-weight: 500;
-            color: rgba(240,206,196,0.7); margin-bottom: 6px;
+            color: rgba(43, 26, 22, 0.6); margin-bottom: 6px;
         }
         .auth-input-wrapper { position: relative; display: flex; align-items: center; }
         .auth-input-icon {
@@ -2201,11 +2203,11 @@
         }
         .auth-input {
             width: 100%; height: 42px; padding: 0 14px 0 38px;
-            background: rgba(255,255,255,0.04);
+            background: rgba(0, 0, 0, 0.04);
             border: 1.5px solid rgba(var(--primary-rgb),0.2); border-radius: 10px;
-            color: #e2e8f0; font-size: var(--font-14); outline: none; transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+            color: #2b1a16; font-size: var(--font-14); outline: none; transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
         }
-        .auth-input::placeholder { color: rgba(148,163,184,0.4); }
+        .auth-input::placeholder { color: rgba(43, 26, 22, 0.35); }
         .auth-input:focus {
             border-color: var(--primary);
             background: rgba(var(--primary-rgb),0.06);
@@ -2213,34 +2215,34 @@
         }
         .auth-error {
             display: none;
-            background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2);
-            border-radius: 8px; padding: 8px 12px; font-size: var(--font-13); color: #f87171;
+            background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.25);
+            border-radius: 8px; padding: 8px 12px; font-size: var(--font-13); color: #dc2626;
             margin-bottom: 12px;
         }
         .auth-history {
             margin-bottom: 8px;
         }
         .auth-history-title {
-            font-size: var(--font-12); color: rgba(148,163,184,0.7);
+            font-size: var(--font-12); color: rgba(43, 26, 22, 0.5);
             margin-bottom: 6px; text-align: center;
         }
         .auth-history-item {
             display: flex; align-items: center; justify-content: space-between;
             padding: 8px 12px; margin-bottom: 4px;
-            background: rgba(255,255,255,0.06); border-radius: 8px;
+            background: rgba(0, 0, 0, 0.04); border-radius: 8px;
             cursor: pointer; transition: background 0.15s;
         }
         .auth-history-item:hover {
             background: rgba(var(--primary-rgb),0.15);
         }
         .auth-history-name {
-            font-size: var(--font-14); font-weight: 500; color: #e2e8f0;
+            font-size: var(--font-14); font-weight: 500; color: #3a1a14;
         }
         .auth-history-email {
-            font-size: var(--font-12); color: rgba(148,163,184,0.6);
+            font-size: var(--font-12); color: rgba(43, 26, 22, 0.5);
         }
         .auth-history-clear {
-            text-align: center; font-size: var(--font-11); color: rgba(148,163,184,0.4);
+            text-align: center; font-size: var(--font-11); color: rgba(43, 26, 22, 0.4);
             cursor: pointer; padding: 4px 0; margin-top: 2px;
         }
         .auth-history-clear:hover {
@@ -2288,16 +2290,16 @@
 
         .auth-skip { text-align: center; margin-top: 4px; }
         .auth-skip-btn {
-            background: rgba(255,255,255,0.08); border: 1px solid rgba(255,172,142,0.35);
-            color: rgba(255,176,146,0.95); font-size: var(--font-13); font-weight: 600;
+            background: rgba(213, 67, 47, 0.08); border: 1px solid rgba(213, 67, 47, 0.3);
+            color: #d5432f; font-size: var(--font-13); font-weight: 600;
             cursor: pointer; padding: 8px 20px; border-radius: 20px;
             transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
             animation: skipPulse 2.5s ease-in-out infinite;
         }
         .auth-skip-btn:hover {
-            color: #fff; background: rgba(255,172,142,0.18);
-            border-color: rgba(255,172,142,0.6);
-            box-shadow: 0 0 12px rgba(255,172,142,0.3);
+            color: #a02e1f; background: rgba(213, 67, 47, 0.12);
+            border-color: rgba(213, 67, 47, 0.5);
+            box-shadow: 0 0 12px rgba(213, 67, 47, 0.25);
         }
         .auth-skip-btn:active { transform: scale(0.96); }
         @keyframes skipPulse {

@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 249;
+const CACHE_VERSION = 257;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -59,6 +59,12 @@ const PRECACHE_URLS = [
 // ============ 安装 ============
 self.addEventListener('install', function(event) {
     console.log('[SW] 安装 v' + CACHE_VERSION);
+    // 通知原生壳当前 Web 层版本号（iOS 热更检查用）
+    self.clients && self.clients.forEach(function (c) {
+        try {
+            c.postMessage({ type: 'sw-version', version: CACHE_VERSION });
+        } catch (e) { /* 原生侧未监听时无害 */ }
+    });
     event.waitUntil(
         caches.open(CACHE_NAME).then(function(cache) {
             // 强制绕过 HTTP 强缓存（JS/CSS 响应头为 max-age=86400），

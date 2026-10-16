@@ -1808,7 +1808,11 @@
             }
             // 检查同步函数是否存在
             if (typeof window.syncFavorites !== 'function') {
-                if (status) status.textContent = '同步功能暂不可用，请刷新页面重试';
+                if (status) {
+                    status.textContent = (window.brT
+                        ? window.brT('syncUnavailable', '同步功能暂不可用，请刷新页面重试')
+                        : '同步功能暂不可用，请刷新页面重试');
+                }
                 return;
             }
             if (status) status.textContent = _t('settingsSyncFavProgress');

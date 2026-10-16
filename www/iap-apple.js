@@ -100,7 +100,7 @@
 
             verifyOnServer(receipt).then(function (res) {
                 if (!res.ok) {
-                    callback({ ok: false, code: 6778001, message: '服务器校验失败' });
+                    callback({ ok: false, code: 6778001, message: _t2('iapServerVerifyFail', '服务器校验失败') });
                     purchasing = false;
                     toast(_t2('iapVerifying', '支付已受理，正在核实，请稍后重试'));
                     return;
@@ -124,8 +124,15 @@
                 });
 
                 purchasing = false;
-                if (global.Entitlement) global.Entitlement.refresh();
-                toast(_t2('iapSuccess', '开通成功，感谢支持！'));
+                var E = global.Entitlement;
+                var refreshed = (E && typeof E.refresh === 'function') ? E.refresh() : null;
+                var showDone = function () {
+                    // 开通成功 → 欢迎/祝贺页（「开始畅听」会重放被拦截的操作）
+                    if (E && typeof E.showActivated === 'function') E.showActivated();
+                    else toast(_t2('iapSuccess', '开通成功，感谢支持！'));
+                };
+                if (refreshed && typeof refreshed.then === 'function') refreshed.then(showDone, showDone);
+                else showDone();
             });
         };
     }
@@ -181,7 +188,7 @@
             if (ret && typeof ret.catch === 'function') {
                 ret.catch(function (e) {
                     purchasing = false;
-                    toast(_t2('iapBuyFailed', '无法发起购买：') + ((e && e.message) || '未知错误'));
+                    toast(_t2('iapBuyFailed', '无法发起购买：') + ((e && e.message) || _t2('iapUnknownErr', '未知错误')));
                 });
             }
             if (!ret) {
@@ -226,7 +233,7 @@
         wrap.id = 'br-iap-modal';
         wrap.setAttribute('role', 'dialog');
         wrap.setAttribute('aria-modal', 'true');
-        wrap.setAttribute('aria-label', '开通 VIP 会员');
+        wrap.setAttribute('aria-label', _t2('vipWechatTitle', '开通 VIP 会员'));
         wrap.tabIndex = -1;
         wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;'
             + 'align-items:center;justify-content:center;background:rgba(0,0,0,.45);'
@@ -270,11 +277,11 @@
 
         // VIP 权益清单（作为购买理由展示）
         var benefits = [
-            '无限畅听全部电台',
-            '搜索无限制，解锁全部结果',
-            '收藏云端同步',
-            'AI 智能搜索与推荐',
-            '高音质'
+            _t2('vipB1', '无限畅听全部电台'),
+            _t2('vipB2', '搜索无限制，解锁全部结果'),
+            _t2('vipB3', '收藏云端同步'),
+            _t2('vipB4', 'AI 智能搜索与推荐'),
+            _t2('vipB5', '高音质')
         ];
         var benefitBox = document.createElement('div');
         benefitBox.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;'
@@ -341,6 +348,26 @@
         footRow.appendChild(later);
 
         box.appendChild(footRow);
+
+        // 弹窗打开期间切换语言 → 即时重绘文案（静态 applyTranslations 不覆盖动态节点）
+        var _iapUnsub = null;
+        var _iapSubbed = false;
+        function _updateIapTexts() {
+            h.textContent = _t2('vipTitle', '订阅VIP，无限畅听');
+            var bs = benefitBox.querySelectorAll('span:last-child');
+            bs.forEach(function (sp, i) { if (benefits[i]) sp.textContent = _t2('vipB' + (i + 1), benefits[i]); });
+            restoreBtn.textContent = _t2('restorePurchase', '恢复已购');
+            later.textContent = _t2('maybeLater', '以后再说');
+        }
+        if (window.eventBus && typeof window.eventBus.on === 'function') {
+            _iapUnsub = window.eventBus.on('language-changed', _updateIapTexts);
+            _iapSubbed = true;
+            var _origIapClose = _iapClose;
+            _iapClose = function () {
+                if (_iapSubbed && _iapUnsub) { try { _iapUnsub(); } catch (e) {} _iapSubbed = false; }
+                _origIapClose();
+            };
+        }
 
         wrap.appendChild(box);
         wrap.addEventListener('click', function (e) { if (e.target === wrap) _iapClose(); });

@@ -7,7 +7,7 @@
             var tip = document.createElement('button');
             tip.id = 'searchLoadMoreBtn';
             tip.className = 'search-load-more vip-locked';
-            tip.textContent = '🔒 开通会员查看全部';
+            tip.textContent = (window.brT ? window.brT('vipLockedMore', '🔒 开通会员查看全部') : '🔒 开通会员查看全部');
             tip.style.cssText = 'width:100%;padding:12px 0;margin-top:8px;border:1px solid #d5432f;'
                 + 'border-radius:10px;background:#fff;color:#d5432f;font-size:14px;font-weight:600;cursor:pointer;';
             tip.onclick = function() {
@@ -19,14 +19,14 @@
         var btn = document.createElement('button');
         btn.id = 'searchLoadMoreBtn';
         btn.className = 'search-load-more';
-        btn.textContent = '加载更多…';
+        btn.textContent = (window.brT ? window.brT('catLoadMore', '加载更多…') : '加载更多…');
         btn.onclick = function() {
-            btn.textContent = '加载中…';
+            btn.textContent = (window.brT ? window.brT('loadingFilter', '加载中...') : '加载中...');
             btn.disabled = true;
             _fetchMoreFromDB(query, container, false).then(function() {
                 btn.remove();
             }).catch(function() {
-                btn.textContent = '加载失败，点击重试';
+                btn.textContent = (window.brT ? window.brT('catLoadMoreFail', '加载失败，点击重试') : '加载失败，点击重试');
                 btn.disabled = false;
             });
         };
@@ -208,7 +208,9 @@
         var cloudSec = (data && data.total_listen_duration != null) ? (data.total_listen_duration || 0) : 0;
         var totalHours = (localSec + cloudSec) / 3600;
         if (totalHours > 0) {
-            statsSpan.textContent = '累计收听' + totalHours.toFixed(1) + '小时';
+            statsSpan.textContent = (window.brT
+                ? window.brT('mineListenedHours', '累计收听{0}小时').replace('{0}', totalHours.toFixed(1))
+                : '累计收听' + totalHours.toFixed(1) + '小时');
         } else {
             // 已登录但 data 为 null（如 token 过期）：保持上次显示，不覆盖为空
             var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
@@ -478,7 +480,8 @@
                 body.style.maxHeight = expanded ? '420px' : '0';
                 if (expanded && !loaded) {
                     loaded = true;
-                    content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-400);padding:16px 0;">加载中...</div>';
+                    content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-400);padding:16px 0;">'
+                        + (window.brT ? window.brT('loadingFilter', '加载中...') : '加载中...') + '</div>';
                     _loadListeningStats(content);
                 }
             };
@@ -520,12 +523,14 @@
                 // 这里按累计时长降序再排一次，保证「显示什么就按什么排」。
                 _sortByTotalDuration(topStations);
                 if (!topStations || !topStations.length) {
-                    content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-500);padding:24px 0;">暂无收听记录</div>';
+                    content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-500);padding:24px 0;">'
+                        + (window.brT ? window.brT('historyNoData', '暂无收听记录') : '暂无收听记录') + '</div>';
                     return;
                 }
                 _renderTopStations(content, topStations);
             }).catch(function() {
-                content.innerHTML = '<div style="text-align:center;font-size:13px;color:#ef4444;padding:16px 0;">加载失败</div>';
+                content.innerHTML = '<div style="text-align:center;font-size:13px;color:#ef4444;padding:16px 0;">'
+                    + (window.brT ? window.brT('historyLoadError', '加载失败') : '加载失败') + '</div>';
             });
         }
 
@@ -1242,7 +1247,9 @@
                     var span = document.createElement('span');
                     span.id = 'mineSyncStats';
                     span.style.cssText = 'font-size:11px;color:var(--gray-400);margin-left:4px;font-weight:400;';
-                    span.textContent = '本地: ' + localCount + '台';
+                    span.textContent = (window.brT
+                        ? window.brT('mineLocalStat', '本地: {0}台').replace('{0}', localCount)
+                        : '本地: ' + localCount + '台');
                     syncTitle.parentNode.insertBefore(span, syncTitle.nextSibling);
                 }
 
