@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 257;
+const CACHE_VERSION = 259;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -56,6 +56,42 @@ const PRECACHE_URLS = [
     '/playlists_data.js'
 ];
 
+// ============ 沙箱 token 注入（仅沙箱域名下生效）============
+// 沙箱 nginx 用 token 三档放行（?sb=<token> 或 X-BR-Sandbox 头），静态子资源
+// （styles.css / *.js / manifest.json / app-icon.png）若不带 sb= 会被 401。
+// sandbox-bridge.js 在页面侧给 fetch / XHR / <img> 等补了 sb=，但 <link rel=stylesheet>
+// 与 <script> 由浏览器原生发起、SW 拦截后再 fetch 时不带 sb=，导致 401。
+// 这里 SW 在 fetch 拦截与 precache 时自动补 sb=，token 来自 localStorage（bridge 写入）。
+// 生产域名下 __sbToken() 返回 null，以下逻辑全部 no-op，对生产零影响。
+function __sbToken() {
+    try {
+        var m = /(?:[?&])sb=([0-9a-fA-F]{16,64})/.exec(location.search);
+        if (m) return m[1];
+        var s = localStorage.getItem('br_sb_token');
+        if (s) return s;
+        return null;
+    } catch (e) { return null; }
+}
+function __sbAppend(urlStr) {
+    var t = __sbToken();
+    if (!t) return urlStr;
+    if (/(?:[?&])sb=/.test(urlStr)) return urlStr;
+    var sep = urlStr.indexOf('?') >= 0 ? '&' : '?';
+    return urlStr + sep + 'sb=' + t;
+}
+function __sbRewrite(u) {
+    // 仅沙箱域名（dev.breezeradio.com.cn）注入；生产/其他域名原样返回
+    if (typeof u === 'string' && u.indexOf('dev.breezeradio.com.cn') >= 0) return __sbAppend(u);
+    if (u && typeof u === 'object' && u.url) {
+        var m = u.url.match(/^https?:\/\/dev\.breezeradio\.com\.cn/);
+        if (m) {
+            var nu = __sbAppend(u.url);
+            if (nu !== u.url) return new Request(nu, u);
+        }
+    }
+    return u;
+}
+
 // ============ 安装 ============
 self.addEventListener('install', function(event) {
     console.log('[SW] 安装 v' + CACHE_VERSION);
@@ -69,8 +105,9 @@ self.addEventListener('install', function(event) {
         caches.open(CACHE_NAME).then(function(cache) {
             // 强制绕过 HTTP 强缓存（JS/CSS 响应头为 max-age=86400），
             // 否则预缓存会把浏览器 HTTP 缓存里的旧内容写进 SW 缓存，导致更新永远不生效
+            // 沙箱域名下给 precache URL 补 sb= token，避免 nginx 401
             var precacheReqs = PRECACHE_URLS.map(function(u) {
-                return new Request(u, { cache: 'reload' });
+                return new Request(__sbRewrite(u), { cache: 'reload' });
             });
             return cache.addAll(precacheReqs).then(function() {
                 console.log('[SW] 预缓存完成');
@@ -112,7 +149,7 @@ self.addEventListener('activate', function(event) {
 // ============ 热门台标预取 ============
 // 从热门榜取前 24 个电台台标，预缓存到图片缓存（利用空闲带宽）
 function precacheHotFavicons() {
-    fetch('/api/v1/stations/top?limit=24')
+    fetch(__sbRewrite('/api/v1/stations/top?limit=24'))
         .then(function(resp) { return resp.ok ? resp.json() : null; })
         .then(function(data) {
             if (!data || !Array.isArray(data.data)) return;
@@ -123,7 +160,7 @@ function precacheHotFavicons() {
             caches.open(IMAGE_CACHE_NAME).then(function(cache) {
                 favs.forEach(function(u) {
                     // no-cors：跨域台标多数无 CORS 头，opaque 响应同样可缓存复用
-                    fetch(u, { mode: 'no-cors' }).then(function(r) {
+                    fetch(__sbRewrite(u), { mode: 'no-cors' }).then(function(r) {
                         if (r) cache.put(u, r);
                     }).catch(function() {});
                 });
@@ -139,6 +176,9 @@ self.addEventListener('fetch', function(event) {
 
     var url = new URL(event.request.url);
 
+    // 沙箱域名下，给子资源请求补 sb= token（生产 no-op）
+    var reqForNet = __sbRewrite(event.request);
+
     // 台标/封面图片 → cache-first：先查图片缓存，未命中走网络并回写缓存
     // 跨域台标也处理（cache.put 支持 opaque 响应），重复浏览/弱网时秒出
     if (/\.(png|jpe?g|gif|webp|avif|ico)(\?|$)/i.test(url.pathname)) {
@@ -146,7 +186,7 @@ self.addEventListener('fetch', function(event) {
             caches.open(IMAGE_CACHE_NAME).then(function(cache) {
                 return cache.match(event.request).then(function(hit) {
                     if (hit) return hit;
-                    return fetch(event.request).then(function(response) {
+                    return fetch(reqForNet).then(function(response) {
                         if (response) {
                             cache.put(event.request, response.clone());
                         }
@@ -183,7 +223,8 @@ self.addEventListener('fetch', function(event) {
                 var bareUrl = new URL(url.pathname, url.origin).href;
                 // no-cache：允许命中但强制向服务器校验（304 省流/200 取新），
                 // 避免 24h HTTP 强缓存把旧内容写回 SW 缓存导致更新失效
-                var netPromise = fetch(event.request, { cache: 'no-cache' }).then(function(response) {
+                // 沙箱域名下补 sb= token（reqForNet 已在前面计算，生产为原请求）
+                var netPromise = fetch(reqForNet, { cache: 'no-cache' }).then(function(response) {
                     if (response && response.ok) {
                         var responseClone = response.clone();
                         var bareClone = response.clone();
@@ -219,7 +260,7 @@ self.addEventListener('fetch', function(event) {
 
     // HTML / 其他 → network-first（优先网络，失败回退缓存）
     event.respondWith(
-        fetch(event.request).then(function(response) {
+        fetch(reqForNet).then(function(response) {
             // 网络成功 → 更新缓存（仅缓存 HTML / JS / CSS / manifest）
             if (response && response.ok) {
                 var contentType = response.headers.get('content-type') || '';

@@ -38,8 +38,9 @@ www/_old/
 
 # ============ APK（不追踪） ============
 *.apk
-# 热更/构建产物 zip（可经 hot_update_only.py / publish_apk.py 复现，不入库）
+# 热更/构建产物 zip（可经 hot_update_only.py / deploy_sandbox.py / publish_apk.py 复现，不入库）
 releases/*.zip
+releases/**/*.zip
 
 # ============ 测试和临时文件 ============
 test*.html
@@ -223,6 +224,8 @@ _backup/
 # ============================================================
 !scripts/deploy_entitlement.py
 !server/apply_entitlement_sql.py
+# 沙箱部署脚本（「部署」= 沙箱 的正式入口，长期维护，必须入库）
+!scripts/deploy_sandbox.py
 !server/check_entitlement_status.py
 dev-server.err
 

@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""deploy_sandbox.py — 把当前前端热更到沙箱 dev.breezeradio.com.cn。
+
+术语（2026-10-16 约定）：「部署」= 沙箱，「发放」= 生产。
+本脚本只写 /var/www/breezeradio-dev，绝不触碰生产 /var/www/breezeradio。
+
+沙箱与生产的差异（本脚本负责还原）：
+  1) 域名改写：breezeradio.com.cn / www.breezeradio.com.cn -> dev.breezeradio.com.cn
+     与搭建脚本 br_dev_setup.py 同规则（proxy.breezeradio.com.cn 等子域刻意不改）。
+  2) 版本号与生产共用（android/version.properties），沙箱由 nginx 头/token 区分，不用版本号区分。
+  3) 沙箱专属文件（不进 git、不被覆盖）：sandbox-bridge.js、breezeradio-sandbox.apk、vip-proofs/
+     sandbox-bridge.js 从服务器取回后原样打进 zip 与站点根目录；它是 APK WebView
+     (origin=https://localhost) 跨源访问沙箱域名时补 ?sb=<token> 的桥。
+
+步骤：版本校验 -> 临时目录沙箱化构建 -> 打包 releases/sandbox/web-{vc}-sandbox.zip
+      -> 备份线上沙箱清单 -> 上传 zip -> 同步站点根目录 -> 写清单（失败回滚）-> 带 token 健康检查
+
+用法:
+    python scripts/deploy_sandbox.py               # 完整部署
+    python scripts/deploy_sandbox.py --dry-run     # 只构建并打印计划，不连服务器
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from scripts.deploy_common import sync_root_assets  # noqa: E402
+from scripts.ssh_client import get_ssh_client, run  # noqa: E402
+
+LOCAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WWW_DIR = os.path.join(LOCAL_DIR, "www")
+RELEASES_DIR = os.path.join(LOCAL_DIR, "releases", "sandbox")
+VER_PROP = os.path.join(LOCAL_DIR, "android", "version.properties")
+INDEX_HTML = os.path.join(WWW_DIR, "index.html")
+
+# ── 沙箱目标（只允许写这里；生产路径在 _assert_target 中显式拦截）──────────────
+SANDBOX_DOMAIN = "dev.breezeradio.com.cn"
+SANDBOX_TOKEN = "00d8c2426a655f39c4f00d8d0edc4615"  # 对应 nginx br-sandbox-token.map
+REMOTE_DIR = "/var/www/breezeradio-dev"
+REMOTE_WEB_UPDATES = f"{REMOTE_DIR}/web-updates"
+BASE_URL = f"https://{SANDBOX_DOMAIN}"
+BRIDGE_NAME = "sandbox-bridge.js"
+APK_NAME = "breezeradio-sandbox.apk"
+PROD_REMOTE_DIR = "/var/www/breezeradio"
+
+# ── 域名改写（与 /tmp/br_dev_setup.py 的 rewrite_domain 同规则）──────────────
+PROD_HOST = "breezeradio.com.cn"
+NEW_HOST = SANDBOX_DOMAIN
+RE_WWW_HOST = re.compile(r"(?<!dev\.)www\.breezeradio\.com\.cn")
+RE_MAIN_HOST = re.compile(r"(?<![0-9a-z.\-])breezeradio\.com\.cn")
+TEXT_EXT = (".js", ".mjs", ".html", ".htm", ".json", ".css", ".txt", ".xml",
+            ".webmanifest", ".webapp", ".md", ".map")
+
+SKIP_DIRS = {".git", ".playwright-cli", "node_modules", "__pycache__",
+             "vendor_v2", "learn"}
+SKIP_EXTS = {".apk", ".ipa", ".zip", ".bak", ".pyc", ".py", ".log", ".xlsx"}
+SKIP_NAMES = {"app-version.json"}
+
+ZIP_SKIP_DIRS = {"vendor_v2", "learn"}
+ZIP_SKIP_EXTS = {".bak", ".py", ".xlsx", ".txt", ".md", ".log", ".apk", ".ipa", ".zip"}
+
+
+def _assert_target(path: str):
+    """硬保护：写操作路径必须落在沙箱目录内，且不得命中生产目录。"""
+    if path.startswith(PROD_REMOTE_DIR) and not path.startswith(REMOTE_DIR):
+        sys.exit(f"❌ 拒绝操作生产路径: {path}（本脚本只允许写 {REMOTE_DIR}）")
+    if not path.startswith(REMOTE_DIR):
+        sys.exit(f"❌ 路径越界: {path}（本脚本只允许写 {REMOTE_DIR}）")
+
+
+def _read_version():
+    vc, vn = 0, ""
+    with open(VER_PROP, "r", encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("versionCode="):
+                vc = int(line.split("=", 1)[1].strip())
+            elif line.startswith("versionName="):
+                vn = line.split("=", 1)[1].strip()
+    if not vc or not vn:
+        sys.exit("❌ 无法从 android/version.properties 读取版本号")
+    return vc, vn
+
+
+def _local_index_meta():
+    html = open(INDEX_HTML, encoding="utf-8").read()
+    m1 = re.search(r'<meta name="version" content="([^"]+)"', html)
+    m2 = re.search(r'<meta name="app-version-code" content="(\d+)"', html)
+    return (m1.group(1) if m1 else "?"), (m2.group(1) if m2 else "?")
+
+
+def _copytree_sandbox(src, dst):
+    """复制 www/ 到临时目录，跳过沙箱无关文件。"""
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
+        rel = os.path.relpath(root, src)
+        out_dir = dst if rel == "." else os.path.join(dst, rel)
+        os.makedirs(out_dir, exist_ok=True)
+        for f in files:
+            if f.startswith(".") or f in SKIP_NAMES:
+                continue
+            if os.path.splitext(f)[1].lower() in SKIP_EXTS:
+                continue
+            shutil.copy2(os.path.join(root, f), os.path.join(out_dir, f))
+
+
+def _rewrite_domain(tmp_www):
+    """生产域名 -> 沙箱域名（文本文件，二进制读写以保持 LF）。"""
+    files = hits = 0
+    for root, dirs, fnames in os.walk(tmp_www):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for fn in fnames:
+            if not fn.lower().endswith(TEXT_EXT):
+                continue
+            fp = os.path.join(root, fn)
+            raw = open(fp, "rb").read()
+            try:
+                txt = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if PROD_HOST not in txt:
+                continue
+            step1 = RE_WWW_HOST.sub(NEW_HOST, txt)
+            c1 = len(RE_WWW_HOST.findall(txt))
+            c2 = len(RE_MAIN_HOST.findall(step1))
+            new = RE_MAIN_HOST.sub(NEW_HOST, step1) if c2 else step1
+            if new != txt:
+                with open(fp, "wb") as fh:
+                    fh.write(new.encode("utf-8"))
+                files += 1
+                hits += c1 + c2
+    print(f"  ✅ 域名改写: {files} 个文件 / {hits} 处 -> {NEW_HOST}")
+    left = 0
+    for root, dirs, fnames in os.walk(tmp_www):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for fn in fnames:
+            if not fn.lower().endswith(TEXT_EXT):
+                continue
+            txt = open(os.path.join(root, fn), "rb").read().decode("utf-8", "ignore")
+            left += len(re.findall(r"(?<!dev\.)breezeradio\.com\.cn", txt))
+    print(f"  {'✅' if left == 0 else '⚠️'} 残留未改写生产域名: {left} 处")
+    return left
+
+
+def _inject_bridge(tmp_www, vn):
+    """确保 index.html 引用 sandbox-bridge.js（?v= 为当前版本号）。"""
+    fp = os.path.join(tmp_www, "index.html")
+    txt = open(fp, "rb").read().decode("utf-8")
+    tag = f'<script src="{BRIDGE_NAME}?v={vn}"></script>'
+    if BRIDGE_NAME in txt:
+        new = re.sub(rf'{BRIDGE_NAME}\?v=[^"]+', f'{BRIDGE_NAME}?v={vn}', txt)
+        action = "更新 ?v="
+    else:
+        m = re.search(r"<head[^>]*>\s*\n", txt)
+        if not m:
+            sys.exit("❌ index.html 中找不到 <head>，无法注入沙箱桥")
+        new = txt[:m.end()] + f"    {tag}\n" + txt[m.end():]
+        action = "注入"
+    if new != txt:
+        with open(fp, "wb") as fh:
+            fh.write(new.encode("utf-8"))
+    print(f"  ✅ 沙箱桥{action} {BRIDGE_NAME}?v={vn}")
+    return tag
+
+
+def _inject_sb_token(tmp_www):
+    """给 index.html 的 <script src> / <link href> / <img src> 追加 &sb=<token>。
+    沙箱 nginx 用 token 三档放行，浏览器原生解析的 <script>/<link>/<img> 请求
+    不会经过 sandbox-bridge.js 的 fetch/XHR hook，必须静态带上 sb= 才不 401。
+    只改 index.html；JS 运行时动态创建的 img/元素由 sandbox-bridge.js 兜底改写。"""
+    fp = os.path.join(tmp_www, "index.html")
+    txt = open(fp, "rb").read().decode("utf-8")
+    sb = SANDBOX_TOKEN
+    changed = 0
+    # <script src="..."> / <link ... href="..."> / <img src="..."> / <source src="...">
+    # 只处理值里不含 sb= 的，避免重复追加
+    def _patch(m):
+        nonlocal changed
+        prefix, attr, val = m.group(1), m.group(2), m.group(3)
+        if "sb=" in val:
+            return m.group(0)
+        sep = "&" if "?" in val else "?"
+        new_val = val + sep + "sb=" + sb
+        changed += 1
+        return '%s %s="%s"' % (prefix, attr, new_val)
+    # 匹配 src= 与 href= 属性（带双引号），限定在 <script>/<link>/<img>/<source> 上下文
+    # 注意：属性名 (src|href) 必须在捕获组内保留，不能放在组外（否则替换后属性名丢失）
+    new = re.sub(r'(<(?:script|link|img|source)[^>]*?)\s(src|href)="([^"]+)"', _patch, txt)
+    if new != txt:
+        with open(fp, "wb") as fh:
+            fh.write(new.encode("utf-8"))
+    print(f"  ✅ index.html 子资源追加 sb=token: {changed} 处")
+
+
+def _bump_sw_cache(tmp_www, remote_cache_version=0):
+    """sw.js 缓存版本取 max(本地, 线上沙箱)+1，保证 SW 更新后清掉旧缓存。"""
+    fp = os.path.join(tmp_www, "sw.js")
+    if not os.path.exists(fp):
+        return None
+    sw = open(fp, "rb").read().decode("utf-8")
+    m = re.search(r"CACHE_VERSION = (\d+)", sw)
+    if not m:
+        return None
+    nxt = max(int(m.group(1)), int(remote_cache_version or 0)) + 1
+    sw = sw.replace(m.group(0), f"CACHE_VERSION = {nxt}", 1)
+    with open(fp, "wb") as fh:
+        fh.write(sw.encode("utf-8"))
+    print(f"  ✅ sw.js CACHE_VERSION -> {nxt}（本地 {m.group(1)}, 线上沙箱 {remote_cache_version}）")
+    return nxt
+
+
+def _build_zip(tmp_www, vc):
+    # 守卫：沙箱桥必须进包，否则 APK 内 WebView 跨源请求将拿不到 ?sb=<token>，沙箱站点会 403
+    if not os.path.exists(os.path.join(tmp_www, BRIDGE_NAME)):
+        sys.exit(f"❌ 构建目录缺少 {BRIDGE_NAME}，拒绝打包")
+    zip_name = f"web-{vc}-sandbox.zip"
+    os.makedirs(RELEASES_DIR, exist_ok=True)
+    zip_path = os.path.join(RELEASES_DIR, zip_name)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, dirs, files in os.walk(tmp_www):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ZIP_SKIP_DIRS]
+            for f in files:
+                if f.startswith(".") or f in SKIP_NAMES:
+                    continue
+                full = os.path.join(root, f)
+                rel = os.path.relpath(full, tmp_www).replace("\\", "/")
+                if os.path.splitext(f)[1].lower() in ZIP_SKIP_EXTS or rel.endswith(".wasm"):
+                    continue
+                zf.write(full, rel)
+    size = os.path.getsize(zip_path)
+    md5 = hashlib.md5(open(zip_path, "rb").read()).hexdigest()
+    print(f"  ✅ 已生成 {zip_name} ({size / 1024:.0f} KB, md5={md5[:8]}…)")
+    return zip_path, zip_name, size, md5
+
+
+def _sftp_put_verify(sftp, local, remote):
+    _assert_target(remote)
+    sftp.put(local, remote)
+    rs, ls = sftp.stat(remote).st_size, os.path.getsize(local)
+    if rs != ls:
+        raise IOError(f"上传不完整: {remote} 远端 {rs} != 本地 {ls} bytes")
+    print(f"  ✅ 已上传并校验一致 ({ls} bytes) -> {remote}")
+
+
+def _read_remote_text(sftp, remote, default=None):
+    try:
+        with sftp.open(remote, "rb") as f:
+            return f.read().decode("utf-8")
+    except Exception:
+        return default
+
+
+def _http_get(url, timeout=30):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    resp = urllib.request.urlopen(req, timeout=timeout)
+    return resp.read(), resp
+
+
+def _with_token(url):
+    return url + ("&" if "?" in url else "?") + f"sb={SANDBOX_TOKEN}"
+
+
+def main(dry_run=False, skip_health=False):
+    print("=" * 78)
+    print(f"沙箱热更（目标：{SANDBOX_DOMAIN}）—— 生产 {PROD_HOST} 不在本脚本作用域内")
+    print("=" * 78)
+
+    vc, vn = _read_version()
+    mv, mc = _local_index_meta()
+    print(f"📦 本地版本: {vn} (code={vc}) / index.html meta: {mv}/{mc}")
+    if mc != str(vc) or mv != vn:
+        sys.exit(f"❌ 本地 index.html meta 与 version.properties 不一致（{mv}/{mc} vs {vn}/{vc}）")
+
+    tmp_root = tempfile.mkdtemp(prefix="br-sandbox-")
+    tmp_www = os.path.join(tmp_root, "www")
+    try:
+        print("\n🧱 构建沙箱前端（临时目录，不改动仓库工作区）...")
+        _copytree_sandbox(WWW_DIR, tmp_www)
+        _rewrite_domain(tmp_www)
+        _inject_bridge(tmp_www, vn)
+        _inject_sb_token(tmp_www)
+
+        # dry-run 也建立只读连接：需要线上沙箱的 sw.js 版本号与 sandbox-bridge.js
+        client = get_ssh_client()
+        sftp = client.open_sftp()
+        sw_txt = _read_remote_text(sftp, f"{REMOTE_DIR}/sw.js", "") or ""
+        m = re.search(r"CACHE_VERSION = (\d+)", sw_txt)
+        _bump_sw_cache(tmp_www, int(m.group(1)) if m else 0)
+
+        # 沙箱桥：从服务器取回原样使用（仓库里没有该文件，也不该有）
+        bridge_local = os.path.join(tmp_www, BRIDGE_NAME)
+        try:
+            sftp.get(f"{REMOTE_DIR}/{BRIDGE_NAME}", bridge_local)
+            print(f"  ✅ 已取回沙箱桥 {BRIDGE_NAME} ({os.path.getsize(bridge_local)} bytes)")
+        except Exception as e:
+            sftp.close()
+            client.close()
+            sys.exit(f"❌ 无法取回 {REMOTE_DIR}/{BRIDGE_NAME}: {e}")
+
+        zip_path, zip_name, zip_size, zip_md5 = _build_zip(tmp_www, vc)
+        if dry_run:
+            print(f"\n🔍 dry-run：构建完成，远端零写入（仅只读读取 sw.js 与 bridge），包留在 {zip_path}")
+            sftp.close()
+            client.close()
+            return
+
+        remote_ver = f"{REMOTE_DIR}/app-version.json"
+        print("\n🔎 读取线上沙箱 app-version.json（回滚备份 + 继承 APK 字段）...")
+        backup_text = _read_remote_text(sftp, remote_ver)
+        if not backup_text:
+            sftp.close()
+            client.close()
+            sys.exit(f"❌ 无法读取 {remote_ver}；回滚备份必须来自线上原文，拒绝继续")
+        backup = json.loads(backup_text)
+        print(f"  ✅ 线上原文: v{backup.get('versionName')} code={backup.get('versionCode')} "
+              f"apk={backup.get('apkUrl')}")
+
+        rollback_needed = False
+        try:
+            run(client, f"mkdir -p {REMOTE_WEB_UPDATES}; ls -d {REMOTE_WEB_UPDATES}")
+
+            print("\n⬆️ 上传沙箱热更包 ...")
+            _sftp_put_verify(sftp, zip_path, f"{REMOTE_WEB_UPDATES}/{zip_name}")
+
+            print("\n🗂️ 同步沙箱站点根目录资源（按 MD5 增量，不删除远端沙箱专属文件）...")
+            sync_root_assets(client, sftp, tmp_www, REMOTE_DIR)
+
+            vinfo = {"versionCode": vc, "versionName": vn, "minApkCode": 0}
+            for k in ("apkUrl", "apkSize", "apkCode", "iosStoreUrl"):
+                if k in backup:
+                    vinfo[k] = backup[k]
+            vinfo.setdefault("apkUrl", f"/{APK_NAME}")
+            vinfo.setdefault("apkSize", 0)
+            vinfo.setdefault("apkCode", vc)
+            vinfo["zipUrl"] = f"/web-updates/{zip_name}?h={zip_md5[:8]}"
+            vinfo["zipSize"] = zip_size
+            vinfo["zipMd5"] = zip_md5
+
+            print("\n📤 写入沙箱 app-version.json ...")
+            tmp_ver = os.path.join(tempfile.gettempdir(), "br-app-version-sandbox.json")
+            with open(tmp_ver, "w", encoding="utf-8") as f:
+                json.dump(vinfo, f, ensure_ascii=False, separators=(",", ":"))
+            try:
+                _sftp_put_verify(sftp, tmp_ver, remote_ver)
+            except Exception:
+                rollback_needed = True
+                raise
+        except Exception as e:
+            if rollback_needed:
+                print("\n❌ 部署失败，回滚沙箱 app-version.json ...")
+                rb = os.path.join(tempfile.gettempdir(), "br-app-version-sandbox-rollback.json")
+                with open(rb, "w", encoding="utf-8", newline="") as f:
+                    f.write(backup_text)
+                sftp.put(rb, remote_ver)
+                print("  🔙 已用线上原文回滚")
+            sys.exit(f"❌ 部署失败: {e}")
+        finally:
+            sftp.close()
+            client.close()
+
+        if skip_health:
+            print(f"\n✅ 沙箱热更完成（已跳过健康检查）: {vn} (code={vc})")
+            return
+
+        # ── 健康检查（全部带沙箱 token）──────────────────────────────
+        print("\n🩺 沙箱健康检查 ...")
+        ok = True
+        online = {}
+        try:
+            url = _with_token(f"{BASE_URL}/app-version.json?_={int(time.time() * 1000)}")
+            online = json.loads(_http_get(url)[0].decode("utf-8"))
+            hit = online.get("versionCode") == vc and online.get("zipMd5") == zip_md5
+            print(f"  app-version.json: v{online.get('versionName')} code={online.get('versionCode')} "
+                  f"zipMd5={str(online.get('zipMd5'))[:8]}…  {'一致 ✅' if hit else '❌ 不一致'}")
+            ok &= hit
+        except Exception as e:
+            print(f"  ❌ 清单检查失败: {e}")
+            ok = False
+
+        try:
+            zu = online.get("zipUrl") or f"/web-updates/{zip_name}"
+            data, resp = _http_get(_with_token(BASE_URL + zu), timeout=60)
+            omd5 = hashlib.md5(data).hexdigest()
+            hit = omd5 == zip_md5 and len(data) == zip_size
+            print(f"  热更包可下载: HTTP {resp.status}, size={len(data)}/{zip_size}, "
+                  f"md5={omd5[:8]}…/{zip_md5[:8]}…  {'一致 ✅' if hit else '❌ 不一致'}")
+            ok &= hit
+        except Exception as e:
+            print(f"  ❌ 热更包下载检查失败: {e}")
+            ok = False
+
+        try:
+            html_url = _with_token(f"{BASE_URL}/index.html?_={int(time.time() * 1000)}")
+            h = _http_get(html_url)[0].decode("utf-8", "replace")
+            mv2 = re.search(r'<meta name="version" content="([^"]+)"', h)
+            mc2 = re.search(r'<meta name="app-version-code" content="(\d+)"', h)
+            meta_ok = bool(mv2 and mv2.group(1) == vn and mc2 and int(mc2.group(1)) == vc)
+            bridge_ok = BRIDGE_NAME in h
+            print(f"  index.html: meta={mv2.group(1) if mv2 else '?'}/{mc2.group(1) if mc2 else '?'}"
+                  f"  {'一致 ✅' if meta_ok else '❌ 不一致'}；沙箱桥引用 {'在 ✅' if bridge_ok else '缺失 ❌'}")
+            ok &= meta_ok and bridge_ok
+        except Exception as e:
+            print(f"  ❌ index.html 检查失败: {e}")
+            ok = False
+
+        try:
+            c2 = get_ssh_client()
+            out, _ = run(c2, f"ls -l {REMOTE_DIR}/{BRIDGE_NAME} {REMOTE_DIR}/{APK_NAME} "
+                             f"{REMOTE_DIR}/vip-proofs 2>&1 | head -5")
+            print(f"  沙箱专属文件仍在:\n    " + "\n    ".join(out.splitlines()))
+            c2.close()
+        except Exception as e:
+            print(f"  ⚠️ 沙箱专属文件检查失败: {e}")
+
+        if ok:
+            print(f"\n✅ 沙箱部署完成: {vn} (code={vc})")
+            print(f"   访问: {BASE_URL}/?sb={SANDBOX_TOKEN}")
+        else:
+            print(f"\n⚠️ 沙箱包已上传，但部分健康检查未通过，请手动核实")
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="把当前前端热更到沙箱 dev.breezeradio.com.cn")
+    ap.add_argument("--dry-run", action="store_true", help="只构建并打印计划，不写服务器")
+    ap.add_argument("--skip-health", action="store_true", help="跳过部署后健康检查")
+    args = ap.parse_args()
+    main(dry_run=args.dry_run, skip_health=args.skip_health)

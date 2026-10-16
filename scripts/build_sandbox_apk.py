@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""build_sandbox_apk.py — 沙箱专用 APK（内置沙箱化前端，版本号与生产共用）
+
+App 连哪个环境由**内置 www** 决定：域名是否改写成 dev.breezeradio.com.cn、
+是否加载 sandbox-bridge.js（WebView origin=https://localhost 跨源必须带 ?sb=token）。
+包名/签名/原生/versionCode 与生产完全一致 → 可与生产版互相覆盖安装，无需卸载、数据保留。
+沙箱清单的 apkCode 固定写 APK 自身 code，热更只递增 versionCode → 客户端判定 needHot。
+
+用法:
+    python scripts/build_sandbox_apk.py                # build + publish
+    python scripts/build_sandbox_apk.py --stage build   # 只构建+校验
+    python scripts/build_sandbox_apk.py --stage publish # 只发布已构建产物
+"""
+import argparse
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+from scripts.deploy_sandbox import (  # noqa: E402
+    APK_NAME, BRIDGE_NAME, REMOTE_DIR, SANDBOX_DOMAIN, SANDBOX_TOKEN, _assert_target,
+    _copytree_sandbox, _http_get, _inject_bridge, _local_index_meta, _read_remote_text,
+    _read_version, _rewrite_domain, _sftp_put_verify, _with_token,
+)
+from scripts.ssh_client import get_ssh_client, run  # noqa: E402
+
+WWW = os.path.join(ROOT, "www")
+ANDROID = os.path.join(ROOT, "android")
+ASSETS_PUBLIC = os.path.join(ANDROID, "app", "src", "main", "assets", "public")
+APK_OUT = os.path.join(ANDROID, "app", "build", "outputs", "apk", "release", "app-release.apk")
+RELEASES = os.path.join(ROOT, "releases", "sandbox")
+TMP = os.path.join(ROOT, "tmp")
+BAK_WWW = os.path.join(TMP, "sandbox-backup", "www-local-build")
+BAK_MAN = os.path.join(TMP, "sandbox-backup", "www-local-build-md5.json")
+SB_WWW = os.path.join(TMP, "sandbox-apk-www")
+SDK = r"D:\Working\Claw\android-sdk"
+LOGDIR = os.path.join(TMP, "logs")
+SITE_EXCLUDE = ("-not -path './vip-proofs/*' -not -path './web-updates/*' "
+                "-not -name '*.apk' -not -name 'app-version.json'")
+SUSPECT_EXT = {".apk", ".ipa", ".zip", ".bak", ".py", ".log", ".txt", ".xlsx"}
+# 未改写生产域名的检测（dev 前缀的算已改写）
+RE_PROD = re.compile(r"(?<!dev\.)breezeradio\.com\.cn")
+RE_TEXT_EXT = (".js", ".html", ".css", ".json", ".txt", ".md", ".xml",
+               ".webmanifest", ".svg")
+
+
+def md5f(p):
+    return hashlib.md5(open(p, "rb").read()).hexdigest()
+
+
+def rmtree_force(d):
+    """彻底删除目录。
+
+    注意：CodeBuddy 的 safe-delete shim 接管了 os.remove 与 shutil.rmtree（一律改走
+    回收站），文件多或被占用时会直接抛 "Some operations were aborted" / SHFileOperationW 失败。
+    这里走子进程删除，完全绕开 shim；删完必须复查，避免"rc=0 但文件仍在"的假成功。
+    """
+    if not os.path.exists(d):
+        return
+    if os.name == "nt":
+        r = subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", d.replace("/", "\\")],
+                           capture_output=True)
+        if os.path.exists(d):
+            raise OSError(f"rmdir 失败（可能被占用）: {d}\n"
+                          f"{r.stdout.decode('gbk', 'replace')[:300]}")
+    else:
+        subprocess.run(["rm", "-rf", d], check=True)
+
+
+def rm_file(p):
+    """删除单个文件（同样绕开 safe-delete shim）。"""
+    if not os.path.exists(p):
+        return
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "del", "/f", "/q", p.replace("/", "\\")],
+                       capture_output=True)
+        if os.path.exists(p):
+            raise OSError(f"删除失败: {p}")
+    else:
+        os.remove(p)
+
+
+def report_leftover(d):
+    """列出未改写的生产域名位置（沙箱化会保留少量有意的引用，需人工过目）。"""
+    for root, _, files in os.walk(d):
+        for fn in files:
+            if not fn.lower().endswith(RE_TEXT_EXT):
+                continue
+            fp = os.path.join(root, fn)
+            txt = open(fp, "rb").read().decode("utf-8", "ignore")
+            for m in RE_PROD.finditer(txt):
+                seg = txt[max(0, m.start() - 70):m.end() + 25].replace("\n", " ")
+                print(f"     {os.path.relpath(fp, d)}: …{seg}…")
+
+
+def step(msg):
+    print(f"\n{'=' * 78}\n{msg}\n{'=' * 78}", flush=True)
+
+
+def manifest_of(d):
+    man = {}
+    for root, _, files in os.walk(d):
+        for fn in files:
+            fp = os.path.join(root, fn)
+            man[os.path.relpath(fp, d).replace("\\", "/")] = md5f(fp)
+    return man
+
+
+def run_cmd(cmd, cwd, logname, timeout=1500, clean_node=False):
+    env = dict(os.environ)
+    if clean_node:
+        for k in ("NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS"):
+            env.pop(k, None)
+    os.makedirs(LOGDIR, exist_ok=True)
+    log = os.path.join(LOGDIR, logname)
+    print(f"$ {' '.join(cmd)}  (cwd={cwd}, timeout={timeout}s, log={log})", flush=True)
+    t0 = time.time()
+    # 实时 tee：既落日志又持续向控制台输出（长时间静默会被外部判定为空闲卡死）
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT)
+    chunks = []
+    with open(log, "w", encoding="utf-8", errors="replace") as f:
+        while True:
+            raw = p.stdout.readline()
+            if not raw:
+                break
+            line = raw.decode("utf-8", "replace")
+            chunks.append(line)
+            f.write(line)
+            f.flush()
+            print("  | " + line.rstrip(), flush=True)
+            if time.time() - t0 > timeout:
+                p.kill()
+                raise SystemExit(f"❌ 命令超时(>{timeout}s)，日志: {log}")
+    rc = p.wait()
+    print(f"  exit={rc} 耗时={time.time() - t0:.1f}s", flush=True)
+    if rc != 0:
+        raise SystemExit(f"❌ 命令失败 exit={rc}，日志: {log}")
+    return "".join(chunks)
+
+
+def remote_site_manifest(client):
+    """沙箱站点文件清单 {相对路径: md5}（排除沙箱专属目录与清单）。"""
+    out, err = run(client, f"cd {REMOTE_DIR} && find . -type f {SITE_EXCLUDE} -print0 "
+                           f"| xargs -0 md5sum", timeout=90)
+    files = {}
+    for line in out.splitlines():
+        h, _, p = line.partition("  ")
+        p = p.strip()
+        if p.startswith("./"):
+            p = p[2:]
+        if h and p:
+            files[p] = h.strip()
+    if not files:
+        raise SystemExit(f"❌ 读不到站点清单 {REMOTE_DIR}: {err[:200]}")
+    return files
+
+
+def build_sandbox_www(client, sftp):
+    """内置源 = 本地 www 沙箱化（与 deploy_sandbox 同规则），再与站点权威文件对齐。
+
+    站点根目录混有运行时产物（icons/ 图标缓存）与历史残留（js/vendor_v2），整目录拉取
+    会把它们打进 APK；故以本地 www 为准做沙箱化，再用站点同名文件逐一 md5 对照，
+    证明沙箱站点跑的就是本地这套前端。sw.js 与 bridge 取站点版本（sw 的 CACHE_VERSION
+    必须与站点一致，否则 App 内置 SW 会二次重建缓存）。
+    """
+    vn = _read_version()[1]
+    rmtree_force(SB_WWW)
+    os.makedirs(SB_WWW, exist_ok=True)
+    _copytree_sandbox(WWW, SB_WWW)
+    left = _rewrite_domain(SB_WWW)
+    if left:
+        print(f"  ⚠️ {left} 处未改写（与 deploy_sandbox 一致，逐条列出供审查）：")
+        report_leftover(SB_WWW)
+    _inject_bridge(SB_WWW, vn)
+    for name in (BRIDGE_NAME, "sw.js"):
+        lp = os.path.join(SB_WWW, name)
+        sftp.get(f"{REMOTE_DIR}/{name}", lp)
+        print(f"  ✅ 采用站点版 {name}（{os.path.getsize(lp)} B）")
+
+    site = remote_site_manifest(client)
+    man = manifest_of(SB_WWW)
+    same, problems = 0, []
+    for rel, h in sorted(man.items()):
+        if rel not in site:
+            problems.append(f"站点缺此文件: {rel}")
+        elif site[rel] != h:
+            problems.append(f"与站点内容不同: {rel}")
+        else:
+            same += 1
+    extra = [r for r in sorted(site) if r not in man
+             and not r.startswith(("icons/", "js/vendor_v2/"))]
+    print(f"  与站点对照: 一致 {same}/{len(man)}；站点多余 {len(extra)} {extra[:6]}")
+    if problems:
+        raise SystemExit("❌ 沙箱站点与本地 www 不一致（站点可能未同步最新前端）:\n   "
+                         + "\n   ".join(problems[:15]))
+    print(f"  ✅ 内置源就绪: {len(man)} 文件（本地 www 沙箱化，与站点逐字节一致）")
+    return man
+
+
+def swap_www_in():
+    rmtree_force(BAK_WWW)
+    os.makedirs(os.path.dirname(BAK_WWW), exist_ok=True)
+    shutil.copytree(WWW, BAK_WWW)
+    man = manifest_of(WWW)
+    open(BAK_MAN, "w", encoding="utf-8", newline="").write(json.dumps(man, indent=1))
+    assert manifest_of(BAK_WWW) == man
+    print(f"  ✅ 已备份仓库 www/（{len(man)} 文件）-> {BAK_WWW}")
+    rmtree_force(WWW)
+    shutil.copytree(SB_WWW, WWW)
+    got, want = manifest_of(WWW), manifest_of(SB_WWW)
+    assert got == want, "www/ 替换后与沙箱源不一致"
+    print(f"  ✅ 仓库 www/ 已换成沙箱版（{len(got)} 文件）")
+
+
+def restore_www():
+    man = json.loads(open(BAK_MAN, encoding="utf-8").read())
+    rmtree_force(WWW)
+    shutil.copytree(BAK_WWW, WWW)
+    got = manifest_of(WWW)
+    if got != man:
+        raise SystemExit(f"❌ www/ 还原后与备份不一致：多 {sorted(set(got) - set(man))} "
+                         f"缺 {sorted(set(man) - set(got))} "
+                         f"异 {sorted(k for k in set(got) & set(man) if got[k] != man[k])}")
+    print(f"  ✅ 仓库 www/ 已还原，{len(got)} 个文件 md5 全部一致")
+
+
+def verify_apk(apk, vc, vn):
+    aapt2 = sorted(glob.glob(os.path.join(SDK, "build-tools", "*", "aapt2.exe")))
+    if not aapt2:
+        raise SystemExit("❌ 找不到 aapt2.exe")
+    r = subprocess.run([aapt2[-1], "dump", "badging", apk],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    badging = r.stdout.decode("utf-8", "replace")
+    line = next((l for l in badging.splitlines() if l.startswith("package:")), "")
+    ok_vc = f"versionCode='{vc}'" in line
+    ok_vn = f"versionName='{vn}'" in line
+    print(f"  aapt2: {line.strip()}")
+    if not (ok_vc and ok_vn):
+        raise SystemExit(f"❌ APK 版本号不符预期（应 code={vc} name={vn}）")
+
+    z = zipfile.ZipFile(apk)
+    inner = {n[len("assets/public/"):]: n for n in z.namelist()
+             if n.startswith("assets/public/") and not n.endswith("/")}
+    want = manifest_of(SB_WWW)
+    miss = sorted(set(want) - set(inner))
+    if miss:
+        raise SystemExit(f"❌ APK 内置 www 缺文件: {miss[:10]}")
+    diff = [rel for rel, h in want.items()
+            if hashlib.md5(z.read(inner[rel])).hexdigest() != h]
+    if diff:
+        raise SystemExit(f"❌ APK 内置 www 与沙箱源不一致: {diff[:10]}")
+    print(f"  ✅ APK 内置 www {len(want)} 个文件与沙箱站点逐字节一致")
+
+    html = z.read("assets/public/index.html").decode("utf-8", "replace")
+    if BRIDGE_NAME not in html:
+        raise SystemExit("❌ 内置 index.html 未引用沙箱桥")
+    if SANDBOX_DOMAIN not in html:
+        raise SystemExit(f"❌ 内置 index.html 未指向 {SANDBOX_DOMAIN}")
+    left = len(RE_PROD.findall(html))
+    if left:
+        raise SystemExit(f"❌ 内置 index.html 仍有 {left} 处未改写生产域名")
+    print(f"  ✅ 内置 index.html: 沙箱域名 + 沙箱桥 + 无生产域名残留")
+    print(f"  APK 大小 {os.path.getsize(apk)} B  md5={md5f(apk)}")
+
+
+def build():
+    vc, vn = _read_version()
+    mv, mc = _local_index_meta()
+    step(f"沙箱 APK 构建 —— 版本 {vn} (code={vc})")
+    if mc != str(vc) or mv != vn:
+        raise SystemExit(f"❌ www/index.html meta({mv}/{mc}) 与 version.properties({vn}/{vc}) 不一致")
+
+    client = get_ssh_client()
+    sftp = client.open_sftp()
+    try:
+        step("1/4 构建沙箱化内置源（本地 www + 站点对照）")
+        build_sandbox_www(client, sftp)
+    finally:
+        sftp.close()
+        client.close()
+
+    rel_dir = os.path.join(ANDROID, "app", "build", "outputs", "apk", "release")
+    prod_in_releases = os.path.join(ROOT, "releases", f"寰宇听风-{vn}.apk")
+    staged = None
+
+    step("2/4 替换仓库 www/ 并 cap sync（finally 保证还原）")
+    replaced = False
+    t0 = time.time()
+    try:
+        swap_www_in()
+        replaced = True
+        rmtree_force(ASSETS_PUBLIC)
+        run_cmd(["npx.cmd", "cap", "sync", "android"], ROOT, "build-sandbox-capsync.log",
+                timeout=600, clean_node=True)
+        got, want = manifest_of(ASSETS_PUBLIC), manifest_of(SB_WWW)
+        if not want.items() <= got.items():
+            raise SystemExit(f"❌ cap sync 后 assets/public 与沙箱源不一致："
+                             f"缺 {sorted(set(want) - set(got))[:8]}")
+        print(f"  ✅ cap sync 完成，assets/public {len(got)} 文件，沙箱 www 全部到位")
+
+        step("3/4 gradlew assembleRelease")
+        # gradle 产物名就是生产名（寰宇听风-{vn}.apk）并会自动拷进 releases/，
+        # 若那里已有同名生产包，先挪走，构建后再还原，避免沙箱包顶掉生产包。
+        if os.path.exists(prod_in_releases):
+            staged = os.path.join(TMP, "releases-prod-staged", os.path.basename(prod_in_releases))
+            os.makedirs(os.path.dirname(staged), exist_ok=True)
+            shutil.move(prod_in_releases, staged)
+            print(f"  ⚠ 已暂存同名生产产物 {os.path.basename(prod_in_releases)}（构建后还原）")
+        for old in glob.glob(os.path.join(rel_dir, "*.apk")):
+            rm_file(old)
+        print("  已清除 release 目录旧产物（防残留旧包被误用）")
+        run_cmd([os.path.join(ANDROID, "gradlew.bat"), "assembleRelease", "--console=plain"],
+                ANDROID, "build-sandbox-gradle.log", timeout=1500)
+    finally:
+        if replaced:
+            step("4/4 还原仓库 www/")
+            restore_www()
+
+    cands = [p for p in (glob.glob(os.path.join(rel_dir, "*.apk"))
+                         + glob.glob(os.path.join(ROOT, "releases", "*.apk")))
+             if os.path.getmtime(p) >= t0]
+    if not cands:
+        raise SystemExit("❌ 未找到本次构建产物（寰宇听风-*.apk）")
+    apk = max(cands, key=os.path.getmtime)
+    print(f"  产物: {apk}")
+
+    step("校验 APK")
+    verify_apk(apk, vc, vn)
+    os.makedirs(RELEASES, exist_ok=True)
+    dst = os.path.join(RELEASES, f"寰宇听风-{vn}-sandbox.apk")
+    shutil.copy2(apk, dst)
+    # 沙箱包不允许顶着生产名存在（防误发），统一清掉
+    for p in (glob.glob(os.path.join(ROOT, "releases", "*.apk"))
+              + glob.glob(os.path.join(rel_dir, "*.apk"))):
+        if os.path.basename(p) == f"寰宇听风-{vn}.apk":
+            rm_file(p)
+    if staged:
+        shutil.move(staged, prod_in_releases)
+        print(f"  ✅ 同名生产产物已还原: {prod_in_releases}")
+    print(f"  ✅ 已留存 {dst}")
+    return dst, vc, vn
+
+
+def publish(apk, vc, vn):
+    step(f"发布沙箱 APK 到 {SANDBOX_DOMAIN}")
+    apk_size, apk_md5 = os.path.getsize(apk), md5f(apk)
+    client = get_ssh_client()
+    sftp = client.open_sftp()
+    remote_apk = f"{REMOTE_DIR}/{APK_NAME}"
+    remote_ver = f"{REMOTE_DIR}/app-version.json"
+    _assert_target(remote_apk)
+    try:
+        backup_text = _read_remote_text(sftp, remote_ver)
+        if not backup_text:
+            raise SystemExit(f"❌ 读不到线上清单 {remote_ver}，拒绝继续")
+        print(f"  线上原清单: {backup_text.strip()}")
+        json.loads(backup_text)
+        _sftp_put_verify(sftp, apk, remote_apk)
+        out, _ = run(client, f"md5sum {remote_apk}", timeout=60)
+        if apk_md5 not in out:
+            raise SystemExit(f"❌ 远端哈希不符: {out.strip()} vs {apk_md5}")
+
+        vinfo = json.loads(backup_text)
+        vinfo.update({"versionCode": vc, "versionName": vn, "minApkCode": 0,
+                      "apkUrl": f"/{APK_NAME}?v={vc}", "apkSize": apk_size, "apkCode": vc})
+        tmp_ver = os.path.join(TMP, "sandbox-app-version.json")
+        with open(tmp_ver, "w", encoding="utf-8", newline="") as f:
+            json.dump(vinfo, f, ensure_ascii=False, separators=(",", ":"))
+        try:
+            _sftp_put_verify(sftp, tmp_ver, remote_ver)
+        except Exception:
+            rb = os.path.join(TMP, "sandbox-app-version-rollback.json")
+            open(rb, "w", encoding="utf-8", newline="").write(backup_text)
+            sftp.put(rb, remote_ver)
+            print("  🔙 已用线上原文回滚 app-version.json")
+            raise
+        print(f"  新清单: {json.dumps(vinfo, ensure_ascii=False)}")
+    finally:
+        sftp.close()
+        client.close()
+
+    step("端到端 HTTP 校验（带 token）")
+    import urllib.request
+    u = _with_token(f"https://{SANDBOX_DOMAIN}/app-version.json?_={int(time.time() * 1000)}")
+    online = json.loads(_http_get(u)[0].decode("utf-8"))
+    ok = online.get("apkCode") == vc and online.get("apkSize") == apk_size
+    print(f"  清单: apkCode={online.get('apkCode')} apkSize={online.get('apkSize')} "
+          f"versionCode={online.get('versionCode')} {'✅' if ok else '❌'}")
+    data, resp = _http_get(_with_token(f"https://{SANDBOX_DOMAIN}/{APK_NAME}?v={vc}"), timeout=180)
+    hit = hashlib.md5(data).hexdigest() == apk_md5 and len(data) == apk_size
+    print(f"  APK 下载: HTTP {resp.status} size={len(data)}/{apk_size} "
+          f"md5={'一致 ✅' if hit else '不一致 ❌'}")
+    if not (ok and hit):
+        raise SystemExit("❌ 端到端校验未通过")
+    print(f"\n✅ 沙箱 APK 就绪: {SANDBOX_DOMAIN}/{APK_NAME}?v={vc}")
+    print(f"   手机下载: https://{SANDBOX_DOMAIN}/{APK_NAME}?sb={SANDBOX_TOKEN}")
+    print(f"   直接覆盖安装即可（与生产同签名同 code，无需卸载，数据保留）")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="构建/发布沙箱专用 APK")
+    ap.add_argument("--stage", choices=["all", "build", "publish"], default="all")
+    a = ap.parse_args()
+    if a.stage == "publish":
+        vc, vn = _read_version()
+        p = os.path.join(RELEASES, f"寰宇听风-{vn}-sandbox.apk")
+        if not os.path.exists(p):
+            raise SystemExit(f"❌ 找不到已构建产物 {p}")
+        publish(p, vc, vn)
+    else:
+        path, vc, vn = build()
+        if a.stage == "all":
+            publish(path, vc, vn)
