@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 259;
+const CACHE_VERSION = 260;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -22,6 +22,7 @@ const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
 const PRECACHE_URLS = [
     '/',
     '/index.html',
+    '/sandbox-media-fix.js',
     '/manifest.json',
     '/styles.css',
     '/stations_data.js',

@@ -116,6 +116,8 @@
             }
         })();
     </script>
+    <!-- 沙箱专用：规避 sandbox-bridge.js 给 blob:/data: URL 误加 ?sb= 导致媒体播放失败（生产环境自动 no-op） -->
+    <script src="sandbox-media-fix.js?v=6.3.3"></script>
     <script defer src="stations_data.js?v=6.3.3"></script>
     <script defer src="proxy-config.js?v=6.3.3"></script>
     <script defer src="stream-router.js?v=6.3.3"></script>

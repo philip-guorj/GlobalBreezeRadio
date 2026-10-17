@@ -486,6 +486,13 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             _recommendCheckInterval = null;
         }
     }
+    // 对外暴露（供 player-core.js 的 startListenSession / 停止播放调用）
+    // 注意：这三行原先被误放进已删除的 _resetRecommendTimer() 函数体内（该函数无任何调用点），
+    //   导致 window._startRecommendTimer/_stopRecommendTimer 始终 undefined，
+    //   player-core.js 调用时抛 TypeError 并中断后续 startMarquee / trackPlay / NowPlaying.start。
+    window._startRecommendTimer = _startRecommendTimer;
+    window._stopRecommendTimer = _stopRecommendTimer;
+    window._tryLocalRecommend = _tryLocalRecommend;
 
     /** 尝试刷新推荐（定时器调用） */
     function _tryLocalRecommend() {
