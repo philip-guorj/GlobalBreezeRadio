@@ -83,10 +83,12 @@
         /* 排版基础（apple-design 原则15 / Dynamic Type）：rem 基准 + 大标题负字距 */
         /* 横向兜底：任何元素（含弹层）意外超宽时也不产生横向滚动/橡皮筋拖动 */
         html { font-size: 100%; overflow-x: clip; }
-        /* 浮动播放页台名：响应式字号 + 收紧字距 + 舒适行高 */
+        /* 浮动播放页台名：19px/w700（与 .spp-name 一致）。
+           原 clamp(1.05rem, 4.5vw, 1.35rem) 在 375px 小屏只取到 16.9px，
+           全站最该突出的台名反而和栏目标题(16px)同号，故固定为 --font-lg */
         #sppName {
-            font-size: clamp(1.05rem, 4.5vw, 1.35rem);
-            font-weight: 600;
+            font-size: var(--font-lg);
+            font-weight: 700;
             letter-spacing: -0.01em;
             line-height: 1.2;
         }
@@ -2837,7 +2839,7 @@
             margin-bottom: 16px;
         }
         .recording-page-header h2 {
-            font-size: var(--font-20);
+            font-size: var(--font-24);
             font-weight: 700;
             color: var(--gray-600);
         }
@@ -3452,7 +3454,7 @@
         }
         .playlist-hero-title {
             margin: 0;
-            font-size: var(--font-base);
+            font-size: var(--font-20);
             font-weight: 600;
         }
         .playlist-hero-desc {
@@ -3811,7 +3813,7 @@
             padding: 12px 14px 8px;
         }
         .fav-groups-title {
-            font-size: var(--font-base);
+            font-size: var(--font-15);
             font-weight: 700;
             color: var(--gray-700);
         }
@@ -4616,7 +4618,7 @@
         .category-all-header h3 {
             flex: 1;
             margin: 0;
-            font-size: var(--font-18);
+            font-size: var(--font-20);
             font-weight: 600;
         }
         .category-all-count {
