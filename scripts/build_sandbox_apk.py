@@ -7,6 +7,12 @@ App 连哪个环境由**内置 www** 决定：域名是否改写成 dev.breezera
 包名/签名/原生/versionCode 与生产完全一致 → 可与生产版互相覆盖安装，无需卸载、数据保留。
 沙箱清单的 apkCode 固定写 APK 自身 code，热更只递增 versionCode → 客户端判定 needHot。
 
+环境要求（macOS / Linux / Windows 均可）：
+  · Node + npx（跑 cap sync）、JDK、Android SDK（build-tools 里有 aapt2）。
+  · SDK 探测顺序：环境变量 ANDROID_HOME / ANDROID_SDK_ROOT → android/local.properties 的 sdk.dir
+    → 各平台默认路径（macOS ~/Library/Android/sdk；Linux ~/Android/Sdk；Windows %LOCALAPPDATA%\\Android\\Sdk）。
+  · 远程发布走 .env 里的 BR_SSH_* 配置（见 scripts/ssh_client.py）。
+
 用法:
     python scripts/build_sandbox_apk.py                # build + publish
     python scripts/build_sandbox_apk.py --stage build   # 只构建+校验
@@ -31,8 +37,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from scripts.deploy_sandbox import (  # noqa: E402
     APK_NAME, BRIDGE_NAME, REMOTE_DIR, SANDBOX_DOMAIN, SANDBOX_TOKEN, _assert_target,
-    _copytree_sandbox, _http_get, _inject_bridge, _local_index_meta, _read_remote_text,
-    _read_version, _rewrite_domain, _sftp_put_verify, _with_token,
+    _copytree_sandbox, _http_get, _inject_bridge, _inject_sb_token, _local_index_meta,
+    _read_remote_text, _read_version, _rewrite_domain, _sftp_put_verify, _with_token,
 )
 from scripts.ssh_client import get_ssh_client, run  # noqa: E402
 
@@ -45,8 +51,33 @@ TMP = os.path.join(ROOT, "tmp")
 BAK_WWW = os.path.join(TMP, "sandbox-backup", "www-local-build")
 BAK_MAN = os.path.join(TMP, "sandbox-backup", "www-local-build-md5.json")
 SB_WWW = os.path.join(TMP, "sandbox-apk-www")
-SDK = r"D:\Working\Claw\android-sdk"
 LOGDIR = os.path.join(TMP, "logs")
+
+# ── 平台适配 ──────────────────────────────────────────────────────────────
+# 原先写死 Windows（D:\Working\Claw\android-sdk / npx.cmd / gradlew.bat），
+# 只能在某台 Windows 上跑；现按平台自动选择，macOS / Linux 同样可构建沙箱包。
+IS_WINDOWS = os.name == "nt"
+NPX = "npx.cmd" if IS_WINDOWS else "npx"
+GRADLEW = os.path.join(ANDROID, "gradlew.bat" if IS_WINDOWS else "gradlew")
+
+# Android SDK 探测顺序：环境变量 -> android/local.properties 的 sdk.dir -> 各平台默认路径
+_SDK_ENVS = ("ANDROID_HOME", "ANDROID_SDK_ROOT")
+_SDK_DEFAULTS = {
+    "nt": [
+        os.path.expandvars(r"%LOCALAPPDATA%\Android\Sdk"),
+        os.path.expandvars(r"%USERPROFILE%\AppData\Local\Android\Sdk"),
+        r"C:\Android\Sdk",
+        r"D:\Working\Claw\android-sdk",
+    ],
+    "posix": [
+        os.path.expanduser("~/Library/Android/sdk"),  # macOS
+        os.path.expanduser("~/Android/Sdk"),          # Linux
+        os.path.expanduser("~/Android/sdk"),
+        "/usr/lib/android-sdk",
+        "/opt/android-sdk",
+    ],
+}["nt" if IS_WINDOWS else "posix"]
+
 SITE_EXCLUDE = ("-not -path './vip-proofs/*' -not -path './web-updates/*' "
                 "-not -name '*.apk' -not -name 'app-version.json'")
 SUSPECT_EXT = {".apk", ".ipa", ".zip", ".bak", ".py", ".log", ".txt", ".xlsx"}
@@ -54,6 +85,40 @@ SUSPECT_EXT = {".apk", ".ipa", ".zip", ".bak", ".py", ".log", ".txt", ".xlsx"}
 RE_PROD = re.compile(r"(?<!dev\.)breezeradio\.com\.cn")
 RE_TEXT_EXT = (".js", ".html", ".css", ".json", ".txt", ".md", ".xml",
                ".webmanifest", ".svg")
+
+
+def _read_local_properties_sdk():
+    """读取 android/local.properties 里的 sdk.dir（Android Studio 的写法）。"""
+    lp = os.path.join(ANDROID, "local.properties")
+    if not os.path.exists(lp):
+        return None
+    try:
+        with open(lp, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("sdk.dir") and "=" in line:
+                    val = line.split("=", 1)[1].strip()
+                    if IS_WINDOWS:  # properties 文件里 \ 与 : 是转义的
+                        val = val.replace("\\\\", "\\").replace("\\:", ":")
+                    return val
+    except OSError:
+        pass
+    return None
+
+
+def find_android_sdk():
+    """探测 Android SDK 根目录；找不到返回 None。"""
+    for key in _SDK_ENVS:
+        p = os.environ.get(key)
+        if p and os.path.isdir(p):
+            return p
+    p = _read_local_properties_sdk()
+    if p and os.path.isdir(p):
+        return p
+    for p in _SDK_DEFAULTS:
+        if p and os.path.isdir(p):
+            return p
+    return None
 
 
 def md5f(p):
@@ -69,27 +134,45 @@ def rmtree_force(d):
     """
     if not os.path.exists(d):
         return
-    if os.name == "nt":
+    if IS_WINDOWS:
         r = subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", d.replace("/", "\\")],
                            capture_output=True)
         if os.path.exists(d):
             raise OSError(f"rmdir 失败（可能被占用）: {d}\n"
                           f"{r.stdout.decode('gbk', 'replace')[:300]}")
     else:
-        subprocess.run(["rm", "-rf", d], check=True)
+        # gradle 构建产物常带只读位：删文件失败时给文件与父目录都补权限再重试
+        def _force(func, path, _exc):
+            for target in (path, os.path.dirname(path)):
+                try:
+                    os.chmod(target, 0o777)
+                except OSError:
+                    pass
+            try:
+                func(path)
+            except OSError:
+                pass
+
+        shutil.rmtree(d, onerror=_force)
+        if os.path.exists(d):
+            raise OSError(f"删除失败（可能被占用）: {d}")
 
 
 def rm_file(p):
     """删除单个文件（同样绕开 safe-delete shim）。"""
     if not os.path.exists(p):
         return
-    if os.name == "nt":
+    if IS_WINDOWS:
         subprocess.run(["cmd", "/c", "del", "/f", "/q", p.replace("/", "\\")],
                        capture_output=True)
         if os.path.exists(p):
             raise OSError(f"删除失败: {p}")
     else:
-        os.remove(p)
+        try:
+            os.remove(p)
+        except PermissionError:
+            os.chmod(p, 0o666)
+            os.remove(p)
 
 
 def report_leftover(d):
@@ -185,6 +268,7 @@ def build_sandbox_www(client, sftp):
         print(f"  ⚠️ {left} 处未改写（与 deploy_sandbox 一致，逐条列出供审查）：")
         report_leftover(SB_WWW)
     _inject_bridge(SB_WWW, vn)
+    _inject_sb_token(SB_WWW)   # 与 deploy_sandbox 一致：子资源追加 &sb=<token>，否则与站点 index.html 不同
     for name in (BRIDGE_NAME, "sw.js"):
         lp = os.path.join(SB_WWW, name)
         sftp.get(f"{REMOTE_DIR}/{name}", lp)
@@ -192,6 +276,10 @@ def build_sandbox_www(client, sftp):
 
     site = remote_site_manifest(client)
     man = manifest_of(SB_WWW)
+    # 站点独有的运行时/历史文件不算差异（deploy_sandbox 会增量同步站点根目录，
+    # 但本地 www 没有它们；APK 内置源以本地为准，不应把站点专有产物打进包里）
+    EXTRA_IGNORE_PREFIX = ("icons/", "js/vendor_v2/")
+    EXTRA_IGNORE_EXACT = {".Rhistory", "app-version.json.bak_icon"}
     same, problems = 0, []
     for rel, h in sorted(man.items()):
         if rel not in site:
@@ -201,7 +289,8 @@ def build_sandbox_www(client, sftp):
         else:
             same += 1
     extra = [r for r in sorted(site) if r not in man
-             and not r.startswith(("icons/", "js/vendor_v2/"))]
+             and not r.startswith(EXTRA_IGNORE_PREFIX)
+             and r not in EXTRA_IGNORE_EXACT]
     print(f"  与站点对照: 一致 {same}/{len(man)}；站点多余 {len(extra)} {extra[:6]}")
     if problems:
         raise SystemExit("❌ 沙箱站点与本地 www 不一致（站点可能未同步最新前端）:\n   "
@@ -238,9 +327,15 @@ def restore_www():
 
 
 def verify_apk(apk, vc, vn):
-    aapt2 = sorted(glob.glob(os.path.join(SDK, "build-tools", "*", "aapt2.exe")))
+    sdk = find_android_sdk()
+    if not sdk:
+        raise SystemExit(
+            "❌ 找不到 Android SDK。请设置环境变量 ANDROID_HOME（或 ANDROID_SDK_ROOT），"
+            "或在 android/local.properties 写入 sdk.dir=<SDK路径>。")
+    aapt2_name = "aapt2.exe" if IS_WINDOWS else "aapt2"
+    aapt2 = sorted(glob.glob(os.path.join(sdk, "build-tools", "*", aapt2_name)))
     if not aapt2:
-        raise SystemExit("❌ 找不到 aapt2.exe")
+        raise SystemExit(f"❌ {sdk}/build-tools 下找不到 {aapt2_name}")
     r = subprocess.run([aapt2[-1], "dump", "badging", apk],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     badging = r.stdout.decode("utf-8", "replace")
@@ -303,7 +398,7 @@ def build():
         swap_www_in()
         replaced = True
         rmtree_force(ASSETS_PUBLIC)
-        run_cmd(["npx.cmd", "cap", "sync", "android"], ROOT, "build-sandbox-capsync.log",
+        run_cmd([NPX, "cap", "sync", "android"], ROOT, "build-sandbox-capsync.log",
                 timeout=600, clean_node=True)
         got, want = manifest_of(ASSETS_PUBLIC), manifest_of(SB_WWW)
         if not want.items() <= got.items():
@@ -322,7 +417,9 @@ def build():
         for old in glob.glob(os.path.join(rel_dir, "*.apk")):
             rm_file(old)
         print("  已清除 release 目录旧产物（防残留旧包被误用）")
-        run_cmd([os.path.join(ANDROID, "gradlew.bat"), "assembleRelease", "--console=plain"],
+        if not IS_WINDOWS and os.path.exists(GRADLEW):
+            os.chmod(GRADLEW, 0o755)  # posix 下 gradlew 需可执行位
+        run_cmd([GRADLEW, "assembleRelease", "--console=plain"],
                 ANDROID, "build-sandbox-gradle.log", timeout=1500)
     finally:
         if replaced:
