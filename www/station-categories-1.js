@@ -117,7 +117,7 @@
                     section.classList.remove('collapsed');
                     // 展开某栏目(板块)时，把该栏目完整电台列表写入播放列表，供耳机/蓝牙 next/prev 换台遍历
                     var _sk = section.getAttribute('data-section-key') || '';
-                    var _sl = (_sectionStationsMap[_sk] || _peekStations[_sk] || null);
+                    var _sl = (_sectionStationsMap[_sk] || null);
                     if (_sl && _sl.length) {
                         BRState.setDisplayList(_sl);
                     }

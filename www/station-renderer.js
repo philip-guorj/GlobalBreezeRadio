@@ -434,7 +434,7 @@ function delayClass(ms) {
 }
 window.delayClass = delayClass;
 
-// 当前播放电台的权威引用（与推荐页走马灯 _peekIsPlaying 同源，避免两套判定不一致）
+// 当前播放电台的权威引用（与推荐页 _isStationPlaying 同源，避免两套判定不一致）
 function playingStationRef() {
     const br = window.__BR;
     if (br && br._currentPlayingStation) return br._currentPlayingStation;

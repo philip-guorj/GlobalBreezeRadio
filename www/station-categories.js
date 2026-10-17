@@ -1,7 +1,5 @@
 function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
-        // 重渲染前销毁旧跑马灯实例，避免 resize 监听与组件实例泄漏
-        _destroyAllPeeks();
         var html = '<div class="category-content">';
 
         // 地理位置 / 设备语言环境（本地热播、附近电台筛选共用）
@@ -249,10 +247,8 @@ function _renderRecommendPage(container) {
         _loadRecommendations();
     };
 
-    // ================= 推荐页跑马灯（PeekCarousel）通用管理 =================
+    // ================= 推荐页通用常量 =================
     var RECOMMEND_GRID_MAX = 12;  // 推荐页网格栏目（猜你喜欢/本地热播/全球热播）条数上限
-    var NEARBY_FIRST = 30;   // 附近电台首屏条数
-    var NEARBY_STEP = 30;    // 附近电台每次「更多」追加条数
     var NEARBY_MAX = 90;     // 附近电台加载上限
     var HOT_MAX = 30;        // 热播上限：本地热播/全球热播的栏目与"查看全部"列表均不超过 30 条
 
@@ -290,7 +286,7 @@ function _renderRecommendPage(container) {
         var delayCls = delayClass(delayMs);
         var url = resolveStreamUrl(station) || '';
         var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
-        var isPlaying = _peekIsPlaying(station);
+        var isPlaying = _isStationPlaying(station);
         var cls = 'recommend-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
@@ -317,7 +313,7 @@ function _renderRecommendPage(container) {
 
     /**
      * 生成「列表型」栏目骨架：header + 空卡片网格 + 隐藏的「显示更多」按钮
-     * opts 与 _buildPeekSectionHTML 同形：icon / title / sectionKey / desc / sectionId /
+     * opts: icon / title / sectionKey / desc / sectionId /
      * sectionStyle / sectionClass / sectionAttr / defaultExpand
      */
     function _buildListSectionHTML(opts) {
@@ -380,7 +376,7 @@ function _renderRecommendPage(container) {
     /** 按当前 shown 重绘栏目网格，并同步「显示更多」按钮与播放队列 */
     function _paintListSection(key) {
         var d = _listSections[key];
-        var sec = _peekSectionEl(key);
+        var sec = _recommendSectionEl(key);
         if (!d || !sec) return;
         var grid = sec.querySelector('[data-list-grid]');
         if (!grid) return;
@@ -414,24 +410,11 @@ function _renderRecommendPage(container) {
         _showMoreListSection(sec.getAttribute('data-section-key'));
     };
 
-    var _peekInstances = {};   // sectionKey -> 跑马灯实例
-    var _peekIdxMap = {};      // sectionKey -> 上次焦点位（重挂载后据此恢复视图位置）
-    var _peekMoreState = {};   // sectionKey -> { action: 「更多」按钮回调 }
-    var _peekStations = {};    // sectionKey -> 该跑马灯所属电台数组（peek 播放时写入 _currentDisplayList 供换台循环）
-
-    /** 热度简写：3206 → 3.2k */
-    function _peekHeat(v) {
-        var n = parseInt(v, 10) || 0;
-        if (n <= 0) return '';
-        if (n >= 10000) return (n / 10000).toFixed(1) + 'w';
-        if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
-        return String(n);
-    }
 
     /** 是否正在播放该电台
      *  判定源与 markStationConnected 同源：优先用播放核心记录的当前电台
      *  （推荐页电台多数不在 stations(240) 内，只比对 stations[currentStationIndex] 会永远判 false） */
-    function _peekIsPlaying(station) {
+    function _isStationPlaying(station) {
         var url = resolveStreamUrl(station) || '';
         if (!url) return false;
         var cur = _currentPlayingStation
@@ -441,214 +424,9 @@ function _renderRecommendPage(container) {
         return cur.url_resolved === url || cur.url === url;
     }
 
-    /** 跑马灯卡片（视觉同 C2 原型；保留 .recommend-card 类以复用点击播放/长按收藏） */
-    function _buildRecommendPeekCard(station, idx) {
-        var name = _escapeHtml(station.name || station.station_name || '电台');
-        var flag = countryToFlag(station.countrycode || '');
-        var delayMs = station.delay_ms || 0;
-        var delayCls = delayClass(delayMs);
-        var lang = String(station.languagecodes || '').split(',')[0].trim().slice(0, 2).toUpperCase();
-        var url = resolveStreamUrl(station) || '';
-        var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
-        var isPlaying = _peekIsPlaying(station);
-        var heat = _peekHeat(station.clickcount);
-        var sid = station.id || station.station_uuid || station.station_id || '';
-        var cls = 'recommend-card peek-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
-        return '<div class="' + cls + '" data-peek-idx="' + idx + '" data-url="' + url + '" data-station-id="' + sid
-            + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + '<div class="peek-icon-wrap">' + window._faviconImgTag(station.favicon, 'recommend-card-icon', '') + '</div>'
-            + _buildTimeSegmentBar(station)
-            + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
-            + '<div class="recommend-card-meta">'
-            + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
-            + (lang ? '<span class="peek-lang">' + lang + '</span>' : '')
-            + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
-            + (delayMs > 0 ? '<span class="peek-delay">' + delayMs + 'ms</span>' : '')
-            + '</div>'
-            // 跳动条常驻 DOM，由 CSS 按 .playing 控制显隐（visibility 保留占位，避免起播瞬间卡片高度跳动；
-            // 也避免必须整栏重渲染才能出现跳动条）
-            + '<div class="play-indicator" aria-hidden="true"><span class="bar"></span><span class="bar"></span><span class="bar"></span></div>'
-            + '<div class="peek-bottom">'
-            + '<span class="peek-bottom-left">' + (heat ? '<span class="peek-heat">' + heat + '</span>' : '') + '</span>'
-            // 右下角：语速徽标（慢/中/快）；未测量语速的电台返回空串，此处留空不留占位
-            + _speechRateBadge(station)
-            + '</div>'
-            + '</div>';
-    }
-
     /** 取栏目容器 */
-    function _peekSectionEl(key) {
+    function _recommendSectionEl(key) {
         return document.querySelector('.recommend-section[data-section-key="' + key + '"]');
-    }
-
-    /**
-     * 生成栏目跑马灯骨架（header + peek-stage + peek-bar）
-     * opts: { icon, title, sectionKey, defaultExpand, desc, sectionId, sectionStyle, sectionClass, sectionAttr }
-     */
-    function _buildPeekSectionHTML(opts) {
-        var _t = window.t || function(k) { return k; };
-        var cls = 'recommend-section collapsible' + (opts.sectionClass ? ' ' + opts.sectionClass : '');
-        var html = '<div class="' + cls + '"'
-            + (opts.sectionId ? ' id="' + opts.sectionId + '"' : '')
-            + ' data-section-key="' + opts.sectionKey + '"'
-            + (opts.defaultExpand ? ' data-default-expand="1"' : '')
-            + (opts.sectionAttr || '')
-            + (opts.sectionStyle ? ' style="' + opts.sectionStyle + '"' : '')
-            + '>';
-        html += '<div class="recommend-header">';
-        html += '<span class="recommend-icon">' + opts.icon + '</span>';
-        if (opts.desc) {
-            html += '<div class="recommend-header-text">';
-            html += '<div class="recommend-title">' + opts.title + '</div>';
-            html += '<div class="playlist-hero-desc">' + opts.desc + '</div>';
-            html += '</div>';
-        } else {
-            html += '<span class="recommend-title">' + opts.title + '</span>';
-        }
-        html += '</div>';
-        html += '<div class="peek-stage">';
-        html += '<div class="peek-container" data-peek-view>';
-        html += '<div class="peek-track" data-peek-track>';
-        html += '<div class="recommend-loading">' + _t('loading') + '...</div>';
-        html += '</div></div>';
-        html += '<div class="peek-bar">';
-        html += '<div class="peek-nav" data-peek-nav style="display:none;">';
-        html += '<button type="button" data-peek-prev aria-label="' + (_t('prev') || '上一张') + '">‹</button>';
-        html += '<span class="peek-counter"><b class="peek-cur" data-peek-num>1</b>/<span class="peek-total" data-peek-total>0</span></span>';
-        html += '<button type="button" data-peek-next aria-label="' + (_t('next') || '下一张') + '">›</button>';
-        html += '</div>';
-        html += '<button type="button" class="peek-more" data-peek-more style="display:none;" onclick="_peekMoreClick(this)">' + (_t('peekMore') || '更多') + ' ▸</button>';
-        html += '</div>';
-        html += '</div>';
-        html += '</div>';
-        return html;
-    }
-
-    /** 「更多」按钮点击入口（全局，供骨架内联 onclick 调用） */
-    window._peekMoreClick = function(btn) {
-        if (!btn) return;
-        var sec = btn.closest ? btn.closest('.recommend-section') : null;
-        if (!sec) return;
-        var st = _peekMoreState[sec.getAttribute('data-section-key')];
-        if (st && typeof st.action === 'function') st.action();
-    };
-
-    /** 设置/隐藏栏目的「更多」按钮（走马灯下方最右端） */
-    function _setPeekMore(key, hasMore, action) {
-        _peekMoreState[key] = { action: action };
-        var sec = _peekSectionEl(key);
-        if (!sec) return;
-        var btn = sec.querySelector('[data-peek-more]');
-        if (!btn) return;
-        if (hasMore && typeof action === 'function') {
-            btn.style.display = '';
-            btn.innerHTML = (window.t ? window.t('peekMore') : '更多') + ' ▸';
-        } else {
-            btn.style.display = 'none';
-        }
-    }
-
-    /** 销毁指定栏目跑马灯（记录焦点位，供重挂载后保持视图不跳回第一张） */
-    function _destroyPeek(key) {
-        var inst = _peekInstances[key];
-        if (!inst) return;
-        try { _peekIdxMap[key] = inst.index(); } catch (e) {}
-        try { inst.destroy(); } catch (e) {}
-        delete _peekInstances[key];
-        delete _peekStations[key];
-        delete _sectionStationsMap[key];
-    }
-
-    /** 销毁全部跑马灯实例（页面重渲染前调用；保留焦点位以便恢复视图） */
-    function _destroyAllPeeks() {
-        Object.keys(_peekInstances).forEach(function(k) { _destroyPeek(k); });
-        _peekInstances = {};
-    }
-
-    /** 栏目 loading / empty 占位（不挂载组件） */
-    function _setPeekNotice(key, state) {
-        _destroyPeek(key);
-        var sec = _peekSectionEl(key);
-        if (!sec) return;
-        var track = sec.querySelector('[data-peek-track]');
-        if (!track) return;
-        track.style.transition = 'none';
-        track.style.transform = 'none';
-        track.removeAttribute('data-v');
-        var nav = sec.querySelector('[data-peek-nav]');
-        if (nav) nav.style.display = 'none';
-        var _t = window.t || function(k) { return k; };
-        if (state === 'loading') {
-            track.innerHTML = '<div class="recommend-loading">' + _t('loading') + '...</div>';
-        } else {
-            track.innerHTML = '<div class="recommend-empty">' + (window.t ? window.t('noRecommendData') : '暂无推荐') + '</div>';
-        }
-    }
-
-    /** 挂载/更新指定栏目的跑马灯：渲染 3N 张卡 + 实例化组件 + 绑定卡片事件 */
-    function _mountPeek(key, stations) {
-        var sec = _peekSectionEl(key);
-        if (!sec || !window.PeekCarousel) return;
-        var track = sec.querySelector('[data-peek-track]');
-        var view = sec.querySelector('[data-peek-view]');
-        if (!track || !view) return;
-        if (!stations || !stations.length) { _setPeekNotice(key, 'empty'); return; }
-        _destroyPeek(key);
-        var totalEl = sec.querySelector('[data-peek-total]');
-        if (totalEl) totalEl.textContent = String(stations.length);
-        _peekInstances[key] = window.PeekCarousel.create({
-            container: view,
-            track: track,
-            cardWidth: 144,
-            gap: 8,
-            items: stations,
-            renderCard: function (item, idx) { return _buildRecommendPeekCard(item, idx); },
-            prevEl: sec.querySelector('[data-peek-prev]'),
-            nextEl: sec.querySelector('[data-peek-next]'),
-            numEl: sec.querySelector('[data-peek-num]'),
-            afterRender: function (el) {
-                // 复用点击播放绑定；收藏走全局长按逻辑（按卡片 data-url 命中，不依赖卡片上的星标按钮）
-                _bindCategoryItemEvents(el);
-            }
-        });
-        // 记下该跑马灯对应的电台数组，供卡片点击时写入 _currentDisplayList（播放列表）
-        _peekStations[key] = stations;
-        _sectionStationsMap[key] = stations; // 登记栏目完整数组，供播放时写入队列
-        var nav = sec.querySelector('[data-peek-nav]');
-        if (nav) nav.style.display = (stations.length > 1 ? 'flex' : 'none');
-        // 同一栏目重渲染（数据就绪/位置更新/点「更多」等路径都会重建）时保持焦点卡不跳回第一张
-        var keep = _peekIdxMap[key];
-        if (keep > 0 && keep < stations.length && _peekInstances[key]) {
-            try { _peekInstances[key].goTo(keep); } catch (e) {}
-        }
-    }
-
-    /** 栏目折叠/展开后重算居中位移（折叠时容器宽度为 0，无法计算位移） */
-    function _bindPeekReflow(container) {
-        container.querySelectorAll('.recommend-section[data-section-key] .recommend-header').forEach(function(hdr) {
-            if (hdr._peekReflowBound) return;
-            hdr._peekReflowBound = true;
-            hdr.addEventListener('click', function() {
-                setTimeout(function() {
-                    var sec = hdr.closest ? hdr.closest('.recommend-section') : null;
-                    if (!sec) return;
-                    var inst = _peekInstances[sec.getAttribute('data-section-key')];
-                    if (inst) { try { inst.reflow(); } catch (e) {} }
-                }, 30);
-            });
-        });
-    }
-
-    /** 附近电台「更多」：每次再进入 30 个，上限 90 个 */
-    function _loadMoreNearby() {
-        var list = window.NEARBY_STATIONS || [];
-        var cap = Math.min(list.length, NEARBY_MAX);
-        var inst = _peekInstances['recommend-nearby-station'];
-        var cur = inst ? inst.total() : 0;
-        var next = Math.min(cur + NEARBY_STEP, cap);
-        if (next <= cur) { _setPeekMore('recommend-nearby-station', false, null); return; }
-        _mountPeek('recommend-nearby-station', list.slice(0, next));
-        _setPeekMore('recommend-nearby-station', next < cap, _loadMoreNearby);
     }
 
     /**

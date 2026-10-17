@@ -1380,7 +1380,7 @@
     // 已逐行核对 AudioInterface.setPlaylist：它仅写 sPlaylist/sPlaylistIndex 两个元数据
     // 字段，既不放歌也不触碰播放器，原生侧也只在 attemptNativeSkip 里读取它 —— 不可能
     // 打断播放。故重新启用原生换台，使熄屏蓝牙 next/prev 即时生效，且播放列表恒为当前
-    // 栏目列表（window._currentDisplayList 已由 peek 点击 / displayStations 写入当前栏目）。
+    // 栏目列表（window._currentDisplayList 已由卡片点击 / displayStations 写入当前栏目）。
     // 起播宽限期：自动播放启动后 2.5s 内禁止推送，避免任何原生交互与起播争夺时机；
     // 宽限期后 sPlaylist 才写入，之后按键即走原生。
     var NATIVE_PLAYLIST_ENABLED = true;

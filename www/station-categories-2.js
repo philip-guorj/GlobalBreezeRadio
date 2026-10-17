@@ -333,29 +333,8 @@
                     }
                 }
                 // 播放列表按栏目(板块)替换的逻辑已下沉到 playStationByEl → _applyColumnFromEl（统一覆盖推荐/分类/发现等所有卡片）
-                // 跑马灯：点到非焦点卡起播后，立刻把这张卡转到焦点中心。
-                // 不等起播结果（乐观执行），否则要等起播确认才转动，谈不上「迅速」。
-                _focusPeekCard(btn);
             });
         });
-    }
-
-    /**
-     * 跑马灯卡片起播后把它转到焦点中心（仅推荐页 .peek-card 生效，其它卡片直接忽略）。
-     * 只负责视图转动，播放由调用方先行完成；卡上的 data-peek-idx 是逻辑索引（0 基，
-     * 3 份副本共用），与 PeekCarousel 的 index() 同源，可直接写进 _peekIdxMap 供重挂载恢复。
-     */
-    function _focusPeekCard(btn) {
-        if (!btn || !btn.classList || !btn.classList.contains('peek-card')) return;
-        var sec = btn.closest ? btn.closest('.recommend-section[data-section-key]') : null;
-        if (!sec) return;
-        var key = sec.getAttribute('data-section-key');
-        var inst = key ? _peekInstances[key] : null;
-        if (!inst || typeof inst.animateTo !== 'function') return;
-        var idx = parseInt(btn.getAttribute('data-peek-idx'), 10);
-        if (isNaN(idx)) return;
-        try { _peekIdxMap[key] = window.PeekCarousel.wrapIdx(idx, inst.total()); } catch (e) {}
-        try { inst.animateTo(idx); } catch (e) {}
     }
 
     // ============ 搜索页功能 ============

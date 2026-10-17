@@ -104,7 +104,6 @@ const translations = {
         mineHelpTitle: '📖 使用帮助',
 
         showMore: '显示更多',
-        peekMore: '更多',
         helpGuideTitle: '使用指南',
         helpGuideSubtitle: '全球电台聚合收听工具，完全免费无广告',
         helpSec1: '一、基础操作',
@@ -980,7 +979,6 @@ const translations = {
         mineHelpTitle: '📖 Help Guide',
 
         showMore: 'Show More',
-        peekMore: 'More',
         helpGuideTitle: 'Help Guide',
         helpGuideSubtitle: 'Global radio aggregation tool, completely free & ad-free',
         helpSec1: '1. Getting Started',

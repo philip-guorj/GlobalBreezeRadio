@@ -4071,7 +4071,6 @@
         .recommend-section.collapsible.collapsed > .category-grid,
         .recommend-section.collapsible.collapsed > .recommend-grid,
         .recommend-section.collapsible.collapsed > .playlist-hero-grid,
-        .recommend-section.collapsible.collapsed > .peek-stage,
         .recommend-section.collapsible.collapsed > .paged-load-more,
         .recommend-section.collapsible.collapsed > .recommend-loading {
             display: none;
@@ -4160,222 +4159,9 @@
         .recommend-card-dot.delay-bad { color: #ef4444; }
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
 
-        /* ======== 「猜你喜欢」居中聚焦跑马灯（PeekCarousel / C2） ======== */
-        .peek-stage {
-            --pk-bg: #ffffff;
-            --pk-border: #e6e8ee;
-            --pk-text: #1a1d26;
-            --pk-text2: #6b7280;
-            --pk-chip: #f3f4f6;
-            --pk-icon: linear-gradient(135deg, #eef0f4, #e2e5ea);
-            --pk-nav-bg: #ffffff;
-            --pk-nav-border: #e2e4e9;
-            --pk-nav-color: #374151;
-            --pk-shadow: 0 8px 20px rgba(16, 24, 40, .10);
-            position: relative;
-        }
-        @media (prefers-color-scheme: dark) {
-            .peek-stage {
-                --pk-bg: linear-gradient(160deg, #20223a, #1a1c2e);
-                --pk-border: rgba(255, 255, 255, .07);
-                --pk-text: #e8eaf0;
-                --pk-text2: #8b90a0;
-                --pk-chip: #1e2235;
-                --pk-icon: linear-gradient(135deg, #2a2d45, #1f2233);
-                --pk-nav-bg: #1c1f2e;
-                --pk-nav-border: #2a2d3d;
-                --pk-nav-color: #cbd2e0;
-                --pk-shadow: 0 8px 24px rgba(0, 0, 0, .45);
-            }
-        }
-        html.br-dark-mode .peek-stage {
-            --pk-bg: linear-gradient(160deg, #20223a, #1a1c2e);
-            --pk-border: rgba(255, 255, 255, .07);
-            --pk-text: #e8eaf0;
-            --pk-text2: #8b90a0;
-            --pk-chip: #1e2235;
-            --pk-icon: linear-gradient(135deg, #2a2d45, #1f2233);
-            --pk-nav-bg: #1c1f2e;
-            --pk-nav-border: #2a2d3d;
-            --pk-nav-color: #cbd2e0;
-            --pk-shadow: 0 8px 24px rgba(0, 0, 0, .45);
-        }
-        html.br-light-mode .peek-stage {
-            --pk-bg: #ffffff;
-            --pk-border: #e6e8ee;
-            --pk-text: #1a1d26;
-            --pk-text2: #6b7280;
-            --pk-chip: #f3f4f6;
-            --pk-icon: linear-gradient(135deg, #eef0f4, #e2e5ea);
-            --pk-nav-bg: #ffffff;
-            --pk-nav-border: #e2e4e9;
-            --pk-nav-color: #374151;
-            --pk-shadow: 0 8px 20px rgba(16, 24, 40, .10);
-        }
-        .peek-container {
-            position: relative;
-            width: 100%;
-            height: 200px;
-            overflow: hidden;
-            touch-action: pan-y;
-        }
-        .peek-track {
-            display: flex;
-            height: 100%;
-            align-items: center;
-            transition: transform .35s cubic-bezier(.4, 0, .2, 1);
-            will-change: transform;
-        }
-        .peek-track > .recommend-loading,
-        .peek-track > .recommend-empty {
-            flex: 1 0 100%;
-            width: 100%;
-            height: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: var(--font-12);
-            color: var(--pk-text2);
-        }
-        .peek-track .recommend-card.peek-card {
-            flex: 0 0 144px;
-            width: 144px;
-            margin: 0 8px 0 0;
-            padding: 12px 12px 10px;
-            box-sizing: border-box;
-            border-radius: 16px;
-            border: 1px solid var(--pk-border);
-            background: var(--pk-bg);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 7px;
-            text-align: center;
-            color: var(--pk-text);
-            opacity: .3;
-            transform: scale(.85);
-            overflow: hidden;
-            position: relative;
-            /* box-shadow 不参与过渡：30px 大模糊阴影逐帧重绘是滑动掉帧的主因，
-               改为切换瞬间一次性渲染（视觉上由 transform/opacity 过渡承担动感） */
-            transition: opacity .3s cubic-bezier(.4, 0, .2, 1), transform .3s cubic-bezier(.4, 0, .2, 1), border-color .3s;
-            /* 把每张卡的布局/绘制影响限制在自身，滑动时 3N 张卡不互相触发重算 */
-            contain: layout paint style;
-        }
-        .peek-track .recommend-card.peek-card::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: radial-gradient(120% 90% at 50% 0%, rgba(var(--primary-rgb), .16), transparent 62%);
-            opacity: 0;
-            transition: opacity .3s;
-            pointer-events: none;
-        }
-        .peek-track .recommend-card.peek-card > * {
-            position: relative;
-            z-index: 1;
-        }
-        .peek-track .recommend-card.peek-card.active {
-            opacity: 1;
-            transform: scale(1);
-            border-color: rgba(var(--primary-rgb), .45);
-            box-shadow: 0 0 30px rgba(var(--primary-rgb), .14), var(--pk-shadow);
-        }
-        .peek-track .recommend-card.peek-card.active::before { opacity: 1; }
-        .peek-track .recommend-card.peek-card:active { transform: scale(.97); }
-        .peek-track .recommend-card.peek-card.active:active { transform: scale(.99); }
-        .peek-card .peek-icon-wrap {
-            width: 52px;
-            height: 52px;
-            flex: 0 0 auto;
-            border-radius: 14px;
-            overflow: hidden;
-            background: var(--pk-icon);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-        }
-        .peek-card .peek-icon-wrap::after {
-            content: '';
-            position: absolute;
-            inset: 0;
-            border-radius: 14px;
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
-            pointer-events: none;
-        }
-        .peek-card .recommend-card-icon {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            border-radius: 14px;
-            background: transparent;
-            display: block;
-        }
-        .peek-card .tz-bar { max-width: 40px; margin: 0 auto; }
-        .peek-card .recommend-card-name { color: var(--pk-text); margin: 0; width: 100%; }
-        .peek-card .recommend-card-meta { gap: 4px; flex-wrap: wrap; color: var(--pk-text2); }
-        .peek-card .peek-lang {
-            font-size: var(--font-8);
-            letter-spacing: .3px;
-            background: var(--pk-chip);
-            color: var(--pk-text2);
-            padding: 1px 4px;
-            border-radius: 3px;
-        }
-        .peek-card .peek-delay { font-size: var(--font-8); color: var(--pk-text2); }
-        .peek-card .play-indicator {
-            display: flex;
-            align-items: flex-end;
-            justify-content: center;
-            gap: 2px;
-            height: 10px;
-            /* 常驻 DOM + visibility 控制：保留占位（起播瞬间卡片高度不跳动），
-               且起播后立即可见，无需等整栏重渲染 */
-            visibility: hidden;
-        }
-        .peek-card.playing .play-indicator { visibility: visible; }
-        .peek-card .play-indicator .bar {
-            width: 2px;
-            height: 10px;
-            border-radius: 1px;
-            background: var(--primary);
-            transform-origin: center bottom;
-            /* 用 transform: scaleY 替代 height 动画：height 每帧触发布局，scaleY 只走合成 */
-            animation: pk-bar .9s ease-in-out infinite;
-        }
-        .peek-card .play-indicator .bar:nth-child(2) { animation-delay: .15s; }
-        .peek-card .play-indicator .bar:nth-child(3) { animation-delay: .3s; }
-        @keyframes pk-bar {
-            0%, 100% { transform: scaleY(.4); }
-            50% { transform: scaleY(1); }
-        }
-        .peek-card .peek-bottom {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 100%;
-            margin-top: auto;
-            min-height: 16px;
-            font-size: var(--font-9);
-            color: var(--pk-text2);
-        }
-        .peek-card .peek-heat { font-size: var(--font-9); color: var(--pk-text2); }
-        /* 右下角语速徽标（替代原收藏星）：未测量语速的电台不输出该元素，此处留空 */
-        .peek-card .peek-bottom .speech-rate-badge {
-            margin-left: 0;
-            font-size: var(--font-8);
-            padding: 1px 4px;
-            border-radius: 4px;
-        }
-
         /* ===== 播放状态标识 =====
            依赖 markStationConnected / updateStationHighlight 维护的 .playing 类，纯 CSS 立即生效，
            不依赖重新渲染（推荐页电台多数不在 stations(240) 内，渲染期判定常拿不到真实播放态） */
-        /* 跑马灯卡(::after 已被播放角标占用)继续用 inset 阴影；其余卡片见下方 ::after 覆盖层 */
-        .peek-card.playing {
-            box-shadow: inset 0 0 0 2px var(--primary);
-        }
         /* 其它页面（分类/探索网格、搜索结果）的播放中卡片复用与推荐卡一致的主题色内环，
            让"正在播放"在所有页面都以主题色清晰标识（此前这些卡仅有圆点闪烁、无主题色环）。
            .playing 类由 setCardPlayState 统一维护，此处纯 CSS 即生效，无需改动 JS。 */
@@ -4452,47 +4238,8 @@
         .recommend-card.playing:not(.peek-card) .card-ring {
             display: block;
         }
-        .peek-card.playing .recommend-card-name {
-            color: var(--primary);
-            font-weight: 600;
-        }
-        .peek-card.playing::after {
-            content: '▶';
-            position: absolute;
-            top: 6px;
-            right: 6px;
-            z-index: 3;
-            width: 14px;
-            height: 14px;
-            border-radius: 50%;
-            background: var(--primary);
-            color: #fff;
-            font-size: var(--font-8);
-            line-height: 14px;
-            text-align: center;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
-            animation: pk-play-pulse 1.6s ease-in-out infinite;
-            pointer-events: none;
-        }
-        @keyframes pk-play-pulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: .72; transform: scale(.9); }
-        }
         /* ===== .connecting（点击后等待起播的乐观反馈）/ .paused（当前台已暂停）=====
            由 setCardPlayState 统一维护，播放/暂停/失败三条路径都走它 */
-        .peek-card.connecting {
-            opacity: 1;
-            transform: scale(1);
-            border-color: rgba(var(--primary-rgb), .38);
-        }
-        .peek-card.connecting::before {
-            opacity: 1;
-            animation: peek-breathe 1.1s ease-in-out infinite;
-        }
-        @keyframes peek-breathe {
-            0%, 100% { opacity: .3; }
-            50% { opacity: 1; }
-        }
         /* 非跑马灯卡片（网格/分类/搜索）的等待态：inset 小阴影呼吸，无模糊、代价极低 */
         .category-card.connecting:not(.playing),
         .recommend-card.connecting:not(.peek-card):not(.playing),
@@ -4505,66 +4252,12 @@
             0%, 100% { box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), .2); }
             50% { box-shadow: inset 0 0 0 2px rgba(var(--primary-rgb), .6); }
         }
-        .peek-card.paused { border-color: rgba(var(--primary-rgb), .3); }
-        .peek-card.paused .recommend-card-name { color: var(--pk-text2); }
         .category-card.paused:not(.playing),
         .recommend-card.paused:not(.peek-card):not(.playing),
         .station-card.paused:not(.playing),
         .search-result-item.paused:not(.playing) {
             box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), .38);
         }
-        .peek-bar {
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 34px;
-            margin-top: 10px;
-        }
-        .peek-nav {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 16px;
-        }
-        .peek-more {
-            position: absolute;
-            right: 0;
-            top: 50%;
-            transform: translateY(-50%);
-            padding: 7px 12px;
-            border: 1px solid var(--pk-nav-border);
-            border-radius: 999px;
-            background: var(--pk-nav-bg);
-            color: var(--primary);
-            font-size: var(--font-12);
-            font-weight: 600;
-            line-height: 1;
-            white-space: nowrap;
-            cursor: pointer;
-            transition: transform .15s, background .15s;
-        }
-        .peek-more:active { transform: translateY(-50%) scale(.95); }
-        .peek-nav button {
-            width: 34px;
-            height: 34px;
-            padding: 0;
-            border-radius: 50%;
-            border: 1px solid var(--pk-nav-border);
-            background: var(--pk-nav-bg);
-            color: var(--pk-nav-color);
-            font-size: var(--font-base);
-            line-height: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: transform .15s, background .15s;
-        }
-        .peek-nav button:active { transform: scale(.92); }
-        .peek-counter { font-size: var(--font-10); color: var(--pk-text2); font-variant-numeric: tabular-nums; }
-        .peek-counter .peek-cur { color: var(--primary); font-weight: 700; }
-
         .station-card-dot, .category-card-dot, .search-result-dot {
             font-size: var(--font-12);
             line-height: 1;

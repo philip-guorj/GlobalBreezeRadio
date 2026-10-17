@@ -1016,14 +1016,12 @@
         }
         if (!list || !list.length) {
             // 2) 推荐页：各板块(recommend-section) → 优先全量 _sectionStationsMap（渲染时登记的完整数组）；
-            //    其次 _peekStations（跑马灯板块）；最后回退取板块内卡片
+            //    没有登记时回退取板块内卡片
             var sec = el.closest('.recommend-section');
             if (sec) {
                 var skey = sec.getAttribute('data-section-key');
                 if (skey && _sectionStationsMap[skey] && _sectionStationsMap[skey].length) {
                     list = _sectionStationsMap[skey];
-                } else if (skey && _peekStations[skey] && _peekStations[skey].length) {
-                    list = _peekStations[skey];
                 } else {
                     list = _collectStationsFromContainer(sec);
                 }
