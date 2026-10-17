@@ -42,6 +42,24 @@
         ts: 0
     };
 
+    var _lastNotifiedVip = null;
+    // VIP 状态（登录 / VIP 刷新）真正变化时派发事件，供 UI 重渲染（如“我的”页音量稳定卡片）
+    function _notifyVipChanged() {
+        try {
+            var now = (typeof api.isVip === 'function') ? api.isVip() : false;
+            if (now !== _lastNotifiedVip) {
+                _lastNotifiedVip = now;
+                var ev;
+                if (typeof global.CustomEvent === 'function') {
+                    ev = new global.CustomEvent('br:entitlement-changed', { detail: { vip: now } });
+                } else {
+                    ev = new global.Event('br:entitlement-changed');
+                }
+                global.dispatchEvent(ev);
+            }
+        } catch (e) {}
+    }
+
     // 上线前请接入真实购买流程（App Store IAP / 网页支付）
     var api = {
         onUpgrade: null,
@@ -185,6 +203,7 @@
             state.loggedIn = !!data.logged_in;
             // VIP 权益严格绑定登录账号：未登录（游客态）强制清空，杜绝残留
             state.vip = !!data.vip && state.loggedIn;
+            _notifyVipChanged();
             // 平台以客户端探测为准（服务端 platform 字段不覆盖探测值），
             // 但门控强度统一听服务端 data.enforced（方案 A 全平台门控）。
             state.enforced = !!data.enforced;
@@ -302,7 +321,7 @@
         /** VIP 价值页：列权益、讲价值，主按钮才进入登录/付费 */
         _renderValueModal: function (feature) {
             var logged = _loggedIn();
-            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB5')]
+            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB6')]
                 .filter(function (x) { return !!x; });
             api._renderModal({
                 icon: '👑',
@@ -600,7 +619,8 @@
     var _FEATURE_KEYS = {
         '查看更多电台': 'vipFeatMoreStations',
         'AI 智能搜索': 'vipFeatAiSearch',
-        '浮动播放页': 'vipFeatFloatPlayer'
+        '浮动播放页': 'vipFeatFloatPlayer',
+        '音量稳定': 'vipFeatVolStab'
     };
     function _trFeature(feature) {
         if (!feature) return '';
@@ -630,6 +650,7 @@
             && typeof global.isLoggedIn === 'function'
             && global.isLoggedIn();
         state.vip = !!cached.vip && _cachedLoggedIn;
+        _notifyVipChanged();
         state.enforced = !!cached.enforced;
         state.loggedIn = _cachedLoggedIn;
         state.freeLimits = cached.freeLimits || DEFAULTS;

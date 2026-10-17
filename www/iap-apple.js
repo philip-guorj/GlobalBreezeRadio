@@ -280,8 +280,7 @@
             _t2('vipB1', '无限畅听全部电台'),
             _t2('vipB2', '搜索无限制，解锁全部结果'),
             _t2('vipB3', '收藏云端同步'),
-            _t2('vipB4', 'AI 智能搜索与推荐'),
-            _t2('vipB5', '高音质')
+            _t2('vipB4', 'AI 智能搜索与推荐')
         ];
         var benefitBox = document.createElement('div');
         benefitBox.style.cssText = 'margin:0 0 16px;padding:10px 14px;border-radius:12px;'

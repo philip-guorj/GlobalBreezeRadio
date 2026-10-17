@@ -1030,6 +1030,8 @@
                 }
                 // 不立即设置播放视觉效果——等待 ExoPlayer 真正开始播放后再更新
                 // 防止电台链接无法播放时仍错误显示太阳旋转+滚动字幕
+                // 每次播放都会重建 ExoPlayer 原生处理器（默认 AGC 开），按当前设置应用音量稳定状态（关掉则禁用 AGC）
+                if (typeof window.applyVolumeStabilization === 'function') window.applyVolumeStabilization();
                 // 使用服务器测量的响度预置增益：有 gain_db 走固定增益，否则用 loudness_db 降级
                 if (station.gain_db != null && typeof window.setFixedGain === 'function') {
                     window.setFixedGain(station.gain_db);
@@ -1085,6 +1087,8 @@
             window.markStationConnected(station);
             window.updateStationHighlight();
             window.startVisualization();
+            // 每次播放按当前设置应用音量稳定状态（关掉则禁用 AGC）
+            if (typeof window.applyVolumeStabilization === 'function') window.applyVolumeStabilization();
             // 使用服务器测量的响度预置增益：有 gain_db 走固定增益，否则用 loudness_db 降级
             if (station.gain_db != null && typeof window.setFixedGain === 'function') {
                 window.setFixedGain(station.gain_db);

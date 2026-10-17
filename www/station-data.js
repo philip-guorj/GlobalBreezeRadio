@@ -75,8 +75,8 @@
         // 导出到 window，供 volume-stabilizer.js 和 settings.js 读取
         window.savedVolume = savedVolume;
         // 音量稳定从设置中读取，默认开启
-        window.isStabilized = typeof window.isVolumeStabilized === 'function'
-            ? window.isVolumeStabilized() : true;
+        window.isStabilized = (typeof window.canUseVolumeStabilization === 'function')
+            ? window.canUseVolumeStabilization() : true;
     }
 
     function loadInvalidStations() {

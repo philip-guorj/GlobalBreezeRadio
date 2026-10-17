@@ -62,6 +62,8 @@ function calculateRMS() {
  */
 function updateStabilization() {
     if (!window.isStabilized) return;
+    // VIP 权益门控（fail-closed）：非会员即便 isStabilized 被置真也不应用增益
+    if (!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip())) return;
 
     const vars = getSharedVars();
 
@@ -135,11 +137,73 @@ function getIsStabilized() {
 }
 
 /**
+ * VIP 权益门控：普通用户不能使用音量稳定（fail-closed）
+ * @returns {boolean} 仅当 VIP 且开关开启时为 true
+ */
+function canUseVolumeStabilization() {
+    var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+    var on = true;
+    try { on = (typeof getSetting === 'function') ? !!getSetting('radioVolumeStabilization', true) : true; } catch (e) {}
+    return isVip && on;
+}
+
+/**
+ * 统一应用音量稳定开关（受 VIP 门控）
+ * - VIP 且开启：启用稳定
+ * - 否则：强制关闭并把增益复位到用户音量（防止残留稳定增益）
+ * @returns {boolean} 最终是否启用
+ */
+function applyVolumeStabilization() {
+    var enabled = canUseVolumeStabilization();
+    if (enabled) {
+        setIsStabilized(true);
+        return true;
+    }
+    setIsStabilized(false);
+    try {
+        if (typeof saveGainState === 'function') saveGainState();
+        if (typeof stopStabilization === 'function') stopStabilization();
+        if (typeof smoothedGain !== 'undefined') smoothedGain = 1.0;
+        if (typeof _gainInitialized !== 'undefined') _gainInitialized = false;
+        if (typeof _useFixedGain !== 'undefined') _useFixedGain = false;
+        var vol = (typeof window.savedVolume !== 'undefined' && window.savedVolume != null) ? window.savedVolume : 1.0;
+        if (window.isUsingExoPlayer && window.RadioPlayer) {
+            // 注意：原生 resetGain() 会重新启用 AGC（导致关不掉），必须用 setGainDb(0) 关 AGC 且增益归 1
+            if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(false);
+            if (window.RadioPlayer.setGainDb) window.RadioPlayer.setGainDb(0);
+            window.RadioPlayer.setVolume(vol);
+        } else if (typeof gainNode !== 'undefined' && gainNode && typeof audioContext !== 'undefined' && audioContext) {
+            gainNode.gain.setValueAtTime(vol, audioContext.currentTime);
+        }
+    } catch (e) { /* ignore */ }
+    return false;
+}
+
+// 暴露到全局，供 station-media.js / station-data.js / 我的页调用
+window.canUseVolumeStabilization = canUseVolumeStabilization;
+window.applyVolumeStabilization = applyVolumeStabilization;
+
+// VIP 状态变化（登录 / 开通 / 过期）时重新评估门控
+if (typeof window !== 'undefined') {
+    window.addEventListener('br:auth-changed', function() {
+        try { applyVolumeStabilization(); } catch (e) {}
+    });
+}
+
+/**
  * 使用服务器预测量响度直接初始化增益，跳过收敛期
  * @param {number} estimatedRms - 服务器测量的 RMS 值（与 TARGET_RMS 同一量纲）
  */
 function initializeWithPresetGain(estimatedRms) {
     if (estimatedRms == null || estimatedRms <= 0) return;
+    // 用户/权益未开启音量稳定时不应用预置增益（修复“关不掉”）；并确保原生 AGC 关闭（每次切台重建处理器时生效）
+    if (!window.isStabilized) {
+        if (window.isUsingExoPlayer && window.RadioPlayer) {
+            if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(false);
+            if (window.RadioPlayer.setGainDb) window.RadioPlayer.setGainDb(0);
+        }
+        return;
+    }
 
     // 静音电台单独抬升
     let adjustedTarget = TARGET_RMS;
@@ -177,6 +241,14 @@ function initializeWithPresetGain(estimatedRms) {
  */
 function setFixedGain(gainDb) {
     if (gainDb == null) return;
+    // 用户/权益未开启音量稳定时不应用预置增益（修复“关不掉”）；并确保原生 AGC 关闭（每次切台重建处理器时生效）
+    if (!window.isStabilized) {
+        if (window.isUsingExoPlayer && window.RadioPlayer) {
+            if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(false);
+            if (window.RadioPlayer.setGainDb) window.RadioPlayer.setGainDb(0);
+        }
+        return;
+    }
 
     const linearGain = Math.pow(10, gainDb / 20);
     smoothedGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, linearGain));
@@ -208,10 +280,14 @@ function resetVolumeGain() {
     _gainInitialized = false;
     _useFixedGain = false;
 
-    // ExoPlayer: 重置 GainAudioProcessor 增益
-    if (window.RadioPlayer && window.RadioPlayer.resetGain) {
-        window.RadioPlayer.resetGain();
+    if (!window.RadioPlayer) return;
+    // OFF：必须关掉原生 AGC 并增益归 1（resetGain 会重新启用 AGC，导致关不掉）
+    if (!window.isStabilized) {
+        if (window.RadioPlayer.setGainDb) window.RadioPlayer.setGainDb(0);
+        return;
     }
+    // ON：切台重置为 AGC 默认（随后 setFixedGain 会用预置增益覆盖）
+    if (window.RadioPlayer.resetGain) window.RadioPlayer.resetGain();
 }
 
 /**

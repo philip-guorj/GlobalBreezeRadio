@@ -18,6 +18,11 @@
         localStorage.setItem(key, val ? 'true' : 'false');
     }
 
+    // 暴露到全局：供“我的”页音量稳定开关等读取/持久化。
+    // 之前未暴露导致 window.getSetting/window.setSetting 为 undefined，VIP 下开关卡死在开启态且关闭无法持久化。
+    window.getSetting = getSetting;
+    window.setSetting = setSetting;
+
     // 音量稳定开关
     window.isVolumeStabilized = function() { return getSetting('radioVolumeStabilization', true); };
     // AI 搜索开关（无次数限制）
@@ -199,36 +204,7 @@
             list.appendChild(item);
         })();
 
-        // 4. 音量稳定
-        list.appendChild(buildToggleItem(_t, 'settingsVolStab', '🔊', 'settingsVolStabDesc',
-            'radioVolumeStabilization', true, function(checked) {
-                window.isStabilized = checked;
-                if (!checked) {
-                    if (typeof saveGainState === 'function') saveGainState();
-                    if (typeof stopStabilization === 'function') stopStabilization();
-                    if (typeof smoothedGain !== 'undefined') smoothedGain = 1.0;
-                    if (typeof _gainInitialized !== 'undefined') _gainInitialized = false;
-                    if (typeof _useFixedGain !== 'undefined') _useFixedGain = false;
-                    var vol = window.savedVolume != null ? window.savedVolume : 1.0;
-                    var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
-                    if (_vars.isUsingExoPlayer && window.RadioPlayer) {
-                        if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(false);
-                        window.RadioPlayer.setVolume(vol);
-                    } else if (typeof gainNode !== 'undefined' && gainNode && typeof audioContext !== 'undefined' && audioContext) {
-                        gainNode.gain.setValueAtTime(vol, audioContext.currentTime);
-                    }
-                } else {
-                    var _vars = { isUsingExoPlayer: window.isUsingExoPlayer || false };
-                    if (_vars.isUsingExoPlayer && window.RadioPlayer) {
-                        if (window.RadioPlayer.enableAGC) window.RadioPlayer.enableAGC(true);
-                    }
-                    var restored = typeof restoreStationGain === 'function' && restoreStationGain();
-                    if (!restored && typeof smoothedGain !== 'undefined') {
-                        smoothedGain = 1.0;
-                    }
-                    if (typeof startStabilization === 'function') startStabilization();
-                }
-            }));
+
 
         // 5. AI 搜索开关（无次数限制）
         var aiToggleItem = buildToggleItem(_t, 'settingsAISearch', '🤖', 'settingsAISearchDesc',

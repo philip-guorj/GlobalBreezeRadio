@@ -1,15 +1,19 @@
     function _appendLoadMoreBtn(container, query) {
         var old = document.getElementById('searchLoadMoreBtn');
         if (old) old.remove();
-        // VIP 门控：普通用户（iOS/Web）不可继续加载更多，改为开通引导
-        // fail-closed：Entitlement 缺失时一律视为不可加载，避免非会员绕过限制
-        if (!window.Entitlement || !window.Entitlement.canLoadMore()) {
+        var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+        // VIP 门控：普通用户（非会员）不可继续加载更多，改为开通引导；与“我的”页音量稳定卡片一致按 isVip 判定
+        // fail-closed：Entitlement 缺失时一律视为非会员，显示锁
+        if (!isVip) {
             var tip = document.createElement('button');
             tip.id = 'searchLoadMoreBtn';
             tip.className = 'search-load-more vip-locked';
-            tip.textContent = (window.brT ? window.brT('vipLockedMore', '🔒 开通会员查看全部') : '🔒 开通会员查看全部');
+            tip.innerHTML = '<span style="font-size:16px;line-height:1;">🔒</span>'
+                + ' <span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin:0 6px;">VIP</span>'
+                + (window.brT ? window.brT('vipLockedMore', '开通会员查看全部') : '开通会员查看全部');
             tip.style.cssText = 'width:100%;padding:12px 0;margin-top:8px;border:1px solid #d5432f;'
-                + 'border-radius:10px;background:#fff;color:#d5432f;font-size:14px;font-weight:600;cursor:pointer;';
+                + 'border-radius:10px;background:#fff;color:#d5432f;font-size:14px;font-weight:600;cursor:pointer;'
+                + 'display:flex;align-items:center;justify-content:center;gap:2px;';
             tip.onclick = function() {
                 if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
             };
@@ -401,6 +405,53 @@
                     + '<button onclick="window.showLogin&&window.showLogin()" style="padding:8px 24px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;">' + _mt('mineAccountLoginBtn', '登录 / 注册') + '</button>'
                     + '</div>';
             }
+        }
+
+        // ======== 2.5 音量稳定（VIP 权益） ========
+        function renderVolStabCard() {
+            var card = document.getElementById('mineVolStabCard');
+            if (!card) return;
+            var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+            var enabled = isVip && (window.getSetting ? !!window.getSetting('radioVolumeStabilization', true) : true);
+            if (isVip) {
+                card.innerHTML =
+                    '<div class="mine-card-title">🔊 ' + _mt('mineVolStabTitle', '音量稳定') + '</div>'
+                    + '<div class="mine-card-body" id="mineVolStabBody">'
+                    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+                    + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabDesc', '自动平衡不同电台音量，听感一致') + '</div>'
+                    + '<label class="br-toggle" style="flex-shrink:0;"><input type="checkbox" id="mineVolStabToggle" ' + (enabled ? 'checked' : '') + '><span class="br-toggle-slider"></span></label>'
+                    + '</div>'
+                    + '</div>';
+                var cb = document.getElementById('mineVolStabToggle');
+                if (cb) {
+                    cb.onchange = function() {
+                        try { if (window.setSetting) window.setSetting('radioVolumeStabilization', this.checked); } catch (e) {}
+                        if (window.applyVolumeStabilization) window.applyVolumeStabilization();
+                        if (window.showToast) window.showToast(this.checked ? _mt('mineVolStabOn', '已开启音量稳定') : _mt('mineVolStabOff', '已关闭音量稳定'));
+                    };
+                }
+            } else {
+                card.innerHTML =
+                    '<div class="mine-card-title">🔒 ' + _mt('mineVolStabTitle', '音量稳定')
+                    + ' <span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-left:4px;">VIP</span></div>'
+                    + '<div class="mine-card-body" style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</div>';
+                card.style.cursor = 'pointer';
+                card.onclick = function() {
+                    // 会员态就绪后直接展示开关，而非一直弹引导
+                    if (window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()) {
+                        renderVolStabCard();
+                    } else if (window.Entitlement && window.Entitlement.showVipPrompt) {
+                        window.Entitlement.showVipPrompt('音量稳定');
+                    }
+                };
+            }
+        }
+        renderVolStabCard();
+        // 会员状态（登录 / VIP 刷新）就绪后重渲染卡片，避免一直停在锁定态
+        if (!window.__volStabBound) {
+            window.__volStabBound = true;
+            window.addEventListener('br:entitlement-changed', function () { try { if (window.applyVolumeStabilization) window.applyVolumeStabilization(); renderVolStabCard(); } catch (e) {} });
+            window.addEventListener('br:auth-changed', function () { try { if (window.applyVolumeStabilization) window.applyVolumeStabilization(); renderVolStabCard(); } catch (e) {} });
         }
 
         // ======== 3. 同步收藏夹（可展开） ========

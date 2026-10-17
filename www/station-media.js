@@ -37,7 +37,13 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let _isAISearchMode = false;  // AI 语义搜索模式：跳过本地文字过滤
     let favorites = [];
     let savedVolume = 1.0;
-    window.isStabilized = true;
+    if (typeof window.applyVolumeStabilization === 'function') {
+        window.applyVolumeStabilization();
+    } else if (typeof window.canUseVolumeStabilization === 'function') {
+        window.isStabilized = window.canUseVolumeStabilization();
+    } else {
+        window.isStabilized = true;
+    }
     let longPressTimer = null;
     let longPressIndex = -1;
     const testedStationUrls = new Set();
