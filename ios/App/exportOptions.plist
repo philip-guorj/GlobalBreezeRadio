@@ -8,6 +8,10 @@
     <string>manual</string>
     <key>teamId</key>
     <string>5DX9379DLV</string>
+    <key>uploadSymbols</key>
+    <true/>
+    <key>manageAppVersionAndBuildNumber</key>
+    <false/>
     <key>provisioningProfiles</key>
     <dict>
         <key>BreezeRadio</key>

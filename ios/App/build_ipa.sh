@@ -11,12 +11,21 @@
 #
 # 自动上传依赖：
 #   - 使用 xcrun altool（本机 Xcode 自带，可直接吃 .ipa）
-#   - API Key 必须位于 ~/private_keys/AuthKey_95S8VNN67G.p8
-#   - 对应 issuer: 5f3668fd-1db2-4620-a366-412dc1ba5ec5
+#   - 凭据优先从仓库根 .env 读取：BR_APPLE_KEY_ID / BR_APPLE_ISSUER_ID /
+#     BR_APPLE_PRIVATE_KEY_PATH（读不到时用下方内置兜底值）
+#   - .p8 私有密钥文件必须已落在 BR_APPLE_PRIVATE_KEY_PATH 指定的位置
 # 说明：上传只会把 build 推到 ASC，不会自动提交审核；仍需到 ASC 后台选 build、补元数据、提交。
 # 注意：若 CFBundleVersion 已被使用过，重传同名 build 可能被拒，发版前请先自增 build 号。
 set -euo pipefail
 cd "$(dirname "$0")"
+
+# ── ASC 上传凭据：优先仓库根 .env，缺失时用内置兜底（避免硬编码 + .env 漂移）──
+ROOT="$(cd ../.. && pwd)"
+ENV_FILE="$ROOT/.env"
+envval() { [ -f "$ENV_FILE" ] || return 0; sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 | tr -d "\"' \r"; }
+API_KEY="$(envval BR_APPLE_KEY_ID)";       API_KEY="${API_KEY:-95S8VNN67G}"
+API_ISSUER="$(envval BR_APPLE_ISSUER_ID)"; API_ISSUER="${API_ISSUER:-5f3668fd-1db2-4620-a366-412dc1ba5ec5}"
+P8_PATH="$(envval BR_APPLE_PRIVATE_KEY_PATH)"
 
 UPLOAD=0
 for a in "$@"; do [ "$a" = "--upload" ] && UPLOAD=1; done
@@ -38,9 +47,11 @@ IPA=$(ls build/ipa/*.ipa | head -1)
 echo "✅ IPA: $(pwd)/$IPA"
 
 if [ "$UPLOAD" = "1" ]; then
-  echo "== 3/3 自动上传 ASC (altool + API Key, 无需 2FA) =="
-  xcrun altool --upload-app -f "$IPA" -t ios \
-    --apiKey 95S8VNN67G --apiIssuer 5f3668fd-1db2-4620-a366-412dc1ba5ec5
+  echo "== 3/3 自动上传 ASC (altool + API Key, 无需 2FA, keyId=$API_KEY) =="
+  UPLOAD_ARGS=(xcrun altool --upload-app -f "$IPA" -t ios
+               --apiKey "$API_KEY" --apiIssuer "$API_ISSUER")
+  if [ -n "$P8_PATH" ]; then UPLOAD_ARGS+=(--p8-file-path "$P8_PATH"); fi
+  "${UPLOAD_ARGS[@]}"
   echo "✅ 已上传到 App Store Connect。到 ASC 后台选中该 build、补全元数据后提交审核。"
 else
   echo "提示：加 --upload 可直接用 API Key 上传到 ASC（无需 2FA）。"
