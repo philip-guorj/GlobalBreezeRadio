@@ -92,23 +92,30 @@ def check_nginx():
 def check_old_domain_redirect():
     """旧主域名 globalbreezeradio.com 必须 301 跳转到 breezeradio.com.cn。
 
-    该跳转曾因 nginx 配置被覆盖而静默丢失（用户先于告警发现），
-    故纳入 hourly 监测，失败即 🔴 异常告警。返回 (ok, detail)。
+    该跳转有两条独立链路：
+      ① Cloudflare 侧 Redirect Rule（边缘直接 301，CF 偶发抖动会导致「无响应」误报）
+      ② 源站 nginx 的 globalbreezeradio-redirect 独立 conf（被 deploy_nginx 覆盖会静默丢失）
+
+    本检查**只盯 ② 源站 nginx**：直接连源站公网 IP（绕开 CF），避免 CF 抖动误报。
+    若 nginx 侧 conf 丢了，直连源站 443/80 不会再回 301（落 default server），据此判异常。
+    返回 (ok, detail)。
     """
+    src_ip = os.getenv("BR_SERVER_IP", "43.159.51.5")
     ok, out = run_cmd([
-        "curl", "-s", "-o", "/dev/null",
+        "curl", "-sk", "-o", "/dev/null",
         "-w", "%{http_code} %{redirect_url}",
+        "--resolve", "globalbreezeradio.com:443:%s" % src_ip,
         "--connect-timeout", "10", "--max-time", "15",
         "https://globalbreezeradio.com/",
     ], 20)
     if not ok or not out:
-        return False, "无响应"
+        return False, "源站直连无响应"
     parts = out.split(None, 1)
     code = parts[0] if parts else "?"
     loc = parts[1].strip() if len(parts) > 1 else ""
     if code in ("301", "308") and loc in ("https://breezeradio.com.cn/", "https://breezeradio.com.cn"):
         return True, "301→" + loc
-    return False, "HTTP %s Location=%s" % (code, loc)
+    return False, "源站 HTTP %s Location=%s" % (code, loc)
 
 
 def check_process(name):

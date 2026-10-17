@@ -130,8 +130,12 @@
             padding-top: env(safe-area-inset-top);
         }
 
+        /* 头部占位高度 = 头部真实内容高（.brand-banner 19px）+ 头部 padding-top。
+           此处必须与 .sticky-header 的真实高度一致：JS（updateHeaderPlaceholder）会把
+           占位高度精确设成头部 offsetHeight，但 min-height 优先级更高、压不下去。
+           原写死的 95px 是过时估值，比真实头部高 76px，导致三个页面顶部多出一截空白。 */
         #headerPlaceholder {
-            min-height: calc(95px + env(safe-area-inset-top));
+            min-height: calc(19px + env(safe-area-inset-top));
         }
 
         /* 刘海/灵动岛机型：保证顶部品牌标题不被状态栏胶囊遮挡
@@ -141,7 +145,7 @@
                 padding-top: max(env(safe-area-inset-top, 0px) + 8px, 44px);
             }
             #headerPlaceholder {
-                min-height: calc(95px + max(env(safe-area-inset-top, 0px) + 8px, 44px));
+                min-height: calc(19px + max(env(safe-area-inset-top, 0px) + 8px, 44px));
             }
         }
 
@@ -1929,31 +1933,6 @@
 
         /* ============ 探索页（更多） ============ */
         .explore-container { padding: 16px; }
-        /* 使用说明：左侧主色竖条 + 灰底，与下方筛选区同为圆角卡片 */
-        .explore-guide {
-            background: var(--gray-100);
-            border-left: 3px solid var(--primary);
-            border-radius: 12px;
-            padding: 12px 14px;
-            margin-bottom: 16px;
-        }
-        .explore-guide-title {
-            font-size: var(--font-15);
-            font-weight: 700;
-            color: var(--gray-700);
-            margin-bottom: 6px;
-        }
-        .explore-guide-list {
-            margin: 0;
-            padding: 0;
-            list-style: none;
-            font-size: var(--font-13);
-            line-height: 1.75;
-            color: var(--gray-600);
-        }
-        .explore-guide-list li + li {
-            margin-top: 4px;
-        }
         .explore-section {
             background: var(--gray-100);
             border-radius: 12px;
@@ -2864,8 +2843,9 @@
             margin-bottom: 16px;
         }
         .recording-page-header h2 {
-            font-size: var(--font-20);
+            font-size: var(--font-base);
             font-weight: 700;
+            letter-spacing: normal; /* 抵消全局 h1,h2 的 -0.01em，与栏目标题完全一致 */
             color: var(--gray-600);
         }
         .recording-count {
@@ -3089,8 +3069,6 @@
             font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-600);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
         }
         .mine-card-body {
             padding: 0 16px 14px;
@@ -3726,7 +3704,8 @@
         /* 全部电台(#favGrid) 与 分组卡片(.fav-group-body) 共用同一套横向 flex 样式，
            视觉与信息顺序完全一致：图标 → 名称 → meta(语速/国旗/圆点) → tz-bar → ★(行尾) */
         #favGrid .station-card,
-        .fav-group-body .station-card {
+        .fav-group-body .station-card,
+        .fg-select-body .station-card {
             position: relative;
             display: flex;
             flex-direction: row;
@@ -3740,33 +3719,41 @@
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
         }
         #favGrid .station-card:active,
-        .fav-group-body .station-card:active { transform: scale(0.99); }
+        .fav-group-body .station-card:active,
+        .fg-select-body .station-card:active { transform: scale(0.99); }
         #favGrid .station-card-icon,
-        .fav-group-body .station-card-icon {
+        .fav-group-body .station-card-icon,
+        .fg-select-body .station-card-icon {
             order: 1; flex: 0 0 auto;
             width: 36px; height: 36px;
             border-radius: 50%; margin: 0;
         }
         #favGrid .station-card-name,
-        .fav-group-body .station-card-name {
+        .fav-group-body .station-card-name,
+        .fg-select-body .station-card-name {
             order: 2; flex: 1 1 auto; min-width: 0; margin: 0;
             font-size: var(--font-13); -webkit-line-clamp: 2;
         }
         #favGrid .station-card-meta,
-        .fav-group-body .station-card-meta {
+        .fav-group-body .station-card-meta,
+        .fg-select-body .station-card-meta {
             order: 3; flex: 0 0 auto;
             justify-content: flex-end; gap: 6px;
             font-size: var(--font-11);
         }
         #favGrid .station-card-meta .speech-rate-badge,
-        .fav-group-body .station-card-meta .speech-rate-badge { order: 1; margin-left: 0; }
+        .fav-group-body .station-card-meta .speech-rate-badge,
+        .fg-select-body .station-card-meta .speech-rate-badge { order: 1; margin-left: 0; }
         #favGrid .station-card-meta .station-card-flag,
-        .fav-group-body .station-card-meta .station-card-flag { order: 2; }
+        .fav-group-body .station-card-meta .station-card-flag,
+        .fg-select-body .station-card-meta .station-card-flag { order: 2; }
         #favGrid .station-card-meta .station-card-dot,
-        .fav-group-body .station-card-meta .station-card-dot { order: 3; }
+        .fav-group-body .station-card-meta .station-card-dot,
+        .fg-select-body .station-card-meta .station-card-dot { order: 3; }
         /* tz-bar 统一放卡片末尾（全部电台 + 分组卡片） */
         #favGrid .station-card .tz-bar,
         .fav-group-body .station-card .tz-bar,
+        .fg-select-body .station-card .tz-bar,
         #favGrid .tz-bar {
             order: 4;
             flex: 0 0 auto;
@@ -3870,6 +3857,29 @@
             text-align: center;
             flex: 0 0 auto;
         }
+        /* 分组排序手柄：按住上下拖动改变分组顺序（顺序会同步到其它设备）。
+           设 touch-action:none，保证从手柄起手时不会误触发页面滚动。 */
+        .fg-reorder-handle {
+            flex: 0 0 auto;
+            width: 20px;
+            margin-left: -4px;
+            text-align: center;
+            font-size: var(--font-15);
+            line-height: 1;
+            color: var(--gray-400);
+            cursor: grab;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .fg-reorder-handle:active { color: var(--primary); cursor: grabbing; }
+        /* 拖动中的分组：抬起 + 描边，明确「它正在被移动」 */
+        .fav-group.fg-reordering {
+            opacity: 0.92;
+            background: var(--surface, #fff);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+            border-radius: 10px;
+        }
         .fav-group-name {
             flex: 1 1 auto;
             min-width: 0;
@@ -3902,6 +3912,52 @@
             background: transparent;
             color: var(--gray-600);
         }
+        /* ＋/－ 按钮用图标样式：字号略大、无文字宽度，视觉层次与「重命名/解散」区分 */
+        .fav-group-btn[data-action="add"],
+        .fav-group-btn[data-action="remove"],
+        .fav-group-btn[data-action="more"] {
+            font-size: var(--font-16);
+            padding: 0 8px;
+            min-width: 28px;
+            color: var(--primary);
+            border-color: rgba(var(--primary-rgb), 0.35);
+        }
+        .fav-group-btn[data-action="add"]:active,
+        .fav-group-btn[data-action="remove"]:active,
+        .fav-group-btn[data-action="more"]:active { background: rgba(var(--primary-rgb), 0.12); }
+        /* 「⋯」更多菜单（底部动作面板） */
+        .fg-action-sheet {
+            width: 100%;
+            max-width: 420px;
+            margin: 0 10px 12px;
+            background: var(--bg, #fff);
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-self: flex-end;
+        }
+        .fg-action-sheet-title {
+            padding: 14px 16px 6px;
+            font-size: var(--font-13);
+            color: var(--gray-500);
+            text-align: center;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .fg-action-item {
+            height: 48px;
+            border: none;
+            background: transparent;
+            font-size: var(--font-16);
+            color: var(--gray-800);
+            border-top: 1px solid var(--gray-200);
+            cursor: pointer;
+        }
+        .fg-action-item:active { background: var(--gray-100); }
+        .fg-action-item.danger { color: #ef4444; }
+        .fg-action-item.cancel { color: var(--gray-600); }
         .fav-group-btn.danger { color: #ef4444; border-color: rgba(239, 68, 68, 0.4); }
         .fav-group-btn:active { background: var(--gray-100); }
         .fav-group-body { padding: 4px 14px 14px; }
@@ -4022,6 +4078,172 @@
             .fg-modal-title { color: #fff; }
             .fg-modal-input { background: #1c1c1e; border-color: rgba(255, 255, 255, 0.15); color: #fff; }
             .fg-modal-actions button { border-color: rgba(255, 255, 255, 0.15); color: var(--gray-400); }
+            .fav-group-btn[data-action="add"],
+            .fav-group-btn[data-action="remove"],
+            .fav-group-btn[data-action="more"] { color: var(--primary-light); border-color: rgba(var(--primary-rgb), 0.4); }
+            .fav-group-btn[data-action="add"]:active,
+            .fav-group-btn[data-action="remove"]:active,
+            .fav-group-btn[data-action="more"]:active { background: rgba(var(--primary-rgb), 0.15); }
+            .fg-action-sheet { background: #2c2c2e; }
+            .fg-action-sheet-title { color: var(--gray-400); }
+            .fg-action-item { color: #fff; border-top-color: rgba(255, 255, 255, 0.1); }
+            .fg-action-item:active { background: rgba(255, 255, 255, 0.08); }
+            .fg-action-item.cancel { color: var(--gray-400); }
+        }
+
+        /* 分组成员选择弹窗（点 + / - 打开） */
+        .fg-select-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            z-index: 10001;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .fg-select-panel {
+            width: 100%;
+            max-width: 600px;
+            max-height: 85vh;
+            background: var(--bg, #fff);
+            border-radius: 16px 16px 0 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        @media (min-width: 601px) {
+            .fg-select-panel { max-width: 480px; margin-bottom: 40px; border-radius: 16px; max-height: 80vh; align-self: center; }
+        }
+        .fg-select-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 16px 10px;
+            border-bottom: 1px solid var(--gray-200);
+            flex-shrink: 0;
+        }
+        .fg-select-title {
+            flex: 1;
+            font-size: var(--font-16);
+            font-weight: 700;
+            color: var(--gray-800);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .fg-select-close {
+            flex: 0 0 auto;
+            width: 28px; height: 28px;
+            border: none; background: var(--gray-100);
+            border-radius: 50%;
+            font-size: var(--font-18);
+            color: var(--gray-600);
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .fg-select-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 16px;
+            border-bottom: 1px solid var(--gray-100);
+            font-size: var(--font-13);
+            color: var(--gray-600);
+            flex-shrink: 0;
+        }
+        .fg-select-toggle-btn {
+            border: 1px solid var(--gray-300);
+            border-radius: 12px;
+            background: transparent;
+            padding: 3px 10px;
+            font-size: var(--font-12);
+            color: var(--gray-600);
+            cursor: pointer;
+        }
+        .fg-select-toggle-btn:active { background: var(--gray-100); }
+        .fg-select-count { flex: 1; text-align: right; }
+        .fg-select-body {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            padding: 8px 10px 12px;
+        }
+        /* 面板内卡片：沿用收藏页「单列一行」布局，仅微调内边距与选中态。
+           面板里没有左侧 ⠿ 拖拽手柄 → 左边距收到 14px；右边留 40px 给勾选圈。 */
+        .fg-select-body .station-card {
+            position: relative;
+            margin-bottom: 6px;
+            padding: 10px 40px 10px 14px;
+            border: 1.5px solid transparent;
+            border-radius: 10px;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        /* 面板里的每一项本来就都是收藏，★ 是冗余信息，而且会和勾选圈抢同一块位置 → 隐藏 */
+        .fg-select-body .station-card.favorited .station-card-dot { display: none; }
+        .fg-select-item { position: relative; }
+        .fg-select-body .station-card.fg-selected {
+            border-color: var(--primary);
+            background: rgba(var(--primary-rgb), 0.08);
+        }
+        .fg-select-body .station-card:active { transform: none; }
+        /* 勾选圈：行尾垂直居中（与收藏页 ★ 同位置，视觉连贯）。
+           用 top/bottom + margin:auto 居中，卡片因两行标题变高时也不会偏。 */
+        .fg-select-check {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            right: 8px;
+            margin: auto 0;
+            width: 22px;
+            height: 22px;
+            box-sizing: border-box;
+            border: 1.5px solid var(--gray-400);
+            border-radius: 50%;
+            background: #fff;
+            display: flex; align-items: center; justify-content: center;
+            font-size: var(--font-12);
+            line-height: 1;
+            color: transparent;
+            pointer-events: none;
+            z-index: 2;
+            transition: background 0.12s, color 0.12s, border-color 0.12s;
+        }
+        .fg-select-check.fg-checked {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+        .fg-select-footer {
+            display: flex;
+            gap: 10px;
+            padding: 10px 16px 20px;
+            border-top: 1px solid var(--gray-200);
+            flex-shrink: 0;
+        }
+        .fg-select-footer button {
+            flex: 1;
+            height: 44px;
+            border-radius: 12px;
+            font-size: var(--font-16);
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+        }
+        .fg-select-cancel-btn { background: var(--gray-100); color: var(--gray-700); }
+        .fg-select-confirm-btn { background: var(--primary); color: #fff; }
+        .fg-select-confirm-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* 暗色模式 */
+        @media (prefers-color-scheme: dark) {
+            .fg-select-panel { background: #1e1e1e; }
+            .fg-select-header { border-color: var(--gray-700); }
+            .fg-select-title { color: #fff; }
+            .fg-select-close { background: var(--gray-700); color: #ccc; }
+            .fg-select-controls { border-color: var(--gray-800); color: var(--gray-400); }
+            .fg-select-toggle-btn { border-color: var(--gray-600); color: var(--gray-400); }
+            .fg-select-footer { border-color: var(--gray-700); }
+            .fg-select-cancel-btn { background: var(--gray-700); color: #ccc; }
+            .fg-select-body .station-card.fg-selected { background: rgba(var(--primary-rgb), 0.2); }
+            .fg-select-check { background: #2c2c2e; border-color: var(--gray-500); color: transparent; }
         }
 
         /* 空状态 */

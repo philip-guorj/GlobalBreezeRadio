@@ -119,6 +119,21 @@ def login(req: LoginRequest):
                 user_id = cur.fetchone()["id"]
                 final_name = name
 
+            # 多设备登录：额外写 user_tokens（users.token 继续照写，兼容老客户端）。
+            # 用 SAVEPOINT 包裹：迁移尚未执行时登录照常成功（退化为单 token），不至于 500。
+            try:
+                cur.execute("SAVEPOINT sp_tok")
+                cur.execute(
+                    "INSERT INTO user_tokens (token, user_id, device_id, expires_at) "
+                    "VALUES (%s,%s,%s,%s)",
+                    (token, user_id, req.device_id, datetime.now() + timedelta(days=TOKEN_DAYS)),
+                )
+                # 顺手清理过期很久的行，省掉一个定时任务
+                cur.execute("DELETE FROM user_tokens WHERE expires_at < NOW() - INTERVAL '30 days'")
+            except psycopg2.Error as exc:
+                cur.execute("ROLLBACK TO SAVEPOINT sp_tok")
+                logger.warning("user_tokens 写入失败（迁移未执行？）: %s", exc)
+
         conn.commit()
 
         # 查询 created_at 和 last_login（新用户 created_at 由数据库 DEFAULT 生成）
@@ -144,11 +159,24 @@ def check(req: TokenCheck):
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT id, email, device_id, name, created_at, last_login FROM users WHERE token=%s AND token_exp > NOW()",
-                (req.token,),
-            )
-            user = cur.fetchone()
+            try:
+                cur.execute("SAVEPOINT sp_chk")
+                cur.execute(
+                    "SELECT u.id, u.email, u.device_id, u.name, u.created_at, u.last_login "
+                    "FROM users u JOIN br_active_tokens t ON t.user_id = u.id "
+                    "WHERE t.token=%s",
+                    (req.token,),
+                )
+                user = cur.fetchone()
+            except psycopg2.Error:
+                # 迁移未执行 → 回退到单 token，保证 /auth/check 不因建表缺失而失败
+                cur.execute("ROLLBACK TO SAVEPOINT sp_chk")
+                cur.execute(
+                    "SELECT id, email, device_id, name, created_at, last_login FROM users "
+                    "WHERE token=%s AND token_exp > NOW()",
+                    (req.token,),
+                )
+                user = cur.fetchone()
             if not user:
                 return {"status": "invalid"}
             return {
@@ -168,6 +196,12 @@ def logout(req: TokenCheck):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 多设备：只作废当前这一个 token（同账号的其它设备继续有效）
+            try:
+                cur.execute("SAVEPOINT sp_out")
+                cur.execute("DELETE FROM user_tokens WHERE token=%s", (req.token,))
+            except psycopg2.Error:
+                cur.execute("ROLLBACK TO SAVEPOINT sp_out")
             cur.execute("UPDATE users SET token=NULL, token_exp=NULL WHERE token=%s", (req.token,))
         conn.commit()
         return {"status": "ok"}

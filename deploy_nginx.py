@@ -24,7 +24,15 @@ def main():
     print("📤 上传 nginx 配置...")
     
     # 读取本地 nginx 配置
-    nginx_conf_path = os.path.join(os.path.dirname(__file__), "_new_nginx.conf")
+    # 2026-10-17：改用「线上生产真身的快照」作为唯一权威来源。
+    # 原因：旧文件 _new_nginx.conf 早已与线上分叉（证书路径不同、
+    # 且缺 /icons/ 块），误跑本脚本会把生产 nginx 静默整体替换掉。
+    # 该旧文件已于同日删除，避免两份配置再次分叉。
+    # 这份快照是从线上 /etc/nginx/sites-enabled/breezeradio 原样拉取的，
+    # 因此正常情况下跑本脚本 = 无改动。
+    nginx_conf_path = os.path.join(
+        os.path.dirname(__file__), "deploy", "nginx", "breezeradio-prod.conf"
+    )
     if not os.path.exists(nginx_conf_path):
         print(f"  ❌ 找不到 {nginx_conf_path}")
         return

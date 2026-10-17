@@ -739,7 +739,13 @@ def main():
             health_ok = False
         # 2. API 检查
         try:
-            resp2 = urllib.request.urlopen("https://breezeradio.com.cn/api/v1/stations?limit=1", timeout=15)
+            # 必须带浏览器 UA：Cloudflare 的 WAF 对 Python-urllib 直接回 403，
+            # 不带 UA 的健康检查会把「API 正常」误报成「API 不可用」。
+            _api_req = urllib.request.Request(
+                "https://breezeradio.com.cn/api/v1/stations?limit=1",
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+            resp2 = urllib.request.urlopen(_api_req, timeout=15)
             data2 = json.loads(resp2.read().decode("utf-8"))
             count = len(data2.get("data", data2 if isinstance(data2, list) else []))
             if count > 0:

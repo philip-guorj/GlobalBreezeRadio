@@ -925,6 +925,26 @@
     //   { country, country_name, language, language_code, state, state_name, source, origin }
     window.USER_LOCATION = null;
     window.NEARBY_STATIONS = [];   // 附近电台缓存（按定位的国家/省份查询，由 _fetchNearbyStations 填充）
+    // 附近电台的 localStorage 缓存：冷启动先用上次成功的结果铺首屏，避免推荐页那一栏
+    // 先空着、过一会儿才蹦出来（线上查询要走网络，几百毫秒起步）。
+    // meta 用来判断缓存是否还属于当前地区（用户跨省/跨国时不能拿旧结果充数）。
+    var NEARBY_CACHE_KEY = 'brNearbyCache';
+    window._nearbyCacheMeta = null;
+    function _readNearbyCache() {
+        try {
+            var c = JSON.parse(localStorage.getItem(NEARBY_CACHE_KEY) || 'null');
+            if (!c || !c.stations || !c.stations.length) return null;
+            return c;
+        } catch (e) { return null; }
+    }
+    function _writeNearbyCache(cc, state, stateName, stations) {
+        try {
+            localStorage.setItem(NEARBY_CACHE_KEY, JSON.stringify({
+                cc: cc, state: state || '', state_name: stateName || '',
+                ts: Date.now(), stations: stations
+            }));
+        } catch (e) { /* 隐私模式 / 配额满：忽略，只是下次冷启动要等网络 */ }
+    }
     // USER_LOCATION 结构：
     //   { country, country_name, language, language_code, state, state_name, source, origin, geo_lat, geo_long }
     //   geo_lat/geo_long: GPS 定位时写入，用于计算距离排序；IP/手动时无此字段
@@ -934,9 +954,23 @@
         if (!data || !data.country) return;
         var prev = window.USER_LOCATION;
         window.USER_LOCATION = data;
+        var _ccUp = (data.country || '').toUpperCase();
+        var _stateNow = data.state || '';
+        // 冷启动：同名地区的缓存结果先顶上，推荐页「附近电台」不必等网络
+        if (!window.NEARBY_STATIONS.length) {
+            var _cached = _readNearbyCache();
+            if (_cached && (_cached.cc || '').toUpperCase() === _ccUp && (_cached.state || '') === _stateNow) {
+                window.NEARBY_STATIONS = _cached.stations;
+                window._nearbyCacheMeta = { cc: _ccUp, state: _stateNow };
+            }
+        }
         // 国家或州/省变化：清空旧的附近电台缓存，避免串地区
-        if (!prev || prev.country !== data.country || (prev.state || '') !== (data.state || '')) {
-            window.NEARBY_STATIONS = [];
+        //（缓存刚铺上的首屏属于当前地区时不清，否则等于白铺）
+        if (!prev || prev.country !== data.country || (prev.state || '') !== _stateNow) {
+            var _meta = window._nearbyCacheMeta;
+            if (!_meta || _meta.cc !== _ccUp || (_meta.state || '') !== _stateNow) {
+                window.NEARBY_STATIONS = [];
+            }
         }
         // 按国家+省份拉取附近电台（异步，完成后自动局部刷新推荐页）
         _fetchNearbyStations(data);
@@ -1027,7 +1061,18 @@
             if (collected.length === 0 && needFallback) return _pull('');   // 州省均无结果 → 国家级兜底
         }).then(function() {
             if (seq !== _nearbyReqSeq) return;   // 已被更新的请求取代，丢弃
-            if (collected.length === 0) return;
+            if (collected.length === 0) {
+                // 线上没结果（含请求失败/超时）：退回本地兜底的同地区电台，
+                // 否则推荐页那一栏会一直停在「加载中」占位
+                if (typeof _nearbyLocalFallback === 'function' && cc) {
+                    var _fb = _nearbyLocalFallback(cc, loc.state, window.currentLanguage || 'english');
+                    if (_fb.length) {
+                        window.NEARBY_STATIONS = _fb;
+                        _paintNearbySection();
+                    }
+                }
+                return;
+            }
             // 按距离排序：用户有 GPS 经纬度且电台有 geo_lat/geo_long 时启用
             var userLat = loc.geo_lat;
             var userLon = loc.geo_long;
@@ -1041,14 +1086,25 @@
                          - _haversineDist(userLat, userLon, bLat, bLon);
                 });
             }
-            window.NEARBY_STATIONS = collected.slice(0, NEARBY_MAX);   // 走马灯首屏 30 个，点「更多」最多展开到 90 个
+            window.NEARBY_STATIONS = collected.slice(0, NEARBY_MAX);
+            window._nearbyCacheMeta = { cc: cc, state: loc.state || '' };
+            _writeNearbyCache(cc, loc.state, loc.state_name, window.NEARBY_STATIONS);
             console.log('[nearby] ' + cc + (loc.state_name ? '/' + loc.state_name : '') + ' → ' + window.NEARBY_STATIONS.length + ' 个附近电台');
-            if (window._currentCategory === 'recommend') {
-                var c = document.getElementById('pageHome');
-                if (c) _renderRecommendPage(c);
-            }
+            _paintNearbySection();
         });
     }
+    /** 附近电台结果就绪后刷新推荐页那一栏：优先就地补齐（不整页重渲染） */
+    function _paintNearbySection() {
+        if (typeof window._refreshNearbySection === 'function') {
+            window._refreshNearbySection(window.NEARBY_STATIONS);   // 该入口自己会按需退回整页重渲染
+            return;
+        }
+        if (window._currentCategory === 'recommend') {
+            var c = document.getElementById('pageHome');
+            if (c) _renderRecommendPage(c);
+        }
+    }
+
     // 启动后先解析一次，之后每 60 秒轮询；手动切换地区时由 UserLocation 主动广播
     if (window.UserLocation) {
         window.UserLocation.subscribe(_applyUserLocation);

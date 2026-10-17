@@ -8,6 +8,7 @@ POSIX 自动 /bin/sh -c），Gradle 包装器按平台选 gradlew.bat / ./gradle
 Android SDK 由 gradle 自行从 ANDROID_HOME 或 android/local.properties 的 sdk.dir 解析。
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,9 @@ def assert_www_is_production():
     if not index.exists():
         sys.exit(f"[ERROR] 找不到 {index}")
     html = index.read_text(encoding="utf-8", errors="replace")
+    # 先剥掉 HTML 注释再判定：注释里出现 "sandbox-bridge.js" 只是文字说明
+    # （sandbox-media-fix.js 上方那句），并非真的引用；不剥就会误杀生产构建。
+    html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     hit = [name for marker, name in SANDBOX_INDEX_MARKERS.items() if marker in html]
     proxy = ROOT / "www" / "proxy-config.js"
     if proxy.exists() and "dev.breezeradio.com.cn" in proxy.read_text(

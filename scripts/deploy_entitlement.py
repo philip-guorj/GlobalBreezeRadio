@@ -48,7 +48,7 @@ TABLES = ("user_entitlements", "iap_transactions", "ai_daily_usage")
 
 # ============ 前端发布 ============
 # ⚠️ 同步到「站点根」而不是 /www 子目录：
-#    _new_nginx.conf:25  root /var/www/breezeradio
+#    deploy/nginx/breezeradio-prod.conf:25  root /var/www/breezeradio
 #    hot_update_only.py:41 REMOTE_DIR = "/var/www/breezeradio"
 #    hot_update_only.py:192 sync_root_assets(..., WWW_DIR, REMOTE_DIR)
 #   /var/www/breezeradio/www/ 只放后端生成的数据（builtin_stations.json 等），

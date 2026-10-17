@@ -1,10 +1,59 @@
+/**
+ * 推荐页地区白名单：中文电台只保留「大陆 + 香港 + 澳门」。
+ * 作用范围 = 推荐页 3 个网格栏目（猜你喜欢 / 本地热播 / 全球热播），展示前统一过闸，
+ * 滤掉台湾、东南亚、北美等地的中文台（如中廣系列、警察廣播電臺、美国/加拿大中文台）。
+ *
+ * 判定规则（宽进严出，避免误伤）：
+ *   1) 只对「确认为中文」的电台生效：language 以 Chinese 开头，或 languagecodes 含 zh/zho/chi/cmn/yue。
+ *      非中文台、语言字段为空的台一律原样保留。
+ *   2) 地区取 countrycode；为空时退回 country 英文名；两者都空 = 无法判定，保留不误伤。
+ * 增改地区口径只需动 _ZH_REGION_WHITELIST。
+ */
+var _ZH_REGION_WHITELIST = { CN: 1, HK: 1, MO: 1 };
+var _ZH_COUNTRY_NAMES = { 'china': 1, 'hong kong': 1, 'macao': 1, 'macau': 1 };
+
+function _isChineseStation(s) {
+    if (!s) return false;
+    var lang = String(s.language || '').toLowerCase();
+    if (/(^|[\s,;/|])chinese/.test(lang)) return true;
+    var codes = String(s.languagecodes || '').toLowerCase();
+    if (/(^|[\s,;/|])(zh|zho|chi|cmn|yue)([\s,;/|]|$)/.test(codes)) return true;
+    // 兜底：两个语言字段都空时按台名判断（radiodns 源常缺 language，如「希望之声」）。
+    // 要求「含汉字且不含假名/谚文」，避免把日文台（多带假名）、韩文台误判为中文。
+    if (!lang.trim() && !codes.trim()) {
+        var nm = String(s.name || s.station_name || '');
+        if (/[\u4e00-\u9fff]/.test(nm) && !/[\u3040-\u30ff]/.test(nm) && !/[\uac00-\ud7af]/.test(nm)) return true;
+    }
+    return false;
+}
+
+function _filterChineseRegion(list) {
+    if (!list || !list.length) return list || [];
+    return list.filter(function(s) {
+        if (!_isChineseStation(s)) return true;                 // 非中文台：不动
+        var cc = String(s.countrycode || '').trim().toUpperCase();
+        if (cc) return !!_ZH_REGION_WHITELIST[cc];
+        var cn = String(s.country || '').trim().toLowerCase();
+        if (cn) return !!_ZH_COUNTRY_NAMES[cn];
+        return true;                                            // 地区未知：不误伤
+    });
+}
+
+    /** 附近电台栏目标题：定位到州省时带上译名（渲染与「数据到货后就地补齐」共用） */
+    function _nearbySectionTitle(_t) {
+        var stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
+        if (!stateName) return _t('catNearbyStation');
+        var sNames = _t('stateNames') || {};
+        var translated = sNames[stateName] || sNames[stateName.toLowerCase()] || stateName;
+        return _t('catNearbyStation') + ' · ' + translated;
+    }
+
 function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
         var html = '<div class="category-content">';
 
         // 地理位置 / 设备语言环境（本地热播、附近电台筛选共用）
         var _geoCC = (window.USER_LOCATION && window.USER_LOCATION.country) || null;
-        var _geoState = (window.USER_LOCATION && window.USER_LOCATION.state) || null;  // 如 'CA', 'GD'
         var _deviceLang = 'en';
         try { _deviceLang = ((navigator.language || navigator.userLanguage || 'en').split('-')[0] || 'en').toLowerCase(); } catch(e) {}
         var langMap = {
@@ -20,20 +69,15 @@ function _renderRecommendPage(container) {
             'he': 'hebrew', 'fa': 'persian', 'bn': 'bengali',
             'ta': 'tamil', 'te': 'telugu', 'mr': 'marathi'
         };
-        var localLang = langMap[_deviceLang] || 'english';
-        // 附近电台：主路径取 _fetchNearbyStations 的异步查询结果；未就绪时用本地已加载电台兜底过滤
+        // 附近电台：数据只认 _fetchNearbyStations 的线上查询结果（冷启动由 localStorage 缓存垫底）。
+        // 这里曾经用「本地已加载电台」按州省兜底铺首屏，但本地池里同州省的台常常只有两三个
+        // （北京只有 2 个），线上结果一到整栏就被换成 12 个 → 用户看到「先 2 个，过一会儿变多」。
+        // 现在数据没到就先出「加载中」占位，到货后由 _refreshNearbySection 就地补齐这一栏。
         // 列表型栏目：首屏 12 个，「显示更多」每次再放 12 个，加载上限 90 个
         var _nearbyAll = (window.NEARBY_STATIONS || []);
-        var _nearbyUsingFallback = false;
-        if (!_nearbyAll.length && _geoCC) {
-            _nearbyAll = _nearbyLocalFallback(_geoCC, _geoState, localLang);
-            _nearbyUsingFallback = true;
-        }
+        var _nearbyPending = (!_nearbyAll.length && !!_geoCC);
         // 附近电台栏目标题（列表型栏目见下方「4. 附近电台」）
-        var _stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
-        var _sNames = _t('stateNames') || {};
-        var _translatedState = _sNames[_stateName] || _sNames[_stateName.toLowerCase()] || _stateName;
-        var _sectionTitle = _stateName ? _t('catNearbyStation') + ' · ' + _translatedState : _t('catNearbyStation');
+        var _sectionTitle = _nearbySectionTitle(_t);
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
         html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
@@ -63,24 +107,25 @@ function _renderRecommendPage(container) {
                 .filter(function(s) { return s && (s.language || '').toLowerCase() === stationLang; })
                 .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); });
         }
-        localHot = localHot.slice(0, RECOMMEND_GRID_MAX);
+        // 中文台地区闸门：台湾/海外中文台不上榜（放在 slice 之前，被滤掉的名额由后续台补上）
+        localHot = _filterChineseRegion(localHot).slice(0, RECOMMEND_GRID_MAX);
         if (localHot.length > 0) {
             html += _buildRecommendSection('📍', _t('catLocalHot'), localHot, 'recommend-local-hot', true);
         }
 
         // 2. 全球热播（网格卡片，最多 RECOMMEND_GRID_MAX 条）
-        var globalHot = topDuration.slice(0, RECOMMEND_GRID_MAX);
+        var globalHot = _filterChineseRegion(topDuration).slice(0, RECOMMEND_GRID_MAX);
         if (!globalHot.length) {
-            globalHot = (window.stations || [])
+            globalHot = _filterChineseRegion((window.stations || [])
                 .filter(function(s) { return s && s.clickcount > 0; })
-                .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); })
+                .sort(function(a, b) { return (b.clickcount || 0) - (a.clickcount || 0); }))
                 .slice(0, RECOMMEND_GRID_MAX);
         }
         if (globalHot.length > 0) {
             html += _buildRecommendSection('🔥', _t('catHot'), globalHot, 'recommend-global-hot');
         }
 
-        // 3. 场景歌单（列表型：首屏 12 个 +「显示更多」；按时段展示，每日全天覆盖，凌晨 22:00-5:00 显示“睡前放松”）
+        // 3. 场景歌单（列表型：整栏最多 12 个，不出「显示更多」；中文台地区闸门同样适用；按时段展示，每日全天覆盖，凌晨 22:00-5:00 显示“睡前放松”）
         var _playlistStations = null;
         var playlistsData = window.PLAYLISTS_DATA;
         if (playlistsData && playlistsData.playlists && playlistsData.playlists.length) {
@@ -105,14 +150,23 @@ function _renderRecommendPage(container) {
                 sectionAttr: ' data-slot="' + slotKey + '"'
             });
             if (activePlaylist && activePlaylist.stations && activePlaylist.stations.length) {
-                _sortStationsByLang(activePlaylist.stations);
-                _playlistStations = activePlaylist.stations;
+                // 中文台地区闸门：海外中文台（北美/东南亚等）不上榜，被滤掉的名额由后面的台补上
+                //（先复制再排序，不污染 PLAYLISTS_DATA 原始数据；过闸放在切片之前，12 个名额全部干净）
+                var _plList = _filterChineseRegion(activePlaylist.stations.slice());
+                _sortStationsByLang(_plList);
+                _playlistStations = _plList;
             }
         }
 
         // 4. 附近电台（列表型：首屏 12 个，「显示更多」每次再放 12 个，上限 90 个）
-        if (_nearbyAll.length > 0) {
-            html += _buildListSectionHTML({ icon: '📻', title: _sectionTitle, sectionKey: 'recommend-nearby-station' });
+        // 数据未到货时先出「加载中」占位（占位不是栏目数据，因此不登记进 _listSections）
+        if (_nearbyAll.length > 0 || _nearbyPending) {
+            html += _buildListSectionHTML({
+                icon: '📻',
+                title: _sectionTitle,
+                sectionKey: 'recommend-nearby-station',
+                placeholder: _nearbyPending ? _t('loadingFilter') : ''
+            });
         }
 
         // 5. 新电台（最近24小时入库，夜间照常显示；无数据时整栏隐藏。首屏 12 个，「显示更多」拉下一页）
@@ -135,8 +189,18 @@ function _renderRecommendPage(container) {
         _enableAccordion(container, 'brRecommendCollapsedV3', true);
 
         // 本地数据的列表型栏目：登记数据并渲染首屏 12 个
-        if (_playlistStations && _playlistStations.length) _setListSection('recommend-playlist', _playlistStations);
-        if (_nearbyAll.length > 0) _setListSection('recommend-nearby-station', _nearbyAll, Math.min(_nearbyAll.length, NEARBY_MAX));
+        // 场景歌单：整栏最多 RECOMMEND_PLAYLIST_MAX(12) 个电台，且不出现「显示更多」
+        //（limit 取 min(数据量, 12)，否则数据不足 12 条时会露出一个点了没反应的按钮）
+        if (_playlistStations && _playlistStations.length) {
+            _setListSection('recommend-playlist', _playlistStations,
+                Math.min(_playlistStations.length, RECOMMEND_PLAYLIST_MAX));
+        }
+        if (_nearbyAll.length > 0) {
+            _setListSection('recommend-nearby-station', _nearbyAll, Math.min(_nearbyAll.length, NEARBY_MAX));
+        } else if (_nearbyPending) {
+            // 占位期间该栏不进播放队列：否则耳机/蓝牙换台会拿到一份空列表
+            _sectionStationsMap['recommend-nearby-station'] = [];
+        }
 
         // 加载"猜你喜欢"：常听 Top6 + AI 推荐
         _loadRecommendations(container);
@@ -249,6 +313,7 @@ function _renderRecommendPage(container) {
 
     // ================= 推荐页通用常量 =================
     var RECOMMEND_GRID_MAX = 12;  // 推荐页网格栏目（猜你喜欢/本地热播/全球热播）条数上限
+    var RECOMMEND_PLAYLIST_MAX = 12;  // 推荐页「场景歌单」一栏的电台总数上限（不提供「显示更多」）
     var NEARBY_MAX = 90;     // 附近电台加载上限
     var HOT_MAX = 30;        // 热播上限：本地热播/全球热播的栏目与"查看全部"列表均不超过 30 条
 
@@ -314,7 +379,8 @@ function _renderRecommendPage(container) {
     /**
      * 生成「列表型」栏目骨架：header + 空卡片网格 + 隐藏的「显示更多」按钮
      * opts: icon / title / sectionKey / desc / sectionId /
-     * sectionStyle / sectionClass / sectionAttr / defaultExpand
+     * sectionStyle / sectionClass / sectionAttr / defaultExpand /
+     * placeholder（网格内先放的占位文案，如「加载中」，数据到货后被 _setListSection 覆盖）
      */
     function _buildListSectionHTML(opts) {
         var _t = window.t || function(k) { return k; };
@@ -337,7 +403,9 @@ function _renderRecommendPage(container) {
             html += '<span class="recommend-title">' + opts.title + '</span>';
         }
         html += '</div>';
-        html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '"></div>';
+        html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '">'
+            + (opts.placeholder ? '<div class="recommend-loading">' + opts.placeholder + '</div>' : '')
+            + '</div>';
         html += '<button type="button" class="paged-load-more" data-list-more="' + opts.sectionKey + '" style="display:none;" onclick="_listSectionMore(this)">'
             + (_t('showMore') || '显示更多') + '</button>';
         html += '</div>';
@@ -390,6 +458,30 @@ function _renderRecommendPage(container) {
         btn.style.display = (d.forceMore || d.shown < d.limit) ? '' : 'none';
     }
 
+    /**
+     * 附近电台数据到货后**就地补齐这一栏**（只重绘本栏网格）。
+     * 相比整页 _renderRecommendPage：不会重置用户已展开的条数、滚动位置，也不闪其它栏目。
+     * 栏目不在 DOM 里（首次渲染时还没定位 / 用户不在推荐页）时退回整页重渲染。
+     * @param {Array} stations 线上查询结果（window.NEARBY_STATIONS）
+     * @returns {boolean} 是否已消费这份数据（false = 栏目不在页面上，等下次渲染时自然带上）
+     */
+    window._refreshNearbySection = function(stations) {
+        var list = (stations || []).slice();
+        var sec = _recommendSectionEl('recommend-nearby-station');
+        if (list.length && sec && sec.querySelector('[data-list-grid]')) {
+            var _t = window.t || function(k) { return k; };
+            var titleEl = sec.querySelector('.recommend-title');
+            if (titleEl) titleEl.textContent = _nearbySectionTitle(_t);   // 州省名可能刚到
+            _setListSection('recommend-nearby-station', list, Math.min(list.length, NEARBY_MAX));
+            return true;
+        }
+        if (window._currentCategory === 'recommend') {
+            var c = document.getElementById('pageHome');
+            if (c) { _renderRecommendPage(c); return true; }
+        }
+        return false;
+    };
+
     /** 「显示更多」：先放本地已登记的余量，放完了再交给栏目的 more 回调（新电台=拉下一页） */
     function _showMoreListSection(key) {
         var d = _listSections[key];
@@ -438,7 +530,7 @@ function _renderRecommendPage(container) {
         var grid = document.getElementById('recommendGrid');
         if (!grid) return;
         var CACHE_KEY = 'br_recommend_cache';
-        var CACHE_VER = 5; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（5：配比改为常听6+AI6，废弃旧的8+4缓存）
+        var CACHE_VER = 6; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（6：中文台地区闸门；5：配比改为常听6+AI6，废弃旧的8+4缓存）
         var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1').replace('/v1', '/v2');
         var MAX_TOTAL = 12;
         var MAX_HISTORY = 6;   // 常听电台最多 6 个
@@ -477,6 +569,7 @@ function _renderRecommendPage(container) {
         function _renderStations(stations) {
             if (!grid.isConnected) return;
             stations = _usableStations(stations);
+            stations = _filterChineseRegion(stations);   // 地区闸门（缓存路径也走这里）
             if (stations.length === 0) {
                 grid.innerHTML = '<div class="recommend-empty">' + (window.t ? window.t('noRecommendData') : '暂无推荐') + '</div>';
                 return;
@@ -496,7 +589,7 @@ function _renderRecommendPage(container) {
                 var key = s.url || s.url_resolved || s.id || s.station_id || s.name || '';
                 if (key) seen[key] = true;
             });
-            var localResults = _localRecommend();
+            var localResults = _filterChineseRegion(_localRecommend());   // 补齐来源同样过闸
             (localResults || []).forEach(function(s) {
                 if (stations.length >= MAX_TOTAL) return;
                 var key = s.url || s.url_resolved || s.id || s.station_id || s.name || '';
@@ -513,7 +606,7 @@ function _renderRecommendPage(container) {
             loadingDone = true;
             // 不写缓存：fallback 结果可能不完整（缺 AI 推荐）
             if (historyStations && historyStations.length > 0) {
-                var padded = _padWithLocal(historyStations.slice(0, MAX_TOTAL));
+                var padded = _padWithLocal(_filterChineseRegion(historyStations).slice(0, MAX_TOTAL));
                 _renderStations(padded);
                 return;
             }
@@ -529,8 +622,8 @@ function _renderRecommendPage(container) {
             if (loadingDone) return;
             loadingDone = true;
             if (stations && stations.length > 0) {
-                // 不足 MAX_TOTAL 个时用本地推荐补齐
-                var padded = _padWithLocal(stations);
+                // 不足 MAX_TOTAL 个时用本地推荐补齐（先过地区闸门，被滤掉的名额才能补回来）
+                var padded = _padWithLocal(_filterChineseRegion(stations));
                 _saveCache(padded);
                 _renderStations(padded);
             } else {
@@ -625,7 +718,17 @@ function _renderRecommendPage(container) {
             try { window.enrichFavorites(); } catch (e) { console.warn('[renderFavoritesPage] enrichFavorites 失败:', e); }
         }
         if (!Array.isArray(favorites) || favorites.length === 0) {
-            container.innerHTML = '<div class="category-content"><div class="category-empty">' + _t('noFavStation') + '</div></div>';
+            // 收藏为空但存在分组时仍要渲染分组区：跨设备同步下「新设备刚拉回分组、
+            // 收藏还没到位」是正常中间态；把分组藏起来会让用户以为数据丢了。
+            var _gs = (window.FavGroups && window.FavGroups.getGroups) ? window.FavGroups.getGroups() : [];
+            var _groupsHtml = (_gs.length && window.FavGroups && window.FavGroups.renderSectionHTML)
+                ? window.FavGroups.renderSectionHTML() : '';
+            container.innerHTML = '<div class="category-content">' + _groupsHtml +
+                '<div class="category-empty">' + _t('noFavStation') + '</div></div>';
+            if (_groupsHtml) {
+                _bindFavoritesItemEvents(container);
+                if (window.FavGroups && window.FavGroups.bind) window.FavGroups.bind(container);
+            }
             return;
         }
         // 「全部电台」本身也是手风琴的一项（与自定义分组共用 .fav-group 结构与 toggle 委托），

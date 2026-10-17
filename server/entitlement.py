@@ -167,11 +167,21 @@ def get_user_id_from_request(request) -> Optional[int]:
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM users WHERE token=%s AND token_exp > NOW()",
-                (token,),
-            )
-            row = cur.fetchone()
+            try:
+                cur.execute("SAVEPOINT sp_uid")
+                cur.execute(
+                    "SELECT user_id FROM br_active_tokens WHERE token=%s",
+                    (token,),
+                )
+                row = cur.fetchone()
+            except Exception:  # noqa: BLE001
+                # 迁移未执行 → 回退到单 token（否则 VIP 判定会静默失效）
+                cur.execute("ROLLBACK TO SAVEPOINT sp_uid")
+                cur.execute(
+                    "SELECT id FROM users WHERE token=%s AND token_exp > NOW()",
+                    (token,),
+                )
+                row = cur.fetchone()
             return row[0] if row else None
     except Exception as exc:  # noqa: BLE001
         logger.warning("get_user_id_from_request 失败: %s", exc)

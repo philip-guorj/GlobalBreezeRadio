@@ -51,7 +51,16 @@ import urllib.request
 # 与 www/proxy-config.js 保持一致（CONFIG.cloudProxyUrl）
 PROXY_TENCENT = "https://breezeradio.com.cn/proxy/audio?url="
 
-# 与 _new_nginx.conf 中站点根一致
+# 图标库根目录 —— 全环境共用唯一一份：生产负责写入，生产与沙箱共同读取。
+# 与 deploy/nginx/breezeradio-prod.conf 中站点根一致。
+#
+# ⚠️ 不要按环境分库。本路径是全环境「写入」端的唯一出口（批跑 icon_fetcher 与
+# /proxy/icon 按需落盘都写这里）；沙箱 vhost 的 /icons/ 用 alias 指向同一目录
+# 来读取（见 deploy/nginx/breezeradio-dev.conf）。
+# 2026-10-17 的教训：沙箱曾各读各的 web 根（/var/www/breezeradio-dev/icons），
+# 那份库长期只有 44 个图标（生产 17987 个），沙箱页面约六成图标先 404 → 全部
+# 落进 /proxy/icon 现场抓取，手机上表现为「沙箱 App 图标比生产少：灰块/默认图」。
+# 以后新增任何环境，一律 alias 本目录，不要再建第二份副本。
 ICON_ROOT = "/var/www/breezeradio/icons"
 
 TARGET_SIZE = 128          # 输出边长上限

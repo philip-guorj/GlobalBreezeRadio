@@ -954,6 +954,11 @@
             });
         }
         if (!picked.length) picked = pool;   // 州省无匹配 → 国家级兜底
+        // 州省匹配太少时用本国其它台补足 12 条（线上接口的 state 过滤也是这种软过滤：
+        // state=Beijing 实际返回的是「北京优先 + 全国补足」，所以这里口径保持一致）
+        if (picked.length < 12 && pool.length > picked.length) {
+            pool.forEach(function(s) { if (picked.indexOf(s) < 0) picked.push(s); });
+        }
         // 有 GPS 经纬度时先按距离排序，否则按语种排序
         var _userLat = (window.USER_LOCATION && window.USER_LOCATION.geo_lat);
         var _userLon = (window.USER_LOCATION && window.USER_LOCATION.geo_long);

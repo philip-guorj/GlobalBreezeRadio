@@ -619,16 +619,8 @@
         // 进入探索页：清空所有预设筛选条件（语言/地区/分类/关键词）
         _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '' };
 
-        // 构建筛选 UI
+        // 构建筛选 UI（原「使用说明」引导块已移除：筛选区本身的标签已足够自解释）
         var html = '<div class="explore-container">'
-            + '<div class="explore-guide">'
-            + '  <div class="explore-guide-title">' + _t('exploreGuideTitle') + '</div>'
-            + '  <ul class="explore-guide-list">'
-            + '    <li>' + _t('exploreGuide1') + '</li>'
-            + '    <li>' + _t('exploreGuide2') + '</li>'
-            + '    <li>' + _t('exploreGuide3') + '</li>'
-            + '  </ul>'
-            + '</div>'
             + '<div class="explore-section">'
             + '  <div class="explore-row"><span class="explore-label">' + _t('exploreLanguage') + '</span>'
             + '    <button class="explore-btn" id="exploreLangBtn" onclick="_openLangPicker()">' + _t('exploreAll') + '</button>'
