@@ -387,6 +387,8 @@ def main():
         #    「网络错误，请稍后重试」（Starlette 未捕获异常返回 text/plain，
         #    前端 r.json() 解析失败后落进 catch）。
         #    今后修改这些模块务必用本脚本部署，避免入口与依赖版本错配。
+        #    icon_fetcher.py 同样被 /proxy/icon 延迟 import（改完需重启 br-api 才生效）；
+        #    fetch_station_icons.py 是图标预取工具，也从 /home/ubuntu/ 运行。
         print(f"\n{'='*60}")
         print("📤 批量同步 server/ 运行时依赖 → /home/ubuntu/")
         print(f"{'='*60}")
@@ -396,6 +398,8 @@ def main():
             "server/geo_regions.py",
             "server/recommendation.py",
             "server/db_config.py",
+            "server/icon_fetcher.py",
+            "server/fetch_station_icons.py",
         ]
         for rel in runtime_deps:
             local_p = os.path.join(LOCAL_DIR, rel)

@@ -93,6 +93,19 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 # 出口顺序：(名称, URL 前缀)；None 表示源站直连
 EXITS = (("direct", None), ("tencent", PROXY_TENCENT))
 
+# ── 第三方兜底出口 ───────────────────────────────────────────────
+# 背景：相当一部分图标源站挂在 Cloudflare「托管质询」后面，对数据中心 IP
+# （腾讯云）直接回 403 + JS 挑战页，自有两个出口都拿不到图（实测
+# cdn.onlineradiobox.com，加 Referer 也无效）；而真实浏览器/手机（住宅 IP）
+# 能过。wsrv.nl（images.weserv.nl）是公开图片代理，由它自己的出口去抓同一个
+# favicon 再回传，绕开针对我们 IP 的质询，且拿回的是**原图**（实测响应头
+# x-upstream-response-length = 15025，与源图字节数一致）。
+# 用法约束：只在自有出口均失败（判为 error）后追加一次，且**只贡献成功**——
+# 不参与 miss/skip 的终态判定，避免第三方偶发抖动把电台永久判死。
+# 关掉：BR_ICON_TP_FALLBACK=0；换服务：BR_ICON_TP_PREFIX=...
+TP_PREFIX = os.getenv("BR_ICON_TP_PREFIX", "https://wsrv.nl/?url=")
+TP_ENABLED = os.getenv("BR_ICON_TP_FALLBACK", "1") != "0"
+
 
 # ---------------------------------------------------------------- 命名契约
 def icon_hash(url: str) -> str:
@@ -366,8 +379,33 @@ def transcode_png(data: bytes):
 
 
 # ---------------------------------------------------------------- 单条抓取
+def _tp_fetch(url: str, timeout: float, attempts: int = 2):
+    """第三方兜底：把原始 favicon URL 交给公开图片代理去抓，返回 PNG 字节或 None。
+
+    为什么能绕开：源站的 Cloudflare 质询针对的是**我们自己的出口 IP**，代理服务
+    从它自己的出口取图不会触发质询（实测拿回的是原图，非缩略图）。只返回可用
+    PNG —— 任何异常 / 非图片内容一律返回 None，让调用方维持原有判定，
+    绝不因为第三方的抖动而改变终态语义。
+
+    重试一次的理由：第三方链路偶发 connection reset（实测本地两台机器都出现过
+    一次失败一次成功），单次尝试会在台账上留下假阴性；多试一次成本极低。
+    """
+    if not TP_PREFIX:
+        return None
+    target = _proxy(TP_PREFIX, url)
+    for _ in range(max(1, attempts)):
+        data, _status, ctype, _err = _http_get(target, timeout)
+        if data is None:
+            continue
+        if looks_like_svg(data, ctype) or looks_like_html(data, ctype):
+            return None
+        png, _why = transcode_png(data)
+        return png
+    return None
+
+
 def fetch_icon(url: str, timeout: float = 8.0, proxy_timeout: float = 10.0):
-    """依次尝试三出口，返回结果字典。
+    """依次尝试自有出口（失败再追加一次第三方兜底），返回结果字典。
 
     state: ok / miss / skip / error
       ok   —— 已得到可用 PNG 字节
@@ -447,6 +485,16 @@ def fetch_icon(url: str, timeout: float = 8.0, proxy_timeout: float = 10.0):
         state, decisive = "miss", "HTTP %d" % final_4xx_code
     else:
         state, decisive = "error", (first_err or last_err)
+
+    # ── 第三方兜底出口 ──
+    # 仅当自有出口都没拿到（state=error，即网络异常/超时/403/429/5xx）时追加一次。
+    # 只贡献成功：失败一律不改动上面的 state，避免第三方的一次抖动把电台
+    # 从 error(可重试) 误降成 miss/skip(终态，永不重试)。
+    if state == "error" and TP_ENABLED:
+        tp = _tp_fetch(url, proxy_timeout)
+        if tp:
+            return {"data": tp, "state": "ok", "via": "wsrv",
+                    "http_status": 200, "error": None}
 
     # http_status / error 要记「有诊断价值」的那一个，而不是无条件用末次结果：
     # 代理出口的 502 是噪声（原 Render 出口把上游非 2xx 一律转 502），用它会把

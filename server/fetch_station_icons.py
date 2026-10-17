@@ -20,6 +20,7 @@
 """
 
 import argparse
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -28,7 +29,8 @@ from datetime import datetime
 sys.path.insert(0, "/home/ubuntu")
 
 from icon_fetcher import (  # noqa: E402
-    ICON_ROOT, fetch_icon, icon_hash, icon_relpath, resolve_verdict, write_png,
+    ICON_ROOT, fetch_icon, icon_abspath, icon_hash, icon_relpath,
+    resolve_verdict, write_png,
 )
 
 UPSERT = """
@@ -52,6 +54,27 @@ def log(msg):
 
 
 # ------------------------------------------------------------------ 任务集
+def ok_but_missing(cur):
+    """台账 state=ok 但磁盘文件不存在 —— 「静默损坏」的条目。
+
+    历史成因：早期第三出口 render（美国）抓成功后落盘，该出口 2026-09 被摘除后
+    那批文件在磁盘上丢失（实测 840/845 丢失），台账却仍记 ok。而 ok 是终态，
+    正常选择逻辑永不重抓 —— 这些电台只能永远显示默认图标，且没有任何告警。
+    因此每次运行都做一次存在性核对（两万次 stat，亚秒级），把丢失的补回。
+    """
+    cur.execute("SELECT favicon_url FROM station_icons WHERE state = 'ok'")
+    out = []
+    for (u,) in cur.fetchall():
+        if not u:
+            continue
+        try:
+            if not os.path.exists(icon_abspath(u)):
+                out.append(u)
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
 def load_targets(cur, args):
     """待抓 URL：活跃电台中形如 http(s) 的 favicon，去掉 worker 不处理的 SVG。
 
@@ -76,8 +99,23 @@ def load_targets(cur, args):
                OR (%s AND i.state = 'error'))
         ORDER BY 1
     """
+    if args.heal_missing:
+        urls = ok_but_missing(cur)
+        log("--heal-missing：台账 ok 但文件缺失 %d 条" % len(urls))
+        if args.limit:
+            urls = urls[:args.limit]
+        return urls
+
     cur.execute(sql, (bool(args.retry_errors),))
     urls = [r[0] for r in cur.fetchall()]
+
+    # 自愈：把「台账 ok 但文件缺失」的追加进来（详见 ok_but_missing 注释）
+    missing = ok_but_missing(cur)
+    if missing:
+        log("⚠️ 台账 ok 但文件缺失 %d 条，已追加到本轮重抓" % len(missing))
+        seen = set(urls)
+        urls.extend(u for u in missing if u not in seen)
+
     if args.limit:
         urls = urls[:args.limit]
     return urls
@@ -108,6 +146,8 @@ def main():
     ap.add_argument("--timeout", type=float, default=8.0, help="直连超时(秒)")
     ap.add_argument("--proxy-timeout", type=float, default=10.0, dest="proxy_timeout")
     ap.add_argument("--retry-errors", action="store_true", dest="retry_errors")
+    ap.add_argument("--heal-missing", action="store_true", dest="heal_missing",
+                    help="只重抓「台账 ok 但磁盘文件缺失」的条目（静默损坏修复）")
     ap.add_argument("--dry-run", action="store_true", dest="dry_run",
                     help="只抓不落盘/不写库，用于验证出口与转码")
     ap.add_argument("--report", action="store_true", help="只打印台账统计")
