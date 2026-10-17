@@ -95,6 +95,7 @@ textarea{min-height:100px;font-family:Consolas,'Courier New',monospace}
       <a href="/admin/users" class="{% if section=='users' %}active{% endif %}">👤 用户</a>
       <a href="/admin/analytics" class="{% if section=='analytics' %}active{% endif %}">📈 分析</a>
       <a href="/admin/ops" class="{% if section=='ops' %}active{% endif %}">📋 运营看板</a>
+      <a href="/admin/db/station_reports" class="{% if section=='db' and 'reports' in request.url.path %}active{% else %}{% if section=='db' %}inactive{% endif %}{% endif %}" style="{% if section!='db' or 'reports' not in request.url.path %}opacity:.6{% endif %}">⚠️ 举报记录</a>
       <a href="/admin/db/invite_codes" class="{% if section=='db' %}active{% endif %}">🎟️ 邀请码</a>
     </nav>
   </div>

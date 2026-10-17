@@ -158,6 +158,23 @@ TABLE_CONFIG = {
         "count_sql": "SELECT COUNT(*) FROM invite_codes",
         "order_by": "created_at DESC",
     },
+    "station_reports": {
+        "title": "⚠️ 举报记录",
+        "pk": "id",
+        "list_cols": ["id", "station_name", "reason", "detail", "device_id", "status", "review_note", "created_at"],
+        "edit_cols": ["status", "review_note"],
+        "readonly_cols": ["id", "station_uuid", "station_name", "reason", "detail", "device_id", "ip_address", "created_at"],
+        "search_cols": ["station_name", "reason", "status"],
+        "display": "举报记录",
+        "count_sql": "SELECT COUNT(*) FROM station_reports",
+        "join_list": """SELECT r.id, s.name as station_name, r.reason, r.detail,
+                  r.device_id, r.status, r.review_note, r.created_at
+                  FROM station_reports r
+                  LEFT JOIN stations s ON s.station_uuid = r.station_uuid
+                  ORDER BY r.created_at DESC""",
+        "list_display_cols": ["id", "station_name", "reason", "detail", "device_id", "status", "review_note", "created_at"],
+        "order_by": "created_at DESC",
+    },
 }
 
 logging.basicConfig(level=logging.INFO)
@@ -1642,6 +1659,104 @@ async def db_table_delete(request: Request, table_key: str, record_id: str):
     if err:
         return RedirectResponse(url=f"/admin/db/{table_key}?msg={err}&msg_type=err", status_code=302)
     return RedirectResponse(url=f"/admin/db/{table_key}?msg=记录已删除", status_code=302)
+
+
+# ============ 举报记录状态更新（2026-10-18，App Store 1.2 内容治理） ============
+
+@app.post("/admin/api/reports/{report_id}/status")
+async def update_report_status(request: Request, report_id: int):
+    """批量或单条更新举报状态。
+
+    请求体（JSON）：
+      { "status": "processed"|"dismissed", "review_note": "备注" }
+    - status 必填：processed（已处理）或 dismissed（误报）
+    - review_note 可选：管理员备注
+    """
+    redir = require_admin(request)
+    if redir:
+        return redir
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "无效的 JSON"})
+
+    new_status = (body.get("status") or "").strip().lower()
+    if new_status not in ("processed", "dismissed"):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "status 必须为 processed 或 dismissed"})
+    review_note = (body.get("review_note") or "").strip()[:500]
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 先确认记录存在
+            cur.execute("SELECT id, status FROM station_reports WHERE id = %s", (report_id,))
+            row = cur.fetchone()
+            if not row:
+                conn.close()
+                return JSONResponse(status_code=404, content={"ok": False, "error": "举报记录不存在"})
+
+            cur.execute(
+                "UPDATE station_reports SET status = %s, review_note = %s, reviewed_at = NOW() WHERE id = %s",
+                (new_status, review_note or None, report_id),
+            )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"[reports] 更新举报 #{report_id} 失败: {e}")
+        return JSONResponse(status_code=500, content={"ok": False, "error": str(e)})
+    finally:
+        conn.close()
+
+    return JSONResponse({"ok": True, "id": report_id, "status": new_status})
+
+
+@app.post("/admin/api/reports/bulk-status")
+async def bulk_update_report_status(request: Request):
+    """批量更新举报状态。
+
+    请求体（JSON）：
+      { "ids": [1, 2, 3], "status": "processed"|"dismissed", "review_note": "备注" }
+    """
+    redir = require_admin(request)
+    if redir:
+        return redir
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "无效的 JSON"})
+
+    ids = body.get("ids") or []
+    new_status = (body.get("status") or "").strip().lower()
+    if new_status not in ("processed", "dismissed"):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "status 必须为 processed 或 dismissed"})
+    if not ids:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "ids 不能为空"})
+    review_note = (body.get("review_note") or "").strip()[:500]
+
+    # 限制单次批量上限，防止误操作
+    ids = ids[:100]
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            placeholders = ",".join(["%s"] * len(ids))
+            cur.execute(
+                f"UPDATE station_reports SET status = %s, review_note = %s, reviewed_at = NOW() "
+                f"WHERE id IN ({placeholders})",
+                [new_status, review_note or None] + ids,
+            )
+            updated = cur.rowcount
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"[reports] 批量更新失败: {e}")
+        return JSONResponse(status_code=500, content={"ok": False, "error": str(e)})
+    finally:
+        conn.close()
+
+    return JSONResponse({"ok": True, "updated": updated})
 
 
 @app.post("/admin/invite-codes/generate")
