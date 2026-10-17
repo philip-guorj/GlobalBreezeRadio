@@ -750,12 +750,8 @@ window.sppMiniToggleFav = function() {
                 // 必须用 closest 归一化到按钮本身，并阻断冒泡，不再参与双击手势。
                 if (e.target.closest && e.target.closest('.spp-mini-playbtn')) {
                     e.stopPropagation();
-                    var idx = _sppState.index;
-                    if (typeof idx === 'number' && idx >= 0) {
-                        playStation(idx);
-                    } else if (typeof window.togglePlay === 'function') {
-                        window.togglePlay();
-                    }
+                    // 用统一的 togglePlay（按当前播放状态切换，不依赖索引），修复安卓端点按不能暂停
+                    if (typeof window.togglePlay === 'function') window.togglePlay();
                     return;
                 }
                 // 收藏星星点击（同上，closest 判定，避免点到 svg 时误触发播放/暂停）
@@ -780,11 +776,8 @@ window.sppMiniToggleFav = function() {
                 } else {
                     _miniClickTimer = setTimeout(function(){
                         _miniClickTimer = null;
-                        // 超时未双击 → 切换播放/暂停
-                        var idx = _sppState.index;
-                        if (typeof idx === 'number' && idx >= 0) {
-                            playStation(idx);
-                        }
+                        // 超时未双击 → 切换播放/暂停（统一用 togglePlay，安卓端可正确暂停/恢复）
+                        if (typeof window.togglePlay === 'function') window.togglePlay();
                     }, 300);
                 }
             });
