@@ -2391,6 +2391,24 @@
         .spp-mini-favbtn.is-favorite svg {
             fill: #f59e0b;
         }
+        .spp-mini-reportbtn {
+            width: 44px; height: 44px;
+            border: none; background: transparent; color: #ef4444;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.15s ease;
+            flex-shrink: 0;
+        }
+        .spp-mini-reportbtn:hover {
+            background: rgba(239,68,68,0.12);
+        }
+        .spp-mini-reportbtn:active {
+            transform: scale(0.88);
+        }
+        .spp-mini-reportbtn svg {
+            width: 18px;
+            height: 18px;
+        }
         .spp-mini-playbtn {
             width: 44px; height: 44px;
             border: none; background: transparent; color: var(--primary);

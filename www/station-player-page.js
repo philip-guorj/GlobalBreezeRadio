@@ -255,6 +255,19 @@
         _updateSppRecordBtn(station);
         _updateSppPlayBtn();
         _syncAllFavButtons();
+        // 迷你举报按钮：有电台时显示，无电台时隐藏
+        var _miniRpt = document.getElementById('sppMiniReportBtn');
+        if (_miniRpt) _miniRpt.style.display = (station && station.station_uuid) ? '' : 'none';
+        // 「我的」页「当前播放」提示
+        var _reportCurrent = document.getElementById('mineReportCurrent');
+        if (_reportCurrent) {
+            if (station && station.name) {
+                _reportCurrent.textContent = (window.t ? window.t('mineReportCurrent', '当前播放：{0}').replace('{0}', station.name) : ('当前播放：' + station.name));
+                _reportCurrent.style.display = '';
+            } else {
+                _reportCurrent.style.display = 'none';
+            }
+        }
         // 刷新相似推荐
         _renderSppRecWithRetry(station);
     };
@@ -758,6 +771,12 @@
                         window._toggleStationFavorite(_sppState.station, null);
                         _syncAllFavButtons();
                     }
+                    return;
+                }
+                // 举报按钮点击（mini 条上始终可见，不依赖浮动播放页的 VIP 门控）
+                if (e.target.closest && e.target.closest('.spp-mini-reportbtn')) {
+                    e.stopPropagation();
+                    if (typeof window._openStationReportModal === 'function') window._openStationReportModal();
                     return;
                 }
                 // 展开箭头单击直接打开
@@ -1319,5 +1338,27 @@
                 if (window.showToast) window.showToast(_reportText('reportFail', '提交失败，请稍后重试或通过「关于」页的邮箱联系我们'));
             });
         });
+    };
+
+    // 「我的」页面举报入口：自动填入当前播放电台信息（若存在）
+    // 逻辑：优先 _sppState.station（浮动页最后选中的），其次 window.currentStationIndex
+    //       都没有则提示用户先播放一个电台
+    window.openReportFromMine = function () {
+        // 取当前电台
+        var st = null;
+        if (window.__BR && window.__BR._sppState && window.__BR._sppState.station) {
+            st = window.__BR._sppState.station;
+        } else if (window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex]) {
+            st = window.stations[window.currentStationIndex];
+        }
+        if (!st) {
+            if (window.showToast) window.showToast(_reportText('reportNoStation', '请先播放一个电台，再来举报'));
+            return;
+        }
+        // 同步到 _sppState 让弹窗复用原有逻辑
+        if (window.__BR && window.__BR._sppState) {
+            window.__BR._sppState.station = st;
+        }
+        window._openStationReportModal();
     };
 

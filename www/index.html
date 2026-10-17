@@ -475,6 +475,17 @@
                         <div id="mineEulaDesc" style="font-size:12px;color:var(--gray-500);">查看用户协议与服务条款</div>
                     </div>
                 </div>
+                <!-- 举报电台（审核 1.2 内容治理） -->
+                <div class="mine-card" id="mineReportCard">
+                    <div class="mine-card-title mine-card-clickable" onclick="if(window.openReportFromMine)window.openReportFromMine()">
+                        <span id="mineReportTitle">⚠️ 举报电台</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">›</span>
+                    </div>
+                    <div class="mine-card-body">
+                        <div id="mineReportDesc" style="font-size:12px;color:var(--gray-500);">发现违规电台？一键提交，我们将在 24 小时内处理</div>
+                        <div id="mineReportCurrent" style="font-size:12px;color:#2563eb;margin-top:4px;display:none;"></div>
+                    </div>
+                </div>
                 <!-- 隐私（关于之上） -->
                 <div class="mine-card" id="minePrivacyCard">
                     <div class="mine-card-title mine-card-clickable" id="minePrivacyHeader" onclick="if(window.openPrivacyPolicy)window.openPrivacyPolicy()">
@@ -1082,6 +1093,9 @@
             </button>
             <button class="spp-mini-favbtn" id="sppMiniFavBtn" title="收藏">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            </button>
+            <button class="spp-mini-reportbtn" id="sppMiniReportBtn" title="举报" style="display:none;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
             </button>
             <span class="spp-mini-expand">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"></polyline></svg>

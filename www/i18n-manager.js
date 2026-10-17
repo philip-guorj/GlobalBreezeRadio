@@ -863,6 +863,9 @@ const translations = {
         minePrivacyDesc: '查看隐私政策与数据使用说明',
         mineEula: '📜 用户协议',
         mineEulaDesc: '查看用户协议与服务条款',
+        mineReport: '⚠️ 举报电台',
+        mineReportDesc: '发现违规电台？一键提交，我们将在 24 小时内处理',
+        mineReportCurrent: '当前播放：{0}',
         mineAccountDeleteBtn: '注销账号',
         sppReport: '举报',
         reportNoStation: '当前没有正在查看的电台',
@@ -1724,6 +1727,9 @@ const translations = {
         minePrivacyDesc: 'View privacy policy and data usage',
         mineEula: '📜 User Agreement',
         mineEulaDesc: 'View the terms of service',
+        mineReport: '⚠️ Report Station',
+        mineReportDesc: 'Found inappropriate content? Submit a report — we review within 24 hours',
+        mineReportCurrent: 'Currently playing: {0}',
         mineAccountDeleteBtn: 'Delete Account',
         sppReport: 'Report',
         reportNoStation: 'No station is currently selected',
@@ -2022,6 +2028,10 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineEula || '📜 用户协议';
     el = document.getElementById('mineEulaDesc');
     if (el) el.textContent = t.mineEulaDesc || '查看用户协议与服务条款';
+    el = document.getElementById('mineReportTitle');
+    if (el) el.textContent = t.mineReport || '⚠️ 举报电台';
+    el = document.getElementById('mineReportDesc');
+    if (el) el.textContent = t.mineReportDesc || '发现违规电台？一键提交，我们将在 24 小时内处理';
     // "检查更新"文字（在版本更新 card 中，网页访客同上面跳过低覆盖）
     var updateCheckEl = document.querySelector('#mineUpdateCard .mine-card-body > div > div > div:first-child');
     if (updateCheckEl && !_noNative) updateCheckEl.textContent = t.checkUpdate || '检查更新';
@@ -2045,6 +2055,9 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppReport || '举报';
     el = document.getElementById('sppShareLabel');
     if (el) el.textContent = t.sppShare;
+    // 举报按钮：始终可见（不依赖浮动播放页的 VIP 门控），播放任何电台后显现
+    var miniReport = document.getElementById('sppMiniReportBtn');
+    if (miniReport) miniReport.title = t.sppReport || '举报';
     el = document.getElementById('sppLoadingText');
     if (el) el.textContent = t.sppLoading;
     el = document.getElementById('sppMiniText');
