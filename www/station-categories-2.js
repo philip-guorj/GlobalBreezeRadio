@@ -98,15 +98,20 @@
         var oldBtn = resultsEl.querySelector('.explore-load-more');
         if (end < data.stations.length) {
             var remaining = data.stations.length - end;
+            var _canMore = !!(window.Entitlement && window.Entitlement.canLoadMore());
             var _moreLabel = (window.brT
                 ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
                 : '加载更多 (' + remaining + ' 台)');
+            // 非会员：「加载更多」直接展示 VIP 🔒 锁定标识
+            var _moreText = _canMore ? _moreLabel : ('VIP 🔒 ' + _moreLabel);
+            var _lockedCls = _canMore ? '' : ' vip-locked';
             if (oldBtn) {
-                oldBtn.textContent = _moreLabel;
+                oldBtn.textContent = _moreText;
+                oldBtn.className = 'explore-load-more paged-load-more' + _lockedCls;
             } else {
                 var btn = document.createElement('button');
-                btn.className = 'explore-load-more paged-load-more';
-                btn.textContent = _moreLabel;
+                btn.className = 'explore-load-more paged-load-more' + _lockedCls;
+                btn.textContent = _moreText;
                 btn.onclick = function() {
                     // VIP 门控（fail-closed）：非会员不触发加载，改为开通引导
                     if (!window.Entitlement || !window.Entitlement.canLoadMore()) {

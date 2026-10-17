@@ -298,7 +298,7 @@
                 // 查看更多 → 跳转搜索页（方案B：非会员显示 🔒，点击弹开通引导）
                 var moreLabel = _t('catViewMore');
                 var _vipOk = !(window.Entitlement && !window.Entitlement.canLoadMore());
-                var moreText = _vipOk ? (moreLabel + ' →') : ('🔒 ' + moreLabel + '（VIP）');
+                var moreText = _vipOk ? (moreLabel + ' →') : ('VIP 🔒 ' + moreLabel);
                 cardHtml += '<button class="cat-view-more" onclick="window.catGoExplore(\'' + group.type + '\',\'' + (tile.value).replace(/'/g, "\\'") + '\')">' + moreText + '</button>';
 
                 grid.className = 'cat-tile-panel-content';

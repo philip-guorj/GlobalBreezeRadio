@@ -284,14 +284,17 @@
 
         /**
          * 主入口：权益门控拦截时调用。
-         *  Android/Web —— 先展示「VIP 价值页」（用权益吸引升级），用户点击开通时才进入登录前置与微信验证。
-         *  iOS        —— 直接进入 Apple 内购价目页（iap-apple.js 的 showPurchase 已含权益清单与价格），
-         *                这里只补上「登录前置」，避免买完找不到账号。
+         *  全平台 —— 先展示「VIP 价值页」（用权益吸引升级），由用户选择：
+         *    订阅/开通 → 登录前置（未登录时记住意图并拉起登录，登录成功自动续接付费）→ 平台购买
+         *    登录 / 注册 → 换个身份，登录后自动续接付费
+         *    以后再说 → 关闭
+         *  iOS 已登录时跳过价值页，直接进 Apple 内购价目页（iap-apple.js 的 showPurchase 已含权益清单与价格）。
          */
         showVipPrompt: function (feature) {
             api._pendingFeature = null;   // 新一轮引导，重置旧购买意图
-            if (state.platform === 'ios') { api._proceedToPurchase(feature); return; }
-            try { api._renderValueModal(feature); } catch (e) {
+            var logged = _loggedIn();
+            if (state.platform === 'ios' && logged) { api._proceedToPurchase(feature); return; }
+            try { api._renderValueModal(feature, logged); } catch (e) {
                 if (typeof global.showToast === 'function') global.showToast(_t('vipRequired'));
             }
         },
@@ -318,20 +321,24 @@
             if (typeof global.showToast === 'function') global.showToast(_t('vipPayUnavailable'));
         },
 
-        /** VIP 价值页：列权益、讲价值，主按钮才进入登录/付费 */
-        _renderValueModal: function (feature) {
-            var logged = _loggedIn();
+        /** VIP 价值页：列权益、讲价值。未登录时展示「订阅/开通 + 登录/注册 + 以后再说」三个选项 */
+        _renderValueModal: function (feature, logged) {
+            logged = (logged === undefined) ? _loggedIn() : logged;
             var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB6')]
                 .filter(function (x) { return !!x; });
+            var sub = logged ? _t('vipValueSub') : (_t('vipLoginPrompt') || _t('vipValueSub'));
             api._renderModal({
                 icon: '👑',
                 title: _t('vipTitle'),
-                subtitle: _t('vipValueSub'),
+                subtitle: sub,
                 feature: feature || '',
                 benefits: benefits,
-                primaryLabel: logged ? _t('vipOpenNow') : _t('vipLoginToOpen'),
+                primaryLabel: logged ? _t('vipOpenNow') : _t('vipSubscribeBtn'),
                 onPrimary: function () { api._proceedToPurchase(feature); },
-                showInvite: true
+                showInvite: true,
+                // 未登录时额外给「登录 / 注册」按钮（换身份），登录后经 _startLoginWatcher 自动续接付费
+                showLogin: !logged,
+                loginFeature: feature
             });
         },
 
@@ -559,6 +566,25 @@
                 + 'color:#999;cursor:pointer;text-align:center;line-height:1.4;';
             later.onclick = function () { closeModal(); };
 
+            // 可选「登录 / 注册」按钮：未登录场景下给「换个身份」的出口
+            var loginBtn = null;
+            if (opts.showLogin !== false) {
+                loginBtn = document.createElement('button');
+                loginBtn.type = 'button';
+                loginBtn.textContent = opts.loginLabel || _t('vipLoginBtn') || _t('mineAccountLoginBtn') || '登录 / 注册';
+                loginBtn.style.cssText = 'width:100%;padding:11px 0;margin-top:8px;'
+                    + 'border:1px solid var(--ios-blue);border-radius:10px;background:transparent;'
+                    + 'color:var(--ios-blue);font-size:var(--font-15);font-weight:600;cursor:pointer;';
+                loginBtn.onclick = function () {
+                    if (opts.loginFeature !== undefined) {
+                        api._pendingFeature = (opts.loginFeature == null ? '' : String(opts.loginFeature));
+                    }
+                    api._closeModal(true);        // 保留 _pendingRetry 与续跑通道
+                    if (typeof global.showLogin === 'function') global.showLogin();
+                    api._startLoginWatcher();    // 兜底：登录成功未派发事件时也能续跑
+                };
+            }
+
             // 邀请码入口：低权重文字链（默认折叠），置于弹窗最末，绝不与「开通会员」并列
             var inviteLink = document.createElement('button');
             inviteLink.type = 'button';
@@ -595,6 +621,7 @@
             if (benefitsBox) box.appendChild(benefitsBox);
             if (noteEl && noteEl.textContent) box.appendChild(noteEl);
             box.appendChild(btn);
+            if (loginBtn) box.appendChild(loginBtn);   // 未登录场景：主按钮之后、邀请码之前给「登录 / 注册」出口
             if (opts.showLater !== false) box.appendChild(later);   // 祝贺页等成功场景不提供「以后再说」
             inviteArea.appendChild(inviteNote);
             inviteArea.appendChild(input); inviteArea.appendChild(status); inviteArea.appendChild(redeem);
@@ -620,7 +647,8 @@
         '查看更多电台': 'vipFeatMoreStations',
         'AI 智能搜索': 'vipFeatAiSearch',
         '浮动播放页': 'vipFeatFloatPlayer',
-        '音量稳定': 'vipFeatVolStab'
+        '音量稳定': 'vipFeatVolStab',
+        '主题颜色': 'vipFeatThemeColor'
     };
     function _trFeature(feature) {
         if (!feature) return '';

@@ -39,10 +39,13 @@
         if (end < data.stations.length) {
             var remaining = data.stations.length - end;
             var btn = document.createElement('button');
-            btn.className = 'paged-load-more';
-            btn.textContent = (window.brT
+            var _canMore = !!(window.Entitlement && window.Entitlement.canLoadMore());
+            var _moreBase = (window.brT
                 ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
                 : '加载更多 (' + remaining + ' 台)');
+            btn.className = _canMore ? 'paged-load-more' : 'paged-load-more vip-locked';
+            // 非会员：按钮直接展示 VIP 🔒 锁定标识
+            btn.textContent = _canMore ? _moreBase : ('VIP 🔒 ' + _moreBase);
             btn.onclick = function() {
                 // VIP 门控（fail-closed）：非会员不触发加载，改为开通引导
                 if (!window.Entitlement || !window.Entitlement.canLoadMore()) {

@@ -8,8 +8,7 @@
             var tip = document.createElement('button');
             tip.id = 'searchLoadMoreBtn';
             tip.className = 'search-load-more vip-locked';
-            tip.innerHTML = '<span style="font-size:16px;line-height:1;">🔒</span>'
-                + ' <span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin:0 6px;">VIP</span>'
+            tip.innerHTML = '<span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-right:6px;">VIP 🔒</span>'
                 + (window.brT ? window.brT('vipLockedMore', '开通会员查看全部') : '开通会员查看全部');
             tip.style.cssText = 'width:100%;padding:12px 0;margin-top:8px;border:1px solid #d5432f;'
                 + 'border-radius:10px;background:#fff;color:#d5432f;font-size:14px;font-weight:600;cursor:pointer;'
@@ -432,8 +431,7 @@
                 }
             } else {
                 card.innerHTML =
-                    '<div class="mine-card-title">🔒 ' + _mt('mineVolStabTitle', '音量稳定')
-                    + ' <span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-left:4px;">VIP</span></div>'
+                    '<div class="mine-card-title"><span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-right:6px;">VIP 🔒</span>' + _mt('mineVolStabTitle', '音量稳定') + '</div>'
                     + '<div class="mine-card-body" style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</div>';
                 card.style.cursor = 'pointer';
                 card.onclick = function() {
@@ -1556,12 +1554,35 @@
         royal:    { primary: '#2563eb', primaryDark: '#1e3a8a', primaryLight: '#93c5fd', primaryLightest: '#dbeafe', rgb: '37,99,235' },
     };
 
+    // 主题色 VIP 权益：品牌红(default) 免费，其余古典色 / 蓝系为会员专属
+    var PREMIUM_THEMES = {
+        tianbi: true, zhusha: true, zhuqing: true, qiuxiang: true, xuance: true,
+        trust: true, klein: true, electric: true, royal: true
+    };
+    function _isThemePremium(theme) { return !!PREMIUM_THEMES[theme]; }
+    // 当前用户能否使用某主题：免费色人人可用；付费色需会员或门控关闭
+    function _canUseTheme(theme) {
+        if (!_isThemePremium(theme)) return true;
+        if (!window.Entitlement) return true;
+        return window.Entitlement.isVip() || !window.Entitlement.isEnforced();
+    }
+
     window.getColorTheme = function() {
-        return localStorage.getItem(COLOR_THEME_KEY) || 'default';
+        var t = localStorage.getItem(COLOR_THEME_KEY) || 'default';
+        // 免费用户（门控开启时）不得保留付费主题，回退默认，避免越权显示
+        if (!_canUseTheme(t)) return 'default';
+        return t;
     };
 
     window.setColorTheme = function(theme) {
         if (!COLOR_THEMES[theme]) return;
+        // 主题色 VIP 门控：免费用户（门控开启时）点击付费色 → 弹升级引导，不切换
+        if (!_canUseTheme(theme)) {
+            if (typeof window.Entitlement.showVipPrompt === 'function') {
+                window.Entitlement.showVipPrompt('主题颜色');
+            }
+            return;
+        }
         localStorage.setItem(COLOR_THEME_KEY, theme);
         _applyColorTheme();
         _updateColorThemeButtons(theme);
@@ -1594,6 +1615,25 @@
         var items = document.querySelectorAll('.color-theme-item');
         for (var i = 0; i < items.length; i++) {
             items[i].classList.toggle('selected', items[i].getAttribute('data-theme') === theme);
+        }
+    }
+
+    // 依据会员状态刷新主题色网格的 VIP 锁标（免费 + 门控开启 → 付费色加锁）
+    function _refreshThemeLocks() {
+        var items = document.querySelectorAll('.color-theme-item');
+        for (var i = 0; i < items.length; i++) {
+            var th = items[i].getAttribute('data-theme');
+            var locked = !_canUseTheme(th);
+            items[i].classList.toggle('theme-locked', !!locked);
+            var badge = items[i].querySelector('.theme-lock-badge');
+            if (locked && !badge) {
+                badge = document.createElement('span');
+                badge.className = 'theme-lock-badge';
+                badge.textContent = 'VIP 🔒';
+                items[i].appendChild(badge);
+            } else if (!locked && badge) {
+                badge.remove();
+            }
         }
     }
 
@@ -1662,10 +1702,18 @@
         _applyDarkMode();
         _applyColorTheme();
         _updateColorThemeButtons(window.getColorTheme());
+        _refreshThemeLocks();
         // 强制配色方案选项横排（绕过SW缓存）
         var opts = document.getElementById('mineThemeOptions');
         if (opts) opts.style.flexDirection = 'row';
     })();
+
+    // 会员状态变化（登录 / 购买 / 定时刷新）后：刷新锁标并依门控重算当前主题
+    window.addEventListener('br:entitlement-changed', function () {
+        _refreshThemeLocks();
+        _applyColorTheme();
+        _updateColorThemeButtons(window.getColorTheme());
+    });
 
     // ============ 长按电台卡片 → 切换收藏 ============
     const LP_THRESHOLD = 500; // ms
