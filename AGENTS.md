@@ -40,6 +40,7 @@ python deploy_all.py                      # 全量：前端+server+api+APK上传
 - 沙箱（测试环境）：网站 `https://dev.breezeradio.com.cn/?sb=<token>`，部署 `python scripts/deploy_sandbox.py`（`--dry-run` 可只看计划）；沙箱 APK `python scripts/build_sandbox_apk.py`。沙箱与生产共用版本号，「部署」= 沙箱、「发放」= 生产；「三端同步 / 四端同步」的完整定义见 `SOP-DEPLOY.md`。
 - 数据库 PostgreSQL 在服务器本机（127.0.0.1:5432，库名 `radiobreeze`，账号 `br_admin`），连接配置读 `server/db_config.py` → `.env` 的 `BR_DB_*`。
 - 构建（生产 `build_apk.py` / 沙箱 `build_sandbox_apk.py`）有互斥锁（`scripts/build_lock.py`）：沙箱构建会**临时把仓库 `www/` 换成沙箱版**再跑 `cap sync`、构建完还原。构建期间别改 `www/`、别并发跑两个构建，否则沙箱前端会被打进生产包。
+- **本仓库不使用 GitHub Actions**（`.github/workflows/` 已删空）：不要再加 workflow——仓库默认分支是 `main`、实际开发在 `master`，加回来只会让每次推 master 收到 `No jobs were run` 的失败通知。构建/发版全走本地脚本。
 
 ## 服务器 & 环境变量
 

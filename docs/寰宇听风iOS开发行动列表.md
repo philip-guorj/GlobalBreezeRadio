@@ -99,7 +99,7 @@
 
 ---
 
-## 九、CI 并行路径（可选，非本地开发必需）
+## 九、CI（已停用）
 
-- 现有 `docs/iOS-BUILD-GUIDE.md` 走 GitHub Actions：`git push master` 自动出 IPA（10–15 分钟）。
-- 本地开发调试用上面这套；CI 适合「改完代码自动出测试包」，两者可并行，不冲突。
+- **本仓库不使用 GitHub Actions**：`build-ios.yml` 在 v5.13.3 加入、v5.13.4（2026-08-11）删除；`android-build.yml` 于 2026-10-17 删除。仓库默认分支是 `main`、实际开发在 `master`，重新加 workflow 只会得到 `No jobs were run` 的失败通知。
+- 构建与发版全部在本地 Mac 完成，见 `docs/iOS-BUILD-GUIDE.md`。
