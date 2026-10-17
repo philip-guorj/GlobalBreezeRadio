@@ -1929,6 +1929,31 @@
 
         /* ============ 探索页（更多） ============ */
         .explore-container { padding: 16px; }
+        /* 使用说明：左侧主色竖条 + 灰底，与下方筛选区同为圆角卡片 */
+        .explore-guide {
+            background: var(--gray-100);
+            border-left: 3px solid var(--primary);
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+        }
+        .explore-guide-title {
+            font-size: var(--font-15);
+            font-weight: 700;
+            color: var(--gray-700);
+            margin-bottom: 6px;
+        }
+        .explore-guide-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            font-size: var(--font-13);
+            line-height: 1.75;
+            color: var(--gray-600);
+        }
+        .explore-guide-list li + li {
+            margin-top: 4px;
+        }
         .explore-section {
             background: var(--gray-100);
             border-radius: 12px;
@@ -2839,7 +2864,7 @@
             margin-bottom: 16px;
         }
         .recording-page-header h2 {
-            font-size: var(--font-24);
+            font-size: var(--font-20);
             font-weight: 700;
             color: var(--gray-600);
         }
@@ -3051,14 +3076,6 @@
         /* ============ 我的页 ============ */
         .mine-page-content {
             padding: 16px;
-        }
-        .mine-header {
-            margin-bottom: 20px;
-        }
-        .mine-header h2 {
-            font-size: var(--font-24);
-            font-weight: 700;
-            color: var(--gray-600);
         }
         .mine-card {
             background: var(--gray-100);

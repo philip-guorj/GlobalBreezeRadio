@@ -621,6 +621,14 @@
 
         // 构建筛选 UI
         var html = '<div class="explore-container">'
+            + '<div class="explore-guide">'
+            + '  <div class="explore-guide-title">' + _t('exploreGuideTitle') + '</div>'
+            + '  <ul class="explore-guide-list">'
+            + '    <li>' + _t('exploreGuide1') + '</li>'
+            + '    <li>' + _t('exploreGuide2') + '</li>'
+            + '    <li>' + _t('exploreGuide3') + '</li>'
+            + '  </ul>'
+            + '</div>'
             + '<div class="explore-section">'
             + '  <div class="explore-row"><span class="explore-label">' + _t('exploreLanguage') + '</span>'
             + '    <button class="explore-btn" id="exploreLangBtn" onclick="_openLangPicker()">' + _t('exploreAll') + '</button>'
