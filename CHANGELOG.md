@@ -1,0 +1,319 @@
+# 版本记录（CHANGELOG）
+
+本文件是项目的**唯一版本台账**，记录每一次版本变更。
+
+- **唯一真源**：`android/version.properties`（`versionCode` + `versionName`）；
+  `android/app/build.gradle` 直接读它决定 APK 版本。
+- **派生副本**（由脚本同步，**禁止手改**）：`www/index.html`、`capacitor.config.json`、`package.json`
+- **升版入口**：`python scripts/bump_version.py`（自增并记台账）
+- **仅同步入口**：`python scripts/sync_version.py`（不改真源，构建 APK 前对齐副本）
+- **一致性校验**：`python scripts/version_sync.py --check`
+- **版本规则**：新功能/模块 → minor；bug fix/优化 → patch；`versionCode` 每次 +1
+- **归档**：热更包 `releases/web-{versionCode}.zip`；APK/AAB 同样归档在 `releases/`
+
+> 任何代码改动（JS / Python / server / www）都必须先升版，否则会导致热更死锁：
+> 老设备已标记旧 `versionCode`，只有检测到更新的版本号才会放行下载。
+
+## 版本历史（最新在上）
+
+| versionCode | versionName | 日期 | 类型 | 说明 |
+| --- | --- | --- | --- | --- |
+| 984 | 6.3.2 | 2026-10-17 | patch | 补全主题色 VIP 🔒 锁标兜底路径（6.3.1 未生效）：上版 _onDomReady 误用 readyState==='loading' 判定，而 defer 脚本执行时解析已完成、readyState 已是 'interactive'（DOMContentLoaded 尚未触发），被误判为已就绪而提前执行，此刻 entitlement.js 还没跑，兜底形同虚设；改为仅 'complete' 时立即执行、否则挂 DOMContentLoaded。并补兜底广播：api.refresh() settle 后无条件调用 _notifyChanged()，覆盖「无缓存 + /me/entitlement 不可用」时 _apply() 不执行、无人通知的场景。A/B 实测（API 不可达、无缓存、loaded=false）：修复版 8 个锁标、基线版 0 个 |
+| 983 | 6.3.1 | 2026-10-17 | patch | 修复「我的」页主题色 VIP 🔒 锁标不出现/迟到：station-categories-3.js（defer）先于 entitlement.js 执行，初始化时 window.Entitlement 未定义、_canUseTheme() 兜底判付费色为可用，锁标全部缺失；唯一补救的 br:entitlement-changed 事件又只在 vip 翻转时派发，/me/entitlement 请求失败时 _apply() 不执行则永不触发。改为 DOMContentLoaded 兜底刷新锁标（defer 按序执行完才触发，Entitlement 必然就绪，不依赖事件与加载顺序）；entitlement.js 通知改用 vip|enforced|loggedIn 组合键（门控强度变化也能触发）并移到全部 state 赋值之后（原在 state.enforced 赋值前调用，处理器读到过期门控值） |
+| 982 | 6.3.0 | 2026-10-17 | minor | 主题颜色改为 VIP 门控：品牌红免费、其余古典/蓝系 9 色为会员专属（设置页加 VIP 🔒 锁标、点击弹升级引导、会员状态变化实时刷新，www/station-categories-3.js + styles.css + entitlement.js + i18n-manager.js）；非会员「加载更多」按钮直接显示 VIP 🔒 锁定态（category-tiles.js、station-categories-1/2/3.js）；VIP 价值页新增「登录 / 注册」出口并按登录态切换文案（entitlement.js）；后端新增 /proxy/icon 图标按需代理端点，含 SSRF 校验、未命中抓取转 PNG 落盘复用与防缓存击穿（server/api_server.py）；前端图标加载改走该代理（station-renderer.js：未命中本地缓存统一经 /proxy/icon 抓取+落盘，级联移除源站直连与 http 回退，proxy 态挂起阈值放宽至 15s）；帮助文案同步主题色会员说明 |
+| 981 | 6.2.18 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 979 | 6.2.17 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 978 | 6.2.16 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 977 | 6.2.15 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 976 | 6.2.14 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 975 | 6.2.13 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 974 | 6.2.12 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 973 | 6.2.11 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 972 | 6.2.10 | 2026-10-17 | patch | TODO: 填写改动摘要 |
+| 971 | 6.2.9 | 2026-10-17 | patch | 我的页新增隐私栏目（位于「关于」之上），点击打开隐私政策 breezeradio.com.cn/privacy/；新增 window.openPrivacyPolicy 按平台分支打开外链（www/index.html、i18n-manager.js、settings.js） |
+| 969 | 6.2.7 | 2026-10-16 | patch | VIP 引导弹窗改造：价值页→登录前置→微信付费→开通祝贺（www/entitlement.js、vip-wechat.js、iap-apple.js、i18n-manager.js） |
+| 968 | 6.2.6 | 2026-10-16 | patch | TODO: 填写改动摘要 |
+| 944 | 5.46.28 | 2026-10-08 | patch | 设置面板开关与昵称输入无障碍修复（aria-label、autocomplete、焦点环） |
+| 943 | 5.46.27 | 2026-10-08 | patch | 播放环覆盖层 z-index 由 2147483646 降为 90（高于卡片、低于所有浮层），修复环显示到浮动播放页 |
+| 942 | 5.46.26 | 2026-10-08 | patch | 播放环加常驻 rAF 逐帧跟随，修复页面回弹期间环与卡片错位 |
+| 941 | 5.46.25 | 2026-10-08 | patch | 播放环覆盖层改绝对定位文档坐标随内容原生滚动消除漂移，并停用卡片自带旧 card-ring 消除双环 |
+| 940 | 5.46.24 | 2026-10-08 | patch | 播放环覆盖层收敛到当前活动页并监听切页重渲染，修复环跨页残留 |
+| 939 | 5.46.23 | 2026-10-08 | patch | 播放环改用 body 级 fixed 覆盖层，彻底规避 WebView 相邻 button 批处理导致的右边框缺失 |
+| 938 | 5.46.22 | 2026-10-08 | patch | 分类页/推荐页播放环改用 card-ring 子元素绘制，配合 will-change 独立合成层，修复 Android WebView 相邻按钮共享边优化导致的播放卡右边框缺失 |
+| 937 | 5.46.21 | 2026-10-08 | patch | TODO: 填写改动摘要 |
+| 936 | 5.46.20 | 2026-10-07 | patch | 分类页网格电台卡主题色环(右边框)被相邻播放卡遮挡：.recommend-card 补 box-sizing:border-box，边框收进单元格，四边环完整 |
+| 935 | 5.46.19 | 2026-10-07 | patch | 分类页网格卡播放主题色环改用元素自身 border 绘制(.recommend-card 是 button，::after 伪元素易受按钮内部盒裁剪/相邻卡片遮挡导致右侧环缺失)，作用域 .category-content .recommend-grid，加 z-index 防御 |
+| 934 | 5.46.18 | 2026-10-07 | patch | 分类页网格卡片缩小(minmax 85->76px, 图标 40->36px, padding 收紧) + 间距 gap 10->14px，作用域仅 .category-content .recommend-grid |
+| 933 | 5.46.17 | 2026-10-07 | patch | Tier2-① 流事件驱动即时重连：为 audioPlayer 绑定 error/ended/waiting/playing 响应式监听器，audio 出错/直播断连(ended)即调用 _reconnectStream 立即重连(优先 BR_FAILOVER.trySwitch 旋转出口，无出口则复位容灾集重解析主出口)，把掉线恢复延迟从看门狗的 15-30s 降到近秒级；含 2.5s 防抖与切换锁/暂停护栏。 |
+| 932 | 5.46.16 | 2026-10-07 | patch | P4 精确收尾：stations 镜像改为只读（getter-only），BRState.setStations 直接写全局词法 stations（station-media.js 顶层 let），灭 window.stations= 直写，三共享态（stations/favorites/_currentDisplayList）统一为只读镜像。新增 tests/brstate.test.js（9 项 vitest，锁死引用不断裂不变量，对应记忆 37265186/49952152/74676084）。 |
+| 931 | 5.46.15 | 2026-10-07 | patch | 修复分类页网格卡播放主题色环右侧被遮挡：inset 阴影改 ::after 覆盖层 + 按钮卡加 appearance:none |
+| 930 | 5.46.14 | 2026-10-07 | patch | 清理 _playlistLockedByClick 死标志（10 处 =true 写 + 1 处 =false 初始化，跨 6 文件全删；关联注释改写为'不卡旧栏目'设计意图）。该标志全仓零读取，纯去代码异味，无行为变化。 |
+| 929 | 5.46.13 | 2026-10-07 | patch | P4 去 shim：favorites / _currentDisplayList 的 window 镜像改为只读 getter（剥除已死 setter，_currentDisplayList 的 pushDisplayListToNative 副作用已于 P3 迁至订阅）；stations 保留 setter（setStations 依赖其重赋值词法变量）。window.favorites=/window._currentDisplayList= 直写归零。 |
+| 928 | 5.46.12 | 2026-10-07 | patch | P3 去隐式副作用：setDisplayList 内的 pushDisplayListToNative 硬编码副作用改为订阅 displaylist 事件（window.BRState.subscribe('displaylist', pushDisplayListToNative)），写操作与副作用解耦。 |
+| 927 | 5.46.11 | 2026-10-07 | patch | P2 灭引用断裂：setFavorites/setDisplayList 改为原地调和（保留数组引用、就地改内容，v===cur 防自引用）；user-auth.js 两处裸 favorites.length=0+push.apply 手动变异收口到 BRState.setFavorites。灭记忆 37265186/49952152/74676084 类引用孤儿。 |
+| 926 | 5.46.10 | 2026-10-07 | patch | 统一分类卡与推荐卡尺寸；移除 content_type 死面板(服务端) |
+| 925 | 5.46.9 | 2026-10-07 | patch | 共享状态逻辑收权：BRState 升格为 stations/favorites/_currentDisplayList 唯一写入口+通知中枢（subscribe/_emit）；station-data.js 补 stations setter；12+2+9 处裸重赋值收口到 BRState.setX。零行为变化，为 P2 原地调和灭引用断裂打底。 |
+| 924 | 5.46.8 | 2026-10-07 | patch | 架构深化 B/C：station-manager.js(8891行) 拆为 8 个 module（station-media/player-page/data/share/categories*），15 个 PlayerCore 透传薄层集中到 station-media.js |
+| 923 | 5.46.7 | 2026-10-07 | patch | 前端架构深化 D/A/E-core：抽 isFavorite/resolveStreamUrl 灭~90处复制；显式 store(BRState) 取代 window.__BR eval 桥；_currentDisplayList 副作用经 pushDisplayListToNative 显式化 |
+| 922 | 5.46.6 | 2026-10-07 | patch | 修复本地/全球热播排序：本地热播统一为本国口径（不再退化为他国语言台）；热播覆盖层异步刷新死分支改为检测打开的覆盖层实时重渲染 |
+| 921 | 5.46.5 | 2026-10-07 | patch | 「我的-使用帮助」重写为 8 章 33 条，覆盖收藏分组/耳机换台/定时关闭/播放态标识/收听历史等升级，并补充 Google Play 下载方式 |
+| 920 | 5.46.4 | 2026-10-07 | patch | fix(theme): 分类/推荐等卡片播放中主题色环被 connecting 呼吸动画覆盖导致不完整，将连接中/暂停态阴影限制在非播放态，确保 playing 始终显示完整实心环 |
+| 919 | 5.46.3 | 2026-10-07 | patch | fix(theme): 分类/发现页卡片对齐推荐页基线（国旗 emoji 取代国家代码、延迟圆点改用 delay-* + ●、统一 station_name 兜底） |
+| 918 | 5.46.2 | 2026-10-07 | patch | fix(theme): 收藏页全部电台播放中主题色环被 #favGrid 基础 box-shadow 优先级覆盖，提升环规则特异度修复 |
+| 917 | 5.46.1 | 2026-10-06 | patch | fix(theme): 修复收藏页正在播放的电台无主题色内环——_buildStationCard 的播放态判定改用权威 playingStationRef()(原仅比对 window.stations[currentStationIndex]，导致从分类/API 收藏、经 playStationByUrl 播放的台在收藏页整页重绘后丢失 .playing)；同步惠及所有 .station-card 页面 |
+| 916 | 5.46.0 | 2026-10-06 | minor | feat(theme): 分类/探索网格卡与搜索结果卡的播放中状态复用与推荐卡一致的主题色内环（box-shadow inset 0 0 0 2px var(--primary)），使各页面正在播放的电台卡片均以主题色清晰标识 |
+| 915 | 5.45.2 | 2026-10-06 | patch | 修正累计收听时长排序：我的页收听历史Top10/我的收听Top5改按全时段累计时长降序（后端 top-stations 新增 mode=total），管理后台用户表累计时长列改按原始秒数排序且计数列首次点击默认降序 |
+| 914 | 5.45.1 | 2026-10-06 | patch | 收藏页「全部电台」分组更名为「全部收藏」（英文 All Favorites），同步更新相关提示文案 |
+| 913 | 5.45.0 | 2026-10-06 | minor | 收藏页分组按组切换：点分组内电台→耳机/通知栏换台范围变为该分组 |
+| 912 | 5.44.13 | 2026-10-06 | patch | 修复推荐页各栏目里未点播过的电台耳机/蓝牙换台切过去没声音：URL 路由前缀只剥一层，getAudioUrl 的 exoplayer://tencent://https://… 被 playDirectUrl 原样存成 station.url，下次再拼前缀 → exoplayer://tencent://tencent://…，原生 AudioInterface.buildUrl 的 tencent:// 分支把 'tencent://https://…' 当真实地址拼代理 → 必然失败 → 静默无声（本地热播的台都在 window.stations 里故正常）。修复：统一剥净 exoplayer:// + direct:// / tencent:// —— player-core 的 _playDisplayEntryByUrl/_resolveStationUrlById/新增 _normalizeRoutePrefix（播放列表归一化），station-manager 的 playStationByUrl/playDirectUrl/getAudioUrl 入口治理（含已持久化脏 url 兜底） |
+| 911 | 5.44.12 | 2026-10-06 | patch | 修复推荐页所有栏目耳机/蓝牙换台失效：displayStations 三处守卫误用 currentLanguage（恒为语言名）导致判定失效，推荐页点栏目电台后被全量列表覆盖换台范围；改为 _currentPage 判定，并将 _currentPage 初值置空以免冷启动首个 displayStations 被误跳过 |
+| 910 | 5.44.11 | 2026-10-06 | patch | 修复未播放收藏经耳机/蓝牙换台切不到：_isActualFavorite 增加 url/uuid/name 语义兜底（云同步换对象致引用失配）；pushPlaylistToNative 不再强制「必须是收藏」才补解析；favorites-synced 后按最新 favorites 重建 _currentDisplayList |
+| 909 | 5.44.10 | 2026-10-06 | patch | debug: 增强 [pl-debug] 诊断——逐条打印服务器解析的请求URL/HTTP状态/是否拿到url，以及 pending 命中数与 uuid |
+| 908 | 5.44.9 | 2026-10-06 | patch | fix: 播放列表/点击/批量补解析均改走服务器数据库端点 /api/v1/stations/{uuid}，不再连 radio-browser |
+| 907 | 5.44.8 | 2026-10-06 | patch | fix: pushPlaylistToNative 推前对 url-less 收藏异步补解析再 setPlaylist (方向B) + buildFavoritesDisplayList 纳入空壳 |
+| 906 | 5.44.7 | 2026-10-06 | patch | debug: instrument pushPlaylistToNative/buildFavoritesDisplayList with [pl-debug] logs (temporary) |
+| 905 | 5.44.6 | 2026-10-06 | patch | 收藏页点击分组内电台时，耳机/通知栏换台列表以该分组为单位在组内环绕 |
+| 904 | 5.44.5 | 2026-10-06 | patch | 收藏页单行卡片左侧拖拽按钮预留 40px 内边距，避免与电台图标重叠 |
+| 903 | 5.44.4 | 2026-10-06 | patch | 修复收藏分组卡片布局：与全部电台统一横向 flex 及信息顺序 |
+| 902 | 5.44.3 | 2026-10-06 | patch | 分组数量徽标移至头部最右端，与全部电台对齐 |
+| 901 | 5.44.2 | 2026-10-06 | patch | 移除收藏页电台筛选功能 |
+| 900 | 5.44.1 | 2026-10-06 | patch | 自定义分组卡片布局与全部电台一致（单列flex） |
+| 899 | 5.44.0 | 2026-10-06 | minor | 收藏分组：卡片改为行式+左侧拖拽钮；拖到全部电台移出本组、拖到其它组加入；去掉管理模式，保留重命名/解散；长按取消收藏并从所有分组消失 |
+| 898 | 5.43.4 | 2026-10-06 | patch | 收藏页三项优化：1)筛选栏移入「全部电台」分组下(网格之后)；2)全部电台长按切换电台收藏状态(toggle)；3)拖拽电台到视口顶/底边缘时自动滚动容器以露出被遮挡的分组 |
+| 897 | 5.43.3 | 2026-10-06 | patch | user-auth.js 跳过登录标记读取逻辑与 index.html 对齐（'1' 升级为时间戳+3天TTL），修复访客每次启动重复弹登录卡 |
+| 896 | 5.43.2 | 2026-10-06 | patch | 收藏页筛选栏仅在「全部电台」展开时显示：筛选针对的是收藏全集、结果也只被「全部电台」网格消费，展开自定义分组时该网格已折叠，筛选栏点了没有任何可见变化（死控件），故不再渲染；筛选状态本身保留，回到「全部电台」时选中态与结果照旧 |
+| 895 | 5.43.1 | 2026-10-06 | patch | 分组内移出电台改为「管理模式」：去掉卡片右上常驻的黑色 × 圆钮（4 列小方块网格里最扎眼且易误触），改为点分组头部「编辑」进入管理模式后整块方块即移出热点；重命名/解散同步收进管理模式，平时头部更简洁 |
+| 894 | 5.43.0 | 2026-10-06 | minor | 收藏页分组重构：「全部电台」纳入同一手风琴可折叠；分组列表上移至「全部电台」之上（＋新建分组同处区块头），便于拖拽入组；修复点击分组名称无法展开（头部缺 data-group-id，委托取到 null）；拖拽入组后保持「全部电台」展开便于连续操作 |
+| 893 | 5.42.1 | 2026-10-06 | patch | 修复收藏页滚动被拖拽抢占：改为长按350ms才进入拖拽，普通滑动完全放行；「＋ 新建分组」按钮常驻并右端显示 |
+| 892 | 5.42.0 | 2026-10-06 | minor | 新增收藏页电台分组功能（本地 localStorage，支持新建/重命名/解散/触摸拖拽入组，可多组归属） |
+| 891 | 5.41.18 | 2026-10-06 | patch | 定时关闭倒计时框移至播放栏上方屏幕左侧(纯前端热更,APK仍890) |
+| 890 | 5.41.17 | 2026-10-06 | patch | 定时关闭失效修复:原生侧增加setSleepTimer兜底,熄屏后由前台音频服务真正停止播放 |
+| 889 | 5.41.16 | 2026-10-05 | patch | 收藏页未播放的云收藏耳机:通知栏切不到:改用App自有后端/me/favorites回填url-less收藏的播放地址 |
+| 888 | 5.41.15 | 2026-10-05 | patch | TODO: 填写改动摘要 |
+| 887 | 5.41.14 | 2026-10-05 | patch | fix: 收藏页耳机/蓝牙换台不全——upload 自动同步上传后回拉云端完整(s.* 含url)并合并回填本地 url-less 收藏；收藏同步后若在收藏页立即重推完整列表给原生(原生 skip 跳过 url 空台) |
+| 886 | 5.41.13 | 2026-10-05 | patch | fix: 修复收藏页播放列表只含部分台——云端收藏同步时按 id/name/station_uuid 回填服务端完整数据(含url)；byuuid 解析优先用 station_uuid 并改用UUID格式校验；next/prev 落到无url条目时按 station_uuid 现解析再播放 |
+| 885 | 5.41.12 | 2026-10-05 | patch | fix: 云同步收藏(仅id无url)按radio-browser byuuid解析播放地址，补全后纳入播放队列/可耳机换台 |
+| 884 | 5.41.11 | 2026-10-05 | patch | 修复云端收藏(id 形态, 无 url)未进入耳机换台播放列表: enrichFavorites/buildFavoritesDisplayList/_findBuiltinFavMatch 原按 station_uuid/id 精确匹配，但云端收藏用 id、内置台用 station_uuid 字段名不一致，导致反查全落空。新增 _uuidMatch 把 id/station_uuid/stationuuid/station_id 视为同一标识双向匹配，并让 _getBuiltinFavIndex 双向建索引，使云收藏 id=X 与内置台 station_uuid=X 也能命中补全 url |
+| 883 | 5.41.10 | 2026-10-05 | patch | 修复云端同步收藏(仅 station_uuid、无 url)不进入耳机换台播放列表：enrichFavorites 不再跳过无 url 收藏并按 station_uuid/id 反查 window.stations 补全地址；buildFavoritesDisplayList 对无 url 收藏按 station_uuid/id 反查补全，使收藏页所有可播放电台均进入播放列表 |
+| 882 | 5.41.9 | 2026-10-04 | patch | 收藏页真正入口修复：switchCategory 在 category==='favorites' 时无条件把播放列表锁为整份收藏，覆盖分类标签点击/手势/自动跳转(此前只改了 showFavorites 与点击 handler，漏掉最常用的标签入口) |
+| 881 | 5.41.8 | 2026-10-04 | patch | 收藏卡片点击：重排收藏后再刷新播放列表，使正在播放的台排第0位、播放列表顺序与视觉一致(cur=0) |
+| 880 | 5.41.7 | 2026-10-04 | patch | 收藏页加固：showFavorites 进入收藏页无条件锁定播放列表为整份收藏(不受粘性锁影响)；收藏卡片点击在早退前先设好列表，杜绝边角 case 漏设 |
+| 879 | 5.41.6 | 2026-10-04 | patch | 收藏页修复：buildFavoritesDisplayList 不再按内置 stations 成员资格过滤，全部可播放收藏均进入播放列表/耳机换台 |
+| 878 | 5.41.5 | 2026-10-04 | patch | 耳机/蓝牙换台健壮性：播放开始即再同步原生播放列表；playNext/Prev 的 displayIdx<0 兜底分支补 _playDisplayEntryByUrl 覆盖非内置台 |
+| 877 | 5.41.4 | 2026-10-04 | patch | 修复各栏目播放后未写入播放队列导致耳机/蓝牙换台失效：收藏页移除锁定守卫，新增栏目注册表优先写入全量列表 |
+| 876 | 5.41.3 | 2026-10-04 | patch | 合并收藏页重复实现：旧 showFavorites/displayFavoritesList/playFavorite 委托到活跃 _renderFavoritesPage |
+| 875 | 5.41.2 | 2026-10-04 | patch | 修复收藏页播放未写入播放列表导致切换/换台无效 |
+| 874 | 5.41.1 | 2026-10-04 | patch | 收藏筛选栏暗色柔和配色 + 语言归一到 ISO 639-1 标准名 |
+| 873 | 5.41.0 | 2026-10-04 | minor | 收藏页分类筛选：音频类型(综合/音乐/新闻访谈)+动态前5语种 |
+| 872 | 5.40.25 | 2026-10-03 | patch | 修复浮动播放页(SPP)下滑收起失效：v5.40.3 引入的 grabber 手势 clamp(if dy>0 dy=0) 把下滑位移强制归零，而 SPP 是底部抽屉、下滑才是自然收起方向，导致下滑收起失效。现移除 clamp 恢复 grabber 下滑/上滑收起；body 区域扩展为 顶部下滑 或 底部上滑 皆可收起，并记录激活方向避免内容一屏时 atTop/atBottom 同时成立误退出 |
+| 871 | 5.40.24 | 2026-10-03 | patch | 修复推荐栏目(全球热播/猜你喜欢等)耳机换台跳过外语台：播放列表自包含——推原生时外语台直接采用自身电台对象(url/name/favicon)而非依赖 window.stations(仅含当前语言全部电台)，避免变空壳被跳过；web/原生换台对外语台回退 playStationByUrl 按对象播放 |
+| 870 | 5.40.23 | 2026-10-03 | patch | 换台列表改称播放列表：播放列表=栏目完整列表（仅剔不可用，不做语言/搜索/收藏筛选）；列表视图点击取该栏目完整源而非渲染筛选子集；收藏页整体一个列表(点击收藏→全量收藏)；推荐板块仍用完整_peekStations；保留仅点击更新机制 |
+| 869 | 5.40.22 | 2026-10-03 | patch | 新增点击锁定：换台列表仅在用户主动点击栏目电台后写入，浏览/数据刷新(列表渲染、收藏页)不再覆盖已锁定列表；列表/搜索/收藏等扁平列表点击兜底为当前可见列表 |
+| 868 | 5.40.21 | 2026-10-03 | patch | 换台列表不再做语言筛选：移除 station-renderer 中写入 _currentDisplayList 前的语言过滤，直接复制当前栏目(显示列表)电台 |
+| 867 | 5.40.20 | 2026-10-03 | patch | 修复推荐网格板块(如猜你喜欢)点击不更新换台列表：该板块不经_mountPeek挂载、无_peekStations，现回退取板块内卡片 |
+| 866 | 5.40.19 | 2026-10-03 | patch | 换台列表改为仅点击栏目内电台才更新：移除浏览时自动聚合各栏目并集，仅点击某栏目电台才把换台列表替换为该栏目 |
+| 865 | 5.40.18 | 2026-10-03 | patch | 换台列表按栏目聚合：点栏目内电台即替换换台列表为该栏目；推荐页浏览态聚合各栏目并集 |
+| 864 | 5.40.17 | 2026-10-03 | patch | 登录用户开机自动播放恢复 + 冷启动等待事件驱动优化 |
+| 863 | 5.40.16 | 2026-10-03 | patch | 修复冷启动自动播放后播放栏与浮动播放页不联动：移除 playStation 中 exoplayer 图标分支误加的 return（它跳过了 _startExoPlaybackCheck，导致迷你条/SPP 不更新） |
+| 862 | 5.40.15 | 2026-10-03 | patch | 修复冷启动自动播放：playStation 对 exoplayer:// 目标耐心等待 RadioPlayer bridge 注入(超时5s->15s)，超时不降级 Web Audio 分支(原生 WebView 无法播网络电台致静默失败) |
+| 861 | 5.40.14 | 2026-10-03 | patch | 彻底移除 RadioService.play 的同URL幂等 return（恢复5.39.0行为），确定性修复冷启动自动播放被静默吞掉；废弃脆弱的静态标记换台窗口守卫方案 |
+| 860 | 5.40.13 | 2026-10-03 | patch | 修复5.40.x原生play()同URL幂等短路吞掉自动播放：play()幂等加换台短窗口守卫，仅换台二次play跳过重建，自动播放/点击同URL正常播放 |
+| 859 | 5.40.12 | 2026-10-03 | patch | TODO: 填写改动摘要 |
+| 858 | 5.40.11 | 2026-10-03 | patch | TODO: 填写改动摘要 |
+| 853 | 5.40.6 | 2026-10-02 | patch | 修复换台列表不跟随当前列表：window 与 BR(window.__BR) 两套 _currentDisplayList 从未打通，导致原生蓝牙/通知栏换台及 WebView 上下首始终停在首播旧列表 |
+| 852 | 5.40.5 | 2026-10-02 | patch | TODO: 填写改动摘要 |
+| 851 | 5.40.4 | 2026-10-02 | patch | TODO: 填写改动摘要 |
+| 850 | 5.40.3 | 2026-10-02 | patch | 原生换台回调走完整playStation流程(修复断链);换台列表1:1对齐;RadioService同URL幂等防双播;清理工作树未提交改动一并部署 |
+| 848 | 5.40.1 | 2026-10-02 | patch | 原生换台: 黑屏蓝牙 next/prev 即时生效（持有视图列表直控 ExoPlayer） |
+| 847 | 5.40.0 | 2026-10-01 | minor | feat(theme): 暗色模式下顶栏/底栏随主题色变化（color-mix 派生主色混入深色基底），其他主题也能像国庆红金一样染色顶栏；底栏顶部高光改用主题色 |
+| 846 | 5.39.0 | 2026-10-01 | minor | feat(theme): 新增国庆红金主题(guoqing) + 10/1-10/7 自动启用（节后还原、可手动覆盖）；头部红→金渐变、灯笼点缀、金边播放态 |
+| 845 | 5.38.19 | 2026-09-29 | patch | fix(auth): 修复已登录老用户打开 App 时自动播放不触发（认证成功/超时/网络异常三分支遗漏 _autoFilterByLocale 调用） |
+| 844 | 5.38.18 | 2026-09-29 | patch | fix(fetch): 修复新增判定查询 uuid=text 类型错误导致事务中止、新电台写入全失败；upsert 用 savepoint 隔离单行失败并不再误计为新增 |
+| 843 | 5.38.17 | 2026-09-28 | patch | minSdkVersion 22->24 以满足 Google Play 自动保护功能要求 |
+| 842 | 5.38.16 | 2026-09-28 | patch | 主页与浮动页淡底纹统一改为跟随主题变量 --primary-rgb |
+| 841 | 5.38.15 | 2026-09-28 | patch | 浮动页即将播放小标题橙色改品牌红(含暗色) |
+| 840 | 5.38.14 | 2026-09-28 | patch | 浮动页即将播放时间标签橙色改品牌红(含暗色) |
+| 839 | 5.38.13 | 2026-09-28 | patch | 修正浮动页动作按钮浅色基样式(去背景+品牌红) |
+| 838 | 5.38.12 | 2026-09-28 | patch | 底部播放条右端箭头对齐收起按钮品牌红样式 |
+| 837 | 5.38.11 | 2026-09-28 | patch | 浮动播放页主题色对齐主页品牌红+去5按钮背景 |
+| 836 | 5.38.10 | 2026-09-28 | patch | 播放条宽度不超页面(box-sizing)+播放按钮去圆形背景 |
+| 835 | 5.38.9 | 2026-09-28 | patch | 播放条边缘改为模糊光晕(去除硬描边) |
+| 834 | 5.38.8 | 2026-09-28 | patch | 播放条背景改为浅灰绿(亮)/深灰绿(暗) |
+| 833 | 5.38.7 | 2026-09-28 | patch | 播放条图标左间距+展开箭头向上+通知栏图标对齐本地固化 |
+| 832 | 5.38.6 | 2026-09-28 | patch | 移除克莱因蓝主题选项 |
+| 831 | 5.38.5 | 2026-09-28 | patch | 底部播放条+SPP从底滑入 |
+| 830 | 5.38.4 | 2026-09-27 | patch | SKIP_KEY 3天冷却：跳过后3天内不弹登录卡，到期重新引导；旧 brLoginSkipped='1' 标记永久有效 |
+| 829 | 5.38.3 | 2026-09-27 | patch | 猜你喜欢历史电台口径改为近7天累计时长Top6（单次封顶2h），前端匿名兜底同步 |
+| 828 | 5.38.2 | 2026-09-27 | patch | 修复热更半残态：新增minApkCode门禁；含原生发版不发zip且禁用热更；apkCode显式字段同源 |
+| 827 | 5.38.1 | 2026-09-27 | patch | merge-device: 过滤孤儿电台行避免外键冲突导致并入整笔失败; 设备兜底常听排除无主电台 |
+| 826 | 5.38.0 | 2026-09-27 | minor | 常听口径对齐 recommendation.py（近一年+时长对数+30天半衰期衰减），并新增 /me/history/merge-device 把设备匿名收听历史幂等并入账号，修复老用户「常听」不匹配 |
+| 825 | 5.37.13 | 2026-09-27 | patch | Web 出口链改为 CF 优先（CF Worker → 主代理 → 直连 → 明文），可用 BR_EXIT_PRIORITY 一键回滚 |
+| 824 | 5.37.12 | 2026-09-27 | patch | fix(native): RadioService 的 MIME 声明改为在 play() 之前赋值——原先 play() 内部读到的是上一个台的 MIME，media3 在 MIME 非空时只按 MIME 判定（不看 URL 后缀），导致 HLS 台→非HLS 台切台时把 mp3 字节当 playlist 解析而失败（实测凤凰卫视→德云社标红） |
+| 823 | 5.37.11 | 2026-09-27 | patch | Web端国内直连白名单统一走 stream-router 单一真源(window.isDomesticDirectUrl)，消除 station-manager/proxy-config 残留内联正则；补齐 http 音频直连失败学习表盲区(brShouldProxyDirect) |
+| 822 | 5.37.10 | 2026-09-27 | patch | 修复 CF Worker 出口地址：code821 包内仍为未绑定的 cfproxy.breezeradio.com.cn（实测必然失败），改为已绑定并实测可用的 proxy.breezeradio.com.cn（200 台真实电台实测 96.0% 可达） |
+| 821 | 5.37.9 | 2026-09-27 | patch | 国内电台直连白名单收敛为单一真源：Java 端新增 AudioInterface.DOMESTIC_DIRECT_HOSTS，JS 端新增 stream-router.js 的 DOMESTIC_DIRECT_HOSTS/window.isDomesticDirectUrl，RadioService 与 station-manager.js 改为直接委托，消除四处副本漂移（814/816/819 三次同源事故的根因）；并重建 APK，首次把 815~820 全部改动打进安装包（此前线上 APK 仍是 817/5.37.5，原生改动从未进包）。 |
+| 820 | 5.37.8 | 2026-09-27 | patch | 代理 /proxy/audio 实时透传：去掉 httpx chunk_size=65536 的 64KB 累积（64kbps 无限流实测每 8.1s 才转发一坨 64KB），修复卡顿/无声/读超时 |
+| 819 | 5.37.7 | 2026-09-26 | patch | 修复APP端国内非HLS电台被默认强制走主代理导致无声：https+国内白名单源改走直连（与网页端一致） |
+| 818 | 5.37.6 | 2026-09-26 | patch | 备用电台换源：RTL2 / RTL France / 100% NL / Amor CDMX 四台失效源站地址正式换源（数据库+builtin_stations.json+stations_data.js 三处同步，URL_FIXES 保留作老客户端兜底） |
+| 817 | 5.37.5 | 2026-09-26 | patch | 原生容灾链重构：直连优先必带主代理兜底（放宽兜底构建条件，国内台直连失败不再静默死）+ 新增直连失败主机表 DirectFailHosts（对齐 Web br_direct_fail_hosts，被墙 host 下次直接走主代理）+ CF Worker 从 App 降级链摘除 |
+| 816 | 5.37.4 | 2026-09-26 | patch | 修复APP端蜻蜓FM系(qingting.fm)电台无法播放：移除814加入 needProxy/isDomesticStreamUrl 的 qingting.fm 直连白名单，恢复走代理（Web端因CORS受限本就强制走代理，两端策略统一；qtfm.cn 保留直连） |
+| 815 | 5.37.3 | 2026-09-26 | patch | BBC World Service 直连白名单：stream.live.vc.bbcmedia.co.uk 加入 FOREIGN_HLS_HOSTS（AudioInterface.java / RadioService.java / www/stream-router.js 三处同步） |
+| 814 | 5.37.2 | 2026-09-26 | patch | 清晨/怀集等 qingting http 电台 Mixed Content 修复：WebView getAudioUrl 白名单http音频走主代理/非白名单升https；原生 AudioInterface buildUrl 与 RadioService 容灾 http→https 升级；两端白名单统一补 qingting.fm |
+| 813 | 5.37.1 | 2026-09-26 | patch | 修复CF Worker死出口(降链尾)与HLS出口容灾缺口(全HLS台生效+新增CORS域) |
+| 812 | 5.37.0 | 2026-09-25 | minor | 白名单国外 HLS 台出口链由「CF Worker 优先」改为「直连优先→CF Worker→主代理」（腾讯云实测 6 个 host 直连 6/6 可用且多数最快）；HLS(MSE) 新增起播出口容灾（8s 看门狗 + 致命 networkError 逐级换出口）；修复原生 RadioService.play() 清空 fallbackProxyUrl/fallbackCfWorkerUrl 导致容灾链失效的 bug |
+| 811 | 5.36.11 | 2026-09-25 | patch | FOREIGN_HLS_HOSTS 国外 HLS 源站白名单 → CF Worker 首选出口 + Web/Native 双端 3 级容灾链（CF Worker→主代理→直连） |
+| 810 | 5.36.10 | 2026-09-25 | patch | Web端海外台直连优先(BBC等直连0.8s，省去代理20s+耗时)；新增启动看门狗与卡顿切换容灾出口 |
+| 809 | 5.36.9 | 2026-09-25 | patch | 备用CF Worker地址从死链修复为真实workers.dev地址 |
+| 808 | 5.36.8 | 2026-09-24 | patch | 修复历史页面无法通过滑动进入的问题 |
+| 807 | 5.36.7 | 2026-09-24 | patch | 新增4个蓝色主题：信任蓝/克莱因蓝/电光蓝/皇家蓝 |
+| 806 | 5.36.6 | 2026-09-24 | patch | 摘除已停用的 Render 备用代理出口（www/服务端/Android 同步） |
+| 805 | 5.36.5 | 2026-09-24 | patch | 猜你喜欢改为「常听 6 个 + AI 推荐 6 个」（原 8+4），并升缓存版本废弃旧缓存 |
+| 804 | 5.36.4 | 2026-09-24 | patch | ①补齐 803 半成品热更（站点根目录 station-history.js/sw.js 未同步、清单未写），并以新版本号强制刷新 CDN 缓存键；②上线服务端 api_server.py：旧客户端非法 JSON body 兜底中间件 + played_at 补时区偏移；③构建并发布含 RadioService 原生修复的 APK |
+| 803 | 5.36.3 | 2026-09-24 | patch | 修复APP端收听历史上报全部422导致历史记录缺失：原生body引号转义错误；服务端增加旧客户端非法JSON兜底；历史时间补时区偏移 |
+| 802 | 5.36.2 | 2026-09-23 | patch | 导航重排：顶部改为 推荐/收藏/分类/历史（历史页复用顶栏并高亮），底部改为 主页/搜索/下载/我的；原顶部"搜索"改为底部独立探索页（新增 #pageExplore 容器，保留语言/地区/分类筛选），分类磁贴"查看更多"同步跳转；修复历史页/探索页与主页内容叠加、下拉刷新与后台刷新误渲染主页等问题 |
+| 801 | 5.36.1 | 2026-09-22 | patch | 修复 8ecc881 引入的启动图标损坏：前景层被替换为纯白圆盘/背景变玄色，回退 25 个 mipmap launcher 资源至 5.34.6 基线（品牌红自适应图标） |
+| 800 | 5.36.0 | 2026-09-21 | minor | 新增可选配色方案：天水碧/朱砂/竹青/秋香/玄色 |
+| 799 | 5.35.0 | 2026-09-21 | minor | 新增可选配色方案：天水碧/朱砂/竹青/秋香/玄色 |
+| 798 | 5.34.6 | 2026-09-21 | patch | 修复 APK 已是最新时「下载 APK」入口整卡消失：版本更新卡新增常驻「重新下载安装包」入口 |
+| 797 | 5.34.5 | 2026-09-21 | patch | 修复 APP 内点「下载安卓 App / 版本更新」完全无反应：window.open 在 Capacitor WebView 下静默失败，改为优先调用原生下载桥 RadioPlayer.download（DownloadManager，通知栏可见进度），无桥时降级为 <a> 导航触发 Bridge.launchIntent 打开系统浏览器；nginx 为 .apk 补 default_type application/vnd.android.package-archive 与 Content-Disposition；原生 DownloadManager 显式 setMimeType 包 MIME；下载文件名改纯 ASCII（DownloadManager 对非 ASCII subPath 的 percent-encode 行为跨 ROM 不一致且失败静默） |
+| 796 | 5.34.4 | 2026-09-21 | patch | 修复APP内下载APK无反应(window.open在Capacitor WebView静默失败):改为原生DownloadManager下载+导航兜底,nginx补APK MIME |
+| 795 | 5.34.3 | 2026-09-21 | patch | 修复圆形图标内容被裁切（内容缩到官方安全区33dp，零裁切） |
+| 794 | 5.34.2 | 2026-09-20 | patch | 图标抓取：_ascii_url 去掉 ASCII 快路径，路径/查询一律 percent-encode（修 10 条含空格/引号 URL 漏记账）；_http_get 显式捕获 http.client.HTTPException（InvalidURL 既非 OSError 也非 ValueError，此前逃逸致台账少行） |
+| 793 | 5.34.1 | 2026-09-20 | patch | 图标抓取判定修复：终态证据跨三出口累积，消除 render 502 掩盖源站 4xx 导致的 2633 条误判可重试；URL 非 ASCII 规范化，修复整条任务崩溃 |
+| 792 | 5.34.0 | 2026-09-19 | minor | TODO: 填写改动摘要 |
+| 791 | 5.33.3 | 2026-09-19 | patch | 推荐页初访默认展开栏目由「猜你喜欢」改为「本地热播」：_buildRecommendSection 新增 defaultExpand 参数输出 data-default-expand=1，本地热播栏目带上该标记；推荐页折叠状态存储键由 brRecommendCollapsedV2 升为 V3，使已访问过的老用户不再被旧折叠状态遮蔽新默认项；本地热播因无数据未渲染时，_enableAccordion 自动回退到 DOM 首个栏目，不会出现全折叠空屏 |
+| 790 | 5.33.2 | 2026-09-19 | patch | 收听时长口径二次收紧与原生侧治本：单会话硬上限由 6h 统一为 2h（Web MAX_LISTEN_SESSION_SEC、server MAX_LISTEN_DURATION_SEC），「还在收听吗」二次确认阈值由 4h 提前到 1h；Android 原生上报彻底改为媒体口径（ExoPlayer onIsPlayingChanged 按播放片段累加 playedMs，取代 System.currentTimeMillis()-playStartTime 挂钟计时），暂停即结算上报、恢复即重开会话、单会话 2h 封顶 |
+| 789 | 5.33.1 | 2026-09-19 | patch | 收听时长虚高修复：客户端改按媒体时钟(timeupdate)累加真实播放时长+单会话6h硬上限，ExoPlayer 由原生上报不再双写；新增4h「还在收听吗」二次确认（无响应180s自动停播）与流失效连续重连超限自动停止；服务端 /api/v2/me/history 与 /listen/log 兜底截断 >6h 时长；历史脏数据已按6h截断并重算用户累计 |
+| 788 | 5.33.0 | 2026-09-19 | minor | 分类页音乐组新增「高清无损」磁贴并置顶（后端 /explore 支持 category=lossless 音质筛选） |
+| 787 | 5.32.12 | 2026-09-19 | patch | 分类页所有栏目默认折叠（含原首组场景组），点击栏目标题按手风琴规则展开，一次只展开一组，再点收起 |
+| 786 | 5.32.11 | 2026-09-19 | patch | favicon 兜底修复：currentSrc 在响应头到达前恒为空，改为可见性判定计时基准，修复挂起源（CF 边缘挂起）永不回退 |
+| 785 | 5.32.10 | 2026-09-19 | patch | 修复匿名猜你喜欢出现无名无信息幽灵电台：历史补 url/favicon/countrycode、反查失败丢弃、卡片渲染硬校验、兴趣标签字段修正 |
+| 784 | 5.32.9 | 2026-09-19 | patch | 推荐页栏目顺序调整：猜你喜欢/本地热播/全球热播/场景歌单/附近电台/新增电台；猜你喜欢、本地热播、全球热播改为卡片网格（每栏 12 个），场景歌单/附近电台/新增电台保持走马灯。**注：783 未单独发布，其 favicon 兜底改动随本版一并热更上线（web-784.zip）** |
+| 783 | 5.32.8 | 2026-09-19 | patch | favicon 兜底增强：全站图标统一走 _faviconImgTag，CF 挑战/请求挂起源自动回退 app-icon.png，失败源域名 24h 内不再重复请求 |
+| 782 | 5.32.7 | 2026-09-19 | patch | 通知栏图标根治修复：图标代际作废在途任务 + base64 通道归属校验 + 图标获取三级出口（手机直连→腾讯云→Render 美国出口）+ 跟随 http→https 跳转 + 浏览器 UA/Accept + 按尺寸下采样解码（1533px 大图不再 OOM）+ 代理对图片请求补 Referer/Sec-Fetch 头 + 锁屏封面兜底策略（快速连续切台不再显示上一电台图标/图标延迟，海外源 favicon 出图率修复） |
+| 781 | 5.32.6 | 2026-09-19 | patch | 浮动播放页相似推荐恢复原电台卡片样式，修复切台后旧重试链覆盖推荐 |
+| 780 | 5.32.5 | 2026-09-19 | patch | 修复浮动播放页相似推荐永久停留在“正在加载电台列表”：加载/空态改用独立状态节点，渲染前惰性重建跑马灯骨架 |
+| 779 | 5.32.4 | 2026-09-19 | patch | 推荐页跑马灯：点击非焦点电台起播后按最短路径把该卡转到焦点中心 |
+| 778 | 5.32.3 | 2026-09-19 | patch | 修复推荐页跑马灯播放态被 updateStationHighlight 抹除；播放态收敛到 setCardPlayState 单一写入点；乐观 connecting 反馈；走马灯 applyActive 降为 O(1)、reflow 去强制布局、拖动手势轴锁定+吸附；轮询 500ms→200ms |
+| 777 | 5.32.2 | 2026-09-19 | patch | 修复推荐页「新增电台」栏目偶尔整栏消失（整栏看不见）：重渲染后请求响应写进已卸载的旧 section 节点，新节点一直 display:none；改为响应回调内取当前节点，并复用已加载列表避免请求风暴 |
+| 776 | 5.32.1 | 2026-09-19 | patch | 推荐页栏目优化：1) 全站「活动卡」配色统一为 --primary(#4b7fb3)——相似电台卡边框/光晕/播放条、计数器数字（原 #4f8ef7/#a855f7 紫蓝混色）全部收敛到导航/按钮同色系，收藏星保持 #f59e0b；2) 猜你喜欢固定展示 12 个；3) 附近电台/新电台「更多」按钮移到跑马灯下方最右端（胶囊按钮+计数），移除原「查看全部 ▸」跳搜索页入口；4) 附近电台加载上限 90（30 起步、30 步进） |
+| 775 | 5.32.0 | 2026-09-19 | minor | 推荐页「猜你喜欢」栏目改造：网格替换为居中聚焦无限循环跑马灯（新组件 peek-carousel.js + ‹/›按钮/滑动/计数器/焦点卡放大），取消分页；重渲染后保持焦点位 |
+| 774 | 5.31.26 | 2026-09-19 | patch | notification icon scaleToFit deformed fix |
+| 773 | 5.31.25 | 2026-09-19 | patch | Web修复SW裸条目回退导致老用户拿到旧JS(国内电台无法播放)；Android移除通知栏图标旋转 |
+| 772 | 5.31.24 | 2026-09-18 | patch | 附近电台定位修复：定位改用高精度卫星定位(enableHighAccuracy=true)，修复国内网络定位不可用导致 App 内约79%定位失败、退化成 IP 兜底被判到外省；IP 兜底增加跨省复核(历史GPS更新鲜时不采纳跨省IP判定)；失败退避5min到1min、APK内拒绝授权退避24h到30min、超时预算8s到12s；位置与附近电台刷新频率10min到60s(位置未变也重新拉取) |
+| 771 | 5.31.23 | 2026-09-18 | patch | 附近电台定位实时化：修复 GPS 结果被写入手动区后永久钉死（异地往返不更新）；GPS 缓存取消，每次启动/回前台重新定位、定位请求 maximumAge=0；历史 from=gps 记录自动作废 |
+| 770 | 5.31.22 | 2026-09-17 | patch | 修复网页端 CORS 受限 HLS 电台（凤凰卫视/CNR）代理套代理导致分片 404 无法播放 |
+| 769 | 5.31.21 | 2026-09-15 | patch | 通知栏图标播放中持续旋转（帧率放宽到 2s/帧、36°/帧），不再出声即停；App 兜底图标改为解码缓存复用 |
+| 768 | 5.31.20 | 2026-09-15 | patch | 修复通知栏图标不及时更新：旋转图标改为当前电台图标（原为App图标每秒覆盖）、补 PRELOAD_ICON/play 的图标URL同步、同URL图标下载去重、图标通道改 startForegroundService |
+| 767 | 5.31.19 | 2026-09-15 | patch | 分享页 /live/{uuid} 播放修复：直连不可达主机(BBC)改走服务端代理；修正 Proxy Loader 对已重写 m3u8 的二次套娃；修正 hls.js 传 loader:undefined 导致直连 HLS 静默不请求（新增 scripts/test_live_page_playback.py 回归 4/4 通过） |
+| 766 | 5.31.18 | 2026-09-15 | patch | 原生播放全链路失败回调补齐提示与标红；等待超时 15s->25s；autoplay 被拒独立提示 |
+| 765 | 5.31.17 | 2026-09-15 | patch | 修复 DEAD_HLS_HOSTS 全局重复声明导致 station-manager.js 整份不执行（首页电台为空） |
+| 764 | 5.31.16 | 2026-09-15 | patch | BBC Radio 1 等直连不可达的 HLS 源改走服务端代理播放 |
+| 763 | 5.31.15 | 2026-09-15 | patch | 备用电台成功率优化：音频代理瞬时失败重试+上游状态分流(不再统一502)+每源站并发额度；新增失效源站地址修正表(RTL2/RTL France/100%NL/talkSPORT/Amor CDMX)；实测脚本首字节读取窗口改为累计20s，消除慢启动电台被误判 empty_stream。已部署并实测：通过率 89.5%→98.0%(196/200) |
+| 760 | 5.31.12 | 2026-09-12 | — | 国内电台播放修复：/proxy/audio 增加 HLS m3u8 分片重写；重建 APK 使 myalicdn 白名单生效 |
+| 761 | 5.31.13 | 2026-09-14 | — | — |
+| 762 | 5.31.14 | 2026-09-14 | — | — |
+| — | 5.31.11 | 2026-09-12 | — | 扩展国内电台直连白名单，新增 myalicdn.com（央视/央广 CDN）修复 CNR-1/CCTV-13 无法播放 |
+| — | 5.31.3 | 2026-09-11 | — | — |
+| — | 5.31.2 | 2026-09-11 | — | — |
+| — | 5.31.0 | 2026-09-11 | — | — |
+| — | 5.30.12 | 2026-09-09 | — | — |
+| — | 5.30.0 | 2026-09-08 | — | — |
+| — | 5.26.4 | 2026-09-07 | — | — |
+| — | 5.25.0 | 2026-09-06 | — | — |
+| — | 5.24.23 | 2026-09-06 | — | nav: History tab left of Downloads; hot update web-711 |
+| — | 5.24.22 | 2026-09-06 | — | nav: move History tab left of Downloads; drop test screenshots |
+| — | 5.24.21 | 2026-09-06 | — | — |
+| — | 5.24.18 | 2026-09-06 | — | — |
+| — | 5.24.17 | 2026-09-05 | — | — |
+| — | 5.24.6 | 2026-09-03 | — | — |
+| — | 5.24.5 | 2026-09-03 | — | — |
+| — | 5.24.1 | 2026-09-02 | — | — |
+| — | 5.24.0 | 2026-09-02 | — | — |
+| — | 5.22.0 | 2026-09-01 | — | — |
+| — | 5.13.4 | 2026-08-11 | — | fix: remove workflow file to fix push |
+| — | 5.13.3 | 2026-08-11 | — | fix: remove workflow file |
+| — | 5.13.2 | 2026-08-11 | — | — |
+| — | 5.11.2 | 2026-08-02 | — | — |
+| — | 5.6.5 | 2026-07-28 | — | 补丁版本升级（P0/P1 稳定重构 + 性能优化） |
+| — | 5.6.4 | 2026-07-27 | — | P0/P1: 稳定重构 + 性能优化 |
+| — | 5.4.4 | 2026-07-27 | — | — |
+| — | 5.4.3 | 2026-07-27 | — | — |
+| — | 5.4.2 | 2026-07-27 | — | — |
+| — | 5.3.6 | 2026-07-26 | — | — |
+| — | 5.3.5 | 2026-07-26 | — | — |
+| — | 5.3.4 | 2026-07-26 | — | — |
+| — | 5.3.3 | 2026-07-26 | — | — |
+| — | 5.3.2 | 2026-07-26 | — | — |
+| — | 5.3.1 | 2026-07-26 | — | fix: /proxy/audio for FOX News Radio download |
+| — | 5.3.0 | 2026-07-26 | — | recording, cache, i18n, styles updates |
+| — | 5.1.0 | 2026-07-25 | — | — |
+| — | 4.6.0 | 2026-07-24 | — | — |
+| — | 4.5.26 | 2026-07-23 | — | 401 auto-login, fix downloadFavorites error handling, add console.error for sync |
+| — | 4.5.25 | 2026-07-23 | — | Remove long-press, fix _t missing in mineSyncFavorites |
+| — | 4.5.24 | 2026-07-23 | — | pointer-events:none on toast overlay, single document touch handlers |
+| — | 4.5.23 | 2026-07-23 | — | Decouple favorite toggle from full re-render, single card DOM removal |
+| — | 4.5.22 | 2026-07-23 | — | Long-press moved to document-level delegation |
+| — | 4.5.21 | 2026-07-23 | — | Defer displayFavoritesList to rAF to prevent WebView touch corruption on long-press |
+| — | 4.5.20 | 2026-07-23 | — | Simplify long-press logic - lpFired marker, no global flags |
+| — | 4.5.19 | 2026-07-23 | — | Fix long-press click handler variable mismatch and touchend flag race |
+| — | 4.5.18 | 2026-07-23 | — | Element-level long-press fix, remove global _clickBlocked flag |
+| — | 4.5.17 | 2026-07-23 | — | Fix WebView long-press lock, _currentPage refactor, favorites flat list |
+| — | 4.5.16 | 2026-07-23 | — | Refactor _currentPage separate from currentLanguage, fix long-press lock & favorites page regression |
+| — | 4.5.15 | 2026-07-23 | — | Long-press fix, EPG updates, server improvements, i18n tweaks |
+| — | 4.5.7 | 2026-07-21 | — | Explore page refinements, i18n fixes, syntax fix, local/global hot renaming |
+| — | 4.4.39 | 2026-07-21 | — | Explore page - country+state+category filter replaces others/discover tabs |
+| — | 4.4.32 | 2026-07-20 | — | help overlay class fix, network test card, music page lang filter, data refresh mechanism |
+| — | 3.43.1 | 2026-07-13 | — | 用户延迟上报、AI描述增强、电台加载优化 |
+| — | 3.42.0 | 2026-07-12 | — | — |
+| — | 3.39.5 | 2026-07-09 | — | — |
+| — | 3.39.4 | 2026-07-09 | — | — |
+| — | 3.39.3 | 2026-07-09 | — | — |
+| — | 3.39.1 | 2026-07-09 | — | — |
+| — | 3.39.0 | 2026-07-09 | — | — |
+| — | 3.38.1 | 2026-07-09 | — | — |
+| — | 3.38.0 | 2026-07-09 | — | — |
+| — | 3.37.0 | 2026-07-09 | — | — |
+| — | 3.35.4 | 2026-06-22 | — | — |
+| — | 3.35.3 | 2026-06-22 | — | — |
+| — | 3.33.0 | 2026-06-07 | — | — |
+| — | 3.32.8 | 2026-06-07 | — | — |
+| — | 3.32.3 | 2026-06-07 | — | — |
+| — | 3.25.0 | 2026-06-05 | — | 更新版本号为 3.25.0 |
+| — | 3.24.0 | 2026-06-05 | — | 修复 App 内短链接无法调用服务器 API 的问题 |
+| — | 3.22.0 | 2026-06-05 | — | 修复短链接在微信/浏览器中点击无法打开 App 的问题 |
+| — | 3.21.1 | 2026-06-05 | — | 优化分享功能，添加分享文字前缀 |
+| — | 3.20.0 | 2026-06-05 | — | feat: v3.20.0 login acceleration - verify token before showing main UI |
+| — | 3.15.1 | 2026-06-03 | — | 底部按钮改版：收藏/推荐/下载/电台登记 + i18n 翻译修复 + 推荐英文 Suggestion |
+| — | 3.5.4 | 2026-05-28 | — | 备份 v3.5.4：AGC 自动增益、首页按钮、信息栏精简、无限滚动修复 |
+| — | 3.2.57 | 2026-05-27 | — | 备份 v3.2.57：含字幕翻译功能（含 SubtitleBridge、Whisper 转录、设置开关等） |
+| — | 3.2.51 | 2026-05-24 | — | 修复播放异常 + 移除诊断面板和语音搜索 |
+| — | 3.2.37 | 2026-05-24 | — | 修复字幕翻译切换不及时 |
+| — | 3.2.36 | 2026-05-24 | — | 修复'我的'页面播放后列表不刷新：playStation() 末尾统一刷新 displayFavoritesList() |
+| — | 3.2.35 | 2026-05-24 | — | 字幕 Now Playing 更换：中文'倾听世界：'，英文'HEAR THE WORLD: ' |
+| — | 3.2.34 | 2026-05-24 | — | 降低 HLS 分段超时：fragLoadingTimeOut 20s->5s，manifest/level 20s->10s，弱网快速跳过坏分段 |
+| — | 3.2.33 | 2026-05-24 | — | 彻底修复'我的'页面列表缩短：displayStations()入口加全局守卫(currentLanguage===favorites时直接return)，修复setViewMode()在收藏页面调用displayFavoritesList() |
+| — | 3.2.32 | 2026-05-24 | — | 修复天籁之音 HLS 卡顿：改进 HLS.js 错误重试逻辑，网络错误时自动刷新电台 URL（获取新 token），增加指数退避重试 |
+| — | 3.2.31 | 2026-05-24 | — | 修复'我的'页面收藏列表缩短问题 (v3.2.31) |
+| — | 3.2.29 | 2026-05-24 | — | fix(play): 修复播放中断+HLSError恢复+API重试+file协议manifest处理（v3.2.29） |
+| — | 3.2.28 | 2026-05-24 | — | i18n: 修复下载弹窗及缓存管理中的硬编码中文（v3.2.28） |
+| — | 3.2.27 | 2026-05-24 | — | i18n: 消除所有硬编码中文字符串（v3.2.27） |
+| — | 3.2.22 | 2026-05-24 | — | fix(hls-cache): 修复 HLS 直播流下载停不下来的问题 (v3.2.22) |
+| — | 3.2.21 | 2026-05-24 | — | 语言栏右侧加「下载管理」按钮，统一管理缓存音频 |
+| — | 3.2.20 | 2026-05-24 | — | fix(web): 修复「我的」页面收藏列表计数不一致；loadFavorites 清理无效条目；displayFavorites 加 null 检查；enrichFavorites 放宽补全条件；版本号升 v3.2.20 |
+| — | 3.2.19 | 2026-05-24 | — | fix(web): 语言栏「更多」按钮文字改为「更多语言」；版本号升 v3.2.19 |
+| — | 3.2.18 | 2026-05-24 | — | fix(web): 列表/卡片按钮改为固定文字「列表/卡片」，不再动态切换；版本号升 v3.2.18 |
+| — | 3.2.17 | 2026-05-24 | — | fix(web): 列表/卡片切换按钮改为文字版「列表/卡片」；版本号升 v3.2.17 |
+| — | 3.2.16 | 2026-05-24 | — | fix(web): 缓存播放菜单根据播放状态动态显示暂停/恢复按钮；playCacheStation 支持 forceRestart 参数；版本号升 v3.2.16 |
+| — | 3.2.15 | 2026-05-24 | — | fix(web): 去掉电台列表连接状态绿点；收藏星星缩小1/3（20px→13px，卡片16px→11px）；版本号升 v3.2.15 |
+| — | 3.2.13 | 2026-05-24 | — | chore: 版本号升 v3.2.13 强制刷新缓存 |
+| — | 3.2.12 | 2026-05-24 | — | chore: 版本号升 v3.2.12 强制刷新缓存 |
+| — | 3.2.11 | 2026-05-24 | — | fix(web): 恢复 index.html UTF-8 编码 + 版本号升 v3.2.11 |
+| — | 3.2.10 | 2026-05-24 | — | chore: 版本号升 v3.2.10 强制刷新缓存 |
+| — | 3.2.9 | 2026-05-24 | — | chore: 版本号升 v3.2.9 强制刷新缓存 |
+| — | 3.2.8 | 2026-05-24 | — | fix(web): 收藏横幅始终显示，版本号升 v3.2.8 强制刷新缓存 |
+| — | 3.1.9 | 2026-05-23 | — | feat(web): CORS 受限域名 HLS 代理 + 版本号升级 v3.1.9 |
+
+> 回填说明：2026-09-14 及以前的记录由 git 提交历史尽力回填。当时未记录 `versionCode`、
+> 升级类型与发布方式（热更 / APK），故标记为 `—`；提交信息本身无描述或属早期 GBK 乱码
+> 无法还原的，也记为 `—`。此后每条记录由 `bump_version.py` 自动插入，请补全"说明"列。

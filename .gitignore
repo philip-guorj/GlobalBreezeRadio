@@ -91,10 +91,9 @@ index_temp.html
 radio-*.html
 
 # ============ Markdown 文档 ============
-*.md
-!README*.md
-# VIP 权益差异文档需入库（尽管整体忽略 *.md）
-!VIP_FEATURES.md
+# 文档（.md）全部入库，并同步到 GitHub。
+# 仍受下面的「目录级」忽略规则约束：.codebuddy/、_backup/、_archive/、
+# cf-worker/dist/、docs/appstore-assets/、screenshots/ 等里的 .md 不入库。
 
 # ============ 旧版 JS/CSS ============
 station_test_report.json
