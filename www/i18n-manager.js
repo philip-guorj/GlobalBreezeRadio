@@ -874,6 +874,13 @@ const translations = {
         mineAccountLastLogin: '📅 上次登录: ',
         mineVipRenewSoon: '⚠️ 会员还剩 {0} 天到期，点此续费',
         mineVipRenewExpired: '⚠️ 会员已过期，点此续费以继续使用 VIP 权益',
+        mineVolStabTitle: '音量稳定',
+        mineVolStabDesc: '自动平衡不同电台音量，听感一致',
+        mineVolStabLocked: '开通 VIP 解锁自动音量平衡',
+        mineVolStabOn: '已开启音量稳定',
+        mineVolStabOff: '已关闭音量稳定',
+        vipB6: '音量稳定 · 自动平衡不同电台',
+        vipFeatVolStab: '音量稳定',
         syncModeTitle: '同步模式',
         syncModeUpload: '上传',
         syncModeDownload: '下载',
@@ -1101,7 +1108,7 @@ const translations = {
         vipPending: '已提交，客服核对后开通',
         vipPlanLoadFail: '获取套餐失败，请重试',
         vipPromptFeature: '{0}为 VIP 会员功能。',
-        vipPromptMsg: '开通后解锁：全部电台与搜索结果、收藏云同步、AI 智能搜索与推荐、高音质。',
+        vipPromptMsg: '开通后解锁：全部电台与搜索结果、收藏云同步、AI 智能搜索与推荐。',
         vipRecognizing: '识别中…',
         vipRedeemBtn: '用邀请码兑换 VIP',
         vipRedeemFail: '兑换失败',
@@ -1993,6 +2000,13 @@ const translations = {
         mineAccountLastLogin: '📅 Last sign-in: ',
         mineVipRenewSoon: '⚠️ {0} days left — tap to renew',
         mineVipRenewExpired: '⚠️ Expired — tap to renew to keep VIP benefits',
+        mineVolStabTitle: 'Volume Stabilization',
+        mineVolStabDesc: 'Auto-balance volume across stations for consistent loudness',
+        mineVolStabLocked: 'Unlock VIP to auto-balance volume',
+        mineVolStabOn: 'Volume stabilization on',
+        mineVolStabOff: 'Volume stabilization off',
+        vipB6: 'Volume Stabilization · auto-balance stations',
+        vipFeatVolStab: 'Volume Stabilization',
         syncModeTitle: 'Sync mode',
         syncModeUpload: 'Upload',
         syncModeDownload: 'Download',
@@ -2170,7 +2184,7 @@ const translations = {
         vipPending: 'Submitted — we will activate after review',
         vipPlanLoadFail: 'Failed to load plans, please retry',
         vipPromptFeature: '{0} is a VIP-only feature.',
-        vipPromptMsg: 'Unlock with VIP: all stations & search results, cloud favorites sync, AI search & recommendations, high-quality audio.',
+        vipPromptMsg: 'Unlock with VIP: all stations & search results, cloud favorites sync, AI search & recommendations.',
         vipRecognizing: 'Recognizing…',
         vipRedeemBtn: 'Redeem invite code for VIP',
         vipRedeemFail: 'Redemption failed',
@@ -2454,6 +2468,10 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
     el = document.getElementById('mineHelpTitle');
     if (el) el.textContent = t.mineHelpTitle || '📖 使用帮助';
+    el = document.getElementById('minePrivacyTitle');
+    if (el) el.textContent = t.minePrivacy || '🔒 隐私协议';
+    el = document.getElementById('minePrivacyDesc');
+    if (el) el.textContent = t.minePrivacyDesc || '查看隐私政策与数据使用说明';
     // "检查更新"文字（在版本更新 card 中，网页访客同上面跳过低覆盖）
     var updateCheckEl = document.querySelector('#mineUpdateCard .mine-card-body > div > div > div:first-child');
     if (updateCheckEl && !_noNative) updateCheckEl.textContent = t.checkUpdate || '检查更新';

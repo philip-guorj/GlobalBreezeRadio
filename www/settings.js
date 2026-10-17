@@ -667,6 +667,53 @@
         }
     };
 
+    // ============ 隐私政策 ============
+
+    // 在线地址，须与 App Store Connect 的「隐私政策 URL」保持一致：
+    // https://breezeradio.com.cn/privacy/ （已上线，HTTPS 直连 200）
+    // 仓库内另有离线副本 releases/Google Play/privacy_policy.html
+    if (!window.BR_PRIVACY_URL) {
+        window.BR_PRIVACY_URL = 'https://breezeradio.com.cn/privacy/';
+    }
+
+    /**
+     * 打开隐私政策页面。
+     *
+     * 各平台对外链的处理通路不同，按平台分支（不要用 window.open 的返回值判断成败，
+     * 原因见下方注释）：
+     *   1. Capacitor Browser 插件：装了就在 App 内弹出，优先走这条
+     *   2. Android 原生壳：Capacitor 的 BridgeWebChromeClient 未实现 onCreateWindow()，
+     *      window.open 直接返回 null 且无任何跳转（静默失败）；必须用 location.href，
+     *      这样才会触发 BridgeWebViewClient.shouldOverrideUrlLoading -> bridge.launchIntent，
+     *      由系统浏览器打开
+     *   3. iOS：Capacitor 的 WebViewDelegationHandler 实现了 WKUIDelegate 的
+     *      createWebViewWith，内部直接调 UIApplication.shared.open(url)，
+     *      所以 window.open(url, '_blank') 会交给系统浏览器（Safari）
+     *   4. Web/PWA：普通 window.open 新标签页
+     *
+     * ⚠️ iOS 上第 3 条的 createWebViewWith 返回 nil，因此 window.open 的返回值必然是
+     *    null。若拿返回值做「失败则 location.href 兜底」，会误把 App 自身导航走。
+     */
+    window.openPrivacyPolicy = function(url) {
+        var target = url || window.BR_PRIVACY_URL;
+        if (!target) return;
+
+        try {
+            var _b = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+            if (_b && typeof _b.open === 'function') {
+                _b.open({ url: target });
+                return;
+            }
+        } catch (e) { /* 无插件，降级到平台分支 */ }
+
+        if (window.RadioPlayer) {          // Android 原生壳
+            window.location.href = target;
+            return;
+        }
+
+        window.open(target, '_blank');     // iOS / Web
+    };
+
     // ============ 工具函数 ============
 
     /**
