@@ -142,9 +142,12 @@
                 }
                 break;
             case 'mine':
-                // 我的页：刷新用户信息
+                // 我的页：刷新用户信息，并把各栏目重置为「默认收起」
                 if (typeof window.refreshMinePage === 'function') {
                     window.refreshMinePage();
+                }
+                if (typeof window.mineCollapseAll === 'function') {
+                    window.mineCollapseAll();
                 }
                 break;
             case 'history':

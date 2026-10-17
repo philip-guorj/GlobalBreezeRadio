@@ -413,8 +413,12 @@
             var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
             var enabled = isVip && (window.getSetting ? !!window.getSetting('radioVolumeStabilization', true) : true);
             if (isVip) {
+                // 会员：作为可折叠栏目（默认收起）
+                card.setAttribute('data-mine-collapse', '');
+                card.style.cursor = '';
+                card.onclick = null;
                 card.innerHTML =
-                    '<div class="mine-card-title">🔊 ' + _mt('mineVolStabTitle', '音量稳定') + '</div>'
+                    '<div class="mine-card-title"><span>🔊 ' + _mt('mineVolStabTitle', '音量稳定') + '</span></div>'
                     + '<div class="mine-card-body" id="mineVolStabBody">'
                     + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
                     + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabDesc', '自动平衡不同电台音量，听感一致') + '</div>'
@@ -430,19 +434,32 @@
                     };
                 }
             } else {
+                // 非会员：同样是可折叠栏目（默认收起），展开后点该行唤起开通引导
+                card.setAttribute('data-mine-collapse', '');
+                card.style.cursor = '';
+                card.onclick = null;
                 card.innerHTML =
                     '<div class="mine-card-title"><span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-right:6px;">VIP 🔒</span>' + _mt('mineVolStabTitle', '音量稳定') + '</div>'
-                    + '<div class="mine-card-body" style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</div>';
-                card.style.cursor = 'pointer';
-                card.onclick = function() {
-                    // 会员态就绪后直接展示开关，而非一直弹引导
-                    if (window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()) {
-                        renderVolStabCard();
-                    } else if (window.Entitlement && window.Entitlement.showVipPrompt) {
-                        window.Entitlement.showVipPrompt('音量稳定');
-                    }
-                };
+                    + '<div class="mine-card-body" id="mineVolStabBody">'
+                    + '<div id="mineVolStabUnlock" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--gray-500);line-height:1.5;">'
+                    + '<span>' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</span>'
+                    + '<span style="color:var(--gray-400);font-size:16px;">›</span>'
+                    + '</div>'
+                    + '</div>';
+                var unlock = document.getElementById('mineVolStabUnlock');
+                if (unlock) {
+                    unlock.onclick = function() {
+                        // 会员态就绪后直接展示开关，而非一直弹引导
+                        if (window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()) {
+                            renderVolStabCard();
+                        } else if (window.Entitlement && window.Entitlement.showVipPrompt) {
+                            window.Entitlement.showVipPrompt('音量稳定');
+                        }
+                    };
+                }
             }
+            // 重建了卡片内部结构，重新绑定折叠器
+            if (window._mineCollapseApply) { try { window._mineCollapseApply(); } catch (e) {} }
         }
         renderVolStabCard();
         // 会员状态（登录 / VIP 刷新）就绪后重渲染卡片，避免一直停在锁定态
@@ -467,7 +484,6 @@
                 return 'both';
             };
             var currentSyncMode = getSyncMode();
-            var syncExpanded = false;
 
             // 构建模式选项卡
             var modes = [
@@ -503,38 +519,21 @@
                 });
             }
 
-            // 点击标题展开/收起
-            var toggleSync = function() {
-                syncExpanded = !syncExpanded;
-                arrow.textContent = syncExpanded ? '▾' : '▸';
-                arrow.classList.toggle('open', syncExpanded);
-                body.style.maxHeight = syncExpanded ? '300px' : '0';
-            };
-            header.onclick = toggleSync;
+            // 标题的展开/收起统一由「我的页栏目折叠」处理（见文件末尾）
         })();
 
         // ======== 4. 收听历史（累计时长 Top 10） ========
+        // 折叠交互由「我的页栏目折叠」统一处理；这里只负责首次展开时的懒加载。
         (function() {
-            var header = document.getElementById('mineListeningHeader');
-            var body = document.getElementById('mineListeningBody');
-            var arrow = document.getElementById('mineListeningArrow');
             var content = document.getElementById('mineListeningContent');
-            if (!header || !body || !arrow || !content) return;
-
-            var expanded = false;
+            if (!content) return;
             var loaded = false;
-
-            header.onclick = function() {
-                expanded = !expanded;
-                arrow.textContent = expanded ? '▾' : '▸';
-                arrow.classList.toggle('open', expanded);
-                body.style.maxHeight = expanded ? '420px' : '0';
-                if (expanded && !loaded) {
-                    loaded = true;
-                    content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-400);padding:16px 0;">'
-                        + (window.brT ? window.brT('loadingFilter', '加载中...') : '加载中...') + '</div>';
-                    _loadListeningStats(content);
-                }
+            window._mineLoadListening = function() {
+                if (loaded) return;
+                loaded = true;
+                content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-400);padding:16px 0;">'
+                    + (window.brT ? window.brT('loadingFilter', '加载中...') : '加载中...') + '</div>';
+                _loadListeningStats(content);
             };
         })();
 
@@ -1859,5 +1858,94 @@
             e.preventDefault();
         }
     }, true);
+
+    // ============ 我的页：栏目折叠（进入页面默认全部收起） ============
+    (function () {
+        // 取直接子元素（不用 :scope，兼容旧 WebView）
+        function directChild(el, cls) {
+            if (!el || !el.children) return null;
+            for (var i = 0; i < el.children.length; i++) {
+                if (el.children[i].classList && el.children[i].classList.contains(cls)) return el.children[i];
+            }
+            return null;
+        }
+        function isCollapsed(card) { return card.getAttribute('data-mine-collapsed') !== '0'; }
+
+        function setState(card, expanded, instant) {
+            var title = directChild(card, 'mine-card-title');
+            var body = directChild(card, 'mine-card-body');
+            var arrow = title ? title.querySelector('.mine-card-arrow') : null;
+            card.setAttribute('data-mine-collapsed', expanded ? '0' : '1');
+            if (title) title.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            if (arrow) arrow.classList.toggle('open', expanded);
+            if (!body) return;
+            // 注意：overflow:hidden 的裁剪边界是 padding box，单靠 max-height:0 会从
+            // 底部内边距里漏出内容第一行；所以收起时把 padding-bottom 一并归零。
+            body.style.overflow = 'hidden';
+            body.style.transition = instant ? 'none' : 'max-height .3s ease, padding-bottom .3s ease';
+            clearTimeout(body._mineExpandTimer);
+            if (expanded) {
+                body.style.paddingBottom = '';                       // 恢复 .mine-card-body 的底部内边距
+                body.style.maxHeight = body.scrollHeight + 'px';
+                // 内容可能异步变化（如收听历史懒加载），过渡结束后放开高度限制
+                body._mineExpandTimer = setTimeout(function () {
+                    if (card.getAttribute('data-mine-collapsed') === '0') body.style.maxHeight = 'none';
+                }, 360);
+            } else {
+                if (getComputedStyle(body).maxHeight === 'none') {
+                    body.style.maxHeight = body.scrollHeight + 'px';
+                    void body.offsetHeight;                          // 强制回流，保证从当前高度平滑收起
+                }
+                body.style.maxHeight = '0';
+                body.style.paddingBottom = '0';
+            }
+        }
+
+        function bind(card) {
+            var title = directChild(card, 'mine-card-title');
+            var body = directChild(card, 'mine-card-body');
+            if (!title || !body) return;
+            title.classList.add('mine-card-clickable');
+            if (!title.querySelector('.mine-card-arrow')) {
+                var a = document.createElement('span');
+                a.className = 'mine-card-arrow';
+                a.textContent = '▸';
+                title.appendChild(a);
+            }
+            if (title.getAttribute('data-mine-bound') === '1') return;
+            title.setAttribute('data-mine-bound', '1');
+            title.addEventListener('click', function () {
+                var willExpand = isCollapsed(card);
+                setState(card, willExpand);
+                if (willExpand) {
+                    // data-mine-lazy 指定的全局函数在每次展开时回调（函数自身去重）
+                    var lazy = card.getAttribute('data-mine-lazy');
+                    if (lazy) { try { if (typeof window[lazy] === 'function') window[lazy](card); } catch (e) {} }
+                }
+            });
+        }
+
+        function applyAll() {
+            var cards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
+            for (var i = 0; i < cards.length; i++) {
+                bind(cards[i]);
+                setState(cards[i], !isCollapsed(cards[i]));
+            }
+        }
+
+        // 供动态重建（音量稳定卡片）后重新绑定
+        window._mineCollapseApply = applyAll;
+        // 进入「我的」页时把所有栏目重置为收起
+        window.mineCollapseAll = function () {
+            var cards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
+            for (var i = 0; i < cards.length; i++) { setState(cards[i], false, true); }
+        };
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', applyAll);
+        } else {
+            applyAll();
+        }
+    })();
 
     console.log('[station-manager.js] 分类/搜索/我的页功能已注册');
