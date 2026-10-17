@@ -219,11 +219,12 @@ const translations = {
         settingsHotAutoRestart: '🔥 热更下载中，完成后弹窗提示重启',
         settingsCheckUpdateError: '检查失败',
         aboutTitle: '关于',
-        aboutDesc: '寰宇听风 (BreezeRadio) 是一款全球网络电台收听工具，让你随时随地聆听世界的声音。',
+        aboutDesc: '寰宇听风 (GlobalBreezeRadio) 是一款全球网络电台收听工具，让你随时随地聆听世界的声音。',
         aboutVersion: '版本 {0}',
         aboutDownloadApk: '📲 下载安卓 App',
         aboutFeedback: '意见反馈',
         aboutFeedbackDesc: '如果您有意见或建议，请发邮件到：',
+        aboutEmailPrefix: '有投诉和建议，欢迎联系我们：',
         aboutEmail: 'feedback@globalbreezeradio.com',
         // === Login / Auth ===
         authSubtitle: '电台也体检，越听越舒服',
@@ -716,7 +717,7 @@ const translations = {
         mineTimer45: '45分钟',
         mineTimer60: '60分钟',
         checkUpdateHint: '点击检查新版本',
-        aboutVersionStr: '寰宇听风 v{0}',
+        aboutVersionStr: '寰宇听风 GlobalBreezeRadio v{0}',
         // mine page 补漏
         mineUpdateChecking: '正在检查...',
         mineUpdateDownloading: '正在下载 v{0}...',
@@ -1095,11 +1096,12 @@ const translations = {
         settingsCheckUpdateError: 'Check failed',
 
         aboutTitle: 'About',
-        aboutDesc: 'BreezeRadio is a global internet radio app that lets you hear the world anytime, anywhere.',
+        aboutDesc: 'GlobalBreezeRadio is a global internet radio app that lets you hear the world anytime, anywhere.',
         aboutVersion: 'Version {0}',
         aboutDownloadApk: '📲 Download Android App',
         aboutFeedback: 'Feedback',
         aboutFeedbackDesc: 'If you have any feedback, email us at:',
+        aboutEmailPrefix: 'For complaints and suggestions, please contact us: ',
         aboutEmail: 'feedback@globalbreezeradio.com',
         // === Login / Auth ===
         authSubtitle: 'Healthy Streams，Happier Ears',
@@ -1586,7 +1588,7 @@ const translations = {
         mineTimer45: '45 Min',
         mineTimer60: '60 Min',
         checkUpdateHint: 'Click to check for new version',
-        aboutVersionStr: 'BreezeRadio v{0}',
+        aboutVersionStr: 'GlobalBreezeRadio v{0}',
         // mine page missing en
         mineUpdateChecking: 'Checking...',
         mineUpdateDownloading: 'Downloading v{0}...',
@@ -1925,9 +1927,9 @@ function applyTranslations(lang) {
         if (el) el.textContent = t.checkUpdateHint || '点击检查新版本';
     }
     el = document.getElementById('mineAboutVersion');
-    if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
+    if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 GlobalBreezeRadio v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
     el = document.getElementById('mineAboutEmail');
-    if (el) el.textContent = t.aboutEmail || '';
+    if (el) el.textContent = (t.aboutEmailPrefix || '有投诉和建议，欢迎联系我们：') + (t.aboutEmail || '');
     el = document.getElementById('mineAboutTitle');
     if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
     el = document.getElementById('mineHelpTitle');
