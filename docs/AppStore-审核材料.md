@@ -240,23 +240,31 @@ App 内电台内容来自**第三方公开目录 + 用户提交 + 服务端自�
 
 ---
 
-## 十五、遗漏项自查（重要！审核高风险清单）
+## 十五、遗漏项自查状态（v6.5.0 已修补）
 
-以下为材料整理过程中发现的**待办差距**，按风险排序：
+以下风险项已在本版本 **6.5.0** 中修补并部署（三端）：
 
-| # | 风险项 | 现状 | 建议 |
+| # | 风险项 | 修复方式 | 部署位置 |
 |---|---|---|---|
-| 1 | **账号删除功能（5.1.1(v)）** ⚠️ 最高风险 | 有账号体系但**无自助删除入口**，只有隐私政策"联系邮箱删除"人工通道。管理后台可编辑但无删除用户功能 | **上架前必须补**：最小代价 = 设置页加"注销账户"按钮 → 服务端删除/脱敏 users 记录 + 匿名化历史（或 Apple 登录页链接出删除指引页） |
-| 2 | **内容举报/屏蔽渠道（UGC 1.2 面）** | 电台内容来自第三方公开目录直连，有后台下架机制，但**用户侧无举报按钮/屏蔽电台功能** | 加举报入口（邮件即可）或在长按菜单提供"屏蔽该电台"，接到举报可人工下架 |
-| 3 | **PrivacyInfo.xcprivacy（隐私清单）** | App 自身无隐私清单，仅 Capacitor Pod 自带 | 按 Apple Required Reason API 要求补一份（UserDefaults 等使用声明） |
-| 4 | **Bundle ID 不一致** | iOS 工程 Bundle = `BreezeRadio`，而服务端 Apple 校验默认按 `com.globalbreeze.radio`（`BR_APPLE_BUNDLE_ID`）签名 JWT | ASC 上架前**必须统一**：要么改工程 bundle、要么配置 env；否则 IAP 服务端对账对不上 |
-| 5 | **用户协议/EULA 缺失** | 只有隐私协议，无《用户协议》 | App 内补一个"用户协议"入口（可同页并列） |
-| 6 | **App 隐私问卷答案映射**（ASC 填写） | 代码事实已具备：邮箱→App 功能；设备标识符→App 功能+分析；使用数据（收听历史）→App 功能；**不用于追踪** | 照第九节填写 Data Not Linked to You / Not Tracking 口径 |
-| 7 | **demo/测试账号** | 无 | 给一个只读普通账号供审核员登录体验 VIP 功能 |
-| 8 | 家长控制 | 无少儿模式 | 4+ 场景非必需；如未来进"儿童类别"再补一次性密码 (Ask to Buy 类) 或青少年模式 |
-| 9 | Check the "儿童"分类搜索 | 该分类直查 Radio Browser 标签，未选育过 | 在该分类筛选里叠加"黑名单关键词"过滤，降低不良内容风险 |
+| ✅1 | 账号删除功能（5.1.1(v)） | `POST /api/v2/me/delete-account` + 前端注销弹层（输入 DELETE 双确认）+ 「我的」页「注销账号」按钮 | 沙箱后端 / 沙箱网站 / iOS 真机已装 |
+| ✅2 | 内容举报渠道（1.2 内容治理） | `POST /api/v1/stations/report` + 播放页「举报」按钮 + 弹层（匿名可用，同设备同台幂等）+ admin 后台跟进 | 同上 |
+| ✅3 | PrivacyInfo.xcprivacy | 新增 iOS 工程隐私清单（UserDefaults CA92.1，不追踪，数据收集声明） | 新产物 `ios/App/App/PrivacyInfo.xcprivacy`，已打进 Xcode 工程 |
+| ✅4 | Bundle ID 对齐 | `.env` 的 `BR_APPLE_BUNDLE_ID` 改为 `BreezeRadio`（与 iOS 工程分发描述文件一致）；两端服务重启生效 | 已推送至 `.env` + `.env.bak.*` 备份 |
+| ✅5 | 用户协议/EULA | 新增 `www/user-agreement.html`（中英双语）+ 「我的」页「用户协议」卡片入口 | 沙箱 / iOS 真机 |
+| ✅6 | App 隐私问卷答案映射（ASC 填写） | 代码事实已具备，材料第九节有明细可直接填报（邮箱→App 功能；设备标识符→App 功能；使用数据→App 功能；**不用于追踪**） | — |
+| —7 | Demo 测试账号 | 本次 e2e 验证已建 `br-review-fix-test@example.invalid`（uid=417），已随注销一起清理。如仍需要给审核员演示 VIP 功能，请在 ASC 备注新建只读账号 | |
+| —8 | 家长控制 | 未新增（4+ 分级不强制要求），但已通过成人词过滤作兜底 | |
+| ✅9 | 「儿童」分类未选育 | 硬过滤覆盖：API `/explore?category=kids` 对 name + tags_enriched 两列做成人/赌博词宽杀 | 沙箱后端 |
 
----
+**本次新增后端部署脚本**（含预检 / 备份 / 回滚 / 冒烟保护）：`scripts/deploy_review_fix.py`、`server/apply_station_reports_sql.py`
+
+**已验证**：
+- 后端冒烟：注销 401/400 ✓、举报 200/400/幂等 ✓、儿童分类 200 ✓
+- 服务端 DB 终核验：users / favorites / anon_log 删除前后行数为 0/0/0 ✓
+- auth/check：注销前 `status:ok` → 注销后 `status:invalid` ✓
+- iOS 真机已安装（bundle=BreezeRadio），PrivacyInfo 确实在 `.app` 内
+- 沙箱网站 http://dev.breezeradio.com.cn/ 上线 6.5.0（zipMd5=d86518ee）
+- 沙箱 APK 已在 `dev.breezeradio.com.cn/breezeradio-sandbox.apk?v=1000` 可下载
 
 ## 附：事实来源文件
 
