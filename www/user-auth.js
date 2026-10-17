@@ -1125,6 +1125,8 @@
             try { localStorage.removeItem(SKIP_KEY); } catch (e) {}
             try { localStorage.removeItem('br_entitlement'); } catch (e) {}
             try { localStorage.removeItem(FIRST_SYNC_KEY); } catch (e) {}
+            // 清除登录历史：注销后该账号不再存在于历史列表中，避免下次打开登录页看到已注销账号
+            try { localStorage.removeItem(LOGIN_HISTORY_KEY); } catch (e) {}
             if (window.FavGroupsSync && window.FavGroupsSync.resetForLogout) {
                 window.FavGroupsSync.resetForLogout();
             }
