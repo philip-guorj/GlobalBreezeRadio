@@ -42,16 +42,25 @@
         ts: 0
     };
 
-    var _lastNotifiedVip = null;
-    // VIP 状态（登录 / VIP 刷新）真正变化时派发事件，供 UI 重渲染（如“我的”页音量稳定卡片）
-    function _notifyVipChanged() {
+    var _lastNotifiedKey = null;
+    // 权益状态（VIP / 门控强度 enforced / 登录态）变化时派发事件，供 UI 重渲染
+    // （如「我的」页主题色锁标、音量稳定卡片）。
+    // ⚠️ 用「组合键」而非单一 vip 布尔比较：监听方只在状态真正变化时才被通知，
+    //    而只比较 vip 会吞掉两类必须通知的变化——
+    //      ① enforced 由默认值变为服务端真实值（门控开/关，vip 未翻转）；
+    //      ② 缓存恢复后 refresh() 只更新 enforced / loggedIn。
+    //    依赖方（主题色锁标）据此判断是否加锁，漏通知就会表现为「锁标不出现」。
+    // ⚠️ 调用方必须先把 state 各项赋值完再调用本函数：事件为同步派发，处理器读到的是即时状态。
+    function _notifyChanged() {
         try {
-            var now = (typeof api.isVip === 'function') ? api.isVip() : false;
-            if (now !== _lastNotifiedVip) {
-                _lastNotifiedVip = now;
+            var vip = (typeof api.isVip === 'function') ? api.isVip() : false;
+            var key = (vip ? '1' : '0') + '|' + (state.enforced ? '1' : '0')
+                + '|' + (state.loggedIn ? '1' : '0');
+            if (key !== _lastNotifiedKey) {
+                _lastNotifiedKey = key;
                 var ev;
                 if (typeof global.CustomEvent === 'function') {
-                    ev = new global.CustomEvent('br:entitlement-changed', { detail: { vip: now } });
+                    ev = new global.CustomEvent('br:entitlement-changed', { detail: { vip: vip } });
                 } else {
                     ev = new global.Event('br:entitlement-changed');
                 }
@@ -203,7 +212,6 @@
             state.loggedIn = !!data.logged_in;
             // VIP 权益严格绑定登录账号：未登录（游客态）强制清空，杜绝残留
             state.vip = !!data.vip && state.loggedIn;
-            _notifyVipChanged();
             // 平台以客户端探测为准（服务端 platform 字段不覆盖探测值），
             // 但门控强度统一听服务端 data.enforced（方案 A 全平台门控）。
             state.enforced = !!data.enforced;
@@ -235,6 +243,8 @@
             state.loaded = true;
             state.ts = Date.now();
             api._saveCache();
+            // 全部 state 赋值完成后再通知（事件同步派发，处理器需读到最新 enforced / vip / loggedIn）
+            _notifyChanged();
         },
 
         /** 拉取服务端权益。失败时沿用本地缓存（断网不该把会员变成非会员）。 */
@@ -678,16 +688,22 @@
             && typeof global.isLoggedIn === 'function'
             && global.isLoggedIn();
         state.vip = !!cached.vip && _cachedLoggedIn;
-        _notifyVipChanged();
         state.enforced = !!cached.enforced;
         state.loggedIn = _cachedLoggedIn;
         state.freeLimits = cached.freeLimits || DEFAULTS;
         state.expire = (state.vip) ? (cached.expire || null) : null;
         if (cached.invite && cached.invite.eligible !== undefined) state.invite = cached.invite;
         state.ts = cached.ts || 0;
+        // 缓存恢复完成后再通知（在 api.refresh() 之前）：先按缓存值渲染，避免默认态闪一下「未锁」
+        _notifyChanged();
     }
 
-    api.refresh();
+    api.refresh().then(function () {
+        // ⚠️ 兜底广播：refresh() 失败时 _apply() 不会执行、无人通知，依赖方（主题色锁标等）
+        //    在「无缓存 + 接口不可用」时就会永远停在初始态 —— 这正是本轮修的「锁标不出现」。
+        //    成功时 _apply 已广播过，键相同则为空操作。
+        _notifyChanged();
+    });
 
     // 登录后/登出后由业务代码调用 Entitlement.refresh()
     global.addEventListener('br:auth-changed', function () {

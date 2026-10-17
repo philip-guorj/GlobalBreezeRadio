@@ -1715,6 +1715,24 @@
         _updateColorThemeButtons(window.getColorTheme());
     });
 
+    // 就绪后再刷新一次锁标：本文件（defer）先于 entitlement.js（defer，位于其后）执行，
+    // 初始化那一刻 window.Entitlement 尚未定义，_canUseTheme() 会把付费色一律判为可用
+    // → 锁标全部缺失。不能只靠 br:entitlement-changed 兜底：该事件仅在 vip 翻转时派发，
+    // 若首次 /me/entitlement 请求失败（_apply 未被调用）就永远不会到来。
+    // defer 脚本按序执行完才轮到 DOMContentLoaded，故此刻 Entitlement 必然已就绪。
+    function _onDomReady(fn) {
+        // ⚠️ 不能用 readyState === 'loading' 判定：defer 脚本执行时解析已完成，
+        //    readyState 已是 'interactive'（此时 DOMContentLoaded 尚未触发），
+        //    会把「还没就绪」误判成「已就绪」而立即执行 —— 而排在后面的 entitlement.js
+        //    此刻还没跑。只有 'complete' 才代表真的已经错过 DOMContentLoaded。
+        if (document.readyState === 'complete') fn();
+        else document.addEventListener('DOMContentLoaded', fn);
+    }
+    _onDomReady(function () {
+        _refreshThemeLocks();
+        _updateColorThemeButtons(window.getColorTheme());
+    });
+
     // ============ 长按电台卡片 → 切换收藏 ============
     const LP_THRESHOLD = 500; // ms
     let _lpState = { item: null, time: 0 };
