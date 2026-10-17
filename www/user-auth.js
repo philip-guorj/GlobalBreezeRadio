@@ -1088,7 +1088,7 @@
             '<div role="dialog" aria-modal="true" style="background:#fff;max-width:420px;width:100%;border-radius:18px;padding:22px 22px 18px;font-family:inherit;max-height:80vh;overflow:auto;">'
             + '<div style="font-size:17px;font-weight:700;color:#111;margin-bottom:10px;">' + _delAccText('delAccTitle', '注销账号') + '</div>'
             + '<div style="font-size:13px;line-height:1.6;color:#444;margin-bottom:12px;">'
-            + _delAccText('delAccDesc', '将删除你的账号及云端保存的全部关联数据，包括：收藏与分组（云端）、收听历史、收听画像、会员权益与 AI 使用记录。此操作不可恢复，无法撤销；本地缓存的电台与下载内容不受影响。')
+            + _delAccText('delAccDesc', '将删除你的账号及云端保存的全部关联数据，包括：收藏与分组（云端）、收听历史、收听画像、会员权益与 AI 使用记录。此操作不可恢复，无法撤销；本地缓存的电台与下载内容不受影响；登录历史将从登录页清除。')
             + '</div>'
             + '<div style="font-size:12px;color:#6b6b73;margin-bottom:6px;">'
             + _delAccText('delAccTypeHint', '在下方输入 DELETE 确认注销：') + '</div>'

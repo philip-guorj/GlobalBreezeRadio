@@ -1747,7 +1747,7 @@ const translations = {
         reportDone: 'Report received. We will review within 24 hours',
         reportFail: 'Submission failed. Please try again later or contact us via the About page',
         delAccTitle: 'Delete Account',
-        delAccDesc: 'This permanently deletes your account and all associated cloud data, including favorites and groups, listening history, preference profile, membership entitlements and AI usage records. This action cannot be undone. Locally cached stations and downloads are not affected.',
+        delAccDesc: 'This permanently deletes your account and all associated cloud data, including favorites and groups, listening history, preference profile, membership entitlements and AI usage records. This action cannot be undone. Locally cached stations and downloads are not affected; login history will be cleared from the sign-in page.',
         delAccTypeHint: 'Type DELETE below to confirm:',
         delAccCancelButton: 'Cancel',
         delAccConfirmButton: 'Permanently Delete',
