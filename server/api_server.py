@@ -53,10 +53,12 @@ def _get_short_url_db():
     return conn
 
 def _cleanup_expired_urls(conn):
-    """清理超过 7 天的短链接记录"""
+    """清理过期的短链接记录（默认关闭，SHORT_URL_TTL_DAYS=0 时永不过期）"""
+    if SHORT_URL_TTL_DAYS <= 0:
+        return
     try:
         cursor = conn.execute(
-            "DELETE FROM short_urls WHERE created_at < datetime('now', '-7 days')"
+            f"DELETE FROM short_urls WHERE created_at < datetime('now', '-{SHORT_URL_TTL_DAYS} days')"
         )
         if cursor.rowcount > 0:
             conn.commit()
@@ -295,6 +297,22 @@ def _start_memory_monitor():
 
 BASE62 = string.ascii_lowercase + string.ascii_uppercase + string.digits
 SHORT_URL_PREFIX = 'https://s.breezeradio.com.cn/'
+# 短链保留天数：0 = 永不过期。
+# 曾经是 7 天自动 DELETE，等于「分享到微信的链接一周后必然失效」，与分享功能的承诺矛盾；
+# 单条记录只有几百字节，留着不心疼。需要清理时手动调 _cleanup_expired_urls() 或设环境变量。
+SHORT_URL_TTL_DAYS = int(os.getenv('BR_SHORT_URL_TTL_DAYS', '0') or 0)
+
+
+def _short_prefix_from_request(request):
+    """按请求 Host 决定短链前缀（沙箱用自己的域名，生产用 s. 子域名）"""
+    host = ''
+    try:
+        host = (request.headers.get('host') or '').split(':')[0].strip().lower()
+    except Exception:
+        host = ''
+    if host.startswith('dev.'):
+        return f'https://{host}/s/'
+    return SHORT_URL_PREFIX
 
 def _to_base62(num):
     """将数字编码为 Base62 字符串"""
@@ -346,14 +364,20 @@ class ShortUrlRequest(BaseModel):
     url: str
 
 @app.post("/api/shorten")
-def shorten_url(req: ShortUrlRequest):
-    """创建短链接"""
+def shorten_url(req: ShortUrlRequest, request: Request):
+    """创建短链接
+
+    短链前缀按请求 Host 决定（2026-10-18 事故：这里写死生产域名，
+    沙箱分享出来的链接指向生产库，而记录只存在于沙箱库 → 必然是死链）：
+      - dev.*（沙箱）→ https://dev.breezeradio.com.cn/s/   （沙箱 nginx 已把 /s/ 代理到 8101）
+      - 其它（生产 / App WebView）→ https://s.breezeradio.com.cn/
+    """
     if not req.url:
         raise HTTPException(status_code=400, detail='Missing url parameter')
-    
+
     short_code = _get_or_create_short_code(req.url)
-    short_url = SHORT_URL_PREFIX + short_code
-    
+    short_url = _short_prefix_from_request(request) + short_code
+
     return JSONResponse({
         'short_url': short_url,
         'short_code': short_code,
@@ -449,8 +473,13 @@ def redirect_short_url(short_code: str, request: Request):
         try:
             conn = get_conn()
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                # ::text 比较：历史链接里可能塞的是数字 id（老客户端 / 沙箱分享），
+                # 直接拿字符串比 uuid 列会抛 invalid input syntax for type uuid
+                cur.execute("SELECT * FROM stations WHERE station_uuid::text = %s", (station_uuid,))
                 station = cur.fetchone()
+                if not station and str(station_uuid).isdigit():
+                    cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
+                    station = cur.fetchone()
             conn.close()
         except Exception:
             pass
@@ -5826,8 +5855,12 @@ def live_player(station_uuid: str,
         try:
             conn = get_conn()
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
+                # ::text 比较 + 数字 id 兜底：老分享链接/老客户端会传数字 id
+                cur.execute("SELECT * FROM stations WHERE station_uuid::text = %s", (station_uuid,))
                 station = cur.fetchone()
+                if not station and str(station_uuid).isdigit():
+                    cur.execute("SELECT * FROM stations WHERE id = %s", (int(station_uuid),))
+                    station = cur.fetchone()
             conn.close()
         except Exception:
             pass
