@@ -24,15 +24,14 @@ function _renderRecommendPage(container) {
         };
         var localLang = langMap[_deviceLang] || 'english';
         // 附近电台：主路径取 _fetchNearbyStations 的异步查询结果；未就绪时用本地已加载电台兜底过滤
-        // 走马灯首屏展示 30 个，点「更多」每次再进入 30 个，加载上限 90 个（兜底数据则一次全部展示）
+        // 列表型栏目：首屏 12 个，「显示更多」每次再放 12 个，加载上限 90 个
         var _nearbyAll = (window.NEARBY_STATIONS || []);
         var _nearbyUsingFallback = false;
         if (!_nearbyAll.length && _geoCC) {
             _nearbyAll = _nearbyLocalFallback(_geoCC, _geoState, localLang);
             _nearbyUsingFallback = true;
         }
-        var _nearbyShown = _nearbyUsingFallback ? _nearbyAll.length : Math.min(_nearbyAll.length, NEARBY_FIRST);
-        // 附近电台栏目标题（走马灯栏目见下方「4. 附近电台」）
+        // 附近电台栏目标题（列表型栏目见下方「4. 附近电台」）
         var _stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
         var _sNames = _t('stateNames') || {};
         var _translatedState = _sNames[_stateName] || _sNames[_stateName.toLowerCase()] || _stateName;
@@ -83,7 +82,7 @@ function _renderRecommendPage(container) {
             html += _buildRecommendSection('🔥', _t('catHot'), globalHot, 'recommend-global-hot');
         }
 
-        // 3. 场景歌单（走马灯；按时段展示，每日全天覆盖，凌晨 22:00-5:00 显示“睡前放松”）
+        // 3. 场景歌单（列表型：首屏 12 个 +「显示更多」；按时段展示，每日全天覆盖，凌晨 22:00-5:00 显示“睡前放松”）
         var _playlistStations = null;
         var playlistsData = window.PLAYLISTS_DATA;
         if (playlistsData && playlistsData.playlists && playlistsData.playlists.length) {
@@ -99,7 +98,7 @@ function _renderRecommendPage(container) {
 
             var _plTitle = activePlaylist ? _getSceneTitle(activePlaylist) : '';
             var _plDesc = (typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey + 'Desc') : (activePlaylist ? activePlaylist.description : ''));
-            html += _buildPeekSectionHTML({
+            html += _buildListSectionHTML({
                 icon: activePlaylist ? activePlaylist.label.split(' ')[0] : '🎧',
                 title: _plTitle,
                 sectionKey: 'recommend-playlist',
@@ -107,20 +106,19 @@ function _renderRecommendPage(container) {
                 sectionClass: 'playlist-hero-section',
                 sectionAttr: ' data-slot="' + slotKey + '"'
             });
-            // 歌单电台一次性全部进入走马灯（不再分页、不再有"显示更多"按钮）
             if (activePlaylist && activePlaylist.stations && activePlaylist.stations.length) {
                 _sortStationsByLang(activePlaylist.stations);
                 _playlistStations = activePlaylist.stations;
             }
         }
 
-        // 4. 附近电台（走马灯；首屏 30 个，点「更多」每次再进入 30 个，上限 90 个）
+        // 4. 附近电台（列表型：首屏 12 个，「显示更多」每次再放 12 个，上限 90 个）
         if (_nearbyAll.length > 0) {
-            html += _buildPeekSectionHTML({ icon: '📻', title: _sectionTitle, sectionKey: 'recommend-nearby-station' });
+            html += _buildListSectionHTML({ icon: '📻', title: _sectionTitle, sectionKey: 'recommend-nearby-station' });
         }
 
-        // 5. 新电台（最近24小时入库，夜间照常显示；无数据时整栏隐藏。首屏 30 个，点「更多」继续加载）
-        html += _buildPeekSectionHTML({
+        // 5. 新电台（最近24小时入库，夜间照常显示；无数据时整栏隐藏。首屏 12 个，「显示更多」拉下一页）
+        html += _buildListSectionHTML({
             icon: '🆕',
             title: _t('newStations'),
             sectionKey: 'recommend-new',
@@ -138,27 +136,20 @@ function _renderRecommendPage(container) {
         // 因保存状态里把本地热播记为「收起」而永远看不到新的默认项
         _enableAccordion(container, 'brRecommendCollapsedV3', true);
 
-        // 各栏目跑马灯：折叠会隐藏容器（宽度为 0，无法算居中位移），展开后须重算
-        _bindPeekReflow(container);
-
-        // 同步数据的栏目立即挂载跑马灯（猜你喜欢/本地热播/全球热播已是网格卡片，无需挂载）
-        if (_playlistStations && _playlistStations.length) _mountPeek('recommend-playlist', _playlistStations);
-        if (_nearbyAll.length > 0) {
-            _mountPeek('recommend-nearby-station', _nearbyAll.slice(0, _nearbyShown));
-            _setPeekMore('recommend-nearby-station', _nearbyShown < Math.min(_nearbyAll.length, NEARBY_MAX), _loadMoreNearby);
-        }
+        // 本地数据的列表型栏目：登记数据并渲染首屏 12 个
+        if (_playlistStations && _playlistStations.length) _setListSection('recommend-playlist', _playlistStations);
+        if (_nearbyAll.length > 0) _setListSection('recommend-nearby-station', _nearbyAll, Math.min(_nearbyAll.length, NEARBY_MAX));
 
         // 加载"猜你喜欢"：常听 Top6 + AI 推荐
         _loadRecommendations(container);
 
-        // 加载"新电台"（最近24小时入库，首屏30个）
+        // 加载"新电台"（最近24小时入库，首屏 12 个）
         // 重渲染不重置已加载列表/分页偏移：有数据直接复用并立即恢复显示。
         // （不要"重渲染即作废在途请求并重发"：实测启动 3s 内有多处重渲染，会放大成请求风暴）
         if (_newStationsList.length) {
             var _nsSec = _newStationsEl();
             if (_nsSec) _nsSec.style.display = '';
-            _mountPeek('recommend-new', _newStationsList);
-            _setPeekMore('recommend-new', (_newStationsTotal - _newStationsOffset) > 0, _loadNewStations);
+            _setListSection('recommend-new', _newStationsList, _newStationsTotal > 0 ? _newStationsTotal : _newStationsList.length, { more: _loadNewStations });
         } else {
             _loadNewStations();
         }
@@ -167,16 +158,16 @@ function _renderRecommendPage(container) {
     // ============ 新电台栏目（最近24小时入库）============
     var _newStationsOffset = 0;      // 已加载数量（即下次请求的 offset）
     var _newStationsTotal = 0;       // 接口返回的总数
-    var _newStationsPageSize = 30;   // 每页条数（首屏与「更多」均为 30）
+    var _newStationsPageSize = 12;   // 每页条数（首屏与「显示更多」均为 12）
     var _newStationsLoading = false; // 防重复请求
-    var _newStationsList = [];       // 已累积的电台（走马灯整体重挂载）
+    var _newStationsList = [];       // 已累积的电台（列表栏目，按页追加）
     var _newStationsRetry = 0;       // 连续失败次数（退避重试用）
     var _newStationsTimeoutMs = 12000; // 单次请求超时（弱网保护）
 
     function _newStationsEl() { return document.getElementById('newStationsSection'); }
 
     /**
-     * 拉取新电台并累积进走马灯。第一页为空 → 隐藏整个栏目；每次加载 30 个
+     * 拉取新电台并累积进列表栏目。第一页为空 → 隐藏整个栏目；每次加载 12 个（首屏与「显示更多」同页大小）
      *
      * 健壮性设计（修复"栏目偶尔整栏看不到"）：
      * 1) fetch 带 AbortController 超时 + 失败退避重试，避免弱网下 Promise 长期挂起把
@@ -208,21 +199,24 @@ function _renderRecommendPage(container) {
                 if (reqOffset !== _newStationsOffset) return;   // 该页已被并发处理过，丢弃
                 var list = d.data || d.stations || [];
                 if (list.length === 0) {
-                    // 没有更多新电台
-                    if (_newStationsList.length === 0) sec.style.display = 'none';
-                    _setPeekMore('recommend-new', false, null);
+                    // 没有更多新电台：把上限收到已加载条数，按钮随之隐藏
+                    if (_newStationsList.length === 0) {
+                        sec.style.display = 'none';
+                    } else {
+                        _setListSection('recommend-new', _newStationsList, _newStationsList.length, { revealAll: true });
+                    }
                     return;
                 }
-                // 有新电台：显示栏目并把累积结果整体交给走马灯
+                // 有新电台：显示栏目并把累积结果交给列表栏目（首屏只铺 12 个）
                 sec.style.display = '';
                 _newStationsTotal = d.total || 0;
                 // 首屏整体替换（重渲染复用列表时不会重复累积），翻页追加
                 _newStationsList = reqOffset === 0 ? list : _newStationsList.concat(list);
                 _newStationsOffset = reqOffset + list.length;
-                _mountPeek('recommend-new', _newStationsList);
-                var remaining = _newStationsTotal - _newStationsOffset;
-                var hasMore = remaining > 0 && list.length >= _newStationsPageSize;
-                _setPeekMore('recommend-new', hasMore, _loadNewStations);
+                // 上限取服务端总数；缺失时退回已加载条数（不再提示「显示更多」）
+                var _cap = _newStationsTotal > 0 ? _newStationsTotal : _newStationsList.length;
+                // 翻页拉回的数据直接铺开（点一次「显示更多」露出这一页），首屏则只铺 12 个
+                _setListSection('recommend-new', _newStationsList, _cap, { revealAll: reqOffset !== 0, more: _loadNewStations });
             })
             .catch(function() {
                 _clearTimer();
@@ -235,11 +229,11 @@ function _renderRecommendPage(container) {
                     setTimeout(function() { _loadNewStations(); }, 1000 * _newStationsRetry);
                     return;
                 }
-                // 重试仍失败：还没有数据则隐藏栏目（避免空占位）；已有数据则保留并给「更多」重试入口
+                // 重试仍失败：还没有数据则隐藏栏目（避免空占位）；已有数据则保留并给「显示更多」重试入口
                 if (_newStationsList.length === 0) {
                     sec.style.display = 'none';
                 } else {
-                    _setPeekMore('recommend-new', true, _loadNewStations);
+                    _setListSection('recommend-new', _newStationsList, _newStationsTotal, { revealAll: true, more: _loadNewStations, forceMore: true });
                 }
             });
     }
@@ -312,6 +306,113 @@ function _renderRecommendPage(container) {
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';
     }
+
+    // ============ 推荐页「列表型」栏目（场景歌单 / 附近电台 / 新增电台）============
+    // 展示口径与「本地热播」一致：同一套卡片网格（.recommend-grid + .recommend-card + 点击播放）。
+    // 区别只在条数：首屏只铺 RECOMMEND_LIST_FIRST 条，余量由「显示更多」按钮每次再放
+    // RECOMMEND_LIST_STEP 条（此前这 3 栏是跑马灯，横向一次渲染 3N 张卡且没有加载入口）。
+    var RECOMMEND_LIST_FIRST = 12;  // 列表型栏目首屏条数
+    var RECOMMEND_LIST_STEP = 12;   // 列表型栏目每次「显示更多」追加条数
+    var _listSections = {};         // secKey -> { stations, limit, shown, more, forceMore }
+
+    /**
+     * 生成「列表型」栏目骨架：header + 空卡片网格 + 隐藏的「显示更多」按钮
+     * opts 与 _buildPeekSectionHTML 同形：icon / title / sectionKey / desc / sectionId /
+     * sectionStyle / sectionClass / sectionAttr / defaultExpand
+     */
+    function _buildListSectionHTML(opts) {
+        var _t = window.t || function(k) { return k; };
+        var cls = 'recommend-section collapsible' + (opts.sectionClass ? ' ' + opts.sectionClass : '');
+        var html = '<div class="' + cls + '"'
+            + (opts.sectionId ? ' id="' + opts.sectionId + '"' : '')
+            + ' data-section-key="' + opts.sectionKey + '"'
+            + (opts.defaultExpand ? ' data-default-expand="1"' : '')
+            + (opts.sectionAttr || '')
+            + (opts.sectionStyle ? ' style="' + opts.sectionStyle + '"' : '')
+            + '>';
+        html += '<div class="recommend-header">';
+        html += '<span class="recommend-icon">' + opts.icon + '</span>';
+        if (opts.desc) {
+            html += '<div class="recommend-header-text">';
+            html += '<div class="recommend-title">' + opts.title + '</div>';
+            html += '<div class="playlist-hero-desc">' + opts.desc + '</div>';
+            html += '</div>';
+        } else {
+            html += '<span class="recommend-title">' + opts.title + '</span>';
+        }
+        html += '</div>';
+        html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '"></div>';
+        html += '<button type="button" class="paged-load-more" data-list-more="' + opts.sectionKey + '" style="display:none;" onclick="_listSectionMore(this)">'
+            + (_t('showMore') || '显示更多') + '</button>';
+        html += '</div>';
+        return html;
+    }
+
+    /**
+     * 登记栏目数据并渲染首屏
+     * @param {number} [limit] 本栏目最终最多展示的条数（附近电台=min(数据量,90)；新电台=服务端总数；
+     *                         省略时=本地数据量）。注意必须由调用方按「数据是否已全部到齐」算好：
+     *                         新电台是分批到货的，已到 12 条但服务端有 299 条，上限不能写 12。
+     * @param {object} [opts] revealAll: 直接铺满已登记数据（「显示更多」拉回新数据时用）；
+     *                        more: 本地数据铺满后继续拉取的回调（新电台=翻下一页）；
+     *                        forceMore: 强制显示按钮（拉取失败时留重试入口）
+     */
+    function _setListSection(key, stations, limit, opts) {
+        opts = opts || {};
+        var list = (stations || []).slice();
+        var max = (typeof limit === 'number' && limit > 0) ? limit : list.length;
+        // 推荐页会因切栏目/异步数据到达反复重渲染：重渲染时保留用户已展开的条数，
+        // 否则「显示更多」点出来的内容会自己缩回 12 个（首次进入无历史状态，仍是 12 个）
+        var prev = _listSections[key];
+        var shown = opts.revealAll
+            ? Math.min(max, list.length)
+            : Math.min(max, list.length, Math.max(RECOMMEND_LIST_FIRST, prev ? prev.shown : 0));
+        _listSections[key] = {
+            stations: list,
+            limit: max,
+            shown: shown,
+            more: opts.more || null,
+            forceMore: !!opts.forceMore
+        };
+        _paintListSection(key);
+    }
+
+    /** 按当前 shown 重绘栏目网格，并同步「显示更多」按钮与播放队列 */
+    function _paintListSection(key) {
+        var d = _listSections[key];
+        var sec = _peekSectionEl(key);
+        if (!d || !sec) return;
+        var grid = sec.querySelector('[data-list-grid]');
+        if (!grid) return;
+        var shown = d.stations.slice(0, d.shown);
+        grid.innerHTML = shown.map(function(st) { return _buildRecommendCard(st); }).join('');
+        _bindCategoryItemEvents(grid);
+        // 播放队列 = 当前已展示的电台（与跑马灯时期口径一致：耳机/蓝牙 next/prev 只在本栏露出的台内环绕）
+        _sectionStationsMap[key] = shown;
+        var btn = sec.querySelector('[data-list-more]');
+        if (!btn) return;
+        btn.style.display = (d.forceMore || d.shown < d.limit) ? '' : 'none';
+    }
+
+    /** 「显示更多」：先放本地已登记的余量，放完了再交给栏目的 more 回调（新电台=拉下一页） */
+    function _showMoreListSection(key) {
+        var d = _listSections[key];
+        if (!d) return;
+        if (d.shown < Math.min(d.stations.length, d.limit)) {
+            d.shown = Math.min(d.shown + RECOMMEND_LIST_STEP, d.stations.length, d.limit);
+            _paintListSection(key);
+            return;
+        }
+        if (typeof d.more === 'function') d.more();
+    }
+
+    /** 「显示更多」按钮入口（全局，供骨架内联 onclick 调用） */
+    window._listSectionMore = function(btn) {
+        if (!btn) return;
+        var sec = btn.closest ? btn.closest('.recommend-section[data-section-key]') : null;
+        if (!sec) return;
+        _showMoreListSection(sec.getAttribute('data-section-key'));
+    };
 
     var _peekInstances = {};   // sectionKey -> 跑马灯实例
     var _peekIdxMap = {};      // sectionKey -> 上次焦点位（重挂载后据此恢复视图位置）
