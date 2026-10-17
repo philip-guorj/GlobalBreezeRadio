@@ -1,4 +1,4 @@
-﻿        :root {
+        :root {
             color-scheme: light dark;
             --primary: #d5432f;
             --primary-rgb: 213,67,47;
@@ -82,7 +82,7 @@
 
         /* 排版基础（apple-design 原则15 / Dynamic Type）：rem 基准 + 大标题负字距 */
         /* 横向兜底：任何元素（含弹层）意外超宽时也不产生横向滚动/橡皮筋拖动 */
-        html { font-size: 16px; overflow-x: clip; }
+        html { font-size: 100%; overflow-x: clip; }
         /* 浮动播放页台名：响应式字号 + 收紧字距 + 舒适行高 */
         #sppName {
             font-size: clamp(1.05rem, 4.5vw, 1.35rem);
@@ -129,7 +129,7 @@
         }
 
         #headerPlaceholder {
-            min-height: calc(76px + env(safe-area-inset-top));
+            min-height: calc(95px + env(safe-area-inset-top));
         }
 
         /* 刘海/灵动岛机型：保证顶部品牌标题不被状态栏胶囊遮挡
@@ -139,7 +139,7 @@
                 padding-top: max(env(safe-area-inset-top, 0px) + 8px, 44px);
             }
             #headerPlaceholder {
-                min-height: calc(76px + max(env(safe-area-inset-top, 0px) + 8px, 44px));
+                min-height: calc(95px + max(env(safe-area-inset-top, 0px) + 8px, 44px));
             }
         }
 
@@ -189,24 +189,6 @@
         .search-box {
             position: relative;
             margin-bottom: 12px;
-        }
-
-        .search-input {
-            width: 100%;
-            height: 48px;
-            padding: 0 48px 0 48px;
-            border: 2px solid var(--gray-300);
-            border-radius: var(--radius-full);
-            font-size: var(--font-10);
-            outline: none;
-            transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-            background: var(--gray-100);
-        }
-
-        .search-input:focus {
-            border-color: var(--primary);
-            background: white;
-            box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.1);
         }
 
         .search-icon {
@@ -371,7 +353,7 @@
         /* 卡片视图（适老化改造：只保留图标+名称，字体大，对比度高） */
         .station-list.card-view {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
             gap: 6px;
         }
 
@@ -422,7 +404,7 @@
         }
 
         .station-list.card-view .station-name {
-            font-size: var(--font-11);
+            font-size: var(--font-13);
             text-align: center;
             white-space: normal;
             line-height: 1.2;
@@ -674,7 +656,7 @@
         }
 
         .station-name {
-            font-size: var(--font-12);
+            font-size: var(--font-14);
             font-weight: 500;
             color: var(--gray-600);
             display: -webkit-box;
@@ -689,7 +671,7 @@
         }
 
         .station-meta {
-            font-size: var(--font-8);
+            font-size: var(--font-10);
             color: var(--gray-600);
             display: flex;
             align-items: center;
@@ -1482,33 +1464,6 @@
             border-radius: var(--radius-full);
             transition: background-color 0.4s ease;
         }
-        .bottom-search-input {
-            width: 100%;
-            height: 34px;
-            padding: 0 36px 0 34px;
-            border: 0.75px solid var(--gray-300);
-            border-radius: var(--radius-full);
-            font-size: var(--font-13);
-            outline: none;
-            background: rgba(255,255,255,0.92);
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-        .bottom-search-box[data-status="online"] .bottom-search-input {
-            border-color: rgba(67,233,123,0.80);
-            box-shadow: inset 0 0 0 0.75px rgba(67,233,123,0.25);
-        }
-        .bottom-search-box[data-status="server-offline"] .bottom-search-input {
-            border-color: rgba(255,200,0,0.80);
-            box-shadow: inset 0 0 0 0.75px rgba(255,200,0,0.25);
-        }
-        .bottom-search-box[data-status="no-internet"] .bottom-search-input {
-            border-color: rgba(231,76,60,0.80);
-            box-shadow: inset 0 0 0 0.75px rgba(231,76,60,0.25);
-        }
-        .bottom-search-input:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 2px rgba(var(--primary-rgb),0.13);
-        }
         .bottom-search-box .search-icon {
             position: absolute;
             left: 11px;
@@ -1643,74 +1598,6 @@
         .download-apk-btn:hover {
             background: rgba(34,197,94,0.22);
             border-color: rgba(34,197,94,0.55);
-        }
-        /* 设置按钮（齿轮）稍微右间距 */
-        .settings-btn {
-            margin-right: 4px;
-        }
-        /* ============ 设置面板：开关 & 选项行 ============ */
-        .settings-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px 0;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
-            gap: 12px;
-        }
-        .settings-item:last-child {
-            border-bottom: none;
-        }
-        .settings-item-left {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            flex: 1;
-            min-width: 0;
-        }
-        .settings-item-icon {
-            flex-shrink: 0;
-            font-size: var(--font-18);
-            width: 24px;
-            text-align: center;
-            margin-top: 2px;
-        }
-        .settings-item-text {
-            flex: 1;
-            min-width: 0;
-        }
-        .settings-item-label {
-            color: #fff;
-            font-size: var(--font-md);
-            font-weight: 600;
-        }
-        .settings-item-desc {
-            color: #94a3b8;
-            font-size: var(--font-xs);
-            margin-top: 2px;
-            line-height: 1.4;
-        }
-        /* 下载安卓 App 高亮入口：让未装 App 的用户一眼可找到安装包下载 */
-        .settings-item.settings-item-apk {
-            background: linear-gradient(135deg, rgba(34,197,94,0.16), rgba(34,197,94,0.03));
-            border: 1px solid rgba(34,197,94,0.38);
-            border-radius: 12px;
-            padding: 12px;
-            margin: 2px 0 6px;
-        }
-        .settings-item.settings-item-apk .settings-item-label {
-            font-weight: 700;
-        }
-        .settings-item-right {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 4px;
-            flex-shrink: 0;
-        }
-        .settings-item-hint {
-            color: #64748b;
-            font-size: var(--font-2xs);
-            white-space: nowrap;
         }
         /* 开关（Toggle Switch） */
         .br-toggle {
@@ -2307,28 +2194,6 @@
             50%       { box-shadow: 0 0 0 6px rgba(255,172,142,0); }
         }
 
-        /* ===== 账户项在设置中的样式 ===== */
-        .auth-account-row {
-            display: flex; align-items: center; justify-content: space-between;
-            padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
-        }
-        .auth-account-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; }
-        .auth-account-icon { flex-shrink: 0; font-size: var(--font-18); width: 24px; text-align: center; margin-top: 2px; }
-        .auth-account-text { flex: 1; min-width: 0; }
-        .auth-account-label { color: #fff; font-size: var(--font-14); font-weight: 600; }
-        .auth-account-desc { color: #94a3b8; font-size: var(--font-12); margin-top: 2px; }
-        .auth-account-btn {
-            flex-shrink: 0; padding: 6px 14px; border-radius: 8px;
-            font-size: var(--font-12); font-weight: 600; cursor: pointer;
-            border: none; transition: background 0.2s ease, color 0.2s ease;
-        }
-        .auth-account-btn.login { background: var(--primary); color: #fff; }
-        .auth-account-btn.login:hover { background: var(--primary-light); }
-        .auth-account-btn.logout { background: rgba(239,68,68,0.15); color: #ef4444; }
-        .auth-account-btn.logout:hover { background: rgba(239,68,68,0.25); }
-        .auth-account-btn.delete { background: transparent; color: #64748b; font-size: var(--font-11); padding: 4px 10px; border: 1px solid rgba(239,68,68,0.2); }
-        .auth-account-btn.delete:hover { border-color: #ef4444; color: #ef4444; }
-
         @media (max-width: 420px) {
             .auth-card { padding: 18px 16px 14px; }
             .auth-title { font-size: var(--font-20); letter-spacing: 4px; }
@@ -2400,15 +2265,6 @@
             .search-filter-section {
                 background: var(--gray-200);
             }
-            .search-input {
-                background: var(--gray-300);
-                border-color: var(--gray-400);
-                color: var(--gray-600);
-            }
-            .search-input:focus {
-                background: var(--gray-200);
-                border-color: var(--primary);
-            }
             .station-item {
                 background: var(--gray-200);
                 border-color: var(--gray-300);
@@ -2440,7 +2296,7 @@
                 }
 
                 .station-name {
-                font-size: var(--font-12);
+                font-size: var(--font-14);
                 font-weight: 500;
                 color: var(--gray-800);
             }
@@ -2470,15 +2326,6 @@
                 text-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
             }
             /* .bottom-action-bar dark mode 已废弃 */
-            .bottom-search-input {
-                background: var(--gray-300);
-                border-color: var(--gray-400);
-                color: var(--gray-600);
-            }
-            .bottom-search-input:focus {
-                border-color: var(--primary);
-                background: var(--gray-200);
-            }
             .ai-search-btn {
                 background: var(--gray-300);
                 color: var(--gray-700);
@@ -2760,7 +2607,7 @@
             position: relative;
         }
         .explore-label {
-            font-size: var(--font-13);
+            font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-700);
             min-width: 48px;
@@ -2821,7 +2668,7 @@
         /* 语速徽标（慢/中/快） */
         .speech-rate-badge {
             display: inline-block;
-            font-size: var(--font-10);
+            font-size: var(--font-11);
             line-height: 1;
             padding: 2px 5px;
             border-radius: 8px;
@@ -2889,7 +2736,7 @@
             font-size: var(--font-14);
         }
         .explore-result-header {
-            font-size: var(--font-13);
+            font-size: var(--font-base);
             color: var(--gray-500);
             padding: 8px 0 12px;
         }
@@ -2913,7 +2760,7 @@
         .explore-picker-header {
             display: flex; align-items: center; gap: 8px;
             padding: 10px 12px; border-bottom: 1px solid var(--gray-300);
-            font-size: var(--font-13); font-weight: 600; color: var(--gray-700);
+            font-size: var(--font-base); font-weight: 600; color: var(--gray-700);
             flex-shrink: 0;
         }
         .explore-picker-search {
@@ -3171,7 +3018,7 @@
         .spp-mini-expand {
             color: var(--primary);
             flex-shrink: 0;
-            padding: 4px;
+            padding: 14px;
             border: none; background: transparent;
             cursor: pointer;
             display: flex;
@@ -3187,7 +3034,7 @@
             height: 16px;
         }
         .spp-mini-favbtn {
-            width: 32px; height: 32px;
+            width: 44px; height: 44px;
             border: none; background: transparent; color: inherit;
             display: flex; align-items: center; justify-content: center;
             cursor: pointer;
@@ -3211,7 +3058,7 @@
             fill: #f59e0b;
         }
         .spp-mini-playbtn {
-            width: 36px; height: 36px;
+            width: 44px; height: 44px;
             border: none; background: transparent; color: var(--primary);
             border-radius: 8px;
             cursor: pointer;
@@ -3360,11 +3207,12 @@
         .category-tab {
             flex: 1;
             padding: 4px 0;
+            min-height: 44px;
             border: none;
             border-radius: 0;
             background: transparent;
             color: var(--gray-700);
-            font-size: var(--font-12);
+            font-size: var(--font-14);
             font-weight: 500;
             cursor: pointer;
             white-space: nowrap;
@@ -3431,7 +3279,7 @@
             height: 44px;
             border: none;
             background: transparent;
-            font-size: var(--font-15);
+            font-size: var(--font-base);
             color: var(--gray-600);
             outline: none;
         }
@@ -3446,7 +3294,7 @@
             border-radius: 12px;
             background: var(--primary);
             color: #fff;
-            font-size: var(--font-12);
+            font-size: var(--font-14);
             font-weight: 600;
             cursor: pointer;
             transition: background 0.2s ease, transform 0.15s ease;
@@ -3467,7 +3315,7 @@
             padding: 8px 0;
         }
         .search-section-title {
-            font-size: var(--font-13);
+            font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-600);
             margin-bottom: 10px;
@@ -3540,7 +3388,7 @@
             margin-bottom: 8px;
         }
         .search-results-title {
-            font-size: var(--font-14);
+            font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-700);
         }
@@ -3842,7 +3690,7 @@
         }
         /* 分组标题 */
         .recording-section-header {
-            font-size: var(--font-14);
+            font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-600);
             padding: 8px 0 4px;
@@ -4176,7 +4024,7 @@
         }
         .mine-card-title {
             padding: 14px 16px 8px;
-            font-size: var(--font-13);
+            font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-600);
             text-transform: uppercase;
@@ -4603,7 +4451,7 @@
             flex-shrink: 0;
         }
         .discovery-group-name {
-            font-size: var(--font-14);
+            font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-700);
         }
@@ -4804,7 +4652,7 @@
             margin: 0 auto 2px;
         }
         .category-card-name {
-            font-size: var(--font-11);
+            font-size: var(--font-12);
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -5040,7 +4888,7 @@
             padding: 12px 14px 8px;
         }
         .fav-groups-title {
-            font-size: var(--font-14);
+            font-size: var(--font-base);
             font-weight: 700;
             color: var(--gray-700);
         }
@@ -5083,7 +4931,7 @@
         .fav-group-name {
             flex: 1 1 auto;
             min-width: 0;
-            font-size: var(--font-14);
+            font-size: var(--font-15);
             font-weight: 600;
             color: var(--gray-700);
             white-space: nowrap;
@@ -5260,7 +5108,7 @@
             font-size: var(--font-base);
         }
         .recommend-title {
-            font-size: var(--font-14);
+            font-size: var(--font-base);
             font-weight: 700;
             color: var(--gray-600);
         }
@@ -5288,7 +5136,7 @@
         }
         .recommend-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
             gap: 10px;
             justify-content: center;
         }
@@ -5313,27 +5161,31 @@
         }
         .recommend-card-icon {
             display: block;
-            width: 40px;
-            height: 40px;
-            border-radius: 8px;
+            /* 台标随卡片宽度自适应放大(卡片网格宽度不变) */
+            width: 56%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            max-width: 96px;
+            border-radius: 12px;
             object-fit: cover;
             background: var(--gray-200);
-            margin: 0 auto 2px;
+            margin: 0 auto 4px;
         }
         /* ===== 分类页（仅 _renderRecommendPage 的 .recommend-grid）专属微调：缩小卡片 + 拉大间距 ===== */
         .category-content .recommend-grid {
-            grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
             gap: 14px;
         }
         .category-content .recommend-grid .recommend-card {
             padding: 8px 4px;
         }
         .category-content .recommend-grid .recommend-card-icon {
-            width: 36px;
-            height: 36px;
+            width: 60%;
+            height: auto;
+            max-width: 88px;
         }
         .recommend-card-name {
-            font-size: var(--font-11);
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -6551,8 +6403,8 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: var(--font-15);
-            font-weight: 600;
+            font-size: var(--font-base);
+            font-weight: 700;
             margin: 0 2px 12px;
             padding-left: 10px;
             border-left: 4px solid var(--primary, #d5432f);
@@ -6629,7 +6481,7 @@
             flex: 1;
         }
         .cat-tile-label {
-            font-size: var(--font-13);
+            font-size: var(--font-15);
             font-weight: 600;
             line-height: 1.2;
             color: inherit;
@@ -6684,7 +6536,7 @@
             to   { opacity: 1; transform: translateY(0); }
         }
         .cat-tile-panel-title {
-            font-size: var(--font-15);
+            font-size: var(--font-md);
             font-weight: 600;
             margin-bottom: 12px;
             color: var(--text-strong, #1f2937);
@@ -6787,7 +6639,7 @@
         }
         .history-date-label {
             flex: 0 0 auto;
-            font-size: var(--font-15);
+            font-size: var(--font-base);
             font-weight: 700;
             color: var(--gray-800);
             line-height: 1.4;
@@ -6932,8 +6784,7 @@
            WebKit 在聚焦 font-size < 16px 的输入框/文本域/下拉框时，会自动把整页
            放大（iOS 的 "auto zoom on focus"）。放大后视觉视口窄于布局视口，页面
            看起来比屏幕宽、可以左右拖动，且失焦后不会自动还原。
-           本项目的 .auth-input(14px)/.bottom-search-input(13px)/.search-input(10px)
-           等均低于 16px，必触发该行为。故在触摸设备统一抬到 16px。
+           本项目的 .auth-input(14px) 等均低于 16px，必触发该行为。故在触摸设备统一抬到 16px。
            （!important 用于覆盖类选择器与 JS 生成元素上的行内 font-size）
            ================================================================== */
         @media (pointer: coarse), (max-width: 800px) {
