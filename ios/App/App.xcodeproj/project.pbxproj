@@ -366,7 +366,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 2323T6M5RQ;
@@ -420,9 +420,7 @@
 			baseConfigurationReference = AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Manual;
-				CODE_SIGN_IDENTITY = "Apple Distribution: RENJUN GUO (5DX9379DLV)";
-				PROVISIONING_PROFILE_SPECIFIER = "iOS Team Store Provisioning Profile: BreezeRadio";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 979;
 				DEVELOPMENT_TEAM = 5DX9379DLV;
 				INFOPLIST_FILE = App/Info.plist;
