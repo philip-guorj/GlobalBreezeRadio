@@ -76,6 +76,12 @@ function faviconLocalUrl(favicon) {
 }
 window.faviconLocalUrl = faviconLocalUrl;
 
+// 服务端按需图标代理：未命中本地缓存时，统一经 /proxy/icon 抓取+落盘（落盘路径同静态
+// /icons/<hash>.png），客户端不再直连电台源站（移动端直连出图率仅 ~57%）。
+function _iconProxyUrl(favicon) {
+    return _FAV_LOCAL_BASE + '/proxy/icon?url=' + encodeURIComponent(favicon);
+}
+
 /**
  * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
  * 最终兜底 app-icon.png）。
@@ -176,33 +182,28 @@ function _refreshSvgIconCards(favicon, dataUrl) {
 
 window._faviconImgTag = function(favicon, cls, alt, style) {
     var src = 'app-icon.png';
-    var httpSrc = '';
     var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
     var local = faviconLocalUrl(favicon);   // 服务端预下载的固化图标
     var stage = '';
     var remote = false;
     if (local) {
-        // 本地图标优先，且【不】受域名拉黑影响：这些源在服务端取得到，只有手机端取不到
-        // （i.ibb.co 884台、encrypted-tbn0.gstatic.com 272台 正是被本地黑名单挡住的可取源）
+        // 本地已缓存图标优先（nginx 静态直出，命中即返回）
         src = local; stage = 'local'; remote = true;
     } else if (ok && !_favIsFailed(favicon)) {
-        // 已知失败源：直接用默认图标，不再发起必然失败的请求
-        if (/^http:\/\//i.test(favicon)) httpSrc = favicon;
-        src = safeFaviconUrl(favicon); stage = 'origin'; remote = true;
-        // SVG favicon：回落到源站会因 CORS 失败，改用服务器代理获取
+        // 未命中本地缓存：统一走服务端按需代理（/proxy/icon 抓取+转PNG+落盘，
+        // 落盘路径与静态 /icons/<hash>.png 一致，之后直出静态，客户端不再直连源站）
         if (_isSvgFavicon(favicon)) {
-            // 尝试从缓存获取，同时异步预取
+            // SVG 服务端无法栅格化，仍走 /proxy/audio + canvas 路径
             src = _svgIconCache[favicon] || 'app-icon.png';
             stage = 'svg-proxy';
-            // 标记为 SVG 来源，便于后续刷新
-            var imgAttr = ' data-fav-svg="1"';
-            // 异步预取并刷新
             (function(fav) { window._prefetchSvgIcon(fav); })(favicon);
+        } else {
+            src = _iconProxyUrl(favicon); stage = 'proxy';
         }
+        remote = true;
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
     if (style) html += ' style="' + String(style).replace(/"/g, '&quot;') + '"';
-    if (httpSrc) html += ' data-http-src="' + String(httpSrc).replace(/"/g, '&quot;') + '"';
     if (remote) {
         html += ' data-fav-stage="' + stage + '"';
         if (favicon) html += ' data-fav-orig="' + String(favicon).replace(/"/g, '&quot;') + '"';
@@ -219,7 +220,7 @@ window._faviconLoadOk = function(img) {
 };
 /**
  * 图标加载失败时推进到下一级来源；已切换返回 true，无来源可退返回 false。
- * 级联：本地固化图标 → 原 favicon(https) → http 原地址 → 默认图标。
+ * 级联：本地固化图标(nginx 静态) → 服务端代理 /proxy/icon(抓取+落盘) → 默认图标。
  * 关键：本地图标 404 时【不】拉黑源站域名 —— 源站可能完全正常，只是我们没预下载到，
  * 拉黑会把本来能用的图标一并废掉（这正是原「域名级 24h 拉黑」的副作用来源）。
  */
@@ -231,8 +232,8 @@ function _faviconAdvance(img) {
     } catch (e) { return false; }
 
     if (stage === 'local') {
-        // 本地无此图标（未预下载/已被清理）→ 退回原有源站链路
-        try { img.setAttribute('data-fav-stage', 'origin'); } catch (e) { /* ignore */ }
+        // 本地未预下载 → 走服务端按需代理（抓取+落盘，命中后下次直出静态）
+        try { img.setAttribute('data-fav-stage', 'proxy'); } catch (e) { /* ignore */ }
         var origOk = !!orig && (typeof isValidFavicon !== 'function' || isValidFavicon(orig))
             && !_favIsFailed(orig);
         if (!origOk) return false;
@@ -240,25 +241,10 @@ function _faviconAdvance(img) {
             img.setAttribute('data-fav-ts', Date.now());
             img.setAttribute('data-fav-start', '');   // 重置挂起计时，按新来源重新计时
         } catch (e) { /* ignore */ }
-        try { img.src = safeFaviconUrl(orig); } catch (e) { return false; }
+        try { img.src = _iconProxyUrl(orig); } catch (e) { return false; }
         return true;
     }
-
-    if (stage === 'origin') {
-        var http = null, tried = null;
-        try {
-            http = img.getAttribute('data-http-src');
-            tried = img.getAttribute('data-http-tried');
-        } catch (e) { /* ignore */ }
-        if (!http || tried === '1') return false;
-        try {
-            img.setAttribute('data-http-tried', '1');
-            img.setAttribute('data-fav-ts', Date.now());
-            img.setAttribute('data-fav-start', '');
-        } catch (e) { /* ignore */ }
-        try { img.src = http; } catch (e) { return false; }
-        return true;
-    }
+    // 'proxy' / 'svg-proxy' 均为终态：交由 _faviconLoadError 兜底为 app-icon.png
     return false;
 }
 window._faviconLoadError = function(img) {
@@ -275,7 +261,7 @@ window._faviconBindImg = function(img, favicon) {
     var local = faviconLocalUrl(favicon);
     var stage = '', startSrc = '';
     if (local) { startSrc = local; stage = 'local'; }
-    else if (ok && !_favIsFailed(favicon)) { startSrc = safeFaviconUrl(favicon); stage = 'origin'; }
+    else if (ok && !_favIsFailed(favicon)) { startSrc = _iconProxyUrl(favicon); stage = 'proxy'; }
     try {
         img.onerror = null;
         img.onload = null;
@@ -354,7 +340,9 @@ function _favWatchdogTick() {
             try { img.setAttribute('data-fav-start', now); } catch (e) { /* ignore */ }
             continue;
         }
-        if (now - start < _FAV_HANG_TIMEOUT) continue;
+        // proxy 阶段走服务端抓取（最长约 14s），放宽挂起阈值，避免慢图标被误判成 APP 图标
+        var _limit = (img.getAttribute('data-fav-stage') === 'proxy') ? 15000 : _FAV_HANG_TIMEOUT;
+        if (now - start < _limit) continue;
         _favFallback(img);              // 发起请求后超时未落定：判定为挂起
     }
 }

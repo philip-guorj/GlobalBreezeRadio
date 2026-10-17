@@ -81,7 +81,7 @@ import psycopg2.extras
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query, Request, Depends, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse, FileResponse
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
@@ -4490,6 +4490,66 @@ async def proxy_audio_head(url: str = Query(..., description="要代理的音频
             return Response(status_code=resp.status_code, headers=resp_headers)
     except Exception as e:
         raise HTTPException(status_code=504, detail=f"上游请求失败: {e}")
+
+
+# ============================================================
+# 图标按需代理端点：/proxy/icon?url=ENCODED_FAVICON
+# 与批量预取(icon_fetcher)共用同一套抓取/转码/落盘；落盘路径与静态
+# /icons/<hash>.png 完全一致——首次未命中时抓取一次并落盘，之后所有客户端
+# （含本次）直接命中 nginx 静态，不再过应用。
+# 客户端永远先试静态 /icons/（命中即返回），仅 404 才到本端点；本端点对未命中
+# 做 SSRF 校验 + 三出口抓取 + 转 PNG + 落盘，失败返回 404 由前端 onerror 兜底 app-icon。
+# SVG 由 icon_fetcher 跳过(state=skip)，前端走专属 /proxy/audio + canvas 栅格化路径。
+# ============================================================
+_ICON_CACHE_HEADERS = {
+    "Cache-Control": "public, max-age=31536000, immutable",
+}
+_icon_lock = threading.Lock()
+_icon_events = {}
+
+
+@app.get("/proxy/icon")
+async def proxy_icon(url: str = Query(..., description="要代理的电台图标 URL")):
+    if not url or not re.match(r"^https?://", url, re.I):
+        raise HTTPException(status_code=400, detail="invalid url")
+
+    from icon_fetcher import icon_abspath, icon_hash, resolve_verdict, fetch_icon, write_png
+
+    # 已落盘（重复请求 / 缓存穿透时直接读盘返回，省一次抓取）
+    abspath = icon_abspath(url)
+    if os.path.exists(abspath):
+        return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+
+    # SSRF 防护：拒绝内网 / 不可解析主机（private / dns_fail / dns_timeout）
+    verdict, _ = await asyncio.to_thread(resolve_verdict, url)
+    if verdict != "ok":
+        raise HTTPException(status_code=404, detail="unreachable host")
+
+    # 防缓存击穿：同一未命中 URL 并发时，后到的等创建者抓取完成再读盘；
+    # 创建者成功则文件已落盘，失败则统一 404 交给前端兜底。
+    key = icon_hash(url)
+    with _icon_lock:
+        ev = _icon_events.get(key)
+        created = ev is None
+        if created:
+            ev = threading.Event()
+            _icon_events[key] = ev
+    try:
+        if not created:
+            ev.wait(25)
+            if os.path.exists(abspath):
+                return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+            raise HTTPException(status_code=404, detail="icon fetch failed")
+        # 创建者：抓取 + 转 PNG + 落盘（落盘路径 == 静态 /icons/<hash>.png）
+        res = await asyncio.to_thread(fetch_icon, url, 6.0, 8.0)
+        if res.get("state") == "ok" and res.get("data"):
+            await asyncio.to_thread(write_png, url, res["data"])
+            return Response(res["data"], media_type="image/png", headers=_ICON_CACHE_HEADERS)
+        raise HTTPException(status_code=404, detail="icon fetch failed")
+    finally:
+        with _icon_lock:
+            _icon_events.pop(key, None)
+        ev.set()
 
 
 @app.get("/proxy/page")
