@@ -8,9 +8,9 @@
     "test:watch": "npx vitest",
     "dev": "node dev-server.js 8080",
     "start": "node proxy-server/proxy-server.js",
-    "bump": "python scripts/bump_version.py",
-    "prebuild:android": "python scripts/bump_version.py --patch",
-    "build:apk": "npm run prebuild:android && python build_apk.py && cp android/app/build/outputs/apk/release/寰宇听风.apk releases/寰宇听风-v${npm_package_version}.apk",
+    "bump": "node scripts/py.mjs scripts/bump_version.py",
+    "prebuild:android": "node scripts/py.mjs scripts/bump_version.py --patch",
+    "build:apk": "node scripts/build_apk.mjs",
     "build": "npm run build:apk",
     "deploy": "bash deploy.sh",
     "deploy:dry": "rsync -avzn --delete -e \"ssh -i ~/.ssh/tencent-vpn\" www/ ubuntu@43.159.51.5:/var/www/breezeradio/"

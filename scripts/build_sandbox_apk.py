@@ -35,6 +35,7 @@ sys.path.insert(0, ROOT)
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+from scripts.build_lock import acquire  # noqa: E402
 from scripts.deploy_sandbox import (  # noqa: E402
     APK_NAME, BRIDGE_NAME, REMOTE_DIR, SANDBOX_DOMAIN, SANDBOX_TOKEN, _assert_target,
     _copytree_sandbox, _http_get, _inject_bridge, _inject_sb_token, _local_index_meta,
@@ -372,6 +373,9 @@ def verify_apk(apk, vc, vn):
 
 
 def build():
+    # 与生产构建互斥：swap_www_in() 期间仓库 www/ 是沙箱版，
+    # 若此时生产构建在跑 cap sync 就会把沙箱前端打进生产包（2026-10-17 事故）。
+    acquire("build_sandbox_apk (沙箱)")
     vc, vn = _read_version()
     mv, mc = _local_index_meta()
     step(f"沙箱 APK 构建 —— 版本 {vn} (code={vc})")

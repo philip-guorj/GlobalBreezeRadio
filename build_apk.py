@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """
-构建 APK 完整流程：同步版本号 → cap sync → gradlew assembleRelease
+构建 APK 完整流程：同步版本号 → cap sync → gradlew assembleRelease → bundleRelease
 用法: python build_apk.py
+
+跨平台（macOS / Linux / Windows）：命令统一走 shell=True（Windows 自动 cmd.exe /c，
+POSIX 自动 /bin/sh -c），Gradle 包装器按平台选 gradlew.bat / ./gradlew。
+Android SDK 由 gradle 自行从 ANDROID_HOME 或 android/local.properties 的 sdk.dir 解析。
 """
 import os
 import subprocess
@@ -15,6 +19,38 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path(__file__).parent
 ANDROID_DIR = ROOT / "android"
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from build_lock import acquire  # noqa: E402
+
+# 「已沙箱化」的 www/ 特征。生产包绝不能包含这些（2026-10-17 事故：
+# 沙箱构建 swap_www_in 换 www/ 期间，本脚本 cap sync 把 dev 域名 + &sb=token
+# + sandbox-bridge.js 打进了生产包）。
+# 注意：www/sw.js 里合法地出现 dev.breezeradio.com.cn（仅沙箱域名才追加 token），
+# 所以不按 dev 域名泛判，只认沙箱注入特征。
+SANDBOX_INDEX_MARKERS = {
+    "sandbox-bridge.js": "沙箱桥引用",
+    "&sb=": "沙箱 token 参数",
+}
+
+
+def assert_www_is_production():
+    """cap sync 前守卫：仓库 www/ 必须是生产内容，否则拒绝构建。"""
+    index = ROOT / "www" / "index.html"
+    if not index.exists():
+        sys.exit(f"[ERROR] 找不到 {index}")
+    html = index.read_text(encoding="utf-8", errors="replace")
+    hit = [name for marker, name in SANDBOX_INDEX_MARKERS.items() if marker in html]
+    proxy = ROOT / "www" / "proxy-config.js"
+    if proxy.exists() and "dev.breezeradio.com.cn" in proxy.read_text(
+            encoding="utf-8", errors="replace"):
+        hit.append("proxy-config.js 指向 dev 域名")
+    if hit:
+        sys.exit(
+            "[ERROR] 仓库 www/ 看起来是「沙箱版」（命中：" + "、".join(hit) + "）。\n"
+            "        已阻止用它构建生产包。可能沙箱构建（build_sandbox_apk.py）正在"
+            "换 www/ 且尚未还原，请等它结束、确认 www/ 为生产内容后重试。")
+    print("[OK] www/ 生产内容校验通过（无沙箱桥 / 无 &sb= token / 非 dev 域名）")
 
 # 关键修复：CodeBuddy 通过 NODE_OPTIONS 注入 node-language-shim.cjs，
 # 它会劫持 Node 的 fs.rmdir → 转成 Windows 回收站(trash)操作，
@@ -50,8 +86,10 @@ def run(cmd, cwd=None, step="", timeout=None):
     env = _clean_env() if step == "cap_sync" else None
     try:
         with open(log_file, "w", encoding="utf-8") as f:
+            # shell=True 本身就会在 Windows 走 cmd.exe /c、在 POSIX 走 /bin/sh -c，
+            # 不能再手写 "cmd /c"（那样脚本只能在 Windows 上跑）。
             r = subprocess.run(
-                f"cmd /c {cmd}", shell=True, cwd=str(cwd or ROOT), env=env,
+                cmd, shell=True, cwd=str(cwd or ROOT), env=env,
                 stdout=f, stderr=subprocess.STDOUT, timeout=timeout,
             )
         dur = time.time() - t0
@@ -70,21 +108,29 @@ def run(cmd, cwd=None, step="", timeout=None):
 
 
 def main():
+    acquire("build_apk (生产)")
     print("=" * 60)
     print("构建 APK 完整流程")
     print("=" * 60)
 
     # 1. 同步版本号
-    print("\n[1/3] 同步版本号...")
+    print("\n[1/4] 同步版本号...")
     run(f'"{sys.executable}" scripts/sync_version.py', step="sync_version")
 
-    # 2. Capacitor 同步
-    print("\n[2/3] Capacitor 同步...")
+    # 2. Capacitor 同步（cap sync 只认仓库 www/，先确保它是生产内容）
+    print("\n[2/4] Capacitor 同步...")
+    assert_www_is_production()
     run("npx cap sync android", step="cap_sync")
 
     # 3. Gradle 构建 Release APK...
-    print("\n[3/3] Gradle 构建 Release APK...")
+    print("\n[3/4] Gradle 构建 Release APK...")
     gradle = "gradlew.bat" if sys.platform == "win32" else "./gradlew"
+    if sys.platform != "win32":
+        # POSIX 下 gradlew 需可执行位（git 通常已带，缺失时补上）
+        try:
+            os.chmod(ANDROID_DIR / "gradlew", 0o755)
+        except OSError:
+            pass
     run(f"{gradle} assembleRelease --console=plain", cwd=ANDROID_DIR, step="gradle")
 
     # 显示结果
