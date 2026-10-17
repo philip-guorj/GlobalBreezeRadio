@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 1 | **升版构建** | `python scripts/bump_version.py`（唯一升版入口；等价 `npm run bump`） |
 | 2 | **iOS APP 推送到手机** | Xcode 运行到真机（`npx cap open ios` → 选真机 → Run） |
-| 3 | **更新安卓 APP 沙箱版 + 沙箱网站** | 沙箱 APK：`python scripts/build_sandbox_apk.py`；沙箱网站：`python scripts/deploy_sandbox.py` |
+| 3 | **更新安卓 APP 沙箱版 + 沙箱网站** | 纯前端：只跑 `python scripts/deploy_sandbox.py`（发热更包，不重建 APK）；有原生改动才加 `python scripts/build_sandbox_apk.py` |
 
 **四端同步** = 三端同步 + **更新生产**：
 

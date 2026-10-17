@@ -38,6 +38,7 @@ python deploy_all.py                      # 全量：前端+server+api+APK上传
 - `deploy_all.py` 不能手写临时脚本替代：它负责增量上传（`.deploy_cache.json` MD5 缓存）+ 自动更新 `index.html` 的 `sw.js?v=`（Service Worker cache-buster）+ 生成 `app-version.json`（线上清单**只能**由 deploy_all.py / publish_apk.py / hot_update_only.py 生成，手写会断热更链）。
 - 后端是 systemd 服务 `br-api` / `br-auth` / `br-admin`（入口 `server/api_server.py`，uvicorn，WorkingDirectory=/home/ubuntu）。改 `server/` 里的文件后**必须重启**：`sudo systemctl restart br-api`（deploy_all.py 自动做）。
 - 沙箱（测试环境）：网站 `https://dev.breezeradio.com.cn/?sb=<token>`，部署 `python scripts/deploy_sandbox.py`（`--dry-run` 可只看计划）；沙箱 APK `python scripts/build_sandbox_apk.py`。沙箱与生产共用版本号，「部署」= 沙箱、「发放」= 生产；「三端同步 / 四端同步」的完整定义见 `SOP-DEPLOY.md`。
+- **安卓优先热更，别滥发 APK**：纯 `www/` 前端改动 → 升版后**只**发热更包（沙箱 `deploy_sandbox.py`，生产 `hot_update_only.py`），**不要**重建 APK。只有原生改动（插件/权限/原生代码/依赖/gradle 配置）才走 `build_sandbox_apk.py` / `publish_apk.py`。原因：客户端 `needApk` 优先于 `needHot`（`www/settings.js:239-240`），清单里 `apkCode` 一旦高于已装 APK 的 versionCode，所有旧设备都会被强制下载 APK，热更就白做了。iOS 无热更桥，前端改动仍需重新构建装真机。
 - 数据库 PostgreSQL 在服务器本机（127.0.0.1:5432，库名 `radiobreeze`，账号 `br_admin`），连接配置读 `server/db_config.py` → `.env` 的 `BR_DB_*`。
 - 构建（生产 `build_apk.py` / 沙箱 `build_sandbox_apk.py`）有互斥锁（`scripts/build_lock.py`）：沙箱构建会**临时把仓库 `www/` 换成沙箱版**再跑 `cap sync`、构建完还原。构建期间别改 `www/`、别并发跑两个构建，否则沙箱前端会被打进生产包。
 - **本仓库不使用 GitHub Actions**（`.github/workflows/` 已删空）：不要再加 workflow——仓库默认分支是 `main`、实际开发在 `master`，加回来只会让每次推 master 收到 `No jobs were run` 的失败通知。构建/发版全走本地脚本。
