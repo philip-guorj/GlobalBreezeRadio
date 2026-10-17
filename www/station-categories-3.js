@@ -393,6 +393,10 @@
                           ? 'background:#c3c3cb;color:#fff;cursor:not-allowed;opacity:.85;">'
                           : 'background:var(--primary);color:#fff;cursor:pointer;">')
                       + _mt('mineInviteInputBtn', '邀请码输入') + '</button>'
+                    // 自助注销账号（App Store 5.1.1(v)：有账号就必须能删；删的是云端数据，须双确认）
+                    + '<button type="button" onclick="if(window.deleteAccount)window.deleteAccount();" '
+                      + 'style="padding:8px 14px;background:#fff;color:#ef4444;border:1px solid rgba(239,68,68,0.4);border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;">'
+                      + _mt('mineAccountDeleteBtn', '注销账号') + '</button>'
                     + '</div>'
                     + _vipReminder
                     + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
@@ -1405,10 +1409,21 @@
             if (result.merged > 0) parts.push((_t('mineSyncMerged') || '合并 {0} 个').replace('{0}', result.merged));
             if (result.downloaded > 0 && result.merged === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
             if (parts.length === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
+            // 分组同步结果（与收藏同一轮触发）
+            var gs = (window.FavGroups && window.FavGroups.getGroups) ? window.FavGroups.getGroups() : [];
+            if (gs.length) {
+                var pending = (window.FavGroupsSync && window.FavGroupsSync.pendingCount)
+                    ? window.FavGroupsSync.pendingCount() : 0;
+                parts.push((_t('fgSyncGroups') || '分组') + ' ' + gs.length +
+                    (pending ? '（' + (_t('fgSyncPending') || '待同步') + '）' : ''));
+            }
             if (statusEl) statusEl.textContent = parts.join('、');
         }).catch(function(err) {
             console.error('[sync] 同步收藏失败:', err);
-            if (statusEl) statusEl.textContent = _t('mineSyncFailed') || '同步失败';
+            var vip = window.FavGroupsSync && window.FavGroupsSync.isVipBlocked && window.FavGroupsSync.isVipBlocked();
+            if (statusEl) statusEl.textContent = vip
+                ? (_t('fgSyncVip') || '分组云同步为会员功能')
+                : (_t('mineSyncFailed') || '同步失败');
         });
     };
 

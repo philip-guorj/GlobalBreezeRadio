@@ -544,6 +544,10 @@
         document.getElementById('sppShareBtn').addEventListener('click', function(){
             if (typeof window.shareCurrentStation === 'function') window.shareCurrentStation();
         });
+        document.getElementById('sppReportBtn').addEventListener('click', function(e){
+            e.stopPropagation();  // 防止冒泡到页面触摸事件
+            if (typeof window._openStationReportModal === 'function') window._openStationReportModal();
+        });
         document.getElementById('sppRecordBtn').addEventListener('click', function(e){
             if (_sppState.index < 0) {
                 if (typeof window.showStatusMsg === 'function') window.showStatusMsg(window.t('cannotDownload'));
@@ -1207,4 +1211,113 @@
     // 构建收藏电台的显示列表（仅保留在全局 stations 中能找到的收藏）
 
     // 在主列表区域渲染完整收藏列表（与 displayStations 渲染格式一致）
+
+
+    // ============ 举报电台（App Store 1.2 内容治理，2026-10-18） ============
+    // 用户在播放详情页一键举报问题电台；
+    // 后端 POST /api/v1/stations/report（匿名可用，同设备同电台幂等去重）。
+
+    var _REPORT_REASONS = [
+        { key: 'nsfw',      labelKey: 'reportReasonNsfw',      def: '含色情/成人内容' },
+        { key: 'violence',  labelKey: 'reportReasonViolence',  def: '含暴力/仇恨内容' },
+        { key: 'copyright', labelKey: 'reportReasonCopyright', def: '侵权/盗用内容' },
+        { key: 'broken',    labelKey: 'reportReasonBroken',    def: '信号异常或长期无法播放' },
+        { key: 'other',     labelKey: 'reportReasonOther',     def: '其他问题' },
+    ];
+
+    function _reportText(key, def) {
+        try {
+            var v = window.t ? window.t(key) : null;
+            if (v && v !== key) return v;
+        } catch (err) { /* 无 i18n 时用默认中文 */ }
+        return def;
+    }
+
+    window._openStationReportModal = function () {
+        var st = (typeof _sppState !== 'undefined' && _sppState) ? _sppState.station : null;
+        if (!st) {
+            if (window.showToast) window.showToast(_reportText('reportNoStation', '当前没有正在查看的电台'));
+            return;
+        }
+
+        // 复用全局遮罩模式：同一时间只保留一个弹层
+        var old = document.getElementById('brReportOverlay');
+        if (old) old.remove();
+
+        var bodyRadio = '';
+        for (var i = 0; i < _REPORT_REASONS.length; i++) {
+            var r = _REPORT_REASONS[i];
+            bodyRadio += '<label style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:14px;color:#222;'
+                + (i % 2 ? 'background:rgba(0,0,0,0.03);' : '')
+                + '"><input type="radio" name="brReportReason" value="' + r.key + '"'
+                + (i === 0 ? ' checked' : '')
+                + ' style="accent-color:#2563eb;width:16px;height:16px;">'
+                + _reportText(r.labelKey, r.def) + '</label>';
+        }
+
+        var sname = String(st.name || '').replace(/[<>&"]/g, function (c) {
+            return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c];
+        });
+
+        var ov = document.createElement('div');
+        ov.id = 'brReportOverlay';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.45);display:flex;align-items:flex-end;justify-content:center;';
+        ov.innerHTML =
+            '<div role="dialog" aria-modal="true" id="brReportCard" style="background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 20px calc(16px + env(safe-area-inset-bottom));font-family:inherit;">'
+            + '<div style="width:36px;height:4px;border-radius:2px;background:#d8d8de;margin:0 auto 12px;"></div>'
+            + '<div style="font-size:16px;font-weight:700;color:#111;margin-bottom:4px;">' + _reportText('reportTitle', '举报电台') + '</div>'
+            + '<div style="font-size:12px;color:#8a8a92;margin-bottom:10px;">' + _reportText('reportStationName', '电台') + '：' + sname + '</div>'
+            + '<div style="display:flex;flex-direction:column;gap:2px;margin-bottom:10px;">' + bodyRadio + '</div>'
+            + '<textarea id="brReportDetail" maxlength="500" rows="2" placeholder="'
+            + _reportText('reportDetailPlaceholder', '补充说明（可选）')
+            + '" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #e3e3e8;border-radius:10px;font-size:13px;resize:none;font-family:inherit;"></textarea>'
+            + '<div style="display:flex;gap:10px;margin-top:12px;">'
+            + '<button type="button" id="brReportCancel" style="flex:1;padding:11px 0;border:0;border-radius:12px;background:#f1f1f4;color:#333;font-size:14px;cursor:pointer;">'
+            + _reportText('reportCancel', '取消') + '</button>'
+            + '<button type="button" id="brReportSubmit" style="flex:2;padding:11px 0;border:0;border-radius:12px;background:#ef4444;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">'
+            + _reportText('reportSubmit', '提交举报') + '</button>'
+            + '</div></div>';
+        document.body.appendChild(ov);
+
+        function close() { if (ov) { ov.remove(); ov = null; } }
+        ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+        ov.querySelector('#brReportCancel').addEventListener('click', close);
+
+        ov.querySelector('#brReportSubmit').addEventListener('click', function () {
+            var reasonEl = ov.querySelector('input[name="brReportReason"]:checked');
+            var reason = reasonEl ? reasonEl.value : 'other';
+            var detail = (ov.querySelector('#brReportDetail').value || '').trim();
+            var btn = ov.querySelector('#brReportSubmit');
+            btn.disabled = true;
+            btn.style.opacity = '0.6';
+            btn.textContent = _reportText('reportSubmitting', '提交中…');
+
+            var suid = st.station_uuid || st.uuid || '';
+            var base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://breezeradio.com.cn';
+            var deviceId = (window.Entitlement && window.Entitlement.deviceId) ? window.Entitlement.deviceId() : '';
+
+            fetch(base + '/api/v1/stations/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    station_uuid: String(suid),
+                    station_name: String(st.name || ''),
+                    reason: reason,
+                    detail: detail,
+                    device_id: deviceId
+                })
+            }).then(function (resp) {
+                if (!resp.ok) return resp.text().then(function (t) { throw new Error(t || ('HTTP ' + resp.status)); });
+                return resp.json();
+            }).then(function (data) {
+                close();
+                if (window.showToast) {
+                    window.showToast((data && data.message) || _reportText('reportDone', '已收到举报，我们将在 24 小时内核实处理'));
+                }
+            }).catch(function () {
+                close();
+                if (window.showToast) window.showToast(_reportText('reportFail', '提交失败，请稍后重试或通过「关于」页的邮箱联系我们'));
+            });
+        });
+    };
 

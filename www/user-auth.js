@@ -575,6 +575,24 @@
         });
     };
 
+    // 收藏同步完成后顺带同步分组（fav-groups-sync.js）。
+    // 分组同步自己走「先推后拉」，失败不会影响收藏结果，也不阻塞调用方。
+    (function wrapSyncFavorites() {
+        var core = window.syncFavorites;
+        if (typeof core !== 'function' || core._fgWrapped) return;
+        window.syncFavorites = function (mode) {
+            return core(mode).then(function (r) {
+                try {
+                    if (window.FavGroupsSync && window.FavGroupsSync.sync) {
+                        window.FavGroupsSync.sync('auto').catch(function () {});
+                    }
+                } catch (e) {}
+                return r;
+            });
+        };
+        window.syncFavorites._fgWrapped = true;
+    })();
+
     /**
      * 收听历史：记录一条收听记录
      * @param {string} stationId - 电台 ID
@@ -1031,6 +1049,10 @@
             try { localStorage.removeItem('br_entitlement'); } catch(e) {}
             if (typeof window.displayFavoritesList === 'function') window.displayFavoritesList();
             if (token) authPost('/auth/logout', { token: token }).catch(function() {});
+            // 分组同步队列/未解析记录属于上一个账号 → 必须清掉，避免串号上传
+            if (window.FavGroupsSync && window.FavGroupsSync.resetForLogout) {
+                window.FavGroupsSync.resetForLogout();
+            }
             setAuthenticated(false);
             window.showLogin();
         };
@@ -1039,6 +1061,98 @@
         } else {
             doLogout();
         }
+    };
+
+    // ============ 注销账号（App Store 5.1.1(v)：支持账号创建的应用必须允许账号内删除） ============
+    // 双重确认：二次弹层 + 手输确认短语；服务端 POST /api/v2/me/delete-account
+    // 删除账号与云端关联数据（收藏/历史/会员/画像/埋点），本地仅保留离线缓存。
+    var _delAccText = function(key, def) {
+        try {
+            var v = window.t ? window.t(key) : null;
+            if (v && v !== key) return v;
+        } catch (e) { /* 无 i18n 时用默认中文 */ }
+        return def;
+    };
+
+    window.deleteAccount = function() {
+        if (!getStoredToken()) { window.showLogin(); return; }
+
+        var old = document.getElementById('brDeleteAccountOverlay');
+        if (old) old.remove();
+
+        var CONF_OK = 'DELETE';
+        var ov = document.createElement('div');
+        ov.id = 'brDeleteAccountOverlay';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;padding:24px;';
+        ov.innerHTML =
+            '<div role="dialog" aria-modal="true" style="background:#fff;max-width:420px;width:100%;border-radius:18px;padding:22px 22px 18px;font-family:inherit;max-height:80vh;overflow:auto;">'
+            + '<div style="font-size:17px;font-weight:700;color:#111;margin-bottom:10px;">' + _delAccText('delAccTitle', '注销账号') + '</div>'
+            + '<div style="font-size:13px;line-height:1.6;color:#444;margin-bottom:12px;">'
+            + _delAccText('delAccDesc', '将删除你的账号及云端保存的全部关联数据，包括：收藏与分组（云端）、收听历史、收听画像、会员权益与 AI 使用记录。此操作不可恢复，无法撤销；本地缓存的电台与下载内容不受影响。')
+            + '</div>'
+            + '<div style="font-size:12px;color:#6b6b73;margin-bottom:6px;">'
+            + _delAccText('delAccTypeHint', '在下方输入 DELETE 确认注销：') + '</div>'
+            + '<input id="brDelAccConfirm" type="text" autocomplete="off" spellcheck="false" placeholder="DELETE" '
+            + 'style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #e3e3e8;border-radius:10px;font-size:14px;font-family:inherit;" />'
+            + '<div style="display:flex;gap:10px;margin-top:14px;">'
+            + '<button type="button" id="brDelAccCancel" style="flex:1;padding:11px 0;border:0;border-radius:12px;background:#f1f1f4;color:#333;font-size:14px;cursor:pointer;">'
+            + _delAccText('delAccCancelButton', '取消') + '</button>'
+            + '<button type="button" id="brDelAccGo" disabled style="flex:1;padding:11px 0;border:0;border-radius:12px;background:#f3c1c1;color:#fff;font-size:14px;font-weight:600;cursor:not-allowed;">'
+            + _delAccText('delAccConfirmButton', '永久注销') + '</button>'
+            + '</div>'
+            + '</div>';
+        document.body.appendChild(ov);
+
+        function close() { if (ov) { ov.remove(); ov = null; } }
+        var inputEl = ov.querySelector('#brDelAccConfirm');
+        var goBtn = ov.querySelector('#brDelAccGo');
+        inputEl.addEventListener('input', function() {
+            var v = (inputEl.value || '').trim().toUpperCase();
+            var ok = (v === CONF_OK || v === _delAccText('delAccConfirmPhrase', 'DELETE'));
+            goBtn.disabled = !ok;
+            goBtn.style.cursor = ok ? 'pointer' : 'not-allowed';
+            goBtn.style.background = ok ? '#ef4444' : '#f3c1c1';
+        });
+        ov.querySelector('#brDelAccCancel').addEventListener('click', close);
+        ov.addEventListener('click', function(e) { if (e.target === ov) close(); });
+
+        function _finishDeleteLocal() {
+            _removeAllOverlays();
+            overlay = null;
+            if (typeof window.stopPlayback === 'function') window.stopPlayback();
+            stopAutoSync();
+            clearUserInfo();
+            try { localStorage.removeItem(SKIP_KEY); } catch (e) {}
+            try { localStorage.removeItem('br_entitlement'); } catch (e) {}
+            try { localStorage.removeItem(FIRST_SYNC_KEY); } catch (e) {}
+            if (window.FavGroupsSync && window.FavGroupsSync.resetForLogout) {
+                window.FavGroupsSync.resetForLogout();
+            }
+            setAuthenticated(false);
+            close();
+            if (window.showToast) window.showToast(_delAccText('delAccDone', '账号已注销'));
+            if (typeof window.showLogin === 'function') window.showLogin();
+        }
+
+        goBtn.addEventListener('click', function() {
+            if (goBtn.disabled) return;
+            goBtn.disabled = true;
+            goBtn.textContent = _delAccText('delAccSubmitting', '正在注销…');
+            authPostV2('/me/delete-account', { confirm: CONF_OK }).then(function() {
+                _finishDeleteLocal();
+            }).catch(function(err) {
+                goBtn.disabled = false;
+                goBtn.textContent = _delAccText('delAccConfirmButton', '永久注销');
+                var msg = '';
+                if (err && typeof err === 'object') {
+                    msg = (err.detail && err.detail.message) || err.message || err.detail || '';
+                    if (msg && typeof msg !== 'string') msg = String(msg.detail || msg.message || '');
+                }
+                if (window.showToast) {
+                    window.showToast((msg && String(msg)) || _delAccText('delAccFail', '注销失败，请稍后重试或通过隐私政策页联系客服'));
+                }
+            });
+        });
     };
     window.checkAuthStatus = function() {
         var token = getStoredToken();

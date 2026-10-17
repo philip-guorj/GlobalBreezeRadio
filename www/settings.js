@@ -131,6 +131,16 @@
         window.BR_PRIVACY_URL = 'https://breezeradio.com.cn/privacy/';
     }
 
+    // 用户协议（EULA）：与隐私政策同一套平台分支打开逻辑；
+    // 页面为 App 内静态页（www/user-agreement.html），线上地址与 App Store
+    // Connect 元数据可填 https://breezeradio.com.cn/user-agreement.html
+    if (!window.BR_EULA_URL) {
+        window.BR_EULA_URL = 'https://breezeradio.com.cn/user-agreement.html';
+    }
+    window.openUserAgreement = function() {
+        window.openPrivacyPolicy(window.BR_EULA_URL);
+    };
+
     /**
      * 打开隐私政策页面。
      *

@@ -18,6 +18,21 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1000 | 6.5.0 | 2026-10-18 | minor | App Store 审核修补：自助注销账号(/me/delete-account)、电台举报渠道(/stations/report)、儿童分类成人词硬过滤、iOS 隐私清单、应用内用户协议 |
+| 999 | 6.4.11 | 2026-10-18 | patch | 场景歌单也过中文台地区闸门（大陆+港澳，海外中文台不上榜） |
+| 998 | 6.4.10 | 2026-10-18 | patch | 音量稳定英文统一为 Stable Volume（我的页/引导页/VIP 文案） |
+| 997 | 6.4.9 | 2026-10-18 | patch | 附近电台占位文案改用 loadingFilter（避免 loading 自带省略号叠成 6 个点） |
+| 996 | 6.4.8 | 2026-10-18 | patch | 本地兜底的附近电台补足 12 条（线上失败时才用） |
+| 995 | 6.4.7 | 2026-10-18 | patch | 附近电台：不再用本地兜底铺首屏（先出占位，数据到货就地补齐）+ localStorage 冷启动缓存 |
+| 994 | 6.4.6 | 2026-10-18 | patch | 推荐页场景歌单一栏总数上限 12（不再出现「显示更多」） |
+| 993 | 6.4.5 | 2026-10-18 | patch | 探索/搜索页移除「使用说明」引导块（含样式与文案） |
+| 992 | 6.4.4 | 2026-10-18 | patch | 分组选择面板勾选圈垂直居中（卡片两行标题时不偏移） |
+| 991 | 6.4.3 | 2026-10-18 | patch | 分组选择面板改为单列一行列表（与收藏页卡片一致） |
+| 990 | 6.4.2 | 2026-10-18 | patch | 分组头部改紧凑布局（＋/－/⋯），修复小屏组名被挤成两字 |
+| 989 | 6.4.1 | 2026-10-18 | patch | 分组支持批量添加/移出电台（＋/－ 多选面板） |
+| 988 | 6.4.0 | 2026-10-17 | minor | 收藏分组跨设备同步（多设备 token + 分组云同步 + 分组拖拽排序）；推荐页场景歌单/附近电台/新增电台改为列表网格（首屏 12 + 显示更多），删除 PeekCarousel 跑马灯 |
+| 987 | 6.3.5 | 2026-10-17 | patch | 推荐页中文台按地区过滤（仅保留大陆/港澳）；修复页面顶部 76px 空白（headerPlaceholder 占位过高） |
+| 986 | 6.3.4 | 2026-10-17 | patch | 标题层级统一(下载页 16px)；修复 SW 缓存导致部署不生效 |
 | 984 | 6.3.2 | 2026-10-17 | patch | 补全主题色 VIP 🔒 锁标兜底路径（6.3.1 未生效）：上版 _onDomReady 误用 readyState==='loading' 判定，而 defer 脚本执行时解析已完成、readyState 已是 'interactive'（DOMContentLoaded 尚未触发），被误判为已就绪而提前执行，此刻 entitlement.js 还没跑，兜底形同虚设；改为仅 'complete' 时立即执行、否则挂 DOMContentLoaded。并补兜底广播：api.refresh() settle 后无条件调用 _notifyChanged()，覆盖「无缓存 + /me/entitlement 不可用」时 _apply() 不执行、无人通知的场景。A/B 实测（API 不可达、无缓存、loaded=false）：修复版 8 个锁标、基线版 0 个 |
 | 983 | 6.3.1 | 2026-10-17 | patch | 修复「我的」页主题色 VIP 🔒 锁标不出现/迟到：station-categories-3.js（defer）先于 entitlement.js 执行，初始化时 window.Entitlement 未定义、_canUseTheme() 兜底判付费色为可用，锁标全部缺失；唯一补救的 br:entitlement-changed 事件又只在 vip 翻转时派发，/me/entitlement 请求失败时 _apply() 不执行则永不触发。改为 DOMContentLoaded 兜底刷新锁标（defer 按序执行完才触发，Entitlement 必然就绪，不依赖事件与加载顺序）；entitlement.js 通知改用 vip|enforced|loggedIn 组合键（门控强度变化也能触发）并移到全部 state 赋值之后（原在 state.enforced 赋值前调用，处理器读到过期门控值） |
 | 982 | 6.3.0 | 2026-10-17 | minor | 主题颜色改为 VIP 门控：品牌红免费、其余古典/蓝系 9 色为会员专属（设置页加 VIP 🔒 锁标、点击弹升级引导、会员状态变化实时刷新，www/station-categories-3.js + styles.css + entitlement.js + i18n-manager.js）；非会员「加载更多」按钮直接显示 VIP 🔒 锁定态（category-tiles.js、station-categories-1/2/3.js）；VIP 价值页新增「登录 / 注册」出口并按登录态切换文案（entitlement.js）；后端新增 /proxy/icon 图标按需代理端点，含 SSRF 校验、未命中抓取转 PNG 落盘复用与防缓存击穿（server/api_server.py）；前端图标加载改走该代理（station-renderer.js：未命中本地缓存统一经 /proxy/icon 抓取+落盘，级联移除源站直连与 http 回退，proxy 态挂起阈值放宽至 15s）；帮助文案同步主题色会员说明 |

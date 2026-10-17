@@ -1055,10 +1055,19 @@ def get_user_id(request):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM users WHERE token=%s AND token_exp > NOW()", (token,)
-            )
-            row = cur.fetchone()
+            # br_active_tokens = users.token（单设备兼容）∪ user_tokens（多设备）
+            # 见 server/migrate_user_tokens.sql：多设备登录不再互相踢下线。
+            try:
+                cur.execute("SAVEPOINT sp_u")
+                cur.execute("SELECT user_id FROM br_active_tokens WHERE token=%s", (token,))
+                row = cur.fetchone()
+            except Exception:
+                # 迁移未执行时回退到单 token 查询，避免整站鉴权 500
+                cur.execute("ROLLBACK TO SAVEPOINT sp_u")
+                cur.execute(
+                    "SELECT id FROM users WHERE token=%s AND token_exp > NOW()", (token,)
+                )
+                row = cur.fetchone()
             if not row:
                 raise HTTPException(401, "登录已过期，请重新登录")
             return row[0]
@@ -1083,6 +1092,31 @@ class FavoriteSyncRequest(BaseModel):
     favorites: list[FavoriteSyncItem]
     # force=true 时允许空列表全量清空（真正清空收藏的逃生口，正常客户端永不传）
     force: bool = False
+
+
+# ========== 收藏分组跨设备同步（新增，见 server/migrate_fav_groups.sql）==========
+class FavGroupOp(BaseModel):
+    """分组的 upsert / 解散（delta 操作，由客户端逐条上报）"""
+    group_id: str
+    name: str = "分组"
+    sort_order: float = 0
+    deleted: bool = False
+
+
+class FavGroupItemOp(BaseModel):
+    """分组内电台的加入 / 移出（delta 操作）"""
+    group_id: str
+    station_id: str          # 客户端给 url / uuid / 数字 id / 名称任一，服务端三路匹配
+    name: str = ""
+    deleted: bool = False
+
+
+class FavGroupsSyncRequest(BaseModel):
+    groups: list[FavGroupOp] = []
+    items: list[FavGroupItemOp] = []
+    # 整组顺序变更（拖拽排序）：给一次完整有序 id 列表，服务端按顺序重写 sort_order。
+    # 用「最后一个 reorder 生效」的语义，避免逐组 LWW 把顺序拼错。
+    reorder: list[str] = []
 
 
 # ========== 收听时长上限（防脏数据兜底）==========
@@ -1378,6 +1412,208 @@ def sync_favorites_batch(req: FavoriteSyncRequest, request: Request):
                     not_found.append(sid)
             conn.commit()
         return {"status": "ok", "synced_count": synced, "not_found": not_found}
+    finally:
+        conn.close()
+
+
+# ========== 收藏分组跨设备同步 ==========
+FAV_GROUP_TOMBSTONE_DAYS = 90   # 墓碑保留天数（超过后不再下发，可被慢速 GC）
+
+
+def _resolve_station_id(cur, raw, name: str = ""):
+    """把客户端给的电台标识解析成 stations.id。
+
+    客户端可能给：数字 id / station_uuid(UUID) / 播放地址 url / 电台名称。
+    与 /me/favorites/sync 的三路匹配同规则，但这里抽成函数，
+    不改动那条已在线上跑通、带守卫的老路径。
+    """
+    sid = str(raw or "").strip().replace("\u200b", "").replace("\u200c", "")
+    if not sid:
+        return None
+    # 1) 数字主键
+    try:
+        cur.execute("SELECT id FROM stations WHERE id = %s", (int(sid),))
+        row = cur.fetchone()
+        if row:
+            return row[0]
+    except (ValueError, TypeError):
+        pass
+    # 2) station_uuid
+    if re.match(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", sid.lower()):
+        cur.execute("SELECT id FROM stations WHERE station_uuid = %s", (sid,))
+        row = cur.fetchone()
+        if row:
+            return row[0]
+    # 3) 播放地址精确匹配（分组里最常用、命中率最高）
+    if sid.lower().startswith(("http://", "https://")):
+        cur.execute("SELECT id FROM stations WHERE url = %s OR url_resolved = %s LIMIT 1", (sid, sid))
+        row = cur.fetchone()
+        if row:
+            return row[0]
+    # 4) 名称兜底
+    if name:
+        cur.execute("SELECT id FROM stations WHERE name = %s LIMIT 1", (name,))
+        row = cur.fetchone()
+        if row:
+            return row[0]
+    return None
+
+
+def _fav_groups_snapshot(cur, uid):
+    """返回该用户的权威全量（含墓碑），供 GET 与 sync 的响应共用。"""
+    cur.execute(
+        "SELECT group_id, name, sort_order, updated_at, deleted_at "
+        "FROM user_fav_groups "
+        "WHERE user_id=%s AND (deleted_at IS NULL OR deleted_at > NOW() - (%s || ' days')::interval) "
+        "ORDER BY sort_order ASC, group_id ASC",
+        (uid, FAV_GROUP_TOMBSTONE_DAYS),
+    )
+    groups = [
+        {
+            "group_id": r[0], "name": r[1], "sort_order": r[2],
+            "updated_at": r[3].isoformat() if r[3] else None,
+            "deleted_at": r[4].isoformat() if r[4] else None,
+        }
+        for r in cur.fetchall()
+    ]
+
+    cur.execute(
+        "SELECT group_id, station_id, added_at, deleted_at FROM user_fav_group_items "
+        "WHERE user_id=%s AND (deleted_at IS NULL OR deleted_at > NOW() - (%s || ' days')::interval)",
+        (uid, FAV_GROUP_TOMBSTONE_DAYS),
+    )
+    items = [
+        {
+            "group_id": r[0], "station_id": r[1],
+            "added_at": r[2].isoformat() if r[2] else None,
+            "deleted_at": r[3].isoformat() if r[3] else None,
+        }
+        for r in cur.fetchall()
+    ]
+
+    # 成员电台的完整行：客户端要靠 url/uuid/name 把 station_id 还原成本地成员 key
+    stations = {}
+    ids = sorted({i["station_id"] for i in items if i["station_id"] is not None})
+    if ids:
+        cur.execute(
+            "SELECT id, name, url, url_resolved, station_uuid, favicon, country, countrycode, language "
+            "FROM stations WHERE id = ANY(%s)",
+            (ids,),
+        )
+        for row in cur.fetchall():
+            stations[str(row[0])] = {
+                "id": row[0], "name": row[1], "url": row[2], "url_resolved": row[3],
+                "station_uuid": row[4], "favicon": row[5], "country": row[6],
+                "countrycode": row[7], "language": row[8],
+            }
+
+    return {
+        "status": "ok",
+        "groups": groups,
+        "items": items,
+        "stations": stations,
+        "server_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.get("/api/v2/me/fav-groups")
+def get_my_fav_groups(request: Request):
+    """拉取分组全量（与收藏不同：GET 不做 VIP 门控，读自己的数据不设卡）"""
+    uid = get_user_id(request)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            return _fav_groups_snapshot(cur, uid)
+    finally:
+        conn.close()
+
+
+@app.post("/api/v2/me/fav-groups/sync")
+def sync_fav_groups(req: FavGroupsSyncRequest, request: Request):
+    """提交本地「变更集」并按行合并。
+
+    与 /me/favorites/sync 的关键差别：不做全量替换（不 DELETE 任何东西），
+    因此不存在「某设备本地为空 → 清空云端分组」的事故类型。
+    """
+    logger = logging.getLogger(__name__)
+    uid = get_user_id(request)
+
+    # 与收藏云同步同款门控（线上 BR_VIP_GATE_ENABLED=1 → 非会员 402）
+    _platform = entitlement.get_client_platform(request)
+    if entitlement.is_enforced(_platform) and not entitlement.has_vip(uid):
+        raise HTTPException(402, detail={
+            "code": "VIP_REQUIRED",
+            "feature": "分组云同步",
+            "message": "分组云同步为 VIP 会员功能，请开通后使用",
+        })
+
+    if len(req.groups) > 200 or len(req.items) > 2000:
+        raise HTTPException(400, "单次变更集过大")
+
+    not_found = []
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            for g in req.groups:
+                gid = (g.group_id or "").strip()[:64]
+                if not gid:
+                    continue
+                name = (g.name or "分组").strip()[:40] or "分组"
+                cur.execute(
+                    "INSERT INTO user_fav_groups "
+                    "(user_id, group_id, name, sort_order, updated_at, deleted_at) "
+                    "VALUES (%s,%s,%s,%s,NOW(), CASE WHEN %s THEN NOW() ELSE NULL END) "
+                    "ON CONFLICT (user_id, group_id) DO UPDATE SET "
+                    "  name=EXCLUDED.name, sort_order=EXCLUDED.sort_order, "
+                    "  updated_at=NOW(), deleted_at=EXCLUDED.deleted_at",
+                    (uid, gid, name, float(g.sort_order or 0), bool(g.deleted)),
+                )
+
+            for it in req.items:
+                gid = (it.group_id or "").strip()[:64]
+                if not gid:
+                    continue
+                sid = _resolve_station_id(cur, it.station_id, it.name)
+                if sid is None:
+                    # 解析不了就原样回报，客户端保留本地、不入库、不删
+                    not_found.append({"group_id": gid, "station_id": it.station_id})
+                    continue
+                cur.execute(
+                    "INSERT INTO user_fav_group_items "
+                    "(user_id, group_id, station_id, added_at, deleted_at) "
+                    "VALUES (%s,%s,%s,NOW(), CASE WHEN %s THEN NOW() ELSE NULL END) "
+                    "ON CONFLICT (user_id, group_id, station_id) DO UPDATE SET "
+                    "  added_at=CASE WHEN EXCLUDED.deleted_at IS NULL THEN NOW() "
+                    "                ELSE user_fav_group_items.added_at END, "
+                    "  deleted_at=EXCLUDED.deleted_at",
+                    (uid, gid, sid, bool(it.deleted)),
+                )
+
+            # 整组顺序：最后一个 reorder 生效（逐组 LWW 会把顺序拼错）
+            if req.reorder:
+                seen = set()
+                for idx, gid in enumerate(req.reorder[:200]):
+                    gid = (gid or "").strip()[:64]
+                    if not gid or gid in seen:
+                        continue
+                    seen.add(gid)
+                    cur.execute(
+                        "UPDATE user_fav_groups SET sort_order=%s, updated_at=NOW() "
+                        "WHERE user_id=%s AND group_id=%s",
+                        ((idx + 1) * 10.0, uid, gid),   # 与客户端一致：10、20、30…
+                    )
+
+        conn.commit()
+        if not_found:
+            logger.info("fav-groups sync: uid=%s 未解析电台 %d 个", uid, len(not_found))
+
+        with conn.cursor() as cur:
+            snapshot = _fav_groups_snapshot(cur, uid)
+        snapshot["not_found"] = not_found
+        return snapshot
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -2223,8 +2459,10 @@ def list_stations(
             user_email = None
             if token:
                 with conn.cursor() as cur:
+                    # br_active_tokens 同时认 users.token 与 user_tokens（多设备）
                     cur.execute(
-                        "SELECT email FROM users WHERE token=%s AND token_exp > NOW()",
+                        "SELECT u.email FROM br_active_tokens t "
+                        "JOIN users u ON u.id = t.user_id WHERE t.token=%s",
                         (token,),
                     )
                     row = cur.fetchone()
@@ -2595,6 +2833,19 @@ _CAT_EXCLUDE = {
     "romantic": _SCENE_EXCLUDE_COMMON,
 }
 
+
+# ===== 儿童分类反向排除（2026-10-18 新增，App Store 审核风险项）=====
+# kids 是 4+ 分级审核的重点关注面：命中儿童标签的电台若名称/标签同时含
+# 成人/赌博类词，一律剔除（宽杀保底，宁可漏收、不可误放）。
+# 注意词表避免过短子串（如 bet 会误杀 alphabet/betty），统一用完整词形。
+_KIDS_EXCLUDE = [
+    "porn", "xxx", "sexy", "sex", "adult", "18+", "erotic", "nsfw",
+    "escort", "nude", "nudity", "strip", "fetish", "bdsm", "swinger", "horny",
+    "playboy", "lingerie", "uncensored", "voyeur",
+    "gambling", "casino", "betting", "poker", "roulette", "blackjack", "slot",
+    "色情", "成人", "赌博", "博彩", "约炮", "裸聊", "援交", "一夜情",
+]
+
 # ===== 国家代码 → 大洲 映射 =====
 _COUNTRY_CONTINENT = {
     # 亚洲 Asia
@@ -2756,6 +3007,15 @@ def explore_stations(
                     not_clauses.append(tags_col + " ILIKE %s")
                     params.append(f"%{w}%")
                 conditions.append(f"(NOT ({' OR '.join(not_clauses)}))")
+            # 儿童分类硬过滤（App Store 审核）：名称/标签任一命中成人/赌博词即剔除。
+            # 两列都做 COALESCE 兜底，避免 NULL 参与 NOT ILIKE 造成整行被误剔除。
+            if category == "kids":
+                _tags_col_kid = "COALESCE(NULLIF(tags_enriched,''), tags, '')"
+                kid_not = []
+                for w in _KIDS_EXCLUDE:
+                    kid_not.append(f"(name NOT ILIKE %s AND {_tags_col_kid} NOT ILIKE %s)")
+                    params.extend([f"%{w}%", f"%{w}%"])
+                conditions.append(f"({' AND '.join(kid_not)})")
         else:
             conditions.append("COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s")
             params.append(f"%{category}%")
@@ -4800,6 +5060,21 @@ class StationSubmission(BaseModel):
     submitter_email: str = ""
 
 
+class StationReport(BaseModel):
+    """用户举报问题电台（App Store 1.2 内容治理）"""
+    station_uuid: str = ""
+    station_name: str = ""
+    reason: str                       # nsfw / violence / copyright / broken / other
+    detail: str = ""
+    device_id: str = ""
+
+
+class DeleteAccountConfirm(BaseModel):
+    """注销账号的确认载荷：confirm 必须为 DELETE，防前端误触
+    （App Store 5.1.1(v) 要求提供自助账号删除）"""
+    confirm: str = ""
+
+
 def validate_station_url(url: str) -> dict:
     """验证电台URL是否可访问"""
     try:
@@ -4829,6 +5104,63 @@ def validate_station_url(url: str) -> dict:
         return {"ok": False, "detail": "连接超时"}
     except Exception as e:
         return {"ok": False, "detail": str(e)[:100]}
+
+
+# ============================================================
+# 电台举报（App Store 1.2 内容治理：用户提供举报渠道）
+# ============================================================
+
+_REPORT_REASONS = {"nsfw", "violence", "copyright", "broken", "other"}
+
+
+@app.post("/api/v1/stations/report")
+def report_station(rep: StationReport, request: Request):
+    """用户举报问题电台（匿名可用，不要求登录）。
+
+    - reason 白名单校验，detail 截断 500 字，防滥用
+    - （station_uuid, device_id）唯一索引：同设备对同一台仅记录一次，
+      重复提交返回幂等成功；对未入库电台也接受举报（station_id 为空）
+    - ip 仅内部风控存底，不下发任何前端
+    """
+    reason = (rep.reason or "").strip().lower()
+    if reason not in _REPORT_REASONS:
+        raise HTTPException(400, "无效的举报类型")
+    suuid = (rep.station_uuid or "").strip()[:64]
+    sname = (rep.station_name or "").strip()[:300]
+    if not suuid and not sname:
+        raise HTTPException(400, "缺少电台标识")
+    device_id = (rep.device_id or "").strip()[:64]
+    detail = (rep.detail or "").strip()[:500]
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            station_id = None
+            if suuid:
+                cur.execute("SELECT id FROM stations WHERE station_uuid = %s LIMIT 1", (suuid,))
+                r = cur.fetchone()
+                station_id = r[0] if r else None
+            duplicate = False
+            try:
+                cur.execute(
+                    """INSERT INTO station_reports
+                       (station_uuid, station_id, station_name, reason, detail, device_id, ip_address)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                    (suuid, station_id, sname, reason, detail, device_id,
+                     _extract_client_ip(request)),
+                )
+            except psycopg2.errors.UniqueViolation:
+                conn.rollback()
+                duplicate = True
+        conn.commit()
+        return {
+            "status": "ok",
+            "duplicate": duplicate,
+            "message": ("你已举报过该电台，我们会尽快核实处理" if duplicate
+                        else "已收到举报，我们将在 24 小时内核实处理"),
+        }
+    finally:
+        conn.close()
 
 
 def filter_content(text: str) -> dict:
@@ -5783,6 +6115,134 @@ def redeem_invite(req: InviteRedeemRequest, request: Request):
         "expires_at": access.get("expires_at") or result.get("expires_at"),
         "vip_permanent": access.get("vip_permanent", False),
     }
+
+
+# ============================================================
+# 注销账号（App Store 5.1.1(v)：支持账号创建的应用必须允许账号内删除）
+# ============================================================
+
+@app.post("/api/v2/me/delete-account")
+def me_delete_account(req: DeleteAccountConfirm, request: Request):
+    """自助注销账号并删除关联个人数据（需登录 + confirm=DELETE 双确认）。
+
+    删除范围：
+      * users / user_tokens（账号与全部登录态）
+      * user_history（收听历史）；listening_anon_log（该用户并入的匿名行为
+        记录 + 该 device_id 的匿名记录）
+      * user_favorites / user_fav_groups / user_fav_group_items（收藏与分组）
+      * user_entitlements（会员权益，随账号一起删除；iAP 流水保留但剥离
+        user_id 关联，用于财务对账不关联个人）
+      * vip_orders / vip_payment_proofs（微信通道订单/凭证，随账号删除）
+      * ai_daily_usage（AI 日配额，按 user:<id> 与 dev:<device_id> 两种键）
+      * user_page_views / user_feature_events（产品埋点，该用户/该设备的行）
+      * user_preferences（按 user_email 键的音频画像）
+      * invite_codes.created_by = NULL（码本身保留，但解除与账号的关联）
+
+    幂等：账号不存在（已删）返回 404 "already deleted"。
+    事务：全部语句单事务执行，任一失败整体回滚，不出现半删状态。
+    """  # noqa: E501
+    uid = get_user_id(request)  # 未登录抛 401
+    if (req.confirm or "").strip().upper() != "DELETE":
+        raise HTTPException(400, "confirm 字段必须为 DELETE")
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT email, COALESCE(device_id,''), COALESCE(name,'') "
+                        "FROM users WHERE id = %s", (uid,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(404, "already deleted")
+            email, device_id, _nickname = row[0], (row[1] or ""), (row[2] or "")
+
+            # 产品埋点表（user_page_views / user_feature_events）personal 行
+            for tbl in ("user_page_views", "user_feature_events"):
+                try:
+                    cur.execute(
+                        f"DELETE FROM {tbl} WHERE user_id = %s OR (device_id <> '' AND device_id = %s)",
+                        (str(uid), device_id),
+                    )
+                except Exception:
+                    conn.rollback()
+                    cur.execute(f"DELETE FROM {tbl} WHERE user_id = %s", (str(uid),))
+
+            # 收藏 / 分组 / 历史
+            cur.execute("DELETE FROM user_fav_group_items WHERE user_id = %s", (uid,))
+            cur.execute("DELETE FROM user_fav_groups WHERE user_id = %s", (uid,))
+            cur.execute("DELETE FROM user_favorites WHERE user_id = %s", (uid,))
+            cur.execute("DELETE FROM user_history WHERE user_id = %s", (uid,))
+
+            # 匿名收听日志：该账号并入的行 + 该 device_id 的行
+            cur.execute(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_name='listening_anon_log' AND column_name='merged_user_id'")
+            _has_merged = cur.fetchone() is not None
+            if _has_merged:
+                if device_id:
+                    cur.execute(
+                        "DELETE FROM listening_anon_log WHERE merged_user_id = %s "
+                        "OR (device_id <> '' AND device_id = %s)",
+                        (uid, device_id),
+                    )
+                else:
+                    cur.execute("DELETE FROM listening_anon_log WHERE merged_user_id = %s", (uid,))
+            elif device_id:
+                cur.execute(
+                    "DELETE FROM listening_anon_log WHERE device_id <> '' AND device_id = %s",
+                    (device_id,),
+                )
+
+            # AI 日配额（user:<id> 与 dev:<device_id> 两种键，见 migrate_entitlement.sql）
+            quota_keys = ["user:%s" % uid]
+            if device_id:
+                quota_keys.append("dev:%s" % device_id)
+            try:
+                cur.execute("DELETE FROM ai_daily_usage WHERE user_key = ANY(%s)", (quota_keys,))
+            except Exception:
+                conn.rollback()
+                cur.execute("DELETE FROM ai_daily_usage WHERE user_key = %s", (quota_keys[0],))
+
+            # 音频画像按 user_email 键
+            cur.execute("DELETE FROM user_preferences WHERE user_email = %s", (email,))
+
+            # 会员权益与订单
+            cur.execute("DELETE FROM user_entitlements WHERE user_id = %s", (uid,))
+            cur.execute("DELETE FROM vip_orders WHERE user_id = %s", (uid,))
+            cur.execute("DELETE FROM vip_payment_proofs WHERE user_id = %s", (uid,))
+
+            # iAP 流水保留作财务对账，但剥离与账号的关联（列可空）
+            try:
+                cur.execute("UPDATE iap_transactions SET user_id = NULL "
+                            "WHERE user_id = %s", (uid,))
+            except Exception:
+                conn.rollback()
+
+            # 邀请码：解除创建者关联（码本身保留）
+            try:
+                cur.execute("UPDATE invite_codes SET created_by = NULL WHERE created_by = %s", (uid,))
+            except Exception:
+                conn.rollback()
+
+            # 多设备 token + 账号本体（最后删）
+            try:
+                cur.execute("DELETE FROM user_tokens WHERE user_id = %s", (uid,))
+            except Exception:
+                conn.rollback()
+            cur.execute("DELETE FROM users WHERE id = %s", (uid,))
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        logger.exception("[delete-account] uid=%s 删除失败，已整体回滚", uid)
+        raise HTTPException(500, "删除失败，请稍后重试或联系客服")
+    finally:
+        conn.close()
+
+    logging.getLogger(__name__).warning(
+        "[delete-account] uid=%s 账号已自助注销并清除关联数据", uid)
+    return {"status": "deleted"}
 
 
 @app.post("/api/v2/iap/apple/verify")

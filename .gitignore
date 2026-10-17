@@ -227,6 +227,12 @@ _backup/
 # 沙箱部署脚本（「部署」= 沙箱 的正式入口，长期维护，必须入库）
 !scripts/deploy_sandbox.py
 !server/check_entitlement_status.py
+# 收藏分组跨设备同步（多设备 token + 分组云同步）的正式部署链路，必须入库
+!scripts/deploy_fav_groups.py
+!server/apply_user_tokens_sql.py
+!server/apply_fav_groups_sql.py
+!scripts/deploy_review_fix.py
+!server/apply_station_reports_sql.py
 dev-server.err
 
 # ============ App Store 上传素材（大文件，本地保留不入库） ============
