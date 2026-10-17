@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅沙箱通道生效（build_sandbox_apk.py 传 -PBR_APP_ID_SUFFIX=.sandbox 时才挂载）。
+  沙箱包包名为 com.globalbreeze.radio.sandbox，与生产 App 共存，
+  桌面/任务栏文案加「沙箱」后缀，避免与生产版混淆。
+  其余字符串（notification_channel_name 等）仍取自 main，无需重复声明。
+-->
+<resources>
+    <string name="app_name">寰宇听风 沙箱</string>
+    <string name="title_activity_main">寰宇听风 沙箱</string>
+</resources>

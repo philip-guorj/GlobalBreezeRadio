@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -73,6 +74,27 @@ def _check_meta_consistent(vc, vn):
         print(f"❌ index.html meta 不一致: 当前 {cur}, 期望 {exp}")
         return False
     print(f"  ✅ index.html meta 一致: {cur}")
+    return True
+
+
+def _check_apk_package(apk):
+    """生产包必须是 com.globalbreeze.radio，绝不能是沙箱包（.sandbox）。"""
+    sdk = (os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+           or os.path.expanduser("~/Library/Android/sdk"))
+    aapt2 = sorted(glob.glob(os.path.join(sdk, "build-tools", "*", "aapt2")))
+    if not aapt2:
+        print("  ⚠️ 未找到 aapt2，跳过包名校验")
+        return True
+    r = subprocess.run([aapt2[-1], "dump", "badging", apk],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    line = next((l for l in r.stdout.decode("utf-8", "replace").splitlines()
+                 if l.startswith("package:")), "")
+    expected = "com.globalbreeze.radio"
+    if f"name='{expected}'" not in line:
+        print(f"❌ APK 包名不是生产包: {line.strip()}")
+        print(f"   期望 name='{expected}'（沙箱包为 {expected}.sandbox，禁止发到生产）")
+        return False
+    print(f"  ✅ APK 包名校验通过: {expected}")
     return True
 
 
@@ -163,6 +185,8 @@ def main(with_zip=False):
         sys.exit(f"❌ APK 文件名版本不符: {os.path.basename(latest_apk)} 不含 {vn}\n"
                  f"   请先重建 APK（文件名带版本号）再发布，避免旧包覆盖线上。")
     print(f"  ✅ APK 文件名版本校验通过: {_m_name.group(1)} == {vn}")
+    if not _check_apk_package(latest_apk):
+        sys.exit(1)
 
     # ---- releases/ 留档 ----
     archive = os.path.join(RELEASES_DIR, os.path.basename(latest_apk))

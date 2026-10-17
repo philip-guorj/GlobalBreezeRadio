@@ -13,6 +13,12 @@ if (versionPropsFile.canRead()) {
     throw new GradleException("Could not read version.properties!")
 }
 
+// 沙箱通道开关：gradlew ... -PBR_APP_ID_SUFFIX=.sandbox
+// 沙箱包与生产包共用 versionCode / 签名 / 前端来源，但包名后缀不同：
+//   · 两个 App 可在同一台手机并存，各自独立数据，互不覆盖；
+//   · 生产构建不传该参数 → 包名仍是 com.globalbreeze.radio，行为与历史一致。
+def brAppIdSuffix = (project.findProperty('BR_APP_ID_SUFFIX') ?: '').toString().trim()
+
 android {
     namespace "com.globalbreeze.radio"
     compileSdk rootProject.ext.compileSdkVersion
@@ -46,6 +52,18 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (brAppIdSuffix) {
+                applicationIdSuffix brAppIdSuffix
+            }
+        }
+    }
+
+    // 沙箱包改名为「寰宇听风 沙箱」，与生产 App 并存时肉眼可区分
+    if (brAppIdSuffix) {
+        sourceSets {
+            release {
+                res.srcDirs += 'src/sandbox/res'
+            }
         }
     }
     

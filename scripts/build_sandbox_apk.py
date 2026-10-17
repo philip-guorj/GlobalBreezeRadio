@@ -4,7 +4,12 @@
 
 App 连哪个环境由**内置 www** 决定：域名是否改写成 dev.breezeradio.com.cn、
 是否加载 sandbox-bridge.js（WebView origin=https://localhost 跨源必须带 ?sb=token）。
-包名/签名/原生/versionCode 与生产完全一致 → 可与生产版互相覆盖安装，无需卸载、数据保留。
+
+包名：生产 com.globalbreeze.radio，沙箱 com.globalbreeze.radio.sandbox
+  （由 -PBR_APP_ID_SUFFIX=.sandbox 注入，见 android/app/build.gradle）
+  → 两个 App 可在同一台手机**并存**，各自独立数据目录、互不覆盖；
+  → 日常联调只动沙箱 APK，生产 App 与生产清单完全不受影响。
+  versionCode / versionName 仍与生产共用（同一份 version.properties）。
 沙箱清单的 apkCode 固定写 APK 自身 code，热更只递增 versionCode → 客户端判定 needHot。
 
 环境要求（macOS / Linux / Windows 均可）：
@@ -53,6 +58,11 @@ BAK_WWW = os.path.join(TMP, "sandbox-backup", "www-local-build")
 BAK_MAN = os.path.join(TMP, "sandbox-backup", "www-local-build-md5.json")
 SB_WWW = os.path.join(TMP, "sandbox-apk-www")
 LOGDIR = os.path.join(TMP, "logs")
+
+# 沙箱包包名后缀：与生产 com.globalbreeze.radio 区分，可同机并存
+APP_ID_SUFFIX = ".sandbox"
+SANDBOX_APP_ID = "com.globalbreeze.radio" + APP_ID_SUFFIX
+PROD_APP_ID = "com.globalbreeze.radio"
 
 # ── 平台适配 ──────────────────────────────────────────────────────────────
 # 原先写死 Windows（D:\Working\Claw\android-sdk / npx.cmd / gradlew.bat），
@@ -343,9 +353,14 @@ def verify_apk(apk, vc, vn):
     line = next((l for l in badging.splitlines() if l.startswith("package:")), "")
     ok_vc = f"versionCode='{vc}'" in line
     ok_vn = f"versionName='{vn}'" in line
+    ok_pkg = f"name='{SANDBOX_APP_ID}'" in line
     print(f"  aapt2: {line.strip()}")
     if not (ok_vc and ok_vn):
         raise SystemExit(f"❌ APK 版本号不符预期（应 code={vc} name={vn}）")
+    # 包名没加 .sandbox 后缀 → 会被当成生产包覆盖安装，必须拦住
+    if not ok_pkg:
+        raise SystemExit(f"❌ 沙箱包名不符预期：应为 {SANDBOX_APP_ID}"
+                         f"（检查 gradlew 是否带 -PBR_APP_ID_SUFFIX={APP_ID_SUFFIX}）")
 
     z = zipfile.ZipFile(apk)
     inner = {n[len("assets/public/"):]: n for n in z.namelist()
@@ -423,7 +438,10 @@ def build():
         print("  已清除 release 目录旧产物（防残留旧包被误用）")
         if not IS_WINDOWS and os.path.exists(GRADLEW):
             os.chmod(GRADLEW, 0o755)  # posix 下 gradlew 需可执行位
-        run_cmd([GRADLEW, "assembleRelease", "--console=plain"],
+        # -PBR_APP_ID_SUFFIX: 包名加 .sandbox 后缀（build.gradle 里读取），
+        # 使沙箱 App 与生产 App 同机并存；不传该参数即生产包名。
+        run_cmd([GRADLEW, "assembleRelease", "--console=plain",
+                 f"-PBR_APP_ID_SUFFIX={APP_ID_SUFFIX}"],
                 ANDROID, "build-sandbox-gradle.log", timeout=1500)
     finally:
         if replaced:
@@ -508,7 +526,8 @@ def publish(apk, vc, vn):
         raise SystemExit("❌ 端到端校验未通过")
     print(f"\n✅ 沙箱 APK 就绪: {SANDBOX_DOMAIN}/{APK_NAME}?v={vc}")
     print(f"   手机下载: https://{SANDBOX_DOMAIN}/{APK_NAME}?sb={SANDBOX_TOKEN}")
-    print(f"   直接覆盖安装即可（与生产同签名同 code，无需卸载，数据保留）")
+    print(f"   包名 {SANDBOX_APP_ID}：与生产 App 同机并存，各走各的更新清单")
+    print(f"   （日常只用沙箱包；生产包只在本脚本之外的正式发版流程里更新）")
 
 
 if __name__ == "__main__":
