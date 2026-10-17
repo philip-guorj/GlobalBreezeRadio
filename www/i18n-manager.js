@@ -2055,9 +2055,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppReport || '举报';
     el = document.getElementById('sppShareLabel');
     if (el) el.textContent = t.sppShare;
-    // 举报按钮：始终可见（不依赖浮动播放页的 VIP 门控），播放任何电台后显现
-    var miniReport = document.getElementById('sppMiniReportBtn');
-    if (miniReport) miniReport.title = t.sppReport || '举报';
     el = document.getElementById('sppLoadingText');
     if (el) el.textContent = t.sppLoading;
     el = document.getElementById('sppMiniText');

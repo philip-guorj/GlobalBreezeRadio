@@ -255,9 +255,6 @@
         _updateSppRecordBtn(station);
         _updateSppPlayBtn();
         _syncAllFavButtons();
-        // 迷你举报按钮：有电台时显示，无电台时隐藏
-        var _miniRpt = document.getElementById('sppMiniReportBtn');
-        if (_miniRpt) _miniRpt.style.display = (station && station.station_uuid) ? '' : 'none';
         // 「我的」页「当前播放」提示
         var _reportCurrent = document.getElementById('mineReportCurrent');
         if (_reportCurrent) {
@@ -771,12 +768,6 @@
                         window._toggleStationFavorite(_sppState.station, null);
                         _syncAllFavButtons();
                     }
-                    return;
-                }
-                // 举报按钮点击（mini 条上始终可见，不依赖浮动播放页的 VIP 门控）
-                if (e.target.closest && e.target.closest('.spp-mini-reportbtn')) {
-                    e.stopPropagation();
-                    if (typeof window._openStationReportModal === 'function') window._openStationReportModal();
                     return;
                 }
                 // 展开箭头单击直接打开
