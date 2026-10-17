@@ -86,7 +86,7 @@
 1. 扫描中出口 2 被尝试 **13 次，0 次成功，全部为 15s 级超时**；另用 CF Worker 单独直测 11 个不同源站，7/7 超时。
 2. 本机 DNS 解析 `radio-proxy-cf.philip-guorj.workers.dev` → **`31.13.67.41`**（属 Facebook IP 段，典型 GFW DNS 污染）；换 AliDNS(223.5.5.5) 解析 → `128.242.240.253`，同样**不是 Cloudflare**。
 3. 绕过本机 DNS、把域名直连到**真实 Cloudflare IP**（`104.21.8.175` / `172.67.130.143`，SNI 保持 `workers.dev`）→ **281–359ms 即失败**；而**同一 Cloudflare 段的 `breezeradio.com.cn` 裸 TCP 234ms 成功、HTTPS 200** → 排除“整段 IP 被封”，确证是对 **`workers.dev` 的 SNI 阻断**。
-4. 对照实验：**腾讯云服务器（43.159.51.5）** 解析到真实 CF IP，TCP 2ms、TLS 23ms **完全可达** —— 即 **CF Worker 服务本身健康，问题只在中国大陆出口**。
+4. 对照实验：**腾讯云服务器（<SERVER_IP>）** 解析到真实 CF IP，TCP 2ms、TLS 23ms **完全可达** —— 即 **CF Worker 服务本身健康，问题只在中国大陆出口**。
 
 **根因**：`workers.dev` 在国内遭 DNS 污染 + SNI 阻断双重封锁。
 
@@ -183,6 +183,6 @@ function _fhSwitchExit(reason) {
 3. **并发纪律**：失败台必须**低并发（≤3）或串行**复核，首轮高并发结果仅作初筛。
 4. **CORS 判定**：必须带 `Origin: https://breezeradio.com.cn` 复测，并区分「403 拒绝」与「仅缺 ACAO」。
 5. **DNS/SNI 判定**：用 DoH（AliDNS 223.5.5.5）对比本机解析，再用「绕过本机 DNS 直连真实 CF IP 并保持原 SNI」区分 **DNS 污染**与 **SNI 阻断**。
-6. **服务器侧对照**：同一批源站在腾讯云（43.159.51.5）复测，用于判断“源站问题”还是“出口链路问题”。
+6. **服务器侧对照**：同一批源站在腾讯云（<SERVER_IP>）复测，用于判断“源站问题”还是“出口链路问题”。
 
 > 本次为只读扫描，未修改任何项目代码；原始结果保留在 `reports/backup_scan_812_20260925_235420.json`。

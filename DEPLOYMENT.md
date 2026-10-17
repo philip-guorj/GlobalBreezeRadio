@@ -37,12 +37,14 @@
 
 | 项目 | 值 |
 |------|-----|
-| IP 地址 | `43.159.51.5` |
+| IP 地址 | `<SERVER_IP>` |
 | 用户名 | `ubuntu` |
 | 远程目录 | `/var/www/breezeradio` |
 | API 服务目录 | `/home/ubuntu` |
 | 前端域名 | https://breezeradio.com.cn |
 | 主域名 | https://globalbreezeradio.com |
+
+> **关于 `<SERVER_IP>`**：文档里的服务器 IP 一律用占位符表示，真实值只写在本地 `.env` 的 `BR_SSH_SERVER`（`.env` 已被 `.gitignore` 忽略）。照着本文档执行命令前，先把 `<SERVER_IP>` 换成本机 `.env` 里的实际值。
 
 ### 1.3 安装依赖
 
@@ -80,7 +82,7 @@ python deploy_all.py --with-builtin
 ```python
 # scripts/ssh_client.py
 # 使用 SSH 密钥认证
-client.connect('43.159.51.5', username='ubuntu', 
+client.connect('<SERVER_IP>', username='ubuntu', 
                key_filename='C:/Users/phili/.ssh/tencent-vpn')
 ```
 
@@ -293,7 +295,7 @@ python scripts/upload_apk.py
 ```python
 # 使用 scp 上传
 subprocess.run(["scp", local_path, remote_path])
-# remote_path: ubuntu@43.159.51.5:/var/www/breezeradio/{apk_file}
+# remote_path: ubuntu@<SERVER_IP>:/var/www/breezeradio/{apk_file}
 ```
 
 ### 5.3 方式 3: SFTP 上传 (指定文件名)
@@ -308,7 +310,7 @@ import paramiko
 
 client = paramiko.SSHClient()
 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-client.connect('43.159.51.5', username='ubuntu', 
+client.connect('<SERVER_IP>', username='ubuntu', 
                key_filename='C:/Users/phili/.ssh/tencent-vpn')
 
 sftp = client.open_sftp()
@@ -414,7 +416,7 @@ python deploy_all.py
 # sudo systemctl restart br-auth
 
 # 4. 检查日志
-ssh ubuntu@43.159.51.5 "sudo journalctl -u br-api --since '1 hour ago'"
+ssh ubuntu@<SERVER_IP> "sudo journalctl -u br-api --since '1 hour ago'"
 ```
 
 ---
@@ -512,7 +514,7 @@ python git-push.py
 
 ```bash
 # 如果部署后发现问题，立即回滚到上一个缓存版本：
-ssh ubuntu@43.159.51.5 "ls -lt /var/www/breezeradio/.deploy_cache*"
+ssh ubuntu@<SERVER_IP> "ls -lt /var/www/breezeradio/.deploy_cache*"
 # 或手动从 releases/ 恢复
 ```
 
@@ -526,13 +528,13 @@ ssh ubuntu@43.159.51.5 "ls -lt /var/www/breezeradio/.deploy_cache*"
 
 ```bash
 # 检查网络
-ping 43.159.51.5
+ping <SERVER_IP>
 
 # 检查 SSH 密钥
 ls -la C:/Users/phili/.ssh/tencent-vpn
 
 # 手动连接测试
-ssh ubuntu@43.159.51.5
+ssh ubuntu@<SERVER_IP>
 ```
 
 **问题**: 文件上传不完整
@@ -608,7 +610,7 @@ Ctrl + Shift + R
 curl https://breezeradio.com.cn/api/v1/stations?limit=1
 
 # 检查后端日志
-ssh ubuntu@43.159.51.5 "sudo journalctl -u br-api --since '30 min ago'"
+ssh ubuntu@<SERVER_IP> "sudo journalctl -u br-api --since '30 min ago'"
 ```
 
 ---
@@ -692,7 +694,7 @@ Nginx (反向代理 + 静态文件)
 ### D. 联系方式与支持
 
 - 项目仓库: GitHub
-- 服务器: 43.159.51.5 (腾讯云)
+- 服务器: <SERVER_IP> (腾讯云)
 - 前端域名: https://breezeradio.com.cn
 - 主域名: https://globalbreezeradio.com
 

@@ -38,7 +38,7 @@
 
 ```bash
 # SSH 到服务器
-ssh ubuntu@43.159.51.5
+ssh ubuntu@<SERVER_IP>
 
 # 执行磁盘清理
 python3 /home/ubuntu/disk_cleanup.py
@@ -85,7 +85,7 @@ crontab /tmp/br-crontab.txt
 python scripts/deploy_disk_cleanup.py
 
 # 或手动上传脚本
-scp server/disk_cleanup.py ubuntu@43.159.51.5:/home/ubuntu/
+scp server/disk_cleanup.py ubuntu@<SERVER_IP>:/home/ubuntu/
 ```
 
 ## 注意事项

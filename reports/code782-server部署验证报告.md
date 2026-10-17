@@ -1,6 +1,6 @@
 # code782（5.32.7）server 侧部署与全链路验证报告
 
-时间：2026-09-19　目标：`breezeradio.com.cn` / `br-api@43.159.51.5`
+时间：2026-09-19　目标：`breezeradio.com.cn` / `br-api@<SERVER_IP>`
 
 ---
 
