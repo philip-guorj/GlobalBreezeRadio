@@ -26,13 +26,6 @@
         autoDetect: true
     };
     
-    // 获取当前代理URL（音频流）
-    function getProxyUrl() {
-        if (CONFIG.useCloudProxy) {
-            return CONFIG.cloudProxyUrl;
-        }
-        return CONFIG.localProxyUrl;
-    }
     
     // 获取当前页面代理URL
     function getPageProxyUrl() {
@@ -89,34 +82,6 @@
         return null;
     }
     
-    // 重写 getAudioUrl 函数
-    window.getAudioUrlWithProxy = async function(station) {
-        const url = resolveStreamUrl(station) || '';
-        if (!url) return '';
-        
-        // 国内电台直连：识别所有中国电台，跳过新加坡代理
-        // 【⚠️ 遗留未调用 API】本函数全项目仅此一处定义、无任何调用点（现行 Web 播放走
-        //   station-manager.js 的 getAudioUrl），保留仅为兼容旧调用方。
-        // 【2026-09-27 收敛】此处原为内联白名单正则（含 qingting.fm/china/中国），
-        //   现统一走唯一真源 window.isDomesticDirectUrl —— 即 stream-router.js 的
-        //   DOMESTIC_DIRECT_HOSTS，必须与 Native AudioInterface.DOMESTIC_DIRECT_HOSTS 逐项一致。
-        var _isCN = station.countrycode === 'CN' || station.country === 'China';
-        var _urlHasCn = typeof window.isDomesticDirectUrl === 'function'
-            && window.isDomesticDirectUrl(url);
-        if (_isCN || _urlHasCn) {
-            return url;
-        }
-        
-        // 获取代理URL
-        const proxyUrl = await autoDetectProxy();
-        
-        if (!proxyUrl) {
-            console.error('没有可用的代理服务器');
-            return url; // 尝试直连
-        }
-        
-        return proxyUrl + encodeURIComponent(url);
-    };
     
     // 获取页面代理 URL（用于 iframe 内嵌浏览）
     window.getPageProxyUrl = function() {

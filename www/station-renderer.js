@@ -468,15 +468,6 @@ function setCardPlayState(station, state) {
 }
 window.setCardPlayState = setCardPlayState;
 
-// ===== 播放环：body 级覆盖层方案已停用（2026-10-14）=====
-// 旧实现：#br-playing-ring 覆盖层（position:absolute + 逐帧 rAF 按 getBoundingClientRect
-// 跟随播放卡）。它脱离文档流、靠 JS 每帧同步坐标，在滚动、回弹（橡皮筋）、
-// 列表重新渲染时必然出现滞后与漂移——表现就是"播放框在卡片上浮动"。
-// 新实现：播放态只由 .playing 类经 CSS 渲染在卡片自身边框上（见 styles.css
-// 「播放中卡片：主题色边框」），环与卡片属于同一个渲染盒，天然随滚动同步，
-// 且省掉了常驻 rAF 循环与 MutationObserver 的开销。
-// 保留空函数仅为兼容历史调用点。
-function _syncPlayingRingOverlay() { /* no-op：覆盖层已移除 */ }
 
 function updateStationHighlight() {
     const playIcon = document.getElementById('playIcon');
@@ -948,132 +939,14 @@ let _virtualScrollState = null;
 // 缓存每个 station 的 realIndex 和 isFavorited，避免每次滚动都遍历查找
 let _stationIndexCache = new Map();
 
-function _buildIndexCache(stationList) {
-    _stationIndexCache.clear();
-    for (var i = 0; i < stationList.length; i++) {
-        var s = stationList[i];
-        var key = resolveStreamUrl(s) || s.name || i;
-        var realIdx = window.stations.findIndex(function(ws) {
-            return ws && s && (
-                (ws.url && s.url && ws.url === s.url) ||
-                (ws.url_resolved && s.url_resolved && ws.url_resolved === s.url_resolved)
-            );
-        });
-        var isFav = isFavorite(s);
-        _stationIndexCache.set(key, { realIndex: realIdx >= 0 ? realIdx : -1, isFavorited: isFav });
-    }
-}
 
-function _getCachedInfo(station) {
-    var key = resolveStreamUrl(station) || station.name || '';
-    return _stationIndexCache.get(key) || { realIndex: -1, isFavorited: false };
-}
 
-function _createSkeletonItems(count) {
-    return '<div class="skeleton-container">' +
-        Array(count).fill('<div class="skeleton-item skeleton-shimmer"><div class="skeleton-icon"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>').join('') +
-        '</div>';
-}
 
-function _renderStationRange(stationList, start, end) {
-    var html = '';
-    for (var i = start; i < end && i < stationList.length; i++) {
-        var station = stationList[i];
-        var info = _getCachedInfo(station);
-        html += renderStationItemHTML(station, {
-            idPrefix: 'station-item-',
-            idSuffix: info.realIndex,
-            onclick: 'playStation',
-            cacheBtnOnclick: 'showCachePicker(event, ' + info.realIndex + ')',
-            homepageArray: 'stations',
-            isFav: false,
-            favBtnHandler: 'toggleFavorite(' + info.realIndex + ')',
-            isAlreadyFav: info.isFavorited
-        });
-    }
-    return html;
-}
 
-function _initVirtualScroll(stationList) {
-    // 预构建索引缓存
-    _buildIndexCache(stationList);
-
-    if (_virtualScrollState) {
-        _virtualScrollState.stationList = stationList;
-        _virtualScrollState.visibleStart = -1;
-        _virtualScrollState.visibleEnd = -1;
-        _virtualScrollState.container.scrollTop = 0;
-        _renderVirtualScroll();
-        return;
-    }
-
-    var listEl = document.getElementById('stationList');
-    if (!listEl) return;
-
-    // 用 wrapper 包裹，固定高度实现滚动
-    var wrapper = document.createElement('div');
-    wrapper.style.cssText = 'position:relative;overflow-y:auto;-webkit-overflow-scrolling:touch;';
-    wrapper.id = 'virtualScrollWrapper';
-    wrapper.style.height = Math.min(window.innerHeight * 0.7 + 160, 760) + 'px';
-
-    var parent = listEl.parentNode;
-    parent.insertBefore(wrapper, listEl);
-    wrapper.appendChild(listEl);
-
-    _virtualScrollState = {
-        container: wrapper,
-        listEl: listEl,
-        stationList: stationList,
-        itemHeight: 80, // 实际 station-item 高度约 80px（含 padding 和 gap）
-        bufferSize: 15,
-        visibleStart: -1,
-        visibleEnd: -1
-    };
-
-    // 用 passive 监听提升滚动性能
-    wrapper.addEventListener('scroll', _onVirtualScroll, { passive: true });
-    window.addEventListener('resize', _onVirtualScroll, { passive: true });
-
-    _renderVirtualScroll();
-}
 
 // 防抖：滚动停止后再渲染
 let _scrollTimer = null;
-function _onVirtualScroll() {
-    if (_scrollTimer) clearTimeout(_scrollTimer);
-    _scrollTimer = setTimeout(function() {
-        _renderVirtualScroll();
-        _scrollTimer = null;
-    }, 16); // ~60fps
-}
 
-function _renderVirtualScroll() {
-    var vs = _virtualScrollState;
-    if (!vs) return;
-    var list = vs.stationList;
-    if (!list || list.length === 0) return;
-
-    var scrollTop = vs.container.scrollTop;
-    var viewportHeight = vs.container.clientHeight;
-    if (viewportHeight <= 0) return;
-
-    var startIdx = Math.max(0, Math.floor(scrollTop / vs.itemHeight) - vs.bufferSize);
-    var endIdx = Math.min(list.length, Math.ceil((scrollTop + viewportHeight) / vs.itemHeight) + vs.bufferSize);
-
-    if (startIdx === vs.visibleStart && endIdx === vs.visibleEnd) return;
-
-    vs.visibleStart = startIdx;
-    vs.visibleEnd = endIdx;
-
-    var html = _renderStationRange(list, startIdx, endIdx);
-    vs.listEl.innerHTML = html;
-
-    // 用 padding 模拟滚动空间
-    var paddingTop = startIdx * vs.itemHeight;
-    var paddingBottom = (list.length - endIdx) * vs.itemHeight;
-    vs.listEl.style.paddingTop = paddingTop + 'px';
-    vs.listEl.style.paddingBottom = paddingBottom + 'px';
-}
 
 function _destroyVirtualScroll() {
     if (_virtualScrollState) {

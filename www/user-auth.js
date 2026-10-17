@@ -236,36 +236,7 @@
     window.isLoggedIn = function() { var t = getStoredToken(); return t && t.length > 0; };
     window.getAuthToken = getStoredToken;
     window.getUserInfo = getUserInfo;
-    window.getCurrentUserDisplay = function() {
-        var info = getUserInfo();
-        return info ? info.name + ' (' + info.email + ')' : null;
-    };
 
-    /**
-     * 更新用户昵称（调用 PUT /api/v2/me/profile）
-     * @param {string} newName - 新昵称
-     * @returns {Promise<boolean>}
-     */
-    window.updateNickname = function(newName) {
-        if (!window.isLoggedIn()) return Promise.reject(new Error('未登录'));
-        if (!newName || !newName.trim()) return Promise.reject(new Error('昵称不能为空'));
-        var token = getStoredToken();
-        return fetch(getV2ApiBase() + '/me/profile', {
-            method: 'PUT',
-            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: newName.trim() })
-        }).then(function(r) { return r.json(); }).then(function(resp) {
-            if (resp.status === 'ok') {
-                var info = getUserInfo();
-                if (info) {
-                    info.name = newName.trim();
-                    try { localStorage.setItem(USER_KEY, JSON.stringify(info)); } catch(e) {}
-                }
-                return true;
-            }
-            throw new Error(resp.detail || '更新失败');
-        });
-    };
 
     // ============ API ============
 
@@ -679,19 +650,6 @@
         }
     };
 
-    /**
-     * 删除单条收听历史记录
-     * @param {number} recordId - 历史记录 ID
-     * @returns {Promise}
-     */
-    window.deleteListeningHistoryRecord = function(recordId) {
-        if (!window.isLoggedIn()) return Promise.reject(new Error('未登录'));
-        var token = getStoredToken();
-        return fetch(getV2ApiBase() + '/me/history/' + recordId, {
-            method: 'DELETE',
-            headers: { 'Authorization': token ? 'Bearer ' + token : '' }
-        }).then(function(r) { return r.json(); });
-    };
 
     /**
      * 我的收听：获取累计收听时间最多的电台
@@ -1455,119 +1413,7 @@
 
     // ============ 欢迎页（已登录用户展示） ============
 
-    /**
-     * 欢迎页关闭时执行收藏同步：本设备首次同步用云端权威覆盖（'first'），否则本地覆盖云端（'upload'）
-     */
-    function _syncOnWelcomeClose() {
-        var info = getUserInfo();
-        var email = (info && info.email) || '';
-        var mode = isFirstSyncDoneForAccount(email) ? 'upload' : 'first';
-        window.syncFavorites(mode).then(function() {
-            _autoFilterByLocale(true, true);
-        }).catch(function() {
-            _autoFilterByLocale(true, true);
-        });
-    }
 
-    /**
-     * 为已登录用户展示欢迎/品牌页，2秒后自动关闭进入主界面
-     */
-    function showWelcomePage() {
-        if (overlay) return;
-        var _t = window.t || function(k) { return k; };
-        var userInfo = getUserInfo();
-        var userName = (userInfo && userInfo.name) || '';
-
-        // 复用已存在的 #brAuthOverlay（动态创建）
-        overlay = document.getElementById('brAuthOverlay');
-        if (!overlay) {
-            overlay = document.createElement('div');
-            overlay.className = 'br-auth-overlay';
-            overlay.id = 'brAuthOverlay';
-            document.body.appendChild(overlay);
-        }
-
-        overlay.style.display = 'flex';
-        overlay.classList.remove('br-auth-fadeout');
-        overlay.innerHTML = [
-            '<div class="auth-particles" id="authParticles"></div>',
-            '<div class="auth-card" id="authCard">',
-                '<div class="auth-hero">',
-                    '<div class="auth-logo-wrapper">',
-                        '<img src="app-icon.png" class="auth-logo" alt="', _t('appTitle'), '">',
-                        '<div class="auth-logo-ring"></div>',
-                    '</div>',
-                    '<h1 class="auth-title">', _t('appTitle'), '</h1>',
-                    '<p class="auth-subtitle">', _t('authSubtitle'), '</p>',
-                '</div>',
-                '<div class="auth-divider"></div>',
-                '<div style="text-align:center;padding:10px 0 16px;">',
-                    '<div style="font-size:20px;font-weight:600;color:#f1f5f9;margin-bottom:6px;">',
-                        _t('welcomeBack').replace('{0}', userName),
-                    '</div>',
-                    '<div style="font-size:13px;color:#94a3b8;" id="welcomeCountdown">',
-                        _t('welcomeAutoEnter'),
-                    '</div>',
-                '</div>',
-            '</div>'
-        ].join('');
-        requestAnimationFrame(function() {
-            overlay.classList.add('br-auth-visible');
-            var card = document.getElementById('authCard');
-            if (card) {
-                card.style.transition = '';
-                card.classList.add('auth-card-visible');
-            }
-        });
-
-        // 粒子
-        var container = document.getElementById('authParticles');
-        if (container) {
-            var count = Math.min(40, Math.floor(window.innerWidth / 20));
-            for (var i = 0; i < count; i++) {
-                var dot = document.createElement('div');
-                dot.className = 'auth-particle';
-                var size = Math.random() * 3 + 1;
-                dot.style.cssText = 'left:' + (Math.random() * 100) + '%;top:' + (Math.random() * 100) + '%;width:' + size + 'px;height:' + size + 'px;animation-delay:' + (Math.random() * 8) + 's;animation-duration:' + (4 + Math.random() * 6) + 's;opacity:' + (0.2 + Math.random() * 0.5);
-                container.appendChild(dot);
-            }
-        }
-
-        // 倒计时自动关闭
-        var countdown = 2;
-        var cdEl = document.getElementById('welcomeCountdown');
-        var timer = setInterval(function() {
-            countdown--;
-            if (cdEl) cdEl.textContent = _t('welcomeAutoEnter') + ' (' + countdown + 's)';
-            if (countdown <= 0) {
-                clearInterval(timer);
-                // 关闭欢迎页，进入主界面
-                if (overlay) {
-                    overlay.classList.add('br-auth-fadeout');
-                    setTimeout(function() {
-                        if (overlay) { overlay.style.display = 'none'; overlay.classList.remove('br-auth-visible', 'br-auth-fadeout'); overlay = null; }
-                    }, 400);
-                }
-                _syncOnWelcomeClose();
-                startAutoSync();
-            }
-        }, 1000);
-
-        // 点击任意位置也可提前关闭
-        overlay.addEventListener('click', function(e) {
-            if (e.target === overlay || e.target.id === 'authCard') {
-                clearInterval(timer);
-                if (overlay) {
-                    overlay.classList.add('br-auth-fadeout');
-                    setTimeout(function() {
-                        if (overlay) { overlay.style.display = 'none'; overlay.classList.remove('br-auth-visible', 'br-auth-fadeout'); overlay = null; }
-                    }, 400);
-                }
-                _syncOnWelcomeClose();
-                startAutoSync();
-            }
-        });
-    }
 
     // ============ 首次自动弹出 ============
 

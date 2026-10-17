@@ -678,82 +678,6 @@
             // 初始化 AI 搜索按钮状态（根据开关和剩余次数）
             if (typeof updateAISearchButtonState === 'function') updateAISearchButtonState();
 
-            // 自动播放（由 user-auth.js setAuthenticated(true) 或登录成功后触发）
-            // 此时用户已跨过登录/欢迎页，可以正确判断新老用户
-            window.triggerAutoPlay = function(isNewUser) {
-                try {
-                    if (isNewUser) {
-                        console.log('[AutoPlay] 新注册用户，跳过自动播放');
-                        return;
-                    }
-                    // 开关关闭则跳过
-                    if (typeof isAutoPlayEnabled === 'function' && !isAutoPlayEnabled()) return;
-                    // 已在播放则跳过
-                    if (typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0) return;
-                    // 电台列表为空则跳过
-                    if (typeof stations === 'undefined' || !stations || stations.length === 0) return;
-
-                    var loggedIn = typeof isLoggedIn === 'function' && isLoggedIn();
-                    if (loggedIn && typeof fetchTopStations === 'function') {
-                        // 老用户：播放收听次数最多的电台
-                        fetchTopStations(1).then(function(resp) {
-                            var data = resp && resp.data ? resp.data : [];
-                            if (data.length > 0) {
-                                var top = data[0];
-                                var topId = String(top.station_id);
-                                var topName = (top.station_name || '').toLowerCase();
-                                var found = false;
-                                // 优先用 station_id 匹配
-                                for (var i = 0; i < stations.length; i++) {
-                                    var sId = String(stations[i].id || stations[i].station_uuid || '');
-                                    if (sId && topId && sId === topId) {
-                                        console.log('[AutoPlay] 播放最常听电台(ID): ' + stations[i].name);
-                                        playStation(i);
-                                        found = true;
-                                        return;
-                                    }
-                                }
-                                // ID 匹配失败，尝试名称匹配
-                                if (!found) {
-                                    for (var j = 0; j < stations.length; j++) {
-                                        if (topName && stations[j].name && stations[j].name.toLowerCase() === topName) {
-                                            console.log('[AutoPlay] 播放最常听电台(名称): ' + stations[j].name);
-                                            playStation(j);
-                                            found = true;
-                                            return;
-                                        }
-                                    }
-                                }
-                                // 都不匹配：直接用 API 数据播放（playDirectUrl 会添加到列表）
-                                if (!found && top.url_resolved) {
-                                    console.log('[AutoPlay] 最常听电台不在当前列表，直接播放: ' + top.station_name);
-                                    if (typeof window.playStationByUrl === 'function') {
-                                        window.playStationByUrl(top.url_resolved, top.station_name, top.favicon || '', top.station_id);
-                                    } else {
-                                        playStation(0);
-                                    }
-                                    return;
-                                }
-                                console.log('[AutoPlay] 无法获取电台信息，播放第一个');
-                                playStation(0);
-                            } else {
-                                console.log('[AutoPlay] 无收听记录，播放第一个电台');
-                                playStation(0);
-                            }
-                        }).catch(function() {
-                            console.warn('[AutoPlay] 拉取最常听电台失败，降级播放第一个');
-                            console.log('[AutoPlay] 获取收听记录失败，播放第一个电台');
-                            playStation(0);
-                        });
-                    } else {
-                        // 未登录用户：播放列表第一个
-                        console.log('[AutoPlay] 未登录用户，播放第一个电台');
-                        playStation(0);
-                    }
-                } catch(e) {
-                    console.warn('[AutoPlay] 自动播放异常:', e);
-                }
-            };
 
             detectProxy();
             applyTranslations(getLanguage());
@@ -768,13 +692,6 @@
                 window.playDirectUrl(st.url || st.url_resolved, st.station_name, st.favicon, st.station_id);
             };
 
-            // 推荐列表点击处理
-            window.playRecommendStation = function(idx) {
-                var list = window._recommendData;
-                if (!list || !list[idx]) return;
-                var st = list[idx];
-                window.playDirectUrl(st.url || st.url_resolved, st.name || st.station_name, st.favicon, st.station_id || st.id);
-            };
 
             // 收听排行
             window.showListeningRanking = function(btn) {
@@ -864,91 +781,6 @@
                     });
             };
 
-            // 推荐（基于当前播放电台的相似推荐，所有用户可用）
-            window.showRecommend = function(btn) {
-                var _t = window.t || function(k) { return k; };
-                window.currentLanguage = 'recommend';
-
-                // 获取当前正在播放的电台
-                var srcStation = null;
-                if (typeof window.currentStationIndex !== 'undefined' && window.currentStationIndex >= 0 &&
-                    window.stations && window.stations[window.currentStationIndex]) {
-                    srcStation = window.stations[window.currentStationIndex];
-                }
-
-                // 销毁虚拟滚动
-                if (typeof window._destroyVirtualScroll === 'function') {
-                    window._destroyVirtualScroll();
-                }
-                var wrapper = document.getElementById('virtualScrollWrapper');
-                var listEl = document.getElementById('stationList');
-                if (wrapper && listEl && wrapper.parentNode) {
-                    wrapper.parentNode.insertBefore(listEl, wrapper);
-                    wrapper.remove();
-                }
-
-                // 更新筛选按钮 active 状态
-                document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
-                if (btn) btn.classList.add('active');
-
-                if (!listEl) {
-                    listEl = document.getElementById('stationList');
-                    if (!listEl) return;
-                }
-
-                if (!srcStation) {
-                    listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#94a3b8;padding:40px 0;">' + _t('noStationPlaying') + '</div>';
-                    listEl.style.paddingTop = '';
-                    listEl.style.paddingBottom = '';
-                    if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
-                    return;
-                }
-
-                listEl.innerHTML = '<div class="loading" style="text-align:center;padding:40px 0;"><div class="spinner"></div><p style="margin-top:12px;font-size:13px;color:#94a3b8;">' + _t('loading') + '</p></div>';
-                listEl.style.paddingTop = '';
-                listEl.style.paddingBottom = '';
-                if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
-
-                // 延迟执行，让 spinner 有机会渲染
-                setTimeout(function() {
-                    var similar = [];
-                    if (typeof window.getSimilarStations === 'function') {
-                        similar = window.getSimilarStations(srcStation, 30);
-                    }
-                    if (!similar || similar.length === 0) {
-                        listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#94a3b8;padding:40px 0;">' + _t('noRecommendData') + '</div>';
-                        if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
-                        return;
-                    }
-                    window._recommendData = similar;
-                    var html = similar.map(function(st, idx) {
-                        if (!st) return '';
-                        var stationObj = {
-                            name: st.name || _t('unknownStation'),
-                            url: st.url || st.url_resolved || '',
-                            url_resolved: st.url_resolved || st.url || '',
-                            favicon: st.favicon || '',
-                            country: st.country || '',
-                            codec: st.codec || '',
-                            bitrate: st.bitrate || 0,
-                            tags: st.tags || '',
-                            language: st.language || '',
-                            delay_ms: st.delay_ms || 0,
-                            lastcheckok: st.lastcheckok
-                        };
-                        return window.renderStationItemHTML(stationObj, {
-                            idPrefix: 'station-item-rec-',
-                            idSuffix: idx,
-                            onclick: 'playRecommendStation',
-                            favBtnHandler: 'toggleRecommendFavorite(' + idx + ')'
-                        });
-                    }).join('');
-                    listEl.innerHTML = html;
-                    listEl.style.paddingTop = '';
-                    listEl.style.paddingBottom = '';
-                    if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
-                }, 100);
-            };
 
             // 顶部搜索框连接状态指示器 — 轮询 _brServerStatus 实时变色
             var searchBox = document.querySelector('.top-search-box');
@@ -1069,20 +901,6 @@
                 try { localStorage.setItem(_lsKey, String(Date.now())); } catch(e) {}
             }, 4000);
 
-            // ============ 问题报告：打开邮件客户端 ============
-            window.reportServerIssue = function() {
-                var info = [];
-                info.push('时间: ' + new Date().toLocaleString('zh-CN'));
-                info.push('页面: ' + location.href);
-                info.push('UA: ' + navigator.userAgent);
-                info.push('在线: ' + navigator.onLine);
-                info.push('服务器状态: ' + (window._brServerStatus ? window._brServerStatus.get() : 'unknown'));
-                if (typeof window.isLoggedIn === 'function') {
-                    info.push('已登录: ' + window.isLoggedIn());
-                }
-                var body = encodeURIComponent(info.join('\n'));
-                location.href = 'mailto:feedback@globalbreezeradio.com?subject=' + encodeURIComponent('BR服务器异常报告') + '&body=' + body;
-            };
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {

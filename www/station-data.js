@@ -318,19 +318,6 @@
     var BUILTIN_CACHE_KEY = 'br_builtin_stations';
     var BUILTIN_CACHE_TIME_KEY = 'br_builtin_stations_updated';
 
-    function _loadCachedBuiltinStations() {
-        try {
-            var raw = localStorage.getItem(BUILTIN_CACHE_KEY);
-            if (!raw) return null;
-            var data = JSON.parse(raw);
-            if (!Array.isArray(data) || data.length === 0) return null;
-            console.log('[BuiltinCache] 从 localStorage 加载 ' + data.length + ' 个备用电台');
-            return data;
-        } catch (e) {
-            console.warn('[BuiltinCache] 读取缓存失败:', e);
-            return null;
-        }
-    }
 
     function _saveBuiltinStationsCache(stations) {
         try {
@@ -761,11 +748,6 @@
         return _origLoadStationsFromAPI(isLoadMore);
     };
 
-    // ============ 信息栏空函数（保留兼容） ============
-    window.updateStationInfoBar = function() {};
-    window.hideStationInfoBar = function() {};
-    window.openStationHomepage = function() {};
-    window.closeHomepageViewer = function() {};
 
     // ============ 无限滚动：滑到底部自动加载更多 ============
     let _isLoadingMore = false;

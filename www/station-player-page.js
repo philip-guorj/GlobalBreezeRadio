@@ -450,13 +450,6 @@
             .catch(function(){});
     }
 
-    // 播放条收藏按钮（在 HTML 中通过 onclick 调用）
-window.sppMiniToggleFav = function() {
-    if (_sppState.station && typeof window._toggleStationFavorite === 'function') {
-        window._toggleStationFavorite(_sppState.station, null);
-        _syncAllFavButtons();
-    }
-};
 
 // 浮动页电台信息表已移除（用户需求），保留签名以免改动调用点
     function _fillMeta(station) {
@@ -852,30 +845,6 @@ window.sppMiniToggleFav = function() {
         _syncMiniSubState();
     };
 
-    function _hideSppMini() {
-        const mini = document.getElementById('sppMini');
-        if (!mini) return;
-        mini.classList.remove('playing');
-        // 恢复品牌文案
-        const txt = document.getElementById('sppMiniText');
-        if (txt) {
-            var lang = typeof window.getLanguage === 'function' ? window.getLanguage() : 'zh';
-            txt.textContent = lang === 'en' ? 'GlobalBreezeRadio Hear the World' : '寰宇听风，畅听世界';
-        }
-        // 绝不能写 textContent：那会把按钮内的 <svg> 整个替换成文字，
-        // 之后 _showSppMini / MutationObserver 里的 btn.querySelector('svg') 恒为 null，图标再也无法更新。
-        const btn = document.getElementById('sppMiniPlayBtn');
-        if (btn) {
-            const svg = btn.querySelector('svg');
-            if (svg) svg.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
-        }
-        const logo = document.getElementById('sppMiniLogo');
-        if (logo) logo.src = 'app-icon.png';
-        // 固定头部高度还原后更新占位
-        setTimeout(function() {
-            if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
-        }, 50);
-    }
 
     // 供 i18n 模块在语言切换时刷新浮动页动态按钮（播放/录音/收藏）文案
     window._refreshSppLabels = function() {

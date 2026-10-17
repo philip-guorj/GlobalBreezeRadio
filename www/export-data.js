@@ -195,12 +195,6 @@
         }
     };
 
-    /**
-     * 仅导出元数据（不含 blob，用于预览）
-     */
-    window.exportAudioMeta = async function() {
-        return window.exportAllAudio({ includeBlob: false });
-    };
 
     // 自动触发：URL 参数 ?export=1
     if (window.location.search.includes('export=1')) {

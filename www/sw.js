@@ -38,7 +38,6 @@ const PRECACHE_URLS = [
     '/station-hls.js',
     '/modules/player-core.js',
     '/peek-carousel.js',
-    '/station-manager.js',
     '/station-renderer.js',
     '/station-search.js',
     '/station-favorites.js',

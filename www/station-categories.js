@@ -244,10 +244,6 @@ function _renderRecommendPage(container) {
             });
     }
 
-    /** 「更多」按钮统一由 _setPeekMore 接管，此处保留兼容入口 */
-    window.showMoreNewStations = function() {
-        _loadNewStations();
-    };
 
     /** 重新加载"猜你喜欢"（登录后调用） */
     window._refreshRecommendations = function() {
@@ -813,28 +809,6 @@ function _renderRecommendPage(container) {
         return html;
     }
 
-    /**
-     * 构建收藏页卡片（带 data-fav-index 和 data-url）
-     */
-    function _buildFavCard(station, favIdx) {
-        var name = _escapeHtml(station.name || '电台');
-        var flag = countryToFlag(station.countrycode || '');
-        var delayMs = station.delay_ms || 0;
-        var delayCls = delayClass(delayMs);
-        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
-        var url = resolveStreamUrl(station) || '';
-        var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
-        var cardCls = 'station-card favorited' + (isPlaying ? ' playing' : '');
-
-        return '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-fav-index="' + favIdx + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '">'
-            + window._faviconImgTag(station.favicon, 'station-card-icon', '')
-            + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
-            + '<div class="station-card-meta">'
-            + (flag ? '<span>' + flag + '</span>' : '')
-            + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
-                        + '</div>'
-                        + '</button>';
-    }
 
     /**
      * 收藏页点击电台 → 决定耳机/通知栏的换台范围（「播放列表」）。
@@ -1138,12 +1112,4 @@ function _renderRecommendPage(container) {
         _renderPagedChunk(grid, secKey);
     };
 
-    // 计算延迟分位阈值（33%/66%）
-    function _getDelayThresholds() {
-        var delays = (window.stations || []).map(function(s) { return s.delay_ms || 0; }).filter(function(d) { return d > 0; }).sort(function(a, b) { return a - b; });
-        if (delays.length === 0) return { p33: 300, p66: 1000 };
-        var p33 = delays[Math.floor(delays.length * 0.33)] || 300;
-        var p66 = delays[Math.floor(delays.length * 0.66)] || 1000;
-        return { p33: p33, p66: p66 };
-    }
 

@@ -128,13 +128,6 @@ function setIsStabilized(value) {
     window.isStabilized = value;
 }
 
-/**
- * 获取音量稳定开关状态
- * @returns {boolean} 是否启用音量稳定
- */
-function getIsStabilized() {
-    return window.isStabilized;
-}
 
 /**
  * VIP 权益门控：普通用户不能使用音量稳定（fail-closed）

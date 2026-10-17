@@ -202,11 +202,6 @@
         });
 
         var html = '<div class="category-content">';
-        function _sortState(a, b) {
-            if (a === 'National') return -1;
-            if (b === 'National') return 1;
-            return (a || 'zzz').localeCompare(b || 'zzz');
-        }
         // 统计各国电台总数
         var countryTotals = {};
         Object.values(grouped).forEach(function(g) {
@@ -410,60 +405,6 @@
         document.body.appendChild(overlay);
     };
 
-    /** 场景歌单"显示更多" — 追加12个电台，直至全部显示 */
-    window.showMorePlaylistStations = function(btn) {
-        if (!btn) return;
-        var section = btn.closest('.playlist-hero-section');
-        if (!section) return;
-        var grid = section.querySelector('.playlist-hero-grid');
-        if (!grid) return;
-        var slotKey = section.getAttribute('data-slot');
-        var playlistsData = window.PLAYLISTS_DATA;
-        if (!playlistsData || !playlistsData.playlists) return;
-        var pl = null;
-        for (var i = 0; i < playlistsData.playlists.length; i++) {
-            if (playlistsData.playlists[i].key === slotKey) { pl = playlistsData.playlists[i]; break; }
-        }
-        if (!pl) return;
-        var total = pl.stations.length;
-        var currentCount = grid.querySelectorAll('.playlist-card').length;
-        var newCount = Math.min(currentCount + 12, total);
-        for (var j = currentCount; j < newCount; j++) {
-            grid.insertAdjacentHTML('beforeend', _buildPlaylistCard(pl.stations[j]));
-        }
-        // 事件委托：grid 上统一监听点击，新追加的卡片也能响应
-        if (!grid._delegated) {
-            grid._delegated = true;
-            grid.addEventListener('click', function(e) {
-                var card = e.target.closest('.recommend-card');
-                if (!card) return;
-                var url = card.getAttribute('data-url');
-                var idx = -1;
-                for (var si = 0; si < (window.stations || []).length; si++) {
-                    var s = window.stations[si];
-                    if (s && (s.url_resolved === url || s.url === url)) { idx = si; break; }
-                }
-                if (idx >= 0 && typeof window.playStation === 'function') {
-                    window.playStation(idx);
-                } else if (typeof window.playStationByUrl === 'function') {
-                    var nameEl = card.querySelector('.recommend-card-name');
-                    var name = nameEl ? nameEl.textContent : '';
-                    var favicon = card.getAttribute('data-favicon') || '';
-                    var stationId = card.getAttribute('data-station-id') || '';
-                    var _dms = parseInt(card.getAttribute('data-delay-ms')) || 0;
-                    var _cc = card.getAttribute('data-countrycode') || '';
-                    window.playStationByUrl(url, name, favicon, stationId,
-                        (_dms > 0 || _cc) ? { delay_ms: _dms, countrycode: _cc } : null);
-                }
-            });
-        }
-        if (newCount >= total) {
-            btn.remove();
-        } else {
-            var _t = window.t || function(k) { return k; };
-            btn.textContent = (_t('showMore') || '显示更多') + ' (' + (total - newCount) + ')';
-        }
-    };
 
 
     window.toggleDiscoveryGroup = function(gid, header) {

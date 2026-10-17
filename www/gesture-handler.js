@@ -144,72 +144,6 @@ function closeTopmostOverlay() {
     return false;
 }
 
-/**
- * 显示退出确认框（纯内联样式，不依赖 CSS class 动画，确保 WebView 可见）
- */
-function showExitConfirmDialog() {
-    if (showExitConfirm) return;
-    showExitConfirm = true;
-    
-    // 创建确认框
-    let confirmBox = document.getElementById('brExitConfirm');
-    if (!confirmBox) {
-        confirmBox = document.createElement('div');
-        confirmBox.id = 'brExitConfirm';
-        confirmBox.className = 'br-confirm-overlay';
-        // 覆盖 CSS 类中的 animation/display，使用纯内联控制
-        confirmBox.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 999999; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.3s ease;';
-        confirmBox.innerHTML = [
-            '<div class="auth-particles" id="exitParticles"></div>',
-            '<div id="exitCard" style="position:relative;z-index:1;width:100%;max-width:340px;margin:0 16px;background:linear-gradient(145deg,#0f1e37,#08142d);border-radius:20px;padding:24px 20px 20px;box-shadow:0 12px 60px rgba(0,0,0,0.5);border:1px solid rgba(213,67,47,0.2);text-align:center;opacity:1;">',
-                '<div style="font-size:28px;margin-bottom:16px;">📻</div>',
-                '<h2 style="font-size:22px;font-weight:600;color:#f1f5f9;margin-bottom:10px;">' + (window.t ? window.t('exitConfirmTitle') : '不听了？') + '</h2>',
-                '<p style="font-size:14px;color:#94a3b8;margin-bottom:20px;">' + (window.t ? window.t('exitConfirmDesc') : '再次滑动退出寰宇听风') + '</p>',
-                '<div style="font-size:12px;color:#64748b;">' + (window.t ? window.t('exitConfirmHint') : '滑动确认退出') + '</div>',
-                '<button id="exitContinueBtn" style="margin-top:20px;padding:12px 40px;background:linear-gradient(135deg,#d5432f,#f0764f);color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(213,67,47,0.3);">继续听</button>',
-            '</div>'
-        ].join('');
-        document.body.appendChild(confirmBox);
-        
-        // "继续听"按钮点击事件
-        var continueBtn = document.getElementById('exitContinueBtn');
-        if (continueBtn) {
-            continueBtn.addEventListener('click', function(e) {
-                e.stopPropagation();
-                dismissExitConfirm();
-            });
-        }
-        
-        // 双 RAF 确保下一帧才触发渐变，WebView 可靠显示
-        requestAnimationFrame(function() {
-            requestAnimationFrame(function() {
-                confirmBox.style.opacity = '1';
-            });
-        });
-        
-        // 点击 overlay 背景自身取消退出
-        confirmBox.addEventListener('click', function(e) {
-            if (e.target === confirmBox) {
-                dismissExitConfirm();
-            }
-        });
-        
-        // 粒子效果（从简）
-        const container = document.getElementById('exitParticles');
-        if (container && container.children.length === 0) {
-            const count = Math.min(24, Math.floor(window.innerWidth / 30));
-            for (let i = 0; i < count; i++) {
-                const dot = document.createElement('div');
-                dot.className = 'auth-particle';
-                var s = (Math.random() * 3 + 1).toFixed(1);
-                dot.style.cssText = 'left:' + (Math.random() * 100).toFixed(0) + '%;top:' + (Math.random() * 100).toFixed(0) + '%;width:' + s + 'px;height:' + s + 'px;animation-delay:' + (Math.random() * 8).toFixed(1) + 's;animation-duration:' + (4 + Math.random() * 6).toFixed(1) + 's;opacity:' + (0.2 + Math.random() * 0.5).toFixed(2);
-                container.appendChild(dot);
-            }
-        }
-    }
-    
-    // 不覆盖 touchStartX/touchStartY —— 让 handleTouchStart 正确记录实际触摸位置
-}
 
 /**
  * 取消退出确认
@@ -225,29 +159,6 @@ function dismissExitConfirm() {
     }
 }
 
-/**
- * 确认退出 APP
- */
-function confirmExitApp() {
-    showExitConfirm = false;
-    
-    // 移除确认框
-    const confirmBox = document.getElementById('brExitConfirm');
-    if (confirmBox) {
-        confirmBox.style.opacity = '0';
-        setTimeout(function() {
-            if (confirmBox.parentNode) confirmBox.remove();
-        }, 300);
-    }
-    
-    // 调用退出 API
-    if (typeof window.exitApp === 'function') {
-        window.exitApp();
-    } else {
-        // 兜底：尝试关闭窗口（对 Web 有效）
-        window.close();
-    }
-}
 
 /**
  * 触摸开始事件

@@ -342,35 +342,6 @@
             + '</div>';
     }
 
-    // ============ 磁贴卡片点击播放（携带完整电台数据） ============
-    // 卡片渲染时数据来自接口，主列表 stations 中可能没有该站；
-    // 从挂载在面板容器上的完整数据里取对象播放，保证后续收藏/历史不缺图标、延迟等字段
-    window.playTileStation = function(el) {
-        if (!el || !el.getAttribute) return;
-        var url = el.getAttribute('data-url');
-        if (!url) return;
-        var st = null;
-        var grid = el.closest('.cat-tile-panel-content, .category-grid');
-        if (grid && grid._tileStations) {
-            for (var i = 0; i < grid._tileStations.length; i++) {
-                var s = grid._tileStations[i];
-                if (s && ((resolveStreamUrl(s) || '') === url)) { st = s; break; }
-            }
-        }
-        if (!st && window._activeTileStations) {
-            for (var j = 0; j < window._activeTileStations.length; j++) {
-                var t2 = window._activeTileStations[j];
-                if (t2 && ((resolveStreamUrl(t2) || '') === url)) { st = t2; break; }
-            }
-        }
-        if (!st) return;
-        var name = st.name || '电台';
-        var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
-        var sid = st.id || st.station_uuid || '';
-        if (typeof window.playStationByUrl === 'function') {
-            window.playStationByUrl(url, name, fav, sid, st);
-        }
-    };
 
     // ============ 查看更多 → 跳转搜索页 ============
     function catGoExplore(tileType, tileValue) {

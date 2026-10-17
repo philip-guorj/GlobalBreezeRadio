@@ -56,11 +56,6 @@
         if (s.station_id != null) k.push(String(s.station_id));
         return k;
     }
-    function _isMember(g, s) {
-        var ks = _stationKeys(s);
-        for (var i = 0; i < ks.length; i++) if (g.members.indexOf(ks[i]) !== -1) return true;
-        return false;
-    }
     function _addMember(g, s) {
         var ks = _stationKeys(s), added = false;
         ks.forEach(function (key) { if (g.members.indexOf(key) === -1) { g.members.push(key); added = true; } });

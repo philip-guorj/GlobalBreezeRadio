@@ -523,13 +523,6 @@ async function _exportDownload(cacheId, stationId) {
 
 // ============ IndexedDB 读取 ============
 
-function _idbGet(store, key) {
-    return new Promise((resolve, reject) => {
-        const req = store.get(key);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
 
 async function _readCacheEntries() {
     const db = await new Promise((resolve, reject) => {
@@ -998,11 +991,6 @@ function _applyCacheGain(entry) {
     }
 }
 
-function _muteCacheGain() {
-    if (_cacheGainReady && _cacheGainNode && window.audioContext) {
-        _cacheGainNode.gain.setValueAtTime(0, window.audioContext.currentTime);
-    }
-}
 
 // 恢复播放速度
 function _loadPlayerSpeed() {

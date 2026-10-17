@@ -486,14 +486,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             _recommendCheckInterval = null;
         }
     }
-    function _resetRecommendTimer() {
-    window._startRecommendTimer = _startRecommendTimer;
-    window._stopRecommendTimer = _stopRecommendTimer;
-    window._tryLocalRecommend = _tryLocalRecommend;
-        _listenAccumulatedMs = 0;
-        _hasLocalRecommend = false;
-        _lastRecommendTime = 0;
-    }
 
     /** 尝试刷新推荐（定时器调用） */
     function _tryLocalRecommend() {

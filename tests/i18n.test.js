@@ -65,7 +65,7 @@ describe('i18n 基础功能', () => {
   it('setLanguage 切换英文后 t() 返回英文', () => {
     loadI18n();
     window.setLanguage('en');
-    expect(window.t('appTitle')).toBe('BreezeRadio');
+    expect(window.t('appTitle')).toBe('GlobalBreezeRadio');
     expect(window.t('appDesc')).toBe('Hear the World');
   });
 
@@ -163,8 +163,8 @@ describe('applyTranslations DOM 更新', () => {
     window.setLanguage('en');
     window.applyTranslations('en');
 
-    expect(document.querySelector('.header-title')?.textContent).toBe('BreezeRadio');
-    expect(document.title).toBe('BreezeRadio');
+    expect(document.querySelector('.header-title')?.textContent).toBe('GlobalBreezeRadio');
+    expect(document.title).toBe('GlobalBreezeRadio');
     expect(document.documentElement.lang).toBe('en');
   });
 

@@ -251,89 +251,7 @@
         }, 60);
     };
 
-    /**
-     * 附近电台「查看全部」→ 打开搜索页（地区已按当前定位预填并直接检索）
-     * 定位尚未就绪时退回原浮层，至少能看到已缓存的附近电台
-     */
-    window.goNearbyToSearch = function() {
-        var loc = window.USER_LOCATION || {};
-        var cc = String(loc.country || '').toUpperCase();
-        if (!cc) {
-            if (typeof window.showCategoryAll === 'function') window.showCategoryAll('nearby');
-            return;
-        }
-        // 翻译省份名（英文 → 中文）
-        var _t = window.t || function(k) { return k; };
-        var _sNames = (_t('stateNames') || {});
-        var _rawState = loc.state_name || loc.state || '';
-        var _translatedState = _sNames[_rawState] || _sNames[_rawState.toLowerCase()] || _rawState;
-        window.goExploreWithFilter('region', {
-            country: cc,
-            countryName: loc.country_name || cc,
-            state: _translatedState
-        });
-    };
 
-    /**
-     * 构建分类行（横向滚动）
-     * @param {string} icon - 图标
-     * @param {Array} stationsList - 电台列表
-     * @param {string} categoryKey - 分类键（也用于查找翻译标题+查看全部）
-     */
-    function _buildCategoryRow(icon, stationsList, categoryKey) {
-        if (!stationsList || stationsList.length === 0) return '';
-        var _t = window.t || function(k) { return k; };
-        var titleMap = {
-            hot: 'catHot', localHot: 'catLocalHot', news: 'catNews',
-            pop: 'catPop', classical: 'catClassical', jazz: 'catJazz',
-            rock: 'catRock', electronic: 'catElectronic', ambient: 'catAmbient',
-            oldies: 'catOldies', country: 'genreCountry', latin: 'genreLatin',
-            hiphop: 'genreHiphop'
-        };
-        var title = _t(titleMap[categoryKey] || categoryKey) || title;
-
-        var html = '<div class="category-row" data-cat="' + categoryKey + '">'
-            + '<div class="category-row-header">'
-            + '<span class="category-row-icon">' + icon + '</span>'
-            + '<span class="category-row-title">' + title + '</span>'
-            + '<span class="category-row-count">' + stationsList.length + '个</span>';
-
-        // "查看全部" 按钮
-        if (categoryKey && stationsList.length >= 10) {
-            html += '<button class="category-row-more" onclick="showCategoryAll(\'' + categoryKey + '\')">' + _t('viewAll') + '</button>';
-        }
-
-        html += '</div>'
-            + '<div class="category-row-scroll">';
-
-        stationsList.forEach(function(station, idx) {
-            var name = _escapeHtml(station.name || '电台');
-            var flag = countryToFlag(station.countrycode || '');
-            var delayMs = station.delay_ms || 0;
-            var delayCls = delayClass(delayMs);
-            var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(station.favicon) : (station.favicon || 'app-icon.png');
-            var url = resolveStreamUrl(station) || '';
-            var isFav = isFavorite({url: station.url, url_resolved: station.url_resolved});
-            var isPlaying = window.currentStationIndex >= 0 && window.stations && window.stations[window.currentStationIndex] && (window.stations[window.currentStationIndex].url_resolved === url || window.stations[window.currentStationIndex].url === url);
-            var cardCls = 'category-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
-            var sid = station.id || station.station_uuid || station.station_id || '';
-
-            html += '<button type="button" class="' + cardCls + '" data-url="' + url + '" data-station-id="' + sid
-                + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-                + window._faviconImgTag(station.favicon, 'category-card-icon', '')
-                + _buildTimeSegmentBar(station)
-                + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
-                + '<div class="category-card-meta">'
-                + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
-                + _speechRateBadge(station)
-                + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
-                + '</div>'
-                + '</button>';
-        });
-
-        html += '</div></div>';
-        return html;
-    }
 
     /**
      * 构建电台卡片（网格布局）
@@ -470,21 +388,6 @@
         }, 200);
     };
 
-    /**
-     * 清除搜索页输入
-     */
-    window.clearSearchPage = function() {
-        var input = document.getElementById('searchPageInput');
-        var clearBtn = document.getElementById('searchPageClearBtn');
-        var results = document.getElementById('searchPageResults');
-        if (input) input.value = '';
-        if (clearBtn) clearBtn.style.display = 'none';
-        if (results) results.innerHTML = '';
-        _searchPageQuery = '';
-        _searchPageResults = [];
-        _searchPageOffset = 0;
-        _showSearchSuggestions();
-    };
 
     /**
      * 搜索页搜索（支持本地 + AI）
