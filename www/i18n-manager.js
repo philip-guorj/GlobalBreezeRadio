@@ -219,7 +219,7 @@ const translations = {
         settingsHotAutoRestart: '🔥 热更下载中，完成后弹窗提示重启',
         settingsCheckUpdateError: '检查失败',
         aboutTitle: '关于',
-        aboutDesc: '寰宇听风 (GlobalBreezeRadio) 是一款全球网络电台收听工具，让你随时随地聆听世界的声音。',
+        aboutDesc: '寰宇听风 (GlobalBreezeRadio) 是每天对电台体检的全球网络收音机。',
         aboutVersion: '版本 {0}',
         aboutDownloadApk: '📲 下载安卓 App',
         aboutFeedback: '意见反馈',
@@ -1096,7 +1096,7 @@ const translations = {
         settingsCheckUpdateError: 'Check failed',
 
         aboutTitle: 'About',
-        aboutDesc: 'GlobalBreezeRadio is a global internet radio app that lets you hear the world anytime, anywhere.',
+        aboutDesc: 'GlobalBreezeRadio is a global internet radio that health-checks every station daily.',
         aboutVersion: 'Version {0}',
         aboutDownloadApk: '📲 Download Android App',
         aboutFeedback: 'Feedback',
