@@ -155,8 +155,12 @@ def _inject_bridge(tmp_www, vn):
     fp = os.path.join(tmp_www, "index.html")
     txt = open(fp, "rb").read().decode("utf-8")
     tag = f'<script src="{BRIDGE_NAME}?v={vn}"></script>'
-    if BRIDGE_NAME in txt:
-        new = re.sub(rf'{BRIDGE_NAME}\?v=[^"]+', f'{BRIDGE_NAME}?v={vn}', txt)
+    # 只认真正的 <script src="sandbox-bridge.js?v=..."> 标签：
+    # 不能用文件名字符串判断，否则注释里提到文件名会被误判为“已引用”，
+    # 结果是桥根本没注入（页面静默失去 ?sb= 补全能力）。
+    pat = re.compile(rf'(<script\b[^>]*\bsrc="{re.escape(BRIDGE_NAME)}\?v=)[^"]*(")')
+    if pat.search(txt):
+        new = pat.sub(lambda m: m.group(1) + vn + m.group(2), txt)
         action = "更新 ?v="
     else:
         m = re.search(r"<head[^>]*>\s*\n", txt)
@@ -403,7 +407,7 @@ def main(dry_run=False, skip_health=False):
             mv2 = re.search(r'<meta name="version" content="([^"]+)"', h)
             mc2 = re.search(r'<meta name="app-version-code" content="(\d+)"', h)
             meta_ok = bool(mv2 and mv2.group(1) == vn and mc2 and int(mc2.group(1)) == vc)
-            bridge_ok = BRIDGE_NAME in h
+            bridge_ok = bool(re.search(rf'<script\b[^>]*\bsrc="{re.escape(BRIDGE_NAME)}\?v=', h))
             print(f"  index.html: meta={mv2.group(1) if mv2 else '?'}/{mc2.group(1) if mc2 else '?'}"
                   f"  {'一致 ✅' if meta_ok else '❌ 不一致'}；沙箱桥引用 {'在 ✅' if bridge_ok else '缺失 ❌'}")
             ok &= meta_ok and bridge_ok
