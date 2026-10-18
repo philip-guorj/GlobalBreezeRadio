@@ -95,12 +95,17 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         (function(){
           try {
             var idx = window.currentStationIndex;
-            var st = (typeof idx === 'number' && idx >= 0 && window.stations && window.stations[idx]) ? window.stations[idx] : null;
+            var byIdx = !!(typeof idx === 'number' && idx >= 0 && window.stations && window.stations[idx]);
+            var st = byIdx ? window.stations[idx] : null;
             if (!st && window.BR && window.BR._currentPlayingStation) st = window.BR._currentPlayingStation;
-            if (!st) return JSON.stringify({playing:false});
+            if (!st) { try { localStorage.setItem('br_diag_np', JSON.stringify({playing:false, reason:'no-st'})); } catch(e2){} return JSON.stringify({playing:false}); }
             var a = document.querySelector('audio');
             var playing = a ? !a.paused : false;
-            return JSON.stringify({ playing: playing, name: st.name || st.station_name || '', favicon: st.favicon || st.f || '' });
+            var name = st.name || st.station_name || '';
+            var fav = st.favicon || st.f || '';
+            // 【临时诊断】记录原生这次取到的字段与来源（供从设备侧捞 localStorage 排查，定位后删除）
+            try { localStorage.setItem('br_diag_np', JSON.stringify({ playing: playing, name: name, favicon: fav, idx: idx, byIdx: byIdx, hasAudio: !!a, audioPaused: a ? a.paused : null, stId: String(st.id || '') })); } catch(e2){}
+            return JSON.stringify({ playing: playing, name: name, favicon: fav });
           } catch(e){ return JSON.stringify({playing:false}); }
         })();
         """
@@ -156,6 +161,7 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
     /// PNG/JPG 直接解码，SVG 走 WKWebView 渲染
     @MainActor
     private func fetchAndApplyArtwork(url: URL) async {
+        diagJS("fallback-fetch len=\(url.absoluteString.count)")
         do {
             let (data, response) = try await URLSession.shared.data(from: url)
             let mime = (response as? HTTPURLResponse)?.mimeType
@@ -167,10 +173,14 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
             } else {
                 img = nil
             }
-            guard let img = img, let artwork = makeArtwork(img) else { return }
+            guard let img = img, let artwork = makeArtwork(img) else {
+                diagJS("fallback-FAIL http=\((response as? HTTPURLResponse)?.statusCode ?? -1) mime=\(mime ?? "-") bytes=\(data.count)")
+                return
+            }
             applyArtwork(artwork)
+            diagJS("fallback-ok http=\((response as? HTTPURLResponse)?.statusCode ?? -1) bytes=\(data.count)")
         } catch {
-            // 图标加载失败不影响文字播放信息（仅缺图标）
+            diagJS("fallback-err \(error.localizedDescription)")
         }
     }
 
@@ -315,21 +325,40 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
     // MARK: - WKScriptMessageHandler
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "nowPlayingBridge" else { return }
-        // 网页侧下发的封面：{type:'icon', url, data:'data:image/png;base64,...'}
+        // 网页侧下发的封面：{type:'icon', url, name, data:'data:image/png;base64,...'}
         // 与安卓 setStationIconBitmapFor 吃的是同一份 canvas 产物（见 player-core.js _pushStationIcon）
         if let body = message.body as? [String: Any], (body["type"] as? String) == "icon" {
             let dataURL = (body["data"] as? String) ?? ""
+            let nm = (body["name"] as? String) ?? ""
+            diagJS("recv-icon name=\(nm) len=\(dataURL.count)")
             Task { @MainActor in self.applyPushedIcon(dataURL) }
             return
         }
+        diagJS("recv-changed")
         refreshNowPlaying()
+    }
+
+    /// 【临时诊断】把原生侧的关键节点写进网页 localStorage，供从设备侧捞取（定位后删除）
+    private func diagJS(_ s: String) {
+        let esc = s.replacingOccurrences(of: "\\", with: "\\\\")
+                   .replacingOccurrences(of: "'", with: "\\'")
+                   .replacingOccurrences(of: "\n", with: " ")
+        Task { [weak self] in
+            _ = await self?.evaluateJS("try{localStorage.setItem('br_diag_msg','\(esc)')}catch(e){}")
+        }
     }
 
     /// 解码网页 canvas 产出的 PNG dataURL 并写入系统封面
     @MainActor
     private func applyPushedIcon(_ dataURL: String) {
-        guard let img = decodeDataURL(dataURL), let artwork = makeArtwork(img) else { return }
+        let img = decodeDataURL(dataURL)
+        let hasInfo = MPNowPlayingInfoCenter.default().nowPlayingInfo != nil
+        guard let img = img, let artwork = makeArtwork(img) else {
+            diagJS("decode-FAIL len=\(dataURL.count) info=\(hasInfo)")
+            return
+        }
         applyArtwork(artwork)
+        diagJS("decode-ok size=\(Int(img.size.width))x\(Int(img.size.height)) infoBefore=\(hasInfo) infoAfter=\(MPNowPlayingInfoCenter.default().nowPlayingInfo != nil)")
     }
 
     /// 解析 data:image/xxx;base64,<data> 形式的图片
