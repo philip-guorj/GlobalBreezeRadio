@@ -141,6 +141,13 @@
         window.openPrivacyPolicy(window.BR_EULA_URL);
     };
 
+    // 法律条款页（用户协议 + 隐私政策合并入口）
+    window.openLegalPages = function() {
+        // 先打开用户协议，用户可以手动返回再打开隐私政策
+        // 或者可以用 tab 页展示两者
+        if (window.openUserAgreement) window.openUserAgreement();
+    };
+
     /**
      * 打开隐私政策页面。
      *
