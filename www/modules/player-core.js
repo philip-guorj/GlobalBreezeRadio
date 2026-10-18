@@ -1083,6 +1083,12 @@
                         || /\.m3u8(\?|$)/i.test(String(resolveStreamUrl(station) || ''));
                     window.RadioPlayer.setCodec(_isHlsStation ? 'HLS' : (station.codec || station.stream_type || ''));
                 }
+                // 启动播放（先播再异步传图标，确保播放成功后才更新通知栏图标）
+                // 【回归修复】6.6.15/1019 的图标通道重构误删了下面这行 play() 调用，
+                // 导致点台后只有 UI 更新、原生 ExoPlayer 从未收到播放指令 → 声音停留在旧台。
+                window.RadioPlayer.play(BR.currentExoPlayerUrl);
+                // 推送播放列表给原生（是否真正下发由 pushPlaylistToNative 内部开关决定）
+                if (typeof pushPlaylistToNative === 'function') pushPlaylistToNative();
                 // 传递电台图标（安卓 base64 通道 / iOS nowPlayingBridge 同源，见 window._pushStationIcon）
                 window._pushStationIcon(station);
                 startListenSession(station);  // 新收听会话
