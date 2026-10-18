@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1026 | 6.6.22 | 2026-10-18 | patch | 修复通知栏图标全部退回兜底APP图标：媒体封面上限512→256（512×512 ARGB恰好1MB撞Binder事务上限导致parcel失败），fitSquareCenter画布=内容方边并统一90%留边 |
 | 1025 | 6.6.21 | 2026-10-18 | patch | 通知栏大窗图标内容缩至90%留边（SystemUI整张渲染贴边太满），JS canvas与原生fitSquareCenter同步 |
 | 1024 | 6.6.20 | 2026-10-18 | patch | iOS 原生接管锁屏/耳机远程命令：AppDelegate 启动时调用 NowPlayingManager.activate()（此前从未被调用=死代码）——原生命令转发 JS + 系统「正在播放」信息；并把 nowPlayingInfo 改为合并写入、取不到电台信息时不再清零，避免与 WebKit mediaSession 双写互相抹掉卡片 |
 | 1023 | 6.6.19 | 2026-10-18 | patch | 通知栏图标：favicon 为空的台按 homepage/流域名猜测 /favicon.ico 兜底（全库 38% 台无 favicon，此前通知栏永远只剩默认图） |

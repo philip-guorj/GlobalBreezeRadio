@@ -1817,11 +1817,12 @@ public class RadioService extends Service {
      * 让三个渲染面（通知小窗 / 通知大窗 / 锁屏封面）拿到同一张不变形的正方形位图。
      * 已是正方形则原样返回，避免无谓拷贝。
      */
-    // 媒体封面（通知大窗/锁屏媒体卡）的目标画布尺寸。
-    // Android 12+/13+ SystemUI 直接把 metadata 封面放大渲染到媒体卡；此前只给 128px
-    // 小图，系统整张放大到大窗就糊变形（表现为"大窗图标拉伸失控、尺寸超过窗口"）。
-    // 512px 高清下 SystemUI 是缩小渲染，实际显示尺寸恒 ≤ 卡片窗口。
-    public static final int MEDIA_ARTWORK_MAX = 512;
+    // 媒体封面（通知大窗/锁屏媒体卡）的目标画布上限。
+    // 【必须 ≤256】通知 largeIcon / MediaMetadata 的 ALBUM_ART 都要跨进程 parcel 给
+    // SystemUI，Binder 单次事务上限 1MB：512×512 ARGB 恰好 1MB，加 Bundle 开销必然
+    // TransactionTooLargeException（表现为图标到不了通知栏、全部退回 APP 兜底图标）。
+    // 256×256 = 256KB，安全且足够：SystemUI 媒体卡实际渲染约 96~128dp（2x≈256px）。
+    public static final int MEDIA_ARTWORK_MAX = 256;
 
     public static Bitmap fitSquareCenter(Bitmap src, int maxSide) {
         if (src == null) return null;
@@ -1830,17 +1831,17 @@ public class RadioService extends Service {
         if (w <= 0 || h <= 0) return src;
         Bitmap scaled = src;
         int longSide = Math.max(w, h);
-        if (longSide > maxSide) {
-            float ratio = (float) maxSide / longSide;
-            // 图标内容整体缩小 10%（留边）：SystemUI 大窗把位图整张渲染，
-            // 贴满画布时视觉上「太满」，缩到 90% 后四周透气（与 JS canvas 512 口径一致）
-            ratio *= 0.9f;
-            w = Math.max(1, Math.round(w * ratio));
-            h = Math.max(1, Math.round(h * ratio));
+        // 缩放系数：超上限则先降到上限，再统一乘 0.9 留边（SystemUI 大窗整张渲染，
+        // 贴满画布视觉上「太满」）；未超上限的小图也按 90% 绘制，保证两条通道观感一致。
+        float ratio = (longSide > maxSide ? (float) maxSide / longSide : 1f) * 0.9f;
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+        if (ratio != 1f) {
             scaled = Bitmap.createScaledBitmap(src, w, h, true);
         }
-        // 内容不足画布 90% 的原样居中（不放大，避免小源图二次插值糊）
-        int side = maxSide;
+        // 画布边长 = 内容长边（不强制撑满 maxSide）：小图输出小方图，
+        // 避免无谓放大和在 Binder 事务里白白传输百万字节。
+        int side = Math.max(w, h);
         if (w == side && h == side) return scaled;
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
@@ -2060,8 +2061,8 @@ public class RadioService extends Service {
             opts.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             int sample = 1;
-            // 解码上限与最终封面同尺寸（512px）：媒体卡大窗直接放大位图渲染，
-            // 源位图必须 ≥ 输出，否则 fitSquareCenter 会二次放大模糊。
+            // 解码上限与最终封面同尺寸（256px，Binder 事务安全上限）：
+            // 源位图 ≥ 输出，避免 fitSquareCenter 二次放大模糊。
             int maxEdge = Math.max(opts.outWidth, opts.outHeight);
             while (maxEdge / sample > MEDIA_ARTWORK_MAX) sample *= 2;
             opts.inJustDecodeBounds = false;

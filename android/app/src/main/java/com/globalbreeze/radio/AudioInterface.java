@@ -405,14 +405,13 @@ public class AudioInterface {
                 Log.w(TAG, "setStationIconBitmap: decodeByteArray 返回 null");
                 return;
             }
-            // 缩放到媒体卡口径（512px 高清正方形，与 RadioService.MédiaArtworkMax 同源；
-            // 此前固定缩到 128x128，SystemUI 大窗整张放大渲染就「拉伸后不清楚」）。
-            // JS canvas 现固定产出 512x512，createScaledBitmap 尺寸一致会直接返回**同一个
-            // 实例**；若无条件 bmp.recycle()，就会把即将 parcel 的 scaled 一起回收 →
-            // "Can't parcel a recycled bitmap" → 通知栏图标永远落到兜底 APP 图标。
-            // 仅当确实新建了副本时才回收原图。
+            // 缩到媒体卡安全口径（≤256px 正方形）：JS canvas 产出 512，但 Intent 里
+            // parcel Bitmap 受 Binder 1MB 事务上限约束（512×512 ARGB 恰好 1MB，
+            // 必抛 TransactionTooLargeException → 图标静默丢失、通知栏退回 APP 图标）。
+            // 这里统一压到 256，既满足深色大窗渲染清晰度，又把事务控制在 ~256KB。
             final Bitmap scaled;
-            if (bmp.getWidth() == 512 && bmp.getHeight() == 512) {
+            if (bmp.getWidth() == RadioService.MEDIA_ARTWORK_MAX
+                    && bmp.getHeight() == RadioService.MEDIA_ARTWORK_MAX) {
                 scaled = bmp;
             } else {
                 scaled = RadioService.fitSquareCenter(bmp, RadioService.MEDIA_ARTWORK_MAX);
