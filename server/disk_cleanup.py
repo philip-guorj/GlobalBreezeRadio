@@ -185,11 +185,21 @@ def main():
     # 打印到终端
     print("\n".join(report))
 
-    # 发送邮件
-    if email_config.get("MAIL_TO") and email_config.get("SMTP_PASSWORD"):
-        subject = f"寰宇听风 · 服务器磁盘清理 {start_time.strftime('%Y-%m-%d')}"
+    # 发送邮件：仅在「异常」时发送（任一步骤失败 或 清理后磁盘仍 ≥85%）。
+    # 正常完成不发信（2026-10-18 用户要求：正常不打扰，异常才通知）。
+    has_failure = any(status != "✅" for _, status in results)
+    try:
+        after_num = int(str(after_pct).rstrip("%")) if str(after_pct).endswith("%") else -1
+    except Exception:
+        after_num = -1
+    disk_high = after_num >= 85
+    if (has_failure or disk_high) and email_config.get("MAIL_TO") and email_config.get("SMTP_PASSWORD"):
+        flag = "❌" if has_failure else "⚠️"
+        subject = f"{flag} 寰宇听风 · 服务器磁盘清理异常 {start_time.strftime('%Y-%m-%d')}（清理后 {after_pct or 'N/A'}）"
         body = "\n".join(report)
         send_email(subject, body, email_config)
+    else:
+        print("⏭️ 清理全部成功且磁盘占用正常，跳过邮件")
 
 
 if __name__ == "__main__":

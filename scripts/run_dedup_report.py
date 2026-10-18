@@ -159,20 +159,24 @@ def main():
     report_body = "\n".join(report_lines)
     print(report_body)
 
-    # ── 发送邮件 ──
+    # ── 发送邮件：仅在去重执行失败时发送 ──
+    # 正常完成不发信（2026-10-18 用户要求：正常不打扰，异常才通知）
     if not args.no_mail and not args.dry_run:
-        subject = f"寰宇听风 · 电台去重周报 {today}"
-        try:
-            cmd = [sys.executable, SEND_MAIL, subject, "--to", MAIL_TO]
-            result = subprocess.run(
-                cmd, input=report_body, capture_output=True, text=True, timeout=60
-            )
-            if result.returncode == 0:
-                logger.info(f"📧 邮件已发送至 {MAIL_TO}")
-            else:
-                logger.warning(f"⚠️ 邮件发送异常: {result.stderr}")
-        except Exception as e:
-            logger.error(f"❌ 邮件发送失败: {e}")
+        if rc1 != 0 or rc2 != 0:
+            subject = f"❌ 寰宇听风 · 电台去重周报（执行异常）{today}"
+            try:
+                cmd = [sys.executable, SEND_MAIL, subject, "--to", MAIL_TO]
+                result = subprocess.run(
+                    cmd, input=report_body, capture_output=True, text=True, timeout=60
+                )
+                if result.returncode == 0:
+                    logger.info(f"📧 邮件已发送至 {MAIL_TO}")
+                else:
+                    logger.warning(f"⚠️ 邮件发送异常: {result.stderr}")
+            except Exception as e:
+                logger.error(f"❌ 邮件发送失败: {e}")
+        else:
+            logger.info("⏭️ 去重正常完成，跳过邮件（仅异常时发送）")
     elif args.dry_run:
         logger.info("⏭️  [DRY-RUN] 跳过邮件发送")
     else:

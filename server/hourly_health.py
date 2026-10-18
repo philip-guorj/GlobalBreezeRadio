@@ -471,10 +471,17 @@ def check_cf_proxy():
 
     Worker 无 systemd 单元、异常需 wrangler 重新部署，故不做本地自愈。
     """
-    ok, out = run_cmd([
-        "curl", "-s", "--connect-timeout", "10", "--max-time", "15",
-        CF_PROXY_BASE + "/health",
-    ], 20)
+    # 瞬时网络抖动会造成误报（2026-10-18 实测一次假失败，几秒后即恢复）→ 失败重试一次
+    ok, out = False, ""
+    for _attempt in range(2):
+        ok, out = run_cmd([
+            "curl", "-s", "--connect-timeout", "10", "--max-time", "15",
+            CF_PROXY_BASE + "/health",
+        ], 20)
+        if ok and out:
+            break
+        if _attempt == 0:
+            time.sleep(3)
     if not ok or not out:
         return False, "no_response"
     try:
@@ -1172,20 +1179,14 @@ def main():
             state["last_status"] = "warning"
 
     elif warn_items:
-        # AI 冷启动等轻微告警（至少间隔 2 小时）
-        if time_since_last_send > 7200 or last_send == 0:
-            subject = f"🟢 BR系统正常（有提示） - {hour_str}"
-            body = f"ℹ️ {', '.join(warn_items)}\n" + body
-            should_send = True
-            mail_kind = "hint"
-            state["last_status"] = "ok"
+        # AI 冷启动等「轻微提示」不再发信（2026-10-18 用户要求：正常不打扰）
+        # 仍然记录到日志/控制台，便于事后排查
+        print(f"  ℹ️ 轻微提示（不发邮件）: {', '.join(warn_items)}")
+        state["last_status"] = "ok"
 
     else:
-        # 一切正常 → 仅每天 05:00 发汇总邮件
-        if now_bj.hour == 5 and (time_since_last_ok > 72000 or last_ok_send == 0):
-            subject = f"🟢 BR系统每日汇总 - {now_bj.strftime('%Y-%m-%d')}"
-            should_send = True
-            state["last_ok_send_time"] = now
+        # 一切正常 → 不发邮件（只更新状态）
+        # 2026-10-18 起按用户要求：定时检查正常时不打扰，仅在异常/告警/自动修复时发信
         state["last_status"] = "ok"
         state["consecutive_failures"] = 0
 
