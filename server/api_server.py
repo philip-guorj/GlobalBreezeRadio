@@ -5166,9 +5166,16 @@ def report_station(rep: StationReport, request: Request):
         with conn.cursor() as cur:
             station_id = None
             if suuid:
-                cur.execute("SELECT id FROM stations WHERE station_uuid = %s LIMIT 1", (suuid,))
-                r = cur.fetchone()
-                station_id = r[0] if r else None
+                # 只有合法的UUID格式才尝试关联stations表
+                import re
+                uuid_pattern = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
+                if uuid_pattern.match(suuid):
+                    try:
+                        cur.execute("SELECT id FROM stations WHERE station_uuid = %s LIMIT 1", (suuid,))
+                        r = cur.fetchone()
+                        station_id = r[0] if r else None
+                    except Exception:
+                        station_id = None
             duplicate = False
             try:
                 cur.execute(
