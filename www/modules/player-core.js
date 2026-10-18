@@ -20,6 +20,13 @@
     // （station-share.js 注册）」两条通道对同一次物理按键各派发一次 → 一次按键跳两台。
     if (BR._lastSkipCmdAt === undefined) BR._lastSkipCmdAt = 0;
     if (BR._lastSkipCmdDir === undefined) BR._lastSkipCmdDir = '';
+    // 换台遍历位置记忆：换台撞死站失败后 playDirectUrl 回滚会把 currentStationIndex 置 -1，
+    // 下一按若无条件「从头播放」会从列表第 0 条把同一段死台链重新烧一遍 —— 表现为
+    // 「换台只在少数能反复试活的台之间循环，未播放过的台永远轮不到」。这里记住
+    // 上次尝试的显示列表位置与列表引用（引用失配说明列表已被换，记忆作废），
+    // 下一次从该位置继续环绕。
+    if (BR._skipLastRef === undefined) BR._skipLastRef = null;
+    if (BR._skipLastDisplayIdx === undefined) BR._skipLastDisplayIdx = -1;
 
     // ==================== 行为埋点：用户播放电台（P0）====================
     // 每次成功开始播放新台上报一次 'play' 事件；同台 30 秒内去重（防自动恢复/重试重复计数）
@@ -1306,10 +1313,16 @@
         // 自动跳过进行中：忽略锁屏/耳机/迷你条的并发换台，避免叠加多条跳过序列
         if (BR._skipInProgress) return;
         if (_isDuplicateSkipCmd('next')) return;
-        const displayIdx = _findCurrentInDisplayList();
+        const dl = window._currentDisplayList;
+        let displayIdx = _findCurrentInDisplayList();
+        if (displayIdx < 0 && dl && dl.length
+            && BR._skipLastRef === dl && BR._skipLastDisplayIdx >= 0 && BR._skipLastDisplayIdx < dl.length) {
+            // 当前台定位失败（多半已被失败回滚置 -1）→ 从上次尝试的位置继续环绕
+            displayIdx = BR._skipLastDisplayIdx;
+        }
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从头播放
-            if (window._currentDisplayList.length > 0) {
+            if (dl && dl.length > 0) {
                 const si = _findInStationsByDisplayIdx(0);
                 if (si >= 0) playStation(si, false, { skipDir: 'next', skipDepth: 0 });
                 else _playDisplayEntryByUrl(0);
@@ -1318,7 +1331,9 @@
             }
             return;
         }
-        const nextDisplayIdx = (displayIdx + 1) % window._currentDisplayList.length;
+        const nextDisplayIdx = (displayIdx + 1) % dl.length;
+        BR._skipLastRef = dl;
+        BR._skipLastDisplayIdx = nextDisplayIdx;
         const si = _findInStationsByDisplayIdx(nextDisplayIdx);
         if (si >= 0) playStation(si, false, { skipDir: 'next', skipDepth: 0 });
         else _playDisplayEntryByUrl(nextDisplayIdx);
@@ -1327,11 +1342,17 @@
     function playPreviousStation() {
         if (BR._skipInProgress) return;
         if (_isDuplicateSkipCmd('prev')) return;
-        const displayIdx = _findCurrentInDisplayList();
+        const dl = window._currentDisplayList;
+        let displayIdx = _findCurrentInDisplayList();
+        if (displayIdx < 0 && dl && dl.length
+            && BR._skipLastRef === dl && BR._skipLastDisplayIdx >= 0 && BR._skipLastDisplayIdx < dl.length) {
+            // 与 playNextStation 对称：失败回滚后从上次尝试位置继续向回环绕
+            displayIdx = BR._skipLastDisplayIdx;
+        }
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从末尾播放
-            if (window._currentDisplayList.length > 0) {
-                const last = window._currentDisplayList.length - 1;
+            if (dl && dl.length > 0) {
+                const last = dl.length - 1;
                 const si = _findInStationsByDisplayIdx(last);
                 if (si >= 0) playStation(si, false, { skipDir: 'prev', skipDepth: 0 });
                 else _playDisplayEntryByUrl(last);
@@ -1340,7 +1361,9 @@
             }
             return;
         }
-        const prevDisplayIdx = (displayIdx - 1 + window._currentDisplayList.length) % window._currentDisplayList.length;
+        const prevDisplayIdx = (displayIdx - 1 + dl.length) % dl.length;
+        BR._skipLastRef = dl;
+        BR._skipLastDisplayIdx = prevDisplayIdx;
         const si = _findInStationsByDisplayIdx(prevDisplayIdx);
         if (si >= 0) playStation(si, false, { skipDir: 'prev', skipDepth: 0 });
         else _playDisplayEntryByUrl(prevDisplayIdx);

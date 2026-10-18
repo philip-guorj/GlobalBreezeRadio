@@ -18,6 +18,9 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1014 | 6.6.10 | 2026-10-18 | patch | 换台遍历位置记忆：换台失败回滚置-1后从上次尝试位置继续环绕，不再从头重扫；未播放过的台可被轮到 |
+| 1013 | 6.6.9 | 2026-10-18 | patch | fix(安卓): 修复通知栏图标永远兜底——setStationIconBitmap 误回收同实例 Bitmap（Can't parcel a recycled bitmap） |
+| 1012 | 6.6.8 | 2026-10-18 | patch | 沙箱 6.6.8：重建 APK（含通知栏图标 /proxy/icon 原生修复）+ 同步当前前端热更 |
 | 1011 | 6.6.7 | 2026-10-18 | patch | VIP 用户配色方案默认值改为秋香（仅未显式选择过时生效；过期自动回落品牌红，显式选择不被覆盖） |
 | 1010 | 6.6.6 | 2026-10-18 | patch | iOS 原生接管锁屏/耳机上一台/下一台；JS 双通道换台去重兜底 |
 | 1009 | 6.6.5 | 2026-10-18 | patch | 修边缘滑动关帮助层无反应：closeTopmostOverlay 不再盲调 closeAboutPanel（空操作吞掉关闭），改为直接关闭命中的弹窗元素；settings.js about 弹窗加 isConnected 自愈 |
