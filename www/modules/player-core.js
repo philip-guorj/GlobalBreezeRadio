@@ -764,6 +764,26 @@
         var iconCandidates = [];
         if (iconUrl) iconCandidates.push(iconUrl);
         if (originalFavicon && iconCandidates.indexOf(originalFavicon) === -1) iconCandidates.push(originalFavicon);
+        // favicon 为空的台（全库实测 38%，中文热门台如 CCTV-13/CNR-1/AsiaFM/德云社都在内）
+        // 此前 candidates 为空 → 直接 return → 通知栏永远只剩默认 APP 图标。列表 UI 有
+        // app-logo 兜底看不出端倪，通知栏就表现成「图标显示不出来」。服务端补齐工具
+        // （fetch_station_icons.py）只抓含 http(s) favicon 的台，空 favicon 台天然不在
+        // 任务集。这里按 homepage/流地址的域名猜测 <域名>/favicon.ico 兜底，交给
+        // proxyBase 代理抓取（canvas 与原生 URL 快速通与列表同受服务端三出口加持）。
+        if (!originalFavicon) {
+            var _hosts = [];
+            var _srcUrl = station.url_resolved || station.url || '';
+            var _homeUrl = station.homepage || _srcUrl;
+            var _mh = /^https?:\/\/([^\/:?#]+)/i.exec(_homeUrl || '');
+            if (_mh) _hosts.push(_mh[1]);
+            var _ms = /^https?:\/\/([^\/:?#]+)/i.exec(_srcUrl || '');
+            if (_ms && _hosts.indexOf(_ms[1]) === -1) _hosts.push(_ms[1]);
+            for (var _hi = 0; _hi < _hosts.length && iconCandidates.length < 2; _hi++) {
+                var _guessed = 'https://' + _hosts[_hi] + '/favicon.ico';
+                if (iconCandidates.indexOf(_guessed) === -1) iconCandidates.push(_guessed);
+            }
+            if (!iconUrl && iconCandidates.length) iconUrl = iconCandidates[0];
+        }
 
         // 安卓「URL 快速通」：原生先拿地址，能直接取到就先显示（canvas 产物随后覆盖）
         if (rp && rp.setStationIcon) {
