@@ -3731,7 +3731,7 @@
             justify-content: flex-start;
             gap: 8px;
             width: 100%;
-            padding: 10px 34px 10px 40px;
+            padding: 10px 34px 10px 12px;
             text-align: left;
             border-radius: var(--radius-md);
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -3799,34 +3799,7 @@
             font-size: var(--font-15);
             line-height: 1;
         }
-        /* 收藏页所有电台卡片均带左侧 ⠿ 拖拽按钮（position:absolute; left:0; 宽 34px），
-           故统一用 40px 左侧内边距（与 .fav-drag-clone 一致）预留空间，避免与圆形图标重叠。
-           has-drag-handle 类曾拟用于条件预留，实际所有收藏卡片都带按钮，统一预留即可。 */
-
         /* ===== 收藏页分组（手风琴） ===== */
-        /* 收藏页「全部电台」卡片左侧的拖动按钮：拖拽入组的唯一入口。
-           独立于「点按播放 / 长按收藏」，只在按钮上拦截滚动（touch-action:none），
-           卡片其余区域与页面滚动完全不受影响 */
-        .fav-drag-handle {
-            position: absolute;
-            left: 0;
-            top: 0;
-            bottom: 0;
-            width: 34px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: var(--font-15);
-            line-height: 1;
-            color: var(--gray-400);
-            background: transparent;
-            touch-action: none;
-            -webkit-touch-callout: none;
-            -webkit-user-select: none;
-            user-select: none;
-            cursor: grab;
-        }
-        .fav-drag-handle:active { color: var(--primary); }
         .fav-groups { margin-top: 4px; }
         .fav-groups-bar {
             display: flex;
@@ -3874,29 +3847,6 @@
             width: 14px;
             text-align: center;
             flex: 0 0 auto;
-        }
-        /* 分组排序手柄：按住上下拖动改变分组顺序（顺序会同步到其它设备）。
-           设 touch-action:none，保证从手柄起手时不会误触发页面滚动。 */
-        .fg-reorder-handle {
-            flex: 0 0 auto;
-            width: 20px;
-            margin-left: -4px;
-            text-align: center;
-            font-size: var(--font-15);
-            line-height: 1;
-            color: var(--gray-400);
-            cursor: grab;
-            touch-action: none;
-            -webkit-user-select: none;
-            user-select: none;
-        }
-        .fg-reorder-handle:active { color: var(--primary); cursor: grabbing; }
-        /* 拖动中的分组：抬起 + 描边，明确「它正在被移动」 */
-        .fav-group.fg-reordering {
-            opacity: 0.92;
-            background: var(--surface, #fff);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-            border-radius: 10px;
         }
         .fav-group-name {
             flex: 1 1 auto;
@@ -3991,45 +3941,6 @@
             line-height: 1.5;
         }
         .fav-group-grid { margin-top: 4px; display: flex; flex-direction: column; gap: 6px; }
-        /* 拖拽中高亮可放置的分组 */
-        .fav-group.drag-over {
-            background: rgba(var(--primary-rgb), 0.10);
-            box-shadow: inset 0 0 0 2px var(--primary);
-        }
-        /* 拖拽跟随的手指幽灵卡片：由 #favGrid 卡片克隆而来，脱离 #favGrid 后
-           会丢失行内布局样式，故在此补齐（与 .fav-group-body .station-card 保持一致） */
-        .fav-drag-clone {
-            position: fixed;
-            z-index: 9999;
-            opacity: 0.92;
-            pointer-events: none;
-            transform: scale(1.04);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            justify-content: flex-start;
-            gap: 8px;
-            padding: 10px 34px 10px 40px;
-            text-align: left;
-            border-radius: var(--radius-md);
-        }
-        .fav-drag-clone .station-card-icon {
-            flex: 0 0 auto;
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            margin: 0;
-        }
-        .fav-drag-clone .station-card-name {
-            flex: 1 1 auto;
-            min-width: 0;
-            margin: 0;
-            font-size: var(--font-13);
-            text-align: left;
-        }
-        .fav-drag-clone .station-card-meta { text-align: left; }
-        .fav-drag-clone .fav-drag-handle { color: var(--primary); }
         /* 分组输入弹窗 */
         .fg-modal-overlay {
             position: fixed;

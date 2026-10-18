@@ -1752,8 +1752,8 @@
     let _lpState = { item: null, time: 0 };
 
     document.addEventListener('touchstart', function(e) {
-        // 排除星标按钮、缓存按钮、分组拖动按钮等已有独立事件处理的区域
-        if (e.target.closest('.fav-btn, .favorite-btn, .cache-btn, .download-btn, .star-icon, .fav-drag-handle')) {
+        // 排除星标按钮、缓存按钮等已有独立事件处理的区域
+        if (e.target.closest('.fav-btn, .favorite-btn, .cache-btn, .download-btn, .star-icon')) {
             _lpState.item = null;
             return;
         }
