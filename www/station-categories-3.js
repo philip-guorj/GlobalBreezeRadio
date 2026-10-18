@@ -1972,4 +1972,178 @@
         }
     })();
 
+    // ======== 「关于」卡：手动检查更新（丰富反馈 + 按需下载，取代旧「版本更新」卡） ========
+    // 反馈语义：已是最新版 / 有新 APK（直接下）/ 有新热更（原生直接热更；浏览器提示刷新）。
+    // 点哪儿下哪儿，不再像旧卡那样弹"选择更新方式"。
+    (function() {
+        var _t = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
+        var _busy = false;
+        var _UPD_HOST = 'https://breezeradio.com.cn';
+
+        function _btn() { return document.getElementById('mineAboutUpdateBtn'); }
+        function _setBtn(txt, color) {
+            var b = _btn();
+            if (!b) return;
+            b.textContent = txt;
+            b.style.color = color || 'var(--primary,#2563eb)';
+        }
+        function _resetBtn() {
+            _setBtn(_t('checkUpdate', '检查更新'), '');
+        }
+        function _toast(msg, ms) {
+            if (window.showToast) window.showToast(msg, ms || 2600);
+        }
+        function _isNative() {
+            return (typeof window.brIsNativeContainer === 'function') ? window.brIsNativeContainer()
+                : !!(window.Capacitor && window.RadioPlayer);
+        }
+        // 原生热更桥（仅 Android APK 内存在）
+        function _hotBridgeOk() {
+            return !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
+        }
+        function _metaCode() {
+            var m = document.querySelector('meta[name="app-version-code"]');
+            return m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
+        }
+        function _markStale() {
+            try {
+                var ts = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                if (!ts) return true;
+                return (Date.now() - ts) > 180000; // 3 分钟无果 → 视为陈旧失败标记
+            } catch (e) { return true; }
+        }
+        // 下载 APK：原生桥走 DownloadManager（通知栏可见进度）；浏览器 <a download>
+        var _apkBusyTs = 0; // APK 下载防抖：60 秒内不重复触发（DownloadManager 会叠加同名任务）
+        function _startApk(data) {
+            var _now = Date.now();
+            if (_now - _apkBusyTs < 60000) return false;
+            _apkBusyTs = _now;
+            var _url = (data && data.apkUrl) ? (_UPD_HOST + data.apkUrl) : (_UPD_HOST + '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || ''));
+            if (!_url) return;
+            var _vn = (data && data.versionName) ? data.versionName : (window.CURRENT_APP_VER || '');
+            if (window.RadioPlayer && typeof window.RadioPlayer.download === 'function') {
+                try {
+                    // 文件名保持纯 ASCII（DownloadManager 对非 ASCII subPath 编码跨 ROM 不一致）
+                    window.RadioPlayer.download(_url, 'breezeradio' + (_vn ? '-' + _vn : '') + '.apk');
+                    return;
+                } catch (e) { /* 桥异常 → 降级 <a> */ }
+            }
+            var _a = document.createElement('a');
+            _a.href = _url;
+            if (!_isNative()) _a.setAttribute('download', '');
+            _a.rel = 'noopener';
+            _a.style.display = 'none';
+            document.body.appendChild(_a);
+            _a.click();
+            setTimeout(function() { if (_a.parentNode) _a.parentNode.removeChild(_a); }, 0);
+        }
+        // 热更进度直接反馈在按钮文字上（覆盖 settings.js 兜底；原生 UpdateManager
+        // 完成后仍会自行弹「重启更新」对话框，双保险提示）
+        function _registerHotProgress() {
+            var _cold = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
+            function _fmtKB(kb) {
+                return kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.max(0, kb) + ' KB';
+            }
+            window._onHotUpdateProgress = function(pct, loadedKB, totalKB) {
+                var _pct = (typeof pct === 'number' && pct >= 0) ? pct : -1;
+                var suffix = totalKB > 0
+                    ? ((_pct >= 0 ? _pct + '% ' : '') + '(' + _fmtKB(loadedKB) + '/' + _fmtKB(totalKB) + ')')
+                    : (_pct >= 0 ? _pct + '%' : _fmtKB(loadedKB));
+                _setBtn((_cold('settingsHotDlProgress', '⬇ 热更下载中 {0}').replace('{0}', suffix)), '#f59e0b');
+            };
+            window._onHotUpdateState = function(state) {
+                if (state === 'unzip') {
+                    _setBtn(_cold('settingsHotDlUnzip', '📦 解压中，请稍候...'), '#f59e0b');
+                } else if (state === 'done') {
+                    if (window._brHotRetryReset) window._brHotRetryReset();
+                    try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
+                    var _done = _cold('settingsHotDlDone', '✅ 下载完成，重启后生效');
+                    _setBtn(_done, '#22c55e');
+                    _toast(_done);
+                } else if (state === 'error') {
+                    if (window._brClearHotMark) window._brClearHotMark(); // 失败清标记，允许重试
+                    if (window._brScheduleHotRetry) window._brScheduleHotRetry(); // 弱网自愈自动补发
+                    _toast(_cold('mineUpdHotErr', '热更下载失败，可稍后重新检查更新'));
+                    _resetBtn();
+                }
+            };
+        }
+        if (_hotBridgeOk()) _registerHotProgress();
+
+        window.mineCheckForUpdate = function() {
+            var b = _btn();
+            if (!b || _busy) return;
+            if (typeof window.checkForAppUpdate !== 'function') return;
+            _busy = true;
+            _setBtn(_t('mineUpdBtnChecking', '检查更新中...'), '#f0764f');
+            window.checkForAppUpdate().then(function(res) {
+                _busy = false;
+                if (!res || res.error) {
+                    _toast(_t('mineUpdCheckErr', '检查失败，请稍后重试'));
+                    _resetBtn();
+                    return;
+                }
+                var data = res.data;
+                var upd = (data && window.resolveAppUpdate) ? window.resolveAppUpdate(data) : null;
+                var _vn = (data && data.versionName) ? data.versionName : (window.CURRENT_APP_VER || '');
+                if (!data || !upd) {
+                    // 无更新（checkForAppUpdate 对"已是最新"不回传 data）→ 用本地版本提示
+                    _toast(_t('mineUpdLatestToast', '✅ 已是最新版本 v{0}').replace('{0}', window.CURRENT_APP_VER || ''));
+                    _resetBtn();
+                    return;
+                }
+                if (upd.needApk) {
+                    // 服务器有更新的 APK（或有 minApkCode 原生改动）→ 直接下载安装包
+                    _startApk(data);
+                    _toast(_t('mineUpdApkFound', '🔄 发现新版 v{0}，开始下载 APK...').replace('{0}', _vn));
+                    _setBtn(_t('mineUpdApkDlHint', '📲 APK 下载中，完成后请安装'), '#f59e0b');
+                    return;
+                }
+                if (upd.needHot) {
+                    if (!_hotBridgeOk()) {
+                        // 浏览器网页：没有热更桥，站点本身重载即拿到新版
+                        _toast(_t('mineUpdReloadHint', '🔄 新版 v{0} 已发布，刷新页面即可更新').replace('{0}', _vn));
+                        _resetBtn();
+                        return;
+                    }
+                    var _code = parseInt(data.versionCode, 10) || 0;
+                    if (window._brHotTriggered && window._brHotTriggered(_code)) {
+                        if (!_markStale()) {
+                            // 正在热更中（或已完成待重启）→ 提示等待，不重复下载
+                            var _doneTs = parseInt(localStorage.getItem('_autoHotDoneTs') || '0', 10) || 0;
+                            var _startTs = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                            if (_doneTs >= _startTs && (Date.now() - _doneTs) < 300000) {
+                                _setBtn(_coldHotDoneHint(), '#22c55e');
+                            } else {
+                                _setBtn(_t('mineUpdHotBusy', '热更下载中，完成后将弹窗提示重启'), '#f59e0b');
+                            }
+                            return;
+                        }
+                        if (window._brClearHotMark) window._brClearHotMark(); // 陈旧失败标记 → 放行重试
+                    }
+                    try {
+                        window.RadioPlayer.downloadUpdate(_UPD_HOST + data.zipUrl, _code, _vn);
+                        if (window._brMarkHot) window._brMarkHot(_code);
+                        _toast(_t('mineUpdHotStart', '🔥 发现新版 v{0}，热更下载中...').replace('{0}', _vn));
+                        _setBtn(_t('mineUpdHotBusy', '热更下载中，完成后将弹窗提示重启'), '#f59e0b');
+                    } catch (e) {
+                        if (window._brClearHotMark) window._brClearHotMark();
+                        _toast(_t('mineUpdHotErr', '热更下载失败，可稍后重新检查更新'));
+                        _resetBtn();
+                    }
+                    return;
+                }
+                _toast(_t('mineUpdLatestToast', '✅ 已是最新版本 v{0}').replace('{0}', _vn || window.CURRENT_APP_VER || ''));
+                _resetBtn();
+            }).catch(function() {
+                _busy = false;
+                _toast(_t('mineUpdCheckErr', '检查失败，请稍后重试'));
+                _resetBtn();
+            });
+        };
+        function _coldHotDoneHint() {
+            return (window.t || function(x) { return x; })('settingsHotDlDone') || '✅ 下载完成，重启后生效';
+        }
+    })();
+
     console.log('[station-manager.js] 分类/搜索/我的页功能已注册');

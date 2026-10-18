@@ -429,10 +429,10 @@
                         <span class="mine-card-arrow" style="margin-left:auto;">›</span>
                     </div>
                 </div>
-                <div class="mine-card" id="mineLegalCard">
-                    <div class="mine-card-title mine-card-clickable" onclick="if(window.openLegalPages)window.openLegalPages()">
+                <div class="mine-card" id="mineLegalCard" data-mine-collapse>
+                    <div class="mine-card-title mine-card-clickable">
                         <span id="mineLegalTitle">📋 法律条款</span>
-                        <span class="mine-card-arrow" style="margin-left:auto;">›</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">▸</span>
                     </div>
                     <div class="mine-card-body">
                         <div style="display:flex;flex-direction:column;gap:0;">
@@ -457,11 +457,14 @@
                         <div id="mineReportCurrent" style="font-size:12px;color:#2563eb;margin-top:4px;display:none;"></div>
                     </div>
                 </div>
-                <div class="mine-card" id="mineAboutCard">
-                    <div class="mine-card-title" id="mineAboutTitle">ℹ️ 关于</div>
+                <div class="mine-card" id="mineAboutCard" data-mine-collapse>
+                    <div class="mine-card-title mine-card-clickable" id="mineAboutTitle">
+                        <span id="mineAboutTitleText">ℹ️ 关于</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">▸</span>
+                    </div>
                     <div class="mine-card-body">
-                        <div class="mine-about" id="mineAboutVersion">寰宇听风 GlobalBreezeRadio v6.5.1</div>
-                        <div id="mineAboutUpdateBtn" style="font-size:13px;color:var(--primary,#2563eb);margin-top:8px;cursor:pointer;" onclick="if(window.checkForUpdate)window.checkForUpdate()">检查更新</div>
+                        <div id="mineAboutUpdateBtn" style="font-size:13px;color:var(--primary,#2563eb);margin-top:8px;cursor:pointer;" onclick="if(window.mineCheckForUpdate)window.mineCheckForUpdate()">检查更新</div>
+                        <div class="mine-about" id="mineAboutVersion">寰宇听风 GlobalBreezeRadio v6.5.3</div>
                         <div id="mineAboutAppStoreBtn" style="font-size:13px;color:var(--primary,#2563eb);margin-top:8px;cursor:pointer;display:none;" onclick="if(window.openAppStore)window.openAppStore()">🍎 前往 App Store 更新</div>
                         <div class="mine-about-email" id="mineAboutEmail" style="font-size:12px;color:var(--gray-500);margin-top:8px;"></div>
                     </div>

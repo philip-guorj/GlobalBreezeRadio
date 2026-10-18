@@ -787,8 +787,11 @@
         var _isNativeContainer = !(typeof window.brIsNativeContainer === 'function'
             ? !window.brIsNativeContainer()
             : !!(window.Capacitor && window.RadioPlayer));
-        // 仅 iOS 原生 APP 显示「前往 App Store 更新」按钮
-        if (_isIOS && !_isNativeContainer) return; // 网页端不显示
+        // 仅 iOS 原生 APP 显示「前往 App Store 更新」并隐藏应用内更新（App Store 审核要求）；
+        // 安卓原生走应用内「检查更新」（安卓无商店上架，应用内下载 APK 是唯一更新通路）；
+        // 网页端保持「检查更新」入口不变。
+        if (!_isNativeContainer) return; // 网页端：App Store 按钮不显示
+        if (!_isIOS) return;             // 安卓原生：App Store 按钮不显示，保留检查更新入口
         var _btn = document.getElementById('mineAboutAppStoreBtn');
         if (_btn) _btn.style.display = 'block';
         // 隐藏普通「检查更新」按钮（App Store 不允许应用内更新入口）

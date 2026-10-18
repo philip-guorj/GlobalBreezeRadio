@@ -736,6 +736,16 @@ const translations = {
         mineUpdateLatest: '已是最新版本',
         mineUpdateFailed: '检查失败',
         mineUpdateNewVer: '新版本 v{0}',
+        // 「关于」卡检查更新（丰富反馈：已是最新 / 新 APK / 新热更，该下啥下啥）
+        mineUpdBtnChecking: '检查更新中...',
+        mineUpdCheckErr: '检查失败，请稍后重试',
+        mineUpdLatestToast: '✅ 已是最新版本 v{0}',
+        mineUpdApkFound: '🔄 发现新版 v{0}，开始下载 APK...',
+        mineUpdApkDlHint: '📲 APK 下载中，完成后请安装',
+        mineUpdHotStart: '🔥 发现新版 v{0}，热更下载中...',
+        mineUpdHotBusy: '热更下载中，完成后将弹窗提示重启',
+        mineUpdHotErr: '热更下载失败，可稍后重新检查更新',
+        mineUpdReloadHint: '🔄 新版 v{0} 已发布，刷新页面即可更新',
         mineInstallNewVer: '📲 安装新版本 v{0}',
         mineInstallClick: '点击安装最新版本',
         // 「已是最新」时的常驻兜底入口（换机重装/误删安装包仍需下载）
@@ -1652,6 +1662,16 @@ const translations = {
         mineUpdateLatest: 'Up to date',
         mineUpdateFailed: 'Check failed',
         mineUpdateNewVer: 'New version v{0}',
+        // About card "Check for Updates" (rich feedback: up to date / new APK / new hot update)
+        mineUpdBtnChecking: 'Checking...',
+        mineUpdCheckErr: 'Check failed, please try again later',
+        mineUpdLatestToast: '✅ Already on the latest version v{0}',
+        mineUpdApkFound: '🔄 New version v{0} found, downloading APK...',
+        mineUpdApkDlHint: '📲 APK downloading, install it when finished',
+        mineUpdHotStart: '🔥 New version v{0} found, hot update downloading...',
+        mineUpdHotBusy: 'Hot update downloading; a dialog will prompt you to apply it',
+        mineUpdHotErr: 'Hot update download failed, try again later',
+        mineUpdReloadHint: '🔄 New version v{0} is out — reload the page to update',
         mineInstallNewVer: '📲 Install v{0}',
         mineInstallClick: 'Click to install',
         // Always-available APK re-download entry (reinstall / new device)
@@ -2020,7 +2040,7 @@ function applyTranslations(lang) {
     if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 GlobalBreezeRadio v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
     el = document.getElementById('mineAboutEmail');
     if (el) el.textContent = (t.aboutEmailPrefix || '有投诉和建议，欢迎联系我们：') + (t.aboutEmail || '');
-    el = document.getElementById('mineAboutTitle');
+    el = document.getElementById('mineAboutTitleText');
     if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
     el = document.getElementById('mineHelpTitle');
     if (el) el.textContent = t.mineHelpTitle || '📖 使用帮助';
