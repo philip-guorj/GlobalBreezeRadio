@@ -167,10 +167,12 @@ TABLE_CONFIG = {
         "search_cols": ["station_name", "reason", "status"],
         "display": "举报记录",
         "count_sql": "SELECT COUNT(*) FROM station_reports",
-        "join_list": """SELECT r.id, s.name as station_name, r.reason, r.detail,
+        "join_list": """SELECT r.id, COALESCE(s.name, r.station_name) as station_name, r.reason, r.detail,
                   r.device_id, r.status, r.review_note, r.created_at
                   FROM station_reports r
-                  LEFT JOIN stations s ON s.station_uuid = r.station_uuid::uuid
+                  LEFT JOIN stations s ON s.station_uuid = CASE
+                      WHEN r.station_uuid ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                      THEN r.station_uuid::uuid ELSE NULL END
                   ORDER BY r.created_at DESC""",
         "list_display_cols": ["id", "station_name", "reason", "detail", "device_id", "status", "review_note", "created_at"],
         "order_by": "created_at DESC",
