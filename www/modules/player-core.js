@@ -744,16 +744,6 @@
      */
     function pushStationIconToNative(station) {
         if (!station) return;
-        // 【临时诊断】把图标下发全过程记进 localStorage（br_diag_push），供从设备侧捞出排查；
-        // 定位完删除。localStorage 可经 devicectl 取出 App 容器里的 localstorage.sqlite3 读取。
-        var _dg = { name: station.name || '', favicon: station.favicon || '', at: new Date().toISOString() };
-        var _diag = function(extra) {
-            try {
-                for (var k in extra) { if (extra.hasOwnProperty(k)) _dg[k] = extra[k]; }
-                localStorage.setItem('br_diag_push', JSON.stringify(_dg));
-            } catch (e) {}
-        };
-        _diag({ stage: 'enter' });
         var mh = null;
         try {
             mh = (window.webkit && window.webkit.messageHandlers
@@ -761,7 +751,6 @@
         } catch (e) { mh = null; }
         var rp = window.RadioPlayer || null;
         var hasAndroidSink = !!(rp && (rp.setStationIconBitmapFor || rp.setStationIconBitmap));
-        _diag({ stage: 'sinks', mh: !!mh, rp: !!rp, hasAndroidSink: hasAndroidSink });
         if (!hasAndroidSink && !mh) return;
 
         // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
@@ -791,22 +780,13 @@
                 }
             } catch (e) {}
             if (mh) {
-                try {
-                    mh.postMessage({ type: 'icon', url: url || '', name: station.name || '', data: dataUrl });
-                    _diag({ stage: 'pushed', pushedUrl: url || '', len: (dataUrl || '').length });
-                } catch (e) {
-                    _diag({ stage: 'postMessage-throw', err: String(e) });
-                }
-            } else {
-                _diag({ stage: 'pushed-no-mh', pushedUrl: url || '', len: (dataUrl || '').length });
+                try { mh.postMessage({ type: 'icon', url: url || '', name: station.name || '', data: dataUrl }); } catch (e) {}
             }
         };
 
         window._iconGen = (window._iconGen || 0) + 1;
         var curGen = window._iconGen;
         window._stationIconCache = window._stationIconCache || {};
-        _diag({ stage: 'candidates', iconUrl: iconUrl, cands: iconCandidates.length,
-                cacheHit: !!(iconUrl && window._stationIconCache[iconUrl]) });
         if (iconUrl && window._stationIconCache[iconUrl]) {
             // 命中缓存：直接下发（同步执行，不存在代际错位）
             pushIcon(iconUrl, window._stationIconCache[iconUrl]);
@@ -859,7 +839,7 @@
                         }
                         dataUrl = __c.toDataURL('image/png');
                         __c = null;
-                    } catch(e) { _diag({ stage: 'toDataURL-fail', url: url, err: String(e) }); }
+                    } catch(e) { /* 解码失败（如个别 svg）交由下一个候选 */ }
                     if (dataUrl) {
                         settled = true;
                         // 无论最终来自本地固化图标还是原始 favicon，都按 primaryUrl 记账，
@@ -871,7 +851,6 @@
                     }
                 };
                 __img.onerror = function() {
-                    _diag({ stage: 'cand-onerror', url: url, tried: _idx, total: cands.length });
                     if (settled) return;
                     if (_idx < cands.length) _tryNext();   // 当前候选 404/不可达 → 回退下一个
                 };

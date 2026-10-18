@@ -630,11 +630,26 @@
             } catch (e) {}
         }
 
-        // 构造锁屏封面：优先电台 favicon，缺失/无效时回退到 App 图标。
-        // iOS 要求 metadata.artwork 有效才显示上一首/下一首（换台）按钮，
-        // 故无论如何都给出一个可加载的封面（App 图标同域，无 CORS 问题）。
+        // 构造锁屏封面。⚠️ iOS 锁屏/控制中心「正在播放」卡片由 **WebKit 内建 MediaSession**
+        // 渲染（系统直接去拉 artwork 里的 URL，不经过页面），所以封面地址必须手机端可达：
+        // 用原始 favicon 时客户端直连出图率只有 ~57%，NBC News Radio 的
+        // https://iscale.iheart.com/catalog/live/6043 完全不可达 —— 这正是「页面图标正常、
+        // 安卓通知栏正常，只有 iOS 锁屏没图」的根因（与页面图标、安卓通知栏同源即可）。
+        // 故非 SVG 一律走服务端图标通道 /proxy/icon（服务端抓取+栅格化成 PNG，落盘
+        // /icons/<hash>.png，之后静态命中，带 immutable 缓存）。
+        // SVG 例外：icon_fetcher 明确跳过 SVG（/proxy/icon 对 SVG 必 404），只能沿用原始地址。
+        // favicon 无效时回退 App 图标（同域，必定可加载）——iOS 要求 artwork 有效才显示
+        // 上一首/下一首（换台）按钮，故无论如何都给出一个可加载的封面。
         function stationArtwork(station) {
             if (station && station.favicon && isValidFavicon(station.favicon)) {
+                if (!/\.svg($|\?)/i.test(station.favicon) && typeof _iconProxyUrl === 'function') {
+                    var proxied = _iconProxyUrl(station.favicon);
+                    return [
+                        { src: proxied, sizes: '96x96', type: 'image/png' },
+                        { src: proxied, sizes: '192x192', type: 'image/png' },
+                        { src: proxied, sizes: '512x512', type: 'image/png' }
+                    ];
+                }
                 var src = safeFaviconUrl(station.favicon);
                 var ext = src.split('.').pop().toLowerCase();
                 if (ext === 'svg') return [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
