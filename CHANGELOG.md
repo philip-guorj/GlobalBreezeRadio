@@ -23,17 +23,17 @@
 | 1023 | 6.6.19 | 2026-10-18 | patch | 通知栏图标：favicon 为空的台按 homepage/流域名猜测 /favicon.ico 兜底（全库 38% 台无 favicon，此前通知栏永远只剩默认图） |
 | 1022 | 6.6.18 | 2026-10-18 | patch | fix(iOS): 锁屏/控制中心封面根因修复——封面改走服务端 /proxy/icon 通道（原用原始 favicon，NBC 的 iscale.iheart.com 手机端不可达故无图）；另查明 iOS 锁屏卡片由 WebKit 内建 MediaSession 渲染，原生 NowPlayingManager 全仓库无人调用（死代码），此前几版改它无效 |
 | 1021 | 6.6.17 | 2026-10-18 | patch | 通知栏封面链路全链 512px：JS canvas 图标产物 128→512（小图不放大防糊），原生接收端不再强制压回 128 |
-| 1020 | 6.6.16 | 2026-10-18 | patch | 临时诊断版：iOS 锁屏封面链路留痕（localStorage br_diag_push/np/msg），用于定位 NBC 无封面；定位后删除 |
-| 1019 | 6.6.15 | 2026-10-18 | patch | fix(iOS): 锁屏/控制中心封面改为复用安卓同源 canvas dataURL 通道（playStation 经 nowPlayingBridge 下发给原生解码；同台刷新不再抹掉封面）——此前 iOS 自己直连原始 favicon，客户端不可达的台（如 NBC News Radio）一直无封面 |
+| 1020 | 6.6.16 | 2026-10-18 | patch | 临时诊断版：iOS 锁屏封面链路留痕（localStorage br_diag_push/np/msg），用于定位 NBC 无封面；诊断留痕已于 6.6.18/1022 删除 |
+| 1019 | 6.6.15 | 2026-10-18 | patch | fix(iOS): 锁屏/控制中心封面改为复用安卓同源 canvas dataURL 通道（playStation 经 nowPlayingBridge 下发给原生解码；同台刷新不再抹掉封面）——此前 iOS 自己直连原始 favicon，客户端不可达的台（如 NBC News Radio）一直无封面；⚠️ 实际未生效（改的是未被调用的原生代码），真正修复见 1022 |
 | 1018 | 6.6.14 | 2026-10-18 | patch | 安卓通知大窗/媒体卡封面 128px→512px 高清正方形，修复 SystemUI 放大导致的拉伸失控 |
-| 1017 | 6.6.13 | 2026-10-18 | patch | fix(iOS): 锁屏/通知栏封面改走服务端 /proxy/icon 栅格化——此前直连原始 favicon，客户端不可达/无扩展名/.ico/.svg 的台拿不到图标（如 NBC News Radio） |
+| 1017 | 6.6.13 | 2026-10-18 | patch | fix(iOS): 锁屏/通知栏封面改走服务端 /proxy/icon 栅格化——此前直连原始 favicon，客户端不可达/无扩展名/.ico/.svg 的台拿不到图标（如 NBC News Radio）；⚠️ 实际未生效（改的是未被调用的原生代码），真正修复见 1022 |
 | 1016 | 6.6.12 | 2026-10-18 | patch | fix(通知栏): 台标等比补方——JS canvas 不再把非正方形台标硬拉成正方形；原生大图标/锁屏封面统一 fitSquareCenter，修复小窗正常、展开大窗拉伸/看不完整 |
 | 1015 | 6.6.11 | 2026-10-18 | patch | fix(安卓): 通知栏图标兜底根因修复——setStationIconBitmap 缩放到 128x128 时若与原图同实例则误 recycle，导致 Can't parcel a recycled bitmap、图标永远落兜底 |
 | 1014 | 6.6.10 | 2026-10-18 | patch | 换台遍历位置记忆：换台失败回滚置-1后从上次尝试位置继续环绕，不再从头重扫；未播放过的台可被轮到 |
 | 1013 | 6.6.9 | 2026-10-18 | patch | fix(安卓): 修复通知栏图标永远兜底——setStationIconBitmap 误回收同实例 Bitmap（Can't parcel a recycled bitmap） |
 | 1012 | 6.6.8 | 2026-10-18 | patch | 沙箱 6.6.8：重建 APK（含通知栏图标 /proxy/icon 原生修复）+ 同步当前前端热更 |
 | 1011 | 6.6.7 | 2026-10-18 | patch | VIP 用户配色方案默认值改为秋香（仅未显式选择过时生效；过期自动回落品牌红，显式选择不被覆盖） |
-| 1010 | 6.6.6 | 2026-10-18 | patch | iOS 原生接管锁屏/耳机上一台/下一台；JS 双通道换台去重兜底 |
+| 1010 | 6.6.6 | 2026-10-18 | patch | iOS 原生接管锁屏/耳机上一台/下一台；JS 双通道换台去重兜底；⚠️ 实际未生效（NowPlayingManager 的 activate() 从未被调用），真正接上见 1024 |
 | 1009 | 6.6.5 | 2026-10-18 | patch | 修边缘滑动关帮助层无反应：closeTopmostOverlay 不再盲调 closeAboutPanel（空操作吞掉关闭），改为直接关闭命中的弹窗元素；settings.js about 弹窗加 isConnected 自愈 |
 | 1008 | 6.6.4 | 2026-10-18 | patch | 我的页使用帮助全面更新：分组 ＋/－/⋯ 菜单口径、推荐栏目中文地区口径说明、关于/同步/更新入口路径与现状对齐（zh/en 同步） |
 | 1007 | 6.6.3 | 2026-10-18 | feat | 音量稳定标题+VIP🔒、去举报卡当前播放名、浮动播放页去举报入口；品牌名统一寰宇听风/GlobalBreezeRadio（用户协议/隐私政策/手册/商店文案） |
