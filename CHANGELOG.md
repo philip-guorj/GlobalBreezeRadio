@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1003 | 6.5.3 | 2026-10-18 | feat | 举报闭环：联系邮箱必填、英文标题 Report Violation；admin 举报页六态流转+彩色徽标+状态筛选+反馈自动发邮件；DB 加 contact_email 列（服务端 br-api 强制校验本次暂缓部署） |
 | 1002 | 6.5.2 | 2026-10-18 | patch | 我的页卡片顺序重构 + 举报UUID修复 + admin UUID JOIN修复 |
 | 1001 | 6.5.1 | 2026-10-18 | patch | 短链前缀按Host区分沙箱/生产，修复分享链接死链 |
 | 1000 | 6.5.0 | 2026-10-18 | minor | App Store 审核修补：自助注销账号(/me/delete-account)、电台举报渠道(/stations/report)、儿童分类成人词硬过滤、iOS 隐私清单、应用内用户协议 |
