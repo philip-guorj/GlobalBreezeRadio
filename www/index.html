@@ -437,34 +437,6 @@
                         <span class="mine-card-arrow" style="margin-left:auto;">›</span>
                     </div>
                 </div>
-                <!-- 版本更新 -->
-                <div class="mine-card" id="mineUpdateCard" data-mine-collapse>
-                    <div class="mine-card-title">
-                        <span id="mineUpdateTitle">🔄 版本更新</span>
-                        <span class="mine-card-arrow">▸</span>
-                    </div>
-                    <div class="mine-card-body">
-                        <div class="mine-update-row" id="mineUpdateRow" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
-                            <div style="flex:1;min-width:0;">
-                                <div id="mineUpdateMain" style="font-size:14px;color:var(--gray-700);">检查更新</div>
-                                <div id="mineUpdateRowDesc" style="font-size:12px;color:var(--gray-500);margin-top:2px;">点击检查新版本</div>
-                                <!-- 更新方式选择按钮（App 内检测到 APK 新版时显示：热更新 / 下载新 APK） -->
-                                <div id="mineUpdateChoices" style="display:none;margin-top:8px;"></div>
-                                <!-- 热更下载进度条（原生 downloadUpdate 期间可见，JS 动态控制） -->
-                                <div id="mineHotBarWrap" style="display:none;margin-top:6px;align-items:center;gap:8px;">
-                                    <div style="flex:1;height:4px;background:rgba(240,118,79,0.18);border-radius:2px;overflow:hidden;">
-                                        <div id="mineHotBarFill" style="height:100%;width:0%;background:#f0764f;border-radius:2px;transition:width .2s linear;"></div>
-                                    </div>
-                                    <span id="mineHotPct" style="font-size:11px;color:var(--gray-500);min-width:40px;text-align:right;">0%</span>
-                                </div>
-                            </div>
-                            <div style="display:flex;align-items:center;gap:8px;">
-                                <span id="mineUpdateStatus" style="font-size:12px;color:var(--gray-500);"></span>
-                                <span style="color:var(--gray-400);font-size:16px;">›</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
                 <!-- 法律条款（用户协议 + 隐私政策合并） -->
                 <div class="mine-card" id="mineLegalCard">
                     <div class="mine-card-title mine-card-clickable" onclick="if(window.openLegalPages)window.openLegalPages()">
