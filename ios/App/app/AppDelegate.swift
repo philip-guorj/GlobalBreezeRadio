@@ -10,6 +10,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 关键：配置后台音频会话，使锁屏/后台能继续播放电台
         configureAudioSession()
+        // 原生接管锁屏/耳机上一台/下一台等远程命令 + 同步系统「正在播放」信息。
+        // 此前这个方法从未被调用（NowPlayingManager 是死代码），锁屏换台只能靠 WebView 会话内
+        // 的 mediaSession 处理器，熄屏/会话抖动即失灵。webView 尚未就绪时管理器会自行重试。
+        NowPlayingManager.shared.activate()
         return true
     }
 

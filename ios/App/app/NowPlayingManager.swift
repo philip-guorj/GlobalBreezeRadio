@@ -19,6 +19,8 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
     private let injectJS = """
     (function(){
       try {
+        if (window.__npBridgeInjected) return;   // 同一页面上下文只绑定一次（可能被用户脚本与手动补执行各跑一遍）
+        window.__npBridgeInjected = 1;
         function post(){ try { window.webkit.messageHandlers.nowPlayingBridge.postMessage('changed'); } catch(e){} }
         function bind(a){
           a.addEventListener('play', post);
@@ -110,7 +112,9 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         guard let str = await evaluateJS(npJS) as? String,
               let data = str.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            clearNowPlaying()
+            // 网页取不到（webView 未就绪/已销毁/JS 异常）：**什么都不做**。
+            // 不能 clearNowPlaying()——那会把 WebKit mediaSession 正在渲染的卡片一起抹掉；
+            // 停播时 WebKit 自己会撤下卡片，无需原生代劳。
             return
         }
         let playing = (obj["playing"] as? Bool) ?? false
@@ -121,25 +125,26 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
 
     private func updateNowPlaying(title: String, isPlaying: Bool, favicon: String) {
         let center = MPNowPlayingInfoCenter.default()
-        guard !title.isEmpty else {
-            center.nowPlayingInfo = nil
-            return
-        }
+        // ⚠️ 取不到电台信息时**不要**置 nil：iOS 锁屏/控制中心那张卡片同时由 WebKit 内建
+        // mediaSession 渲染（station-share.js 的 navigator.mediaSession.metadata），
+        // 置 nil 会把那张正常显示的卡片一起抹掉。本管理器只做「补充/增强」，不做清零。
+        guard !title.isEmpty else { return }
         // 换台（标题变化）才丢弃旧封面；同一电台的播放/暂停刷新必须保住已拿到的封面，
         // 否则每次刷新都会把锁屏封面抹掉（安卓无此问题：通知栏图标是常驻的原生位图）。
         if title != lastTitle {
             lastTitle = title
             lastArtwork = nil
         }
-        var baseInfo: [String: Any] = [
-            MPMediaItemPropertyTitle: title,
-            MPMediaItemPropertyArtist: "寰宇听风",
-            MPNowPlayingInfoPropertyIsLiveStream: true,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: 0,
-        ]
-        if let art = lastArtwork { baseInfo[MPMediaItemPropertyArtwork] = art }
-        center.nowPlayingInfo = baseInfo
+        // 合并写入：保留字典型里已有、非本管理器负责的键（WebKit mediaSession 写的封面、
+        // 时长、asset URL 等），避免整字典覆盖导致双写互相抹除。
+        var info = center.nowPlayingInfo ?? [:]
+        info[MPMediaItemPropertyTitle] = title
+        info[MPMediaItemPropertyArtist] = "寰宇听风"
+        info[MPNowPlayingInfoPropertyIsLiveStream] = true
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = 0
+        if let art = lastArtwork { info[MPMediaItemPropertyArtwork] = art }
+        center.nowPlayingInfo = info
 
         // 播放时需保证音频会话处于 active，系统“正在播放”才会显示（模拟器无声故跳过，详见 AppDelegate）
         if isPlaying {
@@ -277,10 +282,6 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onDone(nil) }
     }
 
-    private func clearNowPlaying() {
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-    }
-
     // MARK: - 网页桥接：监听播放状态变化（事件驱动，零轮询）
     @MainActor
     private func ensureWebViewBridge() {
@@ -296,6 +297,15 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         // 用 WKUserScript 注入：绑定在 userContentController 上，页面每次加载/整页刷新都会自动重新执行，监听不丢
         let script = WKUserScript(source: injectJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         wv.configuration.userContentController.addUserScript(script)
+        // ⚠️ 用户脚本只对「之后」的页面加载生效：本管理器是 app 启动后才挂上的，当前这次加载
+        // 很可能已经跑过 documentEnd，于是本次会话收不到 play/pause 事件（锁屏标题/播放态不同步）。
+        // 故手动补执行几次；脚本自带 __npBridgeInjected 幂等标记，重复执行只是空转。
+        for delay in [0.0, 1.0, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self else { return }
+                Task { @MainActor in _ = await self.evaluateJS(self.injectJS) }
+            }
+        }
         bridgeSetup = true
     }
 
