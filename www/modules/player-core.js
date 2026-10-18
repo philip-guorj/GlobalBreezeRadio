@@ -15,6 +15,11 @@
     // mediaSession.playbackState='playing'（否则 iOS 锁屏判定“暂停”而不再派发 prev/next）
     if (BR._skipInProgress === undefined) BR._skipInProgress = false;
     if (BR._skipKeepPlaying === undefined) BR._skipKeepPlaying = false;
+    // 双通道换台去重状态（iOS）：锁屏/耳机 next/prev 可能被「原生 MPRemoteCommandCenter
+    // （NowPlayingManager 注册，evaluateJS 进来）」和「WebKit 内建 mediaSession 动作处理器
+    // （station-share.js 注册）」两条通道对同一次物理按键各派发一次 → 一次按键跳两台。
+    if (BR._lastSkipCmdAt === undefined) BR._lastSkipCmdAt = 0;
+    if (BR._lastSkipCmdDir === undefined) BR._lastSkipCmdDir = '';
 
     // ==================== 行为埋点：用户播放电台（P0）====================
     // 每次成功开始播放新台上报一次 'play' 事件；同台 30 秒内去重（防自动恢复/重试重复计数）
@@ -1284,9 +1289,23 @@
         }
     }
 
+    /**
+     * 同方向换台命令去重（iOS 双通道兜底）：200ms 内同方向的第二次调用视为同一物理按键
+     * 被「原生远程命令 + WebKit mediaSession」重复派发，直接忽略。正常手速连按换台的间隔
+     * 通常 > 200ms 不受影响；换方向（next 与 prev 交错）从不去重。
+     */
+    function _isDuplicateSkipCmd(dir) {
+        var now = Date.now();
+        if (dir === BR._lastSkipCmdDir && now - BR._lastSkipCmdAt < 200) return true;
+        BR._lastSkipCmdAt = now;
+        BR._lastSkipCmdDir = dir;
+        return false;
+    }
+
     function playNextStation() {
         // 自动跳过进行中：忽略锁屏/耳机/迷你条的并发换台，避免叠加多条跳过序列
         if (BR._skipInProgress) return;
+        if (_isDuplicateSkipCmd('next')) return;
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从头播放
@@ -1307,6 +1326,7 @@
 
     function playPreviousStation() {
         if (BR._skipInProgress) return;
+        if (_isDuplicateSkipCmd('prev')) return;
         const displayIdx = _findCurrentInDisplayList();
         if (displayIdx < 0) {
             // 当前电台不在显示列表 → 从末尾播放
