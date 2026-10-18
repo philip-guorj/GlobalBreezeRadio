@@ -1818,11 +1818,11 @@ public class RadioService extends Service {
      * 已是正方形则原样返回，避免无谓拷贝。
      */
     // 媒体封面（通知大窗/锁屏媒体卡）的目标画布上限。
-    // 【必须 ≤256】通知 largeIcon / MediaMetadata 的 ALBUM_ART 都要跨进程 parcel 给
-    // SystemUI，Binder 单次事务上限 1MB：512×512 ARGB 恰好 1MB，加 Bundle 开销必然
-    // TransactionTooLargeException（表现为图标到不了通知栏、全部退回 APP 兜底图标）。
-    // 256×256 = 256KB，安全且足够：SystemUI 媒体卡实际渲染约 96~128dp（2x≈256px）。
-    public static final int MEDIA_ARTWORK_MAX = 256;
+    // 【口径】384×384 ARGB = 576KB：既明显大于小窗图标（部分厂商 SystemUI 按位图
+    // 固有像素渲染大窗封面，给 256 会渲染得跟小窗差不多大），又必须低于 Binder
+    // 单次事务 1MB 上限（512×512 ARGB 恰好 1MB，必抛 TransactionTooLargeException，
+    // 表现为图标到不了通知栏、全部退回 APP 兜底图标）。
+    public static final int MEDIA_ARTWORK_MAX = 384;
 
     public static Bitmap fitSquareCenter(Bitmap src, int maxSide) {
         if (src == null) return null;
