@@ -63,9 +63,17 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         rc.playCommand.addTarget { [weak self] _ in self?.handleRemote(.play); return .success }
         rc.pauseCommand.addTarget { [weak self] _ in self?.handleRemote(.pause); return .success }
         rc.togglePlayPauseCommand.addTarget { [weak self] _ in self?.handleRemote(.toggle); return .success }
+        // 上一台/下一台：此前 iOS 只有 WebKit mediaSession（station-share.js 的 JS 处理器）
+        // 一条通道收 next/prev，锁屏/耳机换台完全依赖 WebView 会话活性（熄屏/会话抖动即失灵，
+        // 即对比安卓「原生 attemptNativeSkip 兜底」的结构性差距）。这里注册原生命令转发 JS，
+        // 与安卓 RadioService.skipNext/skipPrevious 同语义：调全局 playNextStation/
+        // playPreviousStation 在点击电台时登记的当前栏目列表内环绕。同一次按键仍可能被
+        // WebKit 通道重复派发，JS 侧 playNextStation 入口有同方向 200ms 去重兜底，不会跳两台。
+        rc.nextTrackCommand.addTarget { [weak self] _ in self?.handleRemote(.next); return .success }
+        rc.previousTrackCommand.addTarget { [weak self] _ in self?.handleRemote(.prev); return .success }
     }
 
-    private enum RemoteCmd { case play, pause, toggle }
+    private enum RemoteCmd { case play, pause, toggle, next, prev }
 
     private func handleRemote(_ cmd: RemoteCmd) {
         let js: String
@@ -77,6 +85,12 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
             js = "(function(){try{var a=document.querySelector('audio');if(a&&!a.paused){if(window.PlayerCore&&window.PlayerCore.togglePlay)window.PlayerCore.togglePlay();}}catch(e){}})();"
         case .toggle:
             js = "(function(){try{if(window.PlayerCore&&window.PlayerCore.togglePlay)window.PlayerCore.togglePlay();}catch(e){}})();"
+        case .next:
+            // 下一台：调全局换台入口（PlayerCore 版，含死站自动跳过与显示列表环绕）
+            js = "(function(){try{if(window.playNextStation)window.playNextStation();}catch(e){}})();"
+        case .prev:
+            // 上一台：同上
+            js = "(function(){try{if(window.playPreviousStation)window.playPreviousStation();}catch(e){}})();"
         }
         Task { [weak self] in
             _ = await self?.evaluateJS(js)

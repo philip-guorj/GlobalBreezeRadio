@@ -48,7 +48,9 @@
     var aboutOverlay = null;
 
     window.showAboutPanel = function() {
-        if (aboutOverlay) { closeAboutPanel(); return; }
+        // isConnected 自愈：closeTopmostOverlay（边缘滑动）现在直接 remove 命中的元素，
+        // 这里若只判 aboutOverlay 非空，会误以为面板还开着而不重建
+        if (aboutOverlay && aboutOverlay.isConnected) { closeAboutPanel(); return; }
         console.log('[BR] About panel opened');
 
         aboutOverlay = document.createElement('div');
@@ -442,6 +444,35 @@
         }
     };
 
+    // 网页版（非原生容器）：下载安卓 APK —— 面向还没安装 App 的新用户。
+    // 从 app-version.json 取最新 apkUrl（带 ?v= 版本号，避免 CF 缓存旧包），
+    // 失败时回退到固定地址。用隐藏 <a download> 同源下载，页面不跳转。
+    window.downloadAndroidApk = function() {
+        var fallback = '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || '');
+        function _go(url) {
+            try {
+                var a = document.createElement('a');
+                a.href = url;
+                a.setAttribute('download', '');
+                a.rel = 'noopener';
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 0);
+            } catch (e) {
+                window.location.href = url;
+            }
+        }
+        fetch('/app-version.json?_=' + Date.now(), { cache: 'no-store' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                var u = (d && d.apkUrl) ? String(d.apkUrl) : fallback;
+                if (u.indexOf('/') !== 0 && u.indexOf('http') !== 0) u = fallback;
+                _go(u);
+            })
+            .catch(function() { _go(fallback); });
+    };
+
     // ============ 定时关闭功能 ============
 
     var timerOverlay = null;
@@ -789,8 +820,20 @@
             : !!(window.Capacitor && window.RadioPlayer));
         // 仅 iOS 原生 APP 显示「前往 App Store 更新」并隐藏应用内更新（App Store 审核要求）；
         // 安卓原生走应用内「检查更新」（安卓无商店上架，应用内下载 APK 是唯一更新通路）；
-        // 网页端保持「检查更新」入口不变。
-        if (!_isNativeContainer) return; // 网页端：App Store 按钮不显示
+        // 网页访客额外提供「下载安卓 App（APK）」入口，面向尚未安装的新用户。
+        if (!_isNativeContainer) {
+            // 网页端：iOS 浏览器装不了 APK，保持原样；其它浏览器显示 APK 下载入口，
+            // 并收起应用内「检查更新」（网页刷新即最新，新用户要的是安装包）。
+            if (!_isIOS) {
+                var _apkRow = document.getElementById('mineApkDlRow');
+                if (_apkRow) _apkRow.style.display = 'flex';
+                var _chkBtn = document.getElementById('mineAboutUpdateBtn');
+                if (_chkBtn) _chkBtn.style.display = 'none';
+                var _updateDesc = document.getElementById('mineUpdateRowDesc');
+                if (_updateDesc) _updateDesc.style.display = 'none';
+            }
+            return;
+        }
         if (!_isIOS) return;             // 安卓原生：App Store 按钮不显示，保留检查更新入口
         var _btn = document.getElementById('mineAboutAppStoreBtn');
         if (_btn) _btn.style.display = 'block';

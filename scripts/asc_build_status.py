@@ -67,7 +67,7 @@ def es256_sign(msg, p8_path):
 def build_jwt():
     now = int(time.time())
     header = b64u(json.dumps({"alg": "ES256", "kid": KEY_ID, "typ": "JWT"}).encode())
-    payload = b64u(json.dumps({"iss": ISSUER, "exp": now + 20 * 60, "aud": "app-storeconnect-v1"}).encode())
+    payload = b64u(json.dumps({"iss": ISSUER, "exp": now + 20 * 60, "aud": "appstoreconnect-v1"}).encode())
     sig = es256_sign(f"{header}.{payload}".encode(), P8)
     return f"{header}.{payload}.{b64u(sig)}"
 
@@ -77,7 +77,7 @@ def main():
         sys.exit("❌ 缺 ASC 凭据（BR_APPLE_* / .p8 文件）")
     token = build_jwt()
     req = urllib.request.Request(
-        "https://api.appstoreconnect.com/v1/builds"
+        "https://api.appstoreconnect.apple.com/v1/builds"
         "?sort=-uploadedDate&limit=3"
         "&fields[builds]=version,uploadedDate,processingState,usesNonExemptEncryption,app"
         "&fields[apps]=name,bundleId"

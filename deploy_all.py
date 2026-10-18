@@ -653,8 +653,12 @@ def main():
         # 会按旧值误判"无需更新 APK"（2026-09-27 清单被旧副本覆盖事故的加固）。
         _am = re.search(r"[?&]v=(\d+)", str(_apk_url))
         _apk_code = int(_am.group(1)) if _am else _vc
+        # minApkCode 继承：本次未上传新 APK（纯前端/后端部署）时沿用线上值。
+        # 否则一次纯前端部署会把上一版"必须装 APK"的门槛降回 0 —— 手里仍是旧 APK 的设备
+        # 会被误导只走热更，原生修复全部丢失（半残态）。含原生时写本次 code（强制装包）。
+        _min_apk = _vc if _has_native else int(_cur_vinfo.get("minApkCode") or 0)
         _vinfo = {"versionCode": _vc, "versionName": _vn,
-                  "minApkCode": _vc if _has_native else 0,
+                  "minApkCode": _min_apk,
                   "apkUrl": _apk_url, "apkSize": _apk_sz, "apkCode": _apk_code}
 
         # ===== 热更新 Web 包：把 www/ 打成 zip 上传，app-version.json 附带 zipUrl =====

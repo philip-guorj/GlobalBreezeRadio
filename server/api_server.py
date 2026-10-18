@@ -81,7 +81,7 @@ import httpx
 import psycopg2
 import psycopg2.extras
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query, Request, Depends, UploadFile, File
+from fastapi import FastAPI, HTTPException, Query, Request, Depends, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse, FileResponse
 from pydantic import BaseModel
@@ -6443,8 +6443,75 @@ def vip_wechat_status(request: Request):
     }
 
 
+def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer_no: str,
+                           verified: bool, platform: str) -> bool:
+    """微信付款提交成功后的自动确认邮件。
+
+    复用服务器 /home/ubuntu/send_mail.py（与 hourly_health / admin 反馈同一机制）。
+    任何异常都只记日志，不影响开通结果。
+    """
+    import subprocess as _sp
+    try:
+        exp_txt = expires_at.strftime("%Y-%m-%d") if expires_at else "永久 / Lifetime"
+        amount_cny = f"CNY {float(amount):.2f}" if amount is not None else "-"
+        amount_rmb = f"¥{float(amount):.2f}" if amount is not None else "-"
+        if verified:
+            subject = "寰宇听风 VIP 已开通 · BreezeRadio VIP Activated"
+            body = (
+                "您好：\n\n"
+                "您的微信付款已确认，寰宇听风 VIP 已开通。\n"
+                f"- 转账单号：{transfer_no}\n"
+                f"- 金额：{amount_rmb}\n"
+                f"- 会员时长：{days} 天\n"
+                f"- 有效期至：{exp_txt}\n\n"
+                "祝收听愉快！如有疑问，请回复本邮件或联系 feedback@globalbreezeradio.com。\n\n"
+                "----------------------------------------\n\n"
+                "Hi,\n\n"
+                "Your WeChat payment has been verified and your BreezeRadio VIP is now active.\n"
+                f"- Transfer no: {transfer_no}\n"
+                f"- Amount: {amount_cny}\n"
+                f"- Duration: {days} days\n"
+                f"- Valid until: {exp_txt}\n\n"
+                "Enjoy the music! Questions? Reply to this email or contact feedback@globalbreezeradio.com.\n"
+            )
+        else:
+            subject = "寰宇听风 已收到付款凭证 · BreezeRadio Payment Received"
+            body = (
+                "您好：\n\n"
+                "我们已收到您的微信付款凭证，正在人工核对，通常 24 小时内完成开通，"
+                "开通后会再发一封邮件通知您。\n"
+                f"- 转账单号：{transfer_no}\n"
+                f"- 金额：{amount_rmb}\n"
+                f"- 会员时长：{days} 天\n\n"
+                "如有疑问，请回复本邮件或联系 feedback@globalbreezeradio.com。\n\n"
+                "----------------------------------------\n\n"
+                "Hi,\n\n"
+                "We have received your WeChat payment proof. Our team is reviewing it manually — "
+                "activation is usually completed within 24 hours, and we will email you again once it is done.\n"
+                f"- Transfer no: {transfer_no}\n"
+                f"- Amount: {amount_cny}\n"
+                f"- Duration: {days} days\n\n"
+                "Questions? Reply to this email or contact feedback@globalbreezeradio.com.\n"
+            )
+        script = os.getenv("BR_SEND_MAIL_SCRIPT", "/home/ubuntu/send_mail.py")
+        if not os.path.exists(script):
+            logger.warning(f"[vip] 确认邮件脚本不存在: {script}")
+            return False
+        r = _sp.run(["python3", script, subject, body, "--to", to_addr],
+                    capture_output=True, text=True, timeout=45)
+        ok = r.returncode == 0
+        if not ok:
+            logger.warning(f"[vip] 确认邮件发送失败({r.returncode}): "
+                           f"{((r.stdout or '') + (r.stderr or '')).strip()[:300]}")
+        return ok
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[vip] 确认邮件发送异常: {e}")
+        return False
+
+
 @app.post("/api/v2/vip/wechat/submit")
-async def vip_wechat_submit(image: UploadFile = File(...), request: Request = None,
+async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] = Form(None),
+                            request: Request = None,
                             platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
     """安卓/Web 用户上传微信支付成功截图 → OCR → 校验 → 自动/转人工发放 VIP。
 
@@ -6454,8 +6521,15 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
       - 收款人(果换米)做模糊包含校验：匹配则自动发放，否则转 pending 人工
       - 截图存私有目录（不暴露公网），含卡号后四位属隐私
       - 权益入库平台标签跟随客户端真实平台（android/web），不再固定 'android'
+      - 必须填写联系邮箱：用于发送开通确认邮件（付款凭证之外的联系凭据）
     """
     uid = get_user_id(request)
+    # 邮箱：必填 + 轻量格式校验（只做能发出邮件的合理性判断，不做严格 RFC 校验）
+    email = (email or "").strip()
+    if not email:
+        raise HTTPException(400, "请填写邮箱地址，用于接收开通确认邮件")
+    if len(email) > 254 or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", email):
+        raise HTTPException(400, "邮箱格式不正确，请检查后重试")
     # 入库平台标签跟随客户端真实平台（前端 submit 会带 &platform=）
     p = entitlement.get_client_platform(request, platform)
     plat_tag = p if p in ("android", "web", "ios") else "android"
@@ -6537,20 +6611,27 @@ async def vip_wechat_submit(image: UploadFile = File(...), request: Request = No
             cur.execute(
                 """INSERT INTO vip_payment_proofs
                    (user_id,platform,transfer_no,amount,payee,method,raw_json,
-                    screenshot_path,status,vip_expires_at,review_note,created_at,updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
+                    screenshot_path,status,vip_expires_at,review_note,contact_email,created_at,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
                 (uid, plat_tag, transfer_no, amount, payee, proof.get("method"),
                  json.dumps(proof, ensure_ascii=False), fpath, review_status,
-                 expires_at, review_note))
+                 expires_at, review_note, email))
         conn.commit()
     finally:
         conn.close()
 
+    # 提交成功（自动开通或转人工）都发确认邮件；邮件失败不影响开通结果
+    mail_sent = await asyncio.to_thread(
+        _send_vip_confirm_mail, email, amount, days, expires_at,
+        transfer_no, review_status == "verified", plat_tag)
+
     if review_status == "verified":
         return {"status": "ok", "vip": True, "review": "auto",
-                "expires_at": expires_at.isoformat() if expires_at else None}
+                "expires_at": expires_at.isoformat() if expires_at else None,
+                "mail_sent": bool(mail_sent)}
     return {"status": "ok", "vip": False, "review": "pending",
-            "message": "已提交，客服核对后开通"}
+            "message": "已提交，客服核对后开通",
+            "mail_sent": bool(mail_sent)}
 
 
 @app.post("/api/v2/admin/vip/wechat/review")

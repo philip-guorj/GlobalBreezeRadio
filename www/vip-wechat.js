@@ -108,6 +108,20 @@
             tip.textContent = _t('vipWechatTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
             tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
 
+            // 联系邮箱：必填。付款凭证之外的另一项联系凭据，开通结果（自动/人工）都会发确认邮件。
+            var email = document.createElement('input');
+            email.type = 'email';
+            email.inputMode = 'email';
+            email.autocomplete = 'email';
+            email.placeholder = _t('vipEmailPlaceholder', '邮箱地址（用于接收开通确认邮件）');
+            try { email.value = global.localStorage.getItem('brVipEmail') || ''; } catch (e) { /* ignore */ }
+            email.style.cssText = 'width:100%;box-sizing:border-box;font-size:14px;padding:10px 12px;'
+                + 'margin-bottom:6px;border:1px solid #ddd;border-radius:10px;background:#fff;color:#333;';
+
+            var emailHint = document.createElement('div');
+            emailHint.textContent = _t('vipEmailHint', '付款成功后，开通结果会发送到该邮箱');
+            emailHint.style.cssText = 'font-size:12px;color:#888;margin-bottom:8px;line-height:1.4;';
+
             var file = document.createElement('input');
             file.type = 'file';
             file.accept = 'image/*';
@@ -121,10 +135,22 @@
             submit.style.cssText = 'width:100%;padding:12px 0;border:0;border-radius:10px;'
                 + 'background:var(--ios-blue,#007aff);color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
             submit.onclick = function () {
+                var _email = (email.value || '').trim();
+                if (!_email) {
+                    status.textContent = _t('vipEmailRequired', '请先填写邮箱地址');
+                    try { email.focus(); } catch (e) { /* ignore */ }
+                    return;
+                }
+                if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(_email)) {
+                    status.textContent = _t('vipEmailInvalid', '邮箱格式不正确，请检查后重试');
+                    try { email.focus(); } catch (e) { /* ignore */ }
+                    return;
+                }
+                try { global.localStorage.setItem('brVipEmail', _email); } catch (e) { /* ignore */ }
                 if (!file.files || !file.files[0]) { status.textContent = _t('vipNoImage', '请先选择付款截图'); return; }
                 submit.disabled = true; submit.textContent = _t('vipRecognizing', '识别中…');
                 status.textContent = '';
-                api._upload(file.files[0], status, submit, wrap);
+                api._upload(file.files[0], _email, status, submit, wrap);
             };
 
             var later = document.createElement('button');
@@ -136,16 +162,18 @@
             later.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
 
             box.appendChild(h); box.appendChild(sub); box.appendChild(qr);
-            box.appendChild(tip); box.appendChild(file); box.appendChild(status);
+            box.appendChild(tip); box.appendChild(email); box.appendChild(emailHint);
+            box.appendChild(file); box.appendChild(status);
             box.appendChild(submit); box.appendChild(later);
             wrap.appendChild(box);
             wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.parentNode.removeChild(wrap); });
             document.body.appendChild(wrap);
         },
 
-        _upload: function (fileObj, statusEl, btn, wrap) {
+        _upload: function (fileObj, emailVal, statusEl, btn, wrap) {
             var fd = new FormData();
             fd.append('image', fileObj);
+            fd.append('email', emailVal || '');
             var headers = {};
             var tk = token();
             if (tk) headers['Authorization'] = 'Bearer ' + tk;
@@ -172,7 +200,9 @@
                             if (refreshed && typeof refreshed.then === 'function') refreshed.then(showDone, showDone);
                             else showDone();
                         } else {
-                            toast(_t('vipPending', '已提交，客服核对后开通'));
+                            toast((j.mail_sent
+                                ? _t('vipPendingMail', '已提交，确认邮件已发送至 {0}')
+                                : _t('vipPending', '已提交，客服核对后开通')).replace('{0}', emailVal));
                         }
                         return;
                     }

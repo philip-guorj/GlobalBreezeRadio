@@ -1522,7 +1522,7 @@
             { sec: 'helpSec3', qs: [10, 11, 12, 13, 14, 15, 16] },
             { sec: 'helpSec4', qs: [17, 18, 19] },
             { sec: 'helpSec5', qs: [20, 21, 22, 23] },
-            { sec: 'helpSec6', qs: [24, 25, 26, 27] },
+            { sec: 'helpSec6', qs: [24, 25, 26, 27, 34] },
             { sec: 'helpSec7', qs: [28, 29] },
             { sec: 'helpSec8', qs: [30, 31, 32, 33] }
         ];
@@ -1582,8 +1582,23 @@
         return window.Entitlement.isVip() || !window.Entitlement.isEnforced();
     }
 
+    // VIP 用户的默认主题色：仅在「我的 → 配色方案」里从未显式选过（无存储）时生效。
+    // 边界：
+    //   - 显式选择永远优先 —— setColorTheme 连 default 也会写入存储，故「存过 = 选过」；
+    //   - VIP 过期/注销 → _canUseTheme('qiuxiang') 失败 → 自动回落品牌红，无需清理存储；
+    //   - VIP 状态晚到（启动后异步拉到）→ br:entitlement-changed / _onDomReady 会重算着色；
+    //     首帧可能先看到品牌红、VIP 判定回来后变为秋香（属预期，不阻塞首绘）。
+    var COLOR_THEME_VIP_DEFAULT = 'qiuxiang';
+
     window.getColorTheme = function() {
-        var t = localStorage.getItem(COLOR_THEME_KEY) || 'default';
+        var stored = localStorage.getItem(COLOR_THEME_KEY);
+        var t = stored;
+        if (!t || !COLOR_THEMES[t]) {
+            // 未选择 / 存储值失效 → 兜底默认：VIP 秋香，非 VIP 品牌红（门控关闭时 _canUseTheme 全放行，行为不变）
+            var vip = false;
+            try { vip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()); } catch (e) {}
+            t = vip ? COLOR_THEME_VIP_DEFAULT : 'default';
+        }
         // 免费用户（门控开启时）不得保留付费主题，回退默认，避免越权显示
         if (!_canUseTheme(t)) return 'default';
         return t;

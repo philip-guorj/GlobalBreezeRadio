@@ -18,6 +18,11 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1038 | 6.7.4 | 2026-10-18 | patch | 登录页英文邮箱占位符过长被输入框裁切，缩短为 Sync favorites & personalized picks |
+| 1037 | 6.7.3 | 2026-10-18 | patch | 微信付款凭证页新增必填联系邮箱（带格式校验并记住上次填写），提交成功后自动发送开通确认邮件（自动开通/转人工两种文案）；凭证表新增 contact_email 列 |
+| 1036 | 6.7.2 | 2026-10-18 | patch | 网页版「我的 → 版本更新」新增安卓 APK 下载入口（新用户直接下载安装包，iOS 浏览器不显示，原生 App 内仍走检查更新）；帮助第 33 问同步补充 |
+| 1035 | 6.7.1 | 2026-10-18 | patch | 修复我的页「法律条款」栏目英文翻译缺失（用户协议/隐私政策两行硬编码中文改为 i18n 键 mineEula/mineEulaDesc/minePrivacy/minePrivacyDesc，中英双语补齐） |
+| 1034 | 6.7.0 | 2026-10-18 | minor | iOS 锁屏/耳机支持上一台/下一台（原生注册远程命令并转发 JS，含同方向去重）；帮助内容对齐现状（分组 ＋/－/⋯、关于页检查更新、推荐栏目 CN/HK/MO 口径）；用户协议/隐私政策更新（品牌名 GlobalBreezeRadio、注销账号自助入口） |
 | 1033 | 6.6.29 | 2026-10-18 | patch | 安卓不再向 WebView mediaSession 写元数据：避免与原生 MediaSession 形成双会话，ColorOS 锁屏/通知媒体分页出现同图标多份 |
 | 1032 | 6.6.28 | 2026-10-18 | patch | SVG 台标（如 NPO Radio 1）：页面/迷你栏改走 /proxy/audio 栅格化通道（返回PNG），修复页面兜底图而通知栏正常的通道不一致 |
 | 1031 | 6.6.27 | 2026-10-18 | patch | 修复点台不出声/声音留在旧台：6.6.15 图标重构误删安卓 ExoPlayer 分支的 RadioPlayer.play() 与 pushPlaylistToNative() 调用，已恢复 |
