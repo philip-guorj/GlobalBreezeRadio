@@ -1829,10 +1829,10 @@ public class RadioService extends Service {
         int w = src.getWidth();
         int h = src.getHeight();
         if (w <= 0 || h <= 0) return src;
-        // 内容长边目标 = 画布 90%：允许放大（等比，宽高比不变 → 不会变形）。
+        // 内容长边目标 = 画布 95%：允许放大（等比，宽高比不变 → 不会变形）。
         // 小图不放大时只占画布 ~20%，SystemUI 大窗会把位图整张渲染，图标就只剩小窗大小；
         // 尺寸观感必须以窗口为准，插值模糊只能靠服务端源图质量改善。
-        int target = Math.max(1, Math.round(maxSide * 0.9f));
+        int target = Math.max(1, Math.round(maxSide * 0.95f));
         float ratio = (float) target / Math.max(w, h);
         int dw = Math.max(1, Math.round(w * ratio));
         int dh = Math.max(1, Math.round(h * ratio));
