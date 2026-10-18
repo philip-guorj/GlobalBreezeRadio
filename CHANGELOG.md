@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1033 | 6.6.29 | 2026-10-18 | patch | 安卓不再向 WebView mediaSession 写元数据：避免与原生 MediaSession 形成双会话，ColorOS 锁屏/通知媒体分页出现同图标多份 |
 | 1032 | 6.6.28 | 2026-10-18 | patch | SVG 台标（如 NPO Radio 1）：页面/迷你栏改走 /proxy/audio 栅格化通道（返回PNG），修复页面兜底图而通知栏正常的通道不一致 |
 | 1031 | 6.6.27 | 2026-10-18 | patch | 修复点台不出声/声音留在旧台：6.6.15 图标重构误删安卓 ExoPlayer 分支的 RadioPlayer.play() 与 pushPlaylistToNative() 调用，已恢复 |
 | 1030 | 6.6.26 | 2026-10-18 | patch | 「版本更新」恢复为独立栏目（关于卡片上方），检查更新/App Store 入口从关于卡片移出；关于卡仅保留版本号与联系方式 |

@@ -458,32 +458,11 @@
                         markStationConnected(station);
                         _exoPendingStation = null;
                         _exoPendingIndex = -1;
-                        // 同步更新通知栏 MediaSession 元数据，确保与迷你播放栏一致
-                        try {
-                            if (navigator.mediaSession) {
-                                var artwork = undefined;
-                                if (station.favicon && isValidFavicon(station.favicon)) {
-                                    var src = safeFaviconUrl(station.favicon);
-                                    artwork = [
-                                        { src: src, sizes: '96x96', type: 'image/png' },
-                                        { src: src, sizes: '192x192', type: 'image/png' },
-                                        { src: src, sizes: '512x512', type: 'image/png' }
-                                    ];
-                                    var ext = src.split('.').pop().toLowerCase();
-                                    if (ext === 'svg') {
-                                        artwork = [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
-                                    } else if (ext === 'ico') {
-                                        artwork = [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
-                                    }
-                                }
-                                navigator.mediaSession.metadata = new MediaMetadata({
-                                    title: station.name || '电台',
-                                    artist: station.country || '',
-                                    album: 'GlobalBreezeRadio',
-                                    artwork: artwork
-                                });
-                            }
-                        } catch(e) {}
+                        // 【注意】安卓原生（ExoPlayer）播放时不要写 WebView 的 mediaSession 元数据：
+                        // 系统里会同时存在原生 MediaSession 与 WebView 的 MediaSessionHelper 两个会话，
+                        // ColorOS 等厂商锁屏会把 WebView 会话的原始大图 favicon（如 1024×1024 JPG）
+                        // 渲染成整屏封面 + 模糊氛围背景，叠加原生卡片后表现为「同一个图标出现三份」。
+                        // 安卓锁屏只认原生会话（封面由 setStationIconBitmap 通道下发）。
                     }
                     updateStationHighlight();
                     return;
@@ -673,6 +652,12 @@
         function updateMediaSessionMetadata() {
             var station = getStationInfo();
             if (!station) { syncPlaybackState(); return; }
+            // 安卓原生（ExoPlayer）时跳过：只由原生 MediaSession 上报（见 _startExoPlaybackCheck
+            // 处注释——双会话会让 ColorOS 锁屏把 WebView 侧的原始大图渲染成整屏封面 + 模糊背景）
+            if (window.RadioPlayer && typeof window.RadioPlayer.isPlaying === 'function') {
+                syncPlaybackState();
+                return;
+            }
 
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: station.name || '电台',
