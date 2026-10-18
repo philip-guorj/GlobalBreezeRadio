@@ -1265,6 +1265,16 @@
                 + _reportText(r.labelKey, r.def) + '</label>';
         }
 
+        // 联系邮箱：已登录则预填账号邮箱；未登录让用户手填（提交时校验）
+        var _emailPrefill = '';
+        try {
+            var _ui = (typeof window.getUserInfo === 'function') ? window.getUserInfo() : null;
+            if (_ui && _ui.email) _emailPrefill = String(_ui.email);
+        } catch (err2) { /* 未登录等 */ }
+        var emailEsc = _emailPrefill.replace(/[<>&"]/g, function (c) {
+            return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c];
+        });
+
         var sname = String(st.name || '').replace(/[<>&"]/g, function (c) {
             return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c];
         });
@@ -1273,11 +1283,17 @@
         ov.id = 'brReportOverlay';
         ov.style.cssText = 'position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,0.45);display:flex;align-items:flex-end;justify-content:center;';
         ov.innerHTML =
-            '<div role="dialog" aria-modal="true" id="brReportCard" style="background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 20px calc(16px + env(safe-area-inset-bottom));font-family:inherit;">'
+            '<div role="dialog" aria-modal="true" id="brReportCard" style="background:#fff;width:100%;max-width:520px;max-height:86vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 20px calc(16px + env(safe-area-inset-bottom));font-family:inherit;">'
             + '<div style="width:36px;height:4px;border-radius:2px;background:#d8d8de;margin:0 auto 12px;"></div>'
             + '<div style="font-size:16px;font-weight:700;color:#111;margin-bottom:4px;">' + _reportText('reportTitle', '举报电台') + '</div>'
             + '<div style="font-size:12px;color:#8a8a92;margin-bottom:10px;">' + _reportText('reportStationName', '电台') + '：' + sname + '</div>'
             + '<div style="display:flex;flex-direction:column;gap:2px;margin-bottom:10px;">' + bodyRadio + '</div>'
+            + '<div style="margin-bottom:10px;">'
+            + '<input id="brReportEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="'
+            + _reportText('reportEmailPlaceholder', '联系邮箱（必填，用于接收处理结果）')
+            + '" value="' + emailEsc
+            + '" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #e3e3e8;border-radius:10px;font-size:13px;font-family:inherit;">'
+            + '</div>'
             + '<textarea id="brReportDetail" maxlength="500" rows="2" placeholder="'
             + _reportText('reportDetailPlaceholder', '补充说明（可选）')
             + '" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #e3e3e8;border-radius:10px;font-size:13px;resize:none;font-family:inherit;"></textarea>'
@@ -1297,6 +1313,13 @@
             var reasonEl = ov.querySelector('input[name="brReportReason"]:checked');
             var reason = reasonEl ? reasonEl.value : 'other';
             var detail = (ov.querySelector('#brReportDetail').value || '').trim();
+            var email = (ov.querySelector('#brReportEmail').value || '').trim();
+            // 邮箱必填：用于把处理结果反馈给举报人（App Store 1.2 内容治理闭环）
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                if (window.showToast) window.showToast(_reportText('reportEmailInvalid', '请输入有效的邮箱地址'));
+                ov.querySelector('#brReportEmail').focus();
+                return;
+            }
             var btn = ov.querySelector('#brReportSubmit');
             btn.disabled = true;
             btn.style.opacity = '0.6';
@@ -1314,6 +1337,7 @@
                     station_name: String(st.name || ''),
                     reason: reason,
                     detail: detail,
+                    contact_email: email,
                     device_id: deviceId
                 })
             }).then(function (resp) {

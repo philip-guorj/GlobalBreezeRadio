@@ -5095,6 +5095,7 @@ class StationReport(BaseModel):
     station_name: str = ""
     reason: str                       # nsfw / violence / copyright / broken / other
     detail: str = ""
+    contact_email: str = ""           # 举报人联系邮箱（必填：处理结果反馈用）
     device_id: str = ""
 
 
@@ -5140,13 +5141,16 @@ def validate_station_url(url: str) -> dict:
 # ============================================================
 
 _REPORT_REASONS = {"nsfw", "violence", "copyright", "broken", "other"}
+# 联系邮箱格式：x@y.z 形式（举报结果反馈到该邮箱；宽松校验，防明显乱填）
+_REPORT_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 @app.post("/api/v1/stations/report")
 def report_station(rep: StationReport, request: Request):
-    """用户举报问题电台（匿名可用，不要求登录）。
+    """用户举报问题电台（匿名可用，不要求登录；联系邮箱必填）。
 
     - reason 白名单校验，detail 截断 500 字，防滥用
+    - contact_email 必填且做格式校验：管理后台依据邮箱把处理结果反馈给举报人
     - （station_uuid, device_id）唯一索引：同设备对同一台仅记录一次，
       重复提交返回幂等成功；对未入库电台也接受举报（station_id 为空）
     - ip 仅内部风控存底，不下发任何前端
@@ -5158,6 +5162,9 @@ def report_station(rep: StationReport, request: Request):
     sname = (rep.station_name or "").strip()[:300]
     if not suuid and not sname:
         raise HTTPException(400, "缺少电台标识")
+    contact_email = (rep.contact_email or "").strip().lower()[:254]
+    if not _REPORT_EMAIL_RE.match(contact_email):
+        raise HTTPException(400, "请填写有效的联系邮箱")
     device_id = (rep.device_id or "").strip()[:64]
     detail = (rep.detail or "").strip()[:500]
 
@@ -5180,9 +5187,9 @@ def report_station(rep: StationReport, request: Request):
             try:
                 cur.execute(
                     """INSERT INTO station_reports
-                       (station_uuid, station_id, station_name, reason, detail, device_id, ip_address)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                    (suuid, station_id, sname, reason, detail, device_id,
+                       (station_uuid, station_id, station_name, reason, detail, contact_email, device_id, ip_address)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (suuid, station_id, sname, reason, detail, contact_email, device_id,
                      _extract_client_ip(request)),
                 )
             except psycopg2.errors.UniqueViolation:
@@ -5193,7 +5200,7 @@ def report_station(rep: StationReport, request: Request):
             "status": "ok",
             "duplicate": duplicate,
             "message": ("你已举报过该电台，我们会尽快核实处理" if duplicate
-                        else "已收到举报，我们将在 24 小时内核实处理"),
+                        else "已收到举报，我们将在 24 小时内核实处理，处理结果会发送到你的邮箱"),
         }
     finally:
         conn.close()

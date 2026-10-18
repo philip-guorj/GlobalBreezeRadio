@@ -161,26 +161,39 @@ TABLE_CONFIG = {
     "station_reports": {
         "title": "⚠️ 举报记录",
         "pk": "id",
-        "list_cols": ["id", "station_name", "reason", "detail", "device_id", "status", "review_note", "created_at"],
-        "edit_cols": ["status", "review_note"],
-        "readonly_cols": ["id", "station_uuid", "station_name", "reason", "detail", "device_id", "ip_address", "created_at"],
-        "search_cols": ["station_name", "reason", "status"],
+        "list_cols": ["id", "station_name", "reason", "detail", "contact_email", "device_id", "status", "review_note", "created_at"],
+        "readonly_cols": ["id", "station_uuid", "station_name", "reason", "detail", "contact_email", "device_id", "ip_address", "created_at"],
+        "search_cols": ["station_name", "reason", "status", "contact_email"],
         "display": "举报记录",
         "count_sql": "SELECT COUNT(*) FROM station_reports",
         "join_list": """SELECT r.id, COALESCE(s.name, r.station_name) as station_name, r.reason, r.detail,
-                  r.device_id, r.status, r.review_note, r.created_at
+                  r.contact_email, r.device_id, r.status, r.review_note, r.created_at
                   FROM station_reports r
                   LEFT JOIN stations s ON s.station_uuid = CASE
                       WHEN r.station_uuid ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                       THEN r.station_uuid::uuid ELSE NULL END
                   ORDER BY r.created_at DESC""",
-        "list_display_cols": ["id", "station_name", "reason", "detail", "device_id", "status", "review_note", "created_at"],
+        "list_display_cols": ["id", "station_name", "reason", "detail", "contact_email", "device_id", "status", "review_note", "created_at"],
         "order_by": "created_at DESC",
     },
 }
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("admin_server")
+
+# ========== 举报状态六态流转（2026-10-18，App Store 1.2 内容治理） ==========
+# pending 待处理 → verified 已核实 → handled 已处置 → feedbacked 已反馈 → closed 处理完毕
+# dismissed 已驳回（误报/无效，可从任意阶段进入）
+REPORT_STATUSES = {
+    "pending":    {"label": "待处理",   "fg": "#b45309", "bg": "#fef3c7"},
+    "verified":   {"label": "已核实",   "fg": "#1d4ed8", "bg": "#dbeafe"},
+    "handled":    {"label": "已处置",   "fg": "#6d28d9", "bg": "#ede9fe"},
+    "feedbacked": {"label": "已反馈",   "fg": "#047857", "bg": "#d1fae5"},
+    "closed":     {"label": "处理完毕", "fg": "#374151", "bg": "#e5e7eb"},
+    "dismissed":  {"label": "已驳回",   "fg": "#6b7280", "bg": "#f3f4f6"},
+}
+# 处理结果反馈邮件：复用服务器 send_mail.py（与 hourly_health 同一机制）
+SEND_MAIL_SCRIPT = os.getenv("BR_SEND_MAIL_SCRIPT", "/home/ubuntu/send_mail.py")
 
 # ========== 配置 ==========
 ADMIN_USER = os.getenv("BR_ADMIN_USER", "admin")
@@ -650,19 +663,17 @@ def column_types(table_name: str) -> dict:
     return {c["column_name"]: c["data_type"] for c in get_column_info(table_name)}
 
 
-def fetch_rows(table_key: str, offset=0, limit=50, q=""):
-    """获取表数据（支持搜索和分页）"""
+def fetch_rows(table_key: str, offset=0, limit=50, q="", status=""):
+    """获取表数据（支持搜索、状态筛选和分页）
+
+    status: 仅举报记录表生效（六态筛选）；其他表忽略。
+    """
     cfg = TABLE_CONFIG[table_key]
     real_table = get_table_name(table_key)
     pk = cfg["pk"]
-    
+
     conn = get_conn()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        # 计数
-        count_sql = cfg.get("count_sql", f"SELECT COUNT(*) FROM {real_table}")
-        cur.execute(count_sql)
-        total = cur.fetchone()[cur.description[0][0]]
-        
         # 查询数据
         if "join_list" in cfg:
             base_sql = cfg["join_list"]
@@ -670,27 +681,38 @@ def fetch_rows(table_key: str, offset=0, limit=50, q=""):
         else:
             list_cols = cfg["list_cols"]
             base_sql = f"SELECT {', '.join(list_cols)} FROM {real_table}"
-        
-        # 搜索
+
+        # 组装筛选条件（搜索 + 状态），同一组条件同时用于数据与计数，
+        # 修正旧版「计数不跟随搜索」导致的分页口径不一致
+        conds, cond_params = [], []
         search_cols = cfg.get("search_cols", [])
         if q and search_cols:
             like_parts = [f"CAST({c} AS TEXT) ILIKE %s" for c in search_cols]
-            search_condition = " OR ".join(like_parts)
+            conds.append("(" + " OR ".join(like_parts) + ")")
+            cond_params += [f"%{q}%"] * len(search_cols)
+        if status and table_key == "station_reports":
+            # 用限定名 r.status，避免与 join 别名列歧义
+            conds.append("r.status = %s")
+            cond_params.append(status)
+        if conds:
+            cond_sql = " AND ".join(conds)
             if "WHERE" in base_sql.upper():
-                base_sql += f" AND ({search_condition})"
+                base_sql += f" AND {cond_sql}"
             else:
-                base_sql += f" WHERE ({search_condition})"
-            like_params = [f"%{q}%"] * len(search_cols)
+                base_sql += f" WHERE {cond_sql}"
+            count_sql = f"SELECT COUNT(*) FROM ({base_sql}) AS _c"
         else:
-            like_params = []
-        
+            count_sql = cfg.get("count_sql", f"SELECT COUNT(*) FROM {real_table}")
+        cur.execute(count_sql, cond_params)
+        total = cur.fetchone()[cur.description[0][0]]
+
         # 排序和分页
         if "ORDER BY" not in base_sql.upper():
             order_by = cfg.get("order_by", f"{pk} DESC")
             base_sql += f" ORDER BY {order_by}"
         base_sql += " LIMIT %s OFFSET %s"
-        
-        cur.execute(base_sql, like_params + [limit, offset])
+
+        cur.execute(base_sql, cond_params + [limit, offset])
         rows = cur.fetchall()
     conn.close()
     return rows, total, list_cols
@@ -1530,7 +1552,8 @@ def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
     if table_key not in TABLE_CONFIG:
         return HTMLResponse("<div class='error-box'>未知表: " + table_key + "</div>", status_code=404)
     cfg = TABLE_CONFIG[table_key]
-    rows, total, list_cols = fetch_rows(table_key, offset, limit, q)
+    status_filter = (request.query_params.get("status") or "").strip().lower()
+    rows, total, list_cols = fetch_rows(table_key, offset, limit, q, status=status_filter)
     
     # 富化 IP 地理区域（对有 ip_address 的表）
     if rows and "ip_address" in list_cols:
@@ -1569,6 +1592,9 @@ def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
         pk=cfg["pk"], list_cols=list_cols, rows=rows,
         total=total, offset=offset, limit=limit, q=q,
         searchable=bool(cfg.get("search_cols")),
+        report_status=REPORT_STATUSES if table_key == "station_reports" else {},
+        status_filter=status_filter,
+        select_cols=({"status": REPORT_STATUSES} if table_key == "station_reports" else {}),
         can_add=True, can_edit=True, can_delete=True,
         show_form=show_form, edit_id=edit_id, form_cols=form_cols, form_action=form_action,
         msg=msg, msg_type=msg_type,
@@ -1605,6 +1631,7 @@ def db_table_add_form(request: Request, table_key: str):
         total=0, offset=0, limit=50, q="",
         searchable=False, can_add=False, can_edit=False, can_delete=False,
         show_form=True, edit_id=None, form_cols=form_cols,
+        select_cols=({"status": REPORT_STATUSES} if table_key == "station_reports" else {}),
         form_action=f"/admin/db/{table_key}/add", msg="", msg_type="ok",
     ))
 
@@ -1670,8 +1697,8 @@ async def update_report_status(request: Request, report_id: int):
     """批量或单条更新举报状态。
 
     请求体（JSON）：
-      { "status": "processed"|"dismissed", "review_note": "备注" }
-    - status 必填：processed（已处理）或 dismissed（误报）
+      { "status": "<六态之一>", "review_note": "备注" }
+    - status 必填：pending / verified / handled / feedbacked / closed / dismissed 之一
     - review_note 可选：管理员备注
     """
     redir = require_admin(request)
@@ -1684,8 +1711,8 @@ async def update_report_status(request: Request, report_id: int):
         return JSONResponse(status_code=400, content={"ok": False, "error": "无效的 JSON"})
 
     new_status = (body.get("status") or "").strip().lower()
-    if new_status not in ("processed", "dismissed"):
-        return JSONResponse(status_code=400, content={"ok": False, "error": "status 必须为 processed 或 dismissed"})
+    if new_status not in REPORT_STATUSES:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "status 必须为六态之一: " + "/".join(REPORT_STATUSES)})
     review_note = (body.get("review_note") or "").strip()[:500]
 
     conn = get_conn()
@@ -1718,7 +1745,7 @@ async def bulk_update_report_status(request: Request):
     """批量更新举报状态。
 
     请求体（JSON）：
-      { "ids": [1, 2, 3], "status": "processed"|"dismissed", "review_note": "备注" }
+      { "ids": [1, 2, 3], "status": "<六态之一>", "review_note": "备注" }
     """
     redir = require_admin(request)
     if redir:
@@ -1731,8 +1758,8 @@ async def bulk_update_report_status(request: Request):
 
     ids = body.get("ids") or []
     new_status = (body.get("status") or "").strip().lower()
-    if new_status not in ("processed", "dismissed"):
-        return JSONResponse(status_code=400, content={"ok": False, "error": "status 必须为 processed 或 dismissed"})
+    if new_status not in REPORT_STATUSES:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "status 必须为六态之一: " + "/".join(REPORT_STATUSES)})
     if not ids:
         return JSONResponse(status_code=400, content={"ok": False, "error": "ids 不能为空"})
     review_note = (body.get("review_note") or "").strip()[:500]
@@ -1759,6 +1786,99 @@ async def bulk_update_report_status(request: Request):
         conn.close()
 
     return JSONResponse({"ok": True, "updated": updated})
+
+
+def _send_report_feedback_mail(to_addr: str, subject: str, body: str):
+    """复用服务器 /home/ubuntu/send_mail.py 发邮件（与 hourly_health 同一机制）。
+
+    返回 (ok, 输出信息截断)；admin_server 以 ubuntu 工作目录运行，脚本可达。
+    """
+    try:
+        result = subprocess.run(
+            ["python3", SEND_MAIL_SCRIPT, subject, body, "--to", to_addr],
+            capture_output=True, text=True, timeout=60,
+        )
+        out = ((result.stdout or "") + (result.stderr or "")).strip()
+        return result.returncode == 0, out[:500]
+    except Exception as e:  # noqa: BLE001
+        return False, str(e)[:300]
+
+
+def _append_review_note(prev: str, content: str) -> str:
+    """把反馈内容追加到管理员备注：保留历史，标注日期与「已反馈」"""
+    stamp = datetime.now().strftime("%Y-%m-%d")
+    entry = f"已反馈({stamp}): {content[:200]}"
+    return f"{prev}\n{entry}" if prev else entry
+
+
+@app.post("/admin/api/reports/{report_id}/feedback")
+async def feedback_report(request: Request, report_id: int):
+    """把处理结果邮件反馈给举报人，并把状态置为已反馈。
+
+    请求体（JSON）：
+      { "content": "处理结果说明" }
+    - content 必填（将作为邮件正文核心内容）
+    - 该举报未留邮箱时拒绝（历史数据可能为空）
+    - 邮件发送失败时不改状态，返回错误让管理员重试
+    """
+    redir = require_admin(request)
+    if redir:
+        return redir
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "无效的 JSON"})
+    content = (body.get("content") or "").strip()[:2000]
+    if not content:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "反馈内容不能为空"})
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT station_name, contact_email, status, review_note FROM station_reports WHERE id = %s",
+                (report_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return JSONResponse(status_code=404, content={"ok": False, "error": "举报记录不存在"})
+            station_name, contact_email, _status, prev_note = row
+            if not contact_email:
+                return JSONResponse(status_code=400, content={"ok": False, "error": "该举报未留联系邮箱，无法自动反馈"})
+
+            subject = f"【寰宇听风】您举报的电台已有处理结果"
+            mail_body = (
+                f"您好：\n\n"
+                f"您在「寰宇听风」举报的电台「{station_name or ''}」已有处理结果：\n\n"
+                f"{content}\n\n"
+                f"感谢您帮助我们改善收听环境。如仍有问题，直接回复本邮件即可。\n\n"
+                f"—— 寰宇听风团队"
+            )
+    finally:
+        conn.close()
+
+    ok, out = _send_report_feedback_mail(contact_email, subject, mail_body)
+    if not ok:
+        logger.error(f"[reports] 反馈邮件发送失败 #{report_id} → {contact_email}: {out}")
+        return JSONResponse(status_code=500, content={"ok": False, "error": f"邮件发送失败，请重试或线下联系举报人: {out}"})
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE station_reports SET status = 'feedbacked', review_note = %s, reviewed_at = NOW() WHERE id = %s",
+                (_append_review_note(prev_note, content), report_id),
+            )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"[reports] 反馈后状态更新失败 #{report_id}: {e}")
+        return JSONResponse(status_code=500, content={"ok": False, "error": f"邮件已发送，但状态更新失败: {e}"})
+    finally:
+        conn.close()
+
+    return JSONResponse({"ok": True, "id": report_id, "status": "feedbacked"})
 
 
 @app.post("/admin/invite-codes/generate")
