@@ -731,6 +731,125 @@
         });
     }
 
+    /**
+     * 把当前电台的图标下发给原生（安卓通知栏 / iOS 锁屏·控制中心封面）。
+     *
+     * 两端共用同一份 canvas 产物：经服务端 /proxy/audio 代理拉图（响应带 ACAO:*，
+     * canvas 不被跨域污染）→ 等比缩放居中补透明边 → 128×128 PNG dataURL。
+     *  - 安卓：window.RadioPlayer.setStationIconBitmapFor(url, data)（旧 APK 回退 setStationIconBitmap）
+     *  - iOS ：window.webkit.messageHandlers.nowPlayingBridge.postMessage({type:'icon', ...})
+     * 与页面上显示的图标同源；原生不再自己直连/代理取图——那正是 iOS 缺图的根因：
+     * iOS 直连原始 favicon（如 NBC 的 https://iscale.iheart.com/catalog/live/6043）常常
+     * 不可达，而安卓一直吃的就是这份 dataURL，所以安卓一直好、iOS 一直缺。
+     */
+    function pushStationIconToNative(station) {
+        if (!station) return;
+        var mh = null;
+        try {
+            mh = (window.webkit && window.webkit.messageHandlers
+                && window.webkit.messageHandlers.nowPlayingBridge) || null;
+        } catch (e) { mh = null; }
+        var rp = window.RadioPlayer || null;
+        var hasAndroidSink = !!(rp && (rp.setStationIconBitmapFor || rp.setStationIconBitmap));
+        if (!hasAndroidSink && !mh) return;
+
+        // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
+        // 避免远程 favicon 在手机端不可达时落到默认图标。
+        // faviconLocalUrl 仅按 hash 猜测本地 PNG 地址、不校验文件是否真实存在；未预下载成功的
+        // 电台（含 .ico 未被 worker 转 PNG 的）会拿到 404，故下面按 [本地固化图标, 原始 favicon]
+        // 顺序回退，任一成功即生成 PNG 下发。
+        var iconUrl = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '')
+            || station.favicon || station.icon || '';
+        var originalFavicon = station.favicon || station.icon || '';
+        var iconCandidates = [];
+        if (iconUrl) iconCandidates.push(iconUrl);
+        if (originalFavicon && iconCandidates.indexOf(originalFavicon) === -1) iconCandidates.push(originalFavicon);
+
+        // 安卓「URL 快速通」：原生先拿地址，能直接取到就先显示（canvas 产物随后覆盖）
+        if (rp && rp.setStationIcon) {
+            try { rp.setStationIcon(iconUrl); } catch (e) {}
+        }
+        // 下发 base64。安卓 setStationIconBitmapFor 会校验该 URL 是否仍是“当前请求的图标”，
+        // 快速连续切台时上一台迟到的 dataURL 不会覆盖新台图标。
+        var pushIcon = function(url, dataUrl) {
+            try {
+                if (rp && rp.setStationIconBitmapFor) {
+                    rp.setStationIconBitmapFor(url || '', dataUrl);
+                } else if (rp && rp.setStationIconBitmap) {
+                    rp.setStationIconBitmap(dataUrl);
+                }
+            } catch (e) {}
+            if (mh) {
+                try { mh.postMessage({ type: 'icon', url: url || '', data: dataUrl }); } catch (e) {}
+            }
+        };
+
+        window._iconGen = (window._iconGen || 0) + 1;
+        var curGen = window._iconGen;
+        window._stationIconCache = window._stationIconCache || {};
+        if (iconUrl && window._stationIconCache[iconUrl]) {
+            // 命中缓存：直接下发（同步执行，不存在代际错位）
+            pushIcon(iconUrl, window._stationIconCache[iconUrl]);
+            return;
+        }
+        if (!iconCandidates.length) return;
+        (function(cands, primaryUrl, gen) {
+            // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；代理已支持 SVG→PNG 栅格化
+            var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
+                || 'https://breezeradio.com.cn/proxy/audio?url=';
+            var settled = false;   // 已有成功结果则忽略迟到回调
+            var _idx = 0;
+            var _tryNext = function() {
+                if (settled || _idx >= cands.length) return;
+                var url = cands[_idx++];
+                var __img = new Image();
+                __img.crossOrigin = 'Anonymous';
+                __img.onload = function() {
+                    if (settled) return;
+                    var dataUrl = null;
+                    try {
+                        var __c = document.createElement('canvas');
+                        __c.width = 128; __c.height = 128;
+                        var __ctx = __c.getContext('2d');
+                        // 【修复】等比缩放 + 居中 + 透明补边，产出「不变形的正方形」。
+                        // 原写法 drawImage(__img,0,0,128,128) 会把非正方形台标（如 128x82 的
+                        // 宽幅 logo）硬拉成正方形；通知栏小窗只有 64dp 看不出，展开大窗/锁屏
+                        // 媒体卡放大后就是「拉伸失控、看不完整」。服务端图标本身是保比的，
+                        // 这里改成按原始宽高比缩放到 128 内再居中，即可根治。
+                        var __iw = __img.naturalWidth || __img.width || 128;
+                        var __ih = __img.naturalHeight || __img.height || 128;
+                        var __sc = Math.min(128 / __iw, 128 / __ih);
+                        var __dw = Math.max(1, Math.round(__iw * __sc));
+                        var __dh = Math.max(1, Math.round(__ih * __sc));
+                        __ctx.clearRect(0, 0, 128, 128);
+                        __ctx.drawImage(__img,
+                                Math.round((128 - __dw) / 2),
+                                Math.round((128 - __dh) / 2),
+                                __dw, __dh);
+                        dataUrl = __c.toDataURL('image/png');
+                        __c = null;
+                    } catch(e) { /* 解码失败（如个别 svg）交由下一个候选 */ }
+                    if (dataUrl) {
+                        settled = true;
+                        // 无论最终来自本地固化图标还是原始 favicon，都按 primaryUrl 记账，
+                        // 保证下次同台直接复用，且与 native 侧归属校验一致。
+                        window._stationIconCache[primaryUrl] = dataUrl;
+                        if (gen === window._iconGen) pushIcon(primaryUrl, dataUrl);
+                    } else if (_idx < cands.length) {
+                        _tryNext();   // 加载成功但解码失败 → 试下一个候选
+                    }
+                };
+                __img.onerror = function() {
+                    if (settled) return;
+                    if (_idx < cands.length) _tryNext();   // 当前候选 404/不可达 → 回退下一个
+                };
+                __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
+            };
+            _tryNext();
+        })(iconCandidates, iconUrl, curGen);
+    }
+    window._pushStationIcon = pushStationIconToNative;
+
     async function playStation(index, isResume, opts) {
         // 长按已触发收藏切换，跳过本次 click 避免进入播放
         if (BR._lpSkipClick) {
@@ -933,119 +1052,8 @@
                         || /\.m3u8(\?|$)/i.test(String(resolveStreamUrl(station) || ''));
                     window.RadioPlayer.setCodec(_isHlsStation ? 'HLS' : (station.codec || station.stream_type || ''));
                 }
-                // 传递电台图标（URL 快速通 + base64 精确通，base64 带生成锁防竞态）
-                // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
-                // 避免远程 favicon 在手机端不可达时通知栏落到默认图标。
-                // 【修复：本地固化图标 404 回退】faviconLocalUrl 仅按 hash 猜测本地 PNG 地址、
-                // 不校验文件是否真实存在；未预下载成功的电台（含 .ico 未被 worker 转 PNG 的）
-                // 会拿到 404 地址。下方 canvas 通道按 [本地固化图标, 原始 station.favicon]
-                // 顺序回退，任一成功即生成 PNG 下发，通知栏/锁屏便能显示真实图标。
-                var iconUrl = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '') || station.favicon || station.icon || '';
-                var originalFavicon = station.favicon || station.icon || '';
-                var iconCandidates = [];
-                if (iconUrl) iconCandidates.push(iconUrl);
-                if (originalFavicon && iconCandidates.indexOf(originalFavicon) === -1) iconCandidates.push(originalFavicon);
-                if (window.RadioPlayer.setStationIcon) {
-                    try { window.RadioPlayer.setStationIcon(iconUrl); } catch(e) {}
-                }
-                // 启动播放（先播再异步传 base64 图标，确保播放成功后才更新通知栏图标）
-                window.RadioPlayer.play(BR.currentExoPlayerUrl);
-                // 推送播放列表给原生（是否真正下发由 pushPlaylistToNative 内部开关决定）
-                pushPlaylistToNative();
-                // 异步传 base64 图标（与迷你条图标同源，保证通知栏一致；无图标时传 APP 默认图标）
-                // 修复(2026-09-03)：favicon 几乎都是跨域且不带 CORS 头，canvas 被污染后
-                // toDataURL 抛 SecurityError（被吞），base64 通道实际失效，通知栏只能靠
-                // native 直连（不支持 .ico / 海外源易失败）→ 图标变成默认 App 图标。
-                // 改为通过自家服务器 /proxy/audio 代理拉取（响应带 ACAO:*，canvas 不再被污染），
-                // 并缓存 dataURL，切回同一电台时秒显。native 直连（setStationIcon）仍保留兜底。
-                window._iconGen = (window._iconGen || 0) + 1;
-                var curGen = window._iconGen;
-                window._stationIconCache = window._stationIconCache || {};
-                // 修复 code782：下发 base64 图标统一走 _pushIcon。
-                // 新 APK 支持 setStationIconBitmapFor(url, data)：原生会校验该 URL 是否仍是
-                // "当前请求的图标"，快速连续切台时上一电台迟到的 dataURL 不会覆盖新电台图标；
-                // 旧 APK 没有该方法时回退 setStationIconBitmap(data)，行为与原来一致。
-                var _pushIcon = function(url, dataUrl) {
-                    try {
-                        if (window.RadioPlayer.setStationIconBitmapFor) {
-                            window.RadioPlayer.setStationIconBitmapFor(url || '', dataUrl);
-                        } else if (window.RadioPlayer.setStationIconBitmap) {
-                            window.RadioPlayer.setStationIconBitmap(dataUrl);
-                        }
-                    } catch(e) {}
-                };
-                if (window.RadioPlayer.setStationIconBitmapFor || window.RadioPlayer.setStationIconBitmap) {
-                    if (iconUrl && window._stationIconCache[iconUrl]) {
-                        // 命中缓存：直接下发（同步执行，不存在代际错位；native 侧仍会校验归属）
-                        _pushIcon(iconUrl, window._stationIconCache[iconUrl]);
-                    } else {
-                        // 【修复】ExoPlayer 场景同样走 canvas 通道：原生 setStationIcon 仅拿到本地
-                        // 固化图标地址，未缓存 / .ico / .svg 台会直连失败并回退默认图标；而 canvas
-                        // 经服务端 /proxy/audio（带 ACAO:* 且已支持 SVG→PNG 栅格化）可稳定产出 PNG
-                        // base64，再经 setStationIconBitmapFor 覆盖通知栏大图。ExoPlayer 与 WebView
-                        // canvas 渲染互不影响（前者走原生音频，后者在 WebView 内独立执行），故不再跳过。
-                        if (audioUrl.startsWith('exoplayer://')) {
-                            console.error('[playStation] ExoPlayer 场景仍走 canvas 图标通道（通知栏图标更稳定）');
-                        }
-                        (function(cands, primaryUrl, gen) {
-                            if (!cands.length) return;
-                            // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；app-icon.png 为本机资源无需代理。
-                            // 代理已支持 SVG→PNG 栅格化并带 ACAO:*，故本地固化图标 404 时回退到
-                            // 原始 station.favicon（可能为 .ico / 远程 PNG）也能正常渲染。
-                            var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
-                                || 'https://breezeradio.com.cn/proxy/audio?url=';
-                            var settled = false;   // 已有成功结果则忽略迟到回调
-                            var _idx = 0;
-                            var _tryNext = function() {
-                                if (settled || _idx >= cands.length) return;
-                                var url = cands[_idx++];
-                                var __img = new Image();
-                                __img.crossOrigin = 'Anonymous';
-                                __img.onload = function() {
-                                    if (settled) return;
-                                    var dataUrl = null;
-                                    try {
-                                        var __c = document.createElement('canvas');
-                                        __c.width = 128; __c.height = 128;
-                                        var __ctx = __c.getContext('2d');
-                                        // 【修复】等比缩放 + 居中 + 透明补边，产出「不变形的正方形」。
-                                        // 原写法 drawImage(__img,0,0,128,128) 会把非正方形台标（如 128x82 的
-                                        // 宽幅 logo）硬拉成正方形；通知栏小窗只有 64dp 看不出，展开大窗/锁屏
-                                        // 媒体卡放大后就是「拉伸失控、看不完整」。服务端图标本身是保比的，
-                                        // 这里改成按原始宽高比缩放到 128 内再居中，即可根治。
-                                        var __iw = __img.naturalWidth || __img.width || 128;
-                                        var __ih = __img.naturalHeight || __img.height || 128;
-                                        var __sc = Math.min(128 / __iw, 128 / __ih);
-                                        var __dw = Math.max(1, Math.round(__iw * __sc));
-                                        var __dh = Math.max(1, Math.round(__ih * __sc));
-                                        __ctx.clearRect(0, 0, 128, 128);
-                                        __ctx.drawImage(__img,
-                                                Math.round((128 - __dw) / 2),
-                                                Math.round((128 - __dh) / 2),
-                                                __dw, __dh);
-                                        dataUrl = __c.toDataURL('image/png');
-                                        __c = null;
-                                    } catch(e) { /* 解码失败（如个别 svg）交由下一个候选 */ }
-                                    if (dataUrl) {
-                                        settled = true;
-                                        // 无论最终来自本地固化图标还是原始 favicon，都按 primaryUrl 记账，
-                                        // 保证下次同台直接复用，且与 native 侧归属校验（currentIconRequestUrl=iconUrl）一致。
-                                        window._stationIconCache[primaryUrl] = dataUrl;
-                                        if (gen === window._iconGen) _pushIcon(primaryUrl, dataUrl);
-                                    } else if (_idx < cands.length) {
-                                        _tryNext();   // 加载成功但解码失败 → 试下一个候选
-                                    }
-                                };
-                                __img.onerror = function() {
-                                    if (settled) return;
-                                    if (_idx < cands.length) _tryNext();   // 当前候选 404/不可达 → 回退下一个
-                                };
-                                __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
-                            };
-                            _tryNext();
-                        })(iconCandidates, iconUrl, curGen);
-                    }
-                }
+                // 传递电台图标（安卓 base64 通道 / iOS nowPlayingBridge 同源，见 window._pushStationIcon）
+                window._pushStationIcon(station);
                 startListenSession(station);  // 新收听会话
                 trackPlay(station);  // 行为埋点 P0：ExoPlayer 开始播放新台
                 // 启动 ICY+EPG 轮询
@@ -1092,6 +1100,9 @@
         audio.play().then(() => {
             // window.currentStationIndex 已在前面同步设置
             startListenSession(station);  // 新收听会话
+            // 通知栏/锁屏封面：与安卓共用同一套 canvas dataURL 通道
+            // （iOS 无 RadioPlayer，走 nowPlayingBridge 交给原生解码）
+            window._pushStationIcon(station);
             trackPlay(station);  // 行为埋点 P0：audio 开始播放新台
             window.startMarquee(station.name);
             // 启动 ICY+EPG 轮询

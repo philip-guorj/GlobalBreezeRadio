@@ -10,7 +10,9 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
     static let shared = NowPlayingManager()
     private var bridgeSetup = false
     private var commandsSetup = false
-    private var artworkCache: [String: UIImage] = [:]
+    /// 当前在播电台的封面（来自网页 canvas 通道，或兜底代理），换台才重置
+    private var lastArtwork: MPMediaItemArtwork?
+    private var lastTitle = ""
     private var svgDelegates: [SVGRenderDelegate] = []
 
     /// 注入到网页的脚本：监听 <audio> 的播放/暂停并通知原生（事件驱动，零轮询）
@@ -120,13 +122,20 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
             center.nowPlayingInfo = nil
             return
         }
-        let baseInfo: [String: Any] = [
+        // 换台（标题变化）才丢弃旧封面；同一电台的播放/暂停刷新必须保住已拿到的封面，
+        // 否则每次刷新都会把锁屏封面抹掉（安卓无此问题：通知栏图标是常驻的原生位图）。
+        if title != lastTitle {
+            lastTitle = title
+            lastArtwork = nil
+        }
+        var baseInfo: [String: Any] = [
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyArtist: "寰宇听风",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: 0,
         ]
+        if let art = lastArtwork { baseInfo[MPMediaItemPropertyArtwork] = art }
         center.nowPlayingInfo = baseInfo
 
         // 播放时需保证音频会话处于 active，系统“正在播放”才会显示（模拟器无声故跳过，详见 AppDelegate）
@@ -134,23 +143,19 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
             try? AVAudioSession.sharedInstance().setActive(true)
         }
 
-        // 异步加载电台图标并补上 artwork（手表/锁屏的播放控件会显示该图标）
-        // 【修复】改走服务端 /proxy/icon：由服务端下载并栅格化成 PNG，与安卓同口径。
-        guard let url = proxiedIconURL(favicon) else { return }
-        if let cached = artworkCache[url.absoluteString], let art = makeArtwork(cached) {
-            var info = center.nowPlayingInfo ?? baseInfo
-            info[MPMediaItemPropertyArtwork] = art
-            center.nowPlayingInfo = info
-            return
-        }
+        // 封面主通道：网页侧 canvas 生成的 dataURL（与安卓同源），已在 <audio> play 时经
+        // nowPlayingBridge 推来（见 applyPushedIcon）。这里只在还没拿到封面时兜底走服务端
+        // /proxy/icon —— 网页 canvas 通道失败（如无 favicon 的冷门台）时才用得上。
+        guard lastArtwork == nil, let url = proxiedIconURL(favicon) else { return }
         Task { [weak self] in
-            await self?.fetchAndApplyArtwork(url: url, baseInfo: baseInfo)
+            await self?.fetchAndApplyArtwork(url: url)
         }
     }
 
-    /// 下载图标并写入 nowPlayingInfo：PNG/JPG 直接解码，SVG 走 WKWebView 渲染
+    /// 兜底通道（仅在网页 canvas 未推来封面时使用）：下载图标并写入 nowPlayingInfo，
+    /// PNG/JPG 直接解码，SVG 走 WKWebView 渲染
     @MainActor
-    private func fetchAndApplyArtwork(url: URL, baseInfo: [String: Any]) async {
+    private func fetchAndApplyArtwork(url: URL) async {
         do {
             let (data, response) = try await URLSession.shared.data(from: url)
             let mime = (response as? HTTPURLResponse)?.mimeType
@@ -163,13 +168,20 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
                 img = nil
             }
             guard let img = img, let artwork = makeArtwork(img) else { return }
-            artworkCache[url.absoluteString] = img
-            var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? baseInfo
-            info[MPMediaItemPropertyArtwork] = artwork
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            applyArtwork(artwork)
         } catch {
             // 图标加载失败不影响文字播放信息（仅缺图标）
         }
+    }
+
+    /// 把封面写入系统“正在播放”，并记下来供后续刷新复用
+    @MainActor
+    private func applyArtwork(_ artwork: MPMediaItemArtwork) {
+        lastArtwork = artwork
+        let center = MPNowPlayingInfoCenter.default()
+        guard var info = center.nowPlayingInfo else { return }   // 标题尚未写入时只记账，下轮刷新带上
+        info[MPMediaItemPropertyArtwork] = artwork
+        center.nowPlayingInfo = info
     }
 
     /// 判断数据是否为 SVG（按 MIME 或内容特征）
@@ -302,8 +314,29 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
 
     // MARK: - WKScriptMessageHandler
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.name == "nowPlayingBridge" {
-            refreshNowPlaying()
+        guard message.name == "nowPlayingBridge" else { return }
+        // 网页侧下发的封面：{type:'icon', url, data:'data:image/png;base64,...'}
+        // 与安卓 setStationIconBitmapFor 吃的是同一份 canvas 产物（见 player-core.js _pushStationIcon）
+        if let body = message.body as? [String: Any], (body["type"] as? String) == "icon" {
+            let dataURL = (body["data"] as? String) ?? ""
+            Task { @MainActor in self.applyPushedIcon(dataURL) }
+            return
         }
+        refreshNowPlaying()
+    }
+
+    /// 解码网页 canvas 产出的 PNG dataURL 并写入系统封面
+    @MainActor
+    private func applyPushedIcon(_ dataURL: String) {
+        guard let img = decodeDataURL(dataURL), let artwork = makeArtwork(img) else { return }
+        applyArtwork(artwork)
+    }
+
+    /// 解析 data:image/xxx;base64,<data> 形式的图片
+    private func decodeDataURL(_ s: String) -> UIImage? {
+        guard let comma = s.firstIndex(of: ",") else { return nil }
+        let b64 = String(s[s.index(after: comma)...])
+        guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { return nil }
+        return UIImage(data: data)
     }
 }
