@@ -1,5 +1,5 @@
 ========================================================
-  寰宇听风 (BreezeRadio) - Google Play 提报指南
+  寰宇听风 (GlobalBreezeRadio) - Google Play 提报指南
   版本: 3.15.0 | versionCode: 136
   包名: com.globalbreeze.radio
 ========================================================

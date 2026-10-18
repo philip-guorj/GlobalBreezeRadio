@@ -479,7 +479,7 @@
                                 navigator.mediaSession.metadata = new MediaMetadata({
                                     title: station.name || '电台',
                                     artist: station.country || '',
-                                    album: 'BreezeRadio',
+                                    album: 'GlobalBreezeRadio',
                                     artwork: artwork
                                 });
                             }
@@ -662,7 +662,7 @@
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: station.name || '电台',
                 artist: station.country || '',
-                album: 'BreezeRadio',
+                album: 'GlobalBreezeRadio',
                 artwork: stationArtwork(station)
             });
             // 元数据更新时同步播放态（iOS 激活上一首/下一首按钮的前提）

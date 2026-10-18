@@ -443,7 +443,8 @@
                 card.style.cursor = '';
                 card.onclick = null;
                 card.innerHTML =
-                    '<div class="mine-card-title"><span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-right:6px;">VIP 🔒</span>' + _mt('mineVolStabTitle', '音量稳定') + '</div>'
+                    '<div class="mine-card-title"><span>🔊 ' + _mt('mineVolStabTitle', '音量稳定')
+                    + '<span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-left:8px;white-space:nowrap;">VIP 🔒</span></span></div>'
                     + '<div class="mine-card-body" id="mineVolStabBody">'
                     + '<div id="mineVolStabUnlock" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--gray-500);line-height:1.5;">'
                     + '<span>' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</span>'

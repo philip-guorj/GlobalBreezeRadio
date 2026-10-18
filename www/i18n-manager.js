@@ -218,7 +218,7 @@ const translations = {
         settingsHotAutoRestart: '🔥 热更下载中，完成后弹窗提示重启',
         settingsCheckUpdateError: '检查失败',
         aboutTitle: '关于',
-        aboutDesc: '寰宇听风 (GlobalBreezeRadio) 是每天对电台体检的全球网络收音机。',
+        aboutDesc: '寰宇听风是每天对电台体检的全球网络收音机。',
         aboutVersion: '版本 {0}',
         aboutDownloadApk: '📲 下载安卓 App',
         aboutFeedback: '意见反馈',
@@ -729,7 +729,7 @@ const translations = {
         mineTimer45: '45分钟',
         mineTimer60: '60分钟',
         checkUpdateHint: '点击检查新版本',
-        aboutVersionStr: '寰宇听风 GlobalBreezeRadio v{0}',
+        aboutVersionStr: '寰宇听风 v{0}',
         // mine page 补漏
         mineUpdateChecking: '正在检查...',
         mineUpdateDownloading: '正在下载 v{0}...',
@@ -875,9 +875,7 @@ const translations = {
         mineLegalDesc: '用户协议 · 隐私政策',
         mineReport: '⚠️ 举报电台',
         mineReportDesc: '发现违规电台？一键提交，我们将在 24 小时内处理',
-        mineReportCurrent: '当前播放：{0}',
         mineAccountDeleteBtn: '注销账号',
-        sppReport: '举报',
         reportNoStation: '当前没有正在查看的电台',
         reportTitle: '举报电台',
         reportStationName: '电台',
@@ -1023,7 +1021,7 @@ const translations = {
         gotIt: 'Got it',
         aiSearch: '🔍AI',
         aiSearching: 'AI Searching...',
-        appIconAlt: 'BreezeRadio icon',
+        appIconAlt: 'GlobalBreezeRadio icon',
         fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.',
         helpTitle: 'Help',
         sceneMorning: 'Morning Wake-up',
@@ -1110,7 +1108,7 @@ const translations = {
         helpQ32: 'How to check for updates?',
         helpA32: 'On "Me → Version", tap "Check for updates"; once downloaded, restart the app — no need to reinstall.',
         helpQ33: 'How to download the Android app?',
-        helpA33: 'On the "Me → Version" section there is a "Download Android App" entry — tap it to download the latest APK; a native-level update on the mobile app pushes a new APK. You can also search "寰宇听风" (Global Breeze Radio) on Google Play to get the latest app, or tap this link: https://play.google.com/store/apps/details?id=com.globalbreeze.radio&pcampaignid=web_share',
+        helpA33: 'On the "Me → Version" section there is a "Download Android App" entry — tap it to download the latest APK; a native-level update on the mobile app pushes a new APK. You can also search "GlobalBreezeRadio" on Google Play to get the latest app, or tap this link: https://play.google.com/store/apps/details?id=com.globalbreeze.radio&pcampaignid=web_share',
         helpUpdated: 'Updated: 2026-10-07',
         settingsTitle: 'Settings',
         settingsAISearchDesc: 'AI-powered station search (unlimited)',
@@ -1293,7 +1291,7 @@ const translations = {
         stationRegister: 'Register',
         stationRegisterTitle: 'Register',
         // === Station Register Page ===
-        stationRegisterPageTitle: 'Station Registration - BreezeRadio',
+        stationRegisterPageTitle: 'Station Registration - GlobalBreezeRadio',
         stationRegisterCancel: 'Cancel',
         stationRegisterTitlePrefix: 'Station Information',
         stationRegisterName: 'Station Name',
@@ -1314,7 +1312,7 @@ const translations = {
         stationRegisterSubmitSuccessTitle: 'Submission Successful!',
         stationRegisterSubmitSuccess: 'Thank you for your contribution, the station information has been submitted for review.',
         stationRegisterSubmissionId: 'Submission ID:',
-        stationRegisterResultHint: 'After approval, it will be officially included in the BreezeRadio database.',
+        stationRegisterResultHint: 'After approval, it will be officially included in the GlobalBreezeRadio database.',
         stationRegisterBackHome: 'Back to Home',
         stationRegisterContinue: 'Continue Registration',
         stationRegisterCountry: 'Country/Region',
@@ -1335,7 +1333,7 @@ const translations = {
         stationRegisterFaviconPlaceholder: 'https://www.example.com/logo.png',
         stationRegisterTagsPlaceholder: 'news, talk, music, rock, jazz',
         stationRegisterDescriptionPlaceholder: 'Briefly describe the characteristics and programs of this station...',
-        stationRegisterInfo: 'Thank you for recommending a station to BreezeRadio! Please fill in the station information, and we will verify and include it in the database. Fields with  are required.',
+        stationRegisterInfo: 'Thank you for recommending a station to GlobalBreezeRadio! Please fill in the station information, and we will verify and include it in the database. Fields with  are required.',
         stationRegisterBroadcastTime: 'Broadcast Time',
         stationRegisterExtraInfo: 'Additional Information',
         stationRegisterBroadcastStart: 'Broadcast Start Time',
@@ -1370,7 +1368,7 @@ const translations = {
         settingsUiLanguageToastZh: 'Switched to Chinese',
         settingsUiLanguageToastEn: 'Switched to English',
         // === About Description ===
-        aboutDescFull: 'BreezeRadio is an easy-to-use global internet radio app that lets you listen to the world anytime, anywhere.',
+        aboutDescFull: 'GlobalBreezeRadio is an easy-to-use global internet radio app that lets you listen to the world anytime, anywhere.',
         // === Share ===
         shareTextZh: '分享一个很棒的电台给你：【',
         shareTextEn: 'Share a great station with you: 【',
@@ -1751,9 +1749,7 @@ const translations = {
         mineLegalDesc: 'User Agreement · Privacy Policy',
         mineReport: '⚠️ Report Violation',
         mineReportDesc: 'Found inappropriate content? Submit a report — we review within 24 hours',
-        mineReportCurrent: 'Currently playing: {0}',
         mineAccountDeleteBtn: 'Delete Account',
-        sppReport: 'Report',
         reportNoStation: 'No station is currently selected',
         reportTitle: 'Report Violation',
         reportStationName: 'Station',
@@ -2037,7 +2033,7 @@ function applyTranslations(lang) {
         if (el) el.textContent = t.checkUpdateHint || '点击检查新版本';
     }
     el = document.getElementById('mineAboutVersion');
-    if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 GlobalBreezeRadio v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
+    if (el) el.textContent = (t.aboutVersionStr || '寰宇听风 v{0}').replace('{0}', window.CURRENT_APP_VER || '3.29.0');
     el = document.getElementById('mineAboutEmail');
     if (el) el.textContent = (t.aboutEmailPrefix || '有投诉和建议，欢迎联系我们：') + (t.aboutEmail || '');
     el = document.getElementById('mineAboutTitleText');
@@ -2077,8 +2073,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.sppSimilar;
     el = document.getElementById('sppFavLabel');
     if (el) el.textContent = t.sppFav;
-    el = document.getElementById('sppReportLabel');
-    if (el) el.textContent = t.sppReport || '举报';
     el = document.getElementById('sppShareLabel');
     if (el) el.textContent = t.sppShare;
     el = document.getElementById('sppLoadingText');

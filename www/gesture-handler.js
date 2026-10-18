@@ -410,7 +410,7 @@ function shareStation(station) {
     try { window.trackBehavior && window.trackBehavior.event('share', station.id || station.uuid, { channel: 'native' }); } catch(e) {}
 
     const shareData = {
-        title: station.name || 'BreezeRadio',
+        title: station.name || 'GlobalBreezeRadio',
         text: '分享一个很棒的电台给你：【' + (station.name || '未知电台') + '】',
         url: window.location.href
     };

@@ -1,11 +1,11 @@
 ========================================================
-  Google Play 商店信息 - 寰宇听风 (BreezeRadio)
+  Google Play 商店信息 - 寰宇听风 (GlobalBreezeRadio)
   版本: 3.15.0 | 包名: com.globalbreeze.radio
 ========================================================
 
 【应用名称 / App Name】
   中文: 寰宇听风
-  英文: BreezeRadio - Global Radio
+  英文: GlobalBreezeRadio - Global Radio
 
 【短描述 / Short Description】(最多 80 字符)
   寰宇听风 - 全球网络广播，触摸世界的声音
