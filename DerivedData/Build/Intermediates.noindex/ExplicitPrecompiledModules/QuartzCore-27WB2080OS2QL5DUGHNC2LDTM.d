@@ -1,0 +1,21 @@
+moduledependenciestarget: \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/SDKSettings.json \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/Darwin.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-BHAVTGO89L3FM1B3DA2JYIQZ2.pcm \
+  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-4QT6AO7JG7FSAI20ALFWJAV6C.pcm \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdint-9R5YPW31MWJH4O7MZSGR6S597.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/DarwinFoundation1.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreFoundation-CJ8JX5GKV2KODAC3QG1O2UO7W.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/ObjectiveC.modulemap \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreFoundation.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreGraphics-EJP7MLRC273NOSUE8AKBPOH3Q.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreGraphics.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Foundation-7TKNOGUX56TEIBR8X6TVY8AJA.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Foundation.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/OpenGLES-647775QLNL78DZFBXQCJV7V8T.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/OpenGLES.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Metal-1WOR86TFZXLOIJZM5PCSQDFAK.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Metal.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreVideo-C75E50YDZQXK1J8YX8DMYB1O5.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreVideo.framework/Modules/module.modulemap

@@ -1,0 +1,237 @@
+/**
+ * 寰宇听风 · 微信扫码开通 VIP（Android + Web 端可用）
+ *
+ * 流程：拉套餐 → 展示收款码 → 用户付款 → 上传截图 → 服务端 OCR + 自动发放
+ *   GET  /api/v2/vip/wechat/plans    -> { amount, days, payee, currency, qr_url }
+ *   POST /api/v2/vip/wechat/submit   (multipart: image) -> { vip, review, expires_at }
+ *
+ * 平台策略：
+ *   - Android / Web：本模块「充值订阅」按钮入口（Web 沿用 Android 入口方式）
+ *   - iOS：无感，走 iap-apple.js（App Store 正规渠道），本模块对 iOS 不渲染任何入口
+ * 权益由服务端发放（账号级），开通后 iOS / Web / Android 全端通用。
+ */
+(function (global) {
+    'use strict';
+
+    var BASE = (function () {
+        var b = (typeof global.getApiUrl === 'function') ? global.getApiUrl('') : 'https://breezeradio.com.cn/api/v1';
+        return b.replace(/\/v1\/?$/, '/v2');
+    })();
+
+    function token() {
+        try { return global.localStorage.getItem('brUserToken') || ''; } catch (e) { return ''; }
+    }
+    function isAndroid() {
+        return !!(global.Entitlement && typeof global.Entitlement.platform === 'function'
+            && global.Entitlement.platform() === 'android');
+    }
+    /** 本模块可用平台：非 iOS 即 Android + Web。iOS 走 App Store IAP。 */
+    function isSupported() {
+        var p = (global.Entitlement && typeof global.Entitlement.platform === 'function')
+            ? global.Entitlement.platform() : 'web';
+        return p !== 'ios';
+    }
+    function isVip() {
+        return !!(global.Entitlement && typeof global.Entitlement.isVip === 'function'
+            && global.Entitlement.isVip());
+    }
+    function toast(msg) {
+        try { if (typeof global.showToast === 'function') { global.showToast(msg); return; } } catch (e) {}
+        console.log('[vip-wechat] ' + msg);
+    }
+    function _t(k, d) {
+        try { if (typeof global.t === 'function') { var s = global.t(k); if (s && s !== k) return s; } } catch (e) {}
+        return d;
+    }
+
+    var api = {
+        isAndroid: isAndroid,
+        isSupported: isSupported,   // 非 iOS（Android + Web）均可用微信扫码入口
+        onActivated: null,   // 可赋值：开通成功后的回调（如刷新「我的」页）
+
+        loadPlans: function () {
+            return fetch(BASE + '/vip/wechat/plans', { cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) { return (j && j.status === 'ok') ? j : null; })
+                .catch(function () { return null; });
+        },
+
+        open: function () {
+            if (!isSupported()) return;   // 非 iOS（Android + Web）可用
+            api.loadPlans().then(function (plans) {
+                if (!plans) { toast(_t('vipPlanLoadFail', '获取套餐失败，请重试')); return; }
+                api._render(plans);
+            });
+        },
+
+        _render: function (plans) {
+            var old = document.getElementById('br-vip-wechat-modal');
+            if (old) old.remove();
+
+            var wrap = document.createElement('div');
+            wrap.id = 'br-vip-wechat-modal';
+            wrap.setAttribute('role', 'dialog');
+            wrap.setAttribute('aria-modal', 'true');
+            wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;'
+                + 'justify-content:center;background:rgba(0,0,0,.5);backdrop-filter:blur(20px) saturate(180%);'
+                + '-webkit-backdrop-filter:blur(20px) saturate(180%);';
+
+            var box = document.createElement('div');
+            box.style.cssText = 'width:88%;max-width:360px;max-height:88vh;overflow-y:auto;'
+                + 'background:var(--modal-bg, rgba(255,255,255,.92));'
+                + 'border:1px solid var(--modal-border, rgba(0,0,0,.08));border-radius:18px;'
+                + 'padding:20px 18px 16px;text-align:center;font-family:-apple-system,system-ui,"PingFang SC",sans-serif;'
+                + 'box-shadow:0 12px 40px rgba(0,0,0,.25);backdrop-filter:blur(30px) saturate(180%);'
+                + '-webkit-backdrop-filter:blur(30px) saturate(180%);';
+
+            var h = document.createElement('div');
+            h.textContent = '👑 ' + _t('vipWechatTitle', '开通 VIP 会员');
+            h.style.cssText = 'font-size:18px;font-weight:700;color:#111;margin-bottom:6px;';
+
+            var amount = (plans.amount != null ? Number(plans.amount).toFixed(2) : '?');
+            var days = plans.days || 365;
+            var durText = (days >= 365) ? _t('vipWechatYear', '1 年')
+                : _t('vipWechatDays', '{0} 天').replace('{0}', days);
+            var sub = document.createElement('div');
+            sub.innerHTML = _t('vipWechatSubPre', '微信扫码支付')
+                + ' <b style="color:#e4393c;font-size:20px;">¥' + amount + '</b> / '
+                + durText + _t('vipWechatSubPost', '，开通后全端通用');
+            sub.style.cssText = 'font-size:13px;color:#555;margin-bottom:12px;line-height:1.5;';
+
+            var qr = document.createElement('img');
+            qr.src = plans.qr_url || 'assets/vip/wechat-qr.jpg';
+            qr.alt = _t('vipWechatQrAlt', '微信收款码');
+            qr.style.cssText = 'width:200px;height:200px;object-fit:contain;border:1px solid #eee;'
+                + 'border-radius:12px;background:#fff;';
+
+            var tip = document.createElement('div');
+            tip.textContent = _t('vipWechatTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
+            tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
+
+            var file = document.createElement('input');
+            file.type = 'file';
+            file.accept = 'image/*';
+            file.style.cssText = 'width:100%;font-size:13px;margin-bottom:8px;';
+
+            var status = document.createElement('div');
+            status.style.cssText = 'font-size:12px;color:#e4393c;min-height:16px;margin-bottom:6px;';
+
+            var submit = document.createElement('button');
+            submit.textContent = _t('vipWechatSubmit', '上传付款截图，开通 VIP');
+            submit.style.cssText = 'width:100%;padding:12px 0;border:0;border-radius:10px;'
+                + 'background:var(--ios-blue,#007aff);color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
+            submit.onclick = function () {
+                if (!file.files || !file.files[0]) { status.textContent = _t('vipNoImage', '请先选择付款截图'); return; }
+                submit.disabled = true; submit.textContent = _t('vipRecognizing', '识别中…');
+                status.textContent = '';
+                api._upload(file.files[0], status, submit, wrap);
+            };
+
+            var later = document.createElement('button');
+            later.type = 'button';
+            later.textContent = _t('vipWechatLater', '以后再说');
+            later.style.cssText = 'margin-top:10px;display:block;width:100%;box-sizing:border-box;border:0;'
+                + 'background:transparent;appearance:none;-webkit-appearance:none;font-family:inherit;'
+                + 'font-size:13px;color:#999;cursor:pointer;';
+            later.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+
+            box.appendChild(h); box.appendChild(sub); box.appendChild(qr);
+            box.appendChild(tip); box.appendChild(file); box.appendChild(status);
+            box.appendChild(submit); box.appendChild(later);
+            wrap.appendChild(box);
+            wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.parentNode.removeChild(wrap); });
+            document.body.appendChild(wrap);
+        },
+
+        _upload: function (fileObj, statusEl, btn, wrap) {
+            var fd = new FormData();
+            fd.append('image', fileObj);
+            var headers = {};
+            var tk = token();
+            if (tk) headers['Authorization'] = 'Bearer ' + tk;
+
+            // 带 platform 参数，服务端据此写入正确的入库平台标签（android/web）
+            var _plat = (global.Entitlement && typeof global.Entitlement.platform === 'function')
+                ? global.Entitlement.platform() : 'web';
+            fetch(BASE + '/vip/wechat/submit?platform=' + encodeURIComponent(_plat),
+                { method: 'POST', headers: headers, body: fd })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                .then(function (res) {
+                    var j = res.j || {};
+                    if (res.ok && j.status === 'ok' && j.vip) {
+                        if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+                        if (typeof api.onActivated === 'function') api.onActivated();
+                        var E = global.Entitlement;
+                        var refreshed = (E && typeof E.refresh === 'function') ? E.refresh() : null;
+                        var showDone = function () {
+                            // 开通成功 → 欢迎/祝贺页（「开始畅听」会重放被拦截的操作）
+                            if (E && typeof E.showActivated === 'function') E.showActivated();
+                            else toast(_t('vipActivated', '开通成功，VIP 已生效 🎉'));
+                        };
+                        if (j.review === 'auto') {
+                            if (refreshed && typeof refreshed.then === 'function') refreshed.then(showDone, showDone);
+                            else showDone();
+                        } else {
+                            toast(_t('vipPending', '已提交，客服核对后开通'));
+                        }
+                        return;
+                    }
+                    statusEl.textContent = j.detail || j.message || _t('vipSubmitFail', '提交失败，请重试');
+                    btn.disabled = false; btn.textContent = _t('vipWechatSubmit', '上传付款截图，开通 VIP');
+                })
+                .catch(function () {
+                    statusEl.textContent = _t('vipNetworkErr', '网络错误，请稍后重试');
+                    btn.disabled = false; btn.textContent = _t('vipWechatSubmit', '上传付款截图，开通 VIP');
+                });
+        },
+
+        // 在「我的」页注入 VIP 卡片状态（非 iOS 端显示）
+        mountMineCard: function () {
+            if (!isSupported()) return;
+            var card = document.getElementById('mineVipCard');
+            if (!card) return;
+            card.style.display = '';
+            var btn = document.getElementById('mineVipOpenBtn');
+            if (btn && !btn._bound) {
+                btn._bound = true;
+                btn.onclick = function () { api.open(); };
+            }
+            api._updateCard();
+            // 拉取最新权益状态（含跨端已购的 VIP）
+            if (global.Entitlement && typeof global.Entitlement.refresh === 'function') {
+                global.Entitlement.refresh().then(function () { api._updateCard(); });
+            }
+        },
+
+        _updateCard: function () {
+            var info = document.getElementById('mineVipStatus');
+            if (!info) return;
+            if (isVip()) {
+                var days = (global.Entitlement && global.Entitlement.getVipRemainingDays)
+                    ? global.Entitlement.getVipRemainingDays() : null;
+                info.textContent = (days != null)
+                    ? _t('vipActiveDays', '已开通 VIP（剩余 {0} 天）').replace('{0}', days)
+                    : _t('vipActive', '已开通 VIP');
+                info.style.color = '#07a35a';
+            } else {
+                info.textContent = _t('vipNotYet', '未开通 · 微信扫码 ¥28/年');
+                info.style.color = '';
+            }
+        }
+    };
+
+    global.VipWechat = api;
+
+    // 非 iOS（Android + Web）：让门控弹窗里的「开通会员」也走微信扫码，
+    // 避免在非 iOS 端被路由到 Apple IAP（安卓/Web 上无法完成交易，等于死路）。
+    // index.html 中 iap-apple.js 先于本模块加载并设了 Apple 出口，这里仅对非 iOS 覆盖。
+    if (global.Entitlement && api.isSupported()) {
+        global.Entitlement.onUpgrade = function () { api.open(); };
+    }
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () { api.mountMineCard(); }, 400);
+        });
+    }
+})(window);

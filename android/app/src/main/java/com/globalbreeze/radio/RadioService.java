@@ -250,8 +250,8 @@ public class RadioService extends Service {
 
     // 通知栏图标获取出口：① 手机直连 → ② 腾讯云代理。
     // （历史上曾有第三级 Render 美国出口兜底，该服务已下架，出口链收敛为两级。）
-    private static final String ICON_CLOUD_PROXY_BASE = "https://breezeradio.com.cn/proxy/audio?url=";
-    private static final String ICON_PROXY_MARKER = "/proxy/audio?url=";
+    private static final String ICON_CLOUD_PROXY_BASE = "https://breezeradio.com.cn/proxy/icon?url=";
+    private static final String ICON_PROXY_MARKER = "/proxy/icon?url=";
     // favicon 源站普遍按 UA 做防盗链，客户端默认 UA 会被 403
     private static final String ICON_BROWSER_UA =
             "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
@@ -2104,7 +2104,7 @@ public class RadioService extends Service {
     /** 把图标 URL 包成自家腾讯云代理地址（第一级兜底；已经是代理地址则原样返回）。 */
     private String proxyUrlFor(String iconUrl) {
         if (iconUrl == null || iconUrl.isEmpty()) return iconUrl;
-        if (iconUrl.contains("/proxy/audio")) return iconUrl;
+        if (iconUrl.contains("/proxy/icon")) return iconUrl;
         return ICON_CLOUD_PROXY_BASE + android.net.Uri.encode(iconUrl);
     }
 

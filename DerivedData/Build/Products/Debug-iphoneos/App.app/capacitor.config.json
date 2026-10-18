@@ -1,0 +1,18 @@
+{
+	"appId": "com.globalbreeze.radio",
+	"appName": "寰宇听风",
+	"webDir": "www",
+	"ios": {
+		"scheme": "capacitor",
+		"hostname": "localhost"
+	},
+	"plugins": {
+		"CapacitorCookies": {
+			"enabled": true
+		}
+	},
+	"version": "6.6.1",
+	"packageClassList": [
+		"CDVPlugin"
+	]
+}

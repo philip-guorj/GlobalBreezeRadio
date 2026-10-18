@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <!-- ===== 关键 CSS：在巨大样式表之前，确保登录页面立即可渲染 ===== -->
+    <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#d5432f" id="metaThemeColor">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="寰宇听风 - 倾听世界">
+    <meta name="version" content="6.6.1">
+    <meta name="app-version-code" content="1005">
+    <title>寰宇听风</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=6.6.1">
+    <script>
+        // 全局 JS 错误捕获（用于诊断闪退）
+        window.onerror = function(msg, url, line, col, err) {
+            try {
+                var errors = JSON.parse(localStorage.getItem('br_errors') || '[]');
+                errors.push({msg: String(msg), url: url, line: line, col: col, stack: err && err.stack ? err.stack : '', time: Date.now()});
+                if (errors.length > 50) errors = errors.slice(-50);
+                localStorage.setItem('br_errors', JSON.stringify(errors));
+            } catch(e) {}
+        };
+        window.addEventListener('unhandledrejection', function(e) {
+            try {
+                var errors = JSON.parse(localStorage.getItem('br_errors') || '[]');
+                errors.push({msg: 'Unhandled Rejection: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason)), stack: e.reason && e.reason.stack ? e.reason.stack : '', time: Date.now()});
+                if (errors.length > 50) errors = errors.slice(-50);
+                localStorage.setItem('br_errors', JSON.stringify(errors));
+            } catch(e2) {}
+        });
+        // file:// 协议打开时移除 manifest，避免 CORS 报错
+        if (location.protocol === 'file:') {
+            var link = document.getElementById('manifestLink');
+            if (link) link.remove();
+        }
+        // 设备唯一标识 UUID cookie — 用于 Nginx 日志分辨不同设备
+        (function() {
+            var key = 'br_device_id';
+            var id = localStorage.getItem(key);
+            if (!id) {
+                // 生成 UUID v4
+                id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                    var r = Math.random() * 16 | 0;
+                    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+                });
+                try { localStorage.setItem(key, id); } catch(e) {}
+            }
+            // 设置 cookie（有效期 10 年），供 Nginx 记录
+            document.cookie = key + '=' + id + '; path=/; max-age=' + (365 * 10 * 86400) + '; SameSite=Lax';
+            // 暴露给全局，供 user-auth.js 等模块使用
+            window.getDeviceId = function() { return id; };
+        })();
+
+        // ============ SW 版本缓存清除：旧版 APK 升级时重置 SW 缓存 ============
+        (function() {
+            window.CURRENT_APP_VER = (document.querySelector('meta[name="version"]') || {}).content || '3.29.0';
+            var storedVer = localStorage.getItem('br_app_ver_sw');
+            if (storedVer !== CURRENT_APP_VER) {
+                localStorage.setItem('br_app_ver_sw', CURRENT_APP_VER);
+                // 清除所有 br- 前缀的 SW 缓存
+                if ('caches' in window) {
+                    caches.keys().then(function(names) {
+                        for (var i = 0; i < names.length; i++) {
+                            if (names[i].indexOf('br-') === 0) {
+                                caches.delete(names[i]);
+                            }
+                        }
+                    });
+                }
+                // 取消注册旧 SW，保证新版本从头加载
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.getRegistrations().then(function(regs) {
+                        for (var i = 0; i < regs.length; i++) {
+                            regs[i].unregister();
+                        }
+                    });
+                }
+                console.log('[app] 版本变更 ' + storedVer + ' → ' + CURRENT_APP_VER + '，已清除旧 SW 缓存');
+            }
+        })();
+    </script>
+    <!-- ===== 同步检查登录状态：不等 defer 脚本，立即显示登录界面 ===== -->
+    <script>
+        (function() {
+            // 快速检查：有 token 还是没 token
+            var hasToken = false;
+            try { hasToken = !!localStorage.getItem('brUserToken'); } catch(e) {}
+            var hasSkipFlag = false;
+            try {
+                var v = localStorage.getItem('brLoginSkipped');
+                if (!v) {
+                    hasSkipFlag = false; // 缺失 → 重新弹登录卡
+                } else if (v === '1') {
+                    // 存量兼容：首次读到旧值 '1' 时原地升级为当前时间戳（从此计 3 天）
+                    try { localStorage.setItem('brLoginSkipped', String(Date.now())); } catch(e) {}
+                    hasSkipFlag = true;
+                } else {
+                    var ts = Number(v);
+                    hasSkipFlag = !isNaN(ts) && ts > 0 && (Date.now() - ts) < 3 * 24 * 3600 * 1000;
+                }
+            } catch(e) {}
+
+            if (!hasToken && !hasSkipFlag) {
+                // 没 token → 立即显示登录覆盖层（CSS 已确保可见）
+                var overlay = document.getElementById('brAuthOverlay');
+                if (overlay) {
+                    overlay.style.display = 'flex';
+                    overlay.classList.add('br-auth-visible');
+                }
+            }
+        })();
+    </script>
+    <!-- 沙箱专用：规避 sandbox-bridge.js 给 blob:/data: URL 误加 ?sb= 导致媒体播放失败（生产环境自动 no-op） -->
+    <script src="sandbox-media-fix.js?v=6.6.1"></script>
+    <script defer src="stations_data.js?v=6.6.1"></script>
+    <script defer src="proxy-config.js?v=6.6.1"></script>
+    <script defer src="stream-router.js?v=6.6.1"></script>
+    <script defer src="event-bus.js?v=6.6.1"></script>
+    <script defer src="server-status.js?v=6.6.1"></script>
+    <script defer src="i18n-manager.js?v=6.6.1"></script>
+    <script defer src="api-manager.js?v=6.6.1"></script>
+    <script defer src="user-location.js?v=6.6.1"></script>
+    <script defer src="audio-context.js?v=6.6.1"></script>
+    <script defer src="visualization.js?v=6.6.1"></script>
+    <script defer src="volume-stabilizer.js?v=6.6.1"></script>
+    <script defer src="station-hls.js?v=6.6.1"></script>
+    <script defer src="station-util.js?v=6.6.1"></script>
+    <script defer src="station-state.js?v=6.6.1"></script>
+    <script defer src="modules/player-core.js?v=6.6.1"></script>
+    <script defer src="quality-tiers.js?v=6.6.1"></script>
+    <script defer src="station-media.js?v=6.6.1"></script>
+    <script defer src="station-player-page.js?v=6.6.1"></script>
+    <script defer src="station-data.js?v=6.6.1"></script>
+    <script defer src="station-share.js?v=6.6.1"></script>
+    <script defer src="station-categories.js?v=6.6.1"></script>
+    <script defer src="station-categories-1.js?v=6.6.1"></script>
+    <script defer src="station-categories-2.js?v=6.6.1"></script>
+    <script defer src="station-categories-3.js?v=6.6.1"></script>
+    <script defer src="station-renderer.js?v=6.6.1"></script>
+    <script defer src="station-search.js?v=6.6.1"></script>
+    <script defer src="category-tiles.js?v=6.6.1"></script>
+    <script defer src="station-favorites.js?v=6.6.1"></script>
+    <script defer src="station-groups.js?v=6.6.1"></script>
+    <script defer src="cache-system.js?v=6.6.1"></script>
+    <script defer src="settings.js?v=6.6.1"></script>
+    <script defer src="region-picker.js?v=6.6.1"></script>
+    <script defer src="user-auth.js?v=6.6.1"></script>
+    <script defer src="fav-groups-sync.js?v=6.6.1"></script>
+    <script defer src="js/user-behavior.js?v=6.6.1"></script>
+    <script defer src="gesture-handler.js?v=6.6.1"></script>
+    <script defer src="page-router.js?v=6.6.1"></script>
+    <script defer src="station-history.js?v=6.6.1"></script>
+    <script defer src="recording-manager.js?v=6.6.1"></script>
+    <script defer src="epg-now.js?v=6.6.1"></script>
+    <script defer src="export-data.js?v=6.6.1"></script>
+    <script defer src="playlists_data.js?v=6.6.1"></script>
+    <script defer src="data-saver.js?v=6.6.1"></script>
+    <!-- ===== VIP 权益门控 + Apple 内购（必须在其他业务脚本之前加载 Entitlement）===== -->
+    <script defer src="entitlement.js?v=6.6.1"></script>
+    <script defer src="iap-apple.js?v=6.6.1"></script>
+    <script defer src="vip-wechat.js?v=6.6.1"></script>
+    <script>
+        // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
+        window.showStatusMsg = function() {};
+        // ============ Toast 通知函数 ============
+        window.showToast = function(message, type, duration) {
+            type = type || 'info';
+            // 错误 5s / 警告 4s / 普通 3s
+            if (!duration) {
+                duration = (type === 'error') ? 5000 : (type === 'warning' ? 4000 : 3000);
+            }
+            // 移除已有 toast
+            var existing = document.querySelector('.br-toast-overlay');
+            if (existing) existing.remove();
+            var overlay = document.createElement('div');
+            overlay.className = 'br-toast-overlay';
+            overlay.style.pointerEvents = 'none';
+            var toast = document.createElement('div');
+            toast.className = 'br-toast ' + type;
+            var text = document.createElement('div');
+            text.textContent = message;
+            text.style.marginBottom = '12px';
+            toast.appendChild(text);
+            var btn = document.createElement('button');
+            btn.className = 'toast-close';
+            btn.textContent = window.t('gotIt');
+            btn.onclick = function() {
+                overlay.classList.add('fading');
+                setTimeout(function() { overlay.remove(); }, 300);
+            };
+            toast.appendChild(btn);
+            overlay.appendChild(toast);
+            document.body.appendChild(overlay);
+            if (duration > 0) {
+                setTimeout(function() {
+                    if (overlay.parentNode) {
+                        overlay.classList.add('fading');
+                        setTimeout(function() { overlay.remove(); }, 300);
+                    }
+                }, duration);
+            }
+        };
+    </script>
+    <link rel="stylesheet" href="styles.css?v=6.6.1">
+</head>
+<body>
+
+    <!-- ===== 主应用程序容器（隐藏直到认证完成） ===== -->
+    <div class="app-container">
+        <!-- 头部区域 -->
+        <div class="sticky-header" id="stickyHeader">
+
+            <!-- 播放器音频元素（隐藏，仅用于播放） -->
+            <audio id="audioPlayer" crossorigin="anonymous"></audio>
+            <audio id="cachePlayer" style="display:none;"></audio>
+
+            <!-- playIcon 隐藏保留，供 JS 状态追踪 -->
+            <img src="app-icon.png" id="playIcon" style="display:none;">
+
+            <!-- 品牌横幅 -->
+            <div class="brand-banner" id="brandBanner">
+                <span class="brand-left"></span>
+                <span class="brand-right"></span>
+            </div>
+
+            <!-- ===== 分类标签栏（主页） ===== -->
+            <div class="category-tabs" id="categoryTabs">
+                <button class="category-tab active" data-category="recommend" onclick="switchCategory('recommend', this)">推荐</button>
+                <button class="category-tab" data-category="favorites" onclick="switchCategory('favorites', this)">收藏</button>
+                <button class="category-tab" data-category="category" onclick="switchCategory('category', this)">分类</button>
+                <button class="category-tab" data-category="history" onclick="switchPage('history')">历史</button>
+            </div>
+        </div>
+
+        <!-- 固定头部占位 -->
+        <div id="headerPlaceholder"></div>
+
+        <!-- 电台列表 -->
+        <div class="station-list-container" id="stationsSection">
+            <div id="statusMessage" style="display:none;">
+            </div>
+            <div class="station-list" id="stationList">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p style="margin-top: 16px; font-size: 14px;">正在加载电台列表...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 下拉刷新指示器 ===== -->
+        <div class="ptr-indicator" id="ptrIndicator">
+            <div class="ptr-icon">↻</div>
+            <div class="ptr-text">下拉刷新</div>
+        </div>
+
+        <!-- ===== 主页内容区 ===== -->
+        <div class="page-container active" id="pageHome">
+            <!-- 分类内容将动态注入 -->
+        </div>
+
+        <!-- ===== 搜索页 ===== -->
+        <div class="page-container" id="pageSearch">
+            <div class="search-page-content">
+                <div class="search-page-header">
+                    <div class="search-page-box">
+                        <input type="text" class="search-page-input" id="searchPageInput" placeholder="搜索电台..." aria-label="搜索电台" oninput="onSearchPageInput()" onkeypress="if(event.key==='Enter') searchPageStations(true)">
+                    </div>
+                    <button class="search-page-btn" onclick="searchPageStations(true)" id="searchFullDbBtn">全库搜索</button>
+                </div>
+                <div class="search-page-results" id="searchPageResults">
+                    <!-- 搜索结果将动态注入 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 搜索（探索）页 ===== -->
+        <div class="page-container" id="pageExplore">
+            <!-- 探索页内容将动态注入 -->
+        </div>
+
+        <!-- ===== 录音页 ===== -->
+        <div class="page-container" id="pageRecording">
+            <div class="recording-page-content">
+                <div class="recording-page-header">
+                    <h2 id="recordingPageTitle">下载管理</h2>
+                    <span class="recording-count" id="recordingCount">0 个文件</span>
+                </div>
+                <!-- 统一工具栏（放在标题下方） -->
+                <div id="recordingToolbar" class="recording-toolbar" style="display:none;"></div>
+                <div class="recording-list" id="recordingList">
+                    <!-- 录音文件列表将动态注入 -->
+                </div>
+                <div class="recording-empty" id="recordingEmpty" style="display:none;">
+                    <p id="recordingEmptyText">暂无下载文件</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 我的页 ===== -->
+        <div class="page-container" id="pageMine">
+            <div class="mine-page-content">
+                <!-- 账号信息 -->
+                <div class="mine-card" id="mineAccountCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineAccountTitle">账号信息</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineAccountInfo">
+                        <!-- 动态注入 -->
+                    </div>
+                </div>
+                <div class="mine-card" id="mineLanguageCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineLanguageTitle">🌐 界面语言</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineLanguageBody">
+                        <div id="mineLanguageDesc" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">仅切换菜单与提示文字，不影响电台筛选</div>
+                        <div class="mine-lang-options" id="mineLanguageOptions">
+                            <button type="button" class="mine-lang-btn" data-lang="zh" aria-pressed="false" onclick="setUiLanguage('zh')">中文</button>
+                            <button type="button" class="mine-lang-btn" data-lang="en" aria-pressed="false" onclick="setUiLanguage('en')">English</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineThemeCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineThemeTitle">🎨 配色方案</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineThemeBody">
+                        <div id="mineThemeModeLabel" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">亮暗模式</div>
+                        <div class="mine-theme-options" id="mineThemeOptions">
+                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="light" onchange="setDarkModePreference('light')"><span class="radio-label" style="color:var(--gray-700);">浅色方案</span></label>
+                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="dark" onchange="setDarkModePreference('dark')"><span class="radio-label" style="color:var(--gray-300);">深色方案</span></label>
+                            <label class="mine-theme-radio"><input type="radio" name="themeMode" value="system" onchange="setDarkModePreference('system')"><span class="radio-label" style="color:var(--gray-600);">跟随系统</span></label>
+                        </div>
+                        <div id="mineThemeColorLabel" style="font-size:12px;color:var(--gray-500);margin:12px 0 8px;">主题颜色</div>
+                        <div class="color-theme-grid" id="colorThemeGrid">
+                            <div class="color-theme-item selected" data-theme="default" onclick="setColorTheme('default')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#a02e1f,#d5432f,#e8897a);"></div>
+                                <span>品牌红</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="tianbi" onclick="setColorTheme('tianbi')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#4a8776,#7cb9a8,#aeebda);"></div>
+                                <span>天水碧</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="zhusha" onclick="setColorTheme('zhusha')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#900800,#c23a2b,#f46c5d);"></div>
+                                <span>朱砂</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="zhuqing" onclick="setColorTheme('zhuqing')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#295a40,#5b8c72,#8dbea4);"></div>
+                                <span>竹青</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="qiuxiang" onclick="setColorTheme('qiuxiang')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#865400,#b8860b,#eab83d);"></div>
+                                <span>秋香</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="xuance" onclick="setColorTheme('xuance')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#000,#1a1a2e,#4c4c60);"></div>
+                                <span>玄色</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="trust" onclick="setColorTheme('trust')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#1d4ed8,#2563eb,#60a5fa);"></div>
+                                <span>信任蓝</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="electric" onclick="setColorTheme('electric')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#0369a1,#0ea5e9,#7dd3fc);"></div>
+                                <span>电光蓝</span>
+                            </div>
+                            <div class="color-theme-item" data-theme="royal" onclick="setColorTheme('royal')">
+                                <div class="color-swatch" style="background:linear-gradient(135deg,#1e3a8a,#2563eb,#93c5fd);"></div>
+                                <span>皇家蓝</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineSyncCard" data-mine-collapse>
+                    <div class="mine-card-title mine-card-clickable" id="mineSyncHeader">
+                        <span id="mineSyncTitle">☁️ 同步收藏</span>
+                        <span class="mine-card-arrow" id="mineSyncArrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineSyncBody">
+                        <div id="mineSyncModeTabs"></div>
+                        <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
+                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineListeningCard" data-mine-collapse data-mine-lazy="_mineLoadListening">
+                    <div class="mine-card-title mine-card-clickable" id="mineListeningHeader">
+                        <span id="mineHistoryTitle">📋 收听历史</span>
+                        <span id="mineListeningStats" style="margin-left:auto;font-size:11px;color:var(--gray-400);font-weight:400;"></span>
+                        <span class="mine-card-arrow" id="mineListeningArrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineListeningBody">
+                        <div id="mineListeningContent"></div>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineTimerCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineTimerTitle">⏱ 定时关闭</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineTimerInfo">
+                        <!-- 动态注入 -->
+                    </div>
+                </div>
+                <div class="mine-card" id="mineAutoPlayCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineAutoPlayTitle">▶️ 自动播放</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineAutoPlayInfo">
+                        <!-- 动态注入 -->
+                    </div>
+                </div>
+                <div class="mine-card" id="mineVolStabCard" data-mine-collapse>
+                    <!-- 动态注入 -->
+                </div>
+                <div class="mine-card" id="mineHelpCard">
+                    <div class="mine-card-title mine-card-clickable" id="mineHelpHeader" onclick="showHelpGuide()">
+                        <span id="mineHelpTitle">📖 使用帮助</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">›</span>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineLegalCard" data-mine-collapse>
+                    <div class="mine-card-title mine-card-clickable">
+                        <span id="mineLegalTitle">📋 法律条款</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">▸</span>
+                    </div>
+                    <div class="mine-card-body">
+                        <div style="display:flex;flex-direction:column;gap:0;">
+                            <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--border-color, #f0f0f0);" onclick="if(window.openUserAgreement)window.openUserAgreement()">
+                                <span style="font-size:14px;color:var(--gray-700);">📜 用户协议</span>
+                                <span style="font-size:12px;color:var(--gray-500);margin-left:auto;">查看服务条款 ›</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;" onclick="if(window.openPrivacyPolicy)window.openPrivacyPolicy()">
+                                <span style="font-size:14px;color:var(--gray-700);">🔒 隐私政策</span>
+                                <span style="font-size:12px;color:var(--gray-500);margin-left:auto;">查看数据使用说明 ›</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineReportCard">
+                    <div class="mine-card-title mine-card-clickable" onclick="if(window.openReportFromMine)window.openReportFromMine()">
+                        <span id="mineReportTitle">⚠️ 举报电台</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">›</span>
+                    </div>
+                    <div class="mine-card-body">
+                        <div id="mineReportDesc" style="font-size:12px;color:var(--gray-500);">发现违规电台？一键提交，我们将在 24 小时内处理</div>
+                        <div id="mineReportCurrent" style="font-size:12px;color:#2563eb;margin-top:4px;display:none;"></div>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineAboutCard" data-mine-collapse>
+                    <div class="mine-card-title mine-card-clickable" id="mineAboutTitle">
+                        <span id="mineAboutTitleText">ℹ️ 关于</span>
+                        <span class="mine-card-arrow" style="margin-left:auto;">▸</span>
+                    </div>
+                    <div class="mine-card-body">
+                        <div id="mineAboutUpdateBtn" style="font-size:13px;color:var(--primary,#2563eb);margin-top:8px;cursor:pointer;" onclick="if(window.mineCheckForUpdate)window.mineCheckForUpdate()">检查更新</div>
+                        <div class="mine-about" id="mineAboutVersion">寰宇听风 GlobalBreezeRadio v6.5.3</div>
+                        <div id="mineAboutAppStoreBtn" style="font-size:13px;color:var(--primary,#2563eb);margin-top:8px;cursor:pointer;display:none;" onclick="if(window.openAppStore)window.openAppStore()">🍎 前往 App Store 更新</div>
+                        <div class="mine-about-email" id="mineAboutEmail" style="font-size:12px;color:var(--gray-500);margin-top:8px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 收听历史页 ===== -->
+        <div class="page-container" id="pageHistory">
+            <div class="mine-page-content">
+                <div class="history-list" id="historyList">
+                    <!-- 收听历史将动态注入 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // file:// 协议检测：直接双击 HTML 会导致 CORS 错误
+            if (location.protocol === 'file:') {
+                alert(window.t('fileProtocolWarning'));
+            }
+
+            console.log('🔵 应用开始加载...');
+            
+            // 固定头部占位高度计算
+            updateHeaderPlaceholder();
+            window.addEventListener('resize', updateHeaderPlaceholder);
+
+            // 双击顶部固定区域回到顶部
+            document.getElementById('stickyHeader').addEventListener('dblclick', function() {
+                var vsWrapper = document.getElementById('virtualScrollWrapper');
+                if (vsWrapper) {
+                    vsWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            });
+
+            // 底部主页按钮双击回顶（用计时器模拟，兼容移动端 WebView）
+            (function() {
+                var _homeTapCount = 0, _homeTapTimer = null;
+                document.getElementById('navHome').addEventListener('click', function(e) {
+                    _homeTapCount++;
+                    if (_homeTapCount === 2) {
+                        clearTimeout(_homeTapTimer);
+                        _homeTapCount = 0;
+                        e.stopPropagation();
+                        // 确保无论哪个滚动容器都回到顶部
+                        try { window.scrollTo(0, 0); } catch(e) {}
+                        try { document.documentElement.scrollTop = 0; } catch(e) {}
+                        try { document.body.scrollTop = 0; } catch(e) {}
+                    } else {
+                        _homeTapTimer = setTimeout(function() { _homeTapCount = 0; }, 300);
+                    }
+                });
+            })();
+            
+            loadInvalidStations();
+            loadFavorites();
+            loadVolumeSettings();
+            initViewMode();
+            
+            // 恢复从 station-register.html 返回时的播放状态
+            _restorePlaybackState();
+            
+            var audio = document.getElementById('audioPlayer');
+            audio.crossOrigin = "anonymous";
+            
+            audio.onplaying = function() {
+                // 容灾出口播放成功：清空已尝试集合，下次同一电台可直接从主出口再试
+                if (window.BR_FAILOVER && window.BR_FAILOVER.onRecovered) window.BR_FAILOVER.onRecovered();
+                var playIcon = document.getElementById('playIcon');
+                if (playIcon) {
+                    playIcon.classList.remove('paused');
+                    playIcon.classList.add('playing');
+                }
+                updatePlayerFavoriteBtn();
+                var idx = window.currentStationIndex;
+                var st = window.stations && typeof idx === 'number' && idx >= 0 ? window.stations[idx] : null;
+                if (st) {
+                    markStationConnected(st);
+                    var now = Date.now();
+                    if (playbackStartTime > 0) {
+                        reportPlayback(st, now - playbackStartTime);
+                        playbackStartTime = 0;
+                    }
+                }
+
+                // 音量稳定：重置平滑增益并启动循环
+                smoothedGain = 1.0;
+                if (isStabilized && !stabilizeInterval) {
+                    startStabilization();
+                }
+
+            };
+            
+            audio.onpause = function() {
+                var playIcon = document.getElementById('playIcon');
+                if (playIcon) {
+                    playIcon.classList.remove('playing');
+                    playIcon.classList.add('paused');
+                }
+                updatePlayerFavoriteBtn();
+                stopStabilization();
+                // 停止 stall 监控
+                if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+
+            };
+            
+            audio.onended = function() {
+                var playIcon = document.getElementById('playIcon');
+                if (playIcon) {
+                    playIcon.classList.remove('playing');
+                    playIcon.classList.add('paused');
+                }
+
+                stopStabilization();
+                // 停止 stall 监控
+                if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
+
+            };
+            
+            audio.onerror = () => {
+                var errMsg = '音频播放错误';
+                var isSslRelated = false;
+                var errCode = 0;
+                if (audio.error) {
+                    var codes = {1:'MEDIA_ERR_ABORTED',2:'MEDIA_ERR_NETWORK',3:'MEDIA_ERR_DECODE',4:'MEDIA_ERR_SRC_NOT_SUPPORTED'};
+                    errCode = audio.error.code;
+                    errMsg += ' [' + (codes[errCode] || errCode) + ']';
+                    if (audio.error.message) errMsg += ': ' + audio.error.message.substring(0, 120);
+                    // 检测 SSL/加密套件相关错误
+                    var m = (audio.error.message || '') + (audio.src || '');
+                    if (/SSL|CIPHER|cipher|handshake|TLS/i.test(m)) isSslRelated = true;
+                }
+                console.error('[BR] audio.onerror:', errMsg, '| url:', (audio.src || '').substring(0, 120));
+
+                // MEDIA_ERR_NETWORK：网络错误，自动重试（主出口最多 3 次；进入备用出口后每个出口快速重试 1 次）
+                if (errCode === 2 && !isSslRelated) {
+                    if (!audio._networkRetryCount) audio._networkRetryCount = 0;
+                    audio._networkRetryCount++;
+                    var _maxNetRetry = audio._failoverUsed ? 1 : 3;
+                    var _retryDelayBase = audio._failoverUsed ? 1000 : 2000;
+                    if (audio._networkRetryCount <= _maxNetRetry) {
+                        var delay = _retryDelayBase * Math.pow(2, audio._networkRetryCount - 1);
+                        console.log('[BR] audio.onerror MEDIA_ERR_NETWORK 第' + audio._networkRetryCount + '次重试，延时' + delay + 'ms');
+                        // 标记断网前正在播放（供 station-manager.js 自动续播）
+                        if (typeof _wasPlayingBeforeOffline !== 'undefined' &&
+                            typeof currentStationIndex !== 'undefined' && currentStationIndex >= 0 &&
+                            typeof _currentPlayingStation !== 'undefined' && _currentPlayingStation) {
+                            _wasPlayingBeforeOffline = true;
+                            if (typeof _wasPlayingStationUrl !== 'undefined' && !_wasPlayingStationUrl) {
+                                _wasPlayingStationUrl = _currentPlayingStation.url || _currentPlayingStation.url_resolved || '';
+                            }
+                        }
+                        // 清除 stall 监控避免冲突
+                        if (audio._stallMonitor) {
+                            clearInterval(audio._stallMonitor);
+                            audio._stallMonitor = null;
+                        }
+                        // 保存定时器 ID，供 _tryAutoResume 取消（避免与自动续播竞争）
+                        if (!audio._retryTimers) audio._retryTimers = [];
+                        var retryTimerId = setTimeout(function() {
+                            // 从数组中移除自己
+                            var rIdx = (audio._retryTimers || []).indexOf(retryTimerId);
+                            if (rIdx >= 0) audio._retryTimers.splice(rIdx, 1);
+                            // 如果 _tryAutoResume 已清除重试状态（续播已处理），跳过本次重试
+                            if (audio._networkRetryCount === 0) {
+                                console.log('[BR] audio.onerror 重试跳过：续播已处理');
+                                return;
+                            }
+                            try {
+                                audio.src = audio._lastSrc || audio.src;
+                                audio.load();
+                                audio.play();
+                            } catch(e) {
+                                console.error('[BR] 重试播放失败:', e);
+                            }
+                        }, delay);
+                        audio._retryTimers.push(retryTimerId);
+                        return;
+                    }
+                    audio._networkRetryCount = 0;
+                }
+
+                // —— 方案3 备用出口容灾：同 URL 重试耗尽（或非网络类错误）时，切换出口 ——
+                // 出口链：腾讯主代理 → 源站直连 → https 降级 http（备用出口已摘除）
+                // MEDIA_ERR_ABORTED(1)=用户主动中断（暂停/清空 src），不触发容灾
+                if (errCode !== 1 && window.BR_FAILOVER && window.BR_FAILOVER.trySwitch(audio)) {
+                    audio._failoverUsed = true;
+                    audio._networkRetryCount = 0;
+                    // 等待新出口结果：成功→onplaying，失败→再次进入 onerror 继续降级
+                    return;
+                }
+
+                // 所有出口均失败，用户看到友好提示，技术细节只留在控制台
+                if (window.showStatusMsg && typeof window.showStatusMsg === 'function') {
+                    var friendlyMsg = isSslRelated
+                        ? (window.t ? window.t('stationNotPlayable') : '⚠️ 该电台暂时无法播放，可能是服务器连接问题')
+                        : (window.t ? window.t('playFailed') : '⚠️ 播放失败: ') + ((audio.error && audio.error.message) || '').substring(0, 40);
+                    window.showStatusMsg(friendlyMsg, 5000);
+                }
+            };
+            
+
+            
+                        loadStations();
+            
+            // 初始化 AI 搜索按钮状态（根据开关和剩余次数）
+            if (typeof updateAISearchButtonState === 'function') updateAISearchButtonState();
+
+
+            detectProxy();
+            applyTranslations(getLanguage());
+
+            // 初始化乒乓视图键（由 station-manager.js 的 setViewMode 直接同步）
+
+            // 排行列表点击处理（从全局存储的数据中查找）
+            window.playRankingStation = function(idx) {
+                var list = window._rankingData;
+                if (!list || !list[idx]) return;
+                var st = list[idx];
+                window.playDirectUrl(st.url || st.url_resolved, st.station_name, st.favicon, st.station_id);
+            };
+
+
+            // 收听排行
+            window.showListeningRanking = function(btn) {
+                var _t = window.t || function(k) { return k; };
+                window.currentLanguage = 'ranking';
+
+                // 销毁虚拟滚动
+                if (typeof window._destroyVirtualScroll === 'function') {
+                    window._destroyVirtualScroll();
+                }
+                var wrapper = document.getElementById('virtualScrollWrapper');
+                var listEl = document.getElementById('stationList');
+                if (wrapper && listEl && wrapper.parentNode) {
+                    wrapper.parentNode.insertBefore(listEl, wrapper);
+                    wrapper.remove();
+                }
+
+                // 更新筛选按钮 active 状态
+                document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
+                if (btn) btn.classList.add('active');
+
+                if (!listEl) {
+                    listEl = document.getElementById('stationList');
+                    if (!listEl) return;
+                }
+
+                listEl.innerHTML = '<div class="loading" style="text-align:center;padding:40px 0;"><div class="spinner"></div><p style="margin-top:12px;font-size:13px;color:#94a3b8;">' + _t('historyLoading') + '</p></div>';
+                listEl.style.paddingTop = '';
+                listEl.style.paddingBottom = '';
+                if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+
+                var apiUrl = (typeof getApiUrl === 'function' ? getApiUrl() : '');
+                var fetchFn = typeof apiFetch === 'function' ? apiFetch : fetch;
+                fetchFn(apiUrl.replace('/api/v1', '') + '/api/v2/ranking', {}, 15000)
+                    .then(function(resp) {
+                        if (resp.ok) return resp.json();
+                        return resp.json().then(function(body) {
+                            var detail = body && (body.detail || body.error || body.message || '');
+                            throw new Error(detail || ('HTTP ' + resp.status));
+                        }, function() {
+                            throw new Error('HTTP ' + resp.status);
+                        });
+                    })
+                    .then(function(json) {
+                        var data = json && json.data ? json.data : [];
+                        if (!data.length) {
+                            listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#94a3b8;padding:40px 0;">' + _t('historyNoData') + '</div>';
+                            return;
+                        }
+                        window._rankingData = data;
+                        var html = data.map(function(st, idx) {
+                            if (!st) return '';
+                            var name = st.station_name || _t('unknownStation');
+                            // 构造 station 对象供 renderStationItemHTML 使用
+                            var stationObj = {
+                                name: name,
+                                url: st.url || st.url_resolved || '',
+                                url_resolved: st.url_resolved || st.url || '',
+                                favicon: st.favicon || '',
+                                country: st.country || '',
+                                codec: st.codec || '',
+                                bitrate: st.bitrate || 0,
+                                tags: st.tags || '',
+                                language: st.language || '',
+                                delay_ms: st.delay_ms || 0,
+                                lastcheckok: st.lastcheckok
+                            };
+                            return window.renderStationItemHTML(stationObj, {
+                                idPrefix: 'station-item-rank-',
+                                idSuffix: idx,
+                                onclick: 'playRankingStation',
+                                rankPrefix: (idx + 1) + '. ',
+                                favBtnHandler: 'toggleRankingFavorite(' + idx + ')'
+                            });
+                        }).join('');
+                        listEl.innerHTML = html;
+                        listEl.style.paddingTop = '';
+                        listEl.style.paddingBottom = '';
+                        if (typeof window.updateHeaderPlaceholder === 'function') window.updateHeaderPlaceholder();
+                    })
+                    .catch(function(err) {
+                        var errMsg = (err && (err.detail || err.message || err.error)) || _t('historyLoadError');
+                        listEl.innerHTML = '<div style="text-align:center;font-size:13px;color:#ef4444;padding:40px 0;">' + errMsg + '</div>';
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(errMsg, 'error', 4000);
+                        }
+                    });
+            };
+
+
+            // 顶部搜索框连接状态指示器 — 轮询 _brServerStatus 实时变色
+            var searchBox = document.querySelector('.top-search-box');
+            if (searchBox) {
+                function syncStatus() {
+                    var s = window._brServerStatus;
+                    if (!s) return;
+                    searchBox.dataset.status = s.get();
+                }
+                syncStatus();
+                setInterval(syncStatus, 2000);
+            }
+            // 初始化手势模块（必须放在所有脚本之后）
+            if (typeof window.initGestures === 'function') {
+                window.initGestures();
+            }
+
+            // 初始化页面路由
+            if (typeof window.initPageRouter === 'function') {
+                window.initPageRouter();
+            }
+
+            // 包装 filterByLanguage（此时 deferred 脚本已执行完毕）
+            var _origFilterByLanguage = filterByLanguage;
+            if (typeof _origFilterByLanguage === 'function') {
+                window.filterByLanguage = function(lang, btn) {
+                    _origFilterByLanguage(lang, btn);
+                    window.currentFilterLang = lang;
+                    // 【已解绑】此前这里会按电台筛选语言反向切换界面语言
+                    // （chinese → 中文，其它语种 → 英文），导致"听英文台界面就变英文"。
+                    // 界面语言现在只由设置面板「界面语言：中文 / English」显式控制。
+                    // 保存筛选语言偏好（仅保存真正的语言筛选值，不保存 ranking/recommend）
+                    if (lang !== 'ranking' && lang !== 'recommend') {
+                        try { localStorage.setItem('radioFilterLang', lang); } catch(e) {}
+                    }
+                };
+            }
+            // 自动检测用户区域，启动时选择当地语种
+            (function() {
+                try {
+                    var savedFilter = localStorage.getItem('radioFilterLang');
+                    if (savedFilter && savedFilter !== 'all' && savedFilter !== 'ranking' && savedFilter !== 'recommend') {
+                        // 有保存的筛选语言偏好，恢复
+                        if (typeof filterByLanguage === 'function') {
+                            setTimeout(function() { filterByLanguage(savedFilter, null); }, 100);
+                        }
+                    } else {
+                        // 无偏好或全部 → 根据浏览器语言初始化
+                        if (typeof getGeoStationLang === 'function') {
+                            getGeoStationLang(function(stationLang) {
+                                if (stationLang && typeof filterByLanguage === 'function') {
+                                    filterByLanguage(stationLang, null);
+                                }
+                            });
+                        } else {
+                            // 兜底：直接浏览器语言
+                            var browserLang = (navigator.language || navigator.userLanguage || '').toLowerCase().split('-')[0];
+                            var langMap = {
+                                'zh': 'chinese', 'ja': 'japanese', 'ko': 'korean',
+                                'fr': 'french', 'de': 'german', 'ru': 'russian',
+                                'es': 'spanish', 'pt': 'portuguese', 'it': 'italian',
+                                'nl': 'dutch', 'ar': 'arabic', 'hi': 'hindi',
+                                'th': 'thai', 'vi': 'vietnamese'
+                            };
+                            var stationLang = langMap[browserLang] || 'english';
+                            if (typeof filterByLanguage === 'function') {
+                                setTimeout(function() { filterByLanguage(stationLang, null); }, 100);
+                            }
+                        }
+                    }
+                } catch(e) {}
+            })();
+
+            // 首次加载后通知原生层当前语言的应用名（等待桥接初始化）
+            setTimeout(function() {
+                if (window.RadioPlayer) {
+                    window.RadioPlayer.setAppName(t('appTitle'));
+                }
+            }, 800);
+
+            // 检查 APP 更新（对比 app-version.json 版本号），LocalStorage 防重复
+            // 延迟到自动播放启动之后，避免更新弹窗 / recreate 在起播瞬间打断自动播放
+            setTimeout(function() {
+                var _vcMeta = document.querySelector('meta[name="app-version-code"]');
+                if (!_vcMeta) return;
+                var _localCode = parseInt(_vcMeta.getAttribute('content'), 10) || 0;
+                if (!_localCode) return;
+                var _lsKey = 'appUpdateChecked_' + _localCode;
+                var _lastCheck = parseInt(localStorage.getItem(_lsKey) || '0', 10);
+                // 同版本 24h 内跳过自动检查
+                if (_lastCheck > 0 && (Date.now() - _lastCheck) < 86400000) {
+                    // 但有历史检测结果仍恢复
+                    try {
+                        var _cached = JSON.parse(localStorage.getItem('_appUpdateCached'));
+                        if (_cached && _cached.versionCode > _localCode) {
+                            window._appUpdate = _cached;
+                            // 纯 JS 热更自动下载（settings.js 已加载则立即触发，否则其 2s/6s 兜底触发）
+                            if (window._brAutoHotUpdate) window._brAutoHotUpdate();
+                        }
+                    } catch(e) {}
+                    return;
+                }
+                function _checkUpdate() {
+                    fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+                        .then(function(r) { return r.ok ? r.json() : null; })
+                        .then(function(data) {
+                            if (!data || !data.versionCode) return;
+                            if (data.versionCode > _localCode) {
+                                window._appUpdate = data;
+                                try { localStorage.setItem('_appUpdateCached', JSON.stringify(data)); } catch(e) {}
+                                // 纯 JS 热更自动下载（无需用户操作；APK 更新时由内部判定跳过）
+                                if (window._brAutoHotUpdate) window._brAutoHotUpdate();
+                            }
+                        })
+                        .catch(function() {});
+                }
+                _checkUpdate();
+                try { localStorage.setItem(_lsKey, String(Date.now())); } catch(e) {}
+            }, 4000);
+
+
+            // ============ Service Worker 注册（本地预览时跳过）============
+            if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                navigator.serviceWorker.register('sw.js?v=6.6.1', { scope: '/', updateViaCache: 'none' })
+                    .then(function(reg) {
+                        console.log('[SW] 注册成功, scope:', reg.scope);
+                    })
+                    .catch(function(err) {
+                        console.warn('[SW] 注册失败:', err);
+                    });
+            }
+
+            // ============ 服务器状态监测 ============
+            if (window._brServerStatus) {
+                window._brServerStatus.start();
+
+
+            }
+
+        });
+
+        function _escapeHtml(str) {
+            return window._escapeHtml(str);
+        }
+
+        // ============ 恢复播放状态 ============
+        function _restorePlaybackState() {
+            try {
+                // 检查 URL 参数（从 station-register.html 返回时携带的参数）
+                var urlParams = new URLSearchParams(window.location.search);
+                var savedIndex = urlParams.get('br_idx');
+                var savedName = urlParams.get('br_name');
+
+                if (savedIndex == null) {
+                    // URL 参数没有，再检查 sessionStorage
+                    savedIndex = sessionStorage.getItem('br_playback_index');
+                    savedName = sessionStorage.getItem('br_playback_name');
+                }
+
+                if (savedIndex == null) return;
+
+                var idx = parseInt(savedIndex, 10);
+                if (isNaN(idx) || idx < 0) return;
+
+                console.log('[Playback] 恢复播放状态: index=' + idx + ', name=' + savedName);
+
+                // 清除缓存
+                sessionStorage.removeItem('br_playback_index');
+                sessionStorage.removeItem('br_playback_name');
+
+                // 清理 URL 参数
+                if (urlParams.has('br_idx')) {
+                    var newUrl = window.location.pathname;
+                    window.history.replaceState(null, '', newUrl);
+                }
+
+                // 仅当原生当前确实在播放时（页面内导航返回 / 原生自身冷启动续播场景），
+                // 才同步播放 UI。冷启动且原生未播时不做任何恢复——否则会提前把
+                // currentStationIndex 置为 >=0，毒化 _triggerAutoPlay 的
+                // "if (currentStationIndex >= 0) return" 守卫，导致开机自动播放被跳过。
+                var _isPlayingNow = window.RadioPlayer && typeof window.RadioPlayer.isPlaying === 'function' && window.RadioPlayer.isPlaying();
+                if (_isPlayingNow) {
+                    if (typeof window.currentStationIndex !== 'undefined') {
+                        window.currentStationIndex = idx;
+                    }
+                    if (typeof window.currentStationName !== 'undefined') {
+                        window.currentStationName = savedName || '';
+                    }
+
+                    if (typeof window._startExoPlaybackCheck === 'function') {
+                        var station = null;
+                        if (typeof stations !== 'undefined' && idx >= 0 && idx < stations.length) {
+                            station = stations[idx];
+                        }
+                        if (!station) station = { name: savedName || '' };
+                        window._startExoPlaybackCheck(station, idx);
+                    } else {
+                        // 降级：直接恢复 UI（旧行为）
+                        var playIcon = document.getElementById('playIcon');
+                        if (playIcon) {
+                            playIcon.classList.remove('paused');
+                            playIcon.classList.add('playing');
+                        }
+                        if (typeof startMarquee === 'function' && savedName) {
+                            startMarquee(savedName);
+                        }
+                        if (typeof updateStationHighlight === 'function') {
+                            updateStationHighlight();
+                        }
+                        if (typeof updatePlayerFavoriteBtn === 'function') {
+                            updatePlayerFavoriteBtn();
+                        }
+                    }
+                } else {
+                    console.log('[Playback] 冷启动且原生未播，跳过恢复，交回自动播放');
+                }
+
+                console.log('[Playback] 播放状态恢复完成');
+            } catch(e) {
+                console.warn('[Playback] 恢复播放状态失败:', e);
+            }
+        }
+
+
+        // ============ 保存播放状态（页面离开时） ============
+        window.addEventListener('pagehide', function() {
+            try {
+                // 页面离开前，先触发一次自动上报
+                if (typeof finalizeListenSession === 'function') {
+                    finalizeListenSession();
+                }
+                var idx = window.currentStationIndex;
+                var name = window.currentStationName || '';
+                if (idx != null && idx >= 0 && name) {
+                    sessionStorage.setItem('br_playback_index', String(idx));
+                    sessionStorage.setItem('br_playback_name', name);
+                    console.log('[Playback] 页面离开，保存状态: index=' + idx + ', name=' + name);
+                }
+            } catch(e) {
+                console.warn('[Playback] 保存播放状态失败:', e);
+            }
+        });
+
+
+
+
+    </script>
+<!-- 底部导航栏 -->
+<nav class="bottom-nav" id="bottomNav">
+    <button class="nav-item active" id="navHome" onclick="switchPage('home')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        <span class="nav-label">主页</span>
+    </button>
+    <button class="nav-item" id="navSearch" onclick="switchPage('explore')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <span class="nav-label" data-i18n="navSearch">搜索</span>
+    </button>
+    <button class="nav-item" id="navRecording" onclick="switchPage('recording')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span class="nav-label">下载</span>
+    </button>
+    <button class="nav-item" id="navMine" onclick="switchPage('mine')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span class="nav-label" data-i18n="navMine">我的</span>
+    </button>
+</nav>
+
+    <!-- 底部常驻播放条（浮于底部导航栏之上） -->
+    <div class="bottom-player-bar" id="bottomPlayerBar">
+        <div id="sppMini" class="spp-mini" aria-hidden="false">
+            <img class="spp-mini-logo" id="sppMiniLogo" src="app-icon.png" alt="">
+            <div class="spp-mini-marquee"><div class="spp-mini-text" id="sppMiniText">寰宇听风，畅听世界</div><div class="spp-mini-sub" id="sppMiniSub"></div></div>
+            <button class="spp-mini-playbtn" id="sppMiniPlayBtn" title="播放/暂停">
+                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            </button>
+            <button class="spp-mini-favbtn" id="sppMiniFavBtn" title="收藏">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            </button>
+            <span class="spp-mini-expand">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"></polyline></svg>
+            </span>
+        </div>
+    </div>
+
+    <!-- ===== D1 浮动播放详情页 ===== -->
+    <div id="stationPlayerPage" class="spp hidden" aria-hidden="true">
+        <div class="spp-grabber" id="sppGrabber"><div class="spp-grabber-bar"></div></div>
+        <div class="spp-body" id="sppBody">
+            <div class="spp-hero">
+                <div class="spp-logo-wrap">
+                    <img class="spp-logo" id="sppLogo" src="app-icon.png" alt="">
+                    <div class="spp-equalizer" id="sppEq"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="spp-hero-text">
+                    <div class="spp-name-wrap">
+                        <div class="spp-name" id="sppName">电台</div>
+                        <span class="spp-hqbadge" id="sppHqBadge" hidden></span>
+                    </div>
+                    <div class="spp-loc" id="sppLoc">—</div>
+                </div>
+                <button class="spp-close" id="sppClose" aria-label="收起"><span class="spp-close-arrow">▾</span></button>
+            </div>
+            <!-- 📻 正在播放（EPG Now Playing） -->
+            <div class="spp-now-playing spp-now-empty" id="sppNowPlaying">
+                <div class="spp-now-header">
+                    <span class="spp-now-icon">📻</span>
+                    <span class="spp-now-label" id="sppNowLabel">正在播放</span>
+                </div>
+                <div class="spp-now-text" id="sppNowPlayingText"></div>
+                <div class="spp-now-meta" id="sppNowPlayingMeta"></div>
+            </div>
+            <!-- 📅 即将播出（EPG Upcoming） -->
+            <div class="spp-upcoming hidden" id="sppUpcoming">
+                <div class="spp-section-label">接下来</div>
+                <div class="spp-upcoming-list" id="sppUpcomingList"></div>
+            </div>
+            <div class="spp-actions">
+                <button class="spp-action" id="sppFavBtn" title="收藏">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                    <span class="spp-action-label" id="sppFavLabel">收藏</span>
+                </button>
+                <button class="spp-action" id="sppPlayBtn" title="暂停">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                    <span class="spp-action-label">暂停</span>
+                </button>
+                <button class="spp-action" id="sppRecordBtn" title="下载">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span class="spp-action-label" id="sppRecordLabel">下载</span>
+                </button>
+                <button class="spp-action" id="sppShareBtn" title="分享">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                    <span class="spp-action-label" id="sppShareLabel">分享</span>
+                </button>
+                <button class="spp-action" id="sppReportBtn" title="举报">
+                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
+                    <span class="spp-action-label" id="sppReportLabel">举报</span>
+                </button>
+            </div>
+            <div class="spp-download-progress" id="sppDownloadProgress" style="display:none;">
+                <div class="spp-progress-bar"><div class="spp-progress-fill" id="sppProgressFill"></div></div>
+                <span class="spp-progress-text" id="sppProgressText">0%</span>
+            </div>
+            <div class="spp-section">
+                <div class="spp-section-label" id="sppDescLabel">简介</div>
+                <div class="spp-desc" id="sppDesc"><span class="spp-loading" id="sppLoadingText">加载中…</span></div>
+            </div>
+            <div class="spp-section">
+                <div class="spp-section-label" id="sppRecLabel">相似电台推荐</div>
+                <div class="spp-recommend" id="sppRecommend"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 定时关闭倒计时徽标（浮动显示） ===== -->
+    <div id="timerBadge" class="timer-badge hidden" onclick="handleTimerBtnClick()" title="点击取消定时">
+        <span class="timer-badge-icon">⏱</span>
+        <span class="timer-badge-time" id="timerBadgeTime">--:--</span>
+    </div>
+
+    <script>
+        // ============ 顶部播放器条：品牌文案已移除 ============
+    </script>
+
+
+</body>
+</html>

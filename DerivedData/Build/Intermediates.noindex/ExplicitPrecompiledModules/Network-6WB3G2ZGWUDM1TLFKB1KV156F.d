@@ -1,0 +1,20 @@
+moduledependenciestarget: \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/SDKSettings.json \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/Darwin.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/_DarwinFoundation1-D8U7W8P45OUF7JE3Q8A4TZLXL.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/DarwinFoundation1.modulemap \
+  /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_object-88EP67I0HP001OJUBU1R7N0KA.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/DarwinFoundation2.modulemap \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/DarwinFoundation3.modulemap \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/os.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Dispatch-83L3ZWQMESD1DKTY3TD9689TX.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/dispatch.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/dnssd-143O0LARVB5X2C90R6MOM9ZOI.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/dnssd.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreFoundation-CJ8JX5GKV2KODAC3QG1O2UO7W.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreFoundation.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Security-H73EXHP9TQFD4BPYWOMZSBZ1.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Security.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Foundation-7TKNOGUX56TEIBR8X6TVY8AJA.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Foundation.framework/Modules/module.modulemap

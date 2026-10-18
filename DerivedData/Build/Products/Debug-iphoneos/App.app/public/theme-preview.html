@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>寰宇听风 - 配色方案预览</title>
+<style>
+  :root {
+    --bg: #f5f0eb;
+    --card: #ffffff;
+    --text: #2c2420;
+    --muted: #8a7e78;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    letter-spacing: 0.05em;
+  }
+  .subtitle {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+
+  /* 区域标题 */
+  .section-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .section-label span {
+    background: var(--bg);
+    padding: 0 12px;
+    position: relative;
+    z-index: 1;
+  }
+  .section-label::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0; right: 0;
+    height: 1px;
+    background: #d4cfc9;
+    z-index: 0;
+  }
+
+  /* 顶部 Header 模拟 */
+  .preview-header {
+    height: 56px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    color: white;
+    font-weight: 600;
+    font-size: 15px;
+    margin-bottom: 24px;
+    transition: background 0.35s ease;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.13);
+  }
+
+  /* 卡片网格 */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+    max-width: 760px;
+    margin: 0 auto 32px;
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    border: 2.5px solid transparent;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    user-select: none;
+    position: relative;
+  }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,0.10); }
+  .card.selected { border-color: currentColor; box-shadow: 0 0 0 3px rgba(0,0,0,0.08); }
+
+  /* 图标容器 */
+  .icon-wrap {
+    width: 80px;
+    height: 80px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.35s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .icon-wrap svg {
+    width: 44px;
+    height: 44px;
+    transition: filter 0.35s ease, fill 0.35s ease;
+  }
+
+  .card-name {
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .card-hex {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: "SF Mono", "Consolas", monospace;
+  }
+  .card-desc {
+    font-size: 10px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.4;
+    opacity: 0.8;
+  }
+
+  /* 颜色色条 */
+  .swatch-row {
+    display: flex;
+    gap: 5px;
+    margin-top: 2px;
+  }
+  .swatch {
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0,0,0,0.1);
+  }
+
+  /* 默认/可选标签 */
+  .tag {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 10px;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+  .tag-default {
+    background: linear-gradient(135deg, #d5432f, #a02e1f);
+    color: white;
+  }
+  .tag-option {
+    background: #e8e3dd;
+    color: #6a6058;
+  }
+
+  /* 选中态高亮圆点 */
+  .check-mark {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: currentColor;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .card.selected .check-mark { display: flex; }
+
+  /* 底部 App 模拟 */
+  .app-preview {
+    max-width: 340px;
+    margin: 0 auto 24px;
+    background: white;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+  }
+  .app-preview-header {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    color: white;
+    font-weight: 600;
+    font-size: 15px;
+    gap: 10px;
+    transition: background 0.35s ease;
+  }
+  .app-preview-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mock-item {
+    height: 48px;
+    border-radius: 10px;
+    background: #f8f9fb;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 10px;
+    font-size: 13px;
+    color: #333;
+    transition: border-color 0.35s;
+    border-left: 3px solid transparent;
+  }
+  .mock-item.active {
+    transition: background 0.35s, border-color 0.35s;
+  }
+  .mock-btn {
+    padding: 10px 20px;
+    border-radius: 8px;
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    transition: background 0.35s ease;
+  }
+
+  .note {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 16px;
+    max-width: 480px;
+    margin-left: auto;
+    margin-right: auto;
+    line-height: 1.7;
+  }
+
+  /* PNG 预览区 */
+  #pngOutput {
+    max-width: 800px;
+    margin: 20px auto 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+  }
+  .png-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .png-img {
+    width: 80px;
+    height: 80px;
+    border-radius: 18px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    display: block;
+  }
+  .png-label {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: "SF Mono", "Consolas", monospace;
+  }
+</style>
+</head>
+<body>
+
+<h1>寰宇听风 · 配色方案预览</h1>
+<p class="subtitle">默认配色与可选中国古典色</p>
+
+<!-- 顶部 Header 模拟 -->
+<div class="preview-header" id="previewHeader">寰宇听风 · 畅听世界</div>
+
+<!-- 默认主题区 -->
+<p class="section-label"><span>系统默认配色</span></p>
+<div class="cards" id="defaultCards">
+  <div class="card selected" data-theme="default" onclick="selectTheme('default')">
+    <div class="tag tag-default">默认</div>
+    <div class="check-mark">✓</div>
+    <div class="icon-wrap">
+      <svg viewBox="0 0 24 24" fill="white">
+        <path d="M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+      </svg>
+    </div>
+    <div class="card-name">品牌红</div>
+    <div class="card-hex">#D5432F</div>
+    <div class="swatch-row">
+      <div class="swatch" style="background:#A02E1F"></div>
+      <div class="swatch" style="background:#D5432F"></div>
+      <div class="swatch" style="background:#E8897A"></div>
+      <div class="swatch" style="background:#F5CBC3"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 可选主题区 -->
+<p class="section-label"><span>可选配色方案</span></p>
+<div class="cards" id="optionCards">
+
+  <div class="card" data-theme="tianbi" onclick="selectTheme('tianbi')">
+    <div class="tag tag-option">可选</div>
+    <div class="check-mark">✓</div>
+    <div class="icon-wrap">
+      <svg viewBox="0 0 24 24" fill="white">
+        <path d="M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+      </svg>
+    </div>
+    <div class="card-name">天水碧</div>
+    <div class="card-hex">#7CB9A8</div>
+    <div class="card-desc">雨过天青云破处</div>
+    <div class="swatch-row">
+      <div class="swatch" style="background:#4A8776"></div>
+      <div class="swatch" style="background:#7CB9A8"></div>
+      <div class="swatch" style="background:#AEEBDA"></div>
+      <div class="swatch" style="background:#CCFFF8"></div>
+    </div>
+  </div>
+
+  <div class="card" data-theme="zhusha" onclick="selectTheme('zhusha')">
+    <div class="tag tag-option">可选</div>
+    <div class="check-mark">✓</div>
+    <div class="icon-wrap">
+      <svg viewBox="0 0 24 24" fill="white">
+        <path d="M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+      </svg>
+    </div>
+    <div class="card-name">朱砂</div>
+    <div class="card-hex">#C23A2B</div>
+    <div class="card-desc">传统矿物颜料</div>
+    <div class="swatch-row">
+      <div class="swatch" style="background:#900800"></div>
+      <div class="swatch" style="background:#C23A2B"></div>
+      <div class="swatch" style="background:#F46C5D"></div>
+      <div class="swatch" style="background:#FF8A7B"></div>
+    </div>
+  </div>
+
+  <div class="card" data-theme="zhuqing" onclick="selectTheme('zhuqing')">
+    <div class="tag tag-option">可选</div>
+    <div class="check-mark">✓</div>
+    <div class="icon-wrap">
+      <svg viewBox="0 0 24 24" fill="white">
+        <path d="M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+      </svg>
+    </div>
+    <div class="card-name">竹青</div>
+    <div class="card-hex">#5B8C72</div>
+    <div class="card-desc">竹子上端青翠</div>
+    <div class="swatch-row">
+      <div class="swatch" style="background:#295A40"></div>
+      <div class="swatch" style="background:#5B8C72"></div>
+      <div class="swatch" style="background:#8DBEA4"></div>
+      <div class="swatch" style="background:#ABDCC2"></div>
+    </div>
+  </div>
+
+  <div class="card" data-theme="qiuxiang" onclick="selectTheme('qiuxiang')">
+    <div class="tag tag-option">可选</div>
+    <div class="check-mark">✓</div>
+    <div class="icon-wrap">
+      <svg viewBox="0 0 24 24" fill="#3d2800">
+        <path d="M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+      </svg>
+    </div>
+    <div class="card-name">秋香</div>
+    <div class="card-hex">#B8860B</div>
+    <div class="card-desc">古代丝织物名</div>
+    <div class="swatch-row">
+      <div class="swatch" style="background:#865400"></div>
+      <div class="swatch" style="background:#B8860B"></div>
+      <div class="swatch" style="background:#EAB83D"></div>
+      <div class="swatch" style="background:#FFD65B"></div>
+    </div>
+  </div>
+
+  <div class="card" data-theme="xuance" onclick="selectTheme('xuance')">
+    <div class="tag tag-option">可选</div>
+    <div class="check-mark">✓</div>
+    <div class="icon-wrap">
+      <svg viewBox="0 0 24 24" fill="#1a1a2e">
+        <path d="M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+      </svg>
+    </div>
+    <div class="card-name">玄色</div>
+    <div class="card-hex">#1A1A2E</div>
+    <div class="card-desc">天色，玄之又玄</div>
+    <div class="swatch-row">
+      <div class="swatch" style="background:#000000"></div>
+      <div class="swatch" style="background:#1A1A2E"></div>
+      <div class="swatch" style="background:#4C4C60"></div>
+      <div class="swatch" style="background:#6A6A7E"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- App 内界面模拟 -->
+<div class="app-preview" id="appPreview">
+  <div class="app-preview-header" id="appHeader">
+    <span>📻</span>
+    <span>寰宇听风 · 畅听世界</span>
+  </div>
+  <div class="app-preview-body">
+    <div class="mock-item active">
+      <span>▶</span>
+      <span style="flex:1;font-weight:600;">BBC World Service</span>
+      <span style="color:#888;font-size:11px;">LIVE</span>
+    </div>
+    <div class="mock-item">
+      <span>📻</span>
+      <span style="flex:1;">NPR News</span>
+    </div>
+    <div class="mock-item">
+      <span>📻</span>
+      <span style="flex:1;">France Inter</span>
+    </div>
+    <div class="mock-btn">收藏电台</div>
+  </div>
+</div>
+
+<p class="note">
+  点击卡片切换预览效果<br>
+  品牌红为当前系统默认配色，中国古典色为可选备选方案
+</p>
+
+<!-- PNG 图标预览区 -->
+<div id="pngOutput"></div>
+
+<script>
+// 各主题配色（含默认品牌红 + 中国古典色）
+const themes = {
+  default:  { primary: '#D5432F', dark: '#A02E1F', light: '#E8897A', lightest: '#F5CBC3', rgb: '213,67,47' },
+  tianbi:   { primary: '#7CB9A8', dark: '#4A8776', light: '#AEEBDA', lightest: '#CCFFF8', rgb: '124,185,168' },
+  zhusha:   { primary: '#C23A2B', dark: '#900800', light: '#F46C5D', lightest: '#FF8A7B', rgb: '194,58,43' },
+  zhuqing:  { primary: '#5B8C72', dark: '#295A40', light: '#8DBEA4', lightest: '#ABDCC2', rgb: '91,140,114' },
+  qiuxiang: { primary: '#B8860B', dark: '#865400', light: '#EAB83D', lightest: '#FFD65B', rgb: '184,134,11' },
+  xuance:   { primary: '#1A1A2E', dark: '#000000', light: '#4C4C60', lightest: '#6A6A7E', rgb: '26,26,46' },
+};
+
+let current = 'default';
+
+function selectTheme(name) {
+  current = name;
+  const t = themes[name];
+  document.documentElement.style.setProperty('--primary', t.primary);
+  document.documentElement.style.setProperty('--primary-rgb', t.rgb);
+
+  // 更新预览头部
+  const header = document.getElementById('previewHeader');
+  if (name === 'default') {
+    header.style.background = 'linear-gradient(135deg, #A02E1F, #D5432F, #E8897A)';
+  } else if (name === 'qiuxiang') {
+    header.style.background = 'linear-gradient(135deg, #865400, #B8860B, #EAB83D)';
+  } else if (name === 'xuance') {
+    header.style.background = 'linear-gradient(135deg, #000000, #1A1A2E, #4C4C60)';
+  } else {
+    header.style.background = `linear-gradient(135deg, ${t.dark}, ${t.primary}, ${t.light})`;
+  }
+
+  // 更新 App 预览头
+  const appHeader = document.getElementById('appHeader');
+  appHeader.style.background = header.style.background;
+
+  // 更新 mock-item active 边框
+  document.querySelectorAll('.mock-item.active').forEach(el => {
+    el.style.background = `linear-gradient(135deg, rgba(${t.rgb},0.08), rgba(${t.rgb},0.03))`;
+    el.style.borderLeftColor = t.primary;
+  });
+
+  // 更新按钮
+  const btn = document.querySelector('.mock-btn');
+  btn.style.background = t.primary;
+  if (name === 'qiuxiang') {
+    btn.style.color = '#3d2800';
+  } else {
+    btn.style.color = 'white';
+  }
+
+  // 玄色主题下隐藏 emoji
+  appHeader.querySelector('span:first-child').style.display = name === 'xuance' ? 'none' : '';
+
+  // 更新卡片选中态
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('selected'));
+  document.querySelector(`.card[data-theme="${name}"]`).classList.add('selected');
+
+  // 重新生成 PNG 预览
+  regeneratePNG();
+}
+
+/**
+ * 生成 PNG 图标预览
+ */
+function generatePNG(themeName) {
+  const t = themes[themeName];
+  if (!t) return;
+
+  const SIZE = 512;
+  const RADIUS = 110;
+
+  const iconPath = 'M12 3v11.55C11.41 14.2 10.73 14 10 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z';
+
+  const iconFill = themeName === 'qiuxiang' ? '#3d2800'
+                 : themeName === 'xuance' ? '#e0e0e8'
+                 : '#ffffff';
+
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 512 512">`,
+    `  <defs>`,
+    `    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">`,
+    `      <stop offset="0%"   style="stop-color:${t.dark}"/>`,
+    `      <stop offset="50%"  style="stop-color:${t.primary}"/>`,
+    `      <stop offset="100%" style="stop-color:${t.light}"/>`,
+    `    </linearGradient>`,
+    `    <filter id="sh">`,
+    `      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="${t.dark}" flood-opacity="0.35"/>`,
+    `    </filter>`,
+    `  </defs>`,
+    `  <rect width="512" height="512" rx="${RADIUS}" fill="url(#g)" filter="url(#sh)"/>`,
+    `  <path d="${iconPath}" fill="${iconFill}" transform="translate(134,134) scale(2.8)"/>`,
+    `</svg>`,
+  ].join('\n');
+
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const img  = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width  = SIZE;
+    canvas.height = SIZE;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+
+    const pngDataUrl = canvas.toDataURL('image/png');
+
+    const wrap = document.createElement('div');
+    wrap.className = 'png-cell';
+    wrap.innerHTML = `
+      <img src="${pngDataUrl}" alt="${themeName} PNG 图标" class="png-img"/>
+      <div class="png-label">${themeName}</div>
+    `;
+    document.getElementById('pngOutput').appendChild(wrap);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    console.error(`generatePNG: failed to load SVG for ${themeName}`);
+  };
+  img.src = url;
+}
+
+function regeneratePNG() {
+  document.getElementById('pngOutput').innerHTML = '';
+  generatePNG(current);
+}
+
+// 页面加载后自动生成当前选中主题的 PNG 预览
+(function initPNGPreviews() {
+  generatePNG(current);
+})();
+</script>
+</body>
+</html>

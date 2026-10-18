@@ -1,0 +1,26 @@
+moduledependenciestarget: \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/SDKSettings.json \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Foundation-7TKNOGUX56TEIBR8X6TVY8AJA.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/DarwinFoundation1.modulemap \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreFoundation.framework/Modules/module.modulemap \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Foundation.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/UIUtilities-6X5SEVDKGTJZC64ZLN143KB9C.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/SubFrameworks/UIUtilities.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreGraphics-EJP7MLRC273NOSUE8AKBPOH3Q.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreGraphics.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreText-DXDEFJKU1MJ3GEMLC7T77A1U9.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreText.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreImage-6PK9PS49103LSBLXB4SPND7LK.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreImage.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/QuartzCore-27WB2080OS2QL5DUGHNC2LDTM.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/QuartzCore.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreLocation-2491UO497CEC1I198A2TJAQB4.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreLocation.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/CoreMotion-DDHTHAE17FA7Y4RH369W55YMO.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/CoreMotion.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/Symbols-CD1FWICH72MJ1HFKSV3INLFYG.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Symbols.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/FileProvider-CU80GJ7O4YE3SMNXKHBXWKHMN.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/FileProvider.framework/Modules/module.modulemap \
+  /Users/apple/radio-pwa/DerivedData/Build/Intermediates.noindex/ExplicitPrecompiledModules/UserNotifications-98C82IE8DBCD3DH6O3BYD5UZ5.pcm \
+  /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/UserNotifications.framework/Modules/module.modulemap
