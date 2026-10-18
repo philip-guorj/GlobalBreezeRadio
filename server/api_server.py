@@ -5095,7 +5095,7 @@ class StationReport(BaseModel):
     station_name: str = ""
     reason: str                       # nsfw / violence / copyright / broken / other
     detail: str = ""
-    contact_email: str = ""           # 举报人联系邮箱（必填：处理结果反馈用）
+    contact_email: str = ""           # 举报人联系邮箱（前端新版必填；服务端非空校验，兼容旧客户端）
     device_id: str = ""
 
 
@@ -5147,10 +5147,12 @@ _REPORT_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 @app.post("/api/v1/stations/report")
 def report_station(rep: StationReport, request: Request):
-    """用户举报问题电台（匿名可用，不要求登录；联系邮箱必填）。
+    """用户举报问题电台（匿名可用，不要求登录；联系邮箱前端必填）。
 
     - reason 白名单校验，detail 截断 500 字，防滥用
-    - contact_email 必填且做格式校验：管理后台依据邮箱把处理结果反馈给举报人
+    - contact_email：前端新版必填（用于反馈处理结果）；服务端仅在非空时做格式
+      校验并放行空值——旧版本客户端不带该字段，若服务端强制必填会
+      把存量 iOS 包 / 未热更设备的举报渠道直接打挂（破坏性变更禁做）
     - （station_uuid, device_id）唯一索引：同设备对同一台仅记录一次，
       重复提交返回幂等成功；对未入库电台也接受举报（station_id 为空）
     - ip 仅内部风控存底，不下发任何前端
@@ -5163,7 +5165,7 @@ def report_station(rep: StationReport, request: Request):
     if not suuid and not sname:
         raise HTTPException(400, "缺少电台标识")
     contact_email = (rep.contact_email or "").strip().lower()[:254]
-    if not _REPORT_EMAIL_RE.match(contact_email):
+    if contact_email and not _REPORT_EMAIL_RE.match(contact_email):
         raise HTTPException(400, "请填写有效的联系邮箱")
     device_id = (rep.device_id or "").strip()[:64]
     detail = (rep.detail or "").strip()[:500]
