@@ -315,7 +315,6 @@
                         <!-- 动态注入 -->
                     </div>
                 </div>
-                <!-- 界面语言（显式入口：设置面板已废弃，入口放在「我的」页） -->
                 <div class="mine-card" id="mineLanguageCard" data-mine-collapse>
                     <div class="mine-card-title">
                         <span id="mineLanguageTitle">🌐 界面语言</span>
@@ -329,54 +328,6 @@
                         </div>
                     </div>
                 </div>
-                <!-- 同步收藏夹 -->
-                <div class="mine-card" id="mineSyncCard" data-mine-collapse>
-                    <div class="mine-card-title mine-card-clickable" id="mineSyncHeader">
-                        <span id="mineSyncTitle">☁️ 同步收藏</span>
-                        <span class="mine-card-arrow" id="mineSyncArrow">▸</span>
-                    </div>
-                    <div class="mine-card-body" id="mineSyncBody">
-                        <div id="mineSyncModeTabs"></div>
-                        <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
-                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
-                    </div>
-                </div>
-                <!-- 收听历史 -->
-                <div class="mine-card" id="mineListeningCard" data-mine-collapse data-mine-lazy="_mineLoadListening">
-                    <div class="mine-card-title mine-card-clickable" id="mineListeningHeader">
-                        <span id="mineHistoryTitle">📋 收听历史</span>
-                        <span id="mineListeningStats" style="margin-left:auto;font-size:11px;color:var(--gray-400);font-weight:400;"></span>
-                        <span class="mine-card-arrow" id="mineListeningArrow">▸</span>
-                    </div>
-                    <div class="mine-card-body" id="mineListeningBody">
-                        <div id="mineListeningContent"></div>
-                    </div>
-                </div>
-                <!-- 定时关闭 -->
-                <div class="mine-card" id="mineTimerCard" data-mine-collapse>
-                    <div class="mine-card-title">
-                        <span id="mineTimerTitle">⏱ 定时关闭</span>
-                        <span class="mine-card-arrow">▸</span>
-                    </div>
-                    <div class="mine-card-body" id="mineTimerInfo">
-                        <!-- 动态注入 -->
-                    </div>
-                </div>
-                <!-- 自动播放 -->
-                <div class="mine-card" id="mineAutoPlayCard" data-mine-collapse>
-                    <div class="mine-card-title">
-                        <span id="mineAutoPlayTitle">▶️ 自动播放</span>
-                        <span class="mine-card-arrow">▸</span>
-                    </div>
-                    <div class="mine-card-body" id="mineAutoPlayInfo">
-                        <!-- 动态注入 -->
-                    </div>
-                </div>
-                <!-- 音量稳定（VIP 权益） -->
-                <div class="mine-card" id="mineVolStabCard" data-mine-collapse>
-                    <!-- 动态注入 -->
-                </div>
-                <!-- 配色方案 -->
                 <div class="mine-card" id="mineThemeCard" data-mine-collapse>
                     <div class="mine-card-title">
                         <span id="mineThemeTitle">🎨 配色方案</span>
@@ -430,14 +381,54 @@
                         </div>
                     </div>
                 </div>
-                <!-- 帮助 -->
+                <div class="mine-card" id="mineSyncCard" data-mine-collapse>
+                    <div class="mine-card-title mine-card-clickable" id="mineSyncHeader">
+                        <span id="mineSyncTitle">☁️ 同步收藏</span>
+                        <span class="mine-card-arrow" id="mineSyncArrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineSyncBody">
+                        <div id="mineSyncModeTabs"></div>
+                        <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
+                        <button onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineListeningCard" data-mine-collapse data-mine-lazy="_mineLoadListening">
+                    <div class="mine-card-title mine-card-clickable" id="mineListeningHeader">
+                        <span id="mineHistoryTitle">📋 收听历史</span>
+                        <span id="mineListeningStats" style="margin-left:auto;font-size:11px;color:var(--gray-400);font-weight:400;"></span>
+                        <span class="mine-card-arrow" id="mineListeningArrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineListeningBody">
+                        <div id="mineListeningContent"></div>
+                    </div>
+                </div>
+                <div class="mine-card" id="mineTimerCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineTimerTitle">⏱ 定时关闭</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineTimerInfo">
+                        <!-- 动态注入 -->
+                    </div>
+                </div>
+                <div class="mine-card" id="mineAutoPlayCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span id="mineAutoPlayTitle">▶️ 自动播放</span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineAutoPlayInfo">
+                        <!-- 动态注入 -->
+                    </div>
+                </div>
+                <div class="mine-card" id="mineVolStabCard" data-mine-collapse>
+                    <!-- 动态注入 -->
+                </div>
                 <div class="mine-card" id="mineHelpCard">
                     <div class="mine-card-title mine-card-clickable" id="mineHelpHeader" onclick="showHelpGuide()">
                         <span id="mineHelpTitle">📖 使用帮助</span>
                         <span class="mine-card-arrow" style="margin-left:auto;">›</span>
                     </div>
                 </div>
-                <!-- 法律条款（用户协议 + 隐私政策合并） -->
                 <div class="mine-card" id="mineLegalCard">
                     <div class="mine-card-title mine-card-clickable" onclick="if(window.openLegalPages)window.openLegalPages()">
                         <span id="mineLegalTitle">📋 法律条款</span>
@@ -456,7 +447,6 @@
                         </div>
                     </div>
                 </div>
-                <!-- 举报电台（审核 1.2 内容治理） -->
                 <div class="mine-card" id="mineReportCard">
                     <div class="mine-card-title mine-card-clickable" onclick="if(window.openReportFromMine)window.openReportFromMine()">
                         <span id="mineReportTitle">⚠️ 举报电台</span>
@@ -467,7 +457,6 @@
                         <div id="mineReportCurrent" style="font-size:12px;color:#2563eb;margin-top:4px;display:none;"></div>
                     </div>
                 </div>
-                <!-- 关于（含版本信息和更新检查） -->
                 <div class="mine-card" id="mineAboutCard">
                     <div class="mine-card-title" id="mineAboutTitle">ℹ️ 关于</div>
                     <div class="mine-card-body">
