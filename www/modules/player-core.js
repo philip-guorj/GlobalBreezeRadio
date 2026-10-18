@@ -744,6 +744,16 @@
      */
     function pushStationIconToNative(station) {
         if (!station) return;
+        // 【临时诊断】把图标下发全过程记进 localStorage（br_diag_push），供从设备侧捞出排查；
+        // 定位完删除。localStorage 可经 devicectl 取出 App 容器里的 localstorage.sqlite3 读取。
+        var _dg = { name: station.name || '', favicon: station.favicon || '', at: new Date().toISOString() };
+        var _diag = function(extra) {
+            try {
+                for (var k in extra) { if (extra.hasOwnProperty(k)) _dg[k] = extra[k]; }
+                localStorage.setItem('br_diag_push', JSON.stringify(_dg));
+            } catch (e) {}
+        };
+        _diag({ stage: 'enter' });
         var mh = null;
         try {
             mh = (window.webkit && window.webkit.messageHandlers
@@ -751,6 +761,7 @@
         } catch (e) { mh = null; }
         var rp = window.RadioPlayer || null;
         var hasAndroidSink = !!(rp && (rp.setStationIconBitmapFor || rp.setStationIconBitmap));
+        _diag({ stage: 'sinks', mh: !!mh, rp: !!rp, hasAndroidSink: hasAndroidSink });
         if (!hasAndroidSink && !mh) return;
 
         // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
@@ -780,13 +791,22 @@
                 }
             } catch (e) {}
             if (mh) {
-                try { mh.postMessage({ type: 'icon', url: url || '', data: dataUrl }); } catch (e) {}
+                try {
+                    mh.postMessage({ type: 'icon', url: url || '', name: station.name || '', data: dataUrl });
+                    _diag({ stage: 'pushed', pushedUrl: url || '', len: (dataUrl || '').length });
+                } catch (e) {
+                    _diag({ stage: 'postMessage-throw', err: String(e) });
+                }
+            } else {
+                _diag({ stage: 'pushed-no-mh', pushedUrl: url || '', len: (dataUrl || '').length });
             }
         };
 
         window._iconGen = (window._iconGen || 0) + 1;
         var curGen = window._iconGen;
         window._stationIconCache = window._stationIconCache || {};
+        _diag({ stage: 'candidates', iconUrl: iconUrl, cands: iconCandidates.length,
+                cacheHit: !!(iconUrl && window._stationIconCache[iconUrl]) });
         if (iconUrl && window._stationIconCache[iconUrl]) {
             // 命中缓存：直接下发（同步执行，不存在代际错位）
             pushIcon(iconUrl, window._stationIconCache[iconUrl]);
@@ -808,27 +828,38 @@
                     if (settled) return;
                     var dataUrl = null;
                     try {
+                        // 512×512：Android 12+/13+ 展开大窗/锁屏媒体卡由 SystemUI 把位图整张
+                        // 放大渲染，128px 小图放大就是「拉伸后不清楚」；与原生
+                        // RadioService.MEDIA_ARTWORK_MAX(512) 同口径。
                         var __c = document.createElement('canvas');
-                        __c.width = 128; __c.height = 128;
+                        __c.width = 512; __c.height = 512;
                         var __ctx = __c.getContext('2d');
                         // 【修复】等比缩放 + 居中 + 透明补边，产出「不变形的正方形」。
                         // 原写法 drawImage(__img,0,0,128,128) 会把非正方形台标（如 128x82 的
                         // 宽幅 logo）硬拉成正方形；通知栏小窗只有 64dp 看不出，展开大窗/锁屏
                         // 媒体卡放大后就是「拉伸失控、看不完整」。服务端图标本身是保比的，
-                        // 这里改成按原始宽高比缩放到 128 内再居中，即可根治。
-                        var __iw = __img.naturalWidth || __img.width || 128;
-                        var __ih = __img.naturalHeight || __img.height || 128;
-                        var __sc = Math.min(128 / __iw, 128 / __ih);
-                        var __dw = Math.max(1, Math.round(__iw * __sc));
-                        var __dh = Math.max(1, Math.round(__ih * __sc));
-                        __ctx.clearRect(0, 0, 128, 128);
-                        __ctx.drawImage(__img,
-                                Math.round((128 - __dw) / 2),
-                                Math.round((128 - __dh) / 2),
-                                __dw, __dh);
+                        // 这里改成按原始宽高比缩放到画布内再居中，即可根治。
+                        // 小图不放大：源图小于画布时保持原尺寸居中（放大只会带来插值模糊）。
+                        var __iw = __img.naturalWidth || __img.width || 512;
+                        var __ih = __img.naturalHeight || __img.height || 512;
+                        if (__iw <= 512 && __ih <= 512) {
+                            __ctx.clearRect(0, 0, 512, 512);
+                            __ctx.drawImage(__img,
+                                    Math.round((512 - __iw) / 2),
+                                    Math.round((512 - __ih) / 2));
+                        } else {
+                            var __sc = Math.min(512 / __iw, 512 / __ih);
+                            var __dw = Math.max(1, Math.round(__iw * __sc));
+                            var __dh = Math.max(1, Math.round(__ih * __sc));
+                            __ctx.clearRect(0, 0, 512, 512);
+                            __ctx.drawImage(__img,
+                                    Math.round((512 - __dw) / 2),
+                                    Math.round((512 - __dh) / 2),
+                                    __dw, __dh);
+                        }
                         dataUrl = __c.toDataURL('image/png');
                         __c = null;
-                    } catch(e) { /* 解码失败（如个别 svg）交由下一个候选 */ }
+                    } catch(e) { _diag({ stage: 'toDataURL-fail', url: url, err: String(e) }); }
                     if (dataUrl) {
                         settled = true;
                         // 无论最终来自本地固化图标还是原始 favicon，都按 primaryUrl 记账，
@@ -840,6 +871,7 @@
                     }
                 };
                 __img.onerror = function() {
+                    _diag({ stage: 'cand-onerror', url: url, tried: _idx, total: cands.length });
                     if (settled) return;
                     if (_idx < cands.length) _tryNext();   // 当前候选 404/不可达 → 回退下一个
                 };

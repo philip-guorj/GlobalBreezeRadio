@@ -18,6 +18,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1021 | 6.6.17 | 2026-10-18 | patch | 通知栏封面链路全链 512px：JS canvas 图标产物 128→512（小图不放大防糊），原生接收端不再强制压回 128 |
+| 1020 | 6.6.16 | 2026-10-18 | patch | 临时诊断版：iOS 锁屏封面链路留痕（localStorage br_diag_push/np/msg），用于定位 NBC 无封面；定位后删除 |
 | 1019 | 6.6.15 | 2026-10-18 | patch | fix(iOS): 锁屏/控制中心封面改为复用安卓同源 canvas dataURL 通道（playStation 经 nowPlayingBridge 下发给原生解码；同台刷新不再抹掉封面）——此前 iOS 自己直连原始 favicon，客户端不可达的台（如 NBC News Radio）一直无封面 |
 | 1018 | 6.6.14 | 2026-10-18 | patch | 安卓通知大窗/媒体卡封面 128px→512px 高清正方形，修复 SystemUI 放大导致的拉伸失控 |
 | 1017 | 6.6.13 | 2026-10-18 | patch | fix(iOS): 锁屏/通知栏封面改走服务端 /proxy/icon 栅格化——此前直连原始 favicon，客户端不可达/无扩展名/.ico/.svg 的台拿不到图标（如 NBC News Radio） |

@@ -1821,9 +1821,9 @@ public class RadioService extends Service {
     // Android 12+/13+ SystemUI 直接把 metadata 封面放大渲染到媒体卡；此前只给 128px
     // 小图，系统整张放大到大窗就糊变形（表现为"大窗图标拉伸失控、尺寸超过窗口"）。
     // 512px 高清下 SystemUI 是缩小渲染，实际显示尺寸恒 ≤ 卡片窗口。
-    private static final int MEDIA_ARTWORK_MAX = 512;
+    public static final int MEDIA_ARTWORK_MAX = 512;
 
-    private static Bitmap fitSquareCenter(Bitmap src, int maxSide) {
+    public static Bitmap fitSquareCenter(Bitmap src, int maxSide) {
         if (src == null) return null;
         int w = src.getWidth();
         int h = src.getHeight();
