@@ -836,7 +836,7 @@ public class RadioService extends Service {
         }
         if (artBmp != null) {
             // 【修复】锁屏/媒体卡封面同样补成正方形（SystemUI 按正方形渲染，非正方形会被裁剪/拉伸）
-            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitSquareCenter(artBmp, 128));
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitSquareCenter(artBmp, MEDIA_ARTWORK_MAX));
         }
         // 锁屏副标题：显示 EPG 节目信息（如有）
         if (currentSubtitle != null && !currentSubtitle.isEmpty()) {
@@ -1717,7 +1717,7 @@ public class RadioService extends Service {
         if (icon != null) {
             // 【修复】大图标按正方形渲染：先等比缩放到长边 ≤128，再居中补成正方形，
             // 避免非正方形台标（如 128x82 宽幅 logo）在展开大窗被拉伸/裁剪。
-            icon = fitSquareCenter(icon, 128);
+            icon = fitSquareCenter(icon, MEDIA_ARTWORK_MAX);
             builder.setLargeIcon(icon);
         }
 
@@ -1817,6 +1817,12 @@ public class RadioService extends Service {
      * 让三个渲染面（通知小窗 / 通知大窗 / 锁屏封面）拿到同一张不变形的正方形位图。
      * 已是正方形则原样返回，避免无谓拷贝。
      */
+    // 媒体封面（通知大窗/锁屏媒体卡）的目标画布尺寸。
+    // Android 12+/13+ SystemUI 直接把 metadata 封面放大渲染到媒体卡；此前只给 128px
+    // 小图，系统整张放大到大窗就糊变形（表现为"大窗图标拉伸失控、尺寸超过窗口"）。
+    // 512px 高清下 SystemUI 是缩小渲染，实际显示尺寸恒 ≤ 卡片窗口。
+    private static final int MEDIA_ARTWORK_MAX = 512;
+
     private static Bitmap fitSquareCenter(Bitmap src, int maxSide) {
         if (src == null) return null;
         int w = src.getWidth();
@@ -2050,14 +2056,16 @@ public class RadioService extends Service {
             opts.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             int sample = 1;
+            // 解码上限与最终封面同尺寸（512px）：媒体卡大窗直接放大位图渲染，
+            // 源位图必须 ≥ 输出，否则 fitSquareCenter 会二次放大模糊。
             int maxEdge = Math.max(opts.outWidth, opts.outHeight);
-            while (maxEdge / sample > 256) sample *= 2;   // 目标 ≤256px，仍远大于最终 128px
+            while (maxEdge / sample > MEDIA_ARTWORK_MAX) sample *= 2;
             opts.inJustDecodeBounds = false;
             opts.inSampleSize = sample;
             Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             if (bmp != null) {
                 // 【修复】统一补成正方形（等比缩放 + 居中），与通知大图标/锁屏封面的渲染口径一致
-                return fitSquareCenter(bmp, 128);
+                return fitSquareCenter(bmp, MEDIA_ARTWORK_MAX);
             }
             Log.w(TAG, "⚠️ 图标解码失败（格式不支持，如 .ico/svg）: " + urlString);
         } catch (Exception e) {
