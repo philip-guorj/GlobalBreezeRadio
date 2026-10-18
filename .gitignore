@@ -245,3 +245,12 @@ screenshots/
 
 # ============ Cloudflare Worker 构建产物（wrangler 可复现） ============
 cf-worker/dist/
+
+# ============ iOS 构建产物（xcodebuild/cap sync 可复现，绝不入库） ============
+# DerivedData/ 曾被误提交（4181 个文件 / 300MB，每次构建都刷一堆 .o/.pcm diff），
+# 已于 6.6.6 后从索引移除，磁盘目录保留供增量构建。
+DerivedData/
+ios/DerivedData/
+ios/App/build/
+# swift test 产物
+ios/DerivedData/**

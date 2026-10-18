@@ -122,18 +122,13 @@ function closeTopmostOverlay() {
                 }, 400);
             }
         } else if (topOverlay.classList.contains('help-overlay')) {
-            // 设置/帮助/关于 都使用 help-overlay 类
-            if (typeof window.closeSettings === 'function') {
-                window.closeSettings();
-            } else if (typeof window.closeHelpPanel === 'function') {
-                window.closeHelpPanel();
-            } else if (typeof window.closeAboutPanel === 'function') {
-                window.closeAboutPanel();
-            } else if (typeof window.closeUserProfile === 'function') {
-                window.closeUserProfile();
-            } else {
-                topOverlay.remove();
-            }
+            // 2026-10-18 修正：help-overlay 是弹窗家族的通用类（帮助/设置/关于/用户信息都有），
+            // 而这里的全局关闭器各有归属 —— closeAboutPanel 只关 settings.js 自己闭包里的
+            // aboutOverlay，closeSettings/closeHelpPanel/closeUserProfile 根本没有全局定义。
+            // 旧逻辑盲调 closeAboutPanel → 空操作 → 兜底 remove 永远走不到，
+            // 表现就是「帮助弹窗边缘滑动关闭没反应」。改为直接关闭命中的元素本身；
+            // settings.js 的 aboutOverlay 闭包变量由 showAboutPanel 的 isConnected 自愈兜住。
+            topOverlay.remove();
         } else {
             topOverlay.remove();
         }
@@ -410,7 +405,7 @@ function shareStation(station) {
     try { window.trackBehavior && window.trackBehavior.event('share', station.id || station.uuid, { channel: 'native' }); } catch(e) {}
 
     const shareData = {
-        title: station.name || 'BreezeRadio',
+        title: station.name || 'GlobalBreezeRadio',
         text: '分享一个很棒的电台给你：【' + (station.name || '未知电台') + '】',
         url: window.location.href
     };

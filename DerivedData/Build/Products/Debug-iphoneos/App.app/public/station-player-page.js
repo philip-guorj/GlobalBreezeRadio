@@ -255,16 +255,6 @@
         _updateSppRecordBtn(station);
         _updateSppPlayBtn();
         _syncAllFavButtons();
-        // 「我的」页「当前播放」提示
-        var _reportCurrent = document.getElementById('mineReportCurrent');
-        if (_reportCurrent) {
-            if (station && station.name) {
-                _reportCurrent.textContent = (window.t ? window.t('mineReportCurrent', '当前播放：{0}').replace('{0}', station.name) : ('当前播放：' + station.name));
-                _reportCurrent.style.display = '';
-            } else {
-                _reportCurrent.style.display = 'none';
-            }
-        }
         // 刷新相似推荐
         _renderSppRecWithRetry(station);
     };
@@ -554,10 +544,7 @@
         document.getElementById('sppShareBtn').addEventListener('click', function(){
             if (typeof window.shareCurrentStation === 'function') window.shareCurrentStation();
         });
-        document.getElementById('sppReportBtn').addEventListener('click', function(e){
-            e.stopPropagation();  // 防止冒泡到页面触摸事件
-            if (typeof window._openStationReportModal === 'function') window._openStationReportModal();
-        });
+        // 举报入口只保留「我的」页 → 举报电台（浮动播放页不再提供举报按钮）
         document.getElementById('sppRecordBtn').addEventListener('click', function(e){
             if (_sppState.index < 0) {
                 if (typeof window.showStatusMsg === 'function') window.showStatusMsg(window.t('cannotDownload'));

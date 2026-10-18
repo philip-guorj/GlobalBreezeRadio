@@ -48,7 +48,9 @@
     var aboutOverlay = null;
 
     window.showAboutPanel = function() {
-        if (aboutOverlay) { closeAboutPanel(); return; }
+        // isConnected 自愈：closeTopmostOverlay（边缘滑动）现在直接 remove 命中的元素，
+        // 这里若只判 aboutOverlay 非空，会误以为面板还开着而不重建
+        if (aboutOverlay && aboutOverlay.isConnected) { closeAboutPanel(); return; }
         console.log('[BR] About panel opened');
 
         aboutOverlay = document.createElement('div');
