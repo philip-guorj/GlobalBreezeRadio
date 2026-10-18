@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1015 | 6.6.11 | 2026-10-18 | patch | fix(安卓): 通知栏图标兜底根因修复——setStationIconBitmap 缩放到 128x128 时若与原图同实例则误 recycle，导致 Can't parcel a recycled bitmap、图标永远落兜底 |
 | 1014 | 6.6.10 | 2026-10-18 | patch | 换台遍历位置记忆：换台失败回滚置-1后从上次尝试位置继续环绕，不再从头重扫；未播放过的台可被轮到 |
 | 1013 | 6.6.9 | 2026-10-18 | patch | fix(安卓): 修复通知栏图标永远兜底——setStationIconBitmap 误回收同实例 Bitmap（Can't parcel a recycled bitmap） |
 | 1012 | 6.6.8 | 2026-10-18 | patch | 沙箱 6.6.8：重建 APK（含通知栏图标 /proxy/icon 原生修复）+ 同步当前前端热更 |

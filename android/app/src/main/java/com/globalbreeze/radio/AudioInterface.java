@@ -406,8 +406,14 @@ public class AudioInterface {
                 return;
             }
             // 缩放至 128x128
+            // 【修复】JS canvas 通道固定输出 128x128，此时 createScaledBitmap 尺寸一致会
+            // 直接返回**同一个实例**；若无条件 bmp.recycle()，就会把即将 parcel 的 scaled
+            // 一起回收 → "Can't parcel a recycled bitmap" → 通知栏图标永远落到兜底 APP 图标。
+            // 仅当确实新建了副本时才回收原图。
             final Bitmap scaled = Bitmap.createScaledBitmap(bmp, 128, 128, true);
-            bmp.recycle();
+            if (scaled != bmp) {
+                bmp.recycle();
+            }
 
             // 通知 RadioService 更新图标
             Intent intent = new Intent(context, RadioService.class);
