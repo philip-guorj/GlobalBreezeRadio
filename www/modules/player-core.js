@@ -840,15 +840,21 @@
                         // 媒体卡放大后就是「拉伸失控、看不完整」。服务端图标本身是保比的，
                         // 这里改成按原始宽高比缩放到画布内再居中，即可根治。
                         // 小图不放大：源图小于画布时保持原尺寸居中（放大只会带来插值模糊）。
+                        // 内容整体缩小 10% 留边：SystemUI 大窗把位图整张渲染，
+                        // 贴满画布视觉上「太满」，90% 后四周透气（与原生 fitSquareCenter 同口径）
+                        var __PAD = 0.9;
                         var __iw = __img.naturalWidth || __img.width || 512;
                         var __ih = __img.naturalHeight || __img.height || 512;
                         if (__iw <= 512 && __ih <= 512) {
+                            var __dw0 = Math.max(1, Math.round(__iw * __PAD));
+                            var __dh0 = Math.max(1, Math.round(__ih * __PAD));
                             __ctx.clearRect(0, 0, 512, 512);
                             __ctx.drawImage(__img,
-                                    Math.round((512 - __iw) / 2),
-                                    Math.round((512 - __ih) / 2));
+                                    Math.round((512 - __dw0) / 2),
+                                    Math.round((512 - __dh0) / 2),
+                                    __dw0, __dh0);
                         } else {
-                            var __sc = Math.min(512 / __iw, 512 / __ih);
+                            var __sc = Math.min(512 / __iw, 512 / __ih) * __PAD;
                             var __dw = Math.max(1, Math.round(__iw * __sc));
                             var __dh = Math.max(1, Math.round(__ih * __sc));
                             __ctx.clearRect(0, 0, 512, 512);

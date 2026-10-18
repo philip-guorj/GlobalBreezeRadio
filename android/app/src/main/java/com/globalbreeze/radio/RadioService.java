@@ -1832,11 +1832,15 @@ public class RadioService extends Service {
         int longSide = Math.max(w, h);
         if (longSide > maxSide) {
             float ratio = (float) maxSide / longSide;
+            // 图标内容整体缩小 10%（留边）：SystemUI 大窗把位图整张渲染，
+            // 贴满画布时视觉上「太满」，缩到 90% 后四周透气（与 JS canvas 512 口径一致）
+            ratio *= 0.9f;
             w = Math.max(1, Math.round(w * ratio));
             h = Math.max(1, Math.round(h * ratio));
             scaled = Bitmap.createScaledBitmap(src, w, h, true);
         }
-        int side = Math.max(w, h);
+        // 内容不足画布 90% 的原样居中（不放大，避免小源图二次插值糊）
+        int side = maxSide;
         if (w == side && h == side) return scaled;
         Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
