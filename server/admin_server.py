@@ -170,7 +170,7 @@ TABLE_CONFIG = {
         "join_list": """SELECT r.id, s.name as station_name, r.reason, r.detail,
                   r.device_id, r.status, r.review_note, r.created_at
                   FROM station_reports r
-                  LEFT JOIN stations s ON s.station_uuid = r.station_uuid
+                  LEFT JOIN stations s ON s.station_uuid = r.station_uuid::uuid
                   ORDER BY r.created_at DESC""",
         "list_display_cols": ["id", "station_name", "reason", "detail", "device_id", "status", "review_note", "created_at"],
         "order_by": "created_at DESC",
