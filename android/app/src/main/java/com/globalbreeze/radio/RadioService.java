@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
@@ -833,7 +835,8 @@ public class RadioService extends Service {
             artBmp = getAppFallbackIcon();
         }
         if (artBmp != null) {
-            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, scaleToFit(artBmp, 128));
+            // 【修复】锁屏/媒体卡封面同样补成正方形（SystemUI 按正方形渲染，非正方形会被裁剪/拉伸）
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fitSquareCenter(artBmp, 128));
         }
         // 锁屏副标题：显示 EPG 节目信息（如有）
         if (currentSubtitle != null && !currentSubtitle.isEmpty()) {
@@ -1712,8 +1715,9 @@ public class RadioService extends Service {
             icon = getAppFallbackIcon();
         }
         if (icon != null) {
-            // 等比缩放至最大 128px，保持宽高比（避免变形）
-            icon = scaleToFit(icon, 128);
+            // 【修复】大图标按正方形渲染：先等比缩放到长边 ≤128，再居中补成正方形，
+            // 避免非正方形台标（如 128x82 宽幅 logo）在展开大窗被拉伸/裁剪。
+            icon = fitSquareCenter(icon, 128);
             builder.setLargeIcon(icon);
         }
 
@@ -1802,6 +1806,37 @@ public class RadioService extends Service {
         int newW = Math.max(1, Math.round(w * ratio));
         int newH = Math.max(1, Math.round(h * ratio));
         return Bitmap.createScaledBitmap(src, newW, newH, true);
+    }
+
+    /**
+     * 【修复】等比缩放并居中补成正方形（透明补边），保证不变形、不裁剪。
+     *
+     * 通知栏大图标与锁屏/媒体卡封面在 SystemUI 里都是按「正方形」渲染的：非正方形源图
+     * 在展开大窗/媒体卡会被拉伸或居中裁剪，表现为「小窗正常、大窗拉伸失控/看不完整」。
+     * 这里先把源图等比缩放到长边不超过 maxSide，再居中画到 side×side 的画布上，
+     * 让三个渲染面（通知小窗 / 通知大窗 / 锁屏封面）拿到同一张不变形的正方形位图。
+     * 已是正方形则原样返回，避免无谓拷贝。
+     */
+    private static Bitmap fitSquareCenter(Bitmap src, int maxSide) {
+        if (src == null) return null;
+        int w = src.getWidth();
+        int h = src.getHeight();
+        if (w <= 0 || h <= 0) return src;
+        Bitmap scaled = src;
+        int longSide = Math.max(w, h);
+        if (longSide > maxSide) {
+            float ratio = (float) maxSide / longSide;
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
+            scaled = Bitmap.createScaledBitmap(src, w, h, true);
+        }
+        int side = Math.max(w, h);
+        if (w == side && h == side) return scaled;
+        Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        canvas.drawBitmap(scaled, (side - w) / 2f, (side - h) / 2f,
+                new Paint(Paint.FILTER_BITMAP_FLAG));
+        return out;
     }
 
 
@@ -2021,7 +2056,8 @@ public class RadioService extends Service {
             opts.inSampleSize = sample;
             Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             if (bmp != null) {
-                return scaleToFit(bmp, 128);
+                // 【修复】统一补成正方形（等比缩放 + 居中），与通知大图标/锁屏封面的渲染口径一致
+                return fitSquareCenter(bmp, 128);
             }
             Log.w(TAG, "⚠️ 图标解码失败（格式不支持，如 .ico/svg）: " + urlString);
         } catch (Exception e) {

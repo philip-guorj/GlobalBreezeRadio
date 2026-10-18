@@ -1008,7 +1008,21 @@
                                         var __c = document.createElement('canvas');
                                         __c.width = 128; __c.height = 128;
                                         var __ctx = __c.getContext('2d');
-                                        __ctx.drawImage(__img, 0, 0, 128, 128);
+                                        // 【修复】等比缩放 + 居中 + 透明补边，产出「不变形的正方形」。
+                                        // 原写法 drawImage(__img,0,0,128,128) 会把非正方形台标（如 128x82 的
+                                        // 宽幅 logo）硬拉成正方形；通知栏小窗只有 64dp 看不出，展开大窗/锁屏
+                                        // 媒体卡放大后就是「拉伸失控、看不完整」。服务端图标本身是保比的，
+                                        // 这里改成按原始宽高比缩放到 128 内再居中，即可根治。
+                                        var __iw = __img.naturalWidth || __img.width || 128;
+                                        var __ih = __img.naturalHeight || __img.height || 128;
+                                        var __sc = Math.min(128 / __iw, 128 / __ih);
+                                        var __dw = Math.max(1, Math.round(__iw * __sc));
+                                        var __dh = Math.max(1, Math.round(__ih * __sc));
+                                        __ctx.clearRect(0, 0, 128, 128);
+                                        __ctx.drawImage(__img,
+                                                Math.round((128 - __dw) / 2),
+                                                Math.round((128 - __dh) / 2),
+                                                __dw, __dh);
                                         dataUrl = __c.toDataURL('image/png');
                                         __c = null;
                                     } catch(e) { /* 解码失败（如个别 svg）交由下一个候选 */ }

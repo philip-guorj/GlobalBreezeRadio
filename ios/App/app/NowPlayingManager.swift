@@ -135,7 +135,8 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         }
 
         // 异步加载电台图标并补上 artwork（手表/锁屏的播放控件会显示该图标）
-        guard let url = normalizedURL(favicon) else { return }
+        // 【修复】改走服务端 /proxy/icon：由服务端下载并栅格化成 PNG，与安卓同口径。
+        guard let url = proxiedIconURL(favicon) else { return }
         if let cached = artworkCache[url.absoluteString], let art = makeArtwork(cached) {
             var info = center.nowPlayingInfo ?? baseInfo
             info[MPMediaItemPropertyArtwork] = art
@@ -218,13 +219,26 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
         }
     }
 
-    /// 把（可能协议相对的）favicon 地址归一化为绝对 URL；非 http(s) 一律视为无效
-    private func normalizedURL(_ s: String) -> URL? {
-        var str = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        if str.hasPrefix("//") { str = "https:" + str }
-        guard str.hasPrefix("http://") || str.hasPrefix("https://"),
-              let u = URL(string: str), u.scheme == "http" || u.scheme == "https" else { return nil }
-        return u
+    /// 图标代理基址：与安卓 RadioService.ICON_CLOUD_PROXY_BASE、JS canvas 通道同口径。
+    private static let iconProxyBase = "https://breezeradio.com.cn/proxy/icon?url="
+    private static let iconProxyMarker = "/proxy/icon?url="
+
+    /// 把（可能协议相对的）favicon 地址归一化为**服务端图标代理**地址；非 http(s) 一律视为无效。
+    ///
+    /// 【修复】此前 iOS 直接 URLSession 直连 station.favicon 原始外链，靠 UIImage 自己解码：
+    /// 遇到客户端不可达的源（如 NBC News Radio 的 https://iscale.iheart.com/catalog/live/6043，
+    /// 直连 HTTP 000）或无扩展名 / .ico / .svg 的源就完全拿不到封面，而页面与安卓因走服务端
+    /// 固化/栅格化通道仍能显示。现统一走 /proxy/icon：服务端下载并栅格化成 PNG（带长缓存），
+    /// 与安卓 RadioService.proxyUrlFor 行为一致。
+    private func proxiedIconURL(_ s: String) -> URL? {
+        var raw = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix("//") { raw = "https:" + raw }
+        guard raw.hasPrefix("http://") || raw.hasPrefix("https://") else { return nil }
+        if raw.contains(Self.iconProxyMarker) { return URL(string: raw) }   // 防重复包裹
+        let allowed = CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard let enc = raw.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: Self.iconProxyBase + enc)
     }
 
     /// 用 UIImage 生成 MPMediaItemArtwork（自适应缩放）
