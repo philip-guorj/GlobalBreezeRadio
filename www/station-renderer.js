@@ -82,6 +82,17 @@ function _iconProxyUrl(favicon) {
     return _FAV_LOCAL_BASE + '/proxy/icon?url=' + encodeURIComponent(favicon);
 }
 
+// SVG 台标专用通道：icon_fetcher 按设计跳过 SVG（不落静态 PNG），/proxy/icon 会 404；
+// 但 /proxy/audio 的代理链带 SVG→PNG 栅格化（实测 200 image/png），与通知栏 canvas
+// 通道同源。页面/迷你栏此前对 SVG 直接落 app-icon.png 再异步栅格化，而刷新逻辑按
+// data-fav-svg 找图、标签却没设该属性 → 栅格化完成后永不回填，表现为「页面兜底图、
+// 通知栏正常」（如 NPO Radio 1 的 .svg 台标）。
+function _iconRasterUrl(favicon) {
+    var base = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
+        || 'https://breezeradio.com.cn/proxy/audio?url=';
+    return base + encodeURIComponent(favicon);
+}
+
 /**
  * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
  * 最终兜底 app-icon.png）。
@@ -193,10 +204,9 @@ window._faviconImgTag = function(favicon, cls, alt, style) {
         // 未命中本地缓存：统一走服务端按需代理（/proxy/icon 抓取+转PNG+落盘，
         // 落盘路径与静态 /icons/<hash>.png 一致，之后直出静态，客户端不再直连源站）
         if (_isSvgFavicon(favicon)) {
-            // SVG 服务端无法栅格化，仍走 /proxy/audio + canvas 路径
-            src = _svgIconCache[favicon] || 'app-icon.png';
+            // SVG：走 /proxy/audio 栅格化通道（服务端转 PNG，实测 200），与通知栏一致
+            src = _iconRasterUrl(favicon);
             stage = 'svg-proxy';
-            (function(fav) { window._prefetchSvgIcon(fav); })(favicon);
         } else {
             src = _iconProxyUrl(favicon); stage = 'proxy';
         }
@@ -261,7 +271,11 @@ window._faviconBindImg = function(img, favicon) {
     var local = faviconLocalUrl(favicon);
     var stage = '', startSrc = '';
     if (local) { startSrc = local; stage = 'local'; }
-    else if (ok && !_favIsFailed(favicon)) { startSrc = _iconProxyUrl(favicon); stage = 'proxy'; }
+    else if (ok && !_favIsFailed(favicon)) {
+        // SVG 走栅格化代理通道（/proxy/audio 返回 PNG）；其余走 /proxy/icon 抓取+落盘
+        startSrc = _isSvgFavicon(favicon) ? _iconRasterUrl(favicon) : _iconProxyUrl(favicon);
+        stage = _isSvgFavicon(favicon) ? 'svg-proxy' : 'proxy';
+    }
     try {
         img.onerror = null;
         img.onload = null;
@@ -340,8 +354,10 @@ function _favWatchdogTick() {
             try { img.setAttribute('data-fav-start', now); } catch (e) { /* ignore */ }
             continue;
         }
-        // proxy 阶段走服务端抓取（最长约 14s），放宽挂起阈值，避免慢图标被误判成 APP 图标
-        var _limit = (img.getAttribute('data-fav-stage') === 'proxy') ? 15000 : _FAV_HANG_TIMEOUT;
+        // proxy / svg-proxy 阶段走服务端抓取（SVG 还需栅格化，最长约 14s），
+        // 放宽挂起阈值，避免慢图标被误判成 APP 图标
+        var _stage = img.getAttribute('data-fav-stage');
+        var _limit = (_stage === 'proxy' || _stage === 'svg-proxy') ? 15000 : _FAV_HANG_TIMEOUT;
         if (now - start < _limit) continue;
         _favFallback(img);              // 发起请求后超时未落定：判定为挂起
     }
