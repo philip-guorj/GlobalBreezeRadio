@@ -682,8 +682,16 @@ def fetch_rows(table_key: str, offset=0, limit=50, q="", status=""):
             list_cols = cfg["list_cols"]
             base_sql = f"SELECT {', '.join(list_cols)} FROM {real_table}"
 
+        # join_list 可能自带 ORDER BY：先切出来，筛选条件必须插在它之前，
+        # 否则 "ORDER BY xxx WHERE ..." 语法错误（旧版拼 WHERE 也踩过同样的坑）
+        order_idx = base_sql.upper().rfind("ORDER BY")
+        if order_idx != -1:
+            base_head, base_tail = base_sql[:order_idx], base_sql[order_idx:]
+        else:
+            base_head, base_tail = base_sql, ""
+
         # 组装筛选条件（搜索 + 状态），同一组条件同时用于数据与计数，
-        # 修正旧版「计数不跟随搜索」导致的分页口径不一致
+        # 修正旧版「计数不跟随搜索/筛选」导致的分页口径不一致
         conds, cond_params = [], []
         search_cols = cfg.get("search_cols", [])
         if q and search_cols:
@@ -696,23 +704,22 @@ def fetch_rows(table_key: str, offset=0, limit=50, q="", status=""):
             cond_params.append(status)
         if conds:
             cond_sql = " AND ".join(conds)
-            if "WHERE" in base_sql.upper():
-                base_sql += f" AND {cond_sql}"
+            if "WHERE" in base_head.upper():
+                base_head += f" AND {cond_sql}"
             else:
-                base_sql += f" WHERE {cond_sql}"
-            count_sql = f"SELECT COUNT(*) FROM ({base_sql}) AS _c"
+                base_head += f" WHERE {cond_sql}"
+            count_sql = f"SELECT COUNT(*) FROM ({base_head}) AS _c"
         else:
             count_sql = cfg.get("count_sql", f"SELECT COUNT(*) FROM {real_table}")
         cur.execute(count_sql, cond_params)
         total = cur.fetchone()[cur.description[0][0]]
 
-        # 排序和分页
-        if "ORDER BY" not in base_sql.upper():
-            order_by = cfg.get("order_by", f"{pk} DESC")
-            base_sql += f" ORDER BY {order_by}"
-        base_sql += " LIMIT %s OFFSET %s"
-
-        cur.execute(base_sql, cond_params + [limit, offset])
+        # 数据 SQL：head(含条件) + tail(排序) + LIMIT/OFFSET
+        data_sql = base_head + base_tail
+        if "ORDER BY" not in data_sql.upper():
+            data_sql += f" ORDER BY {cfg.get('order_by', pk + ' DESC')}"
+        data_sql += " LIMIT %s OFFSET %s"
+        cur.execute(data_sql, cond_params + [limit, offset])
         rows = cur.fetchall()
     conn.close()
     return rows, total, list_cols
