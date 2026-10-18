@@ -1829,24 +1829,20 @@ public class RadioService extends Service {
         int w = src.getWidth();
         int h = src.getHeight();
         if (w <= 0 || h <= 0) return src;
-        Bitmap scaled = src;
-        int longSide = Math.max(w, h);
-        // 缩放系数：超上限则先降到上限，再统一乘 0.9 留边（SystemUI 大窗整张渲染，
-        // 贴满画布视觉上「太满」）；未超上限的小图也按 90% 绘制，保证两条通道观感一致。
-        float ratio = (longSide > maxSide ? (float) maxSide / longSide : 1f) * 0.9f;
-        w = Math.max(1, Math.round(w * ratio));
-        h = Math.max(1, Math.round(h * ratio));
-        if (ratio != 1f) {
-            scaled = Bitmap.createScaledBitmap(src, w, h, true);
-        }
-        // 画布边长 = 内容长边（不强制撑满 maxSide）：小图输出小方图，
-        // 避免无谓放大和在 Binder 事务里白白传输百万字节。
-        int side = Math.max(w, h);
-        if (w == side && h == side) return scaled;
-        Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        // 内容长边目标 = 画布 90%：允许放大（等比，宽高比不变 → 不会变形）。
+        // 小图不放大时只占画布 ~20%，SystemUI 大窗会把位图整张渲染，图标就只剩小窗大小；
+        // 尺寸观感必须以窗口为准，插值模糊只能靠服务端源图质量改善。
+        int target = Math.max(1, Math.round(maxSide * 0.9f));
+        float ratio = (float) target / Math.max(w, h);
+        int dw = Math.max(1, Math.round(w * ratio));
+        int dh = Math.max(1, Math.round(h * ratio));
+        Bitmap scaled = (dw == w && dh == h)
+                ? src : Bitmap.createScaledBitmap(src, dw, dh, true);
+        Bitmap out = Bitmap.createBitmap(maxSide, maxSide, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
-        canvas.drawBitmap(scaled, (side - w) / 2f, (side - h) / 2f,
+        canvas.drawBitmap(scaled, (maxSide - dw) / 2f, (maxSide - dh) / 2f,
                 new Paint(Paint.FILTER_BITMAP_FLAG));
+        if (scaled != src) scaled.recycle();
         return out;
     }
 
