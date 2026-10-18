@@ -5147,11 +5147,12 @@ _REPORT_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 @app.post("/api/v1/stations/report")
 def report_station(rep: StationReport, request: Request):
-    """用户举报问题电台（匿名可用，不要求登录；联系邮箱必填）。
+    """用户举报问题电台（匿名可用，不要求登录；联系邮箱尽力收集）。
 
     - reason 白名单校验，detail 截断 500 字，防滥用
-    - contact_email 必填且做格式校验：管理后台依据邮箱把处理结果反馈给举报人；
-      旧客户端不带该字段会 400——上线本接口时 www 需同步热更到带邮箱的新版
+    - contact_email：前端新版必填（用于反馈处理结果）；服务端宽松——非空时校验
+      格式、空值放行。理由：生产 www 尚未整包更新，存量旧前端/旧包不带该字段，
+      服务端强制会把她们的举报渠道打挂；邮箱质量由新前端 UI 保证
     - （station_uuid, device_id）唯一索引：同设备对同一台仅记录一次，
       重复提交返回幂等成功；对未入库电台也接受举报（station_id 为空）
     - ip 仅内部风控存底，不下发任何前端
@@ -5164,7 +5165,7 @@ def report_station(rep: StationReport, request: Request):
     if not suuid and not sname:
         raise HTTPException(400, "缺少电台标识")
     contact_email = (rep.contact_email or "").strip().lower()[:254]
-    if not _REPORT_EMAIL_RE.match(contact_email):
+    if contact_email and not _REPORT_EMAIL_RE.match(contact_email):
         raise HTTPException(400, "请填写有效的联系邮箱")
     device_id = (rep.device_id or "").strip()[:64]
     detail = (rep.detail or "").strip()[:500]
