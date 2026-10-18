@@ -1,0 +1,196 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+th.sortable a { color: #333; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+th.sortable a:hover { color: #1a73e8; }
+th.sortable .sort-ind { color: #bbb; font-size: 11px; }
+th.sortable.sorted a, th.sortable.sorted .sort-ind { color: #1a73e8; }
+.vip-user-cell { line-height: 1.35; }
+.vip-user-cell .mail { font-weight: 600; color: #1a237e; }
+.sub { color: #888; font-size: 11px; }
+.vip-actions { white-space: nowrap; }
+.vip-actions button { margin-right: 2px; }
+.vip-filter { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
+.vip-filter select, .vip-filter input[type=text] {
+  padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; width: auto;
+}
+.stat-card { background: #fff; border-radius: 10px; padding: 14px 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.stat-card .label { font-size: 12px; color: #888; }
+.stat-card .value { font-size: 24px; font-weight: 700; color: #1a237e; }
+.stat-card.warn .value { color: #e37400; }
+.stat-card.danger .value { color: #d93025; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+</style>
+
+<div class="page-title">👑 VIP 用户</div>
+
+{% if msg %}<div class="{{ 'success-box' if msg_type == 'ok' else 'error-box' }}" style="margin-bottom:12px">{{ msg }}</div>{% endif %}
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="label">当前有效 VIP</div><div class="value">{{ summary.vip_total }}</div></div>
+  <div class="stat-card warn"><div class="label">7 天内到期</div><div class="value">{{ summary.expiring }}</div></div>
+  <div class="stat-card"><div class="label">已过期</div><div class="value">{{ summary.expired }}</div></div>
+  <div class="stat-card danger"><div class="label">已停用(退款)</div><div class="value">{{ summary.revoked }}</div></div>
+  <div class="stat-card"><div class="label">本月新增</div><div class="value">{{ summary.new_this_month }}</div></div>
+  <div class="stat-card"><div class="label">本月微信收入</div><div class="value">¥{{ '%.2f'|format(payment.income_this_month or 0) }}</div></div>
+  <div class="stat-card"><div class="label">累计微信收入</div><div class="value">¥{{ '%.2f'|format(payment.income_total or 0) }}</div></div>
+  <a class="stat-card{% if payment.pending_proofs %} warn{% endif %}" href="/admin/vip/proofs?status=pending" style="text-decoration:none">
+    <div class="label">待审核凭证</div><div class="value">{{ payment.pending_proofs }}</div>
+  </a>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+    <h3 style="margin:0">会员列表<span style="color:#888;font-size:12px;font-weight:400">（含已过期/已停用；一行 = 一个用户，状态取自 user_entitlements）</span></h3>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <form class="vip-filter" method="get" action="/admin/vip">
+        <input type="hidden" name="sort" value="{{ sort }}">
+        <input type="hidden" name="dir" value="{{ dir }}">
+        <select name="status">
+          <option value="">全部状态</option>
+          <option value="valid" {% if status == 'valid' %}selected{% endif %}>当前有效</option>
+          <option value="expiring" {% if status == 'expiring' %}selected{% endif %}>即将到期</option>
+          <option value="active" {% if status == 'active' %}selected{% endif %}>有效</option>
+          <option value="permanent" {% if status == 'permanent' %}selected{% endif %}>永久</option>
+          <option value="expired" {% if status == 'expired' %}selected{% endif %}>已过期</option>
+          <option value="revoked" {% if status == 'revoked' %}selected{% endif %}>已停用</option>
+        </select>
+        <select name="source">
+          <option value="">全部来源</option>
+          {% for k, v in source_labels.items() %}
+          <option value="{{ k }}" {% if source == k %}selected{% endif %}>{{ v }}</option>
+          {% endfor %}
+        </select>
+        <select name="platform">
+          <option value="">全部端</option>
+          {% for k, v in platform_labels.items() %}
+          <option value="{{ k }}" {% if platform == k %}selected{% endif %}>{{ v }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="q" value="{{ q|e }}" placeholder="邮箱/昵称/ID/转账单号" style="width:180px">
+        <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+        <a href="/admin/vip" class="btn btn-sm btn-default" style="text-decoration:none">清除</a>
+      </form>
+      <span style="color:#888;font-size:13px">共 {{ total }} 人</span>
+    </div>
+  </div>
+
+  {% macro th_sort(label, key, first_dir) %}
+    {%- set active = (sort == key) -%}
+    {%- set next_dir = ('asc' if dir == 'desc' else 'desc') if active else first_dir -%}
+    <th class="sortable{% if active %} sorted{% endif %}"><a href="/admin/vip?sort={{ key }}&dir={{ next_dir }}{{ preserve }}" title="按{{ label }}排序">{{ label }}<span class="sort-ind">{{ '▼' if (active and dir == 'desc') else ('▲' if active else '↕') }}</span></a></th>
+  {% endmacro %}
+
+  <table>
+    <thead><tr>
+      {{ th_sort('用户', 'user_id', 'asc') }}
+      <th>状态</th>
+      {{ th_sort('到期时间', 'expires_at', 'asc') }}
+      {{ th_sort('剩余', 'remaining_days', 'asc') }}
+      <th>端</th>
+      <th>来源</th>
+      <th>凭证 / 金额</th>
+      {{ th_sort('最近变更', 'last_change_at', 'desc') }}
+      <th>操作</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="vip-user-cell">
+        <div class="mail">{{ r.email or ('用户#' ~ r.user_id) }}</div>
+        <div class="sub">
+          #{{ r.user_id }}{% if r.name %} · {{ r.name }}{% endif %}
+          {% if r.registered_at %} · 注册 {{ r.registered_at.strftime('%Y-%m-%d') }}{% endif %}
+        </div>
+        {% if r.last_login %}<div class="sub">最近登录 {{ r.last_login.strftime('%Y-%m-%d %H:%M') }}</div>{% endif %}
+      </td>
+      <td>
+        {% set fg, bg = status_colors.get(r.vip_status, ('#5f6368', '#f1f3f4')) %}
+        <span class="badge" style="color:{{ fg }};background:{{ bg }}">{{ status_labels.get(r.vip_status, r.vip_status) }}</span>
+        {% if r.active_entitlements and r.active_entitlements > 1 %}
+        <div class="sub">权益 ×{{ r.active_entitlements }}</div>
+        {% endif %}
+      </td>
+      <td style="font-size:13px">
+        {% if r.vip_permanent %}永久
+        {% elif r.expires_at %}{{ r.expires_at.strftime('%Y-%m-%d %H:%M') }}
+        {% else %}-{% endif %}
+      </td>
+      <td style="font-size:13px">
+        {% if r.vip_permanent %}<span style="color:#c62828">—</span>
+        {% elif r.remaining_days is not none %}{{ r.remaining_days }} 天
+        {% else %}-{% endif %}
+      </td>
+      <td style="font-size:12px">
+        {% for p in (r.platforms or '').split('+') if p %}{{ platform_labels.get(p, p) }}{% if not loop.last %}·{% endif %}{% endfor %}
+        {% if not r.platforms %}-{% endif %}
+      </td>
+      <td style="font-size:12px">
+        {% for s in (r.sources or '').split('+') if s %}{{ source_labels.get(s, s) }}{% if not loop.last %}·{% endif %}{% endfor %}
+        {% if not r.sources %}-{% endif %}
+      </td>
+      <td style="font-size:12px">
+        {% if r.transfer_no %}
+          <a href="/admin/vip/proofs?q={{ r.transfer_no|urlencode }}" title="查看凭证截图">{{ r.transfer_no[:12] }}…</a><br>
+          ¥{{ '%.2f'|format(r.proof_amount or 0) }} · {{ r.payee or '-' }} ·
+          {% if r.proof_status == 'verified' %}<span class="status-ok">已通过</span>
+          {% elif r.proof_status == 'rejected' %}<span class="status-err">已驳回</span>
+          {% else %}<span class="status-warn">{{ r.proof_status or '-' }}</span>{% endif %}
+        {% else %}<span style="color:#9e9e9e">无凭证</span>{% endif %}
+      </td>
+      <td style="font-size:12px;color:#555">
+        {{ r.last_change_at.strftime('%Y-%m-%d %H:%M') if r.last_change_at else '-' }}
+      </td>
+      <td class="vip-actions">
+        <button class="btn btn-sm btn-primary" data-uid="{{ r.user_id }}" data-name="{{ (r.email or r.user_id)|e }}" onclick="vipAction(this, 'grant')">发放</button>
+        <button class="btn btn-sm btn-default" data-uid="{{ r.user_id }}" data-name="{{ (r.email or r.user_id)|e }}" onclick="vipAction(this, 'extend')">延长</button>
+        <button class="btn btn-sm btn-danger" data-uid="{{ r.user_id }}" data-name="{{ (r.email or r.user_id)|e }}" onclick="vipAction(this, 'revoke')">撤销</button>
+      </td>
+    </tr>
+    {% endfor %}
+    {% if not rows %}
+    <tr><td colspan="9" style="padding:24px;text-align:center;color:#888">
+      没有符合条件的用户{% if not total %}（若刚部署，请先在服务器执行 <code>python3 apply_vip_admin_sql.py</code> 创建 v_vip_users 视图）{% endif %}
+    </td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+
+  {% if total > limit %}
+  <div class="pagination">
+    {% if offset > 0 %}<a href="/admin/vip?offset={{ offset - limit }}&limit={{ limit }}&sort={{ sort }}&dir={{ dir }}{{ preserve }}">&laquo; 上一页</a>{% endif %}
+    <span>{{ offset + 1 }} - {{ offset + rows|length }} / {{ total }}</span>
+    {% if offset + limit < total %}<a href="/admin/vip?offset={{ offset + limit }}&limit={{ limit }}&sort={{ sort }}&dir={{ dir }}{{ preserve }}">下一页 &raquo;</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function vipAction(btn, action) {
+  var userId = btn.dataset.uid;
+  var name = btn.dataset.name || ('#' + userId);
+  var body = {};
+  if (action === 'revoke') {
+    if (!confirm('确定撤销「' + name + '」（#' + userId + '）的全部 VIP 权益？此操作不可逆。')) return;
+  } else {
+    var label = action === 'grant' ? '发放' : '延长';
+    var days = prompt('给「' + name + '」（#' + userId + '）' + label + '多少天？', '365');
+    if (days === null) return;
+    days = parseInt(days, 10);
+    if (isNaN(days) || days <= 0) { alert('天数无效'); return; }
+    body = {days: days};
+  }
+  fetch('/admin/api/user/' + userId + '/vip/' + action, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  }).then(function(r){ return r.json(); }).then(function(d){
+    if (d.status === 'ok') {
+      location.reload();
+    } else {
+      alert('失败：' + (d.error || '未知错误'));
+    }
+  }).catch(function(err){ alert('请求失败：' + err.message); });
+}
+</script>
+{% endblock %}

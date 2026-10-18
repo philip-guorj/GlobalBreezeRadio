@@ -93,10 +93,13 @@ textarea{min-height:100px;font-family:Consolas,'Courier New',monospace}
     <nav>
       <a href="/admin/" class="{% if section=='dashboard' %}active{% endif %}">📊 仪表盘</a>
       <a href="/admin/users" class="{% if section=='users' %}active{% endif %}">👤 用户</a>
+      <a href="/admin/vip" class="{% if section=='vip' %}active{% endif %}">👑 VIP 用户</a>
+      <a href="/admin/vip/proofs" class="{% if section=='vip_proofs' %}active{% endif %}">💳 付款凭证</a>
       <a href="/admin/analytics" class="{% if section=='analytics' %}active{% endif %}">📈 分析</a>
       <a href="/admin/ops" class="{% if section=='ops' %}active{% endif %}">📋 运营看板</a>
       <a href="/admin/db/station_reports" class="{% if table == 'station_reports' %}active{% endif %}">⚠️ 举报记录</a>
       <a href="/admin/db/invite_codes" class="{% if table == 'invite_codes' %}active{% endif %}">🎟️ 邀请码</a>
+      <a href="/admin/invite-codes/users" class="{% if section=='invite_users' %}active{% endif %}">🎁 邀请码用户</a>
     </nav>
   </div>
   <div class="container">

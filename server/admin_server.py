@@ -1420,6 +1420,429 @@ async def admin_revoke_vip(request: Request, user_id: int):
     return JSONResponse({"status": "ok", "revoked": cnt})
 
 
+# ==================== VIP 用户 / 微信付款凭证（会员运营） ====================
+# 数据口径（重要）：
+#   * 会员状态的唯一真源是 user_entitlements（is_active + expires_at），后台只做
+#     「聚合展示 + 发放/延长/撤销」，聚合视图见 server/migrate_vip_admin.sql（v_vip_users）。
+#     严禁另建 VIP 物理表 —— 双真源必然漂移。
+#   * 付款凭证来自 vip_payment_proofs（用户上传截图 + OCR 自动核验），订单台账 vip_orders。
+#   * 开通/延长的天数口径必须与 api_server 的微信自动开通（/api/v2/vip/wechat/submit）
+#     和 /api/v2/admin/vip/wechat/review 一致：在已有有效到期日上顺延、不缩短；永久保持永久。
+
+VIP_STATUS_LABELS = {
+    "permanent": "永久",
+    "active": "有效",
+    "expiring": "即将到期",
+    "expired": "已过期",
+    "revoked": "已停用",
+    "none": "无权益",
+}
+# (前景色, 背景色)：沿用 layout.html 的 badge 配色习惯，新增「即将到期」的橙色
+VIP_STATUS_COLORS = {
+    "permanent": ("#c62828", "#fdecea"),
+    "active": ("#188038", "#e6f4ea"),
+    "expiring": ("#e37400", "#fef7e0"),
+    "expired": ("#5f6368", "#f1f3f4"),
+    "revoked": ("#d93025", "#fce8e6"),
+    "none": ("#5f6368", "#f1f3f4"),
+}
+VIP_SOURCE_LABELS = {
+    "invite_code": "邀请码",
+    "wechat_pay": "微信",
+    "apple_iap": "Apple 内购",
+    "google_play": "Google Play",
+    "manual": "后台手动",
+}
+VIP_PLATFORM_LABELS = {"ios": "iOS", "android": "安卓", "web": "Web"}
+VIP_PROOF_STATUS_LABELS = {"pending": "待审核", "verified": "已通过", "rejected": "已驳回"}
+
+# 可排序白名单（防注入：只允许这些列进入 ORDER BY）
+_VIP_USER_SORTS = {
+    "expires_at": "expires_at",
+    "remaining_days": "remaining_days",
+    "user_id": "user_id",
+    "registered_at": "registered_at",
+    "first_grant_at": "first_grant_at",
+    "last_change_at": "last_change_at",
+    "proof_at": "proof_at",
+}
+
+
+def _vip_users_filters(status: str, source: str, platform: str, q: str):
+    """构造 v_vip_users 的 WHERE 子句与参数（全部参数化）。"""
+    where, params = [], []
+    status = (status or "").strip()
+    if status == "valid":
+        where.append("vip_active")
+    elif status in VIP_STATUS_LABELS:
+        where.append("vip_status = %s")
+        params.append(status)
+    if source:
+        where.append("sources LIKE %s")
+        params.append(f"%{source}%")
+    if platform:
+        where.append("platforms LIKE %s")
+        params.append(f"%{platform}%")
+    q = (q or "").strip()
+    if q:
+        where.append("(email ILIKE %s OR name ILIKE %s OR transfer_no = %s OR user_id::text = %s)")
+        like = f"%{q}%"
+        params.extend([like, like, q, q])
+    return (" WHERE " + " AND ".join(where)) if where else "", params
+
+
+def _grant_vip_days(cur, user_id: int, platform: str, days: int, source: str,
+                    product_id: str, txn: str):
+    """给用户累加 N 天会员权益，返回新的到期时间（None = 永久）。
+
+    口径与 api_server 的微信开通完全一致：在已有有效到期日上顺延、不缩短；
+    已是永久会员（存在 expires_at IS NULL 的有效权益）则保持永久。
+    """
+    cur.execute(
+        "SELECT BOOL_OR(expires_at IS NULL) FROM user_entitlements "
+        "WHERE user_id=%s AND is_active=TRUE AND (expires_at IS NULL OR expires_at > NOW())",
+        (user_id,),
+    )
+    r = cur.fetchone()
+    if r and r[0]:
+        expires_at = None
+    else:
+        cur.execute(
+            "SELECT MAX(expires_at) FROM user_entitlements "
+            "WHERE user_id=%s AND is_active=TRUE AND expires_at > NOW()",
+            (user_id,),
+        )
+        r = cur.fetchone()
+        latest = r[0] if r and r[0] else None
+        now = datetime.now(timezone.utc)
+        base = latest if latest and latest > now else now
+        expires_at = base + timedelta(days=days)
+    cur.execute(
+        """
+        INSERT INTO user_entitlements
+          (user_id, platform, source, product_id, original_transaction_id,
+           expires_at, is_active, created_at, updated_at)
+        VALUES (%s, %s, %s, %s, %s, %s, TRUE, NOW(), NOW())
+        ON CONFLICT (user_id, platform, source, original_transaction_id)
+        DO UPDATE SET expires_at = EXCLUDED.expires_at, is_active = TRUE, updated_at = NOW()
+        """,
+        (user_id, platform, source, product_id, txn, expires_at),
+    )
+    return expires_at
+
+
+def _wechat_proof_verify(conn, cur, uid: int, platform: str, transfer_no: str,
+                         amount, cur_status: str, days: int, operator: str):
+    """核验通过一条微信凭证：开通/顺延会员 + 记订单台账。
+
+    返回新的到期时间（None=永久）；不满足条件时返回错误字符串（调用方转 400）。
+    护栏：已核验过的凭证不再重复开通；同一转账单号已有生效权益时拒绝（防重复发放）。
+    """
+    if cur_status == "verified":
+        return "该凭证已核验开通过（提交时自动开通会员），无需重复通过；如需补发请用「发放/延长」"
+    txn = "wechat:" + (transfer_no or "")
+    cur.execute(
+        "SELECT 1 FROM user_entitlements WHERE original_transaction_id=%s AND is_active "
+        "AND (expires_at IS NULL OR expires_at > NOW()) LIMIT 1",
+        (txn,),
+    )
+    if cur.fetchone():
+        return "该转账单号已有生效会员权益，已阻止重复发放"
+    plat = platform if platform in ("ios", "android", "web") else _infer_user_platform(conn, uid)
+    expires_at = _grant_vip_days(cur, uid, plat, days, "wechat_pay", f"wechat:{days}d", txn)
+    cur.execute(
+        """
+        INSERT INTO vip_orders
+          (user_id, channel, platform, order_no, amount, vip_days, vip_expires_at,
+           status, operator, created_at)
+        VALUES (%s, 'wechat_pay', %s, %s, %s, %s, %s, 'success', %s, NOW())
+        """,
+        (uid, plat, txn, amount, days, expires_at, operator),
+    )
+    return expires_at
+
+
+@app.get("/admin/vip", response_class=HTMLResponse)
+def vip_users_page(request: Request, offset: int = 0, limit: int = 50,
+                   status: str = "", source: str = "", platform: str = "",
+                   q: str = "", sort: str = "expires_at", dir: str = "asc",
+                   msg: str = "", msg_type: str = "ok"):
+    """VIP 用户一览：状态 / 到期 / 来源 / 付款凭证，并可直接发放、延长、撤销。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    sort_key = _VIP_USER_SORTS.get(sort, "expires_at")
+    sort_dir = "DESC" if (dir or "").lower() == "desc" else "ASC"
+    where_sql, params = _vip_users_filters(status, source, platform, q)
+
+    summary = {"vip_total": 0, "expiring": 0, "expired": 0, "revoked": 0, "new_this_month": 0}
+    payment = {"pending_proofs": 0, "income_this_month": 0, "income_total": 0,
+               "verified_total": 0, "rejected_total": 0}
+    rows, total = [], 0
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT COUNT(*) FILTER (WHERE vip_active) AS vip_total,
+                       COUNT(*) FILTER (WHERE vip_status = 'expiring') AS expiring,
+                       COUNT(*) FILTER (WHERE vip_status = 'expired') AS expired,
+                       COUNT(*) FILTER (WHERE vip_status = 'revoked') AS revoked,
+                       COUNT(*) FILTER (WHERE first_grant_at >= date_trunc('month', NOW())) AS new_this_month
+                FROM v_vip_users
+                """
+            )
+            summary.update(cur.fetchone() or {})
+            cur.execute(
+                """
+                SELECT COUNT(*) FILTER (WHERE status = 'pending') AS pending_proofs,
+                       COALESCE(SUM(amount) FILTER (WHERE status = 'verified'
+                                AND created_at >= date_trunc('month', NOW())), 0) AS income_this_month,
+                       COALESCE(SUM(amount) FILTER (WHERE status = 'verified'), 0) AS income_total,
+                       COUNT(*) FILTER (WHERE status = 'verified') AS verified_total,
+                       COUNT(*) FILTER (WHERE status = 'rejected') AS rejected_total
+                FROM vip_payment_proofs
+                """
+            )
+            payment.update(cur.fetchone() or {})
+            cur.execute(f"SELECT COUNT(*) AS n FROM v_vip_users{where_sql}", params)
+            total = cur.fetchone()["n"]
+            cur.execute(
+                f"""
+                SELECT * FROM v_vip_users{where_sql}
+                ORDER BY {sort_key} {sort_dir} NULLS LAST, user_id
+                LIMIT %s OFFSET %s
+                """,
+                params + [limit, offset],
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+    except Exception as e:  # noqa: BLE001
+        logger.exception("VIP 用户页查询失败")
+        return HTMLResponse(
+            "<div style='padding:24px;color:#d93025'>查询失败：%s<br><br>"
+            "若是首次部署，请先在服务器执行 <code>python3 apply_vip_admin_sql.py</code> "
+            "创建 v_vip_users 视图。</div>" % e,
+            status_code=500,
+        )
+    finally:
+        conn.close()
+
+    base_pairs = [("status", status), ("source", source), ("platform", platform), ("q", q)]
+    preserve = "".join(f"&{k}={quote(str(v))}" for k, v in base_pairs if v)
+    tpl = _env.get_template("vip_users.html")
+    return HTMLResponse(tpl.render(
+        section="vip", rows=rows, total=total, offset=offset, limit=limit,
+        status=status, source=source, platform=platform, q=q,
+        sort=sort_key, dir=sort_dir.lower(), preserve=preserve,
+        summary=summary, payment=payment, msg=msg, msg_type=msg_type,
+        status_labels=VIP_STATUS_LABELS, status_colors=VIP_STATUS_COLORS,
+        source_labels=VIP_SOURCE_LABELS, platform_labels=VIP_PLATFORM_LABELS,
+    ))
+
+
+@app.get("/admin/vip/proofs", response_class=HTMLResponse)
+def vip_proofs_page(request: Request, offset: int = 0, limit: int = 50,
+                    status: str = "", q: str = "", msg: str = "", msg_type: str = "ok"):
+    """微信付款凭证：查看截图、对账、人工核验/驳回。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    where, params = [], []
+    status = (status or "").strip()
+    if status in VIP_PROOF_STATUS_LABELS:
+        where.append("p.status = %s")
+        params.append(status)
+    q = (q or "").strip()
+    if q:
+        where.append("(p.transfer_no = %s OR u.email ILIKE %s OR u.name ILIKE %s OR p.user_id::text = %s)")
+        like = f"%{q}%"
+        params.extend([q, like, like, q])
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+
+    counts = {"pending": 0, "verified": 0, "rejected": 0}
+    filtered = {"n": 0, "amount": 0}
+    rows = []
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT status, COUNT(*) AS n FROM vip_payment_proofs GROUP BY status"
+            )
+            for r in cur.fetchall():
+                counts[r["status"]] = r["n"]
+            cur.execute(
+                f"""
+                SELECT COUNT(*) AS n, COALESCE(SUM(p.amount), 0) AS amount
+                FROM vip_payment_proofs p
+                LEFT JOIN users u ON u.id = p.user_id
+                {where_sql}
+                """,
+                params,
+            )
+            filtered.update(cur.fetchone() or {})
+            cur.execute(
+                f"""
+                SELECT p.id, p.user_id, p.platform, p.transfer_no, p.amount, p.payee,
+                       p.method, p.status, p.review_note, p.reviewed_by, p.reviewed_at,
+                       p.vip_expires_at, p.created_at, p.screenshot_path, p.contact_email,
+                       u.email, u.name
+                FROM vip_payment_proofs p
+                LEFT JOIN users u ON u.id = p.user_id
+                {where_sql}
+                ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.created_at DESC
+                LIMIT %s OFFSET %s
+                """,
+                params + [limit, offset],
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+    base_pairs = [("status", status), ("q", q)]
+    preserve = "".join(f"&{k}={quote(str(v))}" for k, v in base_pairs if v)
+    tpl = _env.get_template("vip_proofs.html")
+    return HTMLResponse(tpl.render(
+        section="vip_proofs", rows=rows, counts=counts, filtered=filtered,
+        offset=offset, limit=limit, status=status, q=q, preserve=preserve,
+        msg=msg, msg_type=msg_type,
+        status_labels=VIP_PROOF_STATUS_LABELS,
+        source_labels=VIP_SOURCE_LABELS, platform_labels=VIP_PLATFORM_LABELS,
+    ))
+
+
+@app.get("/admin/vip/proofs/{proof_id}/image")
+def vip_proof_image(request: Request, proof_id: int):
+    """查看付款凭证截图（文件在服务器私有目录，仅登录管理员可读）。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT screenshot_path FROM vip_payment_proofs WHERE id=%s", (proof_id,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    raw = (row[0] if row else "") or ""
+    # 只允许读取凭证目录内的文件（防路径穿越）：生产目录 + 沙箱目录 + 环境变量配置
+    allowed = tuple(
+        os.path.realpath(d)
+        for d in ("/var/www/breezeradio/vip-proofs", "/var/www/breezeradio-dev/vip-proofs",
+                  os.getenv("BR_VIP_WX_PROOF_DIR", ""))
+        if d
+    )
+    real = os.path.realpath(raw)
+    if not raw or not any(real.startswith(d + os.sep) for d in allowed):
+        return HTMLResponse("凭证不存在或路径非法", status_code=404)
+    if not os.path.isfile(real):
+        return HTMLResponse("凭证截图文件缺失（可能已被清理）", status_code=404)
+    return FileResponse(real)
+
+
+@app.post("/admin/api/vip/proofs/{proof_id}/review")
+async def admin_vip_proof_review(request: Request, proof_id: int):
+    """人工审核微信付款凭证：verify=开通会员 / reject=驳回（附备注）。
+
+    护栏见 _wechat_proof_verify：已核验的凭证或同单号已有权益时拒绝重复发放。
+    """
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"status": "err", "error": "参数错误"}, status_code=400)
+    action = (body.get("action") or "").strip()
+    note = (body.get("note") or "").strip()
+    if action not in ("verify", "reject"):
+        return JSONResponse({"status": "err", "error": "action 必须是 verify 或 reject"},
+                            status_code=400)
+    try:
+        days = int(body.get("days") or os.getenv("BR_VIP_WX_DAYS", "365"))
+    except (TypeError, ValueError):
+        days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
+    if days <= 0:
+        return JSONResponse({"status": "err", "error": "天数必须大于 0"}, status_code=400)
+
+    operator = _current_operator()
+    conn = get_conn()
+    resp = None            # 提前返回的错误 (status_code, message)
+    expires_at = None
+    uid = None
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT user_id, platform, transfer_no, status, amount, contact_email "
+                "FROM vip_payment_proofs WHERE id=%s",
+                (proof_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                resp = (404, "凭证不存在")
+            else:
+                uid, platform, transfer_no, cur_status, amount, contact_email = row
+                if action == "verify":
+                    r = _wechat_proof_verify(conn, cur, uid, platform, transfer_no,
+                                             amount, cur_status, days, operator)
+                    if isinstance(r, str):
+                        resp = (400, r)
+                    else:
+                        expires_at = r
+                if not resp:
+                    cur.execute(
+                        """
+                        UPDATE vip_payment_proofs
+                        SET status=%s, review_note=%s, reviewed_by=%s, reviewed_at=NOW(),
+                            vip_expires_at=%s, updated_at=NOW()
+                        WHERE id=%s
+                        """,
+                        ("verified" if action == "verify" else "rejected", note, operator,
+                         expires_at, proof_id),
+                    )
+        if resp:
+            conn.rollback()
+        else:
+            conn.commit()
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        logger.exception("凭证审核失败 proof_id=%s", proof_id)
+        resp = (500, f"操作失败：{e}")
+    finally:
+        conn.close()
+
+    if resp:
+        return JSONResponse({"status": "err", "error": resp[1]}, status_code=resp[0])
+    if action == "verify" and uid:
+        try:
+            from entitlement import invalidate_vip_cache
+
+            invalidate_vip_cache(uid)
+        except Exception:  # noqa: BLE001
+            pass
+        # 人工核对通过后补发一次开通确认邮件（付款页填写的联系邮箱；尽力发送，失败不影响审核）
+        if contact_email:
+            try:
+                _exp_txt = expires_at.strftime("%Y-%m-%d") if expires_at else "永久 / Lifetime"
+                _send_report_feedback_mail(
+                    contact_email,
+                    "寰宇听风 VIP 已开通 · BreezeRadio VIP Activated",
+                    "您好：\n\n您的微信付款已核对通过，寰宇听风 VIP 已开通。\n"
+                    f"- 转账单号：{transfer_no}\n"
+                    f"- 有效期至：{_exp_txt}\n\n"
+                    "祝收听愉快！如有疑问，请回复本邮件或联系 feedback@globalbreezeradio.com。\n\n"
+                    "----------------------------------------\n\n"
+                    "Hi,\n\nYour WeChat payment has been verified and your BreezeRadio VIP is now active.\n"
+                    f"- Transfer no: {transfer_no}\n- Valid until: {_exp_txt}\n\n"
+                    "Enjoy the music! Questions? Reply to this email or contact feedback@globalbreezeradio.com.",
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("开通确认邮件发送失败 proof_id=%s", proof_id)
+    return JSONResponse({
+        "status": "ok", "action": action, "proof_id": proof_id,
+        "expires_at": expires_at.isoformat() if expires_at else None,
+    })
+
+
 def _analyze_user_profile(profile: dict) -> dict:
     """AI 分析用户收听画像"""
     user = profile["user"]

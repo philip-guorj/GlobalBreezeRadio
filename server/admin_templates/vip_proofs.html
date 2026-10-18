@@ -1,0 +1,154 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+.proof-filter { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
+.proof-filter select, .proof-filter input[type=text] {
+  padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; width: auto;
+}
+.proof-thumb { height: 44px; border-radius: 4px; border: 1px solid #e0e0e0; cursor: zoom-in; }
+.proof-actions { white-space: nowrap; }
+.proof-actions button { margin-right: 2px; }
+tr.pending-row td { background: #fffbf0; }
+.empty-hint { padding: 18px; text-align: center; color: #888; }
+.card .note { color: #888; font-size: 12px; line-height: 1.6; }
+</style>
+
+<div class="page-title">💳 微信付款凭证</div>
+
+{% if msg %}<div class="{{ 'success-box' if msg_type == 'ok' else 'error-box' }}" style="margin-bottom:12px">{{ msg }}</div>{% endif %}
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h3 style="margin:0">
+      凭证列表
+      <span style="font-weight:400;font-size:12px;margin-left:8px">
+        <span class="badge" style="color:#e37400;background:#fef7e0">待审核 {{ counts.pending }}</span>
+        <span class="badge badge-green" style="margin-left:4px">已通过 {{ counts.verified }}</span>
+        <span class="badge badge-red" style="margin-left:4px">已驳回 {{ counts.rejected }}</span>
+      </span>
+    </h3>
+    <form class="proof-filter" method="get" action="/admin/vip/proofs">
+      <select name="status">
+        <option value="">全部状态</option>
+        <option value="pending" {% if status == 'pending' %}selected{% endif %}>待审核</option>
+        <option value="verified" {% if status == 'verified' %}selected{% endif %}>已通过</option>
+        <option value="rejected" {% if status == 'rejected' %}selected{% endif %}>已驳回</option>
+      </select>
+      <input type="text" name="q" value="{{ q|e }}" placeholder="转账单号/邮箱/昵称/ID" style="width:200px">
+      <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+      <a href="/admin/vip/proofs" class="btn btn-sm btn-default" style="text-decoration:none">清除</a>
+    </form>
+  </div>
+  <div class="note" style="margin-top:8px">
+    本轮筛选：<b>{{ filtered.n }}</b> 条，金额合计 <b>¥{{ '%.2f'|format(filtered.amount or 0) }}</b>。
+    用户在 App 上传付款截图后由 OCR 自动核验开通（收款人仅作弱信号记录），因此正常的凭证一进来就是「已通过」；
+    这里主要用来<b>对账</b>、查看截图、处理异常单（重复提交/伪造/退款）。
+  </div>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr>
+      <th>ID</th>
+      <th>用户</th>
+      <th>端</th>
+      <th>金额</th>
+      <th>收款人 / 方式</th>
+      <th>转账单号</th>
+      <th>截图</th>
+      <th>状态</th>
+      <th>提交时间</th>
+      <th>审核</th>
+      <th>操作</th>
+    </tr></thead>
+    <tbody>
+    {% for p in rows %}
+    <tr{% if p.status == 'pending' %} class="pending-row"{% endif %}>
+      <td>{{ p.id }}</td>
+      <td style="font-size:12px;line-height:1.35">
+        <div style="font-weight:600;color:#1a237e">{{ p.email or ('用户#' ~ p.user_id) }}</div>
+        <div style="color:#888;font-size:11px">#{{ p.user_id }}{% if p.name %} · {{ p.name }}{% endif %}</div>
+        {% if p.contact_email %}<div style="color:#0b57d0;font-size:11px" title="付款页填写的联系邮箱">📧 {{ p.contact_email }}</div>{% endif %}
+      </td>
+      <td style="font-size:12px">{{ platform_labels.get(p.platform, p.platform or '-') }}</td>
+      <td style="font-weight:600">¥{{ '%.2f'|format(p.amount or 0) }}</td>
+      <td style="font-size:12px">{{ p.payee or '-' }}<div style="color:#888;font-size:11px">{{ p.method or '-' }}</div></td>
+      <td style="font-size:11px;max-width:190px;overflow:hidden;text-overflow:ellipsis" title="{{ p.transfer_no }}">{{ p.transfer_no }}</td>
+      <td>
+        {% if p.screenshot_path %}
+        <a href="/admin/vip/proofs/{{ p.id }}/image" target="_blank" title="点击查看原图">
+          <img class="proof-thumb" src="/admin/vip/proofs/{{ p.id }}/image" alt="凭证截图"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='inline'">
+          <span style="display:none;color:#d93025;font-size:11px">文件缺失</span>
+        </a>
+        {% else %}<span style="color:#9e9e9e">无</span>{% endif %}
+      </td>
+      <td>
+        {% if p.status == 'verified' %}<span class="badge badge-green">已通过</span>
+        {% elif p.status == 'rejected' %}<span class="badge badge-red">已驳回</span>
+        {% else %}<span class="badge" style="color:#e37400;background:#fef7e0">{{ status_labels.get(p.status, p.status) }}</span>{% endif %}
+        {% if p.vip_expires_at %}<div style="color:#888;font-size:11px">至 {{ p.vip_expires_at.strftime('%Y-%m-%d') }}</div>{% endif %}
+      </td>
+      <td style="font-size:12px;color:#555">{{ p.created_at.strftime('%Y-%m-%d %H:%M') if p.created_at else '-' }}</td>
+      <td style="font-size:11px;color:#666">
+        {% if p.reviewed_at %}{{ p.reviewed_at.strftime('%Y-%m-%d %H:%M') }}{% if p.reviewed_by %} · {{ p.reviewed_by }}{% endif %}{% endif %}
+        {% if p.review_note %}<div style="color:#e37400">{{ p.review_note }}</div>{% endif %}
+      </td>
+      <td class="proof-actions">
+        <button class="btn btn-sm btn-primary" data-pid="{{ p.id }}" data-status="{{ p.status }}" onclick="proofReview(this, 'verify')">通过并开通</button>
+        <button class="btn btn-sm btn-danger" data-pid="{{ p.id }}" data-status="{{ p.status }}" onclick="proofReview(this, 'reject')">驳回</button>
+      </td>
+    </tr>
+    {% endfor %}
+    {% if not rows %}
+    <tr><td colspan="11" class="empty-hint">没有符合条件的凭证{% if not filtered.n %}（用户还没有提交过付款截图）{% endif %}</td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+
+  {% if filtered.n > limit %}
+  <div class="pagination">
+    {% if offset > 0 %}<a href="/admin/vip/proofs?offset={{ offset - limit }}&limit={{ limit }}{{ preserve }}">&laquo; 上一页</a>{% endif %}
+    <span>{{ offset + 1 }} - {{ offset + rows|length }} / {{ filtered.n }}</span>
+    {% if offset + limit < filtered.n %}<a href="/admin/vip/proofs?offset={{ offset + limit }}&limit={{ limit }}{{ preserve }}">下一页 &raquo;</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function proofReview(btn, action) {
+  var pid = btn.dataset.pid;
+  var cur = btn.dataset.status;
+  var body = {action: action};
+  if (action === 'verify') {
+    if (cur === 'verified') {
+      alert('该凭证已经开通过会员了。\n\n反复点击不会重复发放（服务端有护栏）。\n如果用户是「付了钱但截图没进系统」，请到「VIP 用户」页找到他，用「发放/延长」补开。');
+      return;
+    }
+    var days = prompt('按当前配置开通会员；如需自定义天数请输入（默认 365）：', '365');
+    if (days === null) return;
+    days = parseInt(days, 10);
+    if (isNaN(days) || days <= 0) { alert('天数无效'); return; }
+    body.days = days;
+    if (!confirm('确认为凭证 #' + pid + ' 开通 ' + days + ' 天会员？')) return;
+  } else {
+    body.note = prompt('驳回原因（会记录在凭证上）：', '截图异常') || '';
+    if (!confirm('确认驳回凭证 #' + pid + '？\n注意：若该用户已因此开通会员，驳回不会自动收回，需在「VIP 用户」页点「撤销」。')) return;
+  }
+  fetch('/admin/api/vip/proofs/' + pid + '/review', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  }).then(function(r){ return r.json(); }).then(function(d){
+    if (d.status === 'ok') {
+      if (d.expires_at) {
+        alert('已开通，会员有效期至 ' + d.expires_at.substring(0, 10));
+      }
+      location.reload();
+    } else {
+      alert('失败：' + (d.error || '未知错误'));
+    }
+  }).catch(function(err){ alert('请求失败：' + err.message); });
+}
+</script>
+{% endblock %}
