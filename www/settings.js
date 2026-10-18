@@ -141,10 +141,10 @@
         window.openPrivacyPolicy(window.BR_EULA_URL);
     };
 
-    // 法律条款页（用户协议 + 隐私政策合并入口）
+    /**
+     * 打开法律条款页（统一入口：先打开用户协议）
+     */
     window.openLegalPages = function() {
-        // 先打开用户协议，用户可以手动返回再打开隐私政策
-        // 或者可以用 tab 页展示两者
         if (window.openUserAgreement) window.openUserAgreement();
     };
 
@@ -428,6 +428,18 @@
             .catch(function() {
                 return { hasUpdate: false, data: null, error: true };
             });
+    };
+    // 别名：供 HTML 中 onclick="window.checkForUpdate()" 调用
+    window.checkForUpdate = window.checkForAppUpdate;
+
+    // iOS 专用：跳转到 App Store 更新
+    window.openAppStore = function() {
+        var url = window.BR_IOS_STORE_URL || 'https://apps.apple.com/app/breezeradio/id123456789';
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+            window.Capacitor.Plugins.Browser.open({ url: url });
+        } else {
+            window.open(url, '_blank');
+        }
     };
 
     // ============ 定时关闭功能 ============
@@ -761,6 +773,28 @@
     // 此处负责刷新 UI/提示；onTimerComplete 自带去重，重复调用安全。
     window.PlayerCore = window.PlayerCore || {};
     window.PlayerCore.onSleepTimerFired = onTimerComplete;
+
+    // ===== iOS 适配：检测平台并显示 App Store 按钮 =====
+    (function() {
+        var _isIOS = (function() {
+            try {
+                if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+                    return String(window.Capacitor.getPlatform()).toLowerCase() === 'ios';
+                }
+            } catch (e) { /* ignore */ }
+            return /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+        })();
+        var _isNativeContainer = !(typeof window.brIsNativeContainer === 'function'
+            ? !window.brIsNativeContainer()
+            : !!(window.Capacitor && window.RadioPlayer));
+        // 仅 iOS 原生 APP 显示「前往 App Store 更新」按钮
+        if (_isIOS && !_isNativeContainer) return; // 网页端不显示
+        var _btn = document.getElementById('mineAboutAppStoreBtn');
+        if (_btn) _btn.style.display = 'block';
+        // 隐藏普通「检查更新」按钮（App Store 不允许应用内更新入口）
+        var _checkBtn = document.getElementById('mineAboutUpdateBtn');
+        if (_checkBtn) _checkBtn.style.display = 'none';
+    })();
 
 })();
 

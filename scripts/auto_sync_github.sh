@@ -52,6 +52,15 @@ log "检测到 $TOTAL 处改动"
 # 只看「未跟踪的新文件」——已跟踪的文件早就公开在 GitHub 上，不在此列
 RISKY=$(git ls-files --others --exclude-standard | \
     grep -Ei '(\.p8$|\.p12$|\.pfx$|\.keystore$|\.jks$|\.pem$|\.key$|\.cer$|\.mobileprovision$|(^|/)\.env|secret|credential|token|password|id_rsa|id_ed25519)' || true)
+# 白名单：名字带 token/secret 但确认是源码/建表脚本的文件（如 migrate_user_tokens.sql）。
+# 精确路径匹配，每行一个；不做通配，避免把真正的密钥文件放进来。
+ALLOW_FILE="$REPO/.autosync-allowlist"
+if [ -n "$RISKY" ] && [ -f "$ALLOW_FILE" ]; then
+    RISKY=$(printf '%s\n' "$RISKY" | while IFS= read -r f; do
+        [ -z "$f" ] && continue
+        grep -qxF -- "$f" "$ALLOW_FILE" 2>/dev/null || printf '%s\n' "$f"
+    done)
+fi
 if [ -n "$RISKY" ]; then
     printf '%s\n' "$RISKY" | while IFS= read -r f; do
         [ -n "$f" ] && log "⛔ 跳过疑似密钥文件（不提交、不推送）: $f"

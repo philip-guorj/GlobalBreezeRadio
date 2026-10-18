@@ -1931,6 +1931,15 @@
             title.setAttribute('data-mine-bound', '1');
             title.addEventListener('click', function () {
                 var willExpand = isCollapsed(card);
+                // 手风琴：展开本卡片前先收起其他所有已展开的卡片
+                if (willExpand) {
+                    var allCards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
+                    for (var i = 0; i < allCards.length; i++) {
+                        if (allCards[i] !== card && !isCollapsed(allCards[i])) {
+                            setState(allCards[i], false, true);
+                        }
+                    }
+                }
                 setState(card, willExpand);
                 if (willExpand) {
                     // data-mine-lazy 指定的全局函数在每次展开时回调（函数自身去重）

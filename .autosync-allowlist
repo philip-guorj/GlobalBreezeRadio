@@ -1,0 +1,8 @@
+# 自动同步的「疑似密钥」白名单
+#
+# scripts/auto_sync_github.sh 的安全闸会拦下文件名含 token/secret/credential… 的新文件。
+# 下面这些是确认无密钥的源码 / 建表脚本，只是名字里带 token，需要放行。
+#
+# 规则：每行一个相对仓库根的精确路径（不支持通配符），# 开头为注释。
+server/apply_user_tokens_sql.py
+server/migrate_user_tokens.sql
