@@ -35,6 +35,23 @@ def dedup_check(report_path: str) -> bool:
     return False
 
 
+def send_alert(subject: str, body: str) -> None:
+    """异常告警邮件（正常日报不再发信，仅生成报告留档）"""
+    if not os.path.exists(SEND_MAIL_SCRIPT):
+        print(f"⚠️ send_mail.py 不存在: {SEND_MAIL_SCRIPT}，无法发送告警")
+        return
+    try:
+        r = subprocess.run(
+            [sys.executable, SEND_MAIL_SCRIPT, subject, body],
+            capture_output=True, text=True, timeout=60,
+        )
+        print(r.stdout.strip())
+        if r.returncode != 0:
+            print(f"⚠️ 告警邮件发送失败: {r.stderr}")
+    except Exception as e:
+        print(f"❌ 告警邮件发送异常: {e}")
+
+
 def main():
     global ANALYSIS_SCRIPT
 
@@ -54,6 +71,8 @@ def main():
             ANALYSIS_SCRIPT = alt_path
         else:
             print(f"❌ 分析脚本不存在: {ANALYSIS_SCRIPT}")
+            send_alert(f"❌ 寰宇听风 · 访问日报生成异常 {now_bj.strftime('%Y-%m-%d')}",
+                       f"分析脚本不存在: {ANALYSIS_SCRIPT}")
             sys.exit(1)
 
     # 执行 daily_report.py
@@ -67,13 +86,19 @@ def main():
             print(f"⚠️ stderr: {result.stderr[:200]}")
     except subprocess.TimeoutExpired:
         print("❌ daily_report.py 执行超时 (120s)")
+        send_alert(f"❌ 寰宇听风 · 访问日报生成异常 {today_str}",
+                   "daily_report.py 执行超时 (120s)")
         sys.exit(1)
     except Exception as e:
         print(f"❌ 执行失败: {e}")
+        send_alert(f"❌ 寰宇听风 · 访问日报生成异常 {today_str}",
+                   f"执行失败: {e}")
         sys.exit(1)
 
     if not report_body:
         print("⚠️ 报告为空")
+        send_alert(f"❌ 寰宇听风 · 访问日报生成异常 {today_str}",
+                   "daily_report.py 输出为空")
         return
 
     # 保存报告
@@ -93,21 +118,8 @@ def main():
                 f.write(report_body)
             print(f"📋 同步到: {sync_path}")
 
-    # 通过统一邮件脚本发送
-    if os.path.exists(SEND_MAIL_SCRIPT):
-        subject = f"寰宇听风 · 用户访问日报 {today_str}"
-        try:
-            result = subprocess.run(
-                [sys.executable, SEND_MAIL_SCRIPT, subject, report_path],
-                capture_output=True, text=True, timeout=60,
-            )
-            print(result.stdout.strip())
-            if result.returncode != 0:
-                print(f"⚠️ 邮件发送失败: {result.stderr}")
-        except Exception as e:
-            print(f"❌ 邮件发送异常: {e}")
-    else:
-        print(f"⚠️ send_mail.py 不存在: {SEND_MAIL_SCRIPT}，跳过邮件发送")
+    # 邮件：仅异常时发送（正常日报不再发信，2026-10-18 用户要求）
+    print("⏭️ 日报生成正常，跳过邮件（仅异常时发送）")
 
     print("✅ 每日报告生成完成")
 

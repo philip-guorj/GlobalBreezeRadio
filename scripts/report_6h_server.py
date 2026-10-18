@@ -464,6 +464,7 @@ def main():
 
     # 分析 Nginx 日志
     report_body = ""
+    problems = []   # 异常收集：仅异常时才发邮件（2026-10-18 用户要求）
     log_paths = ["/var/log/nginx/access.log", "/var/log/nginx/stattools_access.log"]
     ip_requests = defaultdict(list)
     search_terms = Counter()
@@ -479,6 +480,7 @@ def main():
             print(f"✅ 已分析日志: {lp} ({len(lines)} 行)")
         except FileNotFoundError:
             print(f"  ⚠️ 日志文件不存在: {lp}")
+            problems.append(f"日志文件不存在: {lp}")
 
     sessions = analyze_sessions(ip_requests)
     unique_ips = set(s[0] for s in sessions)
@@ -490,21 +492,36 @@ def main():
         report_body += run_cleanup()
     except Exception as e:
         print(f"⚠️ 磁盘清理异常: {e}")
+        problems.append(f"磁盘清理异常: {e}")
 
     # 测量进度检查
     try:
         report_body += check_measurement_progress()
     except Exception as e:
         print(f"⚠️ 测量检查异常: {e}")
+        problems.append(f"测量检查异常: {e}")
+
+    # 清理后磁盘仍高占用 → 视为异常
+    try:
+        _df = run_cmd("df -h / | tail -1")
+        _m = re.search(r"(\d+)%", _df)
+        if _m and int(_m.group(1)) >= 85:
+            problems.append(f"磁盘占用 {_m.group(1)}%（≥85%）")
+    except Exception:
+        pass
 
     # 保存报告
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report_body)
     print(f"📝 报告已保存: {report_path}")
 
-    # 发送邮件
-    subject = f"寰宇听风 {today_str} 访问报告 ({hours}小时窗口)"
-    send_email(subject, report_body, config)
+    # 邮件：仅异常时发送；正常只留档
+    if problems:
+        subject = f"❌ 寰宇听风 {today_str} 访问报告（异常）"
+        body = "⚠️ 异常项:\n  - " + "\n  - ".join(problems) + "\n\n" + report_body
+        send_email(subject, body, config)
+    else:
+        print("⏭️ 报告正常，跳过邮件（仅异常时发送）")
 
     print("✅ 报告生成完成")
 
