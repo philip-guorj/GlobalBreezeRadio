@@ -24,8 +24,8 @@
 (function (global) {
     'use strict';
 
-    // 订阅产品 ID —— App Store Connect 自动续订订阅（BreezeRadio_Yearly）
-    var PRODUCT_IDS = global.BR_IAP_PRODUCT_IDS || ['BreezeRadio_Yearly'];
+    // 订阅产品 ID —— 必须与 App Store Connect 里的一致（BreezeRadio_VIP_Yearly）
+    var PRODUCT_IDS = global.BR_IAP_PRODUCT_IDS || ['BreezeRadio_VIP_Yearly'];
 
     var store = null;
     var purchasing = false;
@@ -163,6 +163,11 @@
 
         store.when()
             .approved(function (t) { t.verify(); })
+            // 交易挂起（Ask to Buy 家长审批 / 请求批准）：不算失败，批准后会走 approved
+            .pending(function () {
+                purchasing = false;
+                toast(_t2('iapPending', '购买待确认，批准后会员将自动开通'));
+            })
             .verified(function (r) { r.finish(); })
             .finished(function () {
                 purchasing = false;
@@ -177,6 +182,29 @@
         console.log('[iap] 初始化完成');
     }
 
+    // ============ 服务端对账兜底 ============
+    // 覆盖两类场景：①「恢复已购」时本地收据队列未自动弹出；②支付已扣款但 app 进程
+    // 中途被杀，未走到 validator。调服务端 /reconcile：服务端用 App Store Server API
+    // 直接查用户历史交易，若已有有效订阅则补发账号级 VIP，随后 Entitlement.refresh()。
+    function _reconcile() {
+        var tk = token();
+        if (!tk) return;   // 未登录无法对账到账号，等下次入口再试
+        var headers = { 'Content-Type': 'application/json' };
+        headers['Authorization'] = 'Bearer ' + tk;
+        fetch(v2Base() + '/iap/apple/reconcile', {
+            method: 'POST',
+            headers: headers,
+            body: '{}'
+        })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+                if (j && j.status === 'ok' && global.Entitlement) {
+                    global.Entitlement.refresh();
+                }
+            })
+            .catch(function () { /* 静默：对账失败不打扰用户，下次恢复/启动仍会重试 */ });
+    }
+
     // ============ 购买 / 恢复 ============
     function buy(productId) {
         if (!store) { toast(_t2('iapNoIAP', '当前环境不支持内购')); return; }
@@ -185,8 +213,20 @@
         try {
             var offer = store.get(productId);
             var ret = offer ? store.order(offer) : null;
-            if (ret && typeof ret.catch === 'function') {
-                ret.catch(function (e) {
+            if (ret && typeof ret.then === 'function') {
+                // ⚠️ v13 语义：order() 失败/取消时 Promise **正常 resolve 出 IError**（不 reject），
+                // 成功发起支付则 resolve undefined，交易由 approved→verify→verified 回调收尾。
+                ret.then(function (err) {
+                    if (!err) return;                       // 下单已发起
+                    purchasing = false;
+                    var EC = global.CdvPurchase && global.CdvPurchase.ErrorCode;
+                    if (EC && err.code === EC.PAYMENT_CANCELLED) {
+                        toast(_t2('iapCancelled', '已取消本次购买'));
+                        return;
+                    }
+                    toast(_t2('iapBuyFailed', '无法发起购买：') + ((err && err.message) || _t2('iapUnknownErr', '未知错误')));
+                    _reconcile();   // 可能是被其它设备/队列吞掉，做一次对账
+                }, function (e) {   // 兜底：个别版本/异常路径仍以 reject 报错
                     purchasing = false;
                     toast(_t2('iapBuyFailed', '无法发起购买：') + ((e && e.message) || _t2('iapUnknownErr', '未知错误')));
                 });
@@ -207,6 +247,10 @@
             return;
         }
         try { store.restorePurchases(); } catch (e) { /* ignore */ }
+        toast(_t2('iapRestoring', '正在恢复购买…'));
+        // 恢复会触发 verified→validator→服务端校验；这里再补一次服务端对账，
+        // 双保险覆盖「已订阅但本地队列未弹出」的场景（最常见：卸载重装）。
+        _reconcile();
     }
 
     // ============ 购买弹层 ============
@@ -263,7 +307,8 @@
         document.addEventListener('keydown', _iapKey);
 
         var box = document.createElement('div');
-        box.style.cssText = 'width:88%;max-width:360px;background:var(--modal-bg, rgba(255,255,255,.82));'
+        box.style.cssText = 'width:88%;max-width:360px;max-height:82vh;overflow-y:auto;-webkit-overflow-scrolling:touch;'
+            + 'background:var(--modal-bg, rgba(255,255,255,.82));'
             + 'border:1px solid var(--modal-border, rgba(0,0,0,.08));border-radius:16px;'
             + 'padding:22px 20px 14px;font-family:-apple-system,system-ui,"PingFang SC",sans-serif;'
             + 'box-shadow:0 12px 40px rgba(0,0,0,.25);'
@@ -324,6 +369,52 @@
             });
         }
 
+        // ── 订阅披露（App Store 审核要求 3.1.2：订阅标题、时长、价格、自动续订条款）──
+        // 名称/时长来自产品标题（ASC 本地化「VIP会员（1年）」），价格随购买按钮展示。
+        var note = document.createElement('div');
+        note.id = 'br-iap-subnote';
+        note.style.cssText = 'font-size:var(--font-xs,11px);color:#8a8a8e;text-align:center;'
+            + 'line-height:1.55;margin:2px 2px 10px;';
+        box.appendChild(note);
+
+        function _iapLegalUrl(name, fallback) {
+            try { return global[name] || fallback; } catch (e) { return fallback; }
+        }
+        // 法务链接 + 管理订阅（管理层入口 Apple 审核也常查）
+        var legal = document.createElement('div');
+        legal.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:6px;'
+            + 'font-size:var(--font-xs,11px);margin:0 2px 12px;flex-wrap:wrap;';
+        var PRIVACY_FALLBACK = 'https://breezeradio.com.cn/privacy/';
+        var EULA_FALLBACK = 'https://breezeradio.com.cn/user-agreement.html';
+        var MANAGE_URL = 'https://apps.apple.com/account/subscriptions';
+        var _legalLinks = [];
+        function _iapLink(text, url) {
+            var a = document.createElement('a');
+            a.href = url;
+            a.textContent = text;
+            a.style.cssText = 'color:var(--ios-blue,#007aff);text-decoration:none;';
+            a.onclick = function (ev) {
+                // iOS WKWebView 里 window.open(_blank) 会被吞，统一切外部浏览器打开
+                ev.preventDefault();
+                try { global.open(url, '_system') || global.open(url); }
+                catch (e) { location.href = url; }
+            };
+            _legalLinks.push({ el: a, key: text });
+            return a;
+        }
+        function _iapSep() {
+            var s = document.createElement('span');
+            s.textContent = '·';
+            s.style.color = '#c7c7cc';
+            return s;
+        }
+        legal.appendChild(_iapLink(_t2('iapPolicyPrivacy', '隐私政策'), _iapLegalUrl('BR_PRIVACY_URL', PRIVACY_FALLBACK)));
+        legal.appendChild(_iapSep());
+        legal.appendChild(_iapLink(_t2('iapPolicyTerms', '使用条款'), _iapLegalUrl('BR_EULA_URL', EULA_FALLBACK)));
+        legal.appendChild(_iapSep());
+        legal.appendChild(_iapLink(_t2('iapManageSub', '管理订阅'), MANAGE_URL));
+        box.appendChild(legal);
+
         // 「恢复已购」「以后再说」水平左右排列，并加大点击区域
         var footRow = document.createElement('div');
         footRow.style.cssText = 'display:flex;align-items:center;margin-top:10px;';
@@ -357,6 +448,13 @@
             bs.forEach(function (sp, i) { if (benefits[i]) sp.textContent = _t2('vipB' + (i + 1), benefits[i]); });
             restoreBtn.textContent = _t2('restorePurchase', '恢复已购');
             later.textContent = _t2('maybeLater', '以后再说');
+            note.textContent = _t2('iapSubNote', '确认购买即订阅成功：到期前 24 小时内自动续订，费用以 App Store 显示价格为准，可随时在系统「订阅」设置中取消。');
+            _legalLinks.forEach(function (it) {
+                if (it.key === '隐私政策' || it.key === 'Privacy Policy') it.el.textContent = _t2('iapPolicyPrivacy', '隐私政策');
+                else if (it.key === '使用条款' || it.key === 'Terms of Use' || it.key === 'Terms of Service') it.el.textContent = _t2('iapPolicyTerms', '使用条款');
+                else if (it.key === '管理订阅' || it.key === 'Manage Subscription') it.el.textContent = _t2('iapManageSub', '管理订阅');
+                it.key = it.el.textContent;
+            });
         }
         if (window.eventBus && typeof window.eventBus.on === 'function') {
             _iapUnsub = window.eventBus.on('language-changed', _updateIapTexts);
