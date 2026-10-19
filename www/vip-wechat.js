@@ -257,8 +257,17 @@
     // 非 iOS（Android + Web）：让门控弹窗里的「开通会员」也走微信扫码，
     // 避免在非 iOS 端被路由到 Apple IAP（安卓/Web 上无法完成交易，等于死路）。
     // index.html 中 iap-apple.js 先于本模块加载并设了 Apple 出口，这里仅对非 iOS 覆盖。
-    if (global.Entitlement && api.isSupported()) {
-        global.Entitlement.onUpgrade = function () { api.open(); };
+    if (global.Entitlement) {
+        if (api.isSupported()) {
+            global.Entitlement.onUpgrade = function () { api.open(); };
+        } else if (global.BR_PLAY_BUILD) {
+            // Play 合规版：不提供应用内购买（数字内容须走 Play Billing）。
+            // 必须显式覆盖 onUpgrade，否则会落到 iap-apple.js 无条件注册的 Apple 出口，
+            // 安卓上会弹出「正在从 App Store 获取商品信息…」的死路。
+            global.Entitlement.onUpgrade = function () {
+                toast(_t('vipPlayUnavailable', '当前版本不支持应用内购买，请通过 Google Play 获取会员'));
+            };
+        }
     }
 
     if (typeof document !== 'undefined') {
