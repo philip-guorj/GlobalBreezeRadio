@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1041 | 6.7.7 | 2026-10-19 | patch | TODO: 填写改动摘要 |
 | 1040 | 6.7.6 | 2026-10-19 | patch | 收听历史来源统一为 iOS/Android/Web 三分（管理后台显示 iOS/安卓/网页） |
 | 1039 | 6.7.5 | 2026-10-19 | patch | 修复 iOS 订阅产品 ID 与 App Store Connect 不一致（代码 BreezeRadio_Yearly → ASC 实际 BreezeRadio_VIP_Yearly），否则 StoreKit 拉不到订阅商品 |
 | 1038 | 6.7.4 | 2026-10-18 | patch | 登录页英文邮箱占位符过长被输入框裁切，缩短为 Sync favorites & personalized picks |
