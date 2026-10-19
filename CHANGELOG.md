@@ -18,6 +18,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1040 | 6.7.6 | 2026-10-19 | patch | 收听历史来源统一为 iOS/Android/Web 三分（管理后台显示 iOS/安卓/网页） |
+| 1039 | 6.7.5 | 2026-10-19 | patch | 修复 iOS 订阅产品 ID 与 App Store Connect 不一致（代码 BreezeRadio_Yearly → ASC 实际 BreezeRadio_VIP_Yearly），否则 StoreKit 拉不到订阅商品 |
 | 1038 | 6.7.4 | 2026-10-18 | patch | 登录页英文邮箱占位符过长被输入框裁切，缩短为 Sync favorites & personalized picks |
 | 1037 | 6.7.3 | 2026-10-18 | patch | 微信付款凭证页新增必填联系邮箱（带格式校验并记住上次填写），提交成功后自动发送开通确认邮件（自动开通/转人工两种文案）；凭证表新增 contact_email 列 |
 | 1036 | 6.7.2 | 2026-10-18 | patch | 网页版「我的 → 版本更新」新增安卓 APK 下载入口（新用户直接下载安装包，iOS 浏览器不显示，原生 App 内仍走检查更新）；帮助第 33 问同步补充 |

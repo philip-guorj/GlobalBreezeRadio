@@ -593,11 +593,24 @@
         window.syncFavorites._fgWrapped = true;
     })();
 
+    // 收听历史「来源」统一三分：iOS / Android / 网页。
+    // 原生容器用 Capacitor.getPlatform() 精确区分 iOS/Android；浏览器（含手机浏览器 PWA）一律算网页。
+    function _platformSource() {
+        try {
+            if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+                var p = String(window.Capacitor.getPlatform()).toLowerCase();
+                if (p === 'ios') return 'iOS';
+                if (p === 'android') return 'Android';
+            }
+        } catch (e) { /* ignore */ }
+        return 'Web';
+    }
+
     /**
      * 收听历史：记录一条收听记录
      * @param {string} stationId - 电台 ID
      * @param {number} duration - 收听时长（秒）
-     * @param {string} [source='click'] - 来源
+     * @param {string} [source] - 保留参数（历史上标记 play/auto）；实际入库统一写平台来源
      * @returns {Promise}
      */
     window.recordListeningHistory = function(stationId, duration, source, sessionId, stationName, stationMeta) {
@@ -607,7 +620,7 @@
         var payload = {
             station_id: String(stationId),
             duration: Math.round(duration || 0),
-            source: source,
+            source: _platformSource(),
             client: _getClientId()
         };
         if (stationName) payload.name = String(stationName).substring(0, 100);
