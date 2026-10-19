@@ -27,6 +27,8 @@
     }
     /** 本模块可用平台：非 iOS 即 Android + Web。iOS 走 App Store IAP。 */
     function isSupported() {
+        // Play 合规版：不提供应用内付费（Google Play 要求数字内容走 Play Billing）
+        if (global.BR_PLAY_BUILD) return false;
         var p = (global.Entitlement && typeof global.Entitlement.platform === 'function')
             ? global.Entitlement.platform() : 'web';
         return p !== 'ios';

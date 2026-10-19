@@ -1992,6 +1992,12 @@
     // 反馈语义：已是最新版 / 有新 APK（直接下）/ 有新热更（原生直接热更；浏览器提示刷新）。
     // 点哪儿下哪儿，不再像旧卡那样弹"选择更新方式"。
     (function() {
+        // Play 合规版：隐藏「版本更新」卡（应用内更新会违反 Play 自更新政策）
+        if (window.BR_PLAY_BUILD) {
+            var _updCardPlay = document.getElementById('mineUpdateCard');
+            if (_updCardPlay) _updCardPlay.style.display = 'none';
+            return;
+        }
         var _t = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
         var _busy = false;
         var _UPD_HOST = 'https://breezeradio.com.cn';

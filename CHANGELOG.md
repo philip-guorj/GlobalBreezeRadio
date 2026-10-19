@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1042 | 6.7.8 | 2026-10-19 | patch | Play 合规构建：新增 build_play_aab.py（去 REQUEST_INSTALL_PACKAGES、隐藏微信充值/自更新入口），gating 由 BR_PLAY_BUILD 开关控制 |
 | 1041 | 6.7.7 | 2026-10-19 | patch | TODO: 填写改动摘要 |
 | 1040 | 6.7.6 | 2026-10-19 | patch | 收听历史来源统一为 iOS/Android/Web 三分（管理后台显示 iOS/安卓/网页） |
 | 1039 | 6.7.5 | 2026-10-19 | patch | 修复 iOS 订阅产品 ID 与 App Store Connect 不一致（代码 BreezeRadio_Yearly → ASC 实际 BreezeRadio_VIP_Yearly），否则 StoreKit 拉不到订阅商品 |

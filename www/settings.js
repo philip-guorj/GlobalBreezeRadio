@@ -390,6 +390,8 @@
      * - 幂等：同一版本只自动触发一次；浏览器/无桥环境自动跳过。
      */
     window._brAutoHotUpdate = function() {
+        // Play 合规版：不自更新，更新统一走 Google Play
+        if (window.BR_PLAY_BUILD) return;
         try {
             var u = window._appUpdate;
             if (!u || !u.zipUrl) return;
