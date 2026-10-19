@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>隐私政策 - 寰宇听风</title>
+    <meta id="metaDesc" name="description" content="寰宇听风隐私政策：说明我们如何收集、使用与保护您的信息。">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://breezeradio.com.cn/privacy/">
+    <link rel="alternate" hreflang="zh-Hans" href="https://breezeradio.com.cn/privacy/?lang=zh">
+    <link rel="alternate" hreflang="en" href="https://breezeradio.com.cn/privacy/?lang=en">
+    <style>
+        :root {
+            --fg: #222;
+            --muted: #888;
+            --h1: #1a3a5f;
+            --h2: #2a5a8f;
+            --line: #e6e6e6;
+            --link: #2a5a8f;
+        }
+        * { box-sizing: border-box; }
+        html, body { background: #fff; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                         "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 20px 20px 72px;
+            line-height: 1.85;
+            color: var(--fg);
+            -webkit-text-size-adjust: 100%;
+        }
+
+        /* ---------- 顶部语言栏 ---------- */
+        .langbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding-bottom: 14px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid var(--line);
+        }
+        .langbar .brand {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--h1);
+            letter-spacing: .02em;
+        }
+        .switch { display: flex; gap: 6px; }
+        .switch button {
+            appearance: none;
+            border: 1px solid var(--line);
+            background: #fff;
+            color: #555;
+            font: inherit;
+            font-size: 14px;
+            line-height: 1;
+            padding: 8px 14px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+        .switch button:hover { border-color: var(--h2); color: var(--h2); }
+        .switch button[aria-pressed="true"] {
+            background: var(--h2);
+            border-color: var(--h2);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        h1 {
+            color: var(--h1);
+            border-bottom: 2px solid #4b7fb3;
+            padding-bottom: 10px;
+            font-size: 26px;
+            margin: 18px 0 6px;
+        }
+        h2 { color: var(--h2); margin-top: 32px; font-size: 19px; }
+        p { margin: 10px 0; }
+        ul { margin: 10px 0 10px 4px; padding-left: 22px; }
+        li { margin: 6px 0; }
+        .meta { color: var(--muted); font-size: 14px; margin-top: 0; }
+        a { color: var(--link); }
+        code {
+            background: #f4f6f8;
+            border-radius: 4px;
+            padding: 1px 6px;
+            font-size: .92em;
+            word-break: break-all;
+        }
+        .note {
+            margin-top: 28px;
+            padding: 10px 14px;
+            background: #f4f7fb;
+            border-left: 3px solid var(--h2);
+            font-size: 14px;
+            color: #444;
+        }
+        footer {
+            margin-top: 40px;
+            padding-top: 16px;
+            border-top: 1px solid var(--line);
+            font-size: 14px;
+            color: var(--muted);
+        }
+
+        /*
+         * 语言切换：脚本在 <head> 内联执行，先于首屏绘制设置 html[data-lang]，
+         * 因此不会出现「先渲染错语言再跳」的闪烁。
+         * 未启用 JS（或爬虫）时两个语言块都在文档中，均可被抓取。
+         */
+        html[data-lang="zh"] .lang-en { display: none; }
+        html[data-lang="en"] .lang-zh { display: none; }
+        noscript .ns-tip {
+            display: block;
+            margin: 16px 0 0;
+            padding: 10px 14px;
+            background: #f4f7fb;
+            border-left: 3px solid var(--h2);
+            font-size: 14px;
+            color: #444;
+        }
+    </style>
+    <script>
+        /* 语言判定：?lang= 参数 > 手动选择(localStorage) > 浏览器语言 > 默认中文
+           与 App 内 i18n-manager.js 的判定保持一致：非中文环境一律给英文。 */
+        (function () {
+            var SUPPORTED = ['zh', 'en'];
+            function normalize(v) {
+                v = String(v || '').toLowerCase();
+                for (var i = 0; i < SUPPORTED.length; i++) {
+                    if (v === SUPPORTED[i] || v.indexOf(SUPPORTED[i] + '-') === 0) return SUPPORTED[i];
+                }
+                return null;
+            }
+            function detect() {
+                var q = null;
+                try { q = new URLSearchParams(location.search).get('lang'); } catch (e) {}
+                var fromQuery = normalize(q);
+                if (fromQuery) return fromQuery;
+                var saved = null;
+                try { saved = localStorage.getItem('brPrivacyLang'); } catch (e) {}
+                var fromStore = normalize(saved);
+                if (fromStore) return fromStore;
+                var list = navigator.languages || [navigator.language || navigator.userLanguage || ''];
+                for (var i = 0; i < list.length; i++) {
+                    var l = normalize(list[i]);
+                    if (l === 'zh') return 'zh';
+                    if (l === 'en') return 'en';
+                }
+                return 'zh';
+            }
+            var lang = detect();
+            var root = document.documentElement;
+            root.setAttribute('data-lang', lang);
+            root.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
+        })();
+    </script>
+</head>
+<body>
+    <div class="langbar">
+        <span class="brand">寰宇听风</span>
+        <div class="switch" role="group" aria-label="Language / 语言">
+            <button type="button" data-set="zh" aria-pressed="false">中文</button>
+            <button type="button" data-set="en" aria-pressed="false">English</button>
+        </div>
+    </div>
+    <noscript><span class="ns-tip">您的浏览器已禁用 JavaScript，以下同时显示中英文两个版本。<br>JavaScript is disabled, so both the Chinese and English versions are shown below.</span></noscript>
+
+    <!-- ==================== 中文（与线上现行版本一致） ==================== -->
+    <article class="lang-zh" lang="zh-Hans">
+        <h1>隐私政策</h1>
+        <p class="meta">最后更新：2026-10-08　应用名称：寰宇听风</p>
+
+        <h2>1. 概述</h2>
+        <p>寰宇听风（以下简称"本应用"）是一款聚合全球网络电台的收听应用。我们重视您的隐私，本政策说明我们如何收集、使用与保护您的信息。使用本应用即表示您同意本政策。</p>
+
+        <h2>2. 我们收集的信息</h2>
+        <ul>
+            <li>收听数据：您播放的电台、收听历史、收藏列表、播放延迟与网络质量（用于优化体验）。</li>
+            <li>账户信息：若您注册账号，收集邮箱与用户标识；不收集密码明文。</li>
+            <li>设备信息：设备型号、系统版本，用于推送与故障排查。</li>
+            <li>位置信息（可选）：仅在您开启"地区电台推荐"时收集大致位置，可随时关闭。</li>
+            <li>Cookie / 本地存储：用于保持登录态与偏好设置。</li>
+        </ul>
+
+        <h2>3. 信息的使用方式</h2>
+        <p>我们仅将信息用于：提供与改进电台收听服务、个性化推荐、收藏同步、客服与技术支持、安全风控。我们不会出售您的个人信息。</p>
+
+        <h2>4. 信息共享与第三方</h2>
+        <p>您的收听请求经由我们自建的后端服务（部署于腾讯云）处理。除法律法规要求或为您提供服务所必需外，我们不与第三方共享个人信息。本应用不含第三方广告 SDK。</p>
+
+        <h2>5. 数据安全</h2>
+        <p>我们采用传输加密（HTTPS/TLS）与访问控制保护您的数据。尽管我们尽力保障安全，请理解互联网传输无法做到绝对安全。</p>
+
+        <h2>6. 您的权利</h2>
+        <ul>
+            <li>访问、更正您的账户信息；</li>
+            <li>删除账户与关联数据（在“我的”页面“账号信息”栏目下点击“注销账号”删除或联系下方邮箱即可处理）；</li>
+            <li>关闭可选的位置收集与推送通知。</li>
+        </ul>
+
+        <h2>7. 儿童隐私</h2>
+        <p>本应用内容分级为 4+，不主动收集 13 岁以下儿童的个人信息。如监护人发现儿童向我们提供了信息，可联系我们删除。</p>
+
+        <h2>8. 政策变更</h2>
+        <p>我们可能不时更新本政策，重大变更将通过应用内公告或邮件通知。</p>
+
+        <h2>9. 联系我们</h2>
+        <p>如有任何隐私疑问或请求，请联系：<code>feedback@globalbreezeradio.com</code></p>
+
+        <footer>© 2026 寰宇听风，globalbreezeradio.com　保留所有权利。</footer>
+    </article>
+
+    <!-- ==================== English ==================== -->
+    <article class="lang-en" lang="en">
+        <h1>Privacy Policy</h1>
+        <p class="meta">Last updated: 2026-10-08 · App name: GlobalBreezeRadio</p>
+
+        <h2>1. Overview</h2>
+        <p>GlobalBreezeRadio (the "App") is an app for listening to online radio stations from around the world. We value your privacy, and this policy explains how we collect, use and protect your information. By using the App you agree to this policy.</p>
+
+        <h2>2. Information We Collect</h2>
+        <ul>
+            <li><strong>Listening data:</strong> the stations you play, your listening history, favorites, playback delay and network quality (used to improve the experience).</li>
+            <li><strong>Account information:</strong> if you register an account, your email address and a user identifier; we do not collect passwords in plain text.</li>
+            <li><strong>Device information:</strong> device model and system version, used for push notifications and troubleshooting.</li>
+            <li><strong>Location information (optional):</strong> collected only when you turn on "regional station recommendations" — approximate location only, and you can switch it off at any time.</li>
+            <li><strong>Cookies / local storage:</strong> used to keep you signed in and remember your preferences.</li>
+        </ul>
+
+        <h2>3. How We Use Information</h2>
+        <p>We use information solely to provide and improve the radio listening service, personalize recommendations, sync favorites, provide customer support and technical assistance, and for security and risk control. We do not sell your personal information.</p>
+
+        <h2>4. Information Sharing and Third Parties</h2>
+        <p>Your listening requests are handled by our own backend service (deployed on Tencent Cloud). We do not share personal information with third parties except where required by law or where necessary to provide the service to you. The App contains no third-party advertising SDKs.</p>
+
+        <h2>5. Data Security</h2>
+        <p>We protect your data with encryption in transit (HTTPS/TLS) and access controls. Although we make every effort to keep your data secure, please understand that no transmission over the internet can be made absolutely secure.</p>
+
+        <h2>6. Your Rights</h2>
+        <ul>
+            <li>Access and correct your account information;</li>
+            <li>Delete your account and associated data (by yourself within the ‘Mine’ page or contact us at the email address below);</li>
+            <li>Turn off optional location collection and push notifications.</li>
+        </ul>
+
+        <h2>7. Children's Privacy</h2>
+        <p>The App is rated 4+ and we do not knowingly collect personal information from children under 13. If a parent or guardian becomes aware that a child has provided us with information, please contact us and we will delete it.</p>
+
+        <h2>8. Changes to This Policy</h2>
+        <p>We may update this policy from time to time. Significant changes will be announced in the App or by email.</p>
+
+        <h2>9. Contact Us</h2>
+        <p>If you have any privacy questions or requests, please contact: <code>feedback@globalbreezeradio.com</code></p>
+
+        <p class="note">This English version is provided for reference. In case of any discrepancy between the English and Chinese versions, the Chinese version prevails.</p>
+
+        <footer>© 2026 GlobalBreezeRadio，globalbreezeradio.com. All rights reserved.</footer>
+    </article>
+
+    <script>
+        /* 语言切换：更新显示、标题、按钮状态，并把选择写进 URL（便于分享） */
+        (function () {
+            var META = {
+                zh: {
+                    title: '隐私政策 - 寰宇听风',
+                    desc: '寰宇听风隐私政策：说明我们如何收集、使用与保护您的信息。'
+                },
+                en: {
+                    title: 'Privacy Policy - GlobalBreezeRadio',
+                    desc: 'GlobalBreezeRadio Privacy Policy: how we collect, use and protect your information.'
+                }
+            };
+            var metaDesc = document.getElementById('metaDesc');
+
+            function apply(lang, remember) {
+                var root = document.documentElement;
+                root.setAttribute('data-lang', lang);
+                root.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
+                document.title = META[lang].title;
+                metaDesc.setAttribute('content', META[lang].desc);
+
+                var btns = document.querySelectorAll('.switch button');
+                for (var i = 0; i < btns.length; i++) {
+                    btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-set') === lang));
+                }
+                if (remember) {
+                    try { localStorage.setItem('brPrivacyLang', lang); } catch (e) {}
+                }
+                try { history.replaceState(null, '', '?lang=' + lang); } catch (e) {}
+            }
+
+            var current = document.documentElement.getAttribute('data-lang') || 'zh';
+            apply(current, false);
+
+            var btns = document.querySelectorAll('.switch button');
+            for (var i = 0; i < btns.length; i++) {
+                (function (btn) {
+                    btn.addEventListener('click', function () {
+                        apply(btn.getAttribute('data-set'), true);
+                    });
+                })(btns[i]);
+            }
+        })();
+    </script>
+</body>
+</html>
