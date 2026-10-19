@@ -131,18 +131,8 @@ def main():
     center_text(d, 244, "寰宇听风", font(84, bold=True), WHITE)
     center_text(d, 358, "G L O B A L B R E E Z E R A D I O", font(24), (255, 236, 230))
 
-    # ── 标签 pill ──
-    tag = "智能全球网络收音机"
-    f_tag = font(32, bold=True)
-    bb = d.textbbox((0, 0), tag, font=f_tag)
-    tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    pw, ph = tw + 76, 66
-    px, py = (W - pw) / 2, 412
-    pill = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(pill).rounded_rectangle([px, py, px + pw, py + ph], radius=33,
-                                           fill=(255, 255, 255, 46), outline=(255, 255, 255, 120), width=2)
-    img.alpha_composite(pill)
-    d.text(((W - tw) / 2, py + (ph - th) / 2 - bb[1]), tag, font=f_tag, fill=WHITE)
+    # ── 顶部宣传语（与底部「电台也体检，越听越舒服」同字体/字号）──
+    center_text(d, 404, "智能全球网络收音机", font(46, bold=True), WHITE)
 
     # ── 二维码卡片 ──
     card_w, card_h = 860, 800
@@ -166,7 +156,7 @@ def main():
 
     # ── 底部文案 ──
     center_text(d, 1392, "电台也体检，越听越舒服", font(46, bold=True), WHITE)
-    center_text(d, 1466, "无广告，舒服听，更懂你。试试看", font(30), (255, 240, 236))
+    center_text(d, 1466, "无广告，舒服听，更懂你", font(30), (255, 240, 236))
 
     img.convert("RGB").save(OUT, quality=95)
     print("saved", OUT)
