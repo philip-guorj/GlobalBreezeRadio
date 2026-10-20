@@ -559,7 +559,8 @@ def handle_apple_notification(payload: dict) -> dict:
             product_id = tx.get("productId")
             transaction_id = tx.get("transactionId")
             ok = _grant_or_extend(original_tx, product_id, transaction_id,
-                                  expires_at, bid, ntype)
+                                  expires_at, bid,
+                                  (data.get("environment") or "Sandbox"), ntype)
             result["action"] = "granted" if ok else "grant_failed"
             result["detail"] = f"到期时间={expires_at.isoformat() if expires_at else '永久'}"
     else:
@@ -591,7 +592,7 @@ def handle_apple_notification(payload: dict) -> dict:
 
 
 def _grant_or_extend(original_tx: str, product_id: str, transaction_id: str,
-                     expires_at, bundle_id: str, source: str) -> bool:
+                     expires_at, bundle_id: str, environment: str, source: str) -> bool:
     """按 original_transaction_id 发放或延长权益（找不到归属用户则只记流水）。
 
     通知里没有 user_id，只能靠 original_transaction_id 反查已有权益记录；
@@ -616,7 +617,7 @@ def _grant_or_extend(original_tx: str, product_id: str, transaction_id: str,
                 VALUES (%s,'ios',%s,%s,%s,%s,%s,%s,NOW())
                 ON CONFLICT (platform, transaction_id) DO NOTHING
                 """,
-                (user_id, source, transaction_id, original_tx, product_id,
+                (user_id, environment, transaction_id, original_tx, product_id,
                  expires_at, json.dumps({"bundleId": bundle_id})),
             )
 
