@@ -30,6 +30,7 @@
     var store = null;
     var purchasing = false;
     var _purchasingSince = 0;
+    var _busyAuto = 0;
     var booted = false;
     var retry = 0;
 
@@ -242,10 +243,19 @@
     function buy(productId) {
         if (!store) { toast(_t2('iapNoIAP', '当前环境不支持内购')); return; }
         if (purchasing) {
-            // 忙碌保护：上一笔订单的 order() 可能尚未返回（沙箱支付面板响应慢）。
-            // 不做死胡同拦截：提示等待，14 秒保护期过（自动放行轮询）后自动续上这次点击。
+            // 忙碌保护：上一笔订单的 order() 可能尚未返回（沙箱支付面板响应慢，
+            // 或该 Apple ID 已持有同产品订阅 → iOS 不弹面板、order() 迟迟不结束）。
             var waited = Date.now() - (_purchasingSince || 0);
             console.warn('[iap] 忙碌保护触发，上一笔发起于', waited, 'ms 前');
+            if (_busyAuto) {
+                // 已自动续购过一次仍忙 → 说明下单在 Apple 侧悬而未决（常见：
+                // 这个 Apple ID 已订阅过此产品）。如实说明，不再循环等待。
+                _busyAuto = 0;
+                toast(_t2('iapOrderStuck',
+                    '上一笔支付仍在处理，请稍后再试；若该 Apple ID 已订阅过本产品，请用「恢复已购」取回'));
+                return;
+            }
+            _busyAuto = 1;
             if (waited <= 14000) {
                 toast(_t2('iapWaitPrev', '正在等待上一笔支付完成…'));
                 setTimeout(function () {
@@ -268,6 +278,7 @@
             var off = p && typeof p.getOffer === 'function' ? p.getOffer() : null;
             var offerObj = off ? { platform: off.platform, productId: productId, id: '$' } : null;
             var ret = offerObj ? store.order(offerObj) : null;
+            if (offerObj && ret) _busyAuto = 0;   // 新单真正发起后复位「连续卡死」计数
             if (ret && typeof ret.then === 'function') {
                 // ⚠️ v13 语义：order() 失败/取消时 Promise **正常 resolve 出 IError**（不 reject），
                 // 成功发起支付则 resolve undefined，交易由 approved→verify→verified 回调收尾。
