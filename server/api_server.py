@@ -206,6 +206,9 @@ def _run_startup_migrations():
             cur.execute("ALTER TABLE user_history ADD COLUMN IF NOT EXISTS device_id VARCHAR(64)")
             # 为 user_history 添加 nickname 列
             cur.execute("ALTER TABLE user_history ADD COLUMN IF NOT EXISTS nickname VARCHAR(64)")
+            # 收听记录客户端版本号（如「6.7.18/1052」，老客户端不传则存空串）
+            cur.execute("ALTER TABLE user_history ADD COLUMN IF NOT EXISTS client_version VARCHAR(24) DEFAULT ''")
+            cur.execute("ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS client_version VARCHAR(24) DEFAULT ''")
             # 为 listening_anon_log 添加 session_id 列
             cur.execute("ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS session_id VARCHAR(32)")
             cur.execute("""
@@ -1175,6 +1178,7 @@ class HistoryRecord(BaseModel):
     name: str = ""
     nickname: str = ""
     client: str = ""  # 客户端来源：web / radio-pwa / breezeradio
+    client_version: str = ""  # 客户端版本号：如「6.7.18/1052」（老客户端不传为空）
 
 
 class ListenRecord(BaseModel):
@@ -1184,6 +1188,7 @@ class ListenRecord(BaseModel):
     device_id: str = ""
     session_id: str = ""
     client: str = ""  # 客户端来源：web / radio-pwa / breezeradio
+    client_version: str = ""  # 客户端版本号：如「6.7.18/1052」（老客户端不传为空）
 
 
 # ========== 用户行为追踪 ==========
@@ -1715,6 +1720,8 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
         return {"status": "skipped", "reason": "missing_station_id"}
     # 兜底截断异常时长（见 MAX_LISTEN_DURATION_SEC 说明）
     req.duration = _clamp_duration(req.duration)
+    # 客户端版本号：只保留合法字符并限长，防注入/防撑爆列
+    req.client_version = re.sub(r'[^0-9A-Za-z._/ -]', '', (req.client_version or '').strip())[:24]
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1779,8 +1786,8 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                 new_duration = old_duration if old_duration > req.duration else req.duration
                 duration_delta = new_duration - old_duration
                 cur.execute(
-                    "UPDATE user_history SET duration = %s, played_at = NOW(), ip_address = %s, session_id = %s, device_id = %s, nickname = %s, client = %s WHERE id = %s",
-                    (new_duration, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or '', row[0]),
+                    "UPDATE user_history SET duration = %s, played_at = NOW(), ip_address = %s, session_id = %s, device_id = %s, nickname = %s, client = %s, client_version = %s WHERE id = %s",
+                    (new_duration, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or '', req.client_version or '', row[0]),
                 )
                 # 实时累加收听总时长（只加增量）
                 if duration_delta > 0:
@@ -1792,9 +1799,9 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
             else:
                 # 无合并记录，插入新行
                 cur.execute(
-                    """INSERT INTO user_history (user_id, station_id, duration, source, played_at, ip_address, session_id, device_id, nickname, client)
-                       VALUES (%s,%s,%s,%s,NOW(),%s,%s,%s,%s,%s)""",
-                    (uid, resolved_sid, req.duration, req.source, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or ''),
+                    """INSERT INTO user_history (user_id, station_id, duration, source, played_at, ip_address, session_id, device_id, nickname, client, client_version)
+                       VALUES (%s,%s,%s,%s,NOW(),%s,%s,%s,%s,%s,%s)""",
+                    (uid, resolved_sid, req.duration, req.source, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or '', req.client_version or ''),
                 )
                 cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (resolved_sid,))
                 # 实时累加收听总时长
@@ -1823,6 +1830,8 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
     ip = _extract_client_ip(request)
     # 兜底截断异常时长（见 MAX_LISTEN_DURATION_SEC 说明）
     req.duration = _clamp_duration(req.duration)
+    # 客户端版本号：只保留合法字符并限长，防注入/防撑爆列
+    req.client_version = re.sub(r'[^0-9A-Za-z._/ -]', '', (req.client_version or '').strip())[:24]
     conn = get_conn()
     try:
         # 保证「已并入账号」标记列存在（见 merge_device_history），首次运行时补列
@@ -1846,15 +1855,15 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
                 # 合并：取新老时长的最大值
                 new_duration = row[2] if row[2] > req.duration else req.duration
                 cur.execute(
-                    "UPDATE listening_anon_log SET duration = %s, played_at = NOW(), session_id = %s, device_id = %s, client = %s WHERE id = %s",
-                    (new_duration, req.session_id or None, req.device_id or None, req.client or '', row[0]),
+                    "UPDATE listening_anon_log SET duration = %s, played_at = NOW(), session_id = %s, device_id = %s, client = %s, client_version = %s WHERE id = %s",
+                    (new_duration, req.session_id or None, req.device_id or None, req.client or '', req.client_version or '', row[0]),
                 )
             else:
                 # 无合并记录，插入新行
                 cur.execute(
-                    "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at, session_id, client) "
-                    "VALUES (%s, %s, %s, %s, %s, NOW(), %s, %s)",
-                    (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None, req.client or ''),
+                    "INSERT INTO listening_anon_log (ip_address, device_id, station_id, duration, source, played_at, session_id, client, client_version) "
+                    "VALUES (%s, %s, %s, %s, %s, NOW(), %s, %s, %s)",
+                    (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None, req.client or '', req.client_version or ''),
                 )
                 cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (str(req.station_id),))
         conn.commit()
@@ -2154,7 +2163,7 @@ def merge_device_history(request: Request, req: MergeDeviceHistoryRecord):
             row = cur.fetchone()
             nickname = str(row[0]) if row and row[0] else None
             cur.execute(
-                "SELECT id, station_id, duration, source, played_at, session_id, client, ip_address "
+                "SELECT id, station_id, duration, source, played_at, session_id, client, ip_address, client_version "
                 "FROM listening_anon_log "
                 "WHERE device_id = %s AND merged_user_id IS NULL "
                 "  AND EXISTS (SELECT 1 FROM stations s WHERE s.id = listening_anon_log.station_id) "
@@ -2167,14 +2176,14 @@ def merge_device_history(request: Request, req: MergeDeviceHistoryRecord):
                 return {"status": "ok", "merged_rows": 0, "merged_seconds": 0, "merged_stations": 0}
             values = [
                 (uid, str(r[1]), int(r[2] or 0), r[3] or "play", r[4],
-                 r[7] or fallback_ip, r[5], device_id, nickname, r[6] or "")
+                 r[7] or fallback_ip, r[5], device_id, nickname, r[6] or "", r[8] or "")
                 for r in anon_rows
             ]
             psycopg2.extras.execute_values(
                 cur,
                 "INSERT INTO user_history "
                 "(user_id, station_id, duration, source, played_at, ip_address, "
-                " session_id, device_id, nickname, client) VALUES %s",
+                " session_id, device_id, nickname, client, client_version) VALUES %s",
                 values,
             )
             cur.execute(
@@ -6292,6 +6301,22 @@ def me_delete_account(req: DeleteAccountConfirm, request: Request):
     logging.getLogger(__name__).warning(
         "[delete-account] uid=%s 账号已自助注销并清除关联数据", uid)
     return {"status": "deleted"}
+
+
+@app.post("/api/v2/iap/apple/ui-log")
+def iap_ui_log(req: dict, request: Request):
+    """前端内购弹窗结构诊断上报（商品/offer/价格阶段）。
+
+    用途：定位「订阅按钮价格显示为 ¥0」一类展示 bug——真实设备上的
+    pricingPhases 形状直接落到应用日志，避免盲猜插件行为。
+    """
+    uid = get_user_id(request)
+    try:
+        payload = json.dumps(req, ensure_ascii=False)[:2000]
+    except Exception:
+        payload = str(req)[:2000]
+    logging.getLogger(__name__).info("[iap-ui] uid=%s payload=%s", uid, payload)
+    return {"status": "ok"}
 
 
 @app.post("/api/v2/iap/apple/verify")

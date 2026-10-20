@@ -390,14 +390,52 @@
         var p = store ? store.get(r.id) : null;
         var off = p && typeof p.getOffer === 'function' ? p.getOffer() : null;
         var ph = off && off.pricingPhases;
-        if (ph && ph[0] && ph[0].paymentMode === 'FREE_TRIAL' && ph[1]) {
+        if (ph && ph[0] && ph[0].paymentMode === 'FREE_TRIAL') {
             var days = _phaseDays(ph[0].billingPeriod);
-            var finalSuffix = _phaseSuffix(ph[1].billingPeriod);
-            var finalPrice = ph[1].price || r.price || '';
-            return _fmt(_t2('iapTrialRow', '免费试用 {0} 天，之后 {1}{2}'),
-                days, finalPrice, finalSuffix);
+            // 末价：从最后一个非免费阶段取，禁止出现 ¥0/空白误导（曾有 ¥0 显示 bug）
+            var finalPrice = '';
+            var finalSuffix = '';
+            for (var k = ph.length - 1; k >= 0; k--) {
+                if (ph[k].paymentMode === 'FREE_TRIAL' || ph[k].paymentMode === 'FREE') continue;
+                var micros = ph[k].priceMicros;
+                var ok = (typeof micros === 'number') ? (micros > 0) : (ph[k].price && ph[k].price !== '0');
+                if (ok && ph[k].price) { finalPrice = ph[k].price; finalSuffix = _phaseSuffix(ph[k].billingPeriod); break; }
+            }
+            // offer 阶段里拿不到（极端情况）→ 用商品级价格兜底；仍拿不到就不带价格展示
+            if (!finalPrice) finalPrice = _nonFreePrice(p);
+            if (days > 0) {
+                return _fmt(_t2('iapTrialRow', '免费试用 {0} 天，之后 {1}{2}'),
+                    days, finalPrice, finalPrice ? finalSuffix : '');
+            }
         }
-        return r.title + '  ' + (r.price || '');
+        var base = _nonFreePrice(p) || r.price || '';
+        return base
+            ? r.title + '  ' + base
+            : r.title;
+    }
+
+    // 从商品全部 offer 的所有价格阶段里找「非免费阶段」的展示价。
+    // ⚠️ iOS 带试用时 offers[0] 的 phase[0] 是 FREE_TRIAL 且 price="¥0.00"；
+    // 若取 p.pricing（= offers[0].phases[0]），订阅按钮就会显示 ¥0 —— 价格必须
+    // 只从非免费阶段取，取不到就留空（宁可少显示，不能展示 ¥0）。
+    function _nonFreePrice(p) {
+        if (!p) return '';
+        var offers = p.offers || [];
+        for (var i = 0; i < offers.length; i++) {
+            var phs = offers[i].pricingPhases || [];
+            for (var j = phs.length - 1; j >= 0; j--) {
+                var ph = phs[j];
+                // 免费阶段（试用/永久免费）不作为价格来源；其余阶段按 priceMicros>0 校验
+                if (ph.paymentMode === 'FREE_TRIAL' || ph.paymentMode === 'FREE') continue;
+                var micros = ph.priceMicros;
+                var ok = (typeof micros === 'number') ? (micros > 0) : (ph.price && ph.price !== '0');
+                if (ok && ph.price) return ph.price;
+            }
+        }
+        var pr = p.pricing;
+        var m = pr && pr.priceMicros;
+        if (pr && (typeof m !== 'number' || m > 0) && pr.price) return pr.price;
+        return '';
     }
 
     function productRows() {
@@ -406,13 +444,43 @@
         PRODUCT_IDS.forEach(function (pid) {
             var p = store.get(pid);
             if (!p) return;
-            var price = '';
-            try {
-                price = (p.pricing && (p.pricing.localizedPrice || p.pricing.price)) || '';
-            } catch (e) { /* ignore */ }
+            var price = _nonFreePrice(p);
             out.push({ id: pid, title: p.title || pid, price: price });
         });
         return out;
+    }
+
+    // ── 弹窗诊断：把商品/offer/价格阶段真实结构匿名上报（价格显示异常类问题定位用）──
+    function _diagSend() {
+        try {
+            if (!store) return;
+            function pack(ph) {
+                return {
+                    pm: ph.paymentMode, bp: ph.billingPeriod,
+                    price: ph.price, micros: (typeof ph.priceMicros === 'number')
+                        ? String(Math.round(ph.priceMicros)) : ''
+                };
+            }
+            var data = PRODUCT_IDS.map(function (pid) {
+                var p = store.get(pid);
+                if (!p) return { id: pid, missing: true };
+                return {
+                    id: pid,
+                    title: p.title,
+                    pricing: pack(p.pricing || {}),
+                    offers: (p.offers || []).map(function (o) {
+                        return { id: o.id, phases: (o.pricingPhases || []).map(pack) };
+                    })
+                };
+            });
+            var tk = token();
+            fetch(v2Base() + '/iap/apple/ui-log', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json',
+                    Authorization: tk ? 'Bearer ' + tk : '' },
+                body: JSON.stringify({ data: data })
+            }).catch(function () { /* 诊断失败不影响购买 */ });
+        } catch (e) { /* ignore */ }
     }
 
     function showPurchase() {
@@ -492,6 +560,7 @@
         box.appendChild(benefitBox);
 
         var rows = productRows();
+        _diagSend();   // 商品/offer 结构上报（可靠定位价格显示类问题）
         if (!isAvailable()) {
             var tip = document.createElement('div');
             tip.textContent = _t2('iapNoIAPTip', '当前环境不支持应用内购买，请在 App 内操作。');

@@ -18,6 +18,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1055 | 6.7.21 | 2026-10-21 | patch | iOS订阅按钮价格显示¥0修复:价格只从非免费阶段取;弹窗商品结构诊断上报 |
+| 1054 | 6.7.20 | 2026-10-21 | patch | 收听记录新增客户端版本号 client_version（前端上报「版本名/versionCode」，user_history 与 listening_anon_log 落库，匿名记录并入账号时同步携带；老客户端不传为空，完全兼容） |
 | 1053 | 6.7.19 | 2026-10-21 | patch | 长按收藏加触感反馈：接入 @capacitor/haptics（iOS 走原生 UIImpactFeedbackGenerator，安卓/浏览器回退 vibrate），长按识别即中震、收藏页长按删除中震、正在播放禁止删除轻震 |
 | 1052 | 6.7.18 | 2026-10-21 | patch | 我的页·账号信息栏目标题补emoji图标(与其他卡片一致) |
 | 1051 | 6.7.17 | 2026-10-21 | patch | 恢复 iOS 长按电台卡片切换收藏：①禁止 iOS 台标图片菜单/文字选择抢手势（touch-callout/user-select/pointer-events）②触摸抖动容差 10px（旧实现一有 touchmove 就取消，真机 500ms 走不完）③拦 contextmenu、touchcancel 复位 |
