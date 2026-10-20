@@ -1,6 +1,6 @@
 {
   "name": "globalbreeze-radio",
-  "version": "6.7.18",
+  "version": "6.7.19",
   "description": "寰宇听风 - 全球网络电台 PWA",
   "main": "proxy-server/proxy-server.js",
   "scripts": {
@@ -23,11 +23,12 @@
   "author": "Philip",
   "license": "MIT",
   "dependencies": {
-    "cordova-plugin-purchase": "^13.18.0",
     "@capacitor/android": "6.2.1",
     "@capacitor/cli": "6.2.1",
     "@capacitor/core": "6.2.1",
+    "@capacitor/haptics": "^6.0.3",
     "@capacitor/ios": "6.2.1",
+    "cordova-plugin-purchase": "^13.18.0",
     "cors": "^2.8.5",
     "docx": "^9.6.1",
     "express": "^4.18.2",

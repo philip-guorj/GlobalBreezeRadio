@@ -231,14 +231,15 @@
         // 正在播放的收藏不能删除
         var el = e.currentTarget;
         if (el && el.classList.contains('playing')) {
-            if (navigator.vibrate) navigator.vibrate(50);
+            // 拒绝反馈：短促轻震（iOS 不支持 navigator.vibrate，统一走 brHaptic）
+            if (window.brHaptic) window.brHaptic('light');
             return;
         }
         longPressIndex = index;
         if (el) el.classList.add('long-pressing');
         longPressTimer = setTimeout(function() {
             if (longPressIndex >= 0) {
-                if (navigator.vibrate) navigator.vibrate(30);
+                if (window.brHaptic) window.brHaptic('medium');
                 removeFavorite(longPressIndex);
             }
             if (el) el.classList.remove('long-pressing');

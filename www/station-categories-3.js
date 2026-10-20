@@ -1823,6 +1823,8 @@
 
         if (elapsed >= LP_THRESHOLD) {
             _lpSkipClick = 1;
+            // 触感反馈：长按即确认「手势已识别」（iOS 走原生 Haptics，安卓回退 vibrate）
+            if (window.brHaptic) window.brHaptic('medium');
             setTimeout(function() { _lpSkipClick = 0; }, 500);
 
             var id = item.id || '';

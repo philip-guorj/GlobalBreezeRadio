@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1053 | 6.7.19 | 2026-10-21 | patch | 长按收藏加触感反馈：接入 @capacitor/haptics（iOS 走原生 UIImpactFeedbackGenerator，安卓/浏览器回退 vibrate），长按识别即中震、收藏页长按删除中震、正在播放禁止删除轻震 |
 | 1052 | 6.7.18 | 2026-10-21 | patch | 我的页·账号信息栏目标题补emoji图标(与其他卡片一致) |
 | 1051 | 6.7.17 | 2026-10-21 | patch | 恢复 iOS 长按电台卡片切换收藏：①禁止 iOS 台标图片菜单/文字选择抢手势（touch-callout/user-select/pointer-events）②触摸抖动容差 10px（旧实现一有 touchmove 就取消，真机 500ms 走不完）③拦 contextmenu、touchcancel 复位 |
 | 1050 | 6.7.16 | 2026-10-20 | patch | busy卡死保护上限(自动续购一次后如实提示)+apple ID已有订阅引导恢复已购 |
