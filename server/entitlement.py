@@ -968,6 +968,23 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
         conn = get_conn()
         try:
             with conn.cursor() as cur:
+                # ==== 订阅绑定（防收据转播）：一笔订阅只属于第一个登记的账号 ====
+                # 收据可被任意账号重复上报（尤其沙箱收据场景），
+                # 若不绑定归属，换账号点「恢复已购」就能白拿会员。
+                cur.execute(
+                    """
+                    SELECT user_id FROM iap_transactions
+                     WHERE platform='ios' AND original_transaction_id=%s
+                       AND user_id IS NOT NULL LIMIT 1
+                    """,
+                    (original_tx,),
+                )
+                r = cur.fetchone()
+                if r is not None and r[0] != user_id:
+                    return {
+                        "ok": False, "status": status, "vip": False,
+                        "message": "该订阅已绑定其他账号，如需换绑请联系客服",
+                    }
                 # ⚠️ raw 只留关键字段：整个 result 里带 ~5KB 的已签名 receipt 串，
                 # 截断到 8000 会切在字符串中间 → JSON 畸形 → INSERT 失败（曾导致所有
                 # 购买校验都 400 的根因）。
@@ -989,6 +1006,15 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
                         user_id, env, transaction_id, original_tx, product_id, expires_at,
                         json.dumps(slim, ensure_ascii=False)[:8000],
                     ),
+                )
+                # 把本订阅此前匿名（因 Apple 通知进来）登记的交易行补绑给该账号
+                cur.execute(
+                    """
+                    UPDATE iap_transactions SET user_id=%s
+                     WHERE platform='ios' AND original_transaction_id=%s
+                       AND user_id IS NULL
+                    """,
+                    (user_id, original_tx),
                 )
                 cur.execute(
                     """
