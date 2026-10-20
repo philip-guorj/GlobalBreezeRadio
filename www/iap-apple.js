@@ -65,6 +65,10 @@
     function isAvailable() { return !!store; }
 
     // ============ 服务端校验 ============
+    // 返回 {ok, reason?, definitive?}：
+    //   definitive=true  → 服务端明确拒绝（绑定他人/无效收据/过期等 4xx 业务拒绝），
+    //                      交易应结束丢弃，不许无限重试；失败原因要展示给用户。
+    //   definitive=false → 网络/服务暂不可用，保留交易稍后重试。
     function verifyOnServer(receipt) {
         if (!receipt) return Promise.resolve({ ok: false });
         var headers = { 'Content-Type': 'application/json' };
@@ -80,15 +84,25 @@
                     ? global.Entitlement.deviceId() : ''
             })
         })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (j) {
-                if (j && j.status === 'ok') return { ok: true, productId: j.product_id, expiresAt: j.expires_at };
-                console.warn('[iap] 服务端校验未通过', j);
-                return { ok: false };
+            .then(function (r) {
+                return r.text().then(function (txt) {
+                    var j = null;
+                    try { j = JSON.parse(txt); } catch (e) { /* 非 JSON 响应 */ }
+                    if (r.ok && j && j.status === 'ok') {
+                        return { ok: true, productId: j.product_id, expiresAt: j.expires_at };
+                    }
+                    var reason = (j && (j.detail || j.message)) || '';
+                    console.warn('[iap] 服务端校验未通过 HTTP', r.status, reason || txt.slice(0, 120));
+                    return {
+                        ok: false,
+                        reason: reason,
+                        definitive: r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429,
+                    };
+                });
             })
             .catch(function (e) {
-                console.warn('[iap] 校验请求失败', e);
-                return { ok: false };
+                console.warn('[iap] 校验请求失败(网络)', e);
+                return { ok: false, definitive: false };
             });
     }
 
@@ -101,9 +115,13 @@
 
             verifyOnServer(receipt).then(function (res) {
                 if (!res.ok) {
-                    callback({ ok: false, code: 6778001, message: _t2('iapServerVerifyFail', '服务器校验失败') });
+                    callback({ ok: false, code: 6778001, message: res.reason || _t2('iapServerVerifyFail', '服务器校验失败') });
                     purchasing = false;
-                    toast(_t2('iapVerifying', '支付已受理，正在核实，请稍后重试'));
+                    // 明确拒绝 → 记住这笔交易（下次投递直接丢弃），并把具体原因给用户
+                    if (res.definitive && tx && tx.id) _rejectedTx[tx.id] = true;
+                    toast(res.definitive && res.reason
+                        ? res.reason
+                        : _t2('iapVerifying', '支付已受理，正在核实，请稍后重试'));
                     return;
                 }
                 var pid = tx.id || res.productId || (PRODUCT_IDS[0] || '');
@@ -138,6 +156,11 @@
         };
     }
 
+    // 服务端已明确拒绝的交易记录（transactionId → true）。
+    // 场景：沙箱订阅会自动续订，旧交易被拒绝后会重新投递到队列并触发重试，
+    // 若不 finish() 丢弃，会一直 approved→verify→拒绝 循环刷新提示。
+    var _rejectedTx = {};
+
     // ============ 初始化 ============
     function init() {
         if (booted) return;
@@ -163,7 +186,16 @@
         setupValidator();
 
         store.when()
-            .approved(function (t) { t.verify(); })
+            .approved(function (t) {
+                var tid = (t && t.transaction && t.transaction.id) || '';
+                if (_rejectedTx[tid]) {
+                    // 已被服务端明确拒绝过的交易：直接落地丢弃，不再反复校验
+                    console.log('[iap] 丢弃曾被拒绝的交易', tid);
+                    try { t.finish(); } catch (e) { /* ignore */ }
+                    return;
+                }
+                t.verify();
+            })
             // 交易挂起（Ask to Buy 家长审批 / 请求批准）：不算失败，批准后会走 approved
             .pending(function () {
                 purchasing = false;
@@ -210,13 +242,20 @@
     function buy(productId) {
         if (!store) { toast(_t2('iapNoIAP', '当前环境不支持内购')); return; }
         if (purchasing) {
-            // 兜底：异常路径可能漏 release，14 秒后自动放行一次
-            if (Date.now() - (_purchasingSince || 0) > 14000) {
-                purchasing = false;
-            } else {
-                toast(_t2('iapBusy', '正在处理上一笔支付，请稍候…'));
+            // 忙碌保护：上一笔订单的 order() 可能尚未返回（沙箱支付面板响应慢）。
+            // 不做死胡同拦截：提示等待，14 秒保护期过（自动放行轮询）后自动续上这次点击。
+            var waited = Date.now() - (_purchasingSince || 0);
+            console.warn('[iap] 忙碌保护触发，上一笔发起于', waited, 'ms 前');
+            if (waited <= 14000) {
+                toast(_t2('iapWaitPrev', '正在等待上一笔支付完成…'));
+                setTimeout(function () {
+                    // 保护期结束自动放行（与下方 ≥14000 分支同规则），再续购
+                    purchasing = false;
+                    buy(productId);
+                }, 14000 - waited + 300);
                 return;
             }
+            purchasing = false;
         }
         purchasing = true;
         _purchasingSince = Date.now();
