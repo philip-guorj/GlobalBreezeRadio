@@ -3627,6 +3627,38 @@
         .station-card .delay-unknown { color: var(--gray-500); }
         .search-result-item .delay-unknown { color: var(--gray-500); }
 
+        /* ===== iOS 长按收藏：卡片与台标禁止系统「图片菜单 / 文字选择」=====
+           长按卡片 = 切换收藏（station-categories-3.js）。若不禁用：
+           - 长按台标 <img> → iOS 弹「存储图像 / 拷贝」原生菜单，把长按手势吃掉；
+           - 长按台名文字 → 进入文字选择，同样中断触摸序列。
+           两者都会让用户觉得「长按收藏被系统菜单替代了」。
+           pointer-events:none 让触摸始终落在卡片本身（onclick 仍由卡片冒泡处理）。 */
+        .station-card,
+        .category-card,
+        .recommend-card,
+        .ranking-card,
+        .search-result-item,
+        .station-item,
+        .category-all-item,
+        .favorite-item {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .station-card img,
+        .category-card img,
+        .recommend-card img,
+        .ranking-card img,
+        .search-result-item img,
+        .station-item img,
+        .category-all-item img,
+        .favorite-item img {
+            -webkit-touch-callout: none;
+            -webkit-user-drag: none;
+            user-select: none;
+            pointer-events: none;
+        }
+
         /* 网格布局 */
         .category-grid {
             display: grid;

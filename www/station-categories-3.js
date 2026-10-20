@@ -1765,7 +1765,8 @@
 
     // ============ 长按电台卡片 → 切换收藏 ============
     const LP_THRESHOLD = 500; // ms
-    let _lpState = { item: null, time: 0 };
+    const LP_MOVE_TOLERANCE = 10; // px：长按期间允许的抖动，超过才算「滑动」
+    let _lpState = { item: null, time: 0, x: 0, y: 0 };
 
     document.addEventListener('touchstart', function(e) {
         // 排除星标按钮、缓存按钮等已有独立事件处理的区域
@@ -1775,13 +1776,44 @@
         }
         var item = e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card, .category-card, .category-all-item, .search-result-item');
         if (!item) { _lpState.item = null; return; }
-        _lpState.item = item;
-        _lpState.time = Date.now();
+        var _t0 = e.touches && e.touches[0];
+        _lpState = {
+            item: item,
+            time: Date.now(),
+            x: _t0 ? _t0.clientX : 0,
+            y: _t0 ? _t0.clientY : 0
+        };
     }, { passive: true });
 
-    document.addEventListener('touchmove', function() {
+    document.addEventListener('touchmove', function(e) {
+        // 旧实现「一有 touchmove 就取消」：真机长按时手指几乎必然有几像素抖动，
+        // 500ms 根本走不完 → 长按收藏经常不触发（表现为「功能没了」）。
+        // 改为超出容差才判定为滑动（真正滚动列表时必然超出）。
+        if (!_lpState.item) return;
+        var _t1 = e.touches && e.touches[0];
+        if (!_t1) return;
+        if (Math.abs(_t1.clientX - _lpState.x) > LP_MOVE_TOLERANCE ||
+            Math.abs(_t1.clientY - _lpState.y) > LP_MOVE_TOLERANCE) {
+            _lpState.item = null;
+        }
+    }, { passive: true });
+
+    // iOS 把这次触摸交给系统手势（图片菜单 / 文字选择）时会发 touchcancel，必须清状态，
+    // 否则下一次长按会带着上一次的 item/time 误判。
+    document.addEventListener('touchcancel', function() {
         _lpState.item = null;
     }, { passive: true });
+
+    // iOS 长按卡片（尤其台标图片）会派发 contextmenu → 系统菜单顶替「长按收藏」。
+    // 这里只拦菜单不切收藏（切换仍由 touchend 的 500ms 判定负责，避免双触发）。
+    document.addEventListener('contextmenu', function(e) {
+        var t = e.target;
+        var item = (t && typeof t.closest === 'function')
+            ? t.closest('.station-item, .station-card, .recommend-card, .ranking-card, ' +
+                        '.category-card, .category-all-item, .search-result-item, .favorite-item')
+            : null;
+        if (item) e.preventDefault();
+    }, { passive: false });
 
     document.addEventListener('touchend', function(e) {
         var item = _lpState.item;
