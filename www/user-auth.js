@@ -621,7 +621,8 @@
             station_id: String(stationId),
             duration: Math.round(duration || 0),
             source: _platformSource(),
-            client: _getClientId()
+            client: _getClientId(),
+            client_version: _getClientVersion()
         };
         if (stationName) payload.name = String(stationName).substring(0, 100);
         if (sessionId) payload.session_id = sessionId;
@@ -662,6 +663,18 @@
         }
         // 网站端
         return 'WEB';
+    }
+
+    function _getClientVersion() {
+        // 客户端版本号：版本名 + versionCode（meta 由 bump 脚本维护），如「6.7.18/1052」
+        try {
+            var v = String(window.CURRENT_APP_VER || '').trim();
+            var q = document.querySelector('meta[name="app-version-code"]');
+            var c = q ? parseInt(q.getAttribute('content'), 10) || 0 : 0;
+            return (c ? v + '/' + c : v).substring(0, 24);
+        } catch (e) {
+            return '';
+        }
     }
 
     /**
