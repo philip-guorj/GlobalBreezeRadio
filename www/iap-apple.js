@@ -254,6 +254,43 @@
     }
 
     // ============ 购买弹层 ============
+    // {0}/{1}/{2} 占位符替换（i18n-manager 的 t() 支持 {0}，这里兜底手动替换）
+    function _fmt(s) {
+        for (var i = 1; i < arguments.length; i++) {
+            s = String(s).replace(new RegExp('\\{' + (i - 1) + '\\}', 'g'), arguments[i]);
+        }
+        return s;
+    }
+    // "P1W"/"P2M"/"P3Y" → 天数（试用时长展示用）
+    function _phaseDays(bp) {
+        var m = /^P(\d+)([DWMY])$/.exec(String(bp || ''));
+        if (!m) return 0;
+        var n = parseInt(m[1], 10);
+        return { D: n, W: n * 7, M: n * 30, Y: n * 365 }[m[2]] || 0;
+    }
+    // 末价周期后缀：P1Y → '/年'（iapAppPerYearPeriod）
+    function _phaseSuffix(bp) {
+        var m = /^P(\d+)([DWMY])$/.exec(String(bp || ''));
+        if (!m) return '';
+        var n = parseInt(m[1], 10);
+        var key = { D: 'iapPeriodDay', W: 'iapPeriodWeek', M: 'iapPeriodMonth', Y: 'iapPeriodYear' }[m[2]];
+        return n === 1 ? _t2(key, '/年') : _t2(key, '/年').replace('/', '') ; // 多周期时去斜杠，如「年」
+    }
+    // 产品按钮文案：识别「首期免费试用」定价阶段（3.1.2 要求试用在订前说明）
+    function _rowText(r) {
+        var p = store ? store.get(r.id) : null;
+        var off = p && typeof p.getOffer === 'function' ? p.getOffer() : null;
+        var ph = off && off.pricingPhases;
+        if (ph && ph[0] && ph[0].paymentMode === 'FREE_TRIAL' && ph[1]) {
+            var days = _phaseDays(ph[0].billingPeriod);
+            var finalSuffix = _phaseSuffix(ph[1].billingPeriod);
+            var finalPrice = ph[1].price || r.price || '';
+            return _fmt(_t2('iapTrialRow', '免费试用 {0} 天，之后 {1}{2}'),
+                days, finalPrice, finalSuffix);
+        }
+        return r.title + '  ' + (r.price || '');
+    }
+
     function productRows() {
         var out = [];
         if (!store) return out;
@@ -360,7 +397,7 @@
             rows.forEach(function (r) {
                 var btn = document.createElement('button');
                 btn.type = 'button';
-                btn.textContent = r.title + '  ' + (r.price || '');
+                btn.textContent = _rowText(r);
                 btn.style.cssText = 'display:block;width:100%;margin-bottom:10px;padding:13px 0;'
                     + 'border:0;border-radius:10px;background:var(--ios-blue);color:#fff;'
                     + 'font-size:var(--font-15);font-weight:600;cursor:pointer;';

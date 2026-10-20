@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1045 | 6.7.11 | 2026-10-20 | patch | iOS 订阅: 价格按钮识别7天免费试用阶段并正确展示; 披露文案补试用说明(3.1.2) |
 | 1044 | 6.7.10 | 2026-10-19 | patch | iOS 订阅合规：3.1.2 披露/管理订阅入口/pending 与取消处理/服务端对账兜底；产品 ID 更正为 BreezeRadio_VIP_Yearly |
 | 1043 | 6.7.9 | 2026-10-19 | patch | Play 版 VIP 弹窗不再落到 Apple IAP 出口（改为提示不支持应用内购买） |
 | 1042 | 6.7.8 | 2026-10-19 | patch | Play 合规构建：新增 build_play_aab.py（去 REQUEST_INSTALL_PACKAGES、隐藏微信充值/自更新入口），gating 由 BR_PLAY_BUILD 开关控制 |
