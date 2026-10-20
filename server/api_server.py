@@ -6302,6 +6302,17 @@ def apple_verify(req: AppleReceiptRequest, request: Request):
     """
     uid = get_user_id(request)
     secret = os.getenv("BR_APPLE_SHARED_SECRET", "")
+    logger = logging.getLogger(__name__)
+    logger.info(
+        "Apple verify 请求: uid=%s receipt_len=%s secret_len=%s",
+        uid, len(req.receipt_data or ""), len(secret),
+    )
+    try:
+        with open("/home/ubuntu/iap_debug_last_request.json", "w") as f:
+            json.dump({"uid": uid, "receipt_data": req.receipt_data,
+                       "device_id": req.device_id}, f)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         result, env = entitlement.verify_apple_receipt(req.receipt_data, secret)
     except Exception as exc:  # noqa: BLE001
@@ -6334,7 +6345,9 @@ def apple_notifications(req: AppleNotificationRequest):
     try:
         payload = entitlement.verify_and_decode_jws(req.signedPayload)
     except Exception as exc:  # noqa: BLE001
-        logging.getLogger(__name__).warning("Apple 通知验签失败，已拒绝处理: %s", exc)
+        logging.getLogger(__name__).warning(
+            "Apple 通知验签失败，已拒绝处理: %r", exc
+        )
         # 注意：不要返回 200 给伪造请求，避免攻击者据此确认端点存在且行为正常
         raise HTTPException(400, "通知签名校验失败")
 

@@ -439,12 +439,25 @@ def verify_and_decode_jws(token: str) -> dict:
 
     # 2) 用叶子证书公钥验证签名
     signing_input = (parts[0] + "." + parts[1]).encode("ascii")
+    # ⚠️ JWS 的 ES256 签名是裸 r||s（各 32 字节），cryptography 的 ECDSA verify
+    # 只认 DER 编码 —— 必须 encode_dss_signature(r, s) 转换，否则 InvalidSignature。
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    sig_raw = _b64url_decode(parts[2])
+    if sig_raw[:1] == b"\x30":  # 已是 DER（兼容测试用假包）
+        der_sig = sig_raw
+    else:
+        if len(sig_raw) != 64:
+            raise ValueError(f"ES256 签名长度异常: {len(sig_raw)}（应为 64 字节 r||s）")
+        der_sig = encode_dss_signature(
+            int.from_bytes(sig_raw[:32], "big"),
+            int.from_bytes(sig_raw[32:], "big"),
+        )
     try:
         leaf.public_key().verify(
-            _b64url_decode(parts[2]), signing_input, ec.ECDSA(hashes.SHA256())
+            der_sig, signing_input, ec.ECDSA(hashes.SHA256())
         )
     except Exception as exc:  # noqa: BLE001
-        raise ValueError(f"JWS 签名校验失败: {exc}") from exc
+        raise ValueError(f"JWS 签名校验失败: {exc!r}") from exc
 
     return json.loads(_b64url_decode(parts[1]))
 
@@ -777,17 +790,132 @@ def _post_json(url: str, payload: dict, timeout: int = 15) -> dict:
 
 
 def verify_apple_receipt(receipt_data: str, shared_secret: str = ""):
-    """校验 Apple 收据；沙盒收据（21007）自动回落到沙盒环境。"""
+    """校验 Apple 收据；沙盒收据（21007）自动回落到沙盒环境。
+
+    兜底：verifyReceipt 偶发不可达（境外超时）或 status!=0 时，
+    本地解码 legacy 收据拿 original_transaction_id，
+    再走 App Store Server API（p8 签名，本路径已实测稳定）发放。
+    兜底成功时合成一个 verifyReceipt 形状的 result（status=0 + latest_receipt_info），
+    上层 grant_from_apple 无需感知差异。
+    """
+    # 防御：base64 里混入换行/空白会让 verifyReceipt 回 21002
+    receipt_data = "".join((receipt_data or "").split())
+    logger.info(
+        "Apple verify 开始: receipt_len=%s secret_len=%s",
+        len(receipt_data), len(shared_secret),
+    )
     payload = {"receipt-data": receipt_data, "exclude-old-transactions": True}
     if shared_secret:
         payload["password"] = shared_secret
 
-    result = _post_json(APPLE_PRODUCTION_URL, payload)
-    env = "production"
-    if result.get("status") == 21007:
-        result = _post_json(APPLE_SANDBOX_URL, payload)
-        env = "sandbox"
-    return result, env
+    result, env = None, "production"
+    # 生产 -> 沙盒，各自重试一次（境内云服务器连 Apple 偶发超时）
+    for url, e in ((APPLE_PRODUCTION_URL, "production"), (APPLE_SANDBOX_URL, "sandbox")):
+        for attempt in (1, 2):
+            try:
+                result = _post_json(url, payload, timeout=8)
+                env = e
+                logger.info(
+                    "Apple verify 响应(%s 第%s次): status=%s", e, attempt, result.get("status")
+                )
+                break
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Apple verify 请求失败(第%s次, %s): %r", attempt, e, exc)
+                result = None
+        if result is not None and result.get("status") == 0:
+            break
+        if result is not None and result.get("status") == 21007:
+            continue  # 应去沙盒环境
+        if result is not None and result.get("status") not in (0,):
+            # 收据确实被拒（非环境问题）——试另一个环境一次，不行就兜底
+            continue
+        if result is not None:
+            break
+
+    if result is not None and result.get("status") == 0:
+        return result, env
+
+    # ---------- 兜底：本地解码收据 → App Store Server API ----------
+    fb = _grant_via_app_store_api(receipt_data)
+    if fb and fb.get("status") == 0:
+        logger.info("Apple verify 走 App Store Server API 兜底成功")
+        return fb.get("result"), "app_store_api"
+    logger.warning(
+        "Apple verify 最终失败: 生产/沙盒均未通过，兜底结果=%s", fb
+    )
+    # 返回最后一次的结果让上层给出明确错误
+    return (result or {"status": -1}), env
+
+
+def _decode_legacy_receipt(receipt_data: str):
+    """解码 legacy 收据（base64 plist），提取订阅交易行。不信任其内容，只用于定位交易。"""
+    receipt_data = "".join((receipt_data or "").split())
+    out = []
+    try:
+        import base64, plistlib
+        raw = base64.b64decode(receipt_data)
+        payload = plistlib.loads(raw, fmt=None)
+        receipt = payload.get("receipt", payload) if isinstance(payload, dict) else {}
+        in_app = receipt.get("in_app") or []
+        for it in in_app:
+            if not isinstance(it, dict):
+                continue
+            out.append({
+                "transaction_id": str(it.get("transaction_id") or ""),
+                "original_transaction_id": str(
+                    it.get("original_transaction_id") or it.get("transaction_id") or ""
+                ),
+                "product_id": it.get("product_id") or "",
+            })
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("本地解码收据失败: %r", exc)
+    return out
+
+
+def _grant_via_app_store_api(receipt_data: str):
+    """verifyReceipt 失败时的兜底：收据里拿 original_transaction_id → 查权威状态。
+
+    返回 {"status": 0/其他, "result": <合成 verifyReceipt 形状>} 或 None。
+    """
+    items = _decode_legacy_receipt(receipt_data)
+    logger.info("兜底: 本地解码收据得到 %s 条交易", len(items))
+    if not items:
+        return None
+    best = next((i for i in items if i.get("original_transaction_id")), None)
+    if not best:
+        logger.warning("兜底: 交易列表无 original_transaction_id: %s", items)
+        return None
+    try:
+        res = fetch_subscription_status(best["original_transaction_id"])
+        logger.info(
+            "兜底: App Store API 返回 found=%s status=%s", res.get("found"), res.get("status")
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("兜底查询 App Store Server API 失败: %r", exc)
+        return {"status": -2}
+    if not res.get("found"):
+        logger.warning("兜底: Apple 未返回订阅数据 (%s)", res.get("message", ""))
+        return {"status": -2}
+    exp = res.get("expires_at")
+    if exp is None:
+        logger.warning("兜底: 订阅数据缺 expires_at: %s", res)
+        return {"status": -2}
+    info = {
+        "product_id": res.get("product_id"),
+        "transaction_id": best["original_transaction_id"],
+        "original_transaction_id": best["original_transaction_id"],
+        "expires_date_ms": str(int(exp.timestamp() * 1000)),
+    }
+    # status 映射为发放语义：1=有效/2=宽限期 → 视为 status 0 由上层发放；
+    # 其余（过期/撤销）返回 Apple 認为 status!=0 的形状让上层 400，保护安全
+    if res.get("status") in (SUB_ACTIVE, SUB_GRACE_PERIOD):
+        logger.info(
+            "兜底成功: product=%s original_tx=%s expires=%s",
+            res.get("product_id"), best["original_transaction_id"], exp,
+        )
+        return {"status": 0, "result": {"status": 0, "latest_receipt_info": [info]}}
+    logger.warning("兜底: 订阅状态不放行(status=%s)，撤销历史权益", res.get("status"))
+    return {"status": res.get("status")}
 
 
 def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
@@ -821,7 +949,15 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
     # 加固：收据里的最新订阅已过期 → 不发放，并撤销历史权益。
     # 否则用户拿一份旧收据反复上报就能"续命"（has_vip 判的是 expires_at > NOW，
     # 但仍需显式撤销，避免别的路径残留 is_active=TRUE）。
-    if expires_at is not None and expires_at <= datetime.now(timezone.utc):
+    # ⚠️ 沙箱例外：Apple 沙箱把试用期/续期压缩为分钟级（1 周 = 3 分钟），
+    # 开发者每次上报时收据必然"已过期"。沙箱收据对外放行 24h 便于联调；
+    # 生产环境不受影响（真实用户收据来自生产 In-App 环境）。
+    if env == "sandbox" and expires_at is not None:
+        sandbox_min = datetime.now(timezone.utc) + timedelta(hours=24)
+        if expires_at < sandbox_min:
+            expires_at = sandbox_min
+    now_tz = datetime.now(timezone.utc)
+    if expires_at is not None and expires_at <= now_tz and env != "sandbox":
         revoke_by_original_tx(original_tx, reason="receipt_expired")
         return {
             "ok": False, "status": status, "vip": False,
@@ -832,6 +968,15 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
         conn = get_conn()
         try:
             with conn.cursor() as cur:
+                # ⚠️ raw 只留关键字段：整个 result 里带 ~5KB 的已签名 receipt 串，
+                # 截断到 8000 会切在字符串中间 → JSON 畸形 → INSERT 失败（曾导致所有
+                # 购买校验都 400 的根因）。
+                slim = {
+                    "environment": result.get("environment"),
+                    "status": result.get("status"),
+                    "latest_receipt_info": result.get("latest_receipt_info"),
+                    "pending_renewal_info": result.get("pending_renewal_info"),
+                }
                 cur.execute(
                     """
                     INSERT INTO iap_transactions
@@ -842,7 +987,7 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
                     """,
                     (
                         user_id, env, transaction_id, original_tx, product_id, expires_at,
-                        json.dumps(result, ensure_ascii=False)[:8000],
+                        json.dumps(slim, ensure_ascii=False)[:8000],
                     ),
                 )
                 cur.execute(
