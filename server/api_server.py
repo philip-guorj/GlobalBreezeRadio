@@ -6319,7 +6319,7 @@ def apple_verify(req: AppleReceiptRequest, request: Request):
         logging.getLogger(__name__).warning("Apple 收据校验请求失败: %s", exc)
         raise HTTPException(502, f"Apple 校验服务请求失败: {exc}")
 
-    granted = entitlement.grant_from_apple(uid, result, env)
+    granted = entitlement.grant_from_apple(uid, result, env, device_id=req.device_id or "")
     if not granted.get("ok"):
         raise HTTPException(400, granted.get("message", "收据校验失败"))
 

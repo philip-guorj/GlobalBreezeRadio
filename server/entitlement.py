@@ -919,7 +919,7 @@ def _grant_via_app_store_api(receipt_data: str):
     return {"status": res.get("status")}
 
 
-def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
+def grant_from_apple(user_id: int, result: dict, env: str, device_id: str = "") -> dict:
     """从 Apple 校验结果中提取最新订阅交易并写入账号级权益。"""
     status = result.get("status")
     if status != 0:
@@ -967,11 +967,15 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
 
     try:
         conn = get_conn()
+        _old_uid = None   # 换绑时记录被转移的旧账号，commit 后清缓存用
         try:
             with conn.cursor() as cur:
-                # ==== 订阅绑定（防收据转播）：一笔订阅只属于第一个登记的账号 ====
-                # 收据可被任意账号重复上报（尤其沙箱收据场景），
-                # 若不绑定归属，换账号点「恢复已购」就能白拿会员。
+                # ==== 订阅绑定（防收据转播）：一笔订阅只属于一个账号 ====
+                # 收据可被任意账号重复上报（尤其沙箱收据场景），若不绑定归属，
+                # 换账号点「恢复已购」就能白拿会员。
+                # 换绑例外：同一台设备（device_id 一致）上切换我们的 App 账号是
+                # 合法场景（用户重新注册/换号），允许转移归属；跨设备上报
+                # （收据被泄露给他人）仍一律拒绝。
                 cur.execute(
                     """
                     SELECT user_id FROM iap_transactions
@@ -981,11 +985,43 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
                     (original_tx,),
                 )
                 r = cur.fetchone()
-                if r is not None and r[0] != user_id:
-                    return {
-                        "ok": False, "status": status, "vip": False,
-                        "message": "该订阅已绑定其他账号，如需换绑请联系客服",
-                    }
+                if r is not None:
+                    _old_uid = r[0]
+
+                if _old_uid is not None and _old_uid != user_id:
+                    cur.execute(
+                        """
+                        SELECT device_id FROM iap_transactions
+                         WHERE platform='ios' AND original_transaction_id=%s
+                           AND device_id IS NOT NULL AND device_id <> ''
+                         ORDER BY created_at DESC LIMIT 1
+                        """,
+                        (original_tx,),
+                    )
+                    d = cur.fetchone()
+                    bound_dev = d[0] if d else None
+                    if (bound_dev and device_id
+                            and device_id == bound_dev):
+                        # 同设备换绑：旧账号权益立即失效（一笔订阅同时只归属一人）
+                        cur.execute(
+                            """
+                            UPDATE user_entitlements
+                               SET is_active=FALSE, updated_at=NOW()
+                             WHERE platform='ios' AND original_transaction_id=%s
+                               AND user_id=%s
+                            """,
+                            (original_tx, _old_uid),
+                        )
+                        logger.info("订阅 %s 换绑：user %s -> %s（同设备）",
+                                    original_tx, _old_uid, user_id)
+                    else:
+                        logger.info(
+                            "订阅 %s 拒绝跨账号上报：user %s -> %s（device 不匹配）",
+                            original_tx, _old_uid, user_id)
+                        return {
+                            "ok": False, "status": status, "vip": False,
+                            "message": "该订阅已绑定其他账号，如需换绑请联系客服",
+                        }
                 # ⚠️ raw 只留关键字段：整个 result 里带 ~5KB 的已签名 receipt 串，
                 # 截断到 8000 会切在字符串中间 → JSON 畸形 → INSERT 失败（曾导致所有
                 # 购买校验都 400 的根因）。
@@ -999,23 +1035,26 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
                     """
                     INSERT INTO iap_transactions
                       (user_id, platform, environment, transaction_id, original_transaction_id,
-                       product_id, expires_date, raw, created_at)
-                    VALUES (%s,'ios',%s,%s,%s,%s,%s,%s,NOW())
+                       product_id, expires_date, raw, device_id, created_at)
+                    VALUES (%s,'ios',%s,%s,%s,%s,%s,%s,%s,NOW())
                     ON CONFLICT (platform, transaction_id) DO NOTHING
                     """,
                     (
                         user_id, env, transaction_id, original_tx, product_id, expires_at,
                         json.dumps(slim, ensure_ascii=False)[:8000],
+                        (device_id or "")[:64],
                     ),
                 )
-                # 把本订阅此前匿名（因 Apple 通知进来）登记的交易行补绑给该账号
+                # 归属归一：本订阅所有交易行归属当前账号（换绑/补绑匿名行一并处理）；
+                # device 只在提供时写入（通知路径没有设备信息，不能清掉已有值）
                 cur.execute(
                     """
-                    UPDATE iap_transactions SET user_id=%s
+                    UPDATE iap_transactions
+                       SET user_id=%s,
+                           device_id=COALESCE(NULLIF(%s,''), device_id)
                      WHERE platform='ios' AND original_transaction_id=%s
-                       AND user_id IS NULL
                     """,
-                    (user_id, original_tx),
+                    (user_id, (device_id or "")[:64], original_tx),
                 )
                 cur.execute(
                     """
@@ -1031,6 +1070,16 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
                     """,
                     (user_id, product_id, original_tx, expires_at),
                 )
+                # 同一时刻一笔订阅只激活一个账号：撤销其他账号的该订阅权益
+                cur.execute(
+                    """
+                    UPDATE user_entitlements
+                       SET is_active=FALSE, updated_at=NOW()
+                     WHERE platform='ios' AND original_transaction_id=%s
+                       AND user_id <> %s
+                    """,
+                    (original_tx, user_id),
+                )
             conn.commit()
         finally:
             conn.close()
@@ -1039,6 +1088,8 @@ def grant_from_apple(user_id: int, result: dict, env: str) -> dict:
         return {"ok": False, "status": status, "message": f"写入权益失败: {exc}"}
 
     invalidate_vip_cache(user_id)
+    if _old_uid is not None and _old_uid != user_id:
+        invalidate_vip_cache(_old_uid)
     return {
         "ok": True,
         "vip": True,
