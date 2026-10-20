@@ -211,8 +211,14 @@
         if (purchasing) return;
         purchasing = true;
         try {
-            var offer = store.get(productId);
-            var ret = offer ? store.order(offer) : null;
+            // ⚠️ store.order() 要传 **Offer**，不是 Product：SK1 适配器把 offer.id≠'$' 视为
+            // 促销签名 offer，直接丢 Product 进去必然报 "Missing additionalData.appStore.discount"。
+            // 且 iOS 免签下单普通 payment 即自动应用「7 天免费试用」（introductory 不走签名路径），
+            // 所以这里显式构造默认('$') offer 下单。
+            var p = store.get(productId);
+            var off = p && typeof p.getOffer === 'function' ? p.getOffer() : null;
+            var offerObj = off ? { platform: off.platform, productId: productId, id: '$' } : null;
+            var ret = offerObj ? store.order(offerObj) : null;
             if (ret && typeof ret.then === 'function') {
                 // ⚠️ v13 语义：order() 失败/取消时 Promise **正常 resolve 出 IError**（不 reject），
                 // 成功发起支付则 resolve undefined，交易由 approved→verify→verified 回调收尾。
