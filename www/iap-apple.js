@@ -257,16 +257,59 @@
         }
     }
 
+    var _restoring = false;
     function restore() {
         if (!store || typeof store.restorePurchases !== 'function') {
             toast(_t2('iapNoRestore', '当前环境不支持恢复购买'));
             return;
         }
-        try { store.restorePurchases(); } catch (e) { /* ignore */ }
+        if (_restoring) {
+            toast(_t2('iapRestoringBusy', '正在恢复，请稍候…'));
+            return;
+        }
+        _restoring = true;
         toast(_t2('iapRestoring', '正在恢复购买…'));
-        // 恢复会触发 verified→validator→服务端校验；这里再补一次服务端对账，
-        // 双保险覆盖「已订阅但本地队列未弹出」的场景（最常见：卸载重装）。
-        _reconcile();
+        var settled = false;
+        function settle(err) {
+            if (settled) return;
+            settled = true;
+            // 给交易校验/发放留出时间（restore 结束后 validator 可能还在跑）
+            setTimeout(function () {
+                _restoring = false;
+                var E = global.Entitlement;
+                var refresh = (E && typeof E.refresh === 'function') ? E.refresh() : null;
+                var finish = function () {
+                    if (E && typeof E.isVip === 'function' && E.isVip()) {
+                        if (typeof E.showActivated === 'function') E.showActivated();
+                        else toast(_t2('iapRestored', '已成功恢复你的 VIP'));
+                        return;
+                    }
+                    if (err && err.message && err.code !== 10409) {
+                        // 10409 = 无可恢复交易（iOS 常见），转为友好提示
+                        toast(_t2('iapRestoreNone', '没有找到可恢复的购买'));
+                        return;
+                    }
+                    // 双保险：本地队列空但服务端可能已有效益记录（换设备/重装场景）
+                    _reconcile();
+                    toast(_t2('iapRestoreNone', '没有找到可恢复的购买')
+                        + '（' + ((err && err.message) || _t2('iapRestoreHint', '请先登录购买时的账号')) + '）');
+                };
+                if (refresh && typeof refresh.then === 'function') refresh.then(finish, finish);
+                else finish();
+            }, 600);
+        }
+        try {
+            var pr = store.restorePurchases();
+            if (pr && typeof pr.then === 'function') {
+                pr.then(function (err) { settle(err); }, function (e) { settle(e); });
+            } else {
+                setTimeout(function () { settle(null); }, 2500);
+            }
+            // 兜底超时：restore 事件流若卡住，8 秒后强制结算
+            setTimeout(function () { settle(null); }, 8000);
+        } catch (e) {
+            settle(e);
+        }
     }
 
     // ============ 购买弹层 ============
