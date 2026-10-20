@@ -29,6 +29,7 @@
 
     var store = null;
     var purchasing = false;
+    var _purchasingSince = 0;
     var booted = false;
     var retry = 0;
 
@@ -208,8 +209,17 @@
     // ============ 购买 / 恢复 ============
     function buy(productId) {
         if (!store) { toast(_t2('iapNoIAP', '当前环境不支持内购')); return; }
-        if (purchasing) return;
+        if (purchasing) {
+            // 兜底：异常路径可能漏 release，14 秒后自动放行一次
+            if (Date.now() - (_purchasingSince || 0) > 14000) {
+                purchasing = false;
+            } else {
+                toast(_t2('iapBusy', '正在处理上一笔支付，请稍候…'));
+                return;
+            }
+        }
         purchasing = true;
+        _purchasingSince = Date.now();
         try {
             // ⚠️ store.order() 要传 **Offer**，不是 Product：SK1 适配器把 offer.id≠'$' 视为
             // 促销签名 offer，直接丢 Product 进去必然报 "Missing additionalData.appStore.discount"。
