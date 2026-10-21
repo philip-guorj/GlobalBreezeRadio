@@ -19,7 +19,11 @@ let _useFixedGain = true;
 const TARGET_RMS = 0.25;
 const SMOOTH_FACTOR = 0.3;
 const GAIN_MIN = 0.1;
-const GAIN_MAX = 4.0;       // 最大增益上限
+// 最大增益上限：8x = +18dB。
+// 之前是 4x(+12dB)，但全库有 2098 个在播台的 gain_db 落在 12~18dB 区间，
+// 被这个上限截断 → 归一化不到位，用户听感就是"有的台还是偏小"。
+// 更高的值不再放（>18dB 基本是测量异常/死流，放大会把底噪轰出来）。
+const GAIN_MAX = 8.0;       // 最大增益上限（+18dB）
 const MEASURE_INTERVAL = 100;
 const SILENCE_THRESHOLD = 0.001;
 
