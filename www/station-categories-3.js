@@ -733,6 +733,12 @@
                     try { localStorage.setItem('radioLanguage', code); } catch (e) {}
                 }
                 _syncButtons();
+                // 重渲染「我的」页：账号 / 音量稳定 / 同步等卡片文案由 innerHTML 烘焙，
+                // 不在 applyTranslations 的静态元素清单内，切语言后必须整页重渲染，
+                // 否则卡片停留在旧语言（与收听历史页 language-changed 重渲染同一套路）。
+                if (typeof window.refreshMinePage === 'function') {
+                    try { window.refreshMinePage(); } catch (e) {}
+                }
                 if (typeof window.showToast === 'function') {
                     var msg = (code === 'zh')
                         ? ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastZh') : '') || '已切换为中文')
