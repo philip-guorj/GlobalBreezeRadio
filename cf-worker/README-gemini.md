@@ -9,9 +9,9 @@
 ┌─ OpenCode（本机编码助手）
 │    默认 breeze-gemini/gemini-3.8-flash
 │    └─ 失败自动降级（插件 model-failover）
-│         → agnes/agnes-3.0-flash      （apihub，免费）
-│         → opencode/glm-5.3-flash-free（OpenCode 系统免费）
-│         → opencode/beam-free         （OpenCode 系统免费）
+│         → opencode/glm-5.3-flash-free （OpenCode 系统免费）
+│         → opencode/deepseek-v4.1-flash-free（OpenCode 系统免费）
+│         → agnes/agnes-3.0-flash       （apihub，免费）
 │
 ├─ CodeBuddy（跨端编码工具）
 │    base https://gemini.breezeradio.com.cn/v1，key 随便填（Worker 忽略）
@@ -60,10 +60,12 @@ cd cf-worker && npx wrangler deploy
 - 触发：HTTP 401/402/403/408/425/429/500/502/503/504 或无状态码传输错
   （上下文溢出等模型自身逻辑错误不降级，走 OpenCode 内建）
 - 动作：`session.retry` 钩子里 `switchModel` 到链上下一位并立即重试；
-  任一请求成功即重置回链首
-- 上限：单链走完或满 `maxAttempts`(4) → 原始错误如实交还
-- 实测：`dead` 死 provider → 首发失败 → 自动切 `glm-5.3-flash-free`
-  → 成功返回，全程静默
+  链位由「失败模型在链中的位置」推导（无状态、可自我纠正）
+- 上限：走完链路后交还 OpenCode 原生重试策略与错误
+- 实测（2026-10-21）：死链 `dead1 → dead2 → agnes` 三跳穿透成功；
+  正式链 `gemini-3.8-flash → glm-free → deepseek-free → agnes` 已验证
+- 注意：`retry` 钩子的 `attempt` 是全局物理次数（首发=1），
+  不要拿它当「链内跳数」闸门，否则会在链没走完时提前掐断降级
 
 ### 手动切换
 - TUI：`/models`
@@ -87,7 +89,7 @@ BR_AI_MODEL=gemini-3.8-flash
 - Worker 出口 POP 落 HK 时仍可能三发都被拒（约 10% 概率）——服务端/本地端
   会**立即**落 agnes/免费兜底，不阻塞用户；OpenCode 侧由 model-failover 吸收
 - Gemini 3.x 为思考型模型：`max_tokens` 太小会被思考耗尽返回空
-  OpenAI 兼容层的 W Error 404 时浏览器（如 404 "no longer available"）通常
-  已被 mapLegacyModel 覆盖；若 Google 未来再换代模型名，更新映射表即可
+- 旧模型名 404（"no longer available"）已由 `mapLegacyModel` 覆盖；
+  若 Google 未来再换代模型名，更新映射表即可
 - Worker 出口 POP 落在 HK 时仍可能 3 发全拒（~10% 概率）；
   客户端(OpenCode/br-api)都有下一层兜底，用户无感
