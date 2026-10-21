@@ -57,13 +57,17 @@ function mapLegacyModel(name) {
   return pure;
 }
 
-// 清洗 Groq 模型名（去除客户端可能携带的 groq/ 前缀）
+// 清洗 Groq 模型名（去除客户端可能携带的 groq/ 前缀，并映射短别名）
 function sanitizeGroqModel(name) {
   if (typeof name !== 'string') return name;
   let m = name.trim();
   if (m.toLowerCase().startsWith('groq/')) {
     m = m.slice(5);
   }
+  const low = m.toLowerCase();
+  if (low === 'gpt-oss-120b') return 'openai/gpt-oss-120b';
+  if (low === 'gpt-oss-20b') return 'openai/gpt-oss-20b';
+  if (low === 'qwen-3.8-27b' || low === 'qwen3.8-27b') return 'qwen/qwen3.8-27b';
   return m;
 }
 
