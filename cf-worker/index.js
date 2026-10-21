@@ -337,6 +337,19 @@ async function handleGroq(body, env) {
     filtered.model = sanitizeGroqModel(filtered.model);
   }
 
+  // Groq 只认 `reasoning` 字段，不认 `reasoning_content`。
+  // OpenCode 的 OpenAI 兼容层在重打包多轮历史时，会把 reasoning 塞进 `reasoning_content`，
+  // 这里在网关侧统一重命名，避免 400。
+  if (Array.isArray(filtered.messages)) {
+    filtered.messages = filtered.messages.map((m) => {
+      if (m && typeof m === 'object' && m.role === 'assistant' && m.reasoning_content !== undefined) {
+        const { reasoning_content, ...rest } = m;
+        return { ...rest, reasoning: reasoning_content };
+      }
+      return m;
+    });
+  }
+
   // 保护：Groq 多数模型 max_completion_tokens / max_tokens 上限通常为 16384，
   // 客户端（如 OpenCode）常默认发 32k/64k 导致 400，自动限幅
   if (typeof filtered.max_completion_tokens === 'number' && filtered.max_completion_tokens > 16384) {
@@ -418,6 +431,7 @@ async function handleGroq(body, env) {
     return textResponse({
       error: aborted ? 'Groq upstream timeout' : 'Groq upstream error',
       message: (err && err.message) || String(err),
+      detail: String((err && err.stack) || err),
     }, aborted ? 504 : 502);
   } finally {
     clearTimeout(timer);
