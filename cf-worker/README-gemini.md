@@ -8,12 +8,18 @@
 ```
 ┌─ OpenCode（本机编码助手）
 │    统一 base: https://models.breezeradio.com.cn/v1
-│    默认 breeze-gemini/gemini-3.8-flash
-│    支持直切 Groq 极速模型（openai/gpt-oss-120b、openai/gpt-oss-20b、qwen/qwen3.8-27b）
-│    └─ 失败自动降级（插件 model-failover）
-│         → opencode/glm-5.3-flash-free （OpenCode 系统免费）
-│         → opencode/deepseek-v4.1-flash-free（OpenCode 系统免费）
-│         → agnes/agnes-3.0-flash       （apihub，免费）
+│    ├─ 分组 1: Breeze Gemini（主力与自动调度）
+│    │    默认 breeze-gemini/gemini-3.8-flash
+│    │    └─ 失败自动降级（插件 model-failover，仅接管主力链）：
+│    │         → opencode/glm-5.3-flash-free （OpenCode 系统免费）
+│    │         → opencode/deepseek-v4.1-flash-free（OpenCode 系统免费）
+│    │         → agnes/agnes-3.0-flash       （apihub，免费）
+│    │
+│    └─ 分组 2: Breeze Groq（极速特种兵，按需手动点选）
+│         → breeze-groq/openai/gpt-oss-120b （旗舰推理）
+│         → breeze-groq/openai/gpt-oss-20b  （秒级轻量）
+│         → breeze-groq/qwen/qwen3.8-27b    （中文极速）
+│         （手动选特种兵时，插件不横加干预，原汁原味极速推理）
 │
 ├─ CodeBuddy（跨端编码工具）
 │    base https://models.breezeradio.com.cn/v1，key 随便填（Worker 忽略）
