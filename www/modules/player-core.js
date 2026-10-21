@@ -297,6 +297,9 @@
         BR._currentSessionId = null;
         BR._currentPlayingStation = null;
         window._stopRecommendTimer();
+        if (window.LoudnessCollector && typeof window.LoudnessCollector.onStop === 'function') {
+            try { window.LoudnessCollector.onStop(); } catch (e) {}
+        }
     }
 
     // ==================== 开始收听会话 ====================
@@ -325,6 +328,9 @@
         autoReportDelay();
         startAutoDelayCheck();
         window._startRecommendTimer();
+        if (window.LoudnessCollector && typeof window.LoudnessCollector.onPlay === 'function') {
+            try { window.LoudnessCollector.onPlay(station); } catch (e) {}
+        }
     }
 
     // ==================== 停止播放 ====================

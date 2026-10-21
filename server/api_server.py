@@ -1225,6 +1225,17 @@ class HeartbeatRecord(BaseModel):
     ua: str = ""
 
 
+class LoudnessTelemetry(BaseModel):
+    # 收听过程响度遥测（端侧采集众包样本）
+    station_id: int
+    duration_sec: int
+    mean_db: float
+    peak_db: Optional[float] = None
+    sample_count: Optional[int] = 0
+    device_id: Optional[str] = None
+    client: Optional[str] = None
+
+
 @app.post("/api/v2/usage/page-view")
 def log_page_view(req: PageViewRecord, request: Request):
     """记录用户页面访问（登录/匿名均可）"""
@@ -1315,6 +1326,67 @@ def log_heartbeat(req: HeartbeatRecord, request: Request):
             conn.commit()
         except Exception:
             pass
+        return {"status": "error", "detail": str(e)}, 500
+    finally:
+        conn.close()
+
+
+@app.post("/api/v2/telemetry/loudness")
+def report_loudness_telemetry(req: LoudnessTelemetry, request: Request):
+    """
+    接收端侧收听过程中的响度采样（众包飞轮）。
+    有效收听满 30s 以上、有效 mean_db 在合理范围 [-60.0, -1.0] 的样本，
+    写入样本流水，并通过指数滑动平均（EMA）平滑校准 stations.loudness_db 与 gain_db。
+    """
+    if req.station_id <= 0 or req.duration_sec < 30 or req.mean_db < -60.0 or req.mean_db > -1.0:
+        return {"status": "ignored", "reason": "invalid_parameters"}
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 1. 记样本流水
+            cur.execute(
+                """INSERT INTO station_loudness_samples
+                       (station_id, duration_sec, mean_db, peak_db, sample_count, device_id, client)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (req.station_id, req.duration_sec, round(req.mean_db, 2),
+                 round(req.peak_db, 2) if req.peak_db is not None else None,
+                 req.sample_count or 0, (req.device_id or "")[:64], (req.client or "")[:32])
+            )
+
+            # 2. 读取电台当前响度
+            cur.execute("SELECT loudness_db, loudness_sample_count FROM stations WHERE id = %s", (req.station_id,))
+            row = cur.fetchone()
+            if not row:
+                conn.commit()
+                return {"status": "ok", "detail": "station_not_found"}
+
+            old_loudness, old_count = row[0], row[1] or 0
+
+            # 3. 平滑迭代
+            if old_loudness is None or old_loudness < -40.0:
+                new_loudness = round(req.mean_db, 1)
+            else:
+                # 学习率 alpha：30s 约 0.02，3分钟以上约 0.08，单次最大 0.10，防极端样本颠簸
+                alpha = min(0.10, max(0.02, req.duration_sec / 1800.0))
+                new_loudness = round(float(old_loudness) * (1.0 - alpha) + req.mean_db * alpha, 1)
+
+            # 对齐客户端增益上限 [-12.0, +18.0]
+            new_gain = round(-13.0 - new_loudness, 1)
+            new_gain = max(-12.0, min(18.0, new_gain))
+
+            cur.execute(
+                """UPDATE stations
+                   SET loudness_db = %s, gain_db = %s,
+                       loudness_sample_count = coalesce(loudness_sample_count, 0) + 1,
+                       loudness_measured_at = NOW()
+                   WHERE id = %s""",
+                (new_loudness, new_gain, req.station_id)
+            )
+        conn.commit()
+        return {"status": "ok", "new_loudness": new_loudness, "new_gain": new_gain}
+    except Exception as e:
+        conn.rollback()
         return {"status": "error", "detail": str(e)}, 500
     finally:
         conn.close()
