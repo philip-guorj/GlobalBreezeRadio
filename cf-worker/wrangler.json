@@ -11,6 +11,10 @@
     {
       "pattern": "gemini.breezeradio.com.cn",
       "custom_domain": true
+    },
+    {
+      "pattern": "models.breezeradio.com.cn",
+      "custom_domain": true
     }
   ],
   "triggers": {

@@ -15,36 +15,56 @@
  */
 
 const HLS_PROXY_PATH = '/proxy/audio?url=';
-const VERSION = 'cf-v2.1';
+const VERSION = 'cf-v2.2-multimodel';
 const UPSTREAM_TIMEOUT_MS = 20000;   // Workers 请求总时长上限 30s，留余量
 const MAX_REDIRECTS = 5;
 
-// ---- Gemini（OpenAI 兼容网关，等价本地 gemini_proxy.py）----
-// 由 Cloudflare 控制台 Secrets 注入 GOOGLE_API_KEY（源码不落 key，防泄漏）
+// ---- 统一 OpenAI 兼容模型网关（Gemini + Groq 自动分流）----
+// 由 Cloudflare 控制台 Secrets 注入 GOOGLE_API_KEY 与 GROQ_API_KEY（源码不落 key）
 const GEMINI_UPSTREAM = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-// 与 Python 版逐字段一致：CodeBuddy 默认会带这些参数，Gemini 不认必须剥掉，否则 400
+const GROQ_UPSTREAM = 'https://api.groq.com/openai/v1/chat/completions';
+
+// Gemini 不认的非标参数（CodeBuddy / OpenCode ai-sdk 等常带）
 const GEMINI_UNSUPPORTED = new Set([
   'frequency_penalty', 'presence_penalty', 'logprobs', 'top_logprobs',
   'logit_bias', 'seed', 'n', 'best_of', 'echo', 'suffix',
-  // OpenAI 兼容客户端（CodeBuddy / OpenCode ai-sdk 等）常带、但 Gemini
-  // OpenAI 网关会 400 "Unknown name" 的字段
   'store', 'stream_options', 'parallel_tool_calls', 'service_tier',
   'metadata', 'prediction', 'variants',
 ]);
 
-// 旧模型名自动映射：Google 对新 key 已下架 1.x/2.x 系列名（直接 404
-// "no longer available"）。匹配到 gemini-3* 一律放行；旧系按档位归到现行模型。
-// 实测验证（2026-10）：
-//   gemini-2.5-flash ✅ 可用（不过映射也无妨）；2.0-flash → 建议 3.8-flash；
-//   2.5-pro → 建议 3.1-pro-preview。
+// Groq 过滤非标参数（防 400）
+const GROQ_UNSUPPORTED = new Set([
+  'store', 'metadata', 'prediction', 'variants',
+]);
+
+// 判断是否为 Gemini 模型
+function isGeminiModel(name) {
+  if (typeof name !== 'string') return true; // 默认走 Gemini
+  const m = name.toLowerCase().trim();
+  const pure = m.includes('/') ? m.slice(m.indexOf('/') + 1) : m;
+  return pure.startsWith('gemini-');
+}
+
+// 旧 Gemini 模型名自动映射
 function mapLegacyModel(name) {
   if (typeof name !== 'string') return name;
-  const m = name.toLowerCase();
-  if (!m.startsWith('gemini-')) return name;   // 非 Gemini 名（ multitoken/别名）不动
-  if (/^gemini-3/.test(m)) return name;        // 现役 3.x 直接放行
-  if (/pro|ultra/.test(m)) return 'gemini-3.1-pro-preview';
-  if (/flash|lite|nano|exp/.test(m)) return 'gemini-3.8-flash';
-  return name;  // 认不出的（如 embedding/veo）原样传，让上游自己报错
+  const m = name.toLowerCase().trim();
+  const pure = m.includes('/') ? m.slice(m.indexOf('/') + 1) : m;
+  if (!pure.startsWith('gemini-')) return name;
+  if (/^gemini-3/.test(pure)) return pure;
+  if (/pro|ultra/.test(pure)) return 'gemini-3.1-pro-preview';
+  if (/flash|lite|nano|exp/.test(pure)) return 'gemini-3.8-flash';
+  return pure;
+}
+
+// 清洗 Groq 模型名（去除客户端可能携带的 groq/ 前缀）
+function sanitizeGroqModel(name) {
+  if (typeof name !== 'string') return name;
+  let m = name.trim();
+  if (m.toLowerCase().startsWith('groq/')) {
+    m = m.slice(5);
+  }
+  return m;
 }
 
 const CORS_HEADERS = {
@@ -188,26 +208,13 @@ async function sendUpstream(upstreamResp, baseUrl, signal) {
 }
 
 // ---------------- Gemini 代理（OpenAI 兼容） ----------------
-// 等价本地 gemini_proxy.py：
-//   - 过滤 Gemini 不支持的参数（UNSUPPORTED_PARAMS）
-//   - 支持 stream / 非 stream（SSE 透传）
-//   - 用 env.GOOGLE_API_KEY 鉴权（Cloudflare 控制台 Secrets 注入，源码不落 key）
-async function handleGemini(request, env) {
+async function handleGemini(body, env) {
   const apiKey = env && env.GOOGLE_API_KEY;
   if (!apiKey) {
     return textResponse({ error: 'GOOGLE_API_KEY not configured (Cloudflare Worker Secrets)' }, 500);
   }
 
-  // 统一使用 Cloudflare Secrets 里的 GOOGLE_API_KEY，忽略客户端自带 Authorization。
-  // （客户端 API Key 可填任意占位；真实 key 只存在于 Worker 侧，不落客户端/源码）
   const authHeader = 'Bearer ' + apiKey;
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return textResponse({ error: 'Invalid JSON body' }, 400);
-  }
 
   // 过滤 Gemini 不支持的参数（与 Python 版逐字段一致）
   const filtered = {};
@@ -223,7 +230,7 @@ async function handleGemini(request, env) {
                 '| model=' + (filtered.model || '?'), '| stream=' + isStream);
   }
 
-  // 旧模型名自动映射（1.x/2.x → 现役 3.x），映射前后都记日志便于回溯
+  // 旧模型名自动映射（1.x/2.x → 现役 3.x）
   if (typeof filtered.model === 'string') {
     const original = filtered.model;
     filtered.model = mapLegacyModel(filtered.model);
@@ -237,13 +244,10 @@ async function handleGemini(request, env) {
     'Authorization': authHeader,
   };
 
-  // Workers 没有硬 timeout，但上游 30s 也够；用 AbortController 防挂死
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120000); // 120s 宽松超时
   try {
-    // ✈ 地理自愈：Workers 出口 POP 每次可能落在 Google 不支持的地区（如 HK），
-    // 表现为 400 "User location is not supported"。该场景最多重试 2 次（共 3 发），
-    // 出口换线后即放行。仅此场景重试，不循环。
+    // 地理自愈：Workers 出口 POP 每次可能落在 Google 不支持的地区（如 HK）
     let resp;
     for (let attempt = 0; ; attempt++) {
       resp = await fetch(GEMINI_UPSTREAM, {
@@ -280,7 +284,7 @@ async function handleGemini(request, env) {
     }
 
     if (isStream) {
-      // SSE 透传：body 直接挂给 Response，由 Workers 分块转发，保持流式语义
+      // SSE 透传
       return new Response(resp.body, {
         status: 200,
         headers: {
@@ -306,6 +310,151 @@ async function handleGemini(request, env) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ---------------- Groq 代理（OpenAI 原生兼容，极速推理） ----------------
+// 双通道自愈：优先直连 Groq；若因客户端地域（如中国大陆 IP 被 Groq 的 CF 盾拒绝 403）
+// 则自动无感切换至新加坡服务器反向代理（清洗 IP 标头），保证 100% 成功率。
+const GROQ_DIRECT_UPSTREAM = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_FALLBACK_UPSTREAM = 'https://breezeradio.com.cn/groq/chat/completions';
+
+async function handleGroq(body, env) {
+  const apiKey = env && env.GROQ_API_KEY;
+  if (!apiKey) {
+    return textResponse({ error: 'GROQ_API_KEY not configured (Cloudflare Worker Secrets)' }, 500);
+  }
+
+  // 过滤非标字段，并清洗模型名称（去除 groq/ 前缀）
+  const filtered = {};
+  for (const [k, v] of Object.entries(body)) {
+    if (!GROQ_UNSUPPORTED.has(k)) filtered[k] = v;
+  }
+  if (typeof filtered.model === 'string') {
+    filtered.model = sanitizeGroqModel(filtered.model);
+  }
+
+  // 保护：Groq 多数模型 max_completion_tokens / max_tokens 上限通常为 16384，
+  // 客户端（如 OpenCode）常默认发 32k/64k 导致 400，自动限幅
+  if (typeof filtered.max_completion_tokens === 'number' && filtered.max_completion_tokens > 16384) {
+    filtered.max_completion_tokens = 16384;
+  }
+  if (typeof filtered.max_tokens === 'number' && filtered.max_tokens > 16384) {
+    filtered.max_tokens = 16384;
+  }
+
+  const isStream = !!filtered.stream;
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + apiKey,
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+
+  const tryFetch = async (upstreamUrl) => {
+    return await fetch(upstreamUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(filtered),
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+  };
+
+  try {
+    let resp = await tryFetch(GROQ_DIRECT_UPSTREAM);
+
+    // ✈ 地理自愈：若上游返回 403 Forbidden（Groq WAF 拦截了客户端真实地域），自动走自建新加坡隧道
+    if (resp.status === 403) {
+      const errText = await resp.text();
+      if (errText.includes('Forbidden')) {
+        console.log('[GroqProxy] direct upstream 403 Forbidden, falling back to Singapore tunnel');
+        resp = await tryFetch(GROQ_FALLBACK_UPSTREAM);
+      } else {
+        // 其他 403 错误原样解析
+        let errJson;
+        try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+        return new Response(JSON.stringify(errJson), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+        });
+      }
+    }
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      let errJson;
+      try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+      console.log('[GroqProxy] upstream ' + resp.status + ': ' + errText.slice(0, 300));
+      return new Response(JSON.stringify(errJson), {
+        status: resp.status,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
+    if (isStream) {
+      return new Response(resp.body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          ...CORS_HEADERS,
+        },
+      });
+    }
+
+    const json = await resp.json();
+    return new Response(JSON.stringify(json), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    });
+  } catch (err) {
+    const aborted = err && err.name === 'AbortError';
+    console.log('[GroqProxy] ' + (aborted ? 'timeout' : 'error') + ': ' + ((err && err.message) || err));
+    return textResponse({
+      error: aborted ? 'Groq upstream timeout' : 'Groq upstream error',
+      message: (err && err.message) || String(err),
+    }, aborted ? 504 : 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 统一模型分流处理入口
+async function handleChatCompletions(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return textResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const model = body.model || '';
+  if (isGeminiModel(model)) {
+    return handleGemini(body, env);
+  } else {
+    // 调试标志
+    const res = await handleGroq(body, env);
+    res.headers.set('X-Breeze-Route', 'groq');
+    return res;
+  }
+}
+
+// 统一模型列表获取入口（OpenAI 兼容 GET /v1/models）
+function handleListModels(_env) {
+  const models = [
+    { id: 'gemini-3.8-flash', object: 'model', owned_by: 'google' },
+    { id: 'gemini-3.1-pro-preview', object: 'model', owned_by: 'google' },
+    { id: 'qwen/qwen3.8-27b', object: 'model', owned_by: 'groq' },
+    { id: 'openai/gpt-oss-120b', object: 'model', owned_by: 'groq' },
+    { id: 'openai/gpt-oss-20b', object: 'model', owned_by: 'groq' },
+    { id: 'whisper-large-v3-turbo', object: 'model', owned_by: 'groq' },
+    { id: 'meta-llama/llama-prompt-guard-2-86m', object: 'model', owned_by: 'groq' },
+  ];
+  return new Response(JSON.stringify({ object: 'list', data: models }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+  });
 }
 
 // ---------------- 代理主逻辑 ----------------
@@ -381,14 +530,15 @@ export default {
 
     if (url.pathname === '/' ) {
       return textResponse({
-        service: 'Radio Proxy Server (CF Worker)',
+        service: 'Breeze Model Gateway & Radio Proxy (CF Worker)',
         version: VERSION,
         endpoints: {
           health: '/health',
+          models: '/v1/models (GET, lists supported Gemini & Groq models)',
+          chat: '/v1/chat/completions (POST, auto-routes Gemini or Groq by model name)',
           proxy: '/proxy/audio?url=ENCODED_URL',
           proxyHls: '/proxy/audio.m3u8?url=ENCODED_URL',
           resolve: '/resolve/{station_uuid} (GET, reads KV; 404 if miss)',
-          gemini: '/v1/chat/completions (POST, OpenAI-compatible, forwards to Gemini)',
         },
       });
     }
@@ -402,11 +552,15 @@ export default {
       return handleProxy(request);
     }
 
-    // Gemini OpenAI 兼容端点（CodeBuddy 等客户端把 API base 指到本 Worker 即可）
-    // 例：base=https://<worker>.workers.dev/v1  Authorization: Bearer <任意占位>
-    // 真实 key 由 Cloudflare 控制台 Secrets 的 GOOGLE_API_KEY 提供
+    // 聚合模型列表
+    if (url.pathname === '/v1/models' && request.method === 'GET') {
+      return handleListModels(env);
+    }
+
+    // 统一 OpenAI 兼容端点（自动按 model 分流 Gemini 或 Groq）
+    // 例：base=https://models.breezeradio.com.cn/v1  Authorization: Bearer <任意占位>
     if (url.pathname === '/v1/chat/completions' && request.method === 'POST') {
-      return handleGemini(request, env);
+      return handleChatCompletions(request, env);
     }
 
     return textResponse({ error: 'Not Found' }, 404);

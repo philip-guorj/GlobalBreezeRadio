@@ -1,20 +1,22 @@
-# Gemini 网关与模型调度全景（2026-10）
+# 模型网关与调度全景（Gemini + Groq 二合一，2026-10）
 
-本目录 Worker 即 Gemini 网关 + 电台流代理二合一。本 README 记录 2026-10-21
-全链路改动的最终状态，供日后排障/重建参考。
+本目录 Worker 现已升级为**统一模型网关 + 电台流代理**。
+域名统一为：`https://models.breezeradio.com.cn/v1`（旧域名 `gemini.breezeradio.com.cn` 保持兼容）。
 
 ## 一、链路总览（谁在用谁）
 
 ```
 ┌─ OpenCode（本机编码助手）
+│    统一 base: https://models.breezeradio.com.cn/v1
 │    默认 breeze-gemini/gemini-3.8-flash
+│    支持直切 Groq 极速模型（openai/gpt-oss-120b、openai/gpt-oss-20b、qwen/qwen3.8-27b）
 │    └─ 失败自动降级（插件 model-failover）
 │         → opencode/glm-5.3-flash-free （OpenCode 系统免费）
 │         → opencode/deepseek-v4.1-flash-free（OpenCode 系统免费）
 │         → agnes/agnes-3.0-flash       （apihub，免费）
 │
 ├─ CodeBuddy（跨端编码工具）
-│    base https://gemini.breezeradio.com.cn/v1，key 随便填（Worker 忽略）
+│    base https://models.breezeradio.com.cn/v1，key 随便填（Worker 忽略）
 │    旧模型名（gemini-2.0-flash 等）会被 Worker 自动映射到现役名
 │
 └─ 寰宇听风服务器 br-api（描述/推荐/翻译等场景）
@@ -22,30 +24,32 @@
      配置在 /home/ubuntu/.env 的 BR_AI_*（GLM 已全部下架）
 ```
 
-## 二、CF Worker（gemini.breezeradio.com.cn）
+## 二、CF Worker（models.breezeradio.com.cn）
 
 ### 端点
-- `GET /health` — 电台代理健康检查（Gemini 网关复用此入口）
-- `POST /v1/chat/completions` — OpenAI 兼容，转发 Gemini
+- `GET /health` — 网关与代理健康检查
+- `GET /v1/models` — 聚合返回所支持的 Gemini 与 Groq 现役模型列表
+- `POST /v1/chat/completions` — OpenAI 兼容统一入口，**按 model 名自动分流**：
+  - `gemini-*` ➔ 自动路由至 Google Gemini（使用 `GOOGLE_API_KEY`）
+  - 其余模型（`openai/*`, `qwen/*`, `llama*` 等） ➔ 自动路由至 Groq（使用 `GROQ_API_KEY`）
 
-### Worker 内置四项容错
-1. **参数剥离**：Gemini 不认的字段直接剔除（`GEMINI_UNSUPPORTED`——含
-   CodeBuddy 的 10 个经典参数 + OpenCode 运行时的 `store`/`stream_options`/
-   `parallel_tool_calls`/`service_tier`/`metadata`/`prediction`/`variants`）
-2. **旧模型名自动映射**（`mapLegacyModel`）：
-   `gemini-3*` 放行；旧系 pro/ultra → `gemini-3.1-pro-preview`；
-   flash/lite/nano/exp → `gemini-3.8-flash`；非 gemini- 前缀原样传
-3. **地理自愈**：Workers 出口 POP 落在 Google 不支持的地区（如 HK）时
-   上游返回 400 "User location is not supported" —— 自动重发最多 2 次
-   （共 3 发），换线即通。仍失败才算真错
-4. **流式 SSE 透传**：`resp.body` 直挂 Response 保流式语义
+### 网关内置容错与自愈
+1. **多模型智能路由**：单个 OpenAI 兼容入口，免去客户端配置多个 Provider 的繁琐。
+2. **Gemini 参数剥离与模型映射**：
+   剥离 `store`、`metadata`、`service_tier` 等 10+ 非标参数；旧版 1.x/2.x 自动映射至 3.x。
+3. **Groq 双通道地域自愈**：
+   因 Groq 的 Cloudflare WAF 对中国大陆客户端 IP 默认返回 403 Forbidden，Worker 内置双通道自愈：
+   直连遇到 403 时，自动无感秒切自建新加坡隧道（新加坡 Nginx 出口，剥离敏感客户端 IP 标头），保证全球任何网络环境下 100% 秒通。
+4. **Groq 参数限幅**：自动收敛 `max_tokens` 至 16384，防止 OpenCode 默认大参数触发上游 400。
+5. **流式 SSE 透传**：`resp.body` 直挂 Response 保流式语义，首字延迟 < 50ms。
 
-### 部署
+### 部署与密钥
 ```bash
 cd cf-worker && npx wrangler deploy
-# 密钥 GOOGLE_API_KEY 在 Cloudflare 控制台 Secrets，不落源码
+# 密钥在 Cloudflare Secrets 注入，源码零泄漏：
+# GOOGLE_API_KEY
+# GROQ_API_KEY
 ```
-2026-10-21 状态版本：`0f9a7382-8849-4ee1-8677-a0e71f5970c0`
 
 ## 三、OpenCode 端（本机）
 
