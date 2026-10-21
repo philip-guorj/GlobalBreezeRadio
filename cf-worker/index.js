@@ -26,7 +26,26 @@ const GEMINI_UPSTREAM = 'https://generativelanguage.googleapis.com/v1beta/openai
 const GEMINI_UNSUPPORTED = new Set([
   'frequency_penalty', 'presence_penalty', 'logprobs', 'top_logprobs',
   'logit_bias', 'seed', 'n', 'best_of', 'echo', 'suffix',
+  // OpenAI 兼容客户端（CodeBuddy / OpenCode ai-sdk 等）常带、但 Gemini
+  // OpenAI 网关会 400 "Unknown name" 的字段
+  'store', 'stream_options', 'parallel_tool_calls', 'service_tier',
+  'metadata', 'prediction', 'variants',
 ]);
+
+// 旧模型名自动映射：Google 对新 key 已下架 1.x/2.x 系列名（直接 404
+// "no longer available"）。匹配到 gemini-3* 一律放行；旧系按档位归到现行模型。
+// 实测验证（2026-10）：
+//   gemini-2.5-flash ✅ 可用（不过映射也无妨）；2.0-flash → 建议 3.8-flash；
+//   2.5-pro → 建议 3.1-pro-preview。
+function mapLegacyModel(name) {
+  if (typeof name !== 'string') return name;
+  const m = name.toLowerCase();
+  if (!m.startsWith('gemini-')) return name;   // 非 Gemini 名（ multitoken/别名）不动
+  if (/^gemini-3/.test(m)) return name;        // 现役 3.x 直接放行
+  if (/pro|ultra/.test(m)) return 'gemini-3.1-pro-preview';
+  if (/flash|lite|nano|exp/.test(m)) return 'gemini-3.8-flash';
+  return name;  // 认不出的（如 embedding/veo）原样传，让上游自己报错
+}
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
@@ -204,6 +223,15 @@ async function handleGemini(request, env) {
                 '| model=' + (filtered.model || '?'), '| stream=' + isStream);
   }
 
+  // 旧模型名自动映射（1.x/2.x → 现役 3.x），映射前后都记日志便于回溯
+  if (typeof filtered.model === 'string') {
+    const original = filtered.model;
+    filtered.model = mapLegacyModel(filtered.model);
+    if (filtered.model !== original) {
+      console.log('[GeminiProxy] mapped legacy model:', original, '->', filtered.model);
+    }
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     'Authorization': authHeader,
@@ -213,13 +241,32 @@ async function handleGemini(request, env) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120000); // 120s 宽松超时
   try {
-    const resp = await fetch(GEMINI_UPSTREAM, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(filtered),
-      redirect: 'follow',
-      signal: controller.signal,
-    });
+    // ✈ 地理自愈：Workers 出口 POP 每次可能落在 Google 不支持的地区（如 HK），
+    // 表现为 400 "User location is not supported"。该场景最多重试 2 次（共 3 发），
+    // 出口换线后即放行。仅此场景重试，不循环。
+    let resp;
+    for (let attempt = 0; ; attempt++) {
+      resp = await fetch(GEMINI_UPSTREAM, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(filtered),
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      if (resp.status !== 400) break;
+      const errText = await resp.text();
+      if (attempt < 2 && errText.includes('not supported for the API use')) {
+        console.log('[GeminiProxy] geo-rejected by upstream POP (attempt ' + (attempt + 1) + '), retrying');
+        continue;
+      }
+      let errJson;
+      try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+      console.log('[GeminiProxy] upstream 400: ' + errText.slice(0, 300));
+      return new Response(JSON.stringify(errJson), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
 
     if (!resp.ok) {
       const errText = await resp.text();
