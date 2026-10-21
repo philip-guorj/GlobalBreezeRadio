@@ -425,8 +425,9 @@
             var phs = offers[i].pricingPhases || [];
             for (var j = phs.length - 1; j >= 0; j--) {
                 var ph = phs[j];
-                // 免费阶段（试用/永久免费）不作为价格来源；其余阶段按 priceMicros>0 校验
-                if (ph.paymentMode === 'FREE_TRIAL' || ph.paymentMode === 'FREE') continue;
+                // 免费阶段不作为价格来源。⚠️ 插件枚举实际值是 'FreeTrial'（驼峰），
+                // 不是常量表里的 'FREE_TRIAL' —— 用大小写不敏感匹配双保险。
+                if (/^freetrial$/i.test(String(ph.paymentMode || '')) || /^free$/i.test(String(ph.paymentMode || ''))) continue;
                 var micros = ph.priceMicros;
                 var ok = (typeof micros === 'number') ? (micros > 0) : (ph.price && ph.price !== '0');
                 if (ok && ph.price) return ph.price;
