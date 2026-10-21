@@ -18,8 +18,13 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let _wasPlayingBeforeOffline = false;   // 断网/卡顿前正在播放，待恢复
     let _wasPlayingStationUrl = null;        // 断网前正在播放的电台 URL（供查找用）
     let _autoResumeRetries = 0;             // 自动续播重试计数
-    const _MAX_AUTO_RESUME_RETRIES = 2;     // 自动续播最多重试 2 次
+    const _MAX_AUTO_RESUME_RETRIES = 10;    // 自动续播最多重试 10 次（约 45s，配合看门狗持续重连）
     const _NETWORK_STABLE_DELAY = 1500;     // 网络稳定等待窗口 1.5s
+    // 导出给 player-core 的 _tryAutoResume 读取（它读 window.*，与这里的常量保持同一口径）
+    try {
+        window._MAX_AUTO_RESUME_RETRIES = _MAX_AUTO_RESUME_RETRIES;
+        window._NETWORK_STABLE_DELAY = _NETWORK_STABLE_DELAY;
+    } catch (e) { /* ignore */ }
     let currentExoPlayerUrl = '';
     let _exoPlayingGen = 0;          // ExoPlayer 播放代数计数器
     let _exoPlaybackTimer = null;    // ExoPlayer 播放状态轮询定时器

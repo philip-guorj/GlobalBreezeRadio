@@ -457,7 +457,7 @@
 
         var TICK_MS = 3000;
         var STARTUP_TICKS = 2;          // 2×3s = 6s 启动等待
-        var STALL_MAX_RELOADS = 8;      // 连续无进展上限，超过即判定流已失效，避免无限空转
+        var STALL_MAX_RELOADS = 8;      // 连续无进展超过此值 → 转入指数退避（不再判定"流已失效"）
 
         var lastTime = audio.currentTime;
         var lastSrc = audio.src;
@@ -465,6 +465,20 @@
         var startupTicks = 0;
         var failCount = 0;
         var clearedDirect = false;
+        // 持续重连状态：不放弃，只退避；网络恢复 / 回到前台立即重试
+        var lastAttemptTs = 0;
+        var persistentToasted = false;
+        var netOfflineToasted = false;
+        // 供 network/visibility 恢复路径清零计数（重连同一 URL 时 audio.src 不变，
+        // 靠 src 变化复位的那套逻辑不会触发，必须显式复位）
+        audio._brResetWatchdog = function() {
+            stallCount = 0;
+            startupTicks = 0;
+            failCount = 0;
+            lastAttemptTs = 0;
+            persistentToasted = false;
+            netOfflineToasted = false;
+        };
         // 出口学习表计时：记录 load() 时刻，首帧到后算 TTFB（只记一次/次 src）
         var _brLoadStartTs = 0;
         var _brTtfbRecorded = false;
@@ -548,19 +562,38 @@
                 var threshold = proxied ? 10 : 5;    // 10×3s=30s 代理流 / 5×3s=15s 直连流
                 if (stallCount < threshold) return;
                 stallCount = 0;
-                failCount++;
-                if (failCount > STALL_MAX_RELOADS) {
-                    // 连续多次无进展 → 流已失效（并非用户暂停）：停止空转，避免白耗流量/电量/带宽
-                    console.warn('[看门狗] 连续 ' + STALL_MAX_RELOADS + ' 次无进展，判定流已失效，停止重连');
-                    _stopWatchdog();
-                    if (typeof window.showToast === 'function') {
-                        window.showToast((window.t && window.t('streamLostStopped')) || '该电台信号已中断，已停止重连', 'info', 4000);
+
+                // 离线：不空转、不消耗重试额度，等 online / 回到前台再继续
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    if (!netOfflineToasted) {
+                        netOfflineToasted = true;
+                        if (typeof window.showToast === 'function') {
+                            window.showToast((window.t && window.t('streamNetOffline'))
+                                || '网络已断开，恢复后自动继续', 'info', 3000);
+                        }
                     }
-                    if (typeof window.stopPlayback === 'function') window.stopPlayback();
                     return;
                 }
 
-                // HLS：走 recoverMediaError
+                failCount++;
+                // 连续无进展 → 指数退避（5s→10s→20s→30s 封顶），但**永不放弃**：
+                // 只要用户在听（没暂停/没切台/没点停止），有网就一直重连。
+                // （旧实现 8 次后 stopPlayback + "已停止重连"，用户必须手动点 —— 本次修复的问题）
+                if (failCount > STALL_MAX_RELOADS) {
+                    var backoffMs = Math.min(30000,
+                        5000 * Math.pow(2, Math.min(3, failCount - STALL_MAX_RELOADS - 1)));
+                    if (Date.now() - lastAttemptTs < backoffMs) return;
+                    if (!persistentToasted) {
+                        persistentToasted = true;
+                        if (typeof window.showToast === 'function') {
+                            window.showToast((window.t && window.t('streamReconnecting'))
+                                || '信号中断，正在自动重连…', 'info', 4000);
+                        }
+                    }
+                }
+                lastAttemptTs = Date.now();
+
+                // HLS：前 8 次走 recoverMediaError；持续失败后整条重新 loadSource（更彻底）
                 if (_isHlsNow()) {
                     console.warn('[看门狗] HLS 流卡顿（第 ' + failCount + ' 次），执行 recoverMediaError');
                     BR._wasPlayingBeforeOffline = true;
@@ -569,8 +602,14 @@
                     var curUrlForHls = (window.stations[window.currentStationIndex] &&
                         window.getAudioUrl(window.stations[window.currentStationIndex])) || audio.src;
                     try {
-                        audio._hls.recoverMediaError();
-                        setTimeout(function() { try { audio._hls.startLoad(); } catch (e) {} }, 100);
+                        if (failCount > STALL_MAX_RELOADS) {
+                            console.warn('[看门狗] HLS 多次恢复失败，重新加载播放列表');
+                            audio._hls.loadSource(curUrlForHls);
+                            audio._hls.startLoad();
+                        } else {
+                            audio._hls.recoverMediaError();
+                            setTimeout(function() { try { audio._hls.startLoad(); } catch (e) {} }, 100);
+                        }
                     } catch (e) {
                         try { audio._hls.loadSource(curUrlForHls); audio._hls.startLoad(); } catch (e2) {}
                     }
@@ -592,6 +631,9 @@
             } else {
                 stallCount = 0;
                 failCount = 0;                       // 恢复推进，视为有效播放
+                lastAttemptTs = 0;
+                persistentToasted = false;
+                netOfflineToasted = false;
                 lastTime = ct;
                 // 直连已正常播放 → 清除「直连失败」记录（每个流只查一次，避免每 3s 读 localStorage）
                 if (!clearedDirect && !proxied && typeof window.brClearDirectFailed === 'function') {
@@ -689,6 +731,41 @@
     function _onStreamPlaying() {
         BR._streamBuffering = false;
         var a = document.getElementById('audioPlayer'); if (a) a._streamState = 'playing';
+    }
+
+    // ==================== 环境恢复（联网 / 回前台）→ 立即续播 ====================
+    // 看门狗负责「卡住就重连」，这里负责「环境刚恢复」的即时反应：不等下一个 3s tick，
+    // 也不等退避窗口。目标：只要网络可用，用户不用再手动点一次。
+    function _onEnvRecovered(reason) {
+        var audio = document.getElementById('audioPlayer');
+        if (!audio) return;
+        if (BR._playStationLock) return;                 // 正在切台，交给主流程
+        var icon = document.getElementById('playIcon');
+        var shouldPlay = !!(icon && icon.classList.contains('playing'));
+        if (audio.paused) {
+            // 系统把流挂起了（后台 / 来电 / 音频会话被抢占）：本该在播才尝试续播
+            if (!shouldPlay) return;                      // 用户主动暂停 → 不打扰
+            console.warn('[stream] ' + reason + ' → 尝试续播被系统挂起的流');
+            try {
+                audio.play().catch(function(e) {
+                    console.warn('[stream] 续播被拒（可能需要用户点一下）:', e && e.message);
+                });
+            } catch (e) { /* ignore */ }
+            return;
+        }
+        // 环境恢复 → 先清零退避计数，再按需立即重连
+        if (typeof audio._brResetWatchdog === 'function') audio._brResetWatchdog();
+        var stuck = (audio.readyState < 2) || audio._streamState === 'buffering';
+        if (!stuck) return;                               // 正常推进中：交给看门狗继续盯
+        console.warn('[stream] ' + reason + ' → 立即重连');
+        _reconnectStream(reason);
+    }
+    if (!window.__brEnvRecoveryBound) {
+        window.__brEnvRecoveryBound = true;
+        window.addEventListener('online', function() { _onEnvRecovered('network-online'); });
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'visible') _onEnvRecovered('app-visible');
+        });
     }
 
     // 等待原生 WebView bridge（window.RadioPlayer）注入就绪。

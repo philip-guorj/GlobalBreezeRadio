@@ -456,6 +456,8 @@ const translations = {
         longListenCountdown: '无响应将在 mm:ss 后自动停止',
         longListenStopped: '长时间无响应，已自动停止播放',
         streamLostStopped: '该电台信号已中断，已停止重连',
+        streamReconnecting: '信号中断，正在自动重连…',
+        streamNetOffline: '网络已断开，恢复后自动继续',
         settingsTimer: '定时',
         // === View Toggle ===
         settingsViewToggle: '卡片视图',
@@ -1409,6 +1411,8 @@ const translations = {
         longListenCountdown: 'Auto stop in mm:ss if no response',
         longListenStopped: 'No response for a long time, playback stopped',
         streamLostStopped: 'Signal lost, stopped reconnecting',
+        streamReconnecting: 'Signal lost — reconnecting automatically…',
+        streamNetOffline: 'Network lost — will resume automatically',
         settingsTimer: 'Timer',
         // === View Toggle ===
         settingsViewToggle: 'Card View',
