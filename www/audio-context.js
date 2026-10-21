@@ -29,12 +29,17 @@ function initAudioContext() {
             gainNode = audioContext.createGain();
             compressor = audioContext.createDynamicsCompressor();
             analyserNode = audioContext.createAnalyser();
-            analyserNode.fftSize = 256;
+            // 2048 → timeDataArray 长度 1024（约 23ms@44.1k）。原来 256（≈6ms）只够看单个
+            // 波形周期，RMS 抖动极大，被音量稳定当成"忽大忽小"来回拉增益。
+            analyserNode.fftSize = 2048;
             analyserNode.smoothingTimeConstant = 0.8;
 
-            compressor.threshold.setValueAtTime(-50, audioContext.currentTime);
-            compressor.knee.setValueAtTime(0, audioContext.currentTime);
-            compressor.ratio.setValueAtTime(20, audioContext.currentTime);
+            // 安全限幅器（不是压缩器）：只在峰值超过 -3dBFS 时压一下，防止增益放大后削波。
+            // ⚠️ 这里原来是 threshold=-50 / ratio=20 的"砖墙压缩"——那是把整段节目压扁，
+            //    再靠后面的增益抬回来，主观听感就是"呼吸感/忽大忽小"（用户报的"声音不稳定"）。
+            compressor.threshold.setValueAtTime(-3, audioContext.currentTime);
+            compressor.knee.setValueAtTime(6, audioContext.currentTime);
+            compressor.ratio.setValueAtTime(12, audioContext.currentTime);
             compressor.attack.setValueAtTime(0.003, audioContext.currentTime);
             compressor.release.setValueAtTime(0.25, audioContext.currentTime);
 

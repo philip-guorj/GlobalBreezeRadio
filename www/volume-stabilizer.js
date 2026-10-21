@@ -10,7 +10,10 @@
 let stabilizeInterval = null;
 let smoothedGain = 1.0;
 let _gainInitialized = false;  // 是否由 initializeWithPresetGain / setFixedGain 设置过
-let _useFixedGain = false;     // 是否处于固定增益模式（跳过 RMS 分析）
+// 默认走「固定增益」：用服务端量好的 gain_db（= -13 - loudness_db）一次性定好，播放期间不再变。
+// 实时 RMS 闭环（_useFixedGain=false）只在电台没有任何服务端响度数据时才可能启用；
+// 它每 100ms 按瞬时 RMS 拉一次增益，听感是"呼吸/忽大忽小"，默认关闭。
+let _useFixedGain = true;
 
 // 音量稳定参数（常量）
 const TARGET_RMS = 0.25;
@@ -150,6 +153,14 @@ function applyVolumeStabilization() {
     var enabled = canUseVolumeStabilization();
     if (enabled) {
         setIsStabilized(true);
+        // 立即生效：开关从「关」切到「开」（或刚开通 VIP）时，定时器可能还没启动、
+        // 当前电台的 gain_db 也没重新应用 —— 旧实现表现为「开了没反应 / 要等切台才生效」。
+        try {
+            startStabilization();
+            var _idx = (typeof window.currentStationIndex === 'number') ? window.currentStationIndex : -1;
+            var _st = (Array.isArray(window.stations) && _idx >= 0) ? window.stations[_idx] : null;
+            if (_st && _st.gain_db != null) setFixedGain(_st.gain_db);
+        } catch (e) { /* ignore */ }
         return true;
     }
     setIsStabilized(false);
@@ -158,7 +169,8 @@ function applyVolumeStabilization() {
         if (typeof stopStabilization === 'function') stopStabilization();
         if (typeof smoothedGain !== 'undefined') smoothedGain = 1.0;
         if (typeof _gainInitialized !== 'undefined') _gainInitialized = false;
-        if (typeof _useFixedGain !== 'undefined') _useFixedGain = false;
+        // 关闭后回到「固定增益」默认模式（不是实时 RMS），下次开启直接按 gain_db 生效
+        if (typeof _useFixedGain !== 'undefined') _useFixedGain = true;
         var vol = (typeof window.savedVolume !== 'undefined' && window.savedVolume != null) ? window.savedVolume : 1.0;
         if (window.isUsingExoPlayer && window.RadioPlayer) {
             // 注意：原生 resetGain() 会重新启用 AGC（导致关不掉），必须用 setGainDb(0) 关 AGC 且增益归 1
@@ -208,6 +220,8 @@ function initializeWithPresetGain(estimatedRms) {
     const targetGain = Math.max(GAIN_MIN, Math.min(GAIN_MAX, adjustedTarget / (estimatedRms + 1e-10)));
     smoothedGain = targetGain;
     _gainInitialized = true;
+    // 这是服务端量好的预置值，播放期间保持不动（别让下面的 RMS 闭环再改它）
+    _useFixedGain = true;
 
     // 立即应用增益，不等 100ms 定时器
     const vars = getSharedVars();
@@ -271,7 +285,9 @@ function setFixedGain(gainDb) {
 function resetVolumeGain() {
     smoothedGain = 1.0;
     _gainInitialized = false;
-    _useFixedGain = false;
+    // 默认固定增益模式：切台后由 setFixedGain(该台 gain_db) 立即定好，
+    // 不再回退到实时 RMS 闭环（那会造成播放中的"呼吸感"）。
+    _useFixedGain = true;
 
     if (!window.RadioPlayer) return;
     // OFF：必须关掉原生 AGC 并增益归 1（resetGain 会重新启用 AGC，导致关不掉）
