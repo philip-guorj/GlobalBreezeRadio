@@ -31,6 +31,7 @@ NVIDIA 场景模型（可按需覆盖）:
   BR_AI_NVIDIA_DESCRIBE_MODEL=deepseek-ai/deepseek-v4-flash   # 电台简介
   BR_AI_NVIDIA_INTENT_MODEL=qwen/qwen3-coder-480b-a35b-instruct  # 意图解析
 """
+from __future__ import annotations
 import json
 import os
 import re
@@ -642,6 +643,10 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://apihub.agnes-ai.cn/v1",
         "model": "agnes-3.0-flash",
     },
+    "deepseek": {
+        "base_url": "https://api.deepseek.com/v1",
+        "model": "deepseek-chat",
+    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "gemma2-9b-it",
@@ -711,6 +716,20 @@ class AiService:
         if not self.providers:
             logger.warning("未配置任何 AI Provider（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等）")
         else:
+            # 3) 若配置了 BR_AI_PROVIDER_ORDER，按用户指定顺序重排（如 "agnes,default,deepseek"）
+            order_env = os.getenv("BR_AI_PROVIDER_ORDER", "")
+            if order_env:
+                custom_order = [x.strip().lower() for x in order_env.split(",") if x.strip()]
+                new_ordered = []
+                for n in custom_order:
+                    for existing in self._ordered_names:
+                        if existing.lower() == n and existing not in new_ordered:
+                            new_ordered.append(existing)
+                for existing in self._ordered_names:
+                    if existing not in new_ordered:
+                        new_ordered.append(existing)
+                self._ordered_names = new_ordered
+
             names = ", ".join(self._ordered_names)
             logger.info(f"AI Service 就绪: providers=[{names}]")
 
@@ -1037,8 +1056,8 @@ Requirements:
             lambda: self.chat([
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
-            ], temperature=0.7, max_tokens=300, provider=provider, scene="describe",
-               timeout=15, retries=0, validator=_describe_validator),
+            ], temperature=0.7, max_tokens=1500, provider=provider, scene="describe",
+               timeout=12, retries=0, validator=_describe_validator),
             timeout=35,
             default=(None, ""),
         )

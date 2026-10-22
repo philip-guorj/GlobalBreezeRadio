@@ -243,6 +243,11 @@ async function handleGemini(body, env) {
     }
   }
 
+  // 保护：Gemini 3.x 包含深度思考（Thinking），若 max_tokens 过小会被思考过程消耗殆尽导致输出截断
+  if (typeof filtered.max_tokens === 'number' && filtered.max_tokens > 0 && filtered.max_tokens < 1500) {
+    filtered.max_tokens = 1500;
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     'Authorization': authHeader,
