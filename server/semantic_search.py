@@ -803,6 +803,28 @@ def search(query: str, limit: int = MAX_RESULTS, use_rerank: bool = True) -> dic
     else:
         source = "semantic"
 
+    # 混合补齐：精排模型很保守（200 条候选通常只肯留 4~9 条），
+    # 直接返回会让「AI 搜索」看起来只有寥寥几个台。
+    # 处理：精排选中的排最前（带 ai_reason），不足 limit 的部分用向量分数顺序补足。
+    # 补齐项必须过 MIN_SIMILARITY，所以不会出现彻底无关的台；只是没有理由文案。
+    if use_rerank and len(data) < limit:
+        picked = {d.get("id") for d in data}
+        pool = sorted(
+            (c for c in candidates if c.get("id") not in picked),
+            key=lambda c: c.get("similarity") or 0.0,
+            reverse=True,
+        )
+        for c in pool:
+            if len(data) >= limit:
+                break
+            if (c.get("similarity") or 0.0) < MIN_SIMILARITY:
+                continue
+            item = dict(c)
+            item["ai_reason"] = ""
+            item["filled_by_vector"] = True
+            data.append(item)
+        timings["filled"] = len(data) - len(picked)
+
     timings["total_ms"] = round((time.time() - t_start) * 1000)
     return {
         "query": q,
