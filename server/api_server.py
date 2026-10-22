@@ -3456,16 +3456,58 @@ def _fallback_ilike_search(q: str, limit: int) -> dict:
         conn.close()
 
 
+def _attach_station_fields(items: list[dict]) -> list[dict]:
+    """给语义检索结果补上播放必需字段。
+
+    向量库表里只有 name/language/tags/ai_description/embedding，
+    没有 url_resolved/url。而前端卡片是拿 url 拼 data-url 的
+    （station-renderer 的 resolveStreamUrl），缺了就会出现
+    「搜索结果看着正常、点了播不出声」。
+    """
+    ids = [it.get("id") for it in items if it.get("id") is not None]
+    if not ids:
+        return items
+
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT id, station_uuid, name, country, countrycode, language, tags,
+                          codec, bitrate, clickcount, delay_ms, url, url_resolved,
+                          favicon, homepage
+                   FROM stations WHERE id = ANY(%s)""",
+                (ids,),
+            )
+            by_id = {r["id"]: dict(r) for r in cur.fetchall()}
+    finally:
+        conn.close()
+
+    out = []
+    for it in items:
+        st = by_id.get(it.get("id"))
+        if not st:
+            out.append(it)
+            continue
+        merged = dict(st)
+        # 语义内核产出的字段（similarity / ai_reason / ai_description）优先
+        for k, v in it.items():
+            if v is not None:
+                merged[k] = v
+        out.append(merged)
+    return out
+
+
 @app.get("/api/v1/ai/search")
 def ai_search(request: Request, q: str = Query(..., min_length=1, description="自然语言搜索词"),
               limit: int = Query(50, ge=1, le=200),
               platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
               device_id: str = Query(None, max_length=64)):
-    """
-    AI 语义搜索 -- 用自然语言描述想听的电台类型
-    例: /api/v1/ai/search?q=适合开车听的摇滚电台
+    """老客户端兼容端点 —— 已发布的 App 仍然在调用这个地址。
 
-    方案A 全平台门控：非会员 → 402（需 VIP）。
+    历史：这里原本是「AI 提关键词 → ILIKE 模糊匹配」。
+    1078 起语义内核上线时把端点整个删掉了，导致线上旧版本 App 直接 404，
+    表现就是「大白话搜索失效」。地址和响应结构（data/source）必须保持不变，
+    内核换成 semantic_search，老客户端反而能拿到更好的结果。
     """
     access = entitlement.resolve_access(request, platform)
     quota = entitlement.check_and_consume_ai_quota(access, device_id)
@@ -3476,135 +3518,24 @@ def ai_search(request: Request, q: str = Query(..., min_length=1, description="�
             "remaining": quota.get("remaining", 0),
         })
 
-    if not ai_service.available():
-        # 降级: 常规 LIKE 搜索
-        conn = get_conn()
-        try:
-            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                k = f"%{q}%"
-                cur.execute(
-                    """SELECT id, station_uuid, name, country, countrycode, language, tags, codec,
-                              bitrate, clickcount, delay_ms, url, url_resolved, favicon
-                       FROM stations
-                       WHERE (name ILIKE %s OR COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s OR language ILIKE %s)
-                         AND delay_ms > 0
-                       ORDER BY clickcount DESC LIMIT %s""",
-                    (k, k, k, limit),
-                )
-                rows = cur.fetchall()
-            return {
-                "query": q,
-                "count": len(rows),
-                "data": [dict(r) for r in rows],
-                "source": "fallback",
-            }
-        finally:
-            conn.close()
+    # 老客户端默认 limit=50、上限 200；精排 24 条足够，再大只会拖慢还稀释相关度
+    cap = min(limit, 30)
 
-    # AI 语义搜索 -- 两步策略
-    # Step 1: 让 AI 分析查询意图，提取搜索条件（标签、国家、语言关键词）
-    intent = ai_service.parse_search_intent(q)
-    if not intent:
-        # AI 不可用时降级到 ILIKE 搜索
-        return _fallback_ilike_search(q, limit)
+    if semantic_search is None:
+        logger.warning("[ai/search] semantic_search 模块不可用，降级到 ILIKE 搜索")
+        return _fallback_ilike_search(q, cap)
 
-    # Step 2: 用 AI 提取的条件查询数据库
-    conn = get_conn()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            where_clauses = []
-            params = []
+        result = semantic_search.search(q, limit=cap, use_rerank=True)
+    except Exception as e:
+        logger.exception(f"[ai/search] 语义检索失败，降级 ILIKE: {e}")
+        return _fallback_ilike_search(q, cap)
 
-            tag_keywords = intent.get("tags", [])
-            country_keywords = intent.get("country", [])
-            lang_keywords = intent.get("language", [])
-            name_keywords = intent.get("name", [])
-
-            # 不同类别之间用 AND，同一类别内用 OR
-            clause_groups = []
-
-            # tag 条件
-            if tag_keywords:
-                group = " OR ".join(["COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s" for _ in tag_keywords])
-                clause_groups.append(f"({group})")
-                params.extend(f"%{kw}%" for kw in tag_keywords)
-
-            # country 条件
-            if country_keywords:
-                group = " OR ".join(["country ILIKE %s" for _ in country_keywords])
-                clause_groups.append(f"({group})")
-                params.extend(f"%{kw}%" for kw in country_keywords)
-
-            # language 条件
-            if lang_keywords:
-                group = " OR ".join(["language ILIKE %s" for _ in lang_keywords])
-                clause_groups.append(f"({group})")
-                params.extend(f"%{kw}%" for kw in lang_keywords)
-
-            # name 条件
-            if name_keywords:
-                group = " OR ".join(["name ILIKE %s" for _ in name_keywords])
-                clause_groups.append(f"({group})")
-                params.extend(f"%{kw}%" for kw in name_keywords)
-
-            if not clause_groups:
-                # AI 没给条件时，按原文搜索
-                kw = f"%{q}%"
-                clause_groups.append("(name ILIKE %s OR COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s)")
-                params.extend([kw, kw])
-
-            where_sql = " AND ".join(clause_groups)
-            cur.execute(
-                f"""SELECT id, station_uuid, name, country, countrycode, language,
-                          tags, codec, bitrate, clickcount, delay_ms, url, url_resolved, favicon
-                   FROM stations
-                   WHERE ({where_sql}) AND delay_ms > 0
-                   ORDER BY clickcount DESC
-                   LIMIT 20""",
-                params,
-            )
-            candidates = [dict(r) for r in cur.fetchall()]
-    finally:
-        conn.close()
-
-    # 如果按条件没搜到，降级到按原文 ILIKE
-    if len(candidates) < 3:
-        return _fallback_ilike_search(q, limit)
-
-    # Step 3: 用 AI 对候选项做排序 + 生成推荐理由
-    stations_json = json.dumps(candidates, ensure_ascii=False)
-    result = ai_service.search_query(q, stations_json)
-
-    if result:
-        logger.info(f"[ai_search] search_query result raw[:300]: {result[:300]}")
-    matched = _robust_json_loads(result) or []
-    if matched:
-        logger.info(f"[ai_search] search_query parsed: {len(matched)} stations")
-    else:
-        logger.info(f"[ai_search] search_query parsed: 0 stations, fallback to ILIKE")
-        return _fallback_ilike_search(q, limit)
-
-    data = []
-    reasons = {}
-    for m in matched:
-        sid = m.get("station_id")
-        if sid:
-            reasons[str(sid)] = m.get("reason", "")
-
-    # 从候选列表中匹配 AI 返回的项：先用 id（数字），再用 station_uuid
-    seen = set()
-    for c in candidates:
-        cid = str(c.get("id", ""))
-        match = cid in reasons
-        if not match:
-            cid = str(c.get("station_uuid", ""))
-            match = cid in reasons
-        if match and cid not in seen:
-            c["ai_reason"] = reasons.get(cid, "")
-            data.append(c)
-            seen.add(cid)
-
-    return {"query": q, "count": len(data), "data": data, "source": "ai"}
+    data = _attach_station_fields(result.get("data") or [])
+    result["data"] = data
+    result["count"] = len(data)
+    logger.info(f"[ai/search] q={q!r} source={result.get('source')} count={len(data)}")
+    return result
 
 
 @app.get("/api/v1/ai/semantic-search")
@@ -3645,9 +3576,13 @@ def ai_semantic_search(request: Request,
         logger.exception(f"[semantic-search] 检索失败，降级 ILIKE: {e}")
         return _fallback_ilike_search(q, limit)
 
+    data = _attach_station_fields(result.get("data") or [])
+    result["data"] = data
+    result["count"] = len(data)
+
     logger.info(
         f"[semantic-search] q={q!r} source={result.get('source')} "
-        f"count={result.get('count')} timings={result.get('timings')}"
+        f"count={len(data)} timings={result.get('timings')}"
     )
     return result
 
