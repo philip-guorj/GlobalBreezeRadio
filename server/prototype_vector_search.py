@@ -176,7 +176,7 @@ def generate_one_desc(station: dict) -> str:
 3. 纯正文输出，禁止输出思考过程、不要标题、不要引号、不要 markdown 标记。"""
 
     # 优先走 ai_service.chat 的多 Provider 容灾链路：
-    # 单一 Provider（如 Gemini 网关）欠费/超时/限流时可自动切到 Agnes / GLM，
+    # 单一 Provider（如 Gemini 网关）欠费/超时/限流时可自动切到 Agnes / SiliconFlow，
     # 避免整批描述直接退化成模板兜底。
     try:
         from ai_service import ai_service as _ais

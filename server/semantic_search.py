@@ -38,7 +38,17 @@ import embedding_service
 logger = logging.getLogger("semantic_search")
 
 # 向量表：第一步原型用 proto_bge_m3（507 台），全量建库后切到站表的向量列
-SEMANTIC_TABLE = os.getenv("BR_SEMANTIC_TABLE", "proto_bge_m3")
+# 正式库：Top-2000 收听排行 + 补足中文配额（共 2116 台，BGE-M3 1024 维）。
+# 旧库 proto_bge_m3 只有 507 台，回滚时把 BR_SEMANTIC_TABLE 设回它即可。
+SEMANTIC_TABLE = os.getenv("BR_SEMANTIC_TABLE", "proto_bge_m3_2k")
+
+# 带了国家/语言过滤时，全局候选允许比「全局最优」低多少分仍算合格。
+# 0.02 是实测值：低于全局最优 0.02 以内的是同一梯队（如歌剧台 0.529/0.508），
+# 再低就是"凑数的噪声台"，补进去只会让精排更难选。
+DILUTION_MARGIN = 0.02
+
+# 补救时最多补几个。补太多会把原本贴合的本地结果挤出精排视野。
+MAX_DILUTION_EXTRA = 5
 
 RECALL_TOP_K = int(os.getenv("BR_RECALL_TOP_K", "200"))
 RERANK_CANDIDATES = int(os.getenv("BR_RERANK_CANDIDATES", "15"))
@@ -118,7 +128,7 @@ def _llm_json(messages: list[dict], max_tokens: int, validator, scene: str) -> s
         而搜索是强实时场景，不能因为排在首位的是慢 provider 就多等 6 秒。
 
     首选 provider 分两种：
-        1) ai_service 已注册的（如 agnes/glm）—— 走 ai_service.chat
+        1) ai_service 已注册的（如 agnes/siliconflow）—— 走 ai_service.chat
         2) 硅基流动专属（siliconflow_*）—— 直连 OpenAI 兼容端点（复用 BGE-M3 的 Key）
     """
     from ai_service import ai_service
@@ -190,13 +200,19 @@ INTENT_PROMPT = """你是电台搜索的意图解析器。用户在一个「全�
    → "助眠 安静 轻柔 深夜 不吵"
 3. country / language / name 只有在用户**明确说出**时才填，拿不准一律留空数组。
    宁可搜宽，也不要因为一个猜错的条件把结果框死。
-4. is_radio_search：用户在找电台/节目 → true；
-   明显是闲聊、问知识、要办事（如"今天天气怎么样""红烧肉怎么做""帮我写代码"）→ false。
+4. is_radio_search：判断标准是「这句话要的东西，在电台里有没有对应的节目内容」。
+   - 有对应的电台内容 → true，**不要求用户说出"电台/听"这类字眼**。
+     财经、股市、体育、宗教、儿童、评书、路况等垂类本身就是电台内容：
+     "股票行情" "比特币行情" "看看今天股市怎么样" 都是想听财经节目 → true
+   - 只有在电台里根本不存在这类内容时才 → false，例如
+     "红烧肉怎么做"（要菜谱步骤）"今天天气怎么样"（要实时天气数据）
+     "帮我写代码"（要工具）"你是谁"（闲聊）。
 5. 即使 is_radio_search 为 false，也照常填 semantic_core。
 
 示例：
 输入："早上开车听实时路况" → {{"is_radio_search": true, "semantic_core": "早高峰 路况 通勤 新闻 开车", "country": [], "language": [], "name": []}}
 输入："想听BBC" → {{"is_radio_search": true, "semantic_core": "新闻 谈话 国际", "country": [], "language": [], "name": ["BBC"]}}
+输入："股票行情和商业财经分析" → {{"is_radio_search": true, "semantic_core": "财经 股市 股票 行情 商业", "country": [], "language": [], "name": []}}
 输入："红烧肉怎么做才好吃" → {{"is_radio_search": false, "semantic_core": "做菜 食谱", "country": [], "language": [], "name": []}}
 """
 
@@ -275,6 +291,52 @@ _COUNTRY_HINTS = {
     "意大利": "IT", "italy": "IT",
     "俄罗斯": "RU", "russia": "RU",
     "瑞士": "CH", "switzerland": "CH",
+    "印度": "IN", "india": "IN",
+    "巴西": "BR", "brazil": "BR",
+    "墨西哥": "MX", "mexico": "MX",
+    "阿根廷": "AR", "argentina": "AR",
+    "土耳其": "TR", "turkey": "TR",
+    "荷兰": "NL", "netherlands": "NL", "holland": "NL",
+    "波兰": "PL", "poland": "PL",
+    "希腊": "GR", "greece": "GR",
+    "葡萄牙": "PT", "portugal": "PT",
+    "瑞典": "SE", "sweden": "SE",
+    "挪威": "NO", "norway": "NO",
+    "丹麦": "DK", "denmark": "DK",
+    "芬兰": "FI", "finland": "FI",
+    "奥地利": "AT", "austria": "AT",
+    "比利时": "BE", "belgium": "BE",
+    "爱尔兰": "IE", "ireland": "IE",
+    "新西兰": "NZ", "new zealand": "NZ",
+    "南非": "ZA", "south africa": "ZA",
+    "埃及": "EG", "egypt": "EG",
+    "以色列": "IL", "israel": "IL",
+    "沙特": "SA", "saudi arabia": "SA",
+    "阿联酋": "AE", "uae": "AE",
+    "泰国": "TH", "thailand": "TH",
+    "越南": "VN", "vietnam": "VN",
+    "印尼": "ID", "indonesia": "ID",
+    "马来西亚": "MY", "malaysia": "MY",
+    "菲律宾": "PH", "philippines": "PH",
+    "新加坡": "SG", "singapore": "SG",
+    "巴基斯坦": "PK", "pakistan": "PK",
+    "孟加拉": "BD", "bangladesh": "BD",
+    "斯里兰卡": "LK", "sri lanka": "LK",
+    "乌克兰": "UA", "ukraine": "UA",
+    "捷克": "CZ", "czech": "CZ",
+    "匈牙利": "HU", "hungary": "HU",
+    "罗马尼亚": "RO", "romania": "RO",
+    "保加利亚": "BG", "bulgaria": "BG",
+    "克罗地亚": "HR", "croatia": "HR",
+    "塞尔维亚": "RS", "serbia": "RS",
+    "哥伦比亚": "CO", "colombia": "CO",
+    "智利": "CL", "chile": "CL",
+    "秘鲁": "PE", "peru": "PE",
+    "委内瑞拉": "VE", "venezuela": "VE",
+    "古巴": "CU", "cuba": "CU",
+    "摩洛哥": "MA", "morocco": "MA",
+    "尼日利亚": "NG", "nigeria": "NG",
+    "肯尼亚": "KE", "kenya": "KE",
 }
 
 _LANG_HINTS = {
@@ -287,6 +349,28 @@ _LANG_HINTS = {
     "西班牙语": "spanish", "spanish": "spanish",
     "俄语": "russian", "russian": "russian",
     "韩语": "korean", "korean": "korean",
+    "意大利语": "italian", "italian": "italian",
+    "葡萄牙语": "portuguese", "portuguese": "portuguese",
+    "阿拉伯语": "arabic", "arabic": "arabic",
+    "印地语": "hindi", "hindi": "hindi",
+    "荷兰语": "dutch", "dutch": "dutch",
+    "波兰语": "polish", "polish": "polish",
+    "希腊语": "greek", "greek": "greek",
+    "土耳其语": "turkish", "turkish": "turkish",
+    "泰语": "thai", "thai": "thai",
+    "越南语": "vietnamese", "vietnamese": "vietnamese",
+    "印尼语": "indonesian", "indonesian": "indonesian",
+    "瑞典语": "swedish", "swedish": "swedish",
+    "芬兰语": "finnish", "finnish": "finnish",
+    "丹麦语": "danish", "danish": "danish",
+    "挪威语": "norwegian", "norwegian": "norwegian",
+    "捷克语": "czech", "czech": "czech",
+    "乌克兰语": "ukrainian", "ukrainian": "ukrainian",
+    "希伯来语": "hebrew", "hebrew": "hebrew",
+    "波斯语": "persian", "persian": "persian", "farsi": "persian",
+    "孟加拉语": "bengali", "bengali": "bengali",
+    "泰米尔语": "tamil", "tamil": "tamil",
+    "乌尔都语": "urdu", "urdu": "urdu",
 }
 
 # 语义核心 → 推荐语言（用户明确说要"英语台"才过滤，否则不限）
@@ -300,21 +384,68 @@ _LANG_ALIASES = {
     "spanish": ["spanish"],
     "russian": ["russian"],
     "korean": ["korean"],
+    "italian": ["italian"],
+    "portuguese": ["portuguese"],
+    "arabic": ["arabic"],
+    "hindi": ["hindi"],
+    "dutch": ["dutch"],
+    "polish": ["polish"],
+    "greek": ["greek"],
+    "turkish": ["turkish"],
+    "thai": ["thai"],
+    "vietnamese": ["vietnamese"],
+    "indonesian": ["indonesian"],
+    "swedish": ["swedish"],
+    "finnish": ["finnish"],
+    "danish": ["danish"],
+    "norwegian": ["norwegian"],
+    "czech": ["czech"],
+    "ukrainian": ["ukrainian"],
+    "persian": ["persian", "farsi"],
+    "hebrew": ["hebrew"],
+    "bengali": ["bengali"],
+    "tamil": ["tamil"],
+    "urdu": ["urdu"],
 }
+
+
+def _strip_place_words(core: str, intent: Intent) -> str:
+    """从核心词里剥掉国家和语言词，只留内容词。
+
+    用途见 search() 的"过滤稀释补救"：
+        "意大利 歌剧" → "歌剧"，才能召回真正有歌剧内容的外国台。
+    """
+    words = core.split()
+    drop = set()
+    for c in intent.countries:
+        drop.add(c.strip())
+    for l in intent.languages:
+        drop.add(l.strip())
+    kept = [w for w in words if w not in drop]
+    return " ".join(kept).strip()
 
 
 def _normalize_filters(intent: Intent) -> tuple[list[str], list[str], list[str]]:
     cc, langs, names = [], [], list(intent.names)
 
+    # 识别不出来的国家/语言，绝不能当硬条件用。
+    # 曾经的 bug：意图层给出"印度"，映射表里没有 → countrycode = '印度' → 必然 0 条，
+    # 用户看到的是"给你几个热门台"。宁可放宽成纯语义检索，也不要返回空。
     for c in intent.countries:
         key = c.strip().lower()
         code = _COUNTRY_HINTS.get(key) or (c.strip().upper() if len(c.strip()) == 2 else None)
         if code and code not in cc:
             cc.append(code)
+        elif c:
+            logger.info(f"国家「{c}」无映射，降级为不过滤")
 
     for l in intent.languages:
         key = l.strip().lower()
         base = _LANG_HINTS.get(key, key)
+        if base not in _LANG_HINTS and base not in _LANG_ALIASES:
+            # 未知语种：原样当关键词用极可能匹配不到，直接跳过
+            logger.info(f"语种「{l}」无映射，降级为不过滤")
+            continue
         for alias in _LANG_ALIASES.get(base, [base]):
             if alias not in langs:
                 langs.append(alias)
@@ -367,25 +498,44 @@ def recall(query_vec, intent: Intent, top_k: int = RECALL_TOP_K) -> list[dict]:
 
         # 台名精确命中：用户直接报台名时，语义向量未必赢过"风格相近"的台
         if names:
+            # 从 stations 全表查，而不是 {SEMANTIC_TABLE}：
+            # 向量库初期只覆盖 2000 台，而线上有 4 万多台可播。
+            # 用户报的台名（哪怕是小众电台）只要在库里就该能被找到，
+            # 没必要因为"没建向量"而搜不到。ai_description 用 LEFT JOIN 补，缺失也无妨。
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
                     f"""
-                    SELECT e.station_id AS id, e.name, e.country, e.countrycode, e.language,
-                           e.tags, e.ai_description, 1.0 AS similarity
-                    FROM {SEMANTIC_TABLE} e
-                    JOIN stations s ON s.id = e.station_id
+                    SELECT s.id, s.name, s.country, s.countrycode, s.language,
+                           s.tags, e.ai_description, 1.0 AS similarity
+                    FROM stations s
+                    LEFT JOIN {SEMANTIC_TABLE} e ON e.station_id = s.id
                     WHERE s.delay_ms > 0
-                      AND e.name ILIKE ANY(%s)
+                      AND s.name ILIKE ANY(%s)
+                    ORDER BY s.clickcount DESC NULLS LAST
                     LIMIT 20
                     """,
                     ([f"%{n}%" for n in names],),
                 )
                 kw_rows = [dict(r) for r in cur.fetchall()]
-            seen = {r["id"] for r in rows}
-            for r in kw_rows:
-                if r["id"] not in seen:
-                    rows.insert(0, r)  # 台名命中排最前
-                    seen.add(r["id"])
+            # 台名命中的行一律打标并提前，不管它是否已经被向量召回。
+            # 曾经的 bug：只处理"向量没召回到的"，而主台（NHKワールド・ラジオ日本，cc=121）
+            # 常被向量召回排在第 16 位，于是被跳过、拿不到 name_match，
+            # 最终排在 16 个同名小台后面。命中台名就该按台名优先。
+            hit_ids = {r["id"] for r in kw_rows}
+            by_id = {r["id"]: r for r in rows}
+            hits = []
+            for kw in kw_rows:
+                item = by_id.get(kw["id"])
+                if item is not None:
+                    item["name_match"] = True
+                    item["similarity"] = 1.0
+                    hits.append(item)
+                else:
+                    kw["name_match"] = True
+                    hits.append(kw)
+            # 用整体前插而不是逐条 insert(0)：逐条插会把 SQL 的 clickcount 排序倒过来。
+            rest = [r for r in rows if r["id"] not in hit_ids]
+            rows = hits + rest
     finally:
         conn.close()
 
@@ -551,7 +701,71 @@ def search(query: str, limit: int = MAX_RESULTS, use_rerank: bool = True) -> dic
     t0 = time.time()
 
     candidates = recall(qvec, intent)
+
+    # 国家/语言过滤"稀释"补救
+    #
+    # 场景：用户说"意大利歌剧"，意图层给出 country=['IT']。
+    # 但意大利本土根本没有歌剧专属台（歌剧台是 1.FM Otto's Opera House、France Musique Opera），
+    # 硬过滤会把正确答案直接排除，只剩一堆"意大利流行台"凑数。
+    #
+    # 为什么不用分数判断：
+    #   意大利流行台 0.622 > 歌剧台 0.529，分数上永远是流行台赢，
+    #   按"谁分高"永远发现不了问题。
+    # 所以改用内容判断：本地结果里如果没有一个台的名字/标签/简介
+    # 真正对得上核心内容词，就说明过滤把对的东西滤掉了 → 从全局补回来。
+    #
+    # 全局召回用「剥掉国家词的核心词」（"意大利 歌剧" → "歌剧"），
+    # 不剥的话又会被"意大利"拽回流行台（实测全局最优只剩 0.437，连阈值都过不了）。
+    cc_used, lang_used, _ = _normalize_filters(intent)
+    core = (intent.semantic_core or "").strip()
+    if (cc_used or lang_used) and core:
+        try:
+            core_bare = _strip_place_words(core, intent) or core
+            tokens = [w for w in core_bare.split() if len(w) >= 2]
+            if tokens:
+                def _matches(c):
+                    hay = f"{c.get('name') or ''} {c.get('tags') or ''} {c.get('ai_description') or ''}".lower()
+                    return any(t.lower() in hay for t in tokens)
+
+                local_has_content = any(_matches(c) for c in candidates if not c.get("name_match"))
+                if not local_has_content:
+                    core_vec = embedding_service.embed_query(core_bare)
+                    global_cand = recall(core_vec, Intent(semantic_core=core_bare))
+                    filtered_ids = {c["id"] for c in candidates}
+                    extra = [
+                        c for c in global_cand
+                        if c["id"] not in filtered_ids
+                        and _matches(c)
+                        and (c.get("similarity") or 0.0) >= MIN_SIMILARITY * 0.9
+                    ][:MAX_DILUTION_EXTRA]
+                    if extra:
+                        logger.info(
+                            f"过滤条件滤掉了正确内容（本地无「{core_bare}」相关台），"
+                            f"从全局补入 {len(extra)} 个"
+                        )
+                        candidates = extra + candidates
+        except Exception as e:
+            logger.warning(f"全局补召回失败（不影响主流程）: {e}")
+
     timings["recall_ms"] = round((time.time() - t0) * 1000)
+
+    # 台名命中优先：用户直接报台名（"NHK"/"BBC"）时，语义向量只比"内容"，
+    # 台名本身不参与打分，分数常低于 MIN_SIMILARITY（NHK 实测 0.396 < 0.45），
+    # 若先走阈值判定会被误判成"无关"而返回热门台。所以台名命中在这里就短路返回。
+    name_hits = [c for c in candidates if c.get("name_match")]
+    if name_hits:
+        data = name_hits[:limit] + [c for c in candidates if not c.get("name_match")][: max(0, limit - len(name_hits))]
+        timings["total_ms"] = round((time.time() - t_start) * 1000)
+        return {
+            "query": q,
+            "intent": intent.raw,
+            "semantic_core": intent.semantic_core,
+            "count": len(data),
+            "data": data[:limit],
+            "source": "name_match",
+            "top_similarity": round(candidates[0].get("similarity") or 0.0, 3),
+            "timings": timings,
+        }
 
     # 兜底②：向量分过低（彻底无关，如"量子力学"0.37）
     top_sim = candidates[0]["similarity"] if candidates else 0.0

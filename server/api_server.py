@@ -4337,7 +4337,7 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
                 return {"count": len(candidates[:limit]), "data": candidates[:limit],
                         "source": "sql", "tags": []}
 
-            # 硬超时 20s：同步 handler 中调用 AI 兜底链（agnes→nvidia→glm），
+            # 硬超时 20s：同步 handler 中调用 AI 兜底链（agnes→siliconflow），
             # 全部 Provider 超时时最坏可拖住线程池 30-90s，必须护栏降级
             ordered = _ai_rerank(profile, candidates, limit, timeout=20)
             if ordered:
