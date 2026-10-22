@@ -84,7 +84,11 @@
         };
 
         const bodyStr = JSON.stringify(payload);
-        const url = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn') + '/api/v2/telemetry/loudness';
+        // 与 entitlement._v2Base 同规则：v1 base → v2 base，避免出现 /api/v1/api/v2 双前缀 404
+        const base = (typeof window.getApiUrl === 'function')
+            ? window.getApiUrl('')
+            : 'https://breezeradio.com.cn/api/v1';
+        const url = base.replace(/\/v1\/?$/, '/v2') + '/telemetry/loudness';
 
         try {
             if (navigator.sendBeacon && (reason === 'unload' || reason === 'switch')) {
