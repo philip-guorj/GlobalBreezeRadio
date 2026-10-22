@@ -716,10 +716,24 @@
         // 迷你条事件已移至 _showSppMini 中绑定
     }
 
-    function _showSppMini() {
+    function _showSppMini(station) {
         const mini = document.getElementById('sppMini');
-        if (!mini || !_sppState.station) return;
-        const st = _sppState.station;
+        if (!mini) return;
+
+        // 多源解析当前电台：优先形参传入，其次兜底各全局状态（彻底解决冷启动自动播放未开详情页导致 station 为空的问题）
+        const st = station ||
+                   (_sppState && _sppState.station) ||
+                   (window.__BR && window.__BR._sppState && window.__BR._sppState.station) ||
+                   (window.__BR && window.__BR._currentPlayingStation) ||
+                   (typeof window._currentPlayingStation !== 'undefined' && window._currentPlayingStation) ||
+                   (typeof window.currentStationIndex === 'number' && window.currentStationIndex >= 0 && Array.isArray(window.stations) ? window.stations[window.currentStationIndex] : null);
+
+        if (!st) return;
+
+        // 双向同步状态对象，确保后续点击展开浮动页能读到正确电台
+        if (typeof _sppState !== 'undefined' && _sppState) _sppState.station = st;
+        if (window.__BR && window.__BR._sppState) window.__BR._sppState.station = st;
+
         const logo = document.getElementById('sppMiniLogo');
         if (logo) {
             window._faviconBindImg(logo, st.favicon);
@@ -728,9 +742,23 @@
         if (txt) txt.textContent = st.name || st.title || st.stationName || st.station_name || (window.t ? window.t('unknownStation') : '电台');
         // 切台时清除副标题（防止残留上一台的流元数据）
         const sub = document.getElementById('sppMiniSub');
-        if (sub) sub.textContent = '';
+        if (sub && !sub.textContent) sub.textContent = '';
         _syncMiniSubState();
         _syncAllFavButtons();
+
+        // 每次调用都无条件同步一次播放按钮的视觉状态（修复冷启动自动播放时图标未翻转）
+        var _playIcon = document.getElementById('playIcon');
+        var isPlaying = _playIcon ? _playIcon.classList.contains('playing') : true;
+        mini.classList.toggle('playing', isPlaying);
+        var playBtn = document.getElementById('sppMiniPlayBtn');
+        if (playBtn) {
+            var playSvg = playBtn.querySelector('svg');
+            if (playSvg) {
+                playSvg.innerHTML = isPlaying
+                    ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
+                    : '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
+            }
+        }
         // 事件绑定：首次显示迷你条时绑定
         // 展开箭头 → 单击打开浮动页
         // 迷你条主体 → 双击打开浮动页，单击切换播放/暂停

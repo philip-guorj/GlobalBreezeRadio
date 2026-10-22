@@ -1976,9 +1976,14 @@ function applyTranslations(lang) {
         if (rightEl) rightEl.textContent = t.brandRight;
     }
 
-    // 迷你播放条空闲文案（未播放时）
+    // 迷你播放条空闲文案（仅在未播放且当前无选中电台时覆盖，防起播缓冲期冲刷掉台名）
     el = document.getElementById('sppMiniText');
-    if (el && !document.getElementById('playIcon').classList.contains('playing')) {
+    var hasActiveStation = (window.__BR && window.__BR._currentPlayingStation) ||
+                           (typeof window._currentPlayingStation !== 'undefined' && window._currentPlayingStation) ||
+                           (typeof _sppState !== 'undefined' && _sppState && _sppState.station) ||
+                           (window.__BR && window.__BR._sppState && window.__BR._sppState.station) ||
+                           (typeof window.currentStationIndex === 'number' && window.currentStationIndex >= 0);
+    if (el && !hasActiveStation && !document.getElementById('playIcon').classList.contains('playing')) {
         el.textContent = t.miniBrand || (lang === 'en' ? 'GlobalBreezeRadio Hear the World' : '寰宇听风，畅听世界');
     }
 

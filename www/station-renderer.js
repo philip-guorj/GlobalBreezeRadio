@@ -632,7 +632,7 @@ function markStationConnected(station) {
     // D1：播放成功后不再自动展开浮动页，改为显示底部迷你滚动条
     // 用户点击 sppMini 可重新展开浮动播放详情页
     if (typeof window.showSppMini === 'function') {
-        window.showSppMini();
+        window.showSppMini(station);
     }
     // A1：成功连接 → 实时回写延迟/成败到后端（纠正"绿点只增不减"）
     if (typeof window.reportPlayback === 'function') {

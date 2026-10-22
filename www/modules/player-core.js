@@ -1057,6 +1057,7 @@
                         playIcon.classList.remove('paused');
                         playIcon.classList.add('playing');
                         window.updateStationHighlight();
+                        if (typeof window.showSppMini === 'function') window.showSppMini(station);
                     }).catch(err => console.error('恢复播放失败:', err));
                 }
                 return;
@@ -1068,9 +1069,16 @@
         BR._wasPlayingStationUrl = null;
         BR._autoResumeRetries = 0;
         window._sppUserInitiated = true;  // D1：用户主动切换电台，播放成功后弹详情页
-        // 保存当前电台供迷你条显示
-        BR._sppState.station = station;
-        BR._sppState.index = index;
+        // 保存当前电台供迷你条显示（安全初始化并通知迷你条即时显示，无需等待音频解码）
+        if (!BR._sppState) BR._sppState = { station: station, index: index, opened: false };
+        else { BR._sppState.station = station; BR._sppState.index = index; }
+        if (typeof _sppState !== 'undefined' && _sppState) {
+            _sppState.station = station;
+            _sppState.index = index;
+        }
+        if (typeof window.showSppMini === 'function') {
+            try { window.showSppMini(station); } catch(e) {}
+        }
         // 电台详情页已打开时，同步刷新页面内容和相似推荐
         if (BR._sppState.opened && typeof window._refreshStationPlayerPage === 'function') {
             window._refreshStationPlayerPage(station);
@@ -1242,6 +1250,7 @@
             playIcon.classList.add('playing');
             window.updatePlayerFavoriteBtn();
             window.markStationConnected(station);
+            if (typeof window.showSppMini === 'function') window.showSppMini(station);
             window.updateStationHighlight();
             window.startVisualization();
             // 每次播放按当前设置应用音量稳定状态（关掉则禁用 AGC）
