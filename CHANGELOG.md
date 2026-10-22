@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1082 | 6.9.7 | 2026-10-23 | patch | 搜索页拆分简单搜索与 AI 大按钮；简单搜索 12 条/页、100 条上限 |
 | 1081 | 6.9.6 | 2026-10-23 | patch | chore: 原生后台上报 source 统一为 Android（与 JS 端一致） |
 | 1080 | 6.9.5 | 2026-10-23 | patch | 大白话搜索切新内核：探索页 _exploreAISearch 改走 /ai/semantic-search（向量召回+LLM精排），彻底移除老 /ai/search 端点（服务端删除，404）；清理 i18n 死键 aiSearchNoCredits/aiSearchin、顶栏 AI 搜索残留注释；保留 aiSearching 加载文案 |
 | 1079 | 6.9.4 | 2026-10-23 | patch | fix(android): 原生后台上报补 client_version（此前安卓用户后台永远看不到版本） |
