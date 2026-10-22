@@ -98,15 +98,12 @@
         // two sources of "more": 本地还没渲染完（hasLocal），或服务端还有下一页（canRemote）
         var oldBtn = resultsEl.querySelector('.explore-load-more');
         var hasLocal = end < data.stations.length;
-        var canRemote = !!data.canFetchMore;
-        if (hasLocal || canRemote) {
+        if (hasLocal) {
             var remaining = data.stations.length - end;
             var _canMore = !!(window.Entitlement && window.Entitlement.canLoadMore());
-            var _moreLabel = hasLocal
-                ? (window.brT
-                    ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
-                    : '加载更多 (' + remaining + ' 台)')
-                : (window.t ? window.t('catLoadMoreMore') : '加载更多');
+            var _moreLabel = (window.brT
+                ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
+                : '加载更多 (' + remaining + ' 台)');
             // 非会员：「加载更多」直接展示 VIP 🔒 锁定标识
             var _moreText = _canMore ? _moreLabel : ('VIP 🔒 ' + _moreLabel);
             var _lockedCls = _canMore ? '' : ' vip-locked';
@@ -123,10 +120,7 @@
                         if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
                         return;
                     }
-                    var d = _exploreResultsData;
-                    if (!d) return;
-                    if (d.offset < d.stations.length) { _renderExploreChunk(resultsEl); return; }
-                    if (d.canFetchMore && typeof window._exploreLoadMore === 'function') window._exploreLoadMore();
+                    _renderExploreChunk(resultsEl);
                 };
                 resultsEl.appendChild(btn);
             }
@@ -151,7 +145,8 @@
 
     /**
      * 简单搜索：关键词 + 筛选条件（全库 /explore），所有用户可用。
-     * 非会员：结果照常返回，「加载更多」加 VIP 🔒；会员：可一直往下翻。
+     * 固定 100 条上限，每次显示 12 条，点「显示更多」继续拉取。
+     * 非会员：「加载更多」加 VIP 🔒；会员：可翻完这 100 条。
      */
     window._doExploreSearch = function() {
         var resultsEl = document.getElementById('exploreResults');
@@ -189,18 +184,6 @@
 
         _exploreState.keyword = kw;
         _exploreAISearch(kw, ++_exploreReqSeq, resultsEl);
-    };
-
-    /** 简单搜索翻页（只有会员能走到这里：按钮对非会员是锁的） */
-    window._exploreLoadMore = function() {
-        var d = _exploreResultsData;
-        var el = document.getElementById('exploreResults');
-        if (!d || !el || !d.canFetchMore) return;
-        if (!(window.Entitlement && window.Entitlement.canLoadMore())) {
-            if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
-            return;
-        }
-        _exploreFetchAPI(d.keyword || '', ++_exploreReqSeq, el, { append: true });
     };
 
     /**
@@ -245,7 +228,7 @@
                 return;
             }
             // AI 结果固定 12 条，不分页
-            _exploreResultsData = { stations: data, offset: 0, pageSize: 24, keyword: kw, canFetchMore: false };
+            _exploreResultsData = { stations: data, offset: 0, pageSize: 12, keyword: kw };
             el.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
                 + '<div class="category-grid"></div>';
             _renderExploreChunk(el);
@@ -255,10 +238,8 @@
         }
     }
 
-    /** 简单搜索：/explore 关键词 + 筛选。opts.append=true 时取下一页并追加 */
-    function _exploreFetchAPI(kw, seq, el, opts) {
-        opts = opts || {};
-        var append = !!opts.append;
+    /** 简单搜索：/explore 关键词 + 筛选。固定取 100 条，不做翻页。 */
+    function _exploreFetchAPI(kw, seq, el) {
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         var _t = window.t || function(k) { return k; };
 
@@ -269,44 +250,22 @@
         if (_exploreState.category) params.push('category=' + _exploreState.category);
         if (_exploreState.language) params.push('language=' + _exploreState.language);
         if (kw) params.push('keyword=' + encodeURIComponent(kw));
-
-        var pageSize = 100;
-        params.push('limit=' + pageSize);
-        var offset = (append && _exploreResultsData) ? _exploreResultsData.stations.length : 0;
-        if (offset) params.push('offset=' + offset);
+        params.push('limit=100');
 
         var url = apiBase + '/explore?' + params.join('&');
-        if (!append) el.innerHTML = '<div class="explore-loading">' + _t('exploreLoading') + '</div>';
+        el.innerHTML = '<div class="explore-loading">' + _t('exploreLoading') + '</div>';
 
         fetch(url)
             .then(function(r) { return r.json(); })
             .then(function(j) {
                 if (seq !== _exploreReqSeq) return;
                 var data = j.data || [];
-
-                if (append) {
-                    if (!data.length) {
-                        _exploreResultsData.canFetchMore = false;
-                        _renderExploreChunk(el);
-                        return;
-                    }
-                    _exploreResultsData.stations = _exploreResultsData.stations.concat(data);
-                    _exploreResultsData.canFetchMore = data.length >= pageSize;
-                    var hdr = el.querySelector('.explore-result-header');
-                    if (hdr) hdr.textContent = _t('exploreResultCount').replace('{0}', _exploreResultsData.stations.length);
-                    _renderExploreChunk(el);
-                    return;
-                }
-
                 if (!data.length) {
                     el.innerHTML = '<div class="explore-empty">' + _t('exploreNoResults') + '</div>';
                     return;
                 }
-                // canFetchMore：本页装满 100 条，说明服务端可能还有下一页
-                _exploreResultsData = {
-                    stations: data, offset: 0, pageSize: 24,
-                    keyword: kw, canFetchMore: data.length >= pageSize
-                };
+                // 固定 100 条上限：保存完整数据集，分页只在本地这 100 条里翻
+                _exploreResultsData = { stations: data, offset: 0, pageSize: 12, keyword: kw };
                 el.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
                     + '<div class="category-grid"></div>';
                 _renderExploreChunk(el);
