@@ -276,7 +276,7 @@ function row(s, i, lang = 'zh') {
 const WIDGETS = {
   welcome: (lang) => `<div class="ui" style="justify-content:center;align-items:center;text-align:center;gap:3cqh">
       <div class="logo-box" style="width:22cqh;height:22cqh;border-radius:5cqh;background:linear-gradient(135deg,#ff8f6d,#d5432f)">${ICON.radio}</div>
-      <div style="font-size:6.4cqh;font-weight:800;letter-spacing:-.01em">${L(lang, '寰宇听风', 'Breeze Radio')}</div>
+      <div style="font-size:6.4cqh;font-weight:800;letter-spacing:-.01em">${L(lang, '寰宇听风', 'GlobalBreezeRadio')}</div>
       <div class="dim" style="font-size:3.1cqh;line-height:1.5">${L(lang, '无广告 · 电台也体检，越听越舒服 · 高音质', 'Ad-free · 40,000+ verified stations · High fidelity')}<br/>${L(lang, '打开即听的世界之声', "The world's radio, ready to play")}</div>
       <div style="display:flex;align-items:center;justify-content:center;gap:1.6cqh;padding:2.6cqh 5cqh;border-radius:5cqh;background:linear-gradient(135deg,#e2543a,#c03a26);color:#fff;font-size:3.4cqh;font-weight:700;box-shadow:0 1.4cqh 3cqh rgba(180,50,30,.35)">
         ${ICON.play()} ${L(lang, '开始收听', 'Start listening')}
@@ -441,7 +441,7 @@ function copyBlock(c, lang, { showBullets = true } = {}) {
   return `<div class="copy">
     <div class="brand">
       <div class="logo">${ICON.radio}</div>
-      <div class="brand-name">${L(lang, '寰宇听风', 'Breeze Radio')}</div>
+      <div class="brand-name">${L(lang, '寰宇听风', 'GlobalBreezeRadio')}</div>
     </div>
     <div class="headline">${c.title}</div>
     <div class="sub">${c.sub}</div>
@@ -529,7 +529,7 @@ function storePageHero(lang) {
       <div class="store-head">
         <div class="store-icon">${ICON.radioWhite}</div>
         <div>
-          <div class="store-title">${L(lang, '寰宇听风', 'Breeze Radio')}</div>
+          <div class="store-title">${L(lang, '寰宇听风', 'GlobalBreezeRadio')}</div>
           <div class="store-sub">${STORE_SUBTITLE[lang]}</div>
         </div>
         <div class="store-get">
@@ -550,7 +550,7 @@ function storeSearchCard(lang) {
     <body class="search"><div class="search-wrap">
       <div class="search-left">
         <div class="search-icon">${ICON.radioWhite}</div>
-        <div class="store-title">${L(lang, '寰宇听风', 'Breeze Radio')}</div>
+        <div class="store-title">${L(lang, '寰宇听风', 'GlobalBreezeRadio')}</div>
         <div class="store-sub">${STORE_SUBTITLE[lang]}</div>
       </div>
       <div class="search-right">

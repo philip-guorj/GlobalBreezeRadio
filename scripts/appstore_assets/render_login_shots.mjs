@@ -8,7 +8,7 @@
  *
  * 版式：品牌渐变底 + 左上 App 图标与名称 + 大标题口号 + 真实登录卡片（隐藏卡内重复标题）
  *   zh：寰宇听风 / 电台也体检、越听越舒服
- *   en：GlobalBreezeRadio / Healthy Stations, Happier Ears
+ *   en：GlobalBreezeRadio / Healthy Streams, Happier Ears
  *
  * 用法：
  *   node scripts/appstore_assets/render_login_shots.mjs
@@ -32,7 +32,7 @@ const TMP = os.tmpdir();
 
 const COPY = {
   zh: { brand: '寰宇听风', headline: '电台也体检、\n越听越舒服' },
-  en: { brand: 'GlobalBreezeRadio', headline: 'Healthy Stations,\nHappier Ears' },
+  en: { brand: 'GlobalBreezeRadio', headline: 'Healthy Streams,\nHappier Ears' },
 };
 
 const SIZES = [

@@ -1188,7 +1188,7 @@ const translations = {
         aboutEmailPrefix: 'For complaints and suggestions, please contact us: ',
         aboutEmail: 'feedback@globalbreezeradio.com',
         // === Login / Auth ===
-        authSubtitle: 'Healthy Streams，Happier Ears',
+        authSubtitle: 'Healthy Streams, Happier Ears',
         authFeatGlobal: 'Hear the world',
         authFeatGlobalDesc: '40,000+ stations, daily health scan;',
         authFeatOffline: 'Play & Record',

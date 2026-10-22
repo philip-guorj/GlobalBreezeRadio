@@ -15,7 +15,7 @@ appTitle（应用名）
   英文 : GlobalBreezeRadio
 authSubtitle（副标题）
   中文 : 电台也体检，越听越舒服
-  英文 : Healthy Streams，Happier Ears
+  英文 : Healthy Streams, Happier Ears
 
 ------------------------------------------------------------
 二、四大特性（图标顺序：🌍 🔊 🎯 ⬇️，已修正与标题对齐）
