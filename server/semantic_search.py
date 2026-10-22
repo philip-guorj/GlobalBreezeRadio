@@ -38,9 +38,15 @@ import embedding_service
 logger = logging.getLogger("semantic_search")
 
 # 向量表：第一步原型用 proto_bge_m3（507 台），全量建库后切到站表的向量列
-# 正式库：Top-2000 收听排行 + 补足中文配额（共 2116 台，BGE-M3 1024 维）。
-# 旧库 proto_bge_m3 只有 507 台，回滚时把 BR_SEMANTIC_TABLE 设回它即可。
-SEMANTIC_TABLE = os.getenv("BR_SEMANTIC_TABLE", "proto_bge_m3_2k")
+# 正式库：全量可播电台 41237 台（分层描述，BGE-M3 1024 维）。
+#   desc_tier=1 头部 2101 台，LLM 写的场景/情绪描述
+#   desc_tier=2 尾部 29063 台，结构化描述（台名+地区+语种+标签）
+#   desc_tier=3 尾部 10073 台，无标签，只能靠台名/地区
+# 分层原因：LLM 写描述 1.37 台/秒（4.2 万台要 8 小时），而向量化 96 条/秒（7 分钟）。
+# 场景类查询本来就命中 tier1，尾部结构化描述里没有场景词，不会来抢。
+#
+# 回滚：BR_SEMANTIC_TABLE=proto_bge_m3_2k（2116 台）或 proto_bge_m3（507 台）
+SEMANTIC_TABLE = os.getenv("BR_SEMANTIC_TABLE", "proto_bge_m3_full")
 
 # 带了国家/语言过滤时，全局候选允许比「全局最优」低多少分仍算合格。
 # 0.02 是实测值：低于全局最优 0.02 以内的是同一梯队（如歌剧台 0.529/0.508），
@@ -556,7 +562,7 @@ RERANK_PROMPT = """用户想找这样的电台：
 - 明显不相关的不要硬凑；如果全都不相关，返回空数组
 
 只返回 JSON 数组，不要其他文字。每个元素：
-{{"id": 候选编号(整数), "reason": "推荐理由，12字以内，说清为什么适合他"}}"""
+{{"id": 候选编号(整数), "reason": "一句话推荐理由，中文14~28字，向用户解释这个电台为什么契合他的预期——结合它实际的内容类型/语言/地区/氛围对应的他的需求点（场景/情绪），像朋友讲解，不要"内容丰富"这类套话"}}"""
 
 
 def rerank(query: str, core: str, candidates: list[dict], top_n: int = MAX_RESULTS) -> list[dict]:
@@ -597,7 +603,7 @@ def rerank(query: str, core: str, candidates: list[dict], top_n: int = MAX_RESUL
                     ),
                 },
             ],
-            max_tokens=800,
+            max_tokens=1200,
             validator=_validate,
             scene="search",
         )
