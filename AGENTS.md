@@ -2,6 +2,30 @@
 
 寰宇听风 (GlobalBreezeRadio / BreezeRadio) —— 全球网络电台 PWA + Capacitor 原生壳（iOS/Android）。中文交流，commit message 用中文。
 
+## 生产写入红线（最高优先级）
+
+「部署」= 沙箱，「发放」= 生产。**没有用户明确说出「发放 / 发生产 / 上线生产」，禁止任何生产写入**——「修 bug」「顺手验证」「代码已经改好了」都不是理由。
+
+**禁止自行执行（必须等明确指令）**：
+
+- 往 `/var/www/breezeradio/` 上传或覆盖任何文件，包括只改 `?v=` 缓存键
+- 覆盖 `/home/ubuntu/*.py`（`api_server.py` / `semantic_search.py` / `embedding_service.py` 等）
+- `sudo systemctl restart br-api`（`br-auth` / `br-admin` 同理）
+- 生成或上传 `app-version.json`、热更包、APK；改 nginx / crontab / 数据库结构
+
+**始终允许**：
+
+- 只读诊断：看日志、查数据库、`curl` 探测、SSH 读文件
+- 沙箱写入与重启：`/var/www/breezeradio-dev`、`/home/ubuntu/dev`、`br-api-dev`
+- 本地改代码 + commit（**提交 ≠ 部署**）
+
+**被要求修生产问题时的流程**：先在沙箱复现并修复 → 报告改动范围与影响 → 等「发放」。
+即使被明确要求动生产，也要先说明「将改哪些文件、是否重启服务」，再执行。
+
+> 事故记录 2026-10-23：修复「大白话搜索失效」时，未经确认直接覆盖了生产 4 个前端文件、
+> 改 `index.html` 的 `?v=` 并重启 `br-api`。用户完全失去对线上版本的控制，最后只能
+> 从 Cloudflare 边缘缓存把旧版本捞回来回滚。别重演。
+
 ## 唯一真源：`www/`（不要改生成目录）
 
 所有前端改动只落在 `www/`。`ios/App/app/public/` 与 `android/app/src/main/assets/public/` 是 Capacitor 构建自动生成的镜像，**手改会被覆盖**——需要 `npx cap sync ios/android`（iOS 还可走 `ios/sync-www.sh`）。
@@ -28,6 +52,7 @@ python deploy_all.py                      # 全量：前端+server+api+APK上传
 ```
 
 - `npm run build` 会**自动 patch 升版**（prebuild:android）——只是想试试构建也会吃掉一个版本号。
+- ⚠️ `npm run deploy` / `deploy_www.py` / `deploy_all.py` / `hot_update_only.py` / `publish_apk.py` 全是**生产发放**，执行前必须拿到用户明确指令（见开头「生产写入红线」）。沙箱对应 `scripts/deploy_sandbox.py`、`scripts/build_sandbox_apk.py`。
 - 跨平台 Python 入口一律走 `node scripts/py.mjs <script.py>`（自动探测 python3/python，可 `BR_PYTHON=` 覆盖），npm scripts 里不要写死 `python`。
 - iOS：Xcode 构建；推送真机用 `npx cap open ios` → 选真机 Run；出 IPA 用 `cd ios/App && ./build_ipa.sh [--upload]`（ASC 凭据读 `.env` 的 `BR_APPLE_*`）。
 
@@ -36,7 +61,7 @@ python deploy_all.py                      # 全量：前端+server+api+APK上传
 - 生产 nginx root 是 `/var/www/breezeradio`，**没有 www 子目录**；`www/xxx.js` 上传到 `/var/www/breezeradio/xxx.js`，URL 不带 `/www/`。
 - 工作区经常有用户未提交的改动（nginx conf、styles.css 等），可能是用户正在做的事——别回退、别顺手提交别人的文件。
 - `deploy_all.py` 不能手写临时脚本替代：它负责增量上传（`.deploy_cache.json` MD5 缓存）+ 自动更新 `index.html` 的 `sw.js?v=`（Service Worker cache-buster）+ 生成 `app-version.json`（线上清单**只能**由 deploy_all.py / publish_apk.py / hot_update_only.py 生成，手写会断热更链）。
-- 后端是 systemd 服务 `br-api` / `br-auth` / `br-admin`（入口 `server/api_server.py`，uvicorn，WorkingDirectory=/home/ubuntu）。改 `server/` 里的文件后**必须重启**：`sudo systemctl restart br-api`（deploy_all.py 自动做）。
+- 后端是 systemd 服务 `br-api` / `br-auth` / `br-admin`（入口 `server/api_server.py`，uvicorn，WorkingDirectory=/home/ubuntu）。改 `server/` 里的文件后**必须重启对应服务才生效**；但生产 `br-api` 的重启属于「发放」，须用户明确指令后再做（`deploy_all.py` 会自动处理）。沙箱对应 `br-api-dev`，可自行重启。
 - 沙箱（测试环境）：网站 `https://dev.breezeradio.com.cn/?sb=<token>`，部署 `python scripts/deploy_sandbox.py`（`--dry-run` 可只看计划）；沙箱 APK `python scripts/build_sandbox_apk.py`。沙箱与生产共用版本号，「部署」= 沙箱、「发放」= 生产；「两端同步」= 仅更新沙箱网站+沙箱版APK；「三端同步」= 两端 + iOS真机；「四端同步」= 三端 + 生产；完整定义见 `SOP-DEPLOY.md`。
 - **安卓优先热更，别滥发 APK**：纯 `www/` 前端改动 → 升版后**只**发热更包（沙箱 `deploy_sandbox.py`，生产 `hot_update_only.py`），**不要**重建 APK。只有原生改动（插件/权限/原生代码/依赖/gradle 配置）才走 `build_sandbox_apk.py` / `publish_apk.py`。原因：客户端 `needApk` 优先于 `needHot`（`www/settings.js:239-240`），清单里 `apkCode` 一旦高于已装 APK 的 versionCode，所有旧设备都会被强制下载 APK，热更就白做了。iOS 无热更桥，前端改动仍需重新构建装真机。
 - 数据库 PostgreSQL 在服务器本机（127.0.0.1:5432，库名 `radiobreeze`，账号 `br_admin`），连接配置读 `server/db_config.py` → `.env` 的 `BR_DB_*`。
