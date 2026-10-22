@@ -1968,6 +1968,18 @@ public class RadioService extends Service {
         // 生成会话 ID（UUID 短格式），确保每条上报都带 session_id，防重叠
         final String sessionId = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 10);
 
+        // 客户端版本号（versionName/versionCode）：原生后台上报此前不带版本，
+        // 导致后台「客户端版本」列对安卓用户永远为空（JS 兜底被原生上报抑制）。
+        String clientVersion = "";
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long vc = (android.os.Build.VERSION.SDK_INT >= 28) ? pi.getLongVersionCode() : pi.versionCode;
+            clientVersion = pi.versionName + "/" + vc;
+        } catch (Exception ignored) {
+            // 取不到版本号时保持空字符串，不影响历史上报
+        }
+        final String clientVer = clientVersion;
+
         // 仅最终上报时重置会话，定时上报不重置
         if (resetSession) {
             endListenSession();
@@ -1985,6 +1997,7 @@ public class RadioService extends Service {
                             + ",\"duration\":" + dur
                             + ",\"source\":\"app\""
                             + ",\"session_id\":" + jsonStr(sessionId)
+                            + ",\"client_version\":" + jsonStr(clientVer)
                             + ",\"client\":" + jsonStr("寰宇听风") + "}";
                     logToFile("📊 上报收听历史: " + sid + " " + dur + "s");
 
