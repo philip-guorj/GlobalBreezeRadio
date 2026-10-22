@@ -1993,9 +1993,10 @@ public class RadioService extends Service {
                     // 服务端 json.loads 直接抛 JSONDecodeError → 每条上报都被拒（HTTP 422），
                     // 而下面又无条件置 nativeReported=true 抑制了 JS 兜底上报 → 历史记录成片丢失。
                     // 改为统一走 jsonStr() 转义，杜绝再次手拼引号出错。
+                    // source 统一为 "Android"（与 JS 端一致），后台播放场景不再单列 "app"
                     String json = "{\"station_id\":" + jsonStr(sid)
                             + ",\"duration\":" + dur
-                            + ",\"source\":\"app\""
+                            + ",\"source\":\"Android\""
                             + ",\"session_id\":" + jsonStr(sessionId)
                             + ",\"client_version\":" + jsonStr(clientVer)
                             + ",\"client\":" + jsonStr("寰宇听风") + "}";

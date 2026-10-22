@@ -18,6 +18,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1081 | 6.9.6 | 2026-10-23 | patch | chore: 原生后台上报 source 统一为 Android（与 JS 端一致） |
+| 1080 | 6.9.5 | 2026-10-23 | patch | 大白话搜索切新内核：探索页 _exploreAISearch 改走 /ai/semantic-search（向量召回+LLM精排），彻底移除老 /ai/search 端点（服务端删除，404）；清理 i18n 死键 aiSearchNoCredits/aiSearchin、顶栏 AI 搜索残留注释；保留 aiSearching 加载文案 |
 | 1079 | 6.9.4 | 2026-10-23 | patch | fix(android): 原生后台上报补 client_version（此前安卓用户后台永远看不到版本） |
 | 1078 | 6.9.3 | 2026-10-23 | patch | 清理顶栏搜索死代码:删除station-search.js模块及其script引用/sw.js预缓存项/updateAISearchButtonState初始化/topSearchInput本地化;清理station-media.js死分支与currentSearchQuery/searchOffset/_isAISearchMode死变量、station-data.js:688赋值点、station-renderer.js死过滤分支、station-share.js桥接getter(避免删声明后ReferenceError) |
 | 1077 | 6.9.2 | 2026-10-23 | patch | fix(history): 修复服务端容错解析漏掉 client_version，导致登录用户收听记录永远不带客户端版本 |
