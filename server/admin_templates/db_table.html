@@ -59,7 +59,7 @@
   <div class="sql-result" style="padding:0">
   <table id="data-table">
     <thead><tr>
-      {% for col in list_cols %}<th class="resizable" data-col="{{ col }}">{{ {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'收听时长','total_duration':'累计时长','listen_count':'收听次数','source':'来源','user_id':'用户ID','reason':'举报类型','detail':'补充说明','contact_email':'联系邮箱','device_id':'设备ID','review_note':'备注'}.get(col, col) }}<span class="resize-handle"></span></th>{% endfor %}
+      {% for col in list_cols %}<th class="resizable" data-col="{{ col }}">{{ {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'收听时长','total_duration':'累计时长','listen_count':'收听次数','source':'来源','user_id':'用户ID','reason':'举报类型','detail':'补充说明','contact_email':'联系邮箱','device_id':'设备ID','review_note':'备注','client_version':'客户端版本','client':'客户端','nickname':'昵称'}.get(col, col) }}<span class="resize-handle"></span></th>{% endfor %}
       <th class="resizable" data-col="__actions__">操作<span class="resize-handle"></span></th>
     </tr></thead>
     <tbody>

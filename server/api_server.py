@@ -1786,6 +1786,7 @@ async def _history_request_body(request: Request) -> HistoryRecord:
         name=str(data.get("name") or ""),
         nickname=str(data.get("nickname") or ""),
         client=str(data.get("client") or ""),
+        client_version=str(data.get("client_version") or ""),
     )
 
 

@@ -18,6 +18,10 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1077 | 6.9.2 | 2026-10-23 | patch | fix(history): 修复服务端容错解析漏掉 client_version，导致登录用户收听记录永远不带客户端版本 |
+| 1076 | 6.9.1 | 2026-10-23 | patch | 大白话搜索推荐理由升级:服务端/ai/search与/ai/semantic-search的LLM理由从10~12字放宽为14~28字一句话解释(说清电台为何契合用户预期,结合内容/语言/地区/氛围),max_tokens上调;前端探索页AI结果卡片渲染ai_reason理由行(💡,仅AI搜索数据带该字段),新增.station-ai-reason样式;沙箱后端(ai_service/semantic_search)已同步 |
+| 1075 | 6.9.0 | 2026-10-23 | minor | IA合并：删除老搜索页（pageSearch），发现频道跳转改去探索页并预填关键词自动触发大白话搜索；修复VIP用户点击搜索按钮误弹购买引导的bug（/ai/search请求未携带Authorization token）；新增api-manager.js authApiFetch统一带登录态的AI接口请求封装 |
+| 1074 | 6.8.13 | 2026-10-23 | patch | 探索页搜索按钮接入大白话搜索:_doExploreSearch 有关键词且AI开启时优先走/ai/search语义搜索(limit=24),关闭/402引导/失败/空结果降级原/explore关键词+筛选搜索;携探索页AI搜索+搜索页按钮接入 |
 | 1073 | 6.8.12 | 2026-10-22 | patch | chore(ai): 清理 NVIDIA EOL 旧配置（健康检查 Provider、场景模型文档、调试脚本） |
 | 1072 | 6.8.11 | 2026-10-22 | patch | 搜索页按钮接入大白话搜索:点「全库搜索」/空结果「搜索」按钮优先走 AI 语义搜索(/ai/search,limit=24,AI命中排前/本地模糊贴后),关闭/402引导/失败/空结果降级服务器关键词搜索 |
 | 1071 | 6.8.10 | 2026-10-22 | minor | 语义搜索内核上线（pgvector 召回 + LLM 精排）；同时接入硅基流动 SiliconFlow 作为调度链第三层兜底（agnes→glm→siliconflow），并按需移除 DeepSeek Provider——搜索链路 LLM 改走 Qwen2.5-14B |
