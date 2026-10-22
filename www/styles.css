@@ -2069,6 +2069,33 @@
             transition: transform 0.15s;
         }
         .explore-reset-btn:active { transform: scale(0.97); }
+        /* AI 搜索大按钮：与简单搜索区分开，非会员显示 VIP 🔒 */
+        .explore-ai-btn {
+            width: 100%;
+            margin-top: 10px;
+            padding: 13px 16px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #6a5cff 0%, #2f8bff 100%);
+            color: #fff;
+            font-size: var(--font-15, 15px);
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(74, 108, 255, 0.26);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .explore-ai-btn:active { transform: scale(0.98); }
+        .explore-ai-btn.vip-locked {
+            background: linear-gradient(135deg, #9aa4b2 0%, #6f7a89 100%);
+            box-shadow: none;
+        }
+        .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
+        .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
         .explore-results { margin-top: 4px; }
         .explore-loading, .explore-empty {
             text-align: center;
@@ -2575,6 +2602,18 @@
         .category-tab.active {
             color: var(--primary);
             font-weight: 600;
+        }
+        /* 选中态下划线指示条（暗色模式 prefers-color-scheme 已有 ::after 覆盖为白色，此处为基础规则） */
+        .category-tab.active::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            bottom: 0;
+            transform: translateX(-50%);
+            width: 24px;
+            height: 3px;
+            border-radius: 2px;
+            background: var(--primary);
         }
         .category-tab:hover {
             color: var(--primary);
@@ -3740,6 +3779,18 @@
             gap: 3px;
             font-size: var(--font-9);
             color: var(--gray-600);
+        }
+
+        /* AI 大白话搜索：卡片上的推荐理由解释行（仅 ai_reason 非空时渲染） */
+        .station-ai-reason {
+            margin-top: 4px;
+            padding: 3px 7px;
+            background: rgba(var(--primary-rgb, 213, 67, 47), 0.07);
+            border-radius: 6px;
+            font-size: var(--font-9, 10px);
+            line-height: 1.45;
+            color: var(--gray-700);
+            word-break: break-word;
         }
 
         /* 收藏页专属：单列一行卡片

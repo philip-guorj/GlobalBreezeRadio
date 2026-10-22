@@ -95,13 +95,18 @@
         data.offset = end;
 
         // 管理"加载更多"按钮
+        // two sources of "more": 本地还没渲染完（hasLocal），或服务端还有下一页（canRemote）
         var oldBtn = resultsEl.querySelector('.explore-load-more');
-        if (end < data.stations.length) {
+        var hasLocal = end < data.stations.length;
+        var canRemote = !!data.canFetchMore;
+        if (hasLocal || canRemote) {
             var remaining = data.stations.length - end;
             var _canMore = !!(window.Entitlement && window.Entitlement.canLoadMore());
-            var _moreLabel = (window.brT
-                ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
-                : '加载更多 (' + remaining + ' 台)');
+            var _moreLabel = hasLocal
+                ? (window.brT
+                    ? window.brT('catLoadMoreCount', '加载更多 ({0} 台)').replace('{0}', remaining)
+                    : '加载更多 (' + remaining + ' 台)')
+                : (window.t ? window.t('catLoadMoreMore') : '加载更多');
             // 非会员：「加载更多」直接展示 VIP 🔒 锁定标识
             var _moreText = _canMore ? _moreLabel : ('VIP 🔒 ' + _moreLabel);
             var _lockedCls = _canMore ? '' : ' vip-locked';
@@ -112,13 +117,16 @@
                 var btn = document.createElement('button');
                 btn.className = 'explore-load-more paged-load-more' + _lockedCls;
                 btn.textContent = _moreText;
+                // 点击时重新读状态，避免按钮被复用后闭包里的 hasLocal/canRemote 过期
                 btn.onclick = function() {
-                    // VIP 门控（fail-closed）：非会员不触发加载，改为开通引导
                     if (!window.Entitlement || !window.Entitlement.canLoadMore()) {
                         if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
                         return;
                     }
-                    _renderExploreChunk(resultsEl);
+                    var d = _exploreResultsData;
+                    if (!d) return;
+                    if (d.offset < d.stations.length) { _renderExploreChunk(resultsEl); return; }
+                    if (d.canFetchMore && typeof window._exploreLoadMore === 'function') window._exploreLoadMore();
                 };
                 resultsEl.appendChild(btn);
             }
@@ -128,16 +136,132 @@
     }
 
     var _exploreReqSeq = 0;
+
+    /** 同步 AI 按钮状态：VIP 才解锁；设置里关掉 AI 时直接隐藏 */
+    window._syncExploreAiLock = function() {
+        var btn = document.getElementById('exploreAiBtn');
+        if (!btn) return;
+        var aiEnabled = (typeof window.isAISearchEnabled === 'function') ? window.isAISearchEnabled() : true;
+        btn.style.display = aiEnabled ? '' : 'none';
+        var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+        btn.classList.toggle('vip-locked', !isVip);
+        var lock = document.getElementById('exploreAiLock');
+        if (lock) lock.textContent = isVip ? '' : 'VIP 🔒';
+    };
+
+    /**
+     * 简单搜索：关键词 + 筛选条件（全库 /explore），所有用户可用。
+     * 非会员：结果照常返回，「加载更多」加 VIP 🔒；会员：可一直往下翻。
+     */
     window._doExploreSearch = function() {
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         var resultsEl = document.getElementById('exploreResults');
         if (!resultsEl) return;
-
         var keyword = document.getElementById('exploreKeyword');
         var kw = keyword ? keyword.value.trim() : '';
         _exploreState.keyword = kw;
+        _exploreFetchAPI(kw, ++_exploreReqSeq, resultsEl);
+    };
 
-        // 构建 URL
+    /** AI 搜索：大白话语义检索。显式按钮触发，仅 VIP 可用。 */
+    window._doExploreAISearch = function() {
+        var _t = window.t || function(k) { return k; };
+        var resultsEl = document.getElementById('exploreResults');
+        if (!resultsEl) return;
+        var kwInput = document.getElementById('exploreKeyword');
+        var kw = kwInput ? kwInput.value.trim() : '';
+
+        if (!kw) {
+            if (typeof window.showToast === 'function') {
+                window.showToast(_t('aiNeedKeyword') || '先输入想听的场景或内容，再用 AI 搜索', 'info', 2600);
+            }
+            if (kwInput) kwInput.focus();
+            return;
+        }
+
+        window._syncExploreAiLock();
+        var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+        if (!isVip) {
+            if (window.Entitlement && window.Entitlement.showVipPrompt) {
+                window.Entitlement.showVipPrompt('AI 智能搜索');
+            }
+            return;
+        }
+
+        _exploreState.keyword = kw;
+        _exploreAISearch(kw, ++_exploreReqSeq, resultsEl);
+    };
+
+    /** 简单搜索翻页（只有会员能走到这里：按钮对非会员是锁的） */
+    window._exploreLoadMore = function() {
+        var d = _exploreResultsData;
+        var el = document.getElementById('exploreResults');
+        if (!d || !el || !d.canFetchMore) return;
+        if (!(window.Entitlement && window.Entitlement.canLoadMore())) {
+            if (window.Entitlement) window.Entitlement.showVipPrompt('查看更多电台');
+            return;
+        }
+        _exploreFetchAPI(d.keyword || '', ++_exploreReqSeq, el, { append: true });
+    };
+
+    /**
+     * AI 搜索实现。
+     * - 402：明确引导开通（这是用户主动点的按钮，不能静默降级成简单搜索）
+     * - 其他失败：退回简单搜索，避免白屏
+     */
+    async function _exploreAISearch(kw, seq, el) {
+        var _t = window.t || function(k) { return k; };
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var url = apiBase + '/ai/semantic-search?q=' + encodeURIComponent(kw) + '&limit=12&rerank=1';
+        if (window.Entitlement) {
+            url += '&platform=' + encodeURIComponent(window.Entitlement.platform())
+                 + '&device_id=' + encodeURIComponent(window.Entitlement.deviceId());
+        }
+        // VIP 判定依赖 Authorization 头：走 authApiFetch 带登录 token
+        var fetcher = (typeof window.authApiFetch === 'function')
+            ? window.authApiFetch
+            : function(u) { return fetch(u, { signal: AbortSignal.timeout(30000) }); };
+
+        el.innerHTML = '<div class="explore-loading">' + (_t('aiSearching') || 'AI 智能搜索中...') + '</div>';
+        try {
+            var r = await fetcher(url);
+            if (seq !== _exploreReqSeq) return;
+
+            if (r.status === 402) {
+                el.innerHTML = '<div class="explore-empty">'
+                    + (_t('aiVipRequired') || 'AI 智能搜索为会员功能，开通后可用') + '</div>';
+                if (window.Entitlement && window.Entitlement.showVipPrompt) {
+                    window.Entitlement.showVipPrompt('AI 智能搜索');
+                }
+                return;
+            }
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+
+            var j = await r.json();
+            if (seq !== _exploreReqSeq) return;
+            var data = (j && j.data) || [];
+            if (!data.length) {
+                el.innerHTML = '<div class="explore-empty">'
+                    + (_t('aiNoResult') || '没找到贴合的电台，换个说法试试') + '</div>';
+                return;
+            }
+            // AI 结果固定 12 条，不分页
+            _exploreResultsData = { stations: data, offset: 0, pageSize: 24, keyword: kw, canFetchMore: false };
+            el.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
+                + '<div class="category-grid"></div>';
+            _renderExploreChunk(el);
+        } catch (e) {
+            if (seq !== _exploreReqSeq) return;
+            _exploreFetchAPI(kw, ++_exploreReqSeq, el);
+        }
+    }
+
+    /** 简单搜索：/explore 关键词 + 筛选。opts.append=true 时取下一页并追加 */
+    function _exploreFetchAPI(kw, seq, el, opts) {
+        opts = opts || {};
+        var append = !!opts.append;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var _t = window.t || function(k) { return k; };
+
         var params = [];
         if (_exploreState.continent) params.push('continent=' + _exploreState.continent);
         if (_exploreState.country) params.push('country=' + _exploreState.country);
@@ -145,27 +269,44 @@
         if (_exploreState.category) params.push('category=' + _exploreState.category);
         if (_exploreState.language) params.push('language=' + _exploreState.language);
         if (kw) params.push('keyword=' + encodeURIComponent(kw));
-        params.push('limit=100');
+
+        var pageSize = 100;
+        params.push('limit=' + pageSize);
+        var offset = (append && _exploreResultsData) ? _exploreResultsData.stations.length : 0;
+        if (offset) params.push('offset=' + offset);
 
         var url = apiBase + '/explore?' + params.join('&');
-
-        var _t = window.t || function(k) { return k; };
-        // 竞态保护：只有最新一次搜索的响应才渲染
-        var seq = ++_exploreReqSeq;
-        var el = resultsEl;
-        el.innerHTML = '<div class="explore-loading">' + _t('exploreLoading') + '</div>';
+        if (!append) el.innerHTML = '<div class="explore-loading">' + _t('exploreLoading') + '</div>';
 
         fetch(url)
             .then(function(r) { return r.json(); })
             .then(function(j) {
                 if (seq !== _exploreReqSeq) return;
                 var data = j.data || [];
+
+                if (append) {
+                    if (!data.length) {
+                        _exploreResultsData.canFetchMore = false;
+                        _renderExploreChunk(el);
+                        return;
+                    }
+                    _exploreResultsData.stations = _exploreResultsData.stations.concat(data);
+                    _exploreResultsData.canFetchMore = data.length >= pageSize;
+                    var hdr = el.querySelector('.explore-result-header');
+                    if (hdr) hdr.textContent = _t('exploreResultCount').replace('{0}', _exploreResultsData.stations.length);
+                    _renderExploreChunk(el);
+                    return;
+                }
+
                 if (!data.length) {
                     el.innerHTML = '<div class="explore-empty">' + _t('exploreNoResults') + '</div>';
                     return;
                 }
-                // 保存完整数据集，初始化分页状态
-                _exploreResultsData = { stations: data, offset: 0, pageSize: 24 };
+                // canFetchMore：本页装满 100 条，说明服务端可能还有下一页
+                _exploreResultsData = {
+                    stations: data, offset: 0, pageSize: 24,
+                    keyword: kw, canFetchMore: data.length >= pageSize
+                };
                 el.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
                     + '<div class="category-grid"></div>';
                 _renderExploreChunk(el);
@@ -174,7 +315,7 @@
                 if (seq !== _exploreReqSeq) return;
                 el.innerHTML = '<div class="explore-empty">' + _t('exploreFailed') + '</div>';
             });
-    };
+    }
 
     /**
      * 分类页「查看更多」→ 跳转搜索页并自动带筛选条件搜索
@@ -290,9 +431,14 @@
             + (flag ? '<span class="station-card-flag">' + flag + '</span>' : '')
             + _speechRateBadge(station)
             + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
-                        + '</div>'
-                        + '<span class="card-ring" aria-hidden="true"></span>'
-                        + '</button>';
+            + '</div>'
+            // AI 大白话搜索专属：推荐理由解释行。只有 AI 搜索返回的数据带 ai_reason 字段，
+            // 收藏/分类/推荐等页面的数据没有该字段 → 天然不渲染，不影响其他页面。
+            + ((station.ai_reason || '').trim()
+                ? '<div class="station-ai-reason">💡 ' + _escapeHtml(station.ai_reason.trim()) + '</div>'
+                : '')
+            + '<span class="card-ring" aria-hidden="true"></span>'
+            + '</button>';
     }
 
     /**
@@ -335,273 +481,5 @@
                 // 播放列表按栏目(板块)替换的逻辑已下沉到 playStationByEl → _applyColumnFromEl（统一覆盖推荐/分类/发现等所有卡片）
             });
         });
-    }
-
-    // ============ 搜索页功能 ============
-    var _searchPageQuery = '';
-    var _searchPageDebounce = null;
-    var _searchPageMode = 'local'; // 'local' | 'ai'
-
-    /**
-     * 搜索页输入事件（带防抖）
-     */
-    window.onSearchPageInput = function() {
-        var input = document.getElementById('searchPageInput');
-        var query = (input ? input.value : '').trim();
-
-        // 输入为空时显示建议
-        if (query.length === 0) {
-            _showSearchSuggestions();
-            return;
-        }
-
-        // 立即执行本地模糊搜索
-        if (query.length >= 1) {
-            window.searchPageStations();
-        }
-
-        // 防抖：为 AI 搜索节流
-        clearTimeout(_searchPageDebounce);
-        _searchPageDebounce = setTimeout(function() {
-            window.searchPageStations();
-        }, 200);
-    };
-
-
-    /**
-     * 搜索页搜索（支持本地 + AI）
-     */
-    window.searchPageStations = function(forceDB) {
-        var input = document.getElementById('searchPageInput');
-        if (!input) return;
-
-        var query = input.value.trim();
-        if (!query) {
-            _showSearchSuggestions();
-            return;
-        }
-
-        _searchPageQuery = query;
-        var container = document.getElementById('searchPageResults');
-        if (!container) return;
-
-        // 1. 立即本地模糊搜索
-        _searchPageMode = 'local';
-        _performLocalSearch(query, container);
-
-        // 2. AI 搜索异步补充 — 直接调用 API，不污染全局 stations
-        var isAIEnabled = typeof window.isAISearchEnabled === 'function' ? window.isAISearchEnabled() : true;
-        if (isAIEnabled) {
-            var apiUrl = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1') + '/ai/search?q=' + encodeURIComponent(query) + '&limit=8';
-            (typeof window.apiFetch === 'function' ? window.apiFetch(apiUrl, {}, 30000) : fetch(apiUrl, { signal: AbortSignal.timeout(30000) }))
-                .then(function(r) { return r.json(); })
-                .then(function(json) {
-                    var aiResults = json.data || [];
-                    if (!aiResults || aiResults.length === 0) return;
-                    var existing = {};
-                    _searchPageResults.forEach(function(s) {
-                        var k = resolveStreamUrl(s) || s.name;
-                        if (k) existing[k] = true;
-                    });
-                    var added = [];
-                    aiResults.forEach(function(s) {
-                        var k = resolveStreamUrl(s) || s.name;
-                        if (k && !existing[k]) {
-                            existing[k] = true;
-                            added.push(s);
-                        }
-                    });
-                    if (added.length > 0) {
-                        _searchPageResults = _searchPageResults.concat(added);
-                        _searchPageMode = 'ai';
-                        _renderSearchResults(container, _searchPageResults, false);
-                    }
-                }).catch(function() {});
-        }
-
-        // 3. 用户点击"搜索"按钮或按 Enter → 强制启动服务器查询
-        if (forceDB && query) {
-            var _t = window.t || function(k) { return k; };
-            if (_searchPageResults.length === 0) {
-                container.innerHTML = '<div class="search-empty"><div class="search-empty-icon">🔍</div><div class="search-empty-text">' + _t('searchServerSearching') + '</div></div>';
-            }
-            _fetchMoreFromDB(query, container, true);
-        }
-    };
-
-    /**
-     * 执行本地搜索
-     */
-    function _performLocalSearch(query, container) {
-        var queryLower = query.toLowerCase();
-        var altKeywords = window._pendingSearchAltKeywords || [];
-        var allTerms = [queryLower];
-        altKeywords.forEach(function(kw) {
-            if (kw && kw.toLowerCase().indexOf(allTerms[0]) < 0) {
-                allTerms.push(kw.toLowerCase());
-            }
-        });
-        var localResults = (window.stations || []).filter(function(s) {
-            var name = (s.name || '').toLowerCase();
-            var country = (s.country || '').toLowerCase();
-            var language = (s.language || '').toLowerCase();
-            var tags = (s.tags || '').toLowerCase();
-            var state = (s.state || '').toLowerCase();
-            var queryLower = allTerms[0]; // 主查询词
-            // OR 匹配：任一 alt 术语匹配即可
-            for (var i = 0; i < allTerms.length; i++) {
-                if (name.indexOf(allTerms[i]) >= 0 ||
-                    country.indexOf(allTerms[i]) >= 0 ||
-                    language.indexOf(allTerms[i]) >= 0 ||
-                    tags.indexOf(allTerms[i]) >= 0 ||
-                    state.indexOf(allTerms[i]) >= 0) {
-                    return true;
-                }
-            }
-            return false;
-        }).sort(function(a, b) {
-            // 名称匹配优先
-            var aName = (a.name || '').toLowerCase().indexOf(queryLower) >= 0;
-            var bName = (b.name || '').toLowerCase().indexOf(queryLower) >= 0;
-            if (aName && !bName) return -1;
-            if (!aName && bName) return 1;
-            return (b.clickcount || 0) - (a.clickcount || 0);
-        }).slice(0, 50);
-        _renderSearchResults(container, localResults);
-    }
-
-    /**
-     * 执行数据库搜索（先本地匹配，再异步请求全库，取并集去重）
-     */
-    var _searchPageOffset = 0;
-    var _searchPageResults = [];
-
-    function _performLocalSearch(query, container) {
-        var queryLower = query.toLowerCase();
-        var localResults = (window.stations || []).filter(function(s) {
-            var name = (s.name || '').toLowerCase();
-            var country = (s.country || '').toLowerCase();
-            var language = (s.language || '').toLowerCase();
-            var tags = (s.tags || '').toLowerCase();
-            var state = (s.state || '').toLowerCase();
-            return name.indexOf(queryLower) >= 0 ||
-                   country.indexOf(queryLower) >= 0 ||
-                   language.indexOf(queryLower) >= 0 ||
-                   tags.indexOf(queryLower) >= 0 ||
-                   state.indexOf(queryLower) >= 0;
-        }).sort(function(a, b) {
-            var aName = (a.name || '').toLowerCase().indexOf(queryLower) >= 0;
-            var bName = (b.name || '').toLowerCase().indexOf(queryLower) >= 0;
-            if (aName && !bName) return -1;
-            if (!aName && bName) return 1;
-            return (b.clickcount || 0) - (a.clickcount || 0);
-        });
-
-        // 去重
-        var seen = {};
-        _searchPageResults = localResults.filter(function(s) {
-            var key = resolveStreamUrl(s) || s.name;
-            if (seen[key]) return false;
-            seen[key] = true;
-            return true;
-        });
-        _searchPageOffset = 50;
-
-        // 立即显示本地结果
-        _renderSearchResults(container, _searchPageResults, true);
-
-        // 本地无结果时显示"点击搜索服务器"提示
-        var _t = window.t || function(k) { return k; };
-        if (_searchPageResults.length === 0) {
-            container.innerHTML = '<div class="search-empty">'
-                + '<div class="search-empty-icon">🔍</div>'
-                + '<div class="search-empty-text">' + _t('searchLocalNoMatch') + '</div>'
-                + '<button class="search-server-btn" onclick="window._searchPageDBSearch(\'' + query.replace(/'/g, "\\'") + '\')">' + _t('searchBtn') + '</button>'
-                + '</div>';
-        }
-
-        // 不再自动搜索服务器，等待用户点击按钮
-    }
-
-    // 搜索页点击"搜索服务器"按钮触发
-    window._searchPageDBSearch = function(query) {
-        var container = document.getElementById('searchPageResults');
-        if (!container) return;
-        var _t = window.t || function(k) { return k; };
-        container.innerHTML = '<div class="search-empty"><div class="search-empty-icon">🔍</div><div class="search-empty-text">' + _t('searchServerSearching') + '</div></div>';
-        _fetchMoreFromDB(query, container, true);
-    };
-
-    async function _fetchMoreFromDB(query, container, replace) {
-        try {
-            var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
-            // 多关键词 OR 搜索：中文 + 英文备用关键词
-            var keywords = [query];
-            var altKeywords = window._pendingSearchAltKeywords || [];
-            altKeywords.forEach(function(kw) {
-                if (kw && keywords.indexOf(kw) < 0) {
-                    keywords.push(kw);
-                }
-            });
-            // 并行搜索每一个关键词
-            var results = await Promise.all(keywords.map(function(kw) {
-                var params = new URLSearchParams({
-                    keyword: kw,
-                    limit: 50,
-                    offset: replace ? 0 : _searchPageOffset,
-                    sort: 'clickcount',
-                    order: 'desc'
-                });
-                return (typeof window.apiFetch === 'function' ? window.apiFetch(apiBase + '/stations?' + params.toString(), {}, 30000) : fetch(apiBase + '/stations?' + params.toString(), { signal: AbortSignal.timeout(30000) }))
-                    .then(function(r) { return r.ok ? r.json() : { data: [] }; })
-                    .then(function(j) { return j.data || j || []; })
-                    .catch(function() { return []; });
-            }));
-            // 合并去重
-            var merged = [];
-            var seen = {};
-            results.forEach(function(arr) {
-                (arr || []).forEach(function(s) {
-                    var k = resolveStreamUrl(s) || s.name || '';
-                    if (k && !seen[k]) {
-                        seen[k] = true;
-                        merged.push(s);
-                    }
-                });
-            });
-            if (merged.length === 0) { _showFinalEmpty(container); return; }
-            var existingUrls = {};
-            _searchPageResults.forEach(function(s) {
-                var k = resolveStreamUrl(s) || s.name;
-                if (k) existingUrls[k] = true;
-            });
-            var added = 0;
-            merged.forEach(function(s) {
-                var k = resolveStreamUrl(s) || s.name;
-                if (k && !existingUrls[k]) {
-                    _searchPageResults.push(s);
-                    existingUrls[k] = true;
-                    added++;
-                }
-            });
-            _searchPageOffset += merged.length;
-            if (added > 0) {
-                _renderSearchResults(container, _searchPageResults, false);
-            }
-            if (merged.length >= 50) {
-                _appendLoadMoreBtn(container, query);
-            }
-        } catch (e) { _showFinalEmpty(container); }
-    }
-
-    function _showFinalEmpty(container) {
-        if (_searchPageResults.length === 0) {
-            var _t = window.t || function(k) { return k; };
-            container.innerHTML = '<div class="search-empty">'
-                + '<div class="search-empty-icon">🔍</div>'
-                + '<div class="search-empty-text">' + _t('noSearchResults') + '</div>'
-                + '<div class="search-empty-hint">' + _t('searchEmptyHint') + '</div>'
-                + '</div>';
-        }
     }
 

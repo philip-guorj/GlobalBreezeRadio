@@ -433,16 +433,27 @@
         }
     };
 
-    /** 从发现频道跳转到搜索（预填搜索词） */
+    /**
+     * 从发现频道跳转到探索页搜索（预填搜索词并自动执行简单搜索）。
+     * 老搜索页（pageSearch）已并入探索页。
+     * 注意：AI 搜索现在是独立按钮（_doExploreAISearch），这里不再自动触发语义搜索——
+     * 发现频道给的是「jazz/新闻」这类标准词，简单搜索就够；想用大白话再点 AI 按钮。
+     */
     window.goDiscoveryToSearch = function(gid) {
         var data = window.DISCOVERY_DATA;
         if (!data || !data[gid]) return;
-        window._pendingSearchQuery = data[gid].search || gid;
-        // 备用关键词：中英文OR合并搜索
-        window._pendingSearchAltKeywords = data[gid].search_alt || [];
+        var kw = data[gid].search || gid;
         if (typeof window.switchPage === 'function') {
-            window.switchPage('search');
+            window.switchPage('explore');
         }
+        // 探索页渲染完成后预填关键词并自动搜索（switchPage('explore') 会先 renderExplorePage 重建筛选行）
+        setTimeout(function() {
+            var input = document.getElementById('exploreKeyword');
+            if (input) {
+                input.value = kw;
+                if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
+            }
+        }, 60);
     };
 
     /**
@@ -639,11 +650,25 @@
             + '    <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
+            // AI 搜索独立成一个大按钮：简单搜索谁都能用，AI 是会员功能
+            + '  <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
+            + '    <span class="explore-ai-star">✨</span>'
+            + '    <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
+            + '    <span class="explore-ai-lock" id="exploreAiLock"></span>'
+            + '  </button>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>'
             + '</div>';
 
         container.innerHTML = html + _buildConnectivityHTML();
+        // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
+        if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
+        if (!window._brAiLockHooked) {
+            window._brAiLockHooked = true;
+            document.addEventListener('br:auth-changed', function() {
+                if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
+            });
+        }
     }
 
     // 供底部导航「搜索」页调用：渲染到独立的探索页容器

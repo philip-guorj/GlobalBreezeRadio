@@ -90,8 +90,6 @@ const translations = {
         connOffline: '断开',
         connPrefix: '与服务器的连接：',
         gotIt: '知道了',
-        aiSearch: '🔍AI',
-        aiSearching: 'AI搜索中...',
         appIconAlt: '寰宇听风图标',
         fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。',
         helpTitle: '帮助',
@@ -102,6 +100,8 @@ const translations = {
         sceneWeekendMorning: '周末赖床',
         sceneWeekendAfternoon: '周末休闲',
         mineHelpTitle: '📖 使用帮助',
+        mineDownloadsTitle: '📥 下载管理',
+        mineDownloadsDesc: '录音与缓存文件下载管理',
 
         showMore: '显示更多',
         helpGuideTitle: '使用指南',
@@ -210,7 +210,6 @@ const translations = {
         settingsClose: '关闭',
         vipRequired: '需要 VIP 会员',
         buyVip: '开通会员',
-        aiSearchNoCredits: 'AI 搜索已关闭，已切换为模糊搜索',
         settingsHotUpdateDownloading: '后台下载中，完成后将提示重启更新...',
         settingsHotDlProgress: '⬇ 热更下载中 {0}',
         settingsHotDlUnzip: '📦 解压中，请稍候...',
@@ -799,6 +798,10 @@ const translations = {
         mineSyncUpToDate: '已是最新',
         mineSyncFailed: '同步失败',
         aiSearching: 'AI 智能搜索中...',
+        aiVipRequired: 'AI 智能搜索为会员功能，开通后可用',
+        aiSearchBtn: 'AI 智能搜索',
+        aiNeedKeyword: '先输入想听的场景或内容，再用 AI 搜索',
+        aiNoResult: '没找到贴合的电台，换个说法试试',
         noSearchResults: '没有搜索到匹配电台，请试试其它词组',
         searchLocalNoMatch: '本地没有匹配电台，请点击"搜索"按钮启动查询服务器数据库',
         searchServerSearching: '正在联网搜索，请稍候......',
@@ -883,6 +886,7 @@ const translations = {
         footerStatsChecks: '已完成{0}个电台的连通性测试、{1}个电台的响度检测、{2}个电台的内容鉴定',
         catLoadMore: '加载更多…',
         catLoadMoreCount: '加载更多 ({0} 台)',
+        catLoadMoreMore: '加载更多',
         catLoadMoreFail: '加载失败，点击重试',
         iapBuyFailed: '无法发起购买：',
         iapNotReady: '商品尚未就绪，请稍后重试',
@@ -1049,8 +1053,6 @@ const translations = {
         connOffline: 'Disconnected',
         connPrefix: 'Server connection: ',
         gotIt: 'Got it',
-        aiSearch: '🔍AI',
-        aiSearching: 'AI Searching...',
         appIconAlt: 'GlobalBreezeRadio icon',
         fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.',
         helpTitle: 'Help',
@@ -1061,6 +1063,8 @@ const translations = {
         sceneWeekendMorning: 'Weekend Sleep-in',
         sceneWeekendAfternoon: 'Weekend Chill',
         mineHelpTitle: '📖 Help Guide',
+        mineDownloadsTitle: '📥 Downloads',
+        mineDownloadsDesc: 'Manage recordings and downloads',
 
         showMore: 'Show More',
         helpGuideTitle: 'Help Guide',
@@ -1169,7 +1173,6 @@ const translations = {
         settingsClose: 'Close',
         vipRequired: 'VIP membership required',
         buyVip: 'Upgrade to VIP',
-        aiSearchNoCredits: 'AI search disabled, switched to fuzzy search',
         settingsHotUpdateDownloading: 'Downloading in background, restart to apply...',
         settingsHotDlProgress: '⬇ Hot update {0}',
         settingsHotDlUnzip: '📦 Unzipping, please wait...',
@@ -1753,6 +1756,10 @@ const translations = {
         mineSyncUpToDate: 'Up to date',
         mineSyncFailed: 'Sync failed',
         aiSearching: 'AI smart search in progress...',
+        aiVipRequired: 'AI search is a VIP feature. Subscribe to use it.',
+        aiSearchBtn: 'AI Smart Search',
+        aiNeedKeyword: 'Describe what you want to hear first, then try AI search',
+        aiNoResult: 'No matching stations, try different wording',
         noSearchResults: 'No matching stations found, try different keywords',
         searchLocalNoMatch: 'No local matches, click the "Search" button to search server database',
         searchServerSearching: 'Searching online, please wait......',
@@ -1787,6 +1794,7 @@ const translations = {
         footerStatsChecks: 'Connectivity tested: {0} stations, Loudness measured: {1} stations, Content analyzed: {2} stations',
         catLoadMore: 'Load more…',
         catLoadMoreCount: 'Load more ({0})',
+        catLoadMoreMore: 'Load more',
         catLoadMoreFail: 'Load failed, tap to retry',
         iapBuyFailed: 'Unable to start purchase: ',
         iapNotReady: 'Product not ready yet, please retry later',
@@ -1963,10 +1971,6 @@ function applyTranslations(lang) {
         }
     }
 
-    // 顶部搜索框占位文字
-    el = document.getElementById('topSearchInput');
-    if (el) el.placeholder = t.searchPlaceholder;
-
     // 品牌横幅
     el = document.getElementById('brandBanner');
     if (el) {
@@ -2018,12 +2022,6 @@ function applyTranslations(lang) {
         el = document.querySelector('.category-tab[data-category="' + cat + '"]');
         if (el) el.textContent = t[key] || el.textContent;
     });
-
-    // ===== 搜索页 =====
-    el = document.getElementById('searchPageInput');
-    if (el) el.placeholder = t.searchPlaceholder;
-    el = document.getElementById('searchFullDbBtn');
-    if (el) el.textContent = t.searchBtn || '全库搜索';
 
     // ===== 录音页 =====
     el = document.getElementById('recordingPageTitle');
@@ -2109,6 +2107,10 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
     el = document.getElementById('mineHelpTitle');
     if (el) el.textContent = t.mineHelpTitle || '📖 使用帮助';
+    el = document.getElementById('mineDownloadsTitle');
+    if (el) el.textContent = t.mineDownloadsTitle || '📥 下载管理';
+    el = document.getElementById('mineDownloadsDesc');
+    if (el) el.textContent = t.mineDownloadsDesc || '录音与缓存文件下载管理';
     el = document.getElementById('minePrivacyTitle');
     if (el) el.textContent = t.minePrivacy || '🔒 隐私政策';
     el = document.getElementById('minePrivacyDesc');
