@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1068 | 6.8.7 | 2026-10-22 | patch | feat(ai): 调度链重新加入免费 GLM-4-Flash 兜底(Agnes→Gemini→GLM→DeepSeek) |
 | 1067 | 6.8.6 | 2026-10-22 | patch | 修复响度众包遥测上报 URL 双前缀 404（/api/v1 + /api/v2 叠加），改用 entitlement._v2Base 同规则拼 v2 端点；沙箱 br-api-dev 同步生产代码补 v2 路由 |
 | 1066 | 6.8.5 | 2026-10-22 | patch | feat(ai): 电台简介闲时预热（每日03:30增量预热常听电台）+ 缓存TTL放宽至30天 + 修复分隔符残留泄漏 |
 | 1065 | 6.8.4 | 2026-10-22 | patch | App预览封面英文版标题重叠Bug修复，品牌名统一 GlobalBreezeRadio、口号 Healthy Streams, Happier Ears；登录页英文副标题逗号改半角 |

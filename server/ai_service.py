@@ -670,10 +670,10 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://api.together.xyz/v1",
         "model": "google/gemma-4-31B-it",
     },
-    # GLM-4.7-Flash（智谱）：免费 + 不限量，中文友好，作为最终兜底（链尾）
+    # GLM-4-Flash（智谱）：免费 + 不限量，中文友好，作为 DeepSeek（付费）之前的免费兜底
     "glm": {
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
-        "model": "glm-4.7-flash",
+        "model": "glm-4-flash",
     },
 }
 
