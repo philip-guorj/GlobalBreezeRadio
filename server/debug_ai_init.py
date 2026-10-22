@@ -6,7 +6,7 @@ sys.path.insert(0, '/var/www/breezeradio/server')
 
 print("Working dir:", os.getcwd())
 print("BR_AI_AGNES_API_KEY:", os.getenv("BR_AI_AGNES_API_KEY", "NOT_SET")[:20])
-print("BR_AI_NVIDIA_API_KEY:", os.getenv("BR_AI_NVIDIA_API_KEY", "NOT_SET")[:20])
+print("BR_AI_SILICONFLOW_API_KEY:", os.getenv("BR_AI_SILICONFLOW_API_KEY", "NOT_SET")[:20])
 
 from ai_service import ai_service
 print("\nProviders:", ai_service.provider_names())

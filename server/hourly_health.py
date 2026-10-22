@@ -39,17 +39,15 @@ CF_PROXY_PROBE = "https://breezeradio.com.cn/favicon.ico"  # 转发探测用源�
 AI_PROVIDER_CONFIGS = [
     # (显示名, API_KEY环境变量, 默认BaseURL, 模型环境变量, 默认模型)
     ("Agnes",  "BR_AI_AGNES_API_KEY",    "https://apihub.agnes-ai.com/v1",      "BR_AI_AGNES_MODEL",     "agnes-2.5-flash"),
-    ("NVIDIA", "BR_AI_NVIDIA_API_KEY",   "https://integrate.api.nvidia.com/v1", "BR_AI_NVIDIA_MODEL",    "deepseek-ai/deepseek-v4-flash"),
     ("Groq",   "BR_AI_GROQ_API_KEY",     "https://api.groq.com/openai/v1",      "BR_AI_GROQ_MODEL",      "gemma2-9b-it"),
     ("Google", "BR_AI_GOOGLE_API_KEY",   "https://generativelanguage.googleapis.com/v1beta/openai/", "BR_AI_GOOGLE_MODEL", "gemini-3.5-flash"),
     ("Together","BR_AI_TOGETHERAI_API_KEY","https://api.together.xyz/v1",        "BR_AI_TOGETHERAI_MODEL","google/gemma-4-31B-it"),
-    ("GLM",    "BR_AI_GLM_API_KEY",       "https://open.bigmodel.cn/api/paas/v4", "BR_AI_GLM_MODEL",       "glm-4.7-flash"),
 ]
 
 # 健康检查中跳过的 AI Provider（模型已下线/长期不可用，避免每小时误报）。
-# NVIDIA deepseek-ai/deepseek-v4-flash 当前返回 HTTP 410 Gone → 暂停检测；
-# 模型恢复可用时，从集合中移除该项即可。
-AI_PROVIDER_DISABLED = {"NVIDIA"}
+# 机制保留：新出现长期不可用的 Provider 时，加入集合即可暂停检测。
+# NVIDIA 曾在此暂停（模型 410 EOL）→ 2026-10-22 已整条移除（账号 404/超时，无可用模型）。
+AI_PROVIDER_DISABLED = set()
 
 CHECK_TIMEOUT = 10
 
@@ -398,13 +396,6 @@ def check_ai():
         if ok:
             any_ok = True
         results.append((name, ok, model, st))
-
-        # NVIDIA 额外检测意图场景模型
-        if name == "NVIDIA" and ok:
-            intent_model = os.getenv("BR_AI_NVIDIA_INTENT_MODEL", "google/gemma-4-31b-it")
-            if intent_model != model:
-                ok2, st2 = _check_one_provider(api_key, base_url, intent_model)
-                results.append(("NVIDIA-intent", ok2, intent_model, st2))
 
     # 兜底：无 named provider 时，尝试旧版 BR_AI_API_KEY
     if not any(os.getenv(k, "") for _, k, _, _, _ in AI_PROVIDER_CONFIGS):

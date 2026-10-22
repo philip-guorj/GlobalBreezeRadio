@@ -9,7 +9,6 @@ BR AI Service -- AI 模型调用封装
   BR_AI_MODEL                     默认 Provider 的模型（可选）
 
   BR_AI_GROQ_API_KEY              Groq API Key
-  BR_AI_NVIDIA_API_KEY            NVIDIA (build.nvidia.com) API Key
   BR_AI_AGNES_API_KEY             Agnes (apihub.agnes-ai.com) API Key
   BR_AI_{NAME}_API_KEY            任意自定义 Provider 的 API Key
   BR_AI_{NAME}_BASE_URL           任意自定义 Provider 的 Base URL（可选）
@@ -20,12 +19,11 @@ BR AI Service -- AI 模型调用封装
   BR_AI_MODEL=gemma2-9b-it
 
 
-NVIDIA 场景模型（可按需覆盖）:
-  BR_AI_NVIDIA_API_KEY=nvapi-xxx
-  BR_AI_NVIDIA_SEARCH_MODEL=deepseek-ai/deepseek-v4-flash     # 语义搜索
-  BR_AI_NVIDIA_RECOMMEND_MODEL=deepseek-ai/deepseek-v4-pro    # 智能推荐
-  BR_AI_NVIDIA_DESCRIBE_MODEL=deepseek-ai/deepseek-v4-flash   # 电台简介
-  BR_AI_NVIDIA_INTENT_MODEL=qwen/qwen3-coder-480b-a35b-instruct  # 意图解析
+场景模型（通用机制，可按需覆盖；历史上曾由 NVIDIA 使用，其账号已因模型 EOL 于 2026-10 移除）:
+  BR_AI_{NAME}_SEARCH_MODEL       语义搜索场景专用模型
+  BR_AI_{NAME}_RECOMMEND_MODEL    智能推荐场景专用模型
+  BR_AI_{NAME}_DESCRIBE_MODEL     电台简介场景专用模型
+  BR_AI_{NAME}_INTENT_MODEL       意图解析场景专用模型
 """
 from __future__ import annotations
 import json
@@ -667,11 +665,6 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://api.siliconflow.cn/v1",
         "model": "Qwen/Qwen2.5-14B-Instruct",
     },
-    # GLM-4-Flash（智谱）：免费 + 不限量，中文友好，作为最终兜底（链尾）
-    "glm": {
-        "base_url": "https://open.bigmodel.cn/api/paas/v4",
-        "model": "glm-4-flash",
-    },
 }
 
 
@@ -682,11 +675,8 @@ class Provider:
     base_url: str
     model: str
     client: Optional[object] = None
-    # 按场景使用的模型映射（仅 NVIDIA 等支持多模型的 Provider 使用）
+    # 按场景使用的模型映射（由 BR_AI_{NAME}_{SCENE}_MODEL 环境变量填充，可选）
     scene_models: Optional[dict[str, str]] = None
-    # 是否关闭思考（推理模型如 GLM-4.7-Flash 默认开思考，会把回答塞进
-    # reasoning_content 而 content 为空，导致 chat() 误判为空响应并跳过）
-    disable_thinking: bool = False
 
 
 class AiService:
@@ -724,7 +714,7 @@ class AiService:
         if not self.providers:
             logger.warning("未配置任何 AI Provider（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等）")
         else:
-            # 3) 若配置了 BR_AI_PROVIDER_ORDER，按用户指定顺序重排（如 "agnes,glm,siliconflow"）
+            # 3) 若配置了 BR_AI_PROVIDER_ORDER，按用户指定顺序重排（如 "agnes,siliconflow"）
             order_env = os.getenv("BR_AI_PROVIDER_ORDER", "")
             if order_env:
                 custom_order = [x.strip().lower() for x in order_env.split(",") if x.strip()]
@@ -747,7 +737,7 @@ class AiService:
             # max_retries=0：关闭 OpenAI SDK 自带的退避重试。
             # 否则 nvidia 503 会触发 SDK 内部重试（0.46s→0.9s→…），
             # 把 describe() 等实时场景的超时预算全吃掉，导致链尾的
-            # 兜底 Provider（如 glm）永远轮不到，最终降级成拼凑文案。
+            # 兜底 Provider（如 siliconflow）永远轮不到，最终降级成拼凑文案。
             # 我们自己的 chat() 已按 Provider 顺序做切换与重试，不需要 SDK 再重试。
             client = OpenAI_cls(api_key=api_key, base_url=base_url, max_retries=0)
             scene_models = None
@@ -759,8 +749,7 @@ class AiService:
                         scene_models = {}
                     scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
-                         model=model, client=client, scene_models=scene_models,
-                         disable_thinking=(name in ("glm",)))
+                         model=model, client=client, scene_models=scene_models)
             self.providers[name] = p
             self._ordered_names.append(name)
             model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")
@@ -812,12 +801,6 @@ class AiService:
                         max_tokens=tokens,
                         timeout=timeout,
                     )
-                    # 推理/思考模型（GLM-4.7-Flash 等）默认开启思考，
-                    # 会把回答塞进 reasoning_content 而 content 为空，
-                    # 导致 chat() 误判为"空响应"而跳过该 Provider。
-                    # 关闭思考后 content 正常产出且延迟更低，适合做兜底。
-                    if p.disable_thinking:
-                        create_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
                     resp = p.client.chat.completions.create(**create_kwargs)
                     content = resp.choices[0].message.content
                     # 思考模型（如 stepfun-ai/step-3.7-flash）可能把回答放在
@@ -1046,8 +1029,8 @@ Requirements:
 
             防止不合格输出提前终结兜底链：NVIDIA 免费接口常返回 493 字思考过程
             （"用户现在需要…首先第一行是…等下数下字…"），它非空但清洗后
-            中文占比不足。若不校验，chat() 拿到"非空"就立即返回，链尾的 glm
-            兜底永远轮不到，最终 describe() 因语言校验失败返回 None。
+            中文占比不足。若不校验，chat() 拿到"非空"就立即返回，链尾的
+            siliconflow 兜底永远轮不到，最终 describe() 因语言校验失败返回 None。
             """
             cleaned = _clean_describe(content, station_name=_station_name)
             if not cleaned:
