@@ -95,6 +95,24 @@
     window.apiFetch = apiFetch;
     window.fetchWithTimeout = fetchWithTimeout;
 
+    /**
+     * 带登录态的 AI 接口请求。
+     * 服务端 /ai/semantic-search 的 VIP 判定只认 Authorization 头（entitlement.get_user_id_from_request）：
+     * 裸 apiFetch 不带 token → 已登录 VIP 被当成匿名 → 门控平台 402 误弹购买引导。
+     * 故统一在此附加 getAuthToken 的 Bearer 头；匿名/登出时不加（走原有匿名配额/门控逻辑）。
+     * @param {string} url
+     * @param {number} timeout
+     * @returns {Promise<Response>}
+     */
+    window.authApiFetch = function (url, timeout) {
+        var headers = {};
+        try {
+            var token = (typeof window.getAuthToken === 'function') ? window.getAuthToken() : null;
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+        } catch (e) { /* 匿名不阻断 */ }
+        return apiFetch(url, { headers: headers }, timeout || 30000);
+    };
+
     // ============ 统一 HTML 转义（全项目唯一实现）============
     // regex 版是 DOM 版的超集（额外转义引号），对所有调用场景安全
     function _escapeHtml(str) {

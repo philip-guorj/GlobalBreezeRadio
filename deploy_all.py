@@ -404,6 +404,10 @@ def main():
             # 漏同步会直接 500，必须跟 api_server.py 一起发
             "server/semantic_search.py",
             "server/embedding_service.py",
+            # 向量库建库/增量。embed_incremental.py 由 crontab 调用
+            # （30 1,9,17 * * *），漏同步会让 cron 一直跑旧版本
+            "server/build_full.py",
+            "server/embed_incremental.py",
         ]
         for rel in runtime_deps:
             local_p = os.path.join(LOCAL_DIR, rel)
@@ -519,17 +523,25 @@ def main():
             print("  ⚠️  找不到 scripts/run_daily_report_server.py，跳过")
 
         # 同步管理后台 br-admin：admin_server.py + admin_templates/*.html
-        # ⚠️ br-admin 的实际运行目录是 /var/www/breezeradio/server/（不是 /home/ubuntu），
-        #    而本脚本此前完全没有覆盖它 —— 却又在下面重启 br-admin。
-        #    结果就是后台长期停在旧版本（例如缺少「邀请码」入口），只能手工部署。
+        # ⚠️ br-admin 真实运行目录是 /opt/br-admin/（uvicorn 从这里起 :8300，
+        #    proc.mainPID 的 cwd 指向 /opt/br-admin），/var/www/breezeradio/server/
+        #    只是一份没有服务引用的拷贝 —— 此前只推后者导致后台长期停在旧版本。
         print(f"\n{'='*60}")
-        print("📤 同步管理后台 → /var/www/breezeradio/server/")
+        print("📤 同步管理后台 → /opt/br-admin/（真实运行目录）")
         print(f"{'='*60}")
         admin_local = os.path.join(LOCAL_DIR, "server", "admin_server.py")
         if os.path.exists(admin_local):
-            upload_file(sftp, admin_local, "/var/www/breezeradio/server/admin_server.py",
+            upload_file(sftp, admin_local, "/opt/br-admin/admin_server.py",
                         "server/admin_server.py", hash_cache, changed)
-            print("  ✅ 已上传 /var/www/breezeradio/server/admin_server.py")
+            print("  ✅ 已上传 /opt/br-admin/admin_server.py")
+            # /var/www/breezeradio/server/ 是 br-api/br-auth 的部署落点，
+            # 这份 admin_server.py 拷贝仅作人工查阅的参考，直接覆盖不进哈希缓存
+            # （不能复用同一 rel_path 的缓存 key，否则会被「无变化」误跳过）
+            try:
+                sftp.put(admin_local, "/var/www/breezeradio/server/admin_server.py")
+                print("  ✅ 已同步参考副本 /var/www/breezeradio/server/admin_server.py")
+            except Exception as _e:
+                print(f"  ⚠️ 参考副本同步失败（不影响运行目录）: {_e}")
         else:
             print("  ⚠️  找不到 server/admin_server.py，跳过")
 
@@ -541,11 +553,29 @@ def main():
                 tpl_path = os.path.join(tpl_dir, name)
                 tpl_rel = os.path.relpath(tpl_path, LOCAL_DIR)
                 upload_file(sftp, tpl_path,
-                            f"/var/www/breezeradio/server/admin_templates/{name}",
+                            f"/opt/br-admin/admin_templates/{name}",
                             tpl_rel, hash_cache, changed)
-                print(f"  ✅ 已上传 admin_templates/{name}")
+                print(f"  ✅ 已上传 /opt/br-admin/admin_templates/{name}")
         else:
             print("  ⚠️  找不到 server/admin_templates/，跳过")
+
+        # admin_static：服务端从自身目录读取的静态资产（echarts.min.js 等），
+        # br-admin 同样从 /opt/br-admin/admin_static/ 加载，随 templates 一起同步
+        static_dir = os.path.join(LOCAL_DIR, "server", "admin_static")
+        if os.path.isdir(static_dir):
+            for root, _dirs, files in os.walk(static_dir):
+                for name in sorted(files):
+                    if name.endswith(".pyc"):
+                        continue
+                    st_path = os.path.join(root, name)
+                    st_rel = os.path.relpath(st_path, LOCAL_DIR)
+                    remote_rel = os.path.relpath(st_path, static_dir)
+                    upload_file(sftp, st_path,
+                                f"/opt/br-admin/admin_static/{remote_rel}",
+                                st_rel, hash_cache, changed)
+                    print(f"  ✅ 已上传 /opt/br-admin/admin_static/{remote_rel}")
+        else:
+            print("  ⚠️  找不到 server/admin_static/，跳过")
 
         # 重启 API 服务
         print(f"\n{'='*60}")

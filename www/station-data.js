@@ -685,7 +685,6 @@
         _isPreferenceMode = true;
         currentLanguage = 'all';
         currentOffset = 0;
-        currentSearchQuery = '';
         const searchInput = document.getElementById('searchInput');
         if (searchInput) searchInput.value = '';
 
@@ -724,7 +723,19 @@
                         }
                     });
                 } else {
-                    BRState.setStations(apiStations);
+                    // 首载同样按归一化流地址去重：radio-browser 源常见同一电台双记录
+                    // （stationuuid 不同、url_resolved 相同），不去重会导致推荐 grid
+                    // 出现两张同流卡片，播放时按 data-url 精确匹配会同时高亮两张。
+                    // key 与「加载更多」翻页分支保持一致（resolveStreamUrl）。
+                    const seen = new Set();
+                    const deduped = [];
+                    apiStations.forEach(s => {
+                        const key = resolveStreamUrl(s);
+                        if (key && seen.has(key)) return;
+                        if (key) seen.add(key);
+                        deduped.push(s);
+                    });
+                    BRState.setStations(deduped);
                 }
                 currentOffset += apiStations.length;
                 displayStations(stations, true);

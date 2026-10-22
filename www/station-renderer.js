@@ -466,13 +466,16 @@ window.playingStationRef = playingStationRef;
 // 只改动 data-url 命中的卡片，不做"先全清再加回"的两段式操作。
 function setCardPlayState(station, state) {
     state = state || 'none';
+    // 卡片 data-url 统一由 resolveStreamUrl(st)（url_resolved || url）构建，
+    // 因此只能拿播放中的电台的 resolveStreamUrl 去精确比对；
+    // 之前多比对了 station.url（原始短地址），会与另一条记录 resolved 后的地址
+    // 恰好相同（例：WHYU 89.1 两条记录），导致同时高亮两张卡片。
     const url1 = station ? (resolveStreamUrl(station) || '') : '';
-    const url2 = station ? (station.url || '') : '';
     const cards = document.querySelectorAll('.category-card, .recommend-card, .station-card, .search-result-item');
     for (let i = 0; i < cards.length; i++) {
         const card = cards[i];
         const cardUrl = card.getAttribute('data-url') || '';
-        const hit = !!(cardUrl && ((url1 && cardUrl === url1) || (url2 && cardUrl === url2)));
+        const hit = !!(cardUrl && url1 && cardUrl === url1);
         const playing = hit && state === 'playing';
         const connecting = hit && state === 'connecting';
         const paused = hit && state === 'paused';
@@ -901,20 +904,7 @@ function displayStations(stationList, showMoreButton, forceShow) {
         });
     }
 
-    // 文字搜索过滤
-    if (currentSearchQuery && !_isAISearchMode) {
-        var q = currentSearchQuery.toLowerCase();
-        validStations = validStations.filter(function(s) {
-            return s && (
-                (s.name && s.name.toLowerCase().includes(q)) ||
-                (s.country && s.country.toLowerCase().includes(q)) ||
-                (s.countrycode && s.countrycode.toLowerCase().includes(q)) ||
-                (s.state && s.state.toLowerCase().includes(q)) ||
-                (s.language && s.language.toLowerCase().includes(q)) ||
-                (s.tags && s.tags.toLowerCase().includes(q))
-            );
-        });
-    }
+    // 文字搜索过滤（旧顶栏搜索已移除，currentSearchQuery/_isAISearchMode 死变量一并清理）
 
     // 播放列表 = 当前浏览栏目(主列表类)的完整列表：每次浏览/数据刷新都无条件同步，
     // 保证耳机/蓝牙 next/prev 在该栏目内切换，且切到其它栏目时播放列表也跟随更新（不卡在旧栏目）。

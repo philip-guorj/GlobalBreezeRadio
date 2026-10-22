@@ -85,12 +85,13 @@ TABLE_CONFIG = {
         "display": "收听记录",
         "count_sql": "SELECT COUNT(*) FROM user_history",
         "join_list": """SELECT uh.id, uh.user_id, u.email as user_email, uh.station_id,
-          s.name as station_name, uh.nickname, uh.ip_address, uh.played_at, uh.duration, uh.source
+          s.name as station_name, uh.nickname, uh.ip_address, uh.played_at, uh.duration, uh.source,
+          uh.client_version
           FROM user_history uh
           LEFT JOIN users u ON u.id=uh.user_id
           LEFT JOIN stations s ON uh.station_id::text = s.station_uuid::text OR uh.station_id::text = s.id::text
           ORDER BY uh.id DESC""",
-        "list_display_cols": ["station_name", "played_at", "user_email", "nickname", "id", "ip_address", "ip_region", "duration", "source"],
+        "list_display_cols": ["station_name", "played_at", "user_email", "nickname", "client_version", "ip_address", "ip_region", "duration", "source", "id"],
     },
     "favorites": {
         "title": "⭐ 收藏",

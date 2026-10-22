@@ -37,9 +37,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     let invalidStations = [];
     let currentLanguage = 'english';
     let _currentPage = '';  // 页面标识：''=启动未定（首次 displayStations 仍执行，用于初始化播放列表）；由 switchCategory/filterByLanguage 写入
-    let currentSearchQuery = '';
-    let searchOffset = 0;
-    let _isAISearchMode = false;  // AI 语义搜索模式：跳过本地文字过滤
     let favorites = [];
     let savedVolume = 1.0;
     if (typeof window.applyVolumeStabilization === 'function') {
@@ -590,7 +587,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         var _langMap = { 'zh': 'chinese', 'zh-cn': 'chinese', 'zh-hans': 'chinese', 'en': 'english', 'ja': 'japanese', 'ko': 'korean', 'fr': 'french', 'de': 'german', 'es': 'spanish', 'pt': 'portuguese', 'it': 'italian', 'ru': 'russian' };
         currentLanguage = _langMap[_userLang.toLowerCase()] || 'english';
         try { localStorage.setItem('radioLanguage', _userLang); } catch(e) {}
-        currentSearchQuery = '';
         const searchInput = document.getElementById('searchInput');
         if (searchInput) searchInput.value = '';
         
@@ -1005,10 +1001,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 console.log('[loadMoreStations] 等待超时，继续执行');
             }
         }
-        if (currentSearchQuery) {
-            // 搜索模式：从服务器搜索更多
-            await bottomSearchStationsAPI(currentSearchQuery);
-        } else {
+        {
             console.log('[loadMoreStations] 加载更多电台，offset=' + currentOffset);
             await loadStationsFromAPI(true);
         }

@@ -1,0 +1,2008 @@
+    // ============ 我的页功能 ============
+    /**
+     * 更新"收听历史"标题行右侧的总时长显示
+     * 本地累计 + 云端累计合并显示（本地为匿名时期累计，云端为登录后 /me/stats 服务端累计）
+     */
+    function _updateListenStatsSpan(statsSpan, data) {
+        if (!statsSpan) return;
+        var localSec = (typeof window.getLocalListenTotalSec === 'function' ? (window.getLocalListenTotalSec() || 0) : 0);
+        var cloudSec = (data && data.total_listen_duration != null) ? (data.total_listen_duration || 0) : 0;
+        var totalHours = (localSec + cloudSec) / 3600;
+        if (totalHours > 0) {
+            statsSpan.textContent = (window.brT
+                ? window.brT('mineListenedHours', '累计收听{0}小时').replace('{0}', totalHours.toFixed(1))
+                : '累计收听' + totalHours.toFixed(1) + '小时');
+        } else {
+            // 已登录但 data 为 null（如 token 过期）：保持上次显示，不覆盖为空
+            var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
+            if (loggedIn && statsSpan.textContent && statsSpan.textContent.indexOf('累计收听') === 0) {
+                return;
+            }
+            statsSpan.textContent = '';
+        }
+    }
+
+    /** 每 5 分钟刷新收听总时长（登录拉接口 / 匿名读本地），全局常驻 */
+    function _refreshListenStats() {
+        var statsSpan = document.getElementById('mineListeningStats');
+        if (!statsSpan) return;
+        var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
+        if (!loggedIn) {
+            _updateListenStatsSpan(statsSpan, null);
+            return;
+        }
+        // 走 authGetV2：token 过期返回 401 时由 _handleAuthError 清除 token 并重新登录，
+        // 避免静默显示空（此时退化为本地累计时长）
+        window.authGetV2('/me/stats')
+            .then(function(resp) {
+                if (resp && resp.data) _updateListenStatsSpan(statsSpan, resp.data);
+            })
+            .catch(function() {});
+    }
+    setInterval(_refreshListenStats, 5 * 60 * 1000);
+
+    // 邀请码窗口限制：仅在会员到期前 N 日内可用（充值订阅/Apple IAP 不受此限制）。
+    // 返回不可用原因文案，可用时返回 ''。
+    function _inviteBlockMessage() {
+        if (window.Entitlement && typeof window.Entitlement.inviteBlockMessage === 'function') {
+            return window.Entitlement.inviteBlockMessage() || '';
+        }
+        return '';
+    }
+
+    /** 按当前资格刷新弹窗内输入/按钮状态。返回不可用文案（可用时 ''）。 */
+    function _syncInviteModalState() {
+        var blk = _inviteBlockMessage();
+        var ii = document.getElementById('mineInviteInput');
+        var ib = document.getElementById('mineInviteBtn');
+        var is = document.getElementById('mineInviteStatus');
+        if (ii) {
+            ii.disabled = !!blk;
+            ii.style.opacity = blk ? '0.6' : '';
+            if (blk) ii.placeholder = blk;
+        }
+        if (ib) {
+            ib.disabled = !!blk;
+            ib.style.opacity = blk ? '0.45' : '';
+            ib.style.cursor = blk ? 'not-allowed' : 'pointer';
+        }
+        if (is) { is.style.color = blk ? '#999' : '#e4393c'; is.textContent = blk || ''; }
+        return blk;
+    }
+
+    /** 窗口外点击「邀请码输入」时的提示（不可用时 toast，可用时才开弹窗）。 */
+    window.notifyInviteBlocked = function () {
+        var msg = _inviteBlockMessage();
+        if (!msg) { if (window.openInviteModal) window.openInviteModal(); return; }
+        if (typeof window.showToast === 'function') window.showToast(msg);
+    };
+
+    // 邀请码录入弹窗：点击「邀请码输入」按钮唤起，录入后时长累加至 VIP
+    window.openInviteModal = function () {
+        var existing = document.getElementById('brInviteModal');
+        if (existing) {
+            existing.style.display = 'flex';
+            var _blk0 = _syncInviteModalState();
+            var fi0 = document.getElementById('mineInviteInput');
+            if (fi0 && !_blk0) fi0.focus();
+            return;
+        }
+        var overlay = document.createElement('div');
+        overlay.id = 'brInviteModal';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
+        overlay.onclick = function (e) { if (e.target === overlay) overlay.style.display = 'none'; };
+        overlay.innerHTML =
+            '<div style="background:#fff;border-radius:16px;padding:20px;width:86%;max-width:340px;box-shadow:0 8px 30px rgba(0,0,0,.25);">'
+            + '<div style="font-size:16px;font-weight:600;margin-bottom:4px;color:#1a1a1a;">' + (window.brT ? window.brT('mineInviteInputTitle', '🎟 邀请码输入') : '🎟 邀请码输入') + '</div>'
+            + '<div style="font-size:12px;color:#888;margin-bottom:12px;">' + (window.brT ? window.brT('mineInviteInputHint', '输入邀请码，VIP 时长将累加') : '输入邀请码，VIP 时长将累加') + '</div>'
+            // 来源说明（中性表述：官方免费发放、无需付费，用于审核定性）
+            + '<div style="font-size:12px;color:#a0a0a6;line-height:1.5;margin:-6px 0 12px;">' + (window.brT ? window.brT('mineInviteSourceNote', '邀请码由官方免费发放（活动奖励或客服赠予），无需付费。') : '邀请码由官方免费发放（活动奖励或客服赠予），无需付费。') + '</div>'
+            + '<input id="mineInviteInput" type="text" maxlength="32" placeholder="' + (window.brT ? window.brT('mineInvitePlaceholder', '输入邀请码') : '输入邀请码') + '" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d9e3;border-radius:10px;font-size:15px;outline:none;text-align:center;letter-spacing:1px;">'
+            + '<div id="mineInviteStatus" style="font-size:12px;color:#e4393c;min-height:16px;margin-top:6px;"></div>'
+            + '<div style="display:flex;gap:8px;margin-top:8px;">'
+            + '<button type="button" onclick="document.getElementById(\'brInviteModal\').style.display=\'none\'" style="flex:1;padding:10px;border:1px solid #d9d9e3;background:#f5f5f7;border-radius:10px;font-size:14px;cursor:pointer;">' + (window.brT ? window.brT('cancel', '取消') : '取消') + '</button>'
+            + '<button id="mineInviteBtn" type="button" onclick="mineRedeemInvite()" style="flex:1;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">' + (window.brT ? window.brT('mineInviteRedeem', '兑换') : '兑换') + '</button>'
+            + '</div>'
+            + '</div>';
+        document.body.appendChild(overlay);
+        var _blk = _syncInviteModalState();
+        var fi = document.getElementById('mineInviteInput');
+        if (fi && !_blk) fi.focus();
+    };
+
+    /**
+     * 刷新我的页面
+     */
+    window.refreshMinePage = function() {
+        var _t = window.t || function(k) { return k; };
+        var _mt = function(k, fb) {
+            try { var s = (typeof window.t === 'function') ? window.t(k) : null; if (s && s !== k) return s; } catch (e) {}
+            return fb;
+        };
+
+
+        // ======== 1. 账号信息 ========
+        var accountInfo = document.getElementById('mineAccountInfo');
+        if (accountInfo) {
+            var loggedIn = window.isLoggedIn && window.isLoggedIn();
+            if (loggedIn) {
+                var userInfo = window.getUserInfo ? window.getUserInfo() : null;
+                var name = userInfo ? (userInfo.name || _mt('mineAccountUser', '用户')) : _mt('mineAccountUser', '用户');
+                var email = userInfo ? (userInfo.email || '') : '';
+                var createdStr = _formatDate(userInfo ? userInfo.createdAt : null);
+                var lastStr = _formatDate(userInfo ? userInfo.lastLoginAt : null);
+                // 邀请码是否处于「到期前 N 日」窗口之外（不可用时置灰入口）
+                var _inviteBlocked = _inviteBlockMessage();
+                // VIP 剩余日数 + 提前 1 周续订提醒
+                var _vipLabel = '<span style="color:var(--gray-500);">' + _mt('mineAccountFree', '普通用户') + '</span>';
+                var _vipReminder = '';
+                if (window.Entitlement && window.Entitlement.isVip()) {
+                    var _exp = (typeof window.Entitlement.getVipExpire === 'function')
+                        ? window.Entitlement.getVipExpire() : null;
+                    if (_exp) {
+                        var _remainMs = _exp - Date.now();
+                        var _remainDays = Math.ceil(_remainMs / 86400000);
+                        if (_remainDays > 0) {
+                            // 显示具体到期日期（服务端 /api/v2/me/entitlement 返回 expires_at）
+                            var _d = new Date(_exp);
+                            var _p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+                            var _dateStr = _d.getFullYear() + '-' + _p2(_d.getMonth() + 1) + '-' + _p2(_d.getDate());
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipUntil', 'VIP 会员 · {0} 到期').replace('{0}', _dateStr) + '</span>';
+                        } else {
+                            _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipExpired', 'VIP 会员 · 已过期') + '</span>';
+                        }
+                        // 提前 1 周（含已过期）提醒续订，点击直接唤起开通引导
+                        if (_remainMs <= 7 * 86400000) {
+                            _vipReminder = '<div onclick="if(window.Entitlement&&window.Entitlement.showVipPrompt)window.Entitlement.showVipPrompt();" '
+                                + 'style="cursor:pointer;padding:2px 0 3px 22px;font-size:12px;color:#f0764f;line-height:1.4;">'
+                                + ( _remainMs > 0
+                                    ? _mt('mineVipRenewSoon', '⚠️ 会员还剩 {0} 天到期，点此续费').replace('{0}', _remainDays)
+                                    : _mt('mineVipRenewExpired', '⚠️ 会员已过期，点此续费以继续使用 VIP 权益') )
+                                + '</div>';
+                        }
+                    } else {
+                        // 会员但没有到期时间 = 永久会员（服务端 vip_permanent / expires_at=null）
+                        _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipPermanent', 'VIP 会员 · 永久') + '</span>';
+                    }
+                }
+                accountInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
+                    + '<span style="font-size:32px;">👤</span>'
+                    + '<button onclick="window.logout&&window.logout()" style="padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;">' + _mt('mineAccountLogout', '退出登录') + '</button>'
+                    + '</div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
+                    + '<span>✉️</span><span>' + _escapeHtml(email) + '</span></div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
+                    + '<span>👤</span><span style="color:var(--gray-500);">' + _mt('mineAccountNicknameLabel', '昵称:') + '</span><span style="color:var(--gray-700);">' + _escapeHtml(name) + '</span></div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
+                    + '<span>⭐</span><span style="color:var(--gray-500);">' + _mt('mineAccountMemberLabel', '会员:') + '</span>'
+                    + _vipLabel
+                    + '</div>'
+                    + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 2px;">'
+                    // 充值订阅入口：非 iOS 端（Android + Web）均显示微信扫码开通；iOS 走 App Store IAP
+                    + (window.VipWechat && window.VipWechat.isSupported && window.VipWechat.isSupported()
+                        ? '<button type="button" onclick="if(window.VipWechat)window.VipWechat.open();" '
+                          + 'style="padding:8px 14px;background:var(--ios-blue,#007aff);color:#fff;border:0;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">'
+                          + _mt('mineSubscribeBtn', '充值订阅') + '</button>'
+                        : '')
+                    // 会员剩余时长超出「到期前 N 日」窗口时置灰（充值订阅不受此限制）
+                    + '<button type="button" onclick="if(window.notifyInviteBlocked)window.notifyInviteBlocked();" '
+                      + 'style="padding:8px 14px;border:0;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap;'
+                      + (_inviteBlocked
+                          ? 'background:#c3c3cb;color:#fff;cursor:not-allowed;opacity:.85;">'
+                          : 'background:var(--primary);color:#fff;cursor:pointer;">')
+                      + _mt('mineInviteInputBtn', '邀请码输入') + '</button>'
+                    // 自助注销账号（App Store 5.1.1(v)：有账号就必须能删；删的是云端数据，须双确认）
+                    + '<button type="button" onclick="if(window.deleteAccount)window.deleteAccount();" '
+                      + 'style="padding:8px 14px;background:#fff;color:#ef4444;border:1px solid rgba(239,68,68,0.4);border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;">'
+                      + _mt('mineAccountDeleteBtn', '注销账号') + '</button>'
+                    + '</div>'
+                    + _vipReminder
+                    + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0;font-size:12px;color:var(--gray-500);">'
+                    + '<span>' + _mt('mineAccountFirstLogin', '📅 首次登录: ') + createdStr + '</span>'
+                    + '<span>' + _mt('mineAccountLastLogin', '📅 上次登录: ') + lastStr + '</span></div>'
+            } else {
+                accountInfo.innerHTML = '<div style="text-align:center;padding:8px 0;">'
+                    + '<div style="font-size:14px;color:var(--gray-500);margin-bottom:10px;">' + _mt('mineAccountGuest', '未登录') + '</div>'
+                    + '<button onclick="window.showLogin&&window.showLogin()" style="padding:8px 24px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;">' + _mt('mineAccountLoginBtn', '登录 / 注册') + '</button>'
+                    + '</div>';
+            }
+        }
+
+        // ======== 2.5 音量稳定（VIP 权益） ========
+        function renderVolStabCard() {
+            var card = document.getElementById('mineVolStabCard');
+            if (!card) return;
+            var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+            var enabled = isVip && (window.getSetting ? !!window.getSetting('radioVolumeStabilization', true) : true);
+            if (isVip) {
+                // 会员：作为可折叠栏目（默认收起）
+                card.setAttribute('data-mine-collapse', '');
+                card.style.cursor = '';
+                card.onclick = null;
+                card.innerHTML =
+                    '<div class="mine-card-title"><span>🔊 ' + _mt('mineVolStabTitle', '音量稳定') + '</span></div>'
+                    + '<div class="mine-card-body" id="mineVolStabBody">'
+                    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+                    + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabDesc', '自动平衡不同电台音量，听感一致') + '</div>'
+                    + '<label class="br-toggle" style="flex-shrink:0;"><input type="checkbox" id="mineVolStabToggle" ' + (enabled ? 'checked' : '') + '><span class="br-toggle-slider"></span></label>'
+                    + '</div>'
+                    + '</div>';
+                var cb = document.getElementById('mineVolStabToggle');
+                if (cb) {
+                    cb.onchange = function() {
+                        try { if (window.setSetting) window.setSetting('radioVolumeStabilization', this.checked); } catch (e) {}
+                        if (window.applyVolumeStabilization) window.applyVolumeStabilization();
+                        if (window.showToast) window.showToast(this.checked ? _mt('mineVolStabOn', '已开启音量稳定') : _mt('mineVolStabOff', '已关闭音量稳定'));
+                    };
+                }
+            } else {
+                // 非会员：同样是可折叠栏目（默认收起），展开后点该行唤起开通引导
+                card.setAttribute('data-mine-collapse', '');
+                card.style.cursor = '';
+                card.onclick = null;
+                card.innerHTML =
+                    '<div class="mine-card-title"><span>🔊 ' + _mt('mineVolStabTitle', '音量稳定')
+                    + '<span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-left:8px;white-space:nowrap;">VIP 🔒</span></span></div>'
+                    + '<div class="mine-card-body" id="mineVolStabBody">'
+                    + '<div id="mineVolStabUnlock" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--gray-500);line-height:1.5;">'
+                    + '<span>' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</span>'
+                    + '<span style="color:var(--gray-400);font-size:16px;">›</span>'
+                    + '</div>'
+                    + '</div>';
+                var unlock = document.getElementById('mineVolStabUnlock');
+                if (unlock) {
+                    unlock.onclick = function() {
+                        // 会员态就绪后直接展示开关，而非一直弹引导
+                        if (window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()) {
+                            renderVolStabCard();
+                        } else if (window.Entitlement && window.Entitlement.showVipPrompt) {
+                            window.Entitlement.showVipPrompt('音量稳定');
+                        }
+                    };
+                }
+            }
+            // 重建了卡片内部结构，重新绑定折叠器
+            if (window._mineCollapseApply) { try { window._mineCollapseApply(); } catch (e) {} }
+        }
+        renderVolStabCard();
+        // 会员状态（登录 / VIP 刷新）就绪后重渲染卡片，避免一直停在锁定态
+        if (!window.__volStabBound) {
+            window.__volStabBound = true;
+            window.addEventListener('br:entitlement-changed', function () { try { if (window.applyVolumeStabilization) window.applyVolumeStabilization(); renderVolStabCard(); } catch (e) {} });
+            window.addEventListener('br:auth-changed', function () { try { if (window.applyVolumeStabilization) window.applyVolumeStabilization(); renderVolStabCard(); } catch (e) {} });
+        }
+
+        // ======== 3. 同步收藏夹（可展开） ========
+        (function() {
+            var header = document.getElementById('mineSyncHeader');
+            var body = document.getElementById('mineSyncBody');
+            var arrow = document.getElementById('mineSyncArrow');
+            var statusEl = document.getElementById('mineSyncStatus');
+            var tabsEl = document.getElementById('mineSyncModeTabs');
+            if (!header || !body || !arrow) return;
+
+            var syncModeKey = 'brSyncMode';
+            var getSyncMode = function() {
+                try { var m = localStorage.getItem(syncModeKey); if (m) return m; } catch(e) {}
+                return 'both';
+            };
+            var currentSyncMode = getSyncMode();
+
+            // 构建模式选项卡
+            var modes = [
+                { key: 'upload', label: _mt('syncModeUpload', '上传'), desc: _mt('syncModeUploadDesc', '本地上传至云端') },
+                { key: 'download', label: _mt('syncModeDownload', '下载'), desc: _mt('syncModeDownloadDesc', '云端下载至本地') },
+                { key: 'both', label: _mt('syncModeBoth', '双向'), desc: _mt('syncModeBothDesc', '双向合并同步') },
+            ];
+            var modeTabs = {};
+            if (tabsEl) {
+                tabsEl.innerHTML = '<div style="font-size:12px;color:var(--gray-500);margin-bottom:6px;">' + _mt('syncModeTitle', '同步模式') + '</div>'
+                    + '<div id="mineSyncModeTabContainer" style="display:flex;border-bottom:1px solid rgba(0,0,0,0.08);margin-bottom:8px;"></div>';
+                var tabContainer = document.getElementById('mineSyncModeTabContainer');
+                modes.forEach(function(m) {
+                    var active = m.key === currentSyncMode;
+                    var tab = document.createElement('button');
+                    tab.style.cssText = 'flex:1;padding:8px 4px;font-size:12px;border:none;border-bottom:2px solid ' + (active ? 'var(--primary)' : 'transparent') + ';background:transparent;color:' + (active ? 'var(--primary)' : 'var(--gray-500)') + ';cursor:pointer;text-align:center;line-height:1.3;transition:color 0.15s,border-color 0.15s;';
+                    tab.textContent = m.label;
+                    tab.title = m.desc;
+                    tab.onclick = function() {
+                        currentSyncMode = m.key;
+                        try { localStorage.setItem(syncModeKey, currentSyncMode); } catch(e) {}
+                        modes.forEach(function(m2) {
+                            var t = modeTabs[m2.key];
+                            if (t) {
+                                var act = m2.key === currentSyncMode;
+                                t.style.borderBottomColor = act ? 'var(--primary)' : 'transparent';
+                                t.style.color = act ? 'var(--primary)' : 'var(--gray-500)';
+                            }
+                        });
+                    };
+                    modeTabs[m.key] = tab;
+                    tabContainer.appendChild(tab);
+                });
+            }
+
+            // 标题的展开/收起统一由「我的页栏目折叠」处理（见文件末尾）
+        })();
+
+        // ======== 4. 收听历史（累计时长 Top 10） ========
+        // 折叠交互由「我的页栏目折叠」统一处理；这里只负责首次展开时的懒加载。
+        (function() {
+            var content = document.getElementById('mineListeningContent');
+            if (!content) return;
+            var loaded = false;
+            window._mineLoadListening = function() {
+                if (loaded) return;
+                loaded = true;
+                content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-400);padding:16px 0;">'
+                    + (window.brT ? window.brT('loadingFilter', '加载中...') : '加载中...') + '</div>';
+                _loadListeningStats(content);
+            };
+        })();
+
+        /** 按累计收听时长降序（纯数值比较，杜绝字符串/权重口径导致的错序） */
+        function _sortByTotalDuration(list) {
+            if (!Array.isArray(list) || list.length < 2) return list;
+            list.sort(function(a, b) {
+                return (Number(b && b.total_duration) || 0) - (Number(a && a.total_duration) || 0);
+            });
+            return list;
+        }
+
+        function _loadListeningStats(content) {
+            // 优先使用服务端聚合接口，降级到客户端聚合
+            var promise;
+            if (typeof window.fetchTopStations === 'function' && window.isLoggedIn()) {
+                // 'total'：本卡片展示的是「累计收听时长」，排序必须是全时段累计降序。
+                // 服务端默认是「常听」衰减权重口径，与显示口径不一致会出现
+                // 11h37m 排在 89h48m 之前；且 decay 段取满名额时 total 段不查，
+                // 近一年之外的大时长台不会返回，前端重排也补不回来。
+                promise = window.fetchTopStations(10, 'total').then(function(resp) {
+                    return (resp && resp.data) ? resp.data : (Array.isArray(resp) ? resp : []);
+                }).catch(function() { return []; });
+            } else {
+                // 未登录：拉取本地+服务端历史，客户端聚合
+                promise = (typeof window.fetchListeningHistory === 'function'
+                    ? window.fetchListeningHistory(200, 0)
+                    : Promise.resolve([])
+                ).then(function(resp) {
+                    var list = resp && resp.data ? resp.data : (Array.isArray(resp) ? resp : []);
+                    return _aggregateStations(list, 10);
+                });
+            }
+
+            promise.then(function(topStations) {
+                // 兜底重排：服务端尚未支持 mode 参数时返回的仍是「常听」衰减顺序，
+                // 这里按累计时长降序再排一次，保证「显示什么就按什么排」。
+                _sortByTotalDuration(topStations);
+                if (!topStations || !topStations.length) {
+                    content.innerHTML = '<div style="text-align:center;font-size:13px;color:var(--gray-500);padding:24px 0;">'
+                        + (window.brT ? window.brT('historyNoData', '暂无收听记录') : '暂无收听记录') + '</div>';
+                    return;
+                }
+                _renderTopStations(content, topStations);
+            }).catch(function() {
+                content.innerHTML = '<div style="text-align:center;font-size:13px;color:#ef4444;padding:16px 0;">'
+                    + (window.brT ? window.brT('historyLoadError', '加载失败') : '加载失败') + '</div>';
+            });
+        }
+
+        // 暴露给全局，用于登录后刷新
+        window._refreshListeningStats = function() {
+            var content = document.getElementById('mineListeningContent');
+            if (content) {
+                _loadListeningStats(content);
+            }
+        };
+
+        /** 客户端聚合：按 station_id 合并累计时长，取前 N */
+        function _aggregateStations(list, topN) {
+            var map = {};
+            list.forEach(function(r) {
+                var sid = String(r.station_id || '');
+                if (!sid) return;
+                if (!map[sid]) {
+                    map[sid] = {
+                        station_id: sid,
+                        station_name: r.station_name || '',
+                        total_duration: 0,
+                        favicon: r.favicon || '',
+                        url: r.url || r.url_resolved || '',
+                    };
+                }
+                map[sid].total_duration += (r.duration || 0);
+                // 优先用有名字的记录
+                if (!map[sid].station_name && r.station_name) map[sid].station_name = r.station_name;
+                if (!map[sid].favicon && r.favicon) map[sid].favicon = r.favicon;
+            });
+            var arr = Object.values(map);
+            arr.sort(function(a, b) { return b.total_duration - a.total_duration; });
+            return arr.slice(0, topN);
+        }
+
+        /** 渲染 Top 电台列表 */
+        function _renderTopStations(content, list) {
+            var html = '<div style="max-height:370px;overflow-y:auto;">';
+            list.forEach(function(r, idx) {
+                var name = r.station_name || r.name || '未知电台';
+                var duration = r.total_duration || r.duration || 0;
+                var durationStr = _fmtDuration(duration);
+                // 走统一 favicon 渲染：CF 挑战/挂起源自动回退 app-icon.png（原实现仅 display:none 会留空白）
+                var favicon = r.favicon
+                    ? window._faviconImgTag(r.favicon, '', '', 'width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;')
+                    : '<span style="font-size:18px;flex-shrink:0;">📻</span>';
+                var rUrl = r.url || r.url_resolved || '';
+                var onClick = rUrl
+                    ? 'window.playStationByUrl(decodeURIComponent(\'' + encodeURIComponent(rUrl) + '\'),decodeURIComponent(\'' + encodeURIComponent(name) + '\'),decodeURIComponent(\'' + encodeURIComponent(r.favicon || '') + '\'),\'' + (String(r.station_id || '').replace(/'/g,"\\'")) + '\')'
+                    : '';
+                var rankBadge = idx < 3
+                    ? '<span style="font-weight:700;color:' + ['#f59e0b','#94a3b8','#cd7f32'][idx] + ';margin-right:6px;">' + (idx+1) + '</span>'
+                    : '<span style="color:var(--gray-400);margin-right:6px;font-size:12px;">' + (idx+1) + '</span>';
+
+                html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(0,0,0,0.05);' + (rUrl?'cursor:pointer;':'') + '" onclick="' + onClick + '">'
+                    + rankBadge
+                    + favicon
+                    + '<div style="flex:1;min-width:0;">'
+                    + '<div style="font-size:13px;font-weight:500;color:var(--gray-700);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + name + '</div>'
+                    + '</div>'
+                    + '<div style="font-size:12px;font-weight:600;color:var(--primary);flex-shrink:0;">' + durationStr + '</div>'
+                    + '</div>';
+            });
+            html += '</div>';
+            content.innerHTML = html;
+        }
+
+        /** 格式化时长 */
+        function _fmtDuration(seconds) {
+            if (seconds >= 3600) {
+                var h = Math.floor(seconds / 3600);
+                var m = Math.floor((seconds % 3600) / 60);
+                return h + 'h ' + (m > 0 ? m + 'm' : '');
+            } else if (seconds >= 60) {
+                return Math.floor(seconds / 60) + 'm';
+            }
+            return seconds + 's';
+        }
+
+        // ======== 5. 定时关闭 ========
+        var timerInfo = document.getElementById('mineTimerInfo');
+        if (timerInfo) {
+            timerInfo.innerHTML = '<div style="display:flex;gap:6px;">'
+                + '<button onclick="window.startTimer(15*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer15') + '</button>'
+                + '<button onclick="window.startTimer(30*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer30') + '</button>'
+                + '<button onclick="window.startTimer(45*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer45') + '</button>'
+                + '<button onclick="window.startTimer(60*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer60') + '</button>'
+                + '</div>';
+        }
+
+        // ======== 5.5 自动播放开关 ========
+        (function() {
+            var apInfo = document.getElementById('mineAutoPlayInfo');
+            if (!apInfo) return;
+            apInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+                + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + t('settingsAutoPlayDesc') + '</div>'
+                + '<label class="br-toggle" style="flex-shrink:0;">'
+                + '<input type="checkbox" id="mineAutoPlayToggle">'
+                + '<span class="br-toggle-slider"></span>'
+                + '</label>'
+                + '</div>';
+            var apToggle = document.getElementById('mineAutoPlayToggle');
+            if (apToggle) {
+                var apVal = localStorage.getItem('radioAutoPlay');
+                apToggle.checked = apVal !== null ? apVal === 'true' : true;
+                apToggle.onchange = function() {
+                    localStorage.setItem('radioAutoPlay', this.checked ? 'true' : 'false');
+                    if (window.showToast) window.showToast(t('settingsAutoPlay') + (this.checked ? ' ✓' : ' ✕'), 2000);
+                };
+            }
+        })();
+
+        // ======== 5.6 界面语言（中文 / English） ========
+        // 设置面板（settings.js 的 showSettings）已无调用入口，显式入口放在「我的」页。
+        // 界面语言只切换文案，与电台筛选语言互不影响（见 index.html 的 filterByLanguage
+        // 包装与 station-data.js 的 language-changed 监听，两处联动均已解绑）。
+        (function() {
+            var langBody = document.getElementById('mineLanguageBody');
+            if (!langBody) return;
+
+            function _curLang() {
+                return (typeof window.getLanguage === 'function') ? window.getLanguage() : 'zh';
+            }
+            function _syncButtons() {
+                var cur = _curLang();
+                var btns = langBody.querySelectorAll('.mine-lang-btn');
+                for (var i = 0; i < btns.length; i++) {
+                    var on = btns[i].getAttribute('data-lang') === cur;
+                    btns[i].classList.toggle('selected', on);
+                    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+                }
+                var desc = document.getElementById('mineLanguageDesc');
+                if (desc && typeof window.t === 'function') {
+                    desc.textContent = window.t('mineLanguageDesc') || desc.textContent;
+                }
+            }
+
+            window.setUiLanguage = function(code) {
+                code = (code === 'en') ? 'en' : 'zh';
+                if (code === _curLang()) return;
+                if (typeof window.setLanguage === 'function') {
+                    window.setLanguage(code);   // 内部写入 localStorage['radioLanguage'] 并广播 language-changed
+                } else {
+                    try { localStorage.setItem('radioLanguage', code); } catch (e) {}
+                }
+                _syncButtons();
+                // 重渲染「我的」页：账号 / 音量稳定 / 同步等卡片文案由 innerHTML 烘焙，
+                // 不在 applyTranslations 的静态元素清单内，切语言后必须整页重渲染，
+                // 否则卡片停留在旧语言（与收听历史页 language-changed 重渲染同一套路）。
+                if (typeof window.refreshMinePage === 'function') {
+                    try { window.refreshMinePage(); } catch (e) {}
+                }
+                if (typeof window.showToast === 'function') {
+                    var msg = (code === 'zh')
+                        ? ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastZh') : '') || '已切换为中文')
+                        : ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastEn') : '') || '已切换为 English');
+                    window.showToast(msg, 1800);
+                }
+            };
+
+            // 其它入口触发语言变化时同步按钮态
+            if (window.eventBus && typeof window.eventBus.on === 'function') {
+                window.eventBus.on('language-changed', _syncButtons);
+            }
+            _syncButtons();
+        })();
+
+        // 兜底：确保系统自动播放开关函数始终可用（settings.js 为隐藏入口面板）
+        if (typeof window.isAutoPlayEnabled !== 'function') {
+            window.isAutoPlayEnabled = function() {
+                var v = localStorage.getItem('radioAutoPlay');
+                return v !== null ? v === 'true' : true;
+            };
+        }
+
+        // ======== 6. 版本更新（查更新 + 自动下载 + 安装/下载APK） ========
+        (function() {
+            var row = document.getElementById('mineUpdateRow');
+            var statusEl = document.getElementById('mineUpdateStatus');
+            var descEl = document.getElementById('mineUpdateRowDesc');
+            if (!row) return;
+
+            var _t = window.t || function(k) { return k; };
+            var checking = false;
+            var _apkUrl = '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || '4.4.17');
+
+            // —— 网页访客分支（无 Capacitor 原生容器 = 普通浏览器访问网站）——
+            // 网页用户没有"已安装 App"概念，这张「版本更新」卡对它们语义应为
+            // 「下载安卓 App 安装包」：整行点击直接下载最新 APK，不走 App 内的
+            // 检查/热更流程；APK（含 Capacitor）内保持原有逻辑完全不变。
+            // 原生容器判定统一走 brIsNativeContainer()：RadioPlayer 是 Android 专有桥接，
+            // iOS 上不存在，旧的 `window.Capacitor && window.RadioPlayer` 会把 iOS App 误判为网页访客。
+            var _isWebGuest = !(typeof window.brIsNativeContainer === 'function'
+                ? window.brIsNativeContainer()
+                : !!(window.Capacitor && window.RadioPlayer));
+            var _guestBusy = false;
+            var _isIOS = (function () {
+                try {
+                    if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+                        return String(window.Capacitor.getPlatform()).toLowerCase() === 'ios';
+                    }
+                } catch (e) { /* ignore */ }
+                return /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+            })();
+            // iOS 原生 APP（Capacitor 容器）：Apple 不允许应用内自更新/版本更新入口，
+            // 直接隐藏整张「版本更新」卡并跳过点击绑定，避免 App Store 审核被拒。
+            if (!_isWebGuest && _isIOS) {
+                var _updCard = document.getElementById('mineUpdateCard');
+                if (_updCard) _updCard.style.display = 'none';
+                return;
+            }
+
+            // 网页端下载地址：优先线上 app-version.json 的 apkUrl（确保最新正式包）
+            function _guestMetaUrl(_m) {
+                var _url = (_m && _m.apkUrl) || _apkUrl;
+                return 'https://breezeradio.com.cn' + _url;
+            }
+            // 拉取线上元信息并缓存（成功后 window._appUpdate 供后续直接复用）
+            function _guestFetchMeta() {
+                if (window._appUpdate && window._appUpdate.apkUrl) {
+                    return Promise.resolve(window._appUpdate);
+                }
+                return fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .catch(function() { return null; })
+                    .then(function(_d) {
+                        if (_d && _d.apkUrl) window._appUpdate = _d;
+                        return _d;
+                    });
+            }
+            // 触发系统下载：隐藏 <a download> 同源下载，页面不跳转、不弹窗拦截
+            function _guestStartDl(_d) {
+                var _a = document.createElement('a');
+                _a.href = _guestMetaUrl(_d);
+                _a.setAttribute('download', '');
+                _a.style.display = 'none';
+                document.body.appendChild(_a);
+                _a.click();
+                document.body.removeChild(_a);
+            }
+            // 网页端本卡渲染：主标题 + 副文案均改为下载引导（已知版本时带「最新 vX」）
+            var _mainEl = document.getElementById('mineUpdateMain');
+            function _renderWebGuestView() {
+                if (_mainEl) {
+                    _mainEl.textContent = (_t('aboutDownloadApk') || '📲 下载安卓 App');
+                    _mainEl.style.color = '#22c55e';
+                }
+                if (!descEl) return;
+                var _vn = (window._appUpdate && window._appUpdate.versionName) ? window._appUpdate.versionName : '';
+                if (_vn) {
+                    descEl.textContent = (_t('mineUpdateApkDlNew') || '📲 下载安卓安装包（最新 v{0}）').replace('{0}', _vn);
+                } else {
+                    descEl.textContent = (_t('mineUpdateApkDl') || '📲 点击下载安卓 App 安装包');
+                }
+                descEl.style.opacity = '';
+                if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
+            }
+            // 网页端点击：拉取最新版本 → 直接下载 APK
+            function _webGuestDownload() {
+                if (_guestBusy) return;
+                if (_isIOS) {
+                    if (window.showToast) window.showToast(_t('mineUpdateApkIos') || '该 App 仅支持安卓手机，请用安卓手机打开本页下载', 2500);
+                    return;
+                }
+                _guestBusy = true;
+                if (statusEl) { statusEl.textContent = (_t('mineUpdateApkWait') || '正在获取最新版本...'); statusEl.style.color = '#f0764f'; }
+                _guestFetchMeta().then(function(_d) {
+                    _guestBusy = false;
+                    _renderWebGuestView();
+                    if (window.showToast) window.showToast((_t('mineUpdateApkStart') || '已开始下载，请留意浏览器下载提示'), 2200);
+                    _guestStartDl(_d);
+                });
+            }
+
+            // 幂等标记是否已"陈旧"：距上次发起热更超 3 分钟仍未见结果（下载中 done/error 均会
+            // 很快回调），视为下载已失败/进程已结束，允许点击重试；无时间戳的老标记也视为陈旧。
+            function _markStale() {
+                try {
+                    var ts = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                    if (!ts) return true;
+                    return (Date.now() - ts) > 180000;
+                } catch (e) { return true; }
+            }
+            // 热更是否已下载完成、仅差重启：done 回调记录完成时间戳（5 分钟内且晚于发起时间戳），
+            // 用于切页/再点卡时把"下载完成待重启"与"仍在下载中"区分开，避免误导文案。
+            function _hotDonePending(_code) {
+                try {
+                    if (!(window._brHotTriggered && window._brHotTriggered(_code))) return false;
+                    var _doneTs = parseInt(localStorage.getItem('_autoHotDoneTs') || '0', 10) || 0;
+                    var _startTs = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                    return !!_doneTs && _doneTs >= _startTs && (Date.now() - _doneTs) < 300000;
+                } catch (e) { return false; }
+            }
+
+            // _upd 可选：显式传入某份服务器元信息（如"已是最新"时用最近一次检测结果）；
+            // 缺省回退 window._appUpdate，再回退内置 _apkUrl（带当前版本号），保证永远有可用地址
+            function _getFullApkUrl(_upd) {
+                var _src = _upd || window._appUpdate;
+                if (_src && _src.apkUrl) {
+                    return 'https://breezeradio.com.cn' + _src.apkUrl;
+                }
+                return 'https://breezeradio.com.cn' + _apkUrl;
+            }
+
+            // 原生热更桥是否可用（仅 APK 内存在，浏览器/旧版 APK 为 false）
+            function _bridgeOk() {
+                return !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
+            }
+            // 尝试热更新：返回 true 表示已启动后台热更下载
+            function _tryHot(_upd) {
+                if (!_upd || !_upd.zipUrl || !_bridgeOk()) return false;
+                var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
+                try {
+                    window.RadioPlayer.downloadUpdate(_zipFull, parseInt(_upd.versionCode, 10) || 0, _upd.versionName || '');
+                    return true;
+                } catch (e) { return false; }
+            }
+            function _markHot(_upd) {
+                if (statusEl) {
+                    statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _upd.versionName);
+                    statusEl.style.color = '#22c55e';
+                }
+                if (descEl) descEl.textContent = _t('settingsHotUpdateDownloading') || '后台下载中，完成后将提示重启更新...';
+            }
+            // 启动热更并临时锁定点击（防连点；8 秒后解锁允许失败重试）
+            function _startHotFlow(_upd) {
+                if (!_tryHot(_upd)) return false;
+                checking = true;
+                _markHot(_upd);
+                setTimeout(function() { checking = false; }, 8000);
+                return true;
+            }
+            // 下载 APK 安装包。window.open(url, '_system') 在 Capacitor WebView 下必然
+            // 静默失败（BridgeWebChromeClient 未实现 onCreateWindow + 未开启
+            // setSupportMultipleWindows，window.open 返回 null 且无跳转）。
+            // 故优先走原生下载桥（DownloadManager，通知栏可见进度），
+            // 无桥时用 <a> 导航触发 Bridge.launchIntent 打开系统浏览器；
+            // 切勿加 download 属性，否则会绕过 shouldOverrideUrlLoading。
+            function _openApk(_upd) {
+                var _u = _upd || window._appUpdate;
+                var _fullUrl = _getFullApkUrl(_upd);
+                var _vn = (_u && _u.versionName) ? _u.versionName : (window.CURRENT_APP_VER || '');
+                // 文件名保持纯 ASCII（DownloadManager 对非 ASCII subPath 的
+                // percent-encode 行为跨 ROM 不一致，且失败静默不可观测）
+                var _fname = 'breezeradio' + (_vn ? '-' + _vn : '') + '.apk';
+                if (window.RadioPlayer && typeof window.RadioPlayer.download === 'function') {
+                    try {
+                        window.RadioPlayer.download(_fullUrl, _fname);
+                        return;
+                    } catch (e) { /* 桥调用异常 → 降级外部浏览器 */ }
+                }
+                var _a = document.createElement('a');
+                _a.href = _fullUrl;
+                _a.rel = 'noopener';
+                _a.style.display = 'none';
+                document.body.appendChild(_a);
+                _a.click();
+                setTimeout(function() { if (_a.parentNode) _a.parentNode.removeChild(_a); }, 0);
+            }
+
+            // ===== 卡内"更新方式选择"按钮（App 内检测到新版 APK 时渲染） =====
+            function _hideChoices() {
+                var _c = document.getElementById('mineUpdateChoices');
+                if (_c) { _c.style.display = 'none'; _c.innerHTML = ''; }
+            }
+            // 组装单个选项行并绑定点击（不传播到整行 onclick，避免重复触发）
+            function _mkChoice(_emoji, _title, _desc, _color, _fn) {
+                var _r = document.createElement('div');
+                _r.style.cssText = 'display:flex;align-items:center;gap:10px;padding:9px 12px;margin-top:8px;'
+                    + 'border-radius:10px;cursor:pointer;border:1px solid ' + _color + '55;background:' + _color + '14;';
+                var _e = document.createElement('span');
+                _e.textContent = _emoji;
+                _e.style.fontSize = '16px';
+                var _m = document.createElement('div');
+                _m.style.cssText = 'flex:1;min-width:0;';
+                var _t = document.createElement('div');
+                _t.textContent = _title;
+                _t.style.cssText = 'font-size:13px;font-weight:600;color:' + _color + ';line-height:1.3;';
+                var _d = document.createElement('div');
+                _d.textContent = _desc;
+                _d.style.cssText = 'font-size:11px;color:var(--gray-500);margin-top:2px;line-height:1.35;';
+                _m.appendChild(_t);
+                _m.appendChild(_d);
+                var _ar = document.createElement('span');
+                _ar.textContent = '\u203A';
+                _ar.style.cssText = 'color:' + _color + ';font-size:18px;flex-shrink:0;font-weight:700;';
+                _r.appendChild(_e);
+                _r.appendChild(_m);
+                _r.appendChild(_ar);
+                _r.onclick = function(ev) {
+                    if (ev && ev.stopPropagation) ev.stopPropagation();
+                    if (_fn) _fn();
+                };
+                return _r;
+            }
+            // 用户点选"热更新"：清残留标记 → 发下载；若已下载中或热更不可用则引导 APK
+            function _pickHot(_data) {
+                var _code = parseInt(_data.versionCode, 10) || 0;
+                if (window._brHotTriggered && window._brHotTriggered(_code) && !_markStale()) {
+                    if (descEl) descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                    _hideChoices(); // 下载已在进行中（如设置面板刚触发过）→ 收起选择按钮，进度条接管
+                    return;
+                }
+                if (window._brClearHotMark) window._brClearHotMark();
+                if (_startHotFlow(_data)) {
+                    if (window._brMarkHot) window._brMarkHot(_code);
+                    _hideChoices(); // 下载中隐藏选项，进度条接管
+                } else {
+                    _hideChoices();
+                    _doApkChoose(_data);
+                }
+            }
+            // 用户点选"下载新 APK"：隐藏选项 → 系统浏览器下载完整安装包
+            function _doApkChoose(_data) {
+                _hideChoices();
+                if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
+                if (descEl) descEl.textContent = (_t('mineUpdateDownloading') || '正在下载 v{0}...').replace('{0}', _data.versionName);
+                _openApk(_data);
+            }
+            /**
+             * 卡内渲染更新方式选择：
+             * - 服务器确有新版 APK（needApk）→ 必显示「下载新 APK」；
+             *   若本地 JS 同时可热更（needHot）→ 追加「热更新」第二选项，用户按需选择
+             * - 仅 JS 热更（needHot 且无新版 APK）→ 不渲染（沿用自动热更，不打扰用户）
+             */
+            function _renderChoices(_data, _updInfo) {
+                if (_isWebGuest) return; // 网页端整卡即下载 APK，不出选项
+                var _c = document.getElementById('mineUpdateChoices');
+                if (!_c || !_data) return;
+                if (!_updInfo) {
+                    _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_data) : null;
+                }
+                var _ver = _data.versionName || '';
+                var _needApk = !!(_updInfo && _updInfo.needApk);
+                // 热更作为第二选项：仅当同时需要装新版 APK、且本地 JS 落后可热更时才出现
+                var _needHot = _needApk && !!(_updInfo && _updInfo.needHot) && _bridgeOk() && !!_data.zipUrl;
+                _c.innerHTML = '';
+                if (_needApk) {
+                    _c.appendChild(_mkChoice('\uD83D\uDCF2',
+                        (_t('mineUpdateOptionApk') || '下载新 APK') + (_ver ? ' v' + _ver : ''),
+                        _t('mineUpdateOptionApkDesc') || '完整安装包（含原生更新），下载后安装',
+                        '#22c55e',
+                        function() { _doApkChoose(_data); }));
+                }
+                if (_needHot) {
+                    _c.appendChild(_mkChoice('\uD83D\uDD25',
+                        (_t('mineUpdateOptionHot') || '热更新（免安装）') + (_ver ? ' v' + _ver : ''),
+                        _t('mineUpdateOptionHotDesc') || '下载新版前端资源，完成后自动重启生效',
+                        '#f59e0b',
+                        function() { _pickHot(_data); }));
+                }
+                _c.style.display = (_needApk || _needHot) ? 'block' : 'none';
+            }
+            /**
+             * "已是最新"时的常驻兜底入口：重新下载安装包（覆盖安装）。
+             * 背景：APK 已是最新版时 needApk/needHot 均为 false，此前直接 _hideChoices()，
+             * 导致「下载 APK」入口整卡消失——用户换机重装、误删安装包后无法自助获取安装包，
+             * 且看起来像"下载功能坏了"。此处改为常驻一项，使入口永不消失。
+             * 元信息比已装 APK 旧（陈旧清单）时不用它，避免展示/下载到更老的包。
+             */
+            function _renderReDownload(_data) {
+                if (_isWebGuest) return; // 网页端整卡即下载入口，无需选项
+                var _c = document.getElementById('mineUpdateChoices');
+                if (!_c) return;
+                var _code = (_data && _data.versionCode) ? (parseInt(_data.versionCode, 10) || 0) : 0;
+                var _native = (typeof window.getNativeAppVersionCode === 'function') ? window.getNativeAppVersionCode() : 0;
+                var _safe = (_code && _native && _code >= _native) ? _data : null;
+                var _vn = _safe ? String(_safe.versionName || '') : String(window.CURRENT_APP_VER || '');
+                _c.innerHTML = '';
+                _c.appendChild(_mkChoice('\uD83D\uDCF2',
+                    (_t('mineUpdateReDownload') || '重新下载安装包') + (_vn ? ' v' + _vn : ''),
+                    _t('mineUpdateReDownloadDesc') || '当前已是最新，可重新下载覆盖安装',
+                    '#64748b',
+                    function() { _openApk(_safe); }));
+                _c.style.display = 'block';
+            }
+
+            // 网页访客：本卡从启动起即呈现「下载安卓 App」引导（静默预取最新版本号）
+            if (_isWebGuest) {
+                _renderWebGuestView();
+                _guestFetchMeta().then(function(_d) {
+                    if (_d) _renderWebGuestView();
+                });
+            } else if (window._appUpdate && statusEl) {
+                // 切页回来后恢复更新状态（并补一次自动热更）
+                var _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(window._appUpdate) : null;
+                var _needApk = !!(_updInfo && _updInfo.needApk);
+                var _needHot = !!(_updInfo && _updInfo.needHot);
+                // 无可用更新时状态应显示"已是最新"，不能一律显示"新版本 vX"（会与副文案自相矛盾）
+                statusEl.textContent = (_needApk || _needHot)
+                    ? (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate.versionName)
+                    : (_t('mineUpdateLatest') || '已是最新版本');
+                statusEl.style.color = '#22c55e';
+                if (descEl) {
+                    if (_needApk) {
+                        // 用户此前已选热更且仍在下载中 → 保持进度提示，不重复渲染选项
+                        var _hotBusy = !!(window._brHotTriggered && window._brHotTriggered(window._appUpdate.versionCode)) && !_markStale();
+                        if (_hotBusy) {
+                            // 若 done 已回调（完成待重启）→ 显示完成文案，避免误导为"下载中"
+                            var _doneCode = parseInt(window._appUpdate.versionCode, 10) || 0;
+                            descEl.textContent = _hotDonePending(_doneCode)
+                                ? (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效')
+                                : (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                            _hideChoices();
+                        } else {
+                            // 服务器确有新版 APK → 卡内给出「下载新 APK / 热更新」选择
+                            descEl.textContent = (_t('mineUpdateNeedChoose') || '发现新版 v{0}，请选择更新方式').replace('{0}', window._appUpdate.versionName);
+                            _renderChoices(window._appUpdate, _updInfo);
+                        }
+                    } else if (_needHot) {
+                        descEl.textContent = (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                    } else {
+                        descEl.textContent = (_t('mineInstallClick') || '点击检查新版本');
+                        _renderReDownload(window._appUpdate);
+                    }
+                }
+                // 仅 JS 热更（无新版 APK）→ 自动下载（切页回来可补触发；幂等防重复）
+                if (_needHot && !_needApk && window._brAutoHotUpdate) {
+                    window._brAutoHotUpdate();
+                }
+            }
+
+            // 检查结果分流：APK 有新版 → 只引导下载新版 APK（不热更）；仅 JS 热更 → 自动热更
+            function _applyUpdate(_data) {
+                var _updInfo = (typeof window.resolveAppUpdate === 'function') ? window.resolveAppUpdate(_data) : null;
+                if (!_updInfo) {
+                    checking = false;
+                    if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                    if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
+                    _renderReDownload(_data);
+                    return;
+                }
+                if (_updInfo.needApk) {
+                    // 服务器确有新版 APK：不再自动打开下载，改为在卡内渲染
+                    // 「下载新 APK / 热更新」选项由用户按需选择（热更可用时才显示第二项）
+                    checking = false;
+                    if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
+                    // 用户此前已选热更且仍在下载中 → 保持进度提示，不重复渲染选项
+                    var _hotBusy = !!(window._brHotTriggered && window._brHotTriggered(_data.versionCode)) && !_markStale();
+                    if (_hotBusy) {
+                        // 若 done 已回调（完成待重启）→ 显示完成文案，避免误导为"下载中"
+                        if (descEl) descEl.textContent = _hotDonePending(parseInt(_data.versionCode, 10) || 0)
+                            ? (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效')
+                            : (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                        _hideChoices();
+                        return;
+                    }
+                    if (descEl) descEl.textContent = (_t('mineUpdateNeedChoose') || '发现新版 v{0}，请选择更新方式').replace('{0}', _data.versionName);
+                    _renderChoices(_data, _updInfo);
+                    return;
+                }
+                if (_updInfo.needHot) {
+                    // 纯 JS 热更（无新版 APK）：沿用自动热更，隐藏可能残留的选项按钮
+                    _hideChoices();
+                    // 已自动触发过：90s 内视为下载中 → 提示等待；超时无果视为失败残留标记 → 清标重试
+                    // （此前失败残留标记会令此处永远提示"下载中"，点击无反应 = 更新死锁）
+                    var _wasTriggered = !!(window._brHotTriggered && window._brHotTriggered(_data.versionCode));
+                    if (_wasTriggered && !_markStale()) {
+                        checking = false;
+                        if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
+                        // 若 done 已回调（完成待重启）→ 显示完成文案，避免误导为"下载中"
+                        if (descEl) descEl.textContent = _hotDonePending(parseInt(_data.versionCode, 10) || 0)
+                            ? (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效')
+                            : (_t('settingsHotAutoRestart') || '🔥 热更下载中，完成后弹窗提示重启');
+                        return;
+                    }
+                    if (_wasTriggered) {
+                        if (window._brClearHotMark) window._brClearHotMark(); // 陈旧失败标记 → 放行重试
+                    }
+                    if (_startHotFlow(_data)) {
+                        if (window._brMarkHot) window._brMarkHot(_data.versionCode);
+                        return; // _startHotFlow 已置状态并锁定 8 秒防重复触发
+                    }
+                    // 热更不可用（无桥/无 zip）→ 降级下载 APK
+                    checking = false;
+                    if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', _data.versionName); statusEl.style.color = '#22c55e'; }
+                    if (descEl) descEl.textContent = (_t('mineInstallNewVer') || '📲 安装新版本 v{0}').replace('{0}', _data.versionName);
+                    _openApk();
+                    return;
+                }
+                // 无可用更新 → 保留常驻「重新下载安装包」入口（入口不因无更新而消失）
+                checking = false;
+                if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
+                _renderReDownload(_data);
+            }
+
+            row.onclick = function() {
+                // 网页访客：整行 = 下载安卓 App（不走 App 内检查/热更流程）
+                if (_isWebGuest) { _webGuestDownload(); return; }
+                if (checking) return;
+                // 已有更新信息 → 直接分流处理（无需重新拉取）
+                if (window._appUpdate) { _applyUpdate(window._appUpdate); return; }
+                checking = true;
+                if (statusEl) { statusEl.textContent = _t('mineUpdateChecking') || '正在检查...'; statusEl.style.color = '#f0764f'; }
+                if (descEl) descEl.style.opacity = '0.5';
+
+                if (typeof window.checkForAppUpdate === 'function') {
+                    window.checkForAppUpdate().then(function(result) {
+                        if (result.error) {
+                            checking = false;
+                            _hideChoices();
+                            if (descEl) descEl.style.opacity = '';
+                            if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
+                            return;
+                        }
+                        if (result.hasUpdate) {
+                            window._appUpdate = result.data;
+                            _applyUpdate(result.data);
+                            return;
+                        }
+                        checking = false;
+                        if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                        if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
+                        _renderReDownload(result.data);
+                    }).catch(function() {
+                        checking = false;
+                        _hideChoices();
+                        if (descEl) descEl.style.opacity = '';
+                        if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
+                    });
+                } else {
+                    checking = false;
+                    _hideChoices();
+                    if (descEl) descEl.style.opacity = '';
+                    if (statusEl) { statusEl.textContent = _t('mineUpdateFailed') || '检查失败'; statusEl.style.color = '#ef4444'; }
+                }
+            };
+
+            // ====== 热更下载进度反馈（原生 UpdateManager 经桥回调，mine 卡 + 设置面板同步） ======
+            function _fmtKB(kb) {
+                if (kb >= 1024) return (kb / 1024).toFixed(1) + ' MB';
+                return Math.max(0, kb) + ' KB';
+            }
+            function _setMineHotBar(pct, visible) {
+                var wrap = document.getElementById('mineHotBarWrap');
+                if (!wrap) return;
+                wrap.style.display = visible ? 'flex' : 'none';
+                if (!visible) return;
+                var fill = document.getElementById('mineHotBarFill');
+                var pctEl = document.getElementById('mineHotPct');
+                var p = Math.max(0, Math.min(100, pct));
+                if (fill) fill.style.width = p + '%';
+                if (pctEl) pctEl.textContent = p + '%';
+            }
+            // 设置面板若打开，同步更新其下载/检查行
+            function _syncSettingsDl(text) {
+                var el = document.getElementById('settingsDownloadApkDesc');
+                if (el) el.textContent = text;
+            }
+            window._onHotUpdateProgress = function(pct, loadedKB, totalKB) {
+                var _ver = (window._appUpdate && window._appUpdate.versionName) ? ('v' + window._appUpdate.versionName + ' ') : '';
+                var _pctNum = (typeof pct === 'number' && pct >= 0) ? pct : -1;
+                var _suffix = totalKB > 0
+                    ? ((_pctNum >= 0 ? _pctNum + '%' : '') + ' (' + _fmtKB(loadedKB) + '/' + _fmtKB(totalKB) + ')').trim()
+                    : (_pctNum >= 0 ? _pctNum + '%' : _fmtKB(loadedKB));
+                var _txt = (_t('settingsHotDlProgress') || '⬇ 热更下载中 {0}').replace('{0}', _ver + _suffix).trim();
+                if (descEl) { descEl.textContent = _txt; descEl.style.opacity = ''; }
+                if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
+                _setMineHotBar(_pctNum >= 0 ? _pctNum : 0, true);
+                _syncSettingsDl(_txt);
+            };
+            window._onHotUpdateState = function(state) {
+                if (state === 'unzip') {
+                    var _u = (_t('settingsHotDlUnzip') || '📦 解压中，请稍候...');
+                    if (descEl) descEl.textContent = _u;
+                    _setMineHotBar(100, true);
+                    _syncSettingsDl(_u);
+                } else if (state === 'done') {
+                    var _done = (_t('settingsHotDlDone') || '✅ 下载完成，重启后生效');
+                    if (window._brHotRetryReset) window._brHotRetryReset(); // 成功即重置自动补发计数
+                    try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
+                    if (descEl) descEl.textContent = _done;
+                    if (statusEl) { statusEl.textContent = (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
+                    _setMineHotBar(100, false);
+                    _hideChoices(); // 下载完成重启即生效，不再需要选择按钮
+                    _syncSettingsDl(_done);
+                    var _chip = document.getElementById('settingsCheckUpdateStatus');
+                    if (_chip) { _chip.textContent = _done; _chip.style.color = '#22c55e'; }
+                } else if (state === 'error') {
+                    var _err = (_t('settingsHotDlError') || '下载失败，点此重试');
+                    if (descEl) { descEl.textContent = _err; descEl.style.opacity = ''; }
+                    if (statusEl) { statusEl.textContent = (_t('mineUpdateFailed') || '检查失败'); statusEl.style.color = '#ef4444'; }
+                    _setMineHotBar(0, false);
+                    _syncSettingsDl(_err);
+                    // 清除幂等标记：失败后允许自动/手动重试（否则残留标记 → 更新永久死锁）
+                    if (window._brClearHotMark) window._brClearHotMark();
+                    checking = false; // 解锁，允许用户立即重试
+                    var _chip = document.getElementById('settingsCheckUpdateStatus');
+                    if (_chip) { _chip.textContent = (_t('settingsCheckUpdateError') || '检查失败'); _chip.style.color = '#ef4444'; }
+                    var _cd = document.getElementById('settingsCheckUpdateDesc');
+                    if (_cd) _cd.style.opacity = '';
+                    // 60s 后自动补发一次（弱网自愈；有计数上限，超过后交回用户手动重试）
+                    if (window._brScheduleHotRetry) window._brScheduleHotRetry();
+                    // 若服务器同时提供新版 APK，失败后恢复选项供用户改选「下载新 APK」
+                    if (window._appUpdate && !_isWebGuest) _renderChoices(window._appUpdate);
+                }
+            };
+        })();
+
+        // ======== 8. 加载统计信息（本地收藏数 + 收听总时长） ========
+        (function() {
+            function _loadStats() {
+                // 本地收藏数
+                var localCount = 0;
+                try {
+                    var favStr = localStorage.getItem('radioFavorites');
+                    if (favStr) {
+                        var favArr = JSON.parse(favStr);
+                        localCount = Array.isArray(favArr) ? favArr.length : 0;
+                    }
+                } catch(e) {}
+
+                // 标题后显示本地统计
+                var syncTitle = document.getElementById('mineSyncTitle');
+                if (syncTitle) {
+                    var oldSpan = document.getElementById('mineSyncStats');
+                    if (oldSpan) oldSpan.remove();
+                    var span = document.createElement('span');
+                    span.id = 'mineSyncStats';
+                    span.style.cssText = 'font-size:11px;color:var(--gray-400);margin-left:4px;font-weight:400;';
+                    span.textContent = (window.brT
+                        ? window.brT('mineLocalStat', '本地: {0}台').replace('{0}', localCount)
+                        : '本地: ' + localCount + '台');
+                    syncTitle.parentNode.insertBefore(span, syncTitle.nextSibling);
+                }
+
+                // 云端统计（带5分钟缓存）
+                var cacheKey = 'brStatsCache';
+                var cached = null;
+                try {
+                    var c = localStorage.getItem(cacheKey);
+                    if (c) {
+                        var parsed = JSON.parse(c);
+                        if (parsed && parsed._ts && Date.now() - parsed._ts < 300000) {
+                            cached = parsed.data;
+                        }
+                    }
+                } catch(e) {}
+                // 如果已登录但缓存是未登录时的数据，清除缓存
+                var token = typeof window.getAuthToken === 'function' ? window.getAuthToken() : '';
+                if (token && cached && cached.found === false) {
+                    try { localStorage.removeItem(cacheKey); } catch(e) {}
+                    cached = null;
+                }
+                if (cached) {
+                    _updateStatsUI(cached, localCount);
+                    return;
+                }
+
+                if (!token) {
+                    _updateStatsUI(null, localCount);
+                    return;
+                }
+                // 走 authGetV2：token 过期返回 401 时由 _handleAuthError 清除 token 并重新登录，
+                // catch 后回退到本地累计时长，避免误显示空
+                window.authGetV2('/me/stats').then(function(resp) {
+                    if (resp && resp.found && resp.data) {
+                        try {
+                            localStorage.setItem(cacheKey, JSON.stringify({ _ts: Date.now(), data: resp.data }));
+                        } catch(e) {}
+                        _updateStatsUI(resp.data, localCount);
+                    } else {
+                        _updateStatsUI(null, localCount);
+                    }
+                }).catch(function() {
+                    _updateStatsUI(null, localCount);
+                });
+            }
+
+            function _updateStatsUI(data, localCount) {
+                // 同步收藏夹：云端数
+                var syncTitle = document.getElementById('mineSyncTitle');
+                if (syncTitle) {
+                    var span = document.getElementById('mineSyncStats') || (function() {
+                        var s = document.createElement('span');
+                        s.id = 'mineSyncStats';
+                        s.style.cssText = 'font-size:12px;color:var(--gray-600);margin-left:4px;font-weight:400;';
+                        syncTitle.parentNode.insertBefore(s, syncTitle.nextSibling);
+                        return s;
+                    })();
+                    var cloudStr = (data && data.current_favorites_count != null) ? data.current_favorites_count : '--';
+                    span.textContent = '📱' + localCount + ' ☁️' + cloudStr;
+                }
+
+                // 收听历史：总时长（标题行右端）
+                var statsSpan = document.getElementById('mineListeningStats');
+                if (!statsSpan) {
+                    var syncStats = document.getElementById('mineSyncStats');
+                    if (syncStats) {
+                        statsSpan = document.createElement('span');
+                        statsSpan.id = 'mineListeningStats';
+                        statsSpan.style.cssText = 'font-size:12px;color:var(--gray-600);margin-left:8px;font-weight:400;';
+                        syncStats.parentNode.insertBefore(statsSpan, syncStats.nextSibling);
+                    }
+                }
+
+                _updateListenStatsSpan(statsSpan, data);
+            }
+
+            _loadStats();
+        })();
+    };
+
+    /**
+     * 同步收藏夹（我的页面）
+     */
+    window.mineSyncFavorites = function() {
+        var _t = window.t || function(k) { return k; };
+        var loggedIn = typeof window.isLoggedIn === 'function' && window.isLoggedIn();
+        var statusEl = document.getElementById('mineSyncStatus');
+        if (!loggedIn) {
+            if (statusEl) statusEl.textContent = _t('mineSyncLoginFirst') || '请先登录';
+            return;
+        }
+        if (typeof window.syncFavorites !== 'function') {
+            if (statusEl) statusEl.textContent = _t('mineSyncUnavailable') || '同步功能暂不可用';
+            return;
+        }
+        var syncModeKey = 'brSyncMode';
+        var mode = 'both';
+        try { var m = localStorage.getItem(syncModeKey); if (m) mode = m; } catch(e) {}
+        if (statusEl) statusEl.textContent = _t('mineSyncInProgress') || '同步中...';
+        window.syncFavorites(mode).then(function(result) {
+            var parts = [];
+            if (result.uploaded > 0) parts.push((_t('mineSyncUploaded') || '上传 {0} 个').replace('{0}', result.uploaded));
+            if (result.merged > 0) parts.push((_t('mineSyncMerged') || '合并 {0} 个').replace('{0}', result.merged));
+            if (result.downloaded > 0 && result.merged === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
+            if (parts.length === 0) parts.push(_t('mineSyncUpToDate') || '已是最新');
+            // 分组同步结果（与收藏同一轮触发）
+            var gs = (window.FavGroups && window.FavGroups.getGroups) ? window.FavGroups.getGroups() : [];
+            if (gs.length) {
+                var pending = (window.FavGroupsSync && window.FavGroupsSync.pendingCount)
+                    ? window.FavGroupsSync.pendingCount() : 0;
+                parts.push((_t('fgSyncGroups') || '分组') + ' ' + gs.length +
+                    (pending ? '（' + (_t('fgSyncPending') || '待同步') + '）' : ''));
+            }
+            if (statusEl) statusEl.textContent = parts.join('、');
+        }).catch(function(err) {
+            console.error('[sync] 同步收藏失败:', err);
+            var vip = window.FavGroupsSync && window.FavGroupsSync.isVipBlocked && window.FavGroupsSync.isVipBlocked();
+            if (statusEl) statusEl.textContent = vip
+                ? (_t('fgSyncVip') || '分组云同步为会员功能')
+                : (_t('mineSyncFailed') || '同步失败');
+        });
+    };
+
+    /**
+     * 格式化日期辅助函数
+     */
+    function _formatDate(ts) {
+        if (!ts) return '未知';
+        var d = new Date(ts);
+        if (isNaN(d.getTime())) return '未知';
+        return d.getFullYear() + '/' + (d.getMonth()+1) + '/' + d.getDate();
+    }
+
+    /**
+     * HTML 转义辅助
+     */
+    function _escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+
+    /**
+     * 序列化电台对象为 data-station 属性值（内嵌完整 JSON，播放/收藏路径同源，杜绝瘦对象）。
+     * 只转义 & " < > —— 浏览器解析 HTML 属性时会自动解码实体，getAttribute 拿回原始 JSON。
+     */
+    function _stationDataAttr(st) {
+        if (!st) return '';
+        try {
+            return JSON.stringify(st)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        } catch (e) { return ''; }
+    }
+
+    /** 从卡片内嵌的 data-station JSON 还原完整电台对象；无/损坏返回 null */
+    function _stationFromDataAttr(item) {
+        if (!item || !item.getAttribute) return null;
+        var raw = item.getAttribute('data-station');
+        if (!raw) return null;
+        try {
+            var st = JSON.parse(raw);
+            return (st && typeof st === 'object' && (st.url || st.url_resolved)) ? st : null;
+        } catch (e) { return null; }
+    }
+    window._stationDataAttr = _stationDataAttr;
+    window._stationFromDataAttr = _stationFromDataAttr;
+    window._buildStationCard = _buildStationCard;
+    window._renderFavoritesPage = _renderFavoritesPage;
+
+    // ============ 帮助指南 ============
+    window.showHelpGuide = function() {
+        // 如果已有弹窗，移除重建（确保语言最新）
+        var existing = document.getElementById('helpGuideOverlay');
+        if (existing) { existing.remove(); }
+
+        var _t = window.t || function(k) { return k; };
+        var overlay = document.createElement('div');
+        overlay.id = 'helpGuideOverlay';
+        overlay.className = 'help-overlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;';
+        overlay.onclick = function(e) { if (e.target === overlay) overlay.style.display = 'none'; };
+        var box = document.createElement('div');
+        box.style.cssText = 'background:var(--gray-100);border-radius:12px;width:88%;max-width:520px;max-height:85vh;overflow-y:auto;padding:20px 24px;position:relative;';
+        // 左右边缘滑动关闭（附着在 box 上，检测触摸起始位置在边缘）
+        (function() {
+            var startX = 0, startY = 0, scrollTop = 0;
+            box.addEventListener('touchstart', function(e) {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+                scrollTop = box.scrollTop;
+            }, {passive: true});
+            box.addEventListener('touchend', function(e) {
+                var dx = e.changedTouches[0].clientX - startX;
+                var dy = e.changedTouches[0].clientY - startY;
+                // 仅在触摸起点在边缘 50px 内且横向滑动为主时触发
+                if (startX < 50 || startX > window.innerWidth - 50) {
+                    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                        overlay.style.display = 'none';
+                    }
+                }
+            }, {passive: true});
+        })();
+        var close = document.createElement('button');
+        close.textContent = '✕';
+        close.style.cssText = 'position:sticky;top:0;float:right;border:none;background:none;font-size:20px;cursor:pointer;color:var(--gray-500);';
+        close.onclick = function() { overlay.style.display = 'none'; };
+        var content = document.createElement('div');
+        content.style.cssText = 'font-size:14px;line-height:1.7;color:var(--gray-700);';
+        // 使用 i18n 翻译构建内容（章节配置数组驱动；新增/调整条目只需改 i18n key + 此数组）
+        var HELP_SECTIONS = [
+            { sec: 'helpSec1', qs: [1, 2] },
+            { sec: 'helpSec2', qs: [3, 4, 5, 6, 7, 8, 9] },
+            { sec: 'helpSec3', qs: [10, 11, 12, 13, 14, 15, 16] },
+            { sec: 'helpSec4', qs: [17, 18, 19] },
+            { sec: 'helpSec5', qs: [20, 21, 22, 23] },
+            { sec: 'helpSec6', qs: [24, 25, 26, 27, 34] },
+            { sec: 'helpSec7', qs: [28, 29] },
+            { sec: 'helpSec8', qs: [30, 31, 32, 33] }
+        ];
+        function q(n) {
+            var question = _t('helpQ' + n) || ('Q' + n);
+            var answer = _t('helpA' + n) || '';
+            return '<p style="color:var(--gray-700);white-space:pre-line;">'
+                 + '<b>' + question + '</b><br>' + answer + '</p>';
+        }
+        var html = '<h2 style="margin-top:0;font-size:18px;color:var(--gray-700);">'
+            + (_t('helpGuideTitle') || '使用指南') + '</h2>'
+            + '<p style="font-size:13px;color:var(--gray-600);margin-bottom:16px;">'
+            + (_t('helpGuideSubtitle') || '全球电台聚合收听工具，完全免费无广告') + '</p>'
+            + '<hr style="border:none;border-top:1px solid var(--gray-300);">';
+        HELP_SECTIONS.forEach(function(s) {
+            html += '<h3 style="color:var(--gray-700);">' + (_t(s.sec) || '') + '</h3>';
+            s.qs.forEach(function(i) { html += q(i); });
+        });
+        html += '<p style="font-size:11px;color:var(--gray-500);text-align:center;margin-top:20px;">'
+            + (_t('helpUpdated') || '更新日期：2026-07-17') + '</p>';
+        content.innerHTML = html;
+        box.appendChild(close);
+        box.appendChild(content);
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+    };
+
+    // ============ 暗色模式设置 ============
+
+    var DARK_MODE_KEY = 'brDarkModePreference'; // system | light | dark
+    var COLOR_THEME_KEY = 'brColorTheme'; // default | tianbi | zhusha | zhuqing | qiuxiang | xuance
+
+    // 各主题配色映射（primary, primaryDark, primaryLight, primaryLightest）
+    var COLOR_THEMES = {
+        default:  { primary: '#d5432f', primaryDark: '#a02e1f', primaryLight: '#e8897a', primaryLightest: '#f5cbc3', rgb: '213,67,47' },
+        tianbi:   { primary: '#7cb9a8', primaryDark: '#4a8776', primaryLight: '#aeebda', primaryLightest: '#ccfff8', rgb: '124,185,168' },
+        zhusha:   { primary: '#c23a2b', primaryDark: '#900800', primaryLight: '#f46c5d', primaryLightest: '#ff8a7b', rgb: '194,58,43' },
+        zhuqing:  { primary: '#5b8c72', primaryDark: '#295a40', primaryLight: '#8dbea4', primaryLightest: '#abdcc2', rgb: '91,140,114' },
+        qiuxiang: { primary: '#b8860b', primaryDark: '#865400', primaryLight: '#eab83d', primaryLightest: '#ffd65b', rgb: '184,134,11' },
+        xuance:   { primary: '#1a1a2e', primaryDark: '#000000', primaryLight: '#4c4c60', primaryLightest: '#6a6a7e', rgb: '26,26,46' },
+        trust:    { primary: '#2563eb', primaryDark: '#1d4ed8', primaryLight: '#60a5fa', primaryLightest: '#dbeafe', rgb: '37,99,235' },
+        klein:    { primary: '#002FA7', primaryDark: '#001a5c', primaryLight: '#3366cc', primaryLightest: '#b3ccff', rgb: '0,47,167' },
+        electric: { primary: '#0ea5e9', primaryDark: '#0369a1', primaryLight: '#7dd3fc', primaryLightest: '#e0f2fe', rgb: '14,165,233' },
+        royal:    { primary: '#2563eb', primaryDark: '#1e3a8a', primaryLight: '#93c5fd', primaryLightest: '#dbeafe', rgb: '37,99,235' },
+    };
+
+    // 主题色 VIP 权益：品牌红(default) 免费，其余古典色 / 蓝系为会员专属
+    var PREMIUM_THEMES = {
+        tianbi: true, zhusha: true, zhuqing: true, qiuxiang: true, xuance: true,
+        trust: true, klein: true, electric: true, royal: true
+    };
+    function _isThemePremium(theme) { return !!PREMIUM_THEMES[theme]; }
+    // 当前用户能否使用某主题：免费色人人可用；付费色需会员或门控关闭
+    function _canUseTheme(theme) {
+        if (!_isThemePremium(theme)) return true;
+        if (!window.Entitlement) return true;
+        return window.Entitlement.isVip() || !window.Entitlement.isEnforced();
+    }
+
+    // VIP 用户的默认主题色：仅在「我的 → 配色方案」里从未显式选过（无存储）时生效。
+    // 边界：
+    //   - 显式选择永远优先 —— setColorTheme 连 default 也会写入存储，故「存过 = 选过」；
+    //   - VIP 过期/注销 → _canUseTheme('qiuxiang') 失败 → 自动回落品牌红，无需清理存储；
+    //   - VIP 状态晚到（启动后异步拉到）→ br:entitlement-changed / _onDomReady 会重算着色；
+    //     首帧可能先看到品牌红、VIP 判定回来后变为秋香（属预期，不阻塞首绘）。
+    var COLOR_THEME_VIP_DEFAULT = 'qiuxiang';
+
+    window.getColorTheme = function() {
+        var stored = localStorage.getItem(COLOR_THEME_KEY);
+        var t = stored;
+        if (!t || !COLOR_THEMES[t]) {
+            // 未选择 / 存储值失效 → 兜底默认：VIP 秋香，非 VIP 品牌红（门控关闭时 _canUseTheme 全放行，行为不变）
+            var vip = false;
+            try { vip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()); } catch (e) {}
+            t = vip ? COLOR_THEME_VIP_DEFAULT : 'default';
+        }
+        // 免费用户（门控开启时）不得保留付费主题，回退默认，避免越权显示
+        if (!_canUseTheme(t)) return 'default';
+        return t;
+    };
+
+    window.setColorTheme = function(theme) {
+        if (!COLOR_THEMES[theme]) return;
+        // 主题色 VIP 门控：免费用户（门控开启时）点击付费色 → 弹升级引导，不切换
+        if (!_canUseTheme(theme)) {
+            if (typeof window.Entitlement.showVipPrompt === 'function') {
+                window.Entitlement.showVipPrompt('主题颜色');
+            }
+            return;
+        }
+        localStorage.setItem(COLOR_THEME_KEY, theme);
+        _applyColorTheme();
+        _updateColorThemeButtons(theme);
+    };
+
+    function _applyColorTheme() {
+        var theme = window.getColorTheme();
+        var c = COLOR_THEMES[theme] || COLOR_THEMES['default'];
+        var root = document.documentElement;
+        root.style.setProperty('--primary', c.primary);
+        root.style.setProperty('--primary-dark', c.primaryDark);
+        root.style.setProperty('--primary-light', c.primaryLight);
+        root.style.setProperty('--primary-lightest', c.primaryLightest);
+        root.style.setProperty('--primary-rgb', c.rgb);
+        // 动态切换 meta theme-color
+        var metaTheme = document.getElementById('metaThemeColor');
+        if (metaTheme) {
+            metaTheme.setAttribute('content', c.primary);
+        }
+        // 更新 playing 状态的 accent 色（硬编码的 rgba 也需要跟着变）
+        var playingGrads = document.querySelectorAll('.station-item.playing, .station-list.card-view .station-item.playing');
+        for (var i = 0; i < playingGrads.length; i++) {
+            playingGrads[i].style.background = 'linear-gradient(135deg, rgba(' + c.rgb + ',0.08), rgba(' + c.rgb + ',0.03))';
+            playingGrads[i].style.borderColor = c.primary;
+            playingGrads[i].style.boxShadow = '0 2px 8px rgba(' + c.rgb + ',0.15)';
+        }
+    }
+
+    function _updateColorThemeButtons(theme) {
+        var items = document.querySelectorAll('.color-theme-item');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle('selected', items[i].getAttribute('data-theme') === theme);
+        }
+    }
+
+    // 依据会员状态刷新主题色网格的 VIP 锁标（免费 + 门控开启 → 付费色加锁）
+    function _refreshThemeLocks() {
+        var items = document.querySelectorAll('.color-theme-item');
+        for (var i = 0; i < items.length; i++) {
+            var th = items[i].getAttribute('data-theme');
+            var locked = !_canUseTheme(th);
+            items[i].classList.toggle('theme-locked', !!locked);
+            var badge = items[i].querySelector('.theme-lock-badge');
+            if (locked && !badge) {
+                badge = document.createElement('span');
+                badge.className = 'theme-lock-badge';
+                badge.textContent = 'VIP 🔒';
+                items[i].appendChild(badge);
+            } else if (!locked && badge) {
+                badge.remove();
+            }
+        }
+    }
+
+    window.getDarkModePreference = function() {
+        return localStorage.getItem(DARK_MODE_KEY) || 'system';
+    };
+
+    window.setDarkModePreference = function(mode) {
+        localStorage.setItem(DARK_MODE_KEY, mode);
+        _applyDarkMode();
+        _updateThemeButtons(mode);
+    };
+
+    function _applyDarkMode() {
+        var mode = window.getDarkModePreference();
+        var isDark = false;
+        if (mode === 'dark') {
+            isDark = true;
+        } else if (mode === 'light') {
+            isDark = false;
+        } else {
+            // system: 跟随系统
+            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+
+        if (isDark) {
+            document.documentElement.classList.add('br-dark-mode');
+            document.documentElement.classList.remove('br-light-mode');
+        } else {
+            document.documentElement.classList.add('br-light-mode');
+            document.documentElement.classList.remove('br-dark-mode');
+        }
+        // 动态切换 theme-color（浏览器顶部状态栏/地址栏颜色）
+        var metaTheme = document.getElementById('metaThemeColor');
+        if (metaTheme) {
+            var ct = window.getColorTheme();
+            var tc = COLOR_THEMES[ct] || COLOR_THEMES['default'];
+            metaTheme.setAttribute('content', isDark ? '#171717' : tc.primary);
+        }
+        _updateThemeButtons(mode);
+        // 强制横排（绕过SW CSS缓存）
+        var opts = document.getElementById('mineThemeOptions');
+        if (opts && opts.style.flexDirection !== 'row') {
+            opts.style.flexDirection = 'row';
+        }
+        // 应用颜色主题
+        _applyColorTheme();
+    }
+
+    function _updateThemeButtons(mode) {
+        var radios = document.querySelectorAll('input[name="themeMode"]');
+        for (var i = 0; i < radios.length; i++) {
+            radios[i].checked = (radios[i].value === mode);
+        }
+    }
+
+    // 监听系统主题变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() {
+        if (window.getDarkModePreference() === 'system') {
+            _applyDarkMode();
+        }
+    });
+
+    // 页面加载时初始化
+    (function() {
+        _applyDarkMode();
+        _applyColorTheme();
+        _updateColorThemeButtons(window.getColorTheme());
+        _refreshThemeLocks();
+        // 强制配色方案选项横排（绕过SW缓存）
+        var opts = document.getElementById('mineThemeOptions');
+        if (opts) opts.style.flexDirection = 'row';
+    })();
+
+    // 会员状态变化（登录 / 购买 / 定时刷新）后：刷新锁标并依门控重算当前主题
+    window.addEventListener('br:entitlement-changed', function () {
+        _refreshThemeLocks();
+        _applyColorTheme();
+        _updateColorThemeButtons(window.getColorTheme());
+    });
+
+    // 就绪后再刷新一次锁标：本文件（defer）先于 entitlement.js（defer，位于其后）执行，
+    // 初始化那一刻 window.Entitlement 尚未定义，_canUseTheme() 会把付费色一律判为可用
+    // → 锁标全部缺失。不能只靠 br:entitlement-changed 兜底：该事件仅在 vip 翻转时派发，
+    // 若首次 /me/entitlement 请求失败（_apply 未被调用）就永远不会到来。
+    // defer 脚本按序执行完才轮到 DOMContentLoaded，故此刻 Entitlement 必然已就绪。
+    function _onDomReady(fn) {
+        // ⚠️ 不能用 readyState === 'loading' 判定：defer 脚本执行时解析已完成，
+        //    readyState 已是 'interactive'（此时 DOMContentLoaded 尚未触发），
+        //    会把「还没就绪」误判成「已就绪」而立即执行 —— 而排在后面的 entitlement.js
+        //    此刻还没跑。只有 'complete' 才代表真的已经错过 DOMContentLoaded。
+        if (document.readyState === 'complete') fn();
+        else document.addEventListener('DOMContentLoaded', fn);
+    }
+    _onDomReady(function () {
+        _refreshThemeLocks();
+        _updateColorThemeButtons(window.getColorTheme());
+    });
+
+    // ============ 长按电台卡片 → 切换收藏 ============
+    const LP_THRESHOLD = 500; // ms
+    const LP_MOVE_TOLERANCE = 10; // px：长按期间允许的抖动，超过才算「滑动」
+    let _lpState = { item: null, time: 0, x: 0, y: 0 };
+
+    document.addEventListener('touchstart', function(e) {
+        // 排除星标按钮、缓存按钮等已有独立事件处理的区域
+        if (e.target.closest('.fav-btn, .favorite-btn, .cache-btn, .download-btn, .star-icon')) {
+            _lpState.item = null;
+            return;
+        }
+        var item = e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card, .category-card, .category-all-item, .search-result-item');
+        if (!item) { _lpState.item = null; return; }
+        var _t0 = e.touches && e.touches[0];
+        _lpState = {
+            item: item,
+            time: Date.now(),
+            x: _t0 ? _t0.clientX : 0,
+            y: _t0 ? _t0.clientY : 0
+        };
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function(e) {
+        // 旧实现「一有 touchmove 就取消」：真机长按时手指几乎必然有几像素抖动，
+        // 500ms 根本走不完 → 长按收藏经常不触发（表现为「功能没了」）。
+        // 改为超出容差才判定为滑动（真正滚动列表时必然超出）。
+        if (!_lpState.item) return;
+        var _t1 = e.touches && e.touches[0];
+        if (!_t1) return;
+        if (Math.abs(_t1.clientX - _lpState.x) > LP_MOVE_TOLERANCE ||
+            Math.abs(_t1.clientY - _lpState.y) > LP_MOVE_TOLERANCE) {
+            _lpState.item = null;
+        }
+    }, { passive: true });
+
+    // iOS 把这次触摸交给系统手势（图片菜单 / 文字选择）时会发 touchcancel，必须清状态，
+    // 否则下一次长按会带着上一次的 item/time 误判。
+    document.addEventListener('touchcancel', function() {
+        _lpState.item = null;
+    }, { passive: true });
+
+    // iOS 长按卡片（尤其台标图片）会派发 contextmenu → 系统菜单顶替「长按收藏」。
+    // 这里只拦菜单不切收藏（切换仍由 touchend 的 500ms 判定负责，避免双触发）。
+    document.addEventListener('contextmenu', function(e) {
+        var t = e.target;
+        var item = (t && typeof t.closest === 'function')
+            ? t.closest('.station-item, .station-card, .recommend-card, .ranking-card, ' +
+                        '.category-card, .category-all-item, .search-result-item, .favorite-item')
+            : null;
+        if (item) e.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('touchend', function(e) {
+        var item = _lpState.item;
+        if (!item) return;
+        var elapsed = Date.now() - _lpState.time;
+        _lpState.item = null;
+
+        if (elapsed >= LP_THRESHOLD) {
+            _lpSkipClick = 1;
+            // 触感反馈：长按即确认「手势已识别」（iOS 走原生 Haptics，安卓回退 vibrate）
+            if (window.brHaptic) window.brHaptic('medium');
+            setTimeout(function() { _lpSkipClick = 0; }, 500);
+
+            var id = item.id || '';
+            var match = id.match(/-(\d+)$/);
+
+            // 方案A：有 id → 直接调用对应 toggle 函数
+            if (match) {
+                var idx = parseInt(match[1]);
+                if (id.startsWith('station-item-rec-') && typeof window.toggleRecommendFavorite === 'function') {
+                    window.toggleRecommendFavorite(idx);
+                } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
+                    window.toggleRankingFavorite(idx);
+                } else if (id.startsWith('station-item-fav-')) {
+                    // 收藏页（全部电台）长按 = 取消收藏：移除后整页重绘，使该台从「全部电台」与所有分组中消失。
+                    var _furl = item.getAttribute('data-url');
+                    var _fstation = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
+                    if (!_fstation && _furl && Array.isArray(favorites)) {
+                        for (var _fi = 0; _fi < favorites.length; _fi++) {
+                            var _fs = favorites[_fi];
+                            if (_fs && (_fs.url_resolved === _furl || _fs.url === _furl)) { _fstation = _fs; break; }
+                        }
+                    }
+                    if (_fstation && typeof window._toggleStationFavorite === 'function') {
+                        window._toggleStationFavorite(_fstation, null);
+                        // 取消收藏后整页重绘：_pruneOrphans 会把该台从所有分组清除，分组卡片随之消失。
+                        var _ph = document.getElementById('pageHome');
+                        if (_ph && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph);
+                    }
+                    e.preventDefault();
+                    return;
+                } else if (typeof window.toggleFavorite === 'function') {
+                    window.toggleFavorite(idx);
+                }
+                e.preventDefault();
+                return;
+            }
+
+            // 方案B：无 id（recommend-card / station-card 等）→ data-url 查找 station
+            var url = item.getAttribute('data-url');
+            if (!url || typeof window._toggleStationFavorite !== 'function') return;
+
+            var station = null;
+            var matchUrl = function(s) {
+                return s && (s.url === url || s.url_resolved === url);
+            };
+            // 与播放路径同源：卡片渲染时已内嵌完整 data-station JSON，优先还原。
+            // 搜索/分类/磁贴等不在本地 stations(240) 内的电台，数组查找必然落空，
+            // 之前会走 data-* 属性兜底构造出 7 字段瘦对象收藏，导致收藏卡缺 favicon/语言/延迟等。
+            station = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
+            // 无内嵌 JSON（老页面）时，依次在 stations / _recommendData / _rankingData / favorites 中查找完整对象
+            if (!station) {
+                var _srcs = [];
+                if (Array.isArray(window.stations)) _srcs.push(window.stations);
+                if (Array.isArray(window._recommendData)) _srcs.push(window._recommendData);
+                if (Array.isArray(window._rankingData)) _srcs.push(window._rankingData);
+                if (Array.isArray(favorites)) _srcs.push(favorites);
+                for (var _si2 = 0; _si2 < _srcs.length && !station; _si2++) {
+                    var _arr = _srcs[_si2];
+                    for (var si = 0; si < _arr.length; si++) {
+                        if (matchUrl(_arr[si])) { station = _arr[si]; break; }
+                    }
+                }
+            }
+            // 最后的兜底：仅老版本/无内嵌 JSON 时从元素属性构造 station
+            if (!station) {
+                var nameEl = item.querySelector('.station-card-name, .recommend-card-name, .category-card-name, .category-all-name, .search-result-name');
+                var name = nameEl ? nameEl.textContent : '';
+                var stationId = item.getAttribute('data-station-id') || '';
+                var favicon = item.getAttribute('data-favicon') || '';
+                var _dms = parseInt(item.getAttribute('data-delay-ms')) || 0;
+                var _cc = item.getAttribute('data-countrycode') || '';
+                station = {
+                    url: url, url_resolved: url, name: name, favicon: favicon,
+                    id: stationId, station_id: stationId,
+                    delay_ms: _dms, countrycode: _cc
+                };
+            }
+            if (station) {
+                window._toggleStationFavorite(station, null);
+                // 收藏页长按取消收藏：整页重绘，使该台从「全部电台」与所有分组中消失。
+                if (window._currentPage === 'favorites') {
+                    var _ph2 = document.getElementById('pageHome');
+                    if (_ph2 && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph2);
+                }
+            }
+            e.preventDefault();
+        }
+    }, { passive: false });
+
+    // 捕获阶段拦截 click（兜底，防止某些浏览器 touchend preventDefault 不生效）
+    document.addEventListener('click', function(e) {
+        if (_lpSkipClick) {
+            _lpSkipClick = 0;
+            e.stopPropagation();
+            e.preventDefault();
+        }
+    }, true);
+
+    // ============ 我的页：栏目折叠（进入页面默认全部收起） ============
+    (function () {
+        // 取直接子元素（不用 :scope，兼容旧 WebView）
+        function directChild(el, cls) {
+            if (!el || !el.children) return null;
+            for (var i = 0; i < el.children.length; i++) {
+                if (el.children[i].classList && el.children[i].classList.contains(cls)) return el.children[i];
+            }
+            return null;
+        }
+        function isCollapsed(card) { return card.getAttribute('data-mine-collapsed') !== '0'; }
+
+        function setState(card, expanded, instant) {
+            var title = directChild(card, 'mine-card-title');
+            var body = directChild(card, 'mine-card-body');
+            var arrow = title ? title.querySelector('.mine-card-arrow') : null;
+            card.setAttribute('data-mine-collapsed', expanded ? '0' : '1');
+            if (title) title.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            if (arrow) arrow.classList.toggle('open', expanded);
+            if (!body) return;
+            // 注意：overflow:hidden 的裁剪边界是 padding box，单靠 max-height:0 会从
+            // 底部内边距里漏出内容第一行；所以收起时把 padding-bottom 一并归零。
+            body.style.overflow = 'hidden';
+            body.style.transition = instant ? 'none' : 'max-height .3s ease, padding-bottom .3s ease';
+            clearTimeout(body._mineExpandTimer);
+            if (expanded) {
+                body.style.paddingBottom = '';                       // 恢复 .mine-card-body 的底部内边距
+                body.style.maxHeight = body.scrollHeight + 'px';
+                // 内容可能异步变化（如收听历史懒加载），过渡结束后放开高度限制
+                body._mineExpandTimer = setTimeout(function () {
+                    if (card.getAttribute('data-mine-collapsed') === '0') body.style.maxHeight = 'none';
+                }, 360);
+            } else {
+                if (getComputedStyle(body).maxHeight === 'none') {
+                    body.style.maxHeight = body.scrollHeight + 'px';
+                    void body.offsetHeight;                          // 强制回流，保证从当前高度平滑收起
+                }
+                body.style.maxHeight = '0';
+                body.style.paddingBottom = '0';
+            }
+        }
+
+        function bind(card) {
+            var title = directChild(card, 'mine-card-title');
+            var body = directChild(card, 'mine-card-body');
+            if (!title || !body) return;
+            title.classList.add('mine-card-clickable');
+            if (!title.querySelector('.mine-card-arrow')) {
+                var a = document.createElement('span');
+                a.className = 'mine-card-arrow';
+                a.textContent = '▸';
+                title.appendChild(a);
+            }
+            if (title.getAttribute('data-mine-bound') === '1') return;
+            title.setAttribute('data-mine-bound', '1');
+            title.addEventListener('click', function () {
+                var willExpand = isCollapsed(card);
+                // 手风琴：展开本卡片前先收起其他所有已展开的卡片
+                if (willExpand) {
+                    var allCards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
+                    for (var i = 0; i < allCards.length; i++) {
+                        if (allCards[i] !== card && !isCollapsed(allCards[i])) {
+                            setState(allCards[i], false, true);
+                        }
+                    }
+                }
+                setState(card, willExpand);
+                if (willExpand) {
+                    // data-mine-lazy 指定的全局函数在每次展开时回调（函数自身去重）
+                    var lazy = card.getAttribute('data-mine-lazy');
+                    if (lazy) { try { if (typeof window[lazy] === 'function') window[lazy](card); } catch (e) {} }
+                }
+            });
+        }
+
+        function applyAll() {
+            var cards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
+            for (var i = 0; i < cards.length; i++) {
+                bind(cards[i]);
+                setState(cards[i], !isCollapsed(cards[i]));
+            }
+        }
+
+        // 供动态重建（音量稳定卡片）后重新绑定
+        window._mineCollapseApply = applyAll;
+        // 进入「我的」页时把所有栏目重置为收起
+        window.mineCollapseAll = function () {
+            var cards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
+            for (var i = 0; i < cards.length; i++) { setState(cards[i], false, true); }
+        };
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', applyAll);
+        } else {
+            applyAll();
+        }
+    })();
+
+    // ======== 「关于」卡：手动检查更新（丰富反馈 + 按需下载，取代旧「版本更新」卡） ========
+    // 反馈语义：已是最新版 / 有新 APK（直接下）/ 有新热更（原生直接热更；浏览器提示刷新）。
+    // 点哪儿下哪儿，不再像旧卡那样弹"选择更新方式"。
+    (function() {
+        // Play 合规版：隐藏「版本更新」卡（应用内更新会违反 Play 自更新政策）
+        if (window.BR_PLAY_BUILD) {
+            var _updCardPlay = document.getElementById('mineUpdateCard');
+            if (_updCardPlay) _updCardPlay.style.display = 'none';
+            return;
+        }
+        var _t = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
+        var _busy = false;
+        var _UPD_HOST = 'https://breezeradio.com.cn';
+
+        function _btn() { return document.getElementById('mineAboutUpdateBtn'); }
+        function _setBtn(txt, color) {
+            var b = _btn();
+            if (!b) return;
+            b.textContent = txt;
+            b.style.color = color || 'var(--primary,#2563eb)';
+        }
+        function _resetBtn() {
+            _setBtn(_t('checkUpdate', '检查更新'), '');
+        }
+        function _toast(msg, ms) {
+            if (window.showToast) window.showToast(msg, ms || 2600);
+        }
+        function _isNative() {
+            return (typeof window.brIsNativeContainer === 'function') ? window.brIsNativeContainer()
+                : !!(window.Capacitor && window.RadioPlayer);
+        }
+        // 原生热更桥（仅 Android APK 内存在）
+        function _hotBridgeOk() {
+            return !!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function');
+        }
+        function _metaCode() {
+            var m = document.querySelector('meta[name="app-version-code"]');
+            return m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
+        }
+        function _markStale() {
+            try {
+                var ts = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                if (!ts) return true;
+                return (Date.now() - ts) > 180000; // 3 分钟无果 → 视为陈旧失败标记
+            } catch (e) { return true; }
+        }
+        // 下载 APK：原生桥走 DownloadManager（通知栏可见进度）；浏览器 <a download>
+        var _apkBusyTs = 0; // APK 下载防抖：60 秒内不重复触发（DownloadManager 会叠加同名任务）
+        function _startApk(data) {
+            var _now = Date.now();
+            if (_now - _apkBusyTs < 60000) return false;
+            _apkBusyTs = _now;
+            var _url = (data && data.apkUrl) ? (_UPD_HOST + data.apkUrl) : (_UPD_HOST + '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || ''));
+            if (!_url) return;
+            var _vn = (data && data.versionName) ? data.versionName : (window.CURRENT_APP_VER || '');
+            if (window.RadioPlayer && typeof window.RadioPlayer.download === 'function') {
+                try {
+                    // 文件名保持纯 ASCII（DownloadManager 对非 ASCII subPath 编码跨 ROM 不一致）
+                    window.RadioPlayer.download(_url, 'breezeradio' + (_vn ? '-' + _vn : '') + '.apk');
+                    return;
+                } catch (e) { /* 桥异常 → 降级 <a> */ }
+            }
+            var _a = document.createElement('a');
+            _a.href = _url;
+            if (!_isNative()) _a.setAttribute('download', '');
+            _a.rel = 'noopener';
+            _a.style.display = 'none';
+            document.body.appendChild(_a);
+            _a.click();
+            setTimeout(function() { if (_a.parentNode) _a.parentNode.removeChild(_a); }, 0);
+        }
+        // 热更进度直接反馈在按钮文字上（覆盖 settings.js 兜底；原生 UpdateManager
+        // 完成后仍会自行弹「重启更新」对话框，双保险提示）
+        function _registerHotProgress() {
+            var _cold = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
+            function _fmtKB(kb) {
+                return kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.max(0, kb) + ' KB';
+            }
+            window._onHotUpdateProgress = function(pct, loadedKB, totalKB) {
+                var _pct = (typeof pct === 'number' && pct >= 0) ? pct : -1;
+                var suffix = totalKB > 0
+                    ? ((_pct >= 0 ? _pct + '% ' : '') + '(' + _fmtKB(loadedKB) + '/' + _fmtKB(totalKB) + ')')
+                    : (_pct >= 0 ? _pct + '%' : _fmtKB(loadedKB));
+                _setBtn((_cold('settingsHotDlProgress', '⬇ 热更下载中 {0}').replace('{0}', suffix)), '#f59e0b');
+            };
+            window._onHotUpdateState = function(state) {
+                if (state === 'unzip') {
+                    _setBtn(_cold('settingsHotDlUnzip', '📦 解压中，请稍候...'), '#f59e0b');
+                } else if (state === 'done') {
+                    if (window._brHotRetryReset) window._brHotRetryReset();
+                    try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
+                    var _done = _cold('settingsHotDlDone', '✅ 下载完成，重启后生效');
+                    _setBtn(_done, '#22c55e');
+                    _toast(_done);
+                } else if (state === 'error') {
+                    if (window._brClearHotMark) window._brClearHotMark(); // 失败清标记，允许重试
+                    if (window._brScheduleHotRetry) window._brScheduleHotRetry(); // 弱网自愈自动补发
+                    _toast(_cold('mineUpdHotErr', '热更下载失败，可稍后重新检查更新'));
+                    _resetBtn();
+                }
+            };
+        }
+        if (_hotBridgeOk()) _registerHotProgress();
+
+        window.mineCheckForUpdate = function() {
+            var b = _btn();
+            if (!b || _busy) return;
+            if (typeof window.checkForAppUpdate !== 'function') return;
+            _busy = true;
+            _setBtn(_t('mineUpdBtnChecking', '检查更新中...'), '#f0764f');
+            window.checkForAppUpdate().then(function(res) {
+                _busy = false;
+                if (!res || res.error) {
+                    _toast(_t('mineUpdCheckErr', '检查失败，请稍后重试'));
+                    _resetBtn();
+                    return;
+                }
+                var data = res.data;
+                var upd = (data && window.resolveAppUpdate) ? window.resolveAppUpdate(data) : null;
+                var _vn = (data && data.versionName) ? data.versionName : (window.CURRENT_APP_VER || '');
+                if (!data || !upd) {
+                    // 无更新（checkForAppUpdate 对"已是最新"不回传 data）→ 用本地版本提示
+                    _toast(_t('mineUpdLatestToast', '✅ 已是最新版本 v{0}').replace('{0}', window.CURRENT_APP_VER || ''));
+                    _resetBtn();
+                    return;
+                }
+                if (upd.needApk) {
+                    // 服务器有更新的 APK（或有 minApkCode 原生改动）→ 直接下载安装包
+                    _startApk(data);
+                    _toast(_t('mineUpdApkFound', '🔄 发现新版 v{0}，开始下载 APK...').replace('{0}', _vn));
+                    _setBtn(_t('mineUpdApkDlHint', '📲 APK 下载中，完成后请安装'), '#f59e0b');
+                    return;
+                }
+                if (upd.needHot) {
+                    if (!_hotBridgeOk()) {
+                        // 浏览器网页：没有热更桥，站点本身重载即拿到新版
+                        _toast(_t('mineUpdReloadHint', '🔄 新版 v{0} 已发布，刷新页面即可更新').replace('{0}', _vn));
+                        _resetBtn();
+                        return;
+                    }
+                    var _code = parseInt(data.versionCode, 10) || 0;
+                    if (window._brHotTriggered && window._brHotTriggered(_code)) {
+                        if (!_markStale()) {
+                            // 正在热更中（或已完成待重启）→ 提示等待，不重复下载
+                            var _doneTs = parseInt(localStorage.getItem('_autoHotDoneTs') || '0', 10) || 0;
+                            var _startTs = parseInt(localStorage.getItem('_autoHotTs') || '0', 10) || 0;
+                            if (_doneTs >= _startTs && (Date.now() - _doneTs) < 300000) {
+                                _setBtn(_coldHotDoneHint(), '#22c55e');
+                            } else {
+                                _setBtn(_t('mineUpdHotBusy', '热更下载中，完成后将弹窗提示重启'), '#f59e0b');
+                            }
+                            return;
+                        }
+                        if (window._brClearHotMark) window._brClearHotMark(); // 陈旧失败标记 → 放行重试
+                    }
+                    try {
+                        window.RadioPlayer.downloadUpdate(_UPD_HOST + data.zipUrl, _code, _vn);
+                        if (window._brMarkHot) window._brMarkHot(_code);
+                        _toast(_t('mineUpdHotStart', '🔥 发现新版 v{0}，热更下载中...').replace('{0}', _vn));
+                        _setBtn(_t('mineUpdHotBusy', '热更下载中，完成后将弹窗提示重启'), '#f59e0b');
+                    } catch (e) {
+                        if (window._brClearHotMark) window._brClearHotMark();
+                        _toast(_t('mineUpdHotErr', '热更下载失败，可稍后重新检查更新'));
+                        _resetBtn();
+                    }
+                    return;
+                }
+                _toast(_t('mineUpdLatestToast', '✅ 已是最新版本 v{0}').replace('{0}', _vn || window.CURRENT_APP_VER || ''));
+                _resetBtn();
+            }).catch(function() {
+                _busy = false;
+                _toast(_t('mineUpdCheckErr', '检查失败，请稍后重试'));
+                _resetBtn();
+            });
+        };
+        function _coldHotDoneHint() {
+            return (window.t || function(x) { return x; })('settingsHotDlDone') || '✅ 下载完成，重启后生效';
+        }
+    })();
+
+    console.log('[station-manager.js] 分类/搜索/我的页功能已注册');

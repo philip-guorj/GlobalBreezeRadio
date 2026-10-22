@@ -1,0 +1,37 @@
+{
+  "/Users/apple/radio-pwa/node_modules/@capacitor/ios/Capacitor/Capacitor/CAPInstanceConfiguration.swift" : {
+    "const-values" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceConfiguration-6ae105324977fae45ec9d11878475933.swiftconstvalues",
+    "dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceConfiguration-6ae105324977fae45ec9d11878475933.d",
+    "diagnostics" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceConfiguration-6ae105324977fae45ec9d11878475933.dia",
+    "object" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceConfiguration-6ae105324977fae45ec9d11878475933.o",
+    "swift-dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceConfiguration-6ae105324977fae45ec9d11878475933.swiftdeps"
+  },
+  "/Users/apple/radio-pwa/node_modules/@capacitor/ios/Capacitor/Capacitor/CAPInstanceDescriptor.swift" : {
+    "const-values" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceDescriptor-e09efc603de173c1613f6aad81d9733a.swiftconstvalues",
+    "dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceDescriptor-e09efc603de173c1613f6aad81d9733a.d",
+    "diagnostics" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceDescriptor-e09efc603de173c1613f6aad81d9733a.dia",
+    "object" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceDescriptor-e09efc603de173c1613f6aad81d9733a.o",
+    "swift-dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstanceDescriptor-e09efc603de173c1613f6aad81d9733a.swiftdeps"
+  },
+  "/Users/apple/radio-pwa/node_modules/@capacitor/ios/Capacitor/Capacitor/CAPInstancePlugin.swift" : {
+    "const-values" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstancePlugin.swiftconstvalues",
+    "dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstancePlugin.d",
+    "diagnostics" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstancePlugin.dia",
+    "object" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstancePlugin.o",
+    "swift-dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPInstancePlugin.swiftdeps"
+  },
+  "/Users/apple/radio-pwa/node_modules/@capacitor/ios/Capacitor/Capacitor/CAPLog.swift" : {
+    "const-values" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPLog.swiftconstvalues",
+    "dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPLog.d",
+    "diagnostics" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPLog.dia",
+    "object" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPLog.o",
+    "swift-dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPLog.swiftdeps"
+  },
+  "/Users/apple/radio-pwa/node_modules/@capacitor/ios/Capacitor/Capacitor/CAPNotifications.swift" : {
+    "const-values" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPNotifications.swiftconstvalues",
+    "dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPNotifications.d",
+    "diagnostics" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPNotifications.dia",
+    "object" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPNotifications.o",
+    "swift-dependencies" : "/Users/apple/radio-pwa/ios/App/build_dd/Build/Intermediates.noindex/Pods.build/Debug-iphoneos/Capacitor.build/Objects-normal/arm64/CAPNotifications.swiftdeps"
+  }
+}

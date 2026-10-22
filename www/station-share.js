@@ -389,16 +389,6 @@
         set(val) { currentLanguage = val; },
         configurable: true
     });
-    Object.defineProperty(window, 'currentSearchQuery', {
-        get() { return currentSearchQuery; },
-        set(val) { currentSearchQuery = val; },
-        configurable: true
-    });
-    Object.defineProperty(window, '_isAISearchMode', {
-        get() { return _isAISearchMode; },
-        set(val) { _isAISearchMode = val; },
-        configurable: true
-    });
     // P4：移除 setter —— 所有写操作已收口到 BRState.setDisplayList（原地调和，P2），
     // 原生重推副作用已改由 subscribe('displaylist', pushDisplayListToNative) 承载（station-state.js P3）。
     // 仅保留 getter 作为只读镜像：180 个读站点继续经 window._currentDisplayList 访问，不再可被直接写绕过。
@@ -825,8 +815,8 @@
         var pageHome = document.getElementById('pageHome');
         if (stationsSection) stationsSection.style.display = 'none';
         if (pageHome) pageHome.style.display = 'block';
-        // 切换分类时确保其他页面容器关闭（防止从"我的"/历史/搜索页切换分类后残留）
-        ['pageMine', 'pageSearch', 'pageRecording', 'pageHistory', 'pageExplore'].forEach(function(id) {
+        // 切换分类时确保其他页面容器关闭（防止从"我的"/历史/探索页切换分类后残留）
+        ['pageMine', 'pageRecording', 'pageHistory', 'pageExplore'].forEach(function(id) {
             var el = document.getElementById(id);
             if (el) el.classList.remove('active');
         });

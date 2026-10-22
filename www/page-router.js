@@ -1,6 +1,6 @@
 /**
  * page-router.js - 页面路由管理器
- * 管理主页/搜索(探索)/下载/我的 四个底部页面，以及收听历史页的切换
+ * 管理主页/搜索(探索)/历史/我的 四个一级页面，以及下载管理页（从「我的」页进入）的切换
  */
 (function() {
     'use strict';
@@ -12,17 +12,17 @@
     var PAGE_IDS = {
         home: 'pageHome',
         explore: 'pageExplore',
-        search: 'pageSearch',
         recording: 'pageRecording',
         mine: 'pageMine',
         history: 'pageHistory'
     };
 
     // 底部导航按钮ID映射
+    // （下载管理页已无一级 tab：从「我的」页进入，切换时不点亮任何底部按钮）
     var NAV_IDS = {
         home: 'navHome',
         explore: 'navSearch',
-        recording: 'navRecording',
+        history: 'navHistory',
         mine: 'navMine'
     };
 
@@ -66,24 +66,19 @@
         } catch (e) {}
 
         // 切换时控制页面元素的可见性
-        // 分类标签栏在主页/收听历史页显示，分类内容仅在主页显示
+        // 分类标签栏仅在主页显示；收听历史已是底部一级 tab（pageHistory），不再借用顶部分类栏
         var isHome = (page === 'home');
         var stationsSection = document.getElementById('stationsSection');
         var categoryTabs = document.getElementById('categoryTabs');
         var pageHome = document.getElementById('pageHome');
         if (stationsSection) stationsSection.style.display = 'none'; // 旧列表始终隐藏，使用分类视图
-        // 顶部分类标签栏：主页与收听历史页保持可见（「历史」本身就是分类栏中的标签），其余页面隐藏
-        if (categoryTabs) categoryTabs.style.display = (isHome || page === 'history') ? '' : 'none';
+        if (categoryTabs) categoryTabs.style.display = isHome ? '' : 'none';
         if (pageHome) pageHome.style.display = isHome ? '' : 'none';
 
-        // 同步顶部分类标签高亮：历史页高亮「历史」，主页高亮当前分类，其余页面维持原状
-        if (categoryTabs && typeof window._syncCategoryTabs === 'function') {
-            if (page === 'history') {
-                window._syncCategoryTabs('history');
-            } else if (isHome) {
-                var curCat = (typeof window.getCurrentCategory === 'function') ? window.getCurrentCategory() : 'recommend';
-                window._syncCategoryTabs(curCat || 'recommend');
-            }
+        // 同步顶部分类标签高亮：主页高亮当前分类，其余页面维持原状
+        if (categoryTabs && isHome && typeof window._syncCategoryTabs === 'function') {
+            var curCat = (typeof window.getCurrentCategory === 'function') ? window.getCurrentCategory() : 'recommend';
+            window._syncCategoryTabs(curCat || 'recommend');
         }
 
         // 页面切换回调
@@ -109,25 +104,6 @@
             case 'home':
                 // 主页：恢复电台列表滚动位置
                 _restoreScrollPosition();
-                break;
-            case 'search':
-                // 搜索页：聚焦搜索框
-                setTimeout(function() {
-                    var input = document.getElementById('searchPageInput');
-                    if (input) {
-                        // 预填搜索词（从发现频道跳转过来时）
-                        if (window._pendingSearchQuery) {
-                            input.value = window._pendingSearchQuery;
-                            window._pendingSearchQuery = null;
-                            // 触发搜索
-                            if (typeof window.searchPageStations === 'function') {
-                                window.searchPageStations(true);
-                            }
-                        }
-                        input.focus();
-                        input.setSelectionRange(input.value.length, input.value.length);
-                    }
-                }, 150);
                 break;
             case 'explore':
                 // 搜索（探索）页：渲染筛选条件与结果区

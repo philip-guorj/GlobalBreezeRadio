@@ -891,11 +891,12 @@ class AiService:
 只返回 JSON 数组，不要其他文字。每个元素包含：
 - station_id: 电台的 id
 - name: 电台名称
-- reason: 推荐理由（中文，10字以内）"""
+- reason: 一句话推荐理由（中文，14~28字），要向用户解释「这个电台为什么契合他的预期」——
+  结合该电台实际收听的内容类型/语言/地区/氛围来对应他的需求点（比如下班通勤、睡前助眠、想听俄语新闻），像朋友讲解，不要套话（不要"内容丰富""值得收听"这类空话）。如果不契合硬凑的话理由会露馅，不相关的不要硬推。"""
         content, pname = self.chat([
             {"role": "system", "content": "你是一个精确、简洁的电台搜索引擎。只返回 JSON 数组，不返回其他内容。紧凑 JSON 格式，不要换行和缩进。"},
             {"role": "user", "content": prompt},
-        ], temperature=0.1, max_tokens=1024, provider=provider, validator=_validate, scene="search")
+        ], temperature=0.1, max_tokens=1400, provider=provider, validator=_validate, scene="search")
         return content
 
     def parse_search_intent(self, user_query: str, provider: str = "") -> dict | None:

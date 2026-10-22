@@ -461,6 +461,54 @@ def filter_duplicate_names(conn, stations):
     return filtered
 
 
+def filter_duplicate_urls(conn, stations):
+    """
+    导入前去重（补充）：检查 url_resolved（归一化后的实际流地址）是否已存在活跃电台。
+    radio-browser 常把同一物理台存成 station_uuid 不同的多条记录（例 WHYU 89.1 两条，
+    名字不同 → name+country 去重拦不住），同流地址双双入库后前端推荐 grid 会出现
+    两张 data-url 相同的卡片，播放时同时高亮两张。
+
+    规则：同流地址下已存在更新的电台 → 跳过本条（防止旧数据覆盖新数据）；
+          已存在记录不是更新的 → 保留本条，由 upsert 的 ON CONFLICT UPDATE 分支覆盖。
+    返回过滤后的 stations 列表
+    """
+    if not stations:
+        return stations
+
+    urls = [u for u in (s.get("url_resolved", "") for s in stations) if u]
+    if not urls:
+        return stations
+
+    # 已存在的 url_resolved → updated_at
+    existing_updated = {}
+    with conn.cursor() as cur:
+        for i in range(0, len(urls), 200):
+            chunk = urls[i:i + 200]
+            cur.execute(
+                "SELECT url_resolved, updated_at FROM stations WHERE url_resolved = ANY(%s)",
+                (chunk,),
+            )
+            for r in cur.fetchall():
+                existing_updated[r[0]] = r[1]
+
+    filtered = []
+    skipped = 0
+    for s in stations:
+        u = s.get("url_resolved", "")
+        if u and u in existing_updated:
+            existing_upd = existing_updated[u]
+            new_upd = s.get("updated_at")
+            # 库里已有更新记录 → 本条更旧，跳过（避免倒退更新数据）
+            if new_upd and existing_upd and existing_upd > new_upd:
+                skipped += 1
+                continue
+        filtered.append(s)
+
+    if skipped > 0:
+        logger.info(f"  流地址去重: 跳过 {skipped} 条同流地址旧记录")
+    return filtered
+
+
 def _completeness_score(r):
     """按 dedup_stations.score_station 的加分项评估字段完整度"""
     score = 0
@@ -537,9 +585,15 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
     if args.quality:
         stations = quality_filter(stations)
 
-    # 导入前去重（避免同名不同 station_uuid 的重复导入）
+    # 导入前去重：同名不同 station_uuid（按 name+country）
     if not dry_run and conn:
         stations = filter_duplicate_names(conn, stations)
+
+    # 导入前去重（补充）：同流地址不同 station_uuid（按 url_resolved）
+    # WHYU 89.1 案例：radio-browser 同一物理台两条记录（名字不同，name+country 过滤拦不住），
+    # 双双入库后前端推荐 grid 同 data-url 双卡片、播放时同时高亮两张。
+    if not dry_run and conn and stations:
+        stations = filter_duplicate_urls(conn, stations)
 
     # 入库前记录本批次中「已存在」的 uuid，用于之后精确区分本次新增
     existing_uuids = set()
