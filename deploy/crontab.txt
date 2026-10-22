@@ -94,3 +94,9 @@
 
 # Sveriges Radio EPG：每天凌晨2:30（瑞典台，官方API免费，拉当天+次日两天节目）
 30 2 * * * cd /home/ubuntu && /usr/bin/python3 epg_update.py --type sr >> /home/ubuntu/logs/br-epg.log 2>&1
+
+# ── 电台简介闲时预热 ───────────────────────────────────
+# 每天 03:30（AI 用量低谷）增量预热「常听电台」简介：近7天收听 Top300 + 收藏 Top100 + 内置备用电台，
+# 只补齐缺失/失效（>30天）的中文简介并写入 station_schedules.description，
+# 用户打开播放页即可毫秒级命中缓存，避免高峰期实时等待 AI。
+30 3 * * * /usr/bin/python3 /home/ubuntu/radio/backend/warmup_station_descriptions.py --langs zh >> /var/log/br-desc-warmup.log 2>&1

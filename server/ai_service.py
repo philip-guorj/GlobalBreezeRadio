@@ -237,6 +237,12 @@ def _extract_quoted_final(desc: str) -> str | None:
     return best
 
 
+# 分隔符残留：模型偶发连续输出两行分隔符（"---sep---\nsep---\n正文"），
+# 按第一个分隔符切分后，"sep---" 会残留粘在正文开头，需先剥离再走后续清洗。
+# 兼容变体：---sep--- / sep--- / ---sep / 「SEP」两侧横线数量 0~5 个。
+_SEP_RESIDUE_RE = re.compile(r"^(?:\s*[-—–－]{0,5}\s*sep\s*[-—–－]{0,5}\s*)+", re.I)
+
+
 def _strip_describe_noise(desc: str) -> str:
     """清洗模型输出的电台简介，剥离三类废话：
     1. 开头的"废话前缀"（AI 复读提示词 / 字段罗列）；
@@ -249,6 +255,11 @@ def _strip_describe_noise(desc: str) -> str:
     "，然后简介：来自美国的102.7 KIIS FM是..." → "来自美国的102.7 KIIS FM是..."
     "要自然，比如“来自德国的Dance Wave!是一档…千万别错过。”等下数下字数？" → "来自德国的Dance Wave!是一档…千万别错过。"
     """
+    if not desc:
+        return desc
+    # 0.1 剥离残留分隔符（"sep---"）：模型连续输出两行分隔符时，
+    #     切分后第二行残留会粘在正文开头，不剥离会变成 "sep---来自英国…" 泄漏给用户。
+    desc = _SEP_RESIDUE_RE.sub("", desc)
     if not desc:
         return desc
     # 0. 整段为思考链泄露（无有效正文）：模型把"用户现在需要…做简介"或"首先第一行…"的

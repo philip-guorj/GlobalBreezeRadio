@@ -3765,8 +3765,10 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             """, (station_uuid,))
             row = cur.fetchone()
             if row and row['description']:
-                # 缓存未过期（24 小时内）
-                if row['updated_at'] and (datetime.now() - row['updated_at']).total_seconds() < 86400:
+                # 缓存未过期（30 天内）。
+                # 电台的风格/定位/特色属高度静态信息，无需频繁重算；
+                # 放宽到 30 天可让闲时预热的简介长期命中，同时避开高峰期 AI 拥堵。
+                if row['updated_at'] and (datetime.now() - row['updated_at']).total_seconds() < 2592000:
                     raw = row['description']
                     try:
                         desc_map = json.loads(raw)

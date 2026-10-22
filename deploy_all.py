@@ -479,6 +479,7 @@ def main():
             ("server/add_fts_index.py", "add_fts_index.py"),
             ("server/db_config.py", "db_config.py"),
             ("server/ai_service.py", "ai_service.py"),
+            ("server/warmup_station_descriptions.py", "warmup_station_descriptions.py"),
             ("server/compute_user_preferences.py", "compute_user_preferences.py"),
             ("scripts/dedup_stations.py", "dedup_stations.py"),
             ("scripts/dedup_by_url.py", "dedup_by_url.py"),
