@@ -400,6 +400,10 @@ def main():
             "server/db_config.py",
             "server/icon_fetcher.py",
             "server/fetch_station_icons.py",
+            # 语义搜索（/api/v1/ai/semantic-search）：入口 import 这两个模块，
+            # 漏同步会直接 500，必须跟 api_server.py 一起发
+            "server/semantic_search.py",
+            "server/embedding_service.py",
         ]
         for rel in runtime_deps:
             local_p = os.path.join(LOCAL_DIR, rel)

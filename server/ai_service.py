@@ -1,6 +1,6 @@
 """
 BR AI Service -- AI 模型调用封装
-支持任意 OpenAI 兼容 API（Groq / DeepSeek / Gemini / Ollama / OpenAI 等）
+支持任意 OpenAI 兼容 API（Groq / SiliconFlow / Gemini / Ollama / OpenAI 等）
 支持同时配置多个 Provider，自动故障切换。
 
 环境变量:
@@ -9,7 +9,6 @@ BR AI Service -- AI 模型调用封装
   BR_AI_MODEL                     默认 Provider 的模型（可选）
 
   BR_AI_GROQ_API_KEY              Groq API Key
-  BR_AI_DEEPSEEK_API_KEY          DeepSeek API Key
   BR_AI_NVIDIA_API_KEY            NVIDIA (build.nvidia.com) API Key
   BR_AI_AGNES_API_KEY             Agnes (apihub.agnes-ai.com) API Key
   BR_AI_{NAME}_API_KEY            任意自定义 Provider 的 API Key
@@ -20,9 +19,6 @@ BR AI Service -- AI 模型调用封装
   BR_AI_BASE_URL=https://api.groq.com/openai/v1
   BR_AI_MODEL=gemma2-9b-it
 
-DeepSeek 示例:
-  BR_AI_DEEPSEEK_API_KEY=sk-xxx
-  # 默认 base_url=https://api.deepseek.com/v1, model=deepseek-chat
 
 NVIDIA 场景模型（可按需覆盖）:
   BR_AI_NVIDIA_API_KEY=nvapi-xxx
@@ -654,10 +650,6 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://apihub.agnes-ai.cn/v1",
         "model": "agnes-3.0-flash",
     },
-    "deepseek": {
-        "base_url": "https://api.deepseek.com/v1",
-        "model": "deepseek-chat",
-    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "gemma2-9b-it",
@@ -673,9 +665,9 @@ BUILTIN_PROVIDERS = {
     # 硅基流动（SiliconFlow）：免费档大量 0 元模型（Qwen/GLM/DeepSeek 系），中文友好
     "siliconflow": {
         "base_url": "https://api.siliconflow.cn/v1",
-        "model": "Qwen/Qwen2.5-7B-Instruct",
+        "model": "Qwen/Qwen2.5-14B-Instruct",
     },
-    # GLM-4-Flash（智谱）：免费 + 不限量，中文友好，作为 DeepSeek（付费）之前的免费兜底
+    # GLM-4-Flash（智谱）：免费 + 不限量，中文友好，作为最终兜底（链尾）
     "glm": {
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
         "model": "glm-4-flash",
@@ -720,7 +712,7 @@ class AiService:
             model = os.getenv("BR_AI_MODEL", "") or BUILTIN_PROVIDERS["agnes"]["model"]
             self._add_provider(OpenAI, "default", default_key, base_url, model)
 
-        # 2) 按名称扫描内置 provider：BR_AI_GROQ_API_KEY, BR_AI_DEEPSEEK_API_KEY, ...
+        # 2) 按名称扫描内置 provider：BR_AI_GROQ_API_KEY, BR_AI_SILICONFLOW_API_KEY, ...
         for name, cfg in BUILTIN_PROVIDERS.items():
             key = os.getenv(f"BR_AI_{name.upper()}_API_KEY", "")
             if not key:
@@ -732,7 +724,7 @@ class AiService:
         if not self.providers:
             logger.warning("未配置任何 AI Provider（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等）")
         else:
-            # 3) 若配置了 BR_AI_PROVIDER_ORDER，按用户指定顺序重排（如 "agnes,default,deepseek"）
+            # 3) 若配置了 BR_AI_PROVIDER_ORDER，按用户指定顺序重排（如 "agnes,glm,siliconflow"）
             order_env = os.getenv("BR_AI_PROVIDER_ORDER", "")
             if order_env:
                 custom_order = [x.strip().lower() for x in order_env.split(",") if x.strip()]
@@ -792,7 +784,7 @@ class AiService:
              validator=None, scene: str = "", timeout: int = 45, retries: int = 1):
         """
         发送聊天请求，失败时自动切换到下一个可用 Provider
-        provider 可选: 'default', 'groq', 'deepseek', 'nvidia' 等，为空则按注册顺序尝试
+        provider 可选: 'default', 'groq', 'siliconflow', 'nvidia' 等，为空则按注册顺序尝试
         scene: 业务场景，如 'search', 'recommend', 'describe', 'intent'，
                支持场景模型的 Provider（如 NVIDIA）会使用对应场景的专用模型
         validator: 可选回调函数，接收 (content, provider_name) 返回 True/False，

@@ -18,7 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
-| 1071 | 6.8.10 | 2026-10-22 | patch | feat(ai): 接入硅基流动 SiliconFlow（免费 Qwen 系）作为调度链第三层免费兜底，链 agnes→glm→siliconflow→deepseek |
+| 1071 | 6.8.10 | 2026-10-22 | minor | 语义搜索内核上线（pgvector 召回 + LLM 精排）；同时接入硅基流动 SiliconFlow 作为调度链第三层兜底（agnes→glm→siliconflow），并按需移除 DeepSeek Provider——搜索链路 LLM 改走 Qwen2.5-14B |
 | 1070 | 6.8.9 | 2026-10-22 | patch | 存量电台去重清理:按 url_resolved 清除 136 组同流重复记录(每组保留点击量最高/最完整一条,其余置 is_active=FALSE);新增 server/dedupe_stations_by_url.py 清理脚本 |
 | 1069 | 6.8.8 | 2026-10-22 | patch | 修复同流双卡片高亮：卡片播放态只按归一化流地址(url_resolved)精确匹配,移除原始url的跨记录误匹配比对；入库新增 url_resolved 去重,堵住 WHYU 89.1 这类同名不同UUID同流地址双记录的重复导入 |
 | 1068 | 6.8.7 | 2026-10-22 | patch | feat(ai): 调度链重新加入免费 GLM-4-Flash 兜底(Agnes→Gemini→GLM→DeepSeek) |

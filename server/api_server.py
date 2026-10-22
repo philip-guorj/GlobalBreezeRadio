@@ -89,6 +89,13 @@ from pydantic import BaseModel
 # AI 服务（无 API Key 时优雅降级）
 from ai_service import ai_service, _robust_json_loads, _with_hard_timeout, _strip_describe_noise, _clean_subtitle
 
+# 语义检索内核（向量召回 + LLM 精排 + 意图兜底）
+try:
+    import semantic_search
+except Exception as _e:  # 依赖缺失时不影响其它接口，接口层再降级
+    semantic_search = None
+    _semantic_import_error = _e
+
 # Geo 语言推荐
 from country_lang_map import recommend_language
 # 地区名归并 / 坐标反查
@@ -3597,6 +3604,51 @@ def ai_search(request: Request, q: str = Query(..., min_length=1, description="�
             seen.add(cid)
 
     return {"query": q, "count": len(data), "data": data, "source": "ai"}
+
+
+@app.get("/api/v1/ai/semantic-search")
+def ai_semantic_search(request: Request,
+                       q: str = Query(..., min_length=1, description="大白话搜索词，如：半夜听不吵能睡着的台"),
+                       limit: int = Query(10, ge=1, le=30),
+                       rerank: int = Query(1, ge=0, le=1, description="1=大模型精排(准但慢约1s)，0=只用向量序(快)"),
+                       platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
+                       device_id: str = Query(None, max_length=64)):
+    """语义搜索 —— pgvector 向量召回 + 大模型精排
+
+    与 /api/v1/ai/search 的区别：
+        /ai/search    AI 提关键词 → ILIKE 模糊匹配（只能搜标准词，标签里没有就搜不到）
+        /semantic-search  BGE-M3 向量召回 → 大模型精排（能听懂"半夜听不吵能睡着的台"这种大白话）
+
+    返回里带 intent（意图解析结果）与 timings（各阶段耗时），
+    前端可以把 intent.semantic_core 展示成"搜的是：xxx"，并支持用户改词重搜。
+
+    门控与 /ai/search 保持一致（方案 A：非会员 402）。
+    """
+    access = entitlement.resolve_access(request, platform)
+    quota = entitlement.check_and_consume_ai_quota(access, device_id)
+    if not quota.get("allowed"):
+        raise HTTPException(402, detail={
+            "code": "AI_QUOTA_EXCEEDED",
+            "message": quota.get("message", "AI 次数已用完"),
+            "remaining": quota.get("remaining", 0),
+        })
+
+    if semantic_search is None:
+        # 向量依赖不可用 → 退回原来的 ILIKE 搜索，保证接口不 500
+        logger.warning("semantic_search 模块不可用，降级到 ILIKE 搜索")
+        return _fallback_ilike_search(q, limit)
+
+    try:
+        result = semantic_search.search(q, limit=limit, use_rerank=bool(rerank))
+    except Exception as e:
+        logger.exception(f"[semantic-search] 检索失败，降级 ILIKE: {e}")
+        return _fallback_ilike_search(q, limit)
+
+    logger.info(
+        f"[semantic-search] q={q!r} source={result.get('source')} "
+        f"count={result.get('count')} timings={result.get('timings')}"
+    )
+    return result
 
 
 @app.get("/api/v1/ping")

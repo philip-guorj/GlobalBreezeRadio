@@ -332,6 +332,95 @@ async function handleGemini(body, env) {
   }
 }
 
+// ---------------- Gemini 向量化代理（OpenAI 兼容 /v1/embeddings） ----------------
+// 语义搜索需要实时把用户查询转向量，必须与建库时用同一个模型。
+// Gemini 的 OpenAI 兼容 embeddings 端点与 chat 端点不同，需单独代理。
+const GEMINI_EMBEDDINGS_UPSTREAM = 'https://generativelanguage.googleapis.com/v1beta/openai/embeddings';
+
+// Gemini 向量模型名归一化：
+//   text-embedding-004     → 768 维（稳定，语义搜索首选）
+//   gemini-embedding-001   → 3072 维，支持 dimensions 参数降维（768/1536）
+function normalizeEmbeddingModel(name) {
+  if (typeof name !== 'string' || !name.trim()) return 'text-embedding-004';
+  let m = name.trim();
+  const low = m.toLowerCase();
+  if (low.includes('/')) m = m.slice(m.lastIndexOf('/') + 1);
+  if (low === 'embedding-001') return 'text-embedding-004';
+  if (low === 'gemini-embedding' || low === 'gemini-embeddings') return 'gemini-embedding-001';
+  return m;
+}
+
+async function handleEmbeddings(body, env) {
+  const apiKey = env && env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    return textResponse({ error: 'GOOGLE_API_KEY not configured (Cloudflare Worker Secrets)' }, 500);
+  }
+
+  // 只透传 embeddings 端点认识的字段
+  const payload = {};
+  for (const k of ['model', 'input', 'dimensions', 'task_type', 'encoding_format']) {
+    if (body && body[k] !== undefined) payload[k] = body[k];
+  }
+  payload.model = normalizeEmbeddingModel(payload.model);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    // 地理自愈：与 chat 端点一致，Workers 出口 POP 可能落在 Google 不支持的地区
+    let resp;
+    for (let attempt = 0; ; attempt++) {
+      resp = await fetch(GEMINI_EMBEDDINGS_UPSTREAM, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + apiKey,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (resp.status !== 400) break;
+      const errText = await resp.text();
+      if (attempt < 2 && errText.includes('not supported for the API use')) {
+        console.log('[EmbeddingsProxy] geo-rejected (attempt ' + (attempt + 1) + '), retrying');
+        continue;
+      }
+      let errJson;
+      try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+      console.log('[EmbeddingsProxy] upstream 400: ' + errText.slice(0, 300));
+      return new Response(JSON.stringify(errJson), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      let errJson;
+      try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+      console.log('[EmbeddingsProxy] upstream ' + resp.status + ': ' + errText.slice(0, 300));
+      return new Response(JSON.stringify(errJson), {
+        status: resp.status,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
+    const json = await resp.json();
+    return new Response(JSON.stringify(json), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    });
+  } catch (err) {
+    const aborted = err && err.name === 'AbortError';
+    console.log('[EmbeddingsProxy] ' + (aborted ? 'timeout' : 'error') + ': ' + ((err && err.message) || err));
+    return textResponse({
+      error: aborted ? 'Embeddings upstream timeout' : 'Embeddings upstream error',
+      message: (err && err.message) || String(err),
+    }, aborted ? 504 : 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------------- Groq 代理（OpenAI 原生兼容，极速推理） ----------------
 // 双通道自愈：优先直连 Groq；若因客户端地域（如中国大陆 IP 被 Groq 的 CF 盾拒绝 403）
 // 则自动无感切换至新加坡服务器反向代理（清洗 IP 标头），保证 100% 成功率。
@@ -570,6 +659,7 @@ export default {
           health: '/health',
           models: '/v1/models (GET, lists supported Gemini & Groq models)',
           chat: '/v1/chat/completions (POST, auto-routes Gemini or Groq by model name)',
+          embeddings: '/v1/embeddings (POST, Gemini text-embedding-004 / gemini-embedding-001)',
           proxy: '/proxy/audio?url=ENCODED_URL',
           proxyHls: '/proxy/audio.m3u8?url=ENCODED_URL',
           resolve: '/resolve/{station_uuid} (GET, reads KV; 404 if miss)',
@@ -595,6 +685,17 @@ export default {
     // 例：base=https://models.breezeradio.com.cn/v1  Authorization: Bearer <任意占位>
     if (url.pathname === '/v1/chat/completions' && request.method === 'POST') {
       return handleChatCompletions(request, env);
+    }
+
+    // 向量化端点（语义搜索建库/实时查询共用，必须与 chat 分开路由）
+    if (url.pathname === '/v1/embeddings' && request.method === 'POST') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return textResponse({ error: 'invalid JSON body' }, 400);
+      }
+      return handleEmbeddings(body, env);
     }
 
     return textResponse({ error: 'Not Found' }, 404);
