@@ -14,7 +14,13 @@
      (origin=https://localhost) 跨源访问沙箱域名时补 ?sb=<token> 的桥。
 
 步骤：版本校验 -> 临时目录沙箱化构建 -> 打包 releases/sandbox/web-{vc}-sandbox.zip
+      -> 同步沙箱 API（/home/ubuntu/dev，重启 br-api-dev，含 import/健康自检）
       -> 备份线上沙箱清单 -> 上传 zip -> 同步站点根目录 -> 写清单（失败回滚）-> 带 token 健康检查
+
+为什么同步 API 放在前端之前：沙箱前端 dev.breezeradio.com.cn 的 /api/ 指向 :8101 的
+独立实例（/home/ubuntu/dev），它不在本脚本的 www 同步范围内。2026-10-23 就因为这份后端
+长期没同步、少了 embedding_service.py，语义搜索静默降级成关键词搜索（HTTP 200 但结果为空），
+手机端表现为「大白话搜索失效」。现在把后端同步内置成部署的一步，并且先于前端生效。
 
 用法:
     python scripts/deploy_sandbox.py               # 完整部署
@@ -52,6 +58,21 @@ BRIDGE_NAME = "sandbox-bridge.js"
 APK_NAME = "breezeradio-sandbox.apk"
 PROD_REMOTE_DIR = "/var/www/breezeradio"
 
+# ── 沙箱 API（独立实例，与生产 /home/ubuntu 完全隔离）────────────────────────
+# 血的教训（2026-10-23）：沙箱 API 是 /home/ubuntu/dev 下的另一份代码，
+# 长期手工维护 → 漏了 embedding_service.py → import semantic_search 失败 →
+# 接口静默降级成 ILIKE → 手机端「大白话搜索」搜什么都 0 结果，而且 HTTP 还是 200。
+SANDBOX_API_DIR = "/home/ubuntu/dev"
+PROD_API_DIR = "/home/ubuntu"
+SANDBOX_API_SERVICE = "br-api-dev"
+SANDBOX_API_PORT = 8101
+# 运行期必需模块，漏一个就会重演上面的事故
+API_RUNTIME_FILES = ("embedding_service.py", "semantic_search.py", "api_server.py")
+# 缺了这些配置，语义搜索同样会静默降级
+API_REQUIRED_ENV = ("BR_EMBED_PROVIDER", "BR_SILICONFLOW_API_KEY")
+API_ENV_PREFIXES = ("BR_EMBED_", "BR_SEARCH_LLM_", "BR_SILICONFLOW_", "BR_AI_SILICONFLOW_")
+API_ENV_EXACT = {"BR_AI_PROVIDER_ORDER", "BR_AI_AGNES_API_KEY"}
+
 # ── 域名改写（与 /tmp/br_dev_setup.py 的 rewrite_domain 同规则）──────────────
 PROD_HOST = "breezeradio.com.cn"
 NEW_HOST = SANDBOX_DOMAIN
@@ -73,6 +94,20 @@ def _assert_target(path: str):
     """硬保护：写操作路径必须落在沙箱目录内，且不得命中生产目录。"""
     if path.startswith(PROD_REMOTE_DIR) and not path.startswith(REMOTE_DIR):
         sys.exit(f"❌ 拒绝操作生产路径: {path}（本脚本只允许写 {REMOTE_DIR}）")
+
+
+def _assert_sandbox_api_target(path: str):
+    """沙箱 API 写守卫。
+
+    生产 API 是 /home/ubuntu/*.py（br-api），沙箱是 /home/ubuntu/dev/*.py（br-api-dev），
+    两者只差一层目录，所以必须显式拒绝「落单在 /home/ubuntu 下」的路径。
+    """
+    p = path.rstrip("/")
+    if p == SANDBOX_API_DIR or p.startswith(SANDBOX_API_DIR + "/"):
+        return
+    if p == PROD_API_DIR or p.startswith(PROD_API_DIR + "/"):
+        sys.exit(f"❌ 拒绝写入 {path}：这是生产 API 目录，沙箱同步只允许写 {SANDBOX_API_DIR}/")
+    sys.exit(f"❌ 路径越界: {path}（沙箱 API 同步只允许写 {SANDBOX_API_DIR}/）")
     if not path.startswith(REMOTE_DIR):
         sys.exit(f"❌ 路径越界: {path}（本脚本只允许写 {REMOTE_DIR}）")
 
@@ -272,7 +307,185 @@ def _with_token(url):
     return url + ("&" if "?" in url else "?") + f"sb={SANDBOX_TOKEN}"
 
 
-def main(dry_run=False, skip_health=False):
+
+def _remote_md5(client, path: str) -> str:
+    out, _ = run(client, f"md5sum {path} 2>/dev/null | cut -d' ' -f1", timeout=30)
+    return (out or "").strip()
+
+
+def _ensure_sandbox_api_env(client, sftp, sync_env: bool = False) -> bool:
+    """检查沙箱 .env 是否具备语义搜索所需配置；sync_env=True 时从生产 .env 补齐。"""
+    out, _ = run(client, f"sudo cat {SANDBOX_API_DIR}/.env 2>/dev/null || true", timeout=30)
+    present = set()
+    for line in out.splitlines():
+        m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=", line)
+        if m:
+            present.add(m.group(1))
+
+    missing = [k for k in API_REQUIRED_ENV if k not in present]
+    if not missing:
+        return True
+
+    print(f"  ⚠️ 沙箱 .env 缺少: {', '.join(missing)}")
+    if not sync_env:
+        print("     → 语义搜索会静默降级成关键词搜索。加 --sync-env 自动从生产 .env 补齐。")
+        return False
+
+    # 用占位符拼脚本，避免 f-string 里大量花括号转义
+    script_tpl = """import re, shutil
+PROD = "__PROD__"
+DEV = "__DEV__"
+PREFIXES = tuple(__PREFIXES__)
+EXACT = set(__EXACT__)
+
+
+def key_of(line):
+    m = re.match(r"\\s*(?:export\\s+)?([A-Za-z_][A-Za-z0-9_]*)=", line)
+    return m.group(1) if m else None
+
+
+prod = open(PROD, encoding="utf-8").read().splitlines()
+dev = open(DEV, encoding="utf-8").read()
+have = {key_of(l) for l in dev.splitlines()} - {None}
+add = [l for l in prod
+       if key_of(l) and (key_of(l).startswith(PREFIXES) or key_of(l) in EXACT)
+       and key_of(l) not in have]
+if add:
+    shutil.copy(DEV, DEV + ".bak")
+    with open(DEV, "a", encoding="utf-8") as f:
+        f.write("\\n# ===== 语义搜索所需（deploy_sandbox 自动补齐）=====\\n")
+        f.write("\\n".join(add) + "\\n")
+print(",".join(key_of(x) for x in add) if add else "NONE")
+"""
+    script = (script_tpl
+              .replace("__PROD__", f"{PROD_API_DIR}/.env")
+              .replace("__DEV__", f"{SANDBOX_API_DIR}/.env")
+              .replace("__PREFIXES__", repr(API_ENV_PREFIXES))
+              .replace("__EXACT__", repr(API_ENV_EXACT)))
+
+    tmp_local = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8")
+    tmp_local.write(script)
+    tmp_local.close()
+    remote_tmp = "/tmp/_br_sandbox_env_sync.py"
+    try:
+        sftp.put(tmp_local.name, remote_tmp)
+        out, err = run(client, f"sudo python3 {remote_tmp}", timeout=60)
+        run(client, f"rm -f {remote_tmp}", timeout=30)
+    finally:
+        try:
+            os.unlink(tmp_local.name)
+        except OSError:
+            pass
+
+    if err and "Traceback" in err:
+        print(f"  ❌ 补齐 .env 失败: {err[:300]}")
+        return False
+    print(f"  ✅ 已从生产 .env 补齐: {out or '(无)'}")
+    return True
+
+
+def _rollback_sandbox_api(client):
+    print("  ↩️ 回滚沙箱 API 到同步前的文件...")
+    for name in API_RUNTIME_FILES:
+        remote = f"{SANDBOX_API_DIR}/{name}"
+        run(client, f"if [ -f {remote}.bak.deploy ]; then cp -f {remote}.bak.deploy {remote}; fi", timeout=30)
+    run(client, f"sudo systemctl restart {SANDBOX_API_SERVICE}", timeout=90)
+
+
+def sync_sandbox_api(client, sftp, dry_run: bool = False, sync_env: bool = False) -> bool:
+    """把 server/ 的运行期模块同步到沙箱 API（/home/ubuntu/dev）并重启 br-api-dev。
+
+    为什么需要：沙箱前端 dev.breezeradio.com.cn 的 /api/ 指向 :8101 的独立实例，
+    它的代码不在 /var/www/breezeradio-dev 里，而是 /home/ubuntu/dev。之前没人同步，
+    前端一升级、后端还停在旧版本，语义搜索就静默降级（HTTP 200 但结果为空）。
+    """
+    print(f"\n🧩 同步沙箱 API（{SANDBOX_API_DIR} → 服务 {SANDBOX_API_SERVICE} :{SANDBOX_API_PORT}）...")
+
+    # 目标必须是沙箱：先确认启动器存在，再走路径守卫
+    out, _ = run(client, f"test -f {SANDBOX_API_DIR}/dev_serve_api.py && echo OK || echo MISSING", timeout=30)
+    if "OK" not in out:
+        print(f"  ❌ 找不到 {SANDBOX_API_DIR}/dev_serve_api.py，拒绝同步（防止写错目录）")
+        return False
+    _assert_sandbox_api_target(f"{SANDBOX_API_DIR}/api_server.py")
+
+    env_ok = _ensure_sandbox_api_env(client, sftp, sync_env=sync_env)
+
+    changed, failed = [], []
+    for name in API_RUNTIME_FILES:
+        local = os.path.join(LOCAL_DIR, "server", name)
+        remote = f"{SANDBOX_API_DIR}/{name}"
+        _assert_sandbox_api_target(remote)
+
+        if not os.path.exists(local):
+            failed.append(f"{name}(本地缺失)")
+            continue
+
+        with open(local, "rb") as f:
+            local_md5 = hashlib.md5(f.read()).hexdigest()
+        if local_md5 == _remote_md5(client, remote):
+            print(f"  = {name} 未变化")
+            continue
+
+        if dry_run:
+            print(f"  ⤴ {name} 需要更新（dry-run 不上传）")
+            changed.append(name)
+            continue
+
+        run(client, f"cp -f {remote} {remote}.bak.deploy 2>/dev/null || true", timeout=30)
+        sftp.put(local, remote + ".tmp")
+        run(client, f"mv -f {remote}.tmp {remote}", timeout=30)
+        if _remote_md5(client, remote) != local_md5:
+            failed.append(f"{name}(MD5 不符)")
+        else:
+            print(f"  ✅ {name} 已更新")
+            changed.append(name)
+
+    if dry_run:
+        print(f"  🔍 dry-run：{len(changed)} 个文件待更新，未重启服务")
+        return True
+
+    if failed:
+        print(f"  ❌ 同步失败: {', '.join(failed)}")
+        return False
+
+    if not (changed or sync_env):
+        print("  无需更新，跳过重启")
+        return env_ok
+
+    run(client, f"sudo systemctl restart {SANDBOX_API_SERVICE}", timeout=120)
+    time.sleep(6)
+
+    out, _ = run(client, f"systemctl is-active {SANDBOX_API_SERVICE}", timeout=30)
+    if "active" not in out:
+        print(f"  ❌ {SANDBOX_API_SERVICE} 未启动: {out}")
+        _rollback_sandbox_api(client)
+        return False
+    print(f"  ✅ {SANDBOX_API_SERVICE} active")
+
+    out, _ = run(client,
+                 f"curl -s -o /dev/null -w '%{{http_code}}' -m 10 "
+                 f"http://127.0.0.1:{SANDBOX_API_PORT}/api/v1/ping",
+                 timeout=30)
+    if "200" not in out:
+        print(f"  ❌ 沙箱 API 健康检查失败（HTTP {out}）")
+        _rollback_sandbox_api(client)
+        return False
+    print(f"  ✅ :{SANDBOX_API_PORT} /api/v1/ping 200")
+
+    # 本次事故的直接防线：模块能 import 才有语义搜索
+    out, err = run(client,
+                   f"cd {SANDBOX_API_DIR} && python3 -c 'import semantic_search; print(\"IMPORT_OK\")' 2>&1",
+                   timeout=120)
+    if "IMPORT_OK" not in out:
+        print(f"  ❌ semantic_search 导入失败（会静默降级成关键词搜索）:\n     {(out or err)[:300]}")
+        _rollback_sandbox_api(client)
+        return False
+    print("  ✅ semantic_search 导入正常")
+
+    return env_ok
+
+
+def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
     print("=" * 78)
     print(f"沙箱热更（目标：{SANDBOX_DOMAIN}）—— 生产 {PROD_HOST} 不在本脚本作用域内")
     print("=" * 78)
@@ -310,6 +523,14 @@ def main(dry_run=False, skip_health=False):
             sys.exit(f"❌ 无法取回 {REMOTE_DIR}/{BRIDGE_NAME}: {e}")
 
         zip_path, zip_name, zip_size, zip_md5 = _build_zip(tmp_www, vc)
+
+        # 沙箱 API 必须先于前端就位：否则新前端调用语义搜索时，后端还是旧代码，
+        # 会静默降级成关键词搜索（HTTP 200 但结果为空），现象就是「大白话搜索失效」。
+        if skip_api:
+            print("\n⏭️  已跳过沙箱 API 同步（--skip-api）")
+        else:
+            sync_sandbox_api(client, sftp, dry_run=dry_run, sync_env=(sync_env and not dry_run))
+
         if dry_run:
             print(f"\n🔍 dry-run：构建完成，远端零写入（仅只读读取 sw.js 与 bridge），包留在 {zip_path}")
             sftp.close()
@@ -326,6 +547,12 @@ def main(dry_run=False, skip_health=False):
         backup = json.loads(backup_text)
         print(f"  ✅ 线上原文: v{backup.get('versionName')} code={backup.get('versionCode')} "
               f"apk={backup.get('apkUrl')}")
+
+        if not skip_api:
+            # 上面 dry_run=False 已实际同步过；这里再确认一次结果，失败就中止，不动前端
+            out, _ = run(client, f"systemctl is-active {SANDBOX_API_SERVICE}", timeout=30)
+            if "active" not in out:
+                sys.exit(f"❌ {SANDBOX_API_SERVICE} 未运行，已中止部署（前端未改动）")
 
         rollback_needed = False
         try:
@@ -437,5 +664,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="把当前前端热更到沙箱 dev.breezeradio.com.cn")
     ap.add_argument("--dry-run", action="store_true", help="只构建并打印计划，不写服务器")
     ap.add_argument("--skip-health", action="store_true", help="跳过部署后健康检查")
+    ap.add_argument("--skip-api", action="store_true",
+                    help="不同步沙箱 API（只在确认后端无需变更时用）")
+    ap.add_argument("--sync-env", action="store_true",
+                    help="沙箱 .env 缺语义搜索配置时，自动从生产 .env 补齐")
     args = ap.parse_args()
-    main(dry_run=args.dry_run, skip_health=args.skip_health)
+    main(dry_run=args.dry_run, skip_health=args.skip_health,
+         skip_api=args.skip_api, sync_env=args.sync_env)
