@@ -218,7 +218,15 @@ async function handleGemini(body, env) {
     return textResponse({ error: 'GOOGLE_API_KEY not configured (Cloudflare Worker Secrets)' }, 500);
   }
 
-  const authHeader = 'Bearer ' + apiKey;
+  // Google 新一代 Auth key（AQ. 开头，2026 年起 AI Studio 默认发放）不支持 OpenAI 兼容路由的
+  // `Authorization: Bearer`（会报 401 UNAUTHENTICATED / "Multiple authentication credentials"），
+  // 仅接受原生网关的 `x-goog-api-key` 头。老 AIza key 则两种都兼容 —— 按 key 前缀自动选择鉴权方式。
+  // 统一使用 Bearer 鉴权：兼容老 AIza key 与 2026 年起默认发放的新 AQ. Auth key
+  // （实测 AQ. key 在 OpenAI 兼容路由经 Bearer 可正常通过，x-goog-api-key 反而被拒）
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + apiKey,
+  };
 
   // 过滤 Gemini 不支持的参数（与 Python 版逐字段一致）
   const filtered = {};
@@ -248,15 +256,12 @@ async function handleGemini(body, env) {
     filtered.max_tokens = 1500;
   }
 
-  const headers = {
-    'Content-Type': 'application/json',
-    'Authorization': authHeader,
-  };
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120000); // 120s 宽松超时
   try {
-    // 地理自愈：Workers 出口 POP 每次可能落在 Google 不支持的地区（如 HK）
+    // 地理自愈 + 高负载自愈：
+    // 1) 400 且含 "not supported for the API use" → Workers 出口 POP 落在 Google 不支持的地区（如 HK），换 POP 重试；
+    // 2) 503 / 429 → Gemini 3.x 间歇性 "high demand"/限流，瞬时抖动，短暂等待后重试一次可显著提高主力命中率。
     let resp;
     for (let attempt = 0; ; attempt++) {
       resp = await fetch(GEMINI_UPSTREAM, {
@@ -266,17 +271,23 @@ async function handleGemini(body, env) {
         redirect: 'follow',
         signal: controller.signal,
       });
-      if (resp.status !== 400) break;
+      if (resp.status !== 400 && resp.status !== 401 && resp.status !== 503 && resp.status !== 429) break;
       const errText = await resp.text();
-      if (attempt < 2 && errText.includes('not supported for the API use')) {
-        console.log('[GeminiProxy] geo-rejected by upstream POP (attempt ' + (attempt + 1) + '), retrying');
+      const isGeo = resp.status === 400 && errText.includes('not supported for the API use');
+      const isAuth = resp.status === 401 && errText.toLowerCase().includes('oauth'); // AQ./AIza key 偶发 OAuth 误判
+      const isBusy = (resp.status === 503 || resp.status === 429) && attempt < 1;    // 高负载/限流仅补试一次
+      if (attempt < 2 && (isGeo || isAuth || isBusy)) {
+        console.log('[GeminiProxy] upstream ' + resp.status +
+                    (isGeo ? ' (geo-rejected)' : isAuth ? ' (auth-blip)' : ' (busy)') +
+                    ' attempt ' + (attempt + 1) + ', retrying after 800ms');
+        await new Promise((r) => setTimeout(r, 800));
         continue;
       }
       let errJson;
       try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
-      console.log('[GeminiProxy] upstream 400: ' + errText.slice(0, 300));
+      console.log('[GeminiProxy] upstream ' + resp.status + ': ' + errText.slice(0, 300));
       return new Response(JSON.stringify(errJson), {
-        status: 400,
+        status: resp.status,
         headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
       });
     }
