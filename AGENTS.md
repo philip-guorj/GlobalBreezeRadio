@@ -26,6 +26,26 @@
 > 改 `index.html` 的 `?v=` 并重启 `br-api`。用户完全失去对线上版本的控制，最后只能
 > 从 Cloudflare 边缘缓存把旧版本捞回来回滚。别重演。
 
+## 标准流程：先沙箱验证，再申请发放
+
+所有改动一律走这条路，不许跳步：
+
+1. **本地改代码**（`www/` 或 `server/`）→ commit
+2. **自行部署到沙箱并自测**：`python scripts/deploy_sandbox.py`（已内置 API 同步与自检）
+   - 网站：`https://dev.breezeradio.com.cn/?sb=<token>`（token 见 `scripts/deploy_sandbox.py`）
+   - 沙箱 API：`br-api-dev`（:8101）、代码目录 `/home/ubuntu/dev`
+3. **向用户报告**：改了什么、沙箱实测结果、影响范围与回滚方式
+4. **等用户下「发放」指令**，才动生产（`deploy_www.py` / `deploy_all.py` /
+   `hot_update_only.py` / `publish_apk.py`）
+5. 生产发布后回报健康检查结果
+
+要点：
+
+- 沙箱可以自行部署、自行重启；**生产不行**。
+- 沙箱与生产**共用版本号**，靠域名/`?sb=` token 区分，不需要为沙箱单独升版。
+- 用户说「验证后」= 用户在沙箱上确认可用；没确认前不要催、也不要「顺手」发生产。
+- 改动如果只涉及后端（`server/`），同样先同步沙箱 API 验证，再申请发放。
+
 ## 唯一真源：`www/`（不要改生成目录）
 
 所有前端改动只落在 `www/`。`ios/App/app/public/` 与 `android/app/src/main/assets/public/` 是 Capacitor 构建自动生成的镜像，**手改会被覆盖**——需要 `npx cap sync ios/android`（iOS 还可走 `ios/sync-www.sh`）。
