@@ -2117,10 +2117,12 @@
             z-index: 9400;
             /* 顶面近乎平色，避免出现朝向/倾斜感 */
             background: linear-gradient(180deg, #6f63ff 0%, #5b52f2 100%);
-            /* 均匀一圈深色侧壁 + 对称外发光 = 垂直于屏幕凸起 */
+            /* 均匀侧壁 + 三层递进光晕（由内向外扩散） */
             box-shadow:
                 0 0 0 6px #3a3fb5,
-                0 0 22px rgba(58, 63, 181, 0.45),
+                0 0 16px rgba(111, 99, 255, 0.60),
+                0 0 36px rgba(91, 82, 242, 0.42),
+                0 0 72px rgba(91, 82, 242, 0.22),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.28);
             transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
@@ -2129,7 +2131,8 @@
             transform: translateX(-50%) scale(0.95);
             box-shadow:
                 0 0 0 2px #3a3fb5,
-                0 0 12px rgba(58, 63, 181, 0.40),
+                0 0 12px rgba(111, 99, 255, 0.50),
+                0 0 28px rgba(91, 82, 242, 0.28),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.20);
         }
         /* 非会员：灰色实体按钮，同样均匀侧壁 */
@@ -2138,7 +2141,8 @@
             background: linear-gradient(180deg, #b9c2cf 0%, #98a3b1 100%);
             box-shadow:
                 0 0 0 6px #6a7484,
-                0 0 20px rgba(0, 0, 0, 0.28),
+                0 0 18px rgba(154, 164, 178, 0.40),
+                0 0 40px rgba(154, 164, 178, 0.22),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.40);
         }
         /* 录音中：红色实体按钮 + 扩散光环（光环用伪元素，不影响侧壁） */
@@ -2146,7 +2150,9 @@
             background: linear-gradient(180deg, #ff6a5c 0%, #e63a2c 100%);
             box-shadow:
                 0 0 0 6px #8f0f06,
-                0 0 24px rgba(216, 31, 18, 0.50),
+                0 0 18px rgba(255, 75, 62, 0.65),
+                0 0 42px rgba(216, 31, 18, 0.45),
+                0 0 76px rgba(216, 31, 18, 0.25),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.28);
         }
         .explore-mic-fab.recording::before {
