@@ -2097,7 +2097,7 @@
         }
         .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
         .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
-        /* 语音搜索：3D 球体浮动按钮，钉在底部导航上方 */
+        /* 语音搜索：3D 实体按钮（圆形浮起 + 底部厚度 + 按下下沉） */
         .explore-mic-fab {
             position: fixed;
             left: 50%;
@@ -2115,75 +2115,56 @@
             justify-content: center;
             cursor: pointer;
             z-index: 9400;
-            /* 球面：左上高光 + 主色渐层 + 底部内阴影 */
-            background:
-                radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.55) 8%, rgba(255,255,255,0) 26%),
-                radial-gradient(circle at 38% 30%, #9d92ff 0%, #6b5cff 30%, #3a6bff 62%, #1b3fb8 100%);
+            /* 顶面：主色，上浅下深 */
+            background: linear-gradient(180deg, #8b7cff 0%, #6158ff 52%, #3f4fe0 100%);
             box-shadow:
-                0 14px 30px rgba(43, 76, 255, 0.45),
-                0 6px 12px rgba(0, 0, 0, 0.28),
-                inset 0 -10px 20px rgba(0, 0, 0, 0.30),
-                inset 0 8px 16px rgba(255, 255, 255, 0.38);
-            transition: transform 0.14s ease, box-shadow 0.14s ease;
+                0 8px 0 #2b33a8,
+                0 16px 26px rgba(43, 51, 168, 0.38),
+                inset 0 2px 0 rgba(255, 255, 255, 0.45),
+                inset 0 -4px 8px rgba(0, 0, 0, 0.22);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
-        /* 球顶高光点 */
-        .explore-mic-fab::after {
-            content: '';
-            position: absolute;
-            top: 13%;
-            left: 21%;
-            width: 34%;
-            height: 24%;
-            border-radius: 50%;
-            background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.9), rgba(255,255,255,0) 72%);
-            filter: blur(1px);
-            pointer-events: none;
-        }
+        /* 按下：整体下沉到"厚度"位置，阴影同步收窄 */
         .explore-mic-fab:active {
-            transform: translateX(-50%) scale(0.93);
+            transform: translateX(-50%) translateY(7px);
             box-shadow:
-                0 6px 14px rgba(43, 76, 255, 0.35),
-                0 2px 6px rgba(0, 0, 0, 0.22),
-                inset 0 -6px 14px rgba(0, 0, 0, 0.34),
-                inset 0 6px 12px rgba(255, 255, 255, 0.30);
+                0 1px 0 #2b33a8,
+                0 6px 12px rgba(43, 51, 168, 0.30),
+                inset 0 2px 0 rgba(255, 255, 255, 0.35),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.26);
         }
-        /* 非会员：磨砂灰球 */
+        /* 非会员：灰色实体按钮 */
         .explore-mic-fab.vip-locked {
             font-size: 28px;
-            background:
-                radial-gradient(circle at 32% 26%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
-                radial-gradient(circle at 38% 30%, #cfd6df 0%, #9aa4b2 38%, #6f7a89 72%, #4d5766 100%);
+            background: linear-gradient(180deg, #cfd6df 0%, #9aa4b2 52%, #707b8a 100%);
             box-shadow:
-                0 12px 24px rgba(0, 0, 0, 0.28),
-                0 4px 10px rgba(0, 0, 0, 0.18),
-                inset 0 -10px 18px rgba(0, 0, 0, 0.28),
-                inset 0 8px 14px rgba(255, 255, 255, 0.35);
+                0 8px 0 #4d5766,
+                0 14px 22px rgba(0, 0, 0, 0.28),
+                inset 0 2px 0 rgba(255, 255, 255, 0.55),
+                inset 0 -4px 8px rgba(0, 0, 0, 0.20);
         }
-        /* 录音中：红色球 + 呼吸光圈（光晕与 3D 阴影同时保留） */
+        /* 录音中：红色实体按钮 + 扩散光环（光环用伪元素，不影响厚度阴影） */
         .explore-mic-fab.recording {
-            background:
-                radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.5) 8%, rgba(255,255,255,0) 24%),
-                radial-gradient(circle at 38% 30%, #ff9b8c 0%, #ff4b3e 36%, #d81f12 70%, #8f0f06 100%);
-            animation: brMicPulse3D 1.25s ease-in-out infinite;
+            background: linear-gradient(180deg, #ff8a7a 0%, #ff4b3e 55%, #d81f12 100%);
+            box-shadow:
+                0 8px 0 #8f0f06,
+                0 16px 26px rgba(216, 31, 18, 0.42),
+                inset 0 2px 0 rgba(255, 255, 255, 0.45),
+                inset 0 -4px 8px rgba(0, 0, 0, 0.22);
+        }
+        .explore-mic-fab.recording::before {
+            content: '';
+            position: absolute;
+            inset: -6px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 59, 48, 0.65);
+            animation: brMicRing 1.25s ease-out infinite;
+            pointer-events: none;
         }
         .explore-mic-fab:disabled { opacity: 0.65; }
-        @keyframes brMicPulse3D {
-            0%, 100% {
-                box-shadow:
-                    0 0 0 0 rgba(255, 59, 48, 0.55),
-                    0 14px 30px rgba(255, 59, 48, 0.45),
-                    inset 0 -10px 20px rgba(0, 0, 0, 0.30),
-                    inset 0 8px 16px rgba(255, 255, 255, 0.35);
-            }
-            50% {
-                box-shadow:
-                    0 0 0 18px rgba(255, 59, 48, 0),
-                    0 14px 30px rgba(255, 59, 48, 0.45),
-                    inset 0 -10px 20px rgba(0, 0, 0, 0.30),
-                    inset 0 8px 16px rgba(255, 255, 255, 0.35);
-            }
-        }
-        }
+        @keyframes brMicRing {
+            0%   { transform: scale(0.92); opacity: 0.9; }
+            100% { transform: scale(1.32); opacity: 0; }
         }
         /* AI 意图回显条：告诉用户 AI 把他的话理解成了什么，可一键改词 */
         .ai-intent-bar {
