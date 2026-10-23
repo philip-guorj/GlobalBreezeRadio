@@ -2096,6 +2096,34 @@
         }
         .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
         .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
+        /* AI 意图回显条：告诉用户 AI 把他的话理解成了什么，可一键改词 */
+        .ai-intent-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: 4px 0 8px;
+            padding: 10px 12px;
+            background: linear-gradient(135deg, rgba(106, 92, 255, 0.10), rgba(47, 139, 255, 0.10));
+            border: 1px solid rgba(106, 92, 255, 0.18);
+            border-radius: 10px;
+            font-size: var(--font-13, 13px);
+            color: var(--gray-700);
+        }
+        .ai-intent-label { color: var(--gray-500); flex-shrink: 0; }
+        .ai-intent-core { font-weight: 600; color: var(--gray-900, #111827); word-break: break-all; }
+        .ai-intent-edit {
+            margin-left: auto;
+            flex-shrink: 0;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid rgba(106, 92, 255, 0.35);
+            background: #fff;
+            color: #5b4bff;
+            font-size: var(--font-12, 12px);
+            cursor: pointer;
+        }
+        .ai-intent-edit:active { transform: scale(0.96); }
         .explore-results { margin-top: 4px; }
         .explore-loading, .explore-empty {
             text-align: center;

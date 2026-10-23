@@ -186,6 +186,21 @@
         _exploreAISearch(kw, ++_exploreReqSeq, resultsEl);
     };
 
+    /** 把 AI 理解出的核心词填回输入框，方便用户改完再搜 */
+    window._editAiIntent = function() {
+        var coreEl = document.querySelector('.ai-intent-core');
+        var input = document.getElementById('exploreKeyword');
+        if (!coreEl || !input) return;
+        input.value = coreEl.textContent.trim();
+        try { input.focus(); input.select(); } catch (e) {}
+        if (input.scrollIntoView) {
+            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        if (typeof window.showToast === 'function') {
+            window.showToast((window.t ? window.t('aiEditHint') : '改完点「AI 智能搜索」重搜'), 'info', 2600);
+        }
+    };
+
     /**
      * AI 搜索实现。
      * - 402：明确引导开通（这是用户主动点的按钮，不能静默降级成简单搜索）
@@ -229,7 +244,21 @@
             }
             // AI 结果固定 12 条，不分页
             _exploreResultsData = { stations: data, offset: 0, pageSize: 12, keyword: kw };
-            el.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
+
+            // 意图回显：让用户看到 AI 把你的话理解成了什么，并能直接改词重搜
+            var core = (j && (j.semantic_core || (j.intent && j.intent.semantic_core))) || '';
+            var intentBar = '';
+            if (core) {
+                intentBar = '<div class="ai-intent-bar">'
+                    + '<span class="ai-intent-label">' + (_t('aiUnderstood') || 'AI 理解为：') + '</span>'
+                    + '<span class="ai-intent-core">' + _escapeHtml(core) + '</span>'
+                    + '<button class="ai-intent-edit" onclick="_editAiIntent()">'
+                    + (_t('aiEditQuery') || '改词') + '</button>'
+                    + '</div>';
+            }
+
+            el.innerHTML = intentBar
+                + '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
                 + '<div class="category-grid"></div>';
             _renderExploreChunk(el);
         } catch (e) {
