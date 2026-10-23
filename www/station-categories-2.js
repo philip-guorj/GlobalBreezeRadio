@@ -305,6 +305,181 @@
             });
     }
 
+    // ============ 语音搜索（P2：纯 Web 录音 → 上传 → 转写 → 搜）============
+    // 不用系统 ASR：App 内录音，上传后端由 ASR 转写。
+    // 麦克风权限在 WebView 里属于原生配置（P3），浏览器里由浏览器授权。
+    var _voice = { rec: null, chunks: [], stream: null, timer: null, uploading: false, MAX_MS: 30000 };
+
+    function _vToast(msg, type) {
+        if (typeof window.showToast === 'function') window.showToast(msg, type || 'info', 3000);
+    }
+
+    function _pickAudioMime() {
+        if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+        // iOS WKWebView 只支持 mp4/aac，安卓 Chrome 支持 webm/opus
+        var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+        for (var i = 0; i < cands.length; i++) {
+            if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+        }
+        return '';
+    }
+
+    window._voiceSupported = function() {
+        return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+                  && window.MediaRecorder && _pickAudioMime());
+    };
+
+    /** 同步麦克风按钮：不支持/关掉 AI → 隐藏；非会员 → 锁 */
+    window._syncVoiceBtn = function() {
+        var btn = document.getElementById('exploreMicBtn');
+        if (!btn) return;
+        var _t = window.t || function(k) { return k; };
+        var aiEnabled = (typeof window.isAISearchEnabled === 'function') ? window.isAISearchEnabled() : true;
+        if (!window._voiceSupported() || !aiEnabled) { btn.style.display = 'none'; return; }
+        btn.style.display = '';
+        if (_voice.rec || _voice.uploading) return;
+        var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+        btn.classList.toggle('vip-locked', !isVip);
+        btn.textContent = isVip ? '🎤' : '🔒';
+        btn.title = isVip ? (_t('voiceSearch') || '语音搜索') : 'VIP';
+    };
+
+    function _setMicState(state) {
+        var btn = document.getElementById('exploreMicBtn');
+        if (!btn) return;
+        if (state === 'recording') {
+            btn.classList.add('recording');
+            btn.classList.remove('vip-locked');
+            btn.textContent = '⏹';
+            btn.disabled = false;
+        } else if (state === 'busy') {
+            btn.classList.remove('recording');
+            btn.textContent = '…';
+            btn.disabled = true;
+        } else {
+            btn.classList.remove('recording');
+            btn.disabled = false;
+            window._syncVoiceBtn();
+        }
+    }
+
+    function _cleanupVoice() {
+        if (_voice.timer) { clearTimeout(_voice.timer); _voice.timer = null; }
+        try {
+            if (_voice.stream) _voice.stream.getTracks().forEach(function(t) { t.stop(); });
+        } catch (e) { /* ignore */ }
+        _voice.stream = null;
+        _voice.rec = null;
+        _voice.chunks = [];
+        _voice.startedAt = 0;
+    }
+
+    window._toggleVoiceSearch = function() {
+        var _t = window.t || function(k) { return k; };
+        if (_voice.rec) { window._stopVoice(); return; }
+        if (_voice.uploading) return;
+
+        var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+        if (!isVip) {
+            if (window.Entitlement && window.Entitlement.showVipPrompt) window.Entitlement.showVipPrompt('AI 语音搜索');
+            return;
+        }
+        if (!window._voiceSupported()) { _vToast(_t('voiceUnsupported') || '当前环境不支持录音'); return; }
+
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+            var mime = _pickAudioMime();
+            var rec;
+            try { rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+            catch (e) { rec = new MediaRecorder(stream); }
+
+            _voice.stream = stream;
+            _voice.rec = rec;
+            _voice.chunks = [];
+            _voice.startedAt = Date.now();
+
+            rec.ondataavailable = function(e) { if (e.data && e.data.size) _voice.chunks.push(e.data); };
+            rec.onstop = function() {
+                var type = rec.mimeType || mime || 'audio/webm';
+                var blob = new Blob(_voice.chunks, { type: type });
+                _cleanupVoice();
+                _setMicState('idle');
+                if (blob.size < 1024) { _vToast(_t('voiceEmpty') || '没听清，再说一次'); return; }
+                _uploadVoice(blob);
+            };
+
+            rec.start();
+            _setMicState('recording');
+            _vToast(_t('voiceRecording') || '正在录音，再点一次结束（最长 30 秒）');
+            _voice.timer = setTimeout(function() { window._stopVoice(); }, _voice.MAX_MS);
+        }).catch(function(err) {
+            _cleanupVoice();
+            _setMicState('idle');
+            var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+            _vToast(denied
+                ? (_t('voiceNoPermission') || '需要麦克风权限，请在系统设置中允许')
+                : (_t('voiceFailed') || '语音识别失败，请手动输入'));
+        });
+    };
+
+    window._stopVoice = function() {
+        if (_voice.timer) { clearTimeout(_voice.timer); _voice.timer = null; }
+        try { if (_voice.rec && _voice.rec.state !== 'inactive') _voice.rec.stop(); }
+        catch (e) { _cleanupVoice(); _setMicState('idle'); }
+    };
+
+    function _uploadVoice(blob) {
+        var _t = window.t || function(k) { return k; };
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        if (apiBase.slice(-3) !== '/v1') apiBase += '/v1';
+        var url = apiBase + '/ai/transcribe';
+        var qs = [];
+        if (window.Entitlement) {
+            qs.push('platform=' + encodeURIComponent(window.Entitlement.platform()));
+            qs.push('device_id=' + encodeURIComponent(window.Entitlement.deviceId()));
+        }
+        if (qs.length) url += '?' + qs.join('&');
+
+        var fd = new FormData();
+        var ext = blob.type.indexOf('mp4') >= 0 ? 'm4a' : 'webm';
+        fd.append('file', blob, 'voice.' + ext);
+
+        var headers = {};
+        try {
+            var token = (typeof window.getAuthToken === 'function') ? window.getAuthToken() : null;
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+        } catch (e) { /* 匿名继续，服务端会 402 */ }
+
+        _voice.uploading = true;
+        _setMicState('busy');
+        _vToast(_t('voiceUploading') || '正在识别…');
+
+        fetch(url, { method: 'POST', headers: headers, body: fd, signal: AbortSignal.timeout(30000) })
+            .then(function(r) {
+                if (r.status === 402) {
+                    if (window.Entitlement && window.Entitlement.showVipPrompt) window.Entitlement.showVipPrompt('AI 语音搜索');
+                    throw { __handled: true };
+                }
+                if (!r.ok) throw { __handled: true };
+                return r.json();
+            })
+            .then(function(j) {
+                var text = ((j && j.text) || '').trim();
+                if (!text) { _vToast(_t('voiceEmpty') || '没听清，再说一次'); return; }
+                var input = document.getElementById('exploreKeyword');
+                if (input) input.value = text;
+                _vToast((_t('voiceHeard') || '听到：') + text);
+                if (typeof window._doExploreAISearch === 'function') window._doExploreAISearch();
+            })
+            .catch(function(e) {
+                if (e && e.__handled) return;
+                _vToast(_t('voiceFailed') || '语音识别失败，请手动输入', 'warning');
+            })
+            .then(function() {
+                _voice.uploading = false;
+                _setMicState('idle');
+            });
+    }
+
     /**
      * 分类页「查看更多」→ 跳转搜索页并自动带筛选条件搜索
      * @param {string} tileType - 'language' | 'category' | 'continent' | 'region'

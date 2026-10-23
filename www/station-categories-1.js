@@ -651,11 +651,14 @@
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
             // AI 搜索独立成一个大按钮：简单搜索谁都能用，AI 是会员功能
-            + '  <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
-            + '    <span class="explore-ai-star">✨</span>'
-            + '    <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
-            + '    <span class="explore-ai-lock" id="exploreAiLock"></span>'
-            + '  </button>'
+            + '  <div class="explore-ai-row">'
+            + '    <button class="explore-mic-btn" id="exploreMicBtn" onclick="_toggleVoiceSearch()" title="' + _t('voiceSearch') + '">🎤</button>'
+            + '    <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
+            + '      <span class="explore-ai-star">✨</span>'
+            + '      <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
+            + '      <span class="explore-ai-lock" id="exploreAiLock"></span>'
+            + '    </button>'
+            + '  </div>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>'
             + '</div>';
@@ -663,10 +666,12 @@
         container.innerHTML = html + _buildConnectivityHTML();
         // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
         if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
+        if (typeof window._syncVoiceBtn === 'function') window._syncVoiceBtn();
         if (!window._brAiLockHooked) {
             window._brAiLockHooked = true;
             document.addEventListener('br:auth-changed', function() {
                 if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
+                if (typeof window._syncVoiceBtn === 'function') window._syncVoiceBtn();
             });
         }
     }

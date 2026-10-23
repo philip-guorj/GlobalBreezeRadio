@@ -2096,6 +2096,37 @@
         }
         .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
         .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
+        /* 语音搜索按钮：与 AI 按钮同排，录音时变红 */
+        .explore-ai-row { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+        .explore-ai-row .explore-ai-btn { flex: 1; width: auto; margin-top: 0; }
+        .explore-mic-btn {
+            width: 52px;
+            flex: 0 0 52px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #6a5cff 0%, #2f8bff 100%);
+            color: #fff;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(74, 108, 255, 0.26);
+            transition: transform 0.15s, background 0.15s;
+        }
+        .explore-mic-btn:active { transform: scale(0.96); }
+        .explore-mic-btn.vip-locked {
+            background: linear-gradient(135deg, #9aa4b2 0%, #6f7a89 100%);
+            box-shadow: none;
+            font-size: 15px;
+        }
+        .explore-mic-btn.recording {
+            background: #ff3b30;
+            animation: brMicPulse 1.1s ease-in-out infinite;
+        }
+        .explore-mic-btn:disabled { opacity: 0.6; }
+        @keyframes brMicPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.55); }
+            50% { box-shadow: 0 0 0 10px rgba(255, 59, 48, 0); }
+        }
         /* AI 意图回显条：告诉用户 AI 把他的话理解成了什么，可一键改词 */
         .ai-intent-bar {
             display: flex;
