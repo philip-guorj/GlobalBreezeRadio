@@ -2097,7 +2097,7 @@
         }
         .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
         .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
-        /* 语音搜索：3D 实体按钮（垂直凸出于屏幕，四周均匀侧壁） */
+        /* 语音搜索：凸起的 3D 实体按钮（球冠面 + 均匀侧壁 + 对称光晕） */
         .explore-mic-fab {
             position: fixed;
             left: 50%;
@@ -2115,50 +2115,99 @@
             justify-content: center;
             cursor: pointer;
             z-index: 9400;
-            /* 顶面近乎平色，避免出现朝向/倾斜感 */
-            background: linear-gradient(180deg, #6f63ff 0%, #5b52f2 100%);
-            /* 均匀侧壁 + 三层递进光晕（由内向外扩散） */
+            /* 面：中心亮、四周暗的球冠渐变 —— 凸起感主要来自这一层 */
+            background: radial-gradient(circle at 50% 34%,
+                #a99bff 0%,
+                #7c6dff 38%,
+                #584ded 68%,
+                #3d36bd 100%);
             box-shadow:
-                0 0 0 6px #3a3fb5,
-                0 0 16px rgba(111, 99, 255, 0.60),
-                0 0 36px rgba(91, 82, 242, 0.42),
-                0 0 72px rgba(91, 82, 242, 0.22),
-                inset 0 0 0 2px rgba(255, 255, 255, 0.28);
+                /* 侧壁：四周均匀厚度，垂直于屏幕凸出，不带方向 */
+                0 0 0 7px #3a34a8,
+                /* 侧壁外侧一道细高光，勾出金属边缘 */
+                0 0 0 8px rgba(255, 255, 255, 0.10),
+                /* 顶面内高光（光源在上） */
+                inset 0 4px 8px rgba(255, 255, 255, 0.42),
+                /* 底部内暗边：球面下缘向内收，形成鼓起的弧度 */
+                inset 0 -10px 16px rgba(0, 0, 0, 0.38),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.18),
+                /* 光晕：对称、无方向的三层扩散 */
+                0 0 18px rgba(111, 99, 255, 0.55),
+                0 0 44px rgba(91, 82, 242, 0.30),
+                0 0 84px rgba(91, 82, 242, 0.16),
+                /* 极淡落地影，帮助"浮起来"而不产生倾斜感 */
+                0 6px 16px rgba(28, 24, 96, 0.32);
             transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
-        /* 按下：原地压入，侧壁变薄，不位移 */
-        .explore-mic-fab:active {
-            transform: translateX(-50%) scale(0.95);
-            box-shadow:
-                0 0 0 2px #3a3fb5,
-                0 0 12px rgba(111, 99, 255, 0.50),
-                0 0 28px rgba(91, 82, 242, 0.28),
-                inset 0 0 0 2px rgba(255, 255, 255, 0.20);
+        /* 顶面镜面高光点 */
+        .explore-mic-fab::after {
+            content: '';
+            position: absolute;
+            top: 7%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 44%;
+            height: 26%;
+            border-radius: 50%;
+            background: radial-gradient(ellipse at 50% 50%,
+                rgba(255, 255, 255, 0.72) 0%,
+                rgba(255, 255, 255, 0.24) 45%,
+                rgba(255, 255, 255, 0) 76%);
+            filter: blur(0.5px);
+            pointer-events: none;
         }
-        /* 非会员：灰色实体按钮，同样均匀侧壁 */
+        /* 按下：压进去 —— 侧壁变薄、高光消失、底部内暗边加重 */
+        .explore-mic-fab:active {
+            transform: translateX(-50%) scale(0.97);
+            box-shadow:
+                0 0 0 3px #3a34a8,
+                inset 0 2px 4px rgba(255, 255, 255, 0.22),
+                inset 0 -5px 10px rgba(0, 0, 0, 0.34),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.12),
+                0 0 12px rgba(111, 99, 255, 0.45),
+                0 0 30px rgba(91, 82, 242, 0.24);
+        }
+        .explore-mic-fab:active::after { opacity: 0.35; }
+        /* 非会员：灰色凸起按钮，结构完全一致 */
         .explore-mic-fab.vip-locked {
             font-size: 28px;
-            background: linear-gradient(180deg, #b9c2cf 0%, #98a3b1 100%);
+            background: radial-gradient(circle at 50% 34%,
+                #e2e7ee 0%,
+                #c1c9d4 38%,
+                #9ba5b3 68%,
+                #7b8593 100%);
             box-shadow:
-                0 0 0 6px #6a7484,
-                0 0 18px rgba(154, 164, 178, 0.40),
-                0 0 40px rgba(154, 164, 178, 0.22),
-                inset 0 0 0 2px rgba(255, 255, 255, 0.40);
+                0 0 0 7px #67707e,
+                0 0 0 8px rgba(255, 255, 255, 0.12),
+                inset 0 4px 8px rgba(255, 255, 255, 0.60),
+                inset 0 -10px 16px rgba(0, 0, 0, 0.26),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.30),
+                0 0 18px rgba(154, 164, 178, 0.38),
+                0 0 44px rgba(154, 164, 178, 0.20),
+                0 6px 14px rgba(0, 0, 0, 0.26);
         }
-        /* 录音中：红色实体按钮 + 扩散光环（光环用伪元素，不影响侧壁） */
+        /* 录音中：红色凸起按钮 + 扩散光环（光环走伪元素，不动侧壁） */
         .explore-mic-fab.recording {
-            background: linear-gradient(180deg, #ff6a5c 0%, #e63a2c 100%);
+            background: radial-gradient(circle at 50% 34%,
+                #ffb0a4 0%,
+                #ff6f60 38%,
+                #ef4132 68%,
+                #b81c10 100%);
             box-shadow:
-                0 0 0 6px #8f0f06,
-                0 0 18px rgba(255, 75, 62, 0.65),
-                0 0 42px rgba(216, 31, 18, 0.45),
-                0 0 76px rgba(216, 31, 18, 0.25),
-                inset 0 0 0 2px rgba(255, 255, 255, 0.28);
+                0 0 0 7px #8f160c,
+                0 0 0 8px rgba(255, 255, 255, 0.12),
+                inset 0 4px 8px rgba(255, 255, 255, 0.48),
+                inset 0 -10px 16px rgba(0, 0, 0, 0.34),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.24),
+                0 0 20px rgba(255, 75, 62, 0.62),
+                0 0 48px rgba(216, 31, 18, 0.38),
+                0 0 90px rgba(216, 31, 18, 0.20),
+                0 6px 16px rgba(120, 12, 6, 0.40);
         }
         .explore-mic-fab.recording::before {
             content: '';
             position: absolute;
-            inset: -6px;
+            inset: -8px;
             border-radius: 50%;
             border: 2px solid rgba(255, 59, 48, 0.65);
             animation: brMicRing 1.25s ease-out infinite;
