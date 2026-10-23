@@ -96,6 +96,12 @@ except Exception as _e:  # 依赖缺失时不影响其它接口，接口层再�
     semantic_search = None
     _semantic_import_error = _e
 
+try:
+    import transcribe_service
+except Exception as _e:  # 语音依赖缺失同样不影响其它接口
+    transcribe_service = None
+    _transcribe_import_error = _e
+
 # Geo 语言推荐
 from country_lang_map import recommend_language
 # 地区名归并 / 坐标反查
@@ -3583,6 +3589,66 @@ def ai_semantic_search(request: Request,
     logger.info(
         f"[semantic-search] q={q!r} source={result.get('source')} "
         f"count={len(data)} timings={result.get('timings')}"
+    )
+    return result
+
+
+MAX_AUDIO_BYTES = int(os.getenv("BR_ASR_MAX_BYTES", str(1024 * 1024)))  # 1MB 上限
+
+
+@app.post("/api/v1/ai/transcribe")
+def ai_transcribe(request: Request,
+                  file: UploadFile = File(...),
+                  platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
+                  device_id: str = Query(None, max_length=64)):
+    """语音转写 —— App 内录音上传，转成搜索词。
+
+    设计约束：
+      - VIP only（与 AI 搜索保持一致）
+      - 只做逐字转写，不翻译/不改写（提示词约束在 provider 侧，这里不再处理）
+      - 音频只在内存里转写，不落盘、不留存
+      - 听不清/静音 → 返回空字符串 text，由前端提示重说
+
+    前端流程：录音 ≤30s → 上传 → 拿到 text → 填入输入框 → 走 AI 搜索。
+    """
+    access = entitlement.resolve_access(request, platform)
+    entitlement.require_vip(access, "AI 语音搜索")
+
+    if transcribe_service is None:
+        raise HTTPException(503, detail={
+            "code": "ASR_UNAVAILABLE",
+            "message": "语音识别暂不可用",
+        })
+
+    try:
+        data = file.file.read()
+    except Exception as e:
+        raise HTTPException(400, detail={"code": "BAD_AUDIO", "message": f"读取音频失败: {e}"})
+
+    if not data:
+        raise HTTPException(400, detail={"code": "EMPTY_AUDIO", "message": "没有收到音频"})
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, detail={
+            "code": "AUDIO_TOO_LARGE",
+            "message": f"音频超过 {MAX_AUDIO_BYTES // 1024}KB 限制",
+        })
+
+    try:
+        result = transcribe_service.transcribe(
+            data,
+            filename=file.filename or "audio.wav",
+            content_type=file.content_type or "audio/wav",
+        )
+    except transcribe_service.TranscribeError as e:
+        logger.warning(f"[transcribe] {e.code}: {e}")
+        raise HTTPException(e.status, detail={"code": e.code, "message": str(e)})
+    except Exception as e:
+        logger.exception(f"[transcribe] 未预期异常: {e}")
+        raise HTTPException(502, detail={"code": "TRANSCRIBE_FAILED", "message": "语音识别失败"})
+
+    logger.info(
+        f"[transcribe] provider={result.get('provider')} bytes={len(data)} "
+        f"text={result.get('text', '')[:40]!r}"
     )
     return result
 

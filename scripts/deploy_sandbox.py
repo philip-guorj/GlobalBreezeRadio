@@ -67,7 +67,8 @@ PROD_API_DIR = "/home/ubuntu"
 SANDBOX_API_SERVICE = "br-api-dev"
 SANDBOX_API_PORT = 8101
 # 运行期必需模块，漏一个就会重演上面的事故
-API_RUNTIME_FILES = ("embedding_service.py", "semantic_search.py", "api_server.py")
+API_RUNTIME_FILES = ("embedding_service.py", "semantic_search.py",
+                     "transcribe_service.py", "api_server.py")
 # 缺了这些配置，语义搜索同样会静默降级
 API_REQUIRED_ENV = ("BR_EMBED_PROVIDER", "BR_SILICONFLOW_API_KEY")
 API_ENV_PREFIXES = ("BR_EMBED_", "BR_SEARCH_LLM_", "BR_SILICONFLOW_", "BR_AI_SILICONFLOW_")
