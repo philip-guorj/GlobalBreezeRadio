@@ -341,7 +341,8 @@
                 anchor = Math.min(anchor, pr.top);
             }
         }
-        return Math.max(16, Math.round(window.innerHeight - anchor + 12));
+        // +10：按钮底边与播放条顶边保留 10px 间距
+        return Math.max(16, Math.round(window.innerHeight - anchor + 10));
     }
 
     function _positionMicFab() {
