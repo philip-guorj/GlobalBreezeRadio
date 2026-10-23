@@ -2115,12 +2115,19 @@
             justify-content: center;
             cursor: pointer;
             z-index: 9400;
-            /* 面：中心亮、四周暗的球冠渐变 —— 凸起感主要来自这一层 */
-            background: radial-gradient(circle at 50% 34%,
-                #a396ff 0%,
-                #8778ff 38%,
-                #695ef2 68%,
-                #5249d4 100%);
+            /* 按住说话：禁用滚动/长按选择/系统长按菜单 */
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            /* 面：不透明实心球冠（底色兜底，避免任何透视感） */
+            background-color: #5b52f2;
+            background-image: radial-gradient(circle at 50% 32%,
+                #8a7bff 0%,
+                #6a5cf7 42%,
+                #4f46dd 74%,
+                #3f37c2 100%);
             box-shadow:
                 /* 侧壁：四周均匀厚度，垂直于屏幕凸出，不带方向 */
                 0 0 0 7px #3a34a8,
@@ -2131,10 +2138,9 @@
                 /* 底部内暗边：球面下缘向内收，形成鼓起的弧度 */
                 inset 0 -7px 12px rgba(0, 0, 0, 0.28),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.18),
-                /* 光晕：对称、无方向的三层扩散 */
-                0 0 18px rgba(111, 99, 255, 0.55),
-                0 0 44px rgba(91, 82, 242, 0.30),
-                0 0 84px rgba(91, 82, 242, 0.16),
+                /* 光晕：对称、无方向，贴近按钮，避免糊到下面内容 */
+                0 0 12px rgba(111, 99, 255, 0.55),
+                0 0 26px rgba(91, 82, 242, 0.26),
                 /* 极淡落地影，帮助"浮起来"而不产生倾斜感 */
                 0 6px 16px rgba(28, 24, 96, 0.32);
             transition: transform 0.12s ease, box-shadow 0.12s ease;
@@ -2150,8 +2156,8 @@
             height: 26%;
             border-radius: 50%;
             background: radial-gradient(ellipse at 50% 50%,
-                rgba(255, 255, 255, 0.50) 0%,
-                rgba(255, 255, 255, 0.16) 45%,
+                rgba(255, 255, 255, 0.34) 0%,
+                rgba(255, 255, 255, 0.10) 45%,
                 rgba(255, 255, 255, 0) 76%);
             filter: blur(0.5px);
             pointer-events: none;
@@ -2171,37 +2177,38 @@
         /* 非会员：灰色凸起按钮，结构完全一致 */
         .explore-mic-fab.vip-locked {
             font-size: 28px;
-            background: radial-gradient(circle at 50% 34%,
-                #dde3ea 0%,
-                #c6cdd7 38%,
-                #a8b1bd 68%,
-                #8f98a5 100%);
+            background-color: #a8b1bd;
+            background-image: radial-gradient(circle at 50% 32%,
+                #c9d0da 0%,
+                #aab3bf 42%,
+                #8d97a4 74%,
+                #79828f 100%);
             box-shadow:
                 0 0 0 7px #67707e,
                 0 0 0 8px rgba(255, 255, 255, 0.12),
                 inset 0 3px 6px rgba(255, 255, 255, 0.50),
                 inset 0 -7px 12px rgba(0, 0, 0, 0.20),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.30),
-                0 0 18px rgba(154, 164, 178, 0.38),
-                0 0 44px rgba(154, 164, 178, 0.20),
+                0 0 12px rgba(154, 164, 178, 0.34),
+                0 0 26px rgba(154, 164, 178, 0.16),
                 0 6px 14px rgba(0, 0, 0, 0.26);
         }
         /* 录音中：红色凸起按钮 + 扩散光环（光环走伪元素，不动侧壁） */
         .explore-mic-fab.recording {
-            background: radial-gradient(circle at 50% 34%,
-                #ffa89a 0%,
-                #ff7566 38%,
-                #f04d3e 68%,
-                #c22c1f 100%);
+            background-color: #ef4132;
+            background-image: radial-gradient(circle at 50% 32%,
+                #ff8b7a 0%,
+                #f65a49 42%,
+                #dc3524 74%,
+                #b81c10 100%);
             box-shadow:
                 0 0 0 7px #8f160c,
                 0 0 0 8px rgba(255, 255, 255, 0.12),
                 inset 0 3px 6px rgba(255, 255, 255, 0.40),
                 inset 0 -7px 12px rgba(0, 0, 0, 0.26),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.24),
-                0 0 20px rgba(255, 75, 62, 0.62),
-                0 0 48px rgba(216, 31, 18, 0.38),
-                0 0 90px rgba(216, 31, 18, 0.20),
+                0 0 14px rgba(255, 75, 62, 0.60),
+                0 0 30px rgba(216, 31, 18, 0.30),
                 0 6px 16px rgba(120, 12, 6, 0.40);
         }
         .explore-mic-fab.recording::before {
@@ -2213,7 +2220,7 @@
             animation: brMicRing 1.25s ease-out infinite;
             pointer-events: none;
         }
-        .explore-mic-fab:disabled { opacity: 0.65; }
+        .explore-mic-fab:disabled { opacity: 0.92; }
         @keyframes brMicRing {
             0%   { transform: scale(0.92); opacity: 0.9; }
             100% { transform: scale(1.32); opacity: 0; }

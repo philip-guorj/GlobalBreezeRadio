@@ -76,5 +76,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        录音权限：AI 语音搜索用 navigator.mediaDevices.getUserMedia + MediaRecorder 录音。
+        WebView 触发麦克风时，Capacitor 的 BridgeWebChromeClient.onPermissionRequest 会把
+        AUDIO_CAPTURE 映射成 RECORD_AUDIO + MODIFY_AUDIO_SETTINGS 并弹系统运行时授权；
+        清单里缺这两条声明，请求会被系统直接拒绝，App 内录音永远不可用。
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
 </manifest>

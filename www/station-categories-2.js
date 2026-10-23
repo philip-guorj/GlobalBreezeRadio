@@ -349,6 +349,7 @@
         if (!btn) return;
         var b = _micBottomOffset() + 'px';
         if (btn.style.bottom !== b) btn.style.bottom = b;
+        _bindMicHold();
     }
     window._positionMicFab = _positionMicFab;
 
@@ -381,7 +382,7 @@
         if (state === 'recording') {
             btn.classList.add('recording');
             btn.classList.remove('vip-locked');
-            btn.textContent = '⏹';
+            btn.textContent = '●';
             btn.disabled = false;
         } else if (state === 'busy') {
             btn.classList.remove('recording');
@@ -404,12 +405,17 @@
         _voice.rec = null;
         _voice.chunks = [];
         _voice.startedAt = 0;
+        _voice.holding = false;
+        _voice.discard = false;
     }
 
-    window._toggleVoiceSearch = function() {
+    /**
+     * 按住说话：按下开始录音，松手发送。
+     * 松手早于麦克风就绪（首次授权弹窗）时丢弃，避免录到空音频。
+     */
+    window._startVoiceHold = function() {
         var _t = window.t || function(k) { return k; };
-        if (_voice.rec) { window._stopVoice(); return; }
-        if (_voice.uploading) return;
+        if (_voice.rec || _voice.uploading) return;
 
         var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
         if (!isVip) {
@@ -418,7 +424,39 @@
         }
         if (!window._voiceSupported()) { _vToast(_t('voiceUnsupported') || '当前环境不支持录音'); return; }
 
+        _voice.holding = true;
+        _voice.discard = false;
+
+        // 暂停电台播放，避免外放声音灌进麦克风。
+        // 原生（ExoPlayer）与网页 <audio> 两条播放链路都要判断/暂停，
+        // 否则在某些机型上会漏停（isPlaying 只反映原生播放器）。
+        var _nativePlaying = false;
+        try {
+            _nativePlaying = !!(window.RadioPlayer &&
+                typeof window.RadioPlayer.isPlaying === 'function' &&
+                window.RadioPlayer.isPlaying());
+        } catch (e) { /* ignore */ }
+        var _audioEl = document.getElementById('audioPlayer');
+        var _domPlaying = !!(_audioEl && !_audioEl.paused && !_audioEl.ended);
+        _voice.wasPlayingBefore = _nativePlaying || _domPlaying;
+        if (_voice.wasPlayingBefore) {
+            try {
+                if (window.RadioPlayer && typeof window.RadioPlayer.pause === 'function') {
+                    window.RadioPlayer.pause();
+                }
+            } catch (e) { /* ignore */ }
+            try {
+                if (_audioEl && !_audioEl.paused) _audioEl.pause();
+            } catch (e) { /* ignore */ }
+        }
+
         navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+            if (!_voice.holding) {
+                // 授权弹窗还没结束就已经松手：直接释放麦克风
+                stream.getTracks().forEach(function(t) { t.stop(); });
+                _setMicState('idle');
+                return;
+            }
             var mime = _pickAudioMime();
             var rec;
             try { rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
@@ -433,17 +471,29 @@
             rec.onstop = function() {
                 var type = rec.mimeType || mime || 'audio/webm';
                 var blob = new Blob(_voice.chunks, { type: type });
+                var ms = Date.now() - (_voice.startedAt || Date.now());
+                var discard = _voice.discard;
                 _cleanupVoice();
                 _setMicState('idle');
-                if (blob.size < 1024) { _vToast(_t('voiceEmpty') || '没听清，再说一次'); return; }
+                if (discard) return;
+                if (ms < 400 || blob.size < 1024) { _vToast(_t('voiceTooShort') || '按住说话，松开发送'); return; }
                 _uploadVoice(blob);
             };
 
             rec.start();
             _setMicState('recording');
-            _vToast(_t('voiceRecording') || '正在录音，再点一次结束（最长 30 秒）');
-            _voice.timer = setTimeout(function() { window._stopVoice(); }, _voice.MAX_MS);
+            _vToast(
+                _t('voiceRecording') || '按住说话，松开发送（最长 30 秒）',
+                undefined
+            );
+            if (_voice.wasPlayingBefore) {
+                setTimeout(function() {
+                    _vToast(_t('voicePlayingNote') || '已暂停电台播放，录音中');
+                }, 1600);
+            }
+            _voice.timer = setTimeout(function() { window._endVoiceHold(true); }, _voice.MAX_MS);
         }).catch(function(err) {
+            _voice.holding = false;
             _cleanupVoice();
             _setMicState('idle');
             var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
@@ -453,11 +503,52 @@
         });
     };
 
-    window._stopVoice = function() {
-        if (_voice.timer) { clearTimeout(_voice.timer); _voice.timer = null; }
-        try { if (_voice.rec && _voice.rec.state !== 'inactive') _voice.rec.stop(); }
-        catch (e) { _cleanupVoice(); _setMicState('idle'); }
+    /** 松手：send=true 上传识别；false 丢弃（被系统打断/滑出取消） */
+    window._endVoiceHold = function(send) {
+        _voice.holding = false;
+        if (!_voice.rec) return;
+        if (send === false) _voice.discard = true;
+        try {
+            if (_voice.rec.state !== 'inactive') _voice.rec.stop();
+        } catch (e) {
+            _cleanupVoice();
+            _setMicState('idle');
+        }
     };
+
+    /** 绑定按住说话（按钮可能被重渲染，用标记位避免重复绑定） */
+    function _bindMicHold() {
+        var btn = document.getElementById('exploreMicBtn');
+        if (!btn || btn._brHoldBound) return;
+        btn._brHoldBound = true;
+
+        btn.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+        btn.addEventListener('pointerdown', function(e) {
+            if (e.button && e.button !== 0) return;   // 只响应左键/单指
+            e.preventDefault();
+            try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            window._startVoiceHold();
+        });
+        btn.addEventListener('pointerup', function(e) {
+            e.preventDefault();
+            window._endVoiceHold(true);
+        });
+        btn.addEventListener('pointercancel', function() { window._endVoiceHold(false); });
+    }
+
+    // 兜底：手指滑出按钮后才松开，pointerup 不落在按钮上
+    if (!window._brMicUpHooked) {
+        window._brMicUpHooked = true;
+        window.addEventListener('pointerup', function() {
+            if (_voice.holding && _voice.rec) window._endVoiceHold(true);
+        });
+        window.addEventListener('pointercancel', function() {
+            if (_voice.holding && _voice.rec) window._endVoiceHold(false);
+        });
+    }
+
+    // 兼容旧调用点：等价于松手发送
+    window._stopVoice = function() { window._endVoiceHold(true); };
 
     function _uploadVoice(blob) {
         var _t = window.t || function(k) { return k; };
