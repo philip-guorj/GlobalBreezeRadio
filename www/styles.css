@@ -2117,19 +2117,19 @@
             z-index: 9400;
             /* 面：中心亮、四周暗的球冠渐变 —— 凸起感主要来自这一层 */
             background: radial-gradient(circle at 50% 34%,
-                #a99bff 0%,
-                #7c6dff 38%,
-                #584ded 68%,
-                #3d36bd 100%);
+                #a396ff 0%,
+                #8778ff 38%,
+                #695ef2 68%,
+                #5249d4 100%);
             box-shadow:
                 /* 侧壁：四周均匀厚度，垂直于屏幕凸出，不带方向 */
                 0 0 0 7px #3a34a8,
                 /* 侧壁外侧一道细高光，勾出金属边缘 */
                 0 0 0 8px rgba(255, 255, 255, 0.10),
                 /* 顶面内高光（光源在上） */
-                inset 0 4px 8px rgba(255, 255, 255, 0.42),
+                inset 0 3px 6px rgba(255, 255, 255, 0.34),
                 /* 底部内暗边：球面下缘向内收，形成鼓起的弧度 */
-                inset 0 -10px 16px rgba(0, 0, 0, 0.38),
+                inset 0 -7px 12px rgba(0, 0, 0, 0.28),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.18),
                 /* 光晕：对称、无方向的三层扩散 */
                 0 0 18px rgba(111, 99, 255, 0.55),
@@ -2150,8 +2150,8 @@
             height: 26%;
             border-radius: 50%;
             background: radial-gradient(ellipse at 50% 50%,
-                rgba(255, 255, 255, 0.72) 0%,
-                rgba(255, 255, 255, 0.24) 45%,
+                rgba(255, 255, 255, 0.50) 0%,
+                rgba(255, 255, 255, 0.16) 45%,
                 rgba(255, 255, 255, 0) 76%);
             filter: blur(0.5px);
             pointer-events: none;
@@ -2172,15 +2172,15 @@
         .explore-mic-fab.vip-locked {
             font-size: 28px;
             background: radial-gradient(circle at 50% 34%,
-                #e2e7ee 0%,
-                #c1c9d4 38%,
-                #9ba5b3 68%,
-                #7b8593 100%);
+                #dde3ea 0%,
+                #c6cdd7 38%,
+                #a8b1bd 68%,
+                #8f98a5 100%);
             box-shadow:
                 0 0 0 7px #67707e,
                 0 0 0 8px rgba(255, 255, 255, 0.12),
-                inset 0 4px 8px rgba(255, 255, 255, 0.60),
-                inset 0 -10px 16px rgba(0, 0, 0, 0.26),
+                inset 0 3px 6px rgba(255, 255, 255, 0.50),
+                inset 0 -7px 12px rgba(0, 0, 0, 0.20),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.30),
                 0 0 18px rgba(154, 164, 178, 0.38),
                 0 0 44px rgba(154, 164, 178, 0.20),
@@ -2189,15 +2189,15 @@
         /* 录音中：红色凸起按钮 + 扩散光环（光环走伪元素，不动侧壁） */
         .explore-mic-fab.recording {
             background: radial-gradient(circle at 50% 34%,
-                #ffb0a4 0%,
-                #ff6f60 38%,
-                #ef4132 68%,
-                #b81c10 100%);
+                #ffa89a 0%,
+                #ff7566 38%,
+                #f04d3e 68%,
+                #c22c1f 100%);
             box-shadow:
                 0 0 0 7px #8f160c,
                 0 0 0 8px rgba(255, 255, 255, 0.12),
-                inset 0 4px 8px rgba(255, 255, 255, 0.48),
-                inset 0 -10px 16px rgba(0, 0, 0, 0.34),
+                inset 0 3px 6px rgba(255, 255, 255, 0.40),
+                inset 0 -7px 12px rgba(0, 0, 0, 0.26),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.24),
                 0 0 20px rgba(255, 75, 62, 0.62),
                 0 0 48px rgba(216, 31, 18, 0.38),
