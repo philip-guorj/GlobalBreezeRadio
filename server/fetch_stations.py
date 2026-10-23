@@ -265,6 +265,59 @@ def is_dirty_favicon(url):
                or _FAV_PATH_RX.search(url) or _FAV_PSEUDO_RX.search(url))
 
 
+# ============================================================
+# 国家名归一化（与 2026-10-23 生产库归一保持一致）
+# ============================================================
+# radio-browser 同一国家存在多种写法（"The United States Of America" vs "United States"），
+# 生产库已按 countrycode 多数派归一；本表防止同步时再引入异写。
+# TW 不在表内：由 map_station 的产品决策特例统一为 "Taiwan, Province of China"。
+CANONICAL_COUNTRY = {
+    "AE": "United Arab Emirates",
+    "BA": "Bosnia and Herzegovina",
+    "BS": "Bahamas",
+    "CD": "Democratic Republic of the Congo",
+    "CI": "Ivory Coast",
+    "DO": "Dominican Republic",
+    "FK": "Falkland Islands",
+    "GB": "United Kingdom",
+    "IM": "Isle of Man",
+    "IR": "Iran",
+    "KP": "North Korea",
+    "KR": "South Korea",
+    "KY": "Cayman Islands",
+    "MD": "Moldova",
+    "MK": "North Macedonia",
+    "NE": "Niger",
+    "NL": "Netherlands",
+    "PH": "Philippines",
+    "PS": "Palestine",
+    "RU": "Russia",
+    "SY": "Syria",
+    "TR": "Turkey",
+    "TT": "Trinidad and Tobago",
+    "TZ": "Tanzania",
+    "US": "United States",
+    "VC": "Saint Vincent and the Grenadines",
+    "VE": "Venezuela",
+}
+
+
+def normalize_country(country, countrycode):
+    """按 countrycode 将国家名归一为标准写法。
+
+    - code 在表内且 country 非空 → 返回标准名（含 country 与标准名不等值的情况）
+    - country 为空 → 不擅自补全，原样返回
+    - code 未知 → 原样返回
+    """
+    cc = (countrycode or "").strip().upper()
+    canonical = CANONICAL_COUNTRY.get(cc)
+    if not canonical:
+        return (country or "").strip()
+    if not (country or "").strip():
+        return country or ""
+    return canonical
+
+
 def clean_favicon(url):
     """入库前清洗：明确非图片的 favicon 置空，避免脏数据随抓取回写。"""
     return "" if is_dirty_favicon(url) else url
@@ -274,6 +327,9 @@ def map_station(api_data):
     """将 API 返回的 JSON 映射为数据库行"""
     raw_lat = api_data.get("geo_lat")
     raw_lng = api_data.get("geo_long")
+    _cc = api_data.get("countrycode", "")
+    # 台湾统一使用规范名称（产品决策）；其余国家按 countrycode 归一写法
+    _country = "Taiwan, Province of China" if _cc == "TW" else api_data.get("country", "")
     return {
         "station_uuid": api_data.get("stationuuid", ""),
         "name": (api_data.get("name", "") or "").strip(),
@@ -281,9 +337,8 @@ def map_station(api_data):
         "url_resolved": api_data.get("url_resolved") or api_data.get("url") or "",
         "homepage": api_data.get("homepage", ""),
         "favicon": clean_favicon(api_data.get("favicon", "")),
-        "countrycode": api_data.get("countrycode", ""),
-        # 所有台湾电台统一使用规范名称
-        "country": "Taiwan, Province of China" if api_data.get("countrycode") == "TW" else api_data.get("country", ""),
+        "countrycode": _cc,
+        "country": normalize_country(_country, _cc),
         "state": api_data.get("state", ""),
         "language": api_data.get("language", ""),
         "languagecodes": api_data.get("languagecodes", ""),
@@ -320,6 +375,8 @@ def upsert_batch(cur, stations):
     for i in range(0, total, batch_size):
         batch = stations[i:i + batch_size]
         for s in batch:
+            # 双保险：任何绕过 map_station 的构造路径也归一国家名（2026-10-23 归一）
+            s["country"] = normalize_country(s.get("country"), s.get("countrycode"))
             sp_counter += 1
             sp_name = f"upsert_sp_{sp_counter}"
             try:

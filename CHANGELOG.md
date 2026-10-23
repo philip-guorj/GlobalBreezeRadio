@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1084 | 6.9.9 | 2026-10-23 | patch | chore(data): 统一 stations 国家名（2867 行按 countrycode 多数派归一，28 组写法合并）；同步脚本加 normalize_country 防复发 |
 | 1083 | 6.9.8 | 2026-10-23 | patch | 搜索页按钮文案：简单搜索 |
 | 1082 | 6.9.7 | 2026-10-23 | patch | 搜索页拆分简单搜索与 AI 大按钮；简单搜索 12 条/页、100 条上限 |
 | 1081 | 6.9.6 | 2026-10-23 | patch | chore: 原生后台上报 source 统一为 Android（与 JS 端一致） |
