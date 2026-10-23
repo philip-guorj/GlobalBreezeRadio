@@ -67,11 +67,22 @@ PROD_API_DIR = "/home/ubuntu"
 SANDBOX_API_SERVICE = "br-api-dev"
 SANDBOX_API_PORT = 8101
 # 运行期必需模块，漏一个就会重演上面的事故
-API_RUNTIME_FILES = ("embedding_service.py", "semantic_search.py",
-                     "transcribe_service.py", "api_server.py",
-                     # 权益校验也属于运行期模块：曾漏同步导致沙箱 IAP 验签缺
-                     # ES256(DER) 修复、_grant_or_extend 参数不匹配
-                     "entitlement.py")
+# 沙箱 API 运行时文件 = server/ 下所有顶层 .py，整目录同步。
+# 历史教训：以前是白名单（4 个文件），entitlement.py 长期没同步，
+# 沙箱 IAP 验签缺 ES256(DER) 修复、_grant_or_extend 参数不匹配，
+# 又因为 api_server.py 是新版，调用直接 TypeError。白名单必然漂移，
+# 改成"除了 dev/.env 之外全量镜像"。
+API_SYNC_SKIP = {"__init__.py"}          # 保留占位：顶层脚本即便多余也无害
+
+
+def local_api_files() -> tuple:
+    """server/ 下需要同步到沙箱的 .py（顶层，按名排序，便于日志比对）。"""
+    d = os.path.join(LOCAL_DIR, "server")
+    return tuple(sorted(
+        fn for fn in os.listdir(d)
+        if fn.endswith(".py") and fn not in API_SYNC_SKIP
+        and os.path.isfile(os.path.join(d, fn))
+    ))
 # 缺了这些配置，语义搜索同样会静默降级
 API_REQUIRED_ENV = ("BR_EMBED_PROVIDER", "BR_SILICONFLOW_API_KEY")
 API_ENV_PREFIXES = ("BR_EMBED_", "BR_SEARCH_LLM_", "BR_SILICONFLOW_", "BR_AI_SILICONFLOW_")
@@ -390,7 +401,7 @@ print(",".join(key_of(x) for x in add) if add else "NONE")
 
 def _rollback_sandbox_api(client):
     print("  ↩️ 回滚沙箱 API 到同步前的文件...")
-    for name in API_RUNTIME_FILES:
+    for name in local_api_files():
         remote = f"{SANDBOX_API_DIR}/{name}"
         run(client, f"if [ -f {remote}.bak.deploy ]; then cp -f {remote}.bak.deploy {remote}; fi", timeout=30)
     run(client, f"sudo systemctl restart {SANDBOX_API_SERVICE}", timeout=90)
@@ -414,8 +425,11 @@ def sync_sandbox_api(client, sftp, dry_run: bool = False, sync_env: bool = False
 
     env_ok = _ensure_sandbox_api_env(client, sftp, sync_env=sync_env)
 
+    files = local_api_files()
+    print(f"  待同步 {len(files)} 个 .py（server/ 顶层全量，dev/.env 不动）")
+
     changed, failed = [], []
-    for name in API_RUNTIME_FILES:
+    for name in files:
         local = os.path.join(LOCAL_DIR, "server", name)
         remote = f"{SANDBOX_API_DIR}/{name}"
         _assert_sandbox_api_target(remote)
