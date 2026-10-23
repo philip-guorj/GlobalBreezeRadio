@@ -2097,7 +2097,7 @@
         }
         .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
         .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
-        /* 语音搜索：3D 实体按钮（圆形浮起 + 底部厚度 + 按下下沉） */
+        /* 语音搜索：3D 实体按钮（垂直凸出于屏幕，四周均匀侧壁） */
         .explore-mic-fab {
             position: fixed;
             left: 50%;
@@ -2115,42 +2115,39 @@
             justify-content: center;
             cursor: pointer;
             z-index: 9400;
-            /* 顶面：主色，上浅下深 */
-            background: linear-gradient(180deg, #8b7cff 0%, #6158ff 52%, #3f4fe0 100%);
+            /* 顶面近乎平色，避免出现朝向/倾斜感 */
+            background: linear-gradient(180deg, #6f63ff 0%, #5b52f2 100%);
+            /* 均匀一圈深色侧壁 + 对称外发光 = 垂直于屏幕凸起 */
             box-shadow:
-                0 8px 0 #2b33a8,
-                0 16px 26px rgba(43, 51, 168, 0.38),
-                inset 0 2px 0 rgba(255, 255, 255, 0.45),
-                inset 0 -4px 8px rgba(0, 0, 0, 0.22);
+                0 0 0 6px #3a3fb5,
+                0 0 22px rgba(58, 63, 181, 0.45),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.28);
             transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
-        /* 按下：整体下沉到"厚度"位置，阴影同步收窄 */
+        /* 按下：原地压入，侧壁变薄，不位移 */
         .explore-mic-fab:active {
-            transform: translateX(-50%) translateY(7px);
+            transform: translateX(-50%) scale(0.95);
             box-shadow:
-                0 1px 0 #2b33a8,
-                0 6px 12px rgba(43, 51, 168, 0.30),
-                inset 0 2px 0 rgba(255, 255, 255, 0.35),
-                inset 0 -3px 6px rgba(0, 0, 0, 0.26);
+                0 0 0 2px #3a3fb5,
+                0 0 12px rgba(58, 63, 181, 0.40),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.20);
         }
-        /* 非会员：灰色实体按钮 */
+        /* 非会员：灰色实体按钮，同样均匀侧壁 */
         .explore-mic-fab.vip-locked {
             font-size: 28px;
-            background: linear-gradient(180deg, #cfd6df 0%, #9aa4b2 52%, #707b8a 100%);
+            background: linear-gradient(180deg, #b9c2cf 0%, #98a3b1 100%);
             box-shadow:
-                0 8px 0 #4d5766,
-                0 14px 22px rgba(0, 0, 0, 0.28),
-                inset 0 2px 0 rgba(255, 255, 255, 0.55),
-                inset 0 -4px 8px rgba(0, 0, 0, 0.20);
+                0 0 0 6px #6a7484,
+                0 0 20px rgba(0, 0, 0, 0.28),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.40);
         }
-        /* 录音中：红色实体按钮 + 扩散光环（光环用伪元素，不影响厚度阴影） */
+        /* 录音中：红色实体按钮 + 扩散光环（光环用伪元素，不影响侧壁） */
         .explore-mic-fab.recording {
-            background: linear-gradient(180deg, #ff8a7a 0%, #ff4b3e 55%, #d81f12 100%);
+            background: linear-gradient(180deg, #ff6a5c 0%, #e63a2c 100%);
             box-shadow:
-                0 8px 0 #8f0f06,
-                0 16px 26px rgba(216, 31, 18, 0.42),
-                inset 0 2px 0 rgba(255, 255, 255, 0.45),
-                inset 0 -4px 8px rgba(0, 0, 0, 0.22);
+                0 0 0 6px #8f0f06,
+                0 0 24px rgba(216, 31, 18, 0.50),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.28);
         }
         .explore-mic-fab.recording::before {
             content: '';
