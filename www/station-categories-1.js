@@ -651,16 +651,15 @@
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
             // AI 搜索独立成一个大按钮：简单搜索谁都能用，AI 是会员功能
-            + '  <div class="explore-ai-row">'
-            + '    <button class="explore-mic-btn" id="exploreMicBtn" onclick="_toggleVoiceSearch()" title="' + _t('voiceSearch') + '">🎤</button>'
-            + '    <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
-            + '      <span class="explore-ai-star">✨</span>'
-            + '      <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
-            + '      <span class="explore-ai-lock" id="exploreAiLock"></span>'
-            + '    </button>'
-            + '  </div>'
+            + '  <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
+            + '    <span class="explore-ai-star">✨</span>'
+            + '    <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
+            + '    <span class="explore-ai-lock" id="exploreAiLock"></span>'
+            + '  </button>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>'
+            // 语音：大圆形浮动按钮，钉在页面底部（不随内容滚动）
+            + '<button class="explore-mic-fab" id="exploreMicBtn" onclick="_toggleVoiceSearch()" title="' + _t('voiceSearch') + '">🎤</button>'
             + '</div>';
 
         container.innerHTML = html + _buildConnectivityHTML();

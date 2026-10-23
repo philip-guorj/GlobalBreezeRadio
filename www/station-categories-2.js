@@ -329,6 +329,36 @@
                   && window.MediaRecorder && _pickAudioMime());
     };
 
+    /** 计算浮动按钮该离底部多远：避让导航栏和迷你播放条 */
+    function _micBottomOffset() {
+        var nav = document.getElementById('bottomNav');
+        var player = document.getElementById('bottomPlayerBar');
+        var anchor = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+        if (player) {
+            var cs = getComputedStyle(player);
+            var pr = player.getBoundingClientRect();
+            if (cs.display !== 'none' && cs.visibility !== 'hidden' && pr.height > 0) {
+                anchor = Math.min(anchor, pr.top);
+            }
+        }
+        return Math.max(16, Math.round(window.innerHeight - anchor + 12));
+    }
+
+    function _positionMicFab() {
+        var btn = document.getElementById('exploreMicBtn');
+        if (!btn) return;
+        var b = _micBottomOffset() + 'px';
+        if (btn.style.bottom !== b) btn.style.bottom = b;
+    }
+    window._positionMicFab = _positionMicFab;
+
+    // 播放条随时可能出现/消失，低频轮询一次位置即可（只读两个 rect，开销极小）
+    if (!window._brMicPosHooked) {
+        window._brMicPosHooked = true;
+        window.addEventListener('resize', function() { _positionMicFab(); });
+        setInterval(_positionMicFab, 1500);
+    }
+
     /** 同步麦克风按钮：不支持/关掉 AI → 隐藏；非会员 → 锁 */
     window._syncVoiceBtn = function() {
         var btn = document.getElementById('exploreMicBtn');
@@ -342,6 +372,7 @@
         btn.classList.toggle('vip-locked', !isVip);
         btn.textContent = isVip ? '🎤' : '🔒';
         btn.title = isVip ? (_t('voiceSearch') || '语音搜索') : 'VIP';
+        _positionMicFab();
     };
 
     function _setMicState(state) {
@@ -361,6 +392,7 @@
             btn.disabled = false;
             window._syncVoiceBtn();
         }
+        _positionMicFab();
     }
 
     function _cleanupVoice() {
