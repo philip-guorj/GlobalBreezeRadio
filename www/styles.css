@@ -2043,13 +2043,14 @@
             flex: 1;
             width: auto;
         }
+        /* 与「重置」按钮同色：白底/深色灰底，靠字重区分主次 */
         .explore-search-btn {
             width: 100%;
             padding: 11px;
-            border: none;
+            border: 1px solid var(--gray-300);
             border-radius: 10px;
-            background: var(--primary);
-            color: #fff;
+            background: #fff;
+            color: var(--gray-700);
             font-size: var(--font-14);
             font-weight: 600;
             cursor: pointer;
@@ -2227,6 +2228,7 @@
             .explore-section { background: #1f1f1f; }
             .explore-btn { background: #272727; border-color: #333; color: #d4d4d4; }
             .explore-reset-btn { background: #272727; border-color: #333; color: #d4d4d4; }
+            .explore-search-btn { background: #272727; border-color: #333; color: #d4d4d4; }
             .paged-load-more { border-color: #333; color: var(--primary-light); }
             .paged-load-more:active { background: #333; }
             .explore-picker { background: #272727; border-color: #444; }
