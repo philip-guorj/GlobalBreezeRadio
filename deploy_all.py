@@ -404,6 +404,7 @@ def main():
             # 漏同步会直接 500，必须跟 api_server.py 一起发
             "server/semantic_search.py",
             "server/embedding_service.py",
+            "server/transcribe_service.py",
             # 向量库建库/增量。embed_incremental.py 由 crontab 调用
             # （30 1,9,17 * * *），漏同步会让 cron 一直跑旧版本
             "server/build_full.py",
