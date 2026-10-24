@@ -87,7 +87,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel
 
 # AI 服务（无 API Key 时优雅降级）
-from ai_service import ai_service, _robust_json_loads, _with_hard_timeout, _strip_describe_noise, _clean_subtitle
+from ai_service import ai_service, _robust_json_loads, _with_hard_timeout, _strip_describe_noise, _clean_subtitle, _is_truncated_ending, _THINK_KEYWORDS
 
 # 语义检索内核（向量召回 + LLM 精排 + 意图兜底）
 try:
@@ -3849,21 +3849,24 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
             # 历史缓存可能带"然后简介："等废话前缀，统一剥离后再返回
             parts = re.split(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", cached_desc, 1, flags=re.IGNORECASE)
             if len(parts) == 2:
-                return {
-                    "station_uuid": station_uuid,
-                    "name": station["name"],
-                    "description": _strip_describe_noise(parts[1]),
-                    "subtitle": _clean_subtitle(parts[0]),
-                    "source": "cached",
-                }
+                _desc_body = _strip_describe_noise(parts[1])
+                _sub = _clean_subtitle(parts[0])
             else:
+                _desc_body = _strip_describe_noise(cached_desc)
+                _sub = ""
+            # 防御校验：老版本管线在截断检测上线前写入的半截简介/思考残留缓存
+            # 会在 30 天窗口内反复命中（EPG 任务还会刷新 updated_at 使其永不过期），
+            # 此处对缓存正文做与生成端一致的收尾/思考检测，不合格视为未命中 → 现场重生成覆盖
+            _bad = (not _desc_body) or _is_truncated_ending(_desc_body) or any(k in _desc_body for k in _THINK_KEYWORDS)
+            if not _bad:
                 return {
                     "station_uuid": station_uuid,
                     "name": station["name"],
-                    "description": _strip_describe_noise(cached_desc),
-                    "subtitle": "",
+                    "description": _desc_body,
+                    "subtitle": _sub,
                     "source": "cached",
                 }
+            logging.warning(f"[ai_describe] 缓存正文不合格（截断/思考残留），重新生成 uuid={station_uuid}")
 
 
 
