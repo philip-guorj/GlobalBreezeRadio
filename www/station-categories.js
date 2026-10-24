@@ -322,7 +322,18 @@ function _renderRecommendPage(container) {
      * @param {boolean} defaultExpand 初访（无保存的折叠状态）时是否默认展开本栏目；
      *        由 _enableAccordion 识别，本栏目无数据未渲染时自动回退到首个栏目
      */
+    /** 新闻类语言过滤（渲染层）：只过滤「新闻/语言类」电台，音乐台保留 */
+    function _lpFilterStations(arr) {
+        try {
+            if (window.LanguagePrefs && typeof window.LanguagePrefs.filterListStrict === 'function') {
+                return window.LanguagePrefs.filterListStrict(arr || []);
+            }
+        } catch (e) {}
+        return arr || [];
+    }
+
     function _buildRecommendSection(icon, title, stationsList, secKey, defaultExpand) {
+        stationsList = _lpFilterStations(stationsList);
         if (!stationsList || stationsList.length === 0) return '';
         _sectionStationsMap[secKey] = stationsList; // 登记栏目完整数组，供播放时写入队列
         var _t = window.t || function(k) { return k; };
@@ -423,7 +434,7 @@ function _renderRecommendPage(container) {
      */
     function _setListSection(key, stations, limit, opts) {
         opts = opts || {};
-        var list = (stations || []).slice();
+        var list = _lpFilterStations((stations || []).slice());
         var max = (typeof limit === 'number' && limit > 0) ? limit : list.length;
         // 推荐页会因切栏目/异步数据到达反复重渲染：重渲染时保留用户已展开的条数，
         // 否则「显示更多」点出来的内容会自己缩回 12 个（首次进入无历史状态，仍是 12 个）
@@ -570,6 +581,7 @@ function _renderRecommendPage(container) {
             if (!grid.isConnected) return;
             stations = _usableStations(stations);
             stations = _filterChineseRegion(stations);   // 地区闸门（缓存路径也走这里）
+            stations = _lpFilterStations(stations);      // 新闻类语言过滤（只滤新闻/语言类）
             if (stations.length === 0) {
                 grid.innerHTML = '<div class="recommend-empty">' + (window.t ? window.t('noRecommendData') : '暂无推荐') + '</div>';
                 return;
@@ -921,6 +933,7 @@ function _renderRecommendPage(container) {
                 return true;
             })
             .sort(function(a, b) { return _score(b) - _score(a); });
+        all = _lpFilterStations(all);   // 新闻类语言偏好过滤
 
         if (all.length === 0) {
             container.innerHTML = '<div class="category-empty">' + (window.t('noNewsStation') || '暂无新闻电台') + '</div>' + _buildConnectivityHTML();

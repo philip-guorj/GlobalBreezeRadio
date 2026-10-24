@@ -360,6 +360,9 @@
                     } else if (currentLanguage && currentLanguage !== 'english' && currentLanguage !== 'all' && currentLanguage !== 'favorites' && stations.length > 200) {
                         console.log('[BuiltinCache] ⏭️ 用户已选择语言(' + currentLanguage + ')，跳过内置替换');
                     } else {
+                        // 新闻类语言偏好：留存过滤前镜像（供偏好变更时重滤恢复），再过滤
+                        try { window._lpBasicRaw = list.slice(); } catch (e) {}
+                        if (typeof window.LanguagePrefs !== 'undefined') list = window.LanguagePrefs.filterList(list);
                         displayStations(list, false);
                         BRState.setStations(list);  // 同步更新 stations
                         updateHeaderPlaceholder();

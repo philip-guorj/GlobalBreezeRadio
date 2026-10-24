@@ -269,6 +269,13 @@
                     });
                 });
 
+                // 新闻类语言偏好：内容类磁贴（新闻/谈话等播报类）按语言选择过滤；
+                // 语言磁贴是用户显式浏览某语言，跳过（音乐类命中 filterList 会原样保留）。
+                if (group.type !== 'language' && window.LanguagePrefs
+                    && typeof window.LanguagePrefs.filterListStrict === 'function') {
+                    try { stations = window.LanguagePrefs.filterListStrict(stations); } catch (e) {}
+                }
+
                 var grid = panel.querySelector('.cat-tile-panel-loading');
                 if (!grid) return;
 

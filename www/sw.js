@@ -33,6 +33,7 @@ const PRECACHE_URLS = [
     '/i18n-manager.js',
     '/api-manager.js',
     '/user-location.js',
+    '/language-prefs.js',
     '/audio-context.js',
     '/visualization.js',
     '/volume-stabilizer.js',

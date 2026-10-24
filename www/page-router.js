@@ -102,6 +102,12 @@
     function _onPageSwitch(page) {
         switch (page) {
             case 'home':
+                // 新闻类语言偏好变更后回到首页：重建当前分类视图（推荐页数据由渲染层过滤）
+                if (window._lpPrefsDirty) {
+                    window._lpPrefsDirty = false;
+                    try { if (typeof window._refreshCategoryPages === 'function') window._refreshCategoryPages(); } catch (e) {}
+                    try { if (typeof _refreshCategoryPages === 'function') _refreshCategoryPages(); } catch (e) {}
+                }
                 // 主页：恢复电台列表滚动位置
                 _restoreScrollPosition();
                 break;

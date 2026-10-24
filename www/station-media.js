@@ -594,7 +594,12 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         try {
             if (typeof BUILTIN_STATIONS !== 'undefined' && BUILTIN_STATIONS.length > 0) {
                 // 将压缩字段展开为全名（stations_data.js 用 n/c/l/t 等，但描述/相似推荐需要全名）
-                BRState.setStations(BUILTIN_STATIONS);
+                // 播听语言偏好过滤：只滤语言类节目（新闻/访谈等），音乐台保留（language-prefs.js）
+                var _lp = (typeof window.LanguagePrefs !== 'undefined') ? window.LanguagePrefs : null;
+                try { window._lpBasicRaw = BUILTIN_STATIONS.slice(); } catch (e) {}
+                var _lpFiltered = _lp ? _lp.filterList(BUILTIN_STATIONS) : BUILTIN_STATIONS;
+                _lpFiltered.length !== BUILTIN_STATIONS.length && console.log('[LP] 内置电台按播听语言偏好过滤: ' + BUILTIN_STATIONS.length + ' → ' + _lpFiltered.length);
+                BRState.setStations(_lpFiltered);
                 displayStations(stations, false);
                 updateHeaderPlaceholder();
                 console.log('已显示内置电台（' + stations.length + '个），8分钟后尝试从服务器更新...');
@@ -900,6 +905,14 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             }
             
             if (validStations.length > 0) {
+                // 新闻类语言偏好：留存过滤前的原始镜像（供偏好变更时重滤恢复）
+                try {
+                    if (!isLoadMore && window._dataIsLangFiltered !== true && validStations.length >= 100) {
+                        window._lpBasicRaw = validStations.slice();
+                    }
+                } catch (e) {}
+                // 播听语言偏好过滤（guard：语言磁贴模式 _dataIsLangFiltered=true 时 filterList 原样返回）
+                if (typeof window.LanguagePrefs !== 'undefined') validStations = window.LanguagePrefs.filterList(validStations);
                 if (isLoadMore) {
                     // 追加模式：合并去重
                     const existingUrls = new Set(stations.map(s => resolveStreamUrl(s)));
@@ -952,6 +965,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             const json = await response.json();
             const newStations = json.data || json;
             if (newStations.length > 0) {
+                if (typeof window.LanguagePrefs !== 'undefined') newStations = window.LanguagePrefs.filterList(newStations);
                 BRState.setStations(newStations);
                 currentOffset = 0;
                 displayStations(stations, true);
@@ -1051,5 +1065,47 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
     }
 
     function reportPlayback(station, delayMs, success) { return window.PlayerCore.reportPlayback(station, delayMs, success); }
+
+    // —— 新闻类语言偏好变更：重滤主列表 + 重渲染当前分类页 ——
+    // 用启动/换源时留存的原始镜像（_lpBasicRaw）重算，保证「取消语言限制」时被滤掉的台能恢复。
+    window.addEventListener('br:audible-langs-changed', function () {
+        try {
+            var lp = (typeof window.LanguagePrefs !== 'undefined') ? window.LanguagePrefs : null;
+            if (!lp) return;
+            var _isHome = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() === 'home' : true;
+
+            // 磁贴模式（_dataIsLangFiltered=true）：主列表由服务端按磁贴语言筛过，不重算；
+            // 但推荐页/新闻页等渲染层仍会按偏好过滤（filterListStrict）。
+            if (window._dataIsLangFiltered !== true) {
+                var raw = window._lpBasicRaw;
+                var base = (raw && raw.length > 0) ? raw.slice() : stations.slice();
+                // 合并原始镜像之后追加的电台（加载更多等），避免重滤后丢页
+                try {
+                    var seen = {};
+                    base.forEach(function (s) { seen[(s.url_resolved || s.url || s.id || '')] = 1; });
+                    stations.forEach(function (s) {
+                        var k = (s.url_resolved || s.url || s.id || '');
+                        if (k && !seen[k]) { seen[k] = 1; base.push(s); }
+                    });
+                } catch (e) {}
+                if (base.length > 0) {
+                    var prefs = lp.get();
+                    var filtered = (prefs && prefs.length > 0) ? lp.filterList(base) : base;
+                    BRState.setStations(filtered);
+                    try { displayStations(stations, false); } catch (e) {}
+                    console.log('[LP] 语言偏好变更，主列表重滤: ' + base.length + ' → ' + filtered.length);
+                }
+            }
+
+            // 重渲染当前分类页（推荐页的全球热播/歌单/附近/猜你喜欢是独立数据流）
+            if (_isHome) {
+                try { window._refreshCategoryPages(); } catch (e) {}
+            } else {
+                window._lpPrefsDirty = true;   // 不在首页：回到首页时再刷新
+            }
+        } catch (e) {
+            console.warn('[LP] 主列表重滤失败:', e && e.message);
+        }
+    });
 
 

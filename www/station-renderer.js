@@ -866,6 +866,12 @@ function displayStations(stationList, showMoreButton, forceShow) {
 
     const listEl = document.getElementById('stationList');
     if (listEl) listEl.style.display = '';
+    // 新闻类语言偏好：滤后不足 3 台时给「放宽限制」提示条（language-prefs.js）
+    try {
+        if (window.LanguagePrefs && typeof window.LanguagePrefs.renderRelaxHint === 'function') {
+            window.LanguagePrefs.renderRelaxHint(stationList ? stationList.length : 0);
+        }
+    } catch (e) {}
 
     const audio = document.getElementById('audioPlayer');
     const playIcon = document.getElementById('playIcon');
