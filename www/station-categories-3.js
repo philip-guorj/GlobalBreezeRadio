@@ -475,25 +475,131 @@
                 + '</div>';
         }
 
-        // ======== 5.5 自动播放开关 ========
+        // ======== 5.5 自动播放（开关 + 模式选择 + 开机电台选择弹层） ========
         (function() {
             var apInfo = document.getElementById('mineAutoPlayInfo');
             if (!apInfo) return;
-            apInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
-                + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + t('settingsAutoPlayDesc') + '</div>'
+            var _t = window.t || function(k) { return k; };
+            var mode = localStorage.getItem('radioAutoPlayMode') || 'default';
+            var customUuid = localStorage.getItem('radioAutoPlayCustomUuid') || '';
+
+            function _customName() {
+                if (!customUuid) return _t('apCustomNone');
+                var favs = [];
+                try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch (e) {}
+                for (var i = 0; i < favs.length; i++) {
+                    var fu = favs[i].station_uuid || favs[i].station_id || favs[i].id || '';
+                    if (String(fu) === customUuid) return favs[i].name || _t('apCustomNone');
+                }
+                return _t('apCustomNone');
+            }
+
+            apInfo.innerHTML =
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+                + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _t('settingsAutoPlayDesc') + '</div>'
                 + '<label class="br-toggle" style="flex-shrink:0;">'
                 + '<input type="checkbox" id="mineAutoPlayToggle">'
                 + '<span class="br-toggle-slider"></span>'
                 + '</label>'
-                + '</div>';
+                + '</div>'
+                + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(120,120,128,.15);">'
+                + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _t('settingsAutoPlayMode') + '</div>'
+                + '<select id="mineAutoPlayModeSel" style="max-width:60%;font-size:12px;padding:5px 8px;border-radius:8px;border:1px solid var(--gray-300);background:transparent;color:inherit;outline:none;">'
+                + '<option value="default"' + (mode === 'default' ? ' selected' : '') + '>' + _t('apModeDefault') + '</option>'
+                + '<option value="last"' + (mode === 'last' ? ' selected' : '') + '>' + _t('apModeLast') + '</option>'
+                + '<option value="custom"' + (mode === 'custom' ? ' selected' : '') + '>' + _t('apModeCustom') + '</option>'
+                + '</select>'
+                + '</div>'
+                + (mode === 'custom'
+                    ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;">'
+                    +   '<div style="font-size:12px;color:var(--gray-500);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                    +     '<span style="color:var(--gray-400);">' + _t('apCustomPick') + '：</span><b style="color:inherit;">' + _escapeHtml(_customName()) + '</b>'
+                    +   '</div>'
+                    +   '<button id="mineAutoPlayPickBtn" style="flex-shrink:0;font-size:11px;padding:4px 10px;border-radius:8px;border:1px solid var(--primary);background:transparent;color:var(--primary);cursor:pointer;">' + _t('apCustomPick') + '</button>'
+                    + '</div>'
+                    : '')
+                + '';
+
             var apToggle = document.getElementById('mineAutoPlayToggle');
             if (apToggle) {
                 var apVal = localStorage.getItem('radioAutoPlay');
                 apToggle.checked = apVal !== null ? apVal === 'true' : true;
                 apToggle.onchange = function() {
                     localStorage.setItem('radioAutoPlay', this.checked ? 'true' : 'false');
-                    if (window.showToast) window.showToast(t('settingsAutoPlay') + (this.checked ? ' ✓' : ' ✕'), 2000);
+                    if (window.showToast) window.showToast(_t('settingsAutoPlay') + (this.checked ? ' ✓' : ' ✕'), 2000);
                 };
+            }
+            var modeSel = document.getElementById('mineAutoPlayModeSel');
+            if (modeSel) {
+                modeSel.onchange = function() {
+                    localStorage.setItem('radioAutoPlayMode', this.value);
+                    // 切到 custom 且无已选 → 立即弹层
+                    if (this.value === 'custom' && !localStorage.getItem('radioAutoPlayCustomUuid')) {
+                        _openPickOverlay();
+                    }
+                    // 重新渲染「我的」页让 custom 行显隐
+                    if (window.refreshMinePage) window.refreshMinePage();
+                };
+            }
+            var pickBtn = document.getElementById('mineAutoPlayPickBtn');
+            if (pickBtn) pickBtn.onclick = _openPickOverlay;
+
+            // ===== 选台弹层：全量收藏 + 搜索框 =====
+            function _openPickOverlay() {
+                var favs = [];
+                try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch (e) {}
+                var overlay = document.createElement('div');
+                overlay.className = 'ap-pick-overlay';
+                var _t2 = window.t || function(k) { return k; };
+                var listHtml = '<div class="ap-pick-list" style="max-height:260px;overflow-y:auto;margin-top:10px;"></div>';
+                overlay.innerHTML =
+                    '<div class="ap-pick-modal">'
+                    + '<div class="ap-pick-title">' + _t2('apCustomPick') + '</div>'
+                    + '<input class="ap-pick-search" type="search" placeholder="' + _t2('apSearchPlaceholder') + '" autocomplete="off" style="width:100%;box-sizing:border-box;font-size:14px;padding:8px 12px;border-radius:8px;border:1px solid var(--gray-300);outline:none;">'
+                    + (favs.length ? listHtml : '<div style="margin-top:14px;font-size:13px;color:var(--gray-400);text-align:center;">' + _t2('apNoFav') + '</div>')
+                    + '</div>';
+                document.body.appendChild(overlay);
+                function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+                overlay.onclick = function(e) { if (e.target === overlay) close(); };
+                var search = overlay.querySelector('.ap-pick-search');
+                var listEl = overlay.querySelector('.ap-pick-list');
+
+                function renderItems(filter) {
+                    if (!listEl) return;
+                    var kw = (filter || '').trim().toLowerCase();
+                    var items = favs;
+                    if (kw) items = favs.filter(function(f) {
+                        return (f.name || '').toLowerCase().indexOf(kw) !== -1
+                            || (f.country || '').toLowerCase().indexOf(kw) !== -1
+                            || (f.language || '').toLowerCase().indexOf(kw) !== -1;
+                    });
+                    listEl.innerHTML = items.map(function(f) {
+                        var u = String(f.station_uuid || f.station_id || f.id || '');
+                        var sel = (u === customUuid) ? ' ap-selected' : '';
+                        var icon = f.favicon && f.favicon !== 'null' ? ('<img src="' + _escapeHtml(f.favicon) + '" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" onerror="this.style.display=\'none\'">') : '<div style="width:28px;height:28px;border-radius:50%;background:var(--gray-200);"></div>';
+                        return '<button class="ap-pick-item' + sel + '" data-uuid="' + _escapeHtml(u) + '" data-name="' + _escapeHtml(f.name || '') + '">'
+                            + icon
+                            + '<span class="ap-pick-name">' + _escapeHtml(f.name || '—') + '</span>'
+                            + '<span class="ap-pick-meta">' + _escapeHtml((f.countrycode || f.country || '')) + '</span>'
+                            + (u === customUuid ? '<span class="ap-pick-check">✓</span>' : '')
+                            + '</button>';
+                    }).join('');
+                    listEl.querySelectorAll('.ap-pick-item').forEach(function(btn) {
+                        btn.onclick = function() {
+                            var u = this.getAttribute('data-uuid');
+                            var n = this.getAttribute('data-name');
+                            localStorage.setItem('radioAutoPlayCustomUuid', u);
+                            if (window.showToast) window.showToast(_t2('apOk') + '：' + n, 1800);
+                            close();
+                            if (window.refreshMinePage) window.refreshMinePage();
+                        };
+                    });
+                }
+                renderItems('');
+                if (search) {
+                    search.oninput = function() { renderItems(this.value); };
+                    setTimeout(function() { try { search.focus(); } catch (e) {} }, 80);
+                }
             }
         })();
 

@@ -5693,3 +5693,56 @@
                 font-size: 16px !important;
             }
         }
+
+        /* 自动播放：选开机电台弹层（全量收藏 + 搜索） */
+        .ap-pick-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: flex; align-items: flex-end; justify-content: center;
+            z-index: 10000;
+        }
+        .ap-pick-modal {
+            width: 100%; max-width: 480px;
+            background: var(--bg, #fff);
+            border-radius: 16px 16px 0 0;
+            padding: 16px 16px 20px;
+            box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+        }
+        .ap-pick-title {
+            font-size: 15px; font-weight: 700;
+            color: var(--gray-700);
+            margin-bottom: 10px;
+        }
+        .ap-pick-item {
+            display: flex; align-items: center; gap: 10px;
+            width: 100%;
+            padding: 8px 6px;
+            border: none; background: transparent;
+            border-bottom: 1px solid rgba(120, 120, 128, 0.1);
+            cursor: pointer;
+            text-align: left;
+            color: inherit;
+            font-size: 13px;
+        }
+        .ap-pick-item:active { background: rgba(var(--primary-rgb, 213, 67, 47), 0.06); }
+        .ap-pick-name {
+            flex: 1;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            font-weight: 500;
+        }
+        .ap-pick-meta {
+            font-size: 11px; color: var(--gray-400);
+            flex-shrink: 0;
+        }
+        .ap-pick-check {
+            color: var(--primary); font-weight: 700;
+        }
+        .ap-pick-item.ap-selected .ap-pick-name { color: var(--primary); }
+
+        @media (prefers-color-scheme: dark) {
+            .ap-pick-modal { background: #2c2c2e; }
+            .ap-pick-title { color: #fff; }
+            .ap-pick-item { border-bottom-color: rgba(255, 255, 255, 0.08); }
+            .ap-pick-item:active { background: rgba(255, 255, 255, 0.05); }
+            .ap-pick-meta { color: var(--gray-500); }
+        }

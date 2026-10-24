@@ -943,6 +943,71 @@
                 }
                 playStation(idx);
             }
+
+            // ===== 自动播放模式：按 localStorage 里选的 mode 分支 =====
+            var _mode = localStorage.getItem('radioAutoPlayMode') || 'default';
+            if (_mode === 'last' || _mode === 'custom') {
+                var _playLast = function() {
+                    var last = null;
+                    try { last = JSON.parse(localStorage.getItem('radioLastPlayed') || 'null'); } catch (e) {}
+                    if (!last || !last.uuid) {
+                        console.log('[AutoPlay] 无上次播放记录，降级按语言播放');
+                        _playFirstByLanguage();
+                        return;
+                    }
+                    // 优先在 stations 列表内匹配（保住播放列表环绕）
+                    for (var i = 0; i < (window.stations || []).length; i++) {
+                        var sUuid = window.stations[i].station_uuid || window.stations[i].id || '';
+                        if (sUuid === last.uuid) {
+                            console.log('[AutoPlay] 上次播放命中列表: ' + window.stations[i].name);
+                            safeAutoPlay(i);
+                            return;
+                        }
+                    }
+                    // 列表外 → URL 直连（playDirectUrl / playStationByUrl 均不占列表）
+                    if (last.url && typeof window.playStationByUrl === 'function') {
+                        console.log('[AutoPlay] 上次播放 URL 直连: ' + (last.name || last.url));
+                        window.playStationByUrl(last.url, last.name || '电台', '', last.uuid);
+                        return;
+                    }
+                    console.log('[AutoPlay] 上次播放无 URL，降级按语言播放');
+                    _playFirstByLanguage();
+                };
+                var _playCustom = function() {
+                    var uuid = localStorage.getItem('radioAutoPlayCustomUuid') || '';
+                    if (!uuid) {
+                        console.log('[AutoPlay] 自定义模式未设置电台，降级按语言播放');
+                        _playFirstByLanguage();
+                        return;
+                    }
+                    for (var i = 0; i < (window.stations || []).length; i++) {
+                        var sUuid = window.stations[i].station_uuid || window.stations[i].id || '';
+                        if (sUuid === uuid) {
+                            console.log('[AutoPlay] 自定义开机电台命中列表: ' + window.stations[i].name);
+                            safeAutoPlay(i);
+                            return;
+                        }
+                    }
+                    // 不在 stations 里 → 按 uuid 找收藏（收藏数据带完整 url/name）
+                    var favs = [];
+                    try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch (e) {}
+                    var fav = null;
+                    for (var f = 0; f < favs.length; f++) {
+                        var fu = favs[f].station_uuid || favs[f].station_id || favs[f].id || '';
+                        if (String(fu) === uuid) { fav = favs[f]; break; }
+                    }
+                    if (fav && fav.url && typeof window.playStationByUrl === 'function') {
+                        console.log('[AutoPlay] 自定义开机电台走收藏 URL: ' + fav.name);
+                        window.playStationByUrl(fav.url, fav.name || '电台', fav.favicon || '', uuid);
+                        return;
+                    }
+                    console.log('[AutoPlay] 自定义开机电台找不到，降级按语言播放');
+                    _playFirstByLanguage();
+                };
+                if (_mode === 'last') { _playLast(); return; }
+                if (_mode === 'custom') { _playCustom(); return; }
+            }
+            // ===== default：现有逻辑（登录用户最常听 / 游客按语言）=====
             // 自动播放可能早于 stations 就绪（5.40.7+ 初始化时机整体推迟），
             // 先等待列表加载完成再播，避免边界检查直接 return 导致无声。
             if (typeof stations === 'undefined' || !stations || stations.length === 0) {

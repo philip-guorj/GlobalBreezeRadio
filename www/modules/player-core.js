@@ -1096,6 +1096,17 @@
         window.currentStationIndex = index;
         BR._playbackStartTime = Date.now();
         BR._currentPlayingStation = station;
+        // 持久化「上次播放的电台」（uuid + name + url），供「自动播放：上次播放」模式跨会话读取
+        try {
+            if (station && station.station_uuid) {
+                localStorage.setItem('radioLastPlayed', JSON.stringify({
+                    uuid: station.station_uuid,
+                    name: station.name || '',
+                    url: station.url_resolved || station.url || '',
+                    ts: Date.now()
+                }));
+            }
+        } catch (e) {}
         // 播放真正开始时主动再同步一次原生播放列表：兜住「点击瞬间 _currentDisplayList 已设、
         // 但 currentStationIndex 在防抖窗口内尚未就绪」的时序边界，确保耳机/蓝牙换台拿到正确 cur
         if (typeof syncPlaylistToNative === 'function') syncPlaylistToNative();

@@ -90,6 +90,18 @@ const translations = {
         connOffline: '断开',
         connPrefix: '与服务器的连接：',
         gotIt: '知道了',
+        lpOnbTitle: '📰 你关注哪些语言的新闻？',
+        lpOnbSub: '选择想收听的新闻类节目语言（新闻、访谈、娱乐等）；音乐台不受影响，始终保留。',
+        lpOnbRec: '根据你的所在地，推荐从',
+        lpOnbGo: '开始使用',
+        lpOnbSkip: '先不限语言',
+        lpMore: '更多语言',
+        lpSearchPh: '搜索语言…',
+        audibleCardTitle: '📰 新闻类语言',
+        audibleCardDesc: '只按语言筛选新闻类节目（新闻、访谈、娱乐等），音乐台不受影响',
+        lpFewHint: '只有 {0} 个新闻类电台符合你的语言选择',
+        lpFewHintZero: '没有符合你语言选择的新闻类电台',
+        lpFewRelax: '放宽限制',
         appIconAlt: '寰宇听风图标',
         fileProtocolWarning: '⚠️ 请用 HTTP 服务器打开此应用（如 http://localhost:8080）\n\n直接双击 HTML 文件会导致 CORS 错误和功能异常。',
         helpTitle: '帮助',
@@ -187,7 +199,16 @@ const translations = {
         settingsAISearchDesc: 'AI智能搜索电台（无限制）',
         settingsAISearchOff: '已切换为模糊搜索',
         settingsAutoPlay: '自动播放',
-        settingsAutoPlayDesc: '启动时自动播放电台（老用户播最常听的）',
+        settingsAutoPlayDesc: '启动时自动播放电台',
+        settingsAutoPlayMode: '自动播放来源',
+        apModeDefault: '按现有逻辑（老用户播最常听）',
+        apModeLast: '上次播放的电台',
+        apModeCustom: '自定义开机电台',
+        apCustomPick: '选择开机电台',
+        apCustomNone: '未设置',
+        apSearchPlaceholder: '搜索收藏电台',
+        apNoFav: '收藏列表为空',
+        apOk: '设为开机电台',
         dataSaverAutoHint: '检测到网络较慢，已开启省流量模式（可在设置中关闭）',
         regionTitle: '选择地区',
         regionCurrent: '当前地区',
@@ -1066,6 +1087,18 @@ const translations = {
         connOffline: 'Disconnected',
         connPrefix: 'Server connection: ',
         gotIt: 'Got it',
+        lpOnbTitle: '📰 Which news languages do you want?',
+        lpOnbSub: 'Pick languages for news-type programs (news, talk, entertainment, etc.). Music stations are always kept.',
+        lpOnbRec: 'Based on your location, we suggest starting with',
+        lpOnbGo: 'Start listening',
+        lpOnbSkip: 'Skip for now',
+        lpMore: 'More languages',
+        lpSearchPh: 'Search languages…',
+        audibleCardTitle: '📰 News Languages',
+        audibleCardDesc: 'Filters news-type programs (news/talk/entertainment) by language; music stations unaffected',
+        lpFewHint: 'Only {0} news-type station(s) match your languages',
+        lpFewHintZero: 'No news-type stations match your languages',
+        lpFewRelax: 'Show all',
         appIconAlt: 'GlobalBreezeRadio icon',
         fileProtocolWarning: '⚠️ Please open this app via HTTP server (e.g. http://localhost:8080)\n\nOpening HTML file directly will cause CORS errors.',
         helpTitle: 'Help',
@@ -1163,7 +1196,16 @@ const translations = {
         settingsAISearchDesc: 'AI-powered station search (unlimited)',
         settingsAISearchOff: 'Switched to fuzzy search',
         settingsAutoPlay: 'Auto Play',
-        settingsAutoPlayDesc: 'Auto-play on launch (returning users: most listened)',
+        settingsAutoPlayDesc: 'Auto-play on launch',
+        settingsAutoPlayMode: 'Auto-play source',
+        apModeDefault: 'Default (returning: most played)',
+        apModeLast: 'Last played station',
+        apModeCustom: 'Custom launch station',
+        apCustomPick: 'Pick launch station',
+        apCustomNone: 'Not set',
+        apSearchPlaceholder: 'Search favorites',
+        apNoFav: 'No favorites yet',
+        apOk: 'Set as launch station',
         dataSaverAutoHint: 'Slow network detected. Data Saver enabled (disable in settings)',
         regionTitle: 'Choose Region',
         regionCurrent: 'Current',
@@ -2108,6 +2150,10 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineLanguage || '🌐 界面语言';
     el = document.getElementById('mineLanguageDesc');
     if (el) el.textContent = t.mineLanguageDesc || '仅切换菜单与提示文字，不影响电台筛选';
+    el = document.getElementById('mineAudibleLangTitle');
+    if (el) el.textContent = t.audibleCardTitle || '📰 新闻类语言';
+    el = document.getElementById('mineAudibleLangDesc');
+    if (el) el.textContent = t.audibleCardDesc || '只按语言筛选新闻类节目（新闻、访谈、娱乐等），音乐台不受影响';
     el = document.getElementById('mineUpdateTitle');
     if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
     el = document.getElementById('mineApkDlText');
@@ -2157,9 +2203,7 @@ function applyTranslations(lang) {
 
     // 图标 alt 文字
     el = document.getElementById('playIcon');
-    if (el) el.alt = t.appIconAlt;
-
-    // ===== 浮动播放详情页（SPP）标签 =====
+    if (el) el.alt = t.appIconAlt;    // ===== 浮动播放详情页（SPP）标签 =====
     el = document.getElementById('sppMetaLabel');
     if (el) el.textContent = t.sppInfo;
     el = document.getElementById('sppDescLabel');
