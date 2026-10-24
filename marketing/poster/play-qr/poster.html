@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>寰宇听风 · Google Play 二维码海报</title>
+<style>
+  :root{
+    --dark:#061830; --dark-light:#0d2240;
+    --primary:#d5432f; --primary-light:#e8897a; --primary-lightest:#f5cbc3;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{width:1200px;height:630px;font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif;overflow:hidden}
+  .card{position:relative;width:1200px;height:630px;
+    background:linear-gradient(135deg,var(--dark) 0%,var(--dark-light) 55%,#163a63 100%);
+    color:#fff;display:flex;padding:56px 64px;gap:56px;overflow:hidden}
+  /* 声波装饰 */
+  .waves{position:absolute;inset:0;pointer-events:none;opacity:.5}
+  .waves::before{content:"";position:absolute;left:-160px;top:50%;width:480px;height:480px;
+    background:radial-gradient(circle,rgba(213,67,47,.35) 0%,rgba(213,67,47,0) 62%);transform:translateY(-50%)}
+  .waves::after{content:"";position:absolute;right:-120px;bottom:-160px;width:420px;height:420px;
+    background:radial-gradient(circle,rgba(96,150,220,.30) 0%,rgba(96,150,220,0) 65%)}
+  .col-left{flex:1;display:flex;flex-direction:column;justify-content:center;position:relative;z-index:1}
+  .title-zh{font-size:84px;font-weight:700;letter-spacing:4px;
+    background:linear-gradient(120deg,#fff 30%,var(--primary-light));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.1}
+  .title-en{font-size:26px;letter-spacing:6px;margin-top:10px;color:var(--primary-lightest);text-transform:uppercase}
+  .slogan{margin-top:34px;font-size:30px;font-weight:500;color:#eaf1fb}
+  .slogan .en{display:block;margin-top:6px;font-size:20px;font-weight:400;color:#8fa5c4;letter-spacing:1px}
+  .points{display:flex;flex-wrap:wrap;gap:12px;margin-top:38px;max-width:640px;align-items:center}
+  .point small-en{font-size:13px;color:#8fa5c4;padding:4px 14px;margin-top:2px;letter-spacing:.5px}
+  .point{font-size:17px;padding:8px 16px;border-radius:999px;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#d7e3f4}
+  .point b{color:#fff;font-weight:600}
+  .point.hot{background:rgba(213,67,47,.22);border-color:rgba(213,67,47,.55);color:#ffe3dc}
+  .col-right{width:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;z-index:1}
+  .qr-box{width:280px;height:280px;background:#fff;border-radius:20px;padding:14px;
+    box-shadow:0 18px 40px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+  .qr-box img{width:100%;height:100%;image-rendering:pixelated}
+  .scan-tip{margin-top:22px;font-size:17px;color:#aebfd8;letter-spacing:.5px}
+  .scan-tip .en{display:block;margin-top:4px;font-size:13px;color:#6d81a0}
+  .store-badge{margin-top:14px;display:flex;align-items:center;gap:8px;font-size:14px;color:#8fa5c4}
+  .store-badge svg{width:18px;height:18px}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="waves"></div>
+    <div class="col-left">
+      <div class="title-zh">寰宇听风</div>
+      <div class="title-en">GlobalBreezeRadio</div>
+      <div class="slogan">电台也体检，越听越舒服<span class="en">Healthy Streams, Happier Ears</span></div>
+      <div class="points">
+        <span class="point hot"><b>AI 智能推荐</b></span>
+        <span class="point"><b>音量自动平衡</b></span>
+        <span class="point"><b>边听边录 · 离线畅听</b></span>
+        <span class="point small-en">AI Picks · Volume Balancing · Listen &amp; Record</span>
+      </div>
+    </div>
+    <div class="col-right">
+      <div class="qr-box"><img src="qr.png" alt="Google Play QR"></div>
+      <div class="scan-tip">扫码前往 Google Play 下载<span class="en">Scan to open Google Play</span></div>
+      <div class="store-badge">
+        <svg viewBox="0 0 48 48" fill="none"><path d="M10 8l22 16-22 16V8z" fill="#43e97b"/><path d="M34 24l6-4v8l-6-4z" fill="#43e97b" opacity=".6"/></svg>
+        Google Play
+      </div>
+    </div>
+  </div>
+</body>
+</html>
