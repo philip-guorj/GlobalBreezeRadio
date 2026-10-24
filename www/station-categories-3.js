@@ -513,9 +513,9 @@
                 + (mode === 'custom'
                     ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;">'
                     +   '<div style="font-size:12px;color:var(--gray-500);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
-                    +     '<span style="color:var(--gray-400);">' + _t('apCustomPick') + '：</span><b style="color:inherit;">' + _escapeHtml(_customName()) + '</b>'
+                    +     '<span style="color:var(--gray-400);">' + _t('apCustomNow') + '：</span><b style="color:inherit;">' + _escapeHtml(_customName()) + '</b>'
                     +   '</div>'
-                    +   '<button id="mineAutoPlayPickBtn" style="flex-shrink:0;font-size:11px;padding:4px 10px;border-radius:8px;border:1px solid var(--primary);background:transparent;color:var(--primary);cursor:pointer;">' + _t('apCustomPick') + '</button>'
+                    +   '<button id="mineAutoPlayPickBtn" style="flex-shrink:0;font-size:11px;padding:4px 10px;border-radius:8px;border:1px solid var(--primary);background:transparent;color:var(--primary);cursor:pointer;">' + (customUuid ? _t('apChange') : _t('apCustomPick')) + '</button>'
                     + '</div>'
                     : '')
                 + '';
