@@ -13,6 +13,18 @@
  * 以及 station-manager.js 中的函数：displayStations, playStation 等
  */
 
+    // AI 大白话搜索的推荐理由字段只属于搜索结果卡片展示：
+    // 若随对象入库，收藏页卡片渲染会把该块排到图标前渲染成竖排小字（2026-10 生产反馈），
+    // 故收藏入库时统一剥掉这类临时展示字段。
+    var _FAV_DROP_KEYS = ['ai_reason'];
+
+    /** 收藏入库副本：浅拷贝并剥离 _FAV_DROP_KEYS 临时展示字段 */
+    function _cleanFavClone(station) {
+        var clone = Object.assign({}, station);
+        if (clone) for (var i = 0; i < _FAV_DROP_KEYS.length; i++) delete clone[_FAV_DROP_KEYS[i]];
+        return clone;
+    }
+
     // 通用收藏切换：适用于任何数据源（主列表、推荐、排行榜）
     function _toggleStationFavorite(station, elementId) {
         const existingIndex = favorites.findIndex(f =>
@@ -37,7 +49,8 @@
             favorites.splice(existingIndex, 1);
         } else {
             // 保存完整 station 对象，确保 displayFavoritesList 能渲染所有字段
-            const stationClone = Object.assign({}, station);
+            // （临时展示字段如 ai_reason 由 _cleanFavClone 剥离，不随收藏入库）
+            const stationClone = _cleanFavClone(station);
             favorites.unshift(stationClone);
         }
 
@@ -112,10 +125,11 @@
             favorites.splice(existingIndex, 1);
         } else {
             // 保存完整 station 对象，确保 displayFavoritesList 能渲染所有字段
-            const stationClone = Object.assign({}, station);
+            // （临时展示字段如 ai_reason 由 _cleanFavClone 剥离，不随收藏入库）
+            const stationClone = _cleanFavClone(station);
             favorites.unshift(stationClone);
         }
-        
+
         saveFavorites();
         // 立即同步到服务器（如果已登录）
         if (window.isLoggedIn && window.isLoggedIn() && station && station.id) {
@@ -292,7 +306,15 @@
             if (saved) {
                 // 不再丢弃无 url 的收藏：云同步收藏常以 id 形态存储、无 url，
                 // 由 resolveCloudFavoriteUrls 按 uuid 向 radio-browser 解析播放地址后补全。
-                BRState.setFavorites(JSON.parse(saved));
+                const parsed = JSON.parse(saved);
+                // 一次性清洗历史脏数据：剥离 ai_reason（AI 搜索临时推荐理由，
+                // 曾经随对象入库 → 收藏页卡片左端渲染出竖排小字，2026-10 修复）
+                let _dirty = false;
+                (Array.isArray(parsed) ? parsed : []).forEach(function (f) {
+                    if (f && f.ai_reason !== undefined) { delete f.ai_reason; _dirty = true; }
+                });
+                BRState.setFavorites(parsed);
+                if (_dirty) saveFavorites();
                 // 旧收藏缺少字段时，从 stations 数组查找补全
                 enrichFavorites();
                 // 云同步收藏缺 url 时，异步按 uuid 解析播放地址（补齐后才能进队列/可播放）

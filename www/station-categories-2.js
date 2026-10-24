@@ -719,11 +719,6 @@
             + _speechRateBadge(station)
             + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
-            // AI 大白话搜索专属：推荐理由解释行。只有 AI 搜索返回的数据带 ai_reason 字段，
-            // 收藏/分类/推荐等页面的数据没有该字段 → 天然不渲染，不影响其他页面。
-            + ((station.ai_reason || '').trim()
-                ? '<div class="station-ai-reason">💡 ' + _escapeHtml(station.ai_reason.trim()) + '</div>'
-                : '')
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';
     }
