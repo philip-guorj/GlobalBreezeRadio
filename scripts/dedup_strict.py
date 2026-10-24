@@ -42,6 +42,7 @@ clickcount 求和；空字段补全；收藏迁移到保留行；被并方置 is
   python3 dedup_strict.py --name "xxx"      # 只处理归一名等于该值的组
   python3 dedup_strict.py --min-dupes 3     # 只处理 3 台及以上的组
   python3 dedup_strict.py --no-fuzzy        # 本轮不做模糊候选报告
+  python3 dedup_strict.py --skip-risky      # 跳过混合名且含多个URL键的风险组（留人工审）
   python3 dedup_strict.py --fuzzy-out /tmp/fuzzy.txt
 """
 
@@ -516,6 +517,8 @@ def main():
                         help=f'模糊候选相似度阈值（默认{FUZZY_SIM}）')
     parser.add_argument('--fuzzy-out', help='模糊候选明细输出文件路径')
     parser.add_argument('--no-fuzzy', action='store_true', help='本轮不做模糊候选报告')
+    parser.add_argument('--skip-risky', action='store_true',
+                        help='跳过混合名且含多个URL归一键的风险组（留待人工审阅）')
     parser.add_argument('--selftest', action='store_true', help='本地纯逻辑自检（无 DB）')
     args = parser.parse_args()
 
@@ -535,6 +538,8 @@ def main():
         logger.info(f"  范围: 只并入包含近 {args.recent} 天新增电台的组")
     if args.name:
         logger.info(f"  过滤: 归一名 = {normalize_name(args.name)!r}")
+    if args.skip_risky:
+        logger.info("  过滤: 跳过混合名且含多个URL键的风险组（保留人工审阅）")
     if args.force:
         logger.info("  确认: 自动执行")
     logger.info("=" * 60)
@@ -568,6 +573,23 @@ def main():
             target = normalize_name(args.name)
             pending = [(k, m) for (k, m) in pending
                        if any(normalize_name(r.get("name")) == target for r in [k] + m)]
+
+        if args.skip_risky:
+            def _risky(kp, mg):
+                comp = [kp] + mg
+                # 名称互相不同的混合组（不是同名变体）
+                if len({normalize_name(r.get("name")) for r in comp}) <= 1:
+                    return False
+                # 组内出现多个不同的URL归一键（同键重复除外）
+                ks = set()
+                for r in comp:
+                    ks |= finder.url_keys.get(r["id"], frozenset())
+                return len(ks) > 1
+            _g_before = len(pending)
+            _rows_before = sum(1 + len(m) for _, m in pending)
+            pending = [(k, m) for (k, m) in pending if not _risky(k, m)]
+            logger.info("  跳过风险组（混合名+多URL键）: %d 组 / %d 行",
+                        _g_before - len(pending), _rows_before - sum(1 + len(m) for _, m in pending))
 
         total_cleanup = sum(len(m) for _, m in pending)
         n_oversized = len(finder.oversized)
