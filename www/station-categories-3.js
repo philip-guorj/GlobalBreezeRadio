@@ -533,23 +533,32 @@
             if (modeSel) {
                 modeSel.onchange = function() {
                     localStorage.setItem('radioAutoPlayMode', this.value);
-                    // 切到 custom 且无已选 → 立即弹层
+                    // 切到 custom 且无已选 → 立即弹层；若用户没选就关掉，回退默认模式
+                    // （否则「自定义」但无台会静默退化成语言兜底，用户不知情）
                     if (this.value === 'custom' && !localStorage.getItem('radioAutoPlayCustomUuid')) {
-                        _openPickOverlay();
+                        _openPickOverlay(function onDismiss() {
+                            if (localStorage.getItem('radioAutoPlayCustomUuid')) return;
+                            if (localStorage.getItem('radioAutoPlayMode') !== 'custom') return;
+                            localStorage.setItem('radioAutoPlayMode', 'default');
+                            if (window.showToast) window.showToast(_t('apNeedPick'), 2200);
+                            if (window.refreshMinePage) window.refreshMinePage();
+                        });
                     }
                     // 重新渲染「我的」页让 custom 行显隐
                     if (window.refreshMinePage) window.refreshMinePage();
                 };
             }
             var pickBtn = document.getElementById('mineAutoPlayPickBtn');
-            if (pickBtn) pickBtn.onclick = _openPickOverlay;
+            if (pickBtn) pickBtn.onclick = function() { _openPickOverlay(); };
 
             // ===== 选台弹层：全量收藏 + 搜索框 =====
-            function _openPickOverlay() {
+            function _openPickOverlay(onDismiss) {
                 var favs = [];
                 try { favs = JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch (e) {}
                 var overlay = document.createElement('div');
                 overlay.className = 'ap-pick-overlay';
+                var _picked = false;
+                var _closed = false;
                 var _t2 = window.t || function(k) { return k; };
                 var listHtml = '<div class="ap-pick-list" style="max-height:260px;overflow-y:auto;margin-top:10px;"></div>';
                 overlay.innerHTML =
@@ -559,7 +568,14 @@
                     + (favs.length ? listHtml : '<div style="margin-top:14px;font-size:13px;color:var(--gray-400);text-align:center;">' + _t2('apNoFav') + '</div>')
                     + '</div>';
                 document.body.appendChild(overlay);
-                function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+                function close() {
+                    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                    if (_closed) return;
+                    _closed = true;
+                    if (!_picked && typeof onDismiss === 'function') {
+                        try { onDismiss(); } catch (e) {}
+                    }
+                }
                 overlay.onclick = function(e) { if (e.target === overlay) close(); };
                 var search = overlay.querySelector('.ap-pick-search');
                 var listEl = overlay.querySelector('.ap-pick-list');
@@ -589,6 +605,7 @@
                             var u = this.getAttribute('data-uuid');
                             var n = this.getAttribute('data-name');
                             localStorage.setItem('radioAutoPlayCustomUuid', u);
+                            _picked = true;
                             if (window.showToast) window.showToast(_t2('apOk') + '：' + n, 1800);
                             close();
                             if (window.refreshMinePage) window.refreshMinePage();
