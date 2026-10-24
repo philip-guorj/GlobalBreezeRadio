@@ -3976,7 +3976,8 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
         raise
     except Exception as e:
         # 捕获所有异常并记录，避免 500 错误
-        import logging
+        # 注意：不能用函数内 `import logging`（会把 logging 标成本函数局部变量，
+        # 让上方所有 logging.* 引用（含 ai_describe 缓存校验的 warning）抛 UnboundLocalError）
         logging.error(f"ai_describe error: {e}")
         raise HTTPException(500, "AI 描述服务暂时不可用")
     finally:
