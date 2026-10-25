@@ -1,0 +1,413 @@
+/**
+ * station-drawer.js —— 电台详情抽屉（bottom sheet）
+ *
+ * 为什么要有它（P2）：
+ *   卡片上的圆点只表达「延迟档位」，语速胶囊只表达「慢/中/快」，
+ *   精确毫秒、上次实测时间、语速数值、语言、国家、热度这些数据本来就在手上，
+ *   只是没地方展示。全部塞回卡片会把网格撑乱，所以收进一个按需展开的抽屉。
+ *
+ * 入口（只有这两个，长按卡片仍是收藏乒乓键，点卡片仍是播放，行为不变）：
+ *   - 延迟圆点  .recommend-card-dot / .category-card-dot
+ *   - 语速胶囊  .speech-rate-badge
+ *
+ * 数据来源：卡片上已有的 data-station（完整电台 JSON）＋ 圆点/胶囊的 class，
+ *   档位一律读卡片圆点自己的 delay-* 类，保证抽屉与圆点永远同口径。
+ *
+ * AI 理由只在 station.ai_reason 存在时出现 —— 即「AI 大白话搜索」的结果；
+ *   推荐页永远没有这个字段（收藏时还会被 station-favorites.js 剥离）。
+ */
+(function () {
+    'use strict';
+
+    var CARD_SEL = '.recommend-card, .category-card';
+    var TAP_SEL = '.recommend-card-dot, .category-card-dot, .speech-rate-badge';
+    var DOT_SEL = '.recommend-card-dot, .category-card-dot';
+    var TIER_CLASSES = ['delay-good', 'delay-warn', 'delay-bad', 'delay-unknown'];
+    var SPEED_CLASSES = ['slow', 'medium', 'fast'];
+
+    var backdrop = null;
+    var sheet = null;
+    var elLogo, elName, elSub, elAiSec, elReason, elQ, elKv, elPlay, elInfoSec;
+    var currentCard = null;
+    var currentStation = null;
+    var lastFocus = null;
+
+    // ---------- 小工具 ----------
+    function t(key, fallback) {
+        try {
+            if (typeof window.t === 'function') {
+                var v = window.t(key);
+                if (v && v !== key) return v;
+            }
+        } catch (e) {}
+        return fallback;
+    }
+
+    /** 带占位符的翻译：t('drawerAgoMinutes', 3) → '3 分钟前' */
+    function tn(key, fallback, n) {
+        try {
+            if (typeof window.t === 'function') {
+                var v = window.t(key, n);
+                if (v && v !== key) return v;
+            }
+        } catch (e) {}
+        return String(fallback).replace('{0}', n);
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function ccFlag(cc) {
+        cc = String(cc || '').toUpperCase();
+        if (cc.length !== 2 || !/^[A-Z]{2}$/.test(cc)) return '';
+        return String.fromCodePoint(0x1F1E6 + cc.charCodeAt(0) - 65, 0x1F1E6 + cc.charCodeAt(1) - 65);
+    }
+
+    function tierLabel(cls) {
+        if (cls === 'delay-good') return t('drawerTierGood', '流畅');
+        if (cls === 'delay-warn') return t('drawerTierWarn', '一般');
+        if (cls === 'delay-bad') return t('drawerTierBad', '偏慢');
+        return t('drawerTierUnknown', '未测到');
+    }
+
+    function speedLabel(cls) {
+        if (cls === 'slow') return t('speechRateSlow', '慢速');
+        if (cls === 'medium') return t('speechRateMedium', '中速');
+        if (cls === 'fast') return t('speechRateFast', '快速');
+        return '';
+    }
+
+    /**
+     * 解析 lastchecktime。
+     * 服务端存的是「不带时区的北京时间」（例：2026-10-25T23:03:35.382799），
+     * 按 UTC 解析会算到未来（被钳成「刚刚」），所以按 +08:00 解析。
+     * 兜底：若这样算出来仍是未来，说明该字段其实是 UTC，退回 UTC 口径。
+     */
+    function parseCheckTime(iso) {
+        if (!iso) return NaN;
+        var s = String(iso).trim();
+        var m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
+        var ts;
+        if (m) {
+            ts = Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + '+08:00');
+            if (!isNaN(ts) && ts > Date.now() + 120000) {
+                var utc = Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + 'Z');
+                if (!isNaN(utc) && utc <= Date.now() + 120000) ts = utc;
+            }
+        } else {
+            ts = Date.parse(s);
+        }
+        return ts;
+    }
+
+    function agoText(iso) {
+        var ts = parseCheckTime(iso);
+        if (isNaN(ts)) return t('drawerNeverTested', '未测过');
+        var ms = Date.now() - ts;
+        if (ms < 0) ms = 0;
+        var min = Math.floor(ms / 60000);
+        if (min < 1) return t('drawerAgoJustNow', '刚刚');
+        if (min < 60) return tn('drawerAgoMinutes', '{0} 分钟前', min);
+        var hr = Math.floor(min / 60);
+        if (hr < 24) return tn('drawerAgoHours', '{0} 小时前', hr);
+        return tn('drawerAgoDays', '{0} 天前', Math.floor(hr / 24));
+    }
+
+    /** 累计收听：与列表页 formatClicks 同口径（1.2k / 3.4万） */
+    function fmtClicks(n) {
+        n = parseInt(n, 10) || 0;
+        if (n <= 0) return '';
+        if (n >= 10000) return (n / 10000).toFixed(1) + t('tenThousand', '万');
+        if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+        return String(n);
+    }
+
+    /** 从卡片取完整电台对象：优先 data-station（与播放/收藏同源），最后才退到 data-* 属性 */
+    function stationOf(card) {
+        var st = null;
+        try {
+            if (typeof window._stationFromDataAttr === 'function') st = window._stationFromDataAttr(card);
+        } catch (e) {}
+        if (!st) {
+            var raw = card.getAttribute('data-station');
+            if (raw) {
+                try {
+                    var parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && (parsed.url || parsed.url_resolved)) st = parsed;
+                } catch (e2) {}
+            }
+        }
+        if (st) return st;
+        var nameEl = card.querySelector('.recommend-card-name, .category-card-name');
+        return {
+            url: card.getAttribute('data-url') || '',
+            name: nameEl ? nameEl.textContent.trim() : '',
+            favicon: card.getAttribute('data-favicon') || '',
+            delay_ms: parseInt(card.getAttribute('data-delay-ms'), 10) || 0,
+            countrycode: card.getAttribute('data-countrycode') || ''
+        };
+    }
+
+    function pickClass(el, list) {
+        if (!el) return '';
+        for (var i = 0; i < list.length; i++) {
+            if (el.classList.contains(list[i])) return list[i];
+        }
+        return '';
+    }
+
+    // ---------- DOM ----------
+    function ensureDom() {
+        if (sheet) return;
+
+        backdrop = document.createElement('div');
+        backdrop.className = 'brd-backdrop';
+
+        sheet = document.createElement('section');
+        sheet.className = 'brd-sheet';
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        sheet.setAttribute('aria-labelledby', 'brdName');
+        sheet.setAttribute('tabindex', '-1');
+        sheet.innerHTML =
+            '<div class="brd-grab" aria-hidden="true"><i></i></div>' +
+            '<div class="brd-head">' +
+                '<img class="brd-logo" alt="">' +
+                '<div class="brd-hd">' +
+                    '<div class="brd-name" id="brdName"></div>' +
+                    '<div class="brd-sub"></div>' +
+                '</div>' +
+                '<button class="brd-x" type="button">✕</button>' +
+            '</div>' +
+            '<div class="brd-sec brd-ai" hidden>' +
+                '<div class="brd-sec-t">✨ ' + esc(t('drawerAiReason', 'AI 推荐理由')) + '</div>' +
+                '<p class="brd-reason"></p>' +
+            '</div>' +
+            '<div class="brd-sec">' +
+                '<div class="brd-sec-t">' + esc(t('drawerQuality', '连接质量')) + '</div>' +
+                '<div class="brd-q"></div>' +
+            '</div>' +
+            '<div class="brd-sec brd-info">' +
+                '<div class="brd-sec-t">' + esc(t('drawerInfo', '电台信息')) + '</div>' +
+                '<div class="brd-kv"></div>' +
+            '</div>' +
+            '<button class="brd-play" type="button"></button>';
+
+        document.body.appendChild(backdrop);
+        document.body.appendChild(sheet);
+
+        elLogo = sheet.querySelector('.brd-logo');
+        elName = sheet.querySelector('.brd-name');
+        elSub = sheet.querySelector('.brd-sub');
+        elAiSec = sheet.querySelector('.brd-ai');
+        elReason = sheet.querySelector('.brd-reason');
+        elQ = sheet.querySelector('.brd-q');
+        elInfoSec = sheet.querySelector('.brd-info');
+        elKv = sheet.querySelector('.brd-kv');
+        elPlay = sheet.querySelector('.brd-play');
+        var elX = sheet.querySelector('.brd-x');
+        elX.setAttribute('aria-label', t('close', '关闭'));
+        elPlay.textContent = '▶ ' + t('drawerPlay', '试听这台电台');
+
+        elX.addEventListener('click', close);
+        backdrop.addEventListener('click', close);
+        elPlay.addEventListener('click', playCurrent);
+        bindDrag();
+    }
+
+    // ---------- 渲染 ----------
+    function render(card) {
+        var st = stationOf(card);
+        currentStation = st;
+
+        var dotEl = card.querySelector(DOT_SEL);
+        var badgeEl = card.querySelector('.speech-rate-badge');
+        var dotCls = pickClass(dotEl, TIER_CLASSES) || 'delay-unknown';
+        var spdCls = pickClass(badgeEl, SPEED_CLASSES);
+
+        var cc = String(st.countrycode || card.getAttribute('data-countrycode') || '').toUpperCase();
+        var flag = ccFlag(cc);
+        var lang = st.language ? String(st.language) : '';
+        var delayMs = parseInt(st.delay_ms, 10);
+        if (!delayMs) delayMs = parseInt(card.getAttribute('data-delay-ms'), 10) || 0;
+        var sr = parseFloat(st.audio_speech_rate);
+        var clicks = parseInt(st.clickcount, 10) || 0;
+
+        // 头部：台标 / 台名 / 国家代码 · 语言 · 语速档位
+        var name = st.name || st.station_name || '';
+        elName.textContent = name || t('unknownStation', '未知电台');
+        var sub = [];
+        if (flag) sub.push(flag + ' ' + cc);
+        else if (cc) sub.push(cc);
+        if (lang) sub.push(lang);
+        if (spdCls) sub.push(t('drawerSpeechRate', '语速') + ' ' + speedLabel(spdCls));
+        elSub.textContent = sub.join(' · ');
+        elSub.hidden = sub.length === 0;
+
+        var fav = st.favicon || card.getAttribute('data-favicon') || '';
+        elLogo.onerror = function () { elLogo.onerror = null; elLogo.src = 'app-icon.png'; };
+        elLogo.src = fav || 'app-icon.png';
+
+        // 连接质量：圆点（同卡片口径）+ 精确 ms + 档位 + 上次实测
+        var glyph = dotEl && dotEl.textContent ? dotEl.textContent.trim() : '●';
+        if (!glyph || glyph === '★') glyph = '●';
+        elQ.innerHTML =
+            '<span class="brd-dot ' + dotCls + '">' + esc(glyph) + '</span>' +
+            '<span class="brd-q-main">' + esc(t('delay', '延迟')) + ' <b>' +
+                (delayMs > 0 ? delayMs : '--') + '</b> ms · <b>' + esc(tierLabel(dotCls)) + '</b></span>' +
+            '<small>' + esc(t('drawerLastTested', '上次实测')) + ' ' + esc(agoText(st.lastchecktime)) + '</small>';
+
+        // 电台信息：只渲染真有数据的行
+        var rows = [];
+        if (sr > 0) {
+            rows.push([t('drawerSpeechRate', '语速'),
+                '<span class="brd-v">' + sr.toFixed(1) + ' ' + esc(t('drawerSyllables', '音节/分')) +
+                (spdCls ? '<em>' + esc(speedLabel(spdCls)) + '</em>' : '') + '</span>']);
+        }
+        if (lang) {
+            rows.push([t('language', '语言'), '<span class="brd-v">' + esc(lang) + '</span>']);
+        }
+        if (cc || st.country) {
+            var countryName = st.country ? String(st.country) : '';
+            var countryTxt = (flag ? flag + ' ' : '') + esc(countryName || cc);
+            rows.push([t('drawerCountry', '国家/地区'), '<span class="brd-v">' + countryTxt + '</span>']);
+        }
+        var clicksTxt = fmtClicks(clicks);
+        if (clicksTxt) {
+            rows.push([t('drawerHeat', '热度'),
+                '<span class="brd-v">' + esc(clicksTxt) + '<em>' + esc(t('drawerHeatUnit', '累计收听')) + '</em></span>']);
+        }
+        elInfoSec.hidden = rows.length === 0;
+        elKv.innerHTML = rows.map(function (r) {
+            return '<span class="brd-k">' + esc(r[0]) + '</span>' + r[1];
+        }).join('');
+
+        // AI 理由：只有 AI 搜索结果才有 ai_reason
+        var reason = st.ai_reason ? String(st.ai_reason).trim() : '';
+        elAiSec.hidden = !reason;
+        elReason.textContent = reason;
+    }
+
+    // ---------- 开关 ----------
+    function openFromCard(card) {
+        if (!card) return;
+        ensureDom();
+        currentCard = card;
+        render(card);
+        lastFocus = document.activeElement;
+        backdrop.classList.add('is-open');
+        sheet.classList.add('is-open');
+        sheet.scrollTop = 0;
+        try { sheet.focus({ preventScroll: true }); } catch (e) { try { sheet.focus(); } catch (e2) {} }
+    }
+
+    function close() {
+        if (!sheet || !sheet.classList.contains('is-open')) return;
+        backdrop.classList.remove('is-open');
+        sheet.classList.remove('is-open');
+        sheet.style.transform = '';
+        currentCard = null;
+        currentStation = null;
+        if (lastFocus && typeof lastFocus.focus === 'function') {
+            try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
+        }
+        lastFocus = null;
+    }
+
+    function playCurrent() {
+        var card = currentCard;
+        var st = currentStation;
+        close();
+        if (card && card.isConnected && typeof window.playStationByEl === 'function') {
+            window.playStationByEl(card);
+            return;
+        }
+        if (st && typeof window.playStationByUrl === 'function') {
+            var url = st.url_resolved || st.url || '';
+            if (!url) return;
+            window.playStationByUrl(url, st.name || st.station_name || '', st.favicon || '',
+                st.id || st.station_uuid || st.station_id || '',
+                { delay_ms: st.delay_ms || 0, countrycode: st.countrycode || '' });
+        }
+    }
+
+    // ---------- 下滑关闭 ----------
+    function bindDrag() {
+        var grab = sheet.querySelector('.brd-grab');
+        var startY = null;
+        grab.addEventListener('pointerdown', function (e) {
+            startY = e.clientY;
+            sheet.style.transition = 'none';
+            if (grab.setPointerCapture) {
+                try { grab.setPointerCapture(e.pointerId); } catch (e2) {}
+            }
+        });
+        grab.addEventListener('pointermove', function (e) {
+            if (startY === null) return;
+            var dy = Math.max(0, e.clientY - startY);
+            sheet.style.transform = 'translateY(' + dy + 'px)';
+        });
+        function end(e) {
+            if (startY === null) return;
+            var dy = Math.max(0, (e && typeof e.clientY === 'number' ? e.clientY : 0) - startY);
+            sheet.style.transition = '';
+            startY = null;
+            if (dy > 70) close();
+            else sheet.style.transform = '';
+        }
+        grab.addEventListener('pointerup', end);
+        grab.addEventListener('pointercancel', end);
+    }
+
+    // ---------- 入口：圆点 / 语速胶囊 ----------
+    // 用 window 捕获阶段：必须比卡片自己的 click（播放）和 station-categories-3.js 的
+    // 长按兜底（document 捕获）都早，才能在长按收藏后不再误开抽屉。
+    window.addEventListener('click', function (e) {
+        if (window._lpSkipClick) return;              // 刚长按完（收藏乒乓），本次点击作废
+        var target = e.target;
+        if (!target || typeof target.closest !== 'function') return;
+        var tap = target.closest(TAP_SEL);
+        if (!tap) return;
+        var card = tap.closest(CARD_SEL);
+        if (!card) return;
+        // 已收藏卡片的「圆点」位置显示的是 ★（收藏态），点它仍然走播放，不开抽屉
+        if (tap.classList.contains('recommend-card-dot') || tap.classList.contains('category-card-dot')) {
+            if (card.classList.contains('favorited')) return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        openFromCard(card);
+    }, true);
+
+    document.addEventListener('keydown', function (e) {
+        if (!sheet || !sheet.classList.contains('is-open')) return;
+        if (e.key === 'Escape' || e.keyCode === 27) {
+            close();
+            return;
+        }
+        // 焦点圈在抽屉内（Tab / Shift+Tab）
+        if (e.key !== 'Tab') return;
+        var f = sheet.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if (!f.length) return;
+        var first = f[0];
+        var last = f[f.length - 1];
+        var active = document.activeElement;
+        if (e.shiftKey && (active === first || active === sheet)) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && active === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    });
+
+    // 供其它模块/调试直接打开
+    window.openStationDrawer = openFromCard;
+    window.closeStationDrawer = close;
+})();

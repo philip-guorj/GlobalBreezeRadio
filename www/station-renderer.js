@@ -823,6 +823,23 @@ function renderStationItemHTML(station, opts) {
     }
     const cacheClass = isCached ? 'is-cached' : (isCaching ? 'is-caching' : '');
 
+    // meta 限 3 个信号（P2）：精确延迟 / 语速数值 / 语言 / 国家 / 热度等细节收进
+    // 「电台详情抽屉」（station-drawer.js），列表不再平铺 5 个徽章。
+    // 优先级：延迟圆点 > 国旗 > ✨AI 荐 > 📦已缓存 > 🌐语言；渲染顺序仍按视觉习惯（国旗在前）。
+    var _metaAll = [
+        { k: 'flag', rank: 2, html: flag ? '<span class="country-tag">' + flag + '</span>' : '' },
+        { k: 'lang', rank: 5, html: sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '' },
+        { k: 'ai', rank: 3, html: station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">✨ ' + window.t('aiPickLabel') + '</span>' : '' },
+        { k: 'dot', rank: 1, html: '<span class="station-dot ' + dotColorClass + '" aria-hidden="true" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (dotLabel || '●') + '</span>' },
+        { k: 'cached', rank: 4, html: isCached ? '<span class="station-cached" title="' + (cacheRange ? cacheRange.replace(/"/g, '&quot;') : '') + '">📦 ' + window.t('downloadedLabel') + '</span>' : '' }
+    ];
+    var _metaKeep = {};
+    _metaAll.filter(function (m) { return !!m.html; })
+        .sort(function (a, b) { return a.rank - b.rank; })
+        .slice(0, 3)
+        .forEach(function (m) { _metaKeep[m.k] = 1; });
+    var _metaHtml = _metaAll.map(function (m) { return _metaKeep[m.k] ? m.html : ''; }).join('');
+
     var escapedName = sName.replace(/"/g, '&quot;');
     return '\n' +
         '<div class="station-item' + (isPlaying ? ' playing' : '') + (isCached ? ' cached' : '') + (opts.isAlreadyFav ? ' favorited' : '') + '" ' +
@@ -841,11 +858,7 @@ function renderStationItemHTML(station, opts) {
                     (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
                 '</div>' +
                 '<div class="station-meta">' +
-                    (flag ? '<span class="country-tag">' + flag + '</span>' : '') +
-                    (sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '') +
-                    (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">✨ ' + window.t('aiPickLabel') + '</span>' : '') +
-                    '<span class="station-dot ' + dotColorClass + '" aria-hidden="true" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (dotLabel || '●') + '</span>' +
-                    (isCached ? '<span class="station-cached" title="' + (cacheRange ? cacheRange.replace(/"/g, '&quot;') : '') + '">📦 ' + window.t('downloadedLabel') + '</span>' : '') +
+                    _metaHtml +
                 '</div>' +
             '</div>' +
             '<button class="favorite-btn' + (opts.isAlreadyFav ? ' is-favorite' : '') + '" ' +

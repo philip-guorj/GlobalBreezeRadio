@@ -5981,3 +5981,227 @@
             .ap-pick-item:active { background: rgba(255, 255, 255, 0.05); }
             .ap-pick-meta { color: var(--gray-500); }
         }
+
+        /* ============================================================
+           P2 电台详情抽屉（station-drawer.js）
+           入口：卡片上的延迟圆点 / 语速胶囊
+           配色全部走语义 token（--gray-*），亮色/暗色两套主题自动生效
+           ============================================================ */
+
+        /* —— 可点热区：圆点 12px、胶囊 30×14 太小，撑到约 26×24（透明，不改变排版） —— */
+        .recommend-card-dot,
+        .category-card-dot,
+        .speech-rate-badge {
+            position: relative;
+            cursor: pointer;
+        }
+        .recommend-card-dot::after,
+        .category-card-dot::after,
+        .speech-rate-badge::after {
+            content: '';
+            position: absolute;
+            inset: -8px -9px;
+            border-radius: 8px;
+        }
+        .recommend-card-dot:active::after,
+        .category-card-dot:active::after,
+        .speech-rate-badge:active::after {
+            background: rgba(127, 127, 127, 0.18);
+        }
+
+        /* —— 遮罩 —— */
+        .brd-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 10010;
+            background: rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.22s ease;
+        }
+        .brd-backdrop.is-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* —— 抽屉本体 —— */
+        .brd-sheet {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 10011;
+            width: 100%;
+            max-width: 520px;
+            max-height: 86vh;
+            margin: 0 auto;
+            box-sizing: border-box;
+            padding: 0 18px calc(16px + env(safe-area-inset-bottom, 0px));
+            background: var(--gray-100);
+            color: var(--gray-800);
+            border-top: 1px solid var(--gray-200);
+            border-radius: 18px 18px 0 0;
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.35);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            transform: translateY(102%);
+            transition: transform 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+            will-change: transform;
+            outline: none;
+        }
+        .brd-sheet.is-open { transform: translateY(0); }
+        @media (min-width: 601px) {
+            .brd-sheet {
+                border-radius: 18px;
+                margin-bottom: 28px;
+                border: 1px solid var(--gray-200);
+            }
+        }
+
+        /* —— 顶部拖拽条 —— */
+        .brd-grab {
+            display: flex;
+            justify-content: center;
+            padding: 9px 0 4px;
+            margin: 0 -18px;
+            cursor: grab;
+            touch-action: none;
+        }
+        .brd-grab i {
+            display: block;
+            width: 38px;
+            height: 4px;
+            border-radius: 2px;
+            background: var(--gray-400);
+        }
+
+        /* —— 头部：台标 + 台名 + 副标题 —— */
+        .brd-head {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 4px 0 2px;
+        }
+        .brd-logo {
+            width: 44px;
+            height: 44px;
+            border-radius: 11px;
+            object-fit: cover;
+            background: var(--gray-200);
+            flex-shrink: 0;
+        }
+        .brd-hd {
+            flex: 1;
+            min-width: 0;
+        }
+        .brd-name {
+            font-size: var(--font-16);
+            font-weight: 700;
+            color: var(--gray-900);
+            line-height: 1.3;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .brd-sub {
+            margin-top: 3px;
+            font-size: var(--font-11);
+            color: var(--gray-600);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .brd-x {
+            flex-shrink: 0;
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--gray-500);
+            font-size: var(--font-16);
+            line-height: 1;
+            cursor: pointer;
+        }
+        .brd-x:active { background: var(--gray-200); }
+
+        /* —— 分区 —— */
+        .brd-sec {
+            margin-top: 12px;
+            padding-top: 11px;
+            border-top: 1px solid var(--gray-200);
+        }
+        .brd-sec-t {
+            margin-bottom: 8px;
+            font-size: var(--font-10);
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            color: var(--primary);
+        }
+
+        /* —— 连接质量 —— */
+        .brd-q {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 7px;
+            font-size: var(--font-14);
+            color: var(--gray-800);
+        }
+        .brd-q b {
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+        .brd-q small {
+            font-size: var(--font-11);
+            color: var(--gray-600);
+        }
+        .brd-dot {
+            font-size: var(--font-13);
+            line-height: 1;
+        }
+        .brd-dot.delay-good { color: #22c55e; }
+        .brd-dot.delay-warn { color: #f59e0b; }
+        .brd-dot.delay-bad { color: #ef4444; }
+        .brd-dot.delay-unknown { color: var(--gray-500); }
+
+        /* —— AI 推荐理由（仅 AI 搜索结果） —— */
+        .brd-reason {
+            margin: 0;
+            font-size: var(--font-13);
+            line-height: 1.75;
+            color: var(--gray-700);
+        }
+
+        /* —— 信息表 —— */
+        .brd-kv {
+            display: grid;
+            grid-template-columns: 58px 1fr;
+            row-gap: 9px;
+            font-size: var(--font-13);
+            color: var(--gray-800);
+        }
+        .brd-kv .brd-k { color: var(--gray-600); }
+        .brd-kv .brd-v { font-variant-numeric: tabular-nums; }
+        .brd-kv .brd-v em {
+            margin-left: 5px;
+            font-style: normal;
+            font-size: var(--font-11);
+            color: var(--gray-600);
+        }
+
+        /* —— 主按钮 —— */
+        .brd-play {
+            width: 100%;
+            margin-top: 16px;
+            padding: 13px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: #fff;
+            font-size: var(--font-15);
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .brd-play:active { opacity: 0.86; }
