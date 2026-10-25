@@ -693,6 +693,13 @@ const translations = {
         mineAutoPlay: '▶️ 自动播放',
         mineThemeModeLabel: '亮暗模式',
         mineThemeColorLabel: '主题颜色',
+        mineFontSize: '🔤 文字大小',
+        mineFontSizeDesc: '选取界面文字大小，点击即时生效',
+        fsPresetXS: '极小',
+        fsPresetS: '标准',
+        fsPresetM: '大',
+        fsPresetL: '更大',
+        fsPresetXL: '特大',
         themeDefault: '品牌红',
         themeTianbi: '天水碧',
         themeZhusha: '朱砂',
@@ -1694,6 +1701,13 @@ const translations = {
         mineAutoPlay: '▶️ Autoplay',
         mineThemeModeLabel: 'Light / Dark',
         mineThemeColorLabel: 'Theme colour',
+        mineFontSize: '🔤 Text Size',
+        mineFontSizeDesc: 'Pick interface text size; changes apply instantly',
+        fsPresetXS: 'Smallest',
+        fsPresetS: 'Standard',
+        fsPresetM: 'Large',
+        fsPresetL: 'Larger',
+        fsPresetXL: 'Largest',
         themeDefault: 'Brand Red',
         themeTianbi: 'Tianshui',
         themeZhusha: 'Cinnabar',
@@ -2119,6 +2133,8 @@ function applyTranslations(lang) {
     }
     el = document.getElementById('mineThemeTitle');
     if (el) el.textContent = t.mineTheme || '🎨 配色方案';
+    el = document.getElementById('mineFontSizeCardTitle');
+    if (el) el.textContent = t.mineFontSize || '🔤 文字大小';
     el = document.getElementById('mineThemeModeLabel');
     if (el) el.textContent = t.mineThemeModeLabel || '亮暗模式';
     el = document.getElementById('mineThemeColorLabel');

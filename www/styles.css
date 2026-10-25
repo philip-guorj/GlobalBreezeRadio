@@ -35,29 +35,33 @@
             --modal-border: rgba(0, 0, 0, 0.08);
             /* ============ 语义化字体阶梯（Dynamic Type / 原则15）============
                基准 html{font-size:16px}（见下方正文），rem 在默认下与 px 像素级等价；
-               开启系统大字体时整体等比放大，替代散落 px，便于主题与无障碍。 */
-            --font-2xs: 0.6875rem;  /* 11px */
-            --font-xs:  0.75rem;    /* 12px */
-            --font-sm:  0.8125rem;  /* 13px */
-            --font-md:  0.875rem;   /* 14px */
-            --font-15:  0.9375rem;  /* 15px */
-            --font-base: 1rem;      /* 16px */
-            --font-17:  1.0625rem;  /* 17px */
-            --font-18:  1.125rem;   /* 18px */
-            --font-lg:  1.1875rem;  /* 19px */
-            --font-20:  1.25rem;    /* 20px */
-            --font-22:  1.375rem;   /* 22px */
-            --font-24:  1.5rem;     /* 24px */
-            --font-display: clamp(1.05rem, 4.5vw, 1.35rem); /* 大标题自适应 */
-            --font-8: 0.5rem;     /* 8px */
-            --font-9: 0.5625rem;     /* 9px */
-            --font-10: 0.625rem;    /* 10px */
-            --font-11: 0.6875rem;   /* 11px */
-            --font-12: 0.75rem;     /* 12px */
-            --font-13: 0.8125rem;   /* 13px */
-            --font-14: 0.875rem;    /* 14px */
-            --font-28: 1.75rem;     /* 28px */
-            --font-48: 3rem;     /* 48px */
+               开启系统大字体时整体等比放大，替代散落 px，便于主题与无障碍。
+               --font-scale：用户自选文字大小档位（极小.9/标准1/大1.1/更大1.2/特大1.3），
+               由「我的→文字大小」写 localStorage(brFontScale) 并 setProperty('--font-scale')，
+               全站 274 处 var(--font-*) 引用一次性生效；内联 px 字号不缩放（输入类另有 16px 防缩放规则）。 */
+            --font-scale: 1;
+            --font-2xs: calc(0.6875rem * var(--font-scale));  /* 11px */
+            --font-xs:  calc(0.75rem  * var(--font-scale));    /* 12px */
+            --font-sm:  calc(0.8125rem * var(--font-scale));  /* 13px */
+            --font-md:  calc(0.875rem * var(--font-scale));   /* 14px */
+            --font-15:  calc(0.9375rem * var(--font-scale));  /* 15px */
+            --font-base: calc(1rem * var(--font-scale));      /* 16px */
+            --font-17:  calc(1.0625rem * var(--font-scale));  /* 17px */
+            --font-18:  calc(1.125rem * var(--font-scale));   /* 18px */
+            --font-lg:  calc(1.1875rem * var(--font-scale));  /* 19px */
+            --font-20:  calc(1.25rem * var(--font-scale));    /* 20px */
+            --font-22:  calc(1.375rem * var(--font-scale));   /* 22px */
+            --font-24:  calc(1.5rem * var(--font-scale));     /* 24px */
+            --font-display: calc(clamp(1.05rem, 4.5vw, 1.35rem) * var(--font-scale)); /* 大标题自适应 */
+            --font-8: calc(0.5rem * var(--font-scale));     /* 8px */
+            --font-9: calc(0.5625rem * var(--font-scale));     /* 9px */
+            --font-10: calc(0.625rem * var(--font-scale));    /* 10px */
+            --font-11: calc(0.6875rem * var(--font-scale));   /* 11px */
+            --font-12: calc(0.75rem * var(--font-scale));     /* 12px */
+            --font-13: calc(0.8125rem * var(--font-scale));   /* 13px */
+            --font-14: calc(0.875rem * var(--font-scale));    /* 14px */
+            --font-28: calc(1.75rem * var(--font-scale));     /* 28px */
+            --font-48: calc(3rem * var(--font-scale));     /* 48px */
         }
 
         /* ============ 无障碍：尊重 prefers-reduced-motion（停掉所有装饰性动画/过渡） ============ */
@@ -3438,6 +3442,40 @@
             color: var(--gray-600);
             text-align: center;
             white-space: nowrap;
+        }
+        /* 用户自选文字大小：五档预设按钮 */
+        .fs-preset-row {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 6px;
+        }
+        .fs-preset-btn {
+            padding: 8px 2px;
+            border-radius: 9px;
+            border: 1.5px solid var(--gray-300);
+            background: transparent;
+            font-size: var(--font-12);
+            color: var(--gray-600);
+            cursor: pointer;
+            text-align: center;
+            white-space: nowrap;
+            transition: border-color 0.15s, color 0.15s, background 0.15s;
+        }
+        .fs-preset-btn:active { background: rgba(var(--primary-rgb, 213, 67, 47), 0.08); }
+        .fs-preset-btn.selected {
+            border-color: var(--primary);
+            color: var(--primary);
+            font-weight: 700;
+            background: rgba(var(--primary-rgb, 213, 67, 47), 0.06);
+        }
+        .br-dark-mode .fs-preset-btn {
+            border-color: rgba(255, 255, 255, 0.22);
+            color: var(--gray-300);
+        }
+        .br-dark-mode .fs-preset-btn.selected {
+            border-color: var(--primary);
+            color: var(--primary-light, #e8897a);
+            background: rgba(var(--primary-rgb, 213, 67, 47), 0.14);
         }
         .mine-update-row:active {
             opacity: 0.7;

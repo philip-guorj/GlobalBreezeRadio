@@ -1481,6 +1481,15 @@
 
     var DARK_MODE_KEY = 'brDarkModePreference'; // system | light | dark
     var COLOR_THEME_KEY = 'brColorTheme'; // default | tianbi | zhusha | zhuqing | qiuxiang | xuance
+    var FONT_SCALE_KEY = 'brFontScale'; // '0.9' | '1' | '1.1' | '1.2' | '1.3'
+    // 文字大小五档预设（用户自选，免费，无 VIP 门控）
+    var FONT_SCALE_PRESETS = [
+        { key: 'fsPresetXS', v: 0.9 },
+        { key: 'fsPresetS',  v: 1.0 },
+        { key: 'fsPresetM',  v: 1.1 },
+        { key: 'fsPresetL',  v: 1.2 },
+        { key: 'fsPresetXL', v: 1.3 },
+    ];
 
     // 各主题配色映射（primary, primaryDark, primaryLight, primaryLightest）
     var COLOR_THEMES = {
@@ -1565,6 +1574,58 @@
             playingGrads[i].style.background = 'linear-gradient(135deg, rgba(' + c.rgb + ',0.08), rgba(' + c.rgb + ',0.03))';
             playingGrads[i].style.borderColor = c.primary;
             playingGrads[i].style.boxShadow = '0 2px 8px rgba(' + c.rgb + ',0.15)';
+        }
+    }
+
+    // ============ 用户自选文字大小（字号档位） ============
+    // 实现：--font-* 全部定义为 calc(基准 * var(--font-scale))，这里只改 --font-scale 一个变量，
+    // 全站 274 处 var(--font-*) 引用即时生效；档位持久化到 localStorage(brFontScale)。
+    window.getFontSizeScale = function() {
+        var v = parseFloat(localStorage.getItem(FONT_SCALE_KEY) || '1');
+        if (isNaN(v) || v < 0.8 || v > 1.5) v = 1;
+        return v;
+    };
+
+    window.setFontSizeScale = function(scale) {
+        try { localStorage.setItem(FONT_SCALE_KEY, String(scale)); } catch (e) {}
+        _applyFontSizeScale();
+        _updateFontSizeButtons(scale);
+        var t = window.t || function(k) { return k; };
+        if (window.showToast) window.showToast(t('mineFontSize') + ' ' + Math.round(scale * 100) + '% ✓', 1800);
+    };
+
+    function _applyFontSizeScale() {
+        document.documentElement.style.setProperty('--font-scale', String(window.getFontSizeScale()));
+    }
+
+    function _updateFontSizeButtons(scale) {
+        var items = document.querySelectorAll('.fs-preset-btn');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle('selected', parseFloat(items[i].getAttribute('data-scale')) === scale);
+        }
+    }
+
+    // 「我的」页卡片内容：五档按钮（卡片骨架在 index.html，id mineFontSizeCard）
+    function _renderFontSizeCard() {
+        var body = document.getElementById('mineFontSizeBody');
+        if (!body) return;
+        var t = window.t || function(k) { return k; };
+        var cur = window.getFontSizeScale();
+        var buttons = '';
+        for (var i = 0; i < FONT_SCALE_PRESETS.length; i++) {
+            var p = FONT_SCALE_PRESETS[i];
+            var sel = p.v === cur ? ' selected' : '';
+            buttons += '<button class="fs-preset-btn' + sel + '" data-scale="' + p.v + '" type="button">'
+                     + _escapeHtml(p.key === 'fsPresetXS' ? (t('fsPresetXS') || '极小') : t(p.key)) + '</button>';
+        }
+        body.innerHTML =
+            '<div style="font-size:var(--font-12);color:var(--gray-500);margin-bottom:8px;">' + _escapeHtml(t('mineFontSizeDesc') || '') + '</div>'
+            + '<div class="fs-preset-row">' + buttons + '</div>';
+        var btns = body.querySelectorAll('.fs-preset-btn');
+        for (var j = 0; j < btns.length; j++) {
+            btns[j].onclick = function() {
+                window.setFontSizeScale(parseFloat(this.getAttribute('data-scale')));
+            };
         }
     }
 
@@ -1663,6 +1724,9 @@
         // 强制配色方案选项横排（绕过SW缓存）
         var opts = document.getElementById('mineThemeOptions');
         if (opts) opts.style.flexDirection = 'row';
+        // 用户自选文字大小：读档位写 --font-scale，再渲染卡片按钮选中态
+        _applyFontSizeScale();
+        _renderFontSizeCard();
     })();
 
     // 会员状态变化（登录 / 购买 / 定时刷新）后：刷新锁标并依门控重算当前主题
