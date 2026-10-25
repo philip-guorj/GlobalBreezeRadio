@@ -11,7 +11,7 @@
 const translations = {
     zh: {
         appTitle: '寰宇听风', appDesc: '倾听世界的声音', miniBrand: '寰宇听风，畅听世界', nowPlaying: '倾听世界：', noStation: '未选择电台',
-        // 品牌横幅：按手机本地时间选用的时段问候（updateBrandTod 每分钟对时）
+        // 品牌横幅：按手机本地时间选用的时段问候（applyBrandTod 每分钟对时）
         todLateNight: '🌌 夜深了，风还在吹',
         todDawn: '🌅 清晨的风，温柔开播',
         todMorning: '☀️ 上午的风，带你游世界',
@@ -1058,7 +1058,7 @@ const translations = {
     },
     en: {
         appTitle: 'GlobalBreezeRadio', appDesc: 'Hear the World', miniBrand: 'GlobalBreezeRadio Hear the World', nowPlaying: 'HEAR THE WORLD: ',
-        // Brand banner: time-of-day greetings (picked by local device time, see updateBrandTod)
+        // Brand banner: time-of-day greetings (picked by local device time, see applyBrandTod)
         todLateNight: '🌌 Late night, wind on',
         todDawn: '🌅 Soft sunrise breeze',
         todMorning: '☀️ Morning breeze worldwide',
@@ -2141,11 +2141,9 @@ function applyTranslations(lang) {
     // 品牌横幅
     el = document.getElementById('brandBanner');
     if (el) {
-        var leftEl = el.querySelector('.brand-left');
-        var rightEl = el.querySelector('.brand-right');
         var nameEl = el.querySelector('.brand-name');
         if (nameEl) nameEl.textContent = t.appTitle;
-        updateBrandTod();
+        applyBrandTod();
     }
 
     // 迷你播放条空闲文案（仅在未播放且当前无选中电台时覆盖，防起播缓冲期冲刷掉台名）
