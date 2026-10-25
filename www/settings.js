@@ -711,9 +711,14 @@
         var statusEl = document.getElementById('settingsTimerStatus');
         var isZh = document.documentElement.lang === 'zh-CN';
         
+        var miniBtn = document.getElementById('sppMiniTimerBtn');
+        var miniText = document.getElementById('sppMiniTimerText');
+
         if (timerRemaining <= 0) {
             if (badge) badge.classList.add('hidden');
             if (statusEl) statusEl.textContent = '';
+            if (miniBtn) miniBtn.classList.remove('active');
+            if (miniText) miniText.textContent = '';
             return;
         }
         
@@ -731,6 +736,9 @@
         }
         // 设置面板状态
         if (statusEl) statusEl.textContent = timeStr + suffix;
+        // 迷你播放栏按钮：显示剩余时间并高亮
+        if (miniBtn) miniBtn.classList.add('active');
+        if (miniText) miniText.textContent = timeStr;
     }
 
     /**

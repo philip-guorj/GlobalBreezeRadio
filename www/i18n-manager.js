@@ -97,11 +97,33 @@ const translations = {
         lpOnbSkip: '先不限语言',
         lpMore: '更多语言',
         lpSearchPh: '搜索语言…',
-        audibleCardTitle: '📰 新闻类语言',
-        audibleCardDesc: '只按语言筛选新闻类节目（新闻、访谈、娱乐等），音乐台不受影响',
+        audibleCardTitle: '📰 新闻语种',
+        audibleCardDesc: '只筛选新闻/访谈类节目，音乐台不受影响',
         lpFewHint: '只有 {0} 个新闻类电台符合你的语言选择',
         lpSelectedCount: '已选 {0} 个语种（可多选，点一次选中、再点取消）',
         lpNoSelection: '未选择 = 不限语言',
+        lpNoSelection: '未选择 = 不限语言',
+        mineGroupNameCommon: '常用',
+        mineGroupNameMore: '更多',
+        mineGroupPlay: '🎧 播放设置',
+        mineGroupData: '☁️ 数据与账号',
+        mineGroupAbout: 'ℹ️ 关于与支持',
+        mineSummaryThemeModeSystem: '跟随系统',
+        mineSummaryThemeModeLight: '浅色',
+        mineSummaryThemeModeDark: '深色',
+        mineSummaryThemeSep: ' · ',
+        mineSummaryAutoOn: '开',
+        mineSummaryAutoOff: '关',
+        mineSummaryAutoSep: ' · ',
+        mineSummaryTimerOff: '定时 关',
+        mineSummaryTimerOn: '定时剩{0}',
+        mineSummarySync: '同步',
+        mineSummaryDl: '下载',
+        mineSummaryNoSel: '未选语种',
+        mineGuestHint: '点击登录',
+        mineTimerTitle: '⏱ 定时关闭',
+        mineTimerOff: '关闭',
+        mineTimerCancel: '取消定时',
         lpFewHintZero: '没有符合你语言选择的新闻类电台',
         lpFewRelax: '放宽限制',
         appIconAlt: '寰宇听风图标',
@@ -1107,6 +1129,27 @@ const translations = {
         lpMore: 'More languages',
         lpSearchPh: 'Search languages…',
         audibleCardTitle: '📰 News Languages',
+        mineGroupNameCommon: 'Common',
+        mineGroupNameMore: 'More',
+        mineGroupPlay: '🎧 Playback',
+        mineGroupData: '☁️ Data & Account',
+        mineGroupAbout: 'ℹ️ About & Support',
+        mineSummaryThemeModeSystem: 'Follow system',
+        mineSummaryThemeModeLight: 'Light',
+        mineSummaryThemeModeDark: 'Dark',
+        mineSummaryThemeSep: ' · ',
+        mineSummaryAutoOn: 'On',
+        mineSummaryAutoOff: 'Off',
+        mineSummaryAutoSep: ' · ',
+        mineSummaryTimerOff: 'Timer off',
+        mineSummaryTimerOn: 'Timer {0} left',
+        mineSummarySync: 'Sync',
+        mineSummaryDl: 'Downloads',
+        mineSummaryNoSel: 'No language selected',
+        mineGuestHint: 'Tap to log in',
+        mineTimerTitle: '⏱ Sleep Timer',
+        mineTimerOff: 'Off',
+        mineTimerCancel: 'Cancel timer',
         audibleCardDesc: 'Filters news-type programs (news/talk/entertainment) by language; music stations unaffected',
         lpFewHint: 'Only {0} news-type station(s) match your languages',
         lpSelectedCount: '{0} language(s) selected (tap to toggle each one)',
@@ -2159,12 +2202,11 @@ function applyTranslations(lang) {
     // 下载管理页计数（静态初始值，进入页面后由 recording-manager 重算）
     el = document.getElementById('recordingCount');
     if (el) el.textContent = (t.recordingFileCount || '{0} 个文件').replace('{0}', '0');
-    el = document.getElementById('mineAccountTitle');
-    if (el) el.textContent = t.mineAccount || '账号信息';
+    // 账号标题现在由 mine-page.js 渲染成「昵称 / 未登录」，静态文案不再覆盖
     el = document.getElementById('mineSyncTitle');
     if (el) el.textContent = t.mineSync || '☁️ 同步收藏';
     // 立即同步按钮
-    var syncBtn = document.querySelector('#mineSyncBody > button');
+    var syncBtn = document.getElementById('mineSyncNowBtn');
     if (syncBtn) syncBtn.textContent = t.mineSyncImmediately || '立即同步';
     el = document.getElementById('mineHistoryTitle');
     if (el) el.textContent = t.mineHistory || '📋 收听历史';

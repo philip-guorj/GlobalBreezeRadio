@@ -209,19 +209,19 @@
         }
 
         // ======== 2.5 音量稳定（VIP 权益） ========
+        // 现在作为「播放设置」组里的一个子项，直接展示开关，不再单独折叠。
         function renderVolStabCard() {
             var card = document.getElementById('mineVolStabCard');
             if (!card) return;
             var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
             var enabled = isVip && (window.getSetting ? !!window.getSetting('radioVolumeStabilization', true) : true);
+            card.removeAttribute('data-mine-collapse');
+            card.style.cursor = '';
+            card.onclick = null;
             if (isVip) {
-                // 会员：作为可折叠栏目（默认收起）
-                card.setAttribute('data-mine-collapse', '');
-                card.style.cursor = '';
-                card.onclick = null;
                 card.innerHTML =
-                    '<div class="mine-card-title"><span>🔊 ' + _mt('mineVolStabTitle', '音量稳定') + '</span></div>'
-                    + '<div class="mine-card-body" id="mineVolStabBody">'
+                    '<div class="mine-sub-head">🔊 ' + _mt('mineVolStabTitle', '音量稳定') + '</div>'
+                    + '<div class="mine-sub-body" id="mineVolStabBody">'
                     + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
                     + '<div style="font-size:12px;color:var(--gray-500);line-height:1.5;">' + _mt('mineVolStabDesc', '自动平衡不同电台音量，听感一致') + '</div>'
                     + '<label class="br-toggle" style="flex-shrink:0;"><input type="checkbox" id="mineVolStabToggle" ' + (enabled ? 'checked' : '') + '><span class="br-toggle-slider"></span></label>'
@@ -233,17 +233,14 @@
                         try { if (window.setSetting) window.setSetting('radioVolumeStabilization', this.checked); } catch (e) {}
                         if (window.applyVolumeStabilization) window.applyVolumeStabilization();
                         if (window.showToast) window.showToast(this.checked ? _mt('mineVolStabOn', '已开启音量稳定') : _mt('mineVolStabOff', '已关闭音量稳定'));
+                        if (window.refreshMineSummaries) { try { window.refreshMineSummaries(); } catch (e) {} }
                     };
                 }
             } else {
-                // 非会员：同样是可折叠栏目（默认收起），展开后点该行唤起开通引导
-                card.setAttribute('data-mine-collapse', '');
-                card.style.cursor = '';
-                card.onclick = null;
                 card.innerHTML =
-                    '<div class="mine-card-title"><span>🔊 ' + _mt('mineVolStabTitle', '音量稳定')
-                    + '<span style="font-size:11px;color:#d5432f;border:1px solid #d5432f;border-radius:6px;padding:1px 6px;margin-left:8px;white-space:nowrap;">VIP 🔒</span></span></div>'
-                    + '<div class="mine-card-body" id="mineVolStabBody">'
+                    '<div class="mine-sub-head">🔊 ' + _mt('mineVolStabTitle', '音量稳定')
+                    + '<span class="mine-vip-badge">VIP 🔒</span></div>'
+                    + '<div class="mine-sub-body" id="mineVolStabBody">'
                     + '<div id="mineVolStabUnlock" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--gray-500);line-height:1.5;">'
                     + '<span>' + _mt('mineVolStabLocked', '开通 VIP 解锁自动音量平衡') + '</span>'
                     + '<span style="color:var(--gray-400);font-size:16px;">›</span>'
@@ -252,7 +249,6 @@
                 var unlock = document.getElementById('mineVolStabUnlock');
                 if (unlock) {
                     unlock.onclick = function() {
-                        // 会员态就绪后直接展示开关，而非一直弹引导
                         if (window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()) {
                             renderVolStabCard();
                         } else if (window.Entitlement && window.Entitlement.showVipPrompt) {
@@ -261,8 +257,6 @@
                     };
                 }
             }
-            // 重建了卡片内部结构，重新绑定折叠器
-            if (window._mineCollapseApply) { try { window._mineCollapseApply(); } catch (e) {} }
         }
         renderVolStabCard();
         // 会员状态（登录 / VIP 刷新）就绪后重渲染卡片，避免一直停在锁定态
@@ -272,14 +266,11 @@
             window.addEventListener('br:auth-changed', function () { try { if (window.applyVolumeStabilization) window.applyVolumeStabilization(); renderVolStabCard(); } catch (e) {} });
         }
 
-        // ======== 3. 同步收藏夹（可展开） ========
+        // ======== 3. 同步收藏夹（「数据与账号」组内子项） ========
         (function() {
-            var header = document.getElementById('mineSyncHeader');
-            var body = document.getElementById('mineSyncBody');
-            var arrow = document.getElementById('mineSyncArrow');
             var statusEl = document.getElementById('mineSyncStatus');
             var tabsEl = document.getElementById('mineSyncModeTabs');
-            if (!header || !body || !arrow) return;
+            if (!tabsEl || !statusEl) return;
 
             var syncModeKey = 'brSyncMode';
             var getSyncMode = function() {
@@ -464,17 +455,7 @@
             return seconds + 's';
         }
 
-        // ======== 5. 定时关闭 ========
-        var timerInfo = document.getElementById('mineTimerInfo');
-        if (timerInfo) {
-            timerInfo.innerHTML = '<div style="display:flex;gap:6px;">'
-                + '<button onclick="window.startTimer(15*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer15') + '</button>'
-                + '<button onclick="window.startTimer(30*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer30') + '</button>'
-                + '<button onclick="window.startTimer(45*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer45') + '</button>'
-                + '<button onclick="window.startTimer(60*60*1000)" style="flex:1;padding:10px 6px;font-size:12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--gray-700);transition:background 0.2s ease;" onmouseover="this.style.background=\'rgba(213,67,47,0.08)\'" onmouseout="this.style.background=\'transparent\'">' + t('mineTimer60') + '</button>'
-                + '</div>';
-        }
-
+        // ======== 5. 定时关闭（已移到迷你播放栏，见 mine-page.js / settings.js）========
         // ======== 5.5 自动播放（开关 + 模式选择 + 开机电台选择弹层） ========
         (function() {
             var apInfo = document.getElementById('mineAutoPlayInfo');
@@ -685,7 +666,7 @@
 
         // ======== 6. 版本更新（查更新 + 自动下载 + 安装/下载APK） ========
         (function() {
-            var row = document.getElementById('mineUpdateRow');
+            var row = document.getElementById('mineAboutUpdateBtn');
             var statusEl = document.getElementById('mineUpdateStatus');
             var descEl = document.getElementById('mineUpdateRowDesc');
             if (!row) return;

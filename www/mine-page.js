@@ -1,0 +1,265 @@
+/**
+ * 「我的」页 v2 —— 分组行列表的摘要值 + 账号头部 + 迷你播放栏定时按钮
+ *
+ * 设计要点：
+ * - 每一行右侧显示"当前值"，收起状态也能看见状态，避免必须点开才知道自己选了什么。
+ * - 折叠/展开仍由 station-categories-3.js 的 mine-card 手风琴逻辑负责，
+ *   本文件只负责：组标题文案、摘要值刷新、账号头部、迷你栏定时按钮。
+ * - 定时关闭从「我的」移到了迷你播放栏（它本质是播放控制，不是设置项）。
+ */
+(function () {
+    'use strict';
+
+    function t(k, fb) {
+        try {
+            var v = (typeof window.t === 'function') ? window.t(k) : null;
+            if (v && v !== k) return v;
+        } catch (e) {}
+        return fb;
+    }
+
+    function $(id) { return document.getElementById(id); }
+    function setText(id, txt) {
+        var el = $(id);
+        if (el && txt != null && el.textContent !== txt) el.textContent = txt;
+    }
+
+    // ---------- 摘要值 ----------
+    var LANG_NAME = {};   // code -> 原语种名
+    function _langName(code) {
+        try {
+            var lp = window.LanguagePrefs;
+            if (lp && lp.LANGS) {
+                for (var i = 0; i < lp.LANGS.length; i++) {
+                    if (lp.LANGS[i].code === code) return lp.LANGS[i].name;
+                }
+            }
+        } catch (e) {}
+        return code;
+    }
+
+    function refreshAudible() {
+        var el = $('mineAudibleLangValue');
+        if (!el) return;
+        var codes = [];
+        try {
+            codes = (window.LanguagePrefs && window.LanguagePrefs.get) ? window.LanguagePrefs.get() : [];
+        } catch (e) { codes = []; }
+        if (!codes || !codes.length) {
+            el.textContent = t('mineSummaryNoSel', '未选语种');
+            return;
+        }
+        var names = [];
+        for (var i = 0; i < codes.length; i++) names.push(_langName(codes[i]));
+        el.textContent = names.join('、');
+    }
+
+    function refreshUiLang() {
+        var lang = 'zh';
+        try {
+            lang = localStorage.getItem('radioLanguage') || document.documentElement.lang || 'zh';
+        } catch (e) {}
+        lang = (lang === 'en') ? 'en' : 'zh';
+        setText('mineLanguageValue', lang === 'en' ? 'English' : '中文');
+    }
+
+    function _modeLabel() {
+        var m = 'system';
+        try { m = localStorage.getItem('brDarkModePreference') || 'system'; } catch (e) {}
+        if (m === 'dark') return t('mineSummaryThemeModeDark', '深色');
+        if (m === 'light') return t('mineSummaryThemeModeLight', '浅色');
+        return t('mineSummaryThemeModeSystem', '跟随系统');
+    }
+
+    function _themeLabel() {
+        var theme = 'default';
+        try { theme = (window.getColorTheme && window.getColorTheme()) || 'default'; } catch (e) {}
+        var item = document.querySelector('.color-theme-item[data-theme="' + theme + '"] span');
+        return item ? item.textContent.trim() : '';
+    }
+
+    function refreshTheme() {
+        var el = $('mineThemeValue');
+        if (!el) return;
+        var sep = t('mineSummaryThemeSep', ' · ');
+        var color = _themeLabel();
+        el.textContent = color ? (_modeLabel() + sep + color) : _modeLabel();
+    }
+
+    function refreshFont() {
+        var el = $('mineFontSizeValue');
+        if (!el) return;
+        var scale = 1;
+        try { scale = (window.getFontSizeScale && window.getFontSizeScale()) || 1; } catch (e) {}
+        var map = {
+            0.9: t('fsPresetXS', '极小'),
+            1: t('fsPresetS', '标准'),
+            1.1: t('fsPresetM', '大'),
+            1.2: t('fsPresetL', '更大'),
+            1.3: t('fsPresetXL', '特大')
+        };
+        el.textContent = map[scale] || t('fsPresetS', '标准');
+    }
+
+    function refreshPlayGroup() {
+        var el = $('mineGroupPlayValue');
+        if (!el) return;
+        var on = true;
+        try {
+            on = (typeof window.isAutoPlayEnabled === 'function')
+                ? !!window.isAutoPlayEnabled()
+                : (localStorage.getItem('radioAutoPlay') !== 'false');
+        } catch (e) { on = true; }
+        var sep = t('mineSummaryAutoSep', ' · ');
+        el.textContent = t('mineAutoPlay', '自动播放').replace(/^[^\u4e00-\u9fa5A-Za-z]+/, '') + ' ' +
+            (on ? t('mineSummaryAutoOn', '开') : t('mineSummaryAutoOff', '关'));
+        // 音量稳定（VIP）状态
+        try {
+            var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+            if (isVip) {
+                var vsOn = (typeof window.getSetting === 'function')
+                    ? !!window.getSetting('radioVolumeStabilization', true) : true;
+                el.textContent += sep + t('mineVolStabTitle', '音量稳定') + ' ' +
+                    (vsOn ? t('mineSummaryAutoOn', '开') : t('mineSummaryAutoOff', '关'));
+            }
+        } catch (e) {}
+    }
+
+    function refreshDataGroup() {
+        var el = $('mineGroupDataValue');
+        if (!el) return;
+        var loggedIn = false;
+        try { loggedIn = !!(window.isLoggedIn && window.isLoggedIn()); } catch (e) {}
+        var sep = t('mineSummaryThemeSep', ' · ');
+        el.textContent = loggedIn
+            ? (t('mineSummarySync', '同步') + sep + t('mineSummaryDl', '下载'))
+            : t('mineAccountGuest', '未登录');
+    }
+
+    function refreshAboutGroup() {
+        var el = $('mineGroupAboutValue');
+        if (!el) return;
+        var ver = window.CURRENT_APP_VER || '';
+        el.textContent = ver ? ('v' + ver) : '';
+    }
+
+    // ---------- 账号头部 ----------
+    function refreshAccountHead() {
+        var nameEl = $('mineAccountTitle');
+        var subEl = $('mineAccountSub');
+        var avEl = $('mineAvatar');
+        if (!nameEl || !subEl) return;
+
+        var loggedIn = false, info = null;
+        try {
+            loggedIn = !!(window.isLoggedIn && window.isLoggedIn());
+            info = (window.getUserInfo && window.getUserInfo()) || null;
+        } catch (e) {}
+
+        if (loggedIn) {
+            var nm = (info && (info.name || info.nickname || info.email)) || t('mineAccountUser', '用户');
+            nameEl.textContent = nm;
+            var sub = (info && info.email) ? info.email : t('mineAccountFree', '普通用户');
+            var vip = false;
+            try { vip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()); } catch (e) {}
+            if (vip) sub = 'VIP · ' + sub;
+            subEl.textContent = sub;
+            if (avEl) {
+                avEl.textContent = String(nm).trim().charAt(0).toUpperCase() || '👤';
+                avEl.style.background = '';
+            }
+        } else {
+            nameEl.textContent = t('mineAccountGuest', '未登录');
+            subEl.textContent = t('mineGuestHint', '点击登录');
+            if (avEl) avEl.textContent = '👤';
+        }
+    }
+
+    // ---------- 组标题（随语言切换） ----------
+    function refreshLabels() {
+        setText('mineGroupCommonTitle', t('mineGroupNameCommon', '常用'));
+        setText('mineGroupMoreTitle', t('mineGroupNameMore', '更多'));
+        setText('mineGroupPlayTitle', t('mineGroupPlay', '🎧 播放设置'));
+        setText('mineGroupDataTitle', t('mineGroupData', '☁️ 数据与账号'));
+        setText('mineGroupAboutTitle', t('mineGroupAbout', 'ℹ️ 关于与支持'));
+        var btn = $('sppMiniTimerBtn');
+        if (btn) btn.title = t('mineTimerTitle', '⏱ 定时关闭');
+    }
+
+    var refreshAll = function () {
+        try { refreshLabels(); } catch (e) {}
+        try { refreshAccountHead(); } catch (e) {}
+        try { refreshAudible(); } catch (e) {}
+        try { refreshUiLang(); } catch (e) {}
+        try { refreshTheme(); } catch (e) {}
+        try { refreshFont(); } catch (e) {}
+        try { refreshPlayGroup(); } catch (e) {}
+        try { refreshDataGroup(); } catch (e) {}
+        try { refreshAboutGroup(); } catch (e) {}
+    };
+    window.refreshMineSummaries = refreshAll;
+
+    // ---------- 迷你播放栏定时按钮 ----------
+    function bindTimerButton() {
+        var btn = $('sppMiniTimerBtn');
+        if (!btn || btn.getAttribute('data-bound') === '1') return;
+        btn.setAttribute('data-bound', '1');
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();          // 避免触发迷你栏的展开播放器
+            // handleTimerBtnClick：倒计时中 → 取消；未倒计时 → 打开时长选择
+            if (typeof window.handleTimerBtnClick === 'function') {
+                window.handleTimerBtnClick();
+                return;
+            }
+            if (typeof window.showTimerPicker === 'function') window.showTimerPicker();
+        });
+    }
+
+    // ---------- 初始化 ----------
+    function init() {
+        refreshAll();
+        bindTimerButton();
+
+        // 语言切换 / 登录 / 会员 / 语种偏好变化后刷新摘要
+        var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed'];
+        for (var i = 0; i < evts.length; i++) {
+            (function (name) {
+                window.addEventListener(name, function () { refreshAll(); });
+                if (window.eventBus && typeof window.eventBus.on === 'function') {
+                    try { window.eventBus.on(name, function () { refreshAll(); }); } catch (e) {}
+                }
+            })(evts[i]);
+        }
+        // 进入「我的」页时刷新（page-router 也会调 mineCollapseAll）
+        document.addEventListener('click', function (e) {
+            var el = e.target;
+            while (el && el !== document.body) {
+                if (el.id === 'navMine') { setTimeout(refreshAll, 30); return; }
+                el = el.parentElement;
+            }
+        }, true);
+
+        // 主题 / 字号改变后立刻刷新摘要（包一层，不改变原函数行为）
+        var wrap = function (name, after) {
+            var orig = window[name];
+            if (typeof orig !== 'function' || orig.__wrappedSummary) return;
+            var fn = function () {
+                var r = orig.apply(this, arguments);
+                try { after(); } catch (e) {}
+                return r;
+            };
+            fn.__wrappedSummary = true;
+            window[name] = fn;
+        };
+        wrap('setColorTheme', refreshTheme);
+        wrap('setDarkModePreference', refreshTheme);
+        wrap('setFontSizeScale', refreshFont);
+        wrap('setUiLanguage', function () { setTimeout(refreshAll, 50); });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();

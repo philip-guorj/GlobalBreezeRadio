@@ -17,6 +17,7 @@ BR 电台数据采集脚本
 import argparse
 import logging
 import os
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -31,6 +32,36 @@ import requests
 
 from db_config import get_db_config, get_conn
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("fetch_stations")
+
+# 与 dedup_strict.py 共享同一套归一化/相似度口径，保证「清理」与「入库防重」判定一致
+try:
+    from dedup_utils import normalize_name, normalize_url, similarity
+    _DEDUP_UTILS_OK = True
+except ImportError:
+    _DEDUP_UTILS_OK = False
+    logger.warning("dedup_utils 不可用，入库防重将回退到降级实现")
+    # 回退实现：精度降低，但保证脚本独立可运行
+    def normalize_name(name):
+        return (name or '').strip().lower()
+
+    def normalize_url(url):
+        return (url or '').strip().lower()
+
+    from difflib import SequenceMatcher as _SM
+
+    def similarity(a, b):
+        return _SM(None, a, b).ratio()
+
+# 导入阶段近似名自动拦截阈值（dedup_strict 引擎侧 0.90 仅报告人工审阅，
+# 入库侧取更高阈值保守自动拦截，避免误伤相似但不同的正常台）
+FUZZY_SIM_BLOCK = 0.95
+
 # radio-browser API 服务器列表（自动轮询）
 API_SERVERS = [
     "https://de1.api.radio-browser.info",
@@ -40,13 +71,6 @@ API_SERVERS = [
 ]
 
 REQUEST_TIMEOUT = 30
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
-logger = logging.getLogger("fetch_stations")
 
 
 # ============================================================
@@ -428,199 +452,300 @@ def upsert_stations(conn, stations, dry_run=False):
     return inserted_total, updated_total
 
 
-def filter_duplicate_names(conn, stations):
+def _station_name_key(name: str) -> str:
+    """归一化电台名称, 用于导入防重比较"""
+    return normalize_name(name)
+
+
+def _station_url_keys(url):
+    """返回 (归一URL键, host, 是否门户型无路径)；口径与 dedup_utils.normalize_url 一致"""
+    nurl = normalize_url(url) if url else None
+    if not nurl:
+        return '', '', False
+    path_part = nurl.split('?', 1)[0]
+    host = path_part.split('/', 1)[0]
+    portal = '/' not in path_part
+    return nurl, host, portal
+
+
+def _row_quality(s: dict):
+    """质量分（入库侧保留语义，对齐 dedup_strict：clickcount 为主、完整度为辅）。
+    入参兼容 map_station 产的 dict 与 build_protect_index 行合成的 dict，
+    两侧字段口径完全对称，保证「新台与库内台」比较结果公平。"""
+    try:
+        click = int(s.get('clickcount') or 0)
+    except (TypeError, ValueError):
+        click = 0
+    comp = 0
+    for k in ("country", "language", "homepage"):
+        if s.get(k) and str(s.get(k)).strip():
+            comp += 5
+    if s.get("favicon") and str(s.get("favicon")).strip():
+        comp += 3
+    if s.get("bitrate") and s.get("bitrate") > 64:
+        comp += 2
+    if s.get("tags") and str(s.get("tags")).strip():
+        comp += 2
+    if s.get("url_resolved") and str(s.get("url_resolved")).strip():
+        comp += 2
+    return click * 1000 + comp
+
+
+# ============================================================
+# 导入防重内存索引（判定口径与 dedup_strict.py 一致）
+# ============================================================
+# 全库活跃电台一次性载入内存（约 4.5w 行、数十 MB），批次 upsert 后增量吸收，
+# 避免逐批全表查询；索引异常时由定期 dedup 兜底。
+# ============================================================
+
+_protect_rows = {}            # station_uuid -> {'nk','cc','ukey','host','portal','q'}
+_name_index = {}              # (归一名, 国家码) -> [uuid, ...]
+_name_fuzzy_index = {}        # 国家码 -> set(归一名, ...)，供模糊近名同国比对
+_name_index_quality = {}      # uuid -> 质量分
+_url_index = {}               # 归一URL键 -> [uuid, ...]
+_host_index = {}              # host -> [uuid, ...]
+_PROTECT_INDEX_READY = False
+
+
+def _remove_key_entry(idx, key, uid):
+    entries = idx.get(key)
+    if entries is None:
+        return
+    try:
+        entries.remove(uid)
+    except ValueError:
+        pass
+    except KeyError:
+        idx.pop(key, None)
+        return
+    if not entries:
+        idx.pop(key, None)
+
+
+def _protect_index_remove(uid):
+    """从索引中移除该 uuid 的全部键位（吸收新记录前先清理旧键）"""
+    entry = _protect_rows.pop(uid, None)
+    if entry is None:
+        return
+    _name_index_quality.pop(uid, None)
+    if entry.get('nk'):
+        _remove_key_entry(_name_index, (entry['nk'], entry['cc']), uid)
+    if entry.get('ukey'):
+        _remove_key_entry(_url_index, entry['ukey'], uid)
+    if entry.get('host'):
+        _remove_key_entry(_host_index, entry['host'], uid)
+
+
+def _protect_absorb(uid, name, cc_raw, url_raw, quality_row):
+    """吸收一条记录进防重索引；quality_row 为含质量字段的 dict"""
+    if not uid:
+        return
+    uid = str(uid)
+    _protect_index_remove(uid)
+    nk = _station_name_key(name or '')
+    cc = (cc_raw or '').strip().upper()
+    ukey, host, portal = _station_url_keys(url_raw)
+    q = _row_quality(quality_row)
+    _protect_rows[uid] = {'nk': nk, 'cc': cc, 'ukey': ukey, 'host': host,
+                          'portal': portal, 'q': q}
+    _name_index_quality[uid] = q
+    if nk:
+        _name_index.setdefault((nk, cc), []).append(uid)
+        if cc:
+            _name_fuzzy_index.setdefault(cc, set()).add(nk)
+    if ukey:
+        _url_index.setdefault(ukey, []).append(uid)
+        if host:
+            _host_index.setdefault(host, []).append(uid)
+
+
+def _protect_absorb_db_row(r):
+    """r: (station_uuid, name, countrycode, country, url_resolved,
+           clickcount, homepage, favicon, bitrate, language, tags)"""
+    _protect_absorb(r[0], r[1], r[2] or r[3], r[4],
+                    {'name': r[1], 'url_resolved': r[4],
+                     'clickcount': r[5] or 0, 'homepage': r[6], 'favicon': r[7],
+                     'bitrate': r[8] or 0, 'language': r[9], 'tags': r[10],
+                     'countrycode': r[2], 'country': r[3]})
+
+
+def _protect_absorb_station(s):
+    """吸收一条 map_station 产出的新台记录进防重索引"""
+    _protect_absorb(
+        s.get('station_uuid'), s.get('name'),
+        s.get('countrycode') or s.get('country'),
+        s.get('url_resolved') or s.get('url') or '', s)
+
+
+def build_protect_index(conn):
+    """一次性载入全库活跃电台，建立导入防重内存索引"""
+    global _PROTECT_INDEX_READY
+    _protect_rows.clear()
+    _name_index.clear()
+    _name_fuzzy_index.clear()
+    _name_index_quality.clear()
+    _url_index.clear()
+    _host_index.clear()
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT station_uuid, name, countrycode, country, url_resolved,
+                   clickcount, homepage, favicon, bitrate, language, tags
+            FROM stations
+            WHERE is_active = TRUE
+        """)
+        rows = cur.fetchall()
+    for r in rows:
+        _protect_absorb_db_row(r)
+    _PROTECT_INDEX_READY = True
+    logger.info(f"  防重索引建立完成: {len(_protect_rows)} 条活跃电台")
+
+
+def filter_duplicate_names(conn, stations, exempt_uuids=None):
     """
-    导入前去重：检查 name+country 是否已存在更高质电台
-    避免因 radio-browser 返回不同 station_uuid 导致的重复导入
-    
-    对有匹配的已存在广播，保留质量分数更高的那个：
-    - 已存在广播质量更高 → 跳过新导入
-    - 新导入数据质量更高 → 仍导入（后续定期的 dedup 会清理旧重复项）
-    
+    导入前名称防重（归一化口径，判定与 dedup_strict.py 规则 B/C 一致）:
+    - 归一名 + 同国(country/countrycode) 命中 → 已有台质量更高则跳过新台
+    - 同国 + 首字同桶 + 归一名模糊相似度 >= FUZZY_SIM_BLOCK → 近似重复, 跳过新台
+    exempt_uuids: 本批次中已存在于库内的 uuid（更新而非新入），直接放行，
+                  避免被其在防重索引中的旧记录误拦。
     返回过滤后的 stations 列表
     """
     if not stations:
         return stations
-    
+
     skipped = 0
     filtered = []
-    with conn.cursor() as cur:
-        for s in stations:
-            name = s.get('name', '').strip()
-            country = s.get('country', '').strip()
-            countrycode = s.get('countrycode', '').strip()
-            
-            if not name:
-                filtered.append(s)
-                continue
-            
-            # 用 name + country 或 name + countrycode 查找已有电台
-            if country:
-                cur.execute("""
-                    SELECT clickcount, country, language, homepage, lastcheckok, bitrate
-                    FROM stations 
-                    WHERE name = %s AND (country = %s OR countrycode = %s)
-                    AND clickcount > 0
-                    LIMIT 1
-                """, (name, country, countrycode or ''))
-            else:
-                cur.execute("""
-                    SELECT clickcount, country, language, homepage, lastcheckok, bitrate
-                    FROM stations 
-                    WHERE name = %s AND clickcount > 0
-                    LIMIT 1
-                """, (name,))
-            
-            existing = cur.fetchone()
-            if not existing:
-                filtered.append(s)
-                continue
-            
-            # 已存在电台的质量评分
-            existing_score = 0
-            if existing[0] and existing[0] > 0:  # clickcount
-                existing_score += 10
-            if existing[1] and existing[1].strip():  # country
-                existing_score += 5
-            if existing[2] and existing[2].strip():  # language
-                existing_score += 5
-            if existing[3] and existing[3].strip():  # homepage
-                existing_score += 5
-            if existing[4]:  # lastcheckok
-                existing_score += 3
-            if existing[5] and existing[5] > 64:  # bitrate
-                existing_score += 2
-            
-            # 新电台的质量评分
-            new_score = 0
-            if s.get('clickcount', 0) > 0:
-                new_score += 10
-            if s.get('country', '').strip():
-                new_score += 5
-            if s.get('language', '').strip():
-                new_score += 5
-            if s.get('homepage', '').strip():
-                new_score += 5
-            if s.get('lastcheckok', False):
-                new_score += 3
-            if s.get('bitrate', 0) > 64:
-                new_score += 2
-            
-            # 已有电台质量更高，跳过
-            if existing_score >= new_score:
-                skipped += 1
-            else:
-                # 新数据质量更高，保留
-                filtered.append(s)
-    
-    if skipped > 0:
-        logger.info(f"  导入前去重: 跳过 {skipped} 条重复 (已有更高质电台)")
-    return filtered
-
-
-def filter_duplicate_urls(conn, stations):
-    """
-    导入前去重（补充）：检查 url_resolved（归一化后的实际流地址）是否已存在活跃电台。
-    radio-browser 常把同一物理台存成 station_uuid 不同的多条记录（例 WHYU 89.1 两条，
-    名字不同 → name+country 去重拦不住），同流地址双双入库后前端推荐 grid 会出现
-    两张 data-url 相同的卡片，播放时同时高亮两张。
-
-    规则：同流地址下已存在更新的电台 → 跳过本条（防止旧数据覆盖新数据）；
-          已存在记录不是更新的 → 保留本条，由 upsert 的 ON CONFLICT UPDATE 分支覆盖。
-    返回过滤后的 stations 列表
-    """
-    if not stations:
-        return stations
-
-    urls = [u for u in (s.get("url_resolved", "") for s in stations) if u]
-    if not urls:
-        return stations
-
-    # 已存在的 url_resolved → updated_at
-    existing_updated = {}
-    with conn.cursor() as cur:
-        for i in range(0, len(urls), 200):
-            chunk = urls[i:i + 200]
-            cur.execute(
-                "SELECT url_resolved, updated_at FROM stations WHERE url_resolved = ANY(%s)",
-                (chunk,),
-            )
-            for r in cur.fetchall():
-                existing_updated[r[0]] = r[1]
-
-    filtered = []
-    skipped = 0
     for s in stations:
-        u = s.get("url_resolved", "")
-        if u and u in existing_updated:
-            existing_upd = existing_updated[u]
-            new_upd = s.get("updated_at")
-            # 库里已有更新记录 → 本条更旧，跳过（避免倒退更新数据）
-            if new_upd and existing_upd and existing_upd > new_upd:
+        uid = str(s.get('station_uuid') or '')
+        if exempt_uuids and uid in exempt_uuids:
+            filtered.append(s)
+            continue
+
+        name = (s.get('name') or '').strip()
+        if not name:
+            filtered.append(s)
+            continue
+
+        nk = _station_name_key(name)
+        cc = ((s.get('countrycode') or s.get('country') or '') or '').strip().upper()
+        candidates = _name_index.get((nk, cc), []) if nk else []
+
+        # 同国同归一名: 比较质量决定去留
+        if candidates:
+            existing_score = max(
+                (_name_index_quality.get(t, 0) for t in candidates),
+                default=0,
+            )
+            if existing_score >= _row_quality(s):
+                skipped += 1
+            else:
+                filtered.append(s)
+            continue
+
+        # 同国 + 首字同桶 + 归一名模糊相似度 >= FUZZY_SIM_BLOCK: 近似重复拦截
+        # （与 dedup_strict 的模糊候选一致，仅同国同首字桶，避免高相似但明显无关的误伤）
+        if cc and nk:
+            first = nk[:1]
+            dup_found = False
+            for onk in _name_fuzzy_index.get(cc, ()):
+                if not onk or onk[0] != first:
+                    continue
+                if similarity(nk, onk) >= FUZZY_SIM_BLOCK:
+                    dup_found = True
+                    break
+            if dup_found:
                 skipped += 1
                 continue
+
         filtered.append(s)
 
     if skipped > 0:
-        logger.info(f"  流地址去重: 跳过 {skipped} 条同流地址旧记录")
+        logger.info(f"  导入前名称去重: 跳过 {skipped} 条重复/近似台")
     return filtered
 
 
-def _completeness_score(r):
-    """按 dedup_stations.score_station 的加分项评估字段完整度"""
-    score = 0
-    if r[4]:  # url
-        score += 2
-    if r[5] and r[5].strip():  # homepage
-        score += 5
-    if r[6] and r[6].strip():  # favicon
-        score += 3
-    if r[7] and r[7] > 64:  # bitrate
-        score += 2
-    if r[8] and r[8].strip():  # language
-        score += 5
-    if r[9] and r[9].strip():  # tags
-        score += 2
-    return score
+def filter_duplicate_urls(conn, stations, exempt_uuids=None):
+    """
+    导入前 URL 防重（归一化口径，判定与 dedup_strict.py 一致）:
+    - 归一 url_resolved 键命中 → 库内同键台质量更高则跳过新台，防止重复入库；
+      否则保留（后续由 upsert + 定期 dedup 收敛）
+    - 门户型补充：新台 URL 归一后无路径（portal 落地页变体，如 ?ref= 营销链接），
+      且同国同 host 已有台 → 跳过；
+      zeno.fm / torontocast 等同 host 不同路径的正当多频道站不受影响
+    返回过滤后的 stations 列表
+    """
+    if not stations:
+        return stations
+
+    skipped = 0
+    filtered = []
+    for s in stations:
+        uid = str(s.get('station_uuid') or '')
+        if exempt_uuids and uid in exempt_uuids:
+            filtered.append(s)
+            continue
+
+        u = (s.get('url_resolved') or '').strip()
+        ukey, host, portal = _station_url_keys(u)
+        cc = ((s.get('countrycode') or s.get('country') or '') or '').strip().upper()
+        blocked = False
+
+        if ukey:
+            existing = _url_index.get(ukey, [])
+            if existing:
+                best = max(
+                    (_name_index_quality.get(t, 0) for t in existing),
+                    default=0,
+                )
+                # 库内同键台质量更高 → 跳过（防同流重复入库）
+                if best >= _row_quality(s):
+                    blocked = True
+
+            # 门户型补充：无路径落地页变体 + 同国同 host 已有台（如 rautemusik ?ref= 变体）
+            if not blocked and portal and cc:
+                for t in _host_index.get(host, ()):
+                    entry = _protect_rows.get(t)
+                    if entry and entry['cc'] == cc:
+                        blocked = True
+                        break
+
+        if blocked:
+            skipped += 1
+            continue
+        filtered.append(s)
+
+    if skipped > 0:
+        logger.info(f"  流地址去重: 跳过 {skipped} 条重复/门户型变体")
+    return filtered
 
 
-def inactivate_duplicate_names(conn, names):
-    """
-    导入后名称去重：按 name+countrycode 分组，
-    每组保留质量最优（clickcount DESC → 完整度 DESC → id ASC），
-    其余设置为 is_active=false（保留记录但从前端隐藏）。
-    返回被置无效的数量。
-    """
-    if not names:
-        return 0
-    clean = sorted({n.strip().lower() for n in names if n and n.strip()})
-    if not clean:
-        return 0
-    deactivated = 0
-    with conn.cursor() as cur:
-        for i in range(0, len(clean), 500):
-            chunk = clean[i:i + 500]
-            cur.execute("""
-                SELECT id, LOWER(name) AS ln, COALESCE(NULLIF(countrycode, ''), '') AS cc,
-                       clickcount, url, homepage, favicon, bitrate, language, tags
-                FROM stations
-                WHERE is_active = TRUE AND LOWER(name) = ANY(%s)
-            """, (chunk,))
-            rows = cur.fetchall()
-            groups = {}
-            for r in rows:
-                groups.setdefault((r[1], r[2]), []).append(r)
-            for group in groups.values():
-                if len(group) < 2:
-                    continue
-                best = max(group, key=lambda x: (x[3] or 0, _completeness_score(x), -x[0]))
-                for r in group:
-                    if r[0] != best[0]:
-                        cur.execute("UPDATE stations SET is_active = FALSE WHERE id = %s", (r[0],))
-                        deactivated += 1
-        if deactivated:
-            conn.commit()
-    return deactivated
+def _collapse_batch_extras(stations, exempt_uuids):
+    """批内防重：库内已存在的 uuid（exempt, 更新类）原样放行；其余若互相抢
+    同一个归一 URL 键或「归一名+国家」键，只保留质量最高的一条，其余丢弃。
+    防止同一批次内不同 uuid 的重复行直接双双写库（下一轮 dedup_strict cron 兜底）。"""
+    kept = []
+    seen = set()
+    # 质量高者优先占键位
+    for s in sorted(stations, key=_row_quality, reverse=True):
+        uid = str(s.get('station_uuid') or '')
+        if exempt_uuids and uid in exempt_uuids:
+            kept.append(s)
+            continue
+        nk = _station_name_key((s.get('name') or '').strip())
+        cc = ((s.get('countrycode') or s.get('country') or '') or '').strip().upper()
+        ukey, _host, _portal = _station_url_keys(
+            (s.get('url_resolved') or s.get('url') or '').strip())
+        k_url = ('u', ukey) if ukey else None
+        k_name = ('n', nk, cc) if nk else None
+        if (k_url and k_url in seen) or (k_name and k_name in seen):
+            continue
+        if k_url:
+            seen.add(k_url)
+        if k_name:
+            seen.add(k_name)
+        kept.append(s)
+    if len(kept) < len(stations):
+        logger.info(f"  批内去重: 丢弃 {len(stations) - len(kept)} 条同批重复台")
+    return kept
 
 
 # ============================================================
@@ -642,49 +767,62 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
     if args.quality:
         stations = quality_filter(stations)
 
-    # 导入前去重：同名不同 station_uuid（按 name+country）
-    if not dry_run and conn:
-        stations = filter_duplicate_names(conn, stations)
-
-    # 导入前去重（补充）：同流地址不同 station_uuid（按 url_resolved）
-    # WHYU 89.1 案例：radio-browser 同一物理台两条记录（名字不同，name+country 过滤拦不住），
-    # 双双入库后前端推荐 grid 同 data-url 双卡片、播放时同时高亮两张。
+    # 防重索引：首个有实际入库需求的批次前一次性载入全库活跃电台，
+    # 之后随每批入库增量吸收，避免逐批全表查询。
+    exempt_uuids = set()
     if not dry_run and conn and stations:
-        stations = filter_duplicate_urls(conn, stations)
+        if not _PROTECT_INDEX_READY:
+            build_protect_index(conn)
 
-    # 入库前记录本批次中「已存在」的 uuid，用于之后精确区分本次新增
-    existing_uuids = set()
-    if not dry_run and conn and stations:
+        # 入库前先查询本批中「已存在于库内」的 uuid（更新类）:
+        # 这些 uuid 在两个防重过滤器中直接放行，避免其在索引中的旧行把本批更新误拦。
+        # 注意：%s 会被 psycopg2 适配成 text[]，与 uuid 列比较会触发
+        # "operator does not exist: uuid = text"，进而使整笔事务进入 aborted 状态，
+        # 导致随后的 UPSERT 全部失败却被误计为「新增」（曾造成写入 0 条）。
+        # 显式转成 uuid[] 即可避免该类型错误。
         _uuids = [s["station_uuid"] for s in stations if s.get("station_uuid")]
         try:
             with conn.cursor() as cur:
-                # 注意：%s 会被 psycopg2 适配成 text[]，与 uuid 列比较会触发
-                # "operator does not exist: uuid = text"，进而使整笔事务进入 aborted 状态，
-                # 导致随后的 UPSERT 全部失败却被误计为「新增」（曾造成写入 0 条）。
-                # 显式转成 uuid[] 即可避免该类型错误。
                 cur.execute(
                     "SELECT station_uuid FROM stations WHERE station_uuid = ANY(%s::uuid[])",
                     (_uuids,),
                 )
-                existing_uuids = {r[0] for r in cur.fetchall()}
+                exempt_uuids = {str(r[0]) for r in cur.fetchall()}
         except Exception as e:
-            # 该查询一旦失败会使事务作废，必须回滚，否则后续 UPSERT 仍在 aborted 事务上执行、全部落空。
+            # 查询失败会使事务作废，必须回滚到干净状态再继续。
             try:
                 conn.rollback()
             except Exception:
                 pass
-            logger.warning(f"  新增判定查询失败（本次不触发图标下载）: {e}")
+            logger.warning(f"  存在性判定查询失败（本批全部按新台执行防重过滤）: {e}")
+
+        # 导入前去重（仅拦「新入库」的行，库内已存在的 uuid 放行走更新）：
+        # 同名不同 station_uuid（归一名+国家）与同流地址不同 station_uuid（url_resolved）。
+        # WHYU 89.1 案例：radio-browser 同一物理台两条记录（名字不同，name 过滤拦不住），
+        # 双双入库后前端推荐 grid 同 data-url 双卡片、播放时同时高亮两张。
+        stations = filter_duplicate_names(conn, stations, exempt_uuids=exempt_uuids)
+        if stations:
+            stations = filter_duplicate_urls(conn, stations, exempt_uuids=exempt_uuids)
+
+        # 批内防重：同批中不同 uuid 但指向同一 URL 键 / 同名同国的行只留质量最高者，
+        # 否则会双双写库成重（下一轮 dedup_strict cron 才能回收）。
+        stations = _collapse_batch_extras(stations, exempt_uuids)
 
     # 入库
     ins, upd = upsert_stations(conn, stations, dry_run)
 
+    # 入库成功后把本批记录吸收进防重索引
+    if not dry_run and conn:
+        for s in stations:
+            _protect_absorb_station(s)
+
     # 收集本次新增电台的有效 favicon（仅用于触发后续图标下载）
     new_favicons = []
-    if not dry_run and conn and ins > 0 and existing_uuids is not None:
+    if not dry_run and conn and ins > 0:
         _seen = set()
         for s in stations:
             uid = s.get("station_uuid")
-            if not uid or uid in existing_uuids:
+            if not uid or uid in exempt_uuids:
                 continue
             fav = s.get("favicon")
             if not fav or fav in _seen:
@@ -692,16 +830,6 @@ def collect_and_upsert(server, conn, raw_stations, dry_run, label=""):
             if _re.match(r'^https?://', fav, _re.IGNORECASE) and not _re.search(r'\.svg($|\?)', fav, _re.IGNORECASE):
                 _seen.add(fav)
                 new_favicons.append(fav)
-
-    # 导入后名称去重：同名同国仅保留质量最优，其余置为无效
-    if not dry_run and conn and stations:
-        touched_names = [s.get("name", "") for s in stations]
-        try:
-            deactivated = inactivate_duplicate_names(conn, touched_names)
-            if deactivated:
-                logger.info(f"  导入后名称去重: {deactivated} 条同名电台已置为无效")
-        except Exception as e:
-            logger.warning(f"  导入后名称去重失败: {e}")
 
     return len(stations), ins, upd, new_favicons
 
@@ -841,21 +969,21 @@ def main():
         except Exception as e:
             logger.warning(f"  图标下载触发失败: {e}")
 
-    # 采集后自动清理播放地址重复的电台
+    # 采集后自动清理重复电台（统一去重引擎 dedup_strict）
     if not args.dry_run and total_collected > 0:
         logger.info("=" * 60)
-        logger.info("🧹 采集后自动清理重复电台（按播放地址）")
+        logger.info("🧹 采集后自动清理重复电台（统一去重引擎 dedup_strict）")
         logger.info("=" * 60)
         try:
             import subprocess
             _dedup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                          '..', 'scripts', 'dedup_by_url.py')
+                                          '..', 'scripts', 'dedup_strict.py')
             if not os.path.exists(_dedup_script):
-                _dedup_script = '/home/ubuntu/radio/backend/dedup_by_url.py'
+                _dedup_script = '/home/ubuntu/radio/backend/dedup_strict.py'
             if os.path.exists(_dedup_script):
                 _r = subprocess.run(
-                    [sys.executable, _dedup_script, '--force'],
-                    capture_output=True, text=True, timeout=180
+                    [sys.executable, _dedup_script, '--force', '--skip-risky', '--no-fuzzy'],
+                    capture_output=True, text=True, timeout=300
                 )
                 for line in (_r.stdout or '').strip().split('\n'):
                     if line.strip():
@@ -867,7 +995,7 @@ def main():
             else:
                 logger.warning(f"  去重脚本不存在: {_dedup_script}")
         except subprocess.TimeoutExpired:
-            logger.warning("  去重执行超时（180s），已跳过")
+            logger.warning("  去重执行超时（300s），已跳过")
         except Exception as e:
             logger.warning(f"  去重执行失败: {e}")
 

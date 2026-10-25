@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 """
-去重报告包装脚本 — 执行去重 + 发送总结邮件
-在 crontab 中替换原有的两个独立去重条目
+去重报告包装脚本 — 执行严格去重（dedup_strict.py）+ 发送总结邮件
+
+2026-10-25 改造：
+- 引擎由旧的 dedup_stations.py + dedup_by_url.py 切换为统一严格引擎
+  dedup_strict.py（URL归一 + 归一名同国 + 模糊候选）；cron 同步提频为每日 04:00。
+- 固定 --skip-risky：混合名且含多个URL键的风险组不自动合并，留人工审。
+- 模糊候选明细写入 FUZZY_OUT，邮件正文附带（前 FUZZY_MAIL_MAX 对），供人工复核。
+- 邮件策略（沿用 2026-10-18 "正常不打扰"约定）：
+  执行失败必发；正常完成但存在模糊候选时发（候选即人工待办）；
+  成功且无候选则静默。
 
 用法:
-  python3 run_dedup_report.py              # 正常执行 + 邮件报告
-  python3 run_dedup_report.py --dry-run    # 预览不执行
+  python3 run_dedup_report.py              # 正常执行 + 按需邮件
+  python3 run_dedup_report.py --dry-run    # 预览不执行、不发邮件
   python3 run_dedup_report.py --no-mail    # 执行但不发邮件
 """
 
 import argparse
 import logging
+import re
 import subprocess
 import sys
 import os
@@ -26,13 +35,15 @@ logger = logging.getLogger("dedup-report")
 BACKEND_DIR = "/home/ubuntu/radio/backend"
 SEND_MAIL = "/home/ubuntu/send_mail.py"
 MAIL_TO = "philip.guorj@gmail.com"
+FUZZY_OUT = "/tmp/br-dedup-fuzzy-candidates.txt"
+FUZZY_MAIL_MAX = 30   # 邮件正文最多展示的模糊候选对数
+DEDUP_TIMEOUT = 1800  # dedup_strict 全库执行超时上限（秒）
 
-LOG_FILE_NAME = "/var/log/br-dedup.log"
-LOG_URL_FILE = "/var/log/br-dedup-url.log"
+ENGINE = "dedup_strict.py"
 
 
-def run_script(script_name, args, timeout=600):
-    """执行脚本并返回输出"""
+def run_script(script_name, args, timeout=DEDUP_TIMEOUT):
+    """执行脚本并返回 (stdout, stderr, returncode)"""
     cmd = [sys.executable, os.path.join(BACKEND_DIR, script_name)] + args
     logger.info(f"执行: {' '.join(cmd)}")
     try:
@@ -46,22 +57,58 @@ def run_script(script_name, args, timeout=600):
         return "", str(e), -1
 
 
-def parse_summary(output):
-    """从脚本输出中提取汇总数据"""
-    merged = 0
-    deleted = 0
-    for line in output.split("\n"):
-        if "组合并" in line:
-            # "去重完成: 1451 组合并, 2089 条已删除"
-            parts = line.split(":")[-1].strip()
-            parts = parts.split(",")
-            for p in parts:
-                p = p.strip()
-                if "组合并" in p:
-                    merged = int(p.split("组")[0].strip())
-                elif "条已删除" in p:
-                    deleted = int(p.split("条")[0].strip())
-    return merged, deleted
+def _grab(pattern, text, default=0, group=1):
+    """按正则取整数统计值，取不到返回 default"""
+    m = re.search(pattern, text)
+    return int(m.group(group)) if m else default
+
+
+def parse_strict_output(output):
+    """解析 dedup_strict.py 的汇总统计（dry-run 与正式执行输出均兼容）"""
+    info = {
+        "groups": _grab(r"找到 (\d+) 组重复", output),
+        "plan_groups": _grab(r"本轮将清理 \d+ 条（(\d+) 组）", output),
+        "plan_cleanup": _grab(r"本轮将清理 (\d+) 条", output),
+        "skipped_risky_groups": _grab(r"跳过风险组[^0-9]*(\d+)\s*组", output),
+        "skipped_risky_rows": _grab(r"跳过风险组[^0-9]*\d+\s*组\s*/\s*(\d+)\s*行", output),
+        "oversized": _grab(r"超大组 (\d+) 组", output),
+        "merged": _grab(r"去重完成:\s*(\d+)\s*组合并", output),
+        "deleted": _grab(r"去重完成:\s*\d+\s*组合并,\s*(\d+)\s*条", output),
+        "fuzzy": _grab(r"模糊候选:\s*(\d+)\s*对", output),
+    }
+    fail = re.search(r"失败组 keep_ids=\[([^\]]*)\]", output)
+    info["failed"] = fail.group(1).strip() if fail else ""
+    return info
+
+
+def load_fuzzy_lines(path, max_pairs=FUZZY_MAIL_MAX):
+    """读取模糊候选明细文件，压缩为邮件正文片段（每对两行）"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [ln.rstrip() for ln in f if ln.strip()]
+    except OSError:
+        return None
+    # 成对挑选：sim= 行紧跟其 vs 行
+    pairs = [ln for ln in lines if ln.strip().startswith(("sim=", "vs #"))]
+    if not pairs:
+        return None
+    shown = pairs[: max_pairs * 2]
+    tail = "\n(其余省略)" if len(pairs) > len(shown) else ""
+    return "【模糊候选明细（sim / id / 名称 / 国别 / 点击）】\n" + "\n".join(shown) + tail
+
+
+def send_report(subject, body):
+    """调用 send_mail.py 发送报告正文"""
+    try:
+        cmd = [sys.executable, SEND_MAIL, subject, "--to", MAIL_TO]
+        result = subprocess.run(cmd, input=body, capture_output=True, text=True, timeout=60)
+        if result.returncode == 0:
+            logger.info(f"📧 报告已发送至 {MAIL_TO}")
+            return True
+        logger.warning(f"⚠️ 邮件发送异常: {result.stderr}")
+    except Exception as e:
+        logger.error(f"❌ 邮件发送失败: {e}")
+    return False
 
 
 def main():
@@ -74,116 +121,79 @@ def main():
     today = start_time.strftime("%Y-%m-%d")
     dry_label = "[DRY-RUN] " if args.dry_run else ""
 
-    # ── 步骤1: 同名去重 ──
-    logger.info(f"{dry_label}步骤1/2: 同名去重...")
-    force_args = ["--dry-run"] if args.dry_run else ["--force"]
-    out1, err1, rc1 = run_script("dedup_stations.py", force_args)
-    merged1, deleted1 = parse_summary(out1) if not args.dry_run else (0, 0)
-    if args.dry_run:
-        # dry-run 时从输出中解析预览数据
-        for line in out1.split("\n"):
-            if "找到" in line and "组重复" in line:
-                try:
-                    merged1 = int(line.split("找到")[1].split("组")[0].strip())
-                except:
-                    pass
-            elif "总共可清理" in line:
-                try:
-                    deleted1 = int(line.split("总共可清理")[1].split("条")[0].strip())
-                except:
-                    pass
+    # ── 步骤1/1: 严格统一去重（URL归一 + 归一名同国 + 模糊候选）──
+    logger.info(f"{dry_label}步骤1/1: 严格统一去重({ENGINE})...")
+    engine_args = (
+        ["--dry-run", "--skip-risky", "--fuzzy-out", FUZZY_OUT] if args.dry_run
+        else ["--force", "--skip-risky", "--fuzzy-out", FUZZY_OUT]
+    )
+    out1, err1, rc1 = run_script(ENGINE, engine_args)
+    info = parse_strict_output(out1)
     status1 = "✅" if rc1 == 0 else "❌"
-    logger.info(f"{dry_label}同名去重: {status1} ({merged1}组合并, {deleted1}条删除)")
+    logger.info(
+        f"{dry_label}严格去重: {status1} "
+        f"(归并 {info['merged']} 组 / 软删 {info['deleted']} 条, "
+        f"跳过风险组 {info['skipped_risky_groups']} 组, 模糊候选 {info['fuzzy']} 对)"
+    )
 
-    # ── 步骤2: URL去重 ──
-    logger.info(f"{dry_label}步骤2/2: URL去重...")
-    out2, err2, rc2 = run_script("dedup_by_url.py", force_args)
-    merged2, deleted2 = parse_summary(out2) if not args.dry_run else (0, 0)
-    if args.dry_run:
-        for line in out2.split("\n"):
-            if "可清理" in line and "条" in line:
-                try:
-                    deleted2 = int(line.split("可清理")[1].split("条")[0].strip())
-                except:
-                    pass
-        for line in out2.split("\n"):
-            if "url 重复" in line:
-                try:
-                    merged2 = int(line.split("url 重复:")[1].split("组")[0].strip())
-                except:
-                    pass
-    status2 = "✅" if rc2 == 0 else "❌"
-    logger.info(f"{dry_label}URL去重: {status2} ({merged2}组合并, {deleted2}条删除)")
-
-    # ── 构建报告 ──
-    total_merged = merged1 + merged2
-    total_deleted = deleted1 + deleted2
     elapsed = (datetime.now() - start_time).total_seconds()
 
+    if args.dry_run:
+        pairs_txt = f"(预览) {info['plan_groups']} 组归并, {info['plan_cleanup']} 条软删"
+    else:
+        pairs_txt = f"{info['merged']} 组归并, {info['deleted']} 条软删"
+
     report_lines = [
-        f"= 寰宇听风 · 电台去重周报 =",
-        f"  执行时间: {today} 04:00",
+        "= 寰宇听风 · 电台去重日报（严格版）=",
+        f"  执行时间: {today}",
         f"  耗时: {elapsed:.0f}秒",
         "",
-        "【去重结果】",
-        f"  ① 同名去重: {merged1}组合并, {deleted1}条删除  {status1}",
-        f"  ② URL去重:  {merged2}组合并, {deleted2}条删除  {status2}",
-        f"  ─────────────────────",
-        f"  合计: {total_merged}组合并, {total_deleted}条删除",
+        "【本轮结果】",
+        f"  严格去重: {status1}",
+        f"    自动归并(A/B组): {pairs_txt}",
+        f"    跳过风险组(混合名+多URL键,留人工审): {info['skipped_risky_groups']} 组 / {info['skipped_risky_rows']} 行",
+        f"    超大组保险(>50成员,只告警): {info['oversized']} 组",
+        f"    模糊候选(仅报告未合并): {info['fuzzy']} 对",
         "",
+        "【保留策略】",
+        "  clickcount 最高 → 数据完整度最高 → 更早入库优先",
+        "  合并: clickcount 求和 / 空字段补全 / 收藏迁移 / is_active=FALSE 软删",
+        "",
+        f"  {dry_label}本次执行完成",
     ]
 
-    # 失败时添加错误详情
+    # 模糊候选明细随正文附上（正式执行时才生成 FUZZY_OUT）
+    if not args.dry_run:
+        fuzzy_block = load_fuzzy_lines(FUZZY_OUT)
+        if fuzzy_block:
+            report_lines.extend(["", fuzzy_block])
+
+    # 失败时附错误详情
     if rc1 != 0:
-        report_lines.append(f"  ⚠️ 同名去重返回码={rc1}")
+        report_lines.extend(["", f"  ⚠️ 严格去重返回码={rc1}"])
         for line in (err1 or "").split("\n")[:5]:
             if line.strip():
                 report_lines.append(f"    {line}")
-    if rc2 != 0:
-        report_lines.append(f"  ⚠️ URL去重返回码={rc2}")
-        for line in (err2 or "").split("\n")[:5]:
-            if line.strip():
-                report_lines.append(f"    {line}")
-
-    # 保留策略说明
-    report_lines.extend([
-        "",
-        "【保留策略】",
-        "  主排序: clickcount(点击量) DESC",
-        "  辅排序: 数据完整度得分 DESC",
-        "  平局: 更早入库的优先",
-        "",
-        f"  {dry_label}本次清理完成",
-    ])
+        if info["failed"]:
+            report_lines.append(f"    失败组 keep_ids: {info['failed']}")
 
     report_body = "\n".join(report_lines)
     print(report_body)
 
-    # ── 发送邮件：仅在去重执行失败时发送 ──
-    # 正常完成不发信（2026-10-18 用户要求：正常不打扰，异常才通知）
-    if not args.no_mail and not args.dry_run:
-        if rc1 != 0 or rc2 != 0:
-            subject = f"❌ 寰宇听风 · 电台去重周报（执行异常）{today}"
-            try:
-                cmd = [sys.executable, SEND_MAIL, subject, "--to", MAIL_TO]
-                result = subprocess.run(
-                    cmd, input=report_body, capture_output=True, text=True, timeout=60
-                )
-                if result.returncode == 0:
-                    logger.info(f"📧 邮件已发送至 {MAIL_TO}")
-                else:
-                    logger.warning(f"⚠️ 邮件发送异常: {result.stderr}")
-            except Exception as e:
-                logger.error(f"❌ 邮件发送失败: {e}")
-        else:
-            logger.info("⏭️ 去重正常完成，跳过邮件（仅异常时发送）")
-    elif args.dry_run:
-        logger.info("⏭️  [DRY-RUN] 跳过邮件发送")
+    # ── 邮件策略：失败必发；正常但有模糊候选时发（候选即人工待办）；干净且成功则静默 ──
+    if args.no_mail or args.dry_run:
+        logger.info("⏭️ 跳过邮件发送")
+    elif rc1 != 0:
+        subject = f"❌ 寰宇听风 · 电台去重日报（执行异常）{today}"
+        send_report(subject, report_body)
+    elif info.get("fuzzy"):
+        subject = f"📨 寰宇听风 · 电台去重日报 {today}（{info['fuzzy']} 对模糊候选待审）"
+        send_report(subject, report_body)
     else:
-        logger.info("⏭️  --no-mail 跳过邮件发送")
+        logger.info("⏭️ 去重正常完成且无模糊候选，跳过邮件（正常不打扰）")
 
-    # 退出码：只要有一个失败就非零
-    sys.exit(0 if rc1 == 0 and rc2 == 0 else 1)
+    # 退出码：严格去重失败即非零
+    sys.exit(0 if rc1 == 0 else 1)
 
 
 if __name__ == "__main__":
