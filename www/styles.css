@@ -178,26 +178,52 @@
             text-shadow: 1px 1px 3px rgba(0,0,0,0.3);
         }
 
-        /* ============ 品牌横幅 ============ */
+        /* ============ 品牌横幅：logo + 台名 + 时段问候 ============ */
         .brand-banner {
             display: flex;
             align-items: center;
-            padding: 2px 16px 1px;
-            min-height: 16px;
-            color: rgba(255,255,255,0.85);
-            font-size: var(--font-22);
-            letter-spacing: 1px;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 4px 16px 2px;
+            color: rgba(255,255,255,0.9);
         }
         .brand-left {
-            flex: 1;
-            text-align: center;
-            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            white-space: nowrap;
+            font-weight: 700;
+        }
+        .brand-logo {
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            flex-shrink: 0;
+            box-shadow: 0 0 0 1px rgba(255,255,255,0.25);
+        }
+        .brand-name {
+            font-size: var(--font-17);
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.3);
         }
         .brand-right {
             flex: 1;
-            text-align: center;
-            opacity: 0.7;
+            text-align: right;
+            font-size: var(--font-14);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--tod-accent, rgba(255,255,255,0.8));
         }
+        /* 时段氛围点缀色：JS 在横幅上标 data-tod（按手机本地时间每分钟对时） */
+        .brand-banner[data-tod="dawn"]      { --tod-accent: #ffdca6; }
+        .brand-banner[data-tod="morning"]   { --tod-accent: #ffedb0; }
+        .brand-banner[data-tod="afternoon"] { --tod-accent: #cdeeff; }
+        .brand-banner[data-tod="dusk"]      { --tod-accent: #ffc9b3; }
+        .brand-banner[data-tod="night"]     { --tod-accent: #cfc0ff; }
+        .brand-banner[data-tod="lateNight"] { --tod-accent: #bdd0ff; }
 
         /* ============ 搜索和筛选 ============ */
 
@@ -775,6 +801,13 @@
 
         /* ============ 响应式设计 ============ */
         @media (max-width: 380px) {
+            .brand-name {
+                letter-spacing: 2px;
+            }
+            .brand-logo {
+                width: 16px;
+                height: 16px;
+            }
             .header-title {
                 font-size: var(--font-12);
                 letter-spacing: 3px;
@@ -5180,8 +5213,11 @@
             0%, 100% { transform: rotate(-9deg); }
             50% { transform: rotate(9deg); }
         }
-        html.br-dark-mode .brand-banner {
-            border-bottom: none;
+        html.br-dark-mode .brand-right {
+            opacity: 0.8;
+        }
+        html.br-dark-mode .brand-name {
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
         }
         html.br-dark-mode .spp-mini-text {
             color: #999;

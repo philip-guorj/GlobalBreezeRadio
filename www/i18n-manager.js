@@ -10,7 +10,14 @@
 // ============ 翻译数据 ============
 const translations = {
     zh: {
-        appTitle: '寰宇听风', appDesc: '倾听世界的声音', brandLeft: '', brandRight: '', miniBrand: '寰宇听风，畅听世界', nowPlaying: '倾听世界：', noStation: '未选择电台',
+        appTitle: '寰宇听风', appDesc: '倾听世界的声音', miniBrand: '寰宇听风，畅听世界', nowPlaying: '倾听世界：', noStation: '未选择电台',
+        // 品牌横幅：按手机本地时间选用的时段问候（updateBrandTod 每分钟对时）
+        todLateNight: '🌌 夜深了，风还在吹',
+        todDawn: '🌅 清晨的风，温柔开播',
+        todMorning: '☀️ 上午的风，带你游世界',
+        todAfternoon: '🌤 午后风清，声音正好',
+        todDusk: '🌆 黄昏的风，今天辛苦了',
+        todNight: '🌙 晚风起，今晚听点好的',
         searchPlaceholder: '搜索电台名称、国家或语言...', filterChinese: '中文', filterEnglish: '英文',
         langJapanese: '日语', langKorean: '韩语', langFrench: '法语', langGerman: '德语',
         langRussian: '俄语', langSpanish: '西班牙语', langPortuguese: '葡萄牙语', langItalian: '意大利语',
@@ -1050,7 +1057,14 @@ const translations = {
         regionModuleMissing: '定位模块未加载',
     },
     en: {
-        appTitle: 'GlobalBreezeRadio', appDesc: 'Hear the World', brandLeft: '', brandRight: '', miniBrand: 'GlobalBreezeRadio Hear the World', nowPlaying: 'HEAR THE WORLD: ',
+        appTitle: 'GlobalBreezeRadio', appDesc: 'Hear the World', miniBrand: 'GlobalBreezeRadio Hear the World', nowPlaying: 'HEAR THE WORLD: ',
+        // Brand banner: time-of-day greetings (picked by local device time, see updateBrandTod)
+        todLateNight: '🌌 Late night, wind on',
+        todDawn: '🌅 Soft sunrise breeze',
+        todMorning: '☀️ Morning breeze worldwide',
+        todAfternoon: '🌤 Afternoon breeze on air',
+        todDusk: '🌆 Evening comes softly',
+        todNight: '🌙 Night breeze, wind down',
         noStation: 'No station selected', searchPlaceholder: 'Search station name, country or language...', filterChinese: 'Chinese', filterEnglish: 'English',
         langJapanese: 'Japanese', langKorean: 'Korean', langFrench: 'French', langGerman: 'German',
         langRussian: 'Russian', langSpanish: 'Spanish', langPortuguese: 'Portuguese', langItalian: 'Italian',
@@ -2129,8 +2143,9 @@ function applyTranslations(lang) {
     if (el) {
         var leftEl = el.querySelector('.brand-left');
         var rightEl = el.querySelector('.brand-right');
-        if (leftEl) leftEl.textContent = t.brandLeft;
-        if (rightEl) rightEl.textContent = t.brandRight;
+        var nameEl = el.querySelector('.brand-name');
+        if (nameEl) nameEl.textContent = t.appTitle;
+        updateBrandTod();
     }
 
     // 迷你播放条空闲文案（仅在未播放且当前无选中电台时覆盖，防起播缓冲期冲刷掉台名）
@@ -2316,6 +2331,34 @@ function applyTranslations(lang) {
     // HTML lang 属性
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
 }
+
+// ============ 品牌横幅：时段氛围 ============
+// 按手机本地时间给横幅打上 data-tod 标记（styles.css 据此切换点缀色），并写入对应语言的时段问候语。
+function _brandTodBucket(d) {
+    var h = (d instanceof Date ? d : new Date()).getHours();
+    if (h >= 23 || h < 5) return 'lateNight';
+    if (h < 9) return 'dawn';
+    if (h < 12) return 'morning';
+    if (h < 17) return 'afternoon';
+    if (h < 19) return 'dusk';
+    return 'night';
+}
+
+function applyBrandTod(d) {
+    var el = document.getElementById('brandBanner');
+    if (!el) return;
+    var bucket = _brandTodBucket(d);
+    el.setAttribute('data-tod', bucket);
+    var right = el.querySelector('.brand-right');
+    if (right) {
+        var key = 'tod' + bucket.charAt(0).toUpperCase() + bucket.slice(1);
+        right.textContent = t(key);
+    }
+}
+window.applyBrandTod = applyBrandTod;
+
+// 每分钟对时：跨过时段边界时横幅问候与点缀色自动切换
+setInterval(function() { applyBrandTod(); }, 60 * 1000);
 
 // ============ 导出接口 ============
 
