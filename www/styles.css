@@ -86,7 +86,18 @@
 
         /* 排版基础（apple-design 原则15 / Dynamic Type）：rem 基准 + 大标题负字距 */
         /* 横向兜底：任何元素（含弹层）意外超宽时也不产生横向滚动/橡皮筋拖动 */
-        html { font-size: 100%; overflow-x: clip; }
+        html { font-size: 100%; overflow-x: clip; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+        /* ============ P1 文字排版打磨 ============ */
+        h1, h2, h3, h4, h5, h6 {
+            text-wrap: balance;
+        }
+        .station-name, .category-card-name, .recommend-card-name {
+            text-wrap: balance;
+        }
+        p, li, td {
+            text-wrap: pretty;
+        }
         /* 浮动播放页台名：19px/w700（与 .spp-name 一致）。
            原 clamp(1.05rem, 4.5vw, 1.35rem) 在 375px 小屏只取到 16.9px，
            全站最该突出的台名反而和栏目标题(16px)同号，故固定为 --font-lg */
@@ -407,8 +418,8 @@
             top: 4px;
             right: 4px;
             font-size: var(--font-18);
-            width: 28px;
-            height: 28px;
+            width: 30px;
+            height: 30px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -454,6 +465,7 @@
             font-weight: 500;
             white-space: nowrap;
             flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
         }
 
         .station-item .meta-ai-reason {
@@ -549,6 +561,7 @@
             color: var(--gray-500);
             text-align: right;
             flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
         }
         .station-item.playing .station-rank {
             color: var(--primary);
@@ -1729,10 +1742,16 @@
         .spp-hero {
             display: flex; align-items: center; gap: 14px; padding: 6px 0 16px;
             position: sticky; top: 0; z-index: 10;
-            background: #ffffff;
+            background: linear-gradient(135deg, var(--primary-lightest) 0%, #ffffff 60%, var(--gray-100) 100%);
+        }
+        html.br-dark-mode .spp-hero {
+            background: linear-gradient(135deg, rgba(var(--primary-rgb),0.18) 0%, #ffffff00 65%, var(--dark-light) 100%);
         }
         .spp-logo-wrap { position: relative; width: 74px; height: 74px; flex-shrink: 0; }
-        .spp-logo { width: 74px; height: 74px; border-radius: 50%; object-fit: cover; background: #eee; }
+        .spp-logo {
+            width: 74px; height: 74px; border-radius: 50%; object-fit: cover; background: #eee;
+            outline: 1px solid rgba(0,0,0,0.08); outline-offset: -1px;
+        }
         .spp.open.playing .spp-logo { animation: spp-mini-sunburst 3s ease-in-out infinite, spp-mini-spin 8s linear infinite; }
         .spp-equalizer {
             position: absolute; inset: 0; display: none;

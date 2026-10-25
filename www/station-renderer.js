@@ -843,10 +843,9 @@ function renderStationItemHTML(station, opts) {
                 '<div class="station-meta">' +
                     (flag ? '<span class="country-tag">' + flag + '</span>' : '') +
                     (sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '') +
-                    (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">🤖 ' + station.ai_reason.replace(/'/g, '&#39;') + '</span>' : '') +
+                    (station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">✨ ' + window.t('aiPickLabel') + '</span>' : '') +
                     '<span class="station-dot ' + dotColorClass + '" aria-hidden="true" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (dotLabel || '●') + '</span>' +
-                    (isCached ? '<span class="station-cached">📦 ' + window.t('downloadedLabel') + '</span>' : '') +
-                    (cacheRange ? '<span class="station-cache-range" title="' + cacheRange.replace(/"/g, '&quot;') + '">' + cacheRange + '</span>' : '') +
+                    (isCached ? '<span class="station-cached" title="' + (cacheRange ? cacheRange.replace(/"/g, '&quot;') : '') + '">📦 ' + window.t('downloadedLabel') + '</span>' : '') +
                 '</div>' +
             '</div>' +
             '<button class="favorite-btn' + (opts.isAlreadyFav ? ' is-favorite' : '') + '" ' +
