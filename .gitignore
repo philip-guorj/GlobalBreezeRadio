@@ -241,6 +241,7 @@ docs/appstore-assets/
 
 # ============ 截图素材（本地保留不入库） ============
 docs/截屏261009/
+docs/截屏261025/
 screenshots/
 
 # ============ Cloudflare Worker 构建产物（wrangler 可复现） ============
