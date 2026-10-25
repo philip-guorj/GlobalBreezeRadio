@@ -245,15 +245,21 @@
             : 'https://breezeradio.com.cn/api/v1';
         var _t = window.t || function(k) { return k; };
 
+    // ============ 电台数量规则 ============
+    // 电台按 12 个为一组展示：去重、语言偏好过滤可能导致数量不足或超过 12，
+    // 多取一倍做缓冲，最终截齐到 12 个，保证展开面板折叠整齐
+    var TILE_PANEL_LIMIT = 12;
+    var TILE_PANEL_FETCH = TILE_PANEL_LIMIT * 2;
         // 语言磁贴：只展示新闻和谈话节目（category=news + category=talk 两个请求合并去重）
         // 其他磁贴：保持原有单分类请求
         var cats = (group.type === 'language') ? ['news', 'talk'] : [null];
 
         var tasks = cats.map(function(cat) {
             // sort=quality：点击量第一，延迟低第二
+            // limit 取 12 的两倍作缓冲：抵消合并去重与语言偏好过滤的损失，保证最终凑齐一组
             var url = apiBase + '/explore?' + group.apiParam + '=' + encodeURIComponent(tile.value)
                 + (cat ? '&category=' + cat : '')
-                + '&sort=quality&limit=12';
+                + '&sort=quality&limit=24';
             return fetch(url).then(function(r) { return r.json(); });
         });
 
@@ -274,6 +280,12 @@
                 if (group.type !== 'language' && window.LanguagePrefs
                     && typeof window.LanguagePrefs.filterListStrict === 'function') {
                     try { stations = window.LanguagePrefs.filterListStrict(stations); } catch (e) {}
+                }
+
+                // 电台按 12 个为一组截齐：合并去重可能超过 12，语言过滤可能不足 12，
+                // 统一截齐到 12 个，保证面板折叠/展开后卡片网格行数完整
+                if (stations.length > TILE_PANEL_LIMIT) {
+                    stations = stations.slice(0, TILE_PANEL_LIMIT);
                 }
 
                 var grid = panel.querySelector('.cat-tile-panel-loading');

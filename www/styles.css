@@ -5691,6 +5691,11 @@
         .cat-tile-panel-content {
             display: block;
         }
+        /* 面板电台网格限宽居中：避免宽屏下列数过多导致 12 个排不成整行 */
+        .cat-tile-panel-content .category-grid {
+            max-width: 380px;
+            margin: 0 auto;
+        }
         .cat-view-more {
             display: block;
             width: 100%;
