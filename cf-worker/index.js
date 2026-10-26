@@ -15,7 +15,7 @@
  */
 
 const HLS_PROXY_PATH = '/proxy/audio?url=';
-const VERSION = 'cf-v2.2-multimodel';
+const VERSION = 'cf-v2.3-asr';
 const UPSTREAM_TIMEOUT_MS = 20000;   // Workers 请求总时长上限 30s，留余量
 const MAX_REDIRECTS = 5;
 
@@ -427,6 +427,81 @@ async function handleEmbeddings(body, env) {
 const GROQ_DIRECT_UPSTREAM = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_FALLBACK_UPSTREAM = 'https://breezeradio.com.cn/groq/chat/completions';
 
+// ---------------- Groq ASR 代理（OpenAI 兼容 /v1/audio/transcriptions） ----------------
+// 服务端语音转写（br-api /api/v1/ai/transcribe 的 "cf" provider）的备用链路：
+// SiliconFlow 直连欠费/宕机时走这里；GROQ_API_KEY 只存 CF Secrets，服务端无需持有。
+const GROQ_ASR_UPSTREAM = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const GROQ_ASR_DEFAULT_MODEL = 'whisper-large-v3-turbo';
+
+// 只允许 whisper 系列进 ASR 端点；未知模型回落默认值（防把 chat 模型名误转发）
+function normalizeAsrModel(name) {
+  if (typeof name !== 'string' || !name.trim()) return GROQ_ASR_DEFAULT_MODEL;
+  const low = name.trim().toLowerCase();
+  if (low.startsWith('whisper')) return GROQ_ASR_DEFAULT_MODEL;
+  return GROQ_ASR_DEFAULT_MODEL;
+}
+
+async function handleAsrTranscriptions(request, env) {
+  const apiKey = env && env.GROQ_API_KEY;
+  if (!apiKey) {
+    return textResponse({ error: 'GROQ_API_KEY not configured (Cloudflare Worker Secrets)' }, 500);
+  }
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return textResponse({ error: 'Invalid multipart/form-data body' }, 400);
+  }
+  const file = form.get('file');
+  if (!file) return textResponse({ error: 'Missing file field' }, 400);
+
+  // 重建 FormData 转发（File 对象保留原始内容/名）
+  const fd = new FormData();
+  fd.append('file', file, (file && file.name && file.name !== 'blob') ? file.name : 'audio.wav');
+  fd.append('model', normalizeAsrModel(form.get('model')));
+  for (const k of ['language', 'response_format', 'temperature']) {
+    const v = form.get(k);
+    if (v !== null && v !== '') fd.append(k, v);
+  }
+
+  // Workers 免费档 wall-clock 30s 上限；语音搜索音频都很短，25s 留余量
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const resp = await fetch(GROQ_ASR_UPSTREAM, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + apiKey },
+      body: fd,
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      const errText = await resp.text();
+      let errJson;
+      try { errJson = JSON.parse(errText); } catch { errJson = { error: errText.slice(0, 500) }; }
+      console.log('[AsrProxy] upstream ' + resp.status + ': ' + errText.slice(0, 300));
+      return new Response(JSON.stringify(errJson), {
+        status: resp.status,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+    const json = await resp.json();
+    return new Response(JSON.stringify(json), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    });
+  } catch (err) {
+    const aborted = err && err.name === 'AbortError';
+    console.log('[AsrProxy] ' + (aborted ? 'timeout' : 'error') + ': ' + ((err && err.message) || err));
+    return textResponse({
+      error: aborted ? 'ASR upstream timeout' : 'ASR upstream error',
+      message: (err && err.message) || String(err),
+    }, aborted ? 504 : 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handleGroq(body, env) {
   const apiKey = env && env.GROQ_API_KEY;
   if (!apiKey) {
@@ -660,6 +735,7 @@ export default {
           models: '/v1/models (GET, lists supported Gemini & Groq models)',
           chat: '/v1/chat/completions (POST, auto-routes Gemini or Groq by model name)',
           embeddings: '/v1/embeddings (POST, Gemini text-embedding-004 / gemini-embedding-001)',
+          asr: '/v1/audio/transcriptions (POST, Groq whisper-large-v3-turbo)',
           proxy: '/proxy/audio?url=ENCODED_URL',
           proxyHls: '/proxy/audio.m3u8?url=ENCODED_URL',
           resolve: '/resolve/{station_uuid} (GET, reads KV; 404 if miss)',
@@ -696,6 +772,12 @@ export default {
         return textResponse({ error: 'invalid JSON body' }, 400);
       }
       return handleEmbeddings(body, env);
+    }
+
+    // ASR 转写端点（OpenAI 兼容 /audio/transcriptions → Groq whisper-large-v3-turbo，
+    // 服务端 br-api 的 "cf" provider 备用链路；GROQ_API_KEY 在 CF Secrets）
+    if (url.pathname === '/v1/audio/transcriptions' && request.method === 'POST') {
+      return handleAsrTranscriptions(request, env);
     }
 
     return textResponse({ error: 'Not Found' }, 404);
