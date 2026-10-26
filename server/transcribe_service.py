@@ -14,8 +14,8 @@
   - 音频不落盘，只在内存里处理
 
 环境变量
-  BR_ASR_PROVIDER_ORDER   默认 "qwen3,xingchen"
-  BR_ASR_MODEL_QWEN3      默认 Qwen/Qwen3-ASR-1.7B
+  BR_ASR_PROVIDER_ORDER   默认 "xingchen,qwen3"（免费模型优先，收费 qwen3 仅兜底）
+  BR_ASR_MODEL_QWEN3      默认 Qwen/Qwen3-ASR-1.7B（收费 ¥0.00022/秒）
   BR_ASR_MODEL_XINGCHEN   默认 XingChenAGI/XingChenASR-V3.2
   BR_ASR_BASE_URL         默认 https://api.siliconflow.cn/v1
   BR_ASR_API_KEY          留空则复用 BR_SILICONFLOW_API_KEY
@@ -35,8 +35,11 @@ PROVIDER_MODELS = {
     "xingchen": os.getenv("BR_ASR_MODEL_XINGCHEN", "XingChenAGI/XingChenASR-V3.2"),
 }
 
+# ASR 链顺序：免费模型（xingchen）优先，收费的 qwen3 仅兜底。
+# 根治「按音频秒数扣费（¥0.00022/s）烧穿余额 → 欠费态连免费模型一起 402」的事故：
+# 默认路径不再产生任何付费调用；xingchen 失败才落到 qwen3（那才花钱）。
 PROVIDER_ORDER = [
-    p.strip() for p in os.getenv("BR_ASR_PROVIDER_ORDER", "qwen3,xingchen").split(",")
+    p.strip() for p in os.getenv("BR_ASR_PROVIDER_ORDER", "xingchen,qwen3").split(",")
     if p.strip()
 ]
 
