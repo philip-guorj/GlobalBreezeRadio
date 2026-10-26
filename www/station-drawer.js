@@ -32,7 +32,7 @@
     var currentStation = null;
     var lastFocus = null;
     var descCache = {};
-    var DESC_MAX = 40; // 简介展示宽度上限：40 字符宽 ≈ 20 个汉字（CJK/全角记 2，ASCII 记 1）
+    var DESC_MAX = 100; // 简介展示宽度上限：100 字符宽 ≈ 50 个汉字（CJK/全角记 2，ASCII 记 1）
 
     // ---------- 小工具 ----------
     function t(key, fallback) {
@@ -71,20 +71,37 @@
         return (ch.codePointAt(0) || 0) >= 0x2E80 ? 2 : 1;
     }
 
-    /** 按显示宽度截断：总宽不超 max 原样返回；超长截到 max-2 并加省略号（总宽仍 ≤ max） */
+    /**
+     * 按显示宽度截断：总宽不超 max 原样返回；超长优先从标点处断开，兜底硬截，末尾补省略号。
+     * 标点截断只取靠近截断点的那个（其后内容不足一半宽度时退回硬截，避免截出过短残句）。
+     */
     function capDescText(s, max) {
-        var chars = Array.from(String(s));
+        var str = String(s == null ? '' : s);
+        var chars = Array.from(str);
         var total = 0, i;
         for (i = 0; i < chars.length; i++) total += charW(chars[i]);
-        if (total <= max) return s;
-        var out = '', w = 0;
+        if (total <= max) return str;
+
+        // 硬截断点：给省略号预留 2 宽（「…」视觉上占一个全角宽）
+        var limit = max - 2;
+        var cut = chars.length, w = 0;
         for (i = 0; i < chars.length; i++) {
             var cw = charW(chars[i]);
-            if (w + cw > max - 2) break; // 给省略号预留 2 宽
-            out += chars[i];
+            if (w + cw > limit) { cut = i; break; }
             w += cw;
         }
-        return out + '…';
+
+        // 优先从标点处断开：从截断点往回找最近的标点，截到标点之前（不产生「，…」这种组合）
+        var PUNCT = /[，。；！？、：,.!?;:…\s]/;
+        for (i = cut - 1; i > 0; i--) {
+            if (!PUNCT.test(chars[i])) continue;
+            var tailW = 0;
+            for (var j = i + 1; j < cut; j++) tailW += charW(chars[j]);
+            if (tailW <= w / 2) cut = i; // 标点太靠前则保留硬截断点
+            break;
+        }
+
+        return chars.slice(0, cut).join('').replace(/\s+$/, '') + '…';
     }
 
     /** 清理 AI 文本残留的 sep 分隔符变体（---sep--- 等），替换为换行 */
