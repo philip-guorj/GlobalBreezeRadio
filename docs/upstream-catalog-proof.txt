@@ -1,0 +1,40 @@
+# 附件 6 · upstream-catalog-proof
+
+生成时间: 2026-10-27 01:14
+
+目的：证明本站电台目录与开源公开目录 Radio Browser 同源（stationuuid 完全一致）。
+
+## 1) 本站 /api/v1/stations 返回
+station_uuid: fa664dd8-f941-4e55-b6d2-9e196ef959c1
+name:         Abdulbasit Abdulsamad
+url:          https://radio.mp3islam.com/listen/abdulbasit/radio.mp3
+
+station_uuid: c76686ca-a8b9-4db9-9839-1470c9599623
+name:         102.7 KIIS FM
+url:          https://stream.revma.ihrhls.com/zc185
+
+station_uuid: e6171dd0-fa39-47b4-80ee-a5ff26dc8d15
+name:         Dance Wave!
+url:          https://dancewave.online/dance.flac.ogg
+
+## 2) 同一批 stationuuid 在 Radio Browser 官方 API 的返回（/json/stations/byuuid/<uuid>）
+--- fa664dd8-f941-4e55-b6d2-9e196ef959c1
+mirror:      https://de1.api.radio-browser.info
+stationuuid: fa664dd8-f941-4e55-b6d2-9e196ef959c1
+name:        Abdulbasit Abdulsamad
+url_resolved:https://radio.mp3islam.com/listen/abdulbasit/radio.mp3
+MATCH:       YES
+
+--- c76686ca-a8b9-4db9-9839-1470c9599623
+mirror:      https://de1.api.radio-browser.info
+stationuuid: c76686ca-a8b9-4db9-9839-1470c9599623
+name:        102.7 KIIS FM
+url_resolved:https://stream.revma.ihrhls.com/zc185
+MATCH:       YES
+
+--- e6171dd0-fa39-47b4-80ee-a5ff26dc8d15
+mirror:      https://de1.api.radio-browser.info
+stationuuid: e6171dd0-fa39-47b4-80ee-a5ff26dc8d15
+name:        Dance Wave!
+url_resolved:https://dancewave.online/dance.flac.ogg
+MATCH:       YES

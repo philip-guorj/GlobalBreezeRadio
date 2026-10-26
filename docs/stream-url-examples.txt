@@ -1,0 +1,15 @@
+# 附件 4 · stream-url-examples
+
+生成时间: 2026-10-27 01:10
+来源: https://breezeradio.com.cn/api/v1/stations?limit=5&status=online
+
+- Abdulbasit Abdulsamad (Yemen/Arabic)
+  url: https://radio.mp3islam.com/listen/abdulbasit/radio.mp3
+- 102.7 KIIS FM (United States/English)
+  url: https://stream.revma.ihrhls.com/zc185
+- Dance Wave! (Germany/Russian)
+  url: https://dancewave.online/dance.flac.ogg
+- France Info (France/French)
+  url: https://stream.radiofrance.fr/franceinfo/franceinfo_hifi.m3u8
+- NPO Radio 1 (Netherlands/Dutch)
+  url: https://icecast.omroep.nl/radio1-sb-aac
