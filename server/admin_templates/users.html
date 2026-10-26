@@ -416,6 +416,25 @@ function renderUserProfile(data) {
     html += '</div>';
   }
   
+  // 最近收听记录（含客户端版本）
+  if (data.recent_history && data.recent_history.length > 0) {
+    html += '<div class="detail-section" style="grid-column: span 2">';
+    html += '<h4>📜 最近收听记录</h4>';
+    html += '<table class="detail-table"><thead><tr><th>时间</th><th>电台</th><th>时长</th><th>来源</th><th>客户端版本</th></tr></thead><tbody>';
+    data.recent_history.forEach(function(h) {
+      var durMin = Math.round((h.duration || 0) / 60);
+      html += '<tr>';
+      html += '<td style="font-size:11px">' + (h.played_at ? h.played_at.replace('T', ' ').substring(0, 16) : '-') + '</td>';
+      html += '<td>' + (h.station_name || '未知') + '</td>';
+      html += '<td>' + durMin + ' 分钟</td>';
+      html += '<td>' + (h.source || '-') + '</td>';
+      html += '<td style="font-size:11px">' + (h.client_version || '老客户端') + '</td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    html += '</div>';
+  }
+
   // 收藏电台分布
   if (data.fav_by_country_lang && data.fav_by_country_lang.length > 0) {
     html += '<div class="detail-section">';

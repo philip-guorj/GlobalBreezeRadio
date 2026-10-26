@@ -132,11 +132,11 @@ TABLE_CONFIG = {
         "display": "匿名收听",
         "count_sql": "SELECT COUNT(*) FROM listening_anon_log",
         "join_list": """SELECT lal.id, lal.ip_address, lal.station_id,
-          s.name as station_name, lal.played_at, lal.duration, lal.source
+          s.name as station_name, lal.played_at, lal.duration, lal.source, lal.client_version
           FROM listening_anon_log lal
           LEFT JOIN stations s ON s.id=lal.station_id
           ORDER BY lal.id DESC""",
-        "list_display_cols": ["station_name", "played_at", "ip_address", "id", "ip_region", "duration", "source"],
+        "list_display_cols": ["station_name", "played_at", "ip_address", "id", "ip_region", "duration", "source", "client_version"],
     },
     "station_share_log": {
         "title": "🔗 分享记录",
@@ -980,7 +980,7 @@ def user_detail(user_id: int):
 
             # 最近收听记录
             cur.execute("""
-                SELECT uh.id, uh.station_id, s.name as station_name, uh.played_at, uh.duration, uh.source, uh.ip_address
+                SELECT uh.id, uh.station_id, s.name as station_name, uh.played_at, uh.duration, uh.source, uh.ip_address, uh.client_version
                 FROM user_history uh
                 LEFT JOIN stations s ON s.id = uh.station_id
                 WHERE uh.user_id = %s
@@ -1103,6 +1103,26 @@ def user_profile(user_id: int):
                 FROM user_history WHERE user_id = %s
             """, (user_id,))
             profile["active_days"] = int(cur.fetchone()["days"])
+
+            # 最近收听记录（带客户端版本，便于排查不同端/版本的行为差异）
+            cur.execute("""
+                SELECT uh.played_at, s.name as station_name, uh.duration, uh.source, uh.client_version
+                FROM user_history uh
+                LEFT JOIN stations s ON s.id = uh.station_id
+                WHERE uh.user_id = %s
+                ORDER BY uh.id DESC
+                LIMIT 20
+            """, (user_id,))
+            profile["recent_history"] = [
+                {
+                    "played_at": r["played_at"].isoformat() if r["played_at"] else None,
+                    "station_name": r["station_name"],
+                    "duration": int(r["duration"] or 0),
+                    "source": r["source"],
+                    "client_version": r["client_version"] or "",
+                }
+                for r in cur.fetchall()
+            ]
 
             # ===== 会员 / 充值 / 邀请码 =====
             try:
