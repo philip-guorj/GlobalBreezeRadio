@@ -72,8 +72,9 @@
     }
 
     /**
-     * 按显示宽度截断：总宽不超 max 原样返回；超长优先从标点处断开，兜底硬截，末尾补省略号。
-     * 标点截断只取靠近截断点的那个（其后内容不足一半宽度时退回硬截，避免截出过短残句）。
+     * 按显示宽度截断：总宽不超 max 原样返回。
+     * 超长时截到第一个句号（含句号，只展示第一句）；没有句号、或第一句本身就超宽时，
+     * 再按宽度硬截并补省略号，保证总宽不超过 max。
      */
     function capDescText(s, max) {
         var str = String(s == null ? '' : s);
@@ -82,7 +83,16 @@
         for (i = 0; i < chars.length; i++) total += charW(chars[i]);
         if (total <= max) return str;
 
-        // 硬截断点：给省略号预留 2 宽（「…」视觉上占一个全角宽）
+        // 1) 超长：截到第一个句号（中文「。」或英文「.」），只展示第一句
+        for (i = 0; i < chars.length; i++) {
+            if (chars[i] !== '。' && chars[i] !== '.') continue;
+            var fw = 0;
+            for (var k = 0; k <= i; k++) fw += charW(chars[k]);
+            if (fw <= max) return chars.slice(0, i + 1).join(''); // 第一句装得下
+            break; // 第一句本身就超宽，落到下面的硬截
+        }
+
+        // 2) 兜底：按宽度硬截，给省略号预留 2 宽（「…」视觉上占一个全角宽）
         var limit = max - 2;
         var cut = chars.length, w = 0;
         for (i = 0; i < chars.length; i++) {
@@ -90,17 +100,6 @@
             if (w + cw > limit) { cut = i; break; }
             w += cw;
         }
-
-        // 优先从标点处断开：从截断点往回找最近的标点，截到标点之前（不产生「，…」这种组合）
-        var PUNCT = /[，。；！？、：,.!?;:…\s]/;
-        for (i = cut - 1; i > 0; i--) {
-            if (!PUNCT.test(chars[i])) continue;
-            var tailW = 0;
-            for (var j = i + 1; j < cut; j++) tailW += charW(chars[j]);
-            if (tailW <= w / 2) cut = i; // 标点太靠前则保留硬截断点
-            break;
-        }
-
         return chars.slice(0, cut).join('').replace(/\s+$/, '') + '…';
     }
 
