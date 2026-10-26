@@ -180,7 +180,7 @@
         setText('mineGroupCommonTitle', t('mineGroupNameCommon', '常用'));
         setText('mineGroupMoreTitle', t('mineGroupNameMore', '更多'));
         setText('mineGroupPlayTitle', t('mineGroupPlay', '🎧 播放设置'));
-        setText('mineGroupDataTitle', t('mineGroupData', '☁️ 数据与账号'));
+        setText('mineGroupDataTitle', t('mineGroupData', '☁️ 收藏与下载'));
         setText('mineGroupAboutTitle', t('mineGroupAbout', 'ℹ️ 关于与支持'));
         var btn = $('sppMiniTimerBtn');
         if (btn) btn.title = t('mineTimerTitle', '⏱ 定时关闭');

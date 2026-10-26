@@ -266,7 +266,7 @@
             window.addEventListener('br:auth-changed', function () { try { if (window.applyVolumeStabilization) window.applyVolumeStabilization(); renderVolStabCard(); } catch (e) {} });
         }
 
-        // ======== 3. 同步收藏夹（「数据与账号」组内子项） ========
+        // ======== 3. 同步收藏夹（「收藏与下载」组内子项） ========
         (function() {
             var statusEl = document.getElementById('mineSyncStatus');
             var tabsEl = document.getElementById('mineSyncModeTabs');

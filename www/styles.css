@@ -4028,6 +4028,8 @@
         .category-card {
             flex-shrink: 0;
             width: 100px;
+            box-sizing: border-box;   /* width:100% 时 padding 不再撑破网格轨道（曾导致末列被裁 12px） */
+            overflow: hidden;         /* 兜底：极窄列下列信息不向外溢出 */
             padding: 10px 6px;
             background: var(--gray-100);
             border-radius: 8px;
@@ -4070,9 +4072,11 @@
         }
         .category-card-meta {
             display: flex;
+            flex-wrap: wrap;          /* 国旗 + 语速徽章 + 延迟点放不下时换行，而不是撑宽卡片 */
             align-items: center;
             justify-content: center;
-            gap: 3px;
+            gap: 2px 3px;
+            min-width: 0;
             font-size: var(--font-9);
             color: var(--gray-600);
         }
@@ -4130,6 +4134,8 @@
             flex-shrink: 0;
             min-width: 0;
             width: 100%;
+            box-sizing: border-box;
+            overflow: hidden;
             padding: 10px 6px;
             background: var(--gray-100);
             border-radius: 8px;
@@ -4195,9 +4201,11 @@
         }
         .station-card-meta {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             justify-content: center;
-            gap: 3px;
+            gap: 2px 3px;
+            min-width: 0;
             font-size: var(--font-9);
             color: var(--gray-600);
         }
@@ -5727,10 +5735,22 @@
         .cat-tile-panel-content {
             display: block;
         }
-        /* 面板电台网格限宽居中：避免宽屏下列数过多导致 12 个排不成整行 */
+        /* 面板电台网格：按可用宽度自动决定列数（不再固定 4 列 / 限宽 380px）。
+           窄屏 3 列、常规手机 4 列、平板更多列；minmax(min(84px,100%),1fr) 保证
+           极窄屏也不会撑破容器（此前固定 380px 会让第 4 列溢出被裁掉）。 */
         .cat-tile-panel-content .category-grid {
-            max-width: 380px;
-            margin: 0 auto;
+            max-width: none;
+            margin: 0;
+            grid-template-columns: repeat(auto-fill, minmax(min(84px, 100%), 1fr));
+            gap: 10px 8px;
+        }
+        /* 允许面板与网格随容器收缩，避免子项 min-content 把整行撑宽 */
+        .cat-tiles-grid > *,
+        .cat-tile-panel,
+        .cat-tile-panel-content,
+        .cat-tile-panel-content .category-grid,
+        .cat-tile-panel-content .category-card {
+            min-width: 0;
         }
         .cat-view-more {
             display: block;
