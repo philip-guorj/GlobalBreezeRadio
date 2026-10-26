@@ -26,14 +26,17 @@
 
 <h2>2. 内容来源与免责</h2>
 <ul>
-  <li><strong>音频不在本应用内托管</strong>：电台音频由各电台源站实时提供，本应用不存储、不缓存、不录制电台的直播内容，也不对直播内容进行转码后二次分发，且不提供下载功能。</li>
+  <li><strong>音频不由本应用托管</strong>：电台音频由各电台源站实时提供，本应用服务器只做<strong>流式转发</strong>——不写入磁盘、不留存音频文件、不建立内容库、不提供点播目录，也不对直播内容转码后二次分发。</li>
+  <li><strong>「下载 / 录音」功能（用户主动）</strong>：你可以把<strong>正在直播</strong>的公开广播录制/缓存到<strong>自己的设备本地</strong>（可选 30 分钟 / 1 小时 / 2 小时），用于个人离线收听，并可将录音导出为音频文件保存在本机。该功能：① 不访问任何受 DRM 保护的内容，不提供内容目录或点播库；② 录制文件仅存在于你的设备（应用内存储 / 本机文件），我们<strong>不上传、不收集、不托管、不作任何再分发</strong>，服务端同样不落盘；③ <strong>仅供个人使用</strong>，不得再分发、公开传播或用于商业用途，相关法律责任由录制者自行承担。</li>
   <li><strong>元数据来源</strong>：电台名称、台标、国家、语种、节目单等信息来自公开电台目录（主要来自开源社区项目 <strong>Radio Browser</strong>，<a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>，其数据接口公开免费）或电台官方网站，相关权利归各电台或其权利人所有，本应用不作任何权利主张。</li>
   <li><strong>公开广播性质</strong>：所收听的均为电台方主动对外公开的广播直播流，任何浏览器访问同一地址均可收听；本应用的行为与用户在浏览器中打开该电台官网收听一致。</li>
-  <li><strong>不含受版权保护的点播内容</strong>：本应用不提供音乐点播、专辑、歌词、影视等受版权保护内容的下载或在线播放，也不规避任何技术保护措施（DRM）。</li>
+  <li><strong>不含受版权保护的点播内容</strong>：本应用不提供音乐点播、专辑、歌词、影视等受版权保护内容的点播库或按需下载，也不规避任何技术保护措施（DRM）。</li>
   <li><strong>技术转发说明</strong>：为解决部分地区的混合内容（HTTP/HTTPS）与跨域播放限制，本应用可能对音频请求做技术性转发，该过程不落盘、不留存音频数据，音频仍来源于原电台服务器。</li>
   <li><strong>目录数据核实</strong>：我们通过定时任务拉取公开目录，并剔除无法播放、无名称、码率过低等无效条目；不保证第三方目录数据的完整性与准确性。</li>
 </ul>
-<p class="en">Audio is not hosted by us: streams are delivered live by each station's own servers. We do not store, cache, record, transcode-for-redistribution or offer downloads. Station metadata (name, logo, country, language, schedule) comes from public directories — primarily the open-source community project Radio Browser (radio-browser.info), whose public API is free to use — or from stations' own websites; rights remain with their respective owners and we claim none. All content is publicly broadcast internet radio that any browser can open directly. We do not provide copyrighted on-demand music, albums, lyrics or video, and do not circumvent any DRM. A technical relay may be used only to work around mixed-content/CORS playback restrictions; it writes nothing to disk and audio still originates from the station's server.</p>
+<p class="en">Audio is not hosted by us: streams are delivered live by each station's own servers, and our servers only relay them in a streaming fashion — nothing is written to disk, no audio files are retained, no content library or on-demand catalog is offered, and live audio is not transcoded for redistribution.</p>
+<p class="en">"Download / Record" is user-initiated: you may record or cache an ongoing live public broadcast onto your own device (30 min / 1 h / 2 h) for personal offline listening, and optionally export it as a local audio file. This feature (1) does not access DRM-protected content and offers no catalog or on-demand library; (2) keeps recordings solely on your device (in-app storage / local files) — we never upload, collect, host or redistribute them, and the server side writes nothing to disk; (3) is for personal use only — recordings must not be redistributed, publicly shared or used commercially, and the person making the recording bears responsibility.</p>
+<p class="en">Station metadata (name, logo, country, language, schedule) comes from public directories — primarily the open-source community project Radio Browser (radio-browser.info), whose public API is free to use — or from stations' own websites; rights remain with their respective owners and we claim none. All content is publicly broadcast internet radio that any browser can open directly. We do not provide copyrighted on-demand music, albums, lyrics or video, and do not circumvent any DRM. A technical relay may be used only to work around mixed-content/CORS playback restrictions; it writes nothing to disk and audio still originates from the station's server.</p>
 
 <h2>3. 权利保护与下架（版权投诉）</h2>
 <p>我们尊重他人的知识产权。若您是权利人并认为本应用收录的某电台或其元数据侵犯了您的权利，可通过下列任一渠道通知我们，我们承诺在收到有效通知后 <strong>24 小时内</strong>下架或屏蔽相关内容：</p>

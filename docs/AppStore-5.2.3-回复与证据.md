@@ -17,14 +17,20 @@
 > 感谢指出 Guideline 5.2.3 的问题。我们就「寰宇听风」提供的内容与服务来源作如下说明，并附上可核验的证据。
 >
 > **一、我们提供的是什么**
-> 「寰宇听风」是一款**网络电台收听工具**，不是音视频点播或流媒体内容平台。它只做两件事：
+> 「寰宇听风」是一款**网络电台收听工具**，不是音视频点播或流媒体内容平台。它主要做三件事：
 > 1. 展示电台的**公开元数据**（台名、台标、国家、语种、码率、节目单）；
-> 2. 在用户点击时，让系统播放器**直接连接该电台自己对外公开的直播流地址**。
+> 2. 在用户点击时，让系统播放器**直接连接该电台自己对外公开的直播流地址**；
+> 3. （可选）允许用户把**正在直播**的广播录制/缓存到**自己的设备**，用于个人离线收听。
 >
-> **二、音频不在我们这里，也不是我们的内容**
-> - 所有音频由**电台运营方自己的服务器**实时播出，我们**不存储、不缓存、不录制、不转码再分发**，也不提供任何下载功能。
+> **二、音频不由我们托管**
+> - 所有音频由**电台运营方自己的服务器**实时播出。我们的服务器只做**流式转发**：不写入磁盘、不留存音频文件、不建立内容库、不提供任何点播目录。
 > - 我们**不提供**受版权保护的音乐点播、专辑、歌词、影视内容，也不做任何 DRM 绕过。
-> - App 内的「代理」仅用于解决部分地区的 HTTP/HTTPS 混合内容与跨域播放限制，属于**技术转发**（不落盘、不留存），音频数据仍来自原电台服务器。
+> - 关于「下载」：本应用包含一个**用户主动触发**的「下载 / 录音」功能，允许用户把**正在直播**的公开广播流录制/缓存到**其本人设备本地**（可选 30 分钟 / 1 小时 / 2 小时），用于个人离线收听，并可导出为音频文件保存在本机。
+>   - 该功能不访问任何受 DRM 保护的内容，不提供内容目录或点播库；
+>   - 录制文件**仅存在于用户自己的设备**（App 内 IndexedDB / 本机文件），我们**不上传、不收集、不托管、不做任何形式的再分发**；
+>   - 服务端对该请求同样是流式转发，**不落盘**；
+>   - 用户协议明确约定：录制内容仅供个人使用，不得再分发或用于商业用途。
+> - App 内的「代理」用于解决部分地区的 HTTP/HTTPS 混合内容与跨域播放限制，属于**技术转发**，音频数据仍来自原电台服务器。
 >
 > **三、目录数据来源（可公开核验）**
 > - 电台目录来自 **Radio Browser**（`https://www.radio-browser.info`），一个**开源、社区维护的全球电台公开目录**，其数据接口公开且免费提供（无需密钥、无商业授权门槛）。我们按照该项目的公开接口规范拉取数据，并在应用内注明来源。
@@ -32,7 +38,7 @@
 > - 我们自己的服务器只做**元数据索引与检索**（搜索/分类/推荐），不对音频内容做二次加工或再分发。
 >
 > **四、公开广播的可收听性**
-> 这些电台流本身即为面向公众的广播（public broadcast / internet radio），电台方主动对外公开其直播地址，任何浏览器访问同一 URL 均可收听。我们的行为与用户在 Safari 中打开该电台官网收听是一致的，**不构成对第三方受版权保护作品的复制或再传播**。
+> 这些电台流本身即为面向公众的广播（public broadcast / internet radio），电台方主动对外公开其直播地址，任何浏览器访问同一 URL 均可收听。我们自身的行为与用户在 Safari 中打开该电台官网收听一致，**不构成对第三方受版权保护作品的复制或再传播**。若用户使用「录音」功能，复制行为发生在**其个人设备上**、仅用于个人离线收听，我们既不参与也不汇集该复制件。
 >
 > **五、权利保护与下架机制（已上线）**
 > - App 内提供「举报电台」入口（播放页 → 举报，可选原因含「版权问题」），匿名可用；
@@ -54,14 +60,20 @@
 > Thank you for the feedback regarding Guideline 5.2.3. Please find below a description of what our app provides and how the content is sourced, together with verifiable evidence.
 >
 > **1. What the app is**
-> GlobalBreezeRadio is an **internet radio listening tool**, not an on-demand audio/video streaming or catalog service. It does exactly two things:
+> GlobalBreezeRadio is an **internet radio listening tool**, not an on-demand audio/video streaming or catalog service. It mainly does three things:
 > 1. Displays **public metadata** about radio stations (name, logo, country, language, bitrate, schedule);
-> 2. When the user taps a station, the system player **connects directly to the stream URL that the station itself publishes publicly**.
+> 2. When the user taps a station, the system player **connects directly to the stream URL that the station itself publishes publicly**;
+> 3. Optionally, lets the user record/cache an **ongoing live broadcast onto their own device** for personal offline listening.
 >
-> **2. The audio is not ours and is not hosted by us**
-> - All audio is broadcast in real time **by the station operators' own servers**. We do **not store, cache, record, transcode or redistribute** audio, and we offer no download feature.
+> **2. The audio is not hosted by us**
+> - All audio is broadcast in real time **by the station operators' own servers**. Our servers only perform **streaming relay**: nothing is written to disk, no audio files are retained, no content library is built, and no on-demand catalog is offered.
 > - We do **not** offer copyrighted on-demand music, albums, lyrics or video content, and we do **not** circumvent any DRM.
-> - The in-app "proxy" exists only to work around mixed-content/CORS playback restrictions in some regions. It is a **pure technical relay** (nothing written to disk) and audio still originates from the station's own server.
+> - About "download": the app includes a **user-initiated** "Download / Record" feature that lets a user record or cache an **ongoing live public broadcast** onto **their own device** (30 min / 1 h / 2 h options) for personal offline listening, and optionally export it as an audio file stored locally.
+>   - It does not access DRM-protected content and provides no content catalog or on-demand library;
+>   - Recordings exist **only on the user's own device** (in-app IndexedDB / local files). We do **not** upload, collect, host or redistribute them in any form;
+>   - The server side of this request is likewise a streaming relay with **no disk persistence**;
+>   - The User Agreement explicitly requires that recordings be for personal use only, and not redistributed or used commercially.
+> - The in-app "proxy" exists only to work around mixed-content/CORS playback restrictions in some regions. It is a **pure technical relay**, and audio still originates from the station's own server.
 >
 > **3. Catalog data source (publicly verifiable)**
 > - The station directory comes from **Radio Browser** (`https://www.radio-browser.info`), an **open-source, community-maintained public directory of radio stations** whose data API is public, free and requires no commercial license. We consume it through its documented public API and attribute the source in the app.
@@ -69,7 +81,7 @@
 > - Our own servers only provide **metadata indexing and search** (search/categories/recommendations); we do not process or redistribute audio content.
 >
 > **4. Public broadcast nature**
-> These streams are public broadcasts (public/internet radio) that the stations publish for public listening. Any browser opening the same URL can listen. Our behavior is equivalent to a user opening that station's website in Safari, and does **not constitute reproduction or re-transmission of third-party copyrighted works**.
+> These streams are public broadcasts (public/internet radio) that the stations publish for public listening. Any browser opening the same URL can listen. Our own behavior is equivalent to a user opening that station's website in Safari, and does **not constitute reproduction or re-transmission of third-party copyrighted works**. If a user uses the "Record" feature, any copy is made **on that user's own device** for personal offline listening; we neither participate in nor aggregate such copies.
 >
 > **5. Rights protection and takedown (already live)**
 > - An in-app "Report station" entry (player page → Report, with a "Copyright" reason) is available, even without an account;
@@ -102,7 +114,7 @@
 
 ```
 Guideline 5.2.3 – content sourcing:
-1) The app is an internet-radio player. It does NOT host, cache, record or redistribute audio; it connects the system player to the stream URL published by each station (public internet radio).
+1) The app is an internet-radio player. Our servers do NOT host, retain or redistribute audio — they only relay the stream published by each station (public internet radio). The app also offers a user-initiated "Download/Record" feature that saves an ongoing live broadcast to the user's OWN device (in-app storage / local file, optional export) for personal offline listening; recordings are never uploaded, collected or redistributed by us, and the server side remains a no-disk streaming relay. User Agreement requires personal use only.
 2) Station metadata comes from Radio Browser (https://www.radio-browser.info), an open-source community directory with a free public API. No licensed catalog (music on demand/albums/lyrics) is included.
 3) Rights protection: in-app "Report station" (incl. copyright reason) + feedback@globalbreezeradio.com; valid takedown requests are actioned within 24 hours and the station is blocked server-side.
 4) Attached: Radio Browser API terms screenshot, in-app User Agreement "Content Source & Disclaimer / Rights Protection" sections, and sample public stream URLs (openable in any browser).
@@ -114,7 +126,8 @@ If a specific document format is required, please advise and we will provide it.
 | 声明 | 代码/配置依据 |
 |---|---|
 | 目录来自 Radio Browser | `server/fetch_stations.py:1-15,65-71`、`deploy/crontab.txt:11-20` |
-| 不存储/不录制音频 | 全仓无录音落盘逻辑；`server/verify_audio.py` 仅解码 8–15 秒判活，不保留音频 |
+| 服务端不存储/不录制音频 | 音频代理为 `StreamingResponse` 流式转发（`server/api_server.py:4706`），不落盘；`server/verify_audio.py` 仅解码 8–15 秒判活，不保留音频 |
+| 客户端「下载/录音」仅存本机 | `www/cache-system.js`（IndexedDB `BreezeRadioCache`，30min/1h/2h）、`www/recording-manager.js`（管理/导出），不上传、不做服务端同步 |
 | 代理仅技术转发 | `www/station-data.js:154-256`、`server` 音频代理路由；无落盘 |
 | 举报入口（含版权原因） | `www/station-player-page.js:1245-1251,1261-1371`、`server/api_server.py:5289-5324` |
 | 用户提交需审核 | `www/station-register.html`、`server/api_server.py:5390-5499`、`station_submissions` 表 |
