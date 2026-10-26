@@ -110,6 +110,11 @@
             tip.textContent = _t('vipWechatTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
             tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
 
+            // 5.1.1(v)：说明付款不要求注册，邮箱只用于收确认邮件
+            var noReg = document.createElement('div');
+            noReg.textContent = _t('vipWechatNoReg', '无需注册即可付款开通；邮箱仅用于接收开通确认邮件，不会创建账号');
+            noReg.style.cssText = 'font-size:11px;color:#9a9a9f;margin:0 0 10px;line-height:1.5;';
+
             // 联系邮箱：必填。付款凭证之外的另一项联系凭据，开通结果（自动/人工）都会发确认邮件。
             var email = document.createElement('input');
             email.type = 'email';
@@ -164,7 +169,7 @@
             later.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
 
             box.appendChild(h); box.appendChild(sub); box.appendChild(qr);
-            box.appendChild(tip); box.appendChild(email); box.appendChild(emailHint);
+            box.appendChild(tip); box.appendChild(noReg); box.appendChild(email); box.appendChild(emailHint);
             box.appendChild(file); box.appendChild(status);
             box.appendChild(submit); box.appendChild(later);
             wrap.appendChild(box);
@@ -176,6 +181,10 @@
             var fd = new FormData();
             fd.append('image', fileObj);
             fd.append('email', emailVal || '');
+            // App Store 5.1.1(v)：匿名也可付款，权益挂设备；登录后自动迁移到账号
+            if (global.Entitlement && global.Entitlement.deviceId) {
+                fd.append('device_id', global.Entitlement.deviceId());
+            }
             var headers = {};
             var tk = token();
             if (tk) headers['Authorization'] = 'Bearer ' + tk;
@@ -244,6 +253,11 @@
                 info.textContent = (days != null)
                     ? _t('vipActiveDays', '已开通 VIP（剩余 {0} 天）').replace('{0}', days)
                     : _t('vipActive', '已开通 VIP');
+                // 设备级权益（未登录购买）：提示可绑定账号跨设备
+                if (global.Entitlement && global.Entitlement.isDeviceLevel
+                    && global.Entitlement.isDeviceLevel()) {
+                    info.textContent += ' · ' + _t('vipDeviceLevelHint', '本设备有效');
+                }
                 info.style.color = '#07a35a';
             } else {
                 info.textContent = _t('vipNotYet', '未开通 · 微信扫码 ¥28/年');

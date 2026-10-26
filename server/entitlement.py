@@ -5,14 +5,20 @@ BR 会员权益（entitlement）模块 —— 方案 B
 
 策略（方案 A，全平台门控）：
   - 所有平台（iOS + Android + Web）：完整门控（搜索/分类限量、收藏云同步、AI 需 VIP）
-  - 权益严格绑定「账号」：VIP 仅登录账号享有；游客态（未登录）一律按非会员处理
+  - 权益有两种归属（App Store 5.1.1(v)：购买不得强制注册）：
+      ① 账号级 user_entitlements（已登录购买，多设备同步）
+      ② 设备级 device_entitlements（未登录直接购买，本设备有效；
+         登录后由 attach_device_subscription_to_user() 迁移到账号）
+  - 游客未购买 → 非会员
 
 对外接口:
-  resolve_access(request, platform_q)   -> 当前请求的权益上下文
+  resolve_access(request, platform_q, device_id)  -> 当前请求的权益上下文
   require_vip(access, feature)          -> 非会员且在受限平台则抛 402
   check_and_consume_ai_quota(...)       -> AI 配额/门控
   verify_apple_receipt(receipt, secret) -> 校验 Apple 收据
-  grant_from_apple(user_id, result, env)-> 写入权益
+  grant_from_apple(user_id, result, env)-> 写入账号级权益
+  grant_device_from_apple(device_id, ...)-> 写入设备级权益
+  attach_device_subscription_to_user(...)-> 设备级权益迁移到账号
 
 环境变量:
   BR_APPLE_SHARED_SECRET   App Store Connect 的「共享密钥」（自动续订订阅必填）
@@ -222,16 +228,34 @@ def has_vip(user_id: Optional[int]) -> bool:
     return vip
 
 
-def resolve_access(request: Request, platform_q: Optional[str] = None) -> dict:
-    """返回当前请求的权益上下文。"""
+def resolve_access(request: Request, platform_q: Optional[str] = None,
+                   device_id: Optional[str] = None) -> dict:
+    """返回当前请求的权益上下文。
+
+    device_id（可选）：未登录用户查询设备级权益用（App Store 5.1.1(v)
+    要求允许匿名购买，权益先挂设备，登录后可迁移到账号）。
+    """
     platform = get_client_platform(request, platform_q)
     uid = get_user_id_from_request(request)
     exp, permanent = get_vip_expire(uid)
+
+    vip = has_vip(uid)
+    device_level = False
+    if not uid and device_id:
+        # 未登录：退回到设备级权益（匿名购买）
+        dev_exp, dev_perm = get_device_vip_expire(device_id)
+        if dev_perm or dev_exp is not None:
+            vip = True
+            device_level = True
+            exp, permanent = dev_exp, dev_perm
+
     return {
         "user_id": uid,
         "platform": platform,
         "logged_in": uid is not None,
-        "vip": has_vip(uid),
+        "vip": vip,
+        "device_level": device_level,
+        "device_id": (device_id or "") if device_level else None,
         "enforced": is_enforced(platform),
         "free_limits": dict(FREE_LIMITS),
         # 会员到期时间（ISO 字符串；永久会员为 None，用 vip_permanent 区分）
@@ -494,6 +518,12 @@ def revoke_by_original_tx(original_tx: str, reason: str = "") -> int:
                 (original_tx,),
             )
             affected = cur.rowcount or 0
+            # 同步撤销设备级权益（5.1.1(v)：匿名购买的设备级权益也须随
+            # 退款/过期被撤销；device_entitlements 表未建时忽略）
+            try:
+                affected += revoke_device_by_original_tx(original_tx, reason)
+            except Exception:
+                pass
         conn.commit()
         for uid in user_ids:
             invalidate_vip_cache(uid)
@@ -561,6 +591,14 @@ def handle_apple_notification(payload: dict) -> dict:
             ok = _grant_or_extend(original_tx, product_id, transaction_id,
                                   expires_at, bid,
                                   (data.get("environment") or "Sandbox"), ntype)
+            # 同步延长设备级权益（匿名购买场景：通知里没有 user_id，
+            # 若订阅挂在 device_entitlements 上，续期也要落到设备级）
+            try:
+                _grant_or_extend_device(original_tx, product_id, transaction_id,
+                                        expires_at, bid,
+                                        (data.get("environment") or "Sandbox"), ntype)
+            except Exception:
+                pass
             result["action"] = "granted" if ok else "grant_failed"
             result["detail"] = f"到期时间={expires_at.isoformat() if expires_at else '永久'}"
     else:
@@ -651,6 +689,47 @@ def _grant_or_extend(original_tx: str, product_id: str, transaction_id: str,
         return True
     except Exception as exc:  # noqa: BLE001
         logger.error("发放/续期失败 original_tx=%s: %s", original_tx, exc)
+        return False
+    finally:
+        conn.close()
+
+
+def _grant_or_extend_device(original_tx: str, product_id: str, transaction_id: str,
+                            expires_at, bundle_id: str, environment: str,
+                            source: str) -> bool:
+    """按 original_transaction_id 延长设备级权益（匿名购买场景的续期/退款兜底）。
+
+    通知里没有 device_id，只能靠 original_transaction_id 反查
+    device_entitlements；查不到说明该订阅不是设备级购买（账号级），直接返回。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT device_id FROM device_entitlements
+                 WHERE original_transaction_id = %s AND device_id IS NOT NULL
+                """,
+                (original_tx,),
+            )
+            devs = [r[0] for r in cur.fetchall()]
+            if not devs:
+                return False
+            cur.execute(
+                """
+                UPDATE device_entitlements
+                   SET expires_at = %s, product_id = %s,
+                       is_active = TRUE, updated_at = NOW()
+                 WHERE original_transaction_id = %s
+                """,
+                (expires_at, product_id, original_tx),
+            )
+        conn.commit()
+        for d in devs:
+            invalidate_device_cache(d)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("设备级权益续期失败 original_tx=%s: %s", original_tx, exc)
         return False
     finally:
         conn.close()
@@ -1304,3 +1383,387 @@ def redeem_invite_code(user_id: int, code: str, request: Optional[Request] = Non
         "vip": True,
         "expires_at": expires_at.isoformat() if expires_at else None,
     }
+
+
+# ============ 设备级权益（5.1.1(v)：匿名购买支持） ============
+# 允许未登录用户在 iOS 上直接购买 IAP，权益先挂在 device_id 上。
+# 用户后续注册/登录后可调用 attach_device_subscription() 将设备级权益
+# 迁移到账号级，实现多设备同步。
+
+_DEV_CACHE = {}
+_DEV_CACHE_TTL = 30
+_DEV_LOCK = threading.Lock()
+
+
+def _dev_cache_get(device_id):
+    now = time.time()
+    with _DEV_LOCK:
+        item = _DEV_CACHE.get(device_id)
+        if item and now < item[1]:
+            return item[0]
+        _DEV_CACHE.pop(device_id, None)
+    return None
+
+
+def _dev_cache_set(device_id, value):
+    with _DEV_LOCK:
+        _DEV_CACHE[device_id] = (value, time.time() + _DEV_CACHE_TTL)
+
+
+def invalidate_device_cache(device_id):
+    with _DEV_LOCK:
+        _DEV_CACHE.pop(device_id, None)
+
+
+def get_device_vip_expire(device_id):
+    """返回设备级 (到期时间 datetime|None, 是否永久 bool)。"""
+    if not device_id:
+        return (None, False)
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT BOOL_OR(expires_at IS NULL), MAX(expires_at)
+                    FROM device_entitlements
+                    WHERE device_id = %s AND is_active = TRUE
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    """,
+                    (device_id,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return (None, False)
+                has_permanent = bool(row[0])
+                latest = row[1]
+                if has_permanent:
+                    return (None, True)
+                return (latest, False)
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("get_device_vip_expire 查询失败: %s", exc)
+        return (None, False)
+
+
+def has_device_vip(device_id) -> bool:
+    """设备是否为有效会员（任一未过期设备级权益即算 VIP）。"""
+    if not device_id:
+        return False
+    cached = _dev_cache_get(device_id)
+    if cached is not None:
+        return cached
+    vip = False
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT 1 FROM device_entitlements
+                    WHERE device_id = %s AND is_active = TRUE
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    LIMIT 1
+                    """,
+                    (device_id,),
+                )
+                vip = cur.fetchone() is not None
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("has_device_vip 查询失败（按非会员处理）: %s", exc)
+        vip = False
+    _dev_cache_set(device_id, vip)
+    return vip
+
+
+def grant_device_from_apple(device_id: str, result: dict, env: str) -> dict:
+    """将 Apple 校验结果写入设备级权益（匿名购买路径）。"""
+    status = result.get("status")
+    if status != 0:
+        return {"ok": False, "status": status,
+                "message": f"Apple 校验失败 status={status}"}
+    if not device_id:
+        return {"ok": False, "message": "缺少 device_id，无法发放设备级权益"}
+
+    latest = result.get("latest_receipt_info") or []
+    if isinstance(latest, dict):
+        latest = [latest]
+
+    best = None
+    for item in latest:
+        exp_ms = item.get("expires_date_ms")
+        exp = int(exp_ms) / 1000 if exp_ms else None
+        if best is None or (exp or 0) > (best.get("_exp") or 0):
+            best = dict(item)
+            best["_exp"] = exp or 0
+
+    if not best:
+        return {"ok": False, "status": status,
+                "message": "收据中没有订阅交易记录"}
+
+    product_id = best.get("product_id")
+    transaction_id = best.get("transaction_id")
+    original_tx = best.get("original_transaction_id") or transaction_id
+    expires_at = (
+        datetime.fromtimestamp(best["_exp"], tz=timezone.utc)
+        if best.get("_exp") else None
+    )
+
+    # 沙箱例外同账号路径：沙箱收据 24h 放行
+    if env == "sandbox" and expires_at is not None:
+        sandbox_min = datetime.now(timezone.utc) + timedelta(hours=24)
+        if expires_at < sandbox_min:
+            expires_at = sandbox_min
+    now_tz = datetime.now(timezone.utc)
+    if expires_at is not None and expires_at <= now_tz and env != "sandbox":
+        return {
+            "ok": False, "status": status, "vip": False,
+            "message": "订阅已过期，请续订后重新校验",
+        }
+
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                # ==== 防收据转播：一笔订阅只归属一个账号/一台设备 ====
+                # 收据可能被泄露给他人重复上报；若该订阅已绑定账号或其他设备，拒绝换绑。
+                cur.execute(
+                    """
+                    SELECT user_id, device_id FROM iap_transactions
+                     WHERE platform='ios' AND original_transaction_id=%s
+                       AND (user_id IS NOT NULL OR COALESCE(device_id,'') <> '')
+                     ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (original_tx,),
+                )
+                bound = cur.fetchone()
+                if bound is not None:
+                    bound_uid, bound_dev = bound[0], (bound[1] or "")
+                    if bound_uid is not None:
+                        logger.info(
+                            "设备级上报拒绝：订阅 %s 已绑定账号 uid=%s（device=%s）",
+                            original_tx, bound_uid, device_id)
+                        return {
+                            "ok": False, "status": status, "vip": False,
+                            "message": "该订阅已绑定其他账号，如需换绑请联系客服",
+                        }
+                    if bound_dev and bound_dev != device_id:
+                        logger.info(
+                            "设备级上报拒绝：订阅 %s 已绑定其他设备 %s（当前 %s）",
+                            original_tx, bound_dev, device_id)
+                        return {
+                            "ok": False, "status": status, "vip": False,
+                            "message": "该订阅已绑定其他设备，如需换绑请联系客服",
+                        }
+                cur.execute(
+                    """
+                    INSERT INTO iap_transactions
+                      (user_id, platform, environment, transaction_id,
+                       original_transaction_id, product_id, expires_date,
+                       raw, device_id, created_at)
+                    VALUES (NULL, 'ios', %s, %s, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (platform, transaction_id) DO UPDATE
+                    SET device_id = COALESCE(NULLIF(EXCLUDED.device_id, ''),
+                                             iap_transactions.device_id),
+                        user_id = iap_transactions.user_id
+                    """,
+                    (env, transaction_id, original_tx, product_id,
+                     expires_at,
+                     json.dumps({
+                         "environment": result.get("environment"),
+                         "status": result.get("status"),
+                         "latest_receipt_info": result.get("latest_receipt_info"),
+                     }, ensure_ascii=False)[:8000],
+                     (device_id or "")[:64]),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO device_entitlements
+                      (device_id, platform, source, product_id,
+                       original_transaction_id, expires_at, is_active,
+                       created_at, updated_at)
+                    VALUES (%s, 'ios', 'apple_iap', %s, %s, %s, TRUE, NOW(), NOW())
+                    ON CONFLICT (device_id, platform, source, original_transaction_id)
+                    DO UPDATE SET expires_at = EXCLUDED.expires_at,
+                                  product_id = EXCLUDED.product_id,
+                                  is_active  = TRUE,
+                                  updated_at = NOW()
+                    """,
+                    (device_id, product_id, original_tx, expires_at),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("发放设备级权益失败: %s", exc)
+        return {"ok": False, "status": status, "message": f"写入权益失败: {exc}"}
+
+    invalidate_device_cache(device_id)
+    return {
+        "ok": True,
+        "vip": True,
+        "device_level": True,
+        "product_id": product_id,
+        "expires_at": expires_at.isoformat() if expires_at else None,
+        "environment": env,
+        "original_transaction_id": original_tx,
+        "transaction_id": transaction_id,
+    }
+
+
+def revoke_device_by_original_tx(original_tx: str, reason: str = "") -> int:
+    """按 original_transaction_id 撤销设备级权益。"""
+    if not original_tx:
+        return 0
+    conn = get_conn()
+    affected = 0
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE device_entitlements
+                   SET is_active = FALSE, updated_at = NOW()
+                 WHERE original_transaction_id = %s AND is_active = TRUE
+                """,
+                (original_tx,),
+            )
+            affected = cur.rowcount or 0
+        conn.commit()
+        if affected:
+            logger.warning("撤销设备级权益 original_tx=%s 影响 %s 行 原因=%s",
+                           original_tx, affected, reason or "未注明")
+    except Exception as exc:  # noqa: BLE001
+        logger.error("撤销设备级权益失败 original_tx=%s: %s", original_tx, exc)
+        return 0
+    finally:
+        conn.close()
+    return affected
+
+
+def attach_device_subscription_to_user(device_id: str, user_id: int) -> dict:
+    """将设备级权益迁移到账号级（购买后绑定账号，实现多设备同步）。
+
+    流程：
+      1. 找出该 device_id 当前所有有效设备级权益（Apple IAP / 微信等所有来源）
+      2. 逐条查 user_entitlements 是否已存在（该订阅此前已通过账号购买过）
+      3. 若已存在且归属其他账号 → 拒绝（同账号级跨账号防转播策略）
+      4. 若不存在 → 从 iap_transactions 取原 original_tx/transaction/product/expires，
+         写入 user_entitlements 并失效账号缓存
+      5. 设备级记录保留（不清除，供再次打开 App 时判断「已有账号权益」避免重复购买）
+      6. 返回 {ok, migrated:[{original_tx, product_id, expires_at}], message}
+    """
+    device_id = (device_id or "").strip()
+    if not device_id:
+        return {"ok": False, "migrated": [], "message": "缺少 device_id"}
+    if not user_id:
+        return {"ok": False, "migrated": [], "message": "请先登录"}
+
+    migrated = []
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                # 列出该设备所有未过期的设备级权益（含 Apple IAP 与微信通道）
+                cur.execute(
+                    """
+                    SELECT original_transaction_id, product_id, expires_at, source, platform
+                    FROM device_entitlements
+                    WHERE device_id = %s
+                      AND is_active = TRUE
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    """,
+                    (device_id,),
+                )
+                rows = cur.fetchall()
+                if not rows:
+                    return {"ok": True, "migrated": [],
+                            "message": "该设备没有待绑定的订阅"}
+
+                for row in rows:
+                    orig_tx, product_id, expires_at, src, plat = row[0], row[1], row[2], row[3], row[4]
+                    src = src or "apple_iap"
+                    plat = plat or "ios"
+                    if not orig_tx:
+                        continue
+
+                    # 检查该订阅是否已绑定其他账号（防转播）
+                    cur.execute(
+                        """
+                        SELECT user_id FROM user_entitlements
+                        WHERE original_transaction_id = %s
+                          AND user_id IS NOT NULL
+                        LIMIT 1
+                        """,
+                        (orig_tx,),
+                    )
+                    r = cur.fetchone()
+                    if r is not None and r[0] != user_id:
+                        logger.warning(
+                            "attach 拒绝跨账号迁移: orig_tx=%s existing_uid=%s target_uid=%s",
+                            orig_tx, r[0], user_id)
+                        continue  # 跳过该条，继续处理其他条
+
+                    # 从 iap_transactions 取最新 expires（兜底：设备级记录本身已有）
+                    cur.execute(
+                        """
+                        SELECT expires_date FROM iap_transactions
+                        WHERE original_transaction_id = %s AND platform = 'ios'
+                        ORDER BY created_at DESC LIMIT 1
+                        """,
+                        (orig_tx,),
+                    )
+                    tx_row = cur.fetchone()
+                    exp_use = (tx_row[0] if tx_row and tx_row[0] else expires_at)
+
+                    # 写入账号级权益
+                    cur.execute(
+                        """
+                        INSERT INTO user_entitlements
+                          (user_id, platform, source, product_id,
+                           original_transaction_id, expires_at, is_active,
+                           created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, TRUE, NOW(), NOW())
+                        ON CONFLICT (user_id, platform, source, original_transaction_id)
+                        DO UPDATE SET expires_at = EXCLUDED.expires_at,
+                                      product_id = EXCLUDED.product_id,
+                                      is_active  = TRUE,
+                                      updated_at = NOW()
+                        """,
+                        (user_id, plat, src, product_id, orig_tx, exp_use),
+                    )
+                    # 将 iap_transactions 归属修正为当前账号（补绑）
+                    cur.execute(
+                        """
+                        UPDATE iap_transactions
+                           SET user_id = %s
+                         WHERE platform = 'ios' AND original_transaction_id = %s
+                           AND (user_id IS NULL OR user_id = %s)
+                        """,
+                        (user_id, orig_tx, user_id),
+                    )
+                    migrated.append({
+                        "original_transaction_id": orig_tx,
+                        "product_id": product_id,
+                        "expires_at": exp_use.isoformat() if exp_use else None,
+                    })
+
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("attach_device_subscription 失败: %s", exc)
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": False, "migrated": migrated,
+                "message": f"绑定失败: {exc}"}
+
+    if migrated:
+        invalidate_vip_cache(user_id)
+        logger.info("设备权益绑定账号成功: device=%s uid=%s 迁移 %d 条",
+                    device_id, user_id, len(migrated))
+    return {"ok": True, "migrated": migrated,
+            "message": f"已绑定 {len(migrated)} 条订阅到账号"}

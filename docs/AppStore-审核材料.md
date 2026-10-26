@@ -214,8 +214,11 @@ App 内电台内容来自**第三方公开目录 + 用户提交 + 服务端自�
 ## 十二、会员（订阅）说明 —— 3.1.1 合规
 
 - iOS 端唯一付费路径为 **App Store 内购自动续订订阅**（商品 `BreezeRadio_Yearly` 年订阅），购买走 `cordova-plugin-purchase`，收据由**服务端向 Apple verifyReceipt 校验**后发放权益
-- 提供「**恢复已购**」按钮；权益为**账号级**（换设备登录同账号即恢复）
-- 服务端另有 App Store Server Notifications V2（退款/续订/撤销自动同步）与主动对账接口，防旧收据续命
+- 提供「**恢复已购**」按钮
+- **购买不要求注册（App Store 5.1.1(v)）**：权益有两种归属 —
+  - **账号级**（已登录购买）：写入 `user_entitlements`，换设备登录同账号即恢复
+  - **设备级**（未登录直接买）：写入 `device_entitlements`，本设备有效；用户可随时**可选**登录，登录后自动调 `/api/v2/iap/apple/attach` 把权益绑定到账号，从而跨设备使用
+- 服务端另有 App Store Server Notifications V2（退款/续订/撤销自动同步，账号级与设备级一并处理）与主动对账接口，防旧收据续命
 - **iOS 不出现任何第三方支付入口**：微信扫码开通通道明确仅 Android/Web（`isSupported()` 排除 iOS），邀请码为服务端发放的免费额度，不涉 iOS 内支付
 - 免费用户与会员的差异：每日 AI 搜索次数、搜索/分类结果条数、收藏云同步（当前门控开关默认关闭，实际全量放行）
 - 版本更新入口在 iOS App 内**不显示**（避免 App 外更新指引）
@@ -265,6 +268,23 @@ App 内电台内容来自**第三方公开目录 + 用户提交 + 服务端自�
 - iOS 真机已安装（bundle=BreezeRadio），PrivacyInfo 确实在 `.app` 内
 - 沙箱网站 http://dev.breezeradio.com.cn/ 上线 6.5.0（zipMd5=d86518ee）
 - 沙箱 APK 已在 `dev.breezeradio.com.cn/breezeradio-sandbox.apk?v=1000` 可下载
+
+## 十六、2026-10-27 复审反馈（6.7.26/1060）修复
+
+| 反馈项 | 处理 | 证据位置 |
+|---|---|---|
+| **5.2.3 第三方内容授权** | 出具《内容来源与合规说明》回复信 + 附件清单；App 内用户协议扩写「内容来源与免责」「权利保护与下架（版权投诉）」两节 | `docs/AppStore-5.2.3-回复与证据.md`、`www/user-agreement.html:27-46` |
+| **5.1.1(v) 强制注册才能购买** | 购买与注册解耦：未登录可直接购买（设备级权益），登录后可选绑定到账号跨设备同步；购买流程删除登录拦截 | `server/migrate_device_entitlements.sql`、`server/entitlement.py`（`device_entitlements` / `attach_device_subscription_to_user`）、`www/entitlement.js`、`www/iap-apple.js`、`www/vip-wechat.js` |
+
+新增接口：
+- `POST /api/v2/iap/apple/attach`（设备级权益 → 账号）
+- `POST /api/v2/iap/apple/verify` 支持匿名（`scope: device`）
+- `POST /api/v2/vip/wechat/submit` 支持匿名
+- `GET /api/v2/me/entitlement?device_id=` 返回 `device_level`
+
+自测（本地，mock DB / 无依赖）：
+- `python3 server/test_device_entitlement.py` → 16/16 通过（含防收据跨设备复用、跨账号拒绝迁移、撤销联动）
+- `node tests/manual/device-entitlement.check.js` → 10/10 通过（含「未登录点购买不再弹登录页」）
 
 ## 附：事实来源文件
 

@@ -3,7 +3,11 @@
  *
  * 策略：
  *   - 所有平台（iOS + Android + Web）：完整门控（搜索/分类深度、收藏云同步、AI 需 VIP）
- *   - 权益严格绑定「账号」：VIP 仅登录账号享有；游客态（未登录）一律按非会员处理
+ *   - 权益来源两种（App Store 5.1.1(v)：购买不得以注册为前置条件）：
+ *       ① 账号级：已登录购买 → user_entitlements，多设备同步
+ *       ② 设备级：未登录直接购买 → device_entitlements，本设备有效；
+ *          登录后可调 bindDeviceEntitlement() 迁移到账号
+ *   - 游客若从未购买，仍按非会员处理
  *
  * 对外 API:
  *   Entitlement.platform()                 -> 'ios' | 'android' | 'web'
@@ -33,6 +37,8 @@
         platform: 'web',
         enforced: true,
         loggedIn: false,
+        // 设备级权益：未登录直接购买时，权益挂在 device_id 上（App Store 5.1.1(v)）
+        deviceLevel: false,
         freeLimits: DEFAULTS,
         loaded: false,
         expire: null,   // VIP 过期时间（ms 时间戳），无则 null
@@ -80,11 +86,15 @@
 
         platform: function () { return state.platform; },
         isVip: function () {
-            // 权益绑定账号：匿名（含跳过登录）一律视为非会员，杜绝绕过 VIP 限制
+            // App Store 5.1.1(v)：购买不得强制注册。
+            //   · 已登录 → 账号级权益
+            //   · 未登录但本设备直接购买过 → 设备级权益（deviceLevel）
             var loggedIn = state.loggedIn
                 || (typeof global.isLoggedIn === 'function' && global.isLoggedIn());
-            return !!state.vip && !!loggedIn;
+            return !!state.vip && (!!loggedIn || !!state.deviceLevel);
         },
+        /** 当前 VIP 是否来自「设备级」购买（未登录直接买的，提示绑定账号可跨设备） */
+        isDeviceLevel: function () { return !!state.deviceLevel && !state.loggedIn; },
         /** 会员过期时间（ms 时间戳），未设置/非会员返回 null */
         getVipExpire: function () { return state.expire || null; },
         /** 剩余天数（向上取整；已过期为负数；无过期信息返回 null） */
@@ -200,7 +210,8 @@
             try {
                 global.localStorage.setItem(STORE_KEY, JSON.stringify({
                     vip: state.vip, platform: state.platform, enforced: state.enforced,
-                    loggedIn: state.loggedIn, freeLimits: state.freeLimits, expire: state.expire,
+                    loggedIn: state.loggedIn, deviceLevel: state.deviceLevel,
+                    freeLimits: state.freeLimits, expire: state.expire,
                     invite: state.invite,
                     ts: Date.now()
                 }));
@@ -210,8 +221,10 @@
         _apply: function (data) {
             if (!data) return;
             state.loggedIn = !!data.logged_in;
-            // VIP 权益严格绑定登录账号：未登录（游客态）强制清空，杜绝残留
-            state.vip = !!data.vip && state.loggedIn;
+            // App Store 5.1.1(v)：未登录直接购买 → 设备级权益，必须保留 VIP 态。
+            // 账号级权益仍严格绑定登录账号（避免游客误继承他人账号权益）。
+            state.deviceLevel = !!data.device_level;
+            state.vip = !!data.vip && (state.loggedIn || state.deviceLevel);
             // 平台以客户端探测为准（服务端 platform 字段不覆盖探测值），
             // 但门控强度统一听服务端 data.enforced（方案 A 全平台门控）。
             state.enforced = !!data.enforced;
@@ -254,6 +267,11 @@
             if (token) headers['Authorization'] = 'Bearer ' + token;
 
             var url = api._v2Base() + '/me/entitlement?platform=' + encodeURIComponent(state.platform);
+            // 未登录也要带上 device_id：匿名购买（5.1.1(v)）的权益挂在设备上
+            if (!token) {
+                var dev = api.deviceId();
+                if (dev) url += '&device_id=' + encodeURIComponent(dev);
+            }
             return fetch(url, { headers: headers, cache: 'no-store' })
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (data) {
@@ -295,48 +313,63 @@
         /**
          * 主入口：权益门控拦截时调用。
          *  全平台 —— 先展示「VIP 价值页」（用权益吸引升级），由用户选择：
-         *    订阅/开通 → 登录前置（未登录时记住意图并拉起登录，登录成功自动续接付费）→ 平台购买
-         *    登录 / 注册 → 换个身份，登录后自动续接付费
+         *    订阅/开通 → 直接进平台购买（**不要求先登录**，App Store 5.1.1(v)）
+         *    登录 / 注册 → 可选，用于把已购权益同步到账号、跨设备可用
          *    以后再说 → 关闭
-         *  iOS 已登录时跳过价值页，直接进 Apple 内购价目页（iap-apple.js 的 showPurchase 已含权益清单与价格）。
+         *  iOS 跳过价值页，直接进 Apple 内购价目页（iap-apple.js 的 showPurchase 已含权益清单与价格）。
          */
         showVipPrompt: function (feature) {
             api._pendingFeature = null;   // 新一轮引导，重置旧购买意图
             var logged = _loggedIn();
-            if (state.platform === 'ios' && logged) { api._proceedToPurchase(feature); return; }
+            if (state.platform === 'ios') { api._proceedToPurchase(feature); return; }
             try { api._renderValueModal(feature, logged); } catch (e) {
                 if (typeof global.showToast === 'function') global.showToast(_t('vipRequired'));
             }
         },
 
         /**
-         * 进入付费流程（登录前置）。
-         *  - 未登录：记住购买意图 → 拉起登录；登录成功后经 br:auth-changed 自动续接本函数
-         *  - 已登录：交棒给平台购买实现（Android/Web = 微信扫码验证；iOS = Apple IAP）
+         * 进入付费流程。
+         *  ⚠️ App Store 5.1.1(v)：付费订阅**不得**以注册为前置条件。
+         *     未登录时直接进入平台购买，权益先挂设备（device_entitlements），
+         *     购买成功后再提示「绑定账号可跨设备同步」（可选）。
          */
         _proceedToPurchase: function (feature) {
-            if (!_loggedIn()) {
-                api._pendingFeature = (feature == null ? '' : String(feature));
-                api._closeModal(true);        // 保留 _pendingRetry：开通后重放被拦截的操作
-                if (typeof global.showToast === 'function') {
-                    global.showToast(_t('vipLoginToOpen'));
-                }
-                if (typeof global.showLogin === 'function') global.showLogin();
-                api._startLoginWatcher();   // 兜底：登录成功未派发事件时（如「跳过」后再登录）也能续跑
-                return;
-            }
             if (typeof api.onUpgrade === 'function') {
                 try { api.onUpgrade(feature); return; } catch (e) { /* 落到兜底 */ }
             }
             if (typeof global.showToast === 'function') global.showToast(_t('vipPayUnavailable'));
         },
 
-        /** VIP 价值页：列权益、讲价值。未登录时展示「订阅/开通 + 登录/注册 + 以后再说」三个选项 */
+        /** 购买后（或任意时机）把设备级权益绑定到账号，实现多设备同步。 */
+        bindDeviceEntitlement: function () {
+            var token = api._token();
+            if (!token) return Promise.resolve({ ok: false, message: _t('vipBindNeedLogin') });
+            var dev = api.deviceId();
+            return fetch(api._v2Base() + '/iap/apple/attach', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify({ device_id: dev })
+            }).then(function (r) {
+                return r.json().then(function (j) {
+                    if (r.ok && j && j.status === 'ok') {
+                        return api.refresh().then(function () {
+                            return { ok: true, migrated: j.migrated || [] };
+                        });
+                    }
+                    return { ok: false, message: (j && (j.detail || j.message)) || '' };
+                });
+            }).catch(function () {
+                return { ok: false, message: _t('vipNetworkRetry') };
+            });
+        },
+
+        /** VIP 价值页：列权益、讲价值。未登录也可直接订阅；登录为可选（跨设备同步） */
         _renderValueModal: function (feature, logged) {
             logged = (logged === undefined) ? _loggedIn() : logged;
             var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB6')]
                 .filter(function (x) { return !!x; });
-            var sub = logged ? _t('vipValueSub') : (_t('vipLoginPrompt') || _t('vipValueSub'));
+            var sub = logged ? _t('vipValueSub') : _t('vipValueSubGuest');
+            if (!sub) sub = _t('vipValueSub');
             api._renderModal({
                 icon: '👑',
                 title: _t('vipTitle'),
@@ -346,7 +379,7 @@
                 primaryLabel: logged ? _t('vipOpenNow') : _t('vipSubscribeBtn'),
                 onPrimary: function () { api._proceedToPurchase(feature); },
                 showInvite: true,
-                // 未登录时额外给「登录 / 注册」按钮（换身份），登录后经 _startLoginWatcher 自动续接付费
+                // 未登录时额外给「登录 / 注册」按钮（**可选**，用于把已购权益同步到账号）
                 showLogin: !logged,
                 loginFeature: feature
             });
@@ -364,11 +397,16 @@
                     if (!isNaN(d.getTime())) note = _t('vipValidUntil').replace('{0}', d.toLocaleDateString());
                 }
             } catch (e) { /* ignore */ }
+            // App Store 5.1.1(v)：设备级购买（未登录）→ 追加**可选**的「绑定账号」入口，
+            // 说明绑定后可跨设备使用，但不作为继续使用的前提。
+            var deviceLevel = api.isDeviceLevel();
             try {
                 api._renderModal({
                     icon: '🎉',
                     title: _t('vipCongratsTitle'),
-                    subtitle: _t('vipCongratsSub'),
+                    subtitle: deviceLevel
+                        ? (_t('vipCongratsSubGuest') || _t('vipCongratsSub'))
+                        : _t('vipCongratsSub'),
                     benefits: benefits,
                     note: note,
                     primaryLabel: _t('vipStartListening'),
@@ -376,6 +414,23 @@
                         var retry = api._pendingRetry;
                         api._pendingRetry = null;
                         if (typeof retry === 'function') { try { retry(); } catch (e) { /* ignore */ } }
+                    },
+                    // 设备级购买：给「登录 / 注册以跨设备同步」的次要按钮（可随时跳过）
+                    showLogin: deviceLevel,
+                    loginLabel: _t('vipBindAccount'),
+                    loginFeature: null,
+                    onLogin: function () {
+                        // 登录成功后自动把设备权益迁移到账号
+                        var tm = setInterval(function () {
+                            if (!_loggedIn()) return;
+                            clearInterval(tm);
+                            api.bindDeviceEntitlement().then(function (res) {
+                                if (res && res.ok && typeof global.showToast === 'function') {
+                                    global.showToast(_t('vipBindSuccess'));
+                                }
+                            });
+                        }, 800);
+                        setTimeout(function () { clearInterval(tm); }, 3 * 60 * 1000);
                     },
                     showInvite: false,
                     showLater: false      // 祝贺页：只保留「开始畅听」，不给「以后再说」
@@ -576,7 +631,8 @@
                 + 'color:#999;cursor:pointer;text-align:center;line-height:1.4;';
             later.onclick = function () { closeModal(); };
 
-            // 可选「登录 / 注册」按钮：未登录场景下给「换个身份」的出口
+            // 可选「登录 / 注册」按钮：未登录场景下给「换个身份」的出口，
+            // 购买成功后则作为「绑定账号以跨设备同步」的可选入口（5.1.1(v)）
             var loginBtn = null;
             if (opts.showLogin !== false) {
                 loginBtn = document.createElement('button');
@@ -586,12 +642,14 @@
                     + 'border:1px solid var(--ios-blue);border-radius:10px;background:transparent;'
                     + 'color:var(--ios-blue);font-size:var(--font-15);font-weight:600;cursor:pointer;';
                 loginBtn.onclick = function () {
+                    if (opts.onLogin) { try { opts.onLogin(); } catch (e) { /* ignore */ } }
                     if (opts.loginFeature !== undefined) {
                         api._pendingFeature = (opts.loginFeature == null ? '' : String(opts.loginFeature));
                     }
                     api._closeModal(true);        // 保留 _pendingRetry 与续跑通道
                     if (typeof global.showLogin === 'function') global.showLogin();
-                    api._startLoginWatcher();    // 兜底：登录成功未派发事件时也能续跑
+                    // 只有「为购买而登录」才需要续跑购买；绑定账号场景不重新弹支付
+                    if (!opts.onLogin) api._startLoginWatcher();
                 };
             }
 
@@ -687,7 +745,9 @@
         var _cachedLoggedIn = !!cached.logged_in
             && typeof global.isLoggedIn === 'function'
             && global.isLoggedIn();
-        state.vip = !!cached.vip && _cachedLoggedIn;
+        // 设备级权益（匿名购买）在未登录时依然有效；账号级权益必须有登录态
+        state.deviceLevel = !!cached.deviceLevel && !_cachedLoggedIn;
+        state.vip = !!cached.vip && (_cachedLoggedIn || state.deviceLevel);
         state.enforced = !!cached.enforced;
         state.loggedIn = _cachedLoggedIn;
         state.freeLimits = cached.freeLimits || DEFAULTS;
@@ -707,7 +767,17 @@
 
     // 登录后/登出后由业务代码调用 Entitlement.refresh()
     global.addEventListener('br:auth-changed', function () {
-        api.refresh();
+        var wasDeviceLevel = !!state.deviceLevel;
+        api.refresh().then(function () {
+            // 登录成功且此前是设备级权益 → 自动把权益绑定到账号（跨设备同步）
+            if (wasDeviceLevel && _loggedIn()) {
+                api.bindDeviceEntitlement().then(function (res) {
+                    if (res && res.ok && typeof global.showToast === 'function' && (res.migrated || []).length) {
+                        global.showToast(_t('vipBindSuccess'));
+                    }
+                });
+            }
+        });
         // 登录前置续跑：用户是为「开通 VIP」而登录，登录成功后自动进入付费流程
         if (api._pendingFeature !== null && _loggedIn()) {
             var f = api._pendingFeature;

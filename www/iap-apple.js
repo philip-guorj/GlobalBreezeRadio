@@ -70,6 +70,8 @@
     //   definitive=true  → 服务端明确拒绝（绑定他人/无效收据/过期等 4xx 业务拒绝），
     //                      交易应结束丢弃，不许无限重试；失败原因要展示给用户。
     //   definitive=false → 网络/服务暂不可用，保留交易稍后重试。
+    // ⚠️ App Store 5.1.1(v)：购买不得强制注册。未登录时也提交校验，
+    //    服务端会把权益挂到 device_id（设备级），登录后可用 /iap/apple/attach 迁移到账号。
     function verifyOnServer(receipt) {
         if (!receipt) return Promise.resolve({ ok: false });
         var headers = { 'Content-Type': 'application/json' };
@@ -222,10 +224,15 @@
     // 直接查用户历史交易，若已有有效订阅则补发账号级 VIP，随后 Entitlement.refresh()。
     function _reconcile() {
         var tk = token();
-        if (!tk) return;   // 未登录无法对账到账号，等下次入口再试
+        // App Store 5.1.1(v)：未登录也可对账（按 device_id 查设备级购买记录）
+        var dev = (global.Entitlement && global.Entitlement.deviceId)
+            ? global.Entitlement.deviceId() : '';
+        if (!tk && !dev) return;
         var headers = { 'Content-Type': 'application/json' };
-        headers['Authorization'] = 'Bearer ' + tk;
-        fetch(v2Base() + '/iap/apple/reconcile', {
+        if (tk) headers['Authorization'] = 'Bearer ' + tk;
+        var url = v2Base() + '/iap/apple/reconcile';
+        if (!tk && dev) url += '?device_id=' + encodeURIComponent(dev);
+        fetch(url, {
             method: 'POST',
             headers: headers,
             body: '{}'
@@ -560,6 +567,17 @@
         });
         box.appendChild(benefitBox);
 
+        // 5.1.1(v)：明确告知「无需注册即可购买」，消除审核对强制注册的疑虑
+        var _loggedNow = (typeof global.isLoggedIn === 'function') ? !!global.isLoggedIn() : false;
+        if (!_loggedNow) {
+            var noRegTip = document.createElement('div');
+            noRegTip.textContent = _t2('iapNoRegNeeded',
+                '无需注册即可购买；登录仅用于在多台设备间同步已购内容');
+            noRegTip.style.cssText = 'font-size:var(--font-xs,11px);color:#8a8a8e;'
+                + 'text-align:center;line-height:1.5;margin:-8px 2px 12px;';
+            box.appendChild(noRegTip);
+        }
+
         var rows = productRows();
         _diagSend();   // 商品/offer 结构上报（可靠定位价格显示类问题）
         if (!isAvailable()) {
@@ -634,7 +652,6 @@
         // 「恢复已购」「以后再说」水平左右排列，并加大点击区域
         var footRow = document.createElement('div');
         footRow.style.cssText = 'display:flex;align-items:center;margin-top:10px;';
-
         var restoreBtn = document.createElement('button');
         restoreBtn.type = 'button';
         restoreBtn.textContent = _t2('restorePurchase', '恢复已购');

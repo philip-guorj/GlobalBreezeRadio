@@ -81,3 +81,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_iap_notification
 
 CREATE INDEX IF NOT EXISTS idx_iap_notification_tx
     ON iap_notifications (original_transaction_id);
+
+
+-- ============================================================
+-- 5.1.1(v) 设备级权益兜底：若独立脚本 migrate_device_entitlements.sql
+-- 尚未在目标库执行，此处一并创建（幂等），保证新部署一条 SQL 可用。
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS device_entitlements (
+    id                       BIGSERIAL PRIMARY KEY,
+    device_id                TEXT NOT NULL,
+    platform                 TEXT NOT NULL DEFAULT 'ios',
+    source                   TEXT NOT NULL DEFAULT 'apple_iap',
+    product_id               TEXT,
+    original_transaction_id  TEXT,
+    expires_at               TIMESTAMPTZ,
+    is_active                BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_device_entitlement
+    ON device_entitlements (device_id, platform, source, original_transaction_id);
+
+CREATE INDEX IF NOT EXISTS idx_device_entitlement_dev
+    ON device_entitlements (device_id);
+
+CREATE INDEX IF NOT EXISTS idx_device_entitlement_tx
+    ON device_entitlements (original_transaction_id);
+
+CREATE INDEX IF NOT EXISTS idx_device_entitlement_expiry
+    ON device_entitlements (expires_at);
+
+ALTER TABLE iap_transactions ADD COLUMN IF NOT EXISTS device_id VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_iap_tx_device
+    ON iap_transactions (device_id);

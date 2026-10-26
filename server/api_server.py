@@ -758,6 +758,11 @@ def _api_ttl_cache(ttl: int, skip_auth: bool = False):
             if skip_auth and req and req.headers.get("authorization"):
                 return func(*args, **kwargs)
 
+            # 未登录直购会员（设备级权益）会带 device_id 查询参数：
+            # 这类请求必须绕过共享缓存，否则会拿到游客结果（且 device_id 会污染缓存 key）
+            if kwargs.get("device_id"):
+                return func(*args, **kwargs)
+
             key = f"{func.__name__}:{'|'.join(parts)}"
             cached = API_CACHE.get(key)
             if cached is not None:
@@ -2525,6 +2530,8 @@ def list_stations(
     sort: str = Query("clickcount", description="排序字段: clickcount, bitrate, votes, name, created_at, preference_match"),
     order: str = Query("desc", description="排序方向: asc, desc"),
     platform: Optional[str] = Query(None, description="客户端平台: ios/android/web（参与缓存 key）"),
+    device_id: Optional[str] = Query(None, max_length=64,
+                                    description="设备标识：未登录直购会员（设备级权益）用，传了即跳过共享缓存"),
 ):
     allowed_sort = {"clickcount", "bitrate", "votes", "name", "created_at", "preference_match"}
     if sort not in allowed_sort:
@@ -2533,7 +2540,8 @@ def list_stations(
         raise HTTPException(400, "order 只能是 asc 或 desc")
 
     # ===== 方案A 全平台门控：非会员限制搜索深度（含 Android） =====
-    access = entitlement.resolve_access(request, platform)
+    # device_id：未登录直接购买（App Store 5.1.1(v)）的设备级会员也能解除限制
+    access = entitlement.resolve_access(request, platform, device_id=device_id)
     vip_limited = access["enforced"] and not access["vip"]
     if vip_limited:
         free_cap = entitlement.FREE_LIMITS["search"]
@@ -3515,7 +3523,7 @@ def ai_search(request: Request, q: str = Query(..., min_length=1, description="�
     表现就是「大白话搜索失效」。地址和响应结构（data/source）必须保持不变，
     内核换成 semantic_search，老客户端反而能拿到更好的结果。
     """
-    access = entitlement.resolve_access(request, platform)
+    access = entitlement.resolve_access(request, platform, device_id=device_id)
     quota = entitlement.check_and_consume_ai_quota(access, device_id)
     if not quota.get("allowed"):
         raise HTTPException(402, detail={
@@ -3562,7 +3570,7 @@ def ai_semantic_search(request: Request,
 
     门控与 /ai/search 保持一致（方案 A：非会员 402）。
     """
-    access = entitlement.resolve_access(request, platform)
+    access = entitlement.resolve_access(request, platform, device_id=device_id)
     quota = entitlement.check_and_consume_ai_quota(access, device_id)
     if not quota.get("allowed"):
         raise HTTPException(402, detail={
@@ -3611,7 +3619,7 @@ def ai_transcribe(request: Request,
 
     前端流程：录音 ≤30s → 上传 → 拿到 text → 填入输入框 → 走 AI 搜索。
     """
-    access = entitlement.resolve_access(request, platform)
+    access = entitlement.resolve_access(request, platform, device_id=device_id)
     entitlement.require_vip(access, "AI 语音搜索")
 
     if transcribe_service is None:
@@ -4324,7 +4332,7 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
         pass  # 未登录：若有 device_id 用匿名画像，否则热门
 
     # ===== 方案A 全平台门控：AI 推荐为会员功能；非会员降级为「热门推荐」而非报错（含 Android） =====
-    _access = entitlement.resolve_access(request, platform)
+    _access = entitlement.resolve_access(request, platform, device_id=device_id)
     _vip_limited = _access["enforced"] and not _access["vip"]
     if _vip_limited:
         uid = None
@@ -6247,9 +6255,14 @@ class InviteRedeemRequest(BaseModel):
 
 @app.get("/api/v2/me/entitlement")
 def me_entitlement(request: Request,
-                   platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
-    """查询当前账号的会员权益与所在平台的门控策略（前端据此渲染 🔒 与引导）。"""
-    access = entitlement.resolve_access(request, platform)
+                   platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
+                   device_id: Optional[str] = Query(None, description="设备标识（匿名购买权益查询用）")):
+    """查询当前账号的会员权益与所在平台的门控策略（前端据此渲染 🔒 与引导）。
+
+    App Store 5.1.1(v)：未登录用户也可直接购买，权益先挂设备（device_entitlements）。
+    未登录且带 device_id 时，这里返回该设备的会员状态。
+    """
+    access = entitlement.resolve_access(request, platform, device_id=device_id)
     # 邀请码可用资格：仅在会员到期前 N 日内可用（付费订阅不受此限制）
     # 复用 resolve_access() 已查到的到期信息，避免重复查库
     invite = entitlement.get_invite_eligibility(
@@ -6267,6 +6280,8 @@ def me_entitlement(request: Request,
         # 会员到期时间（ISO）与是否永久会员；前端「我的」页据此渲染到期日期
         "expires_at": access.get("expires_at"),
         "vip_permanent": access.get("vip_permanent", False),
+        # 设备级权益（未登录直接购买）：前端据此判断是否需要提示「绑定账号以跨设备同步」
+        "device_level": bool(access.get("device_level")),
         "invite_eligible": bool(invite.get("eligible")),
         "invite_reason": invite.get("reason"),
         "invite_message": invite.get("message") or "",
@@ -6453,39 +6468,80 @@ def iap_ui_log(req: dict, request: Request):
 
 @app.post("/api/v2/iap/apple/verify")
 def apple_verify(req: AppleReceiptRequest, request: Request):
-    """校验 Apple 收据并发放**账号级**会员权益（需已登录）。
+    """校验 Apple 收据并发放会员权益。
 
-    权益绑定 user_id —— 在 iOS 购买的会员，在 Web / Android 同样有效。
+    App Store 5.1.1(v)：购买不得强制先注册。
+      * 已登录 → 发放**账号级**权益（多设备同步）
+      * 未登录 → 发放**设备级**权益（device_entitlements），
+        客户端随后可提示用户「绑定账号以跨设备同步」（/iap/apple/attach）
     """
-    uid = get_user_id(request)
+    # 可选登录：未登录不报 401，走设备级发放
+    uid = entitlement.get_user_id_from_request(request)
     secret = os.getenv("BR_APPLE_SHARED_SECRET", "")
     logger = logging.getLogger(__name__)
     logger.info(
-        "Apple verify 请求: uid=%s receipt_len=%s secret_len=%s",
-        uid, len(req.receipt_data or ""), len(secret),
+        "Apple verify 请求: uid=%s device=%s receipt_len=%s secret_len=%s",
+        uid, (req.device_id or "")[:12], len(req.receipt_data or ""), len(secret),
     )
-    try:
-        with open("/home/ubuntu/iap_debug_last_request.json", "w") as f:
-            json.dump({"uid": uid, "receipt_data": req.receipt_data,
-                       "device_id": req.device_id}, f)
-    except Exception:  # noqa: BLE001
-        pass
     try:
         result, env = entitlement.verify_apple_receipt(req.receipt_data, secret)
     except Exception as exc:  # noqa: BLE001
         logging.getLogger(__name__).warning("Apple 收据校验请求失败: %s", exc)
         raise HTTPException(502, f"Apple 校验服务请求失败: {exc}")
 
-    granted = entitlement.grant_from_apple(uid, result, env, device_id=req.device_id or "")
+    if uid:
+        granted = entitlement.grant_from_apple(uid, result, env, device_id=req.device_id or "")
+        if not granted.get("ok"):
+            raise HTTPException(400, granted.get("message", "收据校验失败"))
+        return {
+            "status": "ok",
+            "vip": True,
+            "scope": "account",
+            "product_id": granted.get("product_id"),
+            "expires_at": granted.get("expires_at"),
+            "environment": granted.get("environment"),
+        }
+
+    # 未登录：必须有 device_id 才能发放（否则权益无处挂靠）
+    device_id = (req.device_id or "").strip()
+    if not device_id:
+        raise HTTPException(400, "缺少 device_id：未登录购买需提供设备标识")
+    granted = entitlement.grant_device_from_apple(device_id, result, env)
     if not granted.get("ok"):
         raise HTTPException(400, granted.get("message", "收据校验失败"))
-
     return {
         "status": "ok",
         "vip": True,
+        "scope": "device",
         "product_id": granted.get("product_id"),
         "expires_at": granted.get("expires_at"),
         "environment": granted.get("environment"),
+    }
+
+
+class IapAttachRequest(BaseModel):
+    device_id: str = ""
+
+
+@app.post("/api/v2/iap/apple/attach")
+def apple_attach(req: IapAttachRequest, request: Request):
+    """把设备级权益绑定到当前账号（可选注册的「绑定」动作，非购买前置条件）。
+
+    App Store 5.1.1(v) 推荐做法：先允许购买/使用，之后再提示注册，
+    注册可让用户在其它设备上也能访问已购内容。
+    """
+    uid = get_user_id(request)   # 本接口需要登录（绑定才有多设备意义）
+    result = entitlement.attach_device_subscription_to_user(req.device_id, uid)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("message") or "绑定失败")
+    # 返回绑定后的账号权益，前端可直接刷新 UI
+    access = entitlement.resolve_access(request, None)
+    return {
+        "status": "ok",
+        "migrated": result.get("migrated") or [],
+        "message": result.get("message") or "",
+        "vip": access["vip"],
+        "expires_at": access.get("expires_at"),
     }
 
 
@@ -6522,28 +6578,43 @@ def apple_notifications(req: AppleNotificationRequest):
 
 
 @app.post("/api/v2/iap/apple/reconcile")
-def apple_reconcile(request: Request):
-    """用 App Store Server API 校正当前账号的会员状态（以 Apple 为准）。
+def apple_reconcile(request: Request, device_id: Optional[str] = Query(None)):
+    """用 App Store Server API 校正当前会员状态（以 Apple 为准）。
 
-    场景：用户已付款但权益没生效（通知丢失 / 收据上报失败 / 换设备）。
+    场景：已付款但权益没生效（通知丢失 / 收据上报失败 / 换设备）。
     不信任客户端，直接拿 .p8 密钥向 Apple 查询这笔订阅的真实状态。
     客户端「恢复已购」失败后可以调这个接口自助修复。
+
+    支持匿名（5.1.1(v)）：未登录时用 device_id 查该设备的购买记录。
     """
-    uid = get_user_id(request)
+    uid = entitlement.get_user_id_from_request(request)
+    if not uid and not device_id:
+        raise HTTPException(401, "请先登录，或提供 device_id")
 
     conn = get_conn()
     original_tx = ""
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT original_transaction_id FROM iap_transactions
-                 WHERE user_id = %s AND platform = 'ios'
-                   AND original_transaction_id IS NOT NULL
-                 ORDER BY created_at DESC LIMIT 1
-                """,
-                (uid,),
-            )
+            if uid:
+                cur.execute(
+                    """
+                    SELECT original_transaction_id FROM iap_transactions
+                     WHERE user_id = %s AND platform = 'ios'
+                       AND original_transaction_id IS NOT NULL
+                     ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (uid,),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT original_transaction_id FROM iap_transactions
+                     WHERE device_id = %s AND platform = 'ios'
+                       AND original_transaction_id IS NOT NULL
+                     ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (device_id,),
+                )
             row = cur.fetchone()
             if row:
                 original_tx = row[0]
@@ -6553,15 +6624,43 @@ def apple_reconcile(request: Request):
         conn.close()
 
     if not original_tx:
-        raise HTTPException(404, "未找到你的购买记录，请先在 App 内点「恢复已购」")
+        raise HTTPException(404, "未找到购买记录，请先在 App 内点「恢复已购」")
 
+    if uid:
+        try:
+            result = entitlement.sync_entitlement_from_app_store(uid, original_tx)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).error("校正会员状态失败: %s", exc)
+            raise HTTPException(502, f"向 Apple 查询失败: {exc}")
+        return {"status": "ok", **result}
+
+    # 匿名设备：查 Apple 权威状态后写回设备级权益
     try:
-        result = entitlement.sync_entitlement_from_app_store(uid, original_tx)
+        res = entitlement.fetch_subscription_status(original_tx)
     except Exception as exc:  # noqa: BLE001
-        logging.getLogger(__name__).error("校正会员状态失败: %s", exc)
+        logging.getLogger(__name__).error("查询设备订阅失败: %s", exc)
         raise HTTPException(502, f"向 Apple 查询失败: {exc}")
+    if not res.get("found"):
+        raise HTTPException(404, res.get("message") or "Apple 未返回订阅数据")
 
-    return {"status": "ok", **result}
+    status_code = res.get("status")
+    if status_code in (entitlement.SUB_ACTIVE, entitlement.SUB_GRACE_PERIOD):
+        exp = res.get("expires_at")
+        fake = {
+            "status": 0,
+            "latest_receipt_info": [{
+                "product_id": res.get("product_id"),
+                "transaction_id": original_tx,
+                "original_transaction_id": original_tx,
+                "expires_date_ms": str(int(exp.timestamp() * 1000)) if exp else "",
+            }],
+        }
+        granted = entitlement.grant_device_from_apple(device_id, fake, "app_store_api")
+        return {"status": "ok", "vip": bool(granted.get("ok")),
+                "scope": "device", "expires_at": granted.get("expires_at")}
+
+    n = entitlement.revoke_device_by_original_tx(original_tx, "app_store_api_status")
+    return {"status": "ok", "vip": False, "scope": "device", "revoked": n}
 
 
 # ============================================================
@@ -6592,15 +6691,23 @@ def vip_wechat_plans():
 
 
 @app.get("/api/v2/vip/wechat/status")
-def vip_wechat_status(request: Request):
-    """当前用户最近一笔付款凭证的审核状态。"""
-    uid = get_user_id(request)
+def vip_wechat_status(request: Request, device_id: Optional[str] = Query(None)):
+    """当前用户（或当前设备，5.1.1(v) 匿名购买）最近一笔付款凭证的审核状态。"""
+    uid = entitlement.get_user_id_from_request(request)
+    if not uid and not device_id:
+        return {"status": "ok", "has_proof": False}
     conn = get_conn()
+    row = None
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT status, transfer_no, amount, created_at FROM vip_payment_proofs "
-                "WHERE user_id=%s ORDER BY id DESC LIMIT 1", (uid,))
+            if uid:
+                cur.execute(
+                    "SELECT status, transfer_no, amount, created_at FROM vip_payment_proofs "
+                    "WHERE user_id=%s ORDER BY id DESC LIMIT 1", (uid,))
+            else:
+                cur.execute(
+                    "SELECT status, transfer_no, amount, created_at FROM vip_payment_proofs "
+                    "WHERE device_id=%s ORDER BY id DESC LIMIT 1", (device_id,))
             row = cur.fetchone()
     finally:
         conn.close()
@@ -6682,7 +6789,8 @@ def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer
 @app.post("/api/v2/vip/wechat/submit")
 async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] = Form(None),
                             request: Request = None,
-                            platform: Optional[str] = Query(None, description="客户端平台: ios/android/web")):
+                            platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
+                            device_id: Optional[str] = Form(None)):
     """安卓/Web 用户上传微信支付成功截图 → OCR → 校验 → 自动/转人工发放 VIP。
 
     安全设计：
@@ -6692,8 +6800,15 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
       - 截图存私有目录（不暴露公网），含卡号后四位属隐私
       - 权益入库平台标签跟随客户端真实平台（android/web），不再固定 'android'
       - 必须填写联系邮箱：用于发送开通确认邮件（付款凭证之外的联系凭据）
+
+    App Store 5.1.1(v)：**不要求登录**。邮箱仅作联系/通知用，不创建账号。
+      * 已登录 → 账号级权益
+      * 未登录 → 设备级权益（device_id，与 iOS IAP 一致），登录后可绑定
     """
-    uid = get_user_id(request)
+    uid = entitlement.get_user_id_from_request(request)   # 可能为 None（允许匿名）
+    device_id = (device_id or "").strip()
+    if not uid and not device_id:
+        raise HTTPException(400, "缺少设备标识，请重新打开 App 后重试")
     # 邮箱：必填 + 轻量格式校验（只做能发出邮件的合理性判断，不做严格 RFC 校验）
     email = (email or "").strip()
     if not email:
@@ -6726,7 +6841,8 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
     proof_dir = os.getenv("BR_VIP_WX_PROOF_DIR", "/var/www/breezeradio/vip-proofs")
     os.makedirs(proof_dir, exist_ok=True)
     safe_no = re.sub(r"[^0-9a-zA-Z]", "_", transfer_no)
-    fpath = os.path.join(proof_dir, f"{uid}_{safe_no}.jpg")
+    owner_tag = str(uid) if uid else ("dev_" + re.sub(r"[^0-9a-zA-Z]", "_", device_id))[:32]
+    fpath = os.path.join(proof_dir, f"{owner_tag}_{safe_no}.jpg")
     with open(fpath, "wb") as f:
         f.write(data)
 
@@ -6744,20 +6860,26 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
             if amount is None or abs(amount - expect_amount) > 0.01:
                 raise HTTPException(400, f"金额不符：截图 {amount}，应付 {expect_amount}")
 
-            # 累加会员时长（与邀请码逻辑一致）：在用户已有有效会员到期日基础上顺延 days 天，不缩短；
+            # 累加会员时长（与邀请码逻辑一致）：在已有有效会员到期日基础上顺延 days 天，不缩短；
             # 已是永久会员（存在 expires_at IS NULL 的权益）则保持永久。
+            # 5.1.1(v)：未登录 → 在设备级权益上累加（device_entitlements）
+            _ent_tbl = "user_entitlements" if uid else "device_entitlements"
+            _owner_col = "user_id" if uid else "device_id"
+            _owner_val = uid if uid else device_id
             cur.execute(
-                "SELECT BOOL_OR(expires_at IS NULL) FROM user_entitlements "
-                "WHERE user_id=%s AND is_active=TRUE AND (expires_at IS NULL OR expires_at > NOW())",
-                (uid,))
+                f"SELECT BOOL_OR(expires_at IS NULL) FROM {_ent_tbl} "
+                f"WHERE {_owner_col}=%s AND is_active=TRUE "
+                f"AND (expires_at IS NULL OR expires_at > NOW())",
+                (_owner_val,))
             _perm = cur.fetchone()
             _perm = bool(_perm and _perm[0])
             if _perm:
                 expires_at = None
             else:
                 cur.execute(
-                    "SELECT MAX(expires_at) FROM user_entitlements "
-                    "WHERE user_id=%s AND is_active=TRUE AND expires_at > NOW()", (uid,))
+                    f"SELECT MAX(expires_at) FROM {_ent_tbl} "
+                    f"WHERE {_owner_col}=%s AND is_active=TRUE AND expires_at > NOW()",
+                    (_owner_val,))
                 _latest = cur.fetchone()
                 _latest = _latest[0] if _latest and _latest[0] else None
                 now = datetime.now(timezone.utc)
@@ -6766,26 +6888,38 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
 
             # 收款码固定为"果换米"，付款成功即视为有效；收款人仅作弱信号记录，不阻断开通
             # （OCR 偶发误识不应影响真实付款用户，伪造截图只能靠每日对账发现）
-            cur.execute(
-                """INSERT INTO user_entitlements
-                   (user_id,platform,source,product_id,original_transaction_id,
-                    expires_at,is_active,created_at,updated_at)
-                   VALUES (%s,%s,'wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
-                   ON CONFLICT (user_id,platform,source,original_transaction_id)
-                   DO UPDATE SET expires_at=EXCLUDED.expires_at,
-                                 is_active=TRUE, updated_at=NOW()""",
-                (uid, plat_tag, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
-            entitlement.invalidate_vip_cache(uid)
+            if uid:
+                cur.execute(
+                    """INSERT INTO user_entitlements
+                       (user_id,platform,source,product_id,original_transaction_id,
+                        expires_at,is_active,created_at,updated_at)
+                       VALUES (%s,%s,'wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                       ON CONFLICT (user_id,platform,source,original_transaction_id)
+                       DO UPDATE SET expires_at=EXCLUDED.expires_at,
+                                     is_active=TRUE, updated_at=NOW()""",
+                    (uid, plat_tag, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                entitlement.invalidate_vip_cache(uid)
+            else:
+                cur.execute(
+                    """INSERT INTO device_entitlements
+                       (device_id,platform,source,product_id,original_transaction_id,
+                        expires_at,is_active,created_at,updated_at)
+                       VALUES (%s,%s,'wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                       ON CONFLICT (device_id,platform,source,original_transaction_id)
+                       DO UPDATE SET expires_at=EXCLUDED.expires_at,
+                                     is_active=TRUE, updated_at=NOW()""",
+                    (device_id, plat_tag, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                entitlement.invalidate_device_cache(device_id)
             review_status = "verified"
 
             cur.execute(
                 """INSERT INTO vip_payment_proofs
                    (user_id,platform,transfer_no,amount,payee,method,raw_json,
-                    screenshot_path,status,vip_expires_at,review_note,contact_email,created_at,updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
+                    screenshot_path,status,vip_expires_at,review_note,contact_email,device_id,created_at,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
                 (uid, plat_tag, transfer_no, amount, payee, proof.get("method"),
                  json.dumps(proof, ensure_ascii=False), fpath, review_status,
-                 expires_at, review_note, email))
+                 expires_at, review_note, email, (device_id or None)))
         conn.commit()
     finally:
         conn.close()
@@ -6820,41 +6954,62 @@ async def vip_wechat_review(request: Request):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT user_id, transfer_no FROM vip_payment_proofs WHERE id=%s", (proof_id,))
+                "SELECT user_id, transfer_no, COALESCE(device_id,'') "
+                "FROM vip_payment_proofs WHERE id=%s", (proof_id,))
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, "凭证不存在")
-            uid, transfer_no = row
+            uid, transfer_no, proof_device = row
             if action == "verify":
                 days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
+                # 5.1.1(v)：匿名凭证（无 user_id）→ 发放到设备级权益
+                _tbl = "user_entitlements" if uid else "device_entitlements"
+                _ocol = "user_id" if uid else "device_id"
+                _oval = uid if uid else proof_device
+                if not _oval:
+                    raise HTTPException(400, "匿名凭证缺少 device_id，无法发放")
                 # 累加会员时长（与邀请码逻辑一致）：顺延已有有效会员到期日，不缩短；永久会员保持永久
                 cur.execute(
-                    "SELECT BOOL_OR(expires_at IS NULL) FROM user_entitlements "
-                    "WHERE user_id=%s AND is_active=TRUE AND (expires_at IS NULL OR expires_at > NOW())",
-                    (uid,))
+                    f"SELECT BOOL_OR(expires_at IS NULL) FROM {_tbl} "
+                    f"WHERE {_ocol}=%s AND is_active=TRUE "
+                    f"AND (expires_at IS NULL OR expires_at > NOW())",
+                    (_oval,))
                 _perm = cur.fetchone()
                 _perm = bool(_perm and _perm[0])
                 if _perm:
                     expires_at = None
                 else:
                     cur.execute(
-                        "SELECT MAX(expires_at) FROM user_entitlements "
-                        "WHERE user_id=%s AND is_active=TRUE AND expires_at > NOW()", (uid,))
+                        f"SELECT MAX(expires_at) FROM {_tbl} "
+                        f"WHERE {_ocol}=%s AND is_active=TRUE AND expires_at > NOW()",
+                        (_oval,))
                     _latest = cur.fetchone()
                     _latest = _latest[0] if _latest and _latest[0] else None
                     now = datetime.now(timezone.utc)
                     base = _latest if _latest and _latest > now else now
                     expires_at = base + timedelta(days=days)
-                cur.execute(
-                    """INSERT INTO user_entitlements
-                       (user_id,platform,source,product_id,original_transaction_id,
-                        expires_at,is_active,created_at,updated_at)
-                       VALUES (%s,'android','wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
-                       ON CONFLICT (user_id,platform,source,original_transaction_id)
-                       DO UPDATE SET expires_at=EXCLUDED.expires_at,
-                                     is_active=TRUE, updated_at=NOW()""",
-                    (uid, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
-                entitlement.invalidate_vip_cache(uid)
+                if uid:
+                    cur.execute(
+                        """INSERT INTO user_entitlements
+                           (user_id,platform,source,product_id,original_transaction_id,
+                            expires_at,is_active,created_at,updated_at)
+                           VALUES (%s,'android','wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                           ON CONFLICT (user_id,platform,source,original_transaction_id)
+                           DO UPDATE SET expires_at=EXCLUDED.expires_at,
+                                         is_active=TRUE, updated_at=NOW()""",
+                        (uid, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                    entitlement.invalidate_vip_cache(uid)
+                else:
+                    cur.execute(
+                        """INSERT INTO device_entitlements
+                           (device_id,platform,source,product_id,original_transaction_id,
+                            expires_at,is_active,created_at,updated_at)
+                           VALUES (%s,'android','wechat_pay',%s,%s,%s,TRUE,NOW(),NOW())
+                           ON CONFLICT (device_id,platform,source,original_transaction_id)
+                           DO UPDATE SET expires_at=EXCLUDED.expires_at,
+                                         is_active=TRUE, updated_at=NOW()""",
+                        (proof_device, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                    entitlement.invalidate_device_cache(proof_device)
                 new_status = "verified"
                 vip_exp = expires_at
             else:

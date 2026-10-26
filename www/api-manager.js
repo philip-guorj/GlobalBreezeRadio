@@ -38,6 +38,19 @@
      * @returns {Promise<Response>} fetch 响应
      */
     async function apiFetch(url, options = {}, timeout = 15000) {
+        // 未登录直购会员（App Store 5.1.1(v)）：设备级会员的请求带上 device_id，
+        // 服务端据此解除游客免费额度限制 —— 否则已付款用户仍被当成游客限流。
+        try {
+            if (typeof url === 'string' && url.indexOf('/api/') !== -1
+                && url.indexOf('device_id=') === -1
+                && window.Entitlement
+                && typeof window.Entitlement.isDeviceLevel === 'function'
+                && window.Entitlement.isDeviceLevel()) {
+                const dev = window.Entitlement.deviceId ? window.Entitlement.deviceId() : '';
+                if (dev) url += (url.indexOf('?') === -1 ? '?' : '&') + 'device_id=' + encodeURIComponent(dev);
+            }
+        } catch (e) { /* 失败不影响正常请求 */ }
+
         let controller;
         let signal = options.signal;
         const canAbort = typeof AbortController !== 'undefined' && !signal;
