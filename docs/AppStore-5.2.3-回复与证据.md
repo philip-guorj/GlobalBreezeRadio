@@ -167,18 +167,32 @@ Apple 指出：购买非账号型 IAP 时**不得**强制用户注册个人信�
 - 新建表 + 可空列均为**幂等增量**，无需数据回填；不回滚也可安全共存。
 - 若需回滚客户端：还原 `www/entitlement.js` / `www/iap-apple.js` / `www/vip-wechat.js` 三个文件即可（服务端保留 device 能力不影响旧客户端）。
 
-### B.5 部署清单（沙箱先行）
+### B.5 部署与自测结果（沙箱已验证）
 
 ```bash
-# 1) 沙箱数据库迁移
-ssh <SERVER> 'cd /home/ubuntu/dev && python3 apply_device_entitlement_sql.py'
+# 1) 数据库迁移（已在服务器执行，幂等）
+cd /home/ubuntu/dev && python3 apply_device_entitlement_sql.py
+#   → ✅ 建表脚本执行完成 / 表校验 1/1 存在
+#   → 校验：device_entitlements 存在、vip_payment_proofs.user_id 可空、device_id 列已加
 
-# 2) 沙箱后端同步 + 重启
+# 2) 沙箱部署（前端 + /home/ubuntu/dev 后端 + br-api-dev 重启）
 python scripts/deploy_sandbox.py
-
-# 3) 沙箱自测（匿名购买 → 绑定）
-#    - 未登录调 verify 带 device_id → 返回 scope=device
-#    - 登录后调 attach → migrated 非空
+#   → ✅ 6.12.0 (code=1132)，站点 https://dev.breezeradio.com.cn/?sb=<token>
 ```
 
-生产发放需用户明确指令后执行（见 `AGENTS.md` 生产写入红线）。
+沙箱接口实测（:`8101` 直连）：
+
+| 用例 | 结果 | 判定 |
+|---|---|---|
+| `GET /me/entitlement?platform=ios&device_id=X`（无权益） | 200，`vip:false, device_level:false` | ✅ 不报 401 |
+| `POST /iap/apple/reconcile?device_id=X`（无购买记录） | 404 | ✅ 不再要求登录 |
+| `POST /iap/apple/verify`（匿名 + 假收据） | 400（Apple 校验失败） | ✅ **不再 401，购买无需登录** |
+| `POST /iap/apple/attach`（未登录） | 401 | ✅ 绑定动作需登录（符合预期） |
+| `POST /vip/wechat/submit`（匿名，无文件） | 422 | ✅ 不再 401 |
+| 设备级权益读取（DB 造一条 30 天权益） | `vip:true, device_level:true` | ✅ 匿名会员生效 |
+| `GET /api/v1/stations?offset=40&limit=50` 游客 | 0 条 | ✅ 免费额度 20 生效 |
+| 同上 + `device_id`（设备级会员） | 50 条 | ✅ 付费用户解除限额 |
+
+生产侧检查（只读）：`br-api` 服务 `active`，`/api/v1/stations` 200，`/api/v2/me/entitlement` 200 —— DDL 为纯增量，未影响线上旧版本。
+
+> ⚠️ 生产发放（`deploy_all.py` / `hot_update_only.py` / iOS 重新构建）需用户明确指令后执行（见 `AGENTS.md` 生产写入红线）。

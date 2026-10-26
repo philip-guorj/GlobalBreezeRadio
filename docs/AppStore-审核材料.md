@@ -286,6 +286,14 @@ App 内电台内容来自**第三方公开目录 + 用户提交 + 服务端自�
 - `python3 server/test_device_entitlement.py` → 16/16 通过（含防收据跨设备复用、跨账号拒绝迁移、撤销联动）
 - `node tests/manual/device-entitlement.check.js` → 10/10 通过（含「未登录点购买不再弹登录页」）
 
+沙箱验证（2026-10-27，`https://dev.breezeradio.com.cn/?sb=<token>`，6.12.0/1132）：
+- 数据库迁移已执行（device_entitlements 建表、vip_payment_proofs.user_id 可空）
+- 匿名 `verify` 返回 400（收据校验失败）而非 401 → 购买不再要求登录
+- 匿名 `reconcile`/`wechat submit` 不再 401；`attach` 未登录仍 401（预期）
+- 造设备级权益后 `/me/entitlement` 返回 `vip:true, device_level:true`
+- `/api/v1/stations?offset=40`：游客 0 条、设备级会员 50 条 → 付费用户正常解除限额
+- 生产只读复查：`br-api` active、`/api/v1/stations` 200（DDL 纯增量未影响线上）
+
 ## 附：事实来源文件
 
 - 前端：`www/index.html`、`www/page-router.js`、`www/modules/player-core.js`、`www/station-renderer.js`、`www/station-media.js`、`www/category-tiles.js`、`www/user-auth.js`、`www/entitlement.js`、`www/iap-apple.js`、`www/vip-wechat.js`、`www/settings.js`、`www/i18n-manager.js`
