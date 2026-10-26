@@ -208,4 +208,25 @@ python scripts/deploy_sandbox.py
 
 生产侧检查（只读）：`br-api` 服务 `active`，`/api/v1/stations` 200，`/api/v2/me/entitlement` 200 —— DDL 为纯增量，未影响线上旧版本。
 
+### B.6 生产发放结果（2026-10-27，已执行）
+
+```bash
+node scripts/py.mjs deploy_all.py     # 前端 www/ + 后端 server/（含 /home/ubuntu 运行目录）+ 重启 br-api/br-auth/br-admin
+#   → 版本 6.12.0 (code=1132)；本次未上传新 APK，清单继承 apkUrl?v=1120 / apkCode=1120
+#   → 热更包 web-1132.zip 已发布；健康检查全部通过
+```
+
+生产接口复核（`https://breezeradio.com.cn`）：
+
+| 用例 | 结果 |
+|---|---|
+| `POST /api/v2/iap/apple/verify`（匿名 + 假收据） | **400**（不再 401 → 购买无需登录） |
+| `POST /api/v2/iap/apple/reconcile?device_id=`（匿名） | 404（无记录） |
+| `POST /api/v2/iap/apple/attach`（未登录） | 401（绑定需登录） |
+| `GET /api/v2/me/entitlement?...&device_id=` | 200，含 `device_level` 字段 |
+| 前端 `entitlement.js` | 含 `isDeviceLevel` |
+| 用户协议页 | 含「下载 / 录音」如实条款 |
+
+服务状态：`br-api` / `br-auth` / `br-admin` 均 active，重启后 5 分钟内无 error/traceback。
+
 > ⚠️ 生产发放（`deploy_all.py` / `hot_update_only.py` / iOS 重新构建）需用户明确指令后执行（见 `AGENTS.md` 生产写入红线）。
