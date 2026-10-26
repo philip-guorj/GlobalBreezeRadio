@@ -6222,6 +6222,14 @@
         .brd-dot.delay-bad { color: #ef4444; }
         .brd-dot.delay-unknown { color: var(--gray-500); }
 
+        /* —— 简介（≤40 字符宽） —— */
+        .brd-desc-t {
+            margin: 0;
+            font-size: var(--font-13);
+            line-height: 1.75;
+            color: var(--gray-700);
+        }
+
         /* —— AI 推荐理由（仅 AI 搜索结果） —— */
         .brd-reason {
             margin: 0;

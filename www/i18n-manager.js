@@ -581,7 +581,7 @@ const translations = {
         speechRateTitle: '语速（音节/分钟）',
         /* ===== 电台详情抽屉（P2）===== */
         delay: '延迟', language: '语言', clicks: '点击量',
-        drawerQuality: '连接质量', drawerInfo: '电台信息', drawerAiReason: 'AI 推荐理由',
+        drawerQuality: '连接质量', drawerInfo: '电台信息', drawerAiReason: 'AI 推荐理由', drawerAbout: '简介',
         drawerLastTested: '上次实测', drawerNeverTested: '未测过',
         drawerAgoJustNow: '刚刚', drawerAgoMinutes: '{0} 分钟前', drawerAgoHours: '{0} 小时前', drawerAgoDays: '{0} 天前',
         drawerTierGood: '流畅', drawerTierWarn: '一般', drawerTierBad: '偏慢', drawerTierUnknown: '未测到',
@@ -1623,7 +1623,7 @@ const translations = {
         speechRateTitle: 'Speech rate (syllables/min)',
         /* ===== Station detail drawer (P2) ===== */
         delay: 'Latency', language: 'Language', clicks: 'Clicks',
-        drawerQuality: 'Connection', drawerInfo: 'Station info', drawerAiReason: 'AI recommendation',
+        drawerQuality: 'Connection', drawerInfo: 'Station info', drawerAiReason: 'AI recommendation', drawerAbout: 'About',
         drawerLastTested: 'Last tested', drawerNeverTested: 'never tested',
         drawerAgoJustNow: 'just now', drawerAgoMinutes: '{0} min ago', drawerAgoHours: '{0} h ago', drawerAgoDays: '{0} d ago',
         drawerTierGood: 'Smooth', drawerTierWarn: 'Fair', drawerTierBad: 'Slow', drawerTierUnknown: 'Not measured',

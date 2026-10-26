@@ -27,10 +27,12 @@
 
     var backdrop = null;
     var sheet = null;
-    var elLogo, elName, elSub, elAiSec, elReason, elQ, elKv, elPlay, elInfoSec;
+    var elLogo, elName, elSub, elDescSec, elDescT, elAiSec, elReason, elQ, elKv, elPlay, elInfoSec;
     var currentCard = null;
     var currentStation = null;
     var lastFocus = null;
+    var descCache = {};
+    var DESC_MAX = 40; // 简介展示宽度上限：40 字符宽 ≈ 20 个汉字（CJK/全角记 2，ASCII 记 1）
 
     // ---------- 小工具 ----------
     function t(key, fallback) {
@@ -61,6 +63,58 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    // ---------- 简介工具（清洗与语言校验和播放页同口径） ----------
+    /** 单个字符的显示宽度：CJK/全角记 2，其它记 1 */
+    function charW(ch) {
+        return (ch.codePointAt(0) || 0) >= 0x2E80 ? 2 : 1;
+    }
+
+    /** 按显示宽度截断：总宽不超 max 原样返回；超长截到 max-2 并加省略号（总宽仍 ≤ max） */
+    function capDescText(s, max) {
+        var chars = Array.from(String(s));
+        var total = 0, i;
+        for (i = 0; i < chars.length; i++) total += charW(chars[i]);
+        if (total <= max) return s;
+        var out = '', w = 0;
+        for (i = 0; i < chars.length; i++) {
+            var cw = charW(chars[i]);
+            if (w + cw > max - 2) break; // 给省略号预留 2 宽
+            out += chars[i];
+            w += cw;
+        }
+        return out + '…';
+    }
+
+    /** 清理 AI 文本残留的 sep 分隔符变体（---sep--- 等），替换为换行 */
+    function cleanSepNoise(text) {
+        var s = String(text);
+        s = s.replace(/[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}/gi, '\n');
+        s = s.replace(/(^\s*sep\s*[-—–－]{1,5}\s*$)|(^\s*[-—–－]{1,5}\s*sep\s*$)/gim, '\n');
+        return s;
+    }
+
+    /** 校验简介文本：拒绝服务端字段拼接的兜底文案 + 语言占比校验 */
+    function acceptDescText(raw, lang) {
+        var text = String(raw == null ? '' : raw).trim();
+        if (!text) return '';
+        if (/，来自.+电台，标签:/.test(text) || /, a .* radio station from .*\. Tags:/i.test(text)) return '';
+        var zhChars = (text.match(/[\u4e00-\u9fa5]/g) || []).length;
+        var zhRatio = zhChars / (text.length || 1);
+        if (lang === 'zh' && zhRatio < 0.3) return '';
+        if (lang !== 'zh' && zhRatio >= 0.3) return '';
+        return text;
+    }
+
+    /** 取第一行像话的内容压成单行，再按显示宽度截取 */
+    function descSnippet(text, max) {
+        var parts = cleanSepNoise(text).split(/\r?\n/);
+        for (var i = 0; i < parts.length; i++) {
+            var line = parts[i].replace(/\s+/g, ' ').trim();
+            if (line) return capDescText(line, max);
+        }
+        return '';
     }
 
     function ccFlag(cc) {
@@ -185,6 +239,10 @@
                 '</div>' +
                 '<button class="brd-x" type="button">✕</button>' +
             '</div>' +
+            '<div class="brd-sec brd-desc-sec" hidden>' +
+                '<div class="brd-sec-t">' + esc(t('drawerAbout', '简介')) + '</div>' +
+                '<p class="brd-desc-t"></p>' +
+            '</div>' +
             '<div class="brd-sec brd-ai" hidden>' +
                 '<div class="brd-sec-t">✨ ' + esc(t('drawerAiReason', 'AI 推荐理由')) + '</div>' +
                 '<p class="brd-reason"></p>' +
@@ -205,6 +263,8 @@
         elLogo = sheet.querySelector('.brd-logo');
         elName = sheet.querySelector('.brd-name');
         elSub = sheet.querySelector('.brd-sub');
+        elDescSec = sheet.querySelector('.brd-desc-sec');
+        elDescT = sheet.querySelector('.brd-desc-t');
         elAiSec = sheet.querySelector('.brd-ai');
         elReason = sheet.querySelector('.brd-reason');
         elQ = sheet.querySelector('.brd-q');
@@ -225,6 +285,10 @@
     function render(card) {
         var st = stationOf(card);
         currentStation = st;
+
+        // 重置简介段：本台简介可用前保持隐藏
+        elDescSec.hidden = true;
+        elDescT.textContent = '';
 
         var dotEl = card.querySelector(DOT_SEL);
         var badgeEl = card.querySelector('.speech-rate-badge');
@@ -292,6 +356,67 @@
         var reason = st.ai_reason ? String(st.ai_reason).trim() : '';
         elAiSec.hidden = !reason;
         elReason.textContent = reason;
+
+        // 简介：先看手头有没有（卡片 JSON 自带的 ai_description），没有再后台拉 AI
+        loadDesc(st);
+    }
+
+    // ---------- 简介 ----------
+    function descLang() {
+        try {
+            if (typeof window.getLanguage === 'function') {
+                var l = window.getLanguage();
+                if (l) return String(l);
+            }
+        } catch (e) {}
+        return 'zh';
+    }
+
+    function fillDesc(st, text) {
+        // 抽屉已关闭或已切换电台：丢弃过期结果。
+        // 注意不判 is-open：openFromCard 先 render() 后才加 is-open，缓存命中的同步路径会被误吞
+        if (!sheet || currentStation !== st) return;
+        var snip = descSnippet(text, DESC_MAX);
+        elDescT.textContent = snip;
+        elDescSec.hidden = !snip;
+    }
+
+    function loadDesc(st) {
+        var lang = descLang();
+        var uuid = st.station_uuid || st.stationuuid || st.id;
+        var cacheKey = uuid ? (uuid + '|' + lang) : '';
+        if (cacheKey && descCache[cacheKey]) {
+            fillDesc(st, descCache[cacheKey]);
+            return;
+        }
+
+        // 手头已有的 AI 简介（语言匹配、且不是服务端字段拼接文本）直接用
+        var local = st.ai_description ? acceptDescText(String(st.ai_description), lang) : '';
+        if (local) {
+            if (cacheKey) descCache[cacheKey] = local;
+            fillDesc(st, local);
+            return;
+        }
+
+        // 无 uuid 无法请求 AI，到此为止
+        if (!uuid) return;
+
+        // 后台请求 AI 简介：只接受真正的 AI 结果，忽略服务端字段拼接的 fallback
+        var fetchFn = (typeof window.fetchWithTimeout === 'function') ? window.fetchWithTimeout : window.fetch;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : '';
+        fetchFn(apiBase + '/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + encodeURIComponent(lang), 35000)
+            .then(function (resp) { if (!resp.ok) throw new Error('http ' + resp.status); return resp.json(); })
+            .then(function (data) {
+                if (currentStation !== st) return;
+                if (!data || data.source === 'fallback') return;
+                var text = data.description || data.ai_description || data.text || '';
+                var ok = acceptDescText(text, lang);
+                if (!ok) return;
+                if (cacheKey) descCache[cacheKey] = ok;
+                st.ai_description = ok; // 回写电台对象，与播放页/分享链路共享
+                fillDesc(st, ok); // 已关闭或换台时内部会丢弃，但缓存已留好
+            })
+            .catch(function () {});
     }
 
     // ---------- 开关 ----------
