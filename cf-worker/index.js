@@ -430,7 +430,10 @@ const GROQ_FALLBACK_UPSTREAM = 'https://breezeradio.com.cn/groq/chat/completions
 // ---------------- Groq ASR 代理（OpenAI 兼容 /v1/audio/transcriptions） ----------------
 // 服务端语音转写（br-api /api/v1/ai/transcribe 的 "cf" provider）的备用链路：
 // SiliconFlow 直连欠费/宕机时走这里；GROQ_API_KEY 只存 CF Secrets，服务端无需持有。
+// 双通道自愈（与 chat 端点一致）：CF 边缘出口被 Groq WAF 403 时，自动切到新加坡
+// 服务器反向代理 breezeradio.com.cn/groq/audio/transcriptions（清洗 IP 标头）。
 const GROQ_ASR_UPSTREAM = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const GROQ_ASR_FALLBACK_UPSTREAM = 'https://breezeradio.com.cn/groq/audio/transcriptions';
 const GROQ_ASR_DEFAULT_MODEL = 'whisper-large-v3-turbo';
 
 // 只允许 whisper 系列进 ASR 端点；未知模型回落默认值（防把 chat 模型名误转发）
@@ -456,25 +459,39 @@ async function handleAsrTranscriptions(request, env) {
   const file = form.get('file');
   if (!file) return textResponse({ error: 'Missing file field' }, 400);
 
-  // 重建 FormData 转发（File 对象保留原始内容/名）
-  const fd = new FormData();
-  fd.append('file', file, (file && file.name && file.name !== 'blob') ? file.name : 'audio.wav');
-  fd.append('model', normalizeAsrModel(form.get('model')));
-  for (const k of ['language', 'response_format', 'temperature']) {
-    const v = form.get(k);
-    if (v !== null && v !== '') fd.append(k, v);
-  }
+  // 重建 FormData（Request body 流只能消费一次，双通道需要两份）
+  const buildForm = () => {
+    const fd = new FormData();
+    fd.append('file', file, (file.name && file.name !== 'blob') ? file.name : 'audio.wav');
+    fd.append('model', normalizeAsrModel(form.get('model')));
+    for (const k of ['language', 'response_format', 'temperature']) {
+      const v = form.get(k);
+      if (v !== null && v !== '') fd.append(k, v);
+    }
+    return fd;
+  };
+  const post = (upstreamUrl, signal) => fetch(upstreamUrl, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + apiKey },
+    body: buildForm(),
+    signal,
+  });
 
   // Workers 免费档 wall-clock 30s 上限；语音搜索音频都很短，25s 留余量
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
   try {
-    const resp = await fetch(GROQ_ASR_UPSTREAM, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + apiKey },
-      body: fd,
-      signal: controller.signal,
-    });
+    let resp = await post(GROQ_ASR_UPSTREAM, controller.signal);
+
+    // ✈ 地理自愈：直连 403（Groq WAF 拦截了 CF 边缘出口）→ 走新加坡隧道
+    if (resp.status === 403) {
+      const errText = await resp.text();
+      if (errText.includes('Forbidden')) {
+        console.log('[AsrProxy] direct upstream 403 Forbidden, falling back to Singapore tunnel');
+        resp = await post(GROQ_ASR_FALLBACK_UPSTREAM, controller.signal);
+      }
+    }
+
     if (!resp.ok) {
       const errText = await resp.text();
       let errJson;
