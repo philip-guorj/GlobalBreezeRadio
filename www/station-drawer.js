@@ -295,6 +295,7 @@
         backdrop.addEventListener('click', close);
         elPlay.addEventListener('click', playCurrent);
         bindDrag();
+        bindEdgeSwipe();
     }
 
     // ---------- 渲染 ----------
@@ -504,6 +505,39 @@
         }
         grab.addEventListener('pointerup', end);
         grab.addEventListener('pointercancel', end);
+    }
+
+    /**
+     * 左右边缘滑动关闭抽屉。
+     * 跟「我的」页的 设置/帮助/关于/用户信息 面板（help-overlay 家族）口径一致：
+     *   - 起点在屏幕左/右 50px 内
+     *   - 横向位移 > 50px 且 > 纵向 * 1.5
+     *   → 关抽屉
+     * 不复用 gesture-handler.js 的全局关闭器，因为那套依赖 help-overlay 类，
+     * 而抽屉（brd-sheet）走的是自己闭包里的 close()。
+     * 与现有顶部下滑（bindDrag）并存，互不冲突。
+     */
+    function bindEdgeSwipe() {
+        var startX = 0, startY = 0, active = false;
+        sheet.addEventListener('touchstart', function (e) {
+            if (e.touches.length !== 1) return;
+            var x = e.touches[0].clientX, y = e.touches[0].clientY;
+            var w = window.innerWidth;
+            if (x < 50 || x > w - 50) {
+                startX = x; startY = y; active = true;
+            } else {
+                active = false;
+            }
+        }, { passive: true });
+        sheet.addEventListener('touchend', function (e) {
+            if (!active || e.changedTouches.length !== 1) { active = false; return; }
+            var dx = e.changedTouches[0].clientX - startX;
+            var dy = e.changedTouches[0].clientY - startY;
+            active = false;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                close();
+            }
+        }, { passive: true });
     }
 
     // ---------- 入口：圆点 / 语速胶囊 ----------

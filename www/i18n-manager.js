@@ -2071,7 +2071,15 @@ const translations = {
 
 function getLanguage() {
     var stored = localStorage.getItem('radioLanguage');
-    if (stored) return stored;
+    if (stored) {
+        // 归一化历史遗留值：早期版本曾写入 'chinese' / 'english' / 'zh-CN' / 'zh_CN'。
+        // 下游（AI 简介、分享、语言校验）大量用 `lang === 'zh'` 精确比较，
+        // 遗留值会让判断反向（把合法中文简介当成英文请求结果丢弃），必须收敛为 'zh' / 'en'。
+        var norm = String(stored).toLowerCase().replace(/_/g, '-');
+        if (norm === 'zh' || norm === 'chinese' || norm.indexOf('zh-') === 0) return 'zh';
+        if (norm === 'en' || norm === 'english' || norm.indexOf('en-') === 0) return 'en';
+        return stored; // 无法识别的值原样返回，保持既有行为
+    }
     // 首次访问 → 自动检测浏览器语言
     var lang = navigator.language || navigator.userLanguage || 'zh';
     lang = lang.toLowerCase().replace(/-.+$/, '');

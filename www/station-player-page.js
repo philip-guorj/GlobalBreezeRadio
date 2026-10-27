@@ -401,6 +401,16 @@
         descEl.textContent = _cleanSepNoise(text);
     }
 
+    // 简介请求序号：每次 _loadDescription 调用都 +1，只有最新一次的响应才允许写 DOM。
+    // 不能再用「比对 _sppState.station 的 uuid」判断 —— 迷你条同步（_syncMini，
+    // 本文件第 734 行的 `_sppState.station = st`）会在请求飞行途中无条件重写
+    // _sppState.station，换成另一个来源的电台对象（字段形态可能缺少
+    // station_uuid / id）。此时 uuid 比对必然失败，已拿到的 AI 简介被静默丢弃，
+    // 界面就永远停在 _buildFallbackDesc 的模板文案上（"您现在收听的《X》来自…"）。
+    // 用序号判新旧是切台场景的正确判据：切台会再次调用本函数把序号推进，
+    // 旧请求自然作废；迷你条只改状态对象、不推进序号，不影响本次渲染。
+    var _descReqSeq = 0;
+
     function _loadDescription(station) {
         const descEl = document.getElementById('sppDesc');
         if (!descEl) return;
@@ -419,15 +429,13 @@
         if (!uuid) return;
 
         // 4) 后台请求 AI 简介（只接受 source=ai 的响应，跳过服务端字段拼接的 fallback）
+        var _reqSeq = ++_descReqSeq;
         var _reqUuid = uuid;
         var _fetchFn = (typeof window.fetchWithTimeout === 'function') ? window.fetchWithTimeout : window.fetch;
         var _apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : '';
         _fetchFn(_apiBase + '/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang, 35000)
             .then(function(resp){ if(!resp.ok) throw new Error('http '+resp.status); return resp.json(); })
             .then(function(data){
-                var curStation = _sppState.station;
-                var curUuid = curStation ? String(curStation.station_uuid || curStation.stationuuid || curStation.id) : '';
-                if (curUuid !== String(_reqUuid)) return;
                 // 只接受真正的 AI 简介，忽略服务端字段拼接的 fallback
                 if (data.source === 'fallback') return;
                 const text = data.description || data.ai_description || data.text || '';
@@ -440,12 +448,14 @@
                 var _zhRatio = _zhChars / _totalChars;
                 if (lang === 'zh' && _zhRatio < 0.3) return;
                 if (lang !== 'zh' && _zhRatio >= 0.3) return;
-                if (text) {
-                    _setDescText(text);
-                    if (cacheKey) _sppState.descCache[cacheKey] = text;
-                    // 同步到 station 对象，供分享链接复用
-                    if (curStation) curStation.ai_description = text;
-                }
+                if (!text) return;
+                // 先落缓存与回写电台对象：即使下面因切台而不渲染，下次打开浮动页、
+                // 或 station-share.js 复用 ai_description 时都能直接拿到，不用重算
+                if (cacheKey) _sppState.descCache[cacheKey] = text;
+                try { if (station) station.ai_description = text; } catch (e) {}
+                // 只有最新一次请求才写 DOM（切台后旧请求由序号自动作废）
+                if (_reqSeq !== _descReqSeq) return;
+                _setDescText(text);
             })
             .catch(function(){});
     }
