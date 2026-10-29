@@ -30,19 +30,6 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private func brlog(_ msg: String) {
         NSLog("[RP] \(msg)")
         print("[RP] \(msg)")
-        // 真机证据文件：沙盒 Caches 里追加（iOS FileHandle 无 updating 构造器，读改写）
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        let u = dir.appendingPathComponent("RadioPlayerBridge.log")
-        guard let d = msg.data(using: .utf8) else { return }
-        do {
-            var t = ""
-            if FileManager.default.fileExists(atPath: u.path) {
-                t = try String(contentsOf: u, encoding: .utf8)
-            }
-            try (t + msg + "\n").write(to: u, atomically: true, encoding: .utf8)
-        } catch {
-            // 取证失败不影响播放
-        }
     }
 
     /// JS 侧注入的对象名；网页 isNative = !!(window.Capacitor && window.RadioPlayer)
@@ -56,6 +43,10 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private var bridgeSetup = false
     /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
     private var statusObs: NSKeyValueObservation?
+    /// 原生重连：EOS 后自动重试（3次 × 3秒），兜住后台断流，不让播放永久停止；JS 看门狗兜底
+    private let maxNativeRetry = 3
+    private var nativeRetryCount = 0
+    private var lastPlayUrl: String = ""
 
     // 定时关闭（熄屏后仍由原生真正停播，与 Android setSleepTimer 语义一致）
     private var sleepWorkItem: DispatchWorkItem?
@@ -135,7 +126,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private func play(url rawURL: String) {
         cancelSleepTimer()
         guard !rawURL.isEmpty else { return }
-
+        lastPlayUrl = rawURL
         var url = rawURL
         // 剥 exoplayer://（与 Android play() 第一步一致）
         if url.hasPrefix("exoplayer://") { url = String(url.dropFirst("exoplayer://".count)) }
@@ -147,6 +138,8 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         }
 
         let isHls = finalUrl.lowercased().contains(".m3u8")
+        // 取证：记录穿过桥的真实路由（raw / final / 是否 HLS / 是否代理）
+        brlog("native route raw=\(rawURL.prefix(60)) final=\(finalUrl.prefix(80)) hls=\(isHls)")
         let item: AVPlayerItem
         if isHls {
             // 显式以 AVURLAsset 载入，让 AVFoundation 按 HLS 处理（代理别名 audio.m3u8 亦命中）
@@ -222,6 +215,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
                     self.pushPlaybackState(self.player.timeControlStatus == AVPlayer.TimeControlStatus.playing)
                 case .some(AVPlayerItem.Status.failed):
                     self.pushPlaybackFailed()
+                    self.retryNativePlay()
                 default:
                     break
                 }
@@ -245,6 +239,23 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private func pushPlaybackFailed() {
         guard let wv = webView() else { return }
         wv.evaluateJavaScript("window.__brNativePlaybackFailed && window.__brNativePlaybackFailed();")
+    }
+
+    /// EOS 后原生自动重连：3×3s。若仍断流，交给 JS 看门狗（非阻塞、可中断）。
+    private func retryNativePlay() {
+        guard nativeRetryCount < maxNativeRetry else {
+            brlog("nativeRetry 耗尽，交 JS 看门狗")
+            pushPlaybackFailed()
+            return
+        }
+        let attempt = nativeRetryCount + 1
+        nativeRetryCount += 1
+        brlog("nativeRetry(\(attempt)/\(maxNativeRetry))")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.nativeRetryCount > 0 else { return }
+            self.pushPlaybackState(true)
+            self.play(url: self.lastPlayUrl)
+        }
     }
 
     // ============================================================
