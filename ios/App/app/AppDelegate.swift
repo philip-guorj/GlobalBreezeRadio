@@ -53,9 +53,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
         DispatchQueue.global(qos: .userInitiated).async {
             let session = AVAudioSession.sharedInstance()
             do {
+                // 不能用 .mixWithOthers：可混音的会话无法成为系统 Now Playing 应用，
+                // 锁屏/控制中心的播放卡片会整块消失（原生 AVPlayer 播放时最明显）。
                 try session.setCategory(.playback,
                                         mode: .default,
-                                        options: [.mixWithOthers])
+                                        options: [])
                 try session.setActive(true)
             } catch {
                 print("[Audio] AVAudioSession 配置失败: \(error)")

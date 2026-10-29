@@ -26,10 +26,55 @@ import AVFoundation
 final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     static let shared = RadioPlayerBridge()
 
-    /// 同时写 NSLog + print（print 会进 devicectl --console 的 stderr 流，便于真机取证）
+    /// 同时写 NSLog + print + 落盘（Documents/rp.log；`devicectl device copy from` 可取回）
+    private static let logFileURL: URL = {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("rp.log")
+    }()
+    private static let tsFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss.SSS"
+        return f
+    }()
+
+    /// 从网页拿当前电台列表里的图标地址，后台预取进磁盘缓存（只取前 80 个，避免打爆代理）
+    private func prefetchStationIcons() {
+        guard let wv = Self.findBridgeWebView() else { return }
+        let js = "(function(){try{var l=(window.stations||(window.BR&&BR.stations)||[]);return JSON.stringify(l.slice(0,80).map(function(s){return s&&(s.favicon||s.icon||'')||''}))}catch(e){return '[]'}})()"
+        wv.evaluateJavaScript(js) { [weak self] value, _ in
+            guard let json = value as? String,
+                  let data = json.data(using: .utf8),
+                  let arr = (try? JSONSerialization.jsonObject(with: data)) as? [String] else { return }
+            let urls = arr.filter { !$0.isEmpty }
+            self?.brlog("预取电台图标 \(urls.count) 个")
+            NowPlayingManager.prefetchIcons(urls)
+        }
+    }
+
+    /// 供其它原生类（NowPlayingManager 等）复用的落盘日志：统一进 Documents/rp.log
+    static func slog(_ msg: String) {
+        NSLog("[NP] %@", msg)
+        print("[NP] \(msg)")
+        do {
+            let url = Self.logFileURL
+            var existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            if existing.utf8.count > 200_000 { existing = String(existing.suffix(100_000)) }
+            existing += "\(tsFormatter.string(from: Date())) [NP] \(msg)\n"
+            try existing.write(to: url, atomically: true, encoding: .utf8)
+        } catch { /* 取证失败不影响播放 */ }
+    }
+
     private func brlog(_ msg: String) {
-        NSLog("[RP] \(msg)")
+        NSLog("[RP] %@", msg)
         print("[RP] \(msg)")
+        // 落盘：读改写追加（iOS FileHandle 无 forUpdatingAt 构造器），上限 200KB 自动裁剪
+        do {
+            let url = Self.logFileURL
+            var existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            if existing.utf8.count > 200_000 { existing = String(existing.suffix(100_000)) }
+            existing += "\(Self.tsFormatter.string(from: Date())) [RP] \(msg)\n"
+            try existing.write(to: url, atomically: true, encoding: .utf8)
+        } catch { /* 取证失败不影响播放 */ }
     }
 
     /// JS 侧注入的对象名；网页 isNative = !!(window.Capacitor && window.RadioPlayer)
@@ -47,6 +92,12 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private let maxNativeRetry = 3
     private var nativeRetryCount = 0
     private var lastPlayUrl: String = ""
+    private var activateTries = 0
+    // 锁屏「正在播放」所需元数据（由 shim 的 setStationName/setStationIcon 喂入）
+    private var stationName: String = ""
+    private var stationFavicon: String = ""
+    private var nowPlayingSubtitle: String = ""
+    private var lifecycleObs: [NSObjectProtocol] = []
 
     // 定时关闭（熄屏后仍由原生真正停播，与 Android setSleepTimer 语义一致）
     private var sleepWorkItem: DispatchWorkItem?
@@ -54,11 +105,40 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     // ============================================================
     // 注入 webview
     // ============================================================
-    /// 取 CAPBridgeViewController 的 WKWebView（同 NowPlayingManager.webView() 口径）
-    private func webView() -> WKWebView? {
-        guard let appDelegate = UIApplication.shared.delegate as? AppDelegate,
-              let root = appDelegate.window?.rootViewController as? CAPBridgeViewController else { return nil }
-        return root.bridge?.webView
+    /// 取 CAPBridgeViewController 的 WKWebView。
+    /// ⚠️ 本 App 走 UIScene 生命周期，`AppDelegate.window` 常为 nil（window 由 scene 持有），
+    /// 必须兜底遍历 connectedScenes → UIWindowScene.windows，否则永远取不到 webView，
+    /// 表现为「桥注入静默失败、锁屏控制无效、播放仍走 WebView」。
+    private func webView() -> WKWebView? { Self.findBridgeWebView() }
+
+    static func findBridgeWebView() -> WKWebView? {
+        findBridgeVC(in: bridgeWindow()?.rootViewController)?.bridge?.webView
+    }
+
+    private static func bridgeWindow() -> UIWindow? {
+        if let w = (UIApplication.shared.delegate as? AppDelegate)?.window, w.rootViewController != nil {
+            return w
+        }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for s in scenes where s.activationState == .foregroundActive {
+            if let key = s.windows.first(where: { $0.isKeyWindow }) { return key }
+            if let first = s.windows.first { return first }
+        }
+        for s in scenes {
+            if let key = s.windows.first(where: { $0.isKeyWindow }) { return key }
+        }
+        for s in scenes { if let w = s.windows.first { return w } }
+        return nil
+    }
+
+    private static func findBridgeVC(in vc: UIViewController?) -> CAPBridgeViewController? {
+        guard let vc else { return nil }
+        if let cap = vc as? CAPBridgeViewController { return cap }
+        if let cap = vc.children.compactMap({ $0 as? CAPBridgeViewController }).first { return cap }
+        if let nav = vc as? UINavigationController { return findBridgeVC(in: nav.visibleViewController) }
+        if let tab = vc as? UITabBarController { return findBridgeVC(in: tab.selectedViewController) }
+        if let presented = vc.presentedViewController { return findBridgeVC(in: presented) }
+        return nil
     }
 
     /// 启动：注册 message handler + 注入 window.RadioPlayer shim（事件驱动，无轮询）
@@ -66,6 +146,8 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         guard !bridgeSetup else { return }
         guard let wv = webView() else {
             // webview 未就绪，短暂重试（同 NowPlayingManager，非持续轮询）
+            activateTries += 1
+            if activateTries % 20 == 1 { brlog("activate 等待 webView（第\(activateTries)次；delegate=\(String(describing: UIApplication.shared.delegate)) window=\(String(describing: (UIApplication.shared.delegate as? AppDelegate)?.window)) root=\(String(describing: (UIApplication.shared.delegate as? AppDelegate)?.window?.rootViewController))") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.activate()
             }
@@ -82,15 +164,56 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         for delay in [0.0, 0.5, 1.5, 3.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, let wv = self.webView() else { return }
-                wv.evaluateJavaScript(Self.jsShim)
+                wv.evaluateJavaScript(Self.jsShim) { _, err in
+                    if let err { self.brlog("jsShim 注入失败: \(err.localizedDescription)") }
+                }
                 // 桥已就绪，通知前端解除 _waitForRadioPlayer 等待（对齐 MainActivity 注入后回调）
                 wv.evaluateJavaScript("window.__brOnRadioPlayerReady && window.__brOnRadioPlayerReady();")
+                // 自检：确认 shim 真的落到页面上下文（否则前端永远 isNative=false，静默走 WebView）
+                wv.evaluateJavaScript("(function(){try{return 'RP='+(typeof window.RadioPlayer)+' shim='+!!(window.RadioPlayer&&window.RadioPlayer.__brNativeRP)+' cap='+!!(window.Capacitor)+' isNative='+(window.Capacitor&&window.Capacitor.isNative)}catch(e){return 'ERR '+e}})()") { v, _ in
+                    self.brlog("自检 \(v ?? "nil")")
+                }
             }
         }
         // 音频会话 + 中断/路由监听（播放时真正激活；此处先挂监听）
         configureAudioNotifications()
+        observeAppLifecycle()
         bridgeSetup = true
-        brlog("已注入 window.RadioPlayer（code=\(Self.versionCode)）")
+        brlog("已注入 window.RadioPlayer（code=\(Self.versionCode)）\(sessionDesc())")
+        // 预取电台图标：换台时命中磁盘缓存 → 封面一次到位，不闪 App 图标、不拖上一台的图
+        prefetchStationIcons()
+    }
+
+    /// 音频会话当前状态（取证：确认锁屏后会话是否被系统停用）
+    private func sessionDesc() -> String {
+        let s = AVAudioSession.sharedInstance()
+        return " | session cat=\(s.category.rawValue) otherAudio=\(s.isOtherAudioPlaying)"
+    }
+
+    /// App 生命周期观测：锁屏/回前台时把播放器状态钉进日志
+    private func observeAppLifecycle() {
+        guard lifecycleObs.isEmpty else { return }
+        let pairs: [(Notification.Name, String)] = [
+            (UIApplication.willResignActiveNotification, "willResignActive"),
+            (UIApplication.didBecomeActiveNotification, "didBecomeActive"),
+        ]
+        for (name, label) in pairs {
+            let ob = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                let item = self.player.currentItem
+                let st: String = {
+                    switch item?.status {
+                    case .some(.readyToPlay): return "ready"
+                    case .some(.failed): return "failed"
+                    case .some(.unknown): return "unknown"
+                    default: return "nil"
+                    }
+                }()
+                let err = item?.error?.localizedDescription ?? "-"
+                self.brlog("lifecycle \(label) tcs=\(self.player.timeControlStatus.rawValue) rate=\(self.player.rate) item=\(st) err=\(err) retry=\(self.nativeRetryCount)")
+            }
+            lifecycleObs.append(ob)
+        }
     }
 
     // ============================================================
@@ -98,8 +221,20 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     // ============================================================
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == Self.handlerName else { return }
-        guard let body = message.body as? [String: Any],
-              let cmd = body["cmd"] as? String else { return }
+        // shim 用 JSON.stringify 发字符串（与 Android @JavascriptInterface 口径一致），
+        // 这里必须同时兼容 String(JSON) 与 Dictionary，否则所有指令被静默丢弃。
+        var dict: [String: Any]?
+        if let d = message.body as? [String: Any] {
+            dict = d
+        } else if let s = message.body as? String,
+                  let data = s.data(using: .utf8),
+                  let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            dict = d
+        }
+        guard let body = dict, let cmd = body["cmd"] as? String else {
+            brlog("JS→原生 消息无法解析 type=\(type(of: message.body))")
+            return
+        }
         brlog("JS→原生 cmd=\(cmd)")
         switch cmd {
         case "play":       play(url: body["url"] as? String ?? "")
@@ -113,6 +248,30 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         case "setSleepTimer":   setSleepTimer(body["s"] as? Int ?? 0)
         case "cancelSleepTimer": cancelSleepTimer()
         case "exitApp":  exitApp()
+        // 锁屏「正在播放」：原生播放时网页 DOM 不再发 play/pause 事件，
+        // 必须由桥把电台名/图标/播放态直接喂给 NowPlayingManager。
+        case "setStationName":
+            stationName = body["name"] as? String ?? ""
+            // 换台必须清空上一台的 EPG 副标题：否则锁屏第二行会一直停在旧节目名（如「晚间新闻」），
+            // 清空后由 NowPlayingManager 回落显示 App 名，等新台的 EPG 推来再覆盖。
+            nowPlayingSubtitle = ""
+            // 上一台的图标地址必须立刻清掉：setStationIcon 是另一条异步消息，
+            // 中间任何一次刷新若还带着旧 favicon，就会把上一台的封面装给这一台。
+            stationFavicon = ""
+            NowPlayingManager.shared.stationNameForArtwork = stationName
+            refreshNowPlaying()
+        case "setStationIcon":
+            // 只接受「当前电台」的图标：异步迟到消息里若带着别的台名，直接丢弃
+            let iconName = body["name"] as? String ?? ""
+            if !iconName.isEmpty, !stationName.isEmpty, iconName != stationName {
+                brlog("丢弃过期图标 url=\(String((body["url"] as? String ?? "").prefix(50))) 属于=\(iconName) 当前=\(stationName)")
+                return
+            }
+            stationFavicon = body["url"] as? String ?? ""
+            refreshNowPlaying()
+        case "updateNotificationSubtitle":
+            nowPlayingSubtitle = body["s"] as? String ?? ""
+            refreshNowPlaying()
         // Android-only / 纯 no-op 桩（见 js shim）：setAuthToken/setAppName/setStation*
         //  download*/setPlaylist*/setCodec/getLog/... —— 收到不做事，保证不报错。
         default:
@@ -154,9 +313,10 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         activatePlaybackSession()
         player.play()
         brlog("play(\(isHls ? "HLS" : "stream")) \(finalUrl.prefix(80))")
+        refreshNowPlaying()
     }
 
-    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause(); brlog("pause（JS 调用）") } }
+    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause(); brlog("pause（JS 调用）"); refreshNowPlaying() } }
     private func resume() { if player.timeControlStatus != AVPlayer.TimeControlStatus.playing { player.play(); brlog("resume（JS 调用）") } }
 
     private func stop() {
@@ -164,6 +324,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         player.pause()
         player.replaceCurrentItem(with: nil)
         pushPlaybackState(false)
+        refreshNowPlaying()
         brlog("stop")
     }
 
@@ -275,6 +436,15 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             }
             let reason = p.reasonForWaitingToPlay?.rawValue ?? "-"
             self.brlog("timeControlStatus=\(st) reason=\(reason)")
+            // 直播流常先 readyToPlay（此时仍在 waiting）再转 playing，
+            // 只靠 item 状态推事件会让 JS 永远停在 false（迷你条不亮）→ 必须按 tcs 变化推。
+            if st == "playing" {
+                self.pushPlaybackState(true)
+                self.refreshNowPlaying()
+            } else if st == "paused" {
+                self.pushPlaybackState(false)
+                self.refreshNowPlaying()
+            }
         }
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.brlog("didEnterBackground")
@@ -303,12 +473,24 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// 把当前电台 + 播放态推给锁屏「正在播放」（不依赖网页 DOM 事件）
+    private func refreshNowPlaying() {
+        let playing = (player.timeControlStatus == .playing)
+        let s = AVAudioSession.sharedInstance()
+        brlog("NowPlaying push title=\(stationName.isEmpty ? "-" : stationName) playing=\(playing) cat=\(s.category.rawValue) active=\(s.isOtherAudioPlaying ? "other" : "ok")")
+        NowPlayingManager.shared.setNativeNowPlaying(title: stationName,
+                                                     isPlaying: playing,
+                                                     faviconURL: stationFavicon,
+                                                     artist: nowPlayingSubtitle)
+    }
+
     private func activatePlaybackSession() {
         // 不在主线程同步激活（避免 AVAudioSession Hang Risk，同 AppDelegate 说明）
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let s = AVAudioSession.sharedInstance()
             do {
-                try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                // 同 AppDelegate：必须非混音，否则拿不到 Now Playing（锁屏无卡片）
+                try s.setCategory(.playback, mode: .default, options: [])
                 try s.setActive(true)
             } catch {
                 self?.brlog("会话激活失败: \(error)")
@@ -430,13 +612,14 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       RP.setCodec           = function(c){ /* AVPlayer 自动探测；.m3u8 走 HLS */ };
       RP.setAuthToken       = function(t){ /* 直播流不经 auth；保留不报错 */ };
       RP.setAppName         = function(n){ /* NowPlaying 标题由 NowPlayingManager 承载 */ };
-      RP.setStationName     = function(n){};
-      RP.setStationIcon     = function(u){};
+      var __brStationName = '';
+      RP.setStationName     = function(n){ __brStationName = String(n || ''); post('setStationName', { name: __brStationName }); };
+      RP.setStationIcon     = function(u){ post('setStationIcon', { url: String(u || ''), name: __brStationName }); };
       RP.setStationId       = function(id){};
       RP.setStationDelay    = function(d){};
       RP.setStationIconBitmap    = function(b64){ /* 图标走 NowPlayingManager canvas 通道 */ };
       RP.setStationIconBitmapFor = function(u,b64){};
-      RP.updateNotificationSubtitle = function(s){ /* iOS 锁屏副标题由 NowPlayingManager 更新 */ };
+      RP.updateNotificationSubtitle = function(s){ post('updateNotificationSubtitle', { s: String(s || '') }); };
       RP.download           = function(u,f){ /* iOS 更新走 App Store，无 APK 下载 */ };
       RP.downloadBase64     = function(b,f){};
       RP.downloadUpdate     = function(u,code,name){};
@@ -456,9 +639,6 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       post('ready');
       window.__brOnRadioPlayerReady && window.__brOnRadioPlayerReady();
     })();
-    deinit {
-        logHandle?.closeFile()
-    }
     """
     }
 }
