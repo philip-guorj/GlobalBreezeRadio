@@ -784,7 +784,31 @@
         var rs = _radioPlayerReadyResolvers;
         _radioPlayerReadyResolvers = [];
         rs.forEach(function(r) { try { r(); } catch (e) {} });
+        _migrateWebAudioToNative();
     };
+
+    // 桥注入晚于冷启动自动播放时：把当前正在出声的 WebView <audio> 迁到原生 AVPlayer。
+    // 否则这一轮播放全程走 Web Audio → 息屏/后台被系统节流 → 直播流停供（Moonrise 等渐进流必停）。
+    var _migratingToNative = false;
+    function _migrateWebAudioToNative() {
+        if (_migratingToNative || !window.RadioPlayer) return;
+        if (typeof BR !== 'undefined' && BR.isUsingExoPlayer) return;
+        var audio = document.querySelector('audio');
+        if (!audio || audio.paused || !(audio.currentUrl || audio.currentSrc || audio.src)) return;
+        var idx = (typeof window.currentStationIndex === 'number') ? window.currentStationIndex : -1;
+        var st = (window.stations && idx >= 0) ? window.stations[idx] : null;
+        if (!st) return;
+        _migratingToNative = true;
+        try {
+            console.log('[native] 桥就绪 → 迁移当前电台到原生播放:', (st.name || '').substring(0, 40));
+            var p = (typeof window.playStation === 'function') ? window.playStation(idx) : null;
+            if (p && typeof p.finally === 'function') p.finally(function() { _migratingToNative = false; });
+            else _migratingToNative = false;
+        } catch (e) {
+            _migratingToNative = false;
+            console.warn('[native] 迁移失败:', e);
+        }
+    }
     // 注入早于本脚本执行时，定义即自检一次，确保已就绪的 bridge 不漏触发
     if (window.RadioPlayer && window.__brOnRadioPlayerReady) {
         window.__brOnRadioPlayerReady();
@@ -1142,6 +1166,11 @@
         
         // 优先使用缓存版本
         const getUrl = typeof window.getPlaybackUrl === 'function' ? window.getPlaybackUrl : null;
+        // 原生容器：先等桥注入再解析 URL。否则冷启动首播会把地址解析成 Web 直连/代理地址，
+        // 整轮走 WebView <audio>，息屏必然被系统节流停播（Moonrise 等渐进流复现点）。
+        if (window.Capacitor && window.Capacitor.isNative !== false && !window.RadioPlayer) {
+            await _waitForRadioPlayer(3000);
+        }
         const audioUrl = getUrl ? await getUrl(station) : '';
         if (!audioUrl) {
             console.warn('该电台没有有效的播放地址:', station.name);
@@ -1164,6 +1193,7 @@
             BR.isUsingExoPlayer = true;
             BR.isUsingExoPlayer = true;
             BR.currentExoPlayerUrl = audioUrl.replace('exoplayer://', '');
+            console.log('[native] AVPlayer 接管播放:', BR.currentExoPlayerUrl.substring(0, 90));
             // 清理 WebView <audio> 资源，避免音频会话冲突（两个音频输出导致无声）
             try {
                 if (audio._hls) { audio._hls.stopLoad(); audio._hls.detachMedia(); audio._hls.destroy(); audio._hls = null; }
