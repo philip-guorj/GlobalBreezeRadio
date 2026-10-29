@@ -51,11 +51,15 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private lazy var logHandle: FileHandle? = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
         let u = dir.appendingPathComponent("RadioPlayerBridge.log")
-        if FileManager.default.fileExists(atPath: u.path) {
-            return FileHandle(forUpdatingAt: u)
+        do {
+            if FileManager.default.fileExists(atPath: u.path) {
+                return try FileHandle(forUpdatingAt: u)
+            }
+            try "".write(to: u, atomically: true, encoding: .utf8)
+            return try FileHandle(forUpdatingAt: u)
+        } catch {
+            return nil
         }
-        try? "".write(to: u, atomically: true, encoding: .utf8)
-        return FileHandle(forUpdatingAt: u)
     }()
     /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
     private var statusObs: NSKeyValueObservation?
