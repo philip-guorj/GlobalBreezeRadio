@@ -30,6 +30,12 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private func brlog(_ msg: String) {
         NSLog("[RP] \(msg)")
         print("[RP] \(msg)")
+        if let h = logHandle {
+            h.seekToEndOfFile()
+            if let data = (msg + "\n").data(using: .utf8) {
+                h.write(data)
+            }
+        }
     }
 
     /// JS 侧注入的对象名；网页 isNative = !!(window.Capacitor && window.RadioPlayer)
@@ -41,6 +47,16 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
 
     private let player = AVPlayer()
     private var bridgeSetup = false
+    /// 沙盒内日志文件（真机证据：stdout/console 流不可靠，file 写入可靠）
+    private lazy var logHandle: FileHandle? = {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        let u = dir.appendingPathComponent("RadioPlayerBridge.log")
+        if FileManager.default.fileExists(atPath: u.path) {
+            return FileHandle(forUpdatingAt: u)
+        }
+        try? "".write(to: u, atomically: true, encoding: .utf8)
+        return FileHandle(forUpdatingAt: u)
+    }()
     /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
     private var statusObs: NSKeyValueObservation?
 
@@ -432,6 +448,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       post('ready');
       window.__brOnRadioPlayerReady && window.__brOnRadioPlayerReady();
     })();
+    deinit {
+        logHandle?.closeFile()
+    }
     """
     }
 }
