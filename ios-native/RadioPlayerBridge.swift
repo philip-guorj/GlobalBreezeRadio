@@ -226,6 +226,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             // 换台必须清空上一台的 EPG 副标题：否则锁屏第二行会一直停在旧节目名（如「晚间新闻」），
             // 清空后由 NowPlayingManager 回落显示 App 名，等新台的 EPG 推来再覆盖。
             nowPlayingSubtitle = ""
+            NowPlayingManager.shared.stationNameForArtwork = stationName
             refreshNowPlaying()
         case "setStationIcon":
             stationFavicon = body["url"] as? String ?? ""
