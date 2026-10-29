@@ -255,9 +255,18 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             // 换台必须清空上一台的 EPG 副标题：否则锁屏第二行会一直停在旧节目名（如「晚间新闻」），
             // 清空后由 NowPlayingManager 回落显示 App 名，等新台的 EPG 推来再覆盖。
             nowPlayingSubtitle = ""
+            // 上一台的图标地址必须立刻清掉：setStationIcon 是另一条异步消息，
+            // 中间任何一次刷新若还带着旧 favicon，就会把上一台的封面装给这一台。
+            stationFavicon = ""
             NowPlayingManager.shared.stationNameForArtwork = stationName
             refreshNowPlaying()
         case "setStationIcon":
+            // 只接受「当前电台」的图标：异步迟到消息里若带着别的台名，直接丢弃
+            let iconName = body["name"] as? String ?? ""
+            if !iconName.isEmpty, !stationName.isEmpty, iconName != stationName {
+                brlog("丢弃过期图标 url=\(String((body["url"] as? String ?? "").prefix(50))) 属于=\(iconName) 当前=\(stationName)")
+                return
+            }
             stationFavicon = body["url"] as? String ?? ""
             refreshNowPlaying()
         case "updateNotificationSubtitle":
@@ -603,8 +612,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       RP.setCodec           = function(c){ /* AVPlayer 自动探测；.m3u8 走 HLS */ };
       RP.setAuthToken       = function(t){ /* 直播流不经 auth；保留不报错 */ };
       RP.setAppName         = function(n){ /* NowPlaying 标题由 NowPlayingManager 承载 */ };
-      RP.setStationName     = function(n){ post('setStationName', { name: String(n || '') }); };
-      RP.setStationIcon     = function(u){ post('setStationIcon', { url: String(u || '') }); };
+      var __brStationName = '';
+      RP.setStationName     = function(n){ __brStationName = String(n || ''); post('setStationName', { name: __brStationName }); };
+      RP.setStationIcon     = function(u){ post('setStationIcon', { url: String(u || ''), name: __brStationName }); };
       RP.setStationId       = function(id){};
       RP.setStationDelay    = function(d){};
       RP.setStationIconBitmap    = function(b64){ /* 图标走 NowPlayingManager canvas 通道 */ };
