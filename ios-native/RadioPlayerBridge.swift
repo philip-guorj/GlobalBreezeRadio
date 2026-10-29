@@ -223,6 +223,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         // 必须由桥把电台名/图标/播放态直接喂给 NowPlayingManager。
         case "setStationName":
             stationName = body["name"] as? String ?? ""
+            // 换台必须清空上一台的 EPG 副标题：否则锁屏第二行会一直停在旧节目名（如「晚间新闻」），
+            // 清空后由 NowPlayingManager 回落显示 App 名，等新台的 EPG 推来再覆盖。
+            nowPlayingSubtitle = ""
             refreshNowPlaying()
         case "setStationIcon":
             stationFavicon = body["url"] as? String ?? ""
@@ -394,7 +397,13 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             }
             let reason = p.reasonForWaitingToPlay?.rawValue ?? "-"
             self.brlog("timeControlStatus=\(st) reason=\(reason)")
-            if st == "playing" || st == "paused" {
+            // 直播流常先 readyToPlay（此时仍在 waiting）再转 playing，
+            // 只靠 item 状态推事件会让 JS 永远停在 false（迷你条不亮）→ 必须按 tcs 变化推。
+            if st == "playing" {
+                self.pushPlaybackState(true)
+                self.refreshNowPlaying()
+            } else if st == "paused" {
+                self.pushPlaybackState(false)
                 self.refreshNowPlaying()
             }
         }

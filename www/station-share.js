@@ -403,6 +403,7 @@
     // 防止电台链接无法播放时仍错误显示"太阳旋转+滚动字幕"
     window._startExoPlaybackCheck = function(station, index) {
         if (!window.RadioPlayer) return;
+        console.log('[exo-check] start', (station && station.name) || '?', 'index=' + index);
 
         // 记录本次等待确认的电台：_onNativePlaybackFailed 用它标记失败台，
         // 而不是失败时再读 currentStationIndex（用户可能已切台，会标错）
@@ -435,6 +436,7 @@
             }
             try {
                 if (window.RadioPlayer.isPlaying && window.RadioPlayer.isPlaying()) {
+                    console.log('[exo-check] confirmed after', elapsed, 'ms');
                     clearInterval(_exoPlaybackTimer);
                     _exoPlaybackTimer = null;
                     var playIcon = document.getElementById('playIcon');
@@ -477,6 +479,7 @@
     // 注意：此处不要调用 markStationConnected —— 它带 checkin / 播放时长上报副作用，
     //       页面内点播路径（_startExoPlaybackCheck）已经负责该上报，避免重复。
     window._onNativePlaybackState = function(playing) {
+        try { console.log('[native-state] playing=', playing, 'isUsing=' + (typeof isUsingExoPlayer !== 'undefined' ? isUsingExoPlayer : 'undef')); } catch(e) {}
         if (!isUsingExoPlayer) return;   // 仅原生 ExoPlayer 会话需要同步
         var playIcon = document.getElementById('playIcon');
         if (!playIcon) return;
