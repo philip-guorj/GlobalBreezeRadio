@@ -1,0 +1,410 @@
+// ============================================================
+// RadioPlayerBridge.swift — iOS 原生电台播放器桥（window.RadioPlayer）
+//
+// 治本：iOS 之前电台走 WKWebView 里的 HTML5 <audio>，息屏/后台时系统
+// 节流 webview 媒体 I/O + 后台网络 → 直播流停供 → PWA 看门狗 ~20s 才
+// 自动重连恢复，表现为「息屏后暂停一段再重新播放」。
+//
+// 本桥把播放下沉到原生 AVPlayer（ExoPlayer 的 iOS 等价物），对齐 Android
+// 的 AudioInterface/RadioService 前台服务：后台不被节流，息屏继续播放。
+//
+// 契约来源（与 Android 逐行对齐，勿改口径）：
+//   · 方法面 = www/ 侧对 window.RadioPlayer.* 的全部调用（见 js shim）
+//   · play() 收到的 URL 形如 exoplayer://[direct://|tencent://]<真实URL>
+//     （www/station-data.js getAudioUrl 在 isNative 时生成）
+//   · buildUrl/needProxy/DOMESTIC_DIRECT_HOSTS 与
+//     android/.../AudioInterface.java 逐项一致（改一处必同步，见其注释）
+//   · 网页已有回调：window._onNativePlaybackState(playing) /
+//     window._onNativePlaybackFailed()；_startExoPlaybackCheck 200ms 轮询 isPlaying()
+//   · ready 信号：window.__brOnRadioPlayerReady()（对齐 MainActivity 注入后回调）
+// ============================================================
+import UIKit
+import Capacitor
+import WebKit
+import AVFoundation
+
+final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
+    static let shared = RadioPlayerBridge()
+
+    /// JS 侧注入的对象名；网页 isNative = !!(window.Capacitor && window.RadioPlayer)
+    static let handlerName = "radioPlayerBridge"
+
+    /// 必须 >= NATIVE_HLS_MIN_CODE(761)，否则 stream-router 把 HLS 台走「老 APK 代理后缀」路径。
+    /// 取 Android 当前线上 code 同档（≥819），保证新 APK 原生 HLS 路径生效。
+    static let versionCode = 819
+
+    private let player = AVPlayer()
+    private var bridgeSetup = false
+
+    // 定时关闭（熄屏后仍由原生真正停播，与 Android setSleepTimer 语义一致）
+    private var sleepWorkItem: DispatchWorkItem?
+
+    // ============================================================
+    // 注入 webview
+    // ============================================================
+    /// 取 CAPBridgeViewController 的 WKWebView（同 NowPlayingManager.webView() 口径）
+    private func webView() -> WKWebView? {
+        guard let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+              let root = appDelegate.window?.rootViewController as? CAPBridgeViewController else { return nil }
+        return root.bridge?.webView
+    }
+
+    /// 启动：注册 message handler + 注入 window.RadioPlayer shim（事件驱动，无轮询）
+    func activate() {
+        guard !bridgeSetup else { return }
+        guard let wv = webView() else {
+            // webview 未就绪，短暂重试（同 NowPlayingManager，非持续轮询）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.activate()
+            }
+            return
+        }
+        let ucc = wv.configuration.userContentController
+        ucc.add(self, name: Self.handlerName)
+        // 用户脚本只对「之后」的页面加载生效：注入 atDocumentStart（整页刷新自动重跑，幂等），
+        // 再对当前这次加载手动补执行几次（对齐 NowPlayingManager 的兜底）。
+        let script = WKUserScript(source: RadioPlayerBridge.jsShim,
+                                  injectionTime: .atDocumentStart,
+                                  forMainFrameOnly: true)
+        ucc.addUserScript(script)
+        for delay in [0.0, 0.5, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, let wv = self.webView() else { return }
+                wv.evaluateJavaScript(Self.jsShim)
+                // 桥已就绪，通知前端解除 _waitForRadioPlayer 等待（对齐 MainActivity 注入后回调）
+                wv.evaluateJavaScript("window.__brOnRadioPlayerReady && window.__brOnRadioPlayerReady();")
+            }
+        }
+        // 音频会话 + 中断/路由监听（播放时真正激活；此处先挂监听）
+        configureAudioNotifications()
+        bridgeSetup = true
+        NSLog("[RadioPlayerBridge] 已注入 window.RadioPlayer（code=\(Self.versionCode)）")
+    }
+
+    // ============================================================
+    // WKScriptMessageHandler：网页 JS → 原生
+    // ============================================================
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == Self.handlerName else { return }
+        guard let body = message.body as? [String: Any],
+              let cmd = body["cmd"] as? String else { return }
+        switch cmd {
+        case "play":       play(url: body["url"] as? String ?? "")
+        case "pause":      pause()
+        case "resume":     resume()
+        case "stop":       stop()
+        case "setVolume":  if let v = body["v"] as? Double { setVolume(v) }
+        case "setGainDb":  setGainDb(body["db"] as? Double ?? 0)
+        case "resetGain":  resetGain()
+        case "enableAGC":  enableAGC(body["on"] as? Bool ?? false)   // 直播流无 AGC 语义，记录即可
+        case "setSleepTimer":   setSleepTimer(body["s"] as? Int ?? 0)
+        case "cancelSleepTimer": cancelSleepTimer()
+        case "exitApp":  exitApp()
+        // Android-only / 纯 no-op 桩（见 js shim）：setAuthToken/setAppName/setStation*
+        //  download*/setPlaylist*/setCodec/getLog/... —— 收到不做事，保证不报错。
+        default:
+            break
+        }
+    }
+
+    // ============================================================
+    // 播放核心
+    // ============================================================
+    private func play(url rawURL: String) {
+        cancelSleepTimer()
+        guard !rawURL.isEmpty else { return }
+
+        var url = rawURL
+        // 剥 exoplayer://（与 Android play() 第一步一致）
+        if url.hasPrefix("exoplayer://") { url = String(url.dropFirst("exoplayer://".count)) }
+        let finalUrl = buildUrl(url)
+        guard let playURL = URL(string: finalUrl) else {
+            NSLog("[RadioPlayerBridge] 无法构造 URL: \(finalUrl)")
+            pushPlaybackFailed()
+            return
+        }
+
+        let isHls = finalUrl.lowercased().contains(".m3u8")
+        let item: AVPlayerItem
+        if isHls {
+            // 显式以 AVURLAsset 载入，让 AVFoundation 按 HLS 处理（代理别名 audio.m3u8 亦命中）
+            item = AVPlayerItem(asset: AVURLAsset(url: playURL))
+        } else {
+            item = AVPlayerItem(url: playURL)
+        }
+        player.replaceCurrentItem(with: item)
+        player.volume = lastVolume
+        observe(item)
+
+        activatePlaybackSession()
+        player.play()
+        NSLog("[RadioPlayerBridge] play(\(isHls ? "HLS" : "stream")) \(finalUrl.prefix(80))")
+    }
+
+    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause() } }
+    private func resume() { if player.timeControlStatus != AVPlayer.TimeControlStatus.playing { player.play() } }
+
+    private func stop() {
+        cancelSleepTimer()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        pushPlaybackState(false)
+        NSLog("[RadioPlayerBridge] stop")
+    }
+
+    // 音量（0..1）；与 JS savedVolume 同口径
+    private var lastVolume: Float = 1.0
+    private func setVolume(_ v: Double) {
+        lastVolume = Float(min(max(v, 0), 1))
+        player.volume = lastVolume
+    }
+
+    // 增益/AGC：AVPlayer 音量钳制 0..1，无法做 >1.0 PCM 增益。直播电台主要靠 setVolume，
+    // 这里 best-effort 把增益折算成 0..1 音量（>0dB 视为满音量，负 dB 按比例衰减），非精确 DSP。
+    private func setGainDb(_ db: Double) {
+        if db > 0 { lastVolume = 1.0; player.volume = 1.0 }
+        else { let lin = pow(10.0, db / 20.0); lastVolume = Float(min(max(lin, 0), 1)); player.volume = lastVolume }
+    }
+    private func resetGain() { lastVolume = 1.0; player.volume = 1.0 }
+    private func enableAGC(_ on: Bool) { NSLog("[RadioPlayerBridge] enableAGC(\(on)) 直播流忽略（无 AGC）") }
+
+    private func setSleepTimer(_ seconds: Int) {
+        cancelSleepTimer()
+        guard seconds > 0 else { return }
+        let w = DispatchWorkItem { [weak self] in self?.stop() }
+        sleepWorkItem = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(seconds), execute: w)
+        NSLog("[RadioPlayerBridge] 定时关闭 \(seconds)s")
+    }
+    private func cancelSleepTimer() { sleepWorkItem?.cancel(); sleepWorkItem = nil }
+
+    private func exitApp() {
+        // iOS 不做进程级退出（审核合规 + 无 Android 的"退出"语义），等价行为：停播。
+        stop()
+        NSLog("[RadioPlayerBridge] exitApp（iOS：仅停播）")
+    }
+
+    // ============================================================
+    // 播放状态 → JS（驱动 _startExoPlaybackCheck 轮询 + _onNativePlaybackState）
+    // ============================================================
+    private var kvo: [NSKeyValueObservation] = []
+
+    private func observe(_ item: AVPlayerItem) {
+        kvo.forEach { $0.invalidate() }
+        kvo = [
+            item.observe(\.status, options: [.new]) { [weak self] _, ch in
+                guard let self else { return }
+                switch ch.newValue {
+                case .some(AVPlayerItem.Status.readyToPlay):
+                    // 起播确认 → 推 true（轮询的 isPlaying() 读 JS 缓存）
+                    self.pushPlaybackState(self.player.timeControlStatus == AVPlayer.TimeControlStatus.playing)
+                case .some(AVPlayerItem.Status.failed):
+                    self.pushPlaybackFailed()
+                default:
+                    break
+                }
+            },
+            item.observe(\.error, options: [.new]) { [weak self] _, ch in
+                guard let self else { return }
+                if let err = ch.newValue as? Error {
+                    NSLog("[RadioPlayerBridge] item.error \(err.localizedDescription) → 推送失败")
+                    self.pushPlaybackFailed()
+                }
+            }
+        ]
+        pushPlaybackState(player.timeControlStatus == AVPlayer.TimeControlStatus.playing)
+    }
+
+    private func pushPlaybackState(_ playing: Bool) {
+        guard let wv = webView() else { return }
+        let js = "window.__brSetNativePlaying && window.__brSetNativePlaying(\(playing ? "true" : "false"));"
+        wv.evaluateJavaScript(js)
+    }
+    private func pushPlaybackFailed() {
+        guard let wv = webView() else { return }
+        wv.evaluateJavaScript("window.__brNativePlaybackFailed && window.__brNativePlaybackFailed();")
+    }
+
+    // ============================================================
+    // 音频会话 + 中断/路由自愈（息屏后台续播 + 来电后自动恢复）
+    // ============================================================
+    private func configureAudioNotifications() {
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // 回前台：若之前在播，恢复会话并播放
+            if let s = self, s.player.currentItem != nil, s.player.timeControlStatus != AVPlayer.TimeControlStatus.playing {
+                s.activatePlaybackSession(); s.player.play()
+            }
+        }
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            guard let info = note.userInfo,
+                  let typeRaw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
+            if type == .ended {
+                let shouldResume = ((info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0) != 0
+                guard shouldResume, let self, self.player.currentItem != nil else { return }
+                // 来电/系统占用结束 → 自动恢复直播
+                self.activatePlaybackSession()
+                self.player.play()
+                self.pushPlaybackState(true)
+                NSLog("[RadioPlayerBridge] 中断结束 → 自动恢复播放")
+            }
+        }
+    }
+
+    private func activatePlaybackSession() {
+        // 不在主线程同步激活（避免 AVAudioSession Hang Risk，同 AppDelegate 说明）
+        DispatchQueue.global(qos: .userInitiated).async {
+            let s = AVAudioSession.sharedInstance()
+            do {
+                try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try s.setActive(true)
+            } catch {
+                NSLog("[RadioPlayerBridge] 会话激活失败: \(error)")
+            }
+        }
+    }
+
+    // ============================================================
+    // URL 路由（逐项对齐 Android AudioInterface.buildUrl，勿单独改任一侧）
+    // ============================================================
+    static let DOMESTIC_DIRECT_HOSTS = [
+        "neusoft.com", "radio.cn", "cri.cn", "rthk.hk", "ifeng.com",
+        "breezeradio.com.cn", "qtfm.cn", "goldfm.cn", "cnr.cn",
+        "ximalaya.com", "myalicdn.com",
+        // ⚠️ 勿把 qingting.fm 加进来（见 Android AudioInterface 注释：不可直连，走代理）
+    ]
+    // 与 www/stream-router.js FOREIGN_HLS_HOSTS 逐项一致
+    static let FOREIGN_HLS_HOSTS = [
+        "radiofrance.fr", "as-hls-ww-live.akamaized.net", "voa-ingest.akamaized.net",
+        "stream.pbs.org", "euronews.com", "liveaudio.net", "streamtheworld.com",
+        "cloudfront.net", "master.nhkworld.jp", "euroradio.com", "sky.fm",
+        "stream.live.vc.bbcmedia.co.uk",
+    ]
+    private static let PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url="
+
+    private func isDomesticDirectHost(_ url: String) -> Bool {
+        Self.DOMESTIC_DIRECT_HOSTS.contains { url.contains($0) }
+    }
+    private func isForeignHlsHost(_ url: String) -> Bool {
+        Self.FOREIGN_HLS_HOSTS.contains { url.lowercased().contains($0) }
+    }
+    private func needProxy(_ url: String) -> Bool { !isDomesticDirectHost(url) }
+
+    private func encodeForProxy(_ s: String) -> String? {
+        // 与 Android AudioInterface.buildUrl 的 java.net.URLEncoder.encode(url,"UTF-8") 同口径：
+        // 只保留字母数字与 * - . _ ，其余（含 : / ? & = 空格）全部百分号编码。
+        // 代理 /proxy/audio?url= 端点已按此解码（Android 线上即如此），勿改口径。
+        let allowed = CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed)
+    }
+
+    private func buildUrl(_ input: String) -> String {
+        var url = input
+        if url.hasPrefix("exoplayer://") { url = String(url.dropFirst("exoplayer://".count)) }
+
+        // 强制直连分支
+        if url.hasPrefix("direct://") {
+            let real = String(url.dropFirst("direct://".count))
+            if real.contains("breezeradio.com.cn/proxy") { return real }   // 已含代理，勿二次包裹
+            if isForeignHlsHost(real) {
+                return real.hasPrefix("http://") ? "https://" + real.dropFirst(7) : real   // FOREIGN_HLS 直连优先
+            }
+            if needProxy(real), let enc = encodeForProxy(real) {
+                return Self.PROXY_URL + enc
+            }
+            if real.hasPrefix("http://") {   // 国内直连：http→https 升级
+                return "https://" + real.dropFirst(7)
+            }
+            return real
+        }
+        // 强制腾讯云代理分支
+        if url.hasPrefix("tencent://") {
+            let real = String(url.dropFirst("tencent://".count))
+            if let enc = encodeForProxy(real) { return Self.PROXY_URL + enc }
+            return real
+        }
+        // 自动路由（向后兼容，等价 direct 未指定出口）
+        if isForeignHlsHost(url) {
+            return url.hasPrefix("http://") ? "https://" + url.dropFirst(7) : url
+        }
+        if needProxy(url), let enc = encodeForProxy(url) {
+            return Self.PROXY_URL + enc
+        }
+        return url
+    }
+
+    // ============================================================
+    // JS shim：定义 window.RadioPlayer（iOS 专用；Android 已有原生对象，不覆盖）
+    // 同步语义：isPlaying()/getAppVersionCode() 读 JS 缓存，原生经 evaluateJS 回填。
+    // 计算属性（非存储属性）：初始化器需引用 Self.versionCode/handlerName，
+    // 而 covariant Self 不能在存储属性初始化器里用，故用 computed static。
+    // ============================================================
+    static var jsShim: String {
+        """
+    (function(){
+      if (window.RadioPlayer && window.RadioPlayer.__brNativeRP) return; // 已存在（Android 原生）则不动
+      var CODE = \(Self.versionCode);
+      var playing = false, lastUrl = '';
+      var handler = null;
+      try { handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.\(Self.handlerName); } catch(e){}
+      function post(cmd, extra){
+        var m = { cmd: cmd };
+        if (extra) for (var k in extra) m[k] = extra[k];
+        try { if (handler) handler.postMessage(JSON.stringify(m)); } catch(e){}
+      }
+      // 原生回推钩子（evaluateJavaScript 调用）
+      window.__brSetNativePlaying = function(p){ playing = !!p; try{ if (window._onNativePlaybackState) window._onNativePlaybackState(!!p); }catch(e){} };
+      window.__brNativePlaybackFailed = function(){ try{ if (window._onNativePlaybackFailed) window._onNativePlaybackFailed(); }catch(e){} };
+      if (typeof window.__brOnRadioPlayerReady !== 'function') { window.__brOnRadioPlayerReady = function(){}; }
+
+      var RP = { __brNativeRP: true };
+      // —— 核心（原生实现）——
+      RP.getAppVersionCode = function(){ return CODE; };
+      RP.isPlaying         = function(){ return playing; };
+      RP.play              = function(u){ lastUrl = u || ''; post('play', { url: lastUrl }); };
+      RP.pause             = function(){ post('pause'); };
+      RP.resume            = function(){ post('resume'); };
+      RP.stop              = function(){ post('stop'); };
+      RP.setVolume         = function(v){ post('setVolume', { v: (typeof v === 'number' ? v : 1) }); };
+      RP.setGainDb         = function(db){ post('setGainDb', { db: (typeof db === 'number' ? db : 0) }); };
+      RP.resetGain         = function(){ post('resetGain'); };
+      RP.enableAGC         = function(on){ post('enableAGC', { on: !!on }); };
+      RP.setSleepTimer     = function(s){ post('setSleepTimer', { s: (parseInt(s,10)||0) }); };
+      RP.cancelSleepTimer  = function(){ post('cancelSleepTimer'); };
+      RP.exitApp           = function(){ post('exitApp'); };
+      RP.getCurrentOriginalUrl = function(){ return lastUrl; };
+      // —— Android-only / 无副作用安全桩（iOS 不做：通知栏下载、APK 热更、图标位图、诊断等）——
+      RP.setCodec           = function(c){ /* AVPlayer 自动探测；.m3u8 走 HLS */ };
+      RP.setAuthToken       = function(t){ /* 直播流不经 auth；保留不报错 */ };
+      RP.setAppName         = function(n){ /* NowPlaying 标题由 NowPlayingManager 承载 */ };
+      RP.setStationName     = function(n){};
+      RP.setStationIcon     = function(u){};
+      RP.setStationId       = function(id){};
+      RP.setStationDelay    = function(d){};
+      RP.setStationIconBitmap    = function(b64){ /* 图标走 NowPlayingManager canvas 通道 */ };
+      RP.setStationIconBitmapFor = function(u,b64){};
+      RP.updateNotificationSubtitle = function(s){ /* iOS 锁屏副标题由 NowPlayingManager 更新 */ };
+      RP.download           = function(u,f){ /* iOS 更新走 App Store，无 APK 下载 */ };
+      RP.downloadBase64     = function(b,f){};
+      RP.downloadUpdate     = function(u,code,name){};
+      RP.getLog             = function(){ return ''; };
+      RP.clearLog          = function(){};
+      RP.getDiagnostics    = function(){ return ''; };
+      RP.getPlayerStateString = function(){ return playing ? 'playing' : 'stopped'; };
+      RP.consumeNativeReported = function(){ return false; };
+      RP.setNativeReported = function(v){};
+      RP.setPlaylist       = function(json, i){ /* 换台由网页 playNext/PreviousStation 驱动 */ };
+      RP.setPlaylistIndex  = function(i){};
+      RP.attemptNativeSkip = function(next){ return false; };
+      RP.setPendingMediaCommand = function(c){};
+      RP.getPendingMediaCommand   = function(){ return null; };
+
+      window.RadioPlayer = RP;
+      post('ready');
+      window.__brOnRadioPlayerReady && window.__brOnRadioPlayerReady();
+    })();
+    """
+    }
+}

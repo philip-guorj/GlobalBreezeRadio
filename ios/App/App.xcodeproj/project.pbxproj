@@ -16,6 +16,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		858A885A8824300DE8BB1ED4 /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D001838615C89E42BA511EDD /* Pods_App.framework */; };
 		A1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */; };
+		F0A1B2C3D4E5F60718293A52 /* RadioPlayerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A1B2C3D4E5F60718293A51 /* RadioPlayerBridge.swift */; };
 		B7A1F2C3D4E5F60718293A44 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B7A1F2C3D4E5F60718293A33 /* PrivacyInfo.xcprivacy */; };
 		E4F5A6B7C8D9E0F1A2B3C4D5 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = D3E4F5A6B7C8D9E0F1A2B3C4 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
@@ -33,6 +34,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		8A7997A3F20934BBAE04C6DA /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingManager.swift; sourceTree = "<group>"; };
+		F0A1B2C3D4E5F60718293A51 /* RadioPlayerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioPlayerBridge.swift; sourceTree = "<group>"; };
 		C2D3E4F5A6B7C8D9E0F1A2B3C4 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		D001838615C89E42BA511EDD /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7A1F2C3D4E5F60718293A33 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -75,6 +77,7 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */,
+				F0A1B2C3D4E5F60718293A51 /* RadioPlayerBridge.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -244,6 +247,7 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */,
+				F0A1B2C3D4E5F60718293A52 /* RadioPlayerBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

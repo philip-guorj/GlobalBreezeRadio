@@ -11,16 +11,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
         // 关键：配置后台音频会话，使锁屏/后台能继续播放电台
         configureAudioSession()
         // 原生接管锁屏/耳机上一台/下一台等远程命令 + 同步系统「正在播放」信息。
-        // 此前这个方法从未被调用（NowPlayingManager 是死代码），锁屏换台只能靠 WebView 会话内
-        // 的 mediaSession 处理器，熄屏/会话抖动即失灵。webView 尚未就绪时管理器会自行重试。
+        // webView 尚未就绪时管理器会自行重试。
         NowPlayingManager.shared.activate()
+        // 原生 AVPlayer 电台桥（window.RadioPlayer）：息屏后台续播的治本方案。
+        // 见 RadioPlayerBridge.swift 头部说明；webView 未就绪时同样自行重试。
+        RadioPlayerBridge.shared.activate()
         return true
     }
 
     // MARK: - UIScene 生命周期（iOS 13+ / 新 SDK 强制要求，否则启动失败导致黑屏）
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         // 不依赖 Info.plist 的 UISceneManifest（cap sync 会清空它），
-        // 直接在代码里指定委托类与 Storyboard，规避 “Info.plist contained no UIScene configuration dictionary” 警告。
+        // 直接在代码里指定委托类与 Storyboard，规避 “Info.plist contained no UIScene configuration dictionary” 黑屏。
         let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
         config.delegateClass = AppDelegate.self
         config.storyboard = UIStoryboard(name: "Main", bundle: nil)
@@ -42,10 +44,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
 
     // MARK: - 后台音频会话
     private func configureAudioSession() {
+        // 模拟器没有音频 HAL 设备，激活 AVAudioSession 会触发
+        // "AddInstanceForFactory: No factory registered ... F8BB1C28-..." 的无害日志，
+        // 且模拟器本就不发声，故跳过以避免噪音（真机照常配置）。
+        #if !targetEnvironment(simulator)
         // setCategory / setActive 不可在主线程同步调用，否则触发 AVAudioSession Hang Risk 警告（UI 卡顿）。
         // 统一放到后台队列执行，兼容 iOS 13+ 且不依赖 iOS 15 的异步 activate API。
-        // 注意：.playback 分类仅支持 .mixWithOthers / .duckOthers 等选项；
-        // .allowBluetoothHFP 仅对 playAndRecord/record 有效，与 .playback 组合会抛 OSStatus -50。
         DispatchQueue.global(qos: .userInitiated).async {
             let session = AVAudioSession.sharedInstance()
             do {
@@ -64,6 +68,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
         ) { _ in
             // 中断结束自动恢复由前端 mediaSession 处理
         }
+        #endif
     }
 
     // MARK: - URL / Universal Links

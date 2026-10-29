@@ -58,6 +58,45 @@ echo "== 3. 覆盖 AppDelegate.swift（后台音频 AVAudioSession.playback） =
 cp ios-native/AppDelegate.swift ios/App/App/AppDelegate.swift
 echo "   ✅ 已覆盖（含 URL scheme / Universal Links 转发）"
 
+echo "== 3.5 覆盖 RadioPlayerBridge.swift（原生 AVPlayer 电台桥，息屏后台续播治本） =="
+cp ios-native/RadioPlayerBridge.swift ios/App/app/RadioPlayerBridge.swift
+# 幂等注入 pbxproj 条目（cap add / pod 重新生成工程时可能丢失）：
+# FileReference + BuildFile + 文件组 children + Sources build phase，四处。
+python3 - <<'PY'
+import re, sys
+pbj = 'ios/App/App.xcodeproj/project.pbxproj'
+try:
+    s = open(pbj, encoding='utf-8').read()
+except Exception as e:
+    print('⚠️ pbxproj 读取失败，跳过注入:', e); sys.exit(0)
+
+FREF = 'F0A1B2C3D4E5F60718293A51'   # RadioPlayerBridge.swift 的 PBXFileReference
+BFILE = 'F0A1B2C3D4E5F60718293A52'   # 对应的 PBXBuildFile
+if BFILE in s:
+    print('   ✅ RadioPlayerBridge.swift 已在 pbxproj，跳过')
+    sys.exit(0)
+
+anchor_fr = 'A1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */'
+anchor_bf = 'A1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */'
+# 1) PBXBuildFile 段
+s = s.replace(anchor_bf + ' = {isa = PBXBuildFile',
+              anchor_bf + ' = {isa = PBXBuildFile' + '\n\t\t' +
+              f'{BFILE} /* RadioPlayerBridge.swift in Sources */ = {{isa = PBXBuildFile; fileRef = {FREF} /* RadioPlayerBridge.swift */; }};')
+# 2) PBXFileReference 段
+s = s.replace(anchor_fr + ' */ = {isa = PBXFileReference',
+              anchor_fr + ' */ = {isa = PBXFileReference' + '\n\t\t' +
+              f'{FREF} /* RadioPlayerBridge.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioPlayerBridge.swift; sourceTree = "<group>"; }};')
+# 3) 文件组 children（NowPlayingManager.swift 那行 group 列表成员）
+s = s.replace('\t\t\t\tA1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */,',
+              '\t\t\t\tA1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */,\n\t\t\t\t' + FREF + ' /* RadioPlayerBridge.swift */,')
+# 4) Sources build phase
+s = s.replace('\t\t\t\tA1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */,',
+              '\t\t\t\tA1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */,\n\t\t\t\t' + BFILE + ' /* RadioPlayerBridge.swift in Sources */,')
+
+open(pbj, 'w', encoding='utf-8').write(s)
+print('   ✅ 已注入 RadioPlayerBridge.swift 的 pbxproj 条目（FileRef/BuildFile/组/Sources）')
+PY
+
 echo "== 4. 合并 Info.plist-additions.xml 进 Info.plist =="
 # 片段含 XML 注释且非完整 plist → 用 plistlib 解析后按 key 合并，不破坏 Capacitor 原有字段
 python3 - <<'PY'

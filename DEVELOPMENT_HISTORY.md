@@ -164,3 +164,30 @@ IndexedDB 音频分段缓存（30min/1h/2h）+ HLS 直播流离线回放 + Servi
 | 数据库 | PostgreSQL，20+ 张表 |
 | 支持平台 | Android 5.1+ / PWA Web / Google Play |
 | 电台数据源 | radio-browser.info + 自建数据库 |
+---
+
+## 六、iOS 原生播放器桥（息屏后台续播，治本）
+
+**问题**：iOS 端电台原走 WKWebView 的 HTML5 `<audio>`；息屏/后台时 iOS 节流 webview 媒体 I/O + 后台网络 → 直播流停供 → 网页看门狗（`_MAX_AUTO_RESUME_RETRIES≈10`，~20–45s）才自动重连恢复，表现为「息屏后暂停一段再重新播放」。Android 用原生 ExoPlayer 前台服务，无此问题。
+
+**方案**：新增 `ios-native/RadioPlayerBridge.swift` —— 原生 **AVPlayer** 引擎 + `WKScriptMessageHandler`，注入 `window.RadioPlayer`（对齐 Android `AudioInterface` 的完整 JS 方法面）。网页 `stream-router.js` 的 `isNative = !!(window.Capacitor && window.RadioPlayer)` 一旦为 true，`getAudioUrl` 产出 `exoplayer://[direct://|tencent://]<url>`，`www/modules/player-core.js` 按前缀分发到 `RadioPlayer.play()`，改由原生 AV 播放，**后台不被节流**，息屏持续播放。
+
+**要点**：
+- `getAppVersionCode()` 返回 819（≥ `NATIVE_HLS_MIN_CODE`=761 → HLS 走原生路径，AVPlayer 原生解 .m3u8）。
+- `buildUrl / needProxy / DOMESTIC_DIRECT_HOSTS / FOREIGN_HLS_HOSTS` 与 `android/.../AudioInterface.java` 逐项一致——**改代理/直连策略必须 Android / iOS 桥 / 网页三端同步**（历史教训：四处各写一份清单导致「两端策略相反」，见 AudioInterface 注释）。
+- Android-only 方法（APK 下载/热更、通知栏图标位图、AGC/增益 DSP、诊断日志）在 iOS 桥里为安全 no-op 桩；音量 `setVolume` 真实现，`setGainDb` best-effort 折算 0..1。
+- 状态回推：块式 KVO 监听 `AVPlayerItem.status/.error` → `evaluateJavaScript` 回填 `__brSetNativePlaying(playing)` / `__brNativePlaybackFailed()`，驱动网页 200ms 起播轮询（`_startExoPlaybackCheck`）与锁屏 Now Playing。
+- 中断自愈：`AVAudioSession.interruptionNotification` 结束（来电等）自动 `setActive + play` 恢复；回前台同理。
+- 接入：`AppDelegate.didFinishLaunchingWithOptions` 调 `RadioPlayerBridge.shared.activate()`（模板 `ios-native/AppDelegate.swift` 与实际编译 `ios/App/app/AppDelegate.swift` 双份一致）；`setup_ios.sh` 拷桥文件并幂等注入 `App.xcodeproj/project.pbxproj` 4 处条目（ID `F0A1B2C3D4E5F60718293A51/52`）。
+
+**编译验证**：`xcodebuild build -workspace App.xcworkspace -scheme App -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO` → **BUILD SUCCEEDED**。
+
+**⚠️ 真机验证清单（模拟器无声，必须真机）**：
+1. 点任一直播/HLS 电台 → 图标应进入播放态（200ms 轮询 `isPlaying()` 确认 AVPlayer 起播）。
+2. **核心验收**：播放中按电源键息屏 / 切后台 → 持续 30s+ 声音不中断（此前 ~20s 会暂停）。
+3. 锁屏 Now Playing：标题/图标/播放暂停键正常（NowPlayingManager + 本桥状态回推）。
+4. 来电 → 挂断后自动续播；切 App 回前台续播。
+5. 换台（锁屏/耳机 next/prev）不卡。
+6. 国内台（直连）与国外台（代理 / FOREIGN_HLS 直连）都能出声。
+
+**交付约束**：此桥为原生改动，**不能热更**，须 `cd ios/App && ./build_ipa.sh [--upload]` 出 IPA 走 App Store 发版（需自增 `CFBundleVersion`，见 build_ipa.sh 注释）。

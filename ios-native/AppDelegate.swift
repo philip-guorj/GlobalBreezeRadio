@@ -10,6 +10,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 关键：配置后台音频会话，使锁屏/后台能继续播放电台
         configureAudioSession()
+        // 原生接管锁屏/耳机上一台/下一台等远程命令 + 同步系统「正在播放」信息。
+        // webView 尚未就绪时管理器会自行重试。
+        NowPlayingManager.shared.activate()
+        // 原生 AVPlayer 电台桥（window.RadioPlayer）：息屏后台续播的治本方案。
+        // 见 RadioPlayerBridge.swift 头部说明；webView 未就绪时同样自行重试。
+        RadioPlayerBridge.shared.activate()
         return true
     }
 
