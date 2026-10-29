@@ -190,4 +190,23 @@ IndexedDB 音频分段缓存（30min/1h/2h）+ HLS 直播流离线回放 + Servi
 5. 换台（锁屏/耳机 next/prev）不卡。
 6. 国内台（直连）与国外台（代理 / FOREIGN_HLS 直连）都能出声。
 
+**屏幕熄灭/后台断流自动恢复（新增）**
+- 现象：Moonrise Radio（国外渐进式 MP3，经 `/proxy/audio` 代理）屏幕熄灭/切后台后断流，AVPlayer EOS 后**永久停止**；凤凰卫视资讯台（直连）不受影响。与 Android ExoPlayer 前台服务不一致。
+- 根因：progressive 流经代理隧道，iOS 背景节流/代理空闲断开导致流终止；原生侧无自动恢复。
+- 修复：AVPlayerItem `.failed` 时原生自动重连 `3 × 3s`（`nativeRetryCount/maxNativeRetry`），超限后交 JS 看门狗（`_MAX_AUTO_RESUME_RETRIES=10 ≈45s`），还原「熄屏后暂停→自动恢复」体验。
+- 验证：本章末「真机验证」。
+
 **交付约束**：此桥为原生改动，**不能热更**，须 `cd ios/App && ./build_ipa.sh [--upload]` 出 IPA 走 App Store 发版（需自增 `CFBundleVersion`，见 build_ipa.sh 注释）。
+
+**锁屏「正在播放」卡片与控制（6.12.10 ~ 6.12.17）**
+- 现象：原生接管播放后，锁屏/控制中心的播放卡片整块消失；修好后卡片出现，但第二行固定显示「晚间新闻」、封面不随换台、无图标电台沿用上一台封面、首播时迷你播放条不亮。
+- 根因与修复（逐条对应真机日志证据）：
+  1. **卡片消失**：音频会话带 `.mixWithOthers` → 可混音会话无法成为系统 Now Playing 应用。改为纯 `.playback`（`AppDelegate` + 桥内 `activatePlaybackSession` 两处）。
+  2. **卡片内容依赖网页 DOM**：原生播放时网页 `<audio>` 不再触发 play/pause，`NowPlayingManager` 无从刷新。新增 `setNativeNowPlaying(title:isPlaying:faviconURL:artist:)`，由桥在 `setStationName / setStationIcon / updateNotificationSubtitle / play / pause / stop / timeControlStatus` 变化时直供，并显式置 `MPNowPlayingInfoCenter.playbackState`。
+  3. **第二行恒为旧节目名**：EPG `updateNotificationSubtitle` 只在节目切换时更新，换台不清。桥在 `setStationName` 时清空副标题，回落 App 名，等新台 EPG 再覆盖；`setNativeNowPlaying` 允许传空以清 `nativeArtist`。
+  4. **迷你条首播不亮**：桥只在 `AVPlayerItem.status == readyToPlay` 推状态，而直播流是「readyToPlay（仍 waiting）→ playing」，JS 永远收到 `playing=false`。改为按 `timeControlStatus` 变化推（playing→true，paused→false，waiting 不推，避免缓冲闪暂停）。
+  5. **封面不跟台**：① 仅把 `lastArtwork` 置 nil、`nowPlayingInfo` 字典里的旧 artwork 未移除；② 换台瞬间网页 canvas 的**上一台**封面迟到并覆盖；③ 一次播放连写 5 次 nowPlayingInfo，iOS 忽略重复 artwork 更新。修复：换台显式 `removeValue(forKey: MPMediaItemPropertyArtwork)`、canvas 下发带电台名校验丢弃过期封面、写入签名去重。
+  6. **无图标电台沿用上一台封面**：`stationFavicon` 是全局变量，`setStationName` 与 `setStationIcon` 是两条异步消息，中间刷新用旧 favicon 取了上一台的图。修复：`setStationName` 到即清空 favicon；`setStationIcon` 消息带电台名，原生不匹配直接丢弃。
+  7. **观感拖泥带水**（闪上一台/闪 App 图标）：占位图顶得太早、真图来得太慢。改为**缓存优先**（启动后台预取前 80 个电台图标落盘，命中即同步换图）+ 无缓存时给真图 **1.5s 宽限期**，超时才顶 App 图标占位。
+- 取证：`NowPlayingManager` 全部日志经 `RadioPlayerBridge.slog()` 落 `Documents/rp.log`（`devicectl device copy from --domain-type appDataContainer` 取回），不依赖 console 抓取。
+- 验证（iPhone 12 mini / 6.12.17）：锁屏卡片出现且播放/暂停/上下台可用、播放持续；切台封面一次到位；无图标台显示 App 图标。
