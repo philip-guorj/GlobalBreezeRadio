@@ -26,6 +26,12 @@ import AVFoundation
 final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     static let shared = RadioPlayerBridge()
 
+    /// 同时写 NSLog + print（print 会进 devicectl --console 的 stderr 流，便于真机取证）
+    private func brlog(_ msg: String) {
+        NSLog("[RP] \(msg)")
+        print("[RP] \(msg)")
+    }
+
     /// JS 侧注入的对象名；网页 isNative = !!(window.Capacitor && window.RadioPlayer)
     static let handlerName = "radioPlayerBridge"
 
@@ -35,6 +41,8 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
 
     private let player = AVPlayer()
     private var bridgeSetup = false
+    /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
+    private var statusObs: NSKeyValueObservation?
 
     // 定时关闭（熄屏后仍由原生真正停播，与 Android setSleepTimer 语义一致）
     private var sleepWorkItem: DispatchWorkItem?
@@ -78,7 +86,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         // 音频会话 + 中断/路由监听（播放时真正激活；此处先挂监听）
         configureAudioNotifications()
         bridgeSetup = true
-        NSLog("[RadioPlayerBridge] 已注入 window.RadioPlayer（code=\(Self.versionCode)）")
+        brlog("已注入 window.RadioPlayer（code=\(Self.versionCode)）")
     }
 
     // ============================================================
@@ -88,6 +96,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         guard message.name == Self.handlerName else { return }
         guard let body = message.body as? [String: Any],
               let cmd = body["cmd"] as? String else { return }
+        brlog("JS→原生 cmd=\(cmd)")
         switch cmd {
         case "play":       play(url: body["url"] as? String ?? "")
         case "pause":      pause()
@@ -119,7 +128,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         if url.hasPrefix("exoplayer://") { url = String(url.dropFirst("exoplayer://".count)) }
         let finalUrl = buildUrl(url)
         guard let playURL = URL(string: finalUrl) else {
-            NSLog("[RadioPlayerBridge] 无法构造 URL: \(finalUrl)")
+            brlog("无法构造 URL: \(finalUrl)")
             pushPlaybackFailed()
             return
         }
@@ -138,18 +147,18 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
 
         activatePlaybackSession()
         player.play()
-        NSLog("[RadioPlayerBridge] play(\(isHls ? "HLS" : "stream")) \(finalUrl.prefix(80))")
+        brlog("play(\(isHls ? "HLS" : "stream")) \(finalUrl.prefix(80))")
     }
 
-    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause() } }
-    private func resume() { if player.timeControlStatus != AVPlayer.TimeControlStatus.playing { player.play() } }
+    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause(); brlog("pause（JS 调用）") } }
+    private func resume() { if player.timeControlStatus != AVPlayer.TimeControlStatus.playing { player.play(); brlog("resume（JS 调用）") } }
 
     private func stop() {
         cancelSleepTimer()
         player.pause()
         player.replaceCurrentItem(with: nil)
         pushPlaybackState(false)
-        NSLog("[RadioPlayerBridge] stop")
+        brlog("stop")
     }
 
     // 音量（0..1）；与 JS savedVolume 同口径
@@ -166,7 +175,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         else { let lin = pow(10.0, db / 20.0); lastVolume = Float(min(max(lin, 0), 1)); player.volume = lastVolume }
     }
     private func resetGain() { lastVolume = 1.0; player.volume = 1.0 }
-    private func enableAGC(_ on: Bool) { NSLog("[RadioPlayerBridge] enableAGC(\(on)) 直播流忽略（无 AGC）") }
+    private func enableAGC(_ on: Bool) { brlog("enableAGC(\(on)) 直播流忽略（无 AGC）") }
 
     private func setSleepTimer(_ seconds: Int) {
         cancelSleepTimer()
@@ -174,14 +183,14 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         let w = DispatchWorkItem { [weak self] in self?.stop() }
         sleepWorkItem = w
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(seconds), execute: w)
-        NSLog("[RadioPlayerBridge] 定时关闭 \(seconds)s")
+        brlog("定时关闭 \(seconds)s")
     }
     private func cancelSleepTimer() { sleepWorkItem?.cancel(); sleepWorkItem = nil }
 
     private func exitApp() {
         // iOS 不做进程级退出（审核合规 + 无 Android 的"退出"语义），等价行为：停播。
         stop()
-        NSLog("[RadioPlayerBridge] exitApp（iOS：仅停播）")
+        brlog("exitApp（iOS：仅停播）")
     }
 
     // ============================================================
@@ -207,7 +216,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             item.observe(\.error, options: [.new]) { [weak self] _, ch in
                 guard let self else { return }
                 if let err = ch.newValue as? Error {
-                    NSLog("[RadioPlayerBridge] item.error \(err.localizedDescription) → 推送失败")
+                    brlog("item.error \(err.localizedDescription) → 推送失败")
                     self.pushPlaybackFailed()
                 }
             }
@@ -230,9 +239,27 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     // ============================================================
     private func configureAudioNotifications() {
         let nc = NotificationCenter.default
+        // AVPlayer 状态机：息屏/断流/被抢占时这里会给出确切原因
+        statusObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
+            guard let self else { return }
+            let st: String
+            switch p.timeControlStatus {
+            case .playing: st = "playing"
+            case .paused: st = "paused"
+            case .waitingToPlayAtSpecifiedRate: st = "waiting"
+            @unknown default: st = "unknown"
+            }
+            let reason = p.reasonForWaitingToPlay?.rawValue ?? "-"
+            self.brlog("timeControlStatus=\(st) reason=\(reason)")
+        }
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.brlog("didEnterBackground")
+        }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let s = self else { return }
+            s.brlog("willEnterForeground")
             // 回前台：若之前在播，恢复会话并播放
-            if let s = self, s.player.currentItem != nil, s.player.timeControlStatus != AVPlayer.TimeControlStatus.playing {
+            if s.player.currentItem != nil, s.player.timeControlStatus != AVPlayer.TimeControlStatus.playing {
                 s.activatePlaybackSession(); s.player.play()
             }
         }
@@ -247,20 +274,20 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
                 self.activatePlaybackSession()
                 self.player.play()
                 self.pushPlaybackState(true)
-                NSLog("[RadioPlayerBridge] 中断结束 → 自动恢复播放")
+                self.brlog("中断结束 → 自动恢复播放")
             }
         }
     }
 
     private func activatePlaybackSession() {
         // 不在主线程同步激活（避免 AVAudioSession Hang Risk，同 AppDelegate 说明）
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let s = AVAudioSession.sharedInstance()
             do {
                 try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 try s.setActive(true)
             } catch {
-                NSLog("[RadioPlayerBridge] 会话激活失败: \(error)")
+                self?.brlog("会话激活失败: \(error)")
             }
         }
     }
