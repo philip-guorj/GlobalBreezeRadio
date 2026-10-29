@@ -30,11 +30,18 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private func brlog(_ msg: String) {
         NSLog("[RP] \(msg)")
         print("[RP] \(msg)")
-        if let h = logHandle {
-            h.seekToEndOfFile()
-            if let data = (msg + "\n").data(using: .utf8) {
-                h.write(data)
+        // 真机证据文件：沙盒 Caches 里追加（iOS FileHandle 无 updating 构造器，读改写）
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        let u = dir.appendingPathComponent("RadioPlayerBridge.log")
+        guard let d = msg.data(using: .utf8) else { return }
+        do {
+            var t = ""
+            if FileManager.default.fileExists(atPath: u.path) {
+                t = try String(contentsOf: u, encoding: .utf8)
             }
+            try (t + msg + "\n").write(to: u, atomically: true, encoding: .utf8)
+        } catch {
+            // 取证失败不影响播放
         }
     }
 
@@ -47,20 +54,6 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
 
     private let player = AVPlayer()
     private var bridgeSetup = false
-    /// 沙盒内日志文件（真机证据：stdout/console 流不可靠，file 写入可靠）
-    private lazy var logHandle: FileHandle? = {
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        let u = dir.appendingPathComponent("RadioPlayerBridge.log")
-        do {
-            if FileManager.default.fileExists(atPath: u.path) {
-                return try FileHandle(forUpdatingAt: u)
-            }
-            try "".write(to: u, atomically: true, encoding: .utf8)
-            return try FileHandle(forUpdatingAt: u)
-        } catch {
-            return nil
-        }
-    }()
     /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
     private var statusObs: NSKeyValueObservation?
 
