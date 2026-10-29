@@ -37,6 +37,33 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         return f
     }()
 
+    /// 从网页拿当前电台列表里的图标地址，后台预取进磁盘缓存（只取前 80 个，避免打爆代理）
+    private func prefetchStationIcons() {
+        guard let wv = Self.findBridgeWebView() else { return }
+        let js = "(function(){try{var l=(window.stations||(window.BR&&BR.stations)||[]);return JSON.stringify(l.slice(0,80).map(function(s){return s&&(s.favicon||s.icon||'')||''}))}catch(e){return '[]'}})()"
+        wv.evaluateJavaScript(js) { [weak self] value, _ in
+            guard let json = value as? String,
+                  let data = json.data(using: .utf8),
+                  let arr = (try? JSONSerialization.jsonObject(with: data)) as? [String] else { return }
+            let urls = arr.filter { !$0.isEmpty }
+            self?.brlog("预取电台图标 \(urls.count) 个")
+            NowPlayingManager.prefetchIcons(urls)
+        }
+    }
+
+    /// 供其它原生类（NowPlayingManager 等）复用的落盘日志：统一进 Documents/rp.log
+    static func slog(_ msg: String) {
+        NSLog("[NP] %@", msg)
+        print("[NP] \(msg)")
+        do {
+            let url = Self.logFileURL
+            var existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            if existing.utf8.count > 200_000 { existing = String(existing.suffix(100_000)) }
+            existing += "\(tsFormatter.string(from: Date())) [NP] \(msg)\n"
+            try existing.write(to: url, atomically: true, encoding: .utf8)
+        } catch { /* 取证失败不影响播放 */ }
+    }
+
     private func brlog(_ msg: String) {
         NSLog("[RP] %@", msg)
         print("[RP] \(msg)")
@@ -153,6 +180,8 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         observeAppLifecycle()
         bridgeSetup = true
         brlog("已注入 window.RadioPlayer（code=\(Self.versionCode)）\(sessionDesc())")
+        // 预取电台图标：换台时命中磁盘缓存 → 封面一次到位，不闪 App 图标、不拖上一台的图
+        prefetchStationIcons()
     }
 
     /// 音频会话当前状态（取证：确认锁屏后会话是否被系统停用）
