@@ -66,6 +66,10 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private var nativeRetryCount = 0
     private var lastPlayUrl: String = ""
     private var activateTries = 0
+    // 锁屏「正在播放」所需元数据（由 shim 的 setStationName/setStationIcon 喂入）
+    private var stationName: String = ""
+    private var stationFavicon: String = ""
+    private var nowPlayingSubtitle: String = ""
     private var lifecycleObs: [NSObjectProtocol] = []
 
     // 定时关闭（熄屏后仍由原生真正停播，与 Android setSleepTimer 语义一致）
@@ -215,6 +219,17 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         case "setSleepTimer":   setSleepTimer(body["s"] as? Int ?? 0)
         case "cancelSleepTimer": cancelSleepTimer()
         case "exitApp":  exitApp()
+        // 锁屏「正在播放」：原生播放时网页 DOM 不再发 play/pause 事件，
+        // 必须由桥把电台名/图标/播放态直接喂给 NowPlayingManager。
+        case "setStationName":
+            stationName = body["name"] as? String ?? ""
+            refreshNowPlaying()
+        case "setStationIcon":
+            stationFavicon = body["url"] as? String ?? ""
+            refreshNowPlaying()
+        case "updateNotificationSubtitle":
+            nowPlayingSubtitle = body["s"] as? String ?? ""
+            refreshNowPlaying()
         // Android-only / 纯 no-op 桩（见 js shim）：setAuthToken/setAppName/setStation*
         //  download*/setPlaylist*/setCodec/getLog/... —— 收到不做事，保证不报错。
         default:
@@ -256,9 +271,10 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         activatePlaybackSession()
         player.play()
         brlog("play(\(isHls ? "HLS" : "stream")) \(finalUrl.prefix(80))")
+        refreshNowPlaying()
     }
 
-    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause(); brlog("pause（JS 调用）") } }
+    private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause(); brlog("pause（JS 调用）"); refreshNowPlaying() } }
     private func resume() { if player.timeControlStatus != AVPlayer.TimeControlStatus.playing { player.play(); brlog("resume（JS 调用）") } }
 
     private func stop() {
@@ -266,6 +282,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         player.pause()
         player.replaceCurrentItem(with: nil)
         pushPlaybackState(false)
+        refreshNowPlaying()
         brlog("stop")
     }
 
@@ -377,6 +394,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             }
             let reason = p.reasonForWaitingToPlay?.rawValue ?? "-"
             self.brlog("timeControlStatus=\(st) reason=\(reason)")
+            if st == "playing" || st == "paused" {
+                self.refreshNowPlaying()
+            }
         }
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.brlog("didEnterBackground")
@@ -405,12 +425,24 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// 把当前电台 + 播放态推给锁屏「正在播放」（不依赖网页 DOM 事件）
+    private func refreshNowPlaying() {
+        let playing = (player.timeControlStatus == .playing)
+        let s = AVAudioSession.sharedInstance()
+        brlog("NowPlaying push title=\(stationName.isEmpty ? "-" : stationName) playing=\(playing) cat=\(s.category.rawValue) active=\(s.isOtherAudioPlaying ? "other" : "ok")")
+        NowPlayingManager.shared.setNativeNowPlaying(title: stationName,
+                                                     isPlaying: playing,
+                                                     faviconURL: stationFavicon,
+                                                     artist: nowPlayingSubtitle)
+    }
+
     private func activatePlaybackSession() {
         // 不在主线程同步激活（避免 AVAudioSession Hang Risk，同 AppDelegate 说明）
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let s = AVAudioSession.sharedInstance()
             do {
-                try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                // 同 AppDelegate：必须非混音，否则拿不到 Now Playing（锁屏无卡片）
+                try s.setCategory(.playback, mode: .default, options: [])
                 try s.setActive(true)
             } catch {
                 self?.brlog("会话激活失败: \(error)")
@@ -532,13 +564,13 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       RP.setCodec           = function(c){ /* AVPlayer 自动探测；.m3u8 走 HLS */ };
       RP.setAuthToken       = function(t){ /* 直播流不经 auth；保留不报错 */ };
       RP.setAppName         = function(n){ /* NowPlaying 标题由 NowPlayingManager 承载 */ };
-      RP.setStationName     = function(n){};
-      RP.setStationIcon     = function(u){};
+      RP.setStationName     = function(n){ post('setStationName', { name: String(n || '') }); };
+      RP.setStationIcon     = function(u){ post('setStationIcon', { url: String(u || '') }); };
       RP.setStationId       = function(id){};
       RP.setStationDelay    = function(d){};
       RP.setStationIconBitmap    = function(b64){ /* 图标走 NowPlayingManager canvas 通道 */ };
       RP.setStationIconBitmapFor = function(u,b64){};
-      RP.updateNotificationSubtitle = function(s){ /* iOS 锁屏副标题由 NowPlayingManager 更新 */ };
+      RP.updateNotificationSubtitle = function(s){ post('updateNotificationSubtitle', { s: String(s || '') }); };
       RP.download           = function(u,f){ /* iOS 更新走 App Store，无 APK 下载 */ };
       RP.downloadBase64     = function(b,f){};
       RP.downloadUpdate     = function(u,code,name){};
