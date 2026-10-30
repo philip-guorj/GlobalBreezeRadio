@@ -382,7 +382,7 @@ const translations = {
         iapNoRegNeeded: '无需注册即可购买；登录仅用于在多台设备间同步已购内容',
         vipStartListening: '开始畅听',
         vipValidUntil: '有效期至 {0}',
-        vipPayUnavailable: '支付通道暂不可用，可使用邀请码兑换',
+        vipPayUnavailable: '支付通道暂不可用，稍后再试；可免费领取 VIP（邀请码赠送）',
         vipSubscribeBtn: '开通 / 订阅 VIP',
         vipLoginBtn: '登录 / 注册',
         vipLoginPrompt: '登录后可开通或继续订阅，也可换一个身份登录',
@@ -758,13 +758,13 @@ const translations = {
         // —— 账号卡 / 同步模式 / 下载管理 / 下拉刷新 ——
         mineInviteTitle: '🎟 输入邀请码，领取免费 VIP 会员',
         mineInvitePlaceholder: '输入邀请码',
-        mineInviteRedeem: '兑换',
+        mineInviteRedeem: '领取',
         mineInviteInputBtn: '邀请码输入',
         mineInviteInputTitle: '🎟 邀请码输入',
-        mineInviteInputHint: '输入邀请码，VIP 时长将累加',
-        // —— 邀请码来源说明（中性表述：官方免费发放，非付费购买）+ VIP 弹窗里的低权重文字链 ——
-        mineInviteSourceNote: '邀请码由官方免费发放（活动奖励或客服赠予），无需付费。',
-        vipInviteLink: '已有邀请码？点此兑换',
+        mineInviteInputHint: '输入邀请码，免费领取 VIP 时长（官方赠送）',
+        // —— 邀请码来源说明（中性表述：官方免费发放，非付费购买；非“替代内购”的解锁路径）+ VIP 弹窗里的低权重文字链 ——
+        mineInviteSourceNote: '邀请码由官方免费赠送（活动奖励/客服赠予），非付费凭证；仅限会员到期前可用。',
+        vipInviteLink: '已有邀请码？领取免费 VIP 时长',
         // —— 邀请码窗口限制（仅会员到期前 N 日内可用；充值订阅不受限） ——
         inviteTooEarly: '会员还剩 {0} 天到期，到期前 {1} 天内才能使用邀请码续期',
         inviteTooEarlyNoDays: '到期前 {0} 天内才能使用邀请码续期',
@@ -894,6 +894,7 @@ const translations = {
         voiceNoPermission: '需要麦克风权限，请在系统设置中允许',
         voiceUnsupported: '当前环境不支持录音',
         voiceHeard: '听到：',
+        voicePrivacyNote: '语音搜索录音仅用于转写为文字，原始录音不保存；登录仅用于同步权益，邮箱不做广告用途。',
         noSearchResults: '没有搜索到匹配电台，请试试其它词组',
         searchLocalNoMatch: '本地没有匹配电台，请点击"搜索"按钮启动查询服务器数据库',
         searchServerSearching: '正在联网搜索，请稍候......',
@@ -1943,6 +1944,7 @@ const translations = {
         voiceNoPermission: 'Microphone permission required',
         voiceUnsupported: 'Recording not supported here',
         voiceHeard: 'Heard: ',
+        voicePrivacyNote: 'Voice search recordings are used only for transcription and are not stored; logging in only syncs your purchases and does not use your email for ads.',
         noSearchResults: 'No matching stations found, try different keywords',
         searchLocalNoMatch: 'No local matches, click the "Search" button to search server database',
         searchServerSearching: 'Searching online, please wait......',

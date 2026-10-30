@@ -1,6 +1,6 @@
 /**
  * recording-manager.js — 下载管理页
- * 职责：展示 BR_Cache 中的已缓存条目，支持播放、删除、导出MP3、停止下载
+ * 职责：展示 BR_Cache 中的已缓存条目，支持播放、删除、停止下载（不含任何文件导出功能）
  * 依赖：cache-system.js（playCacheStation, deleteCache, deleteCacheById, stopCaching, _brCachingStations, showToast）
  */
 
@@ -163,7 +163,6 @@ async function _doRefreshRecordings() {
         // 批量操作按钮栏（放在筛选栏之上）
         const allSelected = _selectedIds.size === completed.length;
         const delLabel = _t('deleteSelected');
-        const expLabel = _t('exportSelected');
         const selAllLabel = allSelected ? _t('deselectAll') : _t('selectAll');
         const hasSel = _selectedIds.size > 0;
         const disCls = hasSel ? '' : ' recording-batch-bar-btn--disabled';
@@ -172,7 +171,6 @@ async function _doRefreshRecordings() {
             <button class="recording-batch-bar-btn" onclick="_toggleSelectAll()">${_split2x2(selAllLabel)}</button>
             <button class="recording-batch-bar-btn${disCls}" onclick="_clearBatchSelection()">${_split2x2(typeof _t === 'function' ? _t('clearSelection') : '清除选择')}</button>
             <button class="recording-batch-bar-btn${disCls}" onclick="_batchPlaySelected()">${_split2x2(typeof _t === 'function' ? _t('batchPlay') : '批量播放')}</button>
-            <button class="recording-batch-bar-btn recording-batch-bar-btn--exp${disCls}" onclick="_batchExportSelected()">${_split2x2(expLabel)}</button>
             <button class="recording-batch-bar-btn recording-batch-bar-btn--del${disCls}" onclick="_confirmBatchDelete()">${_split2x2(delLabel)}</button>
         </div>`;
 
@@ -226,7 +224,6 @@ async function _doRefreshRecordings() {
             </div>
             ${_batchMode ? '' : `<div class="recording-item-actions">
                 <button class="recording-action-btn" onclick="event.stopPropagation(); _playDownload('${cacheId}', '${rId}')" title="${isActive ? '暂停' : '播放'}">${isActive ? '⏸' : '▶️'}</button>
-                <button class="recording-action-btn" onclick="event.stopPropagation(); _exportDownload('${cacheId}', '${rId}')" title="导出MP3">💾</button>
                 <button class="recording-action-btn recording-action-btn--danger" onclick="event.stopPropagation(); _confirmDeleteDownload('${cacheId}', '${rId}', '${sName.replace(/'/g, "\\'")}')" title="删除">🗑️</button>
             </div>`}
             ${isActive && !_batchMode ? `
@@ -475,51 +472,6 @@ async function _doDeleteDownload(cacheId, stationId, name) {
     setTimeout(refreshRecordings, 300);
 }
 
-async function _exportDownload(cacheId, stationId) {
-    const entry = await _getCacheEntryByCacheId(cacheId);
-    if (!entry) { showToast('缓存数据未找到'); return; }
-
-    const sName = entry.name || entry.stationName || entry.stationId || stationId || 'unknown';
-    // 文件名：电台名称_开始时间_时长.mp3（电台名称存入 ID3 标签）
-    const safeName = _sanitizeFilename(sName, 40);
-    const startTime = entry.cachedAt ? new Date(entry.cachedAt) : new Date();
-    const timeStr = _formatTimeForFilename(startTime);
-    const durationMin = entry.durationMs ? Math.round(entry.durationMs / 60000) : 0;
-    const durationStr = durationMin > 0 ? `_${durationMin}min` : '';
-    const fileName = `${safeName}_${timeStr}${durationStr}.mp3`;
-    
-    showToast('正在准备导出...');
-
-    try {
-        let blob = _blobFromCacheEntry(entry);
-
-        // 兜底：如果 _getCacheEntryByCacheId 返回的条目不完整，从 IndexedDB 重读
-        if (!blob) {
-            const db = await new Promise((resolve, reject) => {
-                const req = indexedDB.open('BreezeRadioCache', window.CACHE_DB_VERSION || 2);
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
-            });
-            const tx = db.transaction(['audioCache'], 'readonly');
-            const store = tx.objectStore('audioCache');
-            const fullEntry = await new Promise((resolve, reject) => {
-                const req = store.get(cacheId);
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
-            });
-            db.close();
-            blob = _blobFromCacheEntry(fullEntry);
-            if (!blob) { showToast('缓存数据为空'); return; }
-        }
-
-        // 注入 ID3 标签（电台名称写入 MP3 元数据）
-        try { blob = _injectId3Tags(blob, sName); } catch (e) { /* 标签注入失败不影响下载 */ }
-        await _downloadBlob(blob, fileName);
-        showToast(_rmT('downloadStarted', '已开始下载: ') + fileName);
-    } catch (e) {
-        showToast(_rmT('exportFailed', '导出失败: ') + e.message);
-    }
-}
 
 // ============ IndexedDB 读取 ============
 
@@ -569,110 +521,8 @@ async function _getCacheEntryByCacheId(cacheId) {
 }
 
 // 工具：从缓存条目提取 Blob（兼容 audioData/segmentData 和旧 blob/segments 格式）
-function _blobFromCacheEntry(entry) {
-    if (!entry) return null;
-    if (entry.type === 'hls') {
-        const segs = entry.segmentData || entry.segments;
-        if (segs && segs.length > 0) {
-            if (segs[0] instanceof ArrayBuffer) {
-                return new Blob(segs.map(function(buf) { return new Blob([buf], { type: 'video/MP2T' }); }), { type: 'video/mp2t' });
-            }
-            return new Blob(segs, { type: 'video/mp2t' });
-        }
-        return null;
-    }
-    // direct
-    if (entry.audioData instanceof ArrayBuffer) {
-        return new Blob([entry.audioData], { type: 'audio/mpeg' });
-    }
-    return entry.blob || null;
-}
 
-// ============ ID3 标签注入 ============
-// 将电台名称写入 MP3 文件元数据（ID3v2.3），便于在文件管理器中查看
-function _injectId3Tags(blob, stationName) {
-    var encoder = new TextEncoder();
-    var enc = 0x03; // UTF-8
 
-    function _id3Frame(frameId, data) {
-        var buf = new Uint8Array(10 + data.length);
-        for (var i = 0; i < 4; i++) buf[i] = frameId.charCodeAt(i);
-        var sz = data.length;
-        buf[4] = (sz >> 24) & 0xFF;
-        buf[5] = (sz >> 16) & 0xFF;
-        buf[6] = (sz >> 8) & 0xFF;
-        buf[7] = sz & 0xFF;
-        buf[8] = buf[9] = 0;
-        buf.set(data, 10);
-        return buf;
-    }
-
-    var frames = [];
-    // TIT2 = 标题 = 电台名称
-    frames.push(_id3Frame('TIT2', new Uint8Array([enc, ...encoder.encode(stationName)])));
-    // TPE1 = 艺术家 = 寰宇听风
-    frames.push(_id3Frame('TPE1', new Uint8Array([enc, ...encoder.encode('\u73af\u5b87\u542c\u98ce')])));
-
-    var framesSize = frames.reduce(function(s, f) { return s + f.length; }, 0);
-    var header = new Uint8Array(10);
-    header[0] = 0x49; header[1] = 0x44; header[2] = 0x33; // "ID3"
-    header[3] = 0x03; header[4] = 0x00; // v2.3
-    header[5] = 0x00; // flags
-    // Syncsafe size
-    header[6] = (framesSize >> 21) & 0x7F;
-    header[7] = (framesSize >> 14) & 0x7F;
-    header[8] = (framesSize >> 7) & 0x7F;
-    header[9] = framesSize & 0x7F;
-
-    return new Blob([header].concat(frames).concat([blob]), { type: 'audio/mpeg' });
-}
-
-// ============ 下载工具 ============
-
-async function _downloadBlob(blob, filename) {
-    const safeName = filename.replace(/[/\\?%*:|"<>]/g, '_');
-    const isAndroid = !!(window.RadioPlayer && typeof window.RadioPlayer.downloadBase64 === 'function');
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isMobile = isAndroid || isIOS || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-    if (isAndroid) {
-        try {
-            const b64 = await new Promise((resolve, reject) => {
-                const r = new FileReader();
-                r.onload = () => resolve(r.result.split(',')[1] || '');
-                r.onerror = () => reject(r.error);
-                r.readAsDataURL(blob);
-            });
-            window.RadioPlayer.downloadBase64(b64, safeName);
-            return;
-        } catch (e) {
-            console.warn('[download-mgr] Android downloadBase64 失败, 降级:', e.message);
-        }
-    }
-
-    if (isMobile) {
-        try {
-            const file = new File([blob], safeName, { type: 'audio/mpeg' });
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({ files: [file], title: safeName });
-                return;
-            }
-        } catch (e) {
-            if (e.name === 'AbortError') return;
-            console.warn('[download-mgr] Web Share API 失败, 降级:', e.message);
-        }
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = safeName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
 
 // ============ 工具函数 ============
 
@@ -740,11 +590,6 @@ function _updateNavDownloadCount() {
 }
 
 // ============ 停止当前播放 ============
-function stopDownloadPlayback() {
-    _dlActive = null;
-    const list = document.getElementById('recordingList');
-    if (list) list.querySelectorAll('.recording-item--active').forEach(el => el.classList.remove('recording-item--active'));
-}
 
 // ============ 批量管理 ============
 
@@ -817,71 +662,6 @@ function _clearBatchFilter() {
     refreshRecordings();
 }
 
-async function _batchExportSelected() {
-    var _t = window.t || function(k) { return k; };
-    if (_selectedIds.size === 0) return;
-    const ids = Array.from(_selectedIds);
-    showToast('正在打包选中文件...');
-
-    try {
-        const zipFiles = [];
-        for (const cacheId of ids) {
-            const entry = await _getCacheEntryByCacheId(cacheId);
-            if (!entry) continue;
-            const sName = entry.name || entry.stationName || entry.stationId || cacheId || 'unknown';
-            // 文件名：电台名称_开始时间_时长.mp3
-            const safeName = _sanitizeFilename(sName, 40);
-            const startTime = entry.cachedAt ? new Date(entry.cachedAt) : new Date();
-            const timeStr = _formatTimeForFilename(startTime);
-            const durationMin = entry.durationMs ? Math.round(entry.durationMs / 60000) : 0;
-            const durationStr = durationMin > 0 ? `_${durationMin}min` : '';
-            const fileName = `${safeName}_${timeStr}${durationStr}.mp3`;
-
-            let blob = _blobFromCacheEntry(entry);
-            // 兜底：从 IndexedDB 直接重新读取
-            if (!blob) {
-                try {
-                    const db = await new Promise(function(resolve, reject) {
-                        var req = indexedDB.open('BreezeRadioCache', window.CACHE_DB_VERSION || 2);
-                        req.onsuccess = function() { resolve(req.result); };
-                        req.onerror = function() { reject(req.error); };
-                    });
-                    var tx = db.transaction(['audioCache'], 'readonly');
-                    var store = tx.objectStore('audioCache');
-                    var fullEntry = await new Promise(function(resolve, reject) {
-                        var req = store.get(cacheId);
-                        req.onsuccess = function() { resolve(req.result); };
-                        req.onerror = function() { reject(req.error); };
-                    });
-                    db.close();
-                    blob = _blobFromCacheEntry(fullEntry);
-                    if (!blob) continue;
-                } catch (e) {
-                    console.warn('[batch-export] fallback read failed:', cacheId, e);
-                    continue;
-                }
-            }
-            // 注入 ID3 标签（电台名称写入 MP3 元数据）
-            try { blob = _injectId3Tags(blob, sName); } catch (e) { /* 标签注入失败不影响导出 */ }
-            const buf = await blob.arrayBuffer();
-            zipFiles.push({ name: fileName, data: buf });
-        }
-
-        if (zipFiles.length === 0) {
-            showToast('没有可导出的文件');
-            return;
-        }
-
-        const zipBuf = _createZipBlob(zipFiles);
-        const zipBlob = new Blob([zipBuf], { type: 'application/zip' });
-        const zipName = `radio_downloads_${new Date().toISOString().slice(0, 10)}.zip`;
-        await _downloadBlob(zipBlob, zipName);
-        showToast(_rmT('exportZipDone', '✅ 已导出 {0} 个文件为 ZIP').replace('{0}', zipFiles.length));
-    } catch (e) {
-        console.error('[recording-manager] batch export failed:', e);
-        showToast(_rmT('exportFailed', '导出失败: ') + e.message);
-    }
-}
 
 function _confirmBatchDelete() {
     var _t = window.t || function(k) { return k; };
@@ -1431,7 +1211,6 @@ function _createZipBlob(files) {
 
 // ============ 全局导出 ============
 window.refreshRecordings = refreshRecordings;
-window.stopDownloadPlayback = stopDownloadPlayback;
 window._updateNavDownloadCount = _updateNavDownloadCount;
 window._stopDownloadById = _stopDownloadById;
 window._toggleBatchMode = _toggleBatchMode;
@@ -1439,7 +1218,6 @@ window._toggleBatchSelect = _toggleBatchSelect;
 window._toggleSelectAll = _toggleSelectAll;
 window._batchDeleteSelected = _confirmBatchDelete;
 window._confirmBatchDelete = _confirmBatchDelete;
-window._batchExportSelected = _batchExportSelected;
 window._clearBatchSelection = _clearBatchSelection;
 window._batchPlaySelected = _batchPlaySelected;
 window._playerPrev = _playerPrev;
@@ -1449,7 +1227,6 @@ window._playerToggleMode = _playerToggleMode;
 window._playerSpeedDown = _playerSpeedDown;
 window._playerSpeedUp = _playerSpeedUp;
 window._playDownload = _playDownload;
-window._exportDownload = _exportDownload;
 window._applyBatchFilter = _applyBatchFilter;
 window._clearBatchFilter = _clearBatchFilter;
 

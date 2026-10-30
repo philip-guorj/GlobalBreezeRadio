@@ -281,7 +281,7 @@
                 .catch(function () { return null; });
         },
 
-        /** 用邀请码兑换免费 VIP（服务端真实发放）。返回 Promise<{ok,message,data}> */
+        /** 用邀请码领取免费 VIP（官方赠送；服务端真实发放）。返回 Promise<{ok,message,data}> */
         redeemInviteCode: function (code) {
             return new Promise(function (resolve) {
                 var token = api._token();
@@ -526,8 +526,7 @@
             noteEl.textContent = opts.note || '';
             noteEl.style.cssText = 'font-size:var(--font-xs);color:#999;margin-bottom:12px;';
 
-            // 邀请码兑换区：默认折叠，不与「开通会员」并列为主视觉，
-            // 避免被审核读成「第二条付费解锁路径」（App Store 3.1.1 观感风险）。
+            // 邀请码赠送区：低权重、折叠展示；仅为官方免费赠送（活动奖励/客服赠予），非“内购替代解锁路径”（App Store 3.1.1 风险规避）。
             var inviteArea = document.createElement('div');
             inviteArea.id = 'br-vip-invite-area';
             inviteArea.style.cssText = 'display:none;margin-top:12px;';

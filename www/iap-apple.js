@@ -578,6 +578,15 @@
             box.appendChild(noRegTip);
         }
 
+        // 5.1 隐私披露（App 内显著提示）：语音搜索录音仅用于转写，不保存原始音频；
+        // 登录仅同步权益，不作广告用途。
+        var privacyNote = document.createElement('div');
+        privacyNote.textContent = _t2('voicePrivacyNote');
+        privacyNote.style.cssText = 'font-size:var(--font-xs,11px);color:#8a8e93;background:rgba(0,122,255,.05);'
+            + 'border:1px dashed rgba(0,122,255,.35);border-radius:8px;padding:9px 12px;line-height:1.5;'
+            + 'margin:-8px 2px 12px;';
+        box.appendChild(privacyNote);
+
         var rows = productRows();
         _diagSend();   // 商品/offer 结构上报（可靠定位价格显示类问题）
         if (!isAvailable()) {
