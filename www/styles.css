@@ -2095,9 +2095,8 @@
             gap: 10px;
             margin-top: 4px;
         }
-        .explore-btn-row .explore-search-btn {
+        .explore-btn-row > * {
             flex: 1;
-            width: auto;
         }
         /* 与「重置」按钮同色：白底/深色灰底，靠字重区分主次 */
         .explore-search-btn {
@@ -2128,23 +2127,25 @@
         .explore-reset-btn:active { transform: scale(0.97); }
         /* AI 搜索大按钮：与简单搜索区分开，非会员显示 VIP 🔒 */
         .explore-ai-btn {
-            width: 100%;
-            margin-top: 10px;
-            padding: 13px 16px;
+            height: 44px;
+            padding: 0 12px;
             border: none;
-            border-radius: 12px;
+            border-radius: 10px;
             background: linear-gradient(135deg, #6a5cff 0%, #2f8bff 100%);
             color: #fff;
-            font-size: var(--font-15, 15px);
+            font-size: 14px;
             font-weight: 700;
-            letter-spacing: 0.3px;
+            letter-spacing: 0.2px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 6px;
             cursor: pointer;
-            box-shadow: 0 4px 14px rgba(74, 108, 255, 0.26);
+            box-shadow: 0 2px 8px rgba(74, 108, 255, 0.24);
             transition: transform 0.15s, box-shadow 0.15s;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .explore-ai-btn:active { transform: scale(0.98); }
         .explore-ai-btn.vip-locked {

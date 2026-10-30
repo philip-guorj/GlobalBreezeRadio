@@ -648,15 +648,14 @@
             + '  </div>'
             + '  <div class="explore-btn-row">'
             + '    <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
+            + '    <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
+            + '      <span class="explore-ai-star">✨</span>'
+            + '      <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
+            + '      <span class="explore-ai-lock" id="exploreAiLock"></span>'
+            + '    </button>'
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
-            // AI 搜索独立成一个大按钮：简单搜索谁都能用，AI 是会员功能
-            + '  <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
-            + '    <span class="explore-ai-star">✨</span>'
-            + '    <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
-            + '    <span class="explore-ai-lock" id="exploreAiLock"></span>'
-            + '  </button>'
-            // 语音搜索胶囊按钮，紧跟AI按钮下方
+            // 语音搜索胶囊按钮，独立一行
             + '  <button class="explore-mic-fab" id="exploreMicBtn" title="' + _t('voiceSearch') + '" aria-label="' + _t('voiceSearch') + '">'
 + '<span class="explore-mic-icon">🎤</span>'
 + '<span class="explore-mic-text">' + _t('voiceBtnLabel') + '</span>'
