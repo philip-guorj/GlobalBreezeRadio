@@ -1990,7 +1990,7 @@
         /* ============ 探索页（更多） ============ */
         .explore-container { padding: 16px; padding-bottom: 24px; }
         .explore-section {
-            background: var(--gray-100);
+            background: transparent;
             border-radius: 12px;
             padding: 16px;
             margin-bottom: 16px;
@@ -2100,9 +2100,10 @@
         }
         /* 探索页操作按钮：统一风格，等宽分配 */
         .explore-search-btn,
-        .explore-reset-btn {
+        .explore-reset-btn,
+        .explore-ai-btn {
             height: 44px;
-            padding: 0 8px;
+            padding: 0 10px;
             border: none;
             border-radius: 10px;
             background: rgba(255, 255, 255, 0.08);
@@ -2114,33 +2115,24 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-        }
-        .explore-search-btn:active,
-        .explore-reset-btn:active { transform: scale(0.97); }
-        .explore-search-btn:active { background: rgba(255, 255, 255, 0.14); }
-        .explore-reset-btn:active { background: rgba(255, 255, 255, 0.14); }
-        /* AI 搜索按钮：品牌色，适配行高 */
-        .explore-ai-btn {
-            height: 44px;
-            padding: 0 10px;
-            border: none;
-            border-radius: 10px;
-            background: linear-gradient(135deg, #6a5cff 0%, #2f8bff 100%);
-            color: #fff;
-            font-size: 14px;
-            font-weight: 600;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 5px;
-            cursor: pointer;
-            box-shadow: 0 2px 8px rgba(74, 108, 255, 0.28);
-            transition: transform 0.15s, box-shadow 0.15s;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
             pointer-events: auto;
         }
+        /* 智能搜索：品牌色 */
+        .explore-ai-btn {
+            background: linear-gradient(135deg, #6a5cff 0%, #2f8bff 100%);
+            color: #fff;
+            font-weight: 600;
+        }
+        .explore-search-btn:active,
+        .explore-reset-btn:active,
+        .explore-ai-btn:active { transform: scale(0.97); }
+        .explore-search-btn:active { background: rgba(255, 255, 255, 0.14); }
+        .explore-reset-btn:active { background: rgba(255, 255, 255, 0.14); }
+        .explore-ai-btn:active { background: linear-gradient(135deg, #5a4cef 0%, #1f7fef 100%); }
         .explore-ai-btn:active { transform: scale(0.98); }
         .explore-ai-btn.vip-locked {
             background: linear-gradient(135deg, #9aa4b2 0%, #6f7a89 100%);
@@ -2172,47 +2164,12 @@
             -webkit-touch-callout: none;
             -webkit-tap-highlight-color: transparent;
             pointer-events: auto;
-            /* 面：不透明实心胶囊（底色兜底，避免任何透视感） */
+            /* 面：纯色扁平胶囊（无渐变、无边框、无阴影） */
             background-color: #5b52f2;
-            background-image: radial-gradient(ellipse at 50% 32%,
-                #8a7bff 0%,
-                #6a5cf7 42%,
-                #4f46dd 74%,
-                #3f37c2 100%);
-            box-shadow:
-                /* 侧壁：四周均匀厚度，垂直于屏幕凸出，不带方向 */
-                0 0 0 7px #3a34a8,
-                /* 侧壁外侧一道细高光，勾出金属边缘 */
-                0 0 0 8px rgba(255, 255, 255, 0.10),
-                /* 顶面内高光（光源在上） */
-                inset 0 3px 6px rgba(255, 255, 255, 0.34),
-                /* 底部内暗边：胶囊下缘向内收，形成鼓起的弧度 */
-                inset 0 -7px 12px rgba(0, 0, 0, 0.28),
-                inset 0 0 0 2px rgba(255, 255, 255, 0.18),
-                /* 光晕：对称、无方向，贴近按钮，避免糊到下面内容 */
-                0 0 12px rgba(111, 99, 255, 0.55),
-                0 0 26px rgba(91, 82, 242, 0.26),
-                /* 极淡落地影，帮助"浮起来"而不产生倾斜感 */
-                0 6px 16px rgba(28, 24, 96, 0.32);
+            box-shadow: none;
             transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
-        /* 顶面镜面高光点 */
-        .explore-mic-fab::after {
-            content: '';
-            position: absolute;
-            top: 7%;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 44%;
-            height: 26%;
-            border-radius: 50%;
-            background: radial-gradient(ellipse at 50% 50%,
-                rgba(255, 255, 255, 0.34) 0%,
-                rgba(255, 255, 255, 0.10) 45%,
-                rgba(255, 255, 255, 0) 76%);
-            filter: blur(0.5px);
-            pointer-events: none;
-        }
+
         /* 按下：压进去 —— 侧壁变薄、高光消失、底部内暗边加重 */
         .explore-mic-fab:active {
             transform: scale(0.97);
@@ -2381,7 +2338,7 @@
             color: var(--gray-500); font-size: var(--font-13);
         }
         @media (prefers-color-scheme: dark) {
-            .explore-section { background: #1f1f1f; }
+            .explore-section { background: transparent; }
             .explore-btn { background: #272727; border-color: #333; color: #d4d4d4; }
             .explore-reset-btn,
             .explore-search-btn {
