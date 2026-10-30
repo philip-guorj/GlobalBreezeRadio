@@ -388,7 +388,7 @@
         /** 开通成功后的「欢迎 / 祝贺」页：确认会员身份，并重放被拦截的操作 */
         showActivated: function () {
             api._pendingFeature = null;
-            var benefits = [_t('vipB1'), _t('vipB3')].filter(function (x) { return !!x; });
+            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB5'), _t('vipB6')].filter(function (x) { return !!x; });
             var note = '';
             try {
                 var exp = api.getVipExpire();
