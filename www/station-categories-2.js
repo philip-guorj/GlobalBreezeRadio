@@ -159,8 +159,11 @@
 
     /** AI 搜索：大白话语义检索。显式按钮触发，仅 VIP 可用。 */
     window._doExploreAISearch = function() {
+        console.log('[DEBUG] _doExploreAISearch called');
         var _t = window.t || function(k) { return k; };
         var resultsEl = document.getElementById('exploreResults');
+        if (!resultsEl) { console.log('[DEBUG] exploreResults NOT FOUND'); return; }
+        console.log('[DEBUG] exploreResults found:', resultsEl);
         if (!resultsEl) return;
         var kwInput = document.getElementById('exploreKeyword');
         var kw = kwInput ? kwInput.value.trim() : '';
