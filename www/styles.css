@@ -2148,7 +2148,7 @@
         }
         .explore-ai-btn .explore-ai-star { font-size: 17px; line-height: 1; }
         .explore-ai-btn .explore-ai-lock { font-size: var(--font-12, 12px); opacity: 0.92; }
-        /* 语音搜索：胶囊形悬浮按钮（图标+文字），钉在页面底部（不随内容滚动） */
+        /* 语音搜索：胶囊形按钮，紧跟操作按钮下方 */
         .explore-mic-fab {
             display: flex;
             align-items: center;
@@ -2166,11 +2166,12 @@
             padding: 0 18px;
             cursor: pointer;
             /* 按住说话：禁用滚动/长按选择/系统长按菜单 */
-            touch-action: none;
+            touch-action: manipulation;
             -webkit-user-select: none;
             user-select: none;
             -webkit-touch-callout: none;
             -webkit-tap-highlight-color: transparent;
+            pointer-events: auto;
             /* 面：不透明实心胶囊（底色兜底，避免任何透视感） */
             background-color: #5b52f2;
             background-image: radial-gradient(ellipse at 50% 32%,
