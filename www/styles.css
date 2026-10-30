@@ -2138,6 +2138,8 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            pointer-events: auto;
+            -webkit-tap-highlight-color: transparent;
         }
         .explore-ai-btn:active { transform: scale(0.98); }
         .explore-ai-btn.vip-locked {
