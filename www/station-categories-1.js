@@ -655,9 +655,6 @@
             + '    </button>'
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
-            + '    <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
-            + '    <span class="explore-ai-lock" id="exploreAiLock"></span>'
-            + '  </button>'
             // 语音搜索胶囊按钮，独立一行
             + '  <button class="explore-mic-fab" id="exploreMicBtn" title="' + _t('voiceSearch') + '" aria-label="' + _t('voiceSearch') + '">'
 + '<span class="explore-mic-icon">🎤</span>'
