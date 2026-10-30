@@ -647,7 +647,7 @@
             + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearch()">'
             + '  </div>'
             + '  <div class="explore-btn-row">'
-            + '    <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
+            + '    <button class="explore-search-btn" onclick="_doExploreSearch();">🔍 ' + _t('exploreSearch') + '</button>'
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
             // AI 搜索独立成一个大按钮
@@ -661,7 +661,8 @@
 + '<span class="explore-mic-icon">🎤</span>'
 + '<span class="explore-mic-text">' + _t('voiceBtnLabel') + '</span>'
 + '</button>'
-            + '</div>';
+            + '</div>'
+            + '<div class="explore-results" id="exploreResults"></div>';
 
         container.innerHTML = html + _buildConnectivityHTML();
         // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
