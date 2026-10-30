@@ -2098,48 +2098,52 @@
         .explore-btn-row > * {
             flex: 1;
         }
-        /* 探索页按钮组：统一风格 */
-        .explore-search-btn,
-        .explore-reset-btn {
-            padding: 11px 8px;
-            border: none;
+        /* 与「重置」按钮同色：白底/深色灰底，靠字重区分主次 */
+        .explore-search-btn {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid var(--gray-300);
             border-radius: 10px;
-            background: rgba(255, 255, 255, 0.08);
-            color: var(--gray-200);
-            font-size: 14px;
+            background: #fff;
+            color: var(--gray-700);
+            font-size: var(--font-14);
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .explore-search-btn:active { transform: scale(0.97); }
+        .explore-reset-btn {
+            padding: 11px 18px;
+            border: 1px solid var(--gray-300);
+            border-radius: 10px;
+            background: #fff;
+            color: var(--gray-700);
+            font-size: var(--font-14);
             font-weight: 500;
             cursor: pointer;
-            transition: background 0.15s, transform 0.15s;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            flex-shrink: 0;
+            transition: transform 0.15s;
         }
-        .explore-search-btn:active,
         .explore-reset-btn:active { transform: scale(0.97); }
-        .explore-search-btn:active { background: rgba(255, 255, 255, 0.14); }
-        .explore-reset-btn:active { background: rgba(255, 255, 255, 0.14); }
         /* AI 搜索大按钮：与简单搜索区分开，非会员显示 VIP 🔒 */
         .explore-ai-btn {
-            height: 44px;
-            padding: 0 12px;
+            width: 100%;
+            margin-top: 10px;
+            padding: 13px 16px;
             border: none;
-            border-radius: 10px;
+            border-radius: 12px;
             background: linear-gradient(135deg, #6a5cff 0%, #2f8bff 100%);
             color: #fff;
-            font-size: 14px;
-            font-weight: 600;
+            font-size: var(--font-15, 15px);
+            font-weight: 700;
+            letter-spacing: 0.3px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
+            gap: 8px;
             cursor: pointer;
-            box-shadow: 0 2px 8px rgba(74, 108, 255, 0.28);
+            box-shadow: 0 4px 14px rgba(74, 108, 255, 0.26);
             transition: transform 0.15s, box-shadow 0.15s;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            pointer-events: auto;
-            -webkit-tap-highlight-color: transparent;
         }
         .explore-ai-btn:active { transform: scale(0.98); }
         .explore-ai-btn.vip-locked {
