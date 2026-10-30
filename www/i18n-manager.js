@@ -887,7 +887,7 @@ const translations = {
         voiceSearch: '语音搜索',
         voiceBtnLabel: '🎤 语音搜索',
         voiceBtnRecording: '● 录音中…',
-        voiceBtnBusy: '… 识别中…'
+        voiceBtnBusy: '… 识别中…',
         voiceRecording: '正在聆听，松开发送（最长 30 秒）',
         voiceUploading: '正在识别…',
         voiceEmpty: '没听清，再说一次',
