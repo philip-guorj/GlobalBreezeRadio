@@ -149,7 +149,9 @@
      * 非会员：「加载更多」加 VIP 🔒；会员：可翻完这 100 条。
      */
     window._doExploreSearch = function() {
+        console.log('[DEBUG] _doExploreSearch called');
         var resultsEl = document.getElementById('exploreResults');
+        console.log('[DEBUG] resultsEl:', resultsEl);
         if (!resultsEl) return;
         var keyword = document.getElementById('exploreKeyword');
         var kw = keyword ? keyword.value.trim() : '';
