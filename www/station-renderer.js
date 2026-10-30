@@ -954,6 +954,12 @@ function displayStations(stationList, showMoreButton, forceShow) {
 
     listEl.innerHTML = html;
     updateHeaderPlaceholder();
+
+    // 预取（第 1 项·预取 + 备用路径）：列表渲染后，后台预热前几个电台的流地址，
+    // 用户点播放时连接已就绪。primeList 内部有 TTL 缓存 + 并发上限 2，重复调用开销可忽略。
+    if (typeof window.AudioPrefetch === 'object' && window.AudioPrefetch && validStations && validStations.length) {
+        try { window.AudioPrefetch.primeList(validStations, 6); } catch (e) {}
+    }
 }
 window.displayStations = displayStations;
 

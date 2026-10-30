@@ -116,6 +116,8 @@
 8. **购买页隐私提示卡截图**（语音录音用途披露）
 9. **邀请码文案修改对比**（兑换 → 领取，免费赠送）
 10. **NSLocationWhenInUseUsageDescription**（Info.plist 截图，注明不申请 GPS）
+11. **iOS 锁屏 Now Playing 界面截图**（Guideline 4.2 直接证据）：显示凤凰卫视资讯台「晚间新闻」正在后台播放；系统级媒体卡片包含台标/封面、节目名、播放/暂停/快退/快进/AirPlay 原生控制，证明 `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` + `UIBackgroundModes=audio` + `AVPlayer` 链路全部生效。
+12. **搜索页 + 语音搜索/AI 智能搜索截图**（Guideline 4.2 / 5.1.1 证据）：关键词「社区电台」经 AI 语义理解为「社区 氛围 生活」并返回 12 条结果；页面可见「语音搜索」入口，对应 `NSMicrophoneUsageDescription`。麦克风录音**仅**上传转写为文字用于检索（不保存音频、不导出、不录音留存），与购买页隐私提示卡、已移除的录音导出功能互为佐证。
 
 ---
 

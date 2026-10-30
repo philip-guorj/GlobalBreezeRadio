@@ -1166,6 +1166,13 @@
         
         // 优先使用缓存版本
         const getUrl = typeof window.getPlaybackUrl === 'function' ? window.getPlaybackUrl : null;
+        // 预取（第 1 项·预取 + 备用路径）：切换电台前先预热流地址，
+        // 提前建立「客户端↔代理↔源站」连接池，点播放时直接复用，隐藏跨洲源站的首字节延迟。
+        // 与下方 getPlaybackUrl 并行执行，命中缓存时几乎零成本；任何异常静默（降级安全）。
+        if (typeof window.AudioPrefetch === 'object' && window.AudioPrefetch && station) {
+            try { window.AudioPrefetch.warm(station).catch(function () {}); } catch (e) {}
+        }
+
         // 原生容器：先等桥注入再解析 URL。否则冷启动首播会把地址解析成 Web 直连/代理地址，
         // 整轮走 WebView <audio>，息屏必然被系统节流停播（Moonrise 等渐进流复现点）。
         if (window.Capacitor && window.Capacitor.isNative !== false && !window.RadioPlayer) {

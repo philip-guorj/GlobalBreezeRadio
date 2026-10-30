@@ -32,6 +32,8 @@ android/.gradle_cache/
 android/build/
 android/captures/
 android/local.properties
+# 根目录 build/（xcodebuild -derivedDataPath 输出）
+build/
 
 # ============ 归档（旧版文件） ============
 _archive/
