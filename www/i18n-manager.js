@@ -1940,7 +1940,7 @@ const translations = {
         voiceSearch: 'Voice search',
         voiceBtnLabel: '🎤 Voice',
         voiceBtnRecording: '● Recording…',
-        voiceBtnBusy: '… Transcribing…'
+        voiceBtnBusy: '… Transcribing…',
         voiceRecording: 'Listening… release to send (max 30s)',
         voiceUploading: 'Transcribing…',
         voiceEmpty: "Didn't catch that, try again",
