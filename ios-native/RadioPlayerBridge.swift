@@ -316,6 +316,24 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         refreshNowPlaying()
     }
 
+    /// 锁屏/锁屏按钮直接调用此方法，绕过 JS 通道（原生已接管播放）
+    public func togglePlayPause() {
+        if player.timeControlStatus == .playing {
+            pause()
+        } else {
+            resume()
+        }
+    }
+    public func skipNext() {
+        Task { [weak self] in
+            _ = await self?.evaluateJS("(function(){try{if(window.playNextStation)window.playNextStation();}catch(e){}})();")
+        }
+    }
+    public func skipPrev() {
+        Task { [weak self] in
+            _ = await self?.evaluateJS("(function(){try{if(window.playPreviousStation)window.playPreviousStation();}catch(e){}})();")
+        }
+    }
     private func pause()  { if player.timeControlStatus == AVPlayer.TimeControlStatus.playing { player.pause(); brlog("pause（JS 调用）"); refreshNowPlaying() } }
     private func resume() { if player.timeControlStatus != AVPlayer.TimeControlStatus.playing { player.play(); brlog("resume（JS 调用）") } }
 
