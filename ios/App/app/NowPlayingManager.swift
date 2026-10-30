@@ -76,25 +76,18 @@ final class NowPlayingManager: NSObject, WKScriptMessageHandler {
     private enum RemoteCmd { case play, pause, toggle, next, prev }
 
     private func handleRemote(_ cmd: RemoteCmd) {
-        let js: String
+        // 原生播放接管后，锁屏按钮必须直接控原生桥；JS 通道已无法影响实际播放（见 RadioPlayerBridge）
         switch cmd {
-        case .play:
-            // 仅在当前暂停时恢复播放，避免“播放中再按播放”反而暂停
-            js = "(function(){try{var a=document.querySelector('audio');if(a&&a.paused){if(window.PlayerCore&&window.PlayerCore.togglePlay)window.PlayerCore.togglePlay();}}catch(e){}})();"
-        case .pause:
-            js = "(function(){try{var a=document.querySelector('audio');if(a&&!a.paused){if(window.PlayerCore&&window.PlayerCore.togglePlay)window.PlayerCore.togglePlay();}}catch(e){}})();"
-        case .toggle:
-            js = "(function(){try{if(window.PlayerCore&&window.PlayerCore.togglePlay)window.PlayerCore.togglePlay();}catch(e){}})();"
+        case .play, .pause, .toggle:
+            // play/pause/toggle 全部转成一次 togglePlayPause：内部已有状态自检，不会多按
+            RadioPlayerBridge.shared.togglePlayPause()
+            refreshNowPlaying()
         case .next:
-            // 下一台：调全局换台入口（PlayerCore 版，含死站自动跳过与显示列表环绕）
-            js = "(function(){try{if(window.playNextStation)window.playNextStation();}catch(e){}})();"
+            RadioPlayerBridge.shared.skipNext()
+            refreshNowPlaying()
         case .prev:
-            // 上一台：同上
-            js = "(function(){try{if(window.playPreviousStation)window.playPreviousStation();}catch(e){}})();"
-        }
-        Task { [weak self] in
-            _ = await self?.evaluateJS(js)
-            self?.refreshNowPlaying()
+            RadioPlayerBridge.shared.skipPrev()
+            refreshNowPlaying()
         }
     }
 
