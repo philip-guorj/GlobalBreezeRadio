@@ -372,7 +372,11 @@
         if (_voice.rec || _voice.uploading) return;
         var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
         btn.classList.toggle('vip-locked', !isVip);
-        btn.textContent = isVip ? '🎤' : '🔒';
+        // 胶囊按钮：图标+文字双span
+        var icon = btn.querySelector('.explore-mic-icon');
+        var text = btn.querySelector('.explore-mic-text');
+        if (icon) icon.textContent = isVip ? '🎤' : '🔒';
+        if (text) text.textContent = isVip ? (_t('voiceBtnLabel') || '🎤 语音搜索') : 'VIP';
         btn.title = isVip ? (_t('voiceSearch') || '语音搜索') : 'VIP';
         _positionMicFab();
     };
@@ -380,17 +384,24 @@
     function _setMicState(state) {
         var btn = document.getElementById('exploreMicBtn');
         if (!btn) return;
+        var icon = btn.querySelector('.explore-mic-icon');
+        var text = btn.querySelector('.explore-mic-text');
+        var _t = window.t || function(k) { return k; };
         if (state === 'recording') {
             btn.classList.add('recording');
             btn.classList.remove('vip-locked');
-            btn.textContent = '●';
+            if (icon) icon.textContent = '●';
+            if (text) text.textContent = _t('voiceBtnRecording') || '● 录音中…';
             btn.disabled = false;
         } else if (state === 'busy') {
             btn.classList.remove('recording');
-            btn.textContent = '…';
+            if (icon) icon.textContent = '…';
+            if (text) text.textContent = _t('voiceBtnBusy') || '… 识别中…';
             btn.disabled = true;
         } else {
             btn.classList.remove('recording');
+            if (icon) icon.textContent = '🎤';
+            if (text) text.textContent = _t('voiceBtnLabel') || '🎤 语音搜索';
             btn.disabled = false;
             window._syncVoiceBtn();
         }

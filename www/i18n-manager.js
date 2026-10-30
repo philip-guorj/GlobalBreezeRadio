@@ -885,6 +885,9 @@ const translations = {
         aiEditQuery: '改词',
         aiEditHint: '改完点「AI 智能搜索」重搜',
         voiceSearch: '语音搜索',
+        voiceBtnLabel: '🎤 语音搜索',
+        voiceBtnRecording: '● 录音中…',
+        voiceBtnBusy: '… 识别中…'
         voiceRecording: '正在聆听，松开发送（最长 30 秒）',
         voiceUploading: '正在识别…',
         voiceEmpty: '没听清，再说一次',
@@ -1935,6 +1938,9 @@ const translations = {
         aiEditQuery: 'Edit',
         aiEditHint: 'Edit the words, then tap AI Smart Search',
         voiceSearch: 'Voice search',
+        voiceBtnLabel: '🎤 Voice',
+        voiceBtnRecording: '● Recording…',
+        voiceBtnBusy: '… Transcribing…'
         voiceRecording: 'Listening… release to send (max 30s)',
         voiceUploading: 'Transcribing…',
         voiceEmpty: "Didn't catch that, try again",

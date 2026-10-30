@@ -1988,7 +1988,7 @@
         }
 
         /* ============ 探索页（更多） ============ */
-        .explore-container { padding: 16px; }
+        .explore-container { padding: 16px; padding-bottom: 130px; }  /* 胶囊按钮52px高+bottom56px+安全区 */
         .explore-section {
             background: var(--gray-100);
             border-radius: 12px;
@@ -2221,6 +2221,7 @@
         /* 按下：压进去 —— 侧壁变薄、高光消失、底部内暗边加重 */
         .explore-mic-fab:active {
             transform: translateX(-50%) scale(0.97);
+            border-radius: 26px;
             box-shadow:
                 0 0 0 3px #3a34a8,
                 inset 0 2px 4px rgba(255, 255, 255, 0.22),
@@ -2275,6 +2276,21 @@
             border: 2px solid rgba(255, 59, 48, 0.65);
             animation: brMicRing 1.25s ease-out infinite;
             pointer-events: none;
+        }
+        /* 图标与文字：图标固定大小，文字自适应 */
+        .explore-mic-icon {
+            font-size: 20px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .explore-mic-text {
+            font-size: 15px;
+            font-weight: 500;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 140px;
         }
         .explore-mic-fab:disabled { opacity: 0.92; }
         @keyframes brMicRing {

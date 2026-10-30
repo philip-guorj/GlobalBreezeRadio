@@ -659,7 +659,10 @@
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>'
             // 语音：大圆形浮动按钮，钉在页面底部（不随内容滚动）
-            + '<button class="explore-mic-fab" id="exploreMicBtn" title="' + _t('voiceSearch') + '" aria-label="' + _t('voiceSearch') + '">🎤</button>'
+            + '<button class="explore-mic-fab" id="exploreMicBtn" title="' + _t('voiceSearch') + '" aria-label="' + _t('voiceSearch') + '">'
++ '<span class="explore-mic-icon">🎤</span>'
++ '<span class="explore-mic-text">' + _t('voiceBtnLabel') + '</span>'
++ '</button>'
             + '</div>';
 
         container.innerHTML = html + _buildConnectivityHTML();
