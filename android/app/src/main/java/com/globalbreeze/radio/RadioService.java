@@ -878,12 +878,9 @@ public class RadioService extends Service {
         currentIconRequestUrl = (iconUrl != null && !iconUrl.isEmpty()) ? iconUrl : null;
         // 切台时清空旧 EPG 副标题，等待 JS 侧推送新电台的节目信息
         this.currentSubtitle = "";
-        // 切台时总是清除旧图标位图，防止通知栏立刻复用上一电台的图标，
-        // 导致图标"延迟更换"。通知栏会自动走 URL 异步加载 + JS base64 回调更新。
-        if (currentStationIconBitmap != null) {
-            currentStationIconBitmap.recycle();
-            currentStationIconBitmap = null;
-        }
+        // 【修复 6.12.19】切台时不立刻清空旧图标位图，而是保留作为过渡，
+        // 等新台图标异步加载完成后再替换，避免通知栏短暂闪现 App 兜底图标。
+        // 若新台图标加载失败，buildNotification() 中的 fallback 逻辑会自动兜底。
         this.playbackRetryCount = 0;
 
         // 每次新播放重置 stall 看门狗（reuse 与重建两条路径共用）
@@ -1875,6 +1872,13 @@ public class RadioService extends Service {
             }
             mMediaButtonPendingIntent = null;
         }
+        // 回收当前电台图标位图（切台保留的旧图也要在这里兜底回收）
+        try {
+            if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
+                currentStationIconBitmap.recycle();
+            }
+            currentStationIconBitmap = null;
+        } catch (Exception e) { /* 不可逆，忽略 */ }
         // 关闭图标加载线程池
         if (iconLoadExecutor != null && !iconLoadExecutor.isShutdown()) {
             iconLoadExecutor.shutdownNow();
@@ -2170,6 +2174,10 @@ public class RadioService extends Service {
     /** 应用电台图标位图：同步刷新通知栏大图与锁屏 MediaSession 封面。 */
     private void applyStationIconBitmap(Bitmap iconBmp) {
         if (iconBmp == null) return;
+        // 替换前先回收旧位图，防止内存泄漏
+        if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
+            currentStationIconBitmap.recycle();
+        }
         currentStationIconBitmap = iconBmp;
         notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(iconBmp));
         updateMediaMetadata();
