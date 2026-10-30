@@ -2159,8 +2159,8 @@
             left: 50%;
             transform: translateX(-50%);
             bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-            width: 210px;
-            height: 52px;
+            width: 260px;
+            height: 54px;
             border: none;
             border-radius: 26px;
             color: #fff;
@@ -2292,24 +2292,9 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            max-width: 140px;
+            max-width: 190px;
         }
         .explore-mic-fab:disabled { opacity: 0.92; }
-        /* 图标与文字：图标固定大小，文字自适应 */
-        .explore-mic-icon {
-            font-size: 20px;
-            line-height: 1;
-            flex-shrink: 0;
-        }
-        .explore-mic-text {
-            font-size: 15px;
-            font-weight: 500;
-            letter-spacing: 0.02em;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 140px;
-        }
         @keyframes brMicRing {
             0%   { transform: scale(0.92); opacity: 0.9; }
             100% { transform: scale(1.32); opacity: 0; }
