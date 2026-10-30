@@ -203,7 +203,7 @@ def build_profile(cur, uid=None, device_id=None):
 _STATION_FIELDS = ("s.id, s.station_uuid, s.name, s.country, s.countrycode, s.language, "
                    "s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms, "
                    "s.url, s.url_resolved, s.favicon, s.homepage, "
-                   "s.audio_speech_rate, s.audio_type")
+                   "s.audio_speech_rate, s.audio_type, s.lastchecktime, s.lastcheckok")
 
 _TAG_MATCH_SQL = (
     "COALESCE(NULLIF(s.tags_enriched, ''), s.tags) ILIKE %s")
