@@ -132,14 +132,144 @@ def build_profile(cur, uid=None, device_id=None):
     fav_ids = set()
     hist_rows = []
     if uid:
+        cur.execute(
+            "SELECT station_id FROM user_favorites WHERE user_id = %s", (uid,))
+        fav_ids = {int(r[0]) for r in cur.fetchall()}
+        cur.execute(
+            """SELECT h.station_id, s.name, s.tags, s.language, h.duration, h.played_at
+               FROM user_history h JOIN stations s ON s.id = h.station_id
+               WHERE h.user_id = %s AND h.played_at > NOW() - (%s * INTERVAL '1 day')""",
+            (uid, HISTORY_LOOKBACK_DAYS))
+        hist_rows = cur.fetchall()
+        kind = "user"
+    elif device_id:
+        cur.execute(
+            """SELECT l.station_id, s.name, s.tags, s.language, l.duration, l.played_at
+               FROM listening_anon_log l JOIN stations s ON s.id = l.station_id
+               WHERE l.device_id = %s AND l.played_at > NOW() - (%s * INTERVAL '1 day')""",
+            (device_id, HISTORY_LOOKBACK_DAYS))
+        hist_rows = cur.fetchall()
+        kind = "device"
+    else:
+        return None
+
+    merged = _merge_rows(hist_rows, fav_ids)
+    if not merged:
+        return None
+    tag_w, lang_w, station_count, total_weight, tops = _aggregate(merged)
+    if station_count < PROFILE_MIN_STATIONS or total_weight < PROFILE_MIN_WEIGHT:
+        logger.info(
+            f"[reco] {kind} 画像数据不足: stations={station_count}, weight={total_weight:.1f} → 冷启动")
+        return None
+
+    # 常听 TOP（按时长加权 + 衰减后的 station weight 排序，同权再按累计时长）
+    tops_sorted = sorted(tops, key=lambda x: (x[2], x[1]), reverse=True)
+    recent = []
+    recent_names = []
+    for sid, _, w, name in tops_sorted[:10]:
+        if name:
+            recent_names.append(name)
+    # 最近播放列表（按 played_at desc）
+    cur_played = []
+    for r in merged.values():
+        if r["played"]:
+            cur_played.append(r)
+    cur_played.sort(key=lambda x: x["played"], reverse=True)
+    recent = [{"name": r["name"], "tags": ",".join(r["tags"])} for r in cur_played[:5]]
+
+    tags_sorted = sorted(tag_w.items(), key=lambda x: x[1], reverse=True)[:TAG_MAX * 2]
+    langs_sorted = sorted(lang_w.items(), key=lambda x: x[1], reverse=True)[:LANG_MAX * 2]
+    all_sids = set(merged.keys())
+    return {
+        "kind": kind,
+        "uid": uid,
+        "device_id": device_id,
+        "tags": tags_sorted,
+        "tagmap": {t: w for t, w in tag_w.items()},
+        "langs": langs_sorted,
+        "langmap": {l: w for l, w in lang_w.items()},
+        "recent": recent,
+        "recent_names": "、".join(recent_names[:6]) or "",
+        "top_names": "、".join([n for _, _, _, n in tops_sorted[:6] if n]),
+        "fav_ids": fav_ids,
+        "hist_ids": {int(sid) for sid, r in merged.items() if r["count"] > 0},
+        "all_sids": all_sids,
+        "station_count": station_count,
+        "total_weight": total_weight,
+    }
+
+
+# ============ 候选行字段（与旧 /api/v2/*/recommendations 兼容） ============
+_STATION_FIELDS = ("s.id, s.station_uuid, s.name, s.country, s.countrycode, s.language, "
+                   "s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms, "
+                   "s.url, s.url_resolved, s.favicon, s.homepage, "
+                   "s.audio_speech_rate, s.audio_type")
+
+_TAG_MATCH_SQL = (
+    "COALESCE(NULLIF(s.tags_enriched, ''), s.tags) ILIKE %s")
+
+
+def _rows_for_ids(cur, ids: list[int]) -> dict:
+    """按 id 取完整电台行，返回 {id: row_dict}"""
+    if not ids:
+        return {}
+    cur.execute(
+        f"""SELECT {_STATION_FIELDS} FROM stations s
+            WHERE s.id = ANY(%s) AND s.delay_ms > 0""",
+        ([int(i) for i in ids],))
+    return {int(r[0]): dict(zip(
+        ["id", "station_uuid", "name", "country", "countrycode", "language",
+         "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
+         "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"], r)) for r in cur.fetchall()}
+
+
+def hot_candidates(cur, limit: int) -> list[dict]:
+    """纯热门兜底"""
+    cur.execute(
+        f"""SELECT {_STATION_FIELDS} FROM stations s
+            WHERE s.delay_ms > 0 ORDER BY s.clickcount DESC, s.delay_ms ASC
+            LIMIT %s""", (limit,))
+    cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
+            "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
+            "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def recall_main(cur, profile, limit=MAIN_RECALL_LIMIT) -> list[dict]:
+    """主召回：画像标签+语言 OR 匹配 → 画像权重覆盖求和排序"""
+    tag_top = [t for t, _ in profile["tags"][:TAG_MAX]]
+    lang_top = [l for l, _ in profile["langs"][:LANG_MAX]]
+    # 主召回排除：登录排除已收藏；匿名排除已听过的台（避免反复推送听过的内容）
+    fav_ids = profile["hist_ids"] if profile["kind"] == "device" else profile["fav_ids"]
+    tagmap = profile["tagmap"]
+    langmap = profile["langmap"]
+
+    clauses = []
+    params = []
+    for t in tag_top:
+        clauses.append(_TAG_MATCH_SQL)
+        params.append(f"%{t}%")
+    for l in lang_top:
+        clauses.append("s.language ILIKE %s")
+        params.append(f"%{l}%")
+    if not clauses:
+        return []
+    where = "(" + " OR ".join(clauses) + ")"
+    if fav_ids:
+        where += " AND s.id <> ALL(%s)"
+        params.append(sorted(fav_ids))
+    params.append(max(limit * 3, 120))
     cur.execute(
         f"""SELECT {_STATION_FIELDS} FROM stations s
             WHERE {where} AND s.delay_ms > 0
             ORDER BY s.clickcount DESC, s.delay_ms ASC
             LIMIT %s""", params)
+    cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
+            "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
+            "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"]
     rows = []
     for r in cur.fetchall():
-        d = dict(zip(_STATION_FIELD_NAMES, r))
+        d = dict(zip(cols, r))
         score = 0.0
         cand_tags = _clean_tags(d.get("tags") or "")
         for t in cand_tags:
@@ -153,6 +283,7 @@ def build_profile(cur, uid=None, device_id=None):
         rows.append(d)
     rows.sort(key=lambda x: (-x["_score"], -(x["clickcount"] or 0), x["delay_ms"] or 999))
     return rows[:limit]
+
 
 def _neighbors_for_uid(cur, my_sids, uid) -> list[int]:
     """与 uid 共享收听/收藏台的其他用户（强度排序）"""
