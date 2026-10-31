@@ -24,15 +24,20 @@ ANDROID_DIR = ROOT / "android"
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_lock import acquire  # noqa: E402
 
-# 「已沙箱化」的 www/ 特征。生产包绝不能包含这些（2026-10-17 事故：
-# 沙箱构建 swap_www_in 换 www/ 期间，本脚本 cap sync 把 dev 域名 + &sb=token
-# + sandbox-bridge.js 打进了生产包）。
-# 注意：www/sw.js 里合法地出现 dev.breezeradio.com.cn（仅沙箱域名才追加 token），
-# 所以不按 dev 域名泛判，只认沙箱注入特征。
-SANDBOX_INDEX_MARKERS = {
-    "sandbox-bridge.js": "沙箱桥引用",
-    "&sb=": "沙箱 token 参数",
+# 「已沙箱化」的 www/ 特征。生产包绝不能包含沙箱**交换/改写**后的内容
+# （2026-10-17 事故：沙箱构建 swap_www_in 换 www/ 期间，本脚本 cap sync
+# 把 dev 域名 + &sb=token + sandbox-bridge.js 打进了生产包）。
+#
+# 注意（2026-10-31 修正）：index.html 里的 sandbox-bridge.js 与 &sb= token 是
+# **正常产品内容**——生产 web 的 API 域名本就是 dev（api-manager.js），靠沙箱桥
+# 给 dev 请求补 token；据此判定会对每次生产构建永久误报。真正的沙箱交换特征是
+# deploy_sandbox._rewrite_domain 把生产域名改写成 dev 域名，以 settings.js /
+# iap-apple.js 里的法务 URL 为锚点精确判别。
+SANDBOX_SWAP_MARKERS = {
+    "dev.breezeradio.com.cn/privacy/": "法务 URL 已被改写为 dev 域名（沙箱交换态）",
 }
+# 生产内容必须保留的生产域名锚点（被沙箱改写后会消失）
+PROD_DOMAIN_ANCHORS = ("settings.js", "iap-apple.js")
 
 
 def assert_www_is_production():
@@ -40,21 +45,23 @@ def assert_www_is_production():
     index = ROOT / "www" / "index.html"
     if not index.exists():
         sys.exit(f"[ERROR] 找不到 {index}")
-    html = index.read_text(encoding="utf-8", errors="replace")
-    # 先剥掉 HTML 注释再判定：注释里出现 "sandbox-bridge.js" 只是文字说明
-    # （sandbox-media-fix.js 上方那句），并非真的引用；不剥就会误杀生产构建。
-    html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
-    hit = [name for marker, name in SANDBOX_INDEX_MARKERS.items() if marker in html]
-    proxy = ROOT / "www" / "proxy-config.js"
-    if proxy.exists() and "dev.breezeradio.com.cn" in proxy.read_text(
-            encoding="utf-8", errors="replace"):
-        hit.append("proxy-config.js 指向 dev 域名")
+    hit = []
+    for fname in PROD_DOMAIN_ANCHORS:
+        p = ROOT / "www" / fname
+        if not p.exists():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        for marker, desc in SANDBOX_SWAP_MARKERS.items():
+            if marker in txt:
+                hit.append(f"{fname}: {desc}")
+        if "https://breezeradio.com.cn" not in txt:
+            hit.append(f"{fname}: 缺生产域名锚点（www/ 可能被沙箱改写）")
     if hit:
         sys.exit(
-            "[ERROR] 仓库 www/ 看起来是「沙箱版」（命中：" + "、".join(hit) + "）。\n"
+            "[ERROR] 仓库 www/ 看起来是「沙箱版」（命中：" + "；".join(hit) + "）。\n"
             "        已阻止用它构建生产包。可能沙箱构建（build_sandbox_apk.py）正在"
             "换 www/ 且尚未还原，请等它结束、确认 www/ 为生产内容后重试。")
-    print("[OK] www/ 生产内容校验通过（无沙箱桥 / 无 &sb= token / 非 dev 域名）")
+    print("[OK] www/ 生产内容校验通过（法务 URL 为生产域名、无沙箱改写特征）")
 
 # 关键修复：CodeBuddy 通过 NODE_OPTIONS 注入 node-language-shim.cjs，
 # 它会劫持 Node 的 fs.rmdir → 转成 Windows 回收站(trash)操作，
