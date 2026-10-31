@@ -493,8 +493,11 @@ def publish(apk, vc, vn):
             raise SystemExit(f"❌ 远端哈希不符: {out.strip()} vs {apk_md5}")
 
         vinfo = json.loads(backup_text)
+        # apkCode 保留已有值（指向用户已装 APK），只有真正需要升级 APK 时才改；
+        # 用 setdefault 避免每次构建都把 apkCode 顶到最新 versionCode，导致老设备强制下 APK 而不是热更
         vinfo.update({"versionCode": vc, "versionName": vn, "minApkCode": 0,
-                      "apkUrl": f"/{APK_NAME}?v={vc}", "apkSize": apk_size, "apkCode": vc})
+                      "apkUrl": f"/{APK_NAME}?v={vc}", "apkSize": apk_size})
+        vinfo.setdefault("apkCode", vc)
         tmp_ver = os.path.join(TMP, "sandbox-app-version.json")
         with open(tmp_ver, "w", encoding="utf-8", newline="") as f:
             json.dump(vinfo, f, ensure_ascii=False, separators=(",", ":"))

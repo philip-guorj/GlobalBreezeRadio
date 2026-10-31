@@ -923,8 +923,8 @@
                 }
                 var _ver = _data.versionName || '';
                 var _needApk = !!(_updInfo && _updInfo.needApk);
-                // 热更作为第二选项：仅当同时需要装新版 APK、且本地 JS 落后可热更时才出现
-                var _needHot = _needApk && !!(_updInfo && _updInfo.needHot) && _bridgeOk() && !!_data.zipUrl;
+                // 热更作为第二选项：needHot 已由 resolveAppUpdate 独立计算（不依赖 needApk）
+                var _needHot = !!(_updInfo && _updInfo.needHot) && _bridgeOk() && !!_data.zipUrl;
                 _c.innerHTML = '';
                 if (_needApk) {
                     _c.appendChild(_mkChoice('\uD83D\uDCF2',
@@ -1006,8 +1006,8 @@
                         _renderReDownload(window._appUpdate);
                     }
                 }
-                // 仅 JS 热更（无新版 APK）→ 自动下载（切页回来可补触发；幂等防重复）
-                if (_needHot && !_needApk && window._brAutoHotUpdate) {
+                // 有热更就自动下载（不管 needApk；needApk=true 时用户也可手动选"下载新 APK"）
+                if (_needHot && window._brAutoHotUpdate) {
                     window._brAutoHotUpdate();
                 }
             }

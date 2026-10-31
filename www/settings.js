@@ -256,7 +256,9 @@
         r.apkCode = apkCode;
         r.minApkCode = minApk;
         r.needApk = (apkCode > native) || (minApk > 0 && native < minApk);
-        r.needHot = !!data.zipUrl && server > meta && !r.needApk;
+        // needHot 独立判断：即使 needApk=true，只要 JS 有热更就允许触发；
+        // 这样当用户 APK 已新（needApk=false）但 meta 陈旧时，也能走自动热更
+        r.needHot = !!data.zipUrl && server > meta;
         r.hasUpdate = r.needApk || r.needHot;
         return r;
     };
