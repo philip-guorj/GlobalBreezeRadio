@@ -5146,7 +5146,101 @@
             border-color: var(--gray-300);
         }
 
-        html.br-dark-mode .bottom-nav {
+        /* 暗色模式增强：卡片悬浮、筛选芯片、语音按钮 */
+        html.br-dark-mode .recommend-card {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .recommend-card:hover {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        html.br-dark-mode .recommend-card:active {
+            background: var(--gray-300);
+        }
+
+        html.br-dark-mode .category-card {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .category-card:hover {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        html.br-dark-mode .station-card {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .station-card:hover {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        html.br-dark-mode .search-result-item {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .search-result-item:hover {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            transform: translateX(2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+
+        html.br-dark-mode .chip {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .chip:hover {
+            border-color: rgba(255,255,255,0.2);
+        }
+        html.br-dark-mode .chip.active {
+            background: var(--brand-red);
+            border-color: var(--brand-red);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(229,62,62,0.4);
+        }
+
+        html.br-dark-mode .btn-voice {
+            background: var(--brand-red);
+            color: #fff;
+            border: none;
+            border-radius: 9999px;
+        }
+        html.br-dark-mode .btn-voice:hover {
+            background: #c53030;
+            box-shadow: 0 4px 12px rgba(229,62,62,0.4);
+        }
+        html.br-dark-mode .btn-voice:active {
+            transform: scale(0.97);
+        }
+
+        html.br-dark-mode .explore-picker {
+            background: var(--gray-200);
+            border-color: rgba(255,255,255,0.12);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        html.br-dark-mode .explore-picker-item {
+            border-bottom-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .explore-picker-item:hover {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .explore-picker-search {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .explore-picker-search:focus {
+            background: var(--gray-200);
+            border-color: var(--brand-red);
+        }
             background: rgba(23,23,23,0.95);
             border-top-color: rgba(255,255,255,0.06);
         }
