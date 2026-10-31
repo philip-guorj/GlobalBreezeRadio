@@ -151,9 +151,7 @@
             /* 扁平底色 + 左上极淡光晕：光晕只垫在左侧加粗台名后，
                右侧保持纯色 var(--primary)，白字问候对比度 ≥4.5:1（此前
                三段渐变让右侧压在 primary-light 上，对比仅约 3.2:1，更差） */
-            background:
-                radial-gradient(90% 130% -20% at 18% -10%, rgba(255,255,255,0.12), transparent 55%),
-                var(--primary);
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 40%, var(--primary-light) 100%);
             box-shadow: var(--shadow-sm);
             color: white;
             padding-top: env(safe-area-inset-top);
