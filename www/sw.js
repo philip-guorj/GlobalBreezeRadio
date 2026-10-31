@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 273;
+const CACHE_VERSION = 393;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -335,7 +335,7 @@ self.addEventListener('notificationclick', function(event) {
         self.clients.matchAll({ type: 'window' }).then(function(clients) {
             // 找到 breezeradio 页面
             for (var i = 0; i < clients.length; i++) {
-                if (clients[i].url.includes('breezeradio.com.cn') || clients[i].url.includes('localhost')) {
+                if (clients[i].url.includes('dev.breezeradio.com.cn') || clients[i].url.includes('localhost')) {
                     return clients[i].focus();
                 }
             }

@@ -223,7 +223,7 @@
                 var _uuidRe = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
                 if (sid && _uuidRe.test(String(sid))) {
                     var body = JSON.stringify({ station_id: String(sid), delay_ms: Math.round(actualDelayMs), success: !corsIssue });
-                    fetch('https://breezeradio.com.cn/api/v1/checkin', {
+                    fetch('https://dev.breezeradio.com.cn/api/v1/checkin', {
                         method: 'POST', headers: {'Content-Type': 'application/json'}, body: body
                     }).catch(function() {});
                     console.log('📡 自动上报延迟: ' + Math.round(actualDelayMs) + 'ms' + (corsIssue ? ' (CORS 限制)' : ''));
@@ -412,7 +412,7 @@
             var body = JSON.stringify({station_id: String(sid), delay_ms: Math.round(delayMs || 0), success: ok});
             var checkinTimeout = new Promise(function(_, reject) { setTimeout(function() { reject(new Error('Timeout')); }, 5000); });
             Promise.race([
-                fetch('https://breezeradio.com.cn/api/v1/checkin', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: body }),
+                fetch('https://dev.breezeradio.com.cn/api/v1/checkin', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: body }),
                 checkinTimeout
             ]).catch(function(){});
         } catch(e) {}
@@ -923,7 +923,7 @@
         (function(cands, primaryUrl, gen) {
             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；代理已支持 SVG→PNG 栅格化
             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
-                || 'https://breezeradio.com.cn/proxy/audio?url=';
+                || 'https://dev.breezeradio.com.cn/proxy/audio?url=';
             var settled = false;   // 已有成功结果则忽略迟到回调
             var _idx = 0;
             var _tryNext = function() {
@@ -1313,7 +1313,7 @@
             console.error('播放失败:', err, '| url:', (actualUrl || '').substring(0, 120));
 
             // NotSupportedError + 当前走代理 → 降级直连重试一次
-            if (err.name === 'NotSupportedError' && actualUrl && actualUrl.includes('breezeradio.com.cn/proxy')) {
+            if (err.name === 'NotSupportedError' && actualUrl && actualUrl.includes('dev.breezeradio.com.cn/proxy')) {
                 try {
                     const encoded = actualUrl.split('url=')[1] || '';
                     const directUrl = decodeURIComponent(encoded);
@@ -1695,7 +1695,7 @@
     // 家服 API 解析（现状逻辑，作为边缘 KV 的回退）
     function _resolveFromHomeServer(uuid, controller, done) {
         try {
-            var base = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+            var base = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1';
             var url = base + '/stations/' + encodeURIComponent(uuid);
             if (window.__BR_DEBUG_PLAYLIST !== false) console.log('[pl-debug] resolve(home) GET ' + url);
             fetch(url, controller ? { signal: controller.signal } : {})

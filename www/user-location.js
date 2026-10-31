@@ -68,7 +68,7 @@
     function _apiBase() {
         return (typeof window.getApiUrl === 'function')
             ? window.getApiUrl()
-            : 'https://breezeradio.com.cn/api/v1';
+            : 'https://dev.breezeradio.com.cn/api/v1';
     }
 
     function _read(key) {

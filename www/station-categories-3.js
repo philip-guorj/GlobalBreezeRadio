@@ -704,14 +704,14 @@
             // 网页端下载地址：优先线上 app-version.json 的 apkUrl（确保最新正式包）
             function _guestMetaUrl(_m) {
                 var _url = (_m && _m.apkUrl) || _apkUrl;
-                return 'https://breezeradio.com.cn' + _url;
+                return 'https://dev.breezeradio.com.cn' + _url;
             }
             // 拉取线上元信息并缓存（成功后 window._appUpdate 供后续直接复用）
             function _guestFetchMeta() {
                 if (window._appUpdate && window._appUpdate.apkUrl) {
                     return Promise.resolve(window._appUpdate);
                 }
-                return fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+                return fetch('https://dev.breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
                     .then(function(r) { return r.ok ? r.json() : null; })
                     .catch(function() { return null; })
                     .then(function(_d) {
@@ -788,9 +788,9 @@
             function _getFullApkUrl(_upd) {
                 var _src = _upd || window._appUpdate;
                 if (_src && _src.apkUrl) {
-                    return 'https://breezeradio.com.cn' + _src.apkUrl;
+                    return 'https://dev.breezeradio.com.cn' + _src.apkUrl;
                 }
-                return 'https://breezeradio.com.cn' + _apkUrl;
+                return 'https://dev.breezeradio.com.cn' + _apkUrl;
             }
 
             // 原生热更桥是否可用（仅 APK 内存在，浏览器/旧版 APK 为 false）
@@ -800,7 +800,7 @@
             // 尝试热更新：返回 true 表示已启动后台热更下载
             function _tryHot(_upd) {
                 if (!_upd || !_upd.zipUrl || !_bridgeOk()) return false;
-                var _zipFull = 'https://breezeradio.com.cn' + _upd.zipUrl;
+                var _zipFull = 'https://dev.breezeradio.com.cn' + _upd.zipUrl;
                 try {
                     window.RadioPlayer.downloadUpdate(_zipFull, parseInt(_upd.versionCode, 10) || 0, _upd.versionName || '');
                     return true;
@@ -2008,7 +2008,7 @@
         }
         var _t = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
         var _busy = false;
-        var _UPD_HOST = 'https://breezeradio.com.cn';
+        var _UPD_HOST = 'https://dev.breezeradio.com.cn';
 
         function _btn() { return document.getElementById('mineAboutUpdateBtn'); }
         function _setBtn(txt, color) {

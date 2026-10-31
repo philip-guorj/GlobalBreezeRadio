@@ -8,7 +8,7 @@
 
     // ============ 配置 ============
     // 使用腾讯云服务器 API（已修复语言精确匹配）
-    const API_BASE_URL = 'https://breezeradio.com.cn/api/v1';
+    const API_BASE_URL = 'https://dev.breezeradio.com.cn/api/v1';
 
     // ============ 公开接口 ============
 

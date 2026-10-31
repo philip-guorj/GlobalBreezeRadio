@@ -170,10 +170,11 @@ public class MainActivity extends BridgeActivity {
                 Log.d(TAG, "✅ WebView 配置完成（混合内容+媒体播放+缓存）");
                 webViewConfigured = true;
 
-                // 启用 Android 自动暗化，使 prefers-color-scheme: dark 媒体查询生效
-                // 与 CSS br-dark-mode 类协同工作：系统暗色模式时 WebView 自动添加 dark 主题
+                // 禁止 Android 自动暗化：App 已用 CSS @media (prefers-color-scheme: dark) +
+                // JS matchMedia 自建完整主题系统，FORCE_DARK 会破坏渐变/颜色/对比度。
+                // 系统深色模式通过 CSS 媒体查询自动触发，无需原生强制。
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    webView.getSettings().setForceDark(WebSettings.FORCE_DARK_ON);
+                    webView.getSettings().setForceDark(WebSettings.FORCE_DARK_OFF);
                 }
 
                 // 禁用长按文本选择 — 修复长按电台卡片后触摸事件被系统选择器拦截导致页面卡死

@@ -37,7 +37,7 @@
     function v2Base() {
         var b = (typeof global.getApiUrl === 'function')
             ? global.getApiUrl('')
-            : 'https://breezeradio.com.cn/api/v1';
+            : 'https://dev.breezeradio.com.cn/api/v1';
         return b.replace(/\/v1\/?$/, '/v2');
     }
 
@@ -627,8 +627,8 @@
         var legal = document.createElement('div');
         legal.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:6px;'
             + 'font-size:var(--font-xs,11px);margin:0 2px 12px;flex-wrap:wrap;';
-        var PRIVACY_FALLBACK = 'https://breezeradio.com.cn/privacy/';
-        var EULA_FALLBACK = 'https://breezeradio.com.cn/user-agreement.html';
+        var PRIVACY_FALLBACK = 'https://dev.breezeradio.com.cn/privacy/';
+        var EULA_FALLBACK = 'https://dev.breezeradio.com.cn/user-agreement.html';
         var MANAGE_URL = 'https://apps.apple.com/account/subscriptions';
         var _legalLinks = [];
         function _iapLink(text, url) {

@@ -8,7 +8,7 @@
         useCloudProxy: true,
         
         // 云端代理服务器地址（部署后填写）
-        cloudProxyUrl: 'https://breezeradio.com.cn/proxy/audio?url=',
+        cloudProxyUrl: 'https://dev.breezeradio.com.cn/proxy/audio?url=',
 
         // 边缘解析基地址（家服关机也能播云收藏）：CF Worker /resolve/{uuid} 读 KV
         cfResolveBase: 'https://globalbreezeradio.com/resolve/',
@@ -17,7 +17,7 @@
         localProxyUrl: 'http://localhost:3000/proxy/audio?url=',
         
         // 云端页面代理地址
-        cloudPageProxyUrl: 'https://breezeradio.com.cn/proxy/page?url=',
+        cloudPageProxyUrl: 'https://dev.breezeradio.com.cn/proxy/page?url=',
         
         // 本地页面代理地址
         localPageProxyUrl: 'http://localhost:3000/proxy/page?url=',
@@ -280,7 +280,7 @@
     // 2026-09-26 修正（依据实测报告 reports/backup_playback_scan_812_20260925.md）：
     //   CF Worker(workers.dev) 对中国大陆客户端 100% 不可达——本机 DNS 被污染到
     //   31.13.67.41，绕过 DNS 直连真实 CF IP 并保持 workers.dev SNI 仍 281~359ms 即失败
-    //   （同段 breezeradio.com.cn 可达 → 排除整段 IP 封锁）→ 判定为 SNI 阻断。
+    //   （同段 dev.breezeradio.com.cn 可达 → 排除整段 IP 封锁）→ 判定为 SNI 阻断。
     //   故把出口 2 从「兜底主力」降为**链尾最后兜底**，避免"每次点播先白等一个必然
     //   超时的出口"。CF 独立故障域的价值仅在海外/特殊网络下保留。
     // 2026-09-27 跟进：CF Worker 已切换到自定义域名 proxy.breezeradio.com.cn，
@@ -301,7 +301,7 @@
     function _exitUrlOf(idx, orig) {
         if (idx === 0) return orig.replace(/^http:\/\//, 'https://');
         if (idx === 1) {
-            return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=')
+            return (CONFIG.cloudProxyUrl || 'https://dev.breezeradio.com.cn/proxy/audio?url=')
                 + encodeURIComponent(orig);
         }
         if (idx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(orig);
@@ -437,7 +437,7 @@
     // 与 BR_FAILOVER._exitUrlOf 逻辑对称，供 station-manager.getAudioUrl 查表优先用
     function brGetExitUrl(host, origUrl, exitIdx) {
         if (exitIdx === 0) return origUrl.replace(/^http:\/\//, 'https://');
-        if (exitIdx === 1) return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=') + encodeURIComponent(origUrl);
+        if (exitIdx === 1) return (CONFIG.cloudProxyUrl || 'https://dev.breezeradio.com.cn/proxy/audio?url=') + encodeURIComponent(origUrl);
         if (exitIdx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(origUrl);
         return null;
     }

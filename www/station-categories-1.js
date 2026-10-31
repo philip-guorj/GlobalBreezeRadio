@@ -290,7 +290,7 @@
         var data = window.DISCOVERY_DATA;
         if (!data || typeof data !== 'object') {
             container.innerHTML = html + '<div class="category-empty">' + (_t('loading') || '加载中...') + '</div>';
-            var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1');
+            var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://dev.breezeradio.com.cn/api/v1');
             (typeof window.apiFetch === 'function' ? window.apiFetch(apiBase + '/discovery', {}, 10000) : fetch(apiBase + '/discovery', typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : {}))
                 .then(function(r) { return r.json(); })
                 .then(function(d) { if (d && !d.error) { window.DISCOVERY_DATA = d; _renderDiscoveryPage(container); } })
@@ -625,7 +625,7 @@
     function _renderExplorePage(container) {
         if (!container) return;
         var _t = window.t || function(k) { return k; };
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
 
         // 进入探索页：清空所有预设筛选条件（语言/地区/分类/关键词）
         _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '' };
@@ -863,7 +863,7 @@
     };
 
     window._openCountryPicker = function() {
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
         var _t = window.t || function(k) { return k; };
         // 关闭已打开的 picker
         var existing = document.querySelector('.explore-overlay');
@@ -934,7 +934,7 @@
             _renderCountryList(_countryCache, val);
             return;
         }
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
         fetch(apiBase + '/countries')
             .then(function(r) { return r.json(); })
             .then(function(j) {

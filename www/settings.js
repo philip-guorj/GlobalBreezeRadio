@@ -127,17 +127,17 @@
     // ============ 隐私政策 ============
 
     // 在线地址，须与 App Store Connect 的「隐私政策 URL」保持一致：
-    // https://breezeradio.com.cn/privacy/ （已上线，HTTPS 直连 200）
+    // https://dev.breezeradio.com.cn/privacy/ （已上线，HTTPS 直连 200）
     // 仓库内另有离线副本 releases/Google Play/privacy_policy.html
     if (!window.BR_PRIVACY_URL) {
-        window.BR_PRIVACY_URL = 'https://breezeradio.com.cn/privacy/';
+        window.BR_PRIVACY_URL = 'https://dev.breezeradio.com.cn/privacy/';
     }
 
     // 用户协议（EULA）：与隐私政策同一套平台分支打开逻辑；
     // 页面为 App 内静态页（www/user-agreement.html），线上地址与 App Store
-    // Connect 元数据可填 https://breezeradio.com.cn/user-agreement.html
+    // Connect 元数据可填 https://dev.breezeradio.com.cn/user-agreement.html
     if (!window.BR_EULA_URL) {
-        window.BR_EULA_URL = 'https://breezeradio.com.cn/user-agreement.html';
+        window.BR_EULA_URL = 'https://dev.breezeradio.com.cn/user-agreement.html';
     }
     window.openUserAgreement = function() {
         window.openPrivacyPolicy(window.BR_EULA_URL);
@@ -401,7 +401,7 @@
             var code = parseInt(u.versionCode, 10) || 0;
             if (!code || window._brHotTriggered(code)) return;
             window._brMarkHot(code);
-            window.RadioPlayer.downloadUpdate('https://breezeradio.com.cn' + u.zipUrl, code, u.versionName || '');
+            window.RadioPlayer.downloadUpdate('https://dev.breezeradio.com.cn' + u.zipUrl, code, u.versionName || '');
         } catch (e) { /* 忽略，失败可稍后手动触发 */ }
     };
 
@@ -418,7 +418,7 @@
         if (!_nativeCode) {
             return Promise.resolve({ hasUpdate: false, data: null });
         }
-        return fetch('https://breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+        return fetch('https://dev.breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(data) {
                 var _res = (data && data.versionCode && typeof window.resolveAppUpdate === 'function')

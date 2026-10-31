@@ -48,7 +48,7 @@
             var base = window.getApiUrl('');
             return base.replace(/\/+$/, '');
         }
-        return 'https://breezeradio.com.cn/api/v1';
+        return 'https://dev.breezeradio.com.cn/api/v1';
     }
 
     /* ============ ICY 轮询 ============ */

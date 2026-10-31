@@ -244,7 +244,7 @@ function _renderRecommendPage(container) {
         if (!section || _newStationsLoading) return;
         _newStationsLoading = true;
         var reqOffset = _newStationsOffset;
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
         var url = apiBase + '/stations/new?limit=' + _newStationsPageSize + '&offset=' + reqOffset;
         var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         var timer = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, _newStationsTimeoutMs) : null;
@@ -542,7 +542,7 @@ function _renderRecommendPage(container) {
         if (!grid) return;
         var CACHE_KEY = 'br_recommend_cache';
         var CACHE_VER = 6; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（6：中文台地区闸门；5：配比改为常听6+AI6，废弃旧的8+4缓存）
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1').replace('/v1', '/v2');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://dev.breezeradio.com.cn/api/v1').replace('/v1', '/v2');
         var MAX_TOTAL = 12;
         var MAX_HISTORY = 6;   // 常听电台最多 6 个
         var today = new Date().toISOString().slice(0, 10);
