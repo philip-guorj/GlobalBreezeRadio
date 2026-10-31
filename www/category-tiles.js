@@ -9,6 +9,10 @@
     'use strict';
 
     // ============ 磁贴分组定义 ============
+    // 细线 chevron（替代原文本 ▼）：stroke-width 2 与全站 SVG 图标一致，
+    // 由 .cat-tiles-group.collapsed 的 rotate(-90deg) 承接展开/折叠过渡
+    var _CHEVRON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
     var _TILE_GROUPS = [
         {
             // 场景组（置顶）：按"此刻想听什么"分类，点击量第一、延迟低第二
@@ -132,8 +136,11 @@
             // 所有分组默认折叠（含首组场景组）；点击标题按手风琴规则展开，一次只展开一个
             html += '<div class="cat-tiles-group collapsed" data-group="' + gi + '">'
                 + '<div class="cat-tiles-group-title" role="button" aria-expanded="false" onclick="window.toggleCatGroup(' + gi + ')">'
-                + '<span class="cat-tiles-group-label">' + _t(group.titleKey) + '</span>'
-                + '<span class="cat-tiles-group-arrow">▼</span>'
+                + '<span class="cat-tiles-group-label">'
+                + '<span class="cat-tiles-group-name">' + _escape(_t(group.titleKey)) + '</span>'
+                + '<span class="cat-tiles-group-sub">' + _escape(_t(group.titleKey + 'Sub')) + '</span>'
+                + '</span>'
+                + '<span class="cat-tiles-group-arrow">' + _CHEVRON_SVG + '</span>'
                 + '</div>'
                 + '<div class="cat-tiles-grid" data-group="' + gi + '">';
             group.tiles.forEach(function(tile, ti) {
