@@ -5,6 +5,11 @@
             --primary-dark: #8f3722;
             --primary-light: #d9806d;
             --primary-lightest: #f3d8d1;
+            --brand-red: #e53e3e;
+            --brand-red-rgb: 229,62,62;
+            --brand-soft: rgba(229,62,62,0.15);
+            --brand-border: rgba(229,62,62,0.3);
+            --brand-glow: rgba(229,62,62,0.4);
             --warning: #ffd700;
             --warning-light: #fff3b2;
             --success: #43e97b;
@@ -1673,6 +1678,11 @@
                 --gray-900: #f5f5f5;
                 --surface: #262626;
                 --surface-border: rgba(255,255,255,0.08);
+                --brand-red: #e53e3e;
+                --brand-red-rgb: 229,62,62;
+                --brand-soft: rgba(229,62,62,0.15);
+                --brand-border: rgba(229,62,62,0.3);
+                --brand-glow: rgba(229,62,62,0.4);
                 --shadow-sm: 0 1px 2px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.5);
                 --shadow-md: 0 2px 4px rgba(0,0,0,0.35), 0 8px 20px rgba(0,0,0,0.45);
                 --shadow-lg: 0 4px 8px rgba(0,0,0,0.3), 0 16px 40px rgba(0,0,0,0.55);
@@ -5113,6 +5123,11 @@
             --gray-700: #d4d4d4;
             --gray-800: #e5e5e5;
             --gray-900: #f5f5f5;
+            --brand-red: #e53e3e;
+            --brand-red-rgb: 229,62,62;
+            --brand-soft: rgba(229,62,62,0.15);
+            --brand-border: rgba(229,62,62,0.3);
+            --brand-glow: rgba(229,62,62,0.4);
             --shadow-sm: 0 2px 4px rgba(0,0,0,0.3);
             --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
             --shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
@@ -5151,45 +5166,60 @@
             background: var(--gray-200);
             border-color: var(--gray-300);
         }
-        html.br-dark-mode .recommend-card:hover {
+        html.br-dark-mode .recommend-card:hover,
+        html.br-dark-mode .recommend-card:active {
             background: var(--gray-300);
             border-color: rgba(255,255,255,0.12);
             transform: translateY(-1px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.25);
         }
         html.br-dark-mode .recommend-card:active {
-            background: var(--gray-300);
+            transform: scale(0.97);
         }
 
         html.br-dark-mode .category-card {
             background: var(--gray-200);
             border-color: var(--gray-300);
         }
-        html.br-dark-mode .category-card:hover {
+        html.br-dark-mode .category-card:hover,
+        html.br-dark-mode .category-card:active {
             background: var(--gray-300);
             border-color: rgba(255,255,255,0.12);
             transform: translateY(-1px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.25);
         }
+        html.br-dark-mode .category-card:active {
+            transform: scale(0.95);
+        }
+
         html.br-dark-mode .station-card {
             background: var(--gray-200);
             border-color: var(--gray-300);
         }
-        html.br-dark-mode .station-card:hover {
+        html.br-dark-mode .station-card:hover,
+        html.br-dark-mode .station-card:active {
             background: var(--gray-300);
             border-color: rgba(255,255,255,0.12);
             transform: translateY(-1px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.25);
         }
+        html.br-dark-mode .station-card:active {
+            transform: scale(0.95);
+        }
+
         html.br-dark-mode .search-result-item {
             background: var(--gray-200);
             border-color: var(--gray-300);
         }
-        html.br-dark-mode .search-result-item:hover {
+        html.br-dark-mode .search-result-item:hover,
+        html.br-dark-mode .search-result-item:active {
             background: var(--gray-300);
             border-color: rgba(255,255,255,0.12);
             transform: translateX(2px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        html.br-dark-mode .search-result-item:active {
+            transform: scale(0.98);
         }
 
         html.br-dark-mode .chip {
