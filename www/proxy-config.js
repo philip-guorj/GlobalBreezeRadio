@@ -268,6 +268,22 @@
         } catch (e) {}
     }
 
+    // 补环·seed：把服务端聚合出的「某 host 的最快出口」写进本地 br_exit_pref。
+    // 效果：让 brBestExit(host) 直接返回服务端算好的最优出口，跳过冷启动重新学习。
+    // 只 seed 本地无记录 / 已过期 / 已作废的 host，绝不覆盖已有新鲜实测学习。
+    function brSeedExitFromServer(host, exit, samples) {
+        if (!host || exit == null || !(exit >= 0 && exit <= 3)) return;
+        try {
+            var m = _loadExitPref();
+            var rec = m[host];
+            var stale = rec && (!rec.ts || (Date.now() - rec.ts) > BR_EXIT_PREF_TTL || rec.failCount >= BR_EXIT_FAIL_THRESHOLD);
+            if (rec && !stale) return;   // 本地已有新鲜学习 → 不覆盖
+            m[host] = { e: exit, t: 0, ts: Date.now(), w: (parseInt(samples, 10) || 1), failCount: 0, seed: 1 };
+            _saveExitPref(m);
+            console.log('[BR路由] 服务端 seed 出口: ' + host + ' → e' + exit + ' (samples=' + (samples || 0) + ')');
+        } catch (e) {}
+    }
+
     function _unwrapProxyUrl(cur) {
         var marker = '/proxy/audio?url=';
         var i = cur.indexOf(marker);
@@ -447,6 +463,7 @@
     window.brRecordExit = brRecordExit;
     window.brInvalidateExit = brInvalidateExit;
     window.brGetExitUrl = brGetExitUrl;
+    window.brSeedExitFromServer = brSeedExitFromServer;   // 补环：seed 服务端聚合的最快出口
     window._exitIndexOf = _exitIndexOf;
     // HLS（MSE）专用：取「当前出口的下一个备用出口 URL」，供 station-hls.js 做 hls.loadSource 降级
     window.brNextExitUrlForHls = function(origUrl, curUrl) {

@@ -53,7 +53,7 @@
 
     function _currentStation() {
         var list = _getStations();
-        var idx = window.currentStationIndex || -1;
+        var idx = typeof window.currentStationIndex === 'number' ? window.currentStationIndex : -1;
         if (list && idx >= 0 && idx < list.length) return list[idx];
         return null;
     }
@@ -241,6 +241,48 @@
             _persist();
         },
 
+        /**
+         * 补环·上报：把本会话「各 host × 出口 的 TTFB」上报到服务端 /api/v1/rum/audio，
+         * 供服务端聚合成 stations.fastest_exit（前端冷启动时 seed 出口起点）。
+         * best-effort：离线跳过（留待下次）、异常静默；成功即排空已上报的出口样本。
+         * 走 sendBeacon（不阻塞、页面关闭也能发出），回退 keepalive fetch。
+         */
+        upload: function (url) {
+            if (typeof navigator === 'undefined' || navigator.onLine === false) return false;
+            var target = url || window.AudioRUMFlushUrl || '/api/v1/rum/audio';
+            var exits = [];
+            for (var k in session.exits) {
+                if (!session.exits.hasOwnProperty(k)) continue;
+                var o = session.exits[k];
+                var parts = String(k).split('|');
+                var host = parts[0] || 'unknown';
+                var ex = parts[1] != null ? parseInt(parts[1], 10) : 0;
+                if (o && o.cnt > 0) exits.push({ host: host, exit: ex, ttfb_ms: Math.round(o.sum / o.cnt), samples: o.cnt });
+            }
+            if (!exits.length) return false;
+            var cur = _currentStation();
+            var body = JSON.stringify({
+                v: '1', t: Date.now(),
+                station_id: (cur && cur.id) ? cur.id : null,
+                exits: exits,
+                version: window.__BR_VERSION || ''
+            });
+            var sent = false;
+            try {
+                if (typeof navigator.sendBeacon === 'function') {
+                    var blob = new Blob([body], { type: 'application/json' });
+                    sent = !!navigator.sendBeacon(target, blob);
+                }
+                if (!sent) {
+                    var p = fetch(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true });
+                    if (p && p.catch) p.catch(function () {});
+                    sent = true;   // fire-and-forget
+                }
+                if (sent) { session.exits = {}; _persist(); }   // 排空已上报
+            } catch (e) { /* 静默 */ }
+            return sent;
+        },
+
         /* 私有 */
         _persist: _persist,
         _load: _load,
@@ -328,6 +370,14 @@
             var t = function () { var a = document.getElementById('audioPlayer'); if (a) _attach(a); };
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', t);
             else setTimeout(t, 0);
+        }
+
+        // 补环：周期（90s）+ 页面隐藏时上报出口 TTFB；best-effort、离线自动留待、异常静默
+        if (typeof window !== 'undefined' && typeof window.setInterval === 'function') {
+            window.setInterval(function () { AudioRUM.upload(); }, 90000);
+        }
+        if (typeof document !== 'undefined' && document.addEventListener) {
+            document.addEventListener('pagehide', function () { AudioRUM.upload(); }, { once: true });
         }
     }
 

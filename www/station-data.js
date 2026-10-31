@@ -142,7 +142,27 @@
         // （全链路唯一入口，点播/换台/播放列表三条路径同时受益）。
         const url = applyUrlFix(_stripRoutePrefix(resolveStreamUrl(station) || ''));
         if (!url) return '';
-        
+
+        // 补环·seed：把服务端按 host 聚合出的「最快出口」（stations.fastest_exit，3 天内有效）
+        // 写进本地 br_exit_pref，让 Web 出口链 / 原生 needProxy 冷启动就跳过重新学习，直接走最快。
+        // 只 seed 本地无新鲜学习的 host；绝不覆盖实测；会话内 memo（每 host:exit 只一次）；try/catch 静默。
+        try {
+            if (station.fastest_exit != null && station.fastest_exit >= 0 && station.fastest_exit <= 3
+                && typeof window.brSeedExitFromServer === 'function') {
+                var _seHost = null;
+                try { _seHost = new URL(url, location.href).hostname.toLowerCase(); } catch (e) {}
+                var _seFresh = !station.fastest_exit_at
+                    ? true
+                    : (Date.now() - new Date(station.fastest_exit_at).getTime()) < 3 * 24 * 3600 * 1000;
+                var _seMemoKey = _seHost + ':' + station.fastest_exit;
+                if (_seHost && _seFresh && !(window._brFastestSeeded && window._brFastestSeeded[_seMemoKey])) {
+                    window.brSeedExitFromServer(_seHost, station.fastest_exit, station.fastest_exit_samples);
+                    window._brFastestSeeded = window._brFastestSeeded || {};
+                    window._brFastestSeeded[_seMemoKey] = 1;
+                }
+            }
+        } catch (e) {}
+
         const isNative = !!(window.Capacitor && window.RadioPlayer);
         
         if (isNative) {

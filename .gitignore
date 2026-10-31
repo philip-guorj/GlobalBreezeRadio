@@ -186,6 +186,8 @@ simple_*.py
 sync_server_data*.py
 trace_*.py
 check_*.py
+# 恢复 server 巡检脚本入库（上面 check_*.py 误盖了 line 81 的 !server/*.py 白名单）
+!server/check_*.py
 # 例外：deploy_common.py 是被 hot_update_only / publish_apk 复用的公共模块（非一次性脚本），必须入库。
 # 注意：否定规则必须放在 deploy_*.py 之后，Git 以最后一条匹配的规则为准。
 !scripts/deploy_common.py

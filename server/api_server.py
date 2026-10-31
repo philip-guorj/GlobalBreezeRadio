@@ -672,6 +672,61 @@ def checkin(data: CheckIn, request: Request):
         conn.close()
 
 
+class AudioRumExit(BaseModel):
+    host: str
+    exit: int          # 0=直连 1=主代理 2=CF Worker 3=明文（对齐 proxy-config.js 出口链）
+    ttfb_ms: int
+    samples: int = 1
+
+
+class AudioRumBatch(BaseModel):
+    station_id: int | None = None   # 上报时正在播放的电台（best-effort，可空）
+    exits: list[AudioRumExit] = []
+
+
+@app.post("/api/v1/rum/audio")
+def rum_audio(req: AudioRumBatch, request: Request):
+    """补环·上报端：Web/App 客户端把「各源站 host × 出口 的 TTFB」写入 audio_rum。
+
+    供 check_builtin_stations.recompute_fastest_exit 聚合成 stations.fastest_exit。
+    fire-and-forget 遥测：限长、防御式、异常静默，不影响播放。
+    """
+    clean = []
+    ip = _extract_client_ip(request)
+    for e in (req.exits or [])[:60]:
+        try:
+            if not e.host or not (0 <= int(e.exit) <= 3) or int(e.ttfb_ms) < 0:
+                continue
+            clean.append((
+                e.host[:255], int(e.exit), int(e.ttfb_ms),
+                max(1, min(int(e.samples or 1), 10000)),
+                req.station_id, ip,
+            ))
+        except Exception:
+            continue
+    if not clean:
+        return {"status": "empty"}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO audio_rum (host, exit, ttfb_ms, samples, station_id, client_ip, reported_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,NOW())",
+                clean,
+            )
+        conn.commit()
+        return {"status": "ok", "inserted": len(clean)}
+    except Exception as ex:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        logger.warning("[rum/audio] 写入失败: %s", ex)
+        return {"status": "error", "reason": str(ex)[:120]}
+    finally:
+        conn.close()
+
+
 # -----------------------------------------------------------
 # AzuraCast 检测缓存
 # key: "host:port" → {"web_url": "https://..."}
