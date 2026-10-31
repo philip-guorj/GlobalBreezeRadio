@@ -5,17 +5,12 @@
     <key>method</key>
     <string>app-store-connect</string>
     <key>signingStyle</key>
-    <string>manual</string>
+    <string>automatic</string>
     <key>teamId</key>
     <string>5DX9379DLV</string>
     <key>uploadSymbols</key>
     <true/>
     <key>manageAppVersionAndBuildNumber</key>
     <false/>
-    <key>provisioningProfiles</key>
-    <dict>
-        <key>BreezeRadio</key>
-        <string>BreezeRadio Store Manual</string>
-    </dict>
 </dict>
 </plist>

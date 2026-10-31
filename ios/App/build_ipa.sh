@@ -1,9 +1,12 @@
 #!/bin/bash
 # 一键产出可上传 App Store Connect 的 IPA，并可自动上传。
 #
-# 签名背景：target 已设为 Manual 签名 + 手动管理的 App Store 描述文件
-# 「BreezeRadio Store Manual」（由 ASC API 新建、UUID 3994fc21-…），
-# 因此归档即 store 签名；导出时用同一手动描述文件打出 .ipa。
+# 签名背景：导出用 **automatic 签名**（exportOptions.plist signingStyle=automatic +
+# -allowProvisioningUpdates），Xcode 自动为 BreezeRadio 拉取/生成 App Store 描述文件。
+# 2026-10-31 起弃用手动「BreezeRadio Store Manual」：当天新生成的 distribution
+# 证书会使旧证书失效，手动 profile 锁定的旧证书导致 exportArchive 报
+# "profile doesn't include signing certificate"。automatic 可跟随证书轮转。
+# 归档（xcodebuild archive）仍按 target 配置执行，导出阶段自动重签。
 #
 # 用法：
 #   cd ios/App && ./build_ipa.sh            # 仅构建+导出，产出 build/ipa/App.ipa（store 签名）
@@ -38,11 +41,12 @@ xcodebuild archive \
   -configuration Release -destination 'generic/platform=iOS' \
   -archivePath build/App.xcarchive
 
-echo "== 2/3 导出 .ipa (store 签名) =="
+echo "== 2/3 导出 .ipa (automatic 签名，Xcode 自动拉取 App Store 描述文件) =="
 xcodebuild -exportArchive \
   -archivePath build/App.xcarchive \
   -exportOptionsPlist exportOptions.plist \
-  -exportPath build/ipa
+  -exportPath build/ipa \
+  -allowProvisioningUpdates
 IPA=$(ls build/ipa/*.ipa | head -1)
 echo "✅ IPA: $(pwd)/$IPA"
 
