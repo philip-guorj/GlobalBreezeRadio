@@ -5880,6 +5880,10 @@
             font-weight: 600;
             margin-bottom: 12px;
             color: var(--text-strong, #1f2937);
+            /* 第二层栏目标题套上与第一层分组标题一致的衬线栈（editorial 气质统一）；
+               字号仍留 14px 低于分组标题 18px，层级不抢。count 段 .cat-tile-count 自带类不受影响 */
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
+            letter-spacing: 0.02em;
         }
         .cat-tile-count {
             color: var(--text-weak, #6b7280);
