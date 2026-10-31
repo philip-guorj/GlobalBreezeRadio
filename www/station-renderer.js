@@ -955,8 +955,47 @@ function displayStations(stationList, showMoreButton, forceShow) {
     listEl.innerHTML = html;
     updateHeaderPlaceholder();
 
-    // 预取（第 1 项·预取 + 备用路径）：列表渲染后，后台预热前几个电台的流地址，
-    // 用户点播放时连接已就绪。primeList 内部有 TTL 缓存 + 并发上限 2，重复调用开销可忽略。
+    // 意图预取（①）：hover/focus 卡片时，提前预取该台 + 下一台。
+    // 幂等：listEl._intentBound 保证只挂一次委托；warm/warmIntent 内部
+    // TTL + _inflight dedup，快速悬停/滚动时也不会重复预取。_intentTimer 防抖。
+    // 挂在 listEl 上只执行一次，重渲染时复用。
+    if (typeof window.AudioPrefetch === 'object' && window.AudioPrefetch && listEl) {
+        if (!listEl._intentBound) listEl._intentBound = true;
+        var _intentTimer = null;
+        var _bindIntent = function () {
+            var _onEnter = function (ev) {
+                var card = ev.target.closest ? ev.target.closest('.station-item') : null;
+                if (!card) return;
+                var idx = parseInt((card.id || '').replace('station-item-', ''), 10);
+                if (isNaN(idx)) return;
+                var st = window.stations && idx >= 0 && idx < window.stations.length ? window.stations[idx] : null;
+                if (st && st.url) {
+                    clearTimeout(_intentTimer);
+                    _intentTimer = setTimeout(function () {
+                        window.AudioPrefetch.warmIntent(st, { nxt: window.stations[idx + 1] });
+                    }, 180);
+                }
+            };
+            var _onFocus = function (ev) {
+                var card = ev.target.closest ? ev.target.closest('.station-item') : null;
+                if (!card) return;
+                var idx = parseInt((card.id || '').replace('station-item-', ''), 10);
+                if (isNaN(idx)) return;
+                var st = window.stations && idx >= 0 && idx < window.stations.length ? window.stations[idx] : null;
+                if (st && st.url) {
+                    // focus 是明确意图，不防抖；nxt 直接预取
+                    clearTimeout(_intentTimer);
+                    window.AudioPrefetch.warmIntent(st, { nxt: window.stations[idx + 1] });
+                }
+            };
+            listEl.addEventListener('mouseenter', _onEnter);
+            listEl.addEventListener('focusin', _onFocus);
+        };
+        _bindIntent();
+    }
+
+    // 预取基线：列表渲染后，后台预热前几个电台的流地址，用户点播放时连接已就绪。
+    // primeList 内部有 TTL 缓存 + 并发上限 2，重复调用开销可忽略。
     if (typeof window.AudioPrefetch === 'object' && window.AudioPrefetch && validStations && validStations.length) {
         try { window.AudioPrefetch.primeList(validStations, 6); } catch (e) {}
     }

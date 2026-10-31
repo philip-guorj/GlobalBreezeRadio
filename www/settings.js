@@ -126,18 +126,17 @@
 
     // ============ 隐私政策 ============
 
-    // 在线地址，须与 App Store Connect 的「隐私政策 URL」保持一致：
-    // https://dev.breezeradio.com.cn/privacy/ （已上线，HTTPS 直连 200）
+    // 在线地址，须与 App Store Connect 的「隐私政策 URL」保持一致：<https://breezeradio.com.cn/privacy/>
     // 仓库内另有离线副本 releases/Google Play/privacy_policy.html
     if (!window.BR_PRIVACY_URL) {
-        window.BR_PRIVACY_URL = 'https://dev.breezeradio.com.cn/privacy/';
+        window.BR_PRIVACY_URL = 'https://breezeradio.com.cn/privacy/';
     }
 
     // 用户协议（EULA）：与隐私政策同一套平台分支打开逻辑；
     // 页面为 App 内静态页（www/user-agreement.html），线上地址与 App Store
-    // Connect 元数据可填 https://dev.breezeradio.com.cn/user-agreement.html
+    // Connect 元数据可填 <https://breezeradio.com.cn/user-agreement.html>
     if (!window.BR_EULA_URL) {
-        window.BR_EULA_URL = 'https://dev.breezeradio.com.cn/user-agreement.html';
+        window.BR_EULA_URL = 'https://breezeradio.com.cn/user-agreement.html';
     }
     window.openUserAgreement = function() {
         window.openPrivacyPolicy(window.BR_EULA_URL);
@@ -207,6 +206,25 @@
         } catch (e) { /* 忽略桥异常 */ }
         var m = document.querySelector('meta[name="app-version-code"]');
         return m ? (parseInt(m.getAttribute('content'), 10) || 0) : 0;
+    };
+
+    /**
+     * 更新通道域名（app-version.json / 热更 zip / APK 下载的 host）。
+     * - 原生桥 RadioPlayer.getUpdateHost() 按构建注入：生产构建=生产域，
+     *   沙箱构建（-PBR_UPDATE_HOST）=dev 域 → 各端 APP 只比对自己域的清单/产物；
+     * - 旧 APK 无此桥 / 浏览器环境 → 回退生产域名（生产 APK 是真实用户主体；
+     *   旧沙箱 APK 会看到生产清单，可能多提示一次"下载 APK"，属测试设备可接受）。
+     * 历史事故（2026-10-31）：此处 4 处写死 dev 域，生产端误比沙箱清单
+     * apkCode(1191>1179)，弹出假的"请选择更新方式"，两个选项又都是沙箱产物。
+     */
+    window.getUpdateHost = function() {
+        try {
+            if (window.RadioPlayer && typeof window.RadioPlayer.getUpdateHost === 'function') {
+                var h = String(window.RadioPlayer.getUpdateHost() || '');
+                if (/^https:\/\/[a-z0-9.-]+/i.test(h)) return h.replace(/\/+$/, '');
+            }
+        } catch (e) { /* 桥异常 → 回退 */ }
+        return 'https://breezeradio.com.cn';
     };
 
     /**
@@ -411,7 +429,7 @@
             var code = parseInt(u.versionCode, 10) || 0;
             if (!code || window._brHotTriggered(code)) return;
             window._brMarkHot(code);
-            window.RadioPlayer.downloadUpdate('https://dev.breezeradio.com.cn' + u.zipUrl, code, u.versionName || '');
+            window.RadioPlayer.downloadUpdate(window.getUpdateHost() + u.zipUrl, code, u.versionName || '');
         } catch (e) { /* 忽略，失败可稍后手动触发 */ }
     };
 
@@ -428,7 +446,7 @@
         if (!_nativeCode) {
             return Promise.resolve({ hasUpdate: false, data: null });
         }
-        return fetch('https://dev.breezeradio.com.cn/app-version.json?v=' + Date.now(), { cache: 'no-store' })
+        return fetch(window.getUpdateHost() + '/app-version.json?v=' + Date.now(), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(data) {
                 var _res = (data && data.versionCode && typeof window.resolveAppUpdate === 'function')

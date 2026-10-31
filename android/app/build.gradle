@@ -19,15 +19,27 @@ if (versionPropsFile.canRead()) {
 //   · 生产构建不传该参数 → 包名仍是 com.globalbreeze.radio，行为与历史一致。
 def brAppIdSuffix = (project.findProperty('BR_APP_ID_SUFFIX') ?: '').toString().trim()
 
+// 更新通道域名：默认生产域（app-version.json / 热更 zip / APK 下载的 host）。
+// 沙箱构建传 -PBR_UPDATE_HOST=https://dev.breezeradio.com.cn（见 scripts/build_sandbox_apk.py），
+// 原生桥 getUpdateHost() 把该值注入 WebView，web 侧 window.getUpdateHost() 读取——
+// 各端 APP 只比对自己域的清单/产物，互不污染（2026-10-31 生产端误比沙箱清单事故）。
+def brUpdateHost = (project.findProperty('BR_UPDATE_HOST') ?: 'https://breezeradio.com.cn').toString().trim()
+
 android {
     namespace "com.globalbreeze.radio"
     compileSdk rootProject.ext.compileSdkVersion
+    // AGP 8 起 BuildConfig 默认关闭；启用以生成 BuildConfig.UPDATE_HOST（见 defaultConfig.buildConfigField）
+    buildFeatures {
+        buildConfig = true
+    }
     defaultConfig {
         applicationId "com.globalbreeze.radio"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode versionCodeVal
         versionName versionNameVal
+        // 更新通道域名（BuildConfig.UPDATE_HOST，原生桥 getUpdateHost() 暴露给 WebView）
+        buildConfigField "String", "UPDATE_HOST", "\"${brUpdateHost}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

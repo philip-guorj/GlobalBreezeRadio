@@ -118,8 +118,8 @@
                     var ok = !!resp.ok || resp.status === 206;
                     try { ctrl.abort(); } catch (e) {}
                     finish({ ts: Date.now(), ttfb: ttfb, ok: ok, exit: _exitOf(playUrl), url: playUrl, status: resp.status });
-                    // 备用路径：慢出口记一次失败，驱动下次选更快的出口
-                    _recordExit(srcUrl, playUrl, ok, ttfb);
+                    // 记录出口表现给 RUM/学习表
+                    _reportToRUM(rec);
                 }).catch(function (err) {
                     finish({ ts: Date.now(), ttfb: Date.now() - t0, ok: false, exit: _exitOf(playUrl), url: playUrl, error: String(err) });
                 });
@@ -131,6 +131,26 @@
         _inflight[key] = p;
         return p;
     }
+
+    // 对外：把 warm 结果回传给 RUM 做出口/首帧统计（离线存储，不阻塞）
+    function _reportToRUM(rec) {
+        try {
+            if (typeof window.AudioRUM === 'object' && window.AudioRUM && typeof window.AudioRUM.recordExit === 'function') {
+                var _rec = {
+                    ts: rec.ts || Date.now(),
+                    ok: !!rec.ok,
+                    ttfb: rec.ttfb,
+                    host: '',
+                    exit: rec.exit,
+                    url: rec.url
+                };
+                try { _rec.host = new URL(rec.url || '', location.href).hostname.toLowerCase(); } catch (e) {}
+                window.AudioRUM.recordExit(_rec);
+            }
+        } catch (e) {}
+    }
+
+    // 对外：取预取结果（不触发新预取）
 
     // 记录出口表现：成功且快 → 记成功；成功但慢 / 失败 → 记该出口失败
     function _recordExit(srcUrl, playUrl, ok, ttfb) {
@@ -183,6 +203,18 @@
             _queue.push({ station: station, resolve: resolve });
             _pump();
         });
+    }
+
+    // 对外：按意图预取（hover/focus）。
+    // 只 warm 本电台；nxt 为相邻电台（列表下一台），与本台并发预取。
+    // 幂等：TTL 缓存 + _inflight dedup 保证不会重复预取同一电台。
+    function warmIntent(station, opts) {
+        if (!station || _isNative()) return Promise.resolve(null);
+        var p = warm(station);
+        if (opts && opts.nxt && opts.nxt.url) {
+            try { warm(opts.nxt).catch(function () {}); } catch (e) {}
+        }
+        return p;
     }
 
     // 对外：批量预取（列表就绪后调用，只预取前 limit 个，避免打爆代理）

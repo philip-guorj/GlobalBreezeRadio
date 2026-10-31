@@ -641,6 +641,20 @@ public class AudioInterface {
     }
 
     /**
+     * 更新通道域名（app-version.json / 热更 zip / APK 下载的 host）。
+     * 由 gradle -PBR_UPDATE_HOST 注入 BuildConfig.UPDATE_HOST：
+     *   · 生产构建不传 → https://breezeradio.com.cn（默认值）
+     *   · 沙箱构建（scripts/build_sandbox_apk.py）→ https://dev.breezeradio.com.cn
+     * web 侧 window.getUpdateHost() 读取本方法，替代此前写死的 dev 域名
+     * （2026-10-31 事故：生产 APP 误比沙箱清单 apkCode，弹出假的"请选择更新方式"）。
+     * 旧 APK 无此桥时 web 回退生产域名，行为见 www/settings.js::getUpdateHost。
+     */
+    @android.webkit.JavascriptInterface
+    public String getUpdateHost() {
+        return BuildConfig.UPDATE_HOST;
+    }
+
+    /**
      * 获取诊断信息（JSON 格式，供 JS 解析显示）
      * 包含：播放器状态、播放代数、容灾索引、当前 URL、重试次数
      */

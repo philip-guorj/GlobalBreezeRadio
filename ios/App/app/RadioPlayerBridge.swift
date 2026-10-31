@@ -637,6 +637,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       RP.download           = function(u,f){ /* iOS 更新走 App Store，无 APK 下载 */ };
       RP.downloadBase64     = function(b,f){};
       RP.downloadUpdate     = function(u,code,name){};
+      // 更新通道域名：iOS 只有生产 App（更新走 App Store，无 APK/热更），固定生产域。
+      // web 侧 window.getUpdateHost() 读取，替代此前写死的 dev（沙箱）域名。
+      RP.getUpdateHost     = function(){ return 'https://breezeradio.com.cn'; };
       RP.getLog             = function(){ return ''; };
       RP.clearLog          = function(){};
       RP.getDiagnostics    = function(){ return ''; };
