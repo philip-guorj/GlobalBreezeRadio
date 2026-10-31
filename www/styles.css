@@ -176,6 +176,19 @@
             }
         }
 
+        /* ============ 宽屏放开（平板/桌面）：主柱+固定条铺满 ============ */
+        /* 原 800px 限宽是给桌面 PWA 做居中窄柱观感；≥801px 的设备（平板）上放开
+           主内容柱、顶部栏、底部播放条/导航条到 100%，消除「中间一条窄柱+两侧露
+           背景」的铺不满观感。手机端（≤800px）行为完全不变。 */
+        @media (min-width: 801px) {
+            .app-container,
+            .sticky-header,
+            .bottom-nav,
+            .bottom-player-bar {
+                max-width: 100%;
+            }
+        }
+
         .header {
             padding: 4px 20px;
             text-align: center;
@@ -3138,6 +3151,16 @@
             letter-spacing: normal; /* 抵消全局 h1,h2 的 -0.01em，与栏目标题完全一致 */
             color: var(--gray-600);
         }
+        .recording-page-header h2.serif-group-title {
+            font-size: var(--font-16);
+            font-weight: 600;
+            color: var(--text-strong, #1f2937);
+            letter-spacing: 0.02em;
+            line-height: 1.35;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
         .recording-count {
             font-size: var(--font-13);
             color: var(--gray-600);
@@ -3251,6 +3274,7 @@
         }
         /* 分组标题 */
         .recording-section-header {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-600);
@@ -4310,6 +4334,7 @@
             padding: 12px 14px 8px;
         }
         .fav-groups-title {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             font-size: var(--font-15);
             font-weight: 700;
             color: var(--gray-700);
@@ -4333,7 +4358,7 @@
         .fav-group { border-top: 1px solid var(--gray-200); }
         /* 「全部电台」也是手风琴的一项，结构与样式与自定义分组完全一致，
            仅标题加重以体现「主列表」地位（不设 color，避免高优先级覆盖下面的暗色模式规则） */
-        .fav-group-all > .fav-group-header > .fav-group-name { font-weight: 700; }
+        .fav-group-all > .fav-group-header > .fav-group-name { font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif; font-weight: 700; }
         .fav-group-header {
             display: flex;
             align-items: center;
@@ -4351,6 +4376,7 @@
             flex: 0 0 auto;
         }
         .fav-group-name {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             flex: 1 1 auto;
             min-width: 0;
             font-size: var(--font-15);
@@ -4706,6 +4732,30 @@
             font-size: var(--font-base);
             font-weight: 700;
             color: var(--gray-600);
+        }
+        /* 通用无衬线栏目标题（推荐页 / 我的页等）：无衬线栈，更干净易读 */
+        .serif-group-title {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
+            font-size: var(--font-16);
+            font-weight: 600;
+            color: var(--text-strong, #1f2937);
+            letter-spacing: 0.02em;
+            line-height: 1.35;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .serif-group-title-sub {
+            font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+            font-size: var(--font-11);
+            font-weight: 400;
+            color: var(--text-weak, #6b7280);
+            letter-spacing: 0.08em;
+            margin-top: 2px;
+            padding: 0;
         }
         .recommend-section.collapsible .recommend-header {
             cursor: pointer;
@@ -5675,7 +5725,7 @@
         .cat-tiles-group {
             margin-bottom: 26px;
         }
-        /* 衬线栏目标题：全站唯一 serif 字阶使用点，营造刊物感；去左竖条 */
+        /* 无衬线栏目标题（分类页分组）：无衬线栈，更干净易读；去左竖条 */
         .cat-tiles-group-title {
             display: flex;
             align-items: center;
@@ -5716,7 +5766,7 @@
             min-width: 0;
         }
         .cat-tiles-group-sub {
-            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+            font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
             font-size: var(--font-11);
             font-weight: 400;
             letter-spacing: 0.08em;
@@ -5948,6 +5998,7 @@
         }
         /* 日期分组头：对齐分类磁贴页的大类分组标题（左侧主色竖条 + 加粗标题） */
         .history-date-group {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             display: flex;
             align-items: center;
             cursor: pointer;
