@@ -1851,13 +1851,13 @@ const translations = {
         // —— account card / sync mode / downloads / pull-to-refresh ——
         mineInviteTitle: '🎟 Enter an invite code for free VIP',
         mineInvitePlaceholder: 'Invite code',
-        mineInviteRedeem: 'Redeem',
+        mineInviteRedeem: 'Claim',
         mineInviteInputBtn: 'Enter Invite Code',
         mineInviteInputTitle: '🎟 Enter Invite Code',
         mineInviteInputHint: 'Enter code — VIP duration stacks',
         // —— invite code source note (neutral wording for review: given free, not sold) + low-weight link in VIP prompt ——
         mineInviteSourceNote: 'Invite codes are given out free by us (promo reward or support gift) — no payment required.',
-        vipInviteLink: 'Have an invite code? Redeem it here',
+        vipInviteLink: 'Have an invite code? Claim it here',
         // —— invite code window (last N days only; paid subscription unaffected) ——
         inviteTooEarly: 'Your VIP expires in {0} days — invite codes work within the last {1} days',
         inviteTooEarlyNoDays: 'Invite codes work within the last {0} days before expiry',
@@ -2087,7 +2087,7 @@ const translations = {
         vipRecognizing: 'Recognizing…',
         vipRedeemFail: 'Redemption failed',
         vipRedeemNeedCode: 'Please enter an invite code',
-        vipRedeeming: 'Redeeming…',
+        vipRedeeming: 'Claiming…',
         vipSubmitFail: 'Submission failed, please retry',
         vipWechatDays: '{0} days',
         vipWechatLater: 'Not now',
