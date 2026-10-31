@@ -49,8 +49,8 @@ done
 # ---------- 2. 前置环境检测 ----------
 # 2a. JDK
 JAVA_BIN=""
-if java -version >/dev/null 2>&1; then
-    JAVA_BIN="java"
+if command -v java >/dev/null 2>&1 && java -version >/dev/null 2>&1; then
+    JAVA_BIN="$(command -v java)"   # 绝对路径（裸 "java" 会让 readlink/dirname 算出 "."）
     JAVA_VER="$(java -version 2>&1 | head -1)"
 elif [[ -d /Library/Java/JavaVirtualMachines ]] && \
      /usr/libexec/java_home -v 17 >/dev/null 2>&1; then
@@ -65,8 +65,14 @@ if [[ -z "$JAVA_BIN" ]]; then
     exit 2
 fi
 echo "==> JDK: $JAVA_VER"
-export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$JAVA_BIN" 2>/dev/null || echo "$JAVA_BIN")")")" 2>/dev/null || \
-    export JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
+# 解析 JAVA_HOME：macOS 优先 java_home；否则用 python realpath（BSD readlink 无 -f）
+if command -v /usr/libexec/java_home >/dev/null 2>&1 && /usr/libexec/java_home -v 17 >/dev/null 2>&1; then
+    export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+else
+    _JAVA_REAL="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$JAVA_BIN" 2>/dev/null)"
+    export JAVA_HOME="$(dirname "$(dirname "${_JAVA_REAL:-$JAVA_BIN}")")"
+fi
+echo "==> JAVA_HOME: $JAVA_HOME"
 export PATH="$JAVA_HOME/bin:$PATH"
 
 # 2b. Android SDK
@@ -112,7 +118,10 @@ fi
 echo "==> 开始打包（$GRADLE_CMD assembleRelease）…"
 # 版本来自 android/version.properties（versionCode=962, versionName=6.2.0）
 # 构建产物自动复制到 releases/（见 android/app/build.gradle:copyApkToReleases）
-(cd android && $GRADLE_CMD assembleRelease --no-daemon)
+# 注：GRADLE_CMD 是仓库根相对路径（./android/gradlew），从仓库根直接调它；
+#     工程根在 android/，用 -p android 指明（避免旧的 `cd android && ./android/gradlew`
+#     把路径解析成 android/android/gradlew 报 exit 127，或直接去掉 cd 又找不到工程）。
+$GRADLE_CMD -p android assembleRelease --no-daemon
 
 # ---------- 5. 产物 ----------
 APK_DIR="android/app/build/outputs/apk/release"
