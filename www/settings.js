@@ -256,9 +256,15 @@
         r.apkCode = apkCode;
         r.minApkCode = minApk;
         r.needApk = (apkCode > native) || (minApk > 0 && native < minApk);
-        // needHot 独立判断：即使 needApk=true，只要 JS 有热更就允许触发；
-        // 这样当用户 APK 已新（needApk=false）但 meta 陈旧时，也能走自动热更
-        r.needHot = !!data.zipUrl && server > meta;
+        // needHot：有热更包且 JS 落后于服务器；
+        // 当 meta >= server（HTML 已是最新）时，apkCode 差异不阻断热更——
+        // 用户可先热更 JS，APK 原生改动后续再装（不影响功能）
+        // 但 native >= server 时（已是最新），needHot 应为 false
+        if (meta >= server) {
+            r.needHot = !!data.zipUrl && native < server;
+        } else {
+            r.needHot = !!data.zipUrl && server > meta;
+        }
         r.hasUpdate = r.needApk || r.needHot;
         return r;
     };
@@ -386,7 +392,7 @@
 
     /**
      * 纯 JS 热更自动下载（热更无需用户操作）：
-     * - 仅当 needHot 且不需要下载新版 APK 时执行；
+     * - 仅当 needHot 时执行（不再要求 needApk=false）；
      * - 调用原生 downloadUpdate 后由 UpdateManager 完成下载→校验→
      *   serverBasePath 写入→弹窗"重启更新"；
      * - 幂等：同一版本只自动触发一次；浏览器/无桥环境自动跳过。
@@ -399,7 +405,9 @@
             if (!u || !u.zipUrl) return;
             if (!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function')) return;
             var _res = window.resolveAppUpdate ? window.resolveAppUpdate(u) : null;
-            if (!_res || !_res.needHot || _res.needApk) return; // 需装新 APK 时不做热更
+            // needHot=true 时就自动热更；needApk=true 时用户也可手动选"下载 APK"，
+            // 热更和 APK 更新可以并行：先热更 JS 保证功能可用，APK 稍后再装
+            if (!_res || !_res.needHot) return;
             var code = parseInt(u.versionCode, 10) || 0;
             if (!code || window._brHotTriggered(code)) return;
             window._brMarkHot(code);
