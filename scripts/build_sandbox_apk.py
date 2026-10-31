@@ -440,8 +440,11 @@ def build():
             os.chmod(GRADLEW, 0o755)  # posix 下 gradlew 需可执行位
         # -PBR_APP_ID_SUFFIX: 包名加 .sandbox 后缀（build.gradle 里读取），
         # 使沙箱 App 与生产 App 同机并存；不传该参数即生产包名。
+        # -PBR_UPDATE_HOST: 沙箱包固定使用 dev（沙箱）域做更新通道（app-version.json /
+        # 热更 zip / APK 下载），与生产包（默认生产域）互不污染。
         run_cmd([GRADLEW, "assembleRelease", "--console=plain",
-                 f"-PBR_APP_ID_SUFFIX={APP_ID_SUFFIX}"],
+                 f"-PBR_APP_ID_SUFFIX={APP_ID_SUFFIX}",
+                 f"-PBR_UPDATE_HOST=https://{SANDBOX_DOMAIN}"],
                 ANDROID, "build-sandbox-gradle.log", timeout=1500)
     finally:
         if replaced:

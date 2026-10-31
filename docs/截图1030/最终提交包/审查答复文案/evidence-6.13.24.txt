@@ -1,0 +1,84 @@
+# App Store 证据清单（v6.13.24 / build 1205）
+
+> 所有核验均基于本次提交的当前代码（`www/` + `ios/App/app`），将于 2026-10-31。
+> **重新整理记录（2026-10-31）**：锚定当前版本 **6.13.24 / build 1205**（本地真源；ASC 上一在审 build 1201）。下列 grep 全部按 **1205 代码**（`www/` + `ios/App/app`）核验；1201→1205 仅 CSS 视觉 + 版本元数据 + iOS 签名配置变更，未触及导出链 / 邀请码文案 / Info.plist 权限串 / 原生媒体模块 / 购买页隐私卡，故 1205 代码在审查面上等价于 1201。
+
+---
+
+## 1. 录音导出链已移除（Guideline 5.2.3）
+
+在 `www/recording-manager.js` 中按以下关键词搜索，全部 **0 命中**（导出/批量导出/ZIP/MP3 下载路径已彻底移除）：
+
+```
+_exportDownload
+_batchExportSelected
+_stopDownloadPlayback
+_injectId3Tags
+_downloadBlob
+_blobFromCacheEntry
+导出MP3
+```
+
+> 结论：App 内**仅保留缓存/播放**；无“保存到文件管理器”、无 MP3 打包导出、无 ZIP 下载。
+
+---
+
+## 2. 邀请码文案（Guideline 3.1.1）——已改为“官方赠送”
+
+`www/i18n-manager.js` 中邀请码相关文案（中英双版）：
+
+| key | 中文值 | 英文值 |
+|---|---|---|
+| `mineInviteTitle` | 🎟 输入邀请码，领取免费 VIP 会员 | 🎟 Enter an invite code for free VIP |
+| `mineInviteRedeem` | 领取 | Redeem |
+| `mineInviteInputHint` | 输入邀请码，免费领取 VIP 时长（官方赠送） | Enter code — VIP duration stacks |
+| `mineInviteSourceNote` | 邀请码由官方免费赠送（活动奖励/客服赠予），非付费凭证；仅限会员到期前可用。 | Invite codes are given out free by us (promo reward or support gift) — no payment required. |
+| `vipInviteLink` | 已有邀请码？领取免费 VIP 时长 | Have an invite code? Redeem it here |
+
+> 关键词 **“领取”/“赠送”**，“兑换/解锁”表述已移除；邀请码不构成付费解锁路径。
+
+---
+
+## 3. 位置/麦克风 purpose 字符串（Guideline 5.1 / 5.1.5）
+
+`ios/App/app/Info.plist` 已声明：
+
+| key | 值 |
+|---|---|
+| `NSMicrophoneUsageDescription` | 语音搜索转写所需（录音仅上传转写为文字，不保存原始音频） |
+| `NSLocationWhenInUseUsageDescription` | 用于“附近电台”按所在区域显示（IP 定位；若无法准确，允许手动选择地区） |
+| `UIBackgroundModes` | `audio` |
+
+> “附近电台”基于 IP 定位；不申请原生 GPS。
+
+---
+
+## 4. 购买页隐私披露卡（Guideline 5.1）
+
+`www/iap-apple.js` 弹出“语音录音用途”提示卡：
+
+> 语音搜索录音仅用于转写为文字，原始录音不保存；登录仅用于同步权益，邮箱不做广告用途。
+
+---
+
+## 5. 原生 4.2 能力证据（模块真实存在）
+
+| 能力 | 模块文件 | 机制 |
+|---|---|---|
+| 后台音频 | `ios/App/app/NowPlayingManager.swift` | `UIBackgroundModes = audio`，`AVAudioSession .playback` |
+| 锁屏/控制中心 | `ios/App/app/NowPlayingManager.swift` | `MPRemoteCommandCenter` + `MPNowPlayingInfoCenter` |
+| 原生播放桥 | `ios/App/app/RadioPlayerBridge.swift` | WKScriptMessageHandler 转发 Web 播放指令 |
+| 封面/状态元数据 | `ios/App/app/public/modules/player-core.js` | Artwork 缓存、节目标题等 |
+| 推送/本地通知 | `ios/App/app/AppDelegate.swift` | Capacitor Push |
+| 麦克风 | `www/station-categories-3.js` | `getUserMedia({audio})` + `MediaRecorder` |
+
+---
+
+## 6. 演示账号
+
+- 登录账号：**test@apple.pass**
+- 昵称：**appletest**（登录接口 = 邮箱 + 昵称，**无密码**）
+- VIP 状态：该账号已通过官方邀请码 **D30KH3L8DU4** 进入 VIP 状态（运营赠送），有效期至 **2026-11-29**
+- 免费/非登录态：直接打开可收听首页基础电台与基础搜索（深度浏览需 VIP）
+
+> 后端已联机，所有节点可正常访问 `breezeradio.com.cn` + Cloudflare Worker 代理。
