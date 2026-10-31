@@ -849,7 +849,7 @@ const translations = {
         mineUpdHotErr: '热更下载失败，可稍后重新检查更新',
         mineUpdReloadHint: '🔄 新版 v{0} 已发布，刷新页面即可更新',
         mineInstallNewVer: '📲 安装新版本 v{0}',
-        mineInstallClick: '点击安装最新版本',
+        mineInstallClick: '点击检查新版本',
         // 「已是最新」时的常驻兜底入口（换机重装/误删安装包仍需下载）
         mineUpdateReDownload: '重新下载安装包',
         mineUpdateReDownloadDesc: '当前已是最新，可重新下载覆盖安装',
@@ -1904,7 +1904,7 @@ const translations = {
         mineUpdHotErr: 'Hot update download failed, try again later',
         mineUpdReloadHint: '🔄 New version v{0} is out — reload the page to update',
         mineInstallNewVer: '📲 Install v{0}',
-        mineInstallClick: 'Click to install',
+        mineInstallClick: 'Tap to check for updates',
         // Always-available APK re-download entry (reinstall / new device)
         mineUpdateReDownload: 'Re-download APK',
         mineUpdateReDownloadDesc: 'Already up to date — re-download to reinstall',

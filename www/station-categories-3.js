@@ -978,9 +978,10 @@
                 var _needApk = !!(_updInfo && _updInfo.needApk);
                 var _needHot = !!(_updInfo && _updInfo.needHot);
                 // 无可用更新时状态应显示"已是最新"，不能一律显示"新版本 vX"（会与副文案自相矛盾）
+                var _rv = ((window._appUpdate && window._appUpdate.versionName) || window.CURRENT_APP_VER || '');
                 statusEl.textContent = (_needApk || _needHot)
                     ? (_t('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate.versionName)
-                    : (_t('mineUpdateLatest') || '已是最新版本');
+                    : ((_t('mineUpdateLatest') || '已是最新版本') + (_rv ? ' v' + _rv : ''));
                 statusEl.style.color = '#22c55e';
                 if (descEl) {
                     if (_needApk) {
@@ -1071,7 +1072,8 @@
                 }
                 // 无可用更新 → 保留常驻「重新下载安装包」入口（入口不因无更新而消失）
                 checking = false;
-                if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                var _latestVer = ((_data && _data.versionName) || window.CURRENT_APP_VER || '');
+                if (statusEl) { statusEl.textContent = ((_t('mineUpdateLatest') || '已是最新版本') + (_latestVer ? ' v' + _latestVer : '')); statusEl.style.color = '#22c55e'; }
                 if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
                 _renderReDownload(_data);
             }
@@ -1101,7 +1103,8 @@
                             return;
                         }
                         checking = false;
-                        if (statusEl) { statusEl.textContent = _t('mineUpdateLatest') || '已是最新版本'; statusEl.style.color = '#22c55e'; }
+                        var _latestVer = ((result.data && result.data.versionName) || window.CURRENT_APP_VER || '');
+                        if (statusEl) { statusEl.textContent = ((_t('mineUpdateLatest') || '已是最新版本') + (_latestVer ? ' v' + _latestVer : '')); statusEl.style.color = '#22c55e'; }
                         if (descEl) { descEl.textContent = (_t('mineInstallClick') || '点击检查新版本'); descEl.style.opacity = ''; }
                         _renderReDownload(result.data);
                     }).catch(function() {
