@@ -14,7 +14,8 @@
 # ============================================================
 set -uo pipefail
 
-REPO="/Users/apple/radio-pwa"
+# 从脚本自身位置推导仓库根（scripts/ 的上一级），搬位置无需再改这里
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BRANCH="master"
 LOG="$REPO/logs/auto-sync-github.log"
 
