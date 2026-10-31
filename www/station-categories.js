@@ -408,6 +408,7 @@ function _renderRecommendPage(container) {
             + '>';
         html += '<div class="recommend-header">';
         html += '<span class="recommend-icon">' + opts.icon + '</span>';
+        html += '<div class="recommend-header-content">';
         html += '<span class="serif-group-title">' + opts.title;
         if (opts.sub) {
             html += '<span class="serif-group-title-sub">' + opts.sub + '</span>';
@@ -418,6 +419,7 @@ function _renderRecommendPage(container) {
             html += '<div class="playlist-hero-desc">' + opts.desc + '</div>';
             html += '</div>';
         }
+        html += '</div>';
         html += '</div>';
         html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '">'
             + (opts.placeholder ? '<div class="recommend-loading">' + opts.placeholder + '</div>' : '')

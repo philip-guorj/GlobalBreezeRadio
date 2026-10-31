@@ -4713,10 +4713,20 @@
         }
         .recommend-header {
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             gap: 8px;
             margin-bottom: 12px;
             padding-left: 4px;
+        }
+        .recommend-header-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            min-width: 0;
+        }
+        .recommend-header-text {
+            margin-top: 2px;
         }
         .recommend-icon {
             font-size: var(--font-base);
@@ -5961,6 +5971,12 @@
             color: var(--text-strong, #f3f4f6);
         }
         html.br-dark-mode .cat-tiles-group-sub {
+            color: var(--gray-600, #a3a3a3);
+        }
+        html.br-dark-mode .serif-group-title {
+            color: var(--text-strong, #f3f4f6);
+        }
+        html.br-dark-mode .serif-group-title-sub {
             color: var(--gray-600, #a3a3a3);
         }
         html.br-dark-mode .cat-view-more {
