@@ -81,7 +81,8 @@ function _renderRecommendPage(container) {
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
         html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
-        html += '<div class="recommend-header"><span class="recommend-icon">🎯</span><span class="recommend-title">' + _t('recommendPersonal') + '</span></div>';
+        html += '<div class="recommend-header"><span class="recommend-icon">🎯</span><span class="serif-group-title">' + _t('recommendPersonal')
+            + '<span class="serif-group-title-sub">' + _t('recommendPersonalSub') + '</span></span></div>';
         html += '<div class="recommend-grid" id="recommendGrid">';
         html += '<div class="recommend-loading">' + _t('loading') + '...</div>';
         html += '</div></div>';
@@ -110,7 +111,7 @@ function _renderRecommendPage(container) {
         // 中文台地区闸门：台湾/海外中文台不上榜（放在 slice 之前，被滤掉的名额由后续台补上）
         localHot = _filterChineseRegion(localHot).slice(0, RECOMMEND_GRID_MAX);
         if (localHot.length > 0) {
-            html += _buildRecommendSection('📍', _t('catLocalHot'), localHot, 'recommend-local-hot', true);
+            html += _buildRecommendSection('📍', _t('catLocalHot'), localHot, 'recommend-local-hot', true, _t('catLocalHotSub'));
         }
 
         // 2. 全球热播（网格卡片，最多 RECOMMEND_GRID_MAX 条）
@@ -122,7 +123,7 @@ function _renderRecommendPage(container) {
                 .slice(0, RECOMMEND_GRID_MAX);
         }
         if (globalHot.length > 0) {
-            html += _buildRecommendSection('🔥', _t('catHot'), globalHot, 'recommend-global-hot');
+            html += _buildRecommendSection('🔥', _t('catHot'), globalHot, 'recommend-global-hot', false, _t('catHotSub'));
         }
 
         // 3. 场景歌单（列表型：整栏最多 12 个，不出「显示更多」；中文台地区闸门同样适用；按时段展示，每日全天覆盖，凌晨 22:00-5:00 显示“睡前放松”）
@@ -175,7 +176,8 @@ function _renderRecommendPage(container) {
             title: _t('newStations'),
             sectionKey: 'recommend-new',
             sectionId: 'newStationsSection',
-            sectionStyle: 'display:none;'
+            sectionStyle: 'display:none;',
+            sub: _t('newStationsSub')
         });
 
         html += _buildConnectivityHTML();
@@ -332,14 +334,15 @@ function _renderRecommendPage(container) {
         return arr || [];
     }
 
-    function _buildRecommendSection(icon, title, stationsList, secKey, defaultExpand) {
+    function _buildRecommendSection(icon, title, stationsList, secKey, defaultExpand, sub) {
         stationsList = _lpFilterStations(stationsList);
         if (!stationsList || stationsList.length === 0) return '';
         _sectionStationsMap[secKey] = stationsList; // 登记栏目完整数组，供播放时写入队列
         var _t = window.t || function(k) { return k; };
         var html = '<div class="recommend-section collapsible" data-section-key="' + secKey + '"'
             + (defaultExpand ? ' data-default-expand="1"' : '') + '>';
-        html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="recommend-title">' + title + '</span></div>';
+        html += '<div class="recommend-header"><span class="recommend-icon">' + icon + '</span><span class="serif-group-title">' + title
+            + (sub ? '<span class="serif-group-title-sub">' + sub + '</span>' : '') + '</span></div>';
         html += '<div class="recommend-grid">';
         stationsList.forEach(function(station) {
             html += _buildRecommendCard(station);
@@ -405,13 +408,15 @@ function _renderRecommendPage(container) {
             + '>';
         html += '<div class="recommend-header">';
         html += '<span class="recommend-icon">' + opts.icon + '</span>';
+        html += '<span class="serif-group-title">' + opts.title;
+        if (opts.sub) {
+            html += '<span class="serif-group-title-sub">' + opts.sub + '</span>';
+        }
+        html += '</span>';
         if (opts.desc) {
             html += '<div class="recommend-header-text">';
-            html += '<div class="recommend-title">' + opts.title + '</div>';
             html += '<div class="playlist-hero-desc">' + opts.desc + '</div>';
             html += '</div>';
-        } else {
-            html += '<span class="recommend-title">' + opts.title + '</span>';
         }
         html += '</div>';
         html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '">'

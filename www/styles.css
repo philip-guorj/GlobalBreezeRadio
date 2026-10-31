@@ -2022,6 +2022,7 @@
             position: relative;
         }
         .explore-label {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-700);
@@ -2303,6 +2304,7 @@
             font-size: var(--font-14);
         }
         .explore-result-header {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             font-size: var(--font-base);
             color: var(--gray-500);
             padding: 8px 0 12px;
@@ -3010,6 +3012,7 @@
             margin-bottom: 8px;
         }
         .search-results-title {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-700);
@@ -3929,6 +3932,7 @@
             flex: 1;
         }
         .playlist-hero-title {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             margin: 0;
             font-size: var(--font-20);
             font-weight: 600;
@@ -5018,6 +5022,7 @@
             z-index: 10;
         }
         .category-all-header h3 {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             flex: 1;
             margin: 0;
             font-size: var(--font-20);
@@ -5821,6 +5826,7 @@
             flex: 1;
         }
         .cat-tile-label {
+            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             font-size: var(--font-15);
             font-weight: 600;
             line-height: 1.2;

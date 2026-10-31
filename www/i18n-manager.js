@@ -115,6 +115,11 @@ const translations = {
         mineGroupPlay: '🎧 播放设置',
         mineGroupData: '☁️ 收藏与下载',
         mineGroupAbout: 'ℹ️ 关于与支持',
+        mineGroupCommonSub: '最常用电台/功能',
+        mineGroupMoreSub: '更多设置',
+        mineGroupPlaySub: '自动播放/音量/字体',
+        mineGroupDataSub: '云端同步/缓存',
+        mineGroupAboutSub: '版本/帮助/反馈',
         mineSummaryThemeModeSystem: '跟随系统',
         mineSummaryThemeModeLight: '浅色',
         mineSummaryThemeModeDark: '深色',
@@ -324,6 +329,10 @@ const translations = {
         phFailed: '收听历史加载失败，请检查网络后重试。',
         phEmpty: '过去 7 天还没有收听记录。',
         phEmptySub: '打开任意电台收听 30 秒以上，就会出现在这里。',
+        recSub: '本地音频文件管理',
+        historySub: '过去 7 天的收听记录',
+        exploreTitle: '探索电台',
+        exploreSub: '按地区、语言筛选',
         phToday: '今天',
         phYesterday: '昨天',
         phDay: '{0}月{1}日',
@@ -392,6 +401,7 @@ const translations = {
         // === Recommend ===
         recommendTitle: '为你推荐',
         recommendPersonal: '猜你喜欢',
+        recommendPersonalSub: '常听 Top + AI 推荐',
         viewAll: '查看全部',
         allScenePlaylists: '🎵 全部场景歌单',
         // 场景歌单标签翻译
@@ -661,8 +671,11 @@ const translations = {
         stationUnit: '台',
         catNearbyStation: '附近电台',
         catLocalHot: '本地热播',
+        catLocalHotSub: '按本地热度',
         catHot: '全球热播',
+        catHotSub: '按全球热度',
         newStations: '新增电台',
+        newStationsSub: '最近 24 小时上架',
         catNews: '新闻资讯',
         catPop: '流行音乐',
         catClassical: '古典音乐',
@@ -1175,6 +1188,11 @@ const translations = {
         mineGroupPlay: '🎧 Playback',
         mineGroupData: '☁️ Favorites & Downloads',
         mineGroupAbout: 'ℹ️ About & Support',
+        mineGroupCommonSub: 'Most-used stations & features',
+        mineGroupMoreSub: 'More settings',
+        mineGroupPlaySub: 'Autoplay / volume / font size',
+        mineGroupDataSub: 'Cloud sync / cache',
+        mineGroupAboutSub: 'Version / help / feedback',
         mineSummaryThemeModeSystem: 'Follow system',
         mineSummaryThemeModeLight: 'Light',
         mineSummaryThemeModeDark: 'Dark',
@@ -1385,6 +1403,10 @@ const translations = {
         phFailed: 'Failed to load listening history. Check your network and try again.',
         phEmpty: 'No listening history in the past 7 days.',
         phEmptySub: 'Listen to any station for 30+ seconds and it will appear here.',
+        recSub: 'Manage local audio files',
+        historySub: 'Listening history from the past 7 days',
+        exploreTitle: 'Explore Stations',
+        exploreSub: 'Filter by region and language',
         phToday: 'Today',
         phYesterday: 'Yesterday',
         phDay: '{0}/{1}',
@@ -1452,6 +1474,7 @@ const translations = {
         noRecommendData: 'No recommendations yet, listen and favorite more stations',
         recommendTitle: 'Recommended',
         recommendPersonal: 'For You',
+        recommendPersonalSub: 'Top listened + AI pick',
         viewAll: 'View All',
         allScenePlaylists: '🎵 All Scene Playlists',
         // Scene playlist label translations
@@ -1720,8 +1743,11 @@ const translations = {
         contOceania: 'Oceania',
         catNearbyStation: 'Nearby Stations',
         catHot: 'Global Hot',
+        catHotSub: 'By global popularity',
         catLocalHot: 'Local Hot',
+        catLocalHotSub: 'By local popularity',
         newStations: 'New Stations',
+        newStationsSub: 'Listed in last 24h',
         catNews: 'News',
         catPop: 'Pop',
         catClassical: 'Classical',
@@ -2235,7 +2261,7 @@ function applyTranslations(lang) {
     });
 
     // ===== 录音页 =====
-    el = document.getElementById('recordingPageTitle');
+    el = document.getElementById('recTitleText');
     if (el) el.textContent = t.recTitle || '录音文件';
     el = document.getElementById('recordingEmptyText');
     if (el) el.textContent = t.recEmpty || '暂无录音文件';

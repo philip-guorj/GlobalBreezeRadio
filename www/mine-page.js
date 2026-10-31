@@ -178,12 +178,21 @@
     // ---------- 组标题（随语言切换） ----------
     function refreshLabels() {
         setText('mineGroupCommonTitle', t('mineGroupNameCommon', '常用'));
+        setText('mineGroupCommonSub', t('mineGroupCommonSub', '最常用电台/功能'));
         setText('mineGroupMoreTitle', t('mineGroupNameMore', '更多'));
+        setText('mineGroupMoreSub', t('mineGroupMoreSub', '更多设置'));
         setText('mineGroupPlayTitle', t('mineGroupPlay', '🎧 播放设置'));
+        setText('mineGroupPlaySub', t('mineGroupPlaySub', '自动播放/音量/字体'));
         setText('mineGroupDataTitle', t('mineGroupData', '☁️ 收藏与下载'));
+        setText('mineGroupDataSub', t('mineGroupDataSub', '云端同步/缓存'));
         setText('mineGroupAboutTitle', t('mineGroupAbout', 'ℹ️ 关于与支持'));
+        setText('mineGroupAboutSub', t('mineGroupAboutSub', '版本/帮助/反馈'));
         var btn = $('sppMiniTimerBtn');
         if (btn) btn.title = t('mineTimerTitle', '⏱ 定时关闭');
+        // 下载管理页副标
+        setText('recSub', t('recSub', '本地音频文件管理'));
+        // 收听历史页副标
+        setText('historySub', t('historySub', '过去 7 天的收听记录'));
     }
 
     var refreshAll = function () {

@@ -632,6 +632,7 @@
 
         // 构建筛选 UI（原「使用说明」引导块已移除：筛选区本身的标签已足够自解释）
         var html = '<div class="explore-container">'
+            + '<div class="serif-group-title" style="margin-bottom:16px;">' + _t('exploreTitle', '探索电台') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、语言筛选') + '</span></div>'
             + '<div class="explore-section">'
             + '  <div class="explore-row"><span class="explore-label">' + _t('exploreLanguage') + '</span>'
             + '    <button class="explore-btn" id="exploreLangBtn" onclick="_openLangPicker()">' + _t('exploreAll') + '</button>'
