@@ -521,9 +521,14 @@ def publish(apk, vc, vn):
     import urllib.request
     u = _with_token(f"https://{SANDBOX_DOMAIN}/app-version.json?_={int(time.time() * 1000)}")
     online = json.loads(_http_get(u)[0].decode("utf-8"))
-    ok = online.get("apkCode") == vc and online.get("apkSize") == apk_size
+    # apkCode 是有意保留的旧值（避免老设备被强制下 APK 走热更路径），
+    # 端到端校验应对比「刚才写入的期望清单」，而不是断言 apkCode == 本次 versionCode
+    expected = json.loads(open(tmp_ver, encoding="utf-8").read())
+    bad = {k: (online.get(k), v) for k, v in expected.items() if online.get(k) != v}
+    ok = not bad
     print(f"  清单: apkCode={online.get('apkCode')} apkSize={online.get('apkSize')} "
-          f"versionCode={online.get('versionCode')} {'✅' if ok else '❌'}")
+          f"versionCode={online.get('versionCode')} "
+          f"{'✅' if ok else '❌ 与期望清单不一致: ' + str(bad)}")
     data, resp = _http_get(_with_token(f"https://{SANDBOX_DOMAIN}/{APK_NAME}?v={vc}"), timeout=180)
     hit = hashlib.md5(data).hexdigest() == apk_md5 and len(data) == apk_size
     print(f"  APK 下载: HTTP {resp.status} size={len(data)}/{apk_size} "
