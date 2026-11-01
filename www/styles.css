@@ -790,6 +790,26 @@
         .skeleton-line:last-child {
             width: 40%;
         }
+        /* P1：列表卡片骨架屏（与推荐卡 auto-fill 网格同规格，行式场景可用内联样式覆盖列数） */
+        .skeleton-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+            gap: 12px;
+        }
+        .skeleton-grid-cell {
+            height: 112px;
+            border-radius: 16px;
+            background: linear-gradient(100deg, var(--gray-100) 40%, var(--gray-200) 50%, var(--gray-100) 60%);
+            background-size: 200% 100%;
+            animation: skeletonShimmer 1.4s ease-in-out infinite;
+        }
+        @keyframes skeletonShimmer {
+            0% { background-position: 100% 0; }
+            100% { background-position: -100% 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .skeleton-grid-cell { animation: none; }
+        }
         .skeleton-shimmer {
             position: relative;
             overflow: hidden;
@@ -2519,11 +2539,13 @@
             box-sizing: border-box;
             z-index: 9600;
             padding: 5px 12px;
-            background: rgba(224,232,225,0.94);
+            /* P1：暖白磨砂 + 发丝描边，与卡片语言对齐 */
+            background: rgba(252,251,249,0.92);
+            border: 1px solid var(--card-border);
             backdrop-filter: blur(24px);
             -webkit-backdrop-filter: blur(24px);
             border-radius: 18px 18px 0 0;
-            box-shadow: 0 -8px 28px rgba(0,0,0,0.12), 0 -2px 12px rgba(180,210,190,0.28);
+            box-shadow: 0 -8px 28px rgba(0,0,0,0.10);
         }
         .bottom-player-bar::before {
             content: "";
@@ -2531,17 +2553,18 @@
             left: 18px; right: 18px; top: -7px;
             height: 14px;
             border-radius: 999px;
-            background: rgba(224,232,225,0.5);
+            background: rgba(252,251,249,0.6);
             filter: blur(9px);
             pointer-events: none;
         }
         @media (prefers-color-scheme: dark) {
             .bottom-player-bar {
-                background: rgba(20,30,25,0.94);
-                box-shadow: 0 -8px 28px rgba(0,0,0,0.5), 0 -2px 12px rgba(120,170,145,0.18);
+                background: rgba(24,20,18,0.92);
+                border-color: rgba(255,255,255,0.08);
+                box-shadow: 0 -8px 28px rgba(0,0,0,0.5);
             }
             .bottom-player-bar::before {
-                background: rgba(40,55,45,0.7);
+                background: rgba(40,33,28,0.7);
             }
         }
         @media (prefers-color-scheme: dark) {
@@ -2558,6 +2581,8 @@
         .spp-mini-logo {
             width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
             margin-left: 10px;
+            outline: 1.5px solid rgba(193, 95, 60, 0.45);
+            outline-offset: 1px;
             background: #e8ecf0; box-shadow: none;
             transition: box-shadow 0.4s ease;
         }
@@ -2695,14 +2720,21 @@
         }
         .spp-mini-playbtn {
             width: 44px; height: 44px;
-            border: none; background: transparent; color: var(--primary);
-            border-radius: 8px;
+            /* P1：暖橙 accent 底片 + accent 图标，与栏目标题图标体系呼应 */
+            border: none;
+            background: rgba(193, 95, 60, 0.12);
+            color: var(--accent, #c15f3c);
+            border-radius: 14px;
             cursor: pointer;
             flex-shrink: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: opacity 0.2s ease, transform 0.15s ease;
+            transition: opacity 0.2s ease, transform 0.15s ease, background 0.2s ease;
+        }
+        html.br-dark-mode .spp-mini-playbtn {
+            background: rgba(240, 177, 132, 0.14);
+            color: var(--on-glass-accent, #f0b184);
         }
         .spp-mini-playbtn:hover {
             opacity: 0.7;
@@ -2887,6 +2919,15 @@
         }
         .page-container.active {
             display: block;
+            /* P1：切页淡入 + 轻微上移（display:none→block 会重新触发动画） */
+            animation: brPageIn .22s ease;
+        }
+        @keyframes brPageIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .page-container.active { animation: none; }
         }
 
         /* ============ 搜索页 ============ */
@@ -3254,8 +3295,18 @@
 
         .recording-empty {
             text-align: center;
-            padding: 40px 20px;
+            padding: 48px 20px;
             color: var(--gray-500);
+        }
+        /* P1：空状态线框图标 */
+        .recording-empty::before {
+            content: '';
+            display: block;
+            width: 44px;
+            height: 44px;
+            margin: 0 auto 12px;
+            background: center/contain no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23adb5bd' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='7 10 12 15 17 10'/><line x1='12' y1='15' x2='12' y2='3'/></svg>");
+            opacity: 0.9;
         }
 
         /* 下载进度条 */
@@ -6299,6 +6350,16 @@
             color: var(--gray-500);
             font-size: var(--font-14);
             padding: 60px 20px;
+        }
+        /* P1：常听空状态线框图标 */
+        .history-empty::before {
+            content: '';
+            display: block;
+            width: 44px;
+            height: 44px;
+            margin: 0 auto 12px;
+            background: center/contain no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23adb5bd' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><polyline points='12 7 12 12 15.5 14'/></svg>");
+            opacity: 0.9;
         }
         .history-empty-sub {
             margin-top: 6px;

@@ -48,6 +48,12 @@ function _filterChineseRegion(list) {
         return _t('catNearbyStation') + ' · ' + translated;
     }
 
+function _skeletonGrid(n) {
+    var cells = '';
+    for (var i = 0; i < n; i++) cells += '<div class="skeleton-grid-cell"></div>';
+    return '<div class="skeleton-grid" aria-hidden="true">' + cells + '</div>';
+}
+
 function _recIcon(name) {
     var M = {
         sparkles: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
@@ -96,7 +102,7 @@ function _renderRecommendPage(container) {
         html += '<div class="recommend-header"><span class="recommend-icon">' + _recIcon('sparkles') + '</span><span class="serif-group-title">' + _t('recommendPersonal')
             + '<span class="serif-group-title-sub">' + _t('recommendPersonalSub') + '</span></span></div>';
         html += '<div class="recommend-grid" id="recommendGrid">';
-        html += '<div class="recommend-loading">' + _t('loading') + '...</div>';
+        html += '<div class="recommend-loading">' + _skeletonGrid(8) + '</div>';
         html += '</div></div>';
 
         // 1. 本地热播（按国家筛选，优先 IP 位置；网格卡片，最多 RECOMMEND_GRID_MAX 条）
@@ -321,7 +327,7 @@ function _renderRecommendPage(container) {
         if (!grid) return;
         // 清除每日缓存，确保刷新时重新获取
         try { localStorage.removeItem('br_recommend_cache'); } catch(e) {}
-        grid.innerHTML = '<div class="recommend-loading">' + (window.t ? window.t('loading') : '加载中') + '...</div>';
+        grid.innerHTML = '<div class="recommend-loading">' + _skeletonGrid(8) + '</div>';
         _loadRecommendations();
     };
 
@@ -434,7 +440,7 @@ function _renderRecommendPage(container) {
         html += '</div>';
         html += '</div>';
         html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '">'
-            + (opts.placeholder ? '<div class="recommend-loading">' + opts.placeholder + '</div>' : '')
+            + (opts.placeholder ? '<div class="recommend-loading">' + _skeletonGrid(8) + '</div>' : '')
             + '</div>';
         html += '<button type="button" class="paged-load-more" data-list-more="' + opts.sectionKey + '" style="display:none;" onclick="_listSectionMore(this)">'
             + (_t('showMore') || '显示更多') + '</button>';

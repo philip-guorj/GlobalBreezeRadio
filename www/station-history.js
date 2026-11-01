@@ -336,7 +336,7 @@
         var hadContent = list.children.length > 0 &&
             !list.querySelector('.history-loading, .history-empty');
         if (!hadContent) {
-            list.innerHTML = '<div class="history-loading">' + _t('phLoading', '正在加载收听历史…') + '</div>';
+            list.innerHTML = '<div class="history-loading">' + _historySkeleton() + '</div>';
         }
         _loading = true;
         _loadFailed = false;
@@ -366,3 +366,9 @@
         });
     }
 })();
+function _historySkeleton() {
+    var rows = '';
+    for (var i = 0; i < 5; i++) rows += '<div class="skeleton-grid-cell" style="height:56px"></div>';
+    return '<div class="skeleton-grid" style="grid-template-columns:1fr; gap:8px" aria-hidden="true">' + rows + '</div>';
+}
+
