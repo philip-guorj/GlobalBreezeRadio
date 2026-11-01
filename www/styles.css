@@ -204,8 +204,10 @@
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            padding: 4px 16px 2px;
+            padding: 4px 16px 8px;
             color: rgba(255,255,255,0.95);
+            /* 品牌横幅与下方标签行之间的发丝分割线：颜色跟随主题对比色（亮主题深线/暗主题白线），有区分又不割裂 */
+            border-bottom: 1px solid var(--on-primary-soft, rgba(255,255,255,0.18));
         }
         .brand-left {
             display: inline-flex;
