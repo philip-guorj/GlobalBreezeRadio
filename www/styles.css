@@ -3517,6 +3517,35 @@
             padding: 0 16px 14px;
         }
 
+        /* 我的页·新闻语种 chips：卡片语言 + 暖橙 accent（覆盖 language-prefs.js 注入样式的蓝色 #4f8cff 回退） */
+        #mineAudibleLangOptions .lp-search {
+            background: var(--gray-100);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--gray-700);
+        }
+        #mineAudibleLangOptions .lp-chip {
+            background: var(--card-surface);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--gray-700);
+            box-shadow: var(--shadow-sm);
+            font-weight: 500;
+        }
+        #mineAudibleLangOptions .lp-chip:hover {
+            background: var(--gray-100);
+            border-color: rgba(193, 95, 60, 0.45);
+        }
+        #mineAudibleLangOptions .lp-chip-on,
+        #mineAudibleLangOptions .lp-chip-on:hover {
+            background: linear-gradient(135deg, #d3764e 0%, var(--accent, #c15f3c) 60%, #a8462a 100%);
+            border-color: transparent;
+            color: #fff;
+            font-weight: 600;
+            box-shadow: 0 2px 8px rgba(178, 78, 46, 0.25);
+        }
+        #mineAudibleLangOptions .lp-status { color: var(--gray-400); }
+
         /* ===== 我的页 v2：头像头部 / 分组 / 行式列表 ===== */
         .mine-group {
             margin-bottom: 4px;
@@ -3958,6 +3987,18 @@
             .mine-card {
                 background: var(--gray-200);
                 border-color: var(--gray-300);
+            }
+            /* 系统暗色：新闻语种 chips 改深色卡，选中态保留暖橙渐变 */
+            #mineAudibleLangOptions .lp-chip {
+                background: var(--gray-200);
+                border-color: var(--gray-300);
+                color: var(--gray-700);
+                box-shadow: none;
+            }
+            #mineAudibleLangOptions .lp-search {
+                background: var(--gray-200);
+                border-color: var(--gray-300);
+                color: var(--gray-700);
             }
         }
 
@@ -5476,6 +5517,29 @@
         html.br-dark-mode .mine-card {
             background: var(--gray-200);
             border-color: var(--gray-300);
+        }
+        /* 强制暗色：新闻语种 chips（card-surface 固定白色，必须覆盖）；选中态用 on-glass-accent 渐变 */
+        html.br-dark-mode #mineAudibleLangOptions .lp-chip {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+            color: var(--gray-700);
+            box-shadow: none;
+        }
+        html.br-dark-mode #mineAudibleLangOptions .lp-chip:hover {
+            background: var(--gray-300);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode #mineAudibleLangOptions .lp-chip-on,
+        html.br-dark-mode #mineAudibleLangOptions .lp-chip-on:hover {
+            background: linear-gradient(135deg, #d3764e 0%, var(--on-glass-accent, #f0b184) 100%);
+            border-color: transparent;
+            color: #2b1a12;
+            font-weight: 600;
+        }
+        html.br-dark-mode #mineAudibleLangOptions .lp-search {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+            color: var(--gray-700);
         }
         /* 暗色模式：accent 元素换暖亮色（on-glass-accent） */
         html.br-dark-mode .recommend-icon,

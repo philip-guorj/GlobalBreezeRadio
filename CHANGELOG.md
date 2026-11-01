@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1221 | 6.14.12 | 2026-11-01 | patch | 我的页新闻语种 chips 配色美化：蓝 #4f8cff 改卡片语言+暖橙 accent 选中态（含系统暗色/强制暗色适配） |
 | 1220 | 6.14.11 | 2026-11-01 | patch | 搜索页按钮配色美化：智能搜索/语音胶囊蓝紫改暖橙 accent，按钮行/筛选 chips 对齐卡片语言（含暗色适配） |
 | 1219 | 6.14.10 | 2026-11-01 | patch | iOS About 卡判定：iOS 端显示「App Store 更新」提示行；_checkUpdate 更新域名改走 getUpdateHost 桥（修 1206 遗留写死 dev 域） |
 | 1218 | 6.14.9 | 2026-11-01 | patch | P2 质感收尾：我的页/播放条图标体系（accent 底片 SVG，去 emoji）+ 列表卡片 surface 对齐 + 底部导航 accent active + 暗色适配 |
