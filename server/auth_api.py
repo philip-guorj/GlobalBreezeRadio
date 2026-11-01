@@ -151,7 +151,8 @@ def _grant_trial(cur, user_id, email, device_id, platform):
             "SELECT id FROM user_entitlements WHERE user_id=%s AND source='trial' "
             "AND original_transaction_id=%s", (user_id, otid))
         row = cur.fetchone()
-        ent_id = row[0] if row else None
+        # cur 是 RealDictCursor → fetchone() 返回 dict，用键取而非 row[0]
+        ent_id = row.get("id") if row else None
 
         # ③ 记录设备台账（device_id 为空则跳过——web 匿名可无 device_id，仅按 is_new 发放）
         if device_id:
