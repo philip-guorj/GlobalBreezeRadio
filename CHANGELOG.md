@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1220 | 6.14.11 | 2026-11-01 | patch | 搜索页按钮配色美化：智能搜索/语音胶囊蓝紫改暖橙 accent，按钮行/筛选 chips 对齐卡片语言（含暗色适配） |
 | 1219 | 6.14.10 | 2026-11-01 | patch | iOS About 卡判定：iOS 端显示「App Store 更新」提示行；_checkUpdate 更新域名改走 getUpdateHost 桥（修 1206 遗留写死 dev 域） |
 | 1218 | 6.14.9 | 2026-11-01 | patch | P2 质感收尾：我的页/播放条图标体系（accent 底片 SVG，去 emoji）+ 列表卡片 surface 对齐 + 底部导航 accent active + 暗色适配 |
 | 1217 | 6.14.8 | 2026-11-01 | patch | P1 质感：切页过渡 + 底部播放条/播放键 accent 化 + 空状态线框图标 + 列表卡片骨架屏 |
