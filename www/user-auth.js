@@ -1329,7 +1329,6 @@
             if (stepTexts[0]) stepTexts[0].textContent = _t('authStepName');
             if (stepTexts[1]) stepTexts[1].textContent = _t('authStepEmail');
             if (stepTexts[2]) stepTexts[2].textContent = _t('authStepDone');
-            if (stepTexts[3]) stepTexts[3].textContent = _t('authStepTrial');
             if (nameLabel) nameLabel.textContent = _t('authNameLabel');
             if (emailLabel) emailLabel.textContent = _t('authEmailLabel');
             if (namePlaceholder) namePlaceholder.placeholder = _t('authNamePlaceholder');
@@ -1385,7 +1384,6 @@
                             '<div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">', _t('authStepName'), '</span></div>',
                             '<div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">', _t('authStepEmail'), '</span></div>',
                             '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">', _t('authStepDone'), '</span></div>',
-                            '<div class="auth-step"><span class="auth-step-num">4</span><span class="auth-step-text">', _t('authStepTrial'), '</span></div>',
                         '</div>',
                     '</div>',
                     '<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',

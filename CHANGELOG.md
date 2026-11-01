@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1210 | 6.14.1 | 2026-11-01 | patch | 登录页第 3 步文案改为「畅听 + 7天VIP」，移除第 4 步 |
 | 1209 | 6.14.0 | 2026-11-01 | minor | 登录页 1/2/3 步骤后新增第 4 步「试用 7 天 VIP」 |
 | 1208 | 6.13.27 | 2026-10-31 | patch | 英文 CTA「Redeem」改「Claim」（i18n en：mineInviteRedeem/vipInviteLink/vipRedeeming，中文本就是「领取」） |
 | 1207 | 6.13.26 | 2026-10-31 | patch | 补环：RUM 回传 /api/v1/rum/audio + 服务端最快出口写库 + 前端 seed 出口起点（audio_rum 建表迁移） |
