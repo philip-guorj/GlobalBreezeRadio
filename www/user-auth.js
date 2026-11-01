@@ -1282,6 +1282,12 @@
 
     function buildLoginUI() {
         var _t = window.t || function(k) { return k; };
+        // iOS 端不发后端 7 天试用（App Store 3.1.1，iOS 走 IAP trial）→ 登录页不显示「+ 7天VIP」
+        var _authIos = false;
+        try {
+            _authIos = !!(window.Entitlement && typeof window.Entitlement.platform === 'function'
+                && window.Entitlement.platform() === 'ios');
+        } catch (e) {}
 
         // 动态创建登录页面（index.html 中已无静态 HTML）
         overlay = document.getElementById('brAuthOverlay');
@@ -1333,6 +1339,8 @@
                 var s3vip = stepTexts[2].querySelector('.auth-step-vip');
                 if (s3main) s3main.textContent = _t('authStepDone');
                 if (s3vip) s3vip.textContent = _t('authStepVip');
+                var howToEl = existingCard.querySelector('.auth-howto');
+                if (howToEl) howToEl.classList.toggle('auth-ios', _authIos);
             }
             if (nameLabel) nameLabel.textContent = _t('authNameLabel');
             if (emailLabel) emailLabel.textContent = _t('authEmailLabel');
@@ -1383,12 +1391,12 @@
                         '</div>',
                     '</div>',
                     '<div class="auth-divider"></div>',
-                    '<div class="auth-howto">',
+                    '<div class="auth-howto' + (_authIos ? ' auth-ios' : '') + '">',
                         '<div class="auth-howto-title">', _t('authHowTo'), '</div>',
                         '<div class="auth-howto-steps">',
                             '<div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">', _t('authStepName'), '</span></div>',
                             '<div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">', _t('authStepEmail'), '</span></div>',
-                            '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text"><span class="auth-step-main">', _t('authStepDone'), '</span><b class="auth-step-vip">', _t('authStepVip'), '</b></span></div>',
+                            '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text"><span class="auth-step-main">', _t('authStepDone'), '</span><span class="auth-step-vipwrap"><span class="auth-step-plus"> + </span><b class="auth-step-vip">', _t('authStepVip'), '</b></span></span></div>',
                         '</div>',
                     '</div>',
                     '<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',

@@ -37,6 +37,11 @@
             --radius-md: 12px;
             --radius-lg: 16px;
             --radius-full: 9999px;
+            /* ===== 质感增强 token（推荐页高级感改造）===== */
+            --accent: #c15f3c;
+            --on-glass-accent: #f0b184;
+            --card-surface: #ffffff;
+            --card-border: rgba(20,14,10,0.07);
             --primary-soft: #e69a83;
             --primary-warm: #d9755c;
             --ios-blue: #007aff;
@@ -151,8 +156,12 @@
             /* 扁平底色 + 左上极淡光晕：光晕只垫在左侧加粗台名后，
                右侧保持纯色 var(--primary)，白字问候对比度 ≥4.5:1（此前
                三段渐变让右侧压在 primary-light 上，对比仅约 3.2:1，更差） */
-            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 40%, var(--primary-light) 100%);
-            box-shadow: var(--shadow-sm);
+            /* 高级质感：深色暖调磨砂玻璃（saturate+blur），内容上滑时通透；白字问候对比充足 */
+            background: rgba(27,16,12,0.72);
+            -webkit-backdrop-filter: saturate(170%) blur(20px);
+            backdrop-filter: saturate(170%) blur(20px);
+            box-shadow: 0 1px 0 rgba(255,255,255,0.06), 0 8px 26px rgba(0,0,0,0.12);
+            border-bottom: 1px solid rgba(255,255,255,0.07);
             color: white;
             padding-top: env(safe-area-inset-top);
         }
@@ -1500,6 +1509,9 @@
         }
         .auth-step-text { font-size: var(--font-11); color: rgba(43, 26, 22, 0.6); text-align: center; white-space: nowrap; }
         .auth-step-main { font-weight: 600; }
+        .auth-step-plus { font-weight: 600; }
+        /* iOS 端不发后端 7 天试用（3.1.1）→ 隐藏「 + 7天VIP」，只留「畅听」 */
+        .auth-howto.auth-ios .auth-step-vipwrap { display: none; }
         .auth-step-vip {
             color: #f59e0b;
             font-weight: 800;
@@ -2797,7 +2809,7 @@
             display: flex;
             gap: 0;
             padding: 6px 0;
-            background: var(--gray-100);
+            background: transparent;
             border-bottom: none;
         }
 
@@ -2835,7 +2847,7 @@
             border: none;
             border-radius: 0;
             background: transparent;
-            color: var(--gray-700);
+            color: rgba(255,255,255,0.60);
             font-size: var(--font-14);
             font-weight: 500;
             cursor: pointer;
@@ -2845,7 +2857,7 @@
             transition: color 0.15s ease, transform 0.15s ease;
         }
         .category-tab.active {
-            color: var(--primary);
+            color: #ffffff;
             font-weight: 600;
         }
         /* 选中态下划线指示条（暗色模式 prefers-color-scheme 已有 ::after 覆盖为白色，此处为基础规则） */
@@ -2855,13 +2867,13 @@
             left: 50%;
             bottom: 0;
             transform: translateX(-50%);
-            width: 24px;
+            width: 28px;
             height: 3px;
             border-radius: 2px;
-            background: var(--primary);
+            background: var(--on-glass-accent);
         }
         .category-tab:hover {
-            color: var(--primary);
+            color: rgba(255,255,255,0.92);
         }
         .category-tab:active {
             transform: scale(0.95);
@@ -4874,6 +4886,67 @@
         .recommend-card-dot.delay-warn { color: #f59e0b; }
         .recommend-card-dot.delay-bad { color: #ef4444; }
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
+        /* ===== 首页/推荐 高级质感（scoped to #pageHome，不影响 .category-card 等独立组件） ===== */
+        #pageHome .recommend-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            justify-content: stretch;
+        }
+        #pageHome .recommend-card {
+            padding: 14px 12px;
+            background: var(--card-surface);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            box-shadow: var(--shadow-sm);
+            transition: transform .16s ease, box-shadow .2s ease, border-color .2s ease, background-color .2s ease;
+        }
+        #pageHome .recommend-card:active {
+            transform: scale(.98);
+            box-shadow: var(--shadow-md);
+            background: var(--card-surface);
+        }
+        #pageHome .recommend-card-icon {
+            width: 52px;
+            height: 52px;
+            max-width: 56px;
+            border-radius: 13px;
+            background: var(--gray-100);
+            outline: 1px solid rgba(0,0,0,0.08);
+            outline-offset: -1px;
+            margin: 0 auto 8px;
+        }
+        #pageHome .recommend-card-name {
+            font-size: var(--font-14);
+            font-weight: 600;
+            color: var(--gray-800);
+            margin-bottom: 2px;
+        }
+        #pageHome .recommend-card-meta {
+            font-size: 11px;
+            color: var(--gray-500);
+            gap: 6px;
+        }
+        #pageHome .recommend-card-dot { font-size: 7px; }
+        #pageHome .recommend-header { gap: 10px; }
+        #pageHome .recommend-icon { display: inline-flex; align-items: center; }
+        #pageHome .recommend-icon .rec-icon {
+            width: 20px;
+            height: 20px;
+            color: var(--gray-500);
+            display: block;
+        }
+        #pageHome .recommend-section.collapsible .recommend-header::before {
+            content: '';
+            width: 16px;
+            height: 16px;
+            align-self: center;
+            background: center/contain no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23adb5bd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+            transition: transform .2s ease;
+        }
+        #pageHome .recommend-section.collapsible.collapsed .recommend-header::before {
+            transform: rotate(-90deg);
+        }
+
 
         /* ===== 播放状态标识 =====
            依赖 markStationConnected / updateStationHighlight 维护的 .playing 类，纯 CSS 立即生效，

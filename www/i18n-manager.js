@@ -299,7 +299,7 @@ const translations = {
         authHowTo: '如何开始',
         authStepName: '填写昵称',
         authStepEmail: '输入邮箱',
-        authStepDone: '畅听 + ',
+        authStepDone: '畅听',
         authStepVip: '7天VIP',
         authNameLabel: '你的昵称',
         authNamePlaceholder: '给自己取一个喜欢的名字',
@@ -1383,7 +1383,7 @@ const translations = {
         authHowTo: 'Get Started',
         authStepName: 'NickName',
         authStepEmail: 'Enter Email',
-        authStepDone: 'Listen + ',
+        authStepDone: 'Listen',
         authStepVip: '7-Day VIP',
         authNameLabel: 'NickName',
         authNamePlaceholder: 'Choose what you like',
@@ -2433,7 +2433,7 @@ function applyBrandTod(d) {
     var right = el.querySelector('.brand-right');
     if (right) {
         var key = 'tod' + bucket.charAt(0).toUpperCase() + bucket.slice(1);
-        right.textContent = t(key);
+        right.textContent = String(t(key) || '').replace(/^[^0-9A-Za-z\u4e00-\u9fff]+/, '');
     }
 }
 window.applyBrandTod = applyBrandTod;

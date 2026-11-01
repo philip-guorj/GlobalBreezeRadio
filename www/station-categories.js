@@ -48,6 +48,18 @@ function _filterChineseRegion(list) {
         return _t('catNearbyStation') + ' · ' + translated;
     }
 
+function _recIcon(name) {
+    var M = {
+        sparkles: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
+        pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+        flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+        headphones: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M3 14h3v6H5a2 2 0 0 1-2-2v-4zM21 14h-3v6h1a2 2 0 0 0 2-2v-4z"/>',
+        radio: '<circle cx="12" cy="12" r="2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 8.4 0M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>'
+    };
+    return '<svg class="rec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (M[name] || M.sparkles) + '</svg>';
+}
+
 function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
         var html = '<div class="category-content">';
@@ -81,7 +93,7 @@ function _renderRecommendPage(container) {
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
         html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
-        html += '<div class="recommend-header"><span class="recommend-icon">🎯</span><span class="serif-group-title">' + _t('recommendPersonal')
+        html += '<div class="recommend-header"><span class="recommend-icon">' + _recIcon('sparkles') + '</span><span class="serif-group-title">' + _t('recommendPersonal')
             + '<span class="serif-group-title-sub">' + _t('recommendPersonalSub') + '</span></span></div>';
         html += '<div class="recommend-grid" id="recommendGrid">';
         html += '<div class="recommend-loading">' + _t('loading') + '...</div>';
@@ -111,7 +123,7 @@ function _renderRecommendPage(container) {
         // 中文台地区闸门：台湾/海外中文台不上榜（放在 slice 之前，被滤掉的名额由后续台补上）
         localHot = _filterChineseRegion(localHot).slice(0, RECOMMEND_GRID_MAX);
         if (localHot.length > 0) {
-            html += _buildRecommendSection('📍', _t('catLocalHot'), localHot, 'recommend-local-hot', true, _t('catLocalHotSub'));
+            html += _buildRecommendSection(_recIcon('pin'), _t('catLocalHot'), localHot, 'recommend-local-hot', true, _t('catLocalHotSub'));
         }
 
         // 2. 全球热播（网格卡片，最多 RECOMMEND_GRID_MAX 条）
@@ -123,7 +135,7 @@ function _renderRecommendPage(container) {
                 .slice(0, RECOMMEND_GRID_MAX);
         }
         if (globalHot.length > 0) {
-            html += _buildRecommendSection('🔥', _t('catHot'), globalHot, 'recommend-global-hot', false, _t('catHotSub'));
+            html += _buildRecommendSection(_recIcon('flame'), _t('catHot'), globalHot, 'recommend-global-hot', false, _t('catHotSub'));
         }
 
         // 3. 场景歌单（列表型：整栏最多 12 个，不出「显示更多」；中文台地区闸门同样适用；按时段展示，每日全天覆盖，凌晨 22:00-5:00 显示“睡前放松”）
@@ -143,7 +155,7 @@ function _renderRecommendPage(container) {
             var _plTitle = activePlaylist ? _getSceneTitle(activePlaylist) : '';
             var _plDesc = (typeof window.tPlaylist === 'function' ? window.tPlaylist(slotKey + 'Desc') : (activePlaylist ? activePlaylist.description : ''));
             html += _buildListSectionHTML({
-                icon: activePlaylist ? activePlaylist.label.split(' ')[0] : '🎧',
+                icon: _recIcon('headphones'),
                 title: _plTitle,
                 sectionKey: 'recommend-playlist',
                 desc: _plDesc,
@@ -163,7 +175,7 @@ function _renderRecommendPage(container) {
         // 数据未到货时先出「加载中」占位（占位不是栏目数据，因此不登记进 _listSections）
         if (_nearbyAll.length > 0 || _nearbyPending) {
             html += _buildListSectionHTML({
-                icon: '📻',
+                icon: _recIcon('radio'),
                 title: _sectionTitle,
                 sectionKey: 'recommend-nearby-station',
                 placeholder: _nearbyPending ? _t('loadingFilter') : ''
@@ -172,7 +184,7 @@ function _renderRecommendPage(container) {
 
         // 5. 新电台（最近24小时入库，夜间照常显示；无数据时整栏隐藏。首屏 12 个，「显示更多」拉下一页）
         html += _buildListSectionHTML({
-            icon: '🆕',
+            icon: _recIcon('plus'),
             title: _t('newStations'),
             sectionKey: 'recommend-new',
             sectionId: 'newStationsSection',
