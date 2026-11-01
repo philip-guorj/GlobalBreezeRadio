@@ -18,6 +18,10 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1237 | 6.16.0 | 2026-11-01 | minor | 新台登记审核后台设置：审核页「登记开关」（admin_settings 单库共享，API 30s 缓存，关闭后登记 503）+ 通过入库携带时区/播出时间字段 + 审核详情展示；管理后台收敛为单一 br-admin(:8300)：br-admin-dev 停用、dev 域 /admin/ 改指 8300，发放走 scripts/deploy_admin.py（自动备份/MD5 校验/健康自检回滚） |
+| 1236 | 6.15.3 | 2026-11-01 | patch | 网页访客「版本更新」一行化：APK 下载入口并入标题行右侧动作（原独立下载行收起），与 App 内口径一致 |
+| 1235 | 6.15.2 | 2026-11-01 | patch | fix(register): StationSubmission 补 timezone/broadcast_start/broadcast_end 缺失字段（登记接口 500 根因） |
+| 1234 | 6.15.1 | 2026-11-01 | patch | 「我的」页一行化：新台登记/版本更新卡片默认单行；版本更新正文仅在有真实更新内容时撑开（sc3 MutationObserver 按子元素 display 态切 .mine-body-on；settings.js 热更进度/完成文案联动显隐） |
 | 1233 | 6.15.0 | 2026-11-01 | minor | 修复『新台登记』点击无响应：IIFE 加载期立即调用 getUpdateHost(settings.js 后加载)抛错阻断 handler 注册，改为点击期懒解析；登记页 API 域名按构建/PWA 动态解析 |
 | 1232 | 6.14.23 | 2026-11-01 | patch | 安卓生产 APK 完整发版（minApkCode=1232）：含 1226-1230 锁屏/通知栏电台图标切换全量修复（原生清图通道）+ 页面空 favicon 同源兜底；sw CACHE_VERSION 401 |
 | 1230 | 6.14.21 | 2026-11-01 | patch | 页面空 favicon 台同源兜底候选（_faviconImgTag+station）；含 1226-1229 锁屏/通知栏图标切换全量修复 |

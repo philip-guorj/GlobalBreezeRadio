@@ -233,6 +233,60 @@ def _start_memory_monitor():
 def _on_startup():
     _start_memory_monitor()
 
+
+@app.on_event("startup")
+def _on_startup_schema():
+    """新台登记审核：幂等 schema 兜底（分组容错，任一组失败不阻塞其他组）。
+
+    station_submissions 可能由别的 DB 账号建（本账号无 ALTER 权限），故补列独立成组；
+    admin_settings 由本账号自建，必须保证建成（否则审核页「登记开关」500）。
+    """
+    try:
+        conn = get_conn()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[startup] 新台登记审核 schema ensure 跳过（DB 未就绪）: {e}")
+        return
+    try:
+        with conn.cursor() as cur:
+            # 组1：登记表（已存在则 NOOP）
+            try:
+                cur.execute(open(Path(__file__).parent / "migrate_station_submissions.sql").read())
+                conn.commit()
+            except Exception as e:  # noqa: BLE001
+                conn.rollback()
+                logger.warning(f"[startup] 登记表迁移跳过: {e}")
+            # 组2：播出时间列（stations/station_submissions；缺表属主权限时仅告警）
+            try:
+                cur.execute("ALTER TABLE station_submissions ADD COLUMN IF NOT EXISTS timezone TEXT DEFAULT ''")
+                cur.execute("ALTER TABLE station_submissions ADD COLUMN IF NOT EXISTS broadcast_start TIME")
+                cur.execute("ALTER TABLE station_submissions ADD COLUMN IF NOT EXISTS broadcast_end TIME")
+                cur.execute("ALTER TABLE stations ADD COLUMN IF NOT EXISTS timezone TEXT DEFAULT ''")
+                cur.execute("ALTER TABLE stations ADD COLUMN IF NOT EXISTS broadcast_start TIME")
+                cur.execute("ALTER TABLE stations ADD COLUMN IF NOT EXISTS broadcast_end TIME")
+                conn.commit()
+            except Exception as e:  # noqa: BLE001
+                conn.rollback()
+                logger.warning(f"[startup] 播出时间列兜底跳过（可能缺表属主权限）: {e}")
+            # 组3：admin_settings 登记开关表（本账号可建，必须成功）
+            try:
+                cur.execute(
+                    """CREATE TABLE IF NOT EXISTS admin_settings (
+                           key        TEXT PRIMARY KEY,
+                           value      TEXT NOT NULL DEFAULT '',
+                           updated_at TIMESTAMP,
+                           updated_by TEXT DEFAULT ''
+                       )""")
+                cur.execute(
+                    "INSERT INTO admin_settings (key, value) VALUES ('station_register_enabled', 'true') "
+                    "ON CONFLICT (key) DO NOTHING")
+                conn.commit()
+                logger.info("[startup] 新台登记审核 schema ensure 完成")
+            except Exception as e:  # noqa: BLE001
+                conn.rollback()
+                logger.warning(f"[startup] admin_settings 创建失败（登记开关功能不可用）: {e}")
+    finally:
+        conn.close()
+
 # ========== Jinja2 ==========
 _tpl_dir = Path(__file__).parent / "admin_templates"
 _env = Environment(loader=FileSystemLoader(str(_tpl_dir)), autoescape=True)
@@ -2053,6 +2107,7 @@ def station_submissions_page(request: Request, offset: int = 0, limit: int = 50,
                 f"""
                 SELECT s.id, s.name, s.url, s.homepage, s.favicon, s.country, s.countrycode,
                        s.language, s.codec, s.bitrate, s.tags, s.description,
+                       s.timezone, s.broadcast_start, s.broadcast_end,
                        s.submitter_email, s.status, s.admin_notes, s.station_id, s.reviewed_at
                 FROM station_submissions s
                 {where_sql}
@@ -2097,7 +2152,7 @@ async def admin_station_submission_review(request: Request, sub_id: int):
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT id, name, url, homepage, favicon, country, countrycode, language,
-                          codec, bitrate, tags, status
+                          codec, bitrate, tags, timezone, broadcast_start, broadcast_end, status
                    FROM station_submissions WHERE id=%s""",
                 (sub_id,),
             )
@@ -2106,7 +2161,7 @@ async def admin_station_submission_review(request: Request, sub_id: int):
                 resp = (404, "提交记录不存在")
             else:
                 (sid, sname, surl, shome, sfav, scountry, scc, slang,
-                 scodec, sbit, stags, sstatus) = row
+                 scodec, sbit, stags, sstz, sbstart, sbend, sstatus) = row
                 if sstatus != "pending":
                     resp = (400, f"该记录已处理（{sstatus}），不能重复审核")
                 elif action == "reject":
@@ -2130,10 +2185,13 @@ async def admin_station_submission_review(request: Request, sub_id: int):
                         new_station_uuid = str(uuid.uuid4())
                         cur.execute(
                             """INSERT INTO stations
-                               (station_uuid, name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, is_active, lastcheckok, lastchecktime)
-                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, true, NOW())
+                               (station_uuid, name, url, url_resolved, homepage, favicon, country, countrycode,
+                                language, codec, bitrate, tags, timezone, broadcast_start, broadcast_end,
+                                is_active, lastcheckok, lastchecktime)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, true, NOW())
                                RETURNING id""",
-                            (new_station_uuid, sname, surl, shome, sfav, scountry, scc, slang, scodec, sbit, stags),
+                            (new_station_uuid, sname, surl, surl, shome, sfav, scountry, scc, slang,
+                             scodec, sbit, stags, sstz or "", sbstart, sbend),
                         )
                         station_id = cur.fetchone()[0]
                         cur.execute(
@@ -2156,6 +2214,85 @@ async def admin_station_submission_review(request: Request, sub_id: int):
     if resp:
         return JSONResponse({"status": "err", "error": resp[1]}, status_code=resp[0])
     return {"status": "ok"}
+
+
+# ---------- 新台登记后台设置（登记开关） ----------
+
+_REGISTER_SETTING_KEY = "station_register_enabled"
+
+
+def _station_register_setting() -> tuple:
+    """读取登记开关：(enabled, updated_at, updated_by)；表/行缺失时视为开启。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT value, updated_at, updated_by FROM admin_settings WHERE key=%s",
+                (_REGISTER_SETTING_KEY,),
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return True, None, ""
+    return (row[0] or "true").strip().lower() != "false", row[1], (row[2] or "")
+
+
+@app.get("/admin/api/station-register/settings")
+def station_register_settings_get(request: Request):
+    """新台登记开关状态（admin 审核页「后台设置」卡片读取）。
+
+    开关表缺失/DB 异常时默认放行（enabled=true 并带 db_error 标记），不阻塞审核页。
+    """
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        enabled, updated_at, updated_by = _station_register_setting()
+        return {
+            "enabled": enabled,
+            "updated_at": updated_at.isoformat() if updated_at else None,
+            "updated_by": updated_by,
+        }
+    except Exception as e:  # noqa: BLE001
+        logger.warning("登记开关读取失败: %s", e)
+        return {"enabled": True, "updated_at": None, "updated_by": "", "db_error": str(e)}
+
+
+@app.post("/admin/api/station-register/settings")
+async def station_register_settings_set(request: Request):
+    """开/关「新台登记」：关闭后 /api/v1/stations/register 返回 503，PWA 侧展示「已暂停」。"""
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"status": "err", "error": "参数错误"}, status_code=400)
+    if not isinstance(body.get("enabled"), bool):
+        return JSONResponse({"status": "err", "error": "enabled 必须是布尔值"}, status_code=400)
+    enabled = body["enabled"]
+    note = (body.get("note") or "").strip()
+    operator = _current_operator()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO admin_settings (key, value, updated_at, updated_by)
+                   VALUES (%s, %s, NOW(), %s)
+                   ON CONFLICT (key) DO UPDATE
+                   SET value=EXCLUDED.value, updated_at=NOW(), updated_by=EXCLUDED.updated_by""",
+                (_REGISTER_SETTING_KEY, "true" if enabled else "false",
+                 f"{'开启' if enabled else '关闭'}新台登记（{operator}）" + (f"；{note}" if note else "")),
+            )
+        conn.commit()
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        logger.exception("新台登记开关保存失败")
+        return JSONResponse({"status": "err", "error": f"保存失败：{e}"}, status_code=500)
+    finally:
+        conn.close()
+    return {"status": "ok", "enabled": enabled}
 
 
 @app.get("/admin/api/user/{user_id}/toggle-fav", response_class=HTMLResponse)

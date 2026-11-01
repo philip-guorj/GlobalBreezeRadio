@@ -245,6 +245,52 @@ def _run_startup_migrations():
 
 
 @app.on_event("startup")
+def _run_startup_migrations_station_register():
+    """新台登记审核 schema 兜底（幂等）：station_submissions 播出时间列 + admin_settings 登记开关表。
+
+    管理后台只有一个实例、共用同一个库；开关行缺失时 /api/v1/stations/register 默认放行。
+    """
+    try:
+        conn = get_conn()
+        with conn.cursor() as cur:
+            # 组1/组2：登记表与播出时间列（缺表属主权限时仅告警，不阻塞开关表）
+            try:
+                cur.execute(open(Path(__file__).parent / "migrate_station_submissions.sql").read())
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                logger.warning(f"[startup] 登记表迁移跳过: {e}")
+            try:
+                cur.execute("ALTER TABLE station_submissions ADD COLUMN IF NOT EXISTS timezone TEXT DEFAULT ''")
+                cur.execute("ALTER TABLE station_submissions ADD COLUMN IF NOT EXISTS broadcast_start TIME")
+                cur.execute("ALTER TABLE station_submissions ADD COLUMN IF NOT EXISTS broadcast_end TIME")
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                logger.warning(f"[startup] 登记表播出时间列兜底跳过: {e}")
+            # 组3：admin_settings 登记开关表（必须建成；API 侧登记拦截依赖它）
+            try:
+                cur.execute(
+                    """CREATE TABLE IF NOT EXISTS admin_settings (
+                           key        TEXT PRIMARY KEY,
+                           value      TEXT NOT NULL DEFAULT '',
+                           updated_at TIMESTAMP,
+                           updated_by TEXT DEFAULT ''
+                       )""")
+                cur.execute(
+                    "INSERT INTO admin_settings (key, value) VALUES ('station_register_enabled', 'true') "
+                    "ON CONFLICT (key) DO NOTHING")
+                conn.commit()
+                logger.info("[startup] 新台登记审核 schema 迁移完成")
+            except Exception as e:
+                conn.rollback()
+                logger.warning(f"[startup] admin_settings 创建失败（登记开关不可用）: {e}")
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[startup] 新台登记审核 schema 迁移跳过（DB 未就绪）: {e}")
+
+
+@app.on_event("startup")
 async def _start_proxy_warmup():
     """启动后延迟预热音频代理连接池（必须在主事件循环内执行，连接才能被请求复用）"""
     asyncio.create_task(_warm_proxy_connections())
@@ -5291,6 +5337,9 @@ class StationSubmission(BaseModel):
     description: str = ""
     submitter_name: str = ""
     submitter_email: str = ""
+    timezone: str = ""
+    broadcast_start: str = ""
+    broadcast_end: str = ""
 
 
 class StationReport(BaseModel):
@@ -5450,9 +5499,38 @@ def filter_content(text: str) -> dict:
     return {"ok": True, "reason": ""}
 
 
+_REGISTER_TOGGLE_CACHE = {"ts": 0.0, "value": None}
+
+
+def _station_register_enabled() -> bool:
+    """「新台登记」开关（admin_settings 单库共享；30 秒缓存，admin 改后最多 30s 生效）。
+
+    管理后台只有一个实例，沙箱/生产 API 共读同一行；表或行缺失时默认开启。
+    """
+    now = time.time()
+    if _REGISTER_TOGGLE_CACHE["value"] is None or now - _REGISTER_TOGGLE_CACHE["ts"] > 30:
+        value = None
+        try:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT value FROM admin_settings WHERE key = 'station_register_enabled'")
+                    row = cur.fetchone()
+                value = True if row is None else (row[0] or "true").strip().lower() != "false"
+            finally:
+                conn.close()
+        except Exception:
+            value = True
+        _REGISTER_TOGGLE_CACHE.update(ts=now, value=value)
+    return _REGISTER_TOGGLE_CACHE["value"]
+
+
 @app.post("/api/v1/stations/register")
 def register_station(sub: StationSubmission):
     """用户提交新电台登记 - 转人工审核（admin 后台通过后写入 stations 表）"""
+    if not _station_register_enabled():
+        raise HTTPException(503, "新台登记已暂停，请稍后再试")
     name = sub.name.strip()
     url = sub.url.strip()
     if not name or not url:

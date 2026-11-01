@@ -6896,3 +6896,26 @@
                 max-width: 100%;
             }
         }
+    }
+
+/* ===== 「我的」页：新台登记/版本更新 一行化（纯 CSS/HTML 结构改动，v6.15.x） ===== */
+/* 版本更新卡：标题行 flex（标题在左、「检查更新」动作贴右），body 默认隐藏，
+   仅当 sc3 的 MutationObserver 按 body 子元素内联 display 态加上 .mine-body-on
+   （热更进度 / App Store 按钮 / 网页访客 APK 行出现）时撑开。 */
+#mineUpdateCard .mine-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#mineUpdateCard .mine-card-title #mineUpdateActions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#mineUpdateCard .mine-card-body {
+    display: none;
+}
+#mineUpdateCard .mine-card-body.mine-body-on {
+    display: block;
+}

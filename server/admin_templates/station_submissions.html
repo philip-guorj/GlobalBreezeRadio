@@ -43,6 +43,17 @@ tr.pending-row td { background:#fffbf0; }
 </div>
 
 <div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h3 style="margin:0">后台设置 · 新台登记开关</h3>
+    <button id="regToggleBtn" class="btn btn-sm" disabled>加载中…</button>
+  </div>
+  <div class="sub-note" style="margin-top:8px" id="regToggleNote">
+    关闭后 App「新台登记」提交会提示「已暂停」（沙箱/生产共用同一后台与库，开关即时全局生效，API 侧 30 秒内生效）；
+    不影响已入队的待审核记录。
+  </div>
+</div>
+
+<div class="card">
   <table>
     <thead><tr>
       <th>ID</th><th>电台</th><th>国家</th><th>流 URL</th><th>状态</th><th>备注 / 处理时间</th><th>操作</th>
@@ -60,6 +71,7 @@ tr.pending-row td { background:#fffbf0; }
             {% if r.homepage %}官网：<a href="{{ r.homepage }}" target="_blank" rel="noopener">{{ r.homepage }}</a><br>{% endif %}
             {% if r.favicon %}图标：<a href="{{ r.favicon }}" target="_blank" rel="noopener">{{ r.favicon }}</a><br>{% endif %}
             {% if r.codec or r.bitrate %}{{ r.codec or '' }}{% if r.bitrate %} / {{ r.bitrate }} kbps{% endif %}<br>{% endif %}
+            {% if r.timezone or r.broadcast_start or r.broadcast_end %}时区：{{ r.timezone or '—' }}{% if r.broadcast_start or r.broadcast_end %}　播出 {{ r.broadcast_start.strftime('%H:%M') if r.broadcast_start else '—' }} ~ {{ r.broadcast_end.strftime('%H:%M') if r.broadcast_end else '—' }}{% endif %}<br>{% endif %}
             {% if r.tags %}标签：{{ r.tags }}<br>{% endif %}
             {% if r.description %}简介：{{ r.description }}<br>{% endif %}
             {% if r.submitter_email %}提交人：{{ r.submitter_email }}{% endif %}
@@ -86,6 +98,42 @@ tr.pending-row td { background:#fffbf0; }
 </div>
 
 <script>
+// 新台登记开关（后台设置卡片）
+(function () {
+  var btn = document.getElementById('regToggleBtn');
+  var note = document.getElementById('regToggleNote');
+  var enabled = null;
+  function paint() {
+    btn.disabled = false;
+    btn.className = enabled ? 'btn btn-sm btn-danger' : 'btn btn-sm btn-primary';
+    btn.textContent = enabled ? '登记中 · 点击关闭' : '已暂停 · 点击开启';
+  }
+  fetch('/admin/api/station-register/settings')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      enabled = d.enabled;
+      paint();
+      if (d.updated_by) {
+        note.textContent = '上次操作：' + d.updated_by + (d.updated_at ? '（' + d.updated_at.replace('T', ' ').replace('Z', '') + '）' : '') + '。' + note.textContent;
+      }
+    })
+    .catch(function () { btn.disabled = false; btn.textContent = '加载失败'; });
+  btn.onclick = function () {
+    if (enabled === null) return;
+    btn.disabled = true;
+    fetch('/admin/api/station-register/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !enabled })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.status === 'ok') { enabled = d.enabled; paint(); }
+        else { alert(d.error || '操作失败'); btn.disabled = false; }
+      })
+      .catch(function (e) { alert('请求失败: ' + e); btn.disabled = false; });
+  };
+})();
+
 function review(id, action) {
   var note = '';
   if (action === 'reject') { note = prompt('驳回备注（可选）：') || ''; }

@@ -2207,6 +2207,29 @@
         function _coldHotDoneHint() {
             return (window.t || function(x) { return x; })('settingsHotDlDone') || '✅ 下载完成，重启后生效';
         }
+
+        // 「版本更新」一行化：body 默认 CSS 隐藏（#mineUpdateCard .mine-card-body{display:none}）。
+        // 当任一子元素被设为内联可见（热更进度 desc / App Store 按钮 / 网页访客 APK 行）
+        // 时加 .mine-body-on 撑开；全部隐藏时收起。只认内联 display 态（与页面当前是否
+        // 可见无关，切页返回后状态不丢）；旧版 section 6 只写 textContent 不动 display，
+        // 正文保持收起，其反馈由本段新系统的按钮文字 + toast 承担。
+        (function () {
+            var _uc = document.getElementById('mineUpdateCard');
+            var _ub = _uc ? _uc.querySelector('.mine-card-body') : null;
+            if (!_ub || typeof MutationObserver === 'undefined') return;
+            function _syncBody() {
+                var any = false;
+                for (var i = 0; i < _ub.children.length; i++) {
+                    if (_ub.children[i].style.display !== 'none') { any = true; break; }
+                }
+                _ub.classList.toggle('mine-body-on', any);
+            }
+            _syncBody();
+            new MutationObserver(_syncBody).observe(_ub, {
+                childList: true, subtree: true, attributes: true,
+                attributeFilter: ['style', 'class', 'hidden']
+            });
+        })();
     })();
 
     console.log('[station-manager.js] 分类/搜索/我的页功能已注册');

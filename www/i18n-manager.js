@@ -2334,6 +2334,8 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineApkDlText || '📲 下载安卓 App（APK）';
     el = document.getElementById('mineApkDlHint');
     if (el) el.textContent = t.mineApkDlHint || '适用于安卓手机，下载后安装即可';
+    el = document.getElementById('mineApkRowAction');
+    if (el) el.textContent = t.mineApkDlText || '📲 下载安卓 App（APK）';
     // 网页访客（无 Capacitor 原生容器）：「版本更新」卡语义 = 下载安卓 App，
     // 文案由 station-manager 的 guest 分支渲染（下载引导），此处跳过静态覆盖以免改回"检查更新"
     // 原生容器判定：不能用 `window.Capacitor && window.RadioPlayer`（RadioPlayer 仅 Android 有，

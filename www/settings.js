@@ -365,7 +365,7 @@
             var txt = _hotProgText(pct, loadedKB, totalKB);
             var descEl = document.getElementById('mineUpdateRowDesc');
             var statusEl = document.getElementById('mineUpdateStatus');
-            if (descEl) { descEl.textContent = txt; descEl.style.opacity = ''; }
+            if (descEl) { descEl.style.display = 'block'; descEl.textContent = txt; descEl.style.opacity = ''; }
             if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
             _setMineHotBar((typeof pct === 'number' && pct >= 0) ? pct : 0, true);
             _setSettingsDlDesc(txt);
@@ -375,7 +375,7 @@
             var statusEl = document.getElementById('mineUpdateStatus');
             if (state === 'unzip') {
                 var _u = (_ht('settingsHotDlUnzip') || '📦 解压中，请稍候...');
-                if (descEl) descEl.textContent = _u;
+                if (descEl) { descEl.style.display = 'block'; descEl.textContent = _u; }
                 _setMineHotBar(100, true);
                 _setSettingsDlDesc(_u);
             } else if (state === 'done') {
@@ -385,7 +385,7 @@
                 try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
                 var _mc = document.getElementById('mineUpdateChoices');
                 if (_mc) { _mc.style.display = 'none'; _mc.innerHTML = ''; }
-                if (descEl) descEl.textContent = _done;
+                if (descEl) { descEl.style.display = 'block'; descEl.textContent = _done; }
                 if (statusEl) { statusEl.textContent = (_ht('mineUpdateNewVer') || '新版本 v{0}').replace('{0}', window._appUpdate ? window._appUpdate.versionName : ''); statusEl.style.color = '#22c55e'; }
                 _setMineHotBar(100, false);
                 _setSettingsDlDesc(_done);
@@ -860,11 +860,12 @@
         // 安卓原生走应用内「检查更新」（安卓无商店上架，应用内下载 APK 是唯一更新通路）；
         // 网页访客额外提供「下载安卓 App（APK）」入口，面向尚未安装的新用户。
         if (!_isNativeContainer) {
-            // 网页端：iOS 浏览器装不了 APK，保持原样；其它浏览器显示 APK 下载入口，
-            // 并收起应用内「检查更新」（网页刷新即最新，新用户要的是安装包）。
+            // 网页端：iOS 浏览器装不了 APK，保持原样（卡片一行无动作）；其它浏览器把
+            // APK 下载入口并入标题行右侧（一行化），并收起应用内「检查更新」。
+            // 独立的「下载安卓 App（APK）」下行已不再显示（入口即标题行动作）。
             if (!_isIOS) {
-                var _apkRow = document.getElementById('mineApkDlRow');
-                if (_apkRow) _apkRow.style.display = 'flex';
+                var _apkAct = document.getElementById('mineApkRowAction');
+                if (_apkAct) _apkAct.style.display = '';
                 var _chkBtn = document.getElementById('mineAboutUpdateBtn');
                 if (_chkBtn) _chkBtn.style.display = 'none';
                 var _updateDesc = document.getElementById('mineUpdateRowDesc');
