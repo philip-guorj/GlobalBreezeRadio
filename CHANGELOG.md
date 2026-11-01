@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1222 | 6.14.13 | 2026-11-01 | patch | 搜索页 AI/语音按钮+新闻语种chips+首启CTA 改主题色(--primary)；配色方案卡补图标；暗色 card-view 电台卡白底改深面 |
 | 1221 | 6.14.12 | 2026-11-01 | patch | 我的页新闻语种 chips 配色美化：蓝 #4f8cff 改卡片语言+暖橙 accent 选中态（含系统暗色/强制暗色适配） |
 | 1220 | 6.14.11 | 2026-11-01 | patch | 搜索页按钮配色美化：智能搜索/语音胶囊蓝紫改暖橙 accent，按钮行/筛选 chips 对齐卡片语言（含暗色适配） |
 | 1219 | 6.14.10 | 2026-11-01 | patch | iOS About 卡判定：iOS 端显示「App Store 更新」提示行；_checkUpdate 更新域名改走 getUpdateHost 桥（修 1206 遗留写死 dev 域） |

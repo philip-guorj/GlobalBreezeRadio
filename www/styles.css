@@ -2203,11 +2203,11 @@
             gap: 5px;
             pointer-events: auto;
         }
-        /* 智能搜索：暖橙 accent 渐变（与栏目标题 accent 体系一致，替换原蓝紫渐变） */
+        /* 智能搜索：主题色渐变（跟随「配色方案」所选主题，替换原固定暖橙） */
         .explore-ai-btn {
-            background: linear-gradient(135deg, #d3764e 0%, var(--accent, #c15f3c) 60%, #a8462a 100%);
+            background: linear-gradient(135deg, var(--primary-light, #e8897a) 0%, var(--primary, #d5432f) 55%, var(--primary-dark, #a02e1f) 100%);
             border: none;
-            box-shadow: 0 2px 10px rgba(178, 78, 46, 0.30);
+            box-shadow: 0 2px 10px rgba(var(--primary-rgb, 213,67,47), 0.30);
             color: #fff;
             font-weight: 600;
         }
@@ -2216,7 +2216,7 @@
         .explore-ai-btn:active { transform: scale(0.97); }
         .explore-search-btn:active,
         .explore-reset-btn:active { background: var(--gray-100); }
-        .explore-ai-btn:active { background: linear-gradient(135deg, #b95f3d 0%, var(--accent, #c15f3c) 60%, #8f3a22 100%); }
+        .explore-ai-btn:active { background: linear-gradient(135deg, var(--primary, #d5432f) 0%, var(--primary-dark, #a02e1f) 100%); }
         .explore-ai-btn:active { transform: scale(0.98); }
         .explore-ai-btn.vip-locked {
             background: linear-gradient(135deg, #9aa4b2 0%, #6f7a89 100%);
@@ -2248,8 +2248,8 @@
             -webkit-touch-callout: none;
             -webkit-tap-highlight-color: transparent;
             pointer-events: auto;
-            /* 面：纯色扁平胶囊（无渐变、无边框、无阴影），暖橙 accent 与智能搜索同源 */
-            background-color: var(--accent, #c15f3c);
+            /* 面：纯色扁平胶囊（无渐变、无边框、无阴影），主题色与智能搜索同源 */
+            background-color: var(--primary, #d5432f);
             box-shadow: none;
             transition: transform 0.12s ease, box-shadow 0.12s ease;
         }
@@ -2259,12 +2259,12 @@
             transform: scale(0.97);
             border-radius: 26px;
             box-shadow:
-                0 0 0 3px #8f3a22,
+                0 0 0 3px var(--primary-dark, #a02e1f),
                 inset 0 2px 4px rgba(255, 255, 255, 0.22),
                 inset 0 -5px 10px rgba(0, 0, 0, 0.34),
                 inset 0 0 0 2px rgba(255, 255, 255, 0.12),
-                0 0 12px rgba(193, 95, 60, 0.45),
-                0 0 30px rgba(91, 82, 242, 0.24);
+                0 0 12px rgba(var(--primary-rgb, 213,67,47), 0.45),
+                0 0 30px rgba(var(--primary-rgb, 213,67,47), 0.24);
         }
         .explore-mic-fab:active::after { opacity: 0.35; }
         /* 非会员：灰色胶囊形按钮，结构完全一致 */
@@ -3525,24 +3525,24 @@
             color: var(--gray-700);
         }
         #mineAudibleLangOptions .lp-chip {
-            background: var(--card-surface);
-            border: 1px solid var(--card-border);
+            background: rgba(var(--primary-rgb, 213,67,47), 0.05);
+            border: 1px solid rgba(var(--primary-rgb, 213,67,47), 0.22);
             border-radius: 10px;
             color: var(--gray-700);
             box-shadow: var(--shadow-sm);
             font-weight: 500;
         }
         #mineAudibleLangOptions .lp-chip:hover {
-            background: var(--gray-100);
-            border-color: rgba(193, 95, 60, 0.45);
+            background: rgba(var(--primary-rgb, 213,67,47), 0.10);
+            border-color: var(--primary, #d5432f);
         }
         #mineAudibleLangOptions .lp-chip-on,
         #mineAudibleLangOptions .lp-chip-on:hover {
-            background: linear-gradient(135deg, #d3764e 0%, var(--accent, #c15f3c) 60%, #a8462a 100%);
+            background: linear-gradient(135deg, var(--primary-light, #e8897a) 0%, var(--primary, #d5432f) 60%, var(--primary-dark, #a02e1f) 100%);
             border-color: transparent;
             color: #fff;
             font-weight: 600;
-            box-shadow: 0 2px 8px rgba(178, 78, 46, 0.25);
+            box-shadow: 0 2px 8px rgba(var(--primary-rgb, 213,67,47), 0.25);
         }
         #mineAudibleLangOptions .lp-status { color: var(--gray-400); }
 
@@ -5500,6 +5500,18 @@
             background: var(--gray-200);
             border-color: var(--gray-300);
         }
+        /* 暗色：卡片视图电台卡（card-view 白底特异度高，必须单独覆盖）→ 深色面 + 主题色描边 */
+        html.br-dark-mode .station-list.card-view .station-item {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .station-list.card-view .station-item:hover {
+            border-color: var(--primary, #d5432f);
+        }
+        html.br-dark-mode .station-list.card-view .station-item.playing {
+            background: linear-gradient(135deg, rgba(var(--primary-rgb, 213,67,47), 0.16), rgba(var(--primary-rgb, 213,67,47), 0.05));
+            border-color: var(--primary, #d5432f);
+        }
         html.br-dark-mode .station-name {
             color: var(--gray-800);
         }
@@ -5531,10 +5543,11 @@
         }
         html.br-dark-mode #mineAudibleLangOptions .lp-chip-on,
         html.br-dark-mode #mineAudibleLangOptions .lp-chip-on:hover {
-            background: linear-gradient(135deg, #d3764e 0%, var(--on-glass-accent, #f0b184) 100%);
+            background: linear-gradient(135deg, var(--primary-light, #e8897a) 0%, var(--primary, #d5432f) 100%);
             border-color: transparent;
-            color: #2b1a12;
+            color: #fff;
             font-weight: 600;
+            box-shadow: 0 2px 8px rgba(var(--primary-rgb, 213,67,47), 0.30);
         }
         html.br-dark-mode #mineAudibleLangOptions .lp-search {
             background: var(--gray-200);
@@ -5570,6 +5583,15 @@
         }
         html.br-dark-mode .recommend-card:active {
             transform: scale(0.97);
+        }
+        /* 首页推荐卡：#pageHome 选择器特异度高于通用暗色规则，需带 ID 单独覆盖白底/白按压态 */
+        html.br-dark-mode #pageHome .recommend-card {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode #pageHome .recommend-card:active {
+            background: var(--gray-300);
+            border-color: var(--gray-300);
         }
 
         html.br-dark-mode .category-card {
@@ -5676,11 +5698,11 @@
             box-shadow: none;
         }
         html.br-dark-mode .explore-ai-btn {
-            background: linear-gradient(135deg, #d3764e 0%, var(--on-glass-accent, #f0b184) 100%);
+            background: linear-gradient(135deg, var(--primary-light, #e8897a) 0%, var(--primary, #d5432f) 100%);
         }
         html.br-dark-mode .explore-mic-fab {
-            background-color: var(--on-glass-accent, #f0b184);
-            color: #2b1a12;
+            background-color: var(--primary, #d5432f);
+            color: #fff;
         }
             background: rgba(23,23,23,0.95);
             border-top-color: rgba(255,255,255,0.06);
