@@ -463,6 +463,20 @@
                         </div>
                     </div>
 
+    <div class="mine-card" id="mineUpdateCard">
+        <div class="mine-card-title">
+            <span id="mineUpdateTitle">🔄 版本更新</span>
+        </div>
+        <div class="mine-card-body">
+            <div id="mineUpdateRowDesc" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">点击检查新版本</div>
+            <div id="mineAboutUpdateBtn" style="font-size:13px;color:var(--primary);cursor:pointer;" onclick="if(window.mineCheckForUpdate)window.mineCheckForUpdate()">检查更新</div>
+            <div id="mineAboutAppStoreBtn" style="font-size:13px;color:var(--primary);margin-top:8px;cursor:pointer;display:none;" onclick="if(window.openAppStore)window.openAppStore()">🍎 前往 App Store 更新</div>
+            <div id="mineApkDlRow" style="display:none;flex-direction:column;gap:2px;cursor:pointer;" onclick="if(window.downloadAndroidApk)window.downloadAndroidApk()">
+                <span id="mineApkDlText" style="font-size:13px;color:var(--primary);">📲 下载安卓 App（APK）</span>
+                <span id="mineApkDlHint" style="font-size:12px;color:var(--gray-500);">适用于安卓手机，下载后安装即可</span>
+            </div>
+        </div>
+</div>
                     <!-- 关于与支持 -->
                     <div class="mine-card" id="mineGroupAboutCard" data-mine-collapse>
                         <div class="mine-card-title mine-card-clickable">
@@ -471,18 +485,6 @@
                             <span class="mine-card-arrow">▸</span>
                         </div>
                         <div class="mine-card-body" id="mineGroupAboutBody">
-                            <div class="mine-sub" id="mineUpdateCard">
-                                <div class="mine-sub-head" id="mineUpdateTitle">🔄 版本更新</div>
-                                <div class="mine-sub-body">
-                                    <div id="mineUpdateRowDesc" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">点击检查新版本</div>
-                                    <div id="mineAboutUpdateBtn" style="font-size:13px;color:var(--primary);cursor:pointer;" onclick="if(window.mineCheckForUpdate)window.mineCheckForUpdate()">检查更新</div>
-                                    <div id="mineAboutAppStoreBtn" style="font-size:13px;color:var(--primary);margin-top:8px;cursor:pointer;display:none;" onclick="if(window.openAppStore)window.openAppStore()">🍎 前往 App Store 更新</div>
-                                    <div id="mineApkDlRow" style="display:none;flex-direction:column;gap:2px;cursor:pointer;" onclick="if(window.downloadAndroidApk)window.downloadAndroidApk()">
-                                        <span id="mineApkDlText" style="font-size:13px;color:var(--primary);">📲 下载安卓 App（APK）</span>
-                                        <span id="mineApkDlHint" style="font-size:12px;color:var(--gray-500);">适用于安卓手机，下载后安装即可</span>
-                                    </div>
-                                </div>
-                            </div>
                             <div class="mine-sub mine-sub-link" id="mineHelpCard" onclick="showHelpGuide()">
                                 <div class="mine-sub-head" id="mineHelpTitle">📖 使用帮助</div>
                                 <span class="mine-sub-chev">›</span>
