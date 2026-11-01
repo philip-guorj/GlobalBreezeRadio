@@ -1499,6 +1499,16 @@
             transform: rotate(-20deg);
         }
         .auth-step-text { font-size: var(--font-11); color: rgba(43, 26, 22, 0.6); text-align: center; white-space: nowrap; }
+        .auth-step-main { font-weight: 600; }
+        .auth-step-vip {
+            color: #f59e0b;
+            font-weight: 800;
+            font-size: var(--font-13);
+            text-shadow: 0 0 8px rgba(245,158,11,0.5);
+        }
+        @media (prefers-color-scheme: dark) {
+            .auth-step-vip { color: #fbbf24; text-shadow: 0 0 8px rgba(251,191,36,0.45); }
+        }
 
         .auth-form { margin-bottom: 10px; }
         .auth-form-group { margin-bottom: 10px; }

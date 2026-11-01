@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1211 | 6.14.2 | 2026-11-01 | patch | 登录页第 3 步「7天VIP」金色加粗高亮突出 |
 | 1210 | 6.14.1 | 2026-11-01 | patch | 登录页第 3 步文案改为「畅听 + 7天VIP」，移除第 4 步 |
 | 1209 | 6.14.0 | 2026-11-01 | minor | 登录页 1/2/3 步骤后新增第 4 步「试用 7 天 VIP」 |
 | 1208 | 6.13.27 | 2026-10-31 | patch | 英文 CTA「Redeem」改「Claim」（i18n en：mineInviteRedeem/vipInviteLink/vipRedeeming，中文本就是「领取」） |

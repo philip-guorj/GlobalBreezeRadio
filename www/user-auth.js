@@ -1328,7 +1328,12 @@
             if (howToTitle) howToTitle.textContent = _t('authHowTo');
             if (stepTexts[0]) stepTexts[0].textContent = _t('authStepName');
             if (stepTexts[1]) stepTexts[1].textContent = _t('authStepEmail');
-            if (stepTexts[2]) stepTexts[2].textContent = _t('authStepDone');
+            if (stepTexts[2]) {
+                var s3main = stepTexts[2].querySelector('.auth-step-main');
+                var s3vip = stepTexts[2].querySelector('.auth-step-vip');
+                if (s3main) s3main.textContent = _t('authStepDone');
+                if (s3vip) s3vip.textContent = _t('authStepVip');
+            }
             if (nameLabel) nameLabel.textContent = _t('authNameLabel');
             if (emailLabel) emailLabel.textContent = _t('authEmailLabel');
             if (namePlaceholder) namePlaceholder.placeholder = _t('authNamePlaceholder');
@@ -1383,7 +1388,7 @@
                         '<div class="auth-howto-steps">',
                             '<div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">', _t('authStepName'), '</span></div>',
                             '<div class="auth-step"><span class="auth-step-num">2</span><span class="auth-step-text">', _t('authStepEmail'), '</span></div>',
-                            '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text">', _t('authStepDone'), '</span></div>',
+                            '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text"><span class="auth-step-main">', _t('authStepDone'), '</span><b class="auth-step-vip">', _t('authStepVip'), '</b></span></div>',
                         '</div>',
                     '</div>',
                     '<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',
