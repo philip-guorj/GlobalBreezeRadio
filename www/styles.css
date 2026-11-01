@@ -5737,6 +5737,20 @@
         /* 暗色模式：顶栏背景由主题主色派生（color-mix 将主色混入深色基底），
            使所有主题都能像国庆主题一样改变顶栏色彩，而非固定深蓝；
            并叠加一道主题色辉光（写法同 guoqing 的金色辉光） */
+        /* 浅色模式：顶栏背景跟随主题色（方案A），文字用自动对比 --on-primary（亮主题→深字） */
+        html.br-light-mode .sticky-header {
+            background: var(--primary, #d5432f);
+            border-bottom: 1px solid rgba(255,255,255,0.18);
+            box-shadow: 0 2px 14px rgba(var(--primary-rgb, 213,67,47), 0.28);
+            color: var(--on-primary, #fff);
+        }
+        html.br-light-mode .sticky-header .brand-name {
+            color: var(--on-primary, #fff);
+            text-shadow: 0 1px 2px rgba(0,0,0,0.15);
+        }
+        html.br-light-mode .sticky-header .brand-right {
+            color: var(--on-primary, rgba(255,255,255,0.85));
+        }
         html.br-dark-mode .sticky-header {
             /* 暗色模式下直接用上主题色纯色背景，避免 color-mix 在 Android WebView 不支持的问题 */
             background: var(--primary);

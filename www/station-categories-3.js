@@ -1544,6 +1544,17 @@
         _updateColorThemeButtons(theme);
     };
 
+    // 计算主题色 primary 之上的对比文字色（WCAG 相对亮度）：亮度高→深字，低→白字
+    function _onPrimaryColor(hex) {
+        var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(hex));
+        if (!m) return '#ffffff';
+        var ch = [1, 2, 3].map(function (i) {
+            var v = parseInt(m[i], 16) / 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        var lum = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+        return lum > 0.30 ? '#241a12' : '#ffffff';
+    }
     function _applyColorTheme() {
         var theme = window.getColorTheme();
         var c = COLOR_THEMES[theme] || COLOR_THEMES['default'];
@@ -1553,6 +1564,8 @@
         root.style.setProperty('--primary-light', c.primaryLight);
         root.style.setProperty('--primary-lightest', c.primaryLightest);
         root.style.setProperty('--primary-rgb', c.rgb);
+        // 主题色之上的自动对比文字色（亮色顶栏等用）：按 primary 亮度选深/浅
+        root.style.setProperty('--on-primary', _onPrimaryColor(c.primary));
         // 动态切换 meta theme-color
         var metaTheme = document.getElementById('metaThemeColor');
         if (metaTheme) {
