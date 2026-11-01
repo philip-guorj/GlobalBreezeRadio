@@ -2031,7 +2031,12 @@
         }
         var _t = function(k, fb) { return (window.t || function(x) { return x; })(k) || fb || k; };
         var _busy = false;
-        var _UPD_HOST = window.getUpdateHost();
+        // getUpdateHost 由 settings.js 定义（晚于本文件执行）：加载期立即调用会抛
+        // TypeError 阻断本 IIFE，导致下方 handler（新台登记/检查更新）全部未注册。
+        // 改为点击时才解析；桥不可用时回退生产域（与 settings.js 逻辑一致）。
+        function _UPD_HOST() {
+            return (typeof window.getUpdateHost === 'function') ? window.getUpdateHost() : 'https://breezeradio.com.cn';
+        }
 
         function _btn() { return document.getElementById('mineAboutUpdateBtn'); }
         function _setBtn(txt, color) {
@@ -2071,7 +2076,7 @@
             var _now = Date.now();
             if (_now - _apkBusyTs < 60000) return false;
             _apkBusyTs = _now;
-            var _url = (data && data.apkUrl) ? (_UPD_HOST + data.apkUrl) : (_UPD_HOST + '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || ''));
+            var _url = (data && data.apkUrl) ? (_UPD_HOST() + data.apkUrl) : (_UPD_HOST() + '/breezeradio.apk?v=' + (window.CURRENT_APP_VER || ''));
             if (!_url) return;
             var _vn = (data && data.versionName) ? data.versionName : (window.CURRENT_APP_VER || '');
             if (window.RadioPlayer && typeof window.RadioPlayer.download === 'function') {
@@ -2122,6 +2127,11 @@
             };
         }
         if (_hotBridgeOk()) _registerHotProgress();
+
+        // 新台登记（添加电台）：跳独立页；播放态由 index.html 离开时自动保存、返回时恢复
+        window.mineOpenStationRegister = function() {
+            try { location.href = 'station-register.html'; } catch (e) { /* ignore */ }
+        };
 
         window.mineCheckForUpdate = function() {
             var b = _btn();
@@ -2175,7 +2185,7 @@
                         if (window._brClearHotMark) window._brClearHotMark(); // 陈旧失败标记 → 放行重试
                     }
                     try {
-                        window.RadioPlayer.downloadUpdate(_UPD_HOST + data.zipUrl, _code, _vn);
+                        window.RadioPlayer.downloadUpdate(_UPD_HOST() + data.zipUrl, _code, _vn);
                         if (window._brMarkHot) window._brMarkHot(_code);
                         _toast(_t('mineUpdHotStart', '🔥 发现新版 v{0}，热更下载中...').replace('{0}', _vn));
                         _setBtn(_t('mineUpdHotBusy', '热更下载中，完成后将弹窗提示重启'), '#f59e0b');

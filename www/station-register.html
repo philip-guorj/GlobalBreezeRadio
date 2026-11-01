@@ -397,7 +397,24 @@
 
 <script src="i18n-manager.js"></script>
 <script>
-    const API_BASE = 'https://dev.breezeradio.com.cn/api/v1';
+    // 动态 API 域名：APP 内构建走原生桥注入的 host（生产构建=生产域），PWA/浏览器用同源，
+    // 本地包无桥时回退沙箱域名。（此前写死沙箱域名：生产发放后提交会全部落进沙箱库）
+    function _apiBase() {
+        try {
+            if (window.RadioPlayer && typeof window.RadioPlayer.getUpdateHost === 'function') {
+                var h = String(window.RadioPlayer.getUpdateHost() || '');
+                if (h) return h.replace(/\/$/, '') + '/api/v1';
+            }
+        } catch (e) { /* 桥不可用 */ }
+        if (window.RadioConfig && window.RadioConfig.cloudApiBaseUrl) return window.RadioConfig.cloudApiBaseUrl;
+        try {
+            if (location.protocol === 'http:' || location.protocol === 'https:') {
+                if (location.hostname && location.hostname !== 'localhost') return location.origin + '/api/v1';
+            }
+        } catch (e) { /* ignore */ }
+        return 'https://dev.breezeradio.com.cn/api/v1';
+    }
+    const API_BASE = _apiBase();
 
     // 翻译函数映射
     function tr(key) {

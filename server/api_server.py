@@ -5452,7 +5452,7 @@ def filter_content(text: str) -> dict:
 
 @app.post("/api/v1/stations/register")
 def register_station(sub: StationSubmission):
-    """用户提交新电台登记 - 自动审核"""
+    """用户提交新电台登记 - 转人工审核（admin 后台通过后写入 stations 表）"""
     name = sub.name.strip()
     url = sub.url.strip()
     if not name or not url:
@@ -5538,7 +5538,7 @@ def register_station(sub: StationSubmission):
                 
                 raise HTTPException(400, f"电台URL验证失败: {url_check.get('detail', '无法访问')}。提交已记录（#{sid}），请检查URL后重试。")
 
-            # 4. 审核通过，直接插入 stations 表
+            # 4. 转人工审核：URL 校验通过后写 station_submissions(pending)，由 admin 后台审核入库
             country_names = {
                 "CN": "China", "TW": "Taiwan, Province of China", "HK": "Hong Kong", "JP": "Japan",
                 "KR": "South Korea", "US": "United States", "GB": "United Kingdom",
@@ -5559,37 +5559,26 @@ def register_station(sub: StationSubmission):
             # 使用验证到的 codec 和 bitrate（如果用户没提供）
             codec = sub.codec or url_check.get("codec", "")
             bitrate = sub.bitrate or url_check.get("bitrate", 0)
-            
-            # 插入到 stations 表
-            new_station_uuid = str(uuid.uuid4())
-            cur.execute(
-                """INSERT INTO stations
-                   (station_uuid, name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, is_active, lastcheckok, lastchecktime)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, true, NOW())
-                   RETURNING id""",
-                (new_station_uuid, name, url, sub.homepage, sub.favicon, country, sub.countrycode, sub.language, codec, bitrate, sub.tags),
-            )
-            station_id = cur.fetchone()[0]
-            
-            # 同时记录到 station_submissions 作为审核日志
+
+
+
             cur.execute(
                 """INSERT INTO station_submissions
-                   (name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, description, submitter_name, submitter_email, timezone, broadcast_start, broadcast_end, status, station_id, reviewed_at, admin_notes)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'approved', %s, NOW(), '自动审核通过')
+                   (name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, description, submitter_name, submitter_email, timezone, broadcast_start, broadcast_end, status, admin_notes)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', '等待管理员审核')
                    RETURNING id""",
-                (name, url, sub.homepage, sub.favicon, country, sub.countrycode, sub.language, codec, bitrate, sub.tags, sub.description, sub.submitter_name, sub.submitter_email, sub.timezone, sub.broadcast_start or None, sub.broadcast_end or None, station_id),
+                (name, url, sub.homepage, sub.favicon, country, sub.countrycode, sub.language, codec, bitrate, sub.tags, sub.description, sub.submitter_name, sub.submitter_email, sub.timezone, sub.broadcast_start or None, sub.broadcast_end or None),
             )
             submission_id = cur.fetchone()[0]
-            
+
             conn.commit()
 
-        logger.info(f"[station_register] 自动审核通过 #{submission_id}: {name} ({url}) -> station_id={station_id}")
+        logger.info(f"[station_register] 转人工审核 #{submission_id}: {name} ({url})")
         return {
             "status": "ok",
             "submission_id": submission_id,
-            "station_id": station_id,
-            "message": "提交成功，电台已自动加入数据库",
-            "auto_approved": True
+            "pending_review": True,
+            "message": "提交成功，电台将在管理员审核后加入数据库"
         }
     except HTTPException:
         raise

@@ -2017,6 +2017,147 @@ UTC 收听时间分布（小时）：
     return {"error": "AI 服务不可用"}
 
 
+# ========== 新台登记审核（station_submissions） ==========
+
+STATION_SUBMISSION_STATUS_LABELS = {"pending": "待审核", "approved": "已通过", "rejected": "已驳回"}
+
+
+@app.get("/admin/stations/submissions", response_class=HTMLResponse)
+def station_submissions_page(request: Request, offset: int = 0, limit: int = 50,
+                            status: str = "", q: str = "", msg: str = "", msg_type: str = "ok"):
+    """用户「新台登记」队列：人工审核（通过 → 写入 stations 表 / 驳回）。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    where, params = [], []
+    status = (status or "").strip()
+    if status in STATION_SUBMISSION_STATUS_LABELS:
+        where.append("s.status = %s")
+        params.append(status)
+    q = (q or "").strip()
+    if q:
+        like = f"%{q}%"
+        where.append("(s.name ILIKE %s OR s.url ILIKE %s)")
+        params.extend([like, like])
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+
+    counts = {"pending": 0, "approved": 0, "rejected": 0}
+    rows = []
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT status, COUNT(*) AS n FROM station_submissions GROUP BY status")
+            for r in cur.fetchall():
+                counts[r["status"]] = r["n"]
+            cur.execute(
+                f"""
+                SELECT s.id, s.name, s.url, s.homepage, s.favicon, s.country, s.countrycode,
+                       s.language, s.codec, s.bitrate, s.tags, s.description,
+                       s.submitter_email, s.status, s.admin_notes, s.station_id, s.reviewed_at
+                FROM station_submissions s
+                {where_sql}
+                ORDER BY CASE WHEN s.status = 'pending' THEN 0 ELSE 1 END, s.id DESC
+                LIMIT %s OFFSET %s
+                """,
+                params + [limit, offset],
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+    tpl = _env.get_template("station_submissions.html")
+    return HTMLResponse(tpl.render(
+        section="station_submissions", rows=rows, counts=counts,
+        offset=offset, limit=limit, status=status, q=q,
+        msg=msg, msg_type=msg_type,
+        status_labels=STATION_SUBMISSION_STATUS_LABELS,
+    ))
+
+
+@app.post("/admin/api/stations/submissions/{sub_id}/review")
+async def admin_station_submission_review(request: Request, sub_id: int):
+    """新台登记人工审核：approve = 写入 stations 并标记通过 / reject = 驳回（附备注）。"""
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"status": "err", "error": "参数错误"}, status_code=400)
+    action = (body.get("action") or "").strip()
+    note = (body.get("note") or "").strip()
+    if action not in ("approve", "reject"):
+        return JSONResponse({"status": "err", "error": "action 必须是 approve 或 reject"},
+                            status_code=400)
+
+    operator = _current_operator()
+    conn = get_conn()
+    resp = None
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, name, url, homepage, favicon, country, countrycode, language,
+                          codec, bitrate, tags, status
+                   FROM station_submissions WHERE id=%s""",
+                (sub_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                resp = (404, "提交记录不存在")
+            else:
+                (sid, sname, surl, shome, sfav, scountry, scc, slang,
+                 scodec, sbit, stags, sstatus) = row
+                if sstatus != "pending":
+                    resp = (400, f"该记录已处理（{sstatus}），不能重复审核")
+                elif action == "reject":
+                    cur.execute(
+                        "UPDATE station_submissions SET status='rejected', admin_notes=%s, reviewed_at=NOW() WHERE id=%s",
+                        (note or f"管理员驳回（{operator}）", sid),
+                    )
+                else:
+                    # 通过前再查一次重复（提交后库内可能已收录该台）
+                    cur.execute("SELECT id, name FROM stations WHERE url=%s OR url_resolved=%s LIMIT 1", (surl, surl))
+                    dup = cur.fetchone()
+                    if not dup:
+                        if scc:
+                            cur.execute("SELECT id, name FROM stations WHERE is_active=TRUE AND LOWER(name)=LOWER(%s) AND countrycode=%s LIMIT 1", (sname, scc))
+                        else:
+                            cur.execute("SELECT id, name FROM stations WHERE is_active=TRUE AND LOWER(name)=LOWER(%s) AND (countrycode IS NULL OR countrycode='') LIMIT 1", (sname,))
+                        dup = cur.fetchone()
+                    if dup:
+                        resp = (409, f"该电台已收录（ID: {dup[0]}, 名称: {dup[1]}），请改选驳回")
+                    else:
+                        new_station_uuid = str(uuid.uuid4())
+                        cur.execute(
+                            """INSERT INTO stations
+                               (station_uuid, name, url, homepage, favicon, country, countrycode, language, codec, bitrate, tags, is_active, lastcheckok, lastchecktime)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, true, NOW())
+                               RETURNING id""",
+                            (new_station_uuid, sname, surl, shome, sfav, scountry, scc, slang, scodec, sbit, stags),
+                        )
+                        station_id = cur.fetchone()[0]
+                        cur.execute(
+                            """UPDATE station_submissions
+                               SET status='approved', station_id=%s, reviewed_at=NOW(), admin_notes=%s
+                               WHERE id=%s""",
+                            (station_id, f"管理员通过（{operator}）" + (f"；{note}" if note else ""), sid),
+                        )
+        if resp:
+            conn.rollback()
+        else:
+            conn.commit()
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        logger.exception("新台登记审核失败 sub_id=%s", sub_id)
+        resp = (500, f"操作失败：{e}")
+    finally:
+        conn.close()
+
+    if resp:
+        return JSONResponse({"status": "err", "error": resp[1]}, status_code=resp[0])
+    return {"status": "ok"}
+
+
 @app.get("/admin/api/user/{user_id}/toggle-fav", response_class=HTMLResponse)
 def toggle_favorite(user_id: int, station_id: int, action: str = "add"):
     """切换用户收藏状态"""
