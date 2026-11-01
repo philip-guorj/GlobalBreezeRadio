@@ -4888,7 +4888,8 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐 高级质感（scoped to #pageHome，不影响 .category-card 等独立组件） ===== */
         #pageHome .recommend-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            /* 自动扩列：手机约 2 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 118px） */
+            grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
             gap: 12px;
             justify-content: stretch;
         }
@@ -4927,13 +4928,43 @@
             gap: 6px;
         }
         #pageHome .recommend-card-dot { font-size: 7px; }
-        #pageHome .recommend-header { gap: 10px; }
-        #pageHome .recommend-icon { display: inline-flex; align-items: center; }
+        #pageHome .recommend-header { gap: 10px; padding-left: 2px; }
+        /* 栏目标题升级：暖橙 accent 图标底片 + 衬线大标题 + 右侧发丝渐变线 */
+        #pageHome .recommend-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 9px;
+            background: rgba(193, 95, 60, 0.10);
+            outline: 1px solid rgba(193, 95, 60, 0.16);
+            outline-offset: -1px;
+        }
         #pageHome .recommend-icon .rec-icon {
-            width: 20px;
-            height: 20px;
-            color: var(--gray-500);
+            width: 16px;
+            height: 16px;
+            color: var(--accent, #c15f3c);
             display: block;
+        }
+        #pageHome .serif-group-title {
+            font-size: var(--font-17);
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+        #pageHome .serif-group-title-sub {
+            letter-spacing: 0.1em;
+            color: var(--gray-500);
+        }
+        #pageHome .recommend-header::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            min-width: 20px;
+            align-self: center;
+            margin-left: 4px;
+            background: linear-gradient(90deg, rgba(193, 95, 60, 0.32), rgba(193, 95, 60, 0));
         }
         #pageHome .recommend-section.collapsible .recommend-header::before {
             content: '';
@@ -4945,6 +4976,15 @@
         }
         #pageHome .recommend-section.collapsible.collapsed .recommend-header::before {
             transform: rotate(-90deg);
+        }
+        /* 暗色模式：栏目标题 accent 元素换暖亮色（on-glass-accent），保证对比 */
+        html.br-dark-mode #pageHome .recommend-icon {
+            background: rgba(240, 177, 132, 0.12);
+            outline-color: rgba(240, 177, 132, 0.20);
+        }
+        html.br-dark-mode #pageHome .recommend-icon .rec-icon { color: var(--on-glass-accent, #f0b184); }
+        html.br-dark-mode #pageHome .recommend-header::after {
+            background: linear-gradient(90deg, rgba(240, 177, 132, 0.32), rgba(240, 177, 132, 0));
         }
 
 

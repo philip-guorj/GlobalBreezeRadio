@@ -131,8 +131,6 @@
                 var email = userInfo ? (userInfo.email || '') : '';
                 var createdStr = _formatDate(userInfo ? userInfo.createdAt : null);
                 var lastStr = _formatDate(userInfo ? userInfo.lastLoginAt : null);
-                // 邀请码是否处于「到期前 N 日」窗口之外（不可用时置灰入口）
-                var _inviteBlocked = _inviteBlockMessage();
                 // VIP 剩余日数 + 提前 1 周续订提醒
                 var _vipLabel = '<span style="color:var(--gray-500);">' + _mt('mineAccountFree', '普通用户') + '</span>';
                 var _vipReminder = '';
@@ -199,13 +197,7 @@
                           + 'style="padding:8px 14px;background:var(--ios-blue,#007aff);color:#fff;border:0;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">'
                           + _mt('mineSubscribeBtn', '充值订阅') + '</button>'
                         : '')
-                    // 会员剩余时长超出「到期前 N 日」窗口时置灰（充值订阅不受此限制）
-                    + '<button type="button" onclick="if(window.notifyInviteBlocked)window.notifyInviteBlocked();" '
-                      + 'style="padding:8px 14px;border:0;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap;'
-                      + (_inviteBlocked
-                          ? 'background:#c3c3cb;color:#fff;cursor:not-allowed;opacity:.85;">'
-                          : 'background:var(--primary);color:#fff;cursor:pointer;">')
-                      + _mt('mineInviteInputBtn', '邀请码输入') + '</button>'
+                    // 邀请码已下线：VIP 走「注册 7 天试用」+「后台按邮箱延期」，App 内不再展示邀请码输入
                     // 自助注销账号（App Store 5.1.1(v)：有账号就必须能删；删的是云端数据，须双确认）
                     + '<button type="button" onclick="if(window.deleteAccount)window.deleteAccount();" '
                       + 'style="padding:8px 14px;background:#fff;color:#ef4444;border:1px solid rgba(239,68,68,0.4);border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;">'
