@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1219 | 6.14.10 | 2026-11-01 | patch | iOS About 卡判定：iOS 端显示「App Store 更新」提示行；_checkUpdate 更新域名改走 getUpdateHost 桥（修 1206 遗留写死 dev 域） |
 | 1218 | 6.14.9 | 2026-11-01 | patch | P2 质感收尾：我的页/播放条图标体系（accent 底片 SVG，去 emoji）+ 列表卡片 surface 对齐 + 底部导航 accent active + 暗色适配 |
 | 1217 | 6.14.8 | 2026-11-01 | patch | P1 质感：切页过渡 + 底部播放条/播放键 accent 化 + 空状态线框图标 + 列表卡片骨架屏 |
 | 1216 | 6.14.7 | 2026-11-01 | patch | fix(vip): 7天试用仅限Android原生，web/桌面/IOS一律不发，登录页非Android隐藏+7天VIP文案 |

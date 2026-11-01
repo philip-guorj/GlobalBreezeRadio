@@ -134,6 +134,14 @@
         if (!el) return;
         var ver = window.CURRENT_APP_VER || '';
         el.textContent = ver ? ('v' + ver) : '';
+        /* 1206 遗留：iOS 无热更桥，更新走 App Store——仅 iOS 端显示提示行 */
+        var hint = $('mineIosUpdateHint');
+        var hintText = $('mineIosUpdateHintText');
+        if (hint && hintText) {
+            var isIos = !!(window.Entitlement && window.Entitlement.platform && window.Entitlement.platform() === 'ios');
+            hint.style.display = isIos ? '' : 'none';
+            hintText.textContent = t('aboutIosUpdateHint', 'iOS 版本请在 App Store 中更新');
+        }
     }
 
     // ---------- 账号头部 ----------
