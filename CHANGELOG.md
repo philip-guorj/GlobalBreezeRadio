@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1238 | 6.16.1 | 2026-11-02 | patch | TODO: 填写改动摘要 |
 | 1237 | 6.16.0 | 2026-11-01 | minor | 新台登记审核后台设置：审核页「登记开关」（admin_settings 单库共享，API 30s 缓存，关闭后登记 503）+ 通过入库携带时区/播出时间字段 + 审核详情展示；管理后台收敛为单一 br-admin(:8300)：br-admin-dev 停用、dev 域 /admin/ 改指 8300，发放走 scripts/deploy_admin.py（自动备份/MD5 校验/健康自检回滚） |
 | 1236 | 6.15.3 | 2026-11-01 | patch | 网页访客「版本更新」一行化：APK 下载入口并入标题行右侧动作（原独立下载行收起），与 App 内口径一致 |
 | 1235 | 6.15.2 | 2026-11-01 | patch | fix(register): StationSubmission 补 timezone/broadcast_start/broadcast_end 缺失字段（登记接口 500 根因） |

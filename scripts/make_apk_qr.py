@@ -7,9 +7,11 @@
 用法:
     python3 scripts/make_apk_qr.py                 # 用当前 version.properties 的版本号
     python3 scripts/make_apk_qr.py 6.14.23 1232    # 手动指定版本名 / versionCode
+    python3 scripts/make_apk_qr.py --generic        # 长期通用版：链接不带 ?v=，海报不标版本
 
-输出: promo/寰宇听风-APK下载二维码-<versionName>.png
-二维码内容: https://breezeradio.com.cn/breezeradio.apk?v=<versionCode>
+输出:
+    默认:  promo/寰宇听风-APK下载二维码-<versionName>.png   内容: .../breezeradio.apk?v=<code>
+    通用:  promo/寰宇听风-APK下载二维码-通用.png            内容: .../breezeradio.apk（永远取到最新生产 APK）
 """
 import os
 import re
@@ -130,11 +132,25 @@ def read_version():
 
 
 def main():
-    if len(sys.argv) >= 3:
-        vn, vc = sys.argv[1], sys.argv[2]
+    args = list(sys.argv[1:])
+    generic = False
+    if args and args[0] == "--generic":
+        generic = True
+        args = args[1:]
+    if len(args) >= 2:
+        vn, vc = args[0], args[1]
     else:
         vn, vc = read_version()
-    url = f"{APK_DOMAIN}/{APK_BASENAME}?v={vc}"
+    if generic:
+        # 长期通用链接：不带 ?v= 版本号 —— 服务端 /breezeradio.apk 是单文件覆盖式
+        # 存放（publish_apk.py 每次覆盖同一文件 + no-store 头），扫码永远拿到最新生产包
+        url = f"{APK_DOMAIN}/{APK_BASENAME}"
+        version_line = "安卓 App 下载 · 最新版"
+        out_name = "寰宇听风-APK下载二维码-通用.png"
+    else:
+        url = f"{APK_DOMAIN}/{APK_BASENAME}?v={vc}"
+        version_line = f"安卓 App 下载 · v{vn}"
+        out_name = f"寰宇听风-APK下载二维码-{vn}.png"
 
     os.makedirs(OUT_DIR, exist_ok=True)
     img = gradient_bg(W, H).convert("RGBA")
@@ -146,7 +162,7 @@ def main():
     img.alpha_composite(icon, (int((W - 132) / 2), 86))
     center_text(d, 244, "寰宇听风", font(84, bold=True), WHITE)
     center_text(d, 358, "G L O B A L B R E E Z E R A D I O", font(24), (255, 236, 230))
-    center_text(d, 404, f"安卓 App 下载 · v{vn}", font(46, bold=True), WHITE)
+    center_text(d, 404, version_line, font(46, bold=True), WHITE)
 
     # ── 二维码卡片 ──
     card_w, card_h = 860, 800
@@ -162,14 +178,15 @@ def main():
 
     qr_size = 640
     draw_qr(img, url, ((W - qr_size) / 2, cy + 56, qr_size), C_DARK, C_MAIN)
-    center_text(d, cy + 56 + qr_size + 26, APK_DOMAIN.replace("https://", ""), font(30, bold=True), C_DARK)
+    # 下方直接显示二维码编码的完整链接（通用版=不带 ?v= 的长期链接；版本版=带 ?v= 的锁定链接）
+    center_text(d, cy + 56 + qr_size + 26, url, font(30, bold=True), C_DARK)
     center_text(d, cy + 56 + qr_size + 72, "扫码下载 · 无广告 · 全球电台", font(22), (150, 120, 115))
 
     # ── 底部文案 ──
     center_text(d, 1392, "电台也体检，越听越舒服", font(46, bold=True), WHITE)
     center_text(d, 1466, "无广告，舒服听，更懂你", font(30), (255, 240, 236))
 
-    out = os.path.join(OUT_DIR, f"寰宇听风-APK下载二维码-{vn}.png")
+    out = os.path.join(OUT_DIR, out_name)
     img.convert("RGB").save(out, quality=95)
     print(f"二维码内容: {url}")
     print(f"saved {out}")
