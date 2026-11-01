@@ -1338,6 +1338,51 @@ async def admin_grant_vip(request: Request, user_id: int):
     return JSONResponse({"status": "ok", "platform": platform, "expires_at": expires_at.isoformat()})
 
 
+def _do_extend_vip(conn, user_id: int, days: int, operator: str) -> dict:
+    """在 user_id 当前最大生效到期日上 +N 天（无有效到期则从 now 起）。
+
+    写一条 source='manual' 的 user_entitlements + 一条 vip_orders 流水，并失效该用户 VIP 缓存。
+    返回 {'platform':..., 'expires_at':...}；失败抛异常由调用方回滚。
+    """
+    with conn.cursor() as cur:
+        platform = _infer_user_platform(conn, user_id)
+        txn = "manual:" + uuid.uuid4().hex
+        now = datetime.now(timezone.utc)
+        cur.execute(
+            "SELECT MAX(expires_at) FROM user_entitlements WHERE user_id=%s AND is_active AND expires_at > NOW()",
+            (user_id,),
+        )
+        r = cur.fetchone()
+        base = r[0] if r and r[0] else None
+        if base is None or base < now:
+            base = now
+        expires_at = base + timedelta(days=days)
+        cur.execute(
+            """
+            INSERT INTO user_entitlements
+              (user_id, platform, source, product_id, original_transaction_id, expires_at, is_active, created_at, updated_at)
+            VALUES (%s, %s, 'manual', NULL, %s, %s, TRUE, NOW(), NOW())
+            """,
+            (user_id, platform, txn, expires_at),
+        )
+        cur.execute(
+            """
+            INSERT INTO vip_orders
+              (user_id, channel, platform, order_no, vip_days, vip_expires_at, status, operator, created_at)
+            VALUES (%s, 'manual', %s, %s, %s, %s, 'success', %s, NOW())
+            """,
+            (user_id, platform, txn, days, expires_at, operator),
+        )
+    conn.commit()
+    try:
+        from entitlement import invalidate_vip_cache
+
+        invalidate_vip_cache(user_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"platform": platform, "expires_at": expires_at}
+
+
 @app.post("/admin/api/user/{user_id}/vip/extend")
 async def admin_extend_vip(request: Request, user_id: int):
     """延长 VIP（在当前最大生效到期日基础上 +N 天）。"""
@@ -1354,48 +1399,58 @@ async def admin_extend_vip(request: Request, user_id: int):
     operator = _current_operator()
     conn = get_conn()
     try:
-        with conn.cursor() as cur:
-            platform = _infer_user_platform(conn, user_id)
-            txn = "manual:" + uuid.uuid4().hex
-            now = datetime.now(timezone.utc)
-            cur.execute(
-                "SELECT MAX(expires_at) FROM user_entitlements WHERE user_id=%s AND is_active AND expires_at > NOW()",
-                (user_id,),
-            )
-            r = cur.fetchone()
-            base = r[0] if r and r[0] else None
-            if base is None or base < now:
-                base = now
-            expires_at = base + timedelta(days=days)
-            cur.execute(
-                """
-                INSERT INTO user_entitlements
-                  (user_id, platform, source, product_id, original_transaction_id, expires_at, is_active, created_at, updated_at)
-                VALUES (%s, %s, 'manual', NULL, %s, %s, TRUE, NOW(), NOW())
-                """,
-                (user_id, platform, txn, expires_at),
-            )
-            cur.execute(
-                """
-                INSERT INTO vip_orders
-                  (user_id, channel, platform, order_no, vip_days, vip_expires_at, status, operator, created_at)
-                VALUES (%s, 'manual', %s, %s, %s, %s, 'success', %s, NOW())
-                """,
-                (user_id, platform, txn, days, expires_at, operator),
-            )
-        conn.commit()
+        res = _do_extend_vip(conn, user_id, days, operator)
     except Exception as e:  # noqa: BLE001
         conn.rollback()
         conn.close()
         return JSONResponse({"status": "err", "error": str(e)}, status_code=500)
     conn.close()
-    try:
-        from entitlement import invalidate_vip_cache
+    return JSONResponse({"status": "ok", "platform": res["platform"], "expires_at": res["expires_at"].isoformat()})
 
-        invalidate_vip_cache(user_id)
+
+@app.post("/admin/api/vip/extend-by-email")
+async def admin_extend_vip_by_email(request: Request):
+    """按登录邮箱发放/延长 VIP：找到该邮箱用户，在其最大生效到期日上 +N 天。
+
+    对应「对方把登录邮箱发给我，我后台帮他续期」的场景。
+    """
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    try:
+        body = await request.json()
     except Exception:  # noqa: BLE001
-        pass
-    return JSONResponse({"status": "ok", "platform": platform, "expires_at": expires_at.isoformat()})
+        return JSONResponse({"status": "err", "error": "参数错误"}, status_code=400)
+    email = (body.get("email") or "").strip().lower()
+    days = int(body.get("days", 0) or 0)
+    if not email:
+        return JSONResponse({"status": "err", "error": "缺少邮箱"}, status_code=400)
+    if days <= 0:
+        return JSONResponse({"status": "err", "error": "天数必须大于 0"}, status_code=400)
+    operator = _current_operator()
+    conn = get_conn()
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM users WHERE email ILIKE %s", (email,))
+        rows = cur.fetchall()
+    if len(rows) != 1:
+        conn.close()
+        if len(rows) == 0:
+            return JSONResponse({"status": "err", "error": f"未找到邮箱 {email} 的用户"}, status_code=404)
+        return JSONResponse(
+            {"status": "err", "error": f"邮箱 {email} 对应 {len(rows)} 个用户（id: {[r[0] for r in rows]}），请在 VIP 用户页按 ID 精确操作"},
+            status_code=409,
+        )
+    user_id = rows[0][0]
+    try:
+        res = _do_extend_vip(conn, user_id, days, operator)
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        conn.close()
+        return JSONResponse({"status": "err", "error": str(e)}, status_code=500)
+    conn.close()
+    return JSONResponse(
+        {"status": "ok", "user_id": user_id, "email": email, "platform": res["platform"], "expires_at": res["expires_at"].isoformat()}
+    )
 
 
 @app.post("/admin/api/user/{user_id}/vip/revoke")

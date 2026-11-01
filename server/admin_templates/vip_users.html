@@ -39,6 +39,21 @@ th.sortable.sorted a, th.sortable.sorted .sort-ind { color: #1a73e8; }
   </a>
 </div>
 
+<div class="card" style="margin-bottom:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+    <div>
+      <h3 style="margin:0 0 4px">📮 按登录邮箱延期 VIP</h3>
+      <div style="font-size:12px;color:#888">对方把登录邮箱发给你，你在此直接续期：在其当前最大生效到期日上 +N 天（无有效 VIP 则从今日起算）。</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <div><label style="display:block;font-size:12px;color:#666;margin-bottom:4px">登录邮箱</label><input id="ee-email" type="text" placeholder="someone@example.com" style="width:220px;padding:7px 10px;border:1px solid #d9d9e3;border-radius:8px;font-size:14px"></div>
+      <div><label style="display:block;font-size:12px;color:#666;margin-bottom:4px">延期天数</label><input id="ee-days" type="number" value="30" min="1" style="width:90px;padding:7px 10px;border:1px solid #d9d9e3;border-radius:8px;font-size:14px"></div>
+      <button class="btn btn-primary" onclick="extendVipByEmail()">延期 VIP</button>
+      <span id="ee-msg" style="font-size:13px;padding-bottom:8px"></span>
+    </div>
+  </div>
+</div>
+
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
     <h3 style="margin:0">会员列表<span style="color:#888;font-size:12px;font-weight:400">（含已过期/已停用；一行 = 一个用户，状态取自 user_entitlements）</span></h3>
@@ -191,6 +206,32 @@ function vipAction(btn, action) {
       alert('失败：' + (d.error || '未知错误'));
     }
   }).catch(function(err){ alert('请求失败：' + err.message); });
+}
+
+function extendVipByEmail() {
+  var email = document.getElementById('ee-email').value.trim();
+  var days = parseInt(document.getElementById('ee-days').value, 10) || 0;
+  var msg = document.getElementById('ee-msg');
+  if (!email) { msg.textContent = '请填写邮箱'; msg.style.color = '#d93025'; return; }
+  if (days <= 0) { msg.textContent = '天数需大于 0'; msg.style.color = '#d93025'; return; }
+  msg.textContent = '处理中…'; msg.style.color = '#888';
+  fetch('/admin/api/vip/extend-by-email', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({email: email, days: days})
+  }).then(function(r){ return r.json().then(function(j){ return {code: r.status, j: j}; }); })
+    .then(function(res){
+      var j = res.j || {};
+      if (res.code === 200 && j.status === 'ok') {
+        msg.textContent = '✅ ' + j.email + '（#' + j.user_id + '）已延期，VIP 至 ' + String(j.expires_at).slice(0, 16).replace('T', ' ');
+        msg.style.color = '#188038';
+        setTimeout(function(){ location.reload(); }, 1200);
+      } else {
+        msg.textContent = '❌ ' + (j.error || ('HTTP ' + res.code));
+        msg.style.color = '#d93025';
+      }
+    })
+    .catch(function(e){ msg.textContent = '❌ ' + e; msg.style.color = '#d93025'; });
 }
 </script>
 {% endblock %}
