@@ -91,14 +91,7 @@
         if (!el) return;
         var scale = 1;
         try { scale = (window.getFontSizeScale && window.getFontSizeScale()) || 1; } catch (e) {}
-        var map = {
-            0.9: t('fsPresetXS', '极小'),
-            1: t('fsPresetS', '标准'),
-            1.1: t('fsPresetM', '大'),
-            1.2: t('fsPresetL', '更大'),
-            1.3: t('fsPresetXL', '特大')
-        };
-        el.textContent = map[scale] || t('fsPresetS', '标准');
+        el.textContent = Math.round(scale * 100) + '%';
     }
 
     function refreshPlayGroup() {

@@ -1474,11 +1474,11 @@
     var FONT_SCALE_KEY = 'brFontScale'; // '0.9' | '1' | '1.1' | '1.2' | '1.3'
     // 文字大小五档预设（用户自选，免费，无 VIP 门控）
     var FONT_SCALE_PRESETS = [
-        { key: 'fsPresetXS', v: 0.9 },
-        { key: 'fsPresetS',  v: 1.0 },
-        { key: 'fsPresetM',  v: 1.1 },
-        { key: 'fsPresetL',  v: 1.2 },
-        { key: 'fsPresetXL', v: 1.3 },
+        { key: 'fsPresetXS', v: 0.5 },
+        { key: 'fsPresetS',  v: 0.75 },
+        { key: 'fsPresetM',  v: 1.0 },
+        { key: 'fsPresetL',  v: 1.25 },
+        { key: 'fsPresetXL', v: 1.5 },
     ];
 
     // 各主题配色映射（primary, primaryDark, primaryLight, primaryLightest）
@@ -1572,7 +1572,7 @@
     // 全站 274 处 var(--font-*) 引用即时生效；档位持久化到 localStorage(brFontScale)。
     window.getFontSizeScale = function() {
         var v = parseFloat(localStorage.getItem(FONT_SCALE_KEY) || '1');
-        if (isNaN(v) || v < 0.8 || v > 1.5) v = 1;
+        if (isNaN(v) || v < 0.5 || v > 1.5) v = 1;
         return v;
     };
 
@@ -1606,7 +1606,7 @@
             var p = FONT_SCALE_PRESETS[i];
             var sel = p.v === cur ? ' selected' : '';
             buttons += '<button class="fs-preset-btn' + sel + '" data-scale="' + p.v + '" type="button">'
-                     + _escapeHtml(p.key === 'fsPresetXS' ? (t('fsPresetXS') || '极小') : t(p.key)) + '</button>';
+                     + Math.round(p.v * 100) + '%</button>';
         }
         body.innerHTML =
             '<div style="font-size:var(--font-12);color:var(--gray-500);margin-bottom:8px;">' + _escapeHtml(t('mineFontSizeDesc') || '') + '</div>'
