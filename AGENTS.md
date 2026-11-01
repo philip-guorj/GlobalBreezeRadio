@@ -32,6 +32,9 @@
 - **必须先取得用户明确批准**：
   - 其它一切部署/发放：`deploy_www.py` / `deploy_all.py` / `hot_update_only.py` / `publish_apk.py`、生产 `app-version.json` / 热更包 / APK 上传、nginx / crontab / 数据库结构变更、生产服务重启；
   - 任何 APP 构建：生产 `build_apk.py` / AAB、沙箱 `build_sandbox_apk.py`、iOS `build_ipa.sh`（含 `--upload` 推 ASC）。
+  - **ASC 上传逐次单独批准（2026-11-01 用户指定）**：`build_ipa.sh --upload` / altool 推 ASC / 提审，
+    每次都要用户明确说"传 ASC / 上 TestFlight"；「发放」「苹果真机」等指令**不**自动包含 ASC 上传——
+    只构建本地 IPA 是可批的，上传必须另问。
 
 ## 标准流程：先沙箱验证，再申请发放
 
