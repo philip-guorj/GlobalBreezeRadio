@@ -576,7 +576,7 @@
         .search-result-item.favorited .search-result-dot::before {
             content: '★';
             font-size: var(--font-12);
-            color: #f59e0b;
+            /* 收藏星星代理圆点展示延迟：不固定橙色，继承圆点元素的延迟色（绿/黄/红/灰） */
         }
 
         .station-item .meta-lang {
