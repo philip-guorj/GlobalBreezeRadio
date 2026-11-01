@@ -97,14 +97,14 @@ const translations = {
         connOffline: '断开',
         connPrefix: '与服务器的连接：',
         gotIt: '知道了',
-        lpOnbTitle: '📰 你关注哪些语言的新闻？',
+        lpOnbTitle: '你关注哪些语言的新闻？',
         lpOnbSub: '选择想收听的新闻类节目语言（新闻、访谈、娱乐等）；音乐台不受影响，始终保留。',
         lpOnbRec: '根据你的所在地，推荐从',
         lpOnbGo: '开始使用',
         lpOnbSkip: '先不限语言',
         lpMore: '更多语言',
         lpSearchPh: '搜索语言…',
-        audibleCardTitle: '📰 新闻语种',
+        audibleCardTitle: '新闻语种',
         audibleCardDesc: '只筛选新闻/访谈类节目，音乐台不受影响',
         lpFewHint: '只有 {0} 个新闻类电台符合你的语言选择',
         lpSelectedCount: '已选 {0} 个语种（可多选，点一次选中、再点取消）',
@@ -112,9 +112,9 @@ const translations = {
         lpNoSelection: '未选择 = 不限语言',
         mineGroupNameCommon: '常用',
         mineGroupNameMore: '更多',
-        mineGroupPlay: '🎧 播放设置',
-        mineGroupData: '☁️ 收藏与下载',
-        mineGroupAbout: 'ℹ️ 关于与支持',
+        mineGroupPlay: '播放设置',
+        mineGroupData: '收藏与下载',
+        mineGroupAbout: '关于与支持',
         mineGroupCommonSub: '最常用电台/功能',
         mineGroupMoreSub: '更多设置',
         mineGroupPlaySub: '自动播放/音量/字体',
@@ -227,7 +227,7 @@ const translations = {
         helpQ31: '如何退出登录？',
         helpA31: '在"我的"页顶部展开"账号信息"卡片，点击"退出登录"。',
         helpQ32: '如何检查更新？',
-        helpA32: '在"我的 → ℹ️ 关于"点击"检查更新"：发现新版会自动下载，完成后重启 App 即生效，无需重新安装；网页版会提示你刷新页面。',
+        helpA32: '在"我的 → 关于与支持"点击"检查更新"：发现新版会自动下载，完成后重启 App 即生效，无需重新安装；网页版会提示你刷新页面。',
         helpQ33: '如何下载安卓 App？',
         helpA33: '网页版在「我的 → 版本更新」点击「📲 下载安卓 App（APK）」即可下载安装包；手机端 App 有原生级更新时会自动提示，按提示下载 apk 文件并重启即可；也可以在谷歌应用商店搜索"寰宇听风"下载最新版 App，或点击链接：https://play.google.com/store/apps/details?id=com.globalbreeze.radio&pcampaignid=web_share',
         helpUpdated: '更新日期：2026-10-18',
@@ -754,10 +754,10 @@ const translations = {
         mineSync: '☁️ 同步收藏',
         mineHistory: '📋 收听历史',
         mineTimer: '⏱ 定时关闭',
-        mineTheme: '🎨 配色方案',
-        mineLanguage: '🌐 界面语言',
+        mineTheme: '配色方案',
+        mineLanguage: '界面语言',
         mineLanguageDesc: '仅切换菜单与提示文字，不影响电台筛选',
-        mineAutoPlay: '▶️ 自动播放',
+        mineAutoPlay: '自动播放',
         mineThemeModeLabel: '亮暗模式',
         mineThemeColorLabel: '主题颜色',
         mineFontSize: '🔤 文字大小',
@@ -837,7 +837,7 @@ const translations = {
         recommendSortFailed: '推荐排序加载失败: ',
         copyManually: '请手动复制:',
         mineUpdate: '🔄 版本更新',
-        mineAbout: 'ℹ️ 关于',
+        mineAbout: '关于',
         checkUpdate: '检查更新',
         mineAccountUser: '用户',
         mineAccountLogout: '退出登录',
@@ -1176,19 +1176,19 @@ const translations = {
         connOffline: 'Disconnected',
         connPrefix: 'Server connection: ',
         gotIt: 'Got it',
-        lpOnbTitle: '📰 Which news languages do you want?',
+        lpOnbTitle: 'Which news languages do you want?',
         lpOnbSub: 'Pick languages for news-type programs (news, talk, entertainment, etc.). Music stations are always kept.',
         lpOnbRec: 'Based on your location, we suggest starting with',
         lpOnbGo: 'Start listening',
         lpOnbSkip: 'Skip for now',
         lpMore: 'More languages',
         lpSearchPh: 'Search languages…',
-        audibleCardTitle: '📰 News Languages',
+        audibleCardTitle: 'News Languages',
         mineGroupNameCommon: 'Common',
         mineGroupNameMore: 'More',
-        mineGroupPlay: '🎧 Playback',
-        mineGroupData: '☁️ Favorites & Downloads',
-        mineGroupAbout: 'ℹ️ About & Support',
+        mineGroupPlay: 'Playback',
+        mineGroupData: 'Favorites & Downloads',
+        mineGroupAbout: 'About & Support',
         mineGroupCommonSub: 'Most-used stations & features',
         mineGroupMoreSub: 'More settings',
         mineGroupPlaySub: 'Autoplay / volume / font size',
@@ -1305,7 +1305,7 @@ const translations = {
         helpQ31: 'How to log out?',
         helpA31: 'Expand the "Account" card at the top of the "Me" page and tap "Log out".',
         helpQ32: 'How to check for updates?',
-        helpA32: 'On "Me → ℹ️ About", tap "Check for updates": when a new version is found it downloads automatically — restart the app once done, no reinstall needed. On the web you will be asked to refresh the page.',
+        helpA32: 'On "Me → About & Support", tap "Check for updates": when a new version is found it downloads automatically — restart the app once done, no reinstall needed. On the web you will be asked to refresh the page.',
         helpQ33: 'How to download the Android app?',
         helpA33: 'On the website, open "Me → Version Update" and tap "📲 Download Android App (APK)". In the mobile app, native-level updates prompt you automatically — download the APK and restart. You can also search "GlobalBreezeRadio" on Google Play to get the latest app, or tap this link: https://play.google.com/store/apps/details?id=com.globalbreeze.radio&pcampaignid=web_share',
         helpUpdated: 'Updated: 2026-10-18',
@@ -1827,14 +1827,14 @@ const translations = {
         mineSync: '☁️ Sync Favorites',
         mineHistory: '📋 Listening History',
         mineTimer: '⏱ Sleep Timer',
-        mineTheme: '🎨 Theme',
+        mineTheme: 'Theme',
         themeTrust: 'Trust Blue',
         themeElectric: 'Electric Blue',
         themeRoyal: 'Royal Blue',
-        mineTheme: '🎨 Theme',
-        mineLanguage: '🌐 Interface Language',
+        mineTheme: 'Theme',
+        mineLanguage: 'Interface Language',
         mineLanguageDesc: 'Menus and labels only; station filtering is not affected',
-        mineAutoPlay: '▶️ Autoplay',
+        mineAutoPlay: 'Autoplay',
         mineThemeModeLabel: 'Light / Dark',
         mineThemeColorLabel: 'Theme colour',
         mineFontSize: '🔤 Text Size',
@@ -1911,7 +1911,7 @@ const translations = {
         recommendSortFailed: 'Failed to load recommended order: ',
         copyManually: 'Please copy manually:',
         mineUpdate: '🔄 Update',
-        mineAbout: 'ℹ️ About',
+        mineAbout: 'About',
         checkUpdate: 'Check for Updates',
         mineAccountUser: 'User',
         mineAccountLogout: 'Logout',
@@ -2279,7 +2279,7 @@ function applyTranslations(lang) {
         themeLabels[2].textContent = t.mineThemeSystem || '跟随系统';
     }
     el = document.getElementById('mineThemeTitle');
-    if (el) el.textContent = t.mineTheme || '🎨 配色方案';
+    if (el) el.textContent = t.mineTheme || '配色方案';
     el = document.getElementById('mineFontSizeCardTitle');
     if (el) el.textContent = t.mineFontSize || '🔤 文字大小';
     el = document.getElementById('mineThemeModeLabel');
@@ -2299,7 +2299,7 @@ function applyTranslations(lang) {
         }
     }
     el = document.getElementById('mineAutoPlayTitle');
-    if (el) el.textContent = t.mineAutoPlay || '▶️ 自动播放';
+    if (el) el.textContent = t.mineAutoPlay || '自动播放';
     // 下拉刷新指示器（静态默认文案，下拉时才被 updatePtrUI 覆盖）
     var ptrTextEl = document.querySelector('#ptrIndicator .ptr-text');
     if (ptrTextEl) ptrTextEl.textContent = t.ptrPull || '下拉刷新';
@@ -2319,11 +2319,11 @@ function applyTranslations(lang) {
     el = document.getElementById('mineTimerTitle');
     if (el) el.textContent = t.mineTimer || '⏱ 定时关闭';
     el = document.getElementById('mineLanguageTitle');
-    if (el) el.textContent = t.mineLanguage || '🌐 界面语言';
+    if (el) el.textContent = t.mineLanguage || '界面语言';
     el = document.getElementById('mineLanguageDesc');
     if (el) el.textContent = t.mineLanguageDesc || '仅切换菜单与提示文字，不影响电台筛选';
     el = document.getElementById('mineAudibleLangTitle');
-    if (el) el.textContent = t.audibleCardTitle || '📰 新闻类语言';
+    if (el) el.textContent = t.audibleCardTitle || '新闻类语言';
     el = document.getElementById('mineAudibleLangDesc');
     if (el) el.textContent = t.audibleCardDesc || '只按语言筛选新闻类节目（新闻、访谈、娱乐等），音乐台不受影响';
     el = document.getElementById('mineUpdateTitle');
@@ -2348,7 +2348,7 @@ function applyTranslations(lang) {
     el = document.getElementById('mineAboutEmail');
     if (el) el.textContent = (t.aboutEmailPrefix || '有投诉和建议，欢迎联系我们：') + (t.aboutEmail || '');
     el = document.getElementById('mineAboutTitleText');
-    if (el) el.textContent = t.mineAbout || 'ℹ️ 关于';
+    if (el) el.textContent = t.mineAbout || '关于';
     el = document.getElementById('mineHelpTitle');
     if (el) el.textContent = t.mineHelpTitle || '📖 使用帮助';
     el = document.getElementById('mineDownloadsTitle');

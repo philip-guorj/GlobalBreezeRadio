@@ -1971,7 +1971,25 @@
             gap: 4px;
             margin-bottom: 4px;
         }
-        .spp-now-icon { font-size: var(--font-xs); }
+        /* P2：📻 emoji → accent 线图标底片 */
+        .spp-now-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            background: rgba(193, 95, 60, 0.10);
+            outline: 1px solid rgba(193, 95, 60, 0.16);
+            outline-offset: -1px;
+        }
+        .spp-now-icon svg { width: 14px; height: 14px; color: var(--accent, #c15f3c); }
+        html.br-dark-mode .spp-now-icon {
+            background: rgba(240, 177, 132, 0.12);
+            outline-color: rgba(240, 177, 132, 0.20);
+        }
+        html.br-dark-mode .spp-now-icon svg { color: var(--on-glass-accent, #f0b184); }
         .spp-now-label {
             font-size: var(--font-2xs);
             font-weight: 600;
@@ -2808,14 +2826,15 @@
             transform: scale(0.92);
         }
         .nav-item.active {
-            background: rgba(var(--primary-rgb),0.12);
+            /* P2：active 底片切暖橙 accent，与栏目标题图标体系呼应 */
+            background: rgba(193, 95, 60, 0.10);
         }
         .nav-item.active .nav-icon {
             transform: scale(1.05);
-            color: var(--primary);
+            color: var(--accent, #c15f3c);
         }
         .nav-item.active .nav-label {
-            color: var(--primary);
+            color: var(--accent, #c15f3c);
             font-weight: 600;
         }
         .nav-icon {
@@ -3448,6 +3467,46 @@
             font-size: var(--font-base);
             font-weight: 600;
             color: var(--gray-600);
+        }
+        /* P2：卡片标题行（含图标底片的行布局） */
+        .mine-title-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        /* P2：我的页卡片标题线图标底片（与栏目标题 accent 图标体系一致） */
+        .mine-card-ico {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 7px;
+            background: rgba(193, 95, 60, 0.10);
+            outline: 1px solid rgba(193, 95, 60, 0.16);
+            outline-offset: -1px;
+        }
+        .mine-card-ico svg { width: 13px; height: 13px; color: var(--accent, #c15f3c); }
+        html.br-dark-mode .mine-card-ico {
+            background: rgba(240, 177, 132, 0.12);
+            outline-color: rgba(240, 177, 132, 0.20);
+        }
+        html.br-dark-mode .mine-card-ico svg { color: var(--on-glass-accent, #f0b184); }
+        /* P2：▸ 字符箭头 → 线框 chevron */
+        .mine-card-arrow {
+            position: relative;
+            flex: none;
+            width: 14px;
+            height: 14px;
+            color: transparent;
+            font-size: 0;
+        }
+        .mine-card-arrow::before {
+            content: '';
+            position: absolute;
+            top: 0; right: 0; bottom: 0; left: 0;
+            background: center/contain no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23adb5bd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 6 15 12 9 18'/></svg>");
         }
         .mine-card-body {
             padding: 0 16px 14px;
@@ -4939,12 +4998,14 @@
         .recommend-card {
             width: 100%;
             padding: 10px 6px;
-            background: var(--gray-100);
-            border-radius: 8px;
+            /* P2：卡片语言对齐高级 surface（收藏/分类/探索页通用） */
+            background: var(--card-surface);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            box-shadow: var(--shadow-sm);
             cursor: pointer;
-            transition: background 0.2s ease, transform 0.15s ease;
+            transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
             text-align: center;
-            border: none;
             outline: none;
             position: relative;
             box-sizing: border-box;
@@ -4953,7 +5014,7 @@
         }
         .recommend-card:active {
             transform: scale(0.95);
-            background: var(--gray-200);
+            background: var(--gray-100);
         }
         .recommend-card-icon {
             display: block;
@@ -5543,13 +5604,13 @@
             color: var(--gray-500);
         }
         html.br-dark-mode .nav-item.active {
-            background: rgba(var(--primary-rgb),0.15);
+            background: rgba(240, 177, 132, 0.14);
         }
         html.br-dark-mode .nav-item.active .nav-label {
-            color: var(--primary-light);
+            color: var(--on-glass-accent, #f0b184);
         }
         html.br-dark-mode .nav-item.active .nav-icon {
-            color: var(--primary-light);
+            color: var(--on-glass-accent, #f0b184);
         }
         html.br-dark-mode .nav-label {
             color: var(--gray-500);
@@ -6262,9 +6323,11 @@
             display: none;
             margin: 0 2px;
             padding: 4px 0;
-            background: var(--card-bg, #fff);
-            border-radius: 14px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
+            /* P2：对齐卡片语言 */
+            background: var(--card-surface);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            box-shadow: var(--shadow-sm);
             overflow: hidden;
         }
         .history-date-item.history-open .history-date-arrow {

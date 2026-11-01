@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <script src="sandbox-bridge.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-bridge.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== 关键 CSS：在巨大样式表之前，确保登录页面立即可渲染 ===== -->
     <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
     <meta charset="UTF-8">
@@ -10,13 +10,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="6.14.8">
-    <meta name="app-version-code" content="1217">
+    <meta name="version" content="6.14.9">
+    <meta name="app-version-code" content="1218">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
         window.onerror = function(msg, url, line, col, err) {
@@ -118,59 +118,59 @@
         })();
     </script>
     <!-- 沙箱专用：规避 sandbox-bridge.js 给 blob:/data: URL 误加 ?sb= 导致媒体播放失败（生产环境自动 no-op） -->
-    <script src="sandbox-media-fix.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stations_data.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="proxy-config.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stream-router.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-prefetch.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="event-bus.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="server-status.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="i18n-manager.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="api-manager.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-location.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="language-prefs.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-context.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="visualization.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="volume-stabilizer.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="loudness-collector.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-hls.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-util.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-state.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="modules/player-core.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-rum.js?v=6.14.8"></script>
-    <script defer src="quality-tiers.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-media.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-player-page.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-data.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-share.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-1.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-2.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-3.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-renderer.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="category-tiles.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-drawer.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-favorites.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-groups.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="cache-system.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="settings.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="mine-page.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="region-picker.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-auth.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="fav-groups-sync.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="js/user-behavior.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="gesture-handler.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="page-router.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-history.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="recording-manager.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="epg-now.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="export-data.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="playlists_data.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="data-saver.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-media-fix.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stations_data.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="proxy-config.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stream-router.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-prefetch.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="event-bus.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="server-status.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="i18n-manager.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="api-manager.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-location.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="language-prefs.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-context.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="visualization.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="volume-stabilizer.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="loudness-collector.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-hls.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-util.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-state.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="modules/player-core.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-rum.js?v=6.14.9"></script>
+    <script defer src="quality-tiers.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-media.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-player-page.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-data.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-share.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-1.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-2.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-3.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-renderer.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="category-tiles.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-drawer.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-favorites.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-groups.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="cache-system.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="settings.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="mine-page.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="region-picker.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-auth.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="fav-groups-sync.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="js/user-behavior.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="gesture-handler.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="page-router.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-history.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="recording-manager.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="epg-now.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="export-data.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="playlists_data.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="data-saver.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== VIP 权益门控 + Apple 内购（必须在其他业务脚本之前加载 Entitlement）===== -->
-    <script defer src="entitlement.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="iap-apple.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="vip-wechat.js?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="entitlement.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="iap-apple.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="vip-wechat.js?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -213,7 +213,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=6.14.8&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link rel="stylesheet" href="styles.css?v=6.14.9&sb=00d8c2426a655f39c4f00d8d0edc4615">
 </head>
 <body>
 
@@ -317,8 +317,8 @@
                 <section class="mine-group" id="mineGroupCommon" data-mine-group>
                     <div class="mine-group-title" id="mineGroupCommonTitle">常用</div>
                 <div class="mine-card" id="mineAudibleLangCard" data-mine-collapse>
-                    <div class="mine-card-title">
-                        <span id="mineAudibleLangTitle">📰 新闻语种</span>
+                    <div class="mine-card-title" mine-title-row>
+                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h12'/><path d='M18 14h-8'/><path d='M15 18h-5'/><path d='M9 6h8v4H9Z'/></svg></span><span id="mineAudibleLangTitle">新闻语种</span>
                         <span class="mine-row-value" id="mineAudibleLangValue"></span>
                         <span class="mine-card-arrow">▸</span>
                     </div>
@@ -330,8 +330,8 @@
                     </div>
                 </div>
                 <div class="mine-card" id="mineLanguageCard" data-mine-collapse>
-                    <div class="mine-card-title">
-                        <span id="mineLanguageTitle">🌐 界面语言</span>
+                    <div class="mine-card-title" mine-title-row>
+                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='2' y1='12' x2='22' y2='12'/><path d='M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'/></svg></span><span id="mineLanguageTitle">界面语言</span>
                         <span class="mine-row-value" id="mineLanguageValue">中文</span>
                         <span class="mine-card-arrow">▸</span>
                     </div>
@@ -425,8 +425,8 @@
 
                     <!-- 播放设置 -->
                     <div class="mine-card" id="mineGroupPlayCard" data-mine-collapse>
-                        <div class="mine-card-title mine-card-clickable">
-                            <span id="mineGroupPlayTitle">🎧 播放设置</span>
+                        <div class="mine-card-title mine-card-clickable" mine-title-row>
+                            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><line x1='4' y1='21' x2='4' y2='14'/><line x1='4' y1='10' x2='4' y2='3'/><line x1='12' y1='21' x2='12' y2='12'/><line x1='12' y1='8' x2='12' y2='3'/><line x1='20' y1='21' x2='20' y2='16'/><line x1='20' y1='12' x2='20' y2='3'/><line x1='1' y1='14' x2='7' y2='14'/><line x1='9' y1='8' x2='15' y2='8'/><line x1='17' y1='16' x2='23' y2='16'/></svg></span><span id="mineGroupPlayTitle">播放设置</span>
                             <span class="mine-row-value" id="mineGroupPlayValue"></span>
                             <span class="mine-card-arrow">▸</span>
                         </div>
@@ -441,8 +441,8 @@
 
                     <!-- 收藏与下载 -->
                     <div class="mine-card" id="mineGroupDataCard" data-mine-collapse>
-                        <div class="mine-card-title mine-card-clickable">
-                            <span id="mineGroupDataTitle">☁️ 收藏与下载</span>
+                        <div class="mine-card-title mine-card-clickable" mine-title-row>
+                            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 17l4 4 4-4'/><path d='M12 12v9'/><path d='M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3.12 12.09'/></svg></span><span id="mineGroupDataTitle">收藏与下载</span>
                             <span class="mine-row-value" id="mineGroupDataValue"></span>
                             <span class="mine-card-arrow">▸</span>
                         </div>
@@ -479,8 +479,8 @@
 </div>
                     <!-- 关于与支持 -->
                     <div class="mine-card" id="mineGroupAboutCard" data-mine-collapse>
-                        <div class="mine-card-title mine-card-clickable">
-                            <span id="mineGroupAboutTitle">ℹ️ 关于与支持</span>
+                        <div class="mine-card-title mine-card-clickable" mine-title-row>
+                            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='12' y1='16' x2='12' y2='12'/><line x1='12' y1='8' x2='12.01' y2='8'/></svg></span><span id="mineGroupAboutTitle">关于与支持</span>
                             <span class="mine-row-value" id="mineGroupAboutValue"></span>
                             <span class="mine-card-arrow">▸</span>
                         </div>
@@ -949,7 +949,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=6.14.8', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=6.14.9', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -1135,7 +1135,7 @@
             <!-- 📻 正在播放（EPG Now Playing） -->
             <div class="spp-now-playing spp-now-empty" id="sppNowPlaying">
                 <div class="spp-now-header">
-                    <span class="spp-now-icon">📻</span>
+                    <span class="spp-now-icon" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='2'/><path d='M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 8.4 0M19.1 4.9a10 10 0 0 1 0 14.2'/></svg></span>
                     <span class="spp-now-label" id="sppNowLabel">正在播放</span>
                 </div>
                 <div class="spp-now-text" id="sppNowPlayingText"></div>
