@@ -99,3 +99,9 @@ python deploy_all.py                      # 全量：前端+server+api+APK上传
 
 - 所有 SSH/部署凭据走 `.env`（`BR_SSH_SERVER` / `BR_SSH_USER` / `BR_SSH_PASSWORD` / `BR_APPLE_*` / `BR_DB_*` / `BR_SMTP_*` 等），模板见 `.env.example`。**真实 IP/密码不入库**，文档里用 `<SERVER_IP>` 等占位符。SSH 脚本统一走 `scripts/ssh_client.py`（`get_ssh_client` / `run`）。
 - 线上文档：`SOP-DEPLOY.md`（部署 SOP，最常用）、`DEPLOYMENT.md`（详细流程）、`CHANGELOG.md`（版本台账 + 版本号纪律）。
+
+## 开发状态保存/恢复：「开工 / 收工」
+- **开工**（会话开始时）：用户说「开工」→ 运行 `bash scripts/kaigong.sh`，输出 context 简报（git 状态 / 未推送提交 / stash / 当前版本 / 最近提交 / 进行中 TODO / 沙箱 URL）。只读，不改仓库。
+- **收工**（离开前）：用户说「收工」→ 运行 `bash scripts/shougong.sh`，保存状态：未提交改动自动存为 `WIP(shougong)` 提交 + push 到 remote 做备份 + 打印交接摘要。支持 `--no-commit` / `--no-push`。
+- **push = 代码备份到 remote，不是生产发放**。收工之后要动生产仍须用户明确下「发放」指令（见文首「生产写入红线」）。
+- 回来续某个具体任务直接说（例如「继续查锁屏图标切换」），结合 `git log` / 进行中 TODO 即可定位。
