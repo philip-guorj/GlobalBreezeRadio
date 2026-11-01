@@ -18,6 +18,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1209 | 6.14.0 | 2026-11-01 | minor | 登录页 1/2/3 步骤后新增第 4 步「试用 7 天 VIP」 |
 | 1208 | 6.13.27 | 2026-10-31 | patch | 英文 CTA「Redeem」改「Claim」（i18n en：mineInviteRedeem/vipInviteLink/vipRedeeming，中文本就是「领取」） |
 | 1207 | 6.13.26 | 2026-10-31 | patch | 补环：RUM 回传 /api/v1/rum/audio + 服务端最快出口写库 + 前端 seed 出口起点（audio_rum 建表迁移） |
 | 1206 | 6.13.25 | 2026-10-31 | patch | fix(update/host): 修复跨端更新域名泄漏——生产侧误比沙箱清单，修复原生侧 getUpdateHost 桥与 web 侧 30+ 个更新 URL 全量切到本端域名。**发布状态**：沙箱 web+APK ✅、生产 web+APK ✅（`minApkCode=1206`，清单无 zip）；**iOS 未跟随**（待补：`ios/App/build_ipa.sh --upload` 推 ASC，另需补 About 卡 iOS 判定） |

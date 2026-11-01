@@ -1474,7 +1474,7 @@
             font-size: var(--font-12); font-weight: 600; color: rgba(43, 26, 22, 0.5);
             text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; text-align: center;
         }
-        .auth-howto-steps { display: flex; justify-content: center; gap: 16px; }
+        .auth-howto-steps { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
         .auth-step { display: flex; flex-direction: column; align-items: center; gap: 4px; }
         .auth-step-num {
             width: 30px; height: 30px; border-radius: 50%;
