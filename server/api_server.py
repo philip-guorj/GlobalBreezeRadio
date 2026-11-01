@@ -6335,6 +6335,8 @@ def me_entitlement(request: Request,
         # 会员到期时间（ISO）与是否永久会员；前端「我的」页据此渲染到期日期
         "expires_at": access.get("expires_at"),
         "vip_permanent": access.get("vip_permanent", False),
+        # 门控权益来源：前端据此区分「试用体验中 / 正式会员」（trial 时倒计时提示升级）
+        "vip_source": access.get("vip_source"),
         # 设备级权益（未登录直接购买）：前端据此判断是否需要提示「绑定账号以跨设备同步」
         "device_level": bool(access.get("device_level")),
         "invite_eligible": bool(invite.get("eligible")),

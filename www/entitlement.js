@@ -42,6 +42,8 @@
         freeLimits: DEFAULTS,
         loaded: false,
         expire: null,   // VIP 过期时间（ms 时间戳），无则 null
+        vipSource: null,  // 门控权益来源：'trial'（7天体验）/'apple_iap'/'wechat_pay'/'invite_code'/'manual'/null
+        vipPermanent: false,  // 是否永久会员（VIP 且 expires_at 恒为 NULL）
         // 邀请码可用资格（服务端权威判定：仅会员到期前 N 日内可用）
         // 付费订阅（Apple IAP / 微信）不受此限制，任何时间都能买。
         invite: { eligible: true, reason: 'ok', message: '', windowDays: 3, daysLeft: null },
@@ -97,10 +99,18 @@
         isDeviceLevel: function () { return !!state.deviceLevel && !state.loggedIn; },
         /** 会员过期时间（ms 时间戳），未设置/非会员返回 null */
         getVipExpire: function () { return state.expire || null; },
+        /** 是否永久会员（VIP 且无到期时间）。 */
+        getVipPermanent: function () { return !!state.vipPermanent; },
         /** 剩余天数（向上取整；已过期为负数；无过期信息返回 null） */
         getVipRemainingDays: function () {
             if (!state.expire) return null;
             return Math.ceil((state.expire - Date.now()) / 86400000);
+        },
+        /** 门控权益来源（'trial' 表示 7 天免费体验；付费/后台赠送/None） */
+        getVipSource: function () { return state.vipSource || null; },
+        /** 当前 VIP 是否来自「7 天免费体验」（trial）。用于前端展示「体验中（剩 X 天）」+ 到期升级引导。 */
+        isTrial: function () {
+            return api.isVip() && state.vipSource === 'trial' && !api.getVipPermanent();
         },
         isEnforced: function () { return state.enforced; },
         isLoaded: function () { return state.loaded; },
@@ -212,6 +222,7 @@
                     vip: state.vip, platform: state.platform, enforced: state.enforced,
                     loggedIn: state.loggedIn, deviceLevel: state.deviceLevel,
                     freeLimits: state.freeLimits, expire: state.expire,
+                    vipSource: state.vipSource, vipPermanent: state.vipPermanent,
                     invite: state.invite,
                     ts: Date.now()
                 }));
@@ -242,6 +253,9 @@
                 }
             }
             state.expire = _expMs;
+            // 权益来源（trial=7天体验）+ 是否永久会员：仅在有 VIP 时保留来源，非会员置空
+            state.vipSource = state.vip ? (data.vip_source || null) : null;
+            state.vipPermanent = !!data.vip_permanent;
             // 邀请码资格：服务端权威判定（旧版后端不下发这些字段时保持默认可用）
             if (data.invite_eligible !== undefined || data.invite_reason !== undefined) {
                 state.invite = {
@@ -751,6 +765,8 @@
         state.loggedIn = _cachedLoggedIn;
         state.freeLimits = cached.freeLimits || DEFAULTS;
         state.expire = (state.vip) ? (cached.expire || null) : null;
+        state.vipSource = (state.vip) ? (cached.vipSource || null) : null;
+        state.vipPermanent = (state.vip) ? !!cached.vipPermanent : false;
         if (cached.invite && cached.invite.eligible !== undefined) state.invite = cached.invite;
         state.ts = cached.ts || 0;
         // 缓存恢复完成后再通知（在 api.refresh() 之前）：先按缓存值渲染，避免默认态闪一下「未锁」

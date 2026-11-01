@@ -298,8 +298,17 @@
     }
 
     function doLogin(name, email) {
+        // 带上客户端平台（ios/android/web）：服务端据此决定是否发放 7 天免费 VIP 体验
+        //（iOS 走 App Store IAP trial，避免 3.1.1；Android/Web 才发后端试用）。
+        var plat = 'web';
+        try {
+            if (typeof window.Entitlement && typeof window.Entitlement.platform === 'function') {
+                plat = window.Entitlement.platform() || 'web';
+            }
+        } catch (e) {}
         return authPost('/auth/login', {
             name: name, email: email,
+            platform: plat,
             device_id: 'web-' + (navigator.userAgent || '').substring(0, 60)
         });
     }
@@ -1565,6 +1574,14 @@
                     window.Entitlement.refresh();
                 }
                 _removeAllOverlays();
+                // 7天免费 VIP 体验发放成功（Android/Web 新号；iOS 走 IAP trial 不发）→ toast 提示
+                if (resp.trial && resp.trial.granted) {
+                    if (typeof window.showToast === 'function') {
+                        var _td = resp.trial.days || 7;
+                        var _tmsg = _t('toastTrialGranted', '🎁 已开通 {0} 天 VIP 体验').replace('{0}', _td);
+                        window.showToast(_tmsg);
+                    }
+                }
                 if (resp.is_new) {
                     // 新用户（云端必然为空）：本地有收藏则上传本地，无则空对空；标记首次同步完成
                     window.syncFavorites('upload').then(function() {

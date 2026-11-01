@@ -2433,6 +2433,146 @@ def admin_invite_code_users(request: Request):
     return HTMLResponse(tpl.render(section="db", title="使用邀请码的用户", rows=rows))
 
 
+def _fmt_ts(v):
+    """datetime → 'YYYY-MM-DD HH:MM'；None/非 datetime 原样。"""
+    if v is None:
+        return None
+    try:
+        return v.strftime("%Y-%m-%d %H:%M")
+    except Exception:  # noqa: BLE001
+        return str(v)
+
+
+@app.get("/admin/trial", response_class=HTMLResponse)
+def admin_trial_page(request: Request, msg: str = "", msg_type: str = "ok"):
+    """7 天免费 VIP 体验：发放统计 + 台账 + 吊销 + 域名黑名单管理。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    conn = get_conn()
+    stats = {"total": 0, "active": 0, "converted": 0, "revoked": 0}
+    trend = []
+    rows = []
+    blocked = []
+    has_trial_grants = False
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM user_entitlements WHERE source='trial'")
+            stats["total"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM user_entitlements "
+                        "WHERE source='trial' AND is_active AND (expires_at IS NULL OR expires_at > NOW())")
+            stats["active"] = cur.fetchone()[0]
+            cur.execute(
+                "SELECT COUNT(DISTINCT user_id) FROM user_entitlements WHERE source='trial' "
+                "AND user_id IN (SELECT user_id FROM user_entitlements "
+                " WHERE source IN ('apple_iap','wechat_pay') AND is_active "
+                " AND (expires_at IS NULL OR expires_at > NOW()))")
+            stats["converted"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM user_entitlements WHERE source='trial' AND is_active = FALSE")
+            stats["revoked"] = cur.fetchone()[0]
+            # 近 7 天发放趋势
+            cur.execute("SELECT to_char(created_at,'YYYY-MM-DD') AS day, COUNT(*) AS n "
+                        "FROM user_entitlements WHERE source='trial' AND created_at >= NOW() - INTERVAL '7 days' "
+                        "GROUP BY 1 ORDER BY 1 DESC")
+            trend = [dict(r) for r in cur.fetchall()]
+            # trial_grants 表是否已建（未建则台账不显示设备列）
+            cur.execute("SELECT COUNT(*) FROM pg_tables WHERE tablename='trial_grants'")
+            has_trial_grants = cur.fetchone()[0] > 0
+
+        # 台账（LEFT JOIN users 取邮箱；trial_grants 已建则 JOIN 取设备指纹）
+        join_dev = ("LEFT JOIN trial_grants tg ON tg.entitlement_id = ue.id") if has_trial_grants else ""
+        dev_col = "tg.device_id" if has_trial_grants else "NULL AS device_id"
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"""
+                SELECT ue.id AS entitlement_id, ue.user_id, u.email, ue.platform,
+                       {dev_col},
+                       ue.created_at AS granted_at, ue.expires_at, ue.is_active,
+                       CASE WHEN ue.expires_at IS NULL THEN NULL
+                            ELSE GREATEST(0, CEIL(EXTRACT(EPOCH FROM (ue.expires_at - NOW()))/86400)) END AS remaining_days
+                FROM user_entitlements ue
+                LEFT JOIN users u ON u.id = ue.user_id
+                {join_dev}
+                WHERE ue.source='trial'
+                ORDER BY ue.created_at DESC
+                LIMIT 500
+                """
+            )
+            rows = cur.fetchall()
+        # 域名黑名单
+        with conn.cursor() as cur:
+            cur.execute("SELECT domain FROM trial_blocked_domains ORDER BY domain")
+            blocked = [{"domain": r[0]} for r in cur.fetchall()]
+    except Exception as e:  # noqa: BLE001
+        print("[admin/trial] 查询失败（迁移未建表？）: %s" % e)
+    finally:
+        conn.close()
+    for r in rows:
+        r["granted_at"] = _fmt_ts(r.get("granted_at"))
+        r["expires_at"] = _fmt_ts(r.get("expires_at"))
+    tpl = _env.get_template("trial.html")
+    return HTMLResponse(tpl.render(section="trial", title="7 天免费 VIP 体验",
+                                    stats=stats, trend=trend, rows=rows, blocked=blocked,
+                                    msg=msg, msg_type=msg_type))
+
+
+@app.post("/admin/trial/revoke")
+async def admin_trial_revoke(request: Request):
+    """吊销一条试用权益（user_entitlements.is_active=FALSE）→ 用户立即失去试用 VIP。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    form = await request.form()
+    ent_id = form.get("entitlement_id")
+    conn = get_conn()
+    msg, ok = "", False
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE user_entitlements SET is_active=FALSE, updated_at=NOW() "
+                        "WHERE id=%s AND source='trial'", (ent_id,))
+            ok = cur.rowcount > 0
+            conn.commit()
+        msg = "已吊销该试用权益" if ok else "记录不存在或已吊销"
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        msg = "吊销失败: %s" % e
+    finally:
+        conn.close()
+    return RedirectResponse(url=f"/admin/trial?msg={quote(msg)}&msg_type={'ok' if ok else 'err'}", status_code=302)
+
+
+@app.post("/admin/trial/blocked")
+async def admin_trial_blocked(request: Request):
+    """维护一次性邮箱域名黑名单（命中则不发放试用）。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    form = await request.form()
+    add = (form.get("domain") or "").strip().lower()
+    rem = (form.get("remove") or "").strip().lower()
+    conn = get_conn()
+    msg, ok = "", False
+    try:
+        with conn.cursor() as cur:
+            if add:
+                cur.execute("INSERT INTO trial_blocked_domains (domain, note) VALUES (%s,'admin') "
+                            "ON CONFLICT (domain) DO NOTHING", (add,))
+                ok = True
+            elif rem:
+                cur.execute("DELETE FROM trial_blocked_domains WHERE domain=%s", (rem,))
+                ok = cur.rowcount > 0
+            else:
+                ok = True
+            conn.commit()
+        msg = "已更新黑名单"
+    except Exception as e:  # noqa: BLE001
+        conn.rollback()
+        msg = "操作失败（trial_blocked_domains 表未建？）: %s" % e
+    finally:
+        conn.close()
+    return RedirectResponse(url=f"/admin/trial?msg={quote(msg)}&msg_type={'ok' if ok else 'err'}", status_code=302)
+
+
 @app.get("/admin/analytics", response_class=HTMLResponse)
 def analytics_page(request: Request, period: str = "7d"):
     redir = require_admin(request)

@@ -12,7 +12,7 @@ import os
 import secrets
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import psycopg2
 import psycopg2.extras
@@ -61,6 +61,7 @@ class LoginRequest(BaseModel):
     name: str = ""
     email: str
     device_id: str = ""
+    platform: str = ""   # 客户端平台 ios/android/web（entitlement.js 探测后传入）；空则按 device_id 里的 UA 推断
 
 
 class TokenCheck(BaseModel):
@@ -73,6 +74,104 @@ def make_token():
 
 def hash_email(email):
     return hashlib.sha256(email.lower().strip().encode()).hexdigest()[:16]
+
+
+# ============ 7天免费 VIP 体验（注册登录自动发放） ============
+TRIAL_DAYS = 7  # 可配：如需调整试用天数改这里（前端倒计时/文案用 getVipRemainingDays 自动适配）
+
+
+def _infer_platform(device_id):
+    """客户端没显式传 platform 时，从 device_id（= 'web-' + UA 前 60 字符）里推断平台。"""
+    d = (device_id or "").lower()
+    if "iphone" in d or "ipad" in d or "ipod" in d:
+        return "ios"
+    if "android" in d:
+        return "android"
+    return "web"
+
+
+def _grant_trial(cur, user_id, email, device_id, platform):
+    """新用户首次登录 → 免费 7 天 VIP。仅对 Android/Web 发放；iOS 走 App Store IAP trial
+    （自有后端发放免费 VIP 会被 3.1.1 拒审）。
+
+    防薅三重门：
+      ① 平台过滤：ios 不发放
+      ② 一次性/匿名邮箱域名黑名单（trial_blocked_domains）
+      ③ 设备指纹限 1 次（trial_grants.device_id 主键）
+    另有 ④ 该账号已有生效 trial 权益则幂等跳过。
+
+    整段包在 SAVEPOINT 里：迁移未建表（trial_grants / trial_blocked_domains）时静默降级，
+    登录照常成功，只是不发试用。
+    返回 dict：{granted, reason, expires_at(ISO|None)}。
+    """
+    plat = (platform or _infer_platform(device_id)).lower()
+    if plat == "ios":
+        return {"granted": False, "reason": "ios_iap_trial", "expires_at": None}
+
+    try:
+        cur.execute("SAVEPOINT sp_trial")
+    except psycopg2.Error:
+        return {"granted": False, "reason": "savepoint_unavailable", "expires_at": None}
+
+    try:
+        # ② 域名黑名单
+        domain = email.split("@", 1)[-1]
+        cur.execute("SELECT 1 FROM trial_blocked_domains WHERE domain=%s", (domain,))
+        if cur.fetchone():
+            cur.execute("RELEASE SAVEPOINT sp_trial")
+            return {"granted": False, "reason": "blocked_domain", "expires_at": None}
+
+        # ③ 设备指纹限 1 次（同 device_id 只能领 1 次试用）
+        if device_id:
+            cur.execute("SELECT 1 FROM trial_grants WHERE device_id=%s", (device_id,))
+            if cur.fetchone():
+                cur.execute("RELEASE SAVEPOINT sp_trial")
+                return {"granted": False, "reason": "device_already_granted", "expires_at": None}
+
+        # ④ 幂等：该账号已有生效 trial 权益则不重发（正常新号不会命中，防御性）
+        cur.execute(
+            "SELECT 1 FROM user_entitlements WHERE user_id=%s AND source='trial' "
+            "AND is_active=TRUE LIMIT 1", (user_id,))
+        if cur.fetchone():
+            cur.execute("RELEASE SAVEPOINT sp_trial")
+            return {"granted": False, "reason": "already_has_trial", "expires_at": None}
+
+        # 发放：expires_at = 现在 + 7 天（新号无既有会员，不需顺延）
+        expires_at = datetime.now(timezone.utc) + timedelta(days=TRIAL_DAYS)
+        otid = "trial:%d" % user_id
+        cur.execute(
+            """INSERT INTO user_entitlements
+               (user_id, platform, source, product_id, original_transaction_id,
+                expires_at, is_active, created_at, updated_at)
+               VALUES (%s, %s, 'trial', %s, %s, %s, TRUE, NOW(), NOW())
+               ON CONFLICT (user_id, platform, source, original_transaction_id) DO NOTHING""",
+            (user_id, plat, "trial:%dd" % TRIAL_DAYS, otid, expires_at),
+        )
+        cur.execute(
+            "SELECT id FROM user_entitlements WHERE user_id=%s AND source='trial' "
+            "AND original_transaction_id=%s", (user_id, otid))
+        row = cur.fetchone()
+        ent_id = row[0] if row else None
+
+        # ③ 记录设备台账（device_id 为空则跳过——web 匿名可无 device_id，仅按 is_new 发放）
+        if device_id:
+            cur.execute(
+                "INSERT INTO trial_grants (device_id, user_id, email, entitlement_id, granted_at) "
+                "VALUES (%s, %s, %s, %s, NOW()) ON CONFLICT (device_id) DO NOTHING",
+                (device_id, user_id, email, ent_id),
+            )
+
+        cur.execute("RELEASE SAVEPOINT sp_trial")
+        return {"granted": True, "reason": "ok",
+                "expires_at": expires_at.isoformat()}
+    except psycopg2.Error as exc:
+        # 迁移未建表 / DB 异常 → 回滚到 savepoint，登录不受影响
+        try:
+            cur.execute("ROLLBACK TO SAVEPOINT sp_trial")
+        except psycopg2.Error:
+            pass
+        logger.warning("trial 发放降级（表未建或 DB 异常）: %s", exc)
+        return {"granted": False, "reason": "db_degraded", "expires_at": None}
 
 
 @app.get("/auth/ping")
@@ -134,6 +233,12 @@ def login(req: LoginRequest):
                 cur.execute("ROLLBACK TO SAVEPOINT sp_tok")
                 logger.warning("user_tokens 写入失败（迁移未执行？）: %s", exc)
 
+            # 新用户（首次登录）→ 免费 7 天 VIP 体验（Android/Web；iOS 走 IAP trial）。
+            # SAVEPOINT 内降级：迁移未建表时不影响登录。
+            trial_res = None
+            if not user:
+                trial_res = _grant_trial(cur, user_id, email, req.device_id, req.platform)
+
         conn.commit()
 
         # 查询 created_at 和 last_login（新用户 created_at 由数据库 DEFAULT 生成）
@@ -147,6 +252,15 @@ def login(req: LoginRequest):
             "user_id": user_id,
             "name": final_name,
             "is_new": not user,
+            # 7天免费 VIP 体验发放结果（仅新用户；iOS 恒为 granted=false/reason=ios_iap_trial）
+            "trial": ({
+                "granted": bool(trial_res and trial_res.get("granted")),
+                "reason": (trial_res or {}).get("reason"),
+                "expires_at": (trial_res or {}).get("expires_at"),
+                "days": TRIAL_DAYS,
+            } if trial_res is not None else {
+                "granted": False, "reason": "not_new_user", "expires_at": None, "days": TRIAL_DAYS,
+            }),
             "created_at": dates.get("created_at").isoformat() if dates.get("created_at") else None,
             "last_login": dates.get("last_login").isoformat() if dates.get("last_login") else None,
         }

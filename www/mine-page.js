@@ -160,9 +160,19 @@
             var nm = (info && (info.name || info.nickname || info.email)) || t('mineAccountUser', '用户');
             nameEl.textContent = nm;
             var sub = (info && info.email) ? info.email : t('mineAccountFree', '普通用户');
-            var vip = false;
-            try { vip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip()); } catch (e) {}
-            if (vip) sub = 'VIP · ' + sub;
+            var vip = false, isTrial = false;
+            try {
+                vip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+                isTrial = !!(window.Entitlement && window.Entitlement.isTrial && window.Entitlement.isTrial());
+            } catch (e) {}
+            if (vip && isTrial) {
+                var rem = (window.Entitlement.getVipRemainingDays ? window.Entitlement.getVipRemainingDays() : null);
+                sub = t('mineAccountTrialBadge', 'VIP 体验中')
+                    + (rem != null && rem > 0 ? t('mineAccountTrialLeft', '（剩 {0} 天）').replace('{0}', rem) : '')
+                    + ' · ' + sub;
+            } else if (vip) {
+                sub = 'VIP · ' + sub;
+            }
             subEl.textContent = sub;
             if (avEl) {
                 avEl.textContent = String(nm).trim().charAt(0).toUpperCase() || '👤';

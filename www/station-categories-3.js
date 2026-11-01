@@ -136,23 +136,37 @@
                 // VIP 剩余日数 + 提前 1 周续订提醒
                 var _vipLabel = '<span style="color:var(--gray-500);">' + _mt('mineAccountFree', '普通用户') + '</span>';
                 var _vipReminder = '';
+                var _trialBanner = '';
                 if (window.Entitlement && window.Entitlement.isVip()) {
+                    var _isTrial = !!(window.Entitlement.isTrial && window.Entitlement.isTrial());
                     var _exp = (typeof window.Entitlement.getVipExpire === 'function')
                         ? window.Entitlement.getVipExpire() : null;
                     if (_exp) {
                         var _remainMs = _exp - Date.now();
                         var _remainDays = Math.ceil(_remainMs / 86400000);
-                        if (_remainDays > 0) {
+                        var _d = new Date(_exp);
+                        var _p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+                        var _dateStr = _d.getFullYear() + '-' + _p2(_d.getMonth() + 1) + '-' + _p2(_d.getDate());
+                        if (_isTrial) {
+                            // 7天免费体验：显示「体验中」而非「会员」，避免用户误解为正式会员；
+                            // 剩余 ≤48h 时出「升级正式会员」banner。
+                            _vipLabel = '<span style="color:#f0764f;font-weight:600;">'
+                                + _mt('mineAccountTrialUntil', '🎁 VIP 体验中 · {0} 到期').replace('{0}', _dateStr) + '</span>';
+                            if (_remainMs <= 2 * 86400000) {
+                                var _remT = Math.max(0, _remainDays);
+                                _trialBanner = '<div onclick="if(window.Entitlement&&window.Entitlement.showVipPrompt)window.Entitlement.showVipPrompt(\'升级会员\');" '
+                                    + 'style="margin:10px 0 4px;padding:10px 12px;background:rgba(255,149,0,.14);border:1px solid rgba(255,149,0,.4);border-radius:10px;font-size:12px;color:#8a5a00;line-height:1.5;cursor:pointer;">'
+                                    + _mt('trialExpireBanner', '🎁 VIP 体验还剩 {0} 天，升级正式会员畅享全部权益 →').replace('{0}', _remT)
+                                    + '</div>';
+                            }
+                        } else if (_remainDays > 0) {
                             // 显示具体到期日期（服务端 /api/v2/me/entitlement 返回 expires_at）
-                            var _d = new Date(_exp);
-                            var _p2 = function (n) { return (n < 10 ? '0' : '') + n; };
-                            var _dateStr = _d.getFullYear() + '-' + _p2(_d.getMonth() + 1) + '-' + _p2(_d.getDate());
                             _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipUntil', 'VIP 会员 · {0} 到期').replace('{0}', _dateStr) + '</span>';
                         } else {
                             _vipLabel = '<span style="color:#d5432f;font-weight:600;">' + _mt('mineAccountVipExpired', 'VIP 会员 · 已过期') + '</span>';
                         }
-                        // 提前 1 周（含已过期）提醒续订，点击直接唤起开通引导
-                        if (_remainMs <= 7 * 86400000) {
+                        // 非 trial 会员：提前 1 周（含已过期）提醒续订，点击直接唤起开通引导
+                        if (!_isTrial && _remainMs <= 7 * 86400000) {
                             _vipReminder = '<div onclick="if(window.Entitlement&&window.Entitlement.showVipPrompt)window.Entitlement.showVipPrompt();" '
                                 + 'style="cursor:pointer;padding:2px 0 3px 22px;font-size:12px;color:#f0764f;line-height:1.4;">'
                                 + ( _remainMs > 0
@@ -169,6 +183,7 @@
                     + '<span style="font-size:32px;">👤</span>'
                     + '<button onclick="window.logout&&window.logout()" style="padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;">' + _mt('mineAccountLogout', '退出登录') + '</button>'
                     + '</div>'
+                    + _trialBanner
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'
                     + '<span>✉️</span><span>' + _escapeHtml(email) + '</span></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:var(--gray-600);">'

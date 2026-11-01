@@ -1,0 +1,98 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="page-title">🎁 7 天免费 VIP 体验（Trial）
+  <span style="font-size:14px;color:#888;font-weight:400;margin-left:8px">注册登录自动发放 · 仅 Android/Web · iOS 走 App Store IAP trial</span>
+</div>
+{% if msg %}
+<div class="card" style="{% if msg_type=='err' %}border:1px solid #f5c6cb;background:#fdf3f2;color:#9a2b2b{% else %}border:1px solid #b7e1cd;background:#f2fafa;color:#18793e{% endif %}">
+  {{ msg }}
+</div>
+{% endif %}
+
+<div class="grid">
+  <div class="card"><h3>累计发放</h3><div class="value">{{ stats.total }}</div></div>
+  <div class="card"><h3>当前活跃</h3><div class="value" style="color:#188038">{{ stats.active }}</div></div>
+  <div class="card"><h3>已转化付费</h3><div class="value" style="color:#1a73e8">{{ stats.converted }}</div></div>
+  <div class="card"><h3>已吊销</h3><div class="value" style="color:#d93025">{{ stats.revoked }}</div></div>
+</div>
+
+<div class="card">
+  <h3>近 7 天发放趋势</h3>
+  <table>
+    <thead><tr><th>日期</th><th>发放数</th></tr></thead>
+    <tbody>
+    {% for d in trend %}
+      <tr><td>{{ d.day }}</td><td>{{ d.n }}</td></tr>
+    {% else %}
+      <tr><td colspan="2" style="text-align:center;color:#888;padding:16px">近 7 天暂无发放</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>试用发放台账（共 {{ rows|length }} 条，按时间倒序）
+    <label style="font-weight:400;font-size:12px;margin-left:16px">
+      <input type="checkbox" onchange="document.querySelectorAll('[data-trial-revoked]').style.display=this.checked?'':'none'" style="width:auto">
+      仅显示已吊销
+    </label>
+  </h3>
+  <table>
+    <thead><tr>
+      <th>用户</th><th>邮箱</th><th>平台</th><th>设备</th>
+      <th>发放时间</th><th>到期时间</th><th>剩余</th><th>状态</th><th>操作</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr {% if not r.is_active %}data-trial-revoked="1" style="opacity:.55"{% endif %}>
+        <td>用户#{{ r.user_id }}</td>
+        <td style="font-size:12px">{{ r.email or ('用户#' ~ r.user_id) }}</td>
+        <td>{{ r.platform or '-' }}</td>
+        <td style="font-size:11px;color:#888" title="{{ r.device_id or '' }}">{{ (r.device_id or '—')[:22] }}</td>
+        <td style="font-size:12px;color:#555">{{ r.granted_at }}</td>
+        <td style="font-size:12px;color:#555">{{ r.expires_at or '永久' }}</td>
+        <td>
+          {% if r.remaining_days is none %}
+            <span style="color:#1a73e8;font-weight:600">永久</span>
+          {% elif r.is_active and r.remaining_days and r.remaining_days > 0 %}
+            <span style="color:#188038;font-weight:600">{{ r.remaining_days }} 天</span>
+          {% else %}
+            <span style="color:#d93025">已过期</span>
+          {% endif %}
+        </td>
+        <td><span class="badge {% if r.is_active %}badge-green{% else %}badge-red{% endif %}">
+          {{ '有效' if r.is_active else '已吊销/失效' }}</span></td>
+        <td>
+          {% if r.is_active and r.entitlement_id %}
+            <form method="post" action="/admin/trial/revoke" onsubmit="return confirm('吊销该试用权益？用户将立即失去试用 VIP。');"
+                  style="display:inline">
+              <input type="hidden" name="entitlement_id" value="{{ r.entitlement_id }}">
+              <button type="submit" class="btn btn-sm btn-danger">吊销</button>
+            </form>
+          {% else %}
+            <span style="color:#ccc">—</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" style="padding:24px;text-align:center;color:#888">暂无试用发放记录</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>一次性邮箱域名黑名单（共 {{ blocked|length }} 个，命中则不发放试用）</h3>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+    {% for d in blocked %}
+      <span class="badge badge-gray" style="font-size:12px">{{ d.domain }}</span>
+    {% endfor %}
+  </div>
+  <form method="post" action="/admin/trial/blocked" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input type="text" name="domain" placeholder="添加域名，如 mailinator.com" required style="max-width:280px">
+    <button type="submit" class="btn btn-primary">添加黑名单</button>
+    <input type="text" name="remove" placeholder="移除域名" style="max-width:280px">
+    <button type="submit" class="btn btn-default">移除黑名单</button>
+  </form>
+</div>
+{% endblock %}

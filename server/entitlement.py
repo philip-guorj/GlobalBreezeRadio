@@ -163,6 +163,37 @@ def get_vip_expire(user_id: Optional[int]):
         return (None, False)
 
 
+def get_vip_source(user_id: Optional[int]) -> Optional[str]:
+    """当前门控「那条」权益的 source（用于前端区分 试用/付费/后台赠送）。
+
+    取值规则：永久会员看永久行的 source；否则看到期最晚（MAX(expires_at)）那条的 source。
+    无有效权益 / 未登录 → None。典型：仅试用期 → 'trial'；付费订阅 → 'apple_iap'/'wechat_pay'。
+    """
+    if not user_id:
+        return None
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT source FROM user_entitlements
+                    WHERE user_id = %s AND is_active = TRUE
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    ORDER BY (expires_at IS NOT NULL) ASC, expires_at DESC NULLS LAST
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+                row = cur.fetchone()
+                return row[0] if row else None
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("get_vip_source 查询失败: %s", exc)
+        return None
+
+
 def get_user_id_from_request(request) -> Optional[int]:
     """从 Authorization 头解析 user_id；未登录/过期返回 None（不抛 401）。"""
     if request is None:
@@ -240,6 +271,7 @@ def resolve_access(request: Request, platform_q: Optional[str] = None,
     exp, permanent = get_vip_expire(uid)
 
     vip = has_vip(uid)
+    vip_source = get_vip_source(uid)
     device_level = False
     if not uid and device_id:
         # 未登录：退回到设备级权益（匿名购买）
@@ -248,6 +280,7 @@ def resolve_access(request: Request, platform_q: Optional[str] = None,
             vip = True
             device_level = True
             exp, permanent = dev_exp, dev_perm
+            vip_source = vip_source or "device"
 
     return {
         "user_id": uid,
@@ -261,6 +294,8 @@ def resolve_access(request: Request, platform_q: Optional[str] = None,
         # 会员到期时间（ISO 字符串；永久会员为 None，用 vip_permanent 区分）
         "expires_at": exp.isoformat() if exp else None,
         "vip_permanent": permanent,
+        # 门控权益来源：'trial'（7天免费体验）/ 'apple_iap' / 'wechat_pay' / 'invite_code' / 'manual' / None
+        "vip_source": vip_source,
     }
 
 
