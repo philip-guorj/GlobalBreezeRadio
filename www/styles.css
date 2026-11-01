@@ -4918,7 +4918,10 @@
             flex: 1;
             height: 1px;
             min-width: 16px;
-            align-self: center;
+            /* 细线对准主标题行（font-17 × line-height 1.35）的垂直中心，
+               而非整个 header（含副标题行）的整体居中 */
+            align-self: flex-start;
+            margin-top: calc((1.35 * var(--font-17) - 1px) / 2);
             margin-left: 4px;
             background: linear-gradient(90deg, rgba(193, 95, 60, 0.32), rgba(193, 95, 60, 0));
         }
