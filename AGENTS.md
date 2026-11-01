@@ -26,6 +26,13 @@
 > 改 `index.html` 的 `?v=` 并重启 `br-api`。用户完全失去对线上版本的控制，最后只能
 > 从 Cloudflare 边缘缓存把旧版本捞回来回滚。别重演。
 
+## 部署与构建批准规则（用户 2026-11-01 指定，优先于下文其他表述）
+
+- **可直接执行（无需批准）**：仅 `scripts/deploy_sandbox.py` 沙箱网站部署（含内置 API 同步与 `br-api-dev` 重启）。
+- **必须先取得用户明确批准**：
+  - 其它一切部署/发放：`deploy_www.py` / `deploy_all.py` / `hot_update_only.py` / `publish_apk.py`、生产 `app-version.json` / 热更包 / APK 上传、nginx / crontab / 数据库结构变更、生产服务重启；
+  - 任何 APP 构建：生产 `build_apk.py` / AAB、沙箱 `build_sandbox_apk.py`、iOS `build_ipa.sh`（含 `--upload` 推 ASC）。
+
 ## 标准流程：先沙箱验证，再申请发放
 
 所有改动一律走这条路，不许跳步：
