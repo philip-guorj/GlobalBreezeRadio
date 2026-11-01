@@ -996,7 +996,7 @@ function _renderRecommendPage(container) {
             var title = _isZh ? _cn(g.key, g.country) : (g.country || g.key);
             var secKey = 'news-' + g.key.replace(/\|/g, '-');
             html += '<div class="recommend-section collapsible" data-section-key="' + secKey + '" data-total="' + g.stations.length + '">'
-                + '<div class="recommend-header" onclick="_togglePagedGroup(this)">'
+                + '<div class="recommend-header paged-group-header" onclick="_togglePagedGroup(this)">'
                 + '<span class="recommend-header-toggle">▸</span>'
                 + '<span class="recommend-header-icon">🌍</span>'
                 + '<span class="recommend-header-name">' + title + '</span>'
@@ -1067,7 +1067,7 @@ function _renderRecommendPage(container) {
             var stations = result.stations;
             var secKey = 'music-' + genre.key;
             html += '<div class=\"recommend-section collapsible\" data-section-key=\"' + secKey + '\" data-total=\"' + stations.length + '\">'
-                + '<div class=\"recommend-header\" onclick=\"_togglePagedGroup(this)\">'
+                + '<div class=\"recommend-header paged-group-header\" onclick=\"_togglePagedGroup(this)\">'
                 + '<span class=\"recommend-header-toggle\">▸</span>'
                 + '<span class=\"recommend-header-icon\">' + genre.icon + '</span>'
                 + '<span class=\"recommend-header-name\">' + genre.name + '</span>'
