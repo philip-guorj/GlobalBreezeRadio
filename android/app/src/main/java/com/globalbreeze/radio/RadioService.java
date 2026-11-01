@@ -2177,7 +2177,36 @@ public class RadioService extends Service {
                             bmp = loadIconSync(proxyUrlFor(urlString));
                         }
                         final Bitmap result = bmp;
-                        if (result == null) return;
+                        if (result == null) {
+                            // 【修复 6.14.20】本台图标取图全败（直连+代理均失败）且上一台
+                            // 过渡位图仍在：不能只依赖 JS 事后清图通道（JS canvas 拉图在代理
+                            // 挂起时可能无限期卡住），这里在有界时间（~20s）内主动清图回落
+                            // App 图标。守卫：① URL 仍为当前请求；② 当前位图不是从该 URL
+                            // 加载来的（不破坏随后 base64 通道成功）；③ 位图尚未被清（避免
+                            // 通知重建反复触发时重复 notify）。
+                            if (urlString.equals(currentIconRequestUrl)
+                                    && currentStationIconBitmap != null
+                                    && !urlString.equals(currentStationIconBitmapSourceUrl)) {
+                                final String failUrl = urlString;
+                                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (!failUrl.equals(currentIconRequestUrl)) return;
+                                        if (currentStationIconBitmap == null || failUrl.equals(currentStationIconBitmapSourceUrl)) return;
+                                        if (!currentStationIconBitmap.isRecycled()) {
+                                            currentStationIconBitmap.recycle();
+                                        }
+                                        currentStationIconBitmap = null;
+                                        currentStationIconBitmapSourceUrl = "";
+                                        logToFile("🖼️ 电台图标取图全败，已清旧位图回落 App 图标: "
+                                                + failUrl.substring(0, Math.min(80, failUrl.length())));
+                                        notificationManager.notify(NOTIFICATION_ID, buildNotification());
+                                        updateMediaMetadata();
+                                    }
+                                });
+                            }
+                            return;
+                        }
                         new Handler(Looper.getMainLooper()).post(new Runnable() {
                             @Override
                             public void run() {

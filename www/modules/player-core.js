@@ -961,7 +961,18 @@
                 var url = cands[_idx++];
                 var __img = new Image();
                 __img.crossOrigin = 'Anonymous';
+                // 【修复 6.14.20】候选级 8s 超时：代理源慢/挂起时，原无超时的 Image 加载
+                // 会让候选链无限期卡住，"全败"清图信号永不发出（真机"旧台 logo 残留"主因）。
+                // 超时 / 404 / 解码失败统一走 __advance：推进下一候选，或到终态发清图信号。
+                var __advancing = false;
+                var __advance = function() {
+                    if (__advancing || settled) return;
+                    __advancing = true;
+                    if (_idx < cands.length) _tryNext();
+                };
+                var __to = setTimeout(__advance, 8000);
                 __img.onload = function() {
+                    clearTimeout(__to);
                     if (settled) return;
                     var dataUrl = null;
                     try {
@@ -1003,13 +1014,16 @@
                         // 保证下次同台直接复用，且与 native 侧归属校验一致。
                         window._stationIconCache[primaryUrl] = dataUrl;
                         if (gen === window._iconGen) pushIcon(primaryUrl, dataUrl);
-                    } else if (_idx < cands.length) {
-                        _tryNext();   // 加载成功但解码失败 → 试下一个候选
+                    } else {
+                        // 加载成功但解码失败：统一推进——还有候选则试下一个，
+                        // 末位候选则进终态分支发清图信号（旧写法 else if (_idx < cands.length)
+                        // 让"末位候选解码失败"永远到不了清图出口 → 图标残留）
+                        __advance();
                     }
                 };
                 __img.onerror = function() {
-                    if (settled) return;
-                    if (_idx < cands.length) _tryNext();   // 当前候选 404/不可达 → 回退下一个
+                    clearTimeout(__to);
+                    __advance();   // 当前候选 404/不可达 → 下一候选（或终态清图）
                 };
                 __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
             };
