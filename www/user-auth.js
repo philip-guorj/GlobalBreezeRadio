@@ -1282,11 +1282,11 @@
 
     function buildLoginUI() {
         var _t = window.t || function(k) { return k; };
-        // iOS 端不发后端 7 天试用（App Store 3.1.1，iOS 走 IAP trial）→ 登录页不显示「+ 7天VIP」
-        var _authIos = false;
+        // 仅 Android 原生发 7 天试用（iOS 走 App Store IAP、web/桌面一律不发）→ 非 Android 不显示「+ 7天VIP」
+        var _authHideTrial = true;  // 默认隐藏，确认是 Android 原生才显示
         try {
-            _authIos = !!(window.Entitlement && typeof window.Entitlement.platform === 'function'
-                && window.Entitlement.platform() === 'ios');
+            _authHideTrial = !(window.Entitlement && typeof window.Entitlement.platform === 'function'
+                && window.Entitlement.platform() === 'android');
         } catch (e) {}
 
         // 动态创建登录页面（index.html 中已无静态 HTML）
@@ -1340,7 +1340,7 @@
                 if (s3main) s3main.textContent = _t('authStepDone');
                 if (s3vip) s3vip.textContent = _t('authStepVip');
                 var howToEl = existingCard.querySelector('.auth-howto');
-                if (howToEl) howToEl.classList.toggle('auth-ios', _authIos);
+                if (howToEl) howToEl.classList.toggle('auth-no-trial', _authHideTrial);
             }
             if (nameLabel) nameLabel.textContent = _t('authNameLabel');
             if (emailLabel) emailLabel.textContent = _t('authEmailLabel');
@@ -1391,7 +1391,7 @@
                         '</div>',
                     '</div>',
                     '<div class="auth-divider"></div>',
-                    '<div class="auth-howto' + (_authIos ? ' auth-ios' : '') + '">',
+                    '<div class="auth-howto' + (_authHideTrial ? ' auth-no-trial' : '') + '">',
                         '<div class="auth-howto-title">', _t('authHowTo'), '</div>',
                         '<div class="auth-howto-steps">',
                             '<div class="auth-step"><span class="auth-step-num">1</span><span class="auth-step-text">', _t('authStepName'), '</span></div>',

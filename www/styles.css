@@ -1510,8 +1510,8 @@
         .auth-step-text { font-size: var(--font-11); color: rgba(43, 26, 22, 0.6); text-align: center; white-space: nowrap; }
         .auth-step-main { font-weight: 600; }
         .auth-step-plus { font-weight: 600; }
-        /* iOS 端不发后端 7 天试用（3.1.1）→ 隐藏「 + 7天VIP」，只留「畅听」 */
-        .auth-howto.auth-ios .auth-step-vipwrap { display: none; }
+        /* 非 Android（iOS 走 3.1.1 IAP、web/桌面不发试用）→ 隐藏「 + 7天VIP」，只留「畅听」 */
+        .auth-howto.auth-no-trial .auth-step-vipwrap { display: none; }
         .auth-step-vip {
             color: #f59e0b;
             font-weight: 800;

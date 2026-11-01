@@ -91,11 +91,11 @@ def _infer_platform(device_id):
 
 
 def _grant_trial(cur, user_id, email, device_id, platform):
-    """新用户首次登录 → 免费 7 天 VIP。仅对 Android/Web 发放；iOS 走 App Store IAP trial
-    （自有后端发放免费 VIP 会被 3.1.1 拒审）。
+    """新用户首次登录 → 免费 7 天 VIP。仅对 Android 原生发放：iOS 走 App Store IAP trial
+    （3.1.1 拒审），web / 桌面浏览器一律不发放。
 
     防薅三重门：
-      ① 平台过滤：ios 不发放
+      ① 平台过滤：仅 android 发放（ios/web/桌面/未知 → 不发）
       ② 一次性/匿名邮箱域名黑名单（trial_blocked_domains）
       ③ 设备指纹限 1 次（trial_grants.device_id 主键）
     另有 ④ 该账号已有生效 trial 权益则幂等跳过。
@@ -105,8 +105,9 @@ def _grant_trial(cur, user_id, email, device_id, platform):
     返回 dict：{granted, reason, expires_at(ISO|None)}。
     """
     plat = (platform or _infer_platform(device_id)).lower()
-    if plat == "ios":
-        return {"granted": False, "reason": "ios_iap_trial", "expires_at": None}
+    if plat != "android":
+        # 仅 Android 原生发放 7 天试用：iOS 走 App Store IAP（3.1.1），web/桌面一律不发
+        return {"granted": False, "reason": "non_android_no_trial", "expires_at": None}
 
     try:
         cur.execute("SAVEPOINT sp_trial")
