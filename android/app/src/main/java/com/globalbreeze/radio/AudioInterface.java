@@ -276,12 +276,28 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void setStationIcon(String iconUrl) {
         this.currentStationIcon = iconUrl != null ? iconUrl : "";
-        // 记录当前请求的 URL，异步回调比较用
-        RadioService.currentIconRequestUrl = iconUrl;
+        // 记录当前请求的 URL，异步回调比较用（"" 归一化：JS 侧"本台无图标"也传 ""，
+        // 原生 clearStationIcon 的归属校验依赖 "" 语义）
+        RadioService.currentIconRequestUrl = iconUrl != null ? iconUrl : "";
         // 提前开始加载电台图标，让通知构建时图标可能已就绪
         if (iconUrl != null && !iconUrl.isEmpty()) {
             triggerIconLoad(iconUrl);
         }
+    }
+
+    /**
+     * 显式告知原生"本台无可用图标"（JS canvas 候选序列全败时调用，v6.14.17 起）：
+     * 原生清空上一台的过渡位图，通知栏/锁屏回落 App 图标，不再长期显示旧台 logo。
+     * 归属 URL 校验保证上一台的"无图"消息不影响当前台。
+     * 旧 APK 无此接口，JS 端特性探测后才调用（纯新增，向后兼容）。
+     */
+    @android.webkit.JavascriptInterface
+    public void clearStationIcon(String iconUrl) {
+        Log.d(TAG, "clearStationIcon: 本台无可用图标，回落 App 图标 (" + iconUrl + ")");
+        Intent intent = new Intent(context, RadioService.class);
+        intent.setAction(RadioService.ACTION_CLEAR_STATION_ICON);
+        intent.putExtra(RadioService.EXTRA_ICON_URL, iconUrl != null ? iconUrl : "");
+        startRadioService(intent);
     }
 
     /**

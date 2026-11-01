@@ -919,7 +919,12 @@
             pushIcon(iconUrl, window._stationIconCache[iconUrl]);
             return;
         }
-        if (!iconCandidates.length) return;
+        if (!iconCandidates.length) {
+            // 完全无图标线索（无 favicon、无域名可猜）：与候选全败同路径，
+            // 通知安卓清掉上一台的过渡图标，让通知栏/锁屏回落 App 图标（旧 APK 无该接口自动跳过）
+            try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
+            return;
+        }
         (function(cands, primaryUrl, gen) {
             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；代理已支持 SVG→PNG 栅格化
             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
@@ -927,7 +932,15 @@
             var settled = false;   // 已有成功结果则忽略迟到回调
             var _idx = 0;
             var _tryNext = function() {
-                if (settled || _idx >= cands.length) return;
+                if (settled || _idx >= cands.length) {
+                    if (!settled && _idx >= cands.length && gen === window._iconGen) {
+                        // 候选全败且代际未过期：通知安卓本台无可用图标（旧 APK 无接口自动跳过）。
+                        // 原生双守卫：归属 URL 须为当前请求，且当前位图不是从同 URL 加载来的
+                        // （原生 URL 通道可能后于 JS 成功，那时图标有效，不清）。
+                        try { if (rp && rp.clearStationIcon) rp.clearStationIcon(primaryUrl || ''); } catch (e) {}
+                    }
+                    return;
+                }
                 var url = cands[_idx++];
                 var __img = new Image();
                 __img.crossOrigin = 'Anonymous';

@@ -89,6 +89,7 @@ public class RadioService extends Service {
     public static final String ACTION_PRELOAD_ICON  = "com.globalbreeze.radio.PRELOAD_ICON";
     public static final String ACTION_SET_VOLUME    = "com.globalbreeze.radio.SET_VOLUME";
     public static final String ACTION_SET_STATION_ICON_BITMAP = "com.globalbreeze.radio.SET_STATION_ICON_BITMAP";
+    public static final String ACTION_CLEAR_STATION_ICON = "com.globalbreeze.radio.CLEAR_STATION_ICON";
     public static final String ACTION_UPDATE_APP_NAME = "com.globalbreeze.radio.UPDATE_APP_NAME";
     public static final String ACTION_UPDATE_SUBTITLE = "com.globalbreeze.radio.UPDATE_SUBTITLE";
     public static final String ACTION_SKIP_NEXT     = "com.globalbreeze.radio.SKIP_NEXT";
@@ -605,8 +606,28 @@ public class RadioService extends Service {
                     logToFile("⏭️ 丢弃归属过期的 base64 图标: " + iconBmpUrl);
                     break;
                 }
-                // 立即更新通知 + 锁屏
-                applyStationIconBitmap(iconBmp);
+                // 立即更新通知 + 锁屏（记录来源 URL：供"无图"清图通道区分"本台图标已加载"与"上一台残留"）
+                applyStationIconBitmap(iconBmp, iconBmpUrl != null ? iconBmpUrl : currentIconRequestUrl);
+                break;
+            case ACTION_CLEAR_STATION_ICON:
+                // 【修复 6.14.17】JS 候选序列全败（本台无可用图标）时显式清图：
+                // 此前切到无图标电台后，play() 保留的上一台过渡位图永远不会被替换
+                // （新台两条通道都取不到图），通知栏/锁屏长期显示旧台 logo。
+                // 双守卫防误清：① 归属 URL 须等于当前请求（上一台的"无图"消息不影响本台）；
+                // ② 当前有效位图若正是从该 URL 加载来的（原生 URL 通道后于 JS 成功），不清。
+                String clearUrl = intent.getStringExtra(EXTRA_ICON_URL);
+                String clearUrlNorm = clearUrl != null ? clearUrl : "";
+                if (android.text.TextUtils.equals(clearUrlNorm, currentIconRequestUrl)
+                        && !android.text.TextUtils.equals(clearUrlNorm, currentStationIconBitmapSourceUrl)) {
+                    if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
+                        currentStationIconBitmap.recycle();
+                    }
+                    currentStationIconBitmap = null;
+                    currentStationIconBitmapSourceUrl = "";
+                    logToFile("🖼️ 本台无可用图标，已清旧位图回落 App 图标");
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification());
+                    updateMediaMetadata();
+                }
                 break;
             case ACTION_UPDATE_SUBTITLE:
                 String subtitle = intent.getStringExtra(EXTRA_SUBTITLE);
@@ -868,14 +889,14 @@ public class RadioService extends Service {
         this.currentUrl = url;
         this.currentStationName = stationName != null ? stationName : "寰宇听风";
         this.currentStationIcon = iconUrl;
-        // 【修复 code782】递增图标代际：作废所有在途/排队的旧图标任务与迟到的 base64 结果。
-        // 快速连续切台时这是"图标必定回到当前电台"的关键——旧下载任务会在 run() 开头直接退出，
-        // 不再堵住线程池，也不会在完成后把上一个电台的图标写回通知栏。
+        // 【修复 code782】递增图标代际。6.14.17 起过期判定改由 currentIconRequestUrl
+        // URL 匹配承担（代际快照在"预加载先于播放"的意图序下会误杀当前台任务），
+        // 代际计数器保留作切台事件标记。
         iconGeneration++;
         // 【修复 v5.31.20/code768】把播放意图里的图标 URL 同步为"当前请求 URL"，
         // 让 URL 加载通道自洽：不再依赖 JS 先调 setStationIcon() 的隐式时序，
         // 即使预加载通道未触发，buildNotification() 触发的加载也能正常落地。
-        currentIconRequestUrl = (iconUrl != null && !iconUrl.isEmpty()) ? iconUrl : null;
+        currentIconRequestUrl = (iconUrl != null && !iconUrl.isEmpty()) ? iconUrl : "";
         // 切台时清空旧 EPG 副标题，等待 JS 侧推送新电台的节目信息
         this.currentSubtitle = "";
         // 【修复 6.12.19】切台时不立刻清空旧图标位图，而是保留作为过渡，
@@ -2122,21 +2143,22 @@ public class RadioService extends Service {
                 return null;
             }
             pendingIconUrl.set(urlString);
-            // 【修复 code782】把"发起时的图标代际"带进任务：切台后旧任务在 run() 开头即可
-            // 识别自己已过期并立即退出，既不发起下载也不占线程，避免连续切台时队列拥堵。
-            final int gen = iconGeneration;
+            // 【修复 6.14.17】过期判定改为 URL 匹配：代际只在 play() 时递增，预加载意图
+            // 先于播放意图处理时（或通知重建路径再次触发加载时），任务快照代际恒小于当前
+            // 代际 → 当前台的下载被跳过、结果被丢弃，URL 通道整体失效。
+            // currentIconRequestUrl 随 play()/PRELOAD 同步更新，才是"当前电台是谁"的权威判据。
             iconLoadExecutor.execute(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        if (gen != iconGeneration) {
-                            Log.d(TAG, "⏭️ 图标任务已过期，跳过下载: " + urlString);
+                        if (!urlString.equals(currentIconRequestUrl)) {
+                            Log.d(TAG, "⏭️ 图标已非当前请求，跳过下载: " + urlString);
                             return;
                         }
                         Bitmap bmp = loadIconSync(urlString);
                         // 【修复 code782】直连失败（海外源被墙 / .ico / 超时）时逐级换出口重试：
                         // 原实现失败即终结，通知栏只能长期停在兜底图标上，表现为"图标出不来"。
-                        if (bmp == null && gen == iconGeneration && !urlString.contains(ICON_PROXY_MARKER)) {
+                        if (bmp == null && !urlString.contains(ICON_PROXY_MARKER)) {
                             Log.d(TAG, "🔁 直连失败，改用腾讯云代理重试图标: " + urlString);
                             bmp = loadIconSync(proxyUrlFor(urlString));
                         }
@@ -2145,12 +2167,12 @@ public class RadioService extends Service {
                         new Handler(Looper.getMainLooper()).post(new Runnable() {
                             @Override
                             public void run() {
-                                // 代际 + URL 双重校验：切台后到达的旧结果一律丢弃
-                                if (gen != iconGeneration || !urlString.equals(currentIconRequestUrl)) {
+                                // 结果落地时 URL 仍须是"当前请求"：切台后到达的旧台结果一律丢弃
+                                if (!urlString.equals(currentIconRequestUrl)) {
                                     Log.d(TAG, "⏭️ 跳过过期的图标加载: " + urlString);
                                     return;
                                 }
-                                applyStationIconBitmap(result);
+                                applyStationIconBitmap(result, urlString);
                             }
                         });
                     } finally {
@@ -2172,13 +2194,14 @@ public class RadioService extends Service {
     }
 
     /** 应用电台图标位图：同步刷新通知栏大图与锁屏 MediaSession 封面。 */
-    private void applyStationIconBitmap(Bitmap iconBmp) {
+    private void applyStationIconBitmap(Bitmap iconBmp, String sourceUrl) {
         if (iconBmp == null) return;
         // 替换前先回收旧位图，防止内存泄漏
         if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
             currentStationIconBitmap.recycle();
         }
         currentStationIconBitmap = iconBmp;
+        currentStationIconBitmapSourceUrl = sourceUrl != null ? sourceUrl : "";
         notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(iconBmp));
         updateMediaMetadata();
         logToFile("🖼️ 通知栏图标已更新: " + iconBmp.getWidth() + "x" + iconBmp.getHeight());
@@ -2186,8 +2209,10 @@ public class RadioService extends Service {
 
     // 后台线程加载电台图标（通知栏用）
     private volatile Bitmap currentStationIconBitmap = null;
-    // 当前请求的图标 URL（用于防止异步回调覆盖更新后的图标）
-    static volatile String currentIconRequestUrl = null;
+    // 当前位图来源的电台图标 URL（供"无图"清图通道区分"本台图标已加载"与"上一台残留"；""=无）
+    private volatile String currentStationIconBitmapSourceUrl = "";
+    // 当前请求的图标 URL（用于防止异步回调覆盖更新后的图标；""=本台无图标 URL）
+    static volatile String currentIconRequestUrl = "";
     // 【修复 code782】图标代际：每次新播放/切台递增，用于作废在途任务与迟到的 base64 结果
     private volatile int iconGeneration = 0;
     // 在途图标下载 URL（同 URL 去重，避免线程池重复排队）
