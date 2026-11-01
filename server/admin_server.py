@@ -1246,7 +1246,7 @@ def _infer_user_platform(conn, user_id: int) -> str:
                 if p in ("ios", "android", "web"):
                     return p
             cur.execute(
-                "SELECT browser FROM user_usage_sessions WHERE user_id=%s ORDER BY last_active_at DESC LIMIT 1",
+                "SELECT browser FROM user_usage_sessions WHERE user_id=%s::text ORDER BY last_active_at DESC LIMIT 1",
                 (user_id,),
             )
             r = cur.fetchone()
@@ -1257,7 +1257,7 @@ def _infer_user_platform(conn, user_id: int) -> str:
                 if "android" in b:
                     return "android"
             cur.execute(
-                "SELECT ua FROM user_page_views WHERE user_id=%s ORDER BY created_at DESC LIMIT 1",
+                "SELECT ua FROM user_page_views WHERE user_id=%s::text ORDER BY created_at DESC LIMIT 1",
                 (user_id,),
             )
             r = cur.fetchone()
@@ -1272,6 +1272,11 @@ def _infer_user_platform(conn, user_id: int) -> str:
             if r and r[0] and str(r[0]).startswith("web-"):
                 return "web"
     except Exception as exc:  # noqa: BLE001
+        # 事务可能已被上面某条查询打断，回滚以免污染后续 _do_extend_vip 的连接
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
         logger.warning("推断用户端失败 uid=%s: %s", user_id, exc)
     return "ios"
 
