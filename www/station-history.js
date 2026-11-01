@@ -260,7 +260,7 @@
                 var favicon = (s.favicon && /^(https?:)?\/\//i.test(s.favicon)) ? s.favicon : '';
                 var rowCls = 'history-row' + (hasUrl ? '' : ' history-row-disabled');
                 var icon = favicon
-                    ? window._faviconImgTag(favicon, '', '')
+                    ? window._faviconImgTag(favicon, '', '', '', s)
                     : '';
                 h += '<div class="' + rowCls + '" role="button" tabindex="0" data-i="' + idx
                     + '" aria-label="' + _esc(_t('phPlayAria', '播放')) + ' ' + name + '">'

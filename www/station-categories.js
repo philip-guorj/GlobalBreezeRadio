@@ -388,7 +388,7 @@ function _renderRecommendPage(container) {
         var sid = station.id || station.station_uuid || station.station_id || '';
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + window._faviconImgTag(station.favicon, 'recommend-card-icon', '')
+            + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
             + _buildTimeSegmentBar(station)
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'

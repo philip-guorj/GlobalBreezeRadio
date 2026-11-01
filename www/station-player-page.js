@@ -169,7 +169,7 @@
             var flagText = st.countrycode || st.country ? (st.countrycode || st.country || '').substring(0, 2).toUpperCase() : '';
             var suid = st.station_uuid || st.station_id || st.id || '';
             html += '<button type="button" class="spp-rec-item" data-idx="' + r.index + '" data-uuid="' + (suid || '').replace(/"/g, '&quot;') + '">'
-                + window._faviconImgTag(st.favicon, 'spp-rec-logo', '')
+                + window._faviconImgTag(st.favicon, 'spp-rec-logo', '', '', st)
                 + _buildTimeSegmentBar(st)
                 + '<span class="spp-rec-name-wrap"><span class="spp-rec-name">' + name + '</span></span>'
                 + '<span class="spp-rec-meta">'
@@ -238,7 +238,7 @@
         var logo = document.getElementById('sppLogo');
         if (logo) {
             logo.classList.remove('spinning');
-            window._faviconBindImg(logo, station.favicon);
+            window._faviconBindImg(logo, station.favicon, station);
         }
         var nameEl = document.getElementById('sppName');
         if (nameEl) nameEl.textContent = station.name || (window.t ? window.t('unknownStation') : '电台');
@@ -746,7 +746,7 @@
 
         const logo = document.getElementById('sppMiniLogo');
         if (logo) {
-            window._faviconBindImg(logo, st.favicon);
+            window._faviconBindImg(logo, st.favicon, st);
         }
         const txt = document.getElementById('sppMiniText');
         if (txt) txt.textContent = st.name || st.title || st.stationName || st.station_name || (window.t ? window.t('unknownStation') : '电台');
@@ -920,7 +920,7 @@
         const logo = document.getElementById('sppLogo');
         if (logo) {
             logo.classList.remove('spinning');
-            window._faviconBindImg(logo, station.favicon);
+            window._faviconBindImg(logo, station.favicon, station);
         }
         document.getElementById('sppName').textContent = station.name || (window.t ? window.t('unknownStation') : '电台');
         if (window.renderHqBadge) window.renderHqBadge(station);

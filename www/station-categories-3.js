@@ -427,7 +427,7 @@
                 var durationStr = _fmtDuration(duration);
                 // 走统一 favicon 渲染：CF 挑战/挂起源自动回退 app-icon.png（原实现仅 display:none 会留空白）
                 var favicon = r.favicon
-                    ? window._faviconImgTag(r.favicon, '', '', 'width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;')
+                    ? window._faviconImgTag(r.favicon, '', '', 'width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;', r)
                     : '<span style="font-size:18px;flex-shrink:0;">📻</span>';
                 var rUrl = r.url || r.url_resolved || '';
                 var onClick = rUrl

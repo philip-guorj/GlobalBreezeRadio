@@ -17,7 +17,7 @@
             var url = resolveStreamUrl(st) || '';
             var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
-                + window._faviconImgTag(st.favicon, 'category-card-icon', '')
+                + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
                 + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name" title="' + escName + '">' + escName + '</div>'
                 + '<div class="category-card-meta">'
@@ -359,7 +359,7 @@
         var sid = station.id || station.uuid || '';
         return '<button type="button" class="recommend-card playlist-card" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + window._faviconImgTag(station.favicon, 'recommend-card-icon', '')
+            + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
             + _buildTimeSegmentBar(station)
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
@@ -561,7 +561,7 @@
                 var delayCls = delayClass(delayMs);
 
                 return '<div class="category-all-item" data-url="' + (resolveStreamUrl(station) || '') + '" data-station-id="' + (station.id || station.station_uuid || station.station_id || '') + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-                    + window._faviconImgTag(station.favicon, 'category-all-icon', '')
+                    + window._faviconImgTag(station.favicon, 'category-all-icon', '', '', station)
                     + '<div class="category-all-info">'
                     + '<div class="category-all-name">' + name + '</div>'
                     + '<div class="category-all-meta">'

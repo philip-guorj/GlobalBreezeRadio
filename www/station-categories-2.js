@@ -78,7 +78,7 @@
             var url = resolveStreamUrl(st) || '';
             var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
-                + window._faviconImgTag(st.favicon, 'category-card-icon', '')
+                + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
                 + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 + '<div class="category-card-meta">'
@@ -701,7 +701,7 @@
 
         return '<button type="button" class="' + cardCls + '"' + cardId + ' data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
-            + window._faviconImgTag(faviconOk ? station.favicon : '', 'station-card-icon', '')
+            + window._faviconImgTag(faviconOk ? station.favicon : '', 'station-card-icon', '', '', station)
             + _buildTimeSegmentBar(station)
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'

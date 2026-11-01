@@ -357,7 +357,7 @@
         return '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _escape(JSON.stringify(st)) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '"'
             + ' onclick="window.playStationByEl(this);event.stopPropagation();">'
-            + window._faviconImgTag(st.favicon, 'category-card-icon', '')
+            + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
             + tzBar
             + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="category-card-meta">'

@@ -94,6 +94,40 @@ function _iconRasterUrl(favicon) {
 }
 
 /**
+ * 空 favicon 台的兜底候选序列（与原生通知栏 stationIconCandidates 同一真源）：
+ * 字段为空时页面此前直接落 app-icon.png，而通知栏能按「<域名>/favicon.ico」猜测取到台标
+ * （如德云社相声合集）。这里复用同一候选序列经 /proxy/icon 抓取+落盘（落盘后静态直出），
+ * 页面与通知栏同源。station 或候选函数不可用时返回 []（退化为原行为，零回归）。
+ */
+function _faviconGuessCands(favicon, station) {
+    if (!station || typeof window._stationIconCandidates !== 'function') return [];
+    var ic = null;
+    try { ic = window._stationIconCandidates(station); } catch (e) { return []; }
+    if (!ic || !ic.cands || !ic.cands.length) return [];
+    var covered = faviconLocalUrl(favicon);   // local 阶段已覆盖的来源，去重
+    var out = [];
+    for (var i = 0; i < ic.cands.length; i++) {
+        var c = ic.cands[i];
+        if (!c || c === favicon || c === covered) continue;
+        if (out.indexOf(c) === -1) out.push(c);
+        if (out.length >= 2) break;
+    }
+    return out;
+}
+// 从 data-fav-cands 读回候选数组（encodeURIComponent 后以 '|' 连接，| 本身被编码为 %7C，不冲突）
+function _favParseCands(img) {
+    var raw = '';
+    try { raw = img.getAttribute('data-fav-cands') || ''; } catch (e) { return []; }
+    if (!raw) return [];
+    var parts = raw.split('|');
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+        try { out.push(decodeURIComponent(parts[i])); } catch (e) { out.push(parts[i]); }
+    }
+    return out;
+}
+
+/**
  * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
  * 最终兜底 app-icon.png）。
  * 背景：safeFaviconUrl 强制把 http 转 https，服务器全库里 http-only 的冷门台
@@ -191,12 +225,13 @@ function _refreshSvgIconCards(favicon, dataUrl) {
     }
 }
 
-window._faviconImgTag = function(favicon, cls, alt, style) {
+window._faviconImgTag = function(favicon, cls, alt, style, station) {
     var src = 'app-icon.png';
     var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
     var local = faviconLocalUrl(favicon);   // 服务端预下载的固化图标
     var stage = '';
     var remote = false;
+    var cands = [];
     if (local) {
         // 本地已缓存图标优先（nginx 静态直出，命中即返回）
         src = local; stage = 'local'; remote = true;
@@ -211,12 +246,17 @@ window._faviconImgTag = function(favicon, cls, alt, style) {
             src = _iconProxyUrl(favicon); stage = 'proxy';
         }
         remote = true;
+    } else if ((cands = _faviconGuessCands(favicon, station)).length) {
+        // 空 favicon 台：直接进猜测候选序列（与原生通知栏同源；/proxy/icon 抓取+落盘，
+        // 落盘后下次本地固化直出）。候选全败才落 app-icon.png。
+        src = _iconProxyUrl(cands[0]); stage = 'cand'; remote = true;
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
     if (style) html += ' style="' + String(style).replace(/"/g, '&quot;') + '"';
     if (remote) {
         html += ' data-fav-stage="' + stage + '"';
         if (favicon) html += ' data-fav-orig="' + String(favicon).replace(/"/g, '&quot;') + '"';
+        if (cands.length) html += ' data-fav-cands="' + cands.map(function (u) { return encodeURIComponent(u); }).join('|') + '"';
         html += ' data-fav-ts="' + Date.now() + '"';
         html += ' onload="window._faviconLoadOk && window._faviconLoadOk(this)"';
     }
@@ -230,7 +270,7 @@ window._faviconLoadOk = function(img) {
 };
 /**
  * 图标加载失败时推进到下一级来源；已切换返回 true，无来源可退返回 false。
- * 级联：本地固化图标(nginx 静态) → 服务端代理 /proxy/icon(抓取+落盘) → 默认图标。
+ * 级联：本地固化图标(nginx 静态) → 服务端代理 /proxy/icon(抓取+落盘) → 猜测候选(空字段台) → 默认图标。
  * 关键：本地图标 404 时【不】拉黑源站域名 —— 源站可能完全正常，只是我们没预下载到，
  * 拉黑会把本来能用的图标一并废掉（这正是原「域名级 24h 拉黑」的副作用来源）。
  */
@@ -254,7 +294,36 @@ function _faviconAdvance(img) {
         try { img.src = _iconProxyUrl(orig); } catch (e) { return false; }
         return true;
     }
-    // 'proxy' / 'svg-proxy' 均为终态：交由 _faviconLoadError 兜底为 app-icon.png
+    // 基础级联（local→proxy/svg-proxy）落空后，再试猜测候选序列（空字段台 / icon 字段台）
+    if (stage === 'proxy' || stage === 'svg-proxy') {
+        var _cands0 = _favParseCands(img);
+        var _i0 = parseInt(img.getAttribute('data-fav-cand-i') || '0', 10) || 0;
+        if (_i0 < _cands0.length) {
+            try {
+                img.setAttribute('data-fav-stage', 'cand');
+                img.setAttribute('data-fav-cand-i', String(_i0));
+                img.setAttribute('data-fav-ts', Date.now());
+                img.setAttribute('data-fav-start', '');   // 重置挂起计时，按新来源重新计时
+            } catch (e) { /* ignore */ }
+            try { img.src = _iconProxyUrl(_cands0[_i0]); } catch (e) { return false; }
+            return true;
+        }
+        return false;   // 无候选：交由 _faviconLoadError 兜底为 app-icon.png
+    }
+    if (stage === 'cand') {
+        var _cands1 = _favParseCands(img);
+        var _i1 = (parseInt(img.getAttribute('data-fav-cand-i') || '0', 10) || 0) + 1;
+        if (_i1 < _cands1.length) {
+            try {
+                img.setAttribute('data-fav-cand-i', String(_i1));
+                img.setAttribute('data-fav-ts', Date.now());
+                img.setAttribute('data-fav-start', '');
+            } catch (e) { /* ignore */ }
+            try { img.src = _iconProxyUrl(_cands1[_i1]); } catch (e) { return false; }
+            return true;
+        }
+        return false;   // 候选全败：交由 _faviconLoadError 兜底为 app-icon.png
+    }
     return false;
 }
 window._faviconLoadError = function(img) {
@@ -265,16 +334,20 @@ window._faviconLoadError = function(img) {
     if (img.src) { try { img.src = 'app-icon.png'; } catch (e) {} }
 };
 // 已存在于 DOM 的 <img> 元素（SPP 主图标/迷你条图标）绑定同一套兜底逻辑
-window._faviconBindImg = function(img, favicon) {
+window._faviconBindImg = function(img, favicon, station) {
     if (!img) return;
     var ok = !!favicon && (typeof isValidFavicon !== 'function' || isValidFavicon(favicon));
     var local = faviconLocalUrl(favicon);
     var stage = '', startSrc = '';
+    var cands = [];
     if (local) { startSrc = local; stage = 'local'; }
     else if (ok && !_favIsFailed(favicon)) {
         // SVG 走栅格化代理通道（/proxy/audio 返回 PNG）；其余走 /proxy/icon 抓取+落盘
         startSrc = _isSvgFavicon(favicon) ? _iconRasterUrl(favicon) : _iconProxyUrl(favicon);
         stage = _isSvgFavicon(favicon) ? 'svg-proxy' : 'proxy';
+    } else if ((cands = _faviconGuessCands(favicon, station)).length) {
+        // 空 favicon 台：从首个猜测候选起（对齐通知栏同源），失败由 _faviconAdvance 'cand' 级逐级推进
+        startSrc = _iconProxyUrl(cands[0]); stage = 'cand';
     }
     try {
         img.onerror = null;
@@ -285,6 +358,8 @@ window._faviconBindImg = function(img, favicon) {
         img.removeAttribute('data-http-tried');
         img.removeAttribute('data-fav-start');
         img.removeAttribute('data-fav-stage');
+        img.removeAttribute('data-fav-cands');
+        img.removeAttribute('data-fav-cand-i');
     } catch (e) { /* ignore */ }
     if (!startSrc) {
         try { img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
@@ -293,6 +368,8 @@ window._faviconBindImg = function(img, favicon) {
     try {
         img.setAttribute('data-fav-orig', favicon);
         img.setAttribute('data-fav-stage', stage);
+        if (cands.length) img.setAttribute('data-fav-cands', cands.map(function (u) { return encodeURIComponent(u); }).join('|'));
+        if (stage === 'cand') img.setAttribute('data-fav-cand-i', '0');
         img.setAttribute('data-fav-ts', Date.now());
         if (/^http:\/\//i.test(favicon)) img.setAttribute('data-http-src', favicon);
         img.onload = function() { try { img.setAttribute('data-fav-settled', '1'); } catch (e) {} };
@@ -354,10 +431,10 @@ function _favWatchdogTick() {
             try { img.setAttribute('data-fav-start', now); } catch (e) { /* ignore */ }
             continue;
         }
-        // proxy / svg-proxy 阶段走服务端抓取（SVG 还需栅格化，最长约 14s），
-        // 放宽挂起阈值，避免慢图标被误判成 APP 图标
+        // proxy / svg-proxy / cand 阶段走服务端抓取（cand 同为 /proxy/icon 抓取+落盘，
+        // SVG 还需栅格化，最长约 14s），放宽挂起阈值，避免慢图标被误判成 APP 图标
         var _stage = img.getAttribute('data-fav-stage');
-        var _limit = (_stage === 'proxy' || _stage === 'svg-proxy') ? 15000 : _FAV_HANG_TIMEOUT;
+        var _limit = (_stage === 'proxy' || _stage === 'svg-proxy' || _stage === 'cand') ? 15000 : _FAV_HANG_TIMEOUT;
         if (now - start < _limit) continue;
         _favFallback(img);              // 发起请求后超时未落定：判定为挂起
     }
@@ -850,7 +927,7 @@ function renderStationItemHTML(station, opts) {
             'onclick="' + opts.onclick + '(' + opts.idSuffix + ')">' +
             (opts.rankPrefix ? '<span class="station-rank">' + opts.rankPrefix + '</span>' : '') +
             '<div class="station-icon" aria-hidden="true">' +
-                window._faviconImgTag(station.favicon, '', '') +
+                window._faviconImgTag(station.favicon, '', '', '', station) +
             '</div>' +
             '<div class="station-info">' +
                 '<div class="station-name-row">' +
