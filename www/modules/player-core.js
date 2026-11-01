@@ -839,6 +839,50 @@
     }
 
     /**
+     * 计算电台图标 URL 候选（切台前"预写"与切台后"下发"的共用真源）：
+     *  - primary：首选图标 URL（本地固化图标 > 原始 favicon > 猜测的 <域名>/favicon.ico）；
+     *    "" = 本台完全无图标线索（favicon/icon 字段与可猜域名都没有）。
+     *  - cands：按优先级的候选数组，canvas 拉图逐个回退。
+     * 【修复 6.14.18】切台前 JS 把 primary 预写给原生（setStationIcon）：play 意图从此携带
+     * 本台正确归属（或 "" 显式"无图标"标记），原生在 play() 内同步决定"立即清旧台过渡图"
+     * 还是"保留过渡等异步加载"，不再依赖切台后的异步补发时序（旧时序下归属性状窗口会让
+     * 通知栏/锁屏卡在旧台 logo，且后续电台图标也可能被误判丢弃）。
+     */
+    function stationIconCandidates(station) {
+        if (!station) return { primary: '', cands: [] };
+        // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
+        // 避免远程 favicon 在手机端不可达时落到默认图标。
+        // faviconLocalUrl 仅按 hash 猜测本地 PNG 地址、不校验文件是否真实存在；未预下载成功的
+        // 电台（含 .ico 未被 worker 转 PNG 的）会拿到 404，故按 [本地固化图标, 原始 favicon]
+        // 顺序回退，任一成功即生成 PNG 下发。
+        var iconUrl = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '')
+            || station.favicon || station.icon || '';
+        var originalFavicon = station.favicon || station.icon || '';
+        var cands = [];
+        if (iconUrl) cands.push(iconUrl);
+        if (originalFavicon && cands.indexOf(originalFavicon) === -1) cands.push(originalFavicon);
+        // favicon 为空的台（全库实测 38%，中文热门台如 CCTV-13/CNR-1/AsiaFM/德云社都在内）：
+        // 按 homepage/流地址的域名猜测 <域名>/favicon.ico 兜底，交给 proxyBase 代理抓取
+        // （canvas 与原生 URL 快速通与列表同受服务端三出口加持）。
+        if (!originalFavicon) {
+            var _hosts = [];
+            var _srcUrl = station.url_resolved || station.url || '';
+            var _homeUrl = station.homepage || _srcUrl;
+            var _mh = /^https?:\/\/([^\/:?#]+)/i.exec(_homeUrl || '');
+            if (_mh) _hosts.push(_mh[1]);
+            var _ms = /^https?:\/\/([^\/:?#]+)/i.exec(_srcUrl || '');
+            if (_ms && _hosts.indexOf(_ms[1]) === -1) _hosts.push(_ms[1]);
+            for (var _hi = 0; _hi < _hosts.length && cands.length < 2; _hi++) {
+                var _guessed = 'https://' + _hosts[_hi] + '/favicon.ico';
+                if (cands.indexOf(_guessed) === -1) cands.push(_guessed);
+            }
+            if (!iconUrl && cands.length) iconUrl = cands[0];
+        }
+        return { primary: iconUrl, cands: cands };
+    }
+    window._stationIconCandidates = stationIconCandidates;
+
+    /**
      * 把当前电台的图标下发给原生（安卓通知栏 / iOS 锁屏·控制中心封面）。
      *
      * 两端共用同一份 canvas 产物：经服务端 /proxy/audio 代理拉图（响应带 ACAO:*，
@@ -860,37 +904,10 @@
         var hasAndroidSink = !!(rp && (rp.setStationIconBitmapFor || rp.setStationIconBitmap));
         if (!hasAndroidSink && !mh) return;
 
-        // 优先用服务端预下载的本地固化图标（与迷你播放条 _faviconBindImg 同源），
-        // 避免远程 favicon 在手机端不可达时落到默认图标。
-        // faviconLocalUrl 仅按 hash 猜测本地 PNG 地址、不校验文件是否真实存在；未预下载成功的
-        // 电台（含 .ico 未被 worker 转 PNG 的）会拿到 404，故下面按 [本地固化图标, 原始 favicon]
-        // 顺序回退，任一成功即生成 PNG 下发。
-        var iconUrl = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '')
-            || station.favicon || station.icon || '';
-        var originalFavicon = station.favicon || station.icon || '';
-        var iconCandidates = [];
-        if (iconUrl) iconCandidates.push(iconUrl);
-        if (originalFavicon && iconCandidates.indexOf(originalFavicon) === -1) iconCandidates.push(originalFavicon);
-        // favicon 为空的台（全库实测 38%，中文热门台如 CCTV-13/CNR-1/AsiaFM/德云社都在内）
-        // 此前 candidates 为空 → 直接 return → 通知栏永远只剩默认 APP 图标。列表 UI 有
-        // app-logo 兜底看不出端倪，通知栏就表现成「图标显示不出来」。服务端补齐工具
-        // （fetch_station_icons.py）只抓含 http(s) favicon 的台，空 favicon 台天然不在
-        // 任务集。这里按 homepage/流地址的域名猜测 <域名>/favicon.ico 兜底，交给
-        // proxyBase 代理抓取（canvas 与原生 URL 快速通与列表同受服务端三出口加持）。
-        if (!originalFavicon) {
-            var _hosts = [];
-            var _srcUrl = station.url_resolved || station.url || '';
-            var _homeUrl = station.homepage || _srcUrl;
-            var _mh = /^https?:\/\/([^\/:?#]+)/i.exec(_homeUrl || '');
-            if (_mh) _hosts.push(_mh[1]);
-            var _ms = /^https?:\/\/([^\/:?#]+)/i.exec(_srcUrl || '');
-            if (_ms && _hosts.indexOf(_ms[1]) === -1) _hosts.push(_ms[1]);
-            for (var _hi = 0; _hi < _hosts.length && iconCandidates.length < 2; _hi++) {
-                var _guessed = 'https://' + _hosts[_hi] + '/favicon.ico';
-                if (iconCandidates.indexOf(_guessed) === -1) iconCandidates.push(_guessed);
-            }
-            if (!iconUrl && iconCandidates.length) iconUrl = iconCandidates[0];
-        }
+        // 图标 URL 候选（预写与下发共用同一真源，见 stationIconCandidates）
+        var _ic = stationIconCandidates(station);
+        var iconUrl = _ic.primary;
+        var iconCandidates = _ic.cands;
 
         // 安卓「URL 快速通」：原生先拿地址，能直接取到就先显示（canvas 产物随后覆盖）
         if (rp && rp.setStationIcon) {
@@ -1238,6 +1255,15 @@
                         || /\.m3u8(\?|$)/i.test(String(resolveStreamUrl(station) || ''));
                     window.RadioPlayer.setCodec(_isHlsStation ? 'HLS' : (station.codec || station.stream_type || ''));
                 }
+                // 【修复 6.14.18】切台前预写本台图标归属："" = 本台无图标线索，原生在 play()
+                // 内同步清掉旧台过渡图（确定性行为，不依赖切台后异步补发）；非空则保留过渡。
+                // 旧 JS（热更前）不发此调用，play 意图仍携带上一台 URL → 保持旧过渡行为，向后兼容。
+                try {
+                    var _siPre = (window._stationIconCandidates ? window._stationIconCandidates(station) : null);
+                    if (window.RadioPlayer.setStationIcon) {
+                        window.RadioPlayer.setStationIcon(_siPre ? (_siPre.primary || '') : '');
+                    }
+                } catch (e) { /* ignore */ }
                 // 启动播放（先播再异步传图标，确保播放成功后才更新通知栏图标）
                 // 【回归修复】6.6.15/1019 的图标通道重构误删了下面这行 play() 调用，
                 // 导致点台后只有 UI 更新、原生 ExoPlayer 从未收到播放指令 → 声音停留在旧台。
@@ -1289,6 +1315,13 @@
             audio.load();
         }
 
+        // 【修复 6.14.18】同 ExoPlayer 路径：切台前预写本台图标归属（无原生桥的端自动跳过）
+        try {
+            var _siPre2 = (window._stationIconCandidates ? window._stationIconCandidates(station) : null);
+            if (window.RadioPlayer && window.RadioPlayer.setStationIcon) {
+                window.RadioPlayer.setStationIcon(_siPre2 ? (_siPre2.primary || '') : '');
+            }
+        } catch (e) { /* ignore */ }
         audio.play().then(() => {
             // window.currentStationIndex 已在前面同步设置
             startListenSession(station);  // 新收听会话

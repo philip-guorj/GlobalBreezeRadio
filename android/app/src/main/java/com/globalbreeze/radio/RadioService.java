@@ -897,6 +897,20 @@ public class RadioService extends Service {
         // 让 URL 加载通道自洽：不再依赖 JS 先调 setStationIcon() 的隐式时序，
         // 即使预加载通道未触发，buildNotification() 触发的加载也能正常落地。
         currentIconRequestUrl = (iconUrl != null && !iconUrl.isEmpty()) ? iconUrl : "";
+        // 【修复 6.14.18】空 URL = JS 切台前预写的显式"本台无图标线索"标记：
+        // 在 play() 内同步清掉上一台的过渡位图，通知栏/锁屏同帧回落 App 图标，
+        // 确定性行为、无意图竞态。"有线索但拉取全败"的场景仍由 6.14.17 的
+        // 事后清图通道（ACTION_CLEAR_STATION_ICON）兜底。
+        if (iconUrl == null || iconUrl.isEmpty()) {
+            if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
+                currentStationIconBitmap.recycle();
+            }
+            currentStationIconBitmap = null;
+            currentStationIconBitmapSourceUrl = "";
+            logToFile("🖼️ 本台无图标（空归属），已清旧位图回落 App 图标");
+        } else {
+            logToFile("🖼️ 切台图标归属: " + iconUrl.substring(0, Math.min(100, iconUrl.length())));
+        }
         // 切台时清空旧 EPG 副标题，等待 JS 侧推送新电台的节目信息
         this.currentSubtitle = "";
         // 【修复 6.12.19】切台时不立刻清空旧图标位图，而是保留作为过渡，
