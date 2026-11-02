@@ -5,6 +5,7 @@ FastAPI + Jinja2，端口 8300
 
 启动: uvicorn admin_server:app --host 0.0.0.0 --port 8300
 """
+import ast
 import json
 import logging
 import os
@@ -17,6 +18,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
 from urllib.parse import quote
 
 import httpx
@@ -692,8 +694,51 @@ def get_column_info(table_name: str) -> list[dict]:
 _TEXT_TYPES = ("text", "character varying", "character", "varchar", "char", "citext")
 _TRUE_VALUES = {"true", "t", "1", "yes", "on"}
 
+#: 需要规范成合法 JSON 文本的列类型
+_JSON_TYPES = ("json", "jsonb")
 
-def coerce_for_db(data_type: str, v):
+
+def _json_text(v):
+    """把任意形态的 JSON 值规范成合法 JSON 文本。
+
+    背景：后台编辑表单提交上来的是字符串，而 JSONB 列回填进表单时曾用
+    Jinja 直接渲染 Python dict，得到 `{'mixed': 3}`（单引号）——写回 jsonb
+    列会报 "invalid input syntax for type json ... Token \\"'\\" is invalid"。
+    这里做兜底：dict/list 直接序列化；字符串先按 JSON 解析校验，失败再尝试
+    用 literal_eval 修复 Python repr（历史表单/导出的脏写法）。
+    """
+    if v is None:
+        return None
+    if isinstance(v, (dict, list, bool, int, float)):
+        return json.dumps(v, ensure_ascii=False)
+    s = str(v).strip()
+    if s == "":
+        return None
+    try:
+        json.loads(s)
+        return s
+    except (ValueError, TypeError):
+        pass
+    try:
+        repaired = ast.literal_eval(s)
+    except (ValueError, SyntaxError, TypeError):
+        raise ValueError(f"不是合法 JSON（{s[:60]}）")
+    return json.dumps(repaired, ensure_ascii=False)
+
+
+def _form_value(data_type: str, v):
+    """编辑表单回填值：JSON/JSONB 列序列化成合法 JSON 文本，其余原样。"""
+    if v is None:
+        return ""
+    if (data_type or "").lower() in _JSON_TYPES and not isinstance(v, str):
+        try:
+            return json.dumps(v, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return ""
+    return v
+
+
+def coerce_for_db(data_type: Optional[str], v):
     """把表单提交的字符串按列类型转换成数据库可接受的值。
 
     表单所有字段都以字符串提交，空串 '' 直接写进 INTEGER / TIMESTAMPTZ / BOOLEAN /
@@ -709,6 +754,8 @@ def coerce_for_db(data_type: str, v):
             return "" if any(t in dt for t in _TEXT_TYPES) else None
         if dt == "boolean":
             return s.lower() in _TRUE_VALUES
+        if dt in _JSON_TYPES:
+            return _json_text(s)
         return s
     return v
 
@@ -801,8 +848,12 @@ def insert_record(table_key: str, data: dict):
     for k, v in data.items():
         if k in cfg.get("readonly_cols", []):
             continue
+        try:
+            coerced = coerce_for_db(types.get(k), v)
+        except ValueError as e:
+            return None, f"字段 {k}: {e}"
         cols.append(k)
-        vals.append(coerce_for_db(types.get(k), v))
+        vals.append(coerced)
     if not cols:
         return None, "没有可插入的字段"
     placeholders = ", ".join(["%s"] * len(cols))
@@ -831,8 +882,12 @@ def update_record(table_key: str, record_id, data: dict):
     for k, v in data.items():
         if k in cfg.get("readonly_cols", []) or k == pk:
             continue
+        try:
+            coerced = coerce_for_db(types.get(k), v)
+        except ValueError as e:
+            return False, f"字段 {k}: {e}"
         sets.append(f"{k} = %s")
-        vals.append(coerce_for_db(types.get(k), v))
+        vals.append(coerced)
     if not sets:
         return False, "没有可修改的字段"
     vals.append(record_id)
@@ -2372,7 +2427,9 @@ def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
                     "name": cname,
                     "type": ci["data_type"],
                     "notnull": ci["is_nullable"] == "NO" and cname not in cfg["readonly_cols"],
-                    "value": record.get(cname),
+                    # jsonb 在 Python 侧是 dict/list，直接交给 Jinja 会渲染成
+                    # {'k': v}（单引号，非法 JSON），必须序列化成合法 JSON 文本
+                    "value": _form_value(ci["data_type"], record.get(cname)),
                 })
     
     tpl = _env.get_template("db_table.html")
