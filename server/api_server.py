@@ -198,6 +198,32 @@ class LenientJSONMiddleware:
 
 app.add_middleware(LenientJSONMiddleware)
 
+# ============================================================
+# 边缘缓存：只读参考 API 带 Cache-Control，让 Cloudflare 边缘命中
+# （用户→CF 边缘→新加坡源站的往返从每次请求降为 60s 一次，TTFB 大幅下降）
+# 个性化列表 /api/v1/stations 登录时有 AI 重排（skip_auth），仅匿名请求可边缘缓存；
+# Cloudflare 本身也不缓存带 Authorization 头的请求，双保险。
+# ============================================================
+_EDGE_CACHABLE_GETS = {
+    "/api/v1/states",
+    "/api/v1/countries",
+    "/api/v1/stations/top",
+    "/api/v1/stations/builtin",
+    "/api/v1/stations/new",
+}
+
+
+@app.middleware("http")
+async def add_edge_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.method == "GET" and response.status_code == 200:
+        path = request.url.path
+        if path in _EDGE_CACHABLE_GETS or (
+            path == "/api/v1/stations" and "authorization" not in request.headers
+        ):
+            response.headers["Cache-Control"] = "public, max-age=60"
+    return response
+
 
 # ============================================================
 # 启动时自动执行数据库迁移
