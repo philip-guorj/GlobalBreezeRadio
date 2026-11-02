@@ -908,8 +908,26 @@
             var cu = String(c.countrycode || '').toUpperCase();
             return (c.country || c.countrycode) && cu !== 'XX';
         });
-        // 按电台数量降序
-        var sorted = rows.slice().sort(function(a, b) { return (b.total || 0) - (a.total || 0); });
+        // 合并历史重复国家码（US/us、Russia/The Russian Federation 等大小写/别名分行）：
+        // 台数累加，代码与国家名取台数最多的行为准，避免同一国家出现多行
+        var mergedMap = {};
+        var mergedRows = [];
+        rows.forEach(function(c) {
+            var key = String(c.countrycode || '').toUpperCase();
+            var t = c.total || 0;
+            if (!key) { mergedRows.push({ countrycode: c.countrycode, country: c.country, total: t }); return; }
+            var it = mergedMap[key];
+            if (!it) {
+                it = { countrycode: c.countrycode, country: c.country, total: t, _top: t };
+                mergedMap[key] = it;
+                mergedRows.push(it);
+            } else {
+                it.total += t;
+                if (t > it._top) { it._top = t; it.countrycode = c.countrycode; it.country = c.country; }
+            }
+        });
+        // 按电台数量降序（用合并后的总台数）
+        var sorted = mergedRows.slice().sort(function(a, b) { return (b.total || 0) - (a.total || 0); });
         // 过滤同时匹配原名/国家码/译名（zh 界面输入「美国」也能筛出 United States）
         var filtered = sorted.filter(function(c) {
             var raw = String(c.country || '').toLowerCase();
