@@ -826,9 +826,8 @@ class AiService:
                                 f"Provider [{name}] 重试后仍返回空内容，放弃"
                             )
                         break
-                    if not validator:
-                        return content, name
-                    if validator(content, name):
+                    if not validator or validator(content, name):
+                        logger.info(f"AI 调用成功: provider={name}, model={model}")
                         return content, name
                     # 验证失败：第一次重试，第二次放弃该 Provider
                     if attempt == 0:
