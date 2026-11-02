@@ -6,7 +6,7 @@
         var existing = document.querySelector('.explore-overlay');
         if (existing) { existing.remove(); return; }
         // picker 头部国家名跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名
-        var _cn = ((_t('countryNames') || {})[_exploreState.country]) || _exploreState.countryName || '';
+        var _cn = ((_t('countryNames') || {})[String(_exploreState.country || '').toUpperCase()]) || _exploreState.countryName || '';
         var overlay = document.createElement('div');
         overlay.className = 'explore-overlay';
         overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header"><span>' + _escapeHtml(_cn) + '</span><button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreStateList">' + _t('exploreLoading') + '</div></div>';
@@ -19,7 +19,13 @@
         fetch(apiBase + '/states?country=' + _exploreState.country)
             .then(function(r) { return r.json(); })
             .then(function(j) {
-                var data = j.data || [];
+                // 剔除「其他/??」兜底项，按电台数量降序
+                var data = (j.data || [])
+                    .filter(function(s) {
+                        var n = String(s.state || '').trim().toLowerCase();
+                        return !!n && n !== 'other' && n !== 'others' && n !== 'xx' && n !== '??' && n !== 'none' && n !== '无';
+                    })
+                    .sort(function(a, b) { return (b.total || 0) - (a.total || 0); });
                 var list = document.getElementById('exploreStateList');
                 if (!list) return;
                 var _t = window.t || function(k) { return k; };

@@ -903,27 +903,25 @@
         if (!list) return;
         var f = filter.toLowerCase();
         var _t = window.t || function(k) { return k; };
-        // 国家名跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名（en 界面 countryNames 即英文表，等于原样显示）
+        // 国家名跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名；码值统一大写查表（数据里有小写码）
         var cNames = _t('countryNames') || {};
+        function _codeUpper(c) { return String(c.countrycode || '').toUpperCase(); }
         function _dispName(c) {
-            var raw = c.country || c.countrycode || '??';
-            return cNames[c.countrycode] || raw;
+            var raw = c.country || c.countrycode || '';
+            return cNames[_codeUpper(c)] || raw;
         }
-        // 按显示名排序，便于查找；中文界面按拼音、英文界面按字母；完全空则排最后
-        var _sortLocale = (typeof window.getLanguage === 'function' && window.getLanguage() === 'zh') ? 'zh-Hans-CN' : 'en';
-        var sorted = data.slice().sort(function(a, b) {
-            var na = _dispName(a).trim();
-            var nb = _dispName(b).trim();
-            if (!na && !nb) return 0;
-            if (!na) return 1;
-            if (!nb) return -1;
-            return na.localeCompare(nb, _sortLocale);
+        // 剔除「??/其它」兜底行：国家码与国家名都缺失的不展示；XX 是「其他」汇聚桶，也不展示
+        var rows = data.filter(function(c) {
+            var cu = String(c.countrycode || '').toUpperCase();
+            return (c.country || c.countrycode) && cu !== 'XX';
         });
+        // 按电台数量降序
+        var sorted = rows.slice().sort(function(a, b) { return (b.total || 0) - (a.total || 0); });
         // 过滤同时匹配原名/国家码/译名（zh 界面输入「美国」也能筛出 United States）
         var filtered = sorted.filter(function(c) {
-            var raw = (c.country || '').toLowerCase();
-            var code = (c.countrycode || '').toLowerCase();
-            var tr = String(cNames[c.countrycode] || '').toLowerCase();
+            var raw = String(c.country || '').toLowerCase();
+            var code = String(c.countrycode || '').toLowerCase();
+            var tr = String(cNames[_codeUpper(c)] || '').toLowerCase();
             return raw.indexOf(f) >= 0 || code.indexOf(f) >= 0 || tr.indexOf(f) >= 0;
         });
         if (!filtered.length) {
@@ -936,7 +934,7 @@
             var code = c.countrycode || '';
             var total = c.total || 0;
             // 用原始国家名编码（encodeURIComponent 不编码单引号，需强制转 %27，保证 onclick 属性安全且显示无实体污染）
-            var encName = encodeURIComponent(c.country || c.countrycode || '??').replace(/'/g, '%27');
+            var encName = encodeURIComponent(c.country || c.countrycode || '').replace(/'/g, '%27');
             return '<div class="explore-picker-item" onclick="_selectCountry(\'' + code + '\',\'' + encName + '\')">'
                 + '<span class="explore-picker-name">' + name + '</span>'
                 + '<span class="explore-picker-count">' + total + '台</span></div>';
@@ -969,7 +967,7 @@
         // 选中国家按钮跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名
         if (btn) {
             btn.textContent = _exploreState.country
-                ? (cNames[_exploreState.country] || _exploreState.countryName || _t('exploreAll'))
+                ? (cNames[String(_exploreState.country).toUpperCase()] || _exploreState.countryName || _t('exploreAll'))
                 : _t('exploreAll');
         }
         // 关闭 picker

@@ -190,3 +190,38 @@ describe('applyTranslations DOM 更新', () => {
     expect(document.querySelector('[data-category="favorites"]')?.textContent).toBe('Favor');
   });
 });
+
+// ── 地区译名表（countryNames / stateNames）──
+describe('地区译名表（Top 200 覆盖，无兜底桶）', () => {
+  it('zh countryNames：Top 国家命中、无 XX 兜底', () => {
+    loadI18n();
+    const m = window.t('countryNames');
+    expect(m.US).toBe('美国');
+    expect(m.DE).toBe('德国');
+    expect(m.GR).toBe('希腊');
+    expect(m.BA).toBe('波黑');
+    expect(m.CD).toBe('刚果(金)');
+    expect(m.XX).toBeUndefined();
+    // 旧表没有、Top 200 必须命中的代码抽查
+    ['UG', 'DO', 'ME', 'MK', 'CV', 'CW', 'XK', 'BQ', 'VA', 'IO', 'AS', 'GI'].forEach(cc => {
+      expect(m[cc], cc).toBeTruthy();
+    });
+  });
+
+  it('zh stateNames：Top 省州命中、无「其他」兜底', () => {
+    loadI18n();
+    const m = window.t('stateNames');
+    expect(m['California']).toBe('加利福尼亚');
+    expect(m['Sydney NSW']).toBe('悉尼（新州）');
+    expect(m['Ciudad de México']).toBe('墨西哥城');
+    expect(m['Москва']).toBe('莫斯科');
+    expect(m["Provence-Alpes-Côte d'Azur"]).toBe('普罗旺斯-阿尔卑斯-蔚蓝海岸');
+    expect(m['Others']).toBeUndefined();
+  });
+
+  it('en countryNames：XX 兜底已移除（查不到回退 API 原名）', () => {
+    loadI18n();
+    window.setLanguage('en');
+    expect(window.t('countryNames').XX).toBeUndefined();
+  });
+});
