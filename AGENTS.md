@@ -85,6 +85,7 @@ python deploy_all.py                      # 全量：前端+server+api+APK上传
 - ⚠️ `npm run deploy` / `deploy_www.py` / `deploy_all.py` / `hot_update_only.py` / `publish_apk.py` 全是**生产发放**，执行前必须拿到用户明确指令（见开头「生产写入红线」）。沙箱对应 `scripts/deploy_sandbox.py`、`scripts/build_sandbox_apk.py`。
 - 跨平台 Python 入口一律走 `node scripts/py.mjs <script.py>`（自动探测 python3/python，可 `BR_PYTHON=` 覆盖），npm scripts 里不要写死 `python`。
 - iOS：Xcode 构建；推送真机用 `npx cap open ios` → 选真机 Run；出 IPA 用 `cd ios/App && ./build_ipa.sh [--upload]`（ASC 凭据读 `.env` 的 `BR_APPLE_*`）。
+- **iOS store 签名回退（2026-11-03 起）**：本机 Xcode 无 Apple 账号，`build_ipa.sh` 的 automatic 导出会失败并自动回退 `scripts/asc_profile_sign.py`（本机最新 BreezeRadio App Store 描述文件 + 其 pin 证书手动重签）。描述文件只能在 ASC 网页版新建/下载——证书轮转或新建 profile 后，跑一次 `python3 scripts/install_asc_profile.py <下载的.mobileprovision>` 安装，回退会自动选到它。上传 ASC 仍逐次单独批准（见「部署与构建批准规则」）。
 
 ## 部署要点
 

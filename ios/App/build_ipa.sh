@@ -7,6 +7,12 @@
 # 证书会使旧证书失效，手动 profile 锁定的旧证书导致 exportArchive 报
 # "profile doesn't include signing certificate"。automatic 可跟随证书轮转。
 # 归档（xcodebuild archive）仍按 target 配置执行，导出阶段自动重签。
+# 2026-11-03 起：本机 Xcode 无 Apple 账号，automatic 导出会报 "No Accounts / No profiles"。
+# 步骤 2 因此带回退：失败时自动改用 scripts/asc_profile_sign.py —— 用本机最新的
+# BreezeRadio App Store 描述文件 + 其 pin 证书手动重签归档里的 App.app。
+# 证书轮转后若回退报 "profile pin 的证书不在钥匙串"，到 ASC 网页版（Certificates,
+# Identifiers & Profiles → Profiles）新建绑定新证书的 App Store profile 并下载，
+# 跑一次 python3 scripts/install_asc_profile.py <下载的.mobileprovision> 即可。
 #
 # 用法：
 #   cd ios/App && ./build_ipa.sh            # 仅构建+导出，产出 build/ipa/App.ipa（store 签名）
@@ -41,12 +47,15 @@ xcodebuild archive \
   -configuration Release -destination 'generic/platform=iOS' \
   -archivePath build/App.xcarchive
 
-echo "== 2/3 导出 .ipa (automatic 签名，Xcode 自动拉取 App Store 描述文件) =="
-xcodebuild -exportArchive \
+echo "== 2/3 导出 .ipa (automatic 签名；失败则回退本地 profile 手动重签) =="
+if ! xcodebuild -exportArchive \
   -archivePath build/App.xcarchive \
   -exportOptionsPlist exportOptions.plist \
   -exportPath build/ipa \
-  -allowProvisioningUpdates
+  -allowProvisioningUpdates; then
+  echo "⚠️ automatic 签名导出失败（本机 Xcode 无账号 / 无匹配 profile），回退 scripts/asc_profile_sign.py 手动重签"
+  python3 "$ROOT/scripts/asc_profile_sign.py" build/App.xcarchive build/ipa
+fi
 IPA=$(ls build/ipa/*.ipa | head -1)
 echo "✅ IPA: $(pwd)/$IPA"
 
