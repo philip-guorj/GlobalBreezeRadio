@@ -10,6 +10,7 @@
 - **一致性校验**：`python scripts/version_sync.py --check`
 - **版本规则**：新功能/模块 → minor；bug fix/优化 → patch；`versionCode` 每次 +1
 - **归档**：热更包 `releases/web-{versionCode}.zip`；APK/AAB 同样归档在 `releases/`
+- **build 号备注（2026-11-03）**：iOS 签名链路测试 build 已占用 ASC 构建号 **1245**（6.17.5/1245，ASC VALID，新证书 537D31 签名）；下次发版 `versionCode` 从 **1246** 起。
 
 > 任何代码改动（JS / Python / server / www）都必须先升版，否则会导致热更死锁：
 > 老设备已标记旧 `versionCode`，只有检测到更新的版本号才会放行下载。

@@ -8,6 +8,9 @@
 # "profile doesn't include signing certificate"。automatic 可跟随证书轮转。
 # 归档（xcodebuild archive）仍按 target 配置执行，导出阶段自动重签。
 # 2026-11-03 起：本机 Xcode 无 Apple 账号，automatic 导出会报 "No Accounts / No profiles"。
+# ⚠️ 改 build 号别直接 plutil 改归档里的 Info.plist：altool 本地校验认不了被
+# plutil 重写的 plist（报假的 "Missing Bundle Version"），必须用
+# xcodebuild archive ... CURRENT_PROJECT_VERSION=<n> 重新归档。
 # 步骤 2 因此带回退：失败时自动改用 scripts/asc_profile_sign.py —— 用本机最新的
 # BreezeRadio App Store 描述文件 + 其 pin 证书手动重签归档里的 App.app。
 # 证书轮转后若回退报 "profile pin 的证书不在钥匙串"，到 ASC 网页版（Certificates,
