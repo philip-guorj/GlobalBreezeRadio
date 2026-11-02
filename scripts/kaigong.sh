@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
-# 开工：一键准备开发 context（只读，不改仓库）
+# 开工：一键准备开发 context（git pull 同步远端，不改本地代码逻辑）
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 
 echo "===== 开工 · Context 简报 ====="
+
+# 0) 同步远端：git pull（只拉代码，不改本地逻辑；有本地改动会先提示）
+if git rev-parse --verify origin/HEAD >/dev/null 2>&1 || git remote | grep -q .; then
+  echo "--- 同步远端 (git pull) ---"
+  if git pull --no-rebase 2>&1 | tail -3; then
+    echo "✅ 已同步远端"
+  else
+    echo "⚠️ git pull 未成功（可能有本地未提交改动或冲突），简报基于当前本地状态"
+  fi
+fi
+echo
 echo "仓库: $(pwd)"
 echo
 echo "--- Git 状态 ---"
