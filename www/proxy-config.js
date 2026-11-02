@@ -8,7 +8,7 @@
         useCloudProxy: true,
         
         // 云端代理服务器地址（部署后填写）
-        cloudProxyUrl: 'https://dev.breezeradio.com.cn/proxy/audio?url=',
+        cloudProxyUrl: 'https://breezeradio.com.cn/proxy/audio?url=',
 
         // 边缘解析基地址（家服关机也能播云收藏）：CF Worker /resolve/{uuid} 读 KV
         cfResolveBase: 'https://globalbreezeradio.com/resolve/',
@@ -17,7 +17,7 @@
         localProxyUrl: 'http://localhost:3000/proxy/audio?url=',
         
         // 云端页面代理地址
-        cloudPageProxyUrl: 'https://dev.breezeradio.com.cn/proxy/page?url=',
+        cloudPageProxyUrl: 'https://breezeradio.com.cn/proxy/page?url=',
         
         // 本地页面代理地址
         localPageProxyUrl: 'http://localhost:3000/proxy/page?url=',
@@ -317,7 +317,7 @@
     function _exitUrlOf(idx, orig) {
         if (idx === 0) return orig.replace(/^http:\/\//, 'https://');
         if (idx === 1) {
-            return (CONFIG.cloudProxyUrl || 'https://dev.breezeradio.com.cn/proxy/audio?url=')
+            return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=')
                 + encodeURIComponent(orig);
         }
         if (idx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(orig);
@@ -453,7 +453,7 @@
     // 与 BR_FAILOVER._exitUrlOf 逻辑对称，供 station-manager.getAudioUrl 查表优先用
     function brGetExitUrl(host, origUrl, exitIdx) {
         if (exitIdx === 0) return origUrl.replace(/^http:\/\//, 'https://');
-        if (exitIdx === 1) return (CONFIG.cloudProxyUrl || 'https://dev.breezeradio.com.cn/proxy/audio?url=') + encodeURIComponent(origUrl);
+        if (exitIdx === 1) return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=') + encodeURIComponent(origUrl);
         if (exitIdx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(origUrl);
         return null;
     }

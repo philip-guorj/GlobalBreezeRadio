@@ -243,11 +243,11 @@
     function getApiBase() {
         if (window.API_BASE) return window.API_BASE;
         // auth 接口在独立服务（端口 8200），nginx 映射为 /auth/
-        return 'https://dev.breezeradio.com.cn';
+        return 'https://breezeradio.com.cn';
     }
     function getV2ApiBase() {
         if (window.API_BASE) return window.API_BASE.replace('/api','/api/v2');
-        return 'https://dev.breezeradio.com.cn/api/v2';
+        return 'https://breezeradio.com.cn/api/v2';
     }
 
     function authPost(endpoint, data) {

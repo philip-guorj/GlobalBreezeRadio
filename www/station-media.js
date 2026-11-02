@@ -6,7 +6,7 @@
 // 且部分变量通过隐式赋值创建（如 _currentListenStation），严格模式会抛 ReferenceError。
 
 // ============ 全局配置 ============
-var API_BASE_URL = 'https://dev.breezeradio.com.cn';  // API 基础 URL
+var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
 
 // ============ 全局变量（与 index.html 共享）============
     let stations = [];

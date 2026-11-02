@@ -22,7 +22,7 @@ window._brCacheProgress = new Map();           // 下载进度（供下载管理
 
 // 获取云端代理基础 URL
 function _getProxyBase() {
-    return (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://dev.breezeradio.com.cn/proxy/audio?url=';
+    return (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
 }
 
 // fetch 网络超时包装（薄包装，委托统一的 apiFetch）

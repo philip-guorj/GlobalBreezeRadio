@@ -249,7 +249,7 @@
     function loadTileStations(group, tile, panel) {
         var apiBase = (typeof window.getApiUrl === 'function')
             ? window.getApiUrl('').replace(/\/+$/, '')
-            : 'https://dev.breezeradio.com.cn/api/v1';
+            : 'https://breezeradio.com.cn/api/v1';
         var _t = window.t || function(k) { return k; };
 
     // ============ 电台数量规则 ============

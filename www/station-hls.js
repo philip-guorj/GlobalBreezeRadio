@@ -137,7 +137,7 @@ function _hlsConfig(loader) {
 window._hlsConfig = _hlsConfig;
 
 async function _loadHlsViaProxy(m3u8Url, audioEl, index) {
-    var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://dev.breezeradio.com.cn/proxy/audio?url=';
+    var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
     var hls = new Hls(_hlsConfig(_createHlsProxyLoader(pb)));
     hls.loadSource(m3u8Url);
     hls.attachMedia(audioEl);

@@ -19,7 +19,7 @@
 // 原生 HLS 兼容层 (v5.31.13 / code761)
 //
 // 背景：ExoPlayer 只按 URL「末段路径」的扩展名推断媒体类型。HLS 电台走代理后地址是
-//   https://dev.breezeradio.com.cn/proxy/audio?url=<源地址>   ← 末段是 audio，没有 .m3u8
+//   https://breezeradio.com.cn/proxy/audio?url=<源地址>   ← 末段是 audio，没有 .m3u8
 // 会被判为 ProgressiveMediaSource，把 playlist 文本当音频解码 → UnrecognizedInputFormat
 // → 所有「走代理的 HLS 电台」全部播不出声（BBC 等国外 HLS、cctv13 等国内 HLS 都中）。
 //
@@ -34,7 +34,7 @@
 // 取不到桥（极老 APK）时按老 APK 处理：做后缀兜底更安全。
 // ============================================================
 const NATIVE_HLS_MIN_CODE = 761;
-const HLS_PROXY_BASE = 'https://dev.breezeradio.com.cn/proxy/audio.m3u8?url=';
+const HLS_PROXY_BASE = 'https://breezeradio.com.cn/proxy/audio.m3u8?url=';
 
 function nativeHlsSupported() {
   try {
@@ -105,7 +105,7 @@ const DOMESTIC_DIRECT_HOSTS = [
   'cri.cn',
   'rthk.hk',
   'ifeng.com',
-  'dev.breezeradio.com.cn',
+  'breezeradio.com.cn',
   'qtfm.cn',
   'goldfm.cn',
   'cnr.cn',
@@ -322,7 +322,7 @@ const ProxyHandler = {
 // 云端代理配置（与备份版 getAudioUrl() 行为一致）
 // 放在文件顶部，确保 createRouter 执行前已定义
 window.RadioConfig = window.RadioConfig || {
-  cloudProxyUrl: 'https://dev.breezeradio.com.cn/proxy/audio?url=',
+  cloudProxyUrl: 'https://breezeradio.com.cn/proxy/audio?url=',
 };
 
 const handlers = [HlsHandler, DirectHandler, IcecastHandler, ProxyHandler];
@@ -333,7 +333,7 @@ function createRouter(config) {
     // Web 和 Native 统一使用云端代理（避免本地服务器无法访问境外流）
     proxyUrl: (window.Capacitor && window.RadioPlayer)
       ? (window.RadioConfig.cloudProxyUrl || '')
-      : (window.RadioConfig.cloudProxyUrl || 'https://dev.breezeradio.com.cn/proxy/audio?url='),
+      : (window.RadioConfig.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url='),
     ...config,
   };
 

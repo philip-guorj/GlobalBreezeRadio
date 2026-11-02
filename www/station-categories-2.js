@@ -1,6 +1,6 @@
     window._openStatePicker = function() {
         if (!_exploreState.country) return;
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         var _t = window.t || function(k) { return k; };
         // 关闭已打开的 picker
         var existing = document.querySelector('.explore-overlay');
@@ -213,7 +213,7 @@
      */
     async function _exploreAISearch(kw, seq, el) {
         var _t = window.t || function(k) { return k; };
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         var url = apiBase + '/ai/semantic-search?q=' + encodeURIComponent(kw) + '&limit=12&rerank=1';
         if (window.Entitlement) {
             url += '&platform=' + encodeURIComponent(window.Entitlement.platform())
@@ -274,7 +274,7 @@
 
     /** 简单搜索：/explore 关键词 + 筛选。固定取 100 条，不做翻页。 */
     function _exploreFetchAPI(kw, seq, el) {
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         var _t = window.t || function(k) { return k; };
 
         var params = [];
@@ -543,7 +543,7 @@
 
     function _uploadVoice(blob) {
         var _t = window.t || function(k) { return k; };
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://dev.breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
         if (apiBase.slice(-3) !== '/v1') apiBase += '/v1';
         var url = apiBase + '/ai/transcribe';
         var qs = [];

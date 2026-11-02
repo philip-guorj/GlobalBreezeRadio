@@ -230,7 +230,7 @@
         if (/\.m3u8(\?|$)/i.test(url)) {
             if (!_isServerOffline && typeof window.isDeadHlsHost === 'function'
                 && window.isDeadHlsHost(url)) {
-                var hlsProxyBase = 'https://dev.breezeradio.com.cn/proxy/audio?url=';
+                var hlsProxyBase = 'https://breezeradio.com.cn/proxy/audio?url=';
                 console.log('[getAudioUrl] HLS 主机直连不可达，改走服务端代理:', url.substring(0, 60));
                 return hlsProxyBase + encodeURIComponent(url);
             }
@@ -241,7 +241,7 @@
                 if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_fhHost)) {
                     console.log('[getAudioUrl] FOREIGN_HLS 直连已记失败，改用主代理:',
                         url.substring(0, 60));
-                    return 'https://dev.breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+                    return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
                 }
                 console.log('[getAudioUrl] FOREIGN_HLS_HOSTS 命中，直连优先（主代理兜底）:',
                     url.substring(0, 60));
@@ -269,7 +269,7 @@
                 && window.isDomesticDirectUrl(url);
             if (_isCnWhitelist && !_isServerOffline) {
                 console.log('[getAudioUrl] 国内白名单 http 音频 → 走主代理(Mixed Content 防护):', url.substring(0, 60));
-                return 'https://dev.breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+                return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
             }
             console.log('[getAudioUrl] http 音频 → 升级 https 直连(Mixed Content 防护):', url.substring(0, 60));
             return url.replace('http://', 'https://');
@@ -301,7 +301,7 @@
         }
         // 无学习表记录：直连优先，看门狗 6s 无数据切主代理并记入直连失败表
         if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_brHost)) {
-            return 'https://dev.breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+            return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
         }
         return url.replace(/^http:\/\//, 'https://');
     }
@@ -864,7 +864,7 @@
     // 与备用电台同样的策略：启动时立即用 APK 内嵌数据（秒开+离线兜底），
     // 后台静默从 API 拉最新数据更新
     function _refreshPlaylistsData() {
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         // 用 fetch（而非 XHR），15 秒超时（playlists 响应较大，弱网下 5s 不够曾被误杀）
         var controller = new AbortController();
         var timer = setTimeout(function() { controller.abort(); }, 15000);
@@ -888,7 +888,7 @@
     // 未就绪/离线时，slot 判定退回本地“按星期”判断。
     function _refreshDateStatus(retries) {
         retries = retries || 0;
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         var controller = new AbortController();
         var timer = setTimeout(function() { controller.abort(); }, 15000);
         fetch(apiBase + '/date-status', { signal: controller.signal, mode: 'cors' })
@@ -924,7 +924,7 @@
     // 原静态文件 stations_top.js 改为 API 动态拉取：启动后先以内置/兜底数据秒开，
     // 后台静默从 /api/v1/stations/top 拉最新数据更新 window.TOP_DURATION_STATIONS
     function _refreshTopStations() {
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         // 用 fetch（而非 XHR），8 秒超时
         var controller = new AbortController();
         var timer = setTimeout(function() { controller.abort(); }, 8000);
@@ -1052,7 +1052,7 @@
     function _fetchNearbyStations(loc) {
         if (!loc || !loc.country) return;
         var cc = (loc.country || '').toUpperCase();
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         var keys = [];
         if (loc.state_name) keys.push(loc.state_name);
         if (loc.state && loc.state !== loc.state_name) keys.push(loc.state);
@@ -1154,7 +1154,7 @@
     // 缓存最新检测结果，供所有页面渲染时使用
     window._connectivityStatus = { time: '', label: 'checking', dotColor: '#aaa' };
     function _checkConnectivity() {
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         var t0 = Date.now();
         fetch(apiBase + '/ping', { mode: 'cors' })
             .then(function(r) {
@@ -1195,7 +1195,7 @@
     // 缓存最新统计结果，供所有页面渲染时使用
     window._stationStats = null;
     function _fetchStationStats() {
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1');
+        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         fetch(apiBase + '/stats', { mode: 'cors' })
             .then(function(r) {
                 if (!r.ok) throw new Error(r.status);

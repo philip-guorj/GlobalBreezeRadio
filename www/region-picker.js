@@ -41,7 +41,7 @@
     function _apiBase() {
         return (typeof window.getApiUrl === 'function')
             ? window.getApiUrl()
-            : 'https://dev.breezeradio.com.cn/api/v1';
+            : 'https://breezeradio.com.cn/api/v1';
     }
 
     function _isZh() {

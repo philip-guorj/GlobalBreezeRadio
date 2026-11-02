@@ -5,7 +5,7 @@
  *   await exportAllAudio()
  *
  * 或通过 URL 参数触发：
- *   https://dev.breezeradio.com.cn/?export=1
+ *   https://breezeradio.com.cn/?export=1
  *
  * 导出后会自动下载 JSON 文件，然后用 Python 脚本转码：
  *   python scripts/export_mp3.py --from-json exported_audio.json

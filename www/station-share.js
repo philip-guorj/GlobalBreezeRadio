@@ -79,7 +79,7 @@
         if (favicon) params.set('favicon', favicon);
         params.set('lang', lang);
         
-        var originalUrl = 'https://dev.breezeradio.com.cn/live/' + (uuid || 'unknown');
+        var originalUrl = 'https://breezeradio.com.cn/live/' + (uuid || 'unknown');
         if (params.toString()) {
             originalUrl += '?' + params.toString();
         }
@@ -122,7 +122,7 @@
                 shortCode = parts[parts.length - 1] || '';
             }
             if (shortCode || uuid) {
-                fetch((API_BASE_URL || 'https://dev.breezeradio.com.cn') + '/api/v2/share/log', {
+                fetch((API_BASE_URL || 'https://breezeradio.com.cn') + '/api/v2/share/log', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

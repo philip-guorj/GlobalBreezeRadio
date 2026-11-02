@@ -37,7 +37,7 @@
     function v2Base() {
         var b = (typeof global.getApiUrl === 'function')
             ? global.getApiUrl('')
-            : 'https://dev.breezeradio.com.cn/api/v1';
+            : 'https://breezeradio.com.cn/api/v1';
         return b.replace(/\/v1\/?$/, '/v2');
     }
 

@@ -40,7 +40,7 @@ window.safeFaviconUrl = safeFaviconUrl;
 // 而服务器侧三出口最优覆盖率 93%。
 // 哈希契约已实测：Python 与 Node 在 400 条真实 URL 上 400/400 一致，21147 条零碰撞。
 // ⚠️ 改动 _brIconHash 必须同步改 server/icon_fetcher.py 的 icon_hash。
-var _FAV_LOCAL_BASE = 'https://dev.breezeradio.com.cn';
+var _FAV_LOCAL_BASE = 'https://breezeradio.com.cn';
 
 function _brIconHash(url) {
     var bytes;
@@ -89,7 +89,7 @@ function _iconProxyUrl(favicon) {
 // 通知栏正常」（如 NPO Radio 1 的 .svg 台标）。
 function _iconRasterUrl(favicon) {
     var base = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
-        || 'https://dev.breezeradio.com.cn/proxy/audio?url=';
+        || 'https://breezeradio.com.cn/proxy/audio?url=';
     return base + encodeURIComponent(favicon);
 }
 
@@ -187,7 +187,7 @@ window._prefetchSvgIcon = function(favicon) {
     if (!apiBase) return Promise.resolve();
     // 使用 /proxy/audio 代理获取（带 CORS），然后 canvas 转 base64
     var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
-        || 'https://dev.breezeradio.com.cn/proxy/audio?url=';
+        || 'https://breezeradio.com.cn/proxy/audio?url=';
     // 备用出口：Render 已于 2026-09 挂起，已替换为 Cloudflare Worker（CF Worker 美国出口）；
     // favicon 场景无需容灾，单点尝试即可
     return new Promise(function(resolve) {

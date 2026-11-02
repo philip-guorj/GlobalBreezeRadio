@@ -98,7 +98,7 @@
         if (cached && (now - cached.t) < _dbRecCacheTTL) return Promise.resolve(cached.list);
         // in-flight 复用：避免重试期间同一电台重复请求
         if (_dbRecInflight[uuid]) return _dbRecInflight[uuid];
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://dev.breezeradio.com.cn/api/v1';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         var timer = setTimeout(function() { if (ctrl) ctrl.abort(); }, 8000);
         var p = fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12', ctrl ? { signal: ctrl.signal, mode: 'cors' } : { mode: 'cors' })
@@ -1351,7 +1351,7 @@
             btn.textContent = _reportText('reportSubmitting', '提交中…');
 
             var suid = st.station_uuid || st.uuid || '';
-            var base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://dev.breezeradio.com.cn';
+            var base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL : 'https://breezeradio.com.cn';
             var deviceId = (window.Entitlement && window.Entitlement.deviceId) ? window.Entitlement.deviceId() : '';
 
             fetch(base + '/api/v1/stations/report', {
