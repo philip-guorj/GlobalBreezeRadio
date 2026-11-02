@@ -425,7 +425,7 @@
             return Promise.resolve(quick);
         }
 
-        // 5) 首次运行：等待定位，失败回落 IP
+        // 5) 首次运行：等浏览器定位结果，失败回落 IP
         return _latch(_gpsThenIp(false));
     }
 

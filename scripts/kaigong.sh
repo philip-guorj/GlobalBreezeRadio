@@ -36,6 +36,6 @@ echo "--- 沙箱（直接打开即可看最新版，无需重部署）---"
 echo "  https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615"
 echo
 echo "--- 进行中 TODO / 待办标记（www/android/ios）---"
-rg -n --max-columns 200 --glob '!www/hls.js' "TODO|FIXME|XXX|待补|待定" www android/app/src/main/java 2>/dev/null | head -20 || echo "  (无)"
+rg -n --pcre2 --max-columns 200 --glob '!www/hls.js' "TODO|FIXME|XXX|待补|(?<!等)待定" www android/app/src/main/java 2>/dev/null | head -20 || echo "  (无)"
 echo
 echo "✅ context 就绪。要续某个具体任务，直接说，例如：'继续查锁屏图标切换'。"
