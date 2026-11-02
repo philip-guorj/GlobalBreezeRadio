@@ -578,7 +578,7 @@
             box.appendChild(noRegTip);
         }
 
-        // 5.1 隐私披露（App 内显著提示）：语音搜索录音仅用于转写，不保存原始音频；
+        // 5.1 隐私披露（App 内显著提示）：
         // 登录仅同步权益，不作广告用途。
         var privacyNote = document.createElement('div');
         privacyNote.textContent = _t2('voicePrivacyNote');

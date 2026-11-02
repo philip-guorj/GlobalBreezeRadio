@@ -656,23 +656,16 @@
             + '    </button>'
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
-            // 语音搜索胶囊按钮，独立一行
-            + '  <button class="explore-mic-fab" id="exploreMicBtn" title="' + _t('voiceSearch') + '" aria-label="' + _t('voiceSearch') + '">'
-+ '<span class="explore-mic-icon">🎤</span>'
-+ '<span class="explore-mic-text">' + _t('voiceBtnLabel') + '</span>'
-+ '</button>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>';
 
         container.innerHTML = html + _buildConnectivityHTML();
         // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
         if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
-        if (typeof window._syncVoiceBtn === 'function') window._syncVoiceBtn();
         if (!window._brAiLockHooked) {
             window._brAiLockHooked = true;
             document.addEventListener('br:auth-changed', function() {
                 if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
-                if (typeof window._syncVoiceBtn === 'function') window._syncVoiceBtn();
             });
         }
     }
