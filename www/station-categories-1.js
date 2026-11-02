@@ -902,23 +902,37 @@
         var list = document.getElementById('exploreCountryList');
         if (!list) return;
         var f = filter.toLowerCase();
-        // 按国家名（字母）排序，便于查找；排序 key 与显示一致（country || countrycode），完全空则排最后
+        var _t = window.t || function(k) { return k; };
+        // 国家名跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名（en 界面 countryNames 即英文表，等于原样显示）
+        var cNames = _t('countryNames') || {};
+        function _dispName(c) {
+            var raw = c.country || c.countrycode || '??';
+            return cNames[c.countrycode] || raw;
+        }
+        // 按显示名排序，便于查找；中文界面按拼音、英文界面按字母；完全空则排最后
+        var _sortLocale = (typeof window.getLanguage === 'function' && window.getLanguage() === 'zh') ? 'zh-Hans-CN' : 'en';
         var sorted = data.slice().sort(function(a, b) {
-            var na = (a.country || a.countrycode || '').trim();
-            var nb = (b.country || b.countrycode || '').trim();
+            var na = _dispName(a).trim();
+            var nb = _dispName(b).trim();
             if (!na && !nb) return 0;
             if (!na) return 1;
             if (!nb) return -1;
-            return na.localeCompare(nb, 'en');
+            return na.localeCompare(nb, _sortLocale);
         });
-        var filtered = sorted.filter(function(c) { return (c.country || '').toLowerCase().indexOf(f) >= 0 || (c.countrycode || '').toLowerCase().indexOf(f) >= 0; });
+        // 过滤同时匹配原名/国家码/译名（zh 界面输入「美国」也能筛出 United States）
+        var filtered = sorted.filter(function(c) {
+            var raw = (c.country || '').toLowerCase();
+            var code = (c.countrycode || '').toLowerCase();
+            var tr = String(cNames[c.countrycode] || '').toLowerCase();
+            return raw.indexOf(f) >= 0 || code.indexOf(f) >= 0 || tr.indexOf(f) >= 0;
+        });
         if (!filtered.length) {
-            list.innerHTML = '<div class=\"explore-picker-empty\">' + (window.t || function(k){return k;})('exploreNoResults') + '</div>';
+            list.innerHTML = '<div class="explore-picker-empty">' + _t('exploreNoResults') + '</div>';
             return;
         }
-        list.innerHTML = '<div class="explore-picker-item" onclick="_selectCountry(\'\',\'\')"><span class="explore-picker-name">' + (window.t || function(k){return k;})('exploreAll') + '</span><span class="explore-picker-count"></span></div>'
+        list.innerHTML = '<div class="explore-picker-item" onclick="_selectCountry(\'\',\'\')"><span class="explore-picker-name">' + _t('exploreAll') + '</span><span class="explore-picker-count"></span></div>'
             + filtered.map(function(c) {
-            var name = _escapeHtml(c.country || c.countrycode || '??');
+            var name = _escapeHtml(_dispName(c));
             var code = c.countrycode || '';
             var total = c.total || 0;
             // 用原始国家名编码（encodeURIComponent 不编码单引号，需强制转 %27，保证 onclick 属性安全且显示无实体污染）
@@ -949,8 +963,15 @@
         _exploreState.country = code || null;
         _exploreState.countryName = name ? decodeURIComponent(name) : null;
         _exploreState.state = null;
+        var _t = window.t || function(k) { return k; };
+        var cNames = _t('countryNames') || {};
         var btn = document.getElementById('exploreCountryBtn');
-        if (btn) btn.textContent = _exploreState.countryName || (window.t || function(k){return k;})('exploreAll');
+        // 选中国家按钮跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名
+        if (btn) {
+            btn.textContent = _exploreState.country
+                ? (cNames[_exploreState.country] || _exploreState.countryName || _t('exploreAll'))
+                : _t('exploreAll');
+        }
         // 关闭 picker
         _closeExplorePicker();
         // 加载省/州

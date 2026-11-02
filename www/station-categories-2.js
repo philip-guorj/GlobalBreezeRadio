@@ -5,9 +5,11 @@
         // 关闭已打开的 picker
         var existing = document.querySelector('.explore-overlay');
         if (existing) { existing.remove(); return; }
+        // picker 头部国家名跟随界面语言：countryNames 有译名用译名，查不到回退 API 原名
+        var _cn = ((_t('countryNames') || {})[_exploreState.country]) || _exploreState.countryName || '';
         var overlay = document.createElement('div');
         overlay.className = 'explore-overlay';
-        overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header"><span>' + _escapeHtml(_exploreState.countryName || '') + '</span><button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreStateList">' + _t('exploreLoading') + '</div></div>';
+        overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header"><span>' + _escapeHtml(_cn) + '</span><button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreStateList">' + _t('exploreLoading') + '</div></div>';
         // 挂载到按钮所在行（position:relative），使 top:100% 的下拉紧贴按钮下方，而非 explore-section 底部
         var stateBtn = document.getElementById('exploreStateBtn');
         var row = stateBtn ? stateBtn.closest('.explore-row') : null;
@@ -45,8 +47,12 @@
 
     window._selectState = function(name) {
         _exploreState.state = name ? decodeURIComponent(name) : null;
+        var _t = window.t || function(k) { return k; };
+        var sn = _t('stateNames') || {};
+        var raw = _exploreState.state;
         var btn = document.getElementById('exploreStateBtn');
-        if (btn) btn.textContent = _exploreState.state || '省/州（不限）';
+        // 省/州按钮跟随界面语言：stateNames 有译名用译名，查不到回退 API 原名；不限用对应语言文案
+        if (btn) btn.textContent = raw ? (sn[raw] || sn[raw.toLowerCase()] || raw) : _t('exploreStateUnlimited');
         var overlay = document.querySelector('.explore-overlay');
         if (overlay) overlay.remove();
     };
@@ -273,40 +279,71 @@
     }
 
     /** 简单搜索：/explore 关键词 + 筛选。固定取 100 条，不做翻页。 */
-    function _exploreFetchAPI(kw, seq, el) {
+    /** 单次 /explore 请求：参数构造与结果解析都收敛在这里，供原词与英文补充词并行调用；失败不抛错，返回 {ok,data} */
+    function _exploreFetchOne(keyword) {
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
-        var _t = window.t || function(k) { return k; };
-
         var params = [];
         if (_exploreState.continent) params.push('continent=' + _exploreState.continent);
         if (_exploreState.country) params.push('country=' + _exploreState.country);
         if (_exploreState.state) params.push('state=' + encodeURIComponent(_exploreState.state));
         if (_exploreState.category) params.push('category=' + _exploreState.category);
         if (_exploreState.language) params.push('language=' + _exploreState.language);
-        if (kw) params.push('keyword=' + encodeURIComponent(kw));
+        if (keyword) params.push('keyword=' + encodeURIComponent(keyword));
         params.push('limit=100');
 
         var url = apiBase + '/explore?' + params.join('&');
+        return fetch(url)
+            .then(function(r) { return r.json(); })
+            .then(function(j) { return { ok: true, data: (j && j.data) || [] }; })
+            .catch(function() { return { ok: false, data: [] }; });
+    }
+
+    /**
+     * 简单搜索入口：原词结果在前；中文界面下再按本地翻译的英文词补搜一遍（query-en.js 护栏：
+     * 仅 zh + 含 CJK + 词典全命中才返回非 null，翻译绝不出网），英文结果去重后排在后面。
+     */
+    function _exploreFetchAPI(kw, seq, el) {
+        var _t = window.t || function(k) { return k; };
+        var enKw = (typeof window.queryToEn === 'function') ? window.queryToEn(kw) : null;
+
         el.innerHTML = '<div class="explore-loading">' + _t('exploreLoading') + '</div>';
 
-        fetch(url)
-            .then(function(r) { return r.json(); })
-            .then(function(j) {
+        Promise.all([_exploreFetchOne(kw), enKw ? _exploreFetchOne(enKw) : Promise.resolve({ ok: true, data: [] })])
+            .then(function(res) {
                 if (seq !== _exploreReqSeq) return;
-                var data = j.data || [];
-                if (!data.length) {
+                var orig = res[0], sup = res[1];
+                if (!orig.ok && !sup.ok) {
+                    el.innerHTML = '<div class="explore-empty">' + _t('exploreFailed') + '</div>';
+                    return;
+                }
+                // 原始结果在前，英文补充结果按 station_uuid||id||url 去重后追加
+                var merged = orig.data.slice();
+                var seen = {};
+                for (var i = 0; i < merged.length; i++) {
+                    var m = merged[i];
+                    seen[m.station_uuid || m.id || m.url || ''] = 1;
+                }
+                for (var k = 0; k < sup.data.length; k++) {
+                    var s = sup.data[k];
+                    var key = s.station_uuid || s.id || s.url || '';
+                    if (!seen[key]) { seen[key] = 1; merged.push(s); }
+                }
+                if (!merged.length) {
                     el.innerHTML = '<div class="explore-empty">' + _t('exploreNoResults') + '</div>';
                     return;
                 }
-                // 固定 100 条上限：保存完整数据集，分页只在本地这 100 条里翻
-                _exploreResultsData = { stations: data, offset: 0, pageSize: 12, keyword: kw };
-                el.innerHTML = '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', data.length) + '</div>'
+                // 原词没搜到、英文补搜有结果时，给一句说明（zh 界面才会走到这里）
+                var hint = '';
+                if (!orig.data.length && enKw) {
+                    hint = '<div class="explore-en-hint" style="padding:8px 12px;font-size:12px;color:var(--gray-500,#999)">'
+                        + _t('exploreEnHint').replace('{0}', _escapeHtml(kw)).replace('{1}', _escapeHtml(enKw)) + '</div>';
+                }
+                // 保存完整数据集，分页只在本地合并集里翻（「加载更多」行为不变）
+                _exploreResultsData = { stations: merged, offset: 0, pageSize: 12, keyword: kw };
+                el.innerHTML = hint
+                    + '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', merged.length) + '</div>'
                     + '<div class="category-grid"></div>';
                 _renderExploreChunk(el);
-            })
-            .catch(function() {
-                if (seq !== _exploreReqSeq) return;
-                el.innerHTML = '<div class="explore-empty">' + _t('exploreFailed') + '</div>';
             });
     }
 

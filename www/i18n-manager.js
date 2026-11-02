@@ -928,6 +928,7 @@ const translations = {
         searchStationCount: '{0}个电台',
         searchEmptyHint: '尝试其他关键词或浏览分类',
         searchResults: '搜索结果',
+        exploreEnHint: '「{0}」没有结果，以下按英文「{1}」补充搜索',
         countryNames: {
             CN: '中国', US: '美国', GB: '英国', JP: '日本', KR: '韩国', FR: '法国',
             DE: '德国', RU: '俄罗斯', ES: '西班牙', PT: '葡萄牙', IT: '意大利',
@@ -2003,6 +2004,7 @@ const translations = {
         searchStationCount: '{0} stations',
         searchEmptyHint: 'Try different keywords or browse categories',
         searchResults: 'Search Results',
+        exploreEnHint: 'No results for "{0}"; these are from an English search for "{1}"',
         countryNames: {
             CN: 'China', US: 'United States', GB: 'United Kingdom', JP: 'Japan', KR: 'South Korea',
             FR: 'France', DE: 'Germany', RU: 'Russia', ES: 'Spain', PT: 'Portugal',
