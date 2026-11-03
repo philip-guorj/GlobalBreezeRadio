@@ -5019,16 +5019,20 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 方案1 三列节奏：手机 3 列（最小卡片宽 104px），宽屏/平板自动加列；14px 间距留白 */
+            /* 方形卡：手机 3 列 + 20px 大间距；卡片宽随列宽、高=宽（1:1 方形），宽屏自动加列 */
             grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-            gap: 14px;
+            gap: 20px;
             justify-content: stretch;
         }
         #pageHome .recommend-card {
-            padding: 0;
+            /* 方形卡（1:1）：图标居中在上、文字在下，内容整体垂直居中 */
+            aspect-ratio: 1 / 1;
+            padding: 8px;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            align-items: center;
+            justify-content: center;
             background: var(--card-surface);
             border: 1px solid var(--card-border);
             border-radius: 16px;
@@ -5039,35 +5043,37 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标铺满卡片顶部正方形区域，但 logo 完整显示（contain 等比不裁切，两侧余白由底色填） */
+        /* 台标为卡片内居中的圆角方块（52% 卡宽），logo 完整显示（contain 不裁切，余白由底色填） */
         #pageHome .recommend-card-icon {
             display: block;
-            width: 100%;
+            width: 52%;
             height: auto;
             aspect-ratio: 1 / 1;
-            max-width: none;
+            max-width: 68px;
             min-width: 0;
             object-fit: contain;
-            border-radius: 0;
+            border-radius: 10px;
             background: var(--gray-200);
             outline: none;
-            margin: 0;
+            margin: 0 auto 2px;
         }
-        /* 四段音质条（tz-bar）保留：DOM 顺序在图标与台名之间，通用规则已有短细居中样式 */
+        /* 四段音质条（tz-bar）保留：图标与台名之间，紧凑间距 */
+        #pageHome .recommend-card .tz-bar {
+            margin: 1px auto 3px;
+        }
         #pageHome .recommend-card-label {
             display: block;
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
-            font-size: var(--font-13);   /* 方案1：13px 两行（0.75 缩放后 ≈9.8px），长名换行不撑破卡片 */
+            font-size: var(--font-13);   /* 方形卡内单行省略（完整名在 title 属性），0.75 缩放后 ≈9.8px */
             font-weight: 600;
             color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
             margin: 0;
-            padding: 6px 8px 0;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            white-space: normal;
-            word-break: break-word;
+            padding: 0;
+            -webkit-line-clamp: 1;
+            white-space: nowrap;
+            word-break: normal;
             overflow: hidden;
             text-overflow: ellipsis;
         }
@@ -5075,10 +5081,10 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: var(--font-9);   /* 改走字号变量：吃到全局 0.75 缩放（此前直写 9px 不缩放） */
+            font-size: var(--font-9);   /* 走字号变量：吃到全局 0.75 缩放 */
             color: var(--gray-500);
             gap: 4px;
-            padding: 2px 8px 8px;
+            padding: 2px 0 0;
         }
         /* 播放环压在最上层 */
         #pageHome .recommend-card .card-ring { z-index: 3; }
