@@ -5019,8 +5019,8 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 自动扩列：手机约 4 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 80px） */
-            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            /* 自动扩列：手机约 5 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 60px） */
+            grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
             gap: 10px;
             justify-content: stretch;
         }
@@ -5030,7 +5030,6 @@
             aspect-ratio: 1 / 1;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
             background: var(--gray-200);
             border: 1px solid var(--card-border);
             border-radius: 16px;
@@ -5041,42 +5040,29 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标铺满卡片：cover 裁切成正方形；图片未加载完/兜底时用底色垫底 */
+        /* 台标占卡片上半区（cover 裁切）；max-width 必须放开，否则通用规则 96px 上限会留右竖条 */
         #pageHome .recommend-card-icon {
-            position: absolute;
-            inset: 0;
+            flex: 1 1 auto;
+            min-height: 0;
             width: 100%;
-            height: 100%;
-            max-width: none;   /* 通用 .recommend-card-icon 的 max-width:96px 会漏进来，把台标钉在卡片左侧留右竖条，必须显式放开 */
+            max-width: none;
             min-width: 0;
             object-fit: cover;
             border-radius: 0;
             background: var(--gray-200);
             outline: none;
             margin: 0;
-            z-index: 0;
         }
-        /* 图块内隐藏四段音质条（与图片抢戏），名称/状态行压在底部渐变遮罩上 */
+        /* 图块内隐藏四段音质条（与图片抢戏）；名称/状态行落在卡片 surface 色条上 */
         #pageHome .recommend-card .tz-bar { display: none; }
-        #pageHome .recommend-card::after {
-            content: '';
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: 62%;
-            background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 55%, rgba(0, 0, 0, 0) 100%);
-            z-index: 1;
-            pointer-events: none;
-        }
+        /* 台名学习分类页 .category-card-name：surface 色条底，文字色随主题（暗色下 --gray-600 自动翻浅） */
         #pageHome .recommend-card-name {
-            position: relative;
-            z-index: 2;
+            flex: 0 0 auto;
             font-size: var(--font-12);
             font-weight: 600;
-            color: #fff;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-            padding: 0 8px 2px;
+            color: var(--gray-600);
+            background: var(--card-surface);
+            padding: 3px 6px 1px;
             margin: 0;
             /* 单行省略：完整名保留在 title 属性 */
             -webkit-line-clamp: 1;
@@ -5086,12 +5072,12 @@
             text-overflow: ellipsis;
         }
         #pageHome .recommend-card-meta {
-            position: relative;
-            z-index: 2;
-            font-size: 10px;
-            color: rgba(255, 255, 255, 0.85);
-            gap: 5px;
-            padding: 0 8px 7px;
+            flex: 0 0 auto;
+            font-size: 9px;
+            color: var(--gray-500);
+            gap: 4px;
+            padding: 0 6px 5px;
+            background: var(--card-surface);
         }
         /* 播放环压在最上层 */
         #pageHome .recommend-card .card-ring { z-index: 3; }
