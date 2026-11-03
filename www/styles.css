@@ -5019,8 +5019,8 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐 高级质感（scoped to #pageHome，不影响 .category-card 等独立组件） ===== */
         #pageHome .recommend-grid {
-            /* 自动扩列：手机约 2 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 118px） */
-            grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+            /* 自动扩列：手机约 3 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 96px，与分类页密度一致） */
+            grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
             gap: 12px;
             justify-content: stretch;
         }
@@ -5038,9 +5038,12 @@
             background: var(--card-surface);
         }
         #pageHome .recommend-card-icon {
-            width: 52px;
-            height: 52px;
-            max-width: 56px;
+            /* 台标随卡片宽度等比缩放（卡片变小图标跟着缩，保持高级感比例） */
+            width: 46%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            max-width: 64px;
+            object-fit: cover;
             border-radius: 13px;
             background: var(--gray-100);
             outline: 1px solid rgba(0,0,0,0.08);
@@ -5048,10 +5051,16 @@
             margin: 0 auto 8px;
         }
         #pageHome .recommend-card-name {
-            font-size: var(--font-14);
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-800);
             margin-bottom: 2px;
+            /* 单行省略：卡片高度统一，长名不撑高（完整名在 title 属性里） */
+            -webkit-line-clamp: 1;
+            white-space: nowrap;
+            word-break: normal;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         #pageHome .recommend-card-meta {
             font-size: 11px;
