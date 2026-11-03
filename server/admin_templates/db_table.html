@@ -62,8 +62,8 @@
     <thead><tr>
       {% for col in list_cols %}
       {% if col in ts_cols %}
-      <th class="resizable" data-col="{{ col }}_date" style="width:110px">{{ _names.get(col, col) }}·日期<span class="resize-handle"></span></th>
-      <th class="resizable" data-col="{{ col }}_time" style="width:90px">{{ _names.get(col, col) }}·时间<span class="resize-handle"></span></th>
+      <th class="resizable" data-col="{{ col }}_date" style="width:110px">日期<span class="resize-handle"></span></th>
+      <th class="resizable" data-col="{{ col }}_time" style="width:90px">时间<span class="resize-handle"></span></th>
       {% else %}
       <th class="resizable" data-col="{{ col }}">{{ _names.get(col, col) }}<span class="resize-handle"></span></th>
       {% endif %}
