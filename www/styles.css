@@ -5081,9 +5081,9 @@
             #pageHome .recommend-card .tz-bar { width: 60%; }
         }
         #pageHome .recommend-card .tz-bar .tz-seg:nth-child(1) { position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 8px 8px 0 0; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(2) { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; border-radius: 0 8px 8px 0; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(2) { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; height: auto; border-radius: 0 8px 8px 0; }
         #pageHome .recommend-card .tz-bar .tz-seg:nth-child(3) { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; border-radius: 0 0 8px 8px; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(4) { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; border-radius: 8px 0 0 8px; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(4) { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; height: auto; border-radius: 8px 0 0 8px; }
         /* 文字区（台名+标识）：台标下方常规流，左对齐 */
         #pageHome .recommend-card-label {
             display: block;
