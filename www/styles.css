@@ -5146,18 +5146,18 @@
             color: var(--gray-500);
         }
 
-        /* ===== 搜索（探索）结果 / 分类栏目卡：套用首页推荐卡样式（1269）=====
+        /* ===== 搜索（探索）结果 / 分类栏目卡：套用首页推荐卡样式（1270；选择器用 .explore-results 同时覆盖探索 Tab 与首页内嵌探索视图）=====
            5 列竖卡网格（minmax 60px，与 #pageHome .recommend-grid 同规格）；台标 1:1 满宽方框
            contain 完整显示；四段线 84% 宽在台名上方；台名/国家+延迟左对齐（--font-8）；
            播放态取消主题色框，改由右上角均衡器芯片 + 台名主题色标识（与推荐卡方案B 一致）。
            收藏行式布局（#favGrid / .fav-group-body / .fg-select-body）以 :not(#favGrid) 排除，不受影响。 */
-        #pageExplore .category-grid,
+        .explore-results .category-grid,
         #pageHome .category-grid:not(#favGrid) {
             grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
             gap: 14px;
             justify-content: stretch;
         }
-        #pageExplore .category-grid .category-card,
+        .explore-results .category-grid .category-card,
         #pageHome .category-grid:not(#favGrid) .station-card {
             padding: 0;
             text-align: left;
@@ -5166,7 +5166,7 @@
             border-radius: 16px;
             box-shadow: var(--shadow-sm);
         }
-        #pageExplore .category-grid .category-card-icon,
+        .explore-results .category-grid .category-card-icon,
         #pageHome .category-grid:not(#favGrid) .station-card-icon {
             display: block;
             width: 100%;
@@ -5179,7 +5179,7 @@
             background: var(--gray-200);
             margin: 0;
         }
-        #pageExplore .category-grid .category-card .tz-bar,
+        .explore-results .category-grid .category-card .tz-bar,
         #pageHome .category-grid:not(#favGrid) .station-card .tz-bar {
             position: static;
             display: flex;
@@ -5187,7 +5187,7 @@
             max-width: none;
             margin: 4px auto 2px;
         }
-        #pageExplore .category-grid .category-card-name,
+        .explore-results .category-grid .category-card-name,
         #pageHome .category-grid:not(#favGrid) .station-card-name {
             display: block;
             font-size: var(--font-8);
@@ -5200,7 +5200,7 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        #pageExplore .category-grid .category-card-meta,
+        .explore-results .category-grid .category-card-meta,
         #pageHome .category-grid:not(#favGrid) .station-card-meta {
             display: flex;
             flex-wrap: nowrap;
@@ -5209,11 +5209,11 @@
             font-size: var(--font-8);
             color: var(--gray-500);
         }
-        #pageExplore .category-grid .category-card-flag,
+        .explore-results .category-grid .category-card-flag,
         #pageHome .category-grid:not(#favGrid) .station-card-flag {
             font-size: var(--font-8);
         }
-        #pageExplore .category-grid .speech-rate-badge,
+        .explore-results .category-grid .speech-rate-badge,
         #pageHome .category-grid:not(#favGrid) .speech-rate-badge {
             font-size: var(--font-8);
             padding: 1px 4px;
@@ -5221,19 +5221,19 @@
         }
         /* 播放态取消主题色框：环常隐 + 中性外影，均衡器芯片与台名主题色替代
            （card-eq 由 _buildStationCard / _renderExploreChunk 在 DOM 尾部生成） */
-        #pageExplore .category-grid .category-card .card-ring,
+        .explore-results .category-grid .category-card .card-ring,
         #pageHome .category-grid:not(#favGrid) .station-card .card-ring {
             display: none;
         }
-        #pageExplore .category-grid .category-card.playing,
+        .explore-results .category-grid .category-card.playing,
         #pageHome .category-grid:not(#favGrid) .station-card.playing {
             box-shadow: var(--shadow-sm);
         }
-        #pageExplore .category-grid .category-card.playing .card-eq,
+        .explore-results .category-grid .category-card.playing .card-eq,
         #pageHome .category-grid:not(#favGrid) .station-card.playing .card-eq {
             display: flex;
         }
-        #pageExplore .category-grid .category-card.playing .category-card-name,
+        .explore-results .category-grid .category-card.playing .category-card-name,
         #pageHome .category-grid:not(#favGrid) .station-card.playing .station-card-name {
             color: var(--primary);
         }
