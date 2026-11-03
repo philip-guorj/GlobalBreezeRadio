@@ -4458,7 +4458,7 @@
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             flex: 1 1 auto;
             min-width: 0;
-            font-size: var(--font-15);
+            font-size: var(--font-12);   /* 比「我们的分组」栏目标题（--font-14）再小一档 */
             font-weight: 600;
             color: var(--gray-700);
             white-space: nowrap;
