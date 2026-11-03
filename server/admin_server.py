@@ -1844,9 +1844,10 @@ def vip_proofs_page(request: Request, offset: int = 0, limit: int = 50,
         params.append(status)
     q = (q or "").strip()
     if q:
-        where.append("(p.transfer_no = %s OR u.email ILIKE %s OR u.name ILIKE %s OR p.user_id::text = %s)")
+        where.append("(p.transfer_no = %s OR u.email ILIKE %s OR u.name ILIKE %s OR p.user_id::text = %s "
+                     "OR p.owner_email ILIKE %s OR p.owner_name ILIKE %s OR p.device_id ILIKE %s OR p.contact_email ILIKE %s)")
         like = f"%{q}%"
-        params.extend([q, like, like, q])
+        params.extend([q, like, like, q, like, like, like, like])
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
 
     counts = {"pending": 0, "verified": 0, "rejected": 0}
@@ -1875,6 +1876,7 @@ def vip_proofs_page(request: Request, offset: int = 0, limit: int = 50,
                 SELECT p.id, p.user_id, p.platform, p.transfer_no, p.amount, p.payee,
                        p.method, p.status, p.review_note, p.reviewed_by, p.reviewed_at,
                        p.vip_expires_at, p.created_at, p.screenshot_path, p.contact_email,
+                       p.owner_name, p.owner_email, p.device_id,
                        u.email, u.name
                 FROM vip_payment_proofs p
                 LEFT JOIN users u ON u.id = p.user_id

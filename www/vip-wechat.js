@@ -125,6 +125,26 @@
             email.style.cssText = 'width:100%;box-sizing:border-box;font-size:14px;padding:10px 12px;'
                 + 'margin-bottom:6px;border:1px solid #ddd;border-radius:10px;background:#fff;color:#333;';
 
+            // 6.17.7 登录态引导：未登录付款权益只挂本设备，引导先登录，避免"付了钱找不到账号"
+            var loginHint = document.createElement('div');
+            (function () {
+                var info = null;
+                try { info = (typeof global.getUserInfo === 'function') ? global.getUserInfo() : null; } catch (e) { /* ignore */ }
+                if (token() && info && (info.email || info.name)) {
+                    loginHint.textContent = _t('vipWechatGrantToAccount', '将开通到你登录的账号：{0}').replace('{0}', info.email || info.name);
+                    loginHint.style.cssText = 'font-size:12px;color:#07a35a;margin:0 0 8px;line-height:1.5;';
+                    loginHint._accountEmail = info.email || '';
+                } else {
+                    loginHint.innerHTML = _t('vipWechatAnonWarnPre', '未登录：VIP 仅在本设备有效。')
+                        + '<a id="brVipWxGoLogin" style="color:#007aff;font-weight:600;cursor:pointer">' + _t('vipWechatGoLogin', '先登录') + '</a>'
+                        + _t('vipWechatAnonWarnPost', '，开通到账号后全端可用');
+                    loginHint.style.cssText = 'font-size:12px;color:#e37400;margin:0 0 8px;line-height:1.5;';
+                    var link = loginHint.querySelector('#brVipWxGoLogin');
+                    if (link) link.onclick = function () { if (typeof global.showLogin === 'function') global.showLogin(); };
+                }
+            })();
+            try { if (loginHint._accountEmail && !email.value) email.value = loginHint._accountEmail; } catch (e) { /* ignore */ }
+
             var emailHint = document.createElement('div');
             emailHint.textContent = _t('vipEmailHint', '付款成功后，开通结果会发送到该邮箱');
             emailHint.style.cssText = 'font-size:12px;color:#888;margin-bottom:8px;line-height:1.4;';
@@ -169,7 +189,7 @@
             later.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
 
             box.appendChild(h); box.appendChild(sub); box.appendChild(qr);
-            box.appendChild(tip); box.appendChild(noReg); box.appendChild(email); box.appendChild(emailHint);
+            box.appendChild(tip); box.appendChild(noReg); box.appendChild(loginHint); box.appendChild(email); box.appendChild(emailHint);
             box.appendChild(file); box.appendChild(status);
             box.appendChild(submit); box.appendChild(later);
             wrap.appendChild(box);

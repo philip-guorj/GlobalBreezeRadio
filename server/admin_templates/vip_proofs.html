@@ -34,7 +34,7 @@ tr.pending-row td { background: #fffbf0; }
         <option value="verified" {% if status == 'verified' %}selected{% endif %}>已通过</option>
         <option value="rejected" {% if status == 'rejected' %}selected{% endif %}>已驳回</option>
       </select>
-      <input type="text" name="q" value="{{ q|e }}" placeholder="转账单号/邮箱/昵称/ID" style="width:200px">
+      <input type="text" name="q" value="{{ q|e }}" placeholder="转账单号/邮箱/昵称/设备ID" style="width:200px">
       <button type="submit" class="btn btn-sm btn-primary">筛选</button>
       <a href="/admin/vip/proofs" class="btn btn-sm btn-default" style="text-decoration:none">清除</a>
     </form>
@@ -66,8 +66,14 @@ tr.pending-row td { background: #fffbf0; }
     <tr{% if p.status == 'pending' %} class="pending-row"{% endif %}>
       <td>{{ p.id }}</td>
       <td style="font-size:12px;line-height:1.35">
+        {% if p.user_id %}
         <div style="font-weight:600;color:#1a237e">{{ p.email or ('用户#' ~ p.user_id) }}</div>
         <div style="color:#888;font-size:11px">#{{ p.user_id }}{% if p.name %} · {{ p.name }}{% endif %}</div>
+        {% else %}
+        <div style="font-weight:600;color:#e37400">匿名（未登录）</div>
+        {% if p.device_id %}<div style="color:#888;font-size:11px" title="设备标识：可反查该设备最近登录过的账号，据此补开权益">设备 {{ p.device_id[:24] }}{% if p.device_id|length > 24 %}…{% endif %}</div>{% endif %}
+        {% endif %}
+        {% if p.owner_email %}<div style="color:#0b57d0;font-size:11px" title="提交凭证时的登录账号快照（开通/对账以此为准）">👤 {{ p.owner_name or '' }} &lt;{{ p.owner_email }}&gt;</div>{% endif %}
         {% if p.contact_email %}<div style="color:#0b57d0;font-size:11px" title="付款页填写的联系邮箱">📧 {{ p.contact_email }}</div>{% endif %}
       </td>
       <td style="font-size:12px">{{ platform_labels.get(p.platform, p.platform or '-') }}</td>

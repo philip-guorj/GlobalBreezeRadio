@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1247 | 6.17.7 | 2026-11-03 | patch | 付款凭证增加「提交时登录账号快照」：登录提交按 uid 查 users 存 owner_name/owner_email 进 vip_payment_proofs（服务端查库不信任客户端自报）；后台凭证列表匿名行显示设备ID+「匿名（未登录）」，搜索支持 owner/设备/联系邮箱；前端 VIP 弹窗未登录时提示「仅本设备有效·先登录」并可一键跳登录，已登录显示「将开通到账号 <email>」并自动回填账号邮箱（zh/en 双语） |
 | 1246 | 6.17.6 | 2026-11-03 | patch | 边缘缓存：只读参考 API（states/countries/stations top·builtin·new、匿名 stations）响应带 Cache-Control: public, max-age=60，供 Cloudflare 边缘缓存（server/api_server.py 中间件）；跳过已占用 ASC 构建号 1245 |
 | 1244 | 6.17.5 | 2026-11-02 | patch | 国家下拉归并重复国家码（US/us等）：台数累加、显示名取主行 |
 | 1243 | 6.17.4 | 2026-11-02 | patch | 移除语音搜索功能（录音按钮+ASR上传链路+相关文案/样式） |

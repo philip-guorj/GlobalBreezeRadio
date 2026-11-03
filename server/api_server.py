@@ -250,6 +250,10 @@ def _run_startup_migrations():
             cur.execute("ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS client_version VARCHAR(24) DEFAULT ''")
             # 为 listening_anon_log 添加 session_id 列
             cur.execute("ALTER TABLE listening_anon_log ADD COLUMN IF NOT EXISTS session_id VARCHAR(32)")
+            # VIP 微信凭证：登录账号快照（提交时按 uid 查 users，匿名提交为 NULL；
+            # 供后台对账/开通时识别"这笔付款对应哪个账号"，用户事后改邮箱也不失效）
+            cur.execute("ALTER TABLE vip_payment_proofs ADD COLUMN IF NOT EXISTS owner_name VARCHAR(64)")
+            cur.execute("ALTER TABLE vip_payment_proofs ADD COLUMN IF NOT EXISTS owner_email VARCHAR(254)")
             cur.execute("""
                 CREATE INDEX IF NOT EXISTS idx_anon_log_session_id
                 ON listening_anon_log(ip_address, station_id, session_id)
@@ -6956,6 +6960,21 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
       * 未登录 → 设备级权益（device_id，与 iOS IAP 一致），登录后可绑定
     """
     uid = entitlement.get_user_id_from_request(request)   # 可能为 None（允许匿名）
+    # 登录账号快照（6.17.7）：服务端按 uid 查 users，不信任客户端自报（防伪造/错位开通）；
+    # 匿名提交两列均为 NULL，后台用 device_id/contact_email 对账
+    owner_name = None
+    owner_email = None
+    if uid:
+        _conn0 = get_conn()
+        try:
+            with _conn0.cursor() as _cur0:
+                _cur0.execute("SELECT name, email FROM users WHERE id=%s", (uid,))
+                _row0 = _cur0.fetchone()
+                if _row0:
+                    owner_name = (_row0[0] or "")[:64] or None
+                    owner_email = (_row0[1] or "").strip()[:254] or None
+        finally:
+            _conn0.close()
     device_id = (device_id or "").strip()
     if not uid and not device_id:
         raise HTTPException(400, "缺少设备标识，请重新打开 App 后重试")
@@ -7065,11 +7084,13 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
             cur.execute(
                 """INSERT INTO vip_payment_proofs
                    (user_id,platform,transfer_no,amount,payee,method,raw_json,
-                    screenshot_path,status,vip_expires_at,review_note,contact_email,device_id,created_at,updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
+                    screenshot_path,status,vip_expires_at,review_note,contact_email,device_id,
+                    owner_name,owner_email,created_at,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())""",
                 (uid, plat_tag, transfer_no, amount, payee, proof.get("method"),
                  json.dumps(proof, ensure_ascii=False), fpath, review_status,
-                 expires_at, review_note, email, (device_id or None)))
+                 expires_at, review_note, email, (device_id or None),
+                 owner_name, owner_email))
         conn.commit()
     finally:
         conn.close()
