@@ -5054,13 +5054,19 @@
             outline: none;
             margin: 0;
         }
-        /* 四段音质条在推荐页卡片上移除（分类/搜索/收藏页保留） */
-        #pageHome .recommend-card .tz-bar { display: none; }
+        /* 四段音质条：台名上方一行（常规流、居中），总宽为卡内容宽 84%（略短于台标方框边长） */
+        #pageHome .recommend-card .tz-bar {
+            position: static;
+            display: flex;
+            width: 84%;
+            max-width: none;
+            margin: 4px auto 2px;
+        }
         /* 文字区：台标方框下方两行（台名 / 国家+延迟），左对齐 */
         #pageHome .recommend-card-label {
             display: block;
             margin: 0;
-            padding: 6px 8px 8px;
+            padding: 2px 8px 8px;
             text-align: left;
         }
         #pageHome .recommend-card-name {
