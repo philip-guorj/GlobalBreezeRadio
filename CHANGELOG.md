@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1275 | 6.17.35 | 2026-11-04 | patch | ai_service chat() 成功 INFO 日志补 scene 字段（provider/model/scene），便于按模型统计调用量（spec 002，纯可观测性增强，www 零改动） |
 | 1250 | 6.17.10 | 2026-11-03 | patch | 后台DB浏览页拆列头标签简化：时间·日期/时间·时间 → 日期/时间 |
 | 1249 | 6.17.9 | 2026-11-03 | patch | 后台DB浏览页时间列拆分为日期/时间两列（admin_server.py + db_table.html，br-admin 单实例发放） |
 | 1247 | 6.17.7 | 2026-11-03 | patch | 付款凭证增加「提交时登录账号快照」：登录提交按 uid 查 users 存 owner_name/owner_email 进 vip_payment_proofs（服务端查库不信任客户端自报）；后台凭证列表匿名行显示设备ID+「匿名（未登录）」，搜索支持 owner/设备/联系邮箱；前端 VIP 弹窗未登录时提示「仅本设备有效·先登录」并可一键跳登录，已登录显示「将开通到账号 <email>」并自动回填账号邮箱（zh/en 双语） |
