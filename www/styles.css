@@ -5019,8 +5019,8 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 3 列竖卡：手机 3 列（最小卡宽 104px），宽屏自动加列；14px 间距 */
-            grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+            /* 竖卡再缩小一档：手机 4 列（最小卡宽 74px），宽屏自动加列；14px 间距 */
+            grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
             gap: 14px;
             justify-content: stretch;
         }
@@ -5054,24 +5054,8 @@
             outline: none;
             margin: 0;
         }
-        /* 四段音质条 = 台标方框的四边（2px）：DOM 四段按 上/右/下/左 绝对定位贴合方框四周 */
-        #pageHome .recommend-card .tz-bar {
-            position: absolute;
-            top: 1px;
-            left: 1px;
-            width: calc(100% - 2px);
-            height: auto;
-            aspect-ratio: 1 / 1;
-            max-width: none;
-            margin: 0;
-            gap: 0;
-            pointer-events: none;
-            z-index: 2;
-        }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(1) { position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 14px 14px 0 0; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(2) { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; height: auto; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(3) { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(4) { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; height: auto; }
+        /* 四段音质条在推荐页卡片上移除（分类/搜索/收藏页保留） */
+        #pageHome .recommend-card .tz-bar { display: none; }
         /* 文字区：台标方框下方两行（台名 / 国家+延迟），左对齐 */
         #pageHome .recommend-card-label {
             display: block;
