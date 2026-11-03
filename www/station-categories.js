@@ -399,6 +399,7 @@ function _renderRecommendPage(container) {
             + '</span>'
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
+            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
             + '</button>';
     }
 
