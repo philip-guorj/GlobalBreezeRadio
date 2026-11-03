@@ -390,12 +390,14 @@ function _renderRecommendPage(container) {
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
             + _buildTimeSegmentBar(station)
-            + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
-            + '<div class="recommend-card-meta">'
+            + '<span class="recommend-card-label">'
+            + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
+            + '<span class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
             + _speechRateBadge(station)
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
-            + '</div>'
+            + '</span>'
+            + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';
     }
