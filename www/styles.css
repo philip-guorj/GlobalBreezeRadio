@@ -5019,8 +5019,8 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 自动扩列：手机约 3 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 96px，与分类页密度一致） */
-            grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+            /* 自动扩列：手机约 4 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 80px） */
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
             gap: 10px;
             justify-content: stretch;
         }
