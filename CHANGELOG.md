@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1276 | 6.17.36 | 2026-11-04 | patch | 分类页卡片字号缩一档（台名10px/meta 8px，台标为主视觉）；spp 浮动播放页台标 96px 圆角方框（借鉴推荐卡语言）；SW 注册指纹随版本统一 |
 | 1275 | 6.17.35 | 2026-11-04 | patch | ai_service chat() 成功 INFO 日志补 scene 字段（provider/model/scene），便于按模型统计调用量（spec 002，纯可观测性增强，www 零改动） |
 | 1250 | 6.17.10 | 2026-11-03 | patch | 后台DB浏览页拆列头标签简化：时间·日期/时间·时间 → 日期/时间 |
 | 1249 | 6.17.9 | 2026-11-03 | patch | 后台DB浏览页时间列拆分为日期/时间两列（admin_server.py + db_table.html，br-admin 单实例发放） |
