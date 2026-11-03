@@ -5019,9 +5019,9 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 自动扩列：手机约 5 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 60px） */
-            grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-            gap: 10px;
+            /* 方案1 三列节奏：手机 3 列（最小卡片宽 104px），宽屏/平板自动加列；14px 间距留白 */
+            grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+            gap: 14px;
             justify-content: stretch;
         }
         #pageHome .recommend-card {
@@ -5059,15 +5059,15 @@
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
-            font-size: var(--font-9);   /* 台名再缩 25%（12px→9px） */
+            font-size: var(--font-13);   /* 方案1：13px 两行（0.75 缩放后 ≈9.8px），长名换行不撑破卡片 */
             font-weight: 600;
             color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
             margin: 0;
-            padding: 4px 6px 0;
-            /* 单行省略：完整名保留在 title 属性 */
-            -webkit-line-clamp: 1;
-            white-space: nowrap;
-            word-break: normal;
+            padding: 6px 8px 0;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            white-space: normal;
+            word-break: break-word;
             overflow: hidden;
             text-overflow: ellipsis;
         }
@@ -5075,10 +5075,10 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 9px;
+            font-size: var(--font-9);   /* 改走字号变量：吃到全局 0.75 缩放（此前直写 9px 不缩放） */
             color: var(--gray-500);
             gap: 4px;
-            padding: 1px 6px 6px;
+            padding: 2px 8px 8px;
         }
         /* 播放环压在最上层 */
         #pageHome .recommend-card .card-ring { z-index: 3; }
