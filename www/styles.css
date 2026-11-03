@@ -5017,45 +5017,66 @@
         .recommend-card-dot.delay-warn { color: #f59e0b; }
         .recommend-card-dot.delay-bad { color: #ef4444; }
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
-        /* ===== 首页/推荐 高级质感（scoped to #pageHome，不影响 .category-card 等独立组件） ===== */
+        /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
             /* 自动扩列：手机约 3 列，宽屏手机/平板/桌面随宽度自动加列（最小卡片宽 96px，与分类页密度一致） */
             grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-            gap: 12px;
+            gap: 10px;
             justify-content: stretch;
         }
         #pageHome .recommend-card {
-            padding: 14px 12px;
-            background: var(--card-surface);
+            padding: 0;
+            overflow: hidden;
+            aspect-ratio: 1 / 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            background: var(--gray-200);
             border: 1px solid var(--card-border);
             border-radius: 16px;
             box-shadow: var(--shadow-sm);
-            transition: transform .16s ease, box-shadow .2s ease, border-color .2s ease, background-color .2s ease;
+            transition: transform .16s ease, box-shadow .2s ease, border-color .2s ease;
         }
         #pageHome .recommend-card:active {
-            transform: scale(.98);
+            transform: scale(.97);
             box-shadow: var(--shadow-md);
-            background: var(--card-surface);
         }
+        /* 台标铺满卡片：cover 裁切成正方形；图片未加载完/兜底时用底色垫底 */
         #pageHome .recommend-card-icon {
-            /* 台标随卡片宽度等比缩放（卡片变小图标跟着缩，保持高级感比例） */
-            width: 46%;
-            height: auto;
-            aspect-ratio: 1 / 1;
-            max-width: 64px;
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
             object-fit: cover;
-            border-radius: 13px;
-            background: var(--gray-100);
-            outline: 1px solid rgba(0,0,0,0.08);
-            outline-offset: -1px;
-            margin: 0 auto 8px;
+            border-radius: 0;
+            background: var(--gray-200);
+            outline: none;
+            margin: 0;
+            z-index: 0;
+        }
+        /* 图块内隐藏四段音质条（与图片抢戏），名称/状态行压在底部渐变遮罩上 */
+        #pageHome .recommend-card .tz-bar { display: none; }
+        #pageHome .recommend-card::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 62%;
+            background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 55%, rgba(0, 0, 0, 0) 100%);
+            z-index: 1;
+            pointer-events: none;
         }
         #pageHome .recommend-card-name {
-            font-size: var(--font-13);
+            position: relative;
+            z-index: 2;
+            font-size: var(--font-12);
             font-weight: 600;
-            color: var(--gray-800);
-            margin-bottom: 2px;
-            /* 单行省略：卡片高度统一，长名不撑高（完整名在 title 属性里） */
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+            padding: 0 8px 2px;
+            margin: 0;
+            /* 单行省略：完整名保留在 title 属性 */
             -webkit-line-clamp: 1;
             white-space: nowrap;
             word-break: normal;
@@ -5063,10 +5084,15 @@
             text-overflow: ellipsis;
         }
         #pageHome .recommend-card-meta {
-            font-size: 11px;
-            color: var(--gray-500);
-            gap: 6px;
+            position: relative;
+            z-index: 2;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.85);
+            gap: 5px;
+            padding: 0 8px 7px;
         }
+        /* 播放环压在最上层 */
+        #pageHome .recommend-card .card-ring { z-index: 3; }
         #pageHome .recommend-card-dot { font-size: var(--font-9); }
         /* 推荐页收藏卡：隐藏 ●，只保留 ★，避免收藏态同时显示圆点 */
 #pageHome .recommend-card.favorited .recommend-card-dot {
