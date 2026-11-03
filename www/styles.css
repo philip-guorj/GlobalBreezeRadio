@@ -5025,14 +5025,12 @@
             justify-content: stretch;
         }
         #pageHome .recommend-card {
-            /* 方形卡（1:1）：图标居中在上、文字在下，内容整体垂直居中 */
+            /* 方形卡（1:1）：台标铺满整卡；底部 1/4 半透明文字区（台名+标识）；四段线满宽压在最底 */
             aspect-ratio: 1 / 1;
-            padding: 8px;
+            padding: 0;
             overflow: hidden;
             display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
             background: var(--card-surface);
             border: 1px solid var(--card-border);
             border-radius: 16px;
@@ -5043,30 +5041,52 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标为卡片内居中的圆角方块（60% 内容宽，封顶 56px），logo 完整显示（contain 不裁切，余白由底色填） */
+        /* 台标铺满整卡（宽 100%，1:1），logo 完整显示（contain 不裁切，余白由底色填） */
         #pageHome .recommend-card-icon {
             display: block;
-            width: 60%;
+            width: 100%;
             height: auto;
             aspect-ratio: 1 / 1;
-            max-width: 56px;
+            max-width: none;
             min-width: 0;
             object-fit: contain;
-            border-radius: 8px;
+            border-radius: 0;
             background: var(--gray-200);
             outline: none;
-            margin: 0 auto 2px;
+            margin: 0;
         }
-        /* 四段音质条（tz-bar）保留：图标与台名之间，紧凑间距 */
+        /* 四段音质条（tz-bar）：满宽横条贴卡片最底（3px 高），压住底边 */
         #pageHome .recommend-card .tz-bar {
-            margin: 1px auto 3px;
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            z-index: 1;
         }
+        #pageHome .recommend-card .tz-seg { height: 3px; }
+        /* 文字区（台名+标识）：卡片底部 1/4，半透明底色衬托保证可读（压在三段线上方 3px） */
         #pageHome .recommend-card-label {
-            display: block;
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 3px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 2px 4px 3px;
+            background: rgba(255, 255, 255, 0.72);
+            z-index: 1;
+        }
+        html.br-dark-mode #pageHome .recommend-card-label {
+            background: rgba(0, 0, 0, 0.5);
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
-            font-size: var(--font-11);   /* 再缩一档：11px 档（0.75 缩放后 ≈8.3px），方形卡内单行省略 */
+            font-size: var(--font-10);   /* 再缩一档：10px 档（0.75 缩放后 ≈7.5px），文字区内单行省略 */
             font-weight: 600;
             color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
             margin: 0;
@@ -5081,16 +5101,18 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: var(--font-8);   /* 再缩一档：8px 档（0.75 缩放后 ≈6px） */
+            font-size: var(--font-8);   /* 8px 档（0.75 缩放后 ≈6px） */
             color: var(--gray-500);
-            gap: 4px;
-            padding: 2px 0 0;
+            gap: 3px;
+            padding: 0;
         }
         /* 播放环压在最上层 */
         #pageHome .recommend-card .card-ring { z-index: 3; }
         #pageHome .recommend-card-dot { font-size: var(--font-8); }
-        /* 国旗/圆点与 meta 行同步缩一档 */
-        #pageHome .recommend-card-flag { font-size: var(--font-9); }
+        /* 国旗与 meta 行同步缩档 */
+        #pageHome .recommend-card-flag { font-size: var(--font-8); }
+        /* 语速徽章随小卡再缩一档（通用 11px 档在小卡里偏大） */
+        #pageHome .speech-rate-badge { font-size: var(--font-9); padding: 1px 4px; border-radius: 6px; }
         /* 推荐页收藏卡：隐藏 ●，只保留 ★，避免收藏态同时显示圆点 */
 #pageHome .recommend-card.favorited .recommend-card-dot {
             font-size: 0;
