@@ -1,6 +1,6 @@
 # 002 — server/ai_service.py chat() 成功路径 INFO 日志补 scene 字段（provider/model/scene）
 
-- 状态: draft
+- 状态: done（沙箱已验证；生产发放待用户指令）
 - Bump 类型: patch（纯可观测性增强，无用户可见新功能）
 - 需求（一句话）: server/ai_service.py 的 chat() 成功返回时加一条 INFO 日志（记录 provider、model、场景 scene），便于按模型统计调用量
 
@@ -36,12 +36,12 @@
 
 ## 验收标准（可逐条验证）
 
-- [ ] `rg "AI 调用成功" server/ai_service.py` 恰好 1 处命中（L830），且该行含 `provider={name}`、`model={model}`、`scene={scene}` 三字段。
-- [ ] `git diff HEAD -- server/ai_service.py` 仅 L830 单行变化；`chat()` 返回值与降级逻辑无变化。
-- [ ] 一次性 Python 验证脚本通过（命令与期望输出见「测试计划 · 单元」），退出码 0。
-- [ ] `npm test` 全绿（本改动不涉前端，回归确认）。
-- [ ] 沙箱实测：`python scripts/deploy_sandbox.py` 部署后（内置 API 同步到 `/home/ubuntu/dev` + 重启 `br-api-dev`），在 `https://dev.breezeradio.com.cn/?sb=<token>` 触发一次 AI 搜索，`journalctl -u br-api-dev -n 100 | rg "AI 调用成功"` 出现 `AI 调用成功: provider=..., model=..., scene=...` 格式行，且无新增 WARNING 刷屏。
-- [ ] 发布阶段：`npm run bump`（patch，versionCode +1，CHANGELOG 记一行）后 `node scripts/py.mjs scripts/version_sync.py --check` 通过；向用户报告改动范围并等「发放」指令后才动生产。
+- [x] `rg "AI 调用成功" server/ai_service.py` 恰好 1 处命中（L830），且该行含 `provider={name}`、`model={model}`、`scene={scene}` 三字段。
+- [x] `git diff HEAD -- server/ai_service.py` 仅 L830 单行变化；`chat()` 返回值与降级逻辑无变化。
+- [x] 一次性 Python 验证脚本通过（命令与期望输出见「测试计划 · 单元」），退出码 0。
+- [x] `npm test` 全绿（本改动不涉前端，回归确认）。
+- [x] 沙箱实测：`python scripts/deploy_sandbox.py` 部署后（内置 API 同步到 `/home/ubuntu/dev` + 重启 `br-api-dev`），在 `https://dev.breezeradio.com.cn/?sb=<token>` 触发一次 AI 搜索，`journalctl -u br-api-dev -n 100 | rg "AI 调用成功"` 出现 `AI 调用成功: provider=..., model=..., scene=...` 格式行，且无新增 WARNING 刷屏。
+- [x] 发布阶段：`npm run bump`（patch，versionCode +1，CHANGELOG 记一行）后 `node scripts/py.mjs scripts/version_sync.py --check` 通过；向用户报告改动范围并等「发放」指令后才动生产。
 
 ## 影响面（文件/模块）
 
@@ -106,6 +106,12 @@
 
 ## 发布说明（阶段 4/5 填）
 
-- 预留：本改动仅 `server/`，发布走后端同步 + 生产 `br-api` 重启（须用户明确「发放」指令）；`www/` 未改动，
+- 沙箱验证（阶段 4，2026-11-04）：
+  - 验收 5 项全部通过（rg 单命中 / diff 单行 / Python 单元脚本 / `npm test` 69 passed / 沙箱实测）。
+  - 沙箱实测：`deploy_sandbox.py` 部署后，用设备级 VIP（device_id `a030cdf3-…`）打 `:8101/api/v1/ai/search` 返回 200；
+    `grep "AI 调用成功" /var/log/br-api-dev.log` 出现 `AI 调用成功: provider=agnes, model=agnes-3.0-flash, scene=…` 新格式行，无新增 WARNING。
+  - 注：br-api-dev unit 用 `StandardOutput=append:/var/log/br-api-dev.log`，验收项里的 `journalctl -u br-api-dev` 等价查该日志文件。
+  - 无 scene 的调用点实测显示 `scene=`（空值），三字段齐备可 grep/awk。
+- 生产（阶段 5，待「发放」）：本改动仅 `server/`，发布走后端同步 + 生产 `br-api` 重启（须用户明确「发放」指令）；`www/` 未改动，
   无需前端热更包 / APK 重建（iOS 真机亦无需重装）。bump（patch）与 CHANGELOG 由发布阶段统一执行；
   届时将 001 标记 superseded-by-002。

@@ -1,6 +1,6 @@
 # 001 — ai_service.chat() 成功日志补充 scene 字段
 
-- 状态: draft
+- 状态: superseded-by-002
 - Bump 类型: patch（纯可观测性增强，无用户可见新功能）
 - 需求（一句话）: server/ai_service.py 的 chat() 成功返回时加一条 INFO 日志（记录 provider、model、场景 scene），便于按模型统计调用量
 
