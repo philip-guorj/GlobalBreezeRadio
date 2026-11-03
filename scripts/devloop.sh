@@ -27,7 +27,8 @@ done
 [ -n "$REQ" ] || { echo "用法: bash scripts/devloop.sh \"一句话需求\" [--stop N]"; exit 1; }
 
 # ---- spec 编号：docs/specs 最大号 +1
-ID3=$(ls docs/specs 2>/dev/null | grep -E '^[0-9]{3}' | sort | tail -1)
+ID3=$(ls docs/specs 2>/dev/null | grep -Eo "^[0-9]{3}" | grep -vx 000 | sort -n | tail -1 || true)
+[ -n "$ID3" ] || ID3=0
 ID3=$(printf '%03d' $((10#$ID3 + 1)))
 RUN="tmp/devloop/$ID3"; mkdir -p "$RUN"
 echo "[devloop] 需求: $REQ"
@@ -35,14 +36,18 @@ echo "[devloop] 运行目录: $RUN（编号 $ID3，实际 spec 编号以阶段1�
 
 # ---- 单次 codex 执行 + 「exceeded retry limit」30s 自动重试（≤3 次）
 run_stage() { # $1=阶段号(01..05) $2=附加上下文
-  local n="$1" ctx="$2" log="$RUN/s${n}-$(basename "$PROMPTS/${n}-*.md").log"
-  local attempt=1
+  local n="$1"
+  local ctx="$2"
+  local log="$RUN/s${n}.log"
+  local attempt=1 rc=0
   while :; do
     echo "[devloop] 阶段 ${n} 执行中（尝试 $attempt）→ $log"
+    rc=0
     { cat "$PROMPTS/${n}-"*.md; printf '\n--- 附加上下文 ---\n%s\n' "$ctx"; } \
-      | codex exec -c "sandbox_mode=\"${CODEX_SANDBOX}\"" > "$log" 2>&1 || echo "[devloop] 阶段 ${n} codex 退出码非 0（见日志）"
-    if grep -q "exceeded retry limit" "$log" && [ "$attempt" -lt 3 ]; then
-      echo "[devloop] 命中 exceeded retry limit → 30s 后自动重试（模型自动切换）"
+      | codex exec -c "sandbox_mode=\"${CODEX_SANDBOX}\"" > "$log" 2>&1 || rc=$?
+    [ "$rc" -eq 0 ] && echo "[devloop] 阶段 ${n} 结束（rc=0）" || echo "[devloop] 阶段 ${n} 结束（rc=$rc，见 $log）"
+    if { grep -q "exceeded retry limit" "$log" || [ "$rc" -ne 0 ]; } && [ "$attempt" -lt 3 ]; then
+      echo "[devloop] 阶段失败 → 30s 后自动重试（模型自动切换生效中）"
       sleep 30; attempt=$((attempt + 1)); continue
     fi
     return 0
@@ -54,7 +59,7 @@ spec 编号固定用：$ID3（若 docs/specs 里已存在同号文件则改用�
 run_stage 01 "$CTX1"
 
 # 找到实际 spec（阶段 1 允许改号）
-SPEC=$(ls docs/specs/${ID3}-*.md 2>/dev/null | head -1)
+SPEC=$(ls docs/specs/${ID3}-*.md 2>/dev/null | head -1 || true)
 [ -n "$SPEC" ] || { echo "[devloop] ❌ 阶段1 未产出 spec（$ID3-*），看 $RUN 日志"; exit 2; }
 SPEC_ID=$(basename "$SPEC" | cut -d- -f1)
 if [ "$SPEC_ID" != "$ID3" ]; then RUN="tmp/devloop/$SPEC_ID"; mkdir -p "$RUN"; echo "[devloop] spec 实际编号 $SPEC_ID，运行目录换到 $RUN"; fi

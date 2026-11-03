@@ -5,7 +5,7 @@
 步骤：
 1. 升版：spec Bump 类型=patch → `npm run bump`；minor → `npm run bump -- --minor`（脚本自动同步全部版本指纹，禁止手改）。
 2. CHANGELOG.md 顶部按既有格式补一行本版本记录（版本号用刚升的）。
-3. `git add -A` 后中文 conventional commit（feat/fix/refactor/chore(...)：改动内容），`git push origin master`。
+3. 只暂存本需求相关文件（spec 影响面清单 + spec 文件本身 + 阶段 4 改的文档 + CHANGELOG），逐个 `git add <path>`；**禁止 `git add -A`**——工作区可能存在用户自己的未提交改动（如 www/styles.css），混进去就违反 AGENTS.md 红线。暂存后 `git status` 复核暂存区，确认无本需求外文件，再中文 conventional commit（feat/fix/refactor/chore(...)：改动内容），`git push origin master`。
 4. 沙箱交付：`python3 scripts/deploy_sandbox.py`，确认沙箱健康检查输出通过。
 5. 写 `tmp/devloop/<NNN>/release-report.md`（NNN 同 spec 编号）：
    - 版本号 / commit / push 结果
