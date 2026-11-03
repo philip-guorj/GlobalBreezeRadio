@@ -5027,10 +5027,9 @@
         #pageHome .recommend-card {
             padding: 0;
             overflow: hidden;
-            aspect-ratio: 1 / 1;
             display: flex;
             flex-direction: column;
-            background: var(--gray-200);
+            background: var(--card-surface);
             border: 1px solid var(--card-border);
             border-radius: 16px;
             box-shadow: var(--shadow-sm);
@@ -5040,12 +5039,12 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标铺满整卡（cover 裁切）；max-width 必须放开，否则通用规则 96px 上限会留右竖条 */
+        /* 台标占卡片顶部（正方形 cover）；max-width 必须放开，否则通用规则 96px 上限会留右竖条 */
         #pageHome .recommend-card-icon {
-            position: absolute;
-            inset: 0;
+            display: block;
             width: 100%;
-            height: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1;
             max-width: none;
             min-width: 0;
             object-fit: cover;
@@ -5053,28 +5052,19 @@
             background: var(--gray-200);
             outline: none;
             margin: 0;
-            z-index: 0;
         }
-        /* 图块内隐藏四段音质条（与图片抢戏）；名称/状态行落在卡片 surface 色条上 */
+        /* 图块内隐藏四段音质条（与图片抢戏）；名称/状态行在图标下方（卡片 surface 上，学习分类页文字样式） */
         #pageHome .recommend-card .tz-bar { display: none; }
-        /* 台名/状态行直接压在台标图上（无背景遮罩）：标签容器绝对定位在卡片底部。
-           文字色按主题：浅色模式深色字 + 浅色描边提亮，暗色模式翻白字（见 .br-dark-mode 覆盖） */
         #pageHome .recommend-card-label {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            z-index: 2;
-            padding: 0 6px 6px;
-            pointer-events: none;
+            display: block;
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
             font-size: var(--font-12);
             font-weight: 600;
-            color: var(--gray-800);
-            text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
-            margin: 0 0 1px;
+            color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
+            margin: 0;
+            padding: 4px 6px 0;
             /* 单行省略：完整名保留在 title 属性 */
             -webkit-line-clamp: 1;
             white-space: nowrap;
@@ -5088,8 +5078,8 @@
             justify-content: center;
             font-size: 9px;
             color: var(--gray-500);
-            text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
             gap: 4px;
+            padding: 1px 6px 6px;
         }
         /* 播放环压在最上层 */
         #pageHome .recommend-card .card-ring { z-index: 3; }
@@ -5524,15 +5514,6 @@
         html.br-dark-mode #pageHome .recommend-card {
             background: var(--gray-200);
             border-color: var(--gray-300);
-        }
-        /* 暗色模式下图上直压文字翻白 */
-        html.br-dark-mode #pageHome .recommend-card-name {
-            color: #fff;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-        }
-        html.br-dark-mode #pageHome .recommend-card-meta {
-            color: rgba(255, 255, 255, 0.85);
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
         }
         html.br-dark-mode #pageHome .recommend-card:active {
             background: var(--gray-300);
