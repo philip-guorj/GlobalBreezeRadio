@@ -1588,8 +1588,8 @@
     // 实现：--font-* 全部定义为 calc(基准 * var(--font-scale))，这里只改 --font-scale 一个变量，
     // 全站 274 处 var(--font-*) 引用即时生效；档位持久化到 localStorage(brFontScale)。
     window.getFontSizeScale = function() {
-        var v = parseFloat(localStorage.getItem(FONT_SCALE_KEY) || '1');
-        if (isNaN(v) || v < 0.5 || v > 1.5) v = 1;
+        var v = parseFloat(localStorage.getItem(FONT_SCALE_KEY) || '0.75');
+        if (isNaN(v) || v < 0.5 || v > 1.5) v = 0.75;
         return v;
     };
 

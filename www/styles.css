@@ -53,7 +53,7 @@
                --font-scale：用户自选文字大小档位（极小.9/标准1/大1.1/更大1.2/特大1.3），
                由「我的→文字大小」写 localStorage(brFontScale) 并 setProperty('--font-scale')，
                全站 274 处 var(--font-*) 引用一次性生效；内联 px 字号不缩放（输入类另有 16px 防缩放规则）。 */
-            --font-scale: 1;
+            --font-scale: 0.75;   /* 全局默认缩 25%（2026-11-04）：未选档位的用户按 0.75 渲染；「我的→文字大小」显式档位仍优先 */
             --font-2xs: calc(0.6875rem * var(--font-scale));  /* 11px */
             --font-xs:  calc(0.75rem  * var(--font-scale));    /* 12px */
             --font-sm:  calc(0.8125rem * var(--font-scale));  /* 13px */
