@@ -765,6 +765,23 @@ def column_types(table_name: str) -> dict:
     return {c["column_name"]: c["data_type"] for c in get_column_info(table_name)}
 
 
+def ts_columns(table_key: str, list_cols: list, rows: list) -> list:
+    """DB 浏览页：哪些显示列是时间类、应拆成「日期 / 时间」两列。
+
+    双重判定：① 任一行的值本身是 datetime；② 基础表该列声明为 timestamp。
+    值可能是全 NULL 时靠 ② 兜底；join 查询的计算列查不到声明则跳过，无害。
+    """
+    found = {c for c in list_cols if any(isinstance(r.get(c), datetime) for r in rows)}
+    try:
+        types = column_types(get_table_name(table_key))
+        for c in list_cols:
+            if c in types and "timestamp" in types[c].lower():
+                found.add(c)
+    except Exception:  # noqa: BLE001
+        pass
+    return [c for c in list_cols if c in found]
+
+
 def fetch_rows(table_key: str, offset=0, limit=50, q="", status=""):
     """获取表数据（支持搜索、状态筛选和分页）
 
@@ -2400,6 +2417,7 @@ def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
     cfg = TABLE_CONFIG[table_key]
     status_filter = (request.query_params.get("status") or "").strip().lower()
     rows, total, list_cols = fetch_rows(table_key, offset, limit, q, status=status_filter)
+    ts_cols = ts_columns(table_key, list_cols, rows)
     
     # 富化 IP 地理区域（对有 ip_address 的表）
     if rows and "ip_address" in list_cols:
@@ -2437,7 +2455,7 @@ def db_table(request: Request, table_key: str, offset: int = 0, limit: int = 50,
     tpl = _env.get_template("db_table.html")
     return HTMLResponse(tpl.render(
         section="db", title=cfg["title"], table=table_key,
-        pk=cfg["pk"], list_cols=list_cols, rows=rows,
+        pk=cfg["pk"], list_cols=list_cols, rows=rows, ts_cols=ts_cols,
         total=total, offset=offset, limit=limit, q=q,
         searchable=bool(cfg.get("search_cols")),
         report_status=REPORT_STATUSES if table_key == "station_reports" else {},
@@ -2475,7 +2493,7 @@ def db_table_add_form(request: Request, table_key: str):
     tpl = _env.get_template("db_table.html")
     return HTMLResponse(tpl.render(
         section="db", title=cfg["title"], table=table_key,
-        pk=cfg["pk"], list_cols=[], rows=[],
+        pk=cfg["pk"], list_cols=[], rows=[], ts_cols=[],
         total=0, offset=0, limit=50, q="",
         searchable=False, can_add=False, can_edit=False, can_delete=False,
         show_form=True, edit_id=None, form_cols=form_cols,

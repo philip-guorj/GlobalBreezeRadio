@@ -57,16 +57,28 @@
 <!-- 数据表格 -->
 <div class="card">
   <div class="sql-result" style="padding:0">
+  {% set _names = {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'收听时长','total_duration':'累计时长','listen_count':'收听次数','source':'来源','user_id':'用户ID','reason':'举报类型','detail':'补充说明','contact_email':'联系邮箱','device_id':'设备ID','review_note':'备注','client_version':'客户端版本','client':'客户端','nickname':'昵称','created_at':'创建时间','updated_at':'更新时间','last_login':'最近登录','added_at':'收藏时间','merged_at':'并入时间','invited_by':'邀请人','used_by':'使用者','used_at':'使用时间'} %}
   <table id="data-table">
     <thead><tr>
-      {% for col in list_cols %}<th class="resizable" data-col="{{ col }}">{{ {'id':'ID','user_email':'邮箱','station_name':'电台','ip_address':'IP地址','ip_region':'所属区域','played_at':'时间','duration':'收听时长','total_duration':'累计时长','listen_count':'收听次数','source':'来源','user_id':'用户ID','reason':'举报类型','detail':'补充说明','contact_email':'联系邮箱','device_id':'设备ID','review_note':'备注','client_version':'客户端版本','client':'客户端','nickname':'昵称'}.get(col, col) }}<span class="resize-handle"></span></th>{% endfor %}
+      {% for col in list_cols %}
+      {% if col in ts_cols %}
+      <th class="resizable" data-col="{{ col }}_date" style="width:110px">{{ _names.get(col, col) }}·日期<span class="resize-handle"></span></th>
+      <th class="resizable" data-col="{{ col }}_time" style="width:90px">{{ _names.get(col, col) }}·时间<span class="resize-handle"></span></th>
+      {% else %}
+      <th class="resizable" data-col="{{ col }}">{{ _names.get(col, col) }}<span class="resize-handle"></span></th>
+      {% endif %}
+      {% endfor %}
       <th class="resizable" data-col="__actions__">操作<span class="resize-handle"></span></th>
     </tr></thead>
     <tbody>
     {% for row in rows %}
     <tr>
       {% for col in list_cols %}
-      {% if col == 'ip_region' %}
+      {% if col in ts_cols %}
+      {% set _tv = row.get(col) %}
+      <td title="{{ _tv or '-' }}" style="font-size:12px">{{ _tv.strftime('%Y-%m-%d') if _tv else '-' }}</td>
+      <td title="{{ _tv or '-' }}" style="font-size:12px">{{ _tv.strftime('%H:%M:%S') if _tv else '-' }}</td>
+      {% elif col == 'ip_region' %}
       <td style="font-size:12px;color:#555">{{ row.get('ip_region', '') }}</td>
       {% elif col == 'ip_address' %}
       <td><code>{{ row.get('ip_address', '') }}</code></td>
