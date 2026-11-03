@@ -6192,7 +6192,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: var(--font-14);   /* 对齐推荐页栏目标题（--font-14） */
+            font-size: var(--font-12);   /* 分类页标题再缩一档（14px 档→12px 档） */
             font-weight: 600;
             margin: 0 2px 12px;
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
@@ -6350,7 +6350,7 @@
             to   { opacity: 1; transform: translateY(0); }
         }
         .cat-tile-panel-title {
-            font-size: var(--font-md);
+            font-size: var(--font-12);   /* 随分类页标题再缩一档 */
             font-weight: 600;
             margin-bottom: 12px;
             color: var(--text-strong, #1f2937);
