@@ -5019,19 +5019,17 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 方形卡 4 列档：手机 4 列（最小卡宽 74px）+ 20px 大间距，卡片 1:1，宽屏自动加列 */
-            grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-            gap: 20px;
+            /* 3 列竖卡：手机 3 列（最小卡宽 104px），宽屏自动加列；14px 间距 */
+            grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+            gap: 14px;
             justify-content: stretch;
         }
         #pageHome .recommend-card {
-            /* 方形卡（1:1）：台标居中在上（四段线=台标四边框），台名/标识左对齐排在其下方 */
-            aspect-ratio: 1 / 1;
-            padding: 4px 0 2px;
+            /* 竖卡（上下偏长）：上部台标方框（宽=卡宽）+ 下方两行左对齐文字（台名 / 国家+延迟） */
+            padding: 0;
             overflow: hidden;
             display: flex;
             flex-direction: column;
-            align-items: stretch;
             background: var(--card-surface);
             border: 1px solid var(--card-border);
             border-radius: 16px;
@@ -5042,33 +5040,26 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标居中圆角方块（54% 卡宽，1:1），logo 完整显示（contain 不裁切，余白由底色填） */
+        /* 台标充满卡片上部方框（宽=卡宽，1:1），logo 完整显示（contain 不裁切，余白由底色填） */
         #pageHome .recommend-card-icon {
-            position: relative;
-            z-index: 1;
             display: block;
-            width: 54%;
+            width: 100%;
             height: auto;
             aspect-ratio: 1 / 1;
             max-width: none;
             min-width: 0;
             object-fit: contain;
-            border-radius: 8px;
+            border-radius: 0;
             background: var(--gray-200);
             outline: none;
-            margin: 0 auto;
+            margin: 0;
         }
-        /* 大卡（≥420px 屏，4 列仍成立时卡宽 ~86px）台标升一档 60% */
-        @media (min-width: 420px) {
-            #pageHome .recommend-card-icon { width: 60%; }
-        }
-        /* 四段音质条 = 台标的四边框（2px）：DOM 四段按 上/右/下/左 绝对定位贴合台标四周 */
+        /* 四段音质条 = 台标方框的四边（2px）：DOM 四段按 上/右/下/左 绝对定位贴合方框四周 */
         #pageHome .recommend-card .tz-bar {
             position: absolute;
-            top: 4px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 54%;
+            top: 1px;
+            left: 1px;
+            width: calc(100% - 2px);
             height: auto;
             aspect-ratio: 1 / 1;
             max-width: none;
@@ -5077,18 +5068,15 @@
             pointer-events: none;
             z-index: 2;
         }
-        @media (min-width: 420px) {
-            #pageHome .recommend-card .tz-bar { width: 60%; }
-        }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(1) { position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 8px 8px 0 0; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(2) { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; height: auto; border-radius: 0 8px 8px 0; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(3) { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; border-radius: 0 0 8px 8px; }
-        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(4) { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; height: auto; border-radius: 8px 0 0 8px; }
-        /* 文字区（台名+标识）：台标下方常规流，左对齐 */
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(1) { position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 14px 14px 0 0; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(2) { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; height: auto; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(3) { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(4) { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; height: auto; }
+        /* 文字区：台标方框下方两行（台名 / 国家+延迟），左对齐 */
         #pageHome .recommend-card-label {
             display: block;
-            margin-top: 3px;
-            padding: 0 6px;
+            margin: 0;
+            padding: 6px 8px 8px;
             text-align: left;
         }
         #pageHome .recommend-card-name {
@@ -5113,8 +5101,11 @@
             gap: 3px;
             padding: 0;
         }
-        /* 播放环压在最上层 */
-        #pageHome .recommend-card .card-ring { z-index: 3; }
+        /* 推荐页卡片取消播放主题色框：环常隐、播放态不叠主题色外影（保留 ● 状态点标识） */
+        #pageHome .recommend-card .card-ring { display: none; }
+        #pageHome .recommend-card.playing {
+            box-shadow: var(--shadow-sm);
+        }
         #pageHome .recommend-card-dot { font-size: var(--font-8); }
         /* 国旗与 meta 行同步缩档 */
         #pageHome .recommend-card-flag { font-size: var(--font-8); }
