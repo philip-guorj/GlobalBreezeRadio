@@ -5039,7 +5039,7 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标占卡片顶部（正方形 cover）；max-width 必须放开，否则通用规则 96px 上限会留右竖条 */
+        /* 台标铺满卡片顶部正方形区域，但 logo 完整显示（contain 等比不裁切，两侧余白由底色填） */
         #pageHome .recommend-card-icon {
             display: block;
             width: 100%;
@@ -5047,7 +5047,7 @@
             aspect-ratio: 1 / 1;
             max-width: none;
             min-width: 0;
-            object-fit: cover;
+            object-fit: contain;
             border-radius: 0;
             background: var(--gray-200);
             outline: none;
