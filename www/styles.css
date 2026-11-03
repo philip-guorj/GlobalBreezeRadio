@@ -3363,7 +3363,7 @@
         }
         .mine-card-title {
             padding: 14px 16px 8px;
-            font-size: var(--font-base);
+            font-size: var(--font-14);   /* 我的页栏目标题缩一档（16px 档→14px 档，与推荐页栏目标题同档） */
             font-weight: 600;
             color: var(--gray-600);
         }
