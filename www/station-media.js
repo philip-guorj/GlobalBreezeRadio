@@ -167,9 +167,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
         var tint = _qualityTint(st, dark);
         var segColor = tint || '#6b7280';  // 其余三段：HQ/无损为音质蓝，否则默认灰
         // 当前时段段：亮白（浅色主题加细深描边保证可见，深色主题纯白）
-        var activeStyle = dark
-            ? 'background:#ffffff'
-            : 'background:#ffffff;box-shadow:0 0 0 1px rgba(15,23,42,.35)';
+        /* 当前时段段用主题色（--primary 随明暗主题自动翻色；浅色 #b0472f） */
+        var activeStyle = 'background:var(--primary)';
         var html = '';
         for (var i = 0; i < 4; i++) {
             html += '<span class="tz-seg" style="' + (i === seg ? activeStyle : 'background:' + segColor) + '"></span>';
