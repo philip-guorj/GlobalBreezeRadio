@@ -5053,14 +5053,13 @@
             outline: none;
             margin: 0;
         }
-        /* 图块内隐藏四段音质条（与图片抢戏）；名称/状态行在图标下方（卡片 surface 上，学习分类页文字样式） */
-        #pageHome .recommend-card .tz-bar { display: none; }
+        /* 四段音质条（tz-bar）保留：DOM 顺序在图标与台名之间，通用规则已有短细居中样式 */
         #pageHome .recommend-card-label {
             display: block;
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
-            font-size: var(--font-12);
+            font-size: var(--font-9);   /* 台名再缩 25%（12px→9px） */
             font-weight: 600;
             color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
             margin: 0;
