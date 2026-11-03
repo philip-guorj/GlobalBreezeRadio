@@ -39,13 +39,16 @@ function _filterChineseRegion(list) {
     });
 }
 
-    /** 附近电台栏目标题：定位到州省时带上译名（渲染与「数据到货后就地补齐」共用） */
+    /** 附近电台栏目：主标题只留栏目名；副标题 = 定位到的州省译名（未定位为空）（渲染与「数据到货后就地补齐」共用） */
     function _nearbySectionTitle(_t) {
+        return _t('catNearbyStation');
+    }
+    function _nearbySectionSub(_t) {
         var stateName = (window.USER_LOCATION && window.USER_LOCATION.state_name) || '';
-        if (!stateName) return _t('catNearbyStation');
+        if (!stateName) return '';
         var sNames = _t('stateNames') || {};
         var translated = sNames[stateName] || sNames[stateName.toLowerCase()] || stateName;
-        return _t('catNearbyStation') + ' · ' + translated;
+        return translated;
     }
 
 function _skeletonGrid(n) {
@@ -94,8 +97,9 @@ function _renderRecommendPage(container) {
         // 列表型栏目：首屏 12 个，「显示更多」每次再放 12 个，加载上限 90 个
         var _nearbyAll = (window.NEARBY_STATIONS || []);
         var _nearbyPending = (!_nearbyAll.length && !!_geoCC);
-        // 附近电台栏目标题（列表型栏目见下方「4. 附近电台」）
+        // 附近电台栏目（列表型栏目见下方「4. 附近电台」）：主标题 + 地名副标题
         var _sectionTitle = _nearbySectionTitle(_t);
+        var _sectionSub = _nearbySectionSub(_t);
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
         html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
@@ -183,6 +187,7 @@ function _renderRecommendPage(container) {
             html += _buildListSectionHTML({
                 icon: _recIcon('radio'),
                 title: _sectionTitle,
+                sub: _sectionSub,
                 sectionKey: 'recommend-nearby-station',
                 placeholder: _nearbyPending ? _t('loadingFilter') : ''
             });
@@ -509,8 +514,25 @@ function _renderRecommendPage(container) {
         var sec = _recommendSectionEl('recommend-nearby-station');
         if (list.length && sec && sec.querySelector('[data-list-grid]')) {
             var _t = window.t || function(k) { return k; };
-            var titleEl = sec.querySelector('.recommend-title');
-            if (titleEl) titleEl.textContent = _nearbySectionTitle(_t);   // 州省名可能刚到
+            // 州省名可能刚到：主标题保持「附近电台」，地名更新到副标题（副标题不存在则建、为空则移除）
+            var gTitle = sec.querySelector('.recommend-header .serif-group-title');
+            if (gTitle) {
+                var subEl = gTitle.querySelector('.serif-group-title-sub');
+                var newSub = _nearbySectionSub(_t);
+                if (gTitle.firstChild && gTitle.firstChild.nodeType === 3) {
+                    gTitle.firstChild.nodeValue = _nearbySectionTitle(_t);
+                }
+                if (newSub) {
+                    if (!subEl) {
+                        subEl = document.createElement('span');
+                        subEl.className = 'serif-group-title-sub';
+                        gTitle.appendChild(subEl);
+                    }
+                    subEl.textContent = newSub;
+                } else if (subEl) {
+                    subEl.parentNode.removeChild(subEl);
+                }
+            }
             _setListSection('recommend-nearby-station', list, Math.min(list.length, NEARBY_MAX));
             return true;
         }

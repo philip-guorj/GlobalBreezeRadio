@@ -4873,7 +4873,7 @@
         /* 通用无衬线栏目标题（推荐页 / 我的页等）：无衬线栈，更干净易读 */
         .serif-group-title {
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            font-size: var(--font-17);
+            font-size: var(--font-14);   /* 栏目主标题缩 20%（17px 档→14px 档） */
             font-weight: 700;
             color: var(--text-strong, #1f2937);
             letter-spacing: 0.03em;
