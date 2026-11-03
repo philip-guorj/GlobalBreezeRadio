@@ -5150,15 +5150,15 @@
            5 列竖卡网格（minmax 60px，与 #pageHome .recommend-grid 同规格）；台标 1:1 满宽方框
            contain 完整显示；四段线 84% 宽在台名上方；台名/国家+延迟左对齐（--font-8）；
            播放态取消主题色框，改由右上角均衡器芯片 + 台名主题色标识（与推荐卡方案B 一致）。
-           收藏行式布局（#favGrid / .fav-group-body / .fg-select-body）以 :not(#favGrid) 排除，不受影响。 */
+           收藏「全部电台」（#favGrid）与分组卡容器（.fav-group-grid）以 :not 排除，保留行式布局。 */
         .explore-results .category-grid,
-        #pageHome .category-grid:not(#favGrid) {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
             grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
             gap: 14px;
             justify-content: stretch;
         }
         .explore-results .category-grid .category-card,
-        #pageHome .category-grid:not(#favGrid) .station-card {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card {
             padding: 0;
             text-align: left;
             background: var(--card-surface);
@@ -5167,7 +5167,7 @@
             box-shadow: var(--shadow-sm);
         }
         .explore-results .category-grid .category-card-icon,
-        #pageHome .category-grid:not(#favGrid) .station-card-icon {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon {
             display: block;
             width: 100%;
             height: auto;
@@ -5180,7 +5180,7 @@
             margin: 0;
         }
         .explore-results .category-grid .category-card .tz-bar,
-        #pageHome .category-grid:not(#favGrid) .station-card .tz-bar {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .tz-bar {
             position: static;
             display: flex;
             width: 84%;
@@ -5188,7 +5188,7 @@
             margin: 4px auto 2px;
         }
         .explore-results .category-grid .category-card-name,
-        #pageHome .category-grid:not(#favGrid) .station-card-name {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-name {
             display: block;
             font-size: var(--font-8);
             font-weight: 600;
@@ -5201,7 +5201,7 @@
             text-overflow: ellipsis;
         }
         .explore-results .category-grid .category-card-meta,
-        #pageHome .category-grid:not(#favGrid) .station-card-meta {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta {
             display: flex;
             flex-wrap: nowrap;
             align-items: center;
@@ -5210,11 +5210,11 @@
             color: var(--gray-500);
         }
         .explore-results .category-grid .category-card-flag,
-        #pageHome .category-grid:not(#favGrid) .station-card-flag {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-flag {
             font-size: var(--font-8);
         }
         .explore-results .category-grid .speech-rate-badge,
-        #pageHome .category-grid:not(#favGrid) .speech-rate-badge {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .speech-rate-badge {
             font-size: var(--font-8);
             padding: 1px 4px;
             border-radius: 6px;
@@ -5222,19 +5222,19 @@
         /* 播放态取消主题色框：环常隐 + 中性外影，均衡器芯片与台名主题色替代
            （card-eq 由 _buildStationCard / _renderExploreChunk 在 DOM 尾部生成） */
         .explore-results .category-grid .category-card .card-ring,
-        #pageHome .category-grid:not(#favGrid) .station-card .card-ring {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .card-ring {
             display: none;
         }
         .explore-results .category-grid .category-card.playing,
-        #pageHome .category-grid:not(#favGrid) .station-card.playing {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card.playing {
             box-shadow: var(--shadow-sm);
         }
         .explore-results .category-grid .category-card.playing .card-eq,
-        #pageHome .category-grid:not(#favGrid) .station-card.playing .card-eq {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card.playing .card-eq {
             display: flex;
         }
         .explore-results .category-grid .category-card.playing .category-card-name,
-        #pageHome .category-grid:not(#favGrid) .station-card.playing .station-card-name {
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card.playing .station-card-name {
             color: var(--primary);
         }
 
