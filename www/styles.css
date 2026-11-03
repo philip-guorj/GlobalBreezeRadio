@@ -5025,12 +5025,13 @@
             justify-content: stretch;
         }
         #pageHome .recommend-card {
-            /* 方形卡（1:1）：台标铺满整卡；底部 1/4 半透明文字区（台名+标识）；四段线满宽压在最底 */
+            /* 方形卡（1:1）：台标居中在上（四段线=台标四边框），台名/标识左对齐排在其下方 */
             aspect-ratio: 1 / 1;
-            padding: 0;
+            padding: 4px 0 2px;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            align-items: stretch;
             background: var(--card-surface);
             border: 1px solid var(--card-border);
             border-radius: 16px;
@@ -5041,52 +5042,58 @@
             transform: scale(.97);
             box-shadow: var(--shadow-md);
         }
-        /* 台标铺满整卡（宽 100%，1:1），logo 完整显示（contain 不裁切，余白由底色填） */
+        /* 台标居中圆角方块（54% 卡宽，1:1），logo 完整显示（contain 不裁切，余白由底色填） */
         #pageHome .recommend-card-icon {
+            position: relative;
+            z-index: 1;
             display: block;
-            width: 100%;
+            width: 54%;
             height: auto;
             aspect-ratio: 1 / 1;
             max-width: none;
             min-width: 0;
             object-fit: contain;
-            border-radius: 0;
+            border-radius: 8px;
             background: var(--gray-200);
             outline: none;
-            margin: 0;
+            margin: 0 auto;
         }
-        /* 四段音质条（tz-bar）：满宽横条贴卡片最底（3px 高），压住底边 */
+        /* 大卡（≥420px 屏，4 列仍成立时卡宽 ~86px）台标升一档 60% */
+        @media (min-width: 420px) {
+            #pageHome .recommend-card-icon { width: 60%; }
+        }
+        /* 四段音质条 = 台标的四边框（2px）：DOM 四段按 上/右/下/左 绝对定位贴合台标四周 */
         #pageHome .recommend-card .tz-bar {
             position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            width: 100%;
+            top: 4px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 54%;
+            height: auto;
+            aspect-ratio: 1 / 1;
             max-width: none;
             margin: 0;
-            z-index: 1;
+            gap: 0;
+            pointer-events: none;
+            z-index: 2;
         }
-        #pageHome .recommend-card .tz-seg { height: 3px; }
-        /* 文字区（台名+标识）：卡片底部 1/4，半透明底色衬托保证可读（压在三段线上方 3px） */
+        @media (min-width: 420px) {
+            #pageHome .recommend-card .tz-bar { width: 60%; }
+        }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(1) { position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 8px 8px 0 0; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(2) { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; border-radius: 0 8px 8px 0; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(3) { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; border-radius: 0 0 8px 8px; }
+        #pageHome .recommend-card .tz-bar .tz-seg:nth-child(4) { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; border-radius: 8px 0 0 8px; }
+        /* 文字区（台名+标识）：台标下方常规流，左对齐 */
         #pageHome .recommend-card-label {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 3px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: flex-end;
-            padding: 2px 4px 3px;
-            background: rgba(255, 255, 255, 0.72);
-            z-index: 1;
-        }
-        html.br-dark-mode #pageHome .recommend-card-label {
-            background: rgba(0, 0, 0, 0.5);
+            display: block;
+            margin-top: 3px;
+            padding: 0 6px;
+            text-align: left;
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
-            font-size: var(--font-10);   /* 再缩一档：10px 档（0.75 缩放后 ≈7.5px），文字区内单行省略 */
+            font-size: var(--font-10);   /* 10px 档（0.75 缩放后 ≈7.5px），左对齐单行省略 */
             font-weight: 600;
             color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
             margin: 0;
@@ -5100,7 +5107,7 @@
         #pageHome .recommend-card-meta {
             display: flex;
             align-items: center;
-            justify-content: center;
+            justify-content: flex-start;   /* 左对齐（与台名一致） */
             font-size: var(--font-8);   /* 8px 档（0.75 缩放后 ≈6px） */
             color: var(--gray-500);
             gap: 3px;
