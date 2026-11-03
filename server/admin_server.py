@@ -2869,7 +2869,7 @@ def admin_trial_page(request: Request, msg: str = "", msg_type: str = "ok"):
             cur.execute("SELECT to_char(created_at,'YYYY-MM-DD') AS day, COUNT(*) AS n "
                         "FROM user_entitlements WHERE source='trial' AND created_at >= NOW() - INTERVAL '7 days' "
                         "GROUP BY 1 ORDER BY 1 DESC")
-            trend = [dict(r) for r in cur.fetchall()]
+            trend = [{"day": r[0], "n": r[1]} for r in cur.fetchall()]
             # trial_grants 表是否已建（未建则台账不显示设备列）
             cur.execute("SELECT COUNT(*) FROM pg_tables WHERE tablename='trial_grants'")
             has_trial_grants = cur.fetchone()[0] > 0
