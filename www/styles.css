@@ -2263,7 +2263,7 @@
         }
         .explore-result-header {
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            font-size: var(--font-base);
+            font-size: var(--font-14);   /* 对齐推荐页栏目标题 */
             color: var(--gray-500);
             padding: 8px 0 12px;
         }
@@ -3124,7 +3124,7 @@
             color: var(--gray-600);
         }
         .recording-page-header h2.serif-group-title {
-            font-size: var(--font-17);
+            font-size: var(--font-14);   /* 对齐推荐页栏目标题（原 17px 档偏大） */
             font-weight: 700;
             color: var(--text-strong, #1f2937);
             letter-spacing: 0.03em;
@@ -4414,7 +4414,7 @@
         }
         .fav-groups-title {
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            font-size: var(--font-15);
+            font-size: var(--font-14);   /* 对齐推荐页栏目标题 */
             font-weight: 700;
             color: var(--gray-700);
         }
@@ -5071,7 +5071,7 @@
         }
         #pageHome .recommend-card-name {
             display: -webkit-box;
-            font-size: var(--font-10);   /* 10px 档（0.75 缩放后 ≈7.5px），左对齐单行省略 */
+            font-size: var(--font-8);   /* 8px 档（0.75 缩放后 ≈6px）：台名再缩小一档，左对齐单行省略 */
             font-weight: 600;
             color: var(--gray-800);   /* 暗色模式下 --gray-800 自动翻成近白 */
             margin: 0;
@@ -5133,8 +5133,8 @@
         #pageHome .recommend-card-dot { font-size: var(--font-8); }
         /* 国旗与 meta 行同步缩档 */
         #pageHome .recommend-card-flag { font-size: var(--font-8); }
-        /* 语速徽章随小卡再缩一档（通用 11px 档在小卡里偏大） */
-        #pageHome .speech-rate-badge { font-size: var(--font-9); padding: 1px 4px; border-radius: 6px; }
+        /* 语速徽章随小卡再缩一档（8px 档，与台名/meta 同步） */
+        #pageHome .speech-rate-badge { font-size: var(--font-8); padding: 1px 4px; border-radius: 6px; }
         /* 推荐页收藏卡：隐藏 ●，只保留 ★，避免收藏态同时显示圆点 */
 #pageHome .recommend-card.favorited .recommend-card-dot {
             font-size: 0;
@@ -5146,6 +5146,97 @@
             color: var(--gray-500);
         }
 
+        /* ===== 搜索（探索）结果 / 分类栏目卡：套用首页推荐卡样式（1269）=====
+           5 列竖卡网格（minmax 60px，与 #pageHome .recommend-grid 同规格）；台标 1:1 满宽方框
+           contain 完整显示；四段线 84% 宽在台名上方；台名/国家+延迟左对齐（--font-8）；
+           播放态取消主题色框，改由右上角均衡器芯片 + 台名主题色标识（与推荐卡方案B 一致）。
+           收藏行式布局（#favGrid / .fav-group-body / .fg-select-body）以 :not(#favGrid) 排除，不受影响。 */
+        #pageExplore .category-grid,
+        #pageHome .category-grid:not(#favGrid) {
+            grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+            gap: 14px;
+            justify-content: stretch;
+        }
+        #pageExplore .category-grid .category-card,
+        #pageHome .category-grid:not(#favGrid) .station-card {
+            padding: 0;
+            text-align: left;
+            background: var(--card-surface);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            box-shadow: var(--shadow-sm);
+        }
+        #pageExplore .category-grid .category-card-icon,
+        #pageHome .category-grid:not(#favGrid) .station-card-icon {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            max-width: none;
+            min-width: 0;
+            object-fit: contain;
+            border-radius: 0;
+            background: var(--gray-200);
+            margin: 0;
+        }
+        #pageExplore .category-grid .category-card .tz-bar,
+        #pageHome .category-grid:not(#favGrid) .station-card .tz-bar {
+            position: static;
+            display: flex;
+            width: 84%;
+            max-width: none;
+            margin: 4px auto 2px;
+        }
+        #pageExplore .category-grid .category-card-name,
+        #pageHome .category-grid:not(#favGrid) .station-card-name {
+            display: block;
+            font-size: var(--font-8);
+            font-weight: 600;
+            color: var(--gray-800);
+            margin: 0 0 2px;
+            -webkit-line-clamp: 1;
+            white-space: nowrap;
+            word-break: normal;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #pageExplore .category-grid .category-card-meta,
+        #pageHome .category-grid:not(#favGrid) .station-card-meta {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            justify-content: flex-start;
+            font-size: var(--font-8);
+            color: var(--gray-500);
+        }
+        #pageExplore .category-grid .category-card-flag,
+        #pageHome .category-grid:not(#favGrid) .station-card-flag {
+            font-size: var(--font-8);
+        }
+        #pageExplore .category-grid .speech-rate-badge,
+        #pageHome .category-grid:not(#favGrid) .speech-rate-badge {
+            font-size: var(--font-8);
+            padding: 1px 4px;
+            border-radius: 6px;
+        }
+        /* 播放态取消主题色框：环常隐 + 中性外影，均衡器芯片与台名主题色替代
+           （card-eq 由 _buildStationCard / _renderExploreChunk 在 DOM 尾部生成） */
+        #pageExplore .category-grid .category-card .card-ring,
+        #pageHome .category-grid:not(#favGrid) .station-card .card-ring {
+            display: none;
+        }
+        #pageExplore .category-grid .category-card.playing,
+        #pageHome .category-grid:not(#favGrid) .station-card.playing {
+            box-shadow: var(--shadow-sm);
+        }
+        #pageExplore .category-grid .category-card.playing .card-eq,
+        #pageHome .category-grid:not(#favGrid) .station-card.playing .card-eq {
+            display: flex;
+        }
+        #pageExplore .category-grid .category-card.playing .category-card-name,
+        #pageHome .category-grid:not(#favGrid) .station-card.playing .station-card-name {
+            color: var(--primary);
+        }
 
         /* ===== 播放状态标识 =====
            依赖 markStationConnected / updateStationHighlight 维护的 .playing 类，纯 CSS 立即生效，
@@ -6101,7 +6192,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: var(--font-18);
+            font-size: var(--font-14);   /* 对齐推荐页栏目标题（--font-14） */
             font-weight: 600;
             margin: 0 2px 12px;
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
