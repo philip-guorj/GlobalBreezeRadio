@@ -5793,6 +5793,39 @@
         html.br-dark-mode .explore-ai-btn {
             background: linear-gradient(135deg, var(--primary-light, #e8897a) 0%, var(--primary, #d5432f) 100%);
         }
+        /* 003 磁贴墙 / 1279 新元素：--card-surface 是静态白 token，暗色（br-dark-mode，手动+跟随系统）需逐项覆盖 */
+        html.br-dark-mode .explore-input {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .explore-tile,
+        html.br-dark-mode .country-tile,
+        html.br-dark-mode .explore-country-search input {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+        }
+        html.br-dark-mode .explore-tile:active,
+        html.br-dark-mode .country-tile:active {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .explore-chip {
+            background: var(--gray-200);
+            border-color: var(--gray-300);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .explore-chip-active {
+            border-color: var(--primary);
+            background: rgba(var(--primary-rgb, 213,67,47), 0.14);
+            color: var(--primary-light, #e8897a);
+        }
+        /* 衬线栏目标题 --text-strong 未定义、回退深灰 #1f2937，暗色下需翻亮 */
+        html.br-dark-mode .serif-group-title {
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .serif-group-title-sub {
+            color: var(--gray-500);
+        }
             background: rgba(23,23,23,0.95);
             border-top-color: rgba(255,255,255,0.06);
         }
@@ -6216,9 +6249,9 @@
         .cat-tiles-group-title {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            font-size: var(--font-12);   /* 分类页标题再缩一档（14px 档→12px 档） */
-            font-weight: 600;
+            justify-content: flex-start;
+            font-size: var(--font-14);   /* 一级栏目 14px/700 + 竖条，高于二级面板 12px，层级梯度 */
+            font-weight: 700;
             margin: 0 2px 12px;
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             letter-spacing: 0.02em;
@@ -6227,14 +6260,37 @@
             user-select: none;
             -webkit-user-select: none;
         }
+        .cat-tiles-group-title::before {
+            content: "";
+            flex: none;
+            width: 3px;
+            height: 14px;
+            border-radius: 2px;
+            margin: 0 8px 0 0;
+            background: var(--accent, #c15f3c);
+        }
         .cat-tiles-group-title:active {
             opacity: .7;
+        }
+        /* 一级栏目线条图标：stroke=currentColor 跟随标题色（含暗色覆盖）；与 14px 标题对齐 */
+        .cat-tiles-group-icon {
+            flex: none;
+            display: flex;
+            width: 16px;
+            height: 16px;
+            margin-right: 9px;
+            color: inherit;
+        }
+        .cat-tiles-group-icon svg {
+            width: 100%;
+            height: 100%;
         }
         .cat-tiles-group-arrow {
             display: flex;
             color: var(--text-weak, #6b7280);
             opacity: .8;
             transition: transform .2s ease;
+            margin-left: auto;
             margin-right: 4px;
         }
         .cat-tiles-group-arrow svg {
@@ -6247,6 +6303,7 @@
             display: inline-flex;
             align-items: baseline;
             gap: 8px;
+            flex: 1;
             min-width: 0;
         }
         .cat-tiles-group-name {
@@ -6375,12 +6432,12 @@
             to   { opacity: 1; transform: translateY(0); }
         }
         .cat-tile-panel-title {
-            font-size: var(--font-12);   /* 随分类页标题再缩一档 */
-            font-weight: 600;
+            font-size: var(--font-12);   /* 二级栏目 12px/500，低于一级分组 14px/700 */
+            font-weight: 500;
             margin-bottom: 12px;
             color: var(--text-strong, #1f2937);
-            /* 第二层栏目标题套上与第一层分组标题一致的衬线栈（editorial 气质统一）；
-               字号仍留 14px 低于分组标题 18px，层级不抢。count 段 .cat-tile-count 自带类不受影响 */
+            /* 与一级分组标题同款衬线栈（editorial 气质统一）；
+               一级 14px/700 + 竖条，二级 12px/500，按字号/字重分级。count 段 .cat-tile-count 自带类不受影响 */
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
             letter-spacing: 0.02em;
         }

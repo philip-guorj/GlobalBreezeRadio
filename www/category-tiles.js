@@ -12,6 +12,14 @@
     // 细线 chevron（替代原文本 ▼）：stroke-width 2 与全站 SVG 图标一致，
     // 由 .cat-tiles-group.collapsed 的 rotate(-90deg) 承接展开/折叠过渡
     var _CHEVRON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+    // 一级栏目线条图标（SF/feather 风细线，stroke=currentColor 跟随标题色，暗色覆盖自动生效）
+    var _GROUP_ICON_SVG = {
+        catScene:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5"></polygon></svg>',
+        catMusic:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>',
+        catContent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>',
+        catLanguage:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="3" y1="12" x2="21" y2="12"></line><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"></path></svg>',
+        catRegion:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 8 2 16 6 23 2 23 18 16 22 8 18 1 22 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>'
+    };
 
     var _TILE_GROUPS = [
         {
@@ -136,6 +144,7 @@
             // 所有分组默认折叠（含首组场景组）；点击标题按手风琴规则展开，一次只展开一个
             html += '<div class="cat-tiles-group collapsed" data-group="' + gi + '">'
                 + '<div class="cat-tiles-group-title" role="button" aria-expanded="false" onclick="window.toggleCatGroup(' + gi + ')">'
+                + '<span class="cat-tiles-group-icon">' + (_GROUP_ICON_SVG[group.titleKey] || '') + '</span>'
                 + '<span class="cat-tiles-group-label">'
                 + '<span class="cat-tiles-group-name">' + _escape(_t(group.titleKey)) + '</span>'
                 + '<span class="cat-tiles-group-sub">' + _escape(_t(group.titleKey + 'Sub')) + '</span>'
