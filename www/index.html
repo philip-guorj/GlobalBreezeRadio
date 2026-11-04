@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <script src="sandbox-bridge.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-bridge.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== 关键 CSS：在巨大样式表之前，确保登录页面立即可渲染 ===== -->
     <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
     <meta charset="UTF-8">
@@ -10,13 +10,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="6.18.6">
-    <meta name="app-version-code" content="1283">
+    <meta name="version" content="6.18.7">
+    <meta name="app-version-code" content="1284">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
         window.onerror = function(msg, url, line, col, err) {
@@ -118,60 +118,57 @@
         })();
     </script>
     <!-- 沙箱专用：规避 sandbox-bridge.js 给 blob:/data: URL 误加 ?sb= 导致媒体播放失败（生产环境自动 no-op） -->
-    <script src="sandbox-media-fix.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stations_data.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="proxy-config.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stream-router.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-prefetch.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="event-bus.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="server-status.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="i18n-manager.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="api-manager.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-location.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="language-prefs.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-context.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="visualization.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="volume-stabilizer.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="loudness-collector.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-hls.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-util.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-state.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="modules/player-core.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-rum.js?v=6.18.6"></script>
-    <script defer src="quality-tiers.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-media.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-player-page.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-data.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-share.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="query-en.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-1.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-2.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-3.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-renderer.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="category-tiles.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-drawer.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-favorites.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-groups.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="cache-system.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="settings.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="mine-page.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="region-picker.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-auth.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="fav-groups-sync.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="js/user-behavior.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="gesture-handler.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="page-router.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-history.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="recording-manager.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="epg-now.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="export-data.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="playlists_data.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="data-saver.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-media-fix.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stations_data.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="proxy-config.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stream-router.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-prefetch.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="event-bus.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="server-status.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="i18n-manager.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="api-manager.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-location.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="language-prefs.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-context.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="visualization.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="volume-stabilizer.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="loudness-collector.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-hls.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-util.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-state.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="modules/player-core.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-rum.js?v=6.18.7"></script>
+    <script defer src="quality-tiers.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-media.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-player-page.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-data.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-share.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="query-en.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-1.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-2.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-3.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-renderer.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="category-tiles.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-drawer.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-favorites.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-groups.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="settings.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="mine-page.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="region-picker.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-auth.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="fav-groups-sync.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="js/user-behavior.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="gesture-handler.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="page-router.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-history.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="epg-now.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="playlists_data.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="data-saver.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== VIP 权益门控 + Apple 内购（必须在其他业务脚本之前加载 Entitlement）===== -->
-    <script defer src="entitlement.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="iap-apple.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="vip-wechat.js?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="entitlement.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="iap-apple.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="vip-wechat.js?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
@@ -214,7 +211,7 @@
             }
         };
     </script>
-    <link rel="stylesheet" href="styles.css?v=6.18.6&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link rel="stylesheet" href="styles.css?v=6.18.7&sb=00d8c2426a655f39c4f00d8d0edc4615">
 </head>
 <body>
 
@@ -279,22 +276,7 @@
         </div>
 
         <!-- ===== 录音页 ===== -->
-        <div class="page-container" id="pageRecording">
-            <div class="recording-page-content">
-                <div class="recording-page-header">
-                    <h2 id="recordingPageTitle" class="serif-group-title serif-accent-bar"><span id="recTitleText">下载管理</span><span class="serif-group-title-sub" id="recSub">本地音频文件管理</span></h2>
-                    <span class="recording-count" id="recordingCount">0 个文件</span>
-                </div>
-                <!-- 统一工具栏（放在标题下方） -->
-                <div id="recordingToolbar" class="recording-toolbar" style="display:none;"></div>
-                <div class="recording-list" id="recordingList">
-                    <!-- 录音文件列表将动态注入 -->
-                </div>
-                <div class="recording-empty" id="recordingEmpty" style="display:none;">
-                    <p id="recordingEmptyText">暂无下载文件</p>
-                </div>
-            </div>
-        </div>
+        <!-- 2026-11-04 审核合规：下载管理页已随离线下载功能移除 -->
 
         <!-- ===== 我的页 ===== -->
         <div class="page-container" id="pageMine">
@@ -440,10 +422,10 @@
                         </div>
                     </div>
 
-                    <!-- 收藏与下载 -->
+                    <!-- 收藏与同步 -->
                     <div class="mine-card" id="mineGroupDataCard" data-mine-collapse>
                         <div class="mine-card-title mine-card-clickable" mine-title-row>
-                            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 17l4 4 4-4'/><path d='M12 12v9'/><path d='M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3.12 12.09'/></svg></span><span id="mineGroupDataTitle">收藏与下载</span>
+                            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 17l4 4 4-4'/><path d='M12 12v9'/><path d='M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3.12 12.09'/></svg></span><span id="mineGroupDataTitle">收藏与同步</span>
                             <span class="mine-row-value" id="mineGroupDataValue"></span>
                             <span class="mine-card-arrow">▸</span>
                         </div>
@@ -455,11 +437,6 @@
                                     <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
                                     <button id="mineSyncNowBtn" onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
                                 </div>
-                            </div>
-                            <div class="mine-sub mine-sub-link" id="mineDownloadsCard" onclick="switchPage('recording')">
-                                <div class="mine-sub-head">📥 <span id="mineDownloadsTitle">下载管理</span></div>
-                                <div class="mine-sub-desc" id="mineDownloadsDesc">录音与缓存文件下载管理</div>
-                                <span class="mine-sub-chev">›</span>
                             </div>
                         </div>
                     </div>
@@ -977,7 +954,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=6.18.6', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=6.18.7', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
@@ -1183,18 +1160,10 @@
                     <svg class="spp-action-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
                     <span class="spp-action-label">暂停</span>
                 </button>
-                <button class="spp-action" id="sppRecordBtn" title="下载">
-                    <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                    <span class="spp-action-label" id="sppRecordLabel">下载</span>
-                </button>
                 <button class="spp-action" id="sppShareBtn" title="分享">
                     <svg class="spp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
                     <span class="spp-action-label" id="sppShareLabel">分享</span>
                 </button>
-            </div>
-            <div class="spp-download-progress" id="sppDownloadProgress" style="display:none;">
-                <div class="spp-progress-bar"><div class="spp-progress-fill" id="sppProgressFill"></div></div>
-                <span class="spp-progress-text" id="sppProgressText">0%</span>
             </div>
             <div class="spp-section">
                 <div class="spp-section-label" id="sppDescLabel">简介</div>
