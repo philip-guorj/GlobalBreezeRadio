@@ -2087,7 +2087,8 @@
         }
         .explore-label {
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            font-size: var(--font-base);
+            /* 1277：搜索页文字缩一档（--font-base→--font-14） */
+            font-size: var(--font-14);
             font-weight: 600;
             color: var(--gray-700);
             min-width: 48px;
@@ -2167,7 +2168,8 @@
             padding: 8px 12px;
             border: 1px solid var(--gray-300);
             border-radius: 8px;
-            font-size: var(--font-13);
+            /* 1277：搜索页文字缩一档（--font-13→--font-11） */
+            font-size: var(--font-11);
             background: #fff;
             color: var(--gray-800);
             outline: none;
@@ -2194,7 +2196,8 @@
             background: var(--card-surface);
             color: var(--gray-700);
             box-shadow: var(--shadow-sm);
-            font-size: 14px;
+            /* 1277：搜索页文字缩一档（14px→12px） */
+            font-size: 12px;
             font-weight: 500;
             cursor: pointer;
             transition: background 0.15s, transform 0.15s;
@@ -2257,15 +2260,21 @@
         }
         .ai-intent-edit:active { transform: scale(0.96); }
         .explore-results { margin-top: 4px; }
+        /* 1277：搜索页副标题缩一档（--font-11→--font-10），主标题不动；仅探索页作用域 */
+        #pageExplore .serif-group-title-sub {
+            font-size: var(--font-10);
+        }
         .explore-loading, .explore-empty {
             text-align: center;
             padding: 32px 16px;
             color: var(--gray-500);
-            font-size: var(--font-14);
+            /* 1277：搜索页文字缩一档（--font-14→--font-12） */
+            font-size: var(--font-12);
         }
         .explore-result-header {
             font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            font-size: var(--font-14);   /* 对齐推荐页栏目标题 */
+            /* 1277：搜索页文字缩一档（--font-14→--font-12，标题类保留在推荐页 14 档） */
+            font-size: var(--font-12);   /* 对齐推荐页栏目标题 */
             color: var(--gray-500);
             padding: 8px 0 12px;
         }
@@ -2289,13 +2298,15 @@
         .explore-picker-header {
             display: flex; align-items: center; gap: 8px;
             padding: 10px 12px; border-bottom: 1px solid var(--gray-300);
-            font-size: var(--font-base); font-weight: 600; color: var(--gray-700);
+            /* 1277：搜索页文字缩一档（--font-base→--font-14） */
+            font-size: var(--font-14); font-weight: 600; color: var(--gray-700);
             flex-shrink: 0;
         }
         .explore-picker-search {
             flex: 1; padding: 5px 8px;
             border: 1px solid var(--gray-300); border-radius: 6px;
-            font-size: var(--font-12); outline: none; background: #fff; color: var(--gray-800);
+            /* 1277：搜索页文字缩一档（--font-12→--font-10） */
+            font-size: var(--font-10); outline: none; background: #fff; color: var(--gray-800);
         }
         .explore-picker-close {
             border: none; background: none; font-size: var(--font-base);
@@ -2312,8 +2323,9 @@
         .explore-picker-item-active { background: rgba(var(--primary-rgb),0.1); }
         .explore-picker-item-active .explore-picker-name { color: var(--primary); font-weight: 600; }
         .explore-picker-item:last-child { border-bottom: none; }
-        .explore-picker-name { font-size: var(--font-13); color: var(--gray-700); }
-        .explore-picker-count { font-size: var(--font-11); color: var(--gray-500); }
+        /* 1277：搜索页文字缩一档（项 13→11、计数 11→10） */
+        .explore-picker-name { font-size: var(--font-11); color: var(--gray-700); }
+        .explore-picker-count { font-size: var(--font-10); color: var(--gray-500); }
         .explore-picker-empty {
             padding: 24px 12px; text-align: center;
             color: var(--gray-500); font-size: var(--font-13);
@@ -4153,8 +4165,8 @@
             margin: 0 auto 2px;
         }
         .category-card-name {
-            /* 1276：分类页卡片字号缩一档（--font-12→--font-10），台标为主视觉 */
-            font-size: var(--font-10);
+            /* 1277：分类页卡片台名再缩一档（--font-10→--font-8，与推荐卡同档）；meta 已在 --font-8 底限不动 */
+            font-size: var(--font-8);
             font-weight: 600;
             color: var(--gray-600);
             display: -webkit-box;
@@ -5158,12 +5170,14 @@
         .explore-results .category-grid,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
             grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-            gap: 14px;
+            /* 1277：保持 5 列，卡片更分散 — 间距 14px→22px */
+            gap: 22px;
             justify-content: stretch;
         }
         .explore-results .category-grid .category-card,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card {
-            padding: 0;
+            /* 1277：卡片缩小 — 加内边距收边，台标不再满宽 */
+            padding: 4px;
             text-align: left;
             background: var(--card-surface);
             border: 1px solid var(--card-border);
@@ -5173,7 +5187,8 @@
         .explore-results .category-grid .category-card-icon,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon {
             display: block;
-            width: 100%;
+            /* 1277：台标缩到 84% 宽居中，卡片整体更轻 */
+            width: 84%;
             height: auto;
             aspect-ratio: 1 / 1;
             max-width: none;
@@ -5181,7 +5196,7 @@
             object-fit: contain;
             border-radius: 0;
             background: var(--gray-200);
-            margin: 0;
+            margin: 0 auto;
         }
         .explore-results .category-grid .category-card .tz-bar,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .tz-bar {
@@ -6978,3 +6993,78 @@
 #mineUpdateCard .mine-card-body.mine-body-on {
     display: block;
 }
+
+/* ============ 003 探索页磁贴墙（大洲/类型/语言 + 大洲→国家下钻）============
+   磁贴语言与分类页 .cat-tile 对齐：白卡 + 渐变小方块 emoji；国家磁贴行式（国旗+名+台数） */
+.explore-tiles { margin: 2px 0 12px; }
+.explore-tiles-group { margin-bottom: 12px; }
+.explore-tiles-group-title {
+    font-size: var(--font-12); font-weight: 700; color: var(--gray-700);
+    margin: 0 2px 8px;
+}
+.explore-tiles-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+}
+.explore-tile {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 10px 6px 9px; border-radius: 14px;
+    background: var(--card-surface); border: 1px solid var(--card-border);
+    box-shadow: var(--shadow-sm); cursor: pointer;
+    font-family: inherit; text-align: center;
+    transition: transform .15s ease;
+    animation: explore-tile-in .3s ease backwards;
+}
+.explore-tile:active { transform: scale(.96); }
+.explore-tile-icon {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: var(--tile-grad, linear-gradient(135deg, #37474f, #90a4ae));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; line-height: 1;
+}
+.explore-tile-name {
+    font-size: var(--font-10); font-weight: 600; color: var(--gray-800);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.explore-tile-badge { font-size: var(--font-8); color: var(--gray-500); }
+@keyframes explore-tile-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+/* 大洲→国家下钻视图 */
+.explore-drill { margin: 2px 0 10px; }
+.explore-drill-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.explore-drill-title { font-size: var(--font-12); font-weight: 700; color: var(--gray-800); }
+.explore-country-search { margin-bottom: 10px; }
+.explore-country-search input {
+    width: 100%; box-sizing: border-box;
+    padding: 9px 12px; border-radius: 12px;
+    border: 1px solid var(--card-border); background: var(--card-surface);
+    font-size: var(--font-12); color: var(--gray-800); outline: none;
+}
+.country-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.country-tile {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 12px; border-radius: 12px;
+    background: var(--card-surface); border: 1px solid var(--card-border);
+    box-shadow: var(--shadow-sm); cursor: pointer; font-family: inherit; text-align: left;
+    transition: transform .15s ease;
+}
+.country-tile:active { transform: scale(.97); }
+.country-tile-flag { font-size: 18px; line-height: 1; flex-shrink: 0; }
+.country-tile-name {
+    flex: 1; min-width: 0; font-size: var(--font-10); font-weight: 600; color: var(--gray-800);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.country-tile-count { font-size: var(--font-8); color: var(--gray-500); flex-shrink: 0; }
+/* 电台列表视图顶部组合筛选条 */
+.explore-filterbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 10px; }
+.explore-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 6px 10px; border-radius: 9999px;
+    border: 1px solid var(--card-border); background: var(--card-surface);
+    font-size: var(--font-10); font-weight: 500; color: var(--gray-700);
+    font-family: inherit; cursor: pointer; line-height: 1.2;
+}
+.explore-chip:active { opacity: .7; }
+.explore-chip-active { border-color: var(--primary); color: var(--primary); background: rgba(var(--primary-rgb, 213, 67, 47), 0.06); }
+.explore-chip-back { font-weight: 600; }

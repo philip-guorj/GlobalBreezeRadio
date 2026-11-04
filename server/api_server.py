@@ -2965,21 +2965,133 @@ def similar_stations(
 
 @app.get("/api/v1/countries")
 @_api_ttl_cache(ttl=3600)
-def list_countries():
-    """返回有活跃电台的国家列表（含电台数）"""
+def list_countries(continent: Optional[str] = Query(None, description="大洲过滤: asia/europe/africa/north_america/south_america/oceania（003 磁贴墙）")):
+    """返回有活跃电台的国家列表（含电台数）；可选按大洲过滤（003 探索页磁贴墙）"""
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("""
-                SELECT countrycode, country, count(*) as total
-                FROM stations WHERE is_active = true
-                GROUP BY countrycode, country
-                ORDER BY count(*) DESC
-            """)
+            if continent:
+                ccodes = _CONTINENT_COUNTRIES.get(continent.lower())
+                if not ccodes:
+                    return {"data": []}
+                placeholders = ",".join(["%s"] * len(ccodes))
+                cur.execute(f"""
+                    SELECT countrycode, country, count(*) as total
+                    FROM stations WHERE is_active = true AND countrycode IN ({placeholders})
+                    GROUP BY countrycode, country
+                    ORDER BY count(*) DESC
+                """, ccodes)
+            else:
+                cur.execute("""
+                    SELECT countrycode, country, count(*) as total
+                    FROM stations WHERE is_active = true
+                    GROUP BY countrycode, country
+                    ORDER BY count(*) DESC
+                """)
             rows = cur.fetchall()
         return {"data": [dict(r) for r in rows]}
     finally:
         conn.close()
+
+
+# ===== 003 探索页磁贴墙：大洲/语言/精选类型统计端点 =====
+# 语言码 → 英文展示名（与前端 _LANG_LIST 的 code 口径同源；前端可用 i18n 原生名覆盖）
+_LANG_NAMES = {
+    "zh": "chinese", "en": "english", "ja": "japanese", "ko": "korean",
+    "fr": "french", "de": "german", "es": "spanish", "pt": "portuguese",
+    "it": "italian", "ru": "russian", "ar": "arabic", "hi": "hindi",
+    "tr": "turkish", "id": "indonesian", "ms": "malay", "ta": "tamil",
+    "te": "telugu", "bn": "bengali", "ur": "urdu", "fa": "persian",
+    "th": "thai", "vi": "vietnamese", "pl": "polish", "nl": "dutch",
+    "sv": "swedish", "no": "norwegian", "da": "danish", "fi": "finnish",
+    "cs": "czech", "sk": "slovak", "uk": "ukrainian", "ro": "romanian",
+    "hu": "hungarian", "el": "greek", "he": "hebrew", "pt-pt": "portuguese",
+}
+
+
+@app.get("/api/v1/continents")
+@_api_ttl_cache(ttl=3600)
+def list_continents():
+    """各大洲活跃电台数（003 探索页大洲磁贴数据；大洲映射静态零成本）"""
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT countrycode, count(*) AS total
+                FROM stations WHERE is_active = true AND countrycode IS NOT NULL AND countrycode != ''
+                GROUP BY countrycode
+            """)
+            by_cc = {r["countrycode"].upper(): r["total"] for r in cur.fetchall()}
+    finally:
+        conn.close()
+    data = []
+    for name, ccodes in _CONTINENT_COUNTRIES.items():
+        total = sum(by_cc.get(c, 0) for c in ccodes)
+        data.append({"continent": name, "total": total})
+    order = ["asia", "europe", "africa", "north_america", "south_america", "oceania"]
+    data.sort(key=lambda d: order.index(d["continent"]) if d["continent"] in order else 99)
+    return {"data": data}
+
+
+@app.get("/api/v1/languages")
+@_api_ttl_cache(ttl=3600)
+def list_languages(limit: int = Query(15, ge=1, le=40, description="Top N 语言（003 磁贴墙语言组）")):
+    """Top N 语言（按 languagecodes 拆分计数，003 探索页语言磁贴数据）
+
+    languagecodes 形如 'zh,en'；只计 1-3 位纯字母 ISO 码，剔除脏数据。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT LOWER(TRIM(lc)) AS code, count(*) AS total
+                FROM stations, UNNEST(string_to_array(NULLIF(languagecodes, ''), ',')) AS lc
+                WHERE is_active = true
+                  AND TRIM(lc) ~ '^[a-z]{1,3}$'
+                GROUP BY 1
+                ORDER BY total DESC
+                LIMIT %s
+            """, (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return {"data": [
+        {"code": r["code"], "name": _LANG_NAMES.get(r["code"], r["code"]), "total": r["total"]}
+        for r in rows
+    ]}
+
+
+# 精选类型磁贴（003）：与 _CAT_PATTERNS 大分类对齐，直接复用其词表
+_EXPLORE_TILE_CATS = ["music_all", "news", "sports", "talk", "religious", "entertainment"]
+
+
+@app.get("/api/v1/categories")
+@_api_ttl_cache(ttl=3600)
+def list_explore_categories():
+    """精选 6 类电台数（003 探索页类型磁贴数据；tags_enriched 优先口径与 explore 一致）"""
+    tags_col = "COALESCE(NULLIF(tags_enriched, ''), tags)"
+    sums = []
+    params = []
+    for cat in _EXPLORE_TILE_CATS:
+        pats = _CAT_MAP.get(cat)
+        if not pats:
+            continue
+        or_parts = [f"{tags_col} ILIKE %s" for _ in pats]
+        sums.append(f"SUM(CASE WHEN {' OR '.join(or_parts)} THEN 1 ELSE 0 END) AS n_{cat}")
+        params.extend([f"%{p}%" for p in pats])
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"SELECT {', '.join(sums)} FROM stations WHERE is_active = true",
+                params,
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return {"data": [
+        {"category": c, "total": int(row.get(f"n_{c}") or 0)} for c in _EXPLORE_TILE_CATS
+    ]}
 
 
 @app.get("/api/v1/states")

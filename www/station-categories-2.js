@@ -342,7 +342,7 @@
                 // 原词没搜到、英文补搜有结果时，给一句说明（zh 界面才会走到这里）
                 var hint = '';
                 if (!orig.data.length && enKw) {
-                    hint = '<div class="explore-en-hint" style="padding:8px 12px;font-size:12px;color:var(--gray-500,#999)">'
+                    hint = '<div class="explore-en-hint" style="padding:8px 12px;font-size:11px;color:var(--gray-500,#999)">'
                         + _t('exploreEnHint').replace('{0}', _escapeHtml(kw)).replace('{1}', _escapeHtml(enKw)) + '</div>';
                 }
                 // 保存完整数据集，分页只在本地合并集里翻（「加载更多」行为不变）
@@ -400,6 +400,11 @@
                     catBtn.textContent = catItem ? (catItem.icon ? catItem.icon + ' ' : '') + _t(catItem.label) : _t('exploreAll');
                 }
             } else if (_pendingFilter.type === 'continent') {
+                // 003：大洲磁贴进国家下钻视图（两级下钻），不再直接搜全洲
+                if (typeof window._exploreTileContinent === 'function') {
+                    _exploreTileContinent(_pendingFilter.value);
+                    return;
+                }
                 _exploreState.continent = _pendingFilter.value;
                 var contNames = {
                     'asia': _t('contAsia'),
@@ -425,6 +430,9 @@
                     regionStateBtn.classList.toggle('explore-btn-hidden', !_exploreState.state);
                 }
             }
+            // 003：非大洲的「查看更多」跳转进电台列表视图，顶部显示组合筛选条
+            _exploreState.view = 'list';
+            if (typeof window._renderExploreFilterBar === 'function') _renderExploreFilterBar();
             if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
         }, 60);
     };
