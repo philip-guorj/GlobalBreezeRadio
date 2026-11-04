@@ -12,13 +12,12 @@
     var PAGE_IDS = {
         home: 'pageHome',
         explore: 'pageExplore',
-        recording: 'pageRecording',
         mine: 'pageMine',
         history: 'pageHistory'
     };
 
     // 底部导航按钮ID映射
-    // （下载管理页已无一级 tab：从「我的」页进入，切换时不点亮任何底部按钮）
+    // （2026-11-04 审核合规：下载管理页已随离线下载功能移除，不再有任何入口）
     var NAV_IDS = {
         home: 'navHome',
         explore: 'navSearch',
@@ -115,12 +114,6 @@
                 // 搜索（探索）页：渲染筛选条件与结果区
                 if (typeof window.renderExplorePage === 'function') {
                     window.renderExplorePage();
-                }
-                break;
-            case 'recording':
-                // 录音页：刷新录音列表
-                if (typeof window.refreshRecordings === 'function') {
-                    window.refreshRecordings();
                 }
                 break;
             case 'mine':

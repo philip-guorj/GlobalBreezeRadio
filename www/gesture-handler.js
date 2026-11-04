@@ -187,11 +187,10 @@ function handleTouchMove(e) {
     const deltaX = touchX - touchStartX;
     const deltaY = touchY - touchStartY;
     
-    // ===== 下拉刷新（仅在页面顶部 + 主页或下载管理页） =====
+    // ===== 下拉刷新（仅在页面顶部 + 主页） =====
     var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
     var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
-    var isRecording = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'recording');
-    if (!ptrRefreshing && (isHome || isRecording) && scrollTop === 0 && deltaY > 10 && Math.abs(deltaY) > Math.abs(deltaX)) {
+    if (!ptrRefreshing && isHome && scrollTop === 0 && deltaY > 10 && Math.abs(deltaY) > Math.abs(deltaX)) {
         e.preventDefault();
         ptrActive = true;
         ptrDistance = deltaY;
@@ -367,12 +366,7 @@ function triggerPtrRefresh() {
 
     // 根据当前页面调用不同的刷新函数
     var currentPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
-    if (currentPage === 'recording') {
-        // 下载管理页面：刷新下载列表
-        if (typeof window.refreshRecordings === 'function') {
-            window.refreshRecordings();
-        }
-    } else if (currentPage === 'history') {
+    if (currentPage === 'history') {
         // 收听历史页：刷新历史列表
         if (typeof window.refreshHistoryPage === 'function') {
             window.refreshHistoryPage();

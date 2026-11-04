@@ -423,6 +423,7 @@
 
         _exoPlayingGen++;
         var myGen = _exoPlayingGen;
+        var _exoRetryCount = 0;
         if (_exoPlaybackTimer) { clearInterval(_exoPlaybackTimer); _exoPlaybackTimer = null; }
         var elapsed = 0;
         _exoPlaybackTimer = setInterval(function() {
@@ -460,11 +461,21 @@
                     return;
                 }
             } catch(e) {}
-            if (elapsed >= 25000) {
+            // 【1285 播放修复】起播失败自动重试（最多 2 次）：首次 play() 后 ExoPlayer 因弱网/
+            // 源启动慢/音频会话竞争未出声时，旧逻辑 25s 直接判失败、用户只能手动再点一次；
+            // 现在 25s/40s 各自动重发一次 play(同 URL)，55s 仍失败才走失败处理。
+            if (_exoRetryCount < 2 && elapsed >= 25000 + _exoRetryCount * 15000) {
+                _exoRetryCount++;
+                var _br = window.__BR;
+                if (window.RadioPlayer && _br && _br.isUsingExoPlayer && _br.currentExoPlayerUrl && !_br._playStationLock) {
+                    console.warn('[exo-check] 起播超时 ' + elapsed + 'ms，自动重试第 ' + _exoRetryCount + ' 次');
+                    try { window.RadioPlayer.play(_br.currentExoPlayerUrl); } catch (e) {}
+                }
+            }
+            if (elapsed >= 55000) {
                 clearInterval(_exoPlaybackTimer);
                 _exoPlaybackTimer = null;
-                // 25s 仍未起播（弱网下 ExoPlayer 起播可能偏慢，故放宽到 25s）
-                // → 视为播放失败，统一走失败处理（提示 + 标红 + 复位）
+                // 两次自动重试后仍起播失败 → 统一走失败处理（提示 + 标红 + 复位）
                 if (typeof window._onNativePlaybackFailed === 'function') {
                     window._onNativePlaybackFailed();
                 }

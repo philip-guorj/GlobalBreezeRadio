@@ -252,7 +252,6 @@
         if (locEl) locEl.textContent = locParts.join('  ') || '\u2014';
         _fillMeta(station);
         _loadDescription(station);
-        _updateSppRecordBtn(station);
         _updateSppPlayBtn();
         _syncAllFavButtons();
         // 刷新相似推荐
@@ -506,33 +505,7 @@
         if (page) page.classList.toggle('playing', playing);
     }
 
-    function _updateSppRecordBtn(station) {
-        const btn = document.getElementById('sppRecordBtn');
-        if (!btn || !station) return;
-        const label = document.getElementById('sppRecordLabel');
-        const icon = btn.querySelector('.spp-action-icon');
-        let isCached = false, isCaching = false;
-        
-        if (typeof window.getCacheInfo === 'function') isCached = !!window.getCacheInfo(station);
-        if (window._brCachingStations) {
-            const id = station.stationuuid || station.id || resolveStreamUrl(station) || station.name;
-            isCaching = !!window._brCachingStations[id];
-        }
-        if (isCaching) {
-            btn.classList.add('recording');
-            if (icon && icon.tagName === 'svg') {
-                icon.innerHTML = '<rect x="6" y="6" width="12" height="12"></rect>';
-            }
-            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppStopDownload') : '停止下载');
-        }
-        else {
-            btn.classList.remove('recording');
-            if (icon && icon.tagName === 'svg') {
-                icon.innerHTML = '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>';
-            }
-            if (label) label.textContent = (typeof window.t === 'function' ? window.t('sppDownload') : '下载');
-        }
-    }
+    // 2026-11-04 审核合规：_updateSppRecordBtn（下载按钮状态）已随离线下载功能移除
 
     function _bindSppEvents() {
         const page = document.getElementById('stationPlayerPage');
@@ -554,26 +527,7 @@
         document.getElementById('sppShareBtn').addEventListener('click', function(){
             if (typeof window.shareCurrentStation === 'function') window.shareCurrentStation();
         });
-        // 举报入口只保留「我的」页 → 举报电台（浮动播放页不再提供举报按钮）
-        document.getElementById('sppRecordBtn').addEventListener('click', function(e){
-            if (_sppState.index < 0) {
-                if (typeof window.showStatusMsg === 'function') window.showStatusMsg(window.t('cannotDownload'));
-                return;
-            }
-            
-            // 检查是否正在下载
-            var stationId = _sppState.station ? (_sppState.station.station_uuid || _sppState.station.uuid || _sppState.station.id || _sppState.station.name) : null;
-            if (stationId && window._brCachingStations && window._brCachingStations[stationId]) {
-                // 正在下载中，停止下载
-                if (typeof window.stopCaching === 'function') {
-                    window.stopCaching(_sppState.index, false);
-                }
-                return;
-            }
-            
-            // 开始下载 - 显示时长选择器（skipCachedCheck=true 不弹出菜单）
-            window.showCachePicker(e, _sppState.index, false, true);
-        });
+        // 2026-11-04 审核合规：浮动页「下载」按钮（sppRecordBtn）已随离线下载功能移除
 
         // 同步播放图标状态 → 更新浮动页播放按钮 / 均衡器
         const playIcon = document.getElementById('playIcon');
@@ -885,11 +839,10 @@
     };
 
 
-    // 供 i18n 模块在语言切换时刷新浮动页动态按钮（播放/录音/收藏）文案
+    // 供 i18n 模块在语言切换时刷新浮动页动态按钮（播放/收藏）文案
     window._refreshSppLabels = function() {
         _updateSppPlayBtn();
         _syncAllFavButtons();
-        if (_sppState && _sppState.station) _updateSppRecordBtn(_sppState.station);
     };
     // 供 i18n 模块在语言切换时重新拉取对应语种的简介（descCache 按 lang 分键，不会命中旧语种）
     window._refreshSppDesc = function() {
@@ -934,7 +887,6 @@
         _fillMeta(station);
         _loadDescription(station);
         _renderSppRecWithRetry(station);
-        _updateSppRecordBtn(station);
         _updateSppPlayBtn();
         _syncAllFavButtons();
 
@@ -948,8 +900,7 @@
         const body = document.getElementById('sppBody');
         if (body) body.scrollTop = 0;
 
-        if (_sppState.recordTimer) clearInterval(_sppState.recordTimer);
-        _sppState.recordTimer = setInterval(function(){ if (_sppState.station) _updateSppRecordBtn(_sppState.station); }, 2000);
+        // 2026-11-04 审核合规：recordTimer（下载按钮状态轮询）已随离线下载功能移除
 
         _bindSppEvents();
     };
@@ -960,7 +911,6 @@
         _settleSppView();  // P0 埋点：结算浮动播放页停留时长并上报
         page.classList.remove('open');
         _sppState.opened = false;
-        if (_sppState.recordTimer) { clearInterval(_sppState.recordTimer); _sppState.recordTimer = null; }
         setTimeout(function(){ page.classList.add('hidden'); page.setAttribute('aria-hidden', 'true'); }, 340);
         // 收起后收缩为迷你滚动字幕
         _showSppMini();

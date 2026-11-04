@@ -382,3 +382,13 @@ if (typeof module !== 'undefined' && module.exports) {
 // 暴露到全局，供 index.html 的 getAudioUrl() 使用
 window.createRouter = createRouter;
 window.StreamRouter = { createRouter, HlsHandler, DirectHandler, IcecastHandler, ProxyHandler };
+
+// 【1285 播放修复】getPlaybackUrl 原在 cache-system.js（离线缓存功能，已随 5.2.3 审核合规删除），
+// 但它是播放链路（modules/player-core.js playStation）唯一的 URL 解析器——误删后首次点击电台
+// 只填 mini 播放栏、无法起播。现随 StreamRouter 移至本文件。
+// 返回：实时流 URL 字符串（原生容器为 exoplayer:// 前缀，由调用方判断）；无有效地址返回 ''。
+async function getPlaybackUrl(station) {
+  var resolved = createRouter().resolve(station);
+  return (resolved && resolved.url) || '';
+}
+window.getPlaybackUrl = getPlaybackUrl;

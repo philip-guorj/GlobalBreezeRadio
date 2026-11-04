@@ -918,7 +918,6 @@ function formatClicks(n) {
  * @param {string} opts.idPrefix - DOM id 前缀（如 'station-item-', 'station-item-fav-'）
  * @param {number} opts.idSuffix - 索引后缀（stations 的 realIndex 或 favIndex）
  * @param {string} opts.onclick - onclick 处理函数名（如 'playStation', 'playFavorite'）
- * @param {string} opts.cacheBtnOnclick - 缓存按钮 onclick
  * @param {string} opts.homepageArray - 主页按钮使用的数组名（如 'stations', 'favorites'）
  * @param {boolean} opts.isFav - 是否为收藏视图（影响收藏按钮行为）
  * @param {string} opts.favBtnHandler - 收藏按钮 onclick 函数名
@@ -975,48 +974,16 @@ function renderStationItemHTML(station, opts) {
         (station.url_resolved && curStation.url_resolved && station.url_resolved === curStation.url_resolved)
     );
 
-    // 缓存信息
-    let cacheInfo = null;
-    let isCached = false;
-    let cacheRange = '';
-    let isCaching = false;
-    let cacheBtnInitialText = '';
-    if (typeof window.getCacheInfo === 'function') {
-        cacheInfo = window.getCacheInfo(station);
-        isCached = cacheInfo !== null;
-        cacheRange = isCached && typeof window.formatCacheRange === 'function' ? window.formatCacheRange(cacheInfo) : '';
-    }
-    // 检查是否有正在下载的电台
-    if (typeof window._brCachingStations === 'object' && window._brCachingStations) {
-        const stationId = station.stationuuid || station.id || resolveStreamUrl(station) || station.name;
-        var activeDl = window._brCachingStations[stationId] || null;
-        if (!activeDl) {
-            // 检查多段下载 key（stationId_dl_N）
-            for (var ck in window._brCachingStations) {
-                if (ck.startsWith(stationId + '_dl_')) { activeDl = window._brCachingStations[ck]; break; }
-            }
-        }
-        if (activeDl) {
-            isCaching = true;
-            // 计算初始进度
-            if (activeDl.startTime && activeDl.durationMs) {
-                const elapsed = Date.now() - activeDl.startTime;
-                const pct = Math.min(99, Math.max(5, Math.round((elapsed / activeDl.durationMs) * 100)));
-                cacheBtnInitialText = pct + '%';
-            }
-        }
-    }
-    const cacheClass = isCached ? 'is-cached' : (isCaching ? 'is-caching' : '');
+    // 2026-11-04 审核合规：离线下载/缓存功能已整体移除，卡片不再展示「📦已下载」徽章与下载状态
 
     // meta 限 3 个信号（P2）：精确延迟 / 语速数值 / 语言 / 国家 / 热度等细节收进
     // 「电台详情抽屉」（station-drawer.js），列表不再平铺 5 个徽章。
-    // 优先级：延迟圆点 > 国旗 > ✨AI 荐 > 📦已缓存 > 🌐语言；渲染顺序仍按视觉习惯（国旗在前）。
+    // 优先级：延迟圆点 > 国旗 > ✨AI 荐 > 🌐语言；渲染顺序仍按视觉习惯（国旗在前）。
     var _metaAll = [
         { k: 'flag', rank: 2, html: flag ? '<span class="country-tag">' + flag + '</span>' : '' },
         { k: 'lang', rank: 5, html: sLanguage ? '<span class="meta-lang" title="' + window.t('language') + ': ' + sLanguage + '">🌐 ' + sLanguage + '</span>' : '' },
         { k: 'ai', rank: 3, html: station.ai_reason ? '<span class="meta-ai-reason" title="' + station.ai_reason.replace(/'/g, '&#39;').replace(/"/g, '&quot;') + '">✨ ' + window.t('aiPickLabel') + '</span>' : '' },
-        { k: 'dot', rank: 1, html: '<span class="station-dot ' + dotColorClass + '" aria-hidden="true" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (dotLabel || '●') + '</span>' },
-        { k: 'cached', rank: 4, html: isCached ? '<span class="station-cached" title="' + (cacheRange ? cacheRange.replace(/"/g, '&quot;') : '') + '">📦 ' + window.t('downloadedLabel') + '</span>' : '' }
+        { k: 'dot', rank: 1, html: '<span class="station-dot ' + dotColorClass + '" aria-hidden="true" title="' + window.t('delay') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (dotLabel || '●') + '</span>' }
     ];
     var _metaKeep = {};
     _metaAll.filter(function (m) { return !!m.html; })
@@ -1027,7 +994,7 @@ function renderStationItemHTML(station, opts) {
 
     var escapedName = sName.replace(/"/g, '&quot;');
     return '\n' +
-        '<div class="station-item' + (isPlaying ? ' playing' : '') + (isCached ? ' cached' : '') + (opts.isAlreadyFav ? ' favorited' : '') + '" ' +
+        '<div class="station-item' + (isPlaying ? ' playing' : '') + (opts.isAlreadyFav ? ' favorited' : '') + '" ' +
             'id="' + opts.idPrefix + opts.idSuffix + '"' +
             (isCheckedToday ? ' data-tested="true"' : '') +
             ' role="button" tabindex="0" ' +
@@ -1129,7 +1096,6 @@ function displayStations(stationList, showMoreButton, forceShow) {
             idPrefix: 'station-item-',
             idSuffix: realIndex,
             onclick: 'playStation',
-            cacheBtnOnclick: 'showCachePicker(event, ' + realIndex + ')',
             homepageArray: 'stations',
             isFav: false,
             favBtnHandler: 'toggleFavorite(' + realIndex + ')',

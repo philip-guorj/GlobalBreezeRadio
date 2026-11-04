@@ -1329,8 +1329,6 @@
             if (featDescs[1]) featDescs[1].textContent = _t('authFeatVolStabDesc');
             if (featTitles[2]) featTitles[2].textContent = _t('authFeatRecommend');
             if (featDescs[2]) featDescs[2].textContent = _t('authFeatRecommendDesc');
-            if (featTitles[3]) featTitles[3].textContent = _t('authFeatOffline');
-            if (featDescs[3]) featDescs[3].textContent = _t('authFeatOfflineDesc');
             if (howToTitle) howToTitle.textContent = _t('authHowTo');
             if (stepTexts[0]) stepTexts[0].textContent = _t('authStepName');
             if (stepTexts[1]) stepTexts[1].textContent = _t('authStepEmail');
@@ -1380,13 +1378,6 @@
                             '<div class="auth-feature-text">',
                                 '<div class="auth-feature-title">', _t('authFeatRecommend'), '</div>',
                                 '<div class="auth-feature-desc">', _t('authFeatRecommendDesc'), '</div>',
-                            '</div>',
-                        '</div>',
-                        '<div class="auth-feature">',
-                            '<span class="auth-feature-icon">⬇️</span>',
-                            '<div class="auth-feature-text">',
-                                '<div class="auth-feature-title">', _t('authFeatOffline'), '</div>',
-                                '<div class="auth-feature-desc">', _t('authFeatOfflineDesc'), '</div>',
                             '</div>',
                         '</div>',
                     '</div>',

@@ -513,7 +513,7 @@
     var _timerDone = false;     // 定时关闭是否已触发（防原生/JS 双触发重复执行）
 
     /**
-     * 显示定时关闭选择面板（参考 showCachePicker 样式）
+     * 显示定时关闭选择面板（沿用原下载面板样式）
      */
     window.showTimerPicker = function() {
         if (timerOverlay) timerOverlay.remove();

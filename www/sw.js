@@ -11,7 +11,7 @@
  * 更新方式：版本号 + activate 时清理旧缓存
  */
 
-const CACHE_VERSION = 404;
+const CACHE_VERSION = 405;
 const CACHE_NAME = 'br-app-v' + CACHE_VERSION;
 // 台标/封面图片独立缓存（cache-first，弱网/重复浏览秒出）
 const IMAGE_CACHE_NAME = 'br-images-v' + CACHE_VERSION;
@@ -42,7 +42,6 @@ const PRECACHE_URLS = [
     '/station-renderer.js',
     '/station-drawer.js',
     '/station-favorites.js',
-    '/cache-system.js',
     '/settings.js',
     '/mine-page.js',
     '/region-picker.js',
@@ -51,9 +50,7 @@ const PRECACHE_URLS = [
     '/gesture-handler.js',
     '/page-router.js',
     '/station-history.js',
-    '/recording-manager.js',
     '/epg-now.js',
-    '/export-data.js',
     '/playlists_data.js'
 ];
 

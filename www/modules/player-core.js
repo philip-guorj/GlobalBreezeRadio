@@ -1203,10 +1203,6 @@
         if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
         if (audio._hls) { try { audio._hls.stopLoad(); audio._hls.detachMedia(); audio._hls.destroy(); } catch(e) {} audio._hls = null; }
 
-        // 停止下载管理器中的缓存播放
-        var _cachePlayer = document.getElementById('cachePlayer');
-        if (_cachePlayer) { _cachePlayer.pause(); _cachePlayer.src = ''; _cachePlayer._currentBlobUrl = ''; }
-
         // 先同步高亮到新电台（在 pause 之前），避免 audio.onpause 擦除后出现无高亮窗口
         window.currentStationIndex = index;
         BR._playbackStartTime = Date.now();
@@ -1272,9 +1268,20 @@
         if (window.Capacitor && window.Capacitor.isNative !== false && !window.RadioPlayer) {
             await _waitForRadioPlayer(3000);
         }
-        const audioUrl = getUrl ? await getUrl(station) : '';
+        let audioUrl = getUrl ? await getUrl(station) : '';
+        if (!audioUrl && getUrl) {
+            // 首次解析失败多为出口选择/瞬时网络问题：复位出口容灾状态后自动重试一次，
+            // 不让用户手动点第二遍（旧行为：静默 warn + return，mini 栏已填但永远不出声）
+            console.warn('[playStation] URL 解析失败，1.5s 后自动重试:', station.name);
+            if (window.__brResetFailover) window.__brResetFailover();
+            await new Promise(function(r) { setTimeout(r, 1500); });
+            audioUrl = await getUrl(station);
+        }
         if (!audioUrl) {
             console.warn('该电台没有有效的播放地址:', station.name);
+            if (typeof window.showToast === 'function') {
+                window.showToast((window.t && window.t('stationNotPlayable')) || '⚠️ 该电台暂时无法播放，可能是服务器连接问题', 'error', 5000);
+            }
             return;
         }
         
