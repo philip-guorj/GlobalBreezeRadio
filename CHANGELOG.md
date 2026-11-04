@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1285 | 6.18.8 | 2026-11-05 | patch | App Store 审核 5.2.3 合规：彻底移除第三方音频下载/缓存/离线功能（cache-system.js / recording-manager.js / export-data.js）；用户协议同步更新；登录页 VIP 特性列表移除离线下载条目；修复误删导致的播放失效（getPlaybackUrl 移回 stream-router.js）+ 起播失败自动重试（Exo 25s/40s 各一次、Web 解析失败 1.5s 一次，失败才弹提示） |
 | 1284 | 6.18.7 | 2026-11-04 | patch | 1284 精致规格：首页/搜索页电台卡对齐分类面板观感（台标 84%×40px contain 留白、卡片 12px 圆角） |
 | 1283 | 6.18.6 | 2026-11-04 | patch | APK 重建留档（构建脚本自动 bump）：web 含 1282 暗色 --card-surface 根因修复 + 004 Java 去锁 |
 | 1282 | 6.18.5 | 2026-11-04 | patch | 暗色 card-surface 根因修复（探索页电台卡等白底根治） |
