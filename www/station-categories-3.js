@@ -648,12 +648,6 @@
                 if (typeof window.refreshMinePage === 'function') {
                     try { window.refreshMinePage(); } catch (e) {}
                 }
-                if (typeof window.showToast === 'function') {
-                    var msg = (code === 'zh')
-                        ? ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastZh') : '') || '已切换为中文')
-                        : ((typeof window.t === 'function' ? window.t('settingsUiLanguageToastEn') : '') || '已切换为 English');
-                    window.showToast(msg, 1800);
-                }
             };
 
             // 其它入口触发语言变化时同步按钮态

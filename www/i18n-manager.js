@@ -491,8 +491,6 @@ const translations = {
         settingsViewToggle: '卡片视图',
         // === UI Language（设置面板显式入口，与电台筛选语言解绑）===
         settingsUiLanguage: '界面语言',
-        settingsUiLanguageToastZh: '已切换为中文',
-        settingsUiLanguageToastEn: '已切换为 English',
         // === About Description ===
         aboutDescFull: '寰宇听风是一款简单易用的全球网络广播收听应用，让您随时随地聆听世界的声音。',
         // === Exit Confirm ===
@@ -1577,8 +1575,6 @@ const translations = {
         settingsViewToggle: 'Card View',
         // === UI Language (explicit entry in settings; decoupled from station filter) ===
         settingsUiLanguage: 'Interface Language',
-        settingsUiLanguageToastZh: 'Switched to Chinese',
-        settingsUiLanguageToastEn: 'Switched to English',
         // === About Description ===
         aboutDescFull: 'GlobalBreezeRadio is an easy-to-use global internet radio app that lets you listen to the world anytime, anywhere.',
         // === Share ===
