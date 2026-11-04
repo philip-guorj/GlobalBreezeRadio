@@ -896,11 +896,111 @@
     }
     window._filterCountryTiles = function(val) { _renderCountryTilesGrid(val); };
 
-    // 点国家磁贴 → 该国电台列表（带 类型/语言 组合筛选条）
+    // 点国家磁贴 → 有省州数据（≥3 个有效省/州）先下钻省州层，否则直进该国电台列表
+    var _stateDrillRows = [];
     window._exploreCountryPick = function(code, name) {
-        _exploreState.country = decodeURIComponent(code);
-        _exploreState.countryName = name ? decodeURIComponent(name) : null;
+        var cc = decodeURIComponent(code);
+        var cname = name ? decodeURIComponent(name) : null;
+        _exploreState.country = cc;
+        _exploreState.countryName = cname;
         _exploreState.state = null;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        fetch(apiBase + '/states?country=' + encodeURIComponent(cc))
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(j) {
+                // 清洗口径同旧版省州 picker：剔除 other/xx/none/无 等脏值，要求台数 > 0
+                var rows = ((j && j.data) || []).filter(function(st) {
+                    var n = String(st.state || '').trim().toLowerCase();
+                    return n && n !== 'other' && n !== 'others' && n !== 'xx' && n !== '??' && n !== 'none' && n !== '\u65e0' && (st.total || 0) > 0;
+                }).sort(function(a, b) { return (b.total || 0) - (a.total || 0); });
+                if (rows.length >= 3) _renderStateDrillView(cc, cname, rows);
+                else _exploreCountryToList();
+            })
+            .catch(function() { _exploreCountryToList(); });
+    };
+
+    // 省州层：国家 → 省/州磁贴（复用国家磁贴样式；首行「全国」；显示上限 20，搜索框过滤）
+    function _renderStateDrillView(cc, cname, rows) {
+        _stateDrillRows = rows;
+        _exploreState.view = 'states';
+        var tiles = document.getElementById('exploreTiles');
+        if (tiles) tiles.style.display = 'none';
+        _renderStateTilesGrid('');
+    }
+
+    function _renderStateTilesGrid(filter) {
+        var drill = document.getElementById('exploreDrill');
+        if (!drill) return;
+        var _t = window.t || function(k, fb) { return fb || k; };
+        var cc = _exploreState.country, cname = _exploreState.countryName;
+        var cTotal = 0;
+        _countryTileRows.forEach(function(c) { if (c.countrycode === cc) cTotal = c.total || 0; });
+        var sNames = _t('stateNames') || {};
+        var stateName = function(st) { return sNames[st] || sNames[String(st).toLowerCase()] || st; };
+        var enc = function(v) { return encodeURIComponent(v).replace(/'/g, '%27'); };
+        var f = String(filter || '').trim().toLowerCase();
+        var rows = _stateDrillRows.filter(function(st) {
+            if (!f) return true;
+            var raw = String(st.state || '').toLowerCase(), tr = String(stateName(st.state)).toLowerCase();
+            return raw.indexOf(f) >= 0 || tr.indexOf(f) >= 0;
+        });
+        drill.hidden = false;
+        var html = '<div class="explore-drill-view">'
+            + '<div class="explore-drill-head">'
+            + '<button class="explore-chip explore-chip-back" onclick="_exploreBackToCountries()">\u2190 ' + _t('exploreTileCountries', '\u56fd\u5bb6') + '</button>'
+            + '<span class="explore-drill-title">\ud83d\udccd ' + _escapeHtml(cname || cc) + '</span>'
+            + '</div>'
+            + '<div class="explore-country-search"><input id="exploreStateTileSearch" placeholder="' + _t('exploreStateSearchPh', '\u641c\u7d22\u7701 / \u5dde...') + '" oninput="_filterStateTiles(this.value)"></div>'
+            + '<div class="country-tiles" id="stateTiles">'
+            + '<button class="country-tile" onclick="_exploreStatePick(\'' + enc(cc) + '\',\'\')">'
+            + '<span class="country-tile-flag">\ud83c\udf10</span>'
+            + '<span class="country-tile-name">' + _t('exploreStateNation', '\u5168\u56fd') + '</span>'
+            + (cTotal ? '<span class="country-tile-count">' + cTotal.toLocaleString('en-US') + '</span>' : '')
+            + '</button>';
+        if (rows.length) {
+            html += rows.slice(0, 20).map(function(st) {
+                return '<button class="country-tile" onclick="_exploreStatePick(\'' + enc(cc) + '\',\'' + enc(st.state) + '\')">'
+                    + '<span class="country-tile-flag">\ud83c\udfd9</span>'
+                    + '<span class="country-tile-name">' + _escapeHtml(stateName(st.state)) + '</span>'
+                    + '<span class="country-tile-count">' + (st.total || 0).toLocaleString('en-US') + '</span>'
+                    + '</button>';
+            }).join('');
+        } else {
+            html += '<div class="explore-empty">' + _t('exploreNoResults', '\u6ca1\u6709\u5339\u914d\u7684\u7701 / \u5dde') + '</div>';
+        }
+        html += '</div></div>';
+        drill.innerHTML = html;
+    }
+    window._filterStateTiles = function(val) { _renderStateTilesGrid(val); };
+
+    // 回国家层：按当前大洲重渲国家磁贴
+    window._exploreBackToCountries = function() {
+        if (typeof window._exploreTileContinent === 'function' && _exploreState.continent) {
+            window._exploreTileContinent(_exploreState.continent);
+        } else if (typeof window._exploreBackToTiles === 'function') {
+            window._exploreBackToTiles();
+        }
+    };
+    // 列表视图逐级回退：省/州已选 → 重入该国省州层（换省/州）；仅国家 → 国家层；否则 → 磁贴墙
+    window._exploreBackFromList = function() {
+        if (_exploreState.state || _exploreState.country) {
+            var cc = _exploreState.country;
+            var cn = _exploreState.countryName || cc;
+            window._exploreCountryPick(encodeURIComponent(cc), encodeURIComponent(cn));
+            return;
+        }
+        if (typeof window._exploreBackToTiles === 'function') window._exploreBackToTiles();
+    };
+
+    // 点省州磁贴（空 = 全国）→ 电台列表 + 组合筛选条
+    window._exploreStatePick = function(code, stateName) {
+        _exploreState.country = decodeURIComponent(code);
+        _exploreState.state = stateName ? decodeURIComponent(stateName) : null;
+        _exploreCountryToList();
+    };
+
+    // 直进该国电台列表（国家磁贴无省州数据 / 点「全国」共用）
+    function _exploreCountryToList() {
         _exploreState.view = 'list';
         var tiles = document.getElementById('exploreTiles');
         if (tiles) tiles.style.display = 'none';
@@ -961,12 +1061,19 @@
         if (_exploreState.state) {
             chips += '<button class="explore-chip explore-chip-active" onclick="_exploreChipClear(\'state\')">🏙 ' + _escapeHtml(_exploreState.state) + ' ✕</button>';
         }
+        // 逐级回退：省/州已选 → 省州层；仅国家 → 国家层；否则 → 磁贴墙（筛选条不再保留语言/地区下拉，重选走回退路径）
+        var backChip;
+        if (_exploreState.state) {
+            backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreBackFromList()">← ' + _t('exploreStateDrillLabel', '省 / 州') + '</button>';
+        } else if (_exploreState.country) {
+            backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreBackFromList()">← ' + _t('exploreTileCountries', '国家') + '</button>';
+        } else {
+            backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreBackToTiles()">← ' + _t('exploreTileBack', '磁贴') + '</button>';
+        }
         drill.hidden = false;
         drill.innerHTML = '<div class="explore-filterbar">'
-            + '<button class="explore-chip explore-chip-back" onclick="_exploreBackToTiles()">← ' + _t('exploreTileBack', '磁贴') + '</button>'
+            + backChip
             + chips
-            + '<button class="explore-chip" onclick="_openCountryPicker()">📍 ' + _t('exploreRegion', '地区') + ' ▾</button>'
-            + '<button class="explore-chip" onclick="_openLangPicker()">🗣 ' + _t('exploreLanguage', '语言') + ' ▾</button>'
             + '</div>';
     };
 
