@@ -7010,6 +7010,14 @@
     display: block;
 }
 
+/* 1279：探索页顶部操作提示（替代原关键词行；输入框移至磁贴墙下方） */
+.explore-hint {
+    padding: 2px 2px 10px;
+    font-size: var(--font-10);
+    color: var(--gray-500);
+    line-height: 1.5;
+}
+.explore-keyword-bottom { margin-top: 6px; }
 /* ============ 003 探索页磁贴墙（大洲/类型/语言 + 大洲→国家下钻）============
    磁贴语言与分类页 .cat-tile 对齐：白卡 + 渐变小方块 emoji；国家磁贴行式（国旗+名+台数） */
 .explore-tiles { margin: 2px 0 12px; }

@@ -630,19 +630,21 @@
         // 进入探索页：清空所有预设筛选条件（语言/地区/分类/关键词）
         _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '', view: 'tiles' };
 
-        // 003 磁贴墙：三组磁贴（大洲/类型/语言）替换原四行下拉；搜索框+AI+重置保留在磁贴墙上方
+        // 003 磁贴墙：三组磁贴（大洲/类型/语言）替换原四行下拉；
+        // 1279：顶部一行操作提示（替代原关键词输入行），关键词输入框移到磁贴墙下方、搜索按钮行之上
         var html = '<div class="explore-container">'
             + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索电台') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、语言筛选') + '</span></div>'
             + '<div class="explore-section">'
-            + '  <div class="explore-row"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
-            + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearch()">'
-            + '  </div>'
+            + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'
             + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileContinent', '大洲') + '</div><div class="explore-tiles-grid" id="exploreTilesContinent"></div></div>'
             + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileCategory', '类型') + '</div><div class="explore-tiles-grid" id="exploreTilesCat"></div></div>'
             + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileLanguage', '语言') + '</div><div class="explore-tiles-grid" id="exploreTilesLang"></div></div>'
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
+            + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
+            + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearch()">'
+            + '  </div>'
             + '  <div class="explore-btn-row">'
             + '    <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
             + '    <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
