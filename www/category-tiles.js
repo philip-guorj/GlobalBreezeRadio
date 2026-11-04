@@ -355,9 +355,6 @@
         var sid = st.id || st.station_uuid || '';
         var url = resolveStreamUrl(st) || '';
 
-        // 语速徽章（复用 station-manager 的逻辑）
-        var speechBadge = (typeof window._speechRateBadge === 'function') ? window._speechRateBadge(st) : '';
-
         var tzBar = (typeof window._buildTimeSegmentBar === 'function') ? window._buildTimeSegmentBar(st) : '';
         // 已收藏 → 渲染即显示收藏星（替换圆点），与推荐/主列表页行为一致
         var isFav = Array.isArray(window.favorites) && window.favorites.some(function(f) {
@@ -371,7 +368,6 @@
             + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="category-card-meta">'
             + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
-            + speechBadge
             + '<span class="category-card-dot ' + delayCls + '" title="' + ((window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--')) + '">●</span>'
             + '</div>'
             + '</div>';

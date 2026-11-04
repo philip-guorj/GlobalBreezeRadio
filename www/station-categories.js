@@ -399,7 +399,6 @@ function _renderRecommendPage(container) {
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
             + '<span class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
-            + _speechRateBadge(station)
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</span>'
             + '</span>'

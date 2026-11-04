@@ -20,10 +20,9 @@
     'use strict';
 
     var CARD_SEL = '.recommend-card, .category-card';
-    var TAP_SEL = '.recommend-card-dot, .category-card-dot, .speech-rate-badge';
+    var TAP_SEL = '.recommend-card-dot, .category-card-dot';
     var DOT_SEL = '.recommend-card-dot, .category-card-dot';
     var TIER_CLASSES = ['delay-good', 'delay-warn', 'delay-bad', 'delay-unknown'];
-    var SPEED_CLASSES = ['slow', 'medium', 'fast'];
 
     var backdrop = null;
     var sheet = null;
@@ -308,9 +307,8 @@
         elDescT.textContent = '';
 
         var dotEl = card.querySelector(DOT_SEL);
-        var badgeEl = card.querySelector('.speech-rate-badge');
         var dotCls = pickClass(dotEl, TIER_CLASSES) || 'delay-unknown';
-        var spdCls = pickClass(badgeEl, SPEED_CLASSES);
+        var spdCls = (typeof window._speechRateTier === 'function') ? window._speechRateTier(st) : null;
 
         var cc = String(st.countrycode || card.getAttribute('data-countrycode') || '').toUpperCase();
         var flag = ccFlag(cc);

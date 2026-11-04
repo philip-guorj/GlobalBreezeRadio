@@ -194,6 +194,14 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
     // 统计未拉取到时（首屏秒开）fallback 到 180/240。
     // 无语速数据的电台（音乐台/未分析）返回空串，不显示
     var _speechRateThresholds = { p40: 180, p70: 240 };
+    // 语速档位（slow/medium/fast）：卡片不再渲染语速徽章后，详情抽屉改由本函数直接算档位
+    function _speechRateTier(st) {
+        if (!st || typeof st.audio_speech_rate !== 'number' || !(st.audio_speech_rate > 0)) return null;
+        var thr = _getSpeechRateThresholds();
+        if (st.audio_speech_rate < thr.p40) return 'slow';
+        if (st.audio_speech_rate < thr.p70) return 'medium';
+        return 'fast';
+    }
     function _getSpeechRateThresholds() {
         var d = window._stationStats;
         if (d && typeof d.speech_rate_p40 === 'number' && typeof d.speech_rate_p70 === 'number'
@@ -201,17 +209,6 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             return { p40: d.speech_rate_p40, p70: d.speech_rate_p70 };
         }
         return _speechRateThresholds;
-    }
-    function _speechRateBadge(st) {
-        if (!st || typeof st.audio_speech_rate !== 'number' || !(st.audio_speech_rate > 0)) return '';
-        var sr = st.audio_speech_rate;
-        var thr = _getSpeechRateThresholds();
-        var _t = window.t || function(k) { return k; };
-        var level, label;
-        if (sr < thr.p40) { level = 'slow'; label = _t('speechRateSlow'); }
-        else if (sr < thr.p70) { level = 'medium'; label = _t('speechRateMedium'); }
-        else { level = 'fast'; label = _t('speechRateFast'); }
-        return '<span class="speech-rate-badge ' + level + '" title="' + _t('speechRateTitle') + ': ' + sr + '">' + label + '</span>';
     }
     // ====== 规则推断：根据电台属性+当前时段推断内容类型 ======
     function _getContentTag(st) {

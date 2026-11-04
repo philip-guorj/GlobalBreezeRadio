@@ -22,7 +22,6 @@
                 + '<div class="category-card-name" title="' + escName + '">' + escName + '</div>'
                 + '<div class="category-card-meta">'
                 + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
-                + _speechRateBadge(st)
                 + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
                 + '</div>'
                 + '</div>';
@@ -364,7 +363,6 @@
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
-            + _speechRateBadge(station)
             + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
             + '</button>';

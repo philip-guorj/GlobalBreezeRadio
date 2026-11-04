@@ -1244,7 +1244,7 @@
     }
     // 暴露给分类磁贴页（category-tiles.js 独立模块，无法访问本闭包内部函数）
     window._buildConnectivityHTML = _buildConnectivityHTML;
-    window._speechRateBadge = _speechRateBadge;
+    window._speechRateTier = _speechRateTier;
 
     // ============ 电台分享 ============
 

@@ -548,7 +548,6 @@ const translations = {
         speechRateSlow: '慢速',
         speechRateMedium: '中速',
         speechRateFast: '快速',
-        speechRateTitle: '语速（音节/分钟）',
         /* ===== 电台详情抽屉（P2）===== */
         delay: '延迟', language: '语言', clicks: '点击量',
         drawerQuality: '连接质量', drawerInfo: '电台信息', drawerAiReason: 'AI 推荐理由', drawerAbout: '简介',
@@ -1632,7 +1631,6 @@ const translations = {
         speechRateSlow: 'Slow',
         speechRateMedium: 'Med.',
         speechRateFast: 'Fast',
-        speechRateTitle: 'Speech rate (syllables/min)',
         /* ===== Station detail drawer (P2) ===== */
         delay: 'Latency', language: 'Language', clicks: 'Clicks',
         drawerQuality: 'Connection', drawerInfo: 'Station info', drawerAiReason: 'AI recommendation', drawerAbout: 'About',
