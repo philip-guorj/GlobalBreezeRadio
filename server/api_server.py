@@ -3301,7 +3301,7 @@ def explore_stations(
     continent: Optional[str] = Query(None, description="大洲: asia/europe/africa/north_america/south_america/oceania"),
     keyword: Optional[str] = Query(None, description="关键词"),
     sort: Optional[str] = Query("hot", description="排序: hot=点击量 / quality=点击量高+延迟低"),
-    limit: int = Query(30, ge=1, le=100),
+    limit: int = Query(30, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
     """探索页筛选搜索 — 支持分类+大洲+地区+语种+关键词 组合查询"""

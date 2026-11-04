@@ -285,7 +285,7 @@
         }
     }
 
-    /** 简单搜索：/explore 关键词 + 筛选。固定取 100 条，不做翻页。 */
+    /** 简单搜索：/explore 关键词 + 筛选。取至多 200 条，不做翻页。 */
     /** 单次 /explore 请求：参数构造与结果解析都收敛在这里，供原词与英文补充词并行调用；失败不抛错，返回 {ok,data} */
     function _exploreFetchOne(keyword) {
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
@@ -296,13 +296,13 @@
         if (_exploreState.category) params.push('category=' + _exploreState.category);
         if (_exploreState.language) params.push('language=' + _exploreState.language);
         if (keyword) params.push('keyword=' + encodeURIComponent(keyword));
-        params.push('limit=100');
+        params.push('limit=200');
 
         var url = apiBase + '/explore?' + params.join('&');
         return fetch(url)
             .then(function(r) { return r.json(); })
-            .then(function(j) { return { ok: true, data: (j && j.data) || [] }; })
-            .catch(function() { return { ok: false, data: [] }; });
+            .then(function(j) { return { ok: true, data: (j && j.data) || [], total: (j && typeof j.total === 'number') ? j.total : 0 }; })
+            .catch(function() { return { ok: false, data: [], total: 0 }; });
     }
 
     /**
@@ -315,7 +315,7 @@
 
         el.innerHTML = '<div class="explore-loading">' + _t('exploreLoading') + '</div>';
 
-        Promise.all([_exploreFetchOne(kw), enKw ? _exploreFetchOne(enKw) : Promise.resolve({ ok: true, data: [] })])
+        Promise.all([_exploreFetchOne(kw), enKw ? _exploreFetchOne(enKw) : Promise.resolve({ ok: true, data: [], total: 0 })])
             .then(function(res) {
                 if (seq !== _exploreReqSeq) return;
                 var orig = res[0], sup = res[1];
@@ -346,6 +346,11 @@
                         + _t('exploreEnHint').replace('{0}', _escapeHtml(kw)).replace('{1}', _escapeHtml(enKw)) + '</div>';
                 }
                 // 保存完整数据集，分页只在本地合并集里翻（「加载更多」行为不变）
+                // 服务端还有更多结果（被 200 上限截断）时提示，避免用户误以为这就是全部
+                if (orig.ok && orig.total > merged.length) {
+                    hint += '<div class="explore-en-hint" style="padding:4px 12px;font-size:11px;color:var(--gray-500,#999)">'
+                        + _t('exploreTruncatedHint').replace('{0}', orig.total).replace('{1}', merged.length) + '</div>';
+                }
                 _exploreResultsData = { stations: merged, offset: 0, pageSize: 12, keyword: kw };
                 el.innerHTML = hint
                     + '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', merged.length) + '</div>'

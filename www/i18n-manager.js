@@ -585,6 +585,7 @@ const translations = {
         exploreNoResults: '未找到匹配的电台，试试其他条件',
         exploreFailed: '搜索失败，请重试',
         exploreResultCount: '共 {0} 个结果',
+        exploreTruncatedHint: '搜索到 {0} 个电台，本次显示 {1} 个',
         exploreStateUnlimited: '省/州（不限）',
         // ===== 分类页 =====
         catPageTitle: '分类浏览',
@@ -1670,6 +1671,7 @@ const translations = {
         exploreNoResults: 'No stations found, try different filters',
         exploreFailed: 'Search failed, please retry',
         exploreResultCount: '{0} results',
+        exploreTruncatedHint: '{0} stations found, showing {1} here',
         exploreStateUnlimited: 'All states',
         // ===== Category page =====
         catPageTitle: 'Browse by Category',
