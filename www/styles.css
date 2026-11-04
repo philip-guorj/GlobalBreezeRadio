@@ -2141,6 +2141,19 @@
             vertical-align: middle;
             flex-shrink: 0;
         }
+        /* 卡片底行（meta）：国家(国旗)靠左端、延迟圆点靠右端；
+           无国旗时圆点 margin-left:auto 仍钉在右端 */
+        .category-card-meta,
+        .station-card-meta,
+        .recommend-card-meta {
+            display: flex;
+            align-items: center;
+        }
+        .category-card-meta .category-card-dot,
+        .station-card-meta .station-card-dot,
+        .recommend-card-meta .recommend-card-dot {
+            margin-left: auto;
+        }
         .category-card-dot.delay-good { color: #22c55e; }
         .category-card-dot.delay-warn { color: #f59e0b; }
         .category-card-dot.delay-bad { color: #ef4444; }
