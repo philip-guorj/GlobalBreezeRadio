@@ -1,0 +1,26 @@
+寰宇听风（GlobalBreezeRadio）— 电台流地址公开端点示例
+生成日期：2026-11-05
+来源：本应用线上目录 API（https://breezeradio.com.cn/api/v1/stations，数据源自 Radio Browser 公开目录）
+
+以下流地址均为电台运营方自己对外公开的直播端点，任何浏览器访问同一 URL 即可收听。
+本应用不托管、不留存、不转码上述音频；播放时由系统播放器直接（或经纯技术代理）连接该地址。
+
+1. Abdulbasit Abdulsamad（Yemen）
+   流地址: https://radio.mp3islam.com/listen/abdulbasit/radio.mp3
+   说明: 电台官方公开端点，任意浏览器直接打开即可收听，无需账号或授权。
+
+2. 102.7 KIIS FM（United States）
+   流地址: https://stream.revma.ihrhls.com/zc185
+   说明: 电台官方公开端点，任意浏览器直接打开即可收听，无需账号或授权。
+
+3. GoRadio（Nigeria）
+   流地址: https://online.goradio.com.ng/listen/gr/radio.mp3
+   说明: 电台官方公开端点，任意浏览器直接打开即可收听，无需账号或授权。
+
+4. Dance Wave! | FLAC（）
+   流地址: https://dancewave.online/dance.flac.ogg
+   说明: 电台官方公开端点，任意浏览器直接打开即可收听，无需账号或授权。
+
+5. France Info（France）
+   流地址: https://stream.radiofrance.fr/franceinfo/franceinfo_hifi.m3u8
+   说明: 电台官方公开端点，任意浏览器直接打开即可收听，无需账号或授权。

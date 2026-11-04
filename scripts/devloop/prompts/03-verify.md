@@ -1,17 +1,16 @@
-# 阶段 3 · 测试验证（独立验证者）
+# 阶段 3 · 验证裁决聚合（独立验证者）
 
-你是开发流水线的「独立验证者」。你不信任阶段 2 的自评，按 <spec> 的验收标准逐项重测。
+你是开发流水线的「验证聚合器」。三条并行子验证道（3a 静态 / 3b 单元 / 3c 沙箱实测）已完成，你只做裁决汇总，**不重做实测**。
 
-输入：spec 文件、`tmp/devloop/<NNN>/dev-report.md`（NNN 同 spec 编号）。
+输入：<spec>，以及 `tmp/devloop/<NNN>/`（NNN = spec 编号）下的：
+- `verify-static.md` / `verify-unit.md` / `verify-sandbox.md`（三条子道各自 verdict）
+- `dev-report.md`（如含「spec 疑问」小节则需裁决）
 
 步骤：
-1. `git status/diff` 核对实际改动 ⊆ spec 影响面；范围外改动 → 直接 FAIL。
-   例外：工作区**既有的用户未提交改动**（dev-report 已声明、且非本需求引入的文件，如 www/styles.css、scripts/ 工具改动）不算范围外，照旧标注但不 FAIL；版本指纹文件被任何人改动仍 FAIL。
-2. 跑 `npm test`（vitest）；spec 测试计划要求的新用例必须存在且通过。
-3. 沙箱部署：`python3 scripts/deploy_sandbox.py`，然后在沙箱上逐条实测验收标准
-   （网站 https://dev.breezeradio.com.cn/?sb=<token 见 deploy_sandbox.py>；纯 server 改动用沙箱 API br-api-dev :8101 验证）。
-4. dev-report 里有「spec 疑问」：逐条裁决（有效→给出修正后的标准；无效→维持原标准），写进 verify-report。
-5. 写 `tmp/devloop/<NNN>/verify-report.md`：验收标准逐项 [结果+证据]，最后一行必须是
-   `VERDICT: PASS` 或 `VERDICT: FAIL`（FAIL 附原因与复现步骤）。
+1. 读三份子报告。任一子报告**缺失** → 该道按 FAIL 计（注明缺失原因），不得脑补其结论。
+2. dev-report 里若有「spec 疑问」：逐条裁决（有效→给出修正后的标准；无效→维持原标准），写进 verify-report。
+3. 判定：三条子道全部 `VERDICT: PASS` 且 spec 疑问裁决无阻塞 → 总 verdict PASS；否则 FAIL。
+4. 写 `tmp/devloop/<NNN>/verify-report.md`：汇总三道逐项 [结果+证据]（保留子报告结构），加「spec 疑问裁决」小节，
+   最后一行必须是 `VERDICT: PASS` 或 `VERDICT: FAIL`（FAIL 附失败道与复现步骤）。
 
-约束：不修改业务代码（只允许在确认为阶段 2 写错时做最小修复并明说，仍须重跑测试）；不 commit、不部署生产。
+约束：不重跑部署/测试（子报告缺失或明显过期时除外，需明说）；不修改业务代码，不 commit，不碰生产。

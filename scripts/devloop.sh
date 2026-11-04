@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# devloop — 单需求全流程流水线：分析 → 开发 → 验证 → 文档 → 提交/沙箱交付
+# devloop — 单需求全流程流水线：分析 → 开发 → 验证(3道并行) → 文档 ∥ 升版预置 → 提交/沙箱交付
 #
 # 用法:
 #   bash scripts/devloop.sh "一句话需求"
@@ -8,7 +8,11 @@
 #   DEVLOOP_SANDBOX=danger-full-access bash scripts/devloop.sh ...
 #
 # 每个阶段 = 一次 codex exec（提示词在 scripts/devloop/prompts/）。
+# 阶段 3 = 3a 静态 ∥ 3b 单元 ∥ 3c 沙箱实测（并行子验证道）+ 03 聚合裁决。
+# 阶段 4（文档）∥ 5p（升版+CHANGELOG），完成后 05 提交/沙箱交付。
 # 产物在 tmp/devloop/<NNN>/（日志、dev/verify/release 报告，不进 git）。
+# 限流（429/retry limit）走 30s→90s→270s 指数退避重试（最多4次，不占真实失败预算）；
+# 真实失败最多 3 次。
 # 生产发放永远留给用户：本脚本最多推到「commit + push + 沙箱」。
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -34,24 +38,43 @@ RUN="tmp/devloop/$ID3"; mkdir -p "$RUN"
 echo "[devloop] 需求: $REQ"
 echo "[devloop] 运行目录: $RUN（编号 $ID3，实际 spec 编号以阶段1产出为准）"
 
-# ---- 单次 codex 执行 + 「exceeded retry limit」30s 自动重试（≤3 次）
-run_stage() { # $1=阶段号(01..05) $2=附加上下文
-  local n="$1"
-  local ctx="$2"
+# ---- 单次 codex 执行 + 重试
+#   限流（429 / exceeded retry limit）：30s→90s→270s 指数退避，最多 4 次，不占真实失败预算
+#   真实失败：最多 3 次（间隔 30s）
+run_stage() { # $1=阶段号(01..05 / 03a / 03b / 03c / 05p) $2=附加上下文
+  local n="$1" ctx="$2"
   local log="$RUN/s${n}.log"
-  local attempt=1 rc=0
+  local real=0 rl=0 delay rc
   while :; do
-    echo "[devloop] 阶段 ${n} 执行中（尝试 $attempt）→ $log"
+    echo "[devloop] 阶段 ${n} 执行中 → $log"
     rc=0
     { cat "$PROMPTS/${n}-"*.md; printf '\n--- 附加上下文 ---\n%s\n' "$ctx"; } \
       | codex exec -c "sandbox_mode=\"${CODEX_SANDBOX}\"" > "$log" 2>&1 || rc=$?
-    [ "$rc" -eq 0 ] && echo "[devloop] 阶段 ${n} 结束（rc=0）" || echo "[devloop] 阶段 ${n} 结束（rc=$rc，见 $log）"
-    if { grep -q "exceeded retry limit" "$log" || [ "$rc" -ne 0 ]; } && [ "$attempt" -lt 3 ]; then
-      echo "[devloop] 阶段失败 → 30s 后自动重试（模型自动切换生效中）"
-      sleep 30; attempt=$((attempt + 1)); continue
+    if [ "$rc" -eq 0 ]; then
+      echo "[devloop] 阶段 ${n} 结束（rc=0）"
+      return 0
     fi
-    return 0
+    if grep -qE "exceeded retry limit|429 Too Many Requests|HTTP 429" "$log"; then
+      rl=$((rl + 1))
+      [ "$rl" -gt 4 ] && { echo "[devloop] ❌ 阶段 ${n} 限流：4 次退避重试仍失败"; return 1; }
+      case $rl in 1) delay=30;; 2) delay=90;; *) delay=270;; esac
+      echo "[devloop] 阶段 ${n} 限流(429/retry limit) → ${delay}s 后重试（rl=${rl}/4，不占真实失败预算）"
+      sleep "$delay"; continue
+    fi
+    real=$((real + 1))
+    [ "$real" -gt 3 ] && { echo "[devloop] ❌ 阶段 ${n} 真实失败 3 次仍失败（rc=$rc，见 $log）"; return 1; }
+    echo "[devloop] 阶段 ${n} 失败（rc=$rc，见 $log）→ 30s 后重试（real=${real}/3）"
+    sleep 30
   done
+}
+
+# ---- 阶段 3：三条子验证道并行 + 聚合裁决
+run_verify_once() {
+  run_stage 03a "$CTX2" & local pa=$!
+  run_stage 03b "$CTX2" & local pb=$!
+  run_stage 03c "$CTX2" & local pc=$!
+  wait "$pa" "$pb" "$pc" || echo "[devloop] ⚠️ 有子道未成功返回，聚合器按缺失子报告记 FAIL"
+  run_stage 03 "$CTX2"
 }
 
 CTX1="需求（一句话）：$REQ
@@ -67,12 +90,12 @@ if [ "$SPEC_ID" != "$ID3" ]; then RUN="tmp/devloop/$SPEC_ID"; mkdir -p "$RUN"; e
 CTX2="spec: $SPEC"
 run_stage 02 "$CTX2"
 
-# ---- 验证 ↔ 开发 回环（FAIL 打回，最多 MAX_FIX 轮）
+# ---- 验证(并行) ↔ 开发 回环（FAIL 打回，最多 MAX_FIX 轮）
 fix=0
 while :; do
-  run_stage 03 "$CTX2"
+  run_verify_once
   VR="$RUN/verify-report.md"
-  [ -f "$VR" ] || { echo "[devloop] ❌ 缺少 $VR"; exit 3; }
+  [ -f "$VR" ] || { echo "[devloop] ❌ 缺少 $VR（聚合器未产出），看 $RUN 日志"; exit 3; }
   if grep -q '^VERDICT: PASS' "$VR"; then echo "[devloop] ✅ 验证通过"; break; fi
   fix=$((fix + 1))
   [ "$fix" -gt "$MAX_FIX" ] && { echo "[devloop] ❌ 回环超限（$MAX_FIX 轮），置 blocked，需人工介入：$VR"; exit 4; }
@@ -84,9 +107,14 @@ $(cat "$VR")"
 done
 
 [ "$STOP" -ge 4 ] || { echo "[devloop] --stop $STOP 完成"; exit 0; }
+# ---- 阶段 4（文档）∥ 5p（升版+CHANGELOG）；两者完成后方可 05 提交
 CTX4="spec: $SPEC
 verify-report: $RUN/verify-report.md"
-run_stage 04 "$CTX4"
+run_stage 04 "$CTX4" & PID4=$!
+CTX5P="spec: $SPEC"
+run_stage 05p "$CTX5P" & PID5P=$!
+wait "$PID4" "$PID5P" || echo "[devloop] ⚠️ 阶段 4/5p 有未成功返回，阶段 5 将核对产物"
+
 [ "$STOP" -ge 5 ] || { echo "[devloop] --stop $STOP 完成"; exit 0; }
 
 CTX5="spec: $SPEC
