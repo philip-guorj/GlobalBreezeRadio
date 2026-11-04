@@ -5263,6 +5263,22 @@
             color: var(--primary);
         }
 
+        /* ===== 1284：电台卡「精致规格」——全站卡页对齐分类面板观感（用户 11-04 指定以分类页为基准）：
+           台标 84% 宽 × 40px 高（contain 留白，不再 84% 正方形铺满）+ 卡片 12px 圆角；
+           分类面板 .cat-tile-panel-content 卡本身即此规格，不动。 ===== */
+        #pageHome .recommend-grid .recommend-card,
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card,
+        .explore-results .category-grid .category-card {
+            border-radius: 12px;
+        }
+        #pageHome .recommend-grid .recommend-card-icon,
+        #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon,
+        .explore-results .category-grid .category-card-icon {
+            height: 40px;
+            aspect-ratio: auto;
+            object-fit: contain;
+        }
+
         /* ===== 播放状态标识 =====
            依赖 markStationConnected / updateStationHighlight 维护的 .playing 类，纯 CSS 立即生效，
            不依赖重新渲染（推荐页电台多数不在 stations(240) 内，渲染期判定常拿不到真实播放态） */
