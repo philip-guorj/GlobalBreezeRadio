@@ -5565,6 +5565,10 @@
         html.br-dark-mode {
             --dark: #171717;
             --dark-light: #1a1a1a;
+            /* 质感 token 随暗色翻转（根治：凡 var(--card-surface/--card-border) 的卡片/磁贴/输入框暗色不再白底，
+               含 1278 高特异性选择器 .explore-results .category-card 等 10 处；与既有逐类 br-dark 覆盖取值一致） */
+            --card-surface: var(--gray-200);
+            --card-border: var(--gray-300);
             --gray-100: #1f1f1f;
             --gray-200: #272727;
             --gray-300: #333333;
