@@ -248,6 +248,17 @@
         } catch (e) {}
     }
 
+    // 读取主链路已记录的该 host TTFB（指数加权 ms，3 天 TTL）；无有效记录返回 null
+    // 用途：播放中的延迟心跳 checkin 复用主链路实测值，避免再开第二条源站连接（2026-11-04 停顿修复）
+    function brGetExitTtfb(host) {
+        if (!host) return null;
+        try {
+            var m = _loadExitPref();
+            var rec = m[host];
+            if (!rec || !rec.t || (Date.now() - rec.ts) > BR_EXIT_PREF_TTL) return null;
+            return rec.t;
+        } catch (e) { return null; }
+    }
     // 记录一次出口失败（容灾切换触发），累计到阈值后作废该 host 记录
     // host: 源站 hostname；failedExit: 失败的出口索引
     function brInvalidateExit(host, failedExit) {
@@ -461,6 +472,7 @@
     // 出口偏好学习表（供 station-manager.getAudioUrl 查表优先 + 播放看门狗记成功/失败）
     window.brBestExit = brBestExit;
     window.brRecordExit = brRecordExit;
+    window.brGetExitTtfb = brGetExitTtfb;
     window.brInvalidateExit = brInvalidateExit;
     window.brGetExitUrl = brGetExitUrl;
     window.brSeedExitFromServer = brSeedExitFromServer;   // 补环：seed 服务端聚合的最快出口

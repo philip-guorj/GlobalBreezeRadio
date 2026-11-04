@@ -4619,7 +4619,11 @@ BLOCKED_HEADERS = {
 # 音频代理连接池（全局共享，避免每次请求重新 TCP+TLS 握手）
 # 播放秒开的关键：热门源站连接复用于下一次请求
 # ============================================================
-_PROXY_LIMITS = httpx.Limits(max_keepalive_connections=20, max_connections=50)
+# 【2026-11-04 停顿修复】直播 listener 全程占用池槽位（每条 /proxy/audio 流从起播到停止不释放），
+# 原全局上限 50 意味着并发收听超过 50 人后，新连接等池最长 pool=10s 即超时 → 504 →
+# 客户端看门狗重连 = 用户侧「偶发性停顿」。提额到 300：单源站并发仍由
+# _PROXY_PER_HOST_LIMIT=8 的 per-host 信号量约束，不会放大对任一源站的压力。
+_PROXY_LIMITS = httpx.Limits(max_keepalive_connections=60, max_connections=300)
 _proxy_client: httpx.AsyncClient | None = None
 
 # ---- 每源站并发额度 ----------------------------------------------------
@@ -4763,7 +4767,10 @@ def _get_proxy_client() -> httpx.AsyncClient:
         _proxy_client = httpx.AsyncClient(
             verify=False,  # 大量国际源站证书过期/自签/域名不匹配(IP直连)，校验必失败；流媒体无敏感数据
             follow_redirects=True,
-            timeout=httpx.Timeout(connect=8.0, read=30.0, write=10.0, pool=10.0),
+            # 【2026-11-04 停顿修复】read 是「空闲超时」：直播流上游静默 >30s（编码器抖动 / 源空闲挂起）
+            # 会掐断健康播放流（stream_generator 异常 → 响应关闭），客户端空窗到看门狗 15~30s 才重连。
+            # 直播代理场景放宽到 300s：真源故障由客户端重连/源站健康检查兜底，不需要代理提前剪线。
+            timeout=httpx.Timeout(connect=8.0, read=300.0, write=10.0, pool=10.0),
             limits=_PROXY_LIMITS,
         )
     return _proxy_client

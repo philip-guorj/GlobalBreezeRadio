@@ -188,6 +188,17 @@
     }
 
     // ==================== 自动检测并上报延迟 ====================
+    // 【2026-11-04 停顿修复】旧实现三个问题：
+    //  ① fetch(HEAD) 成功回调里调用的 handleResult 在 autoReportDelay 作用域并不存在
+    //     （同名函数定义在 doAudioFallback 内部）→ HEAD 成功也必然经 catch 落入 <audio> 探针；
+    //  ② audioTest._done 只在 10s 超时分支置位 → 探针成功后定时器再次触发
+    //     handleResult(0, true)，多投一条 delay_ms=0 / success=false 的 checkin，
+    //     污染服务端 7 天多数表决（stations.lastcheckok / delay_ms 聚合）；
+    //  ③ 探针在「主播放链路正在播同一台」时又开了第二条活连接（HEAD 直连 + 第二个 <audio> 管道）。
+    //     对 listener 有上限的 icecast/shoutcast 源，额外连接挤占槽位、超限可能被源踢老连接，
+    //     被踢到主链路即用户看到的「偶发性停顿」（会话开始 + 每 300s 各一次）。
+    // 新逻辑：主链路正在播本台（媒体时钟推进中）→ 用「主链路已记录的 TTFB / 台站既有 delay_ms」
+    // 做 checkin 健康心跳，零新开连接；仅主链路已停/出错才走探针路径，且探针单次终态（_done 全路径置位）。
     function autoReportDelay() {
         if (!BR._currentPlayingStation) return;
         var station = BR._currentPlayingStation;
@@ -196,17 +207,73 @@
         var oldDelayMs = station.delay_ms || 0;
         var oldLastcheckok = station.lastcheckok;
         var oldLastchecktime = station.lastchecktime;
+
+        function _hostOfUrl(u) {
+            try { return new URL(u, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
+        }
+        // 主播放元素当前实际指向的源（代理 URL 解码回源；原生 exoplayer:// 不算 Web 主链路）
+        function _mainAudioSrcAudio() {
+            var a = document.getElementById('audioPlayer');
+            if (!a || !a.src || String(a.src).indexOf('exoplayer://') === 0) return '';
+            var s = String(a.src);
+            try {
+                if (s.indexOf('/proxy/audio?url=') !== -1) return decodeURIComponent(s.split('url=')[1] || '');
+            } catch (e) {}
+            return s;
+        }
+        // 上报 + 本地字段刷新（探针与心跳共用）；ok=false 时恢复旧值（与旧语义一致）
+        function _sendDelayCheckin(delayMs, ok, note) {
+            var sid = station.station_uuid || station.stationuuid || station.id;
+            var _uuidRe = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+            if (!sid || !_uuidRe.test(String(sid))) return;
+            fetch('https://breezeradio.com.cn/api/v1/checkin', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ station_id: String(sid), delay_ms: Math.round(delayMs || 0), success: !!ok })
+            }).catch(function () {});
+            console.log('📡 自动上报延迟: ' + Math.round(delayMs || 0) + 'ms' + (note || ''));
+            if (ok && delayMs > 0) {
+                station.delay_ms = Math.round(delayMs);
+                station.lastcheckok = true;
+                station.lastchecktime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+            } else {
+                station.delay_ms = oldDelayMs;
+                station.lastcheckok = oldLastcheckok;
+                station.lastchecktime = oldLastchecktime;
+            }
+            if (typeof window.updateStationDelayDisplay === 'function') window.updateStationDelayDisplay(station);
+        }
+
+        // ---- 主链路正在播本台 → 零连接心跳（TTFB 取主链路首帧记录，其次台站既有值）----
+        var mainSrc = _mainAudioSrcAudio();
+        var mainActive = !!mainSrc && mainSrc === stationUrl
+            && (document.getElementById('audioPlayer') || {}).readyState >= 2;
+        var exoActive = BR.isUsingExoPlayer && window.RadioPlayer && !!BR.currentExoPlayerUrl;
+        if ((mainActive || exoActive)) {
+            var _host = _hostOfUrl(stationUrl);
+            var ttfb = (typeof window.brGetExitTtfb === 'function') ? window.brGetExitTtfb(_host) : null;
+            var hb = (typeof ttfb === 'number' && ttfb > 0) ? ttfb : oldDelayMs;
+            _sendDelayCheckin(hb, true, hb > 0 ? '' : '（心跳，无 TTFB 记录）');
+            return;
+        }
+
+        // ---- 探针路径（主链路已停/出错时才开新连接；单次终态防双发）----
         console.log('🔄 开始检测延迟: ' + (station.name || stationUrl));
         var startTime = Date.now();
-        var timeoutId = setTimeout(function() {}, 10000);
         var _abortCtrl = new AbortController();
-        var _fetchTimeout = setTimeout(function() { try { _abortCtrl.abort(); } catch(e) {} }, 8000);
+        var _fetchTimeout = setTimeout(function () { try { _abortCtrl.abort(); } catch (e) {} }, 8000);
+        var _probeDone = false;
+        var _audioRelease = null;
+        function finishProbe(actualDelayMs, corsIssue) {
+            if (_probeDone) return;
+            _probeDone = true;
+            try { clearTimeout(_fetchTimeout); } catch (e) {}
+            if (_audioRelease) { try { _audioRelease(); } catch (e) {} _audioRelease = null; }
+            _sendDelayCheckin(actualDelayMs, !corsIssue, corsIssue ? ' (CORS 限制)' : '');
+        }
         fetch(stationUrl, { method: 'HEAD', signal: _abortCtrl.signal, cache: 'no-cache' })
-        .then(function(_r) {
-            clearTimeout(_fetchTimeout);
-            handleResult(Date.now() - startTime, false);
-        }).catch(function() {
-            clearTimeout(_fetchTimeout);
+        .then(function (_r) {
+            finishProbe(Date.now() - startTime, false);
+        }).catch(function () {
             doAudioFallback();
         });
         var _audioFallbackDone = false;
@@ -215,42 +282,22 @@
             _audioFallbackDone = true;
             var audioTest = new Audio();
             audioTest.preload = 'none';
-            function handleResult(actualDelayMs, corsIssue) {
-                clearTimeout(timeoutId);
-                try { audioTest.pause(); } catch(e) {}
-                try { audioTest.src = ''; } catch(e) {}
-                var sid = station.station_uuid || station.stationuuid || station.id;
-                var _uuidRe = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-                if (sid && _uuidRe.test(String(sid))) {
-                    var body = JSON.stringify({ station_id: String(sid), delay_ms: Math.round(actualDelayMs), success: !corsIssue });
-                    fetch('https://breezeradio.com.cn/api/v1/checkin', {
-                        method: 'POST', headers: {'Content-Type': 'application/json'}, body: body
-                    }).catch(function() {});
-                    console.log('📡 自动上报延迟: ' + Math.round(actualDelayMs) + 'ms' + (corsIssue ? ' (CORS 限制)' : ''));
-                    if (actualDelayMs > 0 && !corsIssue) {
-                        station.delay_ms = Math.round(actualDelayMs);
-                        station.lastcheckok = true;
-                        station.lastchecktime = new Date().toISOString().slice(0, 19).replace('T', ' ');
-                    } else {
-                        station.delay_ms = oldDelayMs;
-                        station.lastcheckok = oldLastcheckok;
-                        station.lastchecktime = oldLastchecktime;
-                    }
-                    if (typeof window.updateStationDelayDisplay === 'function') window.updateStationDelayDisplay(station);
-                }
-            }
-            audioTest.addEventListener('loadedmetadata', function() {
-                handleResult(Date.now() - startTime, false);
+            _audioRelease = function () {
+                try { audioTest.pause(); } catch (e) {}
+                try { audioTest.src = ''; } catch (e) {}
+            };
+            audioTest.addEventListener('loadedmetadata', function () {
+                finishProbe(Date.now() - startTime, false);
             }, { once: true });
-            audioTest.addEventListener('error', function(e) {
+            audioTest.addEventListener('error', function (e) {
                 var elapsed = Date.now() - startTime;
-                var isCors = e.target.error && e.target.error.code === e.target.error.ABORT_ERR;
-                handleResult(elapsed < 2000 ? 0 : elapsed, isCors);
+                var isCors = !!(e.target.error && e.target.error.code === e.target.error.ABORT_ERR);
+                finishProbe(elapsed < 2000 ? 0 : elapsed, isCors);
             }, { once: true });
-            setTimeout(function() {
-                if (!audioTest._done) { audioTest._done = true; handleResult(0, true); }
+            setTimeout(function () {
+                finishProbe(0, true);   // 超时兜底；finishProbe 幂等（_probeDone 终态），旧版 _done 缺失导致的二次误报已消除
             }, 10000);
-            try { audioTest.src = stationUrl; audioTest.load(); } catch(e) { handleResult(0, true); }
+            try { audioTest.src = stationUrl; audioTest.load(); } catch (e) { finishProbe(0, true); }
         }
     }
 

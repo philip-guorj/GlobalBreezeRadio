@@ -30,10 +30,13 @@ public class GainAudioProcessor extends BaseAudioProcessor {
     /**
      * 当前使用的线性增益。在固定模式下由 setGainDb 直接设置，
      * 在 AGC 模式下被 {@code agcGain} 持续更新。
+     * <p>【2026-11-04 停顿修复】volatile：ExoPlayer 渲染线程在 queueInput 热路径上
+     * 无锁读写本字段（原先每帧抢 gainLock 与 JS 桥线程互斥，UI 线程持锁抖动会直接
+     * 阻塞渲染线程 → 可闻卡顿）；JS 桥线程写多字段组合时仍走 gainLock 保序。
      */
-    private float linearGain = 1.0f;
+    private volatile float linearGain = 1.0f;
 
-    /** 线程安全锁，可能从 JS bridge 线程访问 */
+    /** 线程安全锁：仅 JS 桥线程的多字段状态切换（enableAGC/resetGain）使用；渲染线程不再进入 */
     private final Object gainLock = new Object();
 
     // ==================== AGC 参数 ====================
@@ -54,22 +57,22 @@ public class GainAudioProcessor extends BaseAudioProcessor {
     // ==================== AGC 状态 ====================
 
     /** AGC 是否启用（默认 true — 无预置数据时自动工作） */
-    private boolean agcEnabled = true;
+    private volatile boolean agcEnabled = true;
 
     /** 是否已设置固定增益（setGainDb 调用后为 true，禁用 AGC） */
-    private boolean hasFixedGain = false;
+    private volatile boolean hasFixedGain = false;
 
     /** 指数平滑后的 RMS 值 */
-    private float smoothedRms = 0.0f;
+    private volatile float smoothedRms = 0.0f;
 
     /** AGC 当前维护的线性增益 */
-    private float agcGain = 1.0f;
+    private volatile float agcGain = 1.0f;
 
     /** RMS 是否已初始化（首次收到非零数据后设置为 true） */
-    private boolean rmsInitialized = false;
+    private volatile boolean rmsInitialized = false;
 
     /** 日志计数器（约每秒打印一次 AGC 状态） */
-    private int logCounter = 0;
+    private volatile int logCounter = 0;
 
     // ============================================================
     //  外部控制接口
@@ -160,13 +163,9 @@ public class GainAudioProcessor extends BaseAudioProcessor {
 
     @Override
     public void queueInput(ByteBuffer inputBuffer) {
-        // 读取当前增益和 AGC 状态（线程安全）
-        float currentGain;
-        boolean agcActive;
-        synchronized (gainLock) {
-            currentGain = linearGain;
-            agcActive = agcEnabled && !hasFixedGain;
-        }
+        // 渲染线程热路径：全部走 volatile 读，不进锁（锁只留给 JS 桥线程的多字段切换）
+        float currentGain = linearGain;
+        boolean agcActive = agcEnabled && !hasFixedGain;
 
         int remaining = inputBuffer.remaining();
         ByteBuffer outputBuffer = replaceOutputBuffer(remaining);
@@ -231,16 +230,14 @@ public class GainAudioProcessor extends BaseAudioProcessor {
             // 平滑增益变化（防止可听到的突变）
             agcGain += AGC_GAIN_SMOOTH * (targetGain - agcGain);
 
-            // 写回 linearGain 供下一帧使用（线程安全）
-            synchronized (gainLock) {
-                linearGain = agcGain;
-            }
+            // 写回 linearGain 供下一帧使用（volatile 写；JS 桥线程持锁写入同样可见）
+            linearGain = agcGain;
 
-            // 约每秒打印一次 AGC 状态（假设 queueInput 约 100ms 调用一次）
-            if (++logCounter % 10 == 0) {
-                Log.d(TAG, "AGC: rms=" + String.format("%.4f", smoothedRms)
-                        + " targetG=" + String.format("%.2f", targetGain)
-                        + " agcG=" + String.format("%.2f", agcGain));
+            // 【2026-11-04 停顿修复】原实现在音频渲染线程上约每秒执行 String.format + Log.d：
+            // logd 管道拥塞/调试连接时渲染线程被系统调用阻塞，直接表现为播放「偶发性停顿」。
+            // 现降为约每 10s 一条、isLoggable 前置、纯字符串拼接（无 Formatter 分配）。
+            if (++logCounter % 100 == 0 && Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "AGC: rms=" + smoothedRms + " agcG=" + agcGain);
             }
         }
 
