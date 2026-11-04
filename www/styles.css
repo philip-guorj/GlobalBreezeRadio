@@ -4950,8 +4950,9 @@
         }
         .recommend-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-            gap: 10px;
+            /* 1278：多行电台卡统一 4 列 / 20px 间距；最小卡宽 70px（卡片适当缩小） */
+            grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+            gap: 20px;
             justify-content: center;
         }
         .recommend-card {
@@ -4989,16 +4990,19 @@
         }
         /* ===== 分类页（仅 _renderRecommendPage 的 .recommend-grid）专属微调：缩小卡片 + 拉大间距 ===== */
         .category-content .recommend-grid {
-            grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-            gap: 14px;
+            /* 1278：统一 4 列 / 20px 间距 / 70px 最小卡宽 */
+            grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+            gap: 20px;
         }
         .category-content .recommend-grid .recommend-card {
-            padding: 8px 4px;
+            padding: 6px 5px;
         }
         .category-content .recommend-grid .recommend-card-icon {
-            width: 60%;
+            width: 84%;
             height: auto;
-            max-width: 88px;
+            max-width: none;
+            border-radius: 10px;
+            margin: 0 auto;
         }
         .recommend-card-name {
             font-size: var(--font-13);
@@ -5035,14 +5039,14 @@
         .recommend-card-dot.delay-unknown { color: var(--gray-500); }
         /* ===== 首页/推荐：专辑式网格（台标铺满卡片，名称压底部渐变；scoped to #pageHome，不影响 .category-card 等） ===== */
         #pageHome .recommend-grid {
-            /* 竖卡再缩小一档：手机 5 列（最小卡宽 60px），宽屏自动加列；14px 间距 */
-            grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-            gap: 14px;
+            /* 1278：统一 4 列 / 20px 间距 / 70px 最小卡宽 */
+            grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+            gap: 20px;
             justify-content: stretch;
         }
         #pageHome .recommend-card {
-            /* 竖卡（上下偏长）：上部台标方框（宽=卡宽）+ 下方两行左对齐文字（台名 / 国家+延迟） */
-            padding: 0;
+            /* 1278：卡片内边距（台标 84% 宽圆角方框） */
+            padding: 6px 5px;
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -5059,16 +5063,17 @@
         /* 台标充满卡片上部方框（宽=卡宽，1:1），logo 完整显示（contain 不裁切，余白由底色填） */
         #pageHome .recommend-card-icon {
             display: block;
-            width: 100%;
+            /* 1278：台标 84% 宽居中 + 10px 圆角（卡片加内边距后整体更轻） */
+            width: 84%;
             height: auto;
             aspect-ratio: 1 / 1;
             max-width: none;
             min-width: 0;
             object-fit: contain;
-            border-radius: 0;
+            border-radius: 10px;
             background: var(--gray-200);
             outline: none;
-            margin: 0;
+            margin: 0 auto 2px;
         }
         /* 四段音质条：台名上方一行（常规流、居中），总宽为卡内容宽 84%（略短于台标方框边长） */
         #pageHome .recommend-card .tz-bar {
@@ -5082,7 +5087,8 @@
         #pageHome .recommend-card-label {
             display: block;
             margin: 0;
-            padding: 2px 8px 8px;
+            /* 1278：卡片自身已有 8px/6px 内边距，文字区不再重复留白 */
+            padding: 0;
             text-align: left;
         }
         #pageHome .recommend-card-name {
@@ -5169,15 +5175,15 @@
            收藏「全部电台」（#favGrid）与分组卡容器（.fav-group-grid）以 :not 排除，保留行式布局。 */
         .explore-results .category-grid,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
-            grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-            /* 1277：保持 5 列，卡片更分散 — 间距 14px→22px */
-            gap: 22px;
+            /* 1278：统一 4 列 / 20px 间距 / 70px 最小卡宽 */
+            grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+            gap: 20px;
             justify-content: stretch;
         }
         .explore-results .category-grid .category-card,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card {
-            /* 1277：卡片缩小 — 加内边距收边，台标不再满宽 */
-            padding: 4px;
+            /* 1278：卡片内边距 */
+            padding: 6px 5px;
             text-align: left;
             background: var(--card-surface);
             border: 1px solid var(--card-border);
@@ -5187,14 +5193,14 @@
         .explore-results .category-grid .category-card-icon,
         #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon {
             display: block;
-            /* 1277：台标缩到 84% 宽居中，卡片整体更轻 */
+            /* 1278：台标 84% 宽居中 + 10px 圆角 */
             width: 84%;
             height: auto;
             aspect-ratio: 1 / 1;
             max-width: none;
             min-width: 0;
             object-fit: contain;
-            border-radius: 0;
+            border-radius: 10px;
             background: var(--gray-200);
             margin: 0 auto;
         }
@@ -6404,8 +6410,18 @@
         .cat-tile-panel-content .category-grid {
             max-width: none;
             margin: 0;
-            grid-template-columns: repeat(auto-fill, minmax(min(84px, 100%), 1fr));
-            gap: 10px 8px;
+            grid-template-columns: repeat(auto-fill, minmax(min(70px, 100%), 1fr));
+            gap: 20px;
+        }
+        /* 1278：面板卡片与截图同规格 — 内边距 + 台标 84% 宽圆角 */
+        .cat-tile-panel-content .category-card {
+            padding: 6px 5px;
+        }
+        .cat-tile-panel-content .category-card-icon {
+            width: 84%;
+            max-width: none;
+            border-radius: 10px;
+            object-fit: contain;
         }
         /* 允许面板与网格随容器收缩，避免子项 min-content 把整行撑宽 */
         .cat-tiles-grid > *,
