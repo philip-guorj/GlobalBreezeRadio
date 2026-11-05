@@ -807,6 +807,9 @@ const translations = {
         mineTimer45: '45分钟',
         mineTimer60: '60分钟',
         checkUpdateHint: '点击检查新版本',
+        // 「我的」页两卡骨架（标题/按钮）翻译补漏
+        mineRegisterTitle: '📝 新台登记',
+        mineUpdateAppStore: '🍎 前往 App Store 更新',
         aboutVersionStr: '寰宇听风 v{0}',
         // mine page 补漏
         mineUpdateChecking: '正在检查...',
@@ -1890,6 +1893,8 @@ const translations = {
         mineTimer45: '45 Min',
         mineTimer60: '60 Min',
         checkUpdateHint: 'Click to check for new version',
+        mineRegisterTitle: '📝 Register a Station',
+        mineUpdateAppStore: '🍎 Update in App Store',
         aboutVersionStr: 'GlobalBreezeRadio v{0}',
         // mine page missing en
         mineUpdateChecking: 'Checking...',
@@ -2237,6 +2242,27 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineThemeModeLabel || '亮暗模式';
     el = document.getElementById('mineThemeColorLabel');
     if (el) el.textContent = t.mineThemeColorLabel || '主题颜色';
+
+    // 「我的」页：新台登记 + 版本更新 两张卡（静态骨架文案；
+    // mineUpdateRowDesc 可能被 sc3 动态改写为下载引导/状态文案，仅翻译默认态，避免覆盖）
+    el = document.getElementById('mineRegisterTitle');
+    if (el) el.textContent = t.mineRegisterTitle || '📝 新台登记';
+    el = document.getElementById('mineUpdateTitle');
+    if (el) el.textContent = t.mineUpdate || '🔄 版本更新';
+    el = document.getElementById('mineAboutUpdateBtn');
+    if (el) el.textContent = t.checkUpdate || '检查更新';
+    el = document.getElementById('mineApkRowAction');
+    if (el) el.textContent = t.mineApkDlText || '📲 下载安卓 App（APK）';
+    el = document.getElementById('mineAboutAppStoreBtn');
+    if (el) el.textContent = t.mineUpdateAppStore || '🍎 前往 App Store 更新';
+    el = document.getElementById('mineApkDlText');
+    if (el) el.textContent = t.mineApkDlText || '📲 下载安卓 App（APK）';
+    el = document.getElementById('mineApkDlHint');
+    if (el) el.textContent = t.mineApkDlHint || '适用于安卓手机，下载后安装即可';
+    el = document.getElementById('mineUpdateRowDesc');
+    if (el && (el.textContent === '点击检查新版本' || el.textContent === 'Click to check for new version')) {
+        el.textContent = t.checkUpdateHint || '点击检查新版本';
+    }
     // 主题色名称（data-theme → 翻译键）
     var colorItems = document.querySelectorAll('#colorThemeGrid .color-theme-item');
     if (colorItems.length) {
