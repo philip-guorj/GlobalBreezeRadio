@@ -84,6 +84,22 @@
         var srcUrl = _sourceUrl(st);
         if (!playUrl) return Promise.resolve(null);
 
+        // 【2026-11-05 P0-3】CORS 受限域名的 m3u8 流（station-hls.js _CORS_BAD 单一真源，
+        // 如 ngcdn002.cnr.cn：响应只带固定 ACAO=http://vod.cctv.cn）直连 fetch 必被浏览器
+        // 拦 → 列表空闲预取时反复触发控制台 CORS 报错。播放主链路（initHlsPlayback →
+        // _loadHlsViaProxy）对这类台本就只走主代理，预取此处同样改走代理：既消除 CORS
+        // 报错，测出的 TTFB/出口也正是播放真实使用的出口（语义一致）。
+        try {
+            if (typeof window._isCorsRestricted === 'function'
+                && /\.m3u8(\?|$)/i.test(playUrl)
+                && window._isCorsRestricted(playUrl)
+                && playUrl.indexOf('/proxy/audio?url=') < 0) {
+                var _corsPb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
+                    || 'https://breezeradio.com.cn/proxy/audio?url=';
+                playUrl = _corsPb + encodeURIComponent(playUrl);
+            }
+        } catch (eCors) {}
+
         var t0 = Date.now();
         var p = new Promise(function (resolve) {
             var done = false;
