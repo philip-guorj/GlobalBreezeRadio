@@ -52,7 +52,9 @@ DELAY_MID_MS = 800
 def _delay_bonus(delay_ms) -> float:
     """低延迟分档加分：<300ms > 300-800ms > >800ms（无延迟数据按最差档 0）"""
     d = delay_ms or 0
-    if 0 < d < DELAY_FAST_MS:
+    if d <= 0:
+        return 0.0
+    if d < DELAY_FAST_MS:
         return DELAY_FAST_BONUS
     if d <= DELAY_MID_MS:
         return DELAY_MID_BONUS
