@@ -88,7 +88,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private var bridgeSetup = false
     /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
     private var statusObs: NSKeyValueObservation?
-    /// 原生重连：EOS 后自动重试（3次 × 3秒），兜住后台断流，不让播放永久停止；JS 看门狗兜底
+    /// 原生重连：EOS 后自动重试（3次，5s/15s/30s 递增），兜住后台断流与服务器部署空窗；JS 看门狗兜底
     private let maxNativeRetry = 3
     private var nativeRetryCount = 0
     private var lastPlayUrl: String = ""
@@ -425,8 +425,10 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         }
         let attempt = nativeRetryCount + 1
         nativeRetryCount += 1
-        brlog("nativeRetry(\(attempt)/\(maxNativeRetry))")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+        // 2026-11-05：3×3s 改 5s/15s/30s 递增，覆盖服务器部署重启导致的代理出口空窗
+        let delay = [5.0, 15.0, 30.0][min(attempt - 1, 2)]
+        brlog("nativeRetry(\(attempt)/\(maxNativeRetry)) delay=\(delay)s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.nativeRetryCount > 0 else { return }
             self.pushPlaybackState(true)
             self.play(url: self.lastPlayUrl)

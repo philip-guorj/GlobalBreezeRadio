@@ -136,9 +136,10 @@ public class RadioService extends Service {
     // 通知栏/锁屏副标题（EPG 节目信息，由 JS 侧推送）
     private String currentSubtitle = "";
 
-    // 播放重试计数器（最多重试 2 次）
+    // 播放重试计数器（每出口最多重试 3 次，5s/15s/30s 递增）
     private int playbackRetryCount = 0;
-    private static final int MAX_PLAYBACK_RETRIES = 2;
+    private static final int MAX_PLAYBACK_RETRIES = 3;
+    private static final long[] RETRY_DELAYS_MS = {5000L, 15000L, 30000L};  // 5s, 15s, 30s：覆盖部署重启空窗（2026-11-05）
 
     // 上次播放是否出错（用于 ExoPlayer 复用判断）
     private volatile boolean lastPlaybackHadError = false;
@@ -203,12 +204,16 @@ public class RadioService extends Service {
     //    降级白等一轮超时。Web 端仍把 CF Worker 留在链尾（出口链 0 → 1 → 3 → 2）。
     private String fallbackOriginalUrl = null;   // 原始电台直连 URL
     private String fallbackProxyUrl = null;      // 主代理兜底 URL（仅当主 URL 是直连时构建）
+    private String fallbackCfWorkerUrl = null;   // CF Worker 独立出口（proxy.breezeradio.com.cn，与主代理不同主机）
     private boolean mainUrlIsDirect = false;     // 主 URL 是否为直连出口（非 /proxy/audio）
     private boolean currentAttemptIsDirect = false; // 当前正在尝试的出口是否为直连
-    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1=兜底出口）
+    private int fallbackUrlIndex = 0;            // 当前尝试的 URL 索引（0=主URL, 1/2=兜底出口）
 
     // 主代理（腾讯云）音频出口地址
     private static final String AUDIO_PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url=";
+    // 【2026-11-05】CF Worker 出口重新入链：大陆服务器实测 200/audio/mpeg（CF 边缘缓存，首包 0.1~0.5s），
+    // 2026-09-26 摘链时"大陆 100% 不可达"的结论已失效。作为独立主机兜底，主代理(br-api)空窗不带走整条链。
+    private static final String CF_WORKER_AUDIO_PROXY_URL = "https://proxy.breezeradio.com.cn/proxy/audio?url=";
 
     /** 判定 URL 是否已是主代理出口（含历史 /proxy/audio.m3u8 别名形态） */
     private static boolean isProxyUrl(String url) {
@@ -514,6 +519,16 @@ public class RadioService extends Service {
                     } catch (Exception e) {
                         Log.e(TAG, "自动构建容灾URL失败: " + e.getMessage());
                         fallbackProxyUrl = null;
+                    }
+                }
+                // 【2026-11-05】CF Worker 独立出口：两种起步都构建（与主代理不同主机，br-api 空窗兜底）
+                fallbackCfWorkerUrl = null;
+                if (fallbackOriginalUrl != null && !isProxyUrl(fallbackOriginalUrl)) {
+                    try {
+                        String encoded = URLEncoder.encode(fallbackOriginalUrl, "UTF-8");
+                        fallbackCfWorkerUrl = CF_WORKER_AUDIO_PROXY_URL + encoded;
+                    } catch (Exception e) {
+                        fallbackCfWorkerUrl = null;
                     }
                 }
                 // 保存收听会话（JS 侧负责切台上报，Native 只在 stop() 时兜底上报）
@@ -1125,7 +1140,7 @@ public class RadioService extends Service {
 
                     if (isRetryable && playbackRetryCount < MAX_PLAYBACK_RETRIES && player != null) {
                         playbackRetryCount++;
-                        long delayMs = playbackRetryCount * 3000L;  // 3s, 6s
+                        long delayMs = RETRY_DELAYS_MS[playbackRetryCount - 1];  // 5s, 15s, 30s：覆盖部署重启空窗
                         Log.d(TAG, "⏳ " + delayMs + "ms 后重试播放 (第 " + playbackRetryCount + " 次)...");
                         final int gen = currentGen;
                         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
@@ -1259,16 +1274,29 @@ public class RadioService extends Service {
         if (fallbackUrlIndex == 1) {
             if (mainUrlIsDirect) {
                 // 直连失败 → 主代理兜底。
-                // CF Worker 已于 2026-09-26 从 App 链摘除（大陆 100% 不可达，留着只会白等一轮）。
                 if (fallbackProxyUrl != null) {
                     Log.d(TAG, "🔄 降级到主代理容灾: " + fallbackProxyUrl.substring(0, Math.min(fallbackProxyUrl.length(), 120)));
                     return fallbackProxyUrl;
                 }
             } else {
-                // 主 URL 已是代理 → 兜底源站直连。该级仅对国内可直连域有效：国外台 native 直连
+                // 主 URL 已是主代理 → 降级 CF Worker（独立主机，主代理空窗不带走整条链）。
+                if (fallbackCfWorkerUrl != null) {
+                    Log.d(TAG, "🔄 降级到 CF Worker 出口: " + fallbackCfWorkerUrl.substring(0, Math.min(fallbackCfWorkerUrl.length(), 120)));
+                    return fallbackCfWorkerUrl;
+                }
+            }
+        } else if (fallbackUrlIndex == 2) {
+            if (mainUrlIsDirect) {
+                // 直连 → 主代理 都失败 → CF Worker（第三个主机）
+                if (fallbackCfWorkerUrl != null) {
+                    Log.d(TAG, "🔄 降级到 CF Worker 出口(第二级): " + fallbackCfWorkerUrl.substring(0, Math.min(fallbackCfWorkerUrl.length(), 120)));
+                    return fallbackCfWorkerUrl;
+                }
+            } else {
+                // 主代理 → CF Worker 都失败 → 兜底源站直连。该级仅对国内可直连域有效：国外台 native 直连
                 // 基本不可达（被墙/连接超时），多挂一级只会白等一轮。
                 // 注：此处不因「直连失败表里有记录」而跳过——表只用于决定"起步用哪个出口"，
-                // 代理本身都失败时直连仍值得一试（也与 Web 端出口链 1 → 0 的语义一致），
+                // 全部代理出口都失败时直连仍值得一试（与 Web 端出口链语义一致），
                 // 否则一次网络抖动就会把 host 锁死在代理出口 7 天。
                 if (fallbackOriginalUrl != null && isDomesticStreamUrl(fallbackOriginalUrl)) {
                     // 与 WebView 端 getAudioUrl Mixed Content 防护对称：直连原 URL 是明文 http 时升级 https
