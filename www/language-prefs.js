@@ -480,6 +480,44 @@
     /** 全屏首启引导：预选地区推荐语言，可多选；"开始使用"落库，"跳过"=不限 */
     function showOnboarding() {
         if (document.querySelector('.lp-overlay')) return; // 已存在
+        if (!needsOnboarding()) return; // P0-4：显示前重新检查（800ms 窗口内状态可能已变）
+        if (document.querySelector('.br-auth-overlay')) {
+            _deferWhileAuthOverlay();
+            return;
+        }
+        _renderOnboarding();
+    }
+
+    /** P0-4：登录卡 .br-auth-overlay（z-index 30000）盖住语言层 .lp-overlay（9999），
+     *  登录卡移除后语言层「露出」= 二次弹出。此处先持有注入，轮询等登录卡消失后：
+     *  用户刚「跳过登录卡」（brLoginSkipped 新写入）→ 静默完成引导（等价「先不限语言」）；
+     *  否则（登录成功关闭等）→ 正常弹一次。 */
+    function _deferWhileAuthOverlay() {
+        var SKIP_KEY = 'brLoginSkipped';
+        var hadSkipBefore = false;
+        try { hadSkipBefore = !!localStorage.getItem(SKIP_KEY); } catch (e) {}
+        var poll = 0, MAX_POLL = 400; // 400×300ms ≈ 2min 上限：超时本次不弹，下次加载重试
+        var timer = setInterval(function () {
+            poll++;
+            if (document.querySelector('.br-auth-overlay')) {
+                if (poll < MAX_POLL) return;
+                clearInterval(timer);
+                return;
+            }
+            clearInterval(timer);
+            var skippedNow = false;
+            try { skippedNow = !hadSkipBefore && !!localStorage.getItem(SKIP_KEY); } catch (e) {}
+            if (skippedNow) {
+                _writePrefs([]); // 等价「先不限语言」
+                try { localStorage.setItem(LS_ONBOARD, 'skip'); } catch (e) {}
+                return;
+            }
+            showOnboarding(); // 登录卡已消失 → 走 _renderOnboarding 弹一次
+        }, 300);
+    }
+
+    function _renderOnboarding() {
+        if (document.querySelector('.lp-overlay')) return; // 已存在
         _injectStyles();
         var t = window.t || function (k) { return k; };
 
