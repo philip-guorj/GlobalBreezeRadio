@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1305 | 6.19.19 | 2026-11-06 | patch | a11y：<main> landmark + 对比度修复 + 结果行键盘可达（Lighthouse 92→目标 95+） |
 | 1304 | 6.19.18 | 2026-11-06 | patch | robots.txt 标准行（Lighthouse SEO 判无效修复） |
 | 1303 | 6.19.17 | 2026-11-06 | patch | 构建产物 minify（esbuild，JS+CSS，传输体积降 30%+）；CF 缓存策略方案文档 |
 | 1302 | 6.19.16 | 2026-11-06 | patch | 重名归一补漏：/api/v1/stations 通用列表端点接入 display_name（preference_match + 默认排序两路径） |

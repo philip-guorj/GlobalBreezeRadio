@@ -523,6 +523,18 @@
         }
 
         container.querySelectorAll('.category-card, .station-card, .recommend-card').forEach(function(btn) {
+            // === a11y：div 卡片键盘可达（P2-②：搜索结果/探索列表行为 div+onclick，原先无法 Tab 聚焦） ===
+            // 原生 <button>（首页 recommend-card）自带 Enter/Space 支持，跳过避免双重触发
+            if (btn.tagName !== "BUTTON" && !btn.hasAttribute("tabindex")) {
+                btn.setAttribute("tabindex", "0");
+                btn.setAttribute("role", "button");
+                btn.addEventListener("keydown", function(e) {
+                    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+                        e.preventDefault(); // 阻止 Space 滚动页面
+                        btn.click();
+                    }
+                });
+            }
             // === 单击：播放 ===
             // 统一走 playStationByEl：卡片内嵌 data-station 完整 JSON 时与收藏路径同源还原，
             // 保证不在 stations(240) 内的站播放后仍持有完整字段（图标/语言/延迟等）

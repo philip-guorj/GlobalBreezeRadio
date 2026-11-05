@@ -1,0 +1,15 @@
+# 寰宇听风 GlobalBreezeRadio
+
+寰宇听风（GlobalBreezeRadio）是一个全球电台聚合 Web 应用（PWA）：收录 4 万+ 全球电台，
+支持按大洲 / 类型 / 语言探索、关键词搜索、个性化推荐、实时延迟检测、收藏与收听历史。
+可在 Android / iOS / Web 上使用，界面支持简体中文与英文。
+
+## 页面
+
+- [首页 — 为你推荐、本地热播、全球热播](https://breezeradio.com.cn/)
+
+## 说明
+
+- 这是一个单页应用（SPA）：所有功能（搜索/探索、收听历史、我的页面）都在同一入口
+  https://breezeradio.com.cn/ 内通过页签切换，没有独立的页面 URL。
+- 站点数据由 /api/ 提供（已在 robots.txt 中排除，不对外收录）。

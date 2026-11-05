@@ -3638,7 +3638,7 @@
             border: none;
             border-radius: 0;
             background: transparent;
-            color: rgba(255,255,255,0.60);
+            color: rgba(255,255,255,0.78);
             font-size: var(--font-14);
             font-weight: 500;
             cursor: pointer;
@@ -6710,7 +6710,7 @@
            并叠加一道主题色辉光（写法同 guoqing 的金色辉光） */
         /* 浅色模式：顶栏背景跟随主题色（方案A），文字用自动对比 --on-primary（亮主题→深字） */
         html.br-light-mode .sticky-header {
-            background: var(--primary, #d5432f);
+            background: var(--primary-dark, #a02e1f);
             border-bottom: 1px solid rgba(255,255,255,0.18);
             box-shadow: 0 2px 14px rgba(var(--primary-rgb, 213,67,47), 0.28);
             color: var(--on-primary, #fff);
@@ -6797,7 +6797,8 @@
             --gray-200: #f0f0f0;
             --gray-300: #e0e0e0;
             --gray-400: #cccccc;
-            --gray-500: #999999;
+            --gray-500: #5f6b7a;
+            --text-weak: #5f6b7a;
             --gray-600: #666666;
             --gray-700: #333333;
             --gray-800: #1a1a1a;
@@ -6809,6 +6810,11 @@
         html.br-light-mode .app-container {
             background: var(--gray-100);
         }
+        /* P2-② a11y: 亮色模式对比度修复（Lighthouse color-contrast）：仅覆盖不达标元素，暗色模式不动 */
+        html.br-light-mode .page-footer-status { color: #4f6076; opacity: 1; }
+        html.br-light-mode .page-footer-stats  { color: #5b6c84; opacity: 1; }
+        html.br-light-mode .nav-item.active .nav-label                { color: var(--primary-dark, #a02e1f); }
+        html.br-light-mode #pageHome .recommend-card.playing .recommend-card-name { color: var(--primary-dark, #a02e1f); }
         html.br-light-mode .station-item {
             background: var(--gray-100);
             border-color: var(--gray-300);
