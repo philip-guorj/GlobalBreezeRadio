@@ -477,15 +477,40 @@
         return m[String(ui).toLowerCase()] || 'english';
     }
 
+
+    /** P0-4：判断登录卡是否可见。closeLogin() 仅 display:none 不摘除 DOM，
+     *  必须按可见性而非元素存在来判断「消失」。 */
+    function _authCardVisible() {
+        var el = document.querySelector('.br-auth-overlay');
+        if (!el) return false;
+        try {
+            if (el.style.display === 'none') return false;
+            if (window.getComputedStyle(el).display === 'none') return false;
+        } catch (e) {}
+        return true;
+    }
+
     /** 全屏首启引导：预选地区推荐语言，可多选；"开始使用"落库，"跳过"=不限 */
     function showOnboarding() {
         if (document.querySelector('.lp-overlay')) return; // 已存在
-        if (!needsOnboarding()) return; // P0-4：显示前重新检查（800ms 窗口内状态可能已变）
-        if (document.querySelector('.br-auth-overlay')) {
+        if (!needsOnboarding()) return; // P0-4
+        if (_authCardVisible()) {
             _deferWhileAuthOverlay();
             return;
         }
-        _renderOnboarding();
+        _retryIfAuthNotYetVisible(0);
+    }
+
+    /** P0-4：showOnboarding 被 800ms 定时器触发时，登录卡可能尚未注入（竞态），
+     *  最多再重试 8 次（每次 200ms，累计 ~1.6s）：登录卡若在此期间出现则转入
+     *  _deferWhileAuthOverlay 等待；超时仍无登录卡则直接渲染一次。 */
+    function _retryIfAuthNotYetVisible(n) {
+        if (n >= 8) { _renderOnboarding(); return; }
+        if (_authCardVisible()) {
+            _deferWhileAuthOverlay();
+            return;
+        }
+        setTimeout(function () { _retryIfAuthNotYetVisible(n + 1); }, 200);
     }
 
     /** P0-4：登录卡 .br-auth-overlay（z-index 30000）盖住语言层 .lp-overlay（9999），
@@ -499,7 +524,7 @@
         var poll = 0, MAX_POLL = 400; // 400×300ms ≈ 2min 上限：超时本次不弹，下次加载重试
         var timer = setInterval(function () {
             poll++;
-            if (document.querySelector('.br-auth-overlay')) {
+            if (_authCardVisible()) {
                 if (poll < MAX_POLL) return;
                 clearInterval(timer);
                 return;
