@@ -2871,7 +2871,7 @@ def list_stations(
                         cur.execute(query_sql, params + score_params + [limit, offset])
                         rows = cur.fetchall()
 
-                    data = [dict(r) for r in rows]
+                    data = _annotate_duplicate_display([dict(r) for r in rows])
                     return {
                         "total": total,
                         "limit": limit,
@@ -2918,7 +2918,7 @@ def list_stations(
             "limit": limit,
             "offset": offset,
             "count": len(rows),
-            "data": [dict(r) for r in rows],
+            "data": _annotate_duplicate_display([dict(r) for r in rows]),
             "vip_limited": vip_limited,
             "free_limit": entitlement.FREE_LIMITS["search"] if vip_limited else None,
         }
