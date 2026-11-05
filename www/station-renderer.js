@@ -97,20 +97,37 @@ function _iconRasterUrl(favicon) {
  * 空 favicon 台的兜底候选序列（与原生通知栏 stationIconCandidates 同一真源）：
  * 字段为空时页面此前直接落 app-icon.png，而通知栏能按「<域名>/favicon.ico」猜测取到台标
  * （如德云社相声合集）。这里复用同一候选序列经 /proxy/icon 抓取+落盘（落盘后静态直出），
- * 页面与通知栏同源。station 或候选函数不可用时返回 []（退化为原行为，零回归）。
+ * 页面与通知栏同源。
+ * P2-⑤ 扩充：favicon 字段非空但源死（源站 404/被拉黑）时，同样补「域根 /favicon.ico」
+ * （homepage 域优先、流域其次）——此前只有空字段台有猜测候选，死源台直接落默认图标。
+ * 空字段台的域根猜测已含在原生候选序列里，去重后自然不重复。station 不可用时返回 []。
  */
 function _faviconGuessCands(favicon, station) {
-    if (!station || typeof window._stationIconCandidates !== 'function') return [];
-    var ic = null;
-    try { ic = window._stationIconCandidates(station); } catch (e) { return []; }
-    if (!ic || !ic.cands || !ic.cands.length) return [];
+    if (!station) return [];
     var covered = faviconLocalUrl(favicon);   // local 阶段已覆盖的来源，去重
     var out = [];
-    for (var i = 0; i < ic.cands.length; i++) {
-        var c = ic.cands[i];
-        if (!c || c === favicon || c === covered) continue;
+    var push = function (c) {
+        if (!c || c === favicon || c === covered) return;
         if (out.indexOf(c) === -1) out.push(c);
-        if (out.length >= 2) break;
+    };
+    if (typeof window._stationIconCandidates === 'function') {
+        var ic = null;
+        try { ic = window._stationIconCandidates(station); } catch (e) { ic = null; }
+        if (ic && ic.cands) {
+            for (var i = 0; i < ic.cands.length && out.length < 3; i++) push(ic.cands[i]);
+        }
+    }
+    if (out.length < 3) {
+        var hosts = [];
+        var homeUrl = station.homepage || '';
+        var srcUrl = station.url_resolved || station.url || '';
+        var mh = /^https?:\/\/([^\/:?#]+)/i.exec(homeUrl || '');
+        if (mh) hosts.push(mh[1]);
+        var ms = /^https?:\/\/([^\/:?#]+)/i.exec(srcUrl || '');
+        if (ms && hosts.indexOf(ms[1]) === -1) hosts.push(ms[1]);
+        for (var hi = 0; hi < hosts.length && out.length < 3; hi++) {
+            push('https://' + hosts[hi] + '/favicon.ico');
+        }
     }
     return out;
 }
@@ -129,7 +146,7 @@ function _favParseCands(img) {
 
 /**
  * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
- * 最终兜底 app-icon.png）。
+ * 最终兜底单字 monogram；无台名时才落 app-icon.png）。
  * 背景：safeFaviconUrl 强制把 http 转 https，服务器全库里 http-only 的冷门台
  * favicon（尤其搜索新增的电台）会永远加载失败而显示默认图标。
  */
@@ -174,13 +191,13 @@ function _favIsFailed(url) {
 window._faviconMarkFail = _favMarkFail;
 window._faviconIsFailed = _favIsFailed;
 
-// ===== 无图标台后台升级（秒显 APP 图标、不空白不卡顿）=====
-// 空 favicon 字段台：卡片 <img> 先渲 app-icon.png（0ms 出图），不再首帧即拉猜测候选的
-// /proxy/icon（服务端抓取，秒级甚至挂到看门狗）。候选抓取改后台串行探测（每级 8s）；
-// 成功后把该台所有已上屏的 APP 图标"升级"成真台标（服务端已落盘，静态直出快）；
-// 全败则停留 APP 图标并写 24h 失败记忆，下次访问直接跳过后台抓取。
-var _FAV_BG_FAIL_LSKEY = '_brFavBgFailStations';
-var _favBgFail = null;
+// ===== 无图标台后台升级（秒显单字 monogram、不空白不卡顿）=====
+// 空 favicon 字段台：卡片 <img> 先渲单字 monogram（0ms 出图，不再是通用 App 图标同质化），
+// 不再首帧即拉猜测候选的 /proxy/icon（服务端抓取，秒级甚至挂到看门狗）。
+// 候选抓取走后台探测（P2-⑤：favicon-resolver.js 限并发池，≤4 台并行、每级 4s 短超时）；
+// 成功后把该台所有已上屏的 monogram"升级"成真台标（服务端已落盘，静态直出快）；
+// 全败停留 monogram 并写 7 天 'mono' 记忆（下次渲染直接 monogram、不再重探/反复 404）；
+// 已知好来源写 30 天记忆，下次渲染直接出真台标。
 var _favBgRunning = {};
 var _favBgResults = {};
 function _favBgKey(station) {
@@ -188,81 +205,57 @@ function _favBgKey(station) {
     return String(station.station_uuid || station.id
         || ((station.url || station.url_resolved || '') + '|' + (station.name || station.station_name || '')));
 }
-function _favBgFailMap() {
-    if (_favBgFail) return _favBgFail;
-    _favBgFail = {};
+function _favBgApplyToKey(key) {
     try {
-        var raw = localStorage.getItem(_FAV_BG_FAIL_LSKEY);
-        if (raw) {
-            var obj = JSON.parse(raw), now = Date.now(), alive = {};
-            for (var k in obj) { if (obj[k] > now) alive[k] = obj[k]; }
-            _favBgFail = alive;
+        var imgs = document.querySelectorAll('img[data-fav-bgkey="' + key + '"]');
+        for (var j = 0; j < imgs.length; j++) {
+            var im = imgs[j];
+            if (im.getAttribute('data-fav-settled') === '1') continue;
+            im.src = _favBgResults[key];
+            im.setAttribute('data-fav-settled', '1');
         }
-    } catch (e) { /* 隐私模式降级内存态 */ }
-    return _favBgFail;
+    } catch (e) { /* ignore */ }
 }
-function _favBgIsFailed(key) { return !!(key && _favBgFailMap()[key]); }
-function _favBgMarkFail(key) {
-    if (!key) return;
-    _favBgFailMap()[key] = Date.now() + 24 * 3600 * 1000;
-    try { localStorage.setItem(_FAV_BG_FAIL_LSKEY, JSON.stringify(_favBgFailMap())); } catch (e) { /* ignore */ }
-}
-/** 后台串行探测候选（最多 2 级，每级 8s 挂起上限）；成功即升级全页该台图标 */
+/**
+ * 后台探测候选（P2-⑤：记忆先行 → 全局限并发池探测）：
+ * 记忆命中真来源 → 直接升级全页该台图标；命中 'mono'（已知无图标）→ 首帧已是 monogram，不探；
+ * 未命中 → 入限并发探测池（任务内候选串行、每级 4s 超时），成功写 30 天记忆 + 升级，
+ * 全败写 7 天 'mono' 记忆。
+ */
 window._faviconBgStart = function(favicon, station) {
     var key = _favBgKey(station);
-    if (!key || _favBgIsFailed(key) || _favBgRunning[key]) return;
+    if (!key || _favBgRunning[key]) return;
+    if (window._BRFavMem) {
+        var mem = window._BRFavMem.get(key);
+        if (mem) {
+            if (mem.v === 'mono') return;
+            _favBgResults[key] = mem.v;
+            _favBgApplyToKey(key);
+            return;
+        }
+    }
     var cands = _faviconGuessCands(favicon, station);
     if (!cands.length) return;
     _favBgRunning[key] = true;
-    (function tryNext(i) {
-        if (i >= cands.length) {
+    if (!window._BRFavProbe) { _favBgRunning[key] = false; return; }
+    window._BRFavProbe.enqueue(key, cands,
+        function (url) {
             _favBgRunning[key] = false;
-            _favBgMarkFail(key);
-            return;
-        }
-        var cand = cands[i];
-        var probe = new Image();
-        var settled = false;
-        var timer = setTimeout(function() {
-            if (settled) return;
-            settled = true;
-            try { probe.src = ''; } catch (e) { /* ignore */ }
-            tryNext(i + 1);
-        }, _FAV_HANG_TIMEOUT);
-        probe.onload = function() {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
+            _favBgResults[key] = url;
+            try { if (window._BRFavMem) window._BRFavMem.set(key, url); } catch (e) { /* ignore */ }
+            _favBgApplyToKey(key);
+        },
+        function () {
             _favBgRunning[key] = false;
-            _favBgResults[key] = faviconLocalUrl(cand) || _iconProxyUrl(cand);
-            try {
-                var imgs = document.querySelectorAll('img[data-fav-bgkey="' + key + '"]');
-                for (var j = 0; j < imgs.length; j++) {
-                    var im = imgs[j];
-                    if (im.getAttribute('data-fav-settled') === '1') continue;
-                    im.src = _favBgResults[key];
-                    im.setAttribute('data-fav-settled', '1');
-                }
-            } catch (e) { /* ignore */ }
-        };
-        probe.onerror = function() {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            tryNext(i + 1);
-        };
-        probe.src = _iconProxyUrl(cand);
-    })(0);
+            try { if (window._BRFavMem) window._BRFavMem.set(key, 'mono'); } catch (e) { /* ignore */ }
+        });
 };
-/** 带 data-fav-bgkey 的 <img> 完成首帧（APP 图标）后调用：后台升级已到货则直接换真台标 */
+/** 带 data-fav-bgkey 的 <img> 完成首帧（monogram）后调用：后台升级已到货则直接换真台标 */
 window._faviconBgApplyToImg = function(img) {
     if (!img) return;
     try {
         var key = img.getAttribute('data-fav-bgkey') || '';
-        if (key && _favBgResults[key] && img.getAttribute('data-fav-settled') !== '1') {
-            img.src = _favBgResults[key];
-            img.setAttribute('data-fav-settled', '1');
-        }
+        if (key && _favBgResults[key] && img.getAttribute('data-fav-settled') !== '1') _favBgApplyToKey(key);
     } catch (e) { /* ignore */ }
 };
 
@@ -325,7 +318,16 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
     var remote = false;
     var cands = [];
     var bgKey = '';
-    if (local) {
+    var memHit = '';
+    try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
+    if (bgKey && window._BRFavMem) {
+        var _mem = window._BRFavMem.get(bgKey);
+        if (_mem && _mem.v !== 'mono') memHit = _mem.v;
+    }
+    if (memHit) {
+        // P2-⑤ 记忆命中：上一轮最终来源（已落盘的本地静态图标）→ 直出，不重探不 404
+        src = memHit; stage = 'mem'; remote = true;
+    } else if (local) {
         // 本地已缓存图标优先（nginx 静态直出，命中即返回）
         src = local; stage = 'local'; remote = true;
     } else if (ok && !_favIsFailed(favicon)) {
@@ -340,23 +342,29 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
         }
         remote = true;
     } else if ((cands = _faviconGuessCands(favicon, station)).length) {
-        // 空 favicon 台：先秒显 app-icon.png（不空白不卡顿）；候选图标后台探测，
-        // 成功后"升级"成真台标（落盘静态直出）；全败停留 APP 图标 + 24h 失败记忆。
-        src = 'app-icon.png';
-        bgKey = _favBgKey(station);
+        // 空 favicon 台 / 死源台：先秒显单字 monogram（0ms、不空白、不通用 App 图标）；
+        // 候选后台探测（限并发池 + 每级 4s 短超时），成功"升级"成真台标；
+        // 全败停留 monogram + 'mono' 记忆（下次渲染不再重探）。
+        var _monoSrc = (window._favMonoDataUrl && _favStationName(station))
+            ? window._favMonoDataUrl(_favStationName(station)) : '';
+        src = _monoSrc || 'app-icon.png';
         if (bgKey) window._faviconBgStart(favicon, station);
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
     if (style) html += ' style="' + String(style).replace(/"/g, '&quot;') + '"';
     if (remote) {
+        if (!cands.length) cands = _faviconGuessCands(favicon, station);   // P2-⑤：死源台的回退候选
         html += ' data-fav-stage="' + stage + '"';
         if (favicon) html += ' data-fav-orig="' + String(favicon).replace(/"/g, '&quot;') + '"';
         if (cands.length) html += ' data-fav-cands="' + cands.map(function (u) { return encodeURIComponent(u); }).join('|') + '"';
         html += ' data-fav-ts="' + Date.now() + '"';
-        html += ' onload="window._faviconLoadOk && window._faviconLoadOk(this)"';
     }
-    if (bgKey) {
-        html += ' data-fav-bgkey="' + bgKey + '"';
+    if (bgKey) html += ' data-fav-bgkey="' + bgKey + '"';
+    var _monoName = _favStationName(station);
+    if (_monoName) html += ' data-fav-mono="' + _monoName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '"';
+    if (remote) {
+        html += ' onload="window._faviconLoadOk && window._faviconLoadOk(this)"';
+    } else if (bgKey) {
         html += ' onload="window._faviconBgApplyToImg && window._faviconBgApplyToImg(this)"';
     }
     html += ' alt="' + (alt || '') + '" loading="lazy" referrerpolicy="no-referrer"';
@@ -364,12 +372,29 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
     if (remote) _favWatchdogRun();
     return html;
 };
+/** 台名（monogram 首字与记忆兜底的唯一输入）：只收 DB 台名，与 P1-③ 台名槽同一口径 */
+function _favStationName(station) {
+    if (!station) return '';
+    try { return String(station.name || station.station_name || '').trim(); } catch (e) { return ''; }
+}
 window._faviconLoadOk = function(img) {
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
+    try {
+        if (typeof window._faviconBgApplyToImg === 'function') window._faviconBgApplyToImg(img);
+    } catch (e) { /* ignore */ }
+    // P2-⑤ 记忆写入：落定来源记下 → 下次渲染直出该来源（省掉 local-404/重探往返）
+    try {
+        var bk = img.getAttribute('data-fav-bgkey');
+        var st = img.getAttribute('data-fav-stage') || '';
+        if (bk && window._BRFavMem && img.currentSrc
+            && (st === 'local' || st === 'proxy' || st === 'svg-proxy' || st === 'cand' || st === 'mem')) {
+            window._BRFavMem.set(bk, img.currentSrc);
+        }
+    } catch (e) { /* ignore */ }
 };
 /**
  * 图标加载失败时推进到下一级来源；已切换返回 true，无来源可退返回 false。
- * 级联：本地固化图标(nginx 静态) → 服务端代理 /proxy/icon(抓取+落盘) → 猜测候选(空字段台) → 默认图标。
+ * 级联：本地固化图标(nginx 静态) → 服务端代理 /proxy/icon(抓取+落盘) → 猜测候选(空字段台) → 单字 monogram。
  * 关键：本地图标 404 时【不】拉黑源站域名 —— 源站可能完全正常，只是我们没预下载到，
  * 拉黑会把本来能用的图标一并废掉（这正是原「域名级 24h 拉黑」的副作用来源）。
  */
@@ -380,8 +405,8 @@ function _faviconAdvance(img) {
         orig = img.getAttribute('data-fav-orig') || '';
     } catch (e) { return false; }
 
-    if (stage === 'local') {
-        // 本地未预下载 → 走服务端按需代理（抓取+落盘，命中后下次直出静态）
+    if (stage === 'local' || stage === 'mem') {
+        // 本地未预下载 / 记忆来源失效 404 → 走服务端按需代理（抓取+落盘，命中后下次直出静态）
         try { img.setAttribute('data-fav-stage', 'proxy'); } catch (e) { /* ignore */ }
         var origOk = !!orig && (typeof isValidFavicon !== 'function' || isValidFavicon(orig))
             && !_favIsFailed(orig);
@@ -425,12 +450,29 @@ function _faviconAdvance(img) {
     }
     return false;
 }
-window._faviconLoadError = function(img) {
-    if (_faviconAdvance(img)) return;   // 还有下一级来源可试
+/**
+ * P2-⑤ 终级兜底：全来源失败 → 优先单字 monogram（台名确定性生成，辨识度优于通用 App
+ * 图标）；无台名才落 app-icon.png。同时写 'mono' 记忆（7 天不再重探）+ 域名 24h 拉黑
+ *（仅针对有原始 favicon 的台，防同一死源反复请求）。
+ */
+function _favFinalFallback(img) {
     try { img.onerror = null; } catch (e) { /* ignore */ }
     try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
-    if (img.src) { try { img.src = 'app-icon.png'; } catch (e) {} }
+    try {
+        var bk = img.getAttribute('data-fav-bgkey');
+        if (bk && window._BRFavMem) window._BRFavMem.set(bk, 'mono');
+    } catch (e) { /* ignore */ }
+    var mono = '';
+    try {
+        var name = img.getAttribute('data-fav-mono') || '';
+        if (name && window._favMonoDataUrl) mono = window._favMonoDataUrl(name);
+    } catch (e) { /* ignore */ }
+    try { if (img.src !== (mono || 'app-icon.png')) img.src = mono || 'app-icon.png'; } catch (e) { /* ignore */ }
+}
+window._faviconLoadError = function(img) {
+    if (_faviconAdvance(img)) return;   // 还有下一级来源可试
+    _favFinalFallback(img);
 };
 // 已存在于 DOM 的 <img> 元素（SPP 主图标/迷你条图标）绑定同一套兜底逻辑
 window._faviconBindImg = function(img, favicon, station) {
@@ -439,18 +481,22 @@ window._faviconBindImg = function(img, favicon, station) {
     var local = faviconLocalUrl(favicon);
     var stage = '', startSrc = '';
     var cands = [];
-    if (local) { startSrc = local; stage = 'local'; }
+    var bgKey = '';
+    var memHit = '';
+    try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
+    if (bgKey && window._BRFavMem) {
+        var _mem2 = window._BRFavMem.get(bgKey);
+        if (_mem2 && _mem2.v !== 'mono') memHit = _mem2.v;
+    }
+    if (memHit) { startSrc = memHit; stage = 'mem'; }   // P2-⑤ 记忆命中：直出最终来源
+    else if (local) { startSrc = local; stage = 'local'; }
     else if (ok && !_favIsFailed(favicon)) {
         // SVG 走栅格化代理通道（/proxy/audio 返回 PNG）；其余走 /proxy/icon 抓取+落盘
         startSrc = _isSvgFavicon(favicon) ? _iconRasterUrl(favicon) : _iconProxyUrl(favicon);
         stage = _isSvgFavicon(favicon) ? 'svg-proxy' : 'proxy';
     } else if ((cands = _faviconGuessCands(favicon, station)).length) {
-        // 空 favicon 台：先秒显 APP 图标；候选后台探测，到货后 _faviconBgApplyToImg 升级成真台标
-        var _bgKey = _favBgKey(station);
-        if (_bgKey) {
-            try { img.setAttribute('data-fav-bgkey', _bgKey); } catch (e) { /* ignore */ }
-            window._faviconBgStart(favicon, station);
-        }
+        // 空 favicon 台：先秒显 monogram；候选后台探测（限并发池），到货后 _faviconBgApplyToImg 升级成真台标
+        if (bgKey) window._faviconBgStart(favicon, station);
     }
     try {
         img.onerror = null;
@@ -464,28 +510,40 @@ window._faviconBindImg = function(img, favicon, station) {
         img.removeAttribute('data-fav-cands');
         img.removeAttribute('data-fav-cand-i');
         img.removeAttribute('data-fav-bgkey');   // 清旧台后台升级键：防旧 load 监听按老台 bgkey 把旧台标盖回来
+        img.removeAttribute('data-fav-mono');
+    } catch (e) { /* ignore */ }
+    try {
+        // 重绑后【必须】按当前台重设 bgkey（上面的 clear 防旧监听误盖，清完要重新挂回）；
+        // 旧监听读的是此刻的属性 → 只会应用当前台的升级结果，不会盖错台
+        if (bgKey) img.setAttribute('data-fav-bgkey', bgKey);
+        var _mn0 = _favStationName(station);
+        if (_mn0) img.setAttribute('data-fav-mono', _mn0);
     } catch (e) { /* ignore */ }
     if (!startSrc) {
-        // 空 favicon 台（或无可用来源）：秒显 APP 图标；首帧 load 完成时若后台升级已到货，直接换真台标
+        // 空 favicon 台（或无可用来源）：秒显单字 monogram（无台名回落 APP 图标）；
+        // 首帧 load 完成时若后台升级已到货，直接换真台标
         try {
-            img.src = 'app-icon.png';
+            var _mn1 = _favStationName(station);
+            img.src = (_mn1 && window._favMonoDataUrl)
+                ? (window._favMonoDataUrl(_mn1) || 'app-icon.png') : 'app-icon.png';
             window._faviconBgApplyToImg(img);
             // 监听器只绑一次（重绑不清会累积，旧监听按残留 bgkey 覆盖新台图标）
             if (!img._favBgLoadBound) {
                 img._favBgLoadBound = true;
                 img.addEventListener('load', function() { window._faviconBgApplyToImg(img); }, false);
             }
-        } catch (e) { /* ignore */ }
+        } catch (e) { try { img.src = 'app-icon.png'; } catch (e2) { /* ignore */ } }
         return;
     }
     try {
+        if (!cands.length) cands = _faviconGuessCands(favicon, station);   // P2-⑤：死源台的回退候选
         img.setAttribute('data-fav-orig', favicon);
         img.setAttribute('data-fav-stage', stage);
         if (cands.length) img.setAttribute('data-fav-cands', cands.map(function (u) { return encodeURIComponent(u); }).join('|'));
         if (stage === 'cand') img.setAttribute('data-fav-cand-i', '0');
         img.setAttribute('data-fav-ts', Date.now());
         if (/^http:\/\//i.test(favicon)) img.setAttribute('data-http-src', favicon);
-        img.onload = function() { try { img.setAttribute('data-fav-settled', '1'); } catch (e) {} };
+        img.onload = function() { window._faviconLoadOk(img); };
         img.onerror = function() { window._faviconLoadError(img); };
         img.src = startSrc;
     } catch (e) {
@@ -493,13 +551,10 @@ window._faviconBindImg = function(img, favicon, station) {
     }
     _favWatchdogRun();
 };
-// 统一回退动作：先尝试下一级来源（本地→源站→http），都试过才拉黑该源 + 换默认图标
+// 统一回退动作（挂起看门狗超时路径）：先尝试下一级来源，都试过才走 P2-⑤ 终级兜底
 function _favFallback(img) {
     if (_faviconAdvance(img)) return;
-    try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
-    try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
-    try { img.onerror = null; } catch (e) { /* ignore */ }
-    try { img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
+    _favFinalFallback(img);
 }
 // 图片是否已进入（或接近）视口。
 // 可见的 lazy 图会被浏览器立即发起请求，因此可用可见性作为「请求是否已发起」的判据；
@@ -544,10 +599,10 @@ function _favWatchdogTick() {
             try { img.setAttribute('data-fav-start', now); } catch (e) { /* ignore */ }
             continue;
         }
-        // proxy / svg-proxy / cand 阶段走服务端抓取（cand 同为 /proxy/icon 抓取+落盘，
-        // SVG 还需栅格化，最长约 14s），放宽挂起阈值，避免慢图标被误判成 APP 图标
+        // proxy / svg-proxy / cand / mem 阶段走服务端抓取或已落盘静态（cand 同为 /proxy/icon
+        // 抓取+落盘，SVG 还需栅格化，最长约 14s），放宽挂起阈值，避免慢图标被误判成 monogram
         var _stage = img.getAttribute('data-fav-stage');
-        var _limit = (_stage === 'proxy' || _stage === 'svg-proxy' || _stage === 'cand') ? 15000 : _FAV_HANG_TIMEOUT;
+        var _limit = (_stage === 'proxy' || _stage === 'svg-proxy' || _stage === 'cand' || _stage === 'mem') ? 15000 : _FAV_HANG_TIMEOUT;
         if (now - start < _limit) continue;
         _favFallback(img);              // 发起请求后超时未落定：判定为挂起
     }

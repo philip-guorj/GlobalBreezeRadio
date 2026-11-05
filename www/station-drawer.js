@@ -330,8 +330,9 @@
         elSub.hidden = sub.length === 0;
 
         var fav = st.favicon || card.getAttribute('data-favicon') || '';
-        elLogo.onerror = function () { elLogo.onerror = null; elLogo.src = 'app-icon.png'; };
-        elLogo.src = fav || 'app-icon.png';
+        // P2-⑤：抽屉头部台标复用统一 favicon 链路（记忆直出/本地/代理/候选/单字 monogram），与卡片同源
+        if (window._faviconBindImg) window._faviconBindImg(elLogo, fav, st);
+        else { elLogo.onerror = function () { elLogo.onerror = null; elLogo.src = 'app-icon.png'; }; elLogo.src = fav || 'app-icon.png'; }
 
         // 连接质量：圆点（同卡片口径）+ 精确 ms + 档位 + 上次实测
         var glyph = dotEl && dotEl.textContent ? dotEl.textContent.trim() : '●';
