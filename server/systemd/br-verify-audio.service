@@ -1,0 +1,25 @@
+[Unit]
+Description=BR 电台"出声"验证（verify_audio.py：死台快速下榜 + 全量扫旧）
+# 依赖网络可用；网络没起来就等，避免空跑误判
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+# db_config.py / audio_probe.py 与脚本同目录，必须在此目录下运行
+WorkingDirectory=/home/ubuntu/radio/backend
+# auto 模式：先快道 retry（失败台 30~60min 复查，连续2次失败才下榜），
+# 再慢道 stale（7 天未验证全量扫）。总预算 55min，快道封顶 15min。
+# 2 核小机：ffmpeg 解码 8 并发即可，勿调高以免拖垮整机。
+ExecStart=/usr/bin/python3 /home/ubuntu/radio/backend/verify_audio.py \
+    --scope auto \
+    --workers 8 \
+    --retry-limit 600 \
+    --max-run-time 3300
+# 给足超时：55min 预算 + 余量
+TimeoutStartSec=3500
+# 日志独立成文件，便于复盘"谁在何时下榜/回榜"
+StandardOutput=append:/var/log/br-verify-audio.log
+StandardError=append:/var/log/br-verify-audio.log
+# 不限制重跑：timer 触发、oneshot 每次跑完即退出

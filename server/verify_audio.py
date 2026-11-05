@@ -11,7 +11,8 @@ BR 电台"出声"验证 —— 以"实际能解码出音频"为有效性标准�
   audio_ok           true=出声 / false=确认无效 / NULL=本轮证据不足
   audio_verified_at  本轮验证时间
   audio_fail_reason  判定原因（便于复盘）
-  lastcheckok        同步为出声结论；证据不足(unknown)时保持原值不变
+  lastcheckok        同步为出声结论；连续 2 次确认失效才降榜（防抖，防误杀抖动台），
+                      证据不足(unknown)时保持原值不变
 
 权责: 本脚本是 lastcheckok 的唯一写入者。check_connectivity.py 只采 delay_ms。
 
@@ -21,6 +22,8 @@ BR 电台"出声"验证 —— 以"实际能解码出音频"为有效性标准�
   python3 verify_audio.py --scope stale --stale-days 7       # 仅超期未验证
   python3 verify_audio.py --scope ok-sample --dry-run        # 自测:对照组应100%出声
   python3 verify_audio.py --scope dead-sample --dry-run      # 自测:已知死源应100%判死
+  python3 verify_audio.py --scope retry --limit 500          # 快速复核:上一轮失败的台
+  python3 verify_audio.py --scope auto --dry-run             # 定时调度(快道复核+慢道扫旧)
 """
 
 import argparse
@@ -66,6 +69,14 @@ SCOPES = {
         [],
     ),
     "dead-sample": ("url ILIKE %s", ["%hamropatro%"]),
+    # 失败台快速复核：上一轮判死、仍挂在线(待第2次确认下榜)的台最优先，
+    # 以及 24h 内刚下榜的台（检查是否恢复出声）；死 24h 以上的交给 stale 7 天扫旧道
+    "retry": (
+        "audio_ok IS FALSE AND (lastcheckok IS TRUE "
+        "OR audio_verified_at >= NOW() - INTERVAL '24 hours')",
+        [],
+    ),
+    "auto": (None, []),     # 定时调度模式：先 retry 快道、后 stale 慢道（见 run_auto）
 }
 
 
@@ -89,9 +100,16 @@ def build_where(scope, stale_days, skip_verified):
 
 def get_stations(scope, limit=None, stale_days=7, skip_verified=True):
     where, params = build_where(scope, stale_days, skip_verified)
-    order = "random()" if scope in ("ok-sample", "dead-sample") else "id"
+    if scope in ("ok-sample", "dead-sample"):
+        order = "random()"
+    elif scope == "retry":
+        # 最急的先：还挂在线、待第2次确认下榜的台；刚下榜的恢复复检排在后面
+        order = ("CASE WHEN lastcheckok IS TRUE THEN 0 ELSE 1 END, "
+                 "COALESCE(audio_verified_at, '2000-01-01'::timestamp)")
+    else:
+        order = "id"
     sql = ("SELECT id, station_uuid, name, %s AS probe_url, "
-           "audio_rms, audio_analyzed_at FROM stations "
+           "audio_rms, audio_analyzed_at, audio_ok, lastcheckok FROM stations "
            "WHERE %s ORDER BY %s" % (URL_EXPR, where, order))
     if limit:
         sql += " LIMIT %d" % limit
@@ -102,6 +120,27 @@ def get_stations(scope, limit=None, stale_days=7, skip_verified=True):
             return cur.fetchall()
     finally:
         conn.close()
+
+
+def decide_transition(verdict, prev_audio_ok):
+    """防抖决策（纯函数）：返回 (audio_ok_to_write, lastcheckok_to_write, note)
+
+      alive            → (True,  True,  "")                    立即恢复在线，无防抖
+      dead 且上轮 false → (False, False, "连续2次失败，下榜")    连续 2 次失败才降榜
+      dead 其余        → (False, None,  "首次失败，防抖")        只记录失败，lastcheckok 不变
+      unknown          → (None,  None,  "")                    证据不足，两列都不动
+    """
+    if verdict == VERDICT_ALIVE:
+        return True, True, ""
+    if verdict == VERDICT_DEAD:
+        if prev_audio_ok is False:
+            return False, False, "连续2次失败，下榜"
+        return False, None, "首次失败，防抖"
+    return None, None, ""
+
+
+def _lcok_label(ok_val):
+    return "true" if ok_val is True else ("false" if ok_val is False else "keep")
 
 
 def _reuse_verdict(st, max_age_h):
@@ -157,6 +196,7 @@ async def run_verify(stations, args):
     sem = asyncio.Semaphore(args.workers)
     stats, reasons = Counter(), Counter()
     reused = 0
+    dry_demoted, dry_first_fail = [], 0
     start = time.monotonic()
     done = 0
 
@@ -183,17 +223,23 @@ async def run_verify(stations, args):
             rows = []
             for st, verdict, ok, reason in results:
                 stats[verdict] += 1
-                stats["lastcheckok→%s" % ok] += 1
+                audio_ok_val, ok_val, note = decide_transition(verdict, st.get("audio_ok"))
+                stats["lastcheckok→%s" % _lcok_label(ok_val)] += 1
                 reasons["ok" if verdict == VERDICT_ALIVE
-                        else (reason.split("(")[0] or "unknown")] += 1
+                        else ((note or reason).split("(")[0] or "unknown")] += 1
                 if args.verbose:
                     logger.info("  [%s] %-8s %-16s %s",
-                                st["id"], verdict, reason, (st["probe_url"] or "")[:66])
+                                st["id"], verdict, note or reason, (st["probe_url"] or "")[:66])
+                if args.dry_run and ok_val is False:
+                    dry_demoted.append("%s %s" % (st["id"], (st.get("name") or "?")[:24]))
+                    logger.info("  [DRY-RUN 将下榜] id=%s %-24s | %s",
+                                st["id"], (st.get("name") or "?")[:24], note)
+                if args.dry_run and verdict == VERDICT_DEAD and ok_val is None:
+                    dry_first_fail += 1
                 rows.append((
-                    True if verdict == VERDICT_ALIVE else
-                    (False if verdict == VERDICT_DEAD else None),
-                    (("ok " + reason) if verdict == VERDICT_ALIVE else reason)[:120],
-                    ok,
+                    audio_ok_val,
+                    (("ok " + reason) if verdict == VERDICT_ALIVE else (reason or ""))[:120],
+                    ok_val,
                     st["id"],
                 ))
             if conn:
@@ -218,6 +264,12 @@ async def run_verify(stations, args):
     logger.info("  其中复用内容分析 rms 免解码 = %d 条 (%.0f%%)，实解码 %d 条",
                 reused, (reused / done * 100) if done else 0, done - reused)
     logger.info("  原因分布: %s", dict(reasons.most_common(12)))
+    if args.dry_run:
+        logger.info("  [DRY-RUN] 本回合将标记 lastcheckok=false（连续2次失败）: %d 台",
+                    len(dry_demoted))
+        for line in dry_demoted[:20]:
+            logger.info("    - %s", line)
+        logger.info("  [DRY-RUN] 首次失败进防抖（lastcheckok 保持不变）: %d 台", dry_first_fail)
     return stats
 
 
@@ -237,6 +289,35 @@ def self_test_check(scope, stats, total):
     return ok
 
 
+def run_auto(args):
+    """定时调度模式（br-verify-audio.timer 每小时调用）：
+
+      快道 retry：上一轮失败的台 30~60min 后优先复查，连续 2 次失败才下榜（防抖）；
+      慢道 stale：全量扫 7 天未验证的台，控制覆盖半径。
+    两路共用 --max-run-time 总预算，快道最多占 1/4（封顶 15min）。
+    """
+    start_all = time.monotonic()
+    fast = argparse.Namespace(**vars(args))
+    fast.scope = "retry"
+    fast.max_run_time = min(900, max(300, args.max_run_time // 4))
+    stations = get_stations("retry", args.retry_limit, args.stale_days, False)
+    logger.info("── 快道 retry: 待复查 %d 台（预算 %ds，上限 %d）──",
+                len(stations), fast.max_run_time, args.retry_limit)
+    if stations:
+        asyncio.run(run_verify(stations, fast))
+
+    elapsed = int(time.monotonic() - start_all)
+    slow = argparse.Namespace(**vars(args))
+    slow.scope = "stale"
+    slow.max_run_time = max(300, args.max_run_time - elapsed)
+    stations2 = get_stations("stale", None, args.stale_days, not args.no_skip_verified)
+    logger.info("── 慢道 stale: %d 天未验证 %d 台（预算 %ds）──",
+                args.stale_days, len(stations2), slow.max_run_time)
+    if stations2:
+        asyncio.run(run_verify(stations2, slow))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description="BR 电台出声验证（以实际出声为有效标准）")
     p.add_argument("--scope", default="precise", choices=list(SCOPES), help="样本范围")
@@ -247,6 +328,8 @@ def main():
     p.add_argument("--stale-days", type=int, default=7, help="超过N天未验证则重测")
     p.add_argument("--no-skip-verified", action="store_true", help="不跳过已近期验证的")
     p.add_argument("--max-run-time", type=int, default=3600, help="最大运行秒数")
+    p.add_argument("--retry-limit", type=int, default=600,
+                   help="auto 模式快道(失败台快速复核)的数量上限")
     p.add_argument("--dry-run", action="store_true", help="不写库")
     p.add_argument("--verbose", action="store_true", help="打印每条明细")
     p.add_argument("--reuse-max-age", type=int, default=REUSE_MAX_AGE_H,
@@ -259,6 +342,9 @@ def main():
                 args.scope, args.workers, args.duration,
                 "  [DRY-RUN]" if args.dry_run else "")
     logger.info("rms 复用: %s", ("ON (<=%dh)" % args.reuse_max_age) if args.reuse_rms else "OFF")
+
+    if args.scope == "auto":
+        return run_auto(args)
 
     stations = get_stations(args.scope, args.limit or None,
                             args.stale_days, not args.no_skip_verified)

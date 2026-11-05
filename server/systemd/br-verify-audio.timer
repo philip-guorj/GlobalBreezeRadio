@@ -1,0 +1,14 @@
+[Unit]
+Description=BR 电台"出声"验证 每小时调度（死台 30~60min 快速下榜）
+
+[Timer]
+# 每小时 :05 触发一次；随机抖动 0~5min 避免与 check_connectivity 整点撞车
+OnCalendar=*:05
+RandomizedDelaySec=5min
+# 若上次因重启/宕机错过，开机后补跑一次
+Persistent=true
+# 距上次成功完成不足 50min 则跳过（防上一轮超时未退）
+OnUnitActiveSec=50min
+
+[Install]
+WantedBy=timers.target
