@@ -134,6 +134,9 @@
         }
     ];
 
+    // 供探索/搜索页语言磁贴复用：语种特色图标（字符+渐变），按服务端语种码（value）索引
+    window._CAT_LANG_TILES = _TILE_GROUPS.filter(function(g) { return g.type === 'language'; })[0].tiles;
+
     // ============ 页面渲染 ============
     function renderCategoryTilePage(container) {
         if (!container) return;

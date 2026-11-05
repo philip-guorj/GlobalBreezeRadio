@@ -1232,7 +1232,6 @@
             }
             setAuthenticated(false);
             close();
-            if (window.showToast) window.showToast(_delAccText('delAccDone', '账号已注销'));
             if (typeof window.showLogin === 'function') window.showLogin();
         }
 
@@ -1245,14 +1244,6 @@
             }).catch(function(err) {
                 goBtn.disabled = false;
                 goBtn.textContent = _delAccText('delAccConfirmButton', '永久注销');
-                var msg = '';
-                if (err && typeof err === 'object') {
-                    msg = (err.detail && err.detail.message) || err.message || err.detail || '';
-                    if (msg && typeof msg !== 'string') msg = String(msg.detail || msg.message || '');
-                }
-                if (window.showToast) {
-                    window.showToast((msg && String(msg)) || _delAccText('delAccFail', '注销失败，请稍后重试或通过隐私政策页联系客服'));
-                }
             });
         });
     };
@@ -1578,14 +1569,6 @@
                     window.Entitlement.refresh();
                 }
                 _removeAllOverlays();
-                // 7天免费 VIP 体验发放成功（Android/Web 新号；iOS 走 IAP trial 不发）→ toast 提示
-                if (resp.trial && resp.trial.granted) {
-                    if (typeof window.showToast === 'function') {
-                        var _td = resp.trial.days || 7;
-                        var _tmsg = _t('toastTrialGranted', '🎁 已开通 {0} 天 VIP 体验').replace('{0}', _td);
-                        window.showToast(_tmsg);
-                    }
-                }
                 if (resp.is_new) {
                     // 新用户（云端必然为空）：本地有收藏则上传本地，无则空对空；标记首次同步完成
                     window.syncFavorites('upload').then(function() {
@@ -1616,7 +1599,6 @@
                             _afterSync();
                         });
                     }
-                    window.showToast(_t('authSuccessMsg').replace('{0}', name), 'success', 3000);
                 }
                 if (window.eventBus) window.eventBus.emit('user-login', { name: name, email: email });
                 // 登录后先把本设备的匿名收听记录并入账号（幂等）；确有并入时它会自行刷新推荐
@@ -1796,12 +1778,6 @@
             if (!hasToken) {
                 _autoFilterByLocale(false);
             }
-            setTimeout(function() {
-                if (window.showToast) {
-                    var msg = (typeof window.t === 'function') ? (window.t('networkOffline') || '网络已断开，连接恢复后可再次登录') : '网络已断开，连接恢复后可再次登录';
-                    window.showToast(msg, 'warning', 4000);
-                }
-            }, 500);
             return;
         }
 
@@ -1841,12 +1817,6 @@
                         if (!hasToken) {
                             _autoFilterByLocale(false);
                         }
-                        setTimeout(function() {
-                            if (window.showToast) {
-                                var msg = (typeof window.t === 'function') ? (window.t('networkSlow') || '网络连接不稳定，已离线进入') : '网络连接不稳定，已离线进入';
-                                window.showToast(msg, 'warning', 4000);
-                            }
-                        }, 500);
                     } else {
                         // token 已过期 → 清除 token 并弹登录
                         console.warn('[BR] Token expired, showing login');

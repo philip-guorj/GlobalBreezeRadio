@@ -740,7 +740,12 @@
         { code: 'ms', server: 'malay', disp: 'Melayu' },
         { code: 'th', server: 'thai', disp: 'ไทย' },
         { code: 'vi', server: 'vietnamese', disp: 'Tiếng Việt' },
-        { code: 'fa', server: 'persian', disp: 'فارسی' }
+        { code: 'fa', server: 'persian', disp: 'فارسی' },
+        { code: 'el', server: 'greek', disp: 'Ελληνικά' },
+        { code: 'nl', server: 'dutch', disp: 'Nederlands' },
+        { code: 'pl', server: 'polish', disp: 'Polski' },
+        { code: 'ro', server: 'romanian', disp: 'Română' },
+        { code: 'sr', server: 'serbian', disp: 'Српски' }
     ];
     var _TILE_LANG_BY_CODE = {};
     var _TILE_LANG_BY_SERVER = {};
@@ -751,6 +756,32 @@
     function _tileLangDisp(codeOrServer) {
         var pr = _TILE_LANG_BY_CODE[codeOrServer] || _TILE_LANG_BY_SERVER[codeOrServer];
         return pr ? pr.disp : String(codeOrServer).replace(/^./, function(c) { return c.toUpperCase(); });
+    }
+
+    // 语言磁贴图标：复用分类页的语种特色图标（字符+渐变，见 category-tiles.js）；未收录的语种退回 🗣 灰底
+    // 服务端 /languages 返回 ISO-2 码（en/es/zh...），分类页磁贴 value 是 radio-browser 英文码（english/spanish...），需归一化
+    var _LANG_ISO2_TO_SERVER = {
+        zh: 'chinese', en: 'english', ja: 'japanese', ko: 'korean', fr: 'french',
+        de: 'german', es: 'spanish', pt: 'portuguese', it: 'italian', ru: 'russian',
+        ar: 'arabic', fa: 'persian', vi: 'vietnamese', th: 'thai', el: 'greek',
+        nl: 'dutch', pl: 'polish', ro: 'romanian', hi: 'hindi', sr: 'serbian',
+        ta: 'tamil', tr: 'turkish', uk: 'ukrainian', hu: 'hungarian', id: 'indonesian',
+        cs: 'czech', hr: 'croatian', bg: 'bulgarian', bs: 'bosnian', ak: 'akan', sw: 'swahili'
+    };
+    function _exploreLangMeta(code) {
+        var keys = [code];
+        if (_LANG_ISO2_TO_SERVER[code]) keys.push(_LANG_ISO2_TO_SERVER[code]);
+        var pr = _TILE_LANG_BY_CODE[code] || _TILE_LANG_BY_SERVER[code];
+        if (pr) keys.push(pr.server);
+        var list = window._CAT_LANG_TILES;
+        if (list) {
+            for (var i = 0; i < list.length; i++) {
+                if (keys.indexOf(list[i].value) !== -1) {
+                    return { emoji: list[i].emoji, grad: list[i].grad, glyph: true };
+                }
+            }
+        }
+        return { emoji: '🗣', grad: ['#37474f', '#90a4ae'], glyph: false };
     }
 
     function _exploreTileBtn(meta, total, onclickAttr, delayMs) {
@@ -800,11 +831,12 @@
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesLang'); return; }
             document.getElementById('exploreTilesLang').innerHTML = rows.map(function(d, i) {
-                var meta = { labelKey: null, fb: _tileLangDisp(d.code), emoji: '🗣', grad: ['#37474f', '#90a4ae'] };
+                var _lm = _exploreLangMeta(d.code);
+                var meta = { labelKey: null, fb: _tileLangDisp(d.code), emoji: _lm.emoji, grad: _lm.grad, glyph: _lm.glyph };
                 var encName = encodeURIComponent(d.name).replace(/'/g, '%27');
                 var encCode = encodeURIComponent(d.code).replace(/'/g, '%27');
                 var html = '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, ' + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" onclick="_exploreTileLang(\'' + encName + '\',\'' + encCode + '\')">'
-                    + '<span class="explore-tile-icon">' + meta.emoji + '</span>'
+                    + '<span class="explore-tile-icon' + (meta.glyph ? ' explore-tile-glyph' : '') + '">' + meta.emoji + '</span>'
                     + '<span class="explore-tile-name">' + _escapeHtml(meta.fb) + '</span>'
                     + '<span class="explore-tile-badge">' + d.total.toLocaleString('en-US') + ' ' + (window.t || function(k, fb) { return fb || k; })('stationUnit', '台') + '</span>'
                     + '</button>';
@@ -1047,7 +1079,7 @@
             chips += '<button class="explore-chip explore-chip-active" onclick="_exploreChipClear(\'cat\')">' + (cm ? cm.emoji + ' ' : '') + _escapeHtml(cLabel) + ' ✕</button>';
         }
         if (_exploreState.language) {
-            chips += '<button class="explore-chip explore-chip-active" onclick="_exploreChipClear(\'lang\')">🗣 ' + _escapeHtml(_tileLangDisp(_exploreState.language)) + ' ✕</button>';
+            chips += '<button class="explore-chip explore-chip-active" onclick="_exploreChipClear(\'lang\')">' + _exploreLangMeta(_exploreState.language).emoji + ' ' + _escapeHtml(_tileLangDisp(_exploreState.language)) + ' ✕</button>';
         }
         if (_exploreState.country) {
             var disp = cNames[String(_exploreState.country).toUpperCase()] || _exploreState.countryName || _exploreState.country;
@@ -1208,7 +1240,13 @@
         list.innerHTML = _LANG_LIST.map(function(l) {
             var displayName = l.code === '' ? _t('exploreAll') : l.name;
             var activeClass = _exploreState.language === l.code ? ' explore-picker-item-active' : '';
-            return '<div class="explore-picker-item' + activeClass + '" onclick="_selectLang(\'' + l.code + '\',\'' + l.name + '\')"><span class="explore-picker-name">' + displayName + '</span></div>';
+            var glyphHtml = '<span class="explore-picker-glyph"></span>';
+            if (l.code) {
+                var m = _exploreLangMeta(l.code);
+                glyphHtml = '<span class="explore-picker-glyph" style="background:linear-gradient(135deg,' + m.grad[0] + ',' + m.grad[1] + ')">' + m.emoji + '</span>';
+            }
+            return '<div class="explore-picker-item' + activeClass + '" onclick="_selectLang(\'' + l.code + '\',\'' + l.name + '\')">'
+                + '<span class="explore-picker-item-left">' + glyphHtml + '<span class="explore-picker-name">' + displayName + '</span></span></div>';
         }).join('');
     }
 

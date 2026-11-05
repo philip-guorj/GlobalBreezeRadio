@@ -7951,6 +7951,20 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 18px; line-height: 1;
 }
+/* 语言特色字符图标（磁贴/筛选 chip/语言下拉）：复用分类页的字符+渐变；
+   字符以白字+微阴影呈现（emoji 渲染忽略 color，对其无影响） */
+.explore-tile-icon.explore-tile-glyph {
+    color: #fff;
+    font-weight: 700;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
+}
+.explore-picker-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.explore-picker-glyph {
+    width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: #fff; line-height: 1;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .15));
+}
 .explore-tile-name {
     font-size: var(--font-10); font-weight: 600; color: var(--gray-800);
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

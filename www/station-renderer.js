@@ -463,13 +463,18 @@ window._faviconBindImg = function(img, favicon, station) {
         img.removeAttribute('data-fav-stage');
         img.removeAttribute('data-fav-cands');
         img.removeAttribute('data-fav-cand-i');
+        img.removeAttribute('data-fav-bgkey');   // 清旧台后台升级键：防旧 load 监听按老台 bgkey 把旧台标盖回来
     } catch (e) { /* ignore */ }
     if (!startSrc) {
         // 空 favicon 台（或无可用来源）：秒显 APP 图标；首帧 load 完成时若后台升级已到货，直接换真台标
         try {
             img.src = 'app-icon.png';
             window._faviconBgApplyToImg(img);
-            img.addEventListener('load', function() { window._faviconBgApplyToImg(img); }, false);
+            // 监听器只绑一次（重绑不清会累积，旧监听按残留 bgkey 覆盖新台图标）
+            if (!img._favBgLoadBound) {
+                img._favBgLoadBound = true;
+                img.addEventListener('load', function() { window._faviconBgApplyToImg(img); }, false);
+            }
         } catch (e) { /* ignore */ }
         return;
     }

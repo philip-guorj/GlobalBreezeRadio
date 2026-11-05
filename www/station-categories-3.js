@@ -74,7 +74,6 @@
     window.notifyInviteBlocked = function () {
         var msg = _inviteBlockMessage();
         if (!msg) { if (window.openInviteModal) window.openInviteModal(); return; }
-        if (typeof window.showToast === 'function') window.showToast(msg);
     };
 
     // 邀请码录入弹窗：点击「邀请码输入」按钮唤起，录入后时长累加至 VIP
@@ -239,7 +238,6 @@
                     cb.onchange = function() {
                         try { if (window.setSetting) window.setSetting('radioVolumeStabilization', this.checked); } catch (e) {}
                         if (window.applyVolumeStabilization) window.applyVolumeStabilization();
-                        if (window.showToast) window.showToast(this.checked ? _mt('mineVolStabOn', '已开启音量稳定') : _mt('mineVolStabOff', '已关闭音量稳定'));
                         if (window.refreshMineSummaries) { try { window.refreshMineSummaries(); } catch (e) {} }
                     };
                 }
@@ -514,7 +512,6 @@
                 apToggle.checked = apVal !== null ? apVal === 'true' : true;
                 apToggle.onchange = function() {
                     localStorage.setItem('radioAutoPlay', this.checked ? 'true' : 'false');
-                    if (window.showToast) window.showToast(_t('settingsAutoPlay') + (this.checked ? ' ✓' : ' ✕'), 2000);
                 };
             }
             var modeSel = document.getElementById('mineAutoPlayModeSel');
@@ -528,7 +525,6 @@
                             if (localStorage.getItem('radioAutoPlayCustomUuid')) return;
                             if (localStorage.getItem('radioAutoPlayMode') !== 'custom') return;
                             localStorage.setItem('radioAutoPlayMode', 'default');
-                            if (window.showToast) window.showToast(_t('apNeedPick'), 2200);
                             if (window.refreshMinePage) window.refreshMinePage();
                         });
                     }
@@ -594,7 +590,6 @@
                             var n = this.getAttribute('data-name');
                             localStorage.setItem('radioAutoPlayCustomUuid', u);
                             _picked = true;
-                            if (window.showToast) window.showToast(_t2('apOk') + '：' + n, 1800);
                             close();
                             if (window.refreshMinePage) window.refreshMinePage();
                         };
@@ -751,7 +746,6 @@
             function _webGuestDownload() {
                 if (_guestBusy) return;
                 if (_isIOS) {
-                    if (window.showToast) window.showToast(_t('mineUpdateApkIos') || '该 App 仅支持安卓手机，请用安卓手机打开本页下载', 2500);
                     return;
                 }
                 _guestBusy = true;
@@ -759,7 +753,6 @@
                 _guestFetchMeta().then(function(_d) {
                     _guestBusy = false;
                     _renderWebGuestView();
-                    if (window.showToast) window.showToast((_t('mineUpdateApkStart') || '已开始下载，请留意浏览器下载提示'), 2200);
                     _guestStartDl(_d);
                 });
             }
@@ -1592,7 +1585,6 @@
         _applyFontSizeScale();
         _updateFontSizeButtons(scale);
         var t = window.t || function(k) { return k; };
-        if (window.showToast) window.showToast(t('mineFontSize') + ' ' + Math.round(scale * 100) + '% ✓', 1800);
     };
 
     function _applyFontSizeScale() {
@@ -2042,9 +2034,6 @@
         function _resetBtn() {
             _setBtn(_t('checkUpdate', '检查更新'), '');
         }
-        function _toast(msg, ms) {
-            if (window.showToast) window.showToast(msg, ms || 2600);
-        }
         function _isNative() {
             return (typeof window.brIsNativeContainer === 'function') ? window.brIsNativeContainer()
                 : !!(window.Capacitor && window.RadioPlayer);
@@ -2111,11 +2100,9 @@
                     try { localStorage.setItem('_autoHotDoneTs', String(Date.now())); } catch (e) {}
                     var _done = _cold('settingsHotDlDone', '✅ 下载完成，重启后生效');
                     _setBtn(_done, '#22c55e');
-                    _toast(_done);
                 } else if (state === 'error') {
                     if (window._brClearHotMark) window._brClearHotMark(); // 失败清标记，允许重试
                     if (window._brScheduleHotRetry) window._brScheduleHotRetry(); // 弱网自愈自动补发
-                    _toast(_cold('mineUpdHotErr', '热更下载失败，可稍后重新检查更新'));
                     _resetBtn();
                 }
             };
@@ -2136,7 +2123,6 @@
             window.checkForAppUpdate().then(function(res) {
                 _busy = false;
                 if (!res || res.error) {
-                    _toast(_t('mineUpdCheckErr', '检查失败，请稍后重试'));
                     _resetBtn();
                     return;
                 }
@@ -2145,21 +2131,18 @@
                 var _vn = (data && data.versionName) ? data.versionName : (window.CURRENT_APP_VER || '');
                 if (!data || !upd) {
                     // 无更新（checkForAppUpdate 对"已是最新"不回传 data）→ 用本地版本提示
-                    _toast(_t('mineUpdLatestToast', '✅ 已是最新版本 v{0}').replace('{0}', window.CURRENT_APP_VER || ''));
                     _resetBtn();
                     return;
                 }
                 if (upd.needApk) {
                     // 服务器有更新的 APK（或有 minApkCode 原生改动）→ 直接下载安装包
                     _startApk(data);
-                    _toast(_t('mineUpdApkFound', '🔄 发现新版 v{0}，开始下载 APK...').replace('{0}', _vn));
                     _setBtn(_t('mineUpdApkDlHint', '📲 APK 下载中，完成后请安装'), '#f59e0b');
                     return;
                 }
                 if (upd.needHot) {
                     if (!_hotBridgeOk()) {
                         // 浏览器网页：没有热更桥，站点本身重载即拿到新版
-                        _toast(_t('mineUpdReloadHint', '🔄 新版 v{0} 已发布，刷新页面即可更新').replace('{0}', _vn));
                         _resetBtn();
                         return;
                     }
@@ -2181,20 +2164,16 @@
                     try {
                         window.RadioPlayer.downloadUpdate(_UPD_HOST() + data.zipUrl, _code, _vn);
                         if (window._brMarkHot) window._brMarkHot(_code);
-                        _toast(_t('mineUpdHotStart', '🔥 发现新版 v{0}，热更下载中...').replace('{0}', _vn));
                         _setBtn(_t('mineUpdHotBusy', '热更下载中，完成后将弹窗提示重启'), '#f59e0b');
                     } catch (e) {
                         if (window._brClearHotMark) window._brClearHotMark();
-                        _toast(_t('mineUpdHotErr', '热更下载失败，可稍后重新检查更新'));
                         _resetBtn();
                     }
                     return;
                 }
-                _toast(_t('mineUpdLatestToast', '✅ 已是最新版本 v{0}').replace('{0}', _vn || window.CURRENT_APP_VER || ''));
                 _resetBtn();
             }).catch(function() {
                 _busy = false;
-                _toast(_t('mineUpdCheckErr', '检查失败，请稍后重试'));
                 _resetBtn();
             });
         };

@@ -263,10 +263,9 @@ function handleTouchEnd(e) {
         return;
     }
 
-    // 检测分类标签切换滑动（主页内分类 + 历史页）
+    // 检测分类标签切换滑动（仅主页内分类；历史页已移出滑动切换列表，只能经底部 tab 进入）
     var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
-    var isHistory = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'history');
-    if (!isHome && !isHistory) return;
+    if (!isHome) return;
 
     var touch = e.changedTouches[0];
     if (!touch) return;
@@ -280,16 +279,8 @@ function handleTouchEnd(e) {
     // 跳过横向滚动容器内的滑动
     if (isInsideHorizontalScroll(e.target)) return;
 
-    // 历史页 → 左滑返回主页
-    if (isHistory && deltaX > 0) {
-        if (typeof window.switchPage === 'function') {
-            window.switchPage('home');
-        }
-        return;
-    }
-
-    // 主页 → 滑到分类切换或历史页
-    if (isHome) {
+    // 主页 → 分类间滑动切换
+    {
         // 获取当前分类
         var currentCat = 'recommend';
         var activeTab = document.querySelector('.category-tab.active');
@@ -315,13 +306,7 @@ function handleTouchEnd(e) {
                 window.switchCategory(nextCat, nextTab);
             }
         }
-
-        // 在最后一个分类时，继续向右滑动进入历史页
-        if (deltaX < 0 && currentIdx === categoryOrder.length - 1) {
-            if (typeof window.switchPage === 'function') {
-                window.switchPage('history');
-            }
-        }
+        // 最后一个分类之后不再滑动进入历史页（已移出滑动切换列表）
     }
 }
 

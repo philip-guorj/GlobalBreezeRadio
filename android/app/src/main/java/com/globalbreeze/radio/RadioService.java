@@ -241,6 +241,18 @@ public class RadioService extends Service {
     private Runnable stallWatchdogRunnable;
     // 本次播放代数是否曾进入 READY（区分起播缓冲 vs 播放中重缓冲，取不同阈值）
     private volatile boolean playbackEverReady = false;
+    // 用户主动暂停标志：区分「用户点暂停」与「ExoPlayer 因音频焦点丢失自动暂停」
+    private boolean userPauseActive = false;
+    // 自动暂停探测：5s 一轮检查「READY/ENDED 但 isPlaying()==false 且非用户暂停」——
+    // 音频焦点丢失时 ExoPlayer(handleAudioFocus=true) 会静默 setPlayWhenReady(false)，
+    // 无任何回调，通知/JS 停留在"播放中"而实际无声（后台播放突然没声的根因候选）
+    private Runnable autoPauseCheckRunnable;
+    private boolean autoPauseSynced = false;
+    // 全链失败后低频自愈：保存最近一次 ACTION_PLAY 的主出口/延迟，流恢复时整链重放
+    private String lastMainExitUrl = null;
+    private int lastPlayDelayMs = -1;
+    private Runnable failedRecoveryRunnable;
+    private int recoveryDelayIdx = 0;   // 回退档位（连续失败递增，播放正常/新会话复位）
 
     // App 兜底图标缓存（预缩放至 128x128）：旧实现每帧 decodeResource + 每帧新建缩放副本，
     // 会持续分配/丢弃位图（GC 抖动），故改为一次解码长期复用。
@@ -531,6 +543,9 @@ public class RadioService extends Service {
                         fallbackCfWorkerUrl = null;
                     }
                 }
+                // 保存主出口 URL + 延迟：供「全链失败后低频自愈」复用（流恢复时整链重放）
+                lastMainExitUrl = url;
+                lastPlayDelayMs = delayMs;
                 // 保存收听会话（JS 侧负责切台上报，Native 只在 stop() 时兜底上报）
                 if (stationId != null) {
                     boolean sameSession = stationId.equals(currentStationId) && playStartTime > 0;
@@ -932,6 +947,7 @@ public class RadioService extends Service {
         // 等新台图标异步加载完成后再替换，避免通知栏短暂闪现 App 兜底图标。
         // 若新台图标加载失败，buildNotification() 中的 fallback 逻辑会自动兜底。
         this.playbackRetryCount = 0;
+        recoveryDelayIdx = 0;   // 新会话：自愈回退档复位
 
         // 每次新播放重置 stall 看门狗（reuse 与重建两条路径共用）
         resetStallWatchdog();
@@ -974,6 +990,7 @@ public class RadioService extends Service {
     private void startPlayback(String finalUrl, int bufferLevel) {
         // 递增代数计数器，废弃旧的重试回调
         playbackGeneration++;
+        userPauseActive = false;
         final int currentGen = playbackGeneration;
 
         // 新 URL 起播 → 重置 stall 看门狗（重新计时，起播窗口重新计算）
@@ -1089,6 +1106,7 @@ public class RadioService extends Service {
                             playSegmentStartMs = SystemClock.elapsedRealtime();
                         }
                         updateNotificationAndSession(true);
+                        recoveryDelayIdx = 0;   // 播放正常 → 自愈回退档复位
                     } else {
                         // 【code790】暂停 / 缓冲 / 结束 → 立即结算本片段，挂钟时间不再计入时长
                         accruePlayedMs();
@@ -1208,9 +1226,11 @@ public class RadioService extends Service {
             player.play();
             Log.d(TAG, "✅ 播放开始");
             logToFile("✅ player.prepare() + play() 调用完成");
-            
+
             // 启动自动上报定时器（每 5 分钟上报一次累计时长）
             startAutoReportTimer();
+            // 挂上自动暂停探测（音频焦点丢失静默暂停 → 同步通知/JS）
+            scheduleAutoPauseCheck();
         } catch (Exception e) {
             Log.e(TAG, "❌ 播放失败: " + e.getMessage());
             logToFile("❌ 播放异常: " + e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -1373,6 +1393,49 @@ public class RadioService extends Service {
         stallWatchdogHandler.postDelayed(stallWatchdogRunnable, timeout);
     }
 
+    /** 启动自动暂停探测（每 5s）：READY/ENDED 但 isPlaying()==false 且非用户暂停 → 疑似焦点丢失静默暂停 */
+    private void scheduleAutoPauseCheck() {
+        cancelAutoPauseCheck();
+        if (stallWatchdogHandler == null) {
+            stallWatchdogHandler = new Handler(Looper.getMainLooper());
+        }
+        autoPauseCheckRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (player != null) {
+                    try {
+                        int state = player.getPlaybackState();
+                        if (!userPauseActive && !player.isPlaying()
+                                && (state == Player.STATE_READY || state == Player.STATE_ENDED)) {
+                            if (!autoPauseSynced) {
+                                autoPauseSynced = true;
+                                Log.w(TAG, "⏸️ 自动暂停探测: READY 但未播放且非用户暂停（疑似音频焦点丢失）→ 同步通知/JS 为暂停态");
+                                logToFile("⏸️ 自动暂停探测: READY 但未播放且非用户暂停（疑似音频焦点丢失）→ 同步通知/JS 为暂停态");
+                                updateNotificationAndSession(false);
+                                notifyJsPlaybackState(false);
+                            }
+                        } else {
+                            autoPauseSynced = false;
+                        }
+                    } catch (Exception e) { /* 忽略瞬时异常，下一轮再查 */ }
+                }
+                if (player != null) {
+                    stallWatchdogHandler.postDelayed(this, 5000);
+                }
+            }
+        };
+        stallWatchdogHandler.postDelayed(autoPauseCheckRunnable, 5000);
+    }
+
+    /** 取消自动暂停探测（停止/销毁时调用） */
+    private void cancelAutoPauseCheck() {
+        if (autoPauseCheckRunnable != null) {
+            if (stallWatchdogHandler != null) stallWatchdogHandler.removeCallbacks(autoPauseCheckRunnable);
+            autoPauseCheckRunnable = null;
+        }
+        autoPauseSynced = false;
+    }
+
     /** 取消看门狗计时（READY/停止/销毁时调用） */
     private void cancelStallWatchdog() {
         if (stallWatchdogRunnable != null) {
@@ -1400,6 +1463,7 @@ public class RadioService extends Service {
         updateNotificationAndSession(false);
         notifyJsPlaybackState(false);
         notifyJsPlaybackFailed();
+        scheduleFailedRecovery();
     }
 
     /** 通知 JS 全链路播放失败（JS 侧做最后一次出口切换尝试 / UI 反馈）。 */
@@ -1412,6 +1476,52 @@ public class RadioService extends Service {
                 try { wv.evaluateJavascript(js, null); } catch (Exception ignored) {}
             }
         });
+    }
+
+    /** 全链失败自愈回退间隔（ms）：60s → 120s → 300s → 600s（之后恒 600s） */
+    private static final long[] FAILED_RECOVERY_DELAYS_MS = {60000L, 120000L, 300000L, 600000L};
+
+    /**
+     * 全链失败后的低频自愈：流是临时断了（源站故障 / 出口空窗 / 网络抖动），
+     * 但用户意图是"继续听" → 按回退间隔重放整条容灾链，直到恢复。
+     * 作废条件：切台（播放代数变化）/ 用户主动暂停 / 显式 stop。
+     */
+    private void scheduleFailedRecovery() {
+        cancelFailedRecovery();
+        if (lastMainExitUrl == null) return;   // 无主出口可重放（异常态）
+        final int gen = playbackGeneration;
+        final int idx = recoveryDelayIdx;
+        long delay = FAILED_RECOVERY_DELAYS_MS[Math.min(idx, FAILED_RECOVERY_DELAYS_MS.length - 1)];
+        recoveryDelayIdx++;
+        Log.w(TAG, "🔁 自愈调度: " + (delay / 1000) + "s 后重放整条容灾链（回退档 " + (idx + 1) + "）");
+        logToFile("🔁 自愈调度: " + (delay / 1000) + "s 后重放整条容灾链（回退档 " + (idx + 1) + "）");
+        failedRecoveryRunnable = new Runnable() {
+            @Override
+            public void run() {
+                failedRecoveryRunnable = null;
+                if (playbackGeneration != gen) return;   // 已切台/新播放开始 → 旧自愈作废
+                if (userPauseActive) return;             // 用户已接管
+                String disp = lastMainExitUrl.substring(0, Math.min(80, lastMainExitUrl.length()));
+                Log.w(TAG, "🔁 自愈: 重放整条容灾链（主出口 " + disp + "）");
+                logToFile("🔁 自愈: 重放整条容灾链（主出口 " + disp + "）");
+                try {
+                    play(lastMainExitUrl, currentStationName, currentStationIcon, lastPlayDelayMs);
+                } catch (Exception e) {
+                    Log.e(TAG, "🔁 自愈异常: " + e.getMessage());
+                    logToFile("🔁 自愈异常: " + e.getMessage());
+                    scheduleFailedRecovery();
+                }
+            }
+        };
+        new Handler(Looper.getMainLooper()).postDelayed(failedRecoveryRunnable, delay);
+    }
+
+    /** 取消自愈（stop / 用户接管时调用） */
+    private void cancelFailedRecovery() {
+        if (failedRecoveryRunnable != null) {
+            new Handler(Looper.getMainLooper()).removeCallbacks(failedRecoveryRunnable);
+            failedRecoveryRunnable = null;
+        }
     }
 
     /** 国外 HLS 源站白名单判定：真源 AudioInterface.FOREIGN_HLS_HOSTS（2026-09-27 收敛，
@@ -1432,6 +1542,8 @@ public class RadioService extends Service {
 
     public void pause() {
         if (player != null) {
+            userPauseActive = true;
+            cancelFailedRecovery();   // 用户接管：取消可能挂着的低频自愈
             player.pause();
             // 【code790】暂停即结算：先把本片段累加进 playedMs，再按真实播放时长上报本次会话，
             // 避免「暂停后挂钟继续跑」被计入时长（原实现要到 stop() 才结算）。
@@ -1445,6 +1557,7 @@ public class RadioService extends Service {
 
     public void resume() {
         if (player != null) {
+            userPauseActive = false;
             player.play();
             // 【code790】会话已在暂停时结算 → 恢复播放视为新会话，重新开始计时与上报
             if (currentStationId != null && playStartTime <= 0) {
@@ -1470,6 +1583,7 @@ public class RadioService extends Service {
     private void stopPlayer() {
         // 停止时清掉 stall 看门狗，避免残留计时器在停播/销毁后误触发
         resetStallWatchdog();
+        cancelAutoPauseCheck();
 
         if (player != null) {
             try {
@@ -1488,6 +1602,7 @@ public class RadioService extends Service {
 
     public void stop() {
         logToFile("⏹️ stop() 调用");
+        cancelFailedRecovery();
         // 先停止自动上报定时器
         stopAutoReportTimer();
         reportListeningHistory(); // 上报收听记录
