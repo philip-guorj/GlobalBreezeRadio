@@ -703,7 +703,8 @@
             window._faviconBindImg(logo, st.favicon, st);
         }
         const txt = document.getElementById('sppMiniText');
-        if (txt) txt.textContent = st.name || st.title || st.stationName || st.station_name || (window.t ? window.t('unknownStation') : '电台');
+        // P1-③: 台名槽只收 DB 台名（name/station_name）；流元数据（Icecast title）只进「正在播放」行与副标题，禁止进台名槽
+        if (txt) txt.textContent = st.name || st.station_name || (window.t ? window.t('unknownStation') : '电台');
         // 切台时清除副标题（防止残留上一台的流元数据）
         const sub = document.getElementById('sppMiniSub');
         if (sub && !sub.textContent) sub.textContent = '';
