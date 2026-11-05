@@ -39,6 +39,35 @@ COLLAB_NEIGHBOR_LIMIT = 50       # 协同邻居上限
 COLLAB_CANDIDATE_LIMIT = 15      # 协同补全台数
 PROFILE_MIN_STATIONS = 3         # 有效画像最少不同电台数
 PROFILE_MIN_WEIGHT = 4.0         # 有效画像最少累计权重
+# P1-② 推荐池「用户所在国 + 低延迟」加权：
+# 体检（广州探测）：在线台 <300ms 仅 3.1%、56.4% >800ms（p50≈955ms），
+# 延迟从「排序次要项」升级为「主评分项」，并与同国加分叠加（本地池优先）。
+COUNTRY_MATCH_BONUS = 5.0        # 用户国家 == 台 countrycode 的主加分
+DELAY_FAST_BONUS = 3.0           # delay_ms < 300ms
+DELAY_MID_BONUS = 2.0            # 300ms <= delay_ms <= 800ms
+DELAY_FAST_MS = 300
+DELAY_MID_MS = 800
+
+
+def _delay_bonus(delay_ms) -> float:
+    """低延迟分档加分：<300ms > 300-800ms > >800ms（无延迟数据按最差档 0）"""
+    d = delay_ms or 0
+    if 0 < d < DELAY_FAST_MS:
+        return DELAY_FAST_BONUS
+    if d <= DELAY_MID_MS:
+        return DELAY_MID_BONUS
+    return 0.0
+
+
+def _local_boost(row: dict, user_cc) -> float:
+    """同国 + 低延迟加权分。user_cc 为空（定位未知/解析失败）→ 0，行为与旧版完全一致"""
+    if not user_cc:
+        return 0.0
+    bonus = _delay_bonus(row.get("delay_ms"))
+    cc = (row.get("countrycode") or "").strip().upper()
+    if cc and cc == str(user_cc).strip().upper():
+        bonus += COUNTRY_MATCH_BONUS
+    return bonus
 
 
 def _clean_tags(tags_raw: str) -> list[str]:
@@ -235,7 +264,25 @@ def hot_candidates(cur, limit: int) -> list[dict]:
     return [dict(zip(cols, r)) for r in cur.fetchall()]
 
 
-def recall_main(cur, profile, limit=MAIN_RECALL_LIMIT) -> list[dict]:
+def hot_candidates_weighted(cur, limit: int, user_cc: str) -> list[dict]:
+    """P1-② 已知用户所在国时的热门兜底：扩大候选池后按 同国加分+低延迟分档 重排。
+    同分再按 clickcount DESC, delay_ms ASC，保证确定性。只动读路径（纯 SELECT）。"""
+    pool = max(limit * 6, 120)
+    cur.execute(
+        f"""SELECT {_STATION_FIELDS} FROM stations s
+            WHERE s.delay_ms > 0 ORDER BY s.clickcount DESC, s.delay_ms ASC
+            LIMIT %s""", (pool,))
+    cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
+            "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
+            "url_resolved", "favicon", "homepage", "audio_speech_rate", "audio_type"]
+    rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    rows.sort(key=lambda x: (-_local_boost(x, user_cc),
+                             -(x["clickcount"] or 0),
+                             x["delay_ms"] or 999))
+    return rows[:limit]
+
+
+def recall_main(cur, profile, limit=MAIN_RECALL_LIMIT, user_cc: str = None) -> list[dict]:
     """主召回：画像标签+语言 OR 匹配 → 画像权重覆盖求和排序"""
     tag_top = [t for t, _ in profile["tags"][:TAG_MAX]]
     lang_top = [l for l, _ in profile["langs"][:LANG_MAX]]
@@ -279,7 +326,8 @@ def recall_main(cur, profile, limit=MAIN_RECALL_LIMIT) -> list[dict]:
             score += langmap[lang] * 0.8
         if score <= 0:
             continue
-        d["_score"] = score
+        # P1-② 同国+低延迟参与主评分（准入条件不变：仍需画像 tag/语言命中）
+        d["_score"] = score + _local_boost(d, user_cc)
         rows.append(d)
     rows.sort(key=lambda x: (-x["_score"], -(x["clickcount"] or 0), x["delay_ms"] or 999))
     return rows[:limit]

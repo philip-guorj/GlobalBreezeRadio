@@ -103,7 +103,7 @@ except Exception as _e:  # 语音依赖缺失同样不影响其它接口
     _transcribe_import_error = _e
 
 # Geo 语言推荐
-from country_lang_map import recommend_language
+from country_lang_map import recommend_language, lookup_country
 # 地区名归并 / 坐标反查
 import geo_regions
 
@@ -2512,25 +2512,31 @@ def _profile_context(profile) -> str:
     return " | ".join(parts)
 
 
-def _build_reco_candidates(cur, uid, device_id, limit):
+def _build_reco_candidates(cur, uid, device_id, limit, user_cc=None):
     """
     构建画像 + 候选集合。
     返回 (profile, candidates, is_hot)：
       - profile 为 None → 数据不足冷启动，candidates=热门，is_hot=True
       - 有画像 → candidates=主召回(权重序) + 相似用户协同补全，is_hot=False
+    user_cc（用户所在国 ISO-2，可为 None）：P1-② 同国+低延迟加权；None 时行为与旧版一致。
     """
     try:
         profile = None
         if uid or device_id:
             profile = reco.build_profile(cur, uid=uid, device_id=device_id)
         if not profile:
+            if user_cc:
+                return None, reco.hot_candidates_weighted(cur, limit * 6, user_cc), True
             return None, reco.hot_candidates(cur, limit * 6), True
-        main_rows = reco.recall_main(cur, profile)
+        main_rows = reco.recall_main(cur, profile, user_cc=user_cc)
         collab_rows = reco.recall_collab(cur, profile)
         merged = reco.merge_candidates(main_rows, collab_rows, total_cap=40)
         # 画像相关候选太少时用热门垫底，避免板块空白
         if len(merged) < 3:
-            hot = reco.hot_candidates(cur, max(limit * 2, 24))
+            if user_cc:
+                hot = reco.hot_candidates_weighted(cur, max(limit * 2, 24), user_cc)
+            else:
+                hot = reco.hot_candidates(cur, max(limit * 2, 24))
             merged = reco.merge_candidates(merged, hot, total_cap=40)
         return profile, merged, False
     except Exception as e:
@@ -2620,10 +2626,17 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20),
     except HTTPException:
         pass  # 未登录：若带 device_id 则用匿名画像，否则热门
 
+    # P1-② 推荐池按用户所在国+低延迟加权：IP→国家（country_lang_map 1h 内存缓存，
+    # 内网/解析失败返回 None → 候选构建退回旧行为，零回归）
+    try:
+        user_cc = lookup_country(_extract_client_ip(request))
+    except Exception:
+        user_cc = None
+
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit)
+            profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit, user_cc=user_cc)
             if not candidates:
                 return {"count": 0, "data": [], "source": "empty", "tags": [], "recent": [], "lang_pref": []}
             tags_out = [t for t, _ in profile["tags"]][:10] if profile else []
@@ -4581,10 +4594,16 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
         uid = None
         device_id = None
 
+    # P1-② 推荐池按用户所在国+低延迟加权（VIP 门控降级到热门兜底时同样生效）
+    try:
+        user_cc = lookup_country(_extract_client_ip(request))
+    except Exception:
+        user_cc = None
+
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit)
+            profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit, user_cc=user_cc)
             if not candidates:
                 return {"count": 0, "data": [], "source": "empty", "tags": []}
             tags_out = [t for t, _ in profile["tags"]][:10] if profile else []
