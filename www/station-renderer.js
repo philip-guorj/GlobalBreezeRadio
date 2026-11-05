@@ -934,7 +934,8 @@ function formatClicks(n) {
 function renderStationItemHTML(station, opts) {
     if (!station) return '';
 
-    const sName = (station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    // P1-⑤ 重名归一：优先 display_name（跨国重名带国家后缀），老数据回退 name
+    const sName = (station.display_name || station.name || window.t('unknownStation')).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
     const sCountry = (station.country || '').replace(/'/g, '&#39;');
     const sLanguage = (station.language || '').replace(/'/g, '&#39;');
     const flag = countryToFlag(station.countrycode || '');

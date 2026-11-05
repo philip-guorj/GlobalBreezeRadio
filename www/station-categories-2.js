@@ -81,7 +81,7 @@
         if (!grid) return;
 
         chunk.forEach(function(st) {
-            var name = _escapeHtml(st.name || st.station_name || '电台');
+            var name = _escapeHtml(st.display_name || st.name || st.station_name || '电台');
             var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
             var delayMs = st.delay_ms || 0;
             var delayCls = delayClass(delayMs);
@@ -471,7 +471,7 @@
      * 构建电台卡片（网格布局）
      */
     function _buildStationCard(station, idx, prefix) {
-        var name = _escapeHtml(station.name || '电台');
+        var name = _escapeHtml(station.display_name || station.name || '电台');
         var flag = countryToFlag(station.countrycode || '');
         var delayMs = station.delay_ms || 0;
         var delayCls = delayClass(delayMs);

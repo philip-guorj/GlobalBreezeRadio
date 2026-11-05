@@ -350,7 +350,7 @@
 
     // ============ 电台卡片 ============
     function buildTileCard(st) {
-        var name = _escape(st.name || st.station_name || '电台');
+        var name = _escape(st.display_name || st.name || st.station_name || '电台');
         var delayMs = st.delay_ms || 0;
         var delayCls = (typeof window.delayClass === 'function') ? window.delayClass(delayMs)
             : (delayMs > 0 ? (delayMs < 300 ? 'delay-good' : delayMs < 800 ? 'delay-warn' : 'delay-bad') : 'delay-unknown');

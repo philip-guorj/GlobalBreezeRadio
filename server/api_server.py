@@ -109,6 +109,8 @@ import geo_regions
 
 # 推荐引擎（时长加权画像 + 标签/语言召回 + 相似用户协同）
 import recommendation as reco
+# P1-⑤ 重名归一（读路径）：复用 normalize_name，与既有去重判定口径一致
+import dedup_utils
 
 # ============================================================
 # 配置
@@ -134,6 +136,75 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ============================================================
+# P1-⑤ 重名归一（只动读路径，不改数据）：跨国重名加国家后缀、同国同名列表只留最优一台
+# - 全局「≥2 个不同国家码的归一名」集合做模块级 TTL 缓存：过期才全表扫一次
+#   （4.6 万行 name+countrycode ≈ 36ms），查询失败返回空集 = 旧行为，零风险
+# - 后缀用 ISO 国家码（紧凑、语言无关、无 i18n 负担）；display_name 仅在后缀生效时新增，
+#   不动 name 列/收藏/历史（station_id 引用不受影响），老客户端不解析该字段也完全无感
+# ============================================================
+_CC_DUP_TTL = 600  # 缓存有效期（秒）：电台数据变更频率天/周级，10 分钟足够
+_CC_DUP_CACHE = {"ts": 0.0, "names": None}
+_CC_DUP_LOCK = threading.Lock()
+
+
+def _cross_country_dup_names():
+    """全局「跨国重名」归一名集合（≥2 个不同 countrycode）。带 TTL 缓存，失败返回空集。"""
+    if _CC_DUP_CACHE["names"] is not None and time.monotonic() - _CC_DUP_CACHE["ts"] < _CC_DUP_TTL:
+        return _CC_DUP_CACHE["names"]
+    with _CC_DUP_LOCK:
+        if _CC_DUP_CACHE["names"] is not None and time.monotonic() - _CC_DUP_CACHE["ts"] < _CC_DUP_TTL:
+            return _CC_DUP_CACHE["names"]
+        try:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT name, countrycode FROM stations "
+                        "WHERE is_active = true AND countrycode IS NOT NULL AND countrycode <> ''"
+                    )
+                    pairs = cur.fetchall()
+            finally:
+                conn.close()
+            by_norm = {}
+            for name, cc in pairs:
+                n = dedup_utils.normalize_name(name)
+                if n:
+                    by_norm.setdefault(n, set()).add(str(cc).upper())
+            dups = {n for n, ccs in by_norm.items() if len(ccs) >= 2}
+        except Exception as e:
+            logger.warning(f"[dedup-display] 跨国重名集合获取失败（本次不加后缀）: {e}")
+            dups = set()
+        _CC_DUP_CACHE["ts"] = time.monotonic()
+        _CC_DUP_CACHE["names"] = dups
+        return dups
+
+
+def _annotate_duplicate_display(stations):
+    """读路径重名归一（输入须已按列表口径排序，第一台 = 最优）：
+    - 同名+同 countrycode：只保留第一台（列表去重）；同名但无 countrycode：原样保留
+      （无码加不了后缀，可能是不同源的同名台）
+    - 跨国重名（归一名在全局重名集内）：新增 display_name =「原名 (ISO码)」，其余字段不动
+    返回新列表，不改输入行。"""
+    dup_names = _cross_country_dup_names()
+    out = []
+    seen = set()
+    for row in stations:
+        name = row.get("name") or ""
+        cc = str(row.get("countrycode") or "").upper()
+        n = dedup_utils.normalize_name(name)
+        if cc:
+            key = (n, cc)
+            if key in seen:
+                continue  # 同国同名重台：只留最优一台
+            seen.add(key)
+        if cc and n in dup_names:
+            row = dict(row)
+            row["display_name"] = f"{name} ({cc})"
+        out.append(row)
+    return out
 
 
 # ============================================================
@@ -2637,6 +2708,8 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20),
     try:
         with conn.cursor() as cur:
             profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit, user_cc=user_cc)
+            # P1-⑤ 重名归一：跨国重名加国家后缀、同国同名只留最优（读路径）
+            candidates = _annotate_duplicate_display(candidates)
             if not candidates:
                 return {"count": 0, "data": [], "source": "empty", "tags": [], "recent": [], "lang_pref": []}
             tags_out = [t for t, _ in profile["tags"]][:10] if profile else []
@@ -3436,14 +3509,16 @@ def explore_stations(
                 {order_clause}
                 LIMIT %s OFFSET %s
             """, (params or []) + [limit, offset])
-            rows = cur.fetchall()
+            rows = [dict(r) for r in cur.fetchall()]
+            # P1-⑤ 重名归一：跨国重名加国家后缀、同国同名只留最优（读路径）
+            rows = _annotate_duplicate_display(rows)
 
         return {
             "total": total,
             "limit": limit,
             "offset": offset,
             "count": len(rows),
-            "data": [dict(r) for r in rows],
+            "data": rows,
         }
     finally:
         conn.close()
@@ -3507,6 +3582,8 @@ def top_stations(
             if isinstance(d.get('lastchecktime'), datetime):
                 d['lastchecktime'] = d['lastchecktime'].isoformat()
             stations.append(d)
+        # P1-⑤ 重名归一：跨国重名加国家后缀、同国同名只留最优（读路径）
+        stations = _annotate_duplicate_display(stations)
         return {"count": len(stations), "data": stations}
     finally:
         conn.close()
@@ -4604,6 +4681,8 @@ def ai_recommendations(request: Request, limit: int = Query(5, ge=1, le=12),
     try:
         with conn.cursor() as cur:
             profile, candidates, is_hot = _build_reco_candidates(cur, uid, device_id, limit, user_cc=user_cc)
+            # P1-⑤ 重名归一：跨国重名加国家后缀、同国同名只留最优（读路径）
+            candidates = _annotate_duplicate_display(candidates)
             if not candidates:
                 return {"count": 0, "data": [], "source": "empty", "tags": []}
             tags_out = [t for t, _ in profile["tags"]][:10] if profile else []

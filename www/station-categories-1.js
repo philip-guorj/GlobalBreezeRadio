@@ -7,7 +7,7 @@
         if (chunk.length === 0) return;
 
         chunk.forEach(function(st) {
-            var name = st.name || st.station_name || '电台';
+            var name = st.display_name || st.name || st.station_name || '电台';
             var escName = _escapeHtml(name);
             var fav = (typeof window.safeFaviconUrl === 'function') ? window.safeFaviconUrl(st.favicon) : (st.favicon || 'app-icon.png');
             var delayMs = st.delay_ms || 0;
@@ -350,7 +350,7 @@
 
     /** 场景歌单卡片 */
     function _buildPlaylistCard(station) {
-        var name = _escapeHtml(station.name || '电台');
+        var name = _escapeHtml(station.display_name || station.name || '电台');
         var flag = typeof countryToFlag === 'function' ? countryToFlag(station.countrycode || '') : '';
         var delayMs = station.delay_ms || 0;
         var delayCls = typeof delayClass === 'function' ? delayClass(delayMs) : '';
@@ -391,7 +391,7 @@
             html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">';
             pl.stations.forEach(function(st) {
                 html += '<button type="button" class="recommend-card playlist-card" data-url="' + (resolveStreamUrl(st)) + '" data-station-id="' + (st.id || st.uuid) + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" style="padding:8px;font-size:12px;">';
-                html += '<div style="font-weight:bold;margin-bottom:4px;" title="' + _escapeHtml(st.name || '') + '">' + _escapeHtml(st.name || '') + '</div>';
+                html += '<div style="font-weight:bold;margin-bottom:4px;" title="' + _escapeHtml(st.display_name || st.name || '') + '">' + _escapeHtml(st.display_name || st.name || '') + '</div>';
                 html += '<div style="color:#888;">' + (st.country || '') + '</div>';
                 html += '</button>';
             });
@@ -552,7 +552,7 @@
             + '</div>'
             + '<div class="category-all-list">'
             + filteredStations.map(function(station, idx) {
-                var name = station.name || '电台';
+                var name = station.display_name || station.name || '电台';
                 var flag = countryToFlag(station.countrycode || '');
                 var language = station.language || '';
                 var delayMs = station.delay_ms || 0;

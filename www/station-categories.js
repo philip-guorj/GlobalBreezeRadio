@@ -382,7 +382,7 @@ function _renderRecommendPage(container) {
         // 避免匿名场景历史反查残留被渲染成幽灵卡片
         if (!station || !(resolveStreamUrl(station))) return '';
         if (!(station.name || station.station_name)) return '';
-        var name = _escapeHtml(station.name || station.station_name || '电台');
+        var name = _escapeHtml(station.display_name || station.name || station.station_name || '电台');
         var flag = countryToFlag(station.countrycode || '');
         var delayMs = station.delay_ms || 0;
         var delayCls = delayClass(delayMs);

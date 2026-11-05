@@ -319,7 +319,7 @@
         var clicks = parseInt(st.clickcount, 10) || 0;
 
         // 头部：台标 / 台名 / 国家代码 · 语言 · 语速档位
-        var name = st.name || st.station_name || '';
+        var name = st.display_name || st.name || st.station_name || '';
         elName.textContent = name || t('unknownStation', '未知电台');
         var sub = [];
         if (flag) sub.push(flag + ' ' + cc);
