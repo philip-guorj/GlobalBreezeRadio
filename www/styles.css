@@ -6815,6 +6815,9 @@
         html.br-light-mode .page-footer-stats  { color: #5b6c84; opacity: 1; }
         html.br-light-mode .nav-item.active .nav-label                { color: var(--primary-dark, #a02e1f); }
         html.br-light-mode #pageHome .recommend-card.playing .recommend-card-name { color: var(--primary-dark, #a02e1f); }
+        /* 探索/分类 播放中卡片台名（base 用 --primary，白底 4.49 不达标）→ 亮色模式加深 */
+        html.br-light-mode .explore-results .category-grid .category-card.playing .category-card-name,
+        html.br-light-mode #pageHome .category-grid .station-card.playing .station-card-name { color: var(--primary-dark, #a02e1f); }
         html.br-light-mode .station-item {
             background: var(--gray-100);
             border-color: var(--gray-300);
