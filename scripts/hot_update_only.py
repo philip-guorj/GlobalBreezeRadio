@@ -23,10 +23,12 @@ hot_update_only.py - 仅热更部署（不发布 APK、不动服务器代码）�
 用法: python scripts/hot_update_only.py
 """
 import argparse
+import atexit
 import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -34,7 +36,8 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from scripts.deploy_common import sync_root_assets
+from scripts.deploy_common import sync_root_assets, copy_www_build_tree
+from scripts.minify_www import minify_build_dir
 from scripts.ssh_client import get_ssh_client, run_print
 
 LOCAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -155,18 +158,18 @@ def _zip_excluded(rel: str, filename: str) -> bool:
     return False
 
 
-def _build_zip(vc):
+def _build_zip(vc, www_dir=WWW_DIR):
     zip_name = f"web-{vc}.zip"
     zip_path = os.path.join(RELEASES_DIR, zip_name)
     os.makedirs(RELEASES_DIR, exist_ok=True)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, dirs, files in os.walk(WWW_DIR):
+        for root, dirs, files in os.walk(www_dir):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ZIP_SKIP_DIRS]
             for f in files:
                 if f.startswith("."):
                     continue
                 full = os.path.join(root, f)
-                rel = os.path.relpath(full, WWW_DIR)
+                rel = os.path.relpath(full, www_dir)
                 if rel == "app-version.json" or _zip_excluded(rel, f):
                     continue
                 zf.write(full, rel)
@@ -187,9 +190,12 @@ def _sftp_put_verify(sftp, local, remote):
     print(f"  ✅ 已上传并校验一致 ({local_size} bytes)")
 
 
-def _sync_root_assets(client, sftp):
-    """把 www/ 增量同步到站点根目录（实现见 scripts/deploy_common.py，多个发布脚本共用）。"""
-    return sync_root_assets(client, sftp, WWW_DIR, REMOTE_DIR)
+def _sync_root_assets(client, sftp, www_dir=WWW_DIR):
+    """把 www/（或 minify 后的构建目录）增量同步到站点根目录。
+
+    实现见 scripts/deploy_common.py，多个发布脚本共用。
+    """
+    return sync_root_assets(client, sftp, www_dir, REMOTE_DIR)
 
 
 def _get_remote_index_meta(client):
@@ -207,7 +213,16 @@ def main(keep_apk_min=False):
     if not _check_meta_consistent(vc, vn):
         sys.exit(1)
     _sync_cache_busting(vn)
-    zip_path, zip_size, zip_md5 = _build_zip(vc)
+    # minify：先复制进临时构建目录再压缩，zip 与站点根目录同步都用压缩产物；
+    # 仓库 www/ 源文件（唯一真源）保持不动。minify 失败即中止（fail-fast）。
+    # atexit 兜底清理：本脚本失败路径多为 sys.exit，显式 finally 需重排大段缩进。
+    tmp_root = tempfile.mkdtemp(prefix="br-hotupdate-")
+    tmp_www = os.path.join(tmp_root, "www")
+    atexit.register(shutil.rmtree, tmp_root, ignore_errors=True)
+    copy_www_build_tree(WWW_DIR, tmp_www)
+    print("  🔻 minify 构建目录（JS+CSS，esbuild）...")
+    minify_build_dir(tmp_www)
+    zip_path, zip_size, zip_md5 = _build_zip(vc, www_dir=tmp_www)
 
     client = get_ssh_client()
     sftp = client.open_sftp()
@@ -293,8 +308,9 @@ def main(keep_apk_min=False):
         print(f"  服务器 index.html meta: version={server_meta_ver}, code={server_meta_code}")
 
         # ── 第五步：同步站点根目录资源（浏览器/PWA 直接请求，缺失即 404）
-        print("\n🗂️ 同步站点根目录资源 ...")
-        _sync_root_assets(client, sftp)
+        # 用 minify 后的构建目录：zip 与根目录必须同版内容，否则 APK 内/浏览器各加载一份
+        print("\n🗂️ 同步站点根目录资源（minify 后）...")
+        _sync_root_assets(client, sftp, tmp_www)
 
         # ── 第六步：上传 app-version.json（在这之前 zip 已就绪，即使失败也可回滚）
         print("\n📤 写入 app-version.json ...")

@@ -7,10 +7,13 @@
 另两个脚本只传 zip + index.html，新增的根目录 JS 在线上一直 404）。
 
 主要能力：
-    sync_root_assets()  —— 把 www/ 按 MD5 增量同步到站点根目录（浏览器/PWA 直接请求）
+    sync_root_assets()       —— 把 www/ 按 MD5 增量同步到站点根目录（浏览器/PWA 直接请求）
+    copy_www_build_tree()    —— 把 www/ 源树复制进临时构建目录（部署脚本在构建目录里
+                                minify/打包，仓库 www/ 唯一真源永不被修改）
 """
 import hashlib
 import os
+import shutil
 
 # 永不回传的文件：
 # 线上 app-version.json 由部署流程生成（含 zipUrl/apkUrl/zipMd5），本地文件往往停留在旧版本号，
@@ -104,3 +107,23 @@ def sync_root_assets(client, sftp, www_dir, remote_dir, skip_dirs=SKIP_DIRS,
         put_verify(assets[rel], remote_path)
     print(f"  ✅ 站点根目录已同步 {len(todo)} 个文件")
     return len(todo)
+
+
+def copy_www_build_tree(src, dst, skip_dirs=SKIP_DIRS):
+    """把 www/ 源树复制到临时构建目录（跳过 dot 文件/目录与 SKIP_DIRS 大资源目录）。
+
+    部署脚本（hot_update_only / publish_apk）在生产路径上没有临时目录，直接在仓库
+    www/ 上打包；接入 minify 后必须先在构建目录里压缩再打包/同步，本函数就是那份
+    复制逻辑。app-version.json 是线上部署流程生成的清单，本地副本版本常过期，
+    不进构建目录（NEVER_SYNC）。
+    """
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in skip_dirs]
+        rel = os.path.relpath(root, src)
+        out_dir = dst if rel == "." else os.path.join(dst, rel)
+        os.makedirs(out_dir, exist_ok=True)
+        for f in files:
+            if f.startswith(".") or f in NEVER_SYNC:
+                continue
+            shutil.copy2(os.path.join(root, f), os.path.join(out_dir, f))
+    return dst

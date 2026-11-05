@@ -40,6 +40,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts.deploy_common import sync_root_assets  # noqa: E402
+from scripts.minify_www import minify_build_dir  # noqa: E402
 from scripts.ssh_client import get_ssh_client, run  # noqa: E402
 
 LOCAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -261,6 +262,7 @@ def _bump_sw_cache(tmp_www, remote_cache_version=0):
         return None
     sw = open(fp, "rb").read().decode("utf-8")
     m = re.search(r"CACHE_VERSION = (\d+)", sw)
+
     if not m:
         return None
     nxt = max(int(m.group(1)), int(remote_cache_version or 0)) + 1
@@ -527,7 +529,8 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
         client = get_ssh_client()
         sftp = client.open_sftp()
         sw_txt = _read_remote_text(sftp, f"{REMOTE_DIR}/sw.js", "") or ""
-        m = re.search(r"CACHE_VERSION = (\d+)", sw_txt)
+        # \s* 容差：线上 sw.js 自 1303 起是 minify 产物（CACHE_VERSION=123 无空格）
+        m = re.search(r"CACHE_VERSION\s*=\s*(\d+)", sw_txt)
         _bump_sw_cache(tmp_www, int(m.group(1)) if m else 0)
 
         # 沙箱桥：从服务器取回原样使用（仓库里没有该文件，也不该有）
@@ -539,6 +542,11 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
             sftp.close()
             client.close()
             sys.exit(f"❌ 无法取回 {REMOTE_DIR}/{BRIDGE_NAME}: {e}")
+
+        # minify 必须在取回沙箱桥之后：bridge 也要压缩；在 _build_zip 之前：
+        # 任何 minify 失败都 fail-fast 中止（见 scripts/minify_www.py），不发半 minify 的包
+        print("  🔻 minify 构建目录（JS+CSS，esbuild）...")
+        minify_build_dir(tmp_www)
 
         zip_path, zip_name, zip_size, zip_md5 = _build_zip(tmp_www, vc)
 

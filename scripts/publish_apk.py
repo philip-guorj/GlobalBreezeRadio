@@ -22,6 +22,7 @@ publish_apk.py - 仅 APK 分发（不部署 server 代码、不重启服务）�
   python scripts/publish_apk.py --with-zip # 额外生成并下发热更包
 """
 import argparse
+import atexit
 import glob
 import hashlib
 import json
@@ -36,7 +37,8 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from scripts.deploy_common import sync_root_assets
+from scripts.deploy_common import sync_root_assets, copy_www_build_tree
+from scripts.minify_www import minify_build_dir
 from scripts.ssh_client import get_ssh_client, run_print
 
 LOCAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -144,17 +146,17 @@ def _sftp_put_verify(sftp, local, remote):
     print(f"  ✅ 已上传并校验一致 ({local_size} bytes)")
 
 
-def _build_zip(vc):
+def _build_zip(vc, www_dir=WWW_DIR):
     zip_name = f"web-{vc}.zip"
     zip_path = os.path.join(RELEASES_DIR, zip_name)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, dirs, files in os.walk(WWW_DIR):
+        for root, dirs, files in os.walk(www_dir):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ZIP_SKIP_DIRS]
             for f in files:
                 if f.startswith("."):
                     continue
                 full = os.path.join(root, f)
-                rel = os.path.relpath(full, WWW_DIR)
+                rel = os.path.relpath(full, www_dir)
                 if rel == "app-version.json" or _zip_excluded(rel, f):
                     continue
                 zf.write(full, rel)
@@ -196,10 +198,19 @@ def main(with_zip=False):
     else:
         print(f"  📭 已存在留档: {archive}")
 
+    # minify：复制进临时构建目录后压缩；zip（--with-zip 时）与站点根目录同步
+    # 都用压缩产物，仓库 www/ 源文件（唯一真源）保持不动。失败即中止（fail-fast）。
+    tmp_root = tempfile.mkdtemp(prefix="br-publish-")
+    tmp_www = os.path.join(tmp_root, "www")
+    atexit.register(shutil.rmtree, tmp_root, ignore_errors=True)
+    copy_www_build_tree(WWW_DIR, tmp_www)
+    print("  🔻 minify 构建目录（JS+CSS，esbuild）...")
+    minify_build_dir(tmp_www)
+
     # ---- 热更包（默认不打：本脚本是含原生改动的"完整发版"路径）----
     zip_path, zip_size, zip_md5 = None, 0, ""
     if with_zip:
-        zip_path, zip_size, zip_md5 = _build_zip(vc)
+        zip_path, zip_size, zip_md5 = _build_zip(vc, www_dir=tmp_www)
     else:
         print(f"  📭 默认不发 zip：本版 minApkCode={vc}（含原生改动），"
               f"热更仅覆盖 www 不生效，客户端直接引导装 APK")
@@ -223,8 +234,8 @@ def main(with_zip=False):
         else:
             print("  📭 本版不发 zip，跳过")
 
-        print("\n🗂️ 同步站点根目录资源 ...")
-        sync_root_assets(client, sftp, WWW_DIR, REMOTE_DIR)
+        print("\n🗂️ 同步站点根目录资源（minify 后）...")
+        sync_root_assets(client, sftp, tmp_www, REMOTE_DIR)
 
         print("\n📋 更新 app-version.json ...")
         remote_ver = f"{REMOTE_DIR}/app-version.json"

@@ -1,6 +1,6 @@
 {
   "name": "globalbreeze-radio",
-  "version": "6.19.16",
+  "version": "6.19.17",
   "description": "寰宇听风 - 全球网络电台 PWA",
   "main": "proxy-server/proxy-server.js",
   "scripts": {
@@ -49,6 +49,7 @@
   },
   "homepage": "https://github.com/philip-guorj/radio-pwa#readme",
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "vitest": "^4.1.10"
   }
