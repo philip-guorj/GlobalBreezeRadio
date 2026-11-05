@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1307 | 6.19.21 | 2026-11-06 | patch | 轮询治理：/stats 5→1、heartbeat 4→1、迷你条副标题 ICY/EPG 双写收口 |
 | 1306 | 6.19.20 | 2026-11-06 | patch | a11y 补漏：探索/分类播放中卡片台名亮色模式加深（Lighthouse 复测发现第 4 处 4.49 不达标） |
 | 1305 | 6.19.19 | 2026-11-06 | patch | a11y：<main> landmark + 对比度修复 + 结果行键盘可达（Lighthouse 92→目标 95+） |
 | 1304 | 6.19.18 | 2026-11-06 | patch | robots.txt 标准行（Lighthouse SEO 判无效修复） |

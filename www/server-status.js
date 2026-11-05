@@ -70,6 +70,27 @@
         }
     }
 
+    // stats-source.js 缺失（加载异常）时的兜底探针：保留原直连 fetch 行为，
+    // 并补 brStatsCode 标记使下方失败分支语义不变
+    async function _legacyStatsProbe() {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(function() { controller.abort(); }, SERVER_TIMEOUT);
+        try {
+            const resp = await fetch('https://breezeradio.com.cn/api/v1/stats', {
+                method: 'GET',
+                cache: 'no-store',
+                signal: controller.signal
+            });
+            if (!resp.ok) {
+                const he = new Error('HTTP ' + resp.status);
+                he.brStatsCode = 'http';
+                throw he;
+            }
+        } finally {
+            clearTimeout(timeoutId);
+        }
+    }
+
     /**
      * 探测服务器是否可达
      */
@@ -84,21 +105,22 @@
             }
 
             try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(function() { controller.abort(); }, SERVER_TIMEOUT);
-                const resp = await fetch('https://breezeradio.com.cn/api/v1/stats', {
-                    method: 'GET',
-                    cache: 'no-store',
-                    signal: controller.signal
-                });
-                clearTimeout(timeoutId);
-                if (resp.ok) {
-                    _failCount = 0;
-                    setStatus(STATUS.ONLINE);
-                } else {
-                    fail(STATUS.SERVER_OFFLINE);
-                }
+                // P2-③ stats 单一真源：探针改走 window._BRStats（60s TTL 缓存 + Promise 去重）。
+                // 在线期与 station-data 共享同一份 1 次/分钟的 stats 请求（缓存命中不发网络）；
+                // 失败不写缓存，断线后本 10s 探针每 10s 自动重试，恢复感知仍保持 10s 节奏。
+                const statsP = (typeof window._BRStats === 'object' && window._BRStats)
+                    ? window._BRStats.get()
+                    : _legacyStatsProbe();
+                await statsP;
+                _failCount = 0;
+                setStatus(STATUS.ONLINE);
             } catch (e) {
+                if (e && e.brStatsCode === 'http') {
+                    // HTTP 非 2xx：服务器可达但异常（与原 resp.ok=false 分支同语义）
+                    fail(STATUS.SERVER_OFFLINE);
+                    return;
+                }
+                // 网络层失败/超时 → 原双层降级判断：
                 // 第一层降级：尝试国际 CDN (jsDelivr) — 国际用户正常，中国可能被墙
                 var cdnOk = false;
                 try {

@@ -28,6 +28,51 @@
     var _lastUpdate = 0;
     var _retryCount = 0;
 
+    /* ============ 迷你条副标题单一写入入口（P2-③ 收口） ============
+     * 治理前：ICY（15s）与 EPG（60s）各直接写 sppMiniSub + _pushNativeSubtitle，
+     * 交替覆盖 → 副标题在「歌曲名 ↔ 时段/节目标签」间来回抖动。
+     * 治理后：本模块内所有副标题写入（含原生 _pushNativeSubtitle）一律走 _setMiniSub：
+     *   - source='icy'  流歌曲名（ICY 轮询 / APK 原生 Java 推送，同一信息类别）
+     *   - source='epg' EPG 节目名 / 规则推断时段标签
+     *   优先级：ICY 新鲜期（45s 内有新歌曲名）EPG 不覆盖；ICY 停更后 EPG 可接管；
+     *   新值才写（同值不重复触发 DOM/原生推送）。切台/停止走 _clearMiniSub 显式复位。
+     */
+    var ICY_STALE_MS = 45000;   // 3×15s：45s 无新歌曲名 → 视 ICY 元数据停更，EPG 可接管
+    var _miniSub = { source: null, text: '', icyTs: 0 };
+
+    function _writeMiniSub(text) {
+        var sub = document.getElementById('sppMiniSub');
+        if (sub) sub.textContent = text;
+        _pushNativeSubtitle(text);
+    }
+
+    function _setMiniSub(source, text) {
+        text = (text == null) ? '' : String(text);
+        if (source === 'icy') {
+            // ICY 新值：总是接管副标题槽（歌曲名不变也刷新新鲜标记，防止长曲目被 EPG 抢写）
+            _miniSub.source = 'icy';
+            _miniSub.icyTs = Date.now();
+            if (text && text !== _miniSub.text) {
+                _miniSub.text = text;
+                _writeMiniSub(text);
+            }
+            return;
+        }
+        // EPG / 推断标签：空值不写（不清除 ICY 歌曲名、不做冗余原生推送）
+        if (!text) return;
+        var icyFresh = (_miniSub.source === 'icy' && (Date.now() - _miniSub.icyTs) < ICY_STALE_MS);
+        if (icyFresh) return;                  // ICY 新鲜 → EPG 不覆盖
+        if (text === _miniSub.text) return;    // 新值才写
+        _miniSub.source = source;
+        _miniSub.text = text;
+        _writeMiniSub(text);
+    }
+
+    function _clearMiniSub() {
+        _miniSub = { source: null, text: '', icyTs: 0 };
+        _writeMiniSub('');
+    }
+
     /* ============ DOM 引用缓存 ============ */
     var _els = {};
 
@@ -118,12 +163,8 @@
                 if (els.sppNowText) els.sppNowText.textContent = '📋 ' + tag;
                 if (els.sppNowMeta) els.sppNowMeta.textContent = '';
             }
-            // 也同步到迷你条副标题 + 通知栏
-            var sub = document.getElementById('sppMiniSub');
-            if (sub && tag) {
-                sub.textContent = tag;
-            }
-            _pushNativeSubtitle(tag);
+            // 也同步到迷你条副标题 + 通知栏（收口：空标签不写、ICY 新鲜期不覆盖）
+            _setMiniSub('epg', tag);
             return null;
         })
         .catch(function() {
@@ -145,10 +186,8 @@
             if (els.sppNowMeta) {
                 els.sppNowMeta.textContent = '';
             }
-            // 同步到迷你条副标题 + 通知栏
-            var sub = document.getElementById('sppMiniSub');
-            if (sub) sub.textContent = data.title;
-            _pushNativeSubtitle(data.title);
+            // 迷你条副标题 + 通知栏统一走单一写入入口（ICY 歌曲名，最高优先）
+            _setMiniSub('icy', data.title);
         } else {
             els.sppNow.classList.add('spp-now-empty');
         }
@@ -163,10 +202,8 @@
         var nowLabel = document.getElementById('sppNowLabel');
         if (nowLabel && data.current && data.current.title) {
             nowLabel.textContent = '正在播放';
-            // 同步到迷你条副标题 + 通知栏
-            var sub = document.getElementById('sppMiniSub');
-            if (sub) sub.textContent = data.current.title;
-            _pushNativeSubtitle(data.current.title);
+            // 迷你条副标题 + 通知栏统一走单一写入入口（EPG 节目名，ICY 新鲜期不覆盖歌曲名）
+            _setMiniSub('epg', data.current.title);
         }
 
         // 渲染 upcoming 列表
@@ -240,10 +277,8 @@
             els.sppNow.classList.add('spp-now-empty');
             if (els.sppNowText) els.sppNowText.textContent = '';
         }
-        var sub = document.getElementById('sppMiniSub');
-        if (sub) sub.textContent = '';
-        // 停止时 _currentUrl 已为空，此处推送会被 _pushNativeSubtitle 跳过，不会误启服务
-        _pushNativeSubtitle('');
+        _clearMiniSub();
+        // 停止时 _currentUrl 已为空，_writeMiniSub 内的推送会被 _pushNativeSubtitle 跳过，不会误启服务
         if (els.sppUpcoming) {
             els.sppUpcoming.classList.add('hidden');
             if (els.sppUpcomingList) els.sppUpcomingList.innerHTML = '';
@@ -323,7 +358,11 @@
         stop: stop,
         update: update,
         getCurrent: getCurrent,
-        getLastUpdate: getLastUpdate
+        getLastUpdate: getLastUpdate,
+        // P2-③：外部写入方（player-core 起播初始推断标签、station-player-page 的
+        // Java 侧歌曲推送）也走同一收口入口：icy=流歌曲名 / epg=节目或推断标签
+        setMiniSub: _setMiniSub,
+        clearMiniSub: _clearMiniSub
     };
 
 })();

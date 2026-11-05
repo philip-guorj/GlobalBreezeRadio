@@ -1205,29 +1205,48 @@
     // ============ 电台统计（底部显示：可用/今日新增/检测进度）============
     // 缓存最新统计结果，供所有页面渲染时使用
     window._stationStats = null;
+    var _statsSubBound = false;
+    // 统一的应用入口：无论数据来自本模块 60s 轮询还是 server-status 探针触发的拉取，
+    // 都从这里落到 window._stationStats + 页脚 + 收藏页语速阈值（订阅收口，P2-③）
+    function _applyStationStats(d) {
+        if (!d) return;
+        window._stationStats = d;
+        // 若当前页面已渲染完成，立即刷新底部统计行
+        var footer = document.getElementById('pageFooterStats');
+        if (footer) footer.innerHTML = _buildStatsLinesHTML();
+        // 语速动态阈值（P40/P70）已就绪：若正在收藏页且阈值较上次有变化，重渲染刷新徽标分档
+        if (window._currentCategory === 'favorites' && d
+            && typeof d.speech_rate_p40 === 'number' && typeof d.speech_rate_p70 === 'number') {
+            var prev = _speechRateThresholds;
+            var changed = prev.p40 !== d.speech_rate_p40 || prev.p70 !== d.speech_rate_p70;
+            if (changed) {
+                _speechRateThresholds = { p40: d.speech_rate_p40, p70: d.speech_rate_p70 };
+                _renderCategoryContent('favorites');
+            }
+        }
+    }
+    function _ensureStatsSub() {
+        if (_statsSubBound || !(typeof window._BRStats === 'object' && window._BRStats)) return;
+        _statsSubBound = true;
+        window._BRStats.subscribe(_applyStationStats);
+    }
     function _fetchStationStats() {
+        if (typeof window._BRStats === 'object' && window._BRStats) {
+            // P2-③ stats 单一真源：Promise 去重 + 60s TTL 缓存（与 server-status 探针共享同一请求）
+            _ensureStatsSub();
+            window._BRStats.get().then(_applyStationStats).catch(function() {
+                // 统计拉取失败不影响主流程，保留上次缓存
+            });
+            return;
+        }
+        // 兜底：stats-source.js 缺失时保留原直连 fetch 行为
         var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
         fetch(apiBase + '/stats', { mode: 'cors' })
             .then(function(r) {
                 if (!r.ok) throw new Error(r.status);
                 return r.json();
             })
-            .then(function(d) {
-                window._stationStats = d;
-                // 若当前页面已渲染完成，立即刷新底部统计行
-                var footer = document.getElementById('pageFooterStats');
-                if (footer) footer.innerHTML = _buildStatsLinesHTML();
-                // 语速动态阈值（P40/P70）已就绪：若正在收藏页且阈值较上次有变化，重渲染刷新徽标分档
-                if (window._currentCategory === 'favorites' && d
-                    && typeof d.speech_rate_p40 === 'number' && typeof d.speech_rate_p70 === 'number') {
-                    var prev = _speechRateThresholds;
-                    var changed = prev.p40 !== d.speech_rate_p40 || prev.p70 !== d.speech_rate_p70;
-                    if (changed) {
-                        _speechRateThresholds = { p40: d.speech_rate_p40, p70: d.speech_rate_p70 };
-                        _renderCategoryContent('favorites');
-                    }
-                }
-            })
+            .then(_applyStationStats)
             .catch(function() {
                 // 统计拉取失败不影响主流程，保留上次缓存
             });

@@ -11,8 +11,6 @@
     var _sendTimer = null;
     var _flushQueue = [];
     var _sessionId = '';
-    var _hbTimer = null;
-    var _hbInterval = 30000; // 心跳间隔：进入页面 30 秒后开始，每 30 秒一次
 
     // 会话 ID（sessionStorage 持久，刷新页面保持同一会话）
     function _getSessionId() {
@@ -29,36 +27,19 @@
         return _sessionId;
     }
 
-    function _sendHeartbeat() {
-        if (document.visibilityState === 'hidden') return; // 后台不心跳
-        var record = {
-            session_id: _getSessionId(),
-            user_id: _getUserId(),
-            device_id: _getDeviceId(),
-            page_url: (location.pathname + location.search).substring(0, 500),
-            browser: _getBrowser(),
-            ua: (navigator.userAgent || '').substring(0, 300)
-        };
-        try {
-            if (navigator.sendBeacon) {
-                var blob = new Blob([JSON.stringify(record)], { type: 'application/json' });
-                navigator.sendBeacon('/api/v2/usage/heartbeat', blob);
-            } else {
-                var xhr = new XMLHttpRequest();
-                xhr.open('POST', '/api/v2/usage/heartbeat');
-                xhr.setRequestHeader('Content-Type', 'application/json');
-                xhr.send(JSON.stringify(record));
-            }
-        } catch (e) {}
+    // P2-③ heartbeat 收口：心跳统一走 window._BRHeartbeat 单例（心跳实现、30s 节奏、
+    // 后台抑制/前台补发语义全部在 heartbeat-beacon.js 内）；本模块只负责启停时机。
+    // 单例 start() 幂等——无论本模块被调用几次，全应用只有一个心跳 timer。
+    function _hbStart(immediate) {
+        if (typeof window._BRHeartbeat === 'object' && window._BRHeartbeat) {
+            window._BRHeartbeat.start(immediate);
+        }
     }
 
-    function _startHeartbeat() {
-        _stopHeartbeat();
-        _hbTimer = setInterval(_sendHeartbeat, _hbInterval);
-    }
-
-    function _stopHeartbeat() {
-        if (_hbTimer) { clearInterval(_hbTimer); _hbTimer = null; }
+    function _hbStop() {
+        if (typeof window._BRHeartbeat === 'object' && window._BRHeartbeat) {
+            window._BRHeartbeat.stop();
+        }
     }
 
     // 延迟发送，攒一批再送
@@ -185,10 +166,9 @@
             var dur = _pageStart ? (Date.now() - _pageStart) / 1000 : 0;
             trackPageView(_currentPage, document.title, dur);
             _pageStart = null;
-            _stopHeartbeat();
+            _hbStop();
         } else {
-            _startHeartbeat();
-            _sendHeartbeat(); // 回到前台立即补一次心跳，快速恢复在线
+            _hbStart(true); // 回到前台立即补一次心跳，快速恢复在线（start 幂等，不叠加 timer）
         }
     });
 
@@ -196,7 +176,7 @@
     window.addEventListener('beforeunload', function () {
         var dur = _pageStart ? (Date.now() - _pageStart) / 1000 : 0;
         trackPageView(_currentPage, document.title, dur);
-        _stopHeartbeat();
+        _hbStop();
     });
 
     // 开始计时
@@ -235,7 +215,7 @@
 
     // 初始化
     _startTracking();
-    _startHeartbeat(); // 进入页面 30 秒后开始心跳上报
+    _hbStart(false); // 进入页面 30 秒后开始心跳上报（首个 tick 在 30s，节奏由单例维护）
 
     // 登录状态变化时重置计时
     var _lastLoginState = window.isLoggedIn ? window.isLoggedIn() : false;

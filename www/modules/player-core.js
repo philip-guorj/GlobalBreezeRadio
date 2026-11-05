@@ -1407,10 +1407,11 @@
                 var _uuid = station.station_uuid || station.stationuuid || station.id || '';
                 window.NowPlaying.start(_streamUrl, station.name, _uuid, station);
             }
-            // 立即显示规则推断标签作为副标题（EPG 轮询还会覆盖）
+            // 立即显示规则推断标签作为副标题（EPG 轮询还会覆盖）→ P2-③ 走 NowPlaying 统一收口
             var initialTag = (typeof window.getContentTag === 'function') ? window.getContentTag(station) : '';
-            var sub = document.getElementById('sppMiniSub');
-            if (sub && initialTag) sub.textContent = initialTag;
+            if (typeof window.NowPlaying !== 'undefined' && typeof window.NowPlaying.setMiniSub === 'function') {
+                window.NowPlaying.setMiniSub('epg', initialTag);
+            }
             if (typeof window._syncMiniSubState === 'function') window._syncMiniSubState();
 
             const playIcon = document.getElementById('playIcon');

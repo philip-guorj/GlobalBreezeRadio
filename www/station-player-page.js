@@ -829,12 +829,16 @@
         document.addEventListener('DOMContentLoaded', _watchMiniSub);
     }
 
-    /** 接收 Java 侧推送的当前歌曲/节目名 — 显示在电台名下方副标题 */
+    /** 接收 Java 侧推送的当前歌曲/节目名 — 显示在电台名下方副标题
+     *  P2-③：收口到 NowPlaying.setMiniSub（icy=流歌曲名，与 Web ICY 轮询同优先级）
+     */
     window.updateNowPlaying = function(title) {
         if (!title) return;
-        var sub = document.getElementById('sppMiniSub');
-        if (sub) {
-            sub.textContent = title;
+        if (typeof window.NowPlaying !== 'undefined' && typeof window.NowPlaying.setMiniSub === 'function') {
+            window.NowPlaying.setMiniSub('icy', title);
+        } else {
+            var sub = document.getElementById('sppMiniSub');
+            if (sub) sub.textContent = title;
         }
         _syncMiniSubState();
     };
