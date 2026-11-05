@@ -8,7 +8,7 @@ BR 电台"出声"验证 —— 以"实际能解码出音频"为有效性标准�
 以是否出声作为唯一判据。
 
 落库字段:
-  audio_ok           true=出声 / false=确认无效 / NULL=本轮证据不足
+  audio_ok           true=出声 / false=确认无效 / NULL=从未验证或证据不足(保留原值)
   audio_verified_at  本轮验证时间
   audio_fail_reason  判定原因（便于复盘）
   lastcheckok        同步为出声结论；连续 2 次确认失效才降榜（防抖，防误杀抖动台），
@@ -175,12 +175,16 @@ def write_batch(conn, rows):
     """rows: [(audio_ok_or_None, reason, lastcheckok_or_None, id), ...]
 
     必须与下方 SQL 的占位符顺序严格一致：
-      audio_ok=%s, audio_fail_reason=%s, lastcheckok=COALESCE(%s,...), WHERE id=%s
+      audio_ok=COALESCE(%s,...), audio_fail_reason=%s,
+      lastcheckok=COALESCE(%s,...), WHERE id=%s
+
+    两列都用 COALESCE：unknown(证据不足)传 NULL 时保留原值——
+    尤其 audio_ok 保留失败标记，中途一次超时不会打断"连续失败"链。
     """
     with conn.cursor() as cur:
         psycopg2.extras.execute_batch(cur, """
             UPDATE stations SET
-                audio_ok = %s,
+                audio_ok = COALESCE(%s, audio_ok),
                 audio_verified_at = NOW(),
                 audio_fail_reason = %s,
                 lastcheckok = COALESCE(%s, lastcheckok),
