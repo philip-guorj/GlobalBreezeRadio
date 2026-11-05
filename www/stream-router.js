@@ -239,6 +239,16 @@ const DirectHandler = {
     }
     // Web HTTP → 尝试 HTTPS 升级直连
     if (!isHttps) {
+      // 【2026-11-05 P0-2】该 host 近期有「https 升级直连失败」记录 → 直接走主代理，
+      // 避免每次点播都先白失败一次升级地址（表由 player-core.js 播放 catch 记入，
+      // 7 天 TTL；与 station-data.js getAudioUrl 的查表行为保持一致）。
+      if (config.proxyUrl && typeof window.brShouldProxyDirect === 'function') {
+        var _fbHostName = '';
+        try { _fbHostName = new URL(url, location.href).hostname.toLowerCase(); } catch (eH) {}
+        if (_fbHostName && window.brShouldProxyDirect(_fbHostName)) {
+          return { url: config.proxyUrl + encodeURIComponent(url), platform: 'web', proxy: true };
+        }
+      }
       return { url: httpsUrl, platform: 'web', proxy: false, httpsUpgraded: true };
     }
     // HTTPS 且非强制代理 → 直连

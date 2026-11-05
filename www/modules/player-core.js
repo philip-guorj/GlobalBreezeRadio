@@ -727,6 +727,9 @@
         var audio = document.getElementById('audioPlayer');
         if (!audio || audio.paused) return;       // 用户/主动暂停 → 不重连
         if (BR._playStationLock) return;          // 切换中（playStation 持有锁）→ 让主流程处理
+        // 【2026-11-05 P0-2】playStation catch 的「即时失败→降级重入」正在进行（3s 窗口）
+        // → 让重入流程独家处理，避免与本函数争抢换 src / play()
+        if (audio._brFallbackReentry && Date.now() - audio._brFallbackReentry < 3000) return;
         var st = window.stations[window.currentStationIndex];
         if (!st) return;
 
@@ -1485,6 +1488,45 @@
                 if (typeof window.stopVisualization === 'function') window.stopVisualization();
                 window.showStatusMsg(window.t('tapToPlay'), 5000);
                 return;
+            }
+
+            // 【2026-11-05 P0-2】非代理直连地址「即时失败」：典型场景是 generic http 流
+            // http→https 升级后源站并无 TLS（443 拒连 / 证书不符）→ 浏览器立即拒绝 play()，
+            // 此时元素已 paused，6s 启动看门狗（依赖非 paused + readyState<2）接不住，
+            // 电台会被误判「不可播放」。降级：记该 host 直连失败（下次 getAudioUrl 命中
+            // 学习表直达主代理），重解析结果确为代理地址才延后重入 playStation 自动重播
+            // （复用完整播放链路含成功副作用）；代理再失败时「URL 已是代理」条件不再成立，
+            // 落入下方常规提示，不会成环。
+            if ((err.name === 'NotSupportedError' || err.name === 'AbortError') &&
+                !BR.isUsingExoPlayer && !audio._hls &&
+                actualUrl && actualUrl.indexOf('/proxy/audio?url=') < 0 &&
+                window.currentStationIndex === index &&
+                typeof window.getAudioUrl === 'function') {
+                try {
+                    var _fbHost = '';
+                    try { _fbHost = new URL(actualUrl, location.href).hostname.toLowerCase(); } catch (eHost) {}
+                    if (_fbHost && typeof window.brMarkDirectFailed === 'function') {
+                        window.brMarkDirectFailed(_fbHost);
+                    }
+                    var _fbUrl = window.getAudioUrl(station);
+                    if (_fbUrl && _fbUrl !== actualUrl && _fbUrl.indexOf('/proxy/audio?url=') >= 0) {
+                        console.warn('[playStation] https 升级直连即时失败，自动降级主代理重播:', _fbUrl.substring(0, 100));
+                        // 抑制响应式重连（_reconnectStream）与本回退的竞态：两者同时换 src 会
+                        // 互相打断对方的 play()（AbortError），最终留下 paused 残局
+                        audio._brFallbackReentry = Date.now();
+                        // 图标归位为 paused：此刻确无声音在播；重入 playStation 走「同台恢复」
+                        // 分支（该分支用 getAudioUrl 重解析 → 命中失败表直达主代理）
+                        try {
+                            var _fbIcon = document.getElementById('playIcon');
+                            if (_fbIcon) { _fbIcon.classList.remove('playing', 'pulse-simulated'); _fbIcon.classList.add('paused'); }
+                        } catch (eIc) {}
+                        setTimeout(function() {
+                            // 延后执行以规避 playStation 的 finally 释放锁前的并发拦截
+                            if (window.currentStationIndex === index) window.playStation(index);
+                        }, 80);
+                        return;
+                    }
+                } catch (eFb) { /* 落入下方常规失败处理 */ }
             }
 
             // 换台（next/prev）撞到死站：自动跳过到下一/上一台，保持 playbackState='playing'

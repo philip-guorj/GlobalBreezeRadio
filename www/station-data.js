@@ -271,6 +271,17 @@
                 console.log('[getAudioUrl] 国内白名单 http 音频 → 走主代理(Mixed Content 防护):', url.substring(0, 60));
                 return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
             }
+            // 【2026-11-05 P0-2】该 host 近期有「https 升级直连失败」记录 → 直接走主代理：
+            // 首次升级失败的即时降级在 player-core.js 播放 catch 里记表（brMarkDirectFailed），
+            // 第二次起命中本表直达代理，不必再失败一次升级地址白等（7 天 TTL，与 FOREIGN_HLS
+            // 直连失败学习表同一张表同一套规则）。
+            var _brHttpHost = '';
+            try { _brHttpHost = new URL(url, location.href).hostname.toLowerCase(); } catch (e) {}
+            if (!_isServerOffline && typeof window.brShouldProxyDirect === 'function'
+                && window.brShouldProxyDirect(_brHttpHost)) {
+                console.log('[getAudioUrl] 直连失败记录命中，改走主代理:', url.substring(0, 60));
+                return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+            }
             console.log('[getAudioUrl] http 音频 → 升级 https 直连(Mixed Content 防护):', url.substring(0, 60));
             return url.replace('http://', 'https://');
         }
