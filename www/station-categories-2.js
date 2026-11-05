@@ -167,8 +167,33 @@
         if (!resultsEl) return;
         var keyword = document.getElementById('exploreKeyword');
         var kw = keyword ? keyword.value.trim() : '';
+        // 空关键词且无任何筛选 → 不发全量目录请求：聚焦输入框 + 3 秒温和内联提示（与搜索页提示同风格，不用 toast）
+        var hasFilter = !!(_exploreState.continent || _exploreState.country || _exploreState.state
+            || _exploreState.category || _exploreState.language);
+        if (!kw && !hasFilter) {
+            if (keyword) keyword.focus();
+            _showExploreNeedKwHint(keyword);
+            return;
+        }
         _exploreState.keyword = kw;
         _exploreFetchAPI(kw, ++_exploreReqSeq, resultsEl);
+    };
+
+    /** 空关键词提示：灰色内联文字（.explore-hint 同款），插在输入行下方，3 秒自动移除；重复触发先清旧提示 */
+    function _showExploreNeedKwHint(input) {
+        var _t = window.t || function(k, fb) { return fb || k; };
+        var old = document.getElementById('exploreNeedKwHint');
+        if (old) old.remove();
+        var div = document.createElement('div');
+        div.id = 'exploreNeedKwHint';
+        div.className = 'explore-hint';
+        div.textContent = _t('exploreNeedKeyword', '先输入电台名或关键词，再搜索');
+        var row = input ? input.parentNode : null;
+        var host = row ? row.parentNode : null;
+        if (!host) return;
+        if (row) host.insertBefore(div, row.nextSibling);
+        else host.appendChild(div);
+        setTimeout(function() { if (div.parentNode) div.remove(); }, 3000);
     };
 
     /** AI 搜索：大白话语义检索。显式按钮触发，仅 VIP 可用。 */
@@ -345,14 +370,13 @@
                         + _t('exploreEnHint').replace('{0}', _escapeHtml(kw)).replace('{1}', _escapeHtml(enKw)) + '</div>';
                 }
                 // 保存完整数据集，分页只在本地合并集里翻（「加载更多」行为不变）
-                // 服务端还有更多结果（被 200 上限截断）时提示，避免用户误以为这就是全部
-                if (orig.ok && orig.total > merged.length) {
-                    hint += '<div class="explore-en-hint" style="padding:4px 12px;font-size:11px;color:var(--gray-500,#999)">'
-                        + _t('exploreTruncatedHint').replace('{0}', orig.total).replace('{1}', merged.length) + '</div>';
-                }
+                // 头部文案：服务端回传 total 且被 200 上限截断 → 「显示 X / 共 N」；未截断（或无 total，如 AI 搜索）→ 原「共 X 个结果」
+                var header = (orig.ok && orig.total > merged.length)
+                    ? _t('exploreResultPartial').replace('{0}', merged.length).replace('{1}', orig.total)
+                    : _t('exploreResultCount').replace('{0}', merged.length);
                 _exploreResultsData = { stations: merged, offset: 0, pageSize: 12, keyword: kw };
                 el.innerHTML = hint
-                    + '<div class="explore-result-header">' + _t('exploreResultCount').replace('{0}', merged.length) + '</div>'
+                    + '<div class="explore-result-header">' + header + '</div>'
                     + '<div class="category-grid"></div>';
                 _renderExploreChunk(el);
             });
