@@ -319,14 +319,22 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
     var cands = [];
     var bgKey = '';
     var memHit = '';
+    var memMono = false;
     try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
     if (bgKey && window._BRFavMem) {
         var _mem = window._BRFavMem.get(bgKey);
-        if (_mem && _mem.v !== 'mono') memHit = _mem.v;
+        if (_mem) { if (_mem.v === 'mono') memMono = true; else memHit = _mem.v; }
     }
     if (memHit) {
         // P2-⑤ 记忆命中：上一轮最终来源（已落盘的本地静态图标）→ 直出，不重探不 404
         src = memHit; stage = 'mem'; remote = true;
+    } else if (memMono) {
+        // P2-⑤ 记忆已确认「无图标」（上一轮全来源失败，7 天记忆）→ 直接 monogram 首帧，
+        // 整条失败链（local 404 / proxy 404 / 候选 404）全部不重放 → 失败台不再反复 404
+        var _monoSrc2 = (window._favMonoDataUrl && _favStationName(station))
+            ? window._favMonoDataUrl(_favStationName(station)) : '';
+        src = _monoSrc2 || 'app-icon.png';
+        // 不启动后台探测：结论在记忆里，7 天 TTL 过期后自动重探
     } else if (local) {
         // 本地已缓存图标优先（nginx 静态直出，命中即返回）
         src = local; stage = 'local'; remote = true;
@@ -483,19 +491,21 @@ window._faviconBindImg = function(img, favicon, station) {
     var cands = [];
     var bgKey = '';
     var memHit = '';
+    var memMono = false;
     try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
     if (bgKey && window._BRFavMem) {
         var _mem2 = window._BRFavMem.get(bgKey);
-        if (_mem2 && _mem2.v !== 'mono') memHit = _mem2.v;
+        if (_mem2) { if (_mem2.v === 'mono') memMono = true; else memHit = _mem2.v; }
     }
     if (memHit) { startSrc = memHit; stage = 'mem'; }   // P2-⑤ 记忆命中：直出最终来源
-    else if (local) { startSrc = local; stage = 'local'; }
-    else if (ok && !_favIsFailed(favicon)) {
+    else if (!memMono && local) { startSrc = local; stage = 'local'; }
+    else if (!memMono && ok && !_favIsFailed(favicon)) {
         // SVG 走栅格化代理通道（/proxy/audio 返回 PNG）；其余走 /proxy/icon 抓取+落盘
         startSrc = _isSvgFavicon(favicon) ? _iconRasterUrl(favicon) : _iconProxyUrl(favicon);
         stage = _isSvgFavicon(favicon) ? 'svg-proxy' : 'proxy';
     } else if ((cands = _faviconGuessCands(favicon, station)).length) {
-        // 空 favicon 台：先秒显 monogram；候选后台探测（限并发池），到货后 _faviconBgApplyToImg 升级成真台标
+        // 空 favicon 台 / mono 记忆台：先秒显 monogram；候选后台探测（限并发池，
+        // mono 记忆台 _faviconBgStart 内部查记忆直接返回不重探），到货后升级成真台标
         if (bgKey) window._faviconBgStart(favicon, station);
     }
     try {
