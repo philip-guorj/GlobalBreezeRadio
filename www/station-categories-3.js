@@ -1690,7 +1690,7 @@
         if (metaTheme) {
             var ct = window.getColorTheme();
             var tc = COLOR_THEMES[ct] || COLOR_THEMES['default'];
-            metaTheme.setAttribute('content', isDark ? '#171717' : tc.primary);
+            metaTheme.setAttribute('content', isDark ? '#0a0b0c' : tc.primary);
         }
         _updateThemeButtons(mode);
         // 强制横排（绕过SW CSS缓存）

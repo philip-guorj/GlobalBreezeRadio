@@ -1707,92 +1707,514 @@
         /* ============ 暗色模式 ============ */
         @media (prefers-color-scheme: dark) {
             :root {
-                --dark: #171717;
-                --dark-light: #1a1a1a;
-                --gray-100: #1f1f1f;
-                --gray-200: #272727;
-                --gray-300: #333333;
-                --gray-400: #404040;
-                --gray-500: #737373;
-                --gray-600: #a3a3a3;
+                --dark: #08090a;
+                --dark-light: #121316;
+                --gray-100: #0a0b0c;
+                --gray-200: #121316;
+                --gray-300: #1a1b1e;
+                --gray-400: #222328;
+                --gray-500: #52565b;
+                --gray-600: #93979b;
                 --gray-700: #d4d4d4;
-                --gray-800: #e5e5e5;
-                --gray-900: #f5f5f5;
-                --surface: #262626;
-                --surface-border: rgba(255,255,255,0.08);
+                --gray-800: #f0f1f2;
+                --gray-900: #ffffff;
+                --surface: #121316;
+                --surface-border: rgba(255,255,255,0.07);
                 --brand-red: #e53e3e;
                 --brand-red-rgb: 229,62,62;
                 --brand-soft: rgba(229,62,62,0.15);
                 --brand-border: rgba(229,62,62,0.3);
                 --brand-glow: rgba(229,62,62,0.4);
-                --shadow-sm: 0 1px 2px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.5);
-                --shadow-md: 0 2px 4px rgba(0,0,0,0.35), 0 8px 20px rgba(0,0,0,0.45);
-                --shadow-lg: 0 4px 8px rgba(0,0,0,0.3), 0 16px 40px rgba(0,0,0,0.55);
+                --shadow-sm: 0 2px 4px rgba(0,0,0,0.4);
+                --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
+                --shadow-lg: 0 8px 24px rgba(0,0,0,0.6);
             }
             body {
-                background: linear-gradient(135deg, #171717 0%, #1a1a1a 100%);
+                background: var(--gray-100);
             }
             .app-container {
                 background: var(--gray-100);
             }
 
+            /* 电台列表项 */
             .station-item {
                 background: var(--gray-200);
-                border-color: var(--gray-300);
+                border-color: rgba(255,255,255,0.07);
             }
             .station-item:hover {
-                border-color: var(--gray-400);
+                background: var(--gray-300);
+                border-color: rgba(255,255,255,0.12);
             }
             .station-item.playing {
-                background: linear-gradient(135deg, rgba(var(--primary-rgb),0.15), rgba(var(--primary-rgb),0.05));
+                background: linear-gradient(135deg, rgba(229,62,62,0.15), rgba(229,62,62,0.05));
+                border-color: rgba(229,62,62,0.3);
             }
             .station-item.playing .station-name {
-                color: var(--primary-light);
+                color: #ff8a8a;
             }
             .station-name {
                 color: var(--gray-800);
-                }
-                .station-meta {
+            }
+            .station-meta {
                 color: var(--gray-600);
             }
             .station-icon {
                 background: var(--gray-300);
             }
 
-            .station-item .station-delay {
+            /* 推荐卡片 */
+            .recommend-card {
+                background: var(--gray-200);
+                border: 1px solid rgba(255,255,255,0.07);
+                border-radius: 12px;
+                padding: 12px 14px;
+                transition: all 0.2s ease;
+            }
+            .recommend-card:hover {
+                background: var(--gray-300);
+                border-color: rgba(255,255,255,0.12);
+                transform: translateY(-1px);
+                box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            }
+            .recommend-card-icon {
+                background: var(--gray-300);
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 20px;
+            }
+            .recommend-card-name {
                 color: var(--gray-800);
-                }
-
-                .station-name {
                 font-size: var(--font-14);
-                font-weight: 500;
+                font-weight: 600;
+                line-height: 1.4;
+            }
+            .recommend-card-meta {
+                color: var(--gray-600);
+                font-size: var(--font-11);
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .recommend-card.favorited .recommend-card-dot::before {
+                color: #e53e3e;
+                text-shadow: 0 0 8px rgba(229,62,62,0.5);
+            }
+
+            /* 分类卡片 */
+            .category-card {
+                background: var(--gray-200);
+                border: 1px solid rgba(255,255,255,0.07);
+                border-radius: 12px;
+                padding: 12px 14px;
+                transition: all 0.2s ease;
+            }
+            .category-card:hover {
+                background: var(--gray-300);
+                border-color: rgba(255,255,255,0.12);
+                transform: translateY(-1px);
+                box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            }
+            .category-card-icon {
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 18px;
+                flex-shrink: 0;
+            }
+            .category-card-name {
                 color: var(--gray-800);
+                font-size: var(--font-14);
+                font-weight: 600;
+                line-height: 1.4;
             }
-            .station-item .station-cache-range {
-                color: var(--gray-500);
+            .category-card-meta {
+                color: var(--gray-600);
+                font-size: var(--font-11);
             }
-            .country-tag {
-                background: rgba(var(--primary-rgb),0.3);
-                color: var(--primary-light);
+            .category-card.favorited .category-card-dot::before {
+                color: #e53e3e;
+                text-shadow: 0 0 8px rgba(229,62,62,0.5);
             }
+
+            /* 搜索结果显示项 */
+            .search-result-item {
+                background: var(--gray-200);
+                border: 1px solid rgba(255,255,255,0.07);
+                border-radius: 12px;
+                padding: 12px 14px;
+                transition: all 0.2s ease;
+            }
+            .search-result-item:hover {
+                background: var(--gray-300);
+                border-color: rgba(255,255,255,0.12);
+                transform: translateX(2px);
+                box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            }
+            .search-result-item:active {
+                background: var(--gray-300);
+            }
+            .search-result-icon {
+                background: var(--gray-300);
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 18px;
+            }
+            .search-result-name {
+                color: var(--gray-800);
+                font-size: var(--font-14);
+                font-weight: 600;
+                line-height: 1.4;
+            }
+            .search-result-meta {
+                color: var(--gray-600);
+                font-size: var(--font-11);
+            }
+
+            /* 筛选按钮 */
             .filter-btn {
                 background: var(--gray-300);
                 color: var(--gray-700);
+                border-color: rgba(255,255,255,0.07);
             }
             .filter-btn:hover {
                 background: var(--gray-400);
             }
             .filter-btn.active {
-                background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+                background: var(--brand-red);
                 color: white;
+                box-shadow: 0 2px 8px rgba(229,62,62,0.4);
             }
-            .favorite-btn {
+
+            /* 筛选芯片（搜素页） */
+            .chip {
+                padding: 6px 12px;
+                border-radius: 20px;
+                font-size: var(--font-12);
+                font-weight: 500;
+                background: var(--gray-300);
+                border: 1px solid rgba(255,255,255,0.07);
+                color: var(--gray-600);
+                cursor: pointer;
+                transition: all 0.2s ease;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+            }
+            .chip:hover {
+                border-color: rgba(255,255,255,0.15);
+            }
+            .chip.active {
+                background: var(--brand-red);
+                border-color: var(--brand-red);
+                color: #fff;
+                box-shadow: 0 2px 8px rgba(229,62,62,0.3);
+            }
+
+            /* 搜索框 */
+            .explore-input {
+                background: var(--gray-300);
+                border-color: rgba(255,255,255,0.07);
+                color: var(--gray-800);
+                border-radius: 10px;
+                padding: 10px 14px;
+                font-size: var(--font-13);
+            }
+            .explore-input:focus {
+                background: var(--gray-200);
+                border-color: var(--brand-red);
+                box-shadow: 0 0 0 3px rgba(229,62,62,0.15);
+            }
+
+            /* 语音搜索按钮 */
+            .btn-voice {
+                padding: 10px 16px;
+                border-radius: 9999px;
+                background: var(--brand-red);
+                color: #fff;
+                font-size: var(--font-13);
+                font-weight: 600;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                margin-top: 8px;
+            }
+            .btn-voice:hover {
+                background: #c53030;
+                box-shadow: 0 4px 12px rgba(229,62,62,0.4);
+            }
+            .btn-voice:active {
+                transform: scale(0.97);
+            }
+            .btn-voice .voice-icon {
+                font-size: 16px;
+            }
+
+            /* 探索选择器（下拉框） */
+            .explore-section {
+                background: transparent;
+            }
+            .explore-picker {
+                background: var(--gray-200);
+                border: 1px solid rgba(255,255,255,0.12);
+                border-radius: 12px;
+                width: 100%;
+                max-height: 320px;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                -webkit-overflow-scrolling: touch;
+                box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            }
+            .explore-picker-header {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 10px 12px;
+                border-bottom: 1px solid rgba(255,255,255,0.07);
+                font-size: var(--font-base);
+                font-weight: 600;
+                color: var(--gray-800);
+                flex-shrink: 0;
+            }
+            .explore-picker-search {
+                background: var(--gray-300);
+                border-color: rgba(255,255,255,0.07);
+                color: var(--gray-800);
+                border-radius: 8px;
+                padding: 6px 10px;
+                font-size: var(--font-12);
+                outline: none;
+            }
+            .explore-picker-search:focus {
+                background: var(--gray-200);
+                border-color: var(--brand-red);
+            }
+            .explore-picker-close {
+                border: none;
+                background: none;
+                font-size: var(--font-base);
+                cursor: pointer;
+                color: var(--gray-500);
+                padding: 2px;
+                flex-shrink: 0;
+            }
+            .explore-picker-list {
+                overflow-y: visible;
+                flex: 1;
+            }
+            .explore-picker-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 10px 12px;
+                cursor: pointer;
+                border-bottom: 0.5px solid rgba(255,255,255,0.07);
+                transition: background 0.15s;
+                border-radius: 6px;
+            }
+            .explore-picker-item:last-child {
+                border-bottom: none;
+            }
+            .explore-picker-item:hover {
+                background: var(--gray-300);
+            }
+            .explore-picker-item-active {
+                background: rgba(var(--brand-rgb), 0.15);
+            }
+            .explore-picker-item-active .explore-picker-name {
+                color: var(--brand-red);
+                font-weight: 600;
+            }
+            .explore-picker-name {
+                font-size: var(--font-13);
+                color: var(--gray-800);
+            }
+            .explore-picker-count {
+                font-size: var(--font-11);
                 color: var(--gray-500);
             }
-            .favorite-btn.is-favorite {
-                background: rgba(245, 158, 11, 0.18);
-                text-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+            .explore-picker-empty {
+                padding: 24px 12px;
+                text-align: center;
+                color: var(--gray-500);
+                font-size: var(--font-13);
             }
+
+            /* 按钮组（搜索|智能搜索|重置） */
+            .btn-row {
+                display: flex;
+                gap: 8px;
+                margin-top: 12px;
+            }
+            .btn-row .btn {
+                flex: 1;
+                padding: 10px 16px;
+                border-radius: 10px;
+                border: none;
+                font-size: var(--font-13);
+                font-weight: 600;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+            }
+            .btn-row .btn:active {
+                transform: scale(0.97);
+            }
+            .btn-search {
+                background: var(--gray-800);
+                color: var(--gray-800);
+                border: 1px solid rgba(255,255,255,0.07);
+            }
+            .btn-search:hover {
+                background: var(--gray-700);
+                border-color: rgba(255,255,255,0.15);
+            }
+            .btn-smart {
+                background: var(--gray-600);
+                color: var(--gray-800);
+                border: 1px solid rgba(255,255,255,0.07);
+            }
+            .btn-smart:hover {
+                background: var(--gray-500);
+                border-color: rgba(255,255,255,0.15);
+            }
+            .btn-reset {
+                background: var(--gray-300);
+                color: var(--gray-600);
+                border: 1px solid rgba(255,255,255,0.07);
+            }
+            .btn-reset:hover {
+                background: var(--gray-400);
+                color: var(--gray-800);
+            }
+            .btn-voice-line {
+                display: flex;
+                justify-content: center;
+                margin-top: 8px;
+            }
+
+            /* 探索选择器底部操作栏 */
+            .explore-picker-footer {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 10px 12px;
+                border-top: 1px solid rgba(255,255,255,0.07);
+                background: var(--gray-100);
+                flex-shrink: 0;
+            }
+            .explore-picker-pills {
+                display: flex;
+                gap: 6px;
+            }
+            .explore-picker-pill {
+                padding: 4px 10px;
+                border-radius: 8px;
+                font-size: var(--font-11);
+                font-weight: 500;
+                background: var(--gray-300);
+                border: 1px solid rgba(255,255,255,0.07);
+                color: var(--gray-600);
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+            .explore-picker-pill:hover {
+                border-color: rgba(255,255,255,0.15);
+            }
+            .explore-picker-pill.active {
+                background: var(--brand-red);
+                border-color: var(--brand-red);
+                color: #fff;
+                box-shadow: 0 2px 8px rgba(229,62,62,0.3);
+            }
+            .explore-picker-actions {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .explore-picker-action-btn {
+                padding: 6px 12px;
+                border-radius: 8px;
+                font-size: var(--font-12);
+                font-weight: 500;
+                background: var(--gray-300);
+                border: 1px solid rgba(255,255,255,0.07);
+                color: var(--gray-600);
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+            .explore-picker-action-btn:hover {
+                background: var(--gray-400);
+                color: var(--gray-800);
+            }
+            .explore-picker-action-btn.primary {
+                background: var(--brand-red);
+                border-color: var(--brand-red);
+                color: #fff;
+                box-shadow: 0 2px 8px rgba(229,62,62,0.3);
+            }
+            .explore-picker-action-btn.primary:hover {
+                background: #c53030;
+            }
+            .explore-picker-collection {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                font-size: var(--font-12);
+                color: var(--gray-500);
+                flex-shrink: 0;
+            }
+            .explore-picker-collection-icon {
+                font-size: 14px;
+            }
+
+            /* 国家标签 */
+            .country-tag {
+                background: rgba(229,62,62,0.2);
+                color: #ff8a8a;
+                padding: 4px 10px;
+                border-radius: 16px;
+                font-size: var(--font-11);
+                font-weight: 500;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                border: 1px solid rgba(229,62,62,0.3);
+            }
+
+            /* 国家标签 */
+            .country-tag {
+                background: rgba(229,62,62,0.2);
+                color: #ff8a8a;
+            }
+
+            /* 语速徽标 */
+            .speech-rate-badge.fast {
+                background: rgba(229,62,62,0.15);
+                color: #ff8a8a;
+            }
+            .speech-rate-badge.slow {
+                background: rgba(52,211,153,0.15);
+                color: #34d399;
+            }
+            .speech-rate-badge.medium {
+                background: rgba(251,191,36,0.15);
+                color: #fbbf24;
+            }
+
             .loading {
                 color: var(--gray-600);
             }
@@ -1801,11 +2223,403 @@
                 color: #f87171;
             }
             .skeleton-item {
-                background: var(--gray-200);
-            }
-            .skeleton-icon, .skeleton-line {
                 background: var(--gray-300);
             }
+            .skeleton-icon, .skeleton-line {
+                background: var(--gray-400);
+            }
+
+            /* 栏目标题 */
+            .section-head {
+                color: var(--gray-800);
+            }
+            .section-head .subtitle {
+                color: var(--gray-500);
+            }
+            .section-head .more,
+            .section-head .arrow {
+                color: var(--gray-500);
+            }
+        }
+
+        /* ============ 品牌暗色模式（手动触发）============ */
+        html.br-dark-mode {
+            --dark: #08090a;
+            --dark-light: #121316;
+            --gray-100: #0a0b0c;
+            --gray-200: #121316;
+            --gray-300: #1a1b1e;
+            --gray-400: #222328;
+            --gray-500: #52565b;
+            --gray-600: #93979b;
+            --gray-700: #d4d4d4;
+            --gray-800: #f0f1f2;
+            --gray-900: #ffffff;
+            --brand-red: #e53e3e;
+            --brand-soft: rgba(229,62,62,0.15);
+            --brand-border: rgba(229,62,62,0.3);
+            --brand-glow: rgba(229,62,62,0.4);
+        }
+
+        html.br-dark-mode body {
+            background: var(--gray-100);
+        }
+
+        html.br-dark-mode .app-container {
+            background: var(--gray-100);
+        }
+
+        /* 推荐卡片暗色（增强） */
+        html.br-dark-mode .recommend-card {
+            background: var(--gray-200);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-800);
+            border-radius: 12px;
+            padding: 12px 14px;
+            transition: all 0.2s ease;
+        }
+        html.br-dark-mode .recommend-card:hover {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        html.br-dark-mode .recommend-card:active {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .recommend-card-icon {
+            background: var(--gray-300);
+            border-radius: 8px;
+        }
+        html.br-dark-mode .recommend-card-name {
+            color: var(--gray-800);
+            font-size: var(--font-14);
+            font-weight: 600;
+        }
+        html.br-dark-mode .recommend-card-meta {
+            color: var(--gray-600);
+            font-size: var(--font-11);
+        }
+        html.br-dark-mode .recommend-card.favorited .recommend-card-dot::before {
+            color: #e53e3e;
+            text-shadow: 0 0 8px rgba(229,62,62,0.5);
+        }
+
+        /* 搜索结果项暗色（增强） */
+        html.br-dark-mode .search-result-item {
+            background: var(--gray-200);
+            border-color: rgba(255,255,255,0.07);
+            border-radius: 12px;
+            padding: 12px 14px;
+            transition: all 0.2s ease;
+        }
+        html.br-dark-mode .search-result-item:hover {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.12);
+            transform: translateX(2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        html.br-dark-mode .search-result-item:active {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .search-result-icon {
+            background: var(--gray-300);
+            border-radius: 8px;
+        }
+        html.br-dark-mode .search-result-name {
+            color: var(--gray-800);
+            font-size: var(--font-14);
+            font-weight: 600;
+        }
+        html.br-dark-mode .search-result-meta {
+            color: var(--gray-600);
+            font-size: var(--font-11);
+        }
+
+        /* 筛选按钮暗色 */
+        html.br-dark-mode .filter-btn {
+            background: var(--gray-300);
+            color: var(--gray-700);
+            border-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .filter-btn:hover {
+            background: var(--gray-400);
+        }
+        html.br-dark-mode .filter-btn.active {
+            background: var(--brand-red);
+            color: white;
+            box-shadow: 0 2px 8px var(--brand-glow);
+        }
+
+        /* 筛选芯片暗色 */
+        html.br-dark-mode .chip {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .chip:hover {
+            border-color: rgba(255,255,255,0.15);
+        }
+        html.br-dark-mode .chip.active {
+            background: var(--brand-red);
+            border-color: var(--brand-red);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(229,62,62,0.3);
+        }
+
+        /* 搜索框暗色 */
+        html.br-dark-mode .explore-input {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-800);
+            border-radius: 10px;
+            padding: 10px 14px;
+        }
+        html.br-dark-mode .explore-input:focus {
+            background: var(--gray-200);
+            border-color: var(--brand-red);
+            box-shadow: 0 0 0 3px rgba(229,62,62,0.15);
+        }
+
+        /* 语音搜索按钮暗色 */
+        html.br-dark-mode .btn-voice {
+            background: var(--brand-red);
+            color: #fff;
+            border: none;
+        }
+        html.br-dark-mode .btn-voice:hover {
+            background: #c53030;
+            box-shadow: 0 4px 12px rgba(229,62,62,0.4);
+        }
+        html.br-dark-mode .btn-voice:active {
+            transform: scale(0.97);
+        }
+
+        /* 探索选择器暗色 */
+        html.br-dark-mode .explore-picker {
+            background: var(--gray-200);
+            border-color: rgba(255,255,255,0.12);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        html.br-dark-mode .explore-picker-header {
+            color: var(--gray-800);
+            border-bottom-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .explore-picker-search {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .explore-picker-search:focus {
+            background: var(--gray-200);
+            border-color: var(--brand-red);
+        }
+        html.br-dark-mode .explore-picker-item {
+            border-bottom-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .explore-picker-item:hover {
+            background: var(--gray-300);
+        }
+        html.br-dark-mode .explore-picker-item-active {
+            background: rgba(229,62,62,0.15);
+        }
+        html.br-dark-mode .explore-picker-item-active .explore-picker-name {
+            color: var(--brand-red);
+            font-weight: 600;
+        }
+        html.br-dark-mode .explore-picker-name {
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .explore-picker-count {
+            color: var(--gray-500);
+        }
+        html.br-dark-mode .explore-picker-empty {
+            color: var(--gray-500);
+        }
+
+        /* 按钮组暗色 */
+        html.br-dark-mode .btn-row .btn {
+            border: 1px solid rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .btn-row .btn-search {
+            background: var(--gray-800);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .btn-row .btn-search:hover {
+            background: var(--gray-700);
+            border-color: rgba(255,255,255,0.15);
+        }
+        html.br-dark-mode .btn-row .btn-smart {
+            background: var(--gray-600);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .btn-row .btn-smart:hover {
+            background: var(--gray-500);
+            border-color: rgba(255,255,255,0.15);
+        }
+        html.br-dark-mode .btn-row .btn-reset {
+            background: var(--gray-300);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .btn-row .btn-reset:hover {
+            background: var(--gray-400);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .btn-voice-line {
+            margin-top: 8px;
+        }
+
+        /* 探索选择器底部操作栏暗色 */
+        html.br-dark-mode .explore-picker-footer {
+            background: var(--gray-100);
+            border-top-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .explore-picker-pill {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .explore-picker-pill:hover {
+            border-color: rgba(255,255,255,0.15);
+        }
+        html.br-dark-mode .explore-picker-pill.active {
+            background: var(--brand-red);
+            border-color: var(--brand-red);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(229,62,62,0.3);
+        }
+        /* 操作按钮：收藏、添加、删除 */
+        html.br-dark-mode .explore-picker-action-btn {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .explore-picker-action-btn:hover {
+            background: var(--gray-400);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .explore-picker-action-btn.primary {
+            background: var(--brand-red);
+            border-color: var(--brand-red);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(229,62,62,0.3);
+        }
+        html.br-dark-mode .explore-picker-action-btn.primary:hover {
+            background: #c53030;
+        }
+        /* 收藏夹图标 */
+        html.br-dark-mode .explore-picker-collection {
+            color: var(--gray-500);
+        }
+        html.br-dark-mode .explore-picker-collection-icon {
+            color: var(--brand-red);
+        }
+
+        /* 国家标签暗色 */
+        html.br-dark-mode .country-tag {
+            background: rgba(229,62,62,0.2);
+            color: #ff8a8a;
+        }
+
+        /* 语速徽标暗色 */
+        html.br-dark-mode .speech-rate-badge.fast {
+            background: rgba(229,62,62,0.15);
+            color: #ff8a8a;
+        }
+        html.br-dark-mode .speech-rate-badge.slow {
+            background: rgba(52,211,153,0.15);
+            color: #34d399;
+        }
+        html.br-dark-mode .speech-rate-badge.medium {
+            background: rgba(251,191,36,0.15);
+            color: #fbbf24;
+        }
+
+        /* 底部导航栏暗色 */
+        html.br-dark-mode .nav-bar {
+            background: rgba(8,9,10,0.95);
+            border-top-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .nav-icon {
+            color: var(--gray-500);
+        }
+        html.br-dark-mode .nav-item.active {
+            background: var(--brand-soft);
+        }
+        html.br-dark-mode .nav-item.active .nav-label {
+            color: var(--brand-red);
+        }
+        html.br-dark-mode .nav-item.active .nav-icon {
+            color: var(--brand-red);
+        }
+        html.br-dark-mode .nav-label {
+            color: var(--gray-500);
+        }
+
+        /* 迷你播放器暗色 */
+        html.br-dark-mode .bottom-player-bar {
+            background: linear-gradient(to top, var(--gray-200), rgba(18,19,22,0.95));
+            border-top-color: rgba(255,255,255,0.07);
+            box-shadow: 0 -4px 16px rgba(0,0,0,0.4);
+        }
+        html.br-dark-mode .mp-icon {
+            background: var(--brand-red);
+            box-shadow: 0 2px 10px var(--brand-glow);
+        }
+
+        /* 顶栏暗色 */
+        html.br-dark-mode .sticky-header {
+            background: linear-gradient(135deg, rgba(229,62,62,0.15) 0%, var(--gray-100) 100%);
+            border-bottom-color: rgba(255,255,255,0.07);
+            box-shadow: 0 2px 12px rgba(229,62,62,0.2);
+        }
+
+        /* Tab 导航暗色 */
+        html.br-dark-mode .tabs {
+            border-bottom-color: rgba(255,255,255,0.07);
+        }
+        html.br-dark-mode .tab {
+            color: var(--gray-500);
+        }
+        html.br-dark-mode .tab.active {
+            color: var(--gray-800);
+            border-bottom-color: var(--brand-red);
+        }
+
+        /* 搜索输入框暗色 */
+        html.br-dark-mode .explore-input {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-800);
+        }
+        html.br-dark-mode .explore-input:focus {
+            border-color: var(--brand-red);
+        }
+        html.br-dark-mode .explore-input::placeholder {
+            color: var(--gray-500);
+        }
+
+        /* 语音搜索按钮暗色 */
+        html.br-dark-mode .btn-voice {
+            background: var(--brand-soft);
+            border-color: var(--brand-border);
+            color: #ff8a8a;
+        }
+        html.br-dark-mode .btn-voice:hover {
+            background: rgba(229,62,62,0.2);
+            box-shadow: 0 4px 12px var(--brand-glow);
+        }
+
+        /* 筛选芯片暗色 */
+        html.br-dark-mode .chip {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-600);
+        }
+        html.br-dark-mode .chip.active {
+            background: var(--brand-soft);
+            border-color: var(--brand-border);
+            color: #ff8a8a;
         }
 
         /* ============ D1 全屏播放详情页 ============ */
@@ -2353,17 +3167,17 @@
                 border: 1px solid var(--gray-300);
                 box-shadow: none;
             }
-            .paged-load-more { border-color: #333; color: var(--primary-light); }
-            .paged-load-more:active { background: #333; }
-            .explore-picker { background: #272727; border-color: #444; }
-            .explore-picker-header { border-color: #444; color: #d4d4d4; }
-            .explore-picker-search { background: #1f1f1f; border-color: #444; color: #e5e5e5; }
-            .explore-picker-item { border-color: #333; }
-            .explore-picker-item:active { background: #333; }
+            .paged-load-more { border-color: rgba(255,255,255,0.07); color: var(--primary-light); }
+            .paged-load-more:active { background: var(--gray-300); }
+            .explore-picker { background: var(--gray-400); border-color: rgba(255,255,255,0.07); }
+            .explore-picker-header { border-color: rgba(255,255,255,0.07); color: var(--gray-700); }
+            .explore-picker-search { background: var(--gray-400); border-color: rgba(255,255,255,0.07); color: var(--gray-800); }
+            .explore-picker-item { border-color: rgba(255,255,255,0.07); }
+            .explore-picker-item:active { background: var(--gray-300); }
             .explore-picker-item-active { background: rgba(var(--primary-rgb),0.2); }
             .explore-picker-item-active .explore-picker-name { color: var(--primary-light); font-weight: 600; }
-            .explore-picker-name { color: #d4d4d4; }
-            .explore-picker-empty { color: #888; }
+            .explore-picker-name { color: var(--gray-700); }
+            .explore-picker-empty { color: var(--gray-500); }
             .category-card-dot.delay-good { color: #4caf50; }
             .category-card-dot.delay-warn { color: #ffb300; }
             .category-card-dot.delay-bad { color: #ef5350; }
@@ -2375,11 +3189,11 @@
             .speech-rate-badge.slow { background: rgba(76,175,80,0.18); color: #81c784; }
             .speech-rate-badge.medium { background: rgba(255,179,0,0.18); color: #ffd54f; }
             .speech-rate-badge.fast { background: rgba(239,83,80,0.18); color: #ef9a9a; }
-            .explore-input { background: #272727; border-color: #333; color: #e5e5e5; }
-            .explore-picker { background: #1f1f1f; }
-            .explore-picker-search { background: #272727; border-color: #333; color: #e5e5e5; }
-            .explore-picker-item { border-color: #333; }
-            .explore-picker-item:active { background: #333; }
+            .explore-input { background: var(--gray-400); border-color: rgba(255,255,255,0.07); color: var(--gray-800); }
+            .explore-picker { background: var(--gray-300); }
+            .explore-picker-search { background: var(--gray-400); border-color: rgba(255,255,255,0.07); color: var(--gray-800); }
+            .explore-picker-item { border-color: rgba(255,255,255,0.07); }
+            .explore-picker-item:active { background: var(--gray-300); }
         }
 
         .spp-recommend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -2428,12 +3242,12 @@
             .spp-close { background: transparent; box-shadow: none; }
             .spp-close-arrow { color: var(--primary-light); text-shadow: none; }
             .spp-close:active { transform: scale(0.92); opacity: 0.7; box-shadow: none; }
-            .spp-now-text { color: #e5e5e5; }
-            .spp-now-empty .spp-now-text { color: #666; }
-            .spp-now-meta { color: #888; }
+            .spp-now-text { color: var(--gray-800); }
+            .spp-now-empty .spp-now-text { color: var(--gray-500); }
+            .spp-now-meta { color: var(--gray-600); }
             .spp-now-playing { background: rgba(var(--primary-rgb),0.08); border-color: rgba(var(--primary-rgb),0.2); }
             .spp-upcoming { background: rgba(var(--primary-rgb),0.08); border-color: rgba(var(--primary-rgb),0.15); }
-            .spp-upcoming-title { color: #e5e5e5; }
+            .spp-upcoming-title { color: var(--gray-800); }
             .spp-upcoming-time { color: var(--primary-light); }
             .spp-upcoming .spp-section-label { color: var(--primary-light); }
             .spp-progress-bar { background: rgba(255,255,255,0.1); }
@@ -3822,13 +4636,13 @@
                 color: var(--gray-500);
             }
             .category-tabs {
-                background: #171717;
+                background: var(--gray-100);
             }
             .category-tab {
-                color: #999;
+                color: var(--gray-600);
             }
             .category-tab:hover {
-                color: #ddd;
+                color: var(--gray-700);
             }
             .category-tab.active {
                 color: #fff;
@@ -5592,32 +6406,34 @@
         /* ============ 用户手动暗色/亮色模式覆盖 ============ */
         /* br-dark-mode 类强制暗色，br-light-mode 类强制亮色 */
         html.br-dark-mode {
-            --dark: #171717;
-            --dark-light: #1a1a1a;
+            --dark: #08090a;
+            --dark-light: #121316;
             /* 质感 token 随暗色翻转（根治：凡 var(--card-surface/--card-border) 的卡片/磁贴/输入框暗色不再白底，
                含 1278 高特异性选择器 .explore-results .category-card 等 10 处；与既有逐类 br-dark 覆盖取值一致） */
             --card-surface: var(--gray-200);
             --card-border: var(--gray-300);
-            --gray-100: #1f1f1f;
-            --gray-200: #272727;
-            --gray-300: #333333;
-            --gray-400: #404040;
-            --gray-500: #737373;
-            --gray-600: #a3a3a3;
+            --surface: #121316;
+            --surface-border: rgba(255,255,255,0.07);
+            --gray-100: #0a0b0c;
+            --gray-200: #121316;
+            --gray-300: #1a1b1e;
+            --gray-400: #222328;
+            --gray-500: #52565b;
+            --gray-600: #93979b;
             --gray-700: #d4d4d4;
-            --gray-800: #e5e5e5;
-            --gray-900: #f5f5f5;
+            --gray-800: #f0f1f2;
+            --gray-900: #ffffff;
             --brand-red: #e53e3e;
             --brand-red-rgb: 229,62,62;
             --brand-soft: rgba(229,62,62,0.15);
             --brand-border: rgba(229,62,62,0.3);
             --brand-glow: rgba(229,62,62,0.4);
-            --shadow-sm: 0 2px 4px rgba(0,0,0,0.3);
-            --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
-            --shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
+            --shadow-sm: 0 2px 4px rgba(0,0,0,0.4);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
+            --shadow-lg: 0 8px 24px rgba(0,0,0,0.6);
         }
         html.br-dark-mode body {
-            background: linear-gradient(135deg, #171717 0%, #1a1a1a 100%);
+            background: var(--gray-100);
         }
         html.br-dark-mode .app-container {
             background: var(--gray-100);
@@ -5959,12 +6775,12 @@
         html.br-dark-mode .spp-close { background: transparent; box-shadow: none; }
         html.br-dark-mode .spp-close-arrow { color: var(--primary-light); text-shadow: none; }
         html.br-dark-mode .spp-close:active { opacity: 0.7; box-shadow: none; }
-        html.br-dark-mode .spp-now-text { color: #e5e5e5; }
-        html.br-dark-mode .spp-now-empty .spp-now-text { color: #666; }
-        html.br-dark-mode .spp-now-meta { color: #888; }
+        html.br-dark-mode .spp-now-text { color: var(--gray-800); }
+        html.br-dark-mode .spp-now-empty .spp-now-text { color: var(--gray-500); }
+        html.br-dark-mode .spp-now-meta { color: var(--gray-600); }
         html.br-dark-mode .spp-now-playing { background: rgba(var(--primary-rgb),0.08); border-color: rgba(var(--primary-rgb),0.2); }
         html.br-dark-mode .spp-upcoming { background: rgba(var(--primary-rgb),0.08); border-color: rgba(var(--primary-rgb),0.15); }
-        html.br-dark-mode .spp-upcoming-title { color: #e5e5e5; }
+        html.br-dark-mode .spp-upcoming-title { color: var(--gray-800); }
         html.br-dark-mode .spp-upcoming-time { color: var(--primary-light); }
         html.br-dark-mode .spp-upcoming .spp-section-label { color: var(--primary-light); }
         html.br-dark-mode .spp-progress-bar { background: rgba(255,255,255,0.1); }
