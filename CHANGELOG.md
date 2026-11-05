@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1310 | 6.19.24 | 2026-11-06 | patch | favicon 兜底率：修复本地 /icons/ 404 误拉黑本站 origin——本站域永不入 24h 黑名单，避免废掉全站其他台的服务端按需代理 |
 | 1309 | 6.19.23 | 2026-11-06 | patch | favicon 兜底率：记忆命中 mono 短路——记忆判定为 monogram 的台不再重探死源（重载 404 归零） |
 | 1308 | 6.19.22 | 2026-11-06 | patch | favicon 兜底率：候选扩充+单字 monogram 终级兜底+localStorage 记忆（不再逐台反复 404） |
 | 1307 | 6.19.21 | 2026-11-06 | patch | 轮询治理：/stats 5→1、heartbeat 4→1、迷你条副标题 ICY/EPG 双写收口 |

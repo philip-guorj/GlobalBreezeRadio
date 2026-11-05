@@ -180,6 +180,9 @@ function _favFailMap() {
 function _favMarkFail(url) {
     var d = _favDomain(url);
     if (!d) return;
+    // 本站 origin（本地固化图标 /icons/、代理 /proxy/icon）永不拉黑：本地 404 只代表未预下载，
+    // 拉黑会废掉全站其他台的服务端按需代理（级联在 advance 阶段就被 _favIsFailed 拦死）
+    try { if (typeof location !== 'undefined' && location.host && d === location.host.toLowerCase()) return; } catch (e) {}
     var map = _favFailMap();
     map[d] = Date.now() + 24 * 3600 * 1000;
     try { localStorage.setItem(_FAV_FAIL_LSKEY, JSON.stringify(map)); } catch (e) { /* ignore */ }

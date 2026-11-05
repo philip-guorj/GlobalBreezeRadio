@@ -69,6 +69,7 @@ const localStorageMock = {
 const sandbox = {
     window: {},
     document: { querySelectorAll: () => [] },
+    location: { host: 'dev.example' },
     localStorage: localStorageMock,
     Image: FakeImage,
     setTimeout, clearTimeout,
@@ -347,6 +348,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         img.currentSrc = 'https://dev.example/icons/cd/87654321.png';
         W._faviconLoadOk(img);
         eq(W._BRFavMem.get('u8'), { v: 'https://dev.example/icons/cd/87654321.png' });
+    });
+    ok('终级拉黑防护：本地 /icons/ 404 不拉黑本站 origin（不废其他台的代理级）', () => {
+        W._faviconMarkFail('https://dev.example/icons/ee/99999999.png');
+        assert.strictEqual(W._faviconIsFailed('https://dev.example/icons/ab/1234.png'), false, '本站 origin 不得入黑名单');
+        W._faviconMarkFail('https://dead.example/x.png');
+        assert.strictEqual(W._faviconIsFailed('https://dead.example/y.png'), true, '远端死源域名照旧拉黑 24h');
     });
 
     console.log('\n✅ ' + passed + ' 项全部通过\n');
