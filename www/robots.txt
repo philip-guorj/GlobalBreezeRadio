@@ -1,0 +1,8 @@
+# 寰宇听风 GlobalBreezeRadio — robots.txt
+# 静态站点对外收录；API/认证/代理/热更包不收录
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /proxy/
+Disallow: /web-updates/
