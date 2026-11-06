@@ -240,11 +240,11 @@ const translations = {
         // === Login / Auth ===
         authSubtitle: '电台也体检，越听越舒服',
         authFeatGlobal: '畅听全球',
-        authFeatGlobalDesc: '全球4万多个电台，每日进行连通性检测',
+        authFeatGlobalDesc: '全球5万多个电台，每日进行连通性检测',
         authFeatVolStab: '音量稳定',
         authFeatVolStabDesc: '自动平衡不同电台音量差异，听感更舒适',
         authFeatRecommend: '智能推荐',
-        authFeatRecommendDesc: 'AI接入，研究收听习惯，推荐喜欢的电台',
+        authFeatRecommendDesc: 'AI接入，学习收听习惯，推荐喜欢的电台',
         authHowTo: '如何开始',
         authStepName: '填写昵称',
         authStepEmail: '输入邮箱',
@@ -1332,7 +1332,7 @@ const translations = {
         // === Login / Auth ===
         authSubtitle: 'Healthy Streams, Happier Ears',
         authFeatGlobal: 'Hear the world',
-        authFeatGlobalDesc: '40,000+ stations, daily health scan;',
+        authFeatGlobalDesc: '50,000+ stations, daily health scan;',
         authFeatVolStab: 'Stable Volume',
         authFeatVolStabDesc: 'Auto-balance loudness across stations',
         authFeatRecommend: 'Smart Recommendations',
