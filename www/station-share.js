@@ -830,7 +830,7 @@
         if (stationsSection) stationsSection.style.display = 'none';
         if (pageHome) pageHome.style.display = 'block';
         // 切换分类时确保其他页面容器关闭（防止从"我的"/历史/探索页切换分类后残留）
-        ['pageMine', 'pageRecording', 'pageHistory', 'pageExplore'].forEach(function(id) {
+        ['pageMine', 'pageRecording', 'pageExplore'].forEach(function(id) {
             var el = document.getElementById(id);
             if (el) el.classList.remove('active');
         });
@@ -867,15 +867,37 @@
                 _renderDiscoveryPage(pageHome);
                 break;
             case 'category':
-                if (typeof window.renderCategoryTilePage === 'function') {
-                    window.renderCategoryTilePage(pageHome);
-                } else {
-                    _renderExplorePage(pageHome);
-                }
+                // 分类磁贴页已并入底部「探索」页（category-tiles.js 随合并移除）；残留入口回退到旧探索视图
+                _renderExplorePage(pageHome);
+                break;
+            case 'history':
+                _renderHistoryView(pageHome);
                 break;
             case 'explore':
                 _renderExplorePage(pageHome);
                 break;
+        }
+    }
+
+    /**
+     * 渲染「历史」视图（首页内第三 tab，原独立 pageHistory 已并入）：
+     * 结构同原 pageHistory 内容（serif 页头 + #historyList），动态注入后由
+     * station-history.js 的 refreshHistoryPage 填充；#historyList 节点每次重建，
+     * 其内部按节点重绑事件委托。
+     */
+    function _renderHistoryView(pageHome) {
+        var _t = window.t || function(k, fb) { return fb || k; };
+        pageHome.innerHTML = '<div class="category-content"><div class="mine-page-content">'
+            + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">'
+            + '<span id="historyPageTitle">' + _t('pageHistoryTitle', '近期收听') + '</span>'
+            + '<span class="serif-group-title-sub" id="historySub">' + _t('historySub', '过去 7 天的收听记录') + '</span>'
+            + '</div>'
+            + '<div class="history-list" id="historyList">'
+            + '<div class="history-loading">' + _t('exploreLoading', '加载中...') + '</div>'
+            + '</div>'
+            + '</div></div>';
+        if (typeof window.refreshHistoryPage === 'function') {
+            window.refreshHistoryPage();
         }
     }
 

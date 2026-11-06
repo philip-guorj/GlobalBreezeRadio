@@ -637,6 +637,8 @@
             + '  <div class="explore-tiles" id="exploreTiles">'
             + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileContinent', '大洲') + '</div><div class="explore-tiles-grid" id="exploreTilesContinent"></div></div>'
             + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileCategory', '类型') + '</div><div class="explore-tiles-grid" id="exploreTilesCat"></div></div>'
+            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileScene', '场景') + '</div><div class="explore-tiles-grid" id="exploreTilesScene"></div></div>'
+            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileContent', '内容') + '</div><div class="explore-tiles-grid" id="exploreTilesContent"></div></div>'
             + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileLanguage', '语言') + '</div><div class="explore-tiles-grid" id="exploreTilesLang"></div></div>'
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
@@ -720,6 +722,30 @@
         { value: 'talk', labelKey: 'exploreTalk', fb: 'Talk', emoji: '💬', grad: ['#ef6c00', '#ffb74d'] },
         { value: 'religious', labelKey: 'exploreReligious', fb: 'Religious', emoji: '🙏', grad: ['#4a148c', '#9575cd'] },
         { value: 'entertainment', labelKey: 'exploreEntertainment', fb: 'Entertainment', emoji: '🎬', grad: ['#303f9f', '#7986cb'] }
+    ];
+    // 场景磁贴组（原分类页「此刻想听什么」组并入；口径 /explore?category=，整词边界匹配；
+    // 不在 /categories 统计口径内 → 无台数徽标；i18n 复用 scene* 键）
+    var _TILE_SCENE_META = [
+        { value: 'chill',       labelKey: 'sceneChill',       fb: 'Chill',       emoji: '🎧', grad: ['#1565c0', '#64b5f6'] },
+        { value: 'ambient',     labelKey: 'sceneAmbient',     fb: 'Ambient',     emoji: '🌙', grad: ['#4527a0', '#9575cd'] },
+        { value: 'romantic',    labelKey: 'sceneRomance',     fb: 'Romantic',    emoji: '💞', grad: ['#ad1457', '#f48fb1'] },
+        { value: 'vacation',    labelKey: 'sceneVacation',    fb: 'Vacation',    emoji: '🏖️', grad: ['#ef6c00', '#ffd54f'] },
+        { value: 'party',       labelKey: 'sceneParty',       fb: 'Party',       emoji: '🎉', grad: ['#7b1fa2', '#ffab40'] },
+        { value: 'holiday',     labelKey: 'sceneHoliday',     fb: 'Holiday',     emoji: '🎄', grad: ['#c62828', '#66bb6a'] },
+        { value: 'workout',     labelKey: 'sceneWorkout',     fb: 'Workout',     emoji: '🏃', grad: ['#e64a19', '#ffcc80'] },
+        { value: 'soft',        labelKey: 'sceneSoft',        fb: 'Soft',        emoji: '🌸', grad: ['#ec407a', '#f8bbd0'] },
+        { value: 'meditation',  labelKey: 'sceneMeditation',  fb: 'Meditation',  emoji: '🧘', grad: ['#2e7d32', '#a5d6a7'] },
+        { value: 'whitenoise',  labelKey: 'sceneWhiteNoise',  fb: 'White Noise', emoji: '🌊', grad: ['#01579b', '#80deea'] },
+        { value: 'sleep',       labelKey: 'sceneSleep',       fb: 'Sleep',       emoji: '😴', grad: ['#283593', '#7986cb'] }
+    ];
+    // 内容类磁贴组（原分类页「内容类」组并入，去重：新闻/谈话/体育/娱乐/宗教 与类型组重叠，只留新增 6 个；无徽标）
+    var _TILE_CONTENT_META = [
+        { value: 'economy',    labelKey: 'exploreEconomy', fb: 'Economy', emoji: '💰', grad: ['#b8860b', '#ffca28'] },
+        { value: 'technology', labelKey: 'exploreTech',    fb: 'Tech',    emoji: '💻', grad: ['#00838f', '#4dd0e1'] },
+        { value: 'culture',    labelKey: 'exploreCulture', fb: 'Culture', emoji: '🎭', grad: ['#ad1457', '#f06292'] },
+        { value: 'kids',       labelKey: 'exploreKids',    fb: 'Kids',    emoji: '🧸', grad: ['#e65100', '#ffca28'] },
+        { value: 'drama',      labelKey: 'genreDrama',     fb: 'Drama',   emoji: '戏',  grad: ['#6a1b9a', '#ba68c8'] },
+        { value: 'general',    labelKey: 'exploreGeneral', fb: 'General', emoji: '📡', grad: ['#263238', '#90a4ae'] }
     ];
     // 音乐流派细分（探索页音乐磁贴二级下钻）：与分类页音乐组小类同源（category-tiles.js），i18n 复用 genre* 键
     var _TILE_MUSIC_GENRES = [
@@ -839,6 +865,19 @@
                 return _exploreTileBtn(meta, d ? d.total : 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
             }).join('');
         });
+        // 场景/内容组（并入自分类页）：定义静态、无需请求；点磁贴走 _exploreTileCat 统一筛选
+        var sceneGrid = document.getElementById('exploreTilesScene');
+        if (sceneGrid) {
+            sceneGrid.innerHTML = _TILE_SCENE_META.map(function(meta, i) {
+                return _exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
+            }).join('');
+        }
+        var contentGrid = document.getElementById('exploreTilesContent');
+        if (contentGrid) {
+            contentGrid.innerHTML = _TILE_CONTENT_META.map(function(meta, i) {
+                return _exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
+            }).join('');
+        }
         // 语言组（Top 15）
         fetchJson('/languages?limit=15').then(function(j) {
             var rows = (j && j.data) || [];

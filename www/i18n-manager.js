@@ -273,7 +273,7 @@ const translations = {
         historyNoData: '暂无收听记录',
         historyLoading: '正在为你找回过去的声音...',
         historyLoadError: '加载失败',
-        // === 收听历史页（独立页，底部 Tab「历史」） ===
+        // === 收听历史（首页内 Tab「历史」视图，2026-11-06 由独立页并入） ===
         pageHistoryTitle: '近期收听',
         phLoading: '正在加载收听历史…',
         phFailed: '收听历史加载失败，请检查网络后重试。',
@@ -281,7 +281,7 @@ const translations = {
         phEmptySub: '打开任意电台收听 30 秒以上，就会出现在这里。',
         recSub: '本地音频文件管理',
         historySub: '过去 7 天的收听记录',
-        // === 分类页（底部/首页「分类」tab，磁贴分组页） ===
+        // === 分类磁贴（2026-11-06 起并入底部「探索」页，独立分类 tab 已移除） ===
         catPageTitle: '分类',
         catPageSub: '按场景、音乐、内容、语言或地区找台',
         exploreTitle: '探索',
@@ -359,6 +359,7 @@ const translations = {
         recommendTitle: '为你推荐',
         recommendPersonal: '猜你喜欢',
         recommendPersonalSub: '常听 Top + AI 推荐',
+        continueListen: '继续收听',
         viewAll: '查看全部',
         allScenePlaylists: '🎵 全部场景歌单',
         // 场景歌单标签翻译
@@ -625,6 +626,8 @@ const translations = {
         contOceania: '大洋洲',
         exploreTileContinent: '大洲',
         exploreTileCategory: '类型',
+        exploreTileScene: '场景',
+        exploreTileContent: '内容',
         exploreTileLanguage: '语言',
         exploreTileBack: '磁贴',
         exploreCountrySearchPh: '搜索国家（中/英名）...',
@@ -632,7 +635,7 @@ const translations = {
         exploreStateNation: '全国',
         exploreStateSearchPh: '搜索省 / 州...',
         exploreStateDrillLabel: '省 / 州',
-        exploreTileHint: '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索',
+        exploreTileHint: '点磁贴按大洲 / 类型 / 场景 / 语言探索；输入电台名关键词可直接搜索',
         stationUnit: '台',
         catNearbyStation: '附近电台',
         catLocalHot: '本地热播',
@@ -1449,6 +1452,7 @@ const translations = {
         recommendTitle: 'Recommended',
         recommendPersonal: 'For You',
         recommendPersonalSub: 'Top listened + AI pick',
+        continueListen: 'Resume listening',
         viewAll: 'View All',
         allScenePlaylists: '🎵 All Scene Playlists',
         // Scene playlist label translations
@@ -1715,6 +1719,8 @@ const translations = {
         contOceania: 'Oceania',
         exploreTileContinent: 'Continents',
         exploreTileCategory: 'Genres',
+        exploreTileScene: 'Scenes',
+        exploreTileContent: 'Content',
         exploreTileLanguage: 'Languages',
         exploreTileBack: 'Tiles',
         exploreCountrySearchPh: 'Search countries...',
@@ -1722,7 +1728,7 @@ const translations = {
         exploreStateNation: 'Nationwide',
         exploreStateSearchPh: 'Search states / provinces...',
         exploreStateDrillLabel: 'States',
-        exploreTileHint: 'Tap a tile to explore by continent / genre / language, or type a keyword to search directly',
+        exploreTileHint: 'Tap a tile to explore by continent / genre / scene / language, or type a keyword to search directly',
         catNearbyStation: 'Nearby Stations',
         catHot: 'Global Hot',
         catHotSub: 'By global popularity',

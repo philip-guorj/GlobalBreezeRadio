@@ -333,6 +333,7 @@
         if (_loading) return;
         var list = _el('historyList');
         if (!list) return;
+        _ensureListBinding();
         var hadContent = list.children.length > 0 &&
             !list.querySelector('.history-loading, .history-empty');
         if (!hadContent) {
@@ -350,17 +351,23 @@
         });
     };
 
-    // 事件委托：一次绑定，行点击播放
-    var listEl = _el('historyList');
-    if (listEl) {
-        listEl.addEventListener('click', _onListClick);
-        listEl.addEventListener('keydown', _onListKey);
+    // 事件委托：每个 #historyList 节点绑定一次，行点击播放。
+    // 历史视图 2026-11-06 起为首页内动态注入视图：节点每次切换重建，
+    // 旧节点丢弃、新节点无标记 → 按节点重绑，永不漏绑/重绑。
+    var _boundList = null;
+    function _ensureListBinding() {
+        var list = _el('historyList');
+        if (!list || list === _boundList) return;
+        _boundList = list;
+        list.addEventListener('click', _onListClick);
+        list.addEventListener('keydown', _onListKey);
     }
 
     // 语言切换时刷新已渲染的历史列表（动态内容不会自动跟随 applyTranslations）
     if (window.eventBus && typeof window.eventBus.on === 'function') {
         window.eventBus.on('language-changed', function () {
-            if (listEl && listEl.children.length && !listEl.querySelector('.history-loading')) {
+            var list = _el('historyList');
+            if (list && list.children.length && !list.querySelector('.history-loading')) {
                 _render(_groupByDay(_rows));
             }
         });

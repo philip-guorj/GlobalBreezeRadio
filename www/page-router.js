@@ -12,8 +12,7 @@
     var PAGE_IDS = {
         home: 'pageHome',
         explore: 'pageExplore',
-        mine: 'pageMine',
-        history: 'pageHistory'
+        mine: 'pageMine'
     };
 
     // 底部导航按钮ID映射
@@ -21,7 +20,6 @@
     var NAV_IDS = {
         home: 'navHome',
         explore: 'navSearch',
-        history: 'navHistory',
         mine: 'navMine'
     };
 
@@ -65,7 +63,7 @@
         } catch (e) {}
 
         // 切换时控制页面元素的可见性
-        // 分类标签栏仅在主页显示；收听历史已是底部一级 tab（pageHistory），不再借用顶部分类栏
+        // 分类标签栏仅在主页显示（推荐/收藏/历史均为首页内视图；2026-11-06 历史上移后无独立历史页）
         var isHome = (page === 'home');
         var stationsSection = document.getElementById('stationsSection');
         var categoryTabs = document.getElementById('categoryTabs');
@@ -123,12 +121,6 @@
                 }
                 if (typeof window.mineCollapseAll === 'function') {
                     window.mineCollapseAll();
-                }
-                break;
-            case 'history':
-                // 收听历史页：刷新近一周收听记录
-                if (typeof window.refreshHistoryPage === 'function') {
-                    window.refreshHistoryPage();
                 }
                 break;
         }

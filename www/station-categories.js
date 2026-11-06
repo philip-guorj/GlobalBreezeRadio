@@ -69,6 +69,51 @@ function _recIcon(name) {
     return '<svg class="rec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (M[name] || M.sparkles) + '</svg>';
 }
 
+/**
+     * 「继续收听」快捷条：最近一台可回播电台，一键接着听（主循环护栏：
+     * 历史上移为首页内 tab 后，从首页直达最近收听）。
+     * 数据源与历史视图同源（fetchListeningHistory）；无记录 / 无回播地址 → 保持 hidden。
+     */
+function _fillContinueListenBar() {
+    var bar = document.getElementById('continueListenBar');
+    if (!bar || typeof window.fetchListeningHistory !== 'function') return;
+    var _t = window.t || function(k, fb) { return fb || k; };
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    window.fetchListeningHistory(1, 0).then(function(resp) {
+        var rows = resp && resp.data ? resp.data : (Array.isArray(resp) ? resp : []);
+        var r = rows && rows[0];
+        if (!r) return;
+        var name = r.station_name || r.name || '';
+        var url = '';
+        try {
+            url = (typeof resolveStreamUrl === 'function') ? (resolveStreamUrl(r) || '')
+                : (r.url_resolved || r.url || '');
+        } catch (e) { url = r.url_resolved || r.url || ''; }
+        if (!name || !url) return;
+        var favicon = r.favicon || '';
+        var sid = String(r.station_id != null ? r.station_id : '');
+        bar.hidden = false;
+        bar.innerHTML = '<span class="continue-listen-label">' + esc(_t('continueListen', '继续收听')) + '</span>'
+            + '<button class="continue-listen-station" type="button" data-url="' + esc(url)
+            + '" data-name="' + esc(name) + '" data-favicon="' + esc(favicon) + '" data-sid="' + esc(sid) + '">'
+            + (favicon && /^https?:\/\//i.test(favicon) ? '<img class="continue-listen-icon" src="' + esc(favicon) + '" alt="">' : '')
+            + '<span class="continue-listen-name">' + esc(name) + '</span>'
+            + '<span class="continue-listen-play" aria-hidden="true">▶</span>'
+            + '</button>';
+        var btn = bar.querySelector('.continue-listen-station');
+        if (btn) {
+            btn.addEventListener('click', function() {
+                if (typeof window.playStationByUrl === 'function') {
+                    window.playStationByUrl(url, name, favicon, sid, {});
+                }
+            });
+        }
+    }).catch(function() { /* 无记录或失败 → 保持隐藏 */ });
+}
+
 function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
         var html = '<div class="category-content">';
@@ -105,6 +150,7 @@ function _renderRecommendPage(container) {
         html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
         html += '<div class="recommend-header"><span class="recommend-icon">' + _recIcon('sparkles') + '</span><span class="serif-group-title">' + _t('recommendPersonal')
             + '<span class="serif-group-title-sub">' + _t('recommendPersonalSub') + '</span></span></div>';
+        html += '<div class="continue-listen-bar" id="continueListenBar" hidden></div>';
         html += '<div class="recommend-grid" id="recommendGrid">';
         html += '<div class="recommend-loading">' + _skeletonGrid(8) + '</div>';
         html += '</div></div>';
@@ -207,6 +253,7 @@ function _renderRecommendPage(container) {
         html += '</div>';
         container.innerHTML = html;
         _bindCategoryItemEvents(container);
+        _fillContinueListenBar();
 
         // 推荐页手风琴折叠：每次进入按保存状态恢复（初访默认展开「本地热播」，该栏目无数据时自动回退到首个栏目）
         // 存储键带 V3：初访默认展开项由「猜你喜欢」改为「本地热播」，沿用旧键会让已访问过的用户
