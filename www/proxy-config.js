@@ -106,6 +106,36 @@
     //   以绕过 workers.dev 的 SNI 阻断，提升国内可达性；原 workers.dev 地址仅作兜底）
     var BR_CF_WORKER_PROXY_URL = 'https://proxy.breezeradio.com.cn/proxy/audio?url=';
 
+    // ============ HLS 代理基址分流（2026-11-06）============
+    // 国外/未知 host 的 HLS 走 CF 边缘（proxy.breezeradio.com.cn，同 worker 已在跑），
+    // 国内 host 的 HLS 继续走腾讯主代理。
+    // 依据（2026-11-06 晚实测，同一批国外 HLS 台各取 4 个分片下载总耗时）：
+    //   腾讯机 16.9s(AlJazeera) / 9.6s(RadioItalia) / playlist 6.8s(RFE)
+    //   CF 边缘 6.0s / 4.7s / 1.4s，且分片 TTFB 抖动 0.85–1.15s（腾讯 1.0–6.1s）。
+    //   根因：国外源站从腾讯机出网要走「国内→海外」段，晚高峰拥塞；CF 边缘→海外源站是海外到海外。
+    //   国内源站反过来（腾讯机国内→国内快，绕 CF 反而慢），故按 host 分流而不是一刀切。
+    var BR_HLS_PROXY_TENCENT = 'https://breezeradio.com.cn/proxy/audio.m3u8?url=';
+    var BR_HLS_PROXY_CF = 'https://proxy.breezeradio.com.cn/proxy/audio.m3u8?url=';
+    window.BR_HLS_PROXY_TENCENT = BR_HLS_PROXY_TENCENT;
+    window.BR_HLS_PROXY_CF = BR_HLS_PROXY_CF;
+
+    // force: undefined=按 host 判定 | 'tencent' | 'cf'
+    window.brHlsProxyBase = function(url, force) {
+        if (force === 'tencent') return BR_HLS_PROXY_TENCENT;
+        if (force === 'cf') return BR_HLS_PROXY_CF;
+        var domestic = false;
+        try {
+            domestic = !!(window.isDomesticDirectUrl && window.isDomesticDirectUrl(url));
+        } catch (e) { /* 判定失败按国外处理（CF 更安全） */ }
+        return domestic ? BR_HLS_PROXY_TENCENT : BR_HLS_PROXY_CF;
+    };
+
+    // 首选基址致命失败时换另一侧重试一次（CF 侧超限/节点异常 → 回腾讯；反之亦然）
+    window.brHlsProxyBaseAlt = function(url, cur) {
+        var cf = BR_HLS_PROXY_CF, tx = BR_HLS_PROXY_TENCENT;
+        return (cur === cf) ? tx : cf;
+    };
+
     // ============ 出口优先级（2026-09-27 按需求改为「CF 优先」）============
     // 需求：把出口链起点从 直连/主代理 改为【CF Worker 优先】。
     //   目标链：CF Worker(2) → 主代理腾讯(1) → 源站直连(0) → 明文 http(3)

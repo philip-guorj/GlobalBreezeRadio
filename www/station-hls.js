@@ -137,18 +137,39 @@ function _hlsConfig(loader) {
 window._hlsConfig = _hlsConfig;
 
 async function _loadHlsViaProxy(m3u8Url, audioEl, index) {
-    var pb = (window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=';
-    var hls = new Hls(_hlsConfig(_createHlsProxyLoader(pb)));
-    hls.loadSource(m3u8Url);
-    hls.attachMedia(audioEl);
-    audioEl._hls = hls;
-    // CORS 受限台只能走代理（浏览器直连必被跨域拦），出口为主代理；主代理致命失败时
-    // 原来只 console.error（用户侧表现为"点了没反应、静默无声"），现补一次 UI 反馈。
-    hls.on(Hls.Events.ERROR, function(ev, data) {
-        if (!data.fatal) return;
-        console.error('[HLS] 代理加载 致命:', data.type, data.details);
-        if (window.markStationInvalidIcon) window.markStationInvalidIcon(index);
-    });
+    // 代理基址按 host 分流（2026-11-06）：国外/未知 → CF 边缘，国内 → 腾讯主代理。
+    // 见 www/proxy-config.js 的 brHlsProxyBase（含当时实测数据）。
+    var pb = (typeof window.brHlsProxyBase === 'function')
+        ? window.brHlsProxyBase(m3u8Url)
+        : ((window.RadioConfig && window.RadioConfig.cloudProxyUrl) || 'https://breezeradio.com.cn/proxy/audio?url=');
+    var _altTried = false;
+
+    function _start(base) {
+        var hls = new Hls(_hlsConfig(_createHlsProxyLoader(base)));
+        hls.loadSource(m3u8Url);
+        hls.attachMedia(audioEl);
+        audioEl._hls = hls;
+        // CORS 受限台只能走代理（浏览器直连必被跨域拦）。首选出口致命失败时
+        // 换另一侧重试一次（CF↔腾讯），两侧都失败才标记该台不可播。
+        hls.on(Hls.Events.ERROR, function(ev, data) {
+            if (!data.fatal) return;
+            if (hls !== audioEl._hls) return;              // 已被新的播放替换
+            if (!_altTried && typeof window.brHlsProxyBaseAlt === 'function') {
+                var alt = window.brHlsProxyBaseAlt(m3u8Url, base);
+                if (alt && alt !== base) {
+                    _altTried = true;
+                    console.warn('[HLS] 代理出口致命失败(' + data.type + '/' + data.details + ')，换出口重试: ' + alt.substring(0, 80));
+                    try { hls.destroy(); } catch (e) {}
+                    audioEl._hls = null;
+                    setTimeout(function() { if (!audioEl._hls) _start(alt); }, 300);
+                    return;
+                }
+            }
+            console.error('[HLS] 代理加载 致命:', data.type, data.details);
+            if (window.markStationInvalidIcon) window.markStationInvalidIcon(index);
+        });
+    }
+    _start(pb);
 }
 window._loadHlsViaProxy = _loadHlsViaProxy;
 

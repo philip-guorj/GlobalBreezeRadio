@@ -46,8 +46,14 @@ function nativeHlsSupported() {
 }
 
 // 老 APK 的 HLS 可播地址：带 .m3u8 后缀的代理地址（ExoPlayer 依此后缀识别 HLS）
+// 基址按 host 分流（2026-11-06）：国外/未知 → CF 边缘 proxy.breezeradio.com.cn，
+// 国内 → 腾讯主代理（见 www/proxy-config.js 的 brHlsProxyBase）。取不到分流函数时回退腾讯。
 function nativeHlsProxyUrl(url) {
-  return HLS_PROXY_BASE + encodeURIComponent(url);
+  var base = HLS_PROXY_BASE;
+  try {
+    if (typeof window.brHlsProxyBase === 'function') base = window.brHlsProxyBase(url);
+  } catch (e) { /* 回退腾讯基址 */ }
+  return base + encodeURIComponent(url);
 }
 
 window.__brNativeHlsSupported = nativeHlsSupported;
@@ -169,8 +175,12 @@ const HlsHandler = {
     //     服务端 /proxy/audio 现已支持 m3u8 重写（把变体流/分片全部改回代理地址），
     //     因此对「主机直连不可达」的源（DEAD_HLS_HOSTS）改走代理是安全且唯一可播的路径。
     if (isDeadHlsHost(url) && config.proxyUrl) {
+      var deadBase = config.proxyUrl;
+      try {
+        if (typeof window.brHlsProxyBase === 'function') deadBase = window.brHlsProxyBase(url);
+      } catch (e) { /* 回退 config.proxyUrl */ }
       return {
-        url: config.proxyUrl + encodeURIComponent(url),
+        url: deadBase + encodeURIComponent(url),
         platform: 'web',
         proxy: true,
         hls: true,
