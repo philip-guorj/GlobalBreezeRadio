@@ -965,7 +965,10 @@ window.updateStationDelayDisplay = updateStationDelayDisplay;
 
 function countryToFlag(code) {
     if (!code || code.length !== 2) return '';
-    return code.toUpperCase();
+    var cc = String(code).toUpperCase();
+    if (cc === 'XX') return '';
+    if (!/^[A-Z]{2}$/.test(cc)) return cc;
+    return String.fromCodePoint(0x1F1E6 + cc.charCodeAt(0) - 65, 0x1F1E6 + cc.charCodeAt(1) - 65);
 }
 
 function heatLevel(clicks) {

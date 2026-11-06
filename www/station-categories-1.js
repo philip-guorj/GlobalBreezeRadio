@@ -816,7 +816,12 @@
         { code: 'nl', server: 'dutch', disp: 'Nederlands' },
         { code: 'pl', server: 'polish', disp: 'Polski' },
         { code: 'ro', server: 'romanian', disp: 'Română' },
-        { code: 'sr', server: 'serbian', disp: 'Српски' }
+        { code: 'sr', server: 'serbian', disp: 'Српски' },
+        { code: 'ne', server: 'nepali', disp: 'नेपाली' },
+        { code: 'da', server: 'danish', disp: 'Dansk' },
+        { code: 'sk', server: 'slovak', disp: 'Slovenčina' },
+        { code: 'ak', server: 'akan', disp: 'Akan' },
+        { code: 'sw', server: 'swahili', disp: 'Kiswahili' }
     ];
     var _TILE_LANG_BY_CODE = {};
     var _TILE_LANG_BY_SERVER = {};
@@ -829,30 +834,80 @@
         return pr ? pr.disp : String(codeOrServer).replace(/^./, function(c) { return c.toUpperCase(); });
     }
 
-    // 语言磁贴图标：复用分类页的语种特色图标（字符+渐变，见 category-tiles.js）；未收录的语种退回 🗣 灰底
-    // 服务端 /languages 返回 ISO-2 码（en/es/zh...），分类页磁贴 value 是 radio-browser 英文码（english/spanish...），需归一化
+    // 语言磁贴图标：特色字符 + 渐变（自旧分类页表独立保存——category-tiles.js 已于导航重构删除，
+    // 原全局语种图标表随之丢失，全部语种曾退回 🗣 灰底）；未收录语种退回名称首字母 + 灰底
+    // 服务端 /languages 返回 ISO-2 码（en/es/zh...），磁贴 value 用 radio-browser 英文码（english/spanish...），需归一化
+    var _LANG_TILE_META = {
+        chinese: { ch: '文', grad: ['#e74c3c', '#f39c12'] },
+        english: { ch: 'A', grad: ['#2c3e50', '#3498db'] },
+        japanese: { ch: 'あ', grad: ['#c2185b', '#f06292'] },
+        korean: { ch: '가', grad: ['#1565c0', '#26c6da'] },
+        french: { ch: 'ç', grad: ['#283593', '#5c6bc0'] },
+        german: { ch: 'ß', grad: ['#37474f', '#78909f'] },
+        spanish: { ch: 'ñ', grad: ['#e65100', '#ffb300'] },
+        portuguese: { ch: 'ã', grad: ['#1b5e20', '#66bb6a'] },
+        italian: { ch: 'è', grad: ['#b71c1c', '#43a047'] },
+        russian: { ch: 'Я', grad: ['#880e4f', '#f44336'] },
+        arabic: { ch: 'ع', grad: ['#004d40', '#009688'] },
+        persian: { ch: 'پ', grad: ['#00695c', '#26a68a'] },
+        vietnamese: { ch: 'ệ', grad: ['#b71c1c', '#ef5350'] },
+        thai: { ch: 'ท', grad: ['#6a1b9a', '#ba68c8'] },
+        greek: { ch: 'Ω', grad: ['#0277bd', '#4fc3f7'] },
+        dutch: { ch: 'e', grad: ['#f57c00', '#ffb74d'] },
+        polish: { ch: 'ł', grad: ['#4527a0', '#9fa8da'] },
+        romanian: { ch: 'ă', grad: ['#1a237e', '#7986cb'] },
+        hindi: { ch: 'ह', grad: ['#ef6c00', '#ffca28'] },
+        serbian: { ch: 'Ћ', grad: ['#b71c1c', '#ef9a9a'] },
+        tamil: { ch: 'த', grad: ['#7b1fa2', '#ce93d8'] },
+        turkish: { ch: 'ğ', grad: ['#c62828', '#ff7043'] },
+        ukrainian: { ch: 'ї', grad: ['#0d47a1', '#64b5f6'] },
+        hungarian: { ch: 'ő', grad: ['#33691e', '#aed581'] },
+        indonesian: { ch: 'B', grad: ['#d84315', '#ff8a65'] },
+        czech: { ch: 'ř', grad: ['#455a64', '#90caf9'] },
+        croatian: { ch: 'ć', grad: ['#880e4f', '#d81b60'] },
+        bulgarian: { ch: 'ъ', grad: ['#006064', '#4dd0e1'] },
+        bosnian: { ch: 'ž', grad: ['#5d4037', '#a1887f'] },
+        nepali: { ch: 'न', grad: ['#ad1457', '#f48fb1'] },
+        danish: { ch: 'ø', grad: ['#5e35b1', '#b39ddb'] },
+        slovak: { ch: 'ľ', grad: ['#f9a825', '#ffe082'] },
+        akan: { ch: 'ɛ', grad: ['#00695c', '#f57f17'] },
+        swahili: { ch: 'K', grad: ['#1a237e', '#2e7d32'] },
+        malay: { ch: 'M', grad: ['#00695c', '#c0ca33'] }
+    };
+    // 本语种书写的「你好」问候语：作语言磁贴副标题（原生文字，非 UI 文案，无需 i18n）
+    var _LANG_GREET = {
+        chinese: '你好', english: 'Hello', japanese: 'こんにちは', korean: '안녕하세요',
+        french: 'Bonjour', german: 'Hallo', spanish: 'Hola', portuguese: 'Olá',
+        italian: 'Ciao', russian: 'Привет', arabic: 'مرح바'.replace('مرحبا','مرحبا'), persian: 'سلام',
+        vietnamese: 'Xin chào', thai: 'สวัสดี', greek: 'Γειά', dutch: 'Hoi',
+        polish: 'Cześć', romanian: 'Salut', hindi: 'नमस्ते', serbian: 'Здраво',
+        tamil: 'வணக்கம்', turkish: 'Merhaba', ukrainian: 'Привіт', hungarian: 'Szia',
+        indonesian: 'Halo', czech: 'Ahoj', croatian: 'Bok', bulgarian: 'Здраво',
+        bosnian: 'Zdravo', nepali: 'नमस्ते', danish: 'Hej', slovak: 'Ahoj',
+        akan: 'Maakye', swahili: 'Habari', malay: 'Hai'
+    };
     var _LANG_ISO2_TO_SERVER = {
         zh: 'chinese', en: 'english', ja: 'japanese', ko: 'korean', fr: 'french',
         de: 'german', es: 'spanish', pt: 'portuguese', it: 'italian', ru: 'russian',
         ar: 'arabic', fa: 'persian', vi: 'vietnamese', th: 'thai', el: 'greek',
         nl: 'dutch', pl: 'polish', ro: 'romanian', hi: 'hindi', sr: 'serbian',
         ta: 'tamil', tr: 'turkish', uk: 'ukrainian', hu: 'hungarian', id: 'indonesian',
-        cs: 'czech', hr: 'croatian', bg: 'bulgarian', bs: 'bosnian', ak: 'akan', sw: 'swahili'
+        cs: 'czech', hr: 'croatian', bg: 'bulgarian', bs: 'bosnian', ak: 'akan', sw: 'swahili',
+        ne: 'nepali', da: 'danish', sk: 'slovak', spa: 'spanish'
     };
-    function _exploreLangMeta(code) {
-        var keys = [code];
-        if (_LANG_ISO2_TO_SERVER[code]) keys.push(_LANG_ISO2_TO_SERVER[code]);
+    function _langServerName(code) {
         var pr = _TILE_LANG_BY_CODE[code] || _TILE_LANG_BY_SERVER[code];
-        if (pr) keys.push(pr.server);
-        var list = window._CAT_LANG_TILES;
-        if (list) {
-            for (var i = 0; i < list.length; i++) {
-                if (keys.indexOf(list[i].value) !== -1) {
-                    return { emoji: list[i].emoji, grad: list[i].grad, glyph: true };
-                }
-            }
-        }
-        return { emoji: '🗣', grad: ['#37474f', '#90a4ae'], glyph: false };
+        if (pr) return pr.server;
+        return _LANG_ISO2_TO_SERVER[code] || code;
+    }
+    function _exploreLangMeta(code) {
+        var m = _LANG_TILE_META[_langServerName(code)];
+        if (m) return { emoji: m.ch, grad: m.grad, glyph: true };
+        var first = String(_tileLangDisp(code)).charAt(0).toUpperCase();
+        return { emoji: first || '🗣', grad: ['#37474f', '#90a4ae'], glyph: !!first };
+    }
+    function _langGreet(code) {
+        return _LANG_GREET[_langServerName(code)] || _LANG_GREET[code] || null;
     }
 
     function _exploreTileBtn(meta, total, onclickAttr, delayMs) {
@@ -905,13 +960,21 @@
                 return _exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
             }).join('');
         }
-        // 语言组（Top 15）
-        fetchJson('/languages?limit=15').then(function(j) {
+        // 语言组（Top 30：由 Top 15 放宽，确保日语/韩语等中低台数语种可见；es/spa 等同语种不同码去重）
+        fetchJson('/languages?limit=30').then(function(j) {
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesLang'); return; }
-            document.getElementById('exploreTilesLang').innerHTML = rows.map(function(d, i) {
+            var seenLang = {};
+            var picked = rows.filter(function(d) {
+                var key = _langServerName(d.code);
+                if (seenLang[key]) return false;
+                seenLang[key] = true;
+                return true;
+            });
+            document.getElementById('exploreTilesLang').innerHTML = picked.map(function(d, i) {
                 var _lm = _exploreLangMeta(d.code);
-                var meta = { labelKey: null, fb: _tileLangDisp(d.code), emoji: _lm.emoji, grad: _lm.grad, glyph: _lm.glyph };
+                var greet = _langGreet(d.code);
+                var meta = { labelKey: null, fb: greet || _tileLangDisp(d.code), emoji: _lm.emoji, grad: _lm.grad, glyph: _lm.glyph };
                 var encName = encodeURIComponent(d.name).replace(/'/g, '%27');
                 var encCode = encodeURIComponent(d.code).replace(/'/g, '%27');
                 var html = '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, ' + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" onclick="_exploreTileLang(\'' + encName + '\',\'' + encCode + '\')">'
