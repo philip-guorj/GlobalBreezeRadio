@@ -65,6 +65,8 @@ extract_*.py
 analyze_*.py
 merge_*.py
 verify_*.py
+# 例外：项目正式脚本（外部清单补验证，见 docs/station-import.md）
+!scripts/verify_pending.py
 debug_*.py
 find_*.py
 clean_*.py

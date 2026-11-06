@@ -57,6 +57,39 @@ SELECT batch, count(*) AS n,
 FROM station_import_log GROUP BY 1 ORDER BY 1;
 ```
 
+## 定期任务（已上线，服务器 crontab）
+
+| 时间 | 任务 | 说明 |
+|---|---|---|
+| `10 */6 * * *` | `verify_pending.py --limit 1200 --workers 10` | 未验证/久未验证优先补验出声，新入库台几小时内自动上线或下架 |
+| `30 4 * * 1` | `refresh_external_sources.py --source deroverda` | 每周一查新 + 补 `station_alt_urls` |
+| `30 5 1 1,4,7,10 *` | `refresh_external_sources.py --source mikepierce` | 季度 |
+| `0 6 1 * *` | `refresh_external_sources.py --source junguler --max-new 1500` | 每月 1 号，95 个流派文件 |
+
+日志：`/var/log/br-verify-pending.log`、`/var/log/br-refresh-sources.log`。
+
+为什么必须有 `verify_pending`：`lastcheckok` 的唯一权威写入者是 `verify_audio.py`，而它原先**没有任何定时任务**
+（`check_connectivity` / `check_builtin_stations` 只写 `delay_ms`，`analyze_audio_content` 只写音频统计）。
+新导入的台因此会长期停在 `lastcheckok=false`（前端显示离线）。
+
+查新脚本的三个约束：
+- 单轮新增上限 `--max-new`（deroverda 3000 / junguler 1500）：2 核机按 ~3 台/s 出声验证，超过会让验证拖过 6 小时窗口；
+- 幂等：`uuid5(NS, url)` + `ON CONFLICT DO NOTHING`，重复跑不会翻倍；
+- 已下架（`is_active=false`）的 URL 也计入去重集，避免每轮把死台当新增重新插一遍。
+
+## 备用源表 `station_alt_urls`
+
+```
+station_uuid | url | source | genre | added_at | last_ok_at | fail_count
+UNIQUE (station_uuid, url)
+```
+
+写入口径：清单里 URL 是新的、但台名归一化后能在库里找到 → 记为这个台的备用源，而不是新建一台。
+目前由每周 deroverda 任务填充（首轮 65 条）。
+
+**尚未接线**：播放失败时自动换到 `alt_urls` 需要改前端/服务端的选源逻辑（属于 `stream-router` 那条链路），
+本表目前只是候选池。
+
 ## 已知遗留
 
 - 5,378 台（约 8.8%）没有 `countrycode`：清单本身不带国家、托管商也判断不了，前端不显示国旗。后续可由 enrich 流程补。
