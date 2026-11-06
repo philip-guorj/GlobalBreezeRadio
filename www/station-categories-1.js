@@ -631,7 +631,7 @@
         // 003 磁贴墙：三组磁贴（大洲/类型/语言）替换原四行下拉；
         // 1279：顶部一行操作提示（替代原关键词输入行），关键词输入框移到磁贴墙下方、搜索按钮行之上
         var html = '<div class="explore-container">'
-            + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索电台') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、语言筛选') + '</span></div>'
+            + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、语言筛选') + '</span></div>'
             + '<div class="explore-section">'
             + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'

@@ -274,14 +274,14 @@ const translations = {
         historyLoading: '正在为你找回过去的声音...',
         historyLoadError: '加载失败',
         // === 收听历史页（独立页，底部 Tab「历史」） ===
-        pageHistoryTitle: '收听历史',
+        pageHistoryTitle: '常听电台',
         phLoading: '正在加载收听历史…',
         phFailed: '收听历史加载失败，请检查网络后重试。',
         phEmpty: '过去 7 天还没有收听记录。',
         phEmptySub: '打开任意电台收听 30 秒以上，就会出现在这里。',
         recSub: '本地音频文件管理',
         historySub: '过去 7 天的收听记录',
-        exploreTitle: '探索电台',
+        exploreTitle: '探索',
         exploreSub: '按地区、语言筛选',
         phToday: '今天',
         phYesterday: '昨天',
@@ -1362,14 +1362,14 @@ const translations = {
         historyLoading: 'Finding sounds from your past...',
         historyLoadError: 'Load failed',
         // === Listening History Page (standalone, bottom tab "History") ===
-        pageHistoryTitle: 'Listening History',
+        pageHistoryTitle: 'Frequently Played',
         phLoading: 'Loading listening history…',
         phFailed: 'Failed to load listening history. Check your network and try again.',
         phEmpty: 'No listening history in the past 7 days.',
         phEmptySub: 'Listen to any station for 30+ seconds and it will appear here.',
         recSub: 'Manage local audio files',
         historySub: 'Listening history from the past 7 days',
-        exploreTitle: 'Explore Stations',
+        exploreTitle: 'Explore',
         exploreSub: 'Filter by region and language',
         phToday: 'Today',
         phYesterday: 'Yesterday',
@@ -2294,7 +2294,9 @@ function applyTranslations(lang) {
     el = document.getElementById('mineHistoryTitle');
     if (el) el.textContent = t.mineHistory || '📋 收听历史';
     el = document.getElementById('historyPageTitle');
-    if (el) el.textContent = t.pageHistoryTitle || '收听历史';
+    if (el) el.textContent = t.pageHistoryTitle || '常听电台';
+    el = document.getElementById('historySub');
+    if (el) el.textContent = t.historySub || '过去 7 天的收听记录';
     el = document.getElementById('mineTimerTitle');
     if (el) el.textContent = t.mineTimer || '⏱ 定时关闭';
     el = document.getElementById('mineLanguageTitle');
