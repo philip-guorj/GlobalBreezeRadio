@@ -9,5 +9,6 @@
 | 2026-11-06 | admin 仪表盘加「实时收听数 + 全天每小时收听时长热力条」（**只在管理后台，不碰用户前端**）。① 时长：读现成 `user_history(played_at,duration)` 按 `extract(hour)` 聚合 24 格（今天/7×24），纯读库、零前端，admin_server.py 加 `get_listening_hourly()`；② 实时数：现无服务端数据，靠 proxy-server/br-api（可选 cf-worker）计活跃音频连接（长流 close 清理、HLS 按「近 N 秒拉过的去重台」滑窗），口径为**流经 proxy 的下界估算**，零前端。落点 `server/admin_server.py` + `admin_templates/` + `proxy-server/server.js`；4 阶段 P1 实时计数→P2 小时聚合→P3 admin 展示→P4 发放 | 侧边会话·管理后台仪表盘 | **范围 B 已定·本地代码已写完**（6 文件：migrate_listening_active.sql + api_server.py `POST /api/telemetry/active` + proxy-server/server.js + cf-worker/index.js + admin_server.py 两函数两端点 + dashboard.html 两块 UI；py3.14/esbuild/node/jinja 全验证通过）·✅ 已发放（br-api 端点+listening_active 表 / admin 仪表盘 / Node dev-server(/opt/br-proxy) / CF radio-pwa-edge 全上线；端到端验证 source=proxy+cf 上报 + 热力条今日真实数据。插曲：手动单推 api_server.py 漏 dedup_utils 致 br-api crash-loop，已补推修复。遗留：Render radio-proxy 未 deploy（代码已 commit db0167e）；BR_TELEMETRY_KEY 放行模式，可后续加固） |
 
 ## 已完成
+- 2026-11-06 CN 省份列表数据修正（用户批）：Guangzhou 2 台并入广东；澳門 1 台归 MO（11→12）；Taiwan 1 台归 TW（156→157）。`/states?country=CN` 现正好 31 个大陆省级单位、无市级/非行政区残留；备份 `backup_cn_states_fix_2026-11-06.tsv`
 - 2026-11-06 P0-1 systemd timer（主线程 72dc5ea9：crontab→timer 每时:55 已安装实测 🟢）
 - 2026-11-06 DB 数据归并 CN·Hong Kong→HK（已批执行：18 行 / HK 76 台活跃，备份 `backup_cn_hongkong_18_2026-11-06.tsv` 留档，commit `3fada7c0`）
