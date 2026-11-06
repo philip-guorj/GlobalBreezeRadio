@@ -230,6 +230,7 @@ _backup/
 !server/apply_entitlement_sql.py
 # 沙箱部署脚本（「部署」= 沙箱 的正式入口，长期维护，必须入库）
 !scripts/deploy_sandbox.py
+!scripts/deploy_cf_cache_rules.py
 !server/check_entitlement_status.py
 # 收藏分组跨设备同步（多设备 token + 分组云同步）的正式部署链路，必须入库
 !scripts/deploy_fav_groups.py
