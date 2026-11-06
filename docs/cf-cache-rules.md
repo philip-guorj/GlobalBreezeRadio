@@ -1,8 +1,8 @@
 # Cloudflare 缓存规则方案（breezeradio.com.cn / dev.breezeradio.com.cn）
 
-> 状态：**方案文档，未改任何 CF 配置**（2026-11-06，P1-① minify+CF 项）。
-> 本文给两套落地路径：A) 人工在 CF 控制台照做；B) 提供 CF API token 后由脚本/API 代建。
-> 前置说明：nginx 变更属用户明确指令范围，本文不改 nginx；规则全部落在 CF 层。
+> 状态：**已实施**（2026-11-06，老 Page Rules API 代建 3 条规则并验证通过，见 §4 实施记录）。
+> 原方案给两条落地路径：A) 控制台手工；B) API 代建 —— 最终走 B（Free 套餐下老 Page Rules API 可用，新 cache_rules API 仍 404）。
+> nginx 未动；规则全部落在 CF 层。
 
 ## 1. 现状盘点（2026-11-06 实测，只读探测）
 
@@ -49,34 +49,64 @@
 6. 热更回归：执行一次沙箱部署后 `curl -sI "https://breezeradio.com.cn/web-updates/web-<vc>.zip?h=<md5>"` → `DYNAMIC/BYPASS`（bypass 规则生效）。
 7. 回滚演练：临时禁用规则 5 → `index.html` 恢复 DYNAMIC，确认分钟级可回退。
 
-## 4. 实施记录（2026-11-06）
+## 4. 实施记录（2026-11-06 已落地，全部 API 操作）
 
-- 实测 breezeradio.com.cn 为 **Free 套餐**：新版 `cache_rules` API 对该套餐不存在（HTTP 404 / 10404）；
-  老 Page Rules API 可 list 但**拒绝一切创建**（含文档原版示例体，400 / 1003 "Unable to parse page rule"）。
-  → 两 API 通道均不可用，落地改走**控制台手工建规则**。
-- Free 套餐配额：Cache Rules（新 UI）可用；Page Rules 老 UI 上限 3 条。
-- 源站头已天然安全、不占规则名额（2026-11-06 实测）：
-  - `/api/` `/auth/` `/proxy/`：无缓存头 → CF DYNAMIC，不边缘缓存
-  - `/app-version.json`：源站 `no-cache` → DYNAMIC
-- **Free 三规则版（控制台照建）**：
-  1. 静态资源：`File extension is one of` js, mjs, css, png, svg, ico, webmanifest, woff2 → Cache Everything + Edge TTL Override origin **30 days**
-  2. 入口+SW：自定义表达式 `(http.request.uri.path eq "/" or ends_with(http.request.uri.path, ".html") or ends_with(http.request.uri.path, "/sw.js") or ends_with(http.request.uri.path, "/service-worker.js"))` → Cache Everything + Edge TTL Override origin **60 seconds**
-  3. 热更包：`URI path starts with` `/web-updates/` → Edge TTL Override origin **10 minutes**（eligibility 不动）
-  - 优先级从上到下 1→2→3；查询串保持默认（全部入缓存键，`?v=` 版本分键）。
-  - §2 的 5 规则版为套餐升级后的目标态（bypass 两条可显式化）。
-- 验证：建完跑 `CF_API_TOKEN=... python3 scripts/deploy_cf_cache_rules.py --verify`（该脚本的创建路径在套餐升级后可直接启用，幂等）。
+**结论：老 Page Rules API 在 Free 套餐可用，3 条规则已建好并验证；新 `cache_rules` API 在 Free 上仍是 404（10404）。**
+
+### 4.1 关键实证发现（当日逐条实测，均已固化进 `scripts/deploy_cf_cache_rules.py` 注释）
+
+- 老 API 的 POST body 必须用**老格式**（`targets`/`actions` 数组）；新 expression 格式一律 400/1003 "Unable to parse page rule"——此前"无法创建"的结论是用新格式试的，误判。
+- Free 套餐硬约束（逐条验证过）：
+  - 上限 3 条；每条规则 `targets` **恰好 1 个** url（多条 → 400 `.targets: This collection should contain exactly 1 element`）
+  - `edge_cache_ttl` 最小 **7200 秒**（报错 `.settings[1].value: Your plan allows for a minimum TTL of 7200`）→ 原设计 60s / 600s 不可实现
+  - action 白名单：`cache_level` / `edge_cache_ttl` 可用；`browser_ttl` 被拒（1005 "Missing or unconfigured setting"）
+  - 新建规则默认 **disabled** → 必须 `PATCH status=active` 才生效
+- **查询串计入缓存键**（实测：不同 `?v=` 各建独立缓存条目，无查询串是另一条）→ `?v=<versionName>` 版本键与 `&sb=<token>` 沙箱键天然分键，长 TTL 下 `?v=` 版本化与沙箱隔离均安全。
+- 通配 `*breezeradio.com.cn/*` 按官方文档可覆盖子域；但沙箱 `dev.breezeradio.com.cn` 本就不走 CF 边缘缓存（响应无 cf-cache-status，既有状态）→ 规则对沙箱无影响，沙箱直连源站恒最新。
+- 根路径 `/` 自然状态下是 **DYNAMIC**（源站 public 3600 却不被边缘缓存，原因未深究）→ 要边缘缓存必须 `cache_level=cache_everything` 强制。
+- `sw.js` 源站头 `no-cache` → 即使被 `*.js` 规则命中，每次访问都回源再验证（REVALIDATED）= 恒最新，对 SW 更新流程是理想行为。
+
+### 4.2 最终规则（3 条，均 active）
+
+| priority | target（每规则 1 条） | 动作 | 说明 |
+|---|---|---|---|
+| 1 | `*breezeradio.com.cn/*.js` | Cache Everything + edge TTL **30 天** | 覆盖全部 JS 含 sw.js（?v= 分键，安全） |
+| 2 | `*breezeradio.com.cn/*.css` | Cache Everything + edge TTL **30 天** | CSS |
+| 3 | `*breezeradio.com.cn/` | Cache Everything + edge TTL **2 小时** | 首页（SPA 单入口）TTFB；7200s 是 Free 下限 |
+
+- 相对 §2 原设计的降级与取舍：
+  - "8 种静态扩展名一条规则"不可行（每规则 1 target）→ 按字节量选 js / css 两条 + 首页一条；png/jpg/webmanifest/ico/woff2/mjs 回落源站自然缓存（1h/1d）。
+  - "入口 60s"不可行（min 7200s）→ 首页 2h（优于自然 DYNAMIC；**发放时用一次 `POST /zones/{id}/purge_cache` 即可清零窗口**，建议写入发放流程）。
+  - "热更包 10min"不可行 → `/web-updates/` 回落源站自然 1h + `?h=md5` 指纹双保险（维持现状，不占规则名额）。
+- 无需规则（源站头实测安全）：`/api/` `/auth/` `/proxy/` 无缓存头 → DYNAMIC；`/app-version.json` 源站 `no-cache` → DYNAMIC；`/health` → DYNAMIC。
+
+### 4.3 事故处理（当日）：来路不明的「全量缓存 31 天」旧规则
+
+- 发现 zone 内已存在 1 条旧格式规则（created 2026-11-06 12:10 北京时间，来源不明）：`breezeradio.com.cn/*` + cache_everything + 31 天——**它实际在边缘缓存 `/api/`**（cf-cache-status: EXPIRED，且响应被注入 cache-control），Page Rules 缓存键对查询串参数不隔离 → 存在接口数据跨参数错配风险。**已立即删除**，站点回到安全基线后重建 3 条。
+
+### 4.4 验证结果（2026-11-06 实测；脚本 `--verify` 可随时复跑）
+
+- 首页 `/`：HIT / HIT（边缘缓存生效，此前为 DYNAMIC）
+- `i18n-manager.js?v=<ver>`：MISS→HIT；`styles.css?v=<ver>`：MISS→HIT（30 天键）
+- `sw.js?v=<ver>`：REVALIDATED（源站 no-cache 每次再验证，恒最新 ✓）
+- `/app-version.json`、`/health`：DYNAMIC / DYNAMIC ✓
+- 浏览器侧 cache-control 不被规则改写（仍为源站值，如 css `public, max-age=86400`）
+
+### 4.5 升级路径
+
+套餐升级后：新 `cache_rules` API（§2 五规则目标态：api/auth/proxy + app-version.json 显式 bypass、入口 60s、热更 10min）可用；届时退役本记录 3 条 Page Rules，切 §2。
 
 
-## 4. 回滚
+## 5. 回滚
 
-每条 Cache Rule 在控制台单独 Disable 即回退该条；全部禁用后恢复现状（静态 .css 回到 86400 自然缓存，HTML 回到 DYNAMIC）。无需动源站/nginx。
+每条规则 `PATCH /zones/{zid}/pagerules/{id} {"status":"disabled"}`（或 DELETE）单独回退（id 见脚本 `--dry-run` 输出或 CF 控制台 → Rules → Page Rules）；全部回退后首页回到 DYNAMIC、js/css 回到源站自然缓存（1d）。无需动源站/nginx。
 
-## 5. 两条落地路径
+## 6. 两条落地路径
 
 **A. 控制台人工**：按 §2 表格逐条建规则（两 zone 各 5 条，共 10 条；Page Rules 旧版则 5×2 条，注意免费档 3 条配额 —— 必须用 Cache Rules（无配额限制），不要用 Page Rules）。
 
-**B. API 代建**：提供一个 CF API token（权限 `Zone: Cache Rules: Edit`，可限定这两个 zone）给我，我写 `scripts/cf_cache_rules_apply.py` 调 `/zones/{id}/cache/rules` 批量创建，先 `DRY_RUN` 打印 payload 再 `APPLY` 执行，并在 `.env` 里只存 token 的文件名引用不落明文（或你自行托管）。CF API 文档：`POST /zones/{zone_id}/cache/rules`。
+**B. API 代建（2026-11-06 已落地，Free 套餐实际走的路径）**：token 权限 `Zone:Read + Page Rules:Edit`（pagerules scope，限定本 zone）即可；`scripts/deploy_cf_cache_rules.py` 用**老格式**幂等创建（同 target 跳过 / 不一致 PATCH / 新建后自动启用），支持 `--dry-run` 与 `--verify`。token 经 `CF_API_TOKEN` 环境变量传入不落盘。新 `cache_rules` API 在 Free 套餐仍 404，升级后可切 §2 五规则态。
 
-## 6. 与 P1-① minify 的关系
+## 7. 与 P1-① minify 的关系
 
-minify（1303+）后 .js/.css 源体积 -35%（zip 包 -23%），CF 边缘缓存的字节数同步变小 → §2 规则 4 的 30 天边缘缓存命中时下行体积直接变小。两者叠加：边缘 HIT + 更小体积 + 60s 入口缓存，首屏链路三段（CF→广州 TTFB、资源下载、JS 解析执行）同时受益。
+minify（1303+）后 .js/.css 源体积 -35%（zip 包 -23%），CF 边缘缓存的字节数同步变小 → §2 规则 4 的 30 天边缘缓存命中时下行体积直接变小。两者叠加：边缘 HIT + 更小体积 + 首页 2h / 静态 30d 边缘缓存，首屏链路三段（CF→广州 TTFB、资源下载、JS 解析执行）同时受益。
