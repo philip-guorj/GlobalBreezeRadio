@@ -49,6 +49,24 @@
 6. 热更回归：执行一次沙箱部署后 `curl -sI "https://breezeradio.com.cn/web-updates/web-<vc>.zip?h=<md5>"` → `DYNAMIC/BYPASS`（bypass 规则生效）。
 7. 回滚演练：临时禁用规则 5 → `index.html` 恢复 DYNAMIC，确认分钟级可回退。
 
+## 4. 实施记录（2026-11-06）
+
+- 实测 breezeradio.com.cn 为 **Free 套餐**：新版 `cache_rules` API 对该套餐不存在（HTTP 404 / 10404）；
+  老 Page Rules API 可 list 但**拒绝一切创建**（含文档原版示例体，400 / 1003 "Unable to parse page rule"）。
+  → 两 API 通道均不可用，落地改走**控制台手工建规则**。
+- Free 套餐配额：Cache Rules（新 UI）可用；Page Rules 老 UI 上限 3 条。
+- 源站头已天然安全、不占规则名额（2026-11-06 实测）：
+  - `/api/` `/auth/` `/proxy/`：无缓存头 → CF DYNAMIC，不边缘缓存
+  - `/app-version.json`：源站 `no-cache` → DYNAMIC
+- **Free 三规则版（控制台照建）**：
+  1. 静态资源：`File extension is one of` js, mjs, css, png, svg, ico, webmanifest, woff2 → Cache Everything + Edge TTL Override origin **30 days**
+  2. 入口+SW：自定义表达式 `(http.request.uri.path eq "/" or ends_with(http.request.uri.path, ".html") or ends_with(http.request.uri.path, "/sw.js") or ends_with(http.request.uri.path, "/service-worker.js"))` → Cache Everything + Edge TTL Override origin **60 seconds**
+  3. 热更包：`URI path starts with` `/web-updates/` → Edge TTL Override origin **10 minutes**（eligibility 不动）
+  - 优先级从上到下 1→2→3；查询串保持默认（全部入缓存键，`?v=` 版本分键）。
+  - §2 的 5 规则版为套餐升级后的目标态（bypass 两条可显式化）。
+- 验证：建完跑 `CF_API_TOKEN=... python3 scripts/deploy_cf_cache_rules.py --verify`（该脚本的创建路径在套餐升级后可直接启用，幂等）。
+
+
 ## 4. 回滚
 
 每条 Cache Rule 在控制台单独 Disable 即回退该条；全部禁用后恢复现状（静态 .css 回到 86400 自然缓存，HTML 回到 DYNAMIC）。无需动源站/nginx。
