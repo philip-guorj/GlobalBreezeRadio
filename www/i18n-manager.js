@@ -585,7 +585,7 @@ const translations = {
         exploreNoResults: '未找到匹配的电台，试试其他条件',
         exploreFailed: '搜索失败，请重试',
         exploreResultCount: '共 {0} 个结果',
-        exploreResultPartial: '显示 {0} / 共 {1} 个电台',
+        exploreResultPartial: '按收听热度排列 · 前 {0} / 共 {1} 个电台',
         exploreNeedKeyword: '先输入电台名或关键词，再搜索',
         exploreStateUnlimited: '省/州（不限）',
         // ===== 分类页 =====
@@ -1674,7 +1674,7 @@ const translations = {
         exploreNoResults: 'No stations found, try different filters',
         exploreFailed: 'Search failed, please retry',
         exploreResultCount: '{0} results',
-        exploreResultPartial: 'Showing {0} of {1}',
+        exploreResultPartial: 'Sorted by popularity — showing top {0} of {1}',
         exploreNeedKeyword: 'Type a station name or keyword first',
         exploreStateUnlimited: 'All states',
         // ===== Category page =====

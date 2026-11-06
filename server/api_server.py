@@ -3312,10 +3312,10 @@ _COUNTRY_CONTINENT = {
     # 亚洲 Asia
     "AF": "asia", "AM": "asia", "AZ": "asia", "BH": "asia", "BD": "asia",
     "BT": "asia", "BN": "asia", "KH": "asia", "CN": "asia", "CY": "asia",
-    "GE": "asia", "IN": "asia", "ID": "asia", "IR": "asia", "IQ": "asia",
+    "GE": "asia", "HK": "asia", "IN": "asia", "ID": "asia", "IR": "asia", "IQ": "asia",
     "IL": "asia", "JP": "asia", "JO": "asia", "KZ": "asia", "KW": "asia",
     "KG": "asia", "LA": "asia", "LB": "asia", "MY": "asia", "MV": "asia",
-    "MN": "asia", "MM": "asia", "NP": "asia", "KP": "asia", "OM": "asia",
+    "MN": "asia", "MM": "asia", "MO": "asia", "NP": "asia", "KP": "asia", "OM": "asia",
     "PK": "asia", "PS": "asia", "PH": "asia", "QA": "asia", "SA": "asia",
     "SG": "asia", "KR": "asia", "LK": "asia", "SY": "asia", "TW": "asia",
     "TJ": "asia", "TH": "asia", "TL": "asia", "TR": "asia", "TM": "asia",
