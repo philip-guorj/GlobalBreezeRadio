@@ -1112,7 +1112,7 @@
             .catch(function() { _exploreCountryToList(); });
     };
 
-    // 省州层：国家 → 省/州磁贴（复用国家磁贴样式；首行「全国」；显示上限 20，搜索框过滤）
+    // 省州层：国家 → 省/州磁贴（复用国家磁贴样式；首行「全国」；全部展示，搜索框过滤）
     function _renderStateDrillView(cc, cname, rows) {
         _stateDrillRows = rows;
         _exploreState.view = 'states';
@@ -1150,7 +1150,7 @@
             + (cTotal ? '<span class="country-tile-count">' + cTotal.toLocaleString('en-US') + '</span>' : '')
             + '</button>';
         if (rows.length) {
-            html += rows.slice(0, 20).map(function(st) {
+            html += rows.map(function(st) {
                 return '<button class="country-tile" onclick="_exploreStatePick(\'' + enc(cc) + '\',\'' + enc(st.state) + '\')">'
                     + '<span class="country-tile-name">' + _escapeHtml(stateName(st.state)) + '</span>'
                     + '<span class="country-tile-count">' + (st.total || 0).toLocaleString('en-US') + '</span>'
