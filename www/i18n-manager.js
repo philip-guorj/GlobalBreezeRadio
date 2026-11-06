@@ -555,11 +555,8 @@ const translations = {
         speechRateSlow: '慢速',
         speechRateMedium: '中速',
         speechRateFast: '快速',
-        /* ===== 电台详情抽屉（P2）===== */
+        /* ===== 卡片 meta 共用（延迟/语言/点击量，列表 title 等）===== */
         delay: '延迟', language: '语言', clicks: '点击量',
-        drawerAiReason: 'AI 推荐理由', drawerAbout: '简介',
-        drawerSpeechRate: '语速',
-        drawerPlay: '试听这台电台',
         exploreRegion: '地区',
         exploreLanguage: '语言',
         exploreCategory: '类别',
@@ -1646,11 +1643,8 @@ const translations = {
         speechRateSlow: 'Slow',
         speechRateMedium: 'Med.',
         speechRateFast: 'Fast',
-        /* ===== Station detail drawer (P2) ===== */
+        /* ===== Card meta shared (latency/language/clicks, list titles etc.) ===== */
         delay: 'Latency', language: 'Language', clicks: 'Clicks',
-        drawerAiReason: 'AI recommendation', drawerAbout: 'About',
-        drawerSpeechRate: 'Speed',
-        drawerPlay: 'Preview this station',
         exploreRegion: 'Region',
         exploreLanguage: 'Language',
         exploreCategory: 'Category',

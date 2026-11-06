@@ -1104,8 +1104,8 @@ function renderStationItemHTML(station, opts) {
 
     // 2026-11-04 审核合规：离线下载/缓存功能已整体移除，卡片不再展示「📦已下载」徽章与下载状态
 
-    // meta 限 3 个信号（P2）：精确延迟 / 语速数值 / 语言 / 国家 / 热度等细节收进
-    // 「电台详情抽屉」（station-drawer.js），列表不再平铺 5 个徽章。
+    // meta 限 3 个信号（P2）：精确延迟 / 语速数值 / 语言 / 国家 / 热度等细节不再
+    // 平铺在列表（原「电台详情抽屉」已按产品要求整体移除）。
     // 优先级：延迟圆点 > 国旗 > ✨AI 荐 > 🌐语言；渲染顺序仍按视觉习惯（国旗在前）。
     var _metaAll = [
         { k: 'flag', rank: 2, html: flag ? '<span class="country-tag">' + flag + '</span>' : '' },
