@@ -19,6 +19,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1337 | 6.19.51 | 2026-11-07 | patch | 抽屉去掉「连接质量」（延迟/上次实测）栏——用户反馈信息栏未去干净；含 .brd-q CSS 与 11 个 i18n 键、5 个死函数清理 |
+| 1336 | 6.19.50 | 2026-11-06 | patch | 收藏页列表行：底行顺序改为 国旗→四段线→星星；列表行不再生成均衡器（prefix==='fav' 跳过），播放态由星星闪烁表达（dot-pulse 仅限收藏页列表行）；meta 用 display:contents 解开以便把四段线插到国旗与星星之间 |
 | 1335 | 6.19.49 | 2026-11-06 | patch | 去掉卡片播放态圆点/星星闪烁：三根条均衡器（card-eq）已承担播放语义，recommend-card/station-card/category-card 的延迟圆点与收藏星星不再脉冲；列表行（station-item 与适老化 card-view，无均衡器）保留脉冲 |
 | 1334 | 6.19.48 | 2026-11-06 | patch | 收藏页旧版收藏自愈（按 uuid 后端补全缺失 countrycode/country/url，修 Wolf Radio 类收藏缺国家图标）；抽屉去「电台信息」栏；弹出式 toast 通知停用 |
 | 1333 | 6.19.47 | 2026-11-06 | patch | 播放标识（均衡器 card-eq）从台标右上角深色胶囊挪到卡片底行 meta 中央：国旗居左、延迟点/星星居右、播放标识居中（用户 11-06 指定）。去掉深底胶囊改纯主题色细条，left:50%+translateX(-50%) 绝对居中；三种卡片模板同步（首页推荐 recommend-card、分类 station-card、探索 category-card 均把 card-eq 移入 meta 行） |

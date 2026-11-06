@@ -1,17 +1,15 @@
 /**
  * station-drawer.js —— 电台详情抽屉（bottom sheet）
  *
- * 为什么要有它（P2）：
- *   卡片上的圆点只表达「延迟档位」，语速胶囊只表达「慢/中/快」，
- *   精确毫秒、上次实测时间、语速数值、语言、国家、热度这些数据本来就在手上，
- *   只是没地方展示。全部塞回卡片会把网格撑乱，所以收进一个按需展开的抽屉。
+ * 内容：台标 + 台名 + 副标题行（国旗 · 语言 · 语速档）＋ 简介 ＋ AI 推荐理由 ＋ 试听按钮。
+ * 延迟/热度等数据已按产品要求移除，不进抽屉（卡片圆点仍表达延迟档位）。
  *
  * 入口（只有这两个，长按卡片仍是收藏乒乓键，点卡片仍是播放，行为不变）：
  *   - 延迟圆点  .recommend-card-dot / .category-card-dot
  *   - 语速胶囊  .speech-rate-badge
  *
- * 数据来源：卡片上已有的 data-station（完整电台 JSON）＋ 圆点/胶囊的 class，
- *   档位一律读卡片圆点自己的 delay-* 类，保证抽屉与圆点永远同口径。
+ * 数据来源：卡片上已有的 data-station（完整电台 JSON）；
+ *   语速档位读卡片自己的 speech-rate 口径（window._speechRateTier），保证与胶囊同口径。
  *
  * AI 理由只在 station.ai_reason 存在时出现 —— 即「AI 大白话搜索」的结果；
  *   推荐页永远没有这个字段（收藏时还会被 station-favorites.js 剥离）。
@@ -21,12 +19,10 @@
 
     var CARD_SEL = '.recommend-card, .category-card';
     var TAP_SEL = '.recommend-card-dot, .category-card-dot';
-    var DOT_SEL = '.recommend-card-dot, .category-card-dot';
-    var TIER_CLASSES = ['delay-good', 'delay-warn', 'delay-bad', 'delay-unknown'];
 
     var backdrop = null;
     var sheet = null;
-    var elLogo, elName, elSub, elDescSec, elDescT, elAiSec, elReason, elQ, elPlay;
+    var elLogo, elName, elSub, elDescSec, elDescT, elAiSec, elReason, elPlay;
     var currentCard = null;
     var currentStation = null;
     var lastFocus = null;
@@ -42,17 +38,6 @@
             }
         } catch (e) {}
         return fallback;
-    }
-
-    /** 带占位符的翻译：t('drawerAgoMinutes', 3) → '3 分钟前' */
-    function tn(key, fallback, n) {
-        try {
-            if (typeof window.t === 'function') {
-                var v = window.t(key, n);
-                if (v && v !== key) return v;
-            }
-        } catch (e) {}
-        return String(fallback).replace('{0}', n);
     }
 
     function esc(s) {
@@ -138,54 +123,11 @@
         return String.fromCodePoint(0x1F1E6 + cc.charCodeAt(0) - 65, 0x1F1E6 + cc.charCodeAt(1) - 65);
     }
 
-    function tierLabel(cls) {
-        if (cls === 'delay-good') return t('drawerTierGood', '流畅');
-        if (cls === 'delay-warn') return t('drawerTierWarn', '一般');
-        if (cls === 'delay-bad') return t('drawerTierBad', '偏慢');
-        return t('drawerTierUnknown', '未测到');
-    }
-
     function speedLabel(cls) {
         if (cls === 'slow') return t('speechRateSlow', '慢速');
         if (cls === 'medium') return t('speechRateMedium', '中速');
         if (cls === 'fast') return t('speechRateFast', '快速');
         return '';
-    }
-
-    /**
-     * 解析 lastchecktime。
-     * 服务端存的是「不带时区的北京时间」（例：2026-10-25T23:03:35.382799），
-     * 按 UTC 解析会算到未来（被钳成「刚刚」），所以按 +08:00 解析。
-     * 兜底：若这样算出来仍是未来，说明该字段其实是 UTC，退回 UTC 口径。
-     */
-    function parseCheckTime(iso) {
-        if (!iso) return NaN;
-        var s = String(iso).trim();
-        var m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
-        var ts;
-        if (m) {
-            ts = Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + '+08:00');
-            if (!isNaN(ts) && ts > Date.now() + 120000) {
-                var utc = Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + 'Z');
-                if (!isNaN(utc) && utc <= Date.now() + 120000) ts = utc;
-            }
-        } else {
-            ts = Date.parse(s);
-        }
-        return ts;
-    }
-
-    function agoText(iso) {
-        var ts = parseCheckTime(iso);
-        if (isNaN(ts)) return t('drawerNeverTested', '未测过');
-        var ms = Date.now() - ts;
-        if (ms < 0) ms = 0;
-        var min = Math.floor(ms / 60000);
-        if (min < 1) return t('drawerAgoJustNow', '刚刚');
-        if (min < 60) return tn('drawerAgoMinutes', '{0} 分钟前', min);
-        var hr = Math.floor(min / 60);
-        if (hr < 24) return tn('drawerAgoHours', '{0} 小时前', hr);
-        return tn('drawerAgoDays', '{0} 天前', Math.floor(hr / 24));
     }
 
     /** 从卡片取完整电台对象：优先 data-station（与播放/收藏同源），最后才退到 data-* 属性 */
@@ -212,14 +154,6 @@
             delay_ms: parseInt(card.getAttribute('data-delay-ms'), 10) || 0,
             countrycode: card.getAttribute('data-countrycode') || ''
         };
-    }
-
-    function pickClass(el, list) {
-        if (!el) return '';
-        for (var i = 0; i < list.length; i++) {
-            if (el.classList.contains(list[i])) return list[i];
-        }
-        return '';
     }
 
     // ---------- DOM ----------
@@ -253,10 +187,6 @@
                 '<div class="brd-sec-t">✨ ' + esc(t('drawerAiReason', 'AI 推荐理由')) + '</div>' +
                 '<p class="brd-reason"></p>' +
             '</div>' +
-            '<div class="brd-sec">' +
-                '<div class="brd-sec-t">' + esc(t('drawerQuality', '连接质量')) + '</div>' +
-                '<div class="brd-q"></div>' +
-            '</div>' +
             '<button class="brd-play" type="button"></button>';
 
         document.body.appendChild(backdrop);
@@ -269,7 +199,6 @@
         elDescT = sheet.querySelector('.brd-desc-t');
         elAiSec = sheet.querySelector('.brd-ai');
         elReason = sheet.querySelector('.brd-reason');
-        elQ = sheet.querySelector('.brd-q');
         elPlay = sheet.querySelector('.brd-play');
         var elX = sheet.querySelector('.brd-x');
         elX.setAttribute('aria-label', t('close', '关闭'));
@@ -291,15 +220,11 @@
         elDescSec.hidden = true;
         elDescT.textContent = '';
 
-        var dotEl = card.querySelector(DOT_SEL);
-        var dotCls = pickClass(dotEl, TIER_CLASSES) || 'delay-unknown';
         var spdCls = (typeof window._speechRateTier === 'function') ? window._speechRateTier(st) : null;
 
         var cc = String(st.countrycode || card.getAttribute('data-countrycode') || '').toUpperCase();
         var flag = ccFlag(cc);
         var lang = st.language ? String(st.language) : '';
-        var delayMs = parseInt(st.delay_ms, 10);
-        if (!delayMs) delayMs = parseInt(card.getAttribute('data-delay-ms'), 10) || 0;
         // 头部：台标 / 台名 / 国家代码 · 语言 · 语速档位
         var name = st.display_name || st.name || st.station_name || '';
         elName.textContent = name || t('unknownStation', '未知电台');
@@ -315,15 +240,6 @@
         // P2-⑤：抽屉头部台标复用统一 favicon 链路（记忆直出/本地/代理/候选/单字 monogram），与卡片同源
         if (window._faviconBindImg) window._faviconBindImg(elLogo, fav, st);
         else { elLogo.onerror = function () { elLogo.onerror = null; elLogo.src = 'app-icon.png'; }; elLogo.src = fav || 'app-icon.png'; }
-
-        // 连接质量：圆点（同卡片口径）+ 精确 ms + 档位 + 上次实测
-        var glyph = dotEl && dotEl.textContent ? dotEl.textContent.trim() : '●';
-        if (!glyph || glyph === '★') glyph = '●';
-        elQ.innerHTML =
-            '<span class="brd-dot ' + dotCls + '">' + esc(glyph) + '</span>' +
-            '<span class="brd-q-main">' + esc(t('delay', '延迟')) + ' <b>' +
-                (delayMs > 0 ? delayMs : '--') + '</b> ms · <b>' + esc(tierLabel(dotCls)) + '</b></span>' +
-            '<small>' + esc(t('drawerLastTested', '上次实测')) + ' ' + esc(agoText(st.lastchecktime)) + '</small>';
 
         // AI 理由：只有 AI 搜索结果才有 ai_reason
         var reason = st.ai_reason ? String(st.ai_reason).trim() : '';
