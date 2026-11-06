@@ -19,6 +19,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1321 | 6.19.35 | 2026-11-06 | patch | helpA8 文案纠偏：主题色内环已移除，改述为左色条+圆点闪烁+底栏 |
+| 1320 | 6.19.34 | 2026-11-06 | patch | admin 仪表盘：实时收听数 + 全天每小时收听时长热力条（范围 B：Node proxy/CF Worker 上报 → br-api /api/telemetry/active → listening_active；admin 读 90s 窗口 + 按小时聚合 user_history/listening_anon_log） |
 | 1319 | 6.19.33 | 2026-11-06 | patch | 探索页音乐磁贴二级下钻：音乐类型层（8 流派+台数） |
 | 1318 | 6.19.32 | 2026-11-06 | patch | 探索页按钮顺序：重置→模糊搜索（原简单搜索）→智能搜索 |
 | 1317 | 6.19.31 | 2026-11-06 | patch | 探索截断文案精简：热播前 X / 共 N |
