@@ -1127,14 +1127,12 @@
             + '<div class="explore-country-search"><input id="exploreStateTileSearch" placeholder="' + _t('exploreStateSearchPh', '\u641c\u7d22\u7701 / \u5dde...') + '" oninput="_filterStateTiles(this.value)"></div>'
             + '<div class="country-tiles" id="stateTiles">'
             + '<button class="country-tile" onclick="_exploreStatePick(\'' + enc(cc) + '\',\'\')">'
-            + '<span class="country-tile-flag">\ud83c\udf10</span>'
             + '<span class="country-tile-name">' + _t('exploreStateNation', '\u5168\u56fd') + '</span>'
             + (cTotal ? '<span class="country-tile-count">' + cTotal.toLocaleString('en-US') + '</span>' : '')
             + '</button>';
         if (rows.length) {
             html += rows.slice(0, 20).map(function(st) {
                 return '<button class="country-tile" onclick="_exploreStatePick(\'' + enc(cc) + '\',\'' + enc(st.state) + '\')">'
-                    + '<span class="country-tile-flag">\ud83c\udfd9</span>'
                     + '<span class="country-tile-name">' + _escapeHtml(stateName(st.state)) + '</span>'
                     + '<span class="country-tile-count">' + (st.total || 0).toLocaleString('en-US') + '</span>'
                     + '</button>';

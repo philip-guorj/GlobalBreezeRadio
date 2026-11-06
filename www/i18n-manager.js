@@ -359,7 +359,6 @@ const translations = {
         recommendTitle: '为你推荐',
         recommendPersonal: '猜你喜欢',
         recommendPersonalSub: '常听 Top + AI 推荐',
-        continueListen: '继续收听',
         viewAll: '查看全部',
         allScenePlaylists: '🎵 全部场景歌单',
         // 场景歌单标签翻译
@@ -1455,7 +1454,6 @@ const translations = {
         recommendTitle: 'Recommended',
         recommendPersonal: 'For You',
         recommendPersonalSub: 'Top listened + AI pick',
-        continueListen: 'Resume listening',
         viewAll: 'View All',
         allScenePlaylists: '🎵 All Scene Playlists',
         // Scene playlist label translations
