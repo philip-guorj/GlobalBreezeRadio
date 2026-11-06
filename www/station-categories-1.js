@@ -669,8 +669,8 @@
             + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'
             + _exploreGroupHtml('exploreTilesScene', _t('exploreTileScene', '场景'), true)
-            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
             + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), false)
+            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
             + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'

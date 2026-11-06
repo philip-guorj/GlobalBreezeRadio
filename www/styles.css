@@ -7933,12 +7933,12 @@
     line-height: 1.5;
 }
 .explore-keyword-bottom { margin-top: 6px; }
-/* ============ 003 探索页磁贴墙（场景/地区/类型/语言 手风琴 + 地区→国家下钻）============
+/* ============ 003 探索页磁贴墙（场景/类型/地区/语言 手风琴 + 地区→国家下钻）============
    磁贴语言与分类页 .cat-tile 对齐：白卡 + 渐变小方块 emoji；国家磁贴行式（国旗+名+台数） */
 .explore-tiles { margin: 2px 0 12px; }
 .explore-tiles-group { margin-bottom: 12px; }
 .explore-tiles-group-title {
-    font-size: var(--font-12); font-weight: 700; color: var(--gray-700);
+    font-size: var(--font-13); font-weight: 700; color: var(--gray-700);
     margin: 0 2px 8px;
     cursor: pointer;
     user-select: none;
