@@ -15,7 +15,7 @@
  */
 
 const HLS_PROXY_PATH = '/proxy/audio?url=';
-const VERSION = 'cf-v2.6-resolve';
+const VERSION = 'cf-v2.7-edge';
 const UPSTREAM_TIMEOUT_MS = 20000;   // Workers 请求总时长上限 30s，留余量
 const MAX_REDIRECTS = 5;
 
