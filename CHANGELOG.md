@@ -635,3 +635,10 @@
 > 升级类型与发布方式（热更 / APK），故标记为 `—`；提交信息本身无描述或属早期 GBK 乱码
 > 无法还原的，也记为 `—`。此后每条记录由 `bump_version.py` 自动插入，请补全"说明"列。
 
+
+## 基础设施变更（CF / Worker / 域名路由，不计入 App 版本）
+
+| 日期 | 组件 | 变更 | 验证 |
+| --- | --- | --- | --- |
+| 2026-11-06 | CF Worker `radio-pwa-edge` **cf-v2.6-resolve** | `globalbreezeradio.com/resolve/*` 从「301 → 腾讯机」改为 Worker Route 直连边缘：绑定 KV `STATION_KV`（id `b22349d…`），`/resolve/{uuid}` 实现「KV 命中即返回 + 未命中读穿透回源并 write-back（30 天 TTL，命中记录 >7 天后后台异步刷新）」。家服关机时云收藏仍可从边缘解析播放地址，前端无需改版（`proxy-config.js` 的 `cfResolveBase` 早已指向该地址） | `x-br-resolve: kv` 命中 200；冷 uuid 首次 `origin` 二次 `kv`；非 `/resolve` 路径仍 301；`/health` = cf-v2.6-resolve；gemini/models 路由 200 |
+| 2026-11-06 | KV `STATION_KV` | 冷启动预热 895 条（云收藏口径 `user_favorites ⋈ stations`）；脚本 `server/push_catalog_to_kv.py` 重写为 scope=favorites 默认 + wrangler 4 JSON 数组格式 + `--push/--ttl` | `wrangler kv bulk put` Success，`kv key get` 见 `cached_at` 自愈字段 |

@@ -15,7 +15,7 @@
  */
 
 const HLS_PROXY_PATH = '/proxy/audio?url=';
-const VERSION = 'cf-v2.3-asr';
+const VERSION = 'cf-v2.6-resolve';
 const UPSTREAM_TIMEOUT_MS = 20000;   // Workers 请求总时长上限 30s，留余量
 const MAX_REDIRECTS = 5;
 
@@ -117,10 +117,10 @@ function pickHeaders(upstream, names) {
   return out;
 }
 
-function textResponse(body, status) {
+function textResponse(body, status, extraHeaders) {
   return new Response(JSON.stringify(body), {
     status: status || 200,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS, ...(extraHeaders || {}) },
   });
 }
 
@@ -790,7 +790,7 @@ export default {
 
     // 边缘解析：station_uuid → 播放地址（KV 缓存，家服关机也能播云收藏）
     if (url.pathname.startsWith('/resolve/')) {
-      return handleResolve(url, env);
+      return handleResolve(url, env, ctx);
     }
 
     if (url.pathname === '/proxy/audio' || url.pathname === '/proxy/audio.m3u8') {
@@ -830,20 +830,90 @@ export default {
 };
 
 // 边缘解析端点：从 KV 读取 station_uuid → {url_resolved,url,name,favicon,station_uuid}
-// 未配置 KV 或 miss → 404，前端自动回退家服 API（见 player-core.js _resolveStationFromServer）
-async function handleResolve(url, env) {
+// 未配置 KV 或 miss → 回源（breezeradio.com.cn）并顺带写回 KV（读穿透），
+// 回源失败才 404，前端自动回退家服 API（见 player-core.js _resolveStationFromServer）
+// 这样：家服在线时任何被播过的台都会沉淀到 KV；家服关机后已沉淀的台仍能从边缘解析。
+const RESOLVE_ORIGIN_BASE = 'https://breezeradio.com.cn/api/v1/stations/';
+const RESOLVE_ORIGIN_TIMEOUT_MS = 3500;
+const RESOLVE_KV_TTL_SEC = 30 * 24 * 3600;   // KV 记录 30 天过期，自愈刷新
+const RESOLVE_KV_REFRESH_AFTER_SEC = 7 * 24 * 3600;  // 命中记录超过 7 天 → 后台异步回源刷新
+
+function _trimResolveRecord(data) {
+  if (!data || typeof data !== 'object') return null;
+  const url = data.url || '';
+  const urlResolved = data.url_resolved || '';
+  if (!url && !urlResolved) return null;
+  return {
+    station_uuid: data.station_uuid || '',
+    name: data.name || '',
+    url,
+    url_resolved: urlResolved,
+    favicon: data.favicon || '',
+  };
+}
+
+async function _fetchResolveRecordFromOrigin(uuid) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, RESOLVE_ORIGIN_TIMEOUT_MS);
+    const resp = await fetch(RESOLVE_ORIGIN_BASE + encodeURIComponent(uuid), {
+      signal: ctrl.signal,
+      headers: { 'accept': 'application/json' },
+    });
+    clearTimeout(timer);
+    if (!resp || !resp.ok) return null;
+    return _trimResolveRecord(await resp.json());
+  } catch (e) {
+    return null;
+  }
+}
+
+async function handleResolve(url, env, ctx) {
   const uuid = url.pathname.slice('/resolve/'.length).trim();
   if (!/^[0-9a-fA-F-]{36}$/.test(uuid)) {
     return textResponse({ error: 'bad uuid' }, 400);
   }
   const kv = env && env.STATION_KV;
-  if (!kv) return textResponse({ error: 'kv not configured' }, 404);
-  try {
-    const rec = await kv.get(uuid);
-    if (!rec) return textResponse({ error: 'not found' }, 404);
-    const data = JSON.parse(rec);
-    return textResponse(data, 200);
-  } catch (e) {
-    return textResponse({ error: 'resolve failed', message: String((e && e.message) || e) }, 500);
+
+  if (kv) {
+    try {
+      const rec = await kv.get(uuid);
+      if (rec) {
+        const data = JSON.parse(rec);
+        // 边缘命中即刻返回（不等源站）；记录偏旧（>7 天或缺 cached_at）时后台异步刷新，
+        // 这样既保持边缘兜底的毫秒级响应，又能自愈源站地址变更。
+        const age = Date.now() / 1000 - Number(data.cached_at || 0);
+        if (ctx && typeof ctx.waitUntil === 'function' && !(age < RESOLVE_KV_REFRESH_AFTER_SEC)) {
+          ctx.waitUntil((async () => {
+            const fresh = await _fetchResolveRecordFromOrigin(uuid);
+            if (fresh) {
+              await kv.put(uuid, JSON.stringify({ ...fresh, cached_at: Math.floor(Date.now() / 1000) }),
+                { expirationTtl: RESOLVE_KV_TTL_SEC });
+            }
+          })().catch(() => {}));
+        }
+        delete data.cached_at;
+        return textResponse(data, 200, {
+          'x-br-resolve': 'kv',
+          'cache-control': 'public, max-age=300',
+        });
+      }
+    } catch (e) { /* KV 读失败 → 继续回源 */ }
   }
+
+  // 读穿透：KV miss 时向家服取一次，成功就写回 KV
+  const rec = await _fetchResolveRecordFromOrigin(uuid);
+  if (rec) {
+    if (kv && ctx && typeof ctx.waitUntil === 'function') {
+      // 异步写回，不拖慢本次响应。30 天 TTL：长期没人播的台自动过期，避免边缘留下永久失效的旧地址
+      ctx.waitUntil(kv.put(uuid, JSON.stringify({ ...rec, cached_at: Math.floor(Date.now() / 1000) }),
+        { expirationTtl: RESOLVE_KV_TTL_SEC }).catch(() => {}));
+    }
+    return textResponse(rec, 200, {
+      'x-br-resolve': 'origin',
+      'cache-control': 'public, max-age=300',
+    });
+  }
+
+  return textResponse({ error: 'not found' }, 404, { 'x-br-resolve': kv ? 'miss' : 'no-kv' });
 }

@@ -260,3 +260,8 @@ ios/DerivedData/
 ios/App/build/
 # swift test 产物
 ios/DerivedData/**
+
+# KV 批量灌库中间产物（server/push_catalog_to_kv.py 生成，勿入库）
+cf-worker/kv_resolve_bulk.json
+cf-worker/kv_*.json
+kv_bulk.json

@@ -15,13 +15,22 @@
     {
       "pattern": "models.breezeradio.com.cn",
       "custom_domain": true
+    },
+    {
+      "pattern": "globalbreezeradio.com/resolve/*",
+      "zone_name": "globalbreezeradio.com"
     }
   ],
   "triggers": {
     "crons": []
   },
   "services": [],
-  "kv_namespaces": [],
+  "kv_namespaces": [
+    {
+      "binding": "STATION_KV",
+      "id": "b22349d2788e4429b6e9769173e26418"
+    }
+  ],
   "r2_buckets": [],
   "durable_objects": {
     "bindings": []
