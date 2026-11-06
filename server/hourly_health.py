@@ -304,7 +304,9 @@ def check_nginx_log_size():
 
 
 def check_cron_tasks():
-    """检测关键 crontab 任务是否存在，返回 (missing, detail)"""
+    """检测关键定时任务是否存在，返回 (missing, detail)。
+    hourly_health 自 2026-11-06（P0-1）起由 crontab 迁移至 systemd timer：
+    crontab 行 或 已 enable 的 hourly_health.timer 任一存在即视为正常。"""
     expected_tasks = [
         "hourly_health",
         "backup",
@@ -312,13 +314,21 @@ def check_cron_tasks():
     ok, out = run_cmd(["crontab", "-l"], 5)
     if not ok or not out.strip():
         return ["所有cron"], "crontab 为空或不可读"
+    tok, tout = run_cmd(["systemctl", "is-enabled", "hourly_health.timer"], 5)
+    timer_ok = (tok and "enabled" in tout)
     missing = []
     for task in expected_tasks:
-        if task.lower() not in out.lower():
-            missing.append(task)
+        if task.lower() in out.lower():
+            continue
+        if task == "hourly_health" and timer_ok:
+            continue
+        missing.append(task)
     if missing:
         return missing, f"缺失任务: {', '.join(missing)}"
-    return [], "全部存在"
+    detail = "全部存在"
+    if timer_ok and "hourly_health" not in out.lower():
+        detail = "全部存在（hourly_health 由 systemd timer 承载）"
+    return [], detail
 
 
 def check_pg_service_status():
@@ -1202,7 +1212,7 @@ def main():
     else:
         print(f"状态: 🟢 一切正常")
     print(f"邮件: {'已发送' if should_send else '已跳过'}")
-    print(f"下次: 整点 (crontab)")
+    print("下次: 每小时 :55（systemd timer）")
     print()
 
     # ====== 7. 生成收听排行 TOP 10 ======

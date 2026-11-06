@@ -1,0 +1,9 @@
+[Unit]
+Description=hourly_health 定时器（每小时 :55，与原 crontab 口径一致；P0-1 替代 crontab）
+
+[Timer]
+OnCalendar=*-*-* *:55:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

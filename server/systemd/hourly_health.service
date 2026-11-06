@@ -1,0 +1,12 @@
+[Unit]
+Description=BR 每小时系统健康检测（服务+AI连通性+日志分析+邮件通知，替代旧 crontab 行）
+Documentation=file:///home/ubuntu/hourly_health.py
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/python3 /home/ubuntu/hourly_health.py
+StandardOutput=append:/var/log/br-hourly-health.log
+StandardError=append:/var/log/br-hourly-health.log
+TimeoutStartSec=20min
