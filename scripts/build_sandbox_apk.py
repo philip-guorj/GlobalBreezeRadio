@@ -47,6 +47,7 @@ from scripts.deploy_sandbox import (  # noqa: E402
     _read_remote_text, _read_version, _rewrite_domain, _sftp_put_verify, _with_token,
 )
 from scripts.ssh_client import get_ssh_client, run  # noqa: E402
+from scripts.minify_www import minify_build_dir  # noqa: E402
 
 WWW = os.path.join(ROOT, "www")
 ANDROID = os.path.join(ROOT, "android")
@@ -280,6 +281,11 @@ def build_sandbox_www(client, sftp):
         report_leftover(SB_WWW)
     _inject_bridge(SB_WWW, vn)
     _inject_sb_token(SB_WWW)   # 与 deploy_sandbox 一致：子资源追加 &sb=<token>，否则与站点 index.html 不同
+    # 站点自 1303 起全量 minify（esbuild）：内置源必须走同一管线，才能与站点清单逐字节对照
+    # （否则 JS/CSS 全部失配，2026-11-07 预检失败根因）。
+    # 注意先 minify、后取站点版 bridge/sw：取回的已是站点终态字节，二次 minify 非幂等会破坏一致性。
+    print("  🔻 minify 内置源目录（对齐站点管线）...")
+    minify_build_dir(SB_WWW)
     for name in (BRIDGE_NAME, "sw.js"):
         lp = os.path.join(SB_WWW, name)
         sftp.get(f"{REMOTE_DIR}/{name}", lp)
