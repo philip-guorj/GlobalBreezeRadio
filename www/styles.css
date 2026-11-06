@@ -547,11 +547,12 @@
         .station-dot.dot-red { color: #dc2626; }
         .station-dot.dot-gray { color: var(--gray-600); }
 
-        /* 播放中圆点闪烁（保留原来延迟颜色，不强制变蓝） */
+        /* 播放中圆点闪烁（保留原来延迟颜色，不强制变蓝）
+           2026-11-06：三根条的均衡器（.card-eq）已挪到卡片底行正中承担播放语义，
+           卡片类（recommend-card / station-card / category-card）不再让圆点/星星闪烁——
+           两个动效叠在一起互相抢注意力，且圆点本身还要用颜色表达延迟。
+           列表行（.station-item / 适老化 card-view）没有均衡器，播放态仍靠圆点脉冲。 */
         .station-item.playing .station-dot,
-        .category-card.playing .category-card-dot,
-        .recommend-card.playing .recommend-card-dot,
-        .station-card.playing .station-card-dot,
         .search-result-item.playing .search-result-dot {
             animation: dot-pulse 1.8s ease-in-out infinite;
         }
@@ -5206,6 +5207,11 @@
             order: 3; flex: 0 0 auto;
             justify-content: flex-end; gap: 6px;
             font-size: var(--font-11);
+            /* 2026-11-06：收藏页列表行底行顺序按用户要求改为「国旗 → 四段线 → 星星」。
+               四段线(.tz-bar)是 meta 的兄弟节点，要插进国旗与星星之间，必须把 meta
+               解开（display:contents），让 flag / tz-bar / dot 三者都成为卡片 flex
+               的直接子项，再用 order 排序；否则只能排成「国旗+星星 … 四段线」。 */
+            display: contents;
         }
         #favGrid .station-card-meta .speech-rate-badge,
         .fav-group-body .station-card-meta .speech-rate-badge,
@@ -5215,13 +5221,23 @@
         .fg-select-body .station-card-meta .station-card-flag { order: 2; }
         #favGrid .station-card-meta .station-card-dot,
         .fav-group-body .station-card-meta .station-card-dot,
-        .fg-select-body .station-card-meta .station-card-dot { order: 3; }
-        /* tz-bar 统一放卡片末尾（全部电台 + 分组卡片） */
+        .fg-select-body .station-card-meta .station-card-dot { order: 4; }
+        /* 收藏页列表行不显示均衡器（模板已按 prefix==='fav' 不生成；这条兜住缓存里的旧 DOM），
+           播放语义改由星星闪烁承担 */
+        #favGrid .station-card .card-eq,
+        .fav-group-body .station-card .card-eq,
+        .fg-select-body .station-card .card-eq { display: none !important; }
+        #favGrid .station-card.playing .station-card-dot,
+        .fav-group-body .station-card.playing .station-card-dot,
+        .fg-select-body .station-card.playing .station-card-dot {
+            animation: dot-pulse 1.8s ease-in-out infinite;
+        }
+        /* tz-bar（四段线）排到国旗之后、星星之前 */
         #favGrid .station-card .tz-bar,
         .fav-group-body .station-card .tz-bar,
         .fg-select-body .station-card .tz-bar,
         #favGrid .tz-bar {
-            order: 4;
+            order: 3;
             flex: 0 0 auto;
             max-width: 40px;
             margin: 0;
@@ -7829,32 +7845,6 @@
             letter-spacing: 1.2px;
             color: var(--primary);
         }
-
-        /* —— 连接质量 —— */
-        .brd-q {
-            display: flex;
-            align-items: baseline;
-            flex-wrap: wrap;
-            gap: 7px;
-            font-size: var(--font-14);
-            color: var(--gray-800);
-        }
-        .brd-q b {
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-        }
-        .brd-q small {
-            font-size: var(--font-11);
-            color: var(--gray-600);
-        }
-        .brd-dot {
-            font-size: var(--font-13);
-            line-height: 1;
-        }
-        .brd-dot.delay-good { color: #22c55e; }
-        .brd-dot.delay-warn { color: #f59e0b; }
-        .brd-dot.delay-bad { color: #ef4444; }
-        .brd-dot.delay-unknown { color: var(--gray-500); }
 
         /* —— 简介（≤40 字符宽） —— */
         .brd-desc-t {

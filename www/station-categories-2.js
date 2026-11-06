@@ -502,7 +502,9 @@
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
             + (flag ? '<span class="station-card-flag">' + flag + '</span>' : '')
-            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
+            // 收藏页（prefix==='fav'）列表行不放均衡器：那里底行是「国旗 → 四段线 → 星星」，
+            // 播放语义由星星闪烁承担（2026-11-06 用户指定）。其它栏目网格仍保留居中均衡器。
+            + (prefix === 'fav' ? '' : '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>')
             + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
             + '<span class="card-ring" aria-hidden="true"></span>'
