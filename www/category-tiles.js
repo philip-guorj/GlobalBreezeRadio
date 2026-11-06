@@ -143,6 +143,11 @@
         var _t = window.t || function(k) { return k; };
         var html = '<div class="cat-tiles-page">';
 
+        // 顶部分类说明（页头与探索页同款 serif 标题 + 副标题；i18n 中英双键，回退与键值一致）
+        html += '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">'
+            + _escape(_t('catPageTitle', '分类'))
+            + '<span class="serif-group-title-sub">' + _escape(_t('catPageSub', '按场景、音乐、内容、语言或地区找台')) + '</span></div>';
+
         _TILE_GROUPS.forEach(function(group, gi) {
             // 所有分组默认折叠（含首组场景组）；点击标题按手风琴规则展开，一次只展开一个
             html += '<div class="cat-tiles-group collapsed" data-group="' + gi + '">'

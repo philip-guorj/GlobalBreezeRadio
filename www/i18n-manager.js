@@ -281,6 +281,9 @@ const translations = {
         phEmptySub: '打开任意电台收听 30 秒以上，就会出现在这里。',
         recSub: '本地音频文件管理',
         historySub: '过去 7 天的收听记录',
+        // === 分类页（底部/首页「分类」tab，磁贴分组页） ===
+        catPageTitle: '分类',
+        catPageSub: '按场景、音乐、内容、语言或地区找台',
         exploreTitle: '探索',
         exploreSub: '按地区、语言筛选',
         phToday: '今天',
@@ -1369,6 +1372,8 @@ const translations = {
         phEmptySub: 'Listen to any station for 30+ seconds and it will appear here.',
         recSub: 'Manage local audio files',
         historySub: 'Listening history from the past 7 days',
+        catPageTitle: 'Categories',
+        catPageSub: 'Browse by scene, music, content, language or region',
         exploreTitle: 'Explore',
         exploreSub: 'Filter by region and language',
         phToday: 'Today',
