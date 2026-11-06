@@ -5,6 +5,10 @@
 
 | 日期 | 事项 | 来源 | 状态 |
 |------|------|------|------|
+| 2026-11-06 | 推荐（猜你喜欢）页：去掉「继续收听」快捷条（导航重构时加的最近直播台提醒条，_fillContinueListenBar） |
+      侧边会话·用户记录 2026-11-06 | 已记录，待做 |
+| 2026-11-06 | 探索页：省州下钻视图磁贴去掉图标（全国 🌐 / 省州 🏙 两枚 flag 位） |
+      侧边会话·用户记录 2026-11-06 | 已记录，待做 |
 | 2026-11-06 | 导航重构：①「探索+分类」合并至底部「探索」原位（样式按探索页；删顶部「分类」tab；大洲/类型/语言三组磁贴去重为单一 /api 源；1314 分类说明并入；「查看更多」由跳页改页内筛选）；②「历史（近期收听）」上移顶部替代「分类」位置（顶部视图=推荐/收藏/历史；底部收敛为 首页/探索/我的 三项）；③护栏：主页「常听 Top」加「继续收听」快捷条（直播最近台）、「我的」保留近期收听入口；④历史由独立 page 改首页内 view（回归：播放/收藏联动/分组/空态），全量 i18n 双键，App Store 审核材料页面结构描述同步 | 侧边会话·用户拍板「推进」2026-11-06 | 2026-11-06 已随磁贴墙迭代（1323/1324）与 i18n 补齐（1325）**发放生产 6.19.39**；生产浏览器中英双语实测通过（顶部三 tab 切换/磁贴墙四组手风琴/地区→国家 HK·MO 层级/搜索按钮顺序/迷你条英文 title），销项 |
 | 2026-11-06 | admin 仪表盘加「实时收听数 + 全天每小时收听时长热力条」（**只在管理后台，不碰用户前端**）。① 时长：读现成 `user_history(played_at,duration)` 按 `extract(hour)` 聚合 24 格（今天/7×24），纯读库、零前端，admin_server.py 加 `get_listening_hourly()`；② 实时数：现无服务端数据，靠 proxy-server/br-api（可选 cf-worker）计活跃音频连接（长流 close 清理、HLS 按「近 N 秒拉过的去重台」滑窗），口径为**流经 proxy 的下界估算**，零前端。落点 `server/admin_server.py` + `admin_templates/` + `proxy-server/server.js`；4 阶段 P1 实时计数→P2 小时聚合→P3 admin 展示→P4 发放 | 侧边会话·管理后台仪表盘 | **范围 B 已定·本地代码已写完**（6 文件：migrate_listening_active.sql + api_server.py `POST /api/telemetry/active` + proxy-server/server.js + cf-worker/index.js + admin_server.py 两函数两端点 + dashboard.html 两块 UI；py3.14/esbuild/node/jinja 全验证通过）·✅ 已发放（br-api 端点+listening_active 表 / admin 仪表盘 / Node dev-server(/opt/br-proxy) / CF radio-pwa-edge 全上线；端到端验证 source=proxy+cf 上报 + 热力条今日真实数据。插曲：手动单推 api_server.py 漏 dedup_utils 致 br-api crash-loop，已补推修复。遗留：Render radio-proxy 未 deploy（代码已 commit db0167e）；BR_TELEMETRY_KEY 放行模式，可后续加固） |
 

@@ -7949,7 +7949,7 @@
     outline-offset: 2px;
     border-radius: 4px;
 }
-/* 磁贴分组折叠（2026-11-06：场景/类型/地区/语言，各组独立折叠，默认全展开） */
+/* 磁贴分组手风琴（2026-11-06：场景/类型/地区/语言，一次仅展开一组，默认场景组） */
 .explore-group-chevron {
     display: inline-block;
     margin-left: 4px;
@@ -7984,6 +7984,14 @@
 .explore-tile-icon.explore-tile-glyph {
     color: #fff;
     font-weight: 700;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
+}
+/* 语言磁贴「你好」问候语图标：本语种问候词，宽度随词长自适应，字号按字数内联（--greet-fs） */
+.explore-tile-icon.explore-lang-greet {
+    width: auto; min-width: 52px; max-width: 86px; height: 30px;
+    padding: 0 7px; border-radius: 8px;
+    font-size: var(--greet-fs, 11px); line-height: 1; white-space: nowrap;
+    color: #fff; font-weight: 700;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
 }
 .explore-picker-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }

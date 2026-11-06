@@ -620,7 +620,7 @@
 
     // ============ 探索页（更多） ============
 
-    // 磁贴分组：标题行可点按/键盘 Enter/Space 折叠展开（各组独立互不影响）；默认全部展开，完整展示
+    // 磁贴分组（手风琴）：标题行可点按/键盘 Enter/Space 折叠展开；默认仅展开首组（场景）
     function _exploreGroupHtml(gridId, title, open) {
         return '<div class="explore-tiles-group' + (open ? '' : ' collapsed') + '">'
             + '<div class="explore-tiles-group-title" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false')
@@ -629,12 +629,23 @@
             + '<div class="explore-tiles-grid" id="' + gridId + '"></div>'
             + '</div>';
     }
-    // 折叠切换：各组独立展开/收起，互不影响（不再是互斥手风琴）
+    // 手风琴切换：展开一组前先收起同墙其它组；点已展开组的标题可收起（允许全部收起）
     window._exploreToggleGroup = function(titleEl) {
         var group = titleEl && titleEl.closest ? titleEl.closest('.explore-tiles-group') : null;
         if (!group) return;
-        var collapsed = group.classList.toggle('collapsed');
-        titleEl.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        var willOpen = group.classList.contains('collapsed');
+        var wall = group.parentElement;
+        if (wall && wall.querySelectorAll) {
+            wall.querySelectorAll('.explore-tiles-group').forEach(function(g) {
+                g.classList.add('collapsed');
+                var t = g.querySelector('.explore-tiles-group-title');
+                if (t) t.setAttribute('aria-expanded', 'false');
+            });
+        }
+        if (willOpen) {
+            group.classList.remove('collapsed');
+            titleEl.setAttribute('aria-expanded', 'true');
+        }
     };
     window._exploreGroupKey = function(e, titleEl) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -658,9 +669,9 @@
             + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'
             + _exploreGroupHtml('exploreTilesScene', _t('exploreTileScene', '场景'), true)
-            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), true)
-            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), true)
-            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), true)
+            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), false)
+            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
+            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
             + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
@@ -963,12 +974,14 @@
             document.getElementById('exploreTilesLang').innerHTML = picked.map(function(d, i) {
                 var _lm = _exploreLangMeta(d.code);
                 var greet = _langGreet(d.code);
-                var meta = { labelKey: null, fb: greet || _tileLangDisp(d.code), emoji: _lm.emoji, grad: _lm.grad, glyph: _lm.glyph };
+                var greetTxt = greet || _lm.emoji;
+                var gl = String(greetTxt).length;
+                var gfs = gl <= 3 ? 15 : gl === 4 ? 13 : gl === 5 ? 11 : gl === 6 ? 10 : 9;
                 var encName = encodeURIComponent(d.name).replace(/'/g, '%27');
                 var encCode = encodeURIComponent(d.code).replace(/'/g, '%27');
-                var html = '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, ' + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" onclick="_exploreTileLang(\'' + encName + '\',\'' + encCode + '\')">'
-                    + '<span class="explore-tile-icon' + (meta.glyph ? ' explore-tile-glyph' : '') + '">' + meta.emoji + '</span>'
-                    + '<span class="explore-tile-name">' + _escapeHtml(meta.fb) + '</span>'
+                var html = '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, ' + _lm.grad[0] + ' 0%, ' + _lm.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" onclick="_exploreTileLang(\'' + encName + '\',\'' + encCode + '\')">'
+                    + '<span class="explore-tile-icon explore-lang-greet' + (greet ? '' : ' explore-tile-glyph') + '" style="--greet-fs:' + gfs + 'px">' + _escapeHtml(greetTxt) + '</span>'
+                    + '<span class="explore-tile-name">' + _escapeHtml(_tileLangDisp(d.code)) + '</span>'
                     + '<span class="explore-tile-badge">' + d.total.toLocaleString('en-US') + ' ' + (window.t || function(k, fb) { return fb || k; })('stationUnit', '台') + '</span>'
                     + '</button>';
                 return html;
