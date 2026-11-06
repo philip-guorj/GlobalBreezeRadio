@@ -62,7 +62,7 @@
   - action 白名单：`cache_level` / `edge_cache_ttl` 可用；`browser_ttl` 被拒（1005 "Missing or unconfigured setting"）
   - 新建规则默认 **disabled** → 必须 `PATCH status=active` 才生效
 - **查询串计入缓存键**（实测：不同 `?v=` 各建独立缓存条目，无查询串是另一条）→ `?v=<versionName>` 版本键与 `&sb=<token>` 沙箱键天然分键，长 TTL 下 `?v=` 版本化与沙箱隔离均安全。
-- **Free 套餐对「源站指定 TTL」有 14400 秒（4 小时）下限**（实测：源站 `public, max-age=60` → CF 响应被改写为 `max-age=14400` 并边缘缓存）。影响：`/api/v1/stations`（源站 `api_server.py` 显式 60s）实际被边缘缓存 4h——**既有行为**（早于本记录的规则存在），各查询串变体独立缓存。电台列表因此最长 4h 不刷新（客户端对死台有降级处理，可接受；若要恒新鲜需源站改 no-cache，代价是源站压力）。
+- **Free 套餐实际 TTL 下限为 14400 秒（4 小时），源站指定值与规则指定值都受抬升**（实测：① 源站 `public, max-age=60` → CF 响应被改写为 `max-age=14400` 并缓存；② 规则值 7200s 的首页条目实测存活 >126 分钟——7200s 必过期、14400s 自洽 → 规则值校验下限 7200s 只是语法下限，**条目实际最小 TTL = 14400s，首页规则实际窗口 = 4h 非 2h**）。影响：`/api/v1/stations`（源站 `api_server.py` 显式 60s）实际被边缘缓存 4h——**既有行为**（早于本记录的规则存在），各查询串变体独立缓存。电台列表因此最长 4h 不刷新（客户端对死台有降级处理，可接受；若要恒新鲜需源站改 no-cache，代价是源站压力）。
 - 通配 `*breezeradio.com.cn/*` 按官方文档可覆盖子域；但沙箱 `dev.breezeradio.com.cn` 本就不走 CF 边缘缓存（响应无 cf-cache-status，既有状态）→ 规则对沙箱无影响，沙箱直连源站恒最新。
 - 根路径 `/` 自然状态下是 **DYNAMIC**（源站 public 3600 却不被边缘缓存，原因未深究）→ 要边缘缓存必须 `cache_level=cache_everything` 强制。
 - `sw.js` 源站头 `no-cache` → 即使被 `*.js` 规则命中，每次访问都回源再验证（REVALIDATED）= 恒最新，对 SW 更新流程是理想行为。
@@ -73,11 +73,11 @@
 |---|---|---|---|
 | 1 | `*breezeradio.com.cn/*.js` | Cache Everything + edge TTL **30 天** | 覆盖全部 JS 含 sw.js（?v= 分键，安全） |
 | 2 | `*breezeradio.com.cn/*.css` | Cache Everything + edge TTL **30 天** | CSS |
-| 3 | `*breezeradio.com.cn/` | Cache Everything + edge TTL **2 小时** | 首页（SPA 单入口）TTFB；7200s 是 Free 下限 |
+| 3 | `*breezeradio.com.cn/` | Cache Everything + edge TTL 规则值 7200s（**实际窗口 4h**，Free 条目下限 14400s） | 首页（SPA 单入口）TTFB |
 
 - 相对 §2 原设计的降级与取舍：
   - "8 种静态扩展名一条规则"不可行（每规则 1 target）→ 按字节量选 js / css 两条 + 首页一条；png/jpg/webmanifest/ico/woff2/mjs 回落源站自然缓存（1h/1d）。
-  - "入口 60s"不可行（min 7200s）→ 首页 2h（优于自然 DYNAMIC；**发放时用一次 `POST /zones/{id}/purge_cache` 即可清零窗口**，建议写入发放流程）。
+  - "入口 60s"不可行（min 7200s）→ 首页规则 7200s（实际 4h，优于自然 DYNAMIC；**发放后用一次 `POST /zones/{id}/purge_cache` 清零窗口**，建议写入发放流程）。
   - "热更包 10min"不可行 → `/web-updates/` 回落源站自然 1h + `?h=md5` 指纹双保险（维持现状，不占规则名额）。
 - 无需规则（源站头实测安全）：`/auth/` `/proxy/` 无缓存头 → DYNAMIC；`/app-version.json` 源站 `no-cache` → DYNAMIC；`/health` → DYNAMIC。**例外**：`/api/` 中显式带缓存头的端点（如 `/api/v1/stations` 源站 `public, max-age=60`）会被边缘缓存，且 Free 下限把 TTL 抬到 4h（见 4.1，既有行为）。
 
@@ -101,16 +101,16 @@
 
 - 发放 **6.19.38/1324**（`deploy_all.py`：前端 www + 后端 server + 管理后台 /opt/br-admin + 重启 br-api/br-auth/br-admin + 热更包 web-1324.zip 1105KB + 清单 app-version.json）；部署后健康检查全绿（首页 200 / API 可用 / 服务 active）。
 - 发放后发现的两个缓存事实（均已归档进 4.1/4.2/§5）：
-  1. 首页 2h 规则缓存了发放前的旧壳（6.19.3 代），token 无 purge 权限 → 等自然过期（约 2h 窗口）；已装用户经 SW→app-version.json 热更链路不受影响。
+  1. 首页规则缓存了发放前的旧壳（6.19.3 代），token 无 purge 权限；Free 实际 TTL 下限 4h → 旧壳窗口约 4h 自然过期（当日约 17:10 清零）；新访客旧壳数分钟内经 SW→app-version.json 热更自愈，已装用户不受影响。
   2. `/api/v1/stations` 被 Free TTL 下限抬到 4h 边缘缓存（既有行为，早于本次规则）。
-- 后续建议：给发放流程配一个带 Cache:Purge 的 token（或发放时手动点一次控制台 Purge），消除 2h 旧壳窗口。
+- 后续建议：给发放流程配一个带 Cache:Purge 的 token（或发放时手动点一次控制台 Purge），消除 4h 旧壳窗口。
 
 
 ## 5. 回滚
 
 每条规则 `PATCH /zones/{zid}/pagerules/{id} {"status":"disabled"}`（或 DELETE）单独回退（id 见脚本 `--dry-run` 输出或 CF 控制台 → Rules → Page Rules）；全部回退后首页回到 DYNAMIC、js/css 回到源站自然缓存（1d）。无需动源站/nginx。
 
-**生产发放须知（2026-11-06 发放 1324 时实证）**：首页 2h 缓存窗口在每次发放后需要**真实 purge**（token 带 Cache:Purge 权限调 `POST /zones/{id}/purge_cache`，或控制台 Cache → Configuration → Purge everything）。**规则 disable/enable 切换不能清既有缓存条目**（实测：重新启用后旧条目按原 TTL 继续服务，TTL 不重置）。若发放时 token 无 purge 权限，旧首页最长 2h 才自然过期（期间新访客看到旧壳；已装用户不受影响——SW 经 app-version.json 仍会热更到新版）。
+**生产发放须知（2026-11-06 发放 1324 时实证）**：首页缓存窗口（规则值 7200s，实际被抬到 4h）在每次发放后需要**真实 purge**（token 带 Cache:Purge 权限调 `POST /zones/{id}/purge_cache`，或控制台 Cache → Configuration → Purge everything）。**规则 disable/enable 切换不能清既有缓存条目**（实测：重新启用后旧条目按原 TTL 继续服务，TTL 不重置）。若发放时 token 无 purge 权限，旧首页最长 4h 才自然过期（期间新访客首屏为旧壳，但旧壳 SW 会立即热更到新版、数分钟内自愈；已装用户不受影响）。
 
 ## 6. 两条落地路径
 
@@ -120,4 +120,4 @@
 
 ## 7. 与 P1-① minify 的关系
 
-minify（1303+）后 .js/.css 源体积 -35%（zip 包 -23%），CF 边缘缓存的字节数同步变小 → §2 规则 4 的 30 天边缘缓存命中时下行体积直接变小。两者叠加：边缘 HIT + 更小体积 + 首页 2h / 静态 30d 边缘缓存，首屏链路三段（CF→广州 TTFB、资源下载、JS 解析执行）同时受益。
+minify（1303+）后 .js/.css 源体积 -35%（zip 包 -23%），CF 边缘缓存的字节数同步变小 → §2 规则 4 的 30 天边缘缓存命中时下行体积直接变小。两者叠加：边缘 HIT + 更小体积 + 首页 4h / 静态 30d 边缘缓存，首屏链路三段（CF→广州 TTFB、资源下载、JS 解析执行）同时受益。

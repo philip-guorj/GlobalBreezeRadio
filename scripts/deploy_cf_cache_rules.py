@@ -20,8 +20,8 @@ Free 套餐实测约束（2026-11-06 逐条验证）：
     （cf-cache-status: REVALIDATED），对 SW 更新流程是理想行为
   - 根路径 / 在无任何规则时是 DYNAMIC（自然不缓存），
     需 cache_level=cache_everything 强制才能边缘缓存
-  - Free 套餐对「源站指定 TTL」另有 14400s（4h）下限：源站 public,max-age=60
-    会被改写为 max-age=14400 并缓存（如 /api/v1/stations，既有行为，与本 3 规则无关）
+  - Free 套餐实际 TTL 下限 14400s（4h）：源站 public,max-age=60 会被改写为
+    14400 并缓存（如 /api/v1/stations，既有行为）；规则值 7200s 也实际按 4h 生效
 
 当前 3 条规则（priority 1→3，首条命中即生效）：
   1  *breezeradio.com.cn/*.js  → Cache Everything + edge TTL 30d（覆盖 sw.js；?v= 分键安全）
@@ -55,7 +55,7 @@ TTL_30D = 30 * 24 * 3600
 RULES = [
     {"priority": 1, "name": "JS（含 sw.js）30 天边缘缓存", "value": "*breezeradio.com.cn/*.js", "ttl": TTL_30D},
     {"priority": 2, "name": "CSS 30 天边缘缓存", "value": "*breezeradio.com.cn/*.css", "ttl": TTL_30D},
-    {"priority": 3, "name": "首页 / 2h 边缘缓存（TTFB 优化；Free 最小 7200s）", "value": "*breezeradio.com.cn/", "ttl": 7200},
+    {"priority": 3, "name": "首页 / 边缘缓存（TTFB 优化；规则值 7200s，Free 实际窗口 4h）", "value": "*breezeradio.com.cn/", "ttl": 7200},
 ]
 
 
