@@ -62,8 +62,20 @@ CSV 由一次性探测脚本生成（在腾讯机上跑，避免跨境误差）�
 3. **IP 绑定**：CNR 有 155 条经 `100ycdn.com` 且带 `wsBindIP`，走 CF 多 IP 出口会概率性失败；应固定走腾讯单 IP 出口。
 4. **CRLF**：喜马拉雅 m3u8 是 CRLF，分片 URI 行末带 `\r`，代理重写必须 strip，否则拉不到分片。
 
-## 转正路线（未执行）
+## 转正路线（2026-11-06 已执行第一步）
 
-1. 候选池内周期复检（建议 6~12h 一轮，仅探测 `public` 档全量与 `experimental` 抽样）；
-2. 连续 N 轮存活 + 码率稳定 → 写 `stations`（`is_active=false` 先隐藏，或直接进；`source` 字段标注来源）；
-3. `experimental` 档只进「实验源」视图，不进首页推荐与榜单。
+用户决定：**直接入库，交给既有体检/筛选机制判定**，不再走"观察一周"流程。
+
+已执行：
+1. `scripts/promote_candidates.py` 把 `match_type='new_candidate'` 的 214 条里（3 条因 URL 已存在跳过）**211 条写入 `stations`**：
+   `public` 98 + `experimental` 113（喜马拉雅 110 / 蜻蜓 3）；写入时 `lastcheckok=false`、`delay_ms=0`、
+   `lastchecktime=NULL`，直接进入体检队列（`/stations/check` 回调按 `station_uuid` 回写健康态）。
+2. `station_uuid` 用 `uuid5(NS, url_key)` 确定性生成，重复跑幂等（`ON CONFLICT DO NOTHING`）。
+3. 候选池保留：`promote_uuid` 记下转正后的 uuid；`name_exact`/`name_norm` 的 258 条**不转正**
+   （stations 无多源字段，同名插入会造成重复台），继续当兜底源候选。
+
+后续（未执行）：
+- 观察体检结果：`select count(*) filter (where lastcheckok), count(*) from stations where created_at > '2026-11-06'`
+- 体检通过率低的来源（尤其喜马拉雅整频道下线）用候选池复检 + `is_active=false` 下架
+- 若要长期维护，加一个 6~12h 一轮的 `probe` 任务回写 `delay_ms/lastcheckok`
+
