@@ -20,6 +20,8 @@ Free 套餐实测约束（2026-11-06 逐条验证）：
     （cf-cache-status: REVALIDATED），对 SW 更新流程是理想行为
   - 根路径 / 在无任何规则时是 DYNAMIC（自然不缓存），
     需 cache_level=cache_everything 强制才能边缘缓存
+  - Free 套餐对「源站指定 TTL」另有 14400s（4h）下限：源站 public,max-age=60
+    会被改写为 max-age=14400 并缓存（如 /api/v1/stations，既有行为，与本 3 规则无关）
 
 当前 3 条规则（priority 1→3，首条命中即生效）：
   1  *breezeradio.com.cn/*.js  → Cache Everything + edge TTL 30d（覆盖 sw.js；?v= 分键安全）
@@ -133,6 +135,7 @@ def verify():
         (f"sw.js 带版本键（期望 HIT/REVALIDATED——源站 no-cache 每次再验证，属正常）", f"{base}/sw.js?v={v}"),
         ("app-version.json（期望 DYNAMIC/NONE——热更清单不缓存）", f"{base}/app-version.json"),
         ("/health（期望 DYNAMIC/NONE——动态接口不缓存）", f"{base}/health"),
+        ("/api/v1/stations（已知行为：MISS→HIT——源站 60s 被 Free 下限抬到 4h）", f"{base}/api/v1/stations?limit=1"),
     ]
     print("== CF 缓存规则验证清单 ==")
     for label, url in checks:
