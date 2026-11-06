@@ -27,7 +27,7 @@ const translations = {
         loading: '正在为你挑选全球的声音...', loadingFilter: '加载中...',
         noStations: '未找到电台', aiPickLabel: 'AI 荐', whyRecommend: '为什么推荐？',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络', langSwitch: 'EN', quickLogin: '快速登录',
-        navHome: '主页', navSearch: '搜索', navHistory: '历史', navMine: '我的',
+        navHome: '主页', navSearch: '探索', navHistory: '历史', navMine: '我的',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：', noMoreStations: '未找到更多相关电台',
         cancel: '取消', close: '关闭',
         unknownStation: '未知电台',
@@ -112,7 +112,7 @@ const translations = {
         helpA2: '点击"跳过，先听听看"即可先听；之后登录时会把本机的收听记录并入账号。',
         helpSec2: '二、电台播放',
         helpQ3: '如何搜索电台？',
-        helpA3: '点击底部"搜索"，输入电台名、语种或国家关键词；',
+        helpA3: '点击底部"探索"，输入电台名、语种或国家关键词；',
         helpQ4: '如何播放电台？',
         helpA4: '点击任意电台卡片即可播放。',
         helpQ5: '如何暂停/继续？',
@@ -274,7 +274,7 @@ const translations = {
         historyLoading: '正在为你找回过去的声音...',
         historyLoadError: '加载失败',
         // === 收听历史页（独立页，底部 Tab「历史」） ===
-        pageHistoryTitle: '常听电台',
+        pageHistoryTitle: '近期收听',
         phLoading: '正在加载收听历史…',
         phFailed: '收听历史加载失败，请检查网络后重试。',
         phEmpty: '过去 7 天还没有收听记录。',
@@ -540,7 +540,7 @@ const translations = {
         tabFavorites: '收藏',
         tabNews: '新闻',
         tabMusic: '音乐',
-        tabExplore: '搜索',
+        tabExplore: '探索',
         tabCategory: '分类',
         tabHistory: '历史',
         noNewsStation: '暂无新闻电台',
@@ -1119,7 +1119,7 @@ const translations = {
         loading: 'Tuning into stations worldwide...', loadingFilter: 'Loading...',
         noStations: 'No stations found', aiPickLabel: 'AI pick', whyRecommend: 'Why recommended?',
         timeout: 'Request timeout, please check network connection', networkError: '⚠️ Cannot connect to radio service, please check network', langSwitch: '中文', quickLogin: 'Quick Login',
-        navHome: 'Home', navSearch: 'Search', navHistory: 'History', navMine: 'Profile',
+        navHome: 'Home', navSearch: 'Explore', navHistory: 'History', navMine: 'Profile',
                 resumePlay: 'Resume Play', pause: 'Pause', pausedMsg: 'Paused: ', resumeMsg: 'Resume: ', noMoreStations: 'No more related stations found',
                 cancel: 'Cancel', close: 'Close',
                 unknownStation: 'Unknown Station',
@@ -1203,7 +1203,7 @@ const translations = {
         helpA2: 'Tap "Skip, just listen". Your local records will be merged into your account when you log in later.',
         helpSec2: '2. Playing Stations',
         helpQ3: 'How to search for a station?',
-        helpA3: 'Tap "Search" at the bottom and type a station name, language or country.',
+        helpA3: 'Tap "Explore" at the bottom and type a station name, language or country.',
         helpQ4: 'How to play a station?',
         helpA4: 'Tap any station card.',
         helpQ5: 'How to pause / resume?',
@@ -1362,7 +1362,7 @@ const translations = {
         historyLoading: 'Finding sounds from your past...',
         historyLoadError: 'Load failed',
         // === Listening History Page (standalone, bottom tab "History") ===
-        pageHistoryTitle: 'Frequently Played',
+        pageHistoryTitle: 'Recent Listening',
         phLoading: 'Loading listening history…',
         phFailed: 'Failed to load listening history. Check your network and try again.',
         phEmpty: 'No listening history in the past 7 days.',
@@ -1627,7 +1627,7 @@ const translations = {
         tabFavorites: 'Favor',
         tabNews: 'News',
         tabMusic: 'Music',
-        tabExplore: 'Search',
+        tabExplore: 'Explore',
         tabCategory: 'Category',
         tabHistory: 'History',
         noNewsStation: 'No news stations',
@@ -2206,7 +2206,7 @@ function applyTranslations(lang) {
     el = document.getElementById('navHome');
     if (el) el.querySelector('.nav-label').textContent = t.navHome || '主页';
     el = document.getElementById('navSearch');
-    if (el) el.querySelector('.nav-label').textContent = t.navSearch || '搜索';
+    if (el) el.querySelector('.nav-label').textContent = t.navSearch || '探索';
     el = document.getElementById('navHistory');
     if (el) el.querySelector('.nav-label').textContent = t.navHistory || '历史';
     el = document.getElementById('navMine');
@@ -2294,7 +2294,7 @@ function applyTranslations(lang) {
     el = document.getElementById('mineHistoryTitle');
     if (el) el.textContent = t.mineHistory || '📋 收听历史';
     el = document.getElementById('historyPageTitle');
-    if (el) el.textContent = t.pageHistoryTitle || '常听电台';
+    if (el) el.textContent = t.pageHistoryTitle || '近期收听';
     el = document.getElementById('historySub');
     if (el) el.textContent = t.historySub || '过去 7 天的收听记录';
     el = document.getElementById('mineTimerTitle');
