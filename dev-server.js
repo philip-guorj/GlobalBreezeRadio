@@ -23,6 +23,36 @@ const PORT = process.env.PORT || parseInt(process.argv[2], 10) || 8080;
 
 app.use(cors());
 
+// ============================================================
+// 范围 B：实时收听上报（转发期间周期性 upsert br-api 的 listening_active）
+// BR_TELEMETRY_URL 未配置时安全跳过；长流 45s 续活，HLS m3u8 轮询天然刷新。
+// ============================================================
+const TELEMETRY_URL = process.env.BR_TELEMETRY_URL || 'https://breezeradio.com.cn/api/telemetry/active';
+const TELEMETRY_KEY = process.env.BR_TELEMETRY_KEY || '';
+const TELEMETRY_INTERVAL_MS = 45000;
+
+function _isHlsSegment(u) {
+  return /\.(ts|m4s|pdt)(\?|#|$)/i.test(u || '');
+}
+
+function reportActiveListening(targetUrl, clientIp, res) {
+  if (!TELEMETRY_URL) return; // 未配置 → 安全 no-op
+  const payload = { source: 'proxy', url: targetUrl, client_ip: clientIp || '' };
+  const send = () => {
+    try {
+      fetch(TELEMETRY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Br-Telemetry-Key': TELEMETRY_KEY },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    } catch (e) { /* fetch 缺失/失败都静默降级，绝不影响音频转发 */ }
+  };
+  send(); // 首次
+  const timer = setInterval(send, TELEMETRY_INTERVAL_MS);
+  res.on('close', () => { try { clearInterval(timer); } catch (e) {} });
+  res.on('finish', send);
+}
+
 // 静态文件服务（www 目录）
 const wwwPath = path.join(__dirname, 'www');
 app.use(express.static(wwwPath, {
@@ -384,6 +414,12 @@ app.get('/proxy/audio', (req, res) => {
   }
 
   console.log('[Proxy] ' + decodedUrl.substring(0, 100));
+
+  // 范围 B：实时收听上报（playlist/长流上报一次，HLS 分片跳过；res 关闭时停止续活）
+  const clientIp = ((req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
+  if (!_isHlsSegment(decodedUrl)) {
+    reportActiveListening(decodedUrl, clientIp, res);
+  }
 
   // HTTP→HTTPS 并行竞争：同时发起 HTTPS 和 HTTP 请求，谁快用谁
   let httpsUrl = decodedUrl;

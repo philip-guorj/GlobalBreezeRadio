@@ -37,6 +37,57 @@
   </a>
 </div>
 
+<h3 style="margin:18px 0 12px;color:#555">📡 实时收听 &amp; 每小时收听时长</h3>
+<div class="grid" id="listening-grid">
+  <div class="card" data-card-id="realtime_listeners">
+    <h3>现在收听中 <span style="font-size:12px;color:#888;font-weight:normal">（经 proxy/CF 估算）</span></h3>
+    <div style="display:flex;align-items:baseline;gap:12px">
+      <span class="value" id="rt-listeners" style="color:#1a73e8">–</span>
+      <span style="font-size:13px;color:#888">人在听</span>
+      <span id="rt-dot" style="width:10px;height:10px;border-radius:50%;background:#c8c8c8;display:inline-block"></span>
+    </div>
+    <div style="font-size:12px;color:#888;margin-top:6px;line-height:1.6">
+      <span id="rt-stations">0</span> 台 · <span id="rt-sessions">0</span> 会话 · <span id="rt-updated">等待首次上报</span><br>
+      <span style="color:#bbb">口径：流经 proxy/CF 的下界，直连第三方台不计入；每 20s 刷新</span>
+    </div>
+  </div>
+  <div class="card" data-card-id="hourly_duration">
+    <h3>今天每小时收听时长 <span style="font-size:12px;color:#888;font-weight:normal">（全天累计 {{ (listening.day_total_seconds // 60) }} 分钟）</span></h3>
+    {% set maxsec = listening.max_seconds if listening.max_seconds else 1 %}
+    <div style="display:flex;align-items:flex-end;gap:2px;height:96px;margin-top:10px" id="hourly-bars">
+      {% for cell in listening.hours %}
+        {% set ratio = cell.total_seconds * 80 // maxsec if cell.total_seconds else 0 %}
+        {% set barh = 8 + ratio %}
+        {% set color = '#ececec' if cell.total_seconds == 0 else ('#1a73e8' if ratio >= 40 else '#6ea8f5') %}
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px">
+          <div title="{{ cell.hour }}时 · 约{{ (cell.total_seconds // 60) }}分钟 · {{ cell.listens }}次 · ≈{{ cell.approx_users }}人"
+               style="width:100%;border-radius:3px 3px 0 0;min-height:2px;height:{{ barh }}px;background:{{ color }};transition:opacity .15s"
+               onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1"></div>
+          {% if cell.hour % 3 == 0 %}<span style="font-size:9px;color:#aaa">{{ cell.hour }}</span>{% else %}<span style="font-size:9px;color:transparent">·</span>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    <div style="font-size:11px;color:#bbb;margin-top:6px">数据来源：各端上报收听日志（user_history + listening_anon_log），按整点小时聚合（当天）</div>
+  </div>
+</div>
+<script>
+(function(){
+  function refresh(){
+    fetch('/admin/api/listening/realtime?window=90').then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if(!d) return;
+        function set(id, v){ var el=document.getElementById(id); if(el) el.textContent=v; }
+        set('rt-listeners', d.listeners);
+        set('rt-stations', d.stations);
+        set('rt-sessions', d.sessions);
+        set('rt-updated', d.last_update ? ('更新 ' + String(d.last_update).slice(11,19)) : '等待首次上报');
+        var dot=document.getElementById('rt-dot'); if(dot) dot.style.background=(d.listeners>0)?'#1a8f3c':'#c8c8c8';
+      }).catch(function(){});
+  }
+  document.addEventListener('DOMContentLoaded', function(){ refresh(); setInterval(refresh, 20000); });
+})();
+</script>
+
 <div style="display:flex;align-items:center;gap:8px;margin:4px 0 12px">
   <span style="font-size:12px;color:#888">拖拽卡片可调整顺序，已自动保存</span>
   <a href="javascript:void(0)" onclick="resetCardOrder()" style="font-size:12px;color:#1a73e8;text-decoration:none;border:1px solid #ddd;padding:2px 8px;border-radius:4px">重置顺序</a>

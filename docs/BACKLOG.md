@@ -5,5 +5,9 @@
 
 | 日期 | 事项 | 来源 | 状态 |
 |------|------|------|------|
-| 2026-11-06 | DB 数据归并：CN/China·state=Hong Kong 的 18 行（活跃 16 台 + 停用 2 台）归入 HK（countrycode=HK/state=''）。属**生产 DB 写**，已获用户批准执行：备份 backup_cn_hongkong_18_2026-11-06.tsv；HK 活跃 76 台、CN 1,878 台、CN 无残留；br-api/br-api-dev 已重启 | 侧边会话·探索页 HK 排查 | ✅ 2026-11-06 完成 |
-| 2026-11-06 | P0-1 systemd timer 安装（P0 收尾项，属**生产动作**） | 交接·P0 清单 | 待指令 |
+| 2026-11-06 | 导航重构：①「探索+分类」合并至底部「探索」原位（样式按探索页；删顶部「分类」tab；大洲/类型/语言三组磁贴去重为单一 /api 源；1314 分类说明并入；「查看更多」由跳页改页内筛选）；②「历史（近期收听）」上移顶部替代「分类」位置（顶部视图=推荐/收藏/历史；底部收敛为 首页/探索/我的 三项）；③护栏：主页「常听 Top」加「继续收听」快捷条（直播最近台）、「我的」保留近期收听入口；④历史由独立 page 改首页内 view（回归：播放/收藏联动/分组/空态），全量 i18n 双键，App Store 审核材料页面结构描述同步 | 侧边会话·用户拍板「推进」2026-11-06 | **进行中（侧边会话 2026-11-06 开工；主线程勿重复开做）** |
+| 2026-11-06 | admin 仪表盘加「实时收听数 + 全天每小时收听时长热力条」（**只在管理后台，不碰用户前端**）。① 时长：读现成 `user_history(played_at,duration)` 按 `extract(hour)` 聚合 24 格（今天/7×24），纯读库、零前端，admin_server.py 加 `get_listening_hourly()`；② 实时数：现无服务端数据，靠 proxy-server/br-api（可选 cf-worker）计活跃音频连接（长流 close 清理、HLS 按「近 N 秒拉过的去重台」滑窗），口径为**流经 proxy 的下界估算**，零前端。落点 `server/admin_server.py` + `admin_templates/` + `proxy-server/server.js`；4 阶段 P1 实时计数→P2 小时聚合→P3 admin 展示→P4 发放 | 侧边会话·管理后台仪表盘 | **范围 B 已定·本地代码已写完**（6 文件：migrate_listening_active.sql + api_server.py `POST /api/telemetry/active` + proxy-server/server.js + cf-worker/index.js + admin_server.py 两函数两端点 + dashboard.html 两块 UI；py3.14/esbuild/node/jinja 全验证通过）·待发放 |
+
+## 已完成
+- 2026-11-06 P0-1 systemd timer（主线程 72dc5ea9：crontab→timer 每时:55 已安装实测 🟢）
+- 2026-11-06 DB 数据归并 CN·Hong Kong→HK（已批执行：18 行 / HK 76 台活跃，备份 `backup_cn_hongkong_18_2026-11-06.tsv` 留档，commit `3fada7c0`）

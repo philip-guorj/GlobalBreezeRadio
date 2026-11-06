@@ -5057,6 +5057,78 @@ def _rasterize_svg_to_png(raw: bytes, size: int = 128):
         return None
 
 
+# ============================================================
+# 实时收听汇聚点（范围 B：Node proxy + CF Worker 上报）
+# 各音频转发点转发期间周期性 upsert listening_active，
+# admin 仪表盘读「最近 90s 活跃」即得当前在线收听估算（流经 proxy/CF 的下界）。
+# session_key 用「source|client_ip|url_host」折叠 HLS 分片（同台 m3u8+segment 同 host → 1 session），
+# 防止 segment 轮询把台数/会话数刷虚高。
+# ============================================================
+_LA_DDL = """CREATE TABLE IF NOT EXISTS listening_active (
+    session_key TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    client_ip TEXT NOT NULL,
+    url TEXT,
+    url_host TEXT,
+    station_uuid TEXT,
+    last_seen TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMP NOT NULL DEFAULT NOW());"""
+_LA_IDX = "CREATE INDEX IF NOT EXISTS idx_la_last_seen ON listening_active(last_seen)"
+
+
+def _upsert_active_row(session_key, source, client_ip, url, station_uuid, url_host):
+    """同步写库（在 async handler 里经 asyncio.to_thread 调用）。惰性建表兜底。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_LA_DDL)
+            cur.execute(_LA_IDX)
+            cur.execute(
+                """INSERT INTO listening_active(session_key, source, client_ip, url, url_host, station_uuid, last_seen)
+                   VALUES (%s,%s,%s,%s,%s,%s, NOW())
+                   ON CONFLICT (session_key) DO UPDATE SET last_seen = NOW(), source = EXCLUDED.source""",
+                (session_key, source, client_ip, url, url_host, station_uuid),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@app.post("/api/telemetry/active")
+async def telemetry_active(request: Request):
+    """范围 B 实时收听上报端点（供 proxy-server / cf-worker 调用）。
+
+    配了 env BR_TELEMETRY_KEY 则强校验 X-Br-Telemetry-Key，避免外部刷表；
+    未配置 key 时放行（本地/过渡态），避免忘配导致全链路挂掉。"""
+    key = os.environ.get("BR_TELEMETRY_KEY", "")
+    provided = request.headers.get("X-Br-Telemetry-Key", "")
+    if key and provided != key:
+        raise HTTPException(status_code=403, detail="invalid telemetry key")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="bad json body")
+    if not isinstance(body, dict):
+        body = {}
+    source = str(body.get("source") or "proxy")[:16]
+    client_ip = str(body.get("client_ip") or "").strip()[:64]
+    if not client_ip:
+        xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        client_ip = xff or (request.client.host if request.client else "")
+    url = str(body.get("url") or "")[:512]
+    station_uuid = str(body.get("station_uuid") or "")[:64]
+    url_host = ""
+    if url:
+        try:
+            url_host = urlparse(url).netloc or ""
+        except Exception:
+            url_host = ""
+    ident = station_uuid or url_host or "unknown"
+    session_key = "%s|%s|%s" % (source, client_ip, ident)[:1024]
+    await asyncio.to_thread(_upsert_active_row, session_key, source, client_ip, url, station_uuid, url_host)
+    return {"status": "ok", "session_key": session_key[:80]}
+
+
 @app.get("/proxy/audio")
 @app.get("/proxy/audio.m3u8")
 async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):

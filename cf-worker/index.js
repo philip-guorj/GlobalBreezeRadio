@@ -674,7 +674,30 @@ function handleListModels(_env) {
 
 // ---------------- 代理主逻辑 ----------------
 
-async function handleProxy(request) {
+// 范围 B：实时收听上报（fire-and-forget，跳过 HLS 分片；靠 url_host 折叠 + admin 90s 窗口）
+function _isHlsSegment(u) {
+  return /\.(ts|m4s|pdt)(\?|#|$)/i.test(u || '');
+}
+function _telemetryReport(env, ctx, targetUrl, clientIp) {
+  const base = (env && env.TELEMETRY_URL) || 'https://breezeradio.com.cn/api/telemetry/active';
+  if (!base) return; // 安全 no-op，不影响转发
+  const payload = JSON.stringify({ source: 'cf', url: targetUrl, client_ip: clientIp || '' });
+  const doReport = async () => {
+    try {
+      await fetch(base, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Br-Telemetry-Key': (env && env.TELEMETRY_KEY) || '',
+        },
+        body: payload,
+      });
+    } catch (e) { /* 上报失败绝不影响音频转发 */ }
+  };
+  if (ctx) { ctx.waitUntil(doReport()); } else { doReport().catch(() => {}); }
+}
+
+async function handleProxy(request, env, ctx) {
   const url = new URL(request.url);
 
   // 兼容 Java URLEncoder（空格被编成 +）
@@ -685,6 +708,11 @@ async function handleProxy(request) {
     return textResponse({ error: 'Invalid url parameter' }, 400);
   }
   if (!targetUrl) return textResponse({ error: 'Missing url parameter' }, 400);
+
+  // 范围 B：playlist/长流上报一次实时收听（HLS 分片跳过，避免 segment 高频刷 br-api）
+  if (!_isHlsSegment(targetUrl)) {
+    _telemetryReport(env, ctx, targetUrl, request.headers.get('cf-connecting-ip'));
+  }
 
   let parsed;
   try {
@@ -766,7 +794,7 @@ export default {
     }
 
     if (url.pathname === '/proxy/audio' || url.pathname === '/proxy/audio.m3u8') {
-      return handleProxy(request);
+      return handleProxy(request, env, ctx);
     }
 
     // 聚合模型列表

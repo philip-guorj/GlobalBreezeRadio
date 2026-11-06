@@ -669,6 +669,96 @@ def get_analytics(period="7d"):
     conn.close()
     return data
 
+
+# ========== 实时收听 & 每小时收听时长（范围 B：仪表盘）==========
+
+def get_realtime_listeners(window_s: int = 90) -> dict:
+    """读 listening_active 最近 window_s 秒内活跃会话（proxy/CF 上报）。
+
+    口径 = 「流经 proxy/CF 的下界估算」：直连第三方的台不计入；同一收听者
+    多端/多会话分别计 session，listeners 按 client_ip 去重为近似人数。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            # 惰性建表兜底（正式建表走 server/migrate_listening_active.sql / 启动 ensure）
+            cur.execute(
+                """CREATE TABLE IF NOT EXISTS listening_active (
+                     session_key TEXT PRIMARY KEY, source TEXT NOT NULL, client_ip TEXT NOT NULL,
+                     url TEXT, url_host TEXT, station_uuid TEXT,
+                     last_seen TIMESTAMP NOT NULL DEFAULT NOW(), created_at TIMESTAMP NOT NULL DEFAULT NOW())"""
+            )
+            cur.execute(
+                """SELECT count(*) AS sessions,
+                          count(DISTINCT client_ip) AS listeners,
+                          count(DISTINCT COALESCE(NULLIF(url_host, ''), split_part(session_key, '|', 3))) AS stations,
+                          max(last_seen) AS last_update
+                     FROM listening_active
+                    WHERE last_seen > NOW() - make_interval(secs => %s)""",
+                (window_s,),
+            )
+            row = cur.fetchone()
+        return {
+            "listeners": int(row[1]) if row else 0,
+            "sessions": int(row[0]) if row else 0,
+            "stations": int(row[2]) if row else 0,
+            "window_s": window_s,
+            "last_update": str(row[3]) if row and row[3] else None,
+        }
+    finally:
+        conn.close()
+
+
+def get_listening_hourly(range_key: str = "today") -> dict:
+    """全天每小时收听时长：登录 user_history + 匿名 listening_anon_log 合并，按小时 SUM(duration)。
+
+    纯读库、不依赖用户前端。range_key 目前实现 'today'（24 格）；传其它值也返回今天。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT t.h AS hour,
+                           COALESCE(SUM(t.sec), 0)::bigint AS total_seconds,
+                           COALESCE(SUM(t.listens), 0)::bigint AS listens,
+                           COALESCE(SUM(t.users), 0)::bigint AS approx_users
+                     FROM (
+                       SELECT EXTRACT(HOUR FROM played_at)::int AS h, SUM(duration) AS sec,
+                              COUNT(*) AS listens, COUNT(DISTINCT user_id) AS users
+                         FROM user_history
+                        WHERE played_at >= date_trunc('day', NOW())
+                        GROUP BY 1
+                       UNION ALL
+                       SELECT EXTRACT(HOUR FROM played_at)::int, SUM(duration), COUNT(*),
+                              COUNT(DISTINCT COALESCE(NULLIF(device_id, ''), ip_address))
+                         FROM listening_anon_log
+                        WHERE played_at >= date_trunc('day', NOW())
+                        GROUP BY 1
+                     ) t
+                    GROUP BY t.h
+                    ORDER BY t.h"""
+            )
+            rows = cur.fetchall()
+        by_hour = {r[0]: r for r in rows}
+        hours = []
+        for h in range(24):
+            r = by_hour.get(h)
+            hours.append({
+                "hour": h,
+                "total_seconds": int(r[1]) if r else 0,
+                "listens": int(r[2]) if r else 0,
+                "approx_users": int(r[3]) if r else 0,
+            })
+        return {
+            "range": "today",
+            "hours": hours,
+            "day_total_seconds": sum(x["total_seconds"] for x in hours),
+            "max_seconds": max((x["total_seconds"] for x in hours), default=0),
+        }
+    finally:
+        conn.close()
+
+
 # ========== 数据库管理 CRUD ==========
 
 def get_table_name(table_key: str) -> str:
@@ -968,8 +1058,27 @@ def dashboard(request: Request):
         return redir
     svr = get_server_stats()
     db = get_db_stats()
+    listening = get_listening_hourly("today")
     tpl = _env.get_template("dashboard.html")
-    return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db))
+    return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db, listening=listening))
+
+
+@app.get("/admin/api/listening/realtime")
+def listening_realtime_api(request: Request, window: int = 90):
+    """实时收听数（范围 B，流经 proxy/CF 的下界估算），前端轮询。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    return get_realtime_listeners(window)
+
+
+@app.get("/admin/api/listening/hourly")
+def listening_hourly_api(request: Request, range_key: str = "today"):
+    """全天每小时收听时长（24 格），纯读库。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+    return get_listening_hourly(range_key)
 
 @app.get("/admin/users", response_class=HTMLResponse)
 def users_page(request: Request, offset: int = 0, limit: int = 50, q: str = "",
