@@ -346,16 +346,6 @@
             outline-offset: 2px;
         }
 
-        .station-item.playing {
-            border-color: var(--primary);
-            background: linear-gradient(135deg, rgba(122,31,20, 0.06), rgba(214,140,120, 0.03));
-            box-shadow: 0 2px 8px rgba(122,31,20, 0.15);
-        }
-
-        .station-item.playing::before {
-            opacity: 1;
-        }
-
         .station-item.favorited::before {
             opacity: 1;
             background: #f59e0b;
@@ -390,11 +380,6 @@
         .station-list.card-view .station-item:hover {
             border-color: var(--primary);
             box-shadow: 0 3px 12px rgba(0,0,0,0.15);
-        }
-        .station-list.card-view .station-item.playing {
-            border-color: var(--primary);
-            background: linear-gradient(135deg, rgba(122,31,20, 0.08), rgba(214,140,120, 0.04));
-            box-shadow: 0 2px 10px rgba(122,31,20, 0.2);
         }
         .station-list.card-view .station-item.playing .station-name {
             color: var(--primary-dark);
@@ -1745,10 +1730,6 @@
             .station-item:hover {
                 background: var(--gray-300);
                 border-color: rgba(255,255,255,0.12);
-            }
-            .station-item.playing {
-                background: linear-gradient(135deg, rgba(229,62,62,0.15), rgba(229,62,62,0.05));
-                border-color: rgba(229,62,62,0.3);
             }
             .station-item.playing .station-name {
                 color: #ff8a8a;
@@ -6140,55 +6121,15 @@
         }
 
         /* ===== 播放状态标识 =====
-           依赖 markStationConnected / updateStationHighlight 维护的 .playing 类，纯 CSS 立即生效，
-           不依赖重新渲染（推荐页电台多数不在 stations(240) 内，渲染期判定常拿不到真实播放态） */
-        /* 其它页面（分类/探索网格、搜索结果）的播放中卡片复用与推荐卡一致的主题色内环，
-           让"正在播放"在所有页面都以主题色清晰标识（此前这些卡仅有圆点闪烁、无主题色环）。
-           .playing 类由 setCardPlayState 统一维护，此处纯 CSS 即生效，无需改动 JS。 */
-        /* 注意优先级：收藏页「全部电台」卡片在 #favGrid 容器内，基础规则
-           #favGrid .station-card 带 id 选择器、特异度高于 .station-card.playing，
-           会把它设的 box-shadow 压下；这里显式用同容器（甚至更高）特异度声明，
-           确保「全部电台」与自定义分组卡片播放时都能显示主题色内环。 */
-        /* ===== 播放中卡片：主题色「边框」直接渲染在卡片自身 =====
-           旧方案是 body 级覆盖层 #br-playing-ring（position:absolute + 逐帧 rAF 按
-           getBoundingClientRect 跟随播放卡）。它脱离文档流、靠 JS 每帧同步坐标，
-           滚动/回弹/列表重渲染时必然滞后漂移，表现即"播放框在卡片上浮动"。
-           现已移除该覆盖层（station-renderer.js），改由卡片自身渲染：
-           inset 阴影画在卡片内缘，不占布局、不触发重排、随卡片同帧滚动；
-           且邻居卡片只能重叠到卡片外部，盖不到卡片内部的 inset 环，四边始终完整。
-           #favGrid / .fav-group-body 前缀保持高特异度，确保收藏页卡片同样生效。 */
-        /* .station-card / .recommend-card 的 HTML 里带有真实子元素 <span class="card-ring">，
-           环由它绘制（见下方 .card-ring 规则），这里不再叠 inset 阴影，避免"双线"；
-           只保留轻柔外投影。 */
-        #favGrid .station-card.playing,
-        .fav-group-body .station-card.playing,
-        .station-card.playing,
-        .recommend-card.playing:not(.peek-card) {
-            box-shadow: 0 2px 10px rgba(var(--primary-rgb), .18);
-        }
-        /* .category-card / .search-result-item 的 HTML 里没有 .card-ring 元素，继续用 inset 内环 */
-        .category-card.playing,
-        .search-result-item.playing {
-            box-shadow: inset 0 0 0 2px var(--primary),
-                        0 2px 10px rgba(var(--primary-rgb), .18);
-        }
-        /* ===== 老 Android WebView「只有最右卡片的环完整」对策 =====
-           该 WebView 对相邻 <button> 有「共享边/批处理」优化：播放卡会被右侧邻居的绘制批次
-           盖住右边（表现即同排只有最右一张卡的环完整）。对策是把播放卡提升为独立合成层 +
-           独立堆叠上下文，让它不再与相邻 button 合并进同一绘制批次，并靠 z-index 压在其上。
-           用 transform: translateZ(0) 而非 will-change：后者只是"提示"，部分 WebView 版本
-           并不真正建层；translateZ(0) 是确定生效的建层手段（isolation:isolate 保证 z-index 生效）。
-           不作用于 .search-result-item（纵向列表，无横向相邻；且它会覆盖 :active 的 scale 效果）。 */
-        #favGrid .station-card.playing,
-        .fav-group-body .station-card.playing,
-        .category-card.playing,
-        .station-card.playing,
-        .recommend-card.playing:not(.peek-card) {
-            position: relative;
-            z-index: 2;
-            transform: translateZ(0);
-            isolation: isolate;
-        }
+        /* 2026-11-07（1341）：播放标识收敛为「卡片底行居中的均衡器 .card-eq + 台名主题色」
+           （用户指定：标识移到卡片最下行的中间位置）。播放态的主题色边框/内环/外发光渲染全部移除：
+           .card-ring 内缘环（含老 WebView 提层对策）、category/search 的 inset 内环、
+           favGrid/分组/推荐卡的主题色外影。旧电台列表行（.station-item，现已隐藏）的
+           左色条/边框/底色同步移除，播放态仅留台名主题色 + 圆点脉冲。
+           收藏页（prefix==='fav'，底行「国旗→四段线→星星」）按 2026-11-06 用户指定由
+           星星闪烁承担播放语义（见上方 .station-card.playing .station-card-dot 规则）。
+           .card-ring 元素保留在 DOM、基类 display:none 永不再绘制；.playing 类仍由
+           setCardPlayState 统一维护，纯 CSS 生效，无需改动 JS。 */
         /* 播放环本体：卡片内 <span class="card-ring">，绝对定位于卡片内缘、跟随圆角，
            不受 <button> 自身边框/共享边优化影响；pointer-events:none 不影响点击。 */
         /* 播放环本体：卡片内的真实元素 <span class="card-ring">（不是伪元素），
@@ -6207,16 +6148,6 @@
                批次，环也不会被右侧邻居的绘制盖住（仅播放时才 display:block，开销可忽略） */
             transform: translateZ(0);
             will-change: transform;
-        }
-        /* 启用 .card-ring 绘制主题色环：
-           老 Android WebView 上 inset box-shadow 会被相邻 <button> 的批处理盖住右边缘，
-           改为卡片内独立元素绘制 + 卡片提层（见上方 translateZ(0) 规则）后四边完整。
-           body 级覆盖层 #br-playing-ring 已从 station-renderer.js 移除，不会双环/漂移。 */
-        #favGrid .station-card.playing .card-ring,
-        .fav-group-body .station-card.playing .card-ring,
-        .station-card.playing .card-ring,
-        .recommend-card.playing:not(.peek-card) .card-ring {
-            display: block;
         }
         /* ===== .connecting（点击后等待起播的乐观反馈）/ .paused（当前台已暂停）=====
            由 setCardPlayState 统一维护，播放/暂停/失败三条路径都走它 */
@@ -6481,10 +6412,6 @@
             border-color: var(--gray-300);
         }
         html.br-dark-mode .station-list.card-view .station-item:hover {
-            border-color: var(--primary, #d5432f);
-        }
-        html.br-dark-mode .station-list.card-view .station-item.playing {
-            background: linear-gradient(135deg, rgba(var(--primary-rgb, 213,67,47), 0.16), rgba(var(--primary-rgb, 213,67,47), 0.05));
             border-color: var(--primary, #d5432f);
         }
         html.br-dark-mode .station-name {
@@ -7687,195 +7614,6 @@
             .ap-pick-item:active { background: rgba(255, 255, 255, 0.05); }
             .ap-pick-meta { color: var(--gray-500); }
         }
-
-        /* ============================================================
-           P2 电台详情抽屉（station-drawer.js）
-           入口：卡片上的延迟圆点 / 语速胶囊
-           配色全部走语义 token（--gray-*），亮色/暗色两套主题自动生效
-           ============================================================ */
-
-        /* —— 可点热区：圆点 12px、胶囊 30×14 太小，撑到约 26×24（透明，不改变排版） —— */
-        .recommend-card-dot,
-        .category-card-dot,
-        .speech-rate-badge {
-            position: relative;
-            cursor: pointer;
-        }
-        .recommend-card-dot::after,
-        .category-card-dot::after,
-        .speech-rate-badge::after {
-            content: '';
-            position: absolute;
-            inset: -8px -9px;
-            border-radius: 8px;
-        }
-        .recommend-card-dot:active::after,
-        .category-card-dot:active::after,
-        .speech-rate-badge:active::after {
-            background: rgba(127, 127, 127, 0.18);
-        }
-
-        /* —— 遮罩 —— */
-        .brd-backdrop {
-            position: fixed;
-            inset: 0;
-            z-index: 10010;
-            background: rgba(0, 0, 0, 0.5);
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.22s ease;
-        }
-        .brd-backdrop.is-open {
-            opacity: 1;
-            pointer-events: auto;
-        }
-
-        /* —— 抽屉本体 —— */
-        .brd-sheet {
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            z-index: 10011;
-            width: 100%;
-            max-width: 520px;
-            max-height: 86vh;
-            margin: 0 auto;
-            box-sizing: border-box;
-            padding: 0 18px calc(16px + env(safe-area-inset-bottom, 0px));
-            background: var(--gray-100);
-            color: var(--gray-800);
-            border-top: 1px solid var(--gray-200);
-            border-radius: 18px 18px 0 0;
-            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.35);
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            -webkit-overflow-scrolling: touch;
-            transform: translateY(102%);
-            transition: transform 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
-            will-change: transform;
-            outline: none;
-        }
-        .brd-sheet.is-open { transform: translateY(0); }
-        @media (min-width: 601px) {
-            .brd-sheet {
-                border-radius: 18px;
-                margin-bottom: 28px;
-                border: 1px solid var(--gray-200);
-            }
-        }
-
-        /* —— 顶部拖拽条 —— */
-        .brd-grab {
-            display: flex;
-            justify-content: center;
-            padding: 9px 0 4px;
-            margin: 0 -18px;
-            cursor: grab;
-            touch-action: none;
-        }
-        .brd-grab i {
-            display: block;
-            width: 38px;
-            height: 4px;
-            border-radius: 2px;
-            background: var(--gray-400);
-        }
-
-        /* —— 头部：台标 + 台名 + 副标题 —— */
-        .brd-head {
-            display: flex;
-            align-items: center;
-            gap: 11px;
-            padding: 4px 0 2px;
-        }
-        .brd-logo {
-            width: 44px;
-            height: 44px;
-            border-radius: 11px;
-            object-fit: cover;
-            background: var(--gray-200);
-            flex-shrink: 0;
-        }
-        .brd-hd {
-            flex: 1;
-            min-width: 0;
-        }
-        .brd-name {
-            font-size: var(--font-16);
-            font-weight: 700;
-            color: var(--gray-900);
-            line-height: 1.3;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .brd-sub {
-            margin-top: 3px;
-            font-size: var(--font-11);
-            color: var(--gray-600);
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .brd-x {
-            flex-shrink: 0;
-            width: 32px;
-            height: 32px;
-            border: none;
-            border-radius: 50%;
-            background: transparent;
-            color: var(--gray-500);
-            font-size: var(--font-16);
-            line-height: 1;
-            cursor: pointer;
-        }
-        .brd-x:active { background: var(--gray-200); }
-
-        /* —— 分区 —— */
-        .brd-sec {
-            margin-top: 12px;
-            padding-top: 11px;
-            border-top: 1px solid var(--gray-200);
-        }
-        .brd-sec-t {
-            margin-bottom: 8px;
-            font-size: var(--font-10);
-            font-weight: 700;
-            letter-spacing: 1.2px;
-            color: var(--primary);
-        }
-
-        /* —— 简介（≤40 字符宽） —— */
-        .brd-desc-t {
-            margin: 0;
-            font-size: var(--font-13);
-            line-height: 1.75;
-            color: var(--gray-700);
-        }
-
-        /* —— AI 推荐理由（仅 AI 搜索结果） —— */
-        .brd-reason {
-            margin: 0;
-            font-size: var(--font-13);
-            line-height: 1.75;
-            color: var(--gray-700);
-        }
-
-        /* —— 主按钮 —— */
-        .brd-play {
-            width: 100%;
-            margin-top: 16px;
-            padding: 13px;
-            border: none;
-            border-radius: 12px;
-            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-            color: #fff;
-            font-size: var(--font-15);
-            font-weight: 600;
-            cursor: pointer;
-        }
-        .brd-play:active { opacity: 0.86; }
 
         /* ============ 宽屏放开（平板/桌面 ≥801px）：主柱+固定条铺满 ============ */
         /* 原 800px 限宽（.app-container/.sticky-header/.bottom-nav/.bottom-player-bar，
