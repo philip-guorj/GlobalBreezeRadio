@@ -511,6 +511,10 @@ const translations = {
         sppLoading: '加载中…',
         sppNoSimilar: '暂无相似电台',
         sppUnknown: '电台',
+        sppMiniPlayTitle: '播放/暂停',
+        sppMiniTimerTitle: '定时关闭',
+        sppCollapse: '收起',
+        sppUpcomingTitle: '接下来',
         // === EPG 规则合成标签 ===
         epgMorningNews: '晨间新闻',
         epgNoonNews: '午间新闻',
@@ -1608,6 +1612,10 @@ const translations = {
         sppLoading: 'Loading…',
         sppNoSimilar: 'No similar stations',
         sppUnknown: 'Station',
+        sppMiniPlayTitle: 'Play / Pause',
+        sppMiniTimerTitle: 'Sleep Timer',
+        sppCollapse: 'Collapse',
+        sppUpcomingTitle: 'Up Next',
         // === EPG 规则合成标签 ===
         epgMorningNews: 'Morning News',
         epgNoonNews: 'Noon News',
@@ -2385,6 +2393,21 @@ function applyTranslations(lang) {
     if (el && (!el.textContent || el.textContent === '—' || el.textContent === '电台' || el.textContent === 'Station')) {
         el.textContent = t.sppUnknown;
     }
+    // SPP 迷你条/详情按钮 title 与 aria、即将到来栏目标题（i18n 补齐，防英文界面残留中文）
+    el = document.getElementById('sppMiniPlayBtn');
+    if (el) el.title = t.sppMiniPlayTitle || '播放/暂停';
+    el = document.getElementById('sppMiniFavBtn');
+    if (el) el.title = t.sppFav || '收藏';
+    el = document.getElementById('sppMiniTimerBtn');
+    if (el) { el.title = t.sppMiniTimerTitle || '定时关闭'; el.setAttribute('aria-label', el.title); }
+    el = document.getElementById('sppFavBtn');
+    if (el) el.title = t.sppFav || '收藏';
+    el = document.getElementById('sppShareBtn');
+    if (el) el.title = t.sppShare || '分享';
+    el = document.getElementById('sppClose');
+    if (el) el.setAttribute('aria-label', t.sppCollapse || '收起');
+    el = document.getElementById('sppUpcomingLabel');
+    if (el) el.textContent = t.sppUpcomingTitle || '接下来';
     // 动态按钮（播放/录音）随语言刷新
     if (typeof window._refreshSppLabels === 'function') window._refreshSppLabels();
     // 浮动页简介随语言重新拉取对应语种

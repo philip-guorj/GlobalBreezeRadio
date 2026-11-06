@@ -501,7 +501,9 @@
                 ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
                 : '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
         }
-        label.textContent = (typeof window.t === 'function' ? window.t(playing ? 'sppPause' : 'sppPlay') : (playing ? '暂停' : '播放'));
+        var sppBtnLabel = (typeof window.t === 'function' ? window.t(playing ? 'sppPause' : 'sppPlay') : (playing ? '暂停' : '播放'));
+        label.textContent = sppBtnLabel;
+        btn.title = sppBtnLabel;
         if (page) page.classList.toggle('playing', playing);
     }
 
