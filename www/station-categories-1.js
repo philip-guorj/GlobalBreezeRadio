@@ -620,7 +620,7 @@
 
     // ============ 探索页（更多） ============
 
-    // 磁贴分组（手风琴）：标题行可点按/键盘 Enter/Space 折叠展开；默认仅展开首组（场景）
+    // 磁贴分组：标题行可点按/键盘 Enter/Space 折叠展开（各组独立互不影响）；默认全部展开，完整展示
     function _exploreGroupHtml(gridId, title, open) {
         return '<div class="explore-tiles-group' + (open ? '' : ' collapsed') + '">'
             + '<div class="explore-tiles-group-title" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false')
@@ -629,23 +629,12 @@
             + '<div class="explore-tiles-grid" id="' + gridId + '"></div>'
             + '</div>';
     }
-    // 手风琴切换：展开一组前先收起同墙其它组；点已展开组的标题可收起（允许全部收起）
+    // 折叠切换：各组独立展开/收起，互不影响（不再是互斥手风琴）
     window._exploreToggleGroup = function(titleEl) {
         var group = titleEl && titleEl.closest ? titleEl.closest('.explore-tiles-group') : null;
         if (!group) return;
-        var willOpen = group.classList.contains('collapsed');
-        var wall = group.parentElement;
-        if (wall && wall.querySelectorAll) {
-            wall.querySelectorAll('.explore-tiles-group').forEach(function(g) {
-                g.classList.add('collapsed');
-                var t = g.querySelector('.explore-tiles-group-title');
-                if (t) t.setAttribute('aria-expanded', 'false');
-            });
-        }
-        if (willOpen) {
-            group.classList.remove('collapsed');
-            titleEl.setAttribute('aria-expanded', 'true');
-        }
+        var collapsed = group.classList.toggle('collapsed');
+        titleEl.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     };
     window._exploreGroupKey = function(e, titleEl) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -669,9 +658,9 @@
             + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'
             + _exploreGroupHtml('exploreTilesScene', _t('exploreTileScene', '场景'), true)
-            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), false)
-            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
-            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), false)
+            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), true)
+            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), true)
+            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), true)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
             + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'

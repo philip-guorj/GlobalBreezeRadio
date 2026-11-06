@@ -7949,7 +7949,7 @@
     outline-offset: 2px;
     border-radius: 4px;
 }
-/* 磁贴分组手风琴（2026-11-06：场景/地区/类型/语言，一次仅展开一组） */
+/* 磁贴分组折叠（2026-11-06：场景/类型/地区/语言，各组独立折叠，默认全展开） */
 .explore-group-chevron {
     display: inline-block;
     margin-left: 4px;
