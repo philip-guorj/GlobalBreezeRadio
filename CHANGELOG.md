@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1323 | 6.19.37 | 2026-11-06 | patch | 探索页磁贴墙迭代：内容并入类型(12枚)、大洲→地区、四组手风琴折叠、场景置顶 |
 | 1322 | 6.19.36 | 2026-11-06 | patch | 导航重构：探索+分类合并（底部原位）、历史上移顶部第三 tab、继续收听快捷条 |
 | 1321 | 6.19.35 | 2026-11-06 | patch | helpA8 文案纠偏：主题色内环已移除，改述为左色条+圆点闪烁+底栏 |
 | 1320 | 6.19.34 | 2026-11-06 | patch | admin 仪表盘：实时收听数 + 全天每小时收听时长热力条（范围 B：Node proxy/CF Worker 上报 → br-api /api/telemetry/active → listening_active；admin 读 90s 窗口 + 按小时聚合 user_history/listening_anon_log） |

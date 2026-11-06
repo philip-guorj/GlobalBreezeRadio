@@ -620,6 +620,39 @@
 
     // ============ 探索页（更多） ============
 
+    // 磁贴分组（手风琴）：标题行可点按/键盘 Enter/Space 折叠展开；默认仅展开首组（场景）
+    function _exploreGroupHtml(gridId, title, open) {
+        return '<div class="explore-tiles-group' + (open ? '' : ' collapsed') + '">'
+            + '<div class="explore-tiles-group-title" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false')
+            + '" onclick="_exploreToggleGroup(this)" onkeydown="_exploreGroupKey(event,this)">'
+            + title + '<span class="explore-group-chevron" aria-hidden="true">▾</span></div>'
+            + '<div class="explore-tiles-grid" id="' + gridId + '"></div>'
+            + '</div>';
+    }
+    // 手风琴切换：展开一组前先收起同墙其它组；点已展开组的标题可收起（允许全部收起）
+    window._exploreToggleGroup = function(titleEl) {
+        var group = titleEl && titleEl.closest ? titleEl.closest('.explore-tiles-group') : null;
+        if (!group) return;
+        var willOpen = group.classList.contains('collapsed');
+        var wall = group.parentElement;
+        if (wall && wall.querySelectorAll) {
+            wall.querySelectorAll('.explore-tiles-group').forEach(function(g) {
+                g.classList.add('collapsed');
+                var t = g.querySelector('.explore-tiles-group-title');
+                if (t) t.setAttribute('aria-expanded', 'false');
+            });
+        }
+        if (willOpen) {
+            group.classList.remove('collapsed');
+            titleEl.setAttribute('aria-expanded', 'true');
+        }
+    };
+    window._exploreGroupKey = function(e, titleEl) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        window._exploreToggleGroup(titleEl);
+    };
+
     function _renderExplorePage(container) {
         if (!container) return;
         var _t = window.t || function(k) { return k; };
@@ -635,11 +668,10 @@
             + '<div class="explore-section">'
             + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'
-            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileContinent', '大洲') + '</div><div class="explore-tiles-grid" id="exploreTilesContinent"></div></div>'
-            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileCategory', '类型') + '</div><div class="explore-tiles-grid" id="exploreTilesCat"></div></div>'
-            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileScene', '场景') + '</div><div class="explore-tiles-grid" id="exploreTilesScene"></div></div>'
-            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileContent', '内容') + '</div><div class="explore-tiles-grid" id="exploreTilesContent"></div></div>'
-            + '    <div class="explore-tiles-group"><div class="explore-tiles-group-title">' + _t('exploreTileLanguage', '语言') + '</div><div class="explore-tiles-grid" id="exploreTilesLang"></div></div>'
+            + _exploreGroupHtml('exploreTilesScene', _t('exploreTileScene', '场景'), true)
+            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
+            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), false)
+            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
             + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
@@ -860,21 +892,16 @@
         fetchJson('/categories').then(function(j) {
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesCat'); return; }
-            document.getElementById('exploreTilesCat').innerHTML = _TILE_CAT_META.map(function(meta, i) {
+            // 类型组：基础 6 类 + 并入原内容组 6 类（财经/科技/文化/儿童/戏韵/综合），共 12 枚
+            document.getElementById('exploreTilesCat').innerHTML = _TILE_CAT_META.concat(_TILE_CONTENT_META).map(function(meta, i) {
                 var d = rows.filter(function(r) { return r.category === meta.value; })[0];
                 return _exploreTileBtn(meta, d ? d.total : 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
             }).join('');
         });
-        // 场景/内容组（并入自分类页）：定义静态、无需请求；点磁贴走 _exploreTileCat 统一筛选
+        // 场景组（并入自分类页）：定义静态、无需请求；点磁贴走 _exploreTileCat 统一筛选
         var sceneGrid = document.getElementById('exploreTilesScene');
         if (sceneGrid) {
             sceneGrid.innerHTML = _TILE_SCENE_META.map(function(meta, i) {
-                return _exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
-            }).join('');
-        }
-        var contentGrid = document.getElementById('exploreTilesContent');
-        if (contentGrid) {
-            contentGrid.innerHTML = _TILE_CONTENT_META.map(function(meta, i) {
                 return _exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
             }).join('');
         }

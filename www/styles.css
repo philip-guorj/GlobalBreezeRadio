@@ -7933,14 +7933,33 @@
     line-height: 1.5;
 }
 .explore-keyword-bottom { margin-top: 6px; }
-/* ============ 003 探索页磁贴墙（大洲/类型/语言 + 大洲→国家下钻）============
+/* ============ 003 探索页磁贴墙（场景/地区/类型/语言 手风琴 + 地区→国家下钻）============
    磁贴语言与分类页 .cat-tile 对齐：白卡 + 渐变小方块 emoji；国家磁贴行式（国旗+名+台数） */
 .explore-tiles { margin: 2px 0 12px; }
 .explore-tiles-group { margin-bottom: 12px; }
 .explore-tiles-group-title {
     font-size: var(--font-12); font-weight: 700; color: var(--gray-700);
     margin: 0 2px 8px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
 }
+.explore-tiles-group-title:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+/* 磁贴分组手风琴（2026-11-06：场景/地区/类型/语言，一次仅展开一组） */
+.explore-group-chevron {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 10px;
+    color: var(--gray-500);
+    transition: transform .2s ease;
+}
+.explore-tiles-group.collapsed .explore-group-chevron { transform: rotate(-90deg); }
+.explore-tiles-group.collapsed .explore-tiles-grid { display: none; }
+.explore-tiles-group.collapsed .explore-tiles-group-title { margin-bottom: 2px; }
 .explore-tiles-grid {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
 }
