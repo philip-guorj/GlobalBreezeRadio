@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1333 | 6.19.47 | 2026-11-06 | patch | 播放标识（均衡器 card-eq）从台标右上角深色胶囊挪到卡片底行 meta 中央：国旗居左、延迟点/星星居右、播放标识居中（用户 11-06 指定）。去掉深底胶囊改纯主题色细条，left:50%+translateX(-50%) 绝对居中；三种卡片模板同步（首页推荐 recommend-card、分类 station-card、探索 category-card 均把 card-eq 移入 meta 行） |
 | 1332 | 6.19.46 | 2026-11-06 | patch | 国外 HLS 台代理分流：国外/未知 host 走 CF 边缘 proxy.breezeradio.com.cn（实测同 4 分片耗时 16.9s→6.0s、9.6s→4.7s；分片 TTFB 抖动 1.0–6.1s→0.85–1.15s），国内 host 仍走腾讯主代理；代理出口致命失败自动换另一侧重试一次（CF↔腾讯），两侧都失败才判不可播。改动：proxy-config.js 新增 brHlsProxyBase/brHlsProxyBaseAlt，station-hls.js 代理加载按 host 选基址 + 换出口重试，stream-router.js 老 APK 原生 HLS 与 DEAD_HLS_HOSTS 两条路径同步分流 |
 | 1331 | 6.19.45 | 2026-11-06 | patch | 电台图标三处来源统一：新增 _stationIconResolve（记忆→本地固化→代理/SVG 原始源），通知栏 artwork 与列表/迷你栏同决策；图标落定时迷你栏与通知栏跟随同步（_brRefreshNowPlayingIcon）；沙箱 artwork 走 __brSbURL 补 token；BACKLOG 记卡片播放状态标识移位 |
 | 1330 | 6.19.44 | 2026-11-06 | patch | 探索磁贴墙提速：客户端内存缓存（TTL 30min，stale-while-revalidate）+ 启动 3s 后台预热三接口——再次进入探索页类型/地区/语言三组即时渲染 |

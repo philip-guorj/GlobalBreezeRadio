@@ -95,9 +95,9 @@
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 + '<div class="category-card-meta">'
                 + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
+                + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
                 + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
                 + '</div>'
-                + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
                 + '</div>';
         });
         if (typeof window._bindCategoryItemEvents === 'function') {
@@ -502,10 +502,10 @@
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
             + (flag ? '<span class="station-card-flag">' + flag + '</span>' : '')
+            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
             + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</div>'
             + '<span class="card-ring" aria-hidden="true"></span>'
-            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
             + '</button>';
     }
 

@@ -401,11 +401,11 @@ function _renderRecommendPage(container) {
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
             + '<span class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
+            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</span>'
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
-            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
             + '</button>';
     }
 
@@ -779,6 +779,10 @@ function _renderRecommendPage(container) {
         // 否则收藏卡会显示默认图标、延迟未知（灰色星），与 displayFavoritesList 的补全行为保持一致
         if (typeof window.enrichFavorites === 'function') {
             try { window.enrichFavorites(); } catch (e) { console.warn('[renderFavoritesPage] enrichFavorites 失败:', e); }
+        }
+        // 旧版收藏自愈：本地补不上字段的收藏按 uuid 向后端取整行回填（缺国家图标等）
+        if (typeof window.backfillFavoritesFromApi === 'function') {
+            try { window.backfillFavoritesFromApi(); } catch (e) { console.warn('[renderFavoritesPage] backfillFavoritesFromApi 失败:', e); }
         }
         if (!Array.isArray(favorites) || favorites.length === 0) {
             // 收藏为空但存在分组时仍要渲染分组区：跨设备同步下「新设备刚拉回分组、

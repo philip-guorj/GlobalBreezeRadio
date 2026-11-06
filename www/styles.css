@@ -5945,18 +5945,28 @@
         #pageHome .recommend-card.playing {
             box-shadow: var(--shadow-sm);
         }
-        /* 方案B 播放标识（仅推荐页）：图标右上角均衡器动画 + 台名主题色；无边框无投影 */
+        /* 播放标识（均衡器）位置：卡片底行（meta）居中，国旗居左、延迟点/星星居右
+           （2026-11-06 用户指定）。原设计是台标右上角深色胶囊芯片，挪进白底 meta 行后
+           去掉深底/内边距，改纯主题色细条；left:50% + translateX(-50%) 绝对居中，
+           无论有无国旗、收藏态星星变宽都精确居中，且不参与排版、不挤压两侧。 */
+        .category-card-meta,
+        .station-card-meta,
+        .recommend-card-meta {
+            position: relative;
+        }
         .card-eq {
             position: absolute;
-            top: 8px;
-            right: 8px;
+            left: 50%;
+            bottom: 0;
+            transform: translateX(-50%);
             display: none;
             align-items: flex-end;
             gap: 2px;
-            padding: 3px 4px;
-            border-radius: 6px;
-            background: rgba(0, 0, 0, 0.38);
-            z-index: 3;
+            height: 9px;
+            padding: 0;
+            background: none;
+            border-radius: 0;
+            z-index: 2;
             pointer-events: none;
         }
         .card-eq i {
@@ -5970,6 +5980,13 @@
         }
         .card-eq i:nth-child(2) { animation-delay: 0.15s; }
         .card-eq i:nth-child(3) { animation-delay: 0.3s; }
+        /* 播放态显示：三张卡统一兜底规则（原先分散在 #pageHome/.explore-results 的
+           深层选择器里，容器结构一变就失效；card-eq 现已移入 meta 行，按卡片自身状态显示即可） */
+        .recommend-card.playing .card-eq,
+        .station-card.playing .card-eq,
+        .category-card.playing .card-eq {
+            display: flex;
+        }
         @keyframes card-eq-bounce {
             0%, 100% { transform: scaleY(0.35); }
             50% { transform: scaleY(1); }
@@ -7853,23 +7870,6 @@
             font-size: var(--font-13);
             line-height: 1.75;
             color: var(--gray-700);
-        }
-
-        /* —— 信息表 —— */
-        .brd-kv {
-            display: grid;
-            grid-template-columns: 58px 1fr;
-            row-gap: 9px;
-            font-size: var(--font-13);
-            color: var(--gray-800);
-        }
-        .brd-kv .brd-k { color: var(--gray-600); }
-        .brd-kv .brd-v { font-variant-numeric: tabular-nums; }
-        .brd-kv .brd-v em {
-            margin-left: 5px;
-            font-style: normal;
-            font-size: var(--font-11);
-            color: var(--gray-600);
         }
 
         /* —— 主按钮 —— */
