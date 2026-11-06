@@ -383,6 +383,38 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
     if (remote) _favWatchdogRun();
     return html;
 };
+// ============ 电台图标来源统一解析 ============
+// 列表 / 迷你栏 / 通知栏三处共用的首帧来源决策（此前通知栏自走简化链路：无图标台切换时
+// 列表/迷你栏显 monogram、通知栏显 App 图标，三处不一致）：
+// 记忆最终来源 → 本地固化图标 → 按需代理（SVG 走原始源）→ 无图标：monogram（仅 <img> 可用）/ App 图标
+// kind: 'url' = http(s) 地址（<img> 与系统拉取均可用）| 'mono' = monogram dataURL（仅 <img>）| 'app' = App 图标
+window._stationIconResolve = function(station) {
+    var favicon = station ? station.favicon : '';
+    var ok = !!favicon && (typeof isValidFavicon === 'function' ? isValidFavicon(favicon) : /^https?:\/\//.test(favicon));
+    var bgKey = '';
+    try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
+    var mem = (bgKey && window._BRFavMem) ? window._BRFavMem.get(bgKey) : null;
+    if (mem && mem.v !== 'mono' && mem.v && !/^(data:|blob:)/.test(mem.v)) {
+        return { src: mem.v, kind: 'url' };
+    }
+    if (!mem || mem.v !== 'mono') {
+        var local = ok ? ((typeof faviconLocalUrl === 'function') ? faviconLocalUrl(favicon) : '') : '';
+        if (local) return { src: local, kind: 'url' };
+        if (ok && !(typeof _favIsFailed === 'function' && _favIsFailed(favicon))) {
+            if (typeof _isSvgFavicon === 'function' && _isSvgFavicon(favicon)) {
+                // SVG：/proxy/icon 必 404（icon_fetcher 跳过 SVG）→ 原始源地址（与原通知栏同口径）
+                return { src: safeFaviconUrl(favicon), kind: 'url' };
+            }
+            if (typeof _iconProxyUrl === 'function') return { src: _iconProxyUrl(favicon), kind: 'url' };
+        }
+    }
+    var name = (typeof _favStationName === 'function') ? _favStationName(station) : '';
+    if (name && window._favMonoDataUrl) {
+        return { src: window._favMonoDataUrl(name) || 'app-icon.png', kind: 'mono' };
+    }
+    return { src: 'app-icon.png', kind: 'app' };
+};
+
 /** 台名（monogram 首字与记忆兜底的唯一输入）：只收 DB 台名，与 P1-③ 台名槽同一口径 */
 function _favStationName(station) {
     if (!station) return '';
@@ -400,6 +432,25 @@ window._faviconLoadOk = function(img) {
         if (bk && window._BRFavMem && img.currentSrc
             && (st === 'local' || st === 'proxy' || st === 'svg-proxy' || st === 'cand' || st === 'mem')) {
             window._BRFavMem.set(bk, img.currentSrc);
+        }
+    } catch (e) { /* ignore */ }
+    // 三处统一：图标落定后把迷你栏/通知栏同步到同一来源（仅当本图是正在播放台的图标时）
+    try {
+        var bks = img.getAttribute('data-fav-bgkey');
+        if (bks && img.currentSrc) {
+            var spp = document.getElementById('sppLogo');
+            if (spp && spp.getAttribute('data-fav-bgkey') === bks && spp.currentSrc !== img.currentSrc) {
+                spp.onload = null;
+                spp.onerror = null;
+                spp.removeAttribute('data-fav-ts');
+                spp.removeAttribute('data-fav-start');
+                spp.removeAttribute('data-fav-cands');
+                spp.removeAttribute('data-fav-cand-i');
+                spp.removeAttribute('data-fav-stage');
+                spp.setAttribute('data-fav-settled', '1');
+                spp.src = img.currentSrc;
+            }
+            if (typeof window._brRefreshNowPlayingIcon === 'function') window._brRefreshNowPlayingIcon();
         }
     } catch (e) { /* ignore */ }
 };

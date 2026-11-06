@@ -623,32 +623,36 @@
         // SVG 例外：icon_fetcher 明确跳过 SVG（/proxy/icon 对 SVG 必 404），只能沿用原始地址。
         // favicon 无效时回退 App 图标（同域，必定可加载）——iOS 要求 artwork 有效才显示
         // 上一首/下一首（换台）按钮，故无论如何都给出一个可加载的封面。
+        // 封面与列表/迷你栏共用首帧来源决策（window._stationIconResolve：记忆 → 本地固化 → 代理、
+        // SVG 原始源），换台时三处恒一致；无图标台 → App 图标（系统直接拉 artwork URL，
+        // 用不了 data: monogram）。沙箱下系统拉取不经过页面侧 sb= 注入 → __brSbURL 包一层（生产 no-op）。
+        function _artUrl(u) {
+            if (typeof window.__brSbURL === 'function') { try { u = window.__brSbURL(u); } catch (e) { /* ignore */ } }
+            return u;
+        }
         function stationArtwork(station) {
-            if (station && station.favicon && isValidFavicon(station.favicon)) {
-                if (!/\.svg($|\?)/i.test(station.favicon) && typeof _iconProxyUrl === 'function') {
-                    var proxied = _iconProxyUrl(station.favicon);
-                    return [
-                        { src: proxied, sizes: '96x96', type: 'image/png' },
-                        { src: proxied, sizes: '192x192', type: 'image/png' },
-                        { src: proxied, sizes: '512x512', type: 'image/png' }
-                    ];
-                }
-                var src = safeFaviconUrl(station.favicon);
-                var ext = src.split('.').pop().toLowerCase();
-                if (ext === 'svg') return [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
-                if (ext === 'ico') return [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
+            var src = '';
+            if (typeof window._stationIconResolve === 'function') {
+                var res = window._stationIconResolve(station) || {};
+                if (res.kind === 'url' && res.src) src = res.src;
+            }
+            if (!src) {
+                var o = '';
+                try { o = location.origin; } catch (e) {}
                 return [
-                    { src: src, sizes: '96x96', type: 'image/png' },
-                    { src: src, sizes: '192x192', type: 'image/png' },
-                    { src: src, sizes: '512x512', type: 'image/png' }
+                    { src: _artUrl(o + '/icon-96.png'), sizes: '96x96', type: 'image/png' },
+                    { src: _artUrl(o + '/icon-192.png'), sizes: '192x192', type: 'image/png' },
+                    { src: _artUrl(o + '/icon-512.png'), sizes: '512x512', type: 'image/png' }
                 ];
             }
-            var o = '';
-            try { o = location.origin; } catch (e) {}
+            src = _artUrl(src);
+            var ext = src.split('?')[0].split('.').pop().toLowerCase();
+            if (ext === 'svg') return [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
+            if (ext === 'ico') return [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
             return [
-                { src: o + '/icon-96.png', sizes: '96x96', type: 'image/png' },
-                { src: o + '/icon-192.png', sizes: '192x192', type: 'image/png' },
-                { src: o + '/icon-512.png', sizes: '512x512', type: 'image/png' }
+                { src: src, sizes: '96x96', type: 'image/png' },
+                { src: src, sizes: '192x192', type: 'image/png' },
+                { src: src, sizes: '512x512', type: 'image/png' }
             ];
         }
 
@@ -672,6 +676,12 @@
             // 元数据更新时同步播放态（iOS 激活上一首/下一首按钮的前提）
             syncPlaybackState();
         }
+        // 对外暴露：图标落定后由 station-renderer 追调——artwork 按与列表/迷你栏同一来源重建（记忆已先行更新）
+        window._brRefreshNowPlayingIcon = function() {
+            try {
+                if ('mediaSession' in navigator) updateMediaSessionMetadata();
+            } catch (e) { /* ignore */ }
+        };
 
         // 注册动作处理器（iOS 在会话激活后才真正显示上一首/下一首，
         // 故每次 play 时再注册一次，确保处理器始终生效）
