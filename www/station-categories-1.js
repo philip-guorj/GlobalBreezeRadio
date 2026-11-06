@@ -921,20 +921,39 @@
             + '</button>';
     }
 
+    // 磁贴墙 API 缓存（模块级，跨探索页进出存活）：url → {t, data}
+    // TTL 30 分钟（台数数据变化慢）；过期先渲染旧数据再后台刷新（stale-while-revalidate）；空结果不缓存
+    var _exploreApiCache = {};
+    var _EXPLORE_API_TTL = 30 * 60 * 1000;
+    function _exploreApiBase() {
+        return (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+    }
+    function _exploreFetchTtl(url, render) {
+        var now = Date.now();
+        var hit = _exploreApiCache[url];
+        if (hit && now - hit.t < _EXPLORE_API_TTL) { render(hit.data); return; }
+        if (hit) render(hit.data);
+        fetch(_exploreApiBase() + url)
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(data) {
+                if (data && data.data && data.data.length) {
+                    _exploreApiCache[url] = { t: Date.now(), data: data };
+                    render(data);
+                } else if (!hit) {
+                    render(null);
+                }
+            })
+            .catch(function() { if (!hit) render(null); });
+    }
+
     function _loadExploreTiles() {
         if (!document.getElementById('exploreTiles')) return;
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
-        function fetchJson(url) {
-            return fetch(apiBase + url)
-                .then(function(r) { return r.ok ? r.json() : null; })
-                .catch(function() { return null; });
-        }
         function hideGroup(id) {
             var el = document.getElementById(id);
             if (el && el.parentElement) el.parentElement.style.display = 'none';
         }
         // 大洲组
-        fetchJson('/continents').then(function(j) {
+        _exploreFetchTtl('/continents', function(j) {
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesContinent'); return; }
             document.getElementById('exploreTilesContinent').innerHTML = rows.map(function(d, i) {
@@ -944,7 +963,7 @@
             }).join('');
         });
         // 类型组
-        fetchJson('/categories').then(function(j) {
+        _exploreFetchTtl('/categories', function(j) {
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesCat'); return; }
             // 类型组：基础 6 类 + 并入原内容组 6 类（财经/科技/文化/儿童/戏韵/综合），共 12 枚
@@ -961,7 +980,7 @@
             }).join('');
         }
         // 语言组（Top 30：由 Top 15 放宽，确保日语/韩语等中低台数语种可见；es/spa 等同语种不同码去重）
-        fetchJson('/languages?limit=30').then(function(j) {
+        _exploreFetchTtl('/languages?limit=30', function(j) {
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesLang'); return; }
             var seenLang = {};
@@ -1652,3 +1671,19 @@
         document.removeEventListener('click', _closeExplorePicker);
     }
 
+
+    // 预热：启动 3 秒后后台预取磁贴墙三接口（不挤占首屏网络）；用户进探索页时大概率已命中缓存、即时渲染
+    (function() {
+        function warm() {
+            if (document.getElementById('exploreTiles')) return;
+            var base = _exploreApiBase();
+            ['/continents', '/categories', '/languages?limit=30'].forEach(function(u) {
+                if (_exploreApiCache[u]) return;
+                fetch(base + u)
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) { if (d && d.data && d.data.length) _exploreApiCache[u] = { t: Date.now(), data: d }; })
+                    .catch(function() {});
+            });
+        }
+        setTimeout(warm, 3000);
+    })();
