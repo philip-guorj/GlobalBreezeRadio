@@ -26,7 +26,7 @@
 
     var backdrop = null;
     var sheet = null;
-    var elLogo, elName, elSub, elDescSec, elDescT, elAiSec, elReason, elQ, elKv, elPlay, elInfoSec;
+    var elLogo, elName, elSub, elDescSec, elDescT, elAiSec, elReason, elQ, elPlay;
     var currentCard = null;
     var currentStation = null;
     var lastFocus = null;
@@ -188,15 +188,6 @@
         return tn('drawerAgoDays', '{0} 天前', Math.floor(hr / 24));
     }
 
-    /** 累计收听：与列表页 formatClicks 同口径（1.2k / 3.4万） */
-    function fmtClicks(n) {
-        n = parseInt(n, 10) || 0;
-        if (n <= 0) return '';
-        if (n >= 10000) return (n / 10000).toFixed(1) + t('tenThousand', '万');
-        if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
-        return String(n);
-    }
-
     /** 从卡片取完整电台对象：优先 data-station（与播放/收藏同源），最后才退到 data-* 属性 */
     function stationOf(card) {
         var st = null;
@@ -266,10 +257,6 @@
                 '<div class="brd-sec-t">' + esc(t('drawerQuality', '连接质量')) + '</div>' +
                 '<div class="brd-q"></div>' +
             '</div>' +
-            '<div class="brd-sec brd-info">' +
-                '<div class="brd-sec-t">' + esc(t('drawerInfo', '电台信息')) + '</div>' +
-                '<div class="brd-kv"></div>' +
-            '</div>' +
             '<button class="brd-play" type="button"></button>';
 
         document.body.appendChild(backdrop);
@@ -283,8 +270,6 @@
         elAiSec = sheet.querySelector('.brd-ai');
         elReason = sheet.querySelector('.brd-reason');
         elQ = sheet.querySelector('.brd-q');
-        elInfoSec = sheet.querySelector('.brd-info');
-        elKv = sheet.querySelector('.brd-kv');
         elPlay = sheet.querySelector('.brd-play');
         var elX = sheet.querySelector('.brd-x');
         elX.setAttribute('aria-label', t('close', '关闭'));
@@ -315,9 +300,6 @@
         var lang = st.language ? String(st.language) : '';
         var delayMs = parseInt(st.delay_ms, 10);
         if (!delayMs) delayMs = parseInt(card.getAttribute('data-delay-ms'), 10) || 0;
-        var sr = parseFloat(st.audio_speech_rate);
-        var clicks = parseInt(st.clickcount, 10) || 0;
-
         // 头部：台标 / 台名 / 国家代码 · 语言 · 语速档位
         var name = st.display_name || st.name || st.station_name || '';
         elName.textContent = name || t('unknownStation', '未知电台');
@@ -342,31 +324,6 @@
             '<span class="brd-q-main">' + esc(t('delay', '延迟')) + ' <b>' +
                 (delayMs > 0 ? delayMs : '--') + '</b> ms · <b>' + esc(tierLabel(dotCls)) + '</b></span>' +
             '<small>' + esc(t('drawerLastTested', '上次实测')) + ' ' + esc(agoText(st.lastchecktime)) + '</small>';
-
-        // 电台信息：只渲染真有数据的行
-        var rows = [];
-        if (sr > 0) {
-            rows.push([t('drawerSpeechRate', '语速'),
-                '<span class="brd-v">' + sr.toFixed(1) + ' ' + esc(t('drawerSyllables', '音节/分')) +
-                (spdCls ? '<em>' + esc(speedLabel(spdCls)) + '</em>' : '') + '</span>']);
-        }
-        if (lang) {
-            rows.push([t('language', '语言'), '<span class="brd-v">' + esc(lang) + '</span>']);
-        }
-        if (cc || st.country) {
-            var countryName = st.country ? String(st.country) : '';
-            var countryTxt = (flag ? flag + ' ' : '') + esc(countryName || cc);
-            rows.push([t('drawerCountry', '国家/地区'), '<span class="brd-v">' + countryTxt + '</span>']);
-        }
-        var clicksTxt = fmtClicks(clicks);
-        if (clicksTxt) {
-            rows.push([t('drawerHeat', '热度'),
-                '<span class="brd-v">' + esc(clicksTxt) + '<em>' + esc(t('drawerHeatUnit', '累计收听')) + '</em></span>']);
-        }
-        elInfoSec.hidden = rows.length === 0;
-        elKv.innerHTML = rows.map(function (r) {
-            return '<span class="brd-k">' + esc(r[0]) + '</span>' + r[1];
-        }).join('');
 
         // AI 理由：只有 AI 搜索结果才有 ai_reason
         var reason = st.ai_reason ? String(st.ai_reason).trim() : '';

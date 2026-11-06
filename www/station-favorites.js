@@ -438,6 +438,73 @@
     }
     window.enrichFavorites = enrichFavorites;
 
+    // 旧版收藏自愈：老版本客户端（data-* 瘦对象兜底时代）写入的收藏可能缺
+    // countrycode/country/url 等字段，而本地 stations/built-in 里又没有这些台
+    //（新增台、跨端同步来的台），enrichFavorites 无从补全 → 收藏卡缺国家图标/不可播。
+    // 这里按 station_uuid 向 App 自有后端取整行，只补空不覆盖（与 enrichFavorites 同语义）；
+    // 补全并保存后不会再触发请求。404 的台按会话记忆，避免每次进收藏页重复请求。
+    var _favBackfillInFlight = false;
+    var _favBackfillGone = {};  // uuid → 1：本会话内确认库里已无此台
+    function backfillFavoritesFromApi() {
+        if (_favBackfillInFlight || !Array.isArray(favorites)) return;
+        var apiBase = '';
+        try { apiBase = (typeof window.getApiUrl === 'function') ? String(window.getApiUrl('')).replace(/\/+$/, '') : ''; } catch (e) {}
+        if (!apiBase) return;
+        var todo = [];
+        favorites.forEach(function(fav) {
+            if (!fav) return;
+            var uuid = String(fav.station_uuid || fav.stationuuid || (typeof fav.id === 'string' ? fav.id : '') || '');
+            if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-/.test(uuid)) return;
+            if (_favBackfillGone[uuid]) return;
+            var hasUrl = !!(fav.url || fav.url_resolved);
+            if (!hasUrl && typeof resolveStreamUrl === 'function') hasUrl = !!resolveStreamUrl(fav);
+            if (fav.countrycode && fav.country && hasUrl) return;
+            todo.push({ fav: fav, uuid: uuid });
+        });
+        if (!todo.length) return;
+        _favBackfillInFlight = true;
+        var batch = todo.slice(0, 8);
+        var settled = 0;
+        var isValidFavicon = (typeof window.isValidFavicon === 'function') ? window.isValidFavicon : null;
+        batch.forEach(function(item) {
+            fetch(apiBase + '/stations/' + item.uuid, { signal: AbortSignal.timeout(15000) })
+                .then(function(r) {
+                    if (!r.ok) { var e2 = new Error('HTTP ' + r.status); e2.status = r.status; throw e2; }
+                    return r.json();
+                })
+                .then(function(row) {
+                    if (!row || typeof row !== 'object') return;
+                    var changed = false;
+                    Object.keys(row).forEach(function(k) {
+                        var nv = row[k];
+                        if (nv === undefined || nv === null || nv === '') return;
+                        var cur = item.fav[k];
+                        var curEmpty = cur === undefined || cur === null || cur === '';
+                        if (k === 'favicon' && isValidFavicon && !isValidFavicon(cur)) curEmpty = true;
+                        if (!curEmpty) return;
+                        item.fav[k] = nv;
+                        changed = true;
+                    });
+                    if (changed) {
+                        saveFavorites();
+                        console.log('[backfillFavoritesFromApi] 收藏字段已补全: ' + item.uuid);
+                        // 正在看收藏页则立即重绘，让国家图标/可播态当次可见
+                        if (_currentPage === 'favorites' && typeof window._renderFavoritesPage === 'function') {
+                            var ph = document.getElementById('pageHome');
+                            if (ph) window._renderFavoritesPage(ph);
+                        }
+                    }
+                })
+                .catch(function(e) {
+                    if (e && e.status === 404) _favBackfillGone[item.uuid] = 1;
+                })
+                .then(function() {
+                    if (++settled === batch.length) _favBackfillInFlight = false;
+                });
+        });
+    }
+    window.backfillFavoritesFromApi = backfillFavoritesFromApi;
+
     /**
      * 云同步收藏（/me/favorites 常只返回 {id,name}）往往没有 url，无法直接播放、
      * 也不会进入播放列表。本函数按 radio-browser UUID(byuuid) 拉取完整电台信息，
