@@ -3149,22 +3149,27 @@ def list_languages(limit: int = Query(15, ge=1, le=40, description="Top N 语言
 
 # 精选类型磁贴（003）：与 _CAT_PATTERNS 大分类对齐，直接复用其词表
 _EXPLORE_TILE_CATS = ["music_all", "news", "sports", "talk", "religious", "entertainment"]
+# 音乐流派细分（探索页音乐磁贴二级下钻）：流派小类与分类页音乐组同源；
+# lossless 非标签类，按音质档筛选（_LOSSLESS_COND），端点内单独计算
+_EXPLORE_MUSIC_GENRES = ["rock", "classical", "pop", "blues", "oldies", "instrumental", "jazz"]
 
 
 @app.get("/api/v1/categories")
 @_api_ttl_cache(ttl=3600)
 def list_explore_categories():
-    """精选 6 类电台数（003 探索页类型磁贴数据；tags_enriched 优先口径与 explore 一致）"""
+    """精选类目电台数（003 探索页类型磁贴 + 音乐流派细分；tags_enriched 优先口径与 explore 一致）"""
     tags_col = "COALESCE(NULLIF(tags_enriched, ''), tags)"
     sums = []
     params = []
-    for cat in _EXPLORE_TILE_CATS:
+    for cat in _EXPLORE_TILE_CATS + _EXPLORE_MUSIC_GENRES:
         pats = _CAT_MAP.get(cat)
         if not pats:
             continue
         or_parts = [f"{tags_col} ILIKE %s" for _ in pats]
         sums.append(f"SUM(CASE WHEN {' OR '.join(or_parts)} THEN 1 ELSE 0 END) AS n_{cat}")
         params.extend([f"%{p}%" for p in pats])
+    # 高清无损：音质档口径（非视频流 且 bitrate>=320 或 FLAC/ALAC/WAV），非标签模糊匹配
+    sums.append(f"SUM(CASE WHEN {_LOSSLESS_COND} THEN 1 ELSE 0 END) AS n_lossless")
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -3176,7 +3181,8 @@ def list_explore_categories():
     finally:
         conn.close()
     return {"data": [
-        {"category": c, "total": int(row.get(f"n_{c}") or 0)} for c in _EXPLORE_TILE_CATS
+        {"category": c, "total": int(row.get(f"n_{c}") or 0)}
+        for c in _EXPLORE_TILE_CATS + _EXPLORE_MUSIC_GENRES + ["lossless"]
     ]}
 
 

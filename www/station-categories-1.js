@@ -721,6 +721,19 @@
         { value: 'religious', labelKey: 'exploreReligious', fb: 'Religious', emoji: '🙏', grad: ['#4a148c', '#9575cd'] },
         { value: 'entertainment', labelKey: 'exploreEntertainment', fb: 'Entertainment', emoji: '🎬', grad: ['#303f9f', '#7986cb'] }
     ];
+    // 音乐流派细分（探索页音乐磁贴二级下钻）：与分类页音乐组小类同源（category-tiles.js），i18n 复用 genre* 键
+    var _TILE_MUSIC_GENRES = [
+        { value: 'lossless', labelKey: 'genreLossless', fb: 'Hi-Res', emoji: '💎', grad: ['#0d47a1', '#00e5ff'] },
+        { value: 'rock', labelKey: 'genreRock', fb: 'Rock', emoji: '🎸', grad: ['#d32f2f', '#f06292'] },
+        { value: 'classical', labelKey: 'genreClassical', fb: 'Classical', emoji: '🎻', grad: ['#4a148c', '#7e57c2'] },
+        { value: 'pop', labelKey: 'genrePop', fb: 'Pop', emoji: '🎤', grad: ['#e91e63', '#ff80ab'] },
+        { value: 'blues', labelKey: 'genreBlues', fb: 'Blues', emoji: '🎷', grad: ['#1565c0', '#64b5f6'] },
+        { value: 'oldies', labelKey: 'genreOldies', fb: 'Oldies', emoji: '📻', grad: ['#6d4c41', '#bcaaa4'] },
+        { value: 'instrumental', labelKey: 'genreInstrumental', fb: 'Instrumental', emoji: '🎹', grad: ['#00897b', '#4db6ac'] },
+        { value: 'jazz', labelKey: 'genreJazz', fb: 'Jazz', emoji: '🎺', grad: ['#ef6c00', '#ffb74d'] }
+    ];
+    var _TILE_MUSIC_GENRE_BY_VALUE = {};
+    _TILE_MUSIC_GENRES.forEach(function(m) { _TILE_MUSIC_GENRE_BY_VALUE[m.value] = m; });
     // 语言磁贴：ISO 码 ↔ 服务端 /languages 的 name（英文键）↔ 原生名展示
     var _TILE_LANG_PAIRS = [
         { code: 'zh', server: 'chinese', disp: '中文' },
@@ -1040,6 +1053,11 @@
 
     // 类型/语言磁贴 → 电台列表 + 组合筛选条
     window._exploreTileCat = function(cat) {
+        // 音乐磁贴 → 先下钻「音乐流派」层，选具体流派才进列表
+        if (cat === 'music_all') {
+            window._exploreOpenMusicGenres();
+            return;
+        }
         _exploreState.category = cat;
         _exploreState.language = '';
         _exploreState.country = null;
@@ -1066,6 +1084,64 @@
         if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
     };
 
+    // 音乐磁贴 → 音乐流派层（二级下钻：磁贴 → 流派 → 列表）；台数取 /categories（已扩展流派档）
+    window._exploreOpenMusicGenres = function() {
+        _exploreState.view = 'music_genres';
+        _exploreState.category = '';
+        _exploreState.language = '';
+        _exploreState.country = null;
+        _exploreState.countryName = null;
+        _exploreState.state = null;
+        _exploreState.continent = '';
+        var tiles = document.getElementById('exploreTiles');
+        if (tiles) tiles.style.display = 'none';
+        var results = document.getElementById('exploreResults');
+        if (results) results.innerHTML = '';
+        var drill = document.getElementById('exploreDrill');
+        if (!drill) return;
+        var _t = window.t || function(k, fb) { return fb || k; };
+        drill.hidden = false;
+        drill.innerHTML = '<div class="explore-drill-view">'
+            + '<div class="explore-drill-head">'
+            + '  <button class="explore-chip explore-chip-back" onclick="_exploreBackToTiles()">← ' + _t('exploreTileBack', '磁贴') + '</button>'
+            + '  <span class="explore-drill-title">🎵 ' + _t('exploreMusicGenres', '音乐类型') + '</span>'
+            + '</div>'
+            + '<div class="explore-tiles-grid" id="musicGenreTiles">' + _t('exploreLoading', '加载中...') + '</div>'
+            + '</div>';
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
+        fetch(apiBase + '/categories')
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(j) {
+                var grid = document.getElementById('musicGenreTiles');
+                if (!grid) return;
+                var counts = {};
+                ((j && j.data) || []).forEach(function(d) { counts[d.category] = d.total || 0; });
+                grid.innerHTML = _TILE_MUSIC_GENRES.map(function(meta, i) {
+                    return _exploreTileBtn(meta, counts[meta.value] || 0, 'onclick="_exploreGenrePick(\'' + meta.value + '\')"', i * 30);
+                }).join('');
+            })
+            .catch(function() {
+                var grid = document.getElementById('musicGenreTiles');
+                if (!grid) return;
+                grid.innerHTML = _TILE_MUSIC_GENRES.map(function(meta, i) {
+                    return _exploreTileBtn(meta, 0, 'onclick="_exploreGenrePick(\'' + meta.value + '\')"', i * 30);
+                }).join('');
+            });
+    };
+
+    // 流派磁贴 → 该流派电台列表（热播前 200，服务端 hot 排序）
+    window._exploreGenrePick = function(genre) {
+        _exploreState.category = genre;
+        _exploreState.language = '';
+        _exploreState.country = null;
+        _exploreState.countryName = null;
+        _exploreState.state = null;
+        _exploreState.continent = '';
+        _exploreState.view = 'list';
+        _renderExploreFilterBar();
+        if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
+    };
+
     // 电台列表视图顶部的组合筛选条（chips 可单独摘除，地区/语言下拉复用既有 picker overlay）
     window._renderExploreFilterBar = function() {
         var drill = document.getElementById('exploreDrill');
@@ -1074,7 +1150,7 @@
         var cNames = (window.t ? window.t('countryNames') : {}) || {};
         var chips = '';
         if (_exploreState.category) {
-            var cm = _TILE_CAT_META.filter(function(m) { return m.value === _exploreState.category; })[0];
+            var cm = _TILE_CAT_META.filter(function(m) { return m.value === _exploreState.category; })[0] || _TILE_MUSIC_GENRE_BY_VALUE[_exploreState.category] || null;
             var cLabel = cm ? _t(cm.labelKey, cm.fb) : _exploreState.category;
             chips += '<button class="explore-chip explore-chip-active" onclick="_exploreChipClear(\'cat\')">' + (cm ? cm.emoji + ' ' : '') + _escapeHtml(cLabel) + ' ✕</button>';
         }
@@ -1097,6 +1173,8 @@
             backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreBackFromList()">← ' + _t('exploreStateDrillLabel', '省 / 州') + '</button>';
         } else if (_exploreState.country) {
             backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreBackFromList()">← ' + _t('exploreTileCountries', '国家') + '</button>';
+        } else if (_TILE_MUSIC_GENRE_BY_VALUE[_exploreState.category]) {
+            backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreOpenMusicGenres()">← ' + _t('exploreMusicGenres', '音乐类型') + '</button>';
         } else {
             backChip = '<button class="explore-chip explore-chip-back" onclick="_exploreBackToTiles()">← ' + _t('exploreTileBack', '磁贴') + '</button>';
         }
