@@ -2762,53 +2762,6 @@ def _safe_mode(request: Request, safe: Optional[str] = None) -> bool:
     return safe is not None and str(safe).strip().lower() in ("1", "true", "yes")
 
 
-def _attach_alt_urls(rows, conn):
-    """给电台对象附上 alt_urls（备用播放源 URL 列表）。
-
-    只读，任何异常静默降级（不影响主查询结果）。rows 可为 dict 列表，也可为单个 dict。
-    排序：fail_count 升序、last_ok_at 降序（最近实测可用的排前面）。
-    """
-    single = isinstance(rows, dict)
-    items = [rows] if single else (rows or [])
-    if not items:
-        return rows
-    uuids, seen = [], set()
-    for r in items:
-        su = r.get('station_uuid')
-        if su is None:
-            continue
-        su = str(su)
-        if su not in seen:
-            seen.add(su)
-            uuids.append(su)
-
-    def _blank():
-        if single:
-            rows['alt_urls'] = []
-        else:
-            for r in items:
-                r.setdefault('alt_urls', [])
-        return rows
-
-    if not uuids:
-        return _blank()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT station_uuid::text AS su, url FROM station_alt_urls "
-                "WHERE station_uuid::text = ANY(%s) "
-                "ORDER BY fail_count ASC, last_ok_at DESC NULLS LAST",
-                (uuids,))
-            amap = {}
-            for a in cur.fetchall():
-                amap.setdefault(a['su'], []).append(a['url'])
-    except Exception:
-        return _blank()
-    for r in items:
-        r['alt_urls'] = amap.get(str(r.get('station_uuid')), [])
-    return rows
-
-
 @app.get("/api/v1/stations")
 @_api_ttl_cache(ttl=60, skip_auth=True)
 def list_stations(
@@ -2951,10 +2904,9 @@ def list_stations(
                             LIMIT %s OFFSET %s
                         """
                         cur.execute(query_sql, params + score_params + [limit, offset])
-                        rows = [dict(r) for r in cur.fetchall()]
-                        _attach_alt_urls(rows, conn)
+                        rows = cur.fetchall()
 
-                    data = _annotate_duplicate_display(rows)
+                    data = _annotate_duplicate_display([dict(r) for r in rows])
                     return {
                         "total": total,
                         "limit": limit,
@@ -2994,15 +2946,14 @@ def list_stations(
                 LIMIT %s OFFSET %s
             """
             cur.execute(query_sql, params + [limit, offset])
-            rows = [dict(r) for r in cur.fetchall()]
-            _attach_alt_urls(rows, conn)
+            rows = cur.fetchall()
 
         return {
             "total": total,
             "limit": limit,
             "offset": offset,
             "count": len(rows),
-            "data": _annotate_duplicate_display(rows),
+            "data": _annotate_duplicate_display([dict(r) for r in rows]),
             "vip_limited": vip_limited,
             "free_limit": entitlement.FREE_LIMITS["search"] if vip_limited else None,
         }
@@ -3602,7 +3553,6 @@ def explore_stations(
             rows = [dict(r) for r in cur.fetchall()]
             # P1-⑤ 重名归一：跨国重名加国家后缀、同国同名只留最优（读路径）
             rows = _annotate_duplicate_display(rows)
-            _attach_alt_urls(rows, conn)
 
         return {
             "total": total,
@@ -3730,14 +3680,13 @@ def new_stations(
                 " ORDER BY created_at DESC LIMIT %s OFFSET %s",
                 (limit, offset),
             )
-            rows = [dict(r) for r in cur.fetchall()]
-            _attach_alt_urls(rows, conn)
+            rows = cur.fetchall()
         return {
             "count": len(rows),
             "total": total,
             "limit": limit,
             "offset": offset,
-            "data": rows,
+            "data": [dict(r) for r in rows],
         }
     finally:
         conn.close()
@@ -3774,9 +3723,7 @@ def get_station(station_id: str):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, "电台不存在")
-            d = dict(row)
-            _attach_alt_urls(d, conn)
-            return d
+            return dict(row)
     finally:
         conn.close()
 

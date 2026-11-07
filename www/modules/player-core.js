@@ -543,40 +543,9 @@
         function _hostOf(u) {
             try { return new URL(u, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
         }
-        // 备用源级切换：出口容灾（直连/代理）都试过仍失败时，切到同一台的下一个播放源（station.alt_urls）。
-        // 推进 station._altIdx，getAudioUrl 据此取对应备用源；重置出口容灾 + 看门狗计数后重载。
-        // 无更多备用源（或该台无备用）返回 false，退回原有重载/停止逻辑。
-        function _tryNextSource(reason) {
-            var st = (window.currentStationIndex >= 0
-                && window.currentStationIndex < (window.stations || []).length)
-                ? window.stations[window.currentStationIndex] : null;
-            if (!st || !Array.isArray(st.alt_urls) || st.alt_urls.length === 0) return false;
-            var cur = st._altIdx || 0;
-            if (cur >= st.alt_urls.length) return false;      // 备用源已用完
-            st._altIdx = cur + 1;
-            console.warn('[看门狗] ' + reason + ' → 切备用源 #' + st._altIdx + ': ' + st.alt_urls[cur]);
-            if (window.__brResetFailover) { try { window.__brResetFailover(); } catch (e) {} }
-            var nu = '';
-            try { nu = (window.getAudioUrl ? window.getAudioUrl(st) : (resolveStreamUrl(st) || '')); } catch (e) {}
-            if (!nu) { st._altIdx = cur; return false; }
-            try {
-                if (_isHlsNow() && audio._hls) {
-                    try { audio._hls.loadSource(nu); audio._hls.start(); }
-                    catch (e) { audio.src = nu; audio.load(); }
-                } else {
-                    audio.src = nu; audio.load();
-                }
-            } catch (e) {}
-            // 手动复位计数（HLS 下 audio.src 不变，靠 src 变化复位的逻辑不会触发）
-            stallCount = 0; failCount = 0; startupTicks = 0;
-            lastTime = audio.currentTime; lastSrc = audio.src;
-            _brTtfbRecorded = false; _brFirstPlayHandled = false;
-            try { if (typeof window.BR_showToast === 'function') window.BR_showToast('当前源不稳，已切备用源', 'info'); } catch (e) {}
-            return true;
-        }
-        // 切换容灾出口；出口耗尽则推进到下一备用源。成功（切了出口或源）返回 true。
+        // 切换容灾出口；成功返回 true（HLS 无法在此路径切换）
         function _switchExit(reason) {
-            if (_isHlsNow()) return _tryNextSource(reason);   // HLS 无法换出口 → 直接试备用源
+            if (_isHlsNow()) return false;
             if (window.BR_FAILOVER && window.BR_FAILOVER.trySwitch(audio)) {
                 console.warn('[看门狗] ' + reason + ' → 切换容灾出口');
                 // 记录当前出口为失败，后续学习表会据此降低权重
@@ -587,8 +556,7 @@
                 }
                 return true;
             }
-            // 非 HLS：出口容灾已耗尽 → 试下一个备用源
-            return _tryNextSource(reason);
+            return false;
         }
         function _stopWatchdog() {
             if (audio._stallMonitor) { clearInterval(audio._stallMonitor); audio._stallMonitor = null; }
@@ -1182,7 +1150,6 @@
             if (index < 0 || index >= window.stations.length) return;
 
         const station = window.stations[index];
-        station._altIdx = 0;   // 每次起播从主源开始，备用源切换由看门狗按需推进
         const audio = document.getElementById('audioPlayer');
         _bindStreamEvents(audio);   // Tier2-①：一次性绑定 error/ended/waiting/playing 响应式重连
         const playIcon = document.getElementById('playIcon');
