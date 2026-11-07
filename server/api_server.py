@@ -2735,13 +2735,20 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20),
 # ===== 分版本源开关（iOS 包 safe=1）=====
 # iOS 包不返回商业聚合平台（蜻蜓 / 喜马拉雅 / 荔枝）的直链，理由：App Store 审核
 # Guideline 5.2.2 关注内容分发授权，官方源/公开流可以过审，商业平台直链不行。
-_COMMERCIAL_PATTERNS = "ARRAY['%qtfm.cn%','%qingting.fm%','%ximalaya%','%xmcdn%','%lizhi%']"
+#
+# 匹配规则用 POSIX regex（见 _SAFE_HOSTS），避免在 SQL 字符串里出现 % 占位符。
+# 注意：psycopg2 的 cur.execute 把 query 当作参数模板，% 会被当成占位符而非字面量，
+# 所以不能用 LIKE ANY (ARRAY['%qtfm.cn%'])，否则出现 "IndexError: list index out of range"。
+_COMMERCIAL_RE = ["qtfm\\.cn", "qingting\\.fm", "ximalaya", "xmcdn", "lizhi"]
 
 
 def _safe_source_clause(alias: str = "") -> str:
     """返回「排除商业聚合源」的 SQL 条件；alias 传 's.' 这类表别名。"""
-    return ("NOT (COALESCE(NULLIF(%surl_resolved, ''), %surl) LIKE ANY (%s))"
-            % (alias, alias, _COMMERCIAL_PATTERNS))
+    parts = []
+    for pat in _COMMERCIAL_RE:
+        rx = pat.replace(".", r"\.")  # 点号转义，避免被当成通配符
+        parts.append(f"{alias}url_resolved ~ '{rx}' OR {alias}url ~ '{rx}'")
+    return "NOT (" + " OR ".join(parts) + ")"
 
 
 def _safe_mode(request: Request, safe: Optional[str] = None) -> bool:
