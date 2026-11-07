@@ -49,6 +49,17 @@
   .lh-dim{color:#a9b0bd}
   .lh-sep{color:#dfe4ec}
 
+  /* ===== 数据速览入口（置顶在汇总数据上方）===== */
+  .quick-entries{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;
+                 border-radius:12px;padding:10px 16px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:20px}
+  .qe-label{flex:none;font-size:11.5px;color:#42618f;background:#eaf1fd;border-radius:999px;
+            padding:3px 10px;letter-spacing:.02em}
+  .qe-link{font-size:13px;color:#12306f;font-weight:600;text-decoration:none;background:#f1f3f5;
+           border:1px solid transparent;border-radius:999px;padding:6px 14px;
+           display:inline-flex;align-items:center;gap:8px;transition:background .15s,border-color .15s}
+  .qe-link:hover{background:#eaf1fd;border-color:#c9d8f5}
+  .qe-hint{font-size:11px;color:#98a1b0;font-weight:400}
+
   /* ===== 分类卡片区 ===== */
   .categories-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px}
   .cat{background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:20px}
@@ -129,6 +140,12 @@
     </div>
   </div>
 </section>
+
+<div class="quick-entries">
+  <span class="qe-label">数据速览</span>
+  <a class="qe-link" href="/admin/db/history">📜 收听记录<span class="qe-hint">浏览 / 搜索收听明细</span></a>
+  <a class="qe-link" href="/admin/db/stations">📻 电台列表<span class="qe-hint">浏览 / 搜索 / 编辑电台</span></a>
+</div>
 
 <div class="categories-grid" id="db-grid">
   <!-- 1. 用户情况 -->
