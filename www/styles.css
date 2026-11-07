@@ -7841,20 +7841,33 @@
 
 /* ===== 方形电台卡片台名统一放大一档 · 两行折叠 · 与图标留足距离 ===== */
 /* 推荐页推荐网格方卡：台名恢复一档（原 8px → 9px）并两行折叠 */
+/* 推荐页方卡：台名 11px · 两行折叠 · 居中（原 album 单行左对齐，用户指定改居中） */
 #pageHome .recommend-grid .recommend-card .recommend-card-name {
-    font-size: var(--font-11);   /* 11px（用户指定） */
+    font-size: var(--font-11);
     padding-top: 4px;   /* 与台标图标留足呼吸距离 */
     margin: 0 0 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
 }
-/* 探索页 / 通用方形电台卡：台名 11px 并两行折叠，名称与图标留白（用户指定 11px） */
+#pageHome .recommend-grid .recommend-card .recommend-card-meta {
+    justify-content: center;   /* meta 行随台名居中 */
+}
+/* 探索页 / 通用方形电台卡：台名 11px 并两行折叠，名称与图标留白，居中 */
 .station-card-name {
     font-size: var(--font-11);
     padding-top: 6px;
     margin-bottom: 8px;
+    text-align: center;
 }
-/* 浮动播放页相似电台小方卡：台名一档上浮（10px → 11px） */
+/* 浮动播放页相似电台小方卡：台名 11px 居中 */
 .spp-rec-name {
     font-size: var(--font-11);
     padding-top: 2px;
     margin-bottom: 4px;
+    text-align: center;
 }
