@@ -195,16 +195,6 @@ function _renderRecommendPage(container) {
             });
         }
 
-        // 5. 新电台（最近24小时入库，夜间照常显示；无数据时整栏隐藏。首屏 12 个，「显示更多」拉下一页）
-        html += _buildListSectionHTML({
-            icon: _recIcon('plus'),
-            title: _t('newStations'),
-            sectionKey: 'recommend-new',
-            sectionId: 'newStationsSection',
-            sectionStyle: 'display:none;',
-            sub: _t('newStationsSub')
-        });
-
         html += _buildConnectivityHTML();
         html += '</div>';
         container.innerHTML = html;
@@ -232,100 +222,8 @@ function _renderRecommendPage(container) {
         // 加载"猜你喜欢"：常听 Top6 + AI 推荐
         _loadRecommendations(container);
 
-        // 加载"新电台"（最近24小时入库，首屏 12 个）
-        // 重渲染不重置已加载列表/分页偏移：有数据直接复用并立即恢复显示。
-        // （不要"重渲染即作废在途请求并重发"：实测启动 3s 内有多处重渲染，会放大成请求风暴）
-        if (_newStationsList.length) {
-            var _nsSec = _newStationsEl();
-            if (_nsSec) _nsSec.style.display = '';
-            _setListSection('recommend-new', _newStationsList, _newStationsTotal > 0 ? _newStationsTotal : _newStationsList.length, { more: _loadNewStations });
-        } else {
-            _loadNewStations();
-        }
     }
 
-    // ============ 新电台栏目（最近24小时入库）============
-    var _newStationsOffset = 0;      // 已加载数量（即下次请求的 offset）
-    var _newStationsTotal = 0;       // 接口返回的总数
-    var _newStationsPageSize = 12;   // 每页条数（首屏与「显示更多」均为 12）
-    var _newStationsLoading = false; // 防重复请求
-    var _newStationsList = [];       // 已累积的电台（列表栏目，按页追加）
-    var _newStationsRetry = 0;       // 连续失败次数（退避重试用）
-    var _newStationsTimeoutMs = 12000; // 单次请求超时（弱网保护）
-
-    function _newStationsEl() { return document.getElementById('newStationsSection'); }
-
-    /**
-     * 拉取新电台并累积进列表栏目。第一页为空 → 隐藏整个栏目；每次加载 12 个（首屏与「显示更多」同页大小）
-     *
-     * 健壮性设计（修复"栏目偶尔整栏看不到"）：
-     * 1) fetch 带 AbortController 超时 + 失败退避重试，避免弱网下 Promise 长期挂起把
-     *    _newStationsLoading 永久卡在 true（一旦卡住，入口处直接 return，栏目此后永不出现）；
-     * 2) 响应回调内重新 getElementById 取当前节点再写 style —— 修复前用的是函数入口处的旧引用，
-     *    推荐页重渲染后会把 display 写到已卸载的旧节点，新节点一直 display:none（整栏看不见）；
-     * 3) 用 reqOffset 校验并发；首屏响应整体替换列表，重渲染复用列表时不会重复累积。
-     * 刻意不做"重渲染即作废在途请求"：慢响应下会被反复作废、重复请求，且可能"作废后无人接手"。
-     */
-    function _loadNewStations() {
-        var section = _newStationsEl();
-        if (!section || _newStationsLoading) return;
-        _newStationsLoading = true;
-        var reqOffset = _newStationsOffset;
-        var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1');
-        var url = apiBase + '/stations/new?limit=' + _newStationsPageSize + '&offset=' + reqOffset;
-        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-        var timer = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, _newStationsTimeoutMs) : null;
-        var _clearTimer = function() { if (timer) { clearTimeout(timer); timer = null; } };
-
-        fetch(url, ctrl ? { mode: 'cors', signal: ctrl.signal } : { mode: 'cors' })
-            .then(function(r) { return r.ok ? r.json() : Promise.reject(r.status); })
-            .then(function(d) {
-                _clearTimer();
-                _newStationsLoading = false;
-                _newStationsRetry = 0;
-                var sec = _newStationsEl();          // 关键：取当前节点，而非函数入口时的旧引用
-                if (!sec) return;
-                if (reqOffset !== _newStationsOffset) return;   // 该页已被并发处理过，丢弃
-                var list = d.data || d.stations || [];
-                if (list.length === 0) {
-                    // 没有更多新电台：把上限收到已加载条数，按钮随之隐藏
-                    if (_newStationsList.length === 0) {
-                        sec.style.display = 'none';
-                    } else {
-                        _setListSection('recommend-new', _newStationsList, _newStationsList.length, { revealAll: true });
-                    }
-                    return;
-                }
-                // 有新电台：显示栏目并把累积结果交给列表栏目（首屏只铺 12 个）
-                sec.style.display = '';
-                _newStationsTotal = d.total || 0;
-                // 首屏整体替换（重渲染复用列表时不会重复累积），翻页追加
-                _newStationsList = reqOffset === 0 ? list : _newStationsList.concat(list);
-                _newStationsOffset = reqOffset + list.length;
-                // 上限取服务端总数；缺失时退回已加载条数（不再提示「显示更多」）
-                var _cap = _newStationsTotal > 0 ? _newStationsTotal : _newStationsList.length;
-                // 翻页拉回的数据直接铺开（点一次「显示更多」露出这一页），首屏则只铺 12 个
-                _setListSection('recommend-new', _newStationsList, _cap, { revealAll: reqOffset !== 0, more: _loadNewStations });
-            })
-            .catch(function() {
-                _clearTimer();
-                _newStationsLoading = false;
-                var sec = _newStationsEl();
-                if (!sec) return;
-                if (_newStationsRetry < 2) {
-                    // 弱网/偶发失败：1s、2s 退避重试，避免一击不中就永久空白
-                    _newStationsRetry++;
-                    setTimeout(function() { _loadNewStations(); }, 1000 * _newStationsRetry);
-                    return;
-                }
-                // 重试仍失败：还没有数据则隐藏栏目（避免空占位）；已有数据则保留并给「显示更多」重试入口
-                if (_newStationsList.length === 0) {
-                    sec.style.display = 'none';
-                } else {
-                    _setListSection('recommend-new', _newStationsList, _newStationsTotal, { revealAll: true, more: _loadNewStations, forceMore: true });
-                }
-            });
-    }
 
 
     /** 重新加载"猜你喜欢"（登录后调用） */
@@ -399,14 +297,13 @@ function _renderRecommendPage(container) {
             + '<span class="recommend-card-label">'
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
             + '<span class="recommend-card-meta">'
-            + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
-            + '</span>'
+                        + '</span>'
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';
     }
 
-    // ============ 推荐页「列表型」栏目（场景歌单 / 附近电台 / 新增电台）============
+    // ============ 推荐页「列表型」栏目（场景歌单 / 附近电台）============
     // 展示口径与「本地热播」一致：同一套卡片网格（.recommend-grid + .recommend-card + 点击播放）。
     // 区别只在条数：首屏只铺 RECOMMEND_LIST_FIRST 条，余量由「显示更多」按钮每次再放
     // RECOMMEND_LIST_STEP 条（此前这 3 栏是跑马灯，横向一次渲染 3N 张卡且没有加载入口）。
@@ -456,11 +353,9 @@ function _renderRecommendPage(container) {
 
     /**
      * 登记栏目数据并渲染首屏
-     * @param {number} [limit] 本栏目最终最多展示的条数（附近电台=min(数据量,90)；新电台=服务端总数；
-     *                         省略时=本地数据量）。注意必须由调用方按「数据是否已全部到齐」算好：
-     *                         新电台是分批到货的，已到 12 条但服务端有 299 条，上限不能写 12。
+     * @param {number} [limit] 本栏目最终最多展示的条数（附近电台=min(数据量,90)；省略时=本地数据量）。注意必须由调用方按「数据是否已全部到齐」算好上限。
      * @param {object} [opts] revealAll: 直接铺满已登记数据（「显示更多」拉回新数据时用）；
-     *                        more: 本地数据铺满后继续拉取的回调（新电台=翻下一页）；
+     *                        more: 本地数据铺满后继续拉取的回调；
      *                        forceMore: 强制显示按钮（拉取失败时留重试入口）
      */
     function _setListSection(key, stations, limit, opts) {
@@ -541,7 +436,7 @@ function _renderRecommendPage(container) {
         return false;
     };
 
-    /** 「显示更多」：先放本地已登记的余量，放完了再交给栏目的 more 回调（新电台=拉下一页） */
+    /** 「显示更多」：先放本地已登记的余量，放完了再交给栏目的 more 回调 */
     function _showMoreListSection(key) {
         var d = _listSections[key];
         if (!d) return;

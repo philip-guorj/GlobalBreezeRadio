@@ -5964,11 +5964,13 @@
             position: relative;
         }
         .card-eq {
+            /* 2026-11-07：三柱均衡器标识整体下线（用户指定保留台名变色），
+               !important 兜底压制下方各 .playing 显示规则与任何旧缓存 DOM */
+            display: none !important;
             position: absolute;
             left: 50%;
             bottom: 0;
             transform: translateX(-50%);
-            display: none;
             align-items: flex-end;
             gap: 2px;
             height: 9px;

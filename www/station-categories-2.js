@@ -92,9 +92,6 @@
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
-                + '<div class="category-card-meta">'
-                + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
-                + '</div>'
                 + '</div>';
         });
         if (typeof window._bindCategoryItemEvents === 'function') {
@@ -518,7 +515,6 @@
             + (prefix === 'fav' ? (flag ? '<span class="station-card-flag">' + flag + '</span>' : '') : '')
             // 收藏页（prefix==='fav'）列表行不放均衡器：那里底行是「国旗 → 四段线 → 星星」，
             // 播放语义由星星闪烁承担（2026-11-06 用户指定）。其它栏目网格仍保留居中均衡器。
-            + (prefix === 'fav' ? '' : '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>')
             + (prefix === 'fav' ? '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>' : '')
             + '</div>'
             + '<span class="card-ring" aria-hidden="true"></span>'

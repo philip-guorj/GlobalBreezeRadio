@@ -1797,7 +1797,13 @@
             ? t.closest('.station-item, .station-card, .recommend-card, .ranking-card, ' +
                         '.category-card, .category-all-item, .search-result-item, .favorite-item')
             : null;
-        if (item) e.preventDefault();
+        if (item) {
+            e.preventDefault();
+            // 气泡只负责内嵌 data-station 完整数据的卡片；.favorite-item 没有该属性，仍交回系统菜单
+            if (item.hasAttribute('data-station') && typeof window._showStationDetailTip === 'function') {
+                window._showStationDetailTip(item, e.clientX || 0, e.clientY || 0);
+            }
+        }
     }, { passive: false });
 
     document.addEventListener('touchend', function(e) {
@@ -1894,6 +1900,10 @@
                     var _ph2 = document.getElementById('pageHome');
                     if (_ph2 && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph2);
                 }
+            }
+            // 长按同步弹出详情气泡：收藏/取消收藏与查看信息不再互斥（仅内嵌 data-station 完整数据的卡片弹）
+            if (typeof window._showStationDetailTip === 'function' && item.hasAttribute('data-station')) {
+                window._showStationDetailTip(item, _lpState.x, _lpState.y);
             }
             e.preventDefault();
         }

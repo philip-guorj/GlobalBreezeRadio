@@ -661,17 +661,15 @@
         // 进入探索页：清空所有预设筛选条件（语言/地区/分类/关键词）
         _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '', view: 'tiles' };
 
-        // 003 磁贴墙：三组磁贴（大洲/类型/语言）替换原四行下拉；
+        // 003 磁贴墙：三组磁贴（类型[含场景]/大洲）替换原四行下拉（语言组 2026-11-07 移除）；
         // 1279：顶部一行操作提示（替代原关键词输入行），关键词输入框移到磁贴墙下方、搜索按钮行之上
         var html = '<div class="explore-container">'
-            + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、语言筛选') + '</span></div>'
+            + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、类型、场景筛选') + '</span></div>'
             + '<div class="explore-section">'
-            + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按大洲 / 类型 / 语言探索；输入电台名关键词可直接搜索') + '</div>'
+            + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按地区 / 场景 / 类型探索；输入电台名关键词可直接搜索') + '</div>'
             + '  <div class="explore-tiles" id="exploreTiles">'
-            + _exploreGroupHtml('exploreTilesScene', _t('exploreTileScene', '场景'), true)
-            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), false)
+            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), true)
             + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
-            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
             + '  <!-- P2（2026-11-07 插入修正）搜索收敛：按钮减为两个（搜索/重置）；AI 搜索降为选项，仅 VIP 可见可设 -->'
@@ -986,45 +984,16 @@
         _exploreFetchTtl('/categories', function(j) {
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesCat'); return; }
-            // 类型组：基础 6 类 + 并入原内容组 6 类（财经/科技/文化/儿童/戏韵/综合），共 12 枚
-            document.getElementById('exploreTilesCat').innerHTML = _TILE_CAT_META.concat(_TILE_CONTENT_META).map(function(meta, i) {
-                var d = rows.filter(function(r) { return r.category === meta.value; })[0];
-                return _exploreTileBtn(meta, d ? d.total : 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
-            }).join('');
-        });
-        // 场景组（并入自分类页）：定义静态、无需请求；点磁贴走 _exploreTileCat 统一筛选
-        var sceneGrid = document.getElementById('exploreTilesScene');
-        if (sceneGrid) {
-            sceneGrid.innerHTML = _TILE_SCENE_META.map(function(meta, i) {
-                return _exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
-            }).join('');
-        }
-        // 语言组（Top 30：由 Top 15 放宽，确保日语/韩语等中低台数语种可见；es/spa 等同语种不同码去重）
-        _exploreFetchTtl('/languages?limit=30', function(j) {
-            var rows = (j && j.data) || [];
-            if (!rows.length) { hideGroup('exploreTilesLang'); return; }
-            var seenLang = {};
-            var picked = rows.filter(function(d) {
-                var key = _langServerName(d.code);
-                if (seenLang[key]) return false;
-                seenLang[key] = true;
-                return true;
+            // 类型组：基础 6 类 + 原内容组 6 类（财经/科技/文化/儿童/戏韵/综合）+ 场景 11 枚（2026-11-07 用户指定并入本组）
+            var catTiles = _TILE_CAT_META.concat(_TILE_CONTENT_META).map(function(meta, i) {
+                var dd = rows.filter(function(r) { return r.category === meta.value; })[0];
+                return _exploreTileBtn(meta, dd ? dd.total : 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
             });
-            document.getElementById('exploreTilesLang').innerHTML = picked.map(function(d, i) {
-                var _lm = _exploreLangMeta(d.code);
-                var greet = _langGreet(d.code);
-                var greetTxt = greet || _lm.emoji;
-                var gl = String(greetTxt).length;
-                var gfs = gl <= 3 ? 15 : gl === 4 ? 13 : gl === 5 ? 11 : gl === 6 ? 10 : 9;
-                var encName = encodeURIComponent(d.name).replace(/'/g, '%27');
-                var encCode = encodeURIComponent(d.code).replace(/'/g, '%27');
-                var html = '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, ' + _lm.grad[0] + ' 0%, ' + _lm.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" onclick="_exploreTileLang(\'' + encName + '\',\'' + encCode + '\')">'
-                    + '<span class="explore-tile-icon explore-lang-greet' + (greet ? '' : ' explore-tile-glyph') + '" style="--greet-fs:' + gfs + 'px">' + _escapeHtml(greetTxt) + '</span>'
-                    + '<span class="explore-tile-name">' + _escapeHtml(_tileLangDisp(d.code)) + '</span>'
-                    + '<span class="explore-tile-badge">' + d.total.toLocaleString('en-US') + ' ' + (window.t || function(k, fb) { return fb || k; })('stationUnit', '台') + '</span>'
-                    + '</button>';
-                return html;
-            }).join('');
+            // 场景磁贴无 /categories 统计 → 无台数徽标；点击同样走 _exploreTileCat 统一筛选
+            _TILE_SCENE_META.forEach(function(meta) {
+                catTiles.push(_exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', catTiles.length * 30));
+            });
+            document.getElementById('exploreTilesCat').innerHTML = catTiles.join('');
         });
     }
 
@@ -1697,7 +1666,7 @@
         function warm() {
             if (document.getElementById('exploreTiles')) return;
             var base = _exploreApiBase();
-            ['/continents', '/categories', '/languages?limit=30'].forEach(function(u) {
+            ['/continents', '/categories'].forEach(function(u) {
                 if (_exploreApiCache[u]) return;
                 fetch(base + u)
                     .then(function(r) { return r.ok ? r.json() : null; })
