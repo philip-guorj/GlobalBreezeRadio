@@ -1749,9 +1749,15 @@
     });
 
     // ============ 卡片 contextmenu ============
-    // 2026-11-07（1358）：长按动作及其功能（长按收藏/取消收藏）整体移除（用户指定）。
-    // 触屏长按不再执行任何应用动作；详情信息保留「桌面右键 → 玻璃气泡」这一入口。
+    // 2026-11-07（1358/1359）：长按动作及其功能整体移除（用户指定）。
+    // 触屏长按期间触发的 contextmenu 一律不响应（含详情气泡）；
+    // 详情信息只保留「桌面右键（无触摸前序）→ 玻璃气泡」这一入口。
+    var _cardTouchActive = false;
+    document.addEventListener('touchstart', function() { _cardTouchActive = true; }, { passive: true, capture: true });
+    document.addEventListener('touchend', function() { _cardTouchActive = false; }, { passive: true, capture: true });
+    document.addEventListener('touchcancel', function() { _cardTouchActive = false; }, { passive: true, capture: true });
     document.addEventListener('contextmenu', function(e) {
+        if (_cardTouchActive) return; // 长按派发的 contextmenu：不拦不弹
         var t = e.target;
         var item = (t && typeof t.closest === 'function')
             ? t.closest('.station-item, .station-card, .recommend-card, .ranking-card, .category-card, .category-all-item, .search-result-item')
