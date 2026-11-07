@@ -7857,6 +7857,11 @@
 #pageHome .recommend-grid .recommend-card .recommend-card-meta {
     justify-content: center;   /* meta 行随台名居中 */
 }
+/* 探索页方卡台标：独立 1:1 方形框（覆盖 1284 的 84%宽×40px 扁框），名称在框下方 */
+.explore-results .category-grid .category-card-icon {
+    height: auto;
+    aspect-ratio: 1 / 1;
+}
 /* 浮动播放页相似电台小卡：台标圆形 → 独立圆角方形框（与推荐/探索方卡语言对齐），名称在框下方 */
 .spp-rec-logo {
     border-radius: 8px;
