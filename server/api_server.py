@@ -960,6 +960,15 @@ def _api_ttl_cache(ttl: int, skip_auth: bool = False):
             if skip_auth and req and req.headers.get("authorization"):
                 return func(*args, **kwargs)
 
+            # X-BR-Safe 头不进 key 会和 no-safe 的缓存串号：
+            # 头方式请求拿到全量（漏源），或全量请求拿到过滤版（丢台）。
+            if req is not None:
+                try:
+                    if (req.headers.get("x-br-safe") or "").strip() == "1":
+                        parts.append("brsafe=1")
+                except Exception:
+                    pass
+
             # 未登录直购会员（设备级权益）会带 device_id 查询参数：
             # 这类请求必须绕过共享缓存，否则会拿到游客结果（且 device_id 会污染缓存 key）
             if kwargs.get("device_id"):
