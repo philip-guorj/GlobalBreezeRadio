@@ -653,13 +653,28 @@
             }
             src = _artUrl(src);
             var ext = src.split('?')[0].split('.').pop().toLowerCase();
-            if (ext === 'svg') return [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
-            if (ext === 'ico') return [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
-            return [
+            var arts = [];
+            if (ext === 'svg') arts = [{ src: src, sizes: '96x96', type: 'image/svg+xml' }];
+            else if (ext === 'ico') arts = [{ src: src, sizes: '96x96', type: 'image/x-icon' }];
+            else arts = [
                 { src: src, sizes: '96x96', type: 'image/png' },
                 { src: src, sizes: '192x192', type: 'image/png' },
                 { src: src, sizes: '512x512', type: 'image/png' }
             ];
+            // 兜底条目：主源可能是「本地固化 hash 猜测」404（文件其实未预下载）或源站
+            // 不可达（此时页面/迷你栏已落字母图标）→ 追加服务端 monogram（恒 200、
+            // 同字母同底色），系统按 URL 拉 artwork 遇死链仍取到封面，三处终态一致
+            var _stName = '';
+            try { _stName = String(station.name || station.station_name || '').trim(); } catch (e) {}
+            if (_stName && typeof window._favMonoUrl === 'function') {
+                var _mf = _artUrl(window._favMonoUrl(_stName));
+                if (_mf) {
+                    var _dup = false;
+                    for (var _ai = 0; _ai < arts.length; _ai++) { if (arts[_ai].src === _mf) _dup = true; }
+                    if (!_dup) arts.push({ src: _mf, sizes: '512x512', type: 'image/png' });
+                }
+            }
+            return arts;
         }
 
         // 更新 MediaSession 元数据
