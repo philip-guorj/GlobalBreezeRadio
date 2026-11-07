@@ -229,3 +229,17 @@ window._favMonoDataUrl = function (name) {
     _favMonoCache[name] = url;
     return url;
 };
+
+/**
+ * 台名 → 服务端渲染的 monogram PNG 地址（与 _favMonoDataUrl 同一视觉契约，
+ * 见 server /proxy/monogram：同字母同 hue 渐变同圆角，512 落盘 /icons/mono/）。
+ * 仅用于「系统按 URL 直拉 artwork」的场景（iOS 锁屏/控制中心、Web mediaSession——
+ * 系统拉取不经过页面，data: SVG 不可用）；页面卡片/迷你栏继续用 _favMonoDataUrl（零请求）。
+ */
+window._favMonoUrl = function (name) {
+    name = String(name || '');
+    if (!name) return '';
+    var base = '';
+    try { base = (typeof _FAV_LOCAL_BASE !== 'undefined' && _FAV_LOCAL_BASE) ? _FAV_LOCAL_BASE : location.origin; } catch (e) { base = ''; }
+    return base + '/proxy/monogram?name=' + encodeURIComponent(name);
+};

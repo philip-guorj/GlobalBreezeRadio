@@ -977,6 +977,53 @@
                 try { mh.postMessage({ type: 'icon', url: url || '', name: station.name || '', data: dataUrl }); } catch (e) {}
             }
         };
+        // 「无真图标」终态（无候选/候选全败）：有台名 → 推 monogram（与页面/迷你栏同一
+        // 客户端 SVG → canvas 栅格化 512；data: 源无跨域问题、canvas 不污染）；无台名 →
+        // 保留原路径清图回落 App 图标（与页面无台名落 app-icon.png 一致）。
+        var pushMonoOrClear = function(fallbackUrl) {
+            var nm = '';
+            try { nm = String(station.name || station.station_name || '').trim(); } catch (e) {}
+            if (!nm || typeof window._favMonoDataUrl !== 'function') {
+                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
+                return;
+            }
+            var gen2 = window._iconGen;
+            var mcacheKey = '__mono__' + nm;
+            var cachedMono = window._stationIconCache[mcacheKey];
+            if (cachedMono) {
+                if (gen2 === window._iconGen) pushIcon(fallbackUrl || '', cachedMono);
+                return;
+            }
+            var _mi = new Image();
+            var _mdone = false;
+            var _mdto = setTimeout(function () {
+                if (_mdone) return; _mdone = true;
+                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
+            }, 3000);
+            _mi.onload = function () {
+                if (_mdone) return; _mdone = true;
+                clearTimeout(_mdto);
+                if (gen2 !== window._iconGen) return;   // 代际过期（已切台）：不推
+                try {
+                    var _mc = document.createElement('canvas');
+                    _mc.width = 512; _mc.height = 512;
+                    var _mx = _mc.getContext('2d');
+                    _mx.clearRect(0, 0, 512, 512);
+                    _mx.drawImage(_mi, 0, 0, 512, 512);
+                    var _md = _mc.toDataURL('image/png');
+                    window._stationIconCache[mcacheKey] = _md;
+                    pushIcon(fallbackUrl || '', _md);
+                } catch (e) {
+                    try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e2) {}
+                }
+            };
+            _mi.onerror = function () {
+                if (_mdone) return; _mdone = true;
+                clearTimeout(_mdto);
+                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
+            };
+            try { _mi.src = window._favMonoDataUrl(nm); } catch (e) { if (_mi.onerror) _mi.onerror(); }
+        };
 
         window._iconGen = (window._iconGen || 0) + 1;
         var curGen = window._iconGen;
@@ -987,9 +1034,9 @@
             return;
         }
         if (!iconCandidates.length) {
-            // 完全无图标线索（无 favicon、无域名可猜）：与候选全败同路径，
-            // 通知安卓清掉上一台的过渡图标，让通知栏/锁屏回落 App 图标（旧 APK 无该接口自动跳过）
-            try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
+            // 完全无图标线索（无 favicon、无域名可猜）：有台名推 monogram（与页面一致），
+            // 无台名清图回落 App 图标（旧 APK 无 clearStationIcon 自动跳过）
+            pushMonoOrClear(iconUrl || '');
             return;
         }
         (function(cands, primaryUrl, gen) {
@@ -1004,7 +1051,8 @@
                         // 候选全败且代际未过期：通知安卓本台无可用图标（旧 APK 无接口自动跳过）。
                         // 原生双守卫：归属 URL 须为当前请求，且当前位图不是从同 URL 加载来的
                         // （原生 URL 通道可能后于 JS 成功，那时图标有效，不清）。
-                        try { if (rp && rp.clearStationIcon) rp.clearStationIcon(primaryUrl || ''); } catch (e) {}
+                        // 有台名 → 推 monogram（与页面/迷你栏的字母图标一致）；无台名 → 清图
+                        pushMonoOrClear(primaryUrl || '');
                     }
                     return;
                 }

@@ -437,9 +437,9 @@ window._stationIconResolve = function(station) {
     }
     var name = (typeof _favStationName === 'function') ? _favStationName(station) : '';
     if (name && window._favMonoDataUrl) {
-        return { src: window._favMonoDataUrl(name) || 'app-icon.png', kind: 'mono' };
+        return { src: window._favMonoDataUrl(name) || 'app-icon.png', kind: 'mono', name: name };
     }
-    return { src: 'app-icon.png', kind: 'app' };
+    return { src: 'app-icon.png', kind: 'app', name: name };
 };
 
 /** 台名（monogram 首字与记忆兜底的唯一输入）：只收 DB 台名，与 P1-③ 台名槽同一口径 */
@@ -460,7 +460,21 @@ window._faviconLoadOk = function(img) {
         // 若把 dataURL 记成「30 天真源」会把字母图标锁 30 天（覆盖原台标的实锤路径）
         if (bk && window._BRFavMem && img.currentSrc && !/^(data:|blob:)/.test(img.currentSrc)
             && (st === 'local' || st === 'proxy' || st === 'svg-proxy' || st === 'cand' || st === 'mem')) {
+            var _prevMem = null;
+            try { _prevMem = window._BRFavMem.get(bk); } catch (e) {}
+            var _iconChanged = !_prevMem || _prevMem.v !== img.currentSrc;
             window._BRFavMem.set(bk, img.currentSrc);
+            // 图标落定且来源有变化（如后台探测后补到的真台标）：若本图是正在播放台，
+            // 追推原生通知栏图标 —— 「播放中图标才变好」时三处（页面/迷你栏/通知栏）仍一致
+            if (_iconChanged && window._pushStationIcon && window._brCurrentStation) {
+                try {
+                    var _cs = window._brCurrentStation();
+                    if (_cs) {
+                        var _csk = _favBgKey(_cs);
+                        if (_csk && _csk === bk) window._pushStationIcon(_cs);
+                    }
+                } catch (e) { /* ignore */ }
+            }
         }
     } catch (e) { /* ignore */ }
     // 三处统一：图标落定后把迷你栏/通知栏同步到同一来源（仅当本图是正在播放台的图标时）

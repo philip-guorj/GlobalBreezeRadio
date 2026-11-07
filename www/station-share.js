@@ -625,7 +625,8 @@
         // 上一首/下一首（换台）按钮，故无论如何都给出一个可加载的封面。
         // 封面与列表/迷你栏共用首帧来源决策（window._stationIconResolve：记忆 → 本地固化 → 代理、
         // SVG 原始源），换台时三处恒一致；无图标台 → App 图标（系统直接拉 artwork URL，
-        // 用不了 data: monogram）。沙箱下系统拉取不经过页面侧 sb= 注入 → __brSbURL 包一层（生产 no-op）。
+        // 用不了 data: monogram → 服务端渲染同款 monogram /proxy/monogram，同字母同底色）。
+        // 沙箱下系统拉取不经过页面侧 sb= 注入 → __brSbURL 包一层（生产 no-op）。
         function _artUrl(u) {
             if (typeof window.__brSbURL === 'function') { try { u = window.__brSbURL(u); } catch (e) { /* ignore */ } }
             return u;
@@ -635,6 +636,11 @@
             if (typeof window._stationIconResolve === 'function') {
                 var res = window._stationIconResolve(station) || {};
                 if (res.kind === 'url' && res.src) src = res.src;
+                else if (res.kind === 'mono' && res.name && typeof window._favMonoUrl === 'function') {
+                    // monogram 台：页面/迷你栏显客户端 SVG monogram；系统按 URL 拉 artwork
+                    //（data: 不可用）→ 服务端渲染同款 monogram（/proxy/monogram）
+                    src = window._favMonoUrl(res.name);
+                }
             }
             if (!src) {
                 var o = '';
@@ -681,6 +687,10 @@
             try {
                 if ('mediaSession' in navigator) updateMediaSessionMetadata();
             } catch (e) { /* ignore */ }
+        };
+        // 对外暴露：当前播放电台（station-renderer「图标落定追推原生图标」判断 bgkey 归属用）
+        window._brCurrentStation = function() {
+            try { return getStationInfo(); } catch (e) { return null; }
         };
 
         // 注册动作处理器（iOS 在会话激活后才真正显示上一首/下一首，
