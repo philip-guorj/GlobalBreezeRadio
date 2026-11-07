@@ -822,6 +822,14 @@ def main():
         else:
             print(f"\n  ⚠️  部分检查未通过，请手动排查")
 
+        # 清 CF 边缘缓存里的首页 HTML（CF 对 `/` 有 4h 缓存规则，
+        # 不清理会让「关于与支持」读到旧 meta 版本号）
+        try:
+            _purge = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scripts', 'purge_cf_cache.py')
+            subprocess.run([sys.executable, _purge, '--prod-only'], check=False, timeout=120)
+        except Exception as e:
+            print(f"  ⚠️ 清 CF 缓存跳过: {e}")
+
         print(f"\n{'='*60}")
         print("✅ 部署完成！")
         if changed[0]:

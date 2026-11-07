@@ -392,6 +392,15 @@ def main(keep_apk_min=False):
         sftp.close()
         client.close()
 
+    # 清 CF 边缘缓存里的首页 HTML：源站已更新，但 CF 对 `/` 有 4h 缓存规则，
+    # 不清就会出现「源站已新版、客户端关于页显示旧版」的假旧版。
+    try:
+        import subprocess
+        _purge = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'purge_cf_cache.py')
+        subprocess.run([sys.executable, _purge, '--prod-only'], check=False, timeout=120)
+    except Exception as e:
+        print(f"  ⚠️ 清 CF 缓存跳过: {e}")
+
     if ok:
         print(f"\n✅ 仅热更完成: {vn} (code={vc}), 老用户检查更新即生效")
     else:
