@@ -1752,6 +1752,10 @@
     const LP_THRESHOLD = 500; // ms
     const LP_MOVE_TOLERANCE = 10; // px：长按期间允许的抖动，超过才算「滑动」
     let _lpState = { item: null, time: 0, x: 0, y: 0 };
+    // 2026-11-07 修复「长按收藏失效」：iOS 长按约 500ms 派发 contextmenu 后可能把触摸
+    // 交给系统（touchcancel），touchend 永远不来 → 原实现 500ms 判定依赖 touchend，
+    // 收藏切换静默失效。_lpItemRef 在 touchcancel 后继续存活 1.2s，供 contextmenu 兜底触发。
+    let _lpItemRef = { item: null, time: 0, x: 0, y: 0 };
 
     document.addEventListener('touchstart', function(e) {
         // 排除星标按钮、缓存按钮等已有独立事件处理的区域
@@ -1762,12 +1766,14 @@
         var item = e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card, .category-card, .category-all-item, .search-result-item');
         if (!item) { _lpState.item = null; return; }
         var _t0 = e.touches && e.touches[0];
+        var _now0 = Date.now();
         _lpState = {
             item: item,
-            time: Date.now(),
+            time: _now0,
             x: _t0 ? _t0.clientX : 0,
             y: _t0 ? _t0.clientY : 0
         };
+        _lpItemRef = { item: item, time: _now0, x: _lpState.x, y: _lpState.y };
     }, { passive: true });
 
     document.addEventListener('touchmove', function(e) {
@@ -1790,7 +1796,10 @@
     }, { passive: true });
 
     // iOS 长按卡片（尤其台标图片）会派发 contextmenu → 系统菜单顶替「长按收藏」。
-    // 这里只拦菜单不切收藏（切换仍由 touchend 的 500ms 判定负责，避免双触发）。
+    // 2026-11-07 修复：contextmenu 不只是拦菜单，还承担长按收藏的兜底触发——
+    // 系统接管触摸后 touchend 不再派发，只有 contextmenu 到达；
+    // 判据 = 该 contextmenu 来自一次进行中的卡片按压（_lpItemRef 未过期）。
+    // _lpState.item 在执行后清空 → 后续 touchend 不会二次触发（防双触发守卫）。
     document.addEventListener('contextmenu', function(e) {
         var t = e.target;
         var item = (t && typeof t.closest === 'function')
@@ -1799,114 +1808,131 @@
             : null;
         if (item) {
             e.preventDefault();
-            // 气泡只负责内嵌 data-station 完整数据的卡片；.favorite-item 没有该属性，仍交回系统菜单
+            // 长按收藏兜底：本次 contextmenu 由长按引起（按压未滑动且未超时）
+            if (_lpItemRef.item && _lpItemRef.item === item && Date.now() - _lpItemRef.time >= LP_THRESHOLD) {
+                _lpState.item = null; // 守卫：吞掉后续 touchend 的重复触发
+                _execLongPressFavorite(item);
+            }
+            // 气泡只负责内嵌 data-station 完整数据的卡片；.favorite-item 没有该属性
             if (item.hasAttribute('data-station') && typeof window._showStationDetailTip === 'function') {
                 window._showStationDetailTip(item, e.clientX || 0, e.clientY || 0);
             }
         }
     }, { passive: false });
 
+    /**
+     * 长按收藏动作本体（touchend 与 contextmenu 两条路径共用，1355 修复长按失效）：
+     * 入口即清状态——双路径都到达时先执行的生效，清状态后另一条路径自动失效（防双触发）。
+     */
+    function _execLongPressFavorite(item, e) {
+        _lpState.item = null;
+        _lpItemRef.item = null;
+        _lpSkipClick = 1;
+        // 触感反馈：长按即确认「手势已识别」（iOS 走原生 Haptics，安卓回退 vibrate）
+        if (window.brHaptic) window.brHaptic('medium');
+        setTimeout(function() { _lpSkipClick = 0; }, 500);
+
+        var id = item.id || '';
+        var match = id.match(/-(\d+)$/);
+
+        // 方案A：有 id → 直接调用对应 toggle 函数
+        if (match) {
+            var idx = parseInt(match[1]);
+            if (id.startsWith('station-item-rec-') && typeof window.toggleRecommendFavorite === 'function') {
+                window.toggleRecommendFavorite(idx);
+            } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
+                window.toggleRankingFavorite(idx);
+            } else if (id.startsWith('station-item-fav-')) {
+                // 收藏页（全部电台）长按 = 取消收藏：移除后整页重绘，使该台从「全部电台」与所有分组中消失。
+                var _furl = item.getAttribute('data-url');
+                var _fstation = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
+                if (!_fstation && _furl && Array.isArray(favorites)) {
+                    for (var _fi = 0; _fi < favorites.length; _fi++) {
+                        var _fs = favorites[_fi];
+                        if (_fs && (_fs.url_resolved === _furl || _fs.url === _furl)) { _fstation = _fs; break; }
+                    }
+                }
+                if (_fstation && typeof window._toggleStationFavorite === 'function') {
+                    window._toggleStationFavorite(_fstation, null);
+                    // 取消收藏后整页重绘：_pruneOrphans 会把该台从所有分组清除，分组卡片随之消失。
+                    var _ph = document.getElementById('pageHome');
+                    if (_ph && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph);
+                }
+            } else if (typeof window.toggleFavorite === 'function') {
+                window.toggleFavorite(idx);
+            }
+        } else {
+            // 方案B：无 id（recommend-card / station-card 等）→ data-url 查找 station
+            var url = item.getAttribute('data-url');
+            if (url && typeof window._toggleStationFavorite === 'function') {
+                var station = null;
+                var matchUrl = function(st) {
+                    return st && (st.url === url || st.url_resolved === url);
+                };
+                // 与播放路径同源：卡片渲染时已内嵌完整 data-station JSON，优先还原。
+                // 搜索/分类/磁贴等不在本地 stations(240) 内的电台，数组查找必然落空，
+                // 之前会走 data-* 属性兜底构造出 7 字段瘦对象收藏，导致收藏卡缺 favicon/语言/延迟等。
+                station = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
+                // 无内嵌 JSON（老页面）时，依次在 stations / _recommendData / _rankingData / favorites 中查找完整对象
+                if (!station) {
+                    var _srcs = [];
+                    if (Array.isArray(window.stations)) _srcs.push(window.stations);
+                    if (Array.isArray(window._recommendData)) _srcs.push(window._recommendData);
+                    if (Array.isArray(window._rankingData)) _srcs.push(window._rankingData);
+                    if (Array.isArray(favorites)) _srcs.push(favorites);
+                    for (var _si2 = 0; _si2 < _srcs.length && !station; _si2++) {
+                        var _arr = _srcs[_si2];
+                        for (var si = 0; si < _arr.length; si++) {
+                            if (matchUrl(_arr[si])) { station = _arr[si]; break; }
+                        }
+                    }
+                }
+                // 最后的兜底：仅老版本/无内嵌 JSON 时从元素属性构造 station
+                if (!station) {
+                    var nameEl = item.querySelector('.station-card-name, .recommend-card-name, .category-card-name, .category-all-name, .search-result-name');
+                    var name = nameEl ? nameEl.textContent : '';
+                    var stationId = item.getAttribute('data-station-id') || '';
+                    var favicon = item.getAttribute('data-favicon') || '';
+                    var _dms = parseInt(item.getAttribute('data-delay-ms')) || 0;
+                    var _cc = item.getAttribute('data-countrycode') || '';
+                    station = {
+                        url: url, url_resolved: url, name: name, favicon: favicon,
+                        id: stationId, station_id: stationId,
+                        delay_ms: _dms, countrycode: _cc
+                    };
+                }
+                if (station) {
+                    window._toggleStationFavorite(station, null);
+                    // 收藏页长按取消收藏：整页重绘，使该台从「全部电台」与所有分组中消失。
+                    if (window._currentPage === 'favorites') {
+                        var _ph2 = document.getElementById('pageHome');
+                        if (_ph2 && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph2);
+                    }
+                }
+            }
+        }
+
+        // 长按同步弹出详情气泡：收藏/取消收藏与查看信息不再互斥（仅内嵌 data-station 完整数据的卡片弹）
+        var _tx = _lpState.x || _lpItemRef.x;
+        var _ty = _lpState.y || _lpItemRef.y;
+        if (typeof window._showStationDetailTip === 'function' && item.hasAttribute('data-station')) {
+            window._showStationDetailTip(item, _tx, _ty);
+        }
+        if (e) { try { e.preventDefault(); } catch (err) {} }
+    }
+
     document.addEventListener('touchend', function(e) {
         var item = _lpState.item;
         if (!item) return;
         var elapsed = Date.now() - _lpState.time;
         _lpState.item = null;
-
-        if (elapsed >= LP_THRESHOLD) {
-            _lpSkipClick = 1;
-            // 触感反馈：长按即确认「手势已识别」（iOS 走原生 Haptics，安卓回退 vibrate）
-            if (window.brHaptic) window.brHaptic('medium');
-            setTimeout(function() { _lpSkipClick = 0; }, 500);
-
-            var id = item.id || '';
-            var match = id.match(/-(\d+)$/);
-
-            // 方案A：有 id → 直接调用对应 toggle 函数
-            if (match) {
-                var idx = parseInt(match[1]);
-                if (id.startsWith('station-item-rec-') && typeof window.toggleRecommendFavorite === 'function') {
-                    window.toggleRecommendFavorite(idx);
-                } else if (id.startsWith('station-item-rank-') && typeof window.toggleRankingFavorite === 'function') {
-                    window.toggleRankingFavorite(idx);
-                } else if (id.startsWith('station-item-fav-')) {
-                    // 收藏页（全部电台）长按 = 取消收藏：移除后整页重绘，使该台从「全部电台」与所有分组中消失。
-                    var _furl = item.getAttribute('data-url');
-                    var _fstation = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
-                    if (!_fstation && _furl && Array.isArray(favorites)) {
-                        for (var _fi = 0; _fi < favorites.length; _fi++) {
-                            var _fs = favorites[_fi];
-                            if (_fs && (_fs.url_resolved === _furl || _fs.url === _furl)) { _fstation = _fs; break; }
-                        }
-                    }
-                    if (_fstation && typeof window._toggleStationFavorite === 'function') {
-                        window._toggleStationFavorite(_fstation, null);
-                        // 取消收藏后整页重绘：_pruneOrphans 会把该台从所有分组清除，分组卡片随之消失。
-                        var _ph = document.getElementById('pageHome');
-                        if (_ph && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph);
-                    }
-                    e.preventDefault();
-                    return;
-                } else if (typeof window.toggleFavorite === 'function') {
-                    window.toggleFavorite(idx);
-                }
-                e.preventDefault();
-                return;
-            }
-
-            // 方案B：无 id（recommend-card / station-card 等）→ data-url 查找 station
-            var url = item.getAttribute('data-url');
-            if (!url || typeof window._toggleStationFavorite !== 'function') return;
-
-            var station = null;
-            var matchUrl = function(s) {
-                return s && (s.url === url || s.url_resolved === url);
-            };
-            // 与播放路径同源：卡片渲染时已内嵌完整 data-station JSON，优先还原。
-            // 搜索/分类/磁贴等不在本地 stations(240) 内的电台，数组查找必然落空，
-            // 之前会走 data-* 属性兜底构造出 7 字段瘦对象收藏，导致收藏卡缺 favicon/语言/延迟等。
-            station = (typeof _stationFromDataAttr === 'function') ? _stationFromDataAttr(item) : null;
-            // 无内嵌 JSON（老页面）时，依次在 stations / _recommendData / _rankingData / favorites 中查找完整对象
-            if (!station) {
-                var _srcs = [];
-                if (Array.isArray(window.stations)) _srcs.push(window.stations);
-                if (Array.isArray(window._recommendData)) _srcs.push(window._recommendData);
-                if (Array.isArray(window._rankingData)) _srcs.push(window._rankingData);
-                if (Array.isArray(favorites)) _srcs.push(favorites);
-                for (var _si2 = 0; _si2 < _srcs.length && !station; _si2++) {
-                    var _arr = _srcs[_si2];
-                    for (var si = 0; si < _arr.length; si++) {
-                        if (matchUrl(_arr[si])) { station = _arr[si]; break; }
-                    }
-                }
-            }
-            // 最后的兜底：仅老版本/无内嵌 JSON 时从元素属性构造 station
-            if (!station) {
-                var nameEl = item.querySelector('.station-card-name, .recommend-card-name, .category-card-name, .category-all-name, .search-result-name');
-                var name = nameEl ? nameEl.textContent : '';
-                var stationId = item.getAttribute('data-station-id') || '';
-                var favicon = item.getAttribute('data-favicon') || '';
-                var _dms = parseInt(item.getAttribute('data-delay-ms')) || 0;
-                var _cc = item.getAttribute('data-countrycode') || '';
-                station = {
-                    url: url, url_resolved: url, name: name, favicon: favicon,
-                    id: stationId, station_id: stationId,
-                    delay_ms: _dms, countrycode: _cc
-                };
-            }
-            if (station) {
-                window._toggleStationFavorite(station, null);
-                // 收藏页长按取消收藏：整页重绘，使该台从「全部电台」与所有分组中消失。
-                if (window._currentPage === 'favorites') {
-                    var _ph2 = document.getElementById('pageHome');
-                    if (_ph2 && typeof window._renderFavoritesPage === 'function') window._renderFavoritesPage(_ph2);
-                }
-            }
-            // 长按同步弹出详情气泡：收藏/取消收藏与查看信息不再互斥（仅内嵌 data-station 完整数据的卡片弹）
-            if (typeof window._showStationDetailTip === 'function' && item.hasAttribute('data-station')) {
-                window._showStationDetailTip(item, _lpState.x, _lpState.y);
-            }
-            e.preventDefault();
-        }
+        if (elapsed < LP_THRESHOLD) return;
+        // 收藏页长按会整页重绘：重解析「当前手指下」的卡片，避免旧节点引用失效
+        var cur = (e.target && typeof e.target.closest === 'function')
+            ? e.target.closest('.station-item, .station-card, .recommend-card, .ranking-card, .category-card, .category-all-item, .search-result-item')
+            : null;
+        if (cur) item = cur;
+        _execLongPressFavorite(item, e);
     }, { passive: false });
 
     // 捕获阶段拦截 click（兜底，防止某些浏览器 touchend preventDefault 不生效）

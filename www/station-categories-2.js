@@ -152,7 +152,7 @@
         var sbtn = document.getElementById('exploreSearchBtn');
         if (sbtn) {
             var aiOn = !!(window._exploreAiPrefOn && window._exploreAiPrefOn());
-            sbtn.innerHTML = (aiOn ? '✨ ' : '🔍 ') + (window.t ? window.t('exploreSearch') : '模糊搜索');
+            sbtn.innerHTML = (aiOn ? '✨ ' : '🔍 ') + (window.t ? window.t('exploreSearch') : '搜索');
         }
         // 旧独立 AI 按钮（1349 及以前 DOM 兼容）
         var btn = document.getElementById('exploreAiBtn');
