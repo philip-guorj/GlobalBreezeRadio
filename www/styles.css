@@ -7857,6 +7857,12 @@
 #pageHome .recommend-grid .recommend-card .recommend-card-meta {
     justify-content: center;   /* meta 行随台名居中 */
 }
+/* 推荐页 / 首页分类面板方卡台标：同样恢复 1:1 方形框（1284 扁框一并覆盖） */
+#pageHome .recommend-grid .recommend-card-icon,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon {
+    height: auto;
+    aspect-ratio: 1 / 1;
+}
 /* 探索页方卡台标：独立 1:1 方形框（覆盖 1284 的 84%宽×40px 扁框），名称在框下方 */
 .explore-results .category-grid .category-card-icon {
     height: auto;
