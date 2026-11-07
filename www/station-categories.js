@@ -64,12 +64,44 @@ function _recIcon(name) {
         flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
         headphones: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M3 14h3v6H5a2 2 0 0 1-2-2v-4zM21 14h-3v6h1a2 2 0 0 0 2-2v-4z"/>',
         radio: '<circle cx="12" cy="12" r="2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 8.4 0M19.1 4.9a10 10 0 0 1 0 14.2"/>',
-        plus: '<path d="M12 5v14M5 12h14"/>'
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        star: '<path d="M12 3.5l2.6 5.2 5.8.9-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.6l5.8-.9z"/>'
     };
     return '<svg class="rec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (M[name] || M.sparkles) + '</svg>';
 }
 
 
+
+/**
+ * 推荐页首栏目「我的收藏」就地刷新（2026-11-08 用户插入）：
+ * 收藏变动（长按卡片/播放条星标）后只增删这一个栏目，不重绘整页。
+ */
+window._refreshRecommendFavSection = function() {
+    try {
+        if ((window._currentCategory || '') !== 'recommend') return;
+        var content = document.querySelector('#pageHome .category-content');
+        if (!content) return;
+        var _t = window.t || function(k) { return k; };
+        var favList = (Array.isArray(window.favorites) ? window.favorites : []).slice(0, RECOMMEND_GRID_MAX);
+        var html = (favList.length > 0)
+            ? _buildRecommendSection(_recIcon('star'), _t('catFavorites'), favList, 'recommend-favorites', true, _t('catFavoritesSub'))
+            : '';
+        var old = content.querySelector('.recommend-section[data-section-key="recommend-favorites"]');
+        if (old) {
+            if (html) {
+                var w1 = document.createElement('div');
+                w1.innerHTML = html;
+                old.replaceWith(w1.firstChild);
+            } else {
+                old.remove();
+            }
+        } else if (html) {
+            var w2 = document.createElement('div');
+            w2.innerHTML = html;
+            content.insertBefore(w2.firstChild, content.firstChild);
+        }
+    } catch (e) { /* 刷新失败不影响收藏操作本身 */ }
+};
 
 function _renderRecommendPage(container) {
         var _t = window.t || function(k) { return k; };
@@ -102,6 +134,12 @@ function _renderRecommendPage(container) {
         // 附近电台栏目（列表型栏目见下方「4. 附近电台」）：主标题 + 地名副标题
         var _sectionTitle = _nearbySectionTitle(_t);
         var _sectionSub = _nearbySectionSub(_t);
+
+        // -1. 我的收藏（2026-11-08 用户插入：收藏电台作为推荐页第一个栏目，卡片样式与其它栏目一致）
+        var _favList = (Array.isArray(window.favorites) ? window.favorites : []).slice(0, RECOMMEND_GRID_MAX);
+        if (_favList.length > 0) {
+            html += _buildRecommendSection(_recIcon('star'), _t('catFavorites'), _favList, 'recommend-favorites', true, _t('catFavoritesSub'));
+        }
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
         html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
