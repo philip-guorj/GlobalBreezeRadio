@@ -710,50 +710,64 @@ def get_realtime_listeners(window_s: int = 300) -> dict:
         conn.close()
 
 
-def get_listening_hourly(range_key: str = "today") -> dict:
-    """全天每小时收听时长：登录 user_history + 匿名 listening_anon_log 合并，按小时 SUM(duration)。
+def get_listening_hourly(range_key: str = "last24h") -> dict:
+    """过去 24 小时每小时收听时长（滚动窗口，含当前这一小时）。
 
-    纯读库、不依赖用户前端。range_key 目前实现 'today'（24 格）；传其它值也返回今天。
+    登录 user_history + 匿名 listening_anon_log 合并，按整点 SUM(duration)。
+    纯读库、不依赖前端上报。range_key 保留兼容签名，现在固定为滚动 24 小时。
     """
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 以库时间为锚点，避免 Python 时区与库会话时区不一致导致错位
+            # played_at 是 timestamp without time zone（库会话时区 Asia/Shanghai），
+            # 锚点必须同样转成无时区 timestamp，否则 aware/naive 字典键匹配不上，
+            # 会出现「24 格全为 0」的假象。
+            cur.execute("SELECT date_trunc('hour', NOW())::timestamp")
+            anchor = cur.fetchone()[0]
             cur.execute(
-                """SELECT t.h AS hour,
+                """SELECT t.b AS bucket,
                            COALESCE(SUM(t.sec), 0)::bigint AS total_seconds,
                            COALESCE(SUM(t.listens), 0)::bigint AS listens,
                            COALESCE(SUM(t.users), 0)::bigint AS approx_users
                      FROM (
-                       SELECT EXTRACT(HOUR FROM played_at)::int AS h, SUM(duration) AS sec,
+                       SELECT date_trunc('hour', played_at) AS b, SUM(duration) AS sec,
                               COUNT(*) AS listens, COUNT(DISTINCT user_id) AS users
                          FROM user_history
-                        WHERE played_at >= date_trunc('day', NOW())
+                        WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
                         GROUP BY 1
                        UNION ALL
-                       SELECT EXTRACT(HOUR FROM played_at)::int, SUM(duration), COUNT(*),
+                       SELECT date_trunc('hour', played_at), SUM(duration), COUNT(*),
                               COUNT(DISTINCT COALESCE(NULLIF(device_id, ''), ip_address))
                          FROM listening_anon_log
-                        WHERE played_at >= date_trunc('day', NOW())
+                        WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
                         GROUP BY 1
                      ) t
-                    GROUP BY t.h
-                    ORDER BY t.h"""
+                    GROUP BY t.b
+                    ORDER BY t.b"""
             )
             rows = cur.fetchall()
-        by_hour = {r[0]: r for r in rows}
+        by_bucket = {r[0]: r for r in rows}
         hours = []
-        for h in range(24):
-            r = by_hour.get(h)
+        for i in range(23, -1, -1):
+            b = anchor - timedelta(hours=i)
+            r = by_bucket.get(b)
             hours.append({
-                "hour": h,
+                "hour": b.hour,
+                "hhmm": b.strftime("%H:00"),
+                "label": b.strftime("%m-%d %H:00"),
+                "is_current": i == 0,
                 "total_seconds": int(r[1]) if r else 0,
                 "listens": int(r[2]) if r else 0,
                 "approx_users": int(r[3]) if r else 0,
             })
+        total = sum(x["total_seconds"] for x in hours)
         return {
-            "range": "today",
+            "range": "last24h",
             "hours": hours,
-            "day_total_seconds": sum(x["total_seconds"] for x in hours),
+            "start_label": hours[0]["hhmm"] if hours else "",
+            "total_seconds": total,
+            "day_total_seconds": total,  # 兼容旧模板键名
             "max_seconds": max((x["total_seconds"] for x in hours), default=0),
         }
     finally:
@@ -1059,7 +1073,7 @@ def dashboard(request: Request):
         return redir
     svr = get_server_stats()
     db = get_db_stats()
-    listening = get_listening_hourly("today")
+    listening = get_listening_hourly("last24h")
     tpl = _env.get_template("dashboard.html")
     return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db, listening=listening))
 
@@ -1074,8 +1088,8 @@ def listening_realtime_api(request: Request, window: int = 300):
 
 
 @app.get("/admin/api/listening/hourly")
-def listening_hourly_api(request: Request, range_key: str = "today"):
-    """全天每小时收听时长（24 格），纯读库。"""
+def listening_hourly_api(request: Request, range_key: str = "last24h"):
+    """过去 24 小时每小时收听时长（滚动 24 格），纯读库。"""
     redir = require_admin(request)
     if redir:
         return redir

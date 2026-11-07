@@ -49,8 +49,8 @@
 
   <div class="lh-card">
     <div class="lh-head">
-      <span class="lh-title" style="color:#666">今天每小时收听</span>
-      <span class="lh-badge">全天累计 {{ (listening.day_total_seconds // 60) }} 分钟</span>
+      <span class="lh-title" style="color:#666">过去 24 小时每小时收听</span>
+      <span class="lh-badge">累计 {{ (listening.total_seconds // 60) }} 分钟</span>
     </div>
     {% set maxsec = listening.max_seconds if listening.max_seconds else 1 %}
     <div class="lh-bars" id="hourly-bars">
@@ -59,14 +59,14 @@
         {% set barh = 4 + ratio %}
         {% set color = '#ececec' if cell.total_seconds == 0 else ('#1a73e8' if ratio >= 44 else '#7fa9f0') %}
         <div class="lh-bar">
-          <i title="{{ cell.hour }}时 · 约{{ (cell.total_seconds // 60) }}分钟 · {{ cell.listens }}次收听 · ≈{{ cell.approx_users }}人"
-             style="height:{{ barh }}px;background:{{ color }}"></i>
-          <s>{% if cell.hour % 3 == 0 %}{{ cell.hour }}{% else %}·{% endif %}</s>
+          <i title="{{ cell.label }}{{ '（进行中）' if cell.is_current else '' }} · 约{{ (cell.total_seconds // 60) }}分钟 · {{ cell.listens }}次收听 · ≈{{ cell.approx_users }}人"
+             style="height:{{ barh }}px;background:{{ color }}{% if cell.is_current %};box-shadow:inset 0 0 0 1px #1a73e8{% endif %}"></i>
+          <s>{% if loop.index0 % 4 == 0 or loop.last %}{{ cell.hour }}{% else %}·{% endif %}</s>
         </div>
       {% endfor %}
     </div>
     <div class="lh-foot">
-      <span>0 时 → 23 时（当天）{% if listening.max_seconds %}{% set peak = listening.hours|max(attribute='total_seconds') %} · 峰值 {{ peak.hour }} 时 约 {{ (peak.total_seconds // 60) }} 分钟{% endif %}</span>
+      <span>{{ listening.start_label }} → 现在（滚动 24 小时）{% if listening.max_seconds %}{% set peak = listening.hours|max(attribute='total_seconds') %} · 峰值 {{ peak.hhmm }} 约 {{ (peak.total_seconds // 60) }} 分钟{% endif %}</span>
       <span>来源：user_history + listening_anon_log，按整点聚合</span>
     </div>
   </div>
