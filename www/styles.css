@@ -7904,3 +7904,10 @@
     margin-bottom: 4px;
     text-align: center;
 }
+/* 台标方形框：去掉灰色底，透卡片底色（亮/暗模式均透明） */
+#pageHome .recommend-grid .recommend-card-icon,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon,
+.explore-results .category-grid .category-card-icon,
+.spp-rec-logo {
+    background: transparent;
+}
