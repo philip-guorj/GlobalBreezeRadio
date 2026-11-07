@@ -7857,6 +7857,22 @@
 #pageHome .recommend-grid .recommend-card .recommend-card-meta {
     justify-content: center;   /* meta 行随台名居中 */
 }
+/* 探索页方形电台卡（category-card 结构，上轮遗漏）：台名 11px · 两行折叠 · 居中 */
+.explore-results .category-grid .category-card .category-card-name {
+    font-size: var(--font-11);
+    padding-top: 4px;
+    margin: 0 0 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+.explore-results .category-grid .category-card .category-card-meta {
+    justify-content: center;
+}
 /* 探索页 / 通用方形电台卡：台名 11px 并两行折叠，名称与图标留白，居中 */
 .station-card-name {
     font-size: var(--font-11);
