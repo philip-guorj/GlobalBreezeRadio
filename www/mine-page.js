@@ -94,6 +94,18 @@
         el.textContent = Math.round(scale * 100) + '%';
     }
 
+    function refreshListenMode() {
+        var m = 'standard';
+        try { m = (window.PureListen && window.PureListen.getMode) ? window.PureListen.getMode() : 'standard'; } catch (e) {}
+        setText('mineListenModeValue', m === 'pure' ? t('modePure', '纯收听') : t('modeStandard', '标准'));
+        var btns = document.querySelectorAll('#mineListenModeBody [data-plmode]');
+        for (var i = 0; i < btns.length; i++) {
+            var on = btns[i].getAttribute('data-plmode') === m;
+            btns[i].classList.toggle('pl-mode-active', on);
+            btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+    }
+
     function refreshPlayGroup() {
         var el = $('mineGroupPlayValue');
         if (!el) return;
@@ -189,6 +201,8 @@
     // ---------- 组标题（随语言切换） ----------
     function refreshLabels() {
         setText('mineGroupCommonTitle', t('mineGroupNameCommon', '常用'));
+        setText('mineListenModeTitle', t('mineListenMode', '收听模式'));
+        setText('mineListenModeDesc', t('mineListenModeDesc', '纯收听：全屏单台极简聆听，切换立即生效'));
         setText('mineGroupCommonSub', t('mineGroupCommonSub', '最常用电台/功能'));
         setText('mineGroupMoreTitle', t('mineGroupNameMore', '更多'));
         setText('mineGroupMoreSub', t('mineGroupMoreSub', '更多设置'));
@@ -213,6 +227,7 @@
         try { refreshUiLang(); } catch (e) {}
         try { refreshTheme(); } catch (e) {}
         try { refreshFont(); } catch (e) {}
+        try { refreshListenMode(); } catch (e) {}
         try { refreshPlayGroup(); } catch (e) {}
         try { refreshDataGroup(); } catch (e) {}
         try { refreshAboutGroup(); } catch (e) {}
@@ -241,7 +256,7 @@
         bindTimerButton();
 
         // 语言切换 / 登录 / 会员 / 语种偏好变化后刷新摘要
-        var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed'];
+        var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed', 'pl-mode-changed'];
         for (var i = 0; i < evts.length; i++) {
             (function (name) {
                 window.addEventListener(name, function () { refreshAll(); });

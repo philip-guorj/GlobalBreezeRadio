@@ -219,6 +219,14 @@
         // 此前全项目只 addEventListener 监听、无任何地方派发该事件，导致登录后
         // 只能等 entitlement.js 的 5 分钟定时轮询（REFRESH_MS）才更新会员状态。
         // 监听方注册在 window 上（entitlement.js:316 / iap-apple.js:295），故在 window 派发。
+        // P3：登录/跳过收口——偏好为纯收听则进入纯收听页（延迟到登录卡淡出之后）
+        if (next && _lastAuthState === false) {
+            try {
+                if (window.PureListen && window.PureListen.getMode() === 'pure') {
+                    setTimeout(function () { if (window.PureListen) window.PureListen.open(); }, 550);
+                }
+            } catch (e) {}
+        }
         if (_lastAuthState !== next) {
             _lastAuthState = next;
             try {
@@ -1337,6 +1345,19 @@
             if (emailPlaceholder) emailPlaceholder.placeholder = _t('authEmailPlaceholder');
             if (submitText) submitText.textContent = _t('authStart');
             if (skipBtn) skipBtn.textContent = _t('authSkip');
+            // P3 纯收听模式行：文案 + 高亮与持久化偏好同步
+            var modeLabelEl = existingCard.querySelector('.auth-mode-label');
+            var modeBtns = existingCard.querySelectorAll('.auth-mode-btn');
+            if (modeLabelEl) modeLabelEl.textContent = _t('authModeLabel', '收听模式');
+            for (var _mi = 0; _mi < modeBtns.length; _mi++) {
+                var _mb = modeBtns[_mi];
+                var _mp = _mb.getAttribute('data-plmode');
+                if (_mp === 'standard') _mb.textContent = _t('modeStandard', '标准');
+                else if (_mp === 'pure') _mb.textContent = _t('modePure', '纯收听');
+                var _mon = _mp === ((window.PureListen && window.PureListen.getMode()) || 'standard');
+                _mb.classList.toggle('pl-mode-active', _mon);
+                _mb.setAttribute('aria-pressed', _mon ? 'true' : 'false');
+            }
         } else {
             overlay.innerHTML = [
                 '<div class="auth-particles" id="authParticles"></div>',
@@ -1381,7 +1402,14 @@
                             '<div class="auth-step"><span class="auth-step-num">3</span><span class="auth-step-text"><span class="auth-step-main">', _t('authStepDone'), '</span><span class="auth-step-vipwrap"><span class="auth-step-plus"> + </span><b class="auth-step-vip">', _t('authStepVip'), '</b></span></span></div>',
                         '</div>',
                     '</div>',
-                    '<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',
+                                        '<div class="auth-mode" id="authModeRow">',
+                    '    <span class="auth-mode-label" id="authModeLabel">', _t('authModeLabel', '收听模式'), '</span>',
+                    '    <div class="auth-mode-seg">',
+                    '        <button type="button" class="auth-mode-btn" data-plmode="standard" aria-pressed="true">', _t('modeStandard', '标准'), '</button>',
+                    '        <button type="button" class="auth-mode-btn" data-plmode="pure" aria-pressed="false">', _t('modePure', '纯收听'), '</button>',
+                    '    </div>',
+                    '</div>',
+'<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',
                     '<div class="auth-form" id="authForm">',
                         '<div class="auth-form-group">',
                             '<label class="auth-label">', _t('authNameLabel'), '</label>',
