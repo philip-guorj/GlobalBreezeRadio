@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1349 | 6.19.63 | 2026-11-07 | patch | iOS 原生播放出口对齐 HLS 分流：非国内 host 的代理改走 CF 边缘（proxy.breezeradio.com.cn，晚高峰不堵腾讯机国际段），代理出口失败自动换 CF↔腾讯 基址重试一次；国内直连与 tencent:// 强制出口不变（Web 侧分流 1332 已上线，本次补齐 iOS 原生缺口） |
 | 1348 | 6.19.62 | 2026-11-07 | patch | fix(player): 修原生推图终态不可达——__advance 带 _idx 条件致「末位候选失败」永不进终态，无图标台候选全败时通知栏推不出 monogram/清图信号（用户实测通知栏仍显 APP 图标的实锤路径） |
 | 1347 | 6.19.61 | 2026-11-07 | patch | fix(share): 通知栏 artwork 追加服务端 monogram 兜底条目——主源为本地固化 hash 猜测 404 或源站不可达时系统仍取到同款字母封面，三处终态一致 |
 | 1346 | 6.19.60 | 2026-11-07 | patch | feat(favicon): 三处图标严格一致——/proxy/monogram 服务端同款 monogram（同字母同 hue 渐变同圆角，512 落盘 /icons/mono/）+ Web mediaSession 与安卓/iOS 原生「无真图标」终态显字母图标（与页面/迷你栏同源，不再落 App 图标）+ 图标落定追推原生（播放中变好也同步） |

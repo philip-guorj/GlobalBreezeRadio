@@ -92,6 +92,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private let maxNativeRetry = 3
     private var nativeRetryCount = 0
     private var lastPlayUrl: String = ""
+    private var lastRouteUrl: String = ""     // exoplayer:// 剥离后、buildUrl 前的路由输入
+    private var lastFinalUrl: String = ""     // buildUrl 结果（判定当前出口用）
+    private var proxyAltTried = false         // 本台是否已做过 CF↔腾讯 换出口
     private var activateTries = 0
     // 锁屏「正在播放」所需元数据（由 shim 的 setStationName/setStationIcon 喂入）
     private var stationName: String = ""
@@ -282,14 +285,17 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     // ============================================================
     // 播放核心
     // ============================================================
-    private func play(url rawURL: String) {
+    private func play(url rawURL: String, isRetry: Bool = false) {
         cancelSleepTimer()
         guard !rawURL.isEmpty else { return }
         lastPlayUrl = rawURL
+        if !isRetry { proxyAltTried = false }
         var url = rawURL
         // 剥 exoplayer://（与 Android play() 第一步一致）
         if url.hasPrefix("exoplayer://") { url = String(url.dropFirst("exoplayer://".count)) }
+        lastRouteUrl = url
         let finalUrl = buildUrl(url)
+        lastFinalUrl = finalUrl
         guard let playURL = URL(string: finalUrl) else {
             brlog("无法构造 URL: \(finalUrl)")
             pushPlaybackFailed()
@@ -431,8 +437,28 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.nativeRetryCount > 0 else { return }
             self.pushPlaybackState(true)
-            self.play(url: self.lastPlayUrl)
+            // 代理出口失败 → 先换另一侧基址（CF↔腾讯）重试一次，再原样重试
+            var retryUrl = self.lastPlayUrl
+            if !self.proxyAltTried, let alt = self.altProxyRoute() {
+                self.proxyAltTried = true
+                retryUrl = alt
+                self.brlog("代理出口失败，换基址重试: \(alt.prefix(80))")
+            }
+            self.play(url: retryUrl, isRetry: true)
         }
+    }
+
+    /// 当前播放走代理出口时，给出另一侧基址的等价路由（CF↔腾讯）；非代理出口返回 nil。
+    /// 语义与 www/proxy-config.js 的 brHlsProxyBaseAlt 一致（首选致命失败换另一侧一次）。
+    private func altProxyRoute() -> String? {
+        var real = lastRouteUrl
+        for p in ["direct://", "tencent://", "cf://", "exoplayer://"] where real.hasPrefix(p) {
+            real = String(real.dropFirst(p.count))
+        }
+        if real.isEmpty { return nil }
+        if lastFinalUrl.contains("proxy.breezeradio.com.cn/proxy") { return "tencent://" + real }
+        if lastFinalUrl.contains("breezeradio.com.cn/proxy") { return "cf://" + real }
+        return nil
     }
 
     // ============================================================
@@ -516,6 +542,9 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
 
     // ============================================================
     // URL 路由（逐项对齐 Android AudioInterface.buildUrl，勿单独改任一侧）
+    // 2026-11-07 分流（与 www/proxy-config.js brHlsProxyBase 同语义）：非国内 host 的
+    // 代理出口改走 CF 边缘（海外到海外，晚高峰不堵腾讯机国际段）；国内 host 直连
+    // 不经过代理，tencent:// 前缀仍强制腾讯。
     // ============================================================
     static let DOMESTIC_DIRECT_HOSTS = [
         "neusoft.com", "radio.cn", "cri.cn", "rthk.hk", "ifeng.com",
@@ -531,6 +560,8 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         "stream.live.vc.bbcmedia.co.uk",
     ]
     private static let PROXY_URL = "https://breezeradio.com.cn/proxy/audio?url="
+    // CF 边缘代理（同 worker 已在跑，/proxy/audio 边缘直出源站）
+    private static let CF_PROXY_URL = "https://proxy.breezeradio.com.cn/proxy/audio?url="
 
     private func isDomesticDirectHost(_ url: String) -> Bool {
         Self.DOMESTIC_DIRECT_HOSTS.contains { url.contains($0) }
@@ -561,7 +592,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
                 return real.hasPrefix("http://") ? "https://" + real.dropFirst(7) : real   // FOREIGN_HLS 直连优先
             }
             if needProxy(real), let enc = encodeForProxy(real) {
-                return Self.PROXY_URL + enc
+                return Self.CF_PROXY_URL + enc   // 非国内 host → CF 边缘（见顶部分流说明）
             }
             if real.hasPrefix("http://") {   // 国内直连：http→https 升级
                 return "https://" + real.dropFirst(7)
@@ -574,12 +605,18 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             if let enc = encodeForProxy(real) { return Self.PROXY_URL + enc }
             return real
         }
+        // 强制 CF 边缘代理分支（原生换出口用，JS 不会发此前缀）
+        if url.hasPrefix("cf://") {
+            let real = String(url.dropFirst("cf://".count))
+            if let enc = encodeForProxy(real) { return Self.CF_PROXY_URL + enc }
+            return real
+        }
         // 自动路由（向后兼容，等价 direct 未指定出口）
         if isForeignHlsHost(url) {
             return url.hasPrefix("http://") ? "https://" + url.dropFirst(7) : url
         }
         if needProxy(url), let enc = encodeForProxy(url) {
-            return Self.PROXY_URL + enc
+            return Self.CF_PROXY_URL + enc   // 非国内 host → CF 边缘（见顶部分流说明）
         }
         return url
     }
