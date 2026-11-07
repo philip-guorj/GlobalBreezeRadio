@@ -7954,3 +7954,16 @@ html.br-dark-mode .explore-results .category-grid .category-card:active,
 html.br-dark-mode .spp-rec-item:active {
     box-shadow: none;
 }
+
+/* ===== 浮动播放页台标统一扁平规格：去描边/去灰底，小卡圆角 12px 与卡同档 ===== */
+.spp-logo {
+    background: transparent;
+    outline: none;
+}
+.spp-rec-logo {
+    border-radius: 12px;
+}
+html.br-dark-mode .spp-logo {
+    background: transparent;
+    outline: none;
+}
