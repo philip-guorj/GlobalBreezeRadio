@@ -140,7 +140,14 @@
         // tencent:// 分支会把 "tencent://https://..." 当成真实地址拼进代理 → 必然失败 → 无声。
         // 这是「推荐栏目里没点播过的电台，耳机/蓝牙换台切过去没声音」的兜底治愈点
         // （全链路唯一入口，点播/换台/播放列表三条路径同时受益）。
-        const url = applyUrlFix(_stripRoutePrefix(resolveStreamUrl(station) || ''));
+        // 备用源级切换：station._altIdx>0 时改用第 N 个备用源（alt_urls[_altIdx-1]）。
+        // 主播放源彻底失效、出口容灾（直连/代理）都试过才由看门狗推进 _altIdx。
+        let _base = resolveStreamUrl(station) || '';
+        if (station && station._altIdx > 0 && Array.isArray(station.alt_urls)) {
+            const _alt = station.alt_urls[station._altIdx - 1];
+            if (_alt) _base = _alt;
+        }
+        const url = applyUrlFix(_stripRoutePrefix(_base));
         if (!url) return '';
 
         // 补环·seed：把服务端按 host 聚合出的「最快出口」（stations.fastest_exit，3 天内有效）

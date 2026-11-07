@@ -328,7 +328,7 @@ def format_duration(seconds):
     return f"{sec}秒"
 
 def format_hms(seconds):
-    """把秒数格式化为 时-分-秒，如 471327 -> 130时55分27秒"""
+    """把秒数格式化为小时显示，如 3661 -> 1.0小时（不含秒，统一以小时为单位）"""
     if seconds is None:
         return "-"
     try:
@@ -336,19 +336,23 @@ def format_hms(seconds):
     except (TypeError, ValueError):
         return str(seconds)
     if s <= 0:
-        return "-"
-    h, rem = divmod(s, 3600)
-    m, sec = divmod(rem, 60)
-    if h:
-        return f"{h}时{m}分{sec}秒"
-    if m:
-        return f"{m}分{sec}秒"
-    return f"{sec}秒"
+        return "0小时"
+    return f"{s / 3600:.1f}小时"
+
+def flag_of(cc):
+    """国家/地区代码（如 CN）转地区 flag emoji（如 🇨🇳）"""
+    if not cc or len(cc) != 2:
+        return ""
+    u = cc.upper()
+    if len(u) != 2:
+        return ""
+    return chr(0x1F1E6 + ord(u[0]) - 65) + chr(0x1F1E6 + ord(u[1]) - 65)
 
 _env.filters["fmt_bytes"] = fmt_bytes
 _env.filters["pct_color"] = pct_color
 _env.filters["format_duration"] = format_duration
 _env.filters["format_hms"] = format_hms
+_env.filters["flag_of"] = flag_of
 
 # ========== IP 地理查询 ==========
 _ip_region_cache: dict[str, tuple[str, float]] = {}

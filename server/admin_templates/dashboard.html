@@ -31,7 +31,6 @@
   .lh-legend i{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:-1px}
   .lh-grad{width:72px;height:9px;border-radius:2px;display:inline-block;
            background:linear-gradient(90deg,#cfe3fd,#0d3b8c)}
-  /* 谁在听：一条循环滚动的跑马灯 */
   .lh-ticker{grid-column:1/-1;display:flex;align-items:center;gap:12px;overflow:hidden;
              background:#fff;border-radius:12px;padding:10px 16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
   .lh-ticker-label{flex:none;font-size:11.5px;color:#42618f;background:#eaf1fd;border-radius:999px;padding:3px 10px;letter-spacing:.02em}
@@ -40,7 +39,6 @@
                mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
   .lh-track{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:0;
             white-space:nowrap;will-change:transform;animation:lh-marquee var(--dur,45s) linear infinite}
-  /* 两半必须完全等宽，否则 -50% 位移处会跳一下 */
   .lh-half{display:inline-flex;align-items:center;gap:26px;padding-right:26px}
   .lh-ticker:hover .lh-track{animation-play-state:paused}
   @keyframes lh-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
@@ -50,6 +48,27 @@
   .lh-chip .lh-flag{font-size:13px;line-height:1}
   .lh-dim{color:#a9b0bd}
   .lh-sep{color:#dfe4ec}
+
+  /* ===== 分类卡片区 ===== */
+  .categories-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px}
+  .cat{background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:20px}
+  .cat h4{font-size:13px;color:#6b7280;margin:0 0 12px 4px;letter-spacing:.02em;padding-bottom:8px;border-bottom:1px solid #eef1f5}
+  .cat .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+  .cat .grid.two-lite{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+  .card.stat-card{background:#fff;border-radius:10px;padding:16px 18px;box-shadow:0 1px 4px rgba(0,0,0,.08);transition:background .15s}
+  .card.stat-card:hover{background:#fafbff}
+  .card.stat-card .value{font-size:24px;font-weight:700;color:#12306f}
+  .card.stat-card h3{font-size:13px;color:#8a93a3;margin-bottom:6px}
+  .mini-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+  .mini-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:#334155}
+  .mini-list li b{font-weight:600;color:#12306f}
+  .mini-list li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip-row{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font-size:12px;color:#3b4351;display:inline-flex;align-items:center;gap:6px;background:#f1f3f5;padding:5px 12px;border-radius:999px;white-space:nowrap}
+  .chip b{font-weight:600;color:#12306f}
+  .flag{font-size:16px;line-height:1}
+  .dim{color:#9aa3b2;font-size:12px}
+  .sort-hint{font-size:11px;color:#a9b0bd;margin-top:4px}
 </style>
 
 <section class="listen-hero">
@@ -73,7 +92,7 @@
   <div class="lh-card">
     <div class="lh-head">
       <span class="lh-title" style="color:#666">过去 24 小时每小时收听</span>
-      <span class="lh-badge">累计 {{ (listening.total_seconds // 60) }} 分钟</span>
+      <span class="lh-badge">累计 {{ (listening.total_seconds / 3600)|round(1) }} 小时</span>
     </div>
     {% set maxsec = listening.max_seconds if listening.max_seconds else 1 %}
     <div class="lh-bars" id="hourly-bars">
@@ -82,7 +101,7 @@
         {% set barh = 4 + ratio %}
         {% set color = cell.color %}
         <div class="lh-bar">
-          <i title="{{ cell.label }}{{ '（进行中）' if cell.is_current else '' }} · 约{{ (cell.total_seconds // 60) }}分钟（登录 {{ (cell.user_seconds // 60) }} / 匿名 {{ (cell.anon_seconds // 60) }}） · 登录占比 {{ cell.login_pct }}% · {{ cell.listens }}次收听"
+          <i title="{{ cell.label }}{{ '（进行中）' if cell.is_current else '' }} · 约{{ (cell.total_seconds / 3600)|round(1) }}小时（登录 {{ (cell.user_seconds / 3600)|round(1) }} / 匿名 {{ (cell.anon_seconds / 3600)|round(1) }}） · 登录占比 {{ cell.login_pct }}% · {{ cell.listens }}次收听"
              style="height:{{ barh }}px;background:{{ color }}{% if cell.is_current %};box-shadow:inset 0 0 0 1px #1a73e8{% endif %}"></i>
           <s>{% if loop.index0 % 4 == 0 or loop.last %}{{ cell.hour }}{% else %}·{% endif %}</s>
         </div>
@@ -98,7 +117,7 @@
       <span style="margin-left:auto">柱高 = 该小时总时长</span>
     </div>
     <div class="lh-foot">
-      <span>{{ listening.start_label }} → 现在（滚动 24 小时）{% if listening.max_seconds %}{% set peak = listening.hours|max(attribute='total_seconds') %} · 峰值 {{ peak.hhmm }} 约 {{ (peak.total_seconds // 60) }} 分钟{% endif %}</span>
+      <span>{{ listening.start_label }} → 现在（滚动 24 小时）{% if listening.max_seconds %}{% set peak = listening.hours|max(attribute='total_seconds') %} · 峰值 {{ peak.hhmm }} 约 {{ (peak.total_seconds / 3600)|round(1) }}小时{% endif %}</span>
       <span>来源：user_history + listening_anon_log，按整点聚合</span>
     </div>
   </div>
@@ -111,39 +130,97 @@
   </div>
 </section>
 
-<div class="grid" id="db-grid">
-  <div class="card" data-card-id="vip_count">
-    <h3>VIP 数量</h3><div class="value">{{ db.vip_count|default('-') }}</div>
+<div class="categories-grid" id="db-grid">
+  <!-- 1. 用户情况 -->
+  <div class="cat">
+    <h4>1 · 用户情况</h4>
+    <div class="grid">
+      <div class="card stat-card"><h3>用户总数</h3><div class="value">{{ db.user_count }}</div></div>
+      <div class="card stat-card"><h3>vip用户总数</h3><div class="value">{{ db.vip_count }}</div></div>
+      <div class="card stat-card"><h3>今日新增用户</h3><div class="value">{{ db.today_new_users }}</div></div>
+      <div class="card stat-card"><h3>今日新增VIP用户</h3><div class="value">{{ db.today_new_vip }}</div></div>
+    </div>
   </div>
-  <div class="card" data-card-id="paid_amount">
-    <h3>收款总额</h3><div class="value">{{ db.paid_amount|default(0)|float|round(2) }}</div>
+
+  <!-- 2. 收听情况 -->
+  <div class="cat">
+    <h4>2 · 收听情况</h4>
+    <div class="grid">
+      <div class="card stat-card"><h3>总收听电台数</h3><div class="value">{{ db.listening_stations_total }}</div></div>
+      <div class="card stat-card"><h3>总收听时长</h3><div class="value">{{ db.listening_duration_total|format_hms }}</div></div>
+      <div class="card stat-card"><h3>24小时收听时长</h3><div class="value">{{ db.listening_duration_24h|format_hms }}</div></div>
+      <div class="card stat-card"><h3>24小时登录用户收听时长</h3><div class="value">{{ db.listening_duration_login_24h|format_hms }}</div></div>
+      <div class="card stat-card"><h3>24小时匿名用户收听时长</h3><div class="value">{{ db.listening_duration_anon_24h|format_hms }}</div></div>
+    </div>
   </div>
-  <a href="/admin/users" class="card" data-card-id="active_users_7d" style="display:block;text-decoration:none;color:inherit">
-    <h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d|default('-') }}</div>
-  </a>
-  <a href="/admin/db/stations" class="card" data-card-id="station_count" style="display:block;text-decoration:none;color:inherit">
-    <h3>电台总数</h3><div class="value">{{ db.station_count|default('-') }}</div>
-    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
-  </a>
-  <a href="/admin/users" class="card" data-card-id="user_count" style="display:block;text-decoration:none;color:inherit">
-    <h3>用户总数</h3><div class="value">{{ db.user_count|default('-') }}</div>
-    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
-  </a>
-  <a href="/admin/db/history" class="card" data-card-id="history_count" style="display:block;text-decoration:none;color:inherit">
-    <h3>登录用户收听</h3><div class="value">{{ db.history_count|default('-') }}</div>
-    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
-  </a>
-  <a href="/admin/db/listening_anon_log" class="card" data-card-id="anon_history_count" style="display:block;text-decoration:none;color:inherit">
-    <h3>匿名收听</h3><div class="value">{{ db.anon_history_count|default('-') }}</div>
-    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
-  </a>
-  <div class="card" data-card-id="total_history_count">
-    <h3>总收听 (含匿名)</h3><div class="value">{{ db.total_history_count|default('-') }}</div>
+
+  <!-- 3. 电台情况 -->
+  <div class="cat">
+    <h4>3 · 电台情况</h4>
+    <div class="grid">
+      <div class="card stat-card"><h3>总电台数量</h3><div class="value">{{ db.station_count }}</div></div>
+      <div class="card stat-card"><h3>24小时新增电台数</h3><div class="value">{{ db.stations_24h_added }}</div></div>
+      <div class="card stat-card">
+        <h3>全球收听最多的前5个电台</h3>
+        <ul class="mini-list">
+          {% for name, uuid, plays in db.top_stations_24h %}
+          <li><span>{{ name }}</span><b>{{ plays }}次</b></li>
+          {% endfor %}
+        </ul>
+        <div class="sort-hint">按 24h 收听次数排序</div>
+      </div>
+    </div>
   </div>
-  <a href="/admin/db/favorites" class="card" data-card-id="fav_count" style="display:block;text-decoration:none;color:inherit">
-    <h3>收藏数</h3><div class="value">{{ db.fav_count|default('-') }}</div>
-    <div style="font-size:12px;color:#1a73e8;margin-top:4px">点击查看详情 →</div>
-  </a>
+
+  <!-- 4. 用户来源 -->
+  <div class="cat">
+    <h4>4 · 用户来源</h4>
+    <div class="grid two-lite">
+      <div class="card stat-card">
+        <h3>登录国家前三（24h收听归属）</h3>
+        <ul class="mini-list">
+          {% for cc, plays in db.login_countries_24h %}
+          <li><i class="flag">{{ cc|flag_of }}</i><span>{{ cc }}</span><b>{{ plays }}次</b></li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div class="card stat-card">
+        <h3>登录端口</h3>
+        <div class="chip-row">
+          <span class="chip">🌐 网页 {{ db.login_devices_web }}</span>
+          <span class="chip">🤖 谷歌安卓 {{ db.login_devices_google_android }}</span>
+          <span class="chip">📱 安卓 {{ db.login_devices_android }}</span>
+          <span class="chip">🍎 IOS {{ db.login_devices_ios }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 服务器的情况 -->
+  <div class="cat">
+    <h4>5 · 服务器的情况</h4>
+    <div class="grid">
+      <div class="card stat-card"><h3>数据库大小</h3><div class="value">{{ svr.db_size|fmt_bytes }}</div></div>
+      <div class="card stat-card"><h3>CPU使用率</h3><div class="value">{{ svr.cpu_usage }}%</div></div>
+      <div class="card stat-card"><h3>内存</h3><div class="value">{{ svr.mem_used|fmt_bytes }} / {{ svr.mem_total|fmt_bytes }}</div></div>
+      <div class="card stat-card"><h3>磁盘</h3><div class="value">{{ svr.disk_used|fmt_bytes }} / {{ svr.disk_total|fmt_bytes }}</div></div>
+      <div class="card stat-card"><h3>运行时间</h3><div class="value">{{ svr.uptime }}</div></div>
+      <div class="card stat-card"><h3>负载</h3><div class="value">{{ svr.load_avg|join(' / ') }}</div></div>
+    </div>
+  </div>
+
+  <!-- 6. 其它（工作状态快照） -->
+  <div class="cat">
+    <h4>6 · 其它（工作状态快照）</h4>
+    <div class="grid">
+      <div class="card stat-card"><h3>7日活跃用户</h3><div class="value">{{ db.active_users_7d }}</div></div>
+      <div class="card stat-card"><h3>总收听（含匿名）</h3><div class="value">{{ db.total_history_count }}</div></div>
+      <div class="card stat-card"><h3>登录用户收听</h3><div class="value">{{ db.history_count }}</div></div>
+      <div class="card stat-card"><h3>匿名收听</h3><div class="value">{{ db.anon_history_count }}</div></div>
+      <div class="card stat-card"><h3>VIP数量</h3><div class="value">{{ db.vip_count }}</div></div>
+      <div class="card stat-card"><h3>最近上报</h3><div class="value">{{ listening.last_update|default('—') }}</div></div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -163,7 +240,6 @@
       }).catch(function(){});
   }
 
-  // ===== 谁在听：循环滚动的跑马灯 =====
   var lastSig = '';
 
   function esc(s){
@@ -172,7 +248,7 @@
     });
   }
   function flagOf(cc){
-    if(!/^[A-Za-z]{2}$/.test(cc || '')) return '';
+    if(!cc || cc.length !== 2) return '';
     var u = cc.toUpperCase();
     return String.fromCodePoint(0x1F1E6 + u.charCodeAt(0) - 65, 0x1F1E6 + u.charCodeAt(1) - 65);
   }
@@ -185,7 +261,7 @@
   }
   function chipHtml(x){
     var f = flagOf(x.cc);
-    var srcMap = {'web':'App/网页','cf':'CF 代理','proxy':'腾讯代理','cf-edge':'CF 代理'};
+    var srcMap = {'web':'App/网页','cf':'CF代理','proxy':'腾讯代理','cf-edge':'CF代理'};
     var src = srcMap[x.source] || x.source || '代理';
     return '<span class="lh-chip" data-ts="' + (Date.now() - (x.age_s || 0) * 1000) + '">' +
              (f ? '<span class="lh-flag">' + f + '</span>' : '') +
@@ -197,14 +273,9 @@
     var track = document.getElementById('rt-track');
     if(!track) return;
     if(!list || !list.length){
-      if(lastSig !== 'empty'){
-        lastSig = 'empty';
-        track.style.animation = 'none';
-        track.innerHTML = '<span class="lh-chip lh-dim">当前没有人在收听</span>';
-      }
+      if(lastSig !== 'empty'){ lastSig = 'empty'; track.style.animation='none'; track.innerHTML='<span class="lh-chip lh-dim">当前没有人在收听</span>'; }
       return;
     }
-    // 只有「谁在听哪个台」发生变化才重建，年龄文字另行原地刷新，避免动画被打断
     var sig = list.map(function(x){ return x.station + '@' + x.client + '/' + x.source; }).join('|');
     if(sig === lastSig) return;
     lastSig = sig;
@@ -212,7 +283,7 @@
     track.innerHTML = '<span class="lh-half">' + items + '</span><span class="lh-half">' + items + '</span>';
     track.style.setProperty('--dur', Math.max(28, list.length * 7) + 's');
     track.style.animation = 'none';
-    void track.offsetWidth;          // 强制回流，让新时长立即生效
+    void track.offsetWidth;
     track.style.animation = '';
   }
   function refreshAges(){
@@ -237,120 +308,58 @@
 })();
 </script>
 
-<div style="display:flex;align-items:center;gap:8px;margin:4px 0 12px">
-  <span style="font-size:12px;color:#888">拖拽卡片可调整顺序，已自动保存</span>
-  <a href="javascript:void(0)" onclick="resetCardOrder()" style="font-size:12px;color:#1a73e8;text-decoration:none;border:1px solid #ddd;padding:2px 8px;border-radius:4px">重置顺序</a>
-</div>
-
-<h3 style="margin-bottom:12px;color:#555">🖥️ 服务器</h3>
-<div class="grid" id="svr-grid">
-  <div class="card" data-card-id="db_size">
-    <h3>数据库大小</h3><div class="value" style="font-size:20px">{{ db.db_size|fmt_bytes }}</div>
-  </div>
-  <div class="card" data-card-id="cpu_usage">
-    <h3>CPU 使用率</h3>
-    <div class="value" style="font-size:22px">{{ svr.cpu_usage|default('-') }}%</div>
-    <div class="progress-bar"><div class="fill {{ svr.cpu_usage|pct_color }}" style="width:{{ svr.cpu_usage|default(0) }}%"></div></div>
-  </div>
-  <div class="card" data-card-id="mem">
-    <h3>内存</h3>
-    <div class="value" style="font-size:14px">{{ svr.mem_used|fmt_bytes }} / {{ svr.mem_total|fmt_bytes }}</div>
-    <div class="value" style="font-size:22px">{{ svr.mem_pct|default('-') }}%</div>
-    <div class="progress-bar"><div class="fill {{ svr.mem_pct|pct_color }}" style="width:{{ svr.mem_pct|default(0) }}%"></div></div>
-  </div>
-  <div class="card" data-card-id="disk">
-    <h3>磁盘</h3>
-    <div class="value" style="font-size:14px">{{ svr.disk_used|fmt_bytes }} / {{ svr.disk_total|fmt_bytes }}</div>
-    <div class="value" style="font-size:22px">{{ svr.disk_pct|default('-') }}%</div>
-    <div class="progress-bar"><div class="fill {{ svr.disk_pct|pct_color }}" style="width:{{ svr.disk_pct|default(0) }}%"></div></div>
-  </div>
-  <div class="card" data-card-id="uptime">
-    <h3>运行时间</h3>
-    <div class="value" style="font-size:18px">{{ svr.uptime|default('-') }}</div>
-  </div>
-  <div class="card" data-card-id="load_avg">
-    <h3>负载</h3>
-    <div class="value" style="font-size:16px">{{ svr.load_avg|default(['-']) | join(' / ') }}</div>
-  </div>
-</div>
-
-<style>
-.card[draggable] { cursor: grab; }
-.card[draggable]:active { cursor: grabbing; }
-</style>
 <script>
 (function(){
   var STORE_KEY = 'br_dashboard_card_order';
-  var grid;
+  var dbGrid = document.getElementById('db-grid');
 
   function makeDraggable(container){
     var dragging = null;
     container.querySelectorAll('.card').forEach(function(card){
       card.setAttribute('draggable', 'true');
       card.addEventListener('dragstart', function(e){
-        dragging = card;
-        card.style.opacity = '0.4';
-        e.dataTransfer.effectAllowed = 'move';
+        dragging = card; card.style.opacity = '0.4'; e.dataTransfer.effectAllowed = 'move';
       });
       card.addEventListener('dragend', function(){
-        card.style.opacity = '1';
-        dragging = null;
+        card.style.opacity = '1'; dragging = null;
       });
       card.addEventListener('dragover', function(e){
         e.preventDefault();
         if(!dragging || dragging === card) return;
         var cards = Array.prototype.slice.call(container.querySelectorAll('.card'));
-        var fromIdx = cards.indexOf(dragging);
-        var toIdx = cards.indexOf(card);
-        if(fromIdx < toIdx) card.after(dragging);
-        else card.before(dragging);
+        var fromIdx = cards.indexOf(dragging), toIdx = cards.indexOf(card);
+        if(fromIdx < toIdx) card.after(dragging); else card.before(dragging);
         saveOrder(container);
       });
     });
   }
-
   function saveOrder(container){
-    try {
-      var ids = Array.prototype.map.call(container.querySelectorAll('.card'),
-        function(c){ return c.getAttribute('data-card-id'); });
+    try{
+      var ids = Array.prototype.map.call(container.querySelectorAll('.card'), function(c){ return c.getAttribute('data-card-id'); });
       localStorage.setItem(STORE_KEY + '_' + container.id, JSON.stringify(ids));
-    } catch(e){}
+    }catch(e){}
   }
-
   function restoreOrder(container){
-    try {
+    try{
       var saved = JSON.parse(localStorage.getItem(STORE_KEY + '_' + container.id) || 'null');
       if(!saved || !saved.length) return;
       var frag = document.createDocumentFragment();
       var map = {};
-      container.querySelectorAll('.card').forEach(function(c){
-        map[c.getAttribute('data-card-id')] = c;
-      });
-      saved.forEach(function(id){
-        if(map[id]){ frag.appendChild(map[id]); delete map[id]; }
-      });
-      // 未保存的卡片（新增的）放最后
+      container.querySelectorAll('.card').forEach(function(c){ map[c.getAttribute('data-card-id')] = c; });
+      saved.forEach(function(id){ if(map[id]){ frag.appendChild(map[id]); delete map[id]; } });
       Object.values(map).forEach(function(c){ frag.appendChild(c); });
       container.appendChild(frag);
-    } catch(e){}
+    }catch(e){}
   }
-
   window.resetCardOrder = function(){
-    ['db-grid', 'svr-grid'].forEach(function(id){
+    ['db-grid'].forEach(function(id){
       var c = document.getElementById(id);
       if(!c) return;
       try{ localStorage.removeItem(STORE_KEY + '_' + id); }catch(e){}
-      // 重新加载页面以恢复原始顺序
     });
     location.reload();
   };
-
-  document.addEventListener('DOMContentLoaded', function(){
-    var dbGrid = document.getElementById('db-grid');
-    var svrGrid = document.getElementById('svr-grid');
-    if(dbGrid){ restoreOrder(dbGrid); makeDraggable(dbGrid); }
-    if(svrGrid){ restoreOrder(svrGrid); makeDraggable(svrGrid); }
-  });
+  if(dbGrid){ restoreOrder(dbGrid); makeDraggable(dbGrid); }
 })();
 </script>
 {% endblock %}

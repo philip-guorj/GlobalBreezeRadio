@@ -556,7 +556,7 @@ const translations = {
         speechRateMedium: '中速',
         speechRateFast: '快速',
         /* ===== 卡片 meta 共用（延迟/语言/点击量，列表 title 等）===== */
-        delay: '延迟', language: '语言', clicks: '点击量',
+        delay: '延迟', language: '语言', clicks: '点击量', country: '国家', quality: '质量',
         exploreRegion: '地区',
         exploreLanguage: '语言',
         exploreCategory: '类别',
@@ -1641,7 +1641,7 @@ const translations = {
         speechRateMedium: 'Med.',
         speechRateFast: 'Fast',
         /* ===== Card meta shared (latency/language/clicks, list titles etc.) ===== */
-        delay: 'Latency', language: 'Language', clicks: 'Clicks',
+        delay: 'Latency', language: 'Language', clicks: 'Clicks', country: 'Country', quality: 'Quality',
         exploreRegion: 'Region',
         exploreLanguage: 'Language',
         exploreCategory: 'Category',

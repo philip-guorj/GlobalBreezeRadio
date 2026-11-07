@@ -2796,7 +2796,7 @@ def _attach_alt_urls(rows, conn):
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT station_uuid::text AS su, url FROM station_alt_urls "
-                "WHERE station_uuid = ANY(%s) "
+                "WHERE station_uuid::text = ANY(%s) "
                 "ORDER BY fail_count ASC, last_ok_at DESC NULLS LAST",
                 (uuids,))
             amap = {}
