@@ -45,10 +45,10 @@
       <i class="lh-dot" id="rt-dot"></i>
     </div>
     <div class="lh-sub">
-      <span id="rt-stations">0</span> 台正在播 · <span id="rt-sessions">0</span> 个会话<br>
+      <span id="rt-stations">0</span> 台正在播 · <span id="rt-reporters">0</span> 条上报<br>
       <span id="rt-updated">等待首次上报</span>
     </div>
-    <div class="lh-note">客户端每 30s 心跳 + proxy/CF 上报，按 IP 去重 · 每 20s 刷新</div>
+    <div class="lh-note">客户端每 30s 心跳 + proxy/CF 上报；人数按 IP 去重，台数按电台身份去重，上报条数含同一人在不同代理域名的多条 · 每 20s 刷新</div>
   </div>
 
   <div class="lh-card">
@@ -129,7 +129,7 @@
         if(!d) return;
         setText('rt-listeners', d.listeners);
         setText('rt-stations', d.stations);
-        setText('rt-sessions', d.sessions);
+        setText('rt-reporters', d.sessions);
         setText('rt-updated', d.last_update ? ('最近一次上报 ' + String(d.last_update).slice(11,19)) : '等待首次上报');
         var dot = document.getElementById('rt-dot');
         if(dot){ if(d.listeners > 0) dot.classList.add('live'); else dot.classList.remove('live'); }
