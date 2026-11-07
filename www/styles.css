@@ -7911,3 +7911,46 @@
 .spp-rec-logo {
     background: transparent;
 }
+
+/* ===== 电台方卡扁平化轻版（用户 2026-11-08 指定：亮/暗两套）=====
+   去边框（透明占位防跳动）· 阴影单层 4% · 圆角统一 12px · meta 降对比 ·
+   暗色模式无阴影、靠 gray-200 卡面 vs gray-100 底分层 */
+#pageHome .recommend-grid .recommend-card,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card,
+.explore-results .category-grid .category-card,
+.spp-rec-item {
+    border-color: transparent;
+    box-shadow: 0 1px 2px rgba(24, 20, 18, 0.04);
+}
+#pageHome .recommend-grid .recommend-card:active,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card:active,
+.explore-results .category-grid .category-card:active,
+.spp-rec-item:active {
+    box-shadow: 0 1px 2px rgba(24, 20, 18, 0.06);
+}
+/* 圆角统一 12px（卡 = 台标，消灭两级圆角） */
+#pageHome .recommend-grid .recommend-card-icon,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon,
+.explore-results .category-grid .category-card-icon {
+    border-radius: 12px;
+}
+/* meta 行降对比：灰 500，视觉焦点只留台标 + 台名 */
+#pageHome .recommend-grid .recommend-card-meta,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta,
+.explore-results .category-grid .category-card-meta {
+    color: var(--gray-500);
+}
+/* ===== 暗色套：无阴影、无边框，卡面 gray-200 vs 页面 gray-100 分层 ===== */
+html.br-dark-mode #pageHome .recommend-grid .recommend-card,
+html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card,
+html.br-dark-mode .explore-results .category-grid .category-card,
+html.br-dark-mode .spp-rec-item {
+    border-color: transparent;
+    box-shadow: none;
+}
+html.br-dark-mode #pageHome .recommend-grid .recommend-card:active,
+html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card:active,
+html.br-dark-mode .explore-results .category-grid .category-card:active,
+html.br-dark-mode .spp-rec-item:active {
+    box-shadow: none;
+}
