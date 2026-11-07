@@ -1753,9 +1753,25 @@
     // 触屏长按期间触发的 contextmenu 一律不响应（含详情气泡）；
     // 详情信息只保留「桌面右键（无触摸前序）→ 玻璃气泡」这一入口。
     var _cardTouchActive = false;
-    document.addEventListener('touchstart', function() { _cardTouchActive = true; }, { passive: true, capture: true });
-    document.addEventListener('touchend', function() { _cardTouchActive = false; }, { passive: true, capture: true });
-    document.addEventListener('touchcancel', function() { _cardTouchActive = false; }, { passive: true, capture: true });
+    var _cardTouchClearTimer = null;
+    // 注意事件时序：iOS 长按是 touchcancel → contextmenu（cancel 先到）。
+    // 若 cancel 立即清标志，contextmenu 会误判为桌面右键。
+    // 规则：touchend 立即清；touchcancel 存活 1s（长按的 contextmenu 只可能紧跟其后）。
+    document.addEventListener('touchstart', function() {
+        _cardTouchActive = true;
+        if (_cardTouchClearTimer) { clearTimeout(_cardTouchClearTimer); _cardTouchClearTimer = null; }
+    }, { passive: true, capture: true });
+    document.addEventListener('touchend', function() {
+        _cardTouchActive = false;
+        if (_cardTouchClearTimer) { clearTimeout(_cardTouchClearTimer); _cardTouchClearTimer = null; }
+    }, { passive: true, capture: true });
+    document.addEventListener('touchcancel', function() {
+        if (_cardTouchClearTimer) clearTimeout(_cardTouchClearTimer);
+        _cardTouchClearTimer = setTimeout(function() {
+            _cardTouchActive = false;
+            _cardTouchClearTimer = null;
+        }, 1000);
+    }, { passive: true, capture: true });
     document.addEventListener('contextmenu', function(e) {
         if (_cardTouchActive) return; // 长按派发的 contextmenu：不拦不弹
         var t = e.target;
