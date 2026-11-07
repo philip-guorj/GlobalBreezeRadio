@@ -624,8 +624,7 @@
         // favicon 无效时回退 App 图标（同域，必定可加载）——iOS 要求 artwork 有效才显示
         // 上一首/下一首（换台）按钮，故无论如何都给出一个可加载的封面。
         // 封面与列表/迷你栏共用首帧来源决策（window._stationIconResolve：记忆 → 本地固化 → 代理、
-        // SVG 原始源），换台时三处恒一致；无图标台 → App 图标（系统直接拉 artwork URL，
-        // 用不了 data: monogram → 服务端渲染同款 monogram /proxy/monogram，同字母同底色）。
+        // SVG 原始源），换台时三处恒一致；无图标台 → App 图标（系统直接拉 artwork URL）。
         // 沙箱下系统拉取不经过页面侧 sb= 注入 → __brSbURL 包一层（生产 no-op）。
         function _artUrl(u) {
             if (typeof window.__brSbURL === 'function') { try { u = window.__brSbURL(u); } catch (e) { /* ignore */ } }
@@ -636,11 +635,7 @@
             if (typeof window._stationIconResolve === 'function') {
                 var res = window._stationIconResolve(station) || {};
                 if (res.kind === 'url' && res.src) src = res.src;
-                else if (res.kind === 'mono' && res.name && typeof window._favMonoUrl === 'function') {
-                    // monogram 台：页面/迷你栏显客户端 SVG monogram；系统按 URL 拉 artwork
-                    //（data: 不可用）→ 服务端渲染同款 monogram（/proxy/monogram）
-                    src = window._favMonoUrl(res.name);
-                }
+                // kind 'mono'/'app'（无图标台）→ src 留空，下方回落 App 图标（2026-11-08 用户指定）
             }
             if (!src) {
                 var o = '';
@@ -662,17 +657,14 @@
                 { src: src, sizes: '512x512', type: 'image/png' }
             ];
             // 兜底条目：主源可能是「本地固化 hash 猜测」404（文件其实未预下载）或源站
-            // 不可达（此时页面/迷你栏已落字母图标）→ 追加服务端 monogram（恒 200、
-            // 同字母同底色），系统按 URL 拉 artwork 遇死链仍取到封面，三处终态一致
-            var _stName = '';
-            try { _stName = String(station.name || station.station_name || '').trim(); } catch (e) {}
-            if (_stName && typeof window._favMonoUrl === 'function') {
-                var _mf = _artUrl(window._favMonoUrl(_stName));
-                if (_mf) {
-                    var _dup = false;
-                    for (var _ai = 0; _ai < arts.length; _ai++) { if (arts[_ai].src === _mf) _dup = true; }
-                    if (!_dup) arts.push({ src: _mf, sizes: '512x512', type: 'image/png' });
-                }
+            // 不可达 → 追加 APP 图标（恒 200），系统按 URL 拉 artwork 遇死链仍取到封面，
+            // 与页面/迷你栏的 APP 图标终态一致
+            var _app512 = '';
+            try { _app512 = _artUrl(location.origin + '/icon-512.png'); } catch (e) {}
+            if (_app512) {
+                var _dup = false;
+                for (var _ai = 0; _ai < arts.length; _ai++) { if (arts[_ai].src === _app512) _dup = true; }
+                if (!_dup) arts.push({ src: _app512, sizes: '512x512', type: 'image/png' });
             }
             return arts;
         }

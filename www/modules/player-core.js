@@ -977,18 +977,13 @@
                 try { mh.postMessage({ type: 'icon', url: url || '', name: station.name || '', data: dataUrl }); } catch (e) {}
             }
         };
-        // 「无真图标」终态（无候选/候选全败）：有台名 → 推 monogram（与页面/迷你栏同一
-        // 客户端 SVG → canvas 栅格化 512；data: 源无跨域问题、canvas 不污染）；无台名 →
-        // 保留原路径清图回落 App 图标（与页面无台名落 app-icon.png 一致）。
-        var pushMonoOrClear = function(fallbackUrl) {
-            var nm = '';
-            try { nm = String(station.name || station.station_name || '').trim(); } catch (e) {}
-            if (!nm || typeof window._favMonoDataUrl !== 'function') {
-                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
-                return;
-            }
+        // 「无真图标」终态（无候选/候选全败）：统一推 APP 图标位图
+        //（2026-11-08 用户指定：不再推字母图标；app-icon.png 同源无跨域、canvas 不污染，
+        // 与页面/迷你栏 app-icon.png 兜底一致；加载失败清图回落 App 图标，
+        // 旧 APK 无 clearStationIcon 自动跳过）。
+        var pushAppIconOrClear = function(fallbackUrl) {
             var gen2 = window._iconGen;
-            var mcacheKey = '__mono__' + nm;
+            var mcacheKey = '__appicon__';
             var cachedMono = window._stationIconCache[mcacheKey];
             if (cachedMono) {
                 if (gen2 === window._iconGen) pushIcon(fallbackUrl || '', cachedMono);
@@ -1022,7 +1017,7 @@
                 clearTimeout(_mdto);
                 try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
             };
-            try { _mi.src = window._favMonoDataUrl(nm); } catch (e) { if (_mi.onerror) _mi.onerror(); }
+            try { _mi.src = 'app-icon.png'; } catch (e) { if (_mi.onerror) _mi.onerror(); }
         };
 
         window._iconGen = (window._iconGen || 0) + 1;
@@ -1034,9 +1029,9 @@
             return;
         }
         if (!iconCandidates.length) {
-            // 完全无图标线索（无 favicon、无域名可猜）：有台名推 monogram（与页面一致），
-            // 无台名清图回落 App 图标（旧 APK 无 clearStationIcon 自动跳过）
-            pushMonoOrClear(iconUrl || '');
+            // 完全无图标线索（无 favicon、无域名可猜）：推 APP 图标（与页面/迷你栏一致；
+            // 旧 APK 无 clearStationIcon 自动跳过）
+            pushAppIconOrClear(iconUrl || '');
             return;
         }
         (function(cands, primaryUrl, gen) {
@@ -1051,8 +1046,8 @@
                         // 候选全败且代际未过期：通知安卓本台无可用图标（旧 APK 无接口自动跳过）。
                         // 原生双守卫：归属 URL 须为当前请求，且当前位图不是从同 URL 加载来的
                         // （原生 URL 通道可能后于 JS 成功，那时图标有效，不清）。
-                        // 有台名 → 推 monogram（与页面/迷你栏的字母图标一致）；无台名 → 清图
-                        pushMonoOrClear(primaryUrl || '');
+                        // 终态统一推 APP 图标（与页面/迷你栏一致）；加载失败清图回落
+                        pushAppIconOrClear(primaryUrl || '');
                     }
                     return;
                 }

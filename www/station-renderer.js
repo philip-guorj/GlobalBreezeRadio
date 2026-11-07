@@ -146,7 +146,7 @@ function _favParseCands(img) {
 
 /**
  * favicon 图标 <img> 标签生成（https 优先，http-only 站点失败后自动回退 http 原地址，
- * 最终兜底单字 monogram；无台名时才落 app-icon.png）。
+ * 最终兜底 APP 图标（2026-11-08 用户指定：无图标台不再出字母图标）。
  * 背景：safeFaviconUrl 强制把 http 转 https，服务器全库里 http-only 的冷门台
  * favicon（尤其搜索新增的电台）会永远加载失败而显示默认图标。
  */
@@ -203,12 +203,12 @@ function _favHasRealIcon(favicon) {
     return !!favicon && (typeof isValidFavicon === 'function' ? isValidFavicon(favicon) : /^https?:\/\//.test(favicon));
 }
 
-// ===== 无图标台后台升级（秒显单字 monogram、不空白不卡顿）=====
-// 空 favicon 字段台：卡片 <img> 先渲单字 monogram（0ms 出图，不再是通用 App 图标同质化），
+// ===== 无图标台后台升级（秒显 APP 图标、不空白不卡顿）=====
+// 空 favicon 字段台：卡片 <img> 先渲 APP 图标（0ms 出图；2026-11-08 用户指定不再出字母图标），
 // 不再首帧即拉猜测候选的 /proxy/icon（服务端抓取，秒级甚至挂到看门狗）。
 // 候选抓取走后台探测（P2-⑤：favicon-resolver.js 限并发池，≤4 台并行、每级 4s 短超时）；
-// 成功后把该台所有已上屏的 monogram"升级"成真台标（服务端已落盘，静态直出快）；
-// 全败停留 monogram 并写 7 天 'mono' 记忆（下次渲染直接 monogram、不再重探/反复 404）——
+// 成功后把该台所有已上屏的兜底图标"升级"成真台标（服务端已落盘，静态直出快）；
+// 全败停留 APP 图标并写 7 天 'mono' 记忆（下次渲染直接 APP 图标、不再重探/反复 404）——
 // 仅有真实图标 URL 的台不写（瞬态抓取失败不得覆盖原台标，下次渲染重走正常链路）；
 // 已知好来源写 30 天记忆，下次渲染直接出真台标。
 var _favBgRunning = {};
@@ -231,7 +231,7 @@ function _favBgApplyToKey(key) {
 }
 /**
  * 后台探测候选（P2-⑤：记忆先行 → 全局限并发池探测）：
- * 记忆命中真来源 → 直接升级全页该台图标；命中 'mono'（已知无图标）→ 首帧已是 monogram，不探；
+ * 记忆命中真来源 → 直接升级全页该台图标；命中 'mono'（已知无图标）→ 首帧已是 APP 图标，不探；
  * 未命中 → 入限并发探测池（任务内候选串行、每级 4s 超时），成功写 30 天记忆 + 升级，
  * 全败写 7 天 'mono' 记忆（仅有真实图标 URL 的台不写：瞬态失败不得覆盖原台标）。
  */
@@ -263,7 +263,7 @@ window._faviconBgStart = function(favicon, station) {
             try { if (window._BRFavMem && !_favHasRealIcon(favicon)) window._BRFavMem.set(key, 'mono'); } catch (e) { /* ignore */ }
         });
 };
-/** 带 data-fav-bgkey 的 <img> 完成首帧（monogram）后调用：后台升级已到货则直接换真台标 */
+/** 带 data-fav-bgkey 的 <img> 完成首帧后调用：后台升级已到货则直接换真台标 */
 window._faviconBgApplyToImg = function(img) {
     if (!img) return;
     try {
@@ -354,11 +354,10 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
         // P2-⑤ 记忆命中：上一轮最终来源（已落盘的本地静态图标）→ 直出，不重探不 404
         src = memHit; stage = 'mem'; remote = true;
     } else if (memMono) {
-        // P2-⑤ 记忆已确认「无图标」（上一轮全来源失败，7 天记忆）→ 直接 monogram 首帧，
+        // P2-⑤ 记忆已确认「无图标」（上一轮全来源失败，7 天记忆）→ 直接 APP 图标首帧，
         // 整条失败链（local 404 / proxy 404 / 候选 404）全部不重放 → 失败台不再反复 404
-        var _monoSrc2 = (window._favMonoDataUrl && _favStationName(station))
-            ? window._favMonoDataUrl(_favStationName(station)) : '';
-        src = _monoSrc2 || 'app-icon.png';
+        //（2026-11-08 用户指定：无图标台不再出字母图标，统一落 APP 图标）
+        src = 'app-icon.png';
         // 不启动后台探测：结论在记忆里，7 天 TTL 过期后自动重探
     } else if (local) {
         // 本地已缓存图标优先（nginx 静态直出，命中即返回）
@@ -375,12 +374,10 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
         }
         remote = true;
     } else if ((cands = _faviconGuessCands(favicon, station)).length) {
-        // 空 favicon 台 / 死源台：先秒显单字 monogram（0ms、不空白、不通用 App 图标）；
+        // 空 favicon 台 / 死源台：先秒显 APP 图标（0ms、不空白）；
         // 候选后台探测（限并发池 + 每级 4s 短超时），成功"升级"成真台标；
-        // 全败停留 monogram + 'mono' 记忆（下次渲染不再重探）。
-        var _monoSrc = (window._favMonoDataUrl && _favStationName(station))
-            ? window._favMonoDataUrl(_favStationName(station)) : '';
-        src = _monoSrc || 'app-icon.png';
+        // 全败停留 APP 图标 + 'mono' 记忆（下次渲染不再重探）。
+        src = 'app-icon.png';
         if (bgKey) window._faviconBgStart(favicon, station);
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
@@ -408,8 +405,9 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
 // ============ 电台图标来源统一解析 ============
 // 列表 / 迷你栏 / 通知栏三处共用的首帧来源决策（此前通知栏自走简化链路：无图标台切换时
 // 列表/迷你栏显 monogram、通知栏显 App 图标，三处不一致）：
-// 记忆最终来源 → 本地固化图标 → 按需代理（SVG 走原始源）→ 无图标：monogram（仅 <img> 可用）/ App 图标
-// kind: 'url' = http(s) 地址（<img> 与系统拉取均可用）| 'mono' = monogram dataURL（仅 <img>）| 'app' = App 图标
+// 记忆最终来源 → 本地固化图标 → 按需代理（SVG 走原始源）→ 无图标：统一 APP 图标
+//（2026-11-08 用户指定：字母图标下线，kind 'mono' 不再产生，仅存量兼容）
+// kind: 'url' = http(s) 地址（<img> 与系统拉取均可用）| 'app' = App 图标
 window._stationIconResolve = function(station) {
     var favicon = station ? station.favicon : '';
     var ok = !!favicon && (typeof isValidFavicon === 'function' ? isValidFavicon(favicon) : /^https?:\/\//.test(favicon));
@@ -436,9 +434,7 @@ window._stationIconResolve = function(station) {
         }
     }
     var name = (typeof _favStationName === 'function') ? _favStationName(station) : '';
-    if (name && window._favMonoDataUrl) {
-        return { src: window._favMonoDataUrl(name) || 'app-icon.png', kind: 'mono', name: name };
-    }
+    // 2026-11-08 用户指定：无图标台不再出字母图标，终态统一 APP 图标（页面/迷你栏/通知栏三处一致）
     return { src: 'app-icon.png', kind: 'app', name: name };
 };
 
@@ -573,12 +569,7 @@ function _favFinalFallback(img) {
         var bk = img.getAttribute('data-fav-bgkey');
         if (bk && window._BRFavMem && !real0) window._BRFavMem.set(bk, 'mono');
     } catch (e) { /* ignore */ }
-    var mono = '';
-    try {
-        var name = img.getAttribute('data-fav-mono') || '';
-        if (name && window._favMonoDataUrl) mono = window._favMonoDataUrl(name);
-    } catch (e) { /* ignore */ }
-    try { if (img.src !== (mono || 'app-icon.png')) img.src = mono || 'app-icon.png'; } catch (e) { /* ignore */ }
+    try { if (img.src !== 'app-icon.png') img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
 }
 window._faviconLoadError = function(img) {
     if (_faviconAdvance(img)) return;   // 还有下一级来源可试
@@ -643,12 +634,10 @@ window._faviconBindImg = function(img, favicon, station) {
         if (_mn0) img.setAttribute('data-fav-mono', _mn0);
     } catch (e) { /* ignore */ }
     if (!startSrc) {
-        // 空 favicon 台（或无可用来源）：秒显单字 monogram（无台名回落 APP 图标）；
+        // 空 favicon 台（或无可用来源）：秒显 APP 图标（2026-11-08 用户指定不再出字母图标）；
         // 首帧 load 完成时若后台升级已到货，直接换真台标
         try {
-            var _mn1 = _favStationName(station);
-            img.src = (_mn1 && window._favMonoDataUrl)
-                ? (window._favMonoDataUrl(_mn1) || 'app-icon.png') : 'app-icon.png';
+            img.src = 'app-icon.png';
             window._faviconBgApplyToImg(img);
             // 监听器只绑一次（重绑不清会累积，旧监听按残留 bgkey 覆盖新台图标）
             if (!img._favBgLoadBound) {

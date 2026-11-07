@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1362 | 6.19.76 | 2026-11-08 | patch | 无图标电台统一回落 APP 图标——字母/monogram 图标下线（页面卡片首帧/全败终态、迷你栏/SPP 重绑、三处统一解析 _stationIconResolve 终态、原生通知栏终态改推 APP 图标位图、MediaSession artwork 兜底条目改 icon-512.png）；有真图标台不受影响，后台探测/升级链路保留 |
 | 1361 | 6.19.75 | 2026-11-08 | patch | 长按功能收尾3：station-media.js 里 P2 遗留的第二处 contextmenu 气泡处理器（无门槛）改为共用触摸活跃门槛（_cardTouchActive 由 station-categories-3.js 维护并挂 window）——至此触屏长按派发的任何 contextmenu 都不再弹气泡，桌面右键详情气泡不受影响 |
 | 1360 | 6.19.74 | 2026-11-07 | patch | 长按功能收尾2：touchcancel 早于长按 contextmenu 派发（iOS 实测时序），原实现立即清触摸标志致长按仍弹气泡——改为 cancel 后标志存活 1s，长按触发的 contextmenu 一律不弹气泡（桌面右键不受影响） |
 | 1359 | 6.19.73 | 2026-11-07 | patch | 长按功能收尾：触屏长按期间派发的 contextmenu 不再弹详情气泡（1358 遗漏），详情气泡仅保留桌面右键入口；实现=触摸活跃标志门槛（touchstart/end/cancel capture） |
