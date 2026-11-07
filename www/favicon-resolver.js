@@ -97,6 +97,15 @@ window._BRFavMem = {
         m[key] = [value, Date.now() + ttl];
         if (!_favMemPersistTimer) _favMemPersistTimer = setTimeout(_favMemPersist, 1200);
     },
+    /** 删记忆（真实图标台读回 'mono' 陈旧锁时自愈清除）；不存在则无操作 */
+    del: function (key) {
+        if (!key) return;
+        var m = _favMemLoad();
+        if (m[key]) {
+            delete m[key];
+            if (!_favMemPersistTimer) _favMemPersistTimer = setTimeout(_favMemPersist, 1200);
+        }
+    },
     _debug: function () { return { map: _favMemLoad(), active: _favProbeActive, queued: _favProbeQueue.length }; }
 };
 

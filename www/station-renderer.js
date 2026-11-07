@@ -194,12 +194,22 @@ function _favIsFailed(url) {
 window._faviconMarkFail = _favMarkFail;
 window._faviconIsFailed = _favIsFailed;
 
+/**
+ * 台是否带「真实图标 URL」（http(s) 且过无效源过滤）：
+ * 这类台的「无图标」结论可能被瞬态抓取失败推翻 → 'mono' 陈旧锁不得采信、
+ * 也不得新写（字母图标覆盖原台标、一锁 7 天的修复点）。
+ */
+function _favHasRealIcon(favicon) {
+    return !!favicon && (typeof isValidFavicon === 'function' ? isValidFavicon(favicon) : /^https?:\/\//.test(favicon));
+}
+
 // ===== 无图标台后台升级（秒显单字 monogram、不空白不卡顿）=====
 // 空 favicon 字段台：卡片 <img> 先渲单字 monogram（0ms 出图，不再是通用 App 图标同质化），
 // 不再首帧即拉猜测候选的 /proxy/icon（服务端抓取，秒级甚至挂到看门狗）。
 // 候选抓取走后台探测（P2-⑤：favicon-resolver.js 限并发池，≤4 台并行、每级 4s 短超时）；
 // 成功后把该台所有已上屏的 monogram"升级"成真台标（服务端已落盘，静态直出快）；
-// 全败停留 monogram 并写 7 天 'mono' 记忆（下次渲染直接 monogram、不再重探/反复 404）；
+// 全败停留 monogram 并写 7 天 'mono' 记忆（下次渲染直接 monogram、不再重探/反复 404）——
+// 仅有真实图标 URL 的台不写（瞬态抓取失败不得覆盖原台标，下次渲染重走正常链路）；
 // 已知好来源写 30 天记忆，下次渲染直接出真台标。
 var _favBgRunning = {};
 var _favBgResults = {};
@@ -223,7 +233,7 @@ function _favBgApplyToKey(key) {
  * 后台探测候选（P2-⑤：记忆先行 → 全局限并发池探测）：
  * 记忆命中真来源 → 直接升级全页该台图标；命中 'mono'（已知无图标）→ 首帧已是 monogram，不探；
  * 未命中 → 入限并发探测池（任务内候选串行、每级 4s 超时），成功写 30 天记忆 + 升级，
- * 全败写 7 天 'mono' 记忆。
+ * 全败写 7 天 'mono' 记忆（仅有真实图标 URL 的台不写：瞬态失败不得覆盖原台标）。
  */
 window._faviconBgStart = function(favicon, station) {
     var key = _favBgKey(station);
@@ -250,7 +260,7 @@ window._faviconBgStart = function(favicon, station) {
         },
         function () {
             _favBgRunning[key] = false;
-            try { if (window._BRFavMem) window._BRFavMem.set(key, 'mono'); } catch (e) { /* ignore */ }
+            try { if (window._BRFavMem && !_favHasRealIcon(favicon)) window._BRFavMem.set(key, 'mono'); } catch (e) { /* ignore */ }
         });
 };
 /** 带 data-fav-bgkey 的 <img> 完成首帧（monogram）后调用：后台升级已到货则直接换真台标 */
@@ -328,6 +338,12 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
         var _mem = window._BRFavMem.get(bgKey);
         if (_mem) { if (_mem.v === 'mono') memMono = true; else memHit = _mem.v; }
     }
+    if (memMono && _favHasRealIcon(favicon)) {
+        // 真实图标台：'mono' 陈旧锁（瞬态抓取失败时的全源失败结论）不采信——
+        // 删锁重走正常链路（本地固化 → 按需代理），成功后 30 天真源记忆覆盖
+        memMono = false;
+        try { if (window._BRFavMem) window._BRFavMem.del(bgKey); } catch (e) { /* ignore */ }
+    }
     if (memHit) {
         // P2-⑤ 记忆命中：上一轮最终来源（已落盘的本地静态图标）→ 直出，不重探不 404
         src = memHit; stage = 'mem'; remote = true;
@@ -394,6 +410,11 @@ window._stationIconResolve = function(station) {
     var bgKey = '';
     try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
     var mem = (bgKey && window._BRFavMem) ? window._BRFavMem.get(bgKey) : null;
+    if (mem && mem.v === 'mono' && _favHasRealIcon(favicon)) {
+        // 真实图标台：'mono' 陈旧锁不采信（瞬态抓取失败不得覆盖原台标），删锁重走正常链路
+        try { if (window._BRFavMem) window._BRFavMem.del(bgKey); } catch (e) { /* ignore */ }
+        mem = null;
+    }
     if (mem && mem.v !== 'mono' && mem.v && !/^(data:|blob:)/.test(mem.v)) {
         return { src: mem.v, kind: 'url' };
     }
@@ -514,16 +535,20 @@ function _faviconAdvance(img) {
 }
 /**
  * P2-⑤ 终级兜底：全来源失败 → 优先单字 monogram（台名确定性生成，辨识度优于通用 App
- * 图标）；无台名才落 app-icon.png。同时写 'mono' 记忆（7 天不再重探）+ 域名 24h 拉黑
- *（仅针对有原始 favicon 的台，防同一死源反复请求）。
+ * 图标）；无台名才落 app-icon.png。'mono' 记忆（7 天不再重探）+ 域名 24h 拉黑
+ * 仅对无真实图标 URL 的台生效（其猜测候选全死）；真实图标台只本渲染出 monogram，
+ * 下次渲染重走正常链路（瞬态抓取失败不得把原台标锁 7 天）。
  */
 function _favFinalFallback(img) {
     try { img.onerror = null; } catch (e) { /* ignore */ }
-    try { _favMarkFail(img.getAttribute('data-fav-orig') || img.src); } catch (e) { /* ignore */ }
+    var orig0 = '';
+    try { orig0 = img.getAttribute('data-fav-orig') || ''; } catch (e) {}
+    var real0 = _favHasRealIcon(orig0);
+    try { if (!real0) _favMarkFail(orig0 || img.src); } catch (e) { /* ignore */ }
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
     try {
         var bk = img.getAttribute('data-fav-bgkey');
-        if (bk && window._BRFavMem) window._BRFavMem.set(bk, 'mono');
+        if (bk && window._BRFavMem && !real0) window._BRFavMem.set(bk, 'mono');
     } catch (e) { /* ignore */ }
     var mono = '';
     try {
@@ -550,6 +575,11 @@ window._faviconBindImg = function(img, favicon, station) {
     if (bgKey && window._BRFavMem) {
         var _mem2 = window._BRFavMem.get(bgKey);
         if (_mem2) { if (_mem2.v === 'mono') memMono = true; else memHit = _mem2.v; }
+    }
+    if (memMono && _favHasRealIcon(favicon)) {
+        // 真实图标台：'mono' 陈旧锁不采信（瞬态抓取失败不得覆盖原台标），删锁重走正常链路
+        memMono = false;
+        try { if (window._BRFavMem) window._BRFavMem.del(bgKey); } catch (e) { /* ignore */ }
     }
     if (memHit) { startSrc = memHit; stage = 'mem'; }   // P2-⑤ 记忆命中：直出最终来源
     else if (!memMono && local) { startSrc = local; stage = 'local'; }
