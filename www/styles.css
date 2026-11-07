@@ -7791,3 +7791,48 @@
 
 /* ===== 「继续收听」快捷条（推荐页猜你喜欢顶部；历史上移首页内 tab 的主循环护栏） ===== */
 
+
+/* ============ P2（2026-11-07）探索搜索收敛 / 「我的」服务器状态 / 卡片详情气泡 ============ */
+.explore-ai-opt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 2px 0;
+    font-size: 12px;
+    color: var(--gray-600);
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.explore-ai-opt input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; }
+.mine-server-status {
+    margin: 12px 4px 4px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: var(--gray-100);
+    border: 1px solid var(--surface-border, transparent);
+}
+.mine-server-status .page-footer-status { font-size: 12px; color: var(--gray-600); }
+.mine-server-status .page-footer-stats { font-size: 11px; color: var(--gray-500); line-height: 1.6; margin-top: 4px; }
+.station-detail-tip {
+    position: fixed;
+    z-index: 9999;
+    min-width: 150px;
+    max-width: 240px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md, 12px);
+    background: var(--glass-bg, rgba(255, 255, 255, 0.86));
+    -webkit-backdrop-filter: var(--glass-blur, blur(16px));
+    backdrop-filter: var(--glass-blur, blur(16px));
+    border: 1px solid var(--glass-border, rgba(0, 0, 0, 0.08));
+    box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.18));
+    font-size: 12px;
+    color: var(--gray-700);
+    pointer-events: none;
+    animation: stationDetailIn 0.15s ease-out;
+}
+@keyframes stationDetailIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.station-detail-name { font-weight: 600; color: var(--gray-800); margin-bottom: 6px; }
+.station-detail-row { display: flex; justify-content: space-between; gap: 12px; line-height: 1.7; }
+.station-detail-row span { color: var(--gray-500); }
+.station-detail-row b { font-weight: 500; text-align: right; }

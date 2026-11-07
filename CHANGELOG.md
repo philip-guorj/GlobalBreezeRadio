@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1352 | 6.19.66 | 2026-11-07 | patch | P1+P2 UI 高级感与简化：token 暖灰/字体默认1.0/卡片减法（四段条·延迟点·国旗仅收藏页）/探索搜索收敛（两键+AI 选项仅 VIP）/运营页脚迁「我的」/长按详情气泡（详见 docs/PLAN-ui-premium-simplify.md） |
 | 1351 | 6.19.65 | 2026-11-07 | patch | 安全源口径修正：`_COMMERCIAL_RE` 反斜杠叠加导致只过滤 187 台 → 改纯主机名（现在正确剔除 1,263 台）；停用 `X-BR-Safe` 请求头（CF 缓存 key 只认 URL，头请求会把过滤结果写进普通 URL 缓存）；阿基米德 `ajmide` 纳入商业源黑名单（前后端同步，约 70 台主源受影响）；新增 `scripts/promote_rb_alternatives.py` | 全量 58,878 / safe=1 57,615（差值 1,263）；`purge_everything` 后外部无 cache-buster 复核通过 |
 | 1350 | 6.19.64 | 2026-11-07 | 前端 / API | 源版本开关（iOS）：`safe-sources.js` + `/api/v1/?safe=1` 过滤蜻蜓/喜马拉雅/荔枝 1,263 台；安装引导 iOS 三步浮层 + `/install` 落地页；图标/启动图 12 张 | API 全量 58,880 → 57,617；在线 53,570 → 52,433；`node --check` 通过；`/install` 200 / `apple-touch-icon` 200 / 启动图 200 |
 | 1349 | 6.19.63 | 2026-11-07 | patch | iOS 原生播放出口对齐 HLS 分流：非国内 host 的代理改走 CF 边缘（proxy.breezeradio.com.cn，晚高峰不堵腾讯机国际段），代理出口失败自动换 CF↔腾讯 基址重试一次；国内直连与 tencent:// 强制出口不变（Web 侧分流 1332 已上线，本次补齐 iOS 原生缺口） |
