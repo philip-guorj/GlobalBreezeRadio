@@ -10,7 +10,7 @@
 | 2026-11-06 | **国外 HLS 台晚高峰卡顿（待批修法）**：客户端 `www/stream-router.js:37` 的 `HLS_PROXY_BASE` 写死腾讯机 `breezeradio.com.cn/proxy/audio.m3u8`，HLS 不受 `BR_EXIT_PRIORITY`（CF 优先）管；实测同 4 个分片耗时腾讯 16.9s / 9.6s vs CF 6.0s / 4.7s，分片 TTFB 腾讯 1.0–6.1s、CF 0.85–1.15s，下载耗时 ≥ 音频时长 → 缓冲打空。建议 HLS 基址按国内外分流（国外/未知 host → `proxy.breezeradio.com.cn/proxy/audio.m3u8`，国内仍走腾讯），腾讯留作首次失败回退；注意 CF 10 万请求/天 ≈ 110 听众·小时 | 今晚卡顿诊断（会话侧） | 待批 |
 
 ## 已完成
-- 2026-11-07 电台卡片播放标识移到卡片最下行中间（6.19.55/1341：均衡器 1333/1338 已中置后，移除播放态剩余的主题色边框/内环/外发光渲染——.card-ring 内缘环+老 WebView 提层、category/search inset 内环、favGrid/分组/推荐卡主题色外影；旧列表行 .station-item 左色条/边框/底色同步移除，仅留台名主题色+圆点脉冲；收藏页星星闪烁按 11-06 用户指定保留。同批收尾 1339 抽屉死 CSS（brd-* 块，生产已带、git 未落）+ SW 缓存戳归位版本指纹）
+- 2026-11-07 电台卡片播放标识移到卡片最下行中间（6.19.55/1341：均衡器 1333/1338 已中置后，移除播放态剩余的主题色边框/内环/外发光渲染——.card-ring 内缘环+老 WebView 提层、category/search inset 内环、favGrid/分组/推荐卡主题色外影；旧列表行 .station-item 左色条/边框/底色同步移除，仅留台名主题色+圆点脉冲；收藏页星星闪烁按 11-06 用户指定保留。同批收尾 1339 抽屉死 CSS（brd-* 块，生产已带、git 未落）+ SW 缓存戳归位版本指纹）。2026-11-07 已发放生产：deploy_www（styles.css+index.html）+ hot_update_only（web-1341.zip、app-version.json→1341、minApkCode=0），线上健康检查全绿，生产浏览器实测首页/探索/收藏三处播放标识符合预期）
 - 2026-11-06 推荐（猜你喜欢）页去掉「继续收听」快捷条（6.19.43/1329：删 _fillContinueListenBar 函数+容器+调用，continueListen 中英双键与 CSS 块同步清理）
 - 2026-11-06 探索页省州下钻视图磁贴去掉图标（6.19.43/1329：全国 🌐 / 省州 🏙 两枚 flag 位；国家磁贴国旗不受影响）
 - 2026-11-06 CN 省份列表数据修正（用户批）：Guangzhou 2 台并入广东；澳門 1 台归 MO（11→12）；Taiwan 1 台归 TW（156→157）。`/states?country=CN` 现正好 31 个大陆省级单位、无市级/非行政区残留；备份 `backup_cn_states_fix_2026-11-06.tsv`
