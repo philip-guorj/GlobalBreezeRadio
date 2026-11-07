@@ -91,12 +91,9 @@
             var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
-                + _buildTimeSegmentBar(st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 + '<div class="category-card-meta">'
-                + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
                 + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
-                + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
                 + '</div>'
                 + '</div>';
         });
@@ -145,14 +142,29 @@
 
     /** 同步 AI 按钮状态：VIP 才解锁；设置里关掉 AI 时直接隐藏 */
     window._syncExploreAiLock = function() {
-        var btn = document.getElementById('exploreAiBtn');
-        if (!btn) return;
         var aiEnabled = (typeof window.isAISearchEnabled === 'function') ? window.isAISearchEnabled() : true;
-        btn.style.display = aiEnabled ? '' : 'none';
         var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
-        btn.classList.toggle('vip-locked', !isVip);
+        // P2（2026-11-07 插入修正）：AI 搜索是「仅 VIP 可设」的选项 —— 非 VIP / 功能关闭 → 整行隐藏
+        var opt = document.getElementById('exploreAiOpt');
+        if (opt) {
+            opt.hidden = !(aiEnabled && isVip);
+            var chk = document.getElementById('exploreAiOptChk');
+            if (chk) chk.checked = !!(window._exploreAiPrefOn && window._exploreAiPrefOn());
+        }
+        // AI 选项开启时「搜索」按钮加 ✨ 前缀（视觉提示当前走 AI 语义搜索）
+        var sbtn = document.getElementById('exploreSearchBtn');
+        if (sbtn) {
+            var aiOn = !!(window._exploreAiPrefOn && window._exploreAiPrefOn());
+            sbtn.innerHTML = (aiOn ? '✨ ' : '🔍 ') + (window.t ? window.t('exploreSearch') : '模糊搜索');
+        }
+        // 旧独立 AI 按钮（1349 及以前 DOM 兼容）
+        var btn = document.getElementById('exploreAiBtn');
+        if (btn) {
+            btn.style.display = aiEnabled ? '' : 'none';
+            btn.classList.toggle('vip-locked', !isVip);
+        }
         var lock = document.getElementById('exploreAiLock');
-        if (lock) lock.textContent = isVip ? '' : 'VIP 🔒';
+        if (lock) lock.textContent = (aiEnabled && isVip) ? '' : 'VIP 🔒';
     };
 
     /**
@@ -498,14 +510,16 @@
         return '<button type="button" class="' + cardCls + '"' + cardId + ' data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(faviconOk ? station.favicon : '', 'station-card-icon', '', '', station)
-            + _buildTimeSegmentBar(station)
+            // P2（2026-11-07）卡片简化：四段时间条/国旗/延迟圆点仅收藏页保留（prefix==='fav'，11-06 用户指定语义）；
+            // 其它列表只留 图标+台名+播放态，专家数据由长按详情气泡（_showStationDetailTip）兜底。
+            + (prefix === 'fav' ? _buildTimeSegmentBar(station) : '')
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
-            + (flag ? '<span class="station-card-flag">' + flag + '</span>' : '')
+            + (prefix === 'fav' ? (flag ? '<span class="station-card-flag">' + flag + '</span>' : '') : '')
             // 收藏页（prefix==='fav'）列表行不放均衡器：那里底行是「国旗 → 四段线 → 星星」，
             // 播放语义由星星闪烁承担（2026-11-06 用户指定）。其它栏目网格仍保留居中均衡器。
             + (prefix === 'fav' ? '' : '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>')
-            + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
+            + (prefix === 'fav' ? '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>' : '')
             + '</div>'
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';

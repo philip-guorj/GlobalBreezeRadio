@@ -170,11 +170,9 @@
             var suid = st.station_uuid || st.station_id || st.id || '';
             html += '<button type="button" class="spp-rec-item" data-idx="' + r.index + '" data-uuid="' + (suid || '').replace(/"/g, '&quot;') + '">'
                 + window._faviconImgTag(st.favicon, 'spp-rec-logo', '', '', st)
-                + _buildTimeSegmentBar(st)
                 + '<span class="spp-rec-name-wrap"><span class="spp-rec-name">' + name + '</span></span>'
                 + '<span class="spp-rec-meta">'
                 + (flagText ? '<span class="spp-rec-flag">' + flagText + '</span>' : '')
-                + '<span class="spp-rec-dot ' + dotCls + '" title="' + dotTitle + '"></span>'
                 + '</span>'
                 + '</button>';
         });

@@ -528,6 +528,42 @@ def get_db_stats() -> dict:
             cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_entitlements WHERE is_active AND (expires_at IS NULL OR expires_at > NOW())"); d["vip_count"] = cur.fetchone()[0]
             cur.execute("SELECT COALESCE(SUM(amount),0) FROM vip_orders WHERE status='success' AND amount IS NOT NULL"); d["paid_amount"] = float(cur.fetchone()[0])
             cur.execute("SELECT pg_database_size('radiobreeze')"); d["db_size"] = cur.fetchone()[0]
+
+            # ---- 新增：仪表盘分类指标 ----
+            # 用户情况
+            cur.execute("SELECT COUNT(*) FROM users WHERE created_at >= NOW() - INTERVAL '1 day'")
+            d["today_new_users"] = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_entitlements WHERE created_at >= NOW() - INTERVAL '1 day' AND is_active AND (expires_at IS NULL OR expires_at > NOW())")
+            d["today_new_vip"] = cur.fetchone()[0]
+            # 收听情况
+            cur.execute("SELECT COUNT(*) FROM (SELECT station_id FROM user_history WHERE station_id IS NOT NULL UNION SELECT station_id FROM listening_anon_log WHERE station_id IS NOT NULL) s")
+            d["listening_stations_total"] = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(duration),0) FROM user_history"); d["listening_duration_total"] = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(duration),0) FROM listening_anon_log"); d["listening_duration_total"] += cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(duration),0) FROM user_history WHERE played_at >= NOW() - INTERVAL '24 hours'"); d["listening_duration_login_24h"] = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(duration),0) FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours'"); d["listening_duration_anon_24h"] = cur.fetchone()[0]
+            d["listening_duration_24h"] = d["listening_duration_login_24h"] + d["listening_duration_anon_24h"]
+            # 电台情况
+            cur.execute("SELECT COUNT(*) FROM stations WHERE created_at >= NOW() - INTERVAL '24 hours'"); d["stations_24h_added"] = cur.fetchone()[0]
+            cur.execute(
+                "SELECT s.name, s.station_uuid, COUNT(*) AS plays FROM ("
+                " SELECT station_id FROM user_history WHERE played_at >= NOW() - INTERVAL '24 hours'"
+                " UNION ALL SELECT station_id FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours'"
+                ") t JOIN stations s ON s.id = t.station_id"
+                " GROUP BY s.id, s.station_uuid, s.name ORDER BY plays DESC LIMIT 5"
+            )
+            d["top_stations_24h"] = [[r[0], r[1], int(r[2])] for r in cur.fetchall()]
+            # 用户来源
+            cur.execute("SELECT s.country, COUNT(*) AS plays FROM ("
+                " SELECT station_id FROM user_history WHERE played_at >= NOW() - INTERVAL '24 hours'"
+                " UNION ALL SELECT station_id FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours'"
+                ") t JOIN stations s ON s.id = t.station_id"
+                " WHERE s.country IS NOT NULL AND s.country <> '' GROUP BY s.country ORDER BY plays DESC LIMIT 3"
+            )
+            d["login_countries_24h"] = [[r[0], int(r[1])] for r in cur.fetchall()]
+            for _k, _src in [("login_devices_web","Web"),("login_devices_google_android","play"),("login_devices_android","Android"),("login_devices_ios","iOS")]:
+                cur.execute("SELECT COUNT(*) FROM user_history WHERE source=%s", (_src,))
+                d[_k] = cur.fetchone()[0]
         conn.close()
     except Exception as e:
         logger.warning(f"获取数据库统计失败: {e}")

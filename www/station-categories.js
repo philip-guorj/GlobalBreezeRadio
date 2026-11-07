@@ -396,13 +396,10 @@ function _renderRecommendPage(container) {
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
-            + _buildTimeSegmentBar(station)
             + '<span class="recommend-card-label">'
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
             + '<span class="recommend-card-meta">'
-            + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
             + '<span class="card-eq" aria-hidden="true"><i></i><i></i><i></i></span>'
-            + '<span class="recommend-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
             + '</span>'
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'

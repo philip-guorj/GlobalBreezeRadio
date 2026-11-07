@@ -17,16 +17,17 @@
             --danger: #e74c3c;
             --dark: #061830;
             --dark-light: #0d2240;
-            --gray-100: #f8f9fa;
-            --gray-200: #e9ecef;
-            --gray-300: #dee2e6;
-            --gray-400: #ced4da;
-            --gray-500: #adb5bd;
-            --gray-600: #6c757d;
-            --gray-700: #495057;
-            --gray-800: #343a40;
-            --gray-900: #212529;
-            /* 表面体系：卡片白面 + 暖灰描边（暗色模式在下方媒体查询里换深表面） */
+            --gray-100: #f9f7f4;
+            --gray-200: #edeae4;
+            --gray-300: #dcd7cf;
+            --gray-400: #c2bab0;
+            --gray-500: #a29a90;
+            --gray-600: #6f675e;
+            --gray-700: #4c463f;
+            --gray-800: #35302b;
+            --gray-900: #211d19;
+            /* 表面体系：卡片白面 + 暖灰描边（暗色模式在下方媒体查询里换深表面）
+               2026-11-07 P1：中性灰全部换暖灰（2–3% 棕相），与品牌陶土/秋香暖色协调 */
             --surface: #ffffff;
             --surface-border: rgba(0, 0, 0, 0.06);
             /* 分层暖阴影：短距贴地一层 + 长距扩散一层；暖黑(24,20,18)呼应品牌橙 */
@@ -47,13 +48,17 @@
             --ios-blue: #007aff;
             --modal-bg: rgba(255, 255, 255, 0.82);
             --modal-border: rgba(0, 0, 0, 0.08);
+            /* P1 玻璃语言（P3 纯收听模式 / 头部磨砂复用；暗色块内覆盖） */
+            --glass-bg: rgba(255, 252, 248, 0.72);
+            --glass-border: rgba(20, 14, 10, 0.08);
+            --glass-blur: saturate(170%) blur(20px);
             /* ============ 语义化字体阶梯（Dynamic Type / 原则15）============
                基准 html{font-size:16px}（见下方正文），rem 在默认下与 px 像素级等价；
                开启系统大字体时整体等比放大，替代散落 px，便于主题与无障碍。
                --font-scale：用户自选文字大小档位（极小.9/标准1/大1.1/更大1.2/特大1.3），
                由「我的→文字大小」写 localStorage(brFontScale) 并 setProperty('--font-scale')，
                全站 274 处 var(--font-*) 引用一次性生效；内联 px 字号不缩放（输入类另有 16px 防缩放规则）。 */
-            --font-scale: 0.75;   /* 全局默认缩 25%（2026-11-04）：未选档位的用户按 0.75 渲染；「我的→文字大小」显式档位仍优先 */
+            --font-scale: 1.0;    /* 2026-11-07 P1：默认 1.0（用户拍板）；「我的→文字大小」显式档位仍优先 */
             --font-2xs: calc(0.6875rem * var(--font-scale));  /* 11px */
             --font-xs:  calc(0.75rem  * var(--font-scale));    /* 12px */
             --font-sm:  calc(0.8125rem * var(--font-scale));  /* 13px */
@@ -1693,18 +1698,18 @@
         /* ============ 暗色模式 ============ */
         @media (prefers-color-scheme: dark) {
             :root {
-                --dark: #08090a;
-                --dark-light: #121316;
-                --gray-100: #0a0b0c;
-                --gray-200: #121316;
-                --gray-300: #1a1b1e;
-                --gray-400: #222328;
-                --gray-500: #52565b;
-                --gray-600: #93979b;
-                --gray-700: #d4d4d4;
-                --gray-800: #f0f1f2;
+                --dark: #0d0b0a;
+                --dark-light: #171310;
+                --gray-100: #0f0d0b;
+                --gray-200: #171310;
+                --gray-300: #201b17;
+                --gray-400: #2a2420;
+                --gray-500: #57504a;
+                --gray-600: #96908a;
+                --gray-700: #d6d2ce;
+                --gray-800: #f1efec;
                 --gray-900: #ffffff;
-                --surface: #121316;
+                --surface: #171310;
                 --surface-border: rgba(255,255,255,0.07);
                 --brand-red: #e53e3e;
                 --brand-red-rgb: 229,62,62;
@@ -1714,6 +1719,9 @@
                 --shadow-sm: 0 2px 4px rgba(0,0,0,0.4);
                 --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
                 --shadow-lg: 0 8px 24px rgba(0,0,0,0.6);
+                /* P1 玻璃语言（暗色） */
+                --glass-bg: rgba(23, 19, 16, 0.72);
+                --glass-border: rgba(255, 255, 255, 0.09);
             }
             body {
                 background: var(--gray-100);
@@ -2226,16 +2234,16 @@
 
         /* ============ 品牌暗色模式（手动触发）============ */
         html.br-dark-mode {
-            --dark: #08090a;
-            --dark-light: #121316;
-            --gray-100: #0a0b0c;
-            --gray-200: #121316;
-            --gray-300: #1a1b1e;
-            --gray-400: #222328;
-            --gray-500: #52565b;
-            --gray-600: #93979b;
-            --gray-700: #d4d4d4;
-            --gray-800: #f0f1f2;
+            --dark: #0d0b0a;
+            --dark-light: #171310;
+            --gray-100: #0f0d0b;
+            --gray-200: #171310;
+            --gray-300: #201b17;
+            --gray-400: #2a2420;
+            --gray-500: #57504a;
+            --gray-600: #96908a;
+            --gray-700: #d6d2ce;
+            --gray-800: #f1efec;
             --gray-900: #ffffff;
             --brand-red: #e53e3e;
             --brand-soft: rgba(229,62,62,0.15);
@@ -4951,7 +4959,9 @@
             border: 1px solid var(--surface-border, transparent);
             border-radius: 12px;
             cursor: pointer;
-            transition: background 0.2s ease, transform 0.15s ease;
+            /* P1：贴地层轻阴影，与 recommend-card 卡片语言对齐 */
+            box-shadow: var(--shadow-sm);
+            transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
             text-align: center;
             outline: none;
             position: relative;
@@ -5059,7 +5069,9 @@
             border: 1px solid var(--surface-border, transparent);
             border-radius: 12px;
             cursor: pointer;
-            transition: background 0.2s ease, transform 0.15s ease;
+            /* P1：贴地层轻阴影，与 recommend-card 卡片语言对齐 */
+            box-shadow: var(--shadow-sm);
+            transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
             text-align: center;
             outline: none;
             position: relative;

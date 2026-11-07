@@ -674,18 +674,18 @@
             + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLanguage', '语言'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
+            + '  <!-- P2（2026-11-07 插入修正）搜索收敛：按钮减为两个（搜索/重置）；AI 搜索降为选项，仅 VIP 可见可设 -->'
             + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
-            + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearch()">'
+            + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearchUnified()">'
             + '  </div>'
             + '  <div class="explore-btn-row">'
+            + '    <button class="explore-search-btn" id="exploreSearchBtn" onclick="_doExploreSearchUnified()">🔍 ' + _t('exploreSearch') + '</button>'
             + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
-            + '    <button class="explore-search-btn" onclick="_doExploreSearch()">🔍 ' + _t('exploreSearch') + '</button>'
-            + '    <button class="explore-ai-btn" id="exploreAiBtn" onclick="_doExploreAISearch()">'
-            + '      <span class="explore-ai-star">✨</span>'
-            + '      <span class="explore-ai-text">' + _t('aiSearchBtn') + '</span>'
-            + '      <span class="explore-ai-lock" id="exploreAiLock"></span>'
-            + '    </button>'
             + '  </div>'
+            + '  <label class="explore-ai-opt" id="exploreAiOpt" hidden>'
+            + '    <input type="checkbox" id="exploreAiOptChk" onchange="_setExploreAiPref(this.checked)">'
+            + '    <span>✨ ' + _t('aiSearchBtn') + '</span>'
+            + '  </label>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>';
 
@@ -705,6 +705,26 @@
     window.renderExplorePage = function() {
         var container = document.getElementById('pageExplore');
         if (container) _renderExplorePage(container);
+    };
+
+    // P2（2026-11-07 插入修正）：「搜索」统一触发 —— AI 选项开启且为 VIP 时走 AI 语义搜索，否则普通搜索
+    window._exploreAiPrefOn = function() {
+        try {
+            if (localStorage.getItem('brExploreAiOpt') !== '1') return false;
+        } catch (e) { return false; }
+        if ((typeof window.isAISearchEnabled === 'function') && !window.isAISearchEnabled()) return false;
+        return !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());
+    };
+    window._doExploreSearchUnified = function() {
+        if (window._exploreAiPrefOn() && typeof window._doExploreAISearch === 'function') {
+            window._doExploreAISearch();
+            return;
+        }
+        window._doExploreSearch();
+    };
+    window._setExploreAiPref = function(on) {
+        try { localStorage.setItem('brExploreAiOpt', on ? '1' : '0'); } catch (e) {}
+        if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
     };
 
     // 重置所有探索筛选条件（语言/地区/分类/关键词），并清空结果

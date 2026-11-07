@@ -1108,3 +1108,50 @@ async function playStation(index, isResume) { return window.PlayerCore.playStati
     });
 
 
+
+// ============ P2（2026-11-07）卡片详情气泡 ============
+// 卡片简化后专家数据（国家/语言/编码/延迟/质量档）不再常显，统一由
+// 长按（触屏）/右键（桌面）弹出的轻量气泡兜底；数据直接读卡片 data-station。
+function _hideStationDetailTip() {
+    var old = document.querySelector('.station-detail-tip');
+    if (old) old.remove();
+}
+window._hideStationDetailTip = _hideStationDetailTip;
+window._showStationDetailTip = function(el, x, y) {
+    var d = null;
+    try { d = JSON.parse(el.getAttribute('data-station') || 'null'); } catch (e) {}
+    if (!d || typeof d !== 'object') return;
+    _hideStationDetailTip();
+    var _t = function(k, fb) { var v = (window.t ? window.t(k) : null); return (v || fb); };
+    var rows = [];
+    var push = function(label, val) { if (val) rows.push('<div class="station-detail-row"><span>' + label + '</span><b>' + String(val).substring(0, 40) + '</b></div>'); };
+    push(_t('country', '国家'), d.country || d.countrycode || '');
+    push(_t('language', '语言'), d.language || d.language_code || '');
+    var tech = (d.codec || '') + (d.bitrate ? ' · ' + d.bitrate + ' kbps' : '');
+    if (d.stream_type) tech = String(d.stream_type) + (tech ? ' · ' + tech : '');
+    push(_t('quality', '质量'), tech);
+    push(_t('delay', '延迟'), (d.delay_ms > 0 ? d.delay_ms + ' ms' : '--'));
+    var tip = document.createElement('div');
+    tip.className = 'station-detail-tip';
+    tip.innerHTML = '<div class="station-detail-name">' + String(d.name || '').substring(0, 40) + '</div>' + rows.join('');
+    document.body.appendChild(tip);
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    var left = Math.min(Math.max(8, (x || 0) - tw / 2), window.innerWidth - tw - 8);
+    var top = (y || 0) + 12;
+    if (top + th > window.innerHeight - 8) top = (y || 0) - th - 12;
+    if (top < 8) top = 8;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+    setTimeout(function() { if (document.body.contains(tip)) _hideStationDetailTip(); }, 4000);
+};
+document.addEventListener('contextmenu', function(e) {
+    var el = (e.target && e.target.closest) ? e.target.closest('[data-station]') : null;
+    if (!el) return;
+    e.preventDefault();
+    window._showStationDetailTip(el, e.clientX || 0, e.clientY || 0);
+});
+document.addEventListener('click', function(e) {
+    if (e.target && e.target.closest && e.target.closest('.station-detail-tip')) return;
+    _hideStationDetailTip();
+});
+window.addEventListener('scroll', function() { _hideStationDetailTip(); }, true);

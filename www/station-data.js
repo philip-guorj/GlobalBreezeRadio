@@ -1179,6 +1179,7 @@
                 var dotColor = ms < CONNECT_OK_MS ? '#4caf50' : '#ff9800';
                 var timeStr = ('0' + new Date().getHours()).slice(-2) + ':' + ('0' + new Date().getMinutes()).slice(-2);
                 window._connectivityStatus = { time: timeStr, label: label, dotColor: dotColor };
+                _renderMineConnStatus();
             })
             .catch(function() {
                 // 单次失败不立即标"断开"，连续 3 次才确认（避免网络抖动误报）
@@ -1189,12 +1190,14 @@
                 } else {
                     window._connectivityStatus = { time: timeStr, label: 'slow', dotColor: '#ff9800' };
                 }
+                _renderMineConnStatus();
             });
     }
     // 每 60 秒轮询
     function _startConnectivityCheck() {
         _checkConnectivity();
         _fetchStationStats();
+        _renderMineConnStatus();
         if (_connectivityTimer) clearInterval(_connectivityTimer);
         _connectivityTimer = setInterval(function() {
             _checkConnectivity();
@@ -1262,16 +1265,23 @@
             + '<div>' + _t('footerStatsChecks', n(d.connectivity_tested), n(d.loudness_tested), n(d.content_analyzed)) + '</div>'
             + '</div>';
     }
-    /** 生成连通状态 HTML（供各页面渲染函数调用） */
+    /** P2（2026-11-07）：列表页不再挂运营文案（连接状态/电台统计），页脚迁「我的」页固定槽位
+        （#mineServerStatus）；本函数保留签名供老调用点，恒返回空串。 */
     function _buildConnectivityHTML() {
+        return '';
+    }
+    /** P2（2026-11-07）：60s 轮询把服务器状态刷新到「我的」页固定槽位 */
+    function _renderMineConnStatus() {
         var s = window._connectivityStatus || { time: '', label: 'checking', dotColor: '#aaa' };
         var _t = window.t || function(k) { return k; };
         var labelMap = { checking: _t('connChecking'), ok: _t('connOk'), slow: _t('connSlow'), offline: _t('connOffline') };
         var label = labelMap[s.label] || s.label;
-        return '<div class="page-footer-status"><span class="cstatus-dot" style="color:' + s.dotColor + '">●</span> '
-            + s.time + ' · ' + _t('connPrefix') + label + '</div>'
-            + '<div id="pageFooterStats">' + _buildStatsLinesHTML() + '</div>';
+        var text = document.getElementById('mineConnText');
+        var dot = document.querySelector('#mineConnStatus .cstatus-dot');
+        if (text) text.textContent = (s.time ? (s.time + ' · ') : '') + _t('connPrefix') + label;
+        if (dot) dot.style.color = s.dotColor || '#aaa';
     }
+    window._renderMineConnStatus = _renderMineConnStatus;
     // 暴露给分类磁贴页（category-tiles.js 独立模块，无法访问本闭包内部函数）
     window._buildConnectivityHTML = _buildConnectivityHTML;
     window._speechRateTier = _speechRateTier;
