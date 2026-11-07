@@ -336,7 +336,13 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
     try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
     if (bgKey && window._BRFavMem) {
         var _mem = window._BRFavMem.get(bgKey);
-        if (_mem) { if (_mem.v === 'mono') memMono = true; else memHit = _mem.v; }
+        if (_mem) {
+            if (_mem.v === 'mono') memMono = true;
+            else if (!/^(data:|blob:)/.test(_mem.v)) memHit = _mem.v;
+            else {   // 污染记忆：monogram dataURL 曾被误记为真源 → 删除重走正常链路
+                try { window._BRFavMem.del(bgKey); } catch (e) { /* ignore */ }
+            }
+        }
     }
     if (memMono && _favHasRealIcon(favicon)) {
         // 真实图标台：'mono' 陈旧锁（瞬态抓取失败时的全源失败结论）不采信——
@@ -450,7 +456,9 @@ window._faviconLoadOk = function(img) {
     try {
         var bk = img.getAttribute('data-fav-bgkey');
         var st = img.getAttribute('data-fav-stage') || '';
-        if (bk && window._BRFavMem && img.currentSrc
+        // 只写真 http(s) 来源：终级兜底换 monogram dataURL 会再触发一次 load，
+        // 若把 dataURL 记成「30 天真源」会把字母图标锁 30 天（覆盖原台标的实锤路径）
+        if (bk && window._BRFavMem && img.currentSrc && !/^(data:|blob:)/.test(img.currentSrc)
             && (st === 'local' || st === 'proxy' || st === 'svg-proxy' || st === 'cand' || st === 'mem')) {
             window._BRFavMem.set(bk, img.currentSrc);
         }
@@ -541,6 +549,7 @@ function _faviconAdvance(img) {
  */
 function _favFinalFallback(img) {
     try { img.onerror = null; } catch (e) { /* ignore */ }
+    try { img.onload = null; } catch (e) { /* ignore */ }   // 换 monogram 源不再触发 load 回调（防污染记忆/重复同步）
     var orig0 = '';
     try { orig0 = img.getAttribute('data-fav-orig') || ''; } catch (e) {}
     var real0 = _favHasRealIcon(orig0);
@@ -574,7 +583,13 @@ window._faviconBindImg = function(img, favicon, station) {
     try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }
     if (bgKey && window._BRFavMem) {
         var _mem2 = window._BRFavMem.get(bgKey);
-        if (_mem2) { if (_mem2.v === 'mono') memMono = true; else memHit = _mem2.v; }
+        if (_mem2) {
+            if (_mem2.v === 'mono') memMono = true;
+            else if (!/^(data:|blob:)/.test(_mem2.v)) memHit = _mem2.v;
+            else {   // 污染记忆：monogram dataURL 曾被误记为真源 → 删除重走正常链路
+                try { window._BRFavMem.del(bgKey); } catch (e) { /* ignore */ }
+            }
+        }
     }
     if (memMono && _favHasRealIcon(favicon)) {
         // 真实图标台：'mono' 陈旧锁不采信（瞬态抓取失败不得覆盖原台标），删锁重走正常链路
