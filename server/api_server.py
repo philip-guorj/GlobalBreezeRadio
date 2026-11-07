@@ -960,15 +960,6 @@ def _api_ttl_cache(ttl: int, skip_auth: bool = False):
             if skip_auth and req and req.headers.get("authorization"):
                 return func(*args, **kwargs)
 
-            # X-BR-Safe 头不进 key 会和 no-safe 的缓存串号：
-            # 头方式请求拿到全量（漏源），或全量请求拿到过滤版（丢台）。
-            if req is not None:
-                try:
-                    if (req.headers.get("x-br-safe") or "").strip() == "1":
-                        parts.append("brsafe=1")
-                except Exception:
-                    pass
-
             # 未登录直购会员（设备级权益）会带 device_id 查询参数：
             # 这类请求必须绕过共享缓存，否则会拿到游客结果（且 device_id 会污染缓存 key）
             if kwargs.get("device_id"):
@@ -2761,15 +2752,14 @@ def _safe_source_clause(alias: str = "") -> str:
 
 
 def _safe_mode(request: Request, safe: Optional[str] = None) -> bool:
-    """safe=1 / X-BR-Safe: 1 时启用安全源过滤。"""
-    if safe is not None and str(safe).strip().lower() in ("1", "true", "yes"):
-        return True
-    try:
-        if (request.headers.get("x-br-safe") or "").strip() == "1":
-            return True
-    except Exception:
-        pass
-    return False
+    """safe=1 时启用安全源过滤。
+
+    只用查询参数：HTTP 头（X-BR-Safe）会和共享缓存串号 ——
+    CF/nginx 的缓存 key 只含 URL 不含请求头，带头请求会把过滤后的响应
+    缓存到一个普通 URL 上，普通用户随后拿到少 1,263 台的列表（2026-11-07 实测）。
+    前端 api-manager.js 已经统一给请求加 ?safe=1，头方式不再需要。
+    """
+    return safe is not None and str(safe).strip().lower() in ("1", "true", "yes")
 
 
 @app.get("/api/v1/stations")
