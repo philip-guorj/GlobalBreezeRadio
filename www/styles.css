@@ -7843,6 +7843,7 @@
 /* 推荐页推荐网格方卡：台名恢复一档（原 8px → 9px）并两行折叠 */
 #pageHome .recommend-grid .recommend-card .recommend-card-name {
     font-size: var(--font-9);
+    padding-top: 4px;   /* 与台标图标留足呼吸距离 */
     margin: 0 0 6px;
 }
 /* 探索页 / 通用方形电台卡：台名一档上浮（11px → 12px）并两行折叠，名称与图标留白 */
