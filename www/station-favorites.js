@@ -82,6 +82,8 @@
                     if (itemEl) itemEl.classList.toggle('favorited', isAdding);
                 }
             }
+        // 2026-11-08 用户插入：推荐页首栏目「我的收藏」随收藏变动就地刷新
+        if (typeof window._refreshRecommendFavSection === "function") window._refreshRecommendFavSection();
     }
 
     function toggleFavorite(index) {
@@ -151,6 +153,8 @@
             displayStations(stations);
         }
         updatePlayerFavoriteBtn();
+        // 2026-11-08 用户插入：推荐页首栏目「我的收藏」随收藏变动就地刷新
+        if (typeof window._refreshRecommendFavSection === "function") window._refreshRecommendFavSection();
     }
     function updatePlayerFavoriteBtn() {
         // 委托给 station-manager 的统一同步函数
