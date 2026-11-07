@@ -8046,3 +8046,10 @@ html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
 .auth-mode-btn.pl-mode-active { opacity: 1; background: #fff; color: #1a1a2e; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
 /* 我的页「收听模式」行按钮高亮（复用 mine-lang-btn 基础样式） */
 .mine-lang-btn.pl-mode-active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+
+/* 浮动播放页电台小卡：去掉背景色（按压态反馈保留） */
+.spp-rec-item,
+html.br-light-mode .spp-rec-item,
+html.br-dark-mode .spp-rec-item {
+    background: transparent;
+}
