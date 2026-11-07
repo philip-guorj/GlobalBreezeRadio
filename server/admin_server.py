@@ -705,12 +705,46 @@ def get_realtime_listeners(window_s: int = 300) -> dict:
                 (window_s,),
             )
             row = cur.fetchone()
+
+            # 明细：谁（掩码后的 IP）在听哪个台，供首屏滚动条展示
+            cur.execute(
+                """SELECT la.client_ip, la.source, la.last_seen,
+                          EXTRACT(EPOCH FROM (NOW() - la.last_seen))::int AS age_s,
+                          COALESCE(NULLIF(s.name, ''), NULLIF(la.url_host, ''), '未知电台') AS station_name,
+                          COALESCE(s.countrycode, '') AS cc
+                     FROM listening_active la
+                     LEFT JOIN stations s
+                            ON s.station_uuid::text = la.station_uuid
+                            OR (la.station_uuid ~ '^[0-9]+$' AND s.id::text = la.station_uuid)
+                    WHERE la.last_seen > NOW() - make_interval(secs => %s)
+                    ORDER BY la.last_seen DESC
+                    LIMIT 40""",
+                (window_s,),
+            )
+            recent = []
+            for r in cur.fetchall():
+                ip = (r[0] or '').strip()
+                if ':' in ip:                      # IPv6 只留前 4 段
+                    parts = ip.split(':')
+                    ip_mask = ':'.join(parts[:4]) + ':…'
+                else:                              # IPv4 掩掉后两段
+                    parts = ip.split('.')
+                    ip_mask = '.'.join(parts[:2]) + '.*.*' if len(parts) == 4 else ip
+                recent.append({
+                    "client": ip_mask,
+                    "source": r[1] or '',
+                    "age_s": int(r[3]) if r[3] is not None else 0,
+                    "station": r[4] or '未知电台',
+                    "cc": (r[5] or '').strip(),
+                })
+
         return {
             "listeners": int(row[1]) if row else 0,
             "sessions": int(row[0]) if row else 0,
             "stations": int(row[2]) if row else 0,
             "window_s": window_s,
             "last_update": str(row[3]) if row and row[3] else None,
+            "recent": recent,
         }
     finally:
         conn.close()

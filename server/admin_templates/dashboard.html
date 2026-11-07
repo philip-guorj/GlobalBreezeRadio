@@ -31,6 +31,25 @@
   .lh-legend i{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:-1px}
   .lh-grad{width:72px;height:9px;border-radius:2px;display:inline-block;
            background:linear-gradient(90deg,#cfe3fd,#0d3b8c)}
+  /* 谁在听：一条循环滚动的跑马灯 */
+  .lh-ticker{grid-column:1/-1;display:flex;align-items:center;gap:12px;overflow:hidden;
+             background:#fff;border-radius:12px;padding:10px 16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  .lh-ticker-label{flex:none;font-size:11.5px;color:#42618f;background:#eaf1fd;border-radius:999px;padding:3px 10px;letter-spacing:.02em}
+  .lh-viewport{flex:1;min-width:0;overflow:hidden;position:relative;height:20px;
+               -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+               mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+  .lh-track{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:0;
+            white-space:nowrap;will-change:transform;animation:lh-marquee var(--dur,45s) linear infinite}
+  /* 两半必须完全等宽，否则 -50% 位移处会跳一下 */
+  .lh-half{display:inline-flex;align-items:center;gap:26px;padding-right:26px}
+  .lh-ticker:hover .lh-track{animation-play-state:paused}
+  @keyframes lh-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .lh-chip{font-size:12.5px;color:#3b4351;display:inline-flex;align-items:center;gap:7px}
+  .lh-chip b{font-weight:600;color:#12306f}
+  .lh-chip em{font-style:normal;color:#98a1b0;font-size:11.5px}
+  .lh-chip .lh-flag{font-size:13px;line-height:1}
+  .lh-dim{color:#a9b0bd}
+  .lh-sep{color:#dfe4ec}
 </style>
 
 <section class="listen-hero">
@@ -83,6 +102,13 @@
       <span>来源：user_history + listening_anon_log，按整点聚合</span>
     </div>
   </div>
+
+  <div class="lh-ticker" id="rt-ticker">
+    <span class="lh-ticker-label">谁在听</span>
+    <div class="lh-viewport">
+      <div class="lh-track" id="rt-track"><span class="lh-chip lh-dim">加载中…</span></div>
+    </div>
+  </div>
 </section>
 
 <div class="grid" id="db-grid">
@@ -133,9 +159,81 @@
         setText('rt-updated', d.last_update ? ('最近一次上报 ' + String(d.last_update).slice(11,19)) : '等待首次上报');
         var dot = document.getElementById('rt-dot');
         if(dot){ if(d.listeners > 0) dot.classList.add('live'); else dot.classList.remove('live'); }
+        renderTicker(d.recent);
       }).catch(function(){});
   }
-  document.addEventListener('DOMContentLoaded', function(){ refresh(); setInterval(refresh, 20000); });
+
+  // ===== 谁在听：循环滚动的跑马灯 =====
+  var lastSig = '';
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
+    });
+  }
+  function flagOf(cc){
+    if(!/^[A-Za-z]{2}$/.test(cc || '')) return '';
+    var u = cc.toUpperCase();
+    return String.fromCodePoint(0x1F1E6 + u.charCodeAt(0) - 65, 0x1F1E6 + u.charCodeAt(1) - 65);
+  }
+  function agoText(sec){
+    if(sec < 15) return '刚刚';
+    if(sec < 60) return sec + ' 秒前';
+    var m = Math.round(sec / 60);
+    if(m < 60) return m + ' 分钟前';
+    return Math.round(m / 60) + ' 小时前';
+  }
+  function chipHtml(x){
+    var f = flagOf(x.cc);
+    var srcMap = {'web':'App/网页','cf':'CF 代理','proxy':'腾讯代理','cf-edge':'CF 代理'};
+    var src = srcMap[x.source] || x.source || '代理';
+    return '<span class="lh-chip" data-ts="' + (Date.now() - (x.age_s || 0) * 1000) + '">' +
+             (f ? '<span class="lh-flag">' + f + '</span>' : '') +
+             '<b>' + esc(x.station) + '</b>' +
+             '<em>· ' + esc(x.client) + ' · ' + esc(src) + ' · ' + agoText(x.age_s || 0) + '</em>' +
+           '</span>';
+  }
+  function renderTicker(list){
+    var track = document.getElementById('rt-track');
+    if(!track) return;
+    if(!list || !list.length){
+      if(lastSig !== 'empty'){
+        lastSig = 'empty';
+        track.style.animation = 'none';
+        track.innerHTML = '<span class="lh-chip lh-dim">当前没有人在收听</span>';
+      }
+      return;
+    }
+    // 只有「谁在听哪个台」发生变化才重建，年龄文字另行原地刷新，避免动画被打断
+    var sig = list.map(function(x){ return x.station + '@' + x.client + '/' + x.source; }).join('|');
+    if(sig === lastSig) return;
+    lastSig = sig;
+    var items = list.map(chipHtml).join('<span class="lh-sep">·</span>') + '<span class="lh-sep">·</span>';
+    track.innerHTML = '<span class="lh-half">' + items + '</span><span class="lh-half">' + items + '</span>';
+    track.style.setProperty('--dur', Math.max(28, list.length * 7) + 's');
+    track.style.animation = 'none';
+    void track.offsetWidth;          // 强制回流，让新时长立即生效
+    track.style.animation = '';
+  }
+  function refreshAges(){
+    var chips = document.querySelectorAll('#rt-track .lh-chip[data-ts]');
+    for(var i = 0; i < chips.length; i++){
+      var ts = parseInt(chips[i].getAttribute('data-ts'), 10);
+      var em = chips[i].querySelector('em');
+      if(!em || isNaN(ts)) continue;
+      var parts = em.textContent.split('·');
+      if(parts.length >= 4){
+        em.textContent = '· ' + parts[1].trim() + ' · ' + parts[2].trim() +
+                         ' · ' + agoText(Math.max(0, Math.round((Date.now() - ts) / 1000)));
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function(){
+    refresh();
+    setInterval(refresh, 20000);
+    setInterval(refreshAges, 5000);
+  });
 })();
 </script>
 
