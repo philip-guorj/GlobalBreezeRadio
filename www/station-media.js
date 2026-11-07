@@ -1145,6 +1145,10 @@ window._showStationDetailTip = function(el, x, y) {
     setTimeout(function() { if (document.body.contains(tip)) _hideStationDetailTip(); }, 4000);
 };
 document.addEventListener('contextmenu', function(e) {
+    // 2026-11-07（1361）：触屏长按已无应用功能（用户指定移除）——长按期间派发的
+    // contextmenu 不弹气泡；本处理器仅服务桌面右键（无触摸前序）。
+    // 门槛标志由 station-categories-3.js 维护（未定义=长按语义未加载，放行保持旧行为）。
+    if (typeof window._cardTouchActive !== 'undefined' && window._cardTouchActive) return;
     var el = (e.target && e.target.closest) ? e.target.closest('[data-station]') : null;
     if (!el) return;
     e.preventDefault();

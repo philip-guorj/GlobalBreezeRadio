@@ -1754,6 +1754,7 @@
     // 详情信息只保留「桌面右键（无触摸前序）→ 玻璃气泡」这一入口。
     var _cardTouchActive = false;
     var _cardTouchClearTimer = null;
+    window._cardTouchActive = function() { return _cardTouchActive; }; // 供 station-media.js 的右键气泡共用门槛
     // 注意事件时序：iOS 长按是 touchcancel → contextmenu（cancel 先到）。
     // 若 cancel 立即清标志，contextmenu 会误判为桌面右键。
     // 规则：touchend 立即清；touchcancel 存活 1s（长按的 contextmenu 只可能紧跟其后）。
