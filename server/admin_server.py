@@ -672,11 +672,12 @@ def get_analytics(period="7d"):
 
 # ========== 实时收听 & 每小时收听时长（范围 B：仪表盘）==========
 
-def get_realtime_listeners(window_s: int = 90) -> dict:
-    """读 listening_active 最近 window_s 秒内活跃会话（proxy/CF 上报）。
+def get_realtime_listeners(window_s: int = 300) -> dict:
+    """读 listening_active 最近 window_s 秒内活跃会话（客户端心跳 / proxy / CF 上报）。
 
-    口径 = 「流经 proxy/CF 的下界估算」：直连第三方的台不计入；同一收听者
-    多端/多会话分别计 session，listeners 按 client_ip 去重为近似人数。
+    口径 = 「正在收听」的近似：客户端 listen-heartbeat.js 每 30s 打一次点，
+    proxy/CF 在请求开始时打一次；窗口取 300s 是为了容忍长连接只开头报一次、
+    以及心跳偶发抖动，避免听歌超过 90 秒就归零。
     """
     conn = get_conn()
     try:
@@ -1064,8 +1065,8 @@ def dashboard(request: Request):
 
 
 @app.get("/admin/api/listening/realtime")
-def listening_realtime_api(request: Request, window: int = 90):
-    """实时收听数（范围 B，流经 proxy/CF 的下界估算），前端轮询。"""
+def listening_realtime_api(request: Request, window: int = 300):
+    """实时收听数（客户端心跳 + proxy/CF 上报），前端轮询。"""
     redir = require_admin(request)
     if redir:
         return redir

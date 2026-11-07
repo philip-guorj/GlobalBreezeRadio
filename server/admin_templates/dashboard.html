@@ -40,7 +40,7 @@
 <h3 style="margin:18px 0 12px;color:#555">📡 实时收听 &amp; 每小时收听时长</h3>
 <div class="grid" id="listening-grid">
   <div class="card" data-card-id="realtime_listeners">
-    <h3>现在收听中 <span style="font-size:12px;color:#888;font-weight:normal">（经 proxy/CF 估算）</span></h3>
+    <h3>现在收听中 <span style="font-size:12px;color:#888;font-weight:normal">（近 5 分钟）</span></h3>
     <div style="display:flex;align-items:baseline;gap:12px">
       <span class="value" id="rt-listeners" style="color:#1a73e8">–</span>
       <span style="font-size:13px;color:#888">人在听</span>
@@ -48,7 +48,7 @@
     </div>
     <div style="font-size:12px;color:#888;margin-top:6px;line-height:1.6">
       <span id="rt-stations">0</span> 台 · <span id="rt-sessions">0</span> 会话 · <span id="rt-updated">等待首次上报</span><br>
-      <span style="color:#bbb">口径：流经 proxy/CF 的下界，直连第三方台不计入；每 20s 刷新</span>
+      <span style="color:#bbb">口径：客户端每 30s 心跳 + proxy/CF 上报，近 5 分钟内去重；每 20s 刷新</span>
     </div>
   </div>
   <div class="card" data-card-id="hourly_duration">
@@ -73,7 +73,7 @@
 <script>
 (function(){
   function refresh(){
-    fetch('/admin/api/listening/realtime?window=90').then(function(r){ return r.ok ? r.json() : null; })
+    fetch('/admin/api/listening/realtime?window=300').then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
         if(!d) return;
         function set(id, v){ var el=document.getElementById(id); if(el) el.textContent=v; }
