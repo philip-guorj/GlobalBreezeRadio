@@ -1066,7 +1066,10 @@
                 var __advance = function() {
                     if (__advancing || settled) return;
                     __advancing = true;
-                    if (_idx < cands.length) _tryNext();
+                    // 无条件进 _tryNext：入口分支自行判定——候选未尽则推进下一候选，
+                    // 候选耗尽则进终态（推 monogram/清图）。旧写法带 _idx 条件会让「末位
+                    // 候选失败」永远到不了终态 → 通知栏不推新台图标（清图信号/monogram 均丢失）
+                    _tryNext();
                 };
                 var __to = setTimeout(__advance, 8000);
                 __img.onload = function() {

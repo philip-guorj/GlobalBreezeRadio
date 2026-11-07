@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1348 | 6.19.62 | 2026-11-07 | patch | fix(player): 修原生推图终态不可达——__advance 带 _idx 条件致「末位候选失败」永不进终态，无图标台候选全败时通知栏推不出 monogram/清图信号（用户实测通知栏仍显 APP 图标的实锤路径） |
 | 1347 | 6.19.61 | 2026-11-07 | patch | fix(share): 通知栏 artwork 追加服务端 monogram 兜底条目——主源为本地固化 hash 猜测 404 或源站不可达时系统仍取到同款字母封面，三处终态一致 |
 | 1346 | 6.19.60 | 2026-11-07 | patch | feat(favicon): 三处图标严格一致——/proxy/monogram 服务端同款 monogram（同字母同 hue 渐变同圆角，512 落盘 /icons/mono/）+ Web mediaSession 与安卓/iOS 原生「无真图标」终态显字母图标（与页面/迷你栏同源，不再落 App 图标）+ 图标落定追推原生（播放中变好也同步） |
 | 1345 | 6.19.59 | 2026-11-07 | patch | 实时收听口径一致性：心跳带上 station_uuid（从播放中卡片 data-station 取，退回 PlayerCore/自增 id），blob: 地址不再当电台地址；source=web 会话键固定 `web\|ip`（切台只更新当前台，不再堆会话）；api_server 的 UPSERT 冲突时同步更新 url/host/uuid；后台「台数」优先按 station_uuid 去重、无 uuid 才退回 host，修掉 BBC HLS 一个台被算成 3 台 |
