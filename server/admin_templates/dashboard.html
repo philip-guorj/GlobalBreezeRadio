@@ -27,6 +27,10 @@
   .lh-bar i:hover{opacity:.75}
   .lh-bar s{font-size:9px;color:#9aa3b2;text-decoration:none;line-height:1;height:10px}
   .lh-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:11px;color:#a9b0bd;margin-top:8px}
+  .lh-legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:11px;color:#8a93a3;margin-top:8px}
+  .lh-legend i{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:-1px}
+  .lh-grad{width:72px;height:9px;border-radius:2px;display:inline-block;
+           background:linear-gradient(90deg,#cfe3fd,#0d3b8c)}
 </style>
 
 <section class="listen-hero">
@@ -57,13 +61,22 @@
       {% for cell in listening.hours %}
         {% set ratio = cell.total_seconds * 88 // maxsec if cell.total_seconds else 0 %}
         {% set barh = 4 + ratio %}
-        {% set color = '#ececec' if cell.total_seconds == 0 else ('#1a73e8' if ratio >= 44 else '#7fa9f0') %}
+        {% set color = cell.color %}
         <div class="lh-bar">
-          <i title="{{ cell.label }}{{ '（进行中）' if cell.is_current else '' }} · 约{{ (cell.total_seconds // 60) }}分钟 · {{ cell.listens }}次收听 · ≈{{ cell.approx_users }}人"
+          <i title="{{ cell.label }}{{ '（进行中）' if cell.is_current else '' }} · 约{{ (cell.total_seconds // 60) }}分钟（登录 {{ (cell.user_seconds // 60) }} / 匿名 {{ (cell.anon_seconds // 60) }}） · 登录占比 {{ cell.login_pct }}% · {{ cell.listens }}次收听"
              style="height:{{ barh }}px;background:{{ color }}{% if cell.is_current %};box-shadow:inset 0 0 0 1px #1a73e8{% endif %}"></i>
           <s>{% if loop.index0 % 4 == 0 or loop.last %}{{ cell.hour }}{% else %}·{% endif %}</s>
         </div>
       {% endfor %}
+    </div>
+    <div class="lh-legend">
+      <span>颜色 = 登录用户占比</span>
+      <span class="lh-grad"></span>
+      <span>浅：多为匿名 0%</span>
+      <span style="color:#c3c9d4">/</span>
+      <span>深：全为登录 100%</span>
+      <span><i style="background:#ececec"></i>无收听</span>
+      <span style="margin-left:auto">柱高 = 该小时总时长</span>
     </div>
     <div class="lh-foot">
       <span>{{ listening.start_label }} → 现在（滚动 24 小时）{% if listening.max_seconds %}{% set peak = listening.hours|max(attribute='total_seconds') %} · 峰值 {{ peak.hhmm }} 约 {{ (peak.total_seconds // 60) }} 分钟{% endif %}</span>

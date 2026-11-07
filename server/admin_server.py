@@ -710,6 +710,18 @@ def get_realtime_listeners(window_s: int = 300) -> dict:
         conn.close()
 
 
+def _login_shade(pct: int) -> str:
+    """把登录占比（0-100）映射成从浅蓝到深蓝的连续色，越深 = 登录占比越高。
+
+    用连续渐变而不是固定分档：真实数据里大多数小时都是「登录为主」，
+    硬分档会让 24 根柱几乎同色，反而丢掉差异。
+    """
+    lo, hi = (207, 227, 253), (13, 59, 140)   # #cfe3fd -> #0d3b8c
+    t = max(0, min(100, pct)) / 100
+    r, g, b = (round(lo[i] + (hi[i] - lo[i]) * t) for i in range(3))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def get_listening_hourly(range_key: str = "last24h") -> dict:
     """过去 24 小时每小时收听时长（滚动窗口，含当前这一小时）。
 
@@ -727,17 +739,20 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
             anchor = cur.fetchone()[0]
             cur.execute(
                 """SELECT t.b AS bucket,
-                           COALESCE(SUM(t.sec), 0)::bigint AS total_seconds,
+                           COALESCE(SUM(t.sec_user), 0)::bigint AS user_seconds,
+                           COALESCE(SUM(t.sec_anon), 0)::bigint AS anon_seconds,
                            COALESCE(SUM(t.listens), 0)::bigint AS listens,
                            COALESCE(SUM(t.users), 0)::bigint AS approx_users
                      FROM (
-                       SELECT date_trunc('hour', played_at) AS b, SUM(duration) AS sec,
+                       SELECT date_trunc('hour', played_at) AS b,
+                              COALESCE(SUM(duration), 0) AS sec_user, 0 AS sec_anon,
                               COUNT(*) AS listens, COUNT(DISTINCT user_id) AS users
                          FROM user_history
                         WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
                         GROUP BY 1
                        UNION ALL
-                       SELECT date_trunc('hour', played_at), SUM(duration), COUNT(*),
+                       SELECT date_trunc('hour', played_at),
+                              0, COALESCE(SUM(duration), 0), COUNT(*),
                               COUNT(DISTINCT COALESCE(NULLIF(device_id, ''), ip_address))
                          FROM listening_anon_log
                         WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
@@ -752,14 +767,22 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
         for i in range(23, -1, -1):
             b = anchor - timedelta(hours=i)
             r = by_bucket.get(b)
+            u = int(r[1]) if r else 0
+            a = int(r[2]) if r else 0
+            total = u + a
             hours.append({
                 "hour": b.hour,
                 "hhmm": b.strftime("%H:00"),
                 "label": b.strftime("%m-%d %H:00"),
                 "is_current": i == 0,
-                "total_seconds": int(r[1]) if r else 0,
-                "listens": int(r[2]) if r else 0,
-                "approx_users": int(r[3]) if r else 0,
+                "total_seconds": total,
+                "user_seconds": u,
+                "anon_seconds": a,
+                # 登录用户占比（%），柱子颜色唯一的非冗余维度：越深 = 登录占比越高
+                "login_pct": int(round(u * 100 / total)) if total else 0,
+                "color": _login_shade(int(round(u * 100 / total))) if total else "#ececec",
+                "listens": int(r[3]) if r else 0,
+                "approx_users": int(r[4]) if r else 0,
             })
         total = sum(x["total_seconds"] for x in hours)
         return {
