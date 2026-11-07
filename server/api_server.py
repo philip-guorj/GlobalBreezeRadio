@@ -2739,7 +2739,7 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20),
 # 匹配规则用 POSIX regex（见 _SAFE_HOSTS），避免在 SQL 字符串里出现 % 占位符。
 # 注意：psycopg2 的 cur.execute 把 query 当作参数模板，% 会被当成占位符而非字面量，
 # 所以不能用 LIKE ANY (ARRAY['%qtfm.cn%'])，否则出现 "IndexError: list index out of range"。
-_COMMERCIAL_RE = ["qtfm.cn", "qingting.fm", "ximalaya", "xmcdn", "lizhi"]
+_COMMERCIAL_RE = ["qtfm.cn", "qingting.fm", "ximalaya", "xmcdn", "lizhi", "ajmide"]
 
 
 def _safe_source_clause(alias: str = "") -> str:

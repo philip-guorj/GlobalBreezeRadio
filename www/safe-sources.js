@@ -18,7 +18,7 @@
 (function () {
     'use strict';
 
-    var BLOCK_RE = /(qtfm\.cn|qingting\.fm|ximalaya|xmcdn|lizhi)/i;
+    var BLOCK_RE = /(qtfm\.cn|qingting\.fm|ximalaya|xmcdn|lizhi|ajmide)/i;
 
     var _cached = null;
 

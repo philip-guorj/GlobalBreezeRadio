@@ -23,7 +23,7 @@ import paramiko
 
 TSV = '/Users/apple/.hermes/cache/scratch/commercial_rb_found.tsv'
 BATCH = 'rb-official-2026-11-07'
-COMMERCIAL = ('qtfm.cn', 'qingting.fm', 'ximalaya', 'xmcdn', 'lizhi')
+COMMERCIAL = ('qtfm.cn', 'qingting.fm', 'ximalaya', 'xmcdn', 'lizhi', 'ajmide')
 
 
 def ssh_conn():
@@ -83,6 +83,9 @@ def main():
         rb_url, rb_host = p[5], p[6]
         if not any(h in cur_url for h in COMMERCIAL):
             continue  # 主源已经不是商业源，不动
+        if any(h in rb_url for h in COMMERCIAL):
+            print('  SKIP  目标源也是商业平台（%s），不换：%s' % (rb_host, name[:26]))
+            continue
         code, ms = probe(rb_url)
         status = 'OK' if code == 200 else ('SLOW' if code and ms > 6000 else 'FAIL(%s)' % code)
         plan.append({'uuid': su, 'name': name, 'cur_host': cur_host, 'cur_url': cur_url,
