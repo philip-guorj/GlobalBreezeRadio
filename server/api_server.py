@@ -5086,7 +5086,10 @@ def _upsert_active_row(session_key, source, client_ip, url, station_uuid, url_ho
             cur.execute(
                 """INSERT INTO listening_active(session_key, source, client_ip, url, url_host, station_uuid, last_seen)
                    VALUES (%s,%s,%s,%s,%s,%s, NOW())
-                   ON CONFLICT (session_key) DO UPDATE SET last_seen = NOW(), source = EXCLUDED.source""",
+                   ON CONFLICT (session_key) DO UPDATE
+                     SET last_seen = NOW(), source = EXCLUDED.source,
+                         url = EXCLUDED.url, url_host = EXCLUDED.url_host,
+                         station_uuid = EXCLUDED.station_uuid""",
                 (session_key, source, client_ip, url, url_host, station_uuid),
             )
         conn.commit()
@@ -5118,13 +5121,21 @@ async def telemetry_active(request: Request):
     url = str(body.get("url") or "")[:512]
     station_uuid = str(body.get("station_uuid") or "")[:64]
     url_host = ""
-    if url:
+    # blob:/data: 是 MSE/本地对象地址，没有真实 host，不能当成「一台」
+    if url and not url.startswith(("blob:", "data:")):
         try:
             url_host = urlparse(url).netloc or ""
         except Exception:
             url_host = ""
-    ident = station_uuid or url_host or "unknown"
-    session_key = "%s|%s|%s" % (source, client_ip, ident)[:1024]
+    if source == "web":
+        # 客户端心跳：一个人只保留一条会话，切台只更新当前台，
+        # 否则切 N 次台就会在 5 分钟窗口里堆出 N 条「会话/N 台」。
+        session_key = ("web|%s" % client_ip)[:1024]
+    else:
+        # proxy / cf：同 IP 的不同目标主机（HLS 播放列表与分片常不在同一域名）分开记，
+        # 台数由后台优先按 station_uuid 去重，见 admin_server.get_realtime_listeners
+        ident = station_uuid or url_host or "unknown"
+        session_key = ("%s|%s|%s" % (source, client_ip, ident))[:1024]
     await asyncio.to_thread(_upsert_active_row, session_key, source, client_ip, url, station_uuid, url_host)
     return {"status": "ok", "session_key": session_key[:80]}
 
@@ -5413,6 +5424,138 @@ async def proxy_icon(url: str = Query(..., description="要代理的电台图标
     finally:
         with _icon_lock:
             _icon_events.pop(key, None)
+        ev.set()
+
+
+# ============================================================
+# monogram 按需端点：/proxy/monogram?name=ENCODED_STATION_NAME
+# 无图标台的「单字 monogram」服务端渲染：与客户端 www/favicon-resolver.js
+# _favMonoDataUrl 同一视觉契约（台名首字 + 台名 hash 渐变圆角磁贴）。
+# 用途限定「系统侧按 URL 直拉 artwork」的场景（data: dataURL 不可用）：
+#   - iOS 锁屏/控制中心「正在播放」（WebKit 直接拉 artwork URL，不经过页面）
+#   - Web mediaSession artwork（同上）
+# 页面卡片/迷你栏仍用客户端 SVG dataURL（零请求），两者同字母同底色同圆角：
+#   首字 = 去前导空白后首个 Unicode 字母/数字（拉丁小写转大写）；
+#   hue  = FNV-1a 32bit（UTF-16 码元，与客户端 _favNameHash 同源）% 360；
+#   底色 = 对角双段 hsl 渐变 (hue,62%,42%) → ((hue+42)%360,68%,58%)；
+#   圆角 rx=28/128、白字 95% 不透明、字号 62/128（客户端 SVG 128 坐标等比放大）。
+# 渲染结果落盘 /icons/mono/<md5(name)>.png（全环境共用图标库，nginx 静态直出，
+# 此后不过应用、immutable 长缓存）。纯本地渲染：无外发请求、无 SSRF 面。
+# 字体：CJK 首字用 wqy-microhei（需 apt install fonts-wqy-microhei，服务器无内置
+# CJK 字体），其余拉丁/符号用 DejaVu Sans Bold（与客户端系统 sans 字形族一致）。
+def _fav_name_hash_py(name: str) -> int:
+    """客户端 www/favicon-resolver.js _favNameHash 同源：FNV-1a 32bit over UTF-16 码元"""
+    h = 2166136261
+    buf = name.encode("utf-16-le")
+    for i in range(0, len(buf), 2):
+        h ^= buf[i] | (buf[i + 1] << 8)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def _fav_mono_letter_py(name: str) -> str:
+    """客户端 _favMonoLetter 同源：去前导空白取首个 Unicode 字母/数字；拉丁小写转大写"""
+    import unicodedata
+    n = name.lstrip()
+    if not n:
+        return ""
+    for ch in n:
+        if ch.isalpha() or unicodedata.category(ch).startswith("N"):
+            return ch.upper() if "a" <= ch <= "z" else ch
+    return n[0]
+
+
+def _render_mono_png(name: str, size: int = 512) -> bytes:
+    """按上述契约渲染 monogram PNG（512：锁屏/大窗放大清晰，与原生 512 口径同）"""
+    import colorsys
+    import tempfile
+    from PIL import Image, ImageDraw, ImageFont
+    letter = _fav_mono_letter_py(name)
+    hue = _fav_name_hash_py(name) % 360
+    hue2 = (hue + 42) % 360
+    c1 = tuple(int(round(v * 255)) for v in colorsys.hls_to_rgb(hue / 360.0, 0.42, 0.62))
+    c2 = tuple(int(round(v * 255)) for v in colorsys.hls_to_rgb(hue2 / 360.0, 0.58, 0.68))
+    s = size
+    denom = 2 * (s - 1)
+    base = Image.new("RGB", (s, s))
+    bp = base.load()
+    for y in range(s):
+        t_row = y * 255
+        for x in range(s):
+            t = (x + t_row) // denom if denom else 0
+            t = min(255, t)
+            bp[x, y] = (c1[0] + (c2[0] - c1[0]) * t // 255,
+                        c1[1] + (c2[1] - c1[1]) * t // 255,
+                        c1[2] + (c2[2] - c1[2]) * t // 255)
+    img = base.convert("RGBA")
+    # 圆角（客户端 SVG rect rx=28 / 128 边长）
+    rmask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(rmask).rounded_rectangle([0, 0, s - 1, s - 1],
+                                            radius=int(round(28.0 / 128 * s)), fill=255)
+    img.putalpha(rmask)
+    if letter:
+        cjk = ("\u3400" <= letter <= "\u9fff") or ("\uf900" <= letter <= "\ufaff")
+        cjk_fonts = ["/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                     "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"]
+        latin_fonts = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+        font = None
+        for fp in (cjk_fonts + latin_fonts) if cjk else latin_fonts:
+            try:
+                font = ImageFont.truetype(fp, int(round(62.0 / 128 * s)))
+                break
+            except OSError:
+                continue
+        if font is None:
+            font = ImageFont.load_default()
+        # 白字 95%（客户端 fill-opacity 0.95）；锚点 x=64/128 水平居中、y=68/128 垂直居中
+        txt = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(txt).text((s // 2, int(round(68.0 / 128 * s))), letter,
+                                 font=font, fill=242, anchor="mm")
+        white = Image.new("RGBA", (s, s), (255, 255, 255, 255))
+        img = Image.composite(white, img, txt)
+    fd = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
+    tmp_path = fd.name
+    fd.close()
+    img.save(tmp_path, "PNG")
+    with open(tmp_path, "rb") as f:
+        data = f.read()
+    os.remove(tmp_path)
+    return data
+
+
+@app.get("/proxy/monogram")
+async def proxy_monogram(name: str = Query(..., description="台名（monogram 首字与底色）")):
+    if not name or not name.strip() or len(name) > 120:
+        raise HTTPException(status_code=404, detail="invalid name")
+    from icon_fetcher import ICON_ROOT
+    key = hashlib.md5(name.encode("utf-8")).hexdigest()
+    mono_dir = os.path.join(ICON_ROOT, "mono")
+    abspath = os.path.join(mono_dir, key + ".png")
+    if os.path.exists(abspath):
+        return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+    # 防缓存击穿：同名并发首渲时，后到的等创建者（与 /proxy/icon 同模式）
+    ev_key = "mono:" + key
+    with _icon_lock:
+        ev = _icon_events.get(ev_key)
+        created = ev is None
+        if created:
+            ev = threading.Event()
+            _icon_events[ev_key] = ev
+    try:
+        if not created:
+            ev.wait(20)
+            if os.path.exists(abspath):
+                return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+            raise HTTPException(status_code=404, detail="monogram render failed")
+        data = await asyncio.to_thread(_render_mono_png, name)
+        os.makedirs(mono_dir, exist_ok=True)
+        with open(abspath, "wb") as f:
+            f.write(data)
+        return Response(data, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+    finally:
+        with _icon_lock:
+            _icon_events.pop(ev_key, None)
         ev.set()
 
 

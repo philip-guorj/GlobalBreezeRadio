@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1345 | 6.19.59 | 2026-11-07 | patch | 实时收听口径一致性：心跳带上 station_uuid（从播放中卡片 data-station 取，退回 PlayerCore/自增 id），blob: 地址不再当电台地址；source=web 会话键固定 `web\|ip`（切台只更新当前台，不再堆会话）；api_server 的 UPSERT 冲突时同步更新 url/host/uuid；后台「台数」优先按 station_uuid 去重、无 uuid 才退回 host，修掉 BBC HLS 一个台被算成 3 台 |
 | 1344 | 6.19.58 | 2026-11-07 | patch | fix(favicon): 堵 monogram dataURL 误写 30 天记忆——_faviconLoadOk 只写真 http(s) 源、卡片/迷你栏读侧清除 dataURL 污染记忆、终级兜底清 onload 防二次触发（1343 插入修复续补） |
 | 1343 | 6.19.57 | 2026-11-07 | patch | fix(favicon): 字母图标不再覆盖真实台标——真实图标台免写 'mono' 锁 + 三处读侧陈旧锁失效自愈（1343 插入修复；图标治理主体 1344 另行） |
 | 1342 | 6.19.56 | 2026-11-07 | patch | 实时收听心跳：新增 www/listen-heartbeat.js，播放中每 30s 上报 /api/telemetry/active（source=web），补上 CF 只在请求开始报一次导致「听超 90 秒仪表盘归零」的缺口，并覆盖直连第三方源的台；后台仪表盘实时窗口 90s→300s、卡片文案改为「近 5 分钟」 |

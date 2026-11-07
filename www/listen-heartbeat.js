@@ -2,15 +2,15 @@
  * 实时收听心跳
  *
  * 为什么需要：
- *   CF worker 的 _telemetryReport() 只在「代理请求开始」时上报一次。MP3/AAC 这类
- *   icecast 长连接一个请求要持续几分钟到几十分钟，于是 listening_active 里
- *   last_seen 只更新到播放开始那一刻，90 秒窗口一过，仪表盘就显示 0 人在听。
- *   直连第三方源的台更是完全不经过代理，一条记录都不会产生。
+ *   CF worker 的 _telemetryReport() 只在「代理请求开始」时上报一次，而且每转发一个
+ *   HLS 分片就报一条、按目标域名分会话（播放列表在 akamaized.net、分片在 bbci.co.uk
+ *   这类情况会把一个台算成好几台）。MP3/AAC 长连接又只在开头报一次，90 秒后就过期。
+ *   所以改由客户端在播放中持续打点，并且明确指出「我在听哪个台」。
  *
- * 做法：
- *   播放中每 30 秒 POST 一次 /api/telemetry/active（source=web）。
- *   只依赖 <audio id="audioPlayer"> 的真实状态，不碰播放器内部变量，
- *   因此直连 / CF / 腾讯代理三条链路都能覆盖。
+ * 上报字段：
+ *   source=web、station_uuid（电台身份）、url（原始流地址，blob: 不上报）
+ *   服务端对 source=web 固定用 `web|<ip>` 做会话键 —— 一个人只占一行，切台只更新
+ *   当前台，不会在 5 分钟窗口里堆出 N 条会话。
  */
 (function () {
   'use strict';
@@ -41,24 +41,63 @@
     return !a.paused && !a.ended && a.currentTime > 0 && a.readyState >= 2;
   }
 
-  function stationUuid() {
+  /**
+   * 当前正在播放的电台对象。
+   * 顺序：播放中的卡片（带 data-station JSON）→ PlayerCore → stations[currentStationIndex]。
+   * 只靠 window.stations 不够：首页卡片来自 displayList，索引与 stations 不同源。
+   */
+  function currentStation() {
     try {
-      var s = window.currentStation;
-      if (!s && Array.isArray(window.stations) && window.currentStationIndex >= 0) {
-        s = window.stations[window.currentStationIndex];
+      var card = document.querySelector('[data-station].playing');
+      if (card && card.dataset && card.dataset.station) {
+        var parsed = JSON.parse(card.dataset.station);
+        if (parsed && (parsed.station_uuid || parsed.url)) return parsed;
       }
-      if (s) return s.station_uuid || s.stationuuid || s.uuid || '';
     } catch (e) {}
-    return '';
+    try {
+      var pc = window.PlayerCore;
+      if (pc && typeof pc._findCurrentInDisplayList === 'function') {
+        var s = pc._findCurrentInDisplayList();
+        if (s && (s.station_uuid || s.url)) return s;
+      }
+    } catch (e) {}
+    try {
+      var list = window.stations;
+      var idx = window.currentStationIndex;
+      if (Array.isArray(list) && typeof idx === 'number' && idx >= 0 && list[idx]) return list[idx];
+    } catch (e) {}
+    return null;
+  }
+
+  function stationUuid() {
+    var s = currentStation();
+    if (!s) return '';
+    var u = s.station_uuid || s.stationuuid || s.su || '';
+    // 有些缓存把 uuid 存在 id 上，只在它确实是 uuid 形状时才采用，避免把数字 id 当台
+    if (!u && typeof s.id === 'string' && /^[0-9a-f]{8}-/i.test(s.id)) u = s.id;
+    // 仍没有 uuid 时退回库里自增 id（同一台恒定），好过上报空身份让「台数」掉成 0
+    if (!u && s.id !== undefined && s.id !== null && s.id !== '') u = String(s.id);
+    return String(u).slice(0, 64);
+  }
+
+  function streamUrl() {
+    var s = currentStation();
+    var u = (s && (s.url || s.url_resolved)) || '';
+    if (!u) {
+      var a = audioEl();
+      u = (a && (a.currentSrc || a.src)) || '';
+    }
+    // blob:/data: 是 MSE/本地对象地址，没有可用 host，别当成电台地址上报
+    if (!u || u.indexOf('blob:') === 0 || u.indexOf('data:') === 0) return '';
+    return String(u).slice(0, 500);
   }
 
   function report() {
     if (!isPlaying()) return;
-    var a = audioEl();
     var body = JSON.stringify({
       source: 'web',
       station_uuid: stationUuid(),
-      url: (a.currentSrc || a.src || '').slice(0, 500)
+      url: streamUrl()
     });
     try {
       fetch(apiBase() + '/telemetry/active', {

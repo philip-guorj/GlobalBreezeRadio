@@ -692,7 +692,13 @@ def get_realtime_listeners(window_s: int = 300) -> dict:
             cur.execute(
                 """SELECT count(*) AS sessions,
                           count(DISTINCT client_ip) AS listeners,
-                          count(DISTINCT COALESCE(NULLIF(url_host, ''), split_part(session_key, '|', 3))) AS stations,
+                          -- 「台」优先按 station_uuid 去重：HLS 的播放列表与音频分片
+                          -- 常在不同域名，按 host 去重会把一个台拆成好几台；
+                          -- 只有完全没有 uuid 的老数据才退回按 host 估。
+                          CASE WHEN count(*) FILTER (WHERE COALESCE(station_uuid, '') <> '') > 0
+                               THEN count(DISTINCT station_uuid) FILTER (WHERE COALESCE(station_uuid, '') <> '')
+                               ELSE count(DISTINCT COALESCE(NULLIF(url_host, ''), split_part(session_key, '|', 3)))
+                          END AS stations,
                           max(last_seen) AS last_update
                      FROM listening_active
                     WHERE last_seen > NOW() - make_interval(secs => %s)""",
