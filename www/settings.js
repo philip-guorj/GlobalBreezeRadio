@@ -274,15 +274,11 @@
         r.apkCode = apkCode;
         r.minApkCode = minApk;
         r.needApk = (apkCode > native) || (minApk > 0 && native < minApk);
-        // needHot：有热更包且 JS 落后于服务器；
-        // 当 meta >= server（HTML 已是最新）时，apkCode 差异不阻断热更——
-        // 用户可先热更 JS，APK 原生改动后续再装（不影响功能）
-        // 但 native >= server 时（已是最新），needHot 应为 false
-        if (meta >= server) {
-            r.needHot = !!data.zipUrl && native < server;
-        } else {
-            r.needHot = !!data.zipUrl && server > meta;
-        }
+        // needHot：有热更包且当前 JS（meta code）落后于服务器。
+        // meta >= server（HTML 已是最新/超前）时一律 false：重下同版 zip 没有新内容，
+        // 也补不了 native < server 的差距（那是 needApk 的事）——否则"陈旧标记重试"
+        // 会反复重下同一版 zip 并循环弹"重启更新"（2026-11-07 沙箱 1337 设备实锤）。
+        r.needHot = meta < server && !!data.zipUrl;
         r.hasUpdate = r.needApk || r.needHot;
         return r;
     };
