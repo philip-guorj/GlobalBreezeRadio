@@ -222,6 +222,18 @@
             console.log('[pl-debug] buildFavoritesDisplayList: total=' + favorites.length
                 + ' includedAsShells=' + result.length + ' url-lessInList=' + _less);
         }
+        // 分版本源开关：iOS 包里被隐藏的商业源收藏不再进列表（否则点了必然播不出）
+        if (window.SafeSources && window.SafeSources.isSafeMode()) {
+            var _hiddenBlocked = 0;
+            result = result.filter(function (f) {
+                if (window.SafeSources.isBlockedUrl(window.SafeSources.urlOf(f))) { _hiddenBlocked++; return false; }
+                return true;
+            });
+            if (_hiddenBlocked > 0) {
+                window.__BR_SAFE_HIDDEN_FAVS = _hiddenBlocked;
+                console.log('[SafeSources] 收藏里 ' + _hiddenBlocked + ' 台是商业聚合源，App 版已隐藏');
+            }
+        }
         return result;
     }
     // 合并到活跃实现 _renderFavoritesPage（收藏是主页下的「favorites」分类，渲染进 pageHome）。

@@ -594,6 +594,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                 var _lp = (typeof window.LanguagePrefs !== 'undefined') ? window.LanguagePrefs : null;
                 try { window._lpBasicRaw = BUILTIN_STATIONS.slice(); } catch (e) {}
                 var _lpFiltered = _lp ? _lp.filterList(BUILTIN_STATIONS) : BUILTIN_STATIONS;
+                if (window.SafeSources) _lpFiltered = window.SafeSources.filterList(_lpFiltered);
                 _lpFiltered.length !== BUILTIN_STATIONS.length && console.log('[LP] 内置电台按播听语言偏好过滤: ' + BUILTIN_STATIONS.length + ' → ' + _lpFiltered.length);
                 BRState.setStations(_lpFiltered);
                 displayStations(stations, false);
@@ -815,7 +816,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
                         const resp = await apiFetch(url, {}, 15000);
                         if (!resp.ok) break;
                         const j = await resp.json();
-                        const batch = j.data || j;
+                        let batch = j.data || j;
+                        if (batch && window.SafeSources) batch = window.SafeSources.filterList(batch);
                         if (!batch || batch.length === 0) break;
                         const matching = batch.filter(s =>
                             s && s.language && s.language.toLowerCase().indexOf(langLower) !== -1
@@ -882,7 +884,7 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             
             const json = await response.json();
             const apiStations = json.data || json;
-            let validStations = apiStations;
+            let validStations = (window.SafeSources ? window.SafeSources.filterList(apiStations) : apiStations);
 
             // 客户端二次过滤：兜底检查（服务端已用 ILIKE 模糊匹配）
             if (currentLanguage && currentLanguage !== 'all' && currentLanguage !== 'favorites') {
@@ -959,7 +961,8 @@ var API_BASE_URL = 'https://breezeradio.com.cn';  // API 基础 URL
             const response = await apiFetch(url, {}, 15000);
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const json = await response.json();
-            const newStations = json.data || json;
+            let newStations = json.data || json;
+            if (window.SafeSources) newStations = window.SafeSources.filterList(newStations);
             if (newStations.length > 0) {
                 if (typeof window.LanguagePrefs !== 'undefined') newStations = window.LanguagePrefs.filterList(newStations);
                 BRState.setStations(newStations);

@@ -38,6 +38,13 @@
      * @returns {Promise<Response>} fetch 响应
      */
     async function apiFetch(url, options = {}, timeout = 15000) {
+        // 分版本源开关：iOS 包自动带上 safe=1，服务端直接不返回商业聚合源（蜻蜓/喜马拉雅/荔枝）
+        try {
+            if (window.SafeSources && typeof window.SafeSources.decorateUrl === 'function') {
+                url = window.SafeSources.decorateUrl(url);
+            }
+        } catch (e) { /* 失败不影响请求 */ }
+
         // 未登录直购会员（App Store 5.1.1(v)）：设备级会员的请求带上 device_id，
         // 服务端据此解除游客免费额度限制 —— 否则已付款用户仍被当成游客限流。
         try {

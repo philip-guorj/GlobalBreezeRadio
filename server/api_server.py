@@ -2731,6 +2731,31 @@ def get_recommendations(request: Request, limit: int = Query(10, ge=1, le=20),
         conn.close()
 
 
+
+# ===== 分版本源开关（iOS 包 safe=1）=====
+# iOS 包不返回商业聚合平台（蜻蜓 / 喜马拉雅 / 荔枝）的直链，理由：App Store 审核
+# Guideline 5.2.2 关注内容分发授权，官方源/公开流可以过审，商业平台直链不行。
+_COMMERCIAL_PATTERNS = "ARRAY['%qtfm.cn%','%qingting.fm%','%ximalaya%','%xmcdn%','%lizhi%']"
+
+
+def _safe_source_clause(alias: str = "") -> str:
+    """返回「排除商业聚合源」的 SQL 条件；alias 传 's.' 这类表别名。"""
+    return ("NOT (COALESCE(NULLIF(%surl_resolved, ''), %surl) LIKE ANY (%s))"
+            % (alias, alias, _COMMERCIAL_PATTERNS))
+
+
+def _safe_mode(request: Request, safe: Optional[str] = None) -> bool:
+    """safe=1 / X-BR-Safe: 1 时启用安全源过滤。"""
+    if safe is not None and str(safe).strip().lower() in ("1", "true", "yes"):
+        return True
+    try:
+        if (request.headers.get("x-br-safe") or "").strip() == "1":
+            return True
+    except Exception:
+        pass
+    return False
+
+
 @app.get("/api/v1/stations")
 @_api_ttl_cache(ttl=60, skip_auth=True)
 def list_stations(
@@ -2749,6 +2774,7 @@ def list_stations(
     platform: Optional[str] = Query(None, description="客户端平台: ios/android/web（参与缓存 key）"),
     device_id: Optional[str] = Query(None, max_length=64,
                                     description="设备标识：未登录直购会员（设备级权益）用，传了即跳过共享缓存"),
+    safe: Optional[str] = Query(None, description="安全源模式：1=过滤商业聚合源（iOS 包用）"),
 ):
     allowed_sort = {"clickcount", "bitrate", "votes", "name", "created_at", "preference_match"}
     if sort not in allowed_sort:
@@ -2792,6 +2818,9 @@ def list_stations(
     if codec:
         conditions.append("codec = %s")
         params.append(codec.upper())
+    if _safe_mode(request, safe):
+        conditions.append(_safe_source_clause())
+
     if status:
         if status == "online":
             conditions.append("lastcheckok = true AND delay_ms > 0")
@@ -3533,8 +3562,10 @@ def explore_stations(
 @app.get("/api/v1/stations/top")
 @_api_ttl_cache(ttl=300)
 def top_stations(
+    request: Request,
     country: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
+    safe: Optional[str] = Query(None, description="安全源模式：1=过滤商业聚合源"),
 ):
     """全球热播 TOP：按近 7 天播放时长排序（原 generate_stations_top.py 逻辑，改为动态查询）"""
     conn = get_conn()
@@ -3562,6 +3593,8 @@ def top_stations(
                 WHERE s.is_active = true
             """
             params = []
+            if request is not None and _safe_mode(request, safe):
+                sql += " AND " + _safe_source_clause("s.")
             if country:
                 sql += " AND s.countrycode = %s"
                 params.append(country.upper())
@@ -3620,22 +3653,25 @@ def builtin_stations():
 @app.get("/api/v1/stations/new")
 @_api_ttl_cache(ttl=300)
 def new_stations(
+    request: Request,
     limit: int = Query(12, ge=1, le=50, description="每页条数"),
     offset: int = Query(0, ge=0, description="偏移量"),
+    safe: Optional[str] = Query(None, description="安全源模式：1=过滤商业聚合源"),
 ):
     """最近24小时内入库的新电台（按创建时间倒序，分页）"""
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            _extra = (" AND " + _safe_source_clause()) if (request is not None and _safe_mode(request, safe)) else ""
             cur.execute(
                 "SELECT COUNT(*) AS total FROM stations "
-                "WHERE is_active = true AND created_at >= NOW() - INTERVAL '24 hours'"
+                "WHERE is_active = true AND created_at >= NOW() - INTERVAL '24 hours'" + _extra
             )
             total = cur.fetchone()["total"]
             cur.execute(
                 "SELECT * FROM stations WHERE is_active = true "
-                "AND created_at >= NOW() - INTERVAL '24 hours' "
-                "ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                "AND created_at >= NOW() - INTERVAL '24 hours'" + _extra +
+                " ORDER BY created_at DESC LIMIT %s OFFSET %s",
                 (limit, offset),
             )
             rows = cur.fetchall()

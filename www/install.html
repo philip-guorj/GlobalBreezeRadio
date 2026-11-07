@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#b0472f">
+<meta name="description" content="把寰宇听风装到手机桌面，全屏收听 6 万台全球电台">
+<title>装到桌面 · 寰宇听风</title>
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="favicon.ico">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,"PingFang SC",system-ui,sans-serif;color:#10203f;
+       background:linear-gradient(180deg,#b0472f 0%,#8c3422 100%);min-height:100vh;
+       padding:28px 18px calc(28px + env(safe-area-inset-bottom,0px))}
+  .wrap{max-width:420px;margin:0 auto}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+  .brand img{width:44px;height:44px;border-radius:11px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  .brand h1{margin:0;font-size:18px;color:#fff;letter-spacing:.02em}
+  .brand p{margin:2px 0 0;font-size:11.5px;color:rgba(255,255,255,.72)}
+  .card{background:#fff;border-radius:20px;padding:22px 20px;box-shadow:0 14px 40px rgba(60,20,10,.28)}
+  .card h2{margin:0 0 6px;font-size:19px;letter-spacing:.01em}
+  .card .sub{margin:0 0 20px;font-size:13px;color:#6b7688;line-height:1.6}
+  .step{display:flex;gap:12px;margin-bottom:16px}
+  .step .n{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:#fdece8;color:#b0472f;
+           font-size:12.5px;font-weight:700;display:grid;place-items:center}
+  .step .t{font-size:13.5px;line-height:1.6;color:#2b3648}
+  .step .t b{color:#10203f}
+  .kbd{display:inline-flex;align-items:center;gap:4px;border:1px solid #e2e6ee;background:#f7f9fc;
+       border-radius:7px;padding:2px 7px;font-size:12.5px;color:#1a73e8}
+  .kbd svg{width:12px;height:12px;fill:none;stroke:#1a73e8;stroke-width:1.6}
+  .qr{display:flex;flex-direction:column;align-items:center;gap:8px;margin:20px 0 6px;
+      padding:16px;border:1px dashed #e2e6ee;border-radius:14px;background:#fbfcfe}
+  .qr img{width:148px;height:148px;image-rendering:pixelated}
+  .qr span{font-size:12px;color:#6b7688}
+  .btn{display:block;text-align:center;text-decoration:none;background:#b0472f;color:#fff;
+       border-radius:12px;padding:13px;font-size:15px;font-weight:600;margin-top:16px}
+  .btn.ghost{background:#f3f5f9;color:#41506a;font-weight:500;margin-top:10px}
+  .foot{margin-top:16px;font-size:11.5px;color:rgba(255,255,255,.72);text-align:center;line-height:1.7}
+  .android{margin-top:14px;font-size:12px;color:#6b7688;line-height:1.65;background:#f7f9fc;
+           border-radius:12px;padding:12px 14px}
+  .android b{color:#2b3648}
+  @media (min-width:600px){ body{padding-top:56px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <img src="icons/apple-touch-icon.png" alt="">
+    <div>
+      <h1>寰宇听风</h1>
+      <p>全球 6.5 万台电台 · 不用下载</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>装到桌面，全屏收听</h2>
+    <p class="sub">添加到主屏幕后就是一个独立 App：没有地址栏、锁屏能控制播放、断网也打得开。</p>
+
+    <div class="step">
+      <span class="n">1</span>
+      <span class="t">用 <b>iPhone 的 Safari</b> 打开 <b>breezeradio.com.cn</b></span>
+    </div>
+    <div class="step">
+      <span class="n">2</span>
+      <span class="t">点底部中间的
+        <span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 16V4M8 8l4-4 4 4M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg>分享</span>
+        按钮</span>
+    </div>
+    <div class="step">
+      <span class="n">3</span>
+      <span class="t">在菜单里选 <b>「添加到主屏幕」</b>，点右上角「添加」</span>
+    </div>
+    <div class="step">
+      <span class="n">4</span>
+      <span class="t">回到桌面点那个红色图标，就是全屏版了</span>
+    </div>
+
+    <div class="qr">
+      <img src="icons/install-qr.png" alt="扫码打开寰宇听风">
+      <span>用手机相机扫这个码打开网站</span>
+    </div>
+
+    <a class="btn" href="./">直接打开网页版</a>
+    <a class="btn ghost" href="javascript:history.length>1?history.back():location.href='./'">返回上一页</a>
+
+    <div class="android">
+      <b>安卓手机：</b>用 Chrome 或 Edge 打开，浏览器会自动提示「添加到主屏幕」；也可以右上角菜单 →「安装应用」。
+    </div>
+  </div>
+
+  <div class="foot">
+    微信 / QQ 内打开时无法添加桌面，请点右上角「···」→ 在浏览器打开
+  </div>
+</div>
+
+<script>
+  // 已在独立模式打开时，给一句确认
+  try {
+    var standalone = window.navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (standalone) {
+      var h2 = document.querySelector('.card h2');
+      if (h2) h2.textContent = '已经装好了 ✓';
+      var sub = document.querySelector('.card .sub');
+      if (sub) sub.textContent = '你现在就在全屏模式里，返回桌面点图标随时打开。';
+    }
+  } catch (e) {}
+</script>
+</body>
+</html>
