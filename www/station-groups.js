@@ -22,6 +22,100 @@
     var ALL_ID = '__all__';  // 「全部电台」在同一个手风琴里的 id（非自定义分组，仅占展开态）
     var expandedId = ALL_ID; // 手风琴：当前展开项 id（互斥）；默认展开「全部电台」
 
+    // ============ 「全部电台」全局手动序（用户 2026-11-08 指定） ============
+    // 排序只发生在「全部电台」组；其它分组按全部收藏组的顺序自动跟随。
+    // __manualAllOrder = 规范化 key 数组（或 null）；null = 自动序生效（播放自动排序保持）。
+    // 落 localStorage（本地设置）；跨端同步后续走 fav-groups-sync 的 op 协议。
+    var ORDER_KEY = 'radioFavAllOrder';
+    var __manualAllOrder = null;
+    var __sortMode = false; // 排序模式（拖动手柄 UI 可见）；退出 = 「固定顺序」
+
+    function _favList() {
+        var f = (typeof window.favorites !== 'undefined') ? window.favorites
+            : (typeof favorites !== 'undefined' ? favorites : null);
+        return (f && Array.isArray(f)) ? f : [];
+    }
+    function _canonKeys(st) { return _stationKeys(st); }
+    function _stationByKey(key) {
+        var favs = _favList();
+        for (var i = 0; i < favs.length; i++) {
+            if (!favs[i]) continue;
+            var ks = _stationKeys(favs[i]);
+            for (var j = 0; j < ks.length; j++) if (ks[j] === key) return favs[i];
+        }
+        return null;
+    }
+    function loadManualOrder() {
+        __manualAllOrder = null;
+                try {
+            var raw = localStorage.getItem(ORDER_KEY);
+            var arr = raw ? JSON.parse(raw) : null;
+            if (Array.isArray(arr)) __manualAllOrder = arr.filter(function (k) { return typeof k === 'string'; });
+        } catch (e) {}
+        _normalizeManualOrder();
+    }
+    function saveManualOrder() {
+        try {
+            if (__manualAllOrder && __manualAllOrder.length) localStorage.setItem(ORDER_KEY, JSON.stringify(__manualAllOrder));
+            else localStorage.removeItem(ORDER_KEY);
+        } catch (e) {}
+    }
+    function clearManualOrder() { __manualAllOrder = null; saveManualOrder(); }
+    function hasManualAllOrder() { return !!(__manualAllOrder && __manualAllOrder.length); }
+    // 归一化：收藏里已不存在的台过滤掉，新增台补到序尾 —— 增删收藏不会让手序变陈旧
+    function _normalizeManualOrder() {
+        if (!__manualAllOrder || !__manualAllOrder.length) return;
+        var have = {};
+        _favList().forEach(function (f) { if (f) _stationKeys(f).forEach(function (k) { have[k] = 1; }); });
+        var kept = __manualAllOrder.filter(function (k) { return have[k]; });
+        var seen = {};
+        kept.forEach(function (k) { seen[k] = 1; });
+        var missing = [];
+        _favList().forEach(function (f) {
+            if (!f) return;
+            var ck = _canonKey(f);
+            if (ck && !seen[ck] && kept.indexOf(ck) === -1) { missing.push(ck); seen[ck] = 1; }
+        });
+        __manualAllOrder = kept.concat(missing);
+        if (!__manualAllOrder.length) __manualAllOrder = null;
+    }
+    // 展示序（全部电台）：手动 → 手动序；无手动 → 收藏原序（自动序保持）
+    function allDisplayStations() {
+        if (hasManualAllOrder()) {
+            var out = [];
+            __manualAllOrder.forEach(function (k) { var s = _stationByKey(k); if (s) out.push(s); });
+            return out;
+        }
+        return _favList().filter(Boolean);
+    }
+    // 播放序（全部电台）：手动 → 手动序；无手动 → 原 buildFavoritesDisplayList（含安全源过滤）
+    function allOrderedStations() {
+        if (hasManualAllOrder()) return allDisplayStations();
+        return (typeof window.buildFavoritesDisplayList === 'function')
+            ? window.buildFavoritesDisplayList() : _favList().filter(Boolean);
+    }
+    function allOrderIndexMap() {
+        var m = {};
+        allOrderedStations().forEach(function (s, i) {
+            _stationKeys(s).forEach(function (k) { if (m[k] === undefined) m[k] = i; });
+        });
+        return m;
+    }
+    // 把任意电台列表按「全部收藏组顺序」稳定排序（手动序缺失的台保持原相对顺序垫后）
+    function reorderByAllOrder(list) {
+        if (!hasManualAllOrder() || !Array.isArray(list) || list.length < 2) return list;
+        var imap = allOrderIndexMap();
+        function ix(st) {
+            var ks = _stationKeys(st);
+            for (var i = 0; i < ks.length; i++) if (imap[ks[i]] !== undefined) return imap[ks[i]];
+            return Infinity;
+        }
+        return list.slice().sort(function (a, b) {
+            var ia = ix(a), ib = ix(b);
+            return ia === ib ? 0 : (ia < ib ? -1 : 1);
+        });
+    }
+
     function load() {
         try {
             var raw = localStorage.getItem(GROUPS_KEY);
@@ -114,12 +208,13 @@
     // 供 station-manager 在「点分组内电台」时取出该分组的播放列表（含「全部电台」ALL_ID）
     function getGroupStations(id) {
         if (id === ALL_ID) {
-            return (typeof window.buildFavoritesDisplayList === 'function')
-                ? window.buildFavoritesDisplayList() : [];
+            // 手动序存在 → 按手动序播放（播放自动排序失效）；否则保持原自动序
+            return allOrderedStations();
         }
         var g = _getGroup(id);
         if (!g) return [];
-        return _groupStations(g);
+        // 其它分组自动跟随「全部电台」顺序（无手动序时 reorderByAllOrder 原样返回）
+        return reorderByAllOrder(_groupStations(g));
     }
 
     // 注意：这里**不再清理 store 里的成员**。
@@ -147,14 +242,20 @@
         // 区块头：标题 + 新建分组（置于最上方，新建完立刻成为可拖入的目标）
         html += '<div class="fav-groups-bar">';
         html += '<span class="fav-groups-title">' + _t('fgMyGroups') + '</span>';
+        html += '<button type="button" class="fg-sort-btn" id="fgSortBtn">' + (__sortMode ? _t('fgSortFix') : _t('fgSort')) + '</button>';
         html += '<button type="button" class="fg-new-group-btn" id="fgNewGroupBtn">＋ ' + _t('fgNewGroup') + '</button>';
         html += '</div>';
+        if (__sortMode) {
+            html += '<div class="fg-sort-hint">' + _t('fgSortTip');
+            if (hasManualAllOrder()) html += ' · <button type="button" class="fg-sort-reset" id="fgSortResetBtn">' + _t('fgSortReset') + '</button>';
+            html += '</div>';
+        }
         if (!groups.length) {
             html += '<div class="fg-empty-hint">' + _t('fgNoGroups') + '</div>';
         } else {
             groups.forEach(function (g) {
                 var open = (g.id === expandedId);
-                var sts = _groupStations(g);
+                var sts = reorderByAllOrder(_groupStations(g)); // 分组展示自动跟随「全部电台」顺序
                 html += '<div class="fav-group' + (open ? ' open' : '') + '" data-group-id="' + g.id + '">';
                 // 头部自身必须带 data-group-id：点击名称/箭头时由事件委托 closest('[data-group-id]')
                 // 取分组 id，此前该属性只在外层 .fav-group 上，取到 null → 点名称无反应
@@ -529,6 +630,60 @@
         _updateSelectionFooter(sourceStations.length);
     }
 
+    // ============ 排序模式（「全部电台」手动序） ============
+    function enterSortMode() {
+        if (__sortMode) return;
+        __sortMode = true;
+        _normalizeManualOrder();
+        expandedId = ALL_ID; // 展开「全部电台」，排序目标可见
+        _rerender();
+        if (window.showToast) window.showToast(_t('fgSortTip'), 'info', 3000);
+    }
+    function exitSortMode() {
+        if (!__sortMode) return;
+        __sortMode = false;
+        _rerender();
+        if (hasManualAllOrder() && window.showToast) window.showToast(_t('fgSortDone'), 'info', 2000);
+    }
+    function isSortMode() { return __sortMode; }
+    // 提交拖拽结果：DOM 行序 → 手动序（规范 key），落盘
+    function _commitDragOrder(grid) {
+        var keys = [];
+        for (var i = 0; i < grid.children.length; i++) {
+            var k = grid.children[i].getAttribute ? grid.children[i].getAttribute('data-key') : null;
+            if (k) keys.push(k);
+        }
+        if (keys.length) { __manualAllOrder = keys; saveManualOrder(); return true; }
+        return false;
+    }
+
+    // ============ 排序模式（「全部电台」手动序） ============
+    function enterSortMode() {
+        if (__sortMode) return;
+        __sortMode = true;
+        _normalizeManualOrder();
+        expandedId = ALL_ID; // 展开「全部电台」，排序目标可见
+        _rerender();
+        if (window.showToast) window.showToast(_t('fgSortTip'), 'info', 3000);
+    }
+    function exitSortMode() {
+        if (!__sortMode) return;
+        __sortMode = false;
+        _rerender();
+        if (hasManualAllOrder() && window.showToast) window.showToast(_t('fgSortDone'), 'info', 2000);
+    }
+    function isSortMode() { return __sortMode; }
+    // 提交拖拽结果：DOM 行序 → 手动序（规范 key），落盘
+    function _commitDragOrder(grid) {
+        var keys = [];
+        for (var i = 0; i < grid.children.length; i++) {
+            var k = grid.children[i].getAttribute ? grid.children[i].getAttribute('data-key') : null;
+            if (k) keys.push(k);
+        }
+        if (keys.length) { __manualAllOrder = keys; saveManualOrder(); return true; }
+        return false;
+    }
+
     // 绑定收藏页交互：每次重绘后调用
     function bind(container) {
         if (!container) return;
@@ -537,35 +692,91 @@
         if (newBtn) {
             newBtn.addEventListener('click', function (e) { e.stopPropagation(); createGroup(); });
         }
-        // 分组区交互（事件委托；container 在重绘时元素不变，仅绑定一次）
-        // 该委托同时覆盖「全部电台」的折叠头（id = ALL_ID），两者共用一套手风琴逻辑
-        if (!container._fgClickBound) {
-            container.addEventListener('click', function (e) {
-                var el = e.target.closest ? e.target.closest('[data-action]') : null;
-                if (!el) return;
-                var action = el.getAttribute('data-action');
-                // 分组 id 从最近的 [data-group-id] 上取，不只看被点元素本身：
-                // 点击名称/箭头时被点的是内层 span，id 在头部 .fav-group-header 上
-                var gidEl = el.closest ? el.closest('[data-group-id]') : null;
-                var gid = gidEl ? gidEl.getAttribute('data-group-id') : el.getAttribute('data-group-id');
-                if (action === 'toggle') toggleGroup(gid);
-                else if (action === 'rename') renameGroup(gid);
-                else if (action === 'dissolve') dissolveGroup(gid);
-                else if (action === 'add') _showSelectionModal(gid, 'add');
-                else if (action === 'remove') _showSelectionModal(gid, 'remove');
-                else if (action === 'more') _showGroupMenu(gid);
+        // 排序按钮（全部电台手动序；切换时展开全部电台视图）
+        var sortBtn = container.querySelector('#fgSortBtn');
+        if (sortBtn) {
+            sortBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (__sortMode) { exitSortMode(); }
+                else { enterSortMode(); }
             });
-            container._fgClickBound = true;
+        }
+        var resetBtn = container.querySelector('#fgSortResetBtn');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                clearManualOrder();
+                if (__sortMode) { __sortMode = false; _rerender(); }
+                if (window.showToast) window.showToast(_t('fgSortReset') + ' · ' + _t('fgSortTip'), 'info', 2500);
+            });
+        }
+        // 排序拖拽（指针事件，移动端兼容）：仅「全部电台」组可拖，拖动结果写入手动序
+        if (!container._fgDragBound) {
+            container._fgDragBound = true;
+            var _drag = null;
+            container.addEventListener('pointerdown', function (e) {
+                if (!__sortMode) return;
+                var handle = e.target.closest ? e.target.closest('.fg-drag-handle') : null;
+                if (!handle) return;
+                var cell = handle.closest('.fg-sort-cell');
+                if (!cell) return;
+                e.preventDefault();
+                try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+                _drag = { cell: cell, pid: e.pointerId, moved: false, sx: e.clientX, sy: e.clientY, grid: cell.parentElement };
+            });
+            container.addEventListener('pointermove', function (e) {
+                if (!_drag || e.pointerId !== _drag.pid) return;
+                if (!_drag.moved) {
+                    if (Math.abs(e.clientX - _drag.sx) + Math.abs(e.clientY - _drag.sy) < 8) return;
+                    _drag.moved = true;
+                    _drag.cell.classList.add('fg-dragging');
+                    _drag.grid.classList.add('fg-drag-active');
+                }
+                var target = null, at = document.elementFromPoint(e.clientX, e.clientY);
+                if (at) {
+                    var c = at.closest ? at.closest('.fg-sort-cell') : null;
+                    if (c && c !== _drag.cell && _drag.grid.contains(c)) target = c;
+                }
+                if (target) {
+                    var before = e.clientY < (target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2);
+                    _drag.grid.insertBefore(_drag.cell, before ? target : target.nextSibling);
+                }
+            });
+            function _endDrag(e) {
+                if (!_drag || e.pointerId !== _drag.pid) return;
+                var d = _drag; _drag = null;
+                d.cell.classList.remove('fg-dragging');
+                d.grid.classList.remove('fg-drag-active');
+                if (!d.moved) return;
+                if (_commitDragOrder(d.grid)) {
+                    if (window.showToast) window.showToast(_t('fgSortTip'), 'info', 1500);
+                }
+                _rerender(); // 按新序重绘，手柄、顺序及提示同步
+            }
+            container.addEventListener('pointerup', _endDrag);
+            container.addEventListener('pointercancel', _endDrag);
         }
     }
 
     load();
+    loadManualOrder();
+console.log('DBG module', JSON.stringify(localStorage?localStorage:_s))
 
     window.FavGroups = {
         ALL_ID: ALL_ID, // 「全部电台」在同一个手风琴里的 id，供 station-manager 渲染其折叠头
         renderSectionHTML: renderSectionHTML,
         isOpen: function (id) { return expandedId === id; },
         expand: function (id) { expandedId = id; _rerender(); },
+        isSortMode: function () { return __sortMode; },
+        enterSortMode: enterSortMode,
+        exitSortMode: exitSortMode,
+        hasManualAllOrder: hasManualAllOrder,
+        clearManualOrder: clearManualOrder,
+        allDisplayStations: allDisplayStations,
+        allOrderedStations: allOrderedStations,
+        allOrderIndexMap: allOrderIndexMap,
+        reorderByAllOrder: reorderByAllOrder,
+        canonKey: _canonKey,
         bind: bind,
         getGroupStations: getGroupStations,
         load: load,
