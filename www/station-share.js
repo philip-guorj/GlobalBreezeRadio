@@ -805,7 +805,7 @@
 
     // 同步顶部分类标签高亮：按 data-category 精确匹配，category 为 null/无匹配时全部取消
     window._syncCategoryTabs = function(category) {
-        // 1384（BACKLOG①）：收藏页退出顶部 tab 显化——进入收藏页时 tab 让位给「← 推荐」返回钮
+        // 1384（BACKLOG①）：收藏页退出顶部 tab 显化——进入收藏页时 tab 让位给「← 主页」返回钮
         var isFav = (category === 'favorites');
         document.querySelectorAll('.category-tab').forEach(function(tab) {
             tab.style.visibility = isFav ? 'hidden' : '';
@@ -817,7 +817,7 @@
         });
         var backBtn = document.getElementById('favBackBtn');
         if (backBtn) backBtn.style.display = isFav ? '' : 'none';
-        // 2026-11-08：推荐页取消「推荐」页标题这行；只有收藏页的「← 推荐」返回钮需要这行
+        // 2026-11-08：推荐页取消「推荐」页标题这行；只有收藏页的「← 主页」返回钮需要这行
         var tabsRow = document.getElementById('categoryTabs');
         if (tabsRow) tabsRow.style.display = isFav ? '' : 'none';
     };
