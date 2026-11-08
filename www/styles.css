@@ -3686,6 +3686,37 @@
         .category-tab:active {
             transform: scale(0.95);
         }
+        /* 1384（BACKLOG①）：顶栏「← 推荐」返回钮——仅收藏页显示；深色顶栏亮字，规格同 tab */
+        .category-back-btn {
+            padding: 4px 12px;
+            min-height: 44px;
+            border: none;
+            background: transparent;
+            color: rgba(255,255,255,0.78);
+            font-size: var(--font-14);
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .category-back-btn:active { color: #ffffff; transform: scale(0.95); }
+        /* 收藏页退出顶部显化（index.html 挂类隐藏；程序化入口不受影响） */
+        .fav-tab-hidden { display: none; }
+        /* 1384（BACKLOG①）：推荐页「我的收藏」栏目标题行右侧『编辑』按钮——扁平文字钮；该栏目发丝渐变线让位给按钮 */
+        .rec-sec-edit {
+            flex-shrink: 0;
+            margin-left: auto;
+            align-self: center;
+            border: none;
+            background: transparent;
+            color: var(--gray-500);
+            font-size: var(--font-12);
+            padding: 4px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .rec-sec-edit:active { color: var(--primary); background: rgba(0,0,0,0.05); }
+        html.br-dark-mode .rec-sec-edit:active { background: rgba(255,255,255,0.08); }
+        .recommend-section[data-section-key="recommend-favorites"] .recommend-header::after { display: none; }
 
         /* ============ 页面容器 ============ */
         .page-container {

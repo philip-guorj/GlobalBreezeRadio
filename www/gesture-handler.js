@@ -27,9 +27,10 @@ function getCategoryOrder() {
     for (var i = 0; i < tabs.length; i++) {
         var cat = tabs[i].getAttribute('data-category');
         // 2026-11-06 起「历史」并入首页视图（第三个顶部 tab），与推荐/收藏一同参与左右滑动
-        if (cat) order.push(cat);
+        // 1384（BACKLOG①）：隐藏的 tab（收藏页已退出顶部显化）不参与左右滑动切换
+        if (cat && tabs[i].offsetParent !== null) order.push(cat);
     }
-    return order.length ? order : ['recommend', 'favorites', 'history'];
+    return order.length ? order : ['recommend'];
 }
 
 // ============ 下拉刷新状态 ============

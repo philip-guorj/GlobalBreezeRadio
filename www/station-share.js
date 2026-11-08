@@ -805,13 +805,18 @@
 
     // 同步顶部分类标签高亮：按 data-category 精确匹配，category 为 null/无匹配时全部取消
     window._syncCategoryTabs = function(category) {
+        // 1384（BACKLOG①）：收藏页退出顶部 tab 显化——进入收藏页时 tab 让位给「← 推荐」返回钮
+        var isFav = (category === 'favorites');
         document.querySelectorAll('.category-tab').forEach(function(tab) {
+            tab.style.visibility = isFav ? 'hidden' : '';
             if (category && tab.getAttribute('data-category') === category) {
                 tab.classList.add('active');
             } else {
                 tab.classList.remove('active');
             }
         });
+        var backBtn = document.getElementById('favBackBtn');
+        if (backBtn) backBtn.style.display = isFav ? '' : 'none';
     };
 
     /**

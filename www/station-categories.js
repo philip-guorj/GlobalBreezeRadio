@@ -93,7 +93,8 @@ window._refreshRecommendFavSection = function() {
             title: _t('catFavorites'),
             sub: _t('catFavoritesSub'),
             sectionKey: 'recommend-favorites',
-            defaultExpand: true
+            defaultExpand: true,
+            headerActionHtml: '<button type="button" class="rec-sec-edit" onclick="switchCategory(\'favorites\')">' + _t('secEdit', '编辑') + '</button>'
         });
         if (old) {
             var w1 = document.createElement('div');
@@ -148,7 +149,8 @@ function _renderRecommendPage(container) {
                 title: _t('catFavorites'),
                 sub: _t('catFavoritesSub'),
                 sectionKey: 'recommend-favorites',
-                defaultExpand: true
+                defaultExpand: true,
+                headerActionHtml: '<button type="button" class="rec-sec-edit" onclick="switchCategory(\'favorites\')">' + _t('secEdit', '编辑') + '</button>'
             });
         }
 
@@ -394,6 +396,7 @@ function _renderRecommendPage(container) {
             html += '</div>';
         }
         html += '</div>';
+        if (opts.headerActionHtml) html += opts.headerActionHtml;
         html += '</div>';
         html += '<div class="recommend-grid" data-list-grid="' + opts.sectionKey + '">'
             + (opts.placeholder ? '<div class="recommend-loading">' + _skeletonGrid(8) + '</div>' : '')
