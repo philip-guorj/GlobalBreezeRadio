@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1397 | 7.0.5 | 2026-11-09 | patch | 修复极简播放页三条验收问题：关闭后全屏面板残留 pointer-events 挡住整页点击；el.infoAILabel 未赋值致 renderStation 抛错（切台不刷新/信息页与相似页空白） |
 | 1396 | 7.0.4 | 2026-11-09 | patch | 探索页『语种』『关键词』字体/字号对齐栏目标题『地区』(无衬线+--font-13) |
 | 1395 | 7.0.3 | 2026-11-09 | patch | pure-listen.js 补全为最终完整结构（1393/1394 批因补丁脚本漏写盘只落了内容层：补 3D翻面循环/粘性换台/chips按主页DOM动态收集/VIP助手等交互层；修复极简播放页拉不起来的根因） |
 | 1394 | 7.0.2 | 2026-11-09 | patch | 修复极简播放页拉不起来（pure-listen.js 恢复主会话最终结构：06252bf7 混合版缺 isVipNow 等定义致 open() 抛 ReferenceError）+ 去掉浮动播放页（呼出动作由极简播放页接管：openStationPlayerPage→PureListen.open，迷你条双击/展开箭头/分类卡片等原入口一律开极简页；#stationPlayerPage DOM 移除；VIP 门控移到极简页内容层） |

@@ -8045,6 +8045,10 @@ body.pl-open { overflow: hidden; }
     background: #10131f; /* 兜底底色（scrim 之下的安全网） */
 }
 .pl-view.pl-active { opacity: 1; pointer-events: auto; }
+/* 1397：关闭后 .pl-view 为 pointer-events:none，但其后代 .pl-pane-on 显式声明了
+   pointer-events:auto（CSS 继承可被子元素覆盖），会残留一块全屏命中层挡住整页点击。
+   未激活态强制让当前页也不可命中，修「全页点击失效」。 */
+.pl-view:not(.pl-active) .pl-pane-on { pointer-events: none; }
 .pl-bg { display: none; } /* 1386 方案A：单色背景，去图标模糊底图 */
 /* scrim：明暗双套核心（light 白雾 / dark 黑雾） */
 .pl-view::before {

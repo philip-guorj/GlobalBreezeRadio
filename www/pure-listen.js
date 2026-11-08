@@ -330,6 +330,7 @@
         el.infoName = $('plInfoName'); el.infoCountry = $('plInfoCountry');
         el.infoState = $('plInfoState'); el.infoDelay = $('plInfoDelay'); el.infoRate = $('plInfoRate');
         el.infoType = $('plInfoType'); el.infoClicks = $('plInfoClicks'); el.infoAI = $('plInfoAI');
+        el.infoAILabel = $('plInfoAILabel');
         el.infoLang = $('plInfoLang'); el.infoTags = $('plInfoTags');
         el.simList = $('plSimList'); el.simReason = $('plSimReason');
 

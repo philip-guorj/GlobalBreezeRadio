@@ -861,72 +861,17 @@
     };
 
 
+    // 1394（用户插入）：浮动播放页已移除——「呼出」动作全部由极简播放页（PureListen）接管。
+    // 原调用点（迷你条双击/展开箭头、分类卡片、历史直连等）统一走此入口，改为打开极简播放页；
+    // VIP 门控移到极简页内容层（AI 简介 / 相似电台推荐），呼出本身不再设 VIP 闸门。
     window.openStationPlayerPage = function(station, index) {
-        if (!station) return;
-        // VIP 门控：完整浮动播放页仅对登录 VIP 开放（全平台，含 Android）；
-        // 免费用户/游客改为弹出升级引导，而非打开页面。底部迷你条保持免费。
-        // 受服务端总开关控制：BR_VIP_GATE_ENABLED 关闭时 isEnforced()=false，所有人可打开。
-        if (window.Entitlement && window.Entitlement.isEnforced() && !window.Entitlement.isVip()) {
-            if (typeof window.Entitlement.showVipPrompt === 'function') window.Entitlement.showVipPrompt('浮动播放页');
-            return;
-        }
-        _settleSppView();  // P0：上次 SPP 未关闭则先结算（兜底）
-        _sppState.station = station;
-        _sppState.index = (typeof index === 'number') ? index : -1;
-        _markSppViewOpen();  // P0 埋点：开始计时浮动播放页停留
-
-        const page = document.getElementById('stationPlayerPage');
-        if (!page) return;
-
-        // 全屏 modal：覆盖整个视口
-        page.style.top = '0';
-
-        const logo = document.getElementById('sppLogo');
-        if (logo) {
-            logo.classList.remove('spinning');
-            window._faviconBindImg(logo, station.favicon, station);
-        }
-        document.getElementById('sppName').textContent = station.name || (window.t ? window.t('unknownStation') : '电台');
-        if (window.renderHqBadge) window.renderHqBadge(station);
-        const flag = (typeof window.countryToFlag === 'function') ? window.countryToFlag(station.countrycode || '') : '';
-        const locParts = [];
-        if (flag) locParts.push(flag);
-        if (station.country) locParts.push(station.country);
-        if (station.language) locParts.push('🌐 ' + station.language);
-        document.getElementById('sppLoc').textContent = locParts.join('  ') || '—';
-
-        _fillMeta(station);
-        _loadDescription(station);
-        _renderSppRecWithRetry(station);
-        _updateSppPlayBtn();
-        _syncAllFavButtons();
-
-        page.classList.remove('hidden');
-        page.setAttribute('aria-hidden', 'false');
-        if (!_sppState.opened) { void page.offsetWidth; }  // 强制 reflow，确保滑入动画
-        page.classList.add('open');
-        _sppState.opened = true;
-
-        // 回到顶端（点击相似推荐重开时，重置滚动位置）
-        const body = document.getElementById('sppBody');
-        if (body) body.scrollTop = 0;
-
-        // 2026-11-04 审核合规：recordTimer（下载按钮状态轮询）已随离线下载功能移除
-
-        _bindSppEvents();
+        if (window.PureListen && typeof window.PureListen.open === 'function') window.PureListen.open();
     };
 
     window.closeStationPlayerPage = function() {
-        const page = document.getElementById('stationPlayerPage');
-        if (!page || !_sppState.opened) return;
-        _settleSppView();  // P0 埋点：结算浮动播放页停留时长并上报
-        page.classList.remove('open');
-        _sppState.opened = false;
-        setTimeout(function(){ page.classList.add('hidden'); page.setAttribute('aria-hidden', 'true'); }, 340);
-        // 收起后收缩为迷你滚动字幕
-        _showSppMini();
+        // 浮动播放页已移除；保留空实现兼容旧调用方（gesture-handler 下滑收起等）
     };
-    window.isStationPlayerOpen = function() { return _sppState && _sppState.opened === true; };
+    window.isStationPlayerOpen = function() { return false; };
 
     // 剥净路由前缀：exoplayer:// -> 可选一层 direct:// / tencent:// -> 真实 HTTP URL。
     // 单一职责，供 playStationByUrl / playDirectUrl 复用（与 cache-system.js getRealAudioUrl 同范式）。
