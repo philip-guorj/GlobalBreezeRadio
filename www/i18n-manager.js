@@ -892,7 +892,7 @@ const translations = {
         mineSyncFailed: '同步失败',
         aiSearching: 'AI 智能搜索中...',
         aiVipRequired: 'AI 智能搜索为会员功能，开通后可用',
-        aiSearchBtn: '大白话',
+        aiSearchBtn: 'AI接入',
         aiNeedKeyword: '先输入想听的场景或内容，再用 AI 搜索',
         aiNoResult: '没找到贴合的电台，换个说法试试',
         aiUnderstood: 'AI 理解为：',

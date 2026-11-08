@@ -264,10 +264,7 @@ function handleTouchEnd(e) {
         return;
     }
 
-    // 检测分类标签切换滑动（仅主页内分类；历史页已移出滑动切换列表，只能经底部 tab 进入）
-    var isHome = (typeof window.getCurrentPage === 'function' && window.getCurrentPage() === 'home');
-    if (!isHome) return;
-
+    // 左右滑动切换一级页面（主页 / 探索 / 我的）——不再限定主页
     var touch = e.changedTouches[0];
     if (!touch) return;
 
@@ -280,34 +277,22 @@ function handleTouchEnd(e) {
     // 跳过横向滚动容器内的滑动
     if (isInsideHorizontalScroll(e.target)) return;
 
-    // 主页 → 分类间滑动切换
+    // 左右滑动：主页 / 探索 / 我的 三个一级页面切换
     {
-        // 获取当前分类
-        var currentCat = 'recommend';
-        var activeTab = document.querySelector('.category-tab.active');
-        if (activeTab) {
-            currentCat = activeTab.getAttribute('data-category') || 'recommend';
-        }
-
-        var categoryOrder = getCategoryOrder();
-        var currentIdx = categoryOrder.indexOf(currentCat);
-        if (currentIdx === -1) return;
-
-        var nextIdx;
-        if (deltaX < 0) {
-            nextIdx = Math.min(currentIdx + 1, categoryOrder.length - 1);
-        } else {
-            nextIdx = Math.max(currentIdx - 1, 0);
-        }
-
-        if (nextIdx !== currentIdx) {
-            var nextCat = categoryOrder[nextIdx];
-            var nextTab = document.querySelector('.category-tab[data-category="' + nextCat + '"]');
-            if (nextTab && typeof window.switchCategory === 'function') {
-                window.switchCategory(nextCat, nextTab);
+        var currentPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
+        var pageOrder = ['home', 'explore', 'mine'];
+        var currentIdx = pageOrder.indexOf(currentPage);
+        if (currentIdx !== -1) {
+            var nextIdx;
+            if (deltaX < 0) {
+                nextIdx = Math.min(currentIdx + 1, pageOrder.length - 1); // 左滑 → 下一页
+            } else {
+                nextIdx = Math.max(currentIdx - 1, 0); // 右滑 → 上一页
+            }
+            if (nextIdx !== currentIdx && typeof window.switchPage === 'function') {
+                window.switchPage(pageOrder[nextIdx]);
             }
         }
-        // 最后一个分类之后不再滑动进入历史页（已移出滑动切换列表）
     }
 }
 

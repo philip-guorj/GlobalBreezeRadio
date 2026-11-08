@@ -46,6 +46,10 @@
         similar: [],
         similarFor: '',
         similarDone: false,
+        stepDir: 1,          // 1386: 最近换台方向（1=下一台/-1=上一台，驱动粘性换台动画）
+        progFor: '',         // 1386: 节目名（EPG）在途请求守卫
+        progCache: {},       // 1386: uuid → {ts, title}（60s 缓存，与 epg-now 同窗口）
+        aiFor: '',           // 1386: AI 简介在途请求守卫
         timer: null,
         touch: null
     };
@@ -194,22 +198,38 @@
         root = document.createElement('div');
         root.id = 'pureListenView';
         root.className = 'pl-view';
+        // 1386（方案A 阀式收音机）：调谐表盘刻度（60 格，每 5 格长刻）
+        var dialTicks = '';
+        for (var di = 0; di < 60; di++) {
+            var dm = (di % 5 === 0);
+            dialTicks += '<line class="pl-tick' + (dm ? ' pl-tick-major' : '') + '" x1="125" y1="' + (dm ? 9 : 5) + '" x2="125" y2="' + (dm ? 21 : 15) + '" stroke-width="' + (dm ? 1.6 : 1) + '" transform="rotate(' + (di * 6) + ' 125 125)"/>';
+        }
         root.innerHTML =
             '<div class="pl-bg" id="plBg" aria-hidden="true"></div>' +
             '<div class="pl-viewport" id="plViewport">' +
                 '<div class="pl-track" id="plTrack">' +
                     '<section class="pl-panel pl-panel-cover">' +
-                        '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
-                        '<div class="pl-name" id="plName"></div>' +
-                        '<div class="pl-country" id="plCountry"></div>' +
-                        '<button type="button" class="pl-play" id="plPlayBtn" aria-label="' + t('purePlayPause', '播放/暂停') + '">' +
-                            '<svg class="pl-ico pl-ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>' +
-                            '<svg class="pl-ico pl-ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>' +
-                        '</button>' +
+                        '<div class="pl-hero" id="plHero">' +
+                            '<div class="pl-dial">' +
+                                '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true"><circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle><g>' + dialTicks + '</g></svg>' +
+                                '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
+                            '</div>' +
+                            '<div class="pl-name" id="plName"></div>' +
+                            '<div class="pl-prog" id="plProg" style="display:none"></div>' +
+                            '<div class="pl-country" id="plCountry"></div>' +
+                        '</div>' +
+                        '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
+                        '<div class="pl-ctrls">' +
+                            '<button type="button" class="pl-ctl pl-prev" id="plPrevBtn" aria-label="' + t('purePrev', '上一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5l-10 7 10 7z"/></svg></button>' +
+                            '<button type="button" class="pl-play" id="plPlayBtn" aria-label="' + t('purePlayPause', '播放/暂停') + '">' +
+                                '<svg class="pl-ico pl-ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>' +
+                                '<svg class="pl-ico pl-ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>' +
+                            '</button>' +
+                            '<button type="button" class="pl-ctl pl-next" id="plNextBtn" aria-label="' + t('pureNext', '下一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l10 7-10 7z"/></svg></button>' +
+                        '</div>' +
                         '<div class="pl-dots" id="plDots">' +
                             '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
                         '</div>' +
-                        '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
                         '<div class="pl-hint" id="plHint"></div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-info">' +
@@ -217,24 +237,35 @@
                         '<div class="pl-info-card">' +
                             '<div class="pl-info-name" id="plInfoName"></div>' +
                             '<div class="pl-info-row"><span id="plInfoCountryLabel"></span><b id="plInfoCountry"></b></div>' +
+                            '<div class="pl-info-row"><span id="plInfoStateLabel"></span><b id="plInfoState"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoLangLabel"></span><b id="plInfoLang"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoTagsLabel"></span><b id="plInfoTags"></b></div>' +
+                            '<div class="pl-info-row"><span id="plInfoDelayLabel"></span><b id="plInfoDelay"></b></div>' +
+                            '<div class="pl-info-row"><span id="plInfoRateLabel"></span><b id="plInfoRate"></b></div>' +
+                            '<div class="pl-info-row"><span id="plInfoTypeLabel"></span><b id="plInfoType"></b></div>' +
+                            '<div class="pl-info-row"><span id="plInfoClicksLabel"></span><b id="plInfoClicks"></b></div>' +
+                            '<div class="pl-info-ai"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
                         '</div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-similar">' +
                         '<div class="pl-panel-title" id="plSimTitle"></div>' +
-                        '<div class="pl-sim-list" id="plSimList"></div>' +
+                        '<div class="pl-sim-grid" id="plSimList"></div>' +
+                        '<div class="pl-sim-reason" id="plSimReason"></div>' +
                     '</section>' +
                 '</div>' +
             '</div>';
         document.body.appendChild(root);
 
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName'); el.country = $('plCountry');
+        el.hero = $('plHero'); el.prog = $('plProg');
+        el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.playBtn = $('plPlayBtn'); el.dots = $('plDots'); el.hint = $('plHint');
         el.track = $('plTrack');
         el.infoName = $('plInfoName'); el.infoCountry = $('plInfoCountry');
+        el.infoState = $('plInfoState'); el.infoDelay = $('plInfoDelay'); el.infoRate = $('plInfoRate');
+        el.infoType = $('plInfoType'); el.infoClicks = $('plInfoClicks'); el.infoAI = $('plInfoAI');
         el.infoLang = $('plInfoLang'); el.infoTags = $('plInfoTags');
-        el.simList = $('plSimList');
+        el.simList = $('plSimList'); el.simReason = $('plSimReason');
 
         el.playBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -244,16 +275,17 @@
         el.art.addEventListener('error', function () {
             if (el.art && el.art.getAttribute('src') !== 'app-icon.png') el.art.src = 'app-icon.png';
         });
+        el.prev.addEventListener('click', function (e) { e.stopPropagation(); stepStation(-1); });
+        el.next.addEventListener('click', function (e) { e.stopPropagation(); stepStation(1); });
         el.simList.addEventListener('click', function (e) {
-            var row = e.target && e.target.closest ? e.target.closest('.pl-sim-row') : null;
-            if (!row) return;
+            var card = e.target && e.target.closest ? e.target.closest('.pl-sim-card') : null;
+            if (!card) return;
             e.stopPropagation();
-            var i = parseInt(row.getAttribute('data-sim-idx'), 10);
+            var i = parseInt(card.getAttribute('data-sim-idx'), 10);
             if (!isNaN(i)) playSimilar(i);
         });
         bindGestures();
         bindKeys();
-        window.addEventListener('resize', applyTrackTransform);
         return root;
     }
 
@@ -586,5 +618,27 @@
         close: close,
         isOpen: function () { return state.open; }
     };
+
+    // ---------- 极简模式：点击电台播放后自动弹出极简页 ----------
+    // 收听模式 = 「极简」时，任何入口（推荐页 / 收藏 / 探索 / 搜索）点击电台开始播放，
+    // 都自动打开纯收听全屏页；已打开时不重复触发；纯收听内部切台（playListStation → playStation）
+    // 也走这里，会被 state.open 拦住，不会循环。
+    (function () {
+        var _origPlayStation = window.playStation;
+        if (typeof _origPlayStation !== 'function') return;
+        window.playStation = function () {
+            var r = _origPlayStation.apply(this, arguments);
+            if (getMode() === 'pure' && !state.open) {
+                // 等播放侧把 currentStationIndex 等状态落定，再开全屏，避免首帧显示旧台
+                setTimeout(function () {
+                    if (!state.open) {
+                        try { open(); } catch (e) { console.error('[pure-listen] auto open failed:', e); }
+                    }
+                }, 80);
+            }
+            return r;
+        };
+    })();
+
     console.log('[pure-listen] 模块加载完成');
 })();

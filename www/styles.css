@@ -243,6 +243,8 @@
             overflow: hidden;
             text-overflow: ellipsis;
             color: var(--tod-accent, rgba(255,255,255,0.8));
+            /* 2026-11-08: 去掉推荐页顶部「页标题」时段问候，保留品牌名 */
+            display: none;
         }
         /* 时段氛围点缀色：JS 在横幅上标 data-tod（按手机本地时间每分钟对时） */
         .brand-banner[data-tod="dawn"]      { --tod-accent: #ffdca6; }
@@ -3040,8 +3042,8 @@
             background: var(--card-surface);
             color: var(--gray-700);
             box-shadow: var(--shadow-sm);
-            /* 1277：搜索页文字缩一档（14px→12px） */
-            font-size: 12px;
+            /* 1277：搜索页文字缩一档（14px→12px）；改用语义字号随「文字大小」档位一起缩放 */
+            font-size: var(--font-xs);
             font-weight: 500;
             cursor: pointer;
             transition: background 0.15s, transform 0.15s;
@@ -5804,6 +5806,8 @@
             margin-top: 2px;
             padding: 0;
         }
+        /* 探索页主标题：比其他栏目主标题大一档，和筛选标签建立清晰层级 */
+        #pageExplore .serif-group-title { font-size: var(--font-17); }
         /* 高级质感：无图标独立栏目标题的左侧 accent 竖条（探索/常听/下载等） */
         .serif-accent-bar {
             position: relative;
@@ -7728,7 +7732,7 @@
 /* 1279：探索页顶部操作提示（替代原关键词行；输入框移至磁贴墙下方） */
 .explore-hint {
     padding: 2px 2px 10px;
-    font-size: var(--font-10);
+    font-size: var(--font-xs);
     color: var(--gray-500);
     line-height: 1.5;
 }
@@ -7802,10 +7806,10 @@
     filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .15));
 }
 .explore-tile-name {
-    font-size: var(--font-10); font-weight: 600; color: var(--gray-800);
+    font-size: var(--font-11); font-weight: 600; color: var(--gray-800);
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.explore-tile-badge { font-size: var(--font-8); color: var(--gray-500); }
+.explore-tile-badge { font-size: var(--font-9); color: var(--gray-500); }
 @keyframes explore-tile-in {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
