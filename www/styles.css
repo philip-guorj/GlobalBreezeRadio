@@ -243,8 +243,6 @@
             overflow: hidden;
             text-overflow: ellipsis;
             color: var(--tod-accent, rgba(255,255,255,0.8));
-            /* 2026-11-08: 去掉推荐页顶部「页标题」时段问候，保留品牌名 */
-            display: none;
         }
         /* 时段氛围点缀色：JS 在横幅上标 data-tod（按手机本地时间每分钟对时） */
         .brand-banner[data-tod="dawn"]      { --tod-accent: #ffdca6; }

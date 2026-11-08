@@ -817,6 +817,9 @@
         });
         var backBtn = document.getElementById('favBackBtn');
         if (backBtn) backBtn.style.display = isFav ? '' : 'none';
+        // 2026-11-08：推荐页取消「推荐」页标题这行；只有收藏页的「← 推荐」返回钮需要这行
+        var tabsRow = document.getElementById('categoryTabs');
+        if (tabsRow) tabsRow.style.display = isFav ? '' : 'none';
     };
 
     /**
