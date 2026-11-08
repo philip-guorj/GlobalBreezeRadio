@@ -755,6 +755,12 @@
                     if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
                     return;
                 }
+                // 1386（BACKLOG②）：点台标 → 呼出极简播放页（不参与单击/双击播放手势）
+                if (e.target.closest('#sppMiniLogo')) {
+                    e.stopPropagation();
+                    if (window.PureListen && typeof window.PureListen.open === 'function') window.PureListen.open();
+                    return;
+                }
                 // 双击检测（300ms 内两次单击视为双击，打开浮动页）
                 if (_miniClickTimer) {
                     clearTimeout(_miniClickTimer);

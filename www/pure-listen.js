@@ -396,6 +396,7 @@
             el.country.textContent = '';
             el.art.style.display = 'none';
             el.bg.style.backgroundImage = '';
+            if (el.prog) { el.prog.textContent = ''; el.prog.style.display = 'none'; }
             el.infoName.textContent = '';
             el.infoCountry.textContent = '';
             el.infoLang.textContent = '';
@@ -414,13 +415,135 @@
         el.infoCountry.textContent = stationCountry(st) || '—';
         el.infoLang.textContent = stationLang(st) || '—';
         el.infoTags.textContent = stationTags(st) || '—';
+        // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
+        el.prog.textContent = '';
+        el.prog.style.display = 'none';
+        el.infoState.textContent = String(st.state || '').trim() || '—';
+        el.infoDelay.textContent = (st.delay_ms != null) ? (st.delay_ms + ' ms') : '—';
+        el.infoRate.textContent = (st.audio_speech_rate != null) ? (st.audio_speech_rate + ' ' + t('pureRateUnit', '词/分')) : '—';
+        el.infoType.textContent = audioTypeLabel(st);
+        el.infoClicks.textContent = (st.clickcount != null) ? (Number(st.clickcount).toLocaleString() + ' ' + t('pureClickUnit', '次')) : '—';
+        renderAIBlock(st);
+        loadProgram(st);
         loadSimilar(st);
+    }
+
+    // ---------- 节目名（EPG 当前节目，60s 缓存，与 epg-now 同窗口） ----------
+    function loadProgram(st) {
+        var uuid = stationKey(st);
+        if (!uuid) return;
+        var cached = state.progCache[uuid];
+        if (cached && (Date.now() - cached.ts < 60000)) { showProgram(uuid, cached.title); return; }
+        if (state.progFor === uuid) return;
+        state.progFor = uuid;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+        var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
+        fetch(apiBase + '/station/' + encodeURIComponent(uuid) + '/epg-now',
+            { mode: 'cors', signal: ctl ? ctl.signal : undefined })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (timer) clearTimeout(timer);
+                if (state.progFor === uuid) state.progFor = '';
+                if (!data || !data.has_epg || !data.current || !data.current.title) return;
+                var title = String(data.current.title).trim();
+                if (!title) return;
+                state.progCache[uuid] = { ts: Date.now(), title: title };
+                showProgram(uuid, title);
+            })
+            .catch(function () {
+                if (timer) clearTimeout(timer);
+                if (state.progFor === uuid) state.progFor = '';
+            });
+    }
+    function showProgram(uuid, title) {
+        // 仅当前台仍是该站时才上屏（切台竞态防护）
+        if (stationKey(currentStation()) !== uuid) return;
+        if (!title) { el.prog.style.display = 'none'; return; }
+        el.prog.textContent = title;
+        el.prog.style.display = '';
+    }
+
+    // ---------- AI 简介（1391 插入①：VIP 权益；每站每语言一次，拒绝服务端模板兜底文案） ----------
+    function loadAI(st) {
+        var uuid = stationKey(st);
+        if (!uuid) return;
+        var lang = 'zh';
+        try {
+            var ui = String(window.getLanguage ? window.getLanguage() : 'zh').toLowerCase();
+            if (ui.indexOf('en') === 0) lang = 'en';
+        } catch (e) {}
+        if (!st._plAI) st._plAI = {};
+        if (st._plAI[lang]) { applyAI(uuid, st._plAI[lang]); return; }
+        if (state.aiFor === uuid + ':' + lang) return;
+        state.aiFor = uuid + ':' + lang;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+        var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : null;
+        fetch(apiBase + '/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang,
+            { mode: 'cors', signal: ctl ? ctl.signal : undefined })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (timer) clearTimeout(timer);
+                if (state.aiFor === uuid + ':' + lang) state.aiFor = '';
+                var text = data ? (data.description || data.ai_description || data.text || '') : '';
+                text = String(text || '').trim();
+                if (!text) return;
+                if (data && data.source === 'fallback') return; // 服务端拼的模板不算 AI 简介
+                if (/，来自.+电台，标签:/.test(text)) return;
+                if (/,\s*a\s.*\sradio station from .*\. Tags:/i.test(text)) return;
+                if (lang === 'zh') {
+                    var zh = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+                    if (zh / Math.max(text.length, 1) < 0.3) return;
+                }
+                st._plAI[lang] = text;
+                try { st.ai_description = text; } catch (e) {}
+                applyAI(uuid, text);
+            })
+            .catch(function () {
+                if (timer) clearTimeout(timer);
+                if (state.aiFor === uuid + ':' + lang) state.aiFor = '';
+            });
+    }
+    function applyAI(uuid, text) {
+        if (stationKey(currentStation()) !== uuid) return;
+        el.infoAI.textContent = text;
+    }
+    // 信息页 AI 简介块：非 VIP 显示权益锁（点按弹开通引导），VIP 才发请求
+    function renderAIBlock(st) {
+        var box = $('plInfoAIBox');
+        if (!box) return;
+        if (!isVipNow()) {
+            box.classList.add('pl-vip-lock');
+            el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
+            el.infoAI.textContent = t('pureVipAI', 'AI 简介为 VIP 权益，开通后可用');
+            box.onclick = function () { showVipPrompt('AI 简介'); };
+            return;
+        }
+        box.classList.remove('pl-vip-lock');
+        box.onclick = null;
+        el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
+        el.infoAI.textContent = '';
+        loadAI(st);
+    }
+    function audioTypeLabel(st) {
+        var v = String(st.audio_type || '').trim().toLowerCase();
+        if (!v) return '—';
+        var map = {
+            music: t('pureTypeMusic', '音乐'),
+            news: t('pureTypeNews', '新闻'),
+            talk: t('pureTypeTalk', '谈话'),
+            other: t('pureTypeOther', '其他')
+        };
+        return map[v] || v;
     }
 
     function renderPlayState(paused) {
         el.playBtn.classList.toggle('pl-paused', !!paused);
         el.playBtn.classList.toggle('pl-playing', !paused);
         el.playBtn.setAttribute('aria-label', paused ? t('purePlay', '播放') : t('purePause', '暂停'));
+        // 1386：播放中台标持续旋转（CSS 动画，暂停停转）
+        if (root) root.classList.toggle('pl-is-playing', !paused);
     }
 
     // ---------- 播放/暂停：点击乐观翻转 + audio 事件回正（不等 300ms 轮询） ----------
@@ -455,7 +578,7 @@
     }
 
     function renderStaticLabels() {
-        if (el.hint) el.hint.textContent = t('pureHint', '左滑看电台信息 · 右滑退出 · 上下滑切台 · 点按播放/暂停');
+        if (el.hint) el.hint.textContent = t('pureHint', '左滑翻页 · 右滑退出 · 上下滑换台 · 点按播放/暂停');
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var simTitle = $('plSimTitle');
@@ -464,12 +587,18 @@
         if (cl) cl.textContent = t('pureInfoCountry', '国家/地区');
         if (ll) ll.textContent = t('pureInfoLanguage', '语言');
         if (tl) tl.textContent = t('pureInfoTags', '标签');
+        var sl = $('plInfoStateLabel'), dl = $('plInfoDelayLabel'), rl = $('plInfoRateLabel');
+        var yl = $('plInfoTypeLabel'), kl = $('plInfoClicksLabel');
+        if (sl) sl.textContent = t('pureInfoState', '省州');
+        if (dl) dl.textContent = t('pureInfoDelay', '延迟');
+        if (rl) rl.textContent = t('pureInfoRate', '语速');
+        if (yl) yl.textContent = t('pureInfoType', '内容类型');
+        if (kl) kl.textContent = t('pureInfoClicks', '点击播放');
         var srcBtns = document.querySelectorAll('.pl-src-btn');
         for (var i = 0; i < srcBtns.length; i++) {
             var k = srcBtns[i].getAttribute('data-plsrc');
-            for (var j = 0; j < SRC_SECTIONS.length; j++) {
-                if (SRC_SECTIONS[j].key === k) { srcBtns[i].textContent = t(SRC_SECTIONS[j].i18n, SRC_SECTIONS[j].fb); break; }
-            }
+            var meta = srcLabelOf(k);
+            if (meta) srcBtns[i].textContent = t(meta.i18n, meta.fb);
         }
     }
 
@@ -477,6 +606,13 @@
     function loadSimilar(st) {
         var uuid = st.station_uuid || st.id || '';
         state.similarDone = false;
+        // 1391（插入①）：相似电台推荐为 VIP 权益——非 VIP 不发请求，直接出权益锁
+        if (!isVipNow()) {
+            state.similar = [];
+            state.similarDone = true;
+            renderSimilar();
+            return;
+        }
         if (state.similarFor === uuid && state.similar.length) { renderSimilar(); return; }
         state.similarFor = uuid;
         if (!uuid) { state.similarDone = true; renderSimilar(); return; }
@@ -484,13 +620,13 @@
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
         var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
-        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=8',
+        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12',
             { mode: 'cors', signal: ctl ? ctl.signal : undefined })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (timer) clearTimeout(timer);
                 if (state.similarFor !== uuid) return;
-                state.similar = (data && Array.isArray(data.data)) ? data.data.slice(0, 8) : [];
+                state.similar = (data && Array.isArray(data.data)) ? data.data.slice(0, 12) : [];
                 state.similarDone = true;
                 renderSimilar();
             })
@@ -502,8 +638,19 @@
 
     function renderSimilar() {
         var st = currentStation();
-        var loading = (state.similarFor === stationKey(st)) && !state.similarDone;
         var html = '';
+        if (!isVipNow()) {
+            // 1391（插入①）：VIP 权益锁卡片（点按弹开通引导）
+            html = '<div class="pl-sim-lock">' +
+                '<span class="pl-sim-lock-ico" aria-hidden="true">VIP</span>' +
+                '<span class="pl-sim-lock-text">' + t('pureVipSim', '相似电台推荐为 VIP 权益，开通后查看并点台收听') + '</span>' +
+                '<button type="button" class="pl-sim-lock-btn">' + t('pureVipOpen', '开通 VIP') + '</button>' +
+            '</div>';
+            el.simList.innerHTML = html;
+            el.simReason.textContent = '';
+            return;
+        }
+        var loading = (st && state.similarFor === stationKey(st)) && !state.similarDone;
         if (loading) {
             html = '<div class="pl-sim-empty">' + t('pureSimilarLoading', '加载中…') + '</div>';
         } else if (!state.similar.length) {
@@ -513,14 +660,48 @@
                 var s = state.similar[i];
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
-                html += '<div class="pl-sim-row" data-sim-idx="' + i + '">' +
-                    '<img class="pl-sim-art" src="' + src + '" alt="" loading="lazy">' +
+                // 1386：方形卡片网格（4 列，最多 12 个），名称单行省略
+                html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
+                    '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
-                    '<span class="pl-sim-country">' + escapeHtml(stationCountry(s)) + '</span>' +
                 '</div>';
             }
         }
         el.simList.innerHTML = html;
+        // 1386：底部显示筛选理由（当前台与相似台的共同特征，首个命中优先）
+        el.simReason.textContent = (state.similar.length && st)
+            ? t('pureSimReason', '筛选理由') + '：' + simReasonText(st, state.similar)
+            : '';
+    }
+    function simReasonText(cur, sims) {
+        var out = [];
+        var curLang = stationLang(cur).toLowerCase();
+        var curCC = String(cur.countrycode || '').trim().toUpperCase();
+        var curTags = {};
+        String(cur.tags_enriched || cur.tags || '').split(/[,，|]/).forEach(function (x) {
+            var k = x.trim().toLowerCase();
+            if (k) curTags[k] = x.trim();
+        });
+        for (var i = 0; i < sims.length; i++) {
+            var s = sims[i] || {};
+            var sLang = String(s.language || s.languagecodes || '').trim().toLowerCase();
+            if (out.length === 0 && curLang && sLang === curLang) {
+                out.push(t('pureSimRLang', '语言相同') + '（' + stationLang(cur) + '）');
+            }
+            var sCC = String(s.countrycode || '').trim().toUpperCase();
+            if (out.length < 2 && curCC && sCC === curCC) {
+                out.push(t('pureSimRCC', '同国家') + '（' + curCC + '）');
+            }
+            if (out.length < 3) {
+                var sTags = String(s.tags_enriched || s.tags || '').split(/[,，|]/);
+                for (var j = 0; j < sTags.length; j++) {
+                    var k2 = sTags[j].trim().toLowerCase();
+                    if (k2 && curTags[k2]) { out.push(t('pureSimRTag', '相似标签') + '（' + curTags[k2] + '）'); break; }
+                }
+            }
+        }
+        if (!out.length) out.push(t('pureSimRAlgo', '综合特征算法匹配'));
+        return out.join(' · ');
     }
 
     function escapeHtml(s) {
@@ -529,7 +710,14 @@
         });
     }
 
-    function playSimilar(i) { playListStation(state.similar[i]); }
+    function playSimilar(i) {
+        var st = state.similar[i];
+        if (!st) return;
+        // 1391（插入②）：点卡片 → 立即切回极简播放页（封面页）并播放该台
+        state.stationKey = '';  // 作废基线：轮询（≤300ms）检测到换台后刷新封面内容
+        setPane(0, true);      // 即时回到封面页
+        playListStation(st);
+    }
 
     // ---------- 状态同步（轮询：换台/暂停态，轻量 300ms） ----------
     function startPolling() {
@@ -550,6 +738,13 @@
                 state.lastPaused = paused;
                 renderPlayState(paused);
             }
+            // 1391（插入①）：VIP 状态变化（开通/到期）→ 即时刷新 AI 简介块与相似页门控
+            var vip = isVipNow();
+            if (state.lastVip !== null && vip !== state.lastVip) {
+                var st2 = currentStation();
+                if (st2) { renderAIBlock(st2); loadSimilar(st2); }
+            }
+            state.lastVip = vip;
         }, 300);
     }
     function stopPolling() {
@@ -564,13 +759,16 @@
         state.open = true;
         state.pane = 0;
         state.lastPaused = null;
+        state.lastVip = isVipNow();
+        state.aiFor = '';
+        state.progFor = '';
         setPane(0, true);
         root.classList.add('pl-active');
         try { document.body.classList.add('pl-open'); } catch (e) {}
         renderStation();
         renderStaticLabels();
         syncEntries();
-        syncSrcUI();
+        syncSrcUI(true); // 1391（插入③）：chips 按主页实际栏目重建
         state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
         startPolling();
         var audio = $('audioPlayer');

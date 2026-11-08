@@ -8045,12 +8045,7 @@ body.pl-open { overflow: hidden; }
     background: #10131f; /* 兜底底色（scrim 之下的安全网） */
 }
 .pl-view.pl-active { opacity: 1; pointer-events: auto; }
-.pl-bg {
-    position: absolute; left: -60px; top: -60px; right: -60px; bottom: -60px;
-    background-size: cover; background-position: center;
-    filter: blur(48px) saturate(150%);
-    transform: scale(1.05);
-}
+.pl-bg { display: none; } /* 1386 方案A：单色背景，去图标模糊底图 */
 /* scrim：明暗双套核心（light 白雾 / dark 黑雾） */
 .pl-view::before {
     content: ''; position: absolute; inset: 0;
@@ -8060,54 +8055,91 @@ html.br-dark-mode .pl-view::before {
     background: linear-gradient(180deg, rgba(5,8,18,0.84) 0%, rgba(5,8,18,0.62) 45%, rgba(5,8,18,0.82) 100%);
 }
 html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
-.pl-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; }
-.pl-track { display: flex; width: 300%; height: 100%; will-change: transform; transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.28, 1); }
-.pl-panel { width: 33.3333%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); position: relative; }
-/* 封面页底部：切台序列源 chips（推荐页全部栏目，横向滚动，位于手势提示之上） */
-.pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 44px); left: 12px; right: 12px; display: flex; gap: 5px; padding: 3px; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+/* 1386 方案A（阀式收音机·单色）：三页叠放，.pl-pane-on 定位当前页，左滑 3D 翻面循环不回弹 */
+.pl-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; perspective: 1100px; }
+.pl-track { position: relative; width: 100%; height: 100%; }
+.pl-panel { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: transform .34s ease, opacity .34s ease; transform-style: preserve-3d; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.pl-pane-on { opacity: 1; pointer-events: auto; }
+.pl-panel-cover { justify-content: flex-start; }
+/* 翻面：旧页翻出 / 新页翻入（回退方向镜像） */
+.pl-flip-leave-l { opacity: 0; transform: rotateY(-16deg) translateX(-9%) scale(.97); }
+.pl-flip-leave-r { opacity: 0; transform: rotateY(16deg) translateX(9%) scale(.97); }
+.pl-flip-enter-r { opacity: 0; transform: rotateY(13deg) translateX(11%) scale(.98); transition: none; }
+.pl-flip-enter-l { opacity: 0; transform: rotateY(-13deg) translateX(-11%) scale(.98); transition: none; }
+/* 封面：调谐表盘——单色刻度环 + 台标（台标无背景无边框，播放中旋转） */
+.pl-hero { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: calc(env(safe-area-inset-top, 0px) + 52px); }
+.pl-dial { position: relative; width: min(64vw, 250px); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+.pl-dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pl-dial-ring { stroke: rgba(0,0,0,.28); stroke-width: 1.5; }
+.pl-tick { stroke: rgba(0,0,0,.25); }
+.pl-tick-major { stroke: rgba(0,0,0,.45); }
+html.br-dark-mode .pl-dial-ring { stroke: rgba(255,255,255,.22); }
+html.br-dark-mode .pl-tick { stroke: rgba(255,255,255,.25); }
+html.br-dark-mode .pl-tick-major { stroke: rgba(255,255,255,.45); }
+.pl-art-wrap { width: 56%; aspect-ratio: 1 / 1; border-radius: 28px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.pl-art { width: 100%; height: 100%; object-fit: contain; display: block; animation: plSpin 14s linear infinite; animation-play-state: paused; }
+.pl-is-playing .pl-art { animation-play-state: running; }
+@keyframes plSpin { to { transform: rotate(360deg); } }
+.pl-name { margin-top: 26px; font-size: 21px; font-weight: 650; letter-spacing: 0.2px; max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+/* 节目名（EPG），台名下方一行，超宽省略 */
+.pl-prog { margin-top: 10px; font-size: 13.5px; opacity: .62; max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.pl-country { margin-top: 6px; font-size: 13px; opacity: 0.62; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 粘性换台动画：方向随换台方向，~380ms 一次 */
+.pl-hero.pl-sticky-next { animation: plStickyNext 380ms cubic-bezier(.22,.85,.3,1.18); }
+.pl-hero.pl-sticky-prev { animation: plStickyPrev 380ms cubic-bezier(.22,.85,.3,1.18); }
+@keyframes plStickyNext { 0% { transform: translateY(34px); opacity: .3; } 70% { transform: translateY(-4px); opacity: 1; } 100% { transform: none; } }
+@keyframes plStickyPrev { 0% { transform: translateY(-34px); opacity: .3; } 70% { transform: translateY(4px); opacity: 1; } 100% { transform: none; } }
+/* 切台序列源 chips：整体抬高，离开底部说明文字 */
+.pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; gap: 5px; padding: 3px; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .pl-src::-webkit-scrollbar { display: none; }
 .pl-src-btn { border: none; background: transparent; font-size: 12px; line-height: 1; padding: 6px 12px; border-radius: 999px; color: inherit; opacity: 0.55; cursor: pointer; flex: 0 0 auto; white-space: nowrap; transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease; }
-.pl-src-btn.pl-src-active { opacity: 1; background: var(--primary, #d9755c); color: #fff; }
-.pl-art-wrap { width: min(50vw, 210px); aspect-ratio: 1 / 1; border-radius: 28px; overflow: hidden; }
-.pl-art { width: 100%; height: 100%; object-fit: contain; display: block; }
-.pl-name { margin-top: 22px; font-size: 21px; font-weight: 650; letter-spacing: 0.2px; max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-.pl-country { margin-top: 6px; font-size: 13px; opacity: 0.62; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 换台动画：hero 区块（台标/台名/国家）交叉淡入 + 轻微位移，~300ms，一次 */
-.pl-switching .pl-art-wrap,
-.pl-switching .pl-name,
-.pl-switching .pl-country { animation: plHeroIn 300ms ease; }
-@keyframes plHeroIn {
-    0% { opacity: 0.15; transform: translateY(10px) scale(0.985); }
-    100% { opacity: 1; transform: none; }
-}
-.pl-play { margin-top: 34px; width: 92px; height: 92px; border-radius: 50%; border: 1px solid var(--glass-border); background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: 0 14px 40px rgba(10,8,20,0.26); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.18s ease; color: var(--primary, #d9755c); }
+.pl-src-btn.pl-src-active { opacity: 1; background: #1d1a13; color: #f4f2ef; }
+html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d13; }
+/* 换台键 + 播放键：单色朴素（去玻璃拟态/脉冲光晕），播放/暂停图标随态 */
+.pl-ctrls { margin-top: 24px; display: flex; align-items: center; gap: 36px; }
+.pl-ctl { background: none; border: none; padding: 8px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
+.pl-ctl svg { width: 26px; height: 26px; fill: currentColor; display: block; }
+.pl-ctl:active { opacity: 1; transform: scale(.92); }
+.pl-play { margin-top: 24px; width: 78px; height: 78px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); background: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.18s ease; }
+html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play:active { transform: scale(0.94); }
-.pl-ico { width: 42px; height: 42px; fill: currentColor; display: none; }
+.pl-ico { width: 32px; height: 32px; fill: currentColor; display: none; }
 .pl-play.pl-paused .pl-ico-play { display: block; }
 .pl-play.pl-playing .pl-ico-pause { display: block; }
-.pl-play.pl-playing { animation: plPulse 2.4s ease-in-out infinite; }
-@keyframes plPulse {
-    0%, 100% { box-shadow: 0 14px 40px rgba(10,8,20,0.26), 0 0 0 0 rgba(217,117,92,0.20); }
-    50% { box-shadow: 0 14px 40px rgba(10,8,20,0.26), 0 0 0 14px rgba(217,117,92,0); }
-}
-.pl-dots { margin-top: 26px; display: flex; gap: 7px; }
+.pl-dots { margin-top: 20px; display: flex; gap: 7px; }
 .pl-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; opacity: 0.25; transition: width 0.25s ease, opacity 0.25s ease; }
 .pl-dot-on { width: 18px; opacity: 0.8; }
 .pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; opacity: 0.5; line-height: 1.5; padding: 0 24px; }
-/* 简介 / 相似面板 */
+/* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */
 .pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.7; letter-spacing: 1px; }
-.pl-info-card { width: min(86vw, 360px); border-radius: 22px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); padding: 26px 22px; box-shadow: 0 16px 44px rgba(10,8,20,0.16); }
+.pl-info-card { width: min(86vw, 360px); background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 8px 2px 0; max-height: 72vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .pl-info-name { font-size: 20px; font-weight: 650; margin-bottom: 16px; line-height: 1.3; }
-.pl-info-row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--glass-border); font-size: 14px; }
+.pl-info-row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(0,0,0,.12); font-size: 14px; }
+html.br-dark-mode .pl-info-row { border-top-color: rgba(255,255,255,.14); }
 .pl-info-row span { opacity: 0.55; flex-shrink: 0; }
 .pl-info-row b { font-weight: 500; text-align: right; word-break: break-word; }
-.pl-sim-list { width: min(88vw, 380px); max-height: 58vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
-.pl-sim-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); cursor: pointer; transition: transform 0.15s ease; }
-.pl-sim-row:active { transform: scale(0.97); }
-.pl-sim-art { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--glass-bg); }
-.pl-sim-name { font-size: 14px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.pl-sim-country { font-size: 12px; opacity: 0.5; flex-shrink: 0; max-width: 26vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-sim-empty { text-align: center; font-size: 13px; opacity: 0.5; padding: 30px 0; }
+/* AI 简介（1391：VIP 权益）——小字区块，锁定态可点弹开通引导 */
+.pl-info-ai { display: block; margin-top: 16px; font-size: 12.5px; line-height: 1.7; opacity: .62; }
+.pl-info-ai-lab { display: block; font-size: 11px; opacity: .8; margin-bottom: 6px; letter-spacing: 1px; }
+.pl-info-ai.pl-vip-lock { cursor: pointer; opacity: .7; }
+.pl-info-ai.pl-vip-lock .pl-info-ai-text::before { content: '🔒 '; }
+/* 相似电台：方形卡片网格（4 列 × 最多 12）+ 底部筛选理由 */
+.pl-sim-grid { width: min(90vw, 400px); max-height: 56vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 12px; padding: 4px 2px; }
+.pl-sim-card { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 7px; transition: transform .15s ease; }
+.pl-sim-card:active { transform: scale(.96); }
+.pl-sim-box { width: 100%; aspect-ratio: 1 / 1; border-radius: 14px; background: rgba(0,0,0,.06); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+html.br-dark-mode .pl-sim-box { background: rgba(255,255,255,.07); }
+.pl-sim-art { width: 82%; height: 82%; object-fit: contain; display: block; }
+.pl-sim-name { font-size: 11px; opacity: .65; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.pl-sim-reason { margin-top: 14px; font-size: 11px; opacity: .45; text-align: center; padding: 0 18px; line-height: 1.6; }
+/* VIP 权益锁（1391：相似电台推荐） */
+.pl-sim-lock { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 24px; text-align: center; }
+.pl-sim-lock-ico { font-size: 13px; font-weight: 700; letter-spacing: 2px; border: 1px solid rgba(0,0,0,.35); border-radius: 999px; padding: 5px 14px; opacity: .7; }
+html.br-dark-mode .pl-sim-lock-ico { border-color: rgba(255,255,255,.4); }
+.pl-sim-lock-text { font-size: 13px; opacity: .6; line-height: 1.7; max-width: 260px; }
+.pl-sim-lock-btn { border: 1px solid rgba(0,0,0,.4); background: transparent; color: inherit; font-size: 13px; border-radius: 999px; padding: 8px 22px; cursor: pointer; }
+html.br-dark-mode .pl-sim-lock-btn { border-color: rgba(255,255,255,.45); }
+.pl-sim-empty { text-align: center; font-size: 13px; opacity: 0.5; padding: 30px 0; grid-column: 1 / -1; }
 /* 登录卡「收听模式」分段（P3 入口①：登录时选 标准/纯收听） */
 .auth-mode { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 2px; }
 .auth-mode-label { font-size: 12px; opacity: 0.6; }
