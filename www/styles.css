@@ -5458,7 +5458,7 @@
         @media (prefers-color-scheme: dark) {
             .fav-groups-title, .fav-group-name { color: #fff; }
             .fav-group { border-top-color: rgba(255, 255, 255, 0.06); }
-            .fav-group-count { background: rgba(255, 255, 255, 0.08); color: var(--gray-400); }
+            .fav-group-count { background: rgba(255, 255, 255, 0.08); color: #d1d1d6; }
             .fav-group-btn { border-color: rgba(255, 255, 255, 0.15); color: var(--gray-400); }
             .fav-group-btn:active { background: rgba(255, 255, 255, 0.08); }
             .fg-new-group-btn { border-color: var(--primary-light); color: var(--primary-light); }
@@ -8083,4 +8083,10 @@ html.br-dark-mode .country-tile,
 html.br-dark-mode .mine-card {
     border-color: transparent;
     box-shadow: none;
+}
+
+/* 收藏页分组台数徽章：暗色提亮（in-app 暗色模式专用，token 反转故用固定亮色） */
+html.br-dark-mode .fav-group-count {
+    background: rgba(255, 255, 255, 0.08);
+    color: #d1d1d6;
 }
