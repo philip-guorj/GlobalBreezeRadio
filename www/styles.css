@@ -2370,6 +2370,17 @@
             border-color: var(--brand-red);
             box-shadow: 0 0 0 3px rgba(229,62,62,0.15);
         }
+        /* 1382（🔴插入）：语种筛选下拉按钮暗色（与暗色搜索框同规格） */
+        html.br-dark-mode .explore-select-btn {
+            background: var(--gray-300);
+            border-color: rgba(255,255,255,0.07);
+            color: var(--gray-800);
+            border-radius: 10px;
+            padding: 10px 14px;
+        }
+        html.br-dark-mode .explore-select-btn:active {
+            border-color: var(--brand-red);
+        }
 
         /* 语音搜索按钮暗色 */
         html.br-dark-mode .btn-voice {
@@ -2993,6 +3004,22 @@
             min-width: 140px;
         }
         .explore-input:focus { border-color: var(--primary); }
+        /* 1382（🔴插入）：探索页「语种」筛选项下拉按钮——与关键词输入框同规格，右侧 ▾ 指示可点开 */
+        .explore-select-btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: 1px solid var(--gray-300);
+            border-radius: 8px;
+            font-size: var(--font-11);
+            background: #fff;
+            color: var(--gray-800);
+            outline: none;
+            min-width: 140px;
+            text-align: left;
+            cursor: pointer;
+        }
+        .explore-select-btn::after { content: ' ▾'; color: var(--gray-400); }
+        .explore-select-btn:active { border-color: var(--primary); }
         .explore-btn-row {
             display: flex;
             gap: 10px;

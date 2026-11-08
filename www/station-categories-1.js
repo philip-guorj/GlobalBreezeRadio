@@ -672,6 +672,10 @@
             + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
+            + '  <!-- 1382（🔴插入）：语种筛选项（不恢复语种磁贴栏目）；picker 复用 _openLangPicker，挂载到本行 -->'
+            + '  <div class="explore-row explore-lang-row"><span class="explore-label">' + _t('exploreLangRow', '语种') + '</span>'
+            + '    <button type="button" class="explore-select-btn" id="exploreLangBtn" onclick="_openLangPicker()">' + _t('exploreAll') + '</button>'
+            + '  </div>'
             + '  <!-- P2（2026-11-07 插入修正）搜索收敛：按钮减为两个（搜索/重置）；AI 搜索降为选项，仅 VIP 可见可设 -->'
             + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
             + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearchUnified()">'
@@ -1343,6 +1347,8 @@
         _exploreState.state = null;
         var kw = document.getElementById('exploreKeyword');
         if (kw) kw.value = '';
+        var langBtn = document.getElementById('exploreLangBtn');
+        if (langBtn) langBtn.textContent = (window.t || function(k) { return k; })('exploreAll');
         _exploreState.keyword = '';
         var results = document.getElementById('exploreResults');
         if (results) results.innerHTML = '';
@@ -1438,7 +1444,8 @@
         if (existing) { existing.remove(); return; }
         var overlay = document.createElement('div');
         overlay.className = 'explore-overlay';
-        overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header">' + _t('exploreLanguage') + '<button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreLangList"></div></div>';
+        // 1382（🔴插入）：语种选择器加搜索框——支持输入英文名（spanish 等）筛选
+        overlay.innerHTML = '<div class="explore-picker"><div class="explore-picker-header">' + _t('exploreLangRow', '语种') + '<input class="explore-picker-search" id="exploreLangSearch" placeholder="' + _t('exploreLangSearchPh', '输入英文名搜索…') + '" oninput="_filterLangList(this.value)"><button class="explore-picker-close" onclick="this.closest(\'.explore-overlay\').remove()">✕</button></div><div class="explore-picker-list" id="exploreLangList"></div></div>';
         // 挂载到按钮所在行（position:relative），使 top:100% 的下拉紧贴按钮下方，而非 explore-section 底部
         var langBtn = document.getElementById('exploreLangBtn');
         var row = langBtn ? langBtn.closest('.explore-row') : null;
@@ -1448,11 +1455,22 @@
         _renderLangList();
     };
 
-    function _renderLangList() {
+    function _renderLangList(query) {
         var list = document.getElementById('exploreLangList');
         if (!list) return;
         var _t = window.t || function(k) { return k; };
-        list.innerHTML = _LANG_LIST.map(function(l) {
+        // 1382（🔴插入）：筛选项搜索——按英文名（code，如 spanish）或显示名匹配，大小写不敏感；「全部」仅无关键词时出现
+        var q = String(query || '').trim().toLowerCase();
+        var items = _LANG_LIST.filter(function(l) {
+            if (!q) return true;
+            if (l.code === '') return false;
+            return l.code.toLowerCase().indexOf(q) >= 0 || String(l.name || '').toLowerCase().indexOf(q) >= 0;
+        });
+        if (!items.length) {
+            list.innerHTML = '<div class="explore-picker-empty">' + _t('exploreLangNoMatch', '无匹配语种') + '</div>';
+            return;
+        }
+        list.innerHTML = items.map(function(l) {
             var displayName = l.code === '' ? _t('exploreAll') : l.name;
             var activeClass = _exploreState.language === l.code ? ' explore-picker-item-active' : '';
             var glyphHtml = '<span class="explore-picker-glyph"></span>';
@@ -1464,6 +1482,7 @@
                 + '<span class="explore-picker-item-left">' + glyphHtml + '<span class="explore-picker-name">' + displayName + '</span></span></div>';
         }).join('');
     }
+    window._filterLangList = function(q) { _renderLangList(q); };
 
     window._selectLang = function(code, name) {
         _exploreState.language = code;
@@ -1471,6 +1490,14 @@
         var _t = window.t || function(k) { return k; };
         if (btn) btn.textContent = code ? name : _t('exploreAll');
         _closeExplorePicker();
+        // 1382（🔴插入）：语种作筛选项——选中具体语种直达电台列表（同旧语言磁贴口径）；选「全部」仅清除筛选
+        if (code) {
+            _exploreState.view = 'list';
+            var tiles = document.getElementById('exploreTiles');
+            if (tiles) tiles.style.display = 'none';
+            _renderExploreFilterBar();
+            if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
+        }
     };
     window._openCatPicker = function() {
         var _t = window.t || function(k) { return k; };
