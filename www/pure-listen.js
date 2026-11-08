@@ -18,12 +18,23 @@
     'use strict';
 
     var MODE_KEY = 'brListenMode';        // standard | pure
-    var LIST_KEY = 'brPureListSource';    // favorites | recommend
+    var LIST_KEY = 'brPureListSource';    // 推荐栏目 key（默认 recommend-favorites，见 SRC_SECTIONS）
     var PANE_COUNT = 3;
     var SWIPE_THRESHOLD = 48;
     var AXIS_LOCK = 10;
     var TAP_MAX_DIST = 12;
     var TAP_MAX_MS = 300;
+
+    // 切台序列源 = 推荐页面全部栏目（横向 chips，横向滚动）；默认「我的收藏」
+    var SRC_SECTIONS = [
+        { key: 'recommend-favorites', i18n: 'pureSrcFav', fb: '我的收藏' },
+        { key: 'recommend-personal', i18n: 'pureSrcPersonal', fb: '猜你喜欢' },
+        { key: 'recommend-local-hot', i18n: 'pureSrcLocal', fb: '本地热播' },
+        { key: 'recommend-global-hot', i18n: 'pureSrcGlobal', fb: '全球热播' },
+        { key: 'recommend-playlist', i18n: 'pureSrcScene', fb: '场景歌单' },
+        { key: 'recommend-nearby-station', i18n: 'pureSrcNearby', fb: '附近电台' }
+    ];
+    var SRC_DEFAULT = 'recommend-favorites';
 
     var root = null;
     var el = {};
@@ -80,15 +91,21 @@
         }
     }
 
-    // ---------- 切台序列（默认收藏，可切推荐） ----------
+    // ---------- 切台序列（源 = 推荐页各栏目，默认「我的收藏」） ----------
+    function validSrc(key) {
+        for (var i = 0; i < SRC_SECTIONS.length; i++) if (SRC_SECTIONS[i].key === key) return true;
+        return false;
+    }
     function getListSource() {
-        try { return localStorage.getItem(LIST_KEY) === 'recommend' ? 'recommend' : 'favorites'; }
-        catch (e) { return 'favorites'; }
+        var k = null;
+        try { k = localStorage.getItem(LIST_KEY); } catch (e) {}
+        return validSrc(k) ? k : SRC_DEFAULT;
     }
     function setListSource(src) {
-        var s = (src === 'recommend') ? 'recommend' : 'favorites';
+        var s = validSrc(src) ? src : SRC_DEFAULT;
         try { localStorage.setItem(LIST_KEY, s); } catch (e) {}
         syncSrcUI();
+        if (state.open) renderStation(); // 换源后封面按新源当前台刷新
     }
     function syncSrcUI() {
         var s = getListSource();
@@ -100,10 +117,15 @@
         }
     }
     function activeList() {
+        var sec = getListSource();
+        if (typeof window._recommendSectionList === 'function') {
+            var list = window._recommendSectionList(sec);
+            if (Array.isArray(list) && list.length) return list;
+        }
+        // 兜底：栏目无数据（如猜你喜欢未加载 / 收藏为空）时，回退收藏→全量，保证序列可用
         var favs = (Array.isArray(window.favorites) && window.favorites.length) ? window.favorites : null;
         var recs = (Array.isArray(window.stations) && window.stations.length) ? window.stations : null;
-        if (getListSource() === 'recommend') return recs || favs;
-        return favs || recs;
+        return favs || recs || [];
     }
     function findStationIndex(st) {
         var list = window.stations;
@@ -164,6 +186,11 @@
     // ---------- DOM ----------
     function ensureDom() {
         if (root) return root;
+        var srcBtns = '';
+        for (var si = 0; si < SRC_SECTIONS.length; si++) {
+            var sc = SRC_SECTIONS[si];
+            srcBtns += '<button type="button" class="pl-src-btn" data-plsrc="' + sc.key + '" aria-pressed="false">' + t(sc.i18n, sc.fb) + '</button>';
+        }
         root = document.createElement('div');
         root.id = 'pureListenView';
         root.className = 'pl-view';
@@ -172,10 +199,6 @@
             '<div class="pl-viewport" id="plViewport">' +
                 '<div class="pl-track" id="plTrack">' +
                     '<section class="pl-panel pl-panel-cover">' +
-                        '<div class="pl-src" id="plSrc">' +
-                            '<button type="button" class="pl-src-btn" data-plsrc="favorites" aria-pressed="false">' + t('pureListFav', '收藏') + '</button>' +
-                            '<button type="button" class="pl-src-btn" data-plsrc="recommend" aria-pressed="false">' + t('pureListRec', '推荐') + '</button>' +
-                        '</div>' +
                         '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
                         '<div class="pl-name" id="plName"></div>' +
                         '<div class="pl-country" id="plCountry"></div>' +
@@ -186,6 +209,7 @@
                         '<div class="pl-dots" id="plDots">' +
                             '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
                         '</div>' +
+                        '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
                         '<div class="pl-hint" id="plHint"></div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-info">' +
@@ -214,7 +238,11 @@
 
         el.playBtn.addEventListener('click', function (e) {
             e.stopPropagation();
-            if (typeof window.togglePlay === 'function') window.togglePlay();
+            togglePlayOptimistic();
+        });
+        // 🔴 无图标/图标加载失败 → 直接落 APP 图标（与 _stationIconResolve 终态一致）
+        el.art.addEventListener('error', function () {
+            if (el.art && el.art.getAttribute('src') !== 'app-icon.png') el.art.src = 'app-icon.png';
         });
         el.simList.addEventListener('click', function (e) {
             var row = e.target && e.target.closest ? e.target.closest('.pl-sim-row') : null;
@@ -235,7 +263,7 @@
             if (e.key === 'Escape') close();
             else if (e.key === ' ' && (e.target === document.body || e.target === root)) {
                 e.preventDefault();
-                if (typeof window.togglePlay === 'function') window.togglePlay();
+                togglePlayOptimistic();
             }
         });
     }
@@ -266,8 +294,8 @@
             if (tc.axis === 'h') {
                 e.preventDefault();
                 var off = dx;
-                // 两端橡皮筋：封面页左滑有阻尼（暗示可退出），末页右滑阻尼（暗示回卷）
-                if ((state.pane === 0 && dx < 0) || (state.pane === PANE_COUNT - 1 && dx > 0)) off = dx * 0.35;
+                // 右滑=退出（轻阻尼，拉开即走）；左滑=轮播切换（跟手前进）
+                if (dx > 0) off = dx * 0.3;
                 var pct = off * 100 / (window.innerWidth * 3);
                 el.track.style.transform = 'translate3d(' + (tc.baseX + pct) + '%,0,0)';
             } else if (tc.axis === 'v') {
@@ -291,16 +319,15 @@
                 if (Math.abs(dx) <= TAP_MAX_DIST && Math.abs(dy) <= TAP_MAX_DIST && (Date.now() - tc.t0) <= TAP_MAX_MS) {
                     var tg = e.target;
                     var interactive = tg && tg.closest ? !!tg.closest('button,.pl-sim-row,input,a') : false;
-                    if (!interactive && typeof window.togglePlay === 'function') window.togglePlay();
+                    if (!interactive) togglePlayOptimistic();
                 }
                 return;
             }
             if (tc.axis === 'h') {
                 if (dx > SWIPE_THRESHOLD) {
-                    setPane((state.pane + 1) % PANE_COUNT); // 右滑 = 轮播前进
+                    close(); // 右滑 = 退出回主页（任意页）
                 } else if (dx < -SWIPE_THRESHOLD) {
-                    if (state.pane > 0) setPane(state.pane - 1);
-                    else close(); // 封面页左滑 = 退出回主页
+                    setPane((state.pane + 1) % PANE_COUNT); // 左滑 = 轮播切换（封面→信息→相似，循环）
                 } else {
                     setPane(state.pane); // 回弹
                 }
@@ -364,8 +391,39 @@
         el.playBtn.setAttribute('aria-label', paused ? t('purePlay', '播放') : t('purePause', '暂停'));
     }
 
+    // ---------- 播放/暂停：点击乐观翻转 + audio 事件回正（不等 300ms 轮询） ----------
+    function togglePlayOptimistic() {
+        if (typeof window.togglePlay !== 'function') return;
+        var audio = $('audioPlayer');
+        var wasPaused = audio ? (audio.paused || audio.ended) : (state.lastPaused === true);
+        window.togglePlay();
+        state.lastPaused = !wasPaused;
+        renderPlayState(!wasPaused);
+    }
+    function bindAudioSync() {
+        var audio = $('audioPlayer');
+        if (!audio) return;
+        var sync = function () {
+            var paused = audio.paused || audio.ended;
+            if (paused !== state.lastPaused) { state.lastPaused = paused; renderPlayState(paused); }
+        };
+        var evts = ['play', 'playing', 'pause', 'ended', 'error', 'waiting', 'canplay'];
+        for (var i = 0; i < evts.length; i++) { try { audio.addEventListener(evts[i], sync); } catch (e) {} }
+    }
+    // ---------- 换台动画：hero 区块交叉淡入 + 轻微位移（~300ms，一次） ----------
+    function animateHero() {
+        if (!el.track) return;
+        var cover = el.track.querySelector('.pl-panel-cover');
+        if (!cover) return;
+        cover.classList.remove('pl-switching');
+        void cover.offsetWidth; // 强制回流重启动画
+        cover.classList.add('pl-switching');
+        if (animateHero._t) clearTimeout(animateHero._t);
+        animateHero._t = setTimeout(function () { cover.classList.remove('pl-switching'); }, 340);
+    }
+
     function renderStaticLabels() {
-        if (el.hint) el.hint.textContent = t('pureHint', '右滑看电台信息 · 左滑退出 · 上下滑切台 · 点按播放/暂停');
+        if (el.hint) el.hint.textContent = t('pureHint', '左滑看电台信息 · 右滑退出 · 上下滑切台 · 点按播放/暂停');
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var simTitle = $('plSimTitle');
@@ -376,8 +434,10 @@
         if (tl) tl.textContent = t('pureInfoTags', '标签');
         var srcBtns = document.querySelectorAll('.pl-src-btn');
         for (var i = 0; i < srcBtns.length; i++) {
-            var m = srcBtns[i].getAttribute('data-plsrc');
-            srcBtns[i].textContent = (m === 'recommend') ? t('pureListRec', '推荐') : t('pureListFav', '收藏');
+            var k = srcBtns[i].getAttribute('data-plsrc');
+            for (var j = 0; j < SRC_SECTIONS.length; j++) {
+                if (SRC_SECTIONS[j].key === k) { srcBtns[i].textContent = t(SRC_SECTIONS[j].i18n, SRC_SECTIONS[j].fb); break; }
+            }
         }
     }
 
@@ -450,6 +510,7 @@
                 state.stationKey = key;
                 setPane(0, true); // 换台 → 回到封面
                 renderStation();
+                animateHero();    // 换台 → hero 区块交叉淡入 + 轻微位移（一次，~300ms）
             }
             var audio = $('audioPlayer');
             var paused = audio ? (audio.paused || audio.ended) : true;
@@ -467,6 +528,7 @@
     function open() {
         if (state.open) return;
         ensureDom();
+        bindAudioSync();
         state.open = true;
         state.pane = 0;
         state.lastPaused = null;
@@ -477,6 +539,7 @@
         renderStaticLabels();
         syncEntries();
         syncSrcUI();
+        state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
         startPolling();
         var audio = $('audioPlayer');
         renderPlayState(audio ? (audio.paused || audio.ended) : true);
@@ -496,7 +559,7 @@
         if (!tg || !tg.closest) return;
         var srcBtn = tg.closest('[data-plsrc]');
         if (srcBtn) {
-            setListSource(srcBtn.getAttribute('data-plsrc') === 'recommend' ? 'recommend' : 'favorites');
+            setListSource(srcBtn.getAttribute('data-plsrc'));
             return;
         }
         var modeBtn = tg.closest('[data-plmode]');

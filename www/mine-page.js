@@ -97,7 +97,7 @@
     function refreshListenMode() {
         var m = 'standard';
         try { m = (window.PureListen && window.PureListen.getMode) ? window.PureListen.getMode() : 'standard'; } catch (e) {}
-        setText('mineListenModeValue', m === 'pure' ? t('modePure', '纯收听') : t('modeStandard', '标准'));
+        setText('mineListenModeValue', m === 'pure' ? t('modePure', '极简') : t('modeStandard', '标准'));
         var btns = document.querySelectorAll('#mineListenModeBody [data-plmode]');
         for (var i = 0; i < btns.length; i++) {
             var on = btns[i].getAttribute('data-plmode') === m;
@@ -202,7 +202,7 @@
     function refreshLabels() {
         setText('mineGroupCommonTitle', t('mineGroupNameCommon', '常用'));
         setText('mineListenModeTitle', t('mineListenMode', '收听模式'));
-        setText('mineListenModeDesc', t('mineListenModeDesc', '纯收听：全屏单台极简聆听，切换立即生效'));
+        setText('mineListenModeDesc', t('mineListenModeDesc', '极简：全屏单台聆听，切换立即生效'));
         setText('mineGroupCommonSub', t('mineGroupCommonSub', '最常用电台/功能'));
         setText('mineGroupMoreTitle', t('mineGroupNameMore', '更多'));
         setText('mineGroupMoreSub', t('mineGroupMoreSub', '更多设置'));

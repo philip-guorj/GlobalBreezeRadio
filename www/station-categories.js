@@ -82,24 +82,29 @@ window._refreshRecommendFavSection = function() {
         var content = document.querySelector('#pageHome .category-content');
         if (!content) return;
         var _t = window.t || function(k) { return k; };
-        var favList = (Array.isArray(window.favorites) ? window.favorites : []).slice(0, RECOMMEND_GRID_MAX);
-        var html = (favList.length > 0)
-            ? _buildRecommendSection(_recIcon('star'), _t('catFavorites'), favList, 'recommend-favorites', true, _t('catFavoritesSub'))
-            : '';
+        var favList = (Array.isArray(window.favorites) ? window.favorites : []).slice();
         var old = content.querySelector('.recommend-section[data-section-key="recommend-favorites"]');
+        if (favList.length === 0) {
+            if (old) old.remove();
+            return;
+        }
+        var html = _buildListSectionHTML({
+            icon: _recIcon('star'),
+            title: _t('catFavorites'),
+            sub: _t('catFavoritesSub'),
+            sectionKey: 'recommend-favorites',
+            defaultExpand: true
+        });
         if (old) {
-            if (html) {
-                var w1 = document.createElement('div');
-                w1.innerHTML = html;
-                old.replaceWith(w1.firstChild);
-            } else {
-                old.remove();
-            }
-        } else if (html) {
+            var w1 = document.createElement('div');
+            w1.innerHTML = html;
+            old.replaceWith(w1.firstChild);
+        } else {
             var w2 = document.createElement('div');
             w2.innerHTML = html;
             content.insertBefore(w2.firstChild, content.firstChild);
         }
+        _setListSection('recommend-favorites', favList, favList.length);
     } catch (e) { /* 刷新失败不影响收藏操作本身 */ }
 };
 
@@ -135,10 +140,16 @@ function _renderRecommendPage(container) {
         var _sectionTitle = _nearbySectionTitle(_t);
         var _sectionSub = _nearbySectionSub(_t);
 
-        // -1. 我的收藏（2026-11-08 用户插入：收藏电台作为推荐页第一个栏目，卡片样式与其它栏目一致）
-        var _favList = (Array.isArray(window.favorites) ? window.favorites : []).slice(0, RECOMMEND_GRID_MAX);
+        // -1. 我的收藏（2026-11-08：列表型逐步展开，含全部收藏；首屏 12 + 显示更多每次 12，与场景歌单/附近同口径）
+        var _favList = (Array.isArray(window.favorites) ? window.favorites : []).slice();
         if (_favList.length > 0) {
-            html += _buildRecommendSection(_recIcon('star'), _t('catFavorites'), _favList, 'recommend-favorites', true, _t('catFavoritesSub'));
+            html += _buildListSectionHTML({
+                icon: _recIcon('star'),
+                title: _t('catFavorites'),
+                sub: _t('catFavoritesSub'),
+                sectionKey: 'recommend-favorites',
+                defaultExpand: true
+            });
         }
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
@@ -244,6 +255,10 @@ function _renderRecommendPage(container) {
         _enableAccordion(container, 'brRecommendCollapsedV3', true);
 
         // 本地数据的列表型栏目：登记数据并渲染首屏 12 个
+        // 收藏栏目：列表型，登记全量收藏（limit = 全部，可「显示更多」逐步展开）
+        if (_favList.length > 0) {
+            _setListSection('recommend-favorites', _favList, _favList.length);
+        }
         // 场景歌单：整栏最多 RECOMMEND_PLAYLIST_MAX(12) 个电台，且不出现「显示更多」
         //（limit 取 min(数据量, 12)，否则数据不足 12 条时会露出一个点了没反应的按钮）
         if (_playlistStations && _playlistStations.length) {
@@ -492,6 +507,38 @@ function _renderRecommendPage(container) {
         var sec = btn.closest ? btn.closest('.recommend-section[data-section-key]') : null;
         if (!sec) return;
         _showMoreListSection(sec.getAttribute('data-section-key'));
+    };
+
+    /**
+     * 统一取数（2026-11-08，供纯收听切台序列等外部消费）：给定推荐栏目 key 返回该栏目电台数组。
+     * 优先级：列表型栏目全量(_listSections) → 播放队列登记(_sectionStationsMap，网格栏目存全量)
+     * → 已渲染卡片 data-station 解析（与推荐页所见一致）→ 特定栏目已知数据源兜底。
+     */
+    window._recommendSectionList = function(secKey) {
+        if (!secKey) return [];
+        try {
+            var ls = _listSections[secKey];
+            if (ls && Array.isArray(ls.stations) && ls.stations.length) return ls.stations.slice();
+            var sm = _sectionStationsMap[secKey];
+            if (Array.isArray(sm) && sm.length) return sm.slice();
+            var sec = document.querySelector('.recommend-section[data-section-key="' + secKey + '"]');
+            if (sec) {
+                var out = [];
+                var cards = sec.querySelectorAll('.recommend-card[data-station]');
+                for (var i = 0; i < cards.length; i++) {
+                    var raw = cards[i].getAttribute('data-station');
+                    if (!raw) continue;
+                    try {
+                        var st = JSON.parse(raw);
+                        if (st && (st.url || st.url_resolved)) out.push(st);
+                    } catch (ee) {}
+                }
+                if (out.length) return out;
+            }
+            if (secKey === 'recommend-favorites') return (Array.isArray(window.favorites) ? window.favorites : []).slice();
+            if (secKey === 'recommend-nearby-station') return (Array.isArray(window.NEARBY_STATIONS) ? window.NEARBY_STATIONS : []).slice();
+        } catch (e) {}
+        return [];
     };
 
 

@@ -1353,7 +1353,7 @@
                 var _mb = modeBtns[_mi];
                 var _mp = _mb.getAttribute('data-plmode');
                 if (_mp === 'standard') _mb.textContent = _t('modeStandard', '标准');
-                else if (_mp === 'pure') _mb.textContent = _t('modePure', '纯收听');
+                else if (_mp === 'pure') _mb.textContent = _t('modePure', '极简');
                 var _mon = _mp === ((window.PureListen && window.PureListen.getMode()) || 'standard');
                 _mb.classList.toggle('pl-mode-active', _mon);
                 _mb.setAttribute('aria-pressed', _mon ? 'true' : 'false');
@@ -1406,7 +1406,7 @@
                     '    <span class="auth-mode-label" id="authModeLabel">', _t('authModeLabel', '收听模式'), '</span>',
                     '    <div class="auth-mode-seg">',
                     '        <button type="button" class="auth-mode-btn" data-plmode="standard" aria-pressed="true">', _t('modeStandard', '标准'), '</button>',
-                    '        <button type="button" class="auth-mode-btn" data-plmode="pure" aria-pressed="false">', _t('modePure', '纯收听'), '</button>',
+                    '        <button type="button" class="auth-mode-btn" data-plmode="pure" aria-pressed="false">', _t('modePure', '极简'), '</button>',
                     '    </div>',
                     '</div>',
 '<div class="auth-skip"><button class="auth-skip-btn" onclick="window.dismissAuth()">', _t('authSkip'), '</button></div>',
