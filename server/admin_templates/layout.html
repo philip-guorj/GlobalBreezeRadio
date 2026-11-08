@@ -16,6 +16,8 @@ a:hover{text-decoration:underline}
 .header h1{font-size:20px;font-weight:600}
 .header .logout{color:rgba(255,255,255,.7);font-size:13px}
 .header .logout:hover{color:#fff;text-decoration:underline}
+.header .header-right{display:flex;align-items:center;gap:16px}
+.header .header-datetime{font-size:13px;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums;letter-spacing:.3px}
 
 /* 主体 flex 布局 */
 .main-wrap{display:flex;flex:1;min-height:0}
@@ -86,7 +88,10 @@ textarea{min-height:100px;font-family:Consolas,'Courier New',monospace}
 <body>
 <div class="header">
   <h1>🌐 BR Admin</h1>
-  <a class="logout" href="/admin/logout">退出</a>
+  <div class="header-right">
+    <span class="header-datetime" id="headerDateTime"></span>
+    <a class="logout" href="/admin/logout">退出</a>
+  </div>
 </div>
 <div class="main-wrap">
   <div class="sidebar">
@@ -108,5 +113,21 @@ textarea{min-height:100px;font-family:Consolas,'Courier New',monospace}
     {% block content %}{% endblock %}
   </div>
 </div>
+<script>
+(function(){
+  var el=document.getElementById('headerDateTime');
+  if(!el) return;
+  function pad(n){ return String(n).padStart(2,'0'); }
+  var weeks=['日','一','二','三','四','五','六'];
+  function tick(){
+    var d=new Date();
+    el.textContent=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
+      +' 周'+weeks[d.getDay()]
+      +' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  }
+  tick();
+  setInterval(tick,1000);
+})();
+</script>
 </body>
 </html>
