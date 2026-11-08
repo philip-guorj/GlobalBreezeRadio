@@ -279,6 +279,12 @@ function handleTouchEnd(e) {
 
     // 左右滑动：主页 / 探索 / 我的 三个一级页面切换
     {
+        // 收藏页是主页内的子视图：右滑（返回手势）回「推荐」主页
+        var curCat = (typeof window.getCurrentCategory === 'function') ? window.getCurrentCategory() : null;
+        if (curCat === 'favorites' && deltaX > 0) {
+            if (typeof window.switchCategory === 'function') window.switchCategory('recommend');
+            return;
+        }
         var currentPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
         var pageOrder = ['home', 'explore', 'mine'];
         var currentIdx = pageOrder.indexOf(currentPage);
