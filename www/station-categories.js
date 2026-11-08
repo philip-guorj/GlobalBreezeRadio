@@ -791,6 +791,7 @@ function _renderRecommendPage(container) {
         _orderList.forEach(function (station) {
             if (!station) return;
             if (allOpen) {
+                _favRendered++;
                 var idx = _idxByStation[station] != null ? _idxByStation[station] : 0;
                 var cardHtml = _buildStationCard(station, idx, 'fav');
                 if (_inSortMode) {
