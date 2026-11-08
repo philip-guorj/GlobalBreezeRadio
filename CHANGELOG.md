@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1394 | 7.0.2 | 2026-11-09 | patch | 修复极简播放页拉不起来（pure-listen.js 恢复主会话最终结构：06252bf7 混合版缺 isVipNow 等定义致 open() 抛 ReferenceError）+ 去掉浮动播放页（呼出动作由极简播放页接管：openStationPlayerPage→PureListen.open，迷你条双击/展开箭头/分类卡片等原入口一律开极简页；#stationPlayerPage DOM 移除；VIP 门控移到极简页内容层） |
 | 1393 | 7.0.1 | 2026-11-09 | patch | 极简播放页方案A收尾+三条VIP/栏目插入：三页左滑翻面循环不回弹(3D翻面)；上下滑粘性换台动画；信息页9字段+AI简介(/ai/describe,拒模板兜底)；节目名EPG(60s缓存)；相似页方卡×12+筛选理由；迷你栏点台标呼出极简页；CSS表盘刻度环+台标播放中旋转+单色朴素(去玻璃拟态)。插入：AI简介+相似推荐=VIP权益(非VIP权益锁+showVipPrompt)；相似卡片点击回封面页并播放(读__BR._currentPlayingStation)；chips按主页推荐区DOM动态收集(主页所有栏目均可切)；pure-listen.js结构以本会话为最终基准 |
 | 1392 | 7.0.0 | 2026-11-09 | major | major 版本升至 7.0（用户拍板） |
 | 1391 | 6.19.105 | 2026-11-09 | patch | 我的页收听模式选项『纯收听』改『极简』 |
