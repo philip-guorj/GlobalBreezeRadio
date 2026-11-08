@@ -173,6 +173,9 @@
         // （切栏目时播放列表跟随更新，不卡在旧栏目）。用户主动进入收藏页 = 明确选择该栏目。
         if (typeof window.buildFavoritesDisplayList === 'function') {
             var _fav = window.buildFavoritesDisplayList();
+            if (_fav && _fav.length && window.FavGroups && window.FavGroups.reorderByAllOrder) {
+                _fav = window.FavGroups.reorderByAllOrder(_fav);
+            }
             if (_fav && _fav.length) {
                 BRState.setDisplayList(_fav);
             }

@@ -8100,6 +8100,8 @@ html.br-dark-mode .fav-group-count {
     border-color: transparent;
     box-shadow: 0 1px 2px rgba(24, 20, 18, 0.04);
 }
+.fg-sort-btn:active,
+.fg-new-group-btn:active { background: rgba(var(--primary-rgb), 0.12); }
 .fg-modal-actions .fg-modal-ok {
     border-color: transparent;
     box-shadow: none;
@@ -8110,5 +8112,22 @@ html.br-dark-mode .fg-sort-btn,
 html.br-dark-mode .fav-group-btn,
 html.br-dark-mode .fg-select-toggle-btn,
 html.br-dark-mode .fg-modal-actions .fg-modal-cancel {
+    border-color: transparent;
     box-shadow: none;
 }
+/* ===== 收藏页「排序」拖拽：全部电台组行 = 拖曳单元格（亮/暗两套）===== */
+.fg-sort-btn { font-size: var(--font-13); height: 30px; padding: 0 12px; border-radius: 15px; }
+.fg-sort-hint { font-size: var(--font-11); color: var(--gray-500); padding: 2px 16px 8px; line-height: 1.4; }
+.fg-sort-reset { font-size: var(--font-12); color: var(--gray-600); border: none; background: transparent; padding: 0 8px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.fg-sort-reset:hover { color: var(--primary); }
+.fg-sort-cell { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.fg-sort-cell .fg-sort-cardwrap { flex: 1; min-width: 0; }
+.fg-sort-cell .fg-drag-handle { flex: 0 0 22px; width: 22px; display: flex; align-items: center; justify-content: center; color: var(--gray-400); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-size: var(--font-15); line-height: 1; }
+.fg-sort-cell.fg-dragging { z-index: 6; }
+.fg-sort-cell.fg-dragging .fg-sort-cardwrap .station-card { box-shadow: var(--shadow-md); outline: 1px solid var(--primary); border-radius: 12px; }
+#favGrid.fg-drag-active .fg-sort-cell { transition: transform 0.06s ease-out, opacity 0.06s ease-out; }
+html.br-dark-mode .fg-sort-btn { border-color: transparent; box-shadow: none; }
+html.br-dark-mode .fg-sort-hint { color: var(--gray-400); }
+html.br-dark-mode .fg-sort-reset { color: var(--gray-500); }
+html.br-dark-mode .fg-sort-cell .fg-drag-handle { color: var(--gray-500); }
+html.br-dark-mode .fg-sort-cell.fg-dragging .fg-sort-cardwrap .station-card { box-shadow: 0 10px 30px rgba(0,0,0,.55); outline-color: var(--primary-light); }

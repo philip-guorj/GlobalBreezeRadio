@@ -783,12 +783,22 @@ function _renderRecommendPage(container) {
         // 直接以 favorites 原数组下标遍历（idx 即为 favorites 数组下标），使卡片 id 与
         // station-renderer 的 updateStationHighlight、cache-system 的 fromFavorites 索引保持一致。
         var _favRendered = 0;
+        var _orderList = (window.FavGroups && window.FavGroups.allDisplayStations) ? window.FavGroups.allDisplayStations() : favorites.slice();
+        var _inSortMode = window.FavGroups && window.FavGroups.isSortMode && window.FavGroups.isSortMode();
+        var _idxByStation = {};
+        favorites.forEach(function (st, i) { if (st) _idxByStation[st] = i; });
         var _cardParts = [];
-        favorites.forEach(function(station, idx) {
+        _orderList.forEach(function (station) {
             if (!station) return;
-            _favRendered++;
-            // 折叠时不构建卡片 DOM：收藏量大时省掉一次全量渲染
-            if (allOpen) _cardParts.push(_buildStationCard(station, idx, 'fav'));
+            if (allOpen) {
+                var idx = _idxByStation[station] != null ? _idxByStation[station] : 0;
+                var cardHtml = _buildStationCard(station, idx, 'fav');
+                if (_inSortMode) {
+                    var key = (window.FavGroups && window.FavGroups.canonKey) ? window.FavGroups.canonKey(station) : '';
+                    cardHtml = '<div class="fg-sort-cell" data-key="' + key + '"><span class="fg-drag-handle" title="点击并拖动排序「全部电台」">≡</span><div class="fg-sort-cardwrap">' + cardHtml + '</div></div>';
+                }
+                _cardParts.push(cardHtml);
+            }
         });
         var gridHtml;
         if (_favRendered === 0) {
