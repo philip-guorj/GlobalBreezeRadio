@@ -3,10 +3,10 @@
  *
  * 全屏“一台收音机”形态：一个台、一个动作，与浏览界面完全隔离。
  * 屏面元素（4 个，无音量条）：电台大图（复用 _stationIconResolve 图标管线）/ 台名（一行）/ 国家小字 / 播放大圆钮
- * 手势（2026-11-08 用户拍板）：
- *   - 右滑：轮播 封面 → 电台简介 → 相似推荐（末位再右滑回卷封面）
- *   - 左滑：回退一步；封面页左滑 = 退出回主页
- *   - 上滑 = 上一台，下滑 = 下一台（在切台序列内循环）
+ * 手势（2026-11-08 用户拍板，1386 方案A 更新）：
+ *   - 左滑：翻面 封面 → 电台信息 → 相似电台（循环、不回弹，3D 翻面效果）
+ *   - 右滑：退出回主页（任意页）
+ *   - 上滑 = 上一台，下滑 = 下一台（粘性换台动画；序列内循环无尽头）
  *   - 点按（非列表区）= 播放/暂停
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
@@ -25,7 +25,9 @@
     var TAP_MAX_DIST = 12;
     var TAP_MAX_MS = 300;
 
-    // 切台序列源 = 推荐页面全部栏目（横向 chips，横向滚动）；默认「我的收藏」
+    // 切台序列源 = 主页（推荐页）实际存在的全部栏目（1391 插入：主页所有栏目都是切换对象，
+    // 以主页 DOM 为准动态收集，主页加栏目后极简页自动跟上）。SRC_SECTIONS 仅作键→文案映射
+    // 与主页未渲染时的兜底清单；默认「我的收藏」。
     var SRC_SECTIONS = [
         { key: 'recommend-favorites', i18n: 'pureSrcFav', fb: '我的收藏' },
         { key: 'recommend-personal', i18n: 'pureSrcPersonal', fb: '猜你喜欢' },
@@ -35,6 +37,39 @@
         { key: 'recommend-nearby-station', i18n: 'pureSrcNearby', fb: '附近电台' }
     ];
     var SRC_DEFAULT = 'recommend-favorites';
+    var srcSections = SRC_SECTIONS.slice(); // 当前生效栏目（open 时按主页 DOM 刷新）
+
+    function srcLabelOf(key) {
+        for (var i = 0; i < SRC_SECTIONS.length; i++) if (SRC_SECTIONS[i].key === key) return SRC_SECTIONS[i];
+        return null;
+    }
+    // 以主页推荐区 DOM 为准收集栏目（key + 栏目标题），保证「主页上的所有栏目」都能切
+    function collectSrcSections() {
+        var out = [];
+        var seen = {};
+        try {
+            var secs = document.querySelectorAll('.recommend-section[data-section-key]');
+            for (var i = 0; i < secs.length; i++) {
+                var sec = secs[i];
+                var key = sec.getAttribute('data-section-key') || '';
+                if (!key || seen[key]) continue;
+                var title = '';
+                var titleEl = sec.querySelector('.serif-group-title');
+                if (titleEl) {
+                    var node = titleEl.firstChild; // 标题首文本节点（其后是副标题 span）
+                    while (node) {
+                        if (node.nodeType === 3 && node.nodeValue.trim()) { title = node.nodeValue.trim(); break; }
+                        node = node.nextSibling;
+                    }
+                }
+                seen[key] = true;
+                var known = srcLabelOf(key);
+                out.push({ key: key, i18n: known ? known.i18n : null, fb: title || (known ? known.fb : key) });
+            }
+        } catch (e) {}
+        if (out.length >= 2) return out;    // 主页已渲染 → 以主页为准
+        return SRC_SECTIONS.slice();        // 主页未渲染 → 兜底全量清单
+    }
 
     var root = null;
     var el = {};
@@ -97,7 +132,7 @@
 
     // ---------- 切台序列（源 = 推荐页各栏目，默认「我的收藏」） ----------
     function validSrc(key) {
-        for (var i = 0; i < SRC_SECTIONS.length; i++) if (SRC_SECTIONS[i].key === key) return true;
+        for (var i = 0; i < srcSections.length; i++) if (srcSections[i].key === key) return true;
         return false;
     }
     function getListSource() {
@@ -111,9 +146,24 @@
         syncSrcUI();
         if (state.open) renderStation(); // 换源后封面按新源当前台刷新
     }
-    function syncSrcUI() {
+    function syncSrcUI(rebuild) {
+        if (rebuild) srcSections = collectSrcSections();
         var s = getListSource();
+        if (!validSrc(s)) s = (srcSections.length ? srcSections[0].key : SRC_DEFAULT);
         var btns = document.querySelectorAll('.pl-src-btn');
+        if (rebuild) {
+            var host = $('plSrc');
+            if (host) {
+                var html = '';
+                for (var k = 0; k < srcSections.length; k++) {
+                    var sc = srcSections[k];
+                    var lab = sc.i18n ? t(sc.i18n, sc.fb) : sc.fb;
+                    html += '<button type="button" class="pl-src-btn" data-plsrc="' + sc.key + '" aria-pressed="false">' + lab + '</button>';
+                }
+                host.innerHTML = html;
+                btns = document.querySelectorAll('.pl-src-btn');
+            }
+        }
         for (var i = 0; i < btns.length; i++) {
             var on = btns[i].getAttribute('data-plsrc') === s;
             btns[i].classList.toggle('pl-src-active', on);
@@ -160,6 +210,7 @@
     function stepStation(dir) { // dir: 1=下一台, -1=上一台
         var list = activeList();
         if (!list || !list.length) return;
+        state.stepDir = dir; // 1386：记录换台方向，驱动粘性换台动画
         var curKey = stationKey(currentStation());
         var idx = -1;
         for (var i = 0; i < list.length; i++) {
@@ -171,6 +222,12 @@
 
     // ---------- 当前台 ----------
     function currentStation() {
+        // 1391：优先取播放核心记录的当前台（__BR._currentPlayingStation），覆盖
+        // playDirectUrl 直连的列表外电台（相似电台点击等），与推荐页 _isStationPlaying 同源；
+        // 取不到再退回 currentStationIndex。
+        var cur = null;
+        try { cur = (window.__BR && window.__BR._currentPlayingStation) || null; } catch (e) {}
+        if (cur) return cur;
         var idx = window.currentStationIndex;
         var list = window.stations;
         if (typeof idx === 'number' && idx >= 0 && Array.isArray(list) && idx < list.length && list[idx]) return list[idx];
@@ -186,6 +243,15 @@
     function stationCountry(st) { return st ? String(st.country || st.countrycode || '').trim() : ''; }
     function stationLang(st) { return st ? String(st.language || st.languagecodes || '').trim() : ''; }
     function stationTags(st) { return st ? String(st.tags_enriched || st.tags || '').trim() : ''; }
+
+    // 1391（插入①）：VIP 权益判定（AI 简介 / 相似电台推荐）
+    function isVipNow() {
+        try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
+        catch (e) { return false; }
+    }
+    function showVipPrompt(feature) {
+        try { if (window.Entitlement && typeof window.Entitlement.showVipPrompt === 'function') window.Entitlement.showVipPrompt(feature); } catch (e) {}
+    }
 
     // ---------- DOM ----------
     function ensureDom() {
@@ -244,7 +310,7 @@
                             '<div class="pl-info-row"><span id="plInfoRateLabel"></span><b id="plInfoRate"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoTypeLabel"></span><b id="plInfoType"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoClicksLabel"></span><b id="plInfoClicks"></b></div>' +
-                            '<div class="pl-info-ai"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
+                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
                         '</div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-similar">' +
@@ -278,7 +344,14 @@
         el.prev.addEventListener('click', function (e) { e.stopPropagation(); stepStation(-1); });
         el.next.addEventListener('click', function (e) { e.stopPropagation(); stepStation(1); });
         el.simList.addEventListener('click', function (e) {
-            var card = e.target && e.target.closest ? e.target.closest('.pl-sim-card') : null;
+            var tg = e.target;
+            // 1391（插入①）：VIP 权益锁卡片 → 开通引导
+            if (tg && tg.closest && tg.closest('.pl-sim-lock')) {
+                e.stopPropagation();
+                showVipPrompt('相似电台推荐');
+                return;
+            }
+            var card = tg && tg.closest ? tg.closest('.pl-sim-card') : null;
             if (!card) return;
             e.stopPropagation();
             var i = parseInt(card.getAttribute('data-sim-idx'), 10);
@@ -306,10 +379,10 @@
         root.addEventListener('touchstart', function (e) {
             if (!state.open || e.touches.length !== 1) return;
             var tg = e.target;
-            var inList = tg && tg.closest ? !!tg.closest('.pl-sim-list') : false;
+            var inList = tg && tg.closest ? !!tg.closest('.pl-sim-grid') : false;
             state.touch = {
                 x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(),
-                axis: null, inList: inList, baseX: -state.pane * 100 / 3
+                axis: null, inList: inList, baseX: 0
             };
         }, opts);
 
@@ -321,20 +394,25 @@
             if (!tc.axis) {
                 if (Math.abs(dx) < AXIS_LOCK && Math.abs(dy) < AXIS_LOCK) return;
                 tc.axis = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
-                if (tc.axis === 'h') el.track.style.transition = 'none';
+                if (tc.axis === 'h') { var a0 = el.panels[state.pane]; if (a0) a0.style.transition = 'none'; }
             }
             if (tc.axis === 'h') {
                 e.preventDefault();
-                var off = dx;
-                // 右滑=退出（轻阻尼，拉开即走）；左滑=轮播切换（跟手前进）
-                if (dx > 0) off = dx * 0.3;
-                var pct = off * 100 / (window.innerWidth * 3);
-                el.track.style.transform = 'translate3d(' + (tc.baseX + pct) + '%,0,0)';
+                var act = el.panels[state.pane];
+                if (act) {
+                    // 1386：左滑=翻面（3D 倾角跟手）；右滑=退出（轻阻尼拉开）
+                    if (dx < 0) {
+                        act.style.transform = 'rotateY(' + Math.max(-10, dx * 10 / window.innerWidth) + 'deg)';
+                    } else {
+                        act.style.transform = 'translate3d(' + (dx * 0.3) + 'px,0,0)';
+                        act.style.opacity = String(Math.max(0.4, 1 - dx / 400));
+                    }
+                }
             } else if (tc.axis === 'v') {
                 // 相似列表内：竖滑交给列表原生滚动（不切台、不抢手势）
                 if (tc.inList) return;
                 e.preventDefault();
-                el.track.style.transform = 'translate3d(' + tc.baseX + '%,' + (dy * 0.22) + 'px,0)';
+                el.track.style.transform = 'translate3d(0,' + (dy * 0.22) + 'px,0)';
             }
         }, opts);
 
@@ -347,10 +425,12 @@
             var dy = (e.changedTouches[0] ? e.changedTouches[0].clientY : tc.y0) - tc.y0;
             el.track.style.transition = '';
             if (!tc.axis) {
+                var ap = el.panels[state.pane];
+                if (ap) { ap.style.transition = ''; ap.style.transform = ''; ap.style.opacity = ''; }
                 // 轻点 = 播放/暂停（按钮/列表行点击各自处理，不在这触发）
                 if (Math.abs(dx) <= TAP_MAX_DIST && Math.abs(dy) <= TAP_MAX_DIST && (Date.now() - tc.t0) <= TAP_MAX_MS) {
                     var tg = e.target;
-                    var interactive = tg && tg.closest ? !!tg.closest('button,.pl-sim-row,input,a') : false;
+                    var interactive = tg && tg.closest ? !!tg.closest('button,.pl-sim-card,.pl-sim-lock,input,a') : false;
                     if (!interactive) togglePlayOptimistic();
                 }
                 return;
@@ -371,21 +451,74 @@
         root.addEventListener('touchcancel', function () {
             state.touch = null;
             if (el.track) el.track.style.transition = '';
+            resetPanelsInline();
             applyTrackTransform();
         });
     }
 
-    // ---------- 轮播 ----------
+    // ---------- 翻页（1386 方案A：三页左滑翻面循环、不回弹；面板叠放，.pl-pane-on 定位当前页） ----------
+    function panelEls() {
+        if (!el.panels) {
+            var ps = el.track ? el.track.querySelectorAll('.pl-panel') : [];
+            el.panels = [];
+            for (var i = 0; i < ps.length; i++) el.panels.push(ps[i]);
+        }
+        return el.panels;
+    }
+    function resetPanelsInline() {
+        var ps = panelEls();
+        for (var i = 0; i < ps.length; i++) {
+            ps[i].style.transition = '';
+            ps[i].style.transform = '';
+            ps[i].style.opacity = '';
+        }
+    }
+    var FLIP_OFF = ['pl-flip-leave-l', 'pl-flip-leave-r', 'pl-flip-enter-l', 'pl-flip-enter-r'];
+    function clearFlipClasses(node) {
+        for (var i = 0; i < FLIP_OFF.length; i++) node.classList.remove(FLIP_OFF[i]);
+    }
     function setPane(n, instant) {
+        var from = state.pane;
         state.pane = ((n % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
-        el.track.style.transition = instant ? 'none' : '';
-        applyTrackTransform();
-        if (instant) { void el.track.offsetWidth; el.track.style.transition = ''; }
+        var ps = panelEls();
         var dots = el.dots ? el.dots.children : [];
-        for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('pl-dot-on', i === state.pane);
+        for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('pl-dot-on', k === state.pane);
+        if (instant || from === state.pane) {
+            resetPanelsInline();
+            for (var i = 0; i < ps.length; i++) {
+                ps[i].style.transition = 'none';
+                clearFlipClasses(ps[i]);
+                ps[i].classList.toggle('pl-pane-on', i === state.pane);
+            }
+            if (el.track) { void el.track.offsetWidth; }
+            for (var j = 0; j < ps.length; j++) ps[j].style.transition = '';
+            return;
+        }
+        // 左滑(fwd)=翻向下一页：旧页向左翻出，新页从右翻入（回退方向镜像）
+        var fwd = ((state.pane - from + PANE_COUNT) % PANE_COUNT) === 1;
+        var outP = ps[from], inP = ps[state.pane];
+        if (!outP || !inP) return;
+        clearFlipClasses(outP);
+        clearFlipClasses(inP);
+        outP.style.transition = '';
+        inP.style.transition = 'none';
+        inP.style.transform = '';
+        inP.style.opacity = '';
+        outP.classList.remove('pl-pane-on');
+        outP.classList.add(fwd ? 'pl-flip-leave-l' : 'pl-flip-leave-r');
+        inP.classList.add('pl-pane-on', fwd ? 'pl-flip-enter-r' : 'pl-flip-enter-l');
+        void inP.offsetWidth; // 回流：先把新页定格在入场起点，再交还过渡
+        inP.style.transition = '';
+        clearFlipClasses(inP);
+        if (setPane._t) clearTimeout(setPane._t);
+        setPane._t = setTimeout(function () {
+            clearFlipClasses(outP);
+            setPane._t = null;
+        }, 400);
     }
     function applyTrackTransform() {
-        if (el.track) el.track.style.transform = 'translate3d(' + (-state.pane * 100 / 3) + '%,0,0)';
+        // 1386：面板叠放后 track 不再水平位移（仅竖滑预览短暂用 translateY）
+        if (el.track) el.track.style.transform = '';
     }
 
     // ---------- 渲染 ----------
@@ -565,16 +698,15 @@
         var evts = ['play', 'playing', 'pause', 'ended', 'error', 'waiting', 'canplay'];
         for (var i = 0; i < evts.length; i++) { try { audio.addEventListener(evts[i], sync); } catch (e) {} }
     }
-    // ---------- 换台动画：hero 区块交叉淡入 + 轻微位移（~300ms，一次） ----------
+    // ---------- 换台动画：表盘+台名粘性换台（方向随最近换台方向，~380ms 一次） ----------
     function animateHero() {
-        if (!el.track) return;
-        var cover = el.track.querySelector('.pl-panel-cover');
-        if (!cover) return;
-        cover.classList.remove('pl-switching');
-        void cover.offsetWidth; // 强制回流重启动画
-        cover.classList.add('pl-switching');
+        if (!el.hero) return;
+        var cls = state.stepDir === -1 ? 'pl-sticky-prev' : 'pl-sticky-next';
+        el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev');
+        void el.hero.offsetWidth; // 强制回流重启动画
+        el.hero.classList.add(cls);
         if (animateHero._t) clearTimeout(animateHero._t);
-        animateHero._t = setTimeout(function () { cover.classList.remove('pl-switching'); }, 340);
+        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 380);
     }
 
     function renderStaticLabels() {
