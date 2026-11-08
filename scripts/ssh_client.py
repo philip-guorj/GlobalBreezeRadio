@@ -42,12 +42,11 @@ def get_config() -> dict:
 
 
 def get_ssh_client() -> "paramiko.SSHClient":
-    """创建并返回已连接的 SSH 客户端"""
+    """创建并返回已连接的 SSH 客户端（优先密钥登录，密码为空时走密钥）"""
     import paramiko
 
-    if not PASSWORD:
-        print("❌ 错误: 未设置 BR_SSH_PASSWORD 环境变量。请配置 .env 文件。")
-        sys.exit(1)
+    # 生产环境（服务器 tencent-vpn 密钥）优先密钥登录；未设置密码时使用密钥文件
+    key_filename = os.getenv("BR_SSH_KEY") if not PASSWORD else None
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print(f"🔌 连接 {USER}@{SERVER} ...")
@@ -58,6 +57,7 @@ def get_ssh_client() -> "paramiko.SSHClient":
         timeout=15,
         allow_agent=False,
         look_for_keys=False,
+        key_filename=key_filename,
     )
     print("✅ SSH 连接成功")
     return client
