@@ -3715,6 +3715,7 @@
             cursor: pointer;
         }
         .rec-sec-edit:active { color: var(--primary); background: rgba(0,0,0,0.05); }
+        html.br-dark-mode .rec-sec-edit { color: #b8b2ac; }
         html.br-dark-mode .rec-sec-edit:active { background: rgba(255,255,255,0.08); }
         .recommend-section[data-section-key="recommend-favorites"] .recommend-header::after { display: none; }
 
