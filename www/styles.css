@@ -8090,3 +8090,25 @@ html.br-dark-mode .fav-group-count {
     background: rgba(255, 255, 255, 0.08);
     color: #d1d1d6;
 }
+
+/* ===== 收藏页按钮扁平化（与电台卡同规格：去边框/单层4%阴影/暗色无阴影，按压态保留）===== */
+.fg-new-group-btn,
+.fg-sort-btn,
+.fav-group-btn,
+.fg-select-toggle-btn,
+.fg-modal-actions .fg-modal-cancel {
+    border-color: transparent;
+    box-shadow: 0 1px 2px rgba(24, 20, 18, 0.04);
+}
+.fg-modal-actions .fg-modal-ok {
+    border-color: transparent;
+    box-shadow: none;
+}
+/* 暗色套：无阴影、无边框（按钮主体与底色用分层表现） */
+html.br-dark-mode .fg-new-group-btn,
+html.br-dark-mode .fg-sort-btn,
+html.br-dark-mode .fav-group-btn,
+html.br-dark-mode .fg-select-toggle-btn,
+html.br-dark-mode .fg-modal-actions .fg-modal-cancel {
+    box-shadow: none;
+}
