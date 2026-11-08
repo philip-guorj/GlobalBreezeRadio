@@ -2901,9 +2901,9 @@
             position: relative;
         }
         .explore-label {
-            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            /* 1277：搜索页文字缩一档（--font-base→--font-14） */
-            font-size: var(--font-14);
+            /* 2026-11-09：字体/字号对齐栏目标题『地区』(.explore-tiles-group-title)：
+               继承 body 无衬线 + --font-13（原 serif + --font-14，1277 缩档规则作废） */
+            font-size: var(--font-13);
             font-weight: 600;
             color: var(--gray-700);
             min-width: 48px;
