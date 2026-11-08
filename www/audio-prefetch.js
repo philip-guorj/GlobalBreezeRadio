@@ -127,15 +127,20 @@
                     mode: 'cors',
                     cache: 'no-store',
                     signal: ctrl.signal,
-                    // 只请求首 1 字节：拿到响应头即等于 TTFB，尽量少占流量
-                    headers: { 'Range': 'bytes=0-0' }
-                }).then(function (resp) {
+                    // 只读前 4KB：确认连接/流可达，同时把基础连接保持住（Keep-Alive），
+                    // 下次播放时可复用。4KB 只够建底层，不会进入流。
+                    headers: { 'Range': 'bytes=0-4095' }
+                }).then(async function (resp) {
                     var ttfb = Date.now() - t0;
                     var ok = !!resp.ok || resp.status === 206;
+                    var body = null;
+                    try { body = await resp.arrayBuffer().catch(function () { return null; }); }
+                    catch (e) { body = null; }
+                    // 只消费 4KB 内，确认连接活着；超出 4KB 不再读。
+                    if (body && body.byteLength > 4095) body = body.slice(0, 4095);
                     try { ctrl.abort(); } catch (e) {}
                     finish({ ts: Date.now(), ttfb: ttfb, ok: ok, exit: _exitOf(playUrl), url: playUrl, status: resp.status });
-                    // 记录出口表现给 RUM/学习表
-                    _reportToRUM(rec);
+                    return body;
                 }).catch(function (err) {
                     finish({ ts: Date.now(), ttfb: Date.now() - t0, ok: false, exit: _exitOf(playUrl), url: playUrl, error: String(err) });
                 });

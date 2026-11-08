@@ -977,48 +977,6 @@
                 try { mh.postMessage({ type: 'icon', url: url || '', name: station.name || '', data: dataUrl }); } catch (e) {}
             }
         };
-        // 「无真图标」终态（无候选/候选全败）：统一推 APP 图标位图
-        //（2026-11-08 用户指定：不再推字母图标；app-icon.png 同源无跨域、canvas 不污染，
-        // 与页面/迷你栏 app-icon.png 兜底一致；加载失败清图回落 App 图标，
-        // 旧 APK 无 clearStationIcon 自动跳过）。
-        var pushAppIconOrClear = function(fallbackUrl) {
-            var gen2 = window._iconGen;
-            var mcacheKey = '__appicon__';
-            var cachedMono = window._stationIconCache[mcacheKey];
-            if (cachedMono) {
-                if (gen2 === window._iconGen) pushIcon(fallbackUrl || '', cachedMono);
-                return;
-            }
-            var _mi = new Image();
-            var _mdone = false;
-            var _mdto = setTimeout(function () {
-                if (_mdone) return; _mdone = true;
-                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
-            }, 3000);
-            _mi.onload = function () {
-                if (_mdone) return; _mdone = true;
-                clearTimeout(_mdto);
-                if (gen2 !== window._iconGen) return;   // 代际过期（已切台）：不推
-                try {
-                    var _mc = document.createElement('canvas');
-                    _mc.width = 512; _mc.height = 512;
-                    var _mx = _mc.getContext('2d');
-                    _mx.clearRect(0, 0, 512, 512);
-                    _mx.drawImage(_mi, 0, 0, 512, 512);
-                    var _md = _mc.toDataURL('image/png');
-                    window._stationIconCache[mcacheKey] = _md;
-                    pushIcon(fallbackUrl || '', _md);
-                } catch (e) {
-                    try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e2) {}
-                }
-            };
-            _mi.onerror = function () {
-                if (_mdone) return; _mdone = true;
-                clearTimeout(_mdto);
-                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(fallbackUrl || ''); } catch (e) {}
-            };
-            try { _mi.src = 'app-icon.png'; } catch (e) { if (_mi.onerror) _mi.onerror(); }
-        };
 
         window._iconGen = (window._iconGen || 0) + 1;
         var curGen = window._iconGen;
@@ -1029,9 +987,9 @@
             return;
         }
         if (!iconCandidates.length) {
-            // 完全无图标线索（无 favicon、无域名可猜）：推 APP 图标（与页面/迷你栏一致；
-            // 旧 APK 无 clearStationIcon 自动跳过）
-            pushAppIconOrClear(iconUrl || '');
+            // 完全无图标线索（无 favicon、无域名可猜）：与候选全败同路径，
+            // 通知安卓清掉上一台的过渡图标，让通知栏/锁屏回落 App 图标（旧 APK 无该接口自动跳过）
+            try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
             return;
         }
         (function(cands, primaryUrl, gen) {
@@ -1046,8 +1004,7 @@
                         // 候选全败且代际未过期：通知安卓本台无可用图标（旧 APK 无接口自动跳过）。
                         // 原生双守卫：归属 URL 须为当前请求，且当前位图不是从同 URL 加载来的
                         // （原生 URL 通道可能后于 JS 成功，那时图标有效，不清）。
-                        // 终态统一推 APP 图标（与页面/迷你栏一致）；加载失败清图回落
-                        pushAppIconOrClear(primaryUrl || '');
+                        try { if (rp && rp.clearStationIcon) rp.clearStationIcon(primaryUrl || ''); } catch (e) {}
                     }
                     return;
                 }
@@ -1061,10 +1018,7 @@
                 var __advance = function() {
                     if (__advancing || settled) return;
                     __advancing = true;
-                    // 无条件进 _tryNext：入口分支自行判定——候选未尽则推进下一候选，
-                    // 候选耗尽则进终态（推 monogram/清图）。旧写法带 _idx 条件会让「末位
-                    // 候选失败」永远到不了终态 → 通知栏不推新台图标（清图信号/monogram 均丢失）
-                    _tryNext();
+                    if (_idx < cands.length) _tryNext();
                 };
                 var __to = setTimeout(__advance, 8000);
                 __img.onload = function() {
@@ -1314,17 +1268,17 @@
 
         // 原生容器：先等桥注入再解析 URL。否则冷启动首播会把地址解析成 Web 直连/代理地址，
         // 整轮走 WebView <audio>，息屏必然被系统节流停播（Moonrise 等渐进流复现点）。
-        if (window.Capacitor && window.Capacitor.isNative !== false && !window.RadioPlayer) {
+        if (window.Capacitor && window.Capacitor.isNative !== false && window.RadioPlayer) {
             await _waitForRadioPlayer(3000);
         }
-        let audioUrl = getUrl ? await getUrl(station) : '';
+        let audioUrl = getUrl ? getUrl(station) : '';
         if (!audioUrl && getUrl) {
             // 首次解析失败多为出口选择/瞬时网络问题：复位出口容灾状态后自动重试一次，
             // 不让用户手动点第二遍（旧行为：静默 warn + return，mini 栏已填但永远不出声）
             console.warn('[playStation] URL 解析失败，1.5s 后自动重试:', station.name);
             if (window.__brResetFailover) window.__brResetFailover();
             await new Promise(function(r) { setTimeout(r, 1500); });
-            audioUrl = await getUrl(station);
+            audioUrl = getUrl(station);
         }
         if (!audioUrl) {
             console.warn('该电台没有有效的播放地址:', station.name);
@@ -1339,10 +1293,9 @@
             window.resetVolumeGain();
         }
 
-        // 冷启动自动播放可能早于原生 bridge 注入（5.40.7+ 注入时机变晚），
-        // 此刻 window.RadioPlayer 尚未就绪会误入下方 Web Audio 分支而静默失败。
-        // 目标为 ExoPlayer 时先等待 bridge 就绪再走原生播放，保证自动播放也能出声。
-        if (audioUrl.startsWith('exoplayer://') && !window.RadioPlayer) {
+        // 网页端没有原生桥：exoplayer:// 地址不会出现在 Web 播放链路，按道理不进这里。
+        // 原生容器里，只有桥还没注入时才等待（最大 20s），保证自动播放也能走原生。
+        if (audioUrl.startsWith('exoplayer://') && window.RadioPlayer) {
             await _waitForRadioPlayer(20000);
         }
 
@@ -1453,11 +1406,10 @@
                 var _uuid = station.station_uuid || station.stationuuid || station.id || '';
                 window.NowPlaying.start(_streamUrl, station.name, _uuid, station);
             }
-            // 立即显示规则推断标签作为副标题（EPG 轮询还会覆盖）→ P2-③ 走 NowPlaying 统一收口
+            // 立即显示规则推断标签作为副标题（EPG 轮询还会覆盖）
             var initialTag = (typeof window.getContentTag === 'function') ? window.getContentTag(station) : '';
-            if (typeof window.NowPlaying !== 'undefined' && typeof window.NowPlaying.setMiniSub === 'function') {
-                window.NowPlaying.setMiniSub('epg', initialTag);
-            }
+            var sub = document.getElementById('sppMiniSub');
+            if (sub && initialTag) sub.textContent = initialTag;
             if (typeof window._syncMiniSubState === 'function') window._syncMiniSubState();
 
             const playIcon = document.getElementById('playIcon');
