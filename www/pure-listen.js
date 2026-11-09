@@ -412,7 +412,6 @@
                                         '<span class="pl-sub-lab" id="plSleepLab"></span>' +
                                     '</button>' +
                                     '<span class="pl-sleep-menu" id="plSleepMenu">' +
-                                        '<button type="button" class="pl-sleep-opt" data-plsleep="15"></button>' +
                                         '<button type="button" class="pl-sleep-opt" data-plsleep="30"></button>' +
                                         '<button type="button" class="pl-sleep-opt" data-plsleep="60"></button>' +
                                         '<button type="button" class="pl-sleep-opt" data-plsleep="90"></button>' +
@@ -910,7 +909,7 @@
         var end = getSleepEnd();
         var active = !!end;
         el.sleepBtn.classList.toggle('pl-on', active);
-        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep((end - Date.now()) / 1000) : '';
+        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep((end - Date.now()) / 1000) : t('pureSleep', '定时关闭');
         var opts = el.sleepMenu ? el.sleepMenu.children : [];
         for (var i = 0; i < opts.length; i++) {
             var m = parseInt(opts[i].getAttribute('data-plsleep'), 10) || 0;
@@ -950,7 +949,7 @@
     (function () {
         try {
             var v = parseInt(localStorage.getItem(SLEEP_KEY) || '0', 10);
-            if (v && v > Date.now()) { state.sleepEnd = v; state.sleepMins = Math.round((v - Date.now()) / 60000) || 15; }
+            if (v && v > Date.now()) { state.sleepEnd = v; state.sleepMins = Math.round((v - Date.now()) / 60000) || 30; }
         } catch (e) {}
         if (state.sleepEnd > Date.now()) {
             state.sleepTimer = setInterval(function () {
@@ -1008,7 +1007,7 @@
         void el.hero.offsetWidth; // 强制回流重启动画
         el.hero.classList.add(cls);
         if (animateHero._t) clearTimeout(animateHero._t);
-        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 680);
+        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 760);
     }
 
     function renderStaticLabels() {
@@ -1041,6 +1040,8 @@
             sopts[si2].textContent = mm > 0 ? mm + ' ' + t('pureMin', '分钟') : t('pureSleepOff', '取消定时');
         }
         if (el.sleepBtn) el.sleepBtn.setAttribute('aria-label', t('pureSleep', '定时关闭'));
+        var starLab = el.favBtn ? el.favBtn.querySelector('.pl-sub-lab') : null;
+        if (starLab) starLab.textContent = t('pureFav', '收藏'); // 1436：收藏/定时更明显——常显文字标签
         refreshStar();
         renderSleepBtn();
     }

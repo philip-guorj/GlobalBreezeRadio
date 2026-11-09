@@ -8101,10 +8101,10 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-prog-row.pl-prog-cur .pl-prog-time { opacity: .6; }
 .pl-prog-row.pl-prog-cur .pl-prog-title { font-weight: 600; }
 /* 粘性换台动画（1399：幅度加大 + 曲线收缓，与跟手阻尼/弹性回滑衔接更丝滑） */
-.pl-hero.pl-sticky-next { animation: plStickyNext 640ms cubic-bezier(.16,.72,.2,1); }
-.pl-hero.pl-sticky-prev { animation: plStickyPrev 640ms cubic-bezier(.16,.72,.2,1); }
-@keyframes plStickyNext { 0% { transform: translateY(110px) scale(.94) rotate(-1.6deg); opacity: .22; } 62% { transform: translateY(-8px) scale(1.012) rotate(.4deg); opacity: 1; } 100% { transform: none; } }
-@keyframes plStickyPrev { 0% { transform: translateY(-110px) scale(.94) rotate(1.6deg); opacity: .22; } 62% { transform: translateY(8px) scale(1.012) rotate(-.4deg); opacity: 1; } 100% { transform: none; } }
+.pl-hero.pl-sticky-next { animation: plStickyNext 700ms cubic-bezier(.16,.72,.2,1); }
+.pl-hero.pl-sticky-prev { animation: plStickyPrev 700ms cubic-bezier(.16,.72,.2,1); }
+@keyframes plStickyNext { 0% { transform: translateY(160px) scale(.9) rotate(-2.4deg); opacity: .18; } 62% { transform: translateY(-12px) scale(1.02) rotate(.6deg); opacity: 1; } 100% { transform: none; } }
+@keyframes plStickyPrev { 0% { transform: translateY(-160px) scale(.9) rotate(2.4deg); opacity: .18; } 62% { transform: translateY(12px) scale(1.02) rotate(-.6deg); opacity: 1; } 100% { transform: none; } }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
 /* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
 .pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 5px; row-gap: 4px; padding: 4px 8px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
@@ -8119,8 +8119,8 @@ html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d1
 /* 1419：子控制排——「上一台」下方定时关闭（15/30/60/90 分钟，到点自动暂停），「下一台」下方收藏星（点按 收藏/取消） */
 .pl-ctrl-side { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .pl-sleepwrap { position: relative; display: flex; flex-direction: column; align-items: center; }
-.pl-sub-ctl { border: none; background: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; display: flex; flex-direction: column; align-items: center; gap: 0; transition: opacity .15s ease, transform .15s ease; }
-.pl-sub-ctl svg { width: 16px; height: 16px; display: block; }
+.pl-sub-ctl { border: none; background: none; padding: 4px; cursor: pointer; color: inherit; opacity: .8; display: flex; flex-direction: column; align-items: center; gap: 0; transition: opacity .15s ease, transform .15s ease; }
+.pl-sub-ctl svg { width: 18px; height: 18px; display: block; }
 .pl-sub-ctl:active { opacity: 1; transform: scale(.92); }
 .pl-sub-lab { font-size: 9px; line-height: 1.1; min-height: 10px; opacity: .8; font-variant-numeric: tabular-nums; }
 .pl-sub-ctl.pl-on { opacity: 1; }
