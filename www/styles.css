@@ -8289,9 +8289,11 @@ html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
 .station-card { --favbar-x: 6.8px; }
 
 .recommend-card.favorited .recommend-card-name,
+.recommend-card.favorited .recommend-card-label,
 .category-card.favorited .category-card-name,
 .station-card.favorited .station-card-name { position: relative; }
 .recommend-card.favorited .recommend-card-name::before,
+.recommend-card.favorited .recommend-card-label::before,
 .category-card.favorited .category-card-name::before,
 .station-card.favorited .station-card-name::before {
     content: '';
@@ -8315,6 +8317,7 @@ html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
     z-index: 1;
 }
 html.br-dark-mode .recommend-card.favorited .recommend-card-name::before,
+html.br-dark-mode .recommend-card.favorited .recommend-card-label::before,
 html.br-dark-mode .category-card.favorited .category-card-name::before,
 html.br-dark-mode .station-card.favorited .station-card-name::before,
 html.br-dark-mode .search-result-item.favorited::before { background: #fbbf24; }
