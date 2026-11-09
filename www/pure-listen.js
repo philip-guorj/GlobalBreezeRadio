@@ -87,6 +87,10 @@
         aiFor: '',           // 1386: AI 简介在途请求守卫
         schedFor: '',        // 1401: /schedule 在途请求守卫
         schedCache: {},      // 1401: uuid → {ts, data}（30 分钟，按需抓取结果）
+        progFrom: '',        // 1403: 节目区数据源（'epg'/'schedule'/'icy'）
+        icyFor: '',          // 1403: /stream-now 在途守卫
+        icyTimer: null,      // 1403: ICY 30s 刷新计时器
+        icyTitle: '',
         timer: null,
         touch: null
     };
@@ -574,6 +578,7 @@
         el.infoTags.textContent = stationTags(st) || '—';
         // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
         if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
+        state.progFrom = ''; stopIcyTimer(); // 1403：换台重置节目区数据源
         el.infoState.textContent = String(st.state || '').trim() || '—';
         el.infoDelay.textContent = (st.delay_ms != null) ? (st.delay_ms + ' ms') : '—';
         el.infoRate.textContent = (st.audio_speech_rate != null) ? (st.audio_speech_rate + ' ' + t('pureRateUnit', '词/分')) : '—';
@@ -607,6 +612,7 @@
                     .filter(function (u) { return u && String(u.title || '').trim(); });
                 if (!cur && !ups.length) { loadSchedule(uuid); return; }
                 state.progCache[uuid] = { ts: Date.now(), data: { current: cur, upcoming: ups } };
+                state.progFrom = 'epg'; stopIcyTimer();
                 showProgs(uuid, state.progCache[uuid].data);
                 // 1402：只有当前节目、无后续（蜻蜓 FM 常见）→ /schedule 补全完整节目单；失败则保留当前条
                 if (!ups.length) loadSchedule(uuid, true);
@@ -675,8 +681,11 @@
                 if (state.schedFor === uuid) state.schedFor = '';
                 if (data && Array.isArray(data.programs) && data.programs.length) {
                     state.schedCache[uuid] = { ts: Date.now(), data: data };
+                    state.progFrom = 'schedule';
+                    stopIcyTimer();
                 }
                 renderSchedule(uuid, data, enrich);
+                if (!data || !Array.isArray(data.programs) || !data.programs.length) maybeIcy();
             })
             .catch(function () {
                 if (timer) clearTimeout(timer);
@@ -729,6 +738,49 @@
                 + '<span class="pl-prog-title">' + escapeHtml(p.title) + '</span></div>';
         }
         el.progs.innerHTML = html;
+        el.progs.style.display = '';
+    }
+
+    // ---------- 1403：ICY 正在播放兜底（无 EPG/节目单数据的台，用流元数据显示「现在播放」） ----------
+    function stopIcyTimer() {
+        if (state.icyTimer) { clearInterval(state.icyTimer); state.icyTimer = null; }
+    }
+    function maybeIcy() {
+        if (!state.open || state.progFrom === 'epg' || state.progFrom === 'schedule') return;
+        loadIcyNow();
+        if (!state.icyTimer) state.icyTimer = setInterval(loadIcyNow, 30000);
+    }
+    function loadIcyNow() {
+        var st = currentStation();
+        var uuid = stationKey(st);
+        if (!uuid || state.icyFor === uuid) return;
+        var stream = String((st && (st.url_resolved || st.url)) || '').trim();
+        if (!stream) return;
+        state.icyFor = uuid;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+        var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+        fetch(apiBase + '/stream-now?url=' + encodeURIComponent(stream) + '&station=' + encodeURIComponent(stationName(st)),
+            { mode: 'cors', signal: ctl ? ctl.signal : undefined })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (timer) clearTimeout(timer);
+                if (state.icyFor === uuid) state.icyFor = '';
+                var title = data && String(data.title || '').trim();
+                if (!title) return; // 流无元数据：保持隐藏，30s 后再试
+                state.progFrom = 'icy';
+                state.icyTitle = title;
+                renderIcyProgs(uuid);
+            })
+            .catch(function () {
+                if (timer) clearTimeout(timer);
+                if (state.icyFor === uuid) state.icyFor = '';
+            });
+    }
+    function renderIcyProgs(uuid) {
+        if (stationKey(currentStation()) !== uuid || state.progFrom !== 'icy') return;
+        el.progs.innerHTML = '<div class="pl-progs-label">' + t('pureNowPlaying', '现在播放') + '</div>'
+            + '<div class="pl-prog-row pl-prog-cur"><span class="pl-prog-time">•</span><span class="pl-prog-title">' + escapeHtml(state.icyTitle) + '</span></div>';
         el.progs.style.display = '';
     }
 
@@ -1063,6 +1115,9 @@
         root.classList.remove('pl-active');
         try { document.body.classList.remove('pl-open'); } catch (e) {}
         stopPolling();
+        stopIcyTimer();
+        state.progFrom = '';
+        state.icyFor = '';
     }
 
     // ---------- 入口事件（登录页/我的页分段钮，事件委托绑一次；登录卡 innerHTML 会被重建） ----------
