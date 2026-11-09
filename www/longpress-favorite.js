@@ -24,6 +24,7 @@
     var CARD_SEL = '.recommend-card,.station-card,.category-card,.search-result-item,.spp-rec-item,.playlist-card';
     var NO_LP_SEL = '.favorite-btn,.cache-btn';
     var _ctx = null;         // { card, info, x, y, timer }
+    var _suppressUntil = 0;  // 长按命中后的全局吞 click 窗口（收藏切换会重渲染卡片，节点会换，必须用全局时间戳）
 
     function cardOf(el) { return (el && el.closest) ? el.closest(CARD_SEL) : null; }
 
@@ -81,7 +82,8 @@
         var ctx = _ctx;
         _ctx = null;
         var info = ctx.info;
-        // 先落抑制标记（DOM 属性，不依赖闭包变量——防止被其它实例/时序清掉）
+        // 先落抑制窗口：全局时间戳 + 原卡片 DOM 标记（双保险）
+        _suppressUntil = Date.now() + 1200;
         try { ctx.card.setAttribute('data-lpf-suppress', String(Date.now() + 1200)); } catch (e) {}
         var wasFav = (window.isFavorite && info.st) ? !!window.isFavorite(info.st) : false;
         try { info.toggle(); } catch (err) { console.warn('[longpress-fav] 切换失败', err); return; }
@@ -125,9 +127,10 @@
     document.addEventListener('click', function (e) {
         var card = cardOf(e.target);
         if (!card) return;
-        var until = parseInt(card.getAttribute('data-lpf-suppress') || '0', 10);
+        var until = Math.max(_suppressUntil, parseInt(card.getAttribute('data-lpf-suppress') || '0', 10) || 0);
         if (!until || Date.now() > until) return;
-        card.removeAttribute('data-lpf-suppress');
+        _suppressUntil = 0;
+        try { card.removeAttribute('data-lpf-suppress'); } catch (err) {}
         e.preventDefault();
         e.stopPropagation();
     }, true);
