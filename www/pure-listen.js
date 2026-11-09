@@ -12,6 +12,7 @@
  *   - 1405：上下滑换台仅封面页；左右滑改双向翻页（三页循环），右上角 × 退出（过渡）
  *   - 1406：顶部下滑退出（用户拍板方向②）：从屏幕顶区（96px）起手、下滑=跟手拉出+淡出，过 64px 松手退出；与封面页换台/翻页不冲突
  *   - 1407：播放按钮状态改走权威源——ExoPlayer（APK 原生播放）时 DOM audio 不播放，#playIcon 类（player-core 维护）为准；Web 播放才用 audio 元素
+ *   - 1409：信息页去掉数据表格（国家/省州/语言/标签/延迟/语速/类型/点击数），只留台名 + AI 简介（字号放大）
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -326,14 +327,6 @@
                         '<div class="pl-info-card">' +
                             '<div class="pl-info-name" id="plInfoName"></div>' +
                             '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
-                            '<div class="pl-info-row"><span id="plInfoCountryLabel"></span><b id="plInfoCountry"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoStateLabel"></span><b id="plInfoState"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoLangLabel"></span><b id="plInfoLang"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoTagsLabel"></span><b id="plInfoTags"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoDelayLabel"></span><b id="plInfoDelay"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoRateLabel"></span><b id="plInfoRate"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoTypeLabel"></span><b id="plInfoType"></b></div>' +
-                            '<div class="pl-info-row"><span id="plInfoClicksLabel"></span><b id="plInfoClicks"></b></div>' +
                         '</div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-similar">' +
@@ -351,11 +344,9 @@
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.playBtn = $('plPlayBtn'); el.dots = $('plDots'); el.hint = $('plHint');
         el.track = $('plTrack');
-        el.infoName = $('plInfoName'); el.infoCountry = $('plInfoCountry');
-        el.infoState = $('plInfoState'); el.infoDelay = $('plInfoDelay'); el.infoRate = $('plInfoRate');
-        el.infoType = $('plInfoType'); el.infoClicks = $('plInfoClicks'); el.infoAI = $('plInfoAI');
+        el.infoName = $('plInfoName');
+        el.infoAI = $('plInfoAI');
         el.infoAILabel = $('plInfoAILabel');
-        el.infoLang = $('plInfoLang'); el.infoTags = $('plInfoTags');
         el.simList = $('plSimList'); el.simReason = $('plSimReason');
 
         el.playBtn.addEventListener('click', function (e) {
@@ -618,18 +609,10 @@
         if (res && res.kind !== 'app') el.bg.style.backgroundImage = 'url("' + src + '")';
         else el.bg.style.backgroundImage = '';
         el.infoName.textContent = stationName(st);
-        el.infoCountry.textContent = stationCountry(st) || '—';
-        el.infoLang.textContent = stationLang(st) || '—';
-        el.infoTags.textContent = stationTags(st) || '—';
         // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
         if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
         state.progFrom = ''; stopIcyTimer(); // 1403：换台重置节目区数据源
-        el.infoState.textContent = String(st.state || '').trim() || '—';
-        el.infoDelay.textContent = (st.delay_ms != null) ? (st.delay_ms + ' ms') : '—';
-        el.infoRate.textContent = (st.audio_speech_rate != null) ? (st.audio_speech_rate + ' ' + t('pureRateUnit', '词/分')) : '—';
-        el.infoType.textContent = audioTypeLabel(st);
-        el.infoClicks.textContent = (st.clickcount != null) ? (Number(st.clickcount).toLocaleString() + ' ' + t('pureClickUnit', '次')) : '—';
-        renderAIBlock(st);
+        renderAIBlock(st); // 1409：数据表格已移除，信息页只留台名 + AI 简介
         loadProgs(st);
         loadSimilar(st);
     }
@@ -891,18 +874,6 @@
         el.infoAI.textContent = '';
         loadAI(st);
     }
-    function audioTypeLabel(st) {
-        var v = String(st.audio_type || '').trim().toLowerCase();
-        if (!v) return '—';
-        var map = {
-            music: t('pureTypeMusic', '音乐'),
-            news: t('pureTypeNews', '新闻'),
-            talk: t('pureTypeTalk', '谈话'),
-            other: t('pureTypeOther', '其他')
-        };
-        return map[v] || v;
-    }
-
     function renderPlayState(paused) {
         el.playBtn.classList.toggle('pl-paused', !!paused);
         el.playBtn.classList.toggle('pl-playing', !paused);
