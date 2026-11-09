@@ -84,7 +84,10 @@
         var info = ctx.info;
         var wasFav = (window.isFavorite && info.st) ? !!window.isFavorite(info.st) : false;
         try { info.toggle(); } catch (err) { console.warn('[longpress-fav] 切换失败', err); return; }
-        try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+        try {
+            if (window.brHaptic) { window.brHaptic('light'); }
+            else if (navigator.vibrate) { navigator.vibrate(40); }
+        } catch (e) {}
         var key = wasFav ? 'longPressUnfav' : 'longPressFav';
         var dft = wasFav ? '已取消收藏' : '已收藏 ★';
         var msg = (typeof window.t === 'function') ? window.t(key, dft) : dft;

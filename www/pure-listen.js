@@ -107,6 +107,7 @@
         icyFor: '',          // 1403: /stream-now 在途守卫
         icyTimer: null,      // 1403: ICY 30s 刷新计时器
         icyTitle: '',
+        seqSig: '',          // 1422: 切台序列指纹（栏目全量数据到货后重对齐旋钮/序列）
         sleepEnd: 0,         // 1419: 定时关闭截止时间（epoch ms，持久化 brPureSleepEnd）
         sleepMins: 0,        // 1419: 当前选定时长（标记菜单选中项）
         sleepTimer: null,    // 1419: 定时 1s 滴答（模块级，关页不停）
@@ -172,7 +173,12 @@
         var s = validSrc(src) ? src : SRC_DEFAULT;
         try { localStorage.setItem(LIST_KEY, s); } catch (e) {}
         syncSrcUI();
-        if (state.open) renderStation(); // 换源后封面按新源当前台刷新
+        if (state.open) {
+            renderStation(); // 换源后封面按新源当前台刷新
+            ensureSrcList();          // 1422：换栏目即确保该栏目全量数据
+            state.seqSig = '';
+            refreshSeqIfChanged();
+        }
     }
     function sameSrcList(next) {
         if (!next || next.length !== srcSections.length) return false;
@@ -208,6 +214,24 @@
             btns[i].classList.toggle('pl-src-active', on);
             btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
         }
+    }
+    // ---------- 1422：栏目全量读取（口径=主页该栏目展示的全套电台，非后台全量榜） ----------
+    function ensureSrcList() {
+        if (typeof window._ensureRecommendSectionList === 'function') {
+            try { window._ensureRecommendSectionList(getListSource()); } catch (e) {}
+        }
+    }
+    function refreshSeqIfChanged() {
+        var list = activeList();
+        var sig = list.length + ':' + (list.length ? stationKey(list[0]) : '');
+        if (sig === state.seqSig) return;
+        state.seqSig = sig;
+        // 序列变化：旋钮指针对齐当前台（重算位置角，instant）
+        var cur = stationKey(currentStation());
+        var pos = 0;
+        for (var i = 0; i < list.length; i++) { if (stationKey(list[i]) === cur) { pos = i; break; } }
+        state.knobAngle = pos * (360 / Math.max(list.length, 1));
+        setKnobAngle(true);
     }
     function activeList() {
         var sec = getListSource();
@@ -333,36 +357,36 @@
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
                             '<div class="pl-progs" id="plProgs" style="display:none"></div>' +
-                            '<div class="pl-country" id="plCountry"></div>' +
                         '</div>' +
                         '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
                         '<div class="pl-ctrls">' +
-                            '<button type="button" class="pl-ctl pl-prev" id="plPrevBtn" aria-label="' + t('purePrev', '上一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5l-10 7 10 7z"/></svg></button>' +
+                            '<div class="pl-ctrl-side">' +
+                                '<button type="button" class="pl-ctl pl-prev" id="plPrevBtn" aria-label="' + t('purePrev', '上一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5l-10 7 10 7z"/></svg></button>' +
+                                '<div class="pl-sleepwrap">' +
+                                    '<button type="button" class="pl-sub-ctl pl-sleep" id="plSleepBtn" aria-label="' + t('pureSleep', '定时关闭') + '">' +
+                                        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 9.5v4l2.8 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9.5 3h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>' +
+                                        '<span class="pl-sub-lab" id="plSleepLab"></span>' +
+                                    '</button>' +
+                                    '<span class="pl-sleep-menu" id="plSleepMenu">' +
+                                        '<button type="button" class="pl-sleep-opt" data-plsleep="15"></button>' +
+                                        '<button type="button" class="pl-sleep-opt" data-plsleep="30"></button>' +
+                                        '<button type="button" class="pl-sleep-opt" data-plsleep="60"></button>' +
+                                        '<button type="button" class="pl-sleep-opt" data-plsleep="90"></button>' +
+                                        '<button type="button" class="pl-sleep-opt pl-sleep-cancel" data-plsleep="0"></button>' +
+                                    '</span>' +
+                                '</div>' +
+                            '</div>' +
                             '<button type="button" class="pl-play" id="plPlayBtn" aria-label="' + t('purePlayPause', '播放/暂停') + '">' +
                                 '<svg class="pl-ico pl-ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>' +
                                 '<svg class="pl-ico pl-ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>' +
                             '</button>' +
-                            '<button type="button" class="pl-ctl pl-next" id="plNextBtn" aria-label="' + t('pureNext', '下一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l10 7-10 7z"/></svg></button>' +
-                        '</div>' +
-                        '<div class="pl-sub-ctrls" id="plSubCtrls">' +
-                            '<div class="pl-sleepwrap">' +
-                                '<button type="button" class="pl-sub-ctl pl-sleep" id="plSleepBtn" aria-label="' + t('pureSleep', '定时关闭') + '">' +
-                                    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 9.5v4l2.8 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9.5 3h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>' +
-                                    '<span class="pl-sub-lab" id="plSleepLab"></span>' +
+                            '<div class="pl-ctrl-side">' +
+                                '<button type="button" class="pl-ctl pl-next" id="plNextBtn" aria-label="' + t('pureNext', '下一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l10 7-10 7z"/></svg></button>' +
+                                '<button type="button" class="pl-sub-ctl pl-star" id="plFavBtn" aria-label="' + t('pureFav', '收藏') + '">' +
+                                    '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon class="pl-star-shape" points="12 3.6 14.46 9.02 20.36 9.75 15.98 13.66 17.06 19.5 12 16.6 6.94 19.5 8.02 13.66 3.64 9.75 9.54 9.02"/></svg>' +
+                                    '<span class="pl-sub-lab"></span>' +
                                 '</button>' +
-                                '<span class="pl-sleep-menu" id="plSleepMenu">' +
-                                    '<button type="button" class="pl-sleep-opt" data-plsleep="15"></button>' +
-                                    '<button type="button" class="pl-sleep-opt" data-plsleep="30"></button>' +
-                                    '<button type="button" class="pl-sleep-opt" data-plsleep="60"></button>' +
-                                    '<button type="button" class="pl-sleep-opt" data-plsleep="90"></button>' +
-                                    '<button type="button" class="pl-sleep-opt pl-sleep-cancel" data-plsleep="0"></button>' +
-                                '</span>' +
                             '</div>' +
-                            '<span class="pl-sub-slot" aria-hidden="true"></span>' +
-                            '<button type="button" class="pl-sub-ctl pl-star" id="plFavBtn" aria-label="' + t('pureFav', '收藏') + '">' +
-                                '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon class="pl-star-shape" points="12 3.6 14.46 9.02 20.36 9.75 15.98 13.66 17.06 19.5 12 16.6 6.94 19.5 8.02 13.66 3.64 9.75 9.54 9.02"/></svg>' +
-                                '<span class="pl-sub-lab"></span>' +
-                            '</button>' +
                         '</div>' +
                         '<div class="pl-dots" id="plDots">' +
                             '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
@@ -386,7 +410,7 @@
             '</div>';
         document.body.appendChild(root);
 
-        el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName'); el.country = $('plCountry');
+        el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName');
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.favBtn = $('plFavBtn'); el.sleepBtn = $('plSleepBtn'); el.sleepLab = $('plSleepLab'); el.sleepMenu = $('plSleepMenu');
@@ -658,7 +682,6 @@
         var st = currentStation();
         if (!st) {
             el.name.textContent = t('pureNoStation', '还没有可播放的电台');
-            el.country.textContent = '';
             el.art.style.display = 'none';
             el.bg.style.backgroundImage = '';
             if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
@@ -676,7 +699,6 @@
             if (artBk) el.art.setAttribute('data-fav-bgkey', artBk);
         } catch (e) {}
         el.name.textContent = stationName(st);
-        el.country.textContent = stationCountry(st);
         if (res && res.kind !== 'app') el.bg.style.backgroundImage = 'url("' + src + '")';
         else el.bg.style.backgroundImage = '';
         el.infoName.textContent = stationName(st);
@@ -1339,6 +1361,9 @@
         syncSrcUI(true); // 1391（插入③）：chips 按主页实际栏目重建
         startSrcRefresh(); // 1414：开页后持续跟进主页栏目加载
         state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
+        ensureSrcList();           // 1422：当前栏目数据未齐则主动触发加载
+        state.seqSig = '';         // 1422：开页重新对齐序列指纹
+        refreshSeqIfChanged();
         startPolling();
         renderPlayState(!currentPlayingNow()); // 1407：权威源初值
         refreshStar();            // 1419：收藏星初值
@@ -1353,6 +1378,8 @@
         state.srcTimer = setInterval(function () {
             if (!state.open) { stopSrcRefresh(); return; }
             syncSrcUI(true); // 1414：主页栏目慢加载时实时补齐（无变化不重绘）
+            ensureSrcList(); // 1422：栏目全量数据未齐时持续触发（内部节流）
+            refreshSeqIfChanged(); // 1422：数据到货 → 序列/旋钮重对齐（无变化不动）
         }, 2000);
     }
     function close() {
