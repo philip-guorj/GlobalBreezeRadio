@@ -218,6 +218,7 @@ function _favBgKey(station) {
     return String(station.station_uuid || station.id
         || ((station.url || station.url_resolved || '') + '|' + (station.name || station.station_name || '')));
 }
+window._favBgKeyOf = _favBgKey; // 1410：供极简页大图标打 bgkey 进入同步链
 function _favBgApplyToKey(key) {
     try {
         var imgs = document.querySelectorAll('img[data-fav-bgkey="' + key + '"]');
@@ -477,6 +478,11 @@ window._faviconLoadOk = function(img) {
     try {
         var bks = img.getAttribute('data-fav-bgkey');
         if (bks && img.currentSrc) {
+            // 1410：极简页大图标同步到同一落定来源（以页面卡片图标为准）
+            var plArt = document.getElementById('plArt');
+            if (plArt && plArt.getAttribute('data-fav-bgkey') === bks && plArt.currentSrc !== img.currentSrc) {
+                plArt.src = img.currentSrc;
+            }
             var spp = document.getElementById('sppLogo');
             if (spp && spp.getAttribute('data-fav-bgkey') === bks && spp.currentSrc !== img.currentSrc) {
                 spp.onload = null;

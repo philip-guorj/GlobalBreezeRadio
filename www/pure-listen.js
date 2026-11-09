@@ -13,6 +13,7 @@
  *   - 1406：顶部下滑退出（用户拍板方向②）：从屏幕顶区（96px）起手、下滑=跟手拉出+淡出，过 64px 松手退出；与封面页换台/翻页不冲突
  *   - 1407：播放按钮状态改走权威源——ExoPlayer（APK 原生播放）时 DOM audio 不播放，#playIcon 类（player-core 维护）为准；Web 播放才用 audio 元素
  *   - 1409：信息页去掉数据表格（国家/省州/语言/标签/延迟/语速/类型/点击数），只留台名 + AI 简介（字号放大）
+ *   - 1410：图标统一源头（以页面卡片图标为准）：极简页大图标打 data-fav-bgkey 进入落定同步链（_faviconLoadOk/_favBgApplyToKey），与迷你栏/通知栏同一来源；直连台（direct-*）相似/AI 无数据时给出可见说明
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -595,15 +596,18 @@
             el.bg.style.backgroundImage = '';
             if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
             el.infoName.textContent = '';
-            el.infoCountry.textContent = '';
-            el.infoLang.textContent = '';
-            el.infoTags.textContent = '';
+            el.infoAI.textContent = '';
             return;
         }
         el.art.style.display = '';
         var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(st) : null;
         var src = (res && res.src) ? res.src : 'app-icon.png';
         el.art.src = src;
+        // 1410：大图标打 bgkey，进入「页面卡片图标落定」同步链（_faviconLoadOk 首帧落定 + _favBgApplyToKey 后台升级）
+        try {
+            var artBk = window._favBgKeyOf ? window._favBgKeyOf(st) : '';
+            if (artBk) el.art.setAttribute('data-fav-bgkey', artBk);
+        } catch (e) {}
         el.name.textContent = stationName(st);
         el.country.textContent = stationCountry(st);
         if (res && res.kind !== 'app') el.bg.style.backgroundImage = 'url("' + src + '")';
@@ -836,7 +840,14 @@
                 if (state.aiFor === uuid + ':' + lang) state.aiFor = '';
                 var text = data ? (data.description || data.ai_description || data.text || '') : '';
                 text = String(text || '').trim();
-                if (!text) return;
+                if (!text) {
+                    // 1410：直连台服务端无 AI 简介（404/空）——给出可见说明，不再空白
+                    if (uuid.indexOf('direct-') === 0 && stationKey(currentStation()) === uuid) {
+                        el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
+                        el.infoAI.textContent = t('pureAIDirect', '直连电台暂无 AI 简介');
+                    }
+                    return;
+                }
                 if (data && data.source === 'fallback') return; // 服务端拼的模板不算 AI 简介
                 if (/，来自.+电台，标签:/.test(text)) return;
                 if (/,\s*a\s.*\sradio station from .*\. Tags:/i.test(text)) return;
@@ -1003,7 +1014,8 @@
         if (loading) {
             html = '<div class="pl-sim-empty">' + t('pureSimilarLoading', '加载中…') + '</div>';
         } else if (!state.similar.length) {
-            html = '<div class="pl-sim-empty">' + t('pureSimilarEmpty', '暂无相似电台') + '</div>';
+            var directSt = st && String(stationKey(st)).indexOf('direct-') === 0;
+            html = '<div class="pl-sim-empty">' + (directSt ? t('pureSimEmptyDirect', '直连电台暂无相似推荐，切到栏目里的台试试') : t('pureSimilarEmpty', '暂无相似电台')) + '</div>';
         } else {
             for (var i = 0; i < state.similar.length; i++) {
                 var s = state.similar[i];
