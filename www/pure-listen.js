@@ -9,7 +9,8 @@
  *   - 上滑 = 上一台，下滑 = 下一台（粘性换台动画；序列内循环无尽头；1399 跟手阻尼 + 松手弹性回滑）
  *   - 1399：取消整页轻点播控（空白处点按不再播控，仅播放/暂停按钮响应）；封面页加节目单（EPG 当前+后续）
  *   - 1400：表盘刻度环 → 旋钮（用户拍板方向③）：滚花+指针整组按台在列表中的位置旋转，切台随转
- *   - 1405：上下滑换台仅封面页；左右滑改双向翻页（三页循环），右上角 × 退出（退出方式待用户拍板，× 为过渡）
+ *   - 1405：上下滑换台仅封面页；左右滑改双向翻页（三页循环），右上角 × 退出（过渡）
+ *   - 1406：顶部下滑退出（用户拍板方向②）：从屏幕顶区（96px）起手、下滑=跟手拉出+淡出，过 64px 松手退出；与封面页换台/翻页不冲突
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -24,6 +25,8 @@
     var PANE_COUNT = 3;
     var SWIPE_THRESHOLD = 48;
     var AXIS_LOCK = 10;
+    var TOP_EXIT_ZONE = 96;   // 1406: 顶区高度（touchstart 落在此区 → 竖滑预留退出）
+    var EXIT_RELEASE = 64;    // 1406: 顶区下滑松手退出阈值
 
     // 切台序列源 = 主页（推荐页）实际存在的全部栏目（1391 插入：主页所有栏目都是切换对象，
     // 以主页 DOM 为准动态收集，主页加栏目后极简页自动跟上）。SRC_SECTIONS 仅作键→文案映射
@@ -404,9 +407,10 @@
             var tg = e.target;
             var inList = tg && tg.closest ? !!tg.closest('.pl-sim-grid') : false;
             var inInfo = tg && tg.closest ? !!tg.closest('.pl-info-card') : false; // 1405
+            var topZone = e.touches[0].clientY < TOP_EXIT_ZONE; // 1406
             state.touch = {
                 x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(),
-                axis: null, inList: inList, inInfo: inInfo, baseX: 0
+                axis: null, inList: inList, inInfo: inInfo, topZone: topZone, baseX: 0
             };
         }, opts);
 
@@ -435,6 +439,15 @@
             } else if (tc.axis === 'v') {
                 // 相似列表内 / 信息卡内：竖滑交给原生滚动（不切台、不抢手势）
                 if (tc.inList || tc.inInfo) return;
+                // 1406：顶区起手的下滑 = 退出预览（跟手拉出+淡出），优先于封面页换台
+                if (tc.topZone && dy > 0) {
+                    e.preventDefault();
+                    var ey = dy * 0.55 / (1 + Math.abs(dy) / 420);
+                    root.style.transition = 'none';
+                    root.style.transform = 'translate3d(0,' + ey + 'px,0)';
+                    root.style.opacity = String(Math.max(0.3, 1 - dy / 560));
+                    return;
+                }
                 // 1405：上下滑换台仅封面页有效，信息/相似页竖滑不动
                 if (state.pane !== 0) return;
                 e.preventDefault();
@@ -469,6 +482,27 @@
                     setPane(state.pane); // 回弹
                 }
             } else if (tc.axis === 'v' && !tc.inList) {
+                // 1406：顶区下滑松手——过阈值退出（拉出+淡出后 close），未过则弹性回位
+                if (tc.topZone) {
+                    var doExit = dy >= EXIT_RELEASE;
+                    if (doExit) {
+                        root.style.transition = 'transform 200ms ease-in, opacity 200ms ease-in';
+                        root.style.transform = 'translate3d(0,140px,0)';
+                        root.style.opacity = '0';
+                        setTimeout(function () {
+                            close();
+                            root.style.transition = 'none';
+                            root.style.transform = '';
+                            root.style.opacity = '';
+                        }, 180);
+                    } else {
+                        root.style.transition = 'transform 260ms cubic-bezier(.2,.8,.3,1), opacity 260ms ease';
+                        root.style.transform = '';
+                        root.style.opacity = '';
+                        setTimeout(function () { root.style.transition = ''; }, 280);
+                    }
+                    return;
+                }
                 // 1405：上下滑换台仅封面页（pane 0）有效；信息/相似页不切台、不回弹（track 未位移）
                 if (state.pane === 0) {
                     if (Math.abs(dy) >= SWIPE_THRESHOLD) stepStation(dy < 0 ? -1 : 1); // 上滑=上一台，下滑=下一台
@@ -907,7 +941,7 @@
     }
 
     function renderStaticLabels() {
-        if (el.hint) el.hint.textContent = t('pureHint', '左右滑翻页 · 封面页上下滑换台');
+        if (el.hint) el.hint.textContent = t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出');
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var simTitle = $('plSimTitle');
