@@ -8,6 +8,7 @@
  *   - 右滑：退出回主页（任意页）
  *   - 上滑 = 上一台，下滑 = 下一台（粘性换台动画；序列内循环无尽头；1399 跟手阻尼 + 松手弹性回滑）
  *   - 1399：取消整页轻点播控（空白处点按不再播控，仅播放/暂停按钮响应）；封面页加节目单（EPG 当前+后续）
+ *   - 1400：表盘刻度环 → 旋钮（用户拍板方向③）：滚花+指针整组按台在列表中的位置旋转，切台随转
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -80,6 +81,7 @@
         similarFor: '',
         similarDone: false,
         stepDir: 1,          // 1386: 最近换台方向（1=下一台/-1=上一台，驱动粘性换台动画）
+        knobAngle: 0,      // 1400: 旋钮累积角（不取模，保证换台时按方向短弧旋转）
         progFor: '',         // 1386: 节目名（EPG）在途请求守卫
         progCache: {},       // 1386: uuid → {ts, title}（60s 缓存，与 epg-now 同窗口）
         aiFor: '',           // 1386: AI 简介在途请求守卫
@@ -216,6 +218,17 @@
         }
         var n = (idx < 0) ? (dir === 1 ? 0 : list.length - 1) : (idx + dir + list.length) % list.length;
         playListStation(list[n]);
+        // 1400：旋钮随换台转动（整圈=整份列表，一格一台；方向随换台方向）
+        state.knobAngle += dir * (360 / Math.max(list.length, 1));
+        setKnobAngle(false);
+    }
+    // 旋钮转角（instant=打开/重置时不做过渡）；CSS transition 440ms 与粘性换台动画同曲线
+    function setKnobAngle(instant) {
+        var k = el.knob;
+        if (!k) return;
+        if (instant) k.style.transition = 'none';
+        k.style.transform = 'rotate(' + state.knobAngle + 'deg)';
+        if (instant) { void k.getBoundingClientRect(); k.style.transition = ''; }
     }
 
     // ---------- 当前台 ----------
@@ -262,12 +275,13 @@
         root = document.createElement('div');
         root.id = 'pureListenView';
         root.className = 'pl-view';
-        // 1386（方案A 阀式收音机）：调谐表盘刻度（60 格，每 5 格长刻）
-        var dialTicks = '';
-        for (var di = 0; di < 60; di++) {
-            var dm = (di % 5 === 0);
-            dialTicks += '<line class="pl-tick' + (dm ? ' pl-tick-major' : '') + '" x1="125" y1="' + (dm ? 9 : 5) + '" x2="125" y2="' + (dm ? 21 : 15) + '" stroke-width="' + (dm ? 1.6 : 1) + '" transform="rotate(' + (di * 6) + ' 125 125)"/>';
+        // 1400（表盘→旋钮，用户拍板方向③）：去 60 格刻度；旋钮 = 12 条滚花 + 12 点位粗指针，
+        // 整组按「当前台在切台列表中的位置」旋转（整圈=整份列表），切台时 440ms 随转
+        var knobKnurl = '';
+        for (var di = 0; di < 12; di++) {
+            knobKnurl += '<line class="pl-knob-knurl" x1="125" y1="13" x2="125" y2="20" transform="rotate(' + (di * 30) + ' 125 125)"/>';
         }
+        var knobInner = '<line class="pl-knob-pointer" x1="125" y1="4" x2="125" y2="18"/>' + knobKnurl;
         root.innerHTML =
             '<div class="pl-bg" id="plBg" aria-hidden="true"></div>' +
             '<div class="pl-viewport" id="plViewport">' +
@@ -275,7 +289,7 @@
                     '<section class="pl-panel pl-panel-cover">' +
                         '<div class="pl-hero" id="plHero">' +
                             '<div class="pl-dial">' +
-                                '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true"><circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle><g>' + dialTicks + '</g></svg>' +
+                                '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true"><circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle><g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
@@ -321,7 +335,7 @@
         document.body.appendChild(root);
 
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName'); el.country = $('plCountry');
-        el.hero = $('plHero'); el.progs = $('plProgs');
+        el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.playBtn = $('plPlayBtn'); el.dots = $('plDots'); el.hint = $('plHint');
         el.track = $('plTrack');
@@ -934,6 +948,7 @@
         bindAudioSync();
         state.open = true;
         state.pane = 0;
+        state.knobAngle = 0; setKnobAngle(true); // 1400：旋钮随开页归零（无过渡）
         state.lastPaused = null;
         state.lastVip = isVipNow();
         state.aiFor = '';

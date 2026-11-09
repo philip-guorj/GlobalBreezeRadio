@@ -8075,11 +8075,13 @@ html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
 .pl-dial { position: relative; width: min(64vw, 250px); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
 .pl-dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pl-dial-ring { stroke: rgba(0,0,0,.28); stroke-width: 1.5; }
-.pl-tick { stroke: rgba(0,0,0,.25); }
-.pl-tick-major { stroke: rgba(0,0,0,.45); }
+/* 1400 表盘→旋钮（用户拍板方向③）：滚花+指针整组随「台在列表中的位置」旋转（transform-box 保证 SVG 中心旋转） */
+.pl-knob { transform-box: view-box; transform-origin: 50% 50%; transition: transform 440ms cubic-bezier(.18,.75,.25,1); }
+.pl-knob-pointer { stroke: rgba(0,0,0,.85); stroke-width: 3; stroke-linecap: round; }
+.pl-knob-knurl { stroke: rgba(0,0,0,.3); stroke-width: 2; stroke-linecap: round; }
 html.br-dark-mode .pl-dial-ring { stroke: rgba(255,255,255,.22); }
-html.br-dark-mode .pl-tick { stroke: rgba(255,255,255,.25); }
-html.br-dark-mode .pl-tick-major { stroke: rgba(255,255,255,.45); }
+html.br-dark-mode .pl-knob-pointer { stroke: rgba(255,255,255,.9); }
+html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-art-wrap { width: 56%; aspect-ratio: 1 / 1; border-radius: 28px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .pl-art { width: 100%; height: 100%; object-fit: contain; display: block; animation: plSpin 14s linear infinite; animation-play-state: paused; }
 .pl-is-playing .pl-art { animation-play-state: running; }
