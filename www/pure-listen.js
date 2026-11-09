@@ -608,6 +608,8 @@
                 if (!cur && !ups.length) { loadSchedule(uuid); return; }
                 state.progCache[uuid] = { ts: Date.now(), data: { current: cur, upcoming: ups } };
                 showProgs(uuid, state.progCache[uuid].data);
+                // 1402：只有当前节目、无后续（蜻蜓 FM 常见）→ /schedule 补全完整节目单；失败则保留当前条
+                if (!ups.length) loadSchedule(uuid, true);
             })
             .catch(function () {
                 if (timer) clearTimeout(timer);
@@ -657,7 +659,7 @@
         var d = new Date(r);
         return isNaN(d.getTime()) ? null : d.getTime();
     }
-    function loadSchedule(uuid) {
+    function loadSchedule(uuid, enrich) {
         var cached = state.schedCache[uuid];
         if (cached && (Date.now() - cached.ts < 1800000)) { renderSchedule(uuid, cached.data); return; }
         if (state.schedFor === uuid) return;
@@ -674,19 +676,23 @@
                 if (data && Array.isArray(data.programs) && data.programs.length) {
                     state.schedCache[uuid] = { ts: Date.now(), data: data };
                 }
-                renderSchedule(uuid, data);
+                renderSchedule(uuid, data, enrich);
             })
             .catch(function () {
                 if (timer) clearTimeout(timer);
                 if (state.schedFor === uuid) state.schedFor = '';
             });
     }
-    function renderSchedule(uuid, data) {
+    function renderSchedule(uuid, data, enrich) {
         if (stationKey(currentStation()) !== uuid) return;
         var progs = (data && Array.isArray(data.programs))
             ? data.programs.filter(function (p) { return p && String(p.title || '').trim(); })
             : [];
-        if (!progs.length) { el.progs.style.display = 'none'; return; }
+        if (!progs.length) {
+            if (enrich && state.progCache[uuid]) { showProgs(uuid, state.progCache[uuid].data); return; } // 保留 epg-now 当前条
+            el.progs.style.display = 'none';
+            return;
+        }
         progs.sort(function (a, b) {
             var ta = parsePlStart(a.start), tb = parsePlStart(b.start);
             if (ta == null && tb == null) return 0;
@@ -704,7 +710,16 @@
             if (ts <= now && (te == null || te > now)) { startIdx = i; live = true; break; }
             if (ts > now) { startIdx = i; break; }
         }
-        var rows = progs.slice(startIdx, startIdx + 4);
+        // 多日循环会被时间戳拍平（各天同一时刻重合）：按时刻去重，取 4 个不同时刻
+        var picked = [], seenTs = {};
+        for (var m = startIdx; m < progs.length && picked.length < 4; m++) {
+            var mts = parsePlStart(progs[m].start);
+            var k2 = (mts == null ? 'x' : mts) + '|' + String(progs[m].start || '');
+            if (seenTs[k2]) continue;
+            seenTs[k2] = 1;
+            picked.push(progs[m]);
+        }
+        var rows = picked;
         var html = '<div class="pl-progs-label">' + t('pureProgs', '节目单') + '</div>';
         for (var k = 0; k < rows.length; k++) {
             var p = rows[k];
