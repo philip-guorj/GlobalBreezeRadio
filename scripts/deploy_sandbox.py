@@ -100,7 +100,7 @@ TEXT_EXT = (".js", ".mjs", ".html", ".htm", ".json", ".css", ".txt", ".xml",
 SKIP_DIRS = {".git", ".playwright-cli", "node_modules", "__pycache__",
              "vendor_v2", "learn"}
 SKIP_EXTS = {".apk", ".ipa", ".zip", ".bak", ".pyc", ".py", ".log", ".xlsx"}
-SKIP_NAMES = {"app-version.json"}
+SKIP_NAMES = {"app-version.json", "app-icon-sandbox.png"}
 
 ZIP_SKIP_DIRS = {"vendor_v2", "learn"}
 ZIP_SKIP_EXTS = {".bak", ".py", ".xlsx", ".txt", ".md", ".log", ".apk", ".ipa", ".zip"}
@@ -146,6 +146,18 @@ def _local_index_meta():
     m1 = re.search(r'<meta name="version" content="([^"]+)"', html)
     m2 = re.search(r'<meta name="app-version-code" content="(\d+)"', html)
     return (m1.group(1) if m1 else "?"), (m2.group(1) if m2 else "?")
+
+
+def _swap_sandbox_icon(tmp_www):
+    """1440：沙箱频道无图标电台的兜底图标用绿色版（与沙箱启动器图标同色系），
+    生产 www/app-icon.png 不动，仅沙箱构建替换。"""
+    src = os.path.join(WWW_DIR, "app-icon-sandbox.png")
+    dst = os.path.join(tmp_www, "app-icon.png")
+    if os.path.exists(src) and os.path.exists(dst):
+        shutil.copy2(src, dst)
+        print("  ✅ 兜底图标换沙箱绿色版: app-icon.png ← app-icon-sandbox.png")
+    else:
+        print("  ⚠️ app-icon-sandbox.png 缺失，沙箱沿用生产兜底图标")
 
 
 def _copytree_sandbox(src, dst):
@@ -521,6 +533,7 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
     try:
         print("\n🧱 构建沙箱前端（临时目录，不改动仓库工作区）...")
         _copytree_sandbox(WWW_DIR, tmp_www)
+        _swap_sandbox_icon(tmp_www)
         _rewrite_domain(tmp_www)
         _inject_bridge(tmp_www, vn)
         _inject_sb_token(tmp_www)
