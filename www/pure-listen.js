@@ -107,6 +107,9 @@
         icyFor: '',          // 1403: /stream-now 在途守卫
         icyTimer: null,      // 1403: ICY 30s 刷新计时器
         icyTitle: '',
+        sleepEnd: 0,         // 1419: 定时关闭截止时间（epoch ms，持久化 brPureSleepEnd）
+        sleepMins: 0,        // 1419: 当前选定时长（标记菜单选中项）
+        sleepTimer: null,    // 1419: 定时 1s 滴答（模块级，关页不停）
         timer: null,
         touch: null
     };
@@ -341,6 +344,26 @@
                             '</button>' +
                             '<button type="button" class="pl-ctl pl-next" id="plNextBtn" aria-label="' + t('pureNext', '下一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l10 7-10 7z"/></svg></button>' +
                         '</div>' +
+                        '<div class="pl-sub-ctrls" id="plSubCtrls">' +
+                            '<div class="pl-sleepwrap">' +
+                                '<button type="button" class="pl-sub-ctl pl-sleep" id="plSleepBtn" aria-label="' + t('pureSleep', '定时关闭') + '">' +
+                                    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 9.5v4l2.8 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9.5 3h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>' +
+                                    '<span class="pl-sub-lab" id="plSleepLab"></span>' +
+                                '</button>' +
+                                '<span class="pl-sleep-menu" id="plSleepMenu">' +
+                                    '<button type="button" class="pl-sleep-opt" data-plsleep="15"></button>' +
+                                    '<button type="button" class="pl-sleep-opt" data-plsleep="30"></button>' +
+                                    '<button type="button" class="pl-sleep-opt" data-plsleep="60"></button>' +
+                                    '<button type="button" class="pl-sleep-opt" data-plsleep="90"></button>' +
+                                    '<button type="button" class="pl-sleep-opt pl-sleep-cancel" data-plsleep="0"></button>' +
+                                '</span>' +
+                            '</div>' +
+                            '<span class="pl-sub-slot" aria-hidden="true"></span>' +
+                            '<button type="button" class="pl-sub-ctl pl-star" id="plFavBtn" aria-label="' + t('pureFav', '收藏') + '">' +
+                                '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon class="pl-star-shape" points="12 3.6 14.46 9.02 20.36 9.75 15.98 13.66 17.06 19.5 12 16.6 6.94 19.5 8.02 13.66 3.64 9.75 9.54 9.02"/></svg>' +
+                                '<span class="pl-sub-lab"></span>' +
+                            '</button>' +
+                        '</div>' +
                         '<div class="pl-dots" id="plDots">' +
                             '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
                         '</div>' +
@@ -366,6 +389,7 @@
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName'); el.country = $('plCountry');
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
+        el.favBtn = $('plFavBtn'); el.sleepBtn = $('plSleepBtn'); el.sleepLab = $('plSleepLab'); el.sleepMenu = $('plSleepMenu');
         el.playBtn = $('plPlayBtn'); el.dots = $('plDots'); el.hint = $('plHint');
         el.track = $('plTrack');
         el.infoName = $('plInfoName');
@@ -385,6 +409,26 @@
         });
         el.prev.addEventListener('click', function (e) { e.stopPropagation(); stepStation(-1); });
         el.next.addEventListener('click', function (e) { e.stopPropagation(); stepStation(1); });
+        // 1419：收藏星（下一台下方）——点按 收藏/取消 当前台（复用收藏页同一套 入库/云同步/栏目刷新 通道）
+        el.favBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var st = currentStation();
+            if (!st) return;
+            if (typeof window._toggleStationFavorite === 'function') window._toggleStationFavorite(st, '');
+            refreshStar();
+        });
+        // 1419：定时关闭（上一台下方）——点按展开 15/30/60/90 分钟，到点自动暂停
+        el.sleepBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            setSleepMenu(!el.sleepMenu.classList.contains('pl-open'));
+        });
+        Array.prototype.forEach.call(el.sleepMenu.querySelectorAll('.pl-sleep-opt'), function (ob) {
+            ob.addEventListener('click', function (e) {
+                e.stopPropagation();
+                setSleepTimer(parseInt(ob.getAttribute('data-plsleep'), 10) || 0);
+                closeSleepMenu();
+            });
+        });
         el.simList.addEventListener('click', function (e) {
             var tg = e.target;
             // 1391（插入①）：VIP 权益锁卡片 → 开通引导
@@ -446,10 +490,10 @@
                 if (act) {
                     // 1386：左滑=翻面（3D 倾角跟手）；右滑=退出（轻阻尼拉开）
                     if (dx < 0) {
-                        act.style.transform = 'rotateY(' + Math.max(-10, dx * 10 / window.innerWidth) + 'deg)';
+                        act.style.transform = 'rotateY(' + Math.max(-24, dx * 24 / window.innerWidth) + 'deg)';
                     } else {
-                        // 1405：右滑 = 回翻上一页（镜像翻面预览，替代原「拉开退出」阻尼）
-                        act.style.transform = 'rotateY(' + Math.min(10, -dx * 10 / window.innerWidth) + 'deg)';
+                        // 1405：右滑 = 回翻上一页（镜像翻面预览，替代原「拉开退出」阻尼）；1419：倾角 24° 卡片化
+                        act.style.transform = 'rotateY(' + Math.min(24, -dx * 24 / window.innerWidth) + 'deg)';
                     }
                 }
             } else if (tc.axis === 'v') {
@@ -524,9 +568,9 @@
                     if (Math.abs(dy) >= SWIPE_THRESHOLD) stepStation(dy < 0 ? -1 : 1); // 上滑=上一台，下滑=下一台
                     // 1399：松手弹性回滑（300ms 轻微过冲），替代原先瞬时归位；与 hero 粘性动画衔接更顺
                     if (el.track) {
-                        el.track.style.transition = 'transform 300ms cubic-bezier(.16,.8,.3,1.08)';
+                        el.track.style.transition = 'transform 420ms cubic-bezier(.16,.8,.3,1.08)';
                         clearTimeout(el.track._plT);
-                        el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 320);
+                        el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 440);
                     }
                     applyTrackTransform();
                 }
@@ -535,9 +579,9 @@
         root.addEventListener('touchcancel', function () {
             state.touch = null;
             if (el.track) {
-                el.track.style.transition = 'transform 240ms cubic-bezier(.2,.8,.3,1)';
+                el.track.style.transition = 'transform 320ms cubic-bezier(.2,.8,.3,1)';
                 clearTimeout(el.track._plT);
-                el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 260);
+                el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 340);
             }
             resetPanelsInline();
             applyTrackTransform();
@@ -602,7 +646,7 @@
         setPane._t = setTimeout(function () {
             clearFlipClasses(outP);
             setPane._t = null;
-        }, 400);
+        }, 580);
     }
     function applyTrackTransform() {
         // 1386：面板叠放后 track 不再水平位移（仅竖滑预览短暂用 translateY）
@@ -916,6 +960,95 @@
         if (root) root.classList.toggle('pl-is-playing', !paused);
     }
 
+    // ---------- 1419：收藏星（下一台下方） ----------
+    function refreshStar() {
+        if (!el.favBtn) return;
+        var st = currentStation();
+        var on = false;
+        if (st && typeof window.isFavorite === 'function') { try { on = !!window.isFavorite(st); } catch (e) {} }
+        el.favBtn.classList.toggle('pl-star-on', on);
+        el.favBtn.setAttribute('aria-label', on ? t('pureUnfav', '取消收藏') : t('pureFav', '收藏'));
+    }
+
+    // ---------- 1419：定时关闭（上一台下方，15/30/60/90 分钟，到点自动暂停） ----------
+    var SLEEP_KEY = 'brPureSleepEnd';
+    function fmtSleep(sec) {
+        sec = Math.max(0, Math.round(sec));
+        var m = Math.floor(sec / 60), r = sec % 60;
+        return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+    }
+    function getSleepEnd() {
+        if (state.sleepEnd && state.sleepEnd > Date.now()) return state.sleepEnd;
+        try {
+            var v = parseInt(localStorage.getItem(SLEEP_KEY) || '0', 10);
+            if (v && v > Date.now()) { state.sleepEnd = v; return v; }
+        } catch (e) {}
+        return 0;
+    }
+    function closeSleepMenu() { if (el.sleepMenu) el.sleepMenu.classList.remove('pl-open'); }
+    function setSleepMenu(openFlag) { if (el.sleepMenu) el.sleepMenu.classList.toggle('pl-open', !!openFlag); }
+    function renderSleepBtn() {
+        if (!el.sleepBtn) return;
+        var end = getSleepEnd();
+        var active = !!end;
+        el.sleepBtn.classList.toggle('pl-on', active);
+        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep((end - Date.now()) / 1000) : '';
+        var opts = el.sleepMenu ? el.sleepMenu.children : [];
+        for (var i = 0; i < opts.length; i++) {
+            var m = parseInt(opts[i].getAttribute('data-plsleep'), 10) || 0;
+            opts[i].classList.toggle('pl-sleep-cur', active && m === state.sleepMins);
+        }
+    }
+    function stopSleepTick() { if (state.sleepTimer) { clearInterval(state.sleepTimer); state.sleepTimer = null; } }
+    function setSleepTimer(mins) {
+        if (mins > 0) {
+            state.sleepMins = mins;
+            state.sleepEnd = Date.now() + mins * 60000;
+            try { localStorage.setItem(SLEEP_KEY, String(state.sleepEnd)); } catch (e) {}
+            if (!state.sleepTimer) {
+                state.sleepTimer = setInterval(function () {
+                    var end = getSleepEnd();
+                    if (!end) { stopSleepTick(); renderSleepBtn(); return; }
+                    if (Date.now() >= end) {
+                        state.sleepEnd = 0; state.sleepMins = 0;
+                        try { localStorage.removeItem(SLEEP_KEY); } catch (e2) {}
+                        stopSleepTick();
+                        renderSleepBtn();
+                        // 到点自动暂停：仅当前在播才切（避免把已暂停的台误播）
+                        if (currentPlayingNow() && typeof window.togglePlay === 'function') { try { window.togglePlay(); } catch (e3) {} }
+                    } else {
+                        renderSleepBtn();
+                    }
+                }, 1000);
+            }
+        } else {
+            state.sleepMins = 0; state.sleepEnd = 0;
+            try { localStorage.removeItem(SLEEP_KEY); } catch (e) {}
+            stopSleepTick();
+        }
+        renderSleepBtn();
+    }
+    // 模块加载即恢复（WebView 后台/热更重启后定时仍有效；滴答在模块级运行，不随页面开关）
+    (function () {
+        try {
+            var v = parseInt(localStorage.getItem(SLEEP_KEY) || '0', 10);
+            if (v && v > Date.now()) { state.sleepEnd = v; state.sleepMins = Math.round((v - Date.now()) / 60000) || 15; }
+        } catch (e) {}
+        if (state.sleepEnd > Date.now()) {
+            state.sleepTimer = setInterval(function () {
+                var end = getSleepEnd();
+                if (!end) { stopSleepTick(); renderSleepBtn(); return; }
+                if (Date.now() >= end) {
+                    state.sleepEnd = 0; state.sleepMins = 0;
+                    try { localStorage.removeItem(SLEEP_KEY); } catch (e2) {}
+                    stopSleepTick();
+                    renderSleepBtn();
+                    if (currentPlayingNow() && typeof window.togglePlay === 'function') { try { window.togglePlay(); } catch (e3) {} }
+                } else { renderSleepBtn(); }
+            }, 1000);
+        }
+    })();
+
     // ---------- 播放/暂停：点击乐观翻转 + 事件/轮询回正 ----------
     // 1407：播放态权威源——ExoPlayer（APK 原生播放）下 DOM #audioPlayer 并不在播，
     // 真实状态由 player-core 维护在隐藏元素 #playIcon 的 playing/paused 类上；
@@ -957,7 +1090,7 @@
         void el.hero.offsetWidth; // 强制回流重启动画
         el.hero.classList.add(cls);
         if (animateHero._t) clearTimeout(animateHero._t);
-        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 460);
+        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 680);
     }
 
     function renderStaticLabels() {
@@ -983,6 +1116,15 @@
             var meta = srcLabelOf(k);
             if (meta) srcBtns[i].textContent = t(meta.i18n, meta.fb);
         }
+        // 1419：定时菜单文案 + 星/定时钮 aria
+        var sopts = el.sleepMenu ? el.sleepMenu.querySelectorAll('.pl-sleep-opt') : [];
+        for (var si2 = 0; si2 < sopts.length; si2++) {
+            var mm = parseInt(sopts[si2].getAttribute('data-plsleep'), 10) || 0;
+            sopts[si2].textContent = mm > 0 ? mm + ' ' + t('pureMin', '分钟') : t('pureSleepOff', '取消定时');
+        }
+        if (el.sleepBtn) el.sleepBtn.setAttribute('aria-label', t('pureSleep', '定时关闭'));
+        refreshStar();
+        renderSleepBtn();
     }
 
     // ---------- 相似电台 ----------
@@ -1156,6 +1298,7 @@
                 setPane(0, true); // 换台 → 回到封面
                 renderStation();
                 animateHero();    // 换台 → hero 区块交叉淡入 + 轻微位移（一次，~300ms）
+                refreshStar();     // 1419：换台 → 收藏星随新台刷新
             }
             var paused = !currentPlayingNow();
             if (paused !== state.lastPaused) {
@@ -1198,6 +1341,8 @@
         state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
         startPolling();
         renderPlayState(!currentPlayingNow()); // 1407：权威源初值
+        refreshStar();            // 1419：收藏星初值
+        renderSleepBtn();         // 1419：定时钮初值（含模块级已运行滴答的接管重绘）
     }
 
     function stopSrcRefresh() {
@@ -1218,6 +1363,7 @@
         stopPolling();
         stopSrcRefresh();
         stopIcyTimer();
+        closeSleepMenu();
         state.progFrom = '';
         state.icyFor = '';
     }
