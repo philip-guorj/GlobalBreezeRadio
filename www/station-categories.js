@@ -558,6 +558,49 @@ function _renderRecommendPage(container) {
         return [];
     };
 
+    /**
+     * 1422：极简页栏目全量读取入口——保证「主页该栏目展示的全套电台」可用于切台序列。
+     * 口径（用户插入 2026-11-09）：全量 = 主页显示出来的电台数量（热播=前 12 等），不是后台全量榜。
+     * 已登记的栏目 _recommendSectionList 直接返回全量，此处只处理未登记/未到货：
+     * 收藏/歌单同步补登记；热播/猜你喜欢/附近按 10s 节流触发加载（极简页 2s 滴答会持续调用）。
+     */
+    var _ensureSecThrottle = {};
+    window._ensureRecommendSectionList = function(secKey) {
+        if (!secKey) return;
+        try {
+            if (_recommendSectionList(secKey).length) return; // 全量已齐，无动作
+            if (secKey === 'recommend-favorites') {
+                var fl = _favOrderedList();
+                if (fl.length) _setListSection('recommend-favorites', fl, fl.length);
+                return;
+            }
+            if (secKey === 'recommend-playlist') {
+                var pd = window.PLAYLISTS_DATA;
+                if (pd && pd.playlists && pd.playlists.length) {
+                    var slot = _getCurrentSceneSlotKey();
+                    var pl = null;
+                    for (var i = 0; i < pd.playlists.length; i++) if (pd.playlists[i].key === slot) { pl = pd.playlists[i]; break; }
+                    if (!pl) pl = pd.playlists[0];
+                    var plList = _filterChineseRegion(pl.stations.slice());
+                    if (plList.length) _setListSection('recommend-playlist', plList, plList.length);
+                }
+                return;
+            }
+            var now = Date.now();
+            if (now - (_ensureSecThrottle[secKey] || 0) < 10000) return; // 节流：2s 滴答不重复触发重渲染
+            _ensureSecThrottle[secKey] = now;
+            if (secKey === 'recommend-personal') {
+                _loadRecommendations(); // 每日缓存，已加载则秒回
+                return;
+            }
+            if (secKey === 'recommend-local-hot' || secKey === 'recommend-global-hot' || secKey === 'recommend-nearby-station') {
+                // 热播=重算榜单并登记（含未渲染时）；附近=渲染占位，线上数据由 geo 流程到货后自动就地补齐
+                var c = document.getElementById('pageHome');
+                if (c && _renderRecommendPage) _renderRecommendPage(c);
+            }
+        } catch (e) {}
+    };
+
 
     /** 是否正在播放该电台
      *  判定源与 markStationConnected 同源：优先用播放核心记录的当前电台

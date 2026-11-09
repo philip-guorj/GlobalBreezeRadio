@@ -24,7 +24,6 @@
     var CARD_SEL = '.recommend-card,.station-card,.category-card,.search-result-item,.spp-rec-item,.playlist-card';
     var NO_LP_SEL = '.favorite-btn,.cache-btn';
     var _ctx = null;         // { card, info, x, y, timer }
-    var _suppressUntil = 0;  // 长按命中后吞 click 的窗口（ms 时间戳）
 
     function cardOf(el) { return (el && el.closest) ? el.closest(CARD_SEL) : null; }
 
@@ -82,6 +81,8 @@
         var ctx = _ctx;
         _ctx = null;
         var info = ctx.info;
+        // 先落抑制标记（DOM 属性，不依赖闭包变量——防止被其它实例/时序清掉）
+        try { ctx.card.setAttribute('data-lpf-suppress', String(Date.now() + 1200)); } catch (e) {}
         var wasFav = (window.isFavorite && info.st) ? !!window.isFavorite(info.st) : false;
         try { info.toggle(); } catch (err) { console.warn('[longpress-fav] 切换失败', err); return; }
         try {
@@ -92,7 +93,6 @@
         var dft = wasFav ? '已取消收藏' : '已收藏 ★';
         var msg = (typeof window.t === 'function') ? window.t(key, dft) : dft;
         showToast(msg);
-        _suppressUntil = Date.now() + 900;
     }
 
     document.addEventListener('pointerdown', function (e) {
@@ -121,10 +121,15 @@
     }, { passive: true, capture: true });
 
     // 吞掉长按命中后卡片本体的一次 click（卡片 onclick = 播放）
+    // 判定用卡元素上的 data-lpf-suppress 时间戳（DOM 状态，跨实例/时序稳定）
     document.addEventListener('click', function (e) {
-        if (Date.now() > _suppressUntil) return;
-        _suppressUntil = 0;
-        if (cardOf(e.target)) { e.preventDefault(); e.stopPropagation(); }
+        var card = cardOf(e.target);
+        if (!card) return;
+        var until = parseInt(card.getAttribute('data-lpf-suppress') || '0', 10);
+        if (!until || Date.now() > until) return;
+        card.removeAttribute('data-lpf-suppress');
+        e.preventDefault();
+        e.stopPropagation();
     }, true);
 
     // 触控设备：卡片上的长按会弹系统右键菜单 → 按住期间阻止（桌面右键不受影响）

@@ -8100,7 +8100,6 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-prog-row.pl-prog-cur { opacity: .95; }
 .pl-prog-row.pl-prog-cur .pl-prog-time { opacity: .6; }
 .pl-prog-row.pl-prog-cur .pl-prog-title { font-weight: 600; }
-.pl-country { margin-top: 6px; font-size: 13px; opacity: 0.62; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 粘性换台动画（1399：幅度加大 + 曲线收缓，与跟手阻尼/弹性回滑衔接更丝滑） */
 .pl-hero.pl-sticky-next { animation: plStickyNext 640ms cubic-bezier(.16,.72,.2,1); }
 .pl-hero.pl-sticky-prev { animation: plStickyPrev 640ms cubic-bezier(.16,.72,.2,1); }
@@ -8113,18 +8112,17 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-src-btn.pl-src-active { opacity: 1; background: #1d1a13; color: #f4f2ef; }
 html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d13; }
 /* 换台键 + 播放键：单色朴素（去玻璃拟态/脉冲光晕），播放/暂停图标随态 */
-.pl-ctrls { margin-top: 24px; display: flex; align-items: center; gap: 36px; }
-.pl-ctl { background: none; border: none; padding: 8px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
-.pl-ctl svg { width: 26px; height: 26px; fill: currentColor; display: block; }
+.pl-ctrls { margin-top: 24px; display: flex; align-items: center; gap: 28px; }
+.pl-ctl { background: none; border: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
+.pl-ctl svg { width: 22px; height: 22px; fill: currentColor; display: block; }
 .pl-ctl:active { opacity: 1; transform: scale(.92); }
 /* 1419：子控制排——「上一台」下方定时关闭（15/30/60/90 分钟，到点自动暂停），「下一台」下方收藏星（点按 收藏/取消） */
-.pl-sub-ctrls { margin-top: 12px; display: flex; align-items: flex-start; gap: 36px; position: relative; }
-.pl-sub-slot { width: 78px; flex: 0 0 78px; }
+.pl-ctrl-side { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .pl-sleepwrap { position: relative; display: flex; flex-direction: column; align-items: center; }
-.pl-sub-ctl { border: none; background: none; padding: 6px; cursor: pointer; color: inherit; opacity: .55; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: opacity .15s ease, transform .15s ease; }
-.pl-sub-ctl svg { width: 18px; height: 18px; display: block; }
+.pl-sub-ctl { border: none; background: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; display: flex; flex-direction: column; align-items: center; gap: 0; transition: opacity .15s ease, transform .15s ease; }
+.pl-sub-ctl svg { width: 16px; height: 16px; display: block; }
 .pl-sub-ctl:active { opacity: 1; transform: scale(.92); }
-.pl-sub-lab { font-size: 10px; line-height: 1.2; min-height: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+.pl-sub-lab { font-size: 9px; line-height: 1.1; min-height: 10px; opacity: .8; font-variant-numeric: tabular-nums; }
 .pl-sub-ctl.pl-on { opacity: 1; }
 .pl-star .pl-star-shape { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; transition: fill .18s ease; }
 .pl-star-on .pl-star-shape { fill: currentColor; stroke: currentColor; }
@@ -8133,7 +8131,7 @@ html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d1
 .pl-sleep-opt { border: none; background: transparent; color: inherit; font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; text-align: center; opacity: .75; white-space: nowrap; }
 .pl-sleep-opt:active { opacity: 1; background: rgba(128,128,150,.18); }
 .pl-sleep-opt.pl-sleep-cur { opacity: 1; font-weight: 600; background: rgba(128,128,150,.14); }
-.pl-play { margin-top: 24px; width: 78px; height: 78px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); background: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.18s ease; }
+.pl-play { width: 78px; height: 78px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); background: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.18s ease; }
 html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play:active { transform: scale(0.94); }
 /* 1399：图标随状态——默认（未知/暂停）显播放箭头，播放中显暂停条；状态类缺失时不误空 */

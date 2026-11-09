@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1424 | 7.0.32 | 2026-11-09 | patch | 长按收藏点击抑制改 DOM 标记（data-lpf-suppress），修复长按后仍触发播放 |
 | 1423 | 7.0.31 | 2026-11-09 | patch | 长按收藏触觉反馈改用 brHaptic（iOS 走 Capacitor Haptics，navigator.vibrate 在 iPhone 无效） |
 | 1422 | 7.0.30 | 2026-11-09 | patch | 全局动作：电台卡片长按 550ms → 收藏/取消收藏（全部卡片面委托，复用 station-favorites 切换链，轻震动+toast，吞后续 click 防误播放） |
 | 1421 | 7.0.29 | 2026-11-09 | patch | 极简页动效升级（①视差换台②卡片翻页③放慢）+ 收藏星（下一台下方）/定时关闭（上一台下方 15/30/60/90） |

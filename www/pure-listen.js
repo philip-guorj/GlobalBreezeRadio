@@ -1234,16 +1234,10 @@
                 if (_kk) { _seenExact[_kk] = 1; _seenSets.push(_tk); }
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
-                // 1399：卡片学习主页电台卡（surface 底 + 描边 + 圆角 + 台标满幅 cover + 名称/国旗 meta）
-                var cc = String(s.countrycode || '').trim().toUpperCase();
-                var cflag = flagEmoji(cc);
-                var cname = stationCountry(s);
-                if (cname.length > 12 && cc) cname = cc; // 1411：长国名在卡片内会截成「United Stat…」，改用 2 位代码
-                var metatxt = (cflag ? cflag + ' ' : '') + cname;
+                // 1422：卡片去掉国旗/国家名一行（用户记录），只留台名
                 html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;app-icon.png&quot;"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
-                    (metatxt ? '<span class="pl-sim-meta">' + escapeHtml(metatxt) + '</span>' : '') +
                 '</div>';
             }
         }
