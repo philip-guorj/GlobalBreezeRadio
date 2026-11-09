@@ -8284,9 +8284,9 @@ html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
    实现：细条挂在台名元素上（top/bottom:0 → 高度恒等于台名块，多行台名自然跟随），
    left 用负偏移回到卡片左边缘（--favbar-x = 卡片 padding-left + border）。 */
 .recommend-card, .category-card, .station-card, .search-result-item { position: relative; }
-.recommend-card { --favbar-x: 5.8px; }
-.category-card { --favbar-x: 5.8px; }
-.station-card { --favbar-x: 6.8px; }
+.recommend-card { --favbar-x: 5px; }   /* = padding-left（0.8~1px 边框会被卡片 overflow:hidden 裁掉，条贴边框内侧） */
+.category-card { --favbar-x: 5px; }
+.station-card { --favbar-x: 6px; }
 
 .recommend-card.favorited .recommend-card-name,
 .recommend-card.favorited .recommend-card-label,
