@@ -8101,10 +8101,10 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-prog-row.pl-prog-cur .pl-prog-time { opacity: .6; }
 .pl-prog-row.pl-prog-cur .pl-prog-title { font-weight: 600; }
 /* 粘性换台动画（1399：幅度加大 + 曲线收缓，与跟手阻尼/弹性回滑衔接更丝滑） */
-.pl-hero.pl-sticky-next { animation: plStickyNext 700ms cubic-bezier(.16,.72,.2,1); }
-.pl-hero.pl-sticky-prev { animation: plStickyPrev 700ms cubic-bezier(.16,.72,.2,1); }
-@keyframes plStickyNext { 0% { transform: translateY(160px) scale(.9) rotate(-2.4deg); opacity: .18; } 62% { transform: translateY(-12px) scale(1.02) rotate(.6deg); opacity: 1; } 100% { transform: none; } }
-@keyframes plStickyPrev { 0% { transform: translateY(-160px) scale(.9) rotate(2.4deg); opacity: .18; } 62% { transform: translateY(12px) scale(1.02) rotate(-.6deg); opacity: 1; } 100% { transform: none; } }
+.pl-hero.pl-sticky-next { animation: plStickyNext 780ms cubic-bezier(.16,.72,.2,1); }
+.pl-hero.pl-sticky-prev { animation: plStickyPrev 780ms cubic-bezier(.16,.72,.2,1); }
+@keyframes plStickyNext { 0% { transform: translateY(220px) scale(.85) rotate(-3deg); opacity: .14; } 62% { transform: translateY(-14px) scale(1.025) rotate(.8deg); opacity: 1; } 100% { transform: none; } }
+@keyframes plStickyPrev { 0% { transform: translateY(-220px) scale(.85) rotate(3deg); opacity: .14; } 62% { transform: translateY(14px) scale(1.025) rotate(-.8deg); opacity: 1; } 100% { transform: none; } }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
 /* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
 .pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 5px; row-gap: 4px; padding: 4px 8px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
@@ -8301,6 +8301,18 @@ html.br-dark-mode .recommend-card.favorited::after,
 html.br-dark-mode .category-card.favorited::after,
 html.br-dark-mode .station-card.favorited::after,
 html.br-dark-mode .search-result-item.favorited::after { color: #fbbf24; }
+
+/* 收藏页（分组里的宽行卡，图标+台名+右侧四段延迟条）：星放卡片右端、垂直居中——
+   行卡左下角被台名占满，左下角星会挤字；网格方卡仍用左下角星 */
+.fav-group-body .station-card.favorited::after,
+.fg-select-body .station-card.favorited::after {
+    left: auto;
+    bottom: auto;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: var(--font-10, 11px);
+}
 
 /* 延迟点恢复 ●（不再被 ★ 替代），保留延迟色；★ 代理样式一律关闭 */
 .recommend-card.favorited .recommend-card-dot,
