@@ -8063,23 +8063,24 @@ html.br-dark-mode .pl-view::before {
 }
 html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
 /* 1386 方案A（阀式收音机·单色）：三页叠放，.pl-pane-on 定位当前页，左滑 3D 翻面循环不回弹 */
-.pl-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; perspective: 1100px; }
+.pl-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; perspective: 850px; }
 .pl-track { position: relative; width: 100%; height: 100%; }
-.pl-panel { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: transform .34s ease, opacity .34s ease; transform-style: preserve-3d; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.pl-panel { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: transform .56s cubic-bezier(.2,.75,.2,1), opacity .56s ease; transform-style: preserve-3d; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
 .pl-pane-on { opacity: 1; pointer-events: auto; }
 .pl-panel-cover { justify-content: flex-start; }
 /* 翻面：旧页翻出 / 新页翻入（回退方向镜像） */
-.pl-flip-leave-l { opacity: 0; transform: rotateY(-16deg) translateX(-9%) scale(.97); }
-.pl-flip-leave-r { opacity: 0; transform: rotateY(16deg) translateX(9%) scale(.97); }
-.pl-flip-enter-r { opacity: 0; transform: rotateY(13deg) translateX(11%) scale(.98); transition: none; }
-.pl-flip-enter-l { opacity: 0; transform: rotateY(-13deg) translateX(-11%) scale(.98); transition: none; }
+/* 1419：翻页卡片化（方向②+③）——倾角/纵深/缩放加大，过渡放慢至 560ms */
+.pl-flip-leave-l { opacity: 0; transform: rotateY(-24deg) translateX(-13%) scale(.92); }
+.pl-flip-leave-r { opacity: 0; transform: rotateY(24deg) translateX(13%) scale(.92); }
+.pl-flip-enter-r { opacity: 0; transform: rotateY(19deg) translateX(15%) scale(.93); transition: none; }
+.pl-flip-enter-l { opacity: 0; transform: rotateY(-19deg) translateX(-15%) scale(.93); transition: none; }
 /* 封面：调谐表盘——单色刻度环 + 台标（台标无背景无边框，播放中旋转） */
 .pl-hero { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: calc(env(safe-area-inset-top, 0px) + 52px); }
 .pl-dial { position: relative; width: min(64vw, 250px); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
 .pl-dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pl-dial-ring { stroke: rgba(0,0,0,.28); stroke-width: 1.5; }
 /* 1400 表盘→旋钮（用户拍板方向③）：滚花+指针整组随「台在列表中的位置」旋转（transform-box 保证 SVG 中心旋转） */
-.pl-knob { transform-box: view-box; transform-origin: 50% 50%; transition: transform 440ms cubic-bezier(.18,.75,.25,1); }
+.pl-knob { transform-box: view-box; transform-origin: 50% 50%; transition: transform 600ms cubic-bezier(.18,.75,.25,1); }
 .pl-knob-pointer { stroke: rgba(0,0,0,.85); stroke-width: 3; stroke-linecap: round; }
 .pl-knob-knurl { stroke: rgba(0,0,0,.3); stroke-width: 2; stroke-linecap: round; }
 html.br-dark-mode .pl-dial-ring { stroke: rgba(255,255,255,.22); }
@@ -8101,10 +8102,10 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-prog-row.pl-prog-cur .pl-prog-title { font-weight: 600; }
 .pl-country { margin-top: 6px; font-size: 13px; opacity: 0.62; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 粘性换台动画（1399：幅度加大 + 曲线收缓，与跟手阻尼/弹性回滑衔接更丝滑） */
-.pl-hero.pl-sticky-next { animation: plStickyNext 440ms cubic-bezier(.18,.75,.25,1); }
-.pl-hero.pl-sticky-prev { animation: plStickyPrev 440ms cubic-bezier(.18,.75,.25,1); }
-@keyframes plStickyNext { 0% { transform: translateY(46px); opacity: .25; } 62% { transform: translateY(-5px); opacity: 1; } 100% { transform: none; } }
-@keyframes plStickyPrev { 0% { transform: translateY(-46px); opacity: .25; } 62% { transform: translateY(5px); opacity: 1; } 100% { transform: none; } }
+.pl-hero.pl-sticky-next { animation: plStickyNext 640ms cubic-bezier(.16,.72,.2,1); }
+.pl-hero.pl-sticky-prev { animation: plStickyPrev 640ms cubic-bezier(.16,.72,.2,1); }
+@keyframes plStickyNext { 0% { transform: translateY(110px) scale(.94) rotate(-1.6deg); opacity: .22; } 62% { transform: translateY(-8px) scale(1.012) rotate(.4deg); opacity: 1; } 100% { transform: none; } }
+@keyframes plStickyPrev { 0% { transform: translateY(-110px) scale(.94) rotate(1.6deg); opacity: .22; } 62% { transform: translateY(8px) scale(1.012) rotate(-.4deg); opacity: 1; } 100% { transform: none; } }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
 /* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
 .pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 5px; row-gap: 4px; padding: 4px 8px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
@@ -8116,6 +8117,22 @@ html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d1
 .pl-ctl { background: none; border: none; padding: 8px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
 .pl-ctl svg { width: 26px; height: 26px; fill: currentColor; display: block; }
 .pl-ctl:active { opacity: 1; transform: scale(.92); }
+/* 1419：子控制排——「上一台」下方定时关闭（15/30/60/90 分钟，到点自动暂停），「下一台」下方收藏星（点按 收藏/取消） */
+.pl-sub-ctrls { margin-top: 12px; display: flex; align-items: flex-start; gap: 36px; position: relative; }
+.pl-sub-slot { width: 78px; flex: 0 0 78px; }
+.pl-sleepwrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+.pl-sub-ctl { border: none; background: none; padding: 6px; cursor: pointer; color: inherit; opacity: .55; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: opacity .15s ease, transform .15s ease; }
+.pl-sub-ctl svg { width: 18px; height: 18px; display: block; }
+.pl-sub-ctl:active { opacity: 1; transform: scale(.92); }
+.pl-sub-lab { font-size: 10px; line-height: 1.2; min-height: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+.pl-sub-ctl.pl-on { opacity: 1; }
+.pl-star .pl-star-shape { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; transition: fill .18s ease; }
+.pl-star-on .pl-star-shape { fill: currentColor; stroke: currentColor; }
+.pl-sleep-menu { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); min-width: 96px; display: none; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); z-index: 5; }
+.pl-sleep-menu.pl-open { display: flex; }
+.pl-sleep-opt { border: none; background: transparent; color: inherit; font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; text-align: center; opacity: .75; white-space: nowrap; }
+.pl-sleep-opt:active { opacity: 1; background: rgba(128,128,150,.18); }
+.pl-sleep-opt.pl-sleep-cur { opacity: 1; font-weight: 600; background: rgba(128,128,150,.14); }
 .pl-play { margin-top: 24px; width: 78px; height: 78px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); background: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.18s ease; }
 html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play:active { transform: scale(0.94); }
@@ -8259,3 +8276,7 @@ html.br-dark-mode .fg-sort-cell.fg-dragging .fg-sort-cardwrap .station-card { bo
     .explore-input::placeholder { font-size: var(--font-12); }
 }
 html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
+
+/* 1420 我的页「新台登记」一行卡：标题左对齐（.mine-card-clickable 的 space-between 使无右值项时标题被居中；
+   与「版本更新」同解法：右箭头 margin-left:auto 吃掉空隙，标题贴左、箭头贴右） */
+#mineRegisterCard .mine-card-title .mine-card-arrow { margin-left: auto; }
