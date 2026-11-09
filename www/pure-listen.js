@@ -11,6 +11,7 @@
  *   - 1400：表盘刻度环 → 旋钮（用户拍板方向③）：滚花+指针整组按台在列表中的位置旋转，切台随转
  *   - 1405：上下滑换台仅封面页；左右滑改双向翻页（三页循环），右上角 × 退出（过渡）
  *   - 1406：顶部下滑退出（用户拍板方向②）：从屏幕顶区（96px）起手、下滑=跟手拉出+淡出，过 64px 松手退出；与封面页换台/翻页不冲突
+ *   - 1407：播放按钮状态改走权威源——ExoPlayer（APK 原生播放）时 DOM audio 不播放，#playIcon 类（player-core 维护）为准；Web 播放才用 audio 元素
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -910,20 +911,34 @@
         if (root) root.classList.toggle('pl-is-playing', !paused);
     }
 
-    // ---------- 播放/暂停：点击乐观翻转 + audio 事件回正（不等 300ms 轮询） ----------
+    // ---------- 播放/暂停：点击乐观翻转 + 事件/轮询回正 ----------
+    // 1407：播放态权威源——ExoPlayer（APK 原生播放）下 DOM #audioPlayer 并不在播，
+    // 真实状态由 player-core 维护在隐藏元素 #playIcon 的 playing/paused 类上；
+    // Web 播放路径才以 audio 元素为准。此前直接读 audio.paused，APK 内恒为暂停态
+    // → 播放中按钮一直显示播放图标（用户多轮反馈「状态不对」的根因）。
+    function currentPlayingNow() {
+        var br = null;
+        try { br = window.__BR; } catch (e) {}
+        if (br && br.isUsingExoPlayer) {
+            var pi = $('playIcon');
+            if (pi) return pi.classList.contains('playing');
+            return !!br.currentExoPlayerUrl;
+        }
+        var audio = $('audioPlayer');
+        return audio ? !(audio.paused || audio.ended) : false;
+    }
     function togglePlayOptimistic() {
         if (typeof window.togglePlay !== 'function') return;
-        var audio = $('audioPlayer');
-        var wasPaused = audio ? (audio.paused || audio.ended) : (state.lastPaused === true);
+        var wasPlaying = currentPlayingNow();
         window.togglePlay();
-        state.lastPaused = !wasPaused;
-        renderPlayState(!wasPaused);
+        state.lastPaused = wasPlaying; // 翻转后：原来在播 → 现为暂停
+        renderPlayState(wasPlaying);
     }
     function bindAudioSync() {
         var audio = $('audioPlayer');
         if (!audio) return;
         var sync = function () {
-            var paused = audio.paused || audio.ended;
+            var paused = !currentPlayingNow();
             if (paused !== state.lastPaused) { state.lastPaused = paused; renderPlayState(paused); }
         };
         var evts = ['play', 'playing', 'pause', 'ended', 'error', 'waiting', 'canplay'];
@@ -1109,8 +1124,7 @@
                 renderStation();
                 animateHero();    // 换台 → hero 区块交叉淡入 + 轻微位移（一次，~300ms）
             }
-            var audio = $('audioPlayer');
-            var paused = audio ? (audio.paused || audio.ended) : true;
+            var paused = !currentPlayingNow();
             if (paused !== state.lastPaused) {
                 state.lastPaused = paused;
                 renderPlayState(paused);
@@ -1149,8 +1163,7 @@
         syncSrcUI(true); // 1391（插入③）：chips 按主页实际栏目重建
         state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
         startPolling();
-        var audio = $('audioPlayer');
-        renderPlayState(audio ? (audio.paused || audio.ended) : true);
+        renderPlayState(!currentPlayingNow()); // 1407：权威源初值
     }
 
     function close() {
