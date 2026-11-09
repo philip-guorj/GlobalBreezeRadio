@@ -8340,3 +8340,74 @@ html.br-dark-mode .search-result-item.favorited::after { color: #fbbf24; }
 .station-card.favorited .station-card-dot::before,
 .search-result-item.favorited .search-result-dot::before,
 .station-item.favorited .station-dot::before { content: none; }
+
+/* =====================================================================
+   电台卡片统一规范 v1（2026-11-09 用户：全系统同一张卡，收藏页除外）
+   ---------------------------------------------------------------------
+   适用：首页推荐网格 · 首页栏目网格 · 探索结果 · 相似点台 · 旧浮播小卡(.spp-rec-item)
+   例外：收藏页分组行卡（#favGrid / .fav-group-body / .fg-select-body）
+        列表行组件（.station-item / .search-result-item / .ranking-card /
+                   .category-all-item / .favorite-item）—— 行≠卡，另有行规范
+   卡：内距 6px 5px · 圆角 12px · 透明描边 · 阴影 0 1px 2px 4%
+       亮色 var(--card-surface) / 暗色 var(--gray-200) 且无阴影
+   台标：76% 宽 · 1:1 · 圆角 12px · 透明底 · contain
+   台名：var(--font-18)（随 --font-scale 走）· 两行折叠 · 居中 · 上 4px 下 6px
+   meta：var(--font-12) · var(--gray-500) · 居中
+   ===================================================================== */
+.recommend-card,
+.category-card,
+.pl-sim-card,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card {
+    padding: 6px 5px;
+    border-radius: 12px;
+    border-color: transparent;
+    background: var(--card-surface);
+    box-shadow: 0 1px 2px rgba(24, 20, 18, 0.04);
+}
+html.br-dark-mode .recommend-card,
+html.br-dark-mode .category-card,
+html.br-dark-mode .pl-sim-card,
+html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card {
+    background: var(--gray-200);
+    box-shadow: none;
+}
+/* 台标 */
+#pageHome .recommend-grid .recommend-card-icon,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon,
+.explore-results .category-grid .category-card-icon,
+.pl-sim-box {
+    width: 76%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    border-radius: 12px;
+    background: transparent;
+    object-fit: contain;
+}
+/* 台名 */
+.recommend-card-name,
+.recommend-card-label,
+.category-card-name,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-name,
+.pl-sim-name {
+    font-size: var(--font-18);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+    padding: 4px 0 0;
+    margin: 0 0 6px;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+/* meta 行（国旗 / 延迟点） */
+.recommend-card-meta,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta,
+.category-card-meta,
+.pl-sim-meta {
+    font-size: var(--font-12);
+    color: var(--gray-500);
+    justify-content: center;
+}
