@@ -403,6 +403,40 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
     if (remote) _favWatchdogRun();
     return html;
 };
+// 1442：内置快照台标回退索引——API/数据库行 favicon 为空时用 www/stations_data.js（BUILTIN_STATIONS）
+// 里同台的台标（凤凰卫视中文台即此情况：DB 空、快照有 https://y1.ifengimg.com/index/72x72_2520ifeng.png）
+var _favBuiltinIdx = null;
+function _favBuiltinFavicon(station) {
+    try {
+        var rows = (typeof BUILTIN_STATIONS !== 'undefined' && BUILTIN_STATIONS) ? BUILTIN_STATIONS : null;
+        if (!rows || !rows.length) return '';
+        if (!_favBuiltinIdx) {
+            var byKey = {}, byUrl = {};
+            for (var i = 0; i < rows.length; i++) {
+                var r = rows[i];
+                if (!r) continue;
+                var f = r.favicon || r.f || '';
+                if (!f) continue;
+                if (r.di != null) byKey['i' + r.di] = f;
+                if (r.id != null) byKey['i' + r.id] = f;
+                if (r.uid) byKey['u' + String(r.uid).toLowerCase()] = f;
+                if (r.station_uuid) byKey['u' + String(r.station_uuid).toLowerCase()] = f;
+                var u = r.url_resolved || r.url || r.r || r.u || '';
+                if (u) byUrl[u] = f;
+            }
+            _favBuiltinIdx = { byKey: byKey, byUrl: byUrl };
+        }
+        var keys = [];
+        if (station.id != null) keys.push('i' + station.id);
+        if (station.station_id != null) keys.push('i' + station.station_id);
+        if (station.station_uuid) keys.push('u' + String(station.station_uuid).toLowerCase());
+        if (station.stationuuid) keys.push('u' + String(station.stationuuid).toLowerCase());
+        for (var k = 0; k < keys.length; k++) { if (_favBuiltinIdx.byKey[keys[k]]) return _favBuiltinIdx.byKey[keys[k]]; }
+        var url = station.url_resolved || station.url || '';
+        return (url && _favBuiltinIdx.byUrl[url]) || '';
+    } catch (e) { return ''; }
+}
+
 // ============ 电台图标来源统一解析 ============
 // 列表 / 迷你栏 / 通知栏三处共用的首帧来源决策（此前通知栏自走简化链路：无图标台切换时
 // 列表/迷你栏显 monogram、通知栏显 App 图标，三处不一致）：
@@ -411,6 +445,11 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
 // kind: 'url' = http(s) 地址（<img> 与系统拉取均可用）| 'app' = App 图标
 window._stationIconResolve = function(station) {
     var favicon = station ? station.favicon : '';
+    // 1442：API 行 favicon 为空（数据库漏字段）→ 回退内置快照同台台标，有图的台不再降级成 APP 图标
+    if (station && (!favicon || !String(favicon).trim() || String(favicon).trim() === 'null')) {
+        var _snapF = (typeof _favBuiltinFavicon === 'function') ? _favBuiltinFavicon(station) : '';
+        if (_snapF) favicon = _snapF;
+    }
     var ok = !!favicon && (typeof isValidFavicon === 'function' ? isValidFavicon(favicon) : /^https?:\/\//.test(favicon));
     var bgKey = '';
     try { bgKey = _favBgKey(station); } catch (e) { bgKey = ''; }

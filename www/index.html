@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <script src="sandbox-bridge.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-bridge.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== 关键 CSS：在巨大样式表之前，确保登录页面立即可渲染 ===== -->
     <style>html,body{background:#040a1c;margin:0;height:100%;min-height:100vh}body.br-authenticated #brAuthOverlay{display:none}</style>
     <meta charset="UTF-8">
@@ -20,13 +20,13 @@
     <link rel="apple-touch-startup-image" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3)" href="icons/splash-1284x2778.png">
     <link rel="apple-touch-startup-image" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3)" href="icons/splash-1179x2556.png">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="7.0.50">
-    <meta name="app-version-code" content="1442">
+    <meta name="version" content="7.0.51">
+    <meta name="app-version-code" content="1443">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
         window.onerror = function(msg, url, line, col, err) {
@@ -128,72 +128,72 @@
         })();
     </script>
     <!-- 沙箱专用：规避 sandbox-bridge.js 给 blob:/data: URL 误加 ?sb= 导致媒体播放失败（生产环境自动 no-op） -->
-    <script src="sandbox-media-fix.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stations_data.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="proxy-config.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stream-router.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-prefetch.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="event-bus.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-media-fix.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stations_data.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="proxy-config.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stream-router.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-prefetch.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="event-bus.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- P2-③ 轮询治理：/api/v1/stats 单一真源（Promise 去重 + 60s TTL 缓存 + 订阅），必须早于 server-status/station-data -->
-    <script defer src="stats-source.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stats-source.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- P2-③ 轮询治理：/api/v2/usage/heartbeat 单例收口（单一 30s timer），必须早于 js/user-behavior -->
-    <script defer src="heartbeat-beacon.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="server-status.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="i18n-manager.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="safe-sources.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="api-manager.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-location.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="language-prefs.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-context.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="visualization.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="volume-stabilizer.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="loudness-collector.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-hls.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-util.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-state.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="modules/player-core.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="listen-heartbeat.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="install-hint.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-rum.js?v=7.0.50"></script>
-    <script defer src="quality-tiers.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-media.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-player-page.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-data.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-share.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="query-en.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-1.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-2.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-3.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="favicon-resolver.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-renderer.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-favorites.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-groups.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="settings.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="pure-listen.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-<script defer src="mine-page.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="region-picker.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-auth.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="fav-groups-sync.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="js/user-behavior.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="gesture-handler.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="longpress-favorite.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="page-router.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-history.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="epg-now.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="playlists_data.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="data-saver.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="heartbeat-beacon.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="server-status.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="i18n-manager.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="safe-sources.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="api-manager.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-location.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="language-prefs.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-context.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="visualization.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="volume-stabilizer.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="loudness-collector.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-hls.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-util.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-state.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="modules/player-core.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="listen-heartbeat.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="install-hint.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-rum.js?v=7.0.51"></script>
+    <script defer src="quality-tiers.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-media.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-player-page.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-data.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-share.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="query-en.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-1.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-2.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-3.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="favicon-resolver.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-renderer.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-favorites.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-groups.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="settings.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="pure-listen.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+<script defer src="mine-page.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="region-picker.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-auth.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="fav-groups-sync.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="js/user-behavior.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="gesture-handler.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="longpress-favorite.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="page-router.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-history.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="epg-now.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="playlists_data.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="data-saver.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== VIP 权益门控 + Apple 内购（必须在其他业务脚本之前加载 Entitlement）===== -->
-    <script defer src="entitlement.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="iap-apple.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="vip-wechat.js?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="entitlement.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="iap-apple.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="vip-wechat.js?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
         // ============ Toast 通知 - 已禁用（产品决定：弹出式通知不再展示，保留函数签名兼容调用方）============
         window.showToast = function() {};
     </script>
-    <link rel="stylesheet" href="styles.css?v=7.0.50&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link rel="stylesheet" href="styles.css?v=7.0.51&sb=00d8c2426a655f39c4f00d8d0edc4615">
 </head>
 <body>
 
@@ -949,7 +949,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=7.0.50', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=7.0.51', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
