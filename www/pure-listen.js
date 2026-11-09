@@ -9,6 +9,7 @@
  *   - 上滑 = 上一台，下滑 = 下一台（粘性换台动画；序列内循环无尽头；1399 跟手阻尼 + 松手弹性回滑）
  *   - 1399：取消整页轻点播控（空白处点按不再播控，仅播放/暂停按钮响应）；封面页加节目单（EPG 当前+后续）
  *   - 1400：表盘刻度环 → 旋钮（用户拍板方向③）：滚花+指针整组按台在列表中的位置旋转，切台随转
+ *   - 1405：上下滑换台仅封面页；左右滑改双向翻页（三页循环），右上角 × 退出（退出方式待用户拍板，× 为过渡）
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -337,6 +338,7 @@
                         '<div class="pl-sim-reason" id="plSimReason"></div>' +
                     '</section>' +
                 '</div>' +
+                '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureExit', '退出') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 11.6 13 5 19.6 6.4 21 13 14.4 19.6 21 21 19.6 14.4 13 21 6.4 19.6 5 13 11.6z"/></svg></button>' +
             '</div>';
         document.body.appendChild(root);
 
@@ -356,6 +358,8 @@
             e.stopPropagation();
             togglePlayOptimistic();
         });
+        el.closeBtn = $('plCloseBtn');
+        el.closeBtn.addEventListener('click', function (e) { e.stopPropagation(); close(); });
         // 🔴 无图标/图标加载失败 → 直接落 APP 图标（与 _stationIconResolve 终态一致）
         el.art.addEventListener('error', function () {
             if (el.art && el.art.getAttribute('src') !== 'app-icon.png') el.art.src = 'app-icon.png';
@@ -399,9 +403,10 @@
             if (!state.open || e.touches.length !== 1) return;
             var tg = e.target;
             var inList = tg && tg.closest ? !!tg.closest('.pl-sim-grid') : false;
+            var inInfo = tg && tg.closest ? !!tg.closest('.pl-info-card') : false; // 1405
             state.touch = {
                 x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(),
-                axis: null, inList: inList, baseX: 0
+                axis: null, inList: inList, inInfo: inInfo, baseX: 0
             };
         }, opts);
 
@@ -423,13 +428,15 @@
                     if (dx < 0) {
                         act.style.transform = 'rotateY(' + Math.max(-10, dx * 10 / window.innerWidth) + 'deg)';
                     } else {
-                        act.style.transform = 'translate3d(' + (dx * 0.3) + 'px,0,0)';
-                        act.style.opacity = String(Math.max(0.4, 1 - dx / 400));
+                        // 1405：右滑 = 回翻上一页（镜像翻面预览，替代原「拉开退出」阻尼）
+                        act.style.transform = 'rotateY(' + Math.min(10, -dx * 10 / window.innerWidth) + 'deg)';
                     }
                 }
             } else if (tc.axis === 'v') {
-                // 相似列表内：竖滑交给列表原生滚动（不切台、不抢手势）
-                if (tc.inList) return;
+                // 相似列表内 / 信息卡内：竖滑交给原生滚动（不切台、不抢手势）
+                if (tc.inList || tc.inInfo) return;
+                // 1405：上下滑换台仅封面页有效，信息/相似页竖滑不动
+                if (state.pane !== 0) return;
                 e.preventDefault();
                 // 1399：跟手位移加软阻尼（长滑不顶出屏），松手由弹性回滑接管
                 if (el.track) {
@@ -455,21 +462,24 @@
             }
             if (tc.axis === 'h') {
                 if (dx > SWIPE_THRESHOLD) {
-                    close(); // 右滑 = 退出回主页（任意页）
+                    setPane(state.pane - 1); // 1405：右滑 = 回翻上一页（三页循环），退出改由右上角 × 承担
                 } else if (dx < -SWIPE_THRESHOLD) {
-                    setPane((state.pane + 1) % PANE_COUNT); // 左滑 = 轮播切换（封面→信息→相似，循环）
+                    setPane((state.pane + 1) % PANE_COUNT); // 左滑 = 翻下一页（封面→信息→相似，循环）
                 } else {
                     setPane(state.pane); // 回弹
                 }
             } else if (tc.axis === 'v' && !tc.inList) {
-                if (Math.abs(dy) >= SWIPE_THRESHOLD) stepStation(dy < 0 ? -1 : 1); // 上滑=上一台，下滑=下一台
-                // 1399：松手弹性回滑（300ms 轻微过冲），替代原先瞬时归位；与 hero 粘性动画衔接更顺
-                if (el.track) {
-                    el.track.style.transition = 'transform 300ms cubic-bezier(.16,.8,.3,1.08)';
-                    clearTimeout(el.track._plT);
-                    el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 320);
+                // 1405：上下滑换台仅封面页（pane 0）有效；信息/相似页不切台、不回弹（track 未位移）
+                if (state.pane === 0) {
+                    if (Math.abs(dy) >= SWIPE_THRESHOLD) stepStation(dy < 0 ? -1 : 1); // 上滑=上一台，下滑=下一台
+                    // 1399：松手弹性回滑（300ms 轻微过冲），替代原先瞬时归位；与 hero 粘性动画衔接更顺
+                    if (el.track) {
+                        el.track.style.transition = 'transform 300ms cubic-bezier(.16,.8,.3,1.08)';
+                        clearTimeout(el.track._plT);
+                        el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 320);
+                    }
+                    applyTrackTransform();
                 }
-                applyTrackTransform();
             }
         }, opts);
         root.addEventListener('touchcancel', function () {
@@ -897,7 +907,7 @@
     }
 
     function renderStaticLabels() {
-        if (el.hint) el.hint.textContent = t('pureHint', '左滑翻页 · 右滑退出 · 上下滑换台');
+        if (el.hint) el.hint.textContent = t('pureHint', '左右滑翻页 · 封面页上下滑换台');
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var simTitle = $('plSimTitle');

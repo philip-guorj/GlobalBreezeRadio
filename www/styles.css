@@ -8127,6 +8127,11 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; opacity: 0.5; line-height: 1.5; padding: 0 24px; }
 /* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */
 .pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.7; letter-spacing: 1px; }
+/* 1405：右上角 × 退出（跨三页叠层常驻；退出方式待用户拍板，× 为过渡方案） */
+.pl-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); right: 16px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: transform .15s ease; }
+.pl-close:active { transform: scale(.9); }
+.pl-close svg { width: 14px; height: 14px; fill: currentColor; }
+html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 .pl-info-card { width: min(86vw, 360px); background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 8px 2px 0; max-height: 72vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .pl-info-name { font-size: 20px; font-weight: 650; margin-bottom: 16px; line-height: 1.3; }
 .pl-info-row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(0,0,0,.12); font-size: 14px; }
