@@ -50,7 +50,22 @@
     // favorites / _currentDisplayList 采用原地调和（不换引用），灭引用断裂。
     // P4：直接写全局词法源 stations（station-media.js 顶层 let，跨脚本共享），
     // 不再经 window.stations= 直写；window.stations 已改为只读镜像（station-data.js getter-only）。
-    setStations: function (v) { stations = v; _emit('stations'); },
+    setStations: function (v) {
+      // 1444：数据级回填——API/缓存行 favicon 缺失时用内置快照同台台标（趋势：图标不再依赖数据库字段齐备）
+      try {
+        if (Array.isArray(v) && typeof window._favBuiltinFavicon === 'function') {
+          for (var _i = 0; _i < v.length; _i++) {
+            var _st = v[_i];
+            if (!_st) continue;
+            var _f = _st.favicon;
+            if (_f && String(_f).trim() && String(_f).trim() !== 'null') continue;
+            var _sf = window._favBuiltinFavicon(_st);
+            if (_sf) _st.favicon = _sf;
+          }
+        }
+      } catch (e) {}
+      stations = v; _emit('stations');
+    },
 
     setFavorites: function (v) {
       var cur = window.favorites;

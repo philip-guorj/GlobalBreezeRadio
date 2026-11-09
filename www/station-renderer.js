@@ -436,6 +436,7 @@ function _favBuiltinFavicon(station) {
         return (url && _favBuiltinIdx.byUrl[url]) || '';
     } catch (e) { return ''; }
 }
+window._favBuiltinFavicon = _favBuiltinFavicon; // 供 station-state 等模块做数据级回填
 
 // ============ 电台图标来源统一解析 ============
 // 列表 / 迷你栏 / 通知栏三处共用的首帧来源决策（此前通知栏自走简化链路：无图标台切换时
