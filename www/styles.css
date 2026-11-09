@@ -8106,8 +8106,8 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 @keyframes plStickyNext { 0% { transform: translateY(46px); opacity: .25; } 62% { transform: translateY(-5px); opacity: 1; } 100% { transform: none; } }
 @keyframes plStickyPrev { 0% { transform: translateY(-46px); opacity: .25; } 62% { transform: translateY(5px); opacity: 1; } 100% { transform: none; } }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
-.pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; gap: 5px; padding: 3px; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-.pl-src::-webkit-scrollbar { display: none; }
+/* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
+.pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 5px; row-gap: 4px; padding: 4px 8px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .pl-src-btn { border: none; background: transparent; font-size: 12px; line-height: 1; padding: 6px 12px; border-radius: 999px; color: inherit; opacity: 0.55; cursor: pointer; flex: 0 0 auto; white-space: nowrap; transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease; }
 .pl-src-btn.pl-src-active { opacity: 1; background: #1d1a13; color: #f4f2ef; }
 html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d13; }
