@@ -8145,8 +8145,8 @@ html.br-dark-mode .pl-info-row { border-top-color: rgba(255,255,255,.14); }
 .pl-info-ai.pl-vip-lock .pl-info-ai-text::before { content: '🔒 '; }
 /* 相似电台：方形卡片网格（4 列 × 最多 12）+ 底部筛选理由 */
 /* 1401：卡片收小一档、行距收紧，12 台 4×3 折行基本不溢内滚区；矮屏仍可内滚（竖滑手势已让位列表） */
-/* 1404：卡片按主页图标规格再收紧一档，内滚区放宽，小屏 12 台不裁切 */
-.pl-sim-grid { width: min(92vw, 420px); max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: min-content; gap: 10px 8px; padding: 4px 2px; }
+/* 1408：列数按手机页面宽度自适应（与主页电台网格同款 auto-fill minmax），卡片自动折行；宽 100% 贴面板内容盒，修复 92vw 定宽超出面板左右溢出 */
+.pl-sim-grid { width: 100%; max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-rows: min-content; gap: 12px 10px; padding: 4px 2px; }
 /* 1399 学习主页电台卡；1401/1404 收紧防溢出；1404 台标按主页图标规格（卡内 84%、圆角 12、满幅 cover、灰底） */
 .pl-sim-card { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .15s ease, background .2s ease; width: 100%; box-sizing: border-box; padding: 5px 5px 6px; background: var(--card-surface); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--shadow-sm); }
 .pl-sim-card:active { transform: scale(.95); background: var(--gray-100); }
