@@ -658,8 +658,15 @@
         var _t = window.t || function(k) { return k; };
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl('').replace(/\/+$/, '') : 'https://breezeradio.com.cn/api/v1';
 
-        // 进入探索页：清空所有预设筛选条件（语言/地区/分类/关键词）
-        _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '', view: 'tiles' };
+        // 进入探索页：默认清空预设筛选（语言/地区/分类/关键词）；
+        // 但本容器内有进行中的搜索结果时（用户未点「重置」）→ 保留状态与结果（搜索结果显示后保持，仅重置才清空）
+        var prevResults = container.querySelector ? container.querySelector('#exploreResults') : null;
+        var keepActive = !!(prevResults && prevResults.querySelector('.category-card, .explore-result-header, .explore-empty'));
+        var prevKw = container.querySelector ? container.querySelector('#exploreKeyword') : null;
+        var prevKwValue = prevKw ? prevKw.value : '';
+        if (!keepActive) {
+            _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '', view: 'tiles' };
+        }
 
         // 003 磁贴墙：三组磁贴（类型[含场景]/大洲）替换原四行下拉（语言组 2026-11-07 移除）；
         // 1279：顶部一行操作提示（替代原关键词输入行），关键词输入框移到磁贴墙下方、搜索按钮行之上
@@ -692,6 +699,27 @@
             + '<div class="explore-results" id="exploreResults"></div>';
 
         container.innerHTML = html + _buildConnectivityHTML();
+
+        // 搜索结果持久：本容器原有进行中搜索结果（未点「重置」）→ 迁回新建容器并恢复筛选视图
+        if (keepActive && prevResults) {
+            var newRes = container.querySelector('#exploreResults');
+            if (newRes) newRes.replaceWith(prevResults);
+            var newKw = container.querySelector('#exploreKeyword');
+            if (newKw) newKw.value = prevKwValue || (_exploreState.keyword || '');
+            var langBtn2 = document.getElementById('exploreLangBtn');
+            if (langBtn2 && _exploreState.language && typeof _exploreLangMeta === 'function') {
+                var lm = _exploreLangMeta(_exploreState.language);
+                langBtn2.textContent = lm.emoji + ' ' + _tileLangDisp(_exploreState.language);
+            }
+            if (_exploreState.view === 'list') {
+                var tiles2 = document.getElementById('exploreTiles');
+                if (tiles2) tiles2.style.display = 'none';
+                if (typeof _renderExploreFilterBar === 'function') _renderExploreFilterBar();
+            } else if (_exploreState.view === 'music_genres' && typeof window._exploreOpenMusicGenres === 'function') {
+                window._exploreOpenMusicGenres();
+            }
+        }
+
         _loadExploreTiles();
         // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
         if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
