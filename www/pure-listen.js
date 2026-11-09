@@ -1002,7 +1002,8 @@
     // ---------- 换台动画：表盘+台名粘性换台（方向随最近换台方向，~380ms 一次） ----------
     function animateHero() {
         if (!el.hero) return;
-        var cls = state.stepDir === -1 ? 'pl-sticky-prev' : 'pl-sticky-next';
+        // 1441：动画方向与滑动手感对齐（自然滚动感）：上滑（上一台）新台从下方升起、下滑（下一台）新台从顶部落下
+        var cls = state.stepDir === -1 ? 'pl-sticky-next' : 'pl-sticky-prev';
         el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev');
         void el.hero.offsetWidth; // 强制回流重启动画
         el.hero.classList.add(cls);
