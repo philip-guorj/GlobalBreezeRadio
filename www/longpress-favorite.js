@@ -87,6 +87,18 @@
         try { ctx.card.setAttribute('data-lpf-suppress', String(Date.now() + 1200)); } catch (e) {}
         var wasFav = (window.isFavorite && info.st) ? !!window.isFavorite(info.st) : false;
         try { info.toggle(); } catch (err) { console.warn('[longpress-fav] 切换失败', err); return; }
+        // 即时更新收藏视觉：左边缘竖条由 .favorited 驱动；卡片未被重渲染时手动同步类名
+        try {
+            var sid = ctx.card.getAttribute('data-station-id') || '';
+            var fresh = document.contains(ctx.card) ? ctx.card : null;
+            if (!fresh && sid) {
+                var all = document.querySelectorAll('[data-station-id]');
+                for (var k = 0; k < all.length; k++) {
+                    if (all[k].getAttribute('data-station-id') === sid) { fresh = all[k]; break; }
+                }
+            }
+            if (fresh) { fresh.classList.toggle('favorited', !wasFav); }
+        } catch (e2) {}
         try {
             if (window.brHaptic) { window.brHaptic('light'); }
             else if (navigator.vibrate) { navigator.vibrate(40); }
