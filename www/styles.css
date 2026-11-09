@@ -8351,8 +8351,8 @@ html.br-dark-mode .search-result-item.favorited::after { color: #fbbf24; }
    卡：内距 6px 5px · 圆角 12px · 透明描边 · 阴影 0 1px 2px 4%
        亮色 var(--card-surface) / 暗色 var(--gray-200) 且无阴影
    台标：76% 宽 · 1:1 · 圆角 12px · 透明底 · contain
-   台名：var(--font-18)（随 --font-scale 走）· 两行折叠 · 居中 · 上 4px 下 6px
-   meta：var(--font-12) · var(--gray-500) · 居中
+   台名：var(--font-12)（随 --font-scale/根字号走）· 两行折叠 · 居中 · 上 4px 下 6px
+   meta：var(--font-8) · var(--gray-500) · 居中
    ===================================================================== */
 .recommend-card,
 .category-card,
@@ -8389,7 +8389,7 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
 .category-card-name,
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-name,
 .pl-sim-name {
-    font-size: var(--font-18);
+    font-size: var(--font-12);
     font-weight: 600;
     line-height: 1.3;
     text-align: center;
@@ -8407,7 +8407,7 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta,
 .category-card-meta,
 .pl-sim-meta {
-    font-size: var(--font-12);
+    font-size: var(--font-8);
     color: var(--gray-500);
     justify-content: center;
 }
