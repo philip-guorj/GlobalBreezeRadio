@@ -14,6 +14,7 @@
  *   - 1407：播放按钮状态改走权威源——ExoPlayer（APK 原生播放）时 DOM audio 不播放，#playIcon 类（player-core 维护）为准；Web 播放才用 audio 元素
  *   - 1409：信息页去掉数据表格（国家/省州/语言/标签/延迟/语速/类型/点击数），只留台名 + AI 简介（字号放大）
  *   - 1410：图标统一源头（以页面卡片图标为准）：极简页大图标打 data-fav-bgkey 进入落定同步链（_faviconLoadOk/_favBgApplyToKey），与迷你栏/通知栏同一来源；直连台（direct-*）相似/AI 无数据时给出可见说明
+ *   - 1413：相似卡片图标加载失败（代理 404 等）兜底 APP 图标（此前裸 img 无 onerror，个别台显示空白）
  *   - 1411：相似列表去近似重复（去填充词后同名/词集包含即合并，如「KEXP 90.3 FM Seattle」「KEXP 90.3 Seattle, WA」）；国家名过长改显示 2 位代码（避免「United Stat…」截断）
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
@@ -1055,7 +1056,7 @@
                 if (cname.length > 12 && cc) cname = cc; // 1411：长国名在卡片内会截成「United Stat…」，改用 2 位代码
                 var metatxt = (cflag ? cflag + ' ' : '') + cname;
                 html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
-                    '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy"></span>' +
+                    '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;app-icon.png&quot;"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
                     (metatxt ? '<span class="pl-sim-meta">' + escapeHtml(metatxt) + '</span>' : '') +
                 '</div>';
