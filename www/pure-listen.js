@@ -97,11 +97,7 @@
         similarDone: false,
         stepDir: 1,          // 1386: 最近换台方向（1=下一台/-1=上一台，驱动粘性换台动画）
         knobAngle: 0,      // 1400: 旋钮累积角（不取模，保证换台时按方向短弧旋转）
-        progFor: '',         // 1386: 节目名（EPG）在途请求守卫
-        progCache: {},       // 1386: uuid → {ts, title}（60s 缓存，与 epg-now 同窗口）
         aiFor: '',           // 1386: AI 简介在途请求守卫
-        schedFor: '',        // 1401: /schedule 在途请求守卫
-        schedCache: {},      // 1401: uuid → {ts, data}（30 分钟，按需抓取结果）
         progFrom: '',        // 1403: 节目区数据源（'epg'/'schedule'/'icy'）
         srcTimer: null,      // 1414: chips 重收集计时器
         icyFor: '',          // 1403: /stream-now 在途守卫
@@ -134,11 +130,21 @@
 
     // ---------- 模式偏好 ----------
     function getMode() {
-        try { return localStorage.getItem(MODE_KEY) === 'pure' ? 'pure' : 'standard'; }
-        catch (e) { return 'standard'; }
+        try {
+            if (localStorage.getItem(MODE_KEY) !== 'pure') return 'standard';
+            // 1433：极简模式为 VIP 权益（体验期 trial 同样享有）→ 非 VIP 读取即降级，
+            // 本地偏好值保留：会员续费/重新登录后自动恢复，不需要用户再点一次。
+            return canUsePure() ? 'pure' : 'standard';
+        } catch (e) { return 'standard'; }
     }
     function setMode(mode) {
         var m = (mode === 'pure') ? 'pure' : 'standard';
+        // 1433：极简为 VIP 权益，非会员选「极简」→ 弹开通引导并保持原模式
+        if (m === 'pure' && !canUsePure()) {
+            showVipPrompt(t('vipFeatPureListen', '极简播放页'));
+            syncEntries();
+            return;
+        }
         try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
         syncEntries();
         dispatchMode(m);
@@ -352,6 +358,9 @@
     function stationCountry(st) { return st ? String(st.country || st.countrycode || '').trim() : ''; }
     function stationLang(st) { return st ? String(st.language || st.languagecodes || '').trim() : ''; }
     function stationTags(st) { return st ? String(st.tags_enriched || st.tags || '').trim() : ''; }
+
+    // 1433：极简模式 = VIP 权益（体验期 trial 也算 VIP 待遇）
+    function canUsePure() { return isVipNow(); }
 
     // 1391（插入①）：VIP 权益判定（AI 简介 / 相似电台推荐）
     function isVipNow() {
@@ -745,164 +754,16 @@
         loadSimilar(st);
     }
 
-    // ---------- 节目单（EPG：当前 + 后续 3 条，60s 缓存，与 epg-now 同窗口；1399） ----------
+    // ---------- 1434：节目单（EPG 节目列表 + /schedule 兜底链）已按用户要求移除，节目区只保留「现在播放」（ICY 流元数据，30s 刷新） ----------
     function loadProgs(st) {
-        var uuid = stationKey(st);
-        if (!uuid) return;
-        var cached = state.progCache[uuid];
-        if (cached && (Date.now() - cached.ts < 60000)) { showProgs(uuid, cached.data); return; }
-        if (state.progFor === uuid) return;
-        state.progFor = uuid;
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
-        var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
-        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
-        fetch(apiBase + '/station/' + encodeURIComponent(uuid) + '/epg-now',
-            { mode: 'cors', signal: ctl ? ctl.signal : undefined })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-                if (timer) clearTimeout(timer);
-                if (state.progFor === uuid) state.progFor = '';
-                if (!data || !data.has_epg) { loadSchedule(uuid); return; }
-                var cur = (data.current && String(data.current.title || '').trim()) ? data.current : null;
-                var ups = (Array.isArray(data.upcoming) ? data.upcoming : []).slice(0, 3)
-                    .filter(function (u) { return u && String(u.title || '').trim(); });
-                if (!cur && !ups.length) { loadSchedule(uuid); return; }
-                state.progCache[uuid] = { ts: Date.now(), data: { current: cur, upcoming: ups } };
-                state.progFrom = 'epg'; stopIcyTimer();
-                showProgs(uuid, state.progCache[uuid].data);
-                // 1402：只有当前节目、无后续（蜻蜓 FM 常见）→ /schedule 补全完整节目单；失败则保留当前条
-                if (!ups.length) loadSchedule(uuid, true);
-            })
-            .catch(function () {
-                if (timer) clearTimeout(timer);
-                if (state.progFor === uuid) state.progFor = '';
-            });
+        maybeIcy();
     }
-    // EPG 时间展示：HH:MM 源串原样；ISO/unix 时间戳折算观者本地 HH:MM
-    function fmtPlTime(item, which) {
-        if (!item) return '';
-        var raw = String((which === 'start' ? item.start : item.end) || '').trim();
-        if (/^[0-9]{1,2}:[0-9]{2}/.test(raw) && raw.length <= 8) return raw.slice(0, 5); // HH:MM(:SS) → HH:MM
-        var ts = which === 'start' ? item.start_ts : item.end_ts;
-        if (ts) {
-            var d = new Date(ts * 1000);
-            return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-        }
-        return raw;
-    }
-    function showProgs(uuid, data) {
-        // 仅当前台仍是该站时才上屏（切台竞态防护）
-        if (stationKey(currentStation()) !== uuid) return;
-        var cur = data && data.current;
-        var ups = (data && data.upcoming) || [];
-        if (!cur && !ups.length) { el.progs.style.display = 'none'; return; }
-        var html = '<div class="pl-progs-label">' + t('pureProgs', '节目单') + '</div>';
-        if (cur) {
-            html += '<div class="pl-prog-row pl-prog-cur"><span class="pl-prog-time">' + t('pureProgNow', '现在') + '</span><span class="pl-prog-title">' + escapeHtml(cur.title) + '</span></div>';
-        }
-        for (var i = 0; i < ups.length; i++) {
-            html += '<div class="pl-prog-row"><span class="pl-prog-time">' + escapeHtml(fmtPlTime(ups[i], 'start')) + '</span><span class="pl-prog-title">' + escapeHtml(ups[i].title) + '</span></div>';
-        }
-        el.progs.innerHTML = html;
-        el.progs.style.display = '';
-    }
-
-    // 1401：epg-now 无数据时的兜底——/schedule（DB 缓存 → AzuraCast/SR 按需抓取 → 官网 AI 提取）
-    function parsePlStart(raw) {
-        var r = String(raw || '').trim();
-        if (!r) return null;
-        if (r.length <= 8 && r.indexOf(':') > 0) {
-            // 源时区当天的 HH:MM(:SS)：按观者本地今天折算（跨时区展示误差可接受）
-            var parts = r.split(':');
-            var now = new Date();
-            return new Date(now.getFullYear(), now.getMonth(), now.getDate(),
-                parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0).getTime();
-        }
-        var d = new Date(r);
-        return isNaN(d.getTime()) ? null : d.getTime();
-    }
-    function loadSchedule(uuid, enrich) {
-        var cached = state.schedCache[uuid];
-        if (cached && (Date.now() - cached.ts < 1800000)) { renderSchedule(uuid, cached.data); return; }
-        if (state.schedFor === uuid) return;
-        state.schedFor = uuid;
-        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
-        var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
-        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : null; // 按需抓取/首站 AI 提取较慢，给 30s
-        fetch(apiBase + '/station/' + encodeURIComponent(uuid) + '/schedule',
-            { mode: 'cors', signal: ctl ? ctl.signal : undefined })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-                if (timer) clearTimeout(timer);
-                if (state.schedFor === uuid) state.schedFor = '';
-                if (data && Array.isArray(data.programs) && data.programs.length) {
-                    state.schedCache[uuid] = { ts: Date.now(), data: data };
-                    state.progFrom = 'schedule';
-                    stopIcyTimer();
-                }
-                renderSchedule(uuid, data, enrich);
-                if (!data || !Array.isArray(data.programs) || !data.programs.length) maybeIcy();
-            })
-            .catch(function () {
-                if (timer) clearTimeout(timer);
-                if (state.schedFor === uuid) state.schedFor = '';
-            });
-    }
-    function renderSchedule(uuid, data, enrich) {
-        if (stationKey(currentStation()) !== uuid) return;
-        var progs = (data && Array.isArray(data.programs))
-            ? data.programs.filter(function (p) { return p && String(p.title || '').trim(); })
-            : [];
-        if (!progs.length) {
-            if (enrich && state.progCache[uuid]) { showProgs(uuid, state.progCache[uuid].data); return; } // 保留 epg-now 当前条
-            el.progs.style.display = 'none';
-            return;
-        }
-        progs.sort(function (a, b) {
-            var ta = parsePlStart(a.start), tb = parsePlStart(b.start);
-            if (ta == null && tb == null) return 0;
-            if (ta == null) return 1;
-            if (tb == null) return -1;
-            return ta - tb;
-        });
-        // 找正在播的节目（开始 ≤ now < 结束）；没有则从首个未到点的节目起列
-        var now = Date.now();
-        var startIdx = 0, live = false;
-        for (var i = 0; i < progs.length; i++) {
-            var ts = parsePlStart(progs[i].start);
-            if (ts == null) continue;
-            var te = parsePlStart(progs[i].end);
-            if (ts <= now && (te == null || te > now)) { startIdx = i; live = true; break; }
-            if (ts > now) { startIdx = i; break; }
-        }
-        // 多日循环会被时间戳拍平（各天同一时刻重合）：按时刻去重，取 4 个不同时刻
-        var picked = [], seenTs = {};
-        for (var m = startIdx; m < progs.length && picked.length < 4; m++) {
-            var mts = parsePlStart(progs[m].start);
-            var k2 = (mts == null ? 'x' : mts) + '|' + String(progs[m].start || '');
-            if (seenTs[k2]) continue;
-            seenTs[k2] = 1;
-            picked.push(progs[m]);
-        }
-        var rows = picked;
-        var html = '<div class="pl-progs-label">' + t('pureProgs', '节目单') + '</div>';
-        for (var k = 0; k < rows.length; k++) {
-            var p = rows[k];
-            var timeLabel = (k === 0 && live) ? t('pureProgNow', '现在') : escapeHtml(fmtPlTime(p, 'start'));
-            html += '<div class="pl-prog-row' + (k === 0 && live ? ' pl-prog-cur' : '') + '">'
-                + '<span class="pl-prog-time">' + timeLabel + '</span>'
-                + '<span class="pl-prog-title">' + escapeHtml(p.title) + '</span></div>';
-        }
-        el.progs.innerHTML = html;
-        el.progs.style.display = '';
-    }
-
-    // ---------- 1403：ICY 正在播放兜底（无 EPG/节目单数据的台，用流元数据显示「现在播放」） ----------
+    // ---------- 1434（原 1403）：「现在播放」——ICY 流元数据，极简页节目区唯一数据源 ----------
     function stopIcyTimer() {
         if (state.icyTimer) { clearInterval(state.icyTimer); state.icyTimer = null; }
     }
     function maybeIcy() {
-        if (!state.open || state.progFrom === 'epg' || state.progFrom === 'schedule') return;
+        if (!state.open) return;
         loadIcyNow();
         if (!state.icyTimer) state.icyTimer = setInterval(loadIcyNow, 30000);
     }
@@ -1356,9 +1217,11 @@
                 state.lastPaused = paused;
                 renderPlayState(paused);
             }
-            // 1391（插入①）：VIP 状态变化（开通/到期）→ 即时刷新 AI 简介块与相似页门控
+            // 1391（插入①）：VIP 状态变化（开通/到期）→ 即时刷新 AI 简介块与相似门控
             var vip = isVipNow();
             if (state.lastVip !== null && vip !== state.lastVip) {
+                // 1433：VIP 到期/退出登录 → 极简页静默回落到标准界面（不提示、不打断播放）
+                if (!vip) { try { close(); } catch (e) {} try { syncEntries(); } catch (e) {} }
                 var st2 = currentStation();
                 if (st2) { renderAIBlock(st2); loadSimilar(st2); }
             }
@@ -1372,6 +1235,12 @@
     // ---------- 开/关 ----------
     function open() {
         if (state.open) return;
+        // 1433：直接调用 open()（非入口路径）也要过权益判定
+        if (!canUsePure()) {
+            showVipPrompt(t('vipFeatPureListen', '极简播放页'));
+            syncEntries();
+            return;
+        }
         ensureDom();
         bindAudioSync();
         state.open = true;
@@ -1380,7 +1249,6 @@
         state.lastPaused = null;
         state.lastVip = isVipNow();
         state.aiFor = '';
-        state.progFor = '';
         setPane(0, true);
         root.classList.add('pl-active');
         try { document.body.classList.add('pl-open'); } catch (e) {}
@@ -1436,6 +1304,13 @@
         var modeBtn = tg.closest('[data-plmode]');
         if (modeBtn) setMode(modeBtn.getAttribute('data-plmode') === 'pure' ? 'pure' : 'standard');
     }, true);
+
+    // 1433：权益变化（登录/开通/到期/退出）→ 同步入口高亮；打开态失效则静默回落
+    window.addEventListener('br:entitlement-changed', function (e) {
+        var vip = !!(e && e.detail && e.detail.vip);
+        if (!vip && state.open) { try { close(); } catch (err) {} }
+        try { syncEntries(); } catch (err2) {}
+    });
 
     // 语言切换后重刷纯收听页文案
     function onLangChanged() {
