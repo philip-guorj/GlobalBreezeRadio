@@ -7904,7 +7904,7 @@
 /* 推荐页推荐网格方卡：台名恢复一档（原 8px → 9px）并两行折叠 */
 /* 推荐页方卡：台名 11px · 两行折叠 · 居中（原 album 单行左对齐，用户指定改居中） */
 #pageHome .recommend-grid .recommend-card .recommend-card-name {
-    font-size: var(--font-11);
+    font-size: var(--font-12);
     padding-top: 4px;   /* 与台标图标留足呼吸距离 */
     margin: 0 0 6px;
     display: -webkit-box;
@@ -7937,7 +7937,7 @@
 }
 /* 探索页方形电台卡（category-card 结构，上轮遗漏）：台名 11px · 两行折叠 · 居中 */
 .explore-results .category-grid .category-card .category-card-name {
-    font-size: var(--font-11);
+    font-size: var(--font-12);
     padding-top: 4px;
     margin: 0 0 6px;
     display: -webkit-box;
