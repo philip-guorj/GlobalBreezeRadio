@@ -8278,3 +8278,38 @@ html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
 /* 1420 我的页「新台登记」一行卡：标题左对齐（.mine-card-clickable 的 space-between 使无右值项时标题被居中；
    与「版本更新」同解法：右箭头 margin-left:auto 吃掉空隙，标题贴左、箭头贴右） */
 #mineRegisterCard .mine-card-title .mine-card-arrow { margin-left: auto; }
+
+/* ===== 收藏标识：卡片左边缘 3px 琥珀竖条（2026-11-09 用户拍板：只描左边） =====
+   语义：颜色点 ● = 延迟（绿/黄/红/灰），左条 = 收藏；一个标记一个含义。
+   与列表行 .station-item 的收藏左条同位置同色，全站统一。 */
+.recommend-card, .category-card, .station-card, .search-result-item { position: relative; }
+.recommend-card.favorited::before,
+.category-card.favorited::before,
+.station-card.favorited::before,
+.search-result-item.favorited::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    border-radius: 12px 0 0 12px;
+    background: #f59e0b;
+    pointer-events: none;
+    z-index: 1;
+}
+html.br-dark-mode .recommend-card.favorited::before,
+html.br-dark-mode .category-card.favorited::before,
+html.br-dark-mode .station-card.favorited::before,
+html.br-dark-mode .search-result-item.favorited::before { background: #fbbf24; }
+
+/* 延迟点恢复 ●（不再被 ★ 替代），保留延迟色；★ 代理样式一律关闭 */
+.recommend-card.favorited .recommend-card-dot,
+.category-card.favorited .category-card-dot,
+.station-card.favorited .station-card-dot,
+.search-result-item.favorited .search-result-dot,
+.station-item.favorited .station-dot,
+#pageHome .recommend-card.favorited .recommend-card-dot { font-size: var(--font-9); }
+.recommend-card.favorited .recommend-card-dot::before,
+.category-card.favorited .category-card-dot::before,
+.station-card.favorited .station-card-dot::before,
+.search-result-item.favorited .search-result-dot::before,
+.station-item.favorited .station-dot::before { content: none; }
