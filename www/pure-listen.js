@@ -270,16 +270,54 @@
             if (url) window.playStationByUrl(url, stationName(st), st.favicon || '', st.station_uuid || st.id || '', null);
         }
     }
+    function _normUrl(st) {
+        if (!st) return '';
+        var u = String(st.url_resolved || st.url || '').trim().toLowerCase();
+        if (u.indexOf('http://') === 0) u = u.slice(7);
+        if (u.indexOf('https://') === 0) u = u.slice(8);
+        while (u.charAt(u.length - 1) === '/') u = u.slice(0, -1);
+        return u;
+    }
     function stepStation(dir) { // dir: 1=下一台, -1=上一台
         var list = activeList();
         if (!list || !list.length) return;
         state.stepDir = dir; // 1386：记录换台方向，驱动粘性换台动画
-        var curKey = stationKey(currentStation());
+        var cur = currentStation();
+        var curKey = stationKey(cur);
         var idx = -1;
         for (var i = 0; i < list.length; i++) {
             if (stationKey(list[i]) === curKey) { idx = i; break; }
         }
-        var n = (idx < 0) ? (dir === 1 ? 0 : list.length - 1) : (idx + dir + list.length) % list.length;
+        // 1428：key（uuid/id/name）对不上时用播放地址兜底匹配——直连台/收藏外部台无目录 id，
+        // 匹配失败时「下一台」会固定落 0 位（若是当前台自身则永远不切台，只转旋钮）
+        if (idx < 0) {
+            var cu = _normUrl(cur);
+            if (cu) {
+                for (var j = 0; j < list.length; j++) {
+                    if (_normUrl(list[j]) === cu) { idx = j; break; }
+                }
+            }
+        }
+        var n;
+        if (idx < 0) {
+            // 当前台不在本序列（跨栏目/直连）：下一台=序列里第一个「不同的台」，上一台=最后一个不同的台
+            n = (dir === 1) ? 0 : list.length - 1;
+            while (n < list.length && n >= 0 && (stationKey(list[n]) === curKey || (n === 0 && _normUrl(list[n]) === _normUrl(cur)))) {
+                if (n === list.length - 1) break;
+                n += dir;
+            }
+            if (dir === 1) {
+                n = 0;
+                for (var a = 0; a < list.length; a++) { if (stationKey(list[a]) !== curKey && _normUrl(list[a]) !== _normUrl(cur)) { n = a; break; } }
+            } else {
+                n = list.length - 1;
+                for (var b = list.length - 1; b >= 0; b--) { if (stationKey(list[b]) !== curKey && _normUrl(list[b]) !== _normUrl(cur)) { n = b; break; } }
+            }
+        } else {
+            n = (idx + dir + list.length) % list.length;
+        }
+        // 兜底：目标位还是当前台自身（整序列同 key 等极端情况）→ 跳过一位
+        if (n === idx && list.length > 1) n = (n + 1) % list.length;
         playListStation(list[n]);
         // 1400：旋钮随换台转动（整圈=整份列表，一格一台；方向随换台方向）
         state.knobAngle += dir * (360 / Math.max(list.length, 1));

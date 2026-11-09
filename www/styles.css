@@ -8279,48 +8279,28 @@ html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
    与「版本更新」同解法：右箭头 margin-left:auto 吃掉空隙，标题贴左、箭头贴右） */
 #mineRegisterCard .mine-card-title .mine-card-arrow { margin-left: auto; }
 
-/* ===== 收藏标识：台名左侧 1px 琥珀细条（2026-11-09 用户指定：宽 1px，高度只到台名） =====
-   语义：颜色点 ● = 延迟（绿/黄/红/灰），台名左侧细条 = 收藏；一个标记一个含义。
-   实现：细条挂在台名元素上（top/bottom:0 → 高度恒等于台名块，多行台名自然跟随），
-   left 用负偏移回到卡片左边缘（--favbar-x = 卡片 padding-left + border）。 */
+/* ===== 收藏标识：卡片左下角小星星（2026-11-09 用户最终指定，替换左条方案） =====
+   语义：颜色点 ● = 延迟（绿/黄/红/灰），左下角 ★ = 收藏；一个标记一个含义。
+   1px 左条方案已废弃（在 0.8px 边框 + overflow:hidden 下亚像素发虚/被裁）。 */
 .recommend-card, .category-card, .station-card, .search-result-item { position: relative; }
-.recommend-card { --favbar-x: 5px; }   /* = padding-left（0.8~1px 边框会被卡片 overflow:hidden 裁掉，条贴边框内侧） */
-.category-card { --favbar-x: 5px; }
-.station-card { --favbar-x: 6px; }
-
-.recommend-card.favorited .recommend-card-name,
-.recommend-card.favorited .recommend-card-label,
-.category-card.favorited .category-card-name,
-.station-card.favorited .station-card-name { position: relative; }
-.recommend-card.favorited .recommend-card-name::before,
-.recommend-card.favorited .recommend-card-label::before,
-.category-card.favorited .category-card-name::before,
-.station-card.favorited .station-card-name::before {
-    content: '';
+.recommend-card.favorited::after,
+.category-card.favorited::after,
+.station-card.favorited::after,
+.search-result-item.favorited::after {
+    content: '\2605';
     position: absolute;
-    left: calc(-1 * var(--favbar-x, 5.8px));
-    top: 0; bottom: 0;
-    width: 1px;
-    background: #f59e0b;
+    left: 3px;
+    bottom: 2px;
+    font-size: var(--font-8, 9px);
+    line-height: 1;
+    color: #f59e0b;
     pointer-events: none;
-    z-index: 1;
+    z-index: 2;
 }
-/* 搜索行是横向布局（图标 + 台名），台名不在卡左：用卡级 1px 细条，高度≈台名行高，垂直居中 */
-.search-result-item.favorited::before {
-    content: '';
-    position: absolute;
-    left: 0; top: 50%;
-    width: 1px; height: 1.35em;
-    transform: translateY(-50%);
-    background: #f59e0b;
-    pointer-events: none;
-    z-index: 1;
-}
-html.br-dark-mode .recommend-card.favorited .recommend-card-name::before,
-html.br-dark-mode .recommend-card.favorited .recommend-card-label::before,
-html.br-dark-mode .category-card.favorited .category-card-name::before,
-html.br-dark-mode .station-card.favorited .station-card-name::before,
-html.br-dark-mode .search-result-item.favorited::before { background: #fbbf24; }
+html.br-dark-mode .recommend-card.favorited::after,
+html.br-dark-mode .category-card.favorited::after,
+html.br-dark-mode .station-card.favorited::after,
+html.br-dark-mode .search-result-item.favorited::after { color: #fbbf24; }
 
 /* 延迟点恢复 ●（不再被 ★ 替代），保留延迟色；★ 代理样式一律关闭 */
 .recommend-card.favorited .recommend-card-dot,
