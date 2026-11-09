@@ -7932,6 +7932,8 @@
     height: auto;
     aspect-ratio: 1 / 1;
 }
+/* 1443：探索页台标比例对齐主页方卡 76%（原 84%）；内距 6px 5px、圆角 12px 已与主页一致 */
+.explore-results .category-grid .category-card-icon { width: 76%; }
 /* 浮动播放页相似电台小卡：台标圆形 → 独立圆角方形框（与推荐/探索方卡语言对齐），名称在框下方 */
 .spp-rec-logo {
     border-radius: 8px;
@@ -8177,6 +8179,10 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 html.br-dark-mode .pl-sim-card { background: var(--gray-200); border-color: rgba(255,255,255,.07); }
 html.br-dark-mode .pl-sim-card:active { background: var(--gray-300); }
 .pl-sim-box { width: 84%; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--gray-200); display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 0 auto; }
+/* 1443：相似点台卡尺寸对齐主页方卡——台标 84%→76%、卡内距 6px 5px、圆角 12px、格距 20px */
+.pl-sim-card { padding: 6px 5px; border-radius: 12px; }
+.pl-sim-box { width: 76%; }
+.pl-sim-grid { gap: 20px 10px; }
 html.br-dark-mode .pl-sim-box { background: var(--gray-300); }
 .pl-sim-art { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 1411：台名固定占两行高度——短名不再把国旗行顶高，同一行卡片的信息线对齐 */
