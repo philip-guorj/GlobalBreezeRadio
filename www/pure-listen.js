@@ -15,6 +15,7 @@
  *   - 1409：信息页去掉数据表格（国家/省州/语言/标签/延迟/语速/类型/点击数），只留台名 + AI 简介（字号放大）
  *   - 1410：图标统一源头（以页面卡片图标为准）：极简页大图标打 data-fav-bgkey 进入落定同步链（_faviconLoadOk/_favBgApplyToKey），与迷你栏/通知栏同一来源；直连台（direct-*）相似/AI 无数据时给出可见说明
  *   - 1413：相似卡片图标加载失败（代理 404 等）兜底 APP 图标（此前裸 img 无 onerror，个别台显示空白）
+ *   - 1414：切台序列 chips 全栏目兜底——DOM 收集并上静态标准栏目（主页异步加载时节流不缺项），开页后每 2s 重收集（栏目变化才重绘，保滚动位置与选中态）
  *   - 1411：相似列表去近似重复（去填充词后同名/词集包含即合并，如「KEXP 90.3 FM Seattle」「KEXP 90.3 Seattle, WA」）；国家名过长改显示 2 位代码（避免「United Stat…」截断）
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
@@ -75,8 +76,13 @@
                 out.push({ key: key, i18n: known ? known.i18n : null, fb: title || (known ? known.fb : key) });
             }
         } catch (e) {}
-        if (out.length >= 2) return out;    // 主页已渲染 → 以主页为准
-        return SRC_SECTIONS.slice();        // 主页未渲染 → 兜底全量清单
+        // 1414：并上静态标准栏目——主页栏目异步加载（猜你喜欢/热播/歌单/附近）时 chips 不再缺项；
+        // 主页后续新增的非常规栏目仍按 DOM 顺序排在前（seen 去重）
+        for (var si2 = 0; si2 < SRC_SECTIONS.length; si2++) {
+            var sc2 = SRC_SECTIONS[si2];
+            if (!seen[sc2.key]) { seen[sc2.key] = true; out.push({ key: sc2.key, i18n: sc2.i18n, fb: sc2.fb }); }
+        }
+        return out;
     }
 
     var root = null;
@@ -97,6 +103,7 @@
         schedFor: '',        // 1401: /schedule 在途请求守卫
         schedCache: {},      // 1401: uuid → {ts, data}（30 分钟，按需抓取结果）
         progFrom: '',        // 1403: 节目区数据源（'epg'/'schedule'/'icy'）
+        srcTimer: null,      // 1414: chips 重收集计时器
         icyFor: '',          // 1403: /stream-now 在途守卫
         icyTimer: null,      // 1403: ICY 30s 刷新计时器
         icyTitle: '',
@@ -161,12 +168,23 @@
         syncSrcUI();
         if (state.open) renderStation(); // 换源后封面按新源当前台刷新
     }
+    function sameSrcList(next) {
+        if (!next || next.length !== srcSections.length) return false;
+        for (var i = 0; i < next.length; i++) {
+            if (next[i].key !== srcSections[i].key || next[i].fb !== srcSections[i].fb) return false;
+        }
+        return true;
+    }
     function syncSrcUI(rebuild) {
-        if (rebuild) srcSections = collectSrcSections();
+        var domRebuild = false;
+        if (rebuild) {
+            var next = collectSrcSections();
+            if (!sameSrcList(next)) { srcSections = next; domRebuild = true; } // 1414：栏目没变化不重绘
+        }
         var s = getListSource();
         if (!validSrc(s)) s = (srcSections.length ? srcSections[0].key : SRC_DEFAULT);
         var btns = document.querySelectorAll('.pl-src-btn');
-        if (rebuild) {
+        if (domRebuild) {
             var host = $('plSrc');
             if (host) {
                 var html = '';
@@ -1173,17 +1191,29 @@
         renderStaticLabels();
         syncEntries();
         syncSrcUI(true); // 1391（插入③）：chips 按主页实际栏目重建
+        startSrcRefresh(); // 1414：开页后持续跟进主页栏目加载
         state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
         startPolling();
         renderPlayState(!currentPlayingNow()); // 1407：权威源初值
     }
 
+    function stopSrcRefresh() {
+        if (state.srcTimer) { clearInterval(state.srcTimer); state.srcTimer = null; }
+    }
+    function startSrcRefresh() {
+        stopSrcRefresh();
+        state.srcTimer = setInterval(function () {
+            if (!state.open) { stopSrcRefresh(); return; }
+            syncSrcUI(true); // 1414：主页栏目慢加载时实时补齐（无变化不重绘）
+        }, 2000);
+    }
     function close() {
         if (!state.open) return;
         state.open = false;
         root.classList.remove('pl-active');
         try { document.body.classList.remove('pl-open'); } catch (e) {}
         stopPolling();
+        stopSrcRefresh();
         stopIcyTimer();
         state.progFrom = '';
         state.icyFor = '';
