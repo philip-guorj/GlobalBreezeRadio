@@ -8249,3 +8249,10 @@ html.br-dark-mode .fg-sort-hint { color: var(--gray-400); }
 html.br-dark-mode .fg-sort-reset { color: var(--gray-500); }
 html.br-dark-mode .fg-sort-cell .fg-drag-handle { color: var(--gray-500); }
 html.br-dark-mode .fg-sort-cell.fg-dragging .fg-sort-cardwrap .station-card { box-shadow: 0 10px 30px rgba(0,0,0,.55); outline-color: var(--primary-light); }
+
+/* 1415 探索页关键词输入框提示词（placeholder）字号调合适：比输入文字小一档（亮 11→10px / 暗 13→12px） */
+.explore-input::placeholder { font-size: var(--font-10); }
+@media (prefers-color-scheme: dark) {
+    .explore-input::placeholder { font-size: var(--font-12); }
+}
+html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
