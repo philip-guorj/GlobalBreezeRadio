@@ -3004,6 +3004,9 @@
             min-width: 140px;
         }
         .explore-input:focus { border-color: var(--primary); }
+        /* 1415（沙箱）：窄屏/触控媒体查询的按键防缩放 16px 会把探索表单 input 撑开、placeholder 同走 16px → 用 id 特异性重载回小尺寸 */
+        #exploreKeyword { font-size: var(--font-11) !important; }
+        #exploreKeyword::placeholder { font-size: var(--font-10) !important; }
         /* 1382（🔴插入）：探索页「语种」筛选项下拉按钮——与关键词输入框同规格，右侧 ▾ 指示可点开 */
         .explore-select-btn {
             flex: 1;
