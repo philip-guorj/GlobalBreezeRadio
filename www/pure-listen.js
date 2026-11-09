@@ -85,6 +85,8 @@
         progFor: '',         // 1386: 节目名（EPG）在途请求守卫
         progCache: {},       // 1386: uuid → {ts, title}（60s 缓存，与 epg-now 同窗口）
         aiFor: '',           // 1386: AI 简介在途请求守卫
+        schedFor: '',        // 1401: /schedule 在途请求守卫
+        schedCache: {},      // 1401: uuid → {ts, data}（30 分钟，按需抓取结果）
         timer: null,
         touch: null
     };
@@ -599,11 +601,11 @@
             .then(function (data) {
                 if (timer) clearTimeout(timer);
                 if (state.progFor === uuid) state.progFor = '';
-                if (!data || !data.has_epg) return;
+                if (!data || !data.has_epg) { loadSchedule(uuid); return; }
                 var cur = (data.current && String(data.current.title || '').trim()) ? data.current : null;
                 var ups = (Array.isArray(data.upcoming) ? data.upcoming : []).slice(0, 3)
                     .filter(function (u) { return u && String(u.title || '').trim(); });
-                if (!cur && !ups.length) return;
+                if (!cur && !ups.length) { loadSchedule(uuid); return; }
                 state.progCache[uuid] = { ts: Date.now(), data: { current: cur, upcoming: ups } };
                 showProgs(uuid, state.progCache[uuid].data);
             })
@@ -616,7 +618,7 @@
     function fmtPlTime(item, which) {
         if (!item) return '';
         var raw = String((which === 'start' ? item.start : item.end) || '').trim();
-        if (raw.length <= 5 && raw.indexOf(':') > 0) return raw;
+        if (/^[0-9]{1,2}:[0-9]{2}/.test(raw) && raw.length <= 8) return raw.slice(0, 5); // HH:MM(:SS) → HH:MM
         var ts = which === 'start' ? item.start_ts : item.end_ts;
         if (ts) {
             var d = new Date(ts * 1000);
@@ -636,6 +638,80 @@
         }
         for (var i = 0; i < ups.length; i++) {
             html += '<div class="pl-prog-row"><span class="pl-prog-time">' + escapeHtml(fmtPlTime(ups[i], 'start')) + '</span><span class="pl-prog-title">' + escapeHtml(ups[i].title) + '</span></div>';
+        }
+        el.progs.innerHTML = html;
+        el.progs.style.display = '';
+    }
+
+    // 1401：epg-now 无数据时的兜底——/schedule（DB 缓存 → AzuraCast/SR 按需抓取 → 官网 AI 提取）
+    function parsePlStart(raw) {
+        var r = String(raw || '').trim();
+        if (!r) return null;
+        if (r.length <= 8 && r.indexOf(':') > 0) {
+            // 源时区当天的 HH:MM(:SS)：按观者本地今天折算（跨时区展示误差可接受）
+            var parts = r.split(':');
+            var now = new Date();
+            return new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+                parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0).getTime();
+        }
+        var d = new Date(r);
+        return isNaN(d.getTime()) ? null : d.getTime();
+    }
+    function loadSchedule(uuid) {
+        var cached = state.schedCache[uuid];
+        if (cached && (Date.now() - cached.ts < 1800000)) { renderSchedule(uuid, cached.data); return; }
+        if (state.schedFor === uuid) return;
+        state.schedFor = uuid;
+        var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
+        var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : null; // 按需抓取/首站 AI 提取较慢，给 30s
+        fetch(apiBase + '/station/' + encodeURIComponent(uuid) + '/schedule',
+            { mode: 'cors', signal: ctl ? ctl.signal : undefined })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (timer) clearTimeout(timer);
+                if (state.schedFor === uuid) state.schedFor = '';
+                if (data && Array.isArray(data.programs) && data.programs.length) {
+                    state.schedCache[uuid] = { ts: Date.now(), data: data };
+                }
+                renderSchedule(uuid, data);
+            })
+            .catch(function () {
+                if (timer) clearTimeout(timer);
+                if (state.schedFor === uuid) state.schedFor = '';
+            });
+    }
+    function renderSchedule(uuid, data) {
+        if (stationKey(currentStation()) !== uuid) return;
+        var progs = (data && Array.isArray(data.programs))
+            ? data.programs.filter(function (p) { return p && String(p.title || '').trim(); })
+            : [];
+        if (!progs.length) { el.progs.style.display = 'none'; return; }
+        progs.sort(function (a, b) {
+            var ta = parsePlStart(a.start), tb = parsePlStart(b.start);
+            if (ta == null && tb == null) return 0;
+            if (ta == null) return 1;
+            if (tb == null) return -1;
+            return ta - tb;
+        });
+        // 找正在播的节目（开始 ≤ now < 结束）；没有则从首个未到点的节目起列
+        var now = Date.now();
+        var startIdx = 0, live = false;
+        for (var i = 0; i < progs.length; i++) {
+            var ts = parsePlStart(progs[i].start);
+            if (ts == null) continue;
+            var te = parsePlStart(progs[i].end);
+            if (ts <= now && (te == null || te > now)) { startIdx = i; live = true; break; }
+            if (ts > now) { startIdx = i; break; }
+        }
+        var rows = progs.slice(startIdx, startIdx + 4);
+        var html = '<div class="pl-progs-label">' + t('pureProgs', '节目单') + '</div>';
+        for (var k = 0; k < rows.length; k++) {
+            var p = rows[k];
+            var timeLabel = (k === 0 && live) ? t('pureProgNow', '现在') : escapeHtml(fmtPlTime(p, 'start'));
+            html += '<div class="pl-prog-row' + (k === 0 && live ? ' pl-prog-cur' : '') + '">'
+                + '<span class="pl-prog-time">' + timeLabel + '</span>'
+                + '<span class="pl-prog-title">' + escapeHtml(p.title) + '</span></div>';
         }
         el.progs.innerHTML = html;
         el.progs.style.display = '';
