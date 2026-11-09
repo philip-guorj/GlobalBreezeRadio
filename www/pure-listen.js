@@ -300,24 +300,21 @@
         }
         var n;
         if (idx < 0) {
-            // 当前台不在本序列（跨栏目/直连）：下一台=序列里第一个「不同的台」，上一台=最后一个不同的台
-            n = (dir === 1) ? 0 : list.length - 1;
-            while (n < list.length && n >= 0 && (stationKey(list[n]) === curKey || (n === 0 && _normUrl(list[n]) === _normUrl(cur)))) {
-                if (n === list.length - 1) break;
-                n += dir;
-            }
+            // 当前台不在本序列（跨栏目/直连台）：下一台=序列里第一个「不同的台」，上一台=最后一个不同的台
+            var cu2 = _normUrl(cur);
             if (dir === 1) {
-                n = 0;
-                for (var a = 0; a < list.length; a++) { if (stationKey(list[a]) !== curKey && _normUrl(list[a]) !== _normUrl(cur)) { n = a; break; } }
+                n = -1;
+                for (var a = 0; a < list.length; a++) { if (stationKey(list[a]) !== curKey && _normUrl(list[a]) !== cu2) { n = a; break; } }
             } else {
-                n = list.length - 1;
-                for (var b = list.length - 1; b >= 0; b--) { if (stationKey(list[b]) !== curKey && _normUrl(list[b]) !== _normUrl(cur)) { n = b; break; } }
+                n = -1;
+                for (var b = list.length - 1; b >= 0; b--) { if (stationKey(list[b]) !== curKey && _normUrl(list[b]) !== cu2) { n = b; break; } }
             }
+            if (n < 0) n = 0; // 序列与当前台完全重叠（或无地址可比）→ 停在首位兜底
         } else {
             n = (idx + dir + list.length) % list.length;
+            // 邻位是同一台的重复条目 → 跳过一位（连续重复则每次按跳过一位）
+            if (list.length > 1 && stationKey(list[n]) === curKey && _normUrl(list[n]) === _normUrl(cur)) n = (n + 1) % list.length;
         }
-        // 兜底：目标位还是当前台自身（整序列同 key 等极端情况）→ 跳过一位
-        if (n === idx && list.length > 1) n = (n + 1) % list.length;
         playListStation(list[n]);
         // 1400：旋钮随换台转动（整圈=整份列表，一格一台；方向随换台方向）
         state.knobAngle += dir * (360 / Math.max(list.length, 1));
