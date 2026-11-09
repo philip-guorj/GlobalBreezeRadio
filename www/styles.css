@@ -8133,13 +8133,11 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-close svg { width: 14px; height: 14px; fill: currentColor; }
 html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 .pl-info-card { width: min(86vw, 360px); background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 8px 2px 0; max-height: 72vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.pl-info-name { font-size: 20px; font-weight: 650; margin-bottom: 16px; line-height: 1.3; }
-.pl-info-row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(0,0,0,.12); font-size: 14px; }
-html.br-dark-mode .pl-info-row { border-top-color: rgba(255,255,255,.14); }
-.pl-info-row span { opacity: 0.55; flex-shrink: 0; }
-.pl-info-row b { font-weight: 500; text-align: right; word-break: break-word; }
+.pl-info-name { font-size: 20px; font-weight: 650; margin-bottom: 12px; line-height: 1.3; }
+/* 1409：信息页数据表格已移除（只留台名 + AI 简介），.pl-info-row 相关样式一并清理 */
 /* AI 简介（1391：VIP 权益）——小字区块，锁定态可点弹开通引导 */
-.pl-info-ai { display: block; margin: 16px 0 4px; font-size: 12.5px; line-height: 1.7; opacity: .62; }
+/* 1409：AI 简介成为信息页主体，字号放大一档、对比度提高 */
+.pl-info-ai { display: block; margin: 4px 0 0; font-size: 14px; line-height: 1.8; opacity: .85; }
 .pl-info-ai-lab { display: block; font-size: 11px; opacity: .8; margin-bottom: 6px; letter-spacing: 1px; }
 .pl-info-ai.pl-vip-lock { cursor: pointer; opacity: .7; }
 .pl-info-ai.pl-vip-lock .pl-info-ai-text::before { content: '🔒 '; }
