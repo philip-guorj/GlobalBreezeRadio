@@ -14,6 +14,7 @@
  *   - 1407：播放按钮状态改走权威源——ExoPlayer（APK 原生播放）时 DOM audio 不播放，#playIcon 类（player-core 维护）为准；Web 播放才用 audio 元素
  *   - 1409：信息页去掉数据表格（国家/省州/语言/标签/延迟/语速/类型/点击数），只留台名 + AI 简介（字号放大）
  *   - 1410：图标统一源头（以页面卡片图标为准）：极简页大图标打 data-fav-bgkey 进入落定同步链（_faviconLoadOk/_favBgApplyToKey），与迷你栏/通知栏同一来源；直连台（direct-*）相似/AI 无数据时给出可见说明
+ *   - 1411：相似列表去近似重复（去填充词后同名/词集包含即合并，如「KEXP 90.3 FM Seattle」「KEXP 90.3 Seattle, WA」）；国家名过长改显示 2 位代码（避免「United Stat…」截断）
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -1017,14 +1018,41 @@
             var directSt = st && String(stationKey(st)).indexOf('direct-') === 0;
             html = '<div class="pl-sim-empty">' + (directSt ? t('pureSimEmptyDirect', '直连电台暂无相似推荐，切到栏目里的台试试') : t('pureSimilarEmpty', '暂无相似电台')) + '</div>';
         } else {
+            // 1411：近重复过滤（同名/词集包含的近似条目只留一条，避免并排出现两张几乎一样的卡片）
+            var _seenExact = {}, _seenSets = [];
+            var _filler = { fm: 1, am: 1, hd: 1, hd1: 1, hd2: 1, hd3: 1, live: 1, radio: 1, online: 1, stream: 1 };
+            function _simToks(st0) {
+                var n = String(stationName(st0) || '').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim();
+                var out = [];
+                var parts = n ? n.split(/\s+/) : [];
+                for (var q = 0; q < parts.length; q++) { if (parts[q] && !_filler[parts[q]]) out.push(parts[q]); }
+                return out;
+            }
             for (var i = 0; i < state.similar.length; i++) {
                 var s = state.similar[i];
+                var _tk = _simToks(s);
+                var _kk = _tk.join(' ');
+                if (_kk && _seenExact[_kk]) continue;
+                var _dup = false;
+                if (_tk.length >= 3) {
+                    for (var d = 0; d < _seenSets.length; d++) {
+                        var set0 = _seenSets[d];
+                        var small = _tk.length <= set0.length ? _tk : set0;
+                        var big = small === _tk ? set0 : _tk;
+                        var okAll = true;
+                        for (var q2 = 0; q2 < small.length; q2++) { if (big.indexOf(small[q2]) < 0) { okAll = false; break; } }
+                        if (okAll) { _dup = true; break; }
+                    }
+                }
+                if (_dup) continue;
+                if (_kk) { _seenExact[_kk] = 1; _seenSets.push(_tk); }
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
                 // 1399：卡片学习主页电台卡（surface 底 + 描边 + 圆角 + 台标满幅 cover + 名称/国旗 meta）
                 var cc = String(s.countrycode || '').trim().toUpperCase();
                 var cflag = flagEmoji(cc);
                 var cname = stationCountry(s);
+                if (cname.length > 12 && cc) cname = cc; // 1411：长国名在卡片内会截成「United Stat…」，改用 2 位代码
                 var metatxt = (cflag ? cflag + ' ' : '') + cname;
                 html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy"></span>' +

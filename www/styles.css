@@ -8153,7 +8153,8 @@ html.br-dark-mode .pl-sim-card:active { background: var(--gray-300); }
 .pl-sim-box { width: 84%; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--gray-200); display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 0 auto; }
 html.br-dark-mode .pl-sim-box { background: var(--gray-300); }
 .pl-sim-art { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pl-sim-name { font-size: 11px; font-weight: 600; line-height: 1.3; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+/* 1411：台名固定占两行高度——短名不再把国旗行顶高，同一行卡片的信息线对齐 */
+.pl-sim-name { font-size: 11px; font-weight: 600; line-height: 1.3; min-height: 2.6em; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .pl-sim-meta { font-size: 9px; opacity: .55; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .pl-sim-reason { margin-top: 14px; font-size: 11px; opacity: .45; text-align: center; padding: 0 18px; line-height: 1.6; }
 /* VIP 权益锁（1391：相似电台推荐） */
