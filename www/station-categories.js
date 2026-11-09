@@ -73,6 +73,20 @@ function _recIcon(name) {
 
 
 /**
+ * 1399：首页收藏栏目排序与收藏页排序设置保持一致——
+ * 收藏页「全部电台」组有手动拖拽序（FavGroups 手动序）时按手动序，否则保持收藏自然序。
+ */
+function _favOrderedList() {
+    var list = (Array.isArray(window.favorites) ? window.favorites : []).slice();
+    try {
+        if (window.FavGroups && typeof window.FavGroups.reorderByAllOrder === 'function') {
+            list = window.FavGroups.reorderByAllOrder(list);
+        }
+    } catch (e) {}
+    return list;
+}
+
+/**
  * 推荐页首栏目「我的收藏」就地刷新（2026-11-08 用户插入）：
  * 收藏变动（长按卡片/播放条星标）后只增删这一个栏目，不重绘整页。
  */
@@ -82,7 +96,7 @@ window._refreshRecommendFavSection = function() {
         var content = document.querySelector('#pageHome .category-content');
         if (!content) return;
         var _t = window.t || function(k) { return k; };
-        var favList = (Array.isArray(window.favorites) ? window.favorites : []).slice();
+        var favList = _favOrderedList(); // 1399：排序跟随收藏页排序设置
         var old = content.querySelector('.recommend-section[data-section-key="recommend-favorites"]');
         if (favList.length === 0) {
             if (old) old.remove();
@@ -142,7 +156,7 @@ function _renderRecommendPage(container) {
         var _sectionSub = _nearbySectionSub(_t);
 
         // -1. 我的收藏（2026-11-08：列表型逐步展开，含全部收藏；首屏 12 + 显示更多每次 12，与场景歌单/附近同口径）
-        var _favList = (Array.isArray(window.favorites) ? window.favorites : []).slice();
+        var _favList = _favOrderedList(); // 1399：排序跟随收藏页排序设置
         if (_favList.length > 0) {
             html += _buildListSectionHTML({
                 icon: _recIcon('star'),
@@ -538,7 +552,7 @@ function _renderRecommendPage(container) {
                 }
                 if (out.length) return out;
             }
-            if (secKey === 'recommend-favorites') return (Array.isArray(window.favorites) ? window.favorites : []).slice();
+            if (secKey === 'recommend-favorites') return _favOrderedList();
             if (secKey === 'recommend-nearby-station') return (Array.isArray(window.NEARBY_STATIONS) ? window.NEARBY_STATIONS : []).slice();
         } catch (e) {}
         return [];

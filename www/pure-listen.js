@@ -6,8 +6,8 @@
  * 手势（2026-11-08 用户拍板，1386 方案A 更新）：
  *   - 左滑：翻面 封面 → 电台信息 → 相似电台（循环、不回弹，3D 翻面效果）
  *   - 右滑：退出回主页（任意页）
- *   - 上滑 = 上一台，下滑 = 下一台（粘性换台动画；序列内循环无尽头）
- *   - 点按（非列表区）= 播放/暂停
+ *   - 上滑 = 上一台，下滑 = 下一台（粘性换台动画；序列内循环无尽头；1399 跟手阻尼 + 松手弹性回滑）
+ *   - 1399：取消整页轻点播控（空白处点按不再播控，仅播放/暂停按钮响应）；封面页加节目单（EPG 当前+后续）
  * 切台序列（2026-11-08 用户插入）：默认对接「收藏电台」列表，封面页顶部分段可切「推荐」列表
  *   （收藏为空时自动落到推荐；推荐数据里的台走 playStation，收藏里的外部台走 playStationByUrl 兜底）。
  * 入口（2026-11-07 用户拍板）：登录页模式选择（user-auth.js）+「我的」页入口（index.html + mine-page.js）；
@@ -22,8 +22,6 @@
     var PANE_COUNT = 3;
     var SWIPE_THRESHOLD = 48;
     var AXIS_LOCK = 10;
-    var TAP_MAX_DIST = 12;
-    var TAP_MAX_MS = 300;
 
     // 切台序列源 = 主页（推荐页）实际存在的全部栏目（1391 插入：主页所有栏目都是切换对象，
     // 以主页 DOM 为准动态收集，主页加栏目后极简页自动跟上）。SRC_SECTIONS 仅作键→文案映射
@@ -281,7 +279,7 @@
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
-                            '<div class="pl-prog" id="plProg" style="display:none"></div>' +
+                            '<div class="pl-progs" id="plProgs" style="display:none"></div>' +
                             '<div class="pl-country" id="plCountry"></div>' +
                         '</div>' +
                         '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
@@ -302,6 +300,7 @@
                         '<div class="pl-panel-title" id="plInfoTitle"></div>' +
                         '<div class="pl-info-card">' +
                             '<div class="pl-info-name" id="plInfoName"></div>' +
+                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
                             '<div class="pl-info-row"><span id="plInfoCountryLabel"></span><b id="plInfoCountry"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoStateLabel"></span><b id="plInfoState"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoLangLabel"></span><b id="plInfoLang"></b></div>' +
@@ -310,7 +309,6 @@
                             '<div class="pl-info-row"><span id="plInfoRateLabel"></span><b id="plInfoRate"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoTypeLabel"></span><b id="plInfoType"></b></div>' +
                             '<div class="pl-info-row"><span id="plInfoClicksLabel"></span><b id="plInfoClicks"></b></div>' +
-                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
                         '</div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-similar">' +
@@ -323,7 +321,7 @@
         document.body.appendChild(root);
 
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName'); el.country = $('plCountry');
-        el.hero = $('plHero'); el.prog = $('plProg');
+        el.hero = $('plHero'); el.progs = $('plProgs');
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.playBtn = $('plPlayBtn'); el.dots = $('plDots'); el.hint = $('plHint');
         el.track = $('plTrack');
@@ -413,7 +411,12 @@
                 // 相似列表内：竖滑交给列表原生滚动（不切台、不抢手势）
                 if (tc.inList) return;
                 e.preventDefault();
-                el.track.style.transform = 'translate3d(0,' + (dy * 0.22) + 'px,0)';
+                // 1399：跟手位移加软阻尼（长滑不顶出屏），松手由弹性回滑接管
+                if (el.track) {
+                    el.track.style.transition = 'none';
+                    var vy = dy * 0.3 / (1 + Math.abs(dy) / 520);
+                    el.track.style.transform = 'translate3d(0,' + vy + 'px,0)';
+                }
             }
         }, opts);
 
@@ -424,16 +427,10 @@
             if (!state.open) return;
             var dx = (e.changedTouches[0] ? e.changedTouches[0].clientX : tc.x0) - tc.x0;
             var dy = (e.changedTouches[0] ? e.changedTouches[0].clientY : tc.y0) - tc.y0;
-            el.track.style.transition = '';
             if (!tc.axis) {
                 var ap = el.panels[state.pane];
                 if (ap) { ap.style.transition = ''; ap.style.transform = ''; ap.style.opacity = ''; }
-                // 轻点 = 播放/暂停（按钮/列表行点击各自处理，不在这触发）
-                if (Math.abs(dx) <= TAP_MAX_DIST && Math.abs(dy) <= TAP_MAX_DIST && (Date.now() - tc.t0) <= TAP_MAX_MS) {
-                    var tg = e.target;
-                    var interactive = tg && tg.closest ? !!tg.closest('button,.pl-sim-card,.pl-sim-lock,input,a') : false;
-                    if (!interactive) togglePlayOptimistic();
-                }
+                // 1399：取消整页轻点播控——空白处点按不再播放/暂停，仅播放/暂停按钮响应点击
                 return;
             }
             if (tc.axis === 'h') {
@@ -446,12 +443,22 @@
                 }
             } else if (tc.axis === 'v' && !tc.inList) {
                 if (Math.abs(dy) >= SWIPE_THRESHOLD) stepStation(dy < 0 ? -1 : 1); // 上滑=上一台，下滑=下一台
+                // 1399：松手弹性回滑（300ms 轻微过冲），替代原先瞬时归位；与 hero 粘性动画衔接更顺
+                if (el.track) {
+                    el.track.style.transition = 'transform 300ms cubic-bezier(.16,.8,.3,1.08)';
+                    clearTimeout(el.track._plT);
+                    el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 320);
+                }
                 applyTrackTransform();
             }
         }, opts);
         root.addEventListener('touchcancel', function () {
             state.touch = null;
-            if (el.track) el.track.style.transition = '';
+            if (el.track) {
+                el.track.style.transition = 'transform 240ms cubic-bezier(.2,.8,.3,1)';
+                clearTimeout(el.track._plT);
+                el.track._plT = setTimeout(function () { el.track.style.transition = ''; }, 260);
+            }
             resetPanelsInline();
             applyTrackTransform();
         });
@@ -530,7 +537,7 @@
             el.country.textContent = '';
             el.art.style.display = 'none';
             el.bg.style.backgroundImage = '';
-            if (el.prog) { el.prog.textContent = ''; el.prog.style.display = 'none'; }
+            if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
             el.infoName.textContent = '';
             el.infoCountry.textContent = '';
             el.infoLang.textContent = '';
@@ -550,24 +557,23 @@
         el.infoLang.textContent = stationLang(st) || '—';
         el.infoTags.textContent = stationTags(st) || '—';
         // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
-        el.prog.textContent = '';
-        el.prog.style.display = 'none';
+        if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
         el.infoState.textContent = String(st.state || '').trim() || '—';
         el.infoDelay.textContent = (st.delay_ms != null) ? (st.delay_ms + ' ms') : '—';
         el.infoRate.textContent = (st.audio_speech_rate != null) ? (st.audio_speech_rate + ' ' + t('pureRateUnit', '词/分')) : '—';
         el.infoType.textContent = audioTypeLabel(st);
         el.infoClicks.textContent = (st.clickcount != null) ? (Number(st.clickcount).toLocaleString() + ' ' + t('pureClickUnit', '次')) : '—';
         renderAIBlock(st);
-        loadProgram(st);
+        loadProgs(st);
         loadSimilar(st);
     }
 
-    // ---------- 节目名（EPG 当前节目，60s 缓存，与 epg-now 同窗口） ----------
-    function loadProgram(st) {
+    // ---------- 节目单（EPG：当前 + 后续 3 条，60s 缓存，与 epg-now 同窗口；1399） ----------
+    function loadProgs(st) {
         var uuid = stationKey(st);
         if (!uuid) return;
         var cached = state.progCache[uuid];
-        if (cached && (Date.now() - cached.ts < 60000)) { showProgram(uuid, cached.title); return; }
+        if (cached && (Date.now() - cached.ts < 60000)) { showProgs(uuid, cached.data); return; }
         if (state.progFor === uuid) return;
         state.progFor = uuid;
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
@@ -579,23 +585,46 @@
             .then(function (data) {
                 if (timer) clearTimeout(timer);
                 if (state.progFor === uuid) state.progFor = '';
-                if (!data || !data.has_epg || !data.current || !data.current.title) return;
-                var title = String(data.current.title).trim();
-                if (!title) return;
-                state.progCache[uuid] = { ts: Date.now(), title: title };
-                showProgram(uuid, title);
+                if (!data || !data.has_epg) return;
+                var cur = (data.current && String(data.current.title || '').trim()) ? data.current : null;
+                var ups = (Array.isArray(data.upcoming) ? data.upcoming : []).slice(0, 3)
+                    .filter(function (u) { return u && String(u.title || '').trim(); });
+                if (!cur && !ups.length) return;
+                state.progCache[uuid] = { ts: Date.now(), data: { current: cur, upcoming: ups } };
+                showProgs(uuid, state.progCache[uuid].data);
             })
             .catch(function () {
                 if (timer) clearTimeout(timer);
                 if (state.progFor === uuid) state.progFor = '';
             });
     }
-    function showProgram(uuid, title) {
+    // EPG 时间展示：HH:MM 源串原样；ISO/unix 时间戳折算观者本地 HH:MM
+    function fmtPlTime(item, which) {
+        if (!item) return '';
+        var raw = String((which === 'start' ? item.start : item.end) || '').trim();
+        if (raw.length <= 5 && raw.indexOf(':') > 0) return raw;
+        var ts = which === 'start' ? item.start_ts : item.end_ts;
+        if (ts) {
+            var d = new Date(ts * 1000);
+            return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        }
+        return raw;
+    }
+    function showProgs(uuid, data) {
         // 仅当前台仍是该站时才上屏（切台竞态防护）
         if (stationKey(currentStation()) !== uuid) return;
-        if (!title) { el.prog.style.display = 'none'; return; }
-        el.prog.textContent = title;
-        el.prog.style.display = '';
+        var cur = data && data.current;
+        var ups = (data && data.upcoming) || [];
+        if (!cur && !ups.length) { el.progs.style.display = 'none'; return; }
+        var html = '<div class="pl-progs-label">' + t('pureProgs', '节目单') + '</div>';
+        if (cur) {
+            html += '<div class="pl-prog-row pl-prog-cur"><span class="pl-prog-time">' + t('pureProgNow', '现在') + '</span><span class="pl-prog-title">' + escapeHtml(cur.title) + '</span></div>';
+        }
+        for (var i = 0; i < ups.length; i++) {
+            html += '<div class="pl-prog-row"><span class="pl-prog-time">' + escapeHtml(fmtPlTime(ups[i], 'start')) + '</span><span class="pl-prog-title">' + escapeHtml(ups[i].title) + '</span></div>';
+        }
+        el.progs.innerHTML = html;
+        el.progs.style.display = '';
     }
 
     // ---------- AI 简介（1391 插入①：VIP 权益；每站每语言一次，拒绝服务端模板兜底文案） ----------
@@ -707,11 +736,11 @@
         void el.hero.offsetWidth; // 强制回流重启动画
         el.hero.classList.add(cls);
         if (animateHero._t) clearTimeout(animateHero._t);
-        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 380);
+        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 460);
     }
 
     function renderStaticLabels() {
-        if (el.hint) el.hint.textContent = t('pureHint', '左滑翻页 · 右滑退出 · 上下滑换台 · 点按播放/暂停');
+        if (el.hint) el.hint.textContent = t('pureHint', '左滑翻页 · 右滑退出 · 上下滑换台');
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var simTitle = $('plSimTitle');
@@ -793,10 +822,15 @@
                 var s = state.similar[i];
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
-                // 1386：方形卡片网格（4 列，最多 12 个），名称单行省略
+                // 1399：卡片学习主页电台卡（surface 底 + 描边 + 圆角 + 台标满幅 cover + 名称/国旗 meta）
+                var cc = String(s.countrycode || '').trim().toUpperCase();
+                var cflag = flagEmoji(cc);
+                var cname = stationCountry(s);
+                var metatxt = (cflag ? cflag + ' ' : '') + cname;
                 html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
+                    (metatxt ? '<span class="pl-sim-meta">' + escapeHtml(metatxt) + '</span>' : '') +
                 '</div>';
             }
         }
@@ -835,6 +869,15 @@
         }
         if (!out.length) out.push(t('pureSimRAlgo', '综合特征算法匹配'));
         return out.join(' · ');
+    }
+
+    // 两位 ISO 国家码 → 旗帜 emoji（surrogate pair 手拼，兼容无 fromCodePoint 环境）
+    function flagEmoji(cc) {
+        var c = String(cc || '').trim().toUpperCase();
+        if (c.length !== 2) return '';
+        var a = c.charCodeAt(0), b = c.charCodeAt(1);
+        if (a < 65 || a > 90 || b < 65 || b > 90) return '';
+        return String.fromCharCode(0xD83C, 0xDDA6 + (a - 65)) + String.fromCharCode(0xD83C, 0xDDA6 + (b - 65));
     }
 
     function escapeHtml(s) {
