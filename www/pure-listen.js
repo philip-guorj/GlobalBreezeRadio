@@ -154,7 +154,10 @@
 
     // ---------- 切台序列（源 = 推荐页各栏目，默认「我的收藏」） ----------
     function validSrc(key) {
+        if (!key) return false;
         for (var i = 0; i < srcSections.length; i++) if (srcSections[i].key === key) return true;
+        // 1418：主页栏目由外部（playStationByEl）按 DOM key 写入，尚未进 srcSections 也认可
+        try { if (document.querySelector('.recommend-section[data-section-key="' + key + '"]')) return true; } catch (e) {}
         return false;
     }
     function getListSource() {

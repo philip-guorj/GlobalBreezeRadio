@@ -970,6 +970,10 @@
                 } else {
                     list = _collectStationsFromContainer(sec);
                 }
+                // 1418：主页栏目发起播放 → 同步极简页切台序列与栏目高亮（localStorage 持久，打开时按此栏目）
+                if (skey && window.PureListen && typeof window.PureListen.setListSource === 'function') {
+                    window.PureListen.setListSource(skey);
+                }
             } else {
                 // 3) 发现页(若启用)：分组 → 扫该组卡片
                 var disc = el.closest('.discovery-group');
