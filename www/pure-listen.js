@@ -1007,7 +1007,7 @@
         void el.hero.offsetWidth; // 强制回流重启动画
         el.hero.classList.add(cls);
         if (animateHero._t) clearTimeout(animateHero._t);
-        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 840);
+        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 880);
     }
 
     function renderStaticLabels() {

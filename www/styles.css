@@ -8101,10 +8101,10 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-prog-row.pl-prog-cur .pl-prog-time { opacity: .6; }
 .pl-prog-row.pl-prog-cur .pl-prog-title { font-weight: 600; }
 /* 粘性换台动画（1399：幅度加大 + 曲线收缓，与跟手阻尼/弹性回滑衔接更丝滑） */
-.pl-hero.pl-sticky-next { animation: plStickyNext 780ms cubic-bezier(.16,.72,.2,1); }
-.pl-hero.pl-sticky-prev { animation: plStickyPrev 780ms cubic-bezier(.16,.72,.2,1); }
-@keyframes plStickyNext { 0% { transform: translateY(220px) scale(.85) rotate(-3deg); opacity: .14; } 62% { transform: translateY(-14px) scale(1.025) rotate(.8deg); opacity: 1; } 100% { transform: none; } }
-@keyframes plStickyPrev { 0% { transform: translateY(-220px) scale(.85) rotate(3deg); opacity: .14; } 62% { transform: translateY(14px) scale(1.025) rotate(-.8deg); opacity: 1; } 100% { transform: none; } }
+.pl-hero.pl-sticky-next { animation: plStickyNext 820ms cubic-bezier(.16,.72,.2,1); }
+.pl-hero.pl-sticky-prev { animation: plStickyPrev 820ms cubic-bezier(.16,.72,.2,1); }
+@keyframes plStickyNext { 0% { transform: translateY(260px) scale(.8) rotate(-3.6deg); opacity: .1; } 62% { transform: translateY(-16px) scale(1.03) rotate(1deg); opacity: 1; } 100% { transform: none; } }
+@keyframes plStickyPrev { 0% { transform: translateY(-260px) scale(.8) rotate(3.6deg); opacity: .1; } 62% { transform: translateY(16px) scale(1.03) rotate(-1deg); opacity: 1; } 100% { transform: none; } }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
 /* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
 .pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 5px; row-gap: 4px; padding: 4px 8px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
@@ -8125,7 +8125,10 @@ html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d1
 .pl-sub-lab { font-size: 9px; line-height: 1.1; min-height: 10px; opacity: .8; font-variant-numeric: tabular-nums; }
 .pl-sub-ctl.pl-on { opacity: 1; }
 .pl-star .pl-star-shape { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; transition: fill .18s ease; }
-.pl-star-on .pl-star-shape { fill: currentColor; stroke: currentColor; }
+.pl-star-on .pl-star-shape { fill: #d9a441; stroke: #d9a441; }
+/* 1439：收藏星更明显——图标加大 + 已收藏时金色实心（单色体系内的唯一强调色） */
+.pl-star { opacity: .9; }
+.pl-star svg { width: 20px; height: 20px; }
 .pl-sleep-menu { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); min-width: 96px; display: none; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); z-index: 5; }
 .pl-sleep-menu.pl-open { display: flex; }
 .pl-sleep-opt { border: none; background: transparent; color: inherit; font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; text-align: center; opacity: .75; white-space: nowrap; }
