@@ -215,6 +215,7 @@ if [ -d "$TARGET" ]; then
     OLD_TARGET="$DEST_ROOT/.replaced-$TODAY-$$"
     mv "$TARGET" "$OLD_TARGET"
     mv "$STAGE" "$TARGET"
+    chmod -R u+w "$OLD_TARGET"
     rm -rf "$OLD_TARGET"
 else
     mv "$STAGE" "$TARGET"
@@ -240,6 +241,7 @@ for old in "$DEST_ROOT"/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]; do
     OLD_DATE="$(basename "$old")"
     [ "$OLD_DATE" = "$TODAY" ] && continue
     if [[ "$OLD_DATE" < "$CUTOFF" ]]; then
+        chmod -R u+w "$old"
         rm -rf "$old"
         log "已轮换过期快照 $OLD_DATE"
     fi
