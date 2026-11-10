@@ -10,6 +10,8 @@
 
 外盘是**单向备份目标**。不要在 `/Volumes/BR-DEV/radio-pwa` 中继续开发；所有修改都在内置盘完成。
 
+正式快照发布后会被设为只读。旧编辑器、语言服务或残留代理即使仍持有旧路径，也不能再改写备份内容。
+
 ## 自动化
 
 - 每日 04:30：`com.breezeradio.workspace-backup` 执行内置盘 → 外盘版本化备份。
@@ -53,6 +55,7 @@ shasum -a 256 -c SHA256SUMS
 ```bash
 rsync -a /Volumes/BR-DEV/radio-pwa-backups/YYYYMMDD/radio-pwa/ \
   /Users/apple/radio-pwa-restore/
+chmod -R u+w /Users/apple/radio-pwa-restore
 ```
 
 敏感文件单独解密：

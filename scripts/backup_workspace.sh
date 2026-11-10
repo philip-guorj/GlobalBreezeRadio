@@ -207,6 +207,9 @@ if [ -n "$VERIFY_OUTPUT" ]; then
     fail "快照校验失败（源目录可能在备份期间发生变化）"
 fi
 
+# 快照发布后必须只读，防止旧路径里的编辑器或残留代理再次改写备份。
+chmod -R a-w "$STAGE/radio-pwa" "$STAGE/system-config"
+
 if [ -d "$TARGET" ]; then
     OLD_TARGET="$DEST_ROOT/.replaced-$TODAY-$$"
     mv "$TARGET" "$OLD_TARGET"
