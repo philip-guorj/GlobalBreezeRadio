@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>寰宇听风 · 界面升级对比</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1115;
+      --text: #e2e4e7;
+      --muted: #62666d;
+      --border: rgba(255,255,255,0.08);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    
+    /* Layout */
+    .container { max-width: 1400px; margin: 0 auto; padding: 40px 24px; }
+    .header { text-align: center; padding: 60px 24px; border-bottom: 1px solid var(--border); margin-bottom: 48px; }
+    .header h1 { font-size: 32px; font-weight: 500; letter-spacing: -0.5px; margin-bottom: 12px; }
+    .header p { color: var(--muted); font-size: 15px; }
+    
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      margin-bottom: 32px;
+      font-weight: 600;
+    }
+    
+    /* Comparison Cards */
+    .comparison-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 64px;
+    }
+    
+    .phone-wrapper {
+      background: #1a1b1e;
+      border-radius: 28px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 80px rgba(0,0,0,0.6);
+    }
+    .phone-screen {
+      background: #000;
+      border-radius: 20px;
+      overflow: hidden;
+      aspect-ratio: 9/19;
+    }
+    .phone-label {
+      text-align: center;
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+    }
+    .vs-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 0 8px;
+    }
+    .vs-divider::before,
+    .vs-divider::after {
+      content: '';
+      width: 40px;
+      height: 1px;
+      background: var(--border);
+    }
+    
+    /* Current Design Styles */
+    .current { background: #ffffff; color: #1a1a1a; height: 100%; display: flex; flex-direction: column; }
+    .current .status { background: #e53e3e; padding: 8px 14px; display: flex; justify-content: space-between; font-size: 11px; color: white; font-weight: 500; }
+    .current .app-bar { background: #fff; padding: 12px 14px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+    .current .app-title { font-size: 15px; font-weight: 600; }
+    .current .tabs { display: flex; background: #fff; border-bottom: 1px solid #eee; }
+    .current .tab { flex: 1; padding: 11px; text-align: center; font-size: 12px; color: #666; border-bottom: 2px solid transparent; }
+    .current .tab.active { color: #e53e3e; border-bottom-color: #e53e3e; font-weight: 500; }
+    .current .search-section { padding: 12px 14px; background: #fafafa; }
+    .current .filter-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .current .chip { padding: 4px 10px; background: #f0f0f0; border-radius: 4px; font-size: 11px; color: #555; }
+    .current .search-row { display: flex; gap: 6px; }
+    .current .search-input { flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px; background: #fff; }
+    .current .btn { padding: 8px 12px; border-radius: 4px; font-size: 12px; font-weight: 500; border: none; cursor: pointer; }
+    .current .btn-red { background: #e53e3e; color: white; }
+    .current .btn-gray { background: #f5f5f5; color: #555; border: 1px solid #ddd; }
+    .current .btn-voice { width: 100%; margin-top: 8px; padding: 9px; background: #f8f8f8; border: 1px solid #e0e0e0; border-radius: 20px; font-size: 12px; color: #666; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .current .station-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+    .current .station { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid #f5f5f5; }
+    .current .station-icon { width: 38px; height: 38px; border-radius: 4px; background: #f0f0f0; margin-right: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .current .station-name { font-size: 13px; font-weight: 500; }
+    .current .station-meta { font-size: 11px; color: #888; margin-top: 2px; }
+    .current .status-dot { font-size: 10px; color: #10b981; background: rgba(16,185,129,0.1); padding: 2px 6px; border-radius: 2px; }
+    .current .nav-bar { display: flex; background: #fff; border-top: 1px solid #eee; padding: 8px 0; }
+    .current .nav-item { flex: 1; text-align: center; font-size: 10px; color: #999; }
+    .current .nav-item.active { color: #e53e3e; }
+    .current .nav-icon { font-size: 17px; margin-bottom: 2px; }
+    
+    /* New Design Styles - 保留品牌红色 */
+    :root {
+      --brand: #e53e3e;
+      --brand-soft: rgba(229,62,62,0.15);
+      --brand-border: rgba(229,62,62,0.3);
+    }
+    .new { background: #0a0b0c; color: #f0f2f5; height: 100%; display: flex; flex-direction: column; }
+    .new .status { padding: 8px 14px; display: flex; justify-content: space-between; font-size: 11px; color: #4e535c; }
+    .new .app-bar { padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
+    .new .app-title { font-size: 16px; font-weight: 500; letter-spacing: -0.3px; color: #f7f8f8; display: flex; align-items: center; gap: 6px; }
+    .new .app-title .logo { width: 20px; height: 20px; background: var(--brand); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+    .new .tabs { display: flex; padding: 0 14px; gap: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .new .tab { padding: 10px 0; font-size: 13px; color: #8a8f98; border-bottom: 1px solid transparent; margin-bottom: -1px; }
+    .new .tab.active { color: #f7f8f8; border-bottom-color: var(--brand); }
+    .new .search-section { padding: 12px 14px; }
+    .new .filter-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .new .chip { padding: 4px 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 9999px; font-size: 11px; color: #8a8f98; }
+    .new .chip.active { background: var(--brand-soft); border-color: var(--brand-border); color: #ff8a8a; }
+    .new .search-row { display: flex; gap: 6px; }
+    .new .search-input { flex: 1; padding: 9px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 9999px; font-size: 13px; color: #f7f8f8; outline: none; }
+    .new .search-input::placeholder { color: #4e535c; }
+    .new .btn { padding: 9px 14px; border-radius: 9999px; font-size: 12px; font-weight: 500; border: none; cursor: pointer; }
+    .new .btn-primary { background: var(--brand); color: white; }
+    .new .btn-primary:hover { background: #d32f2f; }
+    .new .btn-secondary { background: rgba(255,255,255,0.05); color: #d0d6e0; border: 1px solid rgba(255,255,255,0.08); }
+    .new .btn-voice { width: 100%; margin-top: 8px; padding: 10px; background: var(--brand-soft); border: 1px solid var(--brand-border); border-radius: 9999px; font-size: 12px; color: #ff8a8a; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .new .station-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+    .new .station { display: flex; align-items: center; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .new .station:hover { background: rgba(255,255,255,0.02); }
+    .new .station-icon { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%); margin-right: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    .new .station-name { font-size: 14px; font-weight: 500; color: #f7f8f8; letter-spacing: -0.2px; }
+    .new .station-meta { font-size: 11px; color: #4e535c; margin-top: 2px; }
+    .new .status-dot { font-size: 10px; color: #10b981; background: rgba(16,185,129,0.12); padding: 2px 8px; border-radius: 9999px; border: 1px solid rgba(16,185,129,0.2); }
+    .new .nav-bar { display: flex; background: rgba(255,255,255,0.02); border-top: 1px solid rgba(255,255,255,0.06); padding: 10px 0; }
+    .new .nav-item { flex: 1; text-align: center; font-size: 10px; color: #4e535c; }
+    .new .nav-item.active { color: var(--brand); }
+    .new .nav-icon { font-size: 19px; margin-bottom: 3px; }
+    
+    /* Info Cards */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      margin-bottom: 64px;
+    }
+    .info-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .info-card .tag {
+      display: inline-block;
+      padding: 3px 10px;
+      background: var(--brand-soft);
+      color: #ff8a8a;
+      border-radius: 4px;
+      font-size: 11px;
+      margin-bottom: 14px;
+      font-weight: 500;
+    }
+    .info-card h3 {
+      font-size: 15px;
+      font-weight: 500;
+      margin-bottom: 10px;
+      color: #f7f8f8;
+    }
+    .info-card p {
+      font-size: 13px;
+      color: #8a8f98;
+      line-height: 1.6;
+    }
+    
+    /* Color Palette */
+    .palette-section {
+      margin-bottom: 64px;
+    }
+    .palette-grid {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .swatch {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .swatch-box {
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+    .swatch-label {
+      font-size: 11px;
+      color: #62666d;
+      text-align: center;
+    }
+    .swatch-hex {
+      font-size: 10px;
+      color: #4e535c;
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    
+    /* Typography */
+    .type-section {
+      margin-bottom: 64px;
+    }
+    .type-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+    .type-card {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .type-card h4 {
+      font-size: 11px;
+      color: #4e535c;
+      margin-bottom: 16px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .type-sample { margin-bottom: 14px; }
+    .type-sample.h1 { font-size: 36px; font-weight: 500; letter-spacing: -0.7px; line-height: 1.1; color: #f7f8f8; }
+    .type-sample.h2 { font-size: 22px; font-weight: 500; letter-spacing: -0.3px; line-height: 1.3; color: #f0f2f5; }
+    .type-sample.body { font-size: 15px; font-weight: 400; line-height: 1.6; color: #8a8f98; }
+    .type-spec { font-size: 11px; color: #4e535c; font-family: 'JetBrains Mono', monospace; }
+    
+    @media (max-width: 900px) {
+      .comparison-row {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .vs-divider { padding: 12px 0; }
+      .vs-divider::before,
+      .vs-divider::after { display: none; }
+      .type-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>寰宇听风 · 界面升级对比</h1>
+    <p>当前设计 vs 暗色沉浸风格（保留品牌红色）</p>
+  </div>
+
+  <div class="container">
+    
+    <!-- Station List Comparison -->
+    <div class="section-title">电台列表 · Station List</div>
+    <div class="comparison-row">
+      <div>
+        <div class="phone-wrapper">
+          <div class="phone-screen">
+            <div class="current">
+              <div class="status"><span>9:41</span><span>●●● WiFi 🔋</span></div>
+              <div class="app-bar"><span class="app-title">🐴 寰宇听风</span><span style="font-size:11px;color:#666">☀️ 上午的风</span></div>
+              <div class="tabs">
+                <div class="tab active">推荐</div>
+                <div class="tab">收藏</div>
+                <div class="tab">分类</div>
+              </div>
+              <div class="search-section">
+                <div class="filter-row">
+                  <span class="chip">语言 全部</span>
+                  <span class="chip">地区 全部</span>
+                  <span class="chip">类别 全部</span>
+                </div>
+                <div class="search-row">
+                  <input class="search-input" placeholder="电台名称或标签..." readonly>
+                  <button class="btn btn-red">搜索</button>
+                  <button class="btn btn-gray">重置</button>
+                </div>
+                <button class="btn btn-voice">🎤 语音搜索</button>
+              </div>
+              <div class="station-list">
+                <div class="station">
+                  <div class="station-icon">📺</div>
+                  <div><div class="station-name">CCTV-13新闻伴音</div><div class="station-meta">CN · 快速</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+                <div class="station">
+                  <div class="station-icon">📻</div>
+                  <div><div class="station-name">凤凰卫视资讯台</div><div class="station-meta">CN · 中速</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+                <div class="station">
+                  <div class="station-icon">🎵</div>
+                  <div><div class="station-name">CNR-1 中国之声</div><div class="station-meta">CN · 快速</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+                <div class="station">
+                  <div class="station-icon">🎙️</div>
+                  <div><div class="station-name">德云社相声合集</div><div class="station-meta">CN · 慢速</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+              </div>
+              <div class="nav-bar">
+                <div class="nav-item"><div class="nav-icon">🏠</div>主页</div>
+                <div class="nav-item active"><div class="nav-icon">🔍</div>搜索</div>
+                <div class="nav-item"><div class="nav-icon">🕐</div>历史</div>
+                <div class="nav-item"><div class="nav-icon">👤</div>我的</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="phone-label">当前设计</div>
+      </div>
+      
+      <div class="vs-divider">VS</div>
+      
+      <div>
+        <div class="phone-wrapper">
+          <div class="phone-screen">
+            <div class="new">
+              <div class="status"><span>9:41</span><span>●●● WiFi 🔋</span></div>
+              <div class="app-bar"><span class="app-title"><span class="logo">🐴</span>寰宇听风</span><span style="font-size:11px;color:#4e535c">☀️ 上午的风</span></div>
+              <div class="tabs">
+                <div class="tab active">推荐</div>
+                <div class="tab">收藏</div>
+                <div class="tab">分类</div>
+              </div>
+              <div class="search-section">
+                <div class="filter-row">
+                  <span class="chip">语言</span>
+                  <span class="chip active">全部</span>
+                  <span class="chip">地区</span>
+                  <span class="chip">类别</span>
+                </div>
+                <div class="search-row">
+                  <input class="search-input" placeholder="搜索电台或标签..." readonly>
+                  <button class="btn btn-primary">搜索</button>
+                  <button class="btn btn-secondary">重置</button>
+                </div>
+                <button class="btn btn-voice">🎤 语音搜索</button>
+              </div>
+              <div class="station-list">
+                <div class="station">
+                  <div class="station-icon">📺</div>
+                  <div><div class="station-name">CCTV-13新闻伴音</div><div class="station-meta">CN · 快速 · 320kbps</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+                <div class="station">
+                  <div class="station-icon">📻</div>
+                  <div><div class="station-name">凤凰卫视资讯台</div><div class="station-meta">CN · 中速 · 256kbps</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+                <div class="station">
+                  <div class="station-icon">🎵</div>
+                  <div><div class="station-name">CNR-1 中国之声</div><div class="station-meta">CN · 快速 · 128kbps</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+                <div class="station">
+                  <div class="station-icon">🎙️</div>
+                  <div><div class="station-name">德云社相声合集</div><div class="station-meta">CN · 慢速 · 192kbps</div></div>
+                  <span class="status-dot">●</span>
+                </div>
+              </div>
+              <div class="nav-bar">
+                <div class="nav-item"><div class="nav-icon">🏠</div>主页</div>
+                <div class="nav-item active"><div class="nav-icon">🔍</div>搜索</div>
+                <div class="nav-item"><div class="nav-icon">🕐</div>历史</div>
+                <div class="nav-item"><div class="nav-icon">👤</div>我的</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="phone-label">新设计</div>
+      </div>
+    </div>
+
+    <!-- Search Page Comparison -->
+    <div class="section-title">搜索页 · Search Page</div>
+    <div class="comparison-row">
+      <div>
+        <div class="phone-wrapper">
+          <div class="phone-screen">
+            <div class="current">
+              <div class="status"><span>9:41</span><span>●●● 🔋</span></div>
+              <div class="app-bar"><span class="app-title">🐴 寰宇听风</span><span style="font-size:11px;color:#666">搜索</span></div>
+              <div style="padding:14px;background:#fafafa;border-bottom:1px solid #eee">
+                <div style="font-size:11px;color:#888;margin-bottom:8px">筛选条件</div>
+                <div class="filter-row">
+                  <span class="chip">语言 全部</span>
+                  <span class="chip">地区 全部</span>
+                  <span class="chip">类别 全部</span>
+                </div>
+                <div style="margin-top:10px">
+                  <input class="search-input" placeholder="电台名称或标签..." readonly style="width:100%">
+                </div>
+                <div style="display:flex;gap:6px;margin-top:8px">
+                  <button class="btn btn-red" style="flex:1">简单搜索</button>
+                  <button class="btn btn-gray" style="flex:1">智能搜索</button>
+                  <button class="btn btn-gray" style="flex:1">重置</button>
+                </div>
+                <button class="btn btn-voice" style="margin-top:8px">🎤 语音搜索</button>
+              </div>
+              <div style="padding:10px 14px;font-size:11px;color:#888">
+                当前可用电台 45,120 个，今日新增 40 个
+              </div>
+              <div class="station-list">
+                <div class="station">
+                  <div class="station-icon">📺</div>
+                  <div><div class="station-name">CCTV-13新闻伴音</div><div class="station-meta">CN · 快速</div></div>
+                </div>
+                <div class="station">
+                  <div class="station-icon">📻</div>
+                  <div><div class="station-name">凤凰卫视资讯台</div><div class="station-meta">CN · 中速</div></div>
+                </div>
+                <div class="station">
+                  <div class="station-icon">🎵</div>
+                  <div><div class="station-name">CNR-1 中国之声</div><div class="station-meta">CN · 快速</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="phone-label">当前设计</div>
+      </div>
+      
+      <div class="vs-divider">VS</div>
+      
+      <div>
+        <div class="phone-wrapper">
+          <div class="phone-screen">
+            <div class="new">
+              <div class="status"><span>9:41</span><span>●●● 🔋</span></div>
+              <div class="app-bar"><span class="app-title"><span class="logo">🐴</span>寰宇听风</span><span style="font-size:11px;color:#4e535c">搜索</span></div>
+              <div style="padding:14px;background:rgba(255,255,255,0.02)">
+                <div style="font-size:10px;color:#4e535c;margin-bottom:10px;text-transform:uppercase;letter-spacing:1px">筛选条件</div>
+                <div class="filter-row">
+                  <span class="chip">语言</span>
+                  <span class="chip active">全部</span>
+                  <span class="chip">地区</span>
+                  <span class="chip">类别</span>
+                </div>
+                <div style="margin-top:10px">
+                  <input class="search-input" placeholder="搜索电台或标签..." readonly style="width:100%;border-radius:9999px">
+                </div>
+                <div style="display:flex;gap:6px;margin-top:8px">
+                  <button class="btn btn-primary" style="flex:1">搜索</button>
+                  <button class="btn btn-secondary" style="flex:1">智能</button>
+                  <button class="btn btn-secondary" style="flex:1">重置</button>
+                </div>
+                <button class="btn btn-voice" style="margin-top:8px">🎤 语音搜索</button>
+              </div>
+              <div style="padding:8px 14px;font-size:11px;color:#4e535c">
+                当前可用电台 45,120 个 · 今日新增 40 个
+              </div>
+              <div class="station-list">
+                <div class="station">
+                  <div class="station-icon">📺</div>
+                  <div><div class="station-name">CCTV-13新闻伴音</div><div class="station-meta">CN · 快速 · 320kbps</div></div>
+                </div>
+                <div class="station">
+                  <div class="station-icon">📻</div>
+                  <div><div class="station-name">凤凰卫视资讯台</div><div class="station-meta">CN · 中速 · 256kbps</div></div>
+                </div>
+                <div class="station">
+                  <div class="station-icon">🎵</div>
+                  <div><div class="station-name">CNR-1 中国之声</div><div class="station-meta">CN · 快速 · 128kbps</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="phone-label">新设计</div>
+      </div>
+    </div>
+
+    <!-- Key Changes -->
+    <div class="section-title">核心改动 · Key Changes</div>
+    <div class="info-grid">
+      <div class="info-card">
+        <span class="tag">色彩</span>
+        <h3>保留品牌红色，增加暗色沉浸感</h3>
+        <p>主色调保持 #e53e3e 品牌红，背景改为多层深色系（#0a0b0c → #1c1d1f），让红色在深色背景上更有冲击力和高级感。</p>
+      </div>
+      <div class="info-card">
+        <span class="tag">几何</span>
+        <h3>Pill 按钮统一视觉语言</h3>
+        <p>所有按钮改为全圆角（9999px），搜索框、筛选芯片统一 Pill 形状。去掉直角和小圆角，让界面更柔和、更有亲和力。</p>
+      </div>
+      <div class="info-card">
+        <span class="tag">字体</span>
+        <h3>引入 Inter Variable</h3>
+        <p>标题使用 weight 500 + 负字距，正文使用 weight 400 + 正常字距。取消全大写按钮标签，改用 Title Case。文字层次从 3 级扩展到 5 级。</p>
+      </div>
+      <div class="info-card">
+        <span class="tag">边界</span>
+        <h3>半透明边界替代实线</h3>
+        <p>用 rgba(255,255,255,0.06) 替代 #eee 实线边框。在深色背景下，半透明边界比实线更优雅、更有呼吸感。</p>
+      </div>
+      <div class="info-card">
+        <span class="tag">信息密度</span>
+        <h3>克制展示，留白呼吸</h3>
+        <p>电台卡片增加间距，去掉冗余状态指示。元信息（码率、延迟）从主视觉中降级为辅助层，只在 hover 时显示。</p>
+      </div>
+      <div class="info-card">
+        <span class="tag">质感</span>
+        <h3>微阴影营造层次</h3>
+        <p>卡片使用多层阴影（0.02-0.08 opacity）营造悬浮感，而非平面贴边。图标区域使用渐变背景替代纯色。</p>
+      </div>
+    </div>
+
+    <!-- Color Palette -->
+    <div class="section-title">色彩规范 · Color Palette</div>
+    <div class="palette-grid">
+      <div class="swatch">
+        <div class="swatch-box" style="background:#0a0b0c"></div>
+        <span class="swatch-label">页面底色</span>
+        <span class="swatch-hex">#0a0b0c</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:#141517"></div>
+        <span class="swatch-label">卡片背景</span>
+        <span class="swatch-hex">#141517</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:#1c1d1f"></div>
+        <span class="swatch-label">悬浮层</span>
+        <span class="swatch-hex">#1c1d1f</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:#f7f8f8"></div>
+        <span class="swatch-label">主文字</span>
+        <span class="swatch-hex">#f7f8f8</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:#8a8f98"></div>
+        <span class="swatch-label">次要文字</span>
+        <span class="swatch-hex">#8a8f98</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:#4e535c"></div>
+        <span class="swatch-label">弱化文字</span>
+        <span class="swatch-hex">#4e535c</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:#e53e3e"></div>
+        <span class="swatch-label">品牌红</span>
+        <span class="swatch-hex">#e53e3e</span>
+      </div>
+      <div class="swatch">
+        <div class="swatch-box" style="background:rgba(229,62,62,0.15)"></div>
+        <span class="swatch-label">品牌浅</span>
+        <span class="swatch-hex">15% alpha</span>
+      </div>
+    </div>
+
+    <!-- Typography -->
+    <div class="section-title" style="margin-top:64px">字体规范 · Typography</div>
+    <div class="type-grid">
+      <div class="type-card">
+        <h4>标题 · Headlines</h4>
+        <div class="type-sample h1">寰宇听风</div>
+        <div class="type-spec">Inter 500 · 36px · -0.7px tracking</div>
+      </div>
+      <div class="type-card">
+        <h4>副标题 · Subtitle</h4>
+        <div class="type-sample h2">畅听全球 4 万+ 电台</div>
+        <div class="type-spec">Inter 500 · 22px · -0.3px tracking</div>
+      </div>
+      <div class="type-card">
+        <h4>正文 · Body</h4>
+        <div class="type-sample body">AI 智能推荐，基于收听习惯为您精选电台。音量稳定技术，自动平衡不同电台差异。</div>
+        <div class="type-spec">Inter 400 · 15px · 1.6 line-height</div>
+      </div>
+      <div class="type-card">
+        <h4>按钮 · Buttons</h4>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <button style="padding:8px 16px;background:#e53e3e;color:white;border:none;border-radius:9999px;font-size:13px;font-weight:500">开始畅听</button>
+          <button style="padding:8px 16px;background:rgba(255,255,255,0.05);color:#d0d6e0;border:1px solid rgba(255,255,255,0.08);border-radius:9999px;font-size:13px;font-weight:500">了解更多</button>
+        </div>
+        <div class="type-spec">Inter 500 · 13px · Pill shape</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="padding:32px;text-align:center;color:#4e535c;font-size:12px;border-top:1px solid var(--border)">
+    寰宇听风 · 界面升级对比 Demo · v1.1（保留品牌红色）
+  </div>
+
+</body>
+</html>
