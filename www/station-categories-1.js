@@ -956,6 +956,7 @@
         { code: 'da', server: 'danish', disp: 'Dansk' },
         { code: 'sk', server: 'slovak', disp: 'Slovenčina' },
         { code: 'ak', server: 'akan', disp: 'Akan' },
+        { code: 'ny', server: 'chichewa', disp: 'Chichewa' },
         { code: 'sw', server: 'swahili', disp: 'Kiswahili' }
     ];
     var _TILE_LANG_BY_CODE = {};
@@ -1006,6 +1007,7 @@
         danish: { ch: 'ø', grad: ['#5e35b1', '#b39ddb'] },
         slovak: { ch: 'ľ', grad: ['#f9a825', '#ffe082'] },
         akan: { ch: 'ɛ', grad: ['#00695c', '#f57f17'] },
+        chichewa: { ch: 'C', grad: ['#1b5e20', '#f9a825'] },
         swahili: { ch: 'K', grad: ['#1a237e', '#2e7d32'] },
         malay: { ch: 'M', grad: ['#00695c', '#c0ca33'] }
     };
@@ -1019,7 +1021,7 @@
         tamil: 'வணக்கம்', turkish: 'Merhaba', ukrainian: 'Привіт', hungarian: 'Szia',
         indonesian: 'Halo', czech: 'Ahoj', croatian: 'Bok', bulgarian: 'Здраво',
         bosnian: 'Zdravo', nepali: 'नमस्ते', danish: 'Hej', slovak: 'Ahoj',
-        akan: 'Maakye', swahili: 'Habari', malay: 'Hai'
+        akan: 'Maakye', chichewa: 'Moni', swahili: 'Habari', malay: 'Hai'
     };
     var _LANG_ISO2_TO_SERVER = {
         zh: 'chinese', en: 'english', ja: 'japanese', ko: 'korean', fr: 'french',
@@ -1028,7 +1030,7 @@
         nl: 'dutch', pl: 'polish', ro: 'romanian', hi: 'hindi', sr: 'serbian',
         ta: 'tamil', tr: 'turkish', uk: 'ukrainian', hu: 'hungarian', id: 'indonesian',
         cs: 'czech', hr: 'croatian', bg: 'bulgarian', bs: 'bosnian', ak: 'akan', sw: 'swahili',
-        ne: 'nepali', da: 'danish', sk: 'slovak', spa: 'spanish'
+        ne: 'nepali', da: 'danish', sk: 'slovak', spa: 'spanish', ny: 'chichewa'
     };
     function _langServerName(code) {
         var pr = _TILE_LANG_BY_CODE[code] || _TILE_LANG_BY_SERVER[code];
@@ -1118,34 +1120,88 @@
             });
             document.getElementById('exploreTilesCat').innerHTML = catTiles.join('');
         });
-        // 语种组：与类型/地区同规格磁贴（Top 12，按台数降序）；点击即按语种筛选出列表
-        _exploreFetchTtl('/languages?limit=12', function(j) {
+        // 语种组：24 枚（按台数降序），并强制保留日/韩/俄/阿与非洲台数前二（Akan / Chichewa）。
+        // /languages 只能按全球台数截断，韩语和两种非洲语常落在 Top 40 之外，故补取缺项后统一选 24 枚。
+        _exploreFetchTtl('/languages?limit=40', function(j) {
             var _t = window.t || function(k, fb) { return fb || k; };
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesLang'); return; }
-            // 1474：图标改成本语种的「你好」（旧 003 版就是这个口径，CSS 里已有 .explore-lang-greet）
-            var _greetFs = function (g) {
-                var w = 0;
-                for (var ci = 0; ci < g.length; ci++) {
-                    w += /[\u3000-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/.test(g.charAt(ci)) ? 1 : 0.55;
-                }
-                return Math.max(10, Math.min(15, Math.floor(66 / Math.max(w, 1))));
-            };
-            var langTiles = rows.map(function(d, i) {
-                var key = _langServerName(d.code);      // en → english（服务端 /stations 语种筛选用的口径）
-                var meta = _exploreLangMeta(key);
-                var greet = _langGreet(key) || meta.emoji;
-                var badge = d.total ? d.total.toLocaleString('en-US') + ' ' + _t('stationUnit', '台') : '';
-                return '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, '
-                        + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" '
-                        + 'onclick="_exploreTileLang(\'' + key + '\')">'
-                    + '<span class="explore-tile-icon explore-lang-greet" style="--greet-fs:' + _greetFs(greet) + 'px">'
-                        + _escapeHtml(greet) + '</span>'
-                    + '<span class="explore-tile-name">' + _escapeHtml(_tileLangDisp(key)) + '</span>'
-                    + (badge ? '<span class="explore-tile-badge">' + badge + '</span>' : '')
-                    + '</button>';
+            var LANG_TILE_TOTAL = 24;
+            var MUST_INCLUDE = [
+                { server: 'japanese', code: 'ja' }, { server: 'korean', code: 'ko' },
+                { server: 'russian', code: 'ru' }, { server: 'arabic', code: 'ar' },
+                { server: 'akan', code: 'ak' }, { server: 'chichewa', code: 'ny' }
+            ];
+            function _uniqueLangRows(list) {
+                var map = {};
+                (list || []).forEach(function(d) {
+                    if (!d) return;
+                    var key = _langServerName(d.code || d.name || '');
+                    var total = Number(d.total) || 0;
+                    if (!key || (!total && d.total !== 0)) return;
+                    if (!map[key] || total > map[key].total) {
+                        var pair = _TILE_LANG_BY_SERVER[key] || _TILE_LANG_BY_CODE[d.code] || {};
+                        map[key] = { code: d.code || pair.code || key, name: key, total: total };
+                    }
+                });
+                return Object.keys(map).map(function(k) { return map[k]; });
+            }
+            function _paintLangTiles(sourceRows) {
+                var unique = _uniqueLangRows(sourceRows).sort(function(a, b) { return b.total - a.total; });
+                var byName = {};
+                unique.forEach(function(d) { byName[d.name] = d; });
+                var chosen = unique.slice(0, LANG_TILE_TOTAL);
+                // 必含项缺失时替换最低的普通项；即使统计请求失败也保留入口（台数暂记 0）。
+                MUST_INCLUDE.forEach(function(req) {
+                    var exists = false;
+                    chosen.forEach(function(d) { if (d.name === req.server) exists = true; });
+                    if (exists) return;
+                    var row = byName[req.server] || { code: req.code, name: req.server, total: 0 };
+                    if (chosen.length < LANG_TILE_TOTAL) { chosen.push(row); return; }
+                    for (var ri = chosen.length - 1; ri >= 0; ri--) {
+                        var lowName = _langServerName(chosen[ri].code);
+                        var protectedLow = false;
+                        MUST_INCLUDE.forEach(function(mi) { if (mi.server === lowName) protectedLow = true; });
+                        if (!protectedLow) { chosen[ri] = row; break; }
+                    }
+                });
+                chosen.sort(function(a, b) { return b.total - a.total; });
+                // 1474：图标改成本语种的「你好」（旧 003 版就是这个口径，CSS 里已有 .explore-lang-greet）
+                var _greetFs = function (g) {
+                    var w = 0;
+                    for (var ci = 0; ci < g.length; ci++) {
+                        w += /[\u3000-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/.test(g.charAt(ci)) ? 1 : 0.55;
+                    }
+                    return Math.max(10, Math.min(15, Math.floor(66 / Math.max(w, 1))));
+                };
+                var langTiles = chosen.map(function(d, i) {
+                    var key = _langServerName(d.code);      // en → english（服务端 /stations 语种筛选用的口径）
+                    var meta = _exploreLangMeta(key);
+                    var greet = _langGreet(key) || meta.emoji;
+                    var badge = d.total ? d.total.toLocaleString('en-US') + ' ' + _t('stationUnit', '台') : '';
+                    return '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, '
+                            + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" '
+                            + 'onclick="_exploreTileLang(\'' + key + '\')">'
+                        + '<span class="explore-tile-icon explore-lang-greet" style="--greet-fs:' + _greetFs(greet) + 'px">'
+                            + _escapeHtml(greet) + '</span>'
+                        + '<span class="explore-tile-name">' + _escapeHtml(_tileLangDisp(key)) + '</span>'
+                        + (badge ? '<span class="explore-tile-badge">' + badge + '</span>' : '')
+                        + '</button>';
+                });
+                document.getElementById('exploreTilesLang').innerHTML = langTiles.join('');
+            }
+
+            var missing = MUST_INCLUDE.filter(function(req) {
+                return !rows.some(function(d) { return _langServerName(d.code || d.name || '') === req.server; });
             });
-            document.getElementById('exploreTilesLang').innerHTML = langTiles.join('');
+            if (!missing.length) { _paintLangTiles(rows); return; }
+            var apiBase = _exploreApiBase();
+            Promise.all(missing.map(function(req) {
+                return fetch(apiBase + '/explore?language=' + encodeURIComponent(req.server) + '&limit=1&offset=0')
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) { return { code: req.code, name: req.server, total: Number(d && d.total) || 0 }; })
+                    .catch(function() { return { code: req.code, name: req.server, total: 0 }; });
+            })).then(function(extra) { _paintLangTiles(rows.concat(extra)); });
         });
     }
 
