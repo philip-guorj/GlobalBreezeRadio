@@ -121,6 +121,7 @@ fi
 mkdir -p "$STAGE/radio-pwa"
 log "开始备份：$SRC -> $STAGE/radio-pwa"
 /usr/bin/rsync "${RSYNC_ARGS[@]}" "$SRC/" "$STAGE/radio-pwa/"
+chmod u+w "$STAGE/radio-pwa/.git/info/exclude"
 printf '\n/.restricted/\n' >> "$STAGE/radio-pwa/.git/info/exclude"
 
 # 凭据和签名材料单独 AES-256 加密；密钥保存在内置盘用户目录，不写进备份盘。
