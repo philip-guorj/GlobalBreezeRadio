@@ -173,14 +173,20 @@ git -C "$SRC" status --porcelain=v1 --branch > "$STAGE/SOURCE_GIT_STATUS.txt"
 CONFIG_STAGE="$STAGE/system-config"
 mkdir -p "$CONFIG_STAGE/Desktop" "$CONFIG_STAGE/LaunchAgents"
 for file in "$HOME/Desktop/寰宇听风-Codex.command" "$HOME/Desktop/寰宇听风-Codex启动菜单.command"; do
-    [ -f "$file" ] && cp -p "$file" "$CONFIG_STAGE/Desktop/"
+    if [ -f "$file" ] && ! cp -p "$file" "$CONFIG_STAGE/Desktop/" 2>/dev/null; then
+        log "⚠️ 无法读取桌面启动脚本，跳过配置副本: $file"
+    fi
 done
 for file in "$HOME/Library/LaunchAgents/com.breezeradio.workspace-backup.plist" \
             "$HOME/Library/LaunchAgents/com.breezeradio.autosync.plist" \
             "$HOME/Library/LaunchAgents/com.breezeradio.pull-backup.plist"; do
-    [ -f "$file" ] && cp -p "$file" "$CONFIG_STAGE/LaunchAgents/"
+    if [ -f "$file" ] && ! cp -p "$file" "$CONFIG_STAGE/LaunchAgents/" 2>/dev/null; then
+        log "⚠️ 无法读取 LaunchAgent，跳过配置副本: $file"
+    fi
 done
-[ -f "$HOME/.codex-lite/config.toml" ] && cp -p "$HOME/.codex-lite/config.toml" "$CONFIG_STAGE/"
+if [ -f "$HOME/.codex-lite/config.toml" ] && ! cp -p "$HOME/.codex-lite/config.toml" "$CONFIG_STAGE/" 2>/dev/null; then
+    log "⚠️ 无法读取 Codex Lite 配置，跳过配置副本"
+fi
 
 # 对所有非敏感内容做逐文件 SHA-256 清单，用于后续恢复时校验。
 make_manifest() {

@@ -29,6 +29,8 @@ bash scripts/backup_workspace.sh
 
 快照包含代码、`.git`、未提交改动、文档和版本发布包，保留文件权限与软链接。`system-config/` 另存两份桌面启动脚本、三个 LaunchAgent 和 Codex Lite 配置。`node_modules`、Xcode/Gradle 构建缓存、日志和可再生成文件不复制。
 
+macOS 可能禁止后台 LaunchAgent 读取 Desktop（TCC 隐私权限）。此时正式快照仍会成功完成，只跳过桌面脚本副本并写警告日志；手动运行脚本时通常可以正常备份这部分。
+
 `.env`、keystore、证书、描述文件等敏感材料不会明文写入外盘，而是汇总为 `.restricted/sensitive-files.tar.gz.enc`。加密密钥保存在内置盘用户目录，权限为 `600`，且不会进入外盘快照：
 
 ```text
