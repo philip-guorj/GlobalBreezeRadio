@@ -1,0 +1,36 @@
+# 可再生成的依赖与构建缓存
+.DS_Store
+*.log
+*.pyc
+__pycache__/
+.playwright-cli/
+node_modules/
+DerivedData/
+build/
+ios/App/build/
+ios/App/build_dd/
+android/.gradle/
+android/.gradle_cache/
+android/app/build/
+android/build/
+tmp/build.lock
+
+# 凭据与签名材料单独加密归档，不写入普通快照
+.env
+.env.bak.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.p8
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.pem
+*.key
+*.cer
+*.mobileprovision
+
+# 由备份脚本生成
+/.restricted/

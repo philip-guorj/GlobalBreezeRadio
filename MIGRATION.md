@@ -1,20 +1,25 @@
-# 寰宇听风本地仓库迁移到外接硬盘（2026-10-31）
+# 寰宇听风本地工作目录与备份（2026-11-11 更新）
 
-工作仓库位置：`/Volumes/BR-DEV/radio-pwa`（APFS 稀疏镜像内）。
-原仓库 `/Users/apple/radio-pwa` 作为冷备暂留，确认稳定几天后再删。
+## 当前架构
 
-## 架构
+2026-11-11 起，**内置硬盘恢复为唯一工作目录**：
 
-外接盘 `AI-DEV-BACK`（ExFAT，不支持 Unix 权限/符号链接）⇒ 不能直接放工作仓库。
-解决办法：盘上放一个 APFS 稀疏镜像 `BR-DEV.sparsebundle`（上限 200G，按需增长），
-挂载后就是真 APFS 卷 `/Volumes/BR-DEV`，权限位/符号链接全部正常。
-
+```text
+/Users/apple/radio-pwa/                    ← 唯一工作目录（内置盘 APFS）
+/Volumes/BR-DEV/radio-pwa                   ← 指向最新备份的软链接
+/Volumes/BR-DEV/radio-pwa-backups/          ← 每日版本快照（保留 30 天）
+/Volumes/BR-DEV/radio-pwa-legacy-20261111/  ← 切换前的外盘工作区（临时保留）
 ```
-/Volumes/AI-DEV-BACK/          ← ExFAT 物理卷（Finder 可见）
-  └─ BR-DEV.sparsebundle       ← APFS 镜像（真正的工作数据在这里面）
-/Volumes/BR-DEV/               ← 镜像挂载后的卷
-  ├─ radio-pwa/                ← 寰宇听风工作仓库
-  └─ MoonBreeze/               ← 月屿播放器项目（2026-10-31 从 GitHub 重新 clone）
+
+日常开发、构建、部署和 Git 操作只使用内置盘。外盘只接收每日单向备份，禁止反向写入。完整说明见 `docs/LOCAL_BACKUP.md`。
+
+## 外接盘结构
+
+物理盘 `AI-DEV-BACK` 使用 ExFAT，不能承载 Unix 权限和软链接。项目备份放在 APFS 稀疏镜像中：
+
+```text
+/Volumes/AI-DEV-BACK/BR-DEV.sparsebundle  ← APFS 稀疏镜像（上限 200G）
+/Volumes/BR-DEV/                           ← 镜像挂载点
 ```
 
 ## 自动挂载
@@ -22,38 +27,24 @@
 LaunchAgent：`~/Library/LaunchAgents/local.breezeradio.attach-br-dev.plist`
 脚本：`~/bin/attach-br-dev.sh`（幂等，日志 `~/Library/Logs/attach-br-dev.log`）
 
-- 插盘 / 挂载任何卷时 `WatchPaths`（监听 `/Volumes`）触发，秒挂
-- `WatchPaths` 偶尔不可靠，另有 `StartInterval = 60` 兜底，最迟 1 分钟挂上
-- 开机登录时自检一次（`RunAtLoad`），盘没插就静默跳过
-- 已挂载时脚本直接退出，不会重复挂载
+- 插盘或挂载卷时由 `WatchPaths` 触发。
+- `StartInterval = 60` 每分钟幂等兜底。
+- 已挂载时脚本直接退出，不会重复挂载。
 
-## 纪律（重要）
+## 纪律
 
-1. **拔盘前必须先卸载 BR-DEV 镜像**：`diskutil eject BR-DEV`（或点 Finder 推出），
-   然后物理盘可以直接拔。直接拔盘的代价见下面的事故记录。
-2. `.env`（含 SSH / 数据库凭据）有一份在 radio-pwa 内。项目若要同步或外传须**排除 .env**。
-3. versionCode 热更链没有因此变化，沙箱/生产脚本都是 `__file__` 相对定位，搬家无感。
+1. 拔盘前先执行 `diskutil eject BR-DEV`，再拔物理盘。
+2. 开发只写 `/Users/apple/radio-pwa`；外盘是只读用途的恢复源。
+3. `.env` 和签名材料包含凭据，普通快照不存明文；它们由备份脚本单独 AES-256 加密。
+4. 每日目录备份不等于异地灾备。代码仍须及时 commit + push；重要凭据密钥另存密码管理器。
+5. 外接盘未挂载时，04:30 的任务会跳过；当天保存过工作现场后建议手动运行一次备份。
 
-## 事故记录（2026-10-31，同一天三次镜像损坏/重建）
+## 切换记录
 
-- 根因：直接拔盘 → stale 挂载点，用 `rm -rf` 清理时把删除写回了物理盘（误删了
-  MoonBreeze、tv-pwa、App 预览 PNG、当时的第一份 sparsebundle 拷贝）。
-- 处置：MoonBreeze 从 GitHub `philip-guorj/moonbreeze` 重新 clone（完整）；tv-pwa
-  无远程备份，接受损失；App 预览 PNG 用户另有备份。
-- 后两份 sparsebundle 分别遇到「无法识别映像」「无可装载的文件系统」死锁（残留
-  disk image 设备与同一 bundle 叠挂），最终以 eject 全部设备 + 重建镜像解决。
-- 教训：
-  a. 盘掉线后先确认挂载点不是半死状态，再决定是否清理；
-  b. sparsebundle 挂载必须唯一——同 bundle 被 attach 两次会出现 mount 叠加和设备僵尸；
-  c. image 设备僵死时第一选项是 `diskutil eject <diskN>` 干净弹出再重来，不要反复 attach。
-- 重要的补救数据：ExFAT 上 `du` 会计入 512K 簇的虚高，小文件目录巨大数值是不可信的，
-  真实大小以 APFS 卷上的 `du` 为准（MoonBreeze 实际只有 20M）。
+- 内置盘主分支切回前为 `1495 / 7.1.42`，外盘为 `1488 / 7.1.35`，且存在两条独有提交。
+- 外盘完整仓库、全部 Git 引用、主工作区未提交差异、`mighty-garden` 工作区差异及 6.8G 原目录已归档。Git 差异包位于 `/Users/apple/radio-pwa-backups/external-20261111/`，原目录改名为 `/Volumes/BR-DEV/radio-pwa-legacy-20261111/`。
+- 检查确认外盘独有提交涉及的极简页旋转、暗色对比等内容已经进入内置盘主线。
 
-## 验证记录（2026-10-31 最终态）
+## 历史事故记录（2026-10-31）
 
-- `git status`（radio-pwa）：master，未提交改动 `www/sw.js`、`scripts/build_android.sh` 原样带过
-- `node scripts/py.mjs scripts/version_sync.py --check` ✅ 全部一致
-- `npm test`（6.12.47）✅ 54/54
-- `.env`（0700）、`.git/hooks` 执行位、`node_modules/.bin` 符号链接 ✅ 保留
-- `git fsck`（MoonBreeze）：✅ 无错误；最新提交 340e627（2026-10-28 ASC 交付物）
-- `proxy-server/` 子模块目录内容与旧仓库一致（未 init，照旧状态）
+直接拔盘会造成 stale 挂载点；同日曾发生三次稀疏镜像损坏/重建，并在错误清理中造成部分非 Git 数据损失。后续必须使用 `diskutil eject BR-DEV` 正常卸载，并在挂载点异常时先检查设备状态，不要直接 `rm -rf` 清理。
