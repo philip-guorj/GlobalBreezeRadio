@@ -7785,14 +7785,17 @@ html.br-dark-mode .q-tag.lossless { color: #d8b25c; }
 html.br-dark-mode .q-tag.q-hq { color: #7cc0ff; }
 html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
 
-/* ===== 1459：极简页封面圆环右上角的音质标（HQ / LL）=====
-   位置贴在 45° 环点上（ring r=121/125 ≈ 96.8%，故 15%=右侧环线），无底色、无边框，
-   仅靠字重与色相区分；无档位时元素为空 → :empty 直接不占位。 */
+/* ===== 1459d：极简页封面圆环内部的音质标（HQ / LL）=====
+   落在圆环内部 6 点位置：封面（56%）下沿 78%、6 点刻度内侧 ~92% 之间，
+   取 86% 居中 → 上离封面 12px、下离刻度 10px，像表圈上的规格丝印（Swiss Made 位）。
+   12 点位置会让位给顶部指针与加粗刻度，故不用。无档位时 :empty 不占位。 */
 .pl-dial-q {
     position: absolute;
-    top: 17.5%;
-    right: 17.5%;
-    transform: translate(50%, -50%);
+    top: 85%;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    transform: translate(-50%, -50%);
     font-size: var(--font-11);
     font-weight: 700;
     letter-spacing: .08em;
