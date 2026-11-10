@@ -1188,14 +1188,14 @@
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
         var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
-        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=30' + directApiParams(st, uuid),
+        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12' + directApiParams(st, uuid),
             { mode: 'cors', signal: ctl ? ctl.signal : undefined })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (timer) clearTimeout(timer);
                 if (state.similarFor !== uuid) return;
-                // 1471：不再截断——列表自身滚动（.pl-sim-grid max-height:70vh）
-                state.similar = (data && Array.isArray(data.data)) ? data.data : [];
+                // 1478：恢复 12 个上限（用户口径：相似电台固定 12，不做展开）
+                state.similar = (data && Array.isArray(data.data)) ? data.data.slice(0, 12) : [];
                 state.similarDone = true;
                 renderSimilar();
             })

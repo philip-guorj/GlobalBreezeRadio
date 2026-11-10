@@ -48,7 +48,8 @@ function _filterChineseRegion(list) {
         if (!stateName) return '';
         var sNames = _t('stateNames') || {};
         var translated = sNames[stateName] || sNames[stateName.toLowerCase()] || stateName;
-        return translated;
+        // 1478：说明本栏只收录可播电台（北京全部 89 个里有 35 个当前离线，不列出来）
+        return translated + ' · ' + _t('nearbyPlayableHint', '仅显示可播电台');
     }
 
 function _skeletonGrid(n) {

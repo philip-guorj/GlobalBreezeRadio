@@ -7857,3 +7857,24 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
 .pl-info-card .pl-prog-row { font-size: var(--font-11); gap: 8px; opacity: .6; width: 100%; }
 .pl-info-card .pl-prog-row.pl-prog-cur { opacity: .85; }
 .pl-info-card .pl-prog-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== 1478：探索页磁贴墙入口改为分段控件（类型 / 地区 / 语种） =====
+   原实现是三条折叠标题（手风琴），同时只能展开一组，视觉上像旧式后台面板；
+   换成分段控件后一行说清三个维度，内容就近切换，层级更浅。 */
+.explore-seg {
+    display: flex; gap: 2px; padding: 3px; margin: 2px 0 12px;
+    border-radius: 12px; background: rgba(28, 25, 23, .07);
+}
+.explore-seg-btn {
+    flex: 1; height: 34px; border: 0; border-radius: 9px; background: transparent;
+    color: var(--gray-600); font-size: var(--font-13); font-weight: 600; letter-spacing: .02em;
+    cursor: pointer; transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.explore-seg-btn.is-on {
+    background: var(--card-surface); color: var(--gray-900);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04);
+}
+.explore-seg-grid { margin-bottom: 4px; }
+html.br-dark-mode .explore-seg { background: rgba(255, 255, 255, .09); }
+html.br-dark-mode .explore-seg-btn { color: rgba(255, 255, 255, .62); }
+html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: none; }

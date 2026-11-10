@@ -3312,10 +3312,11 @@ def list_nearby_stations(
 
     与 /stations 的区别：
       1. 不走 entitlement 门控——首页「附近电台」是浏览入口而非搜索；
-      2. 不按在线状态过滤（用户看到的是「这个省有多少台」，离线台排到后面由客户端排序）。
-    排序：可播优先（lastcheckok 且 delay_ms>0）→ clickcount 降序。
+      2. 只出可播台（lastcheckok 且 delay_ms>0）——用户确认「附近」应只给能播的台，
+         条数差异由前端副标题说明「仅显示可播电台」。
+    排序：clickcount 降序（同为可播台时按热度）。
     """
-    conditions = ["is_active = true"]
+    conditions = ["is_active = true", "lastcheckok = true AND delay_ms > 0"]
     params: list = []
     if country:
         conditions.append("countrycode = %s")
@@ -3343,7 +3344,7 @@ def list_nearby_stations(
                           geo_lat, geo_long,
                           created_at, updated_at
                    FROM stations """ + where_clause
-                + " ORDER BY (lastcheckok = true AND delay_ms > 0) DESC, clickcount DESC NULLS LAST"
+                + " ORDER BY clickcount DESC NULLS LAST"
                 + " LIMIT %s",
                 params + [limit],
             )

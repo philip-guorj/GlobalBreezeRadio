@@ -668,6 +668,23 @@
             + '<div class="explore-tiles-grid" id="' + gridId + '"></div>'
             + '</div>';
     }
+    // 分段控件切换（1478）：类型 / 地区 / 语种 三块磁贴网格互斥显示
+    window._exploreSegPick = function (key) {
+        var map = { cat: 'exploreTilesCat', cont: 'exploreTilesContinent', lang: 'exploreTilesLang' };
+        window.__exploreSegEmpty = window.__exploreSegEmpty || {};
+        Object.keys(map).forEach(function (k) {
+            var g = document.getElementById(map[k]);
+            if (!g) return;
+            var empty = !!window.__exploreSegEmpty[k];
+            g.style.display = (k === key && !empty) ? '' : 'none';
+        });
+        var btns = document.querySelectorAll('.explore-seg-btn');
+        Array.prototype.forEach.call(btns, function (b) {
+            b.classList.toggle('is-on', b.getAttribute('data-seg') === key);
+        });
+        try { localStorage.setItem('brExploreSeg', key); } catch (e) {}
+    };
+
     // 手风琴切换：展开一组前先收起同墙其它组；点已展开组的标题可收起（允许全部收起）
     window._exploreToggleGroup = function(titleEl) {
         var group = titleEl && titleEl.closest ? titleEl.closest('.explore-tiles-group') : null;
@@ -742,9 +759,15 @@
             + '</div>'
             + '<div class="explore-section explore-browse-card">'
             + '  <div class="explore-tiles" id="exploreTiles">'
-            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), true)
-            + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
-            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLang', '语种'), false)
+            // 1478：三段式分段控件替代三个折叠标题（手风琴标题显旧，且同时只开一组本就等价于切换）
+            + '    <div class="explore-seg" id="exploreSeg" role="tablist">'
+            + '      <button type="button" class="explore-seg-btn is-on" role="tab" data-seg="cat" onclick="_exploreSegPick(\'cat\')">' + _t('exploreTileCategory', '类型') + '</button>'
+            + '      <button type="button" class="explore-seg-btn" role="tab" data-seg="cont" onclick="_exploreSegPick(\'cont\')">' + _t('exploreTileContinent', '地区') + '</button>'
+            + '      <button type="button" class="explore-seg-btn" role="tab" data-seg="lang" onclick="_exploreSegPick(\'lang\')">' + _t('exploreTileLang', '语种') + '</button>'
+            + '    </div>'
+            + '    <div class="explore-tiles-grid explore-seg-grid" id="exploreTilesCat"></div>'
+            + '    <div class="explore-tiles-grid explore-seg-grid" id="exploreTilesContinent" style="display:none"></div>'
+            + '    <div class="explore-tiles-grid explore-seg-grid" id="exploreTilesLang" style="display:none"></div>'
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
             + '</div>'
@@ -773,6 +796,11 @@
         }
 
         _loadExploreTiles();
+        // 分段控件：恢复上次所在的段（默认「类型」）
+        try {
+            var _seg = localStorage.getItem('brExploreSeg');
+            if (_seg && _seg !== 'cat' && typeof window._exploreSegPick === 'function') window._exploreSegPick(_seg);
+        } catch (e) {}
         if (typeof window._syncExploreClear === 'function') window._syncExploreClear();
         // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
         if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
@@ -1057,7 +1085,13 @@
         if (!document.getElementById('exploreTiles')) return;
         function hideGroup(id) {
             var el = document.getElementById(id);
-            if (el && el.parentElement) el.parentElement.style.display = 'none';
+            if (!el) return;
+            el.style.display = 'none';
+            var key = (id === 'exploreTilesCat') ? 'cat' : (id === 'exploreTilesContinent' ? 'cont' : 'lang');
+            window.__exploreSegEmpty = window.__exploreSegEmpty || {};
+            window.__exploreSegEmpty[key] = true;
+            var b = document.querySelector('.explore-seg-btn[data-seg="' + key + '"]');
+            if (b) { b.disabled = true; b.style.opacity = '.35'; }
         }
         // 大洲组
         _exploreFetchTtl('/continents', function(j) {
