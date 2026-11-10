@@ -440,6 +440,13 @@
                         '<div class="pl-panel-title" id="plInfoTitle"></div>' +
                         '<div class="pl-info-card">' +
                             '<div class="pl-info-name" id="plInfoName"></div>' +
+                            // 1448：信息页分享按钮（复刻原浮动播放页 spp-action：图标在上、文字在下）
+                            '<div class="pl-info-share">' +
+                                '<button type="button" class="pl-share" id="plShareBtn">' +
+                                    '<svg class="pl-share-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>' +
+                                    '<span class="pl-share-lab" id="plShareLab"></span>' +
+                                '</button>' +
+                            '</div>' +
                             '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
                         '</div>' +
                     '</section>' +
@@ -462,6 +469,7 @@
         el.infoName = $('plInfoName');
         el.infoAI = $('plInfoAI');
         el.infoAILabel = $('plInfoAILabel');
+        el.shareBtn = $('plShareBtn');
         el.simList = $('plSimList'); el.simReason = $('plSimReason');
 
         el.playBtn.addEventListener('click', function (e) {
@@ -476,6 +484,11 @@
         });
         el.prev.addEventListener('click', function (e) { e.stopPropagation(); stepStation(-1); });
         el.next.addEventListener('click', function (e) { e.stopPropagation(); stepStation(1); });
+        // 1448：信息页分享（复用 station-share.js 的分享链：短链 + AI 简介 + 复制到剪贴板）
+        if (el.shareBtn) el.shareBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (typeof window.shareCurrentStation === 'function') window.shareCurrentStation(currentStation());
+        });
         // 1419：收藏星（下一台下方）——点按 收藏/取消 当前台（复用收藏页同一套 入库/云同步/栏目刷新 通道）
         el.favBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -730,9 +743,11 @@
             if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
             el.infoName.textContent = '';
             el.infoAI.textContent = '';
+            if (el.shareBtn) el.shareBtn.style.display = 'none';
             return;
         }
         el.art.style.display = '';
+        if (el.shareBtn) el.shareBtn.style.display = '';
         var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(st) : null;
         var src = (res && res.src) ? res.src : 'app-icon.png';
         el.art.src = src;
@@ -1015,6 +1030,9 @@
         if (el.hint) el.hint.textContent = t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出');
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
+        var shareLab = $('plShareLab');
+        if (shareLab) shareLab.textContent = t('sppShare', '分享');
+        if (el.shareBtn) el.shareBtn.setAttribute('aria-label', t('sppShare', '分享'));
         var simTitle = $('plSimTitle');
         if (simTitle) simTitle.textContent = t('pureSimilarTitle', '相似电台');
         var cl = $('plInfoCountryLabel'), ll = $('plInfoLangLabel'), tl = $('plInfoTagsLabel');

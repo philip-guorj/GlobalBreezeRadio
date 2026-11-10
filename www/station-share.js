@@ -38,9 +38,10 @@
      * 分享当前正在播放的电台
      * 弹出弹窗 → 显示进度 → 完成后显示内容 → 用户确认关闭
      */
-    window.shareCurrentStation = function() {
+    window.shareCurrentStation = function(stOverride) {
         // 1. 在点击瞬间锁定当前电台信息（避免异步回调时数据被覆盖）
-        var station = _currentPlayingStation || (currentStationIndex >= 0 && stations[currentStationIndex] ? stations[currentStationIndex] : null);
+        // 1448：支持显式传入电台（极简页信息页分享按钮传当前显示台，未在播时也能分享）
+        var station = stOverride || _currentPlayingStation || (currentStationIndex >= 0 && stations[currentStationIndex] ? stations[currentStationIndex] : null);
         if (!station) {
             if (window.showToast) window.showToast(window.t ? window.t('shareNoStation') : '没有正在播放的电台', 'info', 2000);
             return;
@@ -137,8 +138,9 @@
             // 语言校验：AI 简介必须与当前界面语言匹配（按中文字符占比判断），否则弃用兜底字段拼接
             var finalDesc = '';
             var cacheKey = uuid ? (uuid + '_' + lang) : null;
-            if (cacheKey && _sppState.descCache && _sppState.descCache[cacheKey]) {
-                finalDesc = _sppState.descCache[cacheKey];
+            var _spp = (window.__BR && window.__BR._sppState) || null; // 1448：_sppState 可能未初始化（原生播放/极简页），读它前先兜底
+            if (cacheKey && _spp && _spp.descCache && _spp.descCache[cacheKey]) {
+                finalDesc = _spp.descCache[cacheKey];
             } else {
                 finalDesc = (station.ai_description || aiDesc || '').toString().trim();
             }

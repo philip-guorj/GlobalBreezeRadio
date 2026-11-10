@@ -8169,6 +8169,12 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 .pl-info-ai-lab { display: block; font-size: 11px; opacity: .8; margin-bottom: 6px; letter-spacing: 1px; }
 .pl-info-ai.pl-vip-lock { cursor: pointer; opacity: .7; }
 .pl-info-ai.pl-vip-lock .pl-info-ai-text::before { content: '🔒 '; }
+/* 1448：信息页分享按钮——复刻原浮动播放页 spp-action（图标在上、文字在下，单色无底色无边框） */
+.pl-info-share { display: flex; justify-content: center; margin: -2px 0 10px; }
+.pl-share { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 14px; border: none; background: transparent; color: inherit; opacity: .72; cursor: pointer; transition: opacity .15s ease, transform .15s ease; }
+.pl-share:active { opacity: 1; transform: scale(.94); }
+.pl-share-ico { width: 18px; height: 18px; display: block; }
+.pl-share-lab { font-size: var(--font-11); line-height: 1.1; letter-spacing: .5px; }
 /* 相似电台：方形卡片网格（4 列 × 最多 12）+ 底部筛选理由 */
 /* 1401：卡片收小一档、行距收紧，12 台 4×3 折行基本不溢内滚区；矮屏仍可内滚（竖滑手势已让位列表） */
 /* 1408：列数按手机页面宽度自适应（与主页电台网格同款 auto-fill minmax），卡片自动折行；宽 100% 贴面板内容盒，修复 92vw 定宽超出面板左右溢出 */
