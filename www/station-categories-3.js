@@ -1631,7 +1631,30 @@
         for (var i = 0; i < items.length; i++) {
             items[i].classList.toggle('selected', items[i].getAttribute('data-theme') === theme);
         }
+        _syncThemeVisibility();
     }
+
+    var CORE_THEMES = { 'default': 1, tianbi: 1, qiuxiang: 1, xuance: 1 };
+    function _syncThemeVisibility() {
+        var grid = document.getElementById('colorThemeGrid');
+        if (!grid) return;
+        var selected = grid.querySelector('.color-theme-item.selected');
+        var selectedTheme = selected ? selected.getAttribute('data-theme') : 'default';
+        var expanded = grid.getAttribute('data-expanded') === '1' || !CORE_THEMES[selectedTheme];
+        var items = grid.querySelectorAll('.color-theme-item');
+        for (var i = 0; i < items.length; i++) {
+            var on = expanded || CORE_THEMES[items[i].getAttribute('data-theme')];
+            items[i].style.display = on ? '' : 'none';
+        }
+        var btn = document.getElementById('moreThemesBtn');
+        if (btn) btn.textContent = expanded ? ((window.t && window.t('lessThemes')) || '收起主题') : ((window.t && window.t('moreThemes')) || '更多主题');
+    }
+    window._toggleMoreThemes = function () {
+        var grid = document.getElementById('colorThemeGrid');
+        if (!grid) return;
+        grid.setAttribute('data-expanded', grid.getAttribute('data-expanded') === '1' ? '0' : '1');
+        _syncThemeVisibility();
+    };
 
     // 依据会员状态刷新主题色网格的 VIP 锁标（免费 + 门控开启 → 付费色加锁）
     function _refreshThemeLocks() {
@@ -1726,6 +1749,7 @@
         _applyFontSizeScale();
         _renderFontSizeCard();
     })();
+    window.addEventListener('language-changed', function () { _syncThemeVisibility(); });
 
     // 会员状态变化（登录 / 购买 / 定时刷新）后：刷新锁标并依门控重算当前主题
     window.addEventListener('br:entitlement-changed', function () {
