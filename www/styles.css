@@ -4572,17 +4572,20 @@
             font-size: var(--font-15);
             line-height: 1;
         }
-        /* 方案 A：收藏行音质标改成台标右上角规格章，不参与横向排版。 */
+        /* 方案 A：收藏行音质标贴整卡右上角的小规格章，不参与横向排版。 */
         #favGrid .station-card .q-tag,
         .fav-group-body .station-card .q-tag,
         .fg-select-body .station-card .q-tag {
             position: absolute;
-            left: 35px;
-            top: 7px;
+            right: 9px;
+            top: 4px;
+            left: auto;
+            bottom: auto;
             z-index: 2;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            box-sizing: border-box;
             min-width: 18px;
             height: 14px;
             padding: 0 3px;
