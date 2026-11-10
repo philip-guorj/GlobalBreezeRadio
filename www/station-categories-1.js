@@ -756,11 +756,9 @@
             + '  <div class="explore-tiles" id="exploreTiles">'
             + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), true)
             + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
+            + _exploreGroupHtml('exploreTilesLang', _t('exploreTileLang', '语种'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
-            + '  <div class="explore-row explore-lang-row"><span class="explore-label">' + _t('exploreLangRow', '语种') + '</span>'
-            + '    <button type="button" class="explore-select-btn" id="exploreLangBtn" onclick="_openLangPicker()">' + _t('exploreAll') + '</button>'
-            + '  </div>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>';
 
@@ -1031,9 +1029,9 @@
         return _LANG_GREET[_langServerName(code)] || _LANG_GREET[code] || null;
     }
 
-    function _exploreTileBtn(meta, total, onclickAttr, delayMs) {
+    function _exploreTileBtn(meta, total, onclickAttr, delayMs, rawLabel) {
         var _t = window.t || function(k, fb) { return fb || k; };
-        var label = _t(meta.labelKey, meta.fb);
+        var label = (rawLabel != null && rawLabel !== '') ? rawLabel : _t(meta.labelKey, meta.fb);
         var badge = total ? total.toLocaleString('en-US') + ' ' + _t('stationUnit', '台') : '';
         return '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, ' + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + delayMs + 'ms" ' + onclickAttr + '>'
             + '<span class="explore-tile-icon">' + meta.emoji + '</span>'
@@ -1098,7 +1096,36 @@
             });
             document.getElementById('exploreTilesCat').innerHTML = catTiles.join('');
         });
+        // 语种组：与类型/地区同规格磁贴（Top 12，按台数降序）；点击即按语种筛选出列表
+        _exploreFetchTtl('/languages?limit=12', function(j) {
+            var rows = (j && j.data) || [];
+            if (!rows.length) { hideGroup('exploreTilesLang'); return; }
+            var langTiles = rows.map(function(d, i) {
+                var key = _langServerName(d.code);      // en → english（服务端 /stations 语种筛选用的口径）
+                var meta = _exploreLangMeta(key);
+                return _exploreTileBtn({ value: key, emoji: meta.emoji, grad: meta.grad }, d.total,
+                    'onclick="_exploreTileLang(\'' + key + '\')"', i * 30, _tileLangDisp(key));
+            });
+            document.getElementById('exploreTilesLang').innerHTML = langTiles.join('');
+        });
     }
+
+    // 语种磁贴 → 直接按语种筛出电台列表（口径同 _selectLang）
+    window._exploreTileLang = function (code) {
+        _exploreState.language = code || '';
+        _exploreState.category = '';
+        _exploreState.continent = '';
+        _exploreState.country = null;
+        _exploreState.countryName = null;
+        _exploreState.state = null;
+        _exploreState.view = 'list';
+        var tiles = document.getElementById('exploreTiles');
+        if (tiles) tiles.style.display = 'none';
+        var drill = document.getElementById('exploreDrill');
+        if (drill) { drill.hidden = true; drill.innerHTML = ''; }
+        if (typeof _renderExploreFilterBar === 'function') _renderExploreFilterBar();
+        if (typeof window._doExploreSearch === 'function') window._doExploreSearch();
+    };
 
     // 大洲磁贴 → 国家视图（两级下钻第一级）
     var _countryTileRows = [];

@@ -7688,7 +7688,7 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 .explore-search-btn.explore-search-btn { height: 48px; min-width: 82px; padding: 0 14px; border-radius: 12px; font-size: var(--font-13); background: var(--accent); color: #fff; border: none; box-shadow: none; }
 .explore-clear-btn { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; border: 0; background: transparent; color: var(--gray-500); font-size: 20px; display: none; align-items: center; justify-content: center; cursor: pointer; }
 .explore-clear-btn.pl-show { display: flex; }
-.explore-quick-row { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 4px; scrollbar-width: none; }
+.explore-quick-row { display: flex; flex-wrap: wrap; gap: 8px; overflow-x: visible; padding: 12px 0 4px; }
 .explore-quick-row::-webkit-scrollbar { display: none; }
 .explore-quick-chip { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--gray-300); background: transparent; color: var(--gray-700); font-size: var(--font-13); cursor: pointer; }
 .explore-quick-chip:active { background: var(--gray-100); transform: scale(.97); }

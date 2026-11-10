@@ -103,7 +103,6 @@
         similar: [],
         similarFor: '',
         similarDone: false,
-        similarExpanded: false,
         stepDir: 1,          // 1386: 最近换台方向（1=下一台/-1=上一台，驱动粘性换台动画）
         knobAngle: 0,      // 1400: 旋钮累积角（不取模，保证换台时按方向短弧旋转）
         aiFor: '',           // 1386: AI 简介在途请求守卫
@@ -592,12 +591,6 @@
         });
         el.simList.addEventListener('click', function (e) {
             var tg = e.target;
-            if (tg && tg.closest && tg.closest('.pl-sim-more')) {
-                e.stopPropagation();
-                state.similarExpanded = !state.similarExpanded;
-                renderSimilar();
-                return;
-            }
             // 1391（插入①）：VIP 权益锁卡片 → 开通引导
             if (tg && tg.closest && tg.closest('.pl-sim-lock')) {
                 e.stopPropagation();
@@ -1181,7 +1174,6 @@
     function loadSimilar(st) {
         var uuid = st.station_uuid || st.id || '';
         state.similarDone = false;
-        state.similarExpanded = false;
         // 1391（插入①）：相似电台推荐为 VIP 权益——非 VIP 不发请求，直接出权益锁
         if (!isVipNow()) {
             state.similar = [];
@@ -1196,13 +1188,14 @@
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
         var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
-        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12' + directApiParams(st, uuid),
+        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=30' + directApiParams(st, uuid),
             { mode: 'cors', signal: ctl ? ctl.signal : undefined })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (timer) clearTimeout(timer);
                 if (state.similarFor !== uuid) return;
-                state.similar = (data && Array.isArray(data.data)) ? data.data.slice(0, 12) : [];
+                // 1471：不再截断——列表自身滚动（.pl-sim-grid max-height:70vh）
+                state.similar = (data && Array.isArray(data.data)) ? data.data : [];
                 state.similarDone = true;
                 renderSimilar();
             })
@@ -1235,7 +1228,7 @@
         } else {
             // 1411：近重复过滤（同名/词集包含的近似条目只留一条，避免并排出现两张几乎一样的卡片）
             var _seenExact = {}, _seenSets = [];
-            var _shown = 0, _total = 0;
+            var _total = 0;
             var _filler = { fm: 1, am: 1, hd: 1, hd1: 1, hd2: 1, hd3: 1, live: 1, radio: 1, online: 1, stream: 1 };
             function _simToks(st0) {
                 var n = String(stationName(st0) || '').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim();
@@ -1263,8 +1256,6 @@
                 if (_dup) continue;
                 if (_kk) { _seenExact[_kk] = 1; _seenSets.push(_tk); }
                 _total++;
-                if (!state.similarExpanded && _shown >= 6) continue;
-                _shown++;
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
                 // 1422：卡片去掉国旗/国家名一行（用户记录），只留台名
@@ -1272,9 +1263,6 @@
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;app-icon.png&quot;"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
                 '</div>';
-            }
-            if (_total > 6) {
-                html += '<button type="button" class="pl-sim-more">' + (state.similarExpanded ? t('pureShowLess', '收起') : t('pureSimilarMore', '再看 6 个')) + '</button>';
             }
         }
         el.simList.innerHTML = html;
