@@ -49,7 +49,7 @@
             --modal-bg: rgba(255, 255, 255, 0.82);
             --modal-border: rgba(0, 0, 0, 0.08);
             /* P1 玻璃语言（P3 纯收听模式 / 头部磨砂复用；暗色块内覆盖） */
-            --glass-bg: rgba(255, 252, 248, 0.72);
+            --glass-bg: rgba(255, 251, 243, 0.42);
             --glass-border: rgba(20, 14, 10, 0.08);
             --glass-blur: saturate(170%) blur(20px);
             /* ============ 语义化字体阶梯（Dynamic Type / 原则15）============
@@ -7268,6 +7268,7 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 /* 1399 节目单（EPG 当前+后续）：台名下方紧凑列表，时间列右对齐，标题单行省略 */
 .pl-progs { margin-top: 14px; width: min(78vw, 300px); display: flex; flex-direction: column; gap: 5px; }
 .pl-progs-label { font-size: 10.5px; letter-spacing: 1.5px; opacity: .45; }
+html.br-dark-mode .pl-progs-label { color: #c9c4bc; opacity: 0.75; }
 .pl-prog-row { display: flex; align-items: baseline; gap: 10px; font-size: 12px; opacity: .55; }
 .pl-prog-time { flex: 0 0 40px; text-align: right; font-size: 11px; opacity: .8; font-variant-numeric: tabular-nums; }
 .pl-prog-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -7282,9 +7283,11 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
 /* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
 .pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; column-gap: 4px; padding: 4px 6px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
-.pl-src-btn { border: none; background: transparent; font-size: 11px; line-height: 1.05; padding: 0 4px; min-width: 0; height: 44px; border-radius: 999px; color: inherit; opacity: 0.62; cursor: pointer; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease; }
-.pl-src-btn.pl-src-active { opacity: 1; background: #1d1a13; color: #f4f2ef; }
-html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d13; }
+html.br-dark-mode .pl-src { background: rgba(10, 8, 7, 0.92); border-color: rgba(255, 255, 255, 0.18); padding: 6px 10px; }
+.pl-src-btn { border: none; background: transparent; font-size: 11px; line-height: 1.05; padding: 0 4px; min-width: 0; height: 44px; border-radius: 999px; color: var(--gray-900); opacity: 0.82; cursor: pointer; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease; }
+.pl-src-btn.pl-src-active { opacity: 1; background: var(--dark-light); color: #f4f2ef; }
+html.br-dark-mode .pl-src-btn { color: #f4f2ef; opacity: 0.92; }
+html.br-dark-mode .pl-src-btn.pl-src-active { background: #f4f2ef; color: #0a0d13; }
 /* 换台键 + 播放键：单色朴素（去玻璃拟态/脉冲光晕），播放/暂停图标随态 */
 .pl-ctrls { margin-top: 40px; display: flex; align-items: center; gap: 28px; }
 .pl-ctl { background: none; border: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
@@ -7322,9 +7325,10 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); margin: 0; display: flex; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
 .pl-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; opacity: 0.22; transition: width 0.25s ease, opacity 0.25s ease; }
 .pl-dot-on { width: 16px; opacity: 0.72; }
-.pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; opacity: 0.5; line-height: 1.5; padding: 0 24px; }
+.pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; color: var(--gray-800); opacity: 0.95; line-height: 1.5; padding: 0 24px; }
+html.br-dark-mode .pl-hint { color: #f4f2ef; opacity: 0.96; text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 14px rgba(0,0,0,.38); }
 /* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */
-.pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.7; letter-spacing: 1px; }
+.pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.78; letter-spacing: 1px; color: var(--gray-800); }
 /* 1405：右上角 × 退出（跨三页叠层常驻；退出方式待用户拍板，× 为过渡方案） */
 .pl-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 9px); right: 11px; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: transform .15s ease; }
 .pl-close:active { transform: scale(.9); }

@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -527,6 +528,14 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
     print(f"📦 本地版本: {vn} (code={vc}) / index.html meta: {mv}/{mc}")
     if mc != str(vc) or mv != vn:
         sys.exit(f"❌ 本地 index.html meta 与 version.properties 不一致（{mv}/{mc} vs {vn}/{vc}）")
+
+    # 1483 回归护栏：任何分支覆盖后，24 语种磁贴与六个必含项都必须仍在。
+    lang_guard = subprocess.run(
+        ["node", os.path.join(LOCAL_DIR, "scripts", "check_explore_lang_tiles.mjs")],
+        cwd=LOCAL_DIR,
+    )
+    if lang_guard.returncode != 0:
+        sys.exit("❌ 探索页 24 语种回归检查失败，中止沙箱部署")
 
     tmp_root = tempfile.mkdtemp(prefix="br-sandbox-")
     tmp_www = os.path.join(tmp_root, "www")
