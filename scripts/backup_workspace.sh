@@ -121,8 +121,6 @@ fi
 mkdir -p "$STAGE/radio-pwa"
 log "开始备份：$SRC -> $STAGE/radio-pwa"
 /usr/bin/rsync "${RSYNC_ARGS[@]}" "$SRC/" "$STAGE/radio-pwa/"
-chmod u+w "$STAGE/radio-pwa/.git/info/exclude"
-printf '\n/.restricted/\n' >> "$STAGE/radio-pwa/.git/info/exclude"
 
 # 凭据和签名材料单独 AES-256 加密；密钥保存在内置盘用户目录，不写进备份盘。
 SECRET_LIST="$STAGE/.sensitive-files.list"
@@ -199,8 +197,6 @@ make_manifest() {
             xargs -0 shasum -a 256 | LC_ALL=C sort -k2
     ) > "$out"
 }
-make_manifest "$STAGE" "$STAGE/SHA256SUMS"
-
 # 使用与正式备份相同的排除规则做只读快速校验；目录自身 mtime 不参与判断。
 VERIFY_RAW="$(/usr/bin/rsync -ani --delete --exclude-from="$EXCLUDES" "$SRC/" "$STAGE/radio-pwa/")"
 VERIFY_OUTPUT="$(printf '%s\n' "$VERIFY_RAW" | grep -E '^(>f|<f|\*deleting|c[^d])' || true)"
@@ -208,6 +204,11 @@ if [ -n "$VERIFY_OUTPUT" ]; then
     printf '%s\n' "$VERIFY_OUTPUT" | head -80 >&2
     fail "快照校验失败（源目录可能在备份期间发生变化）"
 fi
+
+# 在快照自己的 .git/info/exclude 中隐藏加密目录，不修改主工作区的跟踪规则。
+chmod u+w "$STAGE/radio-pwa/.git/info/exclude"
+printf '\n/.restricted/\n' >> "$STAGE/radio-pwa/.git/info/exclude"
+make_manifest "$STAGE" "$STAGE/SHA256SUMS"
 
 # 快照发布后必须只读，防止旧路径里的编辑器或残留代理再次改写备份。
 chmod -R a-w "$STAGE/radio-pwa" "$STAGE/system-config"
