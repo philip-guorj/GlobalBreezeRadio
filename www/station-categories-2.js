@@ -152,7 +152,7 @@
         var sbtn = document.getElementById('exploreSearchBtn');
         if (sbtn) {
             var aiOn = !!(window._exploreAiPrefOn && window._exploreAiPrefOn());
-            sbtn.innerHTML = (aiOn ? '✨ ' : '🔍 ') + (window.t ? window.t('exploreSearch') : '搜索');
+            sbtn.textContent = (aiOn ? 'AI · ' : '') + (window.t ? window.t('exploreSearch') : '搜索');
         }
         // 旧独立 AI 按钮（1349 及以前 DOM 兼容）
         var btn = document.getElementById('exploreAiBtn');
@@ -516,6 +516,8 @@
             // 收藏页（prefix==='fav'）列表行不放均衡器：那里底行是「国旗 → 四段线 → 星星」，
             // 播放语义由星星闪烁承担（2026-11-06 用户指定）。其它栏目网格仍保留居中均衡器。
             + (prefix === 'fav' ? '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>' : '')
+            // 1449：音质短标（收藏卡与其它网格统一，无数据不显示）
+            + (window.qualityTagHtml ? window.qualityTagHtml(station) : '')
             + '</div>'
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';

@@ -1461,16 +1461,15 @@
     var FONT_SCALE_KEY = 'brFontScale'; // '0.9' | '1' | '1.1' | '1.2' | '1.3'
     // 文字大小五档预设（用户自选，免费，无 VIP 门控）
     var FONT_SCALE_PRESETS = [
-        { key: 'fsPresetXS', v: 0.5 },
-        { key: 'fsPresetS',  v: 0.75 },
+        { key: 'fsPresetS',  v: 0.9 },
         { key: 'fsPresetM',  v: 1.0 },
-        { key: 'fsPresetL',  v: 1.25 },
-        { key: 'fsPresetXL', v: 1.5 },
+        { key: 'fsPresetL',  v: 1.15 },
+        { key: 'fsPresetXL', v: 1.3 },
     ];
 
     // 各主题配色映射（primary, primaryDark, primaryLight, primaryLightest）
     var COLOR_THEMES = {
-        default:  { primary: '#d5432f', primaryDark: '#a02e1f', primaryLight: '#e8897a', primaryLightest: '#f5cbc3', rgb: '213,67,47' },
+        default:  { primary: '#b0472f', primaryDark: '#8f3722', primaryLight: '#d9806d', primaryLightest: '#f3d8d1', rgb: '176,71,47' },
         tianbi:   { primary: '#7cb9a8', primaryDark: '#4a8776', primaryLight: '#aeebda', primaryLightest: '#ccfff8', rgb: '124,185,168' },
         zhusha:   { primary: '#c23a2b', primaryDark: '#900800', primaryLight: '#f46c5d', primaryLightest: '#ff8a7b', rgb: '194,58,43' },
         zhuqing:  { primary: '#5b8c72', primaryDark: '#295a40', primaryLight: '#8dbea4', primaryLightest: '#abdcc2', rgb: '91,140,114' },
@@ -1560,7 +1559,8 @@
         // 动态切换 meta theme-color
         var metaTheme = document.getElementById('metaThemeColor');
         if (metaTheme) {
-            metaTheme.setAttribute('content', c.primary);
+            var isDark = document.documentElement.classList.contains('br-dark-mode');
+            metaTheme.setAttribute('content', isDark ? '#0f0d0b' : c.primary);
         }
         // 更新 playing 状态的 accent 色（硬编码的 rgba 也需要跟着变）
         var playingGrads = document.querySelectorAll('.station-item.playing, .station-list.card-view .station-item.playing');
@@ -1577,7 +1577,7 @@
     window.getFontSizeScale = function() {
         /* 2026-11-07 P1：未选档位默认 1.0（用户拍板；此前 0.75 是主要廉价感来源之一） */
         var v = parseFloat(localStorage.getItem(FONT_SCALE_KEY) || '1.0');
-        if (isNaN(v) || v < 0.5 || v > 1.5) v = 1.0;
+        if (isNaN(v) || v < 0.9 || v > 1.3) v = 1.0;
         return v;
     };
 
@@ -1589,7 +1589,10 @@
     };
 
     function _applyFontSizeScale() {
-        document.documentElement.style.setProperty('--font-scale', String(window.getFontSizeScale()));
+        var scale = window.getFontSizeScale();
+        document.documentElement.style.setProperty('--font-scale', String(scale));
+        document.documentElement.setAttribute('data-font-scale', String(scale));
+        document.documentElement.classList.toggle('br-font-large', scale >= 1.15);
     }
 
     function _updateFontSizeButtons(scale) {
@@ -1678,12 +1681,13 @@
             document.documentElement.classList.add('br-light-mode');
             document.documentElement.classList.remove('br-dark-mode');
         }
+        document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
         // 动态切换 theme-color（浏览器顶部状态栏/地址栏颜色）
         var metaTheme = document.getElementById('metaThemeColor');
         if (metaTheme) {
             var ct = window.getColorTheme();
             var tc = COLOR_THEMES[ct] || COLOR_THEMES['default'];
-            metaTheme.setAttribute('content', isDark ? '#0a0b0c' : tc.primary);
+            metaTheme.setAttribute('content', isDark ? '#0f0d0b' : tc.primary);
         }
         _updateThemeButtons(mode);
         // 强制横排（绕过SW CSS缓存）
@@ -1787,6 +1791,7 @@
 
     // ============ 我的页：栏目折叠（进入页面默认全部收起） ============
     (function () {
+        var _mineTitleSeq = 0;
         // 取直接子元素（不用 :scope，兼容旧 WebView）
         function directChild(el, cls) {
             if (!el || !el.children) return null;
@@ -1802,7 +1807,18 @@
             var body = directChild(card, 'mine-card-body');
             var arrow = title ? title.querySelector('.mine-card-arrow') : null;
             card.setAttribute('data-mine-collapsed', expanded ? '0' : '1');
-            if (title) title.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            if (title) {
+                if (!title.id) title.id = 'mineTitle' + (++_mineTitleSeq);
+                title.setAttribute('role', 'button');
+                title.setAttribute('tabindex', '0');
+                title.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                if (body) {
+                    if (!body.id) body.id = 'mineBody' + _mineTitleSeq;
+                    title.setAttribute('aria-controls', body.id);
+                    body.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+                    if (expanded) body.removeAttribute('inert'); else body.setAttribute('inert', '');
+                }
+            }
             if (arrow) arrow.classList.toggle('open', expanded);
             if (!body) return;
             // 注意：overflow:hidden 的裁剪边界是 padding box，单靠 max-height:0 会从
@@ -1840,7 +1856,8 @@
             }
             if (title.getAttribute('data-mine-bound') === '1') return;
             title.setAttribute('data-mine-bound', '1');
-            title.addEventListener('click', function () {
+            title.addEventListener('click', function (e) {
+                if (e.target && e.target.closest && e.target.closest('#mineUpdateActions')) return;
                 var willExpand = isCollapsed(card);
                 // 手风琴：展开本卡片前先收起其他所有已展开的卡片
                 if (willExpand) {
@@ -1858,6 +1875,11 @@
                     if (lazy) { try { if (typeof window[lazy] === 'function') window[lazy](card); } catch (e) {} }
                 }
             });
+            title.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                title.click();
+            });
         }
 
         function applyAll() {
@@ -1870,16 +1892,84 @@
 
         // 供动态重建（音量稳定卡片）后重新绑定
         window._mineCollapseApply = applyAll;
+        // 「我的」一级只保留 5 行：账号 + 语言 / 收听 / 外观 / 数据与关于。
+        // 原卡片与 ID 全部保留，移入可键盘操作的 details 分组，避免把设置项全铺在首屏。
+        function _hubText(k, fb) {
+            try { return (window.t && window.t(k)) || fb; } catch (e) { return fb; }
+        }
+        function setupMineHub() {
+            var page = document.getElementById('pageMine');
+            var account = document.getElementById('mineAccountCard');
+            if (!page || !account || document.getElementById('mineHubLanguage')) return;
+            var defs = [
+                { id: 'mineHubLanguage', title: 'mineHubLanguage', sub: 'mineHubLanguageSub', cards: ['mineAudibleLangCard', 'mineLanguageCard'] },
+                { id: 'mineHubListen', title: 'mineHubListen', sub: 'mineHubListenSub', cards: ['mineListenModeCard', 'mineGroupPlayCard', 'mineListeningCard'] },
+                { id: 'mineHubAppearance', title: 'mineHubAppearance', sub: 'mineHubAppearanceSub', cards: ['mineThemeCard', 'mineFontSizeCard'] },
+                { id: 'mineHubData', title: 'mineHubData', sub: 'mineHubDataSub', cards: ['mineGroupDataCard', 'mineRegisterCard', 'mineUpdateCard', 'mineGroupAboutCard'] }
+            ];
+            var anchor = account;
+            for (var i = 0; i < defs.length; i++) {
+                var def = defs[i];
+                var d = document.createElement('details');
+                d.className = 'mine-hub';
+                d.id = def.id;
+                var s = document.createElement('summary');
+                s.className = 'mine-hub-summary';
+                s.setAttribute('data-title-key', def.title);
+                s.setAttribute('data-sub-key', def.sub);
+                s.innerHTML = '<span class="mine-hub-title">' + _hubText(def.title, def.title) + '</span><span class="mine-hub-sub">' + _hubText(def.sub, '') + '</span>';
+                var body = document.createElement('div');
+                body.className = 'mine-hub-body';
+                for (var c = 0; c < def.cards.length; c++) {
+                    var card = document.getElementById(def.cards[c]);
+                    if (card) body.appendChild(card);
+                }
+                d.appendChild(s);
+                d.appendChild(body);
+                anchor.parentNode.insertBefore(d, anchor.nextSibling);
+                anchor = d;
+                d.addEventListener('toggle', function () {
+                    if (!this.open) return;
+                    var all = page.querySelectorAll('.mine-hub[open]');
+                    for (var j = 0; j < all.length; j++) if (all[j] !== this) all[j].open = false;
+                });
+            }
+            // 运行状态只放在「数据与关于」里，不再直接铺在用户主路径。
+            var diag = document.getElementById('mineServerStatus');
+            var aboutBody = document.getElementById('mineGroupAboutBody');
+            if (diag && aboutBody) {
+                var wrap = document.createElement('div');
+                wrap.className = 'mine-sub';
+                wrap.innerHTML = '<div class="mine-sub-head">' + _hubText('mineRunningStatus', '运行状态') + '</div>';
+                wrap.appendChild(diag);
+                aboutBody.appendChild(wrap);
+            }
+            var oldCommon = document.getElementById('mineGroupCommon');
+            var oldMore = document.getElementById('mineGroupMore');
+            if (oldCommon) oldCommon.style.display = 'none';
+            if (oldMore) oldMore.style.display = 'none';
+            window.addEventListener('language-changed', function () {
+                var sums = document.querySelectorAll('#pageMine .mine-hub-summary');
+                for (var k = 0; k < sums.length; k++) {
+                    var a = sums[k].querySelector('.mine-hub-title'), b = sums[k].querySelector('.mine-hub-sub');
+                    if (a) a.textContent = _hubText(sums[k].getAttribute('data-title-key'), a.textContent);
+                    if (b) b.textContent = _hubText(sums[k].getAttribute('data-sub-key'), b.textContent);
+                }
+            });
+        }
         // 进入「我的」页时把所有栏目重置为收起
         window.mineCollapseAll = function () {
             var cards = document.querySelectorAll('#pageMine .mine-card[data-mine-collapse]');
             for (var i = 0; i < cards.length; i++) { setState(cards[i], false, true); }
+            var hubs = document.querySelectorAll('#pageMine .mine-hub[open]');
+            for (var h = 0; h < hubs.length; h++) hubs[h].open = false;
         };
 
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', applyAll);
+            document.addEventListener('DOMContentLoaded', function () { applyAll(); setupMineHub(); });
         } else {
             applyAll();
+            setupMineHub();
         }
     })();
 

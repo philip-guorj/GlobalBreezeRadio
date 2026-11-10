@@ -803,6 +803,17 @@
 
     // ============ 弹窗 UI ============
 
+    function _setAuthBackgroundInert(on) {
+        var sels = ['#stickyHeader', '.app-container', '#bottomNav', '#bottomPlayerBar'];
+        for (var i = 0; i < sels.length; i++) {
+            var node = document.querySelector(sels[i]);
+            if (!node) continue;
+            try { node.inert = !!on; } catch (e) {}
+            if (on) node.setAttribute('aria-hidden', 'true');
+            else node.removeAttribute('aria-hidden');
+        }
+    }
+
     window.showLogin = function() {
         if (overlay) return;
         // 关闭其他已打开的遮罩（如设置面板），确保登录后不会残留
@@ -813,6 +824,7 @@
         }
         setAuthenticated(false);
         buildLoginUI();
+        _setAuthBackgroundInert(true);
     };
     window.closeLogin = function() {
         if (overlay) {
@@ -825,6 +837,11 @@
                 overlay = null;
             }, 400);
         }
+        if (document._authKeyHandler) {
+            document.removeEventListener('keydown', document._authKeyHandler);
+            document._authKeyHandler = null;
+        }
+        _setAuthBackgroundInert(false);
         setAuthenticated(true);
         // 登录态已确认：补一次设备历史并入（幂等，未登录时自动跳过）
         mergeDeviceHistoryOnce();
@@ -1300,6 +1317,10 @@
 
         // 确保覆盖层可见
         overlay.style.display = 'flex';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', 'authTitle');
+        overlay.setAttribute('aria-label', _t('appTitle'));
         overlay.classList.remove('br-auth-fadeout');
         overlay.classList.add('br-auth-visible');
 
@@ -1367,7 +1388,7 @@
                             '<img src="app-icon.png" class="auth-logo" alt="', _t('appTitle'), '">',
                             '<div class="auth-logo-ring"></div>',
                         '</div>',
-                        '<h1 class="auth-title">', _t('appTitle'), '</h1>',
+                        '<h1 class="auth-title" id="authTitle">', _t('appTitle'), '</h1>',
                         '<p class="auth-subtitle">', _t('authSubtitle'), '</p>',
                     '</div>',
                     '<div class="auth-features">',
@@ -1415,14 +1436,14 @@
                             '<label class="auth-label">', _t('authNameLabel'), '</label>',
                             '<div class="auth-input-wrapper">',
                                 '<span class="auth-input-icon">👤</span>',
-                                '<input type="text" class="auth-input" id="authNameInput" placeholder="', _t('authNamePlaceholder'), '" maxlength="30" autocomplete="name">',
+                                '<input type="text" class="auth-input" id="authNameInput" placeholder="', _t('authNamePlaceholder'), '" aria-label="', _t('authNameLabel'), '" maxlength="30" autocomplete="name">',
                             '</div>',
                         '</div>',
                         '<div class="auth-form-group">',
                             '<label class="auth-label">', _t('authEmailLabel'), '</label>',
                             '<div class="auth-input-wrapper">',
                                 '<span class="auth-input-icon">✉️</span>',
-                                '<input type="email" class="auth-input" id="authEmailInput" placeholder="', _t('authEmailPlaceholder'), '" autocomplete="email">',
+                                '<input type="email" class="auth-input" id="authEmailInput" placeholder="', _t('authEmailPlaceholder'), '" aria-label="', _t('authEmailLabel'), '" autocomplete="email">',
                             '</div>',
                         '</div>',
                         '<div class="auth-history" id="authHistory"></div>',
@@ -1469,8 +1490,23 @@
         }, 100);
 
         // 键盘
+        if (document._authKeyHandler) document.removeEventListener('keydown', document._authKeyHandler);
         document._authKeyHandler = function(e) {
-            if (e.key === 'Enter') _handleAuthSubmit();
+            var ov = document.getElementById('brAuthOverlay');
+            if (!ov || getComputedStyle(ov).display === 'none') return;
+            if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('button'))) _handleAuthSubmit();
+            if (e.key === 'Tab') {
+                var card = document.getElementById('authCard');
+                if (!card) return;
+                var nodes = Array.prototype.slice.call(card.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href]')).filter(function (node) {
+                    var r = node.getBoundingClientRect();
+                    return r.width > 1 && r.height > 1;
+                });
+                if (!nodes.length) return;
+                var first = nodes[0], last = nodes[nodes.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
             if (e.key === 'Escape' && window.isLoggedIn()) {
                 window.closeLogin();
             }

@@ -169,7 +169,7 @@ function _renderRecommendPage(container) {
         }
 
         // 0. 猜你喜欢（个性化推荐，需从服务器下载，故先渲染网格骨架 + loading）
-        html += '<div class="recommend-section collapsible" data-section-key="recommend-personal">';
+        html += '<div class="recommend-section collapsible" data-section-key="recommend-personal" data-default-expand="1">';
         html += '<div class="recommend-header"><span class="recommend-icon">' + _recIcon('sparkles') + '</span><span class="serif-group-title">' + _t('recommendPersonal')
             + '<span class="serif-group-title-sub">' + _t('recommendPersonalSub') + '</span></span></div>';
         html += '<div class="recommend-grid" id="recommendGrid">';
@@ -200,7 +200,7 @@ function _renderRecommendPage(container) {
         // 中文台地区闸门：台湾/海外中文台不上榜（放在 slice 之前，被滤掉的名额由后续台补上）
         localHot = _filterChineseRegion(localHot).slice(0, RECOMMEND_GRID_MAX);
         if (localHot.length > 0) {
-            html += _buildRecommendSection(_recIcon('pin'), _t('catLocalHot'), localHot, 'recommend-local-hot', true, _t('catLocalHotSub'));
+            html += _buildRecommendSection(_recIcon('pin'), _t('catLocalHot'), localHot, 'recommend-local-hot', false, _t('catLocalHotSub'));
         }
 
         // 2. 全球热播（网格卡片，最多 RECOMMEND_GRID_MAX 条）
@@ -265,10 +265,8 @@ function _renderRecommendPage(container) {
         container.innerHTML = html;
         _bindCategoryItemEvents(container);
 
-        // 推荐页手风琴折叠：每次进入按保存状态恢复（初访默认展开「本地热播」，该栏目无数据时自动回退到首个栏目）
-        // 存储键带 V3：初访默认展开项由「猜你喜欢」改为「本地热播」，沿用旧键会让已访问过的用户
-        // 因保存状态里把本地热播记为「收起」而永远看不到新的默认项
-        _enableAccordion(container, 'brRecommendCollapsedV3', true);
+        // 推荐页手风琴折叠：初访优先展示「猜你喜欢」；V4 键让旧的「本地热播优先」状态自然失效
+        _enableAccordion(container, 'brRecommendCollapsedV4', true);
 
         // 本地数据的列表型栏目：登记数据并渲染首屏 12 个
         // 收藏栏目：列表型，登记全量收藏（limit = 全部，可「显示更多」逐步展开）
@@ -366,6 +364,7 @@ function _renderRecommendPage(container) {
             + '<span class="recommend-card-label">'
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
             + '<span class="recommend-card-meta">'
+                        + (window.qualityTagHtml ? window.qualityTagHtml(station) : '')
                         + '</span>'
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
@@ -810,6 +809,14 @@ function _renderRecommendPage(container) {
     /**
      * 渲染收藏页（按新闻/音乐分组）
      */
+    function _favEmptyHtml(_t) {
+        return '<div class="category-empty category-empty-rich">'
+            + '<div class="fav-empty-mark" aria-hidden="true">★</div>'
+            + '<div class="fav-empty-title">' + _t('noFavStation', '暂无收藏电台') + '</div>'
+            + '<div class="fav-empty-sub">' + _t('favEmptyHint', '长按任意电台卡片即可收藏') + '</div>'
+            + '<button type="button" class="fav-empty-cta" onclick="switchPage(\'explore\')">' + _t('goExplore', '去探索') + '</button>'
+            + '</div>';
+    }
     function _renderFavoritesPage(container) {
         var _t = window.t || function(k) { return k; };
         // 先用 stations 全量数据补全老收藏/云端同步收藏缺失的 favicon、delay_ms、countrycode 等字段，
@@ -828,7 +835,7 @@ function _renderRecommendPage(container) {
             var _groupsHtml = (_gs.length && window.FavGroups && window.FavGroups.renderSectionHTML)
                 ? window.FavGroups.renderSectionHTML() : '';
             container.innerHTML = '<div class="category-content">' + _groupsHtml +
-                '<div class="category-empty">' + _t('noFavStation') + '</div></div>';
+                _favEmptyHtml(_t) + '</div>';
             if (_groupsHtml) {
                 _bindFavoritesItemEvents(container);
                 if (window.FavGroups && window.FavGroups.bind) window.FavGroups.bind(container);
@@ -863,7 +870,7 @@ function _renderRecommendPage(container) {
         });
         var gridHtml;
         if (_favRendered === 0) {
-            gridHtml = '<div class="category-empty">' + _t('noFavStation') + '</div>';
+            gridHtml = _favEmptyHtml(_t);
         } else if (allOpen) {
             gridHtml = '<div class="category-grid" id="favGrid">' + _cardParts.join('') + '</div>';
         } else {

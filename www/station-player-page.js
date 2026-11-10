@@ -729,7 +729,6 @@
         // 迷你条主体 → 双击打开浮动页，单击切换播放/暂停
         if (!mini._sppBound) {
             mini._sppBound = true;
-            var _miniClickTimer = null;
             mini.addEventListener('click', function(e){
                 // 播放/暂停按钮：点击多半落在按钮内部的 <svg>/<polygon> 上，
                 // 旧代码用 e.target.classList.contains('spp-mini-playbtn') 判定必然落空，
@@ -750,6 +749,10 @@
                     }
                     return;
                 }
+                // 定时按钮有自己的菜单处理，不参与「点主体进播放页」
+                if (e.target.closest && e.target.closest('.spp-mini-timerbtn')) {
+                    return;
+                }
                 // 展开箭头单击直接打开
                 if (e.target.closest('.spp-mini-expand')) {
                     if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
@@ -761,18 +764,8 @@
                     if (window.PureListen && typeof window.PureListen.open === 'function') window.PureListen.open();
                     return;
                 }
-                // 双击检测（300ms 内两次单击视为双击，打开浮动页）
-                if (_miniClickTimer) {
-                    clearTimeout(_miniClickTimer);
-                    _miniClickTimer = null;
-                    if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
-                } else {
-                    _miniClickTimer = setTimeout(function(){
-                        _miniClickTimer = null;
-                        // 超时未双击 → 切换播放/暂停（统一用 togglePlay，安卓端可正确暂停/恢复）
-                        if (typeof window.togglePlay === 'function') window.togglePlay();
-                    }, 300);
-                }
+                // 主体单击直接进播放页：去掉双击判定和 300ms 延迟（播放键仍独立切换播放/暂停）
+                if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
             });
             // 监听 playIcon 的 playing 状态，同步到迷你条
             var _playIcon = document.getElementById('playIcon');

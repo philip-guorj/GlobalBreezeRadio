@@ -82,6 +82,31 @@
         el.className = 'spp-hqbadge ' + (tier === 'lossless' ? 'lossless' : 'hq');
     }
 
+    /**
+     * 1449：卡片/列表用的音质短标（诚实口径：给真实编码+码率，不抽象成 HQ/无损）。
+     *   无损编码（FLAC/WAV/ALAC） → 'FLAC' 这类编码名（金色）
+     *   其它有码率的流        → 'AAC 192' / '192k'（灰，等宽数字）
+     *   无码率也无可用编码     → ''（不显示，避免半屏空标）
+     * @returns {{text: string, lossless: boolean}|null}
+     */
+    function qualityLabel(st) {
+        if (!st) return null;
+        var canon = audioCodec(st.codec);
+        if (canon && LOSSLESS_CODECS[canon]) return { text: canon, lossless: true };
+        var br = (typeof st.bitrate === 'number') ? st.bitrate : parseInt(st.bitrate, 10);
+        if (isNaN(br) || br <= 0) return null;
+        return { text: (canon ? canon + ' ' : '') + br, lossless: false };
+    }
+
+    /** 卡片 meta 行里的音质标 HTML（无数据返回空串） */
+    function qualityTagHtml(st) {
+        var q = qualityLabel(st);
+        if (!q) return '';
+        return '<span class="q-tag' + (q.lossless ? ' lossless' : '') + '">' + q.text + '</span>';
+    }
+
     window.qualityTier = qualityTier;
+    window.qualityLabel = qualityLabel;
+    window.qualityTagHtml = qualityTagHtml;
     window.renderHqBadge = renderHqBadge;
 })();

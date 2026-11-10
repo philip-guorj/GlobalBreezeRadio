@@ -56,6 +56,8 @@
     function collectSrcSections() {
         var out = [];
         var seen = {};
+        var hasFav = false;
+        try { hasFav = !!(window._favOrderedList && window._favOrderedList().length); } catch (e) {}
         try {
             var secs = document.querySelectorAll('.recommend-section[data-section-key]');
             for (var i = 0; i < secs.length; i++) {
@@ -80,8 +82,14 @@
         // 主页后续新增的非常规栏目仍按 DOM 顺序排在前（seen 去重）
         for (var si2 = 0; si2 < SRC_SECTIONS.length; si2++) {
             var sc2 = SRC_SECTIONS[si2];
+            if (sc2.key === 'recommend-favorites' && !hasFav) continue;
             if (!seen[sc2.key]) { seen[sc2.key] = true; out.push({ key: sc2.key, i18n: sc2.i18n, fb: sc2.fb }); }
         }
+        // 默认切台源=我的收藏：把它放在第一位，避免当前 chip 落在最末。
+        out.sort(function (a, b) {
+            var rank = { 'recommend-favorites': 0, 'recommend-personal': 1, 'recommend-local-hot': 2, 'recommend-global-hot': 3, 'recommend-playlist': 4, 'recommend-nearby-station': 5 };
+            return (rank[a.key] == null ? 99 : rank[a.key]) - (rank[b.key] == null ? 99 : rank[b.key]);
+        });
         return out;
     }
 
@@ -95,6 +103,7 @@
         similar: [],
         similarFor: '',
         similarDone: false,
+        similarExpanded: false,
         stepDir: 1,          // 1386: 最近换台方向（1=下一台/-1=上一台，驱动粘性换台动画）
         knobAngle: 0,      // 1400: 旋钮累积角（不取模，保证换台时按方向短弧旋转）
         aiFor: '',           // 1386: AI 简介在途请求守卫
@@ -173,7 +182,8 @@
     function getListSource() {
         var k = null;
         try { k = localStorage.getItem(LIST_KEY); } catch (e) {}
-        return validSrc(k) ? k : SRC_DEFAULT;
+        if (validSrc(k)) return k;
+        return srcSections.length ? srcSections[0].key : SRC_DEFAULT;
     }
     function setListSource(src) {
         var s = validSrc(src) ? src : SRC_DEFAULT;
@@ -359,6 +369,26 @@
     function stationLang(st) { return st ? String(st.language || st.languagecodes || '').trim() : ''; }
     function stationTags(st) { return st ? String(st.tags_enriched || st.tags || '').trim() : ''; }
 
+    // 1449：信息页音质行——「编码 · 码率 · 档位」，诚实口径：
+    // 档位词只在「无损编码」或「hq」时出现；320k MP3 这类（码率达 320 但编码有损）不写"无损"。
+    function qualityLine(st) {
+        if (!st) return '';
+        var q = (typeof window.qualityLabel === 'function') ? window.qualityLabel(st) : null;
+        if (!q) return '';
+        var parts = [];
+        var br = parseInt(st.bitrate, 10);
+        if (q.lossless) parts.push(q.text);          // FLAC / WAV / ALAC
+        else {
+            var codecOnly = String(q.text).replace(/\s*\d+$/, '');
+            if (codecOnly && codecOnly !== String(br)) parts.push(codecOnly);
+        }
+        if (br > 0) parts.push(br + ' kbps');
+        var tier = (typeof window.qualityTier === 'function') ? window.qualityTier(st) : '';
+        if (q.lossless) parts.push(t('pureQualityLossless', '无损'));
+        else if (tier === 'hq') parts.push(t('pureQualityHq', '高品质'));
+        return parts.join(' · ');
+    }
+
     // 1450：直连台（direct-*）不在 stations 表里 → 额外带上 URL/台名/标签等，
     // 服务端据此「按 URL 反查库内电台」或「用元数据现场构造特征」，让直连台也有 AI 简介与相似推荐。
     function directApiParams(st, uuid) {
@@ -385,6 +415,17 @@
         try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
         catch (e) { return false; }
     }
+    var _returnFocus = null;
+    function setBackgroundInert(on) {
+        var sels = ['#stickyHeader', '.app-container', '#bottomNav', '#bottomPlayerBar'];
+        for (var i = 0; i < sels.length; i++) {
+            var node = document.querySelector(sels[i]);
+            if (!node) continue;
+            try { node.inert = !!on; } catch (e) {}
+            if (on) node.setAttribute('aria-hidden', 'true');
+            else node.removeAttribute('aria-hidden');
+        }
+    }
     function showVipPrompt(feature) {
         try { if (window.Entitlement && typeof window.Entitlement.showVipPrompt === 'function') window.Entitlement.showVipPrompt(feature); } catch (e) {}
     }
@@ -400,6 +441,9 @@
         root = document.createElement('div');
         root.id = 'pureListenView';
         root.className = 'pl-view';
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-modal', 'true');
+        root.setAttribute('aria-labelledby', 'plName');
         // 1400（表盘→旋钮，用户拍板方向③）：去 60 格刻度；旋钮 = 12 条滚花 + 12 点位粗指针，
         // 整组按「当前台在切台列表中的位置」旋转（整圈=整份列表），切台时 440ms 随转
         var knobKnurl = '';
@@ -458,7 +502,9 @@
                         '<div class="pl-panel-title" id="plInfoTitle"></div>' +
                         '<div class="pl-info-card">' +
                             '<div class="pl-info-name" id="plInfoName"></div>' +
-                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
+                            // 1449：台名下方一行音质小字（编码 · 码率 · 档位；无数据整行不显示）
+                            '<div class="pl-info-q" id="plInfoQ"></div>' +
+                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span><button type="button" class="pl-info-toggle" id="plInfoToggle" aria-expanded="false"></button></div>' +
                             // 1449：信息页分享按钮（复刻原浮动播放页 spp-action：图标在上、文字在下）——放在 AI 简介文字正下方
                             '<div class="pl-info-share">' +
                                 '<button type="button" class="pl-share" id="plShareBtn">' +
@@ -477,6 +523,8 @@
                 '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureExit', '退出') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 11.6 13 5 19.6 6.4 21 13 14.4 19.6 21 21 19.6 14.4 13 21 6.4 19.6 5 13 11.6z"/></svg></button>' +
             '</div>';
         document.body.appendChild(root);
+        root.setAttribute('aria-hidden', 'true');
+        try { root.inert = true; } catch (e) {}
 
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName');
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
@@ -487,7 +535,10 @@
         el.infoName = $('plInfoName');
         el.infoAI = $('plInfoAI');
         el.infoAILabel = $('plInfoAILabel');
+        el.infoBox = $('plInfoAIBox');
+        el.infoToggle = $('plInfoToggle');
         el.shareBtn = $('plShareBtn');
+        el.infoQ = $('plInfoQ');
         el.simList = $('plSimList'); el.simReason = $('plSimReason');
 
         el.playBtn.addEventListener('click', function (e) {
@@ -506,6 +557,13 @@
         if (el.shareBtn) el.shareBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             if (typeof window.shareCurrentStation === 'function') window.shareCurrentStation(currentStation());
+        });
+        if (el.infoToggle) el.infoToggle.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var open = !el.infoBox.classList.contains('pl-ai-open');
+            el.infoBox.classList.toggle('pl-ai-open', open);
+            el.infoToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            el.infoToggle.textContent = open ? t('pureShowLess', '收起') : t('pureShowMore', '展开');
         });
         // 1419：收藏星（下一台下方）——点按 收藏/取消 当前台（复用收藏页同一套 入库/云同步/栏目刷新 通道）
         el.favBtn.addEventListener('click', function (e) {
@@ -529,6 +587,12 @@
         });
         el.simList.addEventListener('click', function (e) {
             var tg = e.target;
+            if (tg && tg.closest && tg.closest('.pl-sim-more')) {
+                e.stopPropagation();
+                state.similarExpanded = !state.similarExpanded;
+                renderSimilar();
+                return;
+            }
             // 1391（插入①）：VIP 权益锁卡片 → 开通引导
             if (tg && tg.closest && tg.closest('.pl-sim-lock')) {
                 e.stopPropagation();
@@ -550,6 +614,17 @@
         window.addEventListener('keydown', function (e) {
             if (!state.open) return;
             if (e.key === 'Escape') close();
+            else if (e.key === 'Tab') {
+                var focusable = Array.prototype.slice.call(root.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(function (node) {
+                    if (!node || node.closest('[inert]')) return false;
+                    var r = node.getBoundingClientRect();
+                    return r.width > 1 && r.height > 1;
+                });
+                if (!focusable.length) return;
+                var first = focusable[0], last = focusable[focusable.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
             else if (e.key === ' ' && (e.target === document.body || e.target === root)) {
                 e.preventDefault();
                 togglePlayOptimistic();
@@ -711,6 +786,13 @@
         var from = state.pane;
         state.pane = ((n % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
         var ps = panelEls();
+        var syncA11y = function () {
+            for (var ai = 0; ai < ps.length; ai++) {
+                var on = ai === state.pane;
+                ps[ai].setAttribute('aria-hidden', on ? 'false' : 'true');
+                if (on) ps[ai].removeAttribute('inert'); else ps[ai].setAttribute('inert', '');
+            }
+        };
         var dots = el.dots ? el.dots.children : [];
         for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('pl-dot-on', k === state.pane);
         if (instant || from === state.pane) {
@@ -722,6 +804,7 @@
             }
             if (el.track) { void el.track.offsetWidth; }
             for (var j = 0; j < ps.length; j++) ps[j].style.transition = '';
+            syncA11y();
             return;
         }
         // 左滑(fwd)=翻向下一页：旧页向左翻出，新页从右翻入（回退方向镜像）
@@ -741,10 +824,11 @@
         inP.style.transition = '';
         clearFlipClasses(inP);
         if (setPane._t) clearTimeout(setPane._t);
+        syncA11y();
         setPane._t = setTimeout(function () {
             clearFlipClasses(outP);
             setPane._t = null;
-        }, 580);
+        }, 500);
     }
     function applyTrackTransform() {
         // 1386：面板叠放后 track 不再水平位移（仅竖滑预览短暂用 translateY）
@@ -761,6 +845,7 @@
             if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
             el.infoName.textContent = '';
             el.infoAI.textContent = '';
+            if (el.infoQ) el.infoQ.textContent = '';
             if (el.shareBtn) el.shareBtn.style.display = 'none';
             return;
         }
@@ -778,6 +863,7 @@
         if (res && res.kind !== 'app') el.bg.style.backgroundImage = 'url("' + src + '")';
         else el.bg.style.backgroundImage = '';
         el.infoName.textContent = stationName(st);
+        if (el.infoQ) el.infoQ.textContent = qualityLine(st); // 1449：编码 · 码率 · 档位
         // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
         if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
         state.progFrom = ''; stopIcyTimer(); // 1403：换台重置节目区数据源
@@ -884,6 +970,13 @@
     function applyAI(uuid, text) {
         if (stationKey(currentStation()) !== uuid) return;
         el.infoAI.textContent = text;
+        if (el.infoBox) el.infoBox.classList.remove('pl-ai-open');
+        if (el.infoToggle) {
+            var show = String(text || '').length > 180;
+            el.infoToggle.classList.toggle('pl-show', show);
+            el.infoToggle.setAttribute('aria-expanded', 'false');
+            el.infoToggle.textContent = t('pureShowMore', '展开');
+        }
     }
     // 信息页 AI 简介块：非 VIP 显示权益锁（点按弹开通引导），VIP 才发请求
     function renderAIBlock(st) {
@@ -893,6 +986,7 @@
             box.classList.add('pl-vip-lock');
             el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
             el.infoAI.textContent = t('pureVipAI', 'AI 简介为 VIP 权益，开通后可用');
+            if (el.infoToggle) el.infoToggle.classList.remove('pl-show');
             box.onclick = function () { showVipPrompt('AI 简介'); };
             return;
         }
@@ -900,6 +994,7 @@
         box.onclick = null;
         el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
         el.infoAI.textContent = '';
+        if (el.infoToggle) el.infoToggle.classList.remove('pl-show');
         loadAI(st);
     }
     function renderPlayState(paused) {
@@ -1041,7 +1136,7 @@
         void el.hero.offsetWidth; // 强制回流重启动画
         el.hero.classList.add(cls);
         if (animateHero._t) clearTimeout(animateHero._t);
-        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 880);
+        animateHero._t = setTimeout(function () { el.hero.classList.remove('pl-sticky-next', 'pl-sticky-prev'); }, 700);
     }
 
     function renderStaticLabels() {
@@ -1051,6 +1146,7 @@
         var shareLab = $('plShareLab');
         if (shareLab) shareLab.textContent = t('sppShare', '分享');
         if (el.shareBtn) el.shareBtn.setAttribute('aria-label', t('sppShare', '分享'));
+        if (el.infoQ) el.infoQ.textContent = qualityLine(currentStation()); // 1449：切语言时档位词跟随
         var simTitle = $('plSimTitle');
         if (simTitle) simTitle.textContent = t('pureSimilarTitle', '相似电台');
         var cl = $('plInfoCountryLabel'), ll = $('plInfoLangLabel'), tl = $('plInfoTagsLabel');
@@ -1087,6 +1183,7 @@
     function loadSimilar(st) {
         var uuid = st.station_uuid || st.id || '';
         state.similarDone = false;
+        state.similarExpanded = false;
         // 1391（插入①）：相似电台推荐为 VIP 权益——非 VIP 不发请求，直接出权益锁
         if (!isVipNow()) {
             state.similar = [];
@@ -1140,6 +1237,7 @@
         } else {
             // 1411：近重复过滤（同名/词集包含的近似条目只留一条，避免并排出现两张几乎一样的卡片）
             var _seenExact = {}, _seenSets = [];
+            var _shown = 0, _total = 0;
             var _filler = { fm: 1, am: 1, hd: 1, hd1: 1, hd2: 1, hd3: 1, live: 1, radio: 1, online: 1, stream: 1 };
             function _simToks(st0) {
                 var n = String(stationName(st0) || '').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim();
@@ -1166,6 +1264,9 @@
                 }
                 if (_dup) continue;
                 if (_kk) { _seenExact[_kk] = 1; _seenSets.push(_tk); }
+                _total++;
+                if (!state.similarExpanded && _shown >= 6) continue;
+                _shown++;
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
                 // 1422：卡片去掉国旗/国家名一行（用户记录），只留台名
@@ -1173,6 +1274,9 @@
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;app-icon.png&quot;"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
                 '</div>';
+            }
+            if (_total > 6) {
+                html += '<button type="button" class="pl-sim-more">' + (state.similarExpanded ? t('pureShowLess', '收起') : t('pureSimilarMore', '再看 6 个')) + '</button>';
             }
         }
         el.simList.innerHTML = html;
@@ -1183,6 +1287,9 @@
     }
     function simReasonText(cur, sims) {
         var out = [];
+        var langNames = { chinese: '中文', english: 'English', japanese: '日本語', korean: '한국어', french: 'Français', german: 'Deutsch', spanish: 'Español', portuguese: 'Português', italian: 'Italiano', russian: 'Русский' };
+        var countryNames = {};
+        try { countryNames = (typeof window.t === 'function' && window.t('countryNames')) || {}; } catch (e) {}
         var curLang = stationLang(cur).toLowerCase();
         var curCC = String(cur.countrycode || '').trim().toUpperCase();
         var curTags = {};
@@ -1194,11 +1301,11 @@
             var s = sims[i] || {};
             var sLang = String(s.language || s.languagecodes || '').trim().toLowerCase();
             if (out.length === 0 && curLang && sLang === curLang) {
-                out.push(t('pureSimRLang', '语言相同') + '（' + stationLang(cur) + '）');
+                out.push(t('pureSimRLang', '语言相同') + '：' + (langNames[curLang] || stationLang(cur)));
             }
             var sCC = String(s.countrycode || '').trim().toUpperCase();
             if (out.length < 2 && curCC && sCC === curCC) {
-                out.push(t('pureSimRCC', '同国家') + '（' + curCC + '）');
+                out.push(t('pureSimRCC', '同国家') + '：' + (countryNames[curCC] || curCC));
             }
             if (out.length < 3) {
                 var sTags = String(s.tags_enriched || s.tags || '').split(/[,，|]/);
@@ -1282,6 +1389,10 @@
         ensureDom();
         bindAudioSync();
         state.open = true;
+        try { _returnFocus = document.activeElement; } catch (e) {}
+        setBackgroundInert(true);
+        root.removeAttribute('aria-hidden');
+        try { root.inert = false; } catch (e) {}
         state.pane = 0;
         state.knobAngle = 0; setKnobAngle(true); // 1400：旋钮随开页归零（无过渡）
         state.lastPaused = null;
@@ -1303,6 +1414,7 @@
         renderPlayState(!currentPlayingNow()); // 1407：权威源初值
         refreshStar();            // 1419：收藏星初值
         renderSleepBtn();         // 1419：定时钮初值（含模块级已运行滴答的接管重绘）
+        setTimeout(function () { try { el.playBtn.focus({ preventScroll: true }); } catch (e) {} }, 30);
     }
 
     function stopSrcRefresh() {
@@ -1321,6 +1433,9 @@
         if (!state.open) return;
         state.open = false;
         root.classList.remove('pl-active');
+        root.setAttribute('aria-hidden', 'true');
+        try { root.inert = true; } catch (e) {}
+        setBackgroundInert(false);
         try { document.body.classList.remove('pl-open'); } catch (e) {}
         stopPolling();
         stopSrcRefresh();
@@ -1328,6 +1443,10 @@
         closeSleepMenu();
         state.progFrom = '';
         state.icyFor = '';
+        try {
+            if (_returnFocus && _returnFocus.focus && document.contains(_returnFocus)) _returnFocus.focus({ preventScroll: true });
+        } catch (e) {}
+        _returnFocus = null;
     }
 
     // ---------- 入口事件（登录页/我的页分段钮，事件委托绑一次；登录卡 innerHTML 会被重建） ----------

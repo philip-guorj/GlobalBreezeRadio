@@ -23,6 +23,7 @@
                 + '<div class="category-card-meta">'
                 + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
                 + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
+                + (window.qualityTagHtml ? window.qualityTagHtml(st) : '')
                 + '</div>'
                 + '</div>';
         });
@@ -63,6 +64,33 @@
      * @param {string} storageKey - localStorage 键名
      */
     function _enableAccordion(container, storageKey, alwaysFold) {
+        var uid = 0;
+        function syncHeader(section) {
+            var hdr = section.querySelector('.recommend-header');
+            if (!hdr) return;
+            var open = !section.classList.contains('collapsed');
+            if (!hdr.id) hdr.id = 'recHdr' + (++uid);
+            hdr.setAttribute('aria-expanded', open ? 'true' : 'false');
+            // 标题含独立「编辑」按钮时不再叠 role=button，避免按钮里套按钮；仍保留键盘可达。
+            if (!hdr.querySelector('.rec-sec-edit')) hdr.setAttribute('role', 'button');
+            hdr.setAttribute('tabindex', '0');
+            var bodies = [];
+            for (var i = 0; i < section.children.length; i++) {
+                if (section.children[i] !== hdr) bodies.push(section.children[i]);
+            }
+            var ids = [];
+            for (var b = 0; b < bodies.length; b++) {
+                var body = bodies[b];
+                if (!body.id) body.id = 'recBody' + (++uid);
+                ids.push(body.id);
+                if (open) { body.removeAttribute('inert'); body.setAttribute('aria-hidden', 'false'); }
+                else { body.setAttribute('inert', ''); body.setAttribute('aria-hidden', 'true'); }
+            }
+            if (ids.length) hdr.setAttribute('aria-controls', ids.join(' '));
+        }
+        function syncAll() {
+            container.querySelectorAll('.recommend-section.collapsible').forEach(syncHeader);
+        }
         // 统计页面电台总数
         var totalStations = 0;
         container.querySelectorAll('.category-grid').forEach(function(grid) {
@@ -103,9 +131,11 @@
             var isCollapsed = saved.indexOf(key) >= 0 || (saved.length === 0 && s !== defaultExpandSection);
             if (isCollapsed) s.classList.add('collapsed');
         });
+        syncAll();
         // 点击标题：手风琴切换，并保存状态
         container.querySelectorAll('.recommend-section.collapsible .recommend-header').forEach(function(hdr) {
-            hdr.addEventListener('click', function() {
+            hdr.addEventListener('click', function(e) {
+                if (e.target && e.target.closest && e.target.closest('.rec-sec-edit')) return;
                 var section = hdr.parentNode;
                 var willExpand = section.classList.contains('collapsed');
                 // 先收拢所有
@@ -130,6 +160,12 @@
                     }
                 });
                 try { localStorage.setItem(storageKey, JSON.stringify(collapsed)); } catch(e) {}
+                syncAll();
+            });
+            hdr.addEventListener('keydown', function(e) {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                hdr.click();
             });
         });
     }
@@ -364,6 +400,7 @@
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
             + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
+            + (window.qualityTagHtml ? window.qualityTagHtml(station) : '')
             + '</div>'
             + '</button>';
     }
@@ -565,6 +602,7 @@
                     + '<div class="category-all-meta">'
                     + (flag ? '<span>' + flag + '</span> ' : '')
                     + (language ? '<span>' + language + '</span> ' : '')
+                    + (window.qualityTagHtml ? window.qualityTagHtml(station) + ' ' : '')
                     + '<span class="' + delayCls + '">⏱' + (delayMs > 0 ? delayMs + 'ms' : '--ms') + '</span>'
                     + '</div></div></div>';
             }).join('')
@@ -652,6 +690,22 @@
         e.preventDefault();
         window._exploreToggleGroup(titleEl);
     };
+    window._exploreQuickChip = function(category) {
+        if (typeof window.goExploreWithFilter === 'function') {
+            window.goExploreWithFilter('category', category);
+        }
+    };
+    window._syncExploreClear = function() {
+        var input = document.getElementById('exploreKeyword');
+        var clear = document.getElementById('exploreClearBtn');
+        if (input && clear) clear.classList.toggle('pl-show', !!input.value.trim());
+    };
+    window._clearExploreKeyword = function() {
+        var input = document.getElementById('exploreKeyword');
+        if (input) { input.value = ''; input.focus(); }
+        window._syncExploreClear();
+        _exploreState.keyword = '';
+    };
 
     function _renderExplorePage(container) {
         if (!container) return;
@@ -668,33 +722,44 @@
             _exploreState = { country: null, countryName: null, state: null, category: '', language: '', continent: '', view: 'tiles' };
         }
 
-        // 003 磁贴墙：三组磁贴（类型[含场景]/大洲）替换原四行下拉（语言组 2026-11-07 移除）；
-        // 1279：顶部一行操作提示（替代原关键词输入行），关键词输入框移到磁贴墙下方、搜索按钮行之上
+        // 先搜索、再探索：搜索框是首屏主角；场景 chip 一键出结果；类型/地区磁贴墙在其下。
+        var quickCats = [
+            ['music_all', 'exploreMusic', '音乐'],
+            ['news', 'exploreNews', '新闻'],
+            ['talk', 'exploreTalk', '谈话'],
+            ['sports', 'exploreSports', '体育'],
+            ['economy', 'exploreEconomy', '财经'],
+            ['kids', 'exploreKids', '儿童']
+        ];
+        var quickHtml = '';
+        for (var qi = 0; qi < quickCats.length; qi++) {
+            quickHtml += '<button type="button" class="explore-quick-chip" onclick="_exploreQuickChip(\'' + quickCats[qi][0] + '\')">' + _t(quickCats[qi][1], quickCats[qi][2]) + '</button>';
+        }
         var html = '<div class="explore-container">'
             + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、类型、场景筛选') + '</span></div>'
-            + '<div class="explore-section">'
-            + '  <div class="explore-hint">' + _t('exploreTileHint', '点磁贴按地区 / 场景 / 类型探索；输入电台名关键词可直接搜索') + '</div>'
+            + '<div class="explore-section explore-search-card">'
+            + '  <div class="explore-search-hero">'
+            + '    <div class="explore-search-field">'
+            + '      <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" aria-label="' + _t('exploreKeyword') + '" oninput="_syncExploreClear()" onkeypress="if(event.key===\'Enter\') _doExploreSearchUnified()">'
+            + '      <button type="button" class="explore-clear-btn" id="exploreClearBtn" aria-label="' + _t('exploreClear', '清空') + '" onclick="_clearExploreKeyword()">×</button>'
+            + '    </div>'
+            + '    <button class="explore-search-btn" id="exploreSearchBtn" onclick="_doExploreSearchUnified()">' + _t('exploreSearch') + '</button>'
+            + '  </div>'
+            + '  <div class="explore-quick-row">' + quickHtml + '</div>'
+            + '  <div class="explore-search-meta">'
+            + '    <label class="explore-ai-opt" id="exploreAiOpt" hidden><input type="checkbox" id="exploreAiOptChk" onchange="_setExploreAiPref(this.checked)"><span>' + _t('exploreAiPlain', '大白话') + '</span></label>'
+            + '    <button class="explore-reset-link" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
+            + '  </div>'
+            + '</div>'
+            + '<div class="explore-section explore-browse-card">'
             + '  <div class="explore-tiles" id="exploreTiles">'
-            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), false)
+            + _exploreGroupHtml('exploreTilesCat', _t('exploreTileCategory', '类型'), true)
             + _exploreGroupHtml('exploreTilesContinent', _t('exploreTileContinent', '地区'), false)
             + '  </div>'
             + '  <div class="explore-drill" id="exploreDrill" hidden></div>'
-            + '  <!-- 1382（🔴插入）：语种筛选项（不恢复语种磁贴栏目）；picker 复用 _openLangPicker，挂载到本行 -->'
             + '  <div class="explore-row explore-lang-row"><span class="explore-label">' + _t('exploreLangRow', '语种') + '</span>'
             + '    <button type="button" class="explore-select-btn" id="exploreLangBtn" onclick="_openLangPicker()">' + _t('exploreAll') + '</button>'
             + '  </div>'
-            + '  <!-- P2（2026-11-07 插入修正）搜索收敛：按钮减为两个（搜索/重置）；AI 搜索降为选项，仅 VIP 可见可设 -->'
-            + '  <div class="explore-row explore-keyword-bottom"><span class="explore-label">' + _t('exploreKeyword') + '</span>'
-            + '    <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" onkeypress="if(event.key===\'Enter\') _doExploreSearchUnified()">'
-            + '  </div>'
-            + '  <div class="explore-btn-row">'
-            + '    <button class="explore-search-btn" id="exploreSearchBtn" onclick="_doExploreSearchUnified()">🔍 ' + _t('exploreSearch') + '</button>'
-            + '    <button class="explore-reset-btn" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
-            + '  </div>'
-            + '  <label class="explore-ai-opt" id="exploreAiOpt" hidden>'
-            + '    <input type="checkbox" id="exploreAiOptChk" onchange="_setExploreAiPref(this.checked)">'
-            + '    <span>✨ ' + _t('aiSearchBtn') + '</span>'
-            + '  </label>'
             + '</div>'
             + '<div class="explore-results" id="exploreResults"></div>';
 
@@ -721,6 +786,7 @@
         }
 
         _loadExploreTiles();
+        if (typeof window._syncExploreClear === 'function') window._syncExploreClear();
         // AI 按钮的 VIP 锁：渲染后同步一次；登录态变化时再同步
         if (typeof window._syncExploreAiLock === 'function') window._syncExploreAiLock();
         if (!window._brAiLockHooked) {
@@ -785,6 +851,10 @@
         if (drill) { drill.hidden = true; drill.innerHTML = ''; }
         var expTiles = document.getElementById('exploreTiles');
         if (expTiles) expTiles.style.display = '';
+        var langRow = document.querySelector('.explore-lang-row');
+        if (langRow) langRow.style.display = '';
+        var browseCard = document.querySelector('.explore-browse-card');
+        if (browseCard) browseCard.classList.remove('explore-list-mode');
     };
 
     // ============ 003 探索页磁贴墙（大洲/类型/语言 + 大洲→国家两级下钻）============
@@ -1352,6 +1422,13 @@
             + backChip
             + chips
             + '</div>';
+        // 进入结果列表：收起磁贴墙与语种行，筛选条紧贴结果，避免首屏被 20+ 个磁贴占满。
+        var tilesEl = document.getElementById('exploreTiles');
+        if (tilesEl) tilesEl.style.display = 'none';
+        var langRow = document.querySelector('.explore-lang-row');
+        if (langRow) langRow.style.display = 'none';
+        var browseCard = document.querySelector('.explore-browse-card');
+        if (browseCard) browseCard.classList.add('explore-list-mode');
     };
 
     window._exploreChipClear = function(which) {
@@ -1384,6 +1461,10 @@
         if (drill) { drill.hidden = true; drill.innerHTML = ''; }
         var tiles = document.getElementById('exploreTiles');
         if (tiles) tiles.style.display = '';
+        var langRow2 = document.querySelector('.explore-lang-row');
+        if (langRow2) langRow2.style.display = '';
+        var browseCard2 = document.querySelector('.explore-browse-card');
+        if (browseCard2) browseCard2.classList.remove('explore-list-mode');
     };
 
     // ============ 探索页筛选状态 ============
