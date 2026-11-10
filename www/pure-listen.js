@@ -359,6 +359,24 @@
     function stationLang(st) { return st ? String(st.language || st.languagecodes || '').trim() : ''; }
     function stationTags(st) { return st ? String(st.tags_enriched || st.tags || '').trim() : ''; }
 
+    // 1450：直连台（direct-*）不在 stations 表里 → 额外带上 URL/台名/标签等，
+    // 服务端据此「按 URL 反查库内电台」或「用元数据现场构造特征」，让直连台也有 AI 简介与相似推荐。
+    function directApiParams(st, uuid) {
+        if (!st || String(uuid || '').indexOf('direct-') !== 0) return '';
+        var p = '';
+        var url = String(st.url_resolved || st.url || '').trim();
+        if (url) p += '&station_url=' + encodeURIComponent(url);
+        var nm = stationName(st);
+        if (nm) p += '&name=' + encodeURIComponent(nm);
+        var c = stationCountry(st);
+        if (c) p += '&country=' + encodeURIComponent(c);
+        var l = stationLang(st);
+        if (l) p += '&language=' + encodeURIComponent(l);
+        var tg = stationTags(st);
+        if (tg) p += '&tags=' + encodeURIComponent(tg);
+        return p;
+    }
+
     // 1433：极简模式 = VIP 权益（体验期 trial 也算 VIP 待遇）
     function canUsePure() { return isVipNow(); }
 
@@ -831,7 +849,7 @@
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
         var timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : null;
-        fetch(apiBase + '/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang,
+        fetch(apiBase + '/ai/describe?station_uuid=' + encodeURIComponent(uuid) + '&lang=' + lang + directApiParams(st, uuid),
             { mode: 'cors', signal: ctl ? ctl.signal : undefined })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
@@ -1083,7 +1101,7 @@
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
         var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
-        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12',
+        fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12' + directApiParams(st, uuid),
             { mode: 'cors', signal: ctl ? ctl.signal : undefined })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {

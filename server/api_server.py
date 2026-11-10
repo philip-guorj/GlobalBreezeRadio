@@ -2961,40 +2961,107 @@ def list_stations(
         conn.close()
 
 
+_SIM_NAME_FILLER = {
+    "fm", "am", "hd", "hd1", "hd2", "hd3", "live", "radio", "online", "stream",
+    "the", "and", "for", "of", "in", "on", "24", "24h", "tv", "channel", "network",
+    "station", "music", "audio", "sound", "web", "http", "https", "www",
+}
+
+# 1450：直连台（库内无记录）的 AI 简介不进 station_schedules（uuid 类型约束），
+# 用一个进程内小缓存兜住重复播放，避免同一台每次打开都重算 AI。
+_PSEUDO_DESC_CACHE = {}
+_PSEUDO_DESC_TTL = 7 * 86400
+_PSEUDO_DESC_MAX = 500
+
+
+def _similar_name_tokens(raw: str, max_tokens: int = 4) -> list:
+    """台名词元（供直连台推荐用）：小写、去标点、滤掉台称通用词与纯数字。
+
+    "Radio Swiss Jazz 88.5 FM" -> ['swiss', 'jazz']
+    """
+    try:
+        s = re.sub(r"[^0-9a-zA-Z\u4e00-\u9fff]+", " ", str(raw or "")).strip().lower()
+    except Exception:
+        return []
+    out = []
+    for tok in s.split():
+        if len(tok) < 3 or tok.isdigit() or tok in _SIM_NAME_FILLER:
+            continue
+        if tok not in out:
+            out.append(tok)
+        if len(out) >= max_tokens:
+            break
+    return out
+
+
 @app.get("/api/v1/stations/similar")
 @_api_ttl_cache(ttl=600)
 def similar_stations(
     station_uuid: Optional[str] = Query(None, description="当前播放电台 UUID"),
     limit: int = Query(12, ge=1, le=30, description="返回条数"),
+    station_url: Optional[str] = Query(None, description="直连电台的播放地址（uuid 查不到时按 URL 反查）"),
+    name: Optional[str] = Query(None, description="电台名（库内无记录时用作匹配特征）"),
+    tags: Optional[str] = Query(None, description="标签（库内无记录时的匹配特征）"),
+    language: Optional[str] = Query(None, description="语言（库内无记录时的匹配特征）"),
+    country: Optional[str] = Query(None, description="国家/地区（库内无记录时的匹配特征）"),
 ):
-    """根据当前电台的标签/语言/国家，从数据库搜索相似电台（供播放页推荐）"""
-    if not station_uuid:
-        raise HTTPException(400, "station_uuid 是必填参数")
+    """根据当前电台的标签/语言/国家，从数据库搜索相似电台（供播放页推荐）
+
+    1450：直连台（direct-*，不在 stations 表里）也要有推荐——先用 URL 反查库内电台，
+    查不到则用前端带来的 name/tags/language/country 现场构造特征参与匹配。
+    """
+    if not station_uuid and not station_url and not name:
+        raise HTTPException(400, "station_uuid / station_url / name 至少提供一个")
 
     conn = get_conn()
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT station_uuid, tags, tags_enriched, language, languagecodes, country, countrycode "
-                "FROM stations WHERE (station_uuid::text=%s OR id::text=%s) AND is_active=true",
-                (station_uuid, station_uuid),
-            )
-            me = cur.fetchone()
+        me = None
+        if station_uuid:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute(
+                    "SELECT station_uuid, tags, tags_enriched, language, languagecodes, country, countrycode "
+                    "FROM stations WHERE (station_uuid::text=%s OR id::text=%s) AND is_active=true",
+                    (station_uuid, station_uuid),
+                )
+                me = cur.fetchone()
 
-        if not me:
-            return {"total": 0, "limit": limit, "count": 0, "data": []}
+        # 1450：直连台 URL 反查（收藏/历史里的台多数仍在库内，只是播放时没带 uuid）
+        if not me and station_url:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute(
+                    "SELECT station_uuid, tags, tags_enriched, language, languagecodes, country, countrycode "
+                    "FROM stations WHERE (url=%s OR url_resolved=%s) AND is_active=true LIMIT 1",
+                    (station_url, station_url),
+                )
+                me = cur.fetchone()
 
-        # 解析当前电台特征
-        tags_raw = me["tags_enriched"] or me["tags"] or ""
+        # 解析当前电台特征（库内无记录 → 用前端元数据兜底）
+        if me:
+            tags_raw = me["tags_enriched"] or me["tags"] or ""
+            lang_raw = me["language"] or ""
+            langcodes_raw = me["languagecodes"] or ""
+            cc_raw = me["countrycode"] or ""
+            country_raw = me["country"] or ""
+        else:
+            tags_raw = tags or ""
+            lang_raw = language or ""
+            langcodes_raw = ""
+            cc_raw = ""
+            country_raw = country or ""
+
         my_tags = [t.strip().lower() for t in tags_raw.split(",") if t.strip()]
-
-        lang_raw = me["language"] or ""
         my_langs = [l.strip().lower() for l in lang_raw.split(",") if l.strip()]
-        langcodes_raw = me["languagecodes"] or ""
         my_langcodes = [c.strip().lower() for c in langcodes_raw.split(",") if c.strip()]
+        country = (country_raw or "").strip().lower()
+        countrycode = (cc_raw or "").strip().lower()
 
-        country = (me["country"] or "").strip().lower()
-        countrycode = (me["countrycode"] or "").strip().lower()
+        # 1450：库内无记录时，台名词元也参与匹配（"Radio Swiss Jazz" → jazz/swiss 命中的台）
+        name_patterns = []
+        if not me:
+            for tok in _similar_name_tokens(name or ""):
+                if tok not in my_tags:
+                    my_tags.append(tok)
+                name_patterns.append(f"%{tok}%")
 
         if not (my_tags or my_langs or my_langcodes or countrycode or country):
             return {"total": 0, "limit": limit, "count": 0, "data": []}
@@ -3019,6 +3086,7 @@ def similar_stations(
             f" OR lower(COALESCE(s.languagecodes,'')) ILIKE ANY(%s)"
             f" OR lower(s.countrycode) ILIKE ANY(%s)"
             f" OR lower(s.country) ILIKE ANY(%s)"
+            f" OR lower(s.name) ILIKE ANY(%s)"
         )
 
         score_expr = (
@@ -3027,16 +3095,18 @@ def similar_stations(
             f" + CASE WHEN lower(COALESCE(s.languagecodes,'')) ILIKE ANY(%s) THEN 2 ELSE 0 END"
             f" + CASE WHEN lower(s.countrycode) ILIKE ANY(%s) THEN 1 ELSE 0 END"
             f" + CASE WHEN lower(s.country) ILIKE ANY(%s) THEN 1 ELSE 0 END"
+            f" + CASE WHEN lower(s.name) ILIKE ANY(%s) THEN 2 ELSE 0 END"
         )
 
         # 注意：score_expr 出现在 SELECT 子句（WHERE 之前），
-        # 参数占位符顺序必须按 SQL 中出现顺序排列：先 score 的 5 个，再 station_uuid，再 WHERE 的 5 个，最后 limit
+        # 参数占位符顺序必须按 SQL 中出现顺序排列：先 score 的 6 个，再排除项，再 WHERE 的 6 个，最后 limit
         score_params = [
             my_tags,       # tag_hits (score)
             lang_patterns, # language (score)
             code_patterns, # languagecodes (score)
             cc_patterns,   # countrycode (score)
             country_patterns,  # country (score)
+            name_patterns,  # name (score) —— 1450：库内无记录时才非空
         ]
         where_params = [
             my_tags,       # tag_hits (WHERE)
@@ -3044,7 +3114,16 @@ def similar_stations(
             code_patterns, # languagecodes (WHERE)
             cc_patterns,   # countrycode (WHERE)
             country_patterns,  # country (WHERE)
+            name_patterns,  # name (WHERE) —— 1450
         ]
+
+        # 1450：库内无记录（直连台）→ 按 URL 排除自身（库里没有它的 uuid）
+        if me:
+            exclude_clause = "s.station_uuid <> %s"
+            exclude_params = [me["station_uuid"]]
+        else:
+            exclude_clause = "(s.url IS DISTINCT FROM %s AND COALESCE(s.url_resolved,'') IS DISTINCT FROM %s)"
+            exclude_params = [station_url or "", station_url or ""]
 
         query_sql = f"""
             SELECT s.id, s.station_uuid, s.name, s.url, s.url_resolved,
@@ -3056,13 +3135,13 @@ def similar_stations(
                    s.geo_lat, s.geo_long, s.created_at, s.updated_at,
                    {score_expr} AS sim_score
             FROM stations s
-            WHERE s.is_active = true AND s.station_uuid <> %s
+            WHERE s.is_active = true AND {exclude_clause}
               AND ({match_cond})
             ORDER BY sim_score DESC, s.clickcount DESC
             LIMIT %s
         """
         # 排除当前电台用真实 station_uuid（me 可能通过数字 id 匹配到），避免 uuid 类型转换错误
-        params_sql = score_params + [me["station_uuid"]] + where_params + [limit]
+        params_sql = score_params + exclude_params + where_params + [limit]
 
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(query_sql, params_sql)
@@ -4150,30 +4229,45 @@ def get_date_status():
 
 @app.get("/api/v1/ai/describe")
 
-def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
+def ai_describe(station_uuid: Optional[str] = Query(None, description="电台 UUID"),
 
-                lang: str = Query("zh", description="语言: zh=中文, en=English")):
+                lang: str = Query("zh", description="语言: zh=中文, en=English"),
 
-    """AI 生成电台简介（支持多语言）"""
+                station_url: Optional[str] = Query(None, description="直连电台播放地址（uuid 查不到时按 URL 反查）"),
+
+                name: Optional[str] = Query(None, description="电台名（库内无记录时现场生成简介）"),
+
+                country: Optional[str] = Query(None, description="国家/地区（库内无记录时的简介素材）"),
+
+                language: Optional[str] = Query(None, description="语言（库内无记录时的简介素材）"),
+
+                tags: Optional[str] = Query(None, description="标签（库内无记录时的简介素材）")):
+
+    """AI 生成电台简介（支持多语言）
+
+    1450：直连台（direct-*，不在 stations 表里）也要有简介——先按 URL 反查库内电台，
+    查不到就用前端带来的 name/country/language/tags 现场生成（不写 station_schedules 缓存）。
+    """
 
     conn = get_conn()
 
     try:
 
         station = None
+        pseudo = False   # 1450：库内无记录，简介由前端元数据现场生成
 
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
 
             try:
 
                 # 先校验是否为合法 UUID，避免 Postgres 对非法字符串抛 uuid 语法错误
-                if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", station_uuid):
+                if station_uuid and re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", station_uuid):
                     cur.execute("SELECT * FROM stations WHERE station_uuid = %s", (station_uuid,))
                     row = cur.fetchone()
                 else:
                     row = None
 
-                if not row:
+                if not row and station_uuid:
 
                     # 传入值可能不是合法 uuid（如前端 fallback 到数值 id），改按 id 重试
 
@@ -4195,43 +4289,84 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
 
                 station = None
 
+        # 1450：直连台 URL 反查——收藏/历史里的台多数仍在库内，只是播放时没带 uuid
+        if not station and station_url:
+            try:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute("SELECT * FROM stations WHERE (url = %s OR url_resolved = %s) LIMIT 1", (station_url, station_url))
+                    row = cur.fetchone()
+                station = dict(row) if row else None
+                if station:
+                    station_uuid = str(station.get("station_uuid") or "")
+            except Exception:
+                station = None
+
+        # 1450：库内无记录 → 用前端元数据现场生成
+        if not station:
+            if not name:
+                raise HTTPException(404, "电台不存在")
+            station = {
+                "name": name,
+                "country": country or "",
+                "language": language or "",
+                "tags": tags or "",
+                "codec": "",
+                "bitrate": 0,
+                "delay_ms": 0,
+            }
+            pseudo = True
+            # 1450：进程内命中（同一台同语种 7 天内不重算 AI）
+            _pk = (str(name).strip().lower(), lang)
+            _hit = _PSEUDO_DESC_CACHE.get(_pk)
+            if _hit and (time.time() - _hit[0]) < _PSEUDO_DESC_TTL and _hit[1]:
+                return {
+                    "station_uuid": station_uuid or "",
+                    "name": name,
+                    "description": _hit[1],
+                    "subtitle": _hit[2],
+                    "source": "cached",
+                }
+
         if not station:
 
             raise HTTPException(404, "电台不存在")
         # 检查缓存（station_schedules 表的 description 字段）
         # description 按语言 JSON 存储: {"zh": "...", "en": "..."}，各语言独立缓存互不覆盖
         cached_desc = None
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("""
-                SELECT description, updated_at FROM station_schedules
-                WHERE station_uuid = %s AND description != ''
-            """, (station_uuid,))
-            row = cur.fetchone()
-            if row and row['description']:
-                # 缓存未过期（30 天内）。
-                # 电台的风格/定位/特色属高度静态信息，无需频繁重算；
-                # 放宽到 30 天可让闲时预热的简介长期命中，同时避开高峰期 AI 拥堵。
-                if row['updated_at'] and (datetime.now() - row['updated_at']).total_seconds() < 2592000:
-                    raw = row['description']
-                    try:
-                        desc_map = json.loads(raw)
-                        if isinstance(desc_map, dict) and lang in desc_map:
-                            _v = desc_map[lang]
-                            # JSON 缓存同样校验语言：zh 请求要求中文字符占比 >= 30%。
-                            # 历史英文污染缓存视为无效（跳过走重新生成），
-                            # 否则前端语言校验会静默丢弃导致"没有 AI 简介"
-                            if lang == 'zh' and isinstance(_v, str):
-                                _zh = len(re.findall(r'[\u4e00-\u9fff]', _v))
-                                if _zh / max(len(_v), 1) < 0.30:
-                                    _v = None
-                            if _v:
-                                cached_desc = _v
-                    except (ValueError, TypeError):
-                        # 旧版纯文本缓存（未按语言 JSON 存储）：
-                        # 通过内容语言特征判断是否与请求语言匹配，避免英文缓存被中文请求误用
-                        has_zh = bool(re.search(r'[\u4e00-\u9fff]', raw))
-                        if (lang == 'zh' and has_zh) or (lang != 'zh' and not has_zh):
-                            cached_desc = raw
+        # 1450：库内无记录（直连台）时 station_uuid 是 direct-* 这类非 uuid 串，
+        # 进缓存表查询会触发类型错误（station_schedules.station_uuid 是 uuid），因此直接跳过缓存。
+        if not pseudo:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("""
+                    SELECT description, updated_at FROM station_schedules
+                    WHERE station_uuid = %s AND description != ''
+                """, (station_uuid,))
+                row = cur.fetchone()
+                if row and row['description']:
+                    # 缓存未过期（30 天内）。
+                    # 电台的风格/定位/特色属高度静态信息，无需频繁重算；
+                    # 放宽到 30 天可让闲时预热的简介长期命中，同时避开高峰期 AI 拥堵。
+                    if row['updated_at'] and (datetime.now() - row['updated_at']).total_seconds() < 2592000:
+                        raw = row['description']
+                        try:
+                            desc_map = json.loads(raw)
+                            if isinstance(desc_map, dict) and lang in desc_map:
+                                _v = desc_map[lang]
+                                # JSON 缓存同样校验语言：zh 请求要求中文字符占比 >= 30%。
+                                # 历史英文污染缓存视为无效（跳过走重新生成），
+                                # 否则前端语言校验会静默丢弃导致"没有 AI 简介"
+                                if lang == 'zh' and isinstance(_v, str):
+                                    _zh = len(re.findall(r'[\u4e00-\u9fff]', _v))
+                                    if _zh / max(len(_v), 1) < 0.30:
+                                        _v = None
+                                if _v:
+                                    cached_desc = _v
+                        except (ValueError, TypeError):
+                            # 旧版纯文本缓存（未按语言 JSON 存储）：
+                            # 通过内容语言特征判断是否与请求语言匹配，避免英文缓存被中文请求误用
+                            has_zh = bool(re.search(r'[\u4e00-\u9fff]', raw))
+                            if (lang == 'zh' and has_zh) or (lang != 'zh' and not has_zh):
+                                cached_desc = raw
 
         if cached_desc:
             # 使用缓存，直接返回（兼容变体分隔符：---sep--- / ——sep--- / --sep-- 等）
@@ -4311,41 +4446,52 @@ def ai_describe(station_uuid: str = Query(..., description="电台 UUID"),
                 description = _strip_describe_noise(raw)
 
             # 保存到缓存表（按语言 JSON 存储，各语言独立互不覆盖）
+            # 1450：直连台（库内无记录）不落缓存——station_schedules.station_uuid 是 uuid，direct-* 写不进去
+            if not pseudo:
+                try:
+                    with conn.cursor() as cur:
+                        # 读取现有缓存，按语言合并
+                        desc_map = {}
+                        cur.execute("SELECT description FROM station_schedules WHERE station_uuid = %s", (station_uuid,))
+                        old_row = cur.fetchone()
+                        if old_row and old_row[0]:
+                            old_raw = old_row[0]
+                            try:
+                                parsed = json.loads(old_raw)
+                                if isinstance(parsed, dict):
+                                    desc_map = parsed
+                            except (ValueError, TypeError):
+                                # 旧版纯文本缓存：按内容语言归入对应语言键
+                                has_zh = bool(re.search(r'[\u4e00-\u9fff]', old_raw))
+                                desc_map['zh' if has_zh else 'en'] = old_raw
+                        desc_map[lang] = raw
+                        cur.execute("""
+                            INSERT INTO station_schedules (station_uuid, description, programs, timezone, source, created_at, updated_at)
+                            VALUES (%s, %s, '[]'::jsonb, '', 'ai_describe', NOW(), NOW())
+                            ON CONFLICT (station_uuid) DO UPDATE SET
+                                description = EXCLUDED.description,
+                                updated_at = NOW()
+                        """, (station_uuid, json.dumps(desc_map, ensure_ascii=False)))
+                    conn.commit()
+                except Exception as e:
+                    logger.warning(f"[describe] 缓存保存失败: {e}")
+
+
+
+
+
+
+
+
+
+        # 1450：直连台简介写入进程内缓存（不进 station_schedules）
+        if pseudo and description:
             try:
-                with conn.cursor() as cur:
-                    # 读取现有缓存，按语言合并
-                    desc_map = {}
-                    cur.execute("SELECT description FROM station_schedules WHERE station_uuid = %s", (station_uuid,))
-                    old_row = cur.fetchone()
-                    if old_row and old_row[0]:
-                        old_raw = old_row[0]
-                        try:
-                            parsed = json.loads(old_raw)
-                            if isinstance(parsed, dict):
-                                desc_map = parsed
-                        except (ValueError, TypeError):
-                            # 旧版纯文本缓存：按内容语言归入对应语言键
-                            has_zh = bool(re.search(r'[\u4e00-\u9fff]', old_raw))
-                            desc_map['zh' if has_zh else 'en'] = old_raw
-                    desc_map[lang] = raw
-                    cur.execute("""
-                        INSERT INTO station_schedules (station_uuid, description, programs, timezone, source, created_at, updated_at)
-                        VALUES (%s, %s, '[]'::jsonb, '', 'ai_describe', NOW(), NOW())
-                        ON CONFLICT (station_uuid) DO UPDATE SET
-                            description = EXCLUDED.description,
-                            updated_at = NOW()
-                    """, (station_uuid, json.dumps(desc_map, ensure_ascii=False)))
-                conn.commit()
-            except Exception as e:
-                logger.warning(f"[describe] 缓存保存失败: {e}")
-
-
-
-
-
-
-
-
+                if len(_PSEUDO_DESC_CACHE) >= _PSEUDO_DESC_MAX:
+                    _PSEUDO_DESC_CACHE.clear()
+                _PSEUDO_DESC_CACHE[(str(name or '').strip().lower(), lang)] = (time.time(), description, subtitle)
+            except Exception:
+                pass
 
         return {
 
