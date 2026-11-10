@@ -83,12 +83,20 @@
     }
 
     /**
-     * 1449：卡片/列表用的音质短标（诚实口径：给真实编码+码率，不抽象成 HQ/无损）。
-     *   无损编码（FLAC/WAV/ALAC） → 'FLAC' 这类编码名（金色）
-     *   其它有码率的流        → 'AAC 192' / '192k'（灰，等宽数字）
-     *   无码率也无可用编码     → ''（不显示，避免半屏空标）
-     * 注意：库里 FLAC 直播流多为 OGG 容器（codec 写成 OGG、码率 1400+），
-     *       这类按 Ogg-FLAC 处理，直接标 FLAC（Vorbis 到不了这个码率），仍算无损。
+     * 卡片/列表用的音质短标：只给档位结论，不给码率数字（用户 2026-11-10 定）。
+     *   hq       → 'HQ'（蓝）
+     *   lossless → 'LL'（金）
+     *   其它档位（standard/low/unknown）→ ''（不显示）
+     */
+    function qualityBadge(st) {
+        var tier = st ? qualityTier(st) : '';
+        if (tier === 'lossless') return { text: 'LL', cls: 'q-ll' };
+        if (tier === 'hq') return { text: 'HQ', cls: 'q-hq' };
+        return null;
+    }
+
+    /**
+     * 详情/信息页用的完整音质描述（保留真实编码与码率）。
      * @returns {{text: string, lossless: boolean}|null}
      */
     function qualityLabel(st) {
@@ -102,14 +110,16 @@
         return { text: (canon ? canon + ' ' : '') + br, lossless: br >= 900 };
     }
 
-    /** 卡片 meta 行里的音质标 HTML（无数据返回空串） */
+    /** 卡片 meta 行里的音质徽标 HTML（HQ / LL；无档位返回空串） */
     function qualityTagHtml(st) {
-        var q = qualityLabel(st);
-        if (!q) return '';
-        return '<span class="q-tag' + (q.lossless ? ' lossless' : '') + '">' + q.text + '</span>';
+        var b = qualityBadge(st);
+        if (!b) return '';
+        // 保留 q-tag 类：卡片 CSS 用 `> :not(.q-tag){display:none}` 只放行这一枚标
+        return '<span class="q-tag ' + b.cls + '">' + b.text + '</span>';
     }
 
     window.qualityTier = qualityTier;
+    window.qualityBadge = qualityBadge;
     window.qualityLabel = qualityLabel;
     window.qualityTagHtml = qualityTagHtml;
     window.renderHqBadge = renderHqBadge;

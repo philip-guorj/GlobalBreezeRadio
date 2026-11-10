@@ -7776,3 +7776,11 @@ html.br-dark-mode .q-tag.lossless { color: #d8b25c; }
     min-height: 12px;
 }
 .pl-info-q:empty { display: none; }
+
+/* ===== 1449/1459：卡片音质徽标——只给档位结论，不给码率数字 =====
+   HQ＝高品质（蓝，与 tz-bar 旧染色同色系），LL＝无损（金，与收藏星同色系）；
+   普通/低码/无数据不显示（不做灰标，避免满屏噪音）。 */
+.q-tag.q-hq { color: #3d86cf; font-weight: 700; letter-spacing: .06em; }
+.q-tag.q-ll { color: #b3892c; font-weight: 700; letter-spacing: .06em; }
+html.br-dark-mode .q-tag.q-hq { color: #7cc0ff; }
+html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
