@@ -89,9 +89,12 @@
             var sid = st.id || st.station_uuid || '';
             var url = resolveStreamUrl(st) || '';
             var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
+            var _qHtml = (window.qualityTagHtml ? window.qualityTagHtml(st) : '');
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
+                // 1449：音质短标（探索/搜索结果卡；无编码也无码率的台不显示）
+                + (_qHtml ? '<div class="category-card-meta">' + _qHtml + '</div>' : '')
                 + '</div>';
         });
         if (typeof window._bindCategoryItemEvents === 'function') {
@@ -184,6 +187,11 @@
             _showExploreNeedKwHint(keyword);
             return;
         }
+        // 有关键词/筛选时，结果优先：收起磁贴墙和语种行，避免用户还要先滚过几十个磁贴。
+        var _tiles = document.getElementById('exploreTiles');
+        if (_tiles) _tiles.style.display = 'none';
+        var _langRow = document.querySelector('.explore-lang-row');
+        if (_langRow) _langRow.style.display = 'none';
         _exploreState.keyword = kw;
         _exploreFetchAPI(kw, ++_exploreReqSeq, resultsEl);
     };
@@ -223,6 +231,11 @@
             if (kwInput) kwInput.focus();
             return;
         }
+
+        var _tiles2 = document.getElementById('exploreTiles');
+        if (_tiles2) _tiles2.style.display = 'none';
+        var _langRow2 = document.querySelector('.explore-lang-row');
+        if (_langRow2) _langRow2.style.display = 'none';
 
         window._syncExploreAiLock();
         var isVip = !!(window.Entitlement && window.Entitlement.isVip && window.Entitlement.isVip());

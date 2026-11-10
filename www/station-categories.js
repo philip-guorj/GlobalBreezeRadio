@@ -358,14 +358,13 @@ function _renderRecommendPage(container) {
         var isPlaying = _isStationPlaying(station);
         var cls = 'recommend-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
+        var qtag = (window.qualityTagHtml ? window.qualityTagHtml(station) : '');
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
             + '<span class="recommend-card-label">'
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
-            + '<span class="recommend-card-meta">'
-                        + (window.qualityTagHtml ? window.qualityTagHtml(station) : '')
-                        + '</span>'
+            + (qtag ? '<span class="recommend-card-meta">' + qtag + '</span>' : '')
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';

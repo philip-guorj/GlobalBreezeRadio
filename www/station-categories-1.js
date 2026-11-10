@@ -164,6 +164,7 @@
             });
             hdr.addEventListener('keydown', function(e) {
                 if (e.key !== 'Enter' && e.key !== ' ') return;
+                if (e.target && e.target.closest && e.target.closest('.rec-sec-edit')) return;
                 e.preventDefault();
                 hdr.click();
             });
