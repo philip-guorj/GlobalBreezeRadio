@@ -87,6 +87,8 @@
      *   无损编码（FLAC/WAV/ALAC） → 'FLAC' 这类编码名（金色）
      *   其它有码率的流        → 'AAC 192' / '192k'（灰，等宽数字）
      *   无码率也无可用编码     → ''（不显示，避免半屏空标）
+     * 注意：库里 FLAC 直播流多为 OGG 容器（codec 写成 OGG、码率 1400+），
+     *       这类按 Ogg-FLAC 处理，直接标 FLAC（Vorbis 到不了这个码率），仍算无损。
      * @returns {{text: string, lossless: boolean}|null}
      */
     function qualityLabel(st) {
@@ -95,7 +97,9 @@
         if (canon && LOSSLESS_CODECS[canon]) return { text: canon, lossless: true };
         var br = (typeof st.bitrate === 'number') ? st.bitrate : parseInt(st.bitrate, 10);
         if (isNaN(br) || br <= 0) return null;
-        return { text: (canon ? canon + ' ' : '') + br, lossless: false };
+        // Ogg 容器 + 超高码率 = Ogg FLAC（Vorbis 实际到不了 900k 以上）
+        if (br >= 900 && (canon === 'OGG' || !canon)) return { text: 'FLAC', lossless: true };
+        return { text: (canon ? canon + ' ' : '') + br, lossless: br >= 900 };
     }
 
     /** 卡片 meta 行里的音质标 HTML（无数据返回空串） */
