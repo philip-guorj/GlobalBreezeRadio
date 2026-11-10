@@ -7261,7 +7261,7 @@ html.br-dark-mode .pl-dial-ring { stroke: rgba(255,255,255,.22); }
 html.br-dark-mode .pl-knob-pointer { stroke: rgba(255,255,255,.9); }
 html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-art-wrap { width: 56%; aspect-ratio: 1 / 1; border-radius: 28px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.pl-art { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pl-art { width: 100%; height: 100%; object-fit: contain; display: block; animation: plSpin 14s linear infinite; animation-play-state: paused; }
 .pl-is-playing .pl-art { animation-play-state: running; }
 @keyframes plSpin { to { transform: rotate(360deg); } }
 .pl-name { margin-top: 26px; font-size: 21px; font-weight: 650; letter-spacing: 0.2px; max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
@@ -7712,7 +7712,6 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 .spp-mini-expand { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 .spp-mini-marquee { min-width: 0; }
 .spp-mini-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spp-mini.playing .spp-mini-logo,
 .spp-mini.playing .spp-mini-text { animation: none !important; }
 
 /* 首访：小屏先让表单可用；主按钮与模式保持 44px 热区 */
