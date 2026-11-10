@@ -724,18 +724,7 @@
         }
 
         // 先搜索、再探索：搜索框是首屏主角；场景 chip 一键出结果；类型/地区磁贴墙在其下。
-        var quickCats = [
-            ['music_all', 'exploreMusic', '音乐'],
-            ['news', 'exploreNews', '新闻'],
-            ['talk', 'exploreTalk', '谈话'],
-            ['sports', 'exploreSports', '体育'],
-            ['economy', 'exploreEconomy', '财经'],
-            ['kids', 'exploreKids', '儿童']
-        ];
-        var quickHtml = '';
-        for (var qi = 0; qi < quickCats.length; qi++) {
-            quickHtml += '<button type="button" class="explore-quick-chip" onclick="_exploreQuickChip(\'' + quickCats[qi][0] + '\')">' + _t(quickCats[qi][1], quickCats[qi][2]) + '</button>';
-        }
+        // 1475：探索页「快速筛选」行（音乐/新闻/谈话/体育/财经/儿童）已删除——类型磁贴墙已覆盖同一入口
         var html = '<div class="explore-container">'
             + '<div class="serif-group-title serif-accent-bar" style="margin-bottom:16px;">' + _t('exploreTitle', '探索') + '<span class="serif-group-title-sub">' + _t('exploreSub', '按地区、类型、场景筛选') + '</span></div>'
             + '<div class="explore-section explore-search-card">'
@@ -746,7 +735,6 @@
             + '    </div>'
             + '    <button class="explore-search-btn" id="exploreSearchBtn" onclick="_doExploreSearchUnified()">' + _t('exploreSearch') + '</button>'
             + '  </div>'
-            + '  <div class="explore-quick-row">' + quickHtml + '</div>'
             + '  <div class="explore-search-meta">'
             + '    <label class="explore-ai-opt" id="exploreAiOpt" hidden><input type="checkbox" id="exploreAiOptChk" onchange="_setExploreAiPref(this.checked)"><span>' + _t('exploreAiPlain', '大白话') + '</span></label>'
             + '    <button class="explore-reset-link" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
@@ -997,7 +985,7 @@
     var _LANG_GREET = {
         chinese: '你好', english: 'Hello', japanese: 'こんにちは', korean: '안녕하세요',
         french: 'Bonjour', german: 'Hallo', spanish: 'Hola', portuguese: 'Olá',
-        italian: 'Ciao', russian: 'Привет', arabic: 'مرح바'.replace('مرحبا','مرحبا'), persian: 'سلام',
+        italian: 'Ciao', russian: 'Привет', arabic: 'مرحبا', persian: 'سلام',
         vietnamese: 'Xin chào', thai: 'สวัสดี', greek: 'Γειά', dutch: 'Hoi',
         polish: 'Cześć', romanian: 'Salut', hindi: 'नमस्ते', serbian: 'Здраво',
         tamil: 'வணக்கம்', turkish: 'Merhaba', ukrainian: 'Привіт', hungarian: 'Szia',
@@ -1098,13 +1086,30 @@
         });
         // 语种组：与类型/地区同规格磁贴（Top 12，按台数降序）；点击即按语种筛选出列表
         _exploreFetchTtl('/languages?limit=12', function(j) {
+            var _t = window.t || function(k, fb) { return fb || k; };
             var rows = (j && j.data) || [];
             if (!rows.length) { hideGroup('exploreTilesLang'); return; }
+            // 1474：图标改成本语种的「你好」（旧 003 版就是这个口径，CSS 里已有 .explore-lang-greet）
+            var _greetFs = function (g) {
+                var w = 0;
+                for (var ci = 0; ci < g.length; ci++) {
+                    w += /[\u3000-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/.test(g.charAt(ci)) ? 1 : 0.55;
+                }
+                return Math.max(10, Math.min(15, Math.floor(66 / Math.max(w, 1))));
+            };
             var langTiles = rows.map(function(d, i) {
                 var key = _langServerName(d.code);      // en → english（服务端 /stations 语种筛选用的口径）
                 var meta = _exploreLangMeta(key);
-                return _exploreTileBtn({ value: key, emoji: meta.emoji, grad: meta.grad }, d.total,
-                    'onclick="_exploreTileLang(\'' + key + '\')"', i * 30, _tileLangDisp(key));
+                var greet = _langGreet(key) || meta.emoji;
+                var badge = d.total ? d.total.toLocaleString('en-US') + ' ' + _t('stationUnit', '台') : '';
+                return '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, '
+                        + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" '
+                        + 'onclick="_exploreTileLang(\'' + key + '\')">'
+                    + '<span class="explore-tile-icon explore-lang-greet" style="--greet-fs:' + _greetFs(greet) + 'px">'
+                        + _escapeHtml(greet) + '</span>'
+                    + '<span class="explore-tile-name">' + _escapeHtml(_tileLangDisp(key)) + '</span>'
+                    + (badge ? '<span class="explore-tile-badge">' + badge + '</span>' : '')
+                    + '</button>';
             });
             document.getElementById('exploreTilesLang').innerHTML = langTiles.join('');
         });

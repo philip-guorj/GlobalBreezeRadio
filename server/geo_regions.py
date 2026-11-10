@@ -60,11 +60,11 @@ CN_STATES: Dict[str, List[str]] = {
     "Anhui": ["Anhwei", "安徽", "合肥"],
     "Fujian": ["Fukien", "福建"],
     "Jiangxi": ["Kiangsi", "江西"],
-    "Shandong": ["Shantung", "山东"],
+    "Shandong": ["Shantung", "山东", "Jinan", "济南", "Qingdao", "青岛", "Anqiu", "安丘", "安丘市"],
     "Henan": ["Honan", "河南"],
     "Hubei": ["Hupei", "Hupeh", "湖北"],
-    "Hunan": ["湖南", "huna"],
-    "Guangdong": ["Kwangtung", "Canton", "广东"],
+    "Hunan": ["湖南", "huna", "hun"],
+    "Guangdong": ["Kwangtung", "Canton", "广东", "Guangzhou", "广州", "Shenzhen", "深圳"],
     "Guangxi": ["Kwangsi", "广西"],
     "Hainan": ["海南"],
     "Chongqing": ["Chungking", "重庆"],
@@ -86,6 +86,8 @@ CN_STATES: Dict[str, List[str]] = {
 _NON_PROVINCE = {
     "", "others", "other", "national", "nationwide", "cctv", "cetv", "music",
     "various", "china", "worldwide", "international", "unknown", "n/a", "none",
+    # 1476：复合脏值（来自上游目录，无地理意义），不能出现在省州列表里
+    "taiwan hongkong", "taiwan, hongkong", "hongkong taiwan",
 }
 
 #: 视为"使用本表归并"的国家/地区代码（空码也尝试，兼容只传省名的调用）。
@@ -130,7 +132,13 @@ def is_province_like(country_code: Optional[str], state: Optional[str]) -> bool:
     cc = (country_code or "").upper()
     text = (state or "").strip()
     if cc in _CN_SCOPE:
-        return text.lower() not in _NON_PROVINCE
+        low = text.lower()
+        if low in _NON_PROVINCE:
+            return False
+        # 1476：白名单制——只有规范省名或别名表命中才放行。
+        # 之前是黑名单（只要不是 Others/CCTV 就放行），于是 Guangzhou / 安丘市 / hun
+        # 这类城市名、缩写、脏值全漏进了省州选择器。
+        return low in _ALIAS_TO_CANON
     return bool(text)
 
 
