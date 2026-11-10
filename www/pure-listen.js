@@ -499,12 +499,8 @@
                                 '<button type="button" class="pl-ctl pl-next" id="plNextBtn" aria-label="' + t('pureNext', '下一台') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l10 7-10 7z"/></svg></button>' +
                                 '<button type="button" class="pl-sub-ctl pl-star" id="plFavBtn" aria-label="' + t('pureFav', '收藏') + '">' +
                                     '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon class="pl-star-shape" points="12 3.6 14.46 9.02 20.36 9.75 15.98 13.66 17.06 19.5 12 16.6 6.94 19.5 8.02 13.66 3.64 9.75 9.54 9.02"/></svg>' +
-                                    '<span class="pl-sub-lab"></span>' +
                                 '</button>' +
                             '</div>' +
-                        '</div>' +
-                        '<div class="pl-dots" id="plDots">' +
-                            '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
                         '</div>' +
                         '<div class="pl-hint" id="plHint"></div>' +
                     '</section>' +
@@ -516,7 +512,7 @@
                             '<div class="pl-info-q" id="plInfoQ"></div>' +
                             // 1465：封面页搬来的「现在播放 / 当前曲目」
                             '<div class="pl-progs" id="plProgs" style="display:none"></div>' +
-                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span><button type="button" class="pl-info-toggle" id="plInfoToggle" aria-expanded="false"></button></div>' +
+                            '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span></div>' +
                             // 1449：信息页分享按钮（复刻原浮动播放页 spp-action：图标在上、文字在下）——放在 AI 简介文字正下方
                             '<div class="pl-info-share">' +
                                 '<button type="button" class="pl-share" id="plShareBtn">' +
@@ -531,6 +527,10 @@
                         '<div class="pl-sim-grid" id="plSimList"></div>' +
                         '<div class="pl-sim-reason" id="plSimReason"></div>' +
                     '</section>' +
+                '</div>' +
+                // 1467：翻页点常驻三页，落在页脚（提示语上方）这一更次要的位置
+                '<div class="pl-dots" id="plDots">' +
+                    '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
                 '</div>' +
                 '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureExit', '退出') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 11.6 13 5 19.6 6.4 21 13 14.4 19.6 21 21 19.6 14.4 13 21 6.4 19.6 5 13 11.6z"/></svg></button>' +
             '</div>';
@@ -549,7 +549,6 @@
         el.infoAI = $('plInfoAI');
         el.infoAILabel = $('plInfoAILabel');
         el.infoBox = $('plInfoAIBox');
-        el.infoToggle = $('plInfoToggle');
         el.shareBtn = $('plShareBtn');
         el.infoQ = $('plInfoQ');
         el.simList = $('plSimList'); el.simReason = $('plSimReason');
@@ -570,13 +569,6 @@
         if (el.shareBtn) el.shareBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             if (typeof window.shareCurrentStation === 'function') window.shareCurrentStation(currentStation());
-        });
-        if (el.infoToggle) el.infoToggle.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var open = !el.infoBox.classList.contains('pl-ai-open');
-            el.infoBox.classList.toggle('pl-ai-open', open);
-            el.infoToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            el.infoToggle.textContent = open ? t('pureShowLess', '收起') : t('pureShowMore', '展开');
         });
         // 1419：收藏星（下一台下方）——点按 收藏/取消 当前台（复用收藏页同一套 入库/云同步/栏目刷新 通道）
         el.favBtn.addEventListener('click', function (e) {
@@ -986,12 +978,6 @@
         if (stationKey(currentStation()) !== uuid) return;
         el.infoAI.textContent = text;
         if (el.infoBox) el.infoBox.classList.remove('pl-ai-open');
-        if (el.infoToggle) {
-            var show = String(text || '').length > 180;
-            el.infoToggle.classList.toggle('pl-show', show);
-            el.infoToggle.setAttribute('aria-expanded', 'false');
-            el.infoToggle.textContent = t('pureShowMore', '展开');
-        }
     }
     // 信息页 AI 简介块：非 VIP 显示权益锁（点按弹开通引导），VIP 才发请求
     function renderAIBlock(st) {
@@ -1001,7 +987,6 @@
             box.classList.add('pl-vip-lock');
             el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
             el.infoAI.textContent = t('pureVipAI', 'AI 简介为 VIP 权益，开通后可用');
-            if (el.infoToggle) el.infoToggle.classList.remove('pl-show');
             box.onclick = function () { showVipPrompt('AI 简介'); };
             return;
         }
@@ -1009,7 +994,6 @@
         box.onclick = null;
         el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
         el.infoAI.textContent = '';
-        if (el.infoToggle) el.infoToggle.classList.remove('pl-show');
         loadAI(st);
     }
     function renderPlayState(paused) {
@@ -1052,7 +1036,8 @@
         var end = getSleepEnd();
         var active = !!end;
         el.sleepBtn.classList.toggle('pl-on', active);
-        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep((end - Date.now()) / 1000) : t('pureSleep', '定时关闭');
+        // 1468：定时/收藏不再常显文字说明；这里只留「倒计时」这一状态数字
+        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep((end - Date.now()) / 1000) : '';
         var opts = el.sleepMenu ? el.sleepMenu.children : [];
         for (var i = 0; i < opts.length; i++) {
             var m = parseInt(opts[i].getAttribute('data-plsleep'), 10) || 0;
@@ -1188,8 +1173,6 @@
             sopts[si2].textContent = mm > 0 ? mm + ' ' + t('pureMin', '分钟') : t('pureSleepOff', '取消定时');
         }
         if (el.sleepBtn) el.sleepBtn.setAttribute('aria-label', t('pureSleep', '定时关闭'));
-        var starLab = el.favBtn ? el.favBtn.querySelector('.pl-sub-lab') : null;
-        if (starLab) starLab.textContent = t('pureFav', '收藏'); // 1436：收藏/定时更明显——常显文字标签
         refreshStar();
         renderSleepBtn();
     }

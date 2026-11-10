@@ -7286,7 +7286,7 @@ html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
 .pl-src-btn.pl-src-active { opacity: 1; background: #1d1a13; color: #f4f2ef; }
 html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d13; }
 /* 换台键 + 播放键：单色朴素（去玻璃拟态/脉冲光晕），播放/暂停图标随态 */
-.pl-ctrls { margin-top: 24px; display: flex; align-items: center; gap: 28px; }
+.pl-ctrls { margin-top: 40px; display: flex; align-items: center; gap: 28px; }
 .pl-ctl { background: none; border: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
 .pl-ctl svg { width: 22px; height: 22px; fill: currentColor; display: block; }
 .pl-ctl:active { opacity: 1; transform: scale(.92); }
@@ -7296,7 +7296,10 @@ html.br-dark-mode .pl-src-btn.pl-src-active { background: #e8e9ee; color: #0a0d1
 .pl-sub-ctl { border: none; background: none; padding: 0; min-width: 44px; min-height: 44px; cursor: pointer; color: inherit; opacity: .8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; transition: opacity .15s ease, transform .15s ease; }
 .pl-sub-ctl svg { width: 18px; height: 18px; display: block; }
 .pl-sub-ctl:active { opacity: 1; transform: scale(.92); }
-.pl-sub-lab { font-size: 9px; line-height: 1.1; min-height: 10px; opacity: .8; font-variant-numeric: tabular-nums; }
+/* 1468：定时/收藏去掉常显文字（「定时关闭」「收藏」），只在定时生效时显示剩余时间；
+   空标签不占位，两个子控件的图标因此垂直对齐。 */
+.pl-sub-lab { font-size: 9px; line-height: 1.1; min-height: 0; opacity: .8; font-variant-numeric: tabular-nums; }
+.pl-sub-lab:empty { display: none; }
 .pl-sub-ctl.pl-on { opacity: 1; }
 .pl-star .pl-star-shape { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; transition: fill .18s ease; }
 .pl-star-on .pl-star-shape { fill: #d9a441; stroke: #d9a441; }
@@ -7316,9 +7319,9 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play .pl-ico-play { display: block; }
 .pl-play.pl-playing .pl-ico-play { display: none; }
 .pl-play.pl-playing .pl-ico-pause { display: block; }
-.pl-dots { margin-top: 20px; display: flex; gap: 7px; }
-.pl-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; opacity: 0.25; transition: width 0.25s ease, opacity 0.25s ease; }
-.pl-dot-on { width: 18px; opacity: 0.8; }
+.pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); margin: 0; display: flex; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
+.pl-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; opacity: 0.22; transition: width 0.25s ease, opacity 0.25s ease; }
+.pl-dot-on { width: 16px; opacity: 0.72; }
 .pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; opacity: 0.5; line-height: 1.5; padding: 0 24px; }
 /* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */
 .pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.7; letter-spacing: 1px; }
@@ -7333,10 +7336,8 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 /* AI 简介（1391：VIP 权益）——小字区块，锁定态可点弹开通引导 */
 /* 1409：AI 简介成为信息页主体，字号放大一档、对比度提高 */
 .pl-info-ai { display: block; margin: 4px 0 0; font-size: 14px; line-height: 1.8; opacity: .85; }
-.pl-info-ai-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.pl-info-ai.pl-ai-open .pl-info-ai-text { display: block; -webkit-line-clamp: unset; overflow: visible; }
-.pl-info-toggle { display: none; margin-top: 8px; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; opacity: .72; }
-.pl-info-toggle.pl-show { display: inline-flex; align-items: center; }
+/* 1467：AI 简介一次显示完整，不再折行截断、不再有「展开/收起」（信息卡自身 max-height:72vh + overflow-y:auto 承担滚动） */
+.pl-info-ai-text { display: block; overflow: visible; }
 .pl-info-ai-lab { display: block; font-size: 11px; opacity: .8; margin-bottom: 6px; letter-spacing: 1px; }
 .pl-info-ai.pl-vip-lock { cursor: pointer; opacity: .7; }
 .pl-info-ai.pl-vip-lock .pl-info-ai-text::before { content: '🔒 '; }
@@ -7730,7 +7731,6 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 }
 
 /* 极简页：收起视觉体积，AI 简介四行后可展开 */
-.pl-info-toggle.pl-show { display: inline-flex; }
 .pl-sim-more { grid-column: 1 / -1; min-height: 44px; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--glass-bg); color: inherit; font-size: var(--font-12); cursor: pointer; opacity: .8; }
 .pl-sim-more:active { transform: scale(.98); opacity: 1; }
 .category-empty-rich { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 20px 40px; }
