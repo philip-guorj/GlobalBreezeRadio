@@ -3300,6 +3300,60 @@ def list_explore_categories():
     ]}
 
 
+@app.get("/api/v1/stations/nearby")
+@_api_ttl_cache(ttl=600)
+def list_nearby_stations(
+    country: Optional[str] = Query(None, description="国家代码，如 CN"),
+    state: Optional[str] = Query(None, description="州/省，如 Beijing / 广东"),
+    limit: int = Query(120, ge=1, le=300, description="返回条数上限"),
+    platform: Optional[str] = Query(None, description="客户端平台（仅参与缓存 key）"),
+):
+    """附近电台：按国家/省份浏览，**不受会员搜索深度门控限制**（1477）。
+
+    与 /stations 的区别：
+      1. 不走 entitlement 门控——首页「附近电台」是浏览入口而非搜索；
+      2. 不按在线状态过滤（用户看到的是「这个省有多少台」，离线台排到后面由客户端排序）。
+    排序：可播优先（lastcheckok 且 delay_ms>0）→ clickcount 降序。
+    """
+    conditions = ["is_active = true"]
+    params: list = []
+    if country:
+        conditions.append("countrycode = %s")
+        params.append(country.upper())
+    if state:
+        state_condition = geo_regions.build_state_condition("state", country, state, params)
+        if state_condition:
+            conditions.append(state_condition)
+    where_clause = "WHERE " + " AND ".join(conditions)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT count(*) AS total FROM stations " + where_clause, params
+            )
+            total = int(cur.fetchone()["total"] or 0)
+            cur.execute(
+                """SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
+                          country, countrycode, state, language, languagecodes,
+                          tags, codec, bitrate, hls, votes, delay_ms,
+                          clickcount, clicktrend, stream_type,
+                          lastcheckok, lastchecktime,
+                          audio_speech_rate, audio_type,
+                          loudness_db, loudness_measured_at, gain_db,
+                          geo_lat, geo_long,
+                          created_at, updated_at
+                   FROM stations """ + where_clause
+                + " ORDER BY (lastcheckok = true AND delay_ms > 0) DESC, clickcount DESC NULLS LAST"
+                + " LIMIT %s",
+                params + [limit],
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    data = _annotate_duplicate_display([dict(r) for r in rows])
+    return {"total": total, "limit": limit, "count": len(data), "data": data}
+
+
 @app.get("/api/v1/states")
 @_api_ttl_cache(ttl=3600)
 def list_states(country: str = Query(..., description="国家代码，如 CN, US")):

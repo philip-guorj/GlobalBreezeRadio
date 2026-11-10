@@ -306,7 +306,7 @@ function _renderRecommendPage(container) {
     // ================= 推荐页通用常量 =================
     var RECOMMEND_GRID_MAX = 12;  // 推荐页网格栏目（猜你喜欢/本地热播/全球热播）条数上限
     var RECOMMEND_PLAYLIST_MAX = 12;  // 推荐页「场景歌单」一栏的电台总数上限（不提供「显示更多」）
-    var NEARBY_MAX = 90;     // 附近电台加载上限
+    var NEARBY_MAX = 200;    // 附近电台加载上限（1477：由 90 提到 200，配合 /stations/nearby 全量）
     var HOT_MAX = 30;        // 热播上限：本地热播/全球热播的栏目与"查看全部"列表均不超过 30 条
 
     /**

@@ -1072,9 +1072,12 @@
         var collected = [];
         var seen = {};
 
+        // 1477：走 /stations/nearby（不受会员搜索深度门控，不按在线状态裁剪），
+        // 一次拿满整个省/州，首屏 12 个 +「显示更多」分段放出
+        var NEARBY_LIMIT = 200;
         function _pull(stateKey) {
-            var url = apiBase + '/stations?country=' + encodeURIComponent(cc)
-                + '&status=online&sort=clickcount&order=desc&limit=' + NEARBY_MAX;
+            var url = apiBase + '/stations/nearby?country=' + encodeURIComponent(cc)
+                + '&limit=' + NEARBY_LIMIT;
             if (stateKey) url += '&state=' + encodeURIComponent(stateKey);
             return fetch(url, { mode: 'cors' })
                 .then(function(r) { return r.ok ? r.json() : null; })
@@ -1098,7 +1101,7 @@
         var p = Promise.resolve();
         steps.forEach(function(k) {
             p = p.then(function() {
-                if (collected.length >= NEARBY_MAX) return;   // 已够上限条数，无需继续
+                if (collected.length >= NEARBY_LIMIT) return;   // 已够上限条数，无需继续
                 return _pull(k);
             });
         });
@@ -1131,7 +1134,7 @@
                          - _haversineDist(userLat, userLon, bLat, bLon);
                 });
             }
-            window.NEARBY_STATIONS = collected.slice(0, NEARBY_MAX);
+            window.NEARBY_STATIONS = collected.slice(0, NEARBY_LIMIT);
             window._nearbyCacheMeta = { cc: cc, state: loc.state || '' };
             _writeNearbyCache(cc, loc.state, loc.state_name, window.NEARBY_STATIONS);
             console.log('[nearby] ' + cc + (loc.state_name ? '/' + loc.state_name : '') + ' → ' + window.NEARBY_STATIONS.length + ' 个附近电台');
