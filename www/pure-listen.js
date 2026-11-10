@@ -389,6 +389,14 @@
         return parts.join(' · ');
     }
 
+    // 1459：封面圆环右上角的音质结论标（HQ / LL），无档位时整枚消失
+    function renderDialQuality(st) {
+        if (!el.dialQ) return;
+        var b = (typeof window.qualityBadge === 'function') ? window.qualityBadge(st) : null;
+        el.dialQ.textContent = b ? b.text : '';
+        el.dialQ.className = 'pl-dial-q' + (b ? ' ' + b.cls : '');
+    }
+
     // 1450：直连台（direct-*）不在 stations 表里 → 额外带上 URL/台名/标签等，
     // 服务端据此「按 URL 反查库内电台」或「用元数据现场构造特征」，让直连台也有 AI 简介与相似推荐。
     function directApiParams(st, uuid) {
@@ -460,6 +468,8 @@
                             '<div class="pl-dial">' +
                                 '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true"><circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle><g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
+                                // 1459：圆环右上角的音质结论标（HQ / LL；无档位不显示）
+                                '<span class="pl-dial-q" id="plDialQ"></span>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
                             '<div class="pl-progs" id="plProgs" style="display:none"></div>' +
@@ -527,6 +537,7 @@
         try { root.inert = true; } catch (e) {}
 
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName');
+        el.dialQ = $('plDialQ');
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.favBtn = $('plFavBtn'); el.sleepBtn = $('plSleepBtn'); el.sleepLab = $('plSleepLab'); el.sleepMenu = $('plSleepMenu');
@@ -846,6 +857,7 @@
             el.infoName.textContent = '';
             el.infoAI.textContent = '';
             if (el.infoQ) el.infoQ.textContent = '';
+            if (el.dialQ) { el.dialQ.textContent = ''; el.dialQ.className = 'pl-dial-q'; }
             if (el.shareBtn) el.shareBtn.style.display = 'none';
             return;
         }
@@ -863,6 +875,7 @@
         if (res && res.kind !== 'app') el.bg.style.backgroundImage = 'url("' + src + '")';
         else el.bg.style.backgroundImage = '';
         el.infoName.textContent = stationName(st);
+        renderDialQuality(st); // 1459：圆环右上角 HQ / LL
         if (el.infoQ) el.infoQ.textContent = qualityLine(st); // 1449：编码 · 码率 · 档位
         // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
         if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }

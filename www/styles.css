@@ -7784,3 +7784,24 @@ html.br-dark-mode .q-tag.lossless { color: #d8b25c; }
 .q-tag.q-ll { color: #b3892c; font-weight: 700; letter-spacing: .06em; }
 html.br-dark-mode .q-tag.q-hq { color: #7cc0ff; }
 html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
+
+/* ===== 1459：极简页封面圆环右上角的音质标（HQ / LL）=====
+   位置贴在 45° 环点上（ring r=121/125 ≈ 96.8%，故 15%=右侧环线），无底色、无边框，
+   仅靠字重与色相区分；无档位时元素为空 → :empty 直接不占位。 */
+.pl-dial-q {
+    position: absolute;
+    top: 15%;
+    right: 15%;
+    transform: translate(50%, -50%);
+    font-size: var(--font-11);
+    font-weight: 700;
+    letter-spacing: .08em;
+    line-height: 1;
+    color: #3d86cf;
+    text-shadow: 0 1px 3px rgba(255, 255, 255, .8);
+    pointer-events: none;
+}
+.pl-dial-q:empty { display: none; }
+.pl-dial-q.q-ll { color: #b3892c; }
+html.br-dark-mode .pl-dial-q { color: #7cc0ff; text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
+html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
