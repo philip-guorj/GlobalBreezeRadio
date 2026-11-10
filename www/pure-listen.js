@@ -218,7 +218,7 @@
                 for (var k = 0; k < srcSections.length; k++) {
                     var sc = srcSections[k];
                     var lab = sc.i18n ? t(sc.i18n, sc.fb) : sc.fb;
-                    html += '<button type="button" class="pl-src-btn" data-plsrc="' + sc.key + '" aria-pressed="false">' + lab + '</button>';
+                    html += '<button type="button" class="pl-src-btn" data-plsrc="' + sc.key + '" aria-pressed="false"><span class="pl-src-lab">' + lab + '</span></button>';
                 }
                 host.innerHTML = html;
                 btns = document.querySelectorAll('.pl-src-btn');
@@ -443,7 +443,7 @@
         var srcBtns = '';
         for (var si = 0; si < SRC_SECTIONS.length; si++) {
             var sc = SRC_SECTIONS[si];
-            srcBtns += '<button type="button" class="pl-src-btn" data-plsrc="' + sc.key + '" aria-pressed="false">' + t(sc.i18n, sc.fb) + '</button>';
+            srcBtns += '<button type="button" class="pl-src-btn" data-plsrc="' + sc.key + '" aria-pressed="false"><span class="pl-src-lab">' + t(sc.i18n, sc.fb) + '</span></button>';
         }
         root = document.createElement('div');
         root.id = 'pureListenView';
@@ -1157,7 +1157,11 @@
         for (var i = 0; i < srcBtns.length; i++) {
             var k = srcBtns[i].getAttribute('data-plsrc');
             var meta = srcLabelOf(k);
-            if (meta) srcBtns[i].textContent = t(meta.i18n, meta.fb);
+            if (meta) {
+                var srcLab = srcBtns[i].querySelector('.pl-src-lab');
+                if (srcLab) srcLab.textContent = t(meta.i18n, meta.fb);
+                else srcBtns[i].textContent = t(meta.i18n, meta.fb);
+            }
         }
         // 1419：定时菜单文案 + 星/定时钮 aria
         var sopts = el.sleepMenu ? el.sleepMenu.querySelectorAll('.pl-sleep-opt') : [];
