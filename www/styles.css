@@ -7790,8 +7790,8 @@ html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
    仅靠字重与色相区分；无档位时元素为空 → :empty 直接不占位。 */
 .pl-dial-q {
     position: absolute;
-    top: 15%;
-    right: 15%;
+    top: 17.5%;
+    right: 17.5%;
     transform: translate(50%, -50%);
     font-size: var(--font-11);
     font-weight: 700;
@@ -7805,3 +7805,38 @@ html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
 .pl-dial-q.q-ll { color: #b3892c; }
 html.br-dark-mode .pl-dial-q { color: #7cc0ff; text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
 html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
+
+/* ===== 1459b：卡片音质标（HQ/LL）挪到卡片右下角固定位置 =====
+   方形卡里 meta 行只当挂载点（宽高归零、不占流内空间），徽标绝对定位到卡角，
+   与左下角的收藏星形成对角，互不打架；极简页圆环标不受影响。 */
+#pageHome .recommend-grid .recommend-card,
+.category-content .recommend-grid .recommend-card,
+.explore-results .category-grid .category-card,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card { position: relative; }
+
+#pageHome .recommend-grid .recommend-card .recommend-card-meta,
+.category-content .recommend-grid .recommend-card .recommend-card-meta,
+.explore-results .category-grid .category-card .category-card-meta,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .station-card-meta {
+    position: static;
+    display: block;
+    width: 0;
+    height: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+
+#pageHome .recommend-grid .recommend-card .q-tag,
+.category-content .recommend-grid .recommend-card .q-tag,
+.explore-results .category-grid .category-card .q-tag,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .q-tag {
+    position: absolute;
+    right: 7px;
+    bottom: 5px;
+    font-size: var(--font-9);
+    letter-spacing: .05em;
+    line-height: 1;
+    opacity: .92;
+}
