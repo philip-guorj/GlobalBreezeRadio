@@ -7815,6 +7815,7 @@ html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
    12 点位置会让位给顶部指针与加粗刻度，故不用。无档位时 :empty 不占位。 */
 .pl-dial-q {
     position: absolute;
+    z-index: 3;
     top: 85%;
     left: 50%;
     right: auto;

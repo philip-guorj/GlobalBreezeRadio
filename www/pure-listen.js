@@ -388,10 +388,35 @@
         return parts.join(' · ');
     }
 
-    // 1459：封面圆环右上角的音质结论标（HQ / LL），无档位时整枚消失
+    // 播放对象可能来自旧收藏/直连会话，缺 codec/bitrate；按 UUID/URL 回查完整行后再判档。
+    function qualitySourceFor(st) {
+        if (!st) return st;
+        var qb = (typeof window.qualityBadge === 'function') ? window.qualityBadge(st) : null;
+        if (qb) return st;
+        var sid = String(st.station_uuid || st.id || st.station_id || '');
+        var surl = String(st.url_resolved || st.url || '');
+        if (!sid && !surl) return st;
+        var pools = [window.stations, window.favorites, window.TOP_DURATION_STATIONS, window.NEARBY_STATIONS];
+        for (var pi = 0; pi < pools.length; pi++) {
+            var list = pools[pi];
+            if (!Array.isArray(list)) continue;
+            for (var i = 0; i < list.length; i++) {
+                var c = list[i];
+                if (!c) continue;
+                var cid = String(c.station_uuid || c.id || c.station_id || '');
+                var curl = String(c.url_resolved || c.url || '');
+                var hit = (sid && cid === sid) || (surl && curl === surl);
+                if (hit && typeof window.qualityBadge === 'function' && window.qualityBadge(c)) return c;
+            }
+        }
+        return st;
+    }
+
+    // 1459：封面圆环 6 点位的音质结论标（HQ / LL），无档位时整枚消失
     function renderDialQuality(st) {
         if (!el.dialQ) return;
-        var b = (typeof window.qualityBadge === 'function') ? window.qualityBadge(st) : null;
+        var src = qualitySourceFor(st);
+        var b = (typeof window.qualityBadge === 'function') ? window.qualityBadge(src) : null;
         el.dialQ.textContent = b ? b.text : '';
         el.dialQ.className = 'pl-dial-q' + (b ? ' ' + b.cls : '');
     }
