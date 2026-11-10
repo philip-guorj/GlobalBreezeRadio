@@ -8170,7 +8170,7 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 .pl-info-ai.pl-vip-lock { cursor: pointer; opacity: .7; }
 .pl-info-ai.pl-vip-lock .pl-info-ai-text::before { content: '🔒 '; }
 /* 1448：信息页分享按钮——复刻原浮动播放页 spp-action（图标在上、文字在下，单色无底色无边框） */
-.pl-info-share { display: flex; justify-content: center; margin: -2px 0 10px; }
+.pl-info-share { display: flex; justify-content: center; margin: 14px 0 2px; }
 .pl-share { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 14px; border: none; background: transparent; color: inherit; opacity: .72; cursor: pointer; transition: opacity .15s ease, transform .15s ease; }
 .pl-share:active { opacity: 1; transform: scale(.94); }
 .pl-share-ico { width: 18px; height: 18px; display: block; }
