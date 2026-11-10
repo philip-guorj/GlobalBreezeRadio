@@ -4221,7 +4221,7 @@
             vertical-align: middle;
             text-shadow: 0 0 4px currentColor;
         }
-        /* 页面底部：电台统计信息两行 */
+        /* 页面底部：电台统计信息（连贯单段，按屏幕宽度自然换行） */
         .page-footer-stats {
             text-align: center;
             font-size: var(--font-11);
@@ -4230,6 +4230,11 @@
             padding: 0 12px 4px;
             opacity: 0.85;
             line-height: 1.6;
+            white-space: normal;
+            overflow: visible;
+            word-break: break-word;
+            overflow-wrap: break-word;
+            max-width: 100%;
         }
         .page-footer-stats div {
             white-space: normal;

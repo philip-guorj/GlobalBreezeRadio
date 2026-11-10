@@ -1219,7 +1219,7 @@
         window._stationStats = d;
         // 若当前页面已渲染完成，立即刷新底部统计行
         var footer = document.getElementById('pageFooterStats');
-        if (footer) footer.innerHTML = _buildStatsLinesHTML();
+        if (footer) footer.innerHTML = _buildStatsHTML();
         // 语速动态阈值（P40/P70）已就绪：若正在收藏页且阈值较上次有变化，重渲染刷新徽标分档
         if (window._currentCategory === 'favorites' && d
             && typeof d.speech_rate_p40 === 'number' && typeof d.speech_rate_p70 === 'number') {
@@ -1257,16 +1257,16 @@
                 // 统计拉取失败不影响主流程，保留上次缓存
             });
     }
-    /** 生成统计信息两行 HTML（可用/今日新增 + 三项检测进度） */
-    function _buildStatsLinesHTML() {
+    /** 生成连贯单段的统计信息（可用/今日新增 + 三项检测进度） */
+    function _buildStatsHTML() {
         var _t = window.t || function(k) { return k; };
         var d = window._stationStats;
         if (!d) return '';
         var n = function(v) { return (typeof v === 'number') ? v.toLocaleString() : (v || 0); };
-        return '<div class="page-footer-stats">'
-            + '<div>' + _t('footerStatsAvailable', n(d.active_stations), n(d.new_today)) + '</div>'
-            + '<div>' + _t('footerStatsChecks', n(d.connectivity_tested), n(d.loudness_tested), n(d.content_analyzed)) + '</div>'
-            + '</div>';
+        var available = _t('footerStatsAvailable', n(d.active_stations), n(d.new_today));
+        var checks = _t('footerStatsChecks', n(d.connectivity_tested), n(d.loudness_tested), n(d.content_analyzed));
+        var sep = (window.getLanguage && window.getLanguage() === 'en') ? '; ' : '；';
+        return '<div class="page-footer-stats">' + available + sep + checks + '</div>';
     }
     /** P2（2026-11-07）：列表页不再挂运营文案（连接状态/电台统计），页脚迁「我的」页固定槽位
         （#mineServerStatus）；本函数保留签名供老调用点，恒返回空串。 */
