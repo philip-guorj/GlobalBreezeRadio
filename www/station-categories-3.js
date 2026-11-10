@@ -1958,15 +1958,18 @@
                     for (var j = 0; j < all.length; j++) if (all[j] !== this) all[j].open = false;
                 });
             }
-            // 运行状态只放在「数据与关于」里，不再直接铺在用户主路径。
+            // 运行状态作为一级卡片直接显示，不折叠、不藏进「数据与关于」。
             var diag = document.getElementById('mineServerStatus');
-            var aboutBody = document.getElementById('mineGroupAboutBody');
-            if (diag && aboutBody) {
-                var wrap = document.createElement('div');
-                wrap.className = 'mine-sub';
-                wrap.innerHTML = '<div class="mine-sub-head">' + _hubText('mineRunningStatus', '运行状态') + '</div>';
-                wrap.appendChild(diag);
-                aboutBody.appendChild(wrap);
+            if (diag) {
+                var statusCard = document.createElement('div');
+                statusCard.className = 'mine-card mine-status-card';
+                statusCard.id = 'mineRunningStatusCard';
+                statusCard.innerHTML = '<div class="mine-card-title">'
+                    + '<span class="mine-card-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>'
+                    + '<span class="mine-status-title" data-title-key="mineRunningStatus">' + _hubText('mineRunningStatus', '运行状态') + '</span>'
+                    + '</div><div class="mine-card-body"></div>';
+                statusCard.querySelector('.mine-card-body').appendChild(diag);
+                anchor.parentNode.insertBefore(statusCard, anchor.nextSibling);
             }
             var oldCommon = document.getElementById('mineGroupCommon');
             var oldMore = document.getElementById('mineGroupMore');
@@ -1979,6 +1982,8 @@
                     if (a) a.textContent = _hubText(sums[k].getAttribute('data-title-key'), a.textContent);
                     if (b) b.textContent = _hubText(sums[k].getAttribute('data-sub-key'), b.textContent);
                 }
+                var statusTitle = document.querySelector('#mineRunningStatusCard .mine-status-title');
+                if (statusTitle) statusTitle.textContent = _hubText('mineRunningStatus', '运行状态');
             });
         }
         // 进入「我的」页时把所有栏目重置为收起

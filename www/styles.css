@@ -7736,6 +7736,10 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 .mine-hub-sub { font-size: var(--font-11); color: var(--gray-500); }
 .mine-hub-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
 .mine-hub-body .mine-card { margin: 0; box-shadow: none; background: var(--gray-100); }
+.mine-status-card { margin-bottom: 8px; }
+.mine-status-card .mine-card-title { padding-bottom: 6px; cursor: default; }
+.mine-status-card .mine-card-body { padding: 0 14px 12px; }
+.mine-status-card .mine-server-status { margin: 0; }
 .mine-more-themes { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0 4px; border: 0; background: transparent; color: var(--gray-500); font-size: var(--font-12); cursor: pointer; }
 html.br-dark-mode .mine-hub-summary::after { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a19a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 6 15 12 9 18'/></svg>"); }
 
