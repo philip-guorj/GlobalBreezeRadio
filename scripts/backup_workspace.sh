@@ -203,7 +203,7 @@ make_manifest "$STAGE" "$STAGE/SHA256SUMS"
 
 # 使用与正式备份相同的排除规则做只读快速校验；目录自身 mtime 不参与判断。
 VERIFY_RAW="$(/usr/bin/rsync -ani --delete --exclude-from="$EXCLUDES" "$SRC/" "$STAGE/radio-pwa/")"
-VERIFY_OUTPUT="$(printf '%s\n' "$VERIFY_RAW" | grep -Ev '^(\.d|cd)' || true)"
+VERIFY_OUTPUT="$(printf '%s\n' "$VERIFY_RAW" | grep -E '^(>f|<f|\*deleting|c[^d])' || true)"
 if [ -n "$VERIFY_OUTPUT" ]; then
     printf '%s\n' "$VERIFY_OUTPUT" | head -80 >&2
     fail "快照校验失败（源目录可能在备份期间发生变化）"
