@@ -3,7 +3,6 @@
 *.log
 *.pyc
 __pycache__/
-.playwright-cli/
 node_modules/
 DerivedData/
 build/
