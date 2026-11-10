@@ -7843,3 +7843,17 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
     line-height: 1;
     opacity: .92;
 }
+
+/* ===== 1465：节目/当前曲目从封面页搬到「电台信息」页 =====
+   封面页只承担「是谁在播」；「在播什么」归信息页，紧接台名/音质行、AI 简介之前。 */
+.pl-info-card .pl-progs {
+    width: 100%;
+    margin: 2px 0 14px;
+    align-items: flex-start;
+    text-align: left;
+    gap: 3px;
+}
+.pl-info-card .pl-progs-label { font-size: var(--font-10); letter-spacing: .06em; opacity: .5; }
+.pl-info-card .pl-prog-row { font-size: var(--font-11); gap: 8px; opacity: .6; width: 100%; }
+.pl-info-card .pl-prog-row.pl-prog-cur { opacity: .85; }
+.pl-info-card .pl-prog-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

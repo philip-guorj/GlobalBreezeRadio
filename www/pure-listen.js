@@ -472,7 +472,7 @@
                                 '<span class="pl-dial-q" id="plDialQ"></span>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
-                            '<div class="pl-progs" id="plProgs" style="display:none"></div>' +
+                            // 1465：节目/曲目信息移出封面页（用户指定这不是封面该承担的信息）——见信息页 #plInfoQ 之后
                         '</div>' +
                         '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
                         '<div class="pl-ctrls">' +
@@ -514,6 +514,8 @@
                             '<div class="pl-info-name" id="plInfoName"></div>' +
                             // 1449：台名下方一行音质小字（编码 · 码率 · 档位；无数据整行不显示）
                             '<div class="pl-info-q" id="plInfoQ"></div>' +
+                            // 1465：封面页搬来的「现在播放 / 当前曲目」
+                            '<div class="pl-progs" id="plProgs" style="display:none"></div>' +
                             '<div class="pl-info-ai" id="plInfoAIBox"><span class="pl-info-ai-lab" id="plInfoAILabel"></span><span class="pl-info-ai-text" id="plInfoAI"></span><button type="button" class="pl-info-toggle" id="plInfoToggle" aria-expanded="false"></button></div>' +
                             // 1449：信息页分享按钮（复刻原浮动播放页 spp-action：图标在上、文字在下）——放在 AI 简介文字正下方
                             '<div class="pl-info-share">' +
