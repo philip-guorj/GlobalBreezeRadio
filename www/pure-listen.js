@@ -279,10 +279,11 @@
             if (typeof window.playStation === 'function') window.playStation(si);
             return;
         }
-        // 收藏里的外部台（不在推荐数据里）：走既有 URL 播放兜底
+        // 栏目里但不在主 stations 索引的台：必须把完整对象一并交给播放核心，
+        // 否则 codec/bitrate 等字段会在 playStationByUrl 入口被截断，圆环音质标随之消失。
         if (typeof window.playStationByUrl === 'function') {
             var url = st.url_resolved || st.url || '';
-            if (url) window.playStationByUrl(url, stationName(st), st.favicon || '', st.station_uuid || st.id || '', null);
+            if (url) window.playStationByUrl(url, stationName(st), st.favicon || '', st.station_uuid || st.id || '', st);
         }
     }
     function _normUrl(st) {
@@ -396,7 +397,9 @@
         var sid = String(st.station_uuid || st.id || st.station_id || '');
         var surl = String(st.url_resolved || st.url || '');
         if (!sid && !surl) return st;
-        var pools = [window.stations, window.favorites, window.TOP_DURATION_STATIONS, window.NEARBY_STATIONS];
+        var pools = [];
+        try { pools.push(activeList()); } catch (e) {}
+        pools.push(window.stations, window.favorites, window.TOP_DURATION_STATIONS, window.NEARBY_STATIONS);
         for (var pi = 0; pi < pools.length; pi++) {
             var list = pools[pi];
             if (!Array.isArray(list)) continue;
