@@ -925,6 +925,8 @@ def get_listening_daily(days: int = 30) -> dict:
                 "total_seconds": u + a,
                 "user_seconds": u,
                 "anon_seconds": a,
+                "login_pct": int(round(u * 100 / (u + a))) if (u + a) else 0,
+                "color": _login_shade(int(round(u * 100 / (u + a)))) if (u + a) else "#ececec",
             })
         total = sum(x["total_seconds"] for x in days_list)
         peak = max(days_list, key=lambda x: x["total_seconds"]) if days_list else None

@@ -139,23 +139,35 @@
       <div class="lh-track" id="rt-track"><span class="lh-chip lh-dim">加载中…</span></div>
     </div>
   </div>
-  <div class="lh-card">
+  <div class="lh-card" style="grid-column:1/-1">
     <div class="lh-head">
-      <span class="lh-title">过去 30 天每天收听</span>
+      <span class="lh-title" style="color:#666">过去 30 天每天收听</span>
       <span class="lh-badge">累计 {{ (listening30.total_seconds / 3600)|round(1) }} 小时</span>
     </div>
     {% set maxsec = listening30.max_seconds if listening30.max_seconds else 1 %}
     <div class="lh-bars" id="daily-bars">
       {% for cell in listening30.days %}
-        <div class="lh-bar" title="{{ cell.label }} 约 {{ (cell.total_seconds / 3600)|round(1) }} 小时">
-          <i style="height:{{ (cell.total_seconds * 88 // maxsec if listening30.max_seconds else 0) }}px;background:#cfe3fd"></i>
-          <s>{{ cell.label }}</s>
+        {% set ratio = cell.total_seconds * 88 // maxsec if cell.total_seconds else 0 %}
+        {% set barh = 4 + ratio %}
+        <div class="lh-bar">
+          <i title="{{ cell.label }} · 约{{ (cell.total_seconds / 3600)|round(1) }}小时（登录 {{ (cell.user_seconds / 3600)|round(1) }} / 匿名 {{ (cell.anon_seconds / 3600)|round(1) }}） · 登录占比 {{ cell.login_pct }}%"
+             style="height:{{ barh }}px;background:{{ cell.color }}"></i>
+          <s>{{ cell.label[3:] }}</s>
         </div>
       {% endfor %}
     </div>
+    <div class="lh-legend">
+      <span>颜色 = 登录用户占比</span>
+      <span class="lh-grad"></span>
+      <span>浅：多为匿名 0%</span>
+      <span style="color:#c3c9d4">/</span>
+      <span>深：全为登录 100%</span>
+      <span><i style="background:#ececec"></i>无收听</span>
+      <span style="margin-left:auto">柱高 = 该天总时长 · 每格 = 1 天</span>
+    </div>
     <div class="lh-foot">
-      <span>峰值 {{ listening30.peak_label }} 约 {{ (listening30.max_seconds / 3600)|round(1) }} 小时 · 来源：user_history + listening_anon_log</span>
-      <span class="dim">每格 = 1 天，时长以小时为单位</span>
+      <span>峰值 {{ listening30.peak_label }} 约 {{ (listening30.max_seconds / 3600)|round(1) }} 小时</span>
+      <span>来源：user_history + listening_anon_log，按天聚合</span>
     </div>
   </div>
 </section>
