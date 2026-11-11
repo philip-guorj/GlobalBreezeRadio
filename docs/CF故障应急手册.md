@@ -10,7 +10,7 @@
 - **服务层缓冲在腾讯云源站**：
   | 服务 | 源站直连入口 | 状态（2026-11-11 实测） |
   |---|---|---|
-  | br-api | 8.134.96.143 **:80**（PWA + /api 全 200，生产 origin）；:8100 为内部入口，公网不可达 | 80 ✅；**443 未开放**（failover 时需补，见 §6） |
+  | br-web/br-api | **43.159.51.5**（与 MoonBreeze 同机：nginx vhost `breezeradio`，/api 代理本机 8080/3000/8200；br-api 入口 /home/ubuntu/api_server.py，内部 8100 不对外） | 443 ✅ 可信证书（ssl_verify=0）；PWA+/api 全 200 |
   | MoonBreeze 站 | 43.159.51.5:443（nginx vhost，**LE 证书已上线** /etc/nginx/moonbreeze-ssl，自动续签至 2027-02-09） | 可达，直连 TLS 验证通过（ssl_verify=0） |
   | 生产域名 | https://breezeradio.com.cn/api/v1/stations | 200，~2s（经 CF） |
 
@@ -25,8 +25,9 @@
 # MoonBreeze 源站 TLS 是否活着（4xx/200 即正常）
 curl -sSk -o /dev/null -w "%{http_code}\n" https://43.159.51.5/
 
-# br-api 直连是否公网可达（走 80，443 未开放）
-curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 "http://8.134.96.143/api/v1/stations?limit=1"
+# br-web/br-api 直连是否可达（源站 43.159.51.5，443 可信证书）
+curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 "http://43.159.51.5/api/v1/stations?limit=1"
+curl -s --resolve breezeradio.com.cn:443:43.159.51.5 https://breezeradio.com.cn/ -o /dev/null -w "ssl=%{ssl_verify_result}\n"
 
 # 源站负载余量（SSH 上机）
 ss -s            # 连接数
@@ -38,10 +39,10 @@ top -bn1 | head  # CPU
 
 ### A. 镜像 DNS（无需服务器端配置）
 在腾讯云 DNS（DNSPod）添加两个域名的托管，记录（TTL 均 60s）：
-- `breezeradio.com.cn` / `www` / `proxy` → 8.134.96.143（⚠️ 该源站 443 未开放，记录可先建，切换生效需先补 TLS，见 §6）
-- `ccbreeze.cloud` / `moon` → 43.159.51.5（443 已就绪，建好即可切换）
+- `breezeradio.com.cn` / `www` / `proxy` → **43.159.51.5**（⚠️ 2026-11-11 曾误写 8.134.96.143=他人 BOM Hub 机器，需把已建记录改回 43.159.51.5）
+- `ccbreeze.cloud` / `moon` → 43.159.51.5
 - CF 全局宕机时 dash/API 可能同时不可用（开关与对象同一家），所以切换动作必须走这条镜像路，而不是改 CF 记录。
-- 执行状态：记录已定，待腾讯云登录 DNSPod 控制台创建（2026-11-11）。
+- 执行状态：DNSPod 记录已建（2026-11-11）；其中 radio 三条值待改为 43.159.51.5（radio 源站 443 已带可信证书，记录改完即全链路可用）。
 
 ### B. 源站 Let's Encrypt 证书（✅ 2026-11-11 已完成）
 - 43.159.51.5 装 acme.sh v3.1.7（/root/.acme.sh），LE 正式 CA，ECC 证书签发至 2027-02-09；
@@ -57,7 +58,7 @@ top -bn1 | head  # CPU
 
 1. 确认触发条件（§2），跑 §3 前置检查；
 2. 在注册商侧把 `breezeradio.com.cn` / `ccbreeze.cloud` 的 NS 切到 DNSPod 镜像（或提前把 App 配置里的 API 基址做成可切换项，直接指向源站 IP，跳过 DNS 切换）；
-3. TTL 60s 生效后用户流量落源站；MoonBreeze 直连已是 LE 证书无信任问题；radio 侧需先完成 §6「radio 源站 443 + LE 证书」再切，否则会卡 TLS；
+3. TTL 60s 生效后用户流量落源站；MoonBreeze 直连已是 LE 证书无信任问题；radio 侧 443 已带可信证书（43.159.51.5 的 breezeradio vhost），**无需额外补齐**，改完 DNSPod 值即可切换；
 4. 观察 30 分钟（源站连接数、带宽、API 错误率）；
 5. **回滚**：CF 恢复后把 NS 切回 Cloudflare，确认解析与缓存正常后收工。
 
@@ -66,7 +67,7 @@ top -bn1 | head  # CPU
 | 项 | 状态 | 备注 |
 |---|---|---|
 | MoonBreeze 直连 TLS（B） | ✅ 完成 2026-11-11 | LE ECC，自动续签；回滚备份 moonbreeze-ssl.bak.20261111 |
-| A 镜像 DNS | ✅ 已建 2026-11-11 | 用户已在 DNSPod 控制台建好 5 条 A 记录（§4A）；NS 仍在 CF，闲置态；2026-11-11 复核：现网解析/NS 无变化，两源站健康（moon 443 ssl=0；radio 80 全 200，443 仍未开） |
-| radio 源站 443 + LE 证书 | 未实施 | 8.134.96.143:443 未开放（安全组）；需开放 443 + HTTP-01（80 已公网）签发 breezeradio.com.cn 证书，需另行批准 |
+|| A 镜像 DNS | ⏳ 待改值（2026-11-11） | 用户已在 DNSPod 建好 radio 三条 A 记录，但值误填 8.134.96.143（他人 BOM Hub 机器）；应全部改为 43.159.51.5。radio 源站 443 已带可信证书（43.159.51.5 breezeradio vhost），改值即全链路可用；已建好后再切换 |
+|| C 带宽检查 | 无永久变更 | 作为运行项，见 §3 |
 | C 带宽检查 | 无永久变更 | 作为运行项，见 §3 |
 | 本周 CF 风险 | 高 | CF 多机房维护中 + Workers Event Subscription 事故未关闭；cf-worker 重大变更等事故关闭再做 |
