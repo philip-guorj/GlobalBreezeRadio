@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""deploy_admin.py — 发放生产管理后台（br-admin，/var/www/breezeradio/server，:8300）。
+"""deploy_admin.py — 发放生产管理后台（br-admin，/opt/br-admin，:8300）。
 
 约定（2026-11-02 起）：管理后台**只有一个**（不分沙箱/生产，共用同一个库）。
 admin.globalbreezeradio.com 与 dev.breezeradio.com.cn/admin 都代理到 br-admin(:8300)。
@@ -28,7 +28,7 @@ from scripts.ssh_client import get_ssh_client, run  # noqa: E402
 LOCAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCAL_SERVER = os.path.join(LOCAL_DIR, "server")
 LOCAL_TEMPLATES = os.path.join(LOCAL_SERVER, "admin_templates")
-REMOTE_ADMIN_DIR = "/var/www/breezeradio/server"
+REMOTE_ADMIN_DIR = "/opt/br-admin"  # br-admin 服务真实 CWD（/proc/<pid>/cwd 实测 2026-11-11）。/var/www/breezeradio/server 是旧副本，服务并不加载它
 ADMIN_SERVICE = "br-admin"
 ADMIN_PORT = "8300"
 
