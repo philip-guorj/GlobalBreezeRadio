@@ -877,6 +877,70 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
         conn.close()
 
 
+def get_listening_daily(days: int = 30) -> dict:
+    """过去 N 天每天收听时长（日视图柱状图用）。
+
+    登录 user_history + 匿名 listening_anon_log 合并，按日 SUM(duration)。
+    纯读库，不依赖前端上报。日锚点用 date_trunc('day', NOW())::timestamp，
+    避免 Python 时区与库会话时区不一致错位（参照 get_listening_hourly 锚点规则）。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT date_trunc('day', NOW())::timestamp"
+            )
+            anchor = cur.fetchone()[0]
+            days_back = days - 1
+            cur.execute(
+                """SELECT t.d AS d,
+                           COALESCE(SUM(t.sec_user), 0)::bigint AS sec_user,
+                           COALESCE(SUM(t.sec_anon), 0)::bigint AS sec_anon
+                     FROM (
+                       SELECT date_trunc('day', played_at)::timestamp AS d,
+                              COALESCE(SUM(duration), 0)::bigint AS sec_user, 0 AS sec_anon
+                         FROM user_history
+                        WHERE played_at >= date_trunc('day', NOW()) - INTERVAL '%d days'
+                        GROUP BY 1
+                       UNION ALL
+                       SELECT date_trunc('day', played_at)::timestamp,
+                              0, COALESCE(SUM(duration), 0)::bigint
+                         FROM listening_anon_log
+                        WHERE played_at >= date_trunc('day', NOW()) - INTERVAL '%d days'
+                        GROUP BY 1
+                     ) t
+                    GROUP BY t.d
+                    ORDER BY t.d""" % (days_back, days_back)
+            )
+            rows = cur.fetchall()
+        by_day = {r[0]: r for r in rows}
+        days_list = []
+        for i in range(days - 1, -1, -1):
+            d = anchor - timedelta(days=i)
+            r = by_day.get(d)
+            u = int(r[1]) if r else 0
+            a = int(r[2]) if r else 0
+            days_list.append({
+                "label": d.strftime("%m-%d"),
+                "total_seconds": u + a,
+                "user_seconds": u,
+                "anon_seconds": a,
+            })
+        total = sum(x["total_seconds"] for x in days_list)
+        peak = max(days_list, key=lambda x: x["total_seconds"]) if days_list else None
+        return {
+            "range": "last%d" % days,
+            "days": days_list,
+            "start_label": "%s-%02d" % (anchor.year, anchor.month),
+            "total_seconds": total,
+            "max_seconds": max((x["total_seconds"] for x in days_list), default=0),
+            "peak": peak,
+            "peak_label": peak["label"] if peak else "",
+        }
+    finally:
+        conn.close()
+
+
 # ========== 数据库管理 CRUD ==========
 
 def get_table_name(table_key: str) -> str:
@@ -1177,8 +1241,9 @@ def dashboard(request: Request):
     svr = get_server_stats()
     db = get_db_stats()
     listening = get_listening_hourly("last24h")
+    listening30 = get_listening_daily(30)
     tpl = _env.get_template("dashboard.html")
-    return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db, listening=listening))
+    return HTMLResponse(tpl.render(section="dashboard", svr=svr, db=db, listening=listening, listening30=listening30))
 
 
 @app.get("/admin/api/listening/realtime")
