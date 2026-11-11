@@ -7320,6 +7320,8 @@ html.br-dark-mode .pl-src { background: rgba(10, 8, 7, 0.92); border-color: rgba
 .pl-src-btn.pl-src-active { opacity: 1; background: var(--dark-light); color: #f4f2ef; }
 html.br-dark-mode .pl-src-btn { color: #f4f2ef; opacity: 0.92; }
 html.br-dark-mode .pl-src-btn.pl-src-active { background: #f4f2ef; color: #0a0d13; }
+/* 淡色(br-light-mode)：--dark-light 为近白，active pill 浅底浅字会看不清 → 改深底浅字（与暗色反白 pill 对称） */
+html.br-light-mode .pl-src-btn.pl-src-active { background: var(--gray-900); color: #f4f2ef; }
 /* 换台键 + 播放键：单色朴素（去玻璃拟态/脉冲光晕），播放/暂停图标随态 */
 .pl-ctrls { margin-top: 40px; display: flex; align-items: center; gap: 28px; }
 .pl-ctl { background: none; border: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
@@ -7354,9 +7356,13 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play .pl-ico-play { display: block; }
 .pl-play.pl-playing .pl-ico-play { display: none; }
 .pl-play.pl-playing .pl-ico-pause { display: block; }
-.pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); margin: 0; display: flex; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
+.pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); margin: 0; display: flex; align-items: center; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
 .pl-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; opacity: 0.22; transition: width 0.25s ease, opacity 0.25s ease; }
 .pl-dot-on { width: 16px; opacity: 0.72; }
+/* 1498：指示点左右箭头——容器 .pl-dots 为 pointer-events:none，按钮需显式 auto；currentColor 随 .pl-view 明暗自适应 */
+.pl-dot-arrow { pointer-events: auto; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; background: transparent; color: currentColor; opacity: 0.42; cursor: pointer; padding: 0; border-radius: 999px; -webkit-tap-highlight-color: transparent; }
+.pl-dot-arrow svg { width: 16px; height: 16px; }
+.pl-dot-arrow:active { opacity: 0.9; }
 .pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; color: var(--gray-800); opacity: 0.95; line-height: 1.5; padding: 0 24px; }
 html.br-dark-mode .pl-hint { color: #f4f2ef; opacity: 0.96; text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 14px rgba(0,0,0,.38); }
 /* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */

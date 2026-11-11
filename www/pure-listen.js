@@ -556,8 +556,11 @@
                     '</section>' +
                 '</div>' +
                 // 1467：翻页点常驻三页，落在页脚（提示语上方）这一更次要的位置
+                // 1498：三个点左右两端各一枚箭头，鼠标/触屏点箭头即可换页（三页循环，与滑动一致）
                 '<div class="pl-dots" id="plDots">' +
+                    '<button type="button" class="pl-dot-arrow" id="plDotPrev" aria-label="' + t('purePrevPage', '上一页') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
                     '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
+                    '<button type="button" class="pl-dot-arrow" id="plDotNext" aria-label="' + t('pureNextPage', '下一页') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
                 '</div>' +
                 '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureExit', '退出') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 11.6 13 5 19.6 6.4 21 13 14.4 19.6 21 21 19.6 14.4 13 21 6.4 19.6 5 13 11.6z"/></svg></button>' +
             '</div>';
@@ -592,6 +595,10 @@
         });
         el.prev.addEventListener('click', function (e) { e.stopPropagation(); stepStation(-1); });
         el.next.addEventListener('click', function (e) { e.stopPropagation(); stepStation(1); });
+        // 1498：页脚指示点左右箭头——鼠标友好换页（封面→信息→相似 三页循环）
+        el.dotPrev = $('plDotPrev'); el.dotNext = $('plDotNext');
+        if (el.dotPrev) el.dotPrev.addEventListener('click', function (e) { e.stopPropagation(); setPane(state.pane - 1); });
+        if (el.dotNext) el.dotNext.addEventListener('click', function (e) { e.stopPropagation(); setPane(state.pane + 1); });
         // 1448：信息页分享（复用 station-share.js 的分享链：短链 + AI 简介 + 复制到剪贴板）
         if (el.shareBtn) el.shareBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -819,7 +826,7 @@
                 if (on) ps[ai].removeAttribute('inert'); else ps[ai].setAttribute('inert', '');
             }
         };
-        var dots = el.dots ? el.dots.children : [];
+        var dots = el.dots ? el.dots.querySelectorAll('.pl-dot') : [];
         for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('pl-dot-on', k === state.pane);
         if (instant || from === state.pane) {
             resetPanelsInline();
