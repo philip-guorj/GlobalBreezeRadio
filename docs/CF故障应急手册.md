@@ -66,7 +66,7 @@ top -bn1 | head  # CPU
 | 项 | 状态 | 备注 |
 |---|---|---|
 | MoonBreeze 直连 TLS（B） | ✅ 完成 2026-11-11 | LE ECC，自动续签；回滚备份 moonbreeze-ssl.bak.20261111 |
-| A 镜像 DNS | 待创建 | 记录已定（§4A）；需腾讯云登录 DNSPod 控制台；建好后闲置态，不影响现网解析 |
+| A 镜像 DNS | ✅ 已建 2026-11-11 | 用户已在 DNSPod 控制台建好 5 条 A 记录（§4A）；NS 仍在 CF，闲置态；2026-11-11 复核：现网解析/NS 无变化，两源站健康（moon 443 ssl=0；radio 80 全 200，443 仍未开） |
 | radio 源站 443 + LE 证书 | 未实施 | 8.134.96.143:443 未开放（安全组）；需开放 443 + HTTP-01（80 已公网）签发 breezeradio.com.cn 证书，需另行批准 |
 | C 带宽检查 | 无永久变更 | 作为运行项，见 §3 |
 | 本周 CF 风险 | 高 | CF 多机房维护中 + Workers Event Subscription 事故未关闭；cf-worker 重大变更等事故关闭再做 |
