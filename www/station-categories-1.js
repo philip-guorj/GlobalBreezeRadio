@@ -1114,9 +1114,27 @@
                 var dd = rows.filter(function(r) { return r.category === meta.value; })[0];
                 return _exploreTileBtn(meta, dd ? dd.total : 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', i * 30);
             });
-            // 场景磁贴无 /categories 统计 → 无台数徽标；点击同样走 _exploreTileCat 统一筛选
+            // 场景磁贴无 /categories 统计 → 台数走 /explore?category=…&limit=1 的 total 后台补齐徽标
+            // （与类型/大洲/语种磁贴统一口径；请求失败或 0 台则不显示，不编数字）；点击走 _exploreTileCat 统一筛选
             _TILE_SCENE_META.forEach(function(meta) {
                 catTiles.push(_exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', catTiles.length * 30));
+                _exploreFetchTtl('/explore?category=' + meta.value + '&limit=1', function (j) {
+                    var total = (j && typeof j.total === 'number') ? j.total : 0;
+                    if (!total) return;
+                    var host = document.getElementById('exploreTilesCat');
+                    if (!host) return;
+                    var _t = window.t || function (k, fb) { return fb || k; };
+                    var btns = host.querySelectorAll('.explore-tile');
+                    for (var b = 0; b < btns.length; b++) {
+                        if ((btns[b].getAttribute('onclick') || '').indexOf("'" + meta.value + "'") === -1) continue;
+                        if (btns[b].querySelector('.explore-tile-badge')) break;
+                        var bd = document.createElement('span');
+                        bd.className = 'explore-tile-badge';
+                        bd.textContent = total.toLocaleString('en-US') + ' ' + _t('stationUnit', '台');
+                        btns[b].appendChild(bd);
+                        break;
+                    }
+                });
             });
             document.getElementById('exploreTilesCat').innerHTML = catTiles.join('');
         });

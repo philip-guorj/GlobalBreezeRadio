@@ -6494,13 +6494,6 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-        /* 磁贴数量标注：右侧小号灰字（懒加载填充，请求失败不显示） */
-        .cat-tile .cat-tile-count {
-            flex: none;
-            font-size: var(--font-10);
-            opacity: .75;
-            white-space: nowrap;
-        }
         .cat-tile-arrow {
             position: absolute;
             right: 10px;

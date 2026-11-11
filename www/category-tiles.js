@@ -160,7 +160,6 @@
                     + '" onclick="window.toggleCatTile(this)">'
                     + '<span class="cat-tile-emoji" style="background:linear-gradient(135deg,' + tile.grad[0] + ',' + tile.grad[1] + ');">' + tile.emoji + '</span>'
                     + _tileLabelHtml(tile, _t)
-                    + '<span class="cat-tile-count" data-cat-count></span>'
                     + '<span class="cat-tile-arrow">›</span>'
                     + '</button>';
             });
@@ -213,7 +212,6 @@
                 if (other !== g) _collapseCatGroup(other);
             }
             _expandCatGroup(g);
-            ensureGroupCounts(gi);
         } else {
             // 已展开 → 点击折叠自身
             _collapseCatGroup(g);
@@ -221,37 +219,6 @@
     }
 
     // ============ 磁贴点击 → 就地展开 12 个高质量电台 ============
-    // ============ 磁贴数量标注：各筛选维度真实总数（组首次展开时懒加载，面板标题同口径） ============
-    var _tileTotalCache = {};
-    function _tileTotalPromise(gi, ti) {
-        var key = gi + '-' + ti;
-        if (!_tileTotalCache[key]) {
-            var g = _TILE_GROUPS[gi], tile = g.tiles[ti];
-            var apiBase = (typeof window.getApiUrl === 'function')
-                ? window.getApiUrl('').replace(/\/+$/, '')
-                : 'https://breezeradio.com.cn/api/v1';
-            // limit=1 只取 total 总数（服务端 /explore 有 120s TTL 缓存，同键请求代价极小）
-            _tileTotalCache[key] = fetch(apiBase + '/explore?' + g.apiParam + '=' + encodeURIComponent(tile.value) + '&limit=1')
-                .then(function (r) { return r.json(); })
-                .then(function (j) { return (j && typeof j.total === 'number') ? j.total : 0; })
-                .catch(function () { return 0; });
-        }
-        return _tileTotalCache[key];
-    }
-
-    function ensureGroupCounts(gi) {
-        var group = _TILE_GROUPS[gi];
-        if (!group) return;
-        var _t = window.t || function (k) { return k; };
-        group.tiles.forEach(function (tile, ti) {
-            _tileTotalPromise(gi, ti).then(function (total) {
-                if (!total) return; // 请求失败无数据 → 不显示标注，不编数字
-                var el = document.querySelector('.cat-tile[data-group="' + gi + '"][data-index="' + ti + '"] [data-cat-count]');
-                if (el) el.textContent = total + ' ' + _t('catStations');
-            });
-        });
-    }
-
     function toggleCatTile(btn) {
         var gi = btn.getAttribute('data-group');
         var ti = btn.getAttribute('data-index');
@@ -344,12 +311,7 @@
                 if (!grid) return;
 
                 var countEl = panel.querySelector('.cat-tile-count');
-                if (countEl) {
-                    // 与磁贴标注统一口径：显示筛选维度真实总数（不再用截齐 12 的展示数）
-                    _tileTotalPromise(_TILE_GROUPS.indexOf(group), group.tiles.indexOf(tile)).then(function (total) {
-                        countEl.textContent = (total ? total : stations.length) + ' ' + _t('catStations');
-                    });
-                }
+                if (countEl) countEl.textContent = stations.length + ' ' + _t('catStations');
 
                 if (!stations.length) {
                     grid.innerHTML = '<div class="explore-empty">' + _t('catNoStations') + '</div>';
