@@ -3741,8 +3741,6 @@
         }
         .mine-group .mine-card-title .mine-card-arrow {
             margin: 0 0 0 2px;
-            padding: 0;
-            font-size: var(--font-16);
         }
         .mine-row-value {
             margin-left: auto;
@@ -3877,10 +3875,6 @@
             opacity: 0.7;
         }
         .mine-card-arrow {
-            color: var(--gray-400);
-            font-size: var(--font-22);
-            padding: 8px 12px;
-            margin: -8px -12px;
             transition: transform 0.2s;
         }
         .mine-card-arrow.open {
@@ -6498,6 +6492,13 @@
             max-width: 100%;
             overflow: hidden;
             text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        /* 磁贴数量标注：右侧小号灰字（懒加载填充，请求失败不显示） */
+        .cat-tile .cat-tile-count {
+            flex: none;
+            font-size: var(--font-10);
+            opacity: .75;
             white-space: nowrap;
         }
         .cat-tile-arrow {
