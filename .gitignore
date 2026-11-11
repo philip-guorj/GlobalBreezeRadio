@@ -267,3 +267,6 @@ ios/DerivedData/**
 cf-worker/kv_resolve_bulk.json
 cf-worker/kv_*.json
 kv_bulk.json
+
+# ============ Google Play 服务账号（密钥 JSON，勿入库） ============
+play-sa.json

@@ -1,0 +1,23 @@
+# Google Play 上传通道（service account JSON 走 BR_PLAY_SA_PATH，默认仓库根 play-sa.json）
+default_platform(:android)
+
+platform :android do
+  # 用法: bundle exec fastlane android upload_play [track:internal|open|closed|production] [release:true]
+  # 默认：最近一个 *-play.aab → 内部测试轨道 → 草稿态（不会直接对外发布）
+  lane :upload_play do |options|
+    track = options[:track] || 'internal'
+    json_key = ENV['BR_PLAY_SA_PATH'] || 'play-sa.json'
+    aab = options[:aab] || Dir.glob('releases/*-play.aab').max_by { |f| File.mtime(f) }.to_s
+    if aab.empty? || !File.exist?(aab)
+      UI.important("未找到 play.aab，先跑: node scripts/py.mjs scripts/build_play_aab.py")
+      exit 1
+    end
+    supply(
+      json_key_file: json_key,
+      aab: aab,
+      track: track,
+      release_status: options[:release] ? 'completed' : 'draft',
+      skip_confirmations: true
+    )
+  end
+end
