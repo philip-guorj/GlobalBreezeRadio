@@ -50,6 +50,141 @@ SW_JS = os.path.join(WWW_DIR, "sw.js")
 BASE_URL = "https://breezeradio.com.cn"
 
 
+def _cf_token():
+    """CF API token：环境变量 CF_API_TOKEN，或仓库 .env（与 purge_cf_cache.py 同逻辑）。"""
+    tok = os.getenv('CF_API_TOKEN', '').strip()
+    if not tok and os.path.exists(os.path.join(LOCAL_DIR, '.env')):
+        for line in open(os.path.join(LOCAL_DIR, '.env'), encoding='utf-8', errors='replace'):
+            if line.strip().startswith('CF_API_TOKEN='):
+                tok = line.split('=', 1)[1].strip().strip('"\'')
+                break
+    return tok
+
+
+def _verify_and_repair_cf_assets():
+    """【2026-11-11 事故防护】热更后回读校验：线上 index.html 引用的每个 ?v= 变体
+    （经 CF 边缘）必须与源站 /var/www/breezeradio 上的文件 MD5 一致且非空。
+    上传竞态窗口若被 CF 缓存了 0 字节/截断响应（cache-control: public, max-age=86400
+    会钉 24h），客户端会静默执行坏文件 → 模块消失（事故现象：极简页打不开）。
+    发现中毒 URL → 自动清 CF 边缘并复验（无 CF_API_TOKEN 时只告警，不阻塞部署）。
+    注意：不能用「不带 query 的裸 URL」或本地 www/ 文件做基准——裸 URL 有自己的
+    边缘缓存代际，www/ 源文件未经 minify，两者都与源站实际内容不同。"""
+    import re as _re
+    _UA = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36'}
+
+    def _fetch(url):
+        with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=25) as r:
+            return r.read()
+
+    _html = None
+    for _attempt in range(3):
+        try:
+            _html = _fetch(BASE_URL + '/index.html').decode('utf-8', 'replace')
+            break
+        except Exception as e:
+            print(f"  ⚠️ 拉取线上 index.html 失败（第 {_attempt + 1} 次）: {e}")
+            time.sleep(3)
+    if _html is None:
+        print("  ⚠️ CF 变体校验跳过: 拉取线上 index.html 连续失败")
+        return
+    _urls = sorted(set(_re.findall(r'(?:src|href)="([^"]+\.(?:js|css)\?[^"]*)"', _html)))
+    _urls = [u for u in _urls if '://' not in u]  # 只校验本站相对资源
+    if not _urls:
+        print("  ⚠️ CF 变体校验跳过: index.html 未解析到带 query 的本站资源")
+        return
+
+    # 源站真值：一批 md5sum（minify 后上传内容，才是 CF 应当缓存的正文）
+    _client = get_ssh_client()
+    try:
+        _remote_md5 = {}
+        _rel_paths = []
+        for u in _urls:
+            _rp = ('/' + u).split('?')[0]
+            _rel_paths.append(_rp.lstrip('/'))
+        _arg = " ".join("'" + r.replace("'", "'\\''") + "'" for r in sorted(set(_rel_paths)))
+        from scripts.ssh_client import run as _run
+        _out, _err = _run(_client, f"cd {REMOTE_DIR} && md5sum {_arg} 2>/dev/null", timeout=90)
+        for _line in _out.split("\n"):
+            if "  " in _line:
+                _h, _p = _line.split("  ", 1)
+                _remote_md5[_p.strip().lstrip("*")] = _h.strip().lower()
+    finally:
+        _client.close()
+
+    bad = []
+    fail_cnt = 0
+    for u in _urls:
+        _rp = ('/' + u).split('?')[0]
+        _want = _remote_md5.get(_rp.lstrip('/'))
+        full = BASE_URL + ('/' + u if not u.startswith('/') else u)
+        try:
+            vbody = _fetch(full)
+        except Exception as e:
+            fail_cnt += 1
+            print(f"  ⚠️ 回读失败 {full.split('?')[0]}: {e}")
+            continue
+        if len(vbody) == 0:
+            print(f"  ❌ CF 边缘 0 字节中毒: {full}")
+            bad.append(full)
+            continue
+        if _want:
+            if hashlib.md5(vbody).hexdigest() != _want:
+                print(f"  ❌ CF 变体与源站不一致 {full.split('?')[0]}（边缘 {len(vbody)}B / 源站 md5={_want[:8]}…）")
+                bad.append(full)
+        else:
+            print(f"  ⚠️ 源站缺 {full.split('?')[0]}（md5sum 未命中），仅按非空计")
+    ok_cnt = len(_urls) - len(bad) - fail_cnt
+    if not bad:
+        if fail_cnt:
+            print(f"  ⚠️ CF 变体校验: {ok_cnt} 通过 / {fail_cnt} 回读失败（未能全部核实，请人工复查）")
+        else:
+            print(f"  ✅ CF 边缘变体校验: {ok_cnt} 个带 query 资源全部非空且与源站 MD5 一致")
+        return
+
+    # 自动清除中毒 URL 并复验
+    tok = _cf_token()
+    if not tok:
+        print("  ❌ 需清除 CF 边缘但无 CF_API_TOKEN —— 请手动清上述 URL（CF 控制台 → Caching → Purge）")
+        return
+    req = urllib.request.Request(
+        'https://api.cloudflare.com/client/v4/zones/17db76c0bf3455ad17bf2324c569f7d5/purge_cache',
+        method='POST', data=json.dumps({'files': bad}).encode(),
+        headers={'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            _ok = bool(json.load(r).get('success'))
+    except Exception as e:
+        print(f"  ❌ CF 清除请求失败: {e}")
+        return
+    if not _ok:
+        print("  ❌ CF 清除未成功（API 返回 success=false）")
+        return
+    time.sleep(5)
+    _still = []
+    for u in bad:
+        _want2 = _remote_md5.get(('/' + u).split('?')[0].lstrip('/'))
+        _full = BASE_URL + ('/' + u if not u.startswith('/') else u)
+        _good = False
+        _b2 = b''
+        # purge 后 CF 需回源取回，存在传播窗口（数秒~数十秒），404/EOF 属瞬态 → 重试
+        for _attempt in range(4):
+            try:
+                _b2 = _fetch(_full)
+                _good = len(_b2) > 0 and (not _want2 or hashlib.md5(_b2).hexdigest() == _want2)
+                if _good:
+                    break
+            except Exception:
+                _good = False
+            time.sleep(5)
+        if _good:
+            print(f"  ✅ 已修复 {u.split('?')[0]}: {len(_b2)}B")
+        else:
+            _still.append(u)
+            print(f"  ❌ 仍不一致 {u.split('?')[0]}: {len(_b2)}B")
+    if _still:
+        print(f"  ❌ 清除后仍有 {len(_still)} 个 URL 未恢复，请手动清除或重发一次热更")
+
+
 def _read_version():
     vc, vn = 0, ""
     with open(VER_PROP, "r", encoding="utf-8") as f:
@@ -400,6 +535,12 @@ def main(keep_apk_min=False):
         subprocess.run([sys.executable, _purge, '--prod-only'], check=False, timeout=120)
     except Exception as e:
         print(f"  ⚠️ 清 CF 缓存跳过: {e}")
+
+    # 回读校验所有 ?v= 变体（防 CF 缓存 0 字节/竞态中毒，命中即自动清除并复验）
+    try:
+        _verify_and_repair_cf_assets()
+    except Exception as e:
+        print(f"  ⚠️ CF 变体校验跳过: {e}")
 
     if ok:
         print(f"\n✅ 仅热更完成: {vn} (code={vc}), 老用户检查更新即生效")
