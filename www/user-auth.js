@@ -1633,6 +1633,10 @@
                     window.Entitlement.refresh();
                 }
                 _removeAllOverlays();
+                // 登录浮层已被摘除，但 showLogin() 设置的 inert 只在 closeLogin()（跳过登录/Esc）路径释放——
+                // 这里必须主动释放，否则 .app-container 等四大节点仍 inert，整屏点击失效（2026-11-10 界面审计引入的回归）
+                _setAuthBackgroundInert(false);
+                overlay = null;
                 if (resp.is_new) {
                     // 新用户（云端必然为空）：本地有收藏则上传本地，无则空对空；标记首次同步完成
                     window.syncFavorites('upload').then(function() {
