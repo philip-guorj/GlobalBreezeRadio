@@ -710,6 +710,25 @@
                 if (window.showToast) window.showToast(_t('fgSortReset') + ' · ' + _t('fgSortTip'), 'info', 2500);
             });
         }
+        // 分组区交互（事件委托；container 每次重绘元素不变、子元素重建，故仅绑定一次）
+        // 同时覆盖「全部电台」折叠头（id = ALL_ID）与自定义分组，共用同一套手风琴逻辑。
+        // 回归说明：commit 0f23cd2f 删拖拽时误删了这段 [data-action] 委托，导致分组头点击失效。
+        if (!container._fgClickBound) {
+            container.addEventListener('click', function (e) {
+                var el = e.target.closest ? e.target.closest('[data-action]') : null;
+                if (!el) return;
+                var action = el.getAttribute('data-action');
+                // 分组 id 从最近的 [data-group-id] 取：点击名称/箭头时被点的是内层 span，
+                // 该属性在头部 .fav-group-header 上，不能只看被点元素本身
+                var gidEl = el.closest ? el.closest('[data-group-id]') : null;
+                var gid = gidEl ? gidEl.getAttribute('data-group-id') : null;
+                if (action === 'toggle') toggleGroup(gid);
+                else if (action === 'add') _showSelectionModal(gid, 'add');
+                else if (action === 'remove') _showSelectionModal(gid, 'remove');
+                else if (action === 'more') _showGroupMenu(gid);
+            });
+            container._fgClickBound = true;
+        }
         // 排序拖拽（指针事件，移动端兼容）：仅「全部电台」组可拖，拖动结果写入手动序
         if (!container._fgDragBound) {
             container._fgDragBound = true;
