@@ -1,0 +1,73 @@
+# CF（Cloudflare）故障应急手册
+
+> 适用：radio-pwa（breezeradio.com.cn）+ MoonBreeze（ccbreeze.cloud / moon.ccbreeze.cloud）
+> 依据 2026-11-11 实测与 DNS 查询结果编写。CF 近期事故密集（10/23、10/27 major、11/6–11 多起），此手册为缓冲落地文档。
+
+## 1. 架构事实（实测证据）
+
+- **DNS 层全部在 CF**：`breezeradio.com.cn` 与 `ccbreeze.cloud` 的 NS 均指向 cloudflare.com，A 记录全部解析到 CF Anycast（172.67.x / 104.21.x）。
+  ⚠️ 关键结论：App 内的「tencent:// 直连路径」（breezeradio.com.cn/proxy）**域名仍走 CF DNS**——CF 全局宕机时，App 两条播放路径会同时失效。真正的非 CF 路径只有 IP 直连。
+- **服务层缓冲在腾讯云源站**：
+  | 服务 | 源站直连入口 | 状态（2026-11-11 实测） |
+  |---|---|---|
+  | br-api | 8.134.96.143:8100（/home/ubuntu/api_server.py） | ⚠️ 外网探测超时，疑似安全组未对公网开放，待验证 |
+  | MoonBreeze 站 | 43.159.51.5:443（nginx vhost，自签证书 /etc/nginx/moonbreeze-ssl，root /var/www/moonbreeze） | 可达（TLS 正常，/ 返回 404 属正常） |
+  | 生产域名 | https://breezeradio.com.cn/api/v1/stations | 200，~2s（经 CF） |
+
+## 2. 触发条件（满足其一即启动）
+
+1. cloudflarestatus.com 出现 major/critical 事故，且状态为 ongoing 超过 30 分钟；
+2. 外部拨测 breezeradio.com.cn 与 ccbreeze.cloud 连续 5 分钟全部失败，而源站 IP 直连正常。
+
+## 3. 切换前置检查（全部只读，可先行执行）
+
+```bash
+# MoonBreeze 源站 TLS 是否活着（4xx/200 即正常）
+curl -sSk -o /dev/null -w "%{http_code}\n" https://43.159.51.5/
+
+# br-api 直连是否公网可达（当前探测超时！见 §1 表）
+curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://8.134.96.143:8100/
+
+# 源站负载余量（SSH 上机）
+ss -s            # 连接数
+top -bn1 | head  # CPU
+# 腾讯云控制台看带宽用量，音频流并发是带宽大户
+```
+
+## 4. 三项加固
+
+### A. 镜像 DNS（无需服务器端配置）
+在腾讯云 DNS（DNSPod）添加两个域名的托管（需注册商侧授权），记录：
+- `breezeradio.com.cn` / `api` → 8.134.96.143
+- `ccbreeze.cloud` / `moon` → 43.159.51.5
+- 关键 A 记录 TTL 设 60s，缩短紧急切换传播时间。
+CF 全局宕机时 dash/API 可能同时不可用（开关与对象同一家），所以切换动作必须走这条镜像路，而不是改 CF 记录。
+
+### B. 源站 Let's Encrypt 证书（唯一需要改服务器配置的一项）
+现状 MoonBreeze 直连 443 为自签证书，浏览器/PWA 直连会报信任警告，WebView 可能被拦。
+落地步骤（43.159.51.5 上执行，**需用户批准后执行**）：
+1. 安装 acme.sh，用 DNS-01 验证签发 `ccbreeze.cloud` + `moon.ccbreeze.cloud` 证书（不依赖 CF，但依赖 A 项的 DNSPod 托管或注册商侧 DNS）；
+2. 替换 /etc/nginx/moonbreeze-ssl 自签证书为 LE 证书，配置 acme.sh 定时续签；
+3. `nginx -t && nginx -s reload`。
+br-api 侧若 8100 需要 TLS，按同法处理（当前 App 走 IP:8100 直连则不需要）。
+
+### C. 直连带宽检查（无永久配置变更）
+即 §3 的只读检查项。可选 nginx `limit_conn` 限流——按剃刀原则暂不加，过载风险靠监控先行。
+
+## 5. 紧急切换步骤（CF 全局宕机时）
+
+1. 确认触发条件（§2），跑 §3 前置检查；
+2. 在注册商侧把 `breezeradio.com.cn` / `ccbreeze.cloud` 的 NS 切到 DNSPod 镜像（或提前把 App 配置里的 API 基址做成可切换项，直接指向源站 IP，跳过 DNS 切换）；
+3. TTL 60s 生效后用户流量落源站；PWA/浏览器若出现自签证书警告，属 B 项未落地时的预期现象，B 落地后无感；
+4. 观察 30 分钟（源站连接数、带宽、API 错误率）；
+5. **回滚**：CF 恢复后把 NS 切回 Cloudflare，确认解析与缓存正常后收工。
+
+## 6. 状态表
+
+| 项 | 状态 | 备注 |
+|---|---|---|
+| 8100 公网可达性 | ⚠️ 待验证 | 2026-11-11 外网探测超时；需确认安全组是否放行，并从国内移动网络复测 |
+| A 镜像 DNS | 未实施 | 需注册商侧操作 + DNSPod 记录 |
+| B 源站 LE 证书 | 未实施 | 需用户批准后改 43.159.51.5 服务器配置 |
+| C 带宽检查 | 无永久变更 | 作为运行项，见 §3 |
+| 本周 CF 风险 | 高 | CF 多机房维护中 + Workers Event Subscription 事故未关闭；cf-worker 重大变更等事故关闭再做 |
