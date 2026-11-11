@@ -1118,6 +1118,11 @@
             // （与类型/大洲/语种磁贴统一口径；请求失败或 0 台则不显示，不编数字）；点击走 _exploreTileCat 统一筛选
             _TILE_SCENE_META.forEach(function(meta) {
                 catTiles.push(_exploreTileBtn(meta, 0, 'onclick="_exploreTileCat(\'' + meta.value + '\')"', catTiles.length * 30));
+            });
+            document.getElementById('exploreTilesCat').innerHTML = catTiles.join('');
+            // 徽标补齐必须在 DOM 就位后启动：_exploreFetchTtl 命中 30min 缓存会同步渲染，
+            // 若在 innerHTML 前启动，徽标会贴到旧节点上随即被赋值清掉（表现为再次进探索页徽标消失）
+            _TILE_SCENE_META.forEach(function(meta) {
                 _exploreFetchTtl('/explore?category=' + meta.value + '&limit=1', function (j) {
                     var total = (j && typeof j.total === 'number') ? j.total : 0;
                     if (!total) return;
@@ -1136,7 +1141,6 @@
                     }
                 });
             });
-            document.getElementById('exploreTilesCat').innerHTML = catTiles.join('');
         });
         // 语种组：24 枚（按台数降序），并强制保留日/韩/俄/阿与非洲台数前二（Akan / Chichewa）。
         // /languages 只能按全球台数截断，韩语和两种非洲语常落在 Top 40 之外，故补取缺项后统一选 24 枚。
