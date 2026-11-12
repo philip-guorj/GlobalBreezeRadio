@@ -99,7 +99,7 @@ def main():
                 SELECT s.station_uuid::text AS uid, s.name, s.country, s.language, s.tags,
                        s.codec, s.bitrate, s.delay_ms, ss.description AS cached_desc, ss.updated_at AS cached_at
                 FROM stations s
-                LEFT JOIN station_schedules ss ON ss.station_uuid = s.station_uuid
+                LEFT JOIN station_schedules ss ON ss.station_uuid::text = s.station_uuid::text
                 WHERE s.is_active = true
                 ORDER BY s.clickcount DESC NULLS LAST
                 LIMIT %s
