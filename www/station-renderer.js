@@ -1174,10 +1174,11 @@ function renderStationItemHTML(station, opts) {
     let dotColorClass = 'dot-gray';
     let dotLabel = '';
     if (isOnline) {
-        // 近 6h 实测在线 → 按延迟着色
+        // 近 6h 实测在线 → 按延迟着色；未测到延迟（delayMs=0）落灰，不冒充"很慢"
         if (delayMs > 0 && delayMs < delayStats.p33) { dotColorClass = 'dot-green'; }
         else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) { dotColorClass = 'dot-orange'; }
-        else { dotColorClass = 'dot-red'; }
+        else if (delayMs > 0) { dotColorClass = 'dot-red'; }
+        else { dotColorClass = 'dot-gray'; }
         dotLabel = '●';
     } else if (isOffline) {
         dotLabel = '●';  // 近6h测过但离线

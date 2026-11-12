@@ -22,7 +22,7 @@
                 + '<div class="category-card-name" title="' + escName + '">' + escName + '</div>'
                 + '<div class="category-card-meta">'
                 + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
-                + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
+                + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (isFav ? '★' : '●') + '</span>'
                 + (window.qualityTagHtml ? window.qualityTagHtml(st) : '')
                 + '</div>'
                 + '</div>';
@@ -393,6 +393,7 @@
         var delayCls = typeof delayClass === 'function' ? delayClass(delayMs) : '';
         var url = resolveStreamUrl(station) || '';
         var sid = station.id || station.uuid || '';
+        var isFav = (typeof isFavorite === 'function') ? isFavorite({url: station.url, url_resolved: station.url_resolved}) : false;
         return '<button type="button" class="recommend-card playlist-card" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
@@ -400,7 +401,7 @@
             + '<div class="recommend-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="recommend-card-meta">'
             + (flag ? '<span class="recommend-card-flag">' + flag + '</span>' : '')
-            + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>'
+            + '<span class="recommend-card-dot ' + delayCls + '" title="延迟: ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (isFav ? '★' : '●') + '</span>'
             + (window.qualityTagHtml ? window.qualityTagHtml(station) : '')
             + '</div>'
             + '</button>';

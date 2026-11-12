@@ -159,9 +159,11 @@
             const isOnline = isFresh && (st.lastcheckok === true || st.lastcheckok === 1);
             let dotCls = 'dot-gray';
             if (isOnline) {
+                // 按全站延迟分位着色；未测到延迟（delayMs=0）落灰，不冒充"很慢"
                 if (delayMs > 0 && delayMs < delayStats.p33) dotCls = 'dot-green';
                 else if (delayMs >= delayStats.p33 && delayMs < delayStats.p66) dotCls = 'dot-orange';
-                else dotCls = 'dot-red';
+                else if (delayMs > 0) dotCls = 'dot-red';
+                else dotCls = 'dot-gray';
             } else if (isFresh && (st.lastcheckok === false || st.lastcheckok === 0)) {
                 dotCls = 'dot-red';
             }

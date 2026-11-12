@@ -805,6 +805,45 @@
         discover: null
     };
 
+    // ===== 系统返回 ↔ 首页子视图 =====
+    // 收藏、历史都是首页内的子视图（getCurrentPage() 恒为 'home'），系统返回默认
+    // 找不到可回退的层级，只能落到「再按一次退出」。进入子视图时压一条历史记录，
+    // 系统返回（安卓返回键 / 浏览器后退 / WebView 侧滑）消费它并退回推荐视图。
+    var _BR_SUB_CATS = { favorites: 1, history: 1 };
+    var _brSubPushed = false;      // 当前是否有一条「子视图」历史记录待消费
+    var _brPopSuppressed = false;  // 程序化 history.back() 触发的 popstate，忽略一次
+
+    function _brPushSubView(category) {
+        if (_brSubPushed) return;
+        try {
+            history.pushState({ brHomeSubView: category }, '');
+            _brSubPushed = true;
+        } catch (e) { /* 老 WebView 不支持 History API 时忽略，退回顶部按钮 */ }
+    }
+
+    function _brConsumeSubView() {
+        if (!_brSubPushed) return;
+        _brSubPushed = false;
+        _brPopSuppressed = true;
+        try {
+            history.back();
+        } catch (e) {
+            _brPopSuppressed = false;
+        }
+    }
+
+    function _brSyncHistory(category) {
+        if (_BR_SUB_CATS[category]) _brPushSubView(category);
+        else _brConsumeSubView();
+    }
+
+    window.addEventListener('popstate', function() {
+        if (_brPopSuppressed) { _brPopSuppressed = false; return; }
+        if (!_brSubPushed) return;
+        _brSubPushed = false;
+        if (typeof window.switchCategory === 'function') window.switchCategory('recommend');
+    });
+
     // 同步顶部分类标签高亮：按 data-category 精确匹配，category 为 null/无匹配时全部取消
     window._syncCategoryTabs = function(category) {
         // 1384（BACKLOG①）：收藏页退出顶部 tab 显化——进入收藏页时 tab 让位给「← 主页」返回钮
@@ -841,6 +880,9 @@
 
         _currentCategory = category;
         _currentPage = category;
+
+        // 系统返回：进入收藏/历史时压一条历史记录，回推荐视图时消费掉（见 _brSyncHistory）
+        _brSyncHistory(category);
 
         // 收藏分类：进入即把播放列表锁定为整份收藏，覆盖所有入口（分类标签点击、showFavorites、
         // 手势滑动、returning 自动跳转），不再依赖「必须点具体卡片」才设列表。否则在收藏页直接按

@@ -1,0 +1,7 @@
+开发期/沙箱默认开关探针 1515 / 7.1.62
+时间: 2026-11-12T16:10:13.281Z
+用例 2 组 / 失败 0 项
+注: 线上端到端模式，直接访问沙箱 URL（带 sb token），无本地代理
+注: 阈值 600px 为可用性下限估算，不是设备识别；P1 真机探针未执行
+online-sandbox-780x844(默认打开) | https://dev.breezeradio.com.cn 780x844 short=780 portrait=true | split=true vsplit=true fx=0.5 fy=0.5 coverW=378 infoPadTop=44 plActive=true | LS(plfold=null plvfold=null pldevfold=null) | want=true got=true PASS 默认未污染LS=PASS CSS生效=PASS | errs=[]
+online-sandbox-780x844(?pldevfold=off) | https://dev.breezeradio.com.cn 780x844 short=780 portrait=true | split=false vsplit=false fx=- fy=- coverW=780 infoPadTop=20 plActive=true | LS(plfold=null plvfold=null pldevfold=off) | want=false got=false PASS pldevfold LS=PASS | errs=[]

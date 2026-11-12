@@ -36,7 +36,7 @@ W_LOUDNESS = 0.10   # 响度质量
 
 
 def score_online(lastcheckok, delay_ms):
-    """在线状态评分 (0-100)"""
+    """在线状态评分 (0-100)。延迟由阈值段打分，慢于 3s 开始明显降权。"""
     if not lastcheckok:
         return 0
     base = 70
@@ -52,6 +52,23 @@ def score_online(lastcheckok, delay_ms):
         else:
             base = 40
     return base
+
+
+# ── slow tag / 降权阈值（与前端共用，避免前后口径不一致）──────────
+SLOW_DELAY_TAG_MS = 3000      # 标记为"慢"的阈值；超过即触发 tag 与降权
+SLOW_PENALTY_SLOW = 4         # 1500~3000ms
+SLOW_PENALTY_VERY = 9         # >3000ms
+
+
+def slow_penalty(delay_ms):
+    """延迟导致的额外品质损失。"""
+    if not delay_ms or delay_ms <= 0:
+        return 0
+    if delay_ms <= 1500:
+        return 0
+    if delay_ms <= SLOW_DELAY_TAG_MS:
+        return SLOW_PENALTY_SLOW
+    return SLOW_PENALTY_VERY
 
 
 def score_tech(bitrate, codec):
@@ -183,7 +200,7 @@ def main():
                 total = (s_on * W_ONLINE + s_tech * W_TECH +
                          s_pop * W_POPULAR + s_rich * W_RICHNESS +
                          s_loud * W_LOUDNESS)
-                total = round(total, 1)
+                total = round(max(0.0, min(100.0, total - slow_penalty(r['delay_ms']))), 1)
 
                 if args.dry_run:
                     if updated < 5:

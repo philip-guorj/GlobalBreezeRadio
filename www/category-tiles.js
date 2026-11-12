@@ -371,7 +371,7 @@
             + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="category-card-meta">'
             + (flag ? '<span class="category-card-flag">' + flag + '</span>' : '')
-            + '<span class="category-card-dot ' + delayCls + '" title="' + ((window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--')) + '">●</span>'
+            + '<span class="category-card-dot ' + delayCls + '" title="' + ((window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--')) + '">' + (isFav ? '★' : '●') + '</span>'
             + '</div>'
             + '</div>';
     }

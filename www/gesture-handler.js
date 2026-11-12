@@ -417,13 +417,19 @@ window.handleBackButton = function() {
         return;
     }
     
-    // 1. 有可见 overlay → 关闭最顶层
+    // 1. 极简播放页（封面/信息/相似）打开 → 直接关闭回主页
+    if (window.PureListen && window.PureListen.isOpen()) {
+        PureListen.close();
+        return;
+    }
+    
+    // 2. 有可见 overlay → 关闭最顶层
     if (hasVisibleOverlay()) {
         closeTopmostOverlay();
         return;
     }
     
-    // 2. 浮动播放页打开 → 关闭
+    // 3. 浮动播放页打开 → 关闭
     if (window.isStationPlayerOpen && window.isStationPlayerOpen()) {
         if (typeof window.closeStationPlayerPage === 'function') {
             window.closeStationPlayerPage();
@@ -431,8 +437,19 @@ window.handleBackButton = function() {
         }
     }
     
-    // 3. 非主页 → 回到主页
+    // 3. 首页内的子视图（收藏/历史等）→ 先退回默认的推荐视图。
+    //    这类视图挂在 pageHome 里，getCurrentPage() 仍是 'home'，不单独判断就会直接
+    //    落到「再按一次退出」——收藏页按返回键的表现就成了要退出 App。
     var curPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
+    var curCat = (typeof window.getCurrentCategory === 'function') ? window.getCurrentCategory() : '';
+    if (curPage === 'home' && curCat && curCat !== 'recommend') {
+        if (typeof window.switchCategory === 'function') {
+            window.switchCategory('recommend');
+            return;
+        }
+    }
+
+    // 4. 非主页 → 回到主页
     if (curPage !== 'home') {
         if (typeof window.switchPage === 'function') {
             window.switchPage('home');
@@ -440,7 +457,7 @@ window.handleBackButton = function() {
         return;
     }
     
-    // 4. 主页 → 双击退出（2 秒内按两次）
+    // 5. 主页 → 双击退出（2 秒内按两次）
     var now = Date.now();
     if (now - _lastBackPressTime < 2000) {
         // 第二次按 → 退出

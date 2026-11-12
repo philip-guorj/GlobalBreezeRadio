@@ -1,0 +1,5 @@
+portrait-390 390x844 | padTop=8px padLeft=0px padRight=0px | headerH=42 brandRight=(258,14) | dialY=71 srcY=718 srcH=54 ctrlsY=412 | srcOverDial=0 srcOverCtrls=0 | ctrls=ok play=ok plActive=true | errs=[]
+landscape-844 844x390 | padTop=0px padLeft=0px padRight=0px | headerH=34 brandRight=(258,6) | dialY=72 srcY=264 srcH=54 ctrlsY=412 | srcOverDial=54 srcOverCtrls=0 | ctrls=CLIPPED play=CLIPPED plActive=true | errs=[]
+landscape-926 926x428 | padTop=0px padLeft=0px padRight=0px | headerH=34 brandRight=(258,6) | dialY=77 srcY=302 srcH=54 ctrlsY=412 | srcOverDial=35 srcOverCtrls=0 | ctrls=CLIPPED play=CLIPPED plActive=true | errs=[]
+landscape-780 780x360 | padTop=8px padLeft=0px padRight=0px | headerH=42 brandRight=(258,14) | dialY=72 srcY=234 srcH=54 ctrlsY=412 | srcOverDial=54 srcOverCtrls=0 | ctrls=CLIPPED play=CLIPPED plActive=true | errs=[]
+PROBE_DONE

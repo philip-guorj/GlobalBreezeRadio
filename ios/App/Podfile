@@ -29,4 +29,19 @@ post_install do |installer|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
     end
   end
+
+  # 修复 Capacitor #7727：CocoaPods 自动生成的 CordovaPlugins umbrella 用引号包含
+  # 同模块头文件，触发 "expected angle-bracketed instead" 模块校验硬错误。
+  # 改写为 <CordovaPlugins/xxx.h> 的模块式包含即可。每次 pod install / cap sync 都会重新执行。
+  installer.pods_project.targets.each do |target|
+    next unless target.name == 'CordovaPlugins'
+    umbrella = File.join(installer.sandbox.root,
+                         'Target Support Files', 'CordovaPlugins',
+                         'CordovaPlugins-umbrella.h')
+    if File.exist?(umbrella)
+      txt = File.read(umbrella)
+      txt.gsub!(/^#import "([^"]+\.h)"/, '#import <CordovaPlugins/\1>')
+      File.write(umbrella, txt)
+    end
+  end
 end

@@ -93,8 +93,12 @@
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
+                // 延迟圆点：搜索/探索结果与其它方卡统一（meta 行作挂载点，圆点绝对定位到左下角）
+                + '<div class="category-card-meta">'
+                + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (isFav ? '★' : '●') + '</span>'
                 // 1449：音质短标（探索/搜索结果卡；无编码也无码率的台不显示）
-                + (_qHtml ? '<div class="category-card-meta">' + _qHtml + '</div>' : '')
+                + (_qHtml || '')
+                + '</div>'
                 + '</div>';
         });
         if (typeof window._bindCategoryItemEvents === 'function') {
@@ -169,7 +173,7 @@
 
     /**
      * 简单搜索：关键词 + 筛选条件（全库 /explore），所有用户可用。
-     * 固定 100 条上限，每次显示 12 条，点「显示更多」继续拉取。
+     * 固定 100 条上限，每次显示 24 条，点「显示更多」继续拉取。
      * 非会员：「加载更多」加 VIP 🔒；会员：可翻完这 100 条。
      */
     window._doExploreSearch = function() {
@@ -307,7 +311,7 @@
                 return;
             }
             // AI 结果固定 12 条，不分页
-            _exploreResultsData = { stations: data, offset: 0, pageSize: 12, keyword: kw };
+            _exploreResultsData = { stations: data, offset: 0, pageSize: 24, keyword: kw };
 
             // 意图回显：让用户看到 AI 把你的话理解成了什么，并能直接改词重搜
             var core = (j && (j.semantic_core || (j.intent && j.intent.semantic_core))) || '';
@@ -396,7 +400,7 @@
                 var header = (orig.ok && orig.total > merged.length)
                     ? _t('exploreResultPartial').replace('{0}', merged.length).replace('{1}', orig.total)
                     : _t('exploreResultCount').replace('{0}', merged.length);
-                _exploreResultsData = { stations: merged, offset: 0, pageSize: 12, keyword: kw };
+                _exploreResultsData = { stations: merged, offset: 0, pageSize: 24, keyword: kw };
                 el.innerHTML = hint
                     + '<div class="explore-result-header">' + header + '</div>'
                     + '<div class="category-grid"></div>';
@@ -526,9 +530,8 @@
             + '<div class="station-card-name" title="' + name + '">' + name + '</div>'
             + '<div class="station-card-meta">'
             + (prefix === 'fav' ? (flag ? '<span class="station-card-flag">' + flag + '</span>' : '') : '')
-            // 收藏页（prefix==='fav'）列表行不放均衡器：那里底行是「国旗 → 四段线 → 星星」，
-            // 播放语义由星星闪烁承担（2026-11-06 用户指定）。其它栏目网格仍保留居中均衡器。
-            + (prefix === 'fav' ? '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">●</span>' : '')
+            // 延迟圆点：普卡 ● / 收藏卡 ★，颜色=全站延迟分位；未测延迟落灰
+            + '<span class="station-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (isFav ? '★' : '●') + '</span>'
             // 1449：音质短标（收藏卡与其它网格统一，无数据不显示）
             + (window.qualityTagHtml ? window.qualityTagHtml(station) : '')
             + '</div>'

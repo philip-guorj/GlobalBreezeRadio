@@ -34,6 +34,17 @@
     var TOP_EXIT_ZONE = 96;   // 1406: 顶区高度（touchstart 落在此区 → 竖滑预留退出）
     var EXIT_RELEASE = 64;    // 1406: 顶区下滑松手退出阈值
 
+    // 1510：竖屏左右分栏是否生效。必须定义在 IIFE 顶层（不能放进 buildDOM 内），
+    // 供 setPane() 与手势链共用；与 CSS @media (orientation: portrait) 对齐，
+    // 保证开关 class 仍在但设备转横屏时逻辑自动退回常规三页翻页。
+    function vsplitOn() {
+        if (!document.documentElement.classList.contains('pl-fold-vsplit')) return false;
+        try {
+            return window.matchMedia ? window.matchMedia('(orientation: portrait)').matches
+                                     : window.innerHeight >= window.innerWidth;
+        } catch (e) { return window.innerHeight >= window.innerWidth; }
+    }
+
     // 切台序列源 = 主页（推荐页）实际存在的全部栏目（1391 插入：主页所有栏目都是切换对象，
     // 以主页 DOM 为准动态收集，主页加栏目后极简页自动跟上）。SRC_SECTIONS 仅作键→文案映射
     // 与主页未渲染时的兜底清单；默认「我的收藏」。
@@ -565,6 +576,122 @@
                 '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureExit', '退出') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 11.6 13 5 19.6 6.4 21 13 14.4 19.6 21 21 19.6 14.4 13 21 6.4 19.6 5 13 11.6z"/></svg></button>' +
             '</div>';
         document.body.appendChild(root);
+
+        // ── 开发期/沙箱默认开关（G3 实验辅助 · 不是设备识别）──────────────────
+        // 环境：Capacitor 本地 bundle（capacitor:// / capacitor-file:// / file://）
+        //       或沙箱 dev.breezeradio.com.cn → 默认开启两套实验分栏；
+        //       生产 PWA、本地 http 探针 → 默认关闭。
+        // 否决条件：视口短边 < DEV_FOLD_MIN_SHORT 时不默认打开，避免把明显放不下
+        //       两半内容的小视口劈开。这不是「大屏 / 折叠屏识别」：iOS WKWebView 无
+        //       posture / viewport-segments API，P1 真机探针未执行，阈值来自 Playwright
+        //       探针假设视口（390×844 普通手机对照 vs 720/780×844 双屏假设），属估算，
+        //       待 P1 校准。视口够大 ≠ 该分栏（180° 全展开是大屏态，按口径不该分栏），
+        //       默认打开仍只由环境决定，尺寸仅是必要非充分条件。
+        // 优先级：显式 URL 参数 > localStorage > 环境默认；默认值不写 localStorage，
+        //       避免把实验状态持久污染到其它环境。
+        // ?pldevfold=off（或 localStorage.pldevfold=off）持久关闭；?pldevfold=on 恢复。
+        // ?plfoldmin=<px> 覆盖否决阈值，0 = 不设门槛（横屏矮屏默认打开时用得上）。
+        // ── 开发期/沙箱分栏默认开关（G3 实验辅助 · 不是设备识别）────────────────
+        // 1523 口径纠正（用户拍板）：横屏才是「分两屏」，竖屏只有一屏。
+        //   · 横屏 landscape → 默认启用 1509 上下分栏 pl-fold-split；
+        //   · 竖屏 portrait  → 一律单栏，两个分栏 class 都不默认挂；
+        //   · 1510 竖屏左右分栏 pl-fold-vsplit 保留显式参数（?plvfold= / localStorage）
+        //     供实验复现，但不再由环境默认打开。
+        // 环境：Capacitor 本地 bundle（capacitor:// / capacitor-file:// / file://）
+        //       或沙箱 dev.breezeradio.com.cn 才可能默认开启；生产 PWA、本地 http
+        //       探针默认关闭。
+        // 尺寸护栏只作否决条件：短边 < DEV_FOLD_MIN_SHORT 时不默认打开；视口够大
+        //       不认定为折叠屏（180° 全展开是大屏态，按口径不该分栏）。iOS/WKWebView
+        //       无 posture / viewport-segments API，阈值待 P1 真机探针校准。
+        // 优先级：显式 URL 参数 > localStorage > 环境默认；环境默认不写 localStorage。
+        // ?pldevfold=off（或 localStorage.pldevfold=off）持久关闭；?pldevfold=on 恢复。
+        // ?plfoldmin=<px> 覆盖否决阈值，0 = 不设门槛。
+        // 方向重算：Philip Duo 实测启动瞬时视口与稳定后可能不同（951×669 ↔ 466×678），
+        //       且 App 窗口会在两块 display 间切换；只在启动时算一次会残留错误状态，
+        //       故 resize / orientationchange 防抖重算。
+        var DEV_FOLD_MIN_SHORT = 600;
+        var _foldDisabled = false;
+        var _isBundle = false, _isSandbox = false, _minShort = DEV_FOLD_MIN_SHORT;
+        try {
+            var _qs = new URLSearchParams(location.search);
+            var _df = _qs.get('pldevfold');
+            if (_df === null) { try { _df = localStorage.getItem('pldevfold'); } catch (e) {} }
+            if (_df === 'off' || _df === '0') {
+                _foldDisabled = true;
+                try { localStorage.setItem('pldevfold', 'off'); } catch (e) {}
+            } else {
+                if (_df === 'on' || _df === '1') { try { localStorage.removeItem('pldevfold'); } catch (e) {} }
+                var _p = location.protocol;
+                _isBundle = (_p === 'capacitor:' || _p === 'capacitor-file:' || _p === 'file:');
+                _isSandbox = /(^|\.)dev\.breezeradio\.com\.cn$/i.test(location.hostname);
+                var _fm = _qs.get('plfoldmin');
+                if (_fm !== null) {
+                    var _fmn = parseFloat(_fm);
+                    if (!isNaN(_fmn) && _fmn >= 0) _minShort = _fmn;
+                }
+            }
+        } catch (e) {}
+
+        // 显式参数：URL > localStorage；返回 null 表示未显式指定。
+        function foldExplicit(name) {
+            var v = null;
+            try { v = new URLSearchParams(location.search).get(name); } catch (e) {}
+            if (v === null || v === '') { try { v = localStorage.getItem(name); } catch (e) {} }
+            return (v === null || v === '') ? null : String(v);
+        }
+        function foldIsLandscape() {
+            try {
+                return window.matchMedia ? window.matchMedia('(orientation: landscape)').matches
+                                         : window.innerWidth > window.innerHeight;
+            } catch (e) { return window.innerWidth > window.innerHeight; }
+        }
+        // 环境默认只在横屏生效，且仅对 plfold（上下分栏）放行。
+        function foldEnvDefault(name) {
+            if (_foldDisabled || name !== 'plfold') return null;
+            if (!(_isBundle || _isSandbox)) return null;
+            if (!foldIsLandscape()) return null;
+            if (Math.min(window.innerWidth, window.innerHeight) < _minShort) return null;
+            return '0.5';
+        }
+        function applyFoldMode() {
+            var html = document.documentElement;
+            var defs = [
+                { name: 'plfold',  cls: 'pl-fold-split',  cssVar: '--pl-fold-y' },
+                { name: 'plvfold', cls: 'pl-fold-vsplit', cssVar: '--pl-fold-x' }
+            ];
+            for (var i = 0; i < defs.length; i++) {
+                var d = defs[i];
+                var explicit = foldExplicit(d.name);
+                var val = (explicit === null) ? foldEnvDefault(d.name) : explicit;
+                var isDefault = (explicit === null);
+                var off = (val === null || val === 'off' || val === '0' || parseFloat(val) === 0);
+                if (off) {
+                    html.classList.remove(d.cls);
+                    html.style.removeProperty(d.cssVar);
+                    if (explicit !== null) { try { localStorage.removeItem(d.name); } catch (e) {} }
+                } else {
+                    var f = parseFloat(val);
+                    if (!isNaN(f) && f > 0 && f < 1) {
+                        html.classList.add(d.cls);
+                        html.style.setProperty(d.cssVar, String(f));
+                        if (!isDefault) { try { localStorage.setItem(d.name, String(f)); } catch (e) {} }
+                    }
+                }
+            }
+        }
+        applyFoldMode();
+        // 方向 / 视口变化时重算（WKWebView 转屏会连发 resize，防抖 120ms）
+        var _foldRecalcTimer = null;
+        function scheduleFoldRecalc() {
+            if (_foldRecalcTimer) clearTimeout(_foldRecalcTimer);
+            _foldRecalcTimer = setTimeout(function () {
+                _foldRecalcTimer = null;
+                applyFoldMode();
+            }, 120);
+        }
+        window.addEventListener('resize', scheduleFoldRecalc, { passive: true });
+        window.addEventListener('orientationchange', scheduleFoldRecalc, { passive: true });
+
         root.setAttribute('aria-hidden', 'true');
         try { root.inert = true; } catch (e) {}
 
@@ -692,7 +819,8 @@
             }
             if (tc.axis === 'h') {
                 e.preventDefault();
-                var act = el.panels[state.pane];
+                // 1510：竖屏左右分栏下半屏面板不做 3D 跟手倾角，避免右屏整块翻转错位
+                var act = vsplitOn() ? null : el.panels[state.pane];
                 if (act) {
                     // 1386：左滑=翻面（3D 倾角跟手）；右滑=退出（轻阻尼拉开）
                     if (dx < 0) {
@@ -715,7 +843,8 @@
                     return;
                 }
                 // 1405：上下滑换台仅封面页有效，信息/相似页竖滑不动
-                if (state.pane !== 0) return;
+                // 1510：竖屏左右分栏下左屏恒为封面，左屏起手的竖滑仍应换台
+                if (state.pane !== 0 && !vsplitOn()) return;
                 e.preventDefault();
                 // 1399：跟手位移加软阻尼（长滑不顶出屏），松手由弹性回滑接管
                 if (el.track) {
@@ -747,7 +876,7 @@
                 } else {
                     setPane(state.pane); // 回弹
                 }
-            } else if (tc.axis === 'v' && !tc.inList) {
+            } else if (tc.axis === 'v' && !tc.inList && !(vsplitOn() && tc.inInfo)) {
                 // 1406：顶区下滑松手——过阈值退出（拉出+淡出后 close），未过则弹性回位
                 if (tc.topZone) {
                     var doExit = dy >= EXIT_RELEASE;
@@ -770,7 +899,8 @@
                     return;
                 }
                 // 1405：上下滑换台仅封面页（pane 0）有效；信息/相似页不切台、不回弹（track 未位移）
-                if (state.pane === 0) {
+                // 1510：竖屏左右分栏下左屏恒为封面（可换台）；右屏内部滚动由 inList/inInfo 提前排除
+                if (state.pane === 0 || vsplitOn()) {
                     if (Math.abs(dy) >= SWIPE_THRESHOLD) stepStation(dy < 0 ? -1 : 1); // 上滑=上一台，下滑=下一台
                     // 1399：松手弹性回滑（300ms 轻微过冲），替代原先瞬时归位；与 hero 粘性动画衔接更顺
                     if (el.track) {
@@ -817,11 +947,25 @@
     }
     function setPane(n, instant) {
         var from = state.pane;
-        state.pane = ((n % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
+        var vs = vsplitOn();
+        if (vs) {
+            // 左右分栏：左屏恒为封面(0)，右屏只在 1(简介)/2(相似) 间循环。
+            // 手势与箭头仍按三页取模调用，这里把落到 0 的结果并回右屏两页循环，
+            // 因此无需改动任何手势代码；setPane(0,true)（打开/换台重置）也安全。
+            var _t;
+            if (instant) _t = (n === 2) ? 2 : 1;      // 重置一律回「电台简介」
+            else if (n === from) _t = from;            // 未过阈值 → 回弹
+            else _t = (from === 1) ? 2 : 1;           // 两页循环：任一方向切到另一页
+            _t = ((_t % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
+            state.pane = (_t === 0) ? 1 : _t;
+            instant = true;                            // 半屏面板禁用 3D 翻面（会错位）
+        } else {
+            state.pane = ((n % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
+        }
         var ps = panelEls();
         var syncA11y = function () {
             for (var ai = 0; ai < ps.length; ai++) {
-                var on = ai === state.pane;
+                var on = ai === state.pane || (vs && ai === 0); // 左屏常驻且必须可交互
                 ps[ai].setAttribute('aria-hidden', on ? 'false' : 'true');
                 if (on) ps[ai].removeAttribute('inert'); else ps[ai].setAttribute('inert', '');
             }
@@ -833,7 +977,7 @@
             for (var i = 0; i < ps.length; i++) {
                 ps[i].style.transition = 'none';
                 clearFlipClasses(ps[i]);
-                ps[i].classList.toggle('pl-pane-on', i === state.pane);
+                ps[i].classList.toggle('pl-pane-on', i === state.pane || (vs && i === 0));
             }
             if (el.track) { void el.track.offsetWidth; }
             for (var j = 0; j < ps.length; j++) ps[j].style.transition = '';

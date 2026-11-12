@@ -10,9 +10,9 @@
 #endif
 #endif
 
-#import "InAppPurchase.h"
-#import "SKProduct+LocalizedPrice.h"
-#import "SKProductDiscount+LocalizedPrice.h"
+#import <CordovaPlugins/InAppPurchase.h>
+#import <CordovaPlugins/SKProduct+LocalizedPrice.h>
+#import <CordovaPlugins/SKProductDiscount+LocalizedPrice.h>
 
 FOUNDATION_EXPORT double CordovaPluginsVersionNumber;
 FOUNDATION_EXPORT const unsigned char CordovaPluginsVersionString[];

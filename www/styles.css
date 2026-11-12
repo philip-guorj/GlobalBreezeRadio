@@ -4546,8 +4546,8 @@
             margin: 0;
         }
         /* favorited 星标绝对定位到行尾纵向居中（与横向 flex 布局配合）
-           dot 自身绝对定位，::before 留在常规流内；播放中的 dot-pulse 含 transform:scale，
-           若 ::before 也用绝对定位，dot 会成为其包含块导致星标位置错误 */
+           2026-11-12：收藏星与延迟星合并——这里直接显示 dot 内的 ★ 字形（颜色=延迟档位），
+           不再用 font-size:0 隐藏后另画 ::before/::after 星。 */
         #favGrid .station-card.favorited .station-card-dot,
         .fav-group-body .station-card.favorited .station-card-dot {
             position: absolute;
@@ -4557,7 +4557,7 @@
             display: flex;
             align-items: center;
             height: 16px;
-            font-size: 0;
+            font-size: var(--font-12);
         }
         #favGrid .station-card.favorited .station-card-dot::before,
         .fav-group-body .station-card.favorited .station-card-dot::before {
@@ -7505,40 +7505,11 @@ html.br-dark-mode .explore-input::placeholder { font-size: var(--font-12); }
    与「版本更新」同解法：右箭头 margin-left:auto 吃掉空隙，标题贴左、箭头贴右） */
 #mineRegisterCard .mine-card-title .mine-card-arrow { margin-left: auto; }
 
-/* ===== 收藏标识：卡片左下角小星星（2026-11-09 用户最终指定，替换左条方案） =====
-   语义：颜色点 ● = 延迟（绿/黄/红/灰），左下角 ★ = 收藏；一个标记一个含义。
-   1px 左条方案已废弃（在 0.8px 边框 + overflow:hidden 下亚像素发虚/被裁）。 */
+/* ===== 收藏/延迟合并标识（2026-11-12 用户指定：收藏星与延迟星合并，不重复） =====
+   语义：普通电台 → ● 圆点（颜色=延迟档位），收藏电台 → ★ 星星（颜色=延迟档位）。
+   收藏态不再额外画一颗金色 ::after 星：★ 本身已同时表达「已收藏 + 延迟快慢」，
+   原「●=延迟 / ★=收藏，一个标记一个含义」的双标记方案作废。 */
 .recommend-card, .category-card, .station-card, .search-result-item { position: relative; }
-.recommend-card.favorited::after,
-.category-card.favorited::after,
-.station-card.favorited::after,
-.search-result-item.favorited::after {
-    content: '\2605';
-    position: absolute;
-    left: 3px;
-    bottom: 2px;
-    font-size: var(--font-8, 9px);
-    line-height: 1;
-    color: #b45309;
-    pointer-events: none;
-    z-index: 2;
-}
-html.br-dark-mode .recommend-card.favorited::after,
-html.br-dark-mode .category-card.favorited::after,
-html.br-dark-mode .station-card.favorited::after,
-html.br-dark-mode .search-result-item.favorited::after { color: #fbbf24; }
-
-/* 收藏页（分组里的宽行卡，图标+台名+右侧四段延迟条）：星放卡片右端、垂直居中——
-   行卡左下角被台名占满，左下角星会挤字；网格方卡仍用左下角星 */
-.fav-group-body .station-card.favorited::after,
-.fg-select-body .station-card.favorited::after {
-    left: auto;
-    bottom: auto;
-    right: 9px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: var(--font-10, 11px);
-}
 
 /* 延迟点恢复 ●（不再被 ★ 替代），保留延迟色；★ 代理样式一律关闭 */
 .recommend-card.favorited .recommend-card-dot,
@@ -7677,7 +7648,7 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
     html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* 方卡只留台标、台名、收藏星与真实音质；延迟/国旗进详情。 */
+/* 方卡只留台标、台名、收藏星、真实音质与延迟圆点；国旗等其余信息进详情。 */
 #pageHome .recommend-grid .recommend-card-meta,
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta,
 .explore-results .category-grid .category-card-meta {
@@ -7688,9 +7659,9 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 .explore-results .category-grid .category-card-meta:empty {
     display: none;
 }
-#pageHome .recommend-grid .recommend-card-meta > :not(.q-tag),
-#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta > :not(.q-tag),
-.explore-results .category-grid .category-card-meta > :not(.q-tag) {
+#pageHome .recommend-grid .recommend-card-meta > :not(.q-tag):not(.recommend-card-dot),
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta > :not(.q-tag):not(.station-card-dot),
+.explore-results .category-grid .category-card-meta > :not(.q-tag):not(.category-card-dot) {
     display: none;
 }
 .recommend-card-meta .q-tag,
@@ -7872,6 +7843,21 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
     opacity: .92;
 }
 
+/* 延迟圆点：与 q-tag 同一套思路，绝对定位钉在卡片左下角。
+   meta 行在方卡里被归零（只作挂载点），若留在流内会被卡片高度裁掉；
+   绝对定位后不受 flex 收缩影响，颜色仍是 delay-good/warn/bad/unknown。 */
+#pageHome .recommend-grid .recommend-card .recommend-card-dot,
+.category-content .recommend-grid .recommend-card .recommend-card-dot,
+.explore-results .category-grid .category-card .category-card-dot,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .station-card-dot {
+    position: absolute;
+    left: 7px;
+    bottom: 5px;
+    font-size: var(--font-9);
+    line-height: 1;
+    z-index: 1;
+}
+
 /* ===== 1465：节目/当前曲目从封面页搬到「电台信息」页 =====
    封面页只承担「是谁在播」；「在播什么」归信息页，紧接台名/音质行、AI 简介之前。 */
 .pl-info-card .pl-progs {
@@ -7906,3 +7892,239 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
 html.br-dark-mode .explore-seg { background: rgba(255, 255, 255, .09); }
 html.br-dark-mode .explore-seg-btn { color: rgba(255, 255, 255, .62); }
 html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: none; }
+
+/* ==========================================================================
+   1507 · iPhone Duo 显示适配（纯 www/ 修复 · 2026-11-12）
+   背景：诊断见 docs/PLAN-iphone-duo.md §8。
+   ① 状态栏/挖孔：viewport-fit=cover + black-translucent 让页面从 y=0 绘制，
+      而全站 env(safe-area-inset-*) 原先只用了 top/bottom，未用 left/right，
+      右上角品牌区会被状态栏信息与摄像头开口压住。下列声明在普通竖屏设备
+      env()=0，等价于原值，观感不变；只在实际存在左右 inset 的设备上内推。
+   ② 横屏矮屏：>800px 宽屏分支的顶栏只有 env(safe-area-inset-top)、无 44px
+      兜底（实测 844x390 时 padTop=0、brandRight y=6）；极简页按竖屏高度设计，
+      .pl-src 又是 absolute 脱流，横屏 360~428px 高度下播放键被裁出视口、
+      切台源横条浮起压住台标。此处把 .pl-src 拉回文档流并整体压缩纵向体积。
+   条件 (orientation: landscape) and (max-height: 500px) 精确限定横屏矮屏，
+   不影响竖屏手机与平板竖屏。真机 inset 数值、br-native-shell 是否生效、
+   挖孔物理位置仍需 P1 真机探针确认，本补丁不写死任何设备参数。
+   ========================================================================== */
+
+/* ① 左右 safe-area 补齐（不限方向；env 为 0 时等价于原值） */
+.sticky-header {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+}
+.brand-banner {
+    padding-left: calc(16px + env(safe-area-inset-left, 0px));
+    padding-right: calc(16px + env(safe-area-inset-right, 0px));
+}
+.bottom-nav {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+}
+.bottom-player-bar {
+    padding-left: calc(12px + env(safe-area-inset-left, 0px));
+    padding-right: calc(12px + env(safe-area-inset-right, 0px));
+}
+.pl-panel {
+    padding-left: calc(22px + env(safe-area-inset-left, 0px));
+    padding-right: calc(22px + env(safe-area-inset-right, 0px));
+}
+.pl-src {
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+}
+.pl-close { right: calc(11px + env(safe-area-inset-right, 0px)); }
+.pl-panel-title {
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
+}
+.pl-dots {
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
+}
+.pl-hint {
+    padding-left: calc(24px + env(safe-area-inset-left, 0px));
+    padding-right: calc(24px + env(safe-area-inset-right, 0px));
+}
+
+/* ② 横屏矮屏：顶栏兜底 + 极简页纵向压缩 */
+@media (orientation: landscape) and (max-height: 500px) {
+    .sticky-header {
+        padding-top: max(env(safe-area-inset-top, 0px) + 8px, 44px);
+    }
+    #headerPlaceholder {
+        min-height: calc(19px + max(env(safe-area-inset-top, 0px) + 8px, 44px));
+    }
+
+    .pl-panel {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+        /* 底部预留 54px 给 .pl-dots / .pl-hint，避免压缩后内容压住页脚 */
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 54px);
+    }
+    .pl-panel-cover { justify-content: center; }
+    .pl-hero { margin-top: 0; }
+    .pl-dial { width: min(32vh, 150px); }
+    .pl-name { margin-top: 8px; font-size: 17px; }
+
+    /* 关键：.pl-src 原为 absolute（bottom=safe+72px），脱离文档流后
+       与台标重叠、且不占位，把 .pl-ctrls 推到视口外。此处回到文档流，
+       成为 .pl-panel-cover 的第二个 flex 子项，排在 hero 与 ctrls 之间。 */
+    .pl-src {
+        position: static;
+        width: min(100%, 520px);
+        margin-top: 10px;
+        padding: 2px 6px;
+    }
+    html.br-dark-mode .pl-src { padding: 2px 6px; }
+    .pl-src-btn { min-height: 40px; }
+
+    .pl-ctrls { margin-top: 10px; gap: 20px; }
+    .pl-play { width: 56px; height: 56px; }
+    .pl-ico { width: 26px; height: 26px; }
+    .pl-sub-ctl { min-height: 36px; }
+
+    .pl-dots { bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
+    .pl-hint { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); font-size: 10px; }
+    .pl-close { top: calc(env(safe-area-inset-top, 0px) + 6px); }
+    .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
+    .pl-info-card { max-height: calc(100dvh - 130px); }
+    .pl-sim-grid { max-height: calc(100dvh - 150px); }
+}
+
+/* 实验：折叠屏半开横屏 · 上下分栏（G3 探索，详见 PLAN §8）
+   触发：html.pl-fold-split（由 ?plfold=<0..1> 打开，localStorage 持久化）。
+   --pl-fold-y：折痕 y 占视口高度的比例（0.5=正中，由 JS 注入，改 ?plfold= 即可调）；
+   --pl-hinge ：折痕物理死区总高（默认 24px，估算）。所有分栏边界由这两个量推导，
+                不在 CSS 里写死 50%，便于真机按实测折痕位置校准。
+   布局：上半屏 = 电台身份（封面页 .pl-hero 图标+台名；信息/相似页 .pl-panel-title 页标题）；
+         下半屏 = 各页主体内容（封面=控制；信息=AI 简介+信息卡；相似=电台卡片），
+         内容超出下半屏可滚动，保证"全部显示、不裁切"。
+   前提/限制：假设 iOS/WKWebView 把双屏汇报为 1 个连续视口（未验证）；
+         折痕位置为估算，真机可能偏移；信息/相似页上半屏仅页标题（无图标+台名），
+         图标统一上半屏需后续加共享身份条（待 P1 探针）。 */
+@media (orientation: landscape) {
+    html.pl-fold-split {
+        --pl-fold-y: 0.5;      /* JS 会用 ?plfold= 的值覆盖 */
+        --pl-hinge: 24px;     /* 折痕死区，真机校准点 */
+    }
+    html.pl-fold-split .pl-panel {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+        /* 底部给 .pl-dots / .pl-hint 留位，避免控制区压住页脚。
+           1523：951×669 高横屏实测 .pl-ctrls 与 .pl-dots 重叠 12px；按视口高度
+           自适应 54→74px，矮横屏（390px 高）仍保持 54px，避免挤压下半屏内容 */
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(54px, 11dvh, 74px));
+    }
+
+    /* 封面页：图标+台名置顶，控制沉底；margin-top:auto 形成铰链缓冲带 */
+    html.pl-fold-split .pl-panel-cover { justify-content: flex-start; }
+    html.pl-fold-split .pl-hero { margin-top: 0; flex: 0 0 auto; }
+    html.pl-fold-split .pl-dial { width: min(26vh, 132px); }
+    html.pl-fold-split .pl-name { margin-top: 6px; font-size: 16px; }
+    html.pl-fold-split .pl-src {
+        position: static;
+        margin-top: auto;      /* 切台源横条 + 控制区整体推到折痕以下 */
+        width: min(100%, 520px);
+    }
+    html.pl-fold-split .pl-ctrls { margin-top: 12px; gap: 22px; }
+    html.pl-fold-split .pl-play { width: 54px; height: 54px; }
+
+    /* 信息页 / 相似页：主体内容从折痕下方起排，全部落在下半屏，可滚动不裁切 */
+    html.pl-fold-split .pl-panel-info,
+    html.pl-fold-split .pl-panel-similar {
+        justify-content: flex-start;
+        padding-top: calc(var(--pl-fold-y) * 100dvh + var(--pl-hinge) / 2);
+    }
+    html.pl-fold-split .pl-info-card,
+    html.pl-fold-split .pl-sim-grid,
+    html.pl-fold-split .pl-sim-reason {
+        max-height: calc((1 - var(--pl-fold-y)) * 100dvh - var(--pl-hinge) / 2
+                         - env(safe-area-inset-bottom, 0px) - clamp(54px, 11dvh, 74px));
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        margin-top: 0;
+        flex: 0 1 auto;
+    }
+    html.pl-fold-split .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
+}
+
+/* 实验：折叠屏半开竖屏 · 左右分栏（1510 / G3 探索，详见 PLAN §10）
+   触发：html.pl-fold-vsplit（由 ?plvfold=<0..1> 打开，localStorage 持久化，off 关闭）。
+   --pl-fold-x : 折痕 x 占视口宽度比例（0.5=正中，JS 注入，改 ?plvfold= 即可调）；
+   --pl-hinge-x: 折痕物理死区总宽（默认 24px，估算，真机校准点）。
+   左右边界全由这两个量推导，不写死 50%：
+     左屏宽 = fold-x*100dvw - hinge/2 - safe-left
+     右屏起 = fold-x*100dvw + hinge/2
+     右屏宽 = (1-fold-x)*100dvw - hinge/2 - safe-right
+   布局：左屏 = 完整极简封面（图标+台名+切台源+播放键，恒常驻且可交互）；
+         右屏 = 电台简介（信息页）/ 相似电台卡片（相似页），横滑两页间切换。
+   .pl-panel-title / .pl-hint 在各自 .pl-panel 内绝对定位，随面板自动落在本屏内；
+   .pl-dots / .pl-close 挂在 .pl-viewport 上会跨折痕 → 分栏下隐藏三点、关闭键留右屏右上。
+   前提/限制：同 §9 —— WKWebView 是否把半开双屏报为 1 个连续视口未验证；
+         iOS 无 viewport segments 标准 API，折痕 x 为估算，正式版待 P1 真机探针回填。 */
+@media (orientation: portrait) {
+    html.pl-fold-vsplit {
+        --pl-fold-x: 0.5;       /* JS 会用 ?plvfold= 的值覆盖 */
+        --pl-hinge-x: 24px;    /* 折痕死区，真机校准点 */
+    }
+    html.pl-fold-vsplit .pl-panel {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 44px);
+        /* 底部预留要给 .pl-hint（居左屏底部、可能两行）留位，否则控制区会压住提示语 */
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 58px);
+    }
+    html.pl-fold-vsplit .pl-hint {
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+        font-size: 9.5px;
+        line-height: 1.3;
+        padding: 0 6px;
+    }
+
+    /* 左屏：完整极简封面 */
+    html.pl-fold-vsplit .pl-panel-cover {
+        left: env(safe-area-inset-left, 0px);
+        right: auto;
+        width: calc(var(--pl-fold-x) * 100dvw - var(--pl-hinge-x) / 2 - env(safe-area-inset-left, 0px));
+        padding-left: 10px;
+        padding-right: 10px;
+        justify-content: flex-start;
+    }
+    html.pl-fold-vsplit .pl-hero { margin-top: 0; flex: 0 0 auto; width: 100%; }
+    html.pl-fold-vsplit .pl-dial {
+        width: min(64vw, 250px, calc(var(--pl-fold-x) * 100dvw - var(--pl-hinge-x) / 2 - 34px));
+    }
+    html.pl-fold-vsplit .pl-name { margin-top: 14px; font-size: 17px; max-width: 100%; }
+    html.pl-fold-vsplit .pl-src {
+        position: static;          /* 绝对定位会脱离本屏、跨过折痕 */
+        width: min(100%, 520px);
+        margin-top: auto;          /* 切台源 + 控制区沉到左屏底部 */
+    }
+    html.pl-fold-vsplit .pl-ctrls { margin-top: 12px; gap: 16px; }
+    html.pl-fold-vsplit .pl-play { width: 52px; height: 52px; }
+
+    /* 右屏：简介 / 相似，超出本屏高度时内部滚动，保证完整显示不裁切 */
+    html.pl-fold-vsplit .pl-panel-info,
+    html.pl-fold-vsplit .pl-panel-similar {
+        left: calc(var(--pl-fold-x) * 100dvw + var(--pl-hinge-x) / 2);
+        right: auto;
+        width: calc((1 - var(--pl-fold-x)) * 100dvw - var(--pl-hinge-x) / 2 - env(safe-area-inset-right, 0px));
+        padding-left: 10px;
+        padding-right: 10px;
+        justify-content: flex-start;
+    }
+    html.pl-fold-vsplit .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 12px); }
+    html.pl-fold-vsplit .pl-info-card,
+    html.pl-fold-vsplit .pl-sim-grid,
+    html.pl-fold-vsplit .pl-sim-reason {
+        width: min(100%, 360px);
+        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 100px);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        margin-top: 0;
+        flex: 0 1 auto;
+    }
+    html.pl-fold-vsplit .pl-sim-reason { width: 100%; }
+
+    /* 跨折痕的全局浮层 */
+    html.pl-fold-vsplit .pl-dots { display: none; }
+    html.pl-fold-vsplit .pl-close { right: calc(11px + env(safe-area-inset-right, 0px)); }
+}

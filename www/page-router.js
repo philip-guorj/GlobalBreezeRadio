@@ -85,6 +85,22 @@
     };
 
     /**
+     * 底部「主页」导航入口。
+     * 推荐/收藏/历史都是首页内的子视图，底部“主页”不代表任何一个子视图；
+     * 从收藏/历史等子视图点它应退回默认的推荐视图，否则页面停在原子视图、
+     * 底栏却高亮“主页”，用户会以为返回失效。
+     * 已在推荐视图时只做页面激活（保留滚动位置，不重渲染）。
+     */
+    window.goHome = function() {
+        var cat = (typeof window.getCurrentCategory === 'function') ? window.getCurrentCategory() : 'recommend';
+        if (cat && cat !== 'recommend' && typeof window.switchCategory === 'function') {
+            window.switchCategory('recommend');
+            return;
+        }
+        window.switchPage('home');
+    };
+
+    /**
      * 获取当前页面
      * @returns {string}
      */

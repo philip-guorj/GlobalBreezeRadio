@@ -149,14 +149,14 @@ function _renderRecommendPage(container) {
         // 这里曾经用「本地已加载电台」按州省兜底铺首屏，但本地池里同州省的台常常只有两三个
         // （北京只有 2 个），线上结果一到整栏就被换成 12 个 → 用户看到「先 2 个，过一会儿变多」。
         // 现在数据没到就先出「加载中」占位，到货后由 _refreshNearbySection 就地补齐这一栏。
-        // 列表型栏目：首屏 12 个，「显示更多」每次再放 12 个，加载上限 90 个
+        // 列表型栏目：首屏 12 个，「显示更多」每次再放 24 个，加载上限 90 个
         var _nearbyAll = (window.NEARBY_STATIONS || []);
         var _nearbyPending = (!_nearbyAll.length && !!_geoCC);
         // 附近电台栏目（列表型栏目见下方「4. 附近电台」）：主标题 + 地名副标题
         var _sectionTitle = _nearbySectionTitle(_t);
         var _sectionSub = _nearbySectionSub(_t);
 
-        // -1. 我的收藏（2026-11-08：列表型逐步展开，含全部收藏；首屏 12 + 显示更多每次 12，与场景歌单/附近同口径）
+        // -1. 我的收藏（2026-11-08：列表型逐步展开，含全部收藏；首屏 12 + 显示更多每次 24，与场景歌单/附近同口径）
         var _favList = _favOrderedList(); // 1399：排序跟随收藏页排序设置
         if (_favList.length > 0) {
             html += _buildListSectionHTML({
@@ -249,7 +249,7 @@ function _renderRecommendPage(container) {
             }
         }
 
-        // 4. 附近电台（列表型：首屏 12 个，「显示更多」每次再放 12 个，上限 90 个）
+        // 4. 附近电台（列表型：首屏 12 个，「显示更多」每次再放 24 个，上限 90 个）
         // 数据未到货时先出「加载中」占位（占位不是栏目数据，因此不登记进 _listSections）
         if (_nearbyAll.length > 0 || _nearbyPending) {
             html += _buildListSectionHTML({
@@ -360,12 +360,16 @@ function _renderRecommendPage(container) {
         var cls = 'recommend-card' + (isFav ? ' favorited' : '') + (isPlaying ? ' playing' : '');
         var sid = station.id || station.station_uuid || station.station_id || '';
         var qtag = (window.qualityTagHtml ? window.qualityTagHtml(station) : '');
+        var _delayTitle = (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--');
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
             + '<span class="recommend-card-label">'
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
-            + (qtag ? '<span class="recommend-card-meta">' + qtag + '</span>' : '')
+            + '<span class="recommend-card-meta">'
+            + '<span class="recommend-card-dot ' + delayCls + '" title="' + _delayTitle + '">' + (isFav ? '★' : '●') + '</span>'
+            + (qtag || '')
+            + '</span>'
             + '</span>'
             + '<span class="card-ring" aria-hidden="true"></span>'
             + '</button>';
@@ -376,7 +380,7 @@ function _renderRecommendPage(container) {
     // 区别只在条数：首屏只铺 RECOMMEND_LIST_FIRST 条，余量由「显示更多」按钮每次再放
     // RECOMMEND_LIST_STEP 条（此前这 3 栏是跑马灯，横向一次渲染 3N 张卡且没有加载入口）。
     var RECOMMEND_LIST_FIRST = 12;  // 列表型栏目首屏条数
-    var RECOMMEND_LIST_STEP = 12;   // 列表型栏目每次「显示更多」追加条数
+    var RECOMMEND_LIST_STEP = 24;   // 列表型栏目每次「显示更多」追加条数
     var _listSections = {};         // secKey -> { stations, limit, shown, more, forceMore }
 
     /**
