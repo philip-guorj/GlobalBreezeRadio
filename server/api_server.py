@@ -1010,6 +1010,27 @@ def _start_cache_warmup():
             warmed += 1
         except Exception as e:
             logger.warning(f"[warmup] countries: {e}")
+        # 2026-11-12：相似电台首请求预热（冷查询 0.4–1.8s；预热后首屏即命中 600s TTL 缓存）
+        try:
+            _suconn = get_conn()
+            try:
+                with _suconn.cursor() as _cur:
+                    _cur.execute(
+                        "SELECT station_uuid::text FROM stations "
+                        "WHERE is_active = true ORDER BY clickcount DESC NULLS LAST LIMIT 12"
+                    )
+                    _hot_uuids = [r[0] for r in _cur.fetchall()]
+            finally:
+                _suconn.close()
+            for _u in _hot_uuids:
+                try:
+                    similar_stations(station_uuid=_u)
+                except Exception:
+                    pass
+            if _hot_uuids:
+                warmed += 1
+        except Exception as e:
+            logger.warning(f"[warmup] similar: {e}")
         if warmed:
             logger.info(f"[warmup] 热点接口预热完成（{warmed} 项）")
     threading.Thread(target=_run, daemon=True).start()
@@ -2970,6 +2991,11 @@ _SIM_NAME_FILLER = {
 # 1450：直连台（库内无记录）的 AI 简介不进 station_schedules（uuid 类型约束），
 # 用一个进程内小缓存兜住重复播放，避免同一台每次打开都重算 AI。
 _PSEUDO_DESC_CACHE = {}
+# 2026-11-12：相似电台特征级缓存——同一批特征（uuid/url/name 三种入参形态归一后）
+# 只查一次库，收敛重复冷查询；与 _api_ttl_cache 的入参级缓存互补。
+_SIMILAR_FEAT_CACHE = {}
+_SIMILAR_FEAT_TTL = 600
+_SIMILAR_FEAT_MAX = 500
 _PSEUDO_DESC_TTL = 7 * 86400
 _PSEUDO_DESC_MAX = 500
 
@@ -3066,6 +3092,19 @@ def similar_stations(
         if not (my_tags or my_langs or my_langcodes or countrycode or country):
             return {"total": 0, "limit": limit, "count": 0, "data": []}
 
+        # 2026-11-12：特征级缓存——同一电台经 uuid / url / name 三种入参形态请求时，
+        # 归一成同一份结果，收敛重复冷查询（配合启动预热，首屏直接命中）。
+        _feat_key = (
+            tuple(sorted(set(my_tags))),
+            tuple(sorted(set(my_langs) | set(my_langcodes))),
+            countrycode,
+            country,
+            limit,
+        )
+        _feat_hit = _SIMILAR_FEAT_CACHE.get(_feat_key)
+        if _feat_hit and (time.time() - _feat_hit[0]) < _SIMILAR_FEAT_TTL:
+            return _feat_hit[1]
+
         # 标签交集数量（tags_enriched 优先，兼容无该字段的旧数据）
         tag_hits_expr = """COALESCE((
             SELECT count(*) FROM unnest(
@@ -3151,7 +3190,14 @@ def similar_stations(
         for d in data:
             d.pop("sim_score", None)
 
-        return {"total": len(data), "limit": limit, "count": len(data), "data": data}
+        _result = {"total": len(data), "limit": limit, "count": len(data), "data": data}
+        try:
+            if len(_SIMILAR_FEAT_CACHE) >= _SIMILAR_FEAT_MAX:
+                _SIMILAR_FEAT_CACHE.clear()
+            _SIMILAR_FEAT_CACHE[_feat_key] = (time.time(), _result)
+        except Exception:
+            pass
+        return _result
     except Exception as e:
         logger.warning("[stations/similar] 查询失败: %s", e)
         return {"total": 0, "limit": limit, "count": 0, "data": [], "error": str(e)}
@@ -4282,6 +4328,42 @@ def get_date_status():
     }
 
 
+def _describe_fallback(station: dict, lang: str) -> str:
+    """2026-11-12：AI 生成失败（空响应/熔断/异常）时的元数据兜底简介。
+
+    线上抽测 3 台 HTTP 200 但 description 为空（OUI FM / a HABER / Inforadio），
+    前端因此显示暂无简介。用库内元数据拼一段可用文案，保证信息页不缺内容。
+    兜底文案不写 station_schedules 缓存，AI 恢复后由预热或下次请求覆盖。
+    """
+    name = str(station.get("name") or "").strip()
+    country = str(station.get("country") or "").strip()
+    language = str(station.get("language") or "").strip()
+    tags = [t.strip() for t in str(station.get("tags") or "").split(",") if t.strip()][:3]
+    codec = str(station.get("codec") or "").strip().upper()
+    try:
+        bitrate = int(station.get("bitrate") or 0)
+    except (TypeError, ValueError):
+        bitrate = 0
+    if lang == "en":
+        text = f"{name} is a radio station" + (f" from {country}" if country else "") + "."
+        if language:
+            text += f" It broadcasts in {language}."
+        if tags:
+            text += " Its programming covers " + ", ".join(tags) + "."
+        if codec:
+            text += f" The stream is served in {codec}" + (f" at {bitrate} kbps" if bitrate else "") + "."
+        return text
+    text = f"{name}是一家" + (f"来自{country}的" if country else "") + "电台"
+    if language:
+        text += f"，使用{language}播音"
+    text += "。"
+    if tags:
+        text += "节目内容以" + "、".join(tags) + "为主。"
+    if codec:
+        text += f"当前以 {codec}" + (f" {bitrate} kbps" if bitrate else "") + " 音质提供稳定收听。"
+    return text
+
+
 @app.get("/api/v1/ai/describe")
 
 def ai_describe(station_uuid: Optional[str] = Query(None, description="电台 UUID"),
@@ -4500,6 +4582,31 @@ def ai_describe(station_uuid: Optional[str] = Query(None, description="电台 UU
 
                 description = _strip_describe_noise(raw)
 
+        # 2026-11-12：AI 空结果重试一次（免费池偶发空响应，或清洗后为空）。
+        # 线上抽测 OUI FM / a HABER / Inforadio：HTTP 200 但 description 为空。
+        if not description:
+            try:
+                raw2 = ai_service.describe(info, lang=lang)
+            except Exception:
+                raw2 = ""
+            if raw2:
+                parts2 = re.split(r"[-—–－]{1,5}\s*sep\s*[-—–－]{1,5}", raw2, 1, flags=re.IGNORECASE)
+                if len(parts2) == 2:
+                    subtitle = _clean_subtitle(parts2[0])
+                    description = _strip_describe_noise(parts2[1])
+                else:
+                    description = _strip_describe_noise(raw2)
+                if description:
+                    raw = raw2
+
+        # 2026-11-12：重试仍空 → 元数据模板兜底（source=fallback，不写库，AI 恢复后覆盖）
+        if not description:
+            description = _describe_fallback(station, lang)
+            subtitle = ""
+            source = "fallback"
+            logger.warning(f"[describe] AI 空结果且重试失败，走元数据兜底 uuid={station_uuid} lang={lang}")
+
+        if description and source == "ai":
             # 保存到缓存表（按语言 JSON 存储，各语言独立互不覆盖）
             # 1450：直连台（库内无记录）不落缓存——station_schedules.station_uuid 是 uuid，direct-* 写不进去
             if not pseudo:
@@ -4540,7 +4647,8 @@ def ai_describe(station_uuid: Optional[str] = Query(None, description="电台 UU
 
 
         # 1450：直连台简介写入进程内缓存（不进 station_schedules）
-        if pseudo and description:
+        # 2026-11-12：模板兜底不写进程缓存（否则 7 天内不再尝试 AI）
+        if pseudo and description and source == "ai":
             try:
                 if len(_PSEUDO_DESC_CACHE) >= _PSEUDO_DESC_MAX:
                     _PSEUDO_DESC_CACHE.clear()
