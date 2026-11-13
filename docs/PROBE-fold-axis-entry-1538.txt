@@ -1,0 +1,33 @@
+[入口可见性] 视口 691x763 zh-CN
+组="外观" 卡片="分栏方向" 行值="自动"
+说明="按屏幕比例：宽>高 左右 · 高>宽 上下"
+按钮=["自动","互换","总是左右","总是上下"]
+PASS:卡片存在
+PASS:挂在外观分组下(parent=mine-hub-body)
+PASS:分组标题=外观(实际=外观)
+PASS:卡片标题=分栏方向(实际=分栏方向)
+PASS:行值已初始化(值=自动)
+PASS:说明已初始化(说明=按屏幕比例：宽>高 左右 · 高>宽 上下)
+PASS:按钮文案中文(自动/互换/总是左右/总是上下)
+PASS:恰好一个高亮(高亮=auto)
+PASS:高亮与存储一致(存储=null 高亮=auto)
+PASS:旧分组仍隐藏(display=none)
+PASS:点击后存储=swap(存储=swap)
+PASS:点击后行值跟随(值=互换)
+PASS:点击后说明跟随(说明=与自动相反：宽>高 上下 · 高>宽 左)
+PASS:点击后高亮唯一且=swap(swap)
+PASS:API切到auto后行值跟随(值=自动 期望=自动)
+PASS:API切到auto后高亮跟随(auto)
+PASS:API切到auto后存储一致(存储=auto)
+PASS:API切到h后行值跟随(值=左右 期望=左右)
+PASS:API切到h后高亮跟随(h)
+PASS:API切到h后存储一致(存储=h)
+PASS:API切到v后行值跟随(值=上下 期望=上下)
+PASS:API切到v后高亮跟随(v)
+PASS:API切到v后存储一致(存储=v)
+PASS:API切到swap后行值跟随(值=互换 期望=互换)
+PASS:API切到swap后高亮跟随(swap)
+PASS:API切到swap后存储一致(存储=swap)
+PASS:无 JS 报错
+FAILS=0
+PROBE_DONE

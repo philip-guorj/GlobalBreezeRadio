@@ -1,0 +1,294 @@
+
+===== A 基准：清存储冷启动登录页 =====
+{
+  "iw": 466,
+  "ih": 678,
+  "htmlCls": "br-light-mode",
+  "bodyCls": "",
+  "overlayCount": 1,
+  "overlays": [
+    {
+      "id": "brAuthOverlay",
+      "cls": "br-auth-overlay br-auth-visible",
+      "rect": [
+        0,
+        0,
+        466,
+        678
+      ],
+      "disp": "flex",
+      "op": "1",
+      "pe": "auto",
+      "z": "100000"
+    }
+  ],
+  "hits": {
+    "skip": {
+      "xy": [
+        233,
+        340
+      ],
+      "rect": [
+        168,
+        318,
+        131,
+        44
+      ],
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=100000 pe=auto op=1 pos=fixed]",
+        "BODY"
+      ]
+    },
+    "submit": {
+      "xy": [
+        233,
+        540
+      ],
+      "rect": [
+        44,
+        518,
+        378,
+        44
+      ],
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]"
+      ]
+    }
+  },
+  "card": [
+    16,
+    85,
+    434,
+    507
+  ]
+}
+
+----- B 中间态：极简页已打开 -----
+{
+  "iw": 466,
+  "ih": 678,
+  "htmlCls": "br-light-mode",
+  "bodyCls": "",
+  "overlayCount": 1,
+  "overlays": [
+    {
+      "id": "brAuthOverlay",
+      "cls": "br-auth-overlay br-auth-visible",
+      "rect": [
+        0,
+        0,
+        466,
+        678
+      ],
+      "disp": "flex",
+      "op": "1",
+      "pe": "auto",
+      "z": "100000"
+    }
+  ],
+  "hits": {
+    "skip": {
+      "xy": [
+        233,
+        340
+      ],
+      "rect": [
+        168,
+        318,
+        131,
+        44
+      ],
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=100000 pe=auto op=1 pos=fixed]",
+        "div [z=auto pe=auto op=1 pos=static]"
+      ]
+    },
+    "submit": {
+      "xy": [
+        233,
+        540
+      ],
+      "rect": [
+        44,
+        518,
+        378,
+        44
+      ],
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]"
+      ]
+    }
+  },
+  "card": [
+    16,
+    85,
+    434,
+    507
+  ]
+}
+
+===== B 极简页关闭后重弹登录页 =====
+{
+  "iw": 466,
+  "ih": 678,
+  "htmlCls": "br-light-mode",
+  "bodyCls": "",
+  "overlayCount": 1,
+  "overlays": [
+    {
+      "id": "brAuthOverlay",
+      "cls": "br-auth-overlay br-auth-visible",
+      "rect": [
+        0,
+        0,
+        466,
+        678
+      ],
+      "disp": "flex",
+      "op": "1",
+      "pe": "auto",
+      "z": "100000"
+    }
+  ],
+  "hits": {
+    "skip": {
+      "xy": [
+        233,
+        340
+      ],
+      "rect": [
+        168,
+        318,
+        131,
+        44
+      ],
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=100000 pe=auto op=1 pos=fixed]",
+        "div [z=auto pe=auto op=1 pos=static]"
+      ]
+    },
+    "submit": {
+      "xy": [
+        233,
+        540
+      ],
+      "rect": [
+        44,
+        518,
+        378,
+        44
+      ],
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]"
+      ]
+    }
+  },
+  "card": [
+    16,
+    85,
+    434,
+    507
+  ]
+}
+
+===== C logout 后重弹登录页 =====
+{
+  "iw": 466,
+  "ih": 678,
+  "htmlCls": "br-light-mode",
+  "bodyCls": "",
+  "overlayCount": 1,
+  "overlays": [
+    {
+      "id": "brAuthOverlay",
+      "cls": "br-auth-overlay br-auth-visible",
+      "rect": [
+        0,
+        0,
+        466,
+        678
+      ],
+      "disp": "flex",
+      "op": "1",
+      "pe": "auto",
+      "z": "100000"
+    }
+  ],
+  "hits": {
+    "skip": {
+      "xy": [
+        233,
+        340
+      ],
+      "rect": [
+        168,
+        318,
+        131,
+        44
+      ],
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=100000 pe=auto op=1 pos=fixed]",
+        "BODY"
+      ]
+    },
+    "submit": {
+      "xy": [
+        233,
+        540
+      ],
+      "rect": [
+        44,
+        518,
+        378,
+        44
+      ],
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 pos=relative]"
+      ]
+    }
+  },
+  "card": [
+    16,
+    85,
+    434,
+    507
+  ]
+}
+
+errs(0): []

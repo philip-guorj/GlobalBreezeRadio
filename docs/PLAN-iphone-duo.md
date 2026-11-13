@@ -383,14 +383,41 @@ CSS 变量 / localStorage`，`xcrun simctl io ... screenshot --display=1|3` 取�
   产物 `7.1.70/1523`、`PROTO=` 诊断注入计数 0（干净）、`scheduleFoldRecalc` 命中 3 处。
   `xcrun simctl install` + `launch` 到 Philip Duo，`--display=1` 截图确认
   **466×678 竖屏为常规单栏极简页、无任何分栏**（`/tmp/duo1523_pure_d1.png`）。
+  冷启动恢复后重取 `--display=1`（`/tmp/final_portrait_d1.png`，1398×2034，1.7MB）
+  仍为竖屏单栏，状态可复现。
+- **横屏 951×669 真实 WKWebView 验证（本轮闭环）**：设备类型 `iPhone Duo.simdevicetype`
+  的内屏 `screenID 3` 定义为 `nativeOrientation: 270`（原生横屏）。把 `/tmp` 构建产物
+  `Info.plist` 的 `UISupportedInterfaceOrientations` 临时改为**仅横屏**
+  （`LandscapeLeft`/`LandscapeRight`），系统即把 App 窗口迁到 `--display=3`，
+  得到 951×669 横屏视口。注入临时诊断上报脚本（POST 到 host `127.0.0.1:8098`，
+  仅 `/tmp` 产物，`www/` 干净），三页几何（折痕 `foldY=0.5` → y=334.5，
+  `hinge=24px` → 下半屏起 346.5）：
+
+  | 页 | 上半屏 | 下半屏 | 滚动 |
+  | --- | --- | --- | --- |
+  | 封面 | `hero` y=8–166、`name` y=146–166 | `src` y=417–471、`ctrls` y=483–561、`dots` y=569–601 | — |
+  | 信息 | — | `.pl-info-card` y=347–562 | `scrollHeight 259 > clientHeight 215`，`overflowY=auto` |
+  | 相似 | — | `.pl-sim-grid` y=347–546 | `scrollHeight 240 > clientHeight 199`，`overflowY=auto` |
+
+  三页 `cls` 均为 `br-light-mode br-native-shell pl-fold-split`（**无** `pl-fold-vsplit`），
+  `foldY=0.5`、`localStorage` 全 null（环境默认生效）。
+  证据截图：`docs/PROBE-duo-1523-wkwebview-landscape-cover.png`（2853×2007，封面）、
+  `docs/PROBE-duo-1523-wkwebview-landscape-similar.png`（相似页）、
+  `docs/PROBE-duo-1523-wkwebview-portrait-cover.png`（1398×2034，竖屏单栏回归）。
+- 竖屏回归（恢复 `Info.plist` 支持竖屏后）：466×678 / `ORIENT=P`，
+  `cls` 为 `br-light-mode br-native-shell`（**两个分栏 class 都没有**），单栏。
 - `1515` 旧探针 `scripts/probe_dev_fold_default.mjs` 按旧口径（竖屏也默认开）编写，
   口径变更后**不再作为回归判据**，由 1523 探针取代；历史证据文件保留不改。
 
 ### 12.5 已知边界（不得当成已解决）
 
-- **1523 本版的横屏分栏模拟器截图仍未取得**。展开内屏态在本环境只能由 GUI 触发；
-  本轮穷举的 CLI 路径全部无效（逐条见下）。代码侧已由 `resize` 重算保证展开后
-  自动开启上下分栏，并有 951×669 Playwright 几何证据与真实 WKWebView 横屏渲染证据。
+- ~~**1523 本版的横屏分栏模拟器截图仍未取得**~~ → **已闭环（2026-11-13 07:4x）**：
+  见 §12.4 的横屏 951×669 真实 WKWebView 三页验证。方法：把 `/tmp` 构建产物
+  `Info.plist` 的 `UISupportedInterfaceOrientations` 临时改为仅横屏，系统即把 App
+  窗口迁到内屏 `display3`（设备类型定义 `nativeOrientation: 270`），得到 951×669
+  横屏视口。**折叠↔展开的姿态切换本身**仍无法用 CLI 触发（无 Simulator.app、
+  host 框架无 fold API，逐条见下），但代码侧 `resize`/`orientationchange` 重算
+  已保证切换后自动挂/摘 class，并有 Playwright 横→竖→横重算证据。
 - CLI 尝试清单（本轮实测，逐条有输出）：
   - `screenConfig --display=1 geometry 2034x1398@3` / `2853x2007@3`、
     `--display=3 geometry 2853x2007@3` / `@2` → 全部 `No mode found ...`；
@@ -405,18 +432,118 @@ CSS 变量 / localStorage`，`xcrun simctl io ... screenshot --display=1|3` 取�
     `--display=3` 恒为 `2007x2853` / 106123 bytes 纯黑，App 始终落在外屏。
   - `osascript -e 'return "ok"'` 正常，但任何 `System Events` 调用均被 SIGTERM
     （辅助功能权限未授权）→ 无法通过菜单 / 快捷键旋转或展开设备。
-- **唯一真实 WKWebView 横屏证据（非 1523 本版）**：
+  - 本轮补充：`power off/on --display=1` 循环后，`--display=3` 一度变为
+    `2853x2007` 横屏，但始终纯黑（104737 bytes），App 窗口未迁移；
+    `shutdown + boot` 后设备回到竖屏折叠态（`--display=1` 1398×2034、
+    `--display=3` 2007×2853 均黑），重装启动后 App 落在竖屏外屏单栏。
+    另确认本 Xcode 未安装 `Simulator.app`（`Contents/Developer/Applications` 不存在），
+    GUI 菜单 / 快捷键路径在本机根本不可用。
+  - **可行路径（本轮发现，已闭环）**：把 `/tmp` 构建产物 `Info.plist` 的
+    `UISupportedInterfaceOrientations` 改为仅横屏 → 系统把 App 迁到内屏
+    `display3`，得到 951×669 横屏（见 §12.4）。恢复支持竖屏并 `shutdown + boot`
+    后设备回到竖屏折叠态，竖屏回归单栏。
+- **早期横屏证据（1522，历史留档）**：
   `docs/PROBE-duo-1522-wkwebview-landscape.png`（原 `/tmp/philip_duo_probe3_d3.png`）。
   00:31 那次启动竞态下 `--display=3` 为 `2853x2007` 横向，诊断条读到
   `IW=951 IH=669 ORIENT=L`、`pl-fold-split pl-fold-vsplit`、`foldY=0.5`；
   画面上半屏为台标 + 台名、下半屏为切台源横条 + 播放控制 + 页脚，即 1509 上下分栏封面页。
   该图属 1522/7.1.69 且带调试诊断条，只用于证明「分栏 CSS 在真实 WKWebView
   951×669 视口可渲染」，**不能**当作 1523 版本验收，更不能当作 multi-scene 证据。
+  **1523 本版证据见 §12.4 的三张截图。**
 - 模拟器里安装的验证包仅在 `/tmp` 产物 `public/index.html` 多了一段调用产品公开 API
   （`PureListen.setMode/open` + mock VIP）自动进入极简页的脚本；**`www/` 源码干净**，
   重新 `xcodebuild` 即得正式包。干净包需用户从「我的」/登录页切到极简模式。
-- 第二块 display 在折叠态全黑，App 为单 UIScene，未做 multi-scene / 跨物理屏渲染；
-  本方案仍是「在 1 个连续视口内用 CSS 分区」，不是真正的双屏同显。
+- App 为单 UIScene，未做 multi-scene / 跨物理屏渲染；本方案仍是「在 1 个连续视口内
+  用 CSS 分区」，不是真正的双屏同显。实测 App 窗口可在 `display1`（外屏 466×678）与
+  `display3`（内屏 951×669）之间迁移——强制横屏时系统把窗口整体迁到内屏，
+  两屏不同时显示同一 Scene。
 - **P1 真机探针仍未做**：折痕位置、铰链死区、WKWebView 是否报连续视口均未知。
-- **生产 / commit / 发放 / 沙箱部署一律未做**；本轮只改 `www/pure-listen.js`、
-  `www/styles.css`、两个探针脚本与文档台账。
+- **沙箱已部署 1523/7.1.70**（2026-11-13 15:4x，`web-1523-sandbox.zip`，
+  zipMd5 `07c5da3796e3549a9b9816682347ea7a`；线上复核 `app-version.json`、
+  热更包 md5、`index.html` meta、压缩版 `clamp(54px,11dvh,74px)` / `pl-fold-split` /
+  `pldevfold` 均在）；**生产发布 / 发放未做**。本轮只改 `www/pure-listen.js`、
+  `www/styles.css`、两个探针脚本与文档台账。改动已由 2026-11-13 05:00 的
+  auto-sync 提交并推送（commit `45591a63`，含 `pure-listen.js` / `styles.css` /
+  `PLAN-iphone-duo.md` / `CHANGELOG.md` / 两个探针脚本），非本会话手动 commit。
+
+## 13. 分栏方向对调 + 外屏编辑按钮修复（1525 / 7.1.72 · 用户实测反馈驱动）
+
+> 用户 2026-11-13 15:5x 反馈三条：
+> ① 「横屏展开时，左右屏显示是混乱的，叠加在了一起，没有清晰分开左右屏」；
+> ② 「外屏显示的主页上，我的收藏栏目右端的『编辑』按钮被遮挡了」；
+> ③ 「竖屏半开时，极简页面的电台图标和电台名称需要完整显示在上半屏，当前卡在了折痕处」。
+
+### 13.1 口径变化
+
+- 1523 的口径是「横屏→上下分栏、竖屏单栏」；1525 按用户反馈改为：
+  **横屏展开 → 左右分两屏（`pl-fold-vsplit`）；竖屏半开 → 上下分两屏（`pl-fold-split`）**。
+- 外屏（短边 <600，如 466×678）仍单栏；两个 class 互斥，同一时刻只挂一个。
+
+### 13.2 代码改动
+
+- `www/pure-listen.js`：`foldEnvDefault()` 改为按方向二选一——`plvfold` 仅横屏、`plfold` 仅竖屏。
+- `www/styles.css`：两个分栏块的 `@media orientation` 对调（`pl-fold-split` → portrait、
+  `pl-fold-vsplit` → landscape）；文件末尾补一条
+  `@media (orientation: landscape) and (max-height: 500px)` 的左右分栏矮屏压缩规则
+  （844×390 实测播放键被裁 → 已修）。
+- `www/styles.css` `.category-content`：补
+  `padding-left/right: calc(16px + env(safe-area-inset-*))`。
+
+### 13.3 外屏「编辑」按钮：根因与修复
+
+- 诊断（向 `/tmp` 构建产物注入临时脚本，POST 到 host `127.0.0.1:8098`）：
+  外屏 466×678，安全区 **`right=84px`**（内屏为 0）；`.category-content` 原 `padding:16px`
+  未计入 → 按钮 `right=450` 伸进不安全区（安全右沿 382），被摄孔遮挡。
+- 修复后按钮 `right→366`（收进安全区 16px）。
+- **数据边界**：外屏安全区在多次冷启动/安装间出现 `right=84` 与 `right=0` 两种读数
+  （同一 466×678 视口），疑与设备折叠/显示状态或 WebView 上报时机有关；P1 真机探针待做。
+
+### 13.4 验证
+
+- `scripts/probe_duo_orientation_1525.mjs`（新建）**11 组 / 失败 0**：横屏→vsplit、
+  竖屏→split、外屏单栏、`?pldevfold=off`、显式参数、护栏、横↔竖重算。
+- `scripts/probe_fold_vsplit.mjs` 新增 `951x669` 实测 case：封面 0..464（左屏）/
+  信息 488..951（右屏），播放键 ok、页脚重叠 0。
+- `scripts/probe_fold_split.mjs` 新增 `669x951` 实测 case：`hero` y=8..164（上半屏），
+  信息卡落下半屏，页脚重叠 0。
+- `scripts/probe_duo_home_edit_btn.mjs`（新建）mock inset=84：按钮 right 450→366。
+- 干净构建 `7.1.72 / 1525` 已装到 Philip Duo（`simctl appinfo` 核实）。
+- **`www/` 源码干净**，诊断脚本仅存在于 `/tmp` 构建产物；生产 / 发放 / 沙箱部署未做。
+
+## 14. 修复左右分栏在横屏不生效（1527 / 7.1.74 · 用户实测反馈驱动）
+
+> 用户 2026-11-13 16:5x 反馈：
+> ① 「外屏横屏状态下，不要分屏」；② 「内屏横屏状态下，左右分屏还是重叠了」。
+
+### 14.1 根因
+
+- `www/pure-listen.js` 的 `vsplitOn()` 仍按**竖屏**判定
+  （`matchMedia('(orientation: portrait)')`），而 1525 已把 `pl-fold-vsplit` 的 CSS
+  改成**横屏**生效——**JS 与 CSS 口径不一致**。
+- 后果：横屏下 `vsplitOn()` 恒为 false → `setPane()` 走常规三页翻页分支、
+  手势链也不走分栏分支 → 右屏信息页不被挂 `pl-pane-on`（不显示），
+  封面被当成整屏面板参与翻页/位移，视觉上即「重叠 / 错位」。
+- 外屏横屏（678×466）本身**不分屏**：短边 466 < 600 护栏否决，env 默认不挂 class，
+  符合用户 ① 的要求（无需改动，仅复核）。
+
+### 14.2 修复
+
+- `vsplitOn()` 改为按**横屏**判定（`matchMedia('(orientation: landscape)')`），
+  与 CSS `@media (orientation: landscape)` 对齐；`setPane()` / 手势链自动跟随。
+
+### 14.3 验证
+
+- `scripts/probe_fold_vsplit.mjs` 用例整组改为横屏（844×780 / 900×720 / 951×669 /
+  844×390 / 780×844）：951×669 实测 `on=[0,1]`（封面 + 信息**同显**）、
+  封面 0..464 / 信息 488..951 **不重叠**、播放键 ok、页脚重叠 0；
+  竖屏 780×844 不再分栏（`vsplit=false` 生效）。
+- `scripts/probe_duo_orientation_1525.mjs` 11 组 / 失败 0（方向判定与重算）。
+- `scripts/probe_fold_split.mjs` 竖屏 669×951 上下分栏：`hero` 在上半屏、
+  信息卡落下半屏、页脚重叠 0。
+- **沙箱已部署 1527/7.1.74**（2026-11-13 17:3x，`web-1527-sandbox.zip`，1598001 bytes，
+  zipMd5 `a3996a3165c475b17d08f17cc3cb8aee`；线上复核 `app-version.json`、热更包 md5、
+  `index.html` meta、压缩版 CSS `pl-fold-split`→`@media(orientation:portrait)` /
+  `pl-fold-vsplit`→`@media(orientation:landscape)`、`safe-area-inset-right`、
+  `clamp(54px,11dvh,74px)`、JS 分栏字符串均在）；干净构建 7.1.74/1527 已装到 Philip Duo。
+- **数据边界**：内屏横屏的真机实测仍受「折叠态无法用 CLI 触发」所限，
+  目前为 Playwright 几何证据；P1 真机探针待做；生产 / 发放未做。

@@ -1,0 +1,13 @@
+[安卓原生 https://localhost] 横屏 951x669 | https://localhost cls="br-light-mode br-native-shell pl-fold-vsplit" fx=0.5 fy=- | PASS:分栏开启(实际=ON) | PASS:方向正确 | PASS:两类互斥 | errs=[]
+[安卓原生 https://localhost] 竖屏 669x951 | https://localhost cls="br-light-mode br-native-shell pl-fold-split" fx=- fy=0.5 | PASS:分栏开启(实际=ON) | PASS:方向正确 | PASS:两类互斥 | errs=[]
+[iOS 原生 capacitor://] SKIP — Chromium 不支持自定义协议导航
+[沙箱 dev 域] 横屏 951x669 | http://dev.breezeradio.com.cn cls="br-light-mode pl-fold-vsplit" fx=0.5 fy=- | PASS:分栏开启(实际=ON) | PASS:方向正确 | PASS:两类互斥 | errs=[]
+[沙箱 dev 域] 竖屏 669x951 | http://dev.breezeradio.com.cn cls="br-light-mode pl-fold-split" fx=- fy=0.5 | PASS:分栏开启(实际=ON) | PASS:方向正确 | PASS:两类互斥 | errs=[]
+[生产 PWA 域] 横屏 951x669 | http://breezeradio.com.cn cls="br-light-mode" fx=- fy=- | PASS:分栏关闭(实际=OFF) | errs=[]
+[生产 PWA 域] 竖屏 669x951 | http://breezeradio.com.cn cls="br-light-mode" fx=- fy=- | PASS:分栏关闭(实际=OFF) | errs=[]
+[本地 http 探针（无壳）] 横屏 951x669 | http://127.0.0.1 cls="br-light-mode" fx=- fy=- | PASS:分栏关闭(实际=OFF) | errs=[]
+[本地 http 探针（无壳）] 竖屏 669x951 | http://127.0.0.1 cls="br-light-mode" fx=- fy=- | PASS:分栏关闭(实际=OFF) | errs=[]
+[本地 http + 注入壳] 横屏 951x669 | http://127.0.0.1 cls="br-light-mode br-native-shell pl-fold-vsplit" fx=0.5 fy=- | PASS:分栏开启(实际=ON) | PASS:方向正确 | PASS:两类互斥 | errs=[]
+[本地 http + 注入壳] 竖屏 669x951 | http://127.0.0.1 cls="br-light-mode br-native-shell pl-fold-split" fx=- fy=0.5 | PASS:分栏开启(实际=ON) | PASS:方向正确 | PASS:两类互斥 | errs=[]
+FAILS=0
+PROBE_DONE

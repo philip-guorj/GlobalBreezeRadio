@@ -493,6 +493,14 @@
     //       页面内点播路径（_startExoPlaybackCheck）已经负责该上报，避免重复。
     window._onNativePlaybackState = function(playing) {
         try { console.log('[native-state] playing=', playing, 'isUsing=' + (typeof isUsingExoPlayer !== 'undefined' ? isUsingExoPlayer : 'undef')); } catch(e) {}
+        // 原生报告「正在播放」= 换台/自愈链已落地 → 立刻解除换台并发锁。
+        // 撞死站自动跳过会置 _skipInProgress，原本只靠 <audio> 的 play/playing 清除；
+        // 原生 ExoPlayer 路径不触发 <audio> 事件，残留会让之后每次通知栏/耳机换台静默失效。
+        if (playing && window.__BR) {
+            window.__BR._skipInProgress = false;
+            window.__BR._skipKeepPlaying = false;
+            window.__BR._skipInProgressAt = 0;
+        }
         if (!isUsingExoPlayer) return;   // 仅原生 ExoPlayer 会话需要同步
         var playIcon = document.getElementById('playIcon');
         if (!playIcon) return;

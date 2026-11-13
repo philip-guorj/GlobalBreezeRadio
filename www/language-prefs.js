@@ -74,6 +74,28 @@
         { code: 'swahili', name: 'Kiswahili' }
     ];
 
+    // 语种名 exonym 映射（英文界面）：EN UI 下用英语通名（中文 → Chinese、日本語 → Japanese、Kiswahili → Swahili）；
+    // 其它语言界面保持原生名。按服务端语种码（chinese/japanese/...）取键。
+    var EN_NAMES = {
+        chinese: 'Chinese', english: 'English', japanese: 'Japanese', korean: 'Korean',
+        french: 'French', german: 'German', spanish: 'Spanish', portuguese: 'Portuguese',
+        italian: 'Italian', russian: 'Russian', arabic: 'Arabic', persian: 'Persian',
+        vietnamese: 'Vietnamese', thai: 'Thai', greek: 'Greek', dutch: 'Dutch',
+        polish: 'Polish', romanian: 'Romanian', hindi: 'Hindi', serbian: 'Serbian',
+        tamil: 'Tamil', turkish: 'Turkish', ukrainian: 'Ukrainian', hungarian: 'Hungarian',
+        indonesian: 'Indonesian', czech: 'Czech', croatian: 'Croatian', bulgarian: 'Bulgarian',
+        bosnian: 'Bosnian', swahili: 'Swahili',
+        // 探索磁贴/语种选择器的扩展码
+        akan: 'Akan', nepali: 'Nepali', danish: 'Danish', slovak: 'Slovak',
+        malay: 'Malay', chichewa: 'Chichewa'
+    };
+    function _uiLang() { try { return String(localStorage.getItem('radioLanguage') || 'zh').toLowerCase(); } catch (e) { return 'zh'; } }
+    // 语种显示名（UI 语言感知）：EN 界面 exonym，其它界面原生名
+    function displayName(l) {
+        if (_uiLang() === 'en' && EN_NAMES[l.code]) return EN_NAMES[l.code];
+        return l.name;
+    }
+
     // 别名归一：任意 tag/编号/全名 → 规范 code（用于 langMatch 与地区推荐）
     var ALIAS = {};
     (function buildAlias() {
@@ -300,7 +322,7 @@
         function setChipVisual(chip, on, lang) {
             chip.classList.toggle('lp-chip-on', on);
             chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-            chip.innerHTML = '<span class="lp-chip-name">' + (on ? '✓ ' : '') + lang.name + '</span>';
+            chip.innerHTML = '<span class="lp-chip-name">' + (on ? '✓ ' : '') + displayName(lang) + '</span>';
         }
 
         // 状态行（仅「我的」卡片）：已选 N 个 / 未选择=不限
@@ -336,13 +358,13 @@
             var chip = document.createElement('button');
             chip.type = 'button';
             chip.className = 'lp-chip' + (prefs.indexOf(lang.code) !== -1 ? ' lp-chip-on' : '');
-            chip.textContent = lang.name;
+            chip.textContent = displayName(lang);
             chip.setAttribute('data-lp-code', lang.code);
             chip.setAttribute('data-lp-name', lang.name);
             chip.setAttribute('data-lp-sub', lang.sub || '');
             chip.setAttribute('aria-pressed', prefs.indexOf(lang.code) !== -1 ? 'true' : 'false');
             chip.innerHTML = '<span class="lp-chip-name">'
-                + (prefs.indexOf(lang.code) !== -1 ? '✓ ' : '') + lang.name + '</span>';
+                + (prefs.indexOf(lang.code) !== -1 ? '✓ ' : '') + displayName(lang) + '</span>';
             chip.addEventListener('click', function () {
                 if (opts.commitOnly) {
                     // 引导页：只改视觉 + _pending，点"开始使用"才落库；每个语种独立乒乓
@@ -684,8 +706,20 @@
         isRelaxed: isRelaxed,
         needsRelaxHint: needsRelaxHint,
         renderRelaxHint: renderRelaxHint,
-        LANGS: LANGS
+        LANGS: LANGS,
+        // 语种显示名（UI 语言感知）：「我的」页语言卡 / 探索语种选择等展示点共用
+        displayName: displayName,
+        enNameOf: function (serverCode) { return EN_NAMES[serverCode] || null; },
+        uiLang: _uiLang
     };
+
+    // 界面语言切换后重渲染「我的」页语种 chips（原生名 ↔ exonym 显示随语言切换）
+    if (window.eventBus && typeof window.eventBus.on === 'function') {
+        window.eventBus.on('language-changed', function () {
+            var el = document.getElementById('mineAudibleLangOptions');
+            if (el) renderMine(el);
+        });
+    }
 
     // ---------- 自动初始化 ----------
     function _init() {

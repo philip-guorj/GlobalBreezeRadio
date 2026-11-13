@@ -72,6 +72,8 @@
     function build() {
         if (built) return;
         built = true;
+        var i18nT = function (k) { return (window._i18n && window._i18n.t) ? window._i18n.t(k) : k; };
+
         var st = document.createElement('style');
         st.textContent = STYLE;
         document.head.appendChild(st);
@@ -84,16 +86,18 @@
         sheet.className = 'brih';
         sheet.innerHTML = ''
             + '<div class="grab"></div>'
-            + '<h3>装到桌面，全屏收听</h3>'
-            + '<p class="sub">iPhone 不支持在网页里直接安装，两步就好</p>'
-            + '<div class="step"><span class="n">1</span><span class="t">点 Safari 底部的 <span class="kbd">分享 ⇧</span> 按钮</span></div>'
-            + '<div class="step"><span class="n">2</span><span class="t">在菜单里选 <b>「添加到主屏幕」</b>，再点「添加」</span></div>'
-            + '<div class="step"><span class="n">3</span><span class="t">回到桌面点图标，就是全屏 App，没有地址栏</span></div>'
-            + '<div class="foot"><span class="later" id="brihLater">以后再说</span>'
-            + '<span class="go" id="brihGuide">看图文教程 ›</span></div>';
+            + '<h3></h3>'
+            + '<p class="sub"></p>'
+            + '<div class="step"><span class="n">1</span><span class="t"></span></div>'
+            + '<div class="step"><span class="n">2</span><span class="t"></span></div>'
+            + '<div class="step"><span class="n">3</span><span class="t"></span></div>'
+            + '<div class="foot"><span class="later" id="brihLater"></span>'
+            + '<span class="go" id="brihGuide"></span></div>';
 
         document.body.appendChild(mask);
         document.body.appendChild(sheet);
+
+        refreshI18n();
 
         sheet.querySelector('#brihLater').addEventListener('click', function () {
             save({ off: true, offAt: Date.now() });
@@ -154,15 +158,35 @@
         if (state().off || standalone()) return;
         var bar = document.createElement('div');
         bar.className = 'brih-android';
-        bar.innerHTML = '<span>装到桌面，收听更顺手</span><button class="btn">安装</button>';
+        bar.innerHTML = '<span></span><button class="btn"></button>';
         document.body.appendChild(bar);
         requestAnimationFrame(function () { bar.classList.add('on'); });
         bar.querySelector('.btn').addEventListener('click', function () {
             bar.classList.remove('on');
             if (deferred) { deferred.prompt(); deferred = null; }
         });
-        setTimeout(function () { bar.classList.remove('on'); }, 12000);
+        refreshI18n();
     });
+
+    // ---------- i18n ----------
+    function refreshI18n() {
+        if (!built) return;
+        var i18nT = function (k) { return (window._i18n && window._i18n.t) ? window._i18n.t(k) : k; };
+        sheet.querySelector('h3').textContent = i18nT('installIosTitle');
+        sheet.querySelector('.sub').textContent = i18nT('installIosSub');
+        var steps = ['installIosStep1', 'installIosStep2', 'installIosStep3'];
+        for (var i = 0; i < 3; i++) { sheet.querySelectorAll('.step .t')[i].textContent = i18nT(steps[i]); }
+        sheet.querySelector('.later').textContent = i18nT('installLater');
+        sheet.querySelector('.go').textContent = i18nT('installGuide');
+        var bar = document.querySelector('.brih-android');
+        if (bar) {
+            bar.querySelector('span').textContent = i18nT('installAndroidSub');
+            bar.querySelector('.btn').textContent = i18nT('installAndroidBtn');
+        }
+    }
+
+    window.eventBus = window.eventBus || { on: function () { } };
+    window.eventBus.on('language-changed', refreshI18n);
 
     window.addEventListener('appinstalled', function () {
         save({ off: true, installedAt: Date.now() });

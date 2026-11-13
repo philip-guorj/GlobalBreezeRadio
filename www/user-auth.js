@@ -190,6 +190,33 @@
         if (typeof window.closeAboutPanel === 'function') window.closeAboutPanel();
     }
 
+    /**
+     * 撤掉 z-index 高于/等于登录层的业务弹窗。
+     *
+     * 背景（2026-11-13，Duo 登录页点击失效排查）：VIP/IAP/微信支付/分享四个弹窗
+     * 均为 position:fixed;inset:0;z-index:99999，而登录层只有 30000。只要它们中的
+     * 任意一个在登录页出现时仍在 DOM 里，就会整屏压住登录卡并吞掉所有点击 ——
+     * 表现为「卡片看得见，按钮点不动」。_removeAllOverlays() 的类名清单不含这四者，
+     * 所以必须在 showLogin() 里单独收口。
+     *
+     * VIP 弹窗优先走自身关闭通道：_closeModal 会同时解绑 keydown 焦点陷阱，
+     * 并清掉 _pendingRetry；其余三个没有对外关闭函数，按 id 摘除节点即可
+     * （其残留 keydown 回调对已脱离文档的节点是安全空操作）。
+     */
+    function _dismissHighZModals() {
+        if (document.getElementById('br-vip-modal')) {
+            try {
+                if (window.Entitlement && typeof window.Entitlement._closeModal === 'function') {
+                    window.Entitlement._closeModal(false);
+                }
+            } catch (e) { /* ignore */ }
+        }
+        ['br-vip-modal', 'br-iap-modal', 'br-vip-wechat-modal', '_shareOverlay'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el && el.parentNode) el.parentNode.removeChild(el);
+        });
+    }
+
     // ============ Token 管理 ============
 
     function getStoredToken() {
@@ -816,6 +843,8 @@
 
     window.showLogin = function() {
         if (overlay) return;
+        // 先撤掉 z-index 99999 的业务弹窗（VIP/IAP/微信支付/分享），否则会压在登录层上吞点击
+        _dismissHighZModals();
         // 关闭其他已打开的遮罩（如设置面板），确保登录后不会残留
         _removeAllOverlays();
         // 离开列表页进入登录页时，停止播放并清空电台

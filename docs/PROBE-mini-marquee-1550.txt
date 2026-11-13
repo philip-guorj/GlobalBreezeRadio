@@ -1,0 +1,21 @@
+[长台名] {"text":"中央人民广播电台中国之声经济之声音乐之声特别节目","hasScrolling":true,"miniPlaying":true,"animName":"spp-mini-scroll-x","animDur":"10.59s","dist":"-270px","overflow":"visible","textOverflow":"clip","textAlign":"left","boxW":66,"naturalW":336,"errs":[]}
+PASS:长名-有滚动标记(class=true)
+PASS:长名-动画生效(anim=spp-mini-scroll-x)
+PASS:长名-位移=溢出宽(dist=270 溢出=270)
+PASS:长名-滚动时不被ellipsis裁(overflow=visible textOverflow=clip)
+PASS:长名-动画确实推进(t1=matrix(1, 0, 0, 1, -7.1305, 0) t2=matrix(1, 0, 0, 1, -49.9102, 0))
+PASS:长名-开头静默不过长(时长=10.59s 停顿≈0.21s)
+[短台名] {"text":"中国之声","hasScrolling":false,"miniPlaying":true,"animName":"none","animDur":"0s","dist":"","overflow":"hidden","textOverflow":"ellipsis","textAlign":"center","boxW":66,"naturalW":66,"errs":[]}
+PASS:短名-无滚动标记(class=false)
+PASS:短名-动画为none(anim=none)
+[长名-未播放] {"text":"中央人民广播电台中国之声经济之声音乐之声特别节目","hasScrolling":true,"miniPlaying":false,"animName":"none","animDur":"0s","dist":"-270px","overflow":"hidden","textOverflow":"ellipsis","textAlign":"center","boxW":66,"naturalW":336,"errs":[]}
+PASS:未播放-动画为none(anim=none playing=false)
+[改写后重算] {"text":"中央人民广播电台中国之声经济之声音乐之声特别节目","hasScrolling":true,"miniPlaying":true,"animName":"spp-mini-scroll-x","animDur":"10.59s","dist":"-270px","overflow":"visible","textOverflow":"clip","textAlign":"left","boxW":66,"naturalW":336,"errs":[]}
+PASS:改写后自动开始滚动(class=true anim=spp-mini-scroll-x)
+[内屏-短名] {"text":"中国之声","hasScrolling":false,"miniPlaying":true,"animName":"none","animDur":"0s","dist":"","overflow":"hidden","textOverflow":"ellipsis","textAlign":"center","boxW":407,"naturalW":407,"errs":[]}
+PASS:宽屏短名-不滚(class=false)
+[减少动效] {"text":"中央人民广播电台中国之声经济之声音乐之声特别节目","hasScrolling":true,"miniPlaying":true,"animName":"none","animDur":"1e-05s","dist":"-270px","overflow":"hidden","textOverflow":"ellipsis","textAlign":"center","boxW":66,"naturalW":336}
+PASS:减少动效-不滚动(anim=none)
+PASS:无 JS 报错
+FAILS=0
+PROBE_DONE

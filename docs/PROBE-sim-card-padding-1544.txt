@@ -1,0 +1,5 @@
+[外屏竖屏] 350x805 pad=12px 2px 4px 卡顶到网格顶=12px 标题间距=72px 卡片数=12 | PASS:padding-top=12px(实际=12px (12px 2px 4px)) | PASS:padding-bottom 保持 4px(实际=4px) | PASS:首卡顶=网格顶+12(实际=12px) | PASS:标题与网格不重叠(标题底=35 网格顶=107 间距=72) | PASS:可滚动(卡片数=12) | PASS:滚动回顶首卡不被裁(间距=12px 中间scrollTop=300) | PASS:无 JS 报错
+[展开竖屏] 691x763 pad=12px 2px 4px 卡顶到网格顶=12px 标题间距=369px 卡片数=12 | PASS:padding-top=12px(实际=12px (12px 2px 4px)) | PASS:padding-bottom 保持 4px(实际=4px) | PASS:首卡顶=网格顶+12(实际=12px) | PASS:标题与网格不重叠(标题底=25 网格顶=394 间距=369) | PASS:可滚动(卡片数=12) | PASS:滚动回顶首卡不被裁(间距=12px 中间scrollTop=300) | PASS:无 JS 报错
+[展开横屏分栏] 763x691 pad=12px 2px 4px 卡顶到网格顶=12px 标题间距=15px 卡片数=12 | PASS:padding-top=12px(实际=12px (12px 2px 4px)) | PASS:padding-bottom 保持 4px(实际=4px) | PASS:首卡顶=网格顶+12(实际=12px) | PASS:标题与网格不重叠(标题底=29 网格顶=44 间距=15) | PASS:可滚动(卡片数=12) | PASS:滚动回顶首卡不被裁(间距=12px 中间scrollTop=300) | PASS:无 JS 报错
+FAILS=0
+PROBE_DONE

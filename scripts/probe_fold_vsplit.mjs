@@ -12,17 +12,18 @@ import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
 
 const BASE = process.env.BR_PROBE_URL || 'http://127.0.0.1:8099/index.html';
-const OUT = process.env.BR_PROBE_OUT || 'docs/PROBE-fold-vsplit-1510.txt';
+const OUT = process.env.BR_PROBE_OUT || 'docs/PROBE-fold-vsplit-1525.txt';
 const ONLY = process.env.BR_PROBE_ONLY || '';
 const SEP = BASE.includes('?') ? '&' : '?';
 const cases = [
-  { name: 'vsplit-780x844', w: 780, h: 844, fold: '0.5', swipe: true },
-  { name: 'vsplit-720x900', w: 720, h: 900, fold: '0.5', swipe: true },
-  { name: 'vsplit-780x844-fold045', w: 780, h: 844, fold: '0.45', swipe: false },
-  { name: 'vsplit-390x844-narrow', w: 390, h: 844, fold: '0.5', swipe: false },
-  { name: 'off-780x844(?plvfold=off)', w: 780, h: 844, fold: 'off', swipe: false },
-  { name: 'baseline-780x844(no-vfold)', w: 780, h: 844, fold: null, swipe: false },
-  { name: 'landscape-844x390(vfold-ignored)', w: 844, h: 390, fold: '0.5', swipe: false },
+  { name: 'vsplit-844x780', w: 844, h: 780, fold: '0.5', swipe: true },
+  { name: 'vsplit-900x720', w: 900, h: 720, fold: '0.5', swipe: true },
+  { name: 'vsplit-844x780-fold045', w: 844, h: 780, fold: '0.45', swipe: false },
+  { name: 'vsplit-951x669(PhilipDuo横屏实测)', w: 951, h: 669, fold: '0.5', swipe: true },
+  { name: 'vsplit-844x390(矮横屏)', w: 844, h: 390, fold: '0.5', swipe: false },
+  { name: 'off-844x780(?plvfold=off)', w: 844, h: 780, fold: 'off', swipe: false },
+  { name: 'baseline-844x780(no-vfold)', w: 844, h: 780, fold: null, swipe: false },
+  { name: 'portrait-780x844(竖屏不分栏)', w: 780, h: 844, fold: '0.5', swipe: false },
 ].filter(c => !ONLY || c.name.includes(ONLY));
 
 const browser = await chromium.launch();

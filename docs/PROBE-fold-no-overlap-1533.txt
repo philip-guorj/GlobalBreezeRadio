@@ -1,0 +1,7 @@
+[外屏横放] 678x466 cls="br-light-mode" on=[1] | 重叠帧=0/24 最多可见=1 | PASS:分屏形态正确(期望=none cls=br-light-mode) | PASS:切页全程无重叠(重叠帧=0/24) | PASS:任一时刻仅 1 页可见(最多可见=1) | PASS:收敛后仅 1 页(nVis=1) | PASS:pl-pane-on 与可见页一致(on=[1]) | errs=[]
+[矮横屏] 844x390 cls="br-light-mode" on=[1] | 重叠帧=0/24 最多可见=1 | PASS:分屏形态正确(期望=none cls=br-light-mode) | PASS:切页全程无重叠(重叠帧=0/24) | PASS:任一时刻仅 1 页可见(最多可见=1) | PASS:收敛后仅 1 页(nVis=1) | PASS:pl-pane-on 与可见页一致(on=[1]) | errs=[]
+[展开横屏分栏] 951x669 cls="br-light-mode pl-fold-vsplit" on=[0,2] | 重叠帧=0/24 最多可见=2 | PASS:分屏形态正确(期望=vsplit cls=br-light-mode pl-fold-vsplit) | PASS:并排不相交(重叠帧=0/24) | PASS:两页并排(封面+当前页)(nVis=2 on=[0,2]) | PASS:pl-pane-on 与可见页一致(on=[0,2]) | errs=[]
+[展开竖屏分栏] 669x951 cls="br-light-mode pl-fold-split" on=[1] | 重叠帧=0/24 最多可见=1 | PASS:分屏形态正确(期望=split cls=br-light-mode pl-fold-split) | PASS:切页全程无重叠(重叠帧=0/24) | PASS:任一时刻仅 1 页可见(最多可见=1) | PASS:收敛后仅 1 页(nVis=1) | PASS:pl-pane-on 与可见页一致(on=[1]) | errs=[]
+[普通手机竖屏] 390x844 cls="br-light-mode" on=[1] | 重叠帧=15/24 最多可见=2 | PASS:分屏形态正确(期望=none cls=br-light-mode) | PASS:普通手机保留翻页动画(同显帧=15/24) | PASS:收敛后仅 1 页(nVis=1) | PASS:pl-pane-on 与可见页一致(on=[1]) | errs=[]
+FAILS=0
+PROBE_DONE

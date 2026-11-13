@@ -1,0 +1,22 @@
+PASS:[中文]推荐视图-按钮隐藏(display=none)
+[中文]收藏视图 {"exists":true,"text":"← 主页","display":"block","visibility":"visible","width":70,"height":44,"left":0,"tabsDisplay":"flex","category":"favorites"}
+PASS:[中文]收藏视图-按钮可见(display=block visibility=visible)
+PASS:[中文]收藏视图-文字非空(文字="← 主页")
+PASS:[中文]收藏视图-含主页字样(文字="← 主页")
+PASS:[中文]收藏视图-宽度足够(宽=70px（塌成 24px 是历史 bug）)
+PASS:[中文]点击后回到推荐(分类=recommend)
+PASS:[中文]无 JS 报错
+PASS:[英文]推荐视图-按钮隐藏(display=none)
+[英文]收藏视图 {"exists":true,"text":"← Home","display":"block","visibility":"visible","width":79,"height":44,"left":0,"tabsDisplay":"flex","category":"favorites"}
+PASS:[英文]收藏视图-按钮可见(display=block visibility=visible)
+PASS:[英文]收藏视图-文字非空(文字="← Home")
+PASS:[英文]收藏视图-含主页字样(文字="← Home")
+PASS:[英文]收藏视图-宽度足够(宽=79px（塌成 24px 是历史 bug）)
+PASS:[英文]点击后回到推荐(分类=recommend)
+PASS:[英文]无 JS 报错
+PASS:[运行时]t('favBackHome') 有值(返回="← 主页")
+PASS:[运行时]t('appTitle') 有值(返回="寰宇听风")
+PASS:[运行时]t('searchPlaceholder') 有值(返回="搜索电台名称、国家或语言...")
+PASS:[运行时]t('navHome') 有值(返回="主页")
+FAILS=0
+PROBE_DONE

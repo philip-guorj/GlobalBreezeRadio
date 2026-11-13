@@ -1,0 +1,11 @@
+[axis=auto] 763x691(横) cls="br-light-mode pl-fold-vsplit" on=[0,1] | PASS:分栏形态(期望=vsplit 实际=vsplit cls="br-light-mode pl-fold-vsplit") | PASS:两类互斥 | PASS:设置已保存(axis=auto) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0,1] 期望=2) | PASS:封面在左屏(on=[0,1]) | errs=[]
+[axis=auto] 691x763(竖) cls="br-light-mode pl-fold-split" on=[0] | PASS:分栏形态(期望=split 实际=split cls="br-light-mode pl-fold-split") | PASS:两类互斥 | PASS:设置已保存(axis=auto) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0] 期望=1) | errs=[]
+[axis=swap] 763x691(横) cls="br-light-mode pl-fold-split" on=[0] | PASS:分栏形态(期望=split 实际=split cls="br-light-mode pl-fold-split") | PASS:两类互斥 | PASS:设置已保存(axis=swap) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0] 期望=1) | errs=[]
+[axis=swap] 691x763(竖) cls="br-light-mode pl-fold-vsplit" on=[0,1] | PASS:分栏形态(期望=vsplit 实际=vsplit cls="br-light-mode pl-fold-vsplit") | PASS:两类互斥 | PASS:设置已保存(axis=swap) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0,1] 期望=2) | PASS:封面在左屏(on=[0,1]) | errs=[]
+[axis=h] 763x691(横) cls="br-light-mode pl-fold-vsplit" on=[0,1] | PASS:分栏形态(期望=vsplit 实际=vsplit cls="br-light-mode pl-fold-vsplit") | PASS:两类互斥 | PASS:设置已保存(axis=h) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0,1] 期望=2) | PASS:封面在左屏(on=[0,1]) | errs=[]
+[axis=h] 691x763(竖) cls="br-light-mode pl-fold-vsplit" on=[0,1] | PASS:分栏形态(期望=vsplit 实际=vsplit cls="br-light-mode pl-fold-vsplit") | PASS:两类互斥 | PASS:设置已保存(axis=h) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0,1] 期望=2) | PASS:封面在左屏(on=[0,1]) | errs=[]
+[axis=v] 763x691(横) cls="br-light-mode pl-fold-split" on=[0] | PASS:分栏形态(期望=split 实际=split cls="br-light-mode pl-fold-split") | PASS:两类互斥 | PASS:设置已保存(axis=v) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0] 期望=1) | errs=[]
+[axis=v] 691x763(竖) cls="br-light-mode pl-fold-split" on=[0] | PASS:分栏形态(期望=split 实际=split cls="br-light-mode pl-fold-split") | PASS:两类互斥 | PASS:设置已保存(axis=v) | PASS:无重叠(重叠对=0) | PASS:pl-pane-on 数量(on=[0] 期望=1) | errs=[]
+[运行时切换 auto→h，竖 691x763] before=split?true after=vsplit?true 重叠=0 → PASS
+FAILS=0
+PROBE_DONE

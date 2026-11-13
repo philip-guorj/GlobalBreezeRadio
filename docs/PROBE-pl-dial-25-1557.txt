@@ -1,0 +1,9 @@
+手机竖 390x844                    单栏              PASS | 中心=25% dial=250x250 heroMt=66.2px coverPt=20px | ctrls=426..504 dotsY=778 
+手机竖 430x932                    单栏              PASS | 中心=25% dial=250x250 heroMt=88px coverPt=20px | ctrls=448..526 dotsY=866 
+iPad 竖 1032x1376               pl-fold-vsplit  PASS | 中心=25% dial=250x250 heroMt=175px coverPt=44px | ctrls=1240..1318 dotsY=1324 
+iPad 横 1376x1032               pl-fold-vsplit  PASS | 中心=25% dial=250x250 heroMt=89px coverPt=44px | ctrls=896..974 dotsY=980 
+折叠内屏竖 691x763                  pl-fold-split   PASS | 中心=25% dial=132x132 heroMt=116.75px coverPt=8px | ctrls=611..689 dotsY=697 
+矮横屏 844x390(flex居中兜底)          单栏              PASS | 中心=26.7% dial=125x125 heroMt=27.1px coverPt=8px | ctrls=260..330 dotsY=336 
+
+FAILS=0 / cases=6
+数据边界：分栏 class 为页面内注入（本地 http 无原生壳环境默认）；env(safe-area-inset-*) 在桌面 Chromium 恒为 0。

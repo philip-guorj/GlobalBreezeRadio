@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#b0472f">
-<meta name="description" content="把寰宇听风装到手机桌面，全屏收听 6 万台全球电台">
-<title>装到桌面 · 寰宇听风</title>
+<meta name="description" content="Put GlobalBreezeRadio (寰宇听风) on your phone home screen for full-screen listening of 60,000+ global radio stations">
+<title>Install GlobalBreezeRadio on your home screen</title>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="favicon.ico">
 <style>
@@ -48,49 +48,47 @@
   <div class="brand">
     <img src="icons/apple-touch-icon.png" alt="">
     <div>
-      <h1>寰宇听风</h1>
-      <p>全球 6.5 万台电台 · 不用下载</p>
+      <h1>GlobalBreezeRadio</h1>
+      <p>60,000+ global radio stations · No download needed</p>
     </div>
   </div>
 
   <div class="card">
-    <h2>装到桌面，全屏收听</h2>
-    <p class="sub">添加到主屏幕后就是一个独立 App：没有地址栏、锁屏能控制播放、断网也打得开。</p>
+    <h2>Install on your home screen</h2>
+    <p class="sub">Once added, it becomes a standalone app: no address bar, lock-screen playback controls, works offline.</p>
 
     <div class="step">
       <span class="n">1</span>
-      <span class="t">用 <b>iPhone 的 Safari</b> 打开 <b>breezeradio.com.cn</b></span>
+      <span class="t">Open <b>breezeradio.com.cn</b> in <b>iPhone Safari</b></span>
     </div>
     <div class="step">
       <span class="n">2</span>
-      <span class="t">点底部中间的
-        <span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 16V4M8 8l4-4 4 4M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg>分享</span>
-        按钮</span>
+      <span class="t">Tap the <b>Share ⇧</b> button at the bottom center</span>
     </div>
     <div class="step">
       <span class="n">3</span>
-      <span class="t">在菜单里选 <b>「添加到主屏幕」</b>，点右上角「添加」</span>
+      <span class="t">Choose <b>Add to Home Screen</b>, then tap <b>Add</b></span>
     </div>
     <div class="step">
       <span class="n">4</span>
-      <span class="t">回到桌面点那个红色图标，就是全屏版了</span>
+      <span class="t">Go back to the home screen and tap the red icon — full-screen version</span>
     </div>
 
     <div class="qr">
-      <img src="icons/install-qr.png" alt="扫码打开寰宇听风">
-      <span>用手机相机扫这个码打开网站</span>
+      <img src="icons/install-qr.png" alt="Scan to open GlobalBreezeRadio">
+      <span>Open the website with your phone camera scanner</span>
     </div>
 
-    <a class="btn" href="./">直接打开网页版</a>
-    <a class="btn ghost" href="javascript:history.length>1?history.back():location.href='./'">返回上一页</a>
+    <a class="btn" href="./">Open web version</a>
+    <a class="btn ghost" href="javascript:history.length>1?history.back():location.href='./'">Go back</a>
 
     <div class="android">
-      <b>安卓手机：</b>用 Chrome 或 Edge 打开，浏览器会自动提示「添加到主屏幕」；也可以右上角菜单 →「安装应用」。
+      <b>Android:</b> open breezeradio.com.cn in Chrome or Edge — the browser will prompt <b>Add to Home Screen</b>, or use the menu → <b>Install app</b>.
     </div>
   </div>
 
   <div class="foot">
-    微信 / QQ 内打开时无法添加桌面，请点右上角「···」→ 在浏览器打开
+    When opened inside WeChat / QQ, adding to home screen is not available — use <b>···</b> → <b>Open in browser</b>.
   </div>
 </div>
 
@@ -101,9 +99,9 @@
       (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     if (standalone) {
       var h2 = document.querySelector('.card h2');
-      if (h2) h2.textContent = '已经装好了 ✓';
+      if (h2) h2.textContent = 'Already installed ✓';
       var sub = document.querySelector('.card .sub');
-      if (sub) sub.textContent = '你现在就在全屏模式里，返回桌面点图标随时打开。';
+      if (sub) sub.textContent = 'You are in full-screen mode — go back to the home screen to open anytime.';
     }
   } catch (e) {}
 </script>

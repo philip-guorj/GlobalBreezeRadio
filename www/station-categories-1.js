@@ -751,10 +751,12 @@
             + '      <input class="explore-input" id="exploreKeyword" placeholder="' + _t('explorePlaceholder') + '" aria-label="' + _t('exploreKeyword') + '" oninput="_syncExploreClear()" onkeypress="if(event.key===\'Enter\') _doExploreSearchUnified()">'
             + '      <button type="button" class="explore-clear-btn" id="exploreClearBtn" aria-label="' + _t('exploreClear', '清空') + '" onclick="_clearExploreKeyword()">×</button>'
             + '    </div>'
-            + '    <button class="explore-search-btn" id="exploreSearchBtn" onclick="_doExploreSearchUnified()">' + _t('exploreSearch') + '</button>'
             + '  </div>'
+            // 1547：搜索按钮在「AI 接入（大白话）」与「重置」之间的正中间。
+            // 该行用三栏 grid（1fr / auto / 1fr），中间列天然居中，不受左右宽度影响。
             + '  <div class="explore-search-meta">'
             + '    <label class="explore-ai-opt" id="exploreAiOpt" hidden><input type="checkbox" id="exploreAiOptChk" onchange="_setExploreAiPref(this.checked)"><span>' + _t('exploreAiPlain', '大白话') + '</span></label>'
+            + '    <button class="explore-search-btn" id="exploreSearchBtn" onclick="_doExploreSearchUnified()">' + _t('exploreSearch') + '</button>'
             + '    <button class="explore-reset-link" id="exploreResetBtn" onclick="_resetExploreFilters()">' + _t('exploreReset') + '</button>'
             + '  </div>'
             + '</div>'
@@ -968,7 +970,15 @@
     });
     function _tileLangDisp(codeOrServer) {
         var pr = _TILE_LANG_BY_CODE[codeOrServer] || _TILE_LANG_BY_SERVER[codeOrServer];
-        return pr ? pr.disp : String(codeOrServer).replace(/^./, function(c) { return c.toUpperCase(); });
+        if (!pr) return String(codeOrServer).replace(/^./, function(c) { return c.toUpperCase(); });
+        // EN 界面：用 exonym（中文 → Chinese、日本語 → Japanese...）；其它界面原生名
+        try {
+            if (window.LanguagePrefs && window.LanguagePrefs.uiLang() === 'en') {
+                var ex = window.LanguagePrefs.enNameOf(pr.server);
+                if (ex) return ex;
+            }
+        } catch (e) {}
+        return pr.disp;
     }
 
     // 语言磁贴图标：特色字符 + 渐变（自旧分类页表独立保存——category-tiles.js 已于导航重构删除，
@@ -1729,14 +1739,16 @@
             return;
         }
         list.innerHTML = items.map(function(l) {
-            var displayName = l.code === '' ? _t('exploreAll') : l.name;
+            var lp = (l.code && window.LanguagePrefs && window.LanguagePrefs.uiLang() === 'en' && window.LanguagePrefs.enNameOf(l.code))
+                ? window.LanguagePrefs.enNameOf(l.code) : l.name;
+            var displayName = l.code === '' ? _t('exploreAll') : lp;
             var activeClass = _exploreState.language === l.code ? ' explore-picker-item-active' : '';
             var glyphHtml = '<span class="explore-picker-glyph"></span>';
             if (l.code) {
                 var m = _exploreLangMeta(l.code);
                 glyphHtml = '<span class="explore-picker-glyph" style="background:linear-gradient(135deg,' + m.grad[0] + ',' + m.grad[1] + ')">' + m.emoji + '</span>';
             }
-            return '<div class="explore-picker-item' + activeClass + '" onclick="_selectLang(\'' + l.code + '\',\'' + l.name + '\')">'
+            return '<div class="explore-picker-item' + activeClass + '" onclick="_selectLang(\'' + l.code + '\',\'' + lp + '\')">'
                 + '<span class="explore-picker-item-left">' + glyphHtml + '<span class="explore-picker-name">' + displayName + '</span></span></div>';
         }).join('');
     }

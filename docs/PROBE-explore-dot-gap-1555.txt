@@ -1,0 +1,17 @@
+[紧凑OFF] {"compact":false,"cardH":142,"metaH":12,"metaPos":"static","dotPos":"absolute","gap":20,"distLeft":7,"distBottom":6,"dotInCard":true,"covered":false}
+PASS:[紧凑OFF]文字与圆点不重叠(间距=20px)
+PASS:[紧凑OFF]圆点绝对定位(pos=absolute)
+PASS:[紧凑OFF]圆点固定左下角(距左=7px 距底=6px)
+PASS:[紧凑OFF]圆点在卡片内(未溢出)
+PASS:[紧凑OFF]卡片高度合理(高=142px)
+PASS:[紧凑OFF]无JS报错
+[紧凑ON] {"compact":true,"cardH":115,"metaH":10,"metaPos":"static","dotPos":"absolute","gap":15,"distLeft":7,"distBottom":6,"dotInCard":true,"covered":false}
+PASS:[紧凑ON]文字与圆点不重叠(间距=15px)
+PASS:[紧凑ON]圆点绝对定位(pos=absolute)
+PASS:[紧凑ON]圆点固定左下角(距左=7px 距底=6px)
+PASS:[紧凑ON]圆点在卡片内(未溢出)
+PASS:[紧凑ON]卡片高度合理(高=115px)
+PASS:[紧凑ON]无JS报错
+PASS:两档圆点位置一致(OFF(7,6) vs ON(7,6))
+FAILS=0
+PROBE_DONE

@@ -14,6 +14,9 @@
     // 换台撞死站时自动跳过：_skipInProgress 防并发换台，_skipKeepPlaying 跳过期间保持
     // mediaSession.playbackState='playing'（否则 iOS 锁屏判定“暂停”而不再派发 prev/next）
     if (BR._skipInProgress === undefined) BR._skipInProgress = false;
+    // 置位时刻：仅靠 <audio> play/playing 事件清除，安卓原生 ExoPlayer 路径不清 →
+    // 一旦某次换台撞死站后由原生接走播放，标志位残留会让之后每次换台静默失效
+    if (BR._skipInProgressAt === undefined) BR._skipInProgressAt = 0;
     if (BR._skipKeepPlaying === undefined) BR._skipKeepPlaying = false;
     // 双通道换台去重状态（iOS）：锁屏/耳机 next/prev 可能被「原生 MPRemoteCommandCenter
     // （NowPlayingManager 注册，evaluateJS 进来）」和「WebKit 内建 mediaSession 动作处理器
@@ -1533,6 +1536,7 @@
             if (opts && opts.skipDir && ((opts.skipDepth | 0) < _maxSkipDepth())) {
                 BR._skipKeepPlaying = true;
                 BR._skipInProgress = true;
+                BR._skipInProgressAt = Date.now();
                 setTimeout(function() {
                     // 延后执行以规避 playStation 的 finally 释放锁前的并发拦截
                     _advanceFrom(index, opts.skipDir, (opts.skipDepth | 0) + 1);
@@ -1669,9 +1673,28 @@
         return false;
     }
 
+    /**
+     * 换台并发锁读取（带自愈）。_skipInProgress 只在「换台撞死站自动跳过」时置位，
+     * 原本只靠 <audio> 的 play/playing 事件清除；安卓原生 ExoPlayer 起播不触发 <audio> 事件，
+     * 于是一旦某次换台撞上死站后由原生接走播放，标志位就再没人清除 —— 之后每一次
+     * 通知栏/耳机「上一台/下一台」都在入口静默 return（按了完全没反应、标题也不变），
+     * 只能重启 App 恢复。这里加 8s 超时自愈，并配合原生播放/原生换台回调显式清除。
+     */
+    function _skipBlocked() {
+        if (!BR._skipInProgress) return false;
+        if (!BR._skipInProgressAt || Date.now() - BR._skipInProgressAt > 8000) {
+            BR._skipInProgress = false;
+            BR._skipKeepPlaying = false;
+            BR._skipInProgressAt = 0;
+            try { console.warn('[skip] 并发锁残留已自愈（>8s）'); } catch (e) {}
+            return false;
+        }
+        return true;
+    }
+
     function playNextStation() {
         // 自动跳过进行中：忽略锁屏/耳机/迷你条的并发换台，避免叠加多条跳过序列
-        if (BR._skipInProgress) return;
+        if (_skipBlocked()) return;
         if (_isDuplicateSkipCmd('next')) return;
         const dl = window._currentDisplayList;
         let displayIdx = _findCurrentInDisplayList();
@@ -1700,7 +1723,7 @@
     }
 
     function playPreviousStation() {
-        if (BR._skipInProgress) return;
+        if (_skipBlocked()) return;
         if (_isDuplicateSkipCmd('prev')) return;
         const dl = window._currentDisplayList;
         let displayIdx = _findCurrentInDisplayList();
@@ -2012,6 +2035,11 @@
     // 播放栏跑马灯 / 浮动播放页 / 迷你条 / 高亮 / 收听会话 / ICY-EPG 等全部走同一路径。
     function onNativeSkip(displayIndex) {
         try {
+            // 原生已切台 = 用户换台意图已成立，立刻解除并发锁，
+            // 否则撞死站残留的 _skipInProgress 会让后续每一次换台在入口静默失效
+            BR._skipInProgress = false;
+            BR._skipKeepPlaying = false;
+            BR._skipInProgressAt = 0;
             if (typeof displayIndex !== 'number' || displayIndex < 0) return;
             var si = (window.PlayerCore && window.PlayerCore._findInStationsByDisplayIdx)
                 ? window.PlayerCore._findInStationsByDisplayIdx(displayIndex) : -1;

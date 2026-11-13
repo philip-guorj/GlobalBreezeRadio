@@ -31,7 +31,10 @@
             var lp = window.LanguagePrefs;
             if (lp && lp.LANGS) {
                 for (var i = 0; i < lp.LANGS.length; i++) {
-                    if (lp.LANGS[i].code === code) return lp.LANGS[i].name;
+                    if (lp.LANGS[i].code === code) {
+                        // EN 界面用 exonym（中文 → Chinese），其它界面原生名
+                        return (lp.displayName ? lp.displayName(lp.LANGS[i]) : lp.LANGS[i].name);
+                    }
                 }
             }
         } catch (e) {}
@@ -51,7 +54,10 @@
         }
         var names = [];
         for (var i = 0; i < codes.length; i++) names.push(_langName(codes[i]));
-        el.textContent = names.join('、');
+        // 分隔符跟随界面语言：英文界面用半角逗号，避免「中文、English」这种混排
+        var _isEn = false;
+        try { _isEn = (localStorage.getItem('radioLanguage') === 'en'); } catch (e) {}
+        el.textContent = names.join(_isEn ? ', ' : '、');
     }
 
     function refreshUiLang() {
@@ -92,6 +98,16 @@
         var scale = 1;
         try { scale = (window.getFontSizeScale && window.getFontSizeScale()) || 1; } catch (e) {}
         el.textContent = Math.round(scale * 100) + '%';
+    }
+
+    // 紧凑视图（卡片缩一档）：刷新开关值；开关本身由 station-categories-3.js 的
+    // _applyCompactView 负责，这里只同步摘要文字（与 refreshFont 同级）。
+    function refreshCompact() {
+        var el = $('mineCompactValue');
+        if (!el) return;
+        var on = false;
+        try { on = (window.isCompactView && window.isCompactView()); } catch (e) {}
+        el.textContent = on ? t('mineCompactOn', '开') : t('mineCompactOff', '关');
     }
 
     function refreshListenMode() {
@@ -203,6 +219,8 @@
         setText('mineGroupCommonTitle', t('mineGroupNameCommon', '常用'));
         setText('mineListenModeTitle', t('mineListenMode', '收听模式'));
         setText('mineListenModeDesc', t('mineListenModeDesc', '极简：全屏单台聆听，切换立即生效'));
+        setText('minePlModeStandard', t('plModeStandard', '标准'));
+        setText('minePlModeMinimal', t('plModeMinimal', '极简'));
         setText('mineGroupCommonSub', t('mineGroupCommonSub', '最常用电台/功能'));
         setText('mineGroupMoreTitle', t('mineGroupNameMore', '更多'));
         setText('mineGroupMoreSub', t('mineGroupMoreSub', '更多设置'));
@@ -227,6 +245,7 @@
         try { refreshUiLang(); } catch (e) {}
         try { refreshTheme(); } catch (e) {}
         try { refreshFont(); } catch (e) {}
+        try { refreshCompact(); } catch (e) {}
         try { refreshListenMode(); } catch (e) {}
         try { refreshPlayGroup(); } catch (e) {}
         try { refreshDataGroup(); } catch (e) {}

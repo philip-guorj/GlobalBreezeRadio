@@ -45,7 +45,12 @@ let cases = [
   { name: 'sandbox-780x844(?pldevfold=off)', url: SANDBOX_SIM + '?pldevfold=off', w: 780, h: 844, want: false, wantDevLs: 'off' },
   { name: 'sandbox-780x844(持久off生效)', url: SANDBOX_SIM, w: 780, h: 844, want: false, pre: { pldevfold: 'off' } },
   { name: 'sandbox-780x844(?pldevfold=on恢复)', url: SANDBOX_SIM + '?pldevfold=on', w: 780, h: 844, want: true, pre: { pldevfold: 'off' }, wantDevLs: null },
-  { name: 'http-390x844(?plvfold=0.5显式)', url: LOCAL + '?plvfold=0.5', w: 390, h: 844, want: true, wantVFoldLs: '0.5' },
+  // 1537：竖屏显式传 ?plvfold=0.5 不再挂 class。
+  // 原因：CSS 的 @media (orientation: …) 外壳已去掉（改由 JS 决定挂哪个类），
+  // 若显式参数不校验方向，竖屏也会真的左右分栏 —— 那是对实验参数语义的意外改变。
+  // 现在实验参数回归「只在对应方向生效」；要「不分横竖强制方向」请用
+  // 我的 → 外观 → 分栏方向（brFoldAxis 的 h/v 档），两条通道互不混用。
+  { name: 'http-390x844(?plvfold=0.5竖屏不生效)', url: LOCAL + '?plvfold=0.5', w: 390, h: 844, want: false },
   { name: 'http-780x844(显式off优先)', url: LOCAL + '?plvfold=off&plfold=off', w: 780, h: 844, want: false },
   { name: 'file-780x844(bundle默认打开)', url: FILE, w: 780, h: 844, want: true },
   { name: 'file-390x844(护栏否决)', url: FILE, w: 390, h: 844, want: false },
@@ -179,11 +184,21 @@ for (const c of cases) {
       checks.push(`pldevfold LS=${ok ? 'PASS' : 'FAIL'}`);
       if (!ok) fail++;
     }
-    // 分栏 CSS 是否真的命中：竖屏看封面被折痕压到半屏；横屏看信息页被推到折痕下方
+    // 分栏 CSS 是否真的命中。必须按「实际挂上的分栏类 + 当前方向」判断：
+    //   · pl-fold-vsplit（左右分栏）→ 仅横屏生效：横屏封面被折痕压到半宽；
+    //     竖屏按 1525 口径本就不该命中（竖屏走上下分栏），此时封面应保持全宽。
+    //   · pl-fold-split（上下分栏）→ 封面仍全宽，看信息页是否被推到折痕下方。
+    // 旧判据用 `portrait ? coverW<W*0.9 : infoPadTop>40`，在 1525 对调方向后已过期，
+    // 会对 file-780x844 / http-390x844(?plvfold) 误报 CSS生效=FAIL。
     if (c.want) {
-      const applied = r.portrait
-        ? (r.coverW !== null && r.coverW < r.W * 0.9)
-        : (r.infoPadTop !== null && r.infoPadTop > 40);
+      let applied;
+      if (r.vsplit) {
+        applied = r.portrait
+          ? (r.coverW !== null && r.coverW >= r.W * 0.9)
+          : (r.coverW !== null && r.coverW < r.W * 0.9);
+      } else {
+        applied = (r.infoPadTop !== null && r.infoPadTop > 40);
+      }
       checks.push(`CSS生效=${applied ? 'PASS' : 'FAIL'}`);
       if (!applied) fail++;
     }

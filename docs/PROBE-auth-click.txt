@@ -1,0 +1,854 @@
+
+========== duo-outer-466x678 (466x678) ==========
+{
+  "viewport": {
+    "iw": 466,
+    "ih": 678,
+    "dpr": 3
+  },
+  "htmlClass": "br-light-mode",
+  "bodyClass": "",
+  "bodyInert": false,
+  "overlay": {
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 466,
+      "h": 678,
+      "bottom": 678
+    },
+    "cls": "br-auth-overlay br-auth-visible",
+    "style": "display: flex;",
+    "cs": {
+      "display": "flex",
+      "opacity": "1",
+      "pe": "auto",
+      "z": "30000",
+      "overflow": "hidden",
+      "transform": "none"
+    },
+    "ancestors": [
+      "BODY"
+    ]
+  },
+  "card": {
+    "rect": {
+      "x": 16,
+      "y": 85,
+      "w": 434,
+      "h": 507,
+      "bottom": 593
+    },
+    "cls": "auth-card auth-card-visible"
+  },
+  "skip": {
+    "rect": {
+      "x": 168,
+      "y": 318,
+      "w": 131,
+      "h": 44,
+      "bottom": 362
+    },
+    "text": "Listen anyway"
+  },
+  "submit": {
+    "rect": {
+      "x": 44,
+      "y": 518,
+      "w": 378,
+      "h": 44,
+      "bottom": 562
+    },
+    "text": "Rock & Roll"
+  },
+  "inputsVisible": {
+    "name": true,
+    "email": true
+  },
+  "hits": [
+    {
+      "label": "skip-btn-center",
+      "x": 233,
+      "y": 340,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "submit-btn-center",
+      "x": 233,
+      "y": 540,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 disp=block pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "card-top",
+      "x": 233,
+      "y": 145,
+      "top": "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+      "stack": [
+        "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+        "div.auth-logo-ring [z=1 pe=auto op=1 disp=block pos=absolute]",
+        "div.auth-logo-wrapper [z=auto pe=auto op=1 disp=block pos=relative]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "screen-center",
+      "x": 233,
+      "y": 339,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.2",
+      "x": 93,
+      "y": 136,
+      "top": "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.2",
+      "x": 233,
+      "y": 136,
+      "top": "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+      "stack": [
+        "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+        "div.auth-logo-ring [z=1 pe=auto op=1 disp=block pos=absolute]",
+        "div.auth-logo-wrapper [z=auto pe=auto op=1 disp=block pos=relative]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.2",
+      "x": 373,
+      "y": 136,
+      "top": "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.5",
+      "x": 93,
+      "y": 339,
+      "top": "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.5",
+      "x": 233,
+      "y": 339,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.5",
+      "x": 373,
+      "y": 339,
+      "top": "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.8",
+      "x": 93,
+      "y": 542,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.8",
+      "x": 233,
+      "y": 542,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 disp=block pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.8",
+      "x": 373,
+      "y": 542,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    }
+  ],
+  "covering": [
+    {
+      "el": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "z": 30000,
+      "pe": "auto",
+      "op": "1",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 466,
+        "h": 678,
+        "bottom": 678
+      }
+    },
+    {
+      "el": "div#authParticles.auth-particles [z=0 pe=none op=1 disp=block pos=absolute]",
+      "z": 0,
+      "pe": "none",
+      "op": "1",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 466,
+        "h": 678,
+        "bottom": 678
+      }
+    }
+  ],
+  "skipClickWorks": true
+}
+errs(5): ["console:Failed to load resource: net::ERR_CONNECTION_REFUSED","console:Failed to load resource: the server responded with a status of 404 (Not Found)","console:Failed to load resource: net::ERR_CONNECTION_REFUSED","console:Failed to load resource: the server responded with a status of 404 (Not Found)","console:Failed to load resource: the server responded with a status of 404 (Not Found)"]
+
+========== duo-inner-951x669 (951x669) ==========
+{
+  "viewport": {
+    "iw": 951,
+    "ih": 669,
+    "dpr": 3
+  },
+  "htmlClass": "br-light-mode",
+  "bodyClass": "",
+  "bodyInert": false,
+  "overlay": {
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 951,
+      "h": 669,
+      "bottom": 669
+    },
+    "cls": "br-auth-overlay br-auth-visible",
+    "style": "display: flex;",
+    "cs": {
+      "display": "flex",
+      "opacity": "1",
+      "pe": "auto",
+      "z": "30000",
+      "overflow": "hidden",
+      "transform": "none"
+    },
+    "ancestors": [
+      "BODY"
+    ]
+  },
+  "card": {
+    "rect": {
+      "x": 211,
+      "y": 81,
+      "w": 529,
+      "h": 507,
+      "bottom": 588
+    },
+    "cls": "auth-card auth-card-visible"
+  },
+  "skip": {
+    "rect": {
+      "x": 410,
+      "y": 313,
+      "w": 131,
+      "h": 44,
+      "bottom": 357
+    },
+    "text": "Listen anyway"
+  },
+  "submit": {
+    "rect": {
+      "x": 239,
+      "y": 513,
+      "w": 473,
+      "h": 44,
+      "bottom": 557
+    },
+    "text": "Rock & Roll"
+  },
+  "inputsVisible": {
+    "name": true,
+    "email": true
+  },
+  "hits": [
+    {
+      "label": "skip-btn-center",
+      "x": 476,
+      "y": 335,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "submit-btn-center",
+      "x": 476,
+      "y": 535,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 disp=block pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "card-top",
+      "x": 476,
+      "y": 141,
+      "top": "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+      "stack": [
+        "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+        "div.auth-logo-ring [z=1 pe=auto op=1 disp=block pos=absolute]",
+        "div.auth-logo-wrapper [z=auto pe=auto op=1 disp=block pos=relative]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "screen-center",
+      "x": 476,
+      "y": 335,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.2",
+      "x": 190,
+      "y": 134,
+      "top": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "stack": [
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.2",
+      "x": 476,
+      "y": 134,
+      "top": "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+      "stack": [
+        "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+        "div.auth-logo-ring [z=1 pe=auto op=1 disp=block pos=absolute]",
+        "div.auth-logo-wrapper [z=auto pe=auto op=1 disp=block pos=relative]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.2",
+      "x": 761,
+      "y": 134,
+      "top": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "stack": [
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.5",
+      "x": 190,
+      "y": 335,
+      "top": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "stack": [
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.5",
+      "x": 476,
+      "y": 335,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.5",
+      "x": 761,
+      "y": 335,
+      "top": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "stack": [
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.8",
+      "x": 190,
+      "y": 535,
+      "top": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "stack": [
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.8",
+      "x": 476,
+      "y": 535,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 disp=block pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.8",
+      "x": 761,
+      "y": 535,
+      "top": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "stack": [
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    }
+  ],
+  "covering": [
+    {
+      "el": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "z": 30000,
+      "pe": "auto",
+      "op": "1",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 951,
+        "h": 669,
+        "bottom": 669
+      }
+    },
+    {
+      "el": "div#authParticles.auth-particles [z=0 pe=none op=1 disp=block pos=absolute]",
+      "z": 0,
+      "pe": "none",
+      "op": "1",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 951,
+        "h": 669,
+        "bottom": 669
+      }
+    }
+  ],
+  "skipClickWorks": true
+}
+errs(2): ["console:Failed to load resource: net::ERR_CONNECTION_REFUSED","console:Failed to load resource: net::ERR_CONNECTION_REFUSED"]
+
+========== iphone-390x844 (390x844) ==========
+{
+  "viewport": {
+    "iw": 390,
+    "ih": 844,
+    "dpr": 3
+  },
+  "htmlClass": "br-light-mode",
+  "bodyClass": "",
+  "bodyInert": false,
+  "overlay": {
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "bottom": 844
+    },
+    "cls": "br-auth-overlay br-auth-visible",
+    "style": "display: flex;",
+    "cs": {
+      "display": "flex",
+      "opacity": "1",
+      "pe": "auto",
+      "z": "30000",
+      "overflow": "hidden",
+      "transform": "none"
+    },
+    "ancestors": [
+      "BODY"
+    ]
+  },
+  "card": {
+    "rect": {
+      "x": 16,
+      "y": 62,
+      "w": 358,
+      "h": 719,
+      "bottom": 782
+    },
+    "cls": "auth-card auth-card-visible"
+  },
+  "skip": {
+    "rect": {
+      "x": 137,
+      "y": 517,
+      "w": 116,
+      "h": 44,
+      "bottom": 561
+    },
+    "text": "Listen anyway"
+  },
+  "submit": {
+    "rect": {
+      "x": 33,
+      "y": 713,
+      "w": 324,
+      "h": 44,
+      "bottom": 757
+    },
+    "text": "Rock & Roll"
+  },
+  "inputsVisible": {
+    "name": true,
+    "email": true
+  },
+  "hits": [
+    {
+      "label": "skip-btn-center",
+      "x": 195,
+      "y": 539,
+      "top": "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+      "stack": [
+        "button.auth-skip-btn [z=auto pe=auto op=1 disp=inline-block pos=static]",
+        "div.auth-skip [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "submit-btn-center",
+      "x": 195,
+      "y": 735,
+      "top": "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "span.auth-submit-text [z=auto pe=auto op=1 disp=block pos=static]",
+        "button#authSubmitBtn.auth-submit-btn [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "card-top",
+      "x": 195,
+      "y": 122,
+      "top": "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+      "stack": [
+        "img.auth-logo [z=2 pe=auto op=1 disp=inline pos=relative]",
+        "div.auth-logo-ring [z=1 pe=auto op=1 disp=block pos=absolute]",
+        "div.auth-logo-wrapper [z=auto pe=auto op=1 disp=block pos=relative]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "screen-center",
+      "x": 195,
+      "y": 422,
+      "top": "span.auth-step-num [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "span.auth-step-num [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div.auth-step [z=auto pe=auto op=1 disp=flex pos=static]",
+        "div.auth-howto-steps [z=auto pe=auto op=1 disp=flex pos=static]",
+        "div.auth-howto.auth-no-trial [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.2",
+      "x": 78,
+      "y": 169,
+      "top": "h1#authTitle.auth-title [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "h1#authTitle.auth-title [z=auto pe=auto op=1 disp=block pos=static]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.2",
+      "x": 195,
+      "y": 169,
+      "top": "h1#authTitle.auth-title [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "h1#authTitle.auth-title [z=auto pe=auto op=1 disp=block pos=static]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.2",
+      "x": 312,
+      "y": 169,
+      "top": "h1#authTitle.auth-title [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "h1#authTitle.auth-title [z=auto pe=auto op=1 disp=block pos=static]",
+        "div.auth-hero [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.5",
+      "x": 78,
+      "y": 422,
+      "top": "div.auth-howto-steps [z=auto pe=auto op=1 disp=flex pos=static]",
+      "stack": [
+        "div.auth-howto-steps [z=auto pe=auto op=1 disp=flex pos=static]",
+        "div.auth-howto.auth-no-trial [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.5",
+      "x": 195,
+      "y": 422,
+      "top": "span.auth-step-num [z=auto pe=auto op=1 disp=flex pos=relative]",
+      "stack": [
+        "span.auth-step-num [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div.auth-step [z=auto pe=auto op=1 disp=flex pos=static]",
+        "div.auth-howto-steps [z=auto pe=auto op=1 disp=flex pos=static]",
+        "div.auth-howto.auth-no-trial [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.5",
+      "x": 312,
+      "y": 422,
+      "top": "div.auth-howto-steps [z=auto pe=auto op=1 disp=flex pos=static]",
+      "stack": [
+        "div.auth-howto-steps [z=auto pe=auto op=1 disp=flex pos=static]",
+        "div.auth-howto.auth-no-trial [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.2-0.8",
+      "x": 78,
+      "y": 675,
+      "top": "input#authEmailInput.auth-input [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "input#authEmailInput.auth-input [z=auto pe=auto op=1 disp=block pos=static]",
+        "div.auth-input-wrapper [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div.auth-form-group [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.5-0.8",
+      "x": 195,
+      "y": 675,
+      "top": "input#authEmailInput.auth-input [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "input#authEmailInput.auth-input [z=auto pe=auto op=1 disp=block pos=static]",
+        "div.auth-input-wrapper [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div.auth-form-group [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    },
+    {
+      "label": "grid-0.8-0.8",
+      "x": 312,
+      "y": 675,
+      "top": "input#authEmailInput.auth-input [z=auto pe=auto op=1 disp=block pos=static]",
+      "stack": [
+        "input#authEmailInput.auth-input [z=auto pe=auto op=1 disp=block pos=static]",
+        "div.auth-input-wrapper [z=auto pe=auto op=1 disp=flex pos=relative]",
+        "div.auth-form-group [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authForm.auth-form [z=auto pe=auto op=1 disp=block pos=static]",
+        "div#authCard.auth-card.auth-card-visible [z=1 pe=auto op=1 disp=block pos=relative]",
+        "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+        "BODY",
+        "HTML"
+      ]
+    }
+  ],
+  "covering": [
+    {
+      "el": "div#brAuthOverlay.br-auth-overlay.br-auth-visible [z=30000 pe=auto op=1 disp=flex pos=fixed]",
+      "z": 30000,
+      "pe": "auto",
+      "op": "1",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "bottom": 844
+      }
+    },
+    {
+      "el": "div#authParticles.auth-particles [z=0 pe=none op=1 disp=block pos=absolute]",
+      "z": 0,
+      "pe": "none",
+      "op": "1",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "bottom": 844
+      }
+    }
+  ],
+  "skipClickWorks": true
+}
+errs(2): ["console:Failed to load resource: net::ERR_CONNECTION_REFUSED","console:Failed to load resource: net::ERR_CONNECTION_REFUSED"]

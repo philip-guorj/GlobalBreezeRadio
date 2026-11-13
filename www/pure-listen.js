@@ -34,15 +34,40 @@
     var TOP_EXIT_ZONE = 96;   // 1406: 顶区高度（touchstart 落在此区 → 竖滑预留退出）
     var EXIT_RELEASE = 64;    // 1406: 顶区下滑松手退出阈值
 
-    // 1510：竖屏左右分栏是否生效。必须定义在 IIFE 顶层（不能放进 buildDOM 内），
-    // 供 setPane() 与手势链共用；与 CSS @media (orientation: portrait) 对齐，
-    // 保证开关 class 仍在但设备转横屏时逻辑自动退回常规三页翻页。
+    // 左右分栏是否生效。必须定义在 IIFE 顶层（不能放进 buildDOM 内），
+    // 供 setPane() 与手势链共用。
+    //
+    // 1537：改为**只看 html.pl-fold-vsplit 是否被挂上**，不再叠加 orientation 判断。
+    // 原因：分栏方向现在可由用户设置（我的 → 外观 → 分栏方向），
+    //   若用户选「总是左右」，竖屏下 class 也会挂上；此时若仍用
+    //   matchMedia('(orientation: landscape)') 二次筛选，会出现
+    //   「CSS 按分栏渲染、JS 却按单页处理」的错位。
+    // class 是唯一真源：applyFoldMode() 已经保证只在需要时才挂。
     function vsplitOn() {
-        if (!document.documentElement.classList.contains('pl-fold-vsplit')) return false;
-        try {
-            return window.matchMedia ? window.matchMedia('(orientation: portrait)').matches
-                                     : window.innerHeight >= window.innerWidth;
-        } catch (e) { return window.innerHeight >= window.innerWidth; }
+        return document.documentElement.classList.contains('pl-fold-vsplit');
+    }
+
+    // applyFoldMode 定义在 buildDOM() 内部；「我的 → 分栏方向」在 IIFE 顶层
+    // 需要触发重算，用这个引用桥接（buildDOM 执行后才有值）。
+    var _applyFoldMode = null;
+
+    // ── 1537：分栏方向（用户可设）─────────────────────────────────────
+    // 背景：近方形折叠屏（OPPO Find N5 内屏 2248×2480，宽高仅差约 10%）
+    //   「横拿」时用户主观觉得是横屏，但宽高比可能仍判为竖，导致分栏方向
+    //   与直觉相反；不同机型长宽比差异大（Pixel Fold 2208×1840、Z Fold5
+    //   2176×1812），无法用单一阈值覆盖所有设备，故开放给用户自选。
+    // 持久化：localStorage(brFoldAxis)
+    //   auto  自动：宽>高 → 左右；高>宽 → 上下（历史口径，Duo 上验证过）
+    //   swap  互换：宽>高 → 上下；高>宽 → 左右
+    //   h     总是左右分栏（不区分横竖）
+    //   v     总是上下分栏（不区分横竖）
+    // 必须定义在 IIFE 顶层：foldEnvDefault()（buildDOM 内）要用，
+    //   window.PureListen.setFoldAxis()（顶层导出）也要用。
+    var FOLD_AXIS_KEY = 'brFoldAxis';
+    function foldAxis() {
+        var v = 'auto';
+        try { v = localStorage.getItem(FOLD_AXIS_KEY) || 'auto'; } catch (e) {}
+        return (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
     }
 
     // 切台序列源 = 主页（推荐页）实际存在的全部栏目（1391 插入：主页所有栏目都是切换对象，
@@ -178,6 +203,37 @@
             var on = btns[i].getAttribute('data-plmode') === m;
             btns[i].classList.toggle('pl-mode-active', on);
             btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+    }
+
+    // ── 1537：分栏方向入口（我的 → 外观 → 分栏方向）同步 ────────────────
+    // 文案与行摘要随当前值更新；四个按钮的高亮态与 localStorage 保持一致。
+    var FOLD_AXIS_LABELS = {
+        auto: ['自动', 'auto', '按屏幕比例：宽>高 左右 · 高>宽 上下'],
+        swap: ['互换', 'swap', '与自动相反：宽>高 上下 · 高>宽 左右'],
+        h:    ['总是左右', 'left/right', '不分横竖，一律左播放页 + 右信息页'],
+        v:    ['总是上下', 'top/bottom', '不分横竖，一律上播放页 + 下信息页']
+    };
+    function syncFoldAxisEntry() {
+        var cur = foldAxis();
+        var btns = document.querySelectorAll('[data-foldaxis]');
+        for (var i = 0; i < btns.length; i++) {
+            var on = btns[i].getAttribute('data-foldaxis') === cur;
+            btns[i].classList.toggle('pl-mode-active', on);
+            btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        var lab = FOLD_AXIS_LABELS[cur] || FOLD_AXIS_LABELS.auto;
+        var valEl = document.getElementById('mineFoldAxisValue');
+        if (valEl) valEl.textContent = window.t ? window.t('foldAxisVal_' + cur, lab[0]) : lab[0];
+        var descEl = document.getElementById('mineFoldAxisDesc');
+        if (descEl) descEl.textContent = window.t ? window.t('foldAxisDesc_' + cur, lab[2]) : lab[2];
+        // 标题与四个按钮文案（首次进入时补；切语言时也靠这里刷新）
+        var titleEl = document.getElementById('mineFoldAxisTitle');
+        if (titleEl && window.t) titleEl.textContent = window.t('foldAxisTitle', '分栏方向');
+        var btnIds = { auto: 'foldAxisAuto', swap: 'foldAxisSwap', h: 'foldAxisH', v: 'foldAxisV' };
+        for (var k in btnIds) {
+            var b = document.querySelector('[data-foldaxis="' + k + '"]');
+            if (b && window.t) b.textContent = window.t(btnIds[k], (FOLD_AXIS_LABELS[k] || [''])[0]);
         }
     }
 
@@ -592,24 +648,29 @@
         // ?pldevfold=off（或 localStorage.pldevfold=off）持久关闭；?pldevfold=on 恢复。
         // ?plfoldmin=<px> 覆盖否决阈值，0 = 不设门槛（横屏矮屏默认打开时用得上）。
         // ── 开发期/沙箱分栏默认开关（G3 实验辅助 · 不是设备识别）────────────────
-        // 1523 口径纠正（用户拍板）：横屏才是「分两屏」，竖屏只有一屏。
-        //   · 横屏 landscape → 默认启用 1509 上下分栏 pl-fold-split；
-        //   · 竖屏 portrait  → 一律单栏，两个分栏 class 都不默认挂；
-        //   · 1510 竖屏左右分栏 pl-fold-vsplit 保留显式参数（?plvfold= / localStorage）
-        //     供实验复现，但不再由环境默认打开。
-        // 环境：Capacitor 本地 bundle（capacitor:// / capacitor-file:// / file://）
-        //       或沙箱 dev.breezeradio.com.cn 才可能默认开启；生产 PWA、本地 http
-        //       探针默认关闭。
+        // 口径（2026-11-13 用户拍板）：横屏展开 → 左右分两屏；竖屏半开 → 上下分两屏。
+        //   · 横屏 landscape → 默认启用 1510 左右分栏 pl-fold-vsplit；
+        //   · 竖屏 portrait  → 默认启用 1509 上下分栏 pl-fold-split；
+        //   · 外屏（短边 < 600，如 466×678）→ 一律单栏；
+        //   · 两个 class 互斥，同一时刻只挂一个；显式参数仍可覆盖。
+        // 环境：Capacitor 原生壳（iOS + Android）或沙箱 dev.breezeradio.com.cn
+        //       才可能默认开启；生产 PWA、本地 http 探针默认关闭。
         // 尺寸护栏只作否决条件：短边 < DEV_FOLD_MIN_SHORT 时不默认打开；视口够大
-        //       不认定为折叠屏（180° 全展开是大屏态，按口径不该分栏）。iOS/WKWebView
-        //       无 posture / viewport-segments API，阈值待 P1 真机探针校准。
+        //       不认定为折叠屏（180° 全展开是大屏态，按口径不该分栏）。真机阈值
+        //       待探针校准。
         // 优先级：显式 URL 参数 > localStorage > 环境默认；环境默认不写 localStorage。
         // ?pldevfold=off（或 localStorage.pldevfold=off）持久关闭；?pldevfold=on 恢复。
         // ?plfoldmin=<px> 覆盖否决阈值，0 = 不设门槛。
-        // 方向重算：Philip Duo 实测启动瞬时视口与稳定后可能不同（951×669 ↔ 466×678），
-        //       且 App 窗口会在两块 display 间切换；只在启动时算一次会残留错误状态，
-        //       故 resize / orientationchange 防抖重算。
+        // 方向重算：折叠/展开时 App 窗口会在不同视口间切换（Duo 实测 951×669 ↔ 466×678）；
+        //       只在启动时算一次会残留错误状态，故 resize / orientationchange 防抖重算。
         var DEV_FOLD_MIN_SHORT = 600;
+        // 1549：大屏无物理折痕设备（iPad / 平板）短边阈值。>= 此值一律用左右分栏
+        // （左屏极简播放常驻 + 右屏电台信息/相似切换）；折叠机内屏 691/763、
+        // iPhone Duo 669、普通手机均 < 900，行为不变。依据：pl-fold-split 是给半开
+        // 折叠屏「中间有折痕」设计的（上半屏身份、下半屏主体、留 50dvh 缓冲带），
+        // 连续屏上那半屏留白会把三页内容挤没，实测 iPad 竖屏 1032x1376 中间约
+        // 1000px 全空。CSS 已去掉 orientation 外壳（1540），竖屏挂 vsplit 可正常生效。
+        var LARGE_SCREEN_MIN_SHORT = 900;
         var _foldDisabled = false;
         var _isBundle = false, _isSandbox = false, _minShort = DEV_FOLD_MIN_SHORT;
         try {
@@ -623,6 +684,20 @@
                 if (_df === 'on' || _df === '1') { try { localStorage.removeItem('pldevfold'); } catch (e) {} }
                 var _p = location.protocol;
                 _isBundle = (_p === 'capacitor:' || _p === 'capacitor-file:' || _p === 'file:');
+                // 1537：安卓原生壳的 origin 不是 capacitor:// —— Capacitor 的
+                // androidScheme 默认是 "https"、hostname 默认 "localhost"
+                // （Bridge.CAPACITOR_HTTPS_SCHEME / CapConfig 默认值），即
+                // https://localhost。只按协议嗅探会让安卓折叠屏永远走不到分栏默认值
+                // （实测安卓 origin 下 cls 无任何 pl-fold-* 类，而同一份代码在
+                //  capacitor:// 与沙箱域下都正常分栏）。
+                // 这里改用 Capacitor 官方能力判定：原生壳（iOS+Android）一律视作 bundle，
+                // 比硬编码 "https://localhost" 稳——不会把本地 http 调试误判成原生。
+                try {
+                    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+                        && window.Capacitor.isNativePlatform()) {
+                        _isBundle = true;
+                    }
+                } catch (e) {}
                 _isSandbox = /(^|\.)dev\.breezeradio\.com\.cn$/i.test(location.hostname);
                 var _fm = _qs.get('plfoldmin');
                 if (_fm !== null) {
@@ -640,16 +715,42 @@
             return (v === null || v === '') ? null : String(v);
         }
         function foldIsLandscape() {
-            try {
-                return window.matchMedia ? window.matchMedia('(orientation: landscape)').matches
-                                         : window.innerWidth > window.innerHeight;
-            } catch (e) { return window.innerWidth > window.innerHeight; }
+            // 1537：改用视口宽高比，不再用 matchMedia('(orientation: …)')。
+            // 折叠屏（尤其近方形内屏）上，orientation 媒体查询可能滞后于
+            // 视口尺寸更新，且个别 WebView 实现按传感器方向而非视口比例回报，
+            // 与用户肉眼判断不一致。宽高比直接取自 innerWidth/innerHeight，
+            // 永远与当前实际排版一致。
+            return window.innerWidth > window.innerHeight;
         }
-        // 环境默认只在横屏生效，且仅对 plfold（上下分栏）放行。
+
+        // ── 1537：分栏方向（用户可设）─────────────────────────────────
+        // 定义已上移到 IIFE 顶层（见 vsplitOn 之后），此处只保留调用。
+        //   auto  自动：宽>高 → 左右；高>宽 → 上下（历史口径）
+        //   swap  互换：宽>高 → 上下；高>宽 → 左右
+        //   h     总是左右分栏（不区分横竖）
+        //   v     总是上下分栏（不区分横竖）
+
+        // 环境默认按方向二选一（2026-11-13 用户拍板）：
+        //   横屏 landscape → 左右分栏 plvfold（pl-fold-vsplit）；
+        //   竖屏 portrait  → 上下分栏 plfold（pl-fold-split）。
+        // 两个 class 互斥，同一时刻只挂一个。
+        // 1537：用户设置（foldAxis）优先于此处的方向规则。
         function foldEnvDefault(name) {
-            if (_foldDisabled || name !== 'plfold') return null;
+            if (_foldDisabled) return null;
             if (!(_isBundle || _isSandbox)) return null;
-            if (!foldIsLandscape()) return null;
+            var axis = foldAxis();
+            if (axis === 'h') return name === 'plvfold' ? '0.5' : null;  // 总是左右
+            if (axis === 'v') return name === 'plfold' ? '0.5' : null;   // 总是上下
+            // 1549：auto 档下，大屏无折痕设备不分横竖一律左右分栏；
+            // swap 档是用户显式「互换」语义，保持原方向规则，不被这里覆盖。
+            if (axis === 'auto'
+                && Math.min(window.innerWidth, window.innerHeight) >= LARGE_SCREEN_MIN_SHORT) {
+                return name === 'plvfold' ? '0.5' : null;
+            }
+            var landscape = foldIsLandscape();
+            if (axis === 'swap') landscape = !landscape;                 // 互换
+            if (name === 'plvfold' && !landscape) return null;   // 左右分栏只在横屏
+            if (name === 'plfold' && landscape) return null;    // 上下分栏只在竖屏
             if (Math.min(window.innerWidth, window.innerHeight) < _minShort) return null;
             return '0.5';
         }
@@ -659,9 +760,28 @@
                 { name: 'plfold',  cls: 'pl-fold-split',  cssVar: '--pl-fold-y' },
                 { name: 'plvfold', cls: 'pl-fold-vsplit', cssVar: '--pl-fold-x' }
             ];
+            var axisNow = foldAxis();
+            var landNow = foldIsLandscape();
             for (var i = 0; i < defs.length; i++) {
                 var d = defs[i];
                 var explicit = foldExplicit(d.name);
+                // 1537：显式实验参数（?plvfold= / ?plfold= / localStorage 同名键）保持
+                // **历史语义——只在对应方向生效**。
+                // 为什么必须单独拦：本次把 CSS 的 @media (orientation: …) 外壳去掉了
+                // （改由 JS 全权决定挂哪个类），若这里不校验方向，竖屏下传
+                // ?plvfold=0.5 就会真的左右分栏 —— 那是对实验参数行为的意外改变。
+                // 用户想要的「不分横竖强制方向」走 brFoldAxis（h/v 档），
+                // 与实验参数是两条独立通道，互不混用。
+                // 注：方向判定用原始宽高比，不套 swap 反转 —— swap 是「用户设置」的
+                // 概念，不该影响显式参数的语义。
+                if (explicit !== null) {
+                    var dirOk = (d.name === 'plvfold') ? landNow : !landNow;
+                    if (!dirOk && explicit !== 'off' && explicit !== '0') {
+                        html.classList.remove(d.cls);
+                        html.style.removeProperty(d.cssVar);
+                        continue;
+                    }
+                }
                 var val = (explicit === null) ? foldEnvDefault(d.name) : explicit;
                 var isDefault = (explicit === null);
                 var off = (val === null || val === 'off' || val === '0' || parseFloat(val) === 0);
@@ -678,15 +798,40 @@
                     }
                 }
             }
+            // 两类必须互斥（axis 切档/方向变化时可能同时被判定为满足）
+            if (html.classList.contains('pl-fold-split') && html.classList.contains('pl-fold-vsplit')) {
+                if (axisNow === 'h') html.classList.remove('pl-fold-split');
+                else html.classList.remove('pl-fold-vsplit');
+            }
         }
         applyFoldMode();
+        _applyFoldMode = applyFoldMode;   // 供顶层 setFoldAxis 触发重算
         // 方向 / 视口变化时重算（WKWebView 转屏会连发 resize，防抖 120ms）
         var _foldRecalcTimer = null;
+        // 上一次的分栏状态：在 applyFoldMode() 之后立即取初值（不能留 null 懒初始化，
+        // 否则「首次 resize 正好是转屏」时会被当成首次而跳过干预，右屏就空白了）。
+        var _wasVsplit = vsplitOn();
         function scheduleFoldRecalc() {
             if (_foldRecalcTimer) clearTimeout(_foldRecalcTimer);
             _foldRecalcTimer = setTimeout(function () {
                 _foldRecalcTimer = null;
                 applyFoldMode();
+                // 1532：分栏状态跃变时必须**重跑一次 setPane**，且进入/退出都要做。
+                // 原因：分栏下 setPane 会给封面页额外挂 pl-pane-on
+                //   （`i === state.pane || (vs && i === 0)`，左屏常驻）；
+                //   退出分栏（横屏分栏 → 展开竖屏 / 外屏横屏）时若不重跑，
+                //   封面那份 pl-pane-on 不会被摘掉，于是「封面 + 当前页」两页同时
+                //   opacity:1 → 整屏内容重叠（实测重叠面积 = 整个视口）。
+                // 重跑是安全的：vs=true 时 pane=0 会被归一到 1（与打开口径一致）、
+                //   pane=1/2 保持；vs=false 时 state.pane 原样保留、只挂那一页。
+                var nowV = vsplitOn();
+                if (nowV !== _wasVsplit) {
+                    _wasVsplit = nowV;
+                    try {
+                        setPane(state.pane, true);
+                        renderStaticLabels();
+                    } catch (e) { /* 面板尚未建好时安全跳过 */ }
+                }
             }, 120);
         }
         window.addEventListener('resize', scheduleFoldRecalc, { passive: true });
@@ -962,6 +1107,28 @@
         } else {
             state.pane = ((n % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
         }
+        // 1533：以下两种视口禁用 3D 翻页，改为瞬时切页（任何时刻只有一页可见）。
+        // 用户要求（2026-11-13）：「外屏横放，不用分屏，也不要有页面重叠。」
+        //  ① 矮横屏（外屏横放 678×466 / 常规手机横屏 844×390）：视口只有 466/390px 高，
+        //     翻页动画期间「旧页翻出 + 新页翻入」两页同时可见，且带
+        //     rotateY(±24deg)/translateX(±15%)/scale —— 实测新页右沿一度到 x=707
+        //     （视口宽 678），观感就是「页面内容重叠」。
+        //  ② 上下分栏（pl-fold-split，展开竖屏）：两页整屏 rect 在动画中相交
+        //     （实测 +150ms 时 page0 与 page1 都是满屏矩形且 op 0.32/0.68），
+        //     且分栏下每页本身就分上下半屏承载内容，翻页叠影会让「上半屏/下半屏」
+        //     的对应关系瞬间错乱。左右分栏（pl-fold-vsplit）原本就已强制 instant。
+        var shortLandscape = false;
+        try {
+            shortLandscape = window.matchMedia
+                ? window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches
+                : (window.innerWidth > window.innerHeight && window.innerHeight <= 500);
+        } catch (e2) {
+            shortLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 500;
+        }
+        // vsplit 分支内已把 instant 置 true；这里补齐 split 与矮横屏两种情况。
+        if (shortLandscape || document.documentElement.classList.contains('pl-fold-split')) {
+            instant = true;
+        }
         var ps = panelEls();
         var syncA11y = function () {
             for (var ai = 0; ai < ps.length; ai++) {
@@ -1003,7 +1170,13 @@
         if (setPane._t) clearTimeout(setPane._t);
         syncA11y();
         setPane._t = setTimeout(function () {
-            clearFlipClasses(outP);
+            // 1533：必须清理**全部**面板的翻页类，不能只清 outP。
+            // 快速连滑时上一次的定时器会被 clearTimeout 取消，上一次的 outP
+            // 就永远留着 pl-flip-leave-*（实测连滑 3 次后 panel1 残留 leave-l）。
+            // 虽然 leave-* 自带 opacity:0 不至于显形，但样式表里 flip 类排在
+            // .pl-pane-on 之后（同权重、后到者胜），残留类会让该页日后被
+            // 重新激活时仍算 opacity:0 —— 表现为「切到某页是空白」。
+            for (var _ci = 0; _ci < ps.length; _ci++) clearFlipClasses(ps[_ci]);
             setPane._t = null;
         }, 500);
     }
@@ -1312,7 +1485,13 @@
     }
 
     function renderStaticLabels() {
-        if (el.hint) el.hint.textContent = t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出');
+        if (el.hint) {
+            // 1530：分栏下切页入口在右屏底部（点箭头），左屏提示语要与实际控件对齐，
+            // 否则仍写着「左右滑翻页」、用户不知道右屏可点。
+            el.hint.textContent = vsplitOn()
+                ? t('pureHintVsplit', '左屏上滑换台 · 右屏点箭头或左右滑切换简介/相似 · 顶部下滑退出')
+                : t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出');
+        }
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var shareLab = $('plShareLab');
@@ -1442,9 +1621,19 @@
                 var res = (typeof window._stationIconResolve === 'function') ? window._stationIconResolve(s) : null;
                 var src = (res && res.src) ? res.src : 'app-icon.png';
                 // 1422：卡片去掉国旗/国家名一行（用户记录），只留台名
+                // 1559：内容层对齐主页方卡 —— 补 meta（延迟圆点 + 音质签），
+                //   但**不加国旗/国家名**（1422 明确要求去掉）。
+                //   圆点钉左下、音质签钉右下，与主页 .recommend-card 同一套做法。
+                var _dms = s.delay_ms || 0;
+                var _dcls = (typeof window.delayClass === 'function') ? window.delayClass(_dms) : 'delay-unknown';
+                var _qtag = (typeof window.qualityTagHtml === 'function') ? window.qualityTagHtml(s) : '';
                 html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;app-icon.png&quot;"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
+                    '<span class="pl-sim-meta">' +
+                        '<span class="pl-sim-dot ' + _dcls + '" title="' + (window.t ? window.t('delayLabel', '延迟') : '延迟') + ': ' + (_dms > 0 ? _dms + 'ms' : '--') + '">●</span>' +
+                        _qtag +
+                    '</span>' +
                 '</div>';
             }
         }
@@ -1553,6 +1742,7 @@
         if (!canUsePure()) {
             showVipPrompt(t('vipFeatPureListen', '极简播放页'));
             syncEntries();
+            try { syncFoldAxisEntry(); } catch (e) {}
             return;
         }
         ensureDom();
@@ -1573,6 +1763,7 @@
         renderStation();
         renderStaticLabels();
         syncEntries();
+        try { syncFoldAxisEntry(); } catch (e) {}   // 1537：分栏方向入口高亮/文案
         syncSrcUI(true); // 1391（插入③）：chips 按主页实际栏目重建
         startSrcRefresh(); // 1414：开页后持续跟进主页栏目加载
         state.stationKey = stationKey(currentStation()); // 基线：首帧不算换台，避免误触发切换动画
@@ -1629,6 +1820,15 @@
         }
         var modeBtn = tg.closest('[data-plmode]');
         if (modeBtn) setMode(modeBtn.getAttribute('data-plmode') === 'pure' ? 'pure' : 'standard');
+        // 1537：分栏方向切换（我的 → 外观）。放在此处与其它入口统一委托，
+        // 因为「我的」页卡片可能被重新渲染。
+        var axisBtn = tg.closest('[data-foldaxis]');
+        if (axisBtn) {
+            if (window.PureListen && typeof window.PureListen.setFoldAxis === 'function') {
+                window.PureListen.setFoldAxis(axisBtn.getAttribute('data-foldaxis'));
+            }
+            syncFoldAxisEntry();
+        }
     }, true);
 
     // 1433：权益变化（登录/开通/到期/退出）→ 同步入口高亮；打开态失效则静默回落
@@ -1640,9 +1840,10 @@
 
     // 语言切换后重刷纯收听页文案
     function onLangChanged() {
-        if (!state.open) return;
+        if (!state.open) { try { syncFoldAxisEntry(); } catch (e) {} return; }
         renderStaticLabels();
         renderStation();
+        try { syncFoldAxisEntry(); } catch (e) {}   // 1537：分栏方向文案跟随语言
     }
     if (window.eventBus && typeof window.eventBus.on === 'function') {
         try { window.eventBus.on('language-changed', onLangChanged); } catch (e) {}
@@ -1656,7 +1857,27 @@
         setListSource: setListSource,
         open: open,
         close: close,
-        isOpen: function () { return state.open; }
+        isOpen: function () { return state.open; },
+        // ── 1537：分栏方向（我的 → 外观 → 分栏方向）─────────────────
+        // getFoldAxis(): 'auto' | 'swap' | 'h' | 'v'
+        // setFoldAxis(v): 写入后立即重算分栏、归一当前页、并刷新入口 UI
+        getFoldAxis: function () { return foldAxis(); },
+        setFoldAxis: function (v) {
+            var val = (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
+            try { localStorage.setItem(FOLD_AXIS_KEY, val); } catch (e) {}
+            // applyFoldMode 在 buildDOM 内，这里通过桥接引用调用
+            try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
+            // 分栏形态变了：重跑 setPane 清掉/补上封面的 pl-pane-on，
+            // 否则退出左右分栏时封面会残留（1532 修过的重叠问题）
+            try { setPane(state.pane, true); } catch (e) {}
+            try { renderStaticLabels(); } catch (e) {}
+            // 1538：UI 同步必须由 API 自己负责，不能依赖调用方。
+            // 原先只有「点击事件委托」里补了 syncFoldAxisEntry()，
+            // 因此直接调 setFoldAxis() 时会出现「存储值已变、行值与高亮仍停在旧档」
+            // （真机实测：连续切 auto/h/v，行值一直卡在"互换"、高亮一直卡在 swap）。
+            try { syncFoldAxisEntry(); } catch (e) {}
+            return val;
+        }
     };
 
     // ---------- 极简模式：点击电台播放后自动弹出极简页 ----------
@@ -1678,6 +1899,26 @@
             }
             return r;
         };
+    })();
+
+    // 1537：分栏方向卡的初次同步。
+    // 必须在启动时就跑一次 —— 原先只在 open()（打开极简播放页）里调用，
+    // 导致用户直接进「我的 → 外观」时，行值与四个按钮全是空/未高亮
+    // （实测：mineFoldAxisValue 为空、data-foldaxis 按钮 active 全 false）。
+    // 延迟到 DOMContentLoaded 之后，并等 setupMineHub() 把卡片搬进「外观」分组
+    // （station-categories-3.js 在 DOMContentLoaded 里重建分组），故再补一档延时兜底。
+    (function initFoldAxisEntry() {
+        var run = function () {
+            try { syncFoldAxisEntry(); } catch (e) {}
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { setTimeout(run, 0); });
+        } else {
+            setTimeout(run, 0);
+        }
+        // setupMineHub 若在此之后完成（脚本顺序不定），再同步一次
+        setTimeout(run, 400);
+        setTimeout(run, 1200);
     })();
 
     console.log('[pure-listen] 模块加载完成');

@@ -1,0 +1,50 @@
+[紧凑OFF] home={"cardW":95,"cardH":122,"iconW":63,"iconH":63,"iconRatio":66.3,"iconRadius":"12px","cardRadius":"12px","cardPadding":"6px 5px","nameSize":"12px","nameH":36,"hasMeta":true,"hasDot":true,"hasQTag":false,"hasFlag":false,"dotPos":"absolute","dotOffsets":[8,6],"qtagPos":"none","borderColor":"rgba(0, 0, 0, 0)","bg":"rgb(255, 255, 255)","boxShadow":"rgba(24, 20, 18, 0.04) 0px 1px 2px 0px","innerBg":"rgba(0, 0, 0, 0)"}
+[紧凑OFF] sim ={"cardW":93,"cardH":124,"iconW":61,"iconH":61,"iconRatio":65.6,"iconRadius":"12px","cardRadius":"12px","cardPadding":"6px 5px","nameSize":"12px","nameH":35,"hasMeta":true,"hasDot":true,"hasQTag":true,"hasFlag":false,"dotPos":"absolute","dotOffsets":[8,6],"qtagPos":"absolute","borderColor":"rgba(20, 14, 10, 0.05)","bg":"rgb(224, 224, 224)","boxShadow":"none","innerBg":"rgba(0, 0, 0, 0)"}
+PASS:[紧凑OFF]图标占卡宽一致(主页=66.3% 相似=65.6%)
+PASS:[紧凑OFF]图标为正方形(61x61)
+PASS:[紧凑OFF]图标圆角一致(主页=12px 相似=12px)
+PASS:[紧凑OFF]卡片圆角一致(主页=12px 相似=12px)
+PASS:[紧凑OFF]卡片内距一致(主页=6px 5px 相似=6px 5px)
+PASS:[紧凑OFF]台名字号一致(主页=12px 相似=12px)
+PASS:[紧凑OFF]卡片高度一致(主页=122 相似=124 差=2px)
+PASS:[紧凑OFF]相似卡有 meta(hasMeta=true)
+PASS:[紧凑OFF]相似卡有延迟圆点(hasDot=true)
+PASS:[紧凑OFF]相似卡无国旗(1422)(hasFlag=false)
+PASS:[紧凑OFF]圆点钉左下角(pos=absolute 偏移=[8,6])
+PASS:[紧凑OFF]音质签钉右下角(qtagPos=absolute hasQTag=true)
+PASS:[紧凑OFF]亮色无重阴影(扁平)(相似=none)
+PASS:[紧凑OFF]亮色边框极淡(扁平)(相似=rgba(20, 14, 10, 0.05))
+PASS:[紧凑OFF]台标底色与主页一致(主页=rgba(0, 0, 0, 0) 相似=rgba(0, 0, 0, 0))
+PASS:[紧凑OFF]亮色卡片为浅灰(非纯白)(卡片色=rgb(224, 224, 224) 亮度=224)
+PASS:[紧凑OFF]亮色卡与页面反差合理(亮度=224（期望 150–245，纯白 255 会刺眼）)
+PASS:[紧凑OFF]无JS报错
+[紧凑OFF][暗色] {"homeBorder":"rgba(0, 0, 0, 0)","simBorder":"rgba(0, 0, 0, 0)","homeShadow":"none","simShadow":"none","homeInnerBg":"rgba(0, 0, 0, 0)","simInnerBg":"rgba(0, 0, 0, 0)","simTransformOnActive":"none"}
+PASS:[紧凑OFF][暗色]边框透明与主页一致(主页=rgba(0, 0, 0, 0) 相似=rgba(0, 0, 0, 0))
+PASS:[紧凑OFF][暗色]阴影与主页一致(主页=none 相似=none)
+PASS:[紧凑OFF][暗色]台标底色与主页一致(主页=rgba(0, 0, 0, 0) 相似=rgba(0, 0, 0, 0))
+[紧凑ON] home={"cardW":72,"cardH":117,"iconW":46,"iconH":46,"iconRatio":63.9,"iconRadius":"12px","cardRadius":"12px","cardPadding":"6px 5px","nameSize":"11px","nameH":31,"hasMeta":true,"hasDot":true,"hasQTag":false,"hasFlag":false,"dotPos":"absolute","dotOffsets":[8,6],"qtagPos":"none","borderColor":"rgba(0, 0, 0, 0)","bg":"rgb(255, 255, 255)","boxShadow":"rgba(24, 20, 18, 0.04) 0px 1px 2px 0px","innerBg":"rgba(0, 0, 0, 0)"}
+[紧凑ON] sim ={"cardW":69,"cardH":121,"iconW":43,"iconH":43,"iconRatio":62.3,"iconRadius":"12px","cardRadius":"12px","cardPadding":"6px 5px","nameSize":"11px","nameH":31,"hasMeta":true,"hasDot":true,"hasQTag":true,"hasFlag":false,"dotPos":"absolute","dotOffsets":[8,6],"qtagPos":"absolute","borderColor":"rgba(20, 14, 10, 0.05)","bg":"rgb(224, 224, 224)","boxShadow":"none","innerBg":"rgba(0, 0, 0, 0)"}
+PASS:[紧凑ON]图标占卡宽一致(主页=63.9% 相似=62.3%)
+PASS:[紧凑ON]图标为正方形(43x43)
+PASS:[紧凑ON]图标圆角一致(主页=12px 相似=12px)
+PASS:[紧凑ON]卡片圆角一致(主页=12px 相似=12px)
+PASS:[紧凑ON]卡片内距一致(主页=6px 5px 相似=6px 5px)
+PASS:[紧凑ON]台名字号一致(主页=11px 相似=11px)
+PASS:[紧凑ON]卡片高度一致(主页=117 相似=121 差=4px)
+PASS:[紧凑ON]相似卡有 meta(hasMeta=true)
+PASS:[紧凑ON]相似卡有延迟圆点(hasDot=true)
+PASS:[紧凑ON]相似卡无国旗(1422)(hasFlag=false)
+PASS:[紧凑ON]圆点钉左下角(pos=absolute 偏移=[8,6])
+PASS:[紧凑ON]音质签钉右下角(qtagPos=absolute hasQTag=true)
+PASS:[紧凑ON]亮色无重阴影(扁平)(相似=none)
+PASS:[紧凑ON]亮色边框极淡(扁平)(相似=rgba(20, 14, 10, 0.05))
+PASS:[紧凑ON]台标底色与主页一致(主页=rgba(0, 0, 0, 0) 相似=rgba(0, 0, 0, 0))
+PASS:[紧凑ON]亮色卡片为浅灰(非纯白)(卡片色=rgb(224, 224, 224) 亮度=224)
+PASS:[紧凑ON]亮色卡与页面反差合理(亮度=224（期望 150–245，纯白 255 会刺眼）)
+PASS:[紧凑ON]无JS报错
+[紧凑ON][暗色] {"homeBorder":"rgba(0, 0, 0, 0)","simBorder":"rgba(0, 0, 0, 0)","homeShadow":"none","simShadow":"none","homeInnerBg":"rgba(0, 0, 0, 0)","simInnerBg":"rgba(0, 0, 0, 0)","simTransformOnActive":"none"}
+PASS:[紧凑ON][暗色]边框透明与主页一致(主页=rgba(0, 0, 0, 0) 相似=rgba(0, 0, 0, 0))
+PASS:[紧凑ON][暗色]阴影与主页一致(主页=none 相似=none)
+PASS:[紧凑ON][暗色]台标底色与主页一致(主页=rgba(0, 0, 0, 0) 相似=rgba(0, 0, 0, 0))
+FAILS=0
+PROBE_DONE

@@ -28,6 +28,11 @@ const translations = {
         noStations: '未找到电台', aiPickLabel: 'AI 荐', whyRecommend: '为什么推荐？',
         timeout: '请求超时，请检查网络连接', networkError: '⚠️ 无法连接到电台服务，请检查网络', langSwitch: 'EN', quickLogin: '快速登录',
         navHome: '主页', navSearch: '探索', navHistory: '历史', navMine: '我的',
+        // 1553：收藏页「← 主页」返回按钮文案。此前该键只在英文块定义过，
+        // 中文块缺失 → t('favBackHome') 返回 undefined →
+        // applyTranslations 里 `el.textContent = t.favBackHome` 把文字写成空字符串，
+        // 按钮被压成 24px 宽的窄条（实测 rect=[0,86,24,44]、文字为空）。
+        favBackHome: '← 主页',
         resumePlay: '恢复播放', pause: '暂停', pausedMsg: '已暂停：', resumeMsg: '恢复播放：', noMoreStations: '未找到更多相关电台',
         cancel: '取消', close: '关闭',
         unknownStation: '未知电台',
@@ -580,7 +585,7 @@ const translations = {
         exploreSearch: '搜索',
         exploreReset: '重置',
         exploreClear: '清空',
-        exploreAiPlain: 'AI接入',
+        exploreAiPlain: 'AI',
         exploreAll: '全部',
         exploreNews: '新闻',
         exploreTalk: '谈话',
@@ -754,6 +759,20 @@ const translations = {
         vipFeatPureListen: '极简播放页',
         authModeLabel: '收听模式',
         pureHint: '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出',
+        pureHintVsplit: '左屏上滑换台 · 右屏点箭头或左右滑切换简介/相似 · 顶部下滑退出',
+        foldAxisTitle: '分栏方向',
+        foldAxisAuto: '自动',
+        foldAxisSwap: '互换',
+        foldAxisH: '总是左右',
+        foldAxisV: '总是上下',
+        foldAxisVal_auto: '自动',
+        foldAxisVal_swap: '互换',
+        foldAxisVal_h: '左右',
+        foldAxisVal_v: '上下',
+        foldAxisDesc_auto: '按屏幕比例：宽>高 左右 · 高>宽 上下',
+        foldAxisDesc_swap: '与自动相反：宽>高 上下 · 高>宽 左右',
+        foldAxisDesc_h: '不分横竖，一律左播放页 + 右信息页',
+        foldAxisDesc_v: '不分横竖，一律上播放页 + 下信息页',
         pureExit: '退出',
         pureProgs: '节目单',
         pureProgNow: '现在',
@@ -819,7 +838,7 @@ const translations = {
         mineCompactOn: '开',
         mineCompactOff: '关',
         mineCompactTitle: '紧凑视图',
-        mineCompactDesc: '首页与探索页卡片缩小一档，一屏看更多台',
+        mineCompactDesc: '首页/探索/相似电台卡片缩小一档，一屏看更多台',
         mineFontSizeDesc: '选取界面文字大小，点击即时生效',
         themeDefault: '品牌红',
         themeTianbi: '天水碧',
@@ -1366,7 +1385,7 @@ const translations = {
         helpA26: '"Me → Listening History" expands to the Top 10 by total listening time.',
         helpQ27: 'How are these lists sorted?',
         helpA27: 'By total listening time, from most to least, across all history — not affected by how recently you listened.',
-        helpQ34: 'Why can\'t I find some Chinese-language stations in "For You / Local Hot / Global Hot / Scene Playlists"?',
+        helpQ34: 'Why can\'t I find some Chinese-language stations in "For You / Local Hot / Global Hot / Mood Playlists"?',
         helpA34: 'Those recommendation sections only include stations from Mainland China, Hong Kong and Macao. To listen to stations from other regions, use "Search" — it covers all regions.',
         helpSec7: '7. Interface & Personalization',
         helpQ28: 'How to close the floating player or go back?',
@@ -1480,9 +1499,9 @@ const translations = {
         recSub: 'Manage local audio files',
         historySub: 'Listening history from the past 7 days',
         catPageTitle: 'Categories',
-        catPageSub: 'Browse by scene, music, content, language or region',
+        catPageSub: 'Browse by mood, music, content, language or region',
         exploreTitle: 'Explore',
-        exploreSub: 'Filter by region, type and scene',
+        exploreSub: 'Filter by region, type and mood',
         phToday: 'Today',
         phYesterday: 'Yesterday',
         phDay: '{0}/{1}',
@@ -1556,8 +1575,8 @@ const translations = {
         recommendPersonal: 'For You',
         recommendPersonalSub: 'Top listened + AI pick',
         viewAll: 'View All',
-        allScenePlaylists: '🎵 All Scene Playlists',
-        // Scene playlist label translations
+        allScenePlaylists: '🎵 All Mood Playlists',
+        // Mood playlist label translations
         plLabel: {
             morning: 'Morning Wake-up',
             morningDesc: 'Morning news & talk to start your day full of energy',
@@ -1765,7 +1784,7 @@ const translations = {
         exploreSearch: 'Fuzzy Search',
         exploreReset: 'Reset',
         exploreClear: 'Clear',
-        exploreAiPlain: 'AI access',
+        exploreAiPlain: 'AI',
         exploreAll: 'All',
         exploreNews: 'News',
         exploreTalk: 'Talk',
@@ -1789,7 +1808,7 @@ const translations = {
         exploreStateUnlimited: 'All states',
         // ===== Category page =====
         catPageTitle: 'Browse by Category',
-        catScene: 'Scenes',
+        catScene: 'Moods',
         catLanguage: 'Language',
         catContent: 'Content',
         catRegion: 'Region',
@@ -1824,14 +1843,14 @@ const translations = {
         exploreTileContinent: 'Region',
         exploreTileLang: 'Languages',
         exploreTileCategory: 'Genres',
-        exploreTileScene: 'Scenes',
+        exploreTileScene: 'Moods',
         exploreTileBack: 'Tiles',
         exploreCountrySearchPh: 'Search countries...',
         exploreTileCountries: 'Countries',
         exploreStateNation: 'Nationwide',
         exploreStateSearchPh: 'Search states / provinces...',
         exploreStateDrillLabel: 'States',
-        exploreTileHint: 'Tap a tile to explore by region, type and scene, or type a keyword to search directly',
+        exploreTileHint: 'Tap a tile to explore by region, type and mood, or type a keyword to search directly',
         catNearbyStation: 'Nearby Stations',
         nearbyPlayableHint: 'playable only',
         catHot: 'Global Hot',
@@ -1942,6 +1961,20 @@ const translations = {
         vipFeatPureListen: 'Pure listening page',
         authModeLabel: 'Listening mode',
         pureHint: 'Swipe L/R to flip · up/down on cover to switch · swipe down from top to exit',
+        pureHintVsplit: 'Up/down on left to switch · tap arrows or swipe right side for info/similar · swipe down from top to exit',
+        foldAxisTitle: 'Split direction',
+        foldAxisAuto: 'Auto',
+        foldAxisSwap: 'Invert',
+        foldAxisH: 'Always L/R',
+        foldAxisV: 'Always T/B',
+        foldAxisVal_auto: 'Auto',
+        foldAxisVal_swap: 'Invert',
+        foldAxisVal_h: 'L/R',
+        foldAxisVal_v: 'T/B',
+        foldAxisDesc_auto: 'By screen ratio: wider → L/R · taller → T/B',
+        foldAxisDesc_swap: 'Opposite of auto: wider → T/B · taller → L/R',
+        foldAxisDesc_h: 'Always player on left, info on right',
+        foldAxisDesc_v: 'Always player on top, info below',
         pureExit: 'Exit',
         pureProgs: 'Programs',
         pureProgNow: 'Now',
@@ -1963,7 +1996,7 @@ const translations = {
         pureSrcPersonal: 'For You',
         pureSrcLocal: 'Local',
         pureSrcGlobal: 'Global',
-        pureSrcScene: 'Playlists',
+        pureSrcScene: 'Moods',
         pureSrcNearby: 'Nearby',
         purePrev: 'Previous',
         pureNext: 'Next',
@@ -2008,7 +2041,7 @@ const translations = {
         mineCompactOn: 'On',
         mineCompactOff: 'Off',
         mineCompactTitle: 'Compact view',
-        mineCompactDesc: 'Shrink home & explore cards by one size — more stations per screen',
+        mineCompactDesc: 'Shrink home / explore / similar-station cards by one size — more stations per screen',
         themeDefault: 'Brand Red',
         themeTianbi: 'Tianshui',
         themeZhusha: 'Cinnabar',
@@ -2269,6 +2302,18 @@ const translations = {
         confirmBatchDeleteSuffix: ' cached clips?',
         regionModuleMissing: 'Location module not loaded',
         // stateNames 中文块是「英文州名 -> 中文」映射；英文界面用空对象即可显示英文原名
+        // English UI extra labels (added in this session)
+        favBackHome: '← Home',
+        installIosTitle: 'Install on your home screen',
+        installIosSub: 'iPhone cannot install web pages directly — two taps only',
+        installIosStep1: 'Tap the Share ⇧ button at the bottom of Safari',
+        installIosStep2: 'Choose Add to Home Screen in the menu, then tap Add',
+        installIosStep3: 'Go to your home screen and tap the app icon — a full-screen app with no address bar',
+        installLater: 'Later',
+        installGuide: 'Read the guide ›',
+        installAndroidSub: 'Install on your home screen for fast listening',
+        installAndroidBtn: 'Install',
+
         stateNames: {},
     }
 };
@@ -2399,6 +2444,12 @@ function applyTranslations(lang) {
     el = document.getElementById('settingsBtn');
     if (el) { el.textContent = (t.settingsTitle || '设置'); el.title = t.settingsTitle; }
 
+    // 后退按钮（首页/浏览等共用）
+    el = document.getElementById('favBackBtn');
+    // 1553：必须有兜底 —— 曾因中文块漏定义 favBackHome，导致
+    // `el.textContent = undefined` 把按钮文字写成空字符串、宽度塌成 24px。
+    if (el) el.textContent = t.favBackHome || '← 主页';
+
     // 底部导航栏按钮
     el = document.getElementById('navHome');
     if (el) el.querySelector('.nav-label').textContent = t.navHome || '主页';
@@ -2441,6 +2492,15 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineThemeModeLabel || '亮暗模式';
     el = document.getElementById('mineThemeColorLabel');
     if (el) el.textContent = t.mineThemeColorLabel || '主题颜色';
+
+    // 紧凑视图卡（「我的」→外观）：标题/说明/开关值随语言刷新（与字号卡同级）
+    el = document.getElementById('mineCompactCardTitle');
+    if (el) el.textContent = t.mineCompactTitle || '紧凑视图';
+    el = document.getElementById('mineCompactDesc');
+    if (el) el.textContent = t.mineCompactDesc || '首页/探索/相似电台卡片缩小一档，一屏看更多台';
+    var _bv; try { _bv = localStorage.getItem('bCompactView') === '1'; } catch (e) { _bv = false; }
+    el = document.getElementById('mineCompactValue');
+    if (el) el.textContent = _bv ? (t.mineCompactOn || '开') : (t.mineCompactOff || '关');
 
     // 「我的」页：新台登记 + 版本更新 两张卡（静态骨架文案；
     // mineUpdateRowDesc 可能被 sc3 动态改写为下载引导/状态文案，仅翻译默认态，避免覆盖）

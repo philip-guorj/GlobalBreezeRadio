@@ -807,11 +807,77 @@
     // 对外暴露 showSppMini，供 station-renderer.js 的 markStationConnected 调用
     window.showSppMini = _showSppMini;
 
+    /**
+     * 迷你条台名滚动同步（1550 恢复）。
+     *
+     * 历史：滚动原本靠 `.spp-mini.playing .spp-mini-text { padding-left:100% + translateX(-100%) }`。
+     * 1453 界面审计为「台名不跑马」加了 `.spp-mini.playing .spp-mini-text { animation:none !important }`，
+     * 同时又给 .spp-mini-text 加了 overflow:hidden + text-overflow:ellipsis —— 后者会让
+     * padding-left:100% 的文字被自身裁掉，所以单纯删掉那行 animation:none 也滚不起来。
+     *
+     * 现方案：JS 只负责判断「文本是否真的超出容器」，超出才打 .spp-scrolling 并算出
+     * 需要位移的距离与时长；动画本身交给 CSS，且由 .spp-mini.playing 门控。
+     * 好处：① 短台名不空转（原实现任何台名都会滚一遍，观感很怪）；
+     *       ② 速度恒定（按像素/秒换算，长名不会滚太快）；
+     *       ③ 位移量精确等于溢出宽度，文字尾部刚好停住，不会滚出空白。
+     */
+    function _syncMiniMarquee() {
+        const txt = document.getElementById('sppMiniText');
+        if (!txt) return;
+        const box = txt.parentElement;   // .spp-mini-marquee（overflow:hidden）
+        if (!box) return;
+
+        // 先清掉滚动状态，让文本回到「居中 + ellipsis」的自然状态再去量
+        txt.classList.remove('spp-scrolling');
+        txt.style.removeProperty('--spp-scroll-dist');
+        txt.style.removeProperty('--spp-scroll-dur');
+
+        const avail = box.clientWidth;
+        const natural = txt.scrollWidth;   // 文本自然宽度（受 white-space:nowrap 保证）
+        // 留 1px 容差，避免亚像素误差导致几乎不溢出的台名也被判定为需要滚
+        const overflow = natural - avail;
+        if (avail <= 0 || overflow <= 1) return;
+
+        // 速度约 34px/s，最短 6s、最长 18s。
+        // 上限别放宽太多：配合 keyframes 的 2% 首尾停顿，18s 下静止仅约 0.36s；
+        // 若放宽到 24s 且停顿 8%，开头会静止近 1.7s，观感上像「没在滚」。
+        const dur = Math.min(18, Math.max(6, (natural + 24) / 34));
+        txt.style.setProperty('--spp-scroll-dist', (-overflow) + 'px');
+        txt.style.setProperty('--spp-scroll-dur', dur.toFixed(2) + 's');
+        txt.classList.add('spp-scrolling');
+    }
+    window._syncMiniMarquee = _syncMiniMarquee;
+
     /** 同步迷你条状态（保留接口，供外部调用） */
     function _syncMiniSubState() {
-        // 滚动动画始终运行，不再依赖 has-sub 控制
+        // 副标题与台名各自独立；这里顺带重算台名是否需要滚动
+        // （副标题何时出现会影响 marquee 容器的可用宽度）
+        try { _syncMiniMarquee(); } catch (e) {}
     }
     window._syncMiniSubState = _syncMiniSubState;
+
+    // 视口变化 / 字体档位切换后可用宽度会变，需重算是否滚动（防抖 150ms）
+    let _miniMarqueeTimer = null;
+    function _scheduleMiniMarquee() {
+        if (_miniMarqueeTimer) clearTimeout(_miniMarqueeTimer);
+        _miniMarqueeTimer = setTimeout(function () {
+            _miniMarqueeTimer = null;
+            try { _syncMiniMarquee(); } catch (e) {}
+        }, 150);
+    }
+    window.addEventListener('resize', _scheduleMiniMarquee, { passive: true });
+    window.addEventListener('orientationchange', _scheduleMiniMarquee, { passive: true });
+
+    // 台名文本被任何路径改写时都能重算（切台 / 换语言 / 冷启动恢复）
+    (function _watchMiniText() {
+        const txt = document.getElementById('sppMiniText');
+        if (!txt) { document.addEventListener('DOMContentLoaded', _watchMiniText, { once: true }); return; }
+        if (txt._mmWatched) return;
+        txt._mmWatched = true;
+        _syncMiniMarquee();
+        new MutationObserver(function () { _syncMiniMarquee(); })
+            .observe(txt, { childList: true, characterData: true, subtree: true });
+    })();
 
     // 监听副标题变化：任何路径（EPG 轮询 / ICY 元数据 / Java 推送）写入时都能同步状态
     function _watchMiniSub() {

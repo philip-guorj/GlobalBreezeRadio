@@ -1,0 +1,16 @@
+=== 初始 ===
+视口 350x805 dpr=3.25 portrait
+cls="br-light-mode br-native-shell" vsplit=false split=false fx=- fy=-
+isNative=true platform=android proto=https:
+safe-area t=33 b=0 l=0 r=0
+pl-view active=true on=[0] vis=[0] 重叠=none
+dots display=flex 可见点=3 箭头={"w":32,"h":32,"hitSelf":true}
+hero=[22,138,329,417] dial=[63,138,288,362] name=[99,388,251,417]
+src=[12,679,339,733] ctrls=[64,457,286,535] play=[136,457,214,535]
+title=[0,51,351,70] infoCard=[23,219,328,620] simGrid=[20,123,331,682]
+hint=[0,774,351,793] close=[296,42,340,86] dots=[0,739,351,771]
+=== 命中测试 ===
+  右屏中心 → div#plHero.pl-hero
+  左屏中心 → div#plHero.pl-hero
+  顶部中央 → section.pl-panel.pl-panel-cover
+PROBE_DONE

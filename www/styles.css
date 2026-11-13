@@ -2767,10 +2767,12 @@
             white-space: nowrap;
             font-size: var(--font-14); font-weight: 500; color: var(--gray-700);
         }
-        .spp-mini.playing .spp-mini-text {
-            text-align: left;
-            padding-left: 100%;
-            animation: spp-mini-scroll 12s linear infinite;
+        /* 1550：旧的「padding-left:100% + translateX(-100%)」全宽跑马已废弃 ——
+           它对任何台名都强制滚一遍，且会被 7877 行的 overflow:hidden 裁掉。
+           滚动改由 .spp-scrolling + --spp-scroll-dist 驱动，见文件后段（约 7876 行）。 */
+        @keyframes spp-mini-scroll {
+            from { transform: translateX(0); }
+            to { transform: translateX(-100%); }
         }
 
         /* 流元数据副标题 — 电台名称下方另起一行 */
@@ -7207,6 +7209,7 @@
 /* meta 行降对比：灰 500，视觉焦点只留台标 + 台名 */
 #pageHome .recommend-grid .recommend-card-meta,
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta,
+.explore-results .category-grid .category-card .category-card-meta,
 .explore-results .category-grid .category-card-meta {
     color: var(--gray-500);
 }
@@ -7268,6 +7271,22 @@ html.br-dark-mode .pl-view::before {
     background: linear-gradient(180deg, rgba(5,8,18,0.84) 0%, rgba(5,8,18,0.62) 45%, rgba(5,8,18,0.82) 100%);
 }
 html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
+/* 1557：极简页图标位置改为「相对锚定」——表盘（.pl-dial，台标与之同心）中心
+   固定落在页面上部 1/4（25dvh），不再随屏幕高度漂移。
+   旧写法 .pl-hero 用固定 margin-top: 52px / 0，且 .pl-dial 尺寸在 5 处分支各写一套，
+   实测图标中心从折叠上下分栏 9.7% 到手机 23.3% 不等（iPad 竖屏仅 12.3%）。
+   三个量抽成变量，各形态只改变量值，公式恒为：
+       dial 中心 = --pl-cover-pt + hero margin-top + --pl-dial-size / 2 = --pl-hero-anchor
+   --pl-cover-pt 与各分支 .pl-panel 的 padding-top 同口径（含且仅含一次 safe-area），
+   旧 .pl-hero 里再叠一次 env(safe-area-inset-top) 属双计，一并去掉。
+   矮横屏（<=500px 高）保留 .pl-panel-cover 的 justify-content:center；公式作用下
+   实测中心约 26.7%（误差 <2pp）、控制区与页脚重叠 0px；强行改 flex-start 会让
+   .pl-ctrls 压住 .pl-dots 约 17px，故不强行拉平。 */
+html {
+    --pl-cover-pt: calc(env(safe-area-inset-top, 0px) + 20px);
+    --pl-dial-size: min(64vw, 250px);
+    --pl-hero-anchor: 25dvh;
+}
 /* 1386 方案A（阀式收音机·单色）：三页叠放，.pl-pane-on 定位当前页，左滑 3D 翻面循环不回弹 */
 .pl-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; perspective: 850px; }
 .pl-track { position: relative; width: 100%; height: 100%; }
@@ -7281,8 +7300,8 @@ html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
 .pl-flip-enter-r { opacity: 0; transform: rotateY(19deg) translateX(15%) scale(.93); transition: none; }
 .pl-flip-enter-l { opacity: 0; transform: rotateY(-19deg) translateX(-15%) scale(.93); transition: none; }
 /* 封面：调谐表盘——单色刻度环 + 台标（台标无背景无边框，播放中旋转） */
-.pl-hero { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: calc(env(safe-area-inset-top, 0px) + 52px); }
-.pl-dial { position: relative; width: min(64vw, 250px); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+.pl-hero { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: max(0px, calc(var(--pl-hero-anchor) - var(--pl-cover-pt) - var(--pl-dial-size) / 2)); }
+.pl-dial { position: relative; width: var(--pl-dial-size); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
 .pl-dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pl-dial-ring { stroke: rgba(0,0,0,.28); stroke-width: 1.5; }
 /* 1400 表盘→旋钮（用户拍板方向③）：滚花+指针整组随「台在列表中的位置」旋转（transform-box 保证 SVG 中心旋转） */
@@ -7393,7 +7412,11 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 /* 相似电台：方形卡片网格（4 列 × 最多 12）+ 底部筛选理由 */
 /* 1401：卡片收小一档、行距收紧，12 台 4×3 折行基本不溢内滚区；矮屏仍可内滚（竖滑手势已让位列表） */
 /* 1408：列数按手机页面宽度自适应（与主页电台网格同款 auto-fill minmax），卡片自动折行；宽 100% 贴面板内容盒，修复 92vw 定宽超出面板左右溢出 */
-.pl-sim-grid { width: 100%; max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-rows: min-content; gap: 12px 10px; padding: 4px 2px; }
+/* 1544：卡片顶部预留空白提高一档 —— 原 padding 上下都只有 4px，
+   而卡片圆角是 12px，滚动到顶部时第一排卡片的圆角几乎贴着滚动区边缘，
+   视觉上像被"切"掉一块。改为顶部 12px（与卡片圆角同档，让圆角有呼吸空间），
+   底部保持 4px（下方紧跟 .pl-sim-reason，已有 14px margin-top，无需再加）。 */
+.pl-sim-grid { width: 100%; max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-rows: min-content; gap: 12px 10px; padding: 12px 2px 4px; }
 /* 1399 学习主页电台卡；1401/1404 收紧防溢出；1404 台标按主页图标规格（卡内 84%、圆角 12、满幅 cover、灰底） */
 .pl-sim-card { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .15s ease, background .2s ease; width: 100%; box-sizing: border-box; padding: 5px 5px 6px; background: var(--card-surface); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--shadow-sm); }
 .pl-sim-card:active { transform: scale(.95); background: var(--gray-100); }
@@ -7642,17 +7665,43 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
         gap: 16px;
     }
 }
-html.br-font-large #pageHome .recommend-grid,
-html.br-font-large .category-content .recommend-grid,
-html.br-font-large .explore-results .category-grid,
-html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+/* 2026-11-13：大字档固定 3 列只保留在手机窄屏（<=479px）。
+   前两轮根因：无条件 3 列在 >=801px 的 iPad/桌面把卡片拉到 328~464px、台标 240~344px；
+   收到 <=800px 后，折叠机展开内屏 691/763 仍落在这档，卡片 214~238px、
+   台标 154~172px（外屏 67px 的 2.3~2.6 倍）。按用户口径「不放大图标和卡片，
+   可以扩列」：>=480px 一律走 auto-fill 扩列；窄屏仍 3 列承载放大的台名。 */
+@media (max-width: 479px) {
+    html.br-font-large #pageHome .recommend-grid,
+    html.br-font-large .category-content .recommend-grid,
+    html.br-font-large .explore-results .category-grid,
+    html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 @media (max-width: 349px) {
     html.br-font-large #pageHome .recommend-grid,
     html.br-font-large .category-content .recommend-grid,
     html.br-font-large .explore-results .category-grid,
     html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* 2026-11-13：宽屏只扩列、不放大卡片与台标（用户口径）。
+   auto-fill 的 1fr 会把剩余宽度分给每列，卡片/台标随容器等比涨（内屏比外屏大 20~25%）；
+   设上限后，多出来的宽度变成列数与列间留白，卡片/台标尺寸恒定。
+   必须放在 5217/5366 的 max-width:none 之后，同级选择器靠源码顺序生效。 */
+#pageHome .recommend-grid .recommend-card,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card,
+.category-content .recommend-grid .recommend-card,
+.explore-results .category-grid .category-card {
+    max-width: 110px;
+    margin-left: auto;
+    margin-right: auto;
+}
+#pageHome .recommend-grid .recommend-card-icon,
+#pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon,
+.category-content .recommend-grid .recommend-card-icon,
+.explore-results .category-grid .category-card-icon {
+    max-width: 84px;
 }
 
     /* ===== 紧凑视图（「我的」→外观，用户自选：卡片一档缩小，提高屏幕密度） =====
@@ -7669,34 +7718,86 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
     html.br-compact #pageHome .recommend-grid,
     html.br-compact .category-content .recommend-grid,
     html.br-compact .explore-results .category-grid,
-    html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ gap:10px }
+    html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid),
+    html.br-compact .explore-tiles-grid,
+    html.br-compact .country-tiles{ gap:10px }
+    html.br-compact .explore-tiles-grid,
+    html.br-compact .country-tiles{ gap:6px }
     @media (min-width:480px){
       html.br-compact #pageHome .recommend-grid,
       html.br-compact .category-content .recommend-grid,
       html.br-compact .explore-results .category-grid,
-      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ grid-template-columns:repeat(auto-fill,minmax(82px,1fr)) }
+      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid),
+      html.br-compact .explore-tiles-grid,
+      html.br-compact .country-tiles{ grid-template-columns:repeat(auto-fill,minmax(82px,1fr)) }
     }
     @media (max-width:479px){
       html.br-compact #pageHome .recommend-grid,
       html.br-compact .category-content .recommend-grid,
       html.br-compact .explore-results .category-grid,
-      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ grid-template-columns:repeat(4,minmax(0,1fr)) }
+      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid),
+      html.br-compact .explore-tiles-grid,
+      html.br-compact .country-tiles{ grid-template-columns:repeat(4,minmax(0,1fr)) }
     }
     @media (max-width:349px){
       html.br-compact #pageHome .recommend-grid,
       html.br-compact .category-content .recommend-grid,
       html.br-compact .explore-results .category-grid,
-      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ grid-template-columns:repeat(3,minmax(0,1fr)) }
+      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid),
+      html.br-compact .explore-tiles-grid,
+      html.br-compact .country-tiles{ grid-template-columns:repeat(3,minmax(0,1fr)) }
     }
 
-    /* 卡片内容一档小：名称等 */
+    /* 卡片内容一档小：名称等（只降字号，**不动图标尺寸**） */
     html.br-compact #pageHome .recommend-grid .recommend-card-name,
     html.br-compact .explore-results .category-grid .category-card-name,
     html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-name,
-    html.br-compact #pageHome .recommend-grid .recommend-card-meta,
-    html.br-compact #pageHome .recommend-grid .recommend-card-icon{ font-size:var(--font-11) }
-    html.br-compact #pageHome .recommend-grid .recommend-card-meta,
-    html.br-compact #pageHome .recommend-grid .recommend-card-icon{ height:22px }
+    html.br-compact #pageHome .recommend-grid .recommend-card-meta{ font-size:var(--font-11) }
+    /* 1552：原先这里有一条 `... .recommend-card-icon { height:22px }` —— 它把图标高度
+       写死 22px，而宽度仍是 76%（随卡片收窄到 46px），导致**图标被压扁成 46×22**
+       （实测紧凑 ON 下 46×22 vs 紧凑 OFF 下 63×63）。这正是用户说的「图标太小」。
+       现改为与探索页搜索结果卡完全同口径：宽度 76% + aspect-ratio 1/1，
+       靠网格列宽自然缩放，不再写死高度。 */
+    html.br-compact #pageHome .recommend-grid .recommend-card-icon,
+    html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-icon,
+    html.br-compact .explore-results .category-grid .category-card-icon {
+        height: auto;
+        aspect-ratio: 1 / 1;
+        font-size: var(--font-11);
+    }
+    html.br-compact #pageHome .recommend-grid .recommend-card-meta{ height:22px }
+    /* 1552：紧凑视图下名称行距与下边距同步收紧。
+       背景：首页方卡结构 = 图标 + .recommend-card-label（名称 + meta），
+       名称固定占两行；紧凑档只降了字号到 11px，但 7110 行那条
+       `#pageHome .recommend-grid .recommend-card .recommend-card-name`
+       （4 层选择器，特异性高于普通类）里的 `padding-top:4px` + `margin-bottom:6px`
+       仍按原档生效，两行占 34px，整卡被撑到 121px，
+       比探索页结果卡（82px，无 meta 行）高 39px，密度不一致。
+       **必须用同等特异性才能覆盖** —— 少写一层 .recommend-card 就会被 7110 顶回去。 */
+    html.br-compact #pageHome .recommend-grid .recommend-card .recommend-card-name {
+        line-height: 1.3;
+        padding-top: 2px;
+        margin: 0 0 3px;
+    }
+    html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-name,
+    html.br-compact .explore-results .category-grid .category-card-name {
+        line-height: 1.3;
+        margin-bottom: 3px;
+    }
+    html.br-compact #pageHome .recommend-grid .recommend-card-label{ line-height: 1.3; }
+
+    /* 相似电台（极简页信息屏）：紧凑档**与首页方卡逐项同值**（1559 用户要求「学习主页」）。
+       原先是另一套自定值（56px 列 / 内距 4px / 圆角 10px / 图标 70% / 台名 10px），
+       实测与主页差 4 项：图标占比 59.2% vs 63.9%、圆角 10 vs 12、内距不同、字号 10 vs 11。
+       现改为主页紧凑档同值：4 列 + gap10 / 内距 6px 5px / 圆角 12px / 图标 76% / 台名 font-11。 */
+    html.br-compact .pl-sim-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+    html.br-compact .pl-sim-card{ padding:6px 5px; border-radius:12px }
+    html.br-compact .pl-sim-box{ width:76% }
+    html.br-compact .pl-sim-name{ font-size:var(--font-11); padding-top:2px; margin-bottom:3px }
+    html.br-compact .pl-sim-meta{ font-size:var(--font-8) }
+    @media (max-width:349px){
+      html.br-compact .pl-sim-grid{ grid-template-columns:repeat(3,minmax(0,1fr)) }
+    }
 
 /* 方卡只留台标、台名、收藏星、真实音质与延迟圆点；国旗等其余信息进详情。 */
 #pageHome .recommend-grid .recommend-card-meta,
@@ -7732,13 +7833,84 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 #exploreKeyword.explore-input { width: 100%; min-height: 48px; padding: 0 42px 0 14px; border-radius: 12px; font-size: 16px !important; line-height: 48px; }
 #exploreKeyword.explore-input::placeholder { font-size: 14px !important; }
 .explore-search-btn.explore-search-btn { height: 48px; min-width: 82px; padding: 0 14px; border-radius: 12px; font-size: var(--font-13); background: var(--accent); color: #fff; border: none; box-shadow: none; }
+/* 1545：搜索按钮从「输入框右侧同行」移到「下一行居中」，并与重置按钮并列（搜索在左、重置在右）。
+   实现方式：把按钮从 .explore-search-hero 移到 .explore-search-meta（同一行），
+   该行改为居中排列。原先 .explore-search-meta 是 space-between（大白话贴左、重置贴右），
+   按钮进来后会变成「大白话 | 搜索 | 重置」三处分散，故改为 center + 右侧留白由按钮自身承担。
+   「大白话」勾选框仍然显示时，整行内容整体居中；它被隐藏（未开 AI 搜索）时只剩「搜索 重置」也居中。 */
+.explore-search-hero .explore-search-btn.explore-search-btn { height: 48px; }
 .explore-clear-btn { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; border: 0; background: transparent; color: var(--gray-500); font-size: 20px; display: none; align-items: center; justify-content: center; cursor: pointer; }
 .explore-clear-btn.pl-show { display: flex; }
 .explore-quick-row { display: flex; flex-wrap: wrap; gap: 8px; overflow-x: visible; padding: 12px 0 4px; }
 .explore-quick-row::-webkit-scrollbar { display: none; }
 .explore-quick-chip { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--gray-300); background: transparent; color: var(--gray-700); font-size: var(--font-13); cursor: pointer; }
 .explore-quick-chip:active { background: var(--gray-100); transform: scale(.97); }
-.explore-search-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+/* 1547：三栏网格 —— 搜索按钮**严格居中于「AI 接入」与「重置」之间**。
+   原为 flex + justify-content:center（1545），那是「整组居中」：搜索左边压着
+   大白话，自身必然偏左。改 grid 三栏（1fr / auto / 1fr）后，中间列天然位于
+   整行正中，不受左右元素宽度影响 —— 这是「搜索在两者正中间」唯一稳的实现。
+   左右两列各占 1fr，内部各靠边（左贴左、右贴右），中间 auto 由按钮自身宽度决定。
+   层级也一并收敛：搜索=主操作（胶囊实心 + 轻投影），重置=次要（纯文字），
+   大白话=辅助（细边框胶囊），三级视觉权重拉开。 */
+/* 1550 最终方案：容器 position:relative；AI 贴左、重置贴右、
+   按钮 left:50% + translateX(-50%) 绝对居中。
+   ——按钮居中只与容器宽度有关，与两侧内容宽度无关，这是「严格居中」唯一稳的实现。
+
+   演进与踩坑（都别再走回头路）：
+   · 1545 flex + justify-content:center → 那是「整组居中」，按钮被左侧胶囊压偏。
+   · 1547 三栏 grid（1fr auto 1fr）→ 1fr 是 minmax(auto,1fr)，列宽下限=内容最小宽度，
+     极窄屏两列不等宽，按钮偏 24px；改 minmax(0,1fr) 后等宽了，但左列被压到
+     (行宽-按钮)/2 ≈ 67px，装不下当时的「AI 接入」胶囊。
+   · 1549 曾用 @media(max-width:359px) 隐藏文字来腾空间 —— **错误方向**：
+     用户外屏正好 350px，「AI接入」直接看不见。
+   · 1550 正解：把文案简化成「AI」（中英统一，文字仅约 16px），
+     三栏宽度矛盾从根上消失，不再需要任何隐藏或硬缩。 */
+.explore-search-meta {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    margin-top: 14px;
+}
+.explore-search-meta .explore-ai-opt {
+    margin: 0;            /* 清掉 7061 行的 margin:10px 2px 0，否则整行被顶偏 */
+    flex: 0 0 auto;
+    white-space: nowrap;  /* 任何宽度下都不许把「AI 接入」拆行或裁掉 */
+}
+.explore-search-meta .explore-search-btn.explore-search-btn {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 104px;
+    height: 44px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .14);
+}
+.explore-search-meta .explore-search-btn.explore-search-btn:active {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+    transform: translateX(-50%) translateY(1px);   /* 保留居中位移，否则按下会横向跳一下 */
+}
+.explore-search-meta .explore-reset-link {
+    margin-left: auto;    /* 贴右 */
+    min-height: 44px;
+    padding: 0 4px;
+    opacity: .88;
+}
+/* 1550：文案已简化为「AI」（中英统一），窄屏不再需要为腾空间做紧凑化。
+   原来为容纳英文 "AI access"（实测文字宽 54px）加过两层紧凑断点，
+   现在文字只有「AI」（约 16px），350px/320px 下都有充足余量，全部移除。
+   唯一保留的窄屏处理：AI 胶囊本身的内边距略收，与整体紧凑度一致。 */
+@media (max-width: 399px) {
+    .explore-search-meta .explore-ai-opt { padding: 0 8px; gap: 6px; }
+    .explore-search-meta .explore-ai-opt input { width: 17px; height: 17px; }
+}
+/* 大白话隐藏（未开 AI 搜索）时，左侧列留空但中间列仍是整行正中 ——
+   这正是需求要的「搜索居中」，不需要为留白做补偿。 */
 .explore-reset-link { min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--gray-500); font-size: var(--font-12); cursor: pointer; }
 .explore-ai-opt { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--gray-300); font-size: var(--font-12); color: var(--gray-600); }
 .explore-ai-opt[hidden] { display: none; }
@@ -7756,8 +7928,32 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
 .spp-mini-timerbtn { width: 44px; min-width: 44px; height: 44px; }
 .spp-mini-expand { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 .spp-mini-marquee { min-width: 0; }
-.spp-mini-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spp-mini.playing .spp-mini-text { animation: none !important; }
+/* 1550：恢复台名滚动。
+   1453 曾用 animation:none !important + overflow:hidden/ellipsis 把滚动关掉，
+   但 padding-left:100% 的文字会被自身 overflow:hidden 裁掉，所以不能只删那行。
+   现在：静止态保持「居中 + ellipsis」；只有 JS 判定「确实溢出」并打了
+   .spp-scrolling 且迷你条处于 .playing 时，才切到滚动形态。
+   容器 .spp-mini-marquee 自身 overflow:hidden，负责裁切，文本元素不再自裁。 */
+.spp-mini-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.spp-mini.playing .spp-mini-text.spp-scrolling {
+    text-align: left;
+    padding-left: 0;
+    overflow: visible;
+    text-overflow: clip;
+    animation: spp-mini-scroll-x var(--spp-scroll-dur, 12s) linear infinite;
+    will-change: transform;
+}
+@keyframes spp-mini-scroll-x {
+    /* 首尾各留极小停顿（2%），便于读清开头和结尾。
+       注意别把它调大：时长按文本长度算（最长 18s），8% 停顿在 18s 下等于静止 1.44s，
+       观感上会让人以为「根本没在滚」（实测踩过这个坑）。2% × 18s ≈ 0.36s，刚好。 */
+    0%, 2%    { transform: translateX(0); }
+    98%, 100% { transform: translateX(var(--spp-scroll-dist, 0)); }
+}
+/* 尊重系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+    .spp-mini.playing .spp-mini-text.spp-scrolling { animation: none; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+}
 
 /* 首访：小屏先让表单可用；主按钮与模式保持 44px 热区 */
 .auth-card { max-height: calc(100dvh - 16px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -7868,7 +8064,6 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
 
 #pageHome .recommend-grid .recommend-card .recommend-card-meta,
 .category-content .recommend-grid .recommend-card .recommend-card-meta,
-.explore-results .category-grid .category-card .category-card-meta,
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card .station-card-meta {
     position: static;
     display: block;
@@ -8000,6 +8195,11 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
 
 /* ② 横屏矮屏：顶栏兜底 + 极简页纵向压缩 */
 @media (orientation: landscape) and (max-height: 500px) {
+    /* 1557：矮横屏表盘缩到 32vh/150px；公式仍统一，保留 flex 居中兜底 */
+    html {
+        --pl-cover-pt: calc(env(safe-area-inset-top, 0px) + 8px);
+        --pl-dial-size: min(32vh, 150px);
+    }
     .sticky-header {
         padding-top: max(env(safe-area-inset-top, 0px) + 8px, 44px);
     }
@@ -8013,8 +8213,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 54px);
     }
     .pl-panel-cover { justify-content: center; }
-    .pl-hero { margin-top: 0; }
-    .pl-dial { width: min(32vh, 150px); }
+    /* 1557：.pl-hero 的 margin-top 与 .pl-dial 尺寸已由上方变量统一，这里不再覆盖 */
     .pl-name { margin-top: 8px; font-size: 17px; }
 
     /* 关键：.pl-src 原为 absolute（bottom=safe+72px），脱离文档流后
@@ -8053,10 +8252,13 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
    前提/限制：假设 iOS/WKWebView 把双屏汇报为 1 个连续视口（未验证）；
          折痕位置为估算，真机可能偏移；信息/相似页上半屏仅页标题（无图标+台名），
          图标统一上半屏需后续加共享身份条（待 P1 探针）。 */
-@media (orientation: portrait) {
+    /* 1537：同理去掉 @media (orientation: portrait) 外壳，见下方左右分栏处说明 */
     html.pl-fold-split {
         --pl-fold-y: 0.5;      /* JS 会用 ?plfold= 的值覆盖 */
         --pl-hinge: 24px;     /* 折痕死区，真机校准点 */
+        /* 1557：与下方 .pl-panel padding-top 同口径 */
+        --pl-cover-pt: calc(env(safe-area-inset-top, 0px) + 8px);
+        --pl-dial-size: min(26vh, 132px);
     }
     html.pl-fold-split .pl-panel {
         padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
@@ -8068,8 +8270,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
 
     /* 封面页：图标+台名置顶，控制沉底；margin-top:auto 形成铰链缓冲带 */
     html.pl-fold-split .pl-panel-cover { justify-content: flex-start; }
-    html.pl-fold-split .pl-hero { margin-top: 0; flex: 0 0 auto; }
-    html.pl-fold-split .pl-dial { width: min(26vh, 132px); }
+    html.pl-fold-split .pl-hero { flex: 0 0 auto; }
+    /* 1557：.pl-dial 尺寸由 html.pl-fold-split 上的 --pl-dial-size 统一提供 */
     html.pl-fold-split .pl-name { margin-top: 6px; font-size: 16px; }
     html.pl-fold-split .pl-src {
         position: static;
@@ -8096,7 +8298,6 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         flex: 0 1 auto;
     }
     html.pl-fold-split .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
-}
 
 /* 实验：折叠屏半开横屏 · 左右分栏（1510 / G3 探索，详见 PLAN §10）
    触发：html.pl-fold-vsplit（由 ?plvfold=<0..1> 打开，localStorage 持久化，off 关闭）。
@@ -8112,10 +8313,17 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
    .pl-dots / .pl-close 挂在 .pl-viewport 上会跨折痕 → 分栏下隐藏三点、关闭键留右屏右上。
    前提/限制：同 §9 —— WKWebView 是否把半开双屏报为 1 个连续视口未验证；
          iOS 无 viewport segments 标准 API，折痕 x 为估算，正式版待 P1 真机探针回填。 */
-@media (orientation: landscape) {
+    /* 1537：去掉 @media (orientation: landscape) 外壳 —— 分栏方向改由 JS 全权决定
+       （用户可在「我的 → 外观 → 分栏方向」里选 自动/互换/总是左右/总是上下）。
+       近方形折叠屏（如 OPPO Find N5 内屏 2248×2480，宽高仅差 10%）用宽高比
+       自动判断会与用户主观感受不一致，必须允许覆盖。CSS 不再按方向二次筛选，
+       只看 html.pl-fold-* 是否被 JS 挂上。 */
     html.pl-fold-vsplit {
         --pl-fold-x: 0.5;       /* JS 会用 ?plvfold= 的值覆盖 */
         --pl-hinge-x: 24px;    /* 折痕死区，真机校准点 */
+        /* 1557：与下方 .pl-panel padding-top 同口径 */
+        --pl-cover-pt: calc(env(safe-area-inset-top, 0px) + 44px);
+        --pl-dial-size: min(64vw, 250px, calc(var(--pl-fold-x) * 100dvw - var(--pl-hinge-x) / 2 - 34px));
     }
     html.pl-fold-vsplit .pl-panel {
         padding-top: calc(env(safe-area-inset-top, 0px) + 44px);
@@ -8138,10 +8346,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         padding-right: 10px;
         justify-content: flex-start;
     }
-    html.pl-fold-vsplit .pl-hero { margin-top: 0; flex: 0 0 auto; width: 100%; }
-    html.pl-fold-vsplit .pl-dial {
-        width: min(64vw, 250px, calc(var(--pl-fold-x) * 100dvw - var(--pl-hinge-x) / 2 - 34px));
-    }
+    html.pl-fold-vsplit .pl-hero { flex: 0 0 auto; width: 100%; }
+    /* 1557：.pl-dial 尺寸由 html.pl-fold-vsplit 上的 --pl-dial-size 统一提供 */
     html.pl-fold-vsplit .pl-name { margin-top: 14px; font-size: 17px; max-width: 100%; }
     html.pl-fold-vsplit .pl-src {
         position: static;          /* 绝对定位会脱离本屏、跨过折痕 */
@@ -8175,17 +8381,209 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     html.pl-fold-vsplit .pl-sim-reason { width: 100%; }
 
     /* 跨折痕的全局浮层 */
-    html.pl-fold-vsplit .pl-dots { display: none; }
+    /* 1530：原 display:none 会把切页器整个藏掉 —— 右屏（简介/相似）变成了没有任何
+       切页入口的死区，用户只能靠横滑且无处发现。改为把切页器收进右屏范围：
+       起于折痕右侧、止于右屏安全右沿；点阵里第 1 个点代表封面页（它在左屏常驻），
+       在右屏没有意义，隐藏掉只留「简介 / 相似」两点。
+       触控可达性：箭头在分栏下放大到 44px（原 32px）并提高不透明度。 */
+    html.pl-fold-vsplit .pl-dots {
+        display: flex;
+        left: calc(var(--pl-fold-x) * 100dvw + var(--pl-hinge-x) / 2);
+        right: env(safe-area-inset-right, 0px);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+        gap: 10px;
+    }
+    html.pl-fold-vsplit .pl-dots .pl-dot:first-of-type { display: none; }
+    html.pl-fold-vsplit .pl-dot-arrow { width: 44px; height: 44px; opacity: 0.62; }
+    html.pl-fold-vsplit .pl-dot-arrow svg { width: 20px; height: 20px; }
     html.pl-fold-vsplit .pl-close { right: calc(11px + env(safe-area-inset-right, 0px)); }
-}
 
 /* 1525：左右分栏（pl-fold-vsplit）落到矮横屏（max-height<=500）时，左屏封面内容会溢出，
    压缩 dial / 控制区，保证播放键不被裁（844×390 实测 play=CLIPPED）。
    置于文件末尾，确保覆盖上方 @media (orientation: landscape) 块内的同名规则。 */
 @media (orientation: landscape) and (max-height: 500px) {
-    html.pl-fold-vsplit .pl-dial { width: min(40vh, 120px); }
+    html.pl-fold-vsplit { --pl-dial-size: min(40vh, 120px); }   /* 1557：矮横屏 + 左右分栏 */
     html.pl-fold-vsplit .pl-name { margin-top: 6px; font-size: 15px; }
     html.pl-fold-vsplit .pl-src { margin-top: 6px; }
     html.pl-fold-vsplit .pl-ctrls { margin-top: 6px; gap: 12px; }
     html.pl-fold-vsplit .pl-play { width: 44px; height: 44px; }
+}
+
+/* ===== 1555：探索页搜索结果卡 · 延迟圆点与台名之间空一行 =====
+   **本次走的是「让 meta 回归文档流」路线**，前两次尝试都错了，记录如下避免复蹈：
+   · 方案A（给 meta 加 margin/min-height）：无效 —— meta 被 8045 行那条共用规则
+     显式归零（width/height/min-height/margin/padding 全 0），只当绝对定位挂载点。
+   · 方案B（调圆点 bottom）：无效且有害 —— 圆点绝对定位参照的就是那个零尺寸 meta，
+     `bottom` 越大越往上。设 10px 时圆点反而上移（重叠 -2→-7）；
+     设 -8px 能让文字与圆点分开（+11px），但圆点会溢出卡片底部被裁。
+   · 方案C（正解，当前）：把 `.explore-results … .category-card-meta` **从那条归零规则里摘出来**
+     （已在上方删除该选择器），让它恢复为正常流内元素：给最小高度 + 上间距，
+     圆点也随之回到 meta 内部、参与布局，不再浮动失控。
+   实测（350px）：紧凑 OFF 名称底 451 / 圆点顶 449（重叠 2px）；
+                 紧凑 ON  名称底 430 / 圆点顶 425（重叠 5px）。 */
+.explore-results .category-grid .category-card .category-card-meta {
+    position: static;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: auto;
+    min-height: 12px;
+    margin: 6px 0 0;
+    padding: 0;
+    overflow: visible;
+}
+/* 1556：圆点改为**固定在卡片左下角**（用户明确要求）。
+   上一版为了"不压文字"把圆点改成 position:static + margin-left:auto，
+   结果它跟着 flex 跑到右边（实测距卡左 81px / 卡宽 95px），位置随内容漂移。
+   现改回绝对定位、钉死左下角：卡片本身已是 position:relative，无需额外处理。
+   `bottom` 留出内边距空间，避免压住台名 —— 配合下方给卡片的 padding-bottom。 */
+html .explore-results .category-grid .category-card .category-card-dot {
+    position: absolute;
+    left: 6px;
+    bottom: 5px;
+    margin-left: 0;
+    line-height: 1;
+    z-index: 1;
+}
+/* 紧凑档：卡片整体收一档，间距略收但保留一行空隙 */
+html.br-compact .explore-results .category-grid .category-card .category-card-meta {
+    min-height: 10px;
+    margin-top: 5px;
+}
+/* 1556：圆点钉在左下角后，卡片底部要留出它的空间，否则会压住台名末行。
+   圆点 9px + bottom 5px + 余量 → 底部内边距给 16px（紧凑档 14px）。 */
+html .explore-results .category-grid .category-card {
+    padding-bottom: 16px;
+}
+html.br-compact .explore-results .category-grid .category-card {
+    padding-bottom: 14px;
+}
+
+/* ===== 1559：相似电台卡的内容与定位**对齐主页方卡** =====
+   主页 `.recommend-card` 的内容层是「台标 + 台名 + meta」，且 meta 被归零
+   （width/height/min-height/margin/padding 全 0）只当挂载点，
+   延迟圆点 `position:absolute; left:7px; bottom:5px` 钉左下、
+   音质签 `.q-tag` 钉右下 `right:7px; bottom:5px`。
+   相似卡原只有「台标 + 台名」，没有 meta，所以既缺信息、也没有角标定位。
+   这里把同一套搬过来，让两处卡片在结构与视觉上完全一致。
+   注意：**不加国旗/国家名** —— 1422 有用户明确记录要求相似卡去掉该行。 */
+.pl-sim-card {
+    position: relative;   /* 角标定位基准 */
+}
+.pl-sim-card .pl-sim-meta {
+    position: static;
+    display: block;
+    width: 0;
+    height: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+/* 紧凑档要与主页卡**等高**：主页紧凑档的 meta 保留了 22px 高度
+   （历史规则 `html.br-compact … .recommend-card-meta{height:22px}`，
+   因多一个 html 元素而赢过归零规则）；相似卡若把 meta 压成 0，
+   整卡会比主页矮 18px（实测 99 vs 117）。这里补同样高度对齐。 */
+html.br-compact .pl-sim-card .pl-sim-meta {
+    height: 22px;
+}
+.pl-sim-card .pl-sim-dot {
+    position: absolute;
+    left: 7px;
+    bottom: 5px;
+    font-size: var(--font-9);
+    line-height: 1;
+    z-index: 1;
+}
+.pl-sim-card .pl-sim-dot.delay-good { color: #22c55e; }
+.pl-sim-card .pl-sim-dot.delay-warn { color: #b45309; }
+.pl-sim-card .pl-sim-dot.delay-bad { color: #ef4444; }
+.pl-sim-card .pl-sim-dot.delay-unknown { color: var(--gray-500); }
+.pl-sim-card .q-tag {
+    position: absolute;
+    right: 7px;
+    bottom: 5px;
+    font-size: var(--font-9);
+    letter-spacing: .05em;
+    line-height: 1;
+    opacity: .92;
+}
+
+/* ===== 1560：相似电台卡补齐「扁平化轻版」（用户要求提升高级感）=====
+   现状核查：扁平化块（7187 行）覆盖了 .recommend-card / .station-card /
+   .category-card / .spp-rec-item 四类，**独漏 .pl-sim-card**，因此它还带着旧的语言：
+   · 亮色下阴影/圆角已与主页一致（4% / 12px）—— 无需改；
+   · 暗色下 `.pl-sim-card` 仍挂 `rgba(255,255,255,.07)` 可见边框，主页是透明；
+   · 按压用 `scale(.95)` + 背景变色，比主页「阴影微调」更「弹」，与整站手感不齐；
+   · 台标内层还有 gray-200 灰底，主页台标底是透明（透卡面）。
+   修法：把这四项统一到主页口径（用户已选定：按压与主页一致、暗色边框透明）。 */
+/* 暗色：去可见边框，靠卡面 vs 页面底分层（与主页一致） */
+html.br-dark-mode .pl-sim-card {
+    border-color: transparent;
+}
+/* 按压：取消缩放，改为与主页同一档的阴影微调（不再有 scale 弹跳） */
+.pl-sim-card:active {
+    transform: none;
+    background: var(--card-surface);
+    box-shadow: 0 1px 2px rgba(24, 20, 18, 0.06);
+}
+html.br-dark-mode .pl-sim-card:active {
+    background: var(--gray-200);
+    box-shadow: none;
+}
+/* 台标：去灰底，透出卡面（主页台标为 transparent）。
+   注意特异性：7425 行 `.pl-sim-box` 给了 gray-200、7430 行
+   `html.br-dark-mode .pl-sim-box` 给了 gray-300 —— 后者带 html 前缀，
+   普通 `.pl-sim-card .pl-sim-box` 压不过它（暗色实测仍是 rgb(26,27,30)）。
+   必须同时带 html 前缀，两套主题各写一条。 */
+html .pl-sim-card .pl-sim-box {
+    background: transparent;
+}
+html.br-dark-mode .pl-sim-card .pl-sim-box {
+    background: transparent;
+}
+
+/* ===== 1561：极简页相似卡 —— 亮色下降为浅灰，消除「白纸浮在灰雾上」=====
+   **问题不是扁平化指标，而是配色反差**。实测（380×872，亮色）：
+     页面底色 160（深蓝黑 #10131F + 80% 白 scrim 混出的灰雾）
+     卡片底色 255（纯白不透明）→ 反差 95，卡片像白纸浮在雾上，
+     且 4 张卡连成一条白带（间隙仅 10px，白对白无分隔感）。
+   暗色下反而和谐（页面 5 / 卡片 18，反差仅 13），所以问题只在亮色。
+   候选实测（卡片亮度 / 与页面反差 / 台名文字对比）：
+     A 纯白 255 / 95 / 7.9:1   ← 现状
+     B gray-100 247 / 87 / 7.7:1
+     C gray-200 234 / 74 / 7.3:1  ← 采纳
+     D gray-300 216 / 55 / 6.7:1
+   选 gray-200：反差从 95 降到 74（明显缓解），文字对比 7.3:1 仍远超 WCAG AA 的 4.5:1，
+   且是主题既有暖灰阶，与全站色彩体系一致（不引入新色值）。
+   **只改亮色** —— 暗色下卡片 18 vs 页面 5 已经很克制，动它反而会失去分层。 */
+html.br-light-mode .pl-sim-card,
+html:not(.br-dark-mode) .pl-sim-card {
+    /* 选 gray-300 而非 gray-200：实测渲染值与页面底的反差
+         gray-200 → 67（仍偏亮）
+         gray-300 → 48  ← 采纳，比原纯白的 87 降 45%
+         gray-400 → 20（卡几乎糊进背景，台标失去承载面，反而发脏）
+       台名文字对比 6.7:1，远超 WCAG AA 的 4.5:1，可读性无风险。
+       注意：极简页有半透明白雾叠层，token 色值≠渲染值，必须按渲染值判断。 */
+    background: var(--gray-300);
+}
+/* 亮色下卡片底色变灰后，原先 4% 的阴影几乎不可见（灰对灰）。
+   去掉阴影改为「无阴影 + 极细暖边」，靠边界而非投影界定卡片，
+   这才是扁平化该有的语言（与暗色一致：暗色本来也是 none + 透明边）。 */
+html.br-light-mode .pl-sim-card,
+html:not(.br-dark-mode) .pl-sim-card {
+    box-shadow: none;
+    border-color: rgba(20, 14, 10, 0.05);
+}
+/* 按压：灰卡上「阴影微调」看不出来，改用极轻的背景压深，反馈仍然存在但不跳 */
+html.br-light-mode .pl-sim-card:active,
+html:not(.br-dark-mode) .pl-sim-card:active {
+    /* 底色已是 gray-300，按压要更深一档才看得出（gray-400） */
+    background: var(--gray-400);
+    box-shadow: none;
+}
+/* 卡片间隙 10px → 14px：灰卡之间需要更明确的留白才不粘连
+   （原 10px 时白对白完全连成一条白带）。 */
+.pl-sim-grid {
+    gap: 20px 14px;
 }

@@ -1762,7 +1762,7 @@
         if(tgl) tgl.checked = (on === true);
         var t = window.t || function(k){ return k; };
         document.getElementById('mineCompactCardTitle').textContent = t('mineCompactTitle','紧凑视图');
-        document.getElementById('mineCompactDesc').textContent = t('mineCompactDesc','首页与探索页卡片缩小一档，一屏看更多台');
+        document.getElementById('mineCompactDesc').textContent = t('mineCompactDesc','首页/探索/相似电台卡片缩小一档，一屏看更多台');
         var v = document.getElementById('mineCompactValue');
         if(v) v.textContent = on ? t('mineCompactOn','开') : t('mineCompactOff','关');
     }
@@ -1952,8 +1952,8 @@
             if (!page || !account || document.getElementById('mineHubLanguage')) return;
             var defs = [
                 { id: 'mineHubLanguage', title: 'mineHubLanguage', sub: 'mineHubLanguageSub', cards: ['mineAudibleLangCard', 'mineLanguageCard'] },
+                { id: 'mineHubAppearance', title: 'mineHubAppearance', sub: 'mineHubAppearanceSub', cards: ['mineThemeCard', 'mineFontSizeCard', 'mineCompactCard', 'mineFoldAxisCard'] },
                 { id: 'mineHubListen', title: 'mineHubListen', sub: 'mineHubListenSub', cards: ['mineListenModeCard', 'mineGroupPlayCard', 'mineListeningCard'] },
-                { id: 'mineHubAppearance', title: 'mineHubAppearance', sub: 'mineHubAppearanceSub', cards: ['mineThemeCard', 'mineFontSizeCard', 'mineCompactCard'] },
                 { id: 'mineHubData', title: 'mineHubData', sub: 'mineHubDataSub', cards: ['mineGroupDataCard', 'mineRegisterCard', 'mineUpdateCard', 'mineGroupAboutCard'] }
             ];
             var anchor = account;
@@ -2017,6 +2017,8 @@
             if (window.eventBus && typeof window.eventBus.on === 'function') {
                 window.eventBus.on('language-changed', _refreshHubTitles);
             }
+
+            // 紧凑视图卡文案由 i18n-manager.applyTranslations 随语言刷新（单一真源），此处不再重复挂监听
         }
         // 进入「我的」页时把所有栏目重置为收起
         window.mineCollapseAll = function () {

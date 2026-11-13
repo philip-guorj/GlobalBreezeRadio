@@ -16,7 +16,8 @@ const cases = [
   { name: 'split-844x390-fold045', w: 844, h: 390, fold: '0.45' },
   { name: 'off-844x390(?plfold=off)', w: 844, h: 390, fold: 'off' },
   { name: 'baseline-844x390(no-fold)', w: 844, h: 390, fold: null },
-  { name: 'portrait-390x844(fold-ignored)', w: 390, h: 844, fold: '0.5' },
+  { name: 'portrait-390x844(竖屏上下分栏)', w: 390, h: 844, fold: '0.5' },
+  { name: 'portrait-669x951(PhilipDuo竖屏实测)', w: 669, h: 951, fold: '0.5' },
 ];
 
 const browser = await chromium.launch();

@@ -1,0 +1,16 @@
+PASS bundle-951x669(横屏→左右分栏) | proto=file: 951x669 short=669 orient=L | split(上下)=false vsplit(左右)=true foldY=- foldX=0.5 | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=false/true errs=[]
+PASS bundle-669x951(竖屏→上下分栏) | proto=file: 669x951 short=669 orient=P | split(上下)=true vsplit(左右)=false foldY=0.5 foldX=- | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=true/false errs=[]
+PASS bundle-466x678(外屏竖屏单栏) | proto=file: 466x678 short=466 orient=P | split(上下)=false vsplit(左右)=false foldY=- foldX=- | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=false/false errs=[]
+PASS bundle-951x669(?pldevfold=off) | proto=file: 951x669 short=669 orient=L | split(上下)=false vsplit(左右)=false foldY=- foldX=- | ls={"d":"off","f":null,"v":null} | want(split/vsplit)=false/false errs=[]
+PASS bundle-669x951(?pldevfold=off) | proto=file: 669x951 short=669 orient=P | split(上下)=false vsplit(左右)=false foldY=- foldX=- | ls={"d":"off","f":null,"v":null} | want(split/vsplit)=false/false errs=[]
+PASS bundle-951x669(?plvfold=off显式关) | proto=file: 951x669 short=669 orient=L | split(上下)=false vsplit(左右)=false foldY=- foldX=- | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=false/false errs=[]
+PASS bundle-669x951(?plfold=0.5显式保留) | proto=file: 669x951 short=669 orient=P | split(上下)=true vsplit(左右)=false foldY=0.5 foldX=- | ls={"d":null,"f":"0.5","v":null} | want(split/vsplit)=true/false errs=[]
+PASS http-951x669(非bundle默认关闭) | proto=http: 951x669 short=669 orient=L | split(上下)=false vsplit(左右)=false foldY=- foldX=- | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=false/false errs=[]
+PASS bundle-844x390(矮横屏护栏否决) | proto=file: 844x390 short=390 orient=L | split(上下)=false vsplit(左右)=false foldY=- foldX=- | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=false/false errs=[]
+PASS bundle-844x390(?plfoldmin=0放行→左右) | proto=file: 844x390 short=390 orient=L | split(上下)=false vsplit(左右)=true foldY=- foldX=0.5 | ls={"d":null,"f":null,"v":null} | want(split/vsplit)=false/true errs=[]
+PASS 方向重算-横屏初始 | proto=file: 951x669 short=669 orient=L | split(上下)=false vsplit(左右)=true foldY=- foldX=0.5 | ls={"d":null,"f":null,"v":null} | wantSplit=false wantVsplit=true
+     方向重算-转竖屏 | proto=file: 669x951 short=669 orient=P | split(上下)=true vsplit(左右)=false foldY=0.5 foldX=- | ls={"d":null,"f":null,"v":null} | wantSplit=true wantVsplit=false
+     方向重算-转回横屏 | proto=file: 951x669 short=669 orient=L | split(上下)=false vsplit(左右)=true foldY=- foldX=0.5 | ls={"d":null,"f":null,"v":null} | wantSplit=false wantVsplit=true
+PASS 方向重算总判据 | errs=[]
+TOTAL=11 FAILS=0
+PROBE_DONE

@@ -1,0 +1,21 @@
+[en] {"catScene":"Moods","exploreTileScene":"Moods","allScenePlaylists":"🎵 All Mood Playlists","pureSrcScene":"Moods","catPageSub":"Browse by mood, music, content, language or region","exploreSub":"Filter by region, type and mood","exploreTileHint":"Tap a tile to explore by region, type and mood, or type a keyword to search directly","helpQ34":"Why can't I find some Chinese-language stations in \"For You / Local Hot / Global Hot / Mood Playlists\"?"}
+PASS:[en]catScene=Moods(实际="Moods")
+PASS:[en]exploreTileScene=Moods(实际="Moods")
+PASS:[en]allScenePlaylists 含 Mood(实际="🎵 All Mood Playlists")
+PASS:[en]pureSrcScene=Moods(实际="Moods")
+PASS:[en]catPageSub 用 mood(实际="Browse by mood, music, content, language or region")
+PASS:[en]exploreSub 用 mood(实际="Filter by region, type and mood")
+PASS:[en]exploreTileHint 用 mood(实际="Tap a tile to explore by region, type and mood, or type a ke")
+PASS:[en]无残留 scene(clean)
+[en][极简页来源] ["For YouLocalGlobalMoodsNearby","For You","Local","Global","Moods","Nearby"]
+PASS:[en]极简页来源显示 Moods(For YouLocalGlobalMoodsNearby|For You|Local|Global|Moods|Nearby)
+PASS:[en]极简页不再显示 Playlists 作场景来源(For YouLocalGlobalMoodsNearby|For You|Local|Global|Moods|Nearby)
+PASS:[en]无 JS 报错
+[zh] {"catScene":"场景","exploreTileScene":"场景","pureSrcScene":"场景歌单","allScenePlaylists":"🎵 全部场景歌单"}
+PASS:[zh]catScene=场景(实际="场景")
+PASS:[zh]exploreTileScene=场景(实际="场景")
+PASS:[zh]pureSrcScene=场景歌单(实际="场景歌单")
+PASS:[zh]allScenePlaylists 含场景(实际="🎵 全部场景歌单")
+PASS:[zh]无 JS 报错
+FAILS=0
+PROBE_DONE

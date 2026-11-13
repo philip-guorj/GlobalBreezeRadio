@@ -854,6 +854,9 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                 "hour": b.hour,
                 "hhmm": b.strftime("%H:00"),
                 "label": b.strftime("%m-%d %H:00"),
+                # 桶边界（库时区、无时区 timestamp 字符串），供前端点柱子下钻明细
+                "from_iso": b.strftime("%Y-%m-%d %H:%M:%S"),
+                "to_iso": (b + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"),
                 "is_current": i == 0,
                 "total_seconds": total,
                 "user_seconds": u,
@@ -872,6 +875,131 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
             "total_seconds": total,
             "day_total_seconds": total,  # 兼容旧模板键名
             "max_seconds": max((x["total_seconds"] for x in hours), default=0),
+        }
+    finally:
+        conn.close()
+
+
+def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> dict:
+    """某一小时的收听明细（仪表盘点柱子下钻）。
+
+    口径与 get_listening_hourly 完全一致：取 played_at ∈ [from, to) 的记录，
+    时长按整条会话记在 played_at 所属小时，不做跨小时分摊——所以这里列出的
+    记录之和 = 那根柱子的高度，不会出现「点进去对不上数」。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT t.kind,
+                          COUNT(*) AS listens,
+                          COALESCE(SUM(t.duration), 0)::bigint AS seconds,
+                          COUNT(DISTINCT t.who) AS people
+                     FROM (
+                       SELECT 'login' AS kind, COALESCE(uh.duration, 0) AS duration,
+                              'u' || uh.user_id::text AS who
+                         FROM user_history uh
+                        WHERE uh.played_at >= %s AND uh.played_at < %s
+                       UNION ALL
+                       SELECT 'anon', COALESCE(lal.duration, 0),
+                              'a' || COALESCE(NULLIF(lal.device_id, ''), NULLIF(lal.ip_address, ''), '-')
+                         FROM listening_anon_log lal
+                        WHERE lal.played_at >= %s AND lal.played_at < %s
+                     ) t
+                    GROUP BY t.kind""",
+                (from_iso, to_iso, from_iso, to_iso),
+            )
+            agg = {r[0]: r for r in cur.fetchall()}
+
+            cur.execute(
+                """SELECT COUNT(DISTINCT station_id) FROM (
+                       SELECT station_id FROM user_history
+                        WHERE played_at >= %s AND played_at < %s
+                       UNION
+                       SELECT station_id FROM listening_anon_log
+                        WHERE played_at >= %s AND played_at < %s
+                   ) z WHERE station_id IS NOT NULL""",
+                (from_iso, to_iso, from_iso, to_iso),
+            )
+            stations = int(cur.fetchone()[0] or 0)
+
+            cur.execute(
+                """SELECT COALESCE(s.name, '（电台已删除）') AS name, s.country,
+                          COALESCE(SUM(x.duration), 0)::bigint AS seconds,
+                          COUNT(*) AS listens
+                     FROM (
+                       SELECT station_id, duration FROM user_history
+                        WHERE played_at >= %s AND played_at < %s
+                       UNION ALL
+                       SELECT station_id, duration FROM listening_anon_log
+                        WHERE played_at >= %s AND played_at < %s
+                     ) x
+                     LEFT JOIN stations s ON s.id = x.station_id
+                    GROUP BY 1, 2
+                    ORDER BY seconds DESC
+                    LIMIT 10""",
+                (from_iso, to_iso, from_iso, to_iso),
+            )
+            top_stations = [
+                {"name": r[0], "country": r[1] or "", "seconds": int(r[2] or 0), "listens": int(r[3] or 0)}
+                for r in cur.fetchall()
+            ]
+
+            cur.execute(
+                """SELECT r.played_at, r.duration, r.kind, r.who, s.name, s.country,
+                          r.client, r.client_version, r.source
+                     FROM (
+                       SELECT uh.played_at, uh.duration, 'login' AS kind,
+                              COALESCE(u.email, NULLIF(uh.nickname, ''), 'user#' || uh.user_id::text) AS who,
+                              uh.station_id, uh.client, uh.client_version, uh.source
+                         FROM user_history uh
+                         LEFT JOIN users u ON u.id = uh.user_id
+                        WHERE uh.played_at >= %s AND uh.played_at < %s
+                       UNION ALL
+                       SELECT lal.played_at, lal.duration, 'anon',
+                              COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—'),
+                              lal.station_id, lal.client, lal.client_version, lal.source
+                         FROM listening_anon_log lal
+                        WHERE lal.played_at >= %s AND lal.played_at < %s
+                     ) r
+                     LEFT JOIN stations s ON s.id = r.station_id
+                    ORDER BY r.played_at DESC
+                    LIMIT %s""",
+                (from_iso, to_iso, from_iso, to_iso, limit),
+            )
+            records = [
+                {
+                    "played_at": r[0].strftime("%H:%M:%S") if r[0] else "",
+                    "duration": int(r[1] or 0),
+                    "kind": r[2],
+                    "who": r[3] or "—",
+                    "station": r[4] or "（已删除）",
+                    "country": r[5] or "",
+                    "client": r[6] or "",
+                    "version": r[7] or "",
+                    "source": r[8] or "",
+                }
+                for r in cur.fetchall()
+            ]
+        u = int(agg["login"][2]) if "login" in agg else 0
+        a = int(agg["anon"][2]) if "anon" in agg else 0
+        n = (int(agg["login"][1]) if "login" in agg else 0) + (int(agg["anon"][1]) if "anon" in agg else 0)
+        p = (int(agg["login"][3]) if "login" in agg else 0) + (int(agg["anon"][3]) if "anon" in agg else 0)
+        total = u + a
+        return {
+            "from": from_iso,
+            "to": to_iso,
+            "label": from_iso[5:10] + " " + from_iso[11:16] + " – " + to_iso[11:16],
+            "total_seconds": total,
+            "user_seconds": u,
+            "anon_seconds": a,
+            "login_pct": int(round(u * 100 / total)) if total else 0,
+            "listens": n,
+            "people": p,
+            "stations": stations,
+            "top_stations": top_stations,
+            "records": records,
+            "records_truncated": len(records) >= limit,
         }
     finally:
         conn.close()
@@ -1264,6 +1392,27 @@ def listening_hourly_api(request: Request, range_key: str = "last24h"):
     if redir:
         return redir
     return get_listening_hourly(range_key)
+
+
+@app.get("/admin/api/listening/hour")
+def listening_hour_api(request: Request, frm: str = Query(..., alias="from"), to: str = Query(...)):
+    """某一小时的收听明细（仪表盘点柱下钻）。口径与 hourly 统计完全一致。"""
+    redir = require_admin(request)
+    if redir:
+        return redir
+
+    def _parse(s: str):
+        return datetime.fromisoformat(s.strip().replace("T", " "))
+
+    try:
+        start, end = _parse(frm), _parse(to)
+    except Exception:
+        return JSONResponse({"detail": "时间格式应为 YYYY-MM-DD HH:MM:SS"}, status_code=400)
+    if end <= start or (end - start) > timedelta(hours=3):
+        return JSONResponse({"detail": "时间窗非法（需 0 < 跨度 ≤ 3 小时）"}, status_code=400)
+    return get_listening_hour_detail(
+        start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
+    )
 
 @app.get("/admin/users", response_class=HTMLResponse)
 def users_page(request: Request, offset: int = 0, limit: int = 50, q: str = "",

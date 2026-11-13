@@ -1,0 +1,17 @@
+[紧凑 OFF] 首页={"cardW":95,"cardH":122,"iconW":63,"iconH":63,"iconRatio":66.4,"iconCssW":"63.3281px","iconCssH":"63.3281px","square":true,"nameH":36,"nameClipped":false,"cols":3}
+[紧凑 OFF] 探索={"cardW":95,"cardH":114,"iconW":63,"iconH":63,"iconRatio":66.4,"square":true,"cols":3}
+[紧凑 ON ] 首页={"cardW":72,"cardH":117,"iconW":46,"iconH":46,"iconRatio":63.3,"iconCssW":"45.5938px","iconCssH":"45.5938px","square":true,"nameH":31,"nameClipped":false,"cols":4}
+[紧凑 ON ] 探索={"cardW":72,"cardH":89,"iconW":46,"iconH":46,"iconRatio":63.3,"square":true,"cols":4}
+PASS:紧凑ON-首页图标为正方形(46x46)
+PASS:紧凑ON-首页图标高≠22px(实际=46px（22 是历史 bug 指纹）)
+PASS:紧凑ON-与探索页同口径(首页=63.3% 探索=63.3%)
+PASS:紧凑ON-图标未被过度缩小(ON=46 OFF=63 比=73%)
+PASS:紧凑ON-两页列数一致(首页=4 探索=4)
+PASS:紧凑ON-名称未被裁(scrollH>clientH=false)
+PASS:紧凑ON-卡高差距合理(首页=117 探索=89 差=28px)
+PASS:紧凑OFF-首页图标正方形(63x63)
+PASS:紧凑OFF-探索图标正方形(63x63)
+PASS:紧凑OFF-两页图标同宽(首页=63 探索=63)
+PASS:无 JS 报错
+FAILS=0
+PROBE_DONE

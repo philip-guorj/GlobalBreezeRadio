@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <script src="sandbox-bridge.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-bridge.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script>
         // 主题单一真源：在任何样式和首帧之前决定亮/暗，CSS 只认 html.br-light-mode / html.br-dark-mode。
         (function () {
@@ -38,13 +38,13 @@
     <link rel="apple-touch-startup-image" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3)" href="icons/splash-1284x2778.png">
     <link rel="apple-touch-startup-image" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3)" href="icons/splash-1179x2556.png">
     <meta name="description" content="寰宇听风 - 倾听世界">
-    <meta name="version" content="7.1.76">
-    <meta name="app-version-code" content="1529">
+    <meta name="version" content="7.2.3">
+    <meta name="app-version-code" content="1561">
     <title>寰宇听风</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link id="manifestLink" rel="manifest" href="manifest.json?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link id="manifestLink" rel="manifest" href="manifest.json?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615">
     <script>
         // 全局 JS 错误捕获（用于诊断闪退）
         window.onerror = function(msg, url, line, col, err) {
@@ -146,72 +146,72 @@
         })();
     </script>
     <!-- 沙箱专用：规避 sandbox-bridge.js 给 blob:/data: URL 误加 ?sb= 导致媒体播放失败（生产环境自动 no-op） -->
-    <script src="sandbox-media-fix.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stations_data.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="proxy-config.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="stream-router.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-prefetch.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="event-bus.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script src="sandbox-media-fix.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stations_data.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="proxy-config.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stream-router.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-prefetch.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="event-bus.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- P2-③ 轮询治理：/api/v1/stats 单一真源（Promise 去重 + 60s TTL 缓存 + 订阅），必须早于 server-status/station-data -->
-    <script defer src="stats-source.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="stats-source.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- P2-③ 轮询治理：/api/v2/usage/heartbeat 单例收口（单一 30s timer），必须早于 js/user-behavior -->
-    <script defer src="heartbeat-beacon.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="server-status.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="i18n-manager.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="safe-sources.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="api-manager.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-location.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="language-prefs.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-context.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="visualization.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="volume-stabilizer.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="loudness-collector.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-hls.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-util.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-state.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="modules/player-core.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="listen-heartbeat.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="install-hint.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="audio-rum.js?v=7.1.76"></script>
-    <script defer src="quality-tiers.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-media.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-player-page.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-data.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-share.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="query-en.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-1.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-2.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-categories-3.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="favicon-resolver.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-renderer.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-favorites.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-groups.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="settings.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="pure-listen.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-<script defer src="mine-page.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="region-picker.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="user-auth.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="fav-groups-sync.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="js/user-behavior.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="gesture-handler.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="longpress-favorite.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="page-router.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="station-history.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="epg-now.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="playlists_data.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="data-saver.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="heartbeat-beacon.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="server-status.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="i18n-manager.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="safe-sources.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="api-manager.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-location.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="language-prefs.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-context.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="visualization.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="volume-stabilizer.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="loudness-collector.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-hls.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-util.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-state.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="modules/player-core.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="listen-heartbeat.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="install-hint.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="audio-rum.js?v=7.2.3"></script>
+    <script defer src="quality-tiers.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-media.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-player-page.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-data.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-share.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="query-en.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-1.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-2.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-categories-3.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="favicon-resolver.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-renderer.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-favorites.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-groups.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="settings.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="pure-listen.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+<script defer src="mine-page.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="region-picker.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="user-auth.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="fav-groups-sync.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="js/user-behavior.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="gesture-handler.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="longpress-favorite.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="page-router.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="station-history.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="epg-now.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="playlists_data.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="data-saver.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <!-- ===== VIP 权益门控 + Apple 内购（必须在其他业务脚本之前加载 Entitlement）===== -->
-    <script defer src="entitlement.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="iap-apple.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
-    <script defer src="vip-wechat.js?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="entitlement.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="iap-apple.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="vip-wechat.js?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script>
         // ============ showStatusMsg - 已禁用（所有状态栏消息直接忽略）============
         window.showStatusMsg = function() {};
         // ============ Toast 通知 - 已禁用（产品决定：弹出式通知不再展示，保留函数签名兼容调用方）============
         window.showToast = function() {};
     </script>
-    <link rel="stylesheet" href="styles.css?v=7.1.76&sb=00d8c2426a655f39c4f00d8d0edc4615">
+    <link rel="stylesheet" href="styles.css?v=7.2.3&sb=00d8c2426a655f39c4f00d8d0edc4615">
 </head>
 <body>
 
@@ -344,12 +344,12 @@
                 </div>
                 <div class="mine-card" id="mineThemeCard" data-mine-collapse>
                     <div class="mine-card-title">
-                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='13.5' cy='6.5' r='.5' fill='currentColor' stroke='none'/><circle cx='17.5' cy='10.5' r='.5' fill='currentColor' stroke='none'/><circle cx='8.5' cy='7.5' r='.5' fill='currentColor' stroke='none'/><circle cx='6.5' cy='12.5' r='.5' fill='currentColor' stroke='none'/><path d='M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.26-.288-.438-.652-.438-1.125a1.69 1.69 0 0 1 1.698-1.698h1.96C18.298 16.365 22 12.665 22 8c0-4.5-4.5-8-10-8z'/></svg></span><span id="mineThemeTitle">配色方案</span>
+                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='13.5' cy='6.5' r='.5' fill='currentColor' stroke='none'/><circle cx='17.5' cy='10.5' r='.5' fill='currentColor' stroke='none'/><circle cx='8.5' cy='7.5' r='.5' fill='currentColor' stroke='none'/><circle cx='6.5' cy='12.5' r='.5' fill='currentColor' stroke='none'/><path d='M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.26-.288-.438-.652-.438-1.125a1.69 1.69 0 0 1 1.698-1.698h1.96C18.298 16.365 22 12.665 22 8c0-4.5-4.5-8-10-8z'/></svg></span><span id="mineThemeTitle"></span>
                         <span class="mine-row-value" id="mineThemeValue"></span>
                         <span class="mine-card-arrow">▸</span>
                     </div>
                     <div class="mine-card-body" id="mineThemeBody">
-                        <div id="mineThemeModeLabel" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;">亮暗模式</div>
+                        <div id="mineThemeModeLabel" style="font-size:12px;color:var(--gray-500);margin-bottom:8px;"></div>
                         <div class="mine-theme-options" id="mineThemeOptions">
                             <label class="mine-theme-radio"><input type="radio" name="themeMode" value="light" onchange="setDarkModePreference('light')"><span class="radio-label" style="color:var(--gray-700);">浅色方案</span></label>
                             <label class="mine-theme-radio"><input type="radio" name="themeMode" value="dark" onchange="setDarkModePreference('dark')"><span class="radio-label" style="color:var(--gray-300);">深色方案</span></label>
@@ -399,7 +399,7 @@
                 </div>
                 <div class="mine-card" id="mineFontSizeCard" data-mine-collapse>
                     <div class="mine-card-title">
-                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='4 7 4 4 20 4 20 7'/><line x1='9' y1='20' x2='15' y2='20'/><line x1='12' y1='4' x2='12' y2='20'/></svg></span><span id="mineFontSizeCardTitle">文字大小</span>
+                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='4 7 4 4 20 4 20 7'/><line x1='9' y1='20' x2='15' y2='20'/><line x1='12' y1='4' x2='12' y2='20'/></svg></span><span id="mineFontSizeCardTitle"></span>
                         <span class="mine-row-value" id="mineFontSizeValue">标准</span>
                         <span class="mine-card-arrow">▸</span>
                     </div>
@@ -410,7 +410,7 @@
                 <div class="mine-card" id="mineCompactCard" data-mine-collapse>
                     <div class="mine-card-title">
                         <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/></svg></span>
-                        <span id="mineCompactCardTitle">紧凑视图</span>
+                        <span id="mineCompactCardTitle"></span>
                         <span class="mine-row-value" id="mineCompactValue">关</span>
                         <label class="mine-switch" title="开/关">
                             <input type="checkbox" id="mineCompactToggle">
@@ -419,7 +419,26 @@
                         <span class="mine-card-arrow">▸</span>
                     </div>
                     <div class="mine-card-body" id="mineCompactBody">
-                        <div style="font-size:var(--font-12);color:var(--gray-500)" id="mineCompactDesc">首页与探索页卡片缩小一档，一屏看更多台</div>
+                        <div style="font-size:var(--font-12);color:var(--gray-500)" id="mineCompactDesc"></div>
+                    </div>
+                </div>
+                <!-- 1537：分栏方向（仅折叠屏/大屏展开时生效）——近方形折叠屏用宽高比
+                     自动判断会与直觉相反，故开放给用户自选。 -->
+                <div class="mine-card" id="mineFoldAxisCard" data-mine-collapse>
+                    <div class="mine-card-title">
+                        <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='2'/><line x1='12' y1='3' x2='12' y2='21'/></svg></span>
+                        <span id="mineFoldAxisTitle">分栏方向</span>
+                        <span class="mine-row-value" id="mineFoldAxisValue"></span>
+                        <span class="mine-card-arrow">▸</span>
+                    </div>
+                    <div class="mine-card-body" id="mineFoldAxisBody">
+                        <div style="font-size:var(--font-12);color:var(--gray-500);margin-bottom:8px" id="mineFoldAxisDesc"></div>
+                        <div class="mine-lang-options">
+                            <button type="button" class="mine-lang-btn" data-foldaxis="auto" aria-pressed="false">自动</button>
+                            <button type="button" class="mine-lang-btn" data-foldaxis="swap" aria-pressed="false">互换</button>
+                            <button type="button" class="mine-lang-btn" data-foldaxis="h" aria-pressed="false">总是左右</button>
+                            <button type="button" class="mine-lang-btn" data-foldaxis="v" aria-pressed="false">总是上下</button>
+                        </div>
                     </div>
                 </div>
                 <div class="mine-card" id="mineListeningCard" data-mine-collapse data-mine-lazy="_mineLoadListening">
@@ -467,7 +486,7 @@
                                 <div class="mine-sub-body">
                                     <div id="mineSyncModeTabs"></div>
                                     <div id="mineSyncStatus" style="text-align:center;font-size:12px;color:var(--gray-500);margin:8px 0;min-height:18px;"></div>
-                                    <button id="mineSyncNowBtn" onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;">立即同步</button>
+                                    <button id="mineSyncNowBtn" onclick="mineSyncFavorites()" style="width:100%;padding:10px;background:var(--primary);color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500;"></button>
                                 </div>
                             </div>
                         </div>
@@ -498,7 +517,7 @@
         </div>
         <div class="mine-card-body" id="mineUpdateCardBody">
             <div id="mineUpdateRowDesc" style="display:none;font-size:12px;color:var(--gray-500);margin-bottom:8px;">点击检查新版本</div>
-            <div id="mineAboutAppStoreBtn" style="font-size:13px;color:var(--primary);margin-top:8px;cursor:pointer;display:none;" onclick="if(window.openAppStore)window.openAppStore()">🍎 前往 App Store 更新</div>
+            <div id="mineAboutAppStoreBtn" style="font-size:13px;color:var(--primary);margin-top:8px;cursor:pointer;display:none;" onclick="if(window.openAppStore)window.openAppStore()"></div>
             <div id="mineApkDlRow" style="display:none;flex-direction:column;gap:2px;cursor:pointer;" onclick="if(window.downloadAndroidApk)window.downloadAndroidApk()">
                 <span id="mineApkDlText" style="font-size:13px;color:var(--primary);">📲 下载安卓 App（APK）</span>
                 <span id="mineApkDlHint" style="font-size:12px;color:var(--gray-500);">适用于安卓手机，下载后安装即可</span>
@@ -517,20 +536,20 @@
                                 <div class="mine-sub-head" id="mineIosUpdateHintText">iOS 版本请在 App Store 中更新</div>
                             </div>
                             <div class="mine-sub mine-sub-link" id="mineHelpCard" onclick="showHelpGuide()">
-                                <div class="mine-sub-head" id="mineHelpTitle">📖 使用帮助</div>
+                                <div class="mine-sub-head" id="mineHelpTitle"></div>
                                 <span class="mine-sub-chev">›</span>
                             </div>
                             <div class="mine-sub">
-                                <div class="mine-sub-head" id="mineLegalTitle">📋 法律条款</div>
+                                <div class="mine-sub-head" id="mineLegalTitle"></div>
                                 <div class="mine-legal-row" onclick="if(window.openUserAgreement)window.openUserAgreement()">
-                                    <span id="mineEulaTitle">📜 用户协议</span><span class="mine-sub-chev">›</span>
+                                    <span id="mineEulaTitle"></span><span class="mine-sub-chev">›</span>
                                 </div>
                                 <div class="mine-legal-row" onclick="if(window.openPrivacyPolicy)window.openPrivacyPolicy()">
-                                    <span id="minePrivacyTitle">🔒 隐私政策</span><span class="mine-sub-chev">›</span>
+                                    <span id="minePrivacyTitle"></span><span class="mine-sub-chev">›</span>
                                 </div>
                             </div>
                             <div class="mine-sub mine-sub-link" id="mineReportCard" onclick="if(window.openReportFromMine)window.openReportFromMine()">
-                                <div class="mine-sub-head" id="mineReportTitle">⚠️ 举报电台</div>
+                                <div class="mine-sub-head" id="mineReportTitle"></div>
                                 <span class="mine-sub-chev">›</span>
                             </div>
                             <div class="mine-sub" id="mineAboutCard">
@@ -983,7 +1002,7 @@
 
             // ============ Service Worker 注册（本地预览时跳过）============
             if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                navigator.serviceWorker.register('sw.js?v=7.1.76', { scope: '/', updateViaCache: 'none' })
+                navigator.serviceWorker.register('sw.js?v=7.2.3', { scope: '/', updateViaCache: 'none' })
                     .then(function(reg) {
                         console.log('[SW] 注册成功, scope:', reg.scope);
                     })
