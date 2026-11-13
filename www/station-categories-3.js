@@ -1749,7 +1749,32 @@
         _applyFontSizeScale();
         _renderFontSizeCard();
     })();
-    window.addEventListener('language-changed', function () { _syncThemeVisibility(); });
+    // 紧凑视图：自选卡片一档缩小（「我的」→外观）
+    window.isCompactView = function(){ return localStorage.getItem('bCompactView') === '1'; };
+    window._setCompactView = function(on){
+        try { localStorage.setItem('bCompactView', on ? '1' : '0'); } catch(e) {}
+        _applyCompactView();
+    };
+    function _applyCompactView(){
+        var on = (localStorage.getItem('bCompactView') === '1');
+        document.documentElement.classList.toggle('br-compact', on);
+        var tgl = document.getElementById('mineCompactToggle');
+        if(tgl) tgl.checked = (on === true);
+        var t = window.t || function(k){ return k; };
+        document.getElementById('mineCompactCardTitle').textContent = t('mineCompactTitle','紧凑视图');
+        document.getElementById('mineCompactDesc').textContent = t('mineCompactDesc','首页与探索页卡片缩小一档，一屏看更多台');
+        var v = document.getElementById('mineCompactValue');
+        if(v) v.textContent = on ? t('mineCompactOn','开') : t('mineCompactOff','关');
+    }
+    function _initCompact(){
+        var el = document.getElementById('mineCompactToggle');
+        if(el) el.addEventListener('change', function(){ window._setCompactView(this.checked); });
+        _applyCompactView();
+    }
+    if(document.readyState === 'complete') _initCompact();
+    else window.addEventListener('DOMContentLoaded', _initCompact);
+
+    // 会员状态变化
 
     // 会员状态变化（登录 / 购买 / 定时刷新）后：刷新锁标并依门控重算当前主题
     window.addEventListener('br:entitlement-changed', function () {
@@ -1928,7 +1953,7 @@
             var defs = [
                 { id: 'mineHubLanguage', title: 'mineHubLanguage', sub: 'mineHubLanguageSub', cards: ['mineAudibleLangCard', 'mineLanguageCard'] },
                 { id: 'mineHubListen', title: 'mineHubListen', sub: 'mineHubListenSub', cards: ['mineListenModeCard', 'mineGroupPlayCard', 'mineListeningCard'] },
-                { id: 'mineHubAppearance', title: 'mineHubAppearance', sub: 'mineHubAppearanceSub', cards: ['mineThemeCard', 'mineFontSizeCard'] },
+                { id: 'mineHubAppearance', title: 'mineHubAppearance', sub: 'mineHubAppearanceSub', cards: ['mineThemeCard', 'mineFontSizeCard', 'mineCompactCard'] },
                 { id: 'mineHubData', title: 'mineHubData', sub: 'mineHubDataSub', cards: ['mineGroupDataCard', 'mineRegisterCard', 'mineUpdateCard', 'mineGroupAboutCard'] }
             ];
             var anchor = account;
@@ -1975,7 +2000,9 @@
             var oldMore = document.getElementById('mineGroupMore');
             if (oldCommon) oldCommon.style.display = 'none';
             if (oldMore) oldMore.style.display = 'none';
-            window.addEventListener('language-changed', function () {
+            // 语言切换后刷新栏目标题/副标。i18n-manager 的广播走 window.eventBus，
+            // 不是 DOM 事件，原来只挂 addEventListener 永远收不到 → 切语言后栏目标题卡在旧语言。
+            function _refreshHubTitles() {
                 var sums = document.querySelectorAll('#pageMine .mine-hub-summary');
                 for (var k = 0; k < sums.length; k++) {
                     var a = sums[k].querySelector('.mine-hub-title'), b = sums[k].querySelector('.mine-hub-sub');
@@ -1984,7 +2011,12 @@
                 }
                 var statusTitle = document.querySelector('#mineRunningStatusCard .mine-status-title');
                 if (statusTitle) statusTitle.textContent = _hubText('mineRunningStatus', '运行状态');
-            });
+            }
+            window._mineHubRefreshTitles = _refreshHubTitles;
+            window.addEventListener('language-changed', _refreshHubTitles);
+            if (window.eventBus && typeof window.eventBus.on === 'function') {
+                window.eventBus.on('language-changed', _refreshHubTitles);
+            }
         }
         // 进入「我的」页时把所有栏目重置为收起
         window.mineCollapseAll = function () {

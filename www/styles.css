@@ -1383,7 +1383,10 @@
         .br-auth-overlay {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
-            z-index: 30000;
+            /* 2026-11-13：原 30000 低于业务弹窗的 99999（VIP/IAP/微信支付/分享均为
+               fixed+inset:0+z-index:99999）。任一该类弹窗残留就会整屏压住登录卡、
+               吞掉所有点击（「卡片在、按钮点不动」）。登录层必须是全站最高层。 */
+            z-index: 100000;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -4059,6 +4062,10 @@
         /* ============ 分类内容样式 ============ */
         .category-content {
             padding: 16px;
+            /* 1524：外屏（iPhone Duo 466×678）安全区 right 实测 84px，不计入会把
+               「我的收藏」右端『编辑』按钮伸进摄孔不安全区（按钮 right 450 > 安全右沿 382） */
+            padding-left: calc(16px + env(safe-area-inset-left, 0px));
+            padding-right: calc(16px + env(safe-area-inset-right, 0px));
         }
 
         .category-row-count {
@@ -7645,8 +7652,51 @@ html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
     html.br-font-large #pageHome .recommend-grid,
     html.br-font-large .category-content .recommend-grid,
     html.br-font-large .explore-results .category-grid,
-    html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    html.br-font-large #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+    /* ===== 紧凑视图（「我的」→外观，用户自选：卡片一档缩小，提高屏幕密度） =====
+       持久化到 localStorage(bCompactView)，生效类 html.br-compact。只缩小「首页推荐/探索结果/分类结果」卡片网格的一档，
+       不碰歌单五星/收藏星、dot、标签：字号档位（7642行）与网格档位互相持有，避免互相覆盖。 */
+    .mine-switch{display:inline-flex;align-items:center;margin-left:auto;padding-left:10px}
+    .mine-switch input{position:absolute;opacity:0}
+    .mine-switch-track{width:38px;height:22px;border-radius:11px;background:var(--gray-400);position:relative;transition:background .2s}
+    .mine-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s}
+    .mine-switch input:checked + .mine-switch-track{background:var(--primary)}
+    .mine-switch input:checked + .mine-switch-track .mine-switch-thumb{transform:translateX(16px)}
+
+    /* 卡片网格：一档缩小（每档分别对应一个媒体查询宽度） */
+    html.br-compact #pageHome .recommend-grid,
+    html.br-compact .category-content .recommend-grid,
+    html.br-compact .explore-results .category-grid,
+    html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ gap:10px }
+    @media (min-width:480px){
+      html.br-compact #pageHome .recommend-grid,
+      html.br-compact .category-content .recommend-grid,
+      html.br-compact .explore-results .category-grid,
+      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ grid-template-columns:repeat(auto-fill,minmax(82px,1fr)) }
+    }
+    @media (max-width:479px){
+      html.br-compact #pageHome .recommend-grid,
+      html.br-compact .category-content .recommend-grid,
+      html.br-compact .explore-results .category-grid,
+      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ grid-template-columns:repeat(4,minmax(0,1fr)) }
+    }
+    @media (max-width:349px){
+      html.br-compact #pageHome .recommend-grid,
+      html.br-compact .category-content .recommend-grid,
+      html.br-compact .explore-results .category-grid,
+      html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){ grid-template-columns:repeat(3,minmax(0,1fr)) }
+    }
+
+    /* 卡片内容一档小：名称等 */
+    html.br-compact #pageHome .recommend-grid .recommend-card-name,
+    html.br-compact .explore-results .category-grid .category-card-name,
+    html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-name,
+    html.br-compact #pageHome .recommend-grid .recommend-card-meta,
+    html.br-compact #pageHome .recommend-grid .recommend-card-icon{ font-size:var(--font-11) }
+    html.br-compact #pageHome .recommend-grid .recommend-card-meta,
+    html.br-compact #pageHome .recommend-grid .recommend-card-icon{ height:22px }
 
 /* 方卡只留台标、台名、收藏星、真实音质与延迟圆点；国旗等其余信息进详情。 */
 #pageHome .recommend-grid .recommend-card-meta,
@@ -7992,7 +8042,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     .pl-sim-grid { max-height: calc(100dvh - 150px); }
 }
 
-/* 实验：折叠屏半开横屏 · 上下分栏（G3 探索，详见 PLAN §8）
+/* 实验：折叠屏半开竖屏 · 上下分栏（G3 探索，详见 PLAN §8）
    触发：html.pl-fold-split（由 ?plfold=<0..1> 打开，localStorage 持久化）。
    --pl-fold-y：折痕 y 占视口高度的比例（0.5=正中，由 JS 注入，改 ?plfold= 即可调）；
    --pl-hinge ：折痕物理死区总高（默认 24px，估算）。所有分栏边界由这两个量推导，
@@ -8003,7 +8053,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
    前提/限制：假设 iOS/WKWebView 把双屏汇报为 1 个连续视口（未验证）；
          折痕位置为估算，真机可能偏移；信息/相似页上半屏仅页标题（无图标+台名），
          图标统一上半屏需后续加共享身份条（待 P1 探针）。 */
-@media (orientation: landscape) {
+@media (orientation: portrait) {
     html.pl-fold-split {
         --pl-fold-y: 0.5;      /* JS 会用 ?plfold= 的值覆盖 */
         --pl-hinge: 24px;     /* 折痕死区，真机校准点 */
@@ -8048,7 +8098,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     html.pl-fold-split .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
 }
 
-/* 实验：折叠屏半开竖屏 · 左右分栏（1510 / G3 探索，详见 PLAN §10）
+/* 实验：折叠屏半开横屏 · 左右分栏（1510 / G3 探索，详见 PLAN §10）
    触发：html.pl-fold-vsplit（由 ?plvfold=<0..1> 打开，localStorage 持久化，off 关闭）。
    --pl-fold-x : 折痕 x 占视口宽度比例（0.5=正中，JS 注入，改 ?plvfold= 即可调）；
    --pl-hinge-x: 折痕物理死区总宽（默认 24px，估算，真机校准点）。
@@ -8062,7 +8112,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
    .pl-dots / .pl-close 挂在 .pl-viewport 上会跨折痕 → 分栏下隐藏三点、关闭键留右屏右上。
    前提/限制：同 §9 —— WKWebView 是否把半开双屏报为 1 个连续视口未验证；
          iOS 无 viewport segments 标准 API，折痕 x 为估算，正式版待 P1 真机探针回填。 */
-@media (orientation: portrait) {
+@media (orientation: landscape) {
     html.pl-fold-vsplit {
         --pl-fold-x: 0.5;       /* JS 会用 ?plvfold= 的值覆盖 */
         --pl-hinge-x: 24px;    /* 折痕死区，真机校准点 */
@@ -8127,4 +8177,15 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     /* 跨折痕的全局浮层 */
     html.pl-fold-vsplit .pl-dots { display: none; }
     html.pl-fold-vsplit .pl-close { right: calc(11px + env(safe-area-inset-right, 0px)); }
+}
+
+/* 1525：左右分栏（pl-fold-vsplit）落到矮横屏（max-height<=500）时，左屏封面内容会溢出，
+   压缩 dial / 控制区，保证播放键不被裁（844×390 实测 play=CLIPPED）。
+   置于文件末尾，确保覆盖上方 @media (orientation: landscape) 块内的同名规则。 */
+@media (orientation: landscape) and (max-height: 500px) {
+    html.pl-fold-vsplit .pl-dial { width: min(40vh, 120px); }
+    html.pl-fold-vsplit .pl-name { margin-top: 6px; font-size: 15px; }
+    html.pl-fold-vsplit .pl-src { margin-top: 6px; }
+    html.pl-fold-vsplit .pl-ctrls { margin-top: 6px; gap: 12px; }
+    html.pl-fold-vsplit .pl-play { width: 44px; height: 44px; }
 }
