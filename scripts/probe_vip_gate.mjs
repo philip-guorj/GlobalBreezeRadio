@@ -15,8 +15,10 @@ const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', 
 const { window } = dom;
 const document = window.document;
 
-window.innerWidth = 900;
-window.innerHeight = 1000; // 竖屏、短边 900 >= 600 → 命中折叠分栏阈值
+window.innerWidth = 700;
+window.innerHeight = 900; // 竖屏、短边 900 >= 600 → 命中极简页折叠分栏阈值
+// 1570：宽度 700 < 840，刻意避开「主界面双栏」——本探针只验全屏 modal 形态下的
+// VIP 边界（双栏形态另有 scripts/probe_main_split.mjs）。
 if (!window.matchMedia) {
     window.matchMedia = function () {
         return { matches: false, addEventListener() {}, removeEventListener() {} };

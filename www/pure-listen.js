@@ -47,9 +47,46 @@
         return document.documentElement.classList.contains('pl-fold-vsplit');
     }
 
+    // 1570：主界面折叠双栏（左栏主界面 + 右栏内嵌极简页）。
+    // 真源是 html.br-main-split；控制器只挂/摘这一类，各处行为统一读它。
+    function mainSplitOn() {
+        return document.documentElement.classList.contains('br-main-split');
+    }
+    // 双栏判定阈值（用户 2026-11-14 口径：宽 ≥ 840px 展开态）。
+    // 高度护栏 600 是必要非充分条件：844×390 这类「够宽但很矮」的横屏手机
+    // 劈开后左栏列表与右栏封面都放不下，沿用 DEV_FOLD_MIN_SHORT 同口径。
+    var MAIN_SPLIT_MIN_W = 840;
+    var MAIN_SPLIT_MIN_SHORT = 600;
+    function mainSplitWanted() {
+        if (_foldDisabled) return false;
+        // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
+        if (!(_isBundle || _isSandbox)) return false;
+        // 未登录时不劈：styles.css 对 `body:not(.br-authenticated) .app-container /
+        // .bottom-nav` 是 display:none !important，左栏本身不存在，只会在登录卡旁边
+        // 留一块孤立播放栏。登录后 user-auth.js 会派发 br:auth-changed 触发重算。
+        try {
+            if (!document.body || !document.body.classList.contains('br-authenticated')) return false;
+        } catch (e) { return false; }
+        if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
+        if (Math.min(window.innerWidth, window.innerHeight) < MAIN_SPLIT_MIN_SHORT) return false;
+        var axis = foldAxis();
+        // master-detail 本身是左右概念：用户选「总是上下」→ 不启用双栏。
+        if (axis === 'v') return false;
+        if (axis === 'h') return true;
+        if (axis === 'auto'
+            && Math.min(window.innerWidth, window.innerHeight) >= LARGE_SCREEN_MIN_SHORT) return true;
+        var landscape = window.innerWidth > window.innerHeight;
+        if (axis === 'swap') landscape = !landscape;
+        return landscape;
+    }
+    // 当前是否以「右栏内嵌」形态呈现（由控制器挂 .pl-embed）。
+    var _embed = false;
+
     // applyFoldMode 定义在 buildDOM() 内部；「我的 → 分栏方向」在 IIFE 顶层
     // 需要触发重算，用这个引用桥接（buildDOM 执行后才有值）。
     var _applyFoldMode = null;
+    // 主界面双栏控制器重算入口（文件末尾定义后回填），供 open() 之前对齐状态。
+    var _applyMainSplit = null;
 
     // ── 1537：分栏方向（用户可设）─────────────────────────────────────
     // 背景：近方形折叠屏（OPPO Find N5 内屏 2248×2480，宽高仅差约 10%）
@@ -69,6 +106,53 @@
         try { v = localStorage.getItem(FOLD_AXIS_KEY) || 'auto'; } catch (e) {}
         return (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
     }
+
+    // ── 环境与尺寸护栏（1570：从 buildDOM 内部上移到 IIFE 顶层）──────────────
+    // 原为 buildDOM 的局部变量，只有极简页建过 DOM 之后才存在；1570 的
+    // 「主界面折叠双栏」控制器必须在**页面加载时**就判定（不能等用户点开极简页），
+    // 故上移。判定口径一字未改：环境（原生壳 / 沙箱域）+ 显式开关 + 短边否决。
+    var DEV_FOLD_MIN_SHORT = 600;
+    // 1549：大屏无物理折痕设备（iPad / 平板）短边阈值。>= 此值一律用左右分栏
+    // （左屏极简播放常驻 + 右屏电台信息/相似切换）；折叠机内屏 691/763、
+    // iPhone Duo 669、普通手机均 < 900，行为不变。依据：pl-fold-split 是给半开
+    // 折叠屏「中间有折痕」设计的（上半屏身份、下半屏主体、留 50dvh 缓冲带），
+    // 连续屏上那半屏留白会把三页内容挤没，实测 iPad 竖屏 1032x1376 中间约
+    // 1000px 全空。CSS 已去掉 orientation 外壳（1540），竖屏挂 vsplit 可正常生效。
+    var LARGE_SCREEN_MIN_SHORT = 900;
+    var _foldDisabled = false;
+    var _isBundle = false, _isSandbox = false, _minShort = DEV_FOLD_MIN_SHORT;
+    try {
+        var _qs = new URLSearchParams(location.search);
+        var _df = _qs.get('pldevfold');
+        if (_df === null) { try { _df = localStorage.getItem('pldevfold'); } catch (e) {} }
+        if (_df === 'off' || _df === '0') {
+            _foldDisabled = true;
+            try { localStorage.setItem('pldevfold', 'off'); } catch (e) {}
+        } else {
+            if (_df === 'on' || _df === '1') { try { localStorage.removeItem('pldevfold'); } catch (e) {} }
+            var _p = location.protocol;
+            _isBundle = (_p === 'capacitor:' || _p === 'capacitor-file:' || _p === 'file:');
+            // 1537：安卓原生壳的 origin 不是 capacitor:// —— Capacitor 的
+            // androidScheme 默认是 "https"、hostname 默认 "localhost"
+            // （Bridge.CAPACITOR_HTTPS_SCHEME / CapConfig 默认值），即 https://localhost。
+            // 只按协议嗅探会让安卓折叠屏永远走不到分栏默认值。这里改用 Capacitor
+            // 官方能力判定：原生壳（iOS+Android）一律视作 bundle，不会把本地 http
+            // 调试误判成原生。
+            try {
+                if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+                    && window.Capacitor.isNativePlatform()) {
+                    _isBundle = true;
+                }
+            } catch (e) {}
+            _isSandbox = /(^|\.)dev\.breezeradio\.com\.cn$/i.test(location.hostname);
+            var _fm = _qs.get('plfoldmin');
+            if (_fm !== null) {
+                var _fmn = parseFloat(_fm);
+                if (!isNaN(_fmn) && _fmn >= 0) _minShort = _fmn;
+            }
+        }
+    } catch (e) {}
+
 
     // 切台序列源 = 主页（推荐页）实际存在的全部栏目（1391 插入：主页所有栏目都是切换对象，
     // 以主页 DOM 为准动态收集，主页加栏目后极简页自动跟上）。SRC_SECTIONS 仅作键→文案映射
@@ -663,49 +747,9 @@
         // ?plfoldmin=<px> 覆盖否决阈值，0 = 不设门槛。
         // 方向重算：折叠/展开时 App 窗口会在不同视口间切换（Duo 实测 951×669 ↔ 466×678）；
         //       只在启动时算一次会残留错误状态，故 resize / orientationchange 防抖重算。
-        var DEV_FOLD_MIN_SHORT = 600;
-        // 1549：大屏无物理折痕设备（iPad / 平板）短边阈值。>= 此值一律用左右分栏
-        // （左屏极简播放常驻 + 右屏电台信息/相似切换）；折叠机内屏 691/763、
-        // iPhone Duo 669、普通手机均 < 900，行为不变。依据：pl-fold-split 是给半开
-        // 折叠屏「中间有折痕」设计的（上半屏身份、下半屏主体、留 50dvh 缓冲带），
-        // 连续屏上那半屏留白会把三页内容挤没，实测 iPad 竖屏 1032x1376 中间约
-        // 1000px 全空。CSS 已去掉 orientation 外壳（1540），竖屏挂 vsplit 可正常生效。
-        var LARGE_SCREEN_MIN_SHORT = 900;
-        var _foldDisabled = false;
-        var _isBundle = false, _isSandbox = false, _minShort = DEV_FOLD_MIN_SHORT;
-        try {
-            var _qs = new URLSearchParams(location.search);
-            var _df = _qs.get('pldevfold');
-            if (_df === null) { try { _df = localStorage.getItem('pldevfold'); } catch (e) {} }
-            if (_df === 'off' || _df === '0') {
-                _foldDisabled = true;
-                try { localStorage.setItem('pldevfold', 'off'); } catch (e) {}
-            } else {
-                if (_df === 'on' || _df === '1') { try { localStorage.removeItem('pldevfold'); } catch (e) {} }
-                var _p = location.protocol;
-                _isBundle = (_p === 'capacitor:' || _p === 'capacitor-file:' || _p === 'file:');
-                // 1537：安卓原生壳的 origin 不是 capacitor:// —— Capacitor 的
-                // androidScheme 默认是 "https"、hostname 默认 "localhost"
-                // （Bridge.CAPACITOR_HTTPS_SCHEME / CapConfig 默认值），即
-                // https://localhost。只按协议嗅探会让安卓折叠屏永远走不到分栏默认值
-                // （实测安卓 origin 下 cls 无任何 pl-fold-* 类，而同一份代码在
-                //  capacitor:// 与沙箱域下都正常分栏）。
-                // 这里改用 Capacitor 官方能力判定：原生壳（iOS+Android）一律视作 bundle，
-                // 比硬编码 "https://localhost" 稳——不会把本地 http 调试误判成原生。
-                try {
-                    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
-                        && window.Capacitor.isNativePlatform()) {
-                        _isBundle = true;
-                    }
-                } catch (e) {}
-                _isSandbox = /(^|\.)dev\.breezeradio\.com\.cn$/i.test(location.hostname);
-                var _fm = _qs.get('plfoldmin');
-                if (_fm !== null) {
-                    var _fmn = parseFloat(_fm);
-                    if (!isNaN(_fmn) && _fmn >= 0) _minShort = _fmn;
-                }
-            }
-        } catch (e) {}
+        // 1570：DEV_FOLD_MIN_SHORT / LARGE_SCREEN_MIN_SHORT / _foldDisabled /
+        // _isBundle / _isSandbox / _minShort 已上移到 IIFE 顶层（见 vsplitOn 之后），
+        // 供「主界面折叠双栏」控制器在页面加载时判定环境与尺寸。此处直接用闭包变量。
 
         // 显式参数：URL > localStorage；返回 null 表示未显式指定。
         function foldExplicit(name) {
@@ -759,6 +803,15 @@
         }
         function applyFoldMode() {
             var html = document.documentElement;
+            // 1570：主界面双栏下，极简页只占右栏、内部是单页三页循环；
+            // 若再挂 pl-fold-*，右栏会被二次劈成「左半封面 + 右半信息」——错位。
+            // 两套布局互斥：双栏优先，直接把分栏类与折痕变量清空后返回。
+            if (mainSplitOn()) {
+                html.classList.remove('pl-fold-split', 'pl-fold-vsplit');
+                html.style.removeProperty('--pl-fold-y');
+                html.style.removeProperty('--pl-fold-x');
+                return;
+            }
             var defs = [
                 { name: 'plfold',  cls: 'pl-fold-split',  cssVar: '--pl-fold-y' },
                 { name: 'plvfold', cls: 'pl-fold-vsplit', cssVar: '--pl-fold-x' }
@@ -1502,9 +1555,12 @@
         if (el.hint) {
             // 1530：分栏下切页入口在右屏底部（点箭头），左屏提示语要与实际控件对齐，
             // 否则仍写着「左右滑翻页」、用户不知道右屏可点。
-            el.hint.textContent = vsplitOn()
-                ? t('pureHintVsplit', '左屏上滑换台 · 右屏点箭头或左右滑切换简介/相似 · 顶部下滑退出')
-                : t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出');
+            // 1570：内嵌右栏形态没有「退出」（右栏是常驻的），不再提示顶部下滑退出。
+            el.hint.textContent = _embed
+                ? t('pureHintEmbed', '上下滑换台 · 左右滑或点箭头翻页')
+                : (vsplitOn()
+                    ? t('pureHintVsplit', '左屏上滑换台 · 右屏点箭头或左右滑切换简介/相似 · 顶部下滑退出')
+                    : t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出'));
         }
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
@@ -1738,7 +1794,20 @@
             var vip = isVipNow();
             if (state.lastVip !== null && vip !== state.lastVip) {
                 // 1433：VIP 到期/退出登录 → 极简页静默回落到标准界面（不提示、不打断播放）
-                if (!vip) { try { close(); } catch (e) {} try { syncEntries(); } catch (e) {} }
+                if (!vip) {
+                    if (_embed) {
+                        // 1570：内嵌右栏不能关（它就是主界面的一半）→ 改为归一到封面页，
+                        // 并清掉已加载的 VIP 内容，避免「到期后仍停在信息/相似页」。
+                        try { setPane(0, true); } catch (e) {}
+                        state.aiFor = '';
+                        state.similar = [];
+                        try { renderStation(); } catch (e) {}
+                        try { syncEntries(); } catch (e) {}
+                    } else {
+                        try { close(); } catch (e) {}
+                        try { syncEntries(); } catch (e) {}
+                    }
+                }
                 var st2 = currentStation();
                 if (st2) { renderAIBlock(st2); loadSimilar(st2); }
             }
@@ -1750,19 +1819,51 @@
     }
 
     // ---------- 开/关 ----------
-    function open() {
-        if (state.open) return;
+    // 1570：embed=true = 「主界面折叠双栏」右栏内嵌形态。与全屏 modal 的差别只有四点：
+    //   ① 不 inert 背景（左栏主界面必须可交互）；
+    //   ② 不锁 body 滚动（左栏列表要能滚）；
+    //   ③ 不抢焦点（否则用户一点左栏就被拽回右栏播放键）；
+    //   ④ aria-modal 去掉、role 改 region（不是弹窗，是常驻栏）。
+    // 其余初始化（面板、切台源、轮询、收藏星、定时钮）完全共用，避免两套状态。
+    function applyEmbedMode(on) {
+        _embed = !!on;
+        if (!root) return;
+        if (on) {
+            root.classList.add('pl-embed');
+            root.removeAttribute('aria-modal');
+            root.setAttribute('role', 'region');
+            root.setAttribute('aria-label', t('pureTitle', '极简播放'));
+            try { document.body.classList.add('pl-embed-open'); } catch (e) {}
+        } else {
+            root.classList.remove('pl-embed');
+            root.setAttribute('role', 'dialog');
+            root.setAttribute('aria-modal', 'true');
+            root.removeAttribute('aria-label');
+            try { document.body.classList.remove('pl-embed-open'); } catch (e) {}
+        }
+        try { renderStaticLabels(); } catch (e) {}   // 提示语随形态切换
+    }
+
+    function openCore(embed) {
+        if (state.open) {
+            if (!!embed !== _embed) applyEmbedMode(embed);
+            return;
+        }
         // 1569（用户口径）：呼出不再设 VIP 闸门——非 VIP 也能打开极简播放页看封面；
         // 「电台信息 / 相似电台」两页由 setPane 的内容层门控拦截（showVipPrompt）。
-        // 与 station-player-page.js:927 的既定注释（「呼出动作不再设 VIP 闸门」）恢复一致。
         ensureDom();
-        // 1569：每次开页重算分栏类——VIP 状态可能已在后台变化（到期/开通），
-        // 且非 VIP 不应复用上次残留的 pl-fold-*（否则右/下半屏空白错位）。
+        // 1569：每次开页重算分栏类——VIP 状态可能已在后台变化（到期/开通）。
+        // 1570：内嵌形态下 applyFoldMode 会因 br-main-split 清空 pl-fold-*，
+        // 保证右栏内部是单页三页循环、不会被再劈成两半。
         try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
+        if (embed) applyEmbedMode(true);
         bindAudioSync();
         state.open = true;
-        try { _returnFocus = document.activeElement; } catch (e) {}
-        setBackgroundInert(true);
+        if (!embed) {
+            try { _returnFocus = document.activeElement; } catch (e) {}
+            setBackgroundInert(true);
+            try { document.body.classList.add('pl-open'); } catch (e) {}
+        }
         root.removeAttribute('aria-hidden');
         try { root.inert = false; } catch (e) {}
         state.pane = 0;
@@ -1772,7 +1873,6 @@
         state.aiFor = '';
         setPane(0, true);
         root.classList.add('pl-active');
-        try { document.body.classList.add('pl-open'); } catch (e) {}
         renderStation();
         renderStaticLabels();
         syncEntries();
@@ -1787,8 +1887,9 @@
         renderPlayState(!currentPlayingNow()); // 1407：权威源初值
         refreshStar();            // 1419：收藏星初值
         renderSleepBtn();         // 1419：定时钮初值（含模块级已运行滴答的接管重绘）
-        setTimeout(function () { try { el.playBtn.focus({ preventScroll: true }); } catch (e) {} }, 30);
+        if (!embed) setTimeout(function () { try { el.playBtn.focus({ preventScroll: true }); } catch (e) {} }, 30);
     }
+    function open() { openCore(false); }
 
     function stopSrcRefresh() {
         if (state.srcTimer) { clearInterval(state.srcTimer); state.srcTimer = null; }
@@ -1803,6 +1904,9 @@
         }, 2000);
     }
     function close() {
+        // 1570：内嵌态（主界面右栏）不是弹窗，任何「关闭」入口（× / 左滑 / 顶部下滑 /
+        // Esc / 权益变化）都不应把右栏收掉——收起由控制器 applyMainSplit() 统一负责。
+        if (_embed) return;
         if (!state.open) return;
         state.open = false;
         root.classList.remove('pl-active');
@@ -1820,6 +1924,13 @@
             if (_returnFocus && _returnFocus.focus && document.contains(_returnFocus)) _returnFocus.focus({ preventScroll: true });
         } catch (e) {}
         _returnFocus = null;
+    }
+    // 1570：内嵌形态专用收起——先摘 .pl-embed（解除 close() 的 guard）再走标准关闭，
+    // 并把左栏的 aria-hidden / inert 一并复原（内嵌态本来就没设，保险起见清一次）。
+    function closeEmbed() {
+        if (!_embed && !state.open) return;
+        applyEmbedMode(false);
+        if (state.open) close();
     }
 
     // ---------- 入口事件（登录页/我的页分段钮，事件委托绑一次；登录卡 innerHTML 会被重建） ----------
@@ -1871,6 +1982,10 @@
         open: open,
         close: close,
         isOpen: function () { return state.open; },
+        // ── 1570：主界面折叠双栏（左栏主界面 + 右栏极简页）──────────────
+        // isMainSplit(): 当前是否处于双栏；refreshMainSplit(): 立即重算（改窗口/设置后可用）
+        isMainSplit: function () { return mainSplitOn(); },
+        refreshMainSplit: function () { applyMainSplit(); return mainSplitOn(); },
         // ── 1537：分栏方向（我的 → 外观 → 分栏方向）─────────────────
         // getFoldAxis(): 'auto' | 'swap' | 'h' | 'v'
         // setFoldAxis(v): 写入后立即重算分栏、归一当前页、并刷新入口 UI
@@ -1880,6 +1995,8 @@
             try { localStorage.setItem(FOLD_AXIS_KEY, val); } catch (e) {}
             // applyFoldMode 在 buildDOM 内，这里通过桥接引用调用
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
+            // 1570：分栏方向变了可能让双栏该开/该关（选「总是上下」= 不启用双栏）
+            try { scheduleMainSplit(); } catch (e) {}
             // 分栏形态变了：重跑 setPane 清掉/补上封面的 pl-pane-on，
             // 否则退出左右分栏时封面会残留（1532 修过的重叠问题）
             try { setPane(state.pane, true); } catch (e) {}
@@ -1913,6 +2030,62 @@
             return r;
         };
     })();
+
+    // ---------- 1570：主界面折叠双栏控制器 ----------
+    // 口径（用户 2026-11-14）：「主界面折叠双栏」，左栏可以切换主页、探索和我的页面，
+    // 右栏用极简页，VIP 可切换电台信息和相似电台页。
+    // 左栏零改动：.app-container / .sticky-header / .bottom-nav 由 CSS 收束到左栏宽度，
+    //   底部导航仍是原有 switchPage('home'|'explore'|'mine')，切页逻辑一行没动。
+    // 右栏：极简页以 .pl-embed 常驻（非 modal）；pane 0/1/2 仍是单页三页循环，
+    //   非 VIP 由 setPane 的内容层门控拦在封面，VIP 可翻到信息/相似（1569 已就位）。
+    // 与 pl-fold-*（极简页自带分栏）互斥：后者是「一张封面劈两半」，双栏下会与
+    //   「左栏主界面」抢空间 → applyFoldMode 在 br-main-split 下清空分栏类。
+    var _mainSplitTimer = null;
+    function applyMainSplit() {
+        var want = mainSplitWanted();
+        var html = document.documentElement;
+        var had = html.classList.contains('br-main-split');
+        if (want) {
+            if (!root) {
+                try { ensureDom(); } catch (e) { return; }
+            }
+            if (!had) html.classList.add('br-main-split');
+            // 顺序要紧：先挂 br-main-split，applyFoldMode 才会清掉 pl-fold-*。
+            try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
+            try { openCore(true); } catch (e) { console.error('[pure-listen] embed open failed:', e); }
+        } else {
+            if (had) html.classList.remove('br-main-split');
+            try { closeEmbed(); } catch (e) {}
+            try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
+        }
+        try { renderStaticLabels(); } catch (e) {}
+    }
+    _applyMainSplit = applyMainSplit;
+
+    function scheduleMainSplit() {
+        if (_mainSplitTimer) clearTimeout(_mainSplitTimer);
+        _mainSplitTimer = setTimeout(function () {
+            _mainSplitTimer = null;
+            applyMainSplit();
+        }, 150);
+    }
+    window.addEventListener('resize', scheduleMainSplit);
+    window.addEventListener('orientationchange', scheduleMainSplit);
+    // 登录/登出后视觉骨架才存在（未登录时 .app-container 是 display:none），必须重算
+    window.addEventListener('br:auth-changed', scheduleMainSplit);
+
+    // 启动同步：折叠机展开/内屏热挂载时视口可能晚于脚本落定，分多档兜底重算。
+    (function initMainSplit() {
+        var run = function () { try { applyMainSplit(); } catch (e) {} };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { setTimeout(run, 0); });
+        } else {
+            setTimeout(run, 0);
+        }
+        setTimeout(run, 400);
+        setTimeout(run, 1200);
+    })();
+
 
     // 1537：分栏方向卡的初次同步。
     // 必须在启动时就跑一次 —— 原先只在 open()（打开极简播放页）里调用，

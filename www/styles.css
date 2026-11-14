@@ -8586,3 +8586,68 @@ html:not(.br-dark-mode) .pl-sim-card:active {
 .pl-sim-grid {
     gap: 20px 14px;
 }
+
+/* =====================================================================
+   1570：主界面折叠双栏（左栏主界面 + 右栏极简播放页）
+   口径（用户 2026-11-14）：「主界面折叠双栏」，左栏可以切换主页、探索和我的
+   页面，右栏用极简页，VIP 可切换电台信息和相似电台页。
+
+   触发：html.br-main-split —— 由 pure-listen.js 的 applyMainSplit() 判定并挂类。
+   判定（JS 侧，见 mainSplitWanted）：原生壳/沙箱 + 视口宽 ≥ 840px
+   + 短边 ≥ 600px + 分栏方向为左右（用户选「总是上下」时不启用）。
+
+   为什么用「收束四个 fixed 容器」而不是改结构：
+     主界面骨架是 .app-container（流内）+ .sticky-header / .bottom-nav /
+     .bottom-player-bar（body 直接子元素、fixed + left:50% translateX）。
+     双栏只需把它们的中点定位改成「左栏起点 + 左栏宽度」，DOM 结构与
+     switchPage 逻辑一行都不用动 —— 奥卡姆：最少新代码、最不易错。
+
+   左栏宽 = min(560px, 50dvw - 12px)：
+     · 手机上不可能到 840，规则不生效；
+     · 折叠机内屏展开（约 700~800）取半屏，左右等宽；
+     · 平板上封顶 560px，避免左栏被拉成一条超宽列表、右栏封面被挤窄。
+   折痕死区 24px 与 pl-fold-* 同口径（真机校准点），右栏从折痕右沿起算。
+   ===================================================================== */
+html.br-main-split {
+    --br-split-left: min(560px, calc(50dvw - 12px));
+    --br-split-hinge: 24px;
+    --br-split-right: max(0px, calc(100dvw - var(--br-split-left) - var(--br-split-hinge)));
+}
+
+/* 左栏：主界面四个容器统一收束（含 ≥801px 的 max-width:100% 放开规则，本段在后、优先级更高） */
+html.br-main-split .app-container,
+html.br-main-split .sticky-header,
+html.br-main-split .bottom-nav,
+html.br-main-split .bottom-player-bar {
+    left: env(safe-area-inset-left, 0px);
+    right: auto;
+    width: var(--br-split-left);
+    max-width: var(--br-split-left);
+    margin: 0;
+    transform: none;
+}
+/* 右栏常驻完整播放页，左栏不再重复一条迷你播放条（否则同一播放状态出现两套控件） */
+html.br-main-split .bottom-player-bar { display: none; }
+
+/* 右栏：极简页内嵌（.pl-embed 由 JS 挂上）。只改定位，不动内部三页布局 ——
+   内嵌是「单页三页循环」，不是 pl-fold-vsplit 那种「一张封面劈两半」。 */
+html.br-main-split .pl-view.pl-embed {
+    left: calc(env(safe-area-inset-left, 0px) + var(--br-split-left) + var(--br-split-hinge));
+    right: env(safe-area-inset-right, 0px);
+    top: 0;
+    bottom: 0;
+    width: auto;
+    height: auto;
+    /* 右栏无顶栏/底栏遮挡，但对齐左栏视觉留白：不再叠加额外 safe-area */
+    --pl-dial-size: min(calc(var(--br-split-right) * 0.66), 250px);
+}
+html.br-main-split .pl-view.pl-embed .pl-name { max-width: 100%; font-size: 18px; }
+html.br-main-split .pl-view.pl-embed .pl-hero { width: 100%; }
+html.br-main-split .pl-view.pl-embed .pl-info-card,
+html.br-main-split .pl-view.pl-embed .pl-sim-grid { width: 100%; max-width: 360px; }
+html.br-main-split .pl-view.pl-embed .pl-panel-title { font-size: 13px; }
+/* 内嵌态没有「退出」概念（右栏是常驻栏），隐藏 × 与顶部下滑退出提示语义 */
+html.br-main-split .pl-view.pl-embed .pl-close { display: none; }
+html.br-main-split .pl-view.pl-embed .pl-hint { font-size: 10px; opacity: 0.7; }
+/* 内嵌态不是 modal：不吃 body 滚动锁（左栏列表要能滚），此处仅作语义标记 */
+body.pl-embed-open { overflow: visible; }
