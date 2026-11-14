@@ -15,10 +15,11 @@ const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', 
 const { window } = dom;
 const document = window.document;
 
-window.innerWidth = 700;
-window.innerHeight = 900; // 竖屏、短边 900 >= 600 → 命中极简页折叠分栏阈值
-// 1570：宽度 700 < 840，刻意避开「主界面双栏」——本探针只验全屏 modal 形态下的
-// VIP 边界（双栏形态另有 scripts/probe_main_split.mjs）。
+window.innerWidth = 610;
+window.innerHeight = 900; // 竖屏、短边 610 >= DEV_FOLD_MIN_SHORT(600) → 命中极简页折叠分栏阈值
+// 1573：宽度取 610（< MAIN_SPLIT_MIN_W=620），刻意避开「主界面双栏」的几何口径——
+// 1573 起「几何够分栏」的设备极简页不再自带 pl-fold-*（形态互斥），
+// 本探针要验的是「不可双栏设备上的全屏 modal 形态 + VIP 边界」（双栏另有 probe_main_split.mjs）。
 if (!window.matchMedia) {
     window.matchMedia = function () {
         return { matches: false, addEventListener() {}, removeEventListener() {} };

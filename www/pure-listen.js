@@ -52,11 +52,16 @@
     function mainSplitOn() {
         return document.documentElement.classList.contains('br-main-split');
     }
-    // 双栏判定阈值（用户 2026-11-14 口径：宽 ≥ 840px 展开态）。
-    // 高度护栏 600 是必要非充分条件：844×390 这类「够宽但很矮」的横屏手机
-    // 劈开后左栏列表与右栏封面都放不下，沿用 DEV_FOLD_MIN_SHORT 同口径。
-    var MAIN_SPLIT_MIN_W = 840;
-    var MAIN_SPLIT_MIN_SHORT = 600;
+    // 双栏判定阈值（1573 下调：原 840 把折叠机内屏整个排除在外）。
+    // 依据：折叠机展开内屏的 CSS 视口宽度实测多在 690~780（Find N5 / Z Fold 系列
+    // 内屏约 700~760，Duo 951），840 的旧门槛导致「内屏永远进不了双栏」——
+    // 用户的观感就是「左半是封面、右半是电台信息」，即全屏极简页自带的
+    // pl-fold-vsplit 在生效，而双栏从没被启用过。
+    // 新口径（与极简页 pl-fold 同源，不再各自一套）：
+    //   宽 ≥ 620（半屏 310，左列表/右封面都能放下）+ 短边 ≥ 560（否决 844×390、
+    //   932×430 这类横放手机）+ 横向（axis=auto 时）。
+    var MAIN_SPLIT_MIN_W = 620;
+    var MAIN_SPLIT_MIN_SHORT = 560;
     // ── 1572（用户口径修正）：双栏改为「按需触发」，不再自动开 ─────────────
     // 用户原话：「内屏展开、可以左右分栏的状态下，初始显示宽屏的单栏，点击迷你
     // 播放栏右端的箭头后，右栏显示极简播放页，左栏显示竖屏的页面（主页/探索/我的）」。
@@ -67,27 +72,33 @@
     // 初始 false → 宽屏单栏；关掉 App 再开也回到单栏（不落 localStorage，避免
     // 「某次点过就永久双栏」这种不可见的粘滞状态）。
     var _mainSplitActive = false;
-    function canMainSplit() {
+    // 1573：几何可分栏（不看登录态）。单独抽出，是因为 foldEnvDefault() 也要用它
+    // 做「形态互斥」——登录态在页面加载早期会抖动（user-auth 异步回填），
+    // 若把它掺进互斥判定，会出现「先挂 pl-fold-vsplit、登录后又不摘」的残留。
+    // 1573 再收紧一处：不再要求「横向」。双栏的入口是**用户点箭头**这个显式意图，
+    // 只要几何放得下就该开——否则近方形内屏竖持（如 720×760）会被 auto 档的
+    // 宽高比规则挡在门外，用户点了箭头却没反应，只能退回全屏极简页。
+    // 「宽>高」这条历史规则只服务于极简页自动分栏（pl-fold-*），不适用于此。
+    function splitGeometryOk() {
         if (_foldDisabled) return false;
         // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
         if (!(_isBundle || _isSandbox)) return false;
+        if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
+        if (Math.min(window.innerWidth, window.innerHeight) < MAIN_SPLIT_MIN_SHORT) return false;
+        // master-detail 本身是左右概念：用户设「总是上下」→ 不提供左右双栏，
+        // 箭头退回原有的全屏极简页（保留用户设置的否决权）。
+        if (foldAxis() === 'v') return false;
+        return true;
+    }
+    function canMainSplit() {
+        if (!splitGeometryOk()) return false;
         // 未登录时不劈：styles.css 对 `body:not(.br-authenticated) .app-container /
         // .bottom-nav` 是 display:none !important，左栏本身不存在，只会在登录卡旁边
         // 留一块孤立播放栏。登录后 user-auth.js 会派发 br:auth-changed 触发重算。
         try {
             if (!document.body || !document.body.classList.contains('br-authenticated')) return false;
         } catch (e) { return false; }
-        if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
-        if (Math.min(window.innerWidth, window.innerHeight) < MAIN_SPLIT_MIN_SHORT) return false;
-        var axis = foldAxis();
-        // master-detail 本身是左右概念：用户选「总是上下」→ 不提供左右双栏。
-        if (axis === 'v') return false;
-        if (axis === 'h') return true;
-        if (axis === 'auto'
-            && Math.min(window.innerWidth, window.innerHeight) >= LARGE_SCREEN_MIN_SHORT) return true;
-        var landscape = window.innerWidth > window.innerHeight;
-        if (axis === 'swap') landscape = !landscape;
-        return landscape;
+        return true;
     }
     // 实际是否要渲染双栏 = 用户意图 ∧ 当前仍具备能力
     function mainSplitWanted() {
@@ -795,6 +806,15 @@
         // 1537：用户设置（foldAxis）优先于此处的方向规则。
         function foldEnvDefault(name) {
             if (_foldDisabled) return null;
+            // 1573：几何上能做「主界面双栏」的设备，极简页不再自带分栏。
+            // 原因（用户 2026-11-14 反馈的困惑来源）：宽屏下并存两套分栏——
+            //   ① 主界面双栏（左主页/右极简页）；
+            //   ② 极简页自带左右分栏（左半封面 + 右半信息/相似）。
+            // 用户点箭头想进 ①，但当时阈值 840 把内屏排除在外，实际进的是 ②，
+            // 于是看到「左栏是极简播放页、右栏是电台信息页」，与预期相反。
+            // 统一口径：几何够分栏 = 只有 ①（不吃箭头/点台标都是全屏单页或双栏），
+            // 几何不够 = 保留 ②（窄屏/竖屏下的历史行为不变）。
+            if (splitGeometryOk()) return null;
             // 1569（用户口径）：分栏形态只服务 VIP——非 VIP 的极简页固定在单屏封面，
             // 信息/相似两页不可达，右/下半屏没有内容，挂 pl-fold-* 只会得到空半屏。
             if (!isVipNow()) return null;

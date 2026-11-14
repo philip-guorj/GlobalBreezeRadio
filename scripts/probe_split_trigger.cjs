@@ -89,7 +89,7 @@ const box = (s) => {
     vw: window.innerWidth,
   }));
   check('② 点箭头后挂 br-main-split', s2.split === true, JSON.stringify(s2.app));
-  check('② 左栏收束为竖屏宽度（≈480，且 < 半屏）', s2.app && s2.app.w >= 440 && s2.app.w <= 500, s2.app && String(s2.app.w));
+  check('② 左栏收束为半屏口径 min(560,50vw-12)', s2.app && s2.app.w === Math.min(560, Math.floor(s2.vw / 2) - 12), s2.app && String(s2.app.w));
   check('② 顶栏与左栏同宽同位', s2.header && Math.abs(s2.header.w - s2.app.w) <= 1 && Math.abs(s2.header.x - s2.app.x) <= 1, JSON.stringify(s2.header));
   check('② 底栏与左栏同宽同位', s2.nav && Math.abs(s2.nav.w - s2.app.w) <= 1 && Math.abs(s2.nav.x - s2.app.x) <= 1, JSON.stringify(s2.nav));
   check('② 左栏迷你播放条隐藏（右栏已是完整播放页）', s2.miniVisible === false);

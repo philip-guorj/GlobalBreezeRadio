@@ -12,10 +12,16 @@ const { chromium } = require('playwright');
 
 const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615';
 const CASES = [
+    // 1573 关键回归：折叠机展开内屏（宽 < 840）必须能进双栏。
+    // 旧阈值 840 把它排除在外，点了箭头只会退回全屏极简页 + pl-fold-vsplit，
+    // 表现为「左半封面、右半电台信息」——用户报的就是这个。
+    { name: '折叠内屏 780x700（1573 新增）', w: 780, h: 700, expectSplit: true },
+    { name: '折叠内屏 720x760（近方形竖持）', w: 720, h: 760, expectSplit: true },
     { name: '折叠机内屏 900x1000', w: 900, h: 1000, expectSplit: true },
     { name: '桌面宽屏 1200x900', w: 1200, h: 900, expectSplit: true },
     { name: '普通手机 430x932', w: 430, h: 932, expectSplit: false },
     { name: '够宽但很矮 844x390', w: 844, h: 390, expectSplit: false },
+    { name: '手机横放 932x430', w: 932, h: 430, expectSplit: false },
 ];
 
 (async () => {
@@ -63,8 +69,11 @@ const CASES = [
             else {
                 const hinge = r.plBox.x - (r.appBox.x + r.appBox.w);
                 if (r.appBox.w < 300) errs.push(`左栏宽 ${r.appBox.w} 过窄`);
-                // 1572：左栏呈现「竖屏页面」→ 宽度应接近手机竖屏（≤500）
-                if (r.appBox.w > 500) errs.push(`左栏宽 ${r.appBox.w} 超过竖屏口径 500`);
+                // 1573 口径：左栏「半屏」显示主页/搜索/我的 → 宽 = min(560, 50dvw-12px)
+                const wantLeft = Math.min(560, Math.floor(r.vw / 2) - 12);
+                if (Math.abs(r.appBox.w - wantLeft) > 1) {
+                    errs.push(`左栏宽 ${r.appBox.w} ≠ 半屏口径 ${wantLeft}`);
+                }
                 if (hinge < 20 || hinge > 30) errs.push(`折痕死区 ${hinge}px（期望 ~24）`);
                 if (r.plBox.x + r.plBox.w > r.vw + 1) errs.push('右栏超出视口');
             }

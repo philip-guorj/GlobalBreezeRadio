@@ -104,8 +104,8 @@ await wait(800);
 check('⑥ 降级后内嵌页仍在（不关闭）', PL.isOpen() && root().classList.contains('pl-embed'));
 check('⑥ 降级后自动归一回归封面（不再停在 VIP 页）', dotOn(0));
 
-// ⑦ 视口收窄到手机宽（700 < 840）→ 能力失效，自动退出双栏
-window.innerWidth = 700;
+// ⑦ 视口收窄到「不够分栏」（560 < MAIN_SPLIT_MIN_W=620）→ 能力失效，自动退出双栏
+window.innerWidth = 560;
 window.innerHeight = 900;
 window.dispatchEvent(new window.Event('resize'));
 await wait(260);
@@ -138,6 +138,31 @@ window.dispatchEvent(new window.Event('resize'));
 await wait(260);
 check('⑪ 退出后 resize 不自动重开双栏', !cls().includes('br-main-split'), cls());
 check('⑪ 左栏解除一切限制（无 pl-embed-open）', !document.body.classList.contains('pl-embed-open'));
+
+// ⑫ 1573 核心回归：折叠内屏典型尺寸（780×700，宽 < 旧阈值 840）
+//    a) 必须判定为可双栏；b) 未进双栏时「全屏极简页」不得再自带 pl-fold-*，
+//    否则用户看到的就是「左半封面 + 右半信息页」（老非报的困惑）。
+window.innerWidth = 780;
+window.innerHeight = 700;
+window.dispatchEvent(new window.Event('resize'));
+await wait(260);
+check('⑫ 780x700 内屏 canMainSplit() 为 true（旧 840 门槛已修复）', PL.canMainSplit() === true);
+window.__vip = true;
+PL.open();                       // 全屏（非内嵌）呼出
+await wait(60);
+check('⑫ 全屏极简页不挂 pl-fold-*（形态互斥）', !/pl-fold-/.test(cls()), cls());
+check('⑫ 全屏极简页为单页形态（pl-active、无 pl-embed）',
+    root().classList.contains('pl-active') && !root().classList.contains('pl-embed'));
+document.getElementById('plDotNext').click();
+check('⑫ 单页形态下 VIP 可直接翻到信息页', dotOn(1));
+PL.close();
+await wait(60);
+
+// ⑬ 同一尺寸下点箭头 → 进双栏，右栏仍单页三页循环
+check('⑬ 780x700 enterMainSplit() 成功', PL.enterMainSplit() === true && cls().includes('br-main-split'), cls());
+check('⑬ 双栏下仍无 pl-fold-*', !/pl-fold-/.test(cls()), cls());
+document.getElementById('plDotNext').click();
+check('⑬ 右栏可翻信息页（三页循环）', dotOn(1));
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} FAILED`);
 process.exit(fails ? 1 : 0);
