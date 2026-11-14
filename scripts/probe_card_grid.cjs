@@ -68,6 +68,9 @@ const CASES = [
             // DOM / 同一条 CSS 规则，而不是「量不到」。
             let g = document.querySelector('#pageHome .recommend-grid') || document.querySelector('.recommend-grid');
             let injected = false;
+            // 网格骨架已渲染但卡片数据还没到（异步慢加载）时，同样按「缺席」处理，
+            // 否则会量到空网格、拿不到卡片，探针偶发假失败。
+            if (g && !g.querySelector('.recommend-card,.station-card,.category-card')) g = null;
             if (!g) {
                 // 必须挂在 #pageHome 内才命中 `#pageHome .recommend-grid` 这条选择器；
                 // 个别档位连 #pageHome 都还没建出来，就补建一个容器。
@@ -95,8 +98,18 @@ const CASES = [
             const bb = card.getBoundingClientRect();
             const icon = card.querySelector('[class$="-icon"]');
             const name = card.querySelector('[class$="-name"]');
+            // 1576：首页不止一个 .recommend-grid（猜你喜欢 / 我的收藏 / 附近 /
+            // 场景歌单各一栏），任何一栏漏改都会让用户看到「那块卡片还是变大」。
+            // 遍历所有可见网格，逐个核对列宽。
+            const allGrids = [...document.querySelectorAll('.recommend-grid')]
+                .filter((x) => x.getBoundingClientRect().width > 0 &&
+                    x.querySelector('.recommend-card,.station-card,.category-card'))
+                .map((x) => {
+                    const c = getComputedStyle(x).gridTemplateColumns.split(' ').filter(Boolean);
+                    return { key: x.id || x.getAttribute('data-list-grid') || 'grid', n: c.length, colW: c[0] };
+                });
             return {
-                injected: injected,
+                injected: injected, allGrids: allGrids,
                 gridW: +g.getBoundingClientRect().width.toFixed(1),
                 n: cols.length, colWidths: cols,
                 gap: cs.columnGap, justify: cs.justifyContent,
@@ -114,6 +127,9 @@ const CASES = [
         check(`${c.tag} gap = ${c.gap}`, r.gap === c.gap, r.gap);
         check(`${c.tag} justify-content = center（余量不摊进列间）`, r.justify === 'center', r.justify);
         check(`${c.tag} 卡片宽 = ${c.col}px`, Math.abs(r.cardW - c.col) < 0.6, String(r.cardW));
+        check(`${c.tag} 页面所有可见 .recommend-grid 列宽均为 ${c.col}px（含我的收藏栏）`,
+            r.allGrids.length > 0 && r.allGrids.every((x) => Math.abs(parseFloat(x.colW) - c.col) < 0.6),
+            r.allGrids.map((x) => `${x.key}:${x.n}列/${x.colW}`).join(' '));
     }
 
     const dims = (x) => `${x.cardW}x${x.cardH} icon=${x.iconW} font=${x.nameFont}`;
