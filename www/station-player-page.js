@@ -755,8 +755,13 @@
                 if (e.target.closest && e.target.closest('.spp-mini-timerbtn')) {
                     return;
                 }
-                // 展开箭头单击直接打开
+                // 展开箭头单击：1572 起优先「进入左右双栏」（折叠机展开内屏 = 左栏主界面 +
+                // 右栏极简页）；不具备分栏条件（手机竖屏 / 窄窗 / 未登录）时才退回打开全屏极简页。
                 if (e.target.closest('.spp-mini-expand')) {
+                    if (window.PureListen && typeof window.PureListen.enterMainSplit === 'function'
+                        && window.PureListen.enterMainSplit()) {
+                        return;
+                    }
                     if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
                     return;
                 }

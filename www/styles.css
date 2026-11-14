@@ -8602,14 +8602,18 @@ html:not(.br-dark-mode) .pl-sim-card:active {
      双栏只需把它们的中点定位改成「左栏起点 + 左栏宽度」，DOM 结构与
      switchPage 逻辑一行都不用动 —— 奥卡姆：最少新代码、最不易错。
 
-   左栏宽 = min(560px, 50dvw - 12px)：
+   左栏宽 = min(480px, 50dvw - 12px)（1572 口径：左栏呈现「竖屏页面」）：
      · 手机上不可能到 840，规则不生效；
-     · 折叠机内屏展开（约 700~800）取半屏，左右等宽；
-     · 平板上封顶 560px，避免左栏被拉成一条超宽列表、右栏封面被挤窄。
+     · 折叠机内屏展开（约 700~800）取半屏 ≈ 340~390，等于手机竖屏宽度；
+     · 平板/桌面封顶 480px（≈ 主流手机竖屏宽度），右栏吃掉剩余空间，
+       而不是把左栏拉成一条超宽列表、右栏封面被挤窄。
    折痕死区 24px 与 pl-fold-* 同口径（真机校准点），右栏从折痕右沿起算。
+
+   1572：改为「按需触发」——html.br-main-split 只在用户点迷你播放栏右端箭头后
+   才由 JS 挂上；初始是宽屏单栏，右栏 × 退出后也回到单栏。
    ===================================================================== */
 html.br-main-split {
-    --br-split-left: min(560px, calc(50dvw - 12px));
+    --br-split-left: min(480px, calc(50dvw - 12px));
     --br-split-hinge: 24px;
     --br-split-right: max(0px, calc(100dvw - var(--br-split-left) - var(--br-split-hinge)));
 }
@@ -8625,6 +8629,16 @@ html.br-main-split .bottom-player-bar {
     max-width: var(--br-split-left);
     margin: 0;
     transform: none;
+}
+/* 左栏必须「像手机竖屏」：≥768px 断点给 .app-container 加了上下 20px 外边距、
+   圆角、阴影（宽屏居中窄柱观感），双栏下要全部抹平，否则左栏是一张悬浮卡片，
+   与右栏的整屏极简页割裂。 */
+html.br-main-split .app-container {
+    /* 与 .sticky-header 的 left 对齐：流内元素靠 margin-left 让开左侧安全区 */
+    margin: 0 0 0 env(safe-area-inset-left, 0px);
+    border-radius: 0;
+    box-shadow: none;
+    overflow-x: hidden;
 }
 /* 右栏常驻完整播放页，左栏不再重复一条迷你播放条（否则同一播放状态出现两套控件） */
 html.br-main-split .bottom-player-bar { display: none; }

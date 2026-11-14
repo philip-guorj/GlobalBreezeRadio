@@ -57,13 +57,18 @@
     // 劈开后左栏列表与右栏封面都放不下，沿用 DEV_FOLD_MIN_SHORT 同口径。
     var MAIN_SPLIT_MIN_W = 840;
     var MAIN_SPLIT_MIN_SHORT = 600;
-    // 1571：用户主动点了右栏右上角 ×（关闭双栏）→ 本次会话内不再自动开。
-    // 只存内存不落 localStorage：重启/重开 App 恢复默认双栏。
-    // 单栏态想主动恢复，用 window.PureListen.setMainSplit(true)。
-    var _userClosedSplit = false;
-    function mainSplitWanted() {
+    // ── 1572（用户口径修正）：双栏改为「按需触发」，不再自动开 ─────────────
+    // 用户原话：「内屏展开、可以左右分栏的状态下，初始显示宽屏的单栏，点击迷你
+    // 播放栏右端的箭头后，右栏显示极简播放页，左栏显示竖屏的页面（主页/探索/我的）」。
+    // 因此拆成两层：
+    //   canMainSplit()    = 纯能力判定（环境/尺寸/登录态/方向），任何时刻可问；
+    //   _mainSplitActive  = 用户意图（仅内存，本次运行有效），由
+    //                       enterMainSplit()（点箭头）/ exitMainSplit()（点右栏 ×）改写。
+    // 初始 false → 宽屏单栏；关掉 App 再开也回到单栏（不落 localStorage，避免
+    // 「某次点过就永久双栏」这种不可见的粘滞状态）。
+    var _mainSplitActive = false;
+    function canMainSplit() {
         if (_foldDisabled) return false;
-        if (_userClosedSplit) return false;
         // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
         if (!(_isBundle || _isSandbox)) return false;
         // 未登录时不劈：styles.css 对 `body:not(.br-authenticated) .app-container /
@@ -75,7 +80,7 @@
         if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
         if (Math.min(window.innerWidth, window.innerHeight) < MAIN_SPLIT_MIN_SHORT) return false;
         var axis = foldAxis();
-        // master-detail 本身是左右概念：用户选「总是上下」→ 不启用双栏。
+        // master-detail 本身是左右概念：用户选「总是上下」→ 不提供左右双栏。
         if (axis === 'v') return false;
         if (axis === 'h') return true;
         if (axis === 'auto'
@@ -83,6 +88,10 @@
         var landscape = window.innerWidth > window.innerHeight;
         if (axis === 'swap') landscape = !landscape;
         return landscape;
+    }
+    // 实际是否要渲染双栏 = 用户意图 ∧ 当前仍具备能力
+    function mainSplitWanted() {
+        return _mainSplitActive && canMainSplit();
     }
     // 当前是否以「右栏内嵌」形态呈现（由控制器挂 .pl-embed）。
     var _embed = false;
@@ -2008,16 +2017,18 @@
         open: open,
         close: close,
         isOpen: function () { return state.open; },
-        // ── 1570：主界面折叠双栏（左栏主界面 + 右栏极简页）──────────────
-        // isMainSplit(): 当前是否处于双栏；refreshMainSplit(): 立即重算（改窗口/设置后可用）
+        // ── 1570/1572：主界面折叠双栏（左栏主界面 + 右栏极简页）──────────────
+        // 1572 起改为按需触发：初始单栏，点迷你播放栏右端箭头才进双栏。
         isMainSplit: function () { return mainSplitOn(); },
+        canMainSplit: function () { return canMainSplit(); },
+        // enterMainSplit(): 点箭头调用。成功进双栏返回 true；当前不具备分栏条件返回 false
+        //   （调用方据此决定是否退回「打开全屏极简页」的老行为）。
+        enterMainSplit: function () { return enterMainSplit(); },
+        // exitMainSplit(): 等同点右栏 ×，回到宽屏单栏。
+        exitMainSplit: function () { exitMainSplit(); return mainSplitOn(); },
         refreshMainSplit: function () { applyMainSplit(); return mainSplitOn(); },
-        // setMainSplit(false) = 手动恢复单栏（等同点右栏 ×）；true = 解除手动关闭、按默认规则重算
-        setMainSplit: function (on) {
-            _userClosedSplit = !on;
-            applyMainSplit();
-            return mainSplitOn();
-        },
+        // setMainSplit(true/false)：调试/程序化入口，语义同 enter/exit
+        setMainSplit: function (on) { return on ? enterMainSplit() : (exitMainSplit(), false); },
         // ── 1537：分栏方向（我的 → 外观 → 分栏方向）─────────────────
         // getFoldAxis(): 'auto' | 'swap' | 'h' | 'v'
         // setFoldAxis(v): 写入后立即重算分栏、归一当前页、并刷新入口 UI
@@ -2025,9 +2036,6 @@
         setFoldAxis: function (v) {
             var val = (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
             try { localStorage.setItem(FOLD_AXIS_KEY, val); } catch (e) {}
-            // 1571：用户显式选「总是左右」= 明确想要左右排布，解除「点 × 手动关闭双栏」的记忆，
-            // 避免出现「选了总是左右却还是单栏」的死角（否则唯一的恢复路径只有重启 App）。
-            if (val === 'h') _userClosedSplit = false;
             // applyFoldMode 在 buildDOM 内，这里通过桥接引用调用
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
             // 1570：分栏方向变了可能让双栏该开/该关（选「总是上下」= 不启用双栏）
@@ -2077,6 +2085,9 @@
     //   「左栏主界面」抢空间 → applyFoldMode 在 br-main-split 下清空分栏类。
     var _mainSplitTimer = null;
     function applyMainSplit() {
+        // 1572：能力不再满足（窗口变窄 / 登出 / 改成「总是上下」）→ 清掉用户意图，
+        // 否则意图会残留：用户下次展开内屏时「明明没点箭头却已是双栏」，等于退回自动档。
+        if (_mainSplitActive && !canMainSplit()) _mainSplitActive = false;
         var want = mainSplitWanted();
         var html = document.documentElement;
         var had = html.classList.contains('br-main-split');
@@ -2097,11 +2108,19 @@
     }
     _applyMainSplit = applyMainSplit;
 
-    // 1571（用户口径）：右栏右上角 × 关闭双栏、恢复单栏。
-    // 只记内存，不写 localStorage —— 重启 App 恢复默认双栏；
-    // 本次会话内 resize / 折叠展开也不会把它又弹回来（否则按钮看起来没生效）。
+    // 1572：进入双栏（迷你播放栏右端箭头触发）。不具备分栏条件时返回 false，
+    // 调用方（station-player-page.js）据此退回「打开全屏极简页」的原行为。
+    function enterMainSplit() {
+        if (!canMainSplit()) return false;
+        _mainSplitActive = true;
+        applyMainSplit();
+        return mainSplitOn();
+    }
+
+    // 1571/1572：右栏右上角 × = 退出双栏、恢复宽屏单栏。
+    // 1572 起「退出」就是清用户意图（默认档即单栏），不需要额外的「已关闭」记忆。
     function exitMainSplit() {
-        _userClosedSplit = true;
+        _mainSplitActive = false;
         applyMainSplit();
     }
 

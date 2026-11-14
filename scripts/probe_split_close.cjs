@@ -11,10 +11,10 @@ const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615
     let fails = 0;
     const check = (n, c, x = '') => { console.log((c ? 'PASS' : 'FAIL') + '  ' + n + (x ? '  :: ' + x : '')); if (!c) fails++; };
 
-    // 模拟已登录（仅 CSS 骨架）并启用双栏
+    // 模拟已登录（仅 CSS 骨架）并进入双栏（1572：不再自动开，必须显式 enter）
     await p.evaluate(() => {
         document.body.classList.add('br-authenticated');
-        window.PureListen.refreshMainSplit();
+        window.PureListen.enterMainSplit();
     });
     await p.waitForTimeout(700);
 
@@ -30,7 +30,7 @@ const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615
             vw: window.innerWidth,
         };
     });
-    check('双栏已启用', s1.split);
+    check('enterMainSplit() 后双栏已启用', s1.split);
     check('右栏 × 可见', s1.visible, JSON.stringify(s1.box));
     check('× 在右栏右上（未出视口）', s1.visible && s1.box.x + s1.box.w <= s1.vw, JSON.stringify(s1.box));
     // 沙箱默认英文，标签随语言；两种都要认
