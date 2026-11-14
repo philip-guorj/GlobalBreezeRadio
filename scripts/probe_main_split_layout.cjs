@@ -1,9 +1,13 @@
-// 真·浏览器版布局探针（Playwright）：1570/1572 主界面折叠双栏
+// 真·浏览器版布局探针（Playwright）：主界面折叠双栏（1574 方向分流）
 // 目的：jsdom 只能验行为，验不了 CSS 几何。这里在沙箱真实页面上量盒子，
 // 确认「左栏收束 + 右栏内嵌 + 折痕死区 + 底部导航不出界」。
 //
+// 1574：左右主界面双栏只在 h 方向（auto 档=横屏）提供；v 方向（竖屏）
+// 不挂 br-main-split，改由全屏极简页自带 pl-fold-split 做上下分栏。
+// 因此 CASES 必须按横/竖分别给 expectSplit，不能只看尺寸够不够。
+//
 // 1572 起双栏是「按需触发」：初始为宽屏单栏，必须显式 enterMainSplit()（= 点迷你条
-// 右端箭头）才进双栏。因此本探针先 ask canMainSplit()（能力），再 enterMainSplit()。
+// 右端箭头）才进双栏。本探针先 ask canMainSplit()（能力），再 enterMainSplit()。
 //
 // 注意：主界面骨架在**未登录**时是 display:none（styles.css 对
 // `body:not(.br-authenticated) .app-container/.bottom-nav` 用 !important 隐藏），
@@ -12,16 +16,17 @@ const { chromium } = require('playwright');
 
 const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615';
 const CASES = [
-    // 1573 关键回归：折叠机展开内屏（宽 < 840）必须能进双栏。
-    // 旧阈值 840 把它排除在外，点了箭头只会退回全屏极简页 + pl-fold-vsplit，
-    // 表现为「左半封面、右半电台信息」——用户报的就是这个。
-    { name: '折叠内屏 780x700（1573 新增）', w: 780, h: 700, expectSplit: true },
-    { name: '折叠内屏 720x760（近方形竖持）', w: 720, h: 760, expectSplit: true },
-    { name: '折叠机内屏 900x1000', w: 900, h: 1000, expectSplit: true },
-    { name: '桌面宽屏 1200x900', w: 1200, h: 900, expectSplit: true },
-    { name: '普通手机 430x932', w: 430, h: 932, expectSplit: false },
-    { name: '够宽但很矮 844x390', w: 844, h: 390, expectSplit: false },
-    { name: '手机横放 932x430', w: 932, h: 430, expectSplit: false },
+    // ── h 方向（横屏）→ 主界面左右双栏 ──
+    { name: '折叠内屏横持 780x700', w: 780, h: 700, expectSplit: true, expectDir: 'h' },
+    { name: '折叠内屏横持 760x680', w: 760, h: 680, expectSplit: true, expectDir: 'h' },
+    { name: '桌面宽屏 1200x900', w: 1200, h: 900, expectSplit: true, expectDir: 'h' },
+    // ── v 方向（竖屏）→ 不进主界面双栏 ──
+    { name: '折叠内屏竖持 720x760', w: 720, h: 760, expectSplit: false, expectDir: 'v' },
+    { name: '平板竖屏 900x1000', w: 900, h: 1000, expectSplit: false, expectDir: 'v' },
+    // ── 几何不够分栏 ──
+    { name: '普通手机 430x932', w: 430, h: 932, expectSplit: false, expectDir: 'v' },
+    { name: '够宽但很矮 844x390', w: 844, h: 390, expectSplit: false, expectDir: 'h' },
+    { name: '手机横放 932x430', w: 932, h: 430, expectSplit: false, expectDir: 'h' },
 ];
 
 (async () => {
@@ -46,6 +51,7 @@ const CASES = [
             };
             return {
                 initialSplit, can, split,
+                dir: PL ? PL.getSplitDirection() : null,
                 cls: document.documentElement.className,
                 embed: !!q('#pureListenView.pl-embed'),
                 active: !!q('#pureListenView.pl-active'),
@@ -61,6 +67,7 @@ const CASES = [
         });
         const errs = [];
         if (r.initialSplit) errs.push('1572 起初始应为单栏，却已挂 br-main-split');
+        if (r.dir !== c.expectDir) errs.push(`splitDirection=${r.dir} 期望 ${c.expectDir}`);
         if (r.can !== c.expectSplit) errs.push(`canMainSplit=${r.can} 期望 ${c.expectSplit}`);
         if (r.split !== c.expectSplit) errs.push(`enterMainSplit=${r.split} 期望 ${c.expectSplit}`);
         if (r.split) {

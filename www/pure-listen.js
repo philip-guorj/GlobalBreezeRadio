@@ -75,23 +75,36 @@
     // 1573：几何可分栏（不看登录态）。单独抽出，是因为 foldEnvDefault() 也要用它
     // 做「形态互斥」——登录态在页面加载早期会抖动（user-auth 异步回填），
     // 若把它掺进互斥判定，会出现「先挂 pl-fold-vsplit、登录后又不摘」的残留。
-    // 1573 再收紧一处：不再要求「横向」。双栏的入口是**用户点箭头**这个显式意图，
-    // 只要几何放得下就该开——否则近方形内屏竖持（如 720×760）会被 auto 档的
-    // 宽高比规则挡在门外，用户点了箭头却没反应，只能退回全屏极简页。
-    // 「宽>高」这条历史规则只服务于极简页自动分栏（pl-fold-*），不适用于此。
+    // 1573 去掉「必须横向」：点箭头是显式意图，不再用 auto 档宽高比单独拦几何。
+    // 1574 起方向改由 splitDirection() 统一决定（见下），本函数只管「几何放不放得下」。
     function splitGeometryOk() {
         if (_foldDisabled) return false;
         // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
         if (!(_isBundle || _isSandbox)) return false;
         if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
         if (Math.min(window.innerWidth, window.innerHeight) < MAIN_SPLIT_MIN_SHORT) return false;
-        // master-detail 本身是左右概念：用户设「总是上下」→ 不提供左右双栏，
-        // 箭头退回原有的全屏极简页（保留用户设置的否决权）。
-        if (foldAxis() === 'v') return false;
         return true;
+    }
+    // ── 1574（用户口径）：「左右分屏限定在一个屏幕方向，另外一个上下分屏」──────
+    // 单一真源：按「分栏方向」设置 + 当前视口方向，返回本次该用哪种形态。
+    //   h = 左右方向 → 主界面左右双栏（左=主页/搜索/我的，右=极简页三页）
+    //   v = 上下方向 → 不进主界面双栏；点箭头打开全屏极简页的上下分栏
+    //                  （pl-fold-split，上半屏身份 + 下半屏主体，三页循环）
+    // auto：横屏→h，竖屏→v；swap：互换；h/v：用户强制，不随转屏变。
+    // 用它一处决定所有行为，避免「主界面双栏」与「极简页自带分栏」各判一次方向、
+    // 转屏时两套结论打架（1573 之前正是这种不一致造成「左封面右信息」的困惑）。
+    function splitDirection() {
+        var axis = foldAxis();
+        if (axis === 'h') return 'h';
+        if (axis === 'v') return 'v';
+        var landscape = window.innerWidth > window.innerHeight;
+        if (axis === 'swap') landscape = !landscape;
+        return landscape ? 'h' : 'v';
     }
     function canMainSplit() {
         if (!splitGeometryOk()) return false;
+        // 1574：只有「左右方向」才提供主界面左右双栏；上下方向让箭头退回全屏极简页。
+        if (splitDirection() !== 'h') return false;
         // 未登录时不劈：styles.css 对 `body:not(.br-authenticated) .app-container /
         // .bottom-nav` 是 display:none !important，左栏本身不存在，只会在登录卡旁边
         // 留一块孤立播放栏。登录后 user-auth.js 会派发 br:auth-changed 触发重算。
@@ -806,15 +819,24 @@
         // 1537：用户设置（foldAxis）优先于此处的方向规则。
         function foldEnvDefault(name) {
             if (_foldDisabled) return null;
-            // 1573：几何上能做「主界面双栏」的设备，极简页不再自带分栏。
-            // 原因（用户 2026-11-14 反馈的困惑来源）：宽屏下并存两套分栏——
-            //   ① 主界面双栏（左主页/右极简页）；
-            //   ② 极简页自带左右分栏（左半封面 + 右半信息/相似）。
-            // 用户点箭头想进 ①，但当时阈值 840 把内屏排除在外，实际进的是 ②，
-            // 于是看到「左栏是极简播放页、右栏是电台信息页」，与预期相反。
-            // 统一口径：几何够分栏 = 只有 ①（不吃箭头/点台标都是全屏单页或双栏），
-            // 几何不够 = 保留 ②（窄屏/竖屏下的历史行为不变）。
-            if (splitGeometryOk()) return null;
+            // 1574：可分栏几何下，形态由 splitDirection() 一处决定，两套分栏严格互斥：
+            //   h（左右方向）→ 极简页不自带分栏：点箭头进主界面左右双栏；不点箭头
+            //     时是全屏单页三页循环。这样既不会「左半封面+右半信息」（1573 的
+            //     困惑来源），也不会与主界面双栏叠成三层。
+            //   v（上下方向）→ 主界面双栏不启用，极简页挂 pl-fold-split（上下分栏：
+            //     上半屏身份 + 下半屏主体）。这就是用户要的「另一个方向上下分屏」。
+            // 注：可分栏几何下 applyFoldMode 会按方向统一裁决（含显式 ?plfold /
+            //   ?plvfold 调试参数），本函数只负责给出「环境默认」的返回值。
+            //   真机折痕校准改用 --br-split-hinge（左右）与 --pl-hinge（上下）。
+            if (splitGeometryOk()) {
+                if (mainSplitOn() || splitDirection() === 'h') return null;
+                // 上下分栏对全体用户开放（1569 的「分栏仅 VIP」只适用于左右分栏：
+                // 那套的右半屏是信息/相似，非 VIP 会空半屏；上下分栏的下半屏是
+                // 封面页控制区，本来就有内容）。VIP 差异仍由 setPane 内容层门控，
+                // 非 VIP 停在封面页，信息/相似两页不可达。
+                return name === 'plfold' ? '0.5' : null;
+            }
+            // 几何不够分栏（窄屏手机 / 矮横屏）：保留 1549 以来的历史规则、一字不动。
             // 1569（用户口径）：分栏形态只服务 VIP——非 VIP 的极简页固定在单屏封面，
             // 信息/相似两页不可达，右/下半屏没有内容，挂 pl-fold-* 只会得到空半屏。
             if (!isVipNow()) return null;
@@ -839,8 +861,11 @@
             var html = document.documentElement;
             // 1570：主界面双栏下，极简页只占右栏、内部是单页三页循环；
             // 若再挂 pl-fold-*，右栏会被二次劈成「左半封面 + 右半信息」——错位。
-            // 两套布局互斥：双栏优先，直接把分栏类与折痕变量清空后返回。
-            if (mainSplitOn()) {
+            // 1574：把互斥扩到「整个 h 方向」——用户要「左右分屏限定在一个屏幕
+            // 方向」，所以横屏下极简页一律不自带分栏（含显式 ?plvfold 实验参数），
+            // 要么是全屏单页三页循环，要么是主界面左右双栏的右栏。
+            // 两套布局互斥：直接把分栏类与折痕变量清空后返回。
+            if (mainSplitOn() || (splitGeometryOk() && splitDirection() === 'h')) {
                 html.classList.remove('pl-fold-split', 'pl-fold-vsplit');
                 html.style.removeProperty('--pl-fold-y');
                 html.style.removeProperty('--pl-fold-x');
@@ -2041,6 +2066,8 @@
         // 1572 起改为按需触发：初始单栏，点迷你播放栏右端箭头才进双栏。
         isMainSplit: function () { return mainSplitOn(); },
         canMainSplit: function () { return canMainSplit(); },
+        // 1574：'h'=左右方向（主界面双栏）/ 'v'=上下方向（极简页上下分栏）
+        getSplitDirection: function () { return splitDirection(); },
         // enterMainSplit(): 点箭头调用。成功进双栏返回 true；当前不具备分栏条件返回 false
         //   （调用方据此决定是否退回「打开全屏极简页」的老行为）。
         enterMainSplit: function () { return enterMainSplit(); },
@@ -2105,8 +2132,9 @@
     //   「左栏主界面」抢空间 → applyFoldMode 在 br-main-split 下清空分栏类。
     var _mainSplitTimer = null;
     function applyMainSplit() {
-        // 1572：能力不再满足（窗口变窄 / 登出 / 改成「总是上下」）→ 清掉用户意图，
-        // 否则意图会残留：用户下次展开内屏时「明明没点箭头却已是双栏」，等于退回自动档。
+        // 1572/1574：能力不再满足（窗口变窄 / 登出 / 转屏到「上下方向」/ 改成
+        // 「总是上下」）→ 清掉用户意图，否则意图会残留：用户下次转回横屏时
+        // 「明明没点箭头却已是双栏」，等于退回自动档。
         if (_mainSplitActive && !canMainSplit()) _mainSplitActive = false;
         var want = mainSplitWanted();
         var html = document.documentElement;

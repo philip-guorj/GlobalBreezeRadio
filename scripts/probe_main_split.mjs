@@ -1,16 +1,18 @@
-// 探针：1572 主界面折叠双栏（按需触发：左栏主界面 + 右栏极简播放页）
-// 口径（用户 2026-11-14，1572 修正）：
-//   「内屏展开、可以左右分栏的状态下，初始显示宽屏的单栏，点击迷你播放栏右端的
-//     箭头后，右栏显示极简播放页，左栏显示竖屏的页面（主页/探索/我的）。」
-// 因此断言顺序是：
-//   ① 展开态启动 → 仍是单栏（不自动劈），canMainSplit() 为 true；
-//   ② 显式 enterMainSplit()（等价箭头点击）→ 双栏 + 右栏内嵌极简页、非 modal；
-//   ③ 左栏可交互（未 inert / body 未锁滚）；
-//   ④ 非 VIP：右栏只停封面，翻页被拦 + 弹开通引导；VIP：可翻信息 / 相似；
-//   ⑤ VIP 中途降级 → 内嵌不关闭但归一封面；
-//   ⑥ 窄屏 → 自动退出双栏（能力失效即清意图），缩回再展开不自动重开；
-//   ⑦ 点右栏 × → 退出双栏回单栏，resize 不弹回；
-//   ⑧ canMainSplit()==false 时 enterMainSplit() 返回 false（调用方退回全屏极简页）。
+// 探针：主界面折叠双栏（按需触发 / 方向分流）
+// 口径（用户 2026-11-14，历经 1572 → 1573 → 1574 三次修正）：
+//   1572「内屏展开时初始显示宽屏单栏，点迷你播放栏右端箭头后，右栏极简播放页、
+//         左栏主页/探索/我的」；
+//   1574「左右分屏限定在一个屏幕方向，另外一个上下分屏」→ 用户拍板：
+//        · h（左右方向，auto 档=横屏）→ 主界面左右双栏；
+//        · v（上下方向，auto 档=竖屏）→ 不进主界面双栏，点箭头打开全屏极简页的
+//          上下分栏（pl-fold-split：上半屏身份 + 下半屏主体，三页循环）。
+//   分栏方向设置沿用 brFoldAxis：auto=横左右/竖上下，swap=互换，h=总是左右，v=总是上下。
+// 断言顺序：
+//   ①~⑪ 左右方向：单栏启动 / 点箭头进双栏 / 左栏可交互 / VIP 门控 / 窄屏退出 /
+//         × 关闭回单栏 / resize 不弹回；
+//   ⑫⑬ 1573 回归：780×700 内屏能进双栏且极简页不叠加 pl-fold-*；
+//   ⑭ 1574：竖屏方向不进主界面双栏，VIP 全屏极简页挂 pl-fold-split；
+//   ⑮ 1574：swap 档方向互换；⑯ h/v 强制档。
 import { JSDOM } from 'jsdom';
 import fs from 'fs';
 
@@ -26,8 +28,9 @@ const dom = new JSDOM(
 const { window } = dom;
 const document = window.document;
 
-window.innerWidth = 900;   // 展开态：宽 900 ≥ 840、短边 900 ≥ 600
-window.innerHeight = 1000;
+// 1574：主流程必须跑在「左右方向」（横屏），否则按新口径会落到上下方向。
+window.innerWidth = 1000;  // 横屏：宽 1000 ≥ 620、短边 900 ≥ 560
+window.innerHeight = 900;
 // 双栏只在已登录时启用（未登录 .app-container 是 display:none !important）
 document.body.classList.add('br-authenticated');
 if (!window.matchMedia) {
@@ -163,6 +166,61 @@ check('⑬ 780x700 enterMainSplit() 成功', PL.enterMainSplit() === true && cls
 check('⑬ 双栏下仍无 pl-fold-*', !/pl-fold-/.test(cls()), cls());
 document.getElementById('plDotNext').click();
 check('⑬ 右栏可翻信息页（三页循环）', dotOn(1));
+
+// ⑭ 1574：转到「上下方向」（竖屏 700×1000，几何仍够分栏）
+//   预期：不进主界面双栏；点箭头退回全屏极简页，VIP 拿到上下分栏。
+window.innerWidth = 700;
+window.innerHeight = 1000;
+window.dispatchEvent(new window.Event('resize'));
+await wait(300);
+check('⑭ 竖屏 getSplitDirection() = v', PL.getSplitDirection() === 'v', PL.getSplitDirection());
+check('⑭ 竖屏 canMainSplit() 为 false（左右双栏只在一个方向）', PL.canMainSplit() === false);
+check('⑭ 转竖屏后自动退出主界面双栏', !cls().includes('br-main-split'), cls());
+check('⑭ 竖屏 enterMainSplit() 返回 false（箭头退回全屏极简页）', PL.enterMainSplit() === false);
+window.__vip = true;
+PL.open();
+await wait(80);
+check('⑭ VIP 全屏极简页挂 pl-fold-split（上下分屏）', cls().includes('pl-fold-split'), cls());
+check('⑭ 上下方向不挂 pl-fold-vsplit（左右分栏被限定在另一方向）', !cls().includes('pl-fold-vsplit'), cls());
+check('⑭ 上下方向极简页为全屏 modal（非内嵌）',
+    root().getAttribute('aria-modal') === 'true' && !root().classList.contains('pl-embed'));
+PL.close();
+await wait(60);
+
+// ⑮ 1574：swap 档 → 方向互换（竖屏变左右、横屏变上下）
+PL.setFoldAxis('swap');
+await wait(300);
+check('⑮ swap 档竖屏 → h（左右方向）', PL.getSplitDirection() === 'h', PL.getSplitDirection());
+check('⑮ swap 档竖屏可进主界面双栏', PL.canMainSplit() === true && PL.enterMainSplit() === true);
+PL.exitMainSplit();
+await wait(60);
+window.innerWidth = 1000;
+window.innerHeight = 700;
+window.dispatchEvent(new window.Event('resize'));
+await wait(300);
+check('⑮ swap 档横屏 → v（上下方向）', PL.getSplitDirection() === 'v', PL.getSplitDirection());
+check('⑮ swap 档横屏不进主界面双栏', PL.canMainSplit() === false);
+
+// ⑯ 1574：h / v 强制档，不随转屏变化
+PL.setFoldAxis('h');
+await wait(300);
+check('⑯ h 档横屏仍为左右方向', PL.getSplitDirection() === 'h' && PL.canMainSplit() === true);
+window.innerWidth = 700;
+window.innerHeight = 1000;
+window.dispatchEvent(new window.Event('resize'));
+await wait(300);
+check('⑯ h 档竖屏仍为左右方向', PL.getSplitDirection() === 'h', PL.getSplitDirection());
+PL.setFoldAxis('v');
+await wait(300);
+check('⑯ v 档竖屏为上下方向、不进双栏', PL.getSplitDirection() === 'v' && PL.canMainSplit() === false);
+window.innerWidth = 1000;
+window.innerHeight = 700;
+window.dispatchEvent(new window.Event('resize'));
+await wait(300);
+check('⑯ v 档横屏仍为上下方向、不进双栏', PL.getSplitDirection() === 'v' && PL.canMainSplit() === false);
+PL.setFoldAxis('auto');
+await wait(300);
+check('⑯ 恢复 auto 档后横屏回到左右方向', PL.getSplitDirection() === 'h' && PL.canMainSplit() === true);
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} FAILED`);
 process.exit(fails ? 1 : 0);

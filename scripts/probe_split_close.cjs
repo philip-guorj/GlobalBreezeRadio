@@ -4,7 +4,8 @@ const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615
 
 (async () => {
     const b = await chromium.launch();
-    const p = await b.newPage({ viewport: { width: 900, height: 1000 } });
+    // 1574：横屏才是 h 方向（左右双栏）；竖屏已改为上下分栏，本探针不适用。
+    const p = await b.newPage({ viewport: { width: 1000, height: 800 } });
     await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await p.waitForTimeout(2600);
 

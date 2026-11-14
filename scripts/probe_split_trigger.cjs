@@ -22,7 +22,8 @@ const box = (s) => {
 
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 1000, height: 1000 } });
+  // 1574：必须是横屏（宽 > 高）才是 h 方向 → 主界面左右双栏。
+  const p = await b.newPage({ viewport: { width: 1000, height: 800 } });
   await p.goto(URL, { waitUntil: 'domcontentloaded' });
   await p.waitForTimeout(2200);
   await p.evaluate(() => {
@@ -114,7 +115,7 @@ const box = (s) => {
     embedStill: !!document.querySelector('#pureListenView.pl-embed.pl-active'),
   }));
   check('②b 左栏可切到探索页', nav2 === 'OK' && s3.active === 'pageExplore', `${nav2} / ${s3.active}`);
-  check('②b 切页后左栏宽度不变（竖屏宽度）', s3.activeW > 0 && s3.activeW <= 500, String(s3.activeW));
+  check('②b 切页后左栏宽度不变（半屏口径）', s3.activeW > 0 && s3.activeW <= 560, String(s3.activeW));
   check('②b 切页不影响右栏常驻', s3.stillSplit && s3.embedStill);
 
   // ③ 点 × → 回宽屏单栏

@@ -8593,8 +8593,9 @@ html:not(.br-dark-mode) .pl-sim-card:active {
    页面，右栏用极简页，VIP 可切换电台信息和相似电台页。
 
    触发：html.br-main-split —— 由 pure-listen.js 的 applyMainSplit() 判定并挂类。
-   判定（JS 侧，见 mainSplitWanted）：原生壳/沙箱 + 视口宽 ≥ 840px
-   + 短边 ≥ 600px + 分栏方向为左右（用户选「总是上下」时不启用）。
+   判定（JS 侧，见 canMainSplit / splitDirection）：原生壳/沙箱 + 视口宽 ≥ 620px
+   + 短边 ≥ 560px + 已登录 + **当前为左右方向**（splitDirection() === 'h'）。
+   1574：另一个方向（'v'）不挂本类，改由极简页自带 pl-fold-split 做上下分栏。
 
    为什么用「收束四个 fixed 容器」而不是改结构：
      主界面骨架是 .app-container（流内）+ .sticky-header / .bottom-nav /
