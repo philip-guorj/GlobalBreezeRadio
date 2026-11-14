@@ -167,27 +167,54 @@ check('⑬ 双栏下仍无 pl-fold-*', !/pl-fold-/.test(cls()), cls());
 document.getElementById('plDotNext').click();
 check('⑬ 右栏可翻信息页（三页循环）', dotOn(1));
 
-// ⑭ 1574：转到「上下方向」（竖屏 700×1000，几何仍够分栏）
-//   预期：不进主界面双栏；点箭头退回全屏极简页，VIP 拿到上下分栏。
+// ⑭ 1575：旋转 h → v **直接切换形态、不经过满屏状态**
+//   迁移前状态：780×700 双栏、右栏已翻到信息页（dotOn(1)）。
+//   旧实现会先 closeEmbed() 关掉整个播放页露出主界面，用户得重新点箭头；
+//   现要求：摘 br-main-split、挂 pl-fold-split，播放页全程不关、pane 不重置。
+window.__vip = true;             // 保持信息页可达，便于验证 pane 迁移
 window.innerWidth = 700;
 window.innerHeight = 1000;
 window.dispatchEvent(new window.Event('resize'));
 await wait(300);
 check('⑭ 竖屏 getSplitDirection() = v', PL.getSplitDirection() === 'v', PL.getSplitDirection());
 check('⑭ 竖屏 canMainSplit() 为 false（左右双栏只在一个方向）', PL.canMainSplit() === false);
-check('⑭ 转竖屏后自动退出主界面双栏', !cls().includes('br-main-split'), cls());
-check('⑭ 竖屏 enterMainSplit() 返回 false（箭头退回全屏极简页）', PL.enterMainSplit() === false);
-window.__vip = true;
-PL.open();
-await wait(80);
-check('⑭ VIP 全屏极简页挂 pl-fold-split（上下分屏）', cls().includes('pl-fold-split'), cls());
+check('⑭ 转竖屏摘掉 br-main-split', !cls().includes('br-main-split'), cls());
+check('⑭ 迁移全程播放页未关闭（不经过满屏）', PL.isOpen() === true, String(PL.isOpen()));
+check('⑭ 迁移后 pane 保留（仍在信息页）', dotOn(1), document.querySelectorAll('.pl-dot-on').length + '');
+check('⑭ 迁移后挂 pl-fold-split（上下分屏）', cls().includes('pl-fold-split'), cls());
 check('⑭ 上下方向不挂 pl-fold-vsplit（左右分栏被限定在另一方向）', !cls().includes('pl-fold-vsplit'), cls());
-check('⑭ 上下方向极简页为全屏 modal（非内嵌）',
+check('⑭ 迁移后为全屏 modal（非内嵌）',
     root().getAttribute('aria-modal') === 'true' && !root().classList.contains('pl-embed'));
-PL.close();
+check('⑭ 上下分栏态 × 读作「关闭双栏」',
+    document.getElementById('plCloseBtn').getAttribute('aria-label') === '关闭双栏',
+    document.getElementById('plCloseBtn').getAttribute('aria-label'));
+check('⑭ 竖屏 enterMainSplit() 返回 true（接管上下分栏，不再 fallback）', PL.enterMainSplit() === true);
+
+// ⑰ 1575：反向旋转 v → h，直接切回主界面左右双栏
+window.innerWidth = 1000;
+window.innerHeight = 700;
+window.dispatchEvent(new window.Event('resize'));
+await wait(300);
+check('⑰ 转横屏 getSplitDirection() = h', PL.getSplitDirection() === 'h', PL.getSplitDirection());
+check('⑰ 直接挂回 br-main-split', cls().includes('br-main-split'), cls());
+check('⑰ 反向迁移全程播放页未关闭', PL.isOpen() === true, String(PL.isOpen()));
+check('⑰ 反向迁移后 pane 保留（仍在信息页）', dotOn(1));
+check('⑰ 极简页回到内嵌右栏（pl-embed、非 modal）',
+    root().classList.contains('pl-embed') && root().getAttribute('aria-modal') === null);
+check('⑰ 摘掉 pl-fold-*（两套分栏互斥）', !/pl-fold-/.test(cls()), cls());
+check('⑰ 左栏解除 inert、body 未被锁滚',
+    app.inert !== true && !document.body.classList.contains('pl-open'), document.body.className);
+PL.exitMainSplit();
 await wait(60);
+check('⑰ × 退出后彻底回单栏（意图已清、页面已关）',
+    !PL.isOpen() && !cls().includes('br-main-split'), cls());
 
 // ⑮ 1574：swap 档 → 方向互换（竖屏变左右、横屏变上下）
+//   ⑰ 结束时视口停在横屏 1000×700，这里先切回竖屏再验证 swap。
+window.innerWidth = 700;
+window.innerHeight = 1000;
+window.dispatchEvent(new window.Event('resize'));
+await wait(300);
 PL.setFoldAxis('swap');
 await wait(300);
 check('⑮ swap 档竖屏 → h（左右方向）', PL.getSplitDirection() === 'h', PL.getSplitDirection());

@@ -24,7 +24,8 @@ const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615
   }));
   console.log('竖屏初始:', JSON.stringify(s0));
 
-  // 点迷你播放栏右端箭头 → 应退回全屏极简页
+  // 点迷你播放栏右端箭头 → 1575 起由 enterMainSplit() 直接接管 v 方向，
+  // 打开全屏极简页的 pl-fold-split 上下分栏（不再走 station-player-page 的 fallback）。
   await p.evaluate(() => document.querySelector('.spp-mini-expand').click());
   await p.waitForTimeout(900);
   const s1 = await p.evaluate(() => ({

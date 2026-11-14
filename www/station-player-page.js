@@ -755,8 +755,10 @@
                 if (e.target.closest && e.target.closest('.spp-mini-timerbtn')) {
                     return;
                 }
-                // 展开箭头单击：1572 起优先「进入左右双栏」（折叠机展开内屏 = 左栏主界面 +
-                // 右栏极简页）；不具备分栏条件（手机竖屏 / 窄窗 / 未登录）时才退回打开全屏极简页。
+                // 展开箭头单击：1572 起优先「进入分栏形态」；1575 起两个方向都由
+                // enterMainSplit() 接管 —— h 方向是左栏主界面 + 右栏极简页，
+                // v 方向是全屏极简页的 pl-fold-split 上下分栏（旋转时不经过满屏）。
+                // 只有「几何放不下 / 未登录」才返回 false，此时退回打开普通全屏极简页。
                 if (e.target.closest('.spp-mini-expand')) {
                     if (window.PureListen && typeof window.PureListen.enterMainSplit === 'function'
                         && window.PureListen.enterMainSplit()) {

@@ -7656,13 +7656,26 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+/* 1575（用户口径）：「内屏和外屏保持电台卡片尺寸不变」+「外屏 4 列、
+   展开后内屏只能显示 7 列」。根因是 minmax(110px, 1fr) 里的 1fr 会把剩余
+   宽度均分给每一列：实测 540px 外屏列宽 115px、1000px 内屏列宽 124.56px，
+   卡片被 7692 的 max-width:110px 钉在列中央，列内平白多出 14.56px 空白，
+   卡片之间的实际留白从 21px 涨到 30.6px —— 观感就是「内屏卡片变大、变疏」。
+   同时 110+16=126px 的列步进让 968px 内屏只算得出 7 列，差 24px 放不下第 8 列。
+   修法两处，卡片本体一行不改（仍是 110px，台标 74.5px）：
+     ① 列宽钉死 110px（= 卡片宽），去掉 1fr，列与卡片严格等宽、不再被拉伸；
+     ② gap 16→12px，步进降到 122px：508px 外屏 → 4 列，968px 内屏 → 8 列。
+   justify-content:center 把整除不尽的余量全放到网格两侧，列间距恒为 12px，
+   不随视口变化（space-evenly/space-between 会把余量摊进列间，间距仍会变）。
+   紧凑档（7726，html.br-compact 前缀特异性更高）与窄屏 3/2 列档不受影响。 */
 @media (min-width: 480px) {
     #pageHome .recommend-grid,
     .category-content .recommend-grid,
     .explore-results .category-grid,
     #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
-        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-        gap: 16px;
+        grid-template-columns: repeat(auto-fill, 110px);
+        gap: 12px;
+        justify-content: center;
     }
 }
 /* 2026-11-13：大字档固定 3 列只保留在手机窄屏（<=479px）。

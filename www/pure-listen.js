@@ -113,9 +113,26 @@
         } catch (e) { return false; }
         return true;
     }
-    // 实际是否要渲染双栏 = 用户意图 ∧ 当前仍具备能力
+    // ── 1575（用户口径）：「随着屏幕旋转，左右分屏和上下分屏直接切换，不经过满屏状态」──
+    // 旧实现把「用户意图」和「方向」绑死：_mainSplitActive 只有 canMainSplit()
+    // （内含 splitDirection()==='h'）认账才算数。于是旋转到 v 方向时
+    // applyMainSplit() 先清意图 → 走 else 分支 closeEmbed() → 整个播放页被关掉、
+    // 露出满屏主界面，用户还得重新点箭头才能进上下分栏。这就是「经过满屏」的根因。
+    // 现拆两层：
+    //   splitIntentOk()  = 意图仍在 ∧ 几何仍放得下 ∧ 仍登录（**不看方向**）
+    //   splitDirection() = 决定这一刻渲染哪种形态（h=左右双栏 / v=上下分栏）
+    // 方向变化只做形态迁移，不 close()、不重置 pane / 当前台 / 播放状态。
+    function splitIntentOk() {
+        if (!_mainSplitActive) return false;
+        if (!splitGeometryOk()) return false;
+        try {
+            if (!document.body || !document.body.classList.contains('br-authenticated')) return false;
+        } catch (e) { return false; }
+        return true;
+    }
+    // 实际是否要渲染「主界面左右双栏」= 分栏意图 ∧ 当前是左右方向
     function mainSplitWanted() {
-        return _mainSplitActive && canMainSplit();
+        return splitIntentOk() && splitDirection() === 'h';
     }
     // 当前是否以「右栏内嵌」形态呈现（由控制器挂 .pl-embed）。
     var _embed = false;
@@ -315,7 +332,7 @@
         syncEntries();
         dispatchMode(m);
         if (m === 'pure') open();
-        else if (state.open) close();
+        else if (state.open) requestClose();
     }
     // 登录页分段钮 + 我的页行值，两处入口的高亮态与持久值保持同步
     function syncEntries() {
@@ -977,9 +994,10 @@
         el.closeBtn = $('plCloseBtn');
         el.closeBtn.addEventListener('click', function (e) {
             e.stopPropagation();
-            // 1571（用户口径）：右栏内嵌态的 × = 关闭双栏、恢复单栏。
-            if (_embed) { exitMainSplit(); return; }
-            close();
+            // 1571：右栏内嵌态的 × = 关闭双栏、恢复单栏。
+            // 1575：上下分栏（旋转迁移后的全屏 modal）同样是「分栏」，
+            // 由 requestClose() 统一清意图 + 关页，避免残留意图在下次转屏复活。
+            requestClose();
         });
         // 🔴 无图标/图标加载失败 → 直接落 APP 图标（与 _stationIconResolve 终态一致）
         el.art.addEventListener('error', function () {
@@ -1038,7 +1056,7 @@
     function bindKeys() {
         window.addEventListener('keydown', function (e) {
             if (!state.open) return;
-            if (e.key === 'Escape') close();
+            if (e.key === 'Escape') requestClose();
             else if (e.key === 'Tab') {
                 var focusable = Array.prototype.slice.call(root.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(function (node) {
                     if (!node || node.closest('[inert]')) return false;
@@ -1161,7 +1179,7 @@
                         root.style.transform = 'translate3d(0,140px,0)';
                         root.style.opacity = '0';
                         setTimeout(function () {
-                            close();
+                            requestClose();
                             root.style.transition = 'none';
                             root.style.transform = '';
                             root.style.opacity = '';
@@ -1880,7 +1898,7 @@
                         try { renderStation(); } catch (e) {}
                         try { syncEntries(); } catch (e) {}
                     } else {
-                        try { close(); } catch (e) {}
+                        try { requestClose(); } catch (e) {}
                         try { syncEntries(); } catch (e) {}
                     }
                 }
@@ -1901,6 +1919,14 @@
     //   ③ 不抢焦点（否则用户一点左栏就被拽回右栏播放键）；
     //   ④ aria-modal 去掉、role 改 region（不是弹窗，是常驻栏）。
     // 其余初始化（面板、切台源、轮询、收藏星、定时钮）完全共用，避免两套状态。
+    // 1575：× 的语义在「分栏意图」下恒为「关闭分栏」，不管是内嵌右栏（h 方向）
+    // 还是全屏上下分栏（v 方向）；只有普通全屏极简页才读作「退出」。
+    function syncSplitCloseLabel() {
+        try {
+            if (el.closeBtn) el.closeBtn.setAttribute('aria-label',
+                _mainSplitActive ? t('pureExitSplit', '关闭双栏') : t('pureExit', '退出'));
+        } catch (e) {}
+    }
     function applyEmbedMode(on) {
         _embed = !!on;
         if (!root) return;
@@ -1911,14 +1937,14 @@
             root.setAttribute('aria-label', t('pureTitle', '极简播放'));
             // 1571：内嵌态的 × 语义是「关掉右栏、恢复单栏」（不是退出页面），
             // 文案与无障碍标签都要跟着改，否则读屏会播「退出」。
-            try { if (el.closeBtn) el.closeBtn.setAttribute('aria-label', t('pureExitSplit', '关闭双栏')); } catch (e) {}
+            try { syncSplitCloseLabel(); } catch (e) {}
             try { document.body.classList.add('pl-embed-open'); } catch (e) {}
         } else {
             root.classList.remove('pl-embed');
             root.setAttribute('role', 'dialog');
             root.setAttribute('aria-modal', 'true');
             root.removeAttribute('aria-label');
-            try { if (el.closeBtn) el.closeBtn.setAttribute('aria-label', t('pureExit', '退出')); } catch (e) {}
+            try { syncSplitCloseLabel(); } catch (e) {}
             try { document.body.classList.remove('pl-embed-open'); } catch (e) {}
         }
         try { renderStaticLabels(); } catch (e) {}   // 提示语随形态切换
@@ -1969,7 +1995,51 @@
         renderSleepBtn();         // 1419：定时钮初值（含模块级已运行滴答的接管重绘）
         if (!embed) setTimeout(function () { try { el.playBtn.focus({ preventScroll: true }); } catch (e) {} }, 30);
     }
-    function open() { openCore(false); }
+    function open() {
+        // 1575：分栏意图存续期间，任何「打开极简页」的入口（登录页模式选择 /
+        // 极简模式点台自动弹页 / API 调用）都维持当前分栏形态，不能用普通
+        // 全屏 openCore(false) 把刚迁移好的形态覆盖掉。
+        if (_mainSplitActive) { try { applyMainSplit(); } catch (e) {} return; }
+        openCore(false);
+    }
+
+    // ── 1575：形态迁移（旋转直接切换，不经过满屏）──────────────────────
+    // 把**已经打开**的播放页在「内嵌右栏」(h) 与「全屏 modal」(v) 之间互换，
+    // 全程不调 close()：state.open / state.pane / 当前台 / 播放钮 / 轮询 / 收藏星
+    // 全部原样保留，用户不会看到主界面闪一下再重新开页。
+    // openCore(embed) 在 state.open 时只做 applyEmbedMode()，会漏掉 modal 的
+    // inert / body.pl-open / 焦点副作用，这里补齐；反向则解除，否则左栏被 inert
+    // 锁死、body 滚动也被锁住。
+    function setSplitShape(embed) {
+        if (!state.open) { openCore(!!embed); syncSplitCloseLabel(); return; }
+        if (!!embed === _embed) { syncSplitCloseLabel(); return; }
+        // 顶部下滑退出动画可能留下 transform/opacity，迁移前清干净
+        try {
+            if (root) {
+                root.style.transition = 'none';
+                root.style.transform = '';
+                root.style.opacity = '';
+            }
+        } catch (e) {}
+        if (embed) {
+            setBackgroundInert(false);
+            try { document.body.classList.remove('pl-open'); } catch (e) {}
+            applyEmbedMode(true);
+        } else {
+            applyEmbedMode(false);
+            try { _returnFocus = document.activeElement; } catch (e) {}
+            setBackgroundInert(true);
+            try { document.body.classList.add('pl-open'); } catch (e) {}
+        }
+        syncSplitCloseLabel();
+        try { renderStaticLabels(); } catch (e) {}
+    }
+    // 1575：所有「关闭」入口都走这里。分栏意图下必须先清意图再关页，
+    // 否则用户点过 × 之后转个屏，残留意图又会把分栏自动拉起来。
+    function requestClose() {
+        if (_mainSplitActive || _embed) { exitMainSplit(); return; }
+        close();
+    }
 
     function stopSrcRefresh() {
         if (state.srcTimer) { clearInterval(state.srcTimer); state.srcTimer = null; }
@@ -2038,7 +2108,7 @@
     // 1433：权益变化（登录/开通/到期/退出）→ 同步入口高亮；打开态失效则静默回落
     window.addEventListener('br:entitlement-changed', function (e) {
         var vip = !!(e && e.detail && e.detail.vip);
-        if (!vip && state.open) { try { close(); } catch (err) {} }
+        if (!vip && state.open) { try { requestClose(); } catch (err) {} }
         try { syncEntries(); } catch (err2) {}
     });
 
@@ -2132,37 +2202,56 @@
     //   「左栏主界面」抢空间 → applyFoldMode 在 br-main-split 下清空分栏类。
     var _mainSplitTimer = null;
     function applyMainSplit() {
-        // 1572/1574：能力不再满足（窗口变窄 / 登出 / 转屏到「上下方向」/ 改成
-        // 「总是上下」）→ 清掉用户意图，否则意图会残留：用户下次转回横屏时
-        // 「明明没点箭头却已是双栏」，等于退回自动档。
-        if (_mainSplitActive && !canMainSplit()) _mainSplitActive = false;
-        var want = mainSplitWanted();
         var html = document.documentElement;
+        // 1575：只有「几何不够 / 登出」才清意图；**方向变化不清**。
+        // 旧版在这里用 canMainSplit()（内含方向判定）清意图，旋转到 v 方向时
+        // 就会先清意图 → 走 else 分支 closeEmbed() → 播放页整个消失、露出满屏
+        // 主界面，用户得重新点箭头。这正是「经过满屏状态」的根因。
+        if (_mainSplitActive && !splitIntentOk()) _mainSplitActive = false;
+        var wantEmbed = mainSplitWanted();                       // 左右方向
+        var wantFold = splitIntentOk() && splitDirection() === 'v'; // 上下方向
         var had = html.classList.contains('br-main-split');
-        if (want) {
+        if (wantEmbed) {
             if (!root) {
                 try { ensureDom(); } catch (e) { return; }
             }
             if (!had) html.classList.add('br-main-split');
             // 顺序要紧：先挂 br-main-split，applyFoldMode 才会清掉 pl-fold-*。
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
-            try { openCore(true); } catch (e) { console.error('[pure-listen] embed open failed:', e); }
+            // 1575：走形态迁移而不是 openCore(true)，保留 pane / 当前台 / 播放状态。
+            try { setSplitShape(true); } catch (e) { console.error('[pure-listen] embed open failed:', e); }
+        } else if (wantFold) {
+            // 1575：h → v 旋转：摘主界面双栏，播放页原封不动切成全屏 modal，
+            // 再让 applyFoldMode 挂 pl-fold-split（上半屏身份 + 下半屏主体）。
+            if (had) html.classList.remove('br-main-split');
+            try { setSplitShape(false); } catch (e) { console.error('[pure-listen] fold split open failed:', e); }
+            try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
+            // 分栏类变化后重刷当前页，避免封面/信息页的 pl-pane-on 残留错位
+            try { if (state.open) setPane(state.pane, true); } catch (e) {}
         } else {
+            // 无分栏意图（默认单栏 / 用户点 × 退出 / 能力丢失）：收起播放页
             if (had) html.classList.remove('br-main-split');
             try { closeEmbed(); } catch (e) {}
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
         }
+        try { syncSplitCloseLabel(); } catch (e) {}
         try { renderStaticLabels(); } catch (e) {}
     }
     _applyMainSplit = applyMainSplit;
 
-    // 1572：进入双栏（迷你播放栏右端箭头触发）。不具备分栏条件时返回 false，
-    // 调用方（station-player-page.js）据此退回「打开全屏极简页」的原行为。
+    // 1575：进入「分栏形态」。两个方向都由本函数接管：
+    //   h → 主界面左右双栏（左=主页/搜索/我的，右=内嵌极简页）
+    //   v → 不劈主界面，播放页全屏 + pl-fold-split 上下分栏
+    // 返回 true 表示「已接管」，调用方（station-player-page.js）不再 fallback
+    // 去开普通全屏极简页，否则会把刚迁移好的形态覆盖掉。
     function enterMainSplit() {
-        if (!canMainSplit()) return false;
+        if (!splitGeometryOk()) return false;
+        try {
+            if (!document.body || !document.body.classList.contains('br-authenticated')) return false;
+        } catch (e) { return false; }
         _mainSplitActive = true;
         applyMainSplit();
-        return mainSplitOn();
+        return !!state.open;
     }
 
     // 1571/1572：右栏右上角 × = 退出双栏、恢复宽屏单栏。
