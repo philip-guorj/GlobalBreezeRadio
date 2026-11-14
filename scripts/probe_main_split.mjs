@@ -22,6 +22,8 @@ const document = window.document;
 
 window.innerWidth = 900;   // 展开态：宽 900 ≥ 840、短边 900 ≥ 600
 window.innerHeight = 1000;
+// 双栏只在已登录时启用（未登录 .app-container 是 display:none !important）
+document.body.classList.add('br-authenticated');
 if (!window.matchMedia) {
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 }
@@ -110,6 +112,19 @@ window.dispatchEvent(new window.Event('resize'));
 await wait(260);
 check('⑧ 回展开态恢复双栏', cls().includes('br-main-split') && PL.isOpen() && root().classList.contains('pl-embed'),
     cls());
+
+// ⑨ 1571：点右栏 × → 关闭双栏、恢复单栏；且 resize 不会把它弹回来
+document.getElementById('plCloseBtn').click();
+await wait(60);
+check('⑨ 点 × 后摘掉 br-main-split', !cls().includes('br-main-split'), cls());
+check('⑨ 点 × 后极简页关闭、摘掉 .pl-embed', !PL.isOpen() && !root().classList.contains('pl-embed'));
+window.dispatchEvent(new window.Event('resize'));
+await wait(260);
+check('⑨ 手动关闭后 resize 不自动重开双栏', !cls().includes('br-main-split'), cls());
+check('⑨ 左栏解除一切限制（无 pl-embed-open）', !document.body.classList.contains('pl-embed-open'));
+
+// ⑩ API 可手动恢复双栏
+check('⑩ setMainSplit(true) 恢复双栏', PL.setMainSplit(true) === true && cls().includes('br-main-split'), cls());
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} FAILED`);
 process.exit(fails ? 1 : 0);

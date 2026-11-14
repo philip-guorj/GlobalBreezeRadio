@@ -8646,8 +8646,15 @@ html.br-main-split .pl-view.pl-embed .pl-hero { width: 100%; }
 html.br-main-split .pl-view.pl-embed .pl-info-card,
 html.br-main-split .pl-view.pl-embed .pl-sim-grid { width: 100%; max-width: 360px; }
 html.br-main-split .pl-view.pl-embed .pl-panel-title { font-size: 13px; }
-/* 内嵌态没有「退出」概念（右栏是常驻栏），隐藏 × 与顶部下滑退出提示语义 */
-html.br-main-split .pl-view.pl-embed .pl-close { display: none; }
+/* 内嵌态右上角的 × 语义是「关掉右栏、恢复单栏」（1571 用户口径），
+   不再隐藏；位置上避开信息/相似页顶部居中的页标题。 */
+html.br-main-split .pl-view.pl-embed .pl-close {
+    display: flex;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    right: calc(11px + env(safe-area-inset-right, 0px));
+    width: 40px;
+    height: 40px;
+}
 html.br-main-split .pl-view.pl-embed .pl-hint { font-size: 10px; opacity: 0.7; }
 /* 内嵌态不是 modal：不吃 body 滚动锁（左栏列表要能滚），此处仅作语义标记 */
 body.pl-embed-open { overflow: visible; }

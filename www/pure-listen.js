@@ -57,8 +57,13 @@
     // 劈开后左栏列表与右栏封面都放不下，沿用 DEV_FOLD_MIN_SHORT 同口径。
     var MAIN_SPLIT_MIN_W = 840;
     var MAIN_SPLIT_MIN_SHORT = 600;
+    // 1571：用户主动点了右栏右上角 ×（关闭双栏）→ 本次会话内不再自动开。
+    // 只存内存不落 localStorage：重启/重开 App 恢复默认双栏。
+    // 单栏态想主动恢复，用 window.PureListen.setMainSplit(true)。
+    var _userClosedSplit = false;
     function mainSplitWanted() {
         if (_foldDisabled) return false;
+        if (_userClosedSplit) return false;
         // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
         if (!(_isBundle || _isSandbox)) return false;
         // 未登录时不劈：styles.css 对 `body:not(.br-authenticated) .app-container /
@@ -916,7 +921,12 @@
             togglePlayOptimistic();
         });
         el.closeBtn = $('plCloseBtn');
-        el.closeBtn.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+        el.closeBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            // 1571（用户口径）：右栏内嵌态的 × = 关闭双栏、恢复单栏。
+            if (_embed) { exitMainSplit(); return; }
+            close();
+        });
         // 🔴 无图标/图标加载失败 → 直接落 APP 图标（与 _stationIconResolve 终态一致）
         el.art.addEventListener('error', function () {
             if (el.art && el.art.getAttribute('src') !== 'app-icon.png') el.art.src = 'app-icon.png';
@@ -998,6 +1008,12 @@
         var opts = { passive: false };
         root.addEventListener('touchstart', function (e) {
             if (!state.open || e.touches.length !== 1) return;
+            // 1570/1571：极简页的手势必须自成一体，不能漏给 document 级 gesture-handler。
+            // 后者（gesture-handler.js:401-403，绑在 document 冒泡阶段）会把任何左右滑
+            // 解释成「主页/探索/我的 切页」、把下拉解释成「下拉刷新」。全屏模态时被
+            // .pl-open 挡住不易察觉，但主界面双栏下右栏是常驻内嵌区——右栏翻一页会连带
+            // 左栏跳一页，必须隔离。stopPropagation 只影响冒泡，不影响本页 preventDefault。
+            try { e.stopPropagation(); } catch (e0) {}
             var tg = e.target;
             var inList = tg && tg.closest ? !!tg.closest('.pl-sim-grid') : false;
             var inInfo = tg && tg.closest ? !!tg.closest('.pl-info-card') : false; // 1405
@@ -1011,6 +1027,7 @@
         root.addEventListener('touchmove', function (e) {
             var tc = state.touch;
             if (!tc || !state.open) return;
+            try { e.stopPropagation(); } catch (e0) {}   // 见 touchstart 处的说明
             var dx = e.touches[0].clientX - tc.x0;
             var dy = e.touches[0].clientY - tc.y0;
             if (!tc.axis) {
@@ -1035,7 +1052,9 @@
                 // 相似列表内 / 信息卡内：竖滑交给原生滚动（不切台、不抢手势）
                 if (tc.inList || tc.inInfo) return;
                 // 1406：顶区起手的下滑 = 退出预览（跟手拉出+淡出），优先于封面页换台
-                if (tc.topZone && dy > 0) {
+                // 1571：内嵌右栏没有「退出」语义（要退出请点右上角 ×），此手势整段跳过，
+                // 否则会拉出淡出再被 close() 的 embed guard 拦回，闪一下又弹回原样。
+                if (tc.topZone && dy > 0 && !_embed) {
                     e.preventDefault();
                     var ey = dy * 0.55 / (1 + Math.abs(dy) / 420);
                     root.style.transition = 'none';
@@ -1061,6 +1080,7 @@
             if (!tc) return;
             state.touch = null;
             if (!state.open) return;
+            try { e.stopPropagation(); } catch (e0) {}   // 见 touchstart 处的说明
             var dx = (e.changedTouches[0] ? e.changedTouches[0].clientX : tc.x0) - tc.x0;
             var dy = (e.changedTouches[0] ? e.changedTouches[0].clientY : tc.y0) - tc.y0;
             if (!tc.axis) {
@@ -1079,7 +1099,8 @@
                 }
             } else if (tc.axis === 'v' && !tc.inList && !(vsplitOn() && tc.inInfo)) {
                 // 1406：顶区下滑松手——过阈值退出（拉出+淡出后 close），未过则弹性回位
-                if (tc.topZone) {
+                // 1571：内嵌右栏不响应此手势（退出统一走右上角 ×）。
+                if (tc.topZone && !_embed) {
                     var doExit = dy >= EXIT_RELEASE;
                     if (doExit) {
                         root.style.transition = 'transform 200ms ease-in, opacity 200ms ease-in';
@@ -1113,7 +1134,8 @@
                 }
             }
         }, opts);
-        root.addEventListener('touchcancel', function () {
+        root.addEventListener('touchcancel', function (e) {
+            try { e.stopPropagation(); } catch (e0) {}
             state.touch = null;
             if (el.track) {
                 el.track.style.transition = 'transform 320ms cubic-bezier(.2,.8,.3,1)';
@@ -1833,12 +1855,16 @@
             root.removeAttribute('aria-modal');
             root.setAttribute('role', 'region');
             root.setAttribute('aria-label', t('pureTitle', '极简播放'));
+            // 1571：内嵌态的 × 语义是「关掉右栏、恢复单栏」（不是退出页面），
+            // 文案与无障碍标签都要跟着改，否则读屏会播「退出」。
+            try { if (el.closeBtn) el.closeBtn.setAttribute('aria-label', t('pureExitSplit', '关闭双栏')); } catch (e) {}
             try { document.body.classList.add('pl-embed-open'); } catch (e) {}
         } else {
             root.classList.remove('pl-embed');
             root.setAttribute('role', 'dialog');
             root.setAttribute('aria-modal', 'true');
             root.removeAttribute('aria-label');
+            try { if (el.closeBtn) el.closeBtn.setAttribute('aria-label', t('pureExit', '退出')); } catch (e) {}
             try { document.body.classList.remove('pl-embed-open'); } catch (e) {}
         }
         try { renderStaticLabels(); } catch (e) {}   // 提示语随形态切换
@@ -1986,6 +2012,12 @@
         // isMainSplit(): 当前是否处于双栏；refreshMainSplit(): 立即重算（改窗口/设置后可用）
         isMainSplit: function () { return mainSplitOn(); },
         refreshMainSplit: function () { applyMainSplit(); return mainSplitOn(); },
+        // setMainSplit(false) = 手动恢复单栏（等同点右栏 ×）；true = 解除手动关闭、按默认规则重算
+        setMainSplit: function (on) {
+            _userClosedSplit = !on;
+            applyMainSplit();
+            return mainSplitOn();
+        },
         // ── 1537：分栏方向（我的 → 外观 → 分栏方向）─────────────────
         // getFoldAxis(): 'auto' | 'swap' | 'h' | 'v'
         // setFoldAxis(v): 写入后立即重算分栏、归一当前页、并刷新入口 UI
@@ -1993,6 +2025,9 @@
         setFoldAxis: function (v) {
             var val = (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
             try { localStorage.setItem(FOLD_AXIS_KEY, val); } catch (e) {}
+            // 1571：用户显式选「总是左右」= 明确想要左右排布，解除「点 × 手动关闭双栏」的记忆，
+            // 避免出现「选了总是左右却还是单栏」的死角（否则唯一的恢复路径只有重启 App）。
+            if (val === 'h') _userClosedSplit = false;
             // applyFoldMode 在 buildDOM 内，这里通过桥接引用调用
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
             // 1570：分栏方向变了可能让双栏该开/该关（选「总是上下」= 不启用双栏）
@@ -2061,6 +2096,14 @@
         try { renderStaticLabels(); } catch (e) {}
     }
     _applyMainSplit = applyMainSplit;
+
+    // 1571（用户口径）：右栏右上角 × 关闭双栏、恢复单栏。
+    // 只记内存，不写 localStorage —— 重启 App 恢复默认双栏；
+    // 本次会话内 resize / 折叠展开也不会把它又弹回来（否则按钮看起来没生效）。
+    function exitMainSplit() {
+        _userClosedSplit = true;
+        applyMainSplit();
+    }
 
     function scheduleMainSplit() {
         if (_mainSplitTimer) clearTimeout(_mainSplitTimer);
