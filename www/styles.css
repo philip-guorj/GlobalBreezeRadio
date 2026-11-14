@@ -7416,7 +7416,7 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
    而卡片圆角是 12px，滚动到顶部时第一排卡片的圆角几乎贴着滚动区边缘，
    视觉上像被"切"掉一块。改为顶部 12px（与卡片圆角同档，让圆角有呼吸空间），
    底部保持 4px（下方紧跟 .pl-sim-reason，已有 14px margin-top，无需再加）。 */
-.pl-sim-grid { width: 100%; max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-rows: min-content; gap: 12px 10px; padding: 12px 2px 4px; }
+.pl-sim-grid { width: 100%; max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 84px)); grid-auto-rows: min-content; gap: 12px 10px; padding: 12px 2px 4px; }
 /* 1399 学习主页电台卡；1401/1404 收紧防溢出；1404 台标按主页图标规格（卡内 84%、圆角 12、满幅 cover、灰底） */
 .pl-sim-card { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .15s ease, background .2s ease; width: 100%; box-sizing: border-box; padding: 5px 5px 6px; background: var(--card-surface); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--shadow-sm); }
 .pl-sim-card:active { transform: scale(.95); background: var(--gray-100); }
@@ -7790,14 +7790,11 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
        原先是另一套自定值（56px 列 / 内距 4px / 圆角 10px / 图标 70% / 台名 10px），
        实测与主页差 4 项：图标占比 59.2% vs 63.9%、圆角 10 vs 12、内距不同、字号 10 vs 11。
        现改为主页紧凑档同值：4 列 + gap10 / 内距 6px 5px / 圆角 12px / 图标 76% / 台名 font-11。 */
-    html.br-compact .pl-sim-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+    html.br-compact .pl-sim-grid{ grid-template-columns:repeat(auto-fill,minmax(0,84px)); gap:10px }
     html.br-compact .pl-sim-card{ padding:6px 5px; border-radius:12px }
     html.br-compact .pl-sim-box{ width:76% }
     html.br-compact .pl-sim-name{ font-size:var(--font-11); padding-top:2px; margin-bottom:3px }
     html.br-compact .pl-sim-meta{ font-size:var(--font-8) }
-    @media (max-width:349px){
-      html.br-compact .pl-sim-grid{ grid-template-columns:repeat(3,minmax(0,1fr)) }
-    }
 
 /* 方卡只留台标、台名、收藏星、真实音质与延迟圆点；国旗等其余信息进详情。 */
 #pageHome .recommend-grid .recommend-card-meta,
@@ -8297,6 +8294,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         margin-top: 0;
         flex: 0 1 auto;
     }
+    /* 1565：列宽锁上限(minmax(0,84px))已下沉到基础 .pl-sim-grid（见 7419），
+       分屏/分栏/单栏(外屏横放)所有形态统一生效，此处不再特例覆写。 */
     html.pl-fold-split .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
 
 /* 实验：折叠屏半开横屏 · 左右分栏（1510 / G3 探索，详见 PLAN §10）

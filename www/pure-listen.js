@@ -737,6 +737,9 @@
         // 1537：用户设置（foldAxis）优先于此处的方向规则。
         function foldEnvDefault(name) {
             if (_foldDisabled) return null;
+            // 1569（用户口径）：分栏形态只服务 VIP——非 VIP 的极简页固定在单屏封面，
+            // 信息/相似两页不可达，右/下半屏没有内容，挂 pl-fold-* 只会得到空半屏。
+            if (!isVipNow()) return null;
             if (!(_isBundle || _isSandbox)) return null;
             var axis = foldAxis();
             if (axis === 'h') return name === 'plvfold' ? '0.5' : null;  // 总是左右
@@ -1091,6 +1094,17 @@
         for (var i = 0; i < FLIP_OFF.length; i++) node.classList.remove(FLIP_OFF[i]);
     }
     function setPane(n, instant) {
+        // 1569（用户口径）：非 VIP 只能停留在封面页（pane 0）——「电台信息(1)/相似电台(2)」为 VIP 内容页。
+        // 拦截放在这里而不是各手势/圆点入口：左右滑、箭头、圆点全部经此，一处生效。
+        if (!isVipNow()) {
+            var _want = ((n % PANE_COUNT) + PANE_COUNT) % PANE_COUNT;
+            if (_want !== 0) {
+                // 跟手翻面在 touchmove 里写的内联 transform 必须清掉，否则会卡在倾斜态
+                resetPanelsInline();
+                showVipPrompt(t('vipFeatPurePages', '电台信息与相似电台'));
+                return;
+            }
+        }
         var from = state.pane;
         var vs = vsplitOn();
         if (vs) {
@@ -1738,14 +1752,13 @@
     // ---------- 开/关 ----------
     function open() {
         if (state.open) return;
-        // 1433：直接调用 open()（非入口路径）也要过权益判定
-        if (!canUsePure()) {
-            showVipPrompt(t('vipFeatPureListen', '极简播放页'));
-            syncEntries();
-            try { syncFoldAxisEntry(); } catch (e) {}
-            return;
-        }
+        // 1569（用户口径）：呼出不再设 VIP 闸门——非 VIP 也能打开极简播放页看封面；
+        // 「电台信息 / 相似电台」两页由 setPane 的内容层门控拦截（showVipPrompt）。
+        // 与 station-player-page.js:927 的既定注释（「呼出动作不再设 VIP 闸门」）恢复一致。
         ensureDom();
+        // 1569：每次开页重算分栏类——VIP 状态可能已在后台变化（到期/开通），
+        // 且非 VIP 不应复用上次残留的 pl-fold-*（否则右/下半屏空白错位）。
+        try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
         bindAudioSync();
         state.open = true;
         try { _returnFocus = document.activeElement; } catch (e) {}
