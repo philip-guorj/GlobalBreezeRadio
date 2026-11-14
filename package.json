@@ -1,6 +1,6 @@
 {
   "name": "globalbreeze-radio",
-  "version": "7.2.17",
+  "version": "7.2.18",
   "description": "寰宇听风 - 全球网络电台 PWA",
   "main": "proxy-server/proxy-server.js",
   "scripts": {
