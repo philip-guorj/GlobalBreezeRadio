@@ -2231,7 +2231,18 @@
         } else {
             // 无分栏意图（默认单栏 / 用户点 × 退出 / 能力丢失）：收起播放页
             if (had) html.classList.remove('br-main-split');
-            try { closeEmbed(); } catch (e) {}
+            // 1577（用户口径）：外屏竖向显示极简页时旋转屏幕 → 直接切到极简页的
+            // 横屏形态，不回到主页。旧实现在这里无条件 closeEmbed()——而
+            // closeEmbed() 对「_embed=false 且 state.open=true」的独立全屏极简页
+            // 也会执行 close()（其入口护栏只挡 !_embed && !state.open），于是任何
+            // 一次转屏/resize 都会把全屏极简页关掉、露出满屏主界面（外屏 466×678
+            // 转 678×466 时主界面双栏几何本就不成立，必落进本分支）。
+            // 现改为：只有确实处于「主界面双栏 / 内嵌右栏」形态（had 或 _embed）
+            // 才收起；独立全屏极简页跳过 close，交给下一行 applyFoldMode() 按新
+            // 方向重算布局（外屏矮横屏 → 全屏单页；可分栏几何 → 按 1574/1575 规则）。
+            if (had || _embed) {
+                try { closeEmbed(); } catch (e) {}
+            }
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
         }
         try { syncSplitCloseLabel(); } catch (e) {}
