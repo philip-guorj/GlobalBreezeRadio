@@ -7297,7 +7297,14 @@ html {
       保证 3D 翻页动画期间旧页仍可见，收敛后彻底隐藏。 */
 .pl-panel { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s linear .48s; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
 .pl-pane-on { opacity: 1; visibility: visible; pointer-events: auto; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s; }
-.pl-panel-cover { justify-content: flex-start; }
+/* 1587：封面页底部要留出「切台源底栏 56px + 三点行 32px + 间隙」共 104px，
+   并把 .pl-ctrls 用 margin-top:auto 沉到栏正上方 —— 原先它停在 426–504px，
+   与底栏之间有 286px 空洞，控制区像悬在半空。 */
+.pl-panel-cover {
+    justify-content: flex-start;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
+}
+.pl-panel-cover .pl-ctrls { margin-top: auto; }
 /* 翻面：旧页翻出 / 新页翻入（回退方向镜像） */
 /* 1419：翻页卡片化（方向②+③）——倾角/纵深/缩放加大，过渡放慢至 560ms */
 .pl-flip-leave-l { opacity: 0; transform: rotateY(-24deg) translateX(-13%) scale(.92); }
@@ -7338,15 +7345,53 @@ html.br-dark-mode .pl-progs-label { color: #c9c4bc; opacity: 0.75; }
 @keyframes plStickyPrev { 0% { transform: translateY(-260px) scale(.8) rotate(3.6deg); opacity: .1; } 62% { transform: translateY(16px) scale(1.03) rotate(-1deg); opacity: 1; } 100% { transform: none; } }
 /* 切台序列源 chips：整体抬高，离开底部说明文字 */
 /* 1417：chips 横向滑动被左右翻页手势拦截不可用 → 去横滚，自动折行多行全显（点按选栏） */
-.pl-src { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); left: 12px; right: 12px; display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; column-gap: 4px; padding: 4px 6px; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
-html.br-dark-mode .pl-src { background: rgba(10, 8, 7, 0.92); border-color: rgba(255, 255, 255, 0.18); padding: 6px 10px; }
+/* 1587：切台源行（.pl-src，含「我的收藏」）由浮在控制区上方的玻璃胶囊
+   改为**置底横栏**，视觉语言直接对齐主页底部栏目 .bottom-nav
+   （贴底 / 半透明磨砂 / 上边框 / 上投影 / 等分排布 / active 用主题橙浅底+橙字）。
+   用户口径：「我的收藏所在行置底，样式拷贝主页底部栏目」。
+   范围：仍在 .pl-panel-cover 内 → **仅封面页**可见（用户 1587 明确选定），
+   信息页/相似页不出现，那两页保持纯内容。
+   高度构成：padding 6+6 + .pl-src-btn 的 min-height 44 = 56px，另加底部安全区。
+   配合改动：.pl-dots 上移到栏上方（64px）；.pl-panel-cover 的 padding-bottom
+   扩到 104px 让 .pl-ctrls 沉到栏上方；.pl-hint 移除（原与 dots 重叠）。 */
+.pl-src {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; flex-wrap: nowrap;
+    justify-content: space-around; align-items: stretch;
+    column-gap: 2px;
+    padding: 6px calc(8px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+    border: none; border-top: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 0;
+    background: rgba(248, 249, 250, 0.92);
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.08);
+    z-index: 3;
+}
+html.br-light-mode .pl-src { background: #fff; border-top-color: rgba(0, 0, 0, 0.08); }
+html.br-dark-mode .pl-src {
+    background: rgba(23, 23, 23, 0.95);
+    border-top-color: rgba(255, 255, 255, 0.06);
+    padding: 6px calc(8px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+}
 .pl-src-btn { display: flex; align-items: center; justify-content: center; border: none; background: transparent; font-size: clamp(9px, 2.7vw, 11px); letter-spacing: -0.1px; padding: 3px 1px; min-width: 0; min-height: 44px; border-radius: 999px; color: var(--gray-900); opacity: 0.82; cursor: pointer; flex: 1 1 0; overflow: hidden; text-overflow: clip; white-space: normal; transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease; }
 .pl-src-lab { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; text-align: center; line-height: 1.2; }
-.pl-src-btn.pl-src-active { opacity: 1; background: var(--dark-light); color: #f4f2ef; }
+/* 1587：选中态对齐主页 .nav-item.active —— 主题橙浅底 + 橙字 + 加粗，
+   不再用原来的「整块反色实心胶囊」（那是浮起玻璃条时代的对比方案）。 */
+.pl-src-btn.pl-src-active {
+    opacity: 1;
+    background: rgba(193, 95, 60, 0.10);
+    color: var(--accent, #c15f3c);
+    font-weight: 600;
+}
 html.br-dark-mode .pl-src-btn { color: #f4f2ef; opacity: 0.92; }
-html.br-dark-mode .pl-src-btn.pl-src-active { background: #f4f2ef; color: #0a0d13; }
-/* 淡色(br-light-mode)：--dark-light 为近白，active pill 浅底浅字会看不清 → 改深底浅字（与暗色反白 pill 对称） */
-html.br-light-mode .pl-src-btn.pl-src-active { background: var(--gray-900); color: #f4f2ef; }
+html.br-dark-mode .pl-src-btn.pl-src-active {
+    background: rgba(240, 177, 132, 0.14);
+    color: var(--on-glass-accent, #f0b184);
+}
+html.br-light-mode .pl-src-btn.pl-src-active {
+    background: rgba(193, 95, 60, 0.10);
+    color: var(--accent, #c15f3c);
+}
 /* 换台键 + 播放键：单色朴素（去玻璃拟态/脉冲光晕），播放/暂停图标随态 */
 .pl-ctrls { margin-top: 40px; display: flex; align-items: center; gap: 28px; }
 .pl-ctl { background: none; border: none; padding: 4px; cursor: pointer; color: inherit; opacity: .55; transition: opacity .15s ease, transform .15s ease; }
@@ -7381,15 +7426,24 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play .pl-ico-play { display: block; }
 .pl-play.pl-playing .pl-ico-play { display: none; }
 .pl-play.pl-playing .pl-ico-pause { display: block; }
-.pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); margin: 0; display: flex; align-items: center; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
+/* 1587：三点行上移到切台源底栏上方（底栏 56px + 8px 间隙 = 64px）。
+   顺带修掉旧版缺陷：原 bottom 34px、而 .pl-hint 在 12px 且竖屏占两行，
+   两者实测重叠 33px。 */
+.pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); margin: 0; display: flex; align-items: center; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
 .pl-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; opacity: 0.22; transition: width 0.25s ease, opacity 0.25s ease; }
 .pl-dot-on { width: 16px; opacity: 0.72; }
 /* 1498：指示点左右箭头——容器 .pl-dots 为 pointer-events:none，按钮需显式 auto；currentColor 随 .pl-view 明暗自适应 */
 .pl-dot-arrow { pointer-events: auto; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; background: transparent; color: currentColor; opacity: 0.42; cursor: pointer; padding: 0; border-radius: 999px; -webkit-tap-highlight-color: transparent; }
 .pl-dot-arrow svg { width: 16px; height: 16px; }
 .pl-dot-arrow:active { opacity: 0.9; }
-.pl-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 0; right: 0; text-align: center; font-size: 11px; color: var(--gray-800); opacity: 0.95; line-height: 1.5; padding: 0 24px; }
-html.br-dark-mode .pl-hint { color: #f4f2ef; opacity: 0.96; text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 14px rgba(0,0,0,.38); }
+/* 1587：.pl-hint（操作提示文字）整块移除（用户口径「去掉操作提示文字」）。
+   原位置 bottom 12px、竖屏两行，与 .pl-dots（bottom 34px）实测重叠 33px。
+   手势说明的必要性由替代路径兜住：翻页有左右箭头 + 三点、换台有上一台/下一台、
+   退出有左上「返回」——不存在只能靠手势完成的操作。
+   DOM（pure-listen.js 原 #plHint）、JS（el.hint / renderStaticLabels 的 hint 分支）
+   与各形态（矮横屏 / 上下分栏 / 左右分栏 / 内嵌）的 .pl-hint 规则一并删除。
+   i18n 的 pureHint / pureHintEmbed / pureHintVsplit 三键保留未删（无引用、无副作用），
+   后续如需恢复提示可直接复用。 */
 /* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */
 .pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.78; letter-spacing: 1px; color: var(--gray-800); }
 /* 1580：左上角「返回」按钮（替代原右上角 × 圆形关闭键） */
@@ -8205,9 +8259,11 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     padding-left: calc(22px + env(safe-area-inset-left, 0px));
     padding-right: calc(22px + env(safe-area-inset-right, 0px));
 }
+/* 1587：底栏改为贴屏幕两边（left/right:0），安全区由 .pl-src 自身的
+   padding-left/right 承担，不再靠左右外缩 —— 否则底栏会悬空、露出页面底色。 */
 .pl-src {
-    left: calc(12px + env(safe-area-inset-left, 0px));
-    right: calc(12px + env(safe-area-inset-right, 0px));
+    left: 0;
+    right: 0;
 }
 .pl-close { left: calc(11px + env(safe-area-inset-left, 0px)); }
 .pl-panel-title {
@@ -8217,10 +8273,6 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
 .pl-dots {
     left: env(safe-area-inset-left, 0px);
     right: env(safe-area-inset-right, 0px);
-}
-.pl-hint {
-    padding-left: calc(24px + env(safe-area-inset-left, 0px));
-    padding-right: calc(24px + env(safe-area-inset-right, 0px));
 }
 
 /* ② 横屏矮屏：顶栏兜底 + 极简页纵向压缩 */
@@ -8242,20 +8294,38 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         /* 底部预留 54px 给 .pl-dots / .pl-hint，避免压缩后内容压住页脚 */
         padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 54px);
     }
-    .pl-panel-cover { justify-content: center; }
+    /* 1587：矮横屏不适用「置底横栏 + 控制区沉底」——这里回到居中竖排，
+       并把底栏预留（104px）与 ctrls 的 margin-top:auto 一起还原，
+       否则 390px 高的屏会被底栏吃掉一截、控制区被顶到底部。 */
+    .pl-panel-cover {
+        justify-content: center;
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 54px);
+    }
+    .pl-panel-cover .pl-ctrls { margin-top: 10px; }
     /* 1557：.pl-hero 的 margin-top 与 .pl-dial 尺寸已由上方变量统一，这里不再覆盖 */
     .pl-name { margin-top: 8px; font-size: 17px; }
 
-    /* 关键：.pl-src 原为 absolute（bottom=safe+72px），脱离文档流后
-       与台标重叠、且不占位，把 .pl-ctrls 推到视口外。此处回到文档流，
-       成为 .pl-panel-cover 的第二个 flex 子项，排在 hero 与 ctrls 之间。 */
+    /* 关键：矮横屏（高 ≤500px）里把 .pl-src 拉回文档流 —— 绝对定位脱流后
+       会与台标重叠、把 .pl-ctrls 推出视口（1523 已踩过）。1587 底栏化后，
+       这里必须把胶囊外观整套还原：否则会变成一条贴底方角横栏，
+       在只有 390px 高的屏上挤掉约 56px 纵向空间、且与 hero/ctrls 错位。 */
     .pl-src {
         position: static;
         width: min(100%, 520px);
-        margin-top: 10px;
+        margin: 10px auto 0;
         padding: 2px 6px;
+        border: 1px solid var(--glass-border);
+        border-radius: 14px;
+        background: var(--glass-bg);
+        box-shadow: none;
+        z-index: auto;
     }
-    html.br-dark-mode .pl-src { padding: 2px 6px; }
+    html.br-light-mode .pl-src { background: var(--glass-bg); border-color: var(--glass-border); }
+    html.br-dark-mode .pl-src {
+        padding: 2px 6px;
+        background: rgba(10, 8, 7, 0.92);
+        border-color: rgba(255, 255, 255, 0.18);
+    }
     .pl-src-btn { min-height: 40px; }
 
     .pl-ctrls { margin-top: 10px; gap: 20px; }
@@ -8264,7 +8334,6 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     .pl-sub-ctl { min-height: 36px; }
 
     .pl-dots { bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
-    .pl-hint { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); font-size: 10px; }
     .pl-close { top: calc(env(safe-area-inset-top, 0px) + 6px); height: 32px; font-size: 14px; }
     .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
     .pl-info-card { max-height: calc(100dvh - 130px); }
@@ -8303,12 +8372,31 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     html.pl-fold-split .pl-hero { flex: 0 0 auto; }
     /* 1557：.pl-dial 尺寸由 html.pl-fold-split 上的 --pl-dial-size 统一提供 */
     html.pl-fold-split .pl-name { margin-top: 6px; font-size: 16px; }
+    /* 1587：切台源底栏改钉在**折痕下部顶边**（用户口径），
+       即 top = 折痕 y + 死区一半，正好压在下半屏起始处。
+       · 必须 absolute：留在文档流会随 hero 高度上浮，无法精确对齐折痕；
+       · 必须去上投影：底栏的 box-shadow 是 `0 -2px 20px`（向上投），
+         会跨过折痕渗到上半屏，与「折痕干净、上下浑然一体」直接冲突；
+       · 上边框同时换成下边框 —— 作为下半屏的顶部分隔线更自然。 */
     html.pl-fold-split .pl-src {
-        position: static;
-        margin-top: auto;      /* 切台源横条 + 控制区整体推到折痕以下 */
-        width: min(100%, 520px);
+        position: absolute;
+        top: calc(var(--pl-fold-y) * 100dvh + var(--pl-hinge) / 2);
+        bottom: auto;
+        left: 0;
+        right: 0;
+        width: auto;
+        margin: 0;
+        border-top: none;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+        box-shadow: none;
     }
-    html.pl-fold-split .pl-ctrls { margin-top: 12px; gap: 22px; }
+    html.br-dark-mode.pl-fold-split .pl-src { border-bottom-color: rgba(255, 255, 255, 0.06); }
+    /* 1587：分栏下底栏在折痕处、不贴屏幕底，三点不该跟着上移 ——
+       还原到常规的 34px，否则实测压住 .pl-ctrls 22px（ctrls 799–877 vs dots 855–887）。 */
+    html.pl-fold-split .pl-dots { bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); }
+    /* 切台源行离开流后，控制区要靠 auto 继续沉底（原由 .pl-src 的 margin-top:auto 带下去），
+       并与 .pl-dots 聚在下半屏底部，保持原布局关系。 */
+    html.pl-fold-split .pl-ctrls { margin-top: auto; gap: 22px; }
     html.pl-fold-split .pl-play { width: 54px; height: 54px; }
 
     /* 信息页 / 相似页：主体内容从折痕下方起排，全部落在下半屏，可滚动不裁切 */
@@ -8359,14 +8447,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     }
     html.pl-fold-vsplit .pl-panel {
         padding-top: calc(env(safe-area-inset-top, 0px) + 44px);
-        /* 底部预留要给 .pl-hint（居左屏底部、可能两行）留位，否则控制区会压住提示语 */
-        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 58px);
-    }
-    html.pl-fold-vsplit .pl-hint {
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
-        font-size: 9.5px;
-        line-height: 1.3;
-        padding: 0 6px;
+        /* 1587：原预留是给两行 .pl-hint 的，hint 已移除，58 → 46（仍留三点位）。 */
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 46px);
     }
 
     /* 左屏：完整极简封面 */
@@ -8385,6 +8467,9 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         position: static;          /* 绝对定位会脱离本屏、跨过折痕 */
         width: min(100%, 520px);
         margin-top: auto;          /* 切台源 + 控制区沉到左屏底部 */
+        /* 1587：底栏化后仍是「本屏底栏」，但要抹掉向外的上投影 ——
+           它会在 24px 折痕死区两侧留下阴影，破坏左右屏一体感。 */
+        box-shadow: none;
     }
     html.pl-fold-vsplit .pl-ctrls { margin-top: 12px; gap: 16px; }
     html.pl-fold-vsplit .pl-play { width: 52px; height: 52px; }
@@ -8701,7 +8786,9 @@ html.br-main-split .pl-view.pl-embed .pl-close {
     width: auto;
     padding: 0 12px 0 8px;
 }
-html.br-main-split .pl-view.pl-embed .pl-hint { font-size: 10px; opacity: 0.7; }
+/* 1587：内嵌右栏的 .pl-hint 规则随 hint 一并删除。
+   内嵌态底栏保持贴右栏底边（left/right:0 相对 .pl-view），
+   上投影也只在本栏内，不跨折痕（.pl-view 的 overflow 已裁到本栏）。 */
 /* 内嵌态不是 modal：不吃 body 滚动锁（左栏列表要能滚），此处仅作语义标记 */
 body.pl-embed-open { overflow: visible; }
 

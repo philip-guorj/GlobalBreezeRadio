@@ -736,7 +736,6 @@
                                 '</button>' +
                             '</div>' +
                         '</div>' +
-                        '<div class="pl-hint" id="plHint"></div>' +
                     '</section>' +
                     '<section class="pl-panel pl-panel-info">' +
                         '<div class="pl-panel-title" id="plInfoTitle"></div>' +
@@ -978,7 +977,7 @@
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.favBtn = $('plFavBtn'); el.sleepBtn = $('plSleepBtn'); el.sleepLab = $('plSleepLab'); el.sleepMenu = $('plSleepMenu');
-        el.playBtn = $('plPlayBtn'); el.dots = $('plDots'); el.hint = $('plHint');
+        el.playBtn = $('plPlayBtn'); el.dots = $('plDots');
         el.track = $('plTrack');
         el.infoName = $('plInfoName');
         el.infoAI = $('plInfoAI');
@@ -1666,16 +1665,9 @@
     }
 
     function renderStaticLabels() {
-        if (el.hint) {
-            // 1530：分栏下切页入口在右屏底部（点箭头），左屏提示语要与实际控件对齐，
-            // 否则仍写着「左右滑翻页」、用户不知道右屏可点。
-            // 1570：内嵌右栏形态没有「退出」（右栏是常驻的），不再提示顶部下滑退出。
-            el.hint.textContent = _embed
-                ? t('pureHintEmbed', '上下滑换台 · 左右滑或点箭头翻页')
-                : (vsplitOn()
-                    ? t('pureHintVsplit', '左屏上滑换台 · 右屏点箭头或左右滑切换简介/相似 · 顶部下滑退出')
-                    : t('pureHint', '左右滑翻页 · 封面页上下滑换台 · 顶部下滑退出'));
-        }
+        // 1587：操作提示语整块移除（用户口径「去掉操作提示文字」）。
+        // 原此处按 _embed / vsplit / 普通三态写入 #plHint，节点与 el.hint 已一并删除。
+        // 手势均有等价控件兜住：翻页=左右箭头+三点，换台=上一台/下一台，退出=左上「返回」。
         var infoTitle = $('plInfoTitle');
         if (infoTitle) infoTitle.textContent = t('pureInfoTitle', '电台信息');
         var shareLab = $('plShareLab');
