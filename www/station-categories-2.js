@@ -311,7 +311,7 @@
                 return;
             }
             // AI 结果固定 12 条，不分页
-            _exploreResultsData = { stations: data, offset: 0, pageSize: 24, keyword: kw };
+            _exploreResultsData = { stations: data, offset: 0, pageSize: 12, keyword: kw };
 
             // 意图回显：让用户看到 AI 把你的话理解成了什么，并能直接改词重搜
             var core = (j && (j.semantic_core || (j.intent && j.intent.semantic_core))) || '';
@@ -400,7 +400,7 @@
                 var header = (orig.ok && orig.total > merged.length)
                     ? _t('exploreResultPartial').replace('{0}', merged.length).replace('{1}', orig.total)
                     : _t('exploreResultCount').replace('{0}', merged.length);
-                _exploreResultsData = { stations: merged, offset: 0, pageSize: 24, keyword: kw };
+                _exploreResultsData = { stations: merged, offset: 0, pageSize: 12, keyword: kw };
                 el.innerHTML = hint
                     + '<div class="explore-result-header">' + header + '</div>'
                     + '<div class="category-grid"></div>';

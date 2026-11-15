@@ -12,6 +12,10 @@
  *   1575 标准档：@media(min-width:480px) → repeat(auto-fill,110px) / gap:12px / center
  *   1576 紧凑档：html.br-compact 的同档规则特异性更高、源码更靠后，会盖掉标准档，
  *        必须一并钉死 → repeat(auto-fill,82px) / gap:10px / center
+ *   1578（2026-11-15）：上面两档只做到「内屏自身恒定」，没做到「与外屏相等」。
+ *        真机新截图外屏 235px / 内屏 266px，内屏仍大 13%。根因：外屏 <480 走 1fr
+ *        （360dp 视口下标准 98.7px / 紧凑 74.5px），≥480 却硬编码 110 / 82px。
+ *        按用户「以外屏为标准」把 ≥480 两档改为 99 / 74px，外屏规则一行不动。
  *
  * 同时覆盖暗色模式与大字档，避免主题类再次把 1fr 带回来。
  * 跑法：先部署沙箱，再 `node scripts/probe_card_grid.cjs`
@@ -19,16 +23,16 @@
 const { chromium } = require('playwright');
 const URL = 'https://dev.breezeradio.com.cn/?sb=00d8c2426a655f39c4f00d8d0edc4615';
 
-// 容器宽 = 视口宽 - 32；标准档步进 122px、紧凑档步进 92px
+// 容器宽 = 视口宽 - 32；1578 起标准档步进 111px（99+12）、紧凑档 84px（74+10）
 const CASES = [
-    { w: 540,  h: 932, tag: '标准-外屏',        mode: 'normal',        cols: 4,  col: 110, gap: '12px' },
-    { w: 780,  h: 700, tag: '标准-折叠内屏横',  mode: 'normal',        cols: 6,  col: 110, gap: '12px' },
-    { w: 1000, h: 900, tag: '标准-内屏展开',    mode: 'normal',        cols: 8,  col: 110, gap: '12px' },
-    { w: 1200, h: 900, tag: '标准-平板宽屏',    mode: 'normal',        cols: 9,  col: 110, gap: '12px' },
-    { w: 1000, h: 900, tag: '暗色-内屏展开',    mode: 'br-dark-mode',  cols: 8,  col: 110, gap: '12px' },
-    { w: 1000, h: 900, tag: '大字档-内屏展开',  mode: 'br-font-large', cols: 8,  col: 110, gap: '12px' },
-    { w: 540,  h: 932, tag: '紧凑-外屏',        mode: 'br-compact',    cols: 5,  col: 82,  gap: '10px' },
-    { w: 1000, h: 900, tag: '紧凑-内屏展开',    mode: 'br-compact',    cols: 10, col: 82,  gap: '10px' }
+    { w: 540,  h: 932, tag: '标准-外屏',        mode: 'normal',        cols: 4,  col: 99, gap: '12px' },
+    { w: 780,  h: 700, tag: '标准-折叠内屏横',  mode: 'normal',        cols: 6,  col: 99, gap: '12px' },
+    { w: 1000, h: 900, tag: '标准-内屏展开',    mode: 'normal',        cols: 8,  col: 99, gap: '12px' },
+    { w: 1200, h: 900, tag: '标准-平板宽屏',    mode: 'normal',        cols: 10, col: 99, gap: '12px' },
+    { w: 1000, h: 900, tag: '暗色-内屏展开',    mode: 'br-dark-mode',  cols: 8,  col: 99, gap: '12px' },
+    { w: 1000, h: 900, tag: '大字档-内屏展开',  mode: 'br-font-large', cols: 8,  col: 99, gap: '12px' },
+    { w: 540,  h: 932, tag: '紧凑-外屏',        mode: 'br-compact',    cols: 6,  col: 74, gap: '10px' },
+    { w: 1000, h: 900, tag: '紧凑-内屏展开',    mode: 'br-compact',    cols: 11, col: 74, gap: '10px' }
 ];
 
 (async () => {

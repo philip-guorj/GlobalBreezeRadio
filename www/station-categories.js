@@ -380,7 +380,7 @@ function _renderRecommendPage(container) {
     // 区别只在条数：首屏只铺 RECOMMEND_LIST_FIRST 条，余量由「显示更多」按钮每次再放
     // RECOMMEND_LIST_STEP 条（此前这 3 栏是跑马灯，横向一次渲染 3N 张卡且没有加载入口）。
     var RECOMMEND_LIST_FIRST = 12;  // 列表型栏目首屏条数
-    var RECOMMEND_LIST_STEP = 24;   // 列表型栏目每次「显示更多」追加条数
+    var RECOMMEND_LIST_STEP = 12;   // 列表型栏目每次「显示更多」追加条数
     var _listSections = {};         // secKey -> { stations, limit, shown, more, forceMore }
 
     /**

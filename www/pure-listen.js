@@ -1752,9 +1752,12 @@
         var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
         fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12' + directApiParams(st, uuid),
             { mode: 'cors', signal: ctl ? ctl.signal : undefined })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
+            .then(function (r) {
                 if (timer) clearTimeout(timer);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .then(function (data) {
                 if (state.similarFor !== uuid) return;
                 // 1478：恢复 12 个上限（用户口径：相似电台固定 12，不做展开）
                 state.similar = (data && Array.isArray(data.data)) ? data.data.slice(0, 12) : [];
