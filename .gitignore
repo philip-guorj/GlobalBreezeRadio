@@ -271,6 +271,10 @@ kv_bulk.json
 # ============ Google Play 服务账号（密钥 JSON，勿入库） ============
 play-sa.json
 
-# ============ 闲鱼已发货账号 CSV / 交付文件（真实买家数据，勿入库） ============
+# ============ 闲鱼已发货账号 / 本地打包产物（买家数据，勿入库） ============
 xianyu/batch-*.csv
 xianyu/交付-*.txt
+xianyu/账号/
+xianyu/上架素材/
+xianyu/方案/
+xianyu/*.zip
