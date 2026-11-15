@@ -278,6 +278,7 @@
         similar: [],
         similarFor: '',
         similarDone: false,
+        similarError: false, // 1580：请求失败/超时 → 渲染可重试入口，而非「暂无相似电台」
         stepDir: 1,          // 1386: 最近换台方向（1=下一台/-1=上一台，驱动粘性换台动画）
         knobAngle: 0,      // 1400: 旋钮累积角（不取模，保证换台时按方向短弧旋转）
         aiFor: '',           // 1386: AI 简介在途请求守卫
@@ -768,7 +769,7 @@
                     '<span class="pl-dot pl-dot-on"></span><span class="pl-dot"></span><span class="pl-dot"></span>' +
                     '<button type="button" class="pl-dot-arrow" id="plDotNext" aria-label="' + t('pureNextPage', '下一页') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
                 '</div>' +
-                '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureExit', '退出') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 11.6 13 5 19.6 6.4 21 13 14.4 19.6 21 21 19.6 14.4 13 21 6.4 19.6 5 13 11.6z"/></svg></button>' +
+                '<button type="button" class="pl-close" id="plCloseBtn" aria-label="' + t('pureBack', '返回') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>' + t('pureBack', '返回') + '</span></button>' +
             '</div>';
         document.body.appendChild(root);
 
@@ -1444,6 +1445,11 @@
         if (!st._plAI) st._plAI = {};
         if (st._plAI[lang]) { applyAI(uuid, st._plAI[lang]); return; }
         if (state.aiFor === uuid + ':' + lang) return;
+        // 1580：缓存未命中时先出「加载中…」，避免信息页空白
+        if (stationKey(currentStation()) === uuid) {
+            el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
+            el.infoAI.textContent = t('pureInfoAILoading', '加载中…');
+        }
         state.aiFor = uuid + ':' + lang;
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
@@ -1464,9 +1470,16 @@
                     }
                     return;
                 }
-                if (data && data.source === 'fallback') return; // 服务端拼的模板不算 AI 简介
-                if (/，来自.+电台，标签:/.test(text)) return;
-                if (/,\s*a\s.*\sradio station from .*\. Tags:/i.test(text)) return;
+                // 1580：接受服务端 fallback 兜底文案（不再静默丢弃），但不缓存到 _plAI
+                // （fallback 是模板拼装、质量不如真实 AI 生成，显示总比空白好）
+                if (/，来自.+电台，标签:/.test(text)) {
+                    if (stationKey(currentStation()) === uuid) applyAI(uuid, text);
+                    return;
+                }
+                if (/,\s*a\s.*\sradio station from .*\. Tags:/i.test(text)) {
+                    if (stationKey(currentStation()) === uuid) applyAI(uuid, text);
+                    return;
+                }
                 if (lang === 'zh') {
                     var zh = (text.match(/[\u4e00-\u9fff]/g) || []).length;
                     if (zh / Math.max(text.length, 1) < 0.3) return;
@@ -1478,6 +1491,11 @@
             .catch(function () {
                 if (timer) clearTimeout(timer);
                 if (state.aiFor === uuid + ':' + lang) state.aiFor = '';
+                // 1580：加载失败时清除「加载中…」提示，给出兜底说明
+                if (stationKey(currentStation()) === uuid) {
+                    el.infoAILabel.textContent = t('pureInfoAI', 'AI 简介');
+                    el.infoAI.textContent = t('pureAIError', '简介加载失败');
+                }
             });
     }
     function applyAI(uuid, text) {
@@ -1508,6 +1526,10 @@
         el.playBtn.setAttribute('aria-label', paused ? t('purePlay', '播放') : t('purePause', '暂停'));
         // 1386：播放中台标持续旋转（CSS 动画，暂停停转）
         if (root) root.classList.toggle('pl-is-playing', !paused);
+        // 1576：播放态镜像到根元素，供折痕凹槽「播放微光」CSS 使用
+        //（挂在 html 上而非 .pl-view：凹槽画在 html::after/::before，必须根级可见；
+        //  分栏未开时该类无样式命中，常驻无副作用。权威源同 1407：#playIcon。）
+        document.documentElement.classList.toggle('br-hinge-playing', !paused);
     }
 
     // ---------- 1419：收藏星（下一台下方） ----------
@@ -1699,15 +1721,29 @@
     // ---------- 相似电台 ----------
     function loadSimilar(st) {
         var uuid = st.station_uuid || st.id || '';
-        state.similarDone = false;
+        // 1580：修复「关闭再打开后相似页永久停在加载中」。
+        // 旧写法在函数开头无条件 state.similarDone = false，而缓存命中分支直接
+        // renderSimilar(); return —— 既没把 similarDone 恢复为 true，也不再发请求，
+        // 渲染器的 loading 判定便永远为真（实测连续三轮：首轮 12 张卡，之后 0 张卡
+        // +「Loading…」，similar 请求累计始终 1）。
+        // 口径：非 VIP / 无 uuid / 缓存命中 = 已有结论，一律 similarDone=true；
+        // 只有真正要发请求时才置 false 进 loading。
         // 1391（插入①）：相似电台推荐为 VIP 权益——非 VIP 不发请求，直接出权益锁
         if (!isVipNow()) {
             state.similar = [];
             state.similarDone = true;
+            state.similarError = false;
             renderSimilar();
             return;
         }
-        if (state.similarFor === uuid && state.similar.length) { renderSimilar(); return; }
+        if (state.similarFor === uuid && state.similar.length) {
+            state.similarDone = true;
+            state.similarError = false;
+            renderSimilar();
+            return;
+        }
+        state.similarDone = false;
+        state.similarError = false;
         state.similarFor = uuid;
         if (!uuid) { state.similarDone = true; renderSimilar(); return; }
         renderSimilar(); // 先出「加载中」
@@ -1723,11 +1759,17 @@
                 // 1478：恢复 12 个上限（用户口径：相似电台固定 12，不做展开）
                 state.similar = (data && Array.isArray(data.data)) ? data.data.slice(0, 12) : [];
                 state.similarDone = true;
+                state.similarError = false;
                 renderSimilar();
             })
             .catch(function () {
                 if (timer) clearTimeout(timer);
-                if (state.similarFor === uuid) { state.similarDone = true; renderSimilar(); }
+                // 1580：失败/8s 超时不再伪装成「暂无相似电台」，给可重试入口
+                if (state.similarFor === uuid) {
+                    state.similarDone = true;
+                    state.similarError = true;
+                    renderSimilar();
+                }
             });
     }
 
@@ -1748,6 +1790,11 @@
         var loading = (st && state.similarFor === stationKey(st)) && !state.similarDone;
         if (loading) {
             html = '<div class="pl-sim-empty">' + t('pureSimilarLoading', '加载中…') + '</div>';
+        } else if (state.similarError && !state.similar.length) {
+            // 1580：请求失败/超时 → 给可重试入口，而非伪装成「暂无相似电台」
+            html = '<div class="pl-sim-empty pl-sim-retry">' +
+                '<span>' + t('pureSimilarRetry', '加载失败，点击重试') + '</span>' +
+            '</div>';
         } else if (!state.similar.length) {
             var directSt = st && String(stationKey(st)).indexOf('direct-') === 0;
             html = '<div class="pl-sim-empty">' + (directSt ? t('pureSimEmptyDirect', '直连电台暂无相似推荐，切到栏目里的台试试') : t('pureSimilarEmpty', '暂无相似电台')) + '</div>';
@@ -1802,6 +1849,18 @@
             }
         }
         el.simList.innerHTML = html;
+        // 1580：重试入口点击 → 强制清缓存重新加载
+        var retryEl = el.simList.querySelector('.pl-sim-retry');
+        if (retryEl) {
+            retryEl.style.cursor = 'pointer';
+            retryEl.onclick = function () {
+                state.similarFor = '';
+                state.similar = [];
+                state.similarDone = false;
+                state.similarError = false;
+                loadSimilar(currentStation());
+            };
+        }
         // 1386：底部显示筛选理由（当前台与相似台的共同特征，首个命中优先）
         el.simReason.textContent = (state.similar.length && st)
             ? t('pureSimReason', '筛选理由') + '：' + simReasonText(st, state.similar)
@@ -1923,8 +1982,12 @@
     // 还是全屏上下分栏（v 方向）；只有普通全屏极简页才读作「退出」。
     function syncSplitCloseLabel() {
         try {
-            if (el.closeBtn) el.closeBtn.setAttribute('aria-label',
-                _mainSplitActive ? t('pureExitSplit', '关闭双栏') : t('pureExit', '退出'));
+            if (el.closeBtn) {
+                var label = _mainSplitActive ? t('pureExitSplit', '关闭双栏') : t('pureBack', '返回');
+                el.closeBtn.setAttribute('aria-label', label);
+                var span = el.closeBtn.querySelector('span');
+                if (span) span.textContent = _mainSplitActive ? t('pureExitSplit', '关闭双栏') : t('pureBack', '返回');
+            }
         } catch (e) {}
     }
     function applyEmbedMode(on) {

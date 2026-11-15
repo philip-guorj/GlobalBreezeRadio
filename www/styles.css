@@ -7290,8 +7290,15 @@ html {
 /* 1386 方案A（阀式收音机·单色）：三页叠放，.pl-pane-on 定位当前页，左滑 3D 翻面循环不回弹 */
 .pl-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; perspective: 850px; }
 .pl-track { position: relative; width: 100%; height: 100%; }
-.pl-panel { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease; transform-style: preserve-3d; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
-.pl-pane-on { opacity: 1; pointer-events: auto; }
+/* 1579：iOS WKWebView（iPhone 12 真机）复现「隐藏页内容透出」——当前页是电台信息时，
+   相似电台的卡片网格整块盖在其上，AI 简介文字从卡片缝隙透出。根因：.pl-panel 上的
+   preserve-3d + 内部 -webkit-overflow-scrolling 滚动容器会被提升为独立合成层，
+   祖先的 opacity:0 分组在该引擎下压不住子层（Chromium 不复现，故本地几何探针查不到）。
+   两处加固：① 去掉 preserve-3d —— 三页是平面叠放，panel 自身 rotateY 不依赖子级 3D 空间；
+   ② 非当前页 visibility:hidden 硬阻断整棵子树绘制，visibility 延迟 .48s 生效，
+      保证 3D 翻页动画期间旧页仍可见，收敛后彻底隐藏。 */
+.pl-panel { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s linear .48s; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.pl-pane-on { opacity: 1; visibility: visible; pointer-events: auto; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s; }
 .pl-panel-cover { justify-content: flex-start; }
 /* 翻面：旧页翻出 / 新页翻入（回退方向镜像） */
 /* 1419：翻页卡片化（方向②+③）——倾角/纵深/缩放加大，过渡放慢至 560ms */
@@ -7387,10 +7394,10 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 html.br-dark-mode .pl-hint { color: #f4f2ef; opacity: 0.96; text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 14px rgba(0,0,0,.38); }
 /* 信息 / 相似面板：朴素平直、单色，无卡片玻璃 */
 .pl-panel-title { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 18px); left: 0; right: 0; text-align: center; font-size: 14px; font-weight: 600; opacity: 0.78; letter-spacing: 1px; color: var(--gray-800); }
-/* 1405：右上角 × 退出（跨三页叠层常驻；退出方式待用户拍板，× 为过渡方案） */
-.pl-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 9px); right: 11px; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: transform .15s ease; }
-.pl-close:active { transform: scale(.9); }
-.pl-close svg { width: 16px; height: 16px; fill: currentColor; }
+/* 1580：左上角「返回」按钮（替代原右上角 × 圆形关闭键） */
+.pl-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 9px); left: 11px; right: auto; z-index: 2; height: 36px; padding: 0 14px 0 8px; border-radius: 18px; border: 1px solid rgba(0,0,0,.2); background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: inherit; display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; font-size: 15px; font-weight: 500; transition: transform .15s ease, opacity .15s ease; }
+.pl-close:active { transform: scale(.92); opacity: .7; }
+.pl-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; }
 html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 .pl-info-card { width: min(86vw, 360px); background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 8px 2px 0; max-height: 72vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .pl-info-name { font-size: 20px; font-weight: 650; margin-bottom: 12px; line-height: 1.3; }
@@ -7673,7 +7680,10 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
     .category-content .recommend-grid,
     .explore-results .category-grid,
     #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) {
-        grid-template-columns: repeat(auto-fill, 110px);
+        /* 2026-11-15：以外屏为基准。外屏(<480) 标准档 3 列 1fr 在 360dp 视口算得
+           列宽 (328 - 2*16) / 3 = 98.7px；原 110px 让内屏卡片比外屏大约 11%。
+           对齐外屏取 99px，外屏规则一行不动，多出来的宽度只用于扩列。 */
+        grid-template-columns: repeat(auto-fill, 99px);
         gap: 12px;
         justify-content: center;
     }
@@ -7746,7 +7756,10 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
       html.br-compact .category-content .recommend-grid,
       html.br-compact .explore-results .category-grid,
       html.br-compact #pageHome .category-grid:not(#favGrid):not(.fav-group-grid){
-        grid-template-columns:repeat(auto-fill,82px);
+        /* 2026-11-15：同上，紧凑档外屏 4 列 1fr 在 360dp 视口算得
+           (328 - 3*10) / 4 = 74.5px；原 82px 让内屏卡片比外屏大 10%
+           （真机像素 266px vs 235px）。对齐外屏取 74px。 */
+        grid-template-columns:repeat(auto-fill,74px);
         gap:10px;
         justify-content:center;
       }
@@ -8198,7 +8211,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     left: calc(12px + env(safe-area-inset-left, 0px));
     right: calc(12px + env(safe-area-inset-right, 0px));
 }
-.pl-close { right: calc(11px + env(safe-area-inset-right, 0px)); }
+.pl-close { left: calc(11px + env(safe-area-inset-left, 0px)); }
 .pl-panel-title {
     left: env(safe-area-inset-left, 0px);
     right: env(safe-area-inset-right, 0px);
@@ -8254,7 +8267,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
 
     .pl-dots { bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
     .pl-hint { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); font-size: 10px; }
-    .pl-close { top: calc(env(safe-area-inset-top, 0px) + 6px); }
+    .pl-close { top: calc(env(safe-area-inset-top, 0px) + 6px); height: 32px; font-size: 14px; }
     .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
     .pl-info-card { max-height: calc(100dvh - 130px); }
     .pl-sim-grid { max-height: calc(100dvh - 150px); }
@@ -8331,7 +8344,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
    布局：左屏 = 完整极简封面（图标+台名+切台源+播放键，恒常驻且可交互）；
          右屏 = 电台简介（信息页）/ 相似电台卡片（相似页），横滑两页间切换。
    .pl-panel-title / .pl-hint 在各自 .pl-panel 内绝对定位，随面板自动落在本屏内；
-   .pl-dots / .pl-close 挂在 .pl-viewport 上会跨折痕 → 分栏下隐藏三点、关闭键留右屏右上。
+   .pl-dots / .pl-close 挂在 .pl-viewport 上会跨折痕 → 分栏下隐藏三点、返回键留左屏左上。
    前提/限制：同 §9 —— WKWebView 是否把半开双屏报为 1 个连续视口未验证；
          iOS 无 viewport segments 标准 API，折痕 x 为估算，正式版待 P1 真机探针回填。 */
     /* 1537：去掉 @media (orientation: landscape) 外壳 —— 分栏方向改由 JS 全权决定
@@ -8417,7 +8430,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     html.pl-fold-vsplit .pl-dots .pl-dot:first-of-type { display: none; }
     html.pl-fold-vsplit .pl-dot-arrow { width: 44px; height: 44px; opacity: 0.62; }
     html.pl-fold-vsplit .pl-dot-arrow svg { width: 20px; height: 20px; }
-    html.pl-fold-vsplit .pl-close { right: calc(11px + env(safe-area-inset-right, 0px)); }
+    html.pl-fold-vsplit .pl-close { left: calc(11px + env(safe-area-inset-left, 0px)); }
 
 /* 1525：左右分栏（pl-fold-vsplit）落到矮横屏（max-height<=500）时，左屏封面内容会溢出，
    压缩 dial / 控制区，保证播放键不被裁（844×390 实测 play=CLIPPED）。
@@ -8680,15 +8693,140 @@ html.br-main-split .pl-view.pl-embed .pl-hero { width: 100%; }
 html.br-main-split .pl-view.pl-embed .pl-info-card,
 html.br-main-split .pl-view.pl-embed .pl-sim-grid { width: 100%; max-width: 360px; }
 html.br-main-split .pl-view.pl-embed .pl-panel-title { font-size: 13px; }
-/* 内嵌态右上角的 × 语义是「关掉右栏、恢复单栏」（1571 用户口径），
+/* 内嵌态左上角的「返回」语义是「关掉右栏、恢复单栏」（1571 用户口径），
    不再隐藏；位置上避开信息/相似页顶部居中的页标题。 */
 html.br-main-split .pl-view.pl-embed .pl-close {
     display: flex;
     top: calc(env(safe-area-inset-top, 0px) + 10px);
-    right: calc(11px + env(safe-area-inset-right, 0px));
-    width: 40px;
-    height: 40px;
+    left: calc(11px + env(safe-area-inset-left, 0px));
+    right: auto;
+    height: 34px;
+    width: auto;
+    padding: 0 12px 0 8px;
 }
 html.br-main-split .pl-view.pl-embed .pl-hint { font-size: 10px; opacity: 0.7; }
 /* 内嵌态不是 modal：不吃 body 滚动锁（左栏列表要能滚），此处仅作语义标记 */
 body.pl-embed-open { overflow: visible; }
+
+/* =====================================================================
+   1576：折叠屏铰链凹槽（A 折痕阴影 + B 播放微光）
+   问题：双栏/分栏之间 24px 折痕死区（--br-split-hinge / --pl-hinge）
+        露出的是 body 底色，浅色下是一条纯白带，区隔完全隐形。
+   A「折痕阴影」：html::after（竖缝）/ html::before（横缝）盖一条死区宽的
+      渐变带——中缝 1px 脊线 + 两侧约三成宽柔和衰减，模拟真机折痕投影。
+      浅色用深墨（rgba(16,19,31,α)），深色换成微亮脊线（近黑底上暗影不可见）。
+   B「播放微光」：播放中（pure-listen renderPlayState 镜像出的
+      html.br-hinge-playing）脊线透出主题色 var(--primary-rgb) 微光、
+      极慢呼吸（4.8s，透明度 0.12~0.28）；暂停/静止退回纯阴影。
+      @property 注册 --br-hinge-glow-o 才能呼吸；旧 WebView 不支持时退
+      静态微光（0.2），reduced-motion 同样退静态。
+   命中面：html.br-main-split（1570 左右主界面双栏）、html.pl-fold-split
+   （1509 上下极简分栏，横缝）、html.pl-fold-vsplit（1510 左右极简分栏）。
+   三态互斥（applyFoldMode / applyMainSplit 保证），after/before 各管一轴。
+   几何与分栏公式同源：竖缝 left/width 推导与 8655/8397 行分栏边界一致。
+   ===================================================================== */
+@property --br-hinge-glow-o {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+}
+html.br-main-split,
+html.pl-fold-split,
+html.pl-fold-vsplit {
+    --br-hinge-rgb: 16, 19, 31;   /* 浅色：深墨折痕 */
+    /* 竖缝（左右分栏）：中缝 1px 脊线（49%~51% 尖峰）+ 两侧衰减 */
+    --br-hinge-grad: linear-gradient(90deg,
+        rgba(var(--br-hinge-rgb), 0) 0%,
+        rgba(var(--br-hinge-rgb), 0.05) 30%,
+        rgba(var(--br-hinge-rgb), 0.14) 49%,
+        rgba(var(--br-hinge-rgb), 0.24) 50%,
+        rgba(var(--br-hinge-rgb), 0.14) 51%,
+        rgba(var(--br-hinge-rgb), 0.05) 70%,
+        rgba(var(--br-hinge-rgb), 0) 100%);
+    /* 横缝（上下分栏）同款、轴向 180deg */
+    --br-hinge-grad-y: linear-gradient(180deg,
+        rgba(var(--br-hinge-rgb), 0) 0%,
+        rgba(var(--br-hinge-rgb), 0.05) 30%,
+        rgba(var(--br-hinge-rgb), 0.14) 49%,
+        rgba(var(--br-hinge-rgb), 0.24) 50%,
+        rgba(var(--br-hinge-rgb), 0.14) 51%,
+        rgba(var(--br-hinge-rgb), 0.05) 70%,
+        rgba(var(--br-hinge-rgb), 0) 100%);
+    /* B：播放微光层——主题色窄带盖在脊线上，透明度由 --br-hinge-glow-o 驱动 */
+    --br-hinge-glow: linear-gradient(90deg,
+        rgba(var(--primary-rgb, 176, 71, 47), 0) 42%,
+        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 49%,
+        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 51%,
+        rgba(var(--primary-rgb, 176, 71, 47), 0) 58%);
+    --br-hinge-glow-y: linear-gradient(180deg,
+        rgba(var(--primary-rgb, 176, 71, 47), 0) 42%,
+        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 49%,
+        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 51%,
+        rgba(var(--primary-rgb, 176, 71, 47), 0) 58%);
+}
+/* 深色：折痕换成微亮脊线（底色已近黑，暗影不可见；alpha 压低保克制） */
+html.br-dark-mode.br-main-split,
+html.br-dark-mode.pl-fold-split,
+html.br-dark-mode.pl-fold-vsplit {
+    --br-hinge-rgb: 235, 240, 255;
+    --br-hinge-grad: linear-gradient(90deg,
+        rgba(var(--br-hinge-rgb), 0) 0%,
+        rgba(var(--br-hinge-rgb), 0.04) 30%,
+        rgba(var(--br-hinge-rgb), 0.10) 49%,
+        rgba(var(--br-hinge-rgb), 0.17) 50%,
+        rgba(var(--br-hinge-rgb), 0.10) 51%,
+        rgba(var(--br-hinge-rgb), 0.04) 70%,
+        rgba(var(--br-hinge-rgb), 0) 100%);
+    --br-hinge-grad-y: linear-gradient(180deg,
+        rgba(var(--br-hinge-rgb), 0) 0%,
+        rgba(var(--br-hinge-rgb), 0.04) 30%,
+        rgba(var(--br-hinge-rgb), 0.10) 49%,
+        rgba(var(--br-hinge-rgb), 0.17) 50%,
+        rgba(var(--br-hinge-rgb), 0.10) 51%,
+        rgba(var(--br-hinge-rgb), 0.04) 70%,
+        rgba(var(--br-hinge-rgb), 0) 100%);
+}
+
+/* 竖缝载体：1570 主界面双栏（左栏右缘起）与 1510 极简左右分栏（折痕 x 起） */
+html.br-main-split::after,
+html.pl-fold-vsplit::after {
+    content: ''; position: fixed; top: 0; bottom: 0; z-index: 16000;
+    pointer-events: none;
+    /* 渐变两层：微光在下层之上，各层独立透明度互不干扰 */
+    background: var(--br-hinge-glow), var(--br-hinge-grad);
+}
+html.br-main-split::after {
+    left: calc(env(safe-area-inset-left, 0px) + var(--br-split-left));
+    width: var(--br-split-hinge);
+}
+html.pl-fold-vsplit::after {
+    left: calc(var(--pl-fold-x) * 100dvw - var(--pl-hinge-x) / 2);
+    width: var(--pl-hinge-x);
+}
+
+/* 横缝载体：1509 极简上下分栏（折痕 y 起） */
+html.pl-fold-split::before {
+    content: ''; position: fixed; left: 0; right: 0; z-index: 16000;
+    pointer-events: none;
+    background: var(--br-hinge-glow-y), var(--br-hinge-grad-y);
+    top: calc(var(--pl-fold-y) * 100dvh - var(--pl-hinge) / 2);
+    height: var(--pl-hinge);
+}
+
+/* B：播放中 → 脊线微光呼吸。@property 不支持 / reduced-motion 时
+   --br-hinge-glow-o 退静态 0.2（微光常亮但不呼吸），凹槽阴影层不受影响。 */
+html.br-hinge-playing.br-main-split,
+html.br-hinge-playing.pl-fold-split,
+html.br-hinge-playing.pl-fold-vsplit {
+    --br-hinge-glow-o: 0.2;
+    animation: br-hinge-breath 4.8s ease-in-out infinite;
+}
+@keyframes br-hinge-breath {
+    0%, 100% { --br-hinge-glow-o: 0.12; }
+    50%      { --br-hinge-glow-o: 0.28; }
+}
+@media (prefers-reduced-motion: reduce) {
+    html.br-hinge-playing.br-main-split,
+    html.br-hinge-playing.pl-fold-split,
+    html.br-hinge-playing.pl-fold-vsplit { animation: none; }
+}

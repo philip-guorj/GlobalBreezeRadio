@@ -1,10 +1,10 @@
 {
   "name": "globalbreeze-radio",
-  "version": "7.2.19",
+  "version": "7.2.22",
   "description": "寰宇听风 - 全球网络电台 PWA",
   "main": "proxy-server/proxy-server.js",
   "scripts": {
-    "test": "npx vitest run",
+    "test": "NODE_OPTIONS=--no-experimental-webstorage npx vitest run",
     "test:watch": "npx vitest",
     "dev": "node dev-server.js 8080",
     "start": "node proxy-server/proxy-server.js",
