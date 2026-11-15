@@ -1526,10 +1526,8 @@
         el.playBtn.setAttribute('aria-label', paused ? t('purePlay', '播放') : t('purePause', '暂停'));
         // 1386：播放中台标持续旋转（CSS 动画，暂停停转）
         if (root) root.classList.toggle('pl-is-playing', !paused);
-        // 1576：播放态镜像到根元素，供折痕凹槽「播放微光」CSS 使用
-        //（挂在 html 上而非 .pl-view：凹槽画在 html::after/::before，必须根级可见；
-        //  分栏未开时该类无样式命中，常驻无副作用。权威源同 1407：#playIcon。）
-        document.documentElement.classList.toggle('br-hinge-playing', !paused);
+        // 1582：原 1576 的 html.br-hinge-playing（铰链播放微光镜像）已随铰链变色
+        //      设计一并移除——分栏死区改为与页面同色，不再有微光层需要驱动。
     }
 
     // ---------- 1419：收藏星（下一台下方） ----------

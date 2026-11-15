@@ -7254,7 +7254,9 @@ body.pl-open { overflow: hidden; }
     transition: opacity 0.32s ease;
     touch-action: none;
     color: #221d2b;
-    background: #10131f; /* 兜底底色（scrim 之下的安全网） */
+    /* 1582：三页（极简播放/电台信息/相似电台）底色统一取主页 .app-container 的
+       var(--gray-100)，不再自带深底 —— 极简页与主页同色后，分栏两侧天然浑然一体。 */
+    background: var(--gray-100);
 }
 .pl-view.pl-active { opacity: 1; pointer-events: auto; }
 /* 1397：关闭后 .pl-view 为 pointer-events:none，但其后代 .pl-pane-on 显式声明了
@@ -7262,15 +7264,11 @@ body.pl-open { overflow: hidden; }
    未激活态强制让当前页也不可命中，修「全页点击失效」。 */
 .pl-view:not(.pl-active) .pl-pane-on { pointer-events: none; }
 .pl-bg { display: none; } /* 1386 方案A：单色背景，去图标模糊底图 */
-/* scrim：明暗双套核心（light 白雾 / dark 黑雾） */
-.pl-view::before {
-    content: ''; position: absolute; inset: 0;
-    background: linear-gradient(180deg, rgba(255,255,255,0.80) 0%, rgba(255,255,255,0.58) 45%, rgba(255,255,255,0.74) 100%);
-}
-html.br-dark-mode .pl-view::before {
-    background: linear-gradient(180deg, rgba(5,8,18,0.84) 0%, rgba(5,8,18,0.62) 45%, rgba(5,8,18,0.82) 100%);
-}
-html.br-dark-mode .pl-view { color: #f4f2fb; background: #05070f; }
+/* 1582：去掉明/暗两套 scrim（原 .pl-view::before 白雾/黑雾）。
+   该层只叠在 .pl-view 自身底色上（.pl-bg 已 display:none，底下无底图可压），
+   作用仅是给深底加雾；底色换成 var(--gray-100) 后它只会把页面再提亮一层，
+   与主页产生色差，故整层移除。子元素定位不依赖它（伪元素在子级之前绘制）。 */
+html.br-dark-mode .pl-view { color: #f4f2fb; }
 /* 1557：极简页图标位置改为「相对锚定」——表盘（.pl-dial，台标与之同心）中心
    固定落在页面上部 1/4（25dvh），不再随屏幕高度漂移。
    旧写法 .pl-hero 用固定 margin-top: 52px / 0，且 .pl-dial 尺寸在 5 处分支各写一套，
@@ -8555,13 +8553,21 @@ html.br-compact .pl-sim-card .pl-sim-meta {
 html.br-dark-mode .pl-sim-card {
     border-color: transparent;
 }
-/* 按压：取消缩放，改为与主页同一档的阴影微调（不再有 scale 弹跳） */
+/* 1586：按压态与主页彻底同口径（CDP 强制 :active 实测对照）
+   实测（390×844，强制伪类后取 computed）：
+     亮色 主页 #pageHome 网格卡 → transform scale(.95) / 底色不变(255) / 阴影 0.04→0.06
+     亮色 相似卡（旧）          → transform none     / 底色 204(gray-400) / 阴影 none
+     暗色 主页                  → transform scale(.95) / 底色 18,19,22(gray-200) / 阴影 ≈0
+     暗色 相似卡（旧）          → transform none     / 底色 同上 / 阴影 none
+   即主页按压的视觉语言是「轻微缩小 + 阴影加深」，**底色不动**（1560 起相似卡走的是
+   「不缩放 + 背景压深」，是 1561 灰卡时代为在灰底上做出反馈而定的，前提已消失）。 */
 .pl-sim-card:active {
-    transform: none;
+    transform: scale(0.95);
     background: var(--card-surface);
     box-shadow: 0 1px 2px rgba(24, 20, 18, 0.06);
 }
 html.br-dark-mode .pl-sim-card:active {
+    transform: scale(0.95);
     background: var(--gray-200);
     box-shadow: none;
 }
@@ -8577,49 +8583,40 @@ html.br-dark-mode .pl-sim-card .pl-sim-box {
     background: transparent;
 }
 
-/* ===== 1561：极简页相似卡 —— 亮色下降为浅灰，消除「白纸浮在灰雾上」=====
-   **问题不是扁平化指标，而是配色反差**。实测（380×872，亮色）：
-     页面底色 160（深蓝黑 #10131F + 80% 白 scrim 混出的灰雾）
-     卡片底色 255（纯白不透明）→ 反差 95，卡片像白纸浮在雾上，
-     且 4 张卡连成一条白带（间隙仅 10px，白对白无分隔感）。
-   暗色下反而和谐（页面 5 / 卡片 18，反差仅 13），所以问题只在亮色。
-   候选实测（卡片亮度 / 与页面反差 / 台名文字对比）：
-     A 纯白 255 / 95 / 7.9:1   ← 现状
-     B gray-100 247 / 87 / 7.7:1
-     C gray-200 234 / 74 / 7.3:1  ← 采纳
-     D gray-300 216 / 55 / 6.7:1
-   选 gray-200：反差从 95 降到 74（明显缓解），文字对比 7.3:1 仍远超 WCAG AA 的 4.5:1，
-   且是主题既有暖灰阶，与全站色彩体系一致（不引入新色值）。
-   **只改亮色** —— 暗色下卡片 18 vs 页面 5 已经很克制，动它反而会失去分层。 */
-html.br-light-mode .pl-sim-card,
-html:not(.br-dark-mode) .pl-sim-card {
-    /* 选 gray-300 而非 gray-200：实测渲染值与页面底的反差
-         gray-200 → 67（仍偏亮）
-         gray-300 → 48  ← 采纳，比原纯白的 87 降 45%
-         gray-400 → 20（卡几乎糊进背景，台标失去承载面，反而发脏）
-       台名文字对比 6.7:1，远超 WCAG AA 的 4.5:1，可读性无风险。
-       注意：极简页有半透明白雾叠层，token 色值≠渲染值，必须按渲染值判断。 */
-    background: var(--gray-300);
-}
-/* 亮色下卡片底色变灰后，原先 4% 的阴影几乎不可见（灰对灰）。
-   去掉阴影改为「无阴影 + 极细暖边」，靠边界而非投影界定卡片，
-   这才是扁平化该有的语言（与暗色一致：暗色本来也是 none + 透明边）。 */
-html.br-light-mode .pl-sim-card,
-html:not(.br-dark-mode) .pl-sim-card {
-    box-shadow: none;
-    border-color: rgba(20, 14, 10, 0.05);
-}
-/* 按压：灰卡上「阴影微调」看不出来，改用极轻的背景压深，反馈仍然存在但不跳 */
-html.br-light-mode .pl-sim-card:active,
-html:not(.br-dark-mode) .pl-sim-card:active {
-    /* 底色已是 gray-300，按压要更深一档才看得出（gray-400） */
-    background: var(--gray-400);
-    box-shadow: none;
-}
-/* 卡片间隙 10px → 14px：灰卡之间需要更明确的留白才不粘连
-   （原 10px 时白对白完全连成一条白带）。 */
+/* 1585：与主页电台卡逐项对齐 —— computed 实测量出 3 处残差，逐条抹平：
+   ① text-align：主页 5356 行给网格卡 `text-align:left`（子元素各自 center），
+      sim 卡未声明，computed 为 start。LTR 下二者视觉等价，但补上便于日后回归比对；
+   ② 台名色阶：主页 5384 行给网格台名 `color: var(--gray-800)`（实测亮色 #35302b /
+      淡色 #1a1a1a / 暗色近白），sim 卡未声明颜色、继承 .pl-view 的 #221d2b（偏紫黑）。
+      共用块（7605 行）只统一了字号/行高/权重，未含颜色，故补 var(--gray-800)；
+   ③ 暗色阴影：7585 行共享块已给 `box-shadow: none`，与主页网格卡一致
+      （1586 用强制伪类 + 过渡收敛复测确认，详见 8597 行更正说明）；
+/* 1586 更正 ③：上一轮此处的 `html.br-dark-mode .pl-sim-card { box-shadow: ... }`
+   是**误判**——当时探针未等主题切换的 background 过渡收敛，把主页暗色卡读成亮色态
+   （白底 + 4% 阴影）才得出「暗色也有阴影」。用 CDP 强制 :active + 等 700ms 收敛复测：
+     暗色 主页网格卡 box-shadow = none，相似卡也应为 none。
+   故删除该行，暗色阴影统一由 7585 行共享块的 `box-shadow: none` 生效。 */
+.pl-sim-card { text-align: left; }
+.pl-sim-name { color: var(--gray-800); }
+
+/* ===== 1585：撤销 1561「亮色相似卡降为灰底」，回到与主页电台卡完全同口径 =====
+   1561 的前提是「极简页底色 = 深蓝黑 + 80% 白 scrim 混出的灰雾（亮度 160）」，
+   当时纯白卡与之反差 95，才把卡改成 gray-300（渲染 ~220）+ 无阴影 + 可见细边。
+   1582 已把极简三页底色统一为 var(--gray-100)，该前提消失：
+   在纯白页底上 gray-300 卡片变成一块灰方块，反而与主页白卡割裂。
+   用户 1585 口径：相似卡直接取主页电台卡样式。
+   故整块删除，改由上面 7575 行的共享卡片块生效 ——
+   亮色：background var(--card-surface) / 描边透明 / 阴影 0 1px 2px 4%；
+   暗色：background var(--gray-200) / 无阴影 / 描边透明（8553 行）。
+   与 #pageHome 网格 .station-card 完全同源，不新增任何色值。
+   注：台名 / meta 早在 7604 / 7623 行已与主页共用同一套字号与色阶，无需再改。 */
+/* 1586：删除 1561 时代的「亮色按压压深到 gray-400」——那是灰卡（gray-300）底上
+   为做出反馈而定；1585 卡已回到白底，按压改由上面 8557 行的 scale(.95)+阴影加深
+   承担，与主页完全一致，此处无需再覆盖背景。 */
+/* 1586：网格间隙回到主页口径 20px 10px（原 14px 是灰卡时代「白对白连成白带」的补偿，
+   结论见 8578 行——卡已与主页同白，主页 10px 下并无粘连问题）。 */
 .pl-sim-grid {
-    gap: 20px 14px;
+    gap: 20px 10px;
 }
 
 /* =====================================================================
@@ -8709,124 +8706,27 @@ html.br-main-split .pl-view.pl-embed .pl-hint { font-size: 10px; opacity: 0.7; }
 body.pl-embed-open { overflow: visible; }
 
 /* =====================================================================
-   1576：折叠屏铰链凹槽（A 折痕阴影 + B 播放微光）
-   问题：双栏/分栏之间 24px 折痕死区（--br-split-hinge / --pl-hinge）
-        露出的是 body 底色，浅色下是一条纯白带，区隔完全隐形。
-   A「折痕阴影」：html::after（竖缝）/ html::before（横缝）盖一条死区宽的
-      渐变带——中缝 1px 脊线 + 两侧约三成宽柔和衰减，模拟真机折痕投影。
-      浅色用深墨（rgba(16,19,31,α)），深色换成微亮脊线（近黑底上暗影不可见）。
-   B「播放微光」：播放中（pure-listen renderPlayState 镜像出的
-      html.br-hinge-playing）脊线透出主题色 var(--primary-rgb) 微光、
-      极慢呼吸（4.8s，透明度 0.12~0.28）；暂停/静止退回纯阴影。
-      @property 注册 --br-hinge-glow-o 才能呼吸；旧 WebView 不支持时退
-      静态微光（0.2），reduced-motion 同样退静态。
-   命中面：html.br-main-split（1570 左右主界面双栏）、html.pl-fold-split
-   （1509 上下极简分栏，横缝）、html.pl-fold-vsplit（1510 左右极简分栏）。
-   三态互斥（applyFoldMode / applyMainSplit 保证），after/before 各管一轴。
-   几何与分栏公式同源：竖缝 left/width 推导与 8655/8397 行分栏边界一致。
+   1582：去掉铰链位置的「变色」设计（撤销 1576 的 A 折痕阴影 + B 播放微光）
+   用户口径：三个极简页与主页同底色后，24px 折痕死区应自然同色、看起来浑然一体；
+   再在这条死区上叠渐变带（深墨/微亮脊线+主题色微光）反而在分栏中间画出
+   一条可见的缝，与「一体」目标相反。
+   几何量保留：--br-split-hinge / --pl-hinge / --pl-hinge-x 仍用于推导分栏边界，
+   本次只删绘制层（html::before / html::after 渐变、@property 呼吸、@keyframes）。
+
+   1585：修「分栏下主页上滑时铰链处从下方拉出一条黑线」。
+   **根因不在铰链本身，在 index.html:22 的内联关键样式**
+   `html,body{background:#040a1c;height:100%;min-height:100vh}`：
+   body 高度被锁成视口高，内容超出后 body 的绘制盒只到 669px 为止；
+   继续上滑时，露出的画布是 **html 的 #040a1c（近黑深蓝）**，而这条画布恰好
+   只在 24px 铰链处可见（左栏 .app-container 与右栏 .pl-view 都自绘背景）——
+   于是表现为「黑线从铰链下方往上拉出」，滑得越深越长。
+   修法：三种分栏态把 html 与 body 一起拉平到 var(--gray-100)（须同时写 html ——
+   1582 只改了 body，画布仍是 html 的深色）。index.html 的 #040a1c 保留，
+   它是首屏启动底色（分栏类由 JS 后挂，不影响启动瞬间防白闪）。
    ===================================================================== */
-@property --br-hinge-glow-o {
-    syntax: '<number>';
-    inherits: true;
-    initial-value: 0;
-}
 html.br-main-split,
 html.pl-fold-split,
-html.pl-fold-vsplit {
-    --br-hinge-rgb: 16, 19, 31;   /* 浅色：深墨折痕 */
-    /* 竖缝（左右分栏）：中缝 1px 脊线（49%~51% 尖峰）+ 两侧衰减 */
-    --br-hinge-grad: linear-gradient(90deg,
-        rgba(var(--br-hinge-rgb), 0) 0%,
-        rgba(var(--br-hinge-rgb), 0.05) 30%,
-        rgba(var(--br-hinge-rgb), 0.14) 49%,
-        rgba(var(--br-hinge-rgb), 0.24) 50%,
-        rgba(var(--br-hinge-rgb), 0.14) 51%,
-        rgba(var(--br-hinge-rgb), 0.05) 70%,
-        rgba(var(--br-hinge-rgb), 0) 100%);
-    /* 横缝（上下分栏）同款、轴向 180deg */
-    --br-hinge-grad-y: linear-gradient(180deg,
-        rgba(var(--br-hinge-rgb), 0) 0%,
-        rgba(var(--br-hinge-rgb), 0.05) 30%,
-        rgba(var(--br-hinge-rgb), 0.14) 49%,
-        rgba(var(--br-hinge-rgb), 0.24) 50%,
-        rgba(var(--br-hinge-rgb), 0.14) 51%,
-        rgba(var(--br-hinge-rgb), 0.05) 70%,
-        rgba(var(--br-hinge-rgb), 0) 100%);
-    /* B：播放微光层——主题色窄带盖在脊线上，透明度由 --br-hinge-glow-o 驱动 */
-    --br-hinge-glow: linear-gradient(90deg,
-        rgba(var(--primary-rgb, 176, 71, 47), 0) 42%,
-        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 49%,
-        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 51%,
-        rgba(var(--primary-rgb, 176, 71, 47), 0) 58%);
-    --br-hinge-glow-y: linear-gradient(180deg,
-        rgba(var(--primary-rgb, 176, 71, 47), 0) 42%,
-        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 49%,
-        rgba(var(--primary-rgb, 176, 71, 47), var(--br-hinge-glow-o, 0)) 51%,
-        rgba(var(--primary-rgb, 176, 71, 47), 0) 58%);
-}
-/* 深色：折痕换成微亮脊线（底色已近黑，暗影不可见；alpha 压低保克制） */
-html.br-dark-mode.br-main-split,
-html.br-dark-mode.pl-fold-split,
-html.br-dark-mode.pl-fold-vsplit {
-    --br-hinge-rgb: 235, 240, 255;
-    --br-hinge-grad: linear-gradient(90deg,
-        rgba(var(--br-hinge-rgb), 0) 0%,
-        rgba(var(--br-hinge-rgb), 0.04) 30%,
-        rgba(var(--br-hinge-rgb), 0.10) 49%,
-        rgba(var(--br-hinge-rgb), 0.17) 50%,
-        rgba(var(--br-hinge-rgb), 0.10) 51%,
-        rgba(var(--br-hinge-rgb), 0.04) 70%,
-        rgba(var(--br-hinge-rgb), 0) 100%);
-    --br-hinge-grad-y: linear-gradient(180deg,
-        rgba(var(--br-hinge-rgb), 0) 0%,
-        rgba(var(--br-hinge-rgb), 0.04) 30%,
-        rgba(var(--br-hinge-rgb), 0.10) 49%,
-        rgba(var(--br-hinge-rgb), 0.17) 50%,
-        rgba(var(--br-hinge-rgb), 0.10) 51%,
-        rgba(var(--br-hinge-rgb), 0.04) 70%,
-        rgba(var(--br-hinge-rgb), 0) 100%);
-}
-
-/* 竖缝载体：1570 主界面双栏（左栏右缘起）与 1510 极简左右分栏（折痕 x 起） */
-html.br-main-split::after,
-html.pl-fold-vsplit::after {
-    content: ''; position: fixed; top: 0; bottom: 0; z-index: 16000;
-    pointer-events: none;
-    /* 渐变两层：微光在下层之上，各层独立透明度互不干扰 */
-    background: var(--br-hinge-glow), var(--br-hinge-grad);
-}
-html.br-main-split::after {
-    left: calc(env(safe-area-inset-left, 0px) + var(--br-split-left));
-    width: var(--br-split-hinge);
-}
-html.pl-fold-vsplit::after {
-    left: calc(var(--pl-fold-x) * 100dvw - var(--pl-hinge-x) / 2);
-    width: var(--pl-hinge-x);
-}
-
-/* 横缝载体：1509 极简上下分栏（折痕 y 起） */
-html.pl-fold-split::before {
-    content: ''; position: fixed; left: 0; right: 0; z-index: 16000;
-    pointer-events: none;
-    background: var(--br-hinge-glow-y), var(--br-hinge-grad-y);
-    top: calc(var(--pl-fold-y) * 100dvh - var(--pl-hinge) / 2);
-    height: var(--pl-hinge);
-}
-
-/* B：播放中 → 脊线微光呼吸。@property 不支持 / reduced-motion 时
-   --br-hinge-glow-o 退静态 0.2（微光常亮但不呼吸），凹槽阴影层不受影响。 */
-html.br-hinge-playing.br-main-split,
-html.br-hinge-playing.pl-fold-split,
-html.br-hinge-playing.pl-fold-vsplit {
-    --br-hinge-glow-o: 0.2;
-    animation: br-hinge-breath 4.8s ease-in-out infinite;
-}
-@keyframes br-hinge-breath {
-    0%, 100% { --br-hinge-glow-o: 0.12; }
-    50%      { --br-hinge-glow-o: 0.28; }
-}
-@media (prefers-reduced-motion: reduce) {
-    html.br-hinge-playing.br-main-split,
-    html.br-hinge-playing.pl-fold-split,
-    html.br-hinge-playing.pl-fold-vsplit { animation: none; }
-}
+html.pl-fold-vsplit,
+html.br-main-split body,
+html.pl-fold-split body,
+html.pl-fold-vsplit body { background: var(--gray-100); }
