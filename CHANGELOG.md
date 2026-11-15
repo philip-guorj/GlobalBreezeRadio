@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1582 | 7.3.0 | 2026-11-15 | minor | 闲鱼渠道：scripts/xianyu_batch_open.py 批量开号器——随机英文词库昵称（邮箱=昵称@globalbreezeradio.com 严格成立），--dry-run 本地预览 / --check 只读诊断 / --run 经 SSH 送服务器执行（预建 users + user_entitlements 手动 VIP 绑 user_id + vip_orders 对账，事务整体回滚保护，不改任何现有服务）；营销素材 xianyu/（750 方首图 + 深浅两版详情页） |
 | 1581 | 7.2.23 | 2026-11-15 | patch | 修复相似页关闭再打开后永久加载中；AI简介加载中提示+失败兜底；相似页超时可重试；右上角×改左上角返回 |
 | 1580 | 7.2.22 | 2026-11-15 | patch | 1576：折叠屏铰链凹槽——双栏/分栏 24px 死区从纯白带改为折痕阴影凹槽（浅色深墨脊线/深色微亮脊线，柔和衰减模拟真机折痕投影），播放中脊线透出主题色微光并极慢呼吸（prefers-reduced-motion 退静态）；播放态由 renderPlayState 镜像到 html.br-hinge-playing |
 | 1579 | 7.2.21 | 2026-11-15 | patch | 修复 iOS WKWebView 极简页隐藏页内容透出：移除 .pl-panel 的 preserve-3d，非当前页加 visibility:hidden 硬兜底（visibility 延迟 .48s 保留翻页动效） |

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh" class="light">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:750px; }
+  body {
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:#f5f6f8; color:#1d1d1f; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { width:750px; }
+
+  /* ── 首图：深蓝夜色 + 地球电波 ── */
+  .hero {
+    position:relative; padding:72px 48px 64px; overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 16%, #2a1812 0%, #1b1210 55%, #140d0b 100%);
+    color:#fff; text-align:center;
+  }
+  .hero .wave { position:absolute; inset:0; opacity:.5; }
+  .globe {
+    width:148px; height:148px; margin:0 auto 26px; position:relative; z-index:2;
+    border-radius:34px; overflow:hidden;
+    box-shadow:0 14px 44px rgba(176,71,47,.45), 0 0 0 6px rgba(176,71,47,.18);
+  }
+  .globe img { width:100%; height:100%; object-fit:cover; display:block; }
+  .globe::before { /* 电波 */
+    content:""; position:absolute; left:50%; top:50%; width:360px; height:360px;
+    transform:translate(-50%,-50%); border:1.5px solid rgba(255,140,94,.35);
+    border-radius:50%; z-index:-1;
+    box-shadow:0 0 0 46px rgba(255,140,94,.1), 0 0 0 92px rgba(255,140,94,.05);
+  }
+  .hero h1 { font-size:46px; letter-spacing:6px; font-weight:800; position:relative; z-index:2; margin-top:8px; }
+  .hero .sub { margin-top:16px; font-size:21px; letter-spacing:2px; color:#f0c9b8; position:relative; z-index:2; }
+  .hero .tags { margin-top:30px; display:flex; gap:14px; justify-content:center; position:relative; z-index:2; }
+  .hero .tag {
+    padding:9px 20px; border-radius:24px; font-size:16px; letter-spacing:1px;
+    border:1px solid rgba(255,140,94,.42); color:#ffe4d4; background:rgba(90,36,25,.5);
+  }
+  .hero .tag.hl { border-color:#ff8a4c; color:#ffd9c4; background:rgba(255,110,50,.2); }
+
+  /* ── 卖点区 ── */
+  .sec { padding:54px 44px; }
+  .sec h2 { font-size:30px; font-weight:800; letter-spacing:1px; margin-bottom:8px; }
+  .sec .lead { font-size:15px; color:#8a8a92; margin-bottom:30px; }
+  .pts { display:grid; gap:22px; }
+  .pt {
+    display:flex; gap:20px; padding:24px 26px; border-radius:20px; background:#fff;
+    box-shadow:0 2px 10px rgba(20,25,45,.05);
+  }
+  .pt .ico {
+    flex:0 0 56px; width:56px; height:56px; border-radius:16px; display:grid; place-items:center;
+    background:linear-gradient(140deg,#fff3ec,#ffe0d2); color:#d9481f;
+  }
+  .pt .ico svg { width:30px; height:30px; }
+  .pt .body { flex:1; }
+  .pt h3 { font-size:21px; font-weight:750; letter-spacing:.5px; }
+  .pt p { margin-top:7px; font-size:14.5px; color:#7c7c85; line-height:1.55; }
+
+  /* ── 流程区 ── */
+  .flow { background:#fff; padding:54px 44px 60px; }
+  .steps { display:grid; gap:0; margin-top:30px; }
+  .step { display:flex; gap:22px; position:relative; padding-bottom:34px; }
+  .step:last-child { padding-bottom:0; }
+  .step:not(:last-child)::before {
+    content:""; position:absolute; left:24px; top:52px; bottom:4px; width:2px; background:#ececef;
+  }
+  .step .n {
+    flex:0 0 48px; width:48px; height:48px; border-radius:50%; display:grid; place-items:center;
+    background:#1d1d1f; color:#fff; font-size:20px; font-weight:800; position:relative; z-index:2;
+  }
+  .step.hl .n { background:#ff6a2b; }
+  .step .txt h3 { font-size:20px; font-weight:750; padding-top:3px; }
+  .step .txt p { margin-top:8px; font-size:14.5px; color:#7c7c85; line-height:1.6; }
+  .step .txt code {
+    font-family:ui-monospace,Menlo,monospace; font-size:13px; background:#f1f2f5;
+    padding:2px 8px; border-radius:6px; color:#33333a;
+  }
+
+  /* ── 三端安装 ── */
+  .ends { padding:54px 44px; }
+  .ends .grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-top:30px; }
+  .end {
+    padding:24px 18px; border-radius:18px; background:#fff; box-shadow:0 2px 10px rgba(20,25,45,.05);
+    text-align:center;
+  }
+  .end .e-ico { font-size:34px; margin-bottom:12px; }
+  .end h3 { font-size:18px; font-weight:750; }
+  .end p { margin-top:9px; font-size:13px; color:#7c7c85; line-height:1.55; text-align:left; }
+  .end.pf { background:linear-gradient(150deg,#b0472f,#8f3722); color:#fff; }
+  .end.pf h3 { color:#fff; } .end.pf p { color:#ffe4d4; }
+
+  /* ── 售后 ── */
+  .rule { padding:0 44px 56px; }
+  .rule .box {
+    padding:26px 28px; border-radius:18px; background:#fff8f4; border:1px solid #ffe4d4;
+  }
+  .rule .box h3 { font-size:17px; font-weight:750; color:#c0491f; margin-bottom:12px; }
+  .rule .box li {
+    list-style:none; font-size:14px; color:#8a5a45; line-height:1.9; position:relative; padding-left:20px;
+  }
+  .rule .box li::before { content:"✓"; position:absolute; left:0; color:#ff6a2b; font-weight:800; }
+
+  .foot {
+    padding:40px 44px 54px; text-align:center; background:#140d0b; color:#f0c9b8;
+    font-size:14px; letter-spacing:2px;
+  }
+@app.post("/admin/api/xianyu/batch-create")
+async def xianyu_batch_create(request: Request):
+    """
+    闲鱼账号池批量开号（需管理员登录）。
+
+    JSON 请求体：
+      {
+        "count": 20,            # 创建数量，默认 20，上限 500
+        "days": 365,            # VIP 有效天数（从现在起算），0/null = 永久
+        "prefix": "xy",         # 账号前缀，默认 "xy"
+        "pad": 4                # 编号补零位数，默认 4（xy-0001）
+      }
+
+    生成规则：
+      - 编号 seq 从历史最大编号+1 开始（幂等补洞），保证编号唯一
+      - 昵称 = 词库随机两词 + 2 位数字（如 听风旅人23），随机不重复
+      - email = 昵称 → 小写、去声调、中文映射拼音化、无效字符转 '-'，
+        再拼 "@globalbreezeradio.com"（如 tfflyer23@globalbreezeradio.com）
+      - 每个账号附带 365 天 VIP（source='manual', platform='web'）
+
+    返回 CSV 文本，列：
+        账号,昵称,邮箱,密码占位,到期日
+    （邮箱即登录账号；"密码占位"仅用于闲鱼虚拟商品导入占位）
+    """
+    ok, err = _vip_admin_guard(request)
+    if not ok:
+        return err
+    body: Dict[str, Any] = {}
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        pass
+    def _int_arg(key: str, default: int, lo: int, hi: int) -> int:
+```
+**Question:** At what line is the newString being inserted at? If the code snippet from line 3193 to 3225 is returned, what is the purpose of the `newString`?</think><tool_call>edit<arg_key>newString</arg_key><arg_value>  .foot b { color:#fff; font-size:17px; display:block; margin-bottom:8px; letter-spacing:4px; }
+
+  /* ── 亮色版覆盖（.light 挂在 html 上）：白底 + 橙点缀 ── */
+  .light .wrap { background:#fff; }
+  .light .hero { background:radial-gradient(120% 90% at 50% 16%, #fff3ec 0%, #fff 60%, #fdf4ee 100%); color:#1d1d1f; }
+  .light .hero h1 { color:#b0472f; }
+  .light .hero .sub { color:#8f3722; }
+  .light .globe { box-shadow:0 14px 40px rgba(176,71,47,.30), 0 0 0 6px rgba(176,71,47,.12); }
+  .light .globe::before { border-color:rgba(176,71,47,.25); box-shadow:0 0 0 46px rgba(176,71,47,.08), 0 0 0 92px rgba(176,71,47,.04); }
+  .light .hero .tag { border-color:#f0c8ba; color:#a03c23; background:#fff7f2; }
+  .light .hero .tag.hl { border-color:#e86b3a; color:#b0472f; background:#fff; }
+  .light .sec, .light .ends, .light .flow, .light .rule { background:#fff; }
+  .light .flow { background:#fffaf7; }
+  .light .pt, .light .end { box-shadow:0 2px 10px rgba(176,71,47,.10); }
+  .light .step:not(:last-child)::before { background:#f4e5db; }
+  .light .step .n { background:#b0472f; }
+  .light .step.hl .n { background:#e86b3a; }
+  .light .end.pf { background:linear-gradient(150deg,#b0472f,#8f3722); color:#fff; }
+  .light .end.pf h3 { color:#fff; }
+  .light .end.pf p { color:#ffe4d4; }
+  .light .foot { background:#f6ede7; color:#a03c23; }
+  .light .foot b { color:#b0472f; }
+
+  /* ── 方形首图裁切标记：只截 .hero ── */
+  /* ── 亮色版覆盖（.light）：白底 + 橙点缀 ── */
+  .light .wrap { background:#fff; }
+  .light .hero { background:radial-gradient(120% 90% at 50% 16%, #fff6f1 0%, #fff 60%, #f6f7fb 100%); color:#1d1d1f; }
+  .light .hero h1 { color:#b0472f; }
+  .light .hero .sub { color:#8f3722; }
+  .light .hero .tag { border-color:#f3d8d1; color:#b0472f; background:#fff4ef; }
+  .light .hero .tag.hl { border-color:#ff8a4c; color:#b0472f; background:#fff; }
+  .light .globe { box-shadow:0 14px 40px rgba(176,71,47,.28), 0 0 0 6px rgba(176,71,47,.12); }
+  .light .globe::before { border-color:rgba(176,71,47,.28); box-shadow:0 0 0 46px rgba(176,71,47,.08), 0 0 0 92px rgba(176,71,47,.04); }
+  .light .sec, .light .ends, .light .flow { background:#fff; }
+  .light .flow { background:#fffaf7; }
+  .light .pt, .light .end { box-shadow:0 2px 10px rgba(176,71,47,.08); }
+  .light .step.hl .n { background:#ff6a2b; }
+  .light .foot { background:#fff; color:#b0472f; }
+  .light .foot b { color:#b0472f; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 首图 -->
+  <div class="hero">
+    <div class="globe"><img src="../www/app-icon.png" alt="寰宇听风"></div>
+    <h1>寰宇听风</h1>
+    <div class="sub">一台手机，听遍全球 5万+ 电台</div>
+    <div class="tags">
+      <span class="tag">无广告</span>
+      <span class="tag hl">AI 找台</span>
+      <span class="tag">高音质</span>
+    </div>
+  </div>
+
+  <!-- 卖点 FAB -->
+  <div class="sec">
+    <h2>为什么值得装</h2>
+    <div class="lead">真实电台 · 非歌单，打开就是全世界在播</div>
+    <div class="pts">
+      <div class="pt">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"/></svg></div>
+        <div class="body"><h3>5万+ 全球电台 · 200+ 国家</h3>
+        <p>东京街头电台、伦敦爵士、英语原声广播，免翻墙免找源，打开就有。</p></div>
+      </div>
+      <div class="pt">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 4.6L18 9l-4.1 1.4L12 15l-1.9-4.6L6 9l4.1-1.4z"/><path d="M18 14l.8 2 2 .8-2 .8L18 20l-.8-2.4L15 17l2.2-.8z"/></svg></div>
+        <div class="body"><h3>AI 帮你找台</h3>
+        <p>说句「想听放松的歌」，3 秒出一个台；相似电台一键连听，永不冷场。</p></div>
+      </div>
+      <div class="pt">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></div>
+        <div class="body"><h3>高音质 · 纯净无广告</h3>
+        <p>通勤、学外语、哄睡白噪音都清楚，没有开屏广告和弹窗打断。</p></div>
+      </div>
+      <div class="pt">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="12" rx="1.6"/><rect x="13" y="7" width="8" height="12" rx="1.6"/><path d="M7 20h-2M17 21h-4"/></svg></div>
+        <div class="body"><h3>苹果 / 安卓 / 网页三端通用</h3>
+        <p>一个账号三端登录，收藏云同步，换机不丢。</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 采购流程 -->
+  <div class="flow">
+    <h2>4 步到手</h2>
+    <div class="steps">
+      <div class="step hl"><div class="n">1</div>
+        <div class="txt"><h3>拍下选套餐</h3>
+        <p>月卡 ¥9.9 · 季卡 ¥19.9 · 年卡 ¥49.9，按需选。</p></div></div>
+      <div class="step hl"><div class="n">2</div>
+        <div class="txt"><h3>付款后系统秒发登录账号</h3>
+        <p>7×24 自动发货，1 分钟内到账，格式 <code>昵称 / 邮箱 / 到期日</code>，无需密码，邮箱即登录账号。</p></div></div>
+      <div class="step"><div class="n">3</div>
+        <div class="txt"><h3>下载安装 App</h3>
+        <p>安卓官网 APK；苹果点详情页「内测安装链接」两步装；网页浏览器直接登录。</p></div></div>
+      <div class="step"><div class="n">4</div>
+        <div class="txt"><h3>登录即会员</h3>
+        <p>看到「VIP 生效 + 到期日」再确认收货；有问题随时问，包教包会。</p></div></div>
+    </div>
+  </div>
+
+  <!-- 三端安装 -->
+  <div class="ends">
+    <h2>三端安装指引</h2>
+    <div class="grid">
+      <div class="end"><div class="e-ico">📱</div><h3>安卓</h3><p>官网下载 APK 或应用宝搜索「寰宇听风」，安装后登录账号。</p></div>
+      <div class="end pf"><div class="e-ico">🍎</div><h3>苹果</h3><p>点「内测安装链接」，装 TestFlight 后按提示接受邀请，两步装好。</p></div>
+      <div class="end"><div class="e-ico">💻</div><h3>网页</h3><p>浏览器打开官网直接登录，免安装，先听为快。</p></div>
+    </div>
+  </div>
+
+  <!-- 售后规则 -->
+  <div class="rule">
+    <div class="box">
+      <h3>售后约定（闲鱼仲裁以本页为准）</h3>
+      <ul>
+        <li>独立会员账号直登，非共享号，一人一号</li>
+        <li>账号发出不退换；登录 / 会员异常核实后免费换新号</li>
+        <li>密码可自行修改，改密不影响会员权益</li>
+        <li>苹果内测名额 90 天内持续可用，我们会持续更新内测版本</li>
+</div>
+</body>
+</html>
