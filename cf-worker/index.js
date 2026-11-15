@@ -657,9 +657,10 @@ async function handleChatCompletions(request, env) {
 
 // 统一模型列表获取入口（OpenAI 兼容 GET /v1/models）
 function handleListModels(_env) {
+  // 只列免费额度模型；收费模型（gemini-3.1-pro-preview）不在列表中展示，
+  // 但仍可通过 /v1/chat/completions 按名调用（mapLegacyModel 映射保留，兼容老客户端）
   const models = [
     { id: 'gemini-3.8-flash', object: 'model', owned_by: 'google' },
-    { id: 'gemini-3.1-pro-preview', object: 'model', owned_by: 'google' },
     { id: 'qwen/qwen3.8-27b', object: 'model', owned_by: 'groq' },
     { id: 'openai/gpt-oss-120b', object: 'model', owned_by: 'groq' },
     { id: 'openai/gpt-oss-20b', object: 'model', owned_by: 'groq' },
