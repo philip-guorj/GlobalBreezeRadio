@@ -28,7 +28,7 @@
    ```
    付款后 1 分钟内自动发货，格式：用户名 邮箱 到期日
    登录：寰宇听风 App / 官网网页，邮箱直登，无需密码
-   会员：登录即自动激活 VIP，到期日见发货信息
+   会员：VIP 从买家首次登录当天起算 365 天（囤货期不扣时长）
    三端通用：安卓 APK / 苹果 TestFlight 内测 / 网页免安装
    ```
 5. **自动发货卡密位**：粘贴 `账号/交付-xianyu-*.txt` 内容（每行一个号）
@@ -40,6 +40,10 @@
 python3 scripts/xianyu_batch_open.py --dry-run 5 --days 365   # 预览
 python3 scripts/xianyu_batch_open.py --run 10 --days 365      # 生产开号（自动产出 CSV + 交付 txt）
 ```
+
+> **库存机制**：开号时 VIP 挂 `xianyu_account_pending`（永久兜底，囤货期不掉会员）；
+> 买家**首次登录**由 br-auth 登录钩子自动转正为「登录起 N 天」并回填对账流水。
+> 依赖 br-auth ≥ 7.3.1 上线（旧版下库存号显示永久会员，不影响登录）。
 
 ## ⚠️ 合规提醒
 

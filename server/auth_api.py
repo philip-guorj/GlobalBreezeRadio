@@ -90,6 +90,58 @@ def _infer_platform(device_id):
     return "web"
 
 
+def _activate_pending_xianyu_vip(cur, user_id):
+    """闲鱼渠道库存号：买家首次登录时启动 VIP 计时（整 N 天从登录当天起算）。
+
+    开号脚本（scripts/xianyu_batch_open.py）以 product_id='xianyu_account_pending'
+    + expires_at=NULL 挂权益：待激活期间「永久兜底」，囤货多久都不掉会员；
+    买家首次登录 → 此处把 pending 行转正为 product_id='xianyu_account'，
+    expires_at = 现在 + vip_orders.vip_days（缺省 365）。
+
+    幂等：转正后 product_id 变更，不会二次触发；整段 SAVEPOINT 降级，
+    失败只记日志，绝不影响登录。返回激活后的到期时间（datetime）或 None。
+    """
+    try:
+        cur.execute("SAVEPOINT sp_xianyu")
+        cur.execute(
+            "SELECT id, original_transaction_id FROM user_entitlements "
+            "WHERE user_id=%s AND product_id='xianyu_account_pending' "
+            "AND source='manual' AND is_active=TRUE FOR UPDATE",
+            (user_id,))
+        rows = cur.fetchall()
+        if not rows:
+            cur.execute("RELEASE SAVEPOINT sp_xianyu")
+            return None
+        days = 365
+        otid = rows[0]["original_transaction_id"]
+        cur.execute(
+            "SELECT vip_days FROM vip_orders WHERE order_no=%s AND user_id=%s "
+            "ORDER BY id DESC LIMIT 1", (otid, user_id))
+        orow = cur.fetchone()
+        if orow and orow["vip_days"] and int(orow["vip_days"]) > 0:
+            days = int(orow["vip_days"])
+        expires_at = datetime.now(timezone.utc) + timedelta(days=days)
+        for r in rows:
+            cur.execute(
+                "UPDATE user_entitlements SET product_id='xianyu_account', "
+                "expires_at=%s, updated_at=NOW() WHERE id=%s",
+                (expires_at, r["id"]))
+            cur.execute(
+                "UPDATE vip_orders SET vip_expires_at=%s WHERE order_no=%s AND user_id=%s",
+                (expires_at, otid, user_id))
+        cur.execute("RELEASE SAVEPOINT sp_xianyu")
+        logger.info("闲鱼号首次登录激活 VIP: user=%s days=%s expires=%s",
+                    user_id, days, expires_at.isoformat())
+        return expires_at
+    except psycopg2.Error as exc:
+        try:
+            cur.execute("ROLLBACK TO SAVEPOINT sp_xianyu")
+        except psycopg2.Error:
+            pass
+        logger.warning("闲鱼号 VIP 激活失败（登录不受影响）: %s", exc)
+        return None
+
+
 def _grant_trial(cur, user_id, email, device_id, platform):
     """新用户首次登录 → 免费 7 天 VIP。仅对 Android 原生发放：iOS 走 App Store IAP trial
     （3.1.1 拒审），web / 桌面浏览器一律不发放。
@@ -189,6 +241,7 @@ def login(req: LoginRequest):
         raise HTTPException(400, "请输入有效的邮箱地址")
 
     conn = get_conn()
+    xianyu_exp = None
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT * FROM users WHERE email = %s", (email,))
@@ -235,6 +288,9 @@ def login(req: LoginRequest):
                 cur.execute("ROLLBACK TO SAVEPOINT sp_tok")
                 logger.warning("user_tokens 写入失败（迁移未执行？）: %s", exc)
 
+            # 闲鱼渠道库存号 → 首次登录启动 VIP 计时（pending 转正为整 N 天）
+            xianyu_exp = _activate_pending_xianyu_vip(cur, user_id)
+
             # 新用户（首次登录）→ 免费 7 天 VIP 体验（Android/Web；iOS 走 IAP trial）。
             # SAVEPOINT 内降级：迁移未建表时不影响登录。
             trial_res = None
@@ -242,6 +298,15 @@ def login(req: LoginRequest):
                 trial_res = _grant_trial(cur, user_id, email, req.device_id, req.platform)
 
         conn.commit()
+
+        # 闲鱼号激活后清一次 VIP 缓存（买家可能先在匿名态查过会员状态）
+        if xianyu_exp:
+            try:
+                from entitlement import invalidate_vip_cache
+
+                invalidate_vip_cache(user_id)
+            except Exception:  # noqa: BLE001
+                pass
 
         # 查询 created_at 和 last_login（新用户 created_at 由数据库 DEFAULT 生成）
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur2:

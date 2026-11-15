@@ -70,9 +70,10 @@ def _new_nickname(domain: str, used_nicks: set, used_emails: set):
 
 
 def _expiry_str(days: int) -> str:
+    """CSV/交付的「到期日」列取值：库存号是惰性激活，「登录起 N 天」比假日期更诚实。"""
     if days <= 0:
         return "永久"
-    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d")
+    return "登录起%d天" % days
 
 
 def build_rows(count: int, domain: str, db_emails: frozenset = frozenset()) -> list:
@@ -142,9 +143,10 @@ def remote_create(args) -> int:
     batch_id = time.strftime("xianyu-%Y%m%d-%H%M%S")
     uids: list = []
     expires_at = None
-    if args.days > 0:
-        expires_at = datetime.now(timezone.utc) + timedelta(days=args.days)
-    expiry_label = _expiry_str(args.days)
+    # 库存号惰性激活：权益挂 xianyu_account_pending + 永久兜底（囤货多久都不掉会员），
+    # 买家首次登录时由 auth_api 登录钩子转正为「登录起 N 天」。
+    # vip_orders.vip_expires_at 留空，激活时回填。
+    expiry_label = "永久" if args.days <= 0 else "登录起%d天" % args.days
 
     conn = remote_connect(args.syspath)
     try:
@@ -163,20 +165,20 @@ def remote_create(args) -> int:
                     (nick, email, secrets.token_hex(32)))
                 uid = cur.fetchone()[0]
                 uids.append(uid)
-                # ② VIP 权益绑 user_id（source='manual'，与后台手动发放完全同构）
+                # ② VIP 权益绑 user_id：pending 挂账，首次登录转正（source='manual' 与后台发放同构）
                 cur.execute(
                     "INSERT INTO user_entitlements "
                     "  (user_id, platform, source, product_id, original_transaction_id, "
                     "   expires_at, is_active, created_at, updated_at) "
-                    "VALUES (%s,'web','manual','xianyu_account',%s,%s,TRUE,NOW(),NOW())",
-                    (uid, txn, expires_at))
-                # ③ vip_orders 对账流水（后台「充值记录」可见）
+                    "VALUES (%s,'web','manual','xianyu_account_pending',%s,NULL,TRUE,NOW(),NOW())",
+                    (uid, txn))
+                # ③ vip_orders 对账流水（后台「充值记录」可见；vip_expires_at 激活时回填）
                 cur.execute(
                     "INSERT INTO vip_orders "
                     "  (user_id, channel, platform, order_no, product_id, vip_days, "
                     "   vip_expires_at, status, operator, created_at) "
-                    "VALUES (%s,'manual','web',%s,'xianyu_account',%s,%s,'success','xianyu-batch',NOW())",
-                    (uid, txn, args.days, expires_at))
+                    "VALUES (%s,'manual','web',%s,'xianyu_account',%s,NULL,'success','xianyu-batch',NOW())",
+                    (uid, txn, args.days))
         conn.commit()
     except Exception:
         conn.rollback()

@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1583 | 7.3.1 | 2026-11-15 | patch | 闲鱼库存号 VIP 惰性激活：开号挂 xianyu_account_pending（永久兜底不过期），买家首次登录自动转正为「登录起 365 天」（auth_api 登录钩子，SAVEPOINT 降级不影响登录）；到期日 CSV/交付口径同步为「登录起N天」 |
 | 1582 | 7.3.0 | 2026-11-15 | minor | 闲鱼渠道：scripts/xianyu_batch_open.py 批量开号器——随机英文词库昵称（邮箱=昵称@globalbreezeradio.com 严格成立），--dry-run 本地预览 / --check 只读诊断 / --run 经 SSH 送服务器执行（预建 users + user_entitlements 手动 VIP 绑 user_id + vip_orders 对账，事务整体回滚保护，不改任何现有服务）；营销素材 xianyu/（750 方首图 + 深浅两版详情页） |
 | 1581 | 7.2.23 | 2026-11-15 | patch | 修复相似页关闭再打开后永久加载中；AI简介加载中提示+失败兜底；相似页超时可重试；右上角×改左上角返回 |
 | 1580 | 7.2.22 | 2026-11-15 | patch | 1576：折叠屏铰链凹槽——双栏/分栏 24px 死区从纯白带改为折痕阴影凹槽（浅色深墨脊线/深色微亮脊线，柔和衰减模拟真机折痕投影），播放中脊线透出主题色微光并极慢呼吸（prefers-reduced-motion 退静态）；播放态由 renderPlayState 镜像到 html.br-hinge-playing |
