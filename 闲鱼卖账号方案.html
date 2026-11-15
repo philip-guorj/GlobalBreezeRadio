@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>寰宇听风 · 闲鱼卖账号图文方案（设计稿/可替换真图）</title>
+<style>
+  :root{
+    --xy:#FFE600;        /* 闲鱼黄 */
+    --xy-deep:#FFCB00;
+    --ink:#1a1a1a;
+    --sub:#666;
+    --line:#eee;
+    --bg:#f5f5f5;
+    --card:#fff;
+    --red:#FF4D4F;       /* 卖点强调 */
+    --green:#00B578;
+    --blue:#2D7FF9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;}
+  body{background:var(--bg);color:var(--ink);line-height:1.6;padding-bottom:40px;}
+  .wrap{max-width:460px;margin:0 auto;background:var(--bg);min-height:100vh;}
+  /* 顶部闲鱼导航仿 */
+  .navbar{background:var(--xy);display:flex;align-items:center;gap:10px;padding:12px 14px;position:sticky;top:0;z-index:10;}
+  .navbar .back{font-size:20px;font-weight:700;}
+  .navbar .logo{font-weight:800;font-size:18px;letter-spacing:1px;}
+  .navbar .search{flex:1;background:#fff;border-radius:18px;padding:6px 12px;color:#999;font-size:13px;}
+  .navbar .cart{font-size:18px;}
+  /* 主图轮播仿 */
+  .hero{background:#fff;padding:14px;}
+  .phone{width:200px;height:420px;border:8px solid #111;border-radius:30px;margin:0 auto;position:relative;background:linear-gradient(160deg,#1b2a4a,#0d1530);overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25);}
+  .phone .notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:70px;height:18px;background:#111;border-radius:0 0 12px 12px;z-index:3;}
+  .phone .scr{padding:26px 14px 14px;color:#fff;height:100%;}
+  .phone .now{font-size:11px;opacity:.7;}
+  .phone .title{font-size:16px;font-weight:800;margin:6px 0 2px;}
+  .phone .sub{font-size:11px;opacity:.75;margin-bottom:12px;}
+  .phone .bars{display:flex;gap:4px;align-items:flex-end;height:54px;margin:8px 0;}
+  .phone .bars i{flex:1;background:linear-gradient(#5ad1ff,#2D7FF9);border-radius:3px;opacity:.85;}
+  .phone .ctrl{display:flex;justify-content:space-between;font-size:18px;margin-top:10px;opacity:.9;}
+  .phone .mini{position:absolute;bottom:12px;left:14px;right:14px;background:rgba(255,255,255,.12);border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:11px;}
+  .phone .mini .dot{width:22px;height:22px;border-radius:50%;background:linear-gradient(#ffd86b,#ff8a3d);}
+  .hero .thumbs{display:flex;gap:6px;justify-content:center;margin-top:12px;}
+  .hero .thumbs span{width:30px;height:4px;border-radius:2px;background:#ddd;}
+  .hero .thumbs span:first-child{background:var(--xy-deep);}
+  /* 标题块 */
+  .block{background:var(--card);margin-top:10px;padding:14px;}
+  .price{display:flex;align-items:baseline;gap:8px;}
+  .price .now{color:var(--red);font-size:26px;font-weight:800;}
+  .price .now small{font-size:14px;}
+  .price .old{color:#bbb;text-decoration:line-through;font-size:13px;}
+  .price .tag{margin-left:auto;background:#fff4e6;color:#fa8c16;font-size:11px;padding:2px 8px;border-radius:10px;}
+  .title-main{font-size:17px;font-weight:800;margin:8px 0 6px;line-height:1.45;}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+  .chips span{background:#f2f3f5;color:#555;font-size:11px;padding:3px 9px;border-radius:11px;}
+  /* FAB */
+  .fab3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px;}
+  .fab3 .col{background:#fafafa;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:150px;}
+  .fab3 h4{font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:5px;}
+  .fab3 .f{color:var(--blue);} .fab3 .a{color:var(--green);} .fab3 .b{color:var(--red);}
+  .fab3 ul{list-style:none;font-size:11.5px;color:#444;}
+  .fab3 li{margin-bottom:6px;padding-left:12px;position:relative;}
+  .fab3 li:before{content:"•";position:absolute;left:0;color:#bbb;}
+  /* 九宫格表 */
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}
+  th,td{border:1px solid var(--line);padding:7px 8px;vertical-align:top;text-align:left;}
+  th{background:#fafafa;color:#333;font-weight:700;}
+  td b{color:var(--red);}
+  /* 卖点卡片 */
+  .points{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;}
+  .point{background:#fafbff;border:1px solid #eef;border-radius:10px;padding:10px;font-size:12px;}
+  .point .ic{font-size:18px;}
+  .point b{display:block;margin:3px 0;font-size:13px;}
+  /* 流程 */
+  .flow{margin-top:8px;}
+  .step{display:flex;gap:10px;margin-bottom:10px;}
+  .step .n{flex:0 0 26px;height:26px;border-radius:50%;background:var(--xy-deep);color:#1a1a1a;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px;}
+  .step .t{font-size:13px;}
+  .step .t b{display:block;font-size:13.5px;margin-bottom:2px;}
+  .step .t span{color:#666;font-size:12px;}
+  .branch{margin-left:36px;border-left:2px dashed var(--blue);padding-left:12px;margin-top:-2px;margin-bottom:10px;}
+  .branch .b-step{font-size:12px;margin-bottom:6px;color:#333;}
+  .branch .b-step b{color:var(--blue);}
+  /* 风险提示 */
+  .risk{background:#fff3f3;border:1px solid #ffd6d6;border-radius:10px;padding:12px;font-size:12px;color:#a8071a;}
+  .risk b{display:block;margin-bottom:6px;color:#cf1322;font-size:13px;}
+  .risk li{margin-bottom:5px;margin-left:16px;}
+  /* 通用 */
+  h3.sec{font-size:15px;margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+  h3.sec .bar{width:4px;height:16px;background:var(--xy-deep);border-radius:2px;}
+  .note{font-size:11px;color:#999;margin-top:6px;}
+  .pill{display:inline-block;background:#eef7ff;color:var(--blue);font-size:11px;padding:2px 8px;border-radius:10px;margin:2px 4px 2px 0;}
+  .ok{color:var(--green);font-weight:700;}
+  .gap{color:var(--red);font-weight:700;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="navbar">
+    <div class="back">‹</div>
+    <div class="logo">闲鱼</div>
+    <div class="search">搜索「寰宇听风 账号」</div>
+    <div class="cart">🛒</div>
+  </div>
+
+  <!-- 主图 -->
+  <div class="hero">
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="scr">
+        <div class="now">正在播放 · 后台运行</div>
+        <div class="title">🎙 柏林古典之声</div>
+        <div class="sub">德国 · 古典 · 192kbps · AI 推荐「专注时听」</div>
+        <div class="bars">
+          <i style="height:30%"></i><i style="height:70%"></i><i style="height:45%"></i>
+          <i style="height:90%"></i><i style="height:55%"></i><i style="height:80%"></i>
+          <i style="height:40%"></i><i style="height:65%"></i>
+        </div>
+        <div class="ctrl"><span>⏮</span><span>⏸</span><span>⏭</span><span>🔁</span><span>🔊</span></div>
+        <div class="mini"><div class="dot"></div><div>AI 大白话搜台：「下雨天舒服的爵士」已找到 8 个台</div></div>
+      </div>
+    </div>
+    <div class="thumbs"><span></span><span></span><span></span><span></span></div>
+    <div class="note">⚠️ 上图为「样机示意图」，正式发稿请用 App 真实截图替换（首页/播放页/AI搜台/锁屏）。</div>
+  </div>
+
+  <!-- 价格 + 标题 -->
+  <div class="block">
+    <div class="price">
+      <div class="now"><small>¥</small>39<small>.9</small></div>
+      <div class="old">¥108</div>
+      <div class="tag">账号直登 · 三端通用</div>
+    </div>
+    <div class="title-main">🌍寰宇听风 VIP 账号｜全球网络电台 一个账号三端通用 苹果/安卓/网页直登 后台播放锁屏控制 AI大白话搜台</div>
+    <div class="chips">
+      <span>不用翻墙</span><span>无广告</span><span>24语种电台</span><span>AI大白话搜台</span><span>附近电台</span><span>定时关闭</span>
+    </div>
+    <div class="note">标题已堆满闲鱼高转化关键词（全球电台/账号直登/三端通用/后台播放/锁屏/AI搜台）。可 A/B 两版轮换。</div>
+  </div>
+
+  <!-- FAB 拆解 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>FAB 拆解（文案按"功能→优势→利益"三层写，别只堆功能）</h3>
+    <div class="fab3">
+      <div class="col">
+        <h4 class="f">🔧 F 功能</h4>
+        <ul>
+          <li>全球 10万+ 公开网络电台，24 语种</li>
+          <li>AI「大白话搜索」：自然语言搜台</li>
+          <li>附近电台：按所在地区自动推荐</li>
+          <li>极简播放页 + 后台播放 + 锁屏控制</li>
+          <li>定时关闭：睡前听着自动停</li>
+          <li>网页/安卓/苹果 三端通用</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h4 class="a">🚀 A 优势</h4>
+        <ul>
+          <li>不用翻墙、不折腾，装好即听全球</li>
+          <li>AI 语义强于关键词，搜"失眠轻音乐"真出结果</li>
+          <li>账号级 VIP，买一次三端共享</li>
+          <li>原生后台音频，切出去还能播/切歌</li>
+          <li>极简无广告，比听书类 App 更纯粹</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h4 class="b">💡 B 利益</h4>
+        <ul>
+          <li>通勤/开车/健身/失眠，随时有对味声音</li>
+          <li>长辈也能用大白话搜台，说人话找到想听的</li>
+          <li>一个账号全家用，不重复花钱</li>
+          <li>AI 从海量电台挑出"此刻该听的那个"</li>
+          <li>定时关闭，睡前听不必手动关、不怕耗电</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">写法原则：用户不关心"你有24语种"，只关心"我开车时能随手听到对的台"。每条功能都补一句利益。</div>
+  </div>
+
+  <!-- 九宫格主图 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>九宫格主图文案脚本（每图一卖点，首图必爆）</h3>
+    <table>
+      <tr><th>图位</th><th>画面</th><th>文案（图上大字）</th></tr>
+      <tr><td>1 首图</td><td>手机样机+大字标题</td><td><b>一个账号，听遍全球电台</b><br>苹果/安卓/网页 三端直登</td></tr>
+      <tr><td>2</td><td>AI搜索截图</td><td>不会搜台名？<br>输入"助眠轻音乐"就出结果</td></tr>
+      <tr><td>3</td><td>附近电台截图</td><td>走到哪听到哪<br>自动推荐你所在地的电台</td></tr>
+      <tr><td>4</td><td>锁屏/控制中心</td><td>锁屏也能切歌<br>后台不断播</td></tr>
+      <tr><td>5</td><td>语种/国家地图</td><td>24 语种 · 100+ 国家<br>新闻/音乐/脱口秀</td></tr>
+      <tr><td>6</td><td>无广告对比</td><td>纯听电台，无广告无信息流</td></tr>
+      <tr><td>7</td><td>定时关闭菜单</td><td>睡前定时自动停<br>听着入睡不怕耗电</td></tr>
+      <tr><td>8</td><td>三端同账号</td><td>网页/安卓/苹果<br>收藏历史云同步</td></tr>
+      <tr><td>9</td><td>购买引导</td><td>拍下即发账号密码<br>手把手教安装</td></tr>
+    </table>
+  </div>
+
+  <!-- 配图素材处理建议 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>配图素材处理建议（基于现有 8 张真实截图核实）</h3>
+    <div class="note" style="margin-top:0;margin-bottom:8px;color:#555;">
+      素材位置：<code>app-store/screenshots/</code>（主页/热播/分类/历史/个人中心/锁屏/VIP购买/搜索 共 8 张）。<b>核实结论：均不宜直接当营销主图</b>，须按下表处理后使用。
+    </div>
+    <table>
+      <tr><th>素材</th><th>核实发现</th><th>处理动作</th></tr>
+      <tr><td>01 主页推荐</td><td>含「与服务器的连接：<b>缓慢</b>」负面信息、大段连通性统计文字、个人问候语，信息密度高</td><td>裁掉状态栏/统计区/问候语；只留 App 名+电台列表，再叠加大字卖点</td></tr>
+      <tr><td>06 锁屏播放</td><td>凤凰卫视资讯台台标 +「晚间新闻」，涉第三方版权/授权；界面疑似演示模拟</td><td>标注「功能示意」；台标与节目名做模糊/替换，规避授权风险</td></tr>
+      <tr><td>全部 8 张</td><td>疑为 v6.12.x 时期审核截图，与当前 <b>7.2.23 极简版</b>界面可能不一致</td><td>发稿前用最新版真机重新截图，避免"图文不符"引发退款/差评</td></tr>
+    </table>
+    <ul style="font-size:12.5px;color:#444;margin:10px 0 0 18px;">
+      <li>统一裁成竖版 9:16，关键卖点用大字号压在图上（闲鱼信息流缩略图只看大字）。</li>
+      <li>首图必须是"一个账号听遍全球"这类利益句，不要用纯功能截图当首图。</li>
+      <li>涉及具体电台/台标/节目名的画面，一律先模糊或换自家占位图，规避版权。</li>
+    </ul>
+  </div>
+
+  <!-- 核心卖点 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>核心卖点（详情页前排，图标+短句）</h3>
+    <div class="points">
+      <div class="point"><div class="ic">🌐</div><b>全球电台</b>10万+ 公开电台，24 语种，覆盖新闻/音乐/古典/lo-fi。</div>
+      <div class="point"><div class="ic">🤖</div><b>AI 大白话搜台</b>不用记台名，"下雨天舒服的爵士"直接出结果。</div>
+      <div class="point"><div class="ic">📍</div><b>附近电台</b>按你所在的地区，自动推荐本地电台。</div>
+      <div class="point"><div class="ic">🔒</div><b>锁屏后台播</b>原生后台音频，切出去仍播放、可切歌。</div>
+      <div class="point"><div class="ic">📱</div><b>三端通用</b>账号密码直登，网页/安卓/苹果收藏历史同步。</div>
+      <div class="point"><div class="ic">🚫</div><b>无广告</b>极简界面，无信息流干扰，纯听电台。</div>
+    </div>
+  </div>
+
+  <!-- 采购流程 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>完整采购流程（买家视角，图文都要有）</h3>
+    <div class="flow">
+      <div class="step"><div class="n">1</div><div class="t"><b>闲鱼拍下付款</b><span>货款先到闲鱼担保，未确认不结算。</span></div></div>
+      <div class="step"><div class="n">2</div><div class="t"><b>卖家后台发卡</b><span>生成「账号+密码」并标记 VIP 时长（权益来源=manual）。</span></div></div>
+      <div class="step"><div class="n">3</div><div class="t"><b>闲鱼发货</b><span>发送 账号/密码 + 三端使用说明（图文）。</span></div></div>
+      <div class="step"><div class="n">4</div><div class="t"><b>买家按端分流安装</b><span>不同端安装方式不同，见下分支。</span></div></div>
+
+      <div class="branch">
+        <div class="b-step"><b>📱 网页端：</b>浏览器打开网址 → 账号密码登录即用。</div>
+        <div class="b-step"><b>🤖 安卓端：</b>发 APK 下载链接/二维码 → 安装 → 账号密码登录。</div>
+        <div class="b-step"><b>🍎 苹果端（内测/TestFlight）：</b>买家提供 Apple ID 邮箱 → 你后台发 TestFlight 邀请 → 买家邮箱收邀请 → 装 TestFlight → 装寰宇听风 → 账号密码登录。</div>
+      </div>
+
+      <div class="step"><div class="n">5</div><div class="t"><b>确认收货+评价</b><span>引导好评，话术："听全球台真香"。</span></div></div>
+      <div class="step"><div class="n">6</div><div class="t"><b>售后</b><span>改密/续费/封号补偿，见下方 SOP。</span></div></div>
+    </div>
+    <div class="note">苹果端务必讲清"内测邀请"步骤，否则买家卡在装 App 这一步会来退款/差评。建议做一张「苹果安装 4 步图」单独发。</div>
+  </div>
+
+  <!-- 价格钩子 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>价格与转化钩子</h3>
+    <div>
+      <span class="pill">首单 ¥39.9（限前 50 单）</span>
+      <span class="pill">复购/续费 ¥29.9/季</span>
+      <span class="pill">年卡 ¥99</span>
+      <span class="pill">老客带新各减 10</span>
+    </div>
+    <ul style="font-size:12.5px;color:#444;margin:8px 0 0 18px;">
+      <li><b>锚定原价</b>：划线价 ¥108，制造"捡漏"感。</li>
+      <li><b>免费钩子</b>：详情页放"先领 3 天体验账号"引流，体验完转化正价。</li>
+      <li><b>紧迫感</b>：库存显示"仅剩 X 个邀请名额"（TestFlight 内测名额有限，这点真实可用）。</li>
+    </ul>
+  </div>
+
+  <!-- 售后 SOP -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>售后 SOP（减少纠纷/差评）</h3>
+    <table>
+      <tr><th>场景</th><th>处理话术/动作</th></tr>
+      <tr><td>登录不上</td><td>先确认端别 → 重发对应安装指引 → 远程截图排查（多为苹果未走 TestFlight）。</td></tr>
+      <tr><td>想要改密码</td><td>后台重置并私发新密码，闲鱼留言不写明文密码。</td></tr>
+      <tr><td>苹果装不上</td><td>确认 Apple ID 邮箱准确 + 查垃圾箱；TestFlight 邀请 14 天有效，过期重发。</td></tr>
+      <tr><td>到期/续费</td><td>到期前 3 天私信提醒，续费同价或老客价。</td></tr>
+      <tr><td>封号/异常</td><td>补偿：补时长或换号；明确"一号多人异地同登可能触发风控"。</td></tr>
+    </table>
+  </div>
+
+  <!-- 合规风险 -->
+  <div class="block">
+    <div class="risk">
+      <b>⚠️ 合规与风险提示（务必先读，再决定上架话术）</b>
+      <ul>
+        <li><b>闲鱼平台规则：</b>虚拟商品/账号交易属敏感类目，易被判"违规发布"或下架。建议用"账号服务/收听权益"等中性词，敏感词（代充/VIP破解/永久）规避；私下沟通引导到微信前先确认平台不违规。</li>
+        <li><b>Apple IAP 冲突（重点）：</b>App 自身审核材料明确写"任何付费功能仅通过 Apple 内购"。对 iOS 买家卖"VIP 账号"走外部支付，与 Apple Guideline 3.1.1 冲突，可能导致 App 被下架或账号被清。建议：iOS 端强调"内测体验/账号服务"而非"破解VIP"，并保留 Apple 正规订阅通道。</li>
+        <li><b>账号共享 ToS：</b>「账号密码直登+一号多人」通常违反服务条款，存在被封风险，需在售前如实告知买家。</li>
+        <li><b>数据隐私：</b>账号含收藏/历史，转售前确保清空上一任数据或明示。</li>
+      </ul>
+    </div>
+    <div class="note">以上为风险点，非法律意见。正式大规模铺量前建议先小批量验证平台容忍度与 Apple 反应。</div>
+  </div>
+
+  <!-- 更多想法 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>更多运营想法（可挑着做）</h3>
+    <div class="points">
+      <div class="point"><div class="ic">📕</div><b>小红书种草</b>做"通勤听全球电台""失眠伴侣"场景笔记，挂闲鱼同款，图文引流。</div>
+      <div class="point"><div class="ic">🎬</div><b>短视频演示</b>抖音/视频号 15 秒演示"说句话换台"，评论区引导私信。</div>
+      <div class="point"><div class="ic">🎁</div><b>体验账号裂变</b>免费体验号限量发，体验完弹"升级正式号"，转化更自然。</div>
+      <div class="point"><div class="ic">👵</div><b>银发场景</b>主打"爸妈听戏/听新闻"，AI 大白话搜台是强卖点，配大字号指引。</div>
+      <div class="point"><div class="ic">🌏</div><b>留学生/外语党</b>"练听力听原版广播"场景，24 语种是差异化。</div>
+      <div class="point"><div class="ic">📊</div><b>渠道埋点</b>不同渠道用不同邀请码前缀，统计哪个来源转化高，再加权投入。</div>
+    </div>
+  </div>
+
+  <!-- 前置改造清单 -->
+  <div class="block">
+    <h3 class="sec"><span class="bar"></span>前置改造清单（上架前必须做，当前缺口）</h3>
+    <div class="risk" style="background:#fff8e6;border-color:#ffd591;color:#874d00;">
+      <b style="color:#ad6800;">🔧 当前账号体系与"账号密码直登"不符，需先补齐</b>
+      <ul>
+        <li class="gap">现状：登录为「邮箱 + 昵称，无密码」（App Store 审核 Demo 账号已注明"无密码"）。</li>
+        <li>需新增：<b>账号+密码</b>注册/登录接口，密码哈希存储，后台可重置密码。</li>
+        <li>需新增：<b>后台发卡台</b>——生成账号密码、标记 VIP 时长（权益来源=manual）、查看/停用账号。</li>
+        <li>需新增：<b>TestFlight 邀请管理</b>——收集 Apple ID 邮箱、发邀请、跟踪激活。</li>
+        <li>风控：同账号多地同登检测，避免一号被多人滥用导致风控/封号。</li>
+        <li>合规：售前告知"账号共享风险"；iOS 侧保留 Apple 正规订阅，外部账号仅作"内测/服务"表述。</li>
+      </ul>
+    </div>
+    <div class="note">这部分是工程改造，属于"部署/发放"范畴。需要我出具体改造方案时，先走沙箱验证、再申请发放——不会自行动生产。</div>
+  </div>
+
+  <div class="block" style="text-align:center;color:#999;font-size:11px;">
+    本页为「设计稿 + 文案脚本」，所有视觉为占位样机，正式发布请替换为 App 真实截图。<br>
+    生成于 2026-11-15 · 小灵（工作助手）
+  </div>
+
+</div>
+</body>
+</html>

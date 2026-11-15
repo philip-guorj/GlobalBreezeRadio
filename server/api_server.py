@@ -7462,6 +7462,71 @@ def apple_verify(req: AppleReceiptRequest, request: Request):
     }
 
 
+# ============================================================
+# Google Play 订阅（L1）：校验 purchaseToken → 服务端发放权益
+# 客户端上报的 receipt / signature / order_id 一律不作为判定依据，
+# 仅凭 Google Play Developer API 返回的权威状态发放。
+# ============================================================
+
+class GooglePurchaseRequest(BaseModel):
+    purchase_token: str
+    product_id: str = ""
+    device_id: str = ""
+    # 以下字段只用于排查问题，不参与权益判定
+    receipt: str = ""
+    signature: str = ""
+    order_id: str = ""
+
+
+@app.post("/api/v2/iap/google/verify")
+def google_verify(req: GooglePurchaseRequest, request: Request):
+    """校验 Google Play 订阅并发放会员权益。
+
+    Google Play 政策同 Apple 5.1.1(v)：购买不得强制先注册。
+      * 已登录 → 账号级权益（多设备同步）
+      * 未登录 → 设备级权益（device_entitlements），需提供 device_id
+    """
+    # 延迟导入：模块/凭据异常只影响本接口，不牵连整个 API 服务启动
+    import google_play_iap as gpi
+
+    log = logging.getLogger(__name__)
+    uid = entitlement.get_user_id_from_request(request)
+    log.info(
+        "Google verify 请求: uid=%s device=%s token_len=%s product=%s",
+        uid, (req.device_id or "")[:12], len(req.purchase_token or ""),
+        req.product_id or "",
+    )
+    result = gpi.verify_google_purchase(
+        req.purchase_token, product_id=req.product_id or ""
+    )
+    if not result.get("ok"):
+        reason = result.get("reason") or "订阅校验失败"
+        # definitive=False 表示网络/凭据暂不可用，客户端应保留交易稍后重试
+        code = 400 if result.get("definitive") else 503
+        raise HTTPException(code, reason)
+
+    if uid:
+        granted = gpi.grant_from_google(
+            uid, result, device_id=req.device_id or ""
+        )
+    else:
+        device_id = (req.device_id or "").strip()
+        if not device_id:
+            raise HTTPException(400, "缺少 device_id：未登录购买需提供设备标识")
+        granted = gpi.grant_device_from_google(device_id, result)
+
+    if not granted.get("ok"):
+        raise HTTPException(400, granted.get("message", "权益发放失败"))
+    return {
+        "status": "ok",
+        "vip": True,
+        "scope": granted.get("scope"),
+        "product_id": granted.get("product_id"),
+        "expires_at": granted.get("expires_at"),
+        "subscription_state": result.get("subscription_state"),
+    }
+
+
 class IapAttachRequest(BaseModel):
     device_id: str = ""
 
