@@ -26,6 +26,7 @@ CSV 列：用户名,邮箱,到期日（到期日 ISO 日期或「永久」）
 import argparse
 import os
 import random
+import re
 import secrets
 import shlex
 import sys
@@ -139,6 +140,7 @@ def remote_create(args) -> int:
         return 2
 
     batch_id = time.strftime("xianyu-%Y%m%d-%H%M%S")
+    uids: list = []
     expires_at = None
     if args.days > 0:
         expires_at = datetime.now(timezone.utc) + timedelta(days=args.days)
@@ -160,6 +162,7 @@ def remote_create(args) -> int:
                     "VALUES (%s,%s,'',%s, NOW() - INTERVAL '1 day', NOW(), NOW()) RETURNING id",
                     (nick, email, secrets.token_hex(32)))
                 uid = cur.fetchone()[0]
+                uids.append(uid)
                 # ② VIP 权益绑 user_id（source='manual'，与后台手动发放完全同构）
                 cur.execute(
                     "INSERT INTO user_entitlements "
@@ -183,10 +186,10 @@ def remote_create(args) -> int:
     finally:
         conn.close()
 
-    # 全部成功 → CSV 走 stdout；统计走 stderr
+    # 全部成功 → CSV 走 stdout；统计走 stderr（批次号供本地生成「逐行交付」副产物）
     sys.stderr.write(
-        "[batch] %s | 新开 %d 个账号 | users.id 新增区间见上方 CSV 对应用户 | 到期: %s\n"
-        % (batch_id, count, expiry_label))
+        "[batch] %s | 新开 %d 个账号 | users.id %d~%d | 到期: %s\n"
+        % (batch_id, count, min(uids), max(uids), expiry_label))
     sys.stdout.write(csv_text(rows, 0 if args.days <= 0 else args.days, True))
     return 0
 
@@ -249,6 +252,17 @@ def local_run(args) -> int:
     path = _save_csv(out, args.out)
     sys.stderr.write("[run] CSV 已保存 → %s（%d 行数据）\n"
                      % (path, len(out.strip().splitlines())))
+
+    # 副产物：逐行交付格式（空格分隔，无表头）→ xianyu/交付-<批次>.txt
+    m = re.search(r"\[batch\] (\S+)", err)
+    if m:
+        lines = [l.strip() for l in out.splitlines() if l.strip()][1:]  # 去表头
+        deliver = [l.replace(",", " ") for l in lines]
+        dpath = os.path.join("xianyu", "交付-%s.txt" % m.group(1))
+        os.makedirs("xianyu", exist_ok=True)
+        with open(dpath, "w", encoding="utf-8") as f:
+            f.write("\n".join(deliver) + "\n")
+        sys.stderr.write("[run] 逐行交付已保存 → %s（%d 行）\n" % (dpath, len(deliver)))
     return 0
 
 
