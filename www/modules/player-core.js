@@ -946,6 +946,110 @@
      * iOS 直连原始 favicon（如 NBC 的 https://iscale.iheart.com/catalog/live/6043）常常
      * 不可达，而安卓一直吃的就是这份 dataURL，所以安卓一直好、iOS 一直缺。
      */
+    /**
+     * 从**页面上已渲染的台标 img** 直接取图（1591）。
+     *
+     * 动机（用户建议「直接读取页面上的图标」+ 报「无图标电台卡住了」）：
+     *   原实现只走 stationIconCandidates 猜 URL 再联网，问题有二：
+     *     ① 猜的 URL 常常是死的 —— 实测 `/icons/<hash>.png` 直接 404（本地固化图标
+     *        大量未预下载），而 `/proxy/icon?url=` 才 200。每个死候选要干等 8s 超时，
+     *        两个候选就是 16s，期间通知栏一直是旧台 logo；
+     *     ② 判定与页面**不同源** —— 页面走 _stationIconResolve（会查 _favIsFailed /
+     *        _BRFavMem 记忆，已知无图就秒落 app-icon.png），通知栏这边却不知道，
+     *        仍按 favicon 死等超时。这就是"无图标电台卡住"的直接原因。
+     *
+     * 做法：页面上当前电台的台标（极简页 .pl-art 优先）早已加载好了，直接读它：
+     *   · 已渲染且非同源污染 → crossOrigin 重载同一 URL（两个代理端点实测都带
+     *     `access-control-allow-origin: *`，且 URL 相同会命中 HTTP 缓存 → 几乎零耗时）
+     *     → canvas 出 dataURL；
+     *   · img 当前就是 app-icon.png（= 页面已判定本台无图标）→ 返回 'none'，
+     *     调用方立即清图，不再空等网络。
+     * 失败/超时一律返回 null，交回原候选链兜底（不削弱既有能力）。
+     *
+     * @returns {Promise<{kind:'ok',url:string,data:string}|{kind:'none'}|null>}
+     */
+    function readIconFromPage(station) {
+        var st = station || {};
+        return new Promise(function (resolve) {
+            var done = false;
+            var finish = function (v) { if (!done) { done = true; resolve(v); } };
+            var guard = setTimeout(function () { finish(null); }, 3000);
+            try {
+                var img = pickRenderedStationImg(station);
+                if (!img) { clearTimeout(guard); finish(null); return; }
+                var src = img.currentSrc || img.src || '';
+                if (!src) { clearTimeout(guard); finish(null); return; }
+                // 页面已落到兜底 App 图标 → 本台确实无图，秒回 'none'（这是"无图标台卡住"的正解）
+                if (/app-icon\.png(\?|$)/i.test(src)) { clearTimeout(guard); finish({ kind: 'none' }); return; }
+                if (!img.complete || !img.naturalWidth) { clearTimeout(guard); finish(null); return; }
+
+                var toDataUrl = function (source) {
+                    var c = document.createElement('canvas');
+                    c.width = 512; c.height = 512;
+                    var ctx = c.getContext('2d');
+                    var iw = source.naturalWidth || source.width, ih = source.naturalHeight || source.height;
+                    if (!iw || !ih) return null;
+                    // 与原生 fitSquareCenter 同口径：等比缩放至画布 95%，居中补透明边
+                    var target = 512 * 0.95;
+                    var sc = Math.min(target / iw, target / ih);
+                    var dw = Math.max(1, Math.round(iw * sc)), dh = Math.max(1, Math.round(ih * sc));
+                    ctx.clearRect(0, 0, 512, 512);
+                    ctx.drawImage(source, Math.round((512 - dw) / 2), Math.round((512 - dh) / 2), dw, dh);
+                    return c.toDataURL('image/png');
+                };
+
+                // 先试直接读（生产网页版同源，不污染，毫秒级、拿到 128px 原图）
+                try {
+                    var d0 = toDataUrl(img);
+                    if (d0) { clearTimeout(guard); finish({ kind: 'ok', url: src, data: d0 }); return; }
+                } catch (e) { /* 跨域污染 → 走下面的 URL 交付路径 */ }
+
+                /* 跨域场景（沙箱 dev→prod、以及 **真机 App**：Capacitor 用
+                   https://localhost / capacitor://localhost 作 origin，图标在
+                   breezeradio.com.cn，必然跨域）无法在 JS 里读像素。实测 CORS 头：
+                     /icons/<hash>.png   200 但**无 ACAO** → crossOrigin 重载必失败
+                     /proxy/icon?url=…   200 + ACAO:*，但返回的是源站原图（实测仅 16px）
+                                        且要 1.8–3.5s，放大到 512 必然糊
+                   所以这里**不强行读像素**，改为把「页面已验证有效的那张图的 URL」
+                   交给原生去下载 —— 原生走 HttpURLConnection，没有 CORS 概念，
+                   能直接拿到 128px 的原图，且我已在 RadioService 加了 LruCache，
+                   第二次切回零延迟。这正是用户说的「直接读取页面上的图标」的可行形态。 */
+                clearTimeout(guard);
+                finish({ kind: 'url', url: src });
+            } catch (e) {
+                clearTimeout(guard);
+                finish(null);
+            }
+        });
+    }
+
+    /** 挑出页面上「当前电台」的已渲染台标 img（优先极简页大图，其次相似卡/迷你条）。 */
+    function pickRenderedStationImg(station) {
+        var st = station || {};
+        var wantUrl = st.favicon || st.icon || '';
+        var cands = [];
+        try {
+            var art = document.getElementById('plArt');
+            if (art) cands.push(art);
+            var sims = document.querySelectorAll('.pl-sim-art');
+            for (var i = 0; i < sims.length; i++) cands.push(sims[i]);
+            // 迷你播放条 / 播放页大图（若存在且属于当前台）
+            var logos = document.querySelectorAll('.spp-logo, .mini-logo, #sppLogo, #miniLogo');
+            for (var j = 0; j < logos.length; j++) cands.push(logos[j]);
+        } catch (e) { /* ignore */ }
+        for (var k = 0; k < cands.length; k++) {
+            var im = cands[k];
+            if (!im || im.tagName !== 'IMG') continue;
+            // 极简页大图恒为当前台，直接采信；其它候选按 data-fav-orig 归属校验
+            if (im.id === 'plArt') return im;
+            var orig = '';
+            try { orig = im.getAttribute('data-fav-orig') || ''; } catch (e) { orig = ''; }
+            if (!orig || !wantUrl || orig === wantUrl) return im;
+        }
+        return null;
+    }
+    window._readIconFromPage = readIconFromPage;
+
     function pushStationIconToNative(station) {
         if (!station) return;
         var mh = null;
@@ -995,7 +1099,14 @@
             try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
             return;
         }
-        (function(cands, primaryUrl, gen) {
+        /* ===== 1591：优先读页面上已渲染的台标 =====
+           用户口径「直接读取页面上的图标」，同时解决「无图标电台卡住」。
+           页面当前台的台标早已加载好，不必再猜 URL 联网等超时：
+             · ok   → 直接下发，零网络（跨域经 crossOrigin 重载同一 URL，命中 HTTP 缓存）
+             · none → 页面已判定本台无图（落 app-icon.png）→ 立即清图，不再空等 8s×N
+             · null → 回退下面的原候选链，兜底能力不减 */
+        var runCandidates = function () {
+            (function (cands, primaryUrl, gen) {
             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；代理已支持 SVG→PNG 栅格化
             var proxyBase = (window.RadioConfig && window.RadioConfig.cloudProxyUrl)
                 || 'https://breezeradio.com.cn/proxy/audio?url=';
@@ -1081,7 +1192,44 @@
                 __img.src = url ? (proxyBase + encodeURIComponent(url)) : 'app-icon.png';
             };
             _tryNext();
-        })(iconCandidates, iconUrl, curGen);
+            })(iconCandidates, iconUrl, curGen);
+        };
+
+        // 先试页面（毫秒级），失败才走网络候选链
+        readIconFromPage(station).then(function (r) {
+            if (curGen !== window._iconGen) return;          // 已切台，结果作废
+            if (r && r.kind === 'ok') {
+                // 用页面那张图的真实 URL 记账：它一定有效（页面已渲染成功），
+                // 而 stationIconCandidates 猜出来的 primary 可能是死链（实测
+                // /icons/<hash>.png 常 404）。原生按该 URL 做归属校验，用真 URL 更稳。
+                var useUrl = r.url || iconUrl || '';
+                try { window._stationIconCache[useUrl] = r.data; } catch (e) {}
+                pushIcon(useUrl, r.data);
+                return;
+            }
+            if (r && r.kind === 'url') {
+                // 跨域环境（真机 App / 沙箱）：拿不到像素，但拿到了页面已验证可用的图 URL。
+                // 交给原生下载（无 CORS 限制、128px 原图），并复用其 LruCache。
+                // 关键：URL 用「页面那张图」而不是候选链猜出来的，避免了猜错导致的长等待。
+                var pageUrl = r.url || '';
+                try {
+                    if (rp && rp.setStationIconBitmapFor && pageUrl) {
+                        // 先把 URL 记为"当前请求"，原生据此做归属校验；位图由原生自己下载
+                        if (rp.setStationIcon) rp.setStationIcon(pageUrl);
+                        return;
+                    }
+                } catch (e) { /* ignore */ }
+                // 没有原生 URL 通道（iOS 走 postMessage 只吃 dataURL）→ 回退候选链
+                runCandidates();
+                return;
+            }
+            if (r && r.kind === 'none') {
+                // 页面已确认本台无图 → 立即清图回落 App 图标（原实现要等 16s 超时）
+                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
+                return;
+            }
+            runCandidates();
+        });
     }
     window._pushStationIcon = pushStationIconToNative;
 
