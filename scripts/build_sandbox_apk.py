@@ -275,6 +275,20 @@ def build_sandbox_www(client, sftp):
     rmtree_force(SB_WWW)
     os.makedirs(SB_WWW, exist_ok=True)
     _copytree_sandbox(WWW, SB_WWW)
+    # 【1590】与 deploy_sandbox 对齐：沙箱站点把兜底图标换成绿色版
+    # （deploy_sandbox.swap_sandbox_icon：app-icon.png ← app-icon-sandbox.png），
+    # 而内置源此前漏了这一步，表现为预检固定报「与站点内容不同: app-icon.png」。
+    # ⚠️ 源文件必须从**原始 WWW** 读：app-icon-sandbox.png 在 deploy_sandbox 的
+    # SKIP_NAMES 里，_copytree_sandbox 不会把它复制进 SB_WWW，
+    # 从 SB_WWW 里找会一直「缺失」。（实测 md5：www/app-icon-sandbox.png = 99c550a4…
+    # 正好等于沙箱站点 app-icon.png，确认这就是站点绿图的来源。）
+    _ic_src = os.path.join(WWW, "app-icon-sandbox.png")
+    _ic_dst = os.path.join(SB_WWW, "app-icon.png")
+    if os.path.exists(_ic_src):
+        shutil.copy2(_ic_src, _ic_dst)
+        print("  ✅ 兜底图标换沙箱绿色版: app-icon.png ← app-icon-sandbox.png")
+    else:
+        print("  ⚠️ app-icon-sandbox.png 缺失，内置源沿用生产兜底图标")
     left = _rewrite_domain(SB_WWW)
     if left:
         print(f"  ⚠️ {left} 处未改写（与 deploy_sandbox 一致，逐条列出供审查）：")
