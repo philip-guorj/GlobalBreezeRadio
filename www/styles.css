@@ -7505,7 +7505,19 @@ html.br-dark-mode .pl-sim-box { background: var(--gray-300); }
 /* 1411：台名固定占两行高度——短名不再把国旗行顶高，同一行卡片的信息线对齐 */
 .pl-sim-name { font-size: 11px; font-weight: 600; line-height: 1.3; min-height: 2.6em; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .pl-sim-meta { font-size: 9px; opacity: .55; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-.pl-sim-reason { margin-top: 14px; font-size: 11px; opacity: .45; text-align: center; padding: 0 18px; line-height: 1.6; }
+/* 1589：筛选理由置顶（用户口径，先要求沉底后改置顶）。
+   DOM 顺序是 标题 → 网格 → 理由，用 flex 的 order:-1 把它提到网格之前，
+   不动 DOM（renderSimilar 只写 textContent，结构稳定；order 不影响读屏顺序的语义分组）。
+   理由与网格之间留 14px（原 margin-top:14px 的方向随之翻转为 margin-bottom）。
+
+   **不能越过页标题**：.pl-panel-title 是绝对定位、不占流，理由作为首个流内元素
+   会直接顶到 panel 的 padding-top 处。实测矮横屏（padding-top 仅 safe+8）时
+   标题底 25 vs 理由顶 28，只差 3px，视觉上贴在一起。
+   故给理由加 margin-top:8px 形成固定保护间距，各形态实测均 ≥11px。 */
+.pl-sim-reason { order: -1; margin: 8px 0 14px; font-size: 11px; opacity: .45; text-align: center; padding: 0 18px; line-height: 1.6; }
+/* 无相似电台时 renderSimilar 会把理由置空；置顶后空元素会留下一段 14px 空隙，
+   故空态直接不渲染（原置底时是 margin-top 的 14px，同理）。 */
+.pl-sim-reason:empty { display: none; }
 /* VIP 权益锁（1391：相似电台推荐） */
 .pl-sim-lock { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 24px; text-align: center; }
 .pl-sim-lock-ico { font-size: 13px; font-weight: 700; letter-spacing: 2px; border: 1px solid rgba(0,0,0,.35); border-radius: 999px; padding: 5px 14px; opacity: .7; }
@@ -8352,6 +8364,10 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
     .pl-info-card { max-height: calc(100dvh - 130px); }
     .pl-sim-grid { max-height: calc(100dvh - 150px); }
+    /* 1589：本形态 panel padding-top 仅 safe+8，标题（绝对定位，高 17）占到 safe+25，
+       置顶后的筛选理由贴着它只剩 7px。单独把理由的顶部间距抬到 16px，
+       实测间隙 25 → 15px；矮横屏纵向本就紧张，16px 是「看得出层次」与「不挤压」的折中。 */
+    .pl-sim-reason { margin-top: 16px; }
 }
 
 /* 实验：折叠屏半开竖屏 · 上下分栏（G3 探索，详见 PLAN §8）
@@ -8430,6 +8446,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         margin-top: 0;
         flex: 0 1 auto;
     }
+    /* 1589：上面三条共享的 margin-top:0 不影响置顶（置顶靠 order:-1），此处无需补规则。 */
     /* 1565：列宽锁上限(minmax(0,84px))已下沉到基础 .pl-sim-grid（见 7419），
        分屏/分栏/单栏(外屏横放)所有形态统一生效，此处不再特例覆写。 */
     html.pl-fold-split .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
@@ -8510,6 +8527,7 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         margin-top: 0;
         flex: 0 1 auto;
     }
+    /* 1589：置顶靠 order:-1，本形态只需保证宽度；共享规则的 margin-top:0 无碍。 */
     html.pl-fold-vsplit .pl-sim-reason { width: 100%; }
 
     /* 跨折痕的全局浮层 */
