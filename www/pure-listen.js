@@ -288,9 +288,6 @@
         icyTimer: null,      // 1403: ICY 30s 刷新计时器
         icyTitle: '',
         seqSig: '',          // 1422: 切台序列指纹（栏目全量数据到货后重对齐旋钮/序列）
-        sleepEnd: 0,         // 1419: 定时关闭截止时间（epoch ms，持久化 brPureSleepEnd）
-        sleepMins: 0,        // 1419: 当前选定时长（标记菜单选中项）
-        sleepTimer: null,    // 1419: 定时 1s 滴答（模块级，关页不停）
         timer: null,
         touch: null
     };
@@ -718,9 +715,12 @@
                                         '<span class="pl-sub-lab" id="plSleepLab"></span>' +
                                     '</button>' +
                                     '<span class="pl-sleep-menu" id="plSleepMenu">' +
+                                        // 1592：与「我的 → 定时关闭」统一为 15/30/45/60（原 30/60/90）。
+                                        // 两处档位不一致会让同一功能在不同入口给出不同选择，用户来回切换会困惑。
+                                        '<button type="button" class="pl-sleep-opt" data-plsleep="15"></button>' +
                                         '<button type="button" class="pl-sleep-opt" data-plsleep="30"></button>' +
+                                        '<button type="button" class="pl-sleep-opt" data-plsleep="45"></button>' +
                                         '<button type="button" class="pl-sleep-opt" data-plsleep="60"></button>' +
-                                        '<button type="button" class="pl-sleep-opt" data-plsleep="90"></button>' +
                                         '<button type="button" class="pl-sleep-opt pl-sleep-cancel" data-plsleep="0"></button>' +
                                     '</span>' +
                                 '</div>' +
@@ -1022,7 +1022,7 @@
             if (typeof window._toggleStationFavorite === 'function') window._toggleStationFavorite(st, '');
             refreshStar();
         });
-        // 1419：定时关闭（上一台下方）——点按展开 15/30/60/90 分钟，到点自动暂停
+        // 定时关闭（上一台下方）——点按展开时长菜单，档位与标准模式一致（15/30/45/60）
         el.sleepBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             setSleepMenu(!el.sleepMenu.classList.contains('pl-open'));
@@ -1030,7 +1030,7 @@
         Array.prototype.forEach.call(el.sleepMenu.querySelectorAll('.pl-sleep-opt'), function (ob) {
             ob.addEventListener('click', function (e) {
                 e.stopPropagation();
-                setSleepTimer(parseInt(ob.getAttribute('data-plsleep'), 10) || 0);
+                applySleepChoice(parseInt(ob.getAttribute('data-plsleep'), 10) || 0);
                 closeSleepMenu();
             });
         });
@@ -1539,85 +1539,42 @@
         el.favBtn.setAttribute('aria-label', on ? t('pureUnfav', '取消收藏') : t('pureFav', '收藏'));
     }
 
-    // ---------- 1419：定时关闭（上一台下方，15/30/60/90 分钟，到点自动暂停） ----------
-    var SLEEP_KEY = 'brPureSleepEnd';
+    // ---------- 定时关闭（1592：状态统一托管在 sleep-timer.js） ----------
+    // 本文件不再自持 sleepEnd / sleepMins / 定时器：只负责渲染按钮与菜单，
+    // 以及把点击转成 SleepTimer 的调用。这样标准模式与极简模式共享同一份状态，
+    // 且都享受原生兜底（熄屏后由常驻音频服务真正停播）。
     function fmtSleep(sec) {
         sec = Math.max(0, Math.round(sec));
         var m = Math.floor(sec / 60), r = sec % 60;
         return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
     }
-    function getSleepEnd() {
-        if (state.sleepEnd && state.sleepEnd > Date.now()) return state.sleepEnd;
-        try {
-            var v = parseInt(localStorage.getItem(SLEEP_KEY) || '0', 10);
-            if (v && v > Date.now()) { state.sleepEnd = v; return v; }
-        } catch (e) {}
-        return 0;
-    }
     function closeSleepMenu() { if (el.sleepMenu) el.sleepMenu.classList.remove('pl-open'); }
     function setSleepMenu(openFlag) { if (el.sleepMenu) el.sleepMenu.classList.toggle('pl-open', !!openFlag); }
     function renderSleepBtn() {
         if (!el.sleepBtn) return;
-        var end = getSleepEnd();
-        var active = !!end;
+        var st = window.SleepTimer;
+        var left = st ? st.remainingMs() : 0;
+        var active = left > 0;
         el.sleepBtn.classList.toggle('pl-on', active);
         // 1468：定时/收藏不再常显文字说明；这里只留「倒计时」这一状态数字
-        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep((end - Date.now()) / 1000) : '';
+        if (el.sleepLab) el.sleepLab.textContent = active ? fmtSleep(left / 1000) : '';
+        // 回显当前所选档位（总时长 ÷ 60000）
+        var curMins = active && st && st.totalMs() ? Math.round(st.totalMs() / 60000) : 0;
         var opts = el.sleepMenu ? el.sleepMenu.children : [];
         for (var i = 0; i < opts.length; i++) {
             var m = parseInt(opts[i].getAttribute('data-plsleep'), 10) || 0;
-            opts[i].classList.toggle('pl-sleep-cur', active && m === state.sleepMins);
+            opts[i].classList.toggle('pl-sleep-cur', active && m > 0 && m === curMins);
         }
     }
-    function stopSleepTick() { if (state.sleepTimer) { clearInterval(state.sleepTimer); state.sleepTimer = null; } }
-    function setSleepTimer(mins) {
-        if (mins > 0) {
-            state.sleepMins = mins;
-            state.sleepEnd = Date.now() + mins * 60000;
-            try { localStorage.setItem(SLEEP_KEY, String(state.sleepEnd)); } catch (e) {}
-            if (!state.sleepTimer) {
-                state.sleepTimer = setInterval(function () {
-                    var end = getSleepEnd();
-                    if (!end) { stopSleepTick(); renderSleepBtn(); return; }
-                    if (Date.now() >= end) {
-                        state.sleepEnd = 0; state.sleepMins = 0;
-                        try { localStorage.removeItem(SLEEP_KEY); } catch (e2) {}
-                        stopSleepTick();
-                        renderSleepBtn();
-                        // 到点自动暂停：仅当前在播才切（避免把已暂停的台误播）
-                        if (currentPlayingNow() && typeof window.togglePlay === 'function') { try { window.togglePlay(); } catch (e3) {} }
-                    } else {
-                        renderSleepBtn();
-                    }
-                }, 1000);
-            }
-        } else {
-            state.sleepMins = 0; state.sleepEnd = 0;
-            try { localStorage.removeItem(SLEEP_KEY); } catch (e) {}
-            stopSleepTick();
-        }
+    function applySleepChoice(mins) {
+        var st = window.SleepTimer;
+        if (!st) return;
+        if (mins > 0) st.setMinutes(mins);
+        else st.cancel();
         renderSleepBtn();
     }
-    // 模块加载即恢复（WebView 后台/热更重启后定时仍有效；滴答在模块级运行，不随页面开关）
-    (function () {
-        try {
-            var v = parseInt(localStorage.getItem(SLEEP_KEY) || '0', 10);
-            if (v && v > Date.now()) { state.sleepEnd = v; state.sleepMins = Math.round((v - Date.now()) / 60000) || 30; }
-        } catch (e) {}
-        if (state.sleepEnd > Date.now()) {
-            state.sleepTimer = setInterval(function () {
-                var end = getSleepEnd();
-                if (!end) { stopSleepTick(); renderSleepBtn(); return; }
-                if (Date.now() >= end) {
-                    state.sleepEnd = 0; state.sleepMins = 0;
-                    try { localStorage.removeItem(SLEEP_KEY); } catch (e2) {}
-                    stopSleepTick();
-                    renderSleepBtn();
-                    if (currentPlayingNow() && typeof window.togglePlay === 'function') { try { window.togglePlay(); } catch (e3) {} }
-                } else { renderSleepBtn(); }
-            }, 1000);
-        }
-    })();
+    // 订阅统一状态：每秒刷新按钮（页面关闭时订阅仍在，靠 renderSleepBtn 内部判空容错）
+    if (window.SleepTimer) window.SleepTimer.onChange(function () { try { renderSleepBtn(); } catch (e) {} });
 
     // ---------- 播放/暂停：点击乐观翻转 + 事件/轮询回正 ----------
     // 1407：播放态权威源——ExoPlayer（APK 原生播放）下 DOM #audioPlayer 并不在播，

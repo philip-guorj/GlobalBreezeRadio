@@ -500,13 +500,11 @@
     };
 
     // ============ 定时关闭功能 ============
+    // 1592：状态机已抽到 sleep-timer.js（与极简页共用同一份状态）。
+    // 本文件只保留两件事：① 轮盘选时长的 UI；② 把状态渲染到徽标 / 迷你条。
+    // 任何「设/取消/到点」逻辑都不再写在这里。
 
     var timerOverlay = null;
-    var timerCountdown = null;  // 倒计时定时器
-    var timerRemaining = 0;     // 剩余秒数
-    var timerStartTime = 0;     // 倒计时开始时间戳
-    var timerSelectedDuration = 0;
-    var _timerDone = false;     // 定时关闭是否已触发（防原生/JS 双触发重复执行）
 
     /**
      * 显示定时关闭选择面板（沿用原下载面板样式）
@@ -644,200 +642,78 @@
     };
 
     /**
-     * 开始倒计时
+     * 开始倒计时 —— 兼容入口。
+     * 1592：真正的状态机已上移到 sleep-timer.js，这里只做转发，
+     * 保留函数名是因为 showTimerPicker 与历史调用仍以 startTimer 触发。
      */
     window.startTimer = function(durationMs) {
-        // 清除之前的计时器
-        if (timerCountdown) {
-            clearInterval(timerCountdown);
-            timerCountdown = null;
-        }
-
-        timerRemaining = durationMs;
-        timerSelectedDuration = durationMs;
-        timerStartTime = Date.now();
-        _timerDone = false;
-
-        // 更新底部按钮显示倒计时
-        updateTimerButtonDisplay();
-
-        // 监听音频 timeupdate 事件（熄屏时也生效）
-        _startTimerAudioCheck();
-
-        // 原生侧兜底定时关闭：WebView 熄屏后 JS 定时器被挂起，必须由常驻前台音频服务触发真正停止。
-        // 仅当原生桥支持时调用，不支持（网页端）则退回纯 JS 倒计时。
-        if (window.RadioPlayer && typeof window.RadioPlayer.setSleepTimer === 'function') {
-            window.RadioPlayer.setSleepTimer(Math.ceil(durationMs / 1000));
-        }
-
-        // 每 3 秒检查一次实际经过的时间（比每秒更省电）
-        timerCountdown = setInterval(function() {
-            var elapsed = Date.now() - timerStartTime;
-            timerRemaining = Math.max(0, durationMs - elapsed);
-            updateTimerButtonDisplay();
-            
-            if (timerRemaining <= 0) {
-                clearInterval(timerCountdown);
-                timerCountdown = null;
-                _stopTimerAudioCheck();
-                onTimerComplete();
-            }
-        }, 3000);
+        if (window.SleepTimer) window.SleepTimer.setMs(durationMs);
     };
 
-    // 页面恢复可见时立即检查倒计时（解决熄屏/后台后定时器暂停的问题）
-    document.addEventListener('visibilitychange', function() {
-        if (!document.hidden && timerCountdown && timerRemaining > 0) {
-            _checkTimerElapsed();
-        }
-    });
-
-    // 利用 audio timeupdate 事件在熄屏时保持倒计时（浏览器为维持音频流会定期触发）
-    var _timerAudioCheck = null;
-    function _startTimerAudioCheck() {
-        _stopTimerAudioCheck();
-        var audio = document.getElementById('audioPlayer');
-        if (!audio) return;
-        _timerAudioCheck = function() {
-            if (timerCountdown && timerRemaining > 0) {
-                _checkTimerElapsed();
-            }
-        };
-        audio.addEventListener('timeupdate', _timerAudioCheck);
-    }
-    function _stopTimerAudioCheck() {
-        if (_timerAudioCheck) {
-            var audio = document.getElementById('audioPlayer');
-            if (audio) audio.removeEventListener('timeupdate', _timerAudioCheck);
-            _timerAudioCheck = null;
-        }
-    }
-
-    function _checkTimerElapsed() {
-        var elapsed = Date.now() - timerStartTime;
-        if (elapsed >= timerSelectedDuration) {
-            if (timerCountdown) { clearInterval(timerCountdown); timerCountdown = null; }
-            timerRemaining = 0;
-            _stopTimerAudioCheck();
-            onTimerComplete();
-        } else {
-            timerRemaining = timerSelectedDuration - elapsed;
-            updateTimerButtonDisplay();
-        }
-    }
+    /**
+     * 清除倒计时 —— 兼容入口，同上。
+     */
+    window.clearTimer = function() {
+        if (window.SleepTimer) window.SleepTimer.cancel();
+    };
 
     /**
-     * 更新倒计时显示（浮动徽标 + 设置面板状态）
+     * 把统一状态渲染到三处界面：浮动徽标 / 迷你条时钟按钮 / 设置面板状态行。
+     * 由 SleepTimer.onChange 每秒回调；本函数只读状态、不改状态。
      */
-    function updateTimerButtonDisplay() {
+    function renderTimerUI(remainingMs) {
         var badge = document.getElementById('timerBadge');
         var badgeTime = document.getElementById('timerBadgeTime');
         var statusEl = document.getElementById('settingsTimerStatus');
-        var isZh = document.documentElement.lang === 'zh-CN';
-        
         var miniBtn = document.getElementById('sppMiniTimerBtn');
         var miniText = document.getElementById('sppMiniTimerText');
+        var isZh = document.documentElement.lang === 'zh-CN';
 
-        if (timerRemaining <= 0) {
+        if (!remainingMs || remainingMs <= 0) {
             if (badge) badge.classList.add('hidden');
             if (statusEl) statusEl.textContent = '';
             if (miniBtn) miniBtn.classList.remove('active');
             if (miniText) miniText.textContent = '';
             return;
         }
-        
-        var seconds = Math.ceil(timerRemaining / 1000);
+
+        var seconds = Math.ceil(remainingMs / 1000);
         var minutes = Math.floor(seconds / 60);
         var secs = seconds % 60;
         var timeStr = minutes + ':' + (secs < 10 ? '0' : '') + secs;
         var suffix = isZh ? ' 后停止' : ' to stop';
-        
+
         // 浮动徽标
         if (badge) {
             if (badgeTime) badgeTime.textContent = timeStr;
             badge.classList.remove('hidden');
-            badge.title = (window.t ? window.t('settingsTimer') : '定时') + ': ' + timeStr + suffix;
+            badge.title = (window.t ? window.t('settingsTimer', '定时关闭') : '定时关闭') + ': ' + timeStr + suffix;
         }
-        // 设置面板状态
+        // 设置面板状态行
         if (statusEl) statusEl.textContent = timeStr + suffix;
-        // 迷你播放栏按钮：显示剩余时间并高亮
+        // 迷你播放条：显示剩余时间并高亮
         if (miniBtn) miniBtn.classList.add('active');
         if (miniText) miniText.textContent = timeStr;
     }
 
-    /**
-     * 清除倒计时
-     */
-    window.clearTimer = function() {
-        if (timerCountdown) {
-            clearInterval(timerCountdown);
-            timerCountdown = null;
-        }
-        _stopTimerAudioCheck();
-        timerRemaining = 0;
-        timerSelectedDuration = 0;
-        _timerDone = false;
-        // 取消原生侧兜底定时关闭
-        if (window.RadioPlayer && typeof window.RadioPlayer.cancelSleepTimer === 'function') {
-            window.RadioPlayer.cancelSleepTimer();
-        }
-        updateTimerButtonDisplay();
-    };
+    if (window.SleepTimer) window.SleepTimer.onChange(renderTimerUI);
 
     /**
-     * 定时完成，停止播放
-     */
-    function onTimerComplete() {
-        if (_timerDone) return;   // 原生(后台)与 JS(前台)可能各触发一次，去重
-        _timerDone = true;
-        var t = window.t || function(k) { return k; };
-        
-        // 显示提示
-        if (typeof window.showToast === 'function') {
-            window.showToast(t('timerTriggered') || '定时关闭已触发，播放已停止', 'info', 4000);
-        }
-        
-        // 隐藏浮动徽标与状态
-        updateTimerButtonDisplay();
-
-        // 停止播放
-        if (typeof window.stopPlayback === 'function') {
-            window.stopPlayback();
-        } else if (typeof window.RadioPlayer !== 'undefined' && window.RadioPlayer) {
-            if (window.RadioPlayer.stop) {
-                window.RadioPlayer.stop();
-            }
-        }
-        
-        // 退出 APP
-        setTimeout(function() {
-            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
-                window.Capacitor.Plugins.App.closeApp();
-            } else {
-                // Web 环境下关闭当前标签页
-                window.close();
-            }
-        }, 500);
-    }
-
-    /**
-     * 处理底部定时按钮点击
-     * 如果在倒计时中，点击取消定时；否则打开选择面板
+     * 处理底部定时按钮点击：倒计时中 → 取消；未倒计时 → 打开时长选择面板
      */
     window.handleTimerBtnClick = function() {
-        if (timerRemaining > 0) {
-            // 正在倒计时，点击取消
-            window.clearTimer();
+        if (window.SleepTimer && window.SleepTimer.isActive()) {
+            window.SleepTimer.cancel();
         } else {
-            // 没有倒计时，打开选择面板
             window.showTimerPicker();
         }
     };
 
-    // 原生定时关闭触发回调入口：原生侧（后台前台音频服务）已真正停止播放，
-    // 此处负责刷新 UI/提示；onTimerComplete 自带去重，重复调用安全。
+    // 原生侧到点回调入口（保留兼容；统一模块内部自带 _firing 去重）
     window.PlayerCore = window.PlayerCore || {};
-    window.PlayerCore.onSleepTimerFired = onTimerComplete;
+    window.PlayerCore.onSleepTimerFired = function() {
+        if (window.SleepTimer) window.SleepTimer.fire();
+    };
 
     // ===== iOS 适配：检测平台并显示 App Store 按钮 =====
     (function() {

@@ -1427,7 +1427,7 @@
             { sec: 'helpSec4', qs: [17, 18, 19] },
             { sec: 'helpSec5', qs: [20, 21, 22, 23] },
             { sec: 'helpSec6', qs: [24, 25, 26, 27, 34] },
-            { sec: 'helpSec7', qs: [28, 29] },
+            { sec: 'helpSec7', qs: [28, 29, 35, 36, 37] },
             { sec: 'helpSec8', qs: [30, 31, 32, 33] }
         ];
         function q(n) {
