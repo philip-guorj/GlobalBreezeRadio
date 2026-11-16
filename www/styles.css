@@ -7428,8 +7428,22 @@ html.br-dark-mode .pl-play { border-color: rgba(255,255,255,.5); }
 .pl-play.pl-playing .pl-ico-pause { display: block; }
 /* 1587：三点行上移到切台源底栏上方（底栏 56px + 8px 间隙 = 64px）。
    顺带修掉旧版缺陷：原 bottom 34px、而 .pl-hint 在 12px 且竖屏占两行，
-   两者实测重叠 33px。 */
-.pl-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); margin: 0; display: flex; align-items: center; justify-content: center; gap: 7px; z-index: 2; pointer-events: none; }
+   两者实测重叠 33px。
+
+   1588：翻页控件行**拉长到与播放控件同宽**（用户口径）。
+   播放控件那排 .pl-ctrls 宽度 = 侧键 44×2 + gap×2 + 播放键尺寸，随形态变化：
+     基准/内嵌 44+28+78+28+44 = 222px
+     矮横屏    44+20+56+20+44 = 184px
+     上下分栏  44+22+54+22+44 = 186px
+     左右分栏  44+16+52+16+44 = 172px
+   这里用同一个宽度值对齐，并靠「箭头贴两端、三点居中」的分布把这一行真正撑开
+   （纯居中的话内容只有 118px，拉宽也看不出来）。
+   分布做法（不改 DOM）：容器 space-between + 首尾两枚圆点 auto 外边距，
+   两侧 auto 吸收剩余空间 → 箭头贴边、三点紧凑居中。
+   维护提示：若将来改 .pl-play 尺寸或 .pl-ctrls 的 gap，此处 4 个宽度值需同步。 */
+.pl-dots { position: absolute; left: 50%; transform: translateX(-50%); right: auto; width: 222px; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 7px; z-index: 2; pointer-events: none; }
+.pl-dot:first-of-type { margin-left: auto; }
+.pl-dot:last-of-type { margin-right: auto; }
 .pl-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; opacity: 0.22; transition: width 0.25s ease, opacity 0.25s ease; }
 .pl-dot-on { width: 16px; opacity: 0.72; }
 /* 1498：指示点左右箭头——容器 .pl-dots 为 pointer-events:none，按钮需显式 auto；currentColor 随 .pl-view 明暗自适应 */
@@ -8270,10 +8284,9 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     left: env(safe-area-inset-left, 0px);
     right: env(safe-area-inset-right, 0px);
 }
-.pl-dots {
-    left: env(safe-area-inset-left, 0px);
-    right: env(safe-area-inset-right, 0px);
-}
+/* 1588：.pl-dots 改为定宽居中（left:50% + translateX(-50%)），
+   不能再让 safe-area 覆写 left/right —— 否则左右安全区不等时会把它推偏。
+   安全区改由居中定位天然吸收（内容整体居中，与左右刘海无关）。 */
 
 /* ② 横屏矮屏：顶栏兜底 + 极简页纵向压缩 */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -8333,7 +8346,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     .pl-ico { width: 26px; height: 26px; }
     .pl-sub-ctl { min-height: 36px; }
 
-    .pl-dots { bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
+    /* 1588：矮横屏播放键 56 / gap 20 → 播放控件宽 44+20+56+20+44 = 184px */
+    .pl-dots { width: 184px; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
     .pl-close { top: calc(env(safe-area-inset-top, 0px) + 6px); height: 32px; font-size: 14px; }
     .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
     .pl-info-card { max-height: calc(100dvh - 130px); }
@@ -8393,7 +8407,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     html.br-dark-mode.pl-fold-split .pl-src { border-bottom-color: rgba(255, 255, 255, 0.06); }
     /* 1587：分栏下底栏在折痕处、不贴屏幕底，三点不该跟着上移 ——
        还原到常规的 34px，否则实测压住 .pl-ctrls 22px（ctrls 799–877 vs dots 855–887）。 */
-    html.pl-fold-split .pl-dots { bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); }
+    /* 1588：上下分栏播放键 54 / gap 22 → 播放控件宽 44+22+54+22+44 = 186px */
+    html.pl-fold-split .pl-dots { width: 186px; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); }
     /* 切台源行离开流后，控制区要靠 auto 继续沉底（原由 .pl-src 的 margin-top:auto 带下去），
        并与 .pl-dots 聚在下半屏底部，保持原布局关系。 */
     html.pl-fold-split .pl-ctrls { margin-top: auto; gap: 22px; }
@@ -8505,11 +8520,21 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
        触控可达性：箭头在分栏下放大到 44px（原 32px）并提高不透明度。 */
     html.pl-fold-vsplit .pl-dots {
         display: flex;
+        /* 1588：左右分栏下 dots 在**右屏**（起点折痕右、终点右屏安全沿），
+           而播放控件在左屏 —— 二者不在同一屏，「等宽」无从谈起。
+           故此处显式重置基础规则的定宽居中（left:50% + translateX + width:222px），
+           改为跨右屏铺开，保持原布局。 */
         left: calc(var(--pl-fold-x) * 100dvw + var(--pl-hinge-x) / 2);
         right: env(safe-area-inset-right, 0px);
+        width: auto;
+        transform: none;
         bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
         gap: 10px;
+        /* base 已改为 space-between + 首尾点 auto 外边距（为等宽拉长服务）；
+           本形态仍是「箭头+两点+箭头」居中，两者都要还原。 */
+        justify-content: center;
     }
+    html.pl-fold-vsplit .pl-dots .pl-dot:last-of-type { margin-right: 0; }
     html.pl-fold-vsplit .pl-dots .pl-dot:first-of-type { display: none; }
     html.pl-fold-vsplit .pl-dot-arrow { width: 44px; height: 44px; opacity: 0.62; }
     html.pl-fold-vsplit .pl-dot-arrow svg { width: 20px; height: 20px; }
