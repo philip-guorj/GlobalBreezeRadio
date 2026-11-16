@@ -726,16 +726,6 @@ public class AudioInterface {
         context.startForegroundService(intent);
     }
 
-    @android.webkit.JavascriptInterface
-    public void downloadBase64(String base64Data, String filename) {
-        Log.d(TAG, "downloadBase64: " + (filename != null ? filename : "?") + " (" + (base64Data != null ? base64Data.length() + " chars" : "null") + ")");
-        try {
-            byte[] decoded = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT);
-            MainActivity.saveFileWithChooser(filename, decoded);
-        } catch (Exception e) {
-            Log.e(TAG, "downloadBase64 decode failed: " + e.getMessage());
-        }
-    }
 
     // ====== APK 版本信息（供前端判断是否需要下载新版 APK） ======
     /**

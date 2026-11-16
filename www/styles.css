@@ -2207,9 +2207,7 @@
         .spp-action:active {
             transform: scale(0.94);
         }
-        .spp-action.recording {
-            color: var(--primary);
-        }
+        
         .spp-action.is-favorite {
             color: var(--primary);
         }
@@ -3377,126 +3375,28 @@
             border-radius: 2px;
         }
 
-        /* ============ 录音页 ============ */
-        .recording-page-content {
-            padding: 16px;
-        }
+        
 
-        .recording-page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-        }
-        .recording-page-header h2 {
-            font-size: var(--font-base);
-            font-weight: 700;
-            letter-spacing: normal; /* 抵消全局 h1,h2 的 -0.01em，与栏目标题完全一致 */
-            color: var(--gray-600);
-        }
-        .recording-page-header h2.serif-group-title {
-            font-size: var(--font-14);   /* 对齐推荐页栏目标题（原 17px 档偏大） */
-            font-weight: 700;
-            color: var(--text-strong, #1f2937);
-            letter-spacing: 0.03em;
-            line-height: 1.35;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-        }
-        .recording-count {
-            font-size: var(--font-13);
-            color: var(--gray-600);
-        }
-        .recording-list {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        .recording-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 10px 12px;
-            background: var(--gray-100);
-            border: 1px solid var(--gray-200);
-            border-radius: 10px;
-            transition: background 0.2s ease, border-color 0.2s ease;
-        }
-        .recording-item-content {
-            flex: 1;
-            min-width: 0;
-        }
-        .recording-item-info {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-        .recording-item-title {
-            font-size: var(--font-14);
-            font-weight: 500;
-            color: var(--text-primary, #1e293b);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .recording-item-meta {
-            font-size: var(--font-11);
-            color: var(--text-secondary, #64748b);
-        }
-        .recording-item-actions {
-            display: flex;
-            gap: 4px;
-            flex-shrink: 0;
-        }
-        .recording-action-btn--danger:hover {
-            background: #ef4444;
-            color: white;
-        }
-        .recording-item.playing {
-            border-color: var(--primary);
-            background: rgba(var(--primary-rgb),0.05);
-        }
-        .recording-item.paused {
-            border-color: var(--gray-400);
-            background: rgba(148,163,184,0.08);
-        }
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
 
-        .recording-action-btn {
-            width: 32px;
-            height: 32px;
-            border: none;
-            border-radius: 8px;
-            background: var(--gray-200);
-            color: var(--gray-700);
-            font-size: var(--font-14);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: background 0.2s ease, color 0.2s ease;
-        }
-        .recording-action-btn:active {
-            transform: scale(0.9);
-            background: var(--gray-300);
-        }
+        
+        
 
-        .recording-empty {
-            text-align: center;
-            padding: 48px 20px;
-            color: var(--gray-500);
-        }
-        /* P1：空状态线框图标 */
-        .recording-empty::before {
-            content: '';
-            display: block;
-            width: 44px;
-            height: 44px;
-            margin: 0 auto 12px;
-            background: center/contain no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23adb5bd' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='7 10 12 15 17 10'/><line x1='12' y1='15' x2='12' y2='3'/></svg>");
-            opacity: 0.9;
-        }
+        
+        
 
         /* 下载进度条 */
         .dl-progress-wrapper {
@@ -3517,104 +3417,33 @@
         .dl-progress-pct {
             font-size: var(--font-12); font-weight: 700; color: #10b981; min-width: 36px; text-align: right;
         }
-        /* 下载中项 */
-        .recording-item[data-station-id] .dl-progress-bar {
-            animation: dl-pulse 1.5s ease-in-out infinite;
-        }
+        
         @keyframes dl-pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.6; }
         }
         /* 分组标题 */
-        .recording-section-header {
-            font-family: ui-serif, "Songti SC", "Noto Serif SC", Georgia, serif;
-            font-size: var(--font-base);
-            font-weight: 600;
-            color: var(--gray-600);
-            padding: 8px 0 4px;
-            margin-top: 8px;
-        }
-        .recording-section-header:first-child {
-            margin-top: 0;
-        }
+        
+        
         /* 活跃播放项 */
-        .recording-item--active {
-            background: rgba(16,185,129,0.08) !important;
-            border-color: rgba(16,185,129,0.3) !important;
-        }
+        
         /* 批量选择项 */
-        .recording-item--selected {
-            background: rgba(var(--primary-rgb),0.08) !important;
-            border-color: rgba(var(--primary-rgb),0.4) !important;
-            cursor: pointer;
-        }
+        
         /* 批量管理按钮 */
 
         /* 复选框 */
-        .recording-batch-check {
-            flex-shrink: 0;
-            width: 22px;
-            height: 22px;
-            border-radius: 4px;
-            border: 2px solid var(--gray-400);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-right: 8px;
-            font-size: var(--font-14);
-            color: #fff;
-            cursor: pointer;
-            transition: background 0.15s ease, border-color 0.15s ease;
-        }
-        .recording-batch-check--on {
-            background: var(--primary);
-            border-color: var(--primary);
-        }
+        
+        
         /* 筛选栏 */
-        .recording-batch-filter {
-            background: var(--card-bg);
-            border-radius: 10px;
-            padding: 10px 12px;
-            margin-bottom: 8px;
-        }
+        
 
         /* 批量操作底栏 */
-        .recording-batch-bar {
-            position: sticky;
-            bottom: 0;
-            display: flex;
-            gap: 6px;
-            padding: 10px 0 8px;
-            background: linear-gradient(transparent, var(--bg) 20%);
-        }
-        .recording-batch-bar-btn {
-            flex: 1;
-            padding: 8px 2px;
-            font-size: var(--font-11);
-            font-weight: 600;
-            line-height: 1.35;
-            text-align: center;
-            border-radius: 10px;
-            border: 1px solid var(--gray-300);
-            background: var(--card-bg);
-            color: var(--text);
-            cursor: pointer;
-        }
-        .recording-batch-bar-btn--del {
-            background: #ef4444;
-            color: #fff;
-            border-color: #ef4444;
-        }
-        .recording-batch-bar-btn--exp {
-            background: var(--primary);
-            color: #fff;
-            border-color: var(--primary);
-        }
+        
+        
+        
+        
 
-        .recording-batch-bar-btn--disabled {
-            opacity: 0.4;
-            pointer-events: none;
-        }
+        
 
         /* ============ 下载页迷你播放控制栏 ============ */
 
@@ -4049,12 +3878,6 @@
             opacity: 0.7;
         }
 
-        /* ============ 暗色模式适配 ============ */
-
-
-        /* ============ 录制时长选择器 ============ */
-
-        /* ============ 录制导出对话框 ============ */
 
         /* ============ 未登录时隐藏底部导航 ============ */
         body:not(.br-authenticated) .bottom-nav {
@@ -6015,7 +5838,7 @@
         html.br-dark-mode .spp-desc { color: #ccc; }
         html.br-dark-mode .spp-action { background: transparent; color: var(--primary-light); }
         html.br-dark-mode .spp-action:hover { opacity: 0.7; color: var(--primary-light); }
-        html.br-dark-mode .spp-action.recording { color: var(--primary-light); }
+        
         html.br-dark-mode .spp-action.is-favorite { color: var(--primary-light); }
         html.br-dark-mode .spp-action.is-favorite .spp-action-icon { fill: currentColor; }
         html.br-dark-mode .spp-close { background: transparent; box-shadow: none; }
@@ -6097,233 +5920,15 @@
             color: var(--gray-700);
         }
 
-        /* ============ 录音统一工具栏 ============ */
-        .recording-toolbar {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 8px 12px;
-            background: var(--card-bg);
-            border-radius: 10px;
-            margin-bottom: 10px;
-            flex-wrap: wrap;
-            border: 1px solid var(--gray-200);
-        }
-        .recording-toolbar-inner {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-            width: 100%;
-        }
-        .recording-toolbar-group {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            background: var(--gray-100);
-            border-radius: 8px;
-            padding: 2px 6px;
-        }
-        .recording-toolbar-speed-btn {
-            background: transparent;
-            border: none;
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: var(--font-base);
-            font-weight: 700;
-            color: var(--gray-600);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            line-height: 1;
-            transition: background 0.15s;
-        }
-        .recording-toolbar-speed-btn:hover {
-            background: var(--gray-200);
-        }
-        .recording-toolbar-speed-btn:active {
-            background: var(--gray-300);
-        }
-        .recording-toolbar-speed-label {
-            font-size: var(--font-13);
-            font-weight: 600;
-            color: var(--gray-700);
-            min-width: 38px;
-            text-align: center;
-            font-variant-numeric: tabular-nums;
-        }
-        .recording-toolbar-sep {
-            width: 1px;
-            height: 20px;
-            background: var(--gray-300);
-            flex-shrink: 0;
-        }
-        .recording-toolbar-btn {
-            background: var(--gray-100);
-            border: 1px solid var(--gray-300);
-            border-radius: 8px;
-            padding: 4px 12px;
-            cursor: pointer;
-            font-size: var(--font-13);
-            color: var(--gray-600);
-            transition: background 0.15s ease, color 0.15s ease;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            white-space: nowrap;
-            line-height: 1.4;
-        }
-        .recording-toolbar-btn:hover {
-            background: var(--gray-200);
-            color: var(--gray-700);
-        }
-        .recording-toolbar-btn:active {
-            transform: scale(0.95);
-        }
-        .recording-toolbar-btn--active {
-            background: rgba(var(--primary-rgb),0.12);
-            border-color: var(--primary);
-            color: var(--primary);
-        }
-        .recording-toolbar-btn--active:hover {
-            background: rgba(var(--primary-rgb),0.2);
-        }
-        .recording-toolbar-loop-btn {
-            font-size: var(--font-15);
-            padding: 4px 10px;
-        }
-
-        /* ============ 录音内联播放控件（列表项内） ============ */
-        .recording-inline {
-            padding: 8px 12px 6px;
-            border-top: 1px solid var(--gray-300);
-            margin-top: 6px;
-        }
-        .recording-inline-progress {
-            height: 4px;
-            background: var(--gray-300);
-            border-radius: 2px;
-            position: relative;
-            cursor: pointer;
-            margin-bottom: 6px;
-        }
-        .recording-inline-progress-fill {
-            height: 100%;
-            width: 0%;
-            background: linear-gradient(90deg, #4CAF50, var(--primary));
-            border-radius: 2px;
-            transition: width 0.15s linear;
-        }
-        .recording-inline-info {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-        .recording-inline-time {
-            font-size: var(--font-11);
-            color: var(--gray-500);
-            font-variant-numeric: tabular-nums;
-            min-width: 80px;
-        }
-
-        /* ============ 批量筛选下拉框 ============ */
-        .recording-batch-filter {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 8px 12px;
-            margin-bottom: 10px;
-            background: var(--gray-100);
-            border-radius: 8px;
-            flex-wrap: wrap;
-        }
-        .recording-filter-select {
-            background: var(--card-bg);
-            border: 1px solid var(--gray-300);
-            border-radius: 8px;
-            padding: 6px 10px;
-            font-size: var(--font-13);
-            color: var(--gray-700);
-            cursor: pointer;
-            min-width: 120px;
-            max-width: 200px;
-            appearance: auto;
-            -webkit-appearance: auto;
-        }
-        .recording-filter-select:focus {
-            border-color: var(--primary);
-        }
-        .recording-filter-clear {
-            background: transparent;
-            border: none;
-            font-size: var(--font-12);
-            color: var(--gray-500);
-            cursor: pointer;
-            padding: 4px 8px;
-            border-radius: 6px;
-            transition: background 0.15s ease, color 0.15s ease;
-            white-space: nowrap;
-        }
-        .recording-filter-clear:hover {
-            color: var(--gray-700);
-            background: var(--gray-200);
-        }
-
-        /* ============ 录音工具栏/内联暗色模式适配 ============ */
-        html.br-dark-mode .recording-toolbar {
-            background: var(--gray-200);
-            border-color: var(--gray-300);
-        }
-        html.br-dark-mode .recording-toolbar-group {
-            background: var(--gray-100);
-        }
-        html.br-dark-mode .recording-toolbar-speed-btn:hover {
-            background: var(--gray-300);
-        }
-        html.br-dark-mode .recording-toolbar-speed-btn:active {
-            background: var(--gray-400);
-        }
-        html.br-dark-mode .recording-toolbar-btn {
-            background: var(--gray-100);
-            border-color: var(--gray-400);
-            color: var(--gray-600);
-        }
-        html.br-dark-mode .recording-toolbar-btn:hover {
-            background: var(--gray-300);
-            color: var(--gray-700);
-        }
-        html.br-dark-mode .recording-toolbar-btn--active {
-            background: rgba(var(--primary-rgb),0.2);
-            border-color: var(--primary-light);
-            color: var(--primary-light);
-        }
-        html.br-dark-mode .recording-inline {
-            border-top-color: var(--gray-400);
-        }
-        html.br-dark-mode .recording-inline-progress {
-            background: var(--gray-400);
-        }
-
-        html.br-dark-mode .recording-toolbar-sep {
-            background: var(--gray-400);
-        }
-        html.br-dark-mode .recording-batch-filter {
-            background: var(--gray-200);
-        }
-        html.br-dark-mode .recording-filter-select {
-            background: var(--gray-200);
-            border-color: var(--gray-400);
-            color: var(--gray-700);
-        }
-        html.br-dark-mode .recording-filter-select:focus {
-            border-color: var(--primary-light);
-        }
-        html.br-dark-mode .recording-filter-clear:hover {
-            background: var(--gray-300);
-        }
+        
+        
+        
+        
+        
+        
+        
+        
+        
 
         /* ============ 省流量模式（弱网优化）：全局停动画/过渡，节省电量与流量 ============ */
         body.data-saver *,

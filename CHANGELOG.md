@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1593 | 7.3.11 | 2026-11-17 | patch | 移除录音功能：删录音页 DOM/CSS/i18n 帮助章节、page-router 路由与埋点、Android RECORD_AUDIO+MODIFY_AUDIO_SETTINGS 权限、iOS NSMicrophoneUsageDescription、两端 downloadBase64 死接口（前端已无调用）；语音搜索随之移除。保留 APK 下载 download() 与热更 downloadUpdate() 两条通道（一行未动，已实测 200 且大小与清单一致）；downloadFile 默认文件名 recording_→download_ |
 | 1592 | 7.3.10 | 2026-11-17 | patch | 定时关闭统一到一个触发点：新增 sleep-timer.js 作唯一管理器（状态/计时/持久化/原生兜底/到点行为），标准模式与极简模式降为渲染适配层并共享同一份状态；档位统一 15/30/45/60（原极简页为 30/60/90）；极简页补上原生 setSleepTimer，修熄屏后定时失效；旧键 brPureSleepEnd 自动迁移。帮助文件按实际功能更新：新增「极简模式」章节、纠正收听历史口径（7天按日期分组、不显示时长）、补界面个性化三项、更新日期 |
 | 1591 | 7.3.9 | 2026-11-16 | patch | 通知栏/锁屏台标改为直接读页面上已渲染的图：readIconFromPage 优先取极简页 .pl-art（同源直接读像素、跨域把页面已验证的 URL 交原生下载，绕开 CORS 且拿 128px 原图）；无图标台（页面已落 app-icon.png）立即清图不再空等 8s×N，修「无图标电台卡住」 |
 | 1590 | 7.3.8 | 2026-11-16 | patch | 修通知栏/锁屏电台大图标滞后：RadioService 新增 LruCache 图标内存缓存（8MB），play() 同步命中即换图取代每次现下载（原最坏约20s）；移除全部 5 处位图 recycle 改由缓存持有，buildNotification 加 isRecycled 守卫 |

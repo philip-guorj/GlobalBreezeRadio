@@ -696,7 +696,7 @@ public class RadioService extends Service {
     private void downloadFile(String url, String filename) {
         if (url == null || url.isEmpty()) return;
         if (filename == null || filename.isEmpty()) {
-            filename = "recording_" + System.currentTimeMillis() + ".mp3";
+            filename = "download_" + System.currentTimeMillis() + ".mp3";
         }
         if (!filename.contains(".")) filename += ".mp3";
 

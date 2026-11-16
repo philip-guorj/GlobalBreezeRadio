@@ -25,7 +25,7 @@
 
     /**
      * 切换到指定页面
-     * @param {string} page - 页面名称：home/explore/search/recording/mine/history
+     * @param {string} page - 页面名称：home/explore/search/mine
      */
     window.switchPage = function(page) {
         if (!PAGE_IDS[page]) {
@@ -55,7 +55,7 @@
 
         _currentPage = page;
 
-        // 行为埋点 P0：四大页面视图进入（home/search/recording/mine）
+        // 行为埋点 P0：三大页面视图进入（home/search/mine）
         try {
             if (window.trackBehavior && window.trackBehavior.event) {
                 window.trackBehavior.event('enter_' + page);
