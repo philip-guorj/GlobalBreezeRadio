@@ -144,8 +144,8 @@
 
 | 序 | 动作 | 由谁 | 批准状态 |
 |---|---|---|---|
-| 0 | **L0**：上传 `releases/寰宇听风-7.1.49-play.aab` 到内部测试轨道，激活结算功能 | 你（Play Console） | **需明确批准**，尚未执行 |
-| 1 | L1 服务端打桩 + 真实 token 校验 + 防伪造（`server/` 本地开发） | 我 | 本地开发 + commit 可自行做 |
+| 0 | **L0**：上传 `releases/寰宇听风-7.1.49-play.aab` 到内部测试轨道，激活结算功能 | 你（Play Console） | ✅ **已完成**（2026-11-16 用户确认） |
+| 1 | L1 服务端打桩 + 真实 token 校验 + 防伪造（`server/` 本地开发） | 我 | ✅ 骨架 + 43 项打桩已完成；真实 token 校验待凭据（附录 A） |
 | 2 | `deploy_sandbox.py` 部署沙箱前端 + 同步 `br-api-dev` | 我 | 项目规则允许，可自行做 |
 | 3 | 第三节 Google 后台配置（Cloud / Pub/Sub / 许可测试人员 / SA 凭据） | 你 | 需你操作 |
 | 4 | L2 RTDN 通知联调（Play Console 测试消息 + 加速时钟） | 双方 | 依赖 0 与 3 |
@@ -157,11 +157,73 @@
 
 ---
 
-## 九、下一步建议（两条路可并行）
+## 九、当前状态与下一步
 
-- **你那边**：先决定是否批准 L0——若同意，直接把 `releases/寰宇听风-7.1.49-play.aab` 传到内部测试轨道。这一步不依赖任何代码改动，做完就能解锁 Play Console 的结算功能与 RTDN 配置入口。
-- **我这边**：与 L0 并行做 L1——写 `verify_google_purchase()` 骨架与打桩测试（`server/` 本地开发 + 沙箱验证，不碰生产、不构建、不发放）。
+- ✅ L0 已完成（用户 2026-11-16 确认）。
+- ✅ L1 服务端骨架 + 43 项打桩测试已完成（`server/google_play_iap.py`、`server/test_google_play_iap.py`、`api_server.py` 的 verify 接口）。
+- ⏳ **当前卡点**：Service Account 凭据未配置 → 真实 `purchaseToken` 校验无法进行。配置 SOP 见**附录 A**。
+- ⏭ 凭据就绪后：我执行 `deploy_sandbox.py`（同步 `google_play_iap.py` 到 `/home/ubuntu/dev` + 重启 `br-api-dev`）→ 用真实 token 验证 → 再做 L2 RTDN。
 
-注意 L0 上传的是旧版 `7.1.49`，只作激活用途；正式测购买必须用接入代码后的当前版本新包。两步不要混为一谈。
+---
 
-要我开始写 L1 的服务端骨架吗？
+## 附录 A · Service Account 凭据配置 SOP（需用户操作）
+
+### A.1 已核实的环境事实（2026-11-16 SSH 只读核对）
+
+| 项 | 实际值 |
+|---|---|
+| 沙箱 unit | `/etc/systemd/system/br-api-dev.service`：`User=ubuntu`、`WorkingDirectory=/home/ubuntu/dev`、`EnvironmentFile=/home/ubuntu/dev/.env` |
+| 变量是否注入 | ✅ 实测 `/proc/<MainPID>/environ` 含 `BR_APPLE_*` 等键，EnvironmentFile 生效（`ai_service.py` 记录的坑是生产 `br-api` 的历史问题，不影响沙箱） |
+| `/home/ubuntu/dev/.env` | `-rw------- ubuntu:ubuntu`（600），当前**无任何 `BR_GOOGLE_*`** |
+| SA JSON | 服务器上**尚未放置** |
+| 同类凭据规范 | Apple p8 私钥在 `/home/ubuntu/.br-apple/AuthKey_*.p8`，`-rw------- ubuntu:ubuntu` |
+| 部署脚本影响 | `deploy_sandbox.py` 全量同步 `server/` 顶层 `.py`（`google_play_iap.py` 会自动同步）；**`dev/.env` 不动**；`--sync-env` 白名单仅 `BR_EMBED_/BR_SEARCH_LLM_/BR_SILICONFLOW_/BR_AI_SILICONFLOW_` + 2 个精确键，**不含 `BR_GOOGLE_`**，手工加的行不会被覆盖 |
+
+### A.2 Google Cloud Console（建服务账号 + 下载 JSON 私钥）
+
+1. 启用 API：`https://console.cloud.google.com/apis/api/androidpublisher.googleapis.com` → **启用**（可用现有项目）。
+2. **IAM 和管理 → 服务账号 → 创建服务账号**，命名如 `br-play-billing`。**不需要**授予 Cloud 项目 IAM 角色（权限在 Play Console 侧授）。
+3. 点该服务账号邮箱 → **密钥** 标签 → **添加密钥 → 创建新密钥** → 类型选 **JSON** → **创建**（自动下载，**仅此一次，不可重新下载**）。
+4. 记下 `client_email`（形如 `br-play-billing@<project>.iam.gserviceaccount.com`），下一步要用。
+
+> 官方注意：新建密钥后可能需等 **60 秒以上**才能使用；若组织强制 `iam.disableServiceAccountKeyCreation`（2024-05-03 后创建的组织默认强制执行），创建会被拦，需组织策略豁免。
+
+### A.3 Play Console（授权）
+
+1. **用户和权限 → 邀请新用户**，邮箱填上面的 `client_email`。
+2. 授予**两项**权限（官方明确为使用结算 API 所必需）：
+   - 「查看财务数据、订单以及用户取消订阅时填写的调查问卷回复」
+   - 「管理订单和订阅」
+3. 发送邀请；权限生效可能有几分钟延迟。可在「API 权限」页核对该服务账号已列出。
+
+### A.4 服务器（放置私钥 + 写 .env）
+
+推荐路径与现有 Apple 私钥同构：`/home/ubuntu/.br-google/play-sa.json`（目录 700、文件 600），比放在 `/home/ubuntu/dev`（目录权限 775 且为代码同步目标）更稳妥。
+
+```bash
+# ① 本机：把下载的 JSON 传到服务器临时位置（用你现有的 SSH 登录方式）
+scp ~/Downloads/<项目名>-<随机串>.json ubuntu@43.159.51.5:/tmp/br-play-sa.json
+
+# ② 服务器上：落位并收紧权限
+sudo install -d -m 700 -o ubuntu -g ubuntu /home/ubuntu/.br-google
+sudo mv /tmp/br-play-sa.json /home/ubuntu/.br-google/play-sa.json
+sudo chown ubuntu:ubuntu /home/ubuntu/.br-google/play-sa.json
+sudo chmod 600 /home/ubuntu/.br-google/play-sa.json
+
+# ③ 只把「路径」写进沙箱 .env（绝不写私钥内容）
+echo 'BR_GOOGLE_SA_JSON_PATH=/home/ubuntu/.br-google/play-sa.json' | sudo tee -a /home/ubuntu/dev/.env
+
+# ④ 核对（不打印任何密钥内容）
+stat -c '%A %U:%G %n' /home/ubuntu/.br-google/play-sa.json
+sudo grep -c '^BR_GOOGLE_SA_JSON_PATH=' /home/ubuntu/dev/.env
+```
+
+> 生产 `/home/ubuntu/.env` **本阶段不需要动**——L1 只在沙箱验证；将来上线 Google 支付时配生产属红线动作，另行指令。
+
+### A.5 配置后的验证（我做，需重启 br-api-dev 才生效）
+
+1. `sudo systemctl restart br-api-dev` 后查 `/proc/<pid>/environ` 是否含 `BR_GOOGLE_SA_JSON_PATH`。
+2. 模块自检（换 access_token，不打印 token）：`credentials_configured()` 为 True 且 `_get_access_token()` 不抛异常。
+3. 用假 token 打 `POST /api/v2/iap/google/verify`：应返回 **HTTP 503「Google 订阅查询失败」或 4xx 明确拒绝**，**不能**返回「服务端未配置 Google Play 凭据」——后者说明变量没注入。
+
+> 安全红线：JSON 私钥**不入库、不进 git、不贴对话**；下载后删除本机副本；密钥需定期轮换（官方建议）。
