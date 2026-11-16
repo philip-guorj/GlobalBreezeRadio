@@ -649,9 +649,7 @@ public class RadioService extends Service {
                 String clearUrlNorm = clearUrl != null ? clearUrl : "";
                 if (android.text.TextUtils.equals(clearUrlNorm, currentIconRequestUrl)
                         && !android.text.TextUtils.equals(clearUrlNorm, currentStationIconBitmapSourceUrl)) {
-                    if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
-                        currentStationIconBitmap.recycle();
-                    }
+                    // 【1589】不 recycle：位图归 stationIconCache 持有（见字段注释）。
                     currentStationIconBitmap = null;
                     currentStationIconBitmapSourceUrl = "";
                     logToFile("🖼️ 本台无可用图标，已清旧位图回落 App 图标");
@@ -932,14 +930,26 @@ public class RadioService extends Service {
         // 确定性行为、无意图竞态。"有线索但拉取全败"的场景仍由 6.14.17 的
         // 事后清图通道（ACTION_CLEAR_STATION_ICON）兜底。
         if (iconUrl == null || iconUrl.isEmpty()) {
-            if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
-                currentStationIconBitmap.recycle();
-            }
+            // 【1589】不再 recycle：位图由 stationIconCache 持有，回收会让缓存留下已回收对象。
             currentStationIconBitmap = null;
             currentStationIconBitmapSourceUrl = "";
             logToFile("🖼️ 本台无图标（空归属），已清旧位图回落 App 图标");
         } else {
             logToFile("🖼️ 切台图标归属: " + iconUrl.substring(0, Math.min(100, iconUrl.length())));
+            // 【1589】缓存命中 → 同步换上本台图标。这是消除「切台后通知栏/锁屏仍是上一台 logo」
+            // 的关键：命中时零网络、零等待。
+            // 命中即刷新一次通知 + 媒体元数据：play() 后续虽有 reusePlayer/重建两条路径会再刷，
+            // 但若紧随其后走了暂停（或重建前用户已看到通知），首次可见时就该是新图 —— 多刷一次
+            // 通知的成本远低于"图标滞后"的观感代价。
+            Bitmap cached = stationIconCache.get(iconUrl);
+            if (cached != null && !cached.isRecycled()) {
+                applyStationIconBitmap(cached, iconUrl);
+                logToFile("⚡ 图标缓存命中，切台即换图: " + iconUrl.substring(0, Math.min(80, iconUrl.length())));
+            } else if (cached != null) {
+                // 极端情况：缓存项已失效 → 剔除，走正常下载
+                stationIconCache.remove(iconUrl);
+                logToFile("⚠️ 缓存位图已失效，已剔除并回退下载");
+            }
         }
         // 切台时清空旧 EPG 副标题，等待 JS 侧推送新电台的节目信息
         this.currentSubtitle = "";
@@ -1879,7 +1889,10 @@ public class RadioService extends Service {
 
         // 大图标（通知栏展开 + 锁屏）— 优先电台图标，降级 App 图标
         Bitmap icon = customIcon;
-        if (icon == null && currentStationIconBitmap != null) {
+        // 【1589】加 isRecycled 守卫：位图现由 stationIconCache 持有、不再主动 recycle，
+        // 但系统在极端低内存下仍可能回收，直接塞给 setLargeIcon 会抛
+        // "Canvas: trying to use a recycled bitmap" 或画出空白。回收态按"无图"处理。
+        if (icon == null && currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
             icon = currentStationIconBitmap;
         }
         if (icon == null && currentStationIcon != null && !currentStationIcon.isEmpty()) {
@@ -2050,12 +2063,11 @@ public class RadioService extends Service {
             }
             mMediaButtonPendingIntent = null;
         }
-        // 回收当前电台图标位图（切台保留的旧图也要在这里兜底回收）
+        // 【1589】不再 recycle 当前图标（归 stationIconCache 持有），只断引用 + 清空缓存。
+        // 服务即将销毁，缓存对象随之被 GC，无需逐张回收。
         try {
-            if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
-                currentStationIconBitmap.recycle();
-            }
             currentStationIconBitmap = null;
+            stationIconCache.evictAll();
         } catch (Exception e) { /* 不可逆，忽略 */ }
         // 关闭图标加载线程池
         if (iconLoadExecutor != null && !iconLoadExecutor.isShutdown()) {
@@ -2312,12 +2324,24 @@ public class RadioService extends Service {
                             Log.d(TAG, "⏭️ 图标已非当前请求，跳过下载: " + urlString);
                             return;
                         }
-                        Bitmap bmp = loadIconSync(urlString);
-                        // 【修复 code782】直连失败（海外源被墙 / .ico / 超时）时逐级换出口重试：
-                        // 原实现失败即终结，通知栏只能长期停在兜底图标上，表现为"图标出不来"。
-                        if (bmp == null && !urlString.contains(ICON_PROXY_MARKER)) {
-                            Log.d(TAG, "🔁 直连失败，改用腾讯云代理重试图标: " + urlString);
-                            bmp = loadIconSync(proxyUrlFor(urlString));
+                        // 【1589】下载前先查缓存（双检）：base64 通道/别的任务可能已放入同一张图，
+                        // 避免重复网络请求；命中则直接走结果落地分支。
+                        Bitmap bmp = stationIconCache.get(urlString);
+                        if (bmp != null && !bmp.isRecycled()) {
+                            Log.d(TAG, "⚡ 背线程缓存命中，跳过下载: " + urlString);
+                        } else {
+                            if (bmp != null) stationIconCache.remove(urlString);
+                            bmp = loadIconSync(urlString);
+                            // 【修复 code782】直连失败（海外源被墙 / .ico / 超时）时逐级换出口重试：
+                            // 原实现失败即终结，通知栏只能长期停在兜底图标上，表现为"图标出不来"。
+                            if (bmp == null && !urlString.contains(ICON_PROXY_MARKER)) {
+                                Log.d(TAG, "🔁 直连失败，改用腾讯云代理重试图标: " + urlString);
+                                bmp = loadIconSync(proxyUrlFor(urlString));
+                            }
+                            // 【1589】成功即入缓存：同一台下次切回可同步命中、零延迟。
+                            // 注意 key 用原始 urlString（代理重试成功也归到原始 URL 名下），
+                            // 与 play() 里 stationIconCache.get(iconUrl) 的键保持同一口径。
+                            if (bmp != null) stationIconCache.put(urlString, bmp);
                         }
                         final Bitmap result = bmp;
                         if (result == null) {
@@ -2336,9 +2360,7 @@ public class RadioService extends Service {
                                     public void run() {
                                         if (!failUrl.equals(currentIconRequestUrl)) return;
                                         if (currentStationIconBitmap == null || failUrl.equals(currentStationIconBitmapSourceUrl)) return;
-                                        if (!currentStationIconBitmap.isRecycled()) {
-                                            currentStationIconBitmap.recycle();
-                                        }
+                                        // 【1589】不 recycle：位图归 stationIconCache 持有（见字段注释）。
                                         currentStationIconBitmap = null;
                                         currentStationIconBitmapSourceUrl = "";
                                         logToFile("🖼️ 电台图标取图全败，已清旧位图回落 App 图标: "
@@ -2381,13 +2403,16 @@ public class RadioService extends Service {
 
     /** 应用电台图标位图：同步刷新通知栏大图与锁屏 MediaSession 封面。 */
     private void applyStationIconBitmap(Bitmap iconBmp, String sourceUrl) {
-        if (iconBmp == null) return;
-        // 替换前先回收旧位图，防止内存泄漏
-        if (currentStationIconBitmap != null && !currentStationIconBitmap.isRecycled()) {
-            currentStationIconBitmap.recycle();
-        }
+        if (iconBmp == null || iconBmp.isRecycled()) return;
+        // 【1589】不再回收旧位图 —— 旧位图可能仍在 stationIconCache 里（缓存命中路径会直接
+        // 把缓存对象赋给 currentStationIconBitmap），回收它会让缓存留下已回收对象，
+        // 下次命中即崩。位图生命周期统一交给 LruCache + GC。
         currentStationIconBitmap = iconBmp;
         currentStationIconBitmapSourceUrl = sourceUrl != null ? sourceUrl : "";
+        // 入缓存（重复 put 幂等；按字节容量自动淘汰最久未用的）
+        if (sourceUrl != null && !sourceUrl.isEmpty()) {
+            stationIconCache.put(sourceUrl, iconBmp);
+        }
         notificationManager.notify(NOTIFICATION_ID, buildNotificationWithIcon(iconBmp));
         updateMediaMetadata();
         logToFile("🖼️ 通知栏图标已更新: " + iconBmp.getWidth() + "x" + iconBmp.getHeight());
@@ -2404,4 +2429,34 @@ public class RadioService extends Service {
     // 在途图标下载 URL（同 URL 去重，避免线程池重复排队）
     private final java.util.concurrent.atomic.AtomicReference<String> pendingIconUrl =
             new java.util.concurrent.atomic.AtomicReference<>(null);
+
+    /**
+     * 【1589】电台图标内存缓存：key = 图标 URL，value = 已补成正方形的位图。
+     *
+     * 解决的问题（用户报「通知栏播放器上的图标变换严重滞后」）：
+     *   原实现每次切台都现下载图标（connect 5s + read 5s，直连失败再走代理重试一轮，
+     *   最坏约 20s），而 play() 又刻意保留上一台位图作过渡（见 play() 内注释），
+     *   于是新台已开播、通知栏/锁屏/媒体卡上仍是上一台的 logo，直到下载完成才替换。
+     *   JS 侧早有 window._stationIconCache（player-core.js），所以"重复的台快、首次打开慢"，
+     *   原生这边完全没有缓存，正是滞后的根因。
+     *
+     * 命中路径：play() 里同步查一次，命中就直接 applyStationIconBitmap()，
+     *   通知首次构建时就已经是新台 logo —— 零网络、零等待。
+     *
+     * 容量：按字节计上限 8MB。图标统一 384×384 ARGB_8888 ≈ 590KB/张，约可存 13 张，
+     *   覆盖用户常在收藏里来回切的几个台绰绰有余，也不会撑爆 Service 内存。
+     *
+     * 归属约定（重要）：所有电台图标位图都由本缓存持有，
+     *   currentStationIconBitmap 只是借用引用。因此**任何地方都不再 recycle 这些位图**——
+     *   一旦回收，缓存里留下的就是已回收对象，下次命中直接抛
+     *   "Canvas: trying to use a recycled bitmap" 或画出空白。
+     *   淘汰交给 LruCache + GC 处理（现代 Android 不 recycle 也能正常回收）。
+     */
+    private final android.util.LruCache<String, Bitmap> stationIconCache =
+            new android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(String key, Bitmap value) {
+                    return value == null ? 0 : value.getByteCount();
+                }
+            };
 }
