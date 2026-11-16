@@ -1425,14 +1425,28 @@
             { sec: 'helpSec2', qs: [3, 4, 5, 6, 7, 8, 9] },
             { sec: 'helpSec3', qs: [10, 11, 12, 13, 14, 15, 16] },
             { sec: 'helpSec4', qs: [17, 18, 19] },
-            { sec: 'helpSec5', qs: [20, 21, 22, 23] },
+            { sec: 'helpSec5', qs: [20, 21, 22, 23, 28] },
             { sec: 'helpSec6', qs: [24, 25, 26, 27, 34] },
-            { sec: 'helpSec7', qs: [28, 29, 35, 36, 37] },
-            { sec: 'helpSec8', qs: [30, 31, 32, 33] }
+            { sec: 'helpSec7', qs: [29, 35, 36, 37] },
+            { sec: 'helpSec8', qs: [30, 31, 32, 33] },
+            { sec: 'helpSec9', qs: [38, 39, 40, 41, 42] }
         ];
+        // 1596：开通方式随平台不同，必须按平台选答案键——
+        // iOS 走 App Store 订阅；Play 合规版无应用内购买；Android（非 Play）/Web 走微信扫码。
+        // 若单一静态文案在 iOS 上写出站外支付路径，等于把「如何绕开 App Store 付费」写进 App 内，
+        // 属 3.1.1 审核高风险（这也是用户协议里刚删掉同类表述的原因）。
+        var _helpPlat = 'web';
+        try {
+            if (window.Entitlement && typeof window.Entitlement.platform === 'function') {
+                _helpPlat = window.Entitlement.platform() || 'web';
+            }
+        } catch (e) { /* ignore */ }
+        var _HELP_ANS_KEY = {
+            39: window.BR_PLAY_BUILD ? 'helpA39Play' : (_helpPlat === 'ios' ? 'helpA39Ios' : 'helpA39Default')
+        };
         function q(n) {
             var question = _t('helpQ' + n) || ('Q' + n);
-            var answer = _t('helpA' + n) || '';
+            var answer = _t(_HELP_ANS_KEY[n] || ('helpA' + n)) || '';
             return '<p style="color:var(--gray-700);white-space:pre-line;">'
                  + '<b>' + question + '</b><br>' + answer + '</p>';
         }
