@@ -648,6 +648,13 @@ BUILTIN_PROVIDERS = {
         "base_url": "https://apihub.agnes-ai.cn/v1",
         "model": "agnes-3.0-flash",
     },
+    # DeepSeek 官方（付费）—— 作为 agnes 的兜底。
+    # 2026-11 恢复：此前因收费被移除（见 a1258963），现按用户要求重新启用为 fallback，
+    # 仅在主 Provider 失败时才会被调用，成本可控。
+    "deepseek": {
+        "base_url": "https://api.deepseek.com/v1",
+        "model": "deepseek-chat",
+    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "gemma2-9b-it",
