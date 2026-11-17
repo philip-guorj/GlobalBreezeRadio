@@ -5119,25 +5119,47 @@ _PROXY_GLOBAL_LIMIT = 100
 _PROXY_GLOBAL_WAIT = 2.0
 _proxy_global_sem = asyncio.Semaphore(_PROXY_GLOBAL_LIMIT)
 
+# 图标子限额：图标风暴（客户端一次拉 200 个台标）不能把 100 个 /proxy 槽位全吃掉，
+# 否则用户点「播放」会被图标挤到 503。图标最多占 40 个，剩下的留给音频流与 API 代理。
+_ICON_CONCURRENCY = 40
+_icon_sem = asyncio.Semaphore(_ICON_CONCURRENCY)
 
-async def _acquire_proxy_slot(label: str) -> None:
-    """占用一个 /proxy 全局并发槽；2s 内拿不到就 503 快失败（绝不排队到 60s）。"""
-    if not _proxy_global_sem.locked():
-        await _proxy_global_sem.acquire()
+
+async def _acquire_sem(sem: asyncio.Semaphore, limit: int, label: str) -> None:
+    """占用一个并发槽；2s 内拿不到就 503 快失败（绝不排队到 nginx 60s 超时）。"""
+    if not sem.locked():
+        await sem.acquire()
         return
     try:
-        await asyncio.wait_for(_proxy_global_sem.acquire(), timeout=_PROXY_GLOBAL_WAIT)
+        await asyncio.wait_for(sem.acquire(), timeout=_PROXY_GLOBAL_WAIT)
     except asyncio.TimeoutError:
-        logger.warning(f"[Proxy] 全局并发已满({_PROXY_GLOBAL_LIMIT})，快速拒绝: {label[:70]}")
+        logger.warning(f"[Proxy] 并发已满({limit})，快速拒绝: {label[:70]}")
         raise HTTPException(status_code=503, detail="proxy busy",
                             headers={"Retry-After": "2"})
 
 
-def _release_proxy_slot() -> None:
+def _release_sem(sem: asyncio.Semaphore) -> None:
     try:
-        _proxy_global_sem.release()
+        sem.release()
     except ValueError:
         pass
+
+
+async def _acquire_proxy_slot(label: str) -> None:
+    await _acquire_sem(_proxy_global_sem, _PROXY_GLOBAL_LIMIT, label)
+
+
+def _release_proxy_slot() -> None:
+    _release_sem(_proxy_global_sem)
+
+
+async def _acquire_icon_slot(label: str) -> None:
+    await _acquire_sem(_icon_sem, _ICON_CONCURRENCY, label)
+
+
+def _release_icon_slot() -> None:
+    _release_sem(_icon_sem)
+
 
 # ---- 每源站并发额度 ----------------------------------------------------
 # 实测：对同源站并发发起大量新建连接时，源站会限流/拒绝，表现为成片 502。
@@ -5624,6 +5646,7 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
     #    闸门必须先占：它限的是「同时挂在本端点上的请求数」，含排队等上游的阶段。
     await _acquire_proxy_slot("audio:" + decoded_url)
     _handoff_to_stream = False   # True = 槽位交给 stream_generator 的 finally 释放
+    _icon_held = False           # True = 图标子限额也由本请求持有（需成对释放）
     try:
         response_headers = {
             "Cache-Control": "no-cache",
@@ -5636,10 +5659,12 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
             "X-Accel-Buffering": "no",
         }
 
-        # 图标请求走独立短超时池，且不重试（重试只会把死源站的占用翻倍）
+        # 图标请求走独立短超时池 + 独立子限额，且不重试（重试只会把死源站的占用翻倍）
         is_icon = _is_icon_request(decoded_url, _client_accept)
         if is_icon:
             response_headers["Cache-Control"] = "public, max-age=86400"
+            await _acquire_icon_slot("audio-icon:" + decoded_url)
+            _icon_held = True
 
         client = _get_icon_client() if is_icon else _get_proxy_client()
         upstream_host = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
@@ -5745,6 +5770,8 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
                     await resp.aclose()
                 except Exception:
                     pass
+                if _icon_held:
+                    _release_icon_slot()
                 _release_proxy_slot()   # 【必须】流结束/客户端断开时归还全局槽位
 
         _handoff_to_stream = True
@@ -5756,6 +5783,8 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
         )
     finally:
         if not _handoff_to_stream:
+            if _icon_held:
+                _release_icon_slot()
             _release_proxy_slot()
 
 
@@ -5848,7 +5877,10 @@ async def proxy_icon(url: str = Query(..., description="要代理的电台图标
         return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
 
     await _acquire_proxy_slot("icon:" + url)
+    _icon_held = False
     try:
+        await _acquire_icon_slot("icon:" + url)
+        _icon_held = True
         # SSRF 防护：拒绝内网 / 不可解析主机（private / dns_fail / dns_timeout）
         verdict, _ = await asyncio.to_thread(resolve_verdict, url)
         if verdict != "ok":
@@ -5882,6 +5914,8 @@ async def proxy_icon(url: str = Query(..., description="要代理的电台图标
                 _icon_events.pop(key, None)
             ev.set()
     finally:
+        if _icon_held:
+            _release_icon_slot()
         _release_proxy_slot()
 
 
@@ -5993,7 +6027,10 @@ async def proxy_monogram(name: str = Query(..., description="台名（monogram �
     if os.path.exists(abspath):
         return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
     await _acquire_proxy_slot("monogram:" + name)
+    _icon_held = False
     try:
+        await _acquire_icon_slot("monogram:" + name)
+        _icon_held = True
         # 防缓存击穿：同名并发首渲时，后到的等创建者（与 /proxy/icon 同模式）
         ev_key = "mono:" + key
         with _icon_lock:
@@ -6019,6 +6056,8 @@ async def proxy_monogram(name: str = Query(..., description="台名（monogram �
                 _icon_events.pop(ev_key, None)
             ev.set()
     finally:
+        if _icon_held:
+            _release_icon_slot()
         _release_proxy_slot()
 
 
