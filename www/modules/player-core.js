@@ -974,48 +974,75 @@
             var done = false;
             var finish = function (v) { if (!done) { done = true; resolve(v); } };
             var guard = setTimeout(function () { finish(null); }, 3000);
-            try {
-                var img = pickRenderedStationImg(station);
-                if (!img) { clearTimeout(guard); finish(null); return; }
-                var src = img.currentSrc || img.src || '';
-                if (!src) { clearTimeout(guard); finish(null); return; }
-                // 页面已落到兜底 App 图标 → 本台确实无图，秒回 'none'（这是"无图标台卡住"的正解）
-                if (/app-icon\.png(\?|$)/i.test(src)) { clearTimeout(guard); finish({ kind: 'none' }); return; }
-                if (!img.complete || !img.naturalWidth) { clearTimeout(guard); finish(null); return; }
-
-                var toDataUrl = function (source) {
-                    var c = document.createElement('canvas');
-                    c.width = 512; c.height = 512;
-                    var ctx = c.getContext('2d');
-                    var iw = source.naturalWidth || source.width, ih = source.naturalHeight || source.height;
-                    if (!iw || !ih) return null;
-                    // 与原生 fitSquareCenter 同口径：等比缩放至画布 95%，居中补透明边
-                    var target = 512 * 0.95;
-                    var sc = Math.min(target / iw, target / ih);
-                    var dw = Math.max(1, Math.round(iw * sc)), dh = Math.max(1, Math.round(ih * sc));
-                    ctx.clearRect(0, 0, 512, 512);
-                    ctx.drawImage(source, Math.round((512 - dw) / 2), Math.round((512 - dh) / 2), dw, dh);
-                    return c.toDataURL('image/png');
-                };
-
-                // 先试直接读（生产网页版同源，不污染，毫秒级、拿到 128px 原图）
+            var img = null;
+            var resolveImg = function () {
                 try {
-                    var d0 = toDataUrl(img);
-                    if (d0) { clearTimeout(guard); finish({ kind: 'ok', url: src, data: d0 }); return; }
-                } catch (e) { /* 跨域污染 → 走下面的 URL 交付路径 */ }
+                    var src = img.currentSrc || img.src || '';
+                    if (!src) { clearTimeout(guard); finish(null); return; }
+                    // 页面已落到兜底 App 图标 → 本台确实无图，秒回 'none'（这是"无图标台卡住"的正解）
+                    if (/app-icon\.png(\?|$)/i.test(src)) { clearTimeout(guard); finish({ kind: 'none' }); return; }
+                    // 等待结束后仍未加载成功（多半是 404/推进到下一候选）→ 交回候选链
+                    if (!img.complete || !img.naturalWidth) { clearTimeout(guard); finish(null); return; }
 
-                /* 跨域场景（沙箱 dev→prod、以及 **真机 App**：Capacitor 用
-                   https://localhost / capacitor://localhost 作 origin，图标在
-                   breezeradio.com.cn，必然跨域）无法在 JS 里读像素。实测 CORS 头：
-                     /icons/<hash>.png   200 但**无 ACAO** → crossOrigin 重载必失败
-                     /proxy/icon?url=…   200 + ACAO:*，但返回的是源站原图（实测仅 16px）
-                                        且要 1.8–3.5s，放大到 512 必然糊
-                   所以这里**不强行读像素**，改为把「页面已验证有效的那张图的 URL」
-                   交给原生去下载 —— 原生走 HttpURLConnection，没有 CORS 概念，
-                   能直接拿到 128px 的原图，且我已在 RadioService 加了 LruCache，
-                   第二次切回零延迟。这正是用户说的「直接读取页面上的图标」的可行形态。 */
-                clearTimeout(guard);
-                finish({ kind: 'url', url: src });
+                    var toDataUrl = function (source) {
+                        var c = document.createElement('canvas');
+                        c.width = 512; c.height = 512;
+                        var ctx = c.getContext('2d');
+                        var iw = source.naturalWidth || source.width, ih = source.naturalHeight || source.height;
+                        if (!iw || !ih) return null;
+                        // 与原生 fitSquareCenter 同口径：等比缩放至画布 95%，居中补透明边
+                        var target = 512 * 0.95;
+                        var sc = Math.min(target / iw, target / ih);
+                        var dw = Math.max(1, Math.round(iw * sc)), dh = Math.max(1, Math.round(ih * sc));
+                        ctx.clearRect(0, 0, 512, 512);
+                        ctx.drawImage(source, Math.round((512 - dw) / 2), Math.round((512 - dh) / 2), dw, dh);
+                        return c.toDataURL('image/png');
+                    };
+
+                    // 先试直接读（生产网页版同源，不污染，毫秒级、拿到 128px 原图）
+                    try {
+                        var d0 = toDataUrl(img);
+                        if (d0) { clearTimeout(guard); finish({ kind: 'ok', url: src, data: d0 }); return; }
+                    } catch (e) { /* 跨域污染 → 走下面的 URL 交付路径 */ }
+
+                    /* 跨域场景（沙箱 dev→prod、以及 **真机 App**：Capacitor 用
+                       https://localhost / capacitor://localhost 作 origin，图标在
+                       breezeradio.com.cn，必然跨域）无法在 JS 里读像素。实测 CORS 头：
+                         /icons/<hash>.png   200 但**无 ACAO** → crossOrigin 重载必失败
+                         /proxy/icon?url=…   200 + ACAO:*，但返回的是源站原图（实测仅 16px）
+                                            且要 1.8–3.5s，放大到 512 必然糊
+                       所以这里**不强行读像素**，改为把「页面已验证有效的那张图的 URL」
+                       交给原生去下载 —— 原生走 HttpURLConnection，没有 CORS 概念，
+                       能直接拿到 128px 的原图，且我已在 RadioService 加了 LruCache，
+                       第二次切回零延迟。这正是用户说的「直接读取页面上的图标」的可行形态。 */
+                    clearTimeout(guard);
+                    finish({ kind: 'url', url: src });
+                } catch (e) {
+                    clearTimeout(guard);
+                    finish(null);
+                }
+            };
+            try {
+                img = pickRenderedStationImg(station);
+                if (!img) { clearTimeout(guard); finish(null); return; }
+                if (!img.complete || !img.naturalWidth) {
+                    // 【1599】切台瞬间迷你条/卡片刚重绑 src，图往往还在路上：
+                    // 等它落地（≤1.2s）再取图，而不是立刻放弃、退回 8s×N 的联网候选链
+                    // （后者会让通知栏/锁屏图标滞后十几秒，用户感知为「卡住」）。
+                    var settled = false;
+                    var onSettle = function () {
+                        if (settled) return;
+                        settled = true;
+                        try { img.removeEventListener('load', onSettle); } catch (e) { /* ignore */ }
+                        try { img.removeEventListener('error', onSettle); } catch (e) { /* ignore */ }
+                        resolveImg();
+                    };
+                    img.addEventListener('load', onSettle);
+                    img.addEventListener('error', onSettle);
+                    setTimeout(onSettle, 1200);
+                    return;
+                }
+                resolveImg();
             } catch (e) {
                 clearTimeout(guard);
                 finish(null);
@@ -1031,11 +1058,20 @@
         try {
             var art = document.getElementById('plArt');
             if (art) cands.push(art);
+            // 【1599】迷你播放条台标恒为当前台，且带 data-fav-orig 归属。
+            // 此前选择器漏了它（实际 id 是 sppMiniLogo / .spp-mini-logo）：
+            // 用户从列表/首页点播（极简页未打开）时这里找不到任何图 → 回退到
+            // 「猜 URL + 8s×N 候选链」联网取图 → 通知栏/锁屏图标滞后、卡住。
+            var mini = document.getElementById('sppMiniLogo');
+            if (mini) cands.push(mini);
             var sims = document.querySelectorAll('.pl-sim-art');
             for (var i = 0; i < sims.length; i++) cands.push(sims[i]);
             // 迷你播放条 / 播放页大图（若存在且属于当前台）
-            var logos = document.querySelectorAll('.spp-logo, .mini-logo, #sppLogo, #miniLogo');
+            var logos = document.querySelectorAll('.spp-logo, .spp-mini-logo, .mini-logo, #sppLogo, #miniLogo');
             for (var j = 0; j < logos.length; j++) cands.push(logos[j]);
+            // 列表/推荐卡片：按 data-fav-orig 归属挑当前台的卡图（同源同图，零网络）
+            var cards = document.querySelectorAll('img[data-fav-orig]');
+            for (var c = 0; c < cards.length; c++) cands.push(cards[c]);
         } catch (e) { /* ignore */ }
         for (var k = 0; k < cands.length; k++) {
             var im = cands[k];
@@ -1546,6 +1582,12 @@
         audio.play().then(() => {
             // window.currentStationIndex 已在前面同步设置
             startListenSession(station);  // 新收听会话
+            // 【1599】先把迷你条绑到新台，再推通知栏图标：
+            // pushStationIconToNative 优先读「页面上已渲染的台标」，迷你条没换台时
+            // 会误判成「找不到图」→ 退回 8s×N 的联网候选链（通知栏图标滞后/卡住）。
+            if (typeof window.showSppMini === 'function') {
+                try { window.showSppMini(station); } catch (e) { /* ignore */ }
+            }
             // 通知栏/锁屏封面：与安卓共用同一套 canvas dataURL 通道
             // （iOS 无 RadioPlayer，走 nowPlayingBridge 交给原生解码）
             window._pushStationIcon(station);

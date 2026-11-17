@@ -671,6 +671,9 @@ window._faviconBindImg = function(img, favicon, station) {
         img.removeAttribute('data-fav-cand-i');
         img.removeAttribute('data-fav-bgkey');   // 清旧台后台升级键：防旧 load 监听按老台 bgkey 把旧台标盖回来
         img.removeAttribute('data-fav-mono');
+        // 【1599】归属也清掉：无图标台（38%）重绑后不写 data-fav-orig，留着上一台的值
+        // 会让「从页面读台标」的通道判定为归属不符而放弃（→ 退回 8s 联网候选链）。
+        img.removeAttribute('data-fav-orig');
     } catch (e) { /* ignore */ }
     try {
         // 重绑后【必须】按当前台重设 bgkey（上面的 clear 防旧监听误盖，清完要重新挂回）；
