@@ -420,6 +420,7 @@ def _cleanup_resources():
 async def _shutdown_proxy():
     """关闭时释放音频代理连接池"""
     await _close_proxy_client()
+    await _close_icon_client()
 
 
 # -----------------------------------------------------------
@@ -5081,6 +5082,63 @@ BLOCKED_HEADERS = {
 _PROXY_LIMITS = httpx.Limits(max_keepalive_connections=60, max_connections=300)
 _proxy_client: httpx.AsyncClient | None = None
 
+# ---- 图标专用连接池（短超时）-------------------------------------------
+# 【2026-11-17 全站 504 风暴修复】/proxy/audio 兼做图标代理（客户端 Accept: image/*），
+# 原先与直播流共用 read=300s 的共享池：一次 stations?limit=200 会瞬时打出几百个 favicon
+# 请求，死源站把连接挂满 300s（还带一次重试），占满 uvicorn limit_concurrency=300 的
+# 全部槽位 → /api/v1/ping 也只能排队 → nginx /api/ 60s 超时 → 全站 504/499 风暴。
+# 图标是「拿不到就用默认图」的资源：独立池 + 短超时，死源站最多占用 8s 即释放。
+_ICON_LIMITS = httpx.Limits(max_keepalive_connections=30, max_connections=120)
+_icon_client: httpx.AsyncClient | None = None
+_ICON_TIMEOUT = httpx.Timeout(connect=5.0, read=8.0, write=5.0, pool=3.0)
+# 图标类 URL 特征（只看 path，避免 query 里的 .png 误伤音频地址）
+_ICON_URL_RE = re.compile(
+    r"(favicon|/icon|icon\.|logo|apple-touch-icon|\.(?:ico|png|jpe?g|gif|webp|svg|bmp)$)",
+    re.I,
+)
+
+
+def _is_icon_request(url: str, accept: str) -> bool:
+    """判定该 /proxy/audio 请求其实是图标抓取（而非音频流）。"""
+    if "image/" in (accept or "").lower():
+        return True
+    try:
+        path = urlparse(url).path or ""
+    except Exception:
+        return False
+    return bool(_ICON_URL_RE.search(path))
+
+
+# ---- /proxy/* 全局并发闸门 ---------------------------------------------
+# uvicorn 的 limit_concurrency=300 是进程级硬上限：/proxy 的慢连接一旦占满，
+# /api/* 全部在门口排队（nginx 只等 60s → 504）。这里给 /proxy 单独限额并「快失败」：
+# 超限直接 503 + Retry-After，让播放器立刻换线，把槽位留给 API。
+# 【关键】流式响应必须在生成器的 finally 里释放，不能在本函数 finally 提前释放，
+# 否则长连接会立刻把额度还回去，闸门形同虚设。
+_PROXY_GLOBAL_LIMIT = 100
+_PROXY_GLOBAL_WAIT = 2.0
+_proxy_global_sem = asyncio.Semaphore(_PROXY_GLOBAL_LIMIT)
+
+
+async def _acquire_proxy_slot(label: str) -> None:
+    """占用一个 /proxy 全局并发槽；2s 内拿不到就 503 快失败（绝不排队到 60s）。"""
+    if not _proxy_global_sem.locked():
+        await _proxy_global_sem.acquire()
+        return
+    try:
+        await asyncio.wait_for(_proxy_global_sem.acquire(), timeout=_PROXY_GLOBAL_WAIT)
+    except asyncio.TimeoutError:
+        logger.warning(f"[Proxy] 全局并发已满({_PROXY_GLOBAL_LIMIT})，快速拒绝: {label[:70]}")
+        raise HTTPException(status_code=503, detail="proxy busy",
+                            headers={"Retry-After": "2"})
+
+
+def _release_proxy_slot() -> None:
+    try:
+        _proxy_global_sem.release()
+    except ValueError:
+        pass
+
 # ---- 每源站并发额度 ----------------------------------------------------
 # 实测：对同源站并发发起大量新建连接时，源站会限流/拒绝，表现为成片 502。
 # 这里给每个上游 host 一个「同时建连」额度，超额的请求最多等 _HOST_SLOT_WAIT 秒，
@@ -5237,6 +5295,26 @@ async def _close_proxy_client():
     if _proxy_client is not None and not _proxy_client.is_closed:
         await _proxy_client.aclose()
     _proxy_client = None
+
+
+def _get_icon_client() -> httpx.AsyncClient:
+    """图标抓取专用连接池（懒初始化，短超时，不与直播流共享槽位）。"""
+    global _icon_client
+    if _icon_client is None or _icon_client.is_closed:
+        _icon_client = httpx.AsyncClient(
+            verify=False,
+            follow_redirects=True,
+            timeout=_ICON_TIMEOUT,
+            limits=_ICON_LIMITS,
+        )
+    return _icon_client
+
+
+async def _close_icon_client():
+    global _icon_client
+    if _icon_client is not None and not _icon_client.is_closed:
+        await _icon_client.aclose()
+    _icon_client = None
 
 
 async def _warm_proxy_connections():
@@ -5542,126 +5620,143 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
         upstream_headers["Sec-Fetch-Mode"] = "no-cors"
         upstream_headers["Sec-Fetch-Site"] = "cross-site"
 
-    # 3. 先做上游请求并校验状态（不在 generator 内部 raise HTTPException）
-    response_headers = {
-        "Cache-Control": "no-cache",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-        "Access-Control-Allow-Headers": "Range, Content-Type",
-        "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type",
-        # 明确告知前置 nginx（及其它反代）不要缓冲本响应；
-        # 否则中间层会把小块合并成整块，重新制造「攒够才转发」的延迟。
-        "X-Accel-Buffering": "no",
-    }
-
-    client = _get_proxy_client()
-    upstream_host = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
-    slot = await _acquire_host_slot(upstream_host)
+    # 3. 全局并发闸门 + 上游请求（不在 generator 内部 raise HTTPException）
+    #    闸门必须先占：它限的是「同时挂在本端点上的请求数」，含排队等上游的阶段。
+    await _acquire_proxy_slot("audio:" + decoded_url)
+    _handoff_to_stream = False   # True = 槽位交给 stream_generator 的 finally 释放
     try:
-        resp, used_url = await _proxy_send_with_retry(client, "GET", decoded_url, upstream_headers)
-    except Exception as e:
-        logger.error(f"[ProxyAudio] 连接上游失败: {decoded_url[:80]} -> {e}")
-        raise HTTPException(status_code=504, detail=f"连接上游失败: {e}")
-    finally:
-        _release_host_slot(slot)
+        response_headers = {
+            "Cache-Control": "no-cache",
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+            "Access-Control-Allow-Headers": "Range, Content-Type",
+            "Access-Control-Expose-Headers": "Content-Length, Content-Range, Content-Type",
+            # 明确告知前置 nginx（及其它反代）不要缓冲本响应；
+            # 否则中间层会把小块合并成整块，重新制造「攒够才转发」的延迟。
+            "X-Accel-Buffering": "no",
+        }
 
-    if resp.status_code >= 400:
-        code = resp.status_code
-        await resp.aclose()
-        mapped = _upstream_status_to_http(code)
-        logger.info(f"[ProxyAudio] 上游 {code} -> 客户端 {mapped}: {decoded_url[:80]}")
-        raise HTTPException(status_code=mapped, detail=f"源站返回 {code}")
+        # 图标请求走独立短超时池，且不重试（重试只会把死源站的占用翻倍）
+        is_icon = _is_icon_request(decoded_url, _client_accept)
+        if is_icon:
+            response_headers["Cache-Control"] = "public, max-age=86400"
 
-    upstream_ct = resp.headers.get("content-type", "audio/mpeg")
-    response_headers["Content-Type"] = upstream_ct
-
-    # 4. SVG favicon 栅格化兜底（第三条修复）。
-    #    原生 BitmapFactory 与前端 canvas 均无法解码无内禀尺寸的 SVG，
-    #    导致通知栏/迷你条图标留白。探测到 SVG 即栅格化为 PNG 再下发，
-    #    使「原生直连兜底」与「JS canvas」两条图标通道都能拿到可解码的 PNG。
-    #    仅对疑似 SVG 的请求整包读取并栅格化；音频流（audio/* 且 URL 非 .svg）
-    #    不受影响，仍走下方流式透传。
-    if _looks_like_svg(used_url or decoded_url, upstream_ct):
+        client = _get_icon_client() if is_icon else _get_proxy_client()
+        upstream_host = (parsed.netloc or "").split("@")[-1].split(":")[0].lower()
+        slot = await _acquire_host_slot(upstream_host)
         try:
-            _svg_raw = await resp.aread()
-            _png = _rasterize_svg_to_png(_svg_raw)
-            if _png:
-                _hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
+            resp, used_url = await _proxy_send_with_retry(
+                client, "GET", decoded_url, upstream_headers,
+                attempts=1 if is_icon else 2,
+            )
+        except Exception as e:
+            logger.error(f"[ProxyAudio] 连接上游失败: {decoded_url[:80]} -> {e}")
+            raise HTTPException(status_code=504, detail=f"连接上游失败: {e}")
+        finally:
+            _release_host_slot(slot)
+
+        if resp.status_code >= 400:
+            code = resp.status_code
+            await resp.aclose()
+            mapped = _upstream_status_to_http(code)
+            logger.info(f"[ProxyAudio] 上游 {code} -> 客户端 {mapped}: {decoded_url[:80]}")
+            raise HTTPException(status_code=mapped, detail=f"源站返回 {code}")
+
+        upstream_ct = resp.headers.get("content-type", "audio/mpeg")
+        response_headers["Content-Type"] = upstream_ct
+
+        # 4. SVG favicon 栅格化兜底（第三条修复）。
+        #    原生 BitmapFactory 与前端 canvas 均无法解码无内禀尺寸的 SVG，
+        #    导致通知栏/迷你条图标留白。探测到 SVG 即栅格化为 PNG 再下发，
+        #    使「原生直连兜底」与「JS canvas」两条图标通道都能拿到可解码的 PNG。
+        #    仅对疑似 SVG 的请求整包读取并栅格化；音频流（audio/* 且 URL 非 .svg）
+        #    不受影响，仍走下方流式透传。
+        if _looks_like_svg(used_url or decoded_url, upstream_ct):
+            try:
+                _svg_raw = await resp.aread()
+                _png = _rasterize_svg_to_png(_svg_raw)
+                if _png:
+                    _hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
+                    logger.info(
+                        f"[ProxyAudio] SVG 栅格化为 PNG: {decoded_url[:70]} "
+                        f"({len(_svg_raw)}B -> {len(_png)}B)"
+                    )
+                    return Response(content=_png, status_code=200, headers=_hdr, media_type="image/png")
+            except Exception as _e:
+                logger.warning(f"[ProxyAudio] SVG 栅格化失败，原样透传: {decoded_url[:70]} -> {_e}")
+
+        # 5. HLS 播放列表特殊处理：必须读全文、重写分片 URI，不能字节透传。
+        #    分片常为相对路径，透传会让客户端把分片解析到代理域名下 → 404。
+        if _is_hls_playlist(used_url or decoded_url, upstream_ct):
+            try:
+                raw = await resp.aread()
+            except Exception as e:
+                logger.error(f"[ProxyAudio] 读取 m3u8 失败: {decoded_url[:80]} -> {e}")
+                raise HTTPException(status_code=503, detail=f"读取上游 m3u8 失败: {e}")
+            finally:
+                try:
+                    await resp.aclose()
+                except Exception:
+                    pass
+
+            text = raw.decode("utf-8", errors="replace")
+            if "#EXTM3U" in text:
+                rewritten = _rewrite_m3u8(text, used_url or decoded_url)
                 logger.info(
-                    f"[ProxyAudio] SVG 栅格化为 PNG: {decoded_url[:70]} "
-                    f"({len(_svg_raw)}B -> {len(_png)}B)"
+                    f"[ProxyAudio] HLS 播放列表重写: {decoded_url[:70]} "
+                    f"({len(text)}B -> {len(rewritten)}B)"
                 )
-                return Response(content=_png, status_code=200, headers=_hdr, media_type="image/png")
-        except Exception as _e:
-            logger.warning(f"[ProxyAudio] SVG 栅格化失败，原样透传: {decoded_url[:70]} -> {_e}")
-
-    # 5. HLS 播放列表特殊处理：必须读全文、重写分片 URI，不能字节透传。
-    #    分片常为相对路径，透传会让客户端把分片解析到代理域名下 → 404。
-    if _is_hls_playlist(used_url or decoded_url, upstream_ct):
-        try:
-            raw = await resp.aread()
-        except Exception as e:
-            logger.error(f"[ProxyAudio] 读取 m3u8 失败: {decoded_url[:80]} -> {e}")
-            raise HTTPException(status_code=503, detail=f"读取上游 m3u8 失败: {e}")
-        finally:
-            try:
-                await resp.aclose()
-            except Exception:
-                pass
-
-        text = raw.decode("utf-8", errors="replace")
-        if "#EXTM3U" in text:
-            rewritten = _rewrite_m3u8(text, used_url or decoded_url)
-            logger.info(
-                f"[ProxyAudio] HLS 播放列表重写: {decoded_url[:70]} "
-                f"({len(text)}B -> {len(rewritten)}B)"
-            )
+                hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
+                return Response(
+                    content=rewritten,
+                    status_code=200,
+                    headers=hdr,
+                    media_type="application/vnd.apple.mpegurl",
+                )
+            # 扩展名/Content-Type 像 HLS 但内容不是播放列表 → 原样返回，避免误伤
+            logger.warning(f"[ProxyAudio] 无 #EXTM3U 标识，按原始流返回: {decoded_url[:70]}")
             hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
-            return Response(
-                content=rewritten,
-                status_code=200,
-                headers=hdr,
-                media_type="application/vnd.apple.mpegurl",
-            )
-        # 扩展名/Content-Type 像 HLS 但内容不是播放列表 → 原样返回，避免误伤
-        logger.warning(f"[ProxyAudio] 无 #EXTM3U 标识，按原始流返回: {decoded_url[:70]}")
-        hdr = {k: v for k, v in response_headers.items() if k.lower() != "content-type"}
-        return Response(content=raw, status_code=200, headers=hdr, media_type=upstream_ct)
+            return Response(content=raw, status_code=200, headers=hdr, media_type=upstream_ct)
 
-    async def stream_generator(resp=resp, client=client):
-        try:
-            # 【关键·勿改】实时透传：chunk_size 必须保持 None（不传）。
-            # httpx 的 ByteChunker 只有在缓冲区攒满 chunk_size 时才吐出内容
-            # （httpx 0.28.1 _decoders.ByteChunker.decode：`if self._buffer.tell() >= self._chunk_size`），
-            # 因此 chunk_size=65536 会把无限流变成「每 65536/字节率 秒才发一坨」：
-            # 64kbps→8.1s、128kbps→4.0s（2026-09-27 实测，直连上游则是连续 1254B 小包）。
-            # 该节奏的实测危害（客户端真实表现）：
-            #   ① 起播慢 —— ExoPlayer 起播需缓冲 2.5~3s 音频
-            #      （RadioService.BUFFER_LEVEL_PARAMS 第 3 列），但这段数据要等
-            #      首块攒满才送达，起播被推迟到「首个 64KB 到达」时刻。
-            #   ② 零缓冲余量 —— 块内音频时长≈一个周期（64kbps 下都是 8.2s），
-            #      网络层没有任何提前量，缓冲条长期贴 0，抗抖动能力≈0；
-            #      一旦触发重缓冲，需再攒 5~10s 音频（= 又一个周期）才能恢复。
-            # 注：不会触发客户端读超时（Android 为 30/35/45s，
-            #    见 RadioService.BUFFER_LEVEL_READ_TIMEOUT，远大于 8.2s 空档）。
-            # chunk_size=None 时 decode() 直接 `return [content]`，
-            # 上游有多少字节就立刻转发多少，TTFB=上游首字节。
-            async for chunk in resp.aiter_bytes():
-                yield chunk
-        except Exception as e:
-            logger.error(f"[ProxyAudio] 流式转发中断: {decoded_url[:80]} -> {e}")
-        finally:
+        async def stream_generator(resp=resp):
             try:
-                await resp.aclose()
-            except Exception:
-                pass
+                # 【关键·勿改】实时透传：chunk_size 必须保持 None（不传）。
+                # httpx 的 ByteChunker 只有在缓冲区攒满 chunk_size 时才吐出内容
+                # （httpx 0.28.1 _decoders.ByteChunker.decode：`if self._buffer.tell() >= self._chunk_size`），
+                # 因此 chunk_size=65536 会把无限流变成「每 65536/字节率 秒才发一坨」：
+                # 64kbps→8.1s、128kbps→4.0s（2026-09-27 实测，直连上游则是连续 1254B 小包）。
+                # 该节奏的实测危害（客户端真实表现）：
+                #   ① 起播慢 —— ExoPlayer 起播需缓冲 2.5~3s 音频
+                #      （RadioService.BUFFER_LEVEL_PARAMS 第 3 列），但这段数据要等
+                #      首块攒满才送达，起播被推迟到「首个 64KB 到达」时刻。
+                #   ② 零缓冲余量 —— 块内音频时长≈一个周期（64kbps 下都是 8.2s），
+                #      网络层没有任何提前量，缓冲条长期贴 0，抗抖动能力≈0；
+                #      一旦触发重缓冲，需再攒 5~10s 音频（= 又一个周期）才能恢复。
+                # 注：不会触发客户端读超时（Android 为 30/35/45s，
+                #    见 RadioService.BUFFER_LEVEL_READ_TIMEOUT，远大于 8.2s 空档）。
+                # chunk_size=None 时 decode() 直接 `return [content]`，
+                # 上游有多少字节就立刻转发多少，TTFB=上游首字节。
+                async for chunk in resp.aiter_bytes():
+                    yield chunk
+            except Exception as e:
+                logger.error(f"[ProxyAudio] 流式转发中断: {decoded_url[:80]} -> {e}")
+            finally:
+                try:
+                    await resp.aclose()
+                except Exception:
+                    pass
+                _release_proxy_slot()   # 【必须】流结束/客户端断开时归还全局槽位
 
-    return StreamingResponse(
-        stream_generator(),
-        status_code=resp.status_code if resp.status_code >= 200 else 200,
-        headers=response_headers,
-        media_type=upstream_ct,
-    )
+        _handoff_to_stream = True
+        return StreamingResponse(
+            stream_generator(),
+            status_code=resp.status_code if resp.status_code >= 200 else 200,
+            headers=response_headers,
+            media_type=upstream_ct,
+        )
+    finally:
+        if not _handoff_to_stream:
+            _release_proxy_slot()
 
 
 @app.options("/proxy/audio")
@@ -5700,20 +5795,26 @@ async def proxy_audio_head(url: str = Query(..., description="要代理的音频
         "Referer": f"{parsed.scheme}://{parsed.netloc}/",
     }
     try:
-        async with httpx.AsyncClient(verify=False, follow_redirects=True, timeout=httpx.Timeout(10.0)) as client:
-            resp, used_url = await _proxy_send_with_http_fallback(client, "HEAD", decoded_url, upstream_headers)
-            # 注意：Content-Length 只在有有效值时才写入，否则空串头会让 h11/uvicorn
-            # 在协议层判定非法头直接断开连接（表现为 HEAD 请求 Empty reply / nginx 502）。
-            resp_headers = {
-                "Content-Type": resp.headers.get("content-type", "audio/mpeg"),
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-                "Access-Control-Allow-Headers": "Range, Content-Type",
-            }
-            upstream_cl = resp.headers.get("content-length")
-            if upstream_cl and upstream_cl.isdigit():
-                resp_headers["Content-Length"] = upstream_cl
-            return Response(status_code=resp.status_code, headers=resp_headers)
+        await _acquire_proxy_slot("head:" + decoded_url)
+        try:
+            async with httpx.AsyncClient(verify=False, follow_redirects=True, timeout=httpx.Timeout(10.0)) as client:
+                resp, used_url = await _proxy_send_with_http_fallback(client, "HEAD", decoded_url, upstream_headers)
+                # 注意：Content-Length 只在有有效值时才写入，否则空串头会让 h11/uvicorn
+                # 在协议层判定非法头直接断开连接（表现为 HEAD 请求 Empty reply / nginx 502）。
+                resp_headers = {
+                    "Content-Type": resp.headers.get("content-type", "audio/mpeg"),
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+                    "Access-Control-Allow-Headers": "Range, Content-Type",
+                }
+                upstream_cl = resp.headers.get("content-length")
+                if upstream_cl and upstream_cl.isdigit():
+                    resp_headers["Content-Length"] = upstream_cl
+                return Response(status_code=resp.status_code, headers=resp_headers)
+        finally:
+            _release_proxy_slot()
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=504, detail=f"上游请求失败: {e}")
 
@@ -5746,36 +5847,42 @@ async def proxy_icon(url: str = Query(..., description="要代理的电台图标
     if os.path.exists(abspath):
         return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
 
-    # SSRF 防护：拒绝内网 / 不可解析主机（private / dns_fail / dns_timeout）
-    verdict, _ = await asyncio.to_thread(resolve_verdict, url)
-    if verdict != "ok":
-        raise HTTPException(status_code=404, detail="unreachable host")
-
-    # 防缓存击穿：同一未命中 URL 并发时，后到的等创建者抓取完成再读盘；
-    # 创建者成功则文件已落盘，失败则统一 404 交给前端兜底。
-    key = icon_hash(url)
-    with _icon_lock:
-        ev = _icon_events.get(key)
-        created = ev is None
-        if created:
-            ev = threading.Event()
-            _icon_events[key] = ev
+    await _acquire_proxy_slot("icon:" + url)
     try:
-        if not created:
-            ev.wait(25)
-            if os.path.exists(abspath):
-                return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
-            raise HTTPException(status_code=404, detail="icon fetch failed")
-        # 创建者：抓取 + 转 PNG + 落盘（落盘路径 == 静态 /icons/<hash>.png）
-        res = await asyncio.to_thread(fetch_icon, url, 6.0, 8.0)
-        if res.get("state") == "ok" and res.get("data"):
-            await asyncio.to_thread(write_png, url, res["data"])
-            return Response(res["data"], media_type="image/png", headers=_ICON_CACHE_HEADERS)
-        raise HTTPException(status_code=404, detail="icon fetch failed")
-    finally:
+        # SSRF 防护：拒绝内网 / 不可解析主机（private / dns_fail / dns_timeout）
+        verdict, _ = await asyncio.to_thread(resolve_verdict, url)
+        if verdict != "ok":
+            raise HTTPException(status_code=404, detail="unreachable host")
+
+        # 防缓存击穿：同一未命中 URL 并发时，后到的等创建者抓取完成再读盘；
+        # 创建者成功则文件已落盘，失败则统一 404 交给前端兜底。
+        key = icon_hash(url)
         with _icon_lock:
-            _icon_events.pop(key, None)
-        ev.set()
+            ev = _icon_events.get(key)
+            created = ev is None
+            if created:
+                ev = threading.Event()
+                _icon_events[key] = ev
+        try:
+            if not created:
+                # 【关键】必须丢到线程里等：threading.Event.wait() 直接调用会阻塞
+                # 整个事件循环（最长 25s）——那一刻全站 API 一起卡死。
+                await asyncio.to_thread(ev.wait, 25)
+                if os.path.exists(abspath):
+                    return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+                raise HTTPException(status_code=404, detail="icon fetch failed")
+            # 创建者：抓取 + 转 PNG + 落盘（落盘路径 == 静态 /icons/<hash>.png）
+            res = await asyncio.to_thread(fetch_icon, url, 6.0, 8.0)
+            if res.get("state") == "ok" and res.get("data"):
+                await asyncio.to_thread(write_png, url, res["data"])
+                return Response(res["data"], media_type="image/png", headers=_ICON_CACHE_HEADERS)
+            raise HTTPException(status_code=404, detail="icon fetch failed")
+        finally:
+            with _icon_lock:
+                _icon_events.pop(key, None)
+            ev.set()
+    finally:
+        _release_proxy_slot()
 
 
 # ============================================================
@@ -5885,29 +5992,34 @@ async def proxy_monogram(name: str = Query(..., description="台名（monogram �
     abspath = os.path.join(mono_dir, key + ".png")
     if os.path.exists(abspath):
         return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
-    # 防缓存击穿：同名并发首渲时，后到的等创建者（与 /proxy/icon 同模式）
-    ev_key = "mono:" + key
-    with _icon_lock:
-        ev = _icon_events.get(ev_key)
-        created = ev is None
-        if created:
-            ev = threading.Event()
-            _icon_events[ev_key] = ev
+    await _acquire_proxy_slot("monogram:" + name)
     try:
-        if not created:
-            ev.wait(20)
-            if os.path.exists(abspath):
-                return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
-            raise HTTPException(status_code=404, detail="monogram render failed")
-        data = await asyncio.to_thread(_render_mono_png, name)
-        os.makedirs(mono_dir, exist_ok=True)
-        with open(abspath, "wb") as f:
-            f.write(data)
-        return Response(data, media_type="image/png", headers=_ICON_CACHE_HEADERS)
-    finally:
+        # 防缓存击穿：同名并发首渲时，后到的等创建者（与 /proxy/icon 同模式）
+        ev_key = "mono:" + key
         with _icon_lock:
-            _icon_events.pop(ev_key, None)
-        ev.set()
+            ev = _icon_events.get(ev_key)
+            created = ev is None
+            if created:
+                ev = threading.Event()
+                _icon_events[ev_key] = ev
+        try:
+            if not created:
+                # 同上：绝不能直接 ev.wait()，会阻塞事件循环
+                await asyncio.to_thread(ev.wait, 20)
+                if os.path.exists(abspath):
+                    return FileResponse(abspath, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+                raise HTTPException(status_code=404, detail="monogram render failed")
+            data = await asyncio.to_thread(_render_mono_png, name)
+            os.makedirs(mono_dir, exist_ok=True)
+            with open(abspath, "wb") as f:
+                f.write(data)
+            return Response(data, media_type="image/png", headers=_ICON_CACHE_HEADERS)
+        finally:
+            with _icon_lock:
+                _icon_events.pop(ev_key, None)
+            ev.set()
+    finally:
+        _release_proxy_slot()
 
 
 @app.get("/proxy/page")
