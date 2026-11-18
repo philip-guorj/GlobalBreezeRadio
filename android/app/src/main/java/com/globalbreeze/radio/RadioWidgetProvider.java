@@ -100,35 +100,18 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** 刷新所有本组件小部件（App 内切台/播放态变化时由 AudioInterface 调用）。 */
-    /**
-     * 刷新所有本组件小部件（App 内切台/播放态/配色变化时由 AudioInterface 调用）。
-     *
-     * 1628 起每个主题一份独立布局（见 layoutForTheme 注释）。切主题时 layoutId 变化，
-     * launcher 会重新 inflate；launcher 侧的 apply 失败无法在此捕获，
-     * 故用 System.out 打日志（adb logcat 可读，不依赖 Log 级别设置）。
-     */
+    /** 刷新所有本组件小部件（App 内切台/播放态变化/配色变化时由 AudioInterface 调用）。 */
     public static void refreshAllWidgets(Context context) {
         try {
             Context c = context.getApplicationContext();
             AppWidgetManager awm = AppWidgetManager.getInstance(c);
             ComponentName cn = new ComponentName(c, RadioWidgetProvider.class);
             int[] ids = awm.getAppWidgetIds(cn);
-            if (ids == null || ids.length == 0) {
-                System.out.println("[BR-WIDGET] refreshAllWidgets: 无桌面实例（ids 为空）");
-                return;
-            }
+            if (ids == null || ids.length == 0) return;
             RadioWidgetProvider p = new RadioWidgetProvider();
-            int theme = 0;
-            for (int id : ids) {
-                p.updateOne(c, awm, id);
-                theme++;
-            }
-            System.out.println("[BR-WIDGET] refreshAllWidgets: 已推送 " + theme + " 个实例，theme="
-                    + WidgetStateStore.getTheme(c));
-        } catch (Throwable e) {
-            Log.w(TAG, "refreshAllWidgets 失败: " + e);
-            System.out.println("[BR-WIDGET] refreshAllWidgets 失败: " + e);
+            for (int id : ids) p.updateOne(c, awm, id);
+        } catch (Exception e) {
+            Log.w(TAG, "refreshAllWidgets 失败: " + e.getMessage());
         }
     }
 
@@ -162,8 +145,6 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout_dark
                 : R.layout.widget_layout_silver;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
-        System.out.println("[BR-WIDGET] updateOne: 实例 " + id + " theme=" + theme
-                + " layout=" + context.getResources().getResourceName(layoutRes));
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"
         JSONObject station = currentStation(context);
