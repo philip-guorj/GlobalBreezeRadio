@@ -1995,12 +1995,11 @@ public class RadioService extends Service {
         Notification notification = buildNotification();
         notificationManager.notify(NOTIFICATION_ID, notification);
         // 桌面小部件播放图标同步：这是所有播放态变化的统一出口
-        // （App 内点播/暂停、锁屏、耳机、通知栏都汇到这里），
-        // 在此重推一次即可覆盖「App 内暂停但小部件仍显示暂停」的旧缺口。
+        // （App 内点播/暂停、锁屏、耳机、通知栏都汇到这里）。
         try {
             RadioWidgetProvider.refreshAllWidgets(getApplicationContext());
-        } catch (Exception e) {
-            Log.w(TAG, "刷新小部件失败: " + e.getMessage());
+        } catch (Throwable t) {
+            Log.w(TAG, "刷新小部件失败: " + t);
         }
     }
 

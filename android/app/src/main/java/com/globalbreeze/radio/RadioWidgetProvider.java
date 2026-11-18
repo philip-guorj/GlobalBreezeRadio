@@ -36,8 +36,9 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent != null ? intent.getAction() : null;
-        // APK 覆盖安装后主动重推：launcher 对旧 widget 的布局缓存行为不一致，
-        // 显式刷新可确保样式/内容更新立即生效（尺寸定义变更仍需用户重拖，见 widget_info 注释）。
+        // APK 覆盖安装后主动重推，确保内容/样式更新立即生效。
+        // 注意：若 launcher 已缓存「坏视图树」（如某次版本 RemoteViews apply 崩溃残留），
+        // 该广播无能为力，只能卸载重装清除缓存。
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             Log.d(TAG, "包已替换，重新推送所有小部件");
             refreshAll(context);
@@ -62,7 +63,24 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager awm, int[] appWidgetIds) {
         super.onUpdate(context, awm, appWidgetIds);
-        for (int id : appWidgetIds) updateOne(context, awm, id);
+        for (int id : appWidgetIds) {
+            // 防御：updateOne 里任何异常若逃出 onUpdate，系统会认为 provider 提供不出
+            // RemoteViews，launcher 直接显示「载入窗口小部件时出现问题」——症状笼统、
+            // 无法定位。这里兜住并推一份最小布局（仅台名+背景），保证界面至少可见。
+            try {
+                updateOne(context, awm, id);
+            } catch (Throwable t) {
+                Log.e(TAG, "updateOne 异常，改用兜底布局: " + t, t);
+                try {
+                    RemoteViews fb = new RemoteViews(context.getPackageName(), R.layout.radio_widget);
+                    fb.setTextViewText(R.id.widget_name,
+                            context.getString(R.string.widget_placeholder));
+                    awm.updateAppWidget(id, fb);
+                } catch (Throwable t2) {
+                    Log.e(TAG, "兜底布局也失败: " + t2, t2);
+                }
+            }
+        }
     }
 
     /**
@@ -76,8 +94,8 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         super.onAppWidgetOptionsChanged(context, awm, appWidgetId, newOptions);
         try {
             updateOne(context, awm, appWidgetId);
-        } catch (Exception e) {
-            Log.w(TAG, "resize 后刷新失败: " + e.getMessage());
+        } catch (Throwable t) {
+            Log.w(TAG, "resize 后刷新失败: " + t);
         }
     }
 

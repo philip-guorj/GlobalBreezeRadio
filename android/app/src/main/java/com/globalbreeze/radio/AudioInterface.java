@@ -968,7 +968,11 @@ public class AudioInterface {
     public void saveWidgetPlaying(String json) {
         WidgetStateStore.savePlaying(context, json);
         // App 内切台后立即刷新小部件，否则声音已换、小部件台名仍是旧台
-        RadioWidgetProvider.refreshAllWidgets(context);
+        try {
+            RadioWidgetProvider.refreshAllWidgets(context);
+        } catch (Throwable t) {
+            android.util.Log.w("AudioInterface", "刷新小部件失败: " + t);
+        }
     }
 
     /** 保存完整播放列表 + 当前索引给小部件（json: 台对象数组）。 */

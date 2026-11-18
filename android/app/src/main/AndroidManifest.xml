@@ -54,8 +54,9 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- 桌面小部件（4×2）：点击播放/暂停 + 前后台切台 + 切源。
-             MY_PACKAGE_REPLACED：APK 覆盖安装后主动重推 widget，避免 launcher 缓存旧布局
-             （系统虽可能自动重调 onUpdate，但各 launcher 行为不一致，显式监听更可靠）。 -->
+             MY_PACKAGE_REPLACED：APK 覆盖安装后主动重推 widget。
+             注意：该广播无法清除 launcher 已缓存的「坏视图树」（如 1617 的 setBoolean
+             崩溃残留），那种情况只能卸载重装解决。 -->
         <receiver
             android:name=".RadioWidgetProvider"
             android:label="寰宇听风"
