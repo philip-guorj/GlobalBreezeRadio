@@ -101,10 +101,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     }
 
     private void updateOne(Context context, AppWidgetManager awm, int id) {
-        // layout 用 v2 文件名：RemoteViews 在 launcher 侧按 layout 资源 id 缓存已 inflate
-        // 的视图树，资源 id 不变就会复用旧树、XML 属性改动全部不生效（表现为「必须卸载
-        // 重装小部件才更新」）。换文件名 = 换 id = 强制重新 inflate。
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.radio_widget_v2);
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.radio_widget);
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"
         JSONObject station = currentStation(context);

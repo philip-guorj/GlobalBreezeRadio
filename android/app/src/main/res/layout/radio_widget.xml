@@ -64,25 +64,21 @@
         android:layout_marginLeft="6dp"
         android:orientation="vertical">
 
-        <!-- 行1 台名窗：滚动显示（方案 C）。
-             marquee 生效三要素：① singleLine + ellipsize=marquee ② 视图 selected
-             ③ 文本超宽。第②条 RemoteViews 无法直接调用（setSelected 非
-             @RemotableViewMethod），故用 focusable+focusableInTouchMode 让视图
-             可获焦点，并在 Provider 里 try setBoolean("setSelected", true) 双保险。
-             实际是否滚动仍取决于 launcher（部分国产 ROM 会吞掉），失败则静态截断。 -->
+        <!-- 行1 台名窗。1619 回退到 1614 的已验证配置（纯静态单行 + ellipsize=end）。
+             1617 加过 singleLine+marquee+marqueeRepeatLimit+scrollHorizontally+
+             focusable+focusableInTouchMode，随后开始报「载入窗口小部件时出现问题」，
+             1618 只去掉 setBoolean 仍在报 → 判定为这批布局属性中某一项在 launcher
+             inflate/apply 时不兼容。先回退到已知可用状态，滚动另用白名单内的
+             ViewFlipper 实现（不依赖 selected 状态与焦点）。 -->
         <TextView
             android:id="@+id/widget_name"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="26"
             android:background="@drawable/widget_name_box_bg"
-            android:gravity="center_vertical|left"
+            android:gravity="center"
             android:singleLine="true"
-            android:ellipsize="marquee"
-            android:marqueeRepeatLimit="marquee_forever"
-            android:scrollHorizontally="true"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
+            android:ellipsize="end"
             android:paddingLeft="8dp"
             android:paddingRight="8dp"
             android:includeFontPadding="false"
