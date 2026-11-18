@@ -690,12 +690,19 @@
                 return;
             }
 
-            navigator.mediaSession.metadata = new MediaMetadata({
-                title: station.name || '电台',
-                artist: station.country || '',
-                album: 'GlobalBreezeRadio',
-                artwork: stationArtwork(station)
-            });
+            // ArkWeb / 部分国产 WebView 只暴露 navigator.mediaSession，却没有 MediaMetadata
+            // 构造函数。原先这里直接 new，会在每次换台/play 事件里抛错，打断上层播放器逻辑。
+            if (typeof MediaMetadata !== 'function') { syncPlaybackState(); return; }
+            try {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: station.name || '电台',
+                    artist: station.country || '',
+                    album: 'GlobalBreezeRadio',
+                    artwork: stationArtwork(station)
+                });
+            } catch (e) {
+                console.warn('[MediaSession] 元数据设置失败，已降级:', e);
+            }
             // 元数据更新时同步播放态（iOS 激活上一首/下一首按钮的前提）
             syncPlaybackState();
         }
@@ -713,19 +720,25 @@
         // 注册动作处理器（iOS 在会话激活后才真正显示上一首/下一首，
         // 故每次 play 时再注册一次，确保处理器始终生效）
         function registerHandlers() {
-            navigator.mediaSession.setActionHandler('play', function() {
+            // ArkWeb 对 setActionHandler 的支持与 Chromium 不完全一致：某个动作不支持时会
+            // 直接抛错。逐个 try，保证「暂停可用但上一首不可用」这类环境仍能正常播放。
+            function safe(action, fn) {
+                try { navigator.mediaSession.setActionHandler(action, fn); }
+                catch (e) { console.warn('[MediaSession] 动作 ' + action + ' 不受支持，已跳过'); }
+            }
+            safe('play', function() {
                 console.log('[MediaSession] play 动作');
                 try { togglePlay(); } catch (e) {}
             });
-            navigator.mediaSession.setActionHandler('pause', function() {
+            safe('pause', function() {
                 console.log('[MediaSession] pause 动作');
                 try { togglePlay(); } catch (e) {}
             });
-            navigator.mediaSession.setActionHandler('previoustrack', function() {
+            safe('previoustrack', function() {
                 console.log('[MediaSession] previoustrack 动作');
                 try { playPreviousStation(); } catch(e) { console.error('[MediaSession] previoustrack error:', e); }
             });
-            navigator.mediaSession.setActionHandler('nexttrack', function() {
+            safe('nexttrack', function() {
                 console.log('[MediaSession] nexttrack 动作');
                 try { playNextStation(); } catch(e) { console.error('[MediaSession] nexttrack error:', e); }
             });

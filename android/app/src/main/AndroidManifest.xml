@@ -53,6 +53,19 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- 桌面小部件（1×2）：点击播放/暂停 + 前后台 -->
+        <receiver
+            android:name=".RadioWidgetProvider"
+            android:label="寰宇听风"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/radio_widget_info" />
+        </receiver>
+
         <activity
             android:name=".ExitConfirmActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"

@@ -1,22 +1,35 @@
 /**
- * install-hint.js —— PWA 安装引导（iOS Safari 手动引导 + 安卓原生安装）
+ * install-hint.js —— PWA 安装引导（iOS Safari / 鸿蒙 NEXT / 安卓原生安装）
  *
- * iOS 没有 beforeinstallprompt，用户必须在 Safari 里手动「分享 → 添加到主屏幕」，
- * 所以要自己在合适的时机教一遍。规则：
- *   · 只在「未安装 + 手机浏览器」显示
+ * iOS 没有 beforeinstallprompt，用户必须在 Safari 里手动「分享 → 添加到主屏幕」；
+ * 鸿蒙 NEXT 的 ArkWeb 同样不保证触发 beforeinstallprompt，需要手动「添加到桌面」。
+ * 规则：
+ *   · 只在「未安装 + 手机浏览器」显示；原生 APK / iOS App 内一律不显示
  *   · 第二次访问，或第一次成功播放后 8 秒，才弹（一进站就弹会把人赶走）
  *   · 关掉后永久不再自动弹；想再看一次走 #install / 我的页面入口
- *   · 安卓若浏览器支持 beforeinstallprompt，走系统原生安装条
+ *   · 安卓/Huawei Browser 若支持 beforeinstallprompt，走系统原生安装条
  */
 (function () {
     'use strict';
 
     var KEY = 'br_install_hint_v1';
     var ua = navigator.userAgent || '';
+    var isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function'
+        && window.Capacitor.isNativePlatform()) || /BreezeRadio|Capacitor/i.test(ua);
     var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var isAndroid = /Android/.test(ua);
     var isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|Chrome\/|Firefox\//.test(ua);
     var isInApp = /MicroMessenger|Weibo|QQ\/|Alipay|DingTalk|baiduboxapp/i.test(ua);
+    // 纯血鸿蒙 NEXT 的 UA 特征：OpenHarmony / ArkWeb / OHOS。
+    // 「Linux; Android 12; HarmonyOS; HMSCore」是兼容层，能装 APK，不能算进这里。
+    var isHarmonyNext = /OpenHarmony|ArkWeb|OHOS|HarmonyOS[\s/]?[5-9]\b/i.test(ua);
+    var mode = isHarmonyNext ? 'harmony' : (isIOS ? 'ios' : '');
+
+    function eligible() {
+        if (isNative || standalone() || state().off || !mode) return false;
+        if (mode === 'ios') return isSafari && !isInApp;
+        return true;   // 鸿蒙：内置浏览器也弹，文案里引导去系统浏览器
+    }
 
     function standalone() {
         try {
@@ -56,6 +69,8 @@
         + '.brih .step .t b{color:#0d1b3e}'
         + '.brih .kbd{display:inline-flex;align-items:center;gap:3px;border:1px solid #dbe3ef;background:#f7faff;'
         + 'border-radius:6px;padding:1px 6px;font-size:12px;color:#2b6fd8;vertical-align:1px}'
+        + '.brih .inapp{display:none;font-size:12px;color:#c0392b;background:#fff5f3;border:1px solid #ffd9d2;'
+        + 'border-radius:8px;padding:8px 10px;margin:0 0 10px;line-height:1.55;text-align:left}'
         + '.brih .foot{display:flex;align-items:center;justify-content:space-between;margin-top:6px}'
         + '.brih .later{font-size:13px;color:#8b94a6;padding:8px 4px}'
         + '.brih .go{font-size:13px;color:#c0392b;padding:8px 4px}'
@@ -91,6 +106,7 @@
             + '<div class="step"><span class="n">1</span><span class="t"></span></div>'
             + '<div class="step"><span class="n">2</span><span class="t"></span></div>'
             + '<div class="step"><span class="n">3</span><span class="t"></span></div>'
+            + '<div class="inapp"></div>'
             + '<div class="foot"><span class="later" id="brihLater"></span>'
             + '<span class="go" id="brihGuide"></span></div>';
 
@@ -110,8 +126,7 @@
 
     var shown = false;
     function show() {
-        if (standalone() || state().off || shown) return;
-        if (!isIOS || !isSafari || isInApp) return;
+        if (deferred || shown || !eligible()) return;   // 有系统安装条时不重复弹手动引导
         build();
         shown = true;
         requestAnimationFrame(function () {
@@ -129,6 +144,7 @@
 
     // ---------- 触发时机 ----------
     function armTriggers() {
+        if (isNative) return;   // APK / iOS App 内不弹网页安装引导
         var s = state();
         var visits = (s.visits || 0) + 1;
         save({ visits: visits });
@@ -155,7 +171,7 @@
     window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         deferred = e;
-        if (state().off || standalone()) return;
+        if (isNative || state().off || standalone()) return;
         var bar = document.createElement('div');
         bar.className = 'brih-android';
         bar.innerHTML = '<span></span><button class="btn"></button>';
@@ -172,15 +188,26 @@
     function refreshI18n() {
         if (!built) return;
         var i18nT = function (k) { return (window._i18n && window._i18n.t) ? window._i18n.t(k) : k; };
-        sheet.querySelector('h3').textContent = i18nT('installIosTitle');
-        sheet.querySelector('.sub').textContent = i18nT('installIosSub');
-        var steps = ['installIosStep1', 'installIosStep2', 'installIosStep3'];
-        for (var i = 0; i < 3; i++) { sheet.querySelectorAll('.step .t')[i].textContent = i18nT(steps[i]); }
+        var h = mode === 'harmony'
+            ? { title: 'installHarmonyTitle', sub: 'installHarmonySub',
+                steps: ['installHarmonyStep1', 'installHarmonyStep2', 'installHarmonyStep3'] }
+            : { title: 'installIosTitle', sub: 'installIosSub',
+                steps: ['installIosStep1', 'installIosStep2', 'installIosStep3'] };
+        sheet.querySelector('h3').textContent = i18nT(h.title);
+        sheet.querySelector('.sub').textContent = i18nT(h.sub);
+        for (var i = 0; i < 3; i++) { sheet.querySelectorAll('.step .t')[i].textContent = i18nT(h.steps[i]); }
+        var inapp = sheet.querySelector('.inapp');
+        if (isInApp) {
+            inapp.textContent = i18nT('installInAppHint');
+            inapp.style.display = 'block';
+        } else {
+            inapp.style.display = 'none';
+        }
         sheet.querySelector('.later').textContent = i18nT('installLater');
         sheet.querySelector('.go').textContent = i18nT('installGuide');
         var bar = document.querySelector('.brih-android');
         if (bar) {
-            bar.querySelector('span').textContent = i18nT('installAndroidSub');
+            bar.querySelector('span').textContent = i18nT(mode === 'harmony' ? 'installHarmonySub' : 'installAndroidSub');
             bar.querySelector('.btn').textContent = i18nT('installAndroidBtn');
         }
     }

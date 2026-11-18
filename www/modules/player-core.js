@@ -1406,6 +1406,26 @@
                     url: station.url_resolved || station.url || '',
                     ts: Date.now()
                 }));
+                // 桌面小部件：同步"当前播放台"给原生持久化（App 未打开时 Widget 起播用）。
+                // 复用与 setPlaylist 相同的路由/图标口径，保证 Widget 起播地址与 App 内一致。
+                if (window.RadioPlayer && window.RadioPlayer.saveWidgetPlaying) {
+                    var _wRaw = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(station) : '';
+                    if (!_wRaw) _wRaw = (resolveStreamUrl(station)) || '';
+                    _wRaw = _normalizeRoutePrefix(_wRaw);
+                    var _wHls = /\.m3u8(\?|$)/i.test(_wRaw) || String(station.stream_type || '').toLowerCase() === 'hls';
+                    var _wIcon = (window.faviconLocalUrl ? window.faviconLocalUrl(station.favicon) : '')
+                        || station.favicon || station.icon || '';
+                    window.RadioPlayer.saveWidgetPlaying(JSON.stringify({
+                        uuid: station.station_uuid || station.id || '',
+                        name: station.name || '',
+                        url: _wRaw,
+                        icon: _wIcon,
+                        id: String(station.id || station.station_uuid || ''),
+                        delay: station.delay_ms || -1,
+                        codec: _wHls ? 'HLS' : (station.codec || station.stream_type || ''),
+                        auth: (window.getAuthToken ? window.getAuthToken() : '')
+                    }));
+                }
             }
         } catch (e) {}
         // 播放真正开始时主动再同步一次原生播放列表：兜住「点击瞬间 _currentDisplayList 已设、
@@ -2157,6 +2177,17 @@
                 }
             }
             window.RadioPlayer.setPlaylist(JSON.stringify(arr), cur);
+            // 桌面小部件：同一份列表同步持久化（前后台切换在 App 未打开时仍可用）。
+            // 用去掉 displayIndex 的精简数组，减小 SharedPreferences 体积。
+            if (window.RadioPlayer.saveWidgetPlaylist) {
+                var wArr = [];
+                for (var _w = 0; _w < arr.length; _w++) {
+                    var _e = arr[_w];
+                    wArr.push({ uuid: _e.id, name: _e.name, url: _e.url, icon: _e.icon,
+                                id: _e.id, delay: _e.delay, codec: _e.codec, auth: _e.auth });
+                }
+                window.RadioPlayer.saveWidgetPlaylist(JSON.stringify(wArr), cur);
+            }
         } catch (e) {
             console.error('[pushPlaylistToNative] emit error:', e);
         }

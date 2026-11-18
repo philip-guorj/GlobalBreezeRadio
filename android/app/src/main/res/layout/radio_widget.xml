@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- 收音机静态背景（机身/喇叭/调谐窗凹槽/旋钮底座） -->
+    <ImageView
+        android:id="@+id/widget_body"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_radio_body"
+        android:contentDescription="@string/widget_placeholder" />
+
+    <!-- 台名：叠加在右上调谐窗凹槽内（110,46 ~ 154,84） -->
+    <TextView
+        android:id="@+id/widget_name"
+        android:layout_width="46dp"
+        android:layout_height="34dp"
+        android:layout_gravity="top|left"
+        android:layout_marginLeft="110dp"
+        android:layout_marginTop="48dp"
+        android:gravity="center"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#B8F0C8"
+        android:shadowColor="#000000"
+        android:shadowRadius="2"
+        android:text="@string/widget_placeholder" />
+
+    <!-- 上一台图标：左旋钮（中心 46,140） -->
+    <ImageView
+        android:id="@+id/widget_prev"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_gravity="top|left"
+        android:layout_marginLeft="36dp"
+        android:layout_marginTop="130dp"
+        android:src="@drawable/widget_arrow_prev"
+        android:contentDescription="@string/widget_prev" />
+
+    <!-- 播放/暂停图标：中旋钮（中心 90,140） -->
+    <ImageView
+        android:id="@+id/widget_play"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_gravity="top|left"
+        android:layout_marginLeft="77dp"
+        android:layout_marginTop="127dp"
+        android:src="@drawable/widget_ic_play"
+        android:contentDescription="@string/widget_play" />
+
+    <!-- 下一台图标：右旋钮（中心 134,140） -->
+    <ImageView
+        android:id="@+id/widget_next"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_gravity="top|left"
+        android:layout_marginLeft="124dp"
+        android:layout_marginTop="130dp"
+        android:src="@drawable/widget_arrow_next"
+        android:contentDescription="@string/widget_next" />
+
+    <!-- 播放/暂停大热区：覆盖整个喇叭区（易点中） -->
+    <View
+        android:id="@+id/widget_hot_play"
+        android:layout_width="100dp"
+        android:layout_height="100dp"
+        android:layout_gravity="top|left"
+        android:layout_marginLeft="14dp"
+        android:layout_marginTop="54dp"
+        android:background="@android:color/transparent" />
+
+</FrameLayout>

@@ -110,6 +110,16 @@
             tip.textContent = _t('vipWechatTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
             tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
 
+            // 鸿蒙 NEXT / 华为浏览器的内置 WebView（微信、QQ 等）常禁用长按存图与文件选择。
+            // 收款码和上传接口本身可用，这里只补一条可操作的提示，不改支付链路。
+            var inAppHint = null;
+            if (/MicroMessenger|QQ\/|Weibo|Alipay|DingTalk|baiduboxapp/i.test(navigator.userAgent || '')) {
+                inAppHint = document.createElement('div');
+                inAppHint.textContent = _t('vipInAppBrowserHint', '当前在微信/QQ 内置浏览器中，可能无法保存二维码或选择付款截图。请点右上角「⋯」→「在浏览器打开」后重试。');
+                inAppHint.style.cssText = 'font-size:12px;color:#c0392b;background:#fff5f3;border:1px solid #ffd9d2;'
+                    + 'border-radius:8px;padding:8px 10px;margin:0 0 10px;line-height:1.55;text-align:left;';
+            }
+
             // 5.1.1(v)：说明付款不要求注册，邮箱只用于收确认邮件
             var noReg = document.createElement('div');
             noReg.textContent = _t('vipWechatNoReg', '无需注册即可付款开通；邮箱仅用于接收开通确认邮件，不会创建账号');
@@ -189,7 +199,9 @@
             later.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
 
             box.appendChild(h); box.appendChild(sub); box.appendChild(qr);
-            box.appendChild(tip); box.appendChild(noReg); box.appendChild(loginHint); box.appendChild(email); box.appendChild(emailHint);
+            box.appendChild(tip);
+            if (inAppHint) box.appendChild(inAppHint);
+            box.appendChild(noReg); box.appendChild(loginHint); box.appendChild(email); box.appendChild(emailHint);
             box.appendChild(file); box.appendChild(status);
             box.appendChild(submit); box.appendChild(later);
             wrap.appendChild(box);

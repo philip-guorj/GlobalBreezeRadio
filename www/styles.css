@@ -6604,11 +6604,15 @@
     font-weight: 700;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
 }
-/* 语言磁贴「你好」问候语图标：本语种问候词，宽度随词长自适应，字号按字数内联（--greet-fs） */
+/* 语言磁贴「你好」问候语图标：本语种问候词；图标宽固定 66px（盒模型 border-box，内容区 52px），
+   长词自动缩小字号、不撑大图标。字号取两者较小：短词按 11px 上限跟随全局文字档位；
+   长词按 JS 注入的 --greet-w100（100px 基准真实像素宽）反算，使文本 ≤50px 内容区（留 2px 余量）。 */
 .explore-tile-icon.explore-lang-greet {
-    width: auto; min-width: 52px; max-width: 86px; height: 30px;
+    box-sizing: border-box;
+    width: 66px; height: 30px;
     padding: 0 7px; border-radius: 8px;
-    font-size: var(--greet-fs, 11px); line-height: 1; white-space: nowrap;
+    font-size: min(calc(11px * var(--font-scale, 1)), calc(5000px / var(--greet-w100, 234)));
+    line-height: 1; white-space: nowrap; overflow: hidden;
     color: #fff; font-weight: 700;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
 }

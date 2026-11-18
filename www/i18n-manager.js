@@ -1235,6 +1235,25 @@ const translations = {
         vipPendingMail: '已提交，确认邮件已发送至 {0}',
         vipWechatTitle: '开通 VIP 会员',
         vipWechatYear: '1 年',
+        // === PWA 安装引导（补齐中文缺项，否则界面显示裸 key）===
+        installIosTitle: '添加到手机桌面',
+        installIosSub: 'iPhone 不能直接安装网页——两步就好',
+        installIosStep1: '点 Safari 底部中间的「分享 ⇧」按钮',
+        installIosStep2: '在菜单里选「添加到主屏幕」，再点「添加」',
+        installIosStep3: '回桌面点新图标，即可全屏使用、没有地址栏',
+        installLater: '以后再说',
+        installGuide: '查看详细教程 ›',
+        installAndroidSub: '添加到桌面，听电台更方便',
+        installAndroidBtn: '安装',
+        // 鸿蒙 NEXT / 华为浏览器：没有 beforeinstallprompt，需要手动「添加到桌面」
+        installHarmonyTitle: '添加到鸿蒙桌面',
+        installHarmonySub: '鸿蒙系统不支持自动安装，手动添加后即可全屏收听',
+        installHarmonyStep1: '点浏览器底部「菜单」（或右上角「⋮」）',
+        installHarmonyStep2: '选择「添加到桌面」/「添加到主屏幕」',
+        installHarmonyStep3: '确认后回桌面点新图标；锁屏播放由系统媒体面板控制',
+        installInAppHint: '当前在微信/QQ 内打开：请先点右上角「⋯」→「在浏览器打开」，再按上面步骤添加。',
+        mineInstallAction: '添加到桌面',
+        vipInAppBrowserHint: '当前在微信/QQ 内置浏览器中，可能无法保存二维码或选择付款截图。请点右上角「⋯」→「在浏览器打开」后重试。',
         // === 补齐被代码引用但缺词条的项（否则界面显示裸 key 名）===
         aboutDownloadIos: '在 App Store 中打开',
         clearHistory: '清除历史',
@@ -2359,6 +2378,15 @@ const translations = {
         installGuide: 'Read the guide ›',
         installAndroidSub: 'Install on your home screen for fast listening',
         installAndroidBtn: 'Install',
+        // HarmonyOS NEXT / Huawei Browser: no beforeinstallprompt, manual A2HS required
+        installHarmonyTitle: 'Add to HarmonyOS home screen',
+        installHarmonySub: 'HarmonyOS cannot auto-install; add it manually for full-screen listening',
+        installHarmonyStep1: 'Tap the browser "Menu" (or the "⋮" at top right)',
+        installHarmonyStep2: 'Choose "Add to desktop" / "Add to home screen"',
+        installHarmonyStep3: 'Confirm, then open the new icon; lock-screen playback uses the system media panel',
+        installInAppHint: 'Opened inside WeChat/QQ: tap "⋯" → "Open in browser" first, then follow the steps above.',
+        mineInstallAction: 'Add to home screen',
+        vipInAppBrowserHint: 'Inside WeChat/QQ you may not be able to save the QR code or pick a screenshot. Tap "⋯" → "Open in browser" and try again.',
 
         stateNames: {},
     }

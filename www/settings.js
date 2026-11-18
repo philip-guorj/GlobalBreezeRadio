@@ -732,6 +732,18 @@
         // 安卓原生走应用内「检查更新」（安卓无商店上架，应用内下载 APK 是唯一更新通路）；
         // 网页访客额外提供「下载安卓 App（APK）」入口，面向尚未安装的新用户。
         if (!_isNativeContainer) {
+            // 纯血鸿蒙 NEXT（OpenHarmony / ArkWeb）：不能安装 APK，也不该再显示 APK 下载，
+            // 否则用户点了必然失败。改为提供 PWA「添加到桌面」入口。
+            var _isHarmonyNext = /OpenHarmony|ArkWeb|OHOS|HarmonyOS[\s/]?[5-9]\b/i.test(navigator.userAgent || '');
+            var _installAct = document.getElementById('mineInstallHintAction');
+            if (_installAct && _isHarmonyNext) {
+                var _apkAct = document.getElementById('mineApkRowAction');
+                if (_apkAct) _apkAct.style.display = 'none';
+                _installAct.textContent = (window.t || function (x) { return x; })('mineInstallAction');
+                if (_installAct.textContent === 'mineInstallAction') _installAct.textContent = '添加到桌面';
+                _installAct.style.display = '';
+                return;
+            }
             // 网页端：iOS 浏览器装不了 APK，保持原样（卡片一行无动作）；其它浏览器把
             // APK 下载入口并入标题行右侧（一行化），并收起应用内「检查更新」。
             // 独立的「下载安卓 App（APK）」下行已不再显示（入口即标题行动作）。

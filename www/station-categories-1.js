@@ -1054,6 +1054,21 @@
         var first = String(_tileLangDisp(code)).charAt(0).toUpperCase();
         return { emoji: first || '🗣', grad: ['#37474f', '#90a4ae'], glyph: !!first };
     }
+    // 问候语真实像素宽度测量（供 CSS 反算字号）：canvas 在系统字体栈 700 100px 下测宽，与 span 渲染一致。
+    // 返回 100px 基准下的宽度数值（无单位），CSS 用 min() 兼顾「短词跟随档位」与「长词缩小不撑大图标」。
+    var _greetMeasureCanvas = null;
+    function _greetWidth100(g) {
+        try {
+            if (!_greetMeasureCanvas) {
+                _greetMeasureCanvas = document.createElement('canvas');
+            }
+            var ctx = _greetMeasureCanvas.getContext('2d');
+            ctx.font = '700 100px -apple-system, "system-ui", "Segoe UI", "Microsoft YaHei", sans-serif';
+            return Math.ceil(ctx.measureText(g).width);
+        } catch (e) {
+            return 234; // 兜底：按拉丁短词宽度，CSS 会截到 11px 上限
+        }
+    }
     function _langGreet(code) {
         return _LANG_GREET[_langServerName(code)] || _LANG_GREET[code] || null;
     }
@@ -1202,14 +1217,6 @@
                     }
                 });
                 chosen.sort(function(a, b) { return b.total - a.total; });
-                // 1474：图标改成本语种的「你好」（旧 003 版就是这个口径，CSS 里已有 .explore-lang-greet）
-                var _greetFs = function (g) {
-                    var w = 0;
-                    for (var ci = 0; ci < g.length; ci++) {
-                        w += /[\u3000-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/.test(g.charAt(ci)) ? 1 : 0.55;
-                    }
-                    return Math.max(10, Math.min(15, Math.floor(66 / Math.max(w, 1))));
-                };
                 var langTiles = chosen.map(function(d, i) {
                     var key = _langServerName(d.code);      // en → english（服务端 /stations 语种筛选用的口径）
                     var meta = _exploreLangMeta(key);
@@ -1218,7 +1225,7 @@
                     return '<button class="explore-tile" style="--tile-grad: linear-gradient(135deg, '
                             + meta.grad[0] + ' 0%, ' + meta.grad[1] + ' 100%); animation-delay:' + (i * 30) + 'ms" '
                             + 'onclick="_exploreTileLang(\'' + key + '\')">'
-                        + '<span class="explore-tile-icon explore-lang-greet" style="--greet-fs:' + _greetFs(greet) + 'px">'
+                        + '<span class="explore-tile-icon explore-lang-greet" style="--greet-w100:' + _greetWidth100(greet) + '">'
                             + _escapeHtml(greet) + '</span>'
                         + '<span class="explore-tile-name">' + _escapeHtml(_tileLangDisp(key)) + '</span>'
                         + (badge ? '<span class="explore-tile-badge">' + badge + '</span>' : '')

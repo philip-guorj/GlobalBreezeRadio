@@ -589,6 +589,31 @@
                             var u = this.getAttribute('data-uuid');
                             var n = this.getAttribute('data-name');
                             localStorage.setItem('radioAutoPlayCustomUuid', u);
+                            // 桌面小部件：把设置的"默认台"完整信息同步给原生（无播放记录时 Widget 播它）
+                            try {
+                                if (window.RadioPlayer && window.RadioPlayer.saveWidgetDefault) {
+                                    var _f = null;
+                                    for (var _fi = 0; _fi < favs.length; _fi++) {
+                                        var _fu = String(favs[_fi].station_uuid || favs[_fi].station_id || favs[_fi].id || '');
+                                        if (_fu === u) { _f = favs[_fi]; break; }
+                                    }
+                                    if (_f) {
+                                        var _fRaw = _f.url_resolved || _f.url || '';
+                                        var _fHls = /\.m3u8(\?|$)/i.test(_fRaw)
+                                            || String(_f.stream_type || '').toLowerCase() === 'hls';
+                                        window.RadioPlayer.saveWidgetDefault(JSON.stringify({
+                                            uuid: u,
+                                            name: _f.name || n || '',
+                                            url: _fRaw,
+                                            icon: (_f.favicon && _f.favicon !== 'null') ? _f.favicon : '',
+                                            id: String(_f.id || u),
+                                            delay: _f.delay_ms || -1,
+                                            codec: _fHls ? 'HLS' : (_f.codec || _f.stream_type || ''),
+                                            auth: (window.getAuthToken ? window.getAuthToken() : '')
+                                        }));
+                                    }
+                                }
+                            } catch (e) {}
                             _picked = true;
                             close();
                             if (window.refreshMinePage) window.refreshMinePage();

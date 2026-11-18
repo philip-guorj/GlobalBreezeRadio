@@ -956,6 +956,28 @@ public class AudioInterface {
         return cmd;
     }
 
+    // ====== 桌面小部件：把播放状态持久化给 Widget 读（App 未打开时仍可用） ======
+    // JS 侧在切台/设列表/设默认台时调用，写入独立 SharedPreferences；
+    // RadioWidgetProvider 直接读 WidgetStateStore，无需 WebView。
+
+    /** 保存"当前播放台"给小部件（json: {uuid,name,url,icon,id,delay,codec,auth}）。 */
+    @android.webkit.JavascriptInterface
+    public void saveWidgetPlaying(String json) {
+        WidgetStateStore.savePlaying(context, json);
+    }
+
+    /** 保存完整播放列表 + 当前索引给小部件（json: 台对象数组）。 */
+    @android.webkit.JavascriptInterface
+    public void saveWidgetPlaylist(String json, int index) {
+        WidgetStateStore.savePlaylist(context, json, index);
+    }
+
+    /** 保存"默认台"（自动播放栏目自定义的台）给小部件。 */
+    @android.webkit.JavascriptInterface
+    public void saveWidgetDefault(String json) {
+        WidgetStateStore.saveDefault(context, json);
+    }
+
     private String escapeJson(String s) {
         if (s == null) return "";
         return s.replace("\\", "\\\\")
