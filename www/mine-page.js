@@ -231,6 +231,19 @@
         setText('mineGroupAboutTitle', t('mineGroupAbout', '关于与支持'));
         setText('mineGroupAboutSub', t('mineGroupAboutSub', '版本/帮助/反馈'));
         setText('mineAddWidgetTitle', t('mineAddWidget', '添加桌面小组件'));
+        // 小组件配色：标题 + 三个色板名
+        setText('mineWidgetThemeLabel', t('mineWidgetTheme', '小组件配色'));
+        var _themeNames = {
+            silver: t('mineWidgetThemeSilver', '亮银'),
+            orange: t('mineWidgetThemeOrange', '橙红'),
+            dark: t('mineWidgetThemeDark', '深空灰')
+        };
+        var _themeBtns = document.querySelectorAll('.mine-widget-theme');
+        for (var _ti = 0; _ti < _themeBtns.length; _ti++) {
+            var _key = _themeBtns[_ti].getAttribute('data-widget-theme');
+            var _lab = _themeBtns[_ti].querySelector('.mine-widget-theme-name');
+            if (_lab && _themeNames[_key]) _lab.textContent = _themeNames[_key];
+        }
         var btn = $('sppMiniTimerBtn');
         if (btn) btn.title = t('mineTimerTitle', '⏱ 定时关闭');
         // 下载管理页副标
@@ -291,6 +304,7 @@
         var rp = window.RadioPlayer;
         var ok = !!(rp && typeof rp.requestAddRadioWidget === 'function');
         card.style.display = ok ? '' : 'none';
+        if (ok) syncWidgetTheme();   // 卡片可见时才读原生主题，避免无谓桥调用
     }
 
     window.mineAddWidget = function () {
@@ -305,6 +319,38 @@
         if (code === 1) widgetToast(t('mineAddWidgetOk', '已发起添加请求，请在桌面确认放置'));
         else if (code === 0) widgetToast(t('mineAddWidgetOld', '需要 Android 8.0 及以上系统'));
         else widgetToast(t('mineAddWidgetFail', '当前桌面不支持，请长按桌面空白处 → 小组件，手动添加「寰宇听风」'));
+    };
+
+    // ---------- 小组件配色主题（仅原生；与「添加小组件」同卡片） ----------
+    var WIDGET_THEMES = ['silver', 'orange', 'dark'];
+
+    /** 高亮当前选中的色板：选中项加主题橙描边 + 淡底 */
+    function markWidgetTheme(theme) {
+        var cur = WIDGET_THEMES.indexOf(theme) >= 0 ? theme : 'silver';
+        var btns = document.querySelectorAll('.mine-widget-theme');
+        for (var i = 0; i < btns.length; i++) {
+            var on = btns[i].getAttribute('data-widget-theme') === cur;
+            btns[i].style.borderColor = on ? 'var(--accent, #c15f3c)' : 'rgba(128,128,140,.28)';
+            btns[i].style.background = on ? 'rgba(193,95,60,.10)' : 'transparent';
+            btns[i].style.opacity = on ? '1' : '.8';
+        }
+    }
+
+    /** 从原生读当前主题，同步色板高亮（App 启动 / 卡片显示时调用） */
+    function syncWidgetTheme() {
+        var rp = window.RadioPlayer;
+        if (!rp || typeof rp.getWidgetTheme !== 'function') return;
+        var cur = '';
+        try { cur = rp.getWidgetTheme(); } catch (e) { cur = ''; }
+        markWidgetTheme(cur);
+    }
+
+    window.mineSetWidgetTheme = function (theme) {
+        var rp = window.RadioPlayer;
+        if (!rp || typeof rp.setWidgetTheme !== 'function') return;
+        try { rp.setWidgetTheme(theme); } catch (e) { /* 老版本无此桥，静默 */ }
+        markWidgetTheme(theme);
+        widgetToast(t('mineWidgetThemeOk', '小组件配色已更新'));
     };
 
     // ---------- 初始化 ----------

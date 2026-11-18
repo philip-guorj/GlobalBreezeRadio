@@ -29,6 +29,7 @@ public final class WidgetStateStore {
     public static final String KEY_SOURCES  = "sources";   // [{"key","label","list":[{台对象},...]}, ...]
     public static final String KEY_SOURCE_INDEX = "source_index"; // 当前源在 sources 中的索引
     public static final String KEY_PENDING_SRC = "pending_source_key"; // widget 切源待同步给 App 的 key
+    public static final String KEY_THEME = "theme"; // 小组件配色主题：silver(默认)/orange/dark
 
     private WidgetStateStore() {}
 
@@ -71,6 +72,26 @@ public final class WidgetStateStore {
     }
     public static String pendingSourceKey(Context c) { return prefs(c).getString(KEY_PENDING_SRC, null); }
     public static void clearPendingSourceKey(Context c) { prefs(c).edit().remove(KEY_PENDING_SRC).apply(); }
+
+    /** 小组件配色主题：silver（默认）/ orange / dark。App 内切换后写入，widget 读它取色。 */
+    public static void saveTheme(Context c, String theme) {
+        String t = normalizeTheme(theme);
+        prefs(c).edit().putString(KEY_THEME, t).apply();
+    }
+
+    public static String getTheme(Context c) {
+        return normalizeTheme(prefs(c).getString(KEY_THEME, THEME_SILVER));
+    }
+
+    /** 只接受已知主题值，非法值（含 null / 旧版本残留）一律回落亮银，避免 widget 取不到资源。 */
+    private static String normalizeTheme(String t) {
+        if (THEME_ORANGE.equals(t) || THEME_DARK.equals(t)) return t;
+        return THEME_SILVER;
+    }
+
+    public static final String THEME_SILVER = "silver";
+    public static final String THEME_ORANGE = "orange";
+    public static final String THEME_DARK = "dark";
 
     /** 按 uuid 在列表中找台；找不到返回 null。 */
     public static JSONObject findByUuid(String json, String uuid) {

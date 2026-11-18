@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 台名窗：深灰黑圆角 + 深灰描边（拉伸无损）。
-     亮银机身上保持深底，浅绿台名才有足够对比。 -->
+<!-- 台名窗 · 亮银主题：深灰黑底 + 灰描边（衬托浅绿台名） -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="#23262B" />

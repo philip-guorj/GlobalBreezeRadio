@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 机身底色：亮银对角渐变 + 深灰描边（用户 1621 指定亮银色）。
-     shape 拉伸无损，任意 widget 尺寸下不会错位。 -->
+<!-- 机身底色 · 亮银主题（默认）：亮银对角渐变 + 深灰描边 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient

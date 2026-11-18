@@ -994,6 +994,26 @@ public class AudioInterface {
     }
 
     /**
+     * 保存小组件配色主题（silver / orange / dark），写完后立即刷新所有桌面实例。
+     * 供「我的 → 小组件主题」选择器调用。
+     */
+    @android.webkit.JavascriptInterface
+    public void setWidgetTheme(String theme) {
+        WidgetStateStore.saveTheme(context, theme);
+        try {
+            RadioWidgetProvider.refreshAllWidgets(context);
+        } catch (Throwable t) {
+            android.util.Log.w("AudioInterface", "刷新小部件失败: " + t);
+        }
+    }
+
+    /** 读当前小组件主题（App 启动时同步选择器高亮态）。 */
+    @android.webkit.JavascriptInterface
+    public String getWidgetTheme() {
+        return WidgetStateStore.getTheme(context);
+    }
+
+    /**
      * App 启动时读 widget 上最后一次切的源 key，用于反向同步极简页下拉列表。
      * 读完即清（一次性），避免下次启动重复应用旧的 widget 选择。
      * 返回空串表示 widget 未切过源 / 非原生环境。
