@@ -1,9 +1,12 @@
 package com.globalbreeze.radio;
 
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.os.Build;
 import android.util.Log;
 
 import androidx.media3.common.MimeTypes;
@@ -976,6 +979,56 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void saveWidgetDefault(String json) {
         WidgetStateStore.saveDefault(context, json);
+    }
+
+    /** 保存多源切台数据（json: [{key,label,list:[台对象...]},...], sourceIndex）。 */
+    @android.webkit.JavascriptInterface
+    public void saveWidgetSources(String json, int sourceIndex) {
+        WidgetStateStore.saveSources(context, json, sourceIndex);
+    }
+
+    /**
+     * App 启动时读 widget 上最后一次切的源 key，用于反向同步极简页下拉列表。
+     * 读完即清（一次性），避免下次启动重复应用旧的 widget 选择。
+     * 返回空串表示 widget 未切过源 / 非原生环境。
+     */
+    @android.webkit.JavascriptInterface
+    public String consumeWidgetSourceKey() {
+        String src = WidgetStateStore.pendingSourceKey(context);
+        WidgetStateStore.clearPendingSourceKey(context);
+        return src == null ? "" : src;
+    }
+
+    /** 供 widget 点击切源后写入待同步 key（RadioWidgetProvider 直接调 Store，这里给 JS 兜底读）。 */
+    @android.webkit.JavascriptInterface
+    public String getWidgetSources() {
+        String s = WidgetStateStore.getSources(context);
+        return s == null ? "" : s;
+    }
+
+    /**
+     * 从 App 内请求把桌面小部件固定到桌面（Android 8.0 / API 26+）。
+     * 返回码：0=环境不支持（系统版本过低 / 无 AppWidgetManager）；
+     *        1=已向系统提交 pin 请求（用户仍需在系统弹窗中确认放置，无法静默添加）；
+     *       -1=系统拒绝或启动器不支持（ColorOS 等国产 ROM 可能返回 false）。
+     * JS 侧据此给引导文案；真正是否添加成功取决于启动器，无法在 App 内可靠回读。
+     */
+    @android.webkit.JavascriptInterface
+    public int requestAddRadioWidget() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return 0;
+        try {
+            AppWidgetManager awm = AppWidgetManager.getInstance(context);
+            if (awm == null) return 0;
+            ComponentName cn = new ComponentName(context, RadioWidgetProvider.class);
+            boolean accepted = false;
+            if (awm.isRequestPinAppWidgetSupported()) {
+                accepted = awm.requestPinAppWidget(cn, null, null);
+            }
+            return accepted ? 1 : -1;
+        } catch (Throwable t) {
+            Log.w(TAG, "requestPinAppWidget 失败: " + t.getMessage());
+            return -1;
+        }
     }
 
     private String escapeJson(String s) {

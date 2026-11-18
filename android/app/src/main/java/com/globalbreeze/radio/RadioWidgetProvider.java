@@ -14,10 +14,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 寰宇听风桌面小部件（1×2，4 热区）：
- *   · 主区（图标 + 台名）→ 播放/暂停切换
- *   · 左 ‹              → 上一台（持久化播放列表环绕）
- *   · 右 ›              → 下一台
+ * 寰宇听风桌面小部件（4×3 横条信息条，250dp × 180dp）：
+ *   · 顶部台名窗               → 播放/暂停切换
+ *   · 中部左右喇叭 + 脉冲柱动画  → 播放/暂停切换（大热区）
+ *   · 底部三旋钮 ▶/❚❚ / ‹ / › → 播放/暂停、上一台、下一台（持久化播放列表环绕）
  *
  * 数据来源：WidgetStateStore（App 在线时由 JS 经 AudioInterface 桥写入），
  * App 未打开时直接读 SharedPreferences，不依赖 WebView / 内存播放列表。
@@ -31,13 +31,15 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     static final String ACT_TOGGLE = "com.globalbreeze.radio.widget.TOGGLE";
     static final String ACT_NEXT   = "com.globalbreeze.radio.widget.NEXT";
     static final String ACT_PREV   = "com.globalbreeze.radio.widget.PREV";
+    static final String ACT_SRC    = "com.globalbreeze.radio.widget.SRC"; // 切源（我的收藏/猜你喜欢…）
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent != null ? intent.getAction() : null;
-        if (ACT_TOGGLE.equals(action) || ACT_NEXT.equals(action) || ACT_PREV.equals(action)) {
+        if (ACT_TOGGLE.equals(action) || ACT_NEXT.equals(action) || ACT_PREV.equals(action)
+                || ACT_SRC.equals(action)) {
             handleClick(context, action);
-            // 点击后刷新所有本组件小部件（更新播放/暂停图标、台名）
+            // 点击后刷新所有本组件小部件（更新播放/暂停图标、台名、源标签）
             refreshAll(context);
             return;
         }
@@ -64,22 +66,30 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         JSONObject station = currentStation(context);
         String name = (station != null) ? station.optString("name", "") : "";
         if (name == null || name.isEmpty()) name = context.getString(R.string.widget_placeholder);
-        // 调谐窗很窄（约 10 字符），过长台名截断显示
-        if (name.length() > 12) name = name.substring(0, 11) + "…";
+        // 台名窗缩到 126dp / 12sp（右上调谐窗），约 10 个中文字，留余量截到 10 字
+        if (name.length() > 11) name = name.substring(0, 10) + "…";
         views.setTextViewText(R.id.widget_name, name);
+
+        // 切源标签：显示当前源 label（如"我的收藏"）；无多源数据时显示默认文案
+        String srcLabel = currentSourceLabel(context);
+        views.setTextViewText(R.id.widget_src, srcLabel);
 
         boolean playing = isPlaying();
         views.setImageViewResource(R.id.widget_play,
-                playing ? R.drawable.widget_ic_pause : R.drawable.widget_ic_play);
+                playing ? R.drawable.widget_knob_pause : R.drawable.widget_knob_play);
         views.setContentDescription(R.id.widget_play,
                 playing ? context.getString(R.string.widget_pause) : context.getString(R.string.widget_play));
 
-        // 热区：喇叭大区 + 中旋钮（播放/暂停）；左右旋钮（切台）
-        views.setOnClickPendingIntent(R.id.widget_hot_play, pi(context, ACT_TOGGLE, id + 1000));
-        views.setOnClickPendingIntent(R.id.widget_play, pi(context, ACT_TOGGLE, id));
-        views.setOnClickPendingIntent(R.id.widget_name, pi(context, ACT_TOGGLE, id + 2000));
+        // 方案 C 布局：三旋钮为「底座+图标合一」素材，图标格子本身就是热区，
+        // 不再需要单独透明热区（旧 fitXY 背景图时代的坐标对准问题已随布局根除）。
         views.setOnClickPendingIntent(R.id.widget_prev, pi(context, ACT_PREV, id));
+        views.setOnClickPendingIntent(R.id.widget_play, pi(context, ACT_TOGGLE, id));
         views.setOnClickPendingIntent(R.id.widget_next, pi(context, ACT_NEXT, id));
+        views.setOnClickPendingIntent(R.id.widget_name, pi(context, ACT_TOGGLE, id + 2000));
+        // 切源：整条胶囊（框 + TextView + 热区）点击切源
+        views.setOnClickPendingIntent(R.id.widget_src_box, pi(context, ACT_SRC, id + 3000));
+        views.setOnClickPendingIntent(R.id.widget_src, pi(context, ACT_SRC, id));
+        views.setOnClickPendingIntent(R.id.widget_src_hot, pi(context, ACT_SRC, id + 3000));
 
         awm.updateAppWidget(id, views);
     }
@@ -91,7 +101,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 播放/暂停 + 前后台 统一入口。 */
+    /** 播放/暂停 + 前后台 + 切源 统一入口。 */
     private void handleClick(Context context, String action) {
         boolean playing = isPlaying();
         if (ACT_TOGGLE.equals(action)) {
@@ -104,10 +114,57 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             }
             return;
         }
+        if (ACT_SRC.equals(action)) {
+            switchSource(context);
+            return;
+        }
         // 上一台 / 下一台：从持久化列表环绕
         JSONObject target = skip(context, ACT_NEXT.equals(action));
         if (target != null) sendPlay(context, target);
         // 列表未就绪 → 不动作（保持当前播放），符合"先打开 App 才有切台列表"的约束
+    }
+
+    /**
+     * 切源：读多源列表 → 索引环绕 +1 → 把新源的 list 写成当前播放列表（前后台即用新列表），
+     * 并记录 pending key 供 App 下次启动反向同步极简页。无多源数据时原地不动。
+     */
+    private void switchSource(Context c) {
+        String srcJson = WidgetStateStore.getSources(c);
+        if (srcJson == null) return;
+        try {
+            JSONArray sources = new JSONArray(srcJson);
+            int n = sources.length();
+            if (n == 0) return;
+            int cur = WidgetStateStore.getSourceIndex(c);
+            if (cur < 0 || cur >= n) cur = 0;
+            int next = (cur + 1) % n;
+            JSONObject srcObj = sources.getJSONObject(next);
+            JSONArray list = srcObj.optJSONArray("list");
+            if (list == null || list.length() == 0) return; // 空源：不切
+            // 写当前源索引 + pending key（App 启动消费）
+            WidgetStateStore.saveSourceIndex(c, next);
+            WidgetStateStore.setPendingSourceKey(c, srcObj.optString("key", ""));
+            // 把新源列表写成当前播放列表：前后台切台随即用新源；索引归零
+            WidgetStateStore.savePlaylist(c, list.toString(), 0);
+            Log.d(TAG, "切源 → " + srcObj.optString("label", "") + " (" + list.length() + " 台)");
+        } catch (Exception e) {
+            Log.w(TAG, "switchSource 失败: " + e.getMessage());
+        }
+    }
+
+    /** 当前源的展示文案：有源数据用其 label，否则默认。 */
+    private String currentSourceLabel(Context c) {
+        String srcJson = WidgetStateStore.getSources(c);
+        if (srcJson == null) return "我的收藏";
+        try {
+            JSONArray sources = new JSONArray(srcJson);
+            int idx = WidgetStateStore.getSourceIndex(c);
+            if (idx >= 0 && idx < sources.length()) {
+                String lab = sources.getJSONObject(idx).optString("label", "");
+                if (lab != null && !lab.isEmpty()) return lab;
+            }
+        } catch (Exception e) {}
+        return "我的收藏";
     }
 
     private JSONObject currentStation(Context c) {

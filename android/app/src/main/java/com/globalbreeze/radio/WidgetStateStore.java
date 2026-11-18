@@ -11,10 +11,12 @@ import org.json.JSONObject;
  * 桌面小部件状态存储（桥接层）。
  *
  * App 在线时由 JS 经 AudioInterface 的 @JavascriptInterface 方法把
- * 「当前播放台 / 完整播放列表 / 默认台（自动播放自定义台）」写入本 Store；
+ * 「当前播放台 / 完整播放列表 / 默认台（自动播放自定义台）/ 多源切台列表」写入本 Store；
  * App 未打开时桌面小部件直接读本 Store 起播，不依赖 WebView / 内存列表。
  *
- * 三份数据各自独立存为 JSON 字符串（SharedPreferences 轻量、进程死亡后仍在）。
+ * 四份数据各自独立存为 JSON 字符串（SharedPreferences 轻量、进程死亡后仍在）。
+ * 多源结构 KEY_SOURCES = [{"key","label","list":[{台对象},...]}, ...]，
+ * 与 KEY_SOURCE_INDEX（当前源索引）配套，供 widget 切源行点击换整套列表。
  */
 public final class WidgetStateStore {
     private static final String TAG = "WidgetStateStore";
@@ -24,6 +26,9 @@ public final class WidgetStateStore {
     public static final String KEY_PLAYLIST = "playlist";  // [{"uuid","name","url","icon","id","delay","codec","auth"}, ...]
     public static final String KEY_INDEX    = "index";     // 当前台在列表中的索引
     public static final String KEY_DEFAULT  = "default";   // 默认台，结构同 playing
+    public static final String KEY_SOURCES  = "sources";   // [{"key","label","list":[{台对象},...]}, ...]
+    public static final String KEY_SOURCE_INDEX = "source_index"; // 当前源在 sources 中的索引
+    public static final String KEY_PENDING_SRC = "pending_source_key"; // widget 切源待同步给 App 的 key
 
     private WidgetStateStore() {}
 
@@ -43,10 +48,29 @@ public final class WidgetStateStore {
         prefs(c).edit().putString(KEY_DEFAULT, json).apply();
     }
 
+    /** 保存多源切台列表 + 当前源索引（JS 在线时写入，供 widget 切源行换整套列表）。 */
+    public static void saveSources(Context c, String json, int sourceIndex) {
+        prefs(c).edit().putString(KEY_SOURCES, json).putInt(KEY_SOURCE_INDEX, sourceIndex).apply();
+    }
+
+    /** widget 点击切源时只改当前源索引，不重传整份列表。 */
+    public static void saveSourceIndex(Context c, int sourceIndex) {
+        prefs(c).edit().putInt(KEY_SOURCE_INDEX, sourceIndex).apply();
+    }
+
     public static String getPlaying(Context c)  { return prefs(c).getString(KEY_PLAYING, null); }
     public static String getPlaylist(Context c) { return prefs(c).getString(KEY_PLAYLIST, null); }
     public static int    getIndex(Context c)    { return prefs(c).getInt(KEY_INDEX, 0); }
     public static String getDefault(Context c)  { return prefs(c).getString(KEY_DEFAULT, null); }
+    public static String getSources(Context c)  { return prefs(c).getString(KEY_SOURCES, null); }
+    public static int    getSourceIndex(Context c) { return prefs(c).getInt(KEY_SOURCE_INDEX, 0); }
+
+    /** widget 切源后写入待同步 key；App 启动消费一次后清除。 */
+    public static void setPendingSourceKey(Context c, String key) {
+        prefs(c).edit().putString(KEY_PENDING_SRC, key == null ? "" : key).apply();
+    }
+    public static String pendingSourceKey(Context c) { return prefs(c).getString(KEY_PENDING_SRC, null); }
+    public static void clearPendingSourceKey(Context c) { prefs(c).edit().remove(KEY_PENDING_SRC).apply(); }
 
     /** 按 uuid 在列表中找台；找不到返回 null。 */
     public static JSONObject findByUuid(String json, String uuid) {

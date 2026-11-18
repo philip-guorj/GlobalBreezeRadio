@@ -10,4 +10,6 @@
     <string name="widget_pause">暂停</string>
     <string name="widget_prev">上一台</string>
     <string name="widget_next">下一台</string>
+    <string name="widget_src_default">我的收藏</string>
+    <string name="widget_brand">寰宇听风 · GLOBAL BREEZE</string>
 </resources>

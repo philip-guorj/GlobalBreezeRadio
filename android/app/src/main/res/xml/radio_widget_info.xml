@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 默认 4×3 横条（250dp × 180dp），允许横向纵向拖拽：
+     方案 C 比例化布局下任意尺寸元素都不错位（shape 底色 + fitCenter 素材 + weight 落位）。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="180dp"
+    android:minWidth="250dp"
     android:minHeight="180dp"
-    android:targetCellWidth="2"
-    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/radio_widget"
-    android:previewImage="@drawable/widget_radio_body"
-    android:resizeMode="none"
+    android:previewImage="@drawable/widget_preview"
+    android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />
