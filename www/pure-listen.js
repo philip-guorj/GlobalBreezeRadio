@@ -398,6 +398,74 @@
             state.seqSig = '';
             refreshSeqIfChanged();
         }
+        syncWidgetSources(); // 桌面 widget：切源后把各源列表写入原生存储
+    }
+
+    // ====== 桌面 widget 多源切台：JS → 原生 同步 ======
+    // widget 的切源行点击后，要在 App 未打开时也能换整套列表，故需把所有源的
+    // 精简列表预写进 SharedPreferences。字段与 player-core saveWidgetPlaylist 一致：
+    // {uuid,name,url,icon,id,delay,codec,auth}。url 需带 direct:// / tencent:// 前缀时
+    // 保留原样（widget 侧 routeUrl 会还原）；这里从卡片对象取 url_resolved || url。
+    function _widgetStation(st) {
+        if (!st) return null;
+        var raw = String(st.url_resolved || st.url || '').trim();
+        if (!raw) raw = (typeof window.getAudioUrl === 'function') ? window.getAudioUrl(st) : '';
+        if (!raw) return null;
+        var hls = /\.m3u8(\?|$)/i.test(raw) || String(st.stream_type || '').toLowerCase() === 'hls';
+        var icon = (st.favicon && st.favicon !== 'null') ? st.favicon : (st.icon || '');
+        return {
+            uuid: st.station_uuid || st.id || '',
+            name: st.name || '',
+            url: raw,
+            icon: icon,
+            id: String(st.id || st.station_uuid || ''),
+            delay: st.delay_ms || -1,
+            codec: hls ? 'HLS' : (st.codec || st.stream_type || ''),
+            auth: (window.getAuthToken ? window.getAuthToken() : '')
+        };
+    }
+
+    function syncWidgetSources() {
+        try {
+            var rp = window.RadioPlayer;
+            if (!rp || typeof rp.saveWidgetSources !== 'function') return;
+            var out = [];
+            var active = getListSource();
+            var activeIdx = 0;
+            for (var i = 0; i < srcSections.length; i++) {
+                var sc = srcSections[i];
+                var list = (typeof window._recommendSectionList === 'function')
+                    ? window._recommendSectionList(sc.key) : [];
+                if (!Array.isArray(list) || !list.length) continue; // 无数据的源不写，避免 widget 切到空源
+                var wList = [];
+                for (var j = 0; j < list.length; j++) {
+                    var ws = _widgetStation(list[j]);
+                    if (ws) wList.push(ws);
+                }
+                if (!wList.length) continue;
+                if (sc.key === active) activeIdx = out.length;
+                out.push({ key: sc.key, label: t(sc.i18n, sc.fb), list: wList });
+            }
+            if (!out.length) return;
+            rp.saveWidgetSources(JSON.stringify(out), activeIdx);
+        } catch (e) {
+            console.warn('[pure-listen] syncWidgetSources 失败:', e && e.message);
+        }
+    }
+
+    // App 启动时消费 widget 上最后一次切的源 key，反向同步极简页列表源。
+    // 一次性（原生读完即清），避免每次启动都覆盖用户在 App 内的选择。
+    function consumeWidgetSourceOnce() {
+        try {
+            var rp = window.RadioPlayer;
+            if (!rp || typeof rp.consumeWidgetSourceKey !== 'function') return;
+            var key = rp.consumeWidgetSourceKey();
+            if (!key) return;
+            if (validSrc(key)) {
+                try { localStorage.setItem(LIST_KEY, key); } catch (e) {}
+                syncSrcUI();
+            }
+        } catch (e) {}
     }
     function sameSrcList(next) {
         if (!next || next.length !== srcSections.length) return false;
@@ -2180,7 +2248,9 @@
             // （真机实测：连续切 auto/h/v，行值一直卡在"互换"、高亮一直卡在 swap）。
             try { syncFoldAxisEntry(); } catch (e) {}
             return val;
-        }
+        },
+        // 桌面 widget 多源同步（列表加载完成后由外部调用，补写 widget 存储）
+        syncWidgetSources: syncWidgetSources
     };
 
     // ---------- 极简模式：点击电台播放后自动弹出极简页 ----------
@@ -2328,6 +2398,24 @@
         // setupMineHub 若在此之后完成（脚本顺序不定），再同步一次
         setTimeout(run, 400);
         setTimeout(run, 1200);
+    })();
+
+    // ====== 桌面 widget：启动反向同步 + 列表就绪后补写多源 ======
+    (function initWidgetSync() {
+        function run() {
+            try { consumeWidgetSourceOnce(); } catch (e) {}
+            try { syncWidgetSources(); } catch (e) {}
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { setTimeout(run, 100); });
+        } else {
+            setTimeout(run, 100);
+        }
+        // 栏目数据异步加载（主页渲染/收藏同步），多档补写确保 widget 拿到各源列表
+        setTimeout(run, 1200);
+        setTimeout(run, 3500);
+        window.addEventListener('br:auth-changed', function () { setTimeout(run, 300); });
+        window.addEventListener('favorites-changed', function () { setTimeout(run, 300); });
     })();
 
     console.log('[pure-listen] 模块加载完成');

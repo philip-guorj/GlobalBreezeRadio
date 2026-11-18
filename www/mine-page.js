@@ -230,6 +230,7 @@
         setText('mineGroupDataSub', t('mineGroupDataSub', '云端同步/缓存'));
         setText('mineGroupAboutTitle', t('mineGroupAbout', '关于与支持'));
         setText('mineGroupAboutSub', t('mineGroupAboutSub', '版本/帮助/反馈'));
+        setText('mineAddWidgetTitle', t('mineAddWidget', '添加桌面小组件'));
         var btn = $('sppMiniTimerBtn');
         if (btn) btn.title = t('mineTimerTitle', '⏱ 定时关闭');
         // 下载管理页副标
@@ -269,10 +270,51 @@
         });
     }
 
+    // ---------- 添加桌面小组件（仅 Android 原生 + 桥可用时显示） ----------
+    function widgetToast(msg) {
+        var el = $('brWidgetToast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'brWidgetToast';
+            el.style.cssText = 'position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16000;background:rgba(20,16,14,.92);color:#fff;padding:9px 16px;border-radius:9999px;font-size:13px;line-height:1.35;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;pointer-events:none;opacity:0;transition:opacity .18s ease;max-width:86vw;white-space:normal;text-align:center;';
+            document.body.appendChild(el);
+        }
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.style.opacity = '0'; }, 3200);
+    }
+
+    function refreshWidgetCard() {
+        var card = $('mineAddWidgetCard');
+        if (!card) return;
+        var rp = window.RadioPlayer;
+        var ok = !!(rp && typeof rp.requestAddRadioWidget === 'function');
+        card.style.display = ok ? '' : 'none';
+    }
+
+    window.mineAddWidget = function () {
+        var rp = window.RadioPlayer;
+        if (!rp || typeof rp.requestAddRadioWidget !== 'function') {
+            widgetToast(t('mineAddWidgetFail', '请长按桌面空白处 → 小组件，手动添加「寰宇听风」'));
+            return;
+        }
+        var code;
+        try { code = rp.requestAddRadioWidget(); }
+        catch (e) { code = -1; }
+        if (code === 1) widgetToast(t('mineAddWidgetOk', '已发起添加请求，请在桌面确认放置'));
+        else if (code === 0) widgetToast(t('mineAddWidgetOld', '需要 Android 8.0 及以上系统'));
+        else widgetToast(t('mineAddWidgetFail', '当前桌面不支持，请长按桌面空白处 → 小组件，手动添加「寰宇听风」'));
+    };
+
     // ---------- 初始化 ----------
     function init() {
         refreshAll();
         bindTimerButton();
+        refreshWidgetCard();
+        // 桥可能在 DOMContentLoaded 后才注入，延迟再探一次
+        setTimeout(refreshWidgetCard, 600);
+        setTimeout(refreshWidgetCard, 2000);
 
         // 语言切换 / 登录 / 会员 / 语种偏好变化后刷新摘要
         var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed', 'pl-mode-changed'];
