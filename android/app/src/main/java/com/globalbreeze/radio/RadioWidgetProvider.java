@@ -101,23 +101,24 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     }
 
     private void updateOne(Context context, AppWidgetManager awm, int id) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.radio_widget);
+        // layout 用 v2 文件名：RemoteViews 在 launcher 侧按 layout 资源 id 缓存已 inflate
+        // 的视图树，资源 id 不变就会复用旧树、XML 属性改动全部不生效（表现为「必须卸载
+        // 重装小部件才更新」）。换文件名 = 换 id = 强制重新 inflate。
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.radio_widget_v2);
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"
         JSONObject station = currentStation(context);
         String name = (station != null) ? station.optString("name", "") : "";
         if (name == null || name.isEmpty()) name = context.getString(R.string.widget_placeholder);
-        // 台名：不再手动截断——交给 TextView 的 ellipsize=marquee 处理。
+        // 台名：不再手动截断——交给 TextView 的 ellipsize 处理。
         // 截断后文本不超宽，marquee 反而无内容可滚（滚动的前提是文本宽于控件）。
         // 若 launcher 不滚，单行 ellipsize 会自动以省略号收尾，不会溢出。
         views.setTextViewText(R.id.widget_name, name);
-        // marquee 需要视图处于 selected 状态才启动。setSelected 非 @RemotableViewMethod，
-        // 在部分系统版本会被 RemoteViews 反射白名单拦下 → try 包裹，失败不影响静态显示。
-        try {
-            views.setBoolean(R.id.widget_name, "setSelected", true);
-        } catch (Exception e) {
-            Log.d(TAG, "setSelected 不受支持（该 launcher 下 marquee 不滚动）: " + e.getMessage());
-        }
+        // ⚠️ 1618 移除 views.setBoolean(id, "setSelected", true)：
+        // 该调用在 Provider 侧只「记录动作」，真正反射执行发生在 launcher 进程，
+        // 一旦被 RemoteViews 白名单拒绝就抛 ActionException 逃不出来，
+        // 表现为「载入窗口小部件时出现问题」（1617 实测）。marquee 的 selected
+        // 状态改由布局的 focusable/focusableInTouchMode 争取，不再从代码强设。
 
         // 切源标签：显示当前源 label（如"我的收藏"）；无多源数据时显示默认文案
         String srcLabel = currentSourceLabel(context);
