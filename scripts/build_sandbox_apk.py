@@ -496,7 +496,7 @@ def build():
     return dst, vc, vn
 
 
-def publish(apk, vc, vn):
+def publish(apk, vc, vn, min_apk_code=0):
     step(f"发布沙箱 APK 到 {SANDBOX_DOMAIN}")
     apk_size, apk_md5 = os.path.getsize(apk), md5f(apk)
     client = get_ssh_client()
@@ -518,7 +518,7 @@ def publish(apk, vc, vn):
         vinfo = json.loads(backup_text)
         # apkCode 保留已有值（指向用户已装 APK），只有真正需要升级 APK 时才改；
         # 用 setdefault 避免每次构建都把 apkCode 顶到最新 versionCode，导致老设备强制下 APK 而不是热更
-        vinfo.update({"versionCode": vc, "versionName": vn, "minApkCode": 0,
+        vinfo.update({"versionCode": vc, "versionName": vn, "minApkCode": min_apk_code,
                       "apkUrl": f"/{APK_NAME}?v={vc}", "apkSize": apk_size})
         vinfo.setdefault("apkCode", vc)
         tmp_ver = os.path.join(TMP, "sandbox-app-version.json")
@@ -564,14 +564,18 @@ def publish(apk, vc, vn):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="构建/发布沙箱专用 APK")
     ap.add_argument("--stage", choices=["all", "build", "publish"], default="all")
+    # 含原生改动、需要让已装旧 APK 的设备强制装包时传本版 code（写进清单 minApkCode）；
+    # 默认 0 保持原行为（纯前端热更场景不强制装包）。
+    ap.add_argument("--min-apk-code", type=int, default=0,
+                    help="写入沙箱清单 minApkCode：native 低于此值的设备强制下载 APK（默认 0 不强制）")
     a = ap.parse_args()
     if a.stage == "publish":
         vc, vn = _read_version()
         p = os.path.join(RELEASES, f"寰宇听风-{vn}-sandbox.apk")
         if not os.path.exists(p):
             raise SystemExit(f"❌ 找不到已构建产物 {p}")
-        publish(p, vc, vn)
+        publish(p, vc, vn, a.min_apk_code)
     else:
         path, vc, vn = build()
         if a.stage == "all":
-            publish(path, vc, vn)
+            publish(path, vc, vn, a.min_apk_code)
