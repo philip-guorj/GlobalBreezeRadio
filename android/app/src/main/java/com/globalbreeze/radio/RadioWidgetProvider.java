@@ -107,9 +107,17 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         JSONObject station = currentStation(context);
         String name = (station != null) ? station.optString("name", "") : "";
         if (name == null || name.isEmpty()) name = context.getString(R.string.widget_placeholder);
-        // 台名窗缩到 126dp / 12sp（右上调谐窗），约 10 个中文字，留余量截到 10 字
-        if (name.length() > 11) name = name.substring(0, 10) + "…";
+        // 台名：不再手动截断——交给 TextView 的 ellipsize=marquee 处理。
+        // 截断后文本不超宽，marquee 反而无内容可滚（滚动的前提是文本宽于控件）。
+        // 若 launcher 不滚，单行 ellipsize 会自动以省略号收尾，不会溢出。
         views.setTextViewText(R.id.widget_name, name);
+        // marquee 需要视图处于 selected 状态才启动。setSelected 非 @RemotableViewMethod，
+        // 在部分系统版本会被 RemoteViews 反射白名单拦下 → try 包裹，失败不影响静态显示。
+        try {
+            views.setBoolean(R.id.widget_name, "setSelected", true);
+        } catch (Exception e) {
+            Log.d(TAG, "setSelected 不受支持（该 launcher 下 marquee 不滚动）: " + e.getMessage());
+        }
 
         // 切源标签：显示当前源 label（如"我的收藏"）；无多源数据时显示默认文案
         String srcLabel = currentSourceLabel(context);

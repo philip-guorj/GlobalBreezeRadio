@@ -64,16 +64,25 @@
         android:layout_marginLeft="6dp"
         android:orientation="vertical">
 
-        <!-- 行1 台名窗 -->
+        <!-- 行1 台名窗：滚动显示（方案 C）。
+             marquee 生效三要素：① singleLine + ellipsize=marquee ② 视图 selected
+             ③ 文本超宽。第②条 RemoteViews 无法直接调用（setSelected 非
+             @RemotableViewMethod），故用 focusable+focusableInTouchMode 让视图
+             可获焦点，并在 Provider 里 try setBoolean("setSelected", true) 双保险。
+             实际是否滚动仍取决于 launcher（部分国产 ROM 会吞掉），失败则静态截断。 -->
         <TextView
             android:id="@+id/widget_name"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="26"
             android:background="@drawable/widget_name_box_bg"
-            android:gravity="center"
+            android:gravity="center_vertical|left"
             android:singleLine="true"
-            android:ellipsize="end"
+            android:ellipsize="marquee"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:scrollHorizontally="true"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
             android:paddingLeft="8dp"
             android:paddingRight="8dp"
             android:includeFontPadding="false"
@@ -82,7 +91,7 @@
             android:textColor="#B8F0C8"
             android:text="@string/widget_placeholder" />
 
-        <!-- 行2 三旋钮：底座+图标合一素材，等分排布，点整格即触发 -->
+        <!-- 行2 三旋钮：底座+图标合一素材，等分排布，点整格即触发。 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
