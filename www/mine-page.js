@@ -298,13 +298,48 @@
         el._t = setTimeout(function () { el.style.opacity = '0'; }, 3200);
     }
 
+    /**
+     * 刷新「添加桌面小组件」卡片可见性。
+     * 归属：仅 Android 原生（有 requestAddRadioWidget 桥）显示，iOS / 纯网页隐藏。
+     * 返回 true 表示桥已就绪、卡片已显示。
+     */
     function refreshWidgetCard() {
         var card = $('mineAddWidgetCard');
-        if (!card) return;
+        if (!card) return false;
         var rp = window.RadioPlayer;
         var ok = !!(rp && typeof rp.requestAddRadioWidget === 'function');
         card.style.display = ok ? '' : 'none';
         if (ok) syncWidgetTheme();   // 卡片可见时才读原生主题，避免无谓桥调用
+        return ok;
+    }
+
+    /**
+     * 桥注入是异步的，且可能晚于本脚本 init（实测 Android 冷启动时
+     * RadioPlayer 可能到 init 之后才注入）。此前只在 init / +600ms / +2000ms
+     * 三个时刻探测，错过就永久隐藏卡片 —— 这就是「我的页看不到添加小组件卡片」的原因。
+     *
+     * 三重兜底：
+     * ① 立即探一次（桥已就绪的情形，零延迟）
+     * ② 挂 __brOnRadioPlayerReady 事件（原生注入完成后会主动回调）
+     * ③ 有限轮询 12s（每 400ms），覆盖「原生未回调」的老版本 App
+     * 任一命中即停，避免无谓的定时器与桥调用。
+     */
+    function watchWidgetBridge() {
+        if (refreshWidgetCard()) return;
+
+        // ② 原生注入完成回调：包装而非覆盖，保留 player-core 的既有逻辑
+        var prev = window.__brOnRadioPlayerReady;
+        window.__brOnRadioPlayerReady = function () {
+            try { if (typeof prev === 'function') prev.apply(this, arguments); } catch (e) {}
+            refreshWidgetCard();
+        };
+
+        // ③ 有限轮询兜底：命中或超时即清理
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries++;
+            if (refreshWidgetCard() || tries >= 30) clearInterval(timer);
+        }, 400);
     }
 
     window.mineAddWidget = function () {
@@ -357,10 +392,9 @@
     function init() {
         refreshAll();
         bindTimerButton();
-        refreshWidgetCard();
-        // 桥可能在 DOMContentLoaded 后才注入，延迟再探一次
-        setTimeout(refreshWidgetCard, 600);
-        setTimeout(refreshWidgetCard, 2000);
+        // 桥注入时机不确定（详见 watchWidgetBridge 注释），用事件 + 有限轮询兜底，
+        // 取代此前 0/600ms/2000ms 三次固定探测（错过即永久隐藏卡片）。
+        watchWidgetBridge();
 
         // 语言切换 / 登录 / 会员 / 语种偏好变化后刷新摘要
         var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed', 'pl-mode-changed'];
