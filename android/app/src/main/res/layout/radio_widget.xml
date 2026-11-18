@@ -12,10 +12,12 @@
     android:padding="8dp">
 
     <!-- ===== 左列：喇叭 + 品牌两行（中文在上、英文在下） ===== -->
+    <!-- paddingBottom 8dp：把品牌双行整体上移，与卡片下沿留白（用户 1614 要求） -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="30"
+        android:paddingBottom="8dp"
         android:orientation="vertical">
 
         <ImageView
@@ -75,7 +77,7 @@
             android:paddingLeft="8dp"
             android:paddingRight="8dp"
             android:includeFontPadding="false"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="#B8F0C8"
             android:text="@string/widget_placeholder" />
