@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 换源胶囊：深棕圆角（拉伸无损） -->
+<!-- 换源胶囊：深灰圆角 + 深灰描边（拉伸无损）。
+     亮银机身上用深灰底托白字，保证可读性。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#7A2E1C" />
+    <solid android:color="#4A4E57" />
     <corners android:radius="17dp" />
-    <stroke android:width="2dp" android:color="#5A2214" />
+    <stroke android:width="2dp" android:color="#6E727C" />
 </shape>

@@ -39,7 +39,7 @@
             android:paddingTop="2dp"
             android:textSize="13sp"
             android:textStyle="bold"
-            android:textColor="#FFF3E8"
+            android:textColor="#33363D"
             android:text="@string/widget_brand_cn" />
 
         <TextView
@@ -52,7 +52,7 @@
             android:includeFontPadding="false"
             android:textSize="8sp"
             android:letterSpacing="0.06"
-            android:textColor="#F0DDD2"
+            android:textColor="#4A4E57"
             android:text="@string/widget_brand_en" />
     </LinearLayout>
 
