@@ -27,8 +27,6 @@
         android:textSize="9sp"
         android:textStyle="bold"
         android:textColor="#B8F0C8"
-        android:shadowColor="#000000"
-        android:shadowRadius="2"
         android:text="@string/widget_placeholder" />
 
     <!-- 上一台图标：左旋钮（中心 46,140） -->
@@ -60,18 +58,21 @@
         android:layout_height="20dp"
         android:layout_gravity="top|left"
         android:layout_marginLeft="124dp"
-        android:layout_marginTop="130dp"
+        android:layout_marginTop="124dp"
         android:src="@drawable/widget_arrow_next"
         android:contentDescription="@string/widget_next" />
 
-    <!-- 播放/暂停大热区：覆盖整个喇叭区（易点中） -->
-    <View
+    <!-- 播放/暂停大热区：覆盖整个喇叭区（易点中）。
+         必须用 RemoteViews 支持的控件（ImageButton），不能用纯 View —— 否则启动器
+         inflate 时报「载入窗口小部件时出现问题」。透明背景 + 无图，纯做点击热区。 -->
+    <ImageButton
         android:id="@+id/widget_hot_play"
         android:layout_width="100dp"
         android:layout_height="100dp"
         android:layout_gravity="top|left"
         android:layout_marginLeft="14dp"
         android:layout_marginTop="54dp"
-        android:background="@android:color/transparent" />
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_play" />
 
 </FrameLayout>

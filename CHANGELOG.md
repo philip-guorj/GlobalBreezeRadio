@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1606 | 7.3.24 | 2026-11-18 | patch | 修 RemoteViews 载入失败(载入窗口小部件时出现问题)：热区纯View改ImageButton、vector图标改PNG、去TextView shadow |
 | 1605 | 7.3.23 | 2026-11-18 | patch | 修桌面小部件在部分启动器小部件面板找不到：previewImage 由 XML drawable 改为直接引用 PNG bitmap |
 | 1604 | 7.3.22 | 2026-11-18 | patch | 桌面小部件需重新安装 APK 才能生效：标记 minApkCode=1604 强制沙箱设备装包 |
 | 1603 | 7.3.21 | 2026-11-18 | patch | ① 新增 Android 桌面小部件（1×2）：点击播放/暂停上次台、前后台切台；JS 桥持久化播放台/列表/默认台到 SharedPreferences；② 探索页语种问候语图标改为固定 66px 宽：JS 用 canvas 实测文本像素宽（--greet-w100），CSS min() 反算字号——短词跟随全局文字档位、长词（如こんにちは）自动缩小至 9.4px，不撑大图标 |
