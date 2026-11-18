@@ -72,7 +72,8 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             } catch (Throwable t) {
                 Log.e(TAG, "updateOne 异常，改用兜底布局: " + t, t);
                 try {
-                    RemoteViews fb = new RemoteViews(context.getPackageName(), R.layout.radio_widget);
+                    RemoteViews fb = new RemoteViews(context.getPackageName(),
+                            R.layout.widget_layout_silver);
                     fb.setTextViewText(R.id.widget_name,
                             context.getString(R.string.widget_placeholder));
                     awm.updateAppWidget(id, fb);
@@ -119,50 +120,34 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * 应用配色主题（用户 1622 需求：App 内可选）。
+     * 按当前主题选布局（用户 1622 需求：App 内可选配色）。
      *
-     * 只有「机身 / 台名窗 / 换源胶囊」三层背景与「品牌两行的文字色」随主题变化；
-     * 喇叭、三旋钮、箭头保持中性银灰素材 —— 银色金属件配任何机身色都协调（真实收音机质感），
-     * 因此无需为每个主题重做 PNG（否则 3 主题 × 7 素材 × 5 密度 = 105 张，维护不可控）。
+     * ⚠️ 为什么是「每个主题一份布局」而不是运行时改色：
+     *   AppWidgetHostView.updateAppWidget() 会比较 RemoteViews 的 layoutId，
+     *   **layoutId 相同就复用 launcher 里已 inflate 的 View 树**，只 apply actions。
+     *   1622 把布局根从 LinearLayout 改成 FrameLayout + ImageView 背景，但 layout 资源 id
+     *   仍是 0x7f0d003d —— 桌面上 1620 时代 inflate 的旧树里没有 widget_body_img，
+     *   于是 setImageViewResource(R.id.widget_body_img, ...) 的 action 在 launcher 里
+     *   findViewById 返回 null，整棵 RemoteViews apply 抛异常（App 侧 catch 不到），
+     *   表现为「能添加小组件但换不了配色」。
      *
-     * 全部使用 RemoteViews 官方 API：
-     *   · setImageViewResource —— 三层背景由布局里的 ImageView 承载（本项目已验证可用）
-     *   · setTextColor         —— API 21 起官方封装（等价于 TextView.setTextColor）
-     * 刻意不用 setInt(id,"setBackgroundResource",..) 之类反射调用：1617 曾在反射调用上
-     * 触发过「载入窗口小部件时出现问题」，且该异常发生在 launcher 进程、App 侧 catch 不到。
+     *   改用独立 layout 资源 id 后：切换主题 → layoutId 变化 → launcher 强制重新 inflate
+     *   → 换色生效；旧的 1620 实例也会借这次 layoutId 变化自动重生，无需用户删掉重拖。
+     *
+     *   附带好处：不再需要任何 setImageViewResource / setTextColor 运行时调用，
+     *   彻底零反射、零 apply 期风险。
+     *
+     * 三份布局由 scripts/gen_widget_layouts.py 从 radio_widget.xml 生成，勿手改。
      */
-    private void applyTheme(Context context, RemoteViews views) {
+    private int layoutForTheme(Context context) {
         String theme = WidgetStateStore.getTheme(context);
-        int bodyBg, nameBg, srcBg, brandCn, brandEn;
-        if (WidgetStateStore.THEME_ORANGE.equals(theme)) {
-            bodyBg = R.drawable.widget_body_bg_orange;
-            nameBg = R.drawable.widget_name_box_bg_orange;
-            srcBg  = R.drawable.widget_src_box_bg_orange;
-            brandCn = 0xFFFFF3E8;   // 暖白
-            brandEn = 0xFFF0DDD2;
-        } else if (WidgetStateStore.THEME_DARK.equals(theme)) {
-            bodyBg = R.drawable.widget_body_bg_dark;
-            nameBg = R.drawable.widget_name_box_bg_dark;
-            srcBg  = R.drawable.widget_src_box_bg_dark;
-            brandCn = 0xFFE8EAEF;   // 浅灰白
-            brandEn = 0xFFA8ADB8;
-        } else {                    // silver（默认，与布局写死值一致）
-            bodyBg = R.drawable.widget_body_bg_silver;
-            nameBg = R.drawable.widget_name_box_bg_silver;
-            srcBg  = R.drawable.widget_src_box_bg_silver;
-            brandCn = 0xFF33363D;   // 深灰
-            brandEn = 0xFF4A4E57;
-        }
-        views.setImageViewResource(R.id.widget_body_img, bodyBg);
-        views.setImageViewResource(R.id.widget_name_bg, nameBg);
-        views.setImageViewResource(R.id.widget_src_bg, srcBg);
-        views.setTextColor(R.id.widget_brand_cn, brandCn);
-        views.setTextColor(R.id.widget_brand_en, brandEn);
+        if (WidgetStateStore.THEME_ORANGE.equals(theme)) return R.layout.widget_layout_orange;
+        if (WidgetStateStore.THEME_DARK.equals(theme)) return R.layout.widget_layout_dark;
+        return R.layout.widget_layout_silver;
     }
 
     private void updateOne(Context context, AppWidgetManager awm, int id) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.radio_widget);
-        applyTheme(context, views);
+        RemoteViews views = new RemoteViews(context.getPackageName(), layoutForTheme(context));
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"
         JSONObject station = currentStation(context);

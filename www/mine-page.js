@@ -352,6 +352,7 @@
         try { code = rp.requestAddRadioWidget(); }
         catch (e) { code = -1; }
         if (code === 1) widgetToast(t('mineAddWidgetOk', '已发起添加请求，请在桌面确认放置'));
+        else if (code === 2) widgetToast(t('mineAddWidgetExists', '桌面上已有小组件，无需重复添加'));
         else if (code === 0) widgetToast(t('mineAddWidgetOld', '需要 Android 8.0 及以上系统'));
         else widgetToast(t('mineAddWidgetFail', '当前桌面不支持，请长按桌面空白处 → 小组件，手动添加「寰宇听风」'));
     };

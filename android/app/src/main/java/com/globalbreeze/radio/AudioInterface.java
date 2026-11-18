@@ -1036,8 +1036,16 @@ public class AudioInterface {
      * 从 App 内请求把桌面小部件固定到桌面（Android 8.0 / API 26+）。
      * 返回码：0=环境不支持（系统版本过低 / 无 AppWidgetManager）；
      *        1=已向系统提交 pin 请求（用户仍需在系统弹窗中确认放置，无法静默添加）；
+     *        2=桌面上已有小组件，拒绝重复添加（产品约束：全局只允许 1 个实例）；
      *       -1=系统拒绝或启动器不支持（ColorOS 等国产 ROM 可能返回 false）。
      * JS 侧据此给引导文案；真正是否添加成功取决于启动器，无法在 App 内可靠回读。
+     *
+     * 数量限制说明（必须如实告知）：Android 框架没有任何 maxInstances 字段
+     * （AppWidgetProviderInfo 只有 min/maxResizeWidth 这类尺寸字段），
+     * 也没有删除他人实例的 API，因此：
+     *   · App 内走本方法添加 → 可精确拦住，已有 1 个就返回 2；
+     *   · 用户长按桌面 → 小组件 → 手动拖入 → 框架层不提供拦截点，App 无法阻止。
+     *     唯一的兜底是 onUpdate 时检测到多实例，只对第一个推完整内容。
      */
     @android.webkit.JavascriptInterface
     public int requestAddRadioWidget() {
@@ -1046,6 +1054,9 @@ public class AudioInterface {
             AppWidgetManager awm = AppWidgetManager.getInstance(context);
             if (awm == null) return 0;
             ComponentName cn = new ComponentName(context, RadioWidgetProvider.class);
+            // 产品约束：只允许 1 个实例。已有则直接拒绝，不再弹系统 pin 对话框。
+            int[] existing = awm.getAppWidgetIds(cn);
+            if (existing != null && existing.length >= 1) return 2;
             boolean accepted = false;
             if (awm.isRequestPinAppWidgetSupported()) {
                 accepted = awm.requestPinAppWidget(cn, null, null);
