@@ -359,21 +359,47 @@
     // ---------- 小组件配色主题（仅原生；与「添加小组件」同卡片） ----------
     var WIDGET_THEMES = ['silver', 'orange', 'dark'];
 
+    /**
+     * 配色能力检测：setWidgetTheme 桥是 7.3.40 / code 1622 才加入原生的。
+     * 更早的 APK 里 requestAddRadioWidget 存在（卡片能显示）但配色桥缺失 ——
+     * 此时必须给出明确提示，不能静默 return（那会让用户以为点了没反应）。
+     */
+    function widgetThemeBridge() {
+        var rp = window.RadioPlayer;
+        return (rp && typeof rp.setWidgetTheme === 'function') ? rp : null;
+    }
+
+    /** 桥缺失时禁用色板并显示提示条；桥存在则恢复可用 */
+    function applyThemeAvailability(hasBridge) {
+        var btns = document.querySelectorAll('.mine-widget-theme');
+        for (var i = 0; i < btns.length; i++) {
+            btns[i].disabled = !hasBridge;
+            btns[i].style.opacity = hasBridge ? '1' : '.45';
+            btns[i].style.cursor = hasBridge ? 'pointer' : 'default';
+        }
+        var hint = $('mineWidgetThemeHint');
+        if (hint) {
+            hint.style.display = hasBridge ? 'none' : '';
+            if (!hasBridge) hint.textContent = t('mineWidgetThemeNeedUpdate', '需更新 App 到 7.3.40 及以上版本才能设置配色');
+        }
+    }
+
     /** 高亮当前选中的色板：选中项加主题橙描边 + 淡底 */
     function markWidgetTheme(theme) {
         var cur = WIDGET_THEMES.indexOf(theme) >= 0 ? theme : 'silver';
         var btns = document.querySelectorAll('.mine-widget-theme');
         for (var i = 0; i < btns.length; i++) {
             var on = btns[i].getAttribute('data-widget-theme') === cur;
-            btns[i].style.borderColor = on ? 'var(--accent, #c15f3c)' : 'rgba(128,128,140,.28)';
+            btns[i].style.borderColor = on ? '#c15f3c' : 'rgba(128,128,140,.28)';
+            btns[i].style.borderWidth = on ? '2px' : '1.5px';
             btns[i].style.background = on ? 'rgba(193,95,60,.10)' : 'transparent';
-            btns[i].style.opacity = on ? '1' : '.8';
         }
     }
 
     /** 从原生读当前主题，同步色板高亮（App 启动 / 卡片显示时调用） */
     function syncWidgetTheme() {
-        var rp = window.RadioPlayer;
+        var rp = widgetThemeBridge();
+        applyThemeAvailability(!!rp);
         if (!rp || typeof rp.getWidgetTheme !== 'function') return;
         var cur = '';
         try { cur = rp.getWidgetTheme(); } catch (e) { cur = ''; }
@@ -381,11 +407,20 @@
     }
 
     window.mineSetWidgetTheme = function (theme) {
-        var rp = window.RadioPlayer;
-        if (!rp || typeof rp.setWidgetTheme !== 'function') return;
-        try { rp.setWidgetTheme(theme); } catch (e) { /* 老版本无此桥，静默 */ }
-        markWidgetTheme(theme);
-        widgetToast(t('mineWidgetThemeOk', '小组件配色已更新'));
+        var rp = widgetThemeBridge();
+        if (!rp) {
+            // 桥缺失（APK < 7.3.40）：明确告知，而不是静默无反应
+            widgetToast(t('mineWidgetThemeNeedUpdate', '需更新 App 到 7.3.40 及以上版本才能设置配色'));
+            applyThemeAvailability(false);
+            return;
+        }
+        try {
+            rp.setWidgetTheme(theme);
+            markWidgetTheme(theme);
+            widgetToast(t('mineWidgetThemeOk', '小组件配色已更新'));
+        } catch (e) {
+            widgetToast(t('mineWidgetThemeFail', '配色设置失败，请重试'));
+        }
     };
 
     // ---------- 初始化 ----------
