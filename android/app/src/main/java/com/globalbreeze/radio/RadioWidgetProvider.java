@@ -36,6 +36,13 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent != null ? intent.getAction() : null;
+        // APK 覆盖安装后主动重推：launcher 对旧 widget 的布局缓存行为不一致，
+        // 显式刷新可确保样式/内容更新立即生效（尺寸定义变更仍需用户重拖，见 widget_info 注释）。
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            Log.d(TAG, "包已替换，重新推送所有小部件");
+            refreshAll(context);
+            return;
+        }
         if (ACT_TOGGLE.equals(action) || ACT_NEXT.equals(action) || ACT_PREV.equals(action)
                 || ACT_SRC.equals(action)) {
             handleClick(context, action);
@@ -56,6 +63,22 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager awm, int[] appWidgetIds) {
         super.onUpdate(context, awm, appWidgetIds);
         for (int id : appWidgetIds) updateOne(context, awm, id);
+    }
+
+    /**
+     * widget 尺寸变化（用户拖动调整）或首次放置时回调。
+     * 4×2 比例化布局下任何尺寸都能自适应，这里只是趁机重推一次内容，
+     * 避免 launcher 在 resize 后展示旧 RemoteViews 快照。
+     */
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager awm,
+                                          int appWidgetId, android.os.Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, awm, appWidgetId, newOptions);
+        try {
+            updateOne(context, awm, appWidgetId);
+        } catch (Exception e) {
+            Log.w(TAG, "resize 后刷新失败: " + e.getMessage());
+        }
     }
 
     /** 刷新所有本组件小部件（App 内切台/播放态变化时由 AudioInterface 调用）。 */

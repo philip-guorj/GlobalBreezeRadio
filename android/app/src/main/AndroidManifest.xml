@@ -53,13 +53,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- 桌面小部件（1×2）：点击播放/暂停 + 前后台 -->
+        <!-- 桌面小部件（4×2）：点击播放/暂停 + 前后台切台 + 切源。
+             MY_PACKAGE_REPLACED：APK 覆盖安装后主动重推 widget，避免 launcher 缓存旧布局
+             （系统虽可能自动重调 onUpdate，但各 launcher 行为不一致，显式监听更可靠）。 -->
         <receiver
             android:name=".RadioWidgetProvider"
             android:label="寰宇听风"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
