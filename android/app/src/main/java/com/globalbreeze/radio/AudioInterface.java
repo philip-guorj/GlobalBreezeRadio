@@ -967,6 +967,8 @@ public class AudioInterface {
     @android.webkit.JavascriptInterface
     public void saveWidgetPlaying(String json) {
         WidgetStateStore.savePlaying(context, json);
+        // App 内切台后立即刷新小部件，否则声音已换、小部件台名仍是旧台
+        RadioWidgetProvider.refreshAllWidgets(context);
     }
 
     /** 保存完整播放列表 + 当前索引给小部件（json: 台对象数组）。 */

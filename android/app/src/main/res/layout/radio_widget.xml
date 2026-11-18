@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 桌面小部件（方案 C：比例化布局，任意尺寸不错位）。
-     1611 之前用整张背景图 fitXY + 固定 dp margin 叠加文字，widget 被拖成
-     非 250:180 比例时背景拉伸而文字坐标不动 → 台名出台名窗、切源标签压喇叭。
-     现改为：机身/窗/胶囊用 shape（拉伸无损），喇叭/三旋钮用独立素材
-     （fitCenter 保纵横比），全部按 layout_weight 比例落位——与文字同一坐标系，
-     任意尺寸都不会再错位。
+<!-- 桌面小部件 4×2（250dp × 110dp，方案 C 比例化布局）。
+     机身/窗/胶囊用 shape（拉伸无损），喇叭/三旋钮用独立素材（fitCenter 保纵横比），
+     全部按 layout_weight 比例落位——与文字同坐标系，任意尺寸不错位。
      RemoteViews 白名单：LinearLayout / FrameLayout / TextView / ImageView / ImageButton。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -12,13 +9,13 @@
     android:layout_height="match_parent"
     android:orientation="horizontal"
     android:background="@drawable/widget_body_bg"
-    android:padding="10dp">
+    android:padding="8dp">
 
-    <!-- ===== 左列：喇叭（主视觉，fitCenter 不变形）+ 品牌字 ===== -->
+    <!-- ===== 左列：喇叭 + 品牌两行（中文在上、英文在下） ===== -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="34"
+        android:layout_weight="30"
         android:orientation="vertical">
 
         <ImageView
@@ -31,39 +28,54 @@
             android:contentDescription="@string/widget_placeholder" />
 
         <TextView
-            android:id="@+id/widget_brand"
+            android:id="@+id/widget_brand_cn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:paddingTop="2dp"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#FFF3E8"
+            android:text="@string/widget_brand_cn" />
+
+        <TextView
+            android:id="@+id/widget_brand_en"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
             android:singleLine="true"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:textSize="8sp"
-            android:letterSpacing="0.05"
-            android:textColor="#EBF3E8"
-            android:text="@string/widget_brand" />
+            android:letterSpacing="0.06"
+            android:textColor="#F0DDD2"
+            android:text="@string/widget_brand_en" />
     </LinearLayout>
 
-    <!-- ===== 右列三行：台名窗 / 三旋钮 / 换源胶囊（weight 比例 = 设计 38:40:38） ===== -->
+    <!-- ===== 右列三行：台名窗 / 三旋钮 / 换源胶囊 ===== -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="49"
-        android:layout_marginLeft="8dp"
+        android:layout_weight="70"
+        android:layout_marginLeft="6dp"
         android:orientation="vertical">
 
-        <!-- 行1 台名窗：文字即窗内容，天然对齐 -->
+        <!-- 行1 台名窗 -->
         <TextView
             android:id="@+id/widget_name"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="19"
+            android:layout_weight="26"
             android:background="@drawable/widget_name_box_bg"
             android:gravity="center"
             android:singleLine="true"
             android:ellipsize="end"
             android:paddingLeft="8dp"
             android:paddingRight="8dp"
-            android:textSize="12sp"
+            android:includeFontPadding="false"
+            android:textSize="14sp"
             android:textStyle="bold"
             android:textColor="#B8F0C8"
             android:text="@string/widget_placeholder" />
@@ -72,9 +84,9 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="22"
-            android:layout_marginTop="6dp"
-            android:layout_marginBottom="6dp"
+            android:layout_weight="34"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
             android:orientation="horizontal">
 
             <ImageView
@@ -83,7 +95,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:scaleType="fitCenter"
-                android:padding="3dp"
+                android:padding="2dp"
                 android:src="@drawable/widget_knob_prev"
                 android:contentDescription="@string/widget_prev" />
 
@@ -93,7 +105,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1.15"
                 android:scaleType="fitCenter"
-                android:padding="3dp"
+                android:padding="2dp"
                 android:src="@drawable/widget_knob_play"
                 android:contentDescription="@string/widget_play" />
 
@@ -103,38 +115,50 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:scaleType="fitCenter"
-                android:padding="3dp"
+                android:padding="2dp"
                 android:src="@drawable/widget_knob_next"
                 android:contentDescription="@string/widget_next" />
         </LinearLayout>
 
-        <!-- 行3 换源胶囊：FrameLayout 背景即胶囊，标签/箭头按 gravity+padding 落位 -->
+        <!-- 行3 换源胶囊：左右各一箭头，标签居中 -->
         <FrameLayout
             android:id="@+id/widget_src_box"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="19"
+            android:layout_weight="26"
             android:background="@drawable/widget_src_box_bg">
+
+            <ImageView
+                android:id="@+id/widget_src_arrow_l"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_gravity="left|center_vertical"
+                android:layout_marginLeft="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_arrow_prev"
+                android:contentDescription="@string/widget_src_default" />
 
             <TextView
                 android:id="@+id/widget_src"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
-                android:paddingRight="22dp"
+                android:paddingLeft="26dp"
+                android:paddingRight="26dp"
                 android:singleLine="true"
                 android:ellipsize="end"
-                android:textSize="12sp"
+                android:includeFontPadding="false"
+                android:textSize="16sp"
                 android:textStyle="bold"
                 android:textColor="#FFF3E8"
                 android:text="@string/widget_src_default" />
 
             <ImageView
-                android:id="@+id/widget_src_arrow"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:id="@+id/widget_src_arrow_r"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:layout_gravity="right|center_vertical"
-                android:layout_marginRight="12dp"
+                android:layout_marginRight="10dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_arrow_next"
                 android:contentDescription="@string/widget_src_default" />

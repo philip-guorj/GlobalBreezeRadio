@@ -39,8 +39,14 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         if (ACT_TOGGLE.equals(action) || ACT_NEXT.equals(action) || ACT_PREV.equals(action)
                 || ACT_SRC.equals(action)) {
             handleClick(context, action);
-            // 点击后刷新所有本组件小部件（更新播放/暂停图标、台名、源标签）
+            // 点击后刷新所有本组件小部件（更新播放/暂停图标、台名、源标签）。
+            // 立即刷一次让台名/源标签即时生效；起播是异步的（startForegroundService 后
+            // ExoPlayer 才切换 playWhenReady），故再延迟 700ms 补刷一次，确保播放图标正确。
             refreshAll(context);
+            final Context appCtx = context.getApplicationContext();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() { refreshAll(appCtx); }
+            }, 700);
             return;
         }
         super.onReceive(context, intent);
@@ -52,11 +58,23 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) updateOne(context, awm, id);
     }
 
+    /** 刷新所有本组件小部件（App 内切台/播放态变化时由 AudioInterface 调用）。 */
+    public static void refreshAllWidgets(Context context) {
+        try {
+            Context c = context.getApplicationContext();
+            AppWidgetManager awm = AppWidgetManager.getInstance(c);
+            ComponentName cn = new ComponentName(c, RadioWidgetProvider.class);
+            int[] ids = awm.getAppWidgetIds(cn);
+            if (ids == null || ids.length == 0) return;
+            RadioWidgetProvider p = new RadioWidgetProvider();
+            for (int id : ids) p.updateOne(c, awm, id);
+        } catch (Exception e) {
+            Log.w(TAG, "refreshAllWidgets 失败: " + e.getMessage());
+        }
+    }
+
     private void refreshAll(Context context) {
-        AppWidgetManager awm = AppWidgetManager.getInstance(context);
-        ComponentName cn = new ComponentName(context, RadioWidgetProvider.class);
-        int[] ids = awm.getAppWidgetIds(cn);
-        for (int id : ids) updateOne(context, awm, id);
+        refreshAllWidgets(context);
     }
 
     private void updateOne(Context context, AppWidgetManager awm, int id) {
@@ -120,7 +138,12 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         }
         // 上一台 / 下一台：从持久化列表环绕
         JSONObject target = skip(context, ACT_NEXT.equals(action));
-        if (target != null) sendPlay(context, target);
+        if (target != null) {
+            // 关键：把切到的新台写成「当前播放台」，否则小部件台名停留在旧台
+            // （声音已换、名字不变）。skip() 内部只更新了列表索引。
+            WidgetStateStore.savePlaying(context, target.toString());
+            sendPlay(context, target);
+        }
         // 列表未就绪 → 不动作（保持当前播放），符合"先打开 App 才有切台列表"的约束
     }
 
@@ -254,7 +277,9 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     private boolean isPlaying() {
         try {
             RadioService s = RadioService.getInstance();
-            return s != null && s.isPlaying();
+            // 用「播放意图」(playWhenReady) 而非 isPlaying()：起播瞬间处于 buffering，
+            // isPlaying() 仍为 false，会导致小部件点播放后图标仍显示「播放」（状态反了）。
+            return s != null && s.isPlayIntent();
         } catch (Exception e) {
             return false;
         }

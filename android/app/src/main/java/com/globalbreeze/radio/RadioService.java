@@ -1713,6 +1713,41 @@ public class RadioService extends Service {
     }
 
     /**
+     * 线程安全的「播放意图」查询 —— 读 ExoPlayer.getPlayWhenReady()。
+     *
+     * 与 isPlaying() 的区别：isPlaying() 在 buffering/preparing 阶段为 false，
+     * 桌面小组件点击起播后立刻刷新图标会误显示成「播放」（用户看到的「状态反了」）；
+     * playWhenReady 反映用户意图，起播瞬间即为 true、暂停后为 false，
+     * 正是小部件图标该跟随的值。
+     */
+    public boolean isPlayIntent() {
+        if (player == null) return false;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            try { return player.getPlayWhenReady(); } catch (Exception e) { return false; }
+        }
+        final AtomicBoolean result = new AtomicBoolean(false);
+        final CountDownLatch latch = new CountDownLatch(1);
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    result.set(player != null && player.getPlayWhenReady());
+                } catch (Exception e) {
+                    Log.w(TAG, "isPlayIntent 查询异常: " + e.getMessage());
+                } finally {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            latch.await(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            // 超时则返回 false
+        }
+        return result.get();
+    }
+
+    /**
      * 线程安全的 getPlayerState — 返回 "playing"/"paused"/"idle"/"buffering"
      */
     public String getPlayerState() {
