@@ -540,19 +540,20 @@ def get_db_stats() -> dict:
             cur.execute("SELECT COUNT(DISTINCT user_id) FROM user_entitlements WHERE created_at >= NOW() - INTERVAL '1 day' AND is_active AND (expires_at IS NULL OR expires_at > NOW())")
             d["today_new_vip"] = cur.fetchone()[0]
             # 收听情况
-            cur.execute("SELECT COUNT(*) FROM (SELECT station_id FROM user_history WHERE station_id IS NOT NULL UNION SELECT station_id FROM listening_anon_log WHERE station_id IS NOT NULL) s")
+            # 收听情况（anonymous 侧只统计未 merge 进账号的行，避免与 user_history 双计）
+            cur.execute("SELECT COUNT(*) FROM (SELECT station_id FROM user_history WHERE station_id IS NOT NULL UNION SELECT station_id FROM listening_anon_log WHERE station_id IS NOT NULL AND merged_user_id IS NULL) s")
             d["listening_stations_total"] = cur.fetchone()[0]
             cur.execute("SELECT COALESCE(SUM(duration),0) FROM user_history"); d["listening_duration_total"] = cur.fetchone()[0]
-            cur.execute("SELECT COALESCE(SUM(duration),0) FROM listening_anon_log"); d["listening_duration_total"] += cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(duration),0) FROM listening_anon_log WHERE merged_user_id IS NULL"); d["listening_duration_total"] += cur.fetchone()[0]
             cur.execute("SELECT COALESCE(SUM(duration),0) FROM user_history WHERE played_at >= NOW() - INTERVAL '24 hours'"); d["listening_duration_login_24h"] = cur.fetchone()[0]
-            cur.execute("SELECT COALESCE(SUM(duration),0) FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours'"); d["listening_duration_anon_24h"] = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(duration),0) FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours' AND merged_user_id IS NULL"); d["listening_duration_anon_24h"] = cur.fetchone()[0]
             d["listening_duration_24h"] = d["listening_duration_login_24h"] + d["listening_duration_anon_24h"]
             # 电台情况
             cur.execute("SELECT COUNT(*) FROM stations WHERE created_at >= NOW() - INTERVAL '24 hours'"); d["stations_24h_added"] = cur.fetchone()[0]
             cur.execute(
                 "SELECT s.name, s.station_uuid, COUNT(*) AS plays FROM ("
                 " SELECT station_id FROM user_history WHERE played_at >= NOW() - INTERVAL '24 hours'"
-                " UNION ALL SELECT station_id FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours'"
+                " UNION ALL SELECT station_id FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours' AND merged_user_id IS NULL"
                 ") t JOIN stations s ON s.id = t.station_id"
                 " GROUP BY s.id, s.station_uuid, s.name ORDER BY plays DESC LIMIT 5"
             )
@@ -560,7 +561,7 @@ def get_db_stats() -> dict:
             # 用户来源
             cur.execute("SELECT s.country, COUNT(*) AS plays FROM ("
                 " SELECT station_id FROM user_history WHERE played_at >= NOW() - INTERVAL '24 hours'"
-                " UNION ALL SELECT station_id FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours'"
+                " UNION ALL SELECT station_id FROM listening_anon_log WHERE played_at >= NOW() - INTERVAL '24 hours' AND merged_user_id IS NULL"
                 ") t JOIN stations s ON s.id = t.station_id"
                 " WHERE s.country IS NOT NULL AND s.country <> '' GROUP BY s.country ORDER BY plays DESC LIMIT 3"
             )
@@ -671,15 +672,15 @@ def get_analytics(period="7d"):
         data["hourly_dist"] = cur.fetchall()
         cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT user_id) as unique_users, COUNT(DISTINCT station_id) as unique_stations FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}'")
         data["summary"] = cur.fetchone()
-        # 匿名收听数据
-        cur.execute(f"SELECT DATE(played_at) as day, COUNT(*) as listens, COUNT(DISTINCT ip_address) as anon_users FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        # 匿名收听数据（仅统计未 merge 进账号的行，与 user_history 不重复）
+        cur.execute(f"SELECT DATE(played_at) as day, COUNT(*) as listens, COUNT(DISTINCT ip_address) as anon_users FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["anon_daily_listens"] = cur.fetchall()
-        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at)::int as hour, COUNT(*) as listens FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
+        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at)::int as hour, COUNT(*) as listens FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
         data["anon_hourly_dist"] = cur.fetchall()
-        cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT ip_address) as unique_ips, COUNT(DISTINCT station_id) as unique_stations FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}'")
+        cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT ip_address) as unique_ips, COUNT(DISTINCT station_id) as unique_stations FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}'")
         data["anon_summary"] = cur.fetchone()
         # 匿名热门电台 Top 10
-        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.played_at > NOW() - INTERVAL '{interval}' GROUP BY s.id,s.name,s.country ORDER BY listens DESC LIMIT 10")
+        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.merged_user_id IS NULL AND lal.played_at > NOW() - INTERVAL '{interval}' GROUP BY s.id,s.name,s.country ORDER BY listens DESC LIMIT 10")
         data["anon_top_stations"] = cur.fetchall()
 
         # ============ 收听时长统计 ============
@@ -687,24 +688,24 @@ def get_analytics(period="7d"):
         cur.execute(f"SELECT COALESCE(SUM(duration), 0) as total_seconds, COALESCE(AVG(duration), 0)::int as avg_seconds, COUNT(*) as listen_count FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}'")
         data["duration_summary"] = cur.fetchone()
 
-        # 匿名用户时长汇总
-        cur.execute(f"SELECT COALESCE(SUM(duration), 0) as total_seconds, COALESCE(AVG(duration), 0)::int as avg_seconds, COUNT(*) as listen_count FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}'")
+        # 匿名用户时长汇总（仅未 merge）
+        cur.execute(f"SELECT COALESCE(SUM(duration), 0) as total_seconds, COALESCE(AVG(duration), 0)::int as avg_seconds, COUNT(*) as listen_count FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}'")
         data["anon_duration_summary"] = cur.fetchone()
 
         # 每日时长趋势（登录）
         cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["daily_duration"] = cur.fetchall()
 
-        # 每日时长趋势（匿名）
-        cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM listening_anon_log WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        # 每日时长趋势（匿名，仅未 merge）
+        cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["anon_daily_duration"] = cur.fetchall()
 
         # 按总时长排序的电台 TOP 10（登录）
         cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(uh.duration), 0) as total_seconds, COALESCE(AVG(uh.duration), 0)::int as avg_seconds FROM user_history uh JOIN stations s ON s.id=uh.station_id WHERE uh.played_at > NOW() - INTERVAL '{interval}' AND uh.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
         data["top_stations_by_duration"] = cur.fetchall()
 
-        # 按总时长排序的电台 TOP 10（匿名）
-        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(lal.duration), 0) as total_seconds, COALESCE(AVG(lal.duration), 0)::int as avg_seconds FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.played_at > NOW() - INTERVAL '{interval}' AND lal.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
+        # 按总时长排序的电台 TOP 10（匿名，仅未 merge）
+        cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(lal.duration), 0) as total_seconds, COALESCE(AVG(lal.duration), 0)::int as avg_seconds FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.merged_user_id IS NULL AND lal.played_at > NOW() - INTERVAL '{interval}' AND lal.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
         data["anon_top_stations_by_duration"] = cur.fetchall()
     conn.close()
     return data
@@ -835,7 +836,8 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                               0, COALESCE(SUM(duration), 0), COUNT(*),
                               COUNT(DISTINCT COALESCE(NULLIF(device_id, ''), ip_address))
                          FROM listening_anon_log
-                        WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                        WHERE merged_user_id IS NULL
+                          AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
                         GROUP BY 1
                      ) t
                     GROUP BY t.b
@@ -904,7 +906,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                        SELECT 'anon', COALESCE(lal.duration, 0),
                               'a' || COALESCE(NULLIF(lal.device_id, ''), NULLIF(lal.ip_address, ''), '-')
                          FROM listening_anon_log lal
-                        WHERE lal.played_at >= %s AND lal.played_at < %s
+                        WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
                      ) t
                     GROUP BY t.kind""",
                 (from_iso, to_iso, from_iso, to_iso),
@@ -917,7 +919,8 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                         WHERE played_at >= %s AND played_at < %s
                        UNION
                        SELECT station_id FROM listening_anon_log
-                        WHERE played_at >= %s AND played_at < %s
+                        WHERE merged_user_id IS NULL
+                          AND played_at >= %s AND played_at < %s
                    ) z WHERE station_id IS NOT NULL""",
                 (from_iso, to_iso, from_iso, to_iso),
             )
@@ -932,7 +935,8 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                         WHERE played_at >= %s AND played_at < %s
                        UNION ALL
                        SELECT station_id, duration FROM listening_anon_log
-                        WHERE played_at >= %s AND played_at < %s
+                        WHERE merged_user_id IS NULL
+                          AND played_at >= %s AND played_at < %s
                      ) x
                      LEFT JOIN stations s ON s.id = x.station_id
                     GROUP BY 1, 2
@@ -960,7 +964,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                               COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—'),
                               lal.station_id, lal.client, lal.client_version, lal.source
                          FROM listening_anon_log lal
-                        WHERE lal.played_at >= %s AND lal.played_at < %s
+                        WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
                      ) r
                      LEFT JOIN stations s ON s.id = r.station_id
                     ORDER BY r.played_at DESC
@@ -1034,7 +1038,8 @@ def get_listening_daily(days: int = 30) -> dict:
                        SELECT date_trunc('day', played_at)::timestamp,
                               0, COALESCE(SUM(duration), 0)::bigint
                          FROM listening_anon_log
-                        WHERE played_at >= date_trunc('day', NOW()) - INTERVAL '%d days'
+                        WHERE merged_user_id IS NULL
+                          AND played_at >= date_trunc('day', NOW()) - INTERVAL '%d days'
                         GROUP BY 1
                      ) t
                     GROUP BY t.d
@@ -2141,6 +2146,42 @@ def _vip_users_filters(status: str, source: str, platform: str, q: str):
     return (" WHERE " + " AND ".join(where)) if where else "", params
 
 
+def _wx_plan_by_amount(amount):
+    """按付款凭证金额反推套餐；与 api_server._vip_wx_plan_by_amount 同口径。
+    本地实现避免 import api_server 触发其应用的初始化副作用。"""
+    if amount is None:
+        return None
+    try:
+        a = float(amount)
+    except (TypeError, ValueError):
+        return None
+    plans = [
+        ("annual", float(os.getenv("BR_VIP_WX_AMOUNT", "28.00")), int(os.getenv("BR_VIP_WX_DAYS", "365"))),
+        ("lifetime", float(os.getenv("BR_VIP_WX_LIFETIME_AMOUNT", "99.00")), None),
+    ]
+    for pid, amt, days in plans:
+        if abs(a - amt) <= 0.011:
+            return {"id": pid, "amount": amt, "days": days}
+    return None
+
+
+def _grant_vip_lifetime(cur, user_id: int, platform: str, source: str,
+                        product_id: str, txn: str):
+    """发放永久权益（expires_at=NULL）。已有永久权益时幂等更新，不缩短。"""
+    cur.execute(
+        """
+        INSERT INTO user_entitlements
+          (user_id, platform, source, product_id, original_transaction_id,
+           expires_at, is_active, created_at, updated_at)
+        VALUES (%s, %s, %s, %s, %s, NULL, TRUE, NOW(), NOW())
+        ON CONFLICT (user_id, platform, source, original_transaction_id)
+        DO UPDATE SET expires_at = NULL, is_active = TRUE, updated_at = NOW()
+        """,
+        (user_id, platform, source, product_id, txn),
+    )
+    return None
+
+
 def _grant_vip_days(cur, user_id: int, platform: str, days: int, source: str,
                     product_id: str, txn: str):
     """给用户累加 N 天会员权益，返回新的到期时间（None = 永久）。
@@ -2182,7 +2223,8 @@ def _grant_vip_days(cur, user_id: int, platform: str, days: int, source: str,
 
 
 def _wechat_proof_verify(conn, cur, uid: int, platform: str, transfer_no: str,
-                         amount, cur_status: str, days: int, operator: str):
+                         amount, cur_status: str, days: int, operator: str,
+                         permanent: bool = False):
     """核验通过一条微信凭证：开通/顺延会员 + 记订单台账。
 
     返回新的到期时间（None=永久）；不满足条件时返回错误字符串（调用方转 400）。
@@ -2199,7 +2241,12 @@ def _wechat_proof_verify(conn, cur, uid: int, platform: str, transfer_no: str,
     if cur.fetchone():
         return "该转账单号已有生效会员权益，已阻止重复发放"
     plat = platform if platform in ("ios", "android", "web") else _infer_user_platform(conn, uid)
-    expires_at = _grant_vip_days(cur, uid, plat, days, "wechat_pay", f"wechat:{days}d", txn)
+    if permanent:
+        product_id = "wechat:lifetime"
+        expires_at = _grant_vip_lifetime(cur, uid, plat, "wechat_pay", product_id, txn)
+    else:
+        product_id = f"wechat:{days}d"
+        expires_at = _grant_vip_days(cur, uid, plat, days, "wechat_pay", product_id, txn)
     cur.execute(
         """
         INSERT INTO vip_orders
@@ -2207,7 +2254,7 @@ def _wechat_proof_verify(conn, cur, uid: int, platform: str, transfer_no: str,
            status, operator, created_at)
         VALUES (%s, 'wechat_pay', %s, %s, %s, %s, %s, 'success', %s, NOW())
         """,
-        (uid, plat, txn, amount, days, expires_at, operator),
+        (uid, plat, txn, amount, (None if permanent else days), expires_at, operator),
     )
     return expires_at
 
@@ -2409,11 +2456,12 @@ async def admin_vip_proof_review(request: Request, proof_id: int):
     if action not in ("verify", "reject"):
         return JSONResponse({"status": "err", "error": "action 必须是 verify 或 reject"},
                             status_code=400)
+    permanent = (body.get("permanent") is True)
     try:
         days = int(body.get("days") or os.getenv("BR_VIP_WX_DAYS", "365"))
     except (TypeError, ValueError):
         days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
-    if days <= 0:
+    if not permanent and days <= 0:
         return JSONResponse({"status": "err", "error": "天数必须大于 0"}, status_code=400)
 
     operator = _current_operator()
@@ -2433,9 +2481,14 @@ async def admin_vip_proof_review(request: Request, proof_id: int):
                 resp = (404, "凭证不存在")
             else:
                 uid, platform, transfer_no, cur_status, amount, contact_email = row
+                # ¥99 凭证默认按永久发放；前端可显式传 permanent 覆盖（管理员人工改判）
+                _plan = _wx_plan_by_amount(amount)
+                if body.get("permanent") is None and _plan and _plan["days"] is None:
+                    permanent = True
                 if action == "verify":
                     r = _wechat_proof_verify(conn, cur, uid, platform, transfer_no,
-                                             amount, cur_status, days, operator)
+                                             amount, cur_status, days, operator,
+                                             permanent=permanent)
                     if isinstance(r, str):
                         resp = (400, r)
                     else:
