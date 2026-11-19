@@ -119,9 +119,14 @@ def run(cmd, cwd=None, step="", timeout=None):
 
 
 def main():
-    acquire("build_apk (生产)")
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sandbox", action="store_true", help="沙箱构建：用独立签名（与生产隔离）+ 包名加 -sandbox 后缀")
+    args = parser.parse_args()
+    label = "沙箱" if args.sandbox else "生产"
+    acquire(f"build_apk ({label})")
     print("=" * 60)
-    print("构建 APK 完整流程")
+    print(f"构建 APK 完整流程（{label}签名）")
     print("=" * 60)
 
     # 1. 同步版本号
@@ -142,7 +147,37 @@ def main():
             os.chmod(ANDROID_DIR / "gradlew", 0o755)
         except OSError:
             pass
-    run(f"{gradle} assembleRelease --console=plain", cwd=ANDROID_DIR, step="gradle")
+    gradle_cmd = f"{gradle} assembleRelease --console=plain"
+    if args.sandbox:
+        # 沙箱：独立签名（build.gradle 读 BR_SANDBOX_SIGN 环境变量选 sandbox signingConfig）
+        # + 包名 -sandbox 后缀（build.gradle 读 -PBR_APP_ID_SUFFIX 加到 applicationId，与生产包并存互不覆盖）
+        # + 更新域名指向沙箱（build.gradle 读 -PBR_UPDATE_HOST，原生桥 getUpdateHost() 注入 WebView）
+        os.environ["BR_SANDBOX_SIGN"] = "true"
+        os.environ["BR_SANDBOX_STORE_PASSWORD"] = os.environ.get("BR_SANDBOX_STORE_PASSWORD", "breeze-sandbox-2026")
+        os.environ["BR_SANDBOX_KEY_PASSWORD"] = os.environ.get("BR_SANDBOX_KEY_PASSWORD", "breeze-sandbox-2026")
+        gradle_cmd += " -PBR_APP_ID_SUFFIX=.sandbox -PBR_UPDATE_HOST=https://dev.breezeradio.com.cn"
+    run(gradle_cmd, cwd=ANDROID_DIR, step="gradle")
+
+    # 3.5 沙箱：追加 v1(JAR) 签名（AGP 8 默认只 v2，Android 7 不认 v2 → 必须 v1+v2 双签）
+    if args.sandbox:
+        print("\n[3.5/4] 追加 v1 签名（兼容 Android 7）...")
+        apk_dir = ANDROID_DIR / "app" / "build" / "outputs" / "apk" / "release"
+        apk_files = list(apk_dir.glob("*.apk"))
+        if apk_files:
+            apk = apk_files[0]
+            apksigner = ANDROID_DIR / "gradlew"  # 用 sdk 自带 apksigner
+            # 找 apksigner（build-tools 最新）
+            bt_dir = os.path.expanduser("~/Library/Android/sdk/build-tools")
+            if os.path.isdir(bt_dir):
+                bts = sorted([d for d in os.listdir(bt_dir) if os.path.isdir(os.path.join(bt_dir, d))], reverse=True)
+                if bts:
+                    apksigner = os.path.join(bt_dir, bts[0], "apksigner")
+            keystore = ANDROID_DIR / "keystore" / "breeze-sandbox.jks"
+            store_pass = os.environ.get("BR_SANDBOX_STORE_PASSWORD", "breeze-sandbox-2026")
+            key_pass = os.environ.get("BR_SANDBOX_KEY_PASSWORD", "breeze-sandbox-2026")
+            # apksigner 默认 v1+v2 双签
+            r = run(f'"{apksigner}" sign --ks "{keystore}" --ks-pass "pass:{store_pass}" --key-pass "pass:{key_pass}" --v1-signing-enabled true --v2-signing-enabled true --out "{apk}" "{apk}"', step="apksigner_v1")
+            print(f"v1 签名追加完成: {apk.name}")
 
     # 显示结果
     apk_dir = ANDROID_DIR / "app" / "build" / "outputs" / "apk" / "release"

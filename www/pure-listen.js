@@ -413,6 +413,17 @@
         if (!raw) return null;
         var hls = /\.m3u8(\?|$)/i.test(raw) || String(st.stream_type || '').toLowerCase() === 'hls';
         var icon = (st.favicon && st.favicon !== 'null') ? st.favicon : (st.icon || '');
+        // 收敛（2026-11-20）：小部件切台走原生 RadioService，不经页面渲染。存**本地库 URL**
+        // （faviconLocalUrl 同步纯 hash 计算，零网络）而非外网源 st.favicon——原生拿到即命中
+        // /icons/<hash>.png 本地库（缓存命中毫秒级、未命中走 /proxy/icon 代理 1s），避免小部件
+        // 切台时原生按外网源现下载导致的图标滞后。faviconLocalUrl 算不出（空/非 http/svg）时
+        // 回退原始 icon 字段（原生侧仍会走 1643 的"外网优先代理"兜底）。
+        try {
+            if (icon && window.faviconLocalUrl) {
+                var localIcon = window.faviconLocalUrl(icon);
+                if (localIcon) icon = localIcon;
+            }
+        } catch (e) { /* ignore */ }
         return {
             uuid: st.station_uuid || st.id || '',
             name: st.name || '',

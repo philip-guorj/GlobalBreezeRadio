@@ -1789,13 +1789,14 @@
         _renderFontSizeCard();
     })();
     // 紧凑视图：自选卡片一档缩小（「我的」→外观）
-    window.isCompactView = function(){ return localStorage.getItem('bCompactView') === '1'; };
+    // 2026-11-19：默认开启。仅当用户显式关闭（存 '0'）时才关；未设置或旧值为 '1' 均视为开。
+    window.isCompactView = function(){ return localStorage.getItem('bCompactView') !== '0'; };
     window._setCompactView = function(on){
         try { localStorage.setItem('bCompactView', on ? '1' : '0'); } catch(e) {}
         _applyCompactView();
     };
     function _applyCompactView(){
-        var on = (localStorage.getItem('bCompactView') === '1');
+        var on = (localStorage.getItem('bCompactView') !== '0'); // 默认开，仅显式 '0' 关
         document.documentElement.classList.toggle('br-compact', on);
         var tgl = document.getElementById('mineCompactToggle');
         if(tgl) tgl.checked = (on === true);

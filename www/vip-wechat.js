@@ -90,25 +90,71 @@
             h.textContent = '👑 ' + _t('vipWechatTitle', '开通 VIP 会员');
             h.style.cssText = 'font-size:18px;font-weight:700;color:#111;margin-bottom:6px;';
 
-            var amount = (plans.amount != null ? Number(plans.amount).toFixed(2) : '?');
-            var days = plans.days || 365;
-            var durText = (days >= 365) ? _t('vipWechatYear', '1 年')
-                : _t('vipWechatDays', '{0} 天').replace('{0}', days);
+            // 双套餐：经营收款码无固定金额，用户扫码后自行输入对应金额
+            var planList = (plans.plans && plans.plans.length)
+                ? plans.plans
+                : [{ id: 'annual', amount: plans.amount, days: plans.days }];
+            var selectedPlan = planList[0];
+            var isLifetime = function (p) { return p.days == null; };
+            var amountText = function (p) {
+                return (p.amount != null ? Number(p.amount).toFixed(0) : '?');
+            };
+            var durText = function (p) {
+                if (isLifetime(p)) return _t('vipWechatPlanLifetime', '永久 VIP');
+                var d = p.days || 365;
+                return (d >= 365) ? _t('vipWechatYear', '1 年')
+                    : _t('vipWechatDays', '{0} 天').replace('{0}', d);
+            };
+
+            var planBox = document.createElement('div');
+            planBox.style.cssText = 'display:flex;gap:8px;margin-bottom:10px;';
+            var planBtns = [];
+            planList.forEach(function (p) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = '¥' + amountText(p) + ' / '
+                    + (isLifetime(p) ? _t('vipWechatPlanLifetime', '永久 VIP')
+                                     : _t('vipWechatPlanAnnual', '年度 VIP'));
+                b.style.cssText = 'flex:1;padding:9px 4px;border:1px solid #ddd;border-radius:10px;'
+                    + 'background:#fff;color:#333;font-size:13px;cursor:pointer;';
+                b.onclick = function () { selectedPlan = p; refreshPlan(); };
+                planBox.appendChild(b);
+                planBtns.push({ btn: b, plan: p });
+            });
+
             var sub = document.createElement('div');
-            sub.innerHTML = _t('vipWechatSubPre', '微信扫码支付')
-                + ' <b style="color:#e4393c;font-size:20px;">¥' + amount + '</b> / '
-                + durText + _t('vipWechatSubPost', '，开通后全端通用');
             sub.style.cssText = 'font-size:13px;color:#555;margin-bottom:12px;line-height:1.5;';
 
             var qr = document.createElement('img');
-            qr.src = plans.qr_url || 'assets/vip/wechat-qr.jpg';
+            // 收款码 URL 必须带版本指纹：Cloudflare 对该图有 4 小时缓存，且 Service Worker
+            // 对图片走 cache-first（br-images-*），URL 无参数时换图后老用户/CF 边缘仍拿旧图。
+            // 用 app-version-code（每次升版自动变）+ 图片 md5 前 8 位双指纹，确保换图即生效。
+            var _qrUrl = plans.qr_url || 'assets/vip/wechat-qr.jpg';
+            var _vc = (document.querySelector('meta[name="app-version-code"]') || {}).content || '';
+            var _sep = _qrUrl.indexOf('?') >= 0 ? '&' : '?';
+            if (_vc) _qrUrl += _sep + 'v=' + encodeURIComponent(_vc);
+            qr.src = _qrUrl;
             qr.alt = _t('vipWechatQrAlt', '微信收款码');
             qr.style.cssText = 'width:200px;height:200px;object-fit:contain;border:1px solid #eee;'
                 + 'border-radius:12px;background:#fff;';
 
             var tip = document.createElement('div');
-            tip.textContent = _t('vipWechatTip', '长按或截图保存后微信扫码付款，付款成功后截图本页上传');
             tip.style.cssText = 'font-size:12px;color:#888;margin:10px 0 6px;line-height:1.5;';
+            var refreshPlan = function () {
+                planBtns.forEach(function (x) {
+                    var on = (x.plan === selectedPlan);
+                    x.btn.style.background = on ? '#e4393c' : '#fff';
+                    x.btn.style.color = on ? '#fff' : '#333';
+                    x.btn.style.borderColor = on ? '#e4393c' : '#ddd';
+                    x.btn.style.fontWeight = on ? '700' : '400';
+                });
+                sub.innerHTML = _t('vipWechatSubPre', '微信扫码支付')
+                    + ' <b style="color:#e4393c;font-size:20px;">¥' + amountText(selectedPlan) + '</b> / '
+                    + durText(selectedPlan) + _t('vipWechatSubPost', '，开通后全端通用');
+                tip.textContent = _t('vipWechatTip2', '扫码后请在微信中手动输入 {0} 元完成付款，再截图上传')
+                    .replace('{0}', amountText(selectedPlan));
+            };
+            refreshPlan();
 
             // 鸿蒙 NEXT / 华为浏览器的内置 WebView（微信、QQ 等）常禁用长按存图与文件选择。
             // 收款码和上传接口本身可用，这里只补一条可操作的提示，不改支付链路。
@@ -187,7 +233,7 @@
                 if (!file.files || !file.files[0]) { status.textContent = _t('vipNoImage', '请先选择付款截图'); return; }
                 submit.disabled = true; submit.textContent = _t('vipRecognizing', '识别中…');
                 status.textContent = '';
-                api._upload(file.files[0], _email, status, submit, wrap);
+                api._upload(file.files[0], _email, status, submit, wrap, selectedPlan.id);
             };
 
             var later = document.createElement('button');
@@ -198,7 +244,7 @@
                 + 'font-size:13px;color:#999;cursor:pointer;';
             later.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
 
-            box.appendChild(h); box.appendChild(sub); box.appendChild(qr);
+            box.appendChild(h); box.appendChild(planBox); box.appendChild(sub); box.appendChild(qr);
             box.appendChild(tip);
             if (inAppHint) box.appendChild(inAppHint);
             box.appendChild(noReg); box.appendChild(loginHint); box.appendChild(email); box.appendChild(emailHint);
@@ -209,10 +255,12 @@
             document.body.appendChild(wrap);
         },
 
-        _upload: function (fileObj, emailVal, statusEl, btn, wrap) {
+        _upload: function (fileObj, emailVal, statusEl, btn, wrap, planId) {
             var fd = new FormData();
             fd.append('image', fileObj);
             fd.append('email', emailVal || '');
+            // 套餐仅作对账线索；服务端按 OCR 实际付款金额反推权益，防 28 元买永久
+            fd.append('plan_id', planId || '');
             // App Store 5.1.1(v)：匿名也可付款，权益挂设备；登录后自动迁移到账号
             if (global.Entitlement && global.Entitlement.deviceId) {
                 fd.append('device_id', global.Entitlement.deviceId());
@@ -280,11 +328,16 @@
             var info = document.getElementById('mineVipStatus');
             if (!info) return;
             if (isVip()) {
-                var days = (global.Entitlement && global.Entitlement.getVipRemainingDays)
-                    ? global.Entitlement.getVipRemainingDays() : null;
-                info.textContent = (days != null)
-                    ? _t('vipActiveDays', '已开通 VIP（剩余 {0} 天）').replace('{0}', days)
-                    : _t('vipActive', '已开通 VIP');
+                var E0 = global.Entitlement;
+                var permanent = (E0 && typeof E0.getVipPermanent === 'function') ? E0.getVipPermanent() : false;
+                if (permanent) {
+                    info.textContent = _t('vipPermanentActive', '已开通永久 VIP');
+                } else {
+                    var days = (E0 && E0.getVipRemainingDays) ? E0.getVipRemainingDays() : null;
+                    info.textContent = (days != null)
+                        ? _t('vipActiveDays', '已开通 VIP（剩余 {0} 天）').replace('{0}', days)
+                        : _t('vipActive', '已开通 VIP');
+                }
                 // 设备级权益（未登录购买）：提示可绑定账号跨设备
                 if (global.Entitlement && global.Entitlement.isDeviceLevel
                     && global.Entitlement.isDeviceLevel()) {
@@ -292,7 +345,7 @@
                 }
                 info.style.color = '#07a35a';
             } else {
-                info.textContent = _t('vipNotYet', '未开通 · 微信扫码 ¥28/年');
+                info.textContent = _t('vipNotYet', '未开通 · 微信扫码 ¥28/年 或 ¥99/永久');
                 info.style.color = '';
             }
         }

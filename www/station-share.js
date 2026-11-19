@@ -403,6 +403,36 @@
     // 点击/切换电台时，图标立即进入等待状态（月亮脉动）并停止字幕滚动，
     // 等 ExoPlayer 确认真正开始播放后才切换到太阳旋转+字幕滚动。
     // 防止电台链接无法播放时仍错误显示"太阳旋转+滚动字幕"
+    // 【2026-11-20 折中方案】不做"停旧再播新"（静音空窗风险），改为"播放态诚实"：
+    // isPlaying() 只说明"有台在响"，慢台起播期间可能是旧台残留 → 必须再比对原生
+    // getCurrentOriginalUrl() 是否等于本次目标台真实源站 URL，匹配才算新台真起播。
+    // 不匹配时保持月亮脉动（连接中），不误报播放成功。
+    /** 归一化播放 URL：剥协议/代理包装，取可用于比对的源站标识。
+     *  原生 getCurrentOriginalUrl() 已剥 exoplayer:// + direct:// + tencent://；
+     *  JS 侧 BR.currentExoPlayerUrl 需做同样处理。代理地址则解出 url= 参数。 */
+    function _normPlayUrl(u) {
+        try {
+            var s = String(u || '');
+            // 反复剥自定义协议前缀（原生可能多层）
+            var guard = 0;
+            while (/^(exoplayer|direct|tencent):\/\//i.test(s) && guard++ < 5) {
+                s = s.replace(/^(exoplayer|direct|tencent):\/\//i, '');
+            }
+            s = decodeURIComponent(s);
+            // 仅当是自家代理地址时解出 url= 真实源站；避免误伤本身带 url= 参数的直连流
+            if (/breezeradio\.com\.cn\/proxy\/audio/i.test(s)) {
+                var q = s.match(/[?&]url=([^&]+)/i);
+                if (q) s = decodeURIComponent(q[1]);
+            }
+            return s.trim();
+        } catch (e) { return String(u || '').trim(); }
+    }
+    // 读原生"当前正在播放的真实源站 URL"（与 getCurrentOriginalUrl 同口径）；
+    // 老 APK 无此桥时返回 '' → 调用方降级为仅用 isPlaying() 判定（保持向后兼容）。
+    function _nativePlayingUrl() {
+        if (!window.RadioPlayer || typeof window.RadioPlayer.getCurrentOriginalUrl !== 'function') return '';
+        try { return window.RadioPlayer.getCurrentOriginalUrl() || ''; } catch (e) { return ''; }
+    }
     window._startExoPlaybackCheck = function(station, index) {
         if (!window.RadioPlayer) return;
         console.log('[exo-check] start', (station && station.name) || '?', 'index=' + index);
@@ -411,6 +441,11 @@
         // 而不是失败时再读 currentStationIndex（用户可能已切台，会标错）
         _exoPendingStation = station || null;
         _exoPendingIndex = (typeof index === 'number') ? index : -1;
+
+        // 本次目标台的真实源站 URL（用于确认"响的是新台不是旧台"）
+        var _brRef = window.__BR || {};
+        var _targetUrl = _normPlayUrl(_brRef.currentExoPlayerUrl ||
+            ((window.getAudioUrl && station) ? window.getAudioUrl(station) : ''));
 
         // 立即进入等待状态（月亮脉动）+ 停止字幕滚动
         var playIcon = document.getElementById('playIcon');
@@ -426,6 +461,9 @@
         _exoPlayingGen++;
         var myGen = _exoPlayingGen;
         var _exoRetryCount = 0;
+        var _connectHintOnce = true;    // "目标台未接管"日志只打一次，防 200ms 轮询刷屏
+        var _playingSince = 0;          // isPlaying() 首次为 true 的时刻：用于 URL 口径差异宽限
+        var URL_MATCH_GRACE_MS = 12000; // 持续 in-playing 超过此值仍 URL 不匹配 → 降级信任 isPlaying()
         if (_exoPlaybackTimer) { clearInterval(_exoPlaybackTimer); _exoPlaybackTimer = null; }
         var elapsed = 0;
         _exoPlaybackTimer = setInterval(function() {
@@ -439,28 +477,56 @@
             }
             try {
                 if (window.RadioPlayer.isPlaying && window.RadioPlayer.isPlaying()) {
-                    console.log('[exo-check] confirmed after', elapsed, 'ms');
-                    clearInterval(_exoPlaybackTimer);
-                    _exoPlaybackTimer = null;
-                    var playIcon = document.getElementById('playIcon');
-                    if (playIcon) {
-                        playIcon.classList.remove('paused', 'pulse-simulated');
-                        playIcon.classList.add('playing', 'pulse-simulated');
+                    if (!_playingSince) _playingSince = Date.now();
+                    // isPlaying() 为 true 只说明"有台在响"。慢台起播期间可能是切换前的旧台
+                    // 仍未被切断（原生 play() 未真正生效 / 解析慢）→ 必须再比对真实源站 URL。
+                    // 老 APK 无 getCurrentOriginalUrl 桥（_nativePlayingUrl 返回 ''）时降级为
+                    // 原逻辑，仅用 isPlaying()，保持向后兼容。
+                    var _nativeUrl = _nativePlayingUrl();
+                    var _urlMatch = !_nativeUrl || !_targetUrl ||
+                        _normPlayUrl(_nativeUrl) === _targetUrl;
+                    // 宽限：若持续 in-playing 超过 12s 仍不匹配，判定为原生/JS 的 URL 口径差异
+                    // （如代理多层包装、桥返回空串），降级信任 isPlaying()，避免 55s 误判失败。
+                    var _gracePassed = (Date.now() - _playingSince) >= URL_MATCH_GRACE_MS;
+                    if (!_urlMatch && !_gracePassed) {
+                        // 旧台仍在响 / 新台尚未真正接管 → 保持月亮脉动（连接中），不误报成功。
+                        // 视觉上保持等待态（图标 paused + 月亮脉动 + 字幕停滚），不加文字提示：
+                        // 产品已禁用 showStatusMsg/showToast（index.html:210-213），且等待态本身就是反馈。
+                        if (_connectHintOnce) {
+                            _connectHintOnce = false;
+                            console.log('[exo-check] 目标台URL未接管，继续保持连接中 (native=' + _nativeUrl + ')');
+                        }
+                    } else {
+                        if (_gracePassed && !_urlMatch) {
+                            console.warn('[exo-check] URL 持续不匹配 ' + (Date.now() - _playingSince) +
+                                'ms，按口径差异降级确认 (native=' + _nativeUrl + ')');
+                        }
+                        console.log('[exo-check] confirmed after', elapsed, 'ms');
+                        clearInterval(_exoPlaybackTimer);
+                        _exoPlaybackTimer = null;
+                        var playIcon = document.getElementById('playIcon');
+                        if (playIcon) {
+                            playIcon.classList.remove('paused', 'pulse-simulated');
+                            playIcon.classList.add('playing', 'pulse-simulated');
+                        }
+                        updatePlayerFavoriteBtn();
+                        if (station) {
+                            startMarquee(station.name);
+                            markStationConnected(station);
+                            _exoPendingStation = null;
+                            _exoPendingIndex = -1;
+                            // 【注意】安卓原生（ExoPlayer）播放时不要写 WebView 的 mediaSession 元数据：
+                            // 系统里会同时存在原生 MediaSession 与 WebView 的 MediaSessionHelper 两个会话，
+                            // ColorOS 等厂商锁屏会把 WebView 会话的原始大图 favicon（如 1024×1024 JPG）
+                            // 渲染成整屏封面 + 模糊氛围背景，叠加原生卡片后表现为「同一个图标出现三份」。
+                            // 安卓锁屏只认原生会话（封面由 setStationIconBitmap 通道下发）。
+                        }
+                        updateStationHighlight();
+                        return;
                     }
-                    updatePlayerFavoriteBtn();
-                    if (station) {
-                        startMarquee(station.name);
-                        markStationConnected(station);
-                        _exoPendingStation = null;
-                        _exoPendingIndex = -1;
-                        // 【注意】安卓原生（ExoPlayer）播放时不要写 WebView 的 mediaSession 元数据：
-                        // 系统里会同时存在原生 MediaSession 与 WebView 的 MediaSessionHelper 两个会话，
-                        // ColorOS 等厂商锁屏会把 WebView 会话的原始大图 favicon（如 1024×1024 JPG）
-                        // 渲染成整屏封面 + 模糊氛围背景，叠加原生卡片后表现为「同一个图标出现三份」。
-                        // 安卓锁屏只认原生会话（封面由 setStationIconBitmap 通道下发）。
-                    }
-                    updateStationHighlight();
-                    return;
+                } else {
+                    // 当前没有台在响 → 重置 in-playing 起点，避免旧计时残留误触发宽限
+                    _playingSince = 0;
                 }
             } catch(e) {}
             // 【1285 播放修复】起播失败自动重试（最多 2 次）：首次 play() 后 ExoPlayer 因弱网/

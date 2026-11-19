@@ -19,6 +19,15 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1652 | 7.3.70 | 2026-11-20 | patch | 小部件切台通知栏固定回落App图标，消除旧台logo串台 |
+| 1651 | 7.3.69 | 2026-11-20 | patch | 修复无图标电台通知栏误显示上一台台标：页面台标读取改为权威槽位存在即终结 |
+| 1650 | 7.3.68 | 2026-11-20 | patch | 统一图标双通道：_pushStationIcon 与预写同用 _pageIconUrlFor，删 stationIconCandidates 通道，消除第二遍延迟/图标抖动 |
+| 1649 | 7.3.67 | 2026-11-20 | patch | 通知栏图标收敛收口：_pushStationIcon 页面读不到台标改清图，删候选链外网下载（去其它来源） |
+| 1648 | 7.3.66 | 2026-11-20 | patch | 通知栏图标只读页面台标：setStationIcon 预写取 sppMiniLogo/plArt 实际 src，删候选链/本地库/mono 旁路；原生侧回干净 |
+| 1647 | 7.3.65 | 2026-11-20 | patch | （未发放，已被 1648 取代）mono 短路方案作废，改"只读页面台标" |
+| 1646 | 7.3.64 | 2026-11-20 | patch | 极简页/小部件切台图标滞后：预写URL与小部件播放列表icon均改存本地库URL（faviconLocalUrl 同步源），三切台路径同源 |
+| 1645 | 7.3.63 | 2026-11-20 | patch | 通知栏图标收敛：预写 URL 取页面台标 img 实际 src，与页面渲染同源，消除猜 URL 致台标卡住 |
+| 1644 | 7.3.62 | 2026-11-20 | patch | 修 readLog 只读文件头32KB致诊断日志停摆 |
 | 1643 | 7.3.61 | 2026-11-20 | patch | admin_server 总收听时长统计修复：listening_anon_log 聚合 SQL 统一加 merged_user_id IS NULL 过滤，避免已 merge 进 user_history 的行被双计 |
 | 1642 | 7.3.60 | 2026-11-20 | patch | 图标下载观测日志：外网优先代理分支加 logToFile，便于真机诊断 |
 | 1641 | 7.3.59 | 2026-11-20 | patch | 通知栏/锁屏图标卡顿修复（原生）：图标下载顺序反转——外网直连源优先走 /proxy/icon 本地库代理（命中落盘 ~1s + immutable 缓存；未落盘服务端现抓+转PNG+落盘），失败再回退直连；本地库源（breezeradio /icons/）保持直连优先。真机日志实证双 play 假设已排除，真因为外网源首次现下载慢。原生 RadioService.java 改动，需重建 APK |

@@ -278,3 +278,6 @@ xianyu/账号/
 xianyu/上架素材/
 xianyu/方案/
 xianyu/*.zip
+
+# ============ 本地网关 PoC（.poc/，S4 会话产出，不入库） ============
+.poc/

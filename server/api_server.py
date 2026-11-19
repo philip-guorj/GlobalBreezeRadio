@@ -7836,13 +7836,53 @@ def apple_reconcile(request: Request, device_id: Optional[str] = Query(None)):
 # VIP — 微信支付凭证（安卓专属；iOS 走 Apple IAP）
 # ============================================================
 
+def _vip_wx_plans():
+    """微信付款双套餐（经营收款码无固定金额，用户扫码后自行输入）。
+
+    annual  = ¥28 / 365 天（env BR_VIP_WX_AMOUNT / BR_VIP_WX_DAYS）
+    lifetime= ¥99 / 永久（env BR_VIP_WX_LIFETIME_AMOUNT，expires_at=NULL）
+
+    安全口径：**权益一律以 OCR 识别到的实际付款金额反推**，客户端自报的
+    plan_id 只作对账线索，绝不参与权益判定 —— 否则改个参数就能用 28 元买永久。
+    """
+    return [
+        {
+            "id": "annual",
+            "amount": float(os.getenv("BR_VIP_WX_AMOUNT", "28.00")),
+            "days": int(os.getenv("BR_VIP_WX_DAYS", "365")),
+        },
+        {
+            "id": "lifetime",
+            "amount": float(os.getenv("BR_VIP_WX_LIFETIME_AMOUNT", "99.00")),
+            "days": None,   # 永久会员：expires_at IS NULL
+        },
+    ]
+
+
+def _vip_wx_plan_by_amount(amount):
+    """按 OCR 实际付款金额反推套餐（容差 0.01）；无匹配返回 None。"""
+    if amount is None:
+        return None
+    try:
+        a = float(amount)
+    except (TypeError, ValueError):
+        return None
+    for p in _vip_wx_plans():
+        if abs(a - p["amount"]) <= 0.011:   # 0.01 + 浮点误差余量
+            return p
+    return None
+
+
 @app.get("/api/v2/vip/wechat/plans")
 def vip_wechat_plans():
-    """返回微信开通套餐信息（金额/天数/收款人/收款码 URL）。"""
+    """返回微信开通套餐（双套餐）；旧字段 amount/days 保留兼容老客户端。"""
+    plans = _vip_wx_plans()
     return {
         "status": "ok",
-        "amount": float(os.getenv("BR_VIP_WX_AMOUNT", "28.00")),
-        "days": int(os.getenv("BR_VIP_WX_DAYS", "365")),
+        "plans": plans,
+        # 旧字段：仍指向年度套餐，老客户端行为不变
+        "amount": plans[0]["amount"],
+        "days": plans[0]["days"],
         "payee": os.getenv("BR_VIP_WX_PAYEE", "果换米"),
         "currency": "CNY",
         "qr_url": os.getenv("BR_VIP_WX_QR_URL", "/assets/vip/wechat-qr.jpg"),
@@ -7879,7 +7919,7 @@ def vip_wechat_status(request: Request, device_id: Optional[str] = Query(None)):
     }
 
 
-def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer_no: str,
+def _send_vip_confirm_mail(to_addr: str, amount, days: Optional[int], expires_at, transfer_no: str,
                            verified: bool, platform: str) -> bool:
     """微信付款提交成功后的自动确认邮件。
 
@@ -7889,6 +7929,8 @@ def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer
     import subprocess as _sp
     try:
         exp_txt = expires_at.strftime("%Y-%m-%d") if expires_at else "永久 / Lifetime"
+        duration_cn = (f"{days} 天" if days is not None else "永久")
+        duration_en = (f"{days} days" if days is not None else "Lifetime")
         amount_cny = f"CNY {float(amount):.2f}" if amount is not None else "-"
         amount_rmb = f"¥{float(amount):.2f}" if amount is not None else "-"
         if verified:
@@ -7898,7 +7940,7 @@ def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer
                 "您的微信付款已确认，寰宇听风 VIP 已开通。\n"
                 f"- 转账单号：{transfer_no}\n"
                 f"- 金额：{amount_rmb}\n"
-                f"- 会员时长：{days} 天\n"
+                f"- 会员时长：{duration_cn}\n"
                 f"- 有效期至：{exp_txt}\n\n"
                 "祝收听愉快！如有疑问，请回复本邮件或联系 feedback@globalbreezeradio.com。\n\n"
                 "----------------------------------------\n\n"
@@ -7906,7 +7948,7 @@ def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer
                 "Your WeChat payment has been verified and your BreezeRadio VIP is now active.\n"
                 f"- Transfer no: {transfer_no}\n"
                 f"- Amount: {amount_cny}\n"
-                f"- Duration: {days} days\n"
+                f"- Duration: {duration_en}\n"
                 f"- Valid until: {exp_txt}\n\n"
                 "Enjoy the music! Questions? Reply to this email or contact feedback@globalbreezeradio.com.\n"
             )
@@ -7949,13 +7991,15 @@ def _send_vip_confirm_mail(to_addr: str, amount, days: int, expires_at, transfer
 async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] = Form(None),
                             request: Request = None,
                             platform: Optional[str] = Query(None, description="客户端平台: ios/android/web"),
-                            device_id: Optional[str] = Form(None)):
+                            device_id: Optional[str] = Form(None),
+                            plan_id: Optional[str] = Form(None)):
     """安卓/Web 用户上传微信支付成功截图 → OCR → 校验 → 自动/转人工发放 VIP。
 
     安全设计：
       - transfer_no 唯一索引防重放（同一张截图/单号只能成功提交一次）
-      - 金额必须 == 配置应付额；状态必须含"成功"
-      - 收款人(果换米)做模糊包含校验：匹配则自动发放，否则转 pending 人工
+      - 双套餐：¥28=年度 / ¥99=永久。**权益按 OCR 实际付款金额反推**，
+        plan_id 仅作对账线索，客户端自报不可信（防 28 元买永久）
+      - 状态必须含"成功"；收款人(果换米)做模糊包含校验：匹配则自动发放，否则转 pending 人工
       - 截图存私有目录（不暴露公网），含卡号后四位属隐私
       - 权益入库平台标签跟随客户端真实平台（android/web），不再固定 'android'
       - 必须填写联系邮箱：用于发送开通确认邮件（付款凭证之外的联系凭据）
@@ -8005,9 +8049,9 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
     status_txt = proof.get("status", "")
     transfer_no = (proof.get("transfer_no") or "").strip()
     payee = proof.get("payee", "")
-    expect_amount = float(os.getenv("BR_VIP_WX_AMOUNT", "28.00"))
+    # 双套餐：按 OCR 实际金额反推，绝不信客户端自报 plan_id
+    plan = _vip_wx_plan_by_amount(amount)
     expect_payee = os.getenv("BR_VIP_WX_PAYEE", "果换米")
-    days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
 
     if not transfer_no or len(transfer_no) < 8:
         raise HTTPException(400, "未识别到转账单号，请上传清晰的支付成功截图")
@@ -8022,6 +8066,9 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
 
     payee_ok = (expect_payee in payee) or (payee in expect_payee)
     review_note = "" if payee_ok else "payee_mismatch"
+    # 客户端自报套餐与实际付款金额不符 → 记线索给后台对账，但不改变权益判定
+    if plan_id and plan and str(plan_id).strip() != plan["id"]:
+        review_note = (review_note + ";" if review_note else "") + "plan_mismatch:" + str(plan_id)[:32]
 
     conn = get_conn()
     try:
@@ -8031,11 +8078,15 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
                 raise HTTPException(400, "该转账单号已提交过，请勿重复提交")
             if "成功" not in status_txt:
                 raise HTTPException(400, "截图显示支付未成功，请上传『支付成功』截图")
-            if amount is None or abs(amount - expect_amount) > 0.01:
-                raise HTTPException(400, f"金额不符：截图 {amount}，应付 {expect_amount}")
+            if not plan:
+                _amounts = "/".join(f"¥{p['amount']:.0f}" for p in _vip_wx_plans())
+                raise HTTPException(400, f"金额不符：截图 {amount}，应付 {_amounts}（年度/永久）")
+            days = plan["days"]          # 永久套餐为 None
+            is_lifetime = (days is None)
+            product_id = ("wechat:lifetime" if is_lifetime else f"wechat:{days}d")
 
             # 累加会员时长（与邀请码逻辑一致）：在已有有效会员到期日基础上顺延 days 天，不缩短；
-            # 已是永久会员（存在 expires_at IS NULL 的权益）则保持永久。
+            # 永久套餐（¥99）直接写 expires_at=NULL；已是永久会员则任何套餐都保持永久。
             # 5.1.1(v)：未登录 → 在设备级权益上累加（device_entitlements）
             _ent_tbl = "user_entitlements" if uid else "device_entitlements"
             _owner_col = "user_id" if uid else "device_id"
@@ -8047,7 +8098,7 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
                 (_owner_val,))
             _perm = cur.fetchone()
             _perm = bool(_perm and _perm[0])
-            if _perm:
+            if is_lifetime or _perm:
                 expires_at = None
             else:
                 cur.execute(
@@ -8071,7 +8122,7 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
                        ON CONFLICT (user_id,platform,source,original_transaction_id)
                        DO UPDATE SET expires_at=EXCLUDED.expires_at,
                                      is_active=TRUE, updated_at=NOW()""",
-                    (uid, plat_tag, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                    (uid, plat_tag, product_id, "wechat:" + transfer_no, expires_at))
                 entitlement.invalidate_vip_cache(uid)
             else:
                 cur.execute(
@@ -8082,7 +8133,7 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
                        ON CONFLICT (device_id,platform,source,original_transaction_id)
                        DO UPDATE SET expires_at=EXCLUDED.expires_at,
                                      is_active=TRUE, updated_at=NOW()""",
-                    (device_id, plat_tag, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                    (device_id, plat_tag, product_id, "wechat:" + transfer_no, expires_at))
                 entitlement.invalidate_device_cache(device_id)
             review_status = "verified"
 
@@ -8101,15 +8152,19 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
         conn.close()
 
     # 提交成功（自动开通或转人工）都发确认邮件；邮件失败不影响开通结果
+    # 永久套餐 days=None → 邮件文案显示"永久"而非"None 天"
     mail_sent = await asyncio.to_thread(
         _send_vip_confirm_mail, email, amount, days, expires_at,
         transfer_no, review_status == "verified", plat_tag)
 
     if review_status == "verified":
         return {"status": "ok", "vip": True, "review": "auto",
+                "plan": plan["id"],
+                "permanent": is_lifetime,
                 "expires_at": expires_at.isoformat() if expires_at else None,
                 "mail_sent": bool(mail_sent)}
     return {"status": "ok", "vip": False, "review": "pending",
+            "plan": plan["id"] if plan else None,
             "message": "已提交，客服核对后开通",
             "mail_sent": bool(mail_sent)}
 
@@ -8130,14 +8185,19 @@ async def vip_wechat_review(request: Request):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT user_id, transfer_no, COALESCE(device_id,'') "
+                "SELECT user_id, transfer_no, amount, COALESCE(device_id,'') "
                 "FROM vip_payment_proofs WHERE id=%s", (proof_id,))
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, "凭证不存在")
-            uid, transfer_no, proof_device = row
+            uid, transfer_no, proof_amount, proof_device = row
             if action == "verify":
-                days = int(os.getenv("BR_VIP_WX_DAYS", "365"))
+                # 套餐优先按凭证实际金额反推；管理员可显式 permanent=True 改判永久
+                plan = _vip_wx_plan_by_amount(proof_amount)
+                permanent = (body.get("permanent") is True) or (plan is not None and plan["days"] is None)
+                days = (plan["days"] if plan and plan["days"] is not None
+                        else int(os.getenv("BR_VIP_WX_DAYS", "365")))
+                product_id = "wechat:lifetime" if permanent else f"wechat:{days}d"
                 # 5.1.1(v)：匿名凭证（无 user_id）→ 发放到设备级权益
                 _tbl = "user_entitlements" if uid else "device_entitlements"
                 _ocol = "user_id" if uid else "device_id"
@@ -8152,7 +8212,7 @@ async def vip_wechat_review(request: Request):
                     (_oval,))
                 _perm = cur.fetchone()
                 _perm = bool(_perm and _perm[0])
-                if _perm:
+                if permanent or _perm:
                     expires_at = None
                 else:
                     cur.execute(
@@ -8173,7 +8233,7 @@ async def vip_wechat_review(request: Request):
                            ON CONFLICT (user_id,platform,source,original_transaction_id)
                            DO UPDATE SET expires_at=EXCLUDED.expires_at,
                                          is_active=TRUE, updated_at=NOW()""",
-                        (uid, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                        (uid, product_id, "wechat:" + transfer_no, expires_at))
                     entitlement.invalidate_vip_cache(uid)
                 else:
                     cur.execute(
@@ -8184,7 +8244,7 @@ async def vip_wechat_review(request: Request):
                            ON CONFLICT (device_id,platform,source,original_transaction_id)
                            DO UPDATE SET expires_at=EXCLUDED.expires_at,
                                          is_active=TRUE, updated_at=NOW()""",
-                        (proof_device, f"wechat:{days}d", "wechat:" + transfer_no, expires_at))
+                        (proof_device, product_id, "wechat:" + transfer_no, expires_at))
                     entitlement.invalidate_device_cache(proof_device)
                 new_status = "verified"
                 vip_exp = expires_at

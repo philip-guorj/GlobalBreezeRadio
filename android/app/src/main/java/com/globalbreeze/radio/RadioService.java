@@ -56,6 +56,7 @@ import android.support.v4.media.session.PlaybackStateCompat;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
 import java.io.OutputStreamWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -370,18 +371,27 @@ public class RadioService extends Service {
         }
 
         public String readLog() {
+            // 【修复 2026-11-20】原实现 new byte[32K] + FileInputStream.read(bytes) 只读文件
+            // 开头 32KB——日志追加超过 32KB 后 getLog() 永远停在 32KB 处，看不到新日志
+            // （表现为"日志停在某时刻"，实际是读取缺陷非停写）。改为从文件末尾读最后 32KB。
             try {
-                byte[] bytes = new byte[(int) Math.min(logFile.length(), 32 * 1024)];
-                java.io.FileInputStream fis = new java.io.FileInputStream(logFile);
-                int read = fis.read(bytes);
-                fis.close();
-                if (read > 0) {
-                    return new String(bytes, 0, read, "UTF-8");
+                long len = logFile.length();
+                int readSize = (int) Math.min(len, 32 * 1024);
+                if (readSize <= 0) return "";
+                byte[] bytes = new byte[readSize];
+                int off = 0;
+                try (RandomAccessFile raf = new RandomAccessFile(logFile, "r")) {
+                    raf.seek(len - readSize);
+                    while (off < readSize) {
+                        int n = raf.read(bytes, off, readSize - off);
+                        if (n < 0) break;
+                        off += n;
+                    }
                 }
+                return new String(bytes, 0, off, "UTF-8");
             } catch (Exception e) {
                 return "读取日志失败: " + e.getMessage();
             }
-            return "";
         }
 
         public void clearLog() {
@@ -2373,12 +2383,31 @@ public class RadioService extends Service {
                             Log.d(TAG, "⚡ 背线程缓存命中，跳过下载: " + urlString);
                         } else {
                             if (bmp != null) stationIconCache.remove(urlString);
-                            bmp = loadIconSync(urlString);
-                            // 【修复 code782】直连失败（海外源被墙 / .ico / 超时）时逐级换出口重试：
-                            // 原实现失败即终结，通知栏只能长期停在兜底图标上，表现为"图标出不来"。
-                            if (bmp == null && !urlString.contains(ICON_PROXY_MARKER)) {
-                                Log.d(TAG, "🔁 直连失败，改用腾讯云代理重试图标: " + urlString);
+                            // 【图标下载顺序优化 2026-11-20】
+                            // 旧逻辑先直连原 URL、失败才降级代理。对外网直连源（如 streemlion 这类
+                            // favicon 字段为空、按 <域名>/favicon.ico 猜测的台），首次切台直连跨境/被墙/
+                            // 挂起 5s 超时后才降级，图标 2–3s 才出（用户感知"卡顿"）。
+                            // 新逻辑：外网源优先走腾讯云 /proxy/icon 代理（命中服务端已落盘库则 ~1s、
+                            // immutable 长缓存；未落盘由服务端现抓+转 PNG+落盘，此后永久直出），失败再
+                            // 回退直连原 URL。本地固化库源（breezeradio 域名的 /icons/<hash>.png）本身
+                            // 直连极快且无 CORS，保持直连优先、不走代理绕路。
+                            boolean isLocalLib = urlString.contains("/icons/")
+                                    && urlString.toLowerCase().contains("breezeradio");
+                            if (isLocalLib) {
+                                bmp = loadIconSync(urlString);
+                                if (bmp == null) {
+                                    logToFile("🔁 本地库图标直连失败，改用腾讯云代理重试图标: " + urlString);
+                                    bmp = loadIconSync(proxyUrlFor(urlString));
+                                }
+                            } else if (urlString.contains(ICON_PROXY_MARKER)) {
+                                bmp = loadIconSync(urlString);
+                            } else {
+                                logToFile("☁️ 外网图标优先走腾讯云代理: " + urlString);
                                 bmp = loadIconSync(proxyUrlFor(urlString));
+                                if (bmp == null) {
+                                    logToFile("🔁 代理取图失败，回退直连原 URL: " + urlString);
+                                    bmp = loadIconSync(urlString);
+                                }
                             }
                             // 【1589】成功即入缓存：同一台下次切回可同步命中、零延迟。
                             // 注意 key 用原始 urlString（代理重试成功也归到原始 URL 名下），

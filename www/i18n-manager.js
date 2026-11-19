@@ -1224,7 +1224,12 @@ const translations = {
         vipNetworkErr: '网络错误，请稍后重试',
         vipNetworkRetry: '网络错误，请稍后重试',
         vipNoImage: '请先选择付款截图',
-        vipNotYet: '未开通 · 微信扫码 ¥28/年',
+        vipNotYet: '未开通 · 微信扫码 ¥28/年 或 ¥99/永久',
+        vipWechatPlanAnnual: '年度 VIP',
+        vipWechatPlanLifetime: '永久 VIP',
+        vipWechatTip2: '扫码后请在微信中手动输入 {0} 元完成付款，再截图上传',
+        vipWechatSelectPlan: '选择套餐',
+        vipPermanentActive: '已开通永久 VIP',
         vipPending: '已提交，客服核对后开通',
         vipPlanLoadFail: '获取套餐失败，请重试',
         vipRecognizing: '识别中…',
@@ -2360,7 +2365,12 @@ const translations = {
         vipNetworkErr: 'Network error, please retry later',
         vipNetworkRetry: 'Network error, please retry later',
         vipNoImage: 'Please select a payment screenshot first',
-        vipNotYet: 'Not active · WeChat scan ¥28/year',
+        vipNotYet: 'Not active · WeChat ¥28/year or ¥99/lifetime',
+        vipWechatPlanAnnual: 'Annual VIP',
+        vipWechatPlanLifetime: 'Lifetime VIP',
+        vipWechatTip2: 'After scanning, enter {0} in WeChat to pay, then upload the screenshot',
+        vipWechatSelectPlan: 'Choose a plan',
+        vipPermanentActive: 'Lifetime VIP active',
         vipPending: 'Submitted — we will activate after review',
         vipPlanLoadFail: 'Failed to load plans, please retry',
         vipRecognizing: 'Recognizing…',
@@ -2589,7 +2599,7 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineCompactTitle || '紧凑视图';
     el = document.getElementById('mineCompactDesc');
     if (el) el.textContent = t.mineCompactDesc || '首页/探索/相似电台卡片缩小一档，一屏看更多台';
-    var _bv; try { _bv = localStorage.getItem('bCompactView') === '1'; } catch (e) { _bv = false; }
+    var _bv; try { _bv = localStorage.getItem('bCompactView') !== '0'; } catch (e) { _bv = true; } // 紧凑视图默认开，仅显式 '0' 关
     el = document.getElementById('mineCompactValue');
     if (el) el.textContent = _bv ? (t.mineCompactOn || '开') : (t.mineCompactOff || '关');
 

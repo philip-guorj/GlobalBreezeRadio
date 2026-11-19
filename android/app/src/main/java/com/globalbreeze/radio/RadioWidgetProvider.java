@@ -32,6 +32,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     static final String ACT_NEXT   = "com.globalbreeze.radio.widget.NEXT";
     static final String ACT_PREV   = "com.globalbreeze.radio.widget.PREV";
     static final String ACT_SRC    = "com.globalbreeze.radio.widget.SRC"; // 切源（我的收藏/猜你喜欢…）
+    static final String ACT_OPEN_APP = "com.globalbreeze.radio.widget.OPEN_APP"; // 点喇叭区直接打开 App
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -45,7 +46,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             return;
         }
         if (ACT_TOGGLE.equals(action) || ACT_NEXT.equals(action) || ACT_PREV.equals(action)
-                || ACT_SRC.equals(action)) {
+                || ACT_SRC.equals(action) || ACT_OPEN_APP.equals(action)) {
             handleClick(context, action);
             // 点击后刷新所有本组件小部件（更新播放/暂停图标、台名、源标签）。
             // 立即刷一次让台名/源标签即时生效；起播是异步的（startForegroundService 后
@@ -180,6 +181,12 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_src_box, pi(context, ACT_SRC, id + 3000));
         views.setOnClickPendingIntent(R.id.widget_src, pi(context, ACT_SRC, id));
         views.setOnClickPendingIntent(R.id.widget_src_hot, pi(context, ACT_SRC, id + 3000));
+        // 点喇叭区（与品牌区）直接打开 App（不走广播服务，直接 ACTION_MAIN 启动主 Activity）
+        // 兜底：整卡根也绑 openAppPi —— 用户点非旋钮非源条区域（喇叭区/品牌区/空白处）都跳 App
+        views.setOnClickPendingIntent(R.id.widget_root, openAppPi(context, id));
+        views.setOnClickPendingIntent(R.id.widget_speaker, openAppPi(context, id));
+        views.setOnClickPendingIntent(R.id.widget_brand_cn, openAppPi(context, id + 4000));
+        views.setOnClickPendingIntent(R.id.widget_brand_en, openAppPi(context, id + 4000));
 
         awm.updateAppWidget(id, views);
     }
@@ -188,6 +195,15 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         Intent i = new Intent(context, RadioWidgetProvider.class);
         i.setAction(action);
         return PendingIntent.getBroadcast(context, action.hashCode() + id, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** 「打开 App」热区：直接 ACTION_MAIN 启动主 Activity（不经广播服务，避免广播上下文 startActivity 受限）。 */
+    private PendingIntent openAppPi(Context context, int requestCode) {
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launch == null) launch = new Intent(Intent.ACTION_MAIN);
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(context, ACT_OPEN_APP.hashCode() + requestCode, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -305,7 +321,12 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         String realUrl = extractRealUrl(raw);
         String finalUrl = routeUrl(context, raw);
         String name = st.optString("name", "");
-        String icon = st.optString("icon", "");
+        // 【2026-11-20】小部件切台固定回落 App 图标：小部件路径不经过 JS，
+        // 没有 _pushStationIcon 的 base64 通道；原生 URL 通道又常因图标未缓存/取图慢
+        // 而失败，导致通知栏/锁屏长期停留上一台 logo（串台观感）。传空 icon 走
+        // RadioService.play() 既有的"空归属→清旧位图→回落 App 图标"确定性路径，
+        // 用干净的 App 图标换掉错误的旧台图标。小部件布局本身不展示台标，无副作用。
+        String icon = "";   // 原 st.optString("icon", "")：不再下发台标 URL
         String id = st.optString("id", st.optString("uuid", ""));
         int delay = st.optInt("delay", -1);
         String codec = st.optString("codec", "");

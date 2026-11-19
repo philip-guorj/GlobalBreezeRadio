@@ -56,11 +56,20 @@ android {
             keyAlias 'globalbreeze-radio'
             keyPassword System.getenv('BR_KEY_PASSWORD') ?: project.findProperty('BR_KEY_PASSWORD')
         }
+        // 沙箱独立签名（与生产隔离，避免版本降级/互踢）
+        sandbox {
+            storeFile file('../keystore/breeze-sandbox.jks')
+            storePassword System.getenv('BR_SANDBOX_STORE_PASSWORD') ?: project.findProperty('BR_SANDBOX_STORE_PASSWORD')
+            keyAlias 'breeze-sandbox'
+            keyPassword System.getenv('BR_SANDBOX_KEY_PASSWORD') ?: project.findProperty('BR_SANDBOX_KEY_PASSWORD')
+        }
     }
     
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            // 沙箱构建：BR_SANDBOX_SIGN=true 环境变量 → 用 sandbox 独立签名；否则生产签名
+            def _signCfg = (System.getenv('BR_SANDBOX_SIGN') == 'true') ? signingConfigs.sandbox : signingConfigs.release
+            signingConfig _signCfg
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

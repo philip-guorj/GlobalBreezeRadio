@@ -101,7 +101,7 @@ tr.pending-row td { background: #fffbf0; }
         {% if p.review_note %}<div style="color:#e37400">{{ p.review_note }}</div>{% endif %}
       </td>
       <td class="proof-actions">
-        <button class="btn btn-sm btn-primary" data-pid="{{ p.id }}" data-status="{{ p.status }}" onclick="proofReview(this, 'verify')">通过并开通</button>
+        <button class="btn btn-sm btn-primary" data-pid="{{ p.id }}" data-status="{{ p.status }}" data-amount="{{ p.amount or 0 }}" onclick="proofReview(this, 'verify')">通过并开通</button>
         <button class="btn btn-sm btn-danger" data-pid="{{ p.id }}" data-status="{{ p.status }}" onclick="proofReview(this, 'reject')">驳回</button>
       </td>
     </tr>
@@ -131,12 +131,26 @@ function proofReview(btn, action) {
       alert('该凭证已经开通过会员了。\n\n反复点击不会重复发放（服务端有护栏）。\n如果用户是「付了钱但截图没进系统」，请到「VIP 用户」页找到他，用「发放/延长」补开。');
       return;
     }
-    var days = prompt('按当前配置开通会员；如需自定义天数请输入（默认 365）：', '365');
-    if (days === null) return;
-    days = parseInt(days, 10);
-    if (isNaN(days) || days <= 0) { alert('天数无效'); return; }
-    body.days = days;
-    if (!confirm('确认为凭证 #' + pid + ' 开通 ' + days + ' 天会员？')) return;
+    // 按凭证实际付款金额推荐套餐：¥99=永久，其它=年度；管理员可输入 L/A 改判
+    var amt = parseFloat(btn.dataset.amount || '0');
+    var is99 = Math.abs(amt - 99) <= 0.011;
+    var kind = prompt('开通类型：L = 永久 VIP，A = 年度 VIP（已按付款金额 ¥' + amt.toFixed(2) + ' 推荐）：', is99 ? 'L' : 'A');
+    if (kind === null) return;
+    kind = kind.trim().toUpperCase();
+    if (kind === 'L' || kind === '永久') {
+      body.permanent = true;
+    } else if (kind === 'A' || kind === '年度') {
+      body.permanent = false;
+      var days = prompt('年度 VIP 天数（默认 365）：', '365');
+      if (days === null) return;
+      days = parseInt(days, 10);
+      if (isNaN(days) || days <= 0) { alert('天数无效'); return; }
+      body.days = days;
+    } else {
+      alert('请输入 L（永久）或 A（年度）'); return;
+    }
+    var label = body.permanent ? '永久 VIP' : (body.days + ' 天年度 VIP');
+    if (!confirm('确认为凭证 #' + pid + ' 开通 ' + label + '？')) return;
   } else {
     body.note = prompt('驳回原因（会记录在凭证上）：', '截图异常') || '';
     if (!confirm('确认驳回凭证 #' + pid + '？\n注意：若该用户已因此开通会员，驳回不会自动收回，需在「VIP 用户」页点「撤销」。')) return;

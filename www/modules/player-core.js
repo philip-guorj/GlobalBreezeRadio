@@ -936,6 +936,69 @@
     window._stationIconCandidates = stationIconCandidates;
 
     /**
+     * 收敛（2026-11-20）：读"页面上当前台标 <img> 的真实 src"作为原生图标下载 URL，
+     * 让通知栏台标与页面渲染的台标用同一 URL 源，不再由 stationIconCandidates 另猜一套
+     * （猜出的 URL 常与页面实际渲染的不一致 → 原生先按错 URL 下载/清图 → 台标卡住或闪跳）。
+     * 返回：页面台标当前 src（已渲染、非 app-icon 兜底），或 ''（页面还没渲染出本台台标）。
+     * 只认"已渲染成真实图标"的 <img>；src 是 app-icon.png（页面已判无图）返回 ''。
+     */
+    /**
+     * 收敛（2026-11-20 终版，用户拍板）：通知栏图标**只读页面台标**，去掉其它来源。
+     *
+     * 即：原生该下载的图标 URL = 页面上当前台台标 <img> 实际渲染的 src。不再：
+     *   - 用 stationIconCandidates 另猜一套 URL；
+     *   - 用 faviconLocalUrl 同步 hash 另算本地库路径；
+     *   - 查 _BRFavMem mono 记忆短路。
+     * 页面台标 <img> 的 src 由渲染层统一决定（本地库 → 代理 → 候选 → app-icon 兜底），
+     * 取它即"通知栏跟随页面显示的那张台标"，三处（页面/迷你栏/通知栏）天然同源一致。
+     *
+     * 取图优先级：迷你播放条 sppMiniLogo（恒为当前台）→ 极简页大图 plArt → 当前台归属卡片。
+     * 排除 app-icon.png（页面已判本台无图标 → 原生据此清图回落 App 图标）。
+     * 返回 '' = 页面无可用台标（原生清图回落 App 图标）。
+     *
+     * 已知取舍（用户接受）：极简页/小部件切台时，若页面台标 <img> 尚未渲染到新台，
+     * 这里读到的是旧台 src，通知栏会"晚一拍"跟随——这是"以页面为准"的固有代价，
+     * 换取的是不再有"通知栏图标与页面台标不一致"的多套来源。
+     */
+    function _pageIconUrlFor(station) {
+        try {
+            // 【1651 根因修复】权威槽位「存在即终结」：
+            // 迷你条/极简大图恒为当前台，页面渲染什么就取什么；src 是 app-icon.png
+            // 即页面已判本台无图 → 返回 ''（原生清图回落 App 图标），绝不再往下扫列表卡片。
+            // 旧实现遇到 app-icon 就 continue，空 favicon 台（want=''）又命中 !want，
+            // 把第一张任意电台卡片的 src 当成本台台标 —— 真机实测无图标台显示上一台 logo 的根因。
+            var authorities = [];
+            var mini = document.getElementById('sppMiniLogo');
+            if (mini && mini.tagName === 'IMG') authorities.push(mini);
+            var art = document.getElementById('plArt');
+            if (art && art.tagName === 'IMG') authorities.push(art);
+            for (var a = 0; a < authorities.length; a++) {
+                var src0 = authorities[a].currentSrc || authorities[a].src || '';
+                if (!src0) continue;
+                if (/app-icon\.png(\?|$)/i.test(src0)) return '';
+                return src0;
+            }
+            // 权威槽位不在 DOM（如极简页未渲染）时的兜底：必须能明确归属本台才采信。
+            // 空 favicon 台一律不猜——宁可回落 App 图标，也不拿别的台卡片冒充。
+            var want = (station || {}).favicon || (station || {}).icon || '';
+            if (!want) return '';
+            var cards = document.querySelectorAll('img[data-fav-orig]');
+            for (var c = 0; c < cards.length; c++) {
+                var im = cards[c];
+                if (!im || im.tagName !== 'IMG') continue;
+                var orig = '';
+                try { orig = im.getAttribute('data-fav-orig') || ''; } catch (e2) { orig = ''; }
+                if (!orig || orig !== want) continue;
+                var src = im.currentSrc || im.src || '';
+                if (!src || /app-icon\.png(\?|$)/i.test(src)) return '';
+                return src;
+            }
+        } catch (e) { /* ignore */ }
+        return '';
+    }
+    window._pageIconUrlFor = _pageIconUrlFor;
+
+    /**
      * 把当前电台的图标下发给原生（安卓通知栏 / iOS 锁屏·控制中心封面）。
      *
      * 两端共用同一份 canvas 产物：经服务端 /proxy/audio 代理拉图（响应带 ACAO:*，
@@ -1097,12 +1160,14 @@
         var hasAndroidSink = !!(rp && (rp.setStationIconBitmapFor || rp.setStationIconBitmap));
         if (!hasAndroidSink && !mh) return;
 
-        // 图标 URL 候选（预写与下发共用同一真源，见 stationIconCandidates）
-        var _ic = stationIconCandidates(station);
-        var iconUrl = _ic.primary;
-        var iconCandidates = _ic.cands;
+        // 收敛（用户拍板）：图标 URL 唯一来源 = 页面台标 <img> 实际 src（_pageIconUrlFor），
+        // 与 playStation 的 setStationIcon 预写同一函数同一结果，消除"预写走本地库、_pushStationIcon
+        // 走 stationIconCandidates 外网源"两通道打架导致的二次下载 + 图标抖动 + 延迟。
+        var iconUrl = (window._pageIconUrlFor ? window._pageIconUrlFor(station) : '');
+        // 候选链仅作"页面无台标"时的最终兜底（已弃用主路径）：保留 cands 供 clearStationIcon 口径
+        var iconCandidates = [];
 
-        // 安卓「URL 快速通」：原生先拿地址，能直接取到就先显示（canvas 产物随后覆盖）
+        // 安卓「URL 快速通」：原生先拿地址（页面台标 src），命中本地库/代理缓存则瞬间出图
         if (rp && rp.setStationIcon) {
             try { rp.setStationIcon(iconUrl); } catch (e) {}
         }
@@ -1129,9 +1194,8 @@
             pushIcon(iconUrl, window._stationIconCache[iconUrl]);
             return;
         }
-        if (!iconCandidates.length) {
-            // 完全无图标线索（无 favicon、无域名可猜）：与候选全败同路径，
-            // 通知安卓清掉上一台的过渡图标，让通知栏/锁屏回落 App 图标（旧 APK 无该接口自动跳过）
+        if (!iconUrl) {
+            // 收敛：页面无本台台标 → 清图回落 App 图标，不再猜候选链外网下载
             try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
             return;
         }
@@ -1141,6 +1205,9 @@
              · ok   → 直接下发，零网络（跨域经 crossOrigin 重载同一 URL，命中 HTTP 缓存）
              · none → 页面已判定本台无图（落 app-icon.png）→ 立即清图，不再空等 8s×N
              · null → 回退下面的原候选链，兜底能力不减 */
+        // 【弃用 2026-11-20】候选链下载（猜 URL + 8s×N 联网取图）——用户拍板"通知栏图标只读页面台标、
+        // 去掉其它来源"后，此函数已无调用方（页面读不到台标改为清图回落 App 图标）。保留函数体
+        // 以最小改动、避免牵连 iconCandidates/pushIcon；如彻底清理可整段删除。
         var runCandidates = function () {
             (function (cands, primaryUrl, gen) {
             // 跨域 favicon 经服务器代理拉取，消除 canvas 污染；代理已支持 SVG→PNG 栅格化
@@ -1235,19 +1302,18 @@
         readIconFromPage(station).then(function (r) {
             if (curGen !== window._iconGen) return;          // 已切台，结果作废
             if (r && r.kind === 'ok') {
-                // 用页面那张图的真实 URL 记账：它一定有效（页面已渲染成功），
-                // 而 stationIconCandidates 猜出来的 primary 可能是死链（实测
-                // /icons/<hash>.png 常 404）。原生按该 URL 做归属校验，用真 URL 更稳。
-                var useUrl = r.url || iconUrl || '';
+                // 收敛：优先用 iconUrl（_pageIconUrlFor 页面台标 src，与预写同源），r.url 兜底。
+                // 记账 + 下发同一 URL，避免与预写 URL 不一致导致原生二次下载。
+                var useUrl = iconUrl || r.url || '';
                 try { window._stationIconCache[useUrl] = r.data; } catch (e) {}
                 pushIcon(useUrl, r.data);
                 return;
             }
             if (r && r.kind === 'url') {
-                // 跨域环境（真机 App / 沙箱）：拿不到像素，但拿到了页面已验证可用的图 URL。
-                // 交给原生下载（无 CORS 限制、128px 原图），并复用其 LruCache。
-                // 关键：URL 用「页面那张图」而不是候选链猜出来的，避免了猜错导致的长等待。
-                var pageUrl = r.url || '';
+                // 跨域环境（真机 App / 沙箱）：拿不到像素，把"页面已验证可用的图 URL"交原生下载。
+                // 收敛：URL 统一用 iconUrl（_pageIconUrlFor 页面台标 src），与预写同源，
+                // 不再取 readIconFromPage 内部 currentSrc（切台瞬间可能是旧台/占位 → 二次下载抖动）。
+                var pageUrl = iconUrl || r.url || '';
                 try {
                     if (rp && rp.setStationIconBitmapFor && pageUrl) {
                         // 先把 URL 记为"当前请求"，原生据此做归属校验；位图由原生自己下载
@@ -1255,8 +1321,8 @@
                         return;
                     }
                 } catch (e) { /* ignore */ }
-                // 没有原生 URL 通道（iOS 走 postMessage 只吃 dataURL）→ 回退候选链
-                runCandidates();
+                // 收敛（用户拍板）：页面读不到台标 → 清图回落 App 图标，不再走候选链外网下载。
+                try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e2) { /* ignore */ }
                 return;
             }
             if (r && r.kind === 'none') {
@@ -1264,7 +1330,8 @@
                 try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) {}
                 return;
             }
-            runCandidates();
+            // 收敛（用户拍板）：readIconFromPage 返回 null（页面无台标 <img>）→ 清图，不再候选链下载
+            try { if (rp && rp.clearStationIcon) rp.clearStationIcon(iconUrl || ''); } catch (e) { /* ignore */ }
         });
     }
     window._pushStationIcon = pushStationIconToNative;
@@ -1536,9 +1603,11 @@
                 // 内同步清掉旧台过渡图（确定性行为，不依赖切台后异步补发）；非空则保留过渡。
                 // 旧 JS（热更前）不发此调用，play 意图仍携带上一台 URL → 保持旧过渡行为，向后兼容。
                 try {
-                    var _siPre = (window._stationIconCandidates ? window._stationIconCandidates(station) : null);
+                    // 收敛（用户拍板）：通知栏图标只读页面台标 <img> 的 src，去掉候选链等其它来源。
+                    // _pageIconUrlFor 返回 '' 表示页面无本台台标 → 原生据此清图回落 App 图标。
+                    var _preIcon = (window._pageIconUrlFor ? window._pageIconUrlFor(station) : '');
                     if (window.RadioPlayer.setStationIcon) {
-                        window.RadioPlayer.setStationIcon(_siPre ? (_siPre.primary || '') : '');
+                        window.RadioPlayer.setStationIcon(_preIcon);
                     }
                 } catch (e) { /* ignore */ }
                 // 启动播放（先播再异步传图标，确保播放成功后才更新通知栏图标）
@@ -1593,10 +1662,11 @@
         }
 
         // 【修复 6.14.18】同 ExoPlayer 路径：切台前预写本台图标归属（无原生桥的端自动跳过）
+        // 收敛（用户拍板）：只读页面台标 <img> src，去掉候选链等其它来源
         try {
-            var _siPre2 = (window._stationIconCandidates ? window._stationIconCandidates(station) : null);
+            var _preIcon2 = (window._pageIconUrlFor ? window._pageIconUrlFor(station) : '');
             if (window.RadioPlayer && window.RadioPlayer.setStationIcon) {
-                window.RadioPlayer.setStationIcon(_siPre2 ? (_siPre2.primary || '') : '');
+                window.RadioPlayer.setStationIcon(_preIcon2);
             }
         } catch (e) { /* ignore */ }
         audio.play().then(() => {
