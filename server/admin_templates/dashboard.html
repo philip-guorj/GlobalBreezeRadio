@@ -297,7 +297,7 @@
   <div class="cat">
     <h4>5 · 服务器的情况</h4>
     <div class="grid">
-      <div class="card stat-card"><h3>数据库大小</h3><div class="value">{{ svr.db_size|fmt_bytes }}</div></div>
+      <div class="card stat-card"><h3>数据库大小</h3><div class="value">{{ db.db_size|fmt_bytes }}</div></div>
       <div class="card stat-card"><h3>CPU使用率</h3><div class="value">{{ svr.cpu_usage }}%</div></div>
       <div class="card stat-card"><h3>内存</h3><div class="value">{{ svr.mem_used|fmt_bytes }} / {{ svr.mem_total|fmt_bytes }}</div></div>
       <div class="card stat-card"><h3>磁盘</h3><div class="value">{{ svr.disk_used|fmt_bytes }} / {{ svr.disk_total|fmt_bytes }}</div></div>
