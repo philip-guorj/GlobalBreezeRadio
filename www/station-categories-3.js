@@ -1454,12 +1454,13 @@
             { sec: 'helpSec6', qs: [24, 25, 26, 27, 34] },
             { sec: 'helpSec7', qs: [29, 35, 36, 37] },
             { sec: 'helpSec8', qs: [30, 31, 32, 33] },
-            { sec: 'helpSec9', qs: [38, 39, 40, 41, 42] }
+            { sec: 'helpSec9', qs: [38, 39, 40, 41, 42] },
+            { sec: 'helpSec10', qs: [43, 44, 45, 46, 47, 48, 49] }
         ];
         // 1596：开通方式随平台不同，必须按平台选答案键——
-        // iOS 走 App Store 订阅；Play 合规版无应用内购买；Android（非 Play）/Web 走微信扫码。
+        // iOS 走 App Store 订阅；Play 版走 Google Play 订阅；Android（非 Play）/Web 走微信扫码。
         // 若单一静态文案在 iOS 上写出站外支付路径，等于把「如何绕开 App Store 付费」写进 App 内，
-        // 属 3.1.1 审核高风险（这也是用户协议里刚删掉同类表述的原因）。
+        // 属 3.1.1 审核高风险。
         var _helpPlat = 'web';
         try {
             if (window.Entitlement && typeof window.Entitlement.platform === 'function') {
@@ -1485,7 +1486,7 @@
             s.qs.forEach(function(i) { html += q(i); });
         });
         html += '<p style="font-size:11px;color:var(--gray-500);text-align:center;margin-top:20px;">'
-            + (_t('helpUpdated') || '更新日期：2026-07-17') + '</p>';
+            + (_t('helpUpdated') || '更新日期：2026-11-22') + '</p>';
         content.innerHTML = html;
         box.appendChild(close);
         box.appendChild(content);

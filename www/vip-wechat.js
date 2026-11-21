@@ -360,9 +360,10 @@
         if (api.isSupported()) {
             global.Entitlement.onUpgrade = function () { api.open(); };
         } else if (global.BR_PLAY_BUILD) {
-            // Play 合规版：不提供应用内购买（数字内容须走 Play Billing）。
-            // 必须显式覆盖 onUpgrade，否则会落到 iap-apple.js 无条件注册的 Apple 出口，
-            // 安卓上会弹出「正在从 App Store 获取商品信息…」的死路。
+            // Play 合规版：优先交给 iap-google.js（Google Play Billing）。
+            // iap-google.js 在本模块之后加载，会覆盖这里的 onUpgrade；
+            // 若它未加载/插件不可用，则保留原「不支持」提示作为兜底，
+            // 避免落到 iap-apple.js 无条件注册的 Apple 出口（安卓上会弹出 App Store 死路）。
             global.Entitlement.onUpgrade = function () {
                 toast(_t('vipPlayUnavailable', '当前版本不支持应用内购买，请通过 Google Play 获取会员'));
             };

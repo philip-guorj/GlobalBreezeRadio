@@ -1411,6 +1411,101 @@ def _clamp_duration(value) -> int:
     return min(v, MAX_LISTEN_DURATION_SEC)
 
 
+IDLE_FARM_STRIKES = 2
+IDLE_FARM_WINDOW_HOURS = 24
+IDLE_FARM_MARK = "idle-farm"
+
+
+def _idle_farm_strike_count(cur, ip: str, station_id: str) -> int:
+    """同 IP + 同电台，最近 24h 内顶到 7200 上限的收听次数。
+
+    排除已并入账号（merged_user_id IS NULL）与已标记 idle-farm 的行，
+    只数"真·顶满"的播放行。
+    """
+    cur.execute(
+        """SELECT COUNT(*) FROM listening_anon_log
+           WHERE ip_address = %s AND station_id = %s
+             AND duration >= %s
+             AND merged_user_id IS NULL
+             AND (client IS DISTINCT FROM %s OR client = '')
+             AND played_at > NOW() - (%s || ' hours')::interval""",
+        (ip, station_id, MAX_LISTEN_DURATION_SEC, IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
+    )
+    row = cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+def _is_idle_farm(cur, ip: str, station_id: str) -> bool:
+    """挂机识别：同 station 连续 2 次都顶到 7200 上限即判为挂机。"""
+    return _idle_farm_strike_count(cur, ip, station_id) >= IDLE_FARM_STRIKES
+
+
+def _idle_farm_user_strike(cur, user_id: int, station_id: str) -> bool:
+    """登录用户版：同 user + station 24h 内 ≥2 条顶满 7200（未打标）即判挂机。"""
+    cur.execute(
+        """SELECT COUNT(*) FROM user_history
+           WHERE user_id = %s AND station_id = %s
+             AND duration >= %s
+             AND (client IS DISTINCT FROM %s OR client = '')
+             AND played_at > NOW() - (%s || ' hours')::interval""",
+        (user_id, station_id, MAX_LISTEN_DURATION_SEC,
+         IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
+    )
+    row = cur.fetchone()
+    return bool(row and int(row[0]) >= IDLE_FARM_STRIKES)
+
+
+def _revert_user_duration(cur, user_id: int, station_id: str) -> None:
+    """回退该 user + station 在窗口内顶满行已计入的 total_listening_duration。
+
+    只扣"顶满且未打标"的行，已打标的行不再重复扣（避免二次回退）。
+    """
+    cur.execute(
+        """UPDATE users SET total_listening_duration = GREATEST(
+                COALESCE(total_listening_duration, 0) -
+                (SELECT COALESCE(SUM(h.duration), 0)
+                 FROM user_history h
+                 WHERE h.user_id = %s AND h.station_id = %s
+                   AND h.duration >= %s
+                   AND (h.client IS DISTINCT FROM %s OR h.client = '')
+                   AND h.played_at > NOW() - (%s || ' hours')::interval),
+             0)
+           WHERE id = %s""",
+        (user_id, station_id, MAX_LISTEN_DURATION_SEC,
+         IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS), user_id),
+    )
+
+
+def _mark_idle_farm_user(cur, user_id: int, station_id: str) -> int:
+    """把该 user + station 窗口内顶满行打标 idle-farm，返回标记行数。"""
+    cur.execute(
+        """UPDATE user_history SET client = %s
+           WHERE user_id = %s AND station_id = %s
+             AND duration >= %s
+             AND (client IS DISTINCT FROM %s OR client = '')
+             AND played_at > NOW() - (%s || ' hours')::interval""",
+        (IDLE_FARM_MARK, user_id, station_id, MAX_LISTEN_DURATION_SEC,
+         IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
+    )
+    return cur.rowcount
+
+
+def _mark_idle_farm(cur, ip: str, station_id: str) -> int:
+    """把该 IP + 电台最近 24h 内顶满的行标记为 idle-farm（client 列打标），
+    返回被标记行数。打标的行不再被 strike 计数，也不再进时长聚合。"""
+    cur.execute(
+        """UPDATE listening_anon_log SET client = %s
+           WHERE ip_address = %s AND station_id = %s
+             AND duration >= %s
+             AND merged_user_id IS NULL
+             AND (client IS DISTINCT FROM %s OR client = '')
+             AND played_at > NOW() - (%s || ' hours')::interval""",
+        (IDLE_FARM_MARK, ip, station_id, MAX_LISTEN_DURATION_SEC,
+         IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
+    )
+    return cur.rowcount
+
+
 class HistoryRecord(BaseModel):
     station_id: str
     duration: int = 0
@@ -2126,6 +2221,12 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                 )
                 print(f"[history] INSERT: user={uid}, station={resolved_sid}, duration={req.duration}s, source={req.source} | clickcount+1")
 
+            # 挂机识别（登录用户）：同 station 24h 内 ≥2 次顶满 7200 → 停累计 + 打标
+            if req.duration >= MAX_LISTEN_DURATION_SEC and _idle_farm_user_strike(cur, uid, resolved_sid):
+                _revert_user_duration(cur, uid, resolved_sid)
+                _mark_idle_farm_user(cur, uid, resolved_sid)
+                print(f"[idle-farm] 命中(登录): user={uid} station={resolved_sid}，已回退时长并打标")
+
         conn.commit()
         return {"status": "ok"}
     finally:
@@ -2181,6 +2282,11 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
                     (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None, req.client or '', req.client_version or ''),
                 )
                 cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (str(req.station_id),))
+            # 挂机识别：同 station 连续 2 次顶满 7200 → 把最近 24h 的顶满行打标 idle-farm
+            # （打标的行不再进时长聚合，也不再被 strike 计数）
+            if _is_idle_farm(cur, ip, str(req.station_id)):
+                marked = _mark_idle_farm(cur, ip, str(req.station_id))
+                print(f"[idle-farm] 命中: ip={ip} station={req.station_id} 标记 {marked} 行")
         conn.commit()
         return {"status": "ok", "ip": ip, "merged": bool(row)}
     except Exception as e:

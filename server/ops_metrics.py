@@ -366,18 +366,21 @@ def _users(cur):
 
 def _listening(cur):
     out = {}
+    # 排除服务端挂机打标行（client='idle-farm'，见 api_server.py 的 _mark_idle_farm*）：
+    # 这些是"顶满 7200 上限"的挂机播放，不计入收听时长 / 收听次数聚合。
+    idle_filter = "(client IS DISTINCT FROM 'idle-farm' OR client = '')"
     for w, days in WINDOWS.items():
         iv = f"INTERVAL '{days} days'"
         lg = _q(cur, f"""
             SELECT COUNT(*) AS listens, COUNT(DISTINCT user_id) AS listeners,
                    COUNT(DISTINCT station_id) AS stations,
                    COALESCE(SUM(duration),0) AS total_sec, COALESCE(AVG(duration),0)::int AS avg_sec
-            FROM user_history WHERE played_at > NOW()-{iv}""")[0]
+            FROM user_history WHERE played_at > NOW()-{iv} AND {idle_filter}""")[0]
         an = _q(cur, f"""
             SELECT COUNT(*) AS listens, COUNT(DISTINCT ip_address) AS listeners,
                    COUNT(DISTINCT station_id) AS stations,
                    COALESCE(SUM(duration),0) AS total_sec, COALESCE(AVG(duration),0)::int AS avg_sec
-            FROM listening_anon_log WHERE played_at > NOW()-{iv}""")[0]
+            FROM listening_anon_log WHERE played_at > NOW()-{iv} AND {idle_filter}""")[0]
         out[w] = {
             "logged": {"listens": lg["listens"], "listeners": lg["listeners"], "stations": lg["stations"],
                        "total_sec": lg["total_sec"], "avg_sec": lg["avg_sec"]},
@@ -388,9 +391,9 @@ def _listening(cur):
                             for r in _q(cur, """
         SELECT d, SUM(CASE WHEN src='l' THEN c ELSE 0 END) AS lg, SUM(CASE WHEN src='a' THEN c ELSE 0 END) AS an
         FROM (
-            SELECT DATE(played_at) d, COUNT(*) c, 'l' src FROM user_history WHERE played_at > NOW()-INTERVAL '90 days' GROUP BY d
+            SELECT DATE(played_at) d, COUNT(*) c, 'l' src FROM user_history WHERE played_at > NOW()-INTERVAL '90 days' AND (" + idle_filter + ") GROUP BY d
             UNION ALL
-            SELECT DATE(played_at) d, COUNT(*) c, 'a' src FROM listening_anon_log WHERE played_at > NOW()-INTERVAL '90 days' GROUP BY d
+            SELECT DATE(played_at) d, COUNT(*) c, 'a' src FROM listening_anon_log WHERE played_at > NOW()-INTERVAL '90 days' AND (" + idle_filter + ") GROUP BY d
         ) t GROUP BY d ORDER BY d""")]
     return out
 
@@ -411,9 +414,9 @@ def _preferences(cur):
     out["fav_by_language"] = by("""SELECT s.language, COUNT(*) c FROM user_favorites f JOIN stations s ON s.id=f.station_id WHERE s.language<>'' GROUP BY s.language ORDER BY c DESC LIMIT 20""", "language")
     out["fav_by_country"] = by("""SELECT s.country, COUNT(*) c FROM user_favorites f JOIN stations s ON s.id=f.station_id WHERE s.country<>'' GROUP BY s.country ORDER BY c DESC LIMIT 20""", "country")
     out["fav_by_audio_type"] = by("""SELECT s.audio_type, COUNT(*) c FROM user_favorites f JOIN stations s ON s.id=f.station_id WHERE s.audio_type<>'' GROUP BY s.audio_type ORDER BY c DESC LIMIT 20""", "audio_type")
-    out["listen_by_language"] = by("""SELECT s.language, COUNT(*) c FROM user_history h JOIN stations s ON s.id=h.station_id WHERE s.language<>'' GROUP BY s.language ORDER BY c DESC LIMIT 20""", "language")
-    out["listen_by_country"] = by("""SELECT s.country, COUNT(*) c FROM user_history h JOIN stations s ON s.id=h.station_id WHERE s.country<>'' GROUP BY s.country ORDER BY c DESC LIMIT 20""", "country")
-    out["listen_by_audio_type"] = by("""SELECT s.audio_type, COUNT(*) c FROM user_history h JOIN stations s ON s.id=h.station_id WHERE s.audio_type<>'' GROUP BY s.audio_type ORDER BY c DESC LIMIT 20""", "audio_type")
+    out["listen_by_language"] = by("""SELECT s.language, COUNT(*) c FROM user_history h JOIN stations s ON s.id=h.station_id WHERE s.language<>'' AND (h.client IS DISTINCT FROM 'idle-farm' OR h.client = '') GROUP BY s.language ORDER BY c DESC LIMIT 20""", "language")
+    out["listen_by_country"] = by("""SELECT s.country, COUNT(*) c FROM user_history h JOIN stations s ON s.id=h.station_id WHERE s.country<>'' AND (h.client IS DISTINCT FROM 'idle-farm' OR h.client = '') GROUP BY s.country ORDER BY c DESC LIMIT 20""", "country")
+    out["listen_by_audio_type"] = by("""SELECT s.audio_type, COUNT(*) c FROM user_history h JOIN stations s ON s.id=h.station_id WHERE s.audio_type<>'' AND (h.client IS DISTINCT FROM 'idle-farm' OR h.client = '') GROUP BY s.audio_type ORDER BY c DESC LIMIT 20""", "audio_type")
     return out
 
 

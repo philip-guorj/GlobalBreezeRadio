@@ -24,6 +24,11 @@
 (function (global) {
     'use strict';
 
+    // Play 合规版：由 iap-google.js 独占内购链路。本模块若在 Android 上也注册
+    // store.when().approved()，同一笔 Google 交易会被两套监听器同时 t.verify()，
+    // 造成重复校验与重复提示。此处直接短路，非 Play 版行为完全不变。
+    if (global.BR_PLAY_BUILD) return;
+
     // 订阅产品 ID —— 必须与 App Store Connect 里的一致（BreezeRadio_VIP_Yearly）
     var PRODUCT_IDS = global.BR_IAP_PRODUCT_IDS || ['BreezeRadio_VIP_Yearly'];
 
