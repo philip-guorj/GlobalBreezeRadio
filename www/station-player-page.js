@@ -767,10 +767,11 @@
                     if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
                     return;
                 }
-                // 1386（BACKLOG②）：点台标 → 呼出极简播放页（不参与单击/双击播放手势）
+                // 1674（用户 2026-11-22）：点台标 → 切换播放/暂停（与播放/暂停按钮同一语义）。
+                // 原 1386 行为「点台标进极简播放页」；极简页仍有展开箭头可进，入口不丢。
                 if (e.target.closest('#sppMiniLogo')) {
                     e.stopPropagation();
-                    if (window.PureListen && typeof window.PureListen.open === 'function') window.PureListen.open();
+                    if (typeof window.togglePlay === 'function') window.togglePlay();
                     return;
                 }
                 // 主体单击直接进播放页：去掉双击判定和 300ms 延迟（播放键仍独立切换播放/暂停）

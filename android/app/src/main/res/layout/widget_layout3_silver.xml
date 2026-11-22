@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小部件 4×2（250dp × 110dp，方案 C 比例化布局）。
+     机身/窗/胶囊用 shape（拉伸无损），喇叭/三旋钮用独立素材（fitCenter 保纵横比），
+     全部按 layout_weight 比例落位——与文字同坐标系，任意尺寸不错位。
+
+     1622 配色主题：三层背景（机身 / 台名窗 / 换源胶囊）都由 **ImageView** 承载，
+     主题切换走 RemoteViews 官方 API setImageViewResource（本项目已在旋钮/喇叭上验证可用），
+     不使用 setInt(id,"setBackgroundResource",..) 这类反射调用——1617 曾在反射调用上
+     触发过「载入窗口小部件时出现问题」，故彻底规避。
+
+     RemoteViews 白名单：FrameLayout / LinearLayout / TextView / ImageView / ImageButton。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- 机身底色（主题可换）：fitXY 拉伸 shape，无损 -->
+    <ImageView
+        android:id="@+id/widget_body_img"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_body_bg_silver"
+        android:contentDescription="@string/widget_placeholder" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <!-- ===== 左列：喇叭（贴左上角）+ 品牌两行（垂直居中） ===== -->
+        <!-- 1660 用户要求：图标靠左上角；「寰宇听风 / GLOBAL BREEZE」上移到上下居中。
+             两段都用 layout_weight（图标格 2 份、文字区 1 份）而不是固定 dp：
+             固定 dp 在小尺寸小组件上会把文字区挤没，也不随卡片尺寸自适应。
+             文字区 gravity=center_vertical → 两行居中在图标以下的剩余空间，不压图标。 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="30"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_speaker"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="2"
+                android:scaleType="fitStart"
+                android:padding="1dp"
+                android:src="@mipmap/ic_launcher"
+                android:contentDescription="@string/widget_placeholder" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_brand_cn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:includeFontPadding="false"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:textColor="#33363D"
+                    android:text="@string/widget_brand_cn" />
+
+                <TextView
+                    android:id="@+id/widget_brand_en"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:paddingTop="1dp"
+                    android:textSize="9.5sp"
+                    android:letterSpacing="0.02"
+                    android:textColor="#4A4E57"
+                    android:text="@string/widget_brand_en" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ===== 右列三行：台名窗 / 三旋钮 / 换源胶囊 ===== -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="70"
+            android:layout_marginLeft="6dp"
+            android:orientation="vertical">
+
+            <!-- 行1 台名窗：背景由内层 ImageView 承载，便于按主题换色。
+                 1664：台名行右端加时钟区 widget_time（日常 HH:mm；点按循环 15/30/45/60/取消 定时，
+                 设定时后显示「⏱ 剩余分钟」倒计时）。时钟区 20dp 宽，台名占余下全部宽度，
+                 台名靠左显示（原居中 → 靠左，避免与右端时钟重叠观感）。 -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="26">
+
+                <ImageView
+                    android:id="@+id/widget_name_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_name_box_bg_silver"
+                    android:contentDescription="@string/widget_placeholder" />
+
+                <TextView
+                    android:id="@+id/widget_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical|left"
+                    android:layout_gravity="left"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="56dp"
+                    android:includeFontPadding="false"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="#B8F0C8"
+                    android:text="@string/widget_placeholder" />
+
+                <!-- 1673 双时钟叠放：
+                     widget_time_sys  = 系统 TextViewClock，时间由 Android 时钟服务驱动，
+                                        零 App 开销、与状态栏/锁屏完全同步（用户 1673 要求「与手机时钟同步」）；
+                     widget_time      = 普通 TextView，只用于「设了定时关闭」时的 mm:ss 倒计时（相对时间，系统管不了）。
+                     两者同位叠放，Provider 每次 refresh 按 sleep_end 显/隐互斥切换；
+                     倒计时态 sys 隐去避免「双时间」同屏。
+                     ⚠️ 布局属性：已放好的实例需一次 layoutId 变化才吃新布局——本资源直接改名
+                     widget_layout3_*，强制 launcher 重新 inflate（沿用 1666 widget_layout2 的机制）。 -->
+                <android.widget.TextViewClock
+                    android:id="@+id/widget_time_sys"
+                    android:layout_width="48dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="right|center_vertical"
+                    android:layout_marginRight="2dp"
+                    android:gravity="center"
+                    android:timeFormat="HH:mm"
+                    android:digits="@string/widget_clock_digits"
+                    android:singleLine="true"
+                    android:includeFontPadding="false"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:contentDescription="@string/widget_time" />
+
+                <TextView
+                    android:id="@+id/widget_time"
+                    android:layout_width="48dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="right|center_vertical"
+                    android:layout_marginRight="2dp"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:includeFontPadding="false"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:contentDescription="@string/widget_time" />
+            </FrameLayout>
+
+            <!-- 行2 三旋钮：底座+图标合一素材，等分排布，点整格即触发 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="34"
+                android:layout_marginTop="3dp"
+                android:layout_marginBottom="3dp"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_prev"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:scaleType="fitCenter"
+                    android:padding="2dp"
+                    android:src="@drawable/widget_knob_prev"
+                    android:contentDescription="@string/widget_prev" />
+
+                <ImageView
+                    android:id="@+id/widget_play"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.15"
+                    android:scaleType="fitCenter"
+                    android:padding="2dp"
+                    android:src="@drawable/widget_knob_play"
+                    android:contentDescription="@string/widget_play" />
+
+                <ImageView
+                    android:id="@+id/widget_next"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:scaleType="fitCenter"
+                    android:padding="2dp"
+                    android:src="@drawable/widget_knob_next"
+                    android:contentDescription="@string/widget_next" />
+            </LinearLayout>
+
+            <!-- 行3 换源胶囊：背景由内层 ImageView 承载，左右各一箭头，标签居中 -->
+            <FrameLayout
+                android:id="@+id/widget_src_box"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="26">
+
+                <ImageView
+                    android:id="@+id/widget_src_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_src_box_bg_silver"
+                    android:contentDescription="@string/widget_src_default" />
+
+                <ImageView
+                    android:id="@+id/widget_src_arrow_l"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_gravity="left|center_vertical"
+                    android:layout_marginLeft="10dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/widget_arrow_prev"
+                    android:contentDescription="@string/widget_src_default" />
+
+                <TextView
+                    android:id="@+id/widget_src"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:paddingLeft="26dp"
+                    android:paddingRight="26dp"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFF3E8"
+                    android:text="@string/widget_src_default" />
+
+                <ImageView
+                    android:id="@+id/widget_src_arrow_r"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_gravity="right|center_vertical"
+                    android:layout_marginRight="10dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/widget_arrow_next"
+                    android:contentDescription="@string/widget_src_default" />
+
+                <ImageButton
+                    android:id="@+id/widget_src_hot"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/widget_src_default" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

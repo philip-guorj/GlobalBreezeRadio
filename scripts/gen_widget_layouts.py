@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gen_widget_layouts.py — 由 radio_widget.xml 生成三份主题布局（silver / orange / dark）。
+"""gen_widget_layouts.py — 由 radio_widget.xml 生成三份主题布局（widget_layout3_silver / orange / dark）。
 
 背景（务必先读再改布局）：
     Android 的 AppWidgetHostView.updateAppWidget() 会比较 RemoteViews 的 layoutId，
@@ -18,7 +18,7 @@
 用法：
     改完 radio_widget.xml（silver 版，作为模板）后运行
         python3 scripts/gen_widget_layouts.py
-    会覆盖 res/layout/widget_layout2_{silver,orange,dark}.xml。
+    会覆盖 res/layout/widget_layout3_{silver,orange,dark}.xml。
 """
 import os
 import re
@@ -61,14 +61,15 @@ def main():
                       'android:src="@drawable/%s"' % c['src'])
         s = s.replace('android:textColor="#33363D"', 'android:textColor="%s"' % c['cn'])
         s = s.replace('android:textColor="#4A4E57"', 'android:textColor="%s"' % c['en'])
-        # 1667：widget_time（台名行右端时钟/倒计时区）字色按主题，模板基色 #5A5E68 仅此一处
+        # 1667：widget_time（台名行右端时钟/倒计时区）字色按主题，模板基色 #5A5E68 现两处
+        # （1673 双时钟叠放：widget_time_sys + widget_time 各一处），全部替换
         s = s.replace('android:textColor="#5A5E68"', 'android:textColor="%s"' % c['time'])
         s = re.sub(r'^<FrameLayout', HEADER.format(theme=theme) + '<FrameLayout', s, count=1)
 
-        out = os.path.join(OUT_DIR, 'widget_layout2_%s.xml' % theme)
+        out = os.path.join(OUT_DIR, 'widget_layout3_%s.xml' % theme)
         with open(out, 'w', encoding='utf-8') as f:
             f.write(s)
-        print('  生成 layout/widget_layout2_%s.xml' % theme)
+        print('  生成 layout/widget_layout3_%s.xml' % theme)
 
     print('\n提醒：Provider 的 updateOne 按主题选布局，须与 THEMES 的 key 保持一致。')
 

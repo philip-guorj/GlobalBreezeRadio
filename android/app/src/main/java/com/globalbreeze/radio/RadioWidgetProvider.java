@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -117,7 +118,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 Log.e(TAG, "updateOne 异常，改用兜底布局: " + t, t);
                 try {
                     RemoteViews fb = new RemoteViews(context.getPackageName(),
-                            R.layout.widget_layout2_silver);
+                            R.layout.widget_layout3_silver);
                     fb.setTextViewText(R.id.widget_name,
                             context.getString(R.string.widget_placeholder));
                     awm.updateAppWidget(id, fb);
@@ -185,13 +186,13 @@ public class RadioWidgetProvider extends AppWidgetProvider {
      */
     private void updateOne(Context context, AppWidgetManager awm, int id) {
         String theme = WidgetStateStore.getTheme(context);
-        // 1666：布局改名 widget_layout2_*（新增 widget_time 时钟区）。
+        // 1673：布局改名 widget_layout3_*（新增 widget_time_sys 系统时钟叠放层）。
         // 必须换新 resource 名：Android AppWidgetHostView 以 layoutId 判断是否重新 inflate，
-        // 同名布局 + 新增 TextView 时，launcher 沿用旧 View 树，findViewById(widget_time) 为 null
-        // → apply 静默失败，表现为「新 APK 装了但时钟区不显示」（同 1622 配色换布局的根因）。
-        int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout2_orange
-                : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout2_dark
-                : R.layout.widget_layout2_silver;
+        // 同名布局 + 新增 TextViewClock 时，launcher 沿用旧 View 树，findViewById(widget_time_sys)
+        // 为 null → apply 静默失败（同 1622 配色、1666 时钟区的根因，机制沿用）。
+        int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout3_orange
+                : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout3_dark
+                : R.layout.widget_layout3_silver;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"
@@ -202,8 +203,17 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         // 截断后文本不超宽，marquee 反而无内容可滚（滚动的前提是文本宽于控件）。
         // 若 launcher 不滚，单行 ellipsize 会自动以省略号收尾，不会溢出。
         views.setTextViewText(R.id.widget_name, name);
-        // 台名行右端：日常 HH:mm 时钟；设了定时 → 倒计时「⏱ 剩余分钟」（到点/取消后回时钟）
-        views.setTextViewText(R.id.widget_time, timeOrCountdownLabel(context));
+        // 台名行右端双时钟叠放（1673，用户要求「时钟与手机时钟同步」）：
+        //   日常 → widget_time_sys（系统 TextViewClock，HH:mm 由 Android 时钟服务驱动，
+        //          和状态栏/锁屏同一个源，App 零开销，永不「停在旧分钟」）；
+        //   设了定时 → 隐藏 sys、显示 widget_time 的 mm:ss 倒计时（相对时间，系统管不了）。
+        //   互斥显隐保证任何时刻只有一个时间可见，不出现「双时间」同屏。
+        boolean countdownActive = WidgetStateStore.getSleepEnd(context) > System.currentTimeMillis();
+        views.setViewVisibility(R.id.widget_time_sys, countdownActive ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.widget_time, countdownActive ? View.VISIBLE : View.GONE);
+        if (countdownActive) {
+            views.setTextViewText(R.id.widget_time, timeOrCountdownLabel(context));
+        }
         // ⚠️ 1618 移除 views.setBoolean(id, "setSelected", true)：
         // 该调用在 Provider 侧只「记录动作」，真正反射执行发生在 launcher 进程，
         // 一旦被 RemoteViews 白名单拒绝就抛 ActionException 逃不出来，
