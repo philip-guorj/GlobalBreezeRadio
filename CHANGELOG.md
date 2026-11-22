@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1658 | 7.4.5 | 2026-11-22 | patch | 小组件：喇叭图标 padding 3dp→5dp 观感缩小；橙红主题色板与品牌红对齐；新增纯白主题（4 色板）；帮助文案补纯白；i18n 同步 |
 | 1657 | 7.4.4 | 2026-11-22 | patch | 同 ID+电台 24h 只保留 1 条 2h：上报侧拒收（已有 ≥7200s 不再插新行），统计侧过滤 idle-farm 打标行，清洗脚本删 idle-farm 行 |
 | 1656 | 7.4.3 | 2026-11-22 | patch | 收听历史按 session 去重：上报侧合并键改 device_id+session_id（不再按 IP，避免出口 IP 轮转导致同 session 拆多行），统计侧 get_listening_hourly/hour_detail 按 (scope,session,station) 取 MAX 去重，新增 cleanup_duplicate_listening.py 历史清洗脚本 |
 | 1655 | 7.4.2 | 2026-11-22 | patch | 用户协议补充Google Play订阅条款；帮助文件修正Play版开通/续费口径，并新增「我的页功能速查」7条（桌面小组件/配色、界面语言、字号、收听模式、自动播放、音量稳定） |
