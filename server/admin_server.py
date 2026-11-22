@@ -821,6 +821,9 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
             # 2026-11-22 起：时长聚合前按 (scope, session_id, station) 去重，
             # 避免同 session 的自动上报被拆成多行后重复计入（与 api_server 合并键对齐）。
             # 同时过滤 client='idle-farm' 的挂机打标行（挂机用户不计入时长）。
+            # 并加「24h 内同 scope+station 只算 1 条 MAX(duration)」窗口约束：
+            # 即使历史入库了 4 条 <7200s 的不同 session，也只取最大的一条，
+            # 与上报侧「已有 ≥7200s 拒收」的语义对齐。
             cur.execute(
                 """SELECT t.b AS bucket,
                            COALESCE(SUM(t.sec_user), 0)::bigint AS user_seconds,
@@ -831,20 +834,24 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                         SELECT b AS b, COALESCE(SUM(duration), 0) AS sec_user, 0 AS sec_anon,
                                COUNT(*) AS listens, COUNT(DISTINCT user_id) AS users
                           FROM (
-                              SELECT date_trunc('hour', played_at) AS b, user_id,
-                                     MAX(duration) AS duration, station_id
-                                FROM user_history
-                               WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
-                                 AND client IS DISTINCT FROM 'idle-farm'
-                                 AND session_id IS NOT NULL AND session_id <> ''
-                               GROUP BY 1, user_id, session_id, station_id
-                              UNION ALL
-                              SELECT date_trunc('hour', played_at) AS b, user_id,
-                                     MAX(duration) AS duration, station_id
-                                FROM user_history
-                               WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
-                                 AND client IS DISTINCT FROM 'idle-farm'
-                                 AND (session_id IS NULL OR session_id = '')
+                              SELECT b, user_id, MAX(duration) AS duration, station_id
+                                FROM (
+                                  SELECT date_trunc('hour', played_at) AS b, user_id,
+                                         MAX(duration) AS duration, station_id
+                                    FROM user_history
+                                   WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                     AND client IS DISTINCT FROM 'idle-farm'
+                                     AND session_id IS NOT NULL AND session_id <> ''
+                                   GROUP BY 1, user_id, session_id, station_id
+                                  UNION ALL
+                                  SELECT date_trunc('hour', played_at) AS b, user_id,
+                                         MAX(duration) AS duration, station_id
+                                    FROM user_history
+                                   WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                     AND client IS DISTINCT FROM 'idle-farm'
+                                     AND (session_id IS NULL OR session_id = '')
+                                   GROUP BY 1, user_id, station_id
+                                ) _uh_sess
                                GROUP BY 1, user_id, station_id
                           ) _uh
                          GROUP BY 1
@@ -853,24 +860,28 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                                COUNT(*),
                                COUNT(DISTINCT who)
                           FROM (
-                              SELECT date_trunc('hour', played_at) AS b,
-                                     COALESCE(NULLIF(device_id, ''), ip_address) AS who,
-                                     MAX(duration) AS duration, station_id
-                                FROM listening_anon_log
-                               WHERE merged_user_id IS NULL
-                                 AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
-                                 AND client IS DISTINCT FROM 'idle-farm'
-                                 AND session_id IS NOT NULL AND session_id <> ''
-                               GROUP BY 1, who, station_id
-                              UNION ALL
-                              SELECT date_trunc('hour', played_at) AS b,
-                                     COALESCE(NULLIF(device_id, ''), ip_address) AS who,
-                                     MAX(duration) AS duration, station_id
-                                FROM listening_anon_log
-                               WHERE merged_user_id IS NULL
-                                 AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
-                                 AND client IS DISTINCT FROM 'idle-farm'
-                                 AND (session_id IS NULL OR session_id = '')
+                              SELECT b, who, MAX(duration) AS duration, station_id
+                                FROM (
+                                  SELECT date_trunc('hour', played_at) AS b,
+                                         COALESCE(NULLIF(device_id, ''), ip_address) AS who,
+                                         MAX(duration) AS duration, station_id
+                                    FROM listening_anon_log
+                                   WHERE merged_user_id IS NULL
+                                     AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                     AND client IS DISTINCT FROM 'idle-farm'
+                                     AND session_id IS NOT NULL AND session_id <> ''
+                                   GROUP BY 1, who, station_id
+                                  UNION ALL
+                                  SELECT date_trunc('hour', played_at) AS b,
+                                         COALESCE(NULLIF(device_id, ''), ip_address) AS who,
+                                         MAX(duration) AS duration, station_id
+                                    FROM listening_anon_log
+                                   WHERE merged_user_id IS NULL
+                                     AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                     AND client IS DISTINCT FROM 'idle-farm'
+                                     AND (session_id IS NULL OR session_id = '')
+                                   GROUP BY 1, who, station_id
+                                ) _aal_sess
                                GROUP BY 1, who, station_id
                           ) _aal
                          GROUP BY 1
@@ -970,16 +981,31 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             )
             raw = cur.fetchall()
 
-            # Python 侧去重：(scope, session_key, station_id) 已经唯一
-            #   —— 上面的 GROUP BY 已经按 4 键聚合，所以这里直接是 deduped 行。
-            # 但 session_key 为 '' 时，同一 (scope, station) 可能有多行（不同时段），
-            #   旧行为是按 6 分钟窗口合并；这里简化为「session_key 为空就保留所有行」，
-            #   与 get_listening_hourly 的无 session 兜底一致。
-            deduped = raw  # 已经是 (scope, session, station) 维度
+            # Python 侧 24h 窗口约束：同 (scope, station) 只保留 1 条 MAX(duration)
+            # 即使历史入库了 4 条 <7200s 的不同 session，也只算最大的一条，
+            # 与上报侧「已有 ≥7200s 拒收」的语义对齐。
+            # 注意：明细表展示的是窗口内的实际记录（已按 session 去重），
+            # 但合计 / Top / listens / people 按 24h 约束后的行数算，
+            # 保证「明细之和 = 柱子高度」。
+            from collections import defaultdict
+            scope_station = defaultdict(list)
+            for r in raw:
+                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
+                scope_station[(kind, scope_key, station_id)].append(r)
+            capped_rows = []
+            for key, rows in scope_station.items():
+                # 取 MAX(duration) 行
+                best = max(rows, key=lambda r: int(r[4] or 0))
+                capped_rows.append(best)
+            deduped = capped_rows
+            # 明细表仍展示窗口内全部 deduped 行（按 session 去重），
+            # 但合计 / Top / listens / people 用 capped_rows
+            # 为保持「明细之和 = 柱子」，明细也只显示 capped 行
+            records_source = capped_rows
 
             # 聚合：kind -> (listens, seconds, people)
             agg = {"login": [0, 0, set()], "anon": [0, 0, set()]}
-            for r in deduped:
+            for r in capped_rows:
                 kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
                 duration = int(duration or 0)
                 if kind == "login":
@@ -995,11 +1021,10 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             n = int(agg["login"][0]) + int(agg["anon"][0])
             p = len(agg["login"][2]) + len(agg["anon"][2])
 
-            # 电台 Top：按去重后的行再 SUM
-            from collections import defaultdict
+            # 电台 Top：按 24h 约束后的行再 SUM
             station_sec = defaultdict(int)
             station_listens = defaultdict(int)
-            for r in deduped:
+            for r in capped_rows:
                 station_sec[r[3]] += int(r[4] or 0)
                 station_listens[r[3]] += 1
             stations_total = len(station_sec)
@@ -1019,10 +1044,10 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                     "listens": int(station_listens.get(sid, 0)),
                 })
 
-            # 明细表：按 played_at DESC，取前 limit 条
-            deduped_sorted = sorted(deduped, key=lambda r: r[5] or 0, reverse=True)
+            # 明细表：按 played_at DESC，取前 limit 条（只显示 24h 约束后的行）
+            capped_sorted = sorted(capped_rows, key=lambda r: r[5] or 0, reverse=True)
             records = []
-            for r in deduped_sorted[:limit]:
+            for r in capped_sorted[:limit]:
                 kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
                 records.append({
                     "played_at": played_at.strftime("%H:%M:%S") if played_at else "",
@@ -1064,7 +1089,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             "stations": stations_total,
             "top_stations": top_stations,
             "records": records,
-            "records_truncated": len(deduped_sorted) > limit,
+            "records_truncated": len(capped_sorted) > limit,
         }
     finally:
         conn.close()
