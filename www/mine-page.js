@@ -236,7 +236,8 @@
         var _themeNames = {
             silver: t('mineWidgetThemeSilver', '亮银'),
             orange: t('mineWidgetThemeOrange', '橙红'),
-            dark: t('mineWidgetThemeDark', '深空灰')
+            dark: t('mineWidgetThemeDark', '深空灰'),
+            white: t('mineWidgetThemeWhite', '纯白')
         };
         var _themeBtns = document.querySelectorAll('.mine-widget-theme');
         for (var _ti = 0; _ti < _themeBtns.length; _ti++) {
@@ -358,7 +359,7 @@
     };
 
     // ---------- 小组件配色主题（仅原生；与「添加小组件」同卡片） ----------
-    var WIDGET_THEMES = ['silver', 'orange', 'dark'];
+    var WIDGET_THEMES = ['silver', 'orange', 'dark', 'white'];
 
     /** 高亮当前选中的色板：选中项加主题橙描边 + 淡底 */
     function markWidgetTheme(theme) {

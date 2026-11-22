@@ -144,6 +144,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         String theme = WidgetStateStore.getTheme(context);
         int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout_orange
                 : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout_dark
+                : (WidgetStateStore.THEME_WHITE.equals(theme)) ? R.layout.widget_layout_white
                 : R.layout.widget_layout_silver;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
 

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 机身底色 · 橙红主题（原方案 B）：橙红对角渐变 + 深棕描边 -->
+<!-- 机身底色 · 橙红主题：对齐 App 图标主红 #D04030，消除与图标色差（图标「分割感」） -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient
-        android:startColor="#8F3722"
-        android:centerColor="#B94A2E"
-        android:endColor="#D9755C"
+        android:startColor="#7A1F16"
+        android:centerColor="#C03A28"
+        android:endColor="#D04030"
         android:angle="315" />
     <corners android:radius="14dp" />
-    <stroke android:width="3dp" android:color="#5A2214" />
+    <stroke android:width="3dp" android:color="#5E1A12" />
 </shape>
