@@ -1660,13 +1660,19 @@ public class RadioService extends Service {
             WidgetStateStore.saveCapEnd(c, System.currentTimeMillis() + min * 60000L);
         }
         // 闹钟按 min(手动, 封顶) 重排；手动定时的 mm:ss 滴答由 applySleepTimer 内部处理
-        RadioWidgetProvider.applySleepTimer(c, WidgetStateStore.effectiveStopEnd(c));
+        long eff = WidgetStateStore.effectiveStopEnd(c);
+        RadioWidgetProvider.applySleepTimer(c, eff);
+        Log.d(TAG, "⏳ 封顶起算 " + min + " 分钟，实际停播剩余 "
+                + (eff > 0 ? (eff - System.currentTimeMillis()) / 1000 + "s" : "无"));
     }
 
     /** 播放事件结束（暂停 / 停止 / 离开）→ 清封顶，只留手动定时。 */
     void clearListenCap(Context c) {
         WidgetStateStore.saveCapEnd(c, 0L);
-        RadioWidgetProvider.applySleepTimer(c, WidgetStateStore.effectiveStopEnd(c));
+        long eff = WidgetStateStore.effectiveStopEnd(c);
+        RadioWidgetProvider.applySleepTimer(c, eff);
+        Log.d(TAG, "⏳ 封顶清除，剩余手动定时 "
+                + (eff > 0 ? (eff - System.currentTimeMillis()) / 1000 + "s" : "无"));
     }
 
     /**
