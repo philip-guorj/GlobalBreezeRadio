@@ -1032,6 +1032,32 @@ public class AudioInterface {
         return WidgetStateStore.getTheme(context);
     }
 
+    // ====== 1675 单台连续收听上限（封顶）======
+    // 用户决策：每个「播放事件」（起播 / 播放中切台）重置为 now + 上限；手动定时关闭仍优先。
+    // 真正的计时与到点由 RadioService + RadioWidgetProvider 的闹钟负责（App 关闭也生效），
+    // JS 只负责读/写这个配置值。
+
+    /** 设置上限分钟数（0=关闭 / 60 / 120 / 240）；播放中改动立即重算剩余封顶。 */
+    @android.webkit.JavascriptInterface
+    public void setListenCapMinutes(int minutes) {
+        WidgetStateStore.saveListenCapMinutes(context, minutes);
+        try {
+            RadioService svc = RadioService.getInstance();
+            if (svc != null && svc.isPlaying()) {
+                // 播放中改设置：重新起算，避免「改成 1 小时但本会话仍按旧 2 小时走」
+                svc.armListenCap(context);
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("AudioInterface", "重算封顶失败: " + t);
+        }
+    }
+
+    /** 读上限分钟数（0=关闭）。 */
+    @android.webkit.JavascriptInterface
+    public int getListenCapMinutes() {
+        return WidgetStateStore.getListenCapMinutes(context);
+    }
+
     /**
      * App 启动时读 widget 上最后一次切的源 key，用于反向同步极简页下拉列表。
      * 读完即清（一次性），避免下次启动重复应用旧的 widget 选择。

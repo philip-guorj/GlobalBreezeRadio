@@ -78,6 +78,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class RadioService extends Service {
     private static final String TAG = "RadioService";
     private static final int NOTIFICATION_ID = 1001;
+    // 1675：单台连续收听封顶到点的「继续播放」提示通知（与播放通知不同 id，避免互相覆盖）
+    private static final int CAP_NOTICE_ID = 1002;
     private static final String CHANNEL_ID = "radio_playback";
 
     // ====== Intent Actions ======
@@ -96,6 +98,8 @@ public class RadioService extends Service {
     public static final String ACTION_SKIP_NEXT     = "com.globalbreeze.radio.SKIP_NEXT";
     public static final String ACTION_SKIP_PREVIOUS = "com.globalbreeze.radio.SKIP_PREVIOUS";
     public static final String ACTION_DOWNLOAD     = "com.globalbreeze.radio.DOWNLOAD";
+    /** 1675：单台连续收听封顶到点（由小组件到点闹钟投递；App 关闭时也能触发）。 */
+    public static final String ACTION_CAP_LIMIT    = "com.globalbreeze.radio.CAP_LIMIT";
 
     public static final String EXTRA_URL         = "extra_url";
     public static final String EXTRA_STATION_NAME = "extra_station_name";
@@ -631,6 +635,9 @@ public class RadioService extends Service {
             case ACTION_STOP:
                 stop();
                 break;
+            case ACTION_CAP_LIMIT:
+                onListenCapReached();
+                break;
             case ACTION_EXIT:
                 stop();
                 stopSelf();
@@ -1040,6 +1047,10 @@ public class RadioService extends Service {
         }
 
         logToFile("🎯 准备播放 URL: " + (url != null ? url.substring(0, Math.min(url.length(), 150)) : "null"));
+
+        // 1675：起播（含播放中切台）= 新播放事件 → 封顶重新计时；顺带撤掉上一条「继续播放」提示
+        armListenCap(getApplicationContext());
+        cancelCapNotice();
 
         startPlayback(url, newLevel);
     }
@@ -1608,6 +1619,8 @@ public class RadioService extends Service {
             updateNotificationAndSession(false);
             notifyJsPlaybackState(false);
             reportListeningHistory();
+            // 1675：暂停即结束本次「播放事件」→ 清掉封顶，下次播放（含恢复播放）重新起算
+            clearListenCap(getApplicationContext());
             Log.d(TAG, "⏸️ 暂停");
         }
     }
@@ -1623,6 +1636,9 @@ public class RadioService extends Service {
                 playSegmentStartMs = 0;
                 logToFile("📊 恢复播放，重开收听会话: " + currentStationId);
             }
+            // 1675：恢复播放 = 新播放事件 → 重新挂 2 小时封顶
+            armListenCap(getApplicationContext());
+            cancelCapNotice();
             updateNotificationAndSession(true);
             notifyJsPlaybackState(true);
             Log.d(TAG, "▶️ 恢复播放");
@@ -1630,6 +1646,81 @@ public class RadioService extends Service {
             if (playStartTime > 0 && autoReportHandler == null) {
                 startAutoReportTimer();
             }
+        }
+    }
+
+    // ====== 1675 单台连续收听上限（封顶）======
+
+    /** 播放事件开始（起播 / 播放中切台 / 恢复播放）→ 封顶 = now + 配置分钟数。 */
+    void armListenCap(Context c) {
+        int min = WidgetStateStore.getListenCapMinutes(c);
+        if (min <= 0) {
+            WidgetStateStore.saveCapEnd(c, 0L);
+        } else {
+            WidgetStateStore.saveCapEnd(c, System.currentTimeMillis() + min * 60000L);
+        }
+        // 闹钟按 min(手动, 封顶) 重排；手动定时的 mm:ss 滴答由 applySleepTimer 内部处理
+        RadioWidgetProvider.applySleepTimer(c, WidgetStateStore.effectiveStopEnd(c));
+    }
+
+    /** 播放事件结束（暂停 / 停止 / 离开）→ 清封顶，只留手动定时。 */
+    void clearListenCap(Context c) {
+        WidgetStateStore.saveCapEnd(c, 0L);
+        RadioWidgetProvider.applySleepTimer(c, WidgetStateStore.effectiveStopEnd(c));
+    }
+
+    /**
+     * 封顶到点：暂停播放 + 发一条「继续播放」通知（点击续听并重新计 2 小时）。
+     * 不清除手动定时——用户设的定时仍然有效。
+     */
+    private void onListenCapReached() {
+        int min = WidgetStateStore.getListenCapMinutes(this);
+        logToFile("⏳ 单台连续收听到达上限 " + min + " 分钟，暂停播放");
+        Log.d(TAG, "⏳ 封顶到点，暂停播放（" + min + " 分钟）");
+        // pause() 内部已清封顶并重排闹钟，这里不重复清
+        pause();
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) {
+                wakeLock.release();
+                logToFile("✅ 封顶暂停：WakeLock 已释放");
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "封顶暂停释放 WakeLock 失败: " + e.getMessage());
+        }
+        showCapNotice(min);
+    }
+
+    /** 「已暂停 · 继续播放」通知。IMPORTANCE_LOW 通知频道 → 静音不打扰。 */
+    private void showCapNotice(int capMinutes) {
+        try {
+            int hours = Math.max(1, capMinutes / 60);
+            String title = "已暂停播放";
+            String text = "已单台连续收听 " + hours + " 小时，点「继续播放」可再听 " + hours + " 小时";
+            Intent resume = new Intent(this, RadioService.class).setAction(ACTION_RESUME);
+            PendingIntent resumePi = PendingIntent.getService(this, CAP_NOTICE_ID, resume,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_radio)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setAutoCancel(true)
+                    .setContentIntent(resumePi)
+                    .setOnlyAlertOnce(true);
+            b.addAction(new NotificationCompat.Action(
+                    android.R.drawable.ic_media_play, "继续播放", resumePi));
+            notificationManager.notify(CAP_NOTICE_ID, b.build());
+        } catch (Exception e) {
+            Log.w(TAG, "封顶提示通知失败: " + e.getMessage());
+        }
+    }
+
+    private void cancelCapNotice() {
+        try {
+            notificationManager.cancel(CAP_NOTICE_ID);
+        } catch (Exception e) {
+            // 忽略
         }
     }
 
@@ -1665,6 +1756,10 @@ public class RadioService extends Service {
         reportListeningHistory(); // 上报收听记录
         stopPlayer();
         notifyJsPlaybackState(false); // 通知栏/锁屏"停止"后同步页面 UI
+
+        // 1675：停止 = 播放事件结束 → 清封顶（手动定时保留），并撤掉续听提示
+        clearListenCap(getApplicationContext());
+        cancelCapNotice();
 
         // 释放 WakeLock
         if (wakeLock != null && wakeLock.isHeld()) {

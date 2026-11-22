@@ -31,6 +31,12 @@ public final class WidgetStateStore {
     public static final String KEY_PENDING_SRC = "pending_source_key"; // widget 切源待同步给 App 的 key
     public static final String KEY_THEME = "theme"; // 小组件配色主题：silver(默认)/orange/dark
     public static final String KEY_SLEEP_END = "sleep_end"; // 定时关播到点时间戳（epoch ms，0=未设）
+    // ===== 1675 单台连续收听上限（封顶）=====
+    // 用户决策（2026-11-22）：每个「播放事件」（起播 + 播放中切台）重置为 now + capMin；
+    // 手动定时关闭仍然优先（取更早者），封顶是兜底安全阀，不占小组件时钟区显示。
+    public static final String KEY_CAP_MIN = "listen_cap_min"; // 上限分钟数；0=关闭，默认 120
+    public static final String KEY_CAP_END = "listen_cap_end"; // 本次播放事件的封顶到点（epoch ms，0=未激活）
+    public static final int DEFAULT_CAP_MIN = 120;
 
     private WidgetStateStore() {}
 
@@ -91,6 +97,41 @@ public final class WidgetStateStore {
 
     public static void saveSleepEnd(Context c, long endMs) {
         prefs(c).edit().putLong(KEY_SLEEP_END, endMs).apply();
+    }
+
+    // ===== 1675 单台连续收听上限（封顶）=====
+
+    /** 上限分钟数：0=关闭。只接受 0/60/120/240，其它值（含旧版本残留）回落默认 120。 */
+    public static int getListenCapMinutes(Context c) {
+        int v = prefs(c).getInt(KEY_CAP_MIN, DEFAULT_CAP_MIN);
+        if (v == 0 || v == 60 || v == 120 || v == 240) return v;
+        return DEFAULT_CAP_MIN;
+    }
+
+    public static void saveListenCapMinutes(Context c, int minutes) {
+        int v = (minutes == 0 || minutes == 60 || minutes == 120 || minutes == 240)
+                ? minutes : DEFAULT_CAP_MIN;
+        prefs(c).edit().putInt(KEY_CAP_MIN, v).apply();
+    }
+
+    /** 本次播放事件的封顶到点（epoch ms）；0 = 未激活（未播放/已暂停/已关闭封顶）。 */
+    public static long getCapEnd(Context c) {
+        return prefs(c).getLong(KEY_CAP_END, 0L);
+    }
+
+    public static void saveCapEnd(Context c, long endMs) {
+        prefs(c).edit().putLong(KEY_CAP_END, endMs).apply();
+    }
+
+    /**
+     * 实际会停播的时刻 = min(手动定时到点, 封顶到点)，只取正数；都为 0 返回 0。
+     * 这是「手动优先」的实现口径：谁更早谁生效，不叠加、不互相覆盖。
+     */
+    public static long effectiveStopEnd(Context c) {
+        long sleep = getSleepEnd(c);
+        long cap = getCapEnd(c);
+        if (sleep > 0 && cap > 0) return Math.min(sleep, cap);
+        return sleep > 0 ? sleep : cap;
     }
 
     /** 只接受已知主题值，非法值（含 null / 旧版本残留 / 已下线的 white）一律回落亮银，避免 widget 取不到资源。 */

@@ -122,6 +122,87 @@
         }
     }
 
+    // ---------- 1675 单台连续收听上限（封顶） ----------
+    // 状态真源在原生 prefs（KEY_CAP_MIN）：计时/闹钟由 RadioService + widget 闹钟负责，
+    // App 关闭也生效。网页端无原生桥时退回 localStorage（仅记录，不产生封顶行为）。
+    var LISTEN_CAP_OPTIONS = [0, 60, 120, 240];
+    var LISTEN_CAP_LS_KEY = 'brListenCapMin';
+
+    function getListenCap() {
+        var rp = window.RadioPlayer;
+        if (rp && typeof rp.getListenCapMinutes === 'function') {
+            try {
+                var v = parseInt(rp.getListenCapMinutes(), 10);
+                if (LISTEN_CAP_OPTIONS.indexOf(v) >= 0) return v;
+            } catch (e) { /* 旧版 APK 无此接口 */ }
+        }
+        try {
+            var ls = parseInt(localStorage.getItem(LISTEN_CAP_LS_KEY) || '', 10);
+            if (LISTEN_CAP_OPTIONS.indexOf(ls) >= 0) return ls;
+        } catch (e) {}
+        return 120;   // 默认 2 小时
+    }
+
+    function setListenCap(min) {
+        var v = LISTEN_CAP_OPTIONS.indexOf(min) >= 0 ? min : 120;
+        try { localStorage.setItem(LISTEN_CAP_LS_KEY, String(v)); } catch (e) {}
+        var rp = window.RadioPlayer;
+        if (rp && typeof rp.setListenCapMinutes === 'function') {
+            try { rp.setListenCapMinutes(v); } catch (e) {}
+        }
+    }
+
+    function capLabel(min) {
+        if (min === 0) return t('listenCapOff', '关闭');
+        var h = min / 60;
+        if (h === 1) return t('listenCapHour1', '1 小时');
+        if (h === 2) return t('listenCapHour2', '2 小时');
+        return t('listenCapHour4', '4 小时');
+    }
+
+    function refreshListenCap() {
+        var row = $('mineListenCapTabs');
+        if (!row) return;
+        var cur = getListenCap();
+        // 只在首次或被外部改动时重建 DOM，避免每次 refresh 丢焦点
+        if (!row._built) {
+            row._built = true;
+            for (var i = 0; i < LISTEN_CAP_OPTIONS.length; i++) {
+                (function (min) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'mine-lang-btn';
+                    b.setAttribute('data-cap', String(min));
+                    b.setAttribute('style', 'flex:1;');
+                    b.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        // 先写原生再刷 UI：写失败（旧 APK）也保持本地回显一致
+                        setListenCap(min);
+                        refreshListenCap();
+                    });
+                    row.appendChild(b);
+                })(LISTEN_CAP_OPTIONS[i]);
+            }
+        }
+        var btns = row.querySelectorAll('[data-cap]');
+        for (var j = 0; j < btns.length; j++) {
+            var m = parseInt(btns[j].getAttribute('data-cap'), 10);
+            btns[j].textContent = capLabel(m);
+            var on = (m === cur);
+            btns[j].classList.toggle('pl-mode-active', on);
+            btns[j].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        var hint = $('mineListenCapHint');
+        if (hint) {
+            hint.textContent = cur === 0
+                ? t('listenCapHintOff', '已关闭上限，连续收听不再自动暂停。')
+                : t('listenCapHint', '同一电台连续播放到 {n} 后自动暂停，可点通知「继续播放」续听。切台重新计时。')
+                    .replace('{n}', capLabel(cur));
+        }
+    }
+    window.getListenCap = getListenCap;
+    window.setListenCap = setListenCap;
+
     function refreshPlayGroup() {
         var el = $('mineGroupPlayValue');
         if (!el) return;
@@ -226,6 +307,7 @@
         setText('mineGroupMoreSub', t('mineGroupMoreSub', '更多设置'));
         setText('mineGroupPlayTitle', t('mineGroupPlay', '播放设置'));
         setText('mineGroupPlaySub', t('mineGroupPlaySub', '自动播放/音量/字体'));
+        setText('mineListenCapTitle', t('listenCapTitle', '单台连续收听上限'));
         setText('mineGroupDataTitle', t('mineGroupData', '收藏与下载'));
         setText('mineGroupDataSub', t('mineGroupDataSub', '云端同步/缓存'));
         setText('mineGroupAboutTitle', t('mineGroupAbout', '关于与支持'));
@@ -262,6 +344,7 @@
         try { refreshCompact(); } catch (e) {}
         try { refreshListenMode(); } catch (e) {}
         try { refreshPlayGroup(); } catch (e) {}
+        try { refreshListenCap(); } catch (e) {}
         try { refreshDataGroup(); } catch (e) {}
         try { refreshAboutGroup(); } catch (e) {}
     };

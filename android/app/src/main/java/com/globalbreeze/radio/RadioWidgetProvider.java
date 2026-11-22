@@ -62,28 +62,38 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             return;
         }
         if (ACT_CLOCK.equals(action)) {
-            // 到点（kind=end）：停播 + 清零 + 撤滴答；
-            // 秒级滴答（kind=tick）：刷新 mm:ss 显示 + 续挂下一秒
+            // 到点（kind=end）：按「谁先到」分流；秒级滴答（kind=tick）：只服务手动的 mm:ss 显示
             int kind = intent.getIntExtra(EXTRA_KIND, 0);
-            long endMs = WidgetStateStore.getSleepEnd(context);
+            // 1675：到点判定统一用 effectiveStopEnd（min(手动,封顶)），并分辨原因。
+            // 手动的到点行为保持原样（停播 + 由 JS 退出 App）；封顶走 ACTION_CAP_LIMIT。
+            long manualEnd = WidgetStateStore.getSleepEnd(context);
+            long capEnd = WidgetStateStore.getCapEnd(context);
             long now = System.currentTimeMillis();
             if (kind == KIND_TICK) {
-                if (endMs > 0 && endMs <= now) {
+                if (manualEnd > 0 && manualEnd <= now) {
                     WidgetStateStore.saveSleepEnd(context, 0L);
                     sendToService(context, RadioService.ACTION_STOP, null);
                     cancelTick(context);
                     Log.d(TAG, "定时关播到点（widget 滴答路径）");
+                } else if (manualEnd > 0) {
+                    armTick(context, manualEnd);
                 } else {
-                    armTick(context, endMs);
+                    cancelTick(context);
                 }
-            } else if (endMs > 0 && endMs <= now) {
-                // 到点闹钟触发：撤掉可能还挂着的滴答，再走停播
+            } else if (manualEnd > 0 && manualEnd <= now && manualEnd <= (capEnd > 0 ? capEnd : Long.MAX_VALUE)) {
+                // 手动定时先到：沿用旧行为（停播；App 在线时 JS 侧还会退出应用）
                 cancelTick(context);
                 WidgetStateStore.saveSleepEnd(context, 0L);
                 sendToService(context, RadioService.ACTION_STOP, null);
-                Log.d(TAG, "定时关播到点（widget 到点闹钟）");
-            } else if (endMs > now) {
-                armTick(context, endMs);
+                Log.d(TAG, "定时关播到点（手动，widget 到点闹钟）");
+            } else if (capEnd > 0 && capEnd <= now) {
+                // 1675 封顶到点：交给 RadioService 暂停 + 发「继续播放」通知（可续听，不退出 App）
+                cancelTick(context);
+                WidgetStateStore.saveCapEnd(context, 0L);
+                sendToService(context, RadioService.ACTION_CAP_LIMIT, null);
+                Log.d(TAG, "单台连续收听到上限（封顶到点）");
+            } else {
+                applySleepTimer(context, WidgetStateStore.effectiveStopEnd(context));
             }
             refreshAll(context);
             return;
@@ -355,12 +365,18 @@ public class RadioWidgetProvider extends AppWidgetProvider {
      */
     static void applySleepTimer(Context context, long endMs) {
         Context appCtx = context.getApplicationContext();
-        if (endMs <= System.currentTimeMillis()) {
+        // 1675：闹钟不再只按手动定时布置，而是按「实际停播时刻」= min(手动, 封顶)。
+        // 这样播放中切台重置封顶后，闹钟会跟着往后挪，不会出现「封顶已延后但闹钟还在旧时刻」。
+        long effective = WidgetStateStore.effectiveStopEnd(appCtx);
+        if (effective <= System.currentTimeMillis()) {
             cancelAllSleepAlarms(appCtx);
-            return; // 取消：闹钟全撤，widget 显示回到时钟
+            return; // 无任何有效期限：闹钟全撤，widget 显示回到时钟
         }
-        scheduleAlarm(appCtx, KIND_END, endMs, 0);
-        armTick(appCtx, endMs);
+        scheduleAlarm(appCtx, KIND_END, effective, 0);
+        // 秒级滴答只为「手动定时」的 mm:ss 倒计时服务（封顶不显示倒计时，不需要秒级刷新）
+        long manual = WidgetStateStore.getSleepEnd(appCtx);
+        if (manual > System.currentTimeMillis()) armTick(appCtx, manual);
+        else cancelTick(appCtx);
     }
 
     /** 续挂下一**秒**的 tick 闹钟（ACT_CLOCK kind=tick）；若剩余不足 1s 则到点闹钟直接覆盖尾段。
