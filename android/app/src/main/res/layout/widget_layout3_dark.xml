@@ -141,8 +141,6 @@
                     android:layout_gravity="right|center_vertical"
                     android:layout_marginRight="2dp"
                     android:gravity="center"
-                    android:timeFormat="HH:mm"
-                    android:digits="@string/widget_clock_digits"
                     android:singleLine="true"
                     android:includeFontPadding="false"
                     android:textSize="11sp"

@@ -14,7 +14,4 @@
     <string name="widget_brand_cn">寰宇听风</string>
     <string name="widget_brand_en">GLOBAL BREEZE</string>
     <string name="widget_time">时钟/定时关闭</string>
-    <!-- 1673：TextViewClock 的数字样式（与倒计时 TextView 的 %02d:%02d 对齐：两位时/分/秒、冒号分隔）。
-         系统时钟组件只能按这套数字串渲染，无法直接复用 %02d 格式化。 -->
-    <string name="widget_clock_digits">0000:00</string>
 </resources>
