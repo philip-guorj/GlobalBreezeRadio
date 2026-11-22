@@ -1399,6 +1399,10 @@ class FavGroupsSyncRequest(BaseModel):
 # 服务端在此截断而不是拒收，避免污染 user_history / listening_anon_log 与用户累计时长。
 MAX_LISTEN_DURATION_SEC = 2 * 3600
 
+# 累计上报「同一次连续播放」的判定容差（秒）：本次时长应≈上一行时长 + 距上一行
+# 的秒数，网络延迟/上报排队允许 ±120s 抖动。见 record_history 的 session 未命中回退。
+CONTINUATION_TOL_SEC = 120
+
 
 def _clamp_duration(value) -> int:
     """把上报时长夹到 [0, MAX_LISTEN_DURATION_SEC]，非法值按 0 处理"""
@@ -2224,27 +2228,34 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                 )
             row = cur.fetchone()
 
-            # 【2026-11-23 修复】session 未命中时回退 6 分钟窗口。
-            # 安卓原生 RadioService.reportListeningHistory 每次自动上报（5 分钟一次）
-            # 都现场生成一个新的随机 session_id（UUID 截 10 位），按 session 永远
-            # 匹配不到上一行；若只按 session 合并，每次上报的「累计时长」都会新插
-            # 一行，用户总时长按累计值成倍重复累加（实测单用户一天 32.5h，真实
-            # 约 3.3h；全库 77 个用户、475 行受影响）。
-            # 回退口径：同 user + 同 station 6 分钟窗口内的最近一行，且只有本次时长
-            # 不小于该行（累计上报只增不减）才合并——「切走再切回同一台」的新会话
-            # 时长从头算、通常更小，仍会另起一行，不会吞掉新会话时长。
+            # 【2026-11-23 修复】session 未命中时，按「累计上报」口径回退合并。
+            # 安卓原生 RadioService.reportListeningHistory 每 5 分钟自动上报一次，
+            # 但每次都现场生成新的随机 session_id，按 session 永远匹配不到上一行：
+            # 于是每次上报都新插一行，每行都是「本会话累计时长」，SUM 后成倍虚高
+            # （实测单用户一天 32.5h、真实 3.3h；全库 77 人、475 行受影响）。
+            # 回退判定（同 user + 同 station，最近 10 分钟内的最新一行）：
+            #   累计上报的时长增长应与墙上时间同步，即
+            #   本次时长 ≈ 上一行时长 + 距上一行的秒数（±CONTINUATION_TOL_SEC 抖动）。
+            # 满足才合并；「切走再切回同一台」的新会话时长从头算、远小于该期望值，
+            # 仍会另起一行——保证「一次收听事件（用户+电台）= 一条记录」。
             if row is None and session_key:
                 cur.execute(
-                    """SELECT id, station_id, duration FROM user_history
+                    """SELECT id, station_id, duration,
+                              EXTRACT(EPOCH FROM (NOW() - played_at))::int
+                       FROM user_history
                        WHERE user_id = %s AND station_id = %s
-                         AND played_at > NOW() - INTERVAL '6 minutes'
+                         AND played_at > NOW() - INTERVAL '10 minutes'
                        ORDER BY played_at DESC LIMIT 1""",
                     (uid, resolved_sid),
                 )
                 candidate = cur.fetchone()
-                if candidate is not None and req.duration >= int(candidate[2] or 0):
-                    row = candidate
-                    print(f"[history] session 未命中，回退 6 分钟窗口合并: user={uid}, station={resolved_sid}")
+                if candidate is not None:
+                    cand_dur = int(candidate[2] or 0)
+                    expected = cand_dur + int(candidate[3] or 0)
+                    if req.duration >= cand_dur and abs(req.duration - expected) <= CONTINUATION_TOL_SEC:
+                        row = candidate
+                        print(f"[history] session 未命中，按累计口径合并: user={uid}, station={resolved_sid}, "
+                              f"reported={req.duration}s, expected≈{expected}s")
 
             if row:
                 # 合并：取新老时长的最大值

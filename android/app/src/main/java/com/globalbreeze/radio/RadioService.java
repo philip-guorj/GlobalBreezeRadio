@@ -2341,8 +2341,13 @@ public class RadioService extends Service {
         final String sid = currentStationId;
         final String token = authToken;
         final long dur = duration;
-        // 生成会话 ID（UUID 短格式），确保每条上报都带 session_id，防重叠
-        final String sessionId = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        // 【2026-11-23 修复】同一段连续播放必须复用同一个 session_id。
+        // 原实现每次上报都现场生成随机 UUID 截 10 位，服务端（2026-11-22 起按
+        // session 合并同一段连续播放）永远命中不了上一行 → 每 5 分钟的累计上报
+        // 都新插一行，用户总时长按累计值成倍重复累计（实测单用户一天 32.5h）。
+        // 改用会话起点时间戳：同步一次会话内恒定，playStartTime 归零即换新会话，
+        // 保证「一次收听事件（用户+电台）= 一条记录」。
+        final String sessionId = "n" + playStartTime;
 
         // 客户端版本号（versionName/versionCode）：原生后台上报此前不带版本，
         // 导致后台「客户端版本」列对安卓用户永远为空（JS 兜底被原生上报抑制）。
