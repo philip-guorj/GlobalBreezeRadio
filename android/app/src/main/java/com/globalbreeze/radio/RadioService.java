@@ -78,8 +78,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class RadioService extends Service {
     private static final String TAG = "RadioService";
     private static final int NOTIFICATION_ID = 1001;
-    // 1675：单台连续收听封顶到点的「继续播放」提示通知（与播放通知不同 id，避免互相覆盖）
-    private static final int CAP_NOTICE_ID = 1002;
+    /**
+     * 1675：封顶到点后的「已暂停 · 继续播放」态。true 时播放通知会多一个「继续播放」动作、
+     * 副标题改为原因说明。复位点：起播 / resume / stop。
+     * ⚠️ 用播放通知承载而不是独立通知：Android 13+ 普通通知需 POST_NOTIFICATIONS，
+     * 本应用未授予（真机 granted=false）会被静默丢弃，前台服务通知则豁免。
+     */
+    private boolean capPauseActive = false;
     private static final String CHANNEL_ID = "radio_playback";
 
     // ====== Intent Actions ======
@@ -971,7 +976,7 @@ public class RadioService extends Service {
         // 「ExoPlayer 复用成功 → return」，那条路根本到不了 startPlayback 附近的代码，
         // 会导致「切台后封顶不重置、闹钟还按上一台起算」（1678 实测踩到）。
         armListenCap(getApplicationContext());
-        cancelCapNotice();
+        capPauseActive = false;
 
         // 提前更新电台信息：切台复用 ExoPlayer 的路径也必须同步，
         // 否则通知栏/锁屏的电台名与 EPG 副标题会停留在上一电台。
@@ -1641,7 +1646,7 @@ public class RadioService extends Service {
             }
             // 1675：恢复播放 = 新播放事件 → 重新挂 2 小时封顶
             armListenCap(getApplicationContext());
-            cancelCapNotice();
+            capPauseActive = false;
             updateNotificationAndSession(true);
             notifyJsPlaybackState(true);
             Log.d(TAG, "▶️ 恢复播放");
@@ -1679,14 +1684,16 @@ public class RadioService extends Service {
     }
 
     /**
-     * 封顶到点：暂停播放 + 发一条「继续播放」通知（点击续听并重新计 2 小时）。
+     * 封顶到点：暂停播放 + 把播放通知切成「已暂停 · 继续播放」（点击续听并重新计 2 小时）。
      * 不清除手动定时——用户设的定时仍然有效。
      */
     private void onListenCapReached() {
         int min = WidgetStateStore.getListenCapMinutes(this);
         logToFile("⏳ 单台连续收听到达上限 " + min + " 分钟，暂停播放");
         Log.d(TAG, "⏳ 封顶到点，暂停播放（" + min + " 分钟）");
-        // pause() 内部已清封顶并重排闹钟，这里不重复清
+        // 先置标志再 pause()：pause() 内部的 updateNotificationAndSession 会重建通知，
+        // 那时就要带上「继续播放」按钮与原因文案。
+        capPauseActive = true;
         pause();
         try {
             if (wakeLock != null && wakeLock.isHeld()) {
@@ -1695,41 +1702,6 @@ public class RadioService extends Service {
             }
         } catch (Exception e) {
             Log.w(TAG, "封顶暂停释放 WakeLock 失败: " + e.getMessage());
-        }
-        showCapNotice(min);
-    }
-
-    /** 「已暂停 · 继续播放」通知。IMPORTANCE_LOW 通知频道 → 静音不打扰。 */
-    private void showCapNotice(int capMinutes) {
-        try {
-            int hours = Math.max(1, capMinutes / 60);
-            String title = "已暂停播放";
-            String text = "已单台连续收听 " + hours + " 小时，点「继续播放」可再听 " + hours + " 小时";
-            Intent resume = new Intent(this, RadioService.class).setAction(ACTION_RESUME);
-            PendingIntent resumePi = PendingIntent.getService(this, CAP_NOTICE_ID, resume,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_stat_radio)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setAutoCancel(true)
-                    .setContentIntent(resumePi)
-                    .setOnlyAlertOnce(true);
-            b.addAction(new NotificationCompat.Action(
-                    android.R.drawable.ic_media_play, "继续播放", resumePi));
-            notificationManager.notify(CAP_NOTICE_ID, b.build());
-        } catch (Exception e) {
-            Log.w(TAG, "封顶提示通知失败: " + e.getMessage());
-        }
-    }
-
-    private void cancelCapNotice() {
-        try {
-            notificationManager.cancel(CAP_NOTICE_ID);
-        } catch (Exception e) {
-            // 忽略
         }
     }
 
@@ -1768,7 +1740,7 @@ public class RadioService extends Service {
 
         // 1675：停止 = 播放事件结束 → 清封顶（手动定时保留），并撤掉续听提示
         clearListenCap(getApplicationContext());
-        cancelCapNotice();
+        capPauseActive = false;
 
         // 释放 WakeLock
         if (wakeLock != null && wakeLock.isHeld()) {
@@ -2004,6 +1976,11 @@ public class RadioService extends Service {
      * 通知栏/锁屏副标题：优先显示 EPG 节目信息，无则显示 App 名。
      */
     private String getNotificationSubText() {
+        // 1675：封顶到点暂停时，副标题改成明确的原因说明。
+        // ⚠️ 为什么不用独立通知：Android 13+ 的普通通知需要 POST_NOTIFICATIONS 运行时权限，
+        // 本应用未申请/未授予（真机实测 granted=false），独立通知会被系统**静默丢弃**，
+        // 而前台服务通知豁免该权限——所以「继续播放」必须挂在播放通知自身这条上。
+        if (capPauseActive) return "已暂停：单台连续收听已达上限，点「继续播放」可续听";
         if (currentSubtitle != null && !currentSubtitle.isEmpty()) {
             return currentSubtitle;
         }
@@ -2110,6 +2087,15 @@ public class RadioService extends Service {
                 PendingIntent.getService(this, 4,
                         new Intent(this, RadioService.class).setAction(ACTION_SKIP_PREVIOUS),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        // 1675 封顶暂停态：「继续播放」放在第一个动作位（compact view 也可见），
+        // 点击 = RESUME，resume() 内会重新起算封顶。
+        if (capPauseActive) {
+            builder.addAction(new NotificationCompat.Action(
+                    android.R.drawable.ic_media_play, "继续播放",
+                    PendingIntent.getService(this, 6,
+                            new Intent(this, RadioService.class).setAction(ACTION_RESUME),
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        }
         // 播放/暂停
         builder.addAction(new NotificationCompat.Action(
                 playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
