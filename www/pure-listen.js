@@ -1687,6 +1687,18 @@
         };
         var evts = ['play', 'playing', 'pause', 'ended', 'error', 'waiting', 'canplay'];
         for (var i = 0; i < evts.length; i++) { try { audio.addEventListener(evts[i], sync); } catch (e) {} }
+        // 1680：ExoPlayer（APK 原生播放）路径下 #audioPlayer 根本不发事件，
+        // 播放态权威源是隐藏 #playIcon 的 class（1407 注释）。之前只有 300ms
+        // 轮询 + 开页初值两处对齐 pl-is-playing，「播放中图标不旋转」靠轮询回正
+        // 最多 300ms，且页面已开时的形态迁移（setSplitShape/applyMainSplit）
+        // 完全绕过了初值写入——用户观感即「有一定概率不转」。
+        // 直接挂 MutationObserver 到 playIcon 的 class：状态翻转即同帧对齐，
+        // 不依赖轮询节拍；与 Web 路径的 audio 事件监听并行，互不干扰（幂等）。
+        var _plIcon = $('playIcon');
+        if (_plIcon && window.MutationObserver && !_plIcon._plObserver) {
+            _plIcon._plObserver = new MutationObserver(function () { sync(); });
+            _plIcon._plObserver.observe(_plIcon, { attributes: true, attributeFilter: ['class'] });
+        }
     }
     // ---------- 换台动画：表盘+台名粘性换台（方向随最近换台方向，~380ms 一次） ----------
     function animateHero() {
@@ -2045,6 +2057,13 @@
     function openCore(embed) {
         if (state.open) {
             if (!!embed !== _embed) applyEmbedMode(embed);
+            // 1680：页面已开（含分栏迁移 setSplitShape 复用分支、openCore(true) 走
+            // applyEmbedMode 的分支）时按当前播放态重对齐一次 pl-is-playing。
+            // 该类的唯一初始写入在首次开页的 2085 行；分栏迁移/形态切换都跳过了它，
+            // 若期间播放态翻转（如 1675 迷你栏点台标起播只同步 mini 条、playIcon 类
+            // 未变），root 上的 stale 类会让旋转动画「有时不转」。幂等：class
+            // toggle 到相同值无副作用。
+            try { renderPlayState(!currentPlayingNow()); } catch (e) {}
             return;
         }
         // 1569（用户口径）：呼出不再设 VIP 闸门——非 VIP 也能打开极简播放页看封面；
@@ -2261,7 +2280,17 @@
             return val;
         },
         // 桌面 widget 多源同步（列表加载完成后由外部调用，补写 widget 存储）
-        syncWidgetSources: syncWidgetSources
+        syncWidgetSources: syncWidgetSources,
+        // 1680：外部播放态翻转（迷你栏点台标/播放按钮起停播、原生桥 togglePlay）后
+        // 同步旋转类 pl-is-playing。幂等：页面没开 / root 没建 / 状态没变时零副作用。
+        // 背景：该类的初始写入只在 openCore 首次开页（renderPlayState 初值），
+        // 页面已开时的形态迁移（setSplitShape/applyMainSplit）都跳过它；若期间播放态
+        // 翻转，root 上残留旧类 → .pl-art 的 plSpin 动画 play-state 不切到 running，
+        // 表现为「播放时图标有一定概率不旋转」（用户 1680 报障）。
+        syncPlayState: function (playing) {
+            if (!root) return;
+            try { renderPlayState(!playing); } catch (e) {}
+        }
     };
 
     // ---------- 极简模式：点击电台播放后自动弹出极简页 ----------

@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1683 | 7.4.30 | 2026-11-22 | patch | 修极简页播放时电台图标概率不旋转：① openCore 已开页分支（分栏迁移/形态切换）按当前播放态重对齐 pl-is-playing；② bindAudioSync 加 playIcon class 的 MutationObserver（ExoPlayer 路径播放态不触发 audio 事件，原 300ms 轮询外的窗口期不转）；③ 迷你栏点台标/播放按钮起停播即时调 PureListen.syncPlayState 同步极简页旋转类；④ 清理 station-player-page.js 重复的台标分支 |
 | 1681 | 7.4.28 | 2026-11-22 | patch | 还原封顶默认 120 分钟（覆盖 1680 的临时 2 分钟验证包）；封顶链路真机确认：起播/切台均重新起算并重排闹钟 |
 | 1680 | 7.4.27 | 2026-11-22 | patch | TEMP 封顶临时改 2 分钟做真机到点验证（已作废，勿用；1681 已还原 120 分钟） |
 | 1679 | 7.4.26 | 2026-11-22 | patch | 修封顶在「播放中切台」不重置：armListenCap 原放在 startPlayback 之前，而常见切台走 ExoPlayer 复用分支会提前 return，那条路到不了 → 移到 play() 入口（重置容灾链之后），切台即重新计时；同时在该入口撤掉上一条「继续播放」提示 |

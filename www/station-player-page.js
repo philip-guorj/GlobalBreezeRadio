@@ -740,6 +740,13 @@
                     e.stopPropagation();
                     // 用统一的 togglePlay（按当前播放状态切换，不依赖索引），修复安卓端点按不能暂停
                     if (typeof window.togglePlay === 'function') window.togglePlay();
+                    // 1680：按钮起播/暂停同样即时同步极简页旋转类。
+                    // _wasPlaying2 = 点击前「不」在播（点击后将播放）→ 作为新播放态入参。
+                    var _pi2 = document.getElementById('playIcon');
+                    var _wasPlaying2 = !(_pi2 && _pi2.classList.contains('playing'));
+                    if (window.PureListen && typeof window.PureListen.syncPlayState === 'function') {
+                        try { window.PureListen.syncPlayState(_wasPlaying2); } catch (err) {}
+                    }
                     return;
                 }
                 // 1675（用户 2026-11-22）：点台标 → 切换播放/暂停（与播放/暂停按钮同一语义）。
@@ -766,6 +773,14 @@
                                 : '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
                         }
                     }
+                    // 1680：极简页（PureListen）的旋转类 pl-is-playing 在它自己的
+                    // #pureListenView root 上，只认 300ms 轮询；点台标起播后立刻
+                    // 进极简页会读到旧态不转。
+                    // _wasPlaying = 点击前「不」在播（即点击后将要播放）→ 直接作为
+                    // syncPlayState 的"点击后新播放态"入参（toggle 幂等）。
+                    if (window.PureListen && typeof window.PureListen.syncPlayState === 'function') {
+                        try { window.PureListen.syncPlayState(_wasPlaying); } catch (err) {}
+                    }
                     return;
                 }
                 // 收藏星星点击（同上，closest 判定，避免点到 svg 时误触发播放/暂停）
@@ -791,31 +806,6 @@
                         return;
                     }
                     if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
-                    return;
-                }
-                // 1675（用户 2026-11-22）：点台标 → 切换播放/暂停（与播放/暂停按钮同一语义）。
-                // 台标是 <img>，点击落在标签本身。
-                // ⚠️ 必须立刻同步 .spp-mini 的 playing 类：点台标起播后 _showSppMini 不会
-                // 再被调用（showSppMini 只在切台/首次播的 markStationConnected 触发），
-                // 而 716 行的播放按钮翻转与 MutationObserver 都绑在 playIcon（隐藏 img）的
-                // class 上——安卓端 togglePlay 走原生桥时未必及时给 playIcon 加 playing 类，
-                // logo 的旋转/呼吸动画（.spp-mini.playing .spp-mini-logo）就不亮。
-                // 按点击瞬间的播放态翻转本条状态，后续 playIcon 变化由 observer 接管。
-                if (e.target.closest && e.target.closest('#sppMiniLogo')) {
-                    e.stopPropagation();
-                    if (typeof window.togglePlay === 'function') window.togglePlay();
-                    var _pi = document.getElementById('playIcon');
-                    var _wasPlaying = !(_pi && _pi.classList.contains('playing'));
-                    mini.classList.toggle('playing', _wasPlaying);
-                    var _lb = document.getElementById('sppMiniPlayBtn');
-                    if (_lb) {
-                        var _ls = _lb.querySelector('svg');
-                        if (_ls) {
-                            _ls.innerHTML = _wasPlaying
-                                ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
-                                : '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
-                        }
-                    }
                     return;
                 }
                 // 主体单击直接进播放页：去掉双击判定和 300ms 延迟（播放键/台标/收藏/定时各有独立分支）
