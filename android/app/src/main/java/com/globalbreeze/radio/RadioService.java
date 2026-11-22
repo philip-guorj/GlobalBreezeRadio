@@ -966,6 +966,13 @@ public class RadioService extends Service {
         fallbackUrlIndex = 0;
         Log.d(TAG, "🔄 重置容灾链至索引 0");
 
+        // 1675：起播（含播放中切台）= 新播放事件 → 封顶重新计时；顺带撤掉上一条「继续播放」提示。
+        // ⚠️ 必须放在这里（play() 入口），不能放到 startPlayback 之前——常见切台路径会走
+        // 「ExoPlayer 复用成功 → return」，那条路根本到不了 startPlayback 附近的代码，
+        // 会导致「切台后封顶不重置、闹钟还按上一台起算」（1678 实测踩到）。
+        armListenCap(getApplicationContext());
+        cancelCapNotice();
+
         // 提前更新电台信息：切台复用 ExoPlayer 的路径也必须同步，
         // 否则通知栏/锁屏的电台名与 EPG 副标题会停留在上一电台。
         this.currentUrl = url;
@@ -1047,10 +1054,6 @@ public class RadioService extends Service {
         }
 
         logToFile("🎯 准备播放 URL: " + (url != null ? url.substring(0, Math.min(url.length(), 150)) : "null"));
-
-        // 1675：起播（含播放中切台）= 新播放事件 → 封顶重新计时；顺带撤掉上一条「继续播放」提示
-        armListenCap(getApplicationContext());
-        cancelCapNotice();
 
         startPlayback(url, newLevel);
     }
