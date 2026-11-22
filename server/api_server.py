@@ -1415,7 +1415,7 @@ def _clamp_duration(value) -> int:
     return min(v, MAX_LISTEN_DURATION_SEC)
 
 
-IDLE_FARM_STRIKES = 2
+IDLE_FARM_STRIKES = 4
 IDLE_FARM_WINDOW_HOURS = 24
 IDLE_FARM_MARK = "idle-farm"
 
@@ -1440,12 +1440,15 @@ def _idle_farm_strike_count(cur, ip: str, station_id: str) -> int:
 
 
 def _is_idle_farm(cur, ip: str, station_id: str) -> bool:
-    """挂机识别：同 station 连续 2 次都顶到 7200 上限即判为挂机。"""
+    """挂机识别：同 station 连续 4 次顶到 7200 上限（单台连播 8h）才判为挂机。
+
+    2026-11-23：阈值由 2 提到 4——正常的「一天里听上两段 2h」不再被误判回退时长。
+    """
     return _idle_farm_strike_count(cur, ip, station_id) >= IDLE_FARM_STRIKES
 
 
 def _idle_farm_user_strike(cur, user_id: int, station_id: str) -> bool:
-    """登录用户版：同 user + station 24h 内 ≥2 条顶满 7200（未打标）即判挂机。"""
+    """登录用户版：同 user + station 24h 内 ≥4 条顶满 7200（未打标）即判挂机。"""
     cur.execute(
         """SELECT COUNT(*) FROM user_history
            WHERE user_id = %s AND station_id = %s
@@ -2190,25 +2193,11 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
             # 跨小时、跨自动上报间隔都被拆成新行导致时长重复累计。
             # 老客户端没传 session_id 时退化为「同 user + 同 station + 6 分钟窗口」的旧行为，
             # 不会把一段连续播放拆成 N 条（与旧逻辑一致）。
-            # 2026-11-22 规则：同 user + 同 station 24h 内已有 ≥7200s（MAX_LISTEN_DURATION_SEC）
-            # 且未打 idle-farm 的行 → 拒收本次上报（不插新行、不累加总时长），避免挂机
-            # 用户每 5 分钟自动上报被拆成 N 行。已打 idle-farm 的行不再被本规则匹配
-            # （client='idle-farm' 的行的 duration 已被回退为 0，不会误触发）。
-            cur.execute(
-                """SELECT COUNT(*) FROM user_history
-                   WHERE user_id = %s AND station_id = %s
-                     AND duration >= %s
-                     AND client IS DISTINCT FROM %s
-                     AND played_at > NOW() - (%s || ' hours')::interval""",
-                (uid, resolved_sid, MAX_LISTEN_DURATION_SEC, IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
-            )
-            hit_24h_cap = int((cur.fetchone() or [0])[0]) > 0
-
-            if hit_24h_cap:
-                # 24h 内该台已顶满 7200s，拒收本次上报（无论 session 是否相同）
-                conn.commit()
-                return {"status": "ok", "skipped": "cap_reached"}
-
+            # 【2026-11-23】删除「同台 24h 已有 7200s 就拒收」的预拒收规则：
+            # 每条记录已按会话封顶 2h（客户端 MAX_LISTEN_SESSION_MS + 服务端 clamp），
+            # 一段连续播放只会有一条 ≤7200s 的记录；再拒收只会把「同一天第二段正经
+            # 收听」整段丢弃（用户 835 的 31266 就被拦掉了 24h）。挂机由下方
+            # idle-farm 规则（连续 4 段顶满 2h = 单台连播 8h）兜底。
             session_key = (req.session_id or '').strip()
             if session_key:
                 cur.execute(
@@ -2329,26 +2318,8 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
             # merged_user_id IS NULL：已并入账号的行是「冻结快照」，不再被本窗口更新，
             # 这样迁移后的新播放会写入新行、可再次增量并入，既不重复也不丢时长。
 
-            # 2026-11-22 规则：同 device + 同 station 24h 内已有 ≥7200s 且未打
-            # idle-farm → 拒收本次上报（不插新行）。已打 idle-farm 的行 duration 已被
-            # 回退为 0，不会误触发。
+            # 【2026-11-23】同样删除匿名侧的 24h 预拒收（理由见 /me/history）。
             device_key = (req.device_id or '').strip()
-            cap_scope = device_key or ip  # 有 device_id 按 device，没有按 IP（与旧 idle-farm 识别同键）
-            cur.execute(
-                """SELECT COUNT(*) FROM listening_anon_log
-                   WHERE station_id = %s
-                     AND COALESCE(NULLIF(device_id, ''), ip_address) = %s
-                     AND duration >= %s
-                     AND client IS DISTINCT FROM %s
-                     AND merged_user_id IS NULL
-                     AND played_at > NOW() - (%s || ' hours')::interval""",
-                (str(req.station_id), cap_scope, MAX_LISTEN_DURATION_SEC,
-                 IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
-            )
-            if int((cur.fetchone() or [0])[0]) > 0:
-                conn.commit()
-                return {"status": "ok", "skipped": "cap_reached", "ip": ip}
-
             session_key = (req.session_id or '').strip()
             if device_key and session_key:
                 cur.execute(
