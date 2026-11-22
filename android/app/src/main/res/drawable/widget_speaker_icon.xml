@@ -7,12 +7,12 @@
        （1658 把 padding 3dp→5dp，用户实测「还是没缩小」，就是这个原因）。
      改法：用 inset 包一层，由 Provider 通过 setImageViewResource 作为 action 每次下发，
      不依赖重新 inflate，对已存在的实例立即生效。
-     尺寸：inset 7dp（1659 是 10dp，用户反馈「再稍微大一点」）。
+     尺寸：inset 5dp（1659 是 10dp → 1660 试 7dp，用户要求「再稍微大一点」）。
      inset 用 dp（不用百分比）：minSdk 24，fraction 形式的 inset 需要 API 26。
      位置：靠左上角由布局的 scaleType="fitStart" 决定（fitCenter 会居中）。 -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@mipmap/ic_launcher"
-    android:insetLeft="7dp"
-    android:insetRight="7dp"
-    android:insetTop="7dp"
-    android:insetBottom="7dp" />
+    android:insetLeft="5dp"
+    android:insetRight="5dp"
+    android:insetTop="5dp"
+    android:insetBottom="5dp" />

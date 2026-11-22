@@ -31,8 +31,9 @@
 
         <!-- ===== 左列：喇叭（贴左上角）+ 品牌两行（垂直居中） ===== -->
         <!-- 1660 用户要求：图标靠左上角；「寰宇听风 / GLOBAL BREEZE」上移到上下居中。
-             做法：图标给固定高度（不再 weight 撑满），品牌块用 weight=1 吃掉剩余高度 +
-             gravity=center_vertical，两行就居中在图标以下的剩余空间里（不会压到图标）。 -->
+             两段都用 layout_weight（图标格 2 份、文字区 1 份）而不是固定 dp：
+             固定 dp 在小尺寸小组件上会把文字区挤没，也不随卡片尺寸自适应。
+             文字区 gravity=center_vertical → 两行居中在图标以下的剩余空间，不压图标。 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -42,7 +43,8 @@
             <ImageView
                 android:id="@+id/widget_speaker"
                 android:layout_width="match_parent"
-                android:layout_height="72dp"
+                android:layout_height="0dp"
+                android:layout_weight="2"
                 android:scaleType="fitStart"
                 android:padding="2dp"
                 android:src="@mipmap/ic_launcher"
@@ -62,7 +64,7 @@
                     android:gravity="center"
                     android:singleLine="true"
                     android:includeFontPadding="false"
-                    android:textSize="13sp"
+                    android:textSize="15sp"
                     android:textStyle="bold"
                     android:textColor="#33363D"
                     android:text="@string/widget_brand_cn" />
@@ -76,7 +78,7 @@
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:paddingTop="1dp"
-                    android:textSize="8sp"
+                    android:textSize="9.5sp"
                     android:letterSpacing="0.06"
                     android:textColor="#4A4E57"
                     android:text="@string/widget_brand_en" />

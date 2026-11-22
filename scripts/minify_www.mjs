@@ -20,7 +20,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 // 与部署脚本 ZIP_SKIP_DIRS 一致：on-device AI 大资源不随前端分发
-const SKIP_DIRS = new Set(["vendor_v2", "learn"]);
+// vendor：第三方 wasm glue（ort-wasm-simd-threaded.jsep.mjs）。
+//   压缩只省 3 字节，但 esbuild 重写换行/空格后与沙箱站点已有的原件差 3 字节，
+//   会让 build_sandbox_apk 的「内置源必须与站点逐字节一致」预检误报失败；
+//   且压缩 wasm glue 本身有破坏运行时加载的风险。故整个 vendor 目录跳过。
+const SKIP_DIRS = new Set(["vendor_v2", "learn", "vendor"]);
 
 const root = process.argv[2];
 if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
