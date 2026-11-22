@@ -2224,6 +2224,28 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                 )
             row = cur.fetchone()
 
+            # 【2026-11-23 修复】session 未命中时回退 6 分钟窗口。
+            # 安卓原生 RadioService.reportListeningHistory 每次自动上报（5 分钟一次）
+            # 都现场生成一个新的随机 session_id（UUID 截 10 位），按 session 永远
+            # 匹配不到上一行；若只按 session 合并，每次上报的「累计时长」都会新插
+            # 一行，用户总时长按累计值成倍重复累加（实测单用户一天 32.5h，真实
+            # 约 3.3h；全库 77 个用户、475 行受影响）。
+            # 回退口径：同 user + 同 station 6 分钟窗口内的最近一行，且只有本次时长
+            # 不小于该行（累计上报只增不减）才合并——「切走再切回同一台」的新会话
+            # 时长从头算、通常更小，仍会另起一行，不会吞掉新会话时长。
+            if row is None and session_key:
+                cur.execute(
+                    """SELECT id, station_id, duration FROM user_history
+                       WHERE user_id = %s AND station_id = %s
+                         AND played_at > NOW() - INTERVAL '6 minutes'
+                       ORDER BY played_at DESC LIMIT 1""",
+                    (uid, resolved_sid),
+                )
+                candidate = cur.fetchone()
+                if candidate is not None and req.duration >= int(candidate[2] or 0):
+                    row = candidate
+                    print(f"[history] session 未命中，回退 6 分钟窗口合并: user={uid}, station={resolved_sid}")
+
             if row:
                 # 合并：取新老时长的最大值
                 old_duration = row[2] or 0
