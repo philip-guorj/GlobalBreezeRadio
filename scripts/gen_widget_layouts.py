@@ -28,14 +28,13 @@ SRC = os.path.join(ROOT, 'android/app/src/main/res/layout/radio_widget.xml')
 OUT_DIR = os.path.dirname(SRC)
 
 THEMES = {
-    # 1664/1667：time = 台名行右端时钟/倒计时区字色
-    # 1667 视觉修正：字号 9→11sp、字色提亮（银→品牌中文色 #33363D / 橙 #7A5548 / 深灰 #4A4E57）
+    # 1668：时钟/倒计时区改白色（三主题统一 #FFFFFF），字号 11→13sp
     'silver': dict(body='widget_body_bg_silver', name='widget_name_box_bg_silver',
-                   src='widget_src_box_bg_silver', cn='#33363D', en='#4A4E57', time='#33363D'),
+                   src='widget_src_box_bg_silver', cn='#33363D', en='#4A4E57', time='#FFFFFF'),
     'orange': dict(body='widget_body_bg_orange', name='widget_name_box_bg_orange',
-                   src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2', time='#7A5548'),
+                   src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2', time='#FFFFFF'),
     'dark': dict(body='widget_body_bg_dark', name='widget_name_box_bg_dark',
-                 src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8', time='#4A4E57'),
+                 src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8', time='#FFFFFF'),
 }
 
 HEADER = (
