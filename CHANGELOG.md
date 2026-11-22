@@ -19,6 +19,8 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1674 | 7.4.21 | 2026-11-22 | patch | 修 1673 小组件「载入窗口小部件时出现问题」：TextViewClock 在本机 OPPO launcher inflate 失败，回退普通 TextView + App 分钟 tick 驱动时钟 |
+| 1674 | 7.4.21 | 2026-11-22 | patch | 修 1673 桌面小组件「载入窗口小部件时出现问题」：系统 TextViewClock 在本机 OPPO ColorOS launcher（系统组件无法替换）inflate 失败 → 整个 RemoteViews apply 崩。回退双时钟叠放为普通 TextView；日常时钟改由 App 分钟 tick 驱动（播放中每整分刷一次，与手机时钟同步 ±1min；暂停/停止即停，零开销）。保留 widget_layout3_* 新资源名（相对线上 1672 仍强制重新 inflate） |
 | 1673 | 7.4.20 | 2026-11-22 | patch | 小组件时钟改系统 TextViewClock 秒级驱动（与手机时钟同步）；迷你播放栏点台标切换播放/暂停 |
 | 1673 | 7.4.20 | 2026-11-22 | patch | 小组件：日常时钟改系统 TextViewClock（HH:mm 由 Android 时钟服务秒级驱动，与状态栏/锁屏同源同步，App 零开销）；设定时时切回 mm:ss 倒计时 TextView，双时钟叠放按状态互斥显隐；布局改名 widget_layout3_* 强制重新 inflate。迷你播放栏：点台标由「进极简播放页」改为切换播放/暂停（极简页仍可从展开箭头进入） |
 | 1672 | 7.4.19 | 2026-11-22 | patch | TODO: 填写改动摘要 |

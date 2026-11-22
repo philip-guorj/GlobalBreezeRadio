@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -186,10 +185,11 @@ public class RadioWidgetProvider extends AppWidgetProvider {
      */
     private void updateOne(Context context, AppWidgetManager awm, int id) {
         String theme = WidgetStateStore.getTheme(context);
-        // 1673：布局改名 widget_layout3_*（新增 widget_time_sys 系统时钟叠放层）。
-        // 必须换新 resource 名：Android AppWidgetHostView 以 layoutId 判断是否重新 inflate，
-        // 同名布局 + 新增 TextViewClock 时，launcher 沿用旧 View 树，findViewById(widget_time_sys)
-        // 为 null → apply 静默失败（同 1622 配色、1666 时钟区的根因，机制沿用）。
+        // 1674：布局资源名 widget_layout3_*（1673 曾在此布局加 TextViewClock，因 OPPO launcher
+        // inflate 失败已回退为普通 TextView，但资源名保留 layout3——相对线上 1672 的 layout2
+        // 仍是新 id，装新 APK 后 launcher 会重新 inflate，机制沿用 1666）。
+        // 必须保持与上一发放版不同名：Android AppWidgetHostView 以 layoutId 判断是否重新 inflate，
+        // 同名布局改动内容时 launcher 沿用旧 View 树 → 新布局不生效（1622/1666 实测根因）。
         int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout3_orange
                 : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout3_dark
                 : R.layout.widget_layout3_silver;
@@ -203,17 +203,11 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         // 截断后文本不超宽，marquee 反而无内容可滚（滚动的前提是文本宽于控件）。
         // 若 launcher 不滚，单行 ellipsize 会自动以省略号收尾，不会溢出。
         views.setTextViewText(R.id.widget_name, name);
-        // 台名行右端双时钟叠放（1673，用户要求「时钟与手机时钟同步」）：
-        //   日常 → widget_time_sys（系统 TextViewClock，HH:mm 由 Android 时钟服务驱动，
-        //          和状态栏/锁屏同一个源，App 零开销，永不「停在旧分钟」）；
-        //   设了定时 → 隐藏 sys、显示 widget_time 的 mm:ss 倒计时（相对时间，系统管不了）。
-        //   互斥显隐保证任何时刻只有一个时间可见，不出现「双时间」同屏。
-        boolean countdownActive = WidgetStateStore.getSleepEnd(context) > System.currentTimeMillis();
-        views.setViewVisibility(R.id.widget_time_sys, countdownActive ? View.GONE : View.VISIBLE);
-        views.setViewVisibility(R.id.widget_time, countdownActive ? View.VISIBLE : View.GONE);
-        if (countdownActive) {
-            views.setTextViewText(R.id.widget_time, timeOrCountdownLabel(context));
-        }
+        // 台名行右端：日常 HH:mm 时钟；设了定时 → 倒计时 mm:ss（到点/取消后回时钟）。
+        // 1674：时钟由 App 自刷新驱动（TextViewClock 在本机 OPPO launcher 上 inflate 失败，已回退）；
+        // 日常时钟不再需要整分 tick 闹钟，App 在线时由 RadioService 的分钟节拍兜住，
+        // App 离线时停在最后推送值（可接受，与 1673 改前行为一致）。
+        views.setTextViewText(R.id.widget_time, timeOrCountdownLabel(context));
         // ⚠️ 1618 移除 views.setBoolean(id, "setSelected", true)：
         // 该调用在 Provider 侧只「记录动作」，真正反射执行发生在 launcher 进程，
         // 一旦被 RemoteViews 白名单拒绝就抛 ActionException 逃不出来，

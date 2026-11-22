@@ -126,28 +126,17 @@
                     android:textColor="#B8F0C8"
                     android:text="@string/widget_placeholder" />
 
-                <!-- 1673 双时钟叠放：
-                     widget_time_sys  = 系统 TextViewClock，时间由 Android 时钟服务驱动，
-                                        零 App 开销、与状态栏/锁屏完全同步（用户 1673 要求「与手机时钟同步」）；
-                     widget_time      = 普通 TextView，只用于「设了定时关闭」时的 mm:ss 倒计时（相对时间，系统管不了）。
-                     两者同位叠放，Provider 每次 refresh 按 sleep_end 显/隐互斥切换；
-                     倒计时态 sys 隐去避免「双时间」同屏。
-                     ⚠️ 布局属性：已放好的实例需一次 layoutId 变化才吃新布局——本资源直接改名
-                     widget_layout3_*，强制 launcher 重新 inflate（沿用 1666 widget_layout2 的机制）。 -->
-                <android.widget.TextViewClock
-                    android:id="@+id/widget_time_sys"
-                    android:layout_width="48dp"
-                    android:layout_height="match_parent"
-                    android:layout_gravity="right|center_vertical"
-                    android:layout_marginRight="2dp"
-                    android:gravity="center"
-                    android:singleLine="true"
-                    android:includeFontPadding="false"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:contentDescription="@string/widget_time" />
-
+                <!-- 1673→1674 回退双时钟叠放：OPPO ColorOS launcher（com.android.launcher，
+                     系统组件，无法替换）的 AppWidgetHostView 对 android.widget.TextViewClock
+                     inflate 直接失败（实测 7.4.20 装沙箱包后桌面显示「载入窗口小部件时出现问题」，
+                     logcat: inflateAsync → mViewMode==VIEW_MODE_ERROR）。
+                     改为单 TextView 由 App 自刷新：
+                     - 系统时钟的「零开销/与状态栏同源」目标保留，靠 App 侧 1 分钟节拍驱动：
+                       RadioService 在线时每 60s 推一次 HH:mm（updateNotificationAndSession 已有
+                       播放态变化触发的 refreshAllWidgets，补一个整分 tick 即可）；
+                     - 到 App 离线（被系统杀死/未装 APK 的旧版本），时钟停在最后推送值——
+                       这是该 launcher 上的妥协（与 1673 改前的行为一致，非回归）。
+                     倒计时（mm:ss）仍走 widget_time 秒级 tick 闹钟，不变。 -->
                 <TextView
                     android:id="@+id/widget_time"
                     android:layout_width="48dp"

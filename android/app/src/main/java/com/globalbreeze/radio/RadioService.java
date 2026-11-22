@@ -316,6 +316,7 @@ public class RadioService extends Service {
         autoReportHandler.post(reportRunnable);
         Log.d(TAG, "⏰ 自动上报定时器已启动（每 5 分钟）");
         logToFile("⏰ 自动上报定时器已启动（每 5 分钟）");
+        startWidgetMinuteTick();
     }
 
     /**
@@ -327,6 +328,42 @@ public class RadioService extends Service {
             autoReportHandler = null;
             Log.d(TAG, "⏰ 自动上报定时器已停止");
             logToFile("⏰ 自动上报定时器已停止");
+        }
+    }
+
+    // ===== 1674：小组件日常时钟的分钟节拍 =====
+    // 系统 TextViewClock 在本机 OPPO launcher 上 inflate 失败（1673 实测），已回退为普通
+    // TextView。时钟的「走针」改由 App 侧驱动：播放期间每整分刷一次所有小组件，
+    // 让日常 HH:mm 在 App 在线时与手机时钟保持同步（±1 分钟内）。
+    // 用独立的 Handler 实例，避免与 autoReportHandler 共享 removeCallbacksAndMessages 互相误杀。
+    private Handler widgetTickHandler = null;
+    private Runnable widgetTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                RadioWidgetProvider.refreshAllWidgets(getApplicationContext());
+            } catch (Throwable t) {
+                Log.w(TAG, "小组件分钟 tick 刷新失败: " + t);
+            }
+            // 对齐到下一个整分（最多 ~60s），保持 HH:mm 显示与手机时钟同步
+            long now = System.currentTimeMillis();
+            long delay = 60000L - (now % 60000L);
+            if (widgetTickHandler != null) widgetTickHandler.postDelayed(this, delay);
+        }
+    };
+
+    private void startWidgetMinuteTick() {
+        if (widgetTickHandler == null) {
+            widgetTickHandler = new Handler(Looper.getMainLooper());
+        }
+        widgetTickHandler.removeCallbacks(widgetTickRunnable);
+        widgetTickHandler.post(widgetTickRunnable);
+    }
+
+    private void stopWidgetMinuteTick() {
+        if (widgetTickHandler != null) {
+            widgetTickHandler.removeCallbacks(widgetTickRunnable);
+            widgetTickHandler = null;
         }
     }
 
@@ -2008,6 +2045,9 @@ public class RadioService extends Service {
         // （App 内点播/暂停、锁屏、耳机、通知栏都汇到这里）。
         try {
             RadioWidgetProvider.refreshAllWidgets(getApplicationContext());
+            // 1674：播放中起「小组件分钟 tick」（每整分刷一次，日常时钟与手机同步），
+            // 暂停/停止即撤——不播放不刷，零开销。
+            if (playing) startWidgetMinuteTick(); else stopWidgetMinuteTick();
         } catch (Throwable t) {
             Log.w(TAG, "刷新小部件失败: " + t);
         }
