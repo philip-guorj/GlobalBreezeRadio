@@ -119,7 +119,7 @@
                     android:singleLine="true"
                     android:ellipsize="end"
                     android:paddingLeft="8dp"
-                    android:paddingRight="44dp"
+                    android:paddingRight="56dp"
                     android:includeFontPadding="false"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -128,13 +128,14 @@
 
                 <TextView
                     android:id="@+id/widget_time"
-                    android:layout_width="34dp"
+                    android:layout_width="48dp"
                     android:layout_height="match_parent"
                     android:layout_gravity="right|center_vertical"
+                    android:layout_marginRight="2dp"
                     android:gravity="center"
                     android:singleLine="true"
                     android:includeFontPadding="false"
-                    android:textSize="13sp"
+                    android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#5A5E68"
                     android:contentDescription="@string/widget_time" />

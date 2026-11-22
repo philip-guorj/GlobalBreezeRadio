@@ -45,7 +45,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
      *  PendingIntent（AlarmManager 以 PI 为键，同 PI 先后 set 会互相覆盖）。 */
     static final String EXTRA_KIND = "kind";
     private static final int KIND_END  = 0;  // 到点闹钟（停播 + 清零）
-    private static final int KIND_TICK  = 1;  // 整分滴答（只刷新显示 + 续挂）
+    private static final int KIND_TICK  = 1;  // 秒级滴答（刷新 mm:ss 倒计时 + 续挂下一秒）
 
     /** 台名行右端时钟档位的循环序列（分钟）；末位 0 = 取消（回到时钟显示）。 */
     private static final int[] SLEEP_STEPS = {15, 30, 45, 60, 0};
@@ -62,8 +62,8 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             return;
         }
         if (ACT_CLOCK.equals(action)) {
-            // 到点（EXTRA_KIND=end）：停播 + 清零 + 撤滴答；
-            // 整分滴答（kind=tick）：只刷新显示并续挂下一分钟
+            // 到点（kind=end）：停播 + 清零 + 撤滴答；
+            // 秒级滴答（kind=tick）：刷新 mm:ss 显示 + 续挂下一秒
             int kind = intent.getIntExtra(EXTRA_KIND, 0);
             long endMs = WidgetStateStore.getSleepEnd(context);
             long now = System.currentTimeMillis();
@@ -71,6 +71,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 if (endMs > 0 && endMs <= now) {
                     WidgetStateStore.saveSleepEnd(context, 0L);
                     sendToService(context, RadioService.ACTION_STOP, null);
+                    cancelTick(context);
                     Log.d(TAG, "定时关播到点（widget 滴答路径）");
                 } else {
                     armTick(context, endMs);
@@ -254,15 +255,18 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 台名行右端显示文案：设了定时 → 「⏱ 剩余分钟」；未设/已过期 → 当前时间 HH:mm。 */
+    /** 台名行右端显示文案：始终显示 ⏰ 前缀（提示可点击设定时）；
+     *  设了定时 → ⏰ mm:ss 倒计时；未设/已过期 → ⏰ HH:mm 时钟。 */
     private String timeOrCountdownLabel(Context context) {
         long endMs = WidgetStateStore.getSleepEnd(context);
         long now = System.currentTimeMillis();
         if (endMs > now) {
-            int remainMin = (int) ((endMs - now + 59999L) / 60000L);
-            return "\u23F1 " + remainMin;
+            long remainSec = (endMs - now) / 1000L;
+            int mm = (int) (remainSec / 60);
+            int ss = (int) (remainSec % 60);
+            return "\u23F0" + String.format(Locale.US, "%02d:%02d", mm, ss);
         }
-        return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(now));
+        return "\u23F0" + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(now));
     }
 
     /** 「打开 App」热区：直接 ACTION_MAIN 启动主 Activity（不经广播服务，避免广播上下文 startActivity 受限）。 */
@@ -355,13 +359,14 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         armTick(appCtx, endMs);
     }
 
-    /** 续挂下一整分的 tick 闹钟（ACT_CLOCK kind=1）；若已到点则不挂。 */
+    /** 续挂下一**秒**的 tick 闹钟（ACT_CLOCK kind=tick）；若剩余不足 1s 则到点闹钟直接覆盖尾段。
+     *  秒级刷新让 mm:ss 倒计时流畅；tick 自身再次触发时续挂下一秒，循环直至到点。 */
     static void armTick(Context context, long endMs) {
         if (endMs <= 0) return;
         long now = System.currentTimeMillis();
-        long nextMinute = ((now / 60000L) + 1) * 60000L;
-        if (nextMinute >= endMs) return; // 剩余不足一分钟：到点闹钟直接覆盖尾段，免重复
-        scheduleAlarm(context, KIND_TICK, nextMinute, 0);
+        if (endMs - now <= 1500L) return; // 剩余不足 1.5s：到点闹钟负责收尾，免高频抖动
+        long nextSecond = (now / 1000L + 1) * 1000L;
+        scheduleAlarm(context, KIND_TICK, nextSecond, 0);
     }
 
     /** 撤掉所有定时闹钟（end + tick 两条）。 */
