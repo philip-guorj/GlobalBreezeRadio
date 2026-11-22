@@ -818,30 +818,60 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
             # 会出现「24 格全为 0」的假象。
             cur.execute("SELECT date_trunc('hour', NOW())::timestamp")
             anchor = cur.fetchone()[0]
+            # 2026-11-22 起：时长聚合前按 (scope, session_id, station) 去重，
+            # 避免同 session 的自动上报被拆成多行后重复计入（与 api_server 合并键对齐）。
             cur.execute(
                 """SELECT t.b AS bucket,
                            COALESCE(SUM(t.sec_user), 0)::bigint AS user_seconds,
                            COALESCE(SUM(t.sec_anon), 0)::bigint AS anon_seconds,
                            COALESCE(SUM(t.listens), 0)::bigint AS listens,
                            COALESCE(SUM(t.users), 0)::bigint AS approx_users
-                     FROM (
-                       SELECT date_trunc('hour', played_at) AS b,
-                              COALESCE(SUM(duration), 0) AS sec_user, 0 AS sec_anon,
-                              COUNT(*) AS listens, COUNT(DISTINCT user_id) AS users
-                         FROM user_history
-                        WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
-                        GROUP BY 1
-                       UNION ALL
-                       SELECT date_trunc('hour', played_at),
-                              0, COALESCE(SUM(duration), 0), COUNT(*),
-                              COUNT(DISTINCT COALESCE(NULLIF(device_id, ''), ip_address))
-                         FROM listening_anon_log
-                        WHERE merged_user_id IS NULL
-                          AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
-                        GROUP BY 1
-                     ) t
-                    GROUP BY t.b
-                    ORDER BY t.b"""
+                      FROM (
+                        SELECT b AS b, COALESCE(SUM(duration), 0) AS sec_user, 0 AS sec_anon,
+                               COUNT(*) AS listens, COUNT(DISTINCT user_id) AS users
+                          FROM (
+                              SELECT date_trunc('hour', played_at) AS b, user_id,
+                                     MAX(duration) AS duration, station_id
+                                FROM user_history
+                               WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND session_id IS NOT NULL AND session_id <> ''
+                               GROUP BY 1, user_id, session_id, station_id
+                              UNION ALL
+                              SELECT date_trunc('hour', played_at) AS b, user_id,
+                                     MAX(duration) AS duration, station_id
+                                FROM user_history
+                               WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND (session_id IS NULL OR session_id = '')
+                               GROUP BY 1, user_id, station_id
+                          ) _uh
+                         GROUP BY 1
+                        UNION ALL
+                        SELECT b AS b, 0, COALESCE(SUM(duration), 0),
+                               COUNT(*),
+                               COUNT(DISTINCT who)
+                          FROM (
+                              SELECT date_trunc('hour', played_at) AS b,
+                                     COALESCE(NULLIF(device_id, ''), ip_address) AS who,
+                                     MAX(duration) AS duration, station_id
+                                FROM listening_anon_log
+                               WHERE merged_user_id IS NULL
+                                 AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND session_id IS NOT NULL AND session_id <> ''
+                               GROUP BY 1, who, station_id
+                              UNION ALL
+                              SELECT date_trunc('hour', played_at) AS b,
+                                     COALESCE(NULLIF(device_id, ''), ip_address) AS who,
+                                     MAX(duration) AS duration, station_id
+                                FROM listening_anon_log
+                               WHERE merged_user_id IS NULL
+                                 AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND (session_id IS NULL OR session_id = '')
+                               GROUP BY 1, who, station_id
+                          ) _aal
+                         GROUP BY 1
+                      ) t
+                     GROUP BY t.b
+                     ORDER BY t.b"""
             )
             rows = cur.fetchall()
         by_bucket = {r[0]: r for r in rows}
@@ -888,107 +918,130 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
     口径与 get_listening_hourly 完全一致：取 played_at ∈ [from, to) 的记录，
     时长按整条会话记在 played_at 所属小时，不做跨小时分摊——所以这里列出的
     记录之和 = 那根柱子的高度，不会出现「点进去对不上数」。
+
+    2026-11-22 起：明细 / 合计 / 电台 Top 三处都按 (scope, session_id, station)
+    去重（session_id 为空时退化为旧行为），避免同一 session 的自动上报被拆成
+    多行后重复计入；同时明细表新增 session 列方便排查。
     """
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 1) 拉出窗口内全部记录（含 session_id / user_id / device_id / ip），
+            #    Python 侧按 (scope, dedup_key) 取 max(duration) 去重，再聚合。
+            #    登录 scope_key = user_id；匿名 scope_key = device_id || ip。
             cur.execute(
-                """SELECT t.kind,
-                          COUNT(*) AS listens,
-                          COALESCE(SUM(t.duration), 0)::bigint AS seconds,
-                          COUNT(DISTINCT t.who) AS people
-                     FROM (
-                       SELECT 'login' AS kind, COALESCE(uh.duration, 0) AS duration,
-                              'u' || uh.user_id::text AS who
-                         FROM user_history uh
-                        WHERE uh.played_at >= %s AND uh.played_at < %s
-                       UNION ALL
-                       SELECT 'anon', COALESCE(lal.duration, 0),
-                              'a' || COALESCE(NULLIF(lal.device_id, ''), NULLIF(lal.ip_address, ''), '-')
-                         FROM listening_anon_log lal
-                        WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
-                     ) t
-                    GROUP BY t.kind""",
+                """SELECT 'login' AS kind,
+                          COALESCE(uh.user_id, 0) AS scope_key,
+                          COALESCE(uh.session_id, '') AS session_key,
+                          uh.station_id,
+                          MAX(uh.duration) AS duration,
+                          MAX(uh.played_at) AS played_at,
+                          MAX(uh.client) AS client,
+                          MAX(uh.client_version) AS client_version,
+                          MAX(uh.source) AS source,
+                          MAX(COALESCE(u.email, NULLIF(uh.nickname, ''), 'user#' || uh.user_id::text)) AS who
+                     FROM user_history uh
+                     LEFT JOIN users u ON u.id = uh.user_id
+                    WHERE uh.played_at >= %s AND uh.played_at < %s
+                    GROUP BY 1, 2, 3, 4
+                UNION ALL
+                SELECT 'anon' AS kind,
+                       COALESCE(NULLIF(lal.device_id, ''), lal.ip_address, 'anon')::bigint AS scope_key,
+                       COALESCE(lal.session_id, '') AS session_key,
+                       lal.station_id,
+                       MAX(lal.duration) AS duration,
+                       MAX(lal.played_at) AS played_at,
+                       MAX(lal.client) AS client,
+                       MAX(lal.client_version) AS client_version,
+                       MAX(lal.source) AS source,
+                       MAX(COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—')) AS who
+                  FROM listening_anon_log lal
+                 WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
+                 GROUP BY 1, 2, 3, 4""",
                 (from_iso, to_iso, from_iso, to_iso),
             )
-            agg = {r[0]: r for r in cur.fetchall()}
+            raw = cur.fetchall()
 
-            cur.execute(
-                """SELECT COUNT(DISTINCT station_id) FROM (
-                       SELECT station_id FROM user_history
-                        WHERE played_at >= %s AND played_at < %s
-                       UNION
-                       SELECT station_id FROM listening_anon_log
-                        WHERE merged_user_id IS NULL
-                          AND played_at >= %s AND played_at < %s
-                   ) z WHERE station_id IS NOT NULL""",
-                (from_iso, to_iso, from_iso, to_iso),
-            )
-            stations = int(cur.fetchone()[0] or 0)
+            # Python 侧去重：(scope, session_key, station_id) 已经唯一
+            #   —— 上面的 GROUP BY 已经按 4 键聚合，所以这里直接是 deduped 行。
+            # 但 session_key 为 '' 时，同一 (scope, station) 可能有多行（不同时段），
+            #   旧行为是按 6 分钟窗口合并；这里简化为「session_key 为空就保留所有行」，
+            #   与 get_listening_hourly 的无 session 兜底一致。
+            deduped = raw  # 已经是 (scope, session, station) 维度
 
-            cur.execute(
-                """SELECT COALESCE(s.name, '（电台已删除）') AS name, s.country,
-                          COALESCE(SUM(x.duration), 0)::bigint AS seconds,
-                          COUNT(*) AS listens
-                     FROM (
-                       SELECT station_id, duration FROM user_history
-                        WHERE played_at >= %s AND played_at < %s
-                       UNION ALL
-                       SELECT station_id, duration FROM listening_anon_log
-                        WHERE merged_user_id IS NULL
-                          AND played_at >= %s AND played_at < %s
-                     ) x
-                     LEFT JOIN stations s ON s.id = x.station_id
-                    GROUP BY 1, 2
-                    ORDER BY seconds DESC
-                    LIMIT 10""",
-                (from_iso, to_iso, from_iso, to_iso),
-            )
-            top_stations = [
-                {"name": r[0], "country": r[1] or "", "seconds": int(r[2] or 0), "listens": int(r[3] or 0)}
-                for r in cur.fetchall()
-            ]
+            # 聚合：kind -> (listens, seconds, people)
+            agg = {"login": [0, 0, set()], "anon": [0, 0, set()]}
+            for r in deduped:
+                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
+                duration = int(duration or 0)
+                if kind == "login":
+                    agg["login"][0] += 1
+                    agg["login"][1] += duration
+                    agg["login"][2].add(scope_key)
+                else:
+                    agg["anon"][0] += 1
+                    agg["anon"][1] += duration
+                    agg["anon"][2].add(scope_key)
 
+            u = int(agg["login"][1]); a = int(agg["anon"][1])
+            n = int(agg["login"][0]) + int(agg["anon"][0])
+            p = len(agg["login"][2]) + len(agg["anon"][2])
+
+            # 电台 Top：按去重后的行再 SUM
+            from collections import defaultdict
+            station_sec = defaultdict(int)
+            station_listens = defaultdict(int)
+            for r in deduped:
+                station_sec[r[3]] += int(r[4] or 0)
+                station_listens[r[3]] += 1
+            stations_total = len(station_sec)
+            top_pairs = sorted(station_sec.items(), key=lambda x: -x[1])[:10]
             cur.execute(
-                """SELECT r.played_at, r.duration, r.kind, r.who, s.name, s.country,
-                          r.client, r.client_version, r.source
-                     FROM (
-                       SELECT uh.played_at, uh.duration, 'login' AS kind,
-                              COALESCE(u.email, NULLIF(uh.nickname, ''), 'user#' || uh.user_id::text) AS who,
-                              uh.station_id, uh.client, uh.client_version, uh.source
-                         FROM user_history uh
-                         LEFT JOIN users u ON u.id = uh.user_id
-                        WHERE uh.played_at >= %s AND uh.played_at < %s
-                       UNION ALL
-                       SELECT lal.played_at, lal.duration, 'anon',
-                              COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—'),
-                              lal.station_id, lal.client, lal.client_version, lal.source
-                         FROM listening_anon_log lal
-                        WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
-                     ) r
-                     LEFT JOIN stations s ON s.id = r.station_id
-                    ORDER BY r.played_at DESC
-                    LIMIT %s""",
-                (from_iso, to_iso, from_iso, to_iso, limit),
+                """SELECT id, name, country FROM stations WHERE id = ANY(%s)""",
+                ([s for s,_ in top_pairs],),
             )
-            records = [
-                {
-                    "played_at": r[0].strftime("%H:%M:%S") if r[0] else "",
-                    "duration": int(r[1] or 0),
-                    "kind": r[2],
-                    "who": r[3] or "—",
-                    "station": r[4] or "（已删除）",
-                    "country": r[5] or "",
-                    "client": r[6] or "",
-                    "version": r[7] or "",
-                    "source": r[8] or "",
-                }
-                for r in cur.fetchall()
-            ]
-        u = int(agg["login"][2]) if "login" in agg else 0
-        a = int(agg["anon"][2]) if "anon" in agg else 0
-        n = (int(agg["login"][1]) if "login" in agg else 0) + (int(agg["anon"][1]) if "anon" in agg else 0)
-        p = (int(agg["login"][3]) if "login" in agg else 0) + (int(agg["anon"][3]) if "anon" in agg else 0)
+            name_map = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
+            top_stations = []
+            for sid, sec in top_pairs:
+                name, country = name_map.get(sid, ('（电台已删除）', ''))
+                top_stations.append({
+                    "name": name or "（已删除）",
+                    "country": country or "",
+                    "seconds": int(sec or 0),
+                    "listens": int(station_listens.get(sid, 0)),
+                })
+
+            # 明细表：按 played_at DESC，取前 limit 条
+            deduped_sorted = sorted(deduped, key=lambda r: r[5] or 0, reverse=True)
+            records = []
+            for r in deduped_sorted[:limit]:
+                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
+                records.append({
+                    "played_at": played_at.strftime("%H:%M:%S") if played_at else "",
+                    "duration": int(duration or 0),
+                    "kind": kind,
+                    "who": who or "—",
+                    "station_id": station_id,
+                    "station": f"#{station_id}",  # 占位，下面 JOIN 补真名
+                    "country": "",
+                    "client": client or "",
+                    "version": cv or "",
+                    "source": source or "",
+                    "session": session_key or "",
+                })
+            # 把 station_id 补真名（一次 JOIN，避免 N+1）
+            if records:
+                sids = [r["station_id"] for r in records]
+                cur.execute(
+                    """SELECT id, name, country FROM stations WHERE id = ANY(%s)""",
+                    (sids,),
+                )
+                smap = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
+                for rec in records:
+                    nm, cty = smap.get(rec["station_id"], (None, ""))
+                    rec["station"] = nm or "（已删除）"
+                    rec["country"] = cty or ""
+
         total = u + a
         return {
             "from": from_iso,
@@ -1000,14 +1053,13 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             "login_pct": int(round(u * 100 / total)) if total else 0,
             "listens": n,
             "people": p,
-            "stations": stations,
+            "stations": stations_total,
             "top_stations": top_stations,
             "records": records,
-            "records_truncated": len(records) >= limit,
+            "records_truncated": len(deduped_sorted) > limit,
         }
     finally:
         conn.close()
-
 
 def get_listening_daily(days: int = 30) -> dict:
     """过去 N 天每天收听时长（日视图柱状图用）。

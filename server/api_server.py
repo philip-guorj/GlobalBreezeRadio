@@ -2179,15 +2179,30 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
             if r and r[0]:
                 nickname = str(r[0])
 
-            # 合并策略：同一用户 + 同一电台 + 最近记录在 6 分钟内
-            # 6分钟 = 自动上报间隔(5min) + 1分钟余量
-            cur.execute(
-                """SELECT id, station_id, duration FROM user_history
-                   WHERE user_id = %s AND station_id = %s
-                     AND played_at > NOW() - INTERVAL '6 minutes'
-                   ORDER BY played_at DESC LIMIT 1""",
-                (uid, resolved_sid),
-            )
+            # 合并策略（2026-11-22 改）：
+            # 同 session_id + 同 user_id + 同 station → 唯一一行。
+            # 同一 session_id 代表同一段连续播放，前端每 5 分钟自动上报都带累计时长，
+            # 服务端按 (user_id, station_id, session_id) 取 max，避免跨 IP 切换、
+            # 跨小时、跨自动上报间隔都被拆成新行导致时长重复累计。
+            # 老客户端没传 session_id 时退化为「同 user + 同 station + 6 分钟窗口」的旧行为，
+            # 不会把一段连续播放拆成 N 条（与旧逻辑一致）。
+            session_key = (req.session_id or '').strip()
+            if session_key:
+                cur.execute(
+                    """SELECT id, station_id, duration FROM user_history
+                       WHERE user_id = %s AND station_id = %s AND session_id = %s
+                       ORDER BY played_at DESC LIMIT 1""",
+                    (uid, resolved_sid, session_key),
+                )
+            else:
+                cur.execute(
+                    """SELECT id, station_id, duration FROM user_history
+                       WHERE user_id = %s AND station_id = %s
+                         AND (session_id IS NULL OR session_id = '')
+                         AND played_at > NOW() - INTERVAL '6 minutes'
+                       ORDER BY played_at DESC LIMIT 1""",
+                    (uid, resolved_sid),
+                )
             row = cur.fetchone()
 
             if row:
@@ -2254,17 +2269,53 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
         _ensure_anon_merge_columns(conn)
         with conn.cursor() as cur:
             row = None
-            # 按 IP + station_id + 6分钟窗口合并。
+            # 合并策略（2026-11-22 改）：
+            # 主键 = device_id + station_id + session_id（session_id 为空时退化到
+            # device_id + station_id + 6 分钟窗口），不再依赖 IP。
+            # 背景：出口 IP 会变（移动网络/多网卡/CF 边缘 IP 轮转），按 IP 匹配会把
+            # 同一 session 的自动上报拆成新行，时长被重复累计。
             # merged_user_id IS NULL：已并入账号的行是「冻结快照」，不再被本窗口更新，
             # 这样迁移后的新播放会写入新行、可再次增量并入，既不重复也不丢时长。
-            cur.execute(
-                "SELECT id, station_id, duration FROM listening_anon_log "
-                "WHERE ip_address = %s AND station_id = %s "
-                  "AND played_at > NOW() - INTERVAL '6 minutes' "
-                  "AND merged_user_id IS NULL "
-                "ORDER BY played_at DESC LIMIT 1",
-                (ip, str(req.station_id)),
-            )
+            device_key = (req.device_id or '').strip()
+            session_key = (req.session_id or '').strip()
+            if device_key and session_key:
+                cur.execute(
+                    "SELECT id, station_id, duration FROM listening_anon_log "
+                    "WHERE device_id = %s AND station_id = %s AND session_id = %s "
+                    "AND merged_user_id IS NULL "
+                    "ORDER BY played_at DESC LIMIT 1",
+                    (device_key, str(req.station_id), session_key),
+                )
+            elif device_key:
+                cur.execute(
+                    "SELECT id, station_id, duration FROM listening_anon_log "
+                    "WHERE device_id = %s AND station_id = %s "
+                    "AND (session_id IS NULL OR session_id = '') "
+                    "AND played_at > NOW() - INTERVAL '6 minutes' "
+                    "AND merged_user_id IS NULL "
+                    "ORDER BY played_at DESC LIMIT 1",
+                    (device_key, str(req.station_id)),
+                )
+            elif session_key:
+                # 没有 device_id 但有 session_id：按 IP + session 匹配（同 session 内 IP 变化也合并）
+                cur.execute(
+                    "SELECT id, station_id, duration FROM listening_anon_log "
+                    "WHERE ip_address = %s AND station_id = %s AND session_id = %s "
+                    "AND merged_user_id IS NULL "
+                    "ORDER BY played_at DESC LIMIT 1",
+                    (ip, str(req.station_id), session_key),
+                )
+            else:
+                # 兜底：都没有（极老的客户端），退回旧 6 分钟窗口
+                cur.execute(
+                    "SELECT id, station_id, duration FROM listening_anon_log "
+                    "WHERE ip_address = %s AND station_id = %s "
+                    "AND (session_id IS NULL OR session_id = '') "
+                    "AND played_at > NOW() - INTERVAL '6 minutes' "
+                    "AND merged_user_id IS NULL "
+                    "ORDER BY played_at DESC LIMIT 1",
+                    (ip, str(req.station_id)),
+                )
             row = cur.fetchone()
 
             if row:

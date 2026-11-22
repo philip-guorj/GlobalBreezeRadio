@@ -540,10 +540,10 @@
     if(!d.records || !d.records.length){
       h += '<div class="hd-empty">这一小时没有收听记录</div>';
     }else{
-      h += '<table class="hd-table"><colgroup><col style="width:12%"><col style="width:27%">'
-        + '<col style="width:24%"><col style="width:9%"><col style="width:10%"><col style="width:18%"></colgroup>'
+      h += '<table class="hd-table"><colgroup><col style="width:11%"><col style="width:24%">'
+        + '<col style="width:20%"><col style="width:8%"><col style="width:9%"><col style="width:15%"><col style="width:13%"></colgroup>'
         + '<thead><tr><th>开始</th><th>电台</th><th>听众</th>'
-        + '<th>类型</th><th>时长</th><th>版本</th></tr></thead><tbody>';
+        + '<th>类型</th><th>时长</th><th>版本</th><th>会话</th></tr></thead><tbody>';
       d.records.forEach(function(r){
         h += '<tr><td>' + esc(r.played_at) + '</td>'
           + '<td title="' + esc(r.station + (r.country ? ' · ' + r.country : '')) + '">' + esc(r.station) + '</td>'
@@ -552,7 +552,9 @@
           + (r.kind === 'login' ? '登录' : '匿名') + '</span></td>'
           + '<td>' + fmtDur(r.duration) + '</td>'
           + '<td title="' + esc((r.client || '') + (r.version ? ' ' + r.version : '')) + '">'
-          + esc(r.version || r.client || '') + '</td></tr>';
+          + esc(r.version || r.client || '') + '</td>'
+          + '<td title="' + esc(r.session || '') + '" style="font-family:monospace;font-size:11px;color:#888">'
+          + esc(r.session ? r.session.substring(0, 8) : '') + '</td></tr>';
       });
       h += '</tbody></table>';
     }
