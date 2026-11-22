@@ -2186,6 +2186,25 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
             # 跨小时、跨自动上报间隔都被拆成新行导致时长重复累计。
             # 老客户端没传 session_id 时退化为「同 user + 同 station + 6 分钟窗口」的旧行为，
             # 不会把一段连续播放拆成 N 条（与旧逻辑一致）。
+            # 2026-11-22 规则：同 user + 同 station 24h 内已有 ≥7200s（MAX_LISTEN_DURATION_SEC）
+            # 且未打 idle-farm 的行 → 拒收本次上报（不插新行、不累加总时长），避免挂机
+            # 用户每 5 分钟自动上报被拆成 N 行。已打 idle-farm 的行不再被本规则匹配
+            # （client='idle-farm' 的行的 duration 已被回退为 0，不会误触发）。
+            cur.execute(
+                """SELECT COUNT(*) FROM user_history
+                   WHERE user_id = %s AND station_id = %s
+                     AND duration >= %s
+                     AND client IS DISTINCT FROM %s
+                     AND played_at > NOW() - (%s || ' hours')::interval""",
+                (uid, resolved_sid, MAX_LISTEN_DURATION_SEC, IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
+            )
+            hit_24h_cap = int((cur.fetchone() or [0])[0]) > 0
+
+            if hit_24h_cap:
+                # 24h 内该台已顶满 7200s，拒收本次上报（无论 session 是否相同）
+                conn.commit()
+                return {"status": "ok", "skipped": "cap_reached"}
+
             session_key = (req.session_id or '').strip()
             if session_key:
                 cur.execute(
@@ -2276,7 +2295,27 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
             # 同一 session 的自动上报拆成新行，时长被重复累计。
             # merged_user_id IS NULL：已并入账号的行是「冻结快照」，不再被本窗口更新，
             # 这样迁移后的新播放会写入新行、可再次增量并入，既不重复也不丢时长。
+
+            # 2026-11-22 规则：同 device + 同 station 24h 内已有 ≥7200s 且未打
+            # idle-farm → 拒收本次上报（不插新行）。已打 idle-farm 的行 duration 已被
+            # 回退为 0，不会误触发。
             device_key = (req.device_id or '').strip()
+            cap_scope = device_key or ip  # 有 device_id 按 device，没有按 IP（与旧 idle-farm 识别同键）
+            cur.execute(
+                """SELECT COUNT(*) FROM listening_anon_log
+                   WHERE station_id = %s
+                     AND COALESCE(NULLIF(device_id, ''), ip_address) = %s
+                     AND duration >= %s
+                     AND client IS DISTINCT FROM %s
+                     AND merged_user_id IS NULL
+                     AND played_at > NOW() - (%s || ' hours')::interval""",
+                (str(req.station_id), cap_scope, MAX_LISTEN_DURATION_SEC,
+                 IDLE_FARM_MARK, str(IDLE_FARM_WINDOW_HOURS)),
+            )
+            if int((cur.fetchone() or [0])[0]) > 0:
+                conn.commit()
+                return {"status": "ok", "skipped": "cap_reached", "ip": ip}
+
             session_key = (req.session_id or '').strip()
             if device_key and session_key:
                 cur.execute(

@@ -820,6 +820,7 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
             anchor = cur.fetchone()[0]
             # 2026-11-22 起：时长聚合前按 (scope, session_id, station) 去重，
             # 避免同 session 的自动上报被拆成多行后重复计入（与 api_server 合并键对齐）。
+            # 同时过滤 client='idle-farm' 的挂机打标行（挂机用户不计入时长）。
             cur.execute(
                 """SELECT t.b AS bucket,
                            COALESCE(SUM(t.sec_user), 0)::bigint AS user_seconds,
@@ -834,6 +835,7 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                                      MAX(duration) AS duration, station_id
                                 FROM user_history
                                WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND client IS DISTINCT FROM 'idle-farm'
                                  AND session_id IS NOT NULL AND session_id <> ''
                                GROUP BY 1, user_id, session_id, station_id
                               UNION ALL
@@ -841,6 +843,7 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                                      MAX(duration) AS duration, station_id
                                 FROM user_history
                                WHERE played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND client IS DISTINCT FROM 'idle-farm'
                                  AND (session_id IS NULL OR session_id = '')
                                GROUP BY 1, user_id, station_id
                           ) _uh
@@ -856,6 +859,7 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                                 FROM listening_anon_log
                                WHERE merged_user_id IS NULL
                                  AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND client IS DISTINCT FROM 'idle-farm'
                                  AND session_id IS NOT NULL AND session_id <> ''
                                GROUP BY 1, who, station_id
                               UNION ALL
@@ -865,6 +869,7 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
                                 FROM listening_anon_log
                                WHERE merged_user_id IS NULL
                                  AND played_at >= date_trunc('hour', NOW()) - INTERVAL '23 hours'
+                                 AND client IS DISTINCT FROM 'idle-farm'
                                  AND (session_id IS NULL OR session_id = '')
                                GROUP BY 1, who, station_id
                           ) _aal
@@ -929,6 +934,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             # 1) 拉出窗口内全部记录（含 session_id / user_id / device_id / ip），
             #    Python 侧按 (scope, dedup_key) 取 max(duration) 去重，再聚合。
             #    登录 scope_key = user_id；匿名 scope_key = device_id || ip。
+            #    过滤 client='idle-farm' 的挂机打标行。
             cur.execute(
                 """SELECT 'login' AS kind,
                           COALESCE(uh.user_id, 0)::text AS scope_key,
@@ -943,6 +949,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                      FROM user_history uh
                      LEFT JOIN users u ON u.id = uh.user_id
                     WHERE uh.played_at >= %s AND uh.played_at < %s
+                      AND uh.client IS DISTINCT FROM 'idle-farm'
                     GROUP BY 1, 2, 3, 4
                 UNION ALL
                 SELECT 'anon' AS kind,
@@ -957,6 +964,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                        MAX(COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—')) AS who
                   FROM listening_anon_log lal
                  WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
+                   AND lal.client IS DISTINCT FROM 'idle-farm'
                  GROUP BY 1, 2, 3, 4""",
                 (from_iso, to_iso, from_iso, to_iso),
             )

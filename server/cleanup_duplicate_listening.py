@@ -7,30 +7,18 @@
   多网卡、CF 边缘 IP 轮转）或自动上报间隔超过 6 分钟，同一 session 的
   多次上报会被拆成新行，时长被重复累计。
 
-  本脚本一次性清洗：
-    1. user_history：按 (user_id, session_id, station_id) 取 MAX(duration) 合并
-       同 session 多行（仅 session_id 非空的老数据/脏数据；session_id 为空的
-       保持原样，与 get_listening_hourly 的兜底一致）
-    2. listening_anon_log：按 (device_id, session_id, station_id) 取 MAX(duration)
-       合并（merged_user_id IS NULL 的活跃行；已并入账号的冻结快照不动）
-    3. 重算 users.total_listening_duration（按清洗后 user_history 全量 SUM），
-       避免累计时长仍带旧重复
+  2026-11-22 起新增「同 ID + 电台每天只保留 1 条 2h」规则：
+  - 上报侧：24h 内同 (scope, station) 已有 ≥7200s 且未打 idle-farm → 拒收
+  - 统计侧：SUM 前过滤 client='idle-farm' 行
+  - 历史清洗：删 idle-farm 打标行 + 同 (scope, station) 非最大行（取 MAX）
 
 幂等：
-  - 可重复运行，每次都是「取 MAX(duration) 合并同键多行」，没有副作用
-  - 重算 total_listening_duration 是覆盖式（SUM 全量 user_history），不会累加
-
-生产侧调用方式：
-  python3 cleanup_duplicate_listening.py --dry-run
-  python3 cleanup_duplicate_listening.py
-  # 在服务器本地运行（psql 127.0.0.1）；脚本读 .env 的 BR_DB_*
+  - 可重复运行，每次都是「取 MAX(duration) 合并同键多行 + 删 idle-farm 行」
+  - 重算 users.total_listening_duration 是覆盖式（SUM 全量非 idle-farm 行）
+  - idle-farm 行的 duration 已被回退为 0，删掉不影响正确性
 
 用法：
   python3 server/cleanup_duplicate_listening.py [--dry-run]
-
-注意：
-  - 本脚本只做 DELETE 与 UPDATE，不改表结构
-  - DELETE 前自动打印将被删的行样本（前 50 行），便于人工核对
 """
 import argparse
 import os
@@ -82,8 +70,20 @@ def main():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 0) 删 idle-farm 打标行（挂机用户，时长已被回退为 0，直接删）
+            if args.dry_run:
+                cur.execute("SELECT COUNT(*) FROM user_history WHERE client = 'idle-farm'")
+                print(f"[dry-run] user_history idle-farm 行：{cur.fetchone()[0]}")
+                cur.execute("SELECT COUNT(*) FROM listening_anon_log WHERE client = 'idle-farm' AND merged_user_id IS NULL")
+                print(f"[dry-run] listening_anon_log idle-farm 行：{cur.fetchone()[0]}")
+            else:
+                cur.execute("DELETE FROM user_history WHERE client = 'idle-farm'")
+                print(f"[user_history] 删 idle-farm 行 {cur.rowcount} 条")
+                cur.execute("DELETE FROM listening_anon_log WHERE client = 'idle-farm' AND merged_user_id IS NULL")
+                print(f"[listening_anon_log] 删 idle-farm 行 {cur.rowcount} 条")
+
             # 1) user_history：合并 (user_id, session_id, station_id) 多行
-            #    保留每组的 MAX(duration) 行，DELETE 其余
+            #    保留每组的 MAX(duration) 行，DELETE 其余（仅 session_id 非空）
             dup_sql = """
                 DELETE FROM user_history u
                 WHERE u.id IN (
@@ -188,18 +188,18 @@ def main():
                 cur.execute(dup_sql_anon)
                 print(f"[listening_anon_log] DELETE 完成，影响 {cur.rowcount} 行")
 
-            # 3) 重算 users.total_listening_duration（按清洗后 user_history 全量）
+            # 3) 重算 users.total_listening_duration（按清洗后 user_history 全量，不含 idle-farm）
             if args.dry_run:
                 cur.execute("""SELECT COUNT(*) FROM users u WHERE
                   COALESCE(u.total_listening_duration,0) <>
-                  COALESCE((SELECT SUM(h.duration) FROM user_history h WHERE h.user_id=u.id),0)""")
+                  COALESCE((SELECT SUM(h.duration) FROM user_history h WHERE h.user_id=u.id AND h.client IS DISTINCT FROM 'idle-farm'),0)""")
                 print(f"[dry-run] users.total_listening_duration 需重算 {cur.fetchone()[0]} 个用户")
             else:
                 cur.execute("""
                   UPDATE users u SET total_listening_duration =
-                    COALESCE((SELECT SUM(h.duration) FROM user_history h WHERE h.user_id = u.id), 0)
+                    COALESCE((SELECT SUM(h.duration) FROM user_history h WHERE h.user_id = u.id AND h.client IS DISTINCT FROM 'idle-farm'), 0)
                    WHERE COALESCE(u.total_listening_duration,0) <>
-                         COALESCE((SELECT SUM(h.duration) FROM user_history h WHERE h.user_id = u.id), 0)
+                         COALESCE((SELECT SUM(h.duration) FROM user_history h WHERE h.user_id = u.id AND h.client IS DISTINCT FROM 'idle-farm'), 0)
                 """)
                 print(f"[users] total_listening_duration 重算完成，影响 {cur.rowcount} 行")
 
