@@ -116,7 +116,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 Log.e(TAG, "updateOne 异常，改用兜底布局: " + t, t);
                 try {
                     RemoteViews fb = new RemoteViews(context.getPackageName(),
-                            R.layout.widget_layout_silver);
+                            R.layout.widget_layout2_silver);
                     fb.setTextViewText(R.id.widget_name,
                             context.getString(R.string.widget_placeholder));
                     awm.updateAppWidget(id, fb);
@@ -184,9 +184,13 @@ public class RadioWidgetProvider extends AppWidgetProvider {
      */
     private void updateOne(Context context, AppWidgetManager awm, int id) {
         String theme = WidgetStateStore.getTheme(context);
-        int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout_orange
-                : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout_dark
-                : R.layout.widget_layout_silver;
+        // 1666：布局改名 widget_layout2_*（新增 widget_time 时钟区）。
+        // 必须换新 resource 名：Android AppWidgetHostView 以 layoutId 判断是否重新 inflate，
+        // 同名布局 + 新增 TextView 时，launcher 沿用旧 View 树，findViewById(widget_time) 为 null
+        // → apply 静默失败，表现为「新 APK 装了但时钟区不显示」（同 1622 配色换布局的根因）。
+        int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout2_orange
+                : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout2_dark
+                : R.layout.widget_layout2_silver;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"

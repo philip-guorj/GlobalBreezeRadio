@@ -65,10 +65,10 @@ def main():
         s = s.replace('android:textColor="#5A5E68"', 'android:textColor="%s"' % c['time'])
         s = re.sub(r'^<FrameLayout', HEADER.format(theme=theme) + '<FrameLayout', s, count=1)
 
-        out = os.path.join(OUT_DIR, 'widget_layout_%s.xml' % theme)
+        out = os.path.join(OUT_DIR, 'widget_layout2_%s.xml' % theme)
         with open(out, 'w', encoding='utf-8') as f:
             f.write(s)
-        print('  生成 layout/widget_layout_%s.xml' % theme)
+        print('  生成 layout/widget_layout2_%s.xml' % theme)
 
     print('\n提醒：Provider 的 updateOne 按主题选布局，须与 THEMES 的 key 保持一致。')
 
