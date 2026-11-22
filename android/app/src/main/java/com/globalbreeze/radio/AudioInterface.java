@@ -978,6 +978,46 @@ public class AudioInterface {
         return cmd;
     }
 
+    /**
+     * 1684：widget 切台后尽力把「当前台」回填给 App 内 JS（迷你播放栏/极简页）。
+     * widget 走原生起播、不经 JS，本方法只在 App 前台且 WebView 存活时 evaluateJavascript
+     * 调 window.onWidgetStationChanged(json)；App 被杀/后台则 no-op，改由 App 启动时
+     * JS 轮询 getWidgetStationChanged() 消费共享 prefs 回正（App 内自包含，不回环）。
+     */
+    public static void notifyWidgetStationChanged(Context context, String playingJson) {
+        if (playingJson == null || playingJson.isEmpty()) return;
+        final String safe = playingJson.replace("\"", "\\\"").replace("\n", "").replace("\r", "");
+        String js = "try{window.onWidgetStationChanged&&window.onWidgetStationChanged(\"" + safe + "\");}catch(e){}";
+        try {
+            android.app.Activity act = MainActivity.instance;
+            if (act == null) return; // 无前台 Activity，靠 JS 启动时轮询回正
+            act.runOnUiThread(() -> {
+                try {
+                    android.webkit.WebView wv = MainActivity.getMainWebView();
+                    if (wv != null) wv.evaluateJavascript(js, null);
+                } catch (Exception e) {
+                    Log.w(TAG, "notifyWidgetStationChanged evaluateJavascript 失败(靠轮询回正): " + e.getMessage());
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "notifyWidgetStationChanged 失败(不影响原生播放): " + t);
+        }
+    }
+
+    /**
+     * 1684：JS 轮询/启动时消费 widget 切台的「当前台」回填。
+     * 读 KEY_PENDING_STATION 的 playing json（widget 切台时写入），读取即清除。
+     * 返回 json 字符串或 null（无待回填）。JS 侧按 url/uuid 匹配 window.stations，
+     * 匹配上则同步 currentStationIndex/UI（不触发 play）；匹配不上只更新台名/图标不动索引。
+     */
+    @android.webkit.JavascriptInterface
+    public String getWidgetStationChanged() {
+        String json = WidgetStateStore.pendingStation(context);
+        if (json == null || json.isEmpty()) return null;
+        WidgetStateStore.clearPendingStation(context); // 原子消费
+        return json;
+    }
+
     // ====== 桌面小部件：把播放状态持久化给 Widget 读（App 未打开时仍可用） ======
     // JS 侧在切台/设列表/设默认台时调用，写入独立 SharedPreferences；
     // RadioWidgetProvider 直接读 WidgetStateStore，无需 WebView。

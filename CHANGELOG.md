@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1685 | 7.4.32 | 2026-11-22 | patch | widget 切台（上一台/下一台/切源）回填 App 内迷你播放栏与极简页：widget 走原生切台不经 JS，新增 ① App 前台时 evaluateJavascript 即时调 window.onWidgetStationChanged；② 共享 prefs pending_station，App 启动/轮询经 getWidgetStationChanged 回正；JS 侧 www/widget-station-sync.js 按 url/uuid 匹配 window.stations，匹配上同步 currentStationIndex/高亮/迷你栏（不触发 play，避免回环），匹配不上仅更台名/图标不动索引 |
 
 | 1684 | 7.4.31 | 2026-11-22 | patch | 封顶到点提示改用**播放通知**承载（真机根因：Android 13+ 本应用 POST_NOTIFICATIONS 未授予，独立通知被系统静默丢弃；前台服务通知豁免该权限）——暂停时通知副标题变「已暂停：单台连续收听已达上限，点「继续播放」可续听」，并在动作位加「继续播放」（点击 = RESUME 并重新起算）。真机闭环已过：2 分钟临时封顶 → 到点 PAUSED + 通知 6 个动作 → 点续播 → 恢复播放且剩余重新 119s |
 | 1683 | 7.4.30 | 2026-11-22 | patch | 修极简页播放时电台图标概率不旋转：① openCore 已开页分支（分栏迁移/形态切换）按当前播放态重对齐 pl-is-playing；② bindAudioSync 加 playIcon class 的 MutationObserver（ExoPlayer 路径播放态不触发 audio 事件，原 300ms 轮询外的窗口期不转）；③ 迷你栏点台标/播放按钮起停播即时调 PureListen.syncPlayState 同步极简页旋转类；④ 清理 station-player-page.js 重复的台标分支 |

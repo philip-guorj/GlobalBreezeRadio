@@ -320,6 +320,17 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             // （声音已换、名字不变）。skip() 内部只更新了列表索引。
             WidgetStateStore.savePlaying(context, target.toString());
             sendPlay(context, target);
+            // 1684：widget 切台回填 App 内（迷你栏/极简页）。
+            // widget 的换台不经 JS，原生直接起播；为让 App 内迷你播放栏与极简页
+            // 同步到新台，把当前台快照写共享 prefs（App 启动时回正），
+            // 并尽力 evaluateJavascript 即时回填（App 在前台时）。不回环：
+            // 只更新 JS 的 currentStationIndex/UI，不触发 JS 再 play()。
+            try {
+                WidgetStateStore.setPendingStation(context, target.toString());
+                AudioInterface.notifyWidgetStationChanged(context, target.toString());
+            } catch (Throwable t) {
+                Log.w(TAG, "widget 切台回填 App 失败(不影响原生播放): " + t);
+            }
         }
         // 列表未就绪 → 不动作（保持当前播放），符合"先打开 App 才有切台列表"的约束
     }

@@ -29,6 +29,7 @@ public final class WidgetStateStore {
     public static final String KEY_SOURCES  = "sources";   // [{"key","label","list":[{台对象},...]}, ...]
     public static final String KEY_SOURCE_INDEX = "source_index"; // 当前源在 sources 中的索引
     public static final String KEY_PENDING_SRC = "pending_source_key"; // widget 切源待同步给 App 的 key
+    public static final String KEY_PENDING_STATION = "pending_station"; // widget 切台待回填给 App 的当前台 json
     public static final String KEY_THEME = "theme"; // 小组件配色主题：silver(默认)/orange/dark
     public static final String KEY_SLEEP_END = "sleep_end"; // 定时关播到点时间戳（epoch ms，0=未设）
     // ===== 1675 单台连续收听上限（封顶）=====
@@ -79,6 +80,16 @@ public final class WidgetStateStore {
     }
     public static String pendingSourceKey(Context c) { return prefs(c).getString(KEY_PENDING_SRC, null); }
     public static void clearPendingSourceKey(Context c) { prefs(c).edit().remove(KEY_PENDING_SRC).apply(); }
+
+    // ===== widget 切台的「当前台」回填（1684，供 App 内迷你栏/极简页同步）=====
+    /** widget 原生换台后写入当前台快照（playing json）；App 侧读取即消费。 */
+    public static void setPendingStation(Context c, String playingJson) {
+        prefs(c).edit().putString(KEY_PENDING_STATION, playingJson == null ? "" : playingJson).apply();
+    }
+
+    public static String pendingStation(Context c) { return prefs(c).getString(KEY_PENDING_STATION, null); }
+
+    public static void clearPendingStation(Context c) { prefs(c).edit().remove(KEY_PENDING_STATION).apply(); }
 
     /** 小组件配色主题：silver（默认）/ orange / dark。App 内切换后写入，widget 读它取色。 */
     public static void saveTheme(Context c, String theme) {
