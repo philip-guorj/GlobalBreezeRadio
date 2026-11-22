@@ -28,12 +28,13 @@ SRC = os.path.join(ROOT, 'android/app/src/main/res/layout/radio_widget.xml')
 OUT_DIR = os.path.dirname(SRC)
 
 THEMES = {
+    # 1664：time = 台名行右端时钟/倒计时区字色（比台名低调一档，倒计时时仍清晰）
     'silver': dict(body='widget_body_bg_silver', name='widget_name_box_bg_silver',
-                   src='widget_src_box_bg_silver', cn='#33363D', en='#4A4E57'),
+                   src='widget_src_box_bg_silver', cn='#33363D', en='#4A4E57', time='#5A5E68'),
     'orange': dict(body='widget_body_bg_orange', name='widget_name_box_bg_orange',
-                   src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2'),
+                   src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2', time='#9C7B6B'),
     'dark': dict(body='widget_body_bg_dark', name='widget_name_box_bg_dark',
-                 src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8'),
+                 src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8', time='#8A909C'),
 }
 
 HEADER = (
@@ -60,6 +61,8 @@ def main():
                       'android:src="@drawable/%s"' % c['src'])
         s = s.replace('android:textColor="#33363D"', 'android:textColor="%s"' % c['cn'])
         s = s.replace('android:textColor="#4A4E57"', 'android:textColor="%s"' % c['en'])
+        # 1664：台名行右端时钟/倒计时区（widget_time）按主题换字色
+        s = s.replace('android:textColor="#5A5E68"', 'android:textColor="%s"' % c['time'])
         s = re.sub(r'^<FrameLayout', HEADER.format(theme=theme) + '<FrameLayout', s, count=1)
 
         out = os.path.join(OUT_DIR, 'widget_layout_%s.xml' % theme)

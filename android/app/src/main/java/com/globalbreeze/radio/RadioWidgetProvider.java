@@ -1,5 +1,6 @@
 package com.globalbreeze.radio;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -7,11 +8,16 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Log;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * 寰宇听风桌面小部件（4×3 横条信息条，250dp × 180dp）：
@@ -33,6 +39,16 @@ public class RadioWidgetProvider extends AppWidgetProvider {
     static final String ACT_PREV   = "com.globalbreeze.radio.widget.PREV";
     static final String ACT_SRC    = "com.globalbreeze.radio.widget.SRC"; // 切源（我的收藏/猜你喜欢…）
     static final String ACT_OPEN_APP = "com.globalbreeze.radio.widget.OPEN_APP"; // 点喇叭区直接打开 App
+    static final String ACT_SLEEP  = "com.globalbreeze.radio.widget.SLEEP";  // 点台名行右端时钟：循环 15→30→45→60→取消
+    static final String ACT_CLOCK  = "com.globalbreeze.radio.widget.CLOCK";  // 到点/整分广播：刷新时钟显示
+    /** ACT_CLOCK 附带：0=到点闹钟（停播），1=整分滴答（只刷新+续挂）。两个闹钟必须用不同
+     *  PendingIntent（AlarmManager 以 PI 为键，同 PI 先后 set 会互相覆盖）。 */
+    static final String EXTRA_KIND = "kind";
+    private static final int KIND_END  = 0;  // 到点闹钟（停播 + 清零）
+    private static final int KIND_TICK  = 1;  // 整分滴答（只刷新显示 + 续挂）
+
+    /** 台名行右端时钟档位的循环序列（分钟）；末位 0 = 取消（回到时钟显示）。 */
+    private static final int[] SLEEP_STEPS = {15, 30, 45, 60, 0};
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -45,8 +61,34 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             refreshAll(context);
             return;
         }
+        if (ACT_CLOCK.equals(action)) {
+            // 到点（EXTRA_KIND=end）：停播 + 清零 + 撤滴答；
+            // 整分滴答（kind=tick）：只刷新显示并续挂下一分钟
+            int kind = intent.getIntExtra(EXTRA_KIND, 0);
+            long endMs = WidgetStateStore.getSleepEnd(context);
+            long now = System.currentTimeMillis();
+            if (kind == KIND_TICK) {
+                if (endMs > 0 && endMs <= now) {
+                    WidgetStateStore.saveSleepEnd(context, 0L);
+                    sendToService(context, RadioService.ACTION_STOP, null);
+                    Log.d(TAG, "定时关播到点（widget 滴答路径）");
+                } else {
+                    armTick(context, endMs);
+                }
+            } else if (endMs > 0 && endMs <= now) {
+                // 到点闹钟触发：撤掉可能还挂着的滴答，再走停播
+                cancelTick(context);
+                WidgetStateStore.saveSleepEnd(context, 0L);
+                sendToService(context, RadioService.ACTION_STOP, null);
+                Log.d(TAG, "定时关播到点（widget 到点闹钟）");
+            } else if (endMs > now) {
+                armTick(context, endMs);
+            }
+            refreshAll(context);
+            return;
+        }
         if (ACT_TOGGLE.equals(action) || ACT_NEXT.equals(action) || ACT_PREV.equals(action)
-                || ACT_SRC.equals(action) || ACT_OPEN_APP.equals(action)) {
+                || ACT_SRC.equals(action) || ACT_OPEN_APP.equals(action) || ACT_SLEEP.equals(action)) {
             handleClick(context, action);
             // 点击后刷新所有本组件小部件（更新播放/暂停图标、台名、源标签）。
             // 立即刷一次让台名/源标签即时生效；起播是异步的（startForegroundService 后
@@ -155,6 +197,8 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         // 截断后文本不超宽，marquee 反而无内容可滚（滚动的前提是文本宽于控件）。
         // 若 launcher 不滚，单行 ellipsize 会自动以省略号收尾，不会溢出。
         views.setTextViewText(R.id.widget_name, name);
+        // 台名行右端：日常 HH:mm 时钟；设了定时 → 倒计时「⏱ 剩余分钟」（到点/取消后回时钟）
+        views.setTextViewText(R.id.widget_time, timeOrCountdownLabel(context));
         // ⚠️ 1618 移除 views.setBoolean(id, "setSelected", true)：
         // 该调用在 Provider 侧只「记录动作」，真正反射执行发生在 launcher 进程，
         // 一旦被 RemoteViews 白名单拒绝就抛 ActionException 逃不出来，
@@ -183,6 +227,8 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_play, pi(context, ACT_TOGGLE, id));
         views.setOnClickPendingIntent(R.id.widget_next, pi(context, ACT_NEXT, id));
         views.setOnClickPendingIntent(R.id.widget_name, pi(context, ACT_TOGGLE, id + 2000));
+        // 台名行右端时钟区：循环定时档位（15→30→45→60→取消），见 cycleSleep
+        views.setOnClickPendingIntent(R.id.widget_time, pi(context, ACT_SLEEP, id + 5000));
         // 切源：整条胶囊（框 + TextView + 热区）点击切源
         views.setOnClickPendingIntent(R.id.widget_src_box, pi(context, ACT_SRC, id + 3000));
         views.setOnClickPendingIntent(R.id.widget_src, pi(context, ACT_SRC, id));
@@ -204,6 +250,17 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** 台名行右端显示文案：设了定时 → 「⏱ 剩余分钟」；未设/已过期 → 当前时间 HH:mm。 */
+    private String timeOrCountdownLabel(Context context) {
+        long endMs = WidgetStateStore.getSleepEnd(context);
+        long now = System.currentTimeMillis();
+        if (endMs > now) {
+            int remainMin = (int) ((endMs - now + 59999L) / 60000L);
+            return "\u23F1 " + remainMin;
+        }
+        return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(now));
+    }
+
     /** 「打开 App」热区：直接 ACTION_MAIN 启动主 Activity（不经广播服务，避免广播上下文 startActivity 受限）。 */
     private PendingIntent openAppPi(Context context, int requestCode) {
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
@@ -213,7 +270,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 播放/暂停 + 前后台 + 切源 统一入口。 */
+    /** 播放/暂停 + 前后台 + 切源 + 定时循环 统一入口。 */
     private void handleClick(Context context, String action) {
         boolean playing = isPlaying();
         if (ACT_TOGGLE.equals(action)) {
@@ -230,6 +287,10 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             switchSource(context);
             return;
         }
+        if (ACT_SLEEP.equals(action)) {
+            cycleSleep(context);
+            return;
+        }
         // 上一台 / 下一台：从持久化列表环绕
         JSONObject target = skip(context, ACT_NEXT.equals(action));
         if (target != null) {
@@ -239,6 +300,117 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             sendPlay(context, target);
         }
         // 列表未就绪 → 不动作（保持当前播放），符合"先打开 App 才有切台列表"的约束
+    }
+
+    /**
+     * 台名行右端时钟点击：循环 15→30→45→60→取消(回时钟)→15…
+     * 当前档位按 sleep_end 反推（剩余分钟落在 SLEEP_STEPS 中），未设定时从 15 起。
+     * 设定后：写共享 prefs（JS 侧 SleepTimer 同读）+ 原生兜底定时器 + 闹钟到期自动停播。
+     */
+    private void cycleSleep(Context context) {
+        long endMs = WidgetStateStore.getSleepEnd(context);
+        long now = System.currentTimeMillis();
+        // 已过期视为未设（原生兜底/JS 侧可能已停播，但 widget 仍残留旧值）
+        int curMin = 0;
+        if (endMs > now) {
+            int remainMin = (int) ((endMs - now + 59999L) / 60000L); // 向上取整显示分钟
+            for (int m : SLEEP_STEPS) if (m == remainMin) { curMin = m; break; }
+            // 剩余分钟不在档位表（如 JS 设的 25 分钟）：跳到下一档而非 15
+            if (curMin == 0) {
+                for (int m : SLEEP_STEPS) if (m > 0 && m > remainMin) { curMin = m; break; }
+            }
+        }
+        int next = 0;
+        for (int i = 0; i < SLEEP_STEPS.length; i++) {
+            if (SLEEP_STEPS[i] == curMin) {
+                next = SLEEP_STEPS[(i + 1) % SLEEP_STEPS.length];
+                break;
+            }
+        }
+        long newEnd = next > 0 ? now + next * 60000L : 0L;
+        WidgetStateStore.saveSleepEnd(context, newEnd);
+        Log.d(TAG, "定时循环: " + curMin + " → " + next + " min");
+        applySleepTimer(context, newEnd);
+    }
+
+    /**
+     * 设定/取消定时后落地闹钟。静态方法：JS 侧（AudioInterface.syncSleepEndToWidget）与
+     * widget 侧（cycleSleep）共用，保证任一侧设定时后 App 未打开时都能由系统闹钟停播/刷新。
+     * 两条闹钟用**不同**的 PendingIntent（requestCode 区分 end/tick）：
+     *   end  → 到点时刻触发 ACT_CLOCK(kind=0) → 停播 + 清零
+     *   tick → 下一整分触发 ACT_CLOCK(kind=1)  → 刷新显示 + 续挂再下一分钟
+     * 同 PI 先后 set 会被 AlarmManager 视为「更新」而非两条闹钟 —— 这是关键，务必分开。
+     */
+    static void applySleepTimer(Context context, long endMs) {
+        Context appCtx = context.getApplicationContext();
+        if (endMs <= System.currentTimeMillis()) {
+            cancelAllSleepAlarms(appCtx);
+            return; // 取消：闹钟全撤，widget 显示回到时钟
+        }
+        scheduleAlarm(appCtx, KIND_END, endMs, 0);
+        armTick(appCtx, endMs);
+    }
+
+    /** 续挂下一整分的 tick 闹钟（ACT_CLOCK kind=1）；若已到点则不挂。 */
+    static void armTick(Context context, long endMs) {
+        if (endMs <= 0) return;
+        long now = System.currentTimeMillis();
+        long nextMinute = ((now / 60000L) + 1) * 60000L;
+        if (nextMinute >= endMs) return; // 剩余不足一分钟：到点闹钟直接覆盖尾段，免重复
+        scheduleAlarm(context, KIND_TICK, nextMinute, 0);
+    }
+
+    /** 撤掉所有定时闹钟（end + tick 两条）。 */
+    static void cancelAllSleepAlarms(Context context) {
+        Context appCtx = context.getApplicationContext();
+        AlarmManager am = (AlarmManager) appCtx.getSystemService(Context.ALARM_SERVICE);
+        am.cancel(clockPi(appCtx, KIND_END, 0));
+        am.cancel(clockPi(appCtx, KIND_TICK, 0));
+    }
+
+    private static void scheduleAlarm(Context appCtx, int kind, long triggerAtMs, int extraPadMs) {
+        try {
+            AlarmManager am = (AlarmManager) appCtx.getSystemService(Context.ALARM_SERVICE);
+            Intent tick = new Intent(appCtx, RadioWidgetProvider.class);
+            tick.setAction(ACT_CLOCK);
+            tick.putExtra(EXTRA_KIND, kind);
+            PendingIntent pi = clockPi(appCtx, kind, 0);
+            long now = System.currentTimeMillis();
+            long triggerElapsed = SystemClock.elapsedRealtime() + (triggerAtMs + extraPadMs - now);
+            am.set(AlarmManager.ELAPSED_REALTIME, triggerElapsed, pi);
+        } catch (SecurityException se) {
+            // 系统禁止精确闹钟（SCHEDULE_EXACT_ALARM 被拒/用户关闭）：
+            // 退化为非精确 setAndAllowWhileIdle，到点偏差不影响「到点停播」正确性（handler 判 endMs）。
+            Log.w(TAG, "精确闹钟被拒，退化为非精确闹钟(kind=" + kind + "): " + se.getMessage());
+            try {
+                AlarmManager am = (AlarmManager) appCtx.getSystemService(Context.ALARM_SERVICE);
+                Intent tick = new Intent(appCtx, RadioWidgetProvider.class);
+                tick.setAction(ACT_CLOCK);
+                tick.putExtra(EXTRA_KIND, kind);
+                PendingIntent pi = clockPi(appCtx, kind, 0);
+                long now = System.currentTimeMillis();
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME,
+                        SystemClock.elapsedRealtime() + (triggerAtMs + extraPadMs - now), pi);
+            } catch (Exception e2) {
+                Log.w(TAG, "闹钟兜底失败(kind=" + kind + "，App 在线时 JS 兜底仍有效): " + e2.getMessage());
+            }
+        }
+    }
+
+    /** 按 kind（end/tick）生成**不同**的 PendingIntent（requestCode 区分，避免 AlarmManager 按键覆盖）。 */
+    private static PendingIntent clockPi(Context appCtx, int kind, int pad) {
+        Intent i = new Intent(appCtx, RadioWidgetProvider.class);
+        i.setAction(ACT_CLOCK);
+        i.putExtra(EXTRA_KIND, kind);
+        return PendingIntent.getBroadcast(appCtx, ACT_CLOCK.hashCode() + kind * 1000 + pad, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** 撤掉 tick 闹钟（到点路径里调用）。 */
+    private static void cancelTick(Context context) {
+        Context appCtx = context.getApplicationContext();
+        AlarmManager am = (AlarmManager) appCtx.getSystemService(Context.ALARM_SERVICE);
+        am.cancel(clockPi(appCtx, KIND_TICK, 0));
     }
 
     /**

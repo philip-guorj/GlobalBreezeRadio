@@ -88,6 +88,12 @@
             } else if (!isActive() && typeof rp.cancelSleepTimer === 'function') {
                 rp.cancelSleepTimer();
             }
+            // 1664：桌面小组件定时区（台名行右端时钟/倒计时）与 App 共享同一到点时间戳。
+            // widget 侧点击循环 15→30→45→60→取消 走同一份 prefs；App 内设定/取消时
+            // 同步写入并刷新桌面实例。旧版 APK 无该接口，忽略。
+            if (typeof rp.syncSleepEndToWidget === 'function') {
+                rp.syncSleepEndToWidget(_endAt || 0);
+            }
         } catch (e) { /* 旧版 APK 无该接口，忽略 */ }
     }
 

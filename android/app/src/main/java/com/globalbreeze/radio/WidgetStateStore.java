@@ -30,6 +30,7 @@ public final class WidgetStateStore {
     public static final String KEY_SOURCE_INDEX = "source_index"; // 当前源在 sources 中的索引
     public static final String KEY_PENDING_SRC = "pending_source_key"; // widget 切源待同步给 App 的 key
     public static final String KEY_THEME = "theme"; // 小组件配色主题：silver(默认)/orange/dark
+    public static final String KEY_SLEEP_END = "sleep_end"; // 定时关播到点时间戳（epoch ms，0=未设）
 
     private WidgetStateStore() {}
 
@@ -81,6 +82,15 @@ public final class WidgetStateStore {
 
     public static String getTheme(Context c) {
         return normalizeTheme(prefs(c).getString(KEY_THEME, THEME_SILVER));
+    }
+
+    /** 定时关播到点时间戳（epoch ms）；0 = 未设定时。JS 与 widget 共享本键。 */
+    public static long getSleepEnd(Context c) {
+        return prefs(c).getLong(KEY_SLEEP_END, 0L);
+    }
+
+    public static void saveSleepEnd(Context c, long endMs) {
+        prefs(c).edit().putLong(KEY_SLEEP_END, endMs).apply();
     }
 
     /** 只接受已知主题值，非法值（含 null / 旧版本残留 / 已下线的 white）一律回落亮银，避免 widget 取不到资源。 */

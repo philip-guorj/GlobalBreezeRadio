@@ -93,7 +93,10 @@
             android:layout_marginLeft="6dp"
             android:orientation="vertical">
 
-            <!-- 行1 台名窗：背景由内层 ImageView 承载，便于按主题换色 -->
+            <!-- 行1 台名窗：背景由内层 ImageView 承载，便于按主题换色。
+                 1664：台名行右端加时钟区 widget_time（日常 HH:mm；点按循环 15/30/45/60/取消 定时，
+                 设定时后显示「⏱ 剩余分钟」倒计时）。时钟区 20dp 宽，台名占余下全部宽度，
+                 台名靠左显示（原居中 → 靠左，避免与右端时钟重叠观感）。 -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -111,16 +114,30 @@
                     android:id="@+id/widget_name"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:gravity="center"
+                    android:gravity="center_vertical|left"
+                    android:layout_gravity="left"
                     android:singleLine="true"
                     android:ellipsize="end"
                     android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
+                    android:paddingRight="34dp"
                     android:includeFontPadding="false"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="#B8F0C8"
                     android:text="@string/widget_placeholder" />
+
+                <TextView
+                    android:id="@+id/widget_time"
+                    android:layout_width="24dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="right|center_vertical"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:includeFontPadding="false"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:textColor="#8A909C"
+                    android:contentDescription="@string/widget_time" />
             </FrameLayout>
 
             <!-- 行2 三旋钮：底座+图标合一素材，等分排布，点整格即触发 -->

@@ -583,6 +583,25 @@ public class AudioInterface {
         }
     }
 
+    /**
+     * JS 侧定时关闭设定/取消时同步桌面小组件：把到点时间戳写入共享 prefs，
+     * 使 App 未打开时 widget 也能显示倒计时并正确停播。widget 侧点击循环
+     * 切换档位走的是同一份 prefs（WidgetStateStore.KEY_SLEEP_END）。
+     * 同时设系统闹钟（到点停播 + 分钟滴答刷新）：App 关闭后 JS 定时器失效，
+     * 由闹钟路径兜底；App 在线时 JS 原生兜底（setSleepTimer）与闹钟双保险。
+     * @param endMs 到点时间戳（epoch ms）；0 = 取消定时
+     */
+    @android.webkit.JavascriptInterface
+    public void syncSleepEndToWidget(long endMs) {
+        try {
+            WidgetStateStore.saveSleepEnd(context, endMs);
+            RadioWidgetProvider.applySleepTimer(context, endMs);
+            RadioWidgetProvider.refreshAllWidgets(context);
+        } catch (Exception e) {
+            Log.w(TAG, "syncSleepEndToWidget 失败: " + e.getMessage());
+        }
+    }
+
     @android.webkit.JavascriptInterface
     public boolean isPlaying() {
         RadioService service = RadioService.getInstance();
