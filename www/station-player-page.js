@@ -742,6 +742,32 @@
                     if (typeof window.togglePlay === 'function') window.togglePlay();
                     return;
                 }
+                // 1675（用户 2026-11-22）：点台标 → 切换播放/暂停（与播放/暂停按钮同一语义）。
+                // 台标是 <img>，点击落在标签本身。
+                // ⚠️ 必须立刻同步 .spp-mini 的 playing 类：点台标起播后 _showSppMini 不会
+                // 再被调用（showSppMini 只在 station-renderer 的 markStationConnected 触发，
+                // 切台/首次播才走），而 716 行的播放按钮翻转与 780 行的 MutationObserver
+                // 都绑在 playIcon（隐藏 img）的 class 上——安卓端 togglePlay 走原生桥时
+                // 未必在 8s 内给 playIcon 加 playing 类，logo 的旋转/呼吸动画
+                // （.spp-mini.playing .spp-mini-logo）就不亮。点台标的意图就是「播/停」，
+                // 按点击瞬间的播放态翻转本条状态即可，后续 playIcon 变化由 observer 接管。
+                if (e.target.closest && e.target.closest('#sppMiniLogo')) {
+                    e.stopPropagation();
+                    if (typeof window.togglePlay === 'function') window.togglePlay();
+                    var _pi = document.getElementById('playIcon');
+                    var _wasPlaying = !(_pi && _pi.classList.contains('playing'));
+                    mini.classList.toggle('playing', _wasPlaying);
+                    var _lb = document.getElementById('sppMiniPlayBtn');
+                    if (_lb) {
+                        var _ls = _lb.querySelector('svg');
+                        if (_ls) {
+                            _ls.innerHTML = _wasPlaying
+                                ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
+                                : '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
+                        }
+                    }
+                    return;
+                }
                 // 收藏星星点击（同上，closest 判定，避免点到 svg 时误触发播放/暂停）
                 if (e.target.closest && e.target.closest('.spp-mini-favbtn')) {
                     e.stopPropagation();
@@ -767,14 +793,32 @@
                     if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
                     return;
                 }
-                // 1674（用户 2026-11-22）：点台标 → 切换播放/暂停（与播放/暂停按钮同一语义）。
-                // 原 1386 行为「点台标进极简播放页」；极简页仍有展开箭头可进，入口不丢。
-                if (e.target.closest('#sppMiniLogo')) {
+                // 1675（用户 2026-11-22）：点台标 → 切换播放/暂停（与播放/暂停按钮同一语义）。
+                // 台标是 <img>，点击落在标签本身。
+                // ⚠️ 必须立刻同步 .spp-mini 的 playing 类：点台标起播后 _showSppMini 不会
+                // 再被调用（showSppMini 只在切台/首次播的 markStationConnected 触发），
+                // 而 716 行的播放按钮翻转与 MutationObserver 都绑在 playIcon（隐藏 img）的
+                // class 上——安卓端 togglePlay 走原生桥时未必及时给 playIcon 加 playing 类，
+                // logo 的旋转/呼吸动画（.spp-mini.playing .spp-mini-logo）就不亮。
+                // 按点击瞬间的播放态翻转本条状态，后续 playIcon 变化由 observer 接管。
+                if (e.target.closest && e.target.closest('#sppMiniLogo')) {
                     e.stopPropagation();
                     if (typeof window.togglePlay === 'function') window.togglePlay();
+                    var _pi = document.getElementById('playIcon');
+                    var _wasPlaying = !(_pi && _pi.classList.contains('playing'));
+                    mini.classList.toggle('playing', _wasPlaying);
+                    var _lb = document.getElementById('sppMiniPlayBtn');
+                    if (_lb) {
+                        var _ls = _lb.querySelector('svg');
+                        if (_ls) {
+                            _ls.innerHTML = _wasPlaying
+                                ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
+                                : '<polygon points="5 3 19 12 5 21 5 3"></polygon>';
+                        }
+                    }
                     return;
                 }
-                // 主体单击直接进播放页：去掉双击判定和 300ms 延迟（播放键仍独立切换播放/暂停）
+                // 主体单击直接进播放页：去掉双击判定和 300ms 延迟（播放键/台标/收藏/定时各有独立分支）
                 if (_sppState.station) window.openStationPlayerPage(_sppState.station, _sppState.index);
             });
             // 监听 playIcon 的 playing 状态，同步到迷你条
