@@ -64,8 +64,12 @@ def _find_continuations(rows):
     for row in rows[1:]:
         gap = (row[2] - prev[2]).total_seconds()
         inc = row[1] - prev[1]
-        if 0 < gap <= MAX_GAP_SEC and inc > 0 and abs(inc - gap) <= TOL_SEC:
-            fold.append(prev[0])          # 上一行只是本次会话的快照，丢弃
+        # 同一段连续播放的累计快照：时长只增，且增长不超墙上时间（缓冲/暂停时增长更慢）；
+        # 完全相等的小间隔行是重复心跳，也一并折叠。新会话时长从头算（变小），不会被折叠。
+        grew_ok = 0 < inc <= gap + TOL_SEC
+        same_ok = inc == 0 and gap <= 360
+        if 0 < gap <= MAX_GAP_SEC and (grew_ok or same_ok):
+            fold.append(prev[0])
         prev = row
     kept = sum(r[1] for r in rows if r[0] not in set(fold))
     original = sum(r[1] for r in rows)

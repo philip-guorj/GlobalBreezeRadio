@@ -2240,11 +2240,13 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                 candidate = cur.fetchone()
                 if candidate is not None:
                     cand_dur = int(candidate[2] or 0)
-                    expected = cand_dur + int(candidate[3] or 0)
-                    if req.duration >= cand_dur and abs(req.duration - expected) <= CONTINUATION_TOL_SEC:
+                    age = int(candidate[3] or 0)
+                    grew_ok = (0 < req.duration - cand_dur <= age + CONTINUATION_TOL_SEC)
+                    same_ok = (req.duration == cand_dur and age <= 360)  # 重复心跳，去重
+                    if grew_ok or same_ok:
                         row = candidate
                         print(f"[history] session 未命中，按累计口径合并: user={uid}, station={resolved_sid}, "
-                              f"reported={req.duration}s, expected≈{expected}s")
+                              f"reported={req.duration}s, was={cand_dur}s, age={age}s")
 
             if row:
                 # 合并：取新老时长的最大值
