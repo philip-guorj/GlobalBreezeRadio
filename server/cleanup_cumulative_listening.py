@@ -151,40 +151,43 @@ def main():
                           f"{nrows} 行 → 折叠 {nfold} 行 | "
                           f"{before/3600:6.1f}h → {after/3600:6.1f}h")
 
-            # clickcount 同步回减：历史上每插入一行就 +1，被折叠掉的快照行也各自
-            # 贡献过一次 +1，按「每个电台被删行数」回减（不低于 0）。
-            per_station = defaultdict(int)
-            if uf:
-                cur.execute("SELECT station_id::text, COUNT(*) FROM user_history "
-                            "WHERE id = ANY(%s) GROUP BY 1", (uf,))
-                for sid, n in cur.fetchall():
-                    per_station[sid] += int(n)
-            if af:
-                cur.execute("SELECT station_id::text, COUNT(*) FROM listening_anon_log "
-                            "WHERE id = ANY(%s) GROUP BY 1", (af,))
-                for sid, n in cur.fetchall():
-                    per_station[sid] += int(n)
-            if per_station:
-                print(f"\nclickcount 将回减 {sum(per_station.values())} 次，覆盖 {len(per_station)} 个电台")
-
             if not args.apply:
-                print("\n[dry-run] 未写库。确认后加 --apply 执行。")
+                print("\n[dry-run] 未写库。确认后加 --apply 执行（执行时会迭代到收敛）。")
                 conn.rollback()
                 return
 
-            n1 = _apply_delete(cur, "user_history", uf) if uf else 0
-            n2 = _apply_delete(cur, "listening_anon_log", af) if af else 0
-            print(f"\n已删除：user_history {n1} 行、listening_anon_log {n2} 行")
+            total_deleted = 0
+            total_click_adj = 0
+            for pass_no in range(1, 8):
+                uf, uk, uo, ud = _plan(cur, "user_history")
+                af, ak, ao, ad = _plan(cur, "listening_anon_log")
+                if not uf and not af:
+                    if pass_no > 1:
+                        print(f"\n✅ 第 {pass_no} 轮已无重复行，清洗收敛")
+                    break
+                per_station = defaultdict(int)
+                for table, ids in (("user_history", uf), ("listening_anon_log", af)):
+                    if not ids:
+                        continue
+                    cur.execute(
+                        f"SELECT station_id::text, COUNT(*) FROM {table} "
+                        "WHERE id = ANY(%s) GROUP BY 1", (ids,))
+                    for sid, n in cur.fetchall():
+                        per_station[sid] += int(n)
+                n1 = _apply_delete(cur, "user_history", uf) if uf else 0
+                n2 = _apply_delete(cur, "listening_anon_log", af) if af else 0
+                reduced = 0
+                for sid, n in per_station.items():
+                    cur.execute(
+                        "UPDATE stations SET clickcount = GREATEST(COALESCE(clickcount, 0) - %s, 0) "
+                        "WHERE id::text = %s", (n, sid))
+                    reduced += cur.rowcount
+                total_deleted += n1 + n2
+                total_click_adj += sum(per_station.values())
+                print(f"  第 {pass_no} 轮：删 user_history {n1} 行 / anon {n2} 行，"
+                      f"clickcount -{sum(per_station.values())}（{reduced} 个电台）")
 
-            reduced = 0
-            for sid, n in per_station.items():
-                cur.execute(
-                    "UPDATE stations SET clickcount = GREATEST(COALESCE(clickcount, 0) - %s, 0) "
-                    "WHERE id::text = %s",
-                    (n, sid),
-                )
-                reduced += cur.rowcount
-            print(f"clickcount 已回减 {sum(per_station.values())} 次（命中 {reduced} 个电台）")
+            print(f"\n合计删除 {total_deleted} 行，clickcount 回减 {total_click_adj} 次")
 
             cur.execute(
                 """UPDATE users u SET total_listening_duration =
