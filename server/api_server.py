@@ -3414,7 +3414,9 @@ def list_countries(continent: Optional[str] = Query(None, description="大洲过
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             if continent:
-                ccodes = _CONTINENT_COUNTRIES.get(continent.lower())
+                ccodes = list(_CONTINENT_COUNTRIES.get(continent.lower()) or [])
+                # 2026-11-22：小写脏码（fr/de/us/nl）并入其大洲查询，口径与 /continents 统计一致
+                ccodes += [c for c in _COUNTRY_CONTINENT_BY_NAME if _COUNTRY_CONTINENT_BY_NAME[c] == continent.lower()]
                 if not ccodes:
                     return {"data": []}
                 placeholders = ",".join(["%s"] * len(ccodes))
@@ -3470,6 +3472,8 @@ def list_continents():
     data = []
     for name, ccodes in _CONTINENT_COUNTRIES.items():
         total = sum(by_cc.get(c, 0) for c in ccodes)
+        # 2026-11-22：小写脏码计入所属大洲，与 /countries?continent= 查询口径一致
+        total += sum(by_cc.get(c, 0) for c in _COUNTRY_CONTINENT_BY_NAME if _COUNTRY_CONTINENT_BY_NAME[c] == name)
         data.append({"continent": name, "total": total})
     order = ["asia", "europe", "africa", "north_america", "south_america", "oceania"]
     data.sort(key=lambda d: order.index(d["continent"]) if d["continent"] in order else 99)
@@ -3738,6 +3742,8 @@ _COUNTRY_CONTINENT = {
     "SG": "asia", "KR": "asia", "LK": "asia", "SY": "asia", "TW": "asia",
     "TJ": "asia", "TH": "asia", "TL": "asia", "TR": "asia", "TM": "asia",
     "AE": "asia", "UZ": "asia", "VN": "asia", "YE": "asia",
+    # 2026-11-22 补全：属地/领地归母国大洲（消除探索页大洲磁贴与各国之和的口径差）
+    "IO": "asia", "TF": "asia",  # 英属印度洋领地、法属南部领地
     # 欧洲 Europe
     "AL": "europe", "AD": "europe", "AT": "europe", "BY": "europe",
     "BE": "europe", "BA": "europe", "BG": "europe", "HR": "europe",
@@ -3750,6 +3756,8 @@ _COUNTRY_CONTINENT = {
     "RO": "europe", "RU": "europe", "SM": "europe", "RS": "europe",
     "SK": "europe", "SI": "europe", "ES": "europe", "SE": "europe",
     "CH": "europe", "UA": "europe", "GB": "europe", "VA": "europe", "XK": "europe",
+    "FO": "europe", "GI": "europe", "GG": "europe", "IM": "europe", "JE": "europe",
+    "GP": "europe", "RE": "europe",  # 属地/领地归母国大洲：法罗/直布罗陀/格西/马恩/泽西/瓜德罗普/留尼汪
     # 非洲 Africa
     "DZ": "africa", "AO": "africa", "BJ": "africa", "BW": "africa",
     "BF": "africa", "BI": "africa", "CV": "africa", "CM": "africa",
@@ -3777,22 +3785,32 @@ _COUNTRY_CONTINENT = {
     "BM": "north_america", "KY": "north_america", "AW": "north_america",
     "CW": "north_america", "SX": "north_america", "PR": "north_america",
     "VI": "north_america", "PM": "north_america",
+    "MS": "north_america",  # 蒙特塞拉特（英属·加勒比）
     # 南美洲 South America
     "AR": "south_america", "BO": "south_america", "BR": "south_america",
     "CL": "south_america", "CO": "south_america", "EC": "south_america",
     "GY": "south_america", "PY": "south_america", "PE": "south_america",
     "SR": "south_america", "UY": "south_america", "VE": "south_america",
+    "BQ": "south_america",  # 荷属加勒比（Bonaire/Sint Eustatius/Saba）
     # 大洋洲 Oceania
     "AU": "oceania", "FJ": "oceania", "KI": "oceania", "MH": "oceania",
     "FM": "oceania", "NR": "oceania", "NZ": "oceania", "PW": "oceania",
     "PG": "oceania", "WS": "oceania", "SB": "oceania", "TO": "oceania",
     "TV": "oceania", "VU": "oceania", "NC": "oceania", "PF": "oceania",
     "GU": "oceania", "AS": "oceania", "MP": "oceania", "CK": "oceania",
+    "CC": "oceania", "CX": "oceania", "FK": "oceania", "NU": "oceania",
+    "SH": "oceania", "UM": "oceania", "WF": "oceania",  # 属地/领地归母洲：科斯雷/圣诞岛/福克兰/纽埃/圣赫勒拿/美属远海小岛/瓦利斯-富图纳
 }
 # 大洲 → 国家代码列表（支持前端直接按大洲筛选）
 _CONTINENT_COUNTRIES = {}
 for _cc, _cont in _COUNTRY_CONTINENT.items():
     _CONTINENT_COUNTRIES.setdefault(_cont, []).append(_cc)
+
+# 2026-11-22：countrycode 大小写脏数据（fr/de/us/nl）统一归一到国家名再归洲，
+# 与大洲磁贴统计口径对齐——小写码不再被 IN 查询漏掉，也不在国家磁贴里另立一行
+_COUNTRY_CONTINENT_BY_NAME = {
+    "fr": "europe", "de": "europe", "nl": "europe", "us": "north_america",
+}
 
 
 @app.get("/api/v1/explore")
