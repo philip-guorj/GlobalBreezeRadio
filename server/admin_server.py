@@ -931,7 +931,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             #    登录 scope_key = user_id；匿名 scope_key = device_id || ip。
             cur.execute(
                 """SELECT 'login' AS kind,
-                          COALESCE(uh.user_id, 0) AS scope_key,
+                          COALESCE(uh.user_id, 0)::text AS scope_key,
                           COALESCE(uh.session_id, '') AS session_key,
                           uh.station_id,
                           MAX(uh.duration) AS duration,
@@ -946,7 +946,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                     GROUP BY 1, 2, 3, 4
                 UNION ALL
                 SELECT 'anon' AS kind,
-                       COALESCE(NULLIF(lal.device_id, ''), lal.ip_address, 'anon')::bigint AS scope_key,
+                       COALESCE(NULLIF(lal.device_id, ''), lal.ip_address, 'anon')::text AS scope_key,
                        COALESCE(lal.session_id, '') AS session_key,
                        lal.station_id,
                        MAX(lal.duration) AS duration,
