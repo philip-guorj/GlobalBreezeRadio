@@ -3407,7 +3407,7 @@ def similar_stations(
 # ============================================================
 
 @app.get("/api/v1/countries")
-@_api_ttl_cache(ttl=3600)
+@_api_ttl_cache(ttl=60)
 def list_countries(continent: Optional[str] = Query(None, description="大洲过滤: asia/europe/africa/north_america/south_america/oceania（003 磁贴墙）")):
     """返回有活跃电台的国家列表（含电台数）；可选按大洲过滤（003 探索页磁贴墙）"""
     conn = get_conn()
@@ -3415,23 +3415,27 @@ def list_countries(continent: Optional[str] = Query(None, description="大洲过
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             if continent:
                 ccodes = list(_CONTINENT_COUNTRIES.get(continent.lower()) or [])
-                # 2026-11-22：小写脏码（fr/de/us/nl）并入其大洲查询，口径与 /continents 统计一致
-                ccodes += [c for c in _COUNTRY_CONTINENT_BY_NAME if _COUNTRY_CONTINENT_BY_NAME[c] == continent.lower()]
                 if not ccodes:
                     return {"data": []}
                 placeholders = ",".join(["%s"] * len(ccodes))
+                # 2026-11-22：WHERE 用 UPPER(countrycode)，与 /continents 的 by_cc（大写键）口径一致；
+                # GROUP BY UPPER 同时归并同码的大小写脏行（us/US 等），显示名取 MAX(country)
                 cur.execute(f"""
-                    SELECT countrycode, country, count(*) as total
-                    FROM stations WHERE is_active = true AND countrycode IN ({placeholders})
-                    GROUP BY countrycode, country
-                    ORDER BY count(*) DESC
+                    SELECT UPPER(countrycode) AS countrycode,
+                           MAX(country) AS country,
+                           count(*) AS total
+                    FROM stations WHERE is_active = true AND UPPER(countrycode) IN ({placeholders})
+                    GROUP BY UPPER(countrycode)
+                    ORDER BY total DESC
                 """, ccodes)
             else:
                 cur.execute("""
-                    SELECT countrycode, country, count(*) as total
-                    FROM stations WHERE is_active = true
-                    GROUP BY countrycode, country
-                    ORDER BY count(*) DESC
+                    SELECT UPPER(countrycode) AS countrycode,
+                           MAX(country) AS country,
+                           count(*) AS total
+                    FROM stations WHERE is_active = true AND countrycode IS NOT NULL AND UPPER(countrycode) NOT IN ('XX', 'AQ', 'UN')
+                    GROUP BY UPPER(countrycode)
+                    ORDER BY total DESC
                 """)
             rows = cur.fetchall()
         return {"data": [dict(r) for r in rows]}
@@ -3455,25 +3459,25 @@ _LANG_NAMES = {
 
 
 @app.get("/api/v1/continents")
-@_api_ttl_cache(ttl=3600)
+@_api_ttl_cache(ttl=60)
 def list_continents():
     """各大洲活跃电台数（003 探索页大洲磁贴数据；大洲映射静态零成本）"""
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT countrycode, count(*) AS total
+                SELECT UPPER(countrycode) AS countrycode, count(*) AS total
                 FROM stations WHERE is_active = true AND countrycode IS NOT NULL AND countrycode != ''
-                GROUP BY countrycode
+                GROUP BY UPPER(countrycode)
             """)
-            by_cc = {r["countrycode"].upper(): r["total"] for r in cur.fetchall()}
+            by_cc = {r["countrycode"]: r["total"] for r in cur.fetchall()}
+            # 剔除不属于任何大洲的码（保持 tile 之和 = 各大洲国家磁贴之和的不变式）
+            by_cc = {k: v for k, v in by_cc.items() if k in {c for cs in _CONTINENT_COUNTRIES.values() for c in cs}}
     finally:
         conn.close()
     data = []
     for name, ccodes in _CONTINENT_COUNTRIES.items():
         total = sum(by_cc.get(c, 0) for c in ccodes)
-        # 2026-11-22：小写脏码计入所属大洲，与 /countries?continent= 查询口径一致
-        total += sum(by_cc.get(c, 0) for c in _COUNTRY_CONTINENT_BY_NAME if _COUNTRY_CONTINENT_BY_NAME[c] == name)
         data.append({"continent": name, "total": total})
     order = ["asia", "europe", "africa", "north_america", "south_america", "oceania"]
     data.sort(key=lambda d: order.index(d["continent"]) if d["continent"] in order else 99)
@@ -3743,21 +3747,23 @@ _COUNTRY_CONTINENT = {
     "TJ": "asia", "TH": "asia", "TL": "asia", "TR": "asia", "TM": "asia",
     "AE": "asia", "UZ": "asia", "VN": "asia", "YE": "asia",
     # 2026-11-22 补全：属地/领地归母国大洲（消除探索页大洲磁贴与各国之和的口径差）
-    "IO": "asia", "TF": "asia",  # 英属印度洋领地、法属南部领地
+    "IO": "asia",  # 英属印度洋领地
     # 欧洲 Europe
     "AL": "europe", "AD": "europe", "AT": "europe", "BY": "europe",
     "BE": "europe", "BA": "europe", "BG": "europe", "HR": "europe",
     "CZ": "europe", "DK": "europe", "EE": "europe", "FI": "europe",
-    "FR": "europe", "DE": "europe", "GR": "europe", "HU": "europe",
-    "IS": "europe", "IE": "europe", "IT": "europe", "LV": "europe",
+    "FR": "europe", "DE": "europe", "HU": "europe",
+    "IS": "europe", "IE": "europe", "LV": "europe",
     "LI": "europe", "LT": "europe", "LU": "europe", "MT": "europe",
     "MD": "europe", "MC": "europe", "ME": "europe", "NL": "europe",
     "MK": "europe", "NO": "europe", "PL": "europe", "PT": "europe",
     "RO": "europe", "RU": "europe", "SM": "europe", "RS": "europe",
     "SK": "europe", "SI": "europe", "ES": "europe", "SE": "europe",
     "CH": "europe", "UA": "europe", "GB": "europe", "VA": "europe", "XK": "europe",
-    "FO": "europe", "GI": "europe", "GG": "europe", "IM": "europe", "JE": "europe",
-    "GP": "europe", "RE": "europe",  # 属地/领地归母国大洲：法罗/直布罗陀/格西/马恩/泽西/瓜德罗普/留尼汪
+    "AX": "europe", "FO": "europe", "GI": "europe", "GG": "europe", "IM": "europe", "JE": "europe",
+    "GR": "europe", "IT": "europe",  # 补齐映射表遗漏的主权国家码
+    "GP": "europe", "RE": "europe", "GF": "europe", "MQ": "europe", "YT": "europe",
+    # 属地/领地归母国大洲：法罗/直布罗陀/格西/马恩/泽西/瓜德罗普/留尼汪/法属圭亚那/马提尼克/马约特
     # 非洲 Africa
     "DZ": "africa", "AO": "africa", "BJ": "africa", "BW": "africa",
     "BF": "africa", "BI": "africa", "CV": "africa", "CM": "africa",
@@ -3785,7 +3791,8 @@ _COUNTRY_CONTINENT = {
     "BM": "north_america", "KY": "north_america", "AW": "north_america",
     "CW": "north_america", "SX": "north_america", "PR": "north_america",
     "VI": "north_america", "PM": "north_america",
-    "MS": "north_america",  # 蒙特塞拉特（英属·加勒比）
+    "AI": "north_america", "MS": "north_america", "VG": "north_america",
+    # 属地/领地归母洲：安圭拉/蒙特塞拉特/英属维尔京群岛（英属·加勒比）
     # 南美洲 South America
     "AR": "south_america", "BO": "south_america", "BR": "south_america",
     "CL": "south_america", "CO": "south_america", "EC": "south_america",
@@ -3799,7 +3806,8 @@ _COUNTRY_CONTINENT = {
     "TV": "oceania", "VU": "oceania", "NC": "oceania", "PF": "oceania",
     "GU": "oceania", "AS": "oceania", "MP": "oceania", "CK": "oceania",
     "CC": "oceania", "CX": "oceania", "FK": "oceania", "NU": "oceania",
-    "SH": "oceania", "UM": "oceania", "WF": "oceania",  # 属地/领地归母洲：科斯雷/圣诞岛/福克兰/纽埃/圣赫勒拿/美属远海小岛/瓦利斯-富图纳
+    "SH": "oceania", "TF": "oceania", "UM": "oceania", "WF": "oceania",
+    # 属地/领地归母洲：科斯雷/圣诞岛/福克兰(南大西洋·英属)/纽埃/圣赫勒拿/法属南部领地/美属远海小岛/瓦利斯-富图纳
 }
 # 大洲 → 国家代码列表（支持前端直接按大洲筛选）
 _CONTINENT_COUNTRIES = {}
