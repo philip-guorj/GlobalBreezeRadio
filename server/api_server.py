@@ -2233,7 +2233,7 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
             # 但每次都现场生成新的随机 session_id，按 session 永远匹配不到上一行：
             # 于是每次上报都新插一行，每行都是「本会话累计时长」，SUM 后成倍虚高
             # （实测单用户一天 32.5h、真实 3.3h；全库 77 人、475 行受影响）。
-            # 回退判定（同 user + 同 station，最近 10 分钟内的最新一行）：
+            # 回退判定（同 user + 同 station，最近 2 小时内的最新一行）：
             #   累计上报的时长增长应与墙上时间同步，即
             #   本次时长 ≈ 上一行时长 + 距上一行的秒数（±CONTINUATION_TOL_SEC 抖动）。
             # 满足才合并；「切走再切回同一台」的新会话时长从头算、远小于该期望值，
@@ -2244,7 +2244,7 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                               EXTRACT(EPOCH FROM (NOW() - played_at))::int
                        FROM user_history
                        WHERE user_id = %s AND station_id = %s
-                         AND played_at > NOW() - INTERVAL '10 minutes'
+                         AND played_at > NOW() - INTERVAL '2 hours'
                        ORDER BY played_at DESC LIMIT 1""",
                     (uid, resolved_sid),
                 )

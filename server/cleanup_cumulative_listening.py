@@ -35,7 +35,7 @@ try:
 except ImportError:
     pass
 
-MAX_GAP_SEC = 600      # 只折叠 10 分钟内的相邻上报
+MAX_GAP_SEC = 7200     # 只折叠 2 小时内的相邻上报（单会话上限）
 TOL_SEC = 120          # 允许的「增量 vs 间隔」抖动（网络延迟/上报排队）
 IDLE_MARK = "idle-farm"
 
