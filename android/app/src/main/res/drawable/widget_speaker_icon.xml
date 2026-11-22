@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 小组件左侧「喇叭」图标（用户 1659 要求：App 图标缩小一点，看起来精致）。
+<!-- 小组件左侧「喇叭」图标（用户 1659 要求：App 图标缩小一点；1660：再稍微大一点 + 靠左上角）。
      为什么不用布局里的 android:padding：
        AppWidgetHostView.updateAppWidget() 只在 layoutId 变化时重新 inflate，
        layoutId 不变就复用 launcher 里已有的 View 树、只 apply actions。
@@ -7,10 +7,12 @@
        （1658 把 padding 3dp→5dp，用户实测「还是没缩小」，就是这个原因）。
      改法：用 inset 包一层，由 Provider 通过 setImageViewResource 作为 action 每次下发，
      不依赖重新 inflate，对已存在的实例立即生效。
-     inset 用 dp（不用百分比）：minSdk 24，fraction 形式的 inset 需要 API 26。 -->
+     尺寸：inset 7dp（1659 是 10dp，用户反馈「再稍微大一点」）。
+     inset 用 dp（不用百分比）：minSdk 24，fraction 形式的 inset 需要 API 26。
+     位置：靠左上角由布局的 scaleType="fitStart" 决定（fitCenter 会居中）。 -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@mipmap/ic_launcher"
-    android:insetLeft="10dp"
-    android:insetRight="10dp"
-    android:insetTop="10dp"
-    android:insetBottom="10dp" />
+    android:insetLeft="7dp"
+    android:insetRight="7dp"
+    android:insetTop="7dp"
+    android:insetBottom="7dp" />

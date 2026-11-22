@@ -29,50 +29,58 @@
         android:orientation="horizontal"
         android:padding="8dp">
 
-        <!-- ===== 左列：喇叭 + 品牌两行（中文在上、英文在下） ===== -->
-        <!-- paddingBottom 8dp：把品牌双行整体上移，与卡片下沿留白（用户 1614 要求） -->
+        <!-- ===== 左列：喇叭（贴左上角）+ 品牌两行（垂直居中） ===== -->
+        <!-- 1660 用户要求：图标靠左上角；「寰宇听风 / GLOBAL BREEZE」上移到上下居中。
+             做法：图标给固定高度（不再 weight 撑满），品牌块用 weight=1 吃掉剩余高度 +
+             gravity=center_vertical，两行就居中在图标以下的剩余空间里（不会压到图标）。 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="30"
-            android:paddingBottom="8dp"
             android:orientation="vertical">
 
             <ImageView
                 android:id="@+id/widget_speaker"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:scaleType="fitCenter"
-                android:padding="5dp"
+                android:layout_height="72dp"
+                android:scaleType="fitStart"
+                android:padding="2dp"
                 android:src="@mipmap/ic_launcher"
                 android:contentDescription="@string/widget_placeholder" />
 
-            <TextView
-                android:id="@+id/widget_brand_cn"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:singleLine="true"
-                android:includeFontPadding="false"
-                android:paddingTop="2dp"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="#E8EAEF"
-                android:text="@string/widget_brand_cn" />
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/widget_brand_en"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:textSize="8sp"
-                android:letterSpacing="0.06"
-                android:textColor="#A8ADB8"
-                android:text="@string/widget_brand_en" />
+                <TextView
+                    android:id="@+id/widget_brand_cn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:includeFontPadding="false"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="#E8EAEF"
+                    android:text="@string/widget_brand_cn" />
+
+                <TextView
+                    android:id="@+id/widget_brand_en"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:paddingTop="1dp"
+                    android:textSize="8sp"
+                    android:letterSpacing="0.06"
+                    android:textColor="#A8ADB8"
+                    android:text="@string/widget_brand_en" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- ===== 右列三行：台名窗 / 三旋钮 / 换源胶囊 ===== -->
