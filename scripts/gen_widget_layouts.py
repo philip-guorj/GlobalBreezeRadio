@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gen_widget_layouts.py — 由 radio_widget.xml 生成三份主题布局。
+"""gen_widget_layouts.py — 由 radio_widget.xml 生成三份主题布局（silver / orange / dark）。
 
 背景（务必先读再改布局）：
     Android 的 AppWidgetHostView.updateAppWidget() 会比较 RemoteViews 的 layoutId，
@@ -34,8 +34,6 @@ THEMES = {
                    src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2'),
     'dark': dict(body='widget_body_bg_dark', name='widget_name_box_bg_dark',
                  src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8'),
-    'white': dict(body='widget_body_bg_white', name='widget_name_box_bg_white',
-                  src='widget_src_box_bg_white', cn='#33363D', en='#4A4E57'),
 }
 
 HEADER = (

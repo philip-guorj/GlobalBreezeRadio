@@ -83,16 +83,15 @@ public final class WidgetStateStore {
         return normalizeTheme(prefs(c).getString(KEY_THEME, THEME_SILVER));
     }
 
-    /** 只接受已知主题值，非法值（含 null / 旧版本残留）一律回落亮银，避免 widget 取不到资源。 */
+    /** 只接受已知主题值，非法值（含 null / 旧版本残留 / 已下线的 white）一律回落亮银，避免 widget 取不到资源。 */
     private static String normalizeTheme(String t) {
-        if (THEME_ORANGE.equals(t) || THEME_DARK.equals(t) || THEME_WHITE.equals(t)) return t;
+        if (THEME_ORANGE.equals(t) || THEME_DARK.equals(t)) return t;
         return THEME_SILVER;
     }
 
     public static final String THEME_SILVER = "silver";
     public static final String THEME_ORANGE = "orange";
     public static final String THEME_DARK = "dark";
-    public static final String THEME_WHITE = "white";
 
     /** 按 uuid 在列表中找台；找不到返回 null。 */
     public static JSONObject findByUuid(String json, String uuid) {

@@ -236,8 +236,7 @@
         var _themeNames = {
             silver: t('mineWidgetThemeSilver', '亮银'),
             orange: t('mineWidgetThemeOrange', '橙红'),
-            dark: t('mineWidgetThemeDark', '深空灰'),
-            white: t('mineWidgetThemeWhite', '纯白')
+            dark: t('mineWidgetThemeDark', '深空灰')
         };
         var _themeBtns = document.querySelectorAll('.mine-widget-theme');
         for (var _ti = 0; _ti < _themeBtns.length; _ti++) {

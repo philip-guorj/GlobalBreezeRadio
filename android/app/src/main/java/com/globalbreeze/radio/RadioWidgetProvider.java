@@ -144,7 +144,6 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         String theme = WidgetStateStore.getTheme(context);
         int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout_orange
                 : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout_dark
-                : (WidgetStateStore.THEME_WHITE.equals(theme)) ? R.layout.widget_layout_white
                 : R.layout.widget_layout_silver;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
 
@@ -169,6 +168,12 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         boolean playing = isPlaying();
         views.setImageViewResource(R.id.widget_play,
                 playing ? R.drawable.widget_knob_pause : R.drawable.widget_knob_play);
+        // 喇叭（App 图标）缩小：必须走 action 下发，不能改布局 XML 的 padding。
+        // updateAppWidget() 在 layoutId 不变时复用 launcher 里已 inflate 的 View 树、
+        // 只 apply actions —— 1658 把 padding 3dp→5dp 因此对已放好的小组件毫无效果。
+        // widget_speaker_icon 是 inset 包了一层的 ic_launcher，作为 action 每次更新都重新下发
+        // （widget_speaker 自 1620 就存在，旧树里 findViewById 一定能命中，不会抛 apply 异常）。
+        views.setImageViewResource(R.id.widget_speaker, R.drawable.widget_speaker_icon);
         views.setContentDescription(R.id.widget_play,
                 playing ? context.getString(R.string.widget_pause) : context.getString(R.string.widget_play));
 

@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1659 | 7.4.6 | 2026-11-22 | patch | 小组件：喇叭图标改走 inset drawable + action 下发（真机生效，不再依赖重新 inflate）；去掉纯白主题（回退为三色板） |
 | 1658 | 7.4.5 | 2026-11-22 | patch | 小组件：喇叭图标 padding 3dp→5dp 观感缩小；橙红主题色板与品牌红对齐；新增纯白主题（4 色板）；帮助文案补纯白；i18n 同步 |
 | 1657 | 7.4.4 | 2026-11-22 | patch | 同 ID+电台 24h 只保留 1 条 2h：上报侧拒收（已有 ≥7200s 不再插新行），统计侧过滤 idle-farm 打标行，清洗脚本删 idle-farm 行 |
 | 1656 | 7.4.3 | 2026-11-22 | patch | 收听历史按 session 去重：上报侧合并键改 device_id+session_id（不再按 IP，避免出口 IP 轮转导致同 session 拆多行），统计侧 get_listening_hourly/hour_detail 按 (scope,session,station) 取 MAX 去重，新增 cleanup_duplicate_listening.py 历史清洗脚本 |

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 机身底色 · 纯白主题：纯白 + 浅灰描边（精致、与图标白底协调） -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#FFFFFF" />
-    <corners android:radius="14dp" />
-    <stroke android:width="2dp" android:color="#D8DBE2" />
-</shape>
