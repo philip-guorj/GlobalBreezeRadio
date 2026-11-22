@@ -18,7 +18,7 @@
 用法：
     改完 radio_widget.xml（silver 版，作为模板）后运行
         python3 scripts/gen_widget_layouts.py
-    会覆盖 res/layout/widget_layout_{silver,orange,dark}.xml。
+    会覆盖 res/layout/widget_layout2_{silver,orange,dark}.xml。
 """
 import os
 import re
@@ -28,13 +28,14 @@ SRC = os.path.join(ROOT, 'android/app/src/main/res/layout/radio_widget.xml')
 OUT_DIR = os.path.dirname(SRC)
 
 THEMES = {
-    # 1664：time = 台名行右端时钟/倒计时区字色（比台名低调一档，倒计时时仍清晰）
+    # 1664/1667：time = 台名行右端时钟/倒计时区字色
+    # 1667 视觉修正：字号 9→11sp、字色提亮（银→品牌中文色 #33363D / 橙 #7A5548 / 深灰 #4A4E57）
     'silver': dict(body='widget_body_bg_silver', name='widget_name_box_bg_silver',
-                   src='widget_src_box_bg_silver', cn='#33363D', en='#4A4E57', time='#5A5E68'),
+                   src='widget_src_box_bg_silver', cn='#33363D', en='#4A4E57', time='#33363D'),
     'orange': dict(body='widget_body_bg_orange', name='widget_name_box_bg_orange',
-                   src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2', time='#9C7B6B'),
+                   src='widget_src_box_bg_orange', cn='#FFF3E8', en='#F0DDD2', time='#7A5548'),
     'dark': dict(body='widget_body_bg_dark', name='widget_name_box_bg_dark',
-                 src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8', time='#8A909C'),
+                 src='widget_src_box_bg_dark', cn='#E8EAEF', en='#A8ADB8', time='#4A4E57'),
 }
 
 HEADER = (
@@ -61,7 +62,7 @@ def main():
                       'android:src="@drawable/%s"' % c['src'])
         s = s.replace('android:textColor="#33363D"', 'android:textColor="%s"' % c['cn'])
         s = s.replace('android:textColor="#4A4E57"', 'android:textColor="%s"' % c['en'])
-        # 1664：台名行右端时钟/倒计时区（widget_time）按主题换字色
+        # 1667：widget_time（台名行右端时钟/倒计时区）字色按主题，模板基色 #5A5E68 仅此一处
         s = s.replace('android:textColor="#5A5E68"', 'android:textColor="%s"' % c['time'])
         s = re.sub(r'^<FrameLayout', HEADER.format(theme=theme) + '<FrameLayout', s, count=1)
 
