@@ -8522,7 +8522,7 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
 .pl-sub-trans:empty, .pl-sub-orig:empty { display: none; }
 
 /* ===== 字幕 SVIP 购买弹窗（¥10/月，仅网站/Android App）===== */
-.br-sub-buy { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center;
+.br-sub-buy { position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center;
     padding: 16px; background: rgba(10,12,16,.45); }
 .br-sub-buy-card { width: min(92vw, 340px); background: #fff; border-radius: 16px; padding: 18px 18px 14px;
     text-align: center; font: 14px/1.5 -apple-system, Segoe UI, sans-serif; color: #1d2026;
