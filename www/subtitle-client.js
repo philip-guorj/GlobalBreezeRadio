@@ -35,6 +35,8 @@
         switching: false,
         wlIds: null,
         usedSec: 0,
+        trialUsed: 0,
+        trialMode: false,
         quotaDate: '',
         lastTickAt: 0,
         switchedToHls: false,
@@ -102,6 +104,8 @@
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
     // 开放台白名单（收藏 ∪ 近 7 天 TOP50，由服务端算）+ 每日额度
     var DAILY_LIMIT_MIN = 60;       // 每人每天字幕时长上限（分钟）
+    var TRIAL_LIMIT_SEC = 15 * 60;  // VIP 可试用 15 分钟（字幕仍属 SVIP 单独权益）
+    var TRIAL_KEY = 'br_sub_trial';
     var WL_KEY = 'br_sub_whitelist';
     var QUOTA_KEY = 'br_sub_quota';
 
@@ -332,8 +336,27 @@
         ensureUi();
         if (st.on) { stop(true); return; }
         if (isEntitled() === true) { start(); return; }
-        if (isEntitled() === false) { askPurchase(); return; }
-        loadStatus(function (ok) { if (ok) start(); else askPurchase(); });
+        if (isEntitled() === false) {
+            // VIP 非 SVIP：给 30 分钟试用额度
+            if (isVip() && trialLeft() > 0) {
+                st.trialMode = true;
+                start();
+                toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                return;
+            }
+            askPurchase();
+            return;
+        }
+        loadStatus(function (ok) {
+            if (ok) { start(); return; }
+            if (isVip() && trialLeft() > 0) {
+                st.trialMode = true;
+                start();
+                toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                return;
+            }
+            askPurchase();
+        });
     }
 
     function askPurchase() {
@@ -357,6 +380,7 @@
         if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
 
         loadQuota();
+        loadTrial();
         if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
             toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3000);
             return;
@@ -491,6 +515,18 @@
             var delta = Math.min(2, (now - st.lastTickAt) / 1000);
             if (delta > 0) {
                 st.usedSec += delta;
+                if (st.trialMode) {
+                    st.trialUsed += delta;
+                    saveTrial();
+                    if (st.trialUsed >= TRIAL_LIMIT_SEC) {
+                        st.trialMode = false;
+                        saveQuota();
+                        stop(false);
+                        toast(t('subtitleTrialEnd', 'VIP 试用 15 分钟已用完，字幕是 SVIP 单独权益，需 ¥10/月 开通'), 'info', 4500);
+                        askPurchase();
+                        return;
+                    }
+                }
                 if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
                     saveQuota();
                     stop(false);
@@ -562,6 +598,18 @@
         if (hlsPrefer(station)) return true;
         return st.wlIds.indexOf(String(station && station.id)) >= 0;
     }
+
+    function isVip() {
+        try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
+        catch (e) { return false; }
+    }
+    function loadTrial() {
+        try { st.trialUsed = Number(localStorage.getItem(TRIAL_KEY) || 0) || 0; } catch (e) { st.trialUsed = 0; }
+    }
+    function saveTrial() {
+        try { localStorage.setItem(TRIAL_KEY, String(Math.round(st.trialUsed))); } catch (e) { /* ignore */ }
+    }
+    function trialLeft() { return Math.max(0, TRIAL_LIMIT_SEC - st.trialUsed); }
 
     function loadQuota() {
         try {
@@ -664,6 +712,7 @@
         loadStatus();
         loadWhitelist();
         loadQuota();
+        loadTrial();
         setInterval(function () {
             ensureUi();  // 极简播放页是懒创建的：每次检查一次，出现后接管 UI
             var ok = supportedStation();
