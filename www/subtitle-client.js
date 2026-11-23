@@ -16,7 +16,7 @@
     'use strict';
 
     var WORKER = 'https://subtitle.breezeradio.com.cn';
-    var POLL_MS = 2000;
+    var POLL_MS = 1200;   // 预热更快；命中缓存时请求很便宜
     var TICK_MS = 500;
 
     var st = {
@@ -27,6 +27,7 @@
         tickTimer: null,
         pending: [],
         unsupported: 0,
+        dueAt: 0,
         latestSn: 0,
         avgDur: 6.4,
         snOffset: 3,
@@ -277,6 +278,11 @@
                 ? ((c.sn < f.sn) || (c.sn === f.sn && (t - f.start) * 1000 >= LEAD_MS))
                 : (c.sn <= sn);
             if (!due) break;
+            // 统一延后 LEAD_MS 再上屏：整段文字在分片一开始就显示，会比真正
+            // 说到那句话早几秒（用户反馈「字幕领先」的主要残余来源）。
+            if (!st.dueAt) st.dueAt = Date.now() + LEAD_MS;
+            if (Date.now() < st.dueAt) break;
+            st.dueAt = 0;
             st.pending.shift();
             // 落后超过 2 段的字幕直接丢弃，避免积压后一次性刷屏
             if (f && c.sn < f.sn - 2) continue;
