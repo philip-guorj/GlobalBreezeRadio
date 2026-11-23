@@ -101,6 +101,20 @@
         return (a && a._hls) || null;
     }
 
+    /** APK 用 ExoPlayer 播（没有 hls.js）：只要原生桥在、且在播，就算可用 */
+    function nativePlayer() {
+        if (hlsRef()) return null;
+        var rp = window.RadioPlayer;
+        return (rp && typeof rp.isPlaying === 'function') ? rp : null;
+    }
+
+    function isPlayingNow() {
+        var np = nativePlayer();
+        if (np) { try { return !!np.isPlaying(); } catch (e) { return false; } }
+        var a = audioEl();
+        return !!(a && !a.paused);
+    }
+
     /** 字幕 Worker 要的是「原始 HLS 地址」：优先 url_resolved/url 里的 .m3u8，
      *  因为 resolveStreamUrl 在 https 页面里会把 http 流改写成 /proxy/audio 代理地址，
      *  那个地址 Worker 拉不了、也不是播放列表本身。 */
@@ -152,7 +166,20 @@
             if (st.latestSn && f.sn <= st.latestSn) st.snOffset = st.latestSn - f.sn;
             return f.sn;
         }
-        if (st.latestSn) return Math.max(1, st.latestSn - (st.snOffset || 3));
+        if (st.latestSn) {
+            var np = nativePlayer();
+            if (np) {
+                try {
+                    var pos = (typeof np.getPlaybackPositionMs === 'function') ? Number(np.getPlaybackPositionMs()) : -1;
+                    var dur = (typeof np.getPlaybackDurationMs === 'function') ? Number(np.getPlaybackDurationMs()) : -1;
+                    if (pos >= 0 && dur > pos) {
+                        var latSec = (dur - pos) / 1000;   // ExoPlayer：直播窗口剩余时长 ≈ 落后直播边缘
+                        return Math.max(1, st.latestSn - Math.round(latSec / (st.avgDur || 6.4)));
+                    }
+                } catch (e) { /* 老 APK 没有这两个方法 → 走默认偏移 */ }
+            }
+            return Math.max(1, st.latestSn - (st.snOffset || 3));
+        }
         var h = hlsRef();
         if (h && h.fragPlaying && typeof h.fragPlaying.sn === 'number') return h.fragPlaying.sn;
         return st.lastSn || 0;
@@ -328,7 +355,7 @@
         if (!st.on) return;
         var a = audioEl();
         if (!a) return;
-        if (a.paused) return; // 暂停不清屏，恢复后继续
+        if (!isPlayingNow()) return; // 暂停不清屏，恢复后继续
         var f = fragAtPlayback();
         var sn = currentSn();
         if (!sn) return;
@@ -359,7 +386,7 @@
         var station = currentStation();
         if (!station) return false;
         if (!/\.m3u8/i.test(streamUrl(station))) return false;
-        return !!hlsRef();
+        return !!(hlsRef() || nativePlayer());
     }
 
     // ---------- 购买弹窗（¥10/月，手动续费）----------
