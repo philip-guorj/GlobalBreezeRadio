@@ -8512,8 +8512,10 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     font: 600 10px/1.4 -apple-system, Segoe UI, sans-serif; letter-spacing: .6px;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.pl-cc[aria-pressed="true"] { background: currentColor; border-color: currentColor; }
-.pl-cc[aria-pressed="true"]::after { content: ""; }
+.pl-cc[aria-pressed="true"] { background: #111; border-color: #111; color: #fff; }
+@media (prefers-color-scheme: dark) {
+    .pl-cc[aria-pressed="true"] { background: #e6edf3; border-color: #e6edf3; color: #111; }
+}
 .pl-subtext { min-height: 0; }
 .pl-sub-trans { font-size: 15px; line-height: 1.45; color: var(--gray-800, #2a2e34); }
 .pl-sub-orig { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--gray-500, #8a9099); }
