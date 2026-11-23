@@ -32,6 +32,8 @@
         latestSn: 0,
         avgDur: 6.4,
         snOffset: 3,
+        switching: false,
+        switchedToHls: false,
         probed: false,
         shownSn: 0,
         shown: null,
@@ -51,6 +53,16 @@
     // ---------- SVIP 权益（字幕单独购买，与 VIP 完全无关）----------
     // 服务端：/api/v2/subtitle/status（账号级，来自 vip_orders 的 subtitle 订单）；
     // 沙箱测试通道：?sub=1 或 localStorage 标记。
+    /** 个别台主播放是 MP3（无分片序号，无法对齐），但它有同一路的 HLS 变体。
+     *  BBC World Service 主条目(232342)就是 MP3，HLS 128k 变体与它同播。
+     *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
+    var HLS_PREFER = {
+        '232342': 'http://as-hls-ww-live.akamaized.net/pool_87948813/live/ww/bbc_world_service/bbc_world_service.isml/bbc_world_service-audio%3d96000.norewind.m3u8'
+    };
+    function hlsPrefer(station) {
+        return (station && HLS_PREFER[String(station.id)]) || '';
+    }
+
     /** API 基址：APK 的 WebView origin 是 https://localhost，相对路径会打到本地壳，
      *  必须用 getApiUrl() 的绝对地址（沙箱/生产由构建时域名改写决定）。 */
     function apiBase() {
@@ -132,6 +144,8 @@
         if (!station) return '';
         var raw = station.url_resolved || station.url || '';
         if (/\.m3u8/i.test(raw)) return raw;
+        var pref = hlsPrefer(station);
+        if (pref) return pref;
         try { return (window.resolveStreamUrl && window.resolveStreamUrl(station)) || ''; } catch (e) { return ''; }
     }
 
@@ -271,6 +285,13 @@
     function start() {
         var station = currentStation();
         if (!station) return;
+        var rawUrl = station.url_resolved || station.url || '';
+        var pref = hlsPrefer(station);
+        // MP3 主条目 + 有 HLS 变体：先切到 HLS 变体（同一路节目），否则没法对齐
+        if (!/\.m3u8/i.test(rawUrl) && pref && !st.switchedToHls) {
+            switchToHlsThenStart(station, pref, rawUrl);
+            return;
+        }
         var url = streamUrl(station);
         if (!/\.m3u8/i.test(url)) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
         if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
@@ -288,6 +309,42 @@
         st.pollTimer = setInterval(poll, POLL_MS);
         st.tickTimer = setInterval(tick, TICK_MS);
         poll();
+    }
+
+    /** 切到同台的 HLS 变体，等 hls.js/原生就绪后再开字幕；失败回退原地址。 */
+    function switchToHlsThenStart(station, hlsUrl, originalUrl) {
+        if (st.switching) return;
+        st.switching = true;
+        window.__BR = window.__BR || {};
+        window.__BR._subtitleSwitching = true;
+        try {
+            if (typeof window.playStationByUrl === 'function') {
+                window.playStationByUrl(hlsUrl, station.name || '', station.favicon || '', station.id, {});
+            }
+        } catch (e) { /* ignore */ }
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries++;
+            if (hlsRef() || (nativePlayer() && tries >= 4)) {
+                clearInterval(timer);
+                st.switching = false;
+                window.__BR._subtitleSwitching = false;
+                st.switchedToHls = true;
+                start();
+                return;
+            }
+            if (tries >= 20) {
+                clearInterval(timer);
+                st.switching = false;
+                window.__BR._subtitleSwitching = false;
+                toast(t('subtitleUnsupported', '该电台暂不支持字幕'));
+                try {
+                    if (typeof window.playStationByUrl === 'function') {
+                        window.playStationByUrl(originalUrl, station.name || '', station.favicon || '', station.id, {});
+                    }
+                } catch (e) { /* ignore */ }
+            }
+        }, 500);
     }
 
     function stop(notify) {
@@ -383,6 +440,7 @@
         var station = currentStation();
         if (!station) return false;
         if (!/\.m3u8/i.test(streamUrl(station))) return false;
+        if (hlsPrefer(station) && !window.__BR._subtitleSwitching) return true;
         return !!(hlsRef() || nativePlayer());
     }
 
