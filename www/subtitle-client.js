@@ -522,8 +522,8 @@
                         st.trialMode = false;
                         saveQuota();
                         stop(false);
-                        toast(t('subtitleTrialEnd', 'VIP 试用 15 分钟已用完，字幕是 SVIP 单独权益，需 ¥10/月 开通'), 'info', 4500);
-                        askPurchase();
+                        try { toast(t('subtitleTrialEnd', 'VIP 试用 15 分钟已用完，字幕是 SVIP 单独权益，需 ¥10/月 开通'), 'info', 4500); } catch (e) { /* ignore */ }
+                        setTimeout(function () { try { askPurchase(); } catch (e) { /* ignore */ } }, 0);
                         return;
                     }
                 }
