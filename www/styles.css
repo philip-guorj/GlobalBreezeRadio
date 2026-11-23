@@ -8501,3 +8501,20 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     .br-sub-btn { background: rgba(30,33,40,.92); color: #e6edf3; border-color: #3a3f47; }
     .br-sub-btn.br-sub-on { background: #e6edf3; color: #111; border-color: #e6edf3; }
 }
+
+/* ===== 极简播放页 · 字幕（SVIP 单独权益）===== */
+.pl-subbox { margin: 10px auto 0; max-width: 92%; text-align: center; }
+.pl-subbox[hidden] { display: none; }
+.pl-cc {
+    display: inline-block; margin-bottom: 6px; padding: 2px 9px;
+    border-radius: 10px; border: 1px solid var(--gray-300, #d0d4da);
+    background: transparent; color: var(--gray-600, #5b616a);
+    font: 600 10px/1.4 -apple-system, Segoe UI, sans-serif; letter-spacing: .6px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.pl-cc[aria-pressed="true"] { background: currentColor; border-color: currentColor; }
+.pl-cc[aria-pressed="true"]::after { content: ""; }
+.pl-subtext { min-height: 0; }
+.pl-sub-trans { font-size: 15px; line-height: 1.45; color: var(--gray-800, #2a2e34); }
+.pl-sub-orig { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--gray-500, #8a9099); }
+.pl-sub-trans:empty, .pl-sub-orig:empty { display: none; }

@@ -47,11 +47,13 @@
         if (typeof window.showToast === 'function') window.showToast(msg, type || 'info', ms || 2600);
     }
 
-    // ---------- SVIP 权益（占位：服务端 SVIP 字段接入后替换这里）----------
+    // ---------- SVIP 权益（字幕单独购买，与 VIP 完全无关）----------
+    // 注意：这里刻意不读 Entitlement.isVip()——字幕是 SVIP 单独权益，
+    // 普通 VIP 不包含。服务端 SVIP 字段接入前用本地标记占位。
     function isEntitled() {
         try {
             if (new URLSearchParams(location.search).get('sub') === '1') return true; // 沙箱测试通道
-            return localStorage.getItem('br_subtitle_entitled') === '1';
+            return localStorage.getItem('br_svip_subtitle_entitled') === '1';
         } catch (e) { return false; }
     }
 
@@ -128,11 +130,28 @@
     /** 字幕相对分片起点延后多少毫秒再上屏。
      *  一段 6.4s 音频的整段文字如果一进分片就显示，会比真正说到那句话早最多几秒；
      *  默认 1200ms 作为折中，可在控制台 BRSubtitle.setLeadMs(ms) 调。 */
-    var LEAD_MS = 1200;
+    var LEAD_MS = 0;
     try { var _lm = Number(localStorage.getItem('br_sub_lead_ms')); if (_lm > 0) LEAD_MS = _lm; } catch (e) { /* ignore */ }
 
     // ---------- UI ----------
+    function pureBox() {
+        var b = document.getElementById('plSubbox');
+        return (b && document.getElementById('plCcBtn')) ? b : null;
+    }
+
     function ensureUi() {
+        var box = pureBox();
+        if (box) {
+            var cc = document.getElementById('plCcBtn');
+            if (!cc.dataset.brWired) {
+                cc.dataset.brWired = '1';
+                cc.addEventListener('click', toggle);
+            }
+            // 极简播放页存在时不注入浮动按钮（字幕入口只在页内）
+            var fb = document.getElementById('brSubBtn');
+            if (fb && fb.style.display !== 'none') fb.style.display = 'none';
+            return;
+        }
         if (!document.getElementById('brSubBtn')) {
             var b = document.createElement('button');
             b.id = 'brSubBtn';
@@ -153,6 +172,9 @@
     }
 
     function showOverlay(trans, orig) {
+        var tEl = document.getElementById('plSubTrans');
+        var oEl = document.getElementById('plSubOrig');
+        if (tEl) { tEl.textContent = trans || ''; if (oEl) oEl.textContent = orig || ''; return; }
         var o = document.getElementById('brSubOverlay');
         if (!o) return;
         o.querySelector('.br-sub-trans').textContent = trans || '';
@@ -161,11 +183,15 @@
     }
 
     function hideOverlay() {
+        var tEl = document.getElementById('plSubTrans');
+        if (tEl) { tEl.textContent = ''; var oEl = document.getElementById('plSubOrig'); if (oEl) oEl.textContent = ''; return; }
         var o = document.getElementById('brSubOverlay');
         if (o) o.classList.remove('br-sub-visible');
     }
 
     function setBtnState(on) {
+        var cc = document.getElementById('plCcBtn');
+        if (cc) cc.setAttribute('aria-pressed', on ? 'true' : 'false');
         var b = document.getElementById('brSubBtn');
         if (!b) return;
         b.classList.toggle('br-sub-on', !!on);
@@ -307,13 +333,19 @@
         ensureUi();
         setBtnState(false);
         setInterval(function () {
-            var b = document.getElementById('brSubBtn');
-            if (!b) return;
+            ensureUi();  // 极简播放页是懒创建的：每次检查一次，出现后接管 UI
             var ok = supportedStation();
             var station = currentStation();
             var url = streamUrl(station);
             if (st.on && (!station || !/\.m3u8/i.test(url))) stop(false);
-            b.style.display = (ok || st.on) ? '' : 'none';
+            var box = document.getElementById('plSubbox');
+            if (box) {
+                box.hidden = !(ok || st.on);
+                var floatBtn = document.getElementById('brSubBtn');
+                if (floatBtn) floatBtn.style.display = 'none';
+            }
+            var b = document.getElementById('brSubBtn');
+            if (b) b.style.display = (ok || st.on) ? '' : 'none';
         }, 1000);
     }
 

@@ -782,6 +782,15 @@
                                 '<span class="pl-dial-q" id="plDialQ"></span>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
+                            // 字幕（SVIP 单独权益）：台名下方一行 CC 开关 + 字幕正文；
+                            // 只在 HLS 台显示，非 SVIP 点击弹开通提示。
+                            '<div class="pl-subbox" id="plSubbox" hidden>' +
+                                '<button type="button" class="pl-cc" id="plCcBtn" aria-pressed="false" aria-label="' + t('subtitle', '字幕') + '">CC</button>' +
+                                '<div class="pl-subtext" id="plSubtext" aria-live="polite">' +
+                                    '<div class="pl-sub-trans" id="plSubTrans"></div>' +
+                                    '<div class="pl-sub-orig" id="plSubOrig"></div>' +
+                                '</div>' +
+                            '</div>' +
                             // 1465：节目/曲目信息移出封面页（用户指定这不是封面该承担的信息）——见信息页 #plInfoQ 之后
                         '</div>' +
                         '<div class="pl-src" id="plSrc">' + srcBtns + '</div>' +
