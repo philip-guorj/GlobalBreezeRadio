@@ -101,7 +101,7 @@
      *  BBC World Service 主条目(232342)就是 MP3，HLS 128k 变体与它同播。
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
     // 开放台白名单（收藏 ∪ 近 7 天 TOP50，由服务端算）+ 每日额度
-    var DAILY_LIMIT_MIN = 120;      // 每人每天字幕时长上限（分钟）
+    var DAILY_LIMIT_MIN = 60;       // 每人每天字幕时长上限（分钟）
     var WL_KEY = 'br_sub_whitelist';
     var QUOTA_KEY = 'br_sub_quota';
 
@@ -123,6 +123,9 @@
     }
 
     function token() { try { return localStorage.getItem('brUserToken') || ''; } catch (e) { return ''; } }
+    function deviceId() {
+        try { return (typeof window.getOrCreateDeviceId === 'function' && window.getOrCreateDeviceId()) || ''; } catch (e) { return ''; }
+    }
     function loggedIn() { return !!token(); }
 
     function platform() {
@@ -440,12 +443,18 @@
         st.lastSn = sn || st.lastSn;
         var lp = langPair(currentStation());
         var q = WORKER + '/api/subtitle?sn=' + sn + '&url=' + encodeURIComponent(st.url)
-              + '&src=' + encodeURIComponent(lp.src) + '&dst=' + encodeURIComponent(lp.dst);
+              + '&src=' + encodeURIComponent(lp.src) + '&dst=' + encodeURIComponent(lp.dst)
+              + (deviceId() ? '&dev=' + encodeURIComponent(deviceId()) : '');
         fetch(q, { credentials: 'omit' })
             .then(function (r) { return r.json(); })
             .then(function (j) {
                 if (!st.on) return;
                 if (!j || !j.supported) {
+                    if (j && j.reason === 'daily_quota') {
+                        stop(false);
+                        toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3500);
+                        return;
+                    }
                     st.unsupported = (st.unsupported || 0) + 1;
                     if (st.unsupported >= 3) { stop(false); toast(t('subtitleUnsupported', '该电台暂不支持字幕')); }
                     return;
