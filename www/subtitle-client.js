@@ -205,21 +205,12 @@
                 cc.dataset.brWired = '1';
                 cc.addEventListener('click', toggle);
             }
-            // 极简播放页存在时不注入浮动按钮（字幕入口只在页内）
+            // 字幕入口只在极简播放页内；旧版浮动按钮一律移除
             var fb = document.getElementById('brSubBtn');
-            if (fb && fb.style.display !== 'none') fb.style.display = 'none';
+            if (fb) fb.remove();
             return;
         }
-        if (!document.getElementById('brSubBtn')) {
-            var b = document.createElement('button');
-            b.id = 'brSubBtn';
-            b.type = 'button';
-            b.className = 'br-sub-btn';
-            b.textContent = 'CC';
-            b.setAttribute('aria-label', t('subtitle', '字幕'));
-            b.addEventListener('click', toggle);
-            document.body.appendChild(b);
-        }
+        // 极简页还没创建时：不要注入任何浮动入口（用户反馈迷你栏上方多一个 CC）
         if (!document.getElementById('brSubOverlay')) {
             var o = document.createElement('div');
             o.id = 'brSubOverlay';
@@ -250,10 +241,6 @@
     function setBtnState(on) {
         var cc = document.getElementById('plCcBtn');
         if (cc) cc.setAttribute('aria-pressed', on ? 'true' : 'false');
-        var b = document.getElementById('brSubBtn');
-        if (!b) return;
-        b.classList.toggle('br-sub-on', !!on);
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
 
     // ---------- 主流程 ----------
@@ -403,8 +390,10 @@
               '<img class="br-sub-buy-qr" alt="WeChat" src="' + qr + '">' +
               '<div class="br-sub-buy-price">' + esc(t('subtitleBuyPrice', '扫码支付 ¥10（备注里可写邮箱）')) + '</div>' +
               '<input class="br-sub-buy-email" id="brSubEmail" type="email" placeholder="' + esc(t('subtitleBuyEmail', '邮箱（用于开通通知，可选）')) + '">' +
-              '<label class="br-sub-buy-file">' + esc(t('subtitleBuyPick', '上传付款成功截图')) +
+              '<label class="br-sub-buy-file" for="brSubFile">' +
+                '<span class="br-sub-buy-filetxt" id="brSubFileTxt">' + esc(t('subtitleBuyPick', '上传付款成功截图')) + '</span>' +
                 '<input id="brSubFile" type="file" accept="image/*" hidden></label>' +
+              '<img class="br-sub-buy-preview" id="brSubPreview" alt="" hidden>' +
               '<div class="br-sub-buy-actions">' +
                 '<button type="button" class="br-sub-buy-cancel" id="brSubCancel">' + esc(t('cancel', '取消')) + '</button>' +
                 '<button type="button" class="br-sub-buy-ok" id="brSubSubmit">' + esc(t('subtitleBuySubmit', '提交核验')) + '</button>' +
@@ -413,10 +402,17 @@
             '</div>';
         document.body.appendChild(wrap);
         var fileEl = wrap.querySelector('#brSubFile');
+        var preview = wrap.querySelector('#brSubPreview');
+        var txt = wrap.querySelector('#brSubFileTxt');
         fileEl.addEventListener('change', function () {
             var f = fileEl.files && fileEl.files[0];
             wrap.querySelector('.br-sub-buy-file').classList.toggle('has-file', !!f);
-            if (f) wrap.querySelector('.br-sub-buy-file').textContent = f.name;
+            if (!f) { txt.textContent = t('subtitleBuyPick', '上传付款成功截图'); preview.hidden = true; return; }
+            txt.textContent = f.name;
+            try {
+                preview.src = URL.createObjectURL(f);
+                preview.hidden = false;
+            } catch (e) { preview.hidden = true; }
         });
         wrap.querySelector('#brSubCancel').onclick = function () { wrap.remove(); };
         wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.remove(); });
@@ -465,13 +461,9 @@
             if (st.on && (!station || !/\.m3u8/i.test(url))) stop(false);
             var buyable = canBuy();
             var box = document.getElementById('plSubbox');
-            if (box) {
-                box.hidden = !((ok && (isEntitled() || buyable)) || st.on);
-                var floatBtn = document.getElementById('brSubBtn');
-                if (floatBtn) floatBtn.style.display = 'none';
-            }
-            var b = document.getElementById('brSubBtn');
-            if (b) b.style.display = ((ok && (isEntitled() || buyable)) || st.on) ? '' : 'none';
+            if (box) box.hidden = !((ok && (isEntitled() || buyable)) || st.on);
+            var legacy = document.getElementById('brSubBtn');
+            if (legacy) legacy.remove();
         }, 1000);
     }
 

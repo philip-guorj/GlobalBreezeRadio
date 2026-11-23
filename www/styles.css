@@ -8548,3 +8548,5 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     .br-sub-buy-cancel { background: #262a31; color: #cfd6df; }
     .br-sub-buy-ok { background: #e6edf3; color: #111; }
 }
+.br-sub-buy-preview { display: block; margin: 8px auto 0; max-width: 100%; max-height: 120px;
+    border-radius: 8px; object-fit: contain; background: #f4f5f7; }
