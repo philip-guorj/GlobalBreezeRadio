@@ -16,13 +16,14 @@
     'use strict';
 
     var WORKER = 'https://subtitle.breezeradio.com.cn';
-    var POLL_MS = 1200;   // 预热更快；命中缓存时请求很便宜
+    var POLL_MS = 800;     // v0.3：1200→800，配合 Worker MAX_AHEAD=4 提前量，HLS 首字延迟 19s→~10s
     var TICK_MS = 500;
 
     var st = {
         on: false,
         stationId: null,
         url: '',
+        mode: '',            // 'hls' | 'live'（live = MP3/AAC 直连流按墙钟窗口对齐）
         pollTimer: null,
         tickTimer: null,
         pending: [],
@@ -244,8 +245,11 @@
      *  ② 定位不到（details 未刷新/为空）→ 用 hls.js 的 latency 与最近一次
      *     latest_sn 反推（sn ≈ latest_sn − latency/分片时长）；
      *  ③ fragPlaying；
-     *  ④ 上一次的值。 */
+     *  ④ 上一次的值。
+     *  live 模式（MP3/AAC 直连流）：墙钟窗口序号 = floor((now - lagMs) / LIVE_WINDOW_S)，
+     *  lagMs = 播放器落后直播边缘（buffered.end - currentTime + 流传输延迟 1s）。 */
     function currentSn() {
+        if (st.mode === 'live') return liveSn();
         var f = fragAtPlayback();
         if (f && typeof f.sn === 'number') {
             // 自校准：播放位置与直播边缘差几个分片（hls.js 默认 3）。
@@ -270,6 +274,22 @@
         var h = hlsRef();
         if (h && h.fragPlaying && typeof h.fragPlaying.sn === 'number') return h.fragPlaying.sn;
         return st.lastSn || 0;
+    }
+
+    /** live 模式 sn = 墙钟窗口序号（LIVE_WINDOW_S 对齐 Worker 侧窗口）：
+     *  客户端播放进度落后直播边缘 = buffered.end - currentTime + 流传输延迟(~1s)；
+     *  对应窗口 = floor((现在 − lagMs) / LIVE_WINDOW_S)，与 Worker 抓「现在」的
+     *  音频编号一致。 */
+    function liveSn() {
+        var WIN = 8; // 与 Worker LIVE_WINDOW_S 一致
+        var a = audioEl();
+        var lagMs = 1000; // 流传输延迟保底
+        if (a && a.buffered && a.buffered.length) {
+            var end = a.buffered.end(a.buffered.length - 1);
+            var pos = a.currentTime || 0;
+            lagMs = Math.max(500, (end - pos) * 1000 + 500);
+        }
+        return Math.max(1, Math.floor((Date.now() - lagMs) / 1000 / WIN));
     }
 
     /** 字幕相对分片起点延后多少毫秒再上屏。
@@ -376,8 +396,15 @@
             return;
         }
         var url = streamUrl(station);
-        if (!/\.m3u8/i.test(url)) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
-        if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
+        var isHls = /\.m3u8/i.test(url);
+        // live 模式：非 HLS（MP3/AAC 直连流）走墙钟窗口对齐，需白名单放行
+        st.mode = isHls ? 'hls' : 'live';
+        if (isHls) {
+            if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
+        } else {
+            if (!inWhitelist(station)) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
+            if (st.mode === 'live' && !isPlayingNow()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
+        }
 
         loadQuota();
         loadTrial();
@@ -392,6 +419,11 @@
         st.shownSn = 0;
         st.shown = null;
         st.failures = 0;
+        st.latestSn = 0;
+        st.lastSn = 0;
+        // HLS 低延迟：字幕开启时播放器贴近直播边缘（3→1 个分片），关闭字幕时恢复。
+        // 代价：弱网抗抖动缓冲变浅（约 13s → 7s），换字幕延迟 19s → ~10s。
+        if (isHls) applyHlsLowLatency(true);
         setBtnState(true);
         showOverlay(t('subtitleLoading', '字幕加载中…'), '');
         stopTimers();
@@ -399,6 +431,27 @@
         st.pollTimer = setInterval(poll, POLL_MS);
         st.tickTimer = setInterval(tick, TICK_MS);
         poll();
+    }
+
+    /** 字幕开启/关闭时调整 hls.js 直播同步深度（默认 3 个分片 ≈ 19s 落后）。
+     *  开字幕：liveSyncDurationCount=1（≈ 6.4s 落后），字幕首字延迟大幅下降；
+     *  关字幕：恢复默认 3（弱网抗抖动缓冲）。运行时改 config 即可，hls.js 的
+     *  latencyController 每个 level update 会重新计算 liveSyncPosition。 */
+    function applyHlsLowLatency(on) {
+        var h = hlsRef();
+        if (!h || !h.config) return;
+        try {
+            h.config.liveSyncDurationCount = on ? 1 : 3;
+            if (on) {
+                // 立即贴近边缘：seek 到新的 liveSyncPosition（hls.js 的
+                // synchronizeToLiveEdge 会在下一个 tick 自动执行，这里主动触发一次）
+                var pos = h.liveSyncPosition;
+                var a = audioEl();
+                if (a && pos > 0 && Math.abs(a.currentTime - pos) > 3) {
+                    a.currentTime = pos;
+                }
+            }
+        } catch (e) { /* 老版本 hls.js 无该参数 → 静默 */ }
     }
 
     /** 切到同台的 HLS 变体，等 hls.js/原生就绪后再开字幕；失败回退原地址。 */
@@ -443,6 +496,9 @@
         saveQuota();
         stopTimers();
         st.pending = [];
+        st.mode = '';
+        // 恢复播放器默认缓冲深度（弱网抗抖动）
+        applyHlsLowLatency(false);
         setBtnState(false);
         hideOverlay();
         if (notify) toast(t('subtitleOff', '字幕已关闭'), 'info', 1600);
@@ -459,8 +515,11 @@
         if (!snap || snap.id !== st.stationId) {
             // 换台：新台不支持就自动关，支持就重启一轮
             var nu = snap ? streamUrl(snap) : '';
-            if (!snap || !/\.m3u8/i.test(nu) || !hlsRef()) { stop(false); return; }
+            var isHlsNu = /\.m3u8/i.test(nu);
+            if (!snap || (!isHlsNu && !inWhitelist(snap))) { stop(false); return; }
             st.stationId = snap.id; st.url = nu; st.pending = []; st.shownSn = 0;
+            st.mode = isHlsNu ? 'hls' : 'live';
+            if (isHlsNu && !hlsRef() && !nativePlayer()) { stop(false); return; }
         }
         var sn = currentSn();
         if (!sn && st.probed) return;   // 已知 latest 却仍算不出 sn，等下一次
@@ -468,6 +527,7 @@
         var lp = langPair(currentStation());
         var q = WORKER + '/api/subtitle?sn=' + sn + '&url=' + encodeURIComponent(st.url)
               + '&src=' + encodeURIComponent(lp.src) + '&dst=' + encodeURIComponent(lp.dst)
+              + (st.mode === 'live' ? '&mode=live' : '')
               + (deviceId() ? '&dev=' + encodeURIComponent(deviceId()) : '');
         fetch(q, { credentials: 'omit' })
             .then(function (r) { return r.json(); })
@@ -623,14 +683,19 @@
         try { localStorage.setItem(QUOTA_KEY, JSON.stringify({ date: st.quotaDate, sec: Math.round(st.usedSec) })); } catch (e) { /* ignore */ }
     }
 
-    /** 当前台是否支持字幕：HLS（.m3u8）+ 有 hls.js 实例 */
+    /** 当前台是否支持字幕：HLS（.m3u8 + hls.js 实例）或 live（MP3/AAC 直连流 + 白名单） */
     function supportedStation() {
         var station = currentStation();
         if (!station) return false;
-        if (!/\.m3u8/i.test(streamUrl(station))) return false;
-        if (!inWhitelist(station)) return false;
-        if (hlsPrefer(station) && !window.__BR._subtitleSwitching) return true;
-        return !!(hlsRef() || nativePlayer());
+        var url = streamUrl(station);
+        var isHls = /\.m3u8/i.test(url);
+        if (!isHls && !inWhitelist(station)) return false;
+        if (isHls) {
+            if (hlsPrefer(station) && !window.__BR._subtitleSwitching) return true;
+            return !!(hlsRef() || nativePlayer());
+        }
+        // live 模式：直连流播放中即可（浏览器 audio 元素正在播）
+        return isPlayingNow();
     }
 
     // ---------- 购买弹窗（¥10/月，手动续费）----------
@@ -717,8 +782,7 @@
             ensureUi();  // 极简播放页是懒创建的：每次检查一次，出现后接管 UI
             var ok = supportedStation();
             var station = currentStation();
-            var url = streamUrl(station);
-            if (st.on && (!station || !/\.m3u8/i.test(url))) stop(false);
+            if (st.on && !station) stop(false);
             var buyable = canBuy();
             var box = document.getElementById('plSubbox');
             if (box) box.hidden = !((ok && (isEntitled() || buyable)) || st.on);

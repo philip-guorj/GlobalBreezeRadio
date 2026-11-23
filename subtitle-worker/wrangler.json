@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "broadcast-subtitle-poc",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {},
+  "kv_namespaces": [
+    {
+      "binding": "SUBTITLE_QUOTA",
+      "id": "8a785155ac6741e28250b8e73285461d"
+    }
+  ]
+}

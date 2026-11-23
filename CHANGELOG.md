@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1703 | 7.5.0 | 2026-11-24 | minor | 字幕 v0.3：Worker live 模式（MP3/AAC 按墙钟窗口）+ HLS 低延迟同步（liveSyncDurationCount 1）+ 白名单扩到新闻/访谈 TOP200 |
 | 1702 | 7.4.49 | 2026-11-24 | patch | VIP 试用结束时稳定弹出 SVIP 购买窗（toast 异常不再阻断） |
 | 1701 | 7.4.48 | 2026-11-24 | patch | VIP 字幕试用改为 15 分钟（超时提示 SVIP 单独收费） |
 | 1700 | 7.4.47 | 2026-11-24 | patch | 字幕每日额度改为 1 小时；Worker 侧 KV 按 IP/设备兜底（防刷） |

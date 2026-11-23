@@ -8441,13 +8441,21 @@ def subtitle_plan():
 
 _SUBTITLE_WHITELIST = {"at": 0.0, "ids": []}
 
+# 方案 B（v0.3）：新闻/访谈类标签（与 explore category=news/talk 同一口径，
+# 见 _CAT_PATTERNS）。白名单扩到「这类台的 TOP 播放」，不限流类型——
+# MP3/AAC 直连流由 Worker live 模式（墙钟窗口）支持，无需 HLS。
+_SUBTITLE_NEWS_TALK_TAG_RE = r"(news|talk|information|current|discussion|interview)"
+
 
 @app.get("/api/v2/subtitle/stations")
 def subtitle_stations():
-    """字幕开放台白名单 = 收藏台 ∪ 近 7 天播放 TOP 50，且必须是可解析的 HLS 台。
+    """字幕开放台白名单（v0.3 方案 B）：
+      = 收藏台
+      ∪ 近 30 天播放 TOP 200（全类目，不限流类型）
+      ∪ 近 30 天新闻/访谈类播放 TOP 200（不限流类型）
 
-    目的：把转写费用收敛到「用户真正在听」的台上（收藏 + 热门），而不是
-    6 万多个台全开。结果缓存 1 小时，查询很轻。
+    目的：把转写费用收敛到「用户真正在听的台 + 新闻访谈热门」，覆盖 MP3 直连
+    流（Worker live 模式墙钟窗口对齐）。结果缓存 1 小时，查询很轻。
     """
     import time as _t
     now = _t.time()
@@ -8459,24 +8467,39 @@ def subtitle_stations():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                WITH top AS (
+                WITH top_all AS (
                     SELECT station_id, COUNT(*) AS c
                       FROM user_history
-                     WHERE played_at > NOW() - INTERVAL '7 days'
+                     WHERE played_at > NOW() - INTERVAL '30 days'
                      GROUP BY station_id
                      ORDER BY c DESC
-                     LIMIT 50
+                     LIMIT 200
+                ), top_news AS (
+                    SELECT h.station_id, COUNT(*) AS c
+                      FROM user_history h
+                      JOIN stations s ON s.id = h.station_id
+                     WHERE h.played_at > NOW() - INTERVAL '30 days'
+                       AND s.is_active = TRUE
+                       AND COALESCE(NULLIF(s.tags_enriched, ''), s.tags) ~* %s
+                     GROUP BY h.station_id
+                     ORDER BY c DESC
+                     LIMIT 200
+                ), fav AS (
+                    SELECT DISTINCT station_id FROM user_favorites
+                     WHERE station_id IS NOT NULL
                 ), ids AS (
-                    SELECT DISTINCT station_id FROM user_favorites WHERE station_id IS NOT NULL
+                    SELECT station_id FROM top_all
                     UNION
-                    SELECT station_id FROM top
+                    SELECT station_id FROM top_news
+                    UNION
+                    SELECT station_id FROM fav
                 )
                 SELECT s.id::text
                   FROM stations s
                   JOIN ids i ON i.station_id = s.id
                  WHERE s.is_active = TRUE
-                   AND s.url_resolved ILIKE '%%.m3u8%%'
-                """
+                """,
+                ("\\m" + _SUBTITLE_NEWS_TALK_TAG_RE + "\\M",),
             )
             ids = [r[0] for r in cur.fetchall()]
     finally:
