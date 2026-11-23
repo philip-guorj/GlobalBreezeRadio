@@ -62,7 +62,13 @@
         return (a && a._hls) || null;
     }
 
+    /** 字幕 Worker 要的是「原始 HLS 地址」：优先 url_resolved/url 里的 .m3u8，
+     *  因为 resolveStreamUrl 在 https 页面里会把 http 流改写成 /proxy/audio 代理地址，
+     *  那个地址 Worker 拉不了、也不是播放列表本身。 */
     function streamUrl(station) {
+        if (!station) return '';
+        var raw = station.url_resolved || station.url || '';
+        if (/\.m3u8/i.test(raw)) return raw;
         try { return (window.resolveStreamUrl && window.resolveStreamUrl(station)) || ''; } catch (e) { return ''; }
     }
 
