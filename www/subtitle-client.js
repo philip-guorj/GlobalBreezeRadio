@@ -220,15 +220,25 @@
         if (st.shown && Date.now() - st.shownAt > 12000) hideOverlay();
     }
 
-    // 初始化：注入 UI；没在播电台时隐藏按钮（避免首页悬浮一个无意义按钮）
+    /** 当前台是否支持字幕：HLS（.m3u8）+ 有 hls.js 实例 */
+    function supportedStation() {
+        var station = currentStation();
+        if (!station) return false;
+        if (!/\.m3u8/i.test(streamUrl(station))) return false;
+        return !!hlsRef();
+    }
+
+    // 初始化：注入 UI；只在「正在播 HLS 台」时显示按钮，
+    // 避免首页悬浮无意义按钮，也避免 MP3 台点了才发现不支持。
     function boot() {
         ensureUi();
         setBtnState(false);
         setInterval(function () {
             var b = document.getElementById('brSubBtn');
             if (!b) return;
-            var playing = !!(currentStation());
-            b.style.display = (playing || st.on) ? '' : 'none';
+            var ok = supportedStation();
+            if (!ok && st.on) stop(false);
+            b.style.display = (ok || st.on) ? '' : 'none';
         }, 1000);
     }
 
