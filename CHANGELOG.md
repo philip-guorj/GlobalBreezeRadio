@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1692 | 7.4.39 | 2026-11-24 | patch | 修 APK 内字幕购买接口（相对路径打到 https://localhost）→ 改用 getApiUrl 绝对基址 |
 | 1691 | 7.4.38 | 2026-11-24 | patch | 修字幕两处：去掉迷你栏上方浮动 CC；付款截图上传保留 input 并加预览（原替换 label 文本把 input 从 DOM 删了） |
 | 1690 | 7.4.37 | 2026-11-23 | patch | 字幕在 APK ExoPlayer 下可开启（start 接受原生播放器） |
 | 1689 | 7.4.36 | 2026-11-23 | patch | 字幕支持 APK ExoPlayer：原生位置桥 + 按播放进度对齐分片 |

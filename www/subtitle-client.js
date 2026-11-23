@@ -51,6 +51,16 @@
     // ---------- SVIP 权益（字幕单独购买，与 VIP 完全无关）----------
     // 服务端：/api/v2/subtitle/status（账号级，来自 vip_orders 的 subtitle 订单）；
     // 沙箱测试通道：?sub=1 或 localStorage 标记。
+    /** API 基址：APK 的 WebView origin 是 https://localhost，相对路径会打到本地壳，
+     *  必须用 getApiUrl() 的绝对地址（沙箱/生产由构建时域名改写决定）。 */
+    function apiBase() {
+        try {
+            var b = (typeof window.getApiUrl === 'function') ? String(window.getApiUrl('') || '') : '';
+            if (b) return b.replace(/\/v1\/?$/, '/v2');
+        } catch (e) { /* fallthrough */ }
+        return '/api/v2';
+    }
+
     function token() { try { return localStorage.getItem('brUserToken') || ''; } catch (e) { return ''; } }
     function loggedIn() { return !!token(); }
 
@@ -82,7 +92,7 @@
     function loadStatus(cb) {
         if (testFlag()) { st.entitled = true; if (cb) cb(true); return; }
         if (!loggedIn()) { st.entitled = false; if (cb) cb(false); return; }
-        fetch('/api/v2/subtitle/status', { headers: { Authorization: 'Bearer ' + token() } })
+        fetch(apiBase() + '/subtitle/status', { headers: { Authorization: 'Bearer ' + token() } })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (j) { st.entitled = !!(j && j.active); if (cb) cb(st.entitled); })
             .catch(function () { st.entitled = false; if (cb) cb(false); });
@@ -429,7 +439,7 @@
         var email = (wrap.querySelector('#brSubEmail').value || '').trim();
         if (email) fd.append('email', email);
         msg.textContent = t('subtitleBuyChecking', '核验中…');
-        fetch('/api/v2/subtitle/submit', { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: fd })
+        fetch(apiBase() + '/subtitle/submit', { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: fd })
             .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
             .then(function (res) {
                 if (res.ok && res.j && res.j.active) {
