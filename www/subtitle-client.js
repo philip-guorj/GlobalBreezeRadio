@@ -548,6 +548,9 @@
 
     function inWhitelist(station) {
         if (!st.wlIds || !st.wlIds.length) return true;   // 白名单拿不到时不拦（避免全站无字幕）
+        // 有同播 HLS 变体的 MP3 台（如 BBC World Service 232342）：其变体已在白名单，
+        // 主条目也要放行，否则 CC 永远不出现。
+        if (hlsPrefer(station)) return true;
         return st.wlIds.indexOf(String(station && station.id)) >= 0;
     }
 
