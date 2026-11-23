@@ -276,7 +276,7 @@
         if (!station) return;
         var url = streamUrl(station);
         if (!/\.m3u8/i.test(url)) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
-        if (!hlsRef()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
+        if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
 
         st.on = true;
         st.stationId = station.id;

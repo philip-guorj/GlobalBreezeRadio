@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1690 | 7.4.37 | 2026-11-23 | patch | 字幕在 APK ExoPlayer 下可开启（start 接受原生播放器） |
 | 1689 | 7.4.36 | 2026-11-23 | patch | 字幕支持 APK ExoPlayer：原生位置桥 + 按播放进度对齐分片 |
 | 1688 | 7.4.35 | 2026-11-23 | patch | 字幕 SVIP 购买 + 极简页字幕（沙箱 APP 验证版） |
 | 1687 | 7.4.34 | 2026-11-23 | patch | 字幕沙箱接入（SVIP 权益占位）：① 字幕 Worker 参数化（/api/subtitle?url=&sn=）——按 HLS 媒体序号 sn 出字，彻底对齐音画（不再固定 BBC、不再一次性 12 条）；只转写客户端前方 8 段、每分片结果进 Cache 反复用，控 AI 成本；② 前端新增 subtitle-client.js：播放页 CC 开关 + 悬浮字幕条，按 hls.js fragPlaying.sn 判断「播到哪段才显示哪段」，非 HLS 台/未授权自动降级；③ i18n 中英双语文案；④ SVIP 权益门槛为占位实现（?sub=1 沙箱测试通道） |
