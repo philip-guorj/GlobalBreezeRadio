@@ -79,6 +79,8 @@
     // 1574 起方向改由 splitDirection() 统一决定（见下），本函数只管「几何放不放得下」。
     function splitGeometryOk() {
         if (_foldDisabled) return false;
+        // 1611：用户选「单屏」→ 一律不分栏（主界面双栏与极简页上下/左右分栏都关）
+        if (foldAxis() === 'none') return false;
         // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
         if (!(_isBundle || _isSandbox)) return false;
         if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
@@ -159,7 +161,7 @@
     function foldAxis() {
         var v = 'auto';
         try { v = localStorage.getItem(FOLD_AXIS_KEY) || 'auto'; } catch (e) {}
-        return (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
+        return (v === 'swap' || v === 'h' || v === 'v' || v === 'none') ? v : 'auto';
     }
 
     // ── 环境与尺寸护栏（1570：从 buildDOM 内部上移到 IIFE 顶层）──────────────
@@ -349,7 +351,8 @@
         auto: ['自动', 'auto', '按屏幕比例：宽>高 左右 · 高>宽 上下'],
         swap: ['互换', 'swap', '与自动相反：宽>高 上下 · 高>宽 左右'],
         h:    ['总是左右', 'left/right', '不分横竖，一律左播放页 + 右信息页'],
-        v:    ['总是上下', 'top/bottom', '不分横竖，一律上播放页 + 下信息页']
+        v:    ['总是上下', 'top/bottom', '不分横竖，一律上播放页 + 下信息页'],
+        none: ['单屏', 'single', '不分栏：始终单屏显示']
     };
     function syncFoldAxisEntry() {
         var cur = foldAxis();
@@ -367,7 +370,7 @@
         // 标题与四个按钮文案（首次进入时补；切语言时也靠这里刷新）
         var titleEl = document.getElementById('mineFoldAxisTitle');
         if (titleEl && window.t) titleEl.textContent = window.t('foldAxisTitle', '分栏方向');
-        var btnIds = { auto: 'foldAxisAuto', swap: 'foldAxisSwap', h: 'foldAxisH', v: 'foldAxisV' };
+        var btnIds = { auto: 'foldAxisAuto', swap: 'foldAxisSwap', h: 'foldAxisH', v: 'foldAxisV', none: 'foldAxisNone' };
         for (var k in btnIds) {
             var b = document.querySelector('[data-foldaxis="' + k + '"]');
             if (b && window.t) b.textContent = window.t(btnIds[k], (FOLD_AXIS_LABELS[k] || [''])[0]);
@@ -924,6 +927,7 @@
         // 1537：用户设置（foldAxis）优先于此处的方向规则。
         function foldEnvDefault(name) {
             if (_foldDisabled) return null;
+            if (foldAxis() === 'none') return null;   // 单屏档：任何环境默认都不分栏
             // 1574：可分栏几何下，形态由 splitDirection() 一处决定，两套分栏严格互斥：
             //   h（左右方向）→ 极简页不自带分栏：点箭头进主界面左右双栏；不点箭头
             //     时是全屏单页三页循环。这样既不会「左半封面+右半信息」（1573 的
@@ -964,6 +968,13 @@
         }
         function applyFoldMode() {
             var html = document.documentElement;
+            // 1611：单屏档——先把两套分栏类清掉再返回
+            if (foldAxis() === 'none') {
+                html.classList.remove('pl-fold-split', 'pl-fold-vsplit');
+                html.style.removeProperty('--pl-fold-y');
+                html.style.removeProperty('--pl-fold-x');
+                return;
+            }
             // 1570：主界面双栏下，极简页只占右栏、内部是单页三页循环；
             // 若再挂 pl-fold-*，右栏会被二次劈成「左半封面 + 右半信息」——错位。
             // 1574：把互斥扩到「整个 h 方向」——用户要「左右分屏限定在一个屏幕
@@ -2271,7 +2282,7 @@
         // setFoldAxis(v): 写入后立即重算分栏、归一当前页、并刷新入口 UI
         getFoldAxis: function () { return foldAxis(); },
         setFoldAxis: function (v) {
-            var val = (v === 'swap' || v === 'h' || v === 'v') ? v : 'auto';
+            var val = (v === 'swap' || v === 'h' || v === 'v' || v === 'none') ? v : 'auto';
             try { localStorage.setItem(FOLD_AXIS_KEY, val); } catch (e) {}
             // applyFoldMode 在 buildDOM 内，这里通过桥接引用调用
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
