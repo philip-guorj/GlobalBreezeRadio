@@ -28,6 +28,7 @@
         pending: [],
         shownSn: 0,
         shown: null,
+        shownAt: 0,
         lastSn: 0,
         failures: 0,
     };
@@ -212,9 +213,11 @@
             var c = st.pending.shift();
             st.shown = c;
             st.shownSn = c.sn;
+            st.shownAt = Date.now();
             showOverlay(c.translation, c.text);
         }
-        if (st.shown && sn > st.shown.sn + 2) hideOverlay(); // 两段没新字幕，清屏避免残留
+        // 12s 没有新字幕就清屏，避免残留；不按 sn 跳变判断（拖缓冲/切段会误清）
+        if (st.shown && Date.now() - st.shownAt > 12000) hideOverlay();
     }
 
     // 初始化：注入 UI；播放器没起时不显示按钮
