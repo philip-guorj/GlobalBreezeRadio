@@ -8475,3 +8475,29 @@ html.pl-fold-vsplit,
 html.br-main-split body,
 html.pl-fold-split body,
 html.pl-fold-vsplit body { background: var(--gray-100); }
+
+/* ===== 实时字幕（subtitle-client.js）===== */
+.br-sub-btn {
+    position: fixed; right: 12px; bottom: 76px; z-index: 60;
+    min-width: 40px; height: 40px; padding: 0 10px;
+    border-radius: 20px; border: 1px solid var(--gray-300, #d0d4da);
+    background: rgba(255,255,255,.92); color: var(--gray-700, #3a3f47);
+    font: 600 12px/1 -apple-system, Segoe UI, sans-serif; letter-spacing: .5px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12); cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.br-sub-btn.br-sub-on { background: #111; color: #fff; border-color: #111; }
+.br-sub-overlay {
+    position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%);
+    z-index: 59; max-width: min(92vw, 720px); width: max-content;
+    padding: 8px 14px; border-radius: 10px;
+    background: rgba(12,14,18,.82); color: #fff; text-align: center;
+    pointer-events: none; opacity: 0; transition: opacity .18s ease;
+}
+.br-sub-overlay.br-sub-visible { opacity: 1; }
+.br-sub-trans { font-size: 16px; line-height: 1.45; font-weight: 600; }
+.br-sub-orig { margin-top: 3px; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.62); }
+@media (prefers-color-scheme: dark) {
+    .br-sub-btn { background: rgba(30,33,40,.92); color: #e6edf3; border-color: #3a3f47; }
+    .br-sub-btn.br-sub-on { background: #e6edf3; color: #111; border-color: #e6edf3; }
+}
