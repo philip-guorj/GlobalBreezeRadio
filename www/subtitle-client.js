@@ -26,6 +26,11 @@
         pollTimer: null,
         tickTimer: null,
         pending: [],
+        unsupported: 0,
+        latestSn: 0,
+        avgDur: 6.4,
+        snOffset: 3,
+        probed: false,
         shownSn: 0,
         shown: null,
         shownAt: 0,
@@ -72,20 +77,58 @@
         try { return (window.resolveStreamUrl && window.resolveStreamUrl(station)) || ''; } catch (e) { return ''; }
     }
 
-    /** 当前正在播放的分片序号（hls.js 的 fragPlaying.sn）；拿不到返回 0 */
-    function playingSn() {
+    /** 播放位置所在的分片（按 audio.currentTime 在 frag list 里定位）。
+     *  不能用 hls.fragPlaying —— 部分流它为空/滞后；更不能用播放列表最后一片
+     *  （那是直播边缘，会比声音早十几秒，正是「字幕领先」的来源）。 */
+    function fragAtPlayback() {
         var h = hlsRef();
-        if (!h) return 0;
+        var a = audioEl();
+        if (!h || !a) return null;
         try {
-            var f = h.fragPlaying;
-            if (f && typeof f.sn === 'number') return f.sn;
             var d = h.latestLevelDetails;
-            if (d && typeof d.startSN === 'number' && d.fragments && d.fragments.length) {
-                return d.startSN + d.fragments.length - 1;
+            if (d && d.fragments && d.fragments.length) {
+                var t = a.currentTime;
+                for (var i = 0; i < d.fragments.length; i++) {
+                    var f = d.fragments[i];
+                    if (t >= f.start && t < f.start + f.duration) return f;
+                }
+                if (t < d.fragments[0].start) return d.fragments[0];
+                // 播放位置已越过当前已知窗口末尾（level details 还没刷新）：
+                // 先返回最后一片保持轮询，刷新后自然纠正。
+                // 否则这里返回 null → poll 直接 return → 字幕「一阵子后不再更新」。
+                return d.fragments[d.fragments.length - 1];
             }
+            var fp = h.fragPlaying;
+            if (fp && typeof fp.sn === 'number') return fp;
         } catch (e) { /* ignore */ }
-        return 0;
+        return null;
     }
+
+    /** 当前播放位置对应的分片序号（多级回退，保证「永远有 sn 可轮询」）：
+     *  ① 用 latestLevelDetails.fragments 按 currentTime 精确定位；
+     *  ② 定位不到（details 未刷新/为空）→ 用 hls.js 的 latency 与最近一次
+     *     latest_sn 反推（sn ≈ latest_sn − latency/分片时长）；
+     *  ③ fragPlaying；
+     *  ④ 上一次的值。 */
+    function currentSn() {
+        var f = fragAtPlayback();
+        if (f && typeof f.sn === 'number') {
+            // 自校准：播放位置与直播边缘差几个分片（hls.js 默认 3）。
+            // 之后即使拿不到 frag list，也能按这个偏移反推当前 sn。
+            if (st.latestSn && f.sn <= st.latestSn) st.snOffset = st.latestSn - f.sn;
+            return f.sn;
+        }
+        if (st.latestSn) return Math.max(1, st.latestSn - (st.snOffset || 3));
+        var h = hlsRef();
+        if (h && h.fragPlaying && typeof h.fragPlaying.sn === 'number') return h.fragPlaying.sn;
+        return st.lastSn || 0;
+    }
+
+    /** 字幕相对分片起点延后多少毫秒再上屏。
+     *  一段 6.4s 音频的整段文字如果一进分片就显示，会比真正说到那句话早最多几秒；
+     *  默认 1200ms 作为折中，可在控制台 BRSubtitle.setLeadMs(ms) 调。 */
+    var LEAD_MS = 1200;
+    try { var _lm = Number(localStorage.getItem('br_sub_lead_ms')); if (_lm > 0) LEAD_MS = _lm; } catch (e) { /* ignore */ }
 
     // ---------- UI ----------
     function ensureUi() {
@@ -184,16 +227,24 @@
             if (!snap || !/\.m3u8/i.test(nu) || !hlsRef()) { stop(false); return; }
             st.stationId = snap.id; st.url = nu; st.pending = []; st.shownSn = 0;
         }
-        var sn = playingSn();
-        if (!sn) return;
-        st.lastSn = sn;
+        var sn = currentSn();
+        if (!sn && st.probed) return;   // 已知 latest 却仍算不出 sn，等下一次
+        st.lastSn = sn || st.lastSn;
         var q = WORKER + '/api/subtitle?sn=' + sn + '&url=' + encodeURIComponent(st.url);
         fetch(q, { credentials: 'omit' })
             .then(function (r) { return r.json(); })
             .then(function (j) {
                 if (!st.on) return;
-                if (!j || !j.supported) { stop(false); toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
+                if (!j || !j.supported) {
+                    st.unsupported = (st.unsupported || 0) + 1;
+                    if (st.unsupported >= 3) { stop(false); toast(t('subtitleUnsupported', '该电台暂不支持字幕')); }
+                    return;
+                }
                 st.failures = 0;
+                st.unsupported = 0;
+                st.probed = true;
+                if (j.latest_sn) st.latestSn = j.latest_sn;
+                if (j.avg_duration_s) st.avgDur = j.avg_duration_s;
                 var known = {};
                 for (var i = 0; i < st.pending.length; i++) known[st.pending[i].sn] = 1;
                 if (st.shown) known[st.shown.sn] = 1;
@@ -203,27 +254,37 @@
                 st.pending.sort(function (a, b) { return a.sn - b.sn; });
             })
             .catch(function () {
+                // 网络抖动不停用：继续按 2s 重试（此前 5 次失败就整体停掉，
+                // 表现就是「字幕一阵子后消失、要重新点 CC」）
                 st.failures++;
-                if (st.failures >= 5) { stop(false); toast(t('subtitleUnsupported', '该电台暂不支持字幕')); }
             });
     }
 
-    /** 每 500ms：播放进度走到哪一段，就上哪一段的字幕 */
+    /** 每 500ms：播放进度真的走到某段（并过 LEAD_MS）才上屏；
+     *  字幕保持到下一句/暂停/关闭，不再「过一会儿自动消失」。 */
     function tick() {
         if (!st.on) return;
         var a = audioEl();
-        if (a && a.paused) { hideOverlay(); return; }
-        var sn = playingSn();
+        if (!a) return;
+        if (a.paused) return; // 暂停不清屏，恢复后继续
+        var f = fragAtPlayback();
+        var sn = currentSn();
         if (!sn) return;
-        while (st.pending.length && st.pending[0].sn <= sn) {
-            var c = st.pending.shift();
+        var t = a.currentTime;
+        while (st.pending.length) {
+            var c = st.pending[0];
+            var due = f
+                ? ((c.sn < f.sn) || (c.sn === f.sn && (t - f.start) * 1000 >= LEAD_MS))
+                : (c.sn <= sn);
+            if (!due) break;
+            st.pending.shift();
+            // 落后超过 2 段的字幕直接丢弃，避免积压后一次性刷屏
+            if (f && c.sn < f.sn - 2) continue;
             st.shown = c;
             st.shownSn = c.sn;
             st.shownAt = Date.now();
             showOverlay(c.translation, c.text);
         }
-        // 12s 没有新字幕就清屏，避免残留；不按 sn 跳变判断（拖缓冲/切段会误清）
-        if (st.shown && Date.now() - st.shownAt > 12000) hideOverlay();
     }
 
     /** 当前台是否支持字幕：HLS（.m3u8）+ 有 hls.js 实例 */
@@ -243,7 +304,9 @@
             var b = document.getElementById('brSubBtn');
             if (!b) return;
             var ok = supportedStation();
-            if (!ok && st.on) stop(false);
+            var station = currentStation();
+            var url = streamUrl(station);
+            if (st.on && (!station || !/\.m3u8/i.test(url))) stop(false);
             b.style.display = (ok || st.on) ? '' : 'none';
         }, 1000);
     }
@@ -259,6 +322,19 @@
         start: start,
         stop: stop,
         isOn: function () { return st.on; },
+        setLeadMs: function (ms) {
+            LEAD_MS = Math.max(0, Number(ms) || 0);
+            try { localStorage.setItem('br_sub_lead_ms', String(LEAD_MS)); } catch (e) { /* ignore */ }
+            return LEAD_MS;
+        },
+        getLeadMs: function () { return LEAD_MS; },
+        _debug: function () {
+            var f = fragAtPlayback();
+            return { on: st.on, sn: f ? f.sn : null, t: (audioEl()||{}).currentTime,
+                     pending: st.pending.length, shown: st.shown ? st.shown.sn : null,
+                     latest: st.latestSn, avg: st.avgDur, offset: st.snOffset, probed: st.probed,
+                     failures: st.failures, unsupported: st.unsupported, url: st.url.slice(0,60) };
+        },
         _isEntitled: isEntitled,
     };
 })();
