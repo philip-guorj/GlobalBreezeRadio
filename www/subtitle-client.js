@@ -53,6 +53,46 @@
     // ---------- SVIP 权益（字幕单独购买，与 VIP 完全无关）----------
     // 服务端：/api/v2/subtitle/status（账号级，来自 vip_orders 的 subtitle 订单）；
     // 沙箱测试通道：?sub=1 或 localStorage 标记。
+    // ---------- 语言（方案 A：HLS 台全量 + 按台语言翻译）----------
+    var LANG_NAME = {
+        english: 'English', american: 'English', british: 'English',
+        chinese: 'Chinese', mandarin: 'Chinese', cantonese: 'Chinese',
+        spanish: 'Spanish', french: 'French', german: 'German', japanese: 'Japanese',
+        korean: 'Korean', russian: 'Russian', arabic: 'Arabic', portuguese: 'Portuguese',
+        italian: 'Italian', hindi: 'Hindi', dutch: 'Dutch', turkish: 'Turkish',
+        polish: 'Polish', thai: 'Thai', vietnamese: 'Vietnamese', indonesian: 'Indonesian',
+        malay: 'Malay', swedish: 'Swedish', norwegian: 'Norwegian', danish: 'Danish',
+        finnish: 'Finnish', greek: 'Greek', czech: 'Czech', romanian: 'Romanian',
+        hungarian: 'Hungarian', ukrainian: 'Ukrainian', hebrew: 'Hebrew',
+        persian: 'Persian', farsi: 'Persian', urdu: 'Urdu', bengali: 'Bengali',
+        tamil: 'Tamil', filipino: 'Filipino', tagalog: 'Filipino', swahili: 'Swahili',
+        afrikaans: 'Afrikaans'
+    };
+    function stationLangName(station) {
+        var raw = String((station && station.language) || '').toLowerCase();
+        var parts = raw.split(/[,;/|]/);
+        for (var i = 0; i < parts.length; i++) {
+            var k = parts[i].trim();
+            if (LANG_NAME[k]) return LANG_NAME[k];
+            for (var key in LANG_NAME) {
+                if (k.indexOf(key) >= 0) return LANG_NAME[key];
+            }
+        }
+        return 'English';
+    }
+    function uiLangName() {
+        try {
+            var l = (typeof window.getLanguage === 'function') ? window.getLanguage() : 'zh';
+            return String(l).toLowerCase().indexOf('en') === 0 ? 'English' : 'Chinese';
+        } catch (e) { return 'Chinese'; }
+    }
+    function langPair(station) {
+        var src = stationLangName(station);
+        var dst = uiLangName();
+        if (dst === src) dst = src === 'Chinese' ? 'English' : 'Chinese';
+        return { src: src, dst: dst };
+    }
+
     /** 个别台主播放是 MP3（无分片序号，无法对齐），但它有同一路的 HLS 变体。
      *  BBC World Service 主条目(232342)就是 MP3，HLS 128k 变体与它同播。
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
@@ -245,6 +285,7 @@
     }
 
     function showOverlay(trans, orig) {
+        if (!trans && orig) { trans = orig; orig = ''; }
         var tEl = document.getElementById('plSubTrans');
         var oEl = document.getElementById('plSubOrig');
         if (tEl) { tEl.textContent = trans || ''; if (oEl) oEl.textContent = orig || ''; return; }
@@ -373,7 +414,9 @@
         var sn = currentSn();
         if (!sn && st.probed) return;   // 已知 latest 却仍算不出 sn，等下一次
         st.lastSn = sn || st.lastSn;
-        var q = WORKER + '/api/subtitle?sn=' + sn + '&url=' + encodeURIComponent(st.url);
+        var lp = langPair(currentStation());
+        var q = WORKER + '/api/subtitle?sn=' + sn + '&url=' + encodeURIComponent(st.url)
+              + '&src=' + encodeURIComponent(lp.src) + '&dst=' + encodeURIComponent(lp.dst);
         fetch(q, { credentials: 'omit' })
             .then(function (r) { return r.json(); })
             .then(function (j) {
