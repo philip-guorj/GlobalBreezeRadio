@@ -130,6 +130,13 @@
 
     function testFlag() {
         try {
+            // 1688：测试后门（?sub=1 与 localStorage 标记）仅限沙箱域 dev.breezeradio.com.cn。
+            // 生产域（breezeradio.com.cn，非 dev 前缀）一律不认，强制走 /subtitle/status 的
+            // 账号级校验——此前生产也认 localStorage['br_svip_subtitle_entitled']，等于任何人在
+            // 控制台 setItem 一下即可白嫖字幕（user 3 实测：无 subtitle 订单仍见字幕，即此残留）。
+            var host = String(location.hostname || '').toLowerCase();
+            var isSandbox = host === 'dev.breezeradio.com.cn' || /(^|\.)dev\.breezeradio\.com\.cn$/.test(host);
+            if (!isSandbox) return false;
             if (new URLSearchParams(location.search).get('sub') === '1') return true;
             return localStorage.getItem('br_svip_subtitle_entitled') === '1';
         } catch (e) { return false; }
