@@ -2384,7 +2384,13 @@
             // 才收起；独立全屏极简页跳过 close，交给下一行 applyFoldMode() 按新
             // 方向重算布局（外屏矮横屏 → 全屏单页；可分栏几何 → 按 1574/1575 规则）。
             if (had || _embed) {
-                try { closeEmbed(); } catch (e) {}
+                // 1614（用户反馈）：选「单屏」后极简页不能消失——把内嵌形态迁回
+                // 全屏极简页（保留当前台/播放状态），而不是 closeEmbed() 整个收起。
+                if (foldAxis() === 'none' && state.open) {
+                    try { setSplitShape(false); } catch (e) { console.error('[pure-listen] none->full failed:', e); }
+                } else {
+                    try { closeEmbed(); } catch (e) {}
+                }
             }
             try { if (_applyFoldMode) _applyFoldMode(); } catch (e) {}
         }
