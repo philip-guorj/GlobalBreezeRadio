@@ -28,6 +28,7 @@
         pending: [],
         unsupported: 0,
         dueAt: 0,
+        entitled: null,
         latestSn: 0,
         avgDur: 6.4,
         snOffset: 3,
@@ -48,13 +49,43 @@
     }
 
     // ---------- SVIP 权益（字幕单独购买，与 VIP 完全无关）----------
-    // 注意：这里刻意不读 Entitlement.isVip()——字幕是 SVIP 单独权益，
-    // 普通 VIP 不包含。服务端 SVIP 字段接入前用本地标记占位。
-    function isEntitled() {
+    // 服务端：/api/v2/subtitle/status（账号级，来自 vip_orders 的 subtitle 订单）；
+    // 沙箱测试通道：?sub=1 或 localStorage 标记。
+    function token() { try { return localStorage.getItem('brUserToken') || ''; } catch (e) { return ''; } }
+    function loggedIn() { return !!token(); }
+
+    function platform() {
         try {
-            if (new URLSearchParams(location.search).get('sub') === '1') return true; // 沙箱测试通道
+            if (window.Entitlement && typeof window.Entitlement.platform === 'function') return window.Entitlement.platform();
+        } catch (e) { /* ignore */ }
+        return 'web';
+    }
+    /** 能否在端内购买：iOS 与 Google Play 版一律不显示（商店规则） */
+    function canBuy() {
+        if (window.BR_PLAY_BUILD) return false;
+        return platform() !== 'ios';
+    }
+
+    function testFlag() {
+        try {
+            if (new URLSearchParams(location.search).get('sub') === '1') return true;
             return localStorage.getItem('br_svip_subtitle_entitled') === '1';
         } catch (e) { return false; }
+    }
+
+    /** 同步读缓存值；未知时返回 null（由 loadStatus 刷新） */
+    function isEntitled() {
+        if (testFlag()) return true;
+        return st.entitled;
+    }
+
+    function loadStatus(cb) {
+        if (testFlag()) { st.entitled = true; if (cb) cb(true); return; }
+        if (!loggedIn()) { st.entitled = false; if (cb) cb(false); return; }
+        fetch('/api/v2/subtitle/status', { headers: { Authorization: 'Bearer ' + token() } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) { st.entitled = !!(j && j.active); if (cb) cb(st.entitled); })
+            .catch(function () { st.entitled = false; if (cb) cb(false); });
     }
 
     // ---------- 当前电台 / HLS 实例 ----------
@@ -202,11 +233,15 @@
     function toggle() {
         ensureUi();
         if (st.on) { stop(true); return; }
-        if (!isEntitled()) {
-            toast(t('subtitleSvpNeed', '字幕是 SVIP 权益，需单独开通'), 'info', 3200);
-            return;
-        }
-        start();
+        if (isEntitled() === true) { start(); return; }
+        if (isEntitled() === false) { askPurchase(); return; }
+        loadStatus(function (ok) { if (ok) start(); else askPurchase(); });
+    }
+
+    function askPurchase() {
+        if (!loggedIn()) { toast(t('subtitleNeedLogin', '请先登录后再开通字幕 SVIP'), 'info', 3000); return; }
+        if (!canBuy()) { toast(t('subtitleWebOnly', '字幕 SVIP 请在网站开通'), 'info', 3000); return; }
+        openPurchase();
     }
 
     function start() {
@@ -327,25 +362,89 @@
         return !!hlsRef();
     }
 
+    // ---------- 购买弹窗（¥10/月，手动续费）----------
+    function openPurchase() {
+        if (document.getElementById('brSubBuy')) return;
+        var qr = '/assets/vip/wechat-qr.jpg';
+        var wrap = document.createElement('div');
+        wrap.id = 'brSubBuy';
+        wrap.className = 'br-sub-buy';
+        wrap.innerHTML =
+            '<div class="br-sub-buy-card">' +
+              '<div class="br-sub-buy-title">' + esc(t('subtitleBuyTitle', '字幕 SVIP · ¥10/月')) + '</div>' +
+              '<div class="br-sub-buy-note">' + esc(t('subtitleBuyNote', '网站 / Android App 内开通，按月续费；不开通商店内购')) + '</div>' +
+              '<img class="br-sub-buy-qr" alt="WeChat" src="' + qr + '">' +
+              '<div class="br-sub-buy-price">' + esc(t('subtitleBuyPrice', '扫码支付 ¥10（备注里可写邮箱）')) + '</div>' +
+              '<input class="br-sub-buy-email" id="brSubEmail" type="email" placeholder="' + esc(t('subtitleBuyEmail', '邮箱（用于开通通知，可选）')) + '">' +
+              '<label class="br-sub-buy-file">' + esc(t('subtitleBuyPick', '上传付款成功截图')) +
+                '<input id="brSubFile" type="file" accept="image/*" hidden></label>' +
+              '<div class="br-sub-buy-actions">' +
+                '<button type="button" class="br-sub-buy-cancel" id="brSubCancel">' + esc(t('cancel', '取消')) + '</button>' +
+                '<button type="button" class="br-sub-buy-ok" id="brSubSubmit">' + esc(t('subtitleBuySubmit', '提交核验')) + '</button>' +
+              '</div>' +
+              '<div class="br-sub-buy-msg" id="brSubMsg"></div>' +
+            '</div>';
+        document.body.appendChild(wrap);
+        var fileEl = wrap.querySelector('#brSubFile');
+        fileEl.addEventListener('change', function () {
+            var f = fileEl.files && fileEl.files[0];
+            wrap.querySelector('.br-sub-buy-file').classList.toggle('has-file', !!f);
+            if (f) wrap.querySelector('.br-sub-buy-file').textContent = f.name;
+        });
+        wrap.querySelector('#brSubCancel').onclick = function () { wrap.remove(); };
+        wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.remove(); });
+        wrap.querySelector('#brSubSubmit').onclick = function () { submitPurchase(wrap); };
+    }
+
+    function submitPurchase(wrap) {
+        var fileEl = wrap.querySelector('#brSubFile');
+        var msg = wrap.querySelector('#brSubMsg');
+        var f = fileEl.files && fileEl.files[0];
+        if (!f) { msg.textContent = t('subtitleBuyNeedShot', '请先上传付款成功截图'); return; }
+        var fd = new FormData();
+        fd.append('image', f);
+        var email = (wrap.querySelector('#brSubEmail').value || '').trim();
+        if (email) fd.append('email', email);
+        msg.textContent = t('subtitleBuyChecking', '核验中…');
+        fetch('/api/v2/subtitle/submit', { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: fd })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (res.ok && res.j && res.j.active) {
+                    st.entitled = true;
+                    wrap.remove();
+                    toast(t('subtitleBuyOk', '字幕 SVIP 已开通'), 'success', 3000);
+                    start();
+                    return;
+                }
+                var d = res.j && (res.j.detail || res.j.message);
+                msg.textContent = d || t('subtitleBuyFail', '核验未通过，请确认截图与金额');
+            })
+            .catch(function () { msg.textContent = t('subtitleBuyFail', '核验未通过，请稍后再试'); });
+    }
+
+    function esc(x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+
     // 初始化：注入 UI；只在「正在播 HLS 台」时显示按钮，
     // 避免首页悬浮无意义按钮，也避免 MP3 台点了才发现不支持。
     function boot() {
         ensureUi();
         setBtnState(false);
+        loadStatus();
         setInterval(function () {
             ensureUi();  // 极简播放页是懒创建的：每次检查一次，出现后接管 UI
             var ok = supportedStation();
             var station = currentStation();
             var url = streamUrl(station);
             if (st.on && (!station || !/\.m3u8/i.test(url))) stop(false);
+            var buyable = canBuy();
             var box = document.getElementById('plSubbox');
             if (box) {
-                box.hidden = !(ok || st.on);
+                box.hidden = !((ok && (isEntitled() || buyable)) || st.on);
                 var floatBtn = document.getElementById('brSubBtn');
                 if (floatBtn) floatBtn.style.display = 'none';
             }
             var b = document.getElementById('brSubBtn');
-            if (b) b.style.display = (ok || st.on) ? '' : 'none';
+            if (b) b.style.display = ((ok && (isEntitled() || buyable)) || st.on) ? '' : 'none';
         }, 1000);
     }
 

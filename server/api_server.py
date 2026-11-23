@@ -8397,6 +8397,161 @@ async def vip_wechat_submit(image: UploadFile = File(...), email: Optional[str] 
             "mail_sent": bool(mail_sent)}
 
 
+# ============ 字幕 SVIP（¥10/月，手动续费；仅网站/Android App，不走商店内购） ============
+SUBTITLE_PRICE = float(os.getenv("BR_SUBTITLE_PRICE", "10"))
+SUBTITLE_DAYS = int(os.getenv("BR_SUBTITLE_DAYS", "30"))
+
+
+def _subtitle_expires(uid: int):
+    """当前字幕 SVIP 到期时间（无则 None）。与 VIP 完全独立：
+    只认 vip_orders 里 product_id LIKE 'subtitle%' 的成功订单，
+    绝不写 user_entitlements（那会把 VIP 一起开出来）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT MAX(vip_expires_at) FROM vip_orders
+                   WHERE user_id = %s AND status = 'success'
+                     AND product_id LIKE 'subtitle%%'
+                     AND vip_expires_at > NOW()""",
+                (uid,),
+            )
+            row = cur.fetchone()
+            return row[0] if row and row[0] else None
+    finally:
+        conn.close()
+
+
+@app.get("/api/v2/subtitle/plan")
+def subtitle_plan():
+    """字幕 SVIP 套餐（公开）：¥10 / 30 天，手动续费。"""
+    return {
+        "status": "ok",
+        "plan": {
+            "id": "subtitle_monthly",
+            "price": SUBTITLE_PRICE,
+            "days": SUBTITLE_DAYS,
+            "currency": "CNY",
+        },
+        "payee": os.getenv("BR_VIP_WX_PAYEE", "果换米"),
+        "qr_url": os.getenv("BR_SUBTITLE_WX_QR_URL",
+                            os.getenv("BR_VIP_WX_QR_URL", "/assets/vip/wechat-qr.jpg")),
+    }
+
+
+@app.get("/api/v2/subtitle/status")
+def subtitle_status(request: Request):
+    """字幕 SVIP 状态：账号级。未登录返回 active=False。"""
+    uid = entitlement.get_user_id_from_request(request)
+    if not uid:
+        return {"status": "ok", "active": False, "logged_in": False}
+    exp = _subtitle_expires(uid)
+    return {
+        "status": "ok",
+        "active": bool(exp),
+        "logged_in": True,
+        "expires_at": exp.isoformat() if exp else None,
+        "price": SUBTITLE_PRICE,
+        "days": SUBTITLE_DAYS,
+    }
+
+
+@app.post("/api/v2/subtitle/submit")
+async def subtitle_submit(request: Request, image: UploadFile = File(...),
+                          email: Optional[str] = Form(None)):
+    """上传微信付款截图 → OCR 自动核验 → 开通/顺延 30 天字幕 SVIP。
+
+    只写 vip_orders（product_id='subtitle_monthly'），不碰 user_entitlements，
+    所以不会顺带开通 VIP。审不过（金额不符/非成功/收款人异常）一律不入权益。
+    """
+    uid = entitlement.get_user_id_from_request(request)
+    if not uid:
+        raise HTTPException(401, "请先登录后开通字幕 SVIP")
+    data = await image.read()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(400, "截图无效或过大（上限 10MB）")
+
+    from ai_service import extract_payment_proof
+    proof = extract_payment_proof(data)
+    if not proof:
+        raise HTTPException(400, "无法识别截图，请上传微信「支付成功」截图")
+
+    amount = proof.get("amount")
+    status_txt = proof.get("status", "") or ""
+    transfer_no = (proof.get("transfer_no") or "").strip()
+    payee = proof.get("payee", "") or ""
+    if not transfer_no or len(transfer_no) < 8:
+        raise HTTPException(400, "未识别到转账单号，请上传清晰截图")
+    if "成功" not in status_txt:
+        raise HTTPException(400, "截图显示支付未成功")
+    try:
+        paid = float(amount)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "未识别到付款金额")
+    if abs(paid - SUBTITLE_PRICE) > 0.5:
+        raise HTTPException(400, f"金额不符：截图 ¥{paid:g}，字幕 SVIP 为 ¥{SUBTITLE_PRICE:g}/月")
+
+    expect_payee = os.getenv("BR_VIP_WX_PAYEE", "果换米")
+    payee_ok = (expect_payee in payee) or (payee in expect_payee)
+    if not payee_ok:
+        raise HTTPException(400, "收款人不符，请确认付款到官方收款码")
+
+    proof_dir = os.getenv("BR_VIP_WX_PROOF_DIR", "/var/www/breezeradio/vip-proofs")
+    os.makedirs(proof_dir, exist_ok=True)
+    safe_no = re.sub(r"[^0-9a-zA-Z]", "_", transfer_no)
+    fpath = os.path.join(proof_dir, f"sub_{uid}_{safe_no}.jpg")
+    with open(fpath, "wb") as f:
+        f.write(data)
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM vip_payment_proofs WHERE transfer_no=%s", (transfer_no,))
+            if cur.fetchone():
+                raise HTTPException(400, "该转账单号已提交过，请勿重复提交")
+
+            # 顺延：在「当前字幕到期日」与现在中取较晚者 + 30 天
+            cur.execute(
+                """SELECT MAX(vip_expires_at) FROM vip_orders
+                   WHERE user_id=%s AND status='success'
+                     AND product_id LIKE 'subtitle%%' AND vip_expires_at > NOW()""",
+                (uid,),
+            )
+            _r = cur.fetchone()
+            now = datetime.now(timezone.utc)
+            base = _r[0] if _r and _r[0] and _r[0] > now else now
+            expires_at = base + timedelta(days=SUBTITLE_DAYS)
+
+            cur.execute(
+                """INSERT INTO vip_orders
+                   (user_id, channel, platform, order_no, product_id, amount, currency,
+                    vip_days, vip_expires_at, status, operator, raw_json)
+                   VALUES (%s,'wechat','web',%s,'subtitle_monthly',%s,'CNY',%s,%s,'success',
+                           'ocr',%s)""",
+                (uid, "subtitle:" + transfer_no, SUBTITLE_PRICE, SUBTITLE_DAYS, expires_at,
+                 json.dumps(proof, ensure_ascii=False)),
+            )
+            plat_tag = entitlement.get_client_platform(request, None)
+            cur.execute(
+                """INSERT INTO vip_payment_proofs
+                   (user_id,platform,transfer_no,amount,payee,method,raw_json,
+                    screenshot_path,status,vip_expires_at,review_note,contact_email,device_id,
+                    owner_name,owner_email,created_at,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'verified',%s,'subtitle',%s,NULL,
+                           NULL,NULL,NOW(),NOW())""",
+                (uid, plat_tag if plat_tag in ("android", "web", "ios") else "web",
+                 transfer_no, paid, payee, proof.get("method"),
+                 json.dumps(proof, ensure_ascii=False), fpath, expires_at,
+                 (email or "").strip()[:254] or None),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    exp = _subtitle_expires(uid)
+    return {"status": "ok", "active": True,
+            "expires_at": exp.isoformat() if exp else None, "days": SUBTITLE_DAYS}
+
+
 @app.post("/api/v2/admin/vip/wechat/review")
 async def vip_wechat_review(request: Request):
     """admin 人工审核付款凭证：verify 发放 / reject 驳回。"""
