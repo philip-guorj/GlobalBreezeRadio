@@ -37,6 +37,37 @@ from concurrent.futures import ThreadPoolExecutor
 
 logger = logging.getLogger("ai_service")
 
+# Ollama 原生 /api/chat 直连：本地 Ollama 在 /v1 兼容端点里 `think` 参数不生效，
+# Qwen3 思考无法关闭 → 又慢又烧 token。识别到本地 Ollama 的 base_url 时，
+# 绕过 OpenAI SDK 走原生端点，请求体带 `think: false` + `stream: false` 真正关思考。
+import urllib.request
+
+
+def _is_ollama_local(base_url: str) -> bool:
+    u = (base_url or "").lower()
+    return "/v1" in u and ("127.0.0.1" in u or "localhost" in u or "10.0.2.2" in u)
+
+
+def _chat_ollama_native(base_url: str, model: str, messages, temperature: float,
+                        max_tokens: int, timeout: float) -> str:
+    """本地 Ollama 原生 /api/chat：think=false 关思考、stream=false 非流式，返回正文。"""
+    host = base_url.split("/v1")[0].rstrip("/")
+    url = host + "/api/chat"
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "think": False,
+        "options": {"temperature": temperature, "num_predict": max_tokens},
+    }
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    return data.get("message", {}).get("content") or ""
+
 # 从 .env 文件加载 AI 配置。
 # 原因：服务器 br-api 由 systemd 启动，实测 systemd 的 Environment= 与
 # ExecStart 内 bash export 均未注入到真正 bind 端口的进程（/proc/<pid>/environ 为空），
@@ -792,6 +823,24 @@ class AiService:
             p = self.providers.get(name)
             if not p or not p.client:
                 continue
+            # 本地 Ollama：/v1 兼容端点 think 参数不生效，走原生 /api/chat + think:false 关思考
+            if _is_ollama_local(p.base_url):
+                model = p.model
+                if scene and p.scene_models and scene in p.scene_models:
+                    model = p.scene_models[scene]
+                try:
+                    content = _chat_ollama_native(p.base_url, model, messages, temperature,
+                                                   max_tokens, timeout)
+                    if not content or not content.strip():
+                        logger.warning(f"Ollama 原生 [{name}] 返回空内容（model={model}）")
+                        break
+                    if not validator or validator(content, name):
+                        logger.info(f"AI 调用成功: provider={name}(ollama), model={model}, scene={scene}")
+                        return content, name
+                    logger.warning(f"Ollama 原生 [{name}] 验证失败（model={model}）")
+                except Exception as e:
+                    logger.warning(f"Ollama 原生 [{name}] 调用失败（model={model}）: {e}")
+                break  # 本地 Ollama 无其他兜底 Provider，失败即返回
             # 选择模型：有 scene_models 且 scene 匹配时使用场景专用模型
             model = p.model
             if scene and p.scene_models and scene in p.scene_models:

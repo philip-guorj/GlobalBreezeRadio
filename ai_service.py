@@ -8,7 +8,9 @@ BR AI Service -- AI 模型调用封装
   BR_AI_MODEL=gemma2-9b-it
 """
 import os
+import json
 import logging
+import urllib.request
 
 logger = logging.getLogger("ai_service")
 
@@ -20,7 +22,18 @@ class AiService:
         api_key = os.getenv("BR_AI_API_KEY", "")
         base_url = os.getenv("BR_AI_BASE_URL", "")
 
-        if api_key:
+        # 本地 Ollama（原生 /api/chat 端点）：think=false 能真正关闭 Qwen3 思考模式；
+        # 走 OpenAI 兼容 /v1 时 think 参数不生效，故本地 Ollama 单独走原生路径。
+        self._ollama = False
+        self._ollama_url = None
+
+        if base_url and ("11434" in base_url or "ollama" in base_url.lower()):
+            # 剥离 /v1 之类路径，Ollama 原生端点是 {host}/api/chat
+            self._ollama = True
+            host = base_url.split("/v1")[0] if "/v1" in base_url else base_url.rstrip("/")
+            self._ollama_url = host + "/api/chat"
+            logger.info(f"AI Service 走本地 Ollama 原生: model={self.model}, url={self._ollama_url}")
+        elif api_key:
             try:
                 from openai import OpenAI
             except ImportError:
@@ -31,16 +44,39 @@ class AiService:
             if base_url:
                 kwargs["base_url"] = base_url
             self.client = OpenAI(**kwargs)
-            logger.info(f"AI Service 就绪: model={self.model}, base_url={base_url or 'default'}")
+            logger.info(f"AI Service 就绪(OpenAI SDK): model={self.model}, base_url={base_url or 'default'}")
 
     def available(self) -> bool:
-        return self.client is not None
+        return self.client is not None or self._ollama
+
+    def _chat_ollama(self, messages, temperature, max_tokens, timeout):
+        """本地 Ollama：原生 /api/chat + think=false 关思考，避免 Qwen3 烧思考 token。"""
+        body = json.dumps({
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": temperature, "num_predict": max_tokens},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self._ollama_url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        return d.get("message", {}).get("content")
 
     def chat(self, messages, temperature=0.3, max_tokens=500, timeout=30.0):
         """发送聊天请求，失败返回 None"""
-        if not self.client:
-            return None
         try:
+            if self._ollama:
+                # 本地 Qwen3 思考较重，放宽默认超时（Ollama 14B 关思考后约 3~5s）
+                return self._chat_ollama(messages, temperature, max_tokens, timeout)
+            if not self.client:
+                return None
+            # 云端 OpenAI 兼容（Agnes/DeepSeek/Groq）：thinking/think 字段对其无害，
+            # 仅对本地 Qwen 有意义；此处不带，保持兼容。
             resp = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
