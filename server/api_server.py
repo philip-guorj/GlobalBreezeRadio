@@ -8439,6 +8439,53 @@ def subtitle_plan():
     }
 
 
+_SUBTITLE_WHITELIST = {"at": 0.0, "ids": []}
+
+
+@app.get("/api/v2/subtitle/stations")
+def subtitle_stations():
+    """字幕开放台白名单 = 收藏台 ∪ 近 7 天播放 TOP 50，且必须是可解析的 HLS 台。
+
+    目的：把转写费用收敛到「用户真正在听」的台上（收藏 + 热门），而不是
+    6 万多个台全开。结果缓存 1 小时，查询很轻。
+    """
+    import time as _t
+    now = _t.time()
+    if now - _SUBTITLE_WHITELIST["at"] < 3600 and _SUBTITLE_WHITELIST["ids"]:
+        ids = _SUBTITLE_WHITELIST["ids"]
+        return {"status": "ok", "count": len(ids), "ids": ids, "cached": True}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                WITH top AS (
+                    SELECT station_id, COUNT(*) AS c
+                      FROM user_history
+                     WHERE played_at > NOW() - INTERVAL '7 days'
+                     GROUP BY station_id
+                     ORDER BY c DESC
+                     LIMIT 50
+                ), ids AS (
+                    SELECT DISTINCT station_id FROM user_favorites WHERE station_id IS NOT NULL
+                    UNION
+                    SELECT station_id FROM top
+                )
+                SELECT s.id::text
+                  FROM stations s
+                  JOIN ids i ON i.station_id = s.id
+                 WHERE s.is_active = TRUE
+                   AND s.url_resolved ILIKE '%%.m3u8%%'
+                """
+            )
+            ids = [r[0] for r in cur.fetchall()]
+    finally:
+        conn.close()
+    _SUBTITLE_WHITELIST["at"] = now
+    _SUBTITLE_WHITELIST["ids"] = ids
+    return {"status": "ok", "count": len(ids), "ids": ids}
+
+
 @app.get("/api/v2/subtitle/status")
 def subtitle_status(request: Request):
     """字幕 SVIP 状态：账号级。未登录返回 active=False。"""

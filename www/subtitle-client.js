@@ -33,6 +33,10 @@
         avgDur: 6.4,
         snOffset: 3,
         switching: false,
+        wlIds: null,
+        usedSec: 0,
+        quotaDate: '',
+        lastTickAt: 0,
         switchedToHls: false,
         probed: false,
         shownSn: 0,
@@ -96,6 +100,11 @@
     /** 个别台主播放是 MP3（无分片序号，无法对齐），但它有同一路的 HLS 变体。
      *  BBC World Service 主条目(232342)就是 MP3，HLS 128k 变体与它同播。
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
+    // 开放台白名单（收藏 ∪ 近 7 天 TOP50，由服务端算）+ 每日额度
+    var DAILY_LIMIT_MIN = 120;      // 每人每天字幕时长上限（分钟）
+    var WL_KEY = 'br_sub_whitelist';
+    var QUOTA_KEY = 'br_sub_quota';
+
     var HLS_PREFER = {
         '232342': 'http://as-hls-ww-live.akamaized.net/pool_87948813/live/ww/bbc_world_service/bbc_world_service.isml/bbc_world_service-audio%3d96000.norewind.m3u8'
     };
@@ -344,6 +353,11 @@
         if (!/\.m3u8/i.test(url)) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
         if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
 
+        loadQuota();
+        if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
+            toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3000);
+            return;
+        }
         st.on = true;
         st.stationId = station.id;
         st.url = url;
@@ -354,6 +368,7 @@
         setBtnState(true);
         showOverlay(t('subtitleLoading', '字幕加载中…'), '');
         stopTimers();
+        st.lastTickAt = Date.now();
         st.pollTimer = setInterval(poll, POLL_MS);
         st.tickTimer = setInterval(tick, TICK_MS);
         poll();
@@ -397,6 +412,8 @@
 
     function stop(notify) {
         st.on = false;
+        st.lastTickAt = 0;
+        saveQuota();
         stopTimers();
         st.pending = [];
         setBtnState(false);
@@ -460,6 +477,21 @@
         var a = audioEl();
         if (!a) return;
         if (!isPlayingNow()) return; // 暂停不清屏，恢复后继续
+        var now = Date.now();
+        if (st.lastTickAt) {
+            var delta = Math.min(2, (now - st.lastTickAt) / 1000);
+            if (delta > 0) {
+                st.usedSec += delta;
+                if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
+                    saveQuota();
+                    stop(false);
+                    toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3500);
+                    return;
+                }
+                if (Math.floor(st.usedSec) % 10 === 0) saveQuota();
+            }
+        }
+        st.lastTickAt = now;
         var f = fragAtPlayback();
         var sn = currentSn();
         if (!sn) return;
@@ -485,11 +517,58 @@
         }
     }
 
+    function _today() {
+        var d = new Date();
+        return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+
+    function loadWhitelist(cb) {
+        try {
+            var raw = localStorage.getItem(WL_KEY);
+            if (raw) {
+                var o = JSON.parse(raw);
+                if (o && o.ids && (Date.now() - o.ts) < 24 * 3600 * 1000) {
+                    st.wlIds = o.ids;
+                    if (cb) cb();
+                    return;
+                }
+            }
+        } catch (e) { /* ignore */ }
+        fetch(apiBase() + '/subtitle/stations')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+                if (j && j.ids) {
+                    st.wlIds = j.ids.map(String);
+                    try { localStorage.setItem(WL_KEY, JSON.stringify({ ts: Date.now(), ids: st.wlIds })); } catch (e) { /* ignore */ }
+                }
+                if (cb) cb();
+            })
+            .catch(function () { if (cb) cb(); });
+    }
+
+    function inWhitelist(station) {
+        if (!st.wlIds || !st.wlIds.length) return true;   // 白名单拿不到时不拦（避免全站无字幕）
+        return st.wlIds.indexOf(String(station && station.id)) >= 0;
+    }
+
+    function loadQuota() {
+        try {
+            var o = JSON.parse(localStorage.getItem(QUOTA_KEY) || 'null');
+            var today = _today();
+            if (o && o.date === today) { st.usedSec = Number(o.sec) || 0; st.quotaDate = today; }
+            else { st.usedSec = 0; st.quotaDate = today; }
+        } catch (e) { st.usedSec = 0; st.quotaDate = _today(); }
+    }
+    function saveQuota() {
+        try { localStorage.setItem(QUOTA_KEY, JSON.stringify({ date: st.quotaDate, sec: Math.round(st.usedSec) })); } catch (e) { /* ignore */ }
+    }
+
     /** 当前台是否支持字幕：HLS（.m3u8）+ 有 hls.js 实例 */
     function supportedStation() {
         var station = currentStation();
         if (!station) return false;
         if (!/\.m3u8/i.test(streamUrl(station))) return false;
+        if (!inWhitelist(station)) return false;
         if (hlsPrefer(station) && !window.__BR._subtitleSwitching) return true;
         return !!(hlsRef() || nativePlayer());
     }
@@ -571,6 +650,8 @@
         ensureUi();
         setBtnState(false);
         loadStatus();
+        loadWhitelist();
+        loadQuota();
         setInterval(function () {
             ensureUi();  // 极简播放页是懒创建的：每次检查一次，出现后接管 UI
             var ok = supportedStation();

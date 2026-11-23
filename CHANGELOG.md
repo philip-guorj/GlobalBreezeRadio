@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1698 | 7.4.45 | 2026-11-24 | patch | 字幕成本收敛：白名单=收藏∪近7天TOP50（服务端接口）+ 每人每日120分钟额度 |
 | 1697 | 7.4.44 | 2026-11-24 | patch | 修复字幕 SVIP 越权：user 3（philip.guorj，主 VIP 但无 subtitle 订单）在生产仍见字幕——根因是 subtitle-client.js 的 testFlag() 无门控认 localStorage[br_svip_subtitle_entitled]（沙箱测试残留），控制台 setItem 即可白嫖。改为仅沙箱域 dev.breezeradio.com.cn 认 ?sub=1 与 localStorage 标记，生产域一律走 /api/v2/subtitle/status 账号级校验（只认 vip_orders 里 subtitle% 成功未过期订单） |
 | 1697 | 7.4.44 | 2026-11-24 | patch | 字幕 SVIP 测试后门（?sub=1 / localStorage 标记）限沙箱域，生产强制账号级校验 |
 | 1696 | 7.4.43 | 2026-11-24 | patch | 字幕方案A：HLS 台全量 + 按台语言参数化（src/dst 传给 Worker，同语种不翻译） |
