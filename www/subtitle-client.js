@@ -220,10 +220,16 @@
         if (st.shown && Date.now() - st.shownAt > 12000) hideOverlay();
     }
 
-    // 初始化：注入 UI；播放器没起时不显示按钮
+    // 初始化：注入 UI；没在播电台时隐藏按钮（避免首页悬浮一个无意义按钮）
     function boot() {
         ensureUi();
         setBtnState(false);
+        setInterval(function () {
+            var b = document.getElementById('brSubBtn');
+            if (!b) return;
+            var playing = !!(currentStation());
+            b.style.display = (playing || st.on) ? '' : 'none';
+        }, 1000);
     }
 
     if (document.readyState === 'loading') {
