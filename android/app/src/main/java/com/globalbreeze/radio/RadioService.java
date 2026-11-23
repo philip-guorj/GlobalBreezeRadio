@@ -479,6 +479,20 @@ public class RadioService extends Service {
         return inst != null ? inst.fallbackUrlIndex : 0;
     }
 
+    /** 当前播放位置（ms）；-1=无播放器。供字幕按播放进度对齐分片。 */
+    public static long getPlaybackPositionMs() {
+        RadioService inst = instance;
+        if (inst == null || inst.player == null) return -1;
+        try { return inst.player.getCurrentPosition(); } catch (Exception e) { return -1; }
+    }
+
+    /** 当前直播窗口时长（ms）；-1=无播放器或未知。 */
+    public static long getPlaybackDurationMs() {
+        RadioService inst = instance;
+        if (inst == null || inst.player == null) return -1;
+        try { return inst.player.getDuration(); } catch (Exception e) { return -1; }
+    }
+
     /** 获取当前重试计数 */
     public static int getPlaybackRetryCount() {
         RadioService inst = instance;

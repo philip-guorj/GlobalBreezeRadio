@@ -816,6 +816,16 @@ public class AudioInterface {
 
     /** 获取当前播放的原始 URL（未编码，供 JS 显示） */
     @android.webkit.JavascriptInterface
+    public long getPlaybackPositionMs() {
+        return RadioService.getPlaybackPositionMs();
+    }
+
+    @android.webkit.JavascriptInterface
+    public long getPlaybackDurationMs() {
+        return RadioService.getPlaybackDurationMs();
+    }
+
+    @android.webkit.JavascriptInterface
     public String getCurrentOriginalUrl() {
         return currentOriginalUrl != null ? currentOriginalUrl : "";
     }
