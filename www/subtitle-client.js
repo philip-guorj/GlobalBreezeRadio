@@ -34,7 +34,6 @@
         avgDur: 6.4,
         snOffset: 3,
         switching: false,
-        wlIds: null,
         usedSec: 0,
         trialUsed: 0,
         trialMode: false,
@@ -103,11 +102,10 @@
     /** 个别台主播放是 MP3（无分片序号，无法对齐），但它有同一路的 HLS 变体。
      *  BBC World Service 主条目(232342)就是 MP3，HLS 128k 变体与它同播。
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
-    // 开放台白名单（收藏 ∪ 近 7 天 TOP50，由服务端算）+ 每日额度
+    // 每日额度（白名单已于 2026-11-24 去掉，直连流不再按台拦截）
     var DAILY_LIMIT_MIN = 60;       // 每人每天字幕时长上限（分钟）
     var TRIAL_LIMIT_SEC = 15 * 60;  // VIP 可试用 15 分钟（字幕仍属 SVIP 单独权益）
     var TRIAL_KEY = 'br_sub_trial';
-    var WL_KEY = 'br_sub_whitelist';
     var QUOTA_KEY = 'br_sub_quota';
 
     var HLS_PREFER = {
@@ -397,12 +395,11 @@
         }
         var url = streamUrl(station);
         var isHls = /\.m3u8/i.test(url);
-        // live 模式：非 HLS（MP3/AAC 直连流）走墙钟窗口对齐，需白名单放行
+        // live 模式：非 HLS（MP3/AAC 直连流）走墙钟窗口对齐
         st.mode = isHls ? 'hls' : 'live';
         if (isHls) {
             if (!hlsRef() && !nativePlayer()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
         } else {
-            if (!inWhitelist(station)) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
             if (st.mode === 'live' && !isPlayingNow()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
         }
 
@@ -516,7 +513,7 @@
             // 换台：新台不支持就自动关，支持就重启一轮
             var nu = snap ? streamUrl(snap) : '';
             var isHlsNu = /\.m3u8/i.test(nu);
-            if (!snap || (!isHlsNu && !inWhitelist(snap))) { stop(false); return; }
+            if (!snap) { stop(false); return; }
             st.stationId = snap.id; st.url = nu; st.pending = []; st.shownSn = 0;
             st.mode = isHlsNu ? 'hls' : 'live';
             if (isHlsNu && !hlsRef() && !nativePlayer()) { stop(false); return; }
@@ -627,50 +624,6 @@
         return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     }
 
-    function loadWhitelist(cb) {
-        try {
-            var raw = localStorage.getItem(WL_KEY);
-            if (raw) {
-                var o = JSON.parse(raw);
-                if (o && o.ids && (Date.now() - o.ts) < 24 * 3600 * 1000) {
-                    st.wlIds = o.ids;
-                    if (cb) cb();
-                    return;
-                }
-            }
-        } catch (e) { /* ignore */ }
-        fetch(apiBase() + '/subtitle/stations')
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (j) {
-                if (j && j.ids) {
-                    st.wlIds = j.ids.map(String);
-                    try { localStorage.setItem(WL_KEY, JSON.stringify({ ts: Date.now(), ids: st.wlIds })); } catch (e) { /* ignore */ }
-                }
-                if (cb) cb();
-            })
-            .catch(function () { if (cb) cb(); });
-    }
-
-    function inWhitelist(station) {
-        if (!st.wlIds || !st.wlIds.length) return true;   // 白名单拿不到时不拦（避免全站无字幕）
-        // 有同播 HLS 变体的 MP3 台（如 BBC World Service 232342）：其变体已在白名单，
-        // 主条目也要放行，否则 CC 永远不出现。
-        if (hlsPrefer(station)) return true;
-        return st.wlIds.indexOf(String(station && station.id)) >= 0;
-    }
-
-    function isVip() {
-        try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
-        catch (e) { return false; }
-    }
-    function loadTrial() {
-        try { st.trialUsed = Number(localStorage.getItem(TRIAL_KEY) || 0) || 0; } catch (e) { st.trialUsed = 0; }
-    }
-    function saveTrial() {
-        try { localStorage.setItem(TRIAL_KEY, String(Math.round(st.trialUsed))); } catch (e) { /* ignore */ }
-    }
-    function trialLeft() { return Math.max(0, TRIAL_LIMIT_SEC - st.trialUsed); }
-
     function loadQuota() {
         try {
             var o = JSON.parse(localStorage.getItem(QUOTA_KEY) || 'null');
@@ -683,13 +636,14 @@
         try { localStorage.setItem(QUOTA_KEY, JSON.stringify({ date: st.quotaDate, sec: Math.round(st.usedSec) })); } catch (e) { /* ignore */ }
     }
 
-    /** 当前台是否支持字幕：HLS（.m3u8 + hls.js 实例）或 live（MP3/AAC 直连流 + 白名单） */
+    /** 当前台是否支持字幕：HLS（.m3u8 + hls.js 实例）或 live（MP3/AAC 直连流，播放中即可）。
+     *  2026-11-24：去掉直连流的白名单门槛——成本已由 SVIP 权益 + 每日 60 分钟
+     *  + 服务端 1h/设备额度兜住，白名单只会让用户点开新闻台却发现没字幕。 */
     function supportedStation() {
         var station = currentStation();
         if (!station) return false;
         var url = streamUrl(station);
         var isHls = /\.m3u8/i.test(url);
-        if (!isHls && !inWhitelist(station)) return false;
         if (isHls) {
             if (hlsPrefer(station) && !window.__BR._subtitleSwitching) return true;
             return !!(hlsRef() || nativePlayer());
@@ -775,7 +729,6 @@
         ensureUi();
         setBtnState(false);
         loadStatus();
-        loadWhitelist();
         loadQuota();
         loadTrial();
         setInterval(function () {
