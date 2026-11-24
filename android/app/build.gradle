@@ -70,6 +70,11 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // 剔除 tasks-core 的 native 库（压缩后 7.3MB）：本项目只用
+            // AudioTranscriber，其 createFromOptions() 走自己的
+            // nativeCreateAudioTranscriber，不引用 BaseAudioTaskApi；
+            // audio_jni.so 的 DT_NEEDED 也只含系统库，无跨库链接依赖。
+            excludes += ['**/libmediapipe_tasks_jni.so']
         }
     }
 
