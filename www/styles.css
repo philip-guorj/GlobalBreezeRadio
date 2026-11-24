@@ -7945,26 +7945,31 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     /* 1557：.pl-hero 的 margin-top 与 .pl-dial 尺寸已由上方变量统一，这里不再覆盖 */
     .pl-name { margin-top: 8px; font-size: 17px; }
 
-    /* 关键：矮横屏（高 ≤500px）里把 .pl-src 拉回文档流 —— 绝对定位脱流后
-       会与台标重叠、把 .pl-ctrls 推出视口（1523 已踩过）。1587 底栏化后，
-       这里必须把胶囊外观整套还原：否则会变成一条贴底方角横栏，
-       在只有 390px 高的屏上挤掉约 56px 纵向空间、且与 hero/ctrls 错位。 */
+    /* 2026-11-24 用户拍板：切台源 chips 栏恒贴极简播放页（封面页）底部，
+       横屏/分栏都不许把它移到页面中部。原 1587 在矮横屏把它拉回文档流、
+       变成居中胶囊 → 位置随 hero 高度浮动、落在页面中部，本次去掉该分支，
+       恢复与竖屏一致的贴底横栏（通栏贴边 / 上边框 / 上投影 / 去圆角）。
+       纵向占用压缩：按钮 40px + 上下各 2px padding；dots 上移到栏上方避让。 */
     .pl-src {
-        position: static;
-        width: min(100%, 520px);
-        margin: 10px auto 0;
-        padding: 2px 6px;
-        border: 1px solid var(--glass-border);
-        border-radius: 14px;
-        background: var(--glass-bg);
-        box-shadow: none;
-        z-index: auto;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        margin: 0;
+        padding: 2px calc(8px + env(safe-area-inset-right, 0px)) calc(2px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+        border: none;
+        border-top: 1px solid rgba(0, 0, 0, 0.06);
+        border-radius: 0;
+        background: rgba(248, 249, 250, 0.92);
+        backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+        box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.08);
+        z-index: 3;
     }
-    html.br-light-mode .pl-src { background: var(--glass-bg); border-color: var(--glass-border); }
+    html.br-light-mode .pl-src { background: #fff; border-top-color: rgba(0, 0, 0, 0.08); }
     html.br-dark-mode .pl-src {
-        padding: 2px 6px;
-        background: rgba(10, 8, 7, 0.92);
-        border-color: rgba(255, 255, 255, 0.18);
+        background: rgba(23, 23, 23, 0.95);
+        border-top-color: rgba(255, 255, 255, 0.06);
     }
     .pl-src-btn { min-height: 40px; }
 
@@ -7974,7 +7979,8 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
     .pl-sub-ctl { min-height: 36px; }
 
     /* 1588：矮横屏播放键 56 / gap 20 → 播放控件宽 44+20+56+20+44 = 184px */
-    .pl-dots { width: 184px; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
+    /* 2026-11-24：chips 贴底后 dots 上移到栏上方（横屏栏高约 44px） */
+    .pl-dots { width: 184px; bottom: calc(env(safe-area-inset-bottom, 0px) + 50px); }
     .pl-close { top: calc(env(safe-area-inset-top, 0px) + 6px); height: 32px; font-size: 14px; }
     .pl-panel-title { top: calc(env(safe-area-inset-top, 0px) + 8px); }
     .pl-info-card { max-height: calc(100dvh - 130px); }
@@ -8012,34 +8018,35 @@ html.br-dark-mode .explore-seg-btn.is-on { background: rgba(255, 255, 255, .14);
         padding-bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(54px, 11dvh, 74px));
     }
 
-    /* 封面页：图标+台名置顶，控制沉底；margin-top:auto 形成铰链缓冲带 */
-    html.pl-fold-split .pl-panel-cover { justify-content: flex-start; }
+    /* 封面页：图标+台名置顶，控制沉底；margin-top:auto 形成铰链缓冲带。
+       2026-11-24：chips 贴底后，封面页底部留位对齐竖屏 104px
+       （chips 56 + dots 32 + 间隙），否则控制区用 margin-top:auto 沉底会压住 chips。 */
+    html.pl-fold-split .pl-panel-cover {
+        justify-content: flex-start;
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
+    }
     html.pl-fold-split .pl-hero { flex: 0 0 auto; }
     /* 1557：.pl-dial 尺寸由 html.pl-fold-split 上的 --pl-dial-size 统一提供 */
     html.pl-fold-split .pl-name { margin-top: 6px; font-size: 16px; }
-    /* 1587：切台源底栏改钉在**折痕下部顶边**（用户口径），
-       即 top = 折痕 y + 死区一半，正好压在下半屏起始处。
-       · 必须 absolute：留在文档流会随 hero 高度上浮，无法精确对齐折痕；
-       · 必须去上投影：底栏的 box-shadow 是 `0 -2px 20px`（向上投），
-         会跨过折痕渗到上半屏，与「折痕干净、上下浑然一体」直接冲突；
-       · 上边框同时换成下边框 —— 作为下半屏的顶部分隔线更自然。 */
+    /* 2026-11-24 用户拍板：chips 栏恒贴极简播放页底部，分栏下不许钉到折痕（页面中部）。
+       原 1587 把它钉在 fold-y 折痕处并换成下边框、去投影；本次去掉该分支，
+       恢复与竖屏一致的上边框 + 上投影 + 贴底，dots 上移到栏上方避让。
+       chips 仍在 .pl-panel-cover 内 → 翻到信息页/相似页时随封面页一起隐藏。 */
     html.pl-fold-split .pl-src {
         position: absolute;
-        top: calc(var(--pl-fold-y) * 100dvh + var(--pl-hinge) / 2);
-        bottom: auto;
         left: 0;
         right: 0;
+        bottom: 0;
         width: auto;
         margin: 0;
-        border-top: none;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-        box-shadow: none;
+        border-top: 1px solid rgba(0, 0, 0, 0.06);
+        border-bottom: none;
+        box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.08);
     }
-    html.br-dark-mode.pl-fold-split .pl-src { border-bottom-color: rgba(255, 255, 255, 0.06); }
-    /* 1587：分栏下底栏在折痕处、不贴屏幕底，三点不该跟着上移 ——
-       还原到常规的 34px，否则实测压住 .pl-ctrls 22px（ctrls 799–877 vs dots 855–887）。 */
+    html.br-dark-mode.pl-fold-split .pl-src { border-top-color: rgba(255, 255, 255, 0.06); }
+    /* 2026-11-24：chips 贴底后 dots 上移到栏上方（分栏栏高约 56px） */
     /* 1588：上下分栏播放键 54 / gap 22 → 播放控件宽 44+22+54+22+44 = 186px */
-    html.pl-fold-split .pl-dots { width: 186px; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); }
+    html.pl-fold-split .pl-dots { width: 186px; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); }
     /* 切台源行离开流后，控制区要靠 auto 继续沉底（原由 .pl-src 的 margin-top:auto 带下去），
        并与 .pl-dots 聚在下半屏底部，保持原布局关系。 */
     html.pl-fold-split .pl-ctrls { margin-top: auto; gap: 22px; }

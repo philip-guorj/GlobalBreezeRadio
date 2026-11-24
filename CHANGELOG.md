@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1710 | 7.6.2 | 2026-11-24 | patch | 切台源 chips 栏恒贴极简播放页底部，横屏/分栏不再移到页面中部 |
 | 1709 | 7.6.1 | 2026-11-24 | patch | 修 7.5.3 引入的回归：BBC 这类「MP3 主条目 + 同播 HLS 变体」的台，开字幕时客户端会把音频切到 HLS 变体，换绑播放器会让 `_currentPlayingStation` 变 id / 短暂为 null，而 7.5.3 的「换台即停」把它当成了用户换台 → 字幕被直接停掉（表现为「发放后 BBC 字幕出不来」）。改：`switchToHlsThenStart` 记录 `hlsTargetUrl`；poll 换台判断里若新台 url 就是自己切的 HLS 目标（或 `st.switching` 中），原地换绑继续而不停；`_currentPlayingStation` 短暂为 null 时容忍 5 次轮询（~4s）再判停。用户真实换台仍立即停 + 清屏 |
 | 1708 | 7.6.0 | 2026-11-24 | minor | 桌面小部件新增均衡器播放标识，播放态持久化修复冷启动状态滞后 |
 | 1707 | 7.5.4 | 2026-11-24 | patch | **live 字幕永远出不来**（美国直连台「加载很久也不出来」）：worker 抓取窗口 12s + ASR 3s ≈ 15~17s，而分片窗口只有 8s，且只回查 `edgeWin-1`——字幕写好时窗口已经翻篇，永远不会被客户端取到（实测 22 次轮询 45s，captions 恒为 0）。worker 改：窗口 8→5s、抓取 12→6s、计时从拿到响应头开始、`reader.cancel()` 不再 await（实测省 3~4s）、抓取重试 3 次/3s 间隔 → 2 次/1s、回查最近 4 个窗口（backlog）而不是只查前一个。客户端改：`liveSn` 的窗口长度跟随 Worker 返回的 `avg_duration_s`（原来硬编码 8）。本地 wrangler dev 实测：首条字幕 ~9s 出现并持续更新（改前恒为空） |
