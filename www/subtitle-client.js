@@ -367,6 +367,22 @@
         return (typeof window !== 'undefined' && window.BRLocalSubtitle) ? window.BRLocalSubtitle : null;
     }
 
+    /**
+     * 端侧字幕当前只支持英语源（用户 2026-11-24 决定：先不做中文）。
+     *
+     * 技术原因：Whisper-Tiny 的解码器固定 <|en|> 前缀，只有英语词表。
+     * 中文/日韩等语音会被强行转成英文乱码（真机实测：中文台输出
+     * "(speaking in foreign language)"、"Beijing's largest public..."），
+     * 再翻译也毫无意义。要支持中文需换 Qwen3-ASR（960MB，30 语言 + 22 方言）。
+     *
+     * 所以非英语电台**不给端侧字幕入口**，回落到云端字幕（SVIP）。
+     * 将来接入多语言模型时，把这里改成 return true（或按模型能力判断）。
+     */
+    function localSupportsStation(station) {
+        var tag = langOf(station);
+        return tag === 'en';
+    }
+
     function localSupported() {
         var b = localBridge();
         if (!b || typeof b.isSupported !== 'function') return false;
@@ -421,7 +437,8 @@
             _resumeTimer = null;
             var station = currentStation();
             if (!station || st.on) return;
-            if (!localSupported()) return;
+            // 换成非英语台时不再自动拉起端侧字幕（会出英文乱码），直接放弃
+            if (!localSupported() || !localSupportsStation(station)) return;
             // 新台已起播才算数；没播起来就再等一轮
             if (!isPlayingNow()) { scheduleResumeAfterSwitch(); return; }
             toggleLocal();
@@ -541,8 +558,13 @@
     // ---------- 主流程 ----------
     function toggle() {
         ensureUi();
-        // 旗舰机端侧字幕优先：免费、无鉴权、无网络，直接走本地链路
-        if (localSupported()) { toggleLocal(); return; }
+        // 端侧字幕优先（免费、无鉴权、无网络），但**仅限英语电台**：
+        // Whisper-Tiny 只有英语解码器，非英语语音会被转成英文乱码。
+        // 非英语台回落到云端字幕（SVIP），语音识别在服务端做，不受此限制。
+        if (localSupported() && localSupportsStation(currentStation())) {
+            toggleLocal();
+            return;
+        }
         if (st.on) { stop(true); return; }
         if (isEntitled() === true) { start(); return; }
         if (isEntitled() === false) {
@@ -729,6 +751,8 @@
                 st.localTrans = '';
                 st.localOrig = '';
                 hideOverlay();
+                // 换成非英语台：端侧（英语模型）识别不了，直接停掉，不产生乱码字幕
+                if (!localSupportsStation(snap)) stop(false);
                 return;
             }
             // 云端字幕模式：仍按原逻辑停止（依赖服务端按台取字幕）
@@ -970,8 +994,8 @@
             if (st.on && !station) stop(false);
             var buyable = canBuy();
             var box = document.getElementById('plSubbox');
-            // 旗舰机端侧字幕：无需鉴权/购买，CC 按钮常显（有可播电台时）
-            var localOk = localSupported() && !!station;
+            // 端侧字幕：无需鉴权/购买，但**仅英语台**常显（非英语台回落到云端 SVIP）
+            var localOk = localSupported() && !!station && localSupportsStation(station);
             if (box) box.hidden = !(localOk || (ok && (isEntitled() || buyable)) || st.on);
             var legacy = document.getElementById('brSubBtn');
             if (legacy) legacy.remove();
@@ -1017,6 +1041,9 @@
             st.localTrans = '';
             st.localOrig = '';
             hideOverlay();
+            // 换到非英语台：停掉端侧采集，避免继续用英语模型识别中文语音
+            var ns = currentStation();
+            if (ns && !localSupportsStation(ns)) stop(false);
         },
         _isLocalSupported: localSupported,
         _localMode: function () { return st.localMode; },
