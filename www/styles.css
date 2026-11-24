@@ -7783,10 +7783,12 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
    24 小时一整圈、0 点朝上、顺时针；画在台标(半径70)与旋钮(半径105+)之间的空隙。
    淡色 halo 负责在浅底/台标亮图上托出线身，亮色主体保证可读。
    走针用 transform 过渡，30 秒一步也顺滑（角速度极小）。 */
+/* ⚠️ 不要给 .pl-tz 加 transform-box / transform-origin / transition：
+   2026-11-24 实测（Android WebView）会让 SVG 的 transform 属性失效并把线
+   甩到表盘外（元素实测 x=366，而 12 点指针在 x=175 正确）。
+   旋转一律走 SVG transform 属性（与 .pl-knob 同机制，已验证可靠）。
+   代价是没有过渡动画，但 30 秒只走 0.5°，肉眼无感。 */
 .pl-tz {
-    transform-box: view-box;
-    transform-origin: 50% 50%;
-    transition: transform 900ms cubic-bezier(.4, 0, .2, 1);
     pointer-events: none;
 }
 .pl-tz[hidden] { display: none; }
