@@ -59,19 +59,6 @@ public class LocalSubtitleEngine {
     private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 4;
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
     private static final int BACKLOG_LIMIT = 8;
-    /**
-     * 换台/起播后的字幕启动延迟（用户指定 6 秒）：新电台先播 6 秒再开字幕，
-     * 让 ASR 从干净的音频起点开始，避免把换台瞬间的杂音变成字幕。
-     */
-    private static final long START_DELAY_MS = 6000;
-    /**
-     * 渐进对齐（2026-11-24 用户指定 10 秒内收敛，速度由我定）：
-     * 起播时额外垫 1.5 秒显示缓冲（吸收推理抖动），10 秒内线性衰减到 0，之后算完即显示。
-     * 衰减速率 150ms/s；字幕每 ~4 秒一条 → 每条比上一条提前约 600ms，
-     * 观感是平滑推进而非跳变。1.5 秒是"够吸收抖动又不至于开局太滞后"的平衡点。
-     */
-    private static final long ALIGN_START_LAG_MS = 1500;
-    private static final long ALIGN_WINDOW_MS = 10000;
     /** 一屏最多显示的原文/译文长度（约 2 行），超出保留尾部；CSS 再按 2 行截断兜底。 */
     private static final int MAX_ORIG_CHARS = 160;
     private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
@@ -113,8 +100,6 @@ public class LocalSubtitleEngine {
     private volatile int emptyStreak = 0;
     /** 翻译降级只提示一次，避免每段刷屏 */
     private volatile boolean fallbackNotified = false;
-    /** 本次会话开始时刻：渐进对齐衰减的时间基准 */
-    private volatile long sessionStartMs = 0;
 
     public LocalSubtitleEngine(Context context, Callback callback) {
         this.appContext = context.getApplicationContext();
@@ -286,10 +271,10 @@ public class LocalSubtitleEngine {
         droppedPcmChunks = 0;
         lastFinalFromMs = -1;
         fallbackNotified = false;
-        // 渐进对齐的时间基准：从现在起 30 秒内把显示缓冲从 1.2s 收敛到 0
-        sessionStartMs = System.currentTimeMillis();
+        // 【顺序关键】先开音频延时（新台先静音 6 秒攒缓冲），再开 tap。
+        // tap 位于延时之前 → 拿到的音频比耳朵听到的早 6 秒，字幕才能与声音同时出现。
+        DelayAudioProcessor.getInstance().setEnabled(true);
         // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
-        // 注意：不做任何音频延时——延时会让播放听起来像刹车（用户明确否掉）
         LocalSubtitleProcessor.getInstance().setEnabled(true);
         callback.onState("active", "");
         asrExecutor.execute(new Runnable() {
@@ -327,6 +312,9 @@ public class LocalSubtitleEngine {
         if (t == null) return;
         float[] seg = new float[SEGMENT_SAMPLES];
         int segLen = 0;
+        // 本段第一帧进入 tap 的墙钟时刻；该段音频在 tapStart + DELAY_MS 后才真正出声，
+        // 字幕按这个时刻显示即可与声音同步。
+        long segTapStart = 0;
         try {
             while (active.get()) {
                 // 积压过多 → 丢最旧的，追到实时
@@ -341,25 +329,26 @@ public class LocalSubtitleEngine {
                 if (chunk == null) {
                     // 静音超过 1.5 秒且已有半段音频：先结算这半段，避免停顿时字幕卡住
                     if (segLen > SEGMENT_SAMPLES / 4) {
-                        t = flushSegment(t, seg, segLen);
+                        t = flushSegment(t, seg, segLen, segTapStart);
                         segLen = 0;
                     }
                     continue;
                 }
+                if (segLen == 0) segTapStart = System.currentTimeMillis();
                 int copy = Math.min(chunk.length, seg.length - segLen);
                 System.arraycopy(chunk, 0, seg, segLen, copy);
                 segLen += copy;
                 if (segLen >= SEGMENT_SAMPLES) {
-                    t = flushSegment(t, seg, segLen);
+                    t = flushSegment(t, seg, segLen, segTapStart);
                     segLen = 0;
                 }
             }
             if (segLen > SEGMENT_SAMPLES / 4) {
-                flushSegment(t, seg, segLen);
+                flushSegment(t, seg, segLen, segTapStart);
             }
             try {
                 AudioTranscriberResult tail = t.finishStream();
-                handleResult(tail);
+                handleResult(tail, System.currentTimeMillis());
             } catch (Throwable e) {
                 Log.w(TAG, "finishStream: " + e.getMessage());
             }
@@ -374,12 +363,12 @@ public class LocalSubtitleEngine {
      * 若连续两段都识别不出任何文字，说明流式会话在 endOfStream 后已失效，
      * 重建 AudioTranscriber 自愈（模型已在本地，重建开销很小）。
      */
-    private AudioTranscriber flushSegment(AudioTranscriber t, float[] buf, int len) {
+    private AudioTranscriber flushSegment(AudioTranscriber t, float[] buf, int len, long segTapStart) {
         float[] seg = new float[len];
         System.arraycopy(buf, 0, seg, 0, len);
         try {
             AudioTranscriberResult r = t.transcribe(seg, true);
-            boolean got = handleResult(r);
+            boolean got = handleResult(r, segTapStart);
             if (got) {
                 emptyStreak = 0;
             } else if (++emptyStreak >= 2) {
@@ -418,9 +407,10 @@ public class LocalSubtitleEngine {
     /**
      * 解析流式结果并按「音频真正出声的时刻」调度显示。
      *
+     * @param segTapStart 本段音频进入 tap 的时刻（音频在 +DELAY_MS 后出声）
      * @return 是否拿到了文字
      */
-    private boolean handleResult(AudioTranscriberResult result) {
+    private boolean handleResult(AudioTranscriberResult result, long segTapStart) {
         if (result == null) return false;
         List<AudioTranscriberResult.Segment> segments = result.segments();
         StringBuilder finals = new StringBuilder();
@@ -449,13 +439,13 @@ public class LocalSubtitleEngine {
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
-        // 【渐进式对齐】不动音频，只在字幕侧做递减的额外缓冲：
-        //   基准是"算完的时刻"（now）—— Whisper 的 4 秒窗口 + 推理已是固有延迟，
-        //   字幕不可能比它更早出现，所以缓冲只能"加在算完之后"，然后逐步撤掉。
-        //   起播多垫 1.5 秒吸收抖动 → 10 秒内线性衰减到 0 → 之后算完即显示。
+        // 音频被 DelayAudioProcessor 压后 6 秒，该段音频真正出声的时刻 = 段起点 + 6s。
+        // 字幕就按这个时刻显示，与声音同步出现。
         final long now = System.currentTimeMillis();
-        final long lag = progressiveLagMs();
-        final long displayAt = now + lag;
+        final long displayAt = segTapStart > 0
+                ? segTapStart + DelayAudioProcessor.DELAY_MS
+                : now;
+        final long lag = Math.max(0, displayAt - now);
 
         if (!interim.isEmpty()) {
             final String it = interim;
@@ -466,7 +456,7 @@ public class LocalSubtitleEngine {
         boolean got = false;
         if (!text.isEmpty()) {
             got = true;
-            Log.i(TAG, "ASR final: " + text + "（缓冲 " + lag + " ms）");
+            Log.i(TAG, "ASR final: " + text + "（距出声 " + lag + " ms）");
             final String ft = text;
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;
@@ -480,18 +470,6 @@ public class LocalSubtitleEngine {
             });
         }
         return got;
-    }
-
-    /**
-     * 渐进对齐的当前显示缓冲（ms）：从 ALIGN_START_LAG_MS 线性衰减，
-     * 在 ALIGN_WINDOW_MS（10 秒）内收敛到 0。
-     */
-    private long progressiveLagMs() {
-        long elapsed = System.currentTimeMillis() - sessionStartMs;
-        if (elapsed >= ALIGN_WINDOW_MS) return 0;
-        if (elapsed < 0) return ALIGN_START_LAG_MS;
-        double ratio = 1.0 - (double) elapsed / ALIGN_WINDOW_MS;
-        return (long) (ALIGN_START_LAG_MS * ratio);
     }
 
     /** 在指定墙钟时刻执行（已过时立即执行）；用单线程调度器保证顺序。 */
@@ -601,6 +579,7 @@ public class LocalSubtitleEngine {
         if (!active.getAndSet(false)) {
             // 即使未 active，也确保 tap 与延时关掉，避免残留音频串入下次会话
             LocalSubtitleProcessor.getInstance().setEnabled(false);
+            DelayAudioProcessor.getInstance().setEnabled(false);
             return;
         }
         LocalSubtitleProcessor.getInstance().setEnabled(false);

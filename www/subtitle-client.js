@@ -406,9 +406,12 @@
 
     // 原生 ensureReady 完成 → 开始采集 + 流式识别
     var _localFallbackToasted = false;
-    // 换台后自动重启字幕的定时器（用户 2026-11-24 指定：新台先播 6 秒再起字幕）
+    // 换台后自动重启字幕的定时器。
+    // 注意：那 6 秒的"音频延后"由原生 DelayAudioProcessor 完成（新台先静音攒缓冲，
+    // 6 秒后音频与字幕一起出来）。前端只等播放器落定（几百毫秒）就立刻拉起字幕，
+    // 不能在这里再等 6 秒，否则变成双重延迟。
     var _resumeTimer = null;
-    var RESUME_DELAY_MS = 6000;
+    var RESUME_DELAY_MS = 700;
 
     function scheduleResumeAfterSwitch() {
         if (_resumeTimer) clearTimeout(_resumeTimer);
