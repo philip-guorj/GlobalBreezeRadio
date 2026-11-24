@@ -568,10 +568,16 @@
     // ---------- 主流程 ----------
     function toggle() {
         ensureUi();
-        // 端侧字幕优先（免费、无鉴权、无网络），但**仅限英语电台**：
-        // Whisper-Tiny 只有英语解码器，非英语语音会被转成英文乱码。
-        // 非英语台回落到云端字幕（SVIP），语音识别在服务端做，不受此限制。
-        if (localSupported() && localSupportsStation(currentStation())) {
+        // 字幕只对英语台开放（用户 2026-11-24 明确要求）。
+        // 非英语台：无论端侧还是云端一律不提供字幕，直接提示并退出。
+        // （端侧 Whisper 只有英语词表；云端字幕目前也只覆盖英语音源。
+        //   按钮本身已隐藏，这里是防绕过/防旧状态残留的最后一道闸。）
+        if (!localSupportsStation(currentStation())) {
+            toast(t('subtitleLocalEnglishOnly', '字幕目前仅支持英语电台'), 'info', 3000);
+            return;
+        }
+        // 英语台：端侧优先（免费、无鉴权、无网络）
+        if (localSupported()) {
             toggleLocal();
             return;
         }
@@ -1004,9 +1010,19 @@
             if (st.on && !station) stop(false);
             var buyable = canBuy();
             var box = document.getElementById('plSubbox');
-            // 端侧字幕：无需鉴权/购买，但**仅英语台**常显（非英语台回落到云端 SVIP）
-            var localOk = localSupported() && !!station && localSupportsStation(station);
-            if (box) box.hidden = !(localOk || (ok && (isEntitled() || buyable)) || st.on);
+            // 字幕**只对英语台开放**（用户 2026-11-24 明确要求）：
+            // 非英语台（中文/日韩等）整个字幕入口隐藏 —— 既不显示 CC 按钮，
+            // 也不会出现任何字幕，包括原本云端 SVIP 那条路径。
+            // 原因：端侧 Whisper 只有英语词表，云端字幕目前也只做英语音源；
+            // 展示一个点了没用的入口只会让人困惑。
+            var englishStation = !!station && localSupportsStation(station);
+            var localOk = localSupported() && englishStation;
+            if (box) {
+                box.hidden = !englishStation
+                        || !(localOk || (ok && (isEntitled() || buyable)) || st.on);
+            }
+            // 换成非英语台：若字幕正在跑（端侧或云端），立即停掉并清屏
+            if (!englishStation && st.on) stop(false);
             var legacy = document.getElementById('brSubBtn');
             if (legacy) legacy.remove();
         }, 1000);
@@ -1041,19 +1057,23 @@
         // poll 最多 800ms 才检测到换台，那段时间旧字幕会挂在屏上，
         // 这里提前清屏 + 停采集，做到"换台即清"（用户 2026-11-24 指定）。
         onStationSwitching: function () {
-            if (!st.localMode) return;
-            // 端侧字幕模式（用户 2026-11-24 指定）：
-            //   · 清掉屏上旧字幕 + 丢掉本地双行缓存；
-            //   · **不停止原生采集、不重启** —— 原生用 onStationChanged() 把音频源
-            //     直接切到新电台（tap 是单例，新 player 自动复用），零空档；
-            //   · 保持 st.on=true / localMode=true，新台第一帧就开始识别。
             if (!st.on) return;
+            // 先无条件清屏：换台瞬间屏上必须是空的（用户 2026-11-24 指定）
             st.localTrans = '';
             st.localOrig = '';
+            st.pending = [];
             hideOverlay();
-            // 换到非英语台：停掉端侧采集，避免继续用英语模型识别中文语音
+
             var ns = currentStation();
-            if (ns && !localSupportsStation(ns)) stop(false);
+            // 换到非英语台：字幕整个功能关闭（按钮由 boot 定时器隐藏），
+            // 端侧采集与云端轮询都要停，不留下任何字幕痕迹。
+            if (ns && !localSupportsStation(ns)) {
+                stop(false);
+                return;
+            }
+            // 英语台 + 端侧模式：**不停止采集、不重启** —— 原生 onStationChanged()
+            // 直接把音频源切到新电台（tap 是单例，新 player 自动复用），零空档，
+            // 新台第一帧就开始识别。
         },
         _isLocalSupported: localSupported,
         _localMode: function () { return st.localMode; },
