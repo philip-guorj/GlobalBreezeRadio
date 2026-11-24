@@ -327,7 +327,8 @@
     }
 
     function showOverlay(trans, orig) {
-        if (!trans && orig) { trans = orig; orig = ''; }
+        // 原文在上、译文在下（2026-11-24 用户指定）；各限 1 行 → 合计 2 行。
+        // 只有原文（interim 阶段）时留在原文字幕位，不要顶到译文行。
         var tEl = document.getElementById('plSubTrans');
         var oEl = document.getElementById('plSubOrig');
         if (tEl) { tEl.textContent = trans || ''; if (oEl) oEl.textContent = orig || ''; return; }

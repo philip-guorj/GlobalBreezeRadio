@@ -8502,8 +8502,16 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     pointer-events: none; opacity: 0; transition: opacity .18s ease;
 }
 .br-sub-overlay.br-sub-visible { opacity: 1; }
-.br-sub-trans { font-size: 16px; line-height: 1.45; font-weight: 600; }
-.br-sub-orig { margin-top: 3px; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.62); }
+/* 原文在上、译文在下（DOM 顺序是 trans→orig，用 order 反转），各限 1 行 → 合计 2 行 */
+.br-sub-overlay { display: flex; flex-direction: column; }
+.br-sub-trans {
+    order: 2; font-size: 15px; line-height: 1.45; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.br-sub-orig {
+    order: 1; margin-bottom: 2px; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.62);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 @media (prefers-color-scheme: dark) {
     .br-sub-btn { background: rgba(30,33,40,.92); color: #e6edf3; border-color: #3a3f47; }
     .br-sub-btn.br-sub-on { background: #e6edf3; color: #111; border-color: #e6edf3; }
@@ -8524,8 +8532,15 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     .pl-cc[aria-pressed="true"] { background: #e6edf3; border-color: #e6edf3; color: #111; }
 }
 .pl-subtext { min-height: 0; }
-.pl-sub-trans { font-size: 15px; line-height: 1.45; color: var(--gray-800, #2a2e34); }
-.pl-sub-orig { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--gray-500, #8a9099); }
+/* 原文在上（小字灰）、译文在下（正常字色）；各限 1 行，合计 2 行（2026-11-24 用户指定） */
+.pl-sub-orig {
+    font-size: 11px; line-height: 1.4; color: var(--gray-500, #8a9099);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pl-sub-trans {
+    margin-top: 2px; font-size: 15px; line-height: 1.45; color: var(--gray-800, #2a2e34);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .pl-sub-trans:empty, .pl-sub-orig:empty { display: none; }
 
 /* ===== 字幕 SVIP 购买弹窗（¥10/月，仅网站/Android App）===== */

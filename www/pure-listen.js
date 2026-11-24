@@ -790,8 +790,9 @@
                             '<div class="pl-subbox" id="plSubbox" hidden>' +
                                 '<button type="button" class="pl-cc" id="plCcBtn" aria-pressed="false" aria-label="' + t('subtitle', '字幕') + '">CC</button>' +
                                 '<div class="pl-subtext" id="plSubtext" aria-live="polite">' +
-                                    '<div class="pl-sub-trans" id="plSubTrans"></div>' +
+                                    // 原文在上、译文在下（2026-11-24 用户指定）；各限 1 行 → 合计 2 行
                                     '<div class="pl-sub-orig" id="plSubOrig"></div>' +
+                                    '<div class="pl-sub-trans" id="plSubTrans"></div>' +
                                 '</div>' +
                             '</div>' +
                             // 1465：节目/曲目信息移出封面页（用户指定这不是封面该承担的信息）——见信息页 #plInfoQ 之后

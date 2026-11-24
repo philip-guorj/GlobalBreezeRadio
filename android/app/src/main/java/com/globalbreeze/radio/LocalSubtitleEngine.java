@@ -54,6 +54,12 @@ public class LocalSubtitleEngine {
     /** 官方模型 41,804,416 B；低于 40MB 视为下载不完整 */
     private static final long MODEL_MIN_SIZE = 40_000_000L;
     private static final int SAMPLE_RATE = 16000;
+    /** 每段音频长度：4 秒（16k × 4）。Whisper 是 30s 固定窗口，必须靠分段结算压低延迟。 */
+    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 4;
+    /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
+    private static final int BACKLOG_LIMIT = 8;
+    /** 一屏最多显示的原文/译文长度，超出保留尾部，配合 CSS 单行截断 → 总计 2 行。 */
+    private static final int MAX_ORIG_CHARS = 90;
     private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
     private static final int TRANSLATE_CONNECT_TIMEOUT_MS = 6000;
     private static final int TRANSLATE_READ_TIMEOUT_MS = 12000;
@@ -80,6 +86,8 @@ public class LocalSubtitleEngine {
     private volatile String lastTranslatedSource = "";
     private volatile long lastFinalFromMs = -1;
     private volatile long droppedPcmChunks = 0;
+    /** 连续无识别结果的段数（用于检测流式会话失效并重建） */
+    private volatile int emptyStreak = 0;
     /** 翻译降级只提示一次，避免每段刷屏 */
     private volatile boolean fallbackNotified = false;
 
@@ -272,22 +280,51 @@ public class LocalSubtitleEngine {
         }
     }
 
+    /**
+     * ASR 主循环：按 4 秒切成独立小段，每段 endOfStream=true 强制结算。
+     *
+     * 【为什么必须这样】Whisper-Tiny 是固定 30 秒编码窗口：用 transcribe(chunk, false)
+     * 一直累积，必须攒满 30 秒才吐第一句，之后更是越跑越滞后（用户实测滞后 30s+）。
+     * 改成每 4 秒一段 + endOfStream=true，模型立刻解码这一小段，首字延迟降到约 4~6 秒。
+     *
+     * 【防积压】推理慢于实时时队列会滚雪球，导致字幕越来越旧。队列长度超过
+     * BACKLOG_LIMIT 就丢弃最旧的块、直接追到最新音频，宁可丢内容也不让延迟累积。
+     */
     private void asrLoop() {
         AudioTranscriber t = transcriber;
         if (t == null) return;
-        List<float[]> batch = new ArrayList<float[]>();
+        float[] seg = new float[SEGMENT_SAMPLES];
+        int segLen = 0;
         try {
             while (active.get()) {
-                float[] head = pcmQueue.poll(400, TimeUnit.MILLISECONDS);
-                if (head == null) continue;   // 静音/无数据时让出线程
-                batch.clear();
-                batch.add(head);
-                pcmQueue.drainTo(batch);
-                float[] merged = merge(batch);
-                AudioTranscriberResult result = t.transcribe(merged, false);
-                handleResult(result);
+                // 积压过多 → 丢最旧的，追到实时
+                int backlog = pcmQueue.size();
+                if (backlog > BACKLOG_LIMIT) {
+                    int drop = backlog - BACKLOG_LIMIT;
+                    for (int i = 0; i < drop; i++) pcmQueue.poll();
+                    droppedPcmChunks += drop;
+                    Log.w(TAG, "ASR 积压 " + backlog + " 块，丢弃最旧 " + drop + " 块追实时");
+                }
+                float[] chunk = pcmQueue.poll(300, TimeUnit.MILLISECONDS);
+                if (chunk == null) {
+                    // 静音超过 1.5 秒且已有半段音频：先结算这半段，避免停顿时字幕卡住
+                    if (segLen > SEGMENT_SAMPLES / 4) {
+                        t = flushSegment(t, seg, segLen);
+                        segLen = 0;
+                    }
+                    continue;
+                }
+                int copy = Math.min(chunk.length, seg.length - segLen);
+                System.arraycopy(chunk, 0, seg, segLen, copy);
+                segLen += copy;
+                if (segLen >= SEGMENT_SAMPLES) {
+                    t = flushSegment(t, seg, segLen);
+                    segLen = 0;
+                }
             }
-            // 收尾：flush 内部缓冲，输出最后一段
+            if (segLen > SEGMENT_SAMPLES / 4) {
+                flushSegment(t, seg, segLen);
+            }
             try {
                 AudioTranscriberResult tail = t.finishStream();
                 handleResult(tail);
@@ -300,9 +337,55 @@ public class LocalSubtitleEngine {
         }
     }
 
-    /** 解析流式结果：final 段增量输出 + 触发翻译，interim 段作为临时字幕。 */
-    private void handleResult(AudioTranscriberResult result) {
-        if (result == null) return;
+    /**
+     * 结算一个音频段（endOfStream=true 强制解码），返回可能已重建的 transcriber。
+     * 若连续两段都识别不出任何文字，说明流式会话在 endOfStream 后已失效，
+     * 重建 AudioTranscriber 自愈（模型已在本地，重建开销很小）。
+     */
+    private AudioTranscriber flushSegment(AudioTranscriber t, float[] buf, int len) {
+        float[] seg = new float[len];
+        System.arraycopy(buf, 0, seg, 0, len);
+        try {
+            AudioTranscriberResult r = t.transcribe(seg, true);
+            boolean got = handleResult(r);
+            if (got) {
+                emptyStreak = 0;
+            } else if (++emptyStreak >= 2) {
+                Log.w(TAG, "连续 " + emptyStreak + " 段无结果，重建 AudioTranscriber");
+                emptyStreak = 0;
+                return rebuild(t);
+            }
+            return t;
+        } catch (Throwable e) {
+            Log.w(TAG, "transcribe 失败，重建 transcriber: " + e.getMessage());
+            return rebuild(t);
+        }
+    }
+
+    private AudioTranscriber rebuild(AudioTranscriber old) {
+        try { if (old != null) old.close(); } catch (Throwable ignored) { }
+        try {
+            File model = modelFile();
+            BaseOptions bo = BaseOptions.builder().setModelAssetPath(model.getAbsolutePath()).build();
+            AudioTranscriber.AudioTranscriberOptions opt =
+                    AudioTranscriber.AudioTranscriberOptions.builder()
+                            .setBaseOptions(bo)
+                            .setSampleRateHz(SAMPLE_RATE)
+                            .setEnableInterimResults(true)
+                            .build();
+            AudioTranscriber t = AudioTranscriber.createFromOptions(appContext, opt);
+            try { t.prewarm(); } catch (Throwable ignored) { }
+            transcriber = t;
+            return t;
+        } catch (Throwable e) {
+            Log.e(TAG, "重建 transcriber 失败", e);
+            return old;
+        }
+    }
+
+    /** 解析流式结果：final 段增量输出 + 触发翻译，interim 段作为临时字幕。返回是否拿到了文字。 */
+    private boolean handleResult(AudioTranscriberResult result) {
+        if (result == null) return false;
         List<AudioTranscriberResult.Segment> segments = result.segments();
         StringBuilder finals = new StringBuilder();
         String interim = "";
@@ -311,13 +394,8 @@ public class LocalSubtitleEngine {
                 String txt = seg.transcript();
                 if (txt == null || txt.trim().isEmpty()) continue;
                 if (seg.isFinal()) {
-                    // 按时间戳去重：流式结果里已确认段会重复出现
-                    long from = seg.fromTimestampMs();
-                    if (from > lastFinalFromMs) {
-                        if (finals.length() > 0) finals.append(' ');
-                        finals.append(txt.trim());
-                        lastFinalFromMs = Math.max(lastFinalFromMs, from);
-                    }
+                    if (finals.length() > 0) finals.append(' ');
+                    finals.append(txt.trim());
                 } else {
                     interim = txt.trim();
                 }
@@ -328,15 +406,19 @@ public class LocalSubtitleEngine {
             // 某些实现只在 getText() 里给全文，segments 为空时兜底
             try {
                 String all = result.getText();
-                if (all != null && !all.trim().isEmpty() && !all.trim().equals(lastTranslatedSource)) {
-                    text = all.trim();
-                }
+                if (all != null) text = all.trim();
             } catch (Throwable ignored) { }
         }
+        // 一屏只显示一句话：超长就保留最后一句，避免出现整段抄本式的长文本
+        text = lastSentence(text, MAX_ORIG_CHARS);
+        interim = lastSentence(interim, MAX_ORIG_CHARS);
+
         if (!interim.isEmpty()) {
             callback.onOriginal(interim, false);
         }
+        boolean got = false;
         if (!text.isEmpty()) {
+            got = true;
             Log.i(TAG, "ASR final: " + text);
             callback.onOriginal(text, true);
             if (!text.equals(lastTranslatedSource)) {
@@ -344,18 +426,30 @@ public class LocalSubtitleEngine {
                 translate(text);
             }
         }
+        return got;
     }
 
-    private static float[] merge(List<float[]> chunks) {
-        int total = 0;
-        for (float[] c : chunks) total += c.length;
-        float[] out = new float[total];
-        int pos = 0;
-        for (float[] c : chunks) {
-            System.arraycopy(c, 0, out, pos, c.length);
-            pos += c.length;
+    /**
+     * 取最后一句并限制长度：字幕一屏只放一句，长句从尾部保留。
+     * Whisper 偶尔会把整段 30 秒的抄本一次吐出来，直接显示会占满屏幕。
+     */
+    private static String lastSentence(String s, int maxChars) {
+        if (s == null) return "";
+        String t = s.trim();
+        if (t.isEmpty()) return "";
+        // 按句子结束符切分，取最后一个非空句
+        int cut = -1;
+        for (int i = t.length() - 1; i >= 0; i--) {
+            char c = t.charAt(i);
+            if (c == '.' || c == '!' || c == '?' || c == '。' || c == '！'
+                    || c == '？' || c == ';' || c == '；') {
+                // 句号在尾部时继续往前找上一句的结尾
+                if (i < t.length() - 1) { cut = i; break; }
+            }
         }
-        return out;
+        if (cut >= 0) t = t.substring(cut + 1).trim();
+        if (t.length() > maxChars) t = t.substring(t.length() - maxChars).trim();
+        return t;
     }
 
     // ==================== 云端翻译 + 端侧降级 ====================
