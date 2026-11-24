@@ -402,11 +402,24 @@
             toast(t('subtitleLocalEnglishOnly', '端侧字幕目前仅支持英语电台'), 'info', 3000);
             return;
         }
+        // 权益闸门（方案 A）：端侧字幕同属 SVIP 权益。
+        // 试用模式(st.trialMode)由 toggle 放行；这里拦的是绕过 toggle 的调用。
+        if (!st.trialMode && isEntitled() !== true) {
+            toast(t('subtitleNeedSvip', '字幕为 SVIP 权益，请先开通'), 'info', 3000);
+            return;
+        }
         st.on = true;
         st.localMode = true;
         st.stationId = station.id;
         _localFallbackToasted = false;
         setBtnState(true);
+        // 权益计量（方案 A）：端侧同样消耗试用额度/日额度，否则 VIP 试用端侧
+        // 等于无限免费（tick 原先只在云端 start() 里启动，端侧漏了）。
+        loadQuota();
+        loadTrial();
+        stopTimers();
+        st.lastTickAt = Date.now();
+        st.tickTimer = setInterval(tick, TICK_MS);
         // 刻意不显示任何占位文字：字幕行只留给真实字幕（用户明确要求不要占位）。
         // 模型下载有 downloading 状态自带进度提示，首次加载的几秒保持空白即可。
         hideOverlay();
@@ -418,6 +431,7 @@
 
     function stopLocal(notify) {
         if (_resumeTimer) { clearTimeout(_resumeTimer); _resumeTimer = null; }
+        if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
         st.on = false;
         st.localMode = false;
         st.localTrans = '';
@@ -576,9 +590,33 @@
             toast(t('subtitleLocalEnglishOnly', '字幕目前仅支持英语电台'), 'info', 3000);
             return;
         }
-        // 英语台：端侧优先（免费、无鉴权、无网络）
+        // 英语台：端侧优先执行（识别在本机，不走网络、不耗服务器），
+        // 但**权益与云端一致**：字幕是 SVIP 权益（用户 2026-11-24 定方案 A）。
+        // 端侧只是把"算力"放在手机上，并不改变"是否付费"这件事。
         if (localSupported()) {
-            toggleLocal();
+            if (isEntitled() === true) { toggleLocal(); return; }
+            if (isEntitled() === false) {
+                // VIP 非 SVIP：给试用额度（与云端一致）
+                if (isVip() && trialLeft() > 0) {
+                    st.trialMode = true;
+                    toggleLocal();
+                    toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                    return;
+                }
+                askPurchase();
+                return;
+            }
+            // 权益状态未知：先查再决定
+            loadStatus(function (ok) {
+                if (ok) { toggleLocal(); return; }
+                if (isVip() && trialLeft() > 0) {
+                    st.trialMode = true;
+                    toggleLocal();
+                    toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                    return;
+                }
+                askPurchase();
+            });
             return;
         }
         if (st.on) { stop(true); return; }
@@ -838,7 +876,8 @@
                     if (st.trialUsed >= TRIAL_LIMIT_SEC) {
                         st.trialMode = false;
                         saveQuota();
-                        stop(false);
+                        // 端侧与云端都要停：端侧原先没启动 tick，试用等于无限免费
+                        if (st.localMode) stopLocal(false); else stop(false);
                         try { toast(t('subtitleTrialEnd', 'VIP 试用 15 分钟已用完，字幕是 SVIP 单独权益，需 ¥10/月 开通'), 'info', 4500); } catch (e) { /* ignore */ }
                         setTimeout(function () { try { askPurchase(); } catch (e) { /* ignore */ } }, 0);
                         return;
@@ -846,7 +885,7 @@
                 }
                 if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
                     saveQuota();
-                    stop(false);
+                    if (st.localMode) stopLocal(false); else stop(false);
                     toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3500);
                     return;
                 }
@@ -984,7 +1023,13 @@
                     st.entitled = true;
                     wrap.remove();
                     toast(t('subtitleBuyOk', '字幕 SVIP 已开通'), 'success', 3000);
-                    start();
+                    // 开通后立刻用最佳路径起字幕：能力支持就走端侧（免费算力在本机），
+                    // 否则走云端。原先无条件 start() 会让端侧设备白跑云端链路。
+                    if (localSupported() && localSupportsStation(currentStation())) {
+                        toggleLocal();
+                    } else {
+                        start();
+                    }
                     return;
                 }
                 var d = res.j && (res.j.detail || res.j.message);

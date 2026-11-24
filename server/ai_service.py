@@ -678,6 +678,7 @@ BUILTIN_PROVIDERS = {
     "agnes": {
         "base_url": "https://apihub.agnes-ai.cn/v1",
         "model": "agnes-3.0-flash",
+        "vision": True,   # 支付截图 OCR 的主力
     },
     # DeepSeek 官方（付费）—— 作为 agnes 的兜底。
     # 2026-11 恢复：此前因收费被移除（见 a1258963），现按用户要求重新启用为 fallback，
@@ -691,23 +692,28 @@ BUILTIN_PROVIDERS = {
         # 每次请求都会先生成一长段思维链，token 与延迟成倍上升。
         # 这里对 DeepSeek 显式关闭 thinking（走 extra_body 透传）。
         "extra_body": {"thinking": {"type": "disabled"}},
+        "vision": True,   # deepseek-flash 支持 image_url（已实测可识别截图文字）
     },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "model": "gemma2-9b-it",
+        "vision": False,
     },
     "google": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "model": "gemini-3.5-flash",
+        "vision": True,
     },
     "togetherai": {
         "base_url": "https://api.together.xyz/v1",
         "model": "google/gemma-4-31B-it",
+        "vision": False,
     },
     # 硅基流动（SiliconFlow）：免费档大量 0 元模型（Qwen/GLM/DeepSeek 系），中文友好
     "siliconflow": {
         "base_url": "https://api.siliconflow.cn/v1",
         "model": "Qwen/Qwen2.5-14B-Instruct",
+        "vision": False,   # 纯文本模型，不能用于截图 OCR
     },
 }
 
@@ -724,6 +730,9 @@ class Provider:
     # 供应商特有参数，原样透传给 chat.completions.create（可选）。
     # 例：DeepSeek V4 默认开 thinking，传 {"thinking": {"type": "disabled"}} 关闭。
     extra_body: Optional[dict] = None
+    # 是否支持视觉输入（image_url）。支付截图 OCR 只能在这类 provider 间降级，
+    # 否则会把图片丢给纯文本模型，必然报错或返回垃圾。
+    supports_vision: bool = False
 
 
 class AiService:
@@ -756,9 +765,14 @@ class AiService:
                 continue
             base_url = os.getenv(f"BR_AI_{name.upper()}_BASE_URL", "") or cfg["base_url"]
             model = os.getenv(f"BR_AI_{name.upper()}_MODEL", "") or cfg["model"]
+            # 视觉能力：内置标记，可用 BR_AI_{NAME}_VISION=0/1 覆盖
+            # （换了模型但没改内置配置时，用这个环境变量纠正）
+            vision_env = os.getenv(f"BR_AI_{name.upper()}_VISION", "")
+            vision = cfg.get("vision", False) if vision_env == "" else vision_env == "1"
             # 供应商特有参数（如 DeepSeek 关 thinking）随配置一起下发
             self._add_provider(OpenAI, name, key, base_url, model,
-                               extra_body=cfg.get("extra_body"))
+                               extra_body=cfg.get("extra_body"),
+                               supports_vision=bool(vision))
 
         if not self.providers:
             logger.warning("未配置任何 AI Provider（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等）")
@@ -781,7 +795,7 @@ class AiService:
             logger.info(f"AI Service 就绪: providers=[{names}]")
 
     def _add_provider(self, OpenAI_cls, name: str, api_key: str, base_url: str, model: str,
-                      extra_body: Optional[dict] = None):
+                      extra_body: Optional[dict] = None, supports_vision: bool = False):
         """创建并注册一个 Provider。
 
         extra_body: 供应商特有参数（原样透传给 chat.completions.create）。
@@ -804,7 +818,7 @@ class AiService:
                     scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
                          model=model, client=client, scene_models=scene_models,
-                         extra_body=extra_body)
+                         extra_body=extra_body, supports_vision=supports_vision)
             self.providers[name] = p
             self._ordered_names.append(name)
             model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")
@@ -823,6 +837,14 @@ class AiService:
 
     def provider_names(self) -> list[str]:
         return list(self._ordered_names)
+
+    def vision_providers(self) -> list[str]:
+        """支持视觉输入（image_url）的 provider，按当前优先级顺序。
+
+        截图 OCR 只能在这些之间降级 —— 把图片丢给纯文本模型必然失败。
+        """
+        return [n for n in self._ordered_names
+                if getattr(self.providers.get(n), "supports_vision", False)]
 
     def chat(self, messages, temperature=0.3, max_tokens=500, provider: str = "",
              validator=None, scene: str = "", timeout: int = 45, retries: int = 1):
@@ -1187,9 +1209,26 @@ def extract_payment_proof(image_bytes: bytes, timeout: int = 45) -> dict | None:
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64}},
         ]},
     ]
-    content, name = ai_service.chat(
-        messages, max_tokens=400, provider="agnes", retries=1, timeout=timeout)
+    # 视觉 provider 降级链（2026-11-24 修）：
+    # 原先写死 provider="agnes"，agnes 一旦 429 限流（实测会频繁触发
+    # "reached the API rate limit for free users"），整个 OCR 直接失败，
+    # 用户付了钱却开不通 —— 付费通道被单点卡死。
+    # 现改为按 vision_providers() 顺序逐个尝试，全部失败才返回 None。
+    content, name = None, ""
+    vision_order = ai_service.vision_providers()
+    if not vision_order:
+        logger.error("[ocr] 没有任何支持视觉的 Provider 可用，支付截图无法核验")
+        return None
+    for _prov in vision_order:
+        content, name = ai_service.chat(
+            messages, max_tokens=400, provider=_prov, retries=0, timeout=timeout)
+        if content:
+            if _prov != vision_order[0]:
+                logger.warning(f"[ocr] 主 Provider 不可用，已降级到 {_prov}")
+            break
+        logger.warning(f"[ocr] Provider[{_prov}] 识别失败，尝试下一个")
     if not content:
+        logger.error(f"[ocr] 所有视觉 Provider 均失败: {vision_order}")
         return None
     raw = content.strip()
     if raw.startswith("```"):
