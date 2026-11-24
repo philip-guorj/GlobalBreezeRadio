@@ -32,9 +32,43 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     private final WebView webView;
     private LocalSubtitleEngine engine;
     private volatile String state = "idle";
+    /** 端侧能力探测结果：后台线程算一次，主线程只读（@JavascriptInterface 跑在 UI 线程） */
+    private volatile Boolean localSupportedCache = null;
 
     public LocalSubtitleBridge(WebView webView) {
         this.webView = webView;
+        probeSupportAsync();
+    }
+
+    /**
+     * 后台线程探测一次设备端侧字幕能力（7.7.1 播放失效根因修复）。
+     * ML Kit checkStatus() 是 suspend + IPC，主线程 runBlocking 会卡死 UI；
+     * 前端每秒轮询 isSupported() → 主线程每秒被阻塞 → 点播放无响应。
+     * 这里只在后台跑一次，结果缓存；isSupported() 只读缓存，零阻塞。
+     */
+    private void probeSupportAsync() {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    LocalSubtitleEngine probe = new LocalSubtitleEngine(new LocalSubtitleEngine.Callback() {
+                        @Override public void onState(String s, String detail) {}
+                        @Override public void onOriginal(String text, boolean isFinal) {}
+                        @Override public void onTranslated(String text) {}
+                        @Override public void onError(String message) {}
+                    });
+                    try {
+                        ok = probe.isDeviceSupported();
+                    } finally {
+                        probe.release();
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "probeSupportAsync: " + t.getMessage());
+            }
+            localSupportedCache = ok;
+            Log.d(TAG, "端侧字幕能力探测完成: " + ok);
+        }, "br-subtitle-probe").start();
     }
 
     /** 由 MainActivity 在注入桥后调用，绑定 processor 的 PCM 采集 */
@@ -90,14 +124,10 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     // ==================== @JavascriptInterface ====================
     @JavascriptInterface
     public boolean isSupported() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
-        try {
-            LocalSubtitleEngine e = getEngine();
-            return e != null && e.isDeviceSupported();
-        } catch (Throwable t) {
-            Log.w(TAG, "isSupported: " + t.getMessage());
-            return false;
-        }
+        // 7.7.1：只读后台探测结果，绝不在主线程 runBlocking checkStatus()。
+        // 探测未完成时返回 false（走云端字幕），完成后前端下一秒轮询自然拿到 true。
+        Boolean c = localSupportedCache;
+        return c != null && c;
     }
 
     @JavascriptInterface
