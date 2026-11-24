@@ -462,6 +462,7 @@
     function switchToHlsThenStart(station, hlsUrl, originalUrl) {
         if (st.switching) return;
         st.switching = true;
+        st.hlsTargetUrl = hlsUrl;   // 记住「这是我们自己切的」，poll 别把它当用户换台
         window.__BR = window.__BR || {};
         window.__BR._subtitleSwitching = true;
         try {
@@ -516,9 +517,26 @@
     function poll() {
         if (!st.on) return;
         var snap = currentStation();
-        if (!snap || snap.id !== st.stationId) {
-            // 换台 = 字幕立即停止并清屏；新台由用户自己再点一次 CC 才加载
-            // （2026-11-24 用户要求：不再自动跟台重启，避免换台后先出上一台的字）
+        if (!snap) {
+            // 切 HLS 变体时播放器会短暂清空当前台，别立刻判死
+            st.missCount = (st.missCount || 0) + 1;
+            if (st.missCount >= 5) stop(false);
+            return;
+        }
+        st.missCount = 0;
+        if (snap.id !== st.stationId) {
+            var nu2 = streamUrl(snap);
+            var ours = st.switching || (st.hlsTargetUrl && nu2 === st.hlsTargetUrl);
+            if (ours) {
+                // 这是我们自己把 BBC 这类 MP3 台切到 HLS 变体，不算用户换台：原地换绑继续
+                st.stationId = snap.id;
+                st.url = nu2;
+                st.mode = /\.m3u8/i.test(nu2) ? 'hls' : 'live';
+                st.pending = [];
+                st.shownSn = 0;
+                return;
+            }
+            // 用户换台 = 字幕立即停止并清屏；新台由用户自己再点一次 CC 才加载
             stop(false);
             return;
         }
