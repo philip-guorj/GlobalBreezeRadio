@@ -2322,6 +2322,12 @@
         var _origPlayStation = window.playStation;
         if (typeof _origPlayStation !== 'function') return;
         window.playStation = function () {
+            // 换台瞬间先清掉旧台字幕（不必等 poll 的 800ms 周期）
+            try {
+                if (window.BRSubtitle && typeof window.BRSubtitle.onStationSwitching === 'function') {
+                    window.BRSubtitle.onStationSwitching();
+                }
+            } catch (e) { /* ignore */ }
             var r = _origPlayStation.apply(this, arguments);
             if (getMode() === 'pure' && !state.open) {
                 // 等播放侧把 currentStationIndex 等状态落定，再开全屏，避免首帧显示旧台

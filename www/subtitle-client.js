@@ -939,6 +939,15 @@
                      failures: st.failures, unsupported: st.unsupported, url: st.url.slice(0,60) };
         },
         _isEntitled: isEntitled,
+        // 换台动作发生时立刻调用（由 playStation 钩子触发）：
+        // poll 最多 800ms 才检测到换台，那段时间旧字幕会挂在屏上，
+        // 这里提前清屏 + 停采集，做到"换台即清"（用户 2026-11-24 指定）。
+        onStationSwitching: function () {
+            if (!st.on && !st.localMode) return;
+            var wasOn = st.on || st.localMode;
+            stop(false);
+            if (wasOn) scheduleResumeAfterSwitch();
+        },
         _isLocalSupported: localSupported,
         _localMode: function () { return st.localMode; },
     };

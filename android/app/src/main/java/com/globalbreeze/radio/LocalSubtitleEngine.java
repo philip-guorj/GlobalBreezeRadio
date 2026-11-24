@@ -154,6 +154,12 @@ public class LocalSubtitleEngine {
     /** 前端 start(src, dst) → 检查/下载模型 → 建 AudioTranscriber → onState("ready") */
     public void ensureReady(String srcLang, String dstLang) {
         this.srcLang = normalizeLang(srcLang);
+        // 模型已加载（预加载过 / 上次会话保留）→ 直接 ready，省掉重新建实例的几秒
+        if (ready && transcriber != null) {
+            Log.i(TAG, "ensureReady: 模型已就绪，直接 ready");
+            callback.onState("ready", "");
+            return;
+        }
         initExecutor.execute(new Runnable() {
             @Override public void run() {
                 try {
@@ -351,12 +357,8 @@ public class LocalSubtitleEngine {
             if (segLen > SEGMENT_SAMPLES / 4) {
                 flushSegment(t, seg, segLen, segTapStart);
             }
-            try {
-                AudioTranscriberResult tail = t.finishStream();
-                handleResult(tail, System.currentTimeMillis());
-            } catch (Throwable e) {
-                Log.w(TAG, "finishStream: " + e.getMessage());
-            }
+            // 不需要 finishStream：每段都是独立的 transcribe(seg, true) 会话，
+            // 没有待 flush 的缓冲；调用它反而会干扰被复用的实例（踩过坑）。
         } catch (Throwable e) {
             Log.e(TAG, "ASR 循环异常", e);
             callback.onError("ASR: " + e.getMessage());
@@ -646,29 +648,29 @@ public class LocalSubtitleEngine {
 
     // ==================== 停止 / 释放 ====================
 
+    /**
+     * 停止采集（换台/关字幕）。
+     *
+     * 重要：**保留 transcriber 与 ready=true**。模型加载是最耗时的一步（约 0.3~5 秒），
+     * 换台后自动重启若重新加载会明显卡顿。AudioTranscriber 每段都是独立
+     * transcribe(seg, true) 会话，实例可以安全复用（见 flushSegment）。
+     * 只有 release() 才真正关闭并释放模型。
+     */
     public void stop() {
-        // 先作废本代所有待显示字幕（含已在 emit 队列排队的那 2 秒）
+        // 先作废本代所有待显示字幕（含已在 emit 队列排队的那几秒）
         sessionGen.incrementAndGet();
         if (!active.getAndSet(false)) {
-            // 即使未 active，也确保 tap 与延时关掉，避免残留音频串入下次会话
+            // 未在采集：只确保 tap/延时关掉（不回调 idle，避免覆盖状态机）
             LocalSubtitleProcessor.getInstance().setEnabled(false);
             DelayAudioProcessor.getInstance().setEnabled(false);
             return;
         }
         LocalSubtitleProcessor.getInstance().setEnabled(false);
+        DelayAudioProcessor.getInstance().setEnabled(false);
         pcmQueue.clear();
-        ready = false;
-        final AudioTranscriber t = transcriber;
-        transcriber = null;
-        if (t != null) {
-            asrExecutor.execute(new Runnable() {
-                @Override public void run() {
-                    try { t.close(); } catch (Throwable ignored) { }
-                }
-            });
-        }
+        // 注意：这里不关 transcriber、不置 ready=false —— 留给下次 begin() 秒开
         callback.onState("idle", "");
-        Log.i(TAG, "端侧字幕采集已停止");
+        Log.i(TAG, "端侧字幕采集已停止（模型保留，可秒开）");
     }
 
     /** 页面退出彻底释放；下次 start 会重新走 ensureReady */
