@@ -1047,21 +1047,26 @@ public class RadioService extends Service {
         // 档位变化（如从高速网络切到弱网电台）→ 强制走重建路径，按新档位构建 LoadControl
         if (player != null && !lastPlaybackHadError && newLevel == currentBufferLevel) {
             if (reusePlayer(url)) {
-                // 复用成功：立即用新电台信息刷新通知栏（标题/副标题/图标）
+                // 复用成功：字幕切音频源（不断流），再刷新通知栏
+                try {
+                    LocalSubtitleBridge subBridge = MainActivity.getLocalSubtitleBridge();
+                    if (subBridge != null) subBridge.onStationChanged();
+                } catch (Exception ignored) {}
+                // 立即用新电台信息刷新通知栏（标题/副标题/图标）
                 notificationManager.notify(NOTIFICATION_ID, buildNotification());
                 return; // 复用成功
             }
             // 复用失败 → 降级销毁重建
             Log.w(TAG, "⚠️ ExoPlayer 复用失败，降级重建");
             logToFile("⚠️ ExoPlayer 复用失败，降级重建");
-            stopPlayer();
+            stopPlayer(true);   // 换台重建：字幕不断流，只切音频源
         } else {
             if (player != null) {
                 if (newLevel != currentBufferLevel) {
                     Log.d(TAG, "🔄 缓冲档位变化 (" + currentBufferLevel + " -> " + newLevel + ")，强制重建播放器");
                     logToFile("🔄 缓冲档位变化 (" + currentBufferLevel + " -> " + newLevel + ")，强制重建播放器");
                 }
-                stopPlayer();
+                stopPlayer(true);   // 换台重建：字幕不断流，只切音频源
             }
         }
 
@@ -1730,15 +1735,29 @@ public class RadioService extends Service {
      * 停止播放器但不释放前台通知 / WakeLock。
      * 用于切台场景：保留 foreground 状态避免 Android 12+ IllegalStateException。
      */
-    private     void stopPlayer() {
+    private void stopPlayer() {
+        stopPlayer(false);
+    }
+
+    /**
+     * @param forStationSwitch true = 换台重建播放器（字幕采集不断流，只切音频源）；
+     *                         false = 真正停止播放（字幕采集一起停）。
+     *
+     * 用户 2026-11-24 指定：换台时音频不暂停、字幕采集不中断，只把音频源切到新电台。
+     * 之前这里无条件 stopFromService()，换台要等前端 700ms 重启，音频源有断档。
+     */
+    private void stopPlayer(boolean forStationSwitch) {
         // 停止时清掉 stall 看门狗，避免残留计时器在停播/销毁后误触发
         resetStallWatchdog();
         cancelAutoPauseCheck();
 
-        // 端侧字幕：播放器停止/换台时同步停采集，避免 ML Kit 会话悬挂、PCM 串台
+        // 端侧字幕：换台 → 切源不断流；真停止 → 清采集避免会话悬挂/PCM 串台
         try {
             LocalSubtitleBridge subBridge = MainActivity.getLocalSubtitleBridge();
-            if (subBridge != null) subBridge.stopFromService();
+            if (subBridge != null) {
+                if (forStationSwitch) subBridge.onStationChanged();
+                else subBridge.stopFromService();
+            }
         } catch (Exception ignored) {}
 
         if (player != null) {

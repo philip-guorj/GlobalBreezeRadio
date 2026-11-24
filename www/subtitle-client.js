@@ -722,10 +722,17 @@
                 st.shownSn = 0;
                 return;
             }
-            // 用户换台（用户 2026-11-24 指定）：
-            //   · 立即停止采集并清空字幕，避免旧台字幕串到新台；
-            //   · 记住曾开过字幕，新台起播 6 秒后自动重新拉起（无需再点 CC）。
-            var wasOn = st.on || st.localMode;
+            // 用户换台（用户 2026-11-24 指定）：端侧字幕模式下采集不断流，
+            // 原生已通过 onStationChanged() 把音频源切到新电台，这里只需清屏。
+            if (st.localMode) {
+                st.stationId = snap.id;
+                st.localTrans = '';
+                st.localOrig = '';
+                hideOverlay();
+                return;
+            }
+            // 云端字幕模式：仍按原逻辑停止（依赖服务端按台取字幕）
+            var wasOn = st.on;
             stop(false);
             if (wasOn) scheduleResumeAfterSwitch();
             return;
@@ -1000,10 +1007,16 @@
         // poll 最多 800ms 才检测到换台，那段时间旧字幕会挂在屏上，
         // 这里提前清屏 + 停采集，做到"换台即清"（用户 2026-11-24 指定）。
         onStationSwitching: function () {
-            if (!st.on && !st.localMode) return;
-            var wasOn = st.on || st.localMode;
-            stop(false);
-            if (wasOn) scheduleResumeAfterSwitch();
+            if (!st.localMode) return;
+            // 端侧字幕模式（用户 2026-11-24 指定）：
+            //   · 清掉屏上旧字幕 + 丢掉本地双行缓存；
+            //   · **不停止原生采集、不重启** —— 原生用 onStationChanged() 把音频源
+            //     直接切到新电台（tap 是单例，新 player 自动复用），零空档；
+            //   · 保持 st.on=true / localMode=true，新台第一帧就开始识别。
+            if (!st.on) return;
+            st.localTrans = '';
+            st.localOrig = '';
+            hideOverlay();
         },
         _isLocalSupported: localSupported,
         _localMode: function () { return st.localMode; },

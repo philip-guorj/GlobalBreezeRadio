@@ -56,13 +56,19 @@ public class LocalSubtitleEngine {
     private static final long MODEL_MIN_SIZE = 40_000_000L;
     private static final int SAMPLE_RATE = 16000;
     /**
-     * 每段音频长度：3 秒（16k × 3）。Whisper 是 30s 固定窗口，只能靠分段结算压延迟。
-     * 实测 4 秒段推理仅 0.5 秒，说明有余量把段缩短：3 秒段首句快约 1 秒，
-     * 且 3 秒语音仍足以让 Whisper 识别出完整短语（再短会切碎句子、准确率下降）。
+     * 每段音频长度：2 秒（16k × 2），用户要求"字幕替换速度加快"。
+     * Whisper 是 30s 固定窗口，只能靠分段结算压延迟；实测 3 秒段推理仅 0.4~0.5 秒，
+     * 2 秒段仍有余量（推理 ~0.3s），刷新频率从 3 秒/条提到 2 秒/条，
+     * 配合"滞后超限即丢旧块追实时"，字幕能稳稳跟住音频而不越拖越多。
      */
-    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 3;
+    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 2;
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
-    private static final int BACKLOG_LIMIT = 8;
+    /**
+     * 队列积压上限（块数，每块 200ms）：超过就丢最旧的。
+     * 取 4 块 = 0.8 秒，比一段(2s)还短 —— 一旦推理慢于实时就立刻弃旧追新，
+     * 保证字幕滞后稳定在"一段 + 推理"≈2.5 秒，不会累积。
+     */
+    private static final int BACKLOG_LIMIT = 4;
     /**
      * 字幕长度安全上限（不是显示行数限制）。
      * 正常一条 = 一个自然停顿处的完整句子；此上限只用于拦截 Whisper 偶发的
@@ -117,6 +123,8 @@ public class LocalSubtitleEngine {
      */
     private final java.util.concurrent.atomic.AtomicInteger sessionGen =
             new java.util.concurrent.atomic.AtomicInteger(0);
+    /** 换台标记：让 asrLoop 丢弃手上半段旧音频，从新台第一帧重新累积 */
+    private volatile boolean resetSegment = false;
     /** 连续无识别结果的段数（用于检测流式会话失效并重建） */
     private volatile int emptyStreak = 0;
     /** 翻译降级只提示一次，避免每段刷屏 */
@@ -335,6 +343,12 @@ public class LocalSubtitleEngine {
         long segTapStart = 0;
         try {
             while (active.get()) {
+                // 换台：丢掉手上半段旧台的音频，从新台重新开始累积
+                if (resetSegment) {
+                    resetSegment = false;
+                    segLen = 0;
+                    Log.i(TAG, "ASR 已切源，从新电台第一帧重新累积");
+                }
                 // 积压过多 → 丢最旧的，追到实时
                 int backlog = pcmQueue.size();
                 if (backlog > BACKLOG_LIMIT) {
@@ -659,7 +673,28 @@ public class LocalSubtitleEngine {
     // ==================== 停止 / 释放 ====================
 
     /**
-     * 停止采集（换台/关字幕）。
+     * 换台：**不停止采集，直接把音频源切到新电台**（用户 2026-11-24 指定）。
+     *
+     * 与 stop() 的区别：这里不动 tap、不关 transcriber、不退出 ASR 循环，
+     * 只做三件事——
+     *   1. 丢弃队列里属于旧台的 PCM（否则新台字幕会先蹦出旧台内容）；
+     *   2. 作废已排队待显示的旧台字幕（sessionGen 代际 +1）；
+     *   3. 让 asrLoop 丢掉手上那半段旧音频，从新台的第一帧重新累积。
+     *
+     * 这样换台瞬间 tap 依然挂在新的 ExoPlayer 上（LocalSubtitleProcessor 是单例，
+     * 新 player 构建时自动复用），音频源零空档切换；音频播放本身完全不受影响。
+     */
+    public void onStationChanged() {
+        sessionGen.incrementAndGet();   // 作废排队中的旧台字幕
+        pcmQueue.clear();               // 丢掉旧台残留 PCM
+        resetSegment = true;            // 让 asrLoop 放弃手上半段旧音频
+        // 延时缓冲里还是旧台的音频，必须清掉，否则新台开头会先播 6 秒旧台声音
+        DelayAudioProcessor.getInstance().reset();
+        Log.i(TAG, "换台：字幕音频源已切到新电台（采集不断流）");
+    }
+
+    /**
+     * 停止采集（关字幕）。
      *
      * 重要：**保留 transcriber 与 ready=true**。模型加载是最耗时的一步（约 0.3~5 秒），
      * 换台后自动重启若重新加载会明显卡顿。AudioTranscriber 每段都是独立

@@ -219,6 +219,20 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
         stop();
     }
 
+    /**
+     * 换台：保持采集不断流，只把音频源切到新电台（用户 2026-11-24 指定）。
+     * 换台时音频继续播、tap 继续拿新 player 的 PCM，字幕清屏后立即跟新台。
+     * 若当前没在采集则什么都不做（用户没开字幕时换台无需处理）。
+     */
+    public void onStationChanged() {
+        try {
+            LocalSubtitleEngine e = engine;
+            if (e != null) e.onStationChanged();
+        } catch (Throwable t) {
+            Log.w(TAG, "onStationChanged: " + t.getMessage());
+        }
+    }
+
     /** 页面退出彻底释放 */
     public void release() {
         try {

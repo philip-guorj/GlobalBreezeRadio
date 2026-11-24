@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1734 | 7.9.0 | 2026-11-24 | minor | 换台字幕不断流（用户指定）：新增 onStationChanged() 直接把音频源切到新电台（tap 单例复用新 player），不再 stopFromService 等前端重启；换台即清屏+重置延时缓冲（防旧台声音混入）；ASR 分段 3s→2s、积压上限 8→4 块，字幕刷新更快且滞后不累积（稳定在"一段+推理"≈2.5s，远小于 6s 音频延时预算） |
 | 1733 | 7.8.6 | 2026-11-24 | patch | 修复电台语言映射（影响翻译方向）：stations 的 language 是完整语言名（Chinese/French/German/Italian/Dutch/Spanish/Arabic/Hindi…），旧 langOf 只按 zh 前缀匹配 → Chinese 被当成英文、其余多数语言误判；改为完整映射表+多值取首+BCP-47 子标签兜底；原生 normalizeLang 改为通用取主语言子标签 |
 | 1732 | 7.8.5 | 2026-11-24 | patch | 译文目标语言不再写死中文：改为跟随界面语言（中文界面→zh、英文界面→en）；源语言与目标语言相同时（英语台+英文界面）跳过翻译只显示原文，省掉无意义的"英译英"请求 |
 | 1731 | 7.8.4 | 2026-11-24 | patch | 换台即刻清屏（playStation 钩子，不再等 poll 的 800ms）；stop() 保留已加载模型不关闭，ensureReady 秒开；去掉多余的 finishStream 避免干扰复用实例 |

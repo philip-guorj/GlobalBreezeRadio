@@ -49,6 +49,14 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
 
     public boolean isEnabled() { return enabled; }
 
+    /**
+     * 换台时清空延时缓冲：里面还是旧台的音频，若不清会先播 6 秒旧台声音。
+     * 清空后重新攒 6 秒新台音频（期间输出静音，保持 sink 匀速消费不饥饿）。
+     */
+    public void reset() {
+        synchronized (this) { resetBuffer(); }
+    }
+
     private void resetBuffer() {
         readPos = 0;
         writePos = 0;
