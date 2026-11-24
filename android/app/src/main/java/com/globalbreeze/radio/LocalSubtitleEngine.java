@@ -689,7 +689,7 @@ public class LocalSubtitleEngine {
         pcmQueue.clear();               // 丢掉旧台残留 PCM
         resetSegment = true;            // 让 asrLoop 放弃手上半段旧音频
         // 延时缓冲里还是旧台的音频，必须清掉，否则新台开头会先播 6 秒旧台声音
-        DelayAudioProcessor.getInstance().reset();
+        DelayAudioProcessor.getInstance().clearBuffer();
         Log.i(TAG, "换台：字幕音频源已切到新电台（采集不断流）");
     }
 
