@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1743 | 7.11.4 | 2026-11-24 | patch | 字幕再提前 1 秒（用户指定 2+1=3 秒）：DelayAudioProcessor.DELAY_MS 2000→**3000**，字幕相对声音的滞后从约 1.5 秒降到约 0.5 秒（基本贴住声音）；启动静音由 2 秒变 3 秒 |
 | 1742 | 7.11.3 | 2026-11-24 | patch | 字幕提前 2 秒（用户指定）：DelayAudioProcessor.DELAY_MS 0→**2000**，音频压后 2 秒，字幕相对声音的滞后从约 3.5 秒降到约 1.5 秒；代价是点开字幕瞬间有 2 秒静音，之后播放完全正常。启动条件已按 DELAY_MS>0 自动启用延时链 |
 | 1741 | 7.11.2 | 2026-11-24 | patch | 降本：①字幕分段 1.5s→**3s**（翻译请求 2400→1200 次/小时，成本减半，滞后 1.6→约4秒仍在6秒内，且句子更完整）②DeepSeek 模型 deepseek-chat→**deepseek-flash**（chat 已退役，旧别名由 V4.1-Flash 承接）③新增 Provider.extra_body 透传，对 DeepSeek 关 thinking（V4 默认开 thinking 且 effort=high，翻译会白烧推理 token，实测输出从50-120tok降到3-6tok）；本地与沙箱 .env 的 BR_AI_DEEPSEEK_MODEL 同步更新 |
 | 1740 | 7.11.1 | 2026-11-24 | patch | 非英语台彻底关闭字幕（用户指定）：字幕入口不再走云端 SVIP 路径（原先中文台仍显示 CC 按钮），整个字幕框隐藏；toggle 对非英语台直接拒绝；换台到非英语台时清屏并停掉端侧采集/云端轮询 |

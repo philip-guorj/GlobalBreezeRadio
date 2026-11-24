@@ -34,15 +34,17 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
      * 把音频压后 D 毫秒后，字幕相对声音的滞后就变成 (3.5 - D) 秒。
      * 代价是点开字幕时会有 D 毫秒静音（之后完全不受影响）。
      *
-     * 【当前取值】2000 —— 用户 2026-11-24 要求"字幕再提前 2 秒"：
-     * 滞后从 3.5 秒降到约 1.5 秒，启动静音 2 秒。
+     * 【当前取值】3000 —— 用户 2026-11-24 要求"字幕再提前 3 秒（2+1）"：
+     * 在 2000 基础上再 +1000，滞后从 3.5 秒降到约 0.5 秒（基本贴住声音），
+     * 启动静音 3 秒。
      *
      * 【调参参考（分段 3 秒 + 推理 ~0.5 秒）】
      *   0    → 滞后 3.5s，零启动静音（最自然，但字幕偏慢）
-     *   2000 → 滞后 1.5s，静音 2s  ← 当前
+     *   2000 → 滞后 1.5s，静音 2s
+     *   3000 → 滞后 0.5s，静音 3s  ← 当前
      *   3500 → 滞后 0（完全同步），静音 3.5s
      */
-    public static final int DELAY_MS = 2000;
+    public static final int DELAY_MS = 3000;
 
     private static final DelayAudioProcessor INSTANCE = new DelayAudioProcessor();
     public static DelayAudioProcessor getInstance() { return INSTANCE; }
