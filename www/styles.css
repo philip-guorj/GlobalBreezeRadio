@@ -8502,15 +8502,16 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     pointer-events: none; opacity: 0; transition: opacity .18s ease;
 }
 .br-sub-overlay.br-sub-visible { opacity: 1; }
-/* 原文在上、译文在下（DOM 顺序是 trans→orig，用 order 反转），各限 2 行 */
+/* 原文在上（外文，主行，大字）、译文在下（中文，辅助，小字），各限 2 行 */
 .br-sub-overlay { display: flex; flex-direction: column; }
 .br-sub-trans {
-    order: 2; font-size: 15px; line-height: 1.45; font-weight: 600;
+    order: 2; margin-top: 2px; font-size: 12px; line-height: 1.35;
+    color: rgba(255,255,255,.72);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     overflow: hidden; word-break: break-word;
 }
 .br-sub-orig {
-    order: 1; margin-bottom: 2px; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.62);
+    order: 1; font-size: 15px; line-height: 1.45; font-weight: 600; color: #fff;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     overflow: hidden; word-break: break-word;
 }
@@ -8534,14 +8535,14 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
     .pl-cc[aria-pressed="true"] { background: #e6edf3; border-color: #e6edf3; color: #111; }
 }
 .pl-subtext { min-height: 0; }
-/* 原文在上（小字灰）、译文在下（正常字色）；各限 2 行（2026-11-24 用户指定） */
+/* 原文在上（外文，主行，大字）、译文在下（中文，辅助，小字）；各限 2 行 */
 .pl-sub-orig {
-    font-size: 11px; line-height: 1.4; color: var(--gray-500, #8a9099);
+    font-size: 15px; line-height: 1.45; color: var(--gray-800, #2a2e34);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     overflow: hidden; word-break: break-word;
 }
 .pl-sub-trans {
-    margin-top: 2px; font-size: 15px; line-height: 1.45; color: var(--gray-800, #2a2e34);
+    margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--gray-500, #8a9099);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     overflow: hidden; word-break: break-word;
 }

@@ -139,8 +139,9 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
     }
 
     @Override
-    public void flush() {
-        super.flush();
+    protected void onFlush() {
+        // Media3 的 flush() 是 final，只能复写钩子 onFlush() 来清空缓冲。
+        // 换台/seek 后必须重置，否则会把上一路的旧音频当延时内容播出去。
         synchronized (this) { resetBuffer(); }
     }
 
