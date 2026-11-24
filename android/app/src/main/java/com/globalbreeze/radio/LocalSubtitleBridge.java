@@ -90,14 +90,29 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
      * 未下载则不动（不替用户决定下载 40MB）。
      */
     public void preload() {
-        try {
-            Boolean c = localSupportedCache;
-            if (c != null && !c) return;   // 设备不支持，不浪费资源
-            LocalSubtitleEngine e = getEngine();
-            if (e != null) e.preload();
-        } catch (Throwable t) {
-            Log.w(TAG, "preload: " + t.getMessage());
-        }
+        // 探测可能在另一个线程还没跑完（cache 为 null）。这里不依赖它：
+        // 放到后台等探测结果出来再决定，避免"探测未完成就放弃预加载"的时序问题。
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    // 最多等探测 3 秒；仍无结果就按"支持"处理（预加载失败也无害）
+                    long deadline = System.currentTimeMillis() + 3000;
+                    Boolean c = localSupportedCache;
+                    while (c == null && System.currentTimeMillis() < deadline) {
+                        Thread.sleep(50);
+                        c = localSupportedCache;
+                    }
+                    if (c != null && !c) {
+                        Log.i(TAG, "预加载跳过：设备不支持端侧字幕");
+                        return;
+                    }
+                    LocalSubtitleEngine e = getEngine();
+                    if (e != null) e.preload();
+                } catch (Throwable t) {
+                    Log.w(TAG, "preload: " + t.getMessage());
+                }
+            }
+        }, "br-subtitle-preload").start();
     }
 
     private LocalSubtitleEngine getEngine() {
