@@ -385,7 +385,9 @@
         st.stationId = station.id;
         _localFallbackToasted = false;
         setBtnState(true);
-        showOverlay('', t('subtitleLocalStarting', '端侧字幕启动中…'));
+        // 刻意不显示任何占位文字：字幕行只留给真实字幕（用户明确要求不要占位）。
+        // 模型下载有 downloading 状态自带进度提示，首次加载的几秒保持空白即可。
+        hideOverlay();
         try { localBridge().start(langOf(station), 'zh-CN'); } catch (e) {
             toast(t('subtitleLocalFail', '端侧字幕启动失败'), 'error', 3000);
             stopLocal(false);

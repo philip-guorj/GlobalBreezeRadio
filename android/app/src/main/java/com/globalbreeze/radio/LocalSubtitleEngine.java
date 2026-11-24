@@ -376,7 +376,12 @@ public class LocalSubtitleEngine {
         float[] seg = new float[len];
         System.arraycopy(buf, 0, seg, 0, len);
         try {
+            long t0 = System.currentTimeMillis();
             AudioTranscriberResult r = t.transcribe(seg, true);
+            long cost = System.currentTimeMillis() - t0;
+            // 耗时是判断"推理是否跟得上实时"的唯一依据（4 秒音频须 <4 秒算完）
+            Log.i(TAG, "transcribe " + len + " 样本(" + (len * 1000 / SAMPLE_RATE)
+                    + "ms) 耗时 " + cost + " ms");
             boolean got = handleResult(r, segTapStart);
             if (got) {
                 emptyStreak = 0;
