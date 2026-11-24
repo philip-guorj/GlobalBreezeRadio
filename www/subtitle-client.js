@@ -431,11 +431,9 @@
             toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
             stopLocal(false);
         } else if (s === 'active') {
-            // 渐进对齐：不动音频，字幕 30 秒内自动收敛。这里不再盖"对齐中"浮层——
-            // 浮层会挡住真实字幕，看起来像字幕停了（用户反馈）。
-            if (!st.localOrig && !st.localTrans) {
-                showOverlay('', t('subtitleLocalListening', '正在聆听…'));
-            }
+            // 渐进对齐：不动音频，字幕 10 秒内自动收敛。
+            // 这里刻意不显示任何占位文字——任何浮层/提示都会盖住真实字幕位，
+            // 反而让人以为字幕卡住了。字幕区保持空白直到第一句出来。
         } else if (s === 'downloading') {
             var pct = (d && d.detail) ? (' ' + d.detail + '%') : '';
             showOverlay('', t('subtitleLocalDownloading', '端侧字幕模型下载中…') + pct);
