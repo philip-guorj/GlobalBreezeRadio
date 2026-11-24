@@ -7790,20 +7790,24 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
     pointer-events: none;
 }
 .pl-tz[hidden] { display: none; }
-/* 线的粗细/端头与 12 点指针(.pl-knob-pointer, stroke-width:3, round)严格一致，
-   只靠颜色与 halo 区分"这是时间"。用户要求：就是一根 12 点那样的亮线，别做表盘。 */
+/* 形态：一根线，不做时针分针、不做表盘。比 12 点指针更长更亮，
+   因为要在一圈静态刻度里被一眼认出（3px/14 单位的初版实测只有 8×12px，看不见）。 */
 .pl-tz-halo {
-    stroke: rgba(255, 255, 255, .9);
-    stroke-width: 6.5;
+    stroke: rgba(255, 255, 255, .95);
+    stroke-width: 8;
     stroke-linecap: round;
 }
 .pl-tz-line {
-    stroke: #ff7a1a;
-    stroke-width: 3;
+    stroke: #ff6a00;
+    stroke-width: 4;
     stroke-linecap: round;
+    filter: drop-shadow(0 0 3px rgba(255, 106, 0, .85));
 }
-html.br-dark-mode .pl-tz-halo { stroke: rgba(0, 0, 0, .6); }
-html.br-dark-mode .pl-tz-line { stroke: #ffc061; }
+html.br-dark-mode .pl-tz-halo { stroke: rgba(0, 0, 0, .62); }
+html.br-dark-mode .pl-tz-line {
+    stroke: #ffb347;
+    filter: drop-shadow(0 0 4px rgba(255, 179, 71, .9));
+}
 
 /* ===== 1459b：卡片音质标（HQ/LL）挪到卡片右下角固定位置 =====
    方形卡里 meta 行只当挂载点（宽高归零、不占流内空间），徽标绝对定位到卡角，

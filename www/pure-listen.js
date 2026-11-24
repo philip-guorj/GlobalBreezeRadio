@@ -624,12 +624,21 @@
         state.knobAngle += dir * (360 / Math.max(list.length, 1));
         setKnobAngle(false);
     }
-    // 旋钮转角（instant=打开/重置时不做过渡）；CSS transition 440ms 与粘性换台动画同曲线
+    /**
+     * 旋钮转角。
+     *
+     * ★ 2026-11-24 改为**固定 0°**（不随换台旋转）：
+     *   表盘语义已从「台在列表中的位置」改为「电台所在地的时间」，
+     *   若刻度带还跟着换台转，12 点方向就不是"0 点"了，时间线失去参照
+     *   （用户反馈：「表盘还是随着换台旋转」）。
+     *   现在整圈刻度是静态的 24 小时参照，唯一会动的只有琥珀色时间线。
+     *   state.knobAngle 仍保留（换台动画其它地方可能用到），只是不再应用到视觉。
+     */
     function setKnobAngle(instant) {
         var k = el.knob;
         if (!k) return;
         if (instant) k.style.transition = 'none';
-        k.style.transform = 'rotate(' + state.knobAngle + 'deg)';
+        k.style.transform = 'rotate(0deg)';
         if (instant) { void k.getBoundingClientRect(); k.style.transition = ''; }
     }
 
@@ -789,8 +798,10 @@
                                     // 24 小时一整圈、0 点朝上顺时针 —— 上半圈白天、下半圈夜晚。
                                     // 半径 87~103：落在台标(70)与旋钮(105+)之间的空隙，紧贴刻度环内侧。
                                     + '<g class="pl-tz" id="plTz" hidden>'
-                                        + '<line class="pl-tz-halo" x1="125" y1="38" x2="125" y2="22"></line>'
-                                        + '<line class="pl-tz-line" x1="125" y1="38" x2="125" y2="22"></line>'
+                                        // 半径 74~104（viewBox 单位）：从台标外缘一路伸到旋钮刻度带内侧，
+                                        // 明显长于 12 点指针(14 单位)，确保一眼能看见。
+                                        + '<line class="pl-tz-halo" x1="125" y1="51" x2="125" y2="21"></line>'
+                                        + '<line class="pl-tz-line" x1="125" y1="51" x2="125" y2="21"></line>'
                                     + '</g>'
                                     + '<g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
