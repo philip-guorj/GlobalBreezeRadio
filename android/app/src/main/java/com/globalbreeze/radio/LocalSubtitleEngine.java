@@ -71,12 +71,13 @@ public class LocalSubtitleEngine {
      */
     private static final boolean MODEL_ENGLISH_ONLY = true;
     /**
-     * 每段音频长度：2 秒（16k × 2），用户要求"字幕替换速度加快"。
-     * Whisper 是 30s 固定窗口，只能靠分段结算压延迟；实测 3 秒段推理仅 0.4~0.5 秒，
-     * 2 秒段仍有余量（推理 ~0.3s），刷新频率从 3 秒/条提到 2 秒/条，
-     * 配合"滞后超限即丢旧块追实时"，字幕能稳稳跟住音频而不越拖越多。
+     * 每段音频长度：**1.5 秒**（16k × 1.5）。用户要求"字幕加速轮换"。
+     *
+     * 音频不延后时，字幕滞后 = 段长 + 推理 + 翻译 ≈ 1.5 + 0.4 + 0.6 = 2.5 秒，
+     * 远小于用户要求的"6 秒以内"。段越短滞后越小、轮换越快，但太短会让
+     * Whisper 把完整短语切碎（1.5 秒是实测仍能识别出完整片段的底线）。
      */
-    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 2;
+    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 3 / 2;   // 1.5 秒
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
     /**
      * 队列积压上限（块数，每块 200ms）：超过就丢最旧的。
@@ -320,7 +321,8 @@ public class LocalSubtitleEngine {
         sessionGen.incrementAndGet();
         // 【顺序关键】先开音频延时（攒 6 秒缓冲），再开 tap。
         // tap 在延时之前 → 拿到的音频比耳朵听到的早 6 秒，字幕才能与声音同步出现。
-        DelayAudioProcessor.getInstance().setEnabled(true);
+        // 只有需要"真同步"（DELAY_MS>0）才压后音频；=0 时完全不碰音频，立刻出声
+        DelayAudioProcessor.getInstance().setEnabled(DelayAudioProcessor.DELAY_MS > 0);
         // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
         LocalSubtitleProcessor.getInstance().setEnabled(true);
         callback.onState("active", "");
@@ -527,12 +529,15 @@ public class LocalSubtitleEngine {
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
-        // 音频被延后 6 秒 → 该段音频真正出声的时刻 = 段起点 + 6s，字幕按这一刻显示。
+        // 显示时刻 = 该段音频"真正出声"的时刻 = 段起点 + 音频延后量。
+        //   DELAY_MS = 0（音频不停顿）→ 该时刻已过去，字幕算完立刻显示；
+        //   DELAY_MS > 0（音频压后）→ 等到声音播到那一刻再显示，实现真同步。
+        // 括号里的"落后"= 字幕相对于音频播放进度的滞后，用户要求控制在 6 秒以内。
         final long now = System.currentTimeMillis();
         final long displayAt = segTapStart > 0
-                ? segTapStart + DelayAudioProcessor.DELAY_MS
+                ? Math.max(now, segTapStart + DelayAudioProcessor.DELAY_MS)
                 : now;
-        final long lag = Math.max(0, displayAt - now);
+        final long lag = segTapStart > 0 ? (now - segTapStart) : 0;
 
         if (!interim.isEmpty()) {
             final String it = interim;
@@ -543,7 +548,7 @@ public class LocalSubtitleEngine {
         boolean got = false;
         if (!text.isEmpty()) {
             got = true;
-            Log.i(TAG, "ASR final: " + text + "（距出声 " + lag + " ms）");
+            Log.i(TAG, "ASR final: " + text + "（落后音频 " + lag + " ms）");
             final String ft = text;
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;

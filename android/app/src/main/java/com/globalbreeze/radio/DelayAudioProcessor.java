@@ -28,7 +28,18 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
     private static final String TAG = "DelayAudioProcessor";
 
     /** 起播延迟：须 ≥ 分段(4s) + 推理/翻译(~1.5s)，取 6 秒。 */
-    public static final int DELAY_MS = 6000;
+    /**
+     * 音频延后时长（毫秒）。
+     *
+     * **0 = 不延后**（用户 2026-11-24 指定）：点字幕后音频立刻出声，没有任何停顿/静音；
+     * 代价是字幕必然落后声音"一段音频 + 推理"≈2.5 秒 —— 这是
+     * "必须先听到才能识别"的物理下限，无法绕过。
+     *
+     * 想让字幕与声音**真正同步**（分毫不差）时把这里改成 3000：
+     * 音频会被压后 3 秒（启动时会有 3 秒静音），字幕就正好赶上声音。
+     * 3 秒是实测够用的最小值（分段 1.5s + 推理 0.4s + 翻译 0.6s）。
+     */
+    public static final int DELAY_MS = 0;
 
     private static final DelayAudioProcessor INSTANCE = new DelayAudioProcessor();
     public static DelayAudioProcessor getInstance() { return INSTANCE; }
