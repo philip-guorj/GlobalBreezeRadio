@@ -28,6 +28,7 @@ LOG_FILES = [
     "/var/log/br-connectivity.log",
     "/var/log/br-fetch.log",
     "/var/log/br-backup.log",
+    "/var/log/br-db-backup.log",
     "/var/log/br-loudness.log",
     "/var/log/br-audio-analysis.log",
     "/var/log/br-user-prefs.log",

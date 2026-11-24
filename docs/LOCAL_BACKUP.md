@@ -16,9 +16,36 @@
 
 - 每日 04:30：`com.breezeradio.workspace-backup` 执行内置盘 → 外盘版本化备份。
 - 每日 05:00：`com.breezeradio.autosync` 从内置盘提交并推送尚未入库的改动。
-- 每日 03:00：`com.breezeradio.pull-backup` 从服务器拉取数据库和网站备份。
+- 每日 03:00：`com.breezeradio.pull-backup` 从服务器拉取数据库和网站备份（见下节「服务器备份拓扑」）。
 
 外接盘未挂载、正在构建或 Git 正在执行 merge/rebase 时，目录备份会安全跳过。launchd 会在 Mac 唤醒后补跑错过的 04:30 任务；若当时盘不在，下一次成功备份要等到次日或手动运行。
+
+## 服务器备份拓扑（2026-11-23 起）
+
+服务器上的备份不再直接落地外接盘，改为三级：
+
+| 层级 | 位置 | 保留 | 作用 |
+|---|---|---|---|
+| 服务器 | `/home/ubuntu/radio-pwa-backups/` | 3 天 | 兜底（crontab 生成） |
+| 本地主落地 | `~/breeze-backup/YYYYMMDD/` | 14 天 | 可靠、可校验的主副本（内置盘） |
+| 微云副本 | `~/Documents/Weiyun/breeze-backup/YYYYMMDD/` | 3 天 | 由微云客户端自动上云，异地副本 |
+
+要点：
+
+- 拉取脚本 `scripts/pull_server_backup.py` 先下载到 `~/breeze-backup/.staging/`，大小校验通过才原子落地；本地主落地失败即整体失败。
+- 微云复制是**附加**步骤，失败只告警、不影响主落地。同名同大小的文件若已在任一日期目录存在则跳过，避免每天重复占用微云空间。
+- 微云同步目录是**镜像**：本地删除会同步删除云端，勒索软件加密也会同步覆盖。因此它只能当第三份副本，不能当唯一备份；历史回滚靠本地 14 天快照。
+- 数据库 dump 超过 2 天未更新会在日志里告警（`BR_DB_STALE_WARN_DAYS`）。2026-11-24 发现服务器 pg_dump 任务丢失、dump 停在 11/10，已在 `deploy/crontab.txt` 补回任务，**尚未发放到生产**。
+- 服务器网站包约 390MB/份、数据库 dump 约 265MB/份，服务器磁盘余量约 28G；3 天保留约占用 2G，安全。
+
+手动检查与执行：
+
+```bash
+python3 scripts/pull_server_backup.py --dry-run
+python3 scripts/pull_server_backup.py
+```
+
+可用环境变量覆盖：`BR_LOCAL_BACKUP_ROOT`、`BR_WEIYUN_BACKUP_ROOT`、`BR_LOCAL_KEEP_DAYS`、`BR_WEIYUN_KEEP_DAYS`、`BR_DB_STALE_WARN_DAYS`。
 
 手动检查与执行：
 
