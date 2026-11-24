@@ -1125,7 +1125,11 @@ public class RadioService extends Service {
                 gainAudioProcessor.resetGain();
             }
 
-            // 自定义 DefaultRenderersFactory，覆盖 buildAudioSink 注入 GainAudioProcessor
+            // 自定义 DefaultRenderersFactory，覆盖 buildAudioSink 注入 AudioProcessor 链。
+            // 2026-11-24：加入 LocalSubtitleProcessor（端侧字幕 PCM tap）。自定义 processor
+            // 存在时 Media3 会自动禁用 offload（offload 与 audio processor 不兼容），
+            // 这正是 tap 能拿到 PCM 的前提；GainAudioProcessor 一直生效也印证了这点。
+            final LocalSubtitleProcessor localSubtitleProcessor = LocalSubtitleProcessor.getInstance();
             DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this) {
                 @Override
                 @Nullable
@@ -1135,13 +1139,10 @@ public class RadioService extends Service {
                         boolean enableAudioTrackPlaybackParams,
                         boolean enableOffload) {
                     return new DefaultAudioSink.Builder(context)
-                            .setAudioProcessors(new AudioProcessor[]{gainAudioProcessor})
+                            .setAudioProcessors(new AudioProcessor[]{gainAudioProcessor, localSubtitleProcessor})
                             .setEnableFloatOutput(enableFloatOutput)
                             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                            .setOffloadMode(
-                                    enableOffload
-                                            ? DefaultAudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_REQUIRED
-                                            : DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+                            .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
                             .build();
                 }
             };
@@ -1723,10 +1724,16 @@ public class RadioService extends Service {
      * 停止播放器但不释放前台通知 / WakeLock。
      * 用于切台场景：保留 foreground 状态避免 Android 12+ IllegalStateException。
      */
-    private void stopPlayer() {
+    private     void stopPlayer() {
         // 停止时清掉 stall 看门狗，避免残留计时器在停播/销毁后误触发
         resetStallWatchdog();
         cancelAutoPauseCheck();
+
+        // 端侧字幕：播放器停止/换台时同步停采集，避免 ML Kit 会话悬挂、PCM 串台
+        try {
+            LocalSubtitleBridge subBridge = MainActivity.getLocalSubtitleBridge();
+            if (subBridge != null) subBridge.stopFromService();
+        } catch (Exception ignored) {}
 
         if (player != null) {
             try {

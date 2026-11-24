@@ -43,6 +43,7 @@
         probed: false,
         shownSn: 0,
         shown: null,
+        localMode: false,    // 2026-11-24：旗舰机端侧字幕（无网络/无鉴权）
         shownAt: 0,
         lastSn: 0,
         failures: 0,
@@ -356,9 +357,98 @@
         if (cc) cc.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
 
+    // ==================== 端侧字幕（旗舰机，2026-11-24）====================
+    // 原生桥 window.BRLocalSubtitle 由 LocalSubtitleBridge 注入（仅 Android App）。
+    // 端侧链路完全免费、无鉴权、无网络：PCM 从 ExoPlayer tap → ML Kit 端侧识别+翻译
+    // → 双行回调。普通机型 / WebView 无此桥或 isSupported()=false → 走原云端流程。
+    function localBridge() {
+        return (typeof window !== 'undefined' && window.BRLocalSubtitle) ? window.BRLocalSubtitle : null;
+    }
+
+    function localSupported() {
+        var b = localBridge();
+        if (!b || typeof b.isSupported !== 'function') return false;
+        try { return !!b.isSupported(); } catch (e) { return false; }
+    }
+
+    function toggleLocal() {
+        if (st.localMode && st.on) {
+            stopLocal(true);
+            return;
+        }
+        var station = currentStation();
+        if (!station) return;
+        st.on = true;
+        st.localMode = true;
+        st.stationId = station.id;
+        setBtnState(true);
+        showOverlay('', t('subtitleLocalStarting', '端侧字幕启动中…'));
+        try { localBridge().start(langOf(station), 'zh-CN'); } catch (e) {
+            toast(t('subtitleLocalFail', '端侧字幕启动失败'), 'error', 3000);
+            stopLocal(false);
+        }
+    }
+
+    function stopLocal(notify) {
+        st.on = false;
+        st.localMode = false;
+        st.localTrans = '';
+        st.localOrig = '';
+        setBtnState(false);
+        hideOverlay();
+        try { if (localBridge()) localBridge().stop(); } catch (e) { /* ignore */ }
+        if (notify) toast(t('subtitleOff', '字幕已关闭'), 'info', 1600);
+    }
+
+    // 原生 ensureReady 完成 → 开始采集 + 流式识别
+    window._onBRLocalSubtitleState = function (d) {
+        var s = (d && d.state) || '';
+        if (!st.localMode) return;
+        if (s === 'ready') {
+            try { if (localBridge()) localBridge().begin(); } catch (e) { /* ignore */ }
+        } else if (s === 'unsupported' || s === 'error') {
+            toast(t('subtitleLocalUnsupported', '本设备不支持端侧字幕（需旗舰机型）'), 'info', 4000);
+            stopLocal(false);
+        } else if (s === 'downloading') {
+            showOverlay('', t('subtitleLocalDownloading', '端侧字幕模型下载中…'));
+        }
+    };
+
+    window._onBRLocalSubtitleOriginal = function (d) {
+        if (!st.localMode || !st.on) return;
+        // 原文放第二行（小字），译文放第一行（大字）；当前只有原文时先顶上
+        st.localOrig = (d && d.text) || '';
+        showOverlay(st.localTrans || '', st.localOrig);
+    };
+
+    window._onBRLocalSubtitleTranslated = function (d) {
+        if (!st.localMode || !st.on) return;
+        st.localTrans = (d && d.text) || '';
+        showOverlay(st.localTrans, st.localOrig || '');
+    };
+
+    window._onBRLocalSubtitleError = function (d) {
+        if (!st.localMode || !st.on) return;
+        var msg = (d && d.message) || '';
+        showOverlay('', t('subtitleLocalErrInline', '端侧字幕出错：') + msg.slice(0, 60));
+    };
+
+    function langOf(station) {
+        var raw = String((station && station.language) || 'en').toLowerCase();
+        if (raw.indexOf('zh') === 0 || raw === 'cmn') return 'zh-CN';
+        if (raw.indexOf('ja') === 0) return 'ja-JP';
+        if (raw.indexOf('ko') === 0) return 'ko-KR';
+        if (raw.indexOf('fr') === 0) return 'fr-FR';
+        if (raw.indexOf('de') === 0) return 'de-DE';
+        if (raw.indexOf('es') === 0) return 'es-ES';
+        return 'en';
+    }
+
     // ---------- 主流程 ----------
     function toggle() {
         ensureUi();
+        // 旗舰机端侧字幕优先：免费、无鉴权、无网络，直接走本地链路
+        if (localSupported()) { toggleLocal(); return; }
         if (st.on) { stop(true); return; }
         if (isEntitled() === true) { start(); return; }
         if (isEntitled() === false) {
@@ -496,6 +586,8 @@
     }
 
     function stop(notify) {
+        // 端侧字幕：走本地清理（停原生采集 + 清双行缓存）
+        if (st.localMode) { stopLocal(notify); return; }
         st.on = false;
         st.lastTickAt = 0;
         saveQuota();
@@ -773,7 +865,9 @@
             if (st.on && !station) stop(false);
             var buyable = canBuy();
             var box = document.getElementById('plSubbox');
-            if (box) box.hidden = !((ok && (isEntitled() || buyable)) || st.on);
+            // 旗舰机端侧字幕：无需鉴权/购买，CC 按钮常显（有可播电台时）
+            var localOk = localSupported() && !!station;
+            if (box) box.hidden = !(localOk || (ok && (isEntitled() || buyable)) || st.on);
             var legacy = document.getElementById('brSubBtn');
             if (legacy) legacy.remove();
         }, 1000);
@@ -804,5 +898,7 @@
                      failures: st.failures, unsupported: st.unsupported, url: st.url.slice(0,60) };
         },
         _isEntitled: isEntitled,
+        _isLocalSupported: localSupported,
+        _localMode: function () { return st.localMode; },
     };
 })();

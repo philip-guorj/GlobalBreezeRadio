@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1711 | 7.7.0 | 2026-11-24 | minor | 安卓端侧字幕：旗舰机 ML Kit 端侧识别+翻译双行，PCM 从 ExoPlayer 旁路 tap，零网络零鉴权 |
 | 1710 | 7.6.2 | 2026-11-24 | patch | 切台源 chips 栏恒贴极简播放页底部，横屏/分栏不再移到页面中部 |
 | 1709 | 7.6.1 | 2026-11-24 | patch | 修 7.5.3 引入的回归：BBC 这类「MP3 主条目 + 同播 HLS 变体」的台，开字幕时客户端会把音频切到 HLS 变体，换绑播放器会让 `_currentPlayingStation` 变 id / 短暂为 null，而 7.5.3 的「换台即停」把它当成了用户换台 → 字幕被直接停掉（表现为「发放后 BBC 字幕出不来」）。改：`switchToHlsThenStart` 记录 `hlsTargetUrl`；poll 换台判断里若新台 url 就是自己切的 HLS 目标（或 `st.switching` 中），原地换绑继续而不停；`_currentPlayingStation` 短暂为 null 时容忍 5 次轮询（~4s）再判停。用户真实换台仍立即停 + 清屏 |
 | 1708 | 7.6.0 | 2026-11-24 | minor | 桌面小部件新增均衡器播放标识，播放态持久化修复冷启动状态滞后 |

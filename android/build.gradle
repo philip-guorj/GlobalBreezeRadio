@@ -19,8 +19,12 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.5.0'
+        // 8.5.2：Kotlin 2.4.20 插件要求 AGP ≥8.5.2（patch 升级，无破坏性变更）
+        classpath 'com.android.tools.build:gradle:8.5.2'
         classpath 'com.google.gms:google-services:4.4.0'
+        // 端侧字幕 ML Kit GenAI API 用 Kotlin 2.4 metadata 编译（metadata 2.4.0），
+        // 编译器必须 ≥2.4 才能读取；2.4.20 兼容 AGP 8.5 / Gradle 8.7
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20"
         // Force older bcprov to avoid Java 21 class file error
         classpath 'org.bouncycastle:bcprov-jdk18on:1.76'
 
