@@ -112,9 +112,16 @@
             planList.forEach(function (p) {
                 var b = document.createElement('button');
                 b.type = 'button';
-                b.textContent = '¥' + amountText(p) + ' / '
-                    + (isLifetime(p) ? _t('vipWechatPlanLifetime', '永久 VIP')
-                                     : _t('vipWechatPlanAnnual', '年度 VIP'));
+                // 三档套餐的标签各不相同（2026-11-24 起扫码页含字幕 SVIP ¥10/月）
+                var label;
+                if (p.type === 'subtitle') {
+                    label = _t('vipWechatPlanSubtitle', '字幕 SVIP');
+                } else if (isLifetime(p)) {
+                    label = _t('vipWechatPlanLifetime', '永久 VIP');
+                } else {
+                    label = _t('vipWechatPlanAnnual', '年度 VIP');
+                }
+                b.textContent = '¥' + amountText(p) + ' / ' + label;
                 b.style.cssText = 'flex:1;padding:9px 4px;border:1px solid #ddd;border-radius:10px;'
                     + 'background:#fff;color:#333;font-size:13px;cursor:pointer;';
                 b.onclick = function () { selectedPlan = p; refreshPlan(); };
@@ -151,6 +158,14 @@
                 sub.innerHTML = _t('vipWechatSubPre', '微信扫码支付')
                     + ' <b style="color:#e4393c;font-size:20px;">¥' + amountText(selectedPlan) + '</b> / '
                     + durText(selectedPlan) + _t('vipWechatSubPost', '，开通后全端通用');
+                // 字幕套餐额外说明：含同期 VIP 全部权益（用户 2026-11-24 要求讲明白）
+                if (selectedPlan.type === 'subtitle') {
+                    sub.innerHTML += '<div style="margin-top:6px;font-size:12px;color:#0f6e56;'
+                        + 'background:#e1f5ee;border-radius:8px;padding:6px 8px;line-height:1.5;">'
+                        + _t('vipWechatSubtitleIncludesVip',
+                             '✔ 字幕 SVIP 包含 VIP 全部权益，无需另买 VIP；开通即享英语电台实时字幕')
+                        + '</div>';
+                }
                 tip.textContent = _t('vipWechatTip2', '扫码后请在微信中手动输入 {0} 元完成付款，再截图上传')
                     .replace('{0}', amountText(selectedPlan));
             };
@@ -233,7 +248,7 @@
                 if (!file.files || !file.files[0]) { status.textContent = _t('vipNoImage', '请先选择付款截图'); return; }
                 submit.disabled = true; submit.textContent = _t('vipRecognizing', '识别中…');
                 status.textContent = '';
-                api._upload(file.files[0], _email, status, submit, wrap, selectedPlan.id);
+                api._upload(file.files[0], _email, status, submit, wrap, selectedPlan);
             };
 
             var later = document.createElement('button');
@@ -255,7 +270,10 @@
             document.body.appendChild(wrap);
         },
 
-        _upload: function (fileObj, emailVal, statusEl, btn, wrap, planId) {
+        _upload: function (fileObj, emailVal, statusEl, btn, wrap, plan) {
+            // 兼容旧签名（字符串 planId）
+            var planId = (plan && plan.id) ? plan.id : (plan || '');
+            var isSubtitle = !!(plan && plan.type === 'subtitle');
             var fd = new FormData();
             fd.append('image', fileObj);
             fd.append('email', emailVal || '');
@@ -272,17 +290,36 @@
             // 带 platform 参数，服务端据此写入正确的入库平台标签（android/web）
             var _plat = (global.Entitlement && typeof global.Entitlement.platform === 'function')
                 ? global.Entitlement.platform() : 'web';
-            fetch(BASE + '/vip/wechat/submit?platform=' + encodeURIComponent(_plat),
+            // 字幕 SVIP 有独立的核验通道：/subtitle/submit
+            // （写 vip_orders 的 subtitle_* 记录 + 同步 VIP 权益，不动 VIP 订单表语义）
+            var endpoint = isSubtitle ? '/subtitle/submit' : '/vip/wechat/submit';
+            fetch(BASE + endpoint + '?platform=' + encodeURIComponent(_plat),
                 { method: 'POST', headers: headers, body: fd })
                 .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
                 .then(function (res) {
                     var j = res.j || {};
-                    if (res.ok && j.status === 'ok' && j.vip) {
+                    // 字幕接口返回 {status, active}，VIP 接口返回 {status, vip}；
+                    // 两者都表示开通成功，分别判断。
+                    var succeeded = res.ok && j.status === 'ok'
+                        && (isSubtitle ? !!j.active : !!j.vip);
+                    if (succeeded) {
                         if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
                         if (typeof api.onActivated === 'function') api.onActivated();
                         var E = global.Entitlement;
                         var refreshed = (E && typeof E.refresh === 'function') ? E.refresh() : null;
                         var showDone = function () {
+                            if (isSubtitle) {
+                                // 字幕开通：明确告知已同时获得 VIP 权益（用户要求讲明白）
+                                toast(_t('vipSubtitleActivated',
+                                    '字幕 SVIP 已开通，含 VIP 全部权益 🎉'), 'success', 5000);
+                                // 字幕权益状态是独立查询的，刷新一下
+                                try {
+                                    if (global.BRSubtitle && global.BRSubtitle._reloadStatus) {
+                                        global.BRSubtitle._reloadStatus();
+                                    }
+                                } catch (e) { /* ignore */ }
+                                return;
+                            }
                             // 开通成功 → 欢迎/祝贺页（「开始畅听」会重放被拦截的操作）
                             if (E && typeof E.showActivated === 'function') E.showActivated();
                             else toast(_t('vipActivated', '开通成功，VIP 已生效 🎉'));

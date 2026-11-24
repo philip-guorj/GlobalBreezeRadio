@@ -7456,7 +7456,15 @@ def _translate_chat(prompt: str, max_tokens: int = 500):
     order = [n.strip() for n in
              os.getenv("BR_TRANSLATE_PROVIDER_ORDER", "").split(",") if n.strip()]
     if not order:
-        order = ai_service.provider_names()
+        # 翻译专用默认顺序（2026-11-24 用户指定）：
+        #   hunyuanmt     = tencent/Hunyuan-MT-7B，硅基流动托管，官方定价「免费」
+        #   siliconflow   = Qwen2.5-7B-Instruct，失败降级用（约 $0.05/1M，最便宜的付费档）
+        # 其余已配置 provider 排后面兜底。
+        # 放在代码里而不是 .env，避免新环境漏配时退回 agnes（付费且常 429）。
+        base = ai_service.provider_names()
+        preferred = ["hunyuanmt", "siliconflow"]
+        order = [n for n in preferred if n in base] + \
+                [n for n in base if n not in preferred]
     if not order:
         logger.warning("[translate] 未配置任何 AI Provider")
         return None, ""
@@ -8127,11 +8135,26 @@ def _vip_wx_plans():
             "amount": float(os.getenv("BR_VIP_WX_LIFETIME_AMOUNT", "99.00")),
             "days": None,   # 永久会员：expires_at IS NULL
         },
+        # 字幕 SVIP：¥10/月。type=subtitle 用于前端路由到 /subtitle/submit
+        # （该接口做 OCR 核验 + 写字幕订单 + 同步 VIP 权益）。
+        # 权益以 OCR 金额反推，客户端自报 type 只作路由与对账线索。
+        {
+            "id": "subtitle",
+            "type": "subtitle",
+            "amount": float(os.getenv("BR_SUBTITLE_PRICE", "10")),
+            "days": int(os.getenv("BR_SUBTITLE_DAYS", "30")),
+            "includes_vip": True,   # 字幕套餐含同期 VIP 权益
+        },
     ]
 
 
 def _vip_wx_plan_by_amount(amount):
-    """按 OCR 实际付款金额反推套餐（容差 0.01）；无匹配返回 None。"""
+    """按 OCR 实际付款金额反推 **VIP** 套餐（容差 0.01）；无匹配返回 None。
+
+    注意：必须排除字幕套餐（type='subtitle'）。字幕 ¥10 有独立的核验通道
+    /subtitle/submit，若在这里被匹配到，用户付 ¥10 会被当成 VIP 发放
+    （拿到 VIP 却没有字幕），且金额校验也会放行错误的凭证。
+    """
     if amount is None:
         return None
     try:
@@ -8139,6 +8162,8 @@ def _vip_wx_plan_by_amount(amount):
     except (TypeError, ValueError):
         return None
     for p in _vip_wx_plans():
+        if p.get("type") == "subtitle":
+            continue                      # 字幕套餐走 /subtitle/submit，不参与 VIP 反推
         if abs(a - p["amount"]) <= 0.011:   # 0.01 + 浮点误差余量
             return p
     return None
@@ -8146,7 +8171,13 @@ def _vip_wx_plan_by_amount(amount):
 
 @app.get("/api/v2/vip/wechat/plans")
 def vip_wechat_plans():
-    """返回微信开通套餐（双套餐）；旧字段 amount/days 保留兼容老客户端。"""
+    """返回微信开通套餐；旧字段 amount/days 保留兼容老客户端。
+
+    2026-11-24 起套餐含三档（用户要求「字幕 ¥10/月 纳入扫码页面」）：
+      annual   ¥28  / 365 天  VIP 年费
+      lifetime ¥99  / 永久    VIP 永久
+      subtitle ¥10  / 30 天   字幕 SVIP（含同期 VIP 全部权益）
+    """
     plans = _vip_wx_plans()
     return {
         "status": "ok",
@@ -8667,9 +8698,63 @@ async def subtitle_submit(request: Request, image: UploadFile = File(...),
         conn.commit()
     finally:
         conn.close()
+
+    # ===== SVIP 自然享受 VIP 权益（用户 2026-11-24 定）=====
+    # 字幕 SVIP 是比 VIP 更高一档的权益，买了字幕当然应该享有 VIP 全部权益。
+    # 实现要点（避免把自己坑了）：
+    #   · 到期时间与**字幕到期日同步**，绝不是 +365 天 ——
+    #     ¥10 买 1 个月字幕，对应的 VIP 也只有 1 个月，不会白送一年；
+    #   · 只延长、不缩短：用户若本身有更晚的 VIP（如年费到 2027），保持不动；
+    #   · 永久会员（expires_at IS NULL）一律跳过。
+    try:
+        _grant_vip_with_subtitle(uid, expires_at)
+    except Exception as exc:  # noqa: BLE001
+        # 补发 VIP 失败不应让用户拿不到字幕权益：字幕已在事务里提交成功。
+        logger.error(f"[subtitle] 同步 VIP 权益失败 uid={uid}: {exc}")
+
     exp = _subtitle_expires(uid)
     return {"status": "ok", "active": True,
-            "expires_at": exp.isoformat() if exp else None, "days": SUBTITLE_DAYS}
+            "expires_at": exp.isoformat() if exp else None, "days": SUBTITLE_DAYS,
+            "vip_included": True}
+
+
+def _grant_vip_with_subtitle(uid: int, subtitle_expires_at):
+    """让字幕 SVIP 用户同时获得 VIP 权益（到期日与字幕一致，只延长不缩短）。
+
+    只在「当前 VIP 到期早于字幕到期」或「当前无 VIP」时补一行，
+    已有更长期 VIP / 永久会员则跳过，避免把用户已有的权益改短。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT BOOL_OR(expires_at IS NULL) AS perm, MAX(expires_at) AS latest
+                   FROM user_entitlements
+                   WHERE user_id=%s AND is_active=TRUE
+                     AND (expires_at IS NULL OR expires_at > NOW())""",
+                (uid,),
+            )
+            row = cur.fetchone() or (None, None)
+            if row[0]:            # 已是永久会员，无需处理
+                return False
+            latest = row[1]
+            if latest is not None and subtitle_expires_at and latest >= subtitle_expires_at:
+                return False      # 已有更长 VIP，保持不动
+            cur.execute(
+                """INSERT INTO user_entitlements
+                   (user_id, platform, source, product_id, expires_at, is_active)
+                   VALUES (%s, 'web', 'subtitle_svip', 'subtitle_monthly', %s, TRUE)""",
+                (uid, subtitle_expires_at),
+            )
+        conn.commit()
+        logger.info(f"[subtitle] 已为 uid={uid} 同步 VIP 权益至 {subtitle_expires_at}")
+        return True
+    finally:
+        conn.close()
+        try:
+            entitlement.invalidate_vip_cache(uid)   # 清 VIP 状态缓存，前端立即可见
+        except Exception:
+            pass
 
 
 @app.post("/api/v2/admin/vip/wechat/review")

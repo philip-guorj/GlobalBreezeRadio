@@ -35,7 +35,7 @@
         snOffset: 3,
         switching: false,
         usedSec: 0,
-        trialUsed: 0,
+        trialStartAt: 0,     // VIP 体验开始时间戳（72 小时窗口起点；0=未使用过）
         trialMode: false,
         quotaDate: '',
         lastTickAt: 0,
@@ -105,8 +105,15 @@
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
     // 每日额度（白名单已于 2026-11-24 去掉，直连流不再按台拦截）
     var DAILY_LIMIT_MIN = 60;       // 每人每天字幕时长上限（分钟）
-    var TRIAL_LIMIT_SEC = 15 * 60;  // VIP 可试用 15 分钟（字幕仍属 SVIP 单独权益）
-    var TRIAL_KEY = 'br_sub_trial';
+    /**
+     * VIP 免费体验字幕：**首次开启后 72 小时内不限时长**（用户 2026-11-24 定）。
+     *
+     * 与旧实现的区别：旧的是「累计 15 分钟」，说话断断续续也算时长，
+     * 用户看不懂「3 天」这种说法。改成时间窗口后，用户只需知道
+     * 「点开后 3 天内随便用」，提示一目了然。
+     */
+    var TRIAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;   // 3 天 = 72 小时
+    var TRIAL_KEY = 'br_sub_trial_start';            // 存首次开启的时间戳（ms）
     var QUOTA_KEY = 'br_sub_quota';
 
     var HLS_PREFER = {
@@ -597,10 +604,11 @@
             if (isEntitled() === true) { toggleLocal(); return; }
             if (isEntitled() === false) {
                 // VIP 非 SVIP：给试用额度（与云端一致）
-                if (isVip() && trialLeft() > 0) {
+                if (isVip() && trialLeft()) {
                     st.trialMode = true;
+                    startTrialIfNeeded();          // 记下首次开启时刻（72 小时窗口起点）
                     toggleLocal();
-                    toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                    toast(trialStartMsg(), 'info', 5000);
                     return;
                 }
                 askPurchase();
@@ -609,10 +617,11 @@
             // 权益状态未知：先查再决定
             loadStatus(function (ok) {
                 if (ok) { toggleLocal(); return; }
-                if (isVip() && trialLeft() > 0) {
+                if (isVip() && trialLeft()) {
                     st.trialMode = true;
+                    startTrialIfNeeded();          // 记下首次开启时刻（72 小时窗口起点）
                     toggleLocal();
-                    toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                    toast(trialStartMsg(), 'info', 5000);
                     return;
                 }
                 askPurchase();
@@ -623,10 +632,11 @@
         if (isEntitled() === true) { start(); return; }
         if (isEntitled() === false) {
             // VIP 非 SVIP：给 30 分钟试用额度
-            if (isVip() && trialLeft() > 0) {
+            if (isVip() && trialLeft()) {
                 st.trialMode = true;
+                startTrialIfNeeded();
                 start();
-                toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                toast(trialStartMsg(), 'info', 5000);
                 return;
             }
             askPurchase();
@@ -634,10 +644,11 @@
         }
         loadStatus(function (ok) {
             if (ok) { start(); return; }
-            if (isVip() && trialLeft() > 0) {
+            if (isVip() && trialLeft()) {
                 st.trialMode = true;
+                startTrialIfNeeded();
                 start();
-                toast(t('subtitleTrialStart', '字幕 SVIP 需单独开通；VIP 可先试用 15 分钟'), 'info', 4000);
+                toast(trialStartMsg(), 'info', 5000);
                 return;
             }
             askPurchase();
@@ -870,20 +881,26 @@
             var delta = Math.min(2, (now - st.lastTickAt) / 1000);
             if (delta > 0) {
                 st.usedSec += delta;
-                if (st.trialMode) {
-                    st.trialUsed += delta;
-                    saveTrial();
-                    if (st.trialUsed >= TRIAL_LIMIT_SEC) {
-                        st.trialMode = false;
-                        saveQuota();
-                        // 端侧与云端都要停：端侧原先没启动 tick，试用等于无限免费
-                        if (st.localMode) stopLocal(false); else stop(false);
-                        try { toast(t('subtitleTrialEnd', 'VIP 试用 15 分钟已用完，字幕是 SVIP 单独权益，需 ¥10/月 开通'), 'info', 4500); } catch (e) { /* ignore */ }
-                        setTimeout(function () { try { askPurchase(); } catch (e) { /* ignore */ } }, 0);
-                        return;
-                    }
+
+                // ① VIP 体验期：首次开启后 72 小时内**不限时长**（用户 2026-11-24 定）。
+                //    只判断窗口是否到期，不再累计分钟数 —— 「3 天」对用户才说得清。
+                if (st.trialMode && trialLeftMs() <= 0) {
+                    st.trialMode = false;
+                    saveQuota();
+                    if (st.localMode) stopLocal(false); else stop(false);
+                    try {
+                        toast(t('subtitleTrialEnd',
+                            'VIP 免费体验 3 天已结束。开通字幕 SVIP（¥10/月）可继续使用，SVIP 同时包含 VIP 全部权益'),
+                            'info', 5000);
+                    } catch (e) { /* ignore */ }
+                    setTimeout(function () { try { askPurchase(); } catch (e) { /* ignore */ } }, 0);
+                    return;
                 }
-                if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
+
+                // ② 每日时长上限：只对**既没付费也不在体验期**的情况生效。
+                //    付费 SVIP 与 VIP 体验期都不应被 60 分钟卡住（付了钱还限时不合理）。
+                var quotaApplies = !st.trialMode && isEntitled() !== true;
+                if (quotaApplies && st.usedSec >= DAILY_LIMIT_MIN * 60) {
                     saveQuota();
                     if (st.localMode) stopLocal(false); else stop(false);
                     toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3500);
@@ -927,13 +944,49 @@
         try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
         catch (e) { return false; }
     }
+    /** 读取体验起始时间戳；0 表示还没用过体验 */
     function loadTrial() {
-        try { st.trialUsed = Number(localStorage.getItem(TRIAL_KEY) || 0) || 0; } catch (e) { st.trialUsed = 0; }
+        try {
+            var v = Number(localStorage.getItem(TRIAL_KEY) || 0) || 0;
+            // 兼容旧值：以前存的是「已用秒数」（0~900），不是时间戳。
+            // 时间戳必然 > 1e12，小于它的都视为旧数据，重置为未使用。
+            st.trialStartAt = (v > 1e12) ? v : 0;
+        } catch (e) { st.trialStartAt = 0; }
     }
-    function saveTrial() {
-        try { localStorage.setItem(TRIAL_KEY, String(Math.round(st.trialUsed))); } catch (e) { /* ignore */ }
+    /** 记录体验开始（只在第一次开启字幕时写一次） */
+    function startTrialIfNeeded() {
+        if (st.trialStartAt) return;
+        st.trialStartAt = Date.now();
+        try { localStorage.setItem(TRIAL_KEY, String(st.trialStartAt)); } catch (e) { /* ignore */ }
     }
-    function trialLeft() { return Math.max(0, TRIAL_LIMIT_SEC - st.trialUsed); }
+    /** 体验剩余毫秒数（未开始=满额；已过期=0） */
+    function trialLeftMs() {
+        if (!st.trialStartAt) return TRIAL_WINDOW_MS;
+        return Math.max(0, TRIAL_WINDOW_MS - (Date.now() - st.trialStartAt));
+    }
+    /** 还剩几天（向上取整，用于提示文案） */
+    function trialDaysLeft() {
+        var ms = trialLeftMs();
+        return ms <= 0 ? 0 : Math.ceil(ms / 86400000);
+    }
+    /** 是否还有体验额度（未用过 或 仍在 72 小时窗口内） */
+    function trialLeft() { return trialLeftMs() > 0; }
+
+    /**
+     * 体验开始的提示（用户 2026-11-24 要求「提示要明确」）。
+     *
+     * 必须讲清三件事，否则用户不知道自己在用什么、还能用多久、之后要付多少：
+     *   1. 这是 VIP 的免费体验，共 3 天（不是 15 分钟，也不是无限制）；
+     *   2. 还剩几天；
+     *   3. 体验结束后怎么办：字幕 SVIP ¥10/月，且**包含 VIP 全部权益**。
+     */
+    function trialStartMsg() {
+        var d = trialDaysLeft();
+        var v = d > 0 ? d : 3;   // 刚开启时窗口是满的，兜底显示 3
+        return t('subtitleTrialStart3d',
+            'VIP 可免费体验字幕 3 天（剩 {d} 天）。到期后需开通字幕 SVIP ¥10/月，SVIP 含 VIP 全部权益')
+            .replace('{d}', v);
+    }
 
     function loadQuota() {
         try {
@@ -1122,5 +1175,10 @@
         },
         _isLocalSupported: localSupported,
         _localMode: function () { return st.localMode; },
+        /** 购买/开通后重新拉取字幕权益（外部调用，如扫码页开通成功时） */
+        _reloadStatus: function (cb) {
+            st.entitled = null;
+            loadStatus(function (ok) { if (cb) cb(ok); });
+        },
     };
 })();

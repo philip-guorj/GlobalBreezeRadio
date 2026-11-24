@@ -709,6 +709,15 @@ BUILTIN_PROVIDERS = {
         "model": "google/gemma-4-31B-it",
         "vision": False,
     },
+    # 腾讯混元 翻译专用模型（经硅基流动托管，官方标价「免费」）。
+    # 字幕翻译首选：实测译文自然、延迟 500~1000ms，成本 0。
+    # key_from=siliconflow：同一平台，复用其 API Key，无需单独配置。
+    "hunyuanmt": {
+        "base_url": "https://api.siliconflow.cn/v1",
+        "model": "tencent/Hunyuan-MT-7B",
+        "vision": False,          # 纯翻译模型，不能做截图 OCR
+        "key_from": "siliconflow",
+    },
     # 硅基流动（SiliconFlow）：免费档大量 0 元模型（Qwen/GLM/DeepSeek 系），中文友好
     "siliconflow": {
         "base_url": "https://api.siliconflow.cn/v1",
@@ -761,6 +770,9 @@ class AiService:
         # 2) 按名称扫描内置 provider：BR_AI_GROQ_API_KEY, BR_AI_SILICONFLOW_API_KEY, ...
         for name, cfg in BUILTIN_PROVIDERS.items():
             key = os.getenv(f"BR_AI_{name.upper()}_API_KEY", "")
+            # key_from：同一平台的不同模型可共用 Key（如 hunyuanmt 复用 siliconflow）
+            if not key and cfg.get("key_from"):
+                key = os.getenv(f"BR_AI_{cfg['key_from'].upper()}_API_KEY", "")
             if not key:
                 continue
             base_url = os.getenv(f"BR_AI_{name.upper()}_BASE_URL", "") or cfg["base_url"]
