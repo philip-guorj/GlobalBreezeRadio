@@ -19,7 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
-| 1716 | 7.7.5 | 2026-11-24 | patch | 端侧字幕：Whisper 30s窗口改为每4秒分段+endOfStream强制结算（首字延迟从30s+降到约4~6s，积压超限丢旧块追实时）；字幕原文在上译文在下、各限1行共2行 |
+| 1716 | 7.7.5 | 2026-11-24 | patch | 端侧字幕：Whisper 30s窗口改为每4秒分段+endOfStream强制结算（首字延迟从30s+降到约4~6s，积压超限丢旧块追实时）；字幕原文在上译文在下、各限2行 |
 | 1715 | 7.7.4 | 2026-11-24 | patch | 端侧字幕改 LiteRT/MediaPipe(模型按需下载不进APK)+翻译多Provider降级(Agnes→DeepSeek→端侧原文) |
 | 1714 | 7.7.3 | 2026-11-24 | patch | 恢复端侧字幕并修复起播崩溃：Media3多processor链下EMPTY_BUFFER.put(EMPTY_BUFFER)抛出"The source buffer is this buffer"，Gain与字幕processor加零长度守卫 |
 | 1713 | 7.7.2 | 2026-11-24 | patch | 回退7.7.0端侧字幕原生改动到7.6.2基线，恢复电台播放 |

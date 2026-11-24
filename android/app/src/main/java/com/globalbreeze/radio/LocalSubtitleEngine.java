@@ -58,8 +58,8 @@ public class LocalSubtitleEngine {
     private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 4;
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
     private static final int BACKLOG_LIMIT = 8;
-    /** 一屏最多显示的原文/译文长度，超出保留尾部，配合 CSS 单行截断 → 总计 2 行。 */
-    private static final int MAX_ORIG_CHARS = 90;
+    /** 一屏最多显示的原文/译文长度（约 2 行），超出保留尾部；CSS 再按 2 行截断兜底。 */
+    private static final int MAX_ORIG_CHARS = 160;
     private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
     private static final int TRANSLATE_CONNECT_TIMEOUT_MS = 6000;
     private static final int TRANSLATE_READ_TIMEOUT_MS = 12000;
@@ -430,26 +430,18 @@ public class LocalSubtitleEngine {
     }
 
     /**
-     * 取最后一句并限制长度：字幕一屏只放一句，长句从尾部保留。
-     * Whisper 偶尔会把整段 30 秒的抄本一次吐出来，直接显示会占满屏幕。
+     * 限制单条字幕长度：超长从尾部保留（最新内容优先），CSS 再按 2 行截断兜底。
+     * 2 行能放下约 160 字符，因此不再硬切成单句——保留语义完整更易读。
      */
     private static String lastSentence(String s, int maxChars) {
         if (s == null) return "";
         String t = s.trim();
-        if (t.isEmpty()) return "";
-        // 按句子结束符切分，取最后一个非空句
-        int cut = -1;
-        for (int i = t.length() - 1; i >= 0; i--) {
-            char c = t.charAt(i);
-            if (c == '.' || c == '!' || c == '?' || c == '。' || c == '！'
-                    || c == '？' || c == ';' || c == '；') {
-                // 句号在尾部时继续往前找上一句的结尾
-                if (i < t.length() - 1) { cut = i; break; }
-            }
-        }
-        if (cut >= 0) t = t.substring(cut + 1).trim();
-        if (t.length() > maxChars) t = t.substring(t.length() - maxChars).trim();
-        return t;
+        if (t.length() <= maxChars) return t;
+        // 超长：从尾部保留 maxChars，尽量在句界处截断
+        String tail = t.substring(t.length() - maxChars).trim();
+        int cut = tail.indexOf(' ');
+        if (cut > 0 && cut < tail.length() / 3) tail = tail.substring(cut + 1).trim();
+        return tail;
     }
 
     // ==================== 云端翻译 + 端侧降级 ====================
