@@ -608,6 +608,9 @@ public class LocalSubtitleEngine {
      *     并发一次 onState("translate-fallback")，字幕始终有内容，不因翻译挂掉而中断。
      */
     private void translate(final String text) {
+        // 捕获当前会话代际：换台后旧台的翻译请求可能才刚好返回，
+        // 若不校验会把旧台译文写回新台的字幕行（真机复现过）。
+        final int gen = sessionGen.get();
         translateExecutor.execute(new Runnable() {
             @Override public void run() {
                 String translated = null;
@@ -655,10 +658,15 @@ public class LocalSubtitleEngine {
                 }
 
                 if (translated != null && !translated.trim().isEmpty()) {
+                    if (sessionGen.get() != gen) {
+                        Log.i(TAG, "换台/停播，丢弃旧台译文: " + translated);
+                        return;
+                    }
                     Log.i(TAG, "翻译成功 provider=" + usedProvider + ": " + translated);
                     callback.onTranslated(translated.trim());
                 } else {
                     // 端侧兜底：云端全挂时直接把原文顶到主行，字幕不中断
+                    if (sessionGen.get() != gen) return;   // 旧台的降级兜底也不要了
                     Log.w(TAG, "云端翻译不可用 → 端侧显示原文");
                     callback.onTranslated(text);
                     if (!fallbackNotified) {
