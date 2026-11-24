@@ -784,12 +784,13 @@
                                 '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true">'
                                     + '<circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle>'
                                     // 2026-11-24：表盘「电台所在地时间」亮线。
-                                    // 画在台标(半径70)与旋钮(半径105+)之间的空隙里，
-                                    // 24 小时一整圈、0 点朝上，顺时针走 —— 上半圈是白天、下半圈是夜晚。
+                                    // 形态刻意做成**和 12 点指针一样的一根线**（用户要求：
+                                    // 不要时针分针、不要表盘感），只是更亮，并按时间转到对应角度。
+                                    // 24 小时一整圈、0 点朝上顺时针 —— 上半圈白天、下半圈夜晚。
+                                    // 半径 87~103：落在台标(70)与旋钮(105+)之间的空隙，紧贴刻度环内侧。
                                     + '<g class="pl-tz" id="plTz" hidden>'
-                                        + '<line class="pl-tz-halo" x1="125" y1="47" x2="125" y2="23"></line>'
-                                        + '<line class="pl-tz-line" x1="125" y1="47" x2="125" y2="23"></line>'
-                                        + '<circle class="pl-tz-dot" cx="125" cy="25" r="2.6"></circle>'
+                                        + '<line class="pl-tz-halo" x1="125" y1="38" x2="125" y2="22"></line>'
+                                        + '<line class="pl-tz-line" x1="125" y1="38" x2="125" y2="22"></line>'
                                     + '</g>'
                                     + '<g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
@@ -1527,6 +1528,8 @@
         IQ:'Asia/Baghdad', IR:'Asia/Tehran', AF:'Asia/Kabul', KZ:'Asia/Almaty',
         UZ:'Asia/Tashkent', AZ:'Asia/Baku', GE:'Asia/Tbilisi', AM:'Asia/Yerevan',
         EG:'Africa/Cairo', ZA:'Africa/Johannesburg', NG:'Africa/Lagos', KE:'Africa/Nairobi',
+        AL:'Europe/Tirane', SY:'Asia/Damascus', YE:'Asia/Aden', TJ:'Asia/Dushanbe',
+        RE:'Indian/Reunion',
         ET:'Africa/Addis_Ababa', GH:'Africa/Accra', TZ:'Africa/Dar_es_Salaam',
         UG:'Africa/Kampala', MA:'Africa/Casablanca', TN:'Africa/Tunis', DZ:'Africa/Algiers',
         SN:'Africa/Dakar', CI:'Africa/Abidjan', CM:'Africa/Douala', ZW:'Africa/Harare',
