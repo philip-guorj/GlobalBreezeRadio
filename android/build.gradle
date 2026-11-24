@@ -3,6 +3,11 @@
 buildscript {
     
     repositories {
+        // 阿里云镜像优先：本机 Java/Gradle 从 dl.google.com 下依赖会「TLS 握手成功但数据流卡死」
+        // （curl 正常，Java 不行），导致首次构建永久卡在 Downloading。镜像缺包会自动回落 google()/mavenCentral()。
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/central' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
         google()
         mavenCentral()
     }
@@ -28,6 +33,11 @@ apply from: "variables.gradle"
 
 allprojects {
     repositories {
+        // 阿里云镜像优先：本机 Java/Gradle 从 dl.google.com 下依赖会「TLS 握手成功但数据流卡死」
+        // （curl 正常，Java 不行），导致首次构建永久卡在 Downloading。镜像缺包会自动回落 google()/mavenCentral()。
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/central' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
         google()
         mavenCentral()
     }
