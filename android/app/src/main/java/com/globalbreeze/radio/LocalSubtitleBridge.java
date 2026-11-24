@@ -1,5 +1,6 @@
 package com.globalbreeze.radio;
 
+import android.content.Context;
 import android.os.Build;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
@@ -9,27 +10,30 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * 端侧字幕 JS 桥（2026-11-24）
+ * 端侧字幕 JS 桥（LiteRT / MediaPipe 版，2026-11-24）
  *
  * WebView 注入为 window.BRLocalSubtitle。前端调用：
- *   isSupported()                 → boolean（同步，机型版本判断）
- *   start(srcLang, dstLang)       → 触发异步 ensureReady + start；状态走 _onBRLocalSubtitleState
+ *   isSupported()                 → boolean（同步，本地 ABI/版本判断，零阻塞）
+ *   start(srcLang, dstLang)       → 触发异步 ensureReady（按需下载模型）+ 状态回调
+ *   begin()                       → 引擎 ready 后打开 PCM tap 开始识别
  *   stop()                        → 停止采集
  *   getState()                    → 当前状态字符串
  *
  * 原生→JS 回调（均在主线程 evaluateJavascript）：
- *   window._onBRLocalSubtitleState(json)    {state, detail}
+ *   window._onBRLocalSubtitleState(json)     {state, detail}
  *   window._onBRLocalSubtitleOriginal(json) {text, final}
  *   window._onBRLocalSubtitleTranslated(json){text}
  *   window._onBRLocalSubtitleError(json)    {message}
  *
- * 同时作为 LocalSubtitleProcessor.PcmSink：把 tap 到的 PCM 转成 byte[] 喂引擎。
+ * 同时作为 LocalSubtitleProcessor.PcmSink：把 tap 到的 16bit PCM 归一化成
+ * float[-1,1] 喂给 LiteRT AudioTranscriber（该 API 只接受 float[]）。
  */
 public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
 
     private static final String TAG = "LocalSubtitleBridge";
 
     private final WebView webView;
+    private final Context appContext;
     private LocalSubtitleEngine engine;
     private volatile String state = "idle";
     /** 端侧能力探测结果：后台线程算一次，主线程只读（@JavascriptInterface 跑在 UI 线程） */
@@ -37,37 +41,41 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
 
     public LocalSubtitleBridge(WebView webView) {
         this.webView = webView;
+        this.appContext = webView.getContext().getApplicationContext();
         probeSupportAsync();
     }
 
     /**
-     * 后台线程探测一次设备端侧字幕能力（7.7.1 播放失效根因修复）。
-     * ML Kit checkStatus() 是 suspend + IPC，主线程 runBlocking 会卡死 UI；
-     * 前端每秒轮询 isSupported() → 主线程每秒被阻塞 → 点播放无响应。
-     * 这里只在后台跑一次，结果缓存；isSupported() 只读缓存，零阻塞。
+     * 后台线程探测一次设备端侧字幕能力。
+     * 7.7.1 的播放失效根因是 ML Kit checkStatus() 在主线程 runBlocking 卡死 UI；
+     * 现在 isDeviceSupported() 只做纯本地 ABI/版本判断（零 IPC、零 IO），
+     * 仍保留后台探测结构，保证将来换成耗时探测也不会阻塞主线程。
      */
     private void probeSupportAsync() {
-        new Thread(() -> {
-            boolean ok = false;
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    LocalSubtitleEngine probe = new LocalSubtitleEngine(new LocalSubtitleEngine.Callback() {
-                        @Override public void onState(String s, String detail) {}
-                        @Override public void onOriginal(String text, boolean isFinal) {}
-                        @Override public void onTranslated(String text) {}
-                        @Override public void onError(String message) {}
-                    });
-                    try {
-                        ok = probe.isDeviceSupported();
-                    } finally {
-                        probe.release();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                boolean ok = false;
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        LocalSubtitleEngine probe = new LocalSubtitleEngine(appContext,
+                                new LocalSubtitleEngine.Callback() {
+                                    @Override public void onState(String s, String detail) {}
+                                    @Override public void onOriginal(String text, boolean isFinal) {}
+                                    @Override public void onTranslated(String text) {}
+                                    @Override public void onError(String message) {}
+                                });
+                        try {
+                            ok = probe.isDeviceSupported();
+                        } finally {
+                            probe.release();
+                        }
                     }
+                } catch (Throwable t) {
+                    Log.w(TAG, "probeSupportAsync: " + t.getMessage());
                 }
-            } catch (Throwable t) {
-                Log.w(TAG, "probeSupportAsync: " + t.getMessage());
+                localSupportedCache = ok;
+                Log.d(TAG, "端侧字幕能力探测完成(LiteRT): " + ok);
             }
-            localSupportedCache = ok;
-            Log.d(TAG, "端侧字幕能力探测完成: " + ok);
         }, "br-subtitle-probe").start();
     }
 
@@ -78,7 +86,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
 
     private LocalSubtitleEngine getEngine() {
         if (engine == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            engine = new LocalSubtitleEngine(new LocalSubtitleEngine.Callback() {
+            engine = new LocalSubtitleEngine(appContext, new LocalSubtitleEngine.Callback() {
                 @Override
                 public void onState(String s, String detail) {
                     state = s;
@@ -111,20 +119,19 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     public void onPcm(short[] pcm, int offset, int length) {
         LocalSubtitleEngine e = engine;
         if (e == null) return;
-        // short[] → byte[]（小端 16bit）
-        byte[] bytes = new byte[length * 2];
+        // short[] → float[-1,1]（AudioTranscriber.transcribe 只接受 float[]）
+        // 注意：本方法跑在 ExoPlayer 音频渲染线程，只做转换 + 非阻塞入队。
+        float[] samples = new float[length];
         for (int i = 0; i < length; i++) {
-            short s = pcm[offset + i];
-            bytes[i * 2] = (byte) (s & 0xFF);
-            bytes[i * 2 + 1] = (byte) ((s >> 8) & 0xFF);
+            samples[i] = pcm[offset + i] / 32768.0f;
         }
-        e.onPcm(bytes);
+        e.onPcm(samples);
     }
 
     // ==================== @JavascriptInterface ====================
     @JavascriptInterface
     public boolean isSupported() {
-        // 7.7.1：只读后台探测结果，绝不在主线程 runBlocking checkStatus()。
+        // 只读后台探测结果，绝不在主线程做任何 IPC/IO。
         // 探测未完成时返回 false（走云端字幕），完成后前端下一秒轮询自然拿到 true。
         Boolean c = localSupportedCache;
         return c != null && c;

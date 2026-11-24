@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
-// 端侧字幕引擎（ML Kit GenAI Flow API）用 Kotlin 实现；Kotlin 插件与主工程混编
-apply plugin: 'org.jetbrains.kotlin.android'
+// 端侧字幕引擎（2026-11-24 起）改用 LiteRT / MediaPipe AudioTranscriber 的 Java API。
+// 引擎为纯 Java 实现，不再需要 Kotlin 插件与 ML Kit GenAI（后者依赖 AICore，
+// 国行机型普遍缺失 → checkStatus 直接 UNAVAILABLE）。
 
 // 读取 version.properties
 def versionPropsFile = rootProject.file('version.properties')
@@ -21,7 +22,7 @@ if (versionPropsFile.canRead()) {
 //   · 生产构建不传该参数 → 包名仍是 com.globalbreeze.radio，行为与历史一致。
 def brAppIdSuffix = (project.findProperty('BR_APP_ID_SUFFIX') ?: '').toString().trim()
 
-// 更新通道域名：默认生产域（app-version.json / 热更 zip / APK 下载的 host）。
+// 更新通道域名：默认生产域（app-version.json / 热更 zip / APK 下载 / 模型下载的 host）。
 // 沙箱构建传 -PBR_UPDATE_HOST=https://dev.breezeradio.com.cn（见 scripts/build_sandbox_apk.py），
 // 原生桥 getUpdateHost() 把该值注入 WebView，web 侧 window.getUpdateHost() 读取——
 // 各端 APP 只比对自己域的清单/产物，互不污染（2026-10-31 生产端误比沙箱清单事故）。
@@ -42,6 +43,13 @@ android {
         versionName versionNameVal
         // 更新通道域名（BuildConfig.UPDATE_HOST，原生桥 getUpdateHost() 暴露给 WebView）
         buildConfigField "String", "UPDATE_HOST", "\"${brUpdateHost}\""
+        // 2026-11-24 端侧字幕 LiteRT：native 库只打 arm64-v8a。
+        // MediaPipe tasks-audio/tasks-core 各带一个约 16MB 的 arm64 .so，
+        // 若四架构全打 APK 会膨胀 ~60MB；现代 Android 旗舰均为 64 位，
+        // 32 位设备由 LocalSubtitleEngine.isDeviceSupported() 判 false 降级云端字幕。
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -50,13 +58,19 @@ android {
         }
     }
 
-    // Kotlin 与 Java 混编：统一 JVM target 17（AGP 8.5 默认 Java 17）
+    // 统一 JVM target 17（AGP 8.5 默认 Java 17）
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
+
+    // 2026-11-24：让 .so 以压缩形式进 APK（useLegacyPackaging=true）。
+    // 否则 AGP 8 默认 extractNativeLibs=false，两个 ~16MB 的 .so 会按原尺寸
+    // 存储，APK 平白多出 ~30MB；压缩后约占一半。
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     // 签名配置（密码仅从环境变量或 gradle.properties 读取，禁止硬编码）
@@ -99,7 +113,7 @@ android {
         }
     }
     
-    // ✅ 禁用ABI分包 → 生成通用APK（包含所有架构）
+    // ✅ 禁用ABI分包 → 生成通用APK（架构由上面的 abiFilters 收敛为 arm64-v8a）
     splits {
         abi {
             enable false
@@ -147,11 +161,10 @@ tasks.configureEach { task ->
     }
 }
 
-// 2026-11-24：移除原 kotlin-stdlib-jdk7/jdk8 全局排除——端侧字幕 ML Kit GenAI
-// 依赖 Kotlin stdlib + coroutines，排除会导致运行时 NoClassDefFoundError。
-// Capcom/Capacitor 侧不再依赖被排除的版本，移除后无副作用。
+// 端侧字幕改为 LiteRT / MediaPipe（Java API），引擎不再需要 Kotlin/coroutines。
+// 保留 kotlin-stdlib 的收敛，因为 MediaPipe tasks-audio 传递依赖 kotlin-stdlib:1.9.0，
+// 与 Capacitor 侧版本需统一，避免 NoSuchMethodError。
 configurations.all {
-    // 仅在必要时排除旧版 jdk7/jdk8，让 2.0 的 stdlib 生效
     resolutionStrategy.force "org.jetbrains.kotlin:kotlin-stdlib:2.4.20"
 }
 
@@ -177,13 +190,10 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.1.1'
     implementation 'androidx.media3:media3-session:1.1.1'   // MediaSession for lock screen + notification
 
-    // ===== 端侧字幕（ML Kit GenAI，仅旗舰机型，运行时按 checkStatus 降级）=====
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.4.20"
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
-    implementation 'com.google.mlkit:common:18.10.0'
-    implementation 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha2'
-    implementation 'com.google.mlkit:genai-speech-translation:1.0.0-alpha1'
+    // ===== 端侧字幕（LiteRT / MediaPipe AudioTranscriber，2026-11-24）=====
+    // 模型 whisper_tiny_30s_i8.litertlm（~40MB）不进 APK：用户首次点 CC 时
+    // 从 BuildConfig.UPDATE_HOST/models/ 按需下载到 filesDir，APK 零模型体积。
+    implementation 'com.google.mediapipe:tasks-audio:1.2.3'
 }
 
 apply from: 'capacitor.build.gradle'

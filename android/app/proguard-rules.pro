@@ -21,6 +21,24 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
+# ===== 端侧字幕 LiteRT / MediaPipe（2026-11-24）=====
+# JNI 回调 + AutoValue 生成类 + 通过反射构造的 TaskOptions，R8 混淆会导致
+# UnsatisfiedLinkError / ClassNotFoundException，必须整包保留。
+-keep class com.google.mediapipe.tasks.** { *; }
+-dontwarn com.google.mediapipe.tasks.**
+-keep class com.google.auto.value.** { *; }
+-dontwarn com.google.auto.value.**
+-dontwarn com.google.common.**
+-keep class com.google.mediapipe.framework.** { *; }
+-dontwarn com.google.mediapipe.framework.**
+
+# 端侧字幕 JS 桥（@JavascriptInterface 方法不能被混淆，否则前端调不到）
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.globalbreeze.radio.LocalSubtitleBridge { *; }
+-keep class com.globalbreeze.radio.LocalSubtitleEngine { *; }
+
 # 保护通过 RemoteViews（反射）引用的资源
 -keep class com.globalbreeze.radio.R$drawable { *; }
 -keep class com.globalbreeze.radio.R$mipmap { *; }

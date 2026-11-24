@@ -7428,6 +7428,57 @@ class TranslateResponse(BaseModel):
     phonetic: Optional[str] = None
     example: Optional[str] = None
     error: Optional[str] = None
+    # 实际完成翻译的 Provider（便于观测降级是否生效，如 agnes 挂了切到 deepseek）
+    provider: Optional[str] = None
+    # "local" = 云端 Provider 全部失败，调用方应降级到端侧（显示原文，字幕不中断）
+    fallback: Optional[str] = None
+
+
+def _translate_chat(prompt: str, max_tokens: int = 500):
+    """翻译专用 AI 调用：多 Provider 快速降级，绝不单点依赖（2026-11-24）。
+
+    链路：Agnes(首选) → DeepSeek → 其余已配置 Provider → 全失败返回 (None, "")。
+    每个 Provider 短超时 + 零重试：主 Provider 报错/超时立即切下一个，
+    不再像旧实现那样 timeout=30 + retries=1（Agnes 挂起要等约 60s 才轮到兜底）。
+
+    开关（.env 环境变量，改配置即可调整，无需改代码）：
+      BR_TRANSLATE_FALLBACK=1/0    是否启用逐 Provider 降级（默认 1；0 = 退回旧的整链单次调用）
+      BR_TRANSLATE_PROVIDER_ORDER  自定义顺序，如 "agnes,deepseek,siliconflow"（默认用全局已配置顺序）
+      BR_TRANSLATE_TIMEOUT         单个 Provider 超时秒数（默认 8）
+    返回 (content, provider_name)；全部失败时 content=None，由调用方标记 fallback=local。
+    """
+    if os.getenv("BR_TRANSLATE_FALLBACK", "1") != "1":
+        return ai_service.chat(
+            messages=[{"role": "user", "content": prompt}],
+            scene="translate", temperature=0.3,
+            max_tokens=max_tokens, timeout=30.0)
+
+    order = [n.strip() for n in
+             os.getenv("BR_TRANSLATE_PROVIDER_ORDER", "").split(",") if n.strip()]
+    if not order:
+        order = ai_service.provider_names()
+    if not order:
+        logger.warning("[translate] 未配置任何 AI Provider")
+        return None, ""
+    per_timeout = float(os.getenv("BR_TRANSLATE_TIMEOUT", "8"))
+
+    for name in order:
+        if not ai_service.available(name):
+            continue
+        try:
+            content, used = ai_service.chat(
+                messages=[{"role": "user", "content": prompt}],
+                scene="translate", temperature=0.3,
+                max_tokens=max_tokens, timeout=per_timeout,
+                retries=0, provider=name)
+            if content and content.strip():
+                return content.strip(), used
+            logger.warning(f"[translate] provider={name} 返回空内容，切下一个")
+        except Exception as e:
+            logger.warning(f"[translate] provider={name} 报错/超时: {e}，切下一个")
+    logger.warning("[translate] 所有云端 Provider 均失败 → fallback=local（端侧显示原文）")
+    return None, ""
+
 
 @app.post("/api/v2/translate")
 async def translate_text(req: TranslateRequest):
@@ -7435,14 +7486,15 @@ async def translate_text(req: TranslateRequest):
     翻译 API — 支持两种模式：
     1. translate - 翻译整段文本
     2. dictionary - 查词模式（返回释义+音标+例句）
+
+    降级：Agnes 报错/超时 → 自动切 DeepSeek（及后续已配置 Provider）；
+    全部云端失败时返回 fallback="local"，由客户端降级到端侧显示原文，字幕不中断。
     """
     if not req.text or not req.text.strip():
         raise HTTPException(400, "text 参数不能为空")
 
     try:
-        # 调用 ai_service.chat() 翻译
         if req.mode == "dictionary":
-            # 查词模式
             prompt = f"""解释单词 '{req.text}'，返回 JSON 格式：
 {{
     "definition": "中文释义",
@@ -7450,28 +7502,21 @@ async def translate_text(req: TranslateRequest):
     "example": "例句（英文，包含该单词）"
 }}
 只返回 JSON，不要其他内容。"""
-            response, provider = ai_service.chat(
-                messages=[{"role": "user", "content": prompt}],
-                scene="translate",
-                temperature=0.3,
-                max_tokens=200,
-                timeout=30.0
-            )
-            # 解析 JSON 响应
+            response, provider = _translate_chat(prompt, max_tokens=200)
+            if not response:
+                return TranslateResponse(
+                    fallback="local", error="all translation providers failed")
             import json
             try:
                 result = json.loads(response)
                 return TranslateResponse(
                     definition=result.get("definition"),
                     phonetic=result.get("phonetic"),
-                    example=result.get("example")
-                )
-            except json.JSONDecodeError:
-                return TranslateResponse(
-                    error="解析翻译结果失败"
-                )
+                    example=result.get("example"),
+                    provider=provider)
+            except (json.JSONDecodeError, TypeError):
+                return TranslateResponse(error="解析翻译结果失败")
         else:
-            # 翻译模式
             target_lang_map = {
                 "zh": "中文",
                 "en": "English"
@@ -7482,17 +7527,15 @@ async def translate_text(req: TranslateRequest):
 {req.text}
 
 只返回翻译结果，不要其他内容。"""
-            translation, provider = ai_service.chat(
-                messages=[{"role": "user", "content": prompt}],
-                scene="translate",
-                temperature=0.3,
-                max_tokens=500,
-                timeout=30.0
-            )
-            return TranslateResponse(translation=translation.strip())
+            translation, provider = _translate_chat(prompt, max_tokens=500)
+            if translation:
+                return TranslateResponse(translation=translation, provider=provider)
+            return TranslateResponse(
+                translation=None, provider=None, fallback="local",
+                error="all translation providers failed")
     except Exception as e:
         logger.error(f"[translate] 错误: {e}")
-        return TranslateResponse(error=str(e)[:200])
+        return TranslateResponse(error=str(e)[:200], fallback="local")
 
 
 # ============================================================

@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1715 | 7.7.4 | 2026-11-24 | patch | 端侧字幕改 LiteRT/MediaPipe(模型按需下载不进APK)+翻译多Provider降级(Agnes→DeepSeek→端侧原文) |
 | 1714 | 7.7.3 | 2026-11-24 | patch | 恢复端侧字幕并修复起播崩溃：Media3多processor链下EMPTY_BUFFER.put(EMPTY_BUFFER)抛出"The source buffer is this buffer"，Gain与字幕processor加零长度守卫 |
 | 1713 | 7.7.2 | 2026-11-24 | patch | 回退7.7.0端侧字幕原生改动到7.6.2基线，恢复电台播放 |
 | 1712 | 7.7.1 | 2026-11-24 | patch | 修复端侧字幕能力探测阻塞主线程导致点播放无响应 |

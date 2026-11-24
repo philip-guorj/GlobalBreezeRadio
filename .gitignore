@@ -284,3 +284,12 @@ xianyu/*.zip
 
 # wrangler 本地开发缓存
 subtitle-worker/.wrangler/
+
+# ============ 端侧字幕 LiteRT（2026-11-24）============
+# 模型 ~40MB，由 scripts/upload_litert_model.py 单独上传到静态站点，
+# App 首次点 CC 按需下载，绝不入 git / 绝不进 APK。
+models/*.litertlm
+models/*.tflite
+models/*.tmp
+# 本地诊断工具（Google platform-tools / MediaPipe AAR 解包），非项目源码
+.tools/

@@ -357,10 +357,11 @@
         if (cc) cc.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
 
-    // ==================== 端侧字幕（旗舰机，2026-11-24）====================
+    // ==================== 端侧字幕（LiteRT，2026-11-24）====================
     // 原生桥 window.BRLocalSubtitle 由 LocalSubtitleBridge 注入（仅 Android App）。
-    // 端侧链路完全免费、无鉴权、无网络：PCM 从 ExoPlayer tap → ML Kit 端侧识别+翻译
-    // → 双行回调。普通机型 / WebView 无此桥或 isSupported()=false → 走原云端流程。
+    // 链路：ExoPlayer PCM tap → LiteRT Whisper-Tiny 端侧识别（模型首次点 CC 按需下载，
+    // 不进 APK）→ 原文回调；译文走云端 /api/v2/translate（Agnes 故障自动切 DeepSeek，
+    // 云端全挂时端侧直接显示原文）。无桥或 isSupported()=false → 走原云端字幕流程。
     function localBridge() {
         return (typeof window !== 'undefined' && window.BRLocalSubtitle) ? window.BRLocalSubtitle : null;
     }
@@ -381,6 +382,7 @@
         st.on = true;
         st.localMode = true;
         st.stationId = station.id;
+        _localFallbackToasted = false;
         setBtnState(true);
         showOverlay('', t('subtitleLocalStarting', '端侧字幕启动中…'));
         try { localBridge().start(langOf(station), 'zh-CN'); } catch (e) {
@@ -401,16 +403,24 @@
     }
 
     // 原生 ensureReady 完成 → 开始采集 + 流式识别
+    var _localFallbackToasted = false;
     window._onBRLocalSubtitleState = function (d) {
         var s = (d && d.state) || '';
         if (!st.localMode) return;
         if (s === 'ready') {
             try { if (localBridge()) localBridge().begin(); } catch (e) { /* ignore */ }
         } else if (s === 'unsupported' || s === 'error') {
-            toast(t('subtitleLocalUnsupported', '本设备不支持端侧字幕（需旗舰机型）'), 'info', 4000);
+            toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
             stopLocal(false);
         } else if (s === 'downloading') {
-            showOverlay('', t('subtitleLocalDownloading', '端侧字幕模型下载中…'));
+            var pct = (d && d.detail) ? (' ' + d.detail + '%') : '';
+            showOverlay('', t('subtitleLocalDownloading', '端侧字幕模型下载中…') + pct);
+        } else if (s === 'translate-fallback') {
+            // 云端翻译（Agnes→DeepSeek）全挂 → 端侧显示原文，仅提示一次避免刷屏
+            if (!_localFallbackToasted) {
+                _localFallbackToasted = true;
+                toast(t('subtitleLocalTranslateFallback', '翻译服务暂不可用，已显示原文'), 'info', 2500);
+            }
         }
     };
 

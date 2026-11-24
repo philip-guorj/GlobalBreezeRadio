@@ -1,0 +1,477 @@
+package com.globalbreeze.radio;
+
+import android.content.Context;
+import android.os.Build;
+import android.util.Log;
+
+import com.google.mediapipe.tasks.audio.audiotranscriber.AudioTranscriber;
+import com.google.mediapipe.tasks.audio.audiotranscriber.AudioTranscriberResult;
+import com.google.mediapipe.tasks.core.BaseOptions;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 端侧字幕引擎 · 第二版（LiteRT / MediaPipe AudioTranscriber，2026-11-24）
+ *
+ * 与 ML Kit GenAI 版的区别：
+ *   · 不依赖 AICore / Google TTS —— 国行机型也能跑（原版 checkStatus 直接 UNAVAILABLE）。
+ *   · 模型 whisper_tiny_30s_i8.litertlm（~40MB）**不进 APK**，首次点 CC 时从
+ *     BuildConfig.UPDATE_HOST/models/ 按需下载到 filesDir，之后离线可用。
+ *   · 翻译走云端 /api/v2/translate（服务端 Agnes→DeepSeek 自动降级）；
+ *     云端全挂或超时 → 端侧兜底直接显示原文，字幕链路不中断。
+ *
+ * 线程约束（7.7.1 血泪教训）：
+ *   onPcm() 由 ExoPlayer 音频渲染线程经 LocalSubtitleProcessor 同步调用，
+ *   **只允许做一次非阻塞队列 offer**，任何网络/推理/IO 都必须在后台线程。
+ *
+ * 已知限制（MVP）：Whisper-Tiny 为固定 30 秒窗口 + 默认英语，中文台与首字延迟
+ * 待后续换 Qwen3-ASR-0.6B 解决；本版目标是验证「无 AICore 机型能出字幕」。
+ */
+public class LocalSubtitleEngine {
+
+    private static final String TAG = "LocalSubtitleEngine";
+
+    public static final String MODEL_FILE = "whisper_tiny_30s_i8.litertlm";
+    private static final String MODEL_URL_PATH = "/models/" + MODEL_FILE;
+    /** 官方模型 41,804,416 B；低于 40MB 视为下载不完整 */
+    private static final long MODEL_MIN_SIZE = 40_000_000L;
+    private static final int SAMPLE_RATE = 16000;
+    private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
+    private static final int TRANSLATE_CONNECT_TIMEOUT_MS = 6000;
+    private static final int TRANSLATE_READ_TIMEOUT_MS = 12000;
+    private static final String TRANSLATE_API = "/api/v2/translate";
+
+    public interface Callback {
+        void onState(String state, String detail);
+        void onOriginal(String text, boolean isFinal);
+        void onTranslated(String text);
+        void onError(String message);
+    }
+
+    private final Context appContext;
+    private final Callback callback;
+    private final ExecutorService initExecutor = singleThread("br-lite-init");
+    private final ExecutorService asrExecutor = singleThread("br-lite-asr");
+    private final ExecutorService translateExecutor = singleThread("br-lite-trans");
+    private final ArrayBlockingQueue<float[]> pcmQueue = new ArrayBlockingQueue<>(PCM_QUEUE_CAPACITY);
+
+    private volatile AudioTranscriber transcriber;
+    private volatile boolean ready = false;
+    private final AtomicBoolean active = new AtomicBoolean(false);
+    private volatile String srcLang = "en";
+    private volatile String lastTranslatedSource = "";
+    private volatile long lastFinalFromMs = -1;
+    private volatile long droppedPcmChunks = 0;
+    /** 翻译降级只提示一次，避免每段刷屏 */
+    private volatile boolean fallbackNotified = false;
+
+    public LocalSubtitleEngine(Context context, Callback callback) {
+        this.appContext = context.getApplicationContext();
+        this.callback = callback;
+    }
+
+    private static ExecutorService singleThread(final String name) {
+        return Executors.newSingleThreadExecutor(new ThreadFactory() {
+            @Override public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, name);
+                t.setDaemon(true);
+                return t;
+            }
+        });
+    }
+
+    /**
+     * 设备是否具备 LiteRT 端侧字幕能力。
+     * 只做本地判断（不触碰 MediaPipe 类、不 IPC、不阻塞）：
+     *   · API >= 26
+     *   · 64 位（本 APK 的 abiFilters 只打 arm64-v8a，32 位设备加载 .so 会失败）
+     * 模型是否下载不在此判断——模型按需下载，未下载时 CC 按钮仍应可见并触发下载。
+     */
+    public boolean isDeviceSupported() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        String[] abis = Build.SUPPORTED_ABIS;
+        if (abis != null) {
+            for (String abi : abis) {
+                if ("arm64-v8a".equals(abi)) return true;
+            }
+        }
+        return false;
+    }
+
+    // ==================== 初始化 / 模型按需下载 ====================
+
+    /** 前端 start(src, dst) → 检查/下载模型 → 建 AudioTranscriber → onState("ready") */
+    public void ensureReady(String srcLang, String dstLang) {
+        this.srcLang = normalizeLang(srcLang);
+        initExecutor.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    callback.onState("initializing", "");
+                    File model = modelFile();
+                    if (!isValidModel(model)) {
+                        Log.i(TAG, "模型不存在或不完整，开始按需下载: " + MODEL_URL_PATH);
+                        if (!downloadModel(model)) {
+                            callback.onError("端侧模型下载失败，请检查网络后重试");
+                            callback.onState("error", "model-download-failed");
+                            return;
+                        }
+                    }
+                    Log.i(TAG, "模型就绪: " + model.getAbsolutePath() + " (" + model.length() + " B)");
+
+                    BaseOptions baseOptions = BaseOptions.builder()
+                            .setModelAssetPath(model.getAbsolutePath())
+                            .build();
+                    AudioTranscriber.AudioTranscriberOptions options =
+                            AudioTranscriber.AudioTranscriberOptions.builder()
+                                    .setBaseOptions(baseOptions)
+                                    .setSampleRateHz(SAMPLE_RATE)
+                                    .setEnableInterimResults(true)
+                                    .build();
+                    AudioTranscriber t = AudioTranscriber.createFromOptions(appContext, options);
+                    try { t.prewarm(); } catch (Throwable ignored) { }
+                    transcriber = t;
+                    ready = true;
+                    Log.i(TAG, "AudioTranscriber 创建成功（Whisper-Tiny / 16kHz / interim on）");
+                    callback.onState("ready", "");
+                } catch (Throwable t) {
+                    Log.e(TAG, "ensureReady 失败", t);
+                    String msg = String.valueOf(t.getMessage());
+                    callback.onError(msg);
+                    callback.onState("error", msg);
+                }
+            }
+        });
+    }
+
+    private File modelFile() {
+        return new File(new File(appContext.getFilesDir(), "models"), MODEL_FILE);
+    }
+
+    private boolean isValidModel(File f) {
+        return f != null && f.exists() && f.length() >= MODEL_MIN_SIZE;
+    }
+
+    /** 从当前通道的 UPDATE_HOST 下载模型，带进度回调，落盘前校验大小，原子改名。 */
+    private boolean downloadModel(final File dest) {
+        File dir = dest.getParentFile();
+        if (dir != null && !dir.exists() && !dir.mkdirs()) {
+            Log.w(TAG, "无法创建模型目录 " + dir);
+        }
+        final File tmp = new File(dir, MODEL_FILE + ".tmp");
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(BuildConfig.UPDATE_HOST + MODEL_URL_PATH);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(90000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                Log.e(TAG, "模型下载失败 HTTP " + code + " url=" + url);
+                callback.onError("模型下载 HTTP " + code);
+                return false;
+            }
+            long total = conn.getContentLengthLong();
+            Log.i(TAG, "模型下载开始, total=" + total);
+            InputStream in = conn.getInputStream();
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                byte[] buf = new byte[64 * 1024];
+                long done = 0;
+                int lastPct = -1;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    done += n;
+                    if (total > 0) {
+                        int pct = (int) (done * 100 / total);
+                        if (pct != lastPct && pct % 2 == 0) {
+                            lastPct = pct;
+                            callback.onState("downloading", String.valueOf(pct));
+                        }
+                    }
+                }
+                out.flush();
+            } finally {
+                try { in.close(); } catch (Exception ignored) { }
+                try { out.close(); } catch (Exception ignored) { }
+            }
+            if (!isValidModel(tmp)) {
+                Log.e(TAG, "模型文件不完整: " + tmp.length() + " B");
+                // 保留 .tmp 便于下次排查，下次会覆盖重试
+                callback.onError("模型文件不完整");
+                return false;
+            }
+            if (dest.exists() && !dest.delete()) {
+                Log.w(TAG, "旧模型删除失败，尝试覆盖");
+            }
+            if (!tmp.renameTo(dest)) {
+                callback.onError("模型保存失败");
+                return false;
+            }
+            callback.onState("downloading", "100");
+            Log.i(TAG, "模型下载完成: " + dest.length() + " B");
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "模型下载异常: " + e.getMessage(), e);
+            callback.onError("模型下载失败: " + e.getMessage());
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    // ==================== 采集会话 ====================
+
+    /** 前端收到 ready 后调 begin() → 打开 PCM tap + 启动后台 ASR 循环 */
+    public void start() {
+        if (!ready || !active.compareAndSet(false, true)) return;
+        pcmQueue.clear();
+        droppedPcmChunks = 0;
+        lastFinalFromMs = -1;
+        fallbackNotified = false;
+        // 【关键】打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
+        LocalSubtitleProcessor.getInstance().setEnabled(true);
+        callback.onState("active", "");
+        asrExecutor.execute(new Runnable() {
+            @Override public void run() { asrLoop(); }
+        });
+        Log.i(TAG, "端侧字幕采集已启动");
+    }
+
+    /**
+     * ExoPlayer 渲染线程回调：16kHz mono 16bit PCM 已由 Bridge 归一化成 float[-1,1]。
+     * 只做一次非阻塞 offer，满则丢帧（绝不阻塞音频线程）。
+     */
+    public void onPcm(float[] samples) {
+        if (!active.get() || samples == null || samples.length == 0) return;
+        if (!pcmQueue.offer(samples)) {
+            droppedPcmChunks++;
+            if (droppedPcmChunks % 25 == 1) {
+                Log.w(TAG, "ASR 跟不上，PCM 丢帧累计 " + droppedPcmChunks);
+            }
+        }
+    }
+
+    private void asrLoop() {
+        AudioTranscriber t = transcriber;
+        if (t == null) return;
+        List<float[]> batch = new ArrayList<float[]>();
+        try {
+            while (active.get()) {
+                float[] head = pcmQueue.poll(400, TimeUnit.MILLISECONDS);
+                if (head == null) continue;   // 静音/无数据时让出线程
+                batch.clear();
+                batch.add(head);
+                pcmQueue.drainTo(batch);
+                float[] merged = merge(batch);
+                AudioTranscriberResult result = t.transcribe(merged, false);
+                handleResult(result);
+            }
+            // 收尾：flush 内部缓冲，输出最后一段
+            try {
+                AudioTranscriberResult tail = t.finishStream();
+                handleResult(tail);
+            } catch (Throwable e) {
+                Log.w(TAG, "finishStream: " + e.getMessage());
+            }
+        } catch (Throwable e) {
+            Log.e(TAG, "ASR 循环异常", e);
+            callback.onError("ASR: " + e.getMessage());
+        }
+    }
+
+    /** 解析流式结果：final 段增量输出 + 触发翻译，interim 段作为临时字幕。 */
+    private void handleResult(AudioTranscriberResult result) {
+        if (result == null) return;
+        List<AudioTranscriberResult.Segment> segments = result.segments();
+        StringBuilder finals = new StringBuilder();
+        String interim = "";
+        if (segments != null) {
+            for (AudioTranscriberResult.Segment seg : segments) {
+                String txt = seg.transcript();
+                if (txt == null || txt.trim().isEmpty()) continue;
+                if (seg.isFinal()) {
+                    // 按时间戳去重：流式结果里已确认段会重复出现
+                    long from = seg.fromTimestampMs();
+                    if (from > lastFinalFromMs) {
+                        if (finals.length() > 0) finals.append(' ');
+                        finals.append(txt.trim());
+                        lastFinalFromMs = Math.max(lastFinalFromMs, from);
+                    }
+                } else {
+                    interim = txt.trim();
+                }
+            }
+        }
+        String text = finals.toString().trim();
+        if (text.isEmpty()) {
+            // 某些实现只在 getText() 里给全文，segments 为空时兜底
+            try {
+                String all = result.getText();
+                if (all != null && !all.trim().isEmpty() && !all.trim().equals(lastTranslatedSource)) {
+                    text = all.trim();
+                }
+            } catch (Throwable ignored) { }
+        }
+        if (!interim.isEmpty()) {
+            callback.onOriginal(interim, false);
+        }
+        if (!text.isEmpty()) {
+            Log.i(TAG, "ASR final: " + text);
+            callback.onOriginal(text, true);
+            if (!text.equals(lastTranslatedSource)) {
+                lastTranslatedSource = text;
+                translate(text);
+            }
+        }
+    }
+
+    private static float[] merge(List<float[]> chunks) {
+        int total = 0;
+        for (float[] c : chunks) total += c.length;
+        float[] out = new float[total];
+        int pos = 0;
+        for (float[] c : chunks) {
+            System.arraycopy(c, 0, out, pos, c.length);
+            pos += c.length;
+        }
+        return out;
+    }
+
+    // ==================== 云端翻译 + 端侧降级 ====================
+
+    /**
+     * 翻译一句原文。链路：
+     *   POST /api/v2/translate（服务端 Agnes 报错/超时 → 自动切 DeepSeek → 其余 Provider）
+     *   → 成功：onTranslated(译文)
+     *   → HTTP 失败 / 超时 / error / fallback=local：端侧兜底 onTranslated(原文)
+     *     并发一次 onState("translate-fallback")，字幕始终有内容，不因翻译挂掉而中断。
+     */
+    private void translate(final String text) {
+        translateExecutor.execute(new Runnable() {
+            @Override public void run() {
+                String translated = null;
+                String usedProvider = "";
+                HttpURLConnection conn = null;
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("text", text);
+                    body.put("source_lang", srcLang);
+                    body.put("target_lang", "zh");
+                    body.put("mode", "translate");
+                    URL url = new URL(BuildConfig.UPDATE_HOST + TRANSLATE_API);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                    conn.setConnectTimeout(TRANSLATE_CONNECT_TIMEOUT_MS);
+                    conn.setReadTimeout(TRANSLATE_READ_TIMEOUT_MS);
+                    conn.setDoOutput(true);
+                    OutputStream os = conn.getOutputStream();
+                    try {
+                        os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                        os.flush();
+                    } finally {
+                        try { os.close(); } catch (Exception ignored) { }
+                    }
+                    int code = conn.getResponseCode();
+                    if (code == HttpURLConnection.HTTP_OK) {
+                        BufferedReader br = new BufferedReader(new InputStreamReader(
+                                conn.getInputStream(), StandardCharsets.UTF_8));
+                        StringBuilder sb = new StringBuilder();
+                        String line;
+                        while ((line = br.readLine()) != null) sb.append(line);
+                        br.close();
+                        JSONObject resp = new JSONObject(sb.toString());
+                        translated = resp.optString("translation", "");
+                        usedProvider = resp.optString("provider", "");
+                        if (translated != null && translated.trim().isEmpty()) translated = null;
+                    } else {
+                        Log.w(TAG, "翻译 HTTP " + code + " → 端侧降级");
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "翻译失败(" + e.getMessage() + ") → 端侧降级");
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+
+                if (translated != null && !translated.trim().isEmpty()) {
+                    Log.i(TAG, "翻译成功 provider=" + usedProvider + ": " + translated);
+                    callback.onTranslated(translated.trim());
+                } else {
+                    // 端侧兜底：云端全挂时直接把原文顶到主行，字幕不中断
+                    Log.w(TAG, "云端翻译不可用 → 端侧显示原文");
+                    callback.onTranslated(text);
+                    if (!fallbackNotified) {
+                        fallbackNotified = true;
+                        callback.onState("translate-fallback", "cloud-unavailable");
+                    }
+                }
+            }
+        });
+    }
+
+    // ==================== 停止 / 释放 ====================
+
+    public void stop() {
+        if (!active.getAndSet(false)) {
+            // 即使未 active，也确保 tap 关掉，避免残留音频串入下次会话
+            LocalSubtitleProcessor.getInstance().setEnabled(false);
+            return;
+        }
+        LocalSubtitleProcessor.getInstance().setEnabled(false);
+        pcmQueue.clear();
+        ready = false;
+        final AudioTranscriber t = transcriber;
+        transcriber = null;
+        if (t != null) {
+            asrExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    try { t.close(); } catch (Throwable ignored) { }
+                }
+            });
+        }
+        callback.onState("idle", "");
+        Log.i(TAG, "端侧字幕采集已停止");
+    }
+
+    /** 页面退出彻底释放；下次 start 会重新走 ensureReady */
+    public void release() {
+        stop();
+        initExecutor.shutdownNow();
+        translateExecutor.shutdownNow();
+        // asrExecutor 留给上面的 close() 执行完，不在此 shutdownNow
+        asrExecutor.shutdown();
+    }
+
+    private static String normalizeLang(String tag) {
+        if (tag == null || tag.isEmpty()) return "en";
+        String s = tag.toLowerCase();
+        if (s.startsWith("zh")) return "zh";
+        if (s.startsWith("ja")) return "ja";
+        if (s.startsWith("ko")) return "ko";
+        if (s.startsWith("fr")) return "fr";
+        if (s.startsWith("de")) return "de";
+        if (s.startsWith("es")) return "es";
+        return "en";
+    }
+}
