@@ -1751,6 +1751,13 @@ public class RadioService extends Service {
         reportListeningHistory(); // 上报收听记录
         stopPlayer();
         notifyJsPlaybackState(false); // 通知栏/锁屏"停止"后同步页面 UI
+        // stop() 不经过 updateNotificationAndSession（ACTION_EXIT/onDestroy 都走这里），
+        // 必须单独清播放态，否则服务停止后桌面小部件均衡器仍亮、图标停在「暂停」。
+        try {
+            WidgetStateStore.savePlayIntent(getApplicationContext(), false);
+        } catch (Throwable t) {
+            Log.w(TAG, "stop 播放态落盘失败: " + t);
+        }
 
         // 1675：停止 = 播放事件结束 → 清封顶（手动定时保留），并撤掉续听提示
         clearListenCap(getApplicationContext());
@@ -2140,6 +2147,14 @@ public class RadioService extends Service {
     }
 
     private void updateNotificationAndSession(boolean playing) {
+        // 权威播放态落盘：所有播放态变化（App 点播/暂停、锁屏、耳机、通知栏、切台）
+        // 都汇到本方法，这里写入后桌面小部件即使 Service 单例未就位也能读到正确状态。
+        // 必须先写再 refreshAllWidgets，否则 widget 读到旧值。
+        try {
+            WidgetStateStore.savePlayIntent(getApplicationContext(), playing);
+        } catch (Throwable t) {
+            Log.w(TAG, "播放态落盘失败(不影响播放): " + t);
+        }
         updatePlaybackState(playing
                 ? PlaybackStateCompat.STATE_PLAYING
                 : PlaybackStateCompat.STATE_PAUSED);

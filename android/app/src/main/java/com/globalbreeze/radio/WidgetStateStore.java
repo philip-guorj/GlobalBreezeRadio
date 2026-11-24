@@ -32,6 +32,11 @@ public final class WidgetStateStore {
     public static final String KEY_PENDING_STATION = "pending_station"; // widget 切台待回填给 App 的当前台 json
     public static final String KEY_THEME = "theme"; // 小组件配色主题：silver(默认)/orange/dark
     public static final String KEY_SLEEP_END = "sleep_end"; // 定时关播到点时间戳（epoch ms，0=未设）
+    /** 播放意图（playWhenReady 语义）：起播即 true、暂停即 false。
+     *  权威写入方 = RadioService.updateNotificationAndSession()，覆盖 App/锁屏/耳机/通知栏所有路径；
+     *  widget 点击时乐观写入，消除 startForegroundService 异步期间的 700ms 状态滞后。
+     *  App 冷启动、Service 单例尚未就位时，widget 直接读本键，不再误显示「暂停」。 */
+    public static final String KEY_PLAY_INTENT = "play_intent";
     // ===== 1675 单台连续收听上限（封顶）=====
     // 用户决策（2026-11-22）：每个「播放事件」（起播 + 播放中切台）重置为 now + capMin；
     // 手动定时关闭仍然优先（取更早者），封顶是兜底安全阀，不占小组件时钟区显示。
@@ -73,6 +78,20 @@ public final class WidgetStateStore {
     public static String getDefault(Context c)  { return prefs(c).getString(KEY_DEFAULT, null); }
     public static String getSources(Context c)  { return prefs(c).getString(KEY_SOURCES, null); }
     public static int    getSourceIndex(Context c) { return prefs(c).getInt(KEY_SOURCE_INDEX, 0); }
+
+    /** 播放意图是否已落盘。false = 从未播放过，此时 isPlaying 才回退到内存单例。 */
+    public static boolean hasPlayIntent(Context c) {
+        return prefs(c).contains(KEY_PLAY_INTENT);
+    }
+
+    /** 权威播放态：由 RadioService 每次播放态变化写入；widget 点击时乐观写入。 */
+    public static boolean getPlayIntent(Context c) {
+        return prefs(c).getBoolean(KEY_PLAY_INTENT, false);
+    }
+
+    public static void savePlayIntent(Context c, boolean playing) {
+        prefs(c).edit().putBoolean(KEY_PLAY_INTENT, playing).apply();
+    }
 
     /** widget 切源后写入待同步 key；App 启动消费一次后清除。 */
     public static void setPendingSourceKey(Context c, String key) {

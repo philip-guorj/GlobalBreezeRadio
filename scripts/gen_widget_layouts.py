@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gen_widget_layouts.py — 由 radio_widget.xml 生成三份主题布局（widget_layout3_silver / orange / dark）。
+"""gen_widget_layouts.py — 由 radio_widget.xml 生成三份主题布局（widget_layout4_silver / orange / dark）。
+
+版本代号规则：每次布局**新增控件**（改动 XML 结构）必须升一代资源名（3→4→5…），
+不能原地覆盖。原因：AppWidgetHostView 按 layoutId 判断要不要重新 inflate，
+同名时 launcher 复用旧 View 树，新控件的 findViewById 返回 null → apply 抛异常
+→ 桌面显示「载入窗口小部件时出现问题」。仅改颜色/字号等属性可沿用同一代。
+本代（4）新增：widget_eq 正在播放均衡器标识。
 
 背景（务必先读再改布局）：
     Android 的 AppWidgetHostView.updateAppWidget() 会比较 RemoteViews 的 layoutId，
@@ -66,10 +72,10 @@ def main():
         s = s.replace('android:textColor="#5A5E68"', 'android:textColor="%s"' % c['time'])
         s = re.sub(r'^<FrameLayout', HEADER.format(theme=theme) + '<FrameLayout', s, count=1)
 
-        out = os.path.join(OUT_DIR, 'widget_layout3_%s.xml' % theme)
+        out = os.path.join(OUT_DIR, 'widget_layout4_%s.xml' % theme)
         with open(out, 'w', encoding='utf-8') as f:
             f.write(s)
-        print('  生成 layout/widget_layout3_%s.xml' % theme)
+        print('  生成 layout/widget_layout4_%s.xml' % theme)
 
     print('\n提醒：Provider 的 updateOne 按主题选布局，须与 THEMES 的 key 保持一致。')
 

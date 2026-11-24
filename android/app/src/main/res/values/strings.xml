@@ -14,4 +14,5 @@
     <string name="widget_brand_cn">寰宇听风</string>
     <string name="widget_brand_en">GLOBAL BREEZE</string>
     <string name="widget_time">时钟/定时关闭</string>
+    <string name="widget_eq">正在播放</string>
 </resources>

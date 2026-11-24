@@ -119,12 +119,26 @@
                     android:singleLine="true"
                     android:ellipsize="end"
                     android:paddingLeft="8dp"
-                    android:paddingRight="56dp"
+                    android:paddingRight="76dp"
                     android:includeFontPadding="false"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="#B8F0C8"
                     android:text="@string/widget_placeholder" />
+
+                <!-- 正在播放标识：三根主题色竖条，播放时 VISIBLE / 暂停时 GONE（Provider 动态控制）。
+                     放在时钟左侧；GONE 不占位置，台名仍用原 76dp 右留白（与时钟+均衡器合计宽度一致），
+                     显隐切换时台名不会被挤动。 -->
+                <ImageView
+                    android:id="@+id/widget_eq"
+                    android:layout_width="16dp"
+                    android:layout_height="12dp"
+                    android:layout_gravity="right|center_vertical"
+                    android:layout_marginRight="52dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/widget_eq_bars"
+                    android:contentDescription="@string/widget_eq"
+                    android:visibility="gone" />
 
                 <!-- 1673→1674 回退双时钟叠放：OPPO ColorOS launcher（com.android.launcher，
                      系统组件，无法替换）的 AppWidgetHostView 对 android.widget.TextViewClock

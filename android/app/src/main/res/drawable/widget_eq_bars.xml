@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小部件「正在播放」均衡器标识：三根圆角竖条（短-高-中）。
+     浅绿 #B8F0C8 = 台名窗文字色，在三种主题深色底（#23262B/#242E2A/#14161A）上都清晰。
+     RemoteViews 里只作 @drawable 资源引用（setViewVisibility 控制显隐），不经反射，零 apply 风险。
+     vector 需 minSdk 21+，本项目 minSdk 24，系统原生 inflate 无需支持库。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="12dp"
+    android:viewportWidth="16"
+    android:viewportHeight="12">
+    <path
+        android:fillColor="#B8F0C8"
+        android:pathData="M1,7L3,7A1,1 0,0 1,4 8L4,11A1,1 0,0 1,3 12L1,12A1,1 0,0 1,0 11L0,8A1,1 0,0 1,1 7Z" />
+    <path
+        android:fillColor="#B8F0C8"
+        android:pathData="M6.5,1L8.5,1A1,1 0,0 1,9.5 2L9.5,11A1,1 0,0 1,8.5 12L6.5,12A1,1 0,0 1,5.5 11L5.5,2A1,1 0,0 1,6.5 1Z" />
+    <path
+        android:fillColor="#B8F0C8"
+        android:pathData="M12,4L14,4A1,1 0,0 1,15 5L15,11A1,1 0,0 1,14 12L12,12A1,1 0,0 1,11 11L11,5A1,1 0,0 1,12 4Z" />
+</vector>

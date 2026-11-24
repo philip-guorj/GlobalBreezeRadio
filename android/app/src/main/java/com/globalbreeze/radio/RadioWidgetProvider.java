@@ -72,6 +72,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             if (kind == KIND_TICK) {
                 if (manualEnd > 0 && manualEnd <= now) {
                     WidgetStateStore.saveSleepEnd(context, 0L);
+                    WidgetStateStore.savePlayIntent(context, false);
                     sendToService(context, RadioService.ACTION_STOP, null);
                     cancelTick(context);
                     Log.d(TAG, "定时关播到点（widget 滴答路径）");
@@ -84,12 +85,14 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 // 手动定时先到：沿用旧行为（停播；App 在线时 JS 侧还会退出应用）
                 cancelTick(context);
                 WidgetStateStore.saveSleepEnd(context, 0L);
+                WidgetStateStore.savePlayIntent(context, false);
                 sendToService(context, RadioService.ACTION_STOP, null);
                 Log.d(TAG, "定时关播到点（手动，widget 到点闹钟）");
             } else if (capEnd > 0 && capEnd <= now) {
                 // 1675 封顶到点：交给 RadioService 暂停 + 发「继续播放」通知（可续听，不退出 App）
                 cancelTick(context);
                 WidgetStateStore.saveCapEnd(context, 0L);
+                WidgetStateStore.savePlayIntent(context, false);
                 sendToService(context, RadioService.ACTION_CAP_LIMIT, null);
                 Log.d(TAG, "单台连续收听到上限（封顶到点）");
             } else {
@@ -127,7 +130,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
                 Log.e(TAG, "updateOne 异常，改用兜底布局: " + t, t);
                 try {
                     RemoteViews fb = new RemoteViews(context.getPackageName(),
-                            R.layout.widget_layout3_silver);
+                            R.layout.widget_layout4_silver);
                     fb.setTextViewText(R.id.widget_name,
                             context.getString(R.string.widget_placeholder));
                     awm.updateAppWidget(id, fb);
@@ -195,14 +198,12 @@ public class RadioWidgetProvider extends AppWidgetProvider {
      */
     private void updateOne(Context context, AppWidgetManager awm, int id) {
         String theme = WidgetStateStore.getTheme(context);
-        // 1674：布局资源名 widget_layout3_*（1673 曾在此布局加 TextViewClock，因 OPPO launcher
-        // inflate 失败已回退为普通 TextView，但资源名保留 layout3——相对线上 1672 的 layout2
-        // 仍是新 id，装新 APK 后 launcher 会重新 inflate，机制沿用 1666）。
-        // 必须保持与上一发放版不同名：Android AppWidgetHostView 以 layoutId 判断是否重新 inflate，
-        // 同名布局改动内容时 launcher 沿用旧 View 树 → 新布局不生效（1622/1666 实测根因）。
-        int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout3_orange
-                : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout3_dark
-                : R.layout.widget_layout3_silver;
+        // 布局资源名 widget_layout4_*（1674 曾用 layout3；本代新增 widget_eq 均衡器控件，
+        // 必须升代号：AppWidgetHostView 以 layoutId 判断是否重新 inflate，
+        // 同名时 launcher 沿用旧 View 树 → 新控件 findViewById 返回 null → apply 崩溃（1622/1666 实测根因）。
+        int layoutRes = (WidgetStateStore.THEME_ORANGE.equals(theme)) ? R.layout.widget_layout4_orange
+                : (WidgetStateStore.THEME_DARK.equals(theme)) ? R.layout.widget_layout4_dark
+                : R.layout.widget_layout4_silver;
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
 
         // 当前台：优先"正在播放/上次播放"，退而"默认台"
@@ -228,9 +229,13 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         String srcLabel = currentSourceLabel(context);
         views.setTextViewText(R.id.widget_src, srcLabel);
 
-        boolean playing = isPlaying();
+        boolean playing = isPlaying(context);
         views.setImageViewResource(R.id.widget_play,
                 playing ? R.drawable.widget_knob_pause : R.drawable.widget_knob_play);
+        // 均衡器播放标识：播放时显示三根主题色竖条，暂停时隐藏（View.GONE 不占位置，
+        // 台名布局不受影响）。用 setViewVisibility 属 RemoteViews 白名单方法，零反射风险。
+        views.setViewVisibility(R.id.widget_eq,
+                playing ? android.view.View.VISIBLE : android.view.View.GONE);
         // 喇叭（App 图标）缩小：必须走 action 下发，不能改布局 XML 的 padding。
         // updateAppWidget() 在 layoutId 不变时复用 launcher 里已 inflate 的 View 树、
         // 只 apply actions —— 1658 把 padding 3dp→5dp 因此对已放好的小组件毫无效果。
@@ -294,8 +299,13 @@ public class RadioWidgetProvider extends AppWidgetProvider {
 
     /** 播放/暂停 + 前后台 + 切源 + 定时循环 统一入口。 */
     private void handleClick(Context context, String action) {
-        boolean playing = isPlaying();
+        boolean playing = isPlaying(context);
         if (ACT_TOGGLE.equals(action)) {
+            // 乐观写入：startForegroundService→playWhenReady 是异步的，若不先落盘，
+            // 紧随其后的 refreshAll 会读到旧状态，图标/均衡器要等 700ms 补刷才翻转。
+            // 这里先按用户意图落盘，Service 起来后权威值会覆盖（结果一致，不会来回跳）。
+            boolean next = !playing;
+            WidgetStateStore.savePlayIntent(context, next);
             if (playing) {
                 sendToService(context, RadioService.ACTION_PAUSE, null);
             } else {
@@ -319,6 +329,7 @@ public class RadioWidgetProvider extends AppWidgetProvider {
             // 关键：把切到的新台写成「当前播放台」，否则小部件台名停留在旧台
             // （声音已换、名字不变）。skip() 内部只更新了列表索引。
             WidgetStateStore.savePlaying(context, target.toString());
+            WidgetStateStore.savePlayIntent(context, true); // 切台即起播，均衡器立即亮
             sendPlay(context, target);
             // 1684：widget 切台回填 App 内（迷你栏/极简页）。
             // widget 的换台不经 JS，原生直接起播；为让 App 内迷你播放栏与极简页
@@ -585,11 +596,13 @@ public class RadioWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private boolean isPlaying() {
+    private boolean isPlaying(Context c) {
+        // 优先读权威落盘状态：由 RadioService 在所有播放态变化处写入，
+        // widget 点击时也会乐观写入。这样冷启动/Service 单例未就位时状态依然正确。
+        if (WidgetStateStore.hasPlayIntent(c)) return WidgetStateStore.getPlayIntent(c);
+        // 从未播放过（无落盘值）→ 回退内存单例，兼容旧版本升级后首次使用。
         try {
             RadioService s = RadioService.getInstance();
-            // 用「播放意图」(playWhenReady) 而非 isPlaying()：起播瞬间处于 buffering，
-            // isPlaying() 仍为 false，会导致小部件点播放后图标仍显示「播放」（状态反了）。
             return s != null && s.isPlayIntent();
         } catch (Exception e) {
             return false;
