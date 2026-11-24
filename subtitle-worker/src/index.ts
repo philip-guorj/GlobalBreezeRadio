@@ -195,8 +195,10 @@ async function handleLiveSubtitle(
         try {
           const t0 = Date.now();
           const cap = await transcribeLiveWindow(env, seg, src, srcLang, dstLang);
-          console.log("[live] win=" + edgeWin + " bytes_ok=" + (cap.duration_ms > 0) + " text=" + (cap.text ? cap.text.slice(0, 40) : "(empty)") + " asr_ms=" + cap.asr_ms + " total_ms=" + (Date.now() - t0));
-          await liveCaptionCachePut(win, src, cap, srcLang, dstLang);
+          console.log("[live] win=" + edgeWin + " text=" + (cap.text ? cap.text.slice(0, 40) : "(empty)") + " asr_ms=" + cap.asr_ms + " total_ms=" + (Date.now() - t0));
+          // 失败（text 空）也写缓存（TTL 60s，避免后续 60s 内反复重抓同窗口）；
+          // 成功则 TTL 1h（正常共享）。liveCaptionCachePut 按 cap.text 是否非空选 TTL。
+          await liveCaptionCachePut(edgeWin, src, cap, srcLang, dstLang);
           if (cap.text) await quotaAdd(env, quotaScope, cap.duration_ms / 1000);
         } catch (e) {
           console.error("[live] win=" + edgeWin + " error=" + (e?.message || e));
@@ -233,8 +235,11 @@ async function liveCaptionCachePut(win: number, src: string, cap: Caption, srcLa
     + "&u=" + encodeURIComponent(src)
     + "&s=" + encodeURIComponent(srcLang) + "&d=" + encodeURIComponent(dstLang)
   );
+  // 成功字幕缓存 1h（多人共享）；失败（text 空）只缓存 60s——
+  // 避免同一窗口反复重抓浪费，但又允许 1 分钟后重试（流可能恢复/窗口内有新语音）
+  const ttl = cap.text ? CAPTION_TTL_S : 60;
   const res = new Response(JSON.stringify(cap), {
-    headers: { "content-type": "application/json", "cache-control": `public, max-age=${CAPTION_TTL_S}` },
+    headers: { "content-type": "application/json", "cache-control": `public, max-age=${ttl}` },
   });
   await caches.default.put(key, res);
 }
@@ -317,65 +322,94 @@ function wrapAudioContainer(raw: Uint8Array): [Uint8Array, string, string] {
   return [raw, "mp3", "audio/mpeg"];
 }
 
+/** 从实时流抓 LIVE_CAPTURE_S 秒音频（墙钟上限，不切半帧） */
+async function captureLiveStream(src: string): Promise<Uint8Array | null> {
+  const maxMs = LIVE_CAPTURE_S * 1000 + 1500;
+  const t0 = Date.now();
+  const r = await fetch(src, {
+    signal: AbortSignal.timeout(maxMs + 3000),
+    headers: { "user-agent": "BreezeRadio-Subtitle/0.3", "accept": "audio/*, application/octet-stream" },
+  });
+  if (!r.ok || !r.body) {
+    console.log("[live] fetch http=" + r.status + " hasBody=" + !!r.body + " url=" + src.slice(0, 80));
+    return null;
+  }
+  const reader = r.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (Date.now() - t0 < maxMs) {
+    const { value, done } = await Promise.race([
+      reader.read(),
+      new Promise<ReadableStreamReadResult<Uint8Array>>((resolve) =>
+        setTimeout(() => resolve({ value: undefined, done: true }), Math.max(0, maxMs - (Date.now() - t0)) + 200)
+      ),
+    ]);
+    if (done) break;
+    if (value) { chunks.push(value); total += value.length; }
+  }
+  try { await reader.cancel(); } catch { /* ignore */ }
+  console.log("[live] captured bytes=" + total + " ms=" + (Date.now() - t0) + " url=" + src.slice(0, 60));
+  if (total < 2000) return null;
+  const bytes = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { bytes.set(c, off); off += c.length; }
+  return bytes;
+}
+
 async function transcribeLiveWindow(env: any, seg: Seg, src: string, srcLang: string, dstLang: string): Promise<Caption> {
   const empty: Caption = { sn: seg.sn, text: "", translation: "", duration_ms: Math.round(seg.dur * 1000), asr_ms: 0, translate_ms: 0 };
-  let bytes: Uint8Array;
-  try {
-    // 读「从当前时刻起」的 LIVE_WINDOW_S 秒实时流。
-    // 关键：不按字节上限截断（256KB 截断会切在半个 MP3 帧中间，Groq/whisper 解码失败
-    // 报「could not process file」），而是**严格按墙钟读满 LIVE_WINDOW_S 秒**——
-    // 实时流按 1x 速度出数据，读满墙钟 = 拿到恰好 LIVE_WINDOW_S 秒的完整音频（帧对齐）。
-    // CF 边缘可能预缓冲（reader.read() 瞬时返回大量数据），但墙钟上限保证最多读
-    // LIVE_WINDOW_S 秒，不会超；若 CF 预缓冲不足则读到多少是多少（仍完整，不半帧截断）。
-    const t0 = Date.now();
-    // 抓取 LIVE_CAPTURE_S 秒（12s，比窗口 8s 多 4s 余量），帧对齐后砍到 ~8s 完整音频
-    const maxMs = LIVE_CAPTURE_S * 1000 + 1500;
-    const r = await fetch(src, {
-      signal: AbortSignal.timeout(maxMs + 3000),
-      headers: { "user-agent": "BreezeRadio-Subtitle/0.3", "accept": "audio/*, application/octet-stream" },
-    });
-    if (!r.ok || !r.body) {
-      console.log("[live] fetch http=" + r.status + " hasBody=" + !!r.body + " url=" + src.slice(0, 80));
-      return empty;
+
+  // 抓取重试：CF 边缘预缓冲随机，偶发读到 <2KB（流断/抖动）→ 3s 后重抓，最多 3 次
+  let bytes: Uint8Array | null = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      bytes = await captureLiveStream(src);
+    } catch (e: any) {
+      console.error("[live] capture error (attempt " + attempt + ") " + (e?.message || e));
+      bytes = null;
     }
-    const reader = r.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (Date.now() - t0 < maxMs) {
-      const { value, done } = await Promise.race([
-        reader.read(),
-        new Promise<ReadableStreamReadResult<Uint8Array>>((resolve) =>
-          setTimeout(() => resolve({ value: undefined, done: true }), Math.max(0, maxMs - (Date.now() - t0)) + 200)
-        ),
-      ]);
-      if (done) break;
-      if (value) { chunks.push(value); total += value.length; }
-      // 不再按 256KB 截断（会切半帧）；只按墙钟上限。
+    if (bytes && bytes.length >= 2000) break;
+    if (attempt < 3) {
+      console.log("[live] capture too short (attempt " + attempt + "), retry in 3s");
+      await new Promise((res) => setTimeout(res, 3000));
     }
-    try { await reader.cancel(); } catch { /* ignore */ }
-    console.log("[live] captured bytes=" + total + " ms=" + (Date.now() - t0) + " url=" + src.slice(0, 60));
-    bytes = new Uint8Array(chunks.reduce((a, c) => a + c.length, 0));
-    let off = 0;
-    for (const c of chunks) { bytes.set(c, off); off += c.length; }
-  } catch (e: any) {
-    console.error("[live] capture error " + (e?.message || e));
+  }
+  if (!bytes || bytes.length < 2000) {
+    console.log("[live] capture failed after 3 attempts, url=" + src.slice(0, 60));
     return empty;
   }
-  if (bytes.length < 2000) return empty;
 
-  // CF 边缘读出的裸流可能在 chunk 边界切半帧 → 先按帧同步字对齐（丢首尾碎片），
-  // 再做裸流→容器封装。否则 Groq/whisper 报「could not process file」。
+  // 帧对齐（丢首尾半帧）+ 容器封装
   bytes = alignAudioFrames(bytes);
   if (bytes.length < 2000) return empty;
-
-  // 裸流 → 标准容器：whisper（CF AI 底层 ffmpeg）对「裸 ADTS/MP3 帧序列」识别率低，
-  // 对「标准容器（m4a/mp3）」识别正常。这里手工封装并返回 [字节, 扩展名, content-type]。
   const [wrapped, ext, ctype] = wrapAudioContainer(bytes);
 
   const t0 = Date.now();
   const text = (await runAsr(env, wrapped, ext, ctype)).trim();
   const asrMs = Date.now() - t0;
-  if (!text) return empty;
+  if (!text) {
+    // 第一次 ASR 空（可能是 Groq 对该字节序列解码失败，或该窗口恰好纯音乐）
+    // 重试一次：重新抓取 + 换 ASR 顺序（runAsr 内部已 CF AI→Groq 双通道）
+    console.log("[live] asr empty first try, re-capturing once");
+    const bytes2 = await captureLiveStream(src).catch(() => null);
+    if (bytes2 && bytes2.length >= 2000) {
+      const b2 = alignAudioFrames(bytes2);
+      if (b2.length >= 2000) {
+        const [w2, e2, c2] = wrapAudioContainer(b2);
+        const retry = (await runAsr(env, w2, e2, c2)).trim();
+        if (retry) {
+          const t1 = Date.now();
+          const translation = await translate(env, retry, srcLang, dstLang);
+          return {
+            sn: seg.sn, text: retry, translation,
+            duration_ms: Math.round(seg.dur * 1000),
+            asr_ms: Date.now() - t0, translate_ms: Date.now() - t1,
+          };
+        }
+      }
+    }
+    return empty; // 两次都空 → 该窗口可能纯音乐，返回空（正常）
+  }
   const t1 = Date.now();
   const translation = await translate(env, text, srcLang, dstLang);
   const trMs = Date.now() - t1;
