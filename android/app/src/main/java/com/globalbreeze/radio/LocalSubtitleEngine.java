@@ -56,6 +56,14 @@ public class LocalSubtitleEngine {
     private static final long MODEL_MIN_SIZE = 40_000_000L;
     private static final int SAMPLE_RATE = 16000;
     /**
+     * 当前 ASR 模型的输出语言。Whisper-Tiny 的解码器固定 `<|en|>` 前缀，
+     * 无论输入什么语言都输出英文（真机实测：中文台会输出
+     * "(speaking in foreign language)" 或英文串）。
+     * 换多语言模型（如 Qwen3-ASR，自动识别语言）时把这里改成 null，
+     * 表示"输出语言未知，一律按界面语言翻译"。
+     */
+    private static final String ASR_OUTPUT_LANG = "en";
+    /**
      * 每段音频长度：2 秒（16k × 2），用户要求"字幕替换速度加快"。
      * Whisper 是 30s 固定窗口，只能靠分段结算压延迟；实测 3 秒段推理仅 0.4~0.5 秒，
      * 2 秒段仍有余量（推理 ~0.3s），刷新频率从 3 秒/条提到 2 秒/条，
@@ -528,9 +536,13 @@ public class LocalSubtitleEngine {
                 lastTranslatedSource = text;
             }
             // 到点再显示原文，然后立刻发起翻译（译文略晚于原文属正常）。
-            // 源语言 == 目标语言（如英语电台 + 英文界面）时无需翻译，
-            // 只显示原文这一行即可，省掉一次无意义的"英译英"请求。
-            final boolean needTranslate = !srcLang.equals(dstLang);
+            //
+            // 判断依据必须是 **ASR 的实际输出语言**，不能用电台的标记语言：
+            // 中文台的 language=chinese → srcLang=zh，但 Whisper-Tiny 实际吐的是英文，
+            // 若按 srcLang 判断会得出 "zh==zh 不用翻译"，导致中文界面下
+            // 用户只能看到一句英文原文、译文永远为空（真机复现）。
+            final boolean needTranslate = ASR_OUTPUT_LANG == null
+                    || !ASR_OUTPUT_LANG.equals(dstLang);
             scheduleAt(displayAt, new Runnable() {
                 @Override public void run() {
                     callback.onOriginal(ft, true);
@@ -619,7 +631,8 @@ public class LocalSubtitleEngine {
                 try {
                     JSONObject body = new JSONObject();
                     body.put("text", text);
-                    body.put("source_lang", srcLang);
+                    // 用 ASR 实际输出语言，而不是电台标记语言（见 ASR_OUTPUT_LANG 注释）
+                    body.put("source_lang", ASR_OUTPUT_LANG != null ? ASR_OUTPUT_LANG : srcLang);
                     body.put("target_lang", dstLang);
                     body.put("mode", "translate");
                     URL url = new URL(BuildConfig.UPDATE_HOST + TRANSLATE_API);
