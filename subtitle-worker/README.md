@@ -53,7 +53,7 @@ npx wrangler deploy
   Groq 网关（whisper 官方支持裸流）实测能正常转写。
   裸流 → 容器封装（`wrapAudioContainer`）作为兜底。
 
-## v0.3.1（live 路径容器修复，**尚未部署**）
+## v0.3.1（live 路径容器修复，2026-11-24 已部署）
 
 live 裸流路径有两个真 bug（HLS 路径不受影响）：
 
@@ -77,8 +77,19 @@ live 裸流路径有两个真 bug（HLS 路径不受影响）：
 | 旧实现（仅 ftyp+mdat） | — | ❌ `invalid_media_file` |
 | MP3 128k（Radio1 NL，0xFFFB） | 原样透传 | ✅ 转写成功 |
 
-新容器 `afinfo` 可解析：1ch / 22050Hz / aac / 353 packets。部署后可用
-`/api/debug-live?url=<直连流>` 复验（返回里 `bytes` 是抓到的字节数、`text` 是转写）。
+新容器 `afinfo` 可解析：1ch / 22050Hz / aac / 353 packets。
+
+部署：2026-11-24 16:17（Version ID `ca6dc44e-c629-4434-89d9-bf35f6818f57`），bindings 确认
+`AI`/`DEEPSEEK_API_KEY`/`SUBTITLE_QUOTA` 均在。部署后线上复验：
+
+| 用例 | 部署前 | 部署后 |
+|---|---|---|
+| live ADTS/AAC 直连（mp3islam） | `groq http 400 invalid_media_file` | ✅ 出字（阿拉伯语） |
+| live MP3 直连（Radio1 NL，0xFFFB） | 被误判成 ADTS | ✅ 出字 |
+| HLS 分片（France Info） | ✅ | ✅ 中文翻译正常 |
+
+`/api/status` 里的 `version` 仍硬编码 "0.3"（本次没改，避免多推一次生产）。
+复验命令：`/api/debug-live?url=<直连流>`（返回 `bytes`/`asr_text`/`asr_err`）。
 
 ## 方案 B（新闻/访谈 TOP200 全流类型字幕）
 要支持 MP3/AAC 直连流，需要新增时间窗对齐模式：
