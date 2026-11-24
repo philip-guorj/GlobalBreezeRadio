@@ -221,6 +221,8 @@ public class MainActivity extends BridgeActivity {
                     webView.post(() -> webView.evaluateJavascript(
                         "if(window.__brOnLocalSubtitleReady)window.__brOnLocalSubtitleReady();", null));
                     Log.d(TAG, "✅ LocalSubtitleBridge 注入成功");
+                    // 后台预加载端侧字幕模型：点 CC 时省掉约 5 秒模型加载
+                    localSubtitleBridge.preload();
                 } catch (Exception e) {
                     Log.e(TAG, "❌ LocalSubtitleBridge 注入失败: " + e.getMessage());
                 }

@@ -84,6 +84,22 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
         if (processor != null) processor.setSink(this);
     }
 
+    /**
+     * 后台预加载端侧字幕模型（App 启动后由 MainActivity 调用）。
+     * 模型已在本地时省掉用户点 CC 后约 5 秒的加载等待；
+     * 未下载则不动（不替用户决定下载 40MB）。
+     */
+    public void preload() {
+        try {
+            Boolean c = localSupportedCache;
+            if (c != null && !c) return;   // 设备不支持，不浪费资源
+            LocalSubtitleEngine e = getEngine();
+            if (e != null) e.preload();
+        } catch (Throwable t) {
+            Log.w(TAG, "preload: " + t.getMessage());
+        }
+    }
+
     private LocalSubtitleEngine getEngine() {
         if (engine == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             engine = new LocalSubtitleEngine(appContext, new LocalSubtitleEngine.Callback() {

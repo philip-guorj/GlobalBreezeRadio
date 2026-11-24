@@ -55,8 +55,12 @@ public class LocalSubtitleEngine {
     /** 官方模型 41,804,416 B；低于 40MB 视为下载不完整 */
     private static final long MODEL_MIN_SIZE = 40_000_000L;
     private static final int SAMPLE_RATE = 16000;
-    /** 每段音频长度：4 秒（16k × 4）。Whisper 是 30s 固定窗口，必须靠分段结算压低延迟。 */
-    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 4;
+    /**
+     * 每段音频长度：3 秒（16k × 3）。Whisper 是 30s 固定窗口，只能靠分段结算压延迟。
+     * 实测 4 秒段推理仅 0.5 秒，说明有余量把段缩短：3 秒段首句快约 1 秒，
+     * 且 3 秒语音仍足以让 Whisper 识别出完整短语（再短会切碎句子、准确率下降）。
+     */
+    private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 3;
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
     private static final int BACKLOG_LIMIT = 8;
     /** 一屏最多显示的原文/译文长度（约 2 行），超出保留尾部；CSS 再按 2 行截断兜底。 */
@@ -161,24 +165,12 @@ public class LocalSubtitleEngine {
                     }
                     Log.i(TAG, "模型就绪: " + model.getAbsolutePath() + " (" + model.length() + " B)");
 
-                    BaseOptions baseOptions = BaseOptions.builder()
-                            .setModelAssetPath(model.getAbsolutePath())
-                            .build();
-                    AudioTranscriber.AudioTranscriberOptions options =
-                            AudioTranscriber.AudioTranscriberOptions.builder()
-                                    .setBaseOptions(baseOptions)
-                                    .setSampleRateHz(SAMPLE_RATE)
-                                    .setEnableInterimResults(true)
-                                    .build();
-                    AudioTranscriber t = AudioTranscriber.createFromOptions(appContext, options);
-                    try { t.prewarm(); } catch (Throwable ignored) { }
-                    // 注意：不要在这里喂静音做"预热"。实测 transcribe(..., endOfStream=true)
-                    // 会结束流式会话，后续 ASR 循环的 transcribe 变成空转/卡死
-                    // （真机表现：PCM 队列积压丢帧、一条字幕都不出）。
-                    // prewarm() 已足够触发模型加载，首次推理的开销由第一段 4 秒音频承担。
+                    long t0 = System.currentTimeMillis();
+                    AudioTranscriber t = buildTranscriber(model);
                     transcriber = t;
                     ready = true;
-                    Log.i(TAG, "AudioTranscriber 创建成功（Whisper-Tiny / 16kHz / interim on）");
+                    Log.i(TAG, "AudioTranscriber 创建成功（Whisper-Tiny / 16kHz / interim on），耗时 "
+                            + (System.currentTimeMillis() - t0) + " ms");
                     callback.onState("ready", "");
                 } catch (Throwable t) {
                     Log.e(TAG, "ensureReady 失败", t);
@@ -397,25 +389,59 @@ public class LocalSubtitleEngine {
         }
     }
 
+    /** 创建 AudioTranscriber（模型加载 + prewarm）。注意不要再喂 endOfStream 静音，
+     *  那会结束流式会话导致后续 transcribe 空转（真机踩过：一条字幕都不出）。 */
+    private AudioTranscriber buildTranscriber(File model) {
+        BaseOptions baseOptions = BaseOptions.builder()
+                .setModelAssetPath(model.getAbsolutePath())
+                .build();
+        AudioTranscriber.AudioTranscriberOptions options =
+                AudioTranscriber.AudioTranscriberOptions.builder()
+                        .setBaseOptions(baseOptions)
+                        .setSampleRateHz(SAMPLE_RATE)
+                        .setEnableInterimResults(true)
+                        .build();
+        AudioTranscriber t = AudioTranscriber.createFromOptions(appContext, options);
+        try { t.prewarm(); } catch (Throwable ignored) { }
+        return t;
+    }
+
     private AudioTranscriber rebuild(AudioTranscriber old) {
         try { if (old != null) old.close(); } catch (Throwable ignored) { }
         try {
-            File model = modelFile();
-            BaseOptions bo = BaseOptions.builder().setModelAssetPath(model.getAbsolutePath()).build();
-            AudioTranscriber.AudioTranscriberOptions opt =
-                    AudioTranscriber.AudioTranscriberOptions.builder()
-                            .setBaseOptions(bo)
-                            .setSampleRateHz(SAMPLE_RATE)
-                            .setEnableInterimResults(true)
-                            .build();
-            AudioTranscriber t = AudioTranscriber.createFromOptions(appContext, opt);
-            try { t.prewarm(); } catch (Throwable ignored) { }
+            AudioTranscriber t = buildTranscriber(modelFile());
             transcriber = t;
             return t;
         } catch (Throwable e) {
             Log.e(TAG, "重建 transcriber 失败", e);
             return old;
         }
+    }
+
+    /**
+     * 预加载（App 启动后后台调用）：模型已在本地就直接建好 AudioTranscriber，
+     * 用户点 CC 时省掉约 5 秒的模型加载等待。
+     * 模型未下载则跳过——不替用户决定下载 40MB，等真正开字幕时再下。
+     */
+    public void preload() {
+        initExecutor.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (transcriber != null || ready) return;
+                    File model = modelFile();
+                    if (!isValidModel(model)) {
+                        Log.i(TAG, "预加载跳过：模型尚未下载");
+                        return;
+                    }
+                    long t0 = System.currentTimeMillis();
+                    transcriber = buildTranscriber(model);
+                    ready = true;
+                    Log.i(TAG, "后台预加载完成，耗时 " + (System.currentTimeMillis() - t0) + " ms");
+                } catch (Throwable t) {
+                    Log.w(TAG, "预加载失败（不影响后续）: " + t.getMessage());
+                }
+            }
+        });
     }
 
     /**
