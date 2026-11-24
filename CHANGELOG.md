@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1717 | 7.7.6 | 2026-11-24 | patch | 端侧字幕首次推理预热：模型就绪后先喂一段静音消化首次加载(实测~10s)，首条字幕从14.5s降到约4-5s；排版确认原文上/译文下各2行 |
 | 1716 | 7.7.5 | 2026-11-24 | patch | 端侧字幕：Whisper 30s窗口改为每4秒分段+endOfStream强制结算（首字延迟从30s+降到约4~6s，积压超限丢旧块追实时）；字幕原文在上译文在下、各限2行 |
 | 1715 | 7.7.4 | 2026-11-24 | patch | 端侧字幕改 LiteRT/MediaPipe(模型按需下载不进APK)+翻译多Provider降级(Agnes→DeepSeek→端侧原文) |
 | 1714 | 7.7.3 | 2026-11-24 | patch | 恢复端侧字幕并修复起播崩溃：Media3多processor链下EMPTY_BUFFER.put(EMPTY_BUFFER)抛出"The source buffer is this buffer"，Gain与字幕processor加零长度守卫 |

@@ -155,6 +155,16 @@ public class LocalSubtitleEngine {
                                     .build();
                     AudioTranscriber t = AudioTranscriber.createFromOptions(appContext, options);
                     try { t.prewarm(); } catch (Throwable ignored) { }
+                    // 【首字延迟优化】首次 transcribe 会真实加载 40MB 模型到内存并初始化计算图，
+                    // 实测约 10 秒。这里在"启动中"阶段先喂一段静音把它消化掉，
+                    // 之后用户点开字幕，第一句约 4 秒就能出（而不是干等 14 秒）。
+                    try {
+                        long t0 = System.currentTimeMillis();
+                        t.transcribe(new float[SEGMENT_SAMPLES], true);
+                        Log.i(TAG, "静音预热完成，耗时 " + (System.currentTimeMillis() - t0) + " ms");
+                    } catch (Throwable e) {
+                        Log.w(TAG, "静音预热失败（不影响后续）: " + e.getMessage());
+                    }
                     transcriber = t;
                     ready = true;
                     Log.i(TAG, "AudioTranscriber 创建成功（Whisper-Tiny / 16kHz / interim on）");
