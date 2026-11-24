@@ -101,6 +101,12 @@ public class LocalSubtitleEngine {
     private volatile boolean ready = false;
     private final AtomicBoolean active = new AtomicBoolean(false);
     private volatile String srcLang = "en";
+    /**
+     * 目标语言（= 界面语言，由前端传入）：中文界面 → "zh"，英文界面 → "en"。
+     * 之前 translate() 把 target 写死 "zh"，导致英文界面下依然英译中，
+     * 且英语电台 + 英文界面时会做一次毫无意义的"英译英"。
+     */
+    private volatile String dstLang = "zh";
     private volatile String lastTranslatedSource = "";
     private volatile long lastFinalFromMs = -1;
     private volatile long droppedPcmChunks = 0;
@@ -154,6 +160,7 @@ public class LocalSubtitleEngine {
     /** 前端 start(src, dst) → 检查/下载模型 → 建 AudioTranscriber → onState("ready") */
     public void ensureReady(String srcLang, String dstLang) {
         this.srcLang = normalizeLang(srcLang);
+        this.dstLang = normalizeLang(dstLang);
         // 模型已加载（预加载过 / 上次会话保留）→ 直接 ready，省掉重新建实例的几秒
         if (ready && transcriber != null) {
             Log.i(TAG, "ensureReady: 模型已就绪，直接 ready");
@@ -506,11 +513,14 @@ public class LocalSubtitleEngine {
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;
             }
-            // 到点再显示原文，然后立刻发起翻译（译文略晚于原文属正常）
+            // 到点再显示原文，然后立刻发起翻译（译文略晚于原文属正常）。
+            // 源语言 == 目标语言（如英语电台 + 英文界面）时无需翻译，
+            // 只显示原文这一行即可，省掉一次无意义的"英译英"请求。
+            final boolean needTranslate = !srcLang.equals(dstLang);
             scheduleAt(displayAt, new Runnable() {
                 @Override public void run() {
                     callback.onOriginal(ft, true);
-                    translate(ft);
+                    if (needTranslate) translate(ft);
                 }
             });
         }
@@ -593,7 +603,7 @@ public class LocalSubtitleEngine {
                     JSONObject body = new JSONObject();
                     body.put("text", text);
                     body.put("source_lang", srcLang);
-                    body.put("target_lang", "zh");
+                    body.put("target_lang", dstLang);
                     body.put("mode", "translate");
                     URL url = new URL(BuildConfig.UPDATE_HOST + TRANSLATE_API);
                     conn = (HttpURLConnection) url.openConnection();

@@ -388,7 +388,7 @@
         // 刻意不显示任何占位文字：字幕行只留给真实字幕（用户明确要求不要占位）。
         // 模型下载有 downloading 状态自带进度提示，首次加载的几秒保持空白即可。
         hideOverlay();
-        try { localBridge().start(langOf(station), 'zh-CN'); } catch (e) {
+        try { localBridge().start(langOf(station), targetLangOf()); } catch (e) {
             toast(t('subtitleLocalFail', '端侧字幕启动失败'), 'error', 3000);
             stopLocal(false);
         }
@@ -469,6 +469,20 @@
         var msg = (d && d.message) || '';
         showOverlay('', t('subtitleLocalErrInline', '端侧字幕出错：') + msg.slice(0, 60));
     };
+
+    /**
+     * 译文字幕的目标语言 = 当前界面语言（用户 2026-11-24 指定）。
+     * 中文界面 → zh-CN；英文界面 → en-US。
+     * 若电台语言与界面语言相同（英语台 + 英文界面），原生侧会自动跳过翻译，
+     * 只显示原文那一行，不会做无意义的"英译英"。
+     */
+    function targetLangOf() {
+        var ui = '';
+        try { ui = (typeof window.getLanguage === 'function') ? window.getLanguage() : ''; } catch (e) { ui = ''; }
+        if (!ui) ui = (document.documentElement.lang || 'zh');
+        ui = String(ui).toLowerCase();
+        return ui.indexOf('en') === 0 ? 'en-US' : 'zh-CN';
+    }
 
     function langOf(station) {
         var raw = String((station && station.language) || 'en').toLowerCase();
