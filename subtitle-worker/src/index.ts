@@ -21,6 +21,8 @@
 //   - 代价：窗口边界 8s 固定，句子会被切；延迟 ~15–17s（比 HLS 现状 19s 略好）。
 //     要压到 2s 需走 P1 tap 流式 ASR（不同架构，另行立项）。
 
+import { wrapAdtsAsM4a } from "./aac-m4a";
+
 type Seg = { sn: number; url: string; dur: number; startMs: number };
 type Caption = {
   sn: number;
@@ -269,9 +271,10 @@ function alignAudioFrames(raw: Uint8Array): Uint8Array {
 
 /** 裸流 → 标准容器封装（whisper 识别率修正）：
  *  - 裸 MP3 帧（FF Ex）：whisper/Groq 对裸 MP3 帧识别良好，**原样传**。
- *  - 裸 AAC/ADTS（FF Fx &F0==F0）：封装最小 M4A（ftyp+mdat，剥 ADTS 头为 raw AAC ES-Format）。
+ *  - 裸 AAC/ADTS（FF Fx &F0==F0）：封装成合法 M4A（见 aac-m4a.ts；必须带 moov/stsd/esds，
+ *    只有 ftyp+mdat 的话 Groq 报 invalid_media_file）。
  *  返回 [封装后字节, 建议扩展名, content-type]。 */
-function wrapAudioContainer(raw: Uint8Array): [Uint8Array, string, string] {
+export function wrapAudioContainer(raw: Uint8Array): [Uint8Array, string, string] {
   if (raw.length < 16) return [raw, "mp3", "audio/mpeg"];
   const b0 = raw[0], b1 = raw[1];
 
@@ -279,44 +282,14 @@ function wrapAudioContainer(raw: Uint8Array): [Uint8Array, string, string] {
   if (raw.subarray(0, 3).toString("latin1") === "ID3") return [raw, "mp3", "audio/mpeg"];
   if (raw.subarray(4, 8).toString("latin1") === "ftyp") return [raw, "m4a", "audio/mp4"];
 
-  // 裸 MP3 帧（FF Ex，&E0==E0 且 &F0!=F0）→ 原样
-  if (b0 === 0xff && (b1 & 0xe0) === 0xe0 && (b1 & 0xf0) !== 0xf0) return [raw, "mp3", "audio/mpeg"];
+  // 裸 MPEG 音频帧（MP3/MP2，layer≠00）→ 原样，Groq 能直接解。
+  // 注意 MP3 头 0xFFFB 也满足 &F0==F0，必须用 layer 位（0x06）区分，否则会被当 ADTS 去封 M4A。
+  if (b0 === 0xff && (b1 & 0xe0) === 0xe0 && (b1 & 0x06) !== 0) return [raw, "mp3", "audio/mpeg"];
 
-  // 裸 AAC/ADTS（FF Fx，&F0==F0，非 MP3）→ 剥 ADTS 头封装 M4A
-  if (b0 === 0xff && (b1 & 0xf0) === 0xf0) {
-    const frames: Uint8Array[] = [];
-    let off = 0;
-    while (off + 7 < raw.length) {
-      if (raw[off] === 0xff && (raw[off + 1] & 0xf0) === 0xf0) {
-        let next = off + 7;
-        while (next + 1 < raw.length && !(raw[next] === 0xff && (raw[next + 1] & 0xf0) === 0xf0)) next++;
-        const payloadLen = next - (off + 7);
-        if (payloadLen <= 0) break;
-        frames.push(raw.subarray(off + 7, off + 7 + payloadLen));
-        off = next;
-      } else {
-        off += 1;
-      }
-    }
-    if (frames.length < 2) return [raw, "m4a", "audio/mp4"]; // 剥不出有效帧 → 原样
-    const rawTotal = frames.reduce((a, f) => a + f.length, 0);
-    const ftyp = new Uint8Array([
-      0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20,
-      0, 0, 0, 0, 0x4d, 0x34, 0x41, 0x20, 0x49, 0x53, 0x4f, 0x4d, 0, 0,
-    ]);
-    const mdatSize = 8 + rawTotal;
-    const out = new Uint8Array(ftyp.length + 8 + rawTotal);
-    out.set(ftyp, 0);
-    out[ftyp.length] = (mdatSize >>> 24) & 0xff;
-    out[ftyp.length + 1] = (mdatSize >>> 16) & 0xff;
-    out[ftyp.length + 2] = (mdatSize >>> 8) & 0xff;
-    out[ftyp.length + 3] = mdatSize & 0xff;
-    out[ftyp.length + 4] = 0x6d; out[ftyp.length + 5] = 0x64;
-    out[ftyp.length + 6] = 0x61; out[ftyp.length + 7] = 0x74;
-    let w = ftyp.length + 8;
-    for (const f of frames) { out.set(f, w); w += f.length; }
-    return [out, "m4a", "audio/mp4"];
-  }
+  // 裸 AAC/ADTS（layer=00）→ 封装成合法 M4A（必须带 moov/stsd/esds，只有 ftyp+mdat 时
+  // Groq 报 invalid_media_file）。交给 muxer 自己扫同步字，所以不要求第 0 字节就是帧头。
+  const m4a = wrapAdtsAsM4a(raw);
+  if (m4a) return [m4a, "m4a", "audio/mp4"];
 
   // 未知格式 → 原样
   return [raw, "mp3", "audio/mpeg"];

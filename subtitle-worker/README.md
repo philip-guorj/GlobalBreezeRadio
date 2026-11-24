@@ -53,8 +53,34 @@ npx wrangler deploy
   Groq 网关（whisper 官方支持裸流）实测能正常转写。
   裸流 → 容器封装（`wrapAudioContainer`）作为兜底。
 
-## 方案 B（新闻/访谈 TOP200 全流类型字幕）
+## v0.3.1（live 路径容器修复，**尚未部署**）
 
+live 裸流路径有两个真 bug（HLS 路径不受影响）：
+
+1. **ADTS/AAC 封出来的是坏容器**：旧 `wrapAudioContainer` 只拼 `ftyp + mdat`，没有
+   `moov`（stsd/mp4a/esds），Groq 直接 `invalid_media_file`。现在由 `src/aac-m4a.ts`
+   按 MP4 规范生成单轨 AAC：`ftyp / moov(mvhd, trak(tkhd, mdia(mdhd, hdlr,
+   minf(smhd, dinf, stbl(stsd(mp4a+esds), stts, stsc, stsz, stco))))) / mdat`，
+   AudioSpecificConfig 从首帧 ADTS 头推导，一帧 = 1024 采样，帧长用 ADTS 里 13bit 的
+   `frame_length`（并在帧尾校验下一个同步字）而不是「找下一个 0xFFF」。
+2. **MP3 被误判成 ADTS**：旧判据 `(b1 & 0xF0) === 0xF0` 会把最常见的 MP3 头 `0xFFFB`
+   （MPEG1 Layer III 128k）也算成 ADTS，于是 MP3 帧被当 AAC 去封 M4A → 坏文件 → 400。
+   正确判据是 ADTS 的 layer 两位必须为 00：`(b1 & 0xF6) === 0xF0`；MP3 原样透传。
+
+实测（本地 esbuild 打包后的真实代码路径，喂真直播流抓的字节，再打真 Groq 网关）：
+
+| 输入 | 产物 | Groq |
+|---|---|---|
+| ADTS 16s（mp3islam，22050Hz mono） | M4A 133128B | ✅ 转写成功 |
+| ADTS 8s 窗口 | M4A 69975B | ✅ |
+| ADTS 从半帧开始（模拟抓流边界） | M4A 132753B | ✅ |
+| 旧实现（仅 ftyp+mdat） | — | ❌ `invalid_media_file` |
+| MP3 128k（Radio1 NL，0xFFFB） | 原样透传 | ✅ 转写成功 |
+
+新容器 `afinfo` 可解析：1ch / 22050Hz / aac / 353 packets。部署后可用
+`/api/debug-live?url=<直连流>` 复验（返回里 `bytes` 是抓到的字节数、`text` 是转写）。
+
+## 方案 B（新闻/访谈 TOP200 全流类型字幕）
 要支持 MP3/AAC 直连流，需要新增时间窗对齐模式：
 - Worker：新增 `/api/subtitle2?url=<mp3>&mode=live`，按墙钟时间窗切段，转写结果缓存
 - 客户端：MP3 流走时间窗对齐（用 `audio.buffered.end - audio.currentTime` 估算播放延迟）
