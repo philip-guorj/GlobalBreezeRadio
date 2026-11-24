@@ -396,6 +396,12 @@
         }
         var station = currentStation();
         if (!station) return;
+        // 兜底（防绕过）：英语模型不能用于非英语台，否则只会产出英文乱码。
+        // 这里是最后一道闸，即使别的路径误调进来也不会启动。
+        if (!localSupportsStation(station)) {
+            toast(t('subtitleLocalEnglishOnly', '端侧字幕目前仅支持英语电台'), 'info', 3000);
+            return;
+        }
         st.on = true;
         st.localMode = true;
         st.stationId = station.id;
@@ -449,6 +455,10 @@
         if (!st.localMode) return;
         if (s === 'ready') {
             try { if (localBridge()) localBridge().begin(); } catch (e) { /* ignore */ }
+        } else if (s === 'unsupported-lang') {
+            // 原生闸门拒绝：当前模型只支持英语
+            toast(t('subtitleLocalEnglishOnly', '端侧字幕目前仅支持英语电台'), 'info', 3000);
+            stopLocal(false);
         } else if (s === 'unsupported' || s === 'error') {
             toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
             stopLocal(false);

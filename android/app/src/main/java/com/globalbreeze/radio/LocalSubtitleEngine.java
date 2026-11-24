@@ -64,6 +64,13 @@ public class LocalSubtitleEngine {
      */
     private static final String ASR_OUTPUT_LANG = "en";
     /**
+     * 当前模型是否只能识别英语。Whisper-Tiny 只有英语词表/解码器，
+     * 非英语语音会被强行转成英文乱码（真机实测中文台输出
+     * "(speaking in foreign language)"）。为 true 时拒绝非英语源，
+     * 避免产出毫无意义的字幕。换 Qwen3-ASR（自动识别 30 语言）时置 false。
+     */
+    private static final boolean MODEL_ENGLISH_ONLY = true;
+    /**
      * 每段音频长度：2 秒（16k × 2），用户要求"字幕替换速度加快"。
      * Whisper 是 30s 固定窗口，只能靠分段结算压延迟；实测 3 秒段推理仅 0.4~0.5 秒，
      * 2 秒段仍有余量（推理 ~0.3s），刷新频率从 3 秒/条提到 2 秒/条，
@@ -177,6 +184,12 @@ public class LocalSubtitleEngine {
     public void ensureReady(String srcLang, String dstLang) {
         this.srcLang = normalizeLang(srcLang);
         this.dstLang = normalizeLang(dstLang);
+        // 最后一道闸：英语专用模型不接受非英语源（前端已拦，这里防绕过/防旧缓存）。
+        if (MODEL_ENGLISH_ONLY && !"en".equals(this.srcLang)) {
+            Log.w(TAG, "拒绝启动：当前模型仅支持英语，源语言=" + this.srcLang);
+            callback.onState("unsupported-lang", this.srcLang);
+            return;
+        }
         // 模型已加载（预加载过 / 上次会话保留）→ 直接 ready，省掉重新建实例的几秒
         if (ready && transcriber != null) {
             Log.i(TAG, "ensureReady: 模型已就绪，直接 ready");
