@@ -96,6 +96,13 @@ public class LocalSubtitleEngine {
     private volatile String lastTranslatedSource = "";
     private volatile long lastFinalFromMs = -1;
     private volatile long droppedPcmChunks = 0;
+    /**
+     * 会话代际（换台/停字幕时 +1）。
+     * 旧台识别出的句子可能已在 emit 队列里排队等 2 秒才显示，
+     * 换台后必须整批作废，否则会串到新台上（用户要求"旧字幕清除并停止显示"）。
+     */
+    private final java.util.concurrent.atomic.AtomicInteger sessionGen =
+            new java.util.concurrent.atomic.AtomicInteger(0);
     /** 连续无识别结果的段数（用于检测流式会话失效并重建） */
     private volatile int emptyStreak = 0;
     /** 翻译降级只提示一次，避免每段刷屏 */
@@ -274,6 +281,8 @@ public class LocalSubtitleEngine {
         // 【顺序关键】先开音频延时（新台先静音 6 秒攒缓冲），再开 tap。
         // tap 位于延时之前 → 拿到的音频比耳朵听到的早 6 秒，字幕才能与声音同时出现。
         DelayAudioProcessor.getInstance().setEnabled(true);
+        // 新会话代际：让上一次会话残留的待显示字幕全部作废
+        sessionGen.incrementAndGet();
         // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
         LocalSubtitleProcessor.getInstance().setEnabled(true);
         callback.onState("active", "");
@@ -474,14 +483,22 @@ public class LocalSubtitleEngine {
 
     /** 在指定墙钟时刻执行（已过时立即执行）；用单线程调度器保证顺序。 */
     private void scheduleAt(long atMs, final Runnable task) {
+        final int gen = sessionGen.get();
+        Runnable guarded = new Runnable() {
+            @Override public void run() {
+                // 换台/停字幕后代际已变 → 丢弃这条旧台字幕，不再显示
+                if (sessionGen.get() != gen) return;
+                task.run();
+            }
+        };
         long wait = atMs - System.currentTimeMillis();
         if (wait <= 0) {
-            emitExecutor.execute(task);
+            emitExecutor.execute(guarded);
         } else {
             try {
-                emitExecutor.schedule(task, wait, TimeUnit.MILLISECONDS);
+                emitExecutor.schedule(guarded, wait, TimeUnit.MILLISECONDS);
             } catch (Throwable e) {
-                emitExecutor.execute(task);
+                emitExecutor.execute(guarded);
             }
         }
     }
@@ -576,6 +593,8 @@ public class LocalSubtitleEngine {
     // ==================== 停止 / 释放 ====================
 
     public void stop() {
+        // 先作废本代所有待显示字幕（含已在 emit 队列排队的那 2 秒）
+        sessionGen.incrementAndGet();
         if (!active.getAndSet(false)) {
             // 即使未 active，也确保 tap 与延时关掉，避免残留音频串入下次会话
             LocalSubtitleProcessor.getInstance().setEnabled(false);
