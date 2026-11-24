@@ -288,6 +288,8 @@
         srcTimer: null,      // 1414: chips 重收集计时器
         icyFor: '',          // 1403: /stream-now 在途守卫
         icyTimer: null,      // 1403: ICY 30s 刷新计时器
+        tzTimer: null,       // 2026-11-24: 表盘「电台时区亮线」定时器
+        tzZone: '',          // 当前台的 IANA 时区（解析不到为空 → 不显示亮线）
         icyTitle: '',
         seqSig: '',          // 1422: 切台序列指纹（栏目全量数据到货后重对齐旋钮/序列）
         timer: null,
@@ -779,7 +781,17 @@
                     '<section class="pl-panel pl-panel-cover">' +
                         '<div class="pl-hero" id="plHero">' +
                             '<div class="pl-dial">' +
-                                '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true"><circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle><g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
+                                '<svg class="pl-dial-svg" viewBox="0 0 250 250" aria-hidden="true">'
+                                    + '<circle class="pl-dial-ring" cx="125" cy="125" r="121" fill="none"></circle>'
+                                    // 2026-11-24：表盘「电台所在地时间」亮线。
+                                    // 画在台标(半径70)与旋钮(半径105+)之间的空隙里，
+                                    // 24 小时一整圈、0 点朝上，顺时针走 —— 上半圈是白天、下半圈是夜晚。
+                                    + '<g class="pl-tz" id="plTz" hidden>'
+                                        + '<line class="pl-tz-halo" x1="125" y1="47" x2="125" y2="23"></line>'
+                                        + '<line class="pl-tz-line" x1="125" y1="47" x2="125" y2="23"></line>'
+                                        + '<circle class="pl-tz-dot" cx="125" cy="25" r="2.6"></circle>'
+                                    + '</g>'
+                                    + '<g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
                                 // 1459：圆环右上角的音质结论标（HQ / LL；无档位不显示）
                                 '<span class="pl-dial-q" id="plDialQ"></span>' +
@@ -1075,6 +1087,7 @@
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName');
         el.dialQ = $('plDialQ');
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
+        el.tz = $('plTz');   // 2026-11-24: 表盘时区亮线
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
         el.favBtn = $('plFavBtn'); el.sleepBtn = $('plSleepBtn'); el.sleepLab = $('plSleepLab'); el.sleepMenu = $('plSleepMenu');
         el.playBtn = $('plPlayBtn'); el.dots = $('plDots');
@@ -1458,6 +1471,8 @@
             el.infoAI.textContent = '';
             if (el.infoQ) el.infoQ.textContent = '';
             if (el.dialQ) { el.dialQ.textContent = ''; el.dialQ.className = 'pl-dial-q'; }
+            stopTzTimer(); state.tzZone = '';   // 无台：亮线一并隐藏
+            if (el.tz) el.tz.setAttribute('hidden', '');
             if (el.shareBtn) el.shareBtn.style.display = 'none';
             return;
         }
@@ -1476,6 +1491,7 @@
         else el.bg.style.backgroundImage = '';
         el.infoName.textContent = stationName(st);
         renderDialQuality(st); // 1459：圆环右上角 HQ / LL
+        startTzClock(st);      // 2026-11-24：表盘亮线指向该台所在地的当前时刻
         if (el.infoQ) el.infoQ.textContent = qualityLine(st); // 1449：编码 · 码率 · 档位
         // 1386：信息页补齐字段（省州/延迟/语速/内容类型/点击播放计数），节目名走 EPG 异步
         if (el.progs) { el.progs.innerHTML = ''; el.progs.style.display = 'none'; }
@@ -1483,6 +1499,145 @@
         renderAIBlock(st); // 1409：数据表格已移除，信息页只留台名 + AI 简介
         loadProgs(st);
         loadSimilar(st);
+    }
+
+    // ---------- 2026-11-24：表盘「电台所在地时间」亮线 ----------
+    /**
+     * 单时区国家 → IANA 时区。多时区国家（US/CA/AU/BR/MX/RU）另走 TZ_BY_STATE。
+     * 中国(CN)、印度(IN) 虽幅员广但全国统一时区，直接单映射。
+     */
+    var TZ_BY_CC = {
+        FR:'Europe/Paris', DE:'Europe/Berlin', IT:'Europe/Rome', GB:'Europe/London',
+        IE:'Europe/Dublin', BE:'Europe/Brussels', NL:'Europe/Amsterdam', LU:'Europe/Luxembourg',
+        CH:'Europe/Zurich', AT:'Europe/Vienna', ES:'Europe/Madrid', PT:'Europe/Lisbon',
+        SE:'Europe/Stockholm', NO:'Europe/Oslo', DK:'Europe/Copenhagen', FI:'Europe/Helsinki',
+        IS:'Atlantic/Reykjavik', PL:'Europe/Warsaw', CZ:'Europe/Prague', SK:'Europe/Bratislava',
+        HU:'Europe/Budapest', RO:'Europe/Bucharest', BG:'Europe/Sofia', GR:'Europe/Athens',
+        HR:'Europe/Zagreb', RS:'Europe/Belgrade', SI:'Europe/Ljubljana', EE:'Europe/Tallinn',
+        LV:'Europe/Riga', LT:'Europe/Vilnius', UA:'Europe/Kyiv', BY:'Europe/Minsk',
+        RU:'Europe/Moscow', TR:'Europe/Istanbul', CY:'Asia/Nicosia', MT:'Europe/Malta',
+        CN:'Asia/Shanghai', HK:'Asia/Hong_Kong', MO:'Asia/Macau', TW:'Asia/Taipei',
+        JP:'Asia/Tokyo', KR:'Asia/Seoul', KP:'Asia/Pyongyang', MN:'Asia/Ulaanbaatar',
+        IN:'Asia/Kolkata', PK:'Asia/Karachi', BD:'Asia/Dhaka', LK:'Asia/Colombo',
+        NP:'Asia/Kathmandu', TH:'Asia/Bangkok', VN:'Asia/Ho_Chi_Minh', LA:'Asia/Vientiane',
+        KH:'Asia/Phnom_Penh', MM:'Asia/Yangon', MY:'Asia/Kuala_Lumpur', SG:'Asia/Singapore',
+        ID:'Asia/Jakarta', PH:'Asia/Manila', BN:'Asia/Brunei', AE:'Asia/Dubai',
+        SA:'Asia/Riyadh', QA:'Asia/Qatar', KW:'Asia/Kuwait', BH:'Asia/Bahrain',
+        OM:'Asia/Muscat', JO:'Asia/Amman', LB:'Asia/Beirut', IL:'Asia/Jerusalem',
+        IQ:'Asia/Baghdad', IR:'Asia/Tehran', AF:'Asia/Kabul', KZ:'Asia/Almaty',
+        UZ:'Asia/Tashkent', AZ:'Asia/Baku', GE:'Asia/Tbilisi', AM:'Asia/Yerevan',
+        EG:'Africa/Cairo', ZA:'Africa/Johannesburg', NG:'Africa/Lagos', KE:'Africa/Nairobi',
+        ET:'Africa/Addis_Ababa', GH:'Africa/Accra', TZ:'Africa/Dar_es_Salaam',
+        UG:'Africa/Kampala', MA:'Africa/Casablanca', TN:'Africa/Tunis', DZ:'Africa/Algiers',
+        SN:'Africa/Dakar', CI:'Africa/Abidjan', CM:'Africa/Douala', ZW:'Africa/Harare',
+        MZ:'Africa/Maputo', AO:'Africa/Luanda', MU:'Indian/Mauritius',
+        US:'America/New_York', CA:'America/Toronto', MX:'America/Mexico_City',
+        BR:'America/Sao_Paulo', AR:'America/Argentina/Buenos_Aires', CL:'America/Santiago',
+        CO:'America/Bogota', PE:'America/Lima', VE:'America/Caracas', EC:'America/Guayaquil',
+        UY:'America/Montevideo', BO:'America/La_Paz', PY:'America/Asuncion',
+        CU:'America/Havana', DO:'America/Santo_Domingo', GT:'America/Guatemala',
+        CR:'America/Costa_Rica', PA:'America/Panama', AU:'Australia/Sydney',
+        NZ:'Pacific/Auckland', FJ:'Pacific/Fiji'
+    };
+
+    /**
+     * 多时区国家：按 state 里的州/省/城市关键字细化。
+     * 命中不了就用该国的「默认时区」（= 人口最多那个），比不显示更有用。
+     */
+    var TZ_BY_STATE = {
+        US: [
+            [/los angeles|california|san francisco|san diego|seattle|washington|portland|oregon|las vegas|nevada|phoenix|arizona/i, 'America/Los_Angeles'],
+            [/denver|colorado|salt lake|utah|albuquerque|new mexico/i, 'America/Denver'],
+            [/chicago|illinois|texas|houston|dallas|austin|minneapolis|minnesota|kansas|missouri|nashville|tennessee|alabama|louisiana|new orleans|oklahoma|wisconsin|iowa/i, 'America/Chicago'],
+            [/anchorage|alaska/i, 'America/Anchorage'],
+            [/honolulu|hawaii/i, 'Pacific/Honolulu']
+        ],
+        CA: [
+            [/british columbia|vancouver|victoria|alberta|calgary|edmonton/i, 'America/Edmonton'],
+            [/ontario|toronto|ottawa|quebec|montreal/i, 'America/Toronto'],
+            [/manitoba|winnipeg|saskatchewan|regina/i, 'America/Winnipeg'],
+            [/nova scotia|halifax|new brunswick/i, 'America/Halifax']
+        ],
+        AU: [
+            [/queensland|brisbane|gold coast/i, 'Australia/Brisbane'],
+            [/western australia|perth|wa$/i, 'Australia/Perth'],
+            [/south australia|adelaide/i, 'Australia/Adelaide'],
+            [/northern territory|darwin/i, 'Australia/Darwin'],
+            [/tasmania|hobart/i, 'Australia/Hobart']
+        ],
+        BR: [
+            [/amazonas|manaus/i, 'America/Manaus'],
+            [/bahia|salvador|recife|fortaleza|nordeste/i, 'America/Bahia']
+        ],
+        MX: [
+            [/tijuana|baja california norte|mexicali/i, 'America/Tijuana'],
+            [/sonora|hermosillo/i, 'America/Hermosillo'],
+            [/chihuahua|juarez/i, 'America/Chihuahua']
+        ],
+        RU: [
+            [/yekaterinburg|novosibirsk|krasnoyarsk|irkutsk|vladivostok/i, 'Asia/Novosibirsk']
+        ]
+    };
+
+    /** 解析电台时区：countrycode + state 关键字 → IANA 时区；解析不到返回 '' */
+    function tzOfStation(st) {
+        if (!st) return '';
+        var cc = String(st.countrycode || '').toUpperCase().trim();
+        var region = String(st.state || '');
+        var rules = TZ_BY_STATE[cc];
+        if (rules) {
+            for (var i = 0; i < rules.length; i++) {
+                if (rules[i][0].test(region)) return rules[i][1];
+            }
+        }
+        return TZ_BY_CC[cc] || '';
+    }
+
+    /** 取目标时区的当前「时:分」；时区非法返回 null（不抛错） */
+    function tzClock(tz) {
+        try {
+            var parts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false
+            }).formatToParts(new Date());
+            var h = 0, m = 0;
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i].type === 'hour') h = parseInt(parts[i].value, 10) || 0;
+                if (parts[i].type === 'minute') m = parseInt(parts[i].value, 10) || 0;
+            }
+            h = h % 24;
+            return { h: h, m: m, text: (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * 画亮线：24 小时整圈、0 点朝上、顺时针。
+     * 角度 = (小时 + 分钟/60) / 24 × 360，配合 CSS transition 平滑走针。
+     */
+    function renderTzHand() {
+        if (!el.tz) return;
+        var tz = state.tzZone;
+        if (!tz) { el.tz.setAttribute('hidden', ''); return; }
+        var now = tzClock(tz);
+        if (!now) { el.tz.setAttribute('hidden', ''); return; }
+        var deg = ((now.h + now.m / 60) / 24) * 360;
+        el.tz.removeAttribute('hidden');
+        el.tz.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 125 125)');
+        el.tz.setAttribute('data-clock', now.text);
+    }
+
+    function stopTzTimer() {
+        if (state.tzTimer) { clearInterval(state.tzTimer); state.tzTimer = null; }
+    }
+
+    /** 换台/开页时重算时区并起定时器（30 秒一步，足够准且几乎不耗电） */
+    function startTzClock(st) {
+        stopTzTimer();
+        state.tzZone = tzOfStation(st);
+        renderTzHand();
+        if (!state.tzZone) return;
+        state.tzTimer = setInterval(renderTzHand, 30000);
     }
 
     // ---------- 1434：节目单（EPG 节目列表 + /schedule 兜底链）已按用户要求移除，节目区只保留「现在播放」（ICY 流元数据，30s 刷新） ----------
@@ -2199,6 +2354,7 @@
         stopPolling();
         stopSrcRefresh();
         stopIcyTimer();
+        stopTzTimer();   // 2026-11-24：关页不再走秒，省电
         closeSleepMenu();
         state.progFrom = '';
         state.icyFor = '';

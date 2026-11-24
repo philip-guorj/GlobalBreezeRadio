@@ -7779,6 +7779,36 @@ html.br-dark-mode .q-tag.q-ll { color: #d8b25c; }
 html.br-dark-mode .pl-dial-q { color: #7cc0ff; text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
 html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
 
+/* ===== 2026-11-24：表盘「电台所在地时间」亮线 =====
+   24 小时一整圈、0 点朝上、顺时针；画在台标(半径70)与旋钮(半径105+)之间的空隙。
+   淡色 halo 负责在浅底/台标亮图上托出线身，亮色主体保证可读。
+   走针用 transform 过渡，30 秒一步也顺滑（角速度极小）。 */
+.pl-tz {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    transition: transform 900ms cubic-bezier(.4, 0, .2, 1);
+    pointer-events: none;
+}
+.pl-tz[hidden] { display: none; }
+.pl-tz-halo {
+    stroke: rgba(255, 255, 255, .85);
+    stroke-width: 6;
+    stroke-linecap: round;
+}
+.pl-tz-line {
+    stroke: #e0762c;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+}
+.pl-tz-dot {
+    fill: #e0762c;
+    stroke: rgba(255, 255, 255, .9);
+    stroke-width: 1.4;
+}
+html.br-dark-mode .pl-tz-halo { stroke: rgba(0, 0, 0, .55); }
+html.br-dark-mode .pl-tz-line { stroke: #ffb257; }
+html.br-dark-mode .pl-tz-dot { fill: #ffb257; stroke: rgba(0, 0, 0, .6); }
+
 /* ===== 1459b：卡片音质标（HQ/LL）挪到卡片右下角固定位置 =====
    方形卡里 meta 行只当挂载点（宽高归零、不占流内空间），徽标绝对定位到卡角，
    与左下角的收藏星形成对角，互不打架；极简页圆环标不受影响。 */
