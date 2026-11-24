@@ -64,8 +64,14 @@ public class LocalSubtitleEngine {
      * 让 ASR 从干净的音频起点开始，避免把换台瞬间的杂音变成字幕。
      */
     private static final long START_DELAY_MS = 6000;
-    /** 起播后渐进对齐的收敛窗口：6s→0 在 30 秒内平滑收敛，之后无额外缓冲。 */
-    private static final long ALIGN_WINDOW_MS = 30000;
+    /**
+     * 渐进对齐（2026-11-24 用户指定 10 秒内收敛，速度由我定）：
+     * 起播时额外垫 1.5 秒显示缓冲（吸收推理抖动），10 秒内线性衰减到 0，之后算完即显示。
+     * 衰减速率 150ms/s；字幕每 ~4 秒一条 → 每条比上一条提前约 600ms，
+     * 观感是平滑推进而非跳变。1.5 秒是"够吸收抖动又不至于开局太滞后"的平衡点。
+     */
+    private static final long ALIGN_START_LAG_MS = 1500;
+    private static final long ALIGN_WINDOW_MS = 10000;
     /** 一屏最多显示的原文/译文长度（约 2 行），超出保留尾部；CSS 再按 2 行截断兜底。 */
     private static final int MAX_ORIG_CHARS = 160;
     private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
@@ -489,14 +495,14 @@ public class LocalSubtitleEngine {
 
     /**
      * 渐进对齐的当前显示缓冲（ms）：从 ALIGN_START_LAG_MS 线性衰减，
-     * 在 ALIGN_WINDOW_MS（30 秒）内收敛到 0。
+     * 在 ALIGN_WINDOW_MS（10 秒）内收敛到 0。
      */
     private long progressiveLagMs() {
         long elapsed = System.currentTimeMillis() - sessionStartMs;
         if (elapsed >= ALIGN_WINDOW_MS) return 0;
-        if (elapsed < 0) return START_DELAY_MS;
+        if (elapsed < 0) return ALIGN_START_LAG_MS;
         double ratio = 1.0 - (double) elapsed / ALIGN_WINDOW_MS;
-        return (long) (START_DELAY_MS * ratio);
+        return (long) (ALIGN_START_LAG_MS * ratio);
     }
 
     /** 在指定墙钟时刻执行（已过时立即执行）；用单线程调度器保证顺序。 */
