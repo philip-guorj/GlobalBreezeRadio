@@ -8446,6 +8446,10 @@ _SUBTITLE_WHITELIST = {"at": 0.0, "ids": []}
 # MP3/AAC 直连流由 Worker live 模式（墙钟窗口）支持，无需 HLS。
 _SUBTITLE_NEWS_TALK_TAG_RE = r"(news|talk|information|current|discussion|interview)"
 
+# 手动放行的台（用户点名要字幕、但还没进「收藏 ∪ 30 天 TOP200 ∪ 新闻访谈 TOP200」）。
+# 加台只需追加 stations.id 字符串；白名单缓存 1 小时，过期后自动生效。
+_SUBTITLE_ALWAYS = ("32220", "303981", "32203")  # NPR 24h / NBC News Radio / Fox News Radio
+
 
 @app.get("/api/v2/subtitle/stations")
 def subtitle_stations():
@@ -8502,6 +8506,9 @@ def subtitle_stations():
                 ("\\m" + _SUBTITLE_NEWS_TALK_TAG_RE + "\\M",),
             )
             ids = [r[0] for r in cur.fetchall()]
+            for sid in _SUBTITLE_ALWAYS:
+                if sid not in ids:
+                    ids.append(sid)
     finally:
         conn.close()
     _SUBTITLE_WHITELIST["at"] = now
