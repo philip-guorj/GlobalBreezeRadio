@@ -627,32 +627,58 @@ public class LocalSubtitleEngine {
         pendingTranslate.append(t);
         pendingSegments++;
 
-        boolean endsSentence = endsWithSentencePunct(t);
-        // 安全阀一：攒的段数过多（说话人不带停顿）
-        boolean tooManySegments = pendingSegments >= MAX_PENDING_SEGMENTS;
-        // 安全阀二：文本过长（防御 ASR 病态长输出）
-        boolean tooLong = pendingTranslate.length() >= MAX_ORIG_CHARS;
+        String buf = pendingTranslate.toString();
 
-        if (!endsSentence && !tooManySegments && !tooLong) {
-            return null;   // 还没攒够，继续等
+        // ① 缓冲里只要出现了句末标点，就在**最后一个**标点处切开：
+        //    前半部分拿去翻译，后半部分留作新的待续内容。
+        //    （只看末尾不够 —— "even a strange way. And this must" 中间已有完整句，
+        //     却要等安全阀才发，白白拖了 6 秒）
+        int cut = lastSentenceEnd(buf);
+        if (cut > 0) {
+            String sentence = buf.substring(0, cut).trim();
+            String rest = buf.substring(cut).trim();
+            pendingTranslate.setLength(0);
+            if (!rest.isEmpty()) pendingTranslate.append(rest);
+            pendingSegments = rest.isEmpty() ? 0 : 1;
+            return sentence.isEmpty() ? null : sentence;
         }
 
-        String sentence = pendingTranslate.toString().trim();
-        pendingTranslate.setLength(0);
-        pendingSegments = 0;
-        return sentence.isEmpty() ? null : sentence;
+        // ② 安全阀一：攒的段数过多（说话人一直不带停顿）
+        if (pendingSegments >= MAX_PENDING_SEGMENTS
+                || pendingTranslate.length() >= MAX_ORIG_CHARS) {
+            String sentence = buf.trim();
+            pendingTranslate.setLength(0);
+            pendingSegments = 0;
+            return sentence.isEmpty() ? null : sentence;
+        }
+        return null;   // 还没有句末标点，继续攒
     }
 
-    /** 文本是否以句末标点结尾（英文 . ! ? 与中文 。！？… 及引号收尾） */
-    private static boolean endsWithSentencePunct(String t) {
-        if (t == null || t.isEmpty()) return false;
-        int i = t.length() - 1;
-        // 跳过收尾引号/括号，如 `he said."` 或 `「好。」`
-        while (i >= 0 && "\"'”’）)」』】".indexOf(t.charAt(i)) >= 0) i--;
-        if (i < 0) return false;
-        char c = t.charAt(i);
-        return c == '.' || c == '!' || c == '?' || c == '。' || c == '！'
-                || c == '？' || c == '…' || c == ';' || c == '；';
+    /**
+     * 返回"最后一个句末标点"之后的索引（用于把缓冲切成 [完整句][剩余]）；
+     * 没有句末标点返回 -1。
+     *
+     * 判定：标点后必须是空白或文本结尾，避免把 "U.S." 里的点当成句号
+     * （"U.S. officials" 第一个点后面是 'S'，不算边界）。
+     * 收尾引号/括号一起划进句子，如 `he said."`、`「好。」`。
+     */
+    private static int lastSentenceEnd(String t) {
+        if (t == null || t.isEmpty()) return -1;
+        int last = -1;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            boolean punct = c == '.' || c == '!' || c == '?' || c == '。'
+                    || c == '！' || c == '？' || c == '…' || c == ';' || c == '；';
+            if (!punct) continue;
+            int j = i + 1;
+            while (j < t.length() && "\"'”’）)」』】".indexOf(t.charAt(j)) >= 0) j++;
+            // 标点后必须紧跟空白或到结尾，才算真正的句子边界
+            if (j >= t.length() || Character.isWhitespace(t.charAt(j))) {
+                last = j;
+                i = j - 1;
+            }
+        }
+        return last;
     }
 
     /** 清空翻译累积缓冲（换台/停字幕/切语言时必须调用，避免旧内容串过去） */
