@@ -798,10 +798,11 @@
                                     // 24 小时一整圈、0 点朝上顺时针 —— 上半圈白天、下半圈夜晚。
                                     // 半径 87~103：落在台标(70)与旋钮(105+)之间的空隙，紧贴刻度环内侧。
                                     + '<g class="pl-tz" id="plTz" hidden>'
-                                        // 半径 74~104（viewBox 单位）：从台标外缘一路伸到旋钮刻度带内侧，
-                                        // 明显长于 12 点指针(14 单位)，确保一眼能看见。
-                                        + '<line class="pl-tz-halo" x1="125" y1="51" x2="125" y2="21"></line>'
-                                        + '<line class="pl-tz-line" x1="125" y1="51" x2="125" y2="21"></line>'
+                                        // 位置对齐「12 点那根线」所在的刻度带：半径 100~121（viewBox 单位），
+                                        // 与 12 点指针(107~121)同一圈，但更长（往内多伸 7 单位）以便一眼找到。
+                                        // 刻度带已冻结不转，所以这条亮线不会和换台动作混淆。
+                                        + '<line class="pl-tz-halo" x1="125" y1="25" x2="125" y2="4"></line>'
+                                        + '<line class="pl-tz-line" x1="125" y1="25" x2="125" y2="4"></line>'
                                     + '</g>'
                                     + '<g class="pl-knob" id="plKnob">' + knobInner + '</g></svg>' +
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +

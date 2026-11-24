@@ -7794,7 +7794,7 @@ html.br-dark-mode .pl-dial-q.q-ll { color: #d8b25c; }
    因为要在一圈静态刻度里被一眼认出（3px/14 单位的初版实测只有 8×12px，看不见）。 */
 .pl-tz-halo {
     stroke: rgba(255, 255, 255, .95);
-    stroke-width: 8;
+    stroke-width: 7;
     stroke-linecap: round;
 }
 .pl-tz-line {
