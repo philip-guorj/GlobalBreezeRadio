@@ -130,6 +130,22 @@ public class LocalSubtitleEngine {
      * 且英语电台 + 英文界面时会做一次毫无意义的"英译英"。
      */
     private volatile String dstLang = "zh";
+
+    // ===== 方案 A（2026-11-24）：翻译按"整句"而非"3 秒窗口" =====
+    /**
+     * 翻译累积缓冲。ASR 仍每 3 秒跑一次（原文刷新快），但送去翻译的文本要
+     * **攒到句末标点**才发——这样一句话不会被 3 秒窗口从中间切断，
+     * 译文语义完整；请求数也更少（成本更低）。
+     */
+    private final StringBuilder pendingTranslate = new StringBuilder();
+    /** 缓冲里已累积的段数（安全阀：连续无标点最多攒这么多段就强制翻译） */
+    private int pendingSegments = 0;
+    /**
+     * 安全阀：连续 MAX_PENDING_SEGMENTS 段都没有句末标点（说话人一直不停、
+     * 或 ASR 没打标点）→ 强制翻译一次，避免译文长时间不更新。
+     * 3 段 = 9 秒音频，是"最长等待"与"断句质量"的折中。
+     */
+    private static final int MAX_PENDING_SEGMENTS = 3;
     private volatile String lastTranslatedSource = "";
     private volatile long lastFinalFromMs = -1;
     private volatile long droppedPcmChunks = 0;
@@ -316,6 +332,7 @@ public class LocalSubtitleEngine {
         if (!ready || !active.compareAndSet(false, true)) return;
         pcmQueue.clear();
         droppedPcmChunks = 0;
+        resetPendingTranslation();   // 新会话不带上一轮的半句话
         lastFinalFromMs = -1;
         fallbackNotified = false;
         // 新会话代际：让上一次会话残留的待显示字幕全部作废（换台防串台）
@@ -526,7 +543,10 @@ public class LocalSubtitleEngine {
                 if (all != null) text = all.trim();
             } catch (Throwable ignored) { }
         }
-        // 一屏最多 2 行：超长保留尾部
+        // rawFinal：本窗口的**完整**识别文本（不截断），用于翻译累积。
+        //   绝不能先截断再累积，否则跨窗口的句子仍会丢前半截。
+        final String rawFinal = text;
+        // 原文行：只显示最后一句，保证刷新快、一屏放得下
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
@@ -558,22 +578,87 @@ public class LocalSubtitleEngine {
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;
             }
-            // 到点再显示原文，然后立刻发起翻译（译文略晚于原文属正常）。
-            //
             // 判断依据必须是 **ASR 的实际输出语言**，不能用电台的标记语言：
             // 中文台的 language=chinese → srcLang=zh，但 Whisper-Tiny 实际吐的是英文，
             // 若按 srcLang 判断会得出 "zh==zh 不用翻译"，导致中文界面下
             // 用户只能看到一句英文原文、译文永远为空（真机复现）。
             final boolean needTranslate = ASR_OUTPUT_LANG == null
                     || !ASR_OUTPUT_LANG.equals(dstLang);
+
+            // ① 原文行：始终**立即**刷新（不等整句），保证每 3 秒都有反馈
             scheduleAt(displayAt, new Runnable() {
-                @Override public void run() {
-                    callback.onOriginal(ft, true);
-                    if (needTranslate) translate(ft);
-                }
+                @Override public void run() { callback.onOriginal(ft, true); }
             });
+
+            // ② 译文：按方案 A 累积到"整句"再翻译
+            if (needTranslate) {
+                final String sentence = accumulateForTranslation(rawFinal);
+                if (sentence != null) {
+                    // 攒够一整句 → 原文补成完整整句（与译文严格对应），再翻译
+                    Log.i(TAG, "整句翻译: " + sentence + "（累积 " + pendingSegments + " 段后结算）");
+                    scheduleAt(displayAt, new Runnable() {
+                        @Override public void run() {
+                            callback.onOriginal(sentence, true);
+                            translate(sentence);
+                        }
+                    });
+                } else {
+                    Log.i(TAG, "译文暂缓（等句末标点）: " + rawFinal);
+                }
+            }
         }
         return got;
+    }
+
+    /**
+     * 把本窗口的完整识别文本累积进翻译缓冲，判断是否已攒成"一整句"。
+     *
+     * 方案 A 的核心：ASR 仍每 3 秒切一次（原文刷新快），但翻译只在
+     * **句末标点**出现时才发请求 —— 一句话不会被 3 秒窗口从中间切断。
+     *
+     * @param rawFinal 本窗口的完整识别文本（未截断）
+     * @return 攒够一整句时返回该整句（并清空缓冲）；否则返回 null 表示继续攒
+     */
+    private String accumulateForTranslation(String rawFinal) {
+        String t = rawFinal.trim();
+        if (t.isEmpty()) return null;
+
+        if (pendingTranslate.length() > 0) pendingTranslate.append(' ');
+        pendingTranslate.append(t);
+        pendingSegments++;
+
+        boolean endsSentence = endsWithSentencePunct(t);
+        // 安全阀一：攒的段数过多（说话人不带停顿）
+        boolean tooManySegments = pendingSegments >= MAX_PENDING_SEGMENTS;
+        // 安全阀二：文本过长（防御 ASR 病态长输出）
+        boolean tooLong = pendingTranslate.length() >= MAX_ORIG_CHARS;
+
+        if (!endsSentence && !tooManySegments && !tooLong) {
+            return null;   // 还没攒够，继续等
+        }
+
+        String sentence = pendingTranslate.toString().trim();
+        pendingTranslate.setLength(0);
+        pendingSegments = 0;
+        return sentence.isEmpty() ? null : sentence;
+    }
+
+    /** 文本是否以句末标点结尾（英文 . ! ? 与中文 。！？… 及引号收尾） */
+    private static boolean endsWithSentencePunct(String t) {
+        if (t == null || t.isEmpty()) return false;
+        int i = t.length() - 1;
+        // 跳过收尾引号/括号，如 `he said."` 或 `「好。」`
+        while (i >= 0 && "\"'”’）)」』】".indexOf(t.charAt(i)) >= 0) i--;
+        if (i < 0) return false;
+        char c = t.charAt(i);
+        return c == '.' || c == '!' || c == '?' || c == '。' || c == '！'
+                || c == '？' || c == '…' || c == ';' || c == '；';
+    }
+
+    /** 清空翻译累积缓冲（换台/停字幕/切语言时必须调用，避免旧内容串过去） */
+    private void resetPendingTranslation() {
+        pendingTranslate.setLength(0);
+        pendingSegments = 0;
     }
 
     /** 在指定墙钟时刻执行（已过时立即执行）；用单线程调度器保证顺序。 */
@@ -731,6 +816,7 @@ public class LocalSubtitleEngine {
     public void onStationChanged() {
         sessionGen.incrementAndGet();   // 作废排队中的旧台字幕
         pcmQueue.clear();               // 丢掉旧台残留 PCM
+        resetPendingTranslation();      // 丢掉旧台攒到一半的句子
         resetSegment = true;            // 让 asrLoop 放弃手上半段旧音频
         // 延时缓冲里还是旧台的音频，必须清掉，否则新台开头会先播 6 秒旧台声音
         DelayAudioProcessor.getInstance().clearBuffer();
@@ -757,6 +843,7 @@ public class LocalSubtitleEngine {
         LocalSubtitleProcessor.getInstance().setEnabled(false);
         DelayAudioProcessor.getInstance().setEnabled(false);
         pcmQueue.clear();
+        resetPendingTranslation();
         // 注意：这里不关 transcriber、不置 ready=false —— 留给下次 begin() 秒开
         callback.onState("idle", "");
         Log.i(TAG, "端侧字幕采集已停止（模型保留，可秒开）");
