@@ -8707,7 +8707,7 @@ async def subtitle_submit(request: Request, image: UploadFile = File(...),
     #   · 只延长、不缩短：用户若本身有更晚的 VIP（如年费到 2027），保持不动；
     #   · 永久会员（expires_at IS NULL）一律跳过。
     try:
-        _grant_vip_with_subtitle(uid, expires_at)
+        _grant_vip_with_subtitle(uid, SUBTITLE_DAYS)
     except Exception as exc:  # noqa: BLE001
         # 补发 VIP 失败不应让用户拿不到字幕权益：字幕已在事务里提交成功。
         logger.error(f"[subtitle] 同步 VIP 权益失败 uid={uid}: {exc}")
@@ -8718,12 +8718,22 @@ async def subtitle_submit(request: Request, image: UploadFile = File(...),
             "vip_included": True}
 
 
-def _grant_vip_with_subtitle(uid: int, subtitle_expires_at):
-    """让字幕 SVIP 用户同时获得 VIP 权益（到期日与字幕一致，只延长不缩短）。
+def _grant_vip_with_subtitle(uid: int, days: int = None):
+    """买字幕 SVIP → **VIP 时长顺延同样天**（用户 2026-11-24 明确要求）。
 
-    只在「当前 VIP 到期早于字幕到期」或「当前无 VIP」时补一行，
-    已有更长期 VIP / 永久会员则跳过，避免把用户已有的权益改短。
+    定价口径：VIP 是 ¥28/**年**，字幕 SVIP 是 ¥10/**月**。
+    买 1 个月 SVIP，VIP 就**延期 1 个月**（在原到期日基础上累加，不是覆盖、不是对齐）。
+
+    举例：
+      原 VIP 到 2027-06-01，买 1 个月 SVIP  →  VIP 延期到 2027-07-01
+      原无 VIP，买 1 个月 SVIP               →  VIP 到「今天 + 30 天」
+      已是永久会员                            →  跳过（永久无需顺延）
+
+    为什么按「累加」而不是「对齐字幕到期日」：
+      用户年费 VIP 还剩半年时买 SVIP，若把 VIP 改成字幕的 30 天后，
+      等于**吃掉用户已付费的半年 VIP** —— 这是严重事故。
     """
+    days = int(days or SUBTITLE_DAYS)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -8735,19 +8745,22 @@ def _grant_vip_with_subtitle(uid: int, subtitle_expires_at):
                 (uid,),
             )
             row = cur.fetchone() or (None, None)
-            if row[0]:            # 已是永久会员，无需处理
+            if row[0]:            # 已是永久会员，永久权益无需顺延
+                logger.info(f"[subtitle] uid={uid} 已是永久 VIP，跳过顺延")
                 return False
             latest = row[1]
-            if latest is not None and subtitle_expires_at and latest >= subtitle_expires_at:
-                return False      # 已有更长 VIP，保持不动
+            now = datetime.now(timezone.utc)
+            # 基准 = 现有 VIP 到期日与现在的**较晚者**（绝不吃掉剩余时长）
+            base = latest if (latest is not None and latest > now) else now
+            new_expires = base + timedelta(days=days)
             cur.execute(
                 """INSERT INTO user_entitlements
                    (user_id, platform, source, product_id, expires_at, is_active)
                    VALUES (%s, 'web', 'subtitle_svip', 'subtitle_monthly', %s, TRUE)""",
-                (uid, subtitle_expires_at),
+                (uid, new_expires),
             )
         conn.commit()
-        logger.info(f"[subtitle] 已为 uid={uid} 同步 VIP 权益至 {subtitle_expires_at}")
+        logger.info(f"[subtitle] uid={uid} 买 SVIP {days} 天 → VIP 顺延至 {new_expires}")
         return True
     finally:
         conn.close()
