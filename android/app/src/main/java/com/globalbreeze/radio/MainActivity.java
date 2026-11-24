@@ -67,10 +67,6 @@ public class MainActivity extends BridgeActivity {
     private boolean audioInterfaceSetup = false;
     private boolean webViewConfigured = false;
 
-    // 端侧字幕 JS 桥（2026-11-24）：静态暴露供 RadioService 停播/换台时停止采集
-    private static LocalSubtitleBridge localSubtitleBridge = null;
-    public static LocalSubtitleBridge getLocalSubtitleBridge() { return localSubtitleBridge; }
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -213,18 +209,6 @@ public class MainActivity extends BridgeActivity {
                     webView.post(() -> webView.evaluateJavascript("if(window.__brOnRadioPlayerReady)window.__brOnRadioPlayerReady();", null));
                 } catch (Exception e) { /* ignore */ }
 
-                // 端侧字幕桥（2026-11-24）：注入 window.BRLocalSubtitle，并绑定 PCM tap
-                try {
-                    localSubtitleBridge = new LocalSubtitleBridge(webView);
-                    localSubtitleBridge.attachProcessor(LocalSubtitleProcessor.getInstance());
-                    webView.addJavascriptInterface(localSubtitleBridge, "BRLocalSubtitle");
-                    webView.post(() -> webView.evaluateJavascript(
-                        "if(window.__brOnLocalSubtitleReady)window.__brOnLocalSubtitleReady();", null));
-                    Log.d(TAG, "✅ LocalSubtitleBridge 注入成功");
-                } catch (Exception e) {
-                    Log.e(TAG, "❌ LocalSubtitleBridge 注入失败: " + e.getMessage());
-                }
-
                 Log.d(TAG, "✅ AudioInterface 设置成功");
             } else {
                 Log.e(TAG, "❌ WebView 为空，无法设置 AudioInterface");
@@ -240,11 +224,6 @@ public class MainActivity extends BridgeActivity {
         // 不停止播放 — 由 RadioService 独立管理
         // 用户按返回键时需要显式调用 RadioPlayer.stop() 来停止
         Log.d(TAG, "onDestroy: Activity 销毁，播放继续（若后台有服务）");
-        // 端侧字幕引擎释放（ML Kit client 占 AICore 绑定，页面退出应释放）
-        if (localSubtitleBridge != null) {
-            try { localSubtitleBridge.release(); } catch (Exception ignored) {}
-            localSubtitleBridge = null;
-        }
         audioInterface = null;
         super.onDestroy();
     }

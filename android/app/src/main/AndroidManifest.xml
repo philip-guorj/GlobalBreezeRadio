@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
-    <!-- 端侧字幕 ML Kit GenAI 库声明 minSdk 26；本 app 保持 minSdk 24 覆盖老机型。
-         强制合并 + 代码侧 @RequiresApi(26)/Build.VERSION 守卫 + isSupported() 机型检测，
-         确保 API<26 或非旗舰设备永不触碰这些类（2026-11-24）。 -->
-    <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.speechrecognition,com.google.mlkit.genai.speechtranslation,com.google.mlkit.genai.common" />
 
     <application
         android:allowBackup="true"

@@ -1,6 +1,4 @@
 apply plugin: 'com.android.application'
-// 端侧字幕引擎（ML Kit GenAI Flow API）用 Kotlin 实现；Kotlin 插件与主工程混编
-apply plugin: 'org.jetbrains.kotlin.android'
 
 // 读取 version.properties
 def versionPropsFile = rootProject.file('version.properties')
@@ -49,16 +47,7 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:*.apk'
         }
     }
-
-    // Kotlin 与 Java 混编：统一 JVM target 17（AGP 8.5 默认 Java 17）
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-
+    
     // 签名配置（密码仅从环境变量或 gradle.properties 读取，禁止硬编码）
     signingConfigs {
         release {
@@ -147,12 +136,9 @@ tasks.configureEach { task ->
     }
 }
 
-// 2026-11-24：移除原 kotlin-stdlib-jdk7/jdk8 全局排除——端侧字幕 ML Kit GenAI
-// 依赖 Kotlin stdlib + coroutines，排除会导致运行时 NoClassDefFoundError。
-// Capcom/Capacitor 侧不再依赖被排除的版本，移除后无副作用。
 configurations.all {
-    // 仅在必要时排除旧版 jdk7/jdk8，让 2.0 的 stdlib 生效
-    resolutionStrategy.force "org.jetbrains.kotlin:kotlin-stdlib:2.4.20"
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
 }
 
 repositories {
@@ -176,14 +162,6 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
     implementation 'androidx.media3:media3-ui:1.1.1'
     implementation 'androidx.media3:media3-session:1.1.1'   // MediaSession for lock screen + notification
-
-    // ===== 端侧字幕（ML Kit GenAI，仅旗舰机型，运行时按 checkStatus 降级）=====
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.4.20"
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
-    implementation 'com.google.mlkit:common:18.10.0'
-    implementation 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha2'
-    implementation 'com.google.mlkit:genai-speech-translation:1.0.0-alpha1'
 }
 
 apply from: 'capacitor.build.gradle'
