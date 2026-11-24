@@ -471,8 +471,6 @@
 
     var VIS_CHECK_MS = 800;
     var _visTimer = null;
-    var _pausedByHidden = null;    // 非空 = 本轮是被可见性守卫暂停的（记住原模式以便恢复）
-    var _pausingByWatcher = false; // 区分"守卫暂停"与"用户主动关闭"
 
     function startVisWatch() {
         if (_visTimer) return;
@@ -482,47 +480,26 @@
         if (_visTimer) { clearInterval(_visTimer); _visTimer = null; }
     }
 
+    /**
+     * 巡检：只要极简页不在前端，就立即关掉字幕。
+     *
+     * 只在字幕处于开启状态时才需要巡检；字幕关掉后停表（stopVisWatch 由
+     * stop/stopLocal 负责），不再空转。
+     *
+     * 注意：**离开即关闭，回到前端不自动恢复**（用户 2026-11-24 明确指定）。
+     * 这样用户重新进极简页时看到的是"字幕已关"的干净状态，不会被上次的
+     * 字幕突然续上而困惑；需要时按 CC 重新开启即可。
+     */
     function checkVisibility() {
-        var front = minimalPageInFront();
-        if (!front && st.on) {
-            // 离开前记得原模式，回来时按原样恢复
-            _pausedByHidden = { local: st.localMode, trial: st.trialMode };
-            st.trialMode = false;               // 避免恢复时被当成新试用
-            _pausingByWatcher = true;
-            try {
-                if (st.localMode) stopLocal(false); else stop(false);
-            } finally {
-                _pausingByWatcher = false;
-            }
-            // stop/stopLocal 内部会 stopVisWatch()，但"守卫暂停"必须保留巡检，
-            // 否则没有人负责发现用户回到了前端 → 字幕永远不恢复（真机踩到）。
-            startVisWatch();
-            return;
-        }
-        if (front && !st.on && _pausedByHidden) {
-            var m = _pausedByHidden;
-            _pausedByHidden = null;
-            // 恢复前重判权益/试用：离开期间可能已到期
-            if (m.local) {
-                if (localSupportsStation(currentStation())) {
-                    if (m.trial) {
-                        if (trialLeft()) { st.trialMode = true; toggleLocal(); }
-                    } else if (isEntitled() === true) {
-                        toggleLocal();
-                    }
-                }
-            } else if (isEntitled() === true) {
-                start();
-            }
-        }
+        if (!st.on) { stopVisWatch(); return; }
+        if (minimalPageInFront()) return;
+        if (st.localMode) stopLocal(false); else stop(false);
     }
 
     function stopLocal(notify) {
         if (_resumeTimer) { clearTimeout(_resumeTimer); _resumeTimer = null; }
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
         stopVisWatch();
-        // 用户主动关闭 → 不要在他回来时自动恢复
-        if (!_pausingByWatcher) _pausedByHidden = null;
         st.on = false;
         st.localMode = false;
         st.localTrans = '';
@@ -859,7 +836,6 @@
         saveQuota();
         stopTimers();
         stopVisWatch();
-        if (!_pausingByWatcher) _pausedByHidden = null;
         st.pending = [];
         st.mode = '';
         // 恢复播放器默认缓冲深度（弱网抗抖动）
