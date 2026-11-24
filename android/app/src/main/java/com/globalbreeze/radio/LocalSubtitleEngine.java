@@ -327,9 +327,6 @@ public class LocalSubtitleEngine {
         if (t == null) return;
         float[] seg = new float[SEGMENT_SAMPLES];
         int segLen = 0;
-        // 该段第一帧的 tap 时刻：音频在 tapStart + DELAY_MS 时才真正出声，
-        // 字幕须按这个时间点显示才能与声音对齐。
-        long segTapStart = 0;
         try {
             while (active.get()) {
                 // 积压过多 → 丢最旧的，追到实时
@@ -344,26 +341,25 @@ public class LocalSubtitleEngine {
                 if (chunk == null) {
                     // 静音超过 1.5 秒且已有半段音频：先结算这半段，避免停顿时字幕卡住
                     if (segLen > SEGMENT_SAMPLES / 4) {
-                        t = flushSegment(t, seg, segLen, segTapStart);
+                        t = flushSegment(t, seg, segLen);
                         segLen = 0;
                     }
                     continue;
                 }
-                if (segLen == 0) segTapStart = System.currentTimeMillis();
                 int copy = Math.min(chunk.length, seg.length - segLen);
                 System.arraycopy(chunk, 0, seg, segLen, copy);
                 segLen += copy;
                 if (segLen >= SEGMENT_SAMPLES) {
-                    t = flushSegment(t, seg, segLen, segTapStart);
+                    t = flushSegment(t, seg, segLen);
                     segLen = 0;
                 }
             }
             if (segLen > SEGMENT_SAMPLES / 4) {
-                flushSegment(t, seg, segLen, segTapStart);
+                flushSegment(t, seg, segLen);
             }
             try {
                 AudioTranscriberResult tail = t.finishStream();
-                handleResult(tail, System.currentTimeMillis());
+                handleResult(tail);
             } catch (Throwable e) {
                 Log.w(TAG, "finishStream: " + e.getMessage());
             }
@@ -378,12 +374,12 @@ public class LocalSubtitleEngine {
      * 若连续两段都识别不出任何文字，说明流式会话在 endOfStream 后已失效，
      * 重建 AudioTranscriber 自愈（模型已在本地，重建开销很小）。
      */
-    private AudioTranscriber flushSegment(AudioTranscriber t, float[] buf, int len, long segTapStart) {
+    private AudioTranscriber flushSegment(AudioTranscriber t, float[] buf, int len) {
         float[] seg = new float[len];
         System.arraycopy(buf, 0, seg, 0, len);
         try {
             AudioTranscriberResult r = t.transcribe(seg, true);
-            boolean got = handleResult(r, segTapStart);
+            boolean got = handleResult(r);
             if (got) {
                 emptyStreak = 0;
             } else if (++emptyStreak >= 2) {
@@ -422,11 +418,9 @@ public class LocalSubtitleEngine {
     /**
      * 解析流式结果并按「音频真正出声的时刻」调度显示。
      *
-     * @param segTapStart 该段音频在 tap 点的墙钟时间；音频延迟 DELAY_MS 后才出声，
-     *                    因此字幕应显示在 segTapStart + DELAY_MS，才能与声音对齐。
      * @return 是否拿到了文字
      */
-    private boolean handleResult(AudioTranscriberResult result, long segTapStart) {
+    private boolean handleResult(AudioTranscriberResult result) {
         if (result == null) return false;
         List<AudioTranscriberResult.Segment> segments = result.segments();
         StringBuilder finals = new StringBuilder();
@@ -455,12 +449,13 @@ public class LocalSubtitleEngine {
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
-        // 【渐进式对齐】不动音频，只在字幕侧做递减缓冲：
-        // 会话开始用 1.2s 平滑首段（避免字幕一闪而过），30 秒内线性收敛到 0，
-        // 之后字幕算完即显示 —— 既不打乱音频，也不会一直滞后。
-        final long displayAt = segTapStart > 0
-                ? segTapStart + progressiveLagMs()
-                : System.currentTimeMillis();
+        // 【渐进式对齐】不动音频，只在字幕侧做递减的额外缓冲：
+        //   基准是"算完的时刻"（now）—— Whisper 的 4 秒窗口 + 推理已是固有延迟，
+        //   字幕不可能比它更早出现，所以缓冲只能"加在算完之后"，然后逐步撤掉。
+        //   起播多垫 1.5 秒吸收抖动 → 10 秒内线性衰减到 0 → 之后算完即显示。
+        final long now = System.currentTimeMillis();
+        final long lag = progressiveLagMs();
+        final long displayAt = now + lag;
 
         if (!interim.isEmpty()) {
             final String it = interim;
@@ -471,7 +466,7 @@ public class LocalSubtitleEngine {
         boolean got = false;
         if (!text.isEmpty()) {
             got = true;
-            Log.i(TAG, "ASR final: " + text + "（提前 " + (displayAt - System.currentTimeMillis()) + " ms 算完）");
+            Log.i(TAG, "ASR final: " + text + "（缓冲 " + lag + " ms）");
             final String ft = text;
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;
