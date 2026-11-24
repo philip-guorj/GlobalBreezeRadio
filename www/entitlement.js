@@ -334,6 +334,8 @@
          */
         showVipPrompt: function (feature) {
             api._pendingFeature = null;   // 新一轮引导，重置旧购买意图
+            // 已是会员：门控判断出错的兜底，不打扰用户（不弹开通引导）
+            if (api.isVip()) return;
             var logged = _loggedIn();
             if (state.platform === 'ios') { api._proceedToPurchase(feature); return; }
             try { api._renderValueModal(feature, logged); } catch (e) {
@@ -348,6 +350,17 @@
          *     购买成功后再提示「绑定账号可跨设备同步」（可选）。
          */
         _proceedToPurchase: function (feature) {
+            // ★ 已是会员就绝不弹购买页（2026-11-24 修）：
+            // 登录前置续跑（_startLoginWatcher / br:auth-changed）会在登录成功后
+            // 无条件调用这里，原先不判会员身份 → 永久会员登录后照样被弹
+            // 「开通 VIP 会员」页面，用户以为要重复付费（真机复现）。
+            if (api.isVip()) {
+                // 会员身份下若还有被拦截的操作，直接放行，不要再引导付费
+                var retry = api._pendingRetry;
+                api._pendingRetry = null;
+                if (typeof retry === 'function') { try { retry(); } catch (e) { /* ignore */ } }
+                return;
+            }
             if (typeof api.onUpgrade === 'function') {
                 try { api.onUpgrade(feature); return; } catch (e) { /* 落到兜底 */ }
             }
@@ -469,11 +482,16 @@
                 tries++;
                 if (api._pendingFeature === null) {           // 意图已放弃（如点了「跳过」）
                     clearInterval(api._loginWatch); api._loginWatch = null;
-                } else if (_loggedIn()) {                     // 登录成功 → 续接付费
+                } else if (_loggedIn()) {                     // 登录成功 → 先刷新权益再续接付费
                     var f = api._pendingFeature;
                     api._pendingFeature = null;
                     clearInterval(api._loginWatch); api._loginWatch = null;
-                    setTimeout(function () { api._proceedToPurchase(f); }, 300);
+                    // 同上：refresh 完成后再判断，避免会员被误弹购买页
+                    api.refresh().then(function () {
+                        setTimeout(function () { api._proceedToPurchase(f); }, 100);
+                    }, function () {
+                        setTimeout(function () { api._proceedToPurchase(f); }, 100);
+                    });
                 } else if (tries > 60) {                      // 超时放弃
                     clearInterval(api._loginWatch); api._loginWatch = null;
                 }
@@ -793,12 +811,19 @@
                 });
             }
         });
-        // 登录前置续跑：用户是为「开通 VIP」而登录，登录成功后自动进入付费流程
+        // 登录前置续跑：用户是为「开通 VIP」而登录，登录成功后自动进入付费流程。
+        // ★ 必须先等 refresh() 落地再判断会员（2026-11-24 修）：
+        //   refresh 是异步的，登录瞬间 state.vip 还是登录前的旧值（false），
+        //   此时直接调 _proceedToPurchase 会对着刚登录的**永久会员**弹购买页。
         if (api._pendingFeature !== null && _loggedIn()) {
             var f = api._pendingFeature;
             api._pendingFeature = null;
             if (api._loginWatch) { clearInterval(api._loginWatch); api._loginWatch = null; }
-            setTimeout(function () { api._proceedToPurchase(f); }, 300);
+            api.refresh().then(function () {
+                setTimeout(function () { api._proceedToPurchase(f); }, 100);
+            }, function () {
+                setTimeout(function () { api._proceedToPurchase(f); }, 100);
+            });
         }
     });
 

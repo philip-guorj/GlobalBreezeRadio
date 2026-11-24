@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1755 | 7.14.3 | 2026-11-24 | patch | 修复永久会员登录后被反复弹「开通 VIP 会员」页（用户 718854143@qq.com、uid 439 报障）：①`_proceedToPurchase` 原先不判会员身份，登录前置续跑（_startLoginWatcher / br:auth-changed）会对着刚登录的会员直接弹购买页（真机复现 isVip=true 仍弹）；加守卫后改为直接放行被拦截操作。②`showVipPrompt` 加会员守卫，门控误判时不再打扰。③修 refresh 异步竞态：续跑前先等权益刷新落地，避免登录瞬间 state.vip 仍是旧值 false 导致守卫失效 |
 | 1754 | 7.14.2 | 2026-11-24 | patch | 极简页重新打开后**不自动恢复字幕**（用户明确指定，推翻 7.14.0 的自动续上行为）：离开前端即关闭字幕并停巡检，回到前端保持关闭，需用户按 CC 重新开启。移除 _pausedByHidden/_pausingByWatcher 恢复机制 |
 | 1753 | 7.14.1 | 2026-11-24 | patch | 修复「离开极简页暂停后无法自动恢复」：stop()/stopLocal() 内部会 stopVisWatch()，守卫暂停时把巡检定时器也一并清掉，没人负责发现用户回到前端 → 字幕永不恢复（真机复现）。暂停分支改为停完立即重新 startVisWatch() |
 | 1752 | 7.14.0 | 2026-11-24 | minor | 极简播放页不在前端时字幕暂停（用户指定）：新增 minimalPageInFront() 判定（document.hidden + PureListen.isOpen + 分栏 br-main-split + computed opacity，因为 .pl-view 用 opacity 显隐、rect 始终有面积），800ms 巡检；离开前端即停采集与云端轮询（省电省流量省翻译费），回到前端按原模式自动恢复（原端侧/云端、原试用态），用户主动关字幕则不自动恢复 |
