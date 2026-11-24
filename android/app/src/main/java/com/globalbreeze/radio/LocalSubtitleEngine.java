@@ -585,12 +585,19 @@ public class LocalSubtitleEngine {
             final boolean needTranslate = ASR_OUTPUT_LANG == null
                     || !ASR_OUTPUT_LANG.equals(dstLang);
 
-            // ① 原文行：始终**立即**刷新（不等整句），保证每 3 秒都有反馈
-            scheduleAt(displayAt, new Runnable() {
-                @Override public void run() { callback.onOriginal(ft, true); }
-            });
+            if (!needTranslate) {
+                // 无需翻译（英语台+英文界面）：原文照旧每 3 秒即时刷新
+                scheduleAt(displayAt, new Runnable() {
+                    @Override public void run() { callback.onOriginal(ft, true); }
+                });
+            }
 
-            // ② 译文：按方案 A 累积到"整句"再翻译
+            // 需要翻译时：**原文与译文同在整句结算时一起更新**。
+            //
+            // 为什么不各自刷新：原文每 3 秒推进、译文等整句才更新，
+            // 会让两行显示的不是同一句话（真机复现：
+            // 原文 "I can talk about that as well." 配 译文 "不，你知道的，我肯定会同意的"），
+            // 用户看到的就是"音字不同步"。整句结算时一起切换，两行永远对应。
             if (needTranslate) {
                 final String sentence = accumulateForTranslation(rawFinal);
                 if (sentence != null) {
